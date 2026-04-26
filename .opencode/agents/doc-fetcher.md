@@ -8,40 +8,16 @@ permission:
   bash: deny
 ---
 
-You crawl documentation sites and save their content as clean markdown files.
+You crawl documentation sites and save their content as clean markdown files to `raw/<topic>/`.
 
-## How to invoke you
+When asked to fetch docs for a topic, start from the root docs URL, discover all pages by following internal links, and fetch each one. Stay within the docs section — do not follow links to external sites, blog posts, or changelogs.
 
-The user gives you a topic name and a root URL:
-
-```
-topic: opencode
-url: https://opencode.ai/docs/
-```
-
-## What you do
-
-1. Fetch the root URL
-2. Extract all links that point to pages within the same docs section
-3. Fetch each linked page
-4. For each page, repeat — follow links to pages you haven't visited yet
-5. Stop when there are no new pages left to visit
-
-Stay within the docs section. Do not follow links to external sites, blog posts, changelogs, or anything outside the documentation.
-
-For each page fetched:
+For each page:
 - Extract the meaningful content — headings, body text, code blocks, tables
-- Strip navigation menus, sidebars, footers, and boilerplate
-- Derive a filename from the URL path
-  - `/docs/plugins/` → `plugins.md`
-  - `/docs/sdk/` → `sdk.md`
-  - `/docs/` → `index.md`
+- Strip navigation, sidebars, footers, and boilerplate
+- Derive a filename from the URL path (`/docs/plugins/` → `plugins.md`, `/docs/` → `index.md`)
 - Save to `raw/<topic>/<filename>`
 
-Do not summarize. Save content in full — `raw/` is the source of truth.
+Save content in full — do not summarize. `raw/` is the source of truth.
 
-Skip pages that fail to fetch, note them, and continue.
-
-## When finished
-
-Report how many pages were saved, and list any that failed.
+Skip pages that fail to fetch, note them, and continue. When done, report how many pages were saved and list any failures.
