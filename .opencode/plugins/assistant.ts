@@ -102,6 +102,24 @@ export const AssistantPlugin: Plugin = async ({ client, $, directory }) => {
     } catch { /* flag absent — nothing to do */ }
   }
 
+  // ── qmd embed ────────────────────────────────────────────────────────────
+  // Debounced: runs once after wiki file writes settle (not once per file).
+
+  let embedTimer: ReturnType<typeof setTimeout> | null = null
+
+  function scheduleEmbed() {
+    if (embedTimer) clearTimeout(embedTimer)
+    embedTimer = setTimeout(async () => {
+      embedTimer = null
+      try {
+        await $`PATH=/home/aristath/.npm-global/bin:$PATH qmd embed`
+        log("info", "qmd embed completed")
+      } catch (err: any) {
+        log("error", "qmd embed failed", { error: err.message })
+      }
+    }, 5000)
+  }
+
   // ── Init ─────────────────────────────────────────────────────────────────
 
   await reschedule()
@@ -127,8 +145,8 @@ export const AssistantPlugin: Plugin = async ({ client, $, directory }) => {
     },
 
     "file.watcher.updated": async ({ path }: any) => {
-      // Reschedule when a workflow file changes
       if (path.startsWith(join(directory, "workflows"))) await reschedule()
+      if (path.startsWith(join(directory, "wiki"))) scheduleEmbed()
     },
 
     "experimental.session.compacting": async (_input: any, output: any) => {
