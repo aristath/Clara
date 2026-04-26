@@ -1,0 +1,10 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "wiki": {
+      "type": "local",
+      "command": ["/home/aristath/.npm-global/lib/node_modules/@tobilu/qmd/bin/qmd", "mcp"],
+      "enabled": true
+    }
+  }
+}
