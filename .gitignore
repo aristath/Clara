@@ -1,3 +1,4 @@
-node_modules/
+raw/
+wiki/
 workflows/
 *.log
