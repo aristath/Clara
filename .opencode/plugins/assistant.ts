@@ -1,5 +1,5 @@
 import type { Plugin } from "@opencode-ai/plugin"
-import { readdir, readFile, writeFile, access } from "node:fs/promises"
+import { readdir, readFile, writeFile, access, unlink } from "node:fs/promises"
 import { join } from "node:path"
 import matter from "gray-matter"
 import cron from "node-cron"
@@ -97,9 +97,10 @@ export const AssistantPlugin: Plugin = async ({ client, $, directory }) => {
     if (anyActive) return
     try {
       await access(join(directory, RESTART_FLAG))
-      log("info", "all workflow sessions idle — restarting to load new primitives")
-      await $`systemctl restart --user opencode`
-    } catch { /* flag absent — nothing to do */ }
+    } catch { return /* flag absent — nothing to do */ }
+    log("info", "all workflow sessions idle — restarting to load new primitives")
+    await unlink(join(directory, RESTART_FLAG)).catch(() => {})
+    await $`systemctl restart --user opencode`
   }
 
   // ── qmd embed ────────────────────────────────────────────────────────────
@@ -123,6 +124,7 @@ export const AssistantPlugin: Plugin = async ({ client, $, directory }) => {
   // ── Init ─────────────────────────────────────────────────────────────────
 
   await reschedule()
+  await unlink(join(directory, RESTART_FLAG)).catch(() => {})
   log("info", "assistant plugin ready")
 
   // ── Hooks ────────────────────────────────────────────────────────────────
