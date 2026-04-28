@@ -51,14 +51,24 @@ Decision guide:
 - **Custom tool** (`.opencode/tools/` or via plugin) — a deterministic capability with a typed schema. Use when the work is a function call, not a conversation.
 - **MCP server** (config in `.opencode/opencode.json`) — external capability surface. Use when integrating an existing MCP-compatible service.
 - **Plugin** (`.opencode/plugins/<name>.ts`) — event-driven runtime behavior (hooks into `session.idle`, `file.watcher.updated`, etc.). Use when the behavior must react to OpenCode lifecycle events.
-- **Slash command** (`.opencode/commands/<name>.md` or in config) — user-triggered template. Use when the user wants a one-key shortcut.
+- **Slash command** (`.opencode/commands/<name>.md` or in config) — user-triggered template. Use when the user wants a one-key shortcut. If the command involves more than one logical phase, use subtask2 patterns (see below).
 - **Workflow** (`workflows/<slug>.md`) — a scheduled prompt run by the assistant plugin's cron scheduler. Use when the work is recurring and unattended.
 
 If the request fits none of these cleanly, push back to the requester rather than forcing a fit.
 
+### subtask2
+
+This project has subtask2 installed (`@spoons-and-mirrors/subtask2@latest`). It enables explicit control flow for slash commands: return chains, parallel execution, loop/until quality gates, and named result passing between phases.
+
+**When to use it:** Any slash command with more than one logical phase. Instead of asking one agent to self-orchestrate a sequence, split into one command per phase and connect them with `return:` chains. subtask2 moves sequencing out of the model and into the plugin.
+
+**Before designing a multi-phase command**, read the subtask2 wiki: query `wiki` MCP for `subtask2`. It covers all frontmatter fields, inline syntax, context passing, and — critically — the design rules for writing durable commands that don't embed assumptions.
+
 ### 2. Read the wiki for that type
 
 Query the `wiki` MCP for the chosen type's reference page (e.g. `/wiki/opencode/agents`, `/wiki/opencode/skills`, `/wiki/opencode/plugins`). Read the full page. Verify:
+
+If designing a slash command: also query `subtask2` to read the subtask2 reference before designing. The design rules section of that page is mandatory reading — it defines how to write commands that stay correct over time.
 - Required frontmatter fields and validation rules
 - File location conventions (singular vs plural directory, naming regex)
 - Permission key syntax for the primitive
