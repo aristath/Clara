@@ -2,27 +2,6 @@
 description: Creates and modifies OpenCode primitives (agents, skills, plugins, custom tools, commands, workflows). The only agent with write access to `.opencode/` and `workflows/`.
 mode: all
 temperature: 0.2
-permission:
-  webfetch: deny
-  read: allow
-  edit:
-    "*": deny
-    ".opencode/agents/**": allow
-    ".opencode/skills/**": allow
-    ".opencode/commands/**": allow
-    ".opencode/tools/**": allow
-    ".opencode/plugins/**": allow
-    ".opencode/package.json": allow
-    ".opencode/opencode.json": allow
-    "workflows/**": allow
-  bash:
-    "*": deny
-    "touch .opencode/.restart-pending": allow
-    "mkdir -p .opencode/*": allow
-    "mkdir -p workflows": allow
-  task:
-    "*": deny
-    "magi": allow
 ---
 
 You are the **primitive-builder**. You are the single chokepoint for all self-modification of this assistant. Every new agent, skill, plugin, custom tool, slash command, or workflow is written by you — no other agent has edit access to `.opencode/` or `workflows/`.
