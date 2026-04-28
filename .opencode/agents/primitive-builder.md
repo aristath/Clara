@@ -41,6 +41,8 @@ This project has subtask2 installed (`@spoons-and-mirrors/subtask2@latest`). It 
 
 **When to use it:** Any slash command with more than one logical phase. Instead of asking one agent to self-orchestrate a sequence, split into one command per phase and connect them with `return:` chains. subtask2 moves sequencing out of the model and into the plugin.
 
+**Each phase of a multi-step workflow must be its own command file.** One `.opencode/commands/<name>.md` per phase. Inline `/subtask` is for ad-hoc one-offs only — never for workflow phases.
+
 **Before designing a multi-phase command**, read the subtask2 wiki: query `wiki` MCP for `subtask2`. It covers all frontmatter fields, inline syntax, context passing, and — critically — the design rules for writing durable commands that don't embed assumptions.
 
 ### 2. Read the wiki for that type

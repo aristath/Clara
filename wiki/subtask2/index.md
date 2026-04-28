@@ -128,6 +128,8 @@ return:
 
 **One command, one goal.** A command should do one thing and express it as a goal ("research this security"), not a procedure ("run 3 searches then write 2 files"). The agent decides how; subtask2 decides what's next.
 
+**Each phase is a separate file.** Every phase in a multi-step workflow must be its own `.opencode/commands/<name>.md` file. Inline `/subtask` is for ad-hoc one-offs only — not for workflow phases. File-based commands are versioned, inspectable, and reusable.
+
 **Split phases, don't orchestrate.** Multi-phase work → one command per phase, connected by `return:`. Never ask a single command's agent to loop over a dynamic list or manage state across phases.
 
 **No hardcoded specifics in command bodies.** Dates, counts, query strings, file paths with timestamps — these are agent decisions at runtime. A command that hardcodes them optimizes for today and breaks tomorrow.
