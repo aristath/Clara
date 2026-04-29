@@ -1,0 +1,163 @@
+import { readFile, writeFile, readdir } from "node:fs/promises"
+import { exec } from "node:child_process"
+import { promisify } from "node:util"
+import type OpenAI from "openai"
+
+const execAsync = promisify(exec)
+
+interface BuiltinTool {
+	name: string
+	definition: OpenAI.Chat.ChatCompletionTool
+	execute: (args: Record<string, unknown>) => Promise<string>
+}
+
+const tools: BuiltinTool[] = [
+	{
+		name: "read_file",
+		definition: {
+			type: "function",
+			function: {
+				name: "read_file",
+				description: "Read the contents of a file at the given path.",
+				parameters: {
+					type: "object",
+					properties: {
+						path: { type: "string", description: "Absolute or relative path to the file." },
+					},
+					required: ["path"],
+				},
+			},
+		},
+		execute: async ({ path }) => {
+			return readFile(String(path), "utf-8")
+		},
+	},
+
+	{
+		name: "write_file",
+		definition: {
+			type: "function",
+			function: {
+				name: "write_file",
+				description: "Write content to a file. Creates the file if it doesn't exist.",
+				parameters: {
+					type: "object",
+					properties: {
+						path:    { type: "string",  description: "Absolute or relative path to the file." },
+						content: { type: "string",  description: "Content to write." },
+						append:  { type: "boolean", description: "Append to the file instead of overwriting it." },
+					},
+					required: ["path", "content"],
+				},
+			},
+		},
+		execute: async ({ path, content, append }) => {
+			await writeFile(String(path), String(content), {
+				encoding: "utf-8",
+				flag: append ? "a" : "w",
+			})
+			return `OK — wrote ${String(content).length} bytes to ${path}`
+		},
+	},
+
+	{
+		name: "list_directory",
+		definition: {
+			type: "function",
+			function: {
+				name: "list_directory",
+				description: "List files and subdirectories at a path.",
+				parameters: {
+					type: "object",
+					properties: {
+						path: { type: "string", description: "Directory path to list." },
+					},
+					required: ["path"],
+				},
+			},
+		},
+		execute: async ({ path }) => {
+			const entries = await readdir(String(path), { withFileTypes: true })
+			return entries
+				.map((e) => `${e.isDirectory() ? "dir " : "file"} ${e.name}`)
+				.join("\n")
+		},
+	},
+
+	{
+		name: "run_shell",
+		definition: {
+			type: "function",
+			function: {
+				name: "run_shell",
+				description: "Run a shell command and return its stdout and stderr.",
+				parameters: {
+					type: "object",
+					properties: {
+						command: { type: "string", description: "Shell command to execute." },
+						cwd:     { type: "string", description: "Working directory (optional)." },
+						timeout: { type: "number", description: "Timeout in seconds (default 30)." },
+					},
+					required: ["command"],
+				},
+			},
+		},
+		execute: async ({ command, cwd, timeout }) => {
+			const ms = (typeof timeout === "number" ? timeout : 30) * 1000
+			const { stdout, stderr } = await execAsync(String(command), {
+				cwd: cwd ? String(cwd) : undefined,
+				timeout: ms,
+			})
+			const parts: string[] = []
+			if (stdout.trim()) parts.push(stdout.trim())
+			if (stderr.trim()) parts.push(`[stderr]\n${stderr.trim()}`)
+			return parts.join("\n") || "(no output)"
+		},
+	},
+
+	{
+		name: "fetch_url",
+		definition: {
+			type: "function",
+			function: {
+				name: "fetch_url",
+				description: "Fetch a URL and return its content as plain text. HTML tags are stripped.",
+				parameters: {
+					type: "object",
+					properties: {
+						url: { type: "string", description: "The URL to fetch." },
+					},
+					required: ["url"],
+				},
+			},
+		},
+		execute: async ({ url }) => {
+			const res = await fetch(String(url), {
+				headers: { "User-Agent": "Mozilla/5.0 (compatible; assistant-bot/1.0)" },
+			})
+			const text = await res.text()
+			// Strip tags and collapse whitespace; cap at 50 000 chars
+			return text
+				.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
+				.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
+				.replace(/<[^>]+>/g, " ")
+				.replace(/&nbsp;/g, " ")
+				.replace(/\s+/g, " ")
+				.trim()
+				.slice(0, 50_000)
+		},
+	},
+]
+
+export function getBuiltinToolDefinitions(): OpenAI.Chat.ChatCompletionTool[] {
+	return tools.map((t) => t.definition)
+}
+
+export async function callBuiltinTool(
+	name: string,
+	args: Record<string, unknown>
+): Promise<string | null> {
+	const tool = tools.find((t) => t.name === name)
+	if (!tool) return null
+	return tool.execute(args)
+}

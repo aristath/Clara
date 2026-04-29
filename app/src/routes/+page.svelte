@@ -1,0 +1,123 @@
+<script lang="ts">
+	import type { PageData } from "./$types"
+	import SettingsModal from "$lib/components/SettingsModal.svelte"
+	import Chat from "$lib/components/Chat.svelte"
+	import WorkflowList from "$lib/components/WorkflowList.svelte"
+	import WorkflowBuilder from "$lib/components/WorkflowBuilder.svelte"
+	import type { Settings } from "$lib/server/settings"
+	import type { Workflow } from "$lib/types/workflow"
+
+	let { data }: { data: PageData } = $props()
+
+	let settingsOpen = $state(false)
+	let settings: Settings = $state({ ...data.settings })
+	let models = $state<string[]>([...data.models])
+	let workflows = $state<Workflow[]>([...data.workflows])
+	let editingWorkflow = $state<Workflow | null>(null)
+
+	function onSettingsSave(updated: Settings) {
+		settings = updated
+	}
+
+	function onWorkflowSave(updated: Workflow) {
+		workflows = workflows.map((w) => (w.id === updated.id ? updated : w))
+		editingWorkflow = updated
+	}
+</script>
+
+<div class="app">
+	<header>
+		<span class="brand">Assistant</span>
+		<button class="icon-btn" onclick={() => (settingsOpen = true)} title="Settings">
+			<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<circle cx="12" cy="12" r="3" />
+				<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+			</svg>
+		</button>
+	</header>
+
+	<div class="columns">
+		<main class="left">
+			{#if editingWorkflow}
+				<WorkflowBuilder
+					workflow={editingWorkflow}
+					onsave={onWorkflowSave}
+					onback={() => (editingWorkflow = null)}
+				/>
+			{:else}
+				<WorkflowList
+					bind:workflows
+					onselect={(w) => (editingWorkflow = w)}
+				/>
+			{/if}
+		</main>
+
+		<aside class="right">
+			<Chat />
+		</aside>
+	</div>
+</div>
+
+<SettingsModal
+	bind:open={settingsOpen}
+	{models}
+	settings={settings}
+	onsave={onSettingsSave}
+/>
+
+<style>
+	.app {
+		display: grid;
+		grid-template-rows: 44px 1fr;
+		height: 100vh;
+		overflow: hidden;
+	}
+
+	header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0 1rem;
+		border-bottom: 1px solid var(--border);
+		background: var(--surface);
+	}
+
+	.brand {
+		font-size: 0.85rem;
+		font-weight: bold;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+	}
+
+	.icon-btn {
+		background: none;
+		border: none;
+		color: var(--muted);
+		cursor: pointer;
+		padding: 0.25rem;
+		display: flex;
+		align-items: center;
+		border-radius: 4px;
+	}
+
+	.icon-btn:hover { color: var(--text); }
+
+	.columns {
+		display: grid;
+		grid-template-columns: 1fr 380px;
+		overflow: hidden;
+	}
+
+	.left {
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.right {
+		border-left: 1px solid var(--border);
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+	}
+</style>
