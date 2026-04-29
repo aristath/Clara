@@ -212,6 +212,151 @@
 		steps = moveStep(steps, id, dir)
 	}
 
+	// ── Cron editor ─────────────────────────────────────────────────────────
+
+	function ordinal(n: number): string {
+		const s = ['th', 'st', 'nd', 'rd']
+		const v = n % 100
+		return n + (s[(v - 20) % 10] || s[v] || s[0])
+	}
+
+	const MINUTE_OPTS = [
+		{ v: '*',  d: 'every minute' },
+		{ v: '0',  d: ':00 — on the hour' },
+		{ v: '5',  d: ':05' },
+		{ v: '10', d: ':10' },
+		{ v: '15', d: ':15 — quarter past' },
+		{ v: '20', d: ':20' },
+		{ v: '30', d: ':30 — half past' },
+		{ v: '45', d: ':45 — quarter to' },
+	]
+
+	const HOUR_OPTS = [
+		{ v: '*',  d: 'every hour' },
+		{ v: '0',  d: 'midnight' },
+		{ v: '1',  d: '1 AM' },
+		{ v: '2',  d: '2 AM' },
+		{ v: '3',  d: '3 AM' },
+		{ v: '4',  d: '4 AM' },
+		{ v: '5',  d: '5 AM' },
+		{ v: '6',  d: '6 AM' },
+		{ v: '7',  d: '7 AM' },
+		{ v: '8',  d: '8 AM' },
+		{ v: '9',  d: '9 AM' },
+		{ v: '10', d: '10 AM' },
+		{ v: '11', d: '11 AM' },
+		{ v: '12', d: 'noon' },
+		{ v: '13', d: '1 PM' },
+		{ v: '14', d: '2 PM' },
+		{ v: '15', d: '3 PM' },
+		{ v: '16', d: '4 PM' },
+		{ v: '17', d: '5 PM' },
+		{ v: '18', d: '6 PM' },
+		{ v: '19', d: '7 PM' },
+		{ v: '20', d: '8 PM' },
+		{ v: '21', d: '9 PM' },
+		{ v: '22', d: '10 PM' },
+		{ v: '23', d: '11 PM' },
+	]
+
+	const DOM_OPTS = [
+		{ v: '*', d: 'every day' },
+		...Array.from({ length: 31 }, (_, i) => ({ v: String(i + 1), d: ordinal(i + 1) })),
+	]
+
+	const MONTH_OPTS = [
+		{ v: '*',  d: 'every month' },
+		{ v: '1',  d: 'January' },
+		{ v: '2',  d: 'February' },
+		{ v: '3',  d: 'March' },
+		{ v: '4',  d: 'April' },
+		{ v: '5',  d: 'May' },
+		{ v: '6',  d: 'June' },
+		{ v: '7',  d: 'July' },
+		{ v: '8',  d: 'August' },
+		{ v: '9',  d: 'September' },
+		{ v: '10', d: 'October' },
+		{ v: '11', d: 'November' },
+		{ v: '12', d: 'December' },
+	]
+
+	const DOW_OPTS = [
+		{ v: '*', d: 'every day' },
+		{ v: '0', d: 'Sunday' },
+		{ v: '1', d: 'Monday' },
+		{ v: '2', d: 'Tuesday' },
+		{ v: '3', d: 'Wednesday' },
+		{ v: '4', d: 'Thursday' },
+		{ v: '5', d: 'Friday' },
+		{ v: '6', d: 'Saturday' },
+	]
+
+	let cronParts = $derived(
+		schedule.trim() && schedule.trim().split(/\s+/).length === 5
+			? schedule.trim().split(/\s+/)
+			: ['0', '9', '*', '*', '*']
+	)
+
+	function getPartValues(index: number): Set<string> {
+		const part = cronParts[index]
+		if (!part || part === '*') return new Set(['*'])
+		return new Set(part.split(',').filter(Boolean))
+	}
+
+	function toggleCronValue(index: number, value: string, checked: boolean) {
+		const vals = getPartValues(index)
+		if (value === '*') {
+			vals.clear(); vals.add('*')
+		} else if (checked) {
+			vals.delete('*'); vals.add(value)
+		} else {
+			vals.delete(value)
+			if (vals.size === 0) vals.add('*')
+		}
+		const parts = [...cronParts]
+		parts[index] = vals.has('*') ? '*' : [...vals].sort((a, b) => parseInt(a) - parseInt(b)).join(',')
+		schedule = parts.join(' ')
+	}
+
+	function describeCron(parts: string[]): string {
+		const [min, hour, dom, month, dow] = parts
+		const DOW_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+		const MON_NAMES = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+		const fmt = (h: number) => { const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h; return `${h12}${h < 12 ? 'am' : 'pm'}` }
+
+		if (parts.every(p => p === '*')) return 'every minute — runs very frequently'
+
+		let time = ''
+		if (min !== '*' && hour !== '*') {
+			const hs = hour.split(','), ms = min.split(',')
+			if (hs.length === 1 && ms.length === 1) {
+				const h = parseInt(hs[0]), m = parseInt(ms[0])
+				const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h
+				time = `at ${h12}:${m.toString().padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
+			} else {
+				time = `at :${ms.map(m => m.padStart(2,'0')).join('/')} past ${hs.map(h => fmt(parseInt(h))).join(' & ')}`
+			}
+		} else if (min !== '*') {
+			time = `at :${min.split(',').map(m => m.padStart(2,'0')).join('/')} past every hour`
+		} else if (hour !== '*') {
+			time = `every minute of ${hour.split(',').map(h => fmt(parseInt(h))).join(' & ')}`
+		} else {
+			time = 'every minute'
+		}
+
+		const dayPart = dow !== '*'
+			? dow.split(',').map(v => DOW_NAMES[parseInt(v)] ?? v).join(', ')
+			: dom !== '*'
+			? dom.split(',').map(v => ordinal(parseInt(v))).join(', ')
+			: ''
+
+		const monthPart = month !== '*'
+			? month.split(',').map(v => MON_NAMES[parseInt(v)] ?? v).join(', ')
+			: ''
+
+		return [time, dayPart, monthPart].filter(Boolean).join(' · ')
+	}
+
 	// ── Save / Run ───────────────────────────────────────────────────────────
 
 	let saving    = $state(false)
@@ -443,14 +588,54 @@
 	<!-- Status bar (only when editing) -->
 	{#if editing}
 		<div class="status-bar">
-			<span class="dim">cron</span>
-			<input class="cron-input" bind:value={schedule} placeholder="0 9 * * *" />
-			<label class="enabled-label">
-				<input type="checkbox" bind:checked={enabled} />
-				<span>enabled</span>
-			</label>
-			<div class="spacer"></div>
-			<span class="dim">{steps.length} step{steps.length !== 1 ? 's' : ''}</span>
+			<div class="status-top">
+				<label class="sched-toggle">
+					<input type="checkbox"
+						checked={!!schedule.trim()}
+						onchange={(e) => { schedule = (e.target as HTMLInputElement).checked ? '0 9 * * *' : '' }}
+					/>
+					<span>run on schedule</span>
+				</label>
+				<div class="spacer"></div>
+				<label class="enabled-label">
+					<input type="checkbox" bind:checked={enabled} />
+					<span>enabled</span>
+				</label>
+				<span class="dim">{steps.length} step{steps.length !== 1 ? 's' : ''}</span>
+			</div>
+
+			{#if schedule.trim()}
+				<div class="cron-fields">
+					{#each [
+						{ label: 'minute',       opts: MINUTE_OPTS, i: 0 },
+						{ label: 'hour',         opts: HOUR_OPTS,   i: 1 },
+						{ label: 'day of month', opts: DOM_OPTS,    i: 2 },
+						{ label: 'month',        opts: MONTH_OPTS,  i: 3 },
+						{ label: 'day of week',  opts: DOW_OPTS,    i: 4 },
+					] as field}
+						<div class="cron-field">
+							<span class="cron-field-name">{field.label}</span>
+							<div class="cron-opts">
+								{#each field.opts as o}
+									<label class="cron-opt" class:cron-opt-star={o.v === '*'} class:cron-opt-on={getPartValues(field.i).has(o.v)}>
+										<input
+											type="checkbox"
+											checked={getPartValues(field.i).has(o.v)}
+											onchange={(e) => toggleCronValue(field.i, o.v, (e.target as HTMLInputElement).checked)}
+										/>
+										<span class="co-val">{o.v === '*' ? '∗' : o.v}</span>
+										<span class="co-desc">{o.d}</span>
+									</label>
+								{/each}
+							</div>
+						</div>
+					{/each}
+				</div>
+				<div class="cron-desc">
+					<code class="cron-raw">{schedule}</code>
+					<span class="cron-human">— {describeCron(cronParts)}</span>
+				</div>
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -776,19 +961,86 @@
 	/* ── Status bar ── */
 	.status-bar {
 		display: flex;
-		align-items: center;
+		flex-direction: column;
 		gap: 0.5rem;
-		padding: 0.3rem 0.75rem;
+		padding: 0.5rem 0.75rem;
 		border-top: 1px solid #0f2f0f;
 		font-size: 0.85rem;
 	}
-	.dim        { color: #1a6a1a; }
-	.cron-input { width: 120px; flex-shrink: 0; font-size: 0.85rem; padding: 0.15rem 0.3rem; }
+
+	.status-top {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.dim { color: #1a6a1a; }
+
+	.sched-toggle {
+		display: flex; align-items: center; gap: 0.3rem; cursor: pointer;
+	}
+	.sched-toggle input { width: auto; }
+	.sched-toggle span  { color: #1a6a1a; }
 
 	.enabled-label {
 		display: flex; flex-direction: row; align-items: center;
 		gap: 0.3rem; cursor: pointer;
 	}
 	.enabled-label input { width: auto; }
-	.enabled-label span  { color: #1a6a1a; font-size: 0.85rem; }
+	.enabled-label span  { color: #1a6a1a; }
+
+	.cron-fields {
+		display: flex;
+		gap: 1rem;
+		flex-wrap: wrap;
+		align-items: flex-start;
+	}
+
+	.cron-field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+	}
+
+	.cron-field-name {
+		font-size: 0.75rem;
+		color: #1a6a1a;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+	}
+
+	.cron-opts {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+	}
+
+	.cron-opt {
+		display: flex;
+		align-items: baseline;
+		gap: 0.35rem;
+		cursor: pointer;
+		padding: 0.05rem 0.25rem;
+		border: 1px solid transparent;
+		border-radius: 2px;
+	}
+	.cron-opt:hover { border-color: #1a4a1a; }
+	.cron-opt-on    { background: #0d1a0d; border-color: #1a4a1a !important; }
+	.cron-opt-star  { border-bottom: 1px solid #0f2f0f; margin-bottom: 0.2rem; padding-bottom: 0.2rem; border-radius: 0; }
+	.cron-opt-star.cron-opt-on { background: #0a150a; }
+
+	.cron-opt input[type="checkbox"] { width: auto; accent-color: #33ff33; cursor: pointer; }
+
+	.co-val  { font-size: 0.85rem; color: #33ff33; min-width: 1.8rem; font-family: monospace; }
+	.co-desc { font-size: 0.8rem;  color: #1a8a1a; }
+
+	.cron-desc {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+
+	.cron-raw   { color: #33ff33; font-size: 0.85rem; }
+	.cron-human { color: #1a8a1a; font-size: 0.85rem; }
 </style>
