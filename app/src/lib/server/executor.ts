@@ -2,8 +2,9 @@ import type { Workflow, FlowStep } from "$lib/types/workflow"
 import type { Settings } from "./settings"
 import { createLLMClient } from "./llm"
 import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTool, type MCPClientHandle } from "./mcp"
-import { getBuiltinToolDefinitions, callBuiltinTool } from "./tools"
+import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext } from "./tools"
 import { resolveAgent } from "./agents"
+import { getDatabase, buildSchemaContext } from "./databases"
 import type OpenAI from "openai"
 
 export type ExecutionEvent =
@@ -74,9 +75,9 @@ async function* streamWithTools(
 	model: string,
 	userContent: string,
 	mcpHandles: MCPClientHandle[],
-	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal }
+	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext }
 ): AsyncGenerator<LLMChunk> {
-	const allTools = [...getBuiltinToolDefinitions(), ...toOpenAITools(mcpHandles)]
+	const allTools = [...getBuiltinToolDefinitions(opts?.toolCtx), ...toOpenAITools(mcpHandles)]
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		...(opts?.systemPrompt ? [{ role: "system" as const, content: opts.systemPrompt }] : []),
 		{ role: "user", content: userContent },
@@ -137,7 +138,7 @@ async function* streamWithTools(
 			yield { kind: "tool-call", name: tc.name, args: rawArgs }
 			let toolResult: string
 			try {
-				toolResult = (await callBuiltinTool(tc.name, args)) ?? (await callMCPTool(mcpHandles, tc.name, args))
+				toolResult = (await callBuiltinTool(tc.name, args, opts?.toolCtx)) ?? (await callMCPTool(mcpHandles, tc.name, args))
 			} catch (err: any) {
 				toolResult = `Error running tool "${tc.name}": ${err.message}`
 			}
@@ -156,7 +157,7 @@ async function* yieldTokens(
 	model: string,
 	prompt: string,
 	mcpHandles: MCPClientHandle[],
-	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal }
+	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext }
 ): AsyncGenerator<ExecutionEvent, string> {
 	const tok = (text: string) => ({ type: "node:token" as const, id, text })
 
@@ -203,8 +204,15 @@ async function* executeSteps(
 
 		try {
 			if (step.type === "prompt") {
+				const databases = step.config.databases ?? []
+				const toolCtx: ToolContext = { allowedDatabases: databases }
+				let systemPrompt: string | undefined
+				if (databases.length > 0) {
+					const defs = (await Promise.all(databases.map(getDatabase))).filter(Boolean) as Awaited<ReturnType<typeof getDatabase>>[]
+					systemPrompt = buildSchemaContext(defs as NonNullable<typeof defs[number]>[])
+				}
 				const content = substitute(step.config.prompt, outputs, item)
-				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { signal })
+				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { systemPrompt, signal, toolCtx })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				const output = r.value
@@ -235,11 +243,20 @@ async function* executeSteps(
 			} else if (step.type === "magi") {
 				const agent = await resolveAgent("magi")
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
+				const databases = step.config.databases ?? []
+				const toolCtx: ToolContext = { allowedDatabases: databases }
+				let schemaContext = ""
+				if (databases.length > 0) {
+					const defs = (await Promise.all(databases.map(getDatabase))).filter(Boolean) as NonNullable<Awaited<ReturnType<typeof getDatabase>>>[]
+					schemaContext = buildSchemaContext(defs)
+				}
+				const systemPrompt = [agent.systemPrompt, schemaContext].filter(Boolean).join("\n\n")
 				const content = substitute(step.config.prompt, outputs, item)
 				const gen = yieldTokens(step.id, client, model, content, mcpHandles, {
-					systemPrompt: agent.systemPrompt,
+					systemPrompt: systemPrompt || undefined,
 					temperature: agent.temperature,
 					signal,
+					toolCtx,
 				})
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
