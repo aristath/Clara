@@ -48,7 +48,7 @@
 		min-width: 180px;
 		max-width: 260px;
 		font-family: monospace;
-		font-size: 0.75rem;
+		font-size: 1.15rem;
 		transition: border-color 0.2s;
 	}
 
@@ -70,8 +70,8 @@
 		margin-bottom: 0.3rem;
 	}
 
-	.icon  { color: #00bcd4; font-size: 1rem; line-height: 1; }
-	.label { font-weight: bold; color: var(--text); font-size: 0.8rem; }
+	.icon  { color: #00bcd4; font-size: 1.55rem; line-height: 1; }
+	.label { font-weight: bold; color: var(--text); font-size: 1.25rem; }
 
 	.meta {
 		display: flex;
@@ -83,7 +83,7 @@
 	.empty { font-style: italic; }
 
 	.body-count {
-		font-size: 0.7rem;
+		font-size: 1.1rem;
 		color: #00bcd4;
 	}
 
@@ -93,7 +93,7 @@
 
 	.drill-hint {
 		margin-top: 0.4rem;
-		font-size: 0.65rem;
+		font-size: 1rem;
 		color: var(--muted);
 		font-style: italic;
 		border-top: 1px solid var(--border);

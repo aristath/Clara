@@ -471,16 +471,16 @@
 	.spacer { flex: 1; }
 	.name-input {
 		background: transparent; border: none; border-bottom: 1px solid var(--border);
-		color: var(--text); font-family: inherit; font-size: 0.9rem; font-weight: bold;
+		color: var(--text); font-family: inherit; font-size: 1.4rem; font-weight: bold;
 		padding: 0.2rem 0.3rem; width: 200px;
 	}
 	.name-input:focus { outline: none; border-bottom-color: var(--primary); }
 
 	.breadcrumb { display: flex; align-items: center; gap: 0.3rem; }
-	.sep { color: var(--muted); font-size: 0.8rem; }
+	.sep { color: var(--muted); font-size: 1.25rem; }
 	.crumb {
 		background: none; border: none; color: var(--muted);
-		cursor: pointer; font-family: inherit; font-size: 0.82rem; padding: 0;
+		cursor: pointer; font-family: inherit; font-size: 1.25rem; padding: 0;
 	}
 	.crumb.active { color: var(--text); cursor: default; }
 	.crumb:not(.active):hover { color: var(--text); }
@@ -488,18 +488,18 @@
 	button {
 		background: var(--surface); border: 1px solid var(--border); color: var(--text);
 		padding: 0.3rem 0.7rem; border-radius: 4px; cursor: pointer;
-		font-family: inherit; font-size: 0.8rem; white-space: nowrap;
+		font-family: inherit; font-size: 1.25rem; white-space: nowrap;
 	}
 	button:hover:not(:disabled) { border-color: var(--text); }
 	button:disabled { opacity: 0.5; cursor: default; }
 	button.secondary { color: var(--muted); }
 	button.danger { border-color: var(--error); color: var(--error); }
-	button.small { font-size: 0.75rem; padding: 0.2rem 0.5rem; }
+	button.small { font-size: 1.15rem; padding: 0.2rem 0.5rem; }
 	button.icon-btn { border: none; background: none; color: var(--muted); padding: 0.1rem 0.3rem; }
 	button.run-btn { border-color: var(--primary); color: var(--primary); }
 
 	/* Banners */
-	.banner { padding: 0.35rem 0.75rem; font-size: 0.8rem; flex-shrink: 0; }
+	.banner { padding: 0.35rem 0.75rem; font-size: 1.25rem; flex-shrink: 0; }
 	.banner.error { background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--error); }
 	.banner.ok    { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
 
@@ -512,30 +512,30 @@
 		position: absolute; top: 0.75rem; right: 0.75rem; width: 280px;
 		background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
 		display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem;
-		z-index: 10; font-size: 0.8rem; max-height: calc(100% - 1.5rem); overflow-y: auto;
+		z-index: 10; font-size: 1.25rem; max-height: calc(100% - 1.5rem); overflow-y: auto;
 	}
 	.panel-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
 
 	label { display: flex; flex-direction: column; gap: 0.3rem; }
-	label > span { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+	label > span { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 	input, textarea, select {
 		background: var(--bg); border: 1px solid var(--border); color: var(--text);
-		padding: 0.4rem 0.5rem; border-radius: 4px; font-family: inherit; font-size: 0.8rem;
+		padding: 0.4rem 0.5rem; border-radius: 4px; font-family: inherit; font-size: 1.25rem;
 		width: 100%; box-sizing: border-box; resize: vertical;
 	}
 	input:focus, textarea:focus, select:focus { outline: 1px solid var(--primary); border-color: var(--primary); }
 
 	.output-section { display: flex; flex-direction: column; gap: 0.3rem; }
-	.output-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+	.output-label { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 	.output-box {
 		background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
-		padding: 0.4rem 0.5rem; font-size: 0.78rem; color: var(--text);
+		padding: 0.4rem 0.5rem; font-size: 1.2rem; color: var(--text);
 		max-height: 160px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
 	}
-	.output-box.small { max-height: 60px; font-size: 0.75rem; }
-	.hint { color: var(--muted); font-size: 0.75rem; line-height: 1.4; margin: 0; }
+	.output-box.small { max-height: 60px; font-size: 1.15rem; }
+	.hint { color: var(--muted); font-size: 1.15rem; line-height: 1.4; margin: 0; }
 	.panel-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 0.25rem; border-top: 1px solid var(--border); }
-	.node-id { color: var(--muted); font-size: 0.68rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+	.node-id { color: var(--muted); font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
 
 	/* Run log */
 	.run-log {
@@ -544,7 +544,7 @@
 		padding: 0.5rem 0.6rem; z-index: 10; max-height: 180px; overflow-y: auto;
 		display: flex; flex-direction: column; gap: 0.2rem;
 	}
-	.log-entry { font-size: 0.75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.log-entry { font-size: 1.15rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 	/* Status bar */
 	.status-bar {
@@ -553,12 +553,12 @@
 		background: var(--surface); flex-shrink: 0;
 	}
 		.schedule-label { display: flex; align-items: center; gap: 0.5rem; flex: 1; }
-		.schedule-label span { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
-		.schedule-label input { flex: 1; font-size: 0.78rem; padding: 0.25rem 0.4rem; }
+		.schedule-label span { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
+		.schedule-label input { flex: 1; font-size: 1.2rem; padding: 0.25rem 0.4rem; }
 		.enabled-label { display: flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
-		.enabled-label span { font-size: 0.75rem; color: var(--muted); }
+		.enabled-label span { font-size: 1.15rem; color: var(--muted); }
 		.enabled-label input { width: auto; }
-		.hint-bar { flex: 1; font-size: 0.75rem; color: var(--muted); }
-	code { background: var(--bg); padding: 0.1rem 0.25rem; border-radius: 3px; font-size: 0.72rem; }
-	.node-count { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+		.hint-bar { flex: 1; font-size: 1.15rem; color: var(--muted); }
+	code { background: var(--bg); padding: 0.1rem 0.25rem; border-radius: 3px; font-size: 1.1rem; }
+	.node-count { font-size: 1.15rem; color: var(--muted); white-space: nowrap; }
 </style>

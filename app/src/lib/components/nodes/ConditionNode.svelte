@@ -42,7 +42,7 @@
 		min-width: 180px;
 		max-width: 260px;
 		font-family: monospace;
-		font-size: 0.75rem;
+		font-size: 1.15rem;
 		transition: border-color 0.2s;
 	}
 
@@ -61,14 +61,14 @@
 		font-weight: bold;
 		color: var(--text);
 		margin-bottom: 0.3rem;
-		font-size: 0.8rem;
+		font-size: 1.25rem;
 	}
 
 	.preview { color: var(--muted); line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
 	.preview.empty  { font-style: italic; }
 	.preview.output { color: var(--text); }
 
-	.status.running-label { color: #ff9800; font-size: 0.7rem; font-style: italic; }
+	.status.running-label { color: #ff9800; font-size: 1.1rem; font-style: italic; }
 
 	.handles {
 		display: flex;
@@ -77,7 +77,7 @@
 		padding: 0 0.25rem;
 	}
 
-	.handle-label        { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; }
+	.handle-label        { font-size: 1rem; text-transform: uppercase; letter-spacing: 0.06em; }
 	.handle-label.true   { color: var(--primary); }
 	.handle-label.false  { color: var(--error); }
 </style>

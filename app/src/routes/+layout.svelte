@@ -34,6 +34,6 @@
 		background: var(--bg);
 		color: var(--text);
 		font-family: monospace;
-		font-size: 14px;
+		font-size: 16px;
 	}
 </style>

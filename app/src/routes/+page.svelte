@@ -105,7 +105,7 @@
 	}
 
 	.brand {
-		font-size: 0.85rem;
+		font-size: 1.3rem;
 		font-weight: bold;
 		letter-spacing: 0.1em;
 		text-transform: uppercase;

@@ -100,7 +100,7 @@
 
 	.list-header {
 		padding: 0.75rem 1rem 0.5rem;
-		font-size: 0.7rem;
+		font-size: 1.1rem;
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 		color: var(--muted);
@@ -109,7 +109,7 @@
 
 	.empty {
 		color: var(--muted);
-		font-size: 0.85rem;
+		font-size: 1.3rem;
 		padding: 1rem;
 	}
 
@@ -151,14 +151,14 @@
 	}
 
 	.item-name {
-		font-size: 0.875rem;
+		font-size: 1.35rem;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 
 	.item-cron {
-		font-size: 0.7rem;
+		font-size: 1.1rem;
 		color: var(--muted);
 	}
 
@@ -170,7 +170,7 @@
 	}
 
 	.item-nodes {
-		font-size: 0.7rem;
+		font-size: 1.1rem;
 		color: var(--muted);
 	}
 
@@ -180,7 +180,7 @@
 		color: var(--muted);
 		cursor: pointer;
 		padding: 0.1rem 0.3rem;
-		font-size: 0.75rem;
+		font-size: 1.15rem;
 		border-radius: 3px;
 	}
 
@@ -202,7 +202,7 @@
 		padding: 0.4rem 0.5rem;
 		border-radius: 4px;
 		font-family: inherit;
-		font-size: 0.8rem;
+		font-size: 1.25rem;
 	}
 
 	input:focus {
@@ -218,7 +218,7 @@
 		border-radius: 4px;
 		cursor: pointer;
 		font-family: inherit;
-		font-size: 0.8rem;
+		font-size: 1.25rem;
 	}
 
 	button:disabled { opacity: 0.5; cursor: default; }

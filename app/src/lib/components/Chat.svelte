@@ -140,7 +140,7 @@
 
 	.empty {
 		color: var(--muted);
-		font-size: 0.85rem;
+		font-size: 1.3rem;
 		text-align: center;
 		margin-top: 2rem;
 	}
@@ -152,7 +152,7 @@
 	}
 
 	.role {
-		font-size: 0.7rem;
+		font-size: 1.1rem;
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 		color: var(--muted);
@@ -161,7 +161,7 @@
 	.message.user .role { color: var(--primary); }
 
 	.content {
-		font-size: 0.9rem;
+		font-size: 1.4rem;
 		line-height: 1.6;
 		white-space: pre-wrap;
 		word-break: break-word;
@@ -186,7 +186,7 @@
 		padding: 0.5rem 0.6rem;
 		border-radius: 4px;
 		font-family: inherit;
-		font-size: 0.875rem;
+		font-size: 1.35rem;
 		resize: none;
 		line-height: 1.5;
 	}
@@ -204,7 +204,7 @@
 		border-radius: 4px;
 		cursor: pointer;
 		font-family: inherit;
-		font-size: 0.875rem;
+		font-size: 1.35rem;
 		white-space: nowrap;
 		align-self: flex-end;
 	}
