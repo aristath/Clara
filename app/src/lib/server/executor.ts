@@ -64,9 +64,10 @@ function parseYesNoAnswer(raw: string): "true" | "false" {
 // ── Streaming LLM tool-call loop ──────────────────────────────────────────
 
 type LLMChunk =
-	| { kind: "token"; text: string }
-	| { kind: "tool";  name: string }
-	| { kind: "done";  result: string }
+	| { kind: "token";       text: string }
+	| { kind: "tool-call";   name: string; args: string }
+	| { kind: "tool-result"; name: string; result: string }
+	| { kind: "done";        result: string }
 
 async function* streamWithTools(
 	client: OpenAI,
@@ -126,18 +127,22 @@ async function* streamWithTools(
 		} as OpenAI.Chat.ChatCompletionMessageParam)
 
 		for (const tc of callList) {
-			yield { kind: "tool", name: tc.name }
+			let args: Record<string, unknown> = {}
+			try { args = JSON.parse(tc.arguments || "{}") } catch {}
+			yield { kind: "tool-call", name: tc.name, args: JSON.stringify(args, null, 2) }
 			let toolResult: string
 			try {
-				const args = JSON.parse(tc.arguments || "{}")
 				toolResult = (await callBuiltinTool(tc.name, args)) ?? (await callMCPTool(mcpHandles, tc.name, args))
 			} catch (err: any) {
 				toolResult = `Error running tool "${tc.name}": ${err.message}`
 			}
+			yield { kind: "tool-result", name: tc.name, result: toolResult }
 			messages.push({ role: "tool", tool_call_id: tc.id, content: toolResult })
 		}
 	}
 }
+
+const HR = "─".repeat(60)
 
 // Helper: stream an LLM call and yield node:token events; returns the full result.
 async function* yieldTokens(
@@ -148,16 +153,28 @@ async function* yieldTokens(
 	mcpHandles: MCPClientHandle[],
 	opts?: { systemPrompt?: string; temperature?: number }
 ): AsyncGenerator<ExecutionEvent, string> {
+	const tok = (text: string) => ({ type: "node:token" as const, id, text })
+
+	if (opts?.systemPrompt) {
+		yield tok(`${HR}\n[SYSTEM]\n${opts.systemPrompt}\n`)
+	}
+	yield tok(`${HR}\n[PROMPT]\n${prompt}\n${HR}\n[RESPONSE]\n`)
+
 	let result = ""
+	let turn = 0
 	for await (const chunk of streamWithTools(client, model, prompt, mcpHandles, opts)) {
 		if (chunk.kind === "token") {
-			yield { type: "node:token", id, text: chunk.text }
-		} else if (chunk.kind === "tool") {
-			yield { type: "node:token", id, text: `\n[→ ${chunk.name}]\n` }
+			yield tok(chunk.text)
+		} else if (chunk.kind === "tool-call") {
+			yield tok(`\n${HR}\n[TOOL CALL] ${chunk.name}\n${chunk.args}\n`)
+		} else if (chunk.kind === "tool-result") {
+			turn++
+			yield tok(`${HR}\n[TOOL RESULT] ${chunk.name}\n${chunk.result}\n${HR}\n[RESPONSE ${turn}]\n`)
 		} else {
 			result = chunk.result
 		}
 	}
+	yield tok(`\n${HR}\n`)
 	return result
 }
 
