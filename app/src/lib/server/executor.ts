@@ -83,6 +83,8 @@ async function* streamWithTools(
 		{ role: "user", content: userContent },
 	]
 
+	const toolResultCache = new Map<string, string>()
+
 	while (true) {
 		const stream = await client.chat.completions.create({
 			model,
@@ -131,18 +133,25 @@ async function* streamWithTools(
 			let args: Record<string, unknown> = {}
 			let argParseError: string | null = null
 			try { args = JSON.parse(tc.arguments || "{}") } catch (e: any) { argParseError = e.message }
-			// Emit raw arguments so the trace always shows exactly what the model sent
 			const rawArgs = argParseError
 				? `[raw — JSON parse failed: ${argParseError}]\n${tc.arguments}`
 				: JSON.stringify(args, null, 2)
 			yield { kind: "tool-call", name: tc.name, args: rawArgs }
+			const cacheKey = `${tc.name}\0${tc.arguments}`
 			let toolResult: string
-			try {
-				toolResult = (await callBuiltinTool(tc.name, args, opts?.toolCtx)) ?? (await callMCPTool(mcpHandles, tc.name, args))
-			} catch (err: any) {
-				toolResult = `Error running tool "${tc.name}": ${err.message}`
+			const cached = toolResultCache.get(cacheKey)
+			if (cached !== undefined) {
+				toolResult = cached
+				yield { kind: "tool-result", name: tc.name, result: `[deduplicated]\n${toolResult}` }
+			} else {
+				try {
+					toolResult = (await callBuiltinTool(tc.name, args, opts?.toolCtx)) ?? (await callMCPTool(mcpHandles, tc.name, args))
+				} catch (err: any) {
+					toolResult = `Error running tool "${tc.name}": ${err.message}`
+				}
+				toolResultCache.set(cacheKey, toolResult)
+				yield { kind: "tool-result", name: tc.name, result: toolResult }
 			}
-			yield { kind: "tool-result", name: tc.name, result: toolResult }
 			messages.push({ role: "tool", tool_call_id: tc.id, content: toolResult })
 		}
 	}
