@@ -8,6 +8,7 @@
 	import type { Workflow } from "$lib/types/workflow"
 	import type { AgentConfig } from "$lib/server/agents"
 	import { sessionStore } from "$lib/store/session"
+	import { magiStore } from "$lib/store/magi"
 
 	let { data }: { data: PageData } = $props()
 
@@ -48,7 +49,12 @@
 	}
 
 	let chatOpen = $state(true)
+	let magiOpen = $state(false)
 	let creating = $state(false)
+
+	$effect(() => {
+		if ($magiStore) magiOpen = true
+	})
 
 	function onWorkflowSave(updated: Workflow) {
 		workflows = workflows.map(w => w.id === updated.id ? updated : w)
@@ -121,6 +127,25 @@
 			<Chat />
 		</aside>
 	</div>
+
+	<div class="magi-panel" class:open={magiOpen}>
+		<button class="magi-header" onclick={() => (magiOpen = !magiOpen)}>
+			<span class="magi-title">MAGI▲</span>
+			{#if $magiStore}
+				<span class="magi-meta">{$magiStore.label} — {new Date($magiStore.timestamp).toLocaleTimeString()}</span>
+			{/if}
+			<span class="magi-toggle">{magiOpen ? '▼' : '▲'}</span>
+		</button>
+		{#if magiOpen}
+			<div class="magi-body">
+				{#if $magiStore}
+					<pre class="magi-output">{$magiStore.output}</pre>
+				{:else}
+					<span class="magi-empty">no MAGI output yet</span>
+				{/if}
+			</div>
+		{/if}
+	</div>
 </div>
 
 <SettingsModal
@@ -133,7 +158,7 @@
 <style>
 	.app {
 		display: grid;
-		grid-template-rows: 44px 1fr;
+		grid-template-rows: 44px 1fr auto;
 		height: 100vh;
 		overflow: hidden;
 	}
@@ -233,5 +258,57 @@
 	.right.closed {
 		width: 0;
 		border-left-color: transparent;
+	}
+
+	.magi-panel {
+		border-top: 1px solid #1a4a1a;
+		background: #0a0a0a;
+		font-family: monospace;
+		flex-shrink: 0;
+	}
+
+	.magi-header {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.3rem 0.75rem;
+		width: 100%;
+		background: transparent;
+		border: none;
+		color: #33ff33;
+		font-family: monospace;
+		font-size: 1rem;
+		cursor: pointer;
+		text-align: left;
+	}
+	.magi-header:hover { background: #0d0d0d; }
+
+	.magi-title { font-weight: bold; color: #33ff33; flex-shrink: 0; }
+	.magi-meta  { color: #1a6a1a; font-size: 0.85rem; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.magi-toggle { color: #1a6a1a; flex-shrink: 0; }
+
+	.magi-body {
+		max-height: 260px;
+		overflow-y: auto;
+		border-top: 1px solid #1a4a1a;
+	}
+
+	.magi-output {
+		margin: 0;
+		padding: 0.75rem;
+		color: #33ff33;
+		font-family: monospace;
+		font-size: 0.85rem;
+		white-space: pre-wrap;
+		word-break: break-word;
+		line-height: 1.5;
+	}
+
+	.magi-empty {
+		display: block;
+		padding: 0.75rem;
+		color: #1a4a1a;
+		font-family: monospace;
+		font-size: 0.85rem;
 	}
 </style>

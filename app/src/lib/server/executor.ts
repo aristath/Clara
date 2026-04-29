@@ -3,6 +3,7 @@ import type { Settings } from "./settings"
 import { createLLMClient } from "./llm"
 import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTool, type MCPClientHandle } from "./mcp"
 import { getBuiltinToolDefinitions, callBuiltinTool } from "./tools"
+import { resolveAgent } from "./agents"
 import type OpenAI from "openai"
 
 export type ExecutionEvent =
@@ -10,6 +11,7 @@ export type ExecutionEvent =
 	| { type: "node:complete"; id: string; label: string; output: string }
 	| { type: "node:skip";     id: string; label: string }
 	| { type: "node:error";    id: string; label: string; error: string }
+	| { type: "magi:output";   id: string; label: string; output: string }
 	| { type: "done" }
 
 // ── Template substitution ─────────────────────────────────────────────────
@@ -64,10 +66,12 @@ async function runWithTools(
 	client: OpenAI,
 	model: string,
 	userContent: string,
-	mcpHandles: MCPClientHandle[]
+	mcpHandles: MCPClientHandle[],
+	opts?: { systemPrompt?: string; temperature?: number }
 ): Promise<string> {
 	const allTools = [...getBuiltinToolDefinitions(), ...toOpenAITools(mcpHandles)]
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+		...(opts?.systemPrompt ? [{ role: "system" as const, content: opts.systemPrompt }] : []),
 		{ role: "user", content: userContent },
 	]
 
@@ -76,6 +80,7 @@ async function runWithTools(
 			model,
 			messages,
 			tools: allTools.length > 0 ? allTools : undefined,
+			temperature: opts?.temperature,
 			stream: false,
 		})
 
@@ -144,8 +149,21 @@ async function* executeSteps(
 				while (!r.done) { yield r.value; r = await gen.next() }
 				if (r.value) lastOutput = r.value
 
+			} else if (step.type === "magi") {
+				const agent = await resolveAgent("magi")
+				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
+				const content = substitute(step.config.prompt, outputs, item)
+				const output = await runWithTools(client, model, content, mcpHandles, {
+					systemPrompt: agent.systemPrompt,
+					temperature: agent.temperature,
+				})
+				outputs.set(step.id, output)
+				lastOutput = output
+				yield { type: "magi:output", id: step.id, label: step.label, output }
+				yield { type: "node:complete", id: step.id, label: step.label, output }
+
 			} else {
-				const sourceOutput = outputs.get(step.config.stepId) ?? ""
+				const sourceOutput = outputs.get((step as Extract<FlowStep, { type: "loop" }>).config.stepId) ?? ""
 				const items = parseItems(sourceOutput, step.config.parseAs)
 				const iterationOutputs: string[] = []
 

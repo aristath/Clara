@@ -11,10 +11,15 @@ export interface LoopStepConfig {
 	parseAs: "lines" | "json-array"
 }
 
+export interface MagiStepConfig {
+	prompt: string
+}
+
 export type FlowStep =
 	| { type: "prompt";    id: string; label: string; config: PromptStepConfig }
 	| { type: "condition"; id: string; label: string; config: ConditionStepConfig; yes: FlowStep[]; no: FlowStep[] }
 	| { type: "loop";      id: string; label: string; config: LoopStepConfig;      body: FlowStep[] }
+	| { type: "magi";      id: string; label: string; config: MagiStepConfig }
 
 export interface Workflow {
 	id: string

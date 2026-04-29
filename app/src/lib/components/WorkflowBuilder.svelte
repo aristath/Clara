@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte'
 	import { buildLayout, type LayoutItem } from '$lib/workflow-layout'
-	import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig } from '$lib/types/workflow'
+	import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, MagiStepConfig } from '$lib/types/workflow'
 	import type { ExecutionEvent } from '$lib/server/executor'
+	import { magiStore } from '$lib/store/magi'
 
 	let {
 		workflow,
@@ -169,11 +170,12 @@
 
 	function addNodeAfter(afterId: string | null, type: FlowStep['type'], context?: { branch: 'yes'|'no'|'body'; conditionId?: string; loopId?: string }) {
 		const id = uid()
-		const label = type === 'prompt' ? 'Prompt' : type === 'condition' ? 'Condition' : 'Loop'
+		const label = type === 'prompt' ? 'Prompt' : type === 'condition' ? 'Condition' : type === 'loop' ? 'Loop' : 'MAGI'
 		const newStep: FlowStep =
 			type === 'prompt'    ? { type, id, label, config: { prompt: '' } } :
 			type === 'condition' ? { type, id, label, config: { question: '' }, yes: [], no: [] } :
-			                       { type, id, label, config: { stepId: '', parseAs: 'json-array' }, body: [] }
+			type === 'loop'      ? { type, id, label, config: { stepId: '', parseAs: 'json-array' }, body: [] } :
+			                       { type, id, label, config: { prompt: '' } }
 
 		if (context?.branch === 'yes' && context.conditionId) {
 			steps = appendToCondition(steps, context.conditionId, 'yes', newStep)
@@ -260,6 +262,7 @@
 			case 'node:complete': m.set(event.id, { status: 'completed', output: event.output }); runLog = [...runLog, `✓ ${event.label}`]; break
 			case 'node:skip':     m.set(event.id, { status: 'skipped' }); break
 			case 'node:error':    m.set(event.id, { status: 'error', output: event.error }); runLog = [...runLog, `✗ ${event.label}`]; runStatus = 'error'; runError = event.error; break
+			case 'magi:output':   magiStore.set({ stepId: event.id, label: event.label, output: event.output, timestamp: new Date().toISOString() }); break
 			case 'done':          runStatus = 'done'; runLog = [...runLog, '-- done --']; break
 			case 'error':         runStatus = 'error'; runError = (event as any).error; break
 		}
@@ -295,6 +298,7 @@
 			<button onclick={() => addNodeAfter(selectedId, 'prompt')}>+ prompt</button>
 			<button onclick={() => addNodeAfter(selectedId, 'condition')}>+ cond</button>
 			<button onclick={() => addNodeAfter(selectedId, 'loop')}>+ loop</button>
+			<button onclick={() => addNodeAfter(selectedId, 'magi')}>+ magi</button>
 			{#if selectedId}
 				<button class="danger" onclick={() => deleteNode(selectedId!)}>delete node</button>
 			{/if}
@@ -388,6 +392,19 @@
 					</select>
 				</label>
 				<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'body', loopId: s.id })}>+ body step</button>
+
+			{:else if s.type === 'magi'}
+				<label>
+					<span>prompt</span>
+					<textarea rows="14"
+						value={(s.config as MagiStepConfig).prompt}
+						oninput={(e) => patchConfig(s.id, { prompt: (e.target as HTMLTextAreaElement).value })}
+					></textarea>
+				</label>
+				{#if execState.get(s.id)?.output}
+					<div class="output-block">{execState.get(s.id)?.output}</div>
+				{/if}
+				{@render templateRef()}
 			{/if}
 
 			<div class="node-id">id: {s.id}</div>
@@ -442,7 +459,7 @@
 		class:clickable={editing}
 		onclick={(e) => { if (editing) { e.stopPropagation(); selectedId = step.id } }}
 	>
-		<div class="node-type">{step.type === 'prompt' ? 'PROMPT' : step.type === 'condition' ? 'COND?' : 'LOOP↻'}</div>
+		<div class="node-type">{step.type === 'prompt' ? 'PROMPT' : step.type === 'condition' ? 'COND?' : step.type === 'magi' ? 'MAGI▲' : 'LOOP↻'}</div>
 		<div class="node-label">{step.label}</div>
 		{#if es?.output}
 			<div class="node-output">{es.output.slice(0, 60)}{es.output.length > 60 ? '…' : ''}</div>

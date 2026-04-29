@@ -1,6 +1,6 @@
 import cron from "node-cron"
 import type { Settings, MCPServerConfig } from "./settings"
-import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig } from "$lib/types/workflow"
+import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, MagiStepConfig } from "$lib/types/workflow"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -95,7 +95,14 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 		}
 	}
 
-	throw new Error(`${context}.type must be "prompt", "condition", or "loop"`)
+	if (type === "magi") {
+		const config: MagiStepConfig = {
+			prompt: asString(value.config.prompt ?? "", `${context}.config.prompt`),
+		}
+		return { type: "magi", id, label, config }
+	}
+
+	throw new Error(`${context}.type must be "prompt", "condition", "loop", or "magi"`)
 }
 
 function validateFlowSteps(value: unknown, context: string): FlowStep[] {
