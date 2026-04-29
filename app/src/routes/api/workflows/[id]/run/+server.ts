@@ -3,35 +3,92 @@ import { getWorkflow } from "$lib/server/workflows"
 import { loadSettings } from "$lib/server/settings"
 import { executeWorkflow } from "$lib/server/executor"
 import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
+import { startRun, emitToRun, finishRun, getRun } from "$lib/server/run-registry"
 
+const SSE_HEADERS = {
+	"Content-Type": "text/event-stream",
+	"Cache-Control": "no-cache",
+	"X-Accel-Buffering": "no",
+}
+
+// POST — start a new run; streams events to the initiating client and
+// pushes them into the registry so reconnecting clients can replay.
 export async function POST({ params }) {
 	await ensureWorkflowSchedulerStarted()
 	const [workflow, settings] = await Promise.all([getWorkflow(params.id), loadSettings()])
 	if (!workflow) error(404, "Not found")
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
 
+	const existing = getRun(params.id)
+	if (existing?.status === "running") error(409, "Already running")
+
 	const encoder = new TextEncoder()
+
 	const stream = new ReadableStream({
 		async start(controller) {
+			startRun(params.id)
 			try {
 				for await (const event of executeWorkflow(workflow, settings)) {
-					controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))
+					const line = `data: ${JSON.stringify(event)}\n\n`
+					controller.enqueue(encoder.encode(line))
+					emitToRun(params.id, event)
 				}
+				finishRun(params.id, "done")
 			} catch (err: any) {
-				controller.enqueue(
-					encoder.encode(`data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`)
-				)
+				const ev = { type: "error", error: err.message }
+				const line = `data: ${JSON.stringify(ev)}\n\n`
+				controller.enqueue(encoder.encode(line))
+				emitToRun(params.id, ev)
+				finishRun(params.id, "error")
 			} finally {
 				controller.close()
 			}
 		},
 	})
 
-	return new Response(stream, {
-		headers: {
-			"Content-Type": "text/event-stream",
-			"Cache-Control": "no-cache",
-			"X-Accel-Buffering": "no",
+	return new Response(stream, { headers: SSE_HEADERS })
+}
+
+// GET — reconnect to an active or recently completed run and replay all
+// events seen so far, then stream any remaining events live.
+export async function GET({ params }) {
+	const entry = getRun(params.id)
+	if (!entry) return new Response(null, { status: 404 })
+
+	const encoder = new TextEncoder()
+	let listener: ((line: string) => void) | null = null
+
+	const stream = new ReadableStream({
+		start(controller) {
+			// Replay all events accumulated so far, and check if run already ended.
+			let isDone = false
+			for (const line of entry.events) {
+				try { controller.enqueue(encoder.encode(line)) } catch {}
+				try {
+					const ev = JSON.parse(line.slice(6))
+					if (ev.type === "done" || ev.type === "error") isDone = true
+				} catch {}
+			}
+
+			if (isDone) { controller.close(); return }
+
+			// Run still active — subscribe for future events.
+			listener = (line: string) => {
+				try {
+					controller.enqueue(encoder.encode(line))
+					const ev = JSON.parse(line.slice(6))
+					if (ev.type === "done" || ev.type === "error") {
+						if (listener) entry.listeners.delete(listener)
+						try { controller.close() } catch {}
+					}
+				} catch {}
+			}
+			entry.listeners.add(listener)
+		},
+		cancel() {
+			if (listener) entry.listeners.delete(listener)
 		},
 	})
+
+	return new Response(stream, { headers: SSE_HEADERS })
 }

@@ -382,14 +382,16 @@
 	}
 
 	type RunStatus = 'idle'|'running'|'done'|'error'
-	let runStatus = $state<RunStatus>('idle')
-	let runError  = $state('')
-	let runLog    = $state<string[]>([])
+	let runStatus  = $state<RunStatus>('idle')
+	let runError   = $state('')
+	let runLog     = $state<string[]>([])
+	let liveOutput = $state('')
+	let liveEl     = $state<HTMLElement | null>(null)
 
 	async function run() {
 		const ok = await save()
 		if (!ok) { runStatus = 'error'; runError = saveError || 'Save failed'; return }
-		runStatus = 'running'; runError = ''; runLog = []
+		runStatus = 'running'; runError = ''; runLog = []; liveOutput = ''
 		execState = new Map()
 		try {
 			const res = await fetch(`/api/workflows/${workflow.id}/run`, { method: 'POST' })
@@ -414,10 +416,45 @@
 		}
 	}
 
+	// On mount (and on workflow change), reconnect to any active or recent run.
+	$effect(() => {
+		const id = workflow.id
+		let cancelled = false
+
+		async function reconnect() {
+			try {
+				const res = await fetch(`/api/workflows/${id}/run`)
+				if (!res.ok || !res.body || cancelled) return
+
+				runStatus = 'running'; runError = ''; runLog = []; liveOutput = ''; execState = new Map()
+
+				const reader = res.body.getReader()
+				const decoder = new TextDecoder()
+				let buffer = ''
+				while (!cancelled) {
+					const { done, value } = await reader.read()
+					if (done || cancelled) break
+					buffer += decoder.decode(value, { stream: true })
+					const lines = buffer.split('\n')
+					buffer = lines.pop() ?? ''
+					for (const line of lines) {
+						if (!line.startsWith('data: ')) continue
+						try { handleEvent(JSON.parse(line.slice(6))) } catch {}
+					}
+				}
+				if (!cancelled && runStatus === 'running') runStatus = 'idle'
+			} catch { /* no active run */ }
+		}
+
+		reconnect()
+		return () => { cancelled = true }
+	})
+
 	function handleEvent(event: ExecutionEvent | { type: 'error'; error: string }) {
 		const m = new Map(execState)
 		switch (event.type) {
-			case 'node:start':    m.set(event.id, { status: 'running' }); runLog = [...runLog, `> ${event.label}`]; break
+			case 'node:start':    m.set(event.id, { status: 'running' }); runLog = [...runLog, `> ${event.label}`]; liveOutput = ''; break
+			case 'node:token':    liveOutput += event.text; if (liveEl) liveEl.scrollTop = liveEl.scrollHeight; break
 			case 'node:complete': m.set(event.id, { status: 'completed', output: event.output }); runLog = [...runLog, `✓ ${event.label}`]; break
 			case 'node:skip':     m.set(event.id, { status: 'skipped' }); break
 			case 'node:error':    m.set(event.id, { status: 'error', output: event.error }); runLog = [...runLog, `✗ ${event.label}`]; runStatus = 'error'; runError = event.error; break
@@ -489,6 +526,13 @@
 	{#if runLog.length}
 		<div class="run-log">
 			{#each runLog as line}<span class="log-line">{line}</span>{/each}
+		</div>
+	{/if}
+
+	<!-- Live LLM output -->
+	{#if runStatus === 'running' || liveOutput}
+		<div class="live-output" bind:this={liveEl}>
+			<pre class="live-pre">{liveOutput || ' '}</pre>
 		</div>
 	{/if}
 
@@ -883,6 +927,24 @@
 		border-top: 1px solid #0f2f0f;
 	}
 	.log-line { font-size: 0.85rem; color: #1a8a1a; }
+
+	/* ── Live output ── */
+	.live-output {
+		max-height: 220px;
+		overflow-y: auto;
+		border-top: 1px solid #0f2f0f;
+		background: #050505;
+	}
+	.live-pre {
+		margin: 0;
+		padding: 0.5rem 0.75rem;
+		color: #1a8a1a;
+		font-family: monospace;
+		font-size: 0.82rem;
+		white-space: pre-wrap;
+		word-break: break-word;
+		line-height: 1.5;
+	}
 
 	/* ── Edit panel ── */
 	.panel {
