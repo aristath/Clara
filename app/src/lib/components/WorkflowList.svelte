@@ -1,0 +1,198 @@
+<script lang="ts">
+	import type { Workflow } from "$lib/types/workflow"
+
+	let {
+		workflows = $bindable([]),
+		onselect,
+	}: {
+		workflows: Workflow[]
+		onselect: (w: Workflow) => void
+	} = $props()
+
+	let creating = $state(false)
+	let newName = $state("")
+
+	async function createWorkflow() {
+		if (!newName.trim()) return
+		creating = true
+		try {
+			const res = await fetch("/api/workflows", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ name: newName.trim() }),
+			})
+			const workflow: Workflow = await res.json()
+			workflows = [...workflows, workflow]
+			newName = ""
+			onselect(workflow)
+		} finally {
+			creating = false
+		}
+	}
+
+	async function deleteWorkflow(e: MouseEvent, id: string) {
+		e.stopPropagation()
+		await fetch(`/api/workflows/${id}`, { method: "DELETE" })
+		workflows = workflows.filter((w) => w.id !== id)
+	}
+
+	function handleKeyDown(e: KeyboardEvent) {
+		if (e.key === "Enter") createWorkflow()
+	}
+</script>
+
+<div class="list">
+	<div class="list-header">
+		<span>Workflows</span>
+	</div>
+
+	{#if workflows.length === 0}
+		<p class="empty">No workflows yet.</p>
+	{:else}
+		{#each workflows as wf (wf.id)}
+			<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions a11y_no_noninteractive_element_interactions -->
+			<div class="item" role="listitem" onclick={() => onselect(wf)}>
+				<div class="item-main">
+					<span class="item-name">{wf.name}</span>
+					{#if wf.schedule}
+						<span class="item-cron">{wf.schedule}</span>
+					{/if}
+				</div>
+				<div class="item-actions">
+					<span class="item-nodes">{wf.nodes.length} node{wf.nodes.length !== 1 ? "s" : ""}</span>
+					<button class="delete-btn" onclick={(e) => deleteWorkflow(e, wf.id)}>✕</button>
+				</div>
+			</div>
+		{/each}
+	{/if}
+
+	<div class="new-row">
+		<input
+			bind:value={newName}
+			onkeydown={handleKeyDown}
+			placeholder="New workflow name…"
+			disabled={creating}
+		/>
+		<button onclick={createWorkflow} disabled={creating || !newName.trim()}>
+			{creating ? "…" : "Create"}
+		</button>
+	</div>
+</div>
+
+<style>
+	.list {
+		display: flex;
+		flex-direction: column;
+		gap: 0;
+		height: 100%;
+		overflow: hidden;
+	}
+
+	.list-header {
+		padding: 0.75rem 1rem 0.5rem;
+		font-size: 0.7rem;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--muted);
+		border-bottom: 1px solid var(--border);
+	}
+
+	.empty {
+		color: var(--muted);
+		font-size: 0.85rem;
+		padding: 1rem;
+	}
+
+	.item {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0.6rem 1rem;
+		border-bottom: 1px solid var(--border);
+		cursor: pointer;
+		gap: 0.5rem;
+	}
+
+	.item:hover { background: var(--surface); }
+
+	.item-main {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		min-width: 0;
+	}
+
+	.item-name {
+		font-size: 0.875rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.item-cron {
+		font-size: 0.7rem;
+		color: var(--muted);
+	}
+
+	.item-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-shrink: 0;
+	}
+
+	.item-nodes {
+		font-size: 0.7rem;
+		color: var(--muted);
+	}
+
+	.delete-btn {
+		background: none;
+		border: none;
+		color: var(--muted);
+		cursor: pointer;
+		padding: 0.1rem 0.3rem;
+		font-size: 0.75rem;
+		border-radius: 3px;
+	}
+
+	.delete-btn:hover { color: var(--error); }
+
+	.new-row {
+		display: flex;
+		gap: 0.5rem;
+		padding: 0.75rem 1rem;
+		margin-top: auto;
+		border-top: 1px solid var(--border);
+	}
+
+	input {
+		flex: 1;
+		background: var(--bg);
+		border: 1px solid var(--border);
+		color: var(--text);
+		padding: 0.4rem 0.5rem;
+		border-radius: 4px;
+		font-family: inherit;
+		font-size: 0.8rem;
+	}
+
+	input:focus {
+		outline: 1px solid var(--primary);
+		border-color: var(--primary);
+	}
+
+	button {
+		background: var(--surface);
+		border: 1px solid var(--border);
+		color: var(--text);
+		padding: 0.4rem 0.75rem;
+		border-radius: 4px;
+		cursor: pointer;
+		font-family: inherit;
+		font-size: 0.8rem;
+	}
+
+	button:disabled { opacity: 0.5; cursor: default; }
+	button:not(:disabled):hover { border-color: var(--primary); color: var(--primary); }
+</style>
