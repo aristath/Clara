@@ -6,6 +6,7 @@
 	import WorkflowBuilder from "$lib/components/WorkflowBuilder.svelte"
 	import type { Settings } from "$lib/server/settings"
 	import type { Workflow } from "$lib/types/workflow"
+	import type { AgentConfig } from "$lib/server/agents"
 
 	let { data }: { data: PageData } = $props()
 
@@ -18,6 +19,7 @@
 	})
 	let models = $state<string[]>([])
 	let workflows = $state<Workflow[]>([])
+	let agents = $state<AgentConfig[]>([])
 	let editingWorkflow = $state<Workflow | null>(null)
 	let lastDataVersion = $state("")
 
@@ -26,12 +28,14 @@
 			settings: data.settings,
 			models: data.models,
 			workflows: data.workflows.map((workflow) => ({ id: workflow.id, updatedAt: workflow.updatedAt })),
+			agents: data.agents,
 		})
 		if (version === lastDataVersion) return
 		lastDataVersion = version
 		settings = { ...data.settings }
 		models = [...data.models]
 		workflows = [...data.workflows]
+		agents = [...data.agents]
 		if (editingWorkflow) {
 			editingWorkflow = data.workflows.find((workflow) => workflow.id === editingWorkflow?.id) ?? editingWorkflow
 		}
@@ -75,7 +79,7 @@
 		</main>
 
 		<aside class="right">
-			<Chat />
+			<Chat {agents} />
 		</aside>
 	</div>
 </div>
@@ -126,7 +130,7 @@
 
 	.columns {
 		display: grid;
-		grid-template-columns: 1fr 380px;
+		grid-template-columns: 1fr 1fr;
 		overflow: hidden;
 	}
 

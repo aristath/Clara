@@ -15,7 +15,7 @@ export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClie
 	const transport = new StdioClientTransport({
 		command: config.command,
 		args: config.args ?? [],
-		env: config.env ? { ...process.env, ...config.env } as NodeJS.ProcessEnv : undefined,
+		env: config.env ? { ...process.env, ...config.env } as Record<string, string> : undefined,
 	})
 
 	const client = new Client({ name: "assistant", version: "0.1.0" })

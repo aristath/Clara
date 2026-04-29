@@ -3,24 +3,30 @@ import { createLLMClient } from "$lib/server/llm"
 import { loadSettings } from "$lib/server/settings"
 import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTool } from "$lib/server/mcp"
 import { getBuiltinToolDefinitions, callBuiltinTool } from "$lib/server/tools"
+import { resolveAgent } from "$lib/server/agents"
 import type OpenAI from "openai"
 
 export async function POST({ request }) {
-	const { messages }: { messages: OpenAI.Chat.ChatCompletionMessageParam[] } = await request.json()
+	const { messages, agentId }: { messages: OpenAI.Chat.ChatCompletionMessageParam[]; agentId?: string } = await request.json()
 
 	const settings = await loadSettings()
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
 
+	const agent = agentId ? await resolveAgent(agentId) : null
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const mcpHandles = await connectAllMCPServers(settings.mcpServers ?? [])
 	const tools = [...getBuiltinToolDefinitions(), ...toOpenAITools(mcpHandles)]
+
+	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = agent?.systemPrompt
+		? [{ role: "system", content: agent.systemPrompt }]
+		: []
 
 	const encoder = new TextEncoder()
 
 	const readable = new ReadableStream({
 		async start(controller) {
 			try {
-				let currentMessages = [...messages]
+				let currentMessages = [...systemMessages, ...messages]
 
 				while (true) {
 					const res = await client.chat.completions.create({
@@ -28,6 +34,7 @@ export async function POST({ request }) {
 						messages: currentMessages,
 						tools: tools.length > 0 ? tools : undefined,
 						stream: true,
+						...(agent?.temperature !== undefined ? { temperature: agent.temperature } : {}),
 					})
 
 					let assistantContent = ""
@@ -36,10 +43,19 @@ export async function POST({ request }) {
 					for await (const chunk of res) {
 						const delta = chunk.choices[0]?.delta
 
+						// Stream reasoning tokens wrapped in <think> tags
+						const reasoning = (delta as any)?.reasoning_content
+						if (reasoning) {
+							const open = assistantContent === "" ? "<think>" : ""
+							assistantContent += open + reasoning
+							controller.enqueue(encoder.encode(open + reasoning))
+						}
+
 						// Stream text content to the client
 						if (delta?.content) {
-							assistantContent += delta.content
-							controller.enqueue(encoder.encode(delta.content))
+							const close = assistantContent.includes("<think>") && !assistantContent.includes("</think>") ? "</think>" : ""
+							assistantContent += close + delta.content
+							controller.enqueue(encoder.encode(close + delta.content))
 						}
 
 						// Accumulate tool call deltas

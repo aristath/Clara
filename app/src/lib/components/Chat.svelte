@@ -1,5 +1,15 @@
 <script lang="ts">
 	import { tick } from "svelte"
+	import { marked } from "marked"
+	import type { AgentConfig } from "$lib/server/agents"
+
+	marked.setOptions({ breaks: true })
+
+	let {
+		agents = [],
+	}: {
+		agents: AgentConfig[]
+	} = $props()
 
 	interface Message {
 		role: "user" | "assistant"
@@ -18,14 +28,14 @@
 				break
 			}
 			if (start > 0) out.push({ type: "text", text: rest.slice(0, start) })
-			rest = rest.slice(start + 7)          // past "<think>"
+			rest = rest.slice(start + 7)
 			const end = rest.indexOf("</think>")
 			if (end === -1) {
-				out.push({ type: "think", text: rest }) // block still open (streaming)
+				out.push({ type: "think", text: rest })
 				break
 			}
 			out.push({ type: "think", text: rest.slice(0, end) })
-			rest = rest.slice(end + 8)            // past "</think>"
+			rest = rest.slice(end + 8)
 		}
 		return out
 	}
@@ -33,11 +43,15 @@
 	let messages: Message[] = $state([])
 	let input = $state("")
 	let streaming = $state(false)
+	let selectedAgentId = $state("")
 	let messagesEl: HTMLElement
+	let textareaEl: HTMLTextAreaElement
+
+	let selectedAgent = $derived(agents.find((a) => a.id === selectedAgentId) ?? null)
 
 	async function send() {
 		const text = input.trim()
-		if (!text || streaming) return
+		if (!text) return
 
 		input = ""
 		messages.push({ role: "user", content: text })
@@ -52,7 +66,10 @@
 			const res = await fetch("/api/chat", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ messages: messages.slice(0, -1).slice(-40) }),
+				body: JSON.stringify({
+					messages: messages.slice(0, -1).slice(-40),
+					...(selectedAgentId ? { agentId: selectedAgentId } : {}),
+				}),
 			})
 
 			if (!res.ok) {
@@ -74,6 +91,8 @@
 			messages[assistantIdx].content = `Error: ${err.message}`
 		} finally {
 			streaming = false
+			await tick()
+			textareaEl?.focus()
 		}
 	}
 
@@ -90,6 +109,19 @@
 </script>
 
 <div class="chat">
+	<div class="agent-bar">
+		<span class="agent-label">Agent</span>
+		<select bind:value={selectedAgentId}>
+			<option value="">Default</option>
+			{#each agents as agent}
+				<option value={agent.id}>{agent.name}</option>
+			{/each}
+		</select>
+		{#if selectedAgent?.description}
+			<span class="agent-desc">{selectedAgent.description}</span>
+		{/if}
+	</div>
+
 	<div class="messages" bind:this={messagesEl}>
 		{#if messages.length === 0}
 			<p class="empty">No messages yet.</p>
@@ -99,7 +131,7 @@
 					<span class="role">{msg.role}</span>
 					<div class="content">
 						{#each parseSegments(msg.content) as seg}
-							<span class={seg.type}>{seg.text}</span>
+							<div class={seg.type}>{@html String(marked.parse(seg.text))}</div>
 						{/each}
 					</div>
 				</div>
@@ -109,13 +141,13 @@
 
 	<div class="input-row">
 		<textarea
+			bind:this={textareaEl}
 			bind:value={input}
 			{onkeydown}
 			placeholder="Message… (Enter to send, Shift+Enter for newline)"
 			rows="3"
-			disabled={streaming}
 		></textarea>
-		<button onclick={send} disabled={streaming || !input.trim()}>
+		<button onclick={send} disabled={!input.trim()}>
 			{streaming ? "…" : "Send"}
 		</button>
 	</div>
@@ -127,6 +159,43 @@
 		flex-direction: column;
 		height: 100%;
 		overflow: hidden;
+	}
+
+	.agent-bar {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.4rem 0.75rem;
+		border-bottom: 1px solid var(--border);
+		background: var(--surface);
+		flex-shrink: 0;
+	}
+
+	.agent-label {
+		font-size: 1.1rem;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--muted);
+		white-space: nowrap;
+	}
+
+	.agent-bar select {
+		background: var(--bg);
+		border: 1px solid var(--border);
+		color: var(--text);
+		padding: 0.25rem 0.4rem;
+		border-radius: 4px;
+		font-family: inherit;
+		font-size: 1.15rem;
+	}
+
+	.agent-desc {
+		font-size: 1.1rem;
+		color: var(--muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		flex: 1;
 	}
 
 	.messages {
@@ -163,12 +232,29 @@
 	.content {
 		font-size: 1.4rem;
 		line-height: 1.6;
-		white-space: pre-wrap;
 		word-break: break-word;
 	}
 
-	.content .think { color: var(--muted); }
+	.content .think { color: var(--muted); margin-bottom: 0.5rem; font-size: 0.85rem; }
 	.content .text  { color: var(--text); }
+
+	.content :global(p)            { margin: 0 0 0.6em; }
+	.content :global(p:last-child) { margin-bottom: 0; }
+	.content :global(h1)           { font-size: 1.6rem; margin: 0.8em 0 0.4em; }
+	.content :global(h2)           { font-size: 1.4rem; margin: 0.8em 0 0.4em; }
+	.content :global(h3)           { font-size: 1.25rem; margin: 0.8em 0 0.4em; }
+	.content :global(ul),
+	.content :global(ol)           { margin: 0.4em 0; padding-left: 1.5em; }
+	.content :global(li)           { margin: 0.2em 0; }
+	.content :global(code)         { background: var(--surface); border: 1px solid var(--border); border-radius: 3px; padding: 0.1em 0.35em; font-size: 0.9em; font-family: monospace; }
+	.content :global(pre)          { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 0.75em 1em; overflow-x: auto; margin: 0.5em 0; }
+	.content :global(pre code)     { background: none; border: none; padding: 0; font-size: 1em; }
+	.content :global(blockquote)   { border-left: 3px solid var(--border); margin: 0.5em 0; padding: 0.2em 0.75em; color: var(--muted); }
+	.content :global(hr)           { border: none; border-top: 1px solid var(--border); margin: 0.75em 0; }
+	.content :global(a)            { color: var(--primary); text-decoration: none; }
+	.content :global(a:hover)      { text-decoration: underline; }
+	.content :global(strong)       { font-weight: bold; }
+	.content :global(em)           { font-style: italic; }
 
 	.input-row {
 		display: flex;
