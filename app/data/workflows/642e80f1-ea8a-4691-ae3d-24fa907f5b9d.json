@@ -9,8 +9,8 @@
       "type": "prompt",
       "label": "Get top 30 news",
       "position": {
-        "x": 300,
-        "y": 50
+        "x": 262,
+        "y": 78
       },
       "config": {
         "prompt": "Search for today's top 30 global news stories. Return ONLY a JSON array, no other text. Each item must have:\n- \"title\": the article title\n- \"url\": the article URL\n- \"source\": the news source name\n\nExample format:\n[{\"title\":\"...\",\"url\":\"https://...\",\"source\":\"BBC\"},...]"
@@ -21,8 +21,8 @@
       "type": "loop",
       "label": "For each news item",
       "position": {
-        "x": 300,
-        "y": 230
+        "x": 302,
+        "y": 202
       },
       "config": {
         "stepId": "step-get-news",
@@ -86,11 +86,11 @@
       "type": "prompt",
       "label": "Summarize all results",
       "position": {
-        "x": 300,
-        "y": 420
+        "x": 262.5,
+        "y": 338.5
       },
       "config": {
-        "prompt": "Read the file ~/news-results.md and produce a comprehensive summary of today's global news.\n\nOrganise by topic or region. For each topic, list the key stories with a 1–2 sentence summary each. Highlight the 3–5 most significant stories at the top."
+        "prompt": "Read the file /home/aristath/news-results.md and produce a comprehensive summary of today's global news.\n\nOrganise by topic or region. For each topic, list the key stories with a 1–2 sentence summary each. Highlight the 3–5 most significant stories at the top."
       }
     }
   ],
@@ -107,5 +107,5 @@
     }
   ],
   "createdAt": "2026-04-28T11:29:32.242Z",
-  "updatedAt": "2026-04-29T04:17:02.477Z"
+  "updatedAt": "2026-04-29T06:33:27.212Z"
 }
