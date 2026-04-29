@@ -103,6 +103,17 @@ function createSessionStore() {
     }
   }
 
+  async function replaceMessages(id: string, msgs: { role: string; content: string }[]) {
+    const res = await fetch(`/api/sessions/${id}/messages`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: msgs }),
+    })
+    if (!res.ok) {
+      console.error(`Failed to replace messages for session ${id}:`, await res.text())
+    }
+  }
+
   return {
     subscribe,
     update,
@@ -113,6 +124,7 @@ function createSessionStore() {
     updateAgent,
     loadMessages,
     appendMessage,
+    replaceMessages,
   }
 }
 

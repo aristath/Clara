@@ -71,6 +71,11 @@
 	let streaming = $state(false)
 	let messagesEl: HTMLElement
 	let textareaEl: HTMLTextAreaElement
+	let abortController: AbortController | null = null
+
+	function stop() {
+		abortController?.abort()
+	}
 
 	// Load messages when sessionId changes
 	$effect(() => {
@@ -102,6 +107,7 @@
 		await tick()
 		scrollToBottom()
 
+		abortController = new AbortController()
 		try {
 			const res = await fetch("/api/chat", {
 				method: "POST",
@@ -110,6 +116,7 @@
 					messages: messages.slice(0, -1).slice(-40),
 					...(agentId ? { agentId } : {}),
 				}),
+				signal: abortController.signal,
 			})
 
 			// Bail out if user switched sessions
@@ -128,27 +135,54 @@
 			const reader = res.body.getReader()
 			const decoder = new TextDecoder()
 
+			const COMPACT_SENTINEL = "\n__COMPACT__:"
+
 			let assistantContent = ""
 			while (true) {
 				const { done, value } = await reader.read()
 				if (done) break
 				if (sessionId !== activeId) break
 				assistantContent += decoder.decode(value, { stream: true })
-				if (sessionId === activeId) {
-					messages[assistantIdx].content = assistantContent
-				}
+				// Only show content before any compaction sentinel
+				const sentinelIdx = assistantContent.indexOf(COMPACT_SENTINEL)
+				messages[assistantIdx].content = sentinelIdx === -1 ? assistantContent : assistantContent.slice(0, sentinelIdx)
 				scrollToBottom()
 			}
 
-			// Persist completed assistant message only if still on same session
-			if (sessionId === activeId && assistantContent) {
-				await sessionStore.appendMessage(sessionId, "assistant", assistantContent)
+			if (sessionId !== activeId) return
+
+			// Check for context compaction signal at end of stream
+			const sentinelIdx = assistantContent.indexOf(COMPACT_SENTINEL)
+			if (sentinelIdx !== -1) {
+				const payload = assistantContent.slice(sentinelIdx + COMPACT_SENTINEL.length).trim()
+				try {
+					type CompactedMessage = { role: "user" | "assistant"; content: string }
+					const compacted: CompactedMessage[] = JSON.parse(atob(payload))
+					// Replace DB history with compacted summary (covers full conversation including this exchange)
+					await sessionStore.replaceMessages(sessionId, compacted)
+					// Replace UI state — the compacted summary is the new conversation history
+					messages = compacted
+					await tick()
+					scrollToBottom()
+				} catch (e) {
+					console.error("Context compaction parse error:", e)
+					// Fall back to normal persist
+					const displayContent = assistantContent.slice(0, sentinelIdx)
+					messages[assistantIdx].content = displayContent
+					await sessionStore.appendMessage(sessionId, "assistant", displayContent)
+				}
+			} else {
+				// Persist completed assistant message
+				if (assistantContent) {
+					await sessionStore.appendMessage(sessionId, "assistant", assistantContent)
+				}
 			}
 		} catch (err: any) {
-			if (sessionId === activeId) {
+			if (err.name !== "AbortError" && sessionId === activeId) {
 				messages[assistantIdx].content = `Error: ${err.message}`
 			}
 		} finally {
+			abortController = null
 			streaming = false
 			await tick()
 			if (sessionId === activeId) {
@@ -196,9 +230,11 @@
 			rows="3"
 			disabled={streaming}
 		></textarea>
-		<button onclick={send} disabled={!input.trim() || streaming}>
-			{streaming ? "…" : "Send"}
-		</button>
+		{#if streaming}
+			<button class="stop" onclick={stop}>Stop</button>
+		{:else}
+			<button onclick={send} disabled={!input.trim()}>Send</button>
+		{/if}
 	</div>
 </div>
 
@@ -315,5 +351,14 @@
 	button:disabled {
 		opacity: 0.5;
 		cursor: default;
+	}
+
+	button.stop {
+		background: var(--border);
+		color: var(--text);
+	}
+
+	button.stop:hover {
+		background: var(--muted);
 	}
 </style>

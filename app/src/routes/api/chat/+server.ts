@@ -6,6 +6,51 @@ import { getBuiltinToolDefinitions, callBuiltinTool } from "$lib/server/tools"
 import { resolveAgent } from "$lib/server/agents"
 import type OpenAI from "openai"
 
+const COMPACT_SENTINEL = "__COMPACT__:"
+
+function estimateTokens(messages: OpenAI.Chat.ChatCompletionMessageParam[]): number {
+	let chars = 0
+	for (const m of messages) {
+		if (typeof m.content === "string") {
+			chars += m.content.length
+		} else if (Array.isArray(m.content)) {
+			for (const part of m.content) {
+				if (typeof part === "object" && "text" in part) chars += (part as { text: string }).text.length
+			}
+		}
+	}
+	return Math.ceil(chars / 3.5)
+}
+
+async function compactConversation(
+	client: OpenAI,
+	model: string,
+	messages: OpenAI.Chat.ChatCompletionMessageParam[],
+	lastAssistantContent: string,
+): Promise<{ role: "user" | "assistant"; content: string }[]> {
+	const cleanContent = (s: string) => s.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<think>[\s\S]*/g, "").trim()
+	const allMessages = [...messages, { role: "assistant" as const, content: lastAssistantContent }]
+	const turns = allMessages
+		.filter(m => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && (m.content as string).trim())
+		.map(m => `${m.role === "user" ? "User" : "Assistant"}: ${cleanContent(m.content as string)}`)
+		.filter(line => !line.endsWith(": "))  // skip turns that were only reasoning
+		.join("\n\n")
+
+	const result = await client.chat.completions.create({
+		model,
+		messages: [{
+			role: "user",
+			content: `Summarize the following conversation comprehensively. Capture all topics, questions, answers, decisions, and context needed to continue naturally. Do not omit important details.\n\n---\n${turns}\n---`,
+		}],
+	})
+
+	const summary = result.choices[0]?.message?.content ?? ""
+	return [
+		{ role: "user" as const, content: "[Previous conversation has been summarized to free up context.]" },
+		{ role: "assistant" as const, content: `Summary of our conversation so far:\n\n${summary}` },
+	]
+}
+
 export async function POST({ request }) {
 	const { messages, agentId }: { messages: OpenAI.Chat.ChatCompletionMessageParam[]; agentId?: string } = await request.json()
 
@@ -36,20 +81,26 @@ export async function POST({ request }) {
 		async start(controller) {
 			try {
 				let currentMessages = [...systemMessages, ...cleanMessages]
+				let lastAssistantContent = ""
+				let lastUsageTokens = 0
 
 				while (true) {
 					const res = await client.chat.completions.create({
 						model: settings.defaultModel,
 						messages: currentMessages,
 						tools: tools.length > 0 ? tools : undefined,
-						stream: true,
-						...(agent?.temperature !== undefined ? { temperature: agent.temperature } : {}),
+						stream: true as const,
+						stream_options: { include_usage: true },
+						temperature: agent?.temperature,
 					})
 
 					let assistantContent = ""
 					let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
 
 					for await (const chunk of res) {
+						const usage = (chunk as any).usage
+						if (usage?.total_tokens) lastUsageTokens = usage.total_tokens
+
 						const delta = chunk.choices[0]?.delta
 
 						// Stream reasoning tokens wrapped in <think> tags
@@ -82,8 +133,11 @@ export async function POST({ request }) {
 						}
 					}
 
-					// If no tool calls, we're done
-					if (toolCalls.length === 0) break
+					// If no tool calls, we're done streaming
+					if (toolCalls.length === 0) {
+						lastAssistantContent = assistantContent
+						break
+					}
 
 					// Notify the client that tool calls are happening
 					const toolNames = toolCalls.map((tc) => tc.function?.name).filter(Boolean).join(", ")
@@ -113,6 +167,22 @@ export async function POST({ request }) {
 					}
 
 					// Loop back for the next LLM response after tool results
+				}
+
+				// Context compaction check
+				const contextSize = settings.contextSize ?? 0
+				if (contextSize > 0) {
+					const messagesWithFinal = [...currentMessages, { role: "assistant" as const, content: lastAssistantContent }]
+					const tokenCount = lastUsageTokens || estimateTokens(messagesWithFinal)
+					if (tokenCount >= contextSize * 0.8) {
+						try {
+							const compacted = await compactConversation(client, settings.defaultModel, currentMessages, lastAssistantContent)
+							const payload = Buffer.from(JSON.stringify(compacted)).toString("base64")
+							controller.enqueue(encoder.encode(`\n${COMPACT_SENTINEL}${payload}\n`))
+						} catch (err: any) {
+							console.error("Context compaction failed:", err.message)
+						}
+					}
 				}
 			} catch (err: any) {
 				controller.enqueue(encoder.encode(`\n\n[error: ${err.message}]`))
