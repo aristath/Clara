@@ -4,8 +4,10 @@
 	import Chat from "$lib/components/Chat.svelte"
 	import SessionBar from "$lib/components/SessionBar.svelte"
 	import WorkflowBuilder from "$lib/components/WorkflowBuilder.svelte"
+	import DatabaseManager from "$lib/components/DatabaseManager.svelte"
 	import type { Settings } from "$lib/server/settings"
 	import type { Workflow } from "$lib/types/workflow"
+	import type { DatabaseDefinition } from "$lib/types/database"
 	import type { AgentConfig } from "$lib/server/agents"
 	import { sessionStore } from "$lib/store/session"
 	import { magiStore } from "$lib/store/magi"
@@ -21,8 +23,10 @@
 	})
 	let models = $state<string[]>([])
 	let workflows = $state<Workflow[]>([])
+	let databases = $state<DatabaseDefinition[]>([])
 	let agents = $state<AgentConfig[]>([])
 	let lastDataVersion = $state("")
+	let leftView = $state<"workflows" | "databases">("workflows")
 
 	$effect(() => {
 		const version = JSON.stringify({
@@ -30,6 +34,7 @@
 			models: data.models,
 			workflows: data.workflows.map((workflow) => ({ id: workflow.id, updatedAt: workflow.updatedAt })),
 			agents: data.agents,
+			databases: data.databases.map((db) => ({ id: db.id, updatedAt: db.updatedAt })),
 		})
 		if (version === lastDataVersion) return
 		lastDataVersion = version
@@ -37,6 +42,7 @@
 		models = [...data.models]
 		workflows = [...data.workflows]
 		agents = [...data.agents]
+		databases = [...data.databases]
 	})
 
 	// Load sessions from DB on mount
@@ -103,23 +109,34 @@
 
 	<div class="columns">
 		<main class="left">
-			<div class="wf-top">
-				<button class="wf-new" onclick={createWorkflow} disabled={creating}>
-					{creating ? '…' : '+ new workflow'}
-				</button>
+			<div class="left-tabs">
+				<button class="left-tab" class:active={leftView === 'workflows'} onclick={() => (leftView = 'workflows')}>workflows</button>
+				<button class="left-tab" class:active={leftView === 'databases'} onclick={() => (leftView = 'databases')}>databases</button>
 			</div>
-			<div class="wf-list">
-				{#each workflows as wf (wf.id)}
-					<WorkflowBuilder
-						workflow={wf}
-						onsave={onWorkflowSave}
-						ondelete={() => deleteWorkflow(wf.id)}
-					/>
-				{/each}
-				{#if workflows.length === 0}
-					<div class="wf-empty">no workflows yet</div>
-				{/if}
-			</div>
+
+			{#if leftView === 'workflows'}
+				<div class="wf-top">
+					<button class="wf-new" onclick={createWorkflow} disabled={creating}>
+						{creating ? '…' : '+ new workflow'}
+					</button>
+				</div>
+				<div class="wf-list">
+					{#each workflows as wf (wf.id)}
+						<WorkflowBuilder
+							workflow={wf}
+							onsave={onWorkflowSave}
+							ondelete={() => deleteWorkflow(wf.id)}
+						/>
+					{/each}
+					{#if workflows.length === 0}
+						<div class="wf-empty">no workflows yet</div>
+					{/if}
+				</div>
+			{:else}
+				<div class="db-view">
+					<DatabaseManager bind:databases />
+				</div>
+			{/if}
 		</main>
 
 		<aside class="right" class:closed={!chatOpen}>
@@ -207,10 +224,37 @@
 	.left {
 		flex: 1;
 		min-width: 0;
-		overflow-y: auto;
+		overflow: hidden;
 		display: flex;
 		flex-direction: column;
 		background: #0a0a0a;
+	}
+
+	.left-tabs {
+		display: flex;
+		border-bottom: 1px solid #1a4a1a;
+		flex-shrink: 0;
+	}
+
+	.left-tab {
+		background: transparent;
+		border: none;
+		border-right: 1px solid #1a4a1a;
+		color: #1a6a1a;
+		font-family: monospace;
+		font-size: 0.85rem;
+		padding: 0.4rem 0.75rem;
+		cursor: pointer;
+		letter-spacing: 0.03em;
+	}
+	.left-tab:hover { color: #33ff33; }
+	.left-tab.active { color: #33ff33; background: #0a200a; }
+
+	.db-view {
+		flex: 1;
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
 	}
 
 	.wf-top {
@@ -235,6 +279,7 @@
 		display: flex;
 		flex-direction: column;
 		flex: 1;
+		overflow-y: auto;
 	}
 
 	.wf-empty {

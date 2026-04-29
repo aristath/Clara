@@ -1,5 +1,6 @@
 export interface PromptStepConfig {
 	prompt: string
+	databases?: string[]
 }
 
 export interface ConditionStepConfig {
@@ -13,6 +14,7 @@ export interface LoopStepConfig {
 
 export interface MagiStepConfig {
 	prompt: string
+	databases?: string[]
 }
 
 export type FlowStep =

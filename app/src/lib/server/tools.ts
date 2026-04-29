@@ -2,6 +2,7 @@ import { readFile, writeFile, readdir } from "node:fs/promises"
 import { exec } from "node:child_process"
 import { promisify } from "node:util"
 import type OpenAI from "openai"
+import { queryDatabase } from "./databases"
 
 const execAsync = promisify(exec)
 
@@ -152,14 +153,46 @@ const tools: BuiltinTool[] = [
 	},
 ]
 
-export function getBuiltinToolDefinitions(): OpenAI.Chat.ChatCompletionTool[] {
-	return tools.map((t) => t.definition)
+export interface ToolContext {
+	allowedDatabases?: string[]
+}
+
+export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
+	const base = tools.map((t) => t.definition)
+	const dbs = ctx?.allowedDatabases ?? []
+	if (dbs.length === 0) return base
+	const dbTool: OpenAI.Chat.ChatCompletionTool = {
+		type: "function",
+		function: {
+			name: "db_query",
+			description: "Execute a SQL query against a named database. Use SELECT to read, INSERT OR REPLACE to upsert.",
+			parameters: {
+				type: "object",
+				properties: {
+					database: { type: "string", enum: dbs, description: "Database ID to query." },
+					sql:      { type: "string", description: "SQL statement to execute." },
+					params:   { type: "array",  items: { type: ["string", "number", "boolean", "null"] }, description: "Optional positional parameters (? placeholders)." },
+				},
+				required: ["database", "sql"],
+			},
+		},
+	}
+	return [...base, dbTool]
 }
 
 export async function callBuiltinTool(
 	name: string,
-	args: Record<string, unknown>
+	args: Record<string, unknown>,
+	ctx?: ToolContext
 ): Promise<string | null> {
+	if (name === "db_query") {
+		const db     = String(args.database ?? "")
+		const sql    = String(args.sql ?? "")
+		const params = Array.isArray(args.params) ? args.params as unknown[] : []
+		const allowed = ctx?.allowedDatabases ?? []
+		if (!allowed.includes(db)) return `Database "${db}" is not available for this step.`
+		return queryDatabase(db, sql, params)
+	}
 	const tool = tools.find((t) => t.name === name)
 	if (!tool) return null
 	return tool.execute(args)
