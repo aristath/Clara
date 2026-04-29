@@ -33,11 +33,25 @@ export async function startRunLog(workflowId: string, workflowName: string): Pro
 		events: [],
 	}
 
+	const traces = new Map<string, string>()
+
 	return {
 		addEvent(event: object) {
 			const ev = event as any
-			if (ev.type === "node:token") return  // skip raw stream chunks
-			log.events.push({ t: Date.now() - startedAt.getTime(), ...ev })
+
+			if (ev.type === "node:token") {
+				traces.set(ev.id, (traces.get(ev.id) ?? "") + ev.text)
+				return
+			}
+
+			const entry: LoggedEvent = { t: Date.now() - startedAt.getTime(), ...ev }
+
+			if (ev.type === "node:complete" || ev.type === "node:error" || ev.type === "magi:output") {
+				const trace = traces.get(ev.id)
+				if (trace) { entry.trace = trace; traces.delete(ev.id) }
+			}
+
+			log.events.push(entry)
 		},
 
 		async finish(status) {
