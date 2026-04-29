@@ -160,6 +160,20 @@
 
 	function uid() { return crypto.randomUUID() }
 
+	function escapeRegex(s: string) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }
+
+	function renameStepId(haystack: FlowStep[], oldId: string, newId: string): FlowStep[] {
+		const replaceRef = (text: string) =>
+			text.replace(new RegExp(`\\{\\{${escapeRegex(oldId)}\\.output\\}\\}`, 'g'), `{{${newId}.output}}`)
+		return haystack.map((s): FlowStep => {
+			const id = s.id === oldId ? newId : s.id
+			if (s.type === 'prompt')    return { ...s, id, config: { prompt: replaceRef(s.config.prompt) } }
+			if (s.type === 'magi')      return { ...s, id, config: { prompt: replaceRef(s.config.prompt) } }
+			if (s.type === 'condition') return { ...s, id, config: { question: replaceRef(s.config.question) }, yes: renameStepId(s.yes, oldId, newId), no: renameStepId(s.no, oldId, newId) }
+			return { ...s, id, config: { stepId: s.config.stepId === oldId ? newId : s.config.stepId, parseAs: s.config.parseAs }, body: renameStepId(s.body, oldId, newId) }
+		})
+	}
+
 	function patchStep(id: string, patch: Partial<FlowStep>) {
 		steps = updateStep(steps, id, s => ({ ...s, ...patch } as FlowStep))
 	}
@@ -407,7 +421,22 @@
 				{@render templateRef()}
 			{/if}
 
-			<div class="node-id">id: {s.id}</div>
+			<label class="id-label">
+				<span>id</span>
+				<input
+					value={s.id}
+					onblur={(e) => {
+						const newId = (e.target as HTMLInputElement).value.trim()
+						if (!newId || newId === s.id) { (e.target as HTMLInputElement).value = s.id; return }
+						steps = renameStepId(steps, s.id, newId)
+						selectedId = newId
+					}}
+					onkeydown={(e) => {
+						if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+						if (e.key === 'Escape') { (e.target as HTMLInputElement).value = s.id; (e.target as HTMLInputElement).blur() }
+					}}
+				/>
+			</label>
 		</div>
 	{/if}
 
@@ -431,7 +460,7 @@
 {#snippet chain(items: LayoutItem[])}
 	<div class="chain">
 		{#each items as item, i}
-			{#if i > 0}<span class="arrow">──►</span>{/if}
+			{#if i > 0}<span class="arrow">❯</span>{/if}
 			{#if item.kind === 'node'}
 				{@render flowNode(item.step)}
 			{:else if item.kind === 'branch'}
@@ -459,11 +488,7 @@
 		class:clickable={editing}
 		onclick={(e) => { if (editing) { e.stopPropagation(); selectedId = step.id } }}
 	>
-		<div class="node-type">{step.type === 'prompt' ? 'PROMPT' : step.type === 'condition' ? 'COND?' : step.type === 'magi' ? 'MAGI▲' : 'LOOP↻'}</div>
-		<div class="node-label">{step.label}</div>
-		{#if es?.output}
-			<div class="node-output">{es.output.slice(0, 60)}{es.output.length > 60 ? '…' : ''}</div>
-		{/if}
+		<div class="node-step-id">{step.type === 'prompt' ? '»' : step.type === 'condition' ? '⁇' : step.type === 'magi' ? '▲' : '↺'} {step.id}</div>
 	</div>
 {/snippet}
 
@@ -473,12 +498,12 @@
 		<div class="branch-arms">
 			<div class="arm">
 				<span class="arm-label yes-label">YES</span>
-				{#if item.yes.length}<span class="arrow">──►</span>{/if}
+				{#if item.yes.length}<span class="arrow">❯</span>{/if}
 				{@render chain(item.yes)}
 			</div>
 			<div class="arm">
 				<span class="arm-label no-label">NO </span>
-				{#if item.no.length}<span class="arrow">──►</span>{/if}
+				{#if item.no.length}<span class="arrow">❯</span>{/if}
 				{@render chain(item.no)}
 			</div>
 		</div>
@@ -624,7 +649,6 @@
 		border: 1px solid #1a6a1a;
 		padding: 0.4rem 0.65rem;
 		min-width: 90px;
-		max-width: 160px;
 		display: flex;
 		flex-direction: column;
 		gap: 0.15rem;
@@ -638,9 +662,7 @@
 	.node.skipped   { border-color: #1a4a1a; color: #1a4a1a; }
 	.node.errored   { border-color: #ff3333; color: #ff3333; }
 
-	.node-type   { font-size: 0.85rem; opacity: 0.55; letter-spacing: 0.05em; }
-	.node-label  { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.node-output { font-size: 0.8rem; opacity: 0.65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.node-step-id { font-size: 1rem; }
 
 	@keyframes blink { 50% { opacity: 0.35; } }
 
@@ -679,14 +701,14 @@
 
 	/* ── Edit panel ── */
 	.panel {
-		border-top: 1px solid #1a4a1a;
+		border-top: 1px solid #4a3000;
 		padding: 0.65rem 0.75rem;
 		display: flex;
 		flex-direction: column;
 		gap: 0.55rem;
 	}
 	.panel-row  { display: flex; align-items: center; gap: 0.3rem; }
-	.panel-type { color: #1a8a1a; font-size: 0.85rem; }
+	.panel-type { color: #8a5000; font-size: 0.85rem; }
 
 	label          { display: flex; flex-direction: column; gap: 0.2rem; }
 	label > span   { font-size: 0.85rem; color: #1a8a1a; }
@@ -704,11 +726,20 @@
 	}
 	input:focus, textarea:focus, select:focus { outline: none; border-color: #33ff33; }
 
+	/* ── Panel inputs — amber ── */
+	.panel label > span   { color: #8a5000; }
+	.panel input,
+	.panel textarea,
+	.panel select         { border-color: #4a3000; color: #ffb000; }
+	.panel input:focus,
+	.panel textarea:focus,
+	.panel select:focus   { border-color: #ffb000; }
+
 	.output-block {
-		border-left: 2px solid #33ff33;
+		border-left: 2px solid #ffb000;
 		padding: 0.35rem 0.5rem;
 		font-size: 0.85rem;
-		color: #1a8a1a;
+		color: #8a5000;
 		white-space: pre-wrap;
 		word-break: break-word;
 		max-height: 120px;
@@ -716,25 +747,31 @@
 	}
 
 	.branch-actions { display: flex; gap: 0.4rem; }
-	.node-id        { font-size: 0.75rem; color: #1a4a1a; padding-top: 0.35rem; border-top: 1px solid #1a4a1a; }
+	.id-label       { border-top: 1px solid #4a3000; padding-top: 0.35rem; }
 
 	/* ── Template reference ── */
-	.ref-block { border-top: 1px solid #0f2f0f; padding-top: 0.4rem; }
+	.ref-block { border-top: 1px solid #2a1a00; padding-top: 0.4rem; }
 	.ref-toggle { border: none; padding: 0.1rem 0; font-size: 0.85rem; }
 	.ref-body {
 		margin-top: 0.35rem;
-		border: 1px solid #1a4a1a;
+		border: 1px solid #4a3000;
 		padding: 0.4rem 0.55rem;
 		display: flex;
 		flex-direction: column;
 		gap: 0.2rem;
 	}
 	.ref-section { display: flex; flex-direction: column; gap: 0.15rem; }
-	.ref-divider { border-top: 1px solid #1a4a1a; margin: 0.25rem 0; }
+	.ref-divider { border-top: 1px solid #4a3000; margin: 0.25rem 0; }
 	.ref-row { display: flex; align-items: baseline; gap: 0.6rem; font-size: 0.85rem; }
-	.ref-row code { color: #33ff33; white-space: nowrap; flex-shrink: 0; }
-	.ref-row span { color: #1a8a1a; }
+	.ref-row code { color: #ffb000; white-space: nowrap; flex-shrink: 0; }
+	.ref-row span { color: #8a5000; }
 	.ref-label { font-style: italic; }
+
+	/* ── Panel buttons — amber override ── */
+	.panel button               { color: #ffb000; border-color: #4a3000; }
+	.panel button:hover:not(:disabled) { border-color: #ffb000; }
+	.panel button.dim           { color: #6a4000; border-color: transparent; }
+	.panel button.dim:hover:not(:disabled) { color: #ffb000; border-color: #4a3000; }
 
 	/* ── Status bar ── */
 	.status-bar {
