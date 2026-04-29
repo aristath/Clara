@@ -19,6 +19,7 @@
 		llmBaseUrl: "",
 		llmApiKey: "",
 		defaultModel: "",
+		contextSize: 0,
 		mcpServers: [],
 	})
 	let models = $state<string[]>([])

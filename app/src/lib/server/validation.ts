@@ -54,6 +54,7 @@ export function validateSettings(input: unknown): Settings {
 		llmBaseUrl: asString(input.llmBaseUrl ?? "", "llmBaseUrl"),
 		llmApiKey: asString(input.llmApiKey ?? "", "llmApiKey"),
 		defaultModel: asString(input.defaultModel ?? "", "defaultModel"),
+		contextSize: typeof input.contextSize === "number" ? Math.max(0, Math.floor(input.contextSize)) : 0,
 		mcpServers,
 	}
 }

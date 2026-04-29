@@ -16,6 +16,7 @@ export interface Settings {
 	llmApiKey: string
 	defaultModel: string
 	mcpServers: MCPServerConfig[]
+	contextSize: number  // tokens; 0 = compaction disabled
 }
 
 const defaults: Settings = {
@@ -23,6 +24,7 @@ const defaults: Settings = {
 	llmApiKey: env.LLM_API_KEY ?? "local",
 	defaultModel: "",
 	mcpServers: [],
+	contextSize: 0,
 }
 
 export async function loadSettings(): Promise<Settings> {

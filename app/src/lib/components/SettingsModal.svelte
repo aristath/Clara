@@ -16,6 +16,7 @@
 	let llmBaseUrl = $state("")
 	let llmApiKey = $state("")
 	let defaultModel = $state("")
+	let contextSize = $state(0)
 	let mcpServers = $state<MCPServerConfig[]>([])
 	let saving = $state(false)
 	let error = $state("")
@@ -31,6 +32,7 @@
 			llmBaseUrl = initial.llmBaseUrl
 			llmApiKey = initial.llmApiKey
 			defaultModel = initial.defaultModel
+			contextSize = initial.contextSize ?? 0
 			mcpServers = initial.mcpServers ? [...initial.mcpServers.map((s) => ({ ...s }))] : []
 			error = ""
 			newName = ""
@@ -71,7 +73,7 @@
 		saving = true
 		error = ""
 		try {
-			const body: Settings = { llmBaseUrl, llmApiKey, defaultModel, mcpServers }
+			const body: Settings = { llmBaseUrl, llmApiKey, defaultModel, contextSize, mcpServers }
 			const res = await fetch("/api/settings", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
@@ -116,6 +118,10 @@
 							<option value={m}>{m}</option>
 						{/each}
 					</select>
+				</label>
+				<label>
+					<span>Context size (tokens) — 0 to disable compaction</span>
+					<input bind:value={contextSize} type="number" min="0" step="1024" placeholder="0" />
 				</label>
 			</section>
 

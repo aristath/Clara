@@ -74,6 +74,10 @@ const stmts = {
   loadMessages: db.prepare(`
     SELECT * FROM messages WHERE session_id = ? ORDER BY created_at ASC
   `),
+
+  deleteMessages: db.prepare(`
+    DELETE FROM messages WHERE session_id = ?
+  `),
 }
 
 export { db, stmts }

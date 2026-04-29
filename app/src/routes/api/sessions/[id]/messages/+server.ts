@@ -1,6 +1,6 @@
 import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { stmts } from '$lib/server/db'
+import { db, stmts } from '$lib/server/db'
 
 export const GET: RequestHandler = async ({ params }) => {
   try {
@@ -14,6 +14,31 @@ export const GET: RequestHandler = async ({ params }) => {
     return json(messages)
   } catch (err: any) {
     console.error('Failed to load messages:', err.message)
+    throw err
+  }
+}
+
+// Atomically replace all messages for a session (used after context compaction)
+export const PUT: RequestHandler = async ({ params, request }) => {
+  try {
+    const { messages } = await request.json() as { messages: { role: string; content: string }[] }
+    if (!Array.isArray(messages)) error(400, "messages must be an array")
+
+    const session = stmts.getSession.get(params.id)
+    if (!session) error(404, "Session not found")
+
+    const now = Date.now()
+    db.transaction(() => {
+      stmts.deleteMessages.run(params.id)
+      for (const m of messages) {
+        stmts.insertMessage.run(params.id, m.role, m.content, now)
+      }
+    })()
+
+    return json({ ok: true })
+  } catch (err: any) {
+    if (err.status) throw err
+    console.error("Failed to replace messages:", err.message)
     throw err
   }
 }
