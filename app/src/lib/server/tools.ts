@@ -3,6 +3,7 @@ import { exec } from "node:child_process"
 import { promisify } from "node:util"
 import type OpenAI from "openai"
 import { queryDatabase } from "./databases"
+import type { Skill } from "./skills"
 
 const execAsync = promisify(exec)
 
@@ -155,29 +156,56 @@ const tools: BuiltinTool[] = [
 
 export interface ToolContext {
 	allowedDatabases?: string[]
+	skills?: Skill[]
 }
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
-	const base = tools.map((t) => t.definition)
+	const result: OpenAI.Chat.ChatCompletionTool[] = tools.map((t) => t.definition)
+
 	const dbs = ctx?.allowedDatabases ?? []
-	if (dbs.length === 0) return base
-	const dbTool: OpenAI.Chat.ChatCompletionTool = {
-		type: "function",
-		function: {
-			name: "db_query",
-			description: "Execute a SQL query against a named database. Use SELECT to read, INSERT OR REPLACE to upsert.",
-			parameters: {
-				type: "object",
-				properties: {
-					database: { type: "string", enum: dbs, description: "Database ID to query." },
-					sql:      { type: "string", description: "SQL statement to execute." },
-					params:   { type: "array",  items: { type: ["string", "number", "boolean", "null"] }, description: "Optional positional parameters (? placeholders)." },
+	if (dbs.length > 0) {
+		result.push({
+			type: "function",
+			function: {
+				name: "db_query",
+				description: "Execute a SQL query against a named database. Use SELECT to read, INSERT OR REPLACE to upsert.",
+				parameters: {
+					type: "object",
+					properties: {
+						database: { type: "string", enum: dbs, description: "Database ID to query." },
+						sql:      { type: "string", description: "SQL statement to execute." },
+						params:   { type: "array",  items: { type: ["string", "number", "boolean", "null"] }, description: "Optional positional parameters (? placeholders)." },
+					},
+					required: ["database", "sql"],
 				},
-				required: ["database", "sql"],
 			},
-		},
+		})
 	}
-	return [...base, dbTool]
+
+	const skills = ctx?.skills ?? []
+	if (skills.length > 0) {
+		const listing = skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")
+		result.push({
+			type: "function",
+			function: {
+				name: "use_skill",
+				description: `Load a skill to gain specialised capabilities for the current task. Call this when a user's request matches a skill's purpose — the skill's instructions will be returned for you to follow.\n\nAvailable skills:\n${listing}`,
+				parameters: {
+					type: "object",
+					properties: {
+						name: {
+							type: "string",
+							enum: skills.map((s) => s.name),
+							description: "Name of the skill to load.",
+						},
+					},
+					required: ["name"],
+				},
+			},
+		})
+	}
+
+	return result
 }
 
 export async function callBuiltinTool(
@@ -186,13 +214,21 @@ export async function callBuiltinTool(
 	ctx?: ToolContext
 ): Promise<string | null> {
 	if (name === "db_query") {
-		const db     = String(args.database ?? "")
-		const sql    = String(args.sql ?? "")
-		const params = Array.isArray(args.params) ? args.params as unknown[] : []
+		const db      = String(args.database ?? "")
+		const sql     = String(args.sql ?? "")
+		const params  = Array.isArray(args.params) ? args.params as unknown[] : []
 		const allowed = ctx?.allowedDatabases ?? []
 		if (!allowed.includes(db)) return `Database "${db}" is not available for this step.`
 		return queryDatabase(db, sql, params)
 	}
+
+	if (name === "use_skill") {
+		const skillName = String(args.name ?? "")
+		const skill = ctx?.skills?.find((s) => s.name === skillName)
+		if (!skill) return `Skill '${skillName}' not found.`
+		return `# Skill: ${skill.name}\n\n${skill.content}`
+	}
+
 	const tool = tools.find((t) => t.name === name)
 	if (!tool) return null
 	return tool.execute(args)

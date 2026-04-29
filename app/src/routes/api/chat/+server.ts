@@ -2,8 +2,9 @@ import { error } from "@sveltejs/kit"
 import { createLLMClient } from "$lib/server/llm"
 import { loadSettings } from "$lib/server/settings"
 import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTool } from "$lib/server/mcp"
-import { getBuiltinToolDefinitions, callBuiltinTool } from "$lib/server/tools"
+import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext } from "$lib/server/tools"
 import { resolveAgent } from "$lib/server/agents"
+import { listSkills } from "$lib/server/skills"
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
@@ -69,7 +70,9 @@ export async function POST({ request }) {
 
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const mcpHandles = await connectAllMCPServers(settings.mcpServers ?? [])
-	const tools = [...getBuiltinToolDefinitions(), ...toOpenAITools(mcpHandles)]
+	const skills = await listSkills()
+	const toolCtx: ToolContext = { skills: skills.length > 0 ? skills : undefined }
+	const tools = [...getBuiltinToolDefinitions(toolCtx), ...toOpenAITools(mcpHandles)]
 
 	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = agent?.systemPrompt
 		? [{ role: "system", content: agent.systemPrompt }]
@@ -159,7 +162,7 @@ export async function POST({ request }) {
 						let result: string
 						try {
 							const args = JSON.parse(tc.function?.arguments ?? "{}")
-							result = (await callBuiltinTool(tc.function!.name!, args)) ?? (await callMCPTool(mcpHandles, tc.function!.name!, args))
+							result = (await callBuiltinTool(tc.function!.name!, args, toolCtx)) ?? (await callMCPTool(mcpHandles, tc.function!.name!, args))
 						} catch (err: any) {
 							result = `Error: ${err.message}`
 						}
