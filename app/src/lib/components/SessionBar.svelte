@@ -170,7 +170,7 @@
 		gap: 0.3rem;
 		padding: 0.3rem 0.6rem;
 		border-radius: 6px 6px 0 0;
-		font-size: 1.15rem;
+		font-size: 1rem;
 		color: var(--muted);
 		cursor: pointer;
 		white-space: nowrap;
@@ -198,7 +198,7 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 1.15rem;
+		font-size: 1rem;
 	}
 
 	.tab-close {
@@ -233,7 +233,7 @@
 		border: 1px solid var(--primary);
 		color: var(--text);
 		font-family: inherit;
-		font-size: 1.15rem;
+		font-size: 1rem;
 		padding: 0.15rem 0.3rem;
 		border-radius: 3px;
 		width: 120px;
@@ -246,7 +246,7 @@
 		color: var(--muted);
 		cursor: pointer;
 		padding: 0.25rem 0.5rem;
-		font-size: 1.3rem;
+		font-size: 1rem;
 		border-radius: 6px;
 		line-height: 1;
 		flex-shrink: 0;
@@ -274,7 +274,7 @@
 		border: 1px solid var(--border);
 		color: var(--text);
 		font-family: inherit;
-		font-size: 1.1rem;
+		font-size: 0.875rem;
 		padding: 0.2rem 0.3rem;
 		border-radius: 4px;
 		cursor: pointer;

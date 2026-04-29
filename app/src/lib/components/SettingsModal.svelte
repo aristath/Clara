@@ -204,13 +204,13 @@
 		gap: 1.25rem;
 	}
 
-	h2 { margin: 0; font-size: 1.55rem; }
+	h2 { margin: 0; font-size: 1.2rem; }
 
 	section { display: flex; flex-direction: column; gap: 0.75rem; }
 
 	h3 {
 		margin: 0;
-		font-size: 1.1rem;
+		font-size: 0.75rem;
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 		color: var(--muted);
@@ -221,7 +221,7 @@
 	label { display: flex; flex-direction: column; gap: 0.35rem; }
 
 	label span {
-		font-size: 1.15rem;
+		font-size: 0.85rem;
 		color: var(--muted);
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
@@ -234,7 +234,7 @@
 		padding: 0.5rem 0.6rem;
 		border-radius: 4px;
 		font-family: inherit;
-		font-size: 1.35rem;
+		font-size: 1rem;
 		width: 100%;
 		box-sizing: border-box;
 		resize: vertical;
@@ -275,7 +275,7 @@
 		color: var(--muted);
 		cursor: pointer;
 		padding: 0.1rem 0.3rem;
-		font-size: 1.25rem;
+		font-size: 0.9rem;
 		border-radius: 3px;
 		flex-shrink: 0;
 	}
@@ -287,7 +287,7 @@
 
 	details summary {
 		padding: 0.5rem 0.7rem;
-		font-size: 1.25rem;
+		font-size: 0.9rem;
 		cursor: pointer;
 		color: var(--muted);
 		user-select: none;
@@ -318,7 +318,7 @@
 		border-radius: 4px;
 		cursor: pointer;
 		font-family: inherit;
-		font-size: 1.35rem;
+		font-size: 1rem;
 	}
 
 	button:disabled { opacity: 0.5; cursor: default; }

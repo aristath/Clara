@@ -221,7 +221,7 @@
 
 	.empty {
 		color: var(--muted);
-		font-size: 1.3rem;
+		font-size: 1rem;
 		text-align: center;
 		margin-top: 2rem;
 	}
@@ -233,7 +233,7 @@
 	}
 
 	.role {
-		font-size: 1.1rem;
+		font-size: 0.75rem;
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 		color: var(--muted);
@@ -242,7 +242,7 @@
 	.message.user .role { color: var(--primary); }
 
 	.content {
-		font-size: 1.4rem;
+		font-size: 1rem;
 		line-height: 1.6;
 		word-break: break-word;
 	}
@@ -252,9 +252,9 @@
 
 	.content :global(p)            { margin: 0 0 0.6em; }
 	.content :global(p:last-child) { margin-bottom: 0; }
-	.content :global(h1)           { font-size: 1.6rem; margin: 0.8em 0 0.4em; }
-	.content :global(h2)           { font-size: 1.4rem; margin: 0.8em 0 0.4em; }
-	.content :global(h3)           { font-size: 1.25rem; margin: 0.8em 0 0.4em; }
+	.content :global(h1)           { font-size: 1.4rem; margin: 0.8em 0 0.4em; }
+	.content :global(h2)           { font-size: 1.2rem; margin: 0.8em 0 0.4em; }
+	.content :global(h3)           { font-size: 1.05rem; margin: 0.8em 0 0.4em; }
 	.content :global(ul),
 	.content :global(ol)           { margin: 0.4em 0; padding-left: 1.5em; }
 	.content :global(li)           { margin: 0.2em 0; }
@@ -284,7 +284,7 @@
 		padding: 0.5rem 0.6rem;
 		border-radius: 4px;
 		font-family: inherit;
-		font-size: 1.35rem;
+		font-size: 1rem;
 		resize: none;
 		line-height: 1.5;
 	}
@@ -307,7 +307,7 @@
 		border-radius: 4px;
 		cursor: pointer;
 		font-family: inherit;
-		font-size: 1.35rem;
+		font-size: 1rem;
 		white-space: nowrap;
 		align-self: flex-end;
 	}

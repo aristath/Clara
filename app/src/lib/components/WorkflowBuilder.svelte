@@ -470,7 +470,7 @@
 		border-bottom: 1px solid #1a4a1a;
 		font-family: monospace;
 		color: #33ff33;
-		font-size: 1.3rem;
+		font-size: 1rem;
 	}
 
 	/* ── Card header ── */
@@ -484,7 +484,7 @@
 
 	.wf-name {
 		flex: 1;
-		font-size: 1.3rem;
+		font-size: 1rem;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -497,7 +497,7 @@
 		border-bottom: 1px solid #1a4a1a;
 		color: #33ff33;
 		font-family: monospace;
-		font-size: 1.3rem;
+		font-size: 1rem;
 		padding: 0.1rem 0.2rem;
 		min-width: 0;
 	}
@@ -521,7 +521,7 @@
 		border: 1px solid #1a4a1a;
 		color: #33ff33;
 		font-family: monospace;
-		font-size: 1.2rem;
+		font-size: 1rem;
 		padding: 0.2rem 0.45rem;
 		cursor: pointer;
 		white-space: nowrap;
@@ -535,7 +535,7 @@
 	button.dim:hover:not(:disabled) { color: #33ff33; border-color: #1a4a1a; }
 
 	/* ── Banners ── */
-	.banner { padding: 0.25rem 0.75rem; font-size: 1.15rem; }
+	.banner { padding: 0.25rem 0.75rem; font-size: 0.85rem; }
 	.banner.err { color: #ff3333; }
 	.banner.ok  { color: #33ff33; }
 
@@ -548,14 +548,14 @@
 
 	.canvas-empty {
 		color: #1a4a1a;
-		font-size: 1.15rem;
+		font-size: 0.85rem;
 	}
 
 	/* ── Flow & chain ── */
 	.flow   { display: flex; align-items: center; }
 	.chain  { display: flex; align-items: center; }
 	.arrow  { color: #1a6a1a; padding: 0 0.35rem; user-select: none; flex-shrink: 0; }
-	.empty-chain { color: #1a4a1a; font-size: 1.1rem; padding: 0 0.4rem; }
+	.empty-chain { color: #1a4a1a; font-size: 0.85rem; padding: 0 0.4rem; }
 
 	/* ── Nodes ── */
 	.node {
@@ -577,8 +577,8 @@
 	.node.errored   { border-color: #ff3333; color: #ff3333; }
 
 	.node-type   { font-size: 0.85rem; opacity: 0.55; letter-spacing: 0.05em; }
-	.node-label  { font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.node-output { font-size: 0.95rem; opacity: 0.65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.node-label  { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.node-output { font-size: 0.8rem; opacity: 0.65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 	@keyframes blink { 50% { opacity: 0.35; } }
 
@@ -591,7 +591,7 @@
 		margin-left: 0.5rem;
 	}
 	.arm        { display: flex; align-items: center; }
-	.arm-label  { font-size: 1.05rem; width: 3.2rem; flex-shrink: 0; }
+	.arm-label  { font-size: 0.85rem; width: 3.2rem; flex-shrink: 0; }
 	.yes-label  { color: #33ff33; }
 	.no-label   { color: #ff6666; }
 
@@ -603,7 +603,7 @@
 		flex-shrink: 0;
 	}
 	.loop-body  { display: flex; align-items: center; gap: 0.5rem; border-top: 1px dashed #1a4a1a; padding-top: 0.35rem; }
-	.loop-label { color: #1a8a1a; font-size: 1.05rem; white-space: nowrap; flex-shrink: 0; }
+	.loop-label { color: #1a8a1a; font-size: 0.85rem; white-space: nowrap; flex-shrink: 0; }
 
 	/* ── Run log ── */
 	.run-log {
@@ -613,7 +613,7 @@
 		padding: 0.4rem 0.75rem;
 		border-top: 1px solid #0f2f0f;
 	}
-	.log-line { font-size: 1.1rem; color: #1a8a1a; }
+	.log-line { font-size: 0.85rem; color: #1a8a1a; }
 
 	/* ── Edit panel ── */
 	.panel {
@@ -624,17 +624,17 @@
 		gap: 0.55rem;
 	}
 	.panel-row  { display: flex; align-items: center; gap: 0.3rem; }
-	.panel-type { color: #1a8a1a; font-size: 1.15rem; }
+	.panel-type { color: #1a8a1a; font-size: 0.85rem; }
 
 	label          { display: flex; flex-direction: column; gap: 0.2rem; }
-	label > span   { font-size: 1.05rem; color: #1a8a1a; }
+	label > span   { font-size: 0.85rem; color: #1a8a1a; }
 
 	input, textarea, select {
 		background: #0d0d0d;
 		border: 1px solid #1a4a1a;
 		color: #33ff33;
 		font-family: monospace;
-		font-size: 1.2rem;
+		font-size: 1rem;
 		padding: 0.3rem 0.4rem;
 		width: 100%;
 		box-sizing: border-box;
@@ -645,7 +645,7 @@
 	.output-block {
 		border-left: 2px solid #33ff33;
 		padding: 0.35rem 0.5rem;
-		font-size: 1.1rem;
+		font-size: 0.85rem;
 		color: #1a8a1a;
 		white-space: pre-wrap;
 		word-break: break-word;
@@ -654,7 +654,7 @@
 	}
 
 	.branch-actions { display: flex; gap: 0.4rem; }
-	.node-id        { font-size: 1rem; color: #1a4a1a; padding-top: 0.35rem; border-top: 1px solid #1a4a1a; }
+	.node-id        { font-size: 0.75rem; color: #1a4a1a; padding-top: 0.35rem; border-top: 1px solid #1a4a1a; }
 
 	/* ── Status bar ── */
 	.status-bar {
@@ -663,15 +663,15 @@
 		gap: 0.5rem;
 		padding: 0.3rem 0.75rem;
 		border-top: 1px solid #0f2f0f;
-		font-size: 1.15rem;
+		font-size: 0.85rem;
 	}
 	.dim        { color: #1a6a1a; }
-	.cron-input { width: 120px; flex-shrink: 0; font-size: 1.1rem; padding: 0.15rem 0.3rem; }
+	.cron-input { width: 120px; flex-shrink: 0; font-size: 0.85rem; padding: 0.15rem 0.3rem; }
 
 	.enabled-label {
 		display: flex; flex-direction: row; align-items: center;
 		gap: 0.3rem; cursor: pointer;
 	}
 	.enabled-label input { width: auto; }
-	.enabled-label span  { color: #1a6a1a; font-size: 1.1rem; }
+	.enabled-label span  { color: #1a6a1a; font-size: 0.85rem; }
 </style>
