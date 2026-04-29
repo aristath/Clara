@@ -5,32 +5,24 @@
   "enabled": false,
   "steps": [
     {
-      "id": "fetch-data",
       "type": "prompt",
+      "id": "fetch-data",
       "label": "Fetch Portfolio Data",
       "config": {
-        "prompt": "IMPORTANT: Do NOT fabricate any financial data. Only use data returned by the API. If a response is malformed or missing expected fields, note the issue and continue with available data.\n\nFetch portfolio data from the Sentinel REST API using webfetch:\n\n1. webfetch(\"http://localhost:8000/api/portfolio\")\n   Expected shape: { positions: [{symbol, quantity, current_price, value_eur, profit_pct}], cash: {EUR, USD}, total_cash_eur, allocations: {by_security, by_geography, by_industry} }\n\n2. webfetch(\"http://localhost:8000/api/securities\")\n   Expected shape: [{symbol, name, currency, geography, industry, active, allow_buy, allow_sell}]\n\n3. webfetch(\"http://localhost:8000/api/cashflows\")\n   Expected shape: {deposits, withdrawals, dividends, taxes, fees, net_deposits, total_profit}\n\nVerify each response contains the expected fields. Output the raw JSON responses for all three endpoints, clearly labelled."
+        "prompt": "IMPORTANT: Do NOT fabricate any financial data. Only use data returned by the API. If a response is malformed or missing expected fields, note the issue and continue with available data.\n\nFetch portfolio data from the Sentinel REST API using fetch_url:\n\n1. fetch_url(\"http://localhost:8000/api/portfolio\")\n   Expected shape: { positions: [{symbol, quantity, current_price, value_eur, profit_pct}], cash: {EUR, USD}, total_cash_eur, allocations: {by_security, by_geography, by_industry} }\n\n2. fetch_url(\"http://localhost:8000/api/securities\")\n   Expected shape: [{symbol, name, currency, geography, industry, active, allow_buy, allow_sell}]\n\n3. fetch_url(\"http://localhost:8000/api/cashflows\")\n   Expected shape: {deposits, withdrawals, dividends, taxes, fees, net_deposits, total_profit}\n\nVerify each response contains the expected fields. Output the raw JSON responses for all three endpoints, clearly labelled."
       }
     },
     {
-      "id": "parse-holdings",
       "type": "prompt",
+      "id": "parse-holdings",
       "label": "Parse Holdings List",
       "config": {
-        "prompt": "From the portfolio data fetched in the previous step, extract the list of active holdings.\n\nOutput ONLY a valid JSON array — no explanation, no markdown, no extra text. Each element must be an object with these fields:\n- symbol (string)\n- quantity (number)\n- current_price (number)\n- weight (number, the allocation fraction from by_security)\n\nSort by weight descending (largest allocation first).\n\nExample output:\n[{\"symbol\":\"AAPL.US\",\"quantity\":5,\"current_price\":270.94,\"weight\":0.048},{\"symbol\":\"TSMC.US\",\"quantity\":3,\"current_price\":180.00,\"weight\":0.032}]"
+        "prompt": "From the portfolio and securities data below, extract the list of current holdings enriched with company names.\n\n<portfolio-data>\n{{fetch-data.output}}\n</portfolio-data>\n\nCross-reference positions from the portfolio response with the securities list to get the full company name for each symbol.\n\nOutput ONLY a valid JSON array — no explanation, no markdown, no extra text. Each element must be an object with these exact fields:\n- symbol (string) — e.g. \"CAT.3750.AS\"\n- name (string) — full company name from the securities list, e.g. \"Contemporary Amperex Technology\"\n- quantity (number)\n- current_price (number)\n- weight (number) — the allocation fraction from by_security\n\nSort by weight descending (largest allocation first).\n\nExample output:\n[{\"symbol\":\"CAT.3750.AS\",\"name\":\"Contemporary Amperex Technology\",\"quantity\":10,\"current_price\":25.50,\"weight\":0.60}]"
       }
     },
     {
-      "id": "check-existing",
-      "type": "prompt",
-      "label": "Check Existing Analysis",
-      "config": {
-        "prompt": "Check ./investments-analysis/ for existing analysis state.\n\nFor each holding in {{parse-holdings.output}}:\n- Check if ./investments-analysis/securities/<symbol>/facts.md exists\n- Check if ./investments-analysis/securities/<symbol>/theories.md exists\n- Check if ./investments-analysis/securities/<symbol>/thesis.md exists\n- If files exist, read them and note the last analysis date (look for the most recent ### YYYY-MM-DD heading)\n- If a file has not been updated in >30 days, flag it as potentially stale\n\nAlso read ./investments-analysis/global/latest-summary.md for current macro context (note if it does not exist).\n\nOutput a summary: for each symbol, state whether it is a first run (files missing) or an incremental update (files exist), and the last analysis date."
-      }
-    },
-    {
-      "id": "research-holdings",
       "type": "loop",
+      "id": "research-holdings",
       "label": "Research Each Holding",
       "config": {
         "stepId": "parse-holdings",
@@ -38,45 +30,39 @@
       },
       "body": [
         {
-          "id": "research-holding",
           "type": "prompt",
+          "id": "research-holding",
           "label": "Research Holding",
           "config": {
-            "prompt": "Research the holding: {{item}}\n\nSearch budget: maximum 2-3 queries. Do not exceed this.\n\nQuery 1 — Company-specific: Recent news for {{item.symbol}} (earnings, product launches, leadership changes, M&A, financial health)\nQuery 2 — Sector-specific: Industry trends and competitive landscape for {{item.symbol}}'s sector\nQuery 3 — Macro context (only if the holding is sensitive to rates, energy prices, or geopolitics)\n\nApply incremental analysis:\n- If facts.md already exists for {{item.symbol}}, only search for NEW developments since the last date\n- Compare new facts against any existing theories — flag contradictions as thesis breaks\n- Do NOT fabricate facts. If a search returns no new information, state that clearly.\n\nWrite facts as dated entries (### YYYY-MM-DD format) and append to ./investments-analysis/securities/{{item.symbol}}/facts.md (create the file if it does not exist).\n\nOutput a brief summary: key new developments, any thesis breaks, and initial sentiment (bullish / neutral / bearish)."
+            "databases": ["securities-facts"],
+            "prompt": "Research the holding: {{item.name}} ({{item.symbol}})\nPortfolio weight: {{item.weight}}\n\nSTEP 1 — Check existing data\nQuery the securities-facts database for what we already know:\n  SELECT * FROM facts WHERE symbol = '{{item.symbol}}'\n\nAlso query OpenMemory for existing narrative notes:\n  openmemory_query query=\"{{item.symbol}} research notes\"\n\nIf the most recent fact date is within the last 7 days, skip STEP 2 and go straight to STEP 4.\n\nSTEP 2 — Research new developments (max 2 searches)\nSearch for recent developments about {{item.name}} ({{item.symbol}}):\n- Search 1: Recent news — earnings, products, leadership changes, M&A, guidance\n- Search 2: Sector/competitive landscape (only if relevant new developments emerged)\n\nDo NOT fabricate. If a search returns no useful new information, state that clearly and stop searching.\n\nSTEP 3 — Store findings\nFor each structured fact discovered, upsert it into the database using today's date (ISO format YYYY-MM-DD):\n  db_query database=\"securities-facts\" sql=\"INSERT OR REPLACE INTO facts (symbol, category, value, date, source) VALUES (?, ?, ?, ?, ?)\" params=[\"{{item.symbol}}\", \"<category>\", \"<value>\", \"<YYYY-MM-DD>\", \"<source URL or name>\"]\n\nUseful categories: sentiment, recommendation, thesis, revenue_growth, pe_ratio, key_risks, key_catalysts, analyst_target, latest_earnings_date, next_catalyst\n\nFor narrative notes, news summaries, and qualitative observations store each one in OpenMemory:\n  openmemory_store memory=\"YYYY-MM-DD | {{item.symbol}} | <category> | <observation>\"\n\nSTEP 4 — Output\nOutput a brief summary (3-5 sentences): company name, key new developments or confirmation of existing thesis, sentiment (bullish/neutral/bearish), and recommendation."
           }
         }
       ]
     },
     {
-      "id": "research-macro",
       "type": "prompt",
+      "id": "research-macro",
       "label": "Research Macro Events",
       "config": {
-        "prompt": "Research current macro events using the search tool. Limit to 4 queries total.\n\n- Search 1: Geopolitical news (wars, trade policies, sanctions, elections) affecting markets\n- Search 2: Tech industry news (AI developments, semiconductor supply, regulation)\n- Search 3: Market/financial news (Fed policy, interest rates, inflation data, GDP)\n- Search 4: Currency movements and commodity prices\n\nFor each finding, consider second-order effects on specific portfolio holdings (e.g., rate changes affect growth stocks; energy prices affect transport-heavy businesses).\n\nSave findings to ./investments-analysis/global/<today-YYYY-MM-DD>.md using dated entries (### YYYY-MM-DD format).\n\nOutput a summary of the 3-5 most significant macro developments and which holdings they affect."
+        "prompt": "Research current macro events. Limit to 4 searches total.\n\n- Search 1: Geopolitical news (wars, trade policies, sanctions, elections) affecting markets\n- Search 2: Tech industry news (AI developments, semiconductor supply, regulation)\n- Search 3: Market/financial news (Fed policy, interest rates, inflation data, GDP)\n- Search 4: Currency movements and commodity prices relevant to the portfolio\n\nFor each significant finding, consider second-order effects on portfolio holdings (e.g. rate changes affect growth stocks; energy prices affect transport-heavy businesses).\n\nStore each significant finding in OpenMemory using this format:\n  openmemory_store memory=\"YYYY-MM-DD | macro | <category: geopolitical/rates/tech/commodities> | <finding> | affected: <comma-separated symbols or 'all'>\"\n\nOutput a summary of the 3-5 most significant macro developments and which holdings they affect."
       }
     },
     {
-      "id": "synthesize",
       "type": "prompt",
+      "id": "synthesize",
       "label": "Synthesize & Recommend",
       "config": {
-        "prompt": "Synthesize all research outputs into a coherent portfolio view.\n\nUsing the holding research summaries and macro analysis:\n\n1. Map each significant event/finding to specific holdings — identify correlations (e.g., TSMC benefits from both Apple and NVIDIA demand)\n2. Spot \"monopoly threads\" — companies serving as common infrastructure across multiple holdings\n3. Highlight any thesis-breaking events\n4. Identify portfolio-level concentration risks and opportunities\n\nFor each holding, produce:\n- Current thesis status: bullish / neutral / bearish\n- Time horizon: short (<3mo), mid (3-12mo), long (12+mo)\n- Key catalysts to watch\n- Key risks to monitor\n- Actionable recommendation: buy / sell / hold / trim / add — with brief rationale\n\nFlag any positions requiring immediate attention.\n\nOutput the full synthesis as structured text."
+        "databases": ["securities-facts"],
+        "prompt": "Synthesize all research into a coherent portfolio view.\n\nFirst, retrieve all stored facts for context:\n  db_query database=\"securities-facts\" sql=\"SELECT * FROM facts ORDER BY symbol, category\"\n\nAlso query OpenMemory for recent research notes and macro context:\n  openmemory_query query=\"portfolio securities research sentiment recommendation\"\n  openmemory_query query=\"macro events geopolitical rates recent\"\n\nHolding research summaries:\n<research-summaries>\n{{research-holdings.output}}\n</research-summaries>\n\nMacro analysis:\n<macro-analysis>\n{{research-macro.output}}\n</macro-analysis>\n\nNow synthesize:\n1. Map each significant macro finding to specific holdings — identify which holdings are most exposed\n2. Spot \"monopoly threads\" — companies serving as common infrastructure across multiple holdings\n3. Flag any thesis-breaking events\n4. Identify concentration risks and opportunities across the portfolio\n\nFor each holding, produce:\n- Thesis status: bullish / neutral / bearish\n- Time horizon: short (<3mo), mid (3-12mo), long (12+mo)\n- Key catalysts to watch\n- Key risks to monitor\n- Recommendation: buy / sell / hold / trim / add — with brief rationale\n\nFlag any positions requiring immediate attention.\n\nOutput the full synthesis as structured text."
       }
     },
     {
-      "id": "generate-report",
       "type": "prompt",
+      "id": "generate-report",
       "label": "Generate Report",
       "config": {
-        "prompt": "Generate a concise portfolio analysis report. Be brief — every sentence must add value. No fluff.\n\nUse this exact structure:\n\n# Portfolio Analysis Report — <today-YYYY-MM-DD>\n\n## Executive Summary\n3-5 bullet points covering the most important findings.\n\n## Portfolio Overview\n- Total holdings: N\n- Cash available: (from fetch-data)\n- Key theme: [one sentence]\n\n## Per-Holding Highlights\nFor each holding (1-2 sentences each):\n- **SYMBOL**: [key development] → [recommendation]\n\n## Macro Context\n2-3 bullet points on the most significant macro events.\n\n## Actionable Recommendations\n- **Immediate** (this week): [specific actions, or \"No action recommended\"]\n- **Near-term** (this month): [specific actions]\n- **Watch list**: [developments to monitor]\n\n## Notes\nCash constraints, affordability, timing considerations, things to revisit next cycle.\n\nSave the report to ./investments-analysis/reports/<today-YYYY-MM-DD>.md and output the full report text."
-      }
-    },
-    {
-      "id": "update-state",
-      "type": "prompt",
-      "label": "Update State Files",
-      "config": {
-        "prompt": "Update all persistent state files based on the completed analysis.\n\nFor each holding that was researched:\n- Update ./investments-analysis/securities/<symbol>/theories.md — add new theories, update or invalidate existing ones based on new facts\n- Update ./investments-analysis/securities/<symbol>/thesis.md — if the thesis has materially changed (new recommendation, changed time horizon, thesis break detected)\n\nUpdate global context:\n- Overwrite ./investments-analysis/global/latest-summary.md with today's aggregated macro summary (this file is always the current snapshot, not historical)\n\nDo NOT update files if there is no meaningful new information for that holding.\n\nConfirm which files were updated and which were left unchanged."
+        "prompt": "Generate a concise portfolio analysis report based on the synthesis below. Be brief — every sentence must add value. No fluff.\n\n<synthesis>\n{{synthesize.output}}\n</synthesis>\n\nPortfolio data for totals and cash:\n<portfolio-data>\n{{fetch-data.output}}\n</portfolio-data>\n\nUse this exact structure:\n\n# Portfolio Analysis Report — <today-YYYY-MM-DD>\n\n## Executive Summary\n3-5 bullet points covering the most important findings.\n\n## Portfolio Overview\n- Total holdings: N\n- Cash available: (from portfolio data)\n- Key theme: [one sentence]\n\n## Per-Holding Highlights\nFor each holding (1-2 sentences each):\n- **SYMBOL — Company Name**: [key development] → [recommendation]\n\n## Macro Context\n2-3 bullet points on the most significant macro events and their portfolio impact.\n\n## Actionable Recommendations\n- **Immediate** (this week): [specific actions, or \"No action recommended\"]\n- **Near-term** (this month): [specific actions]\n- **Watch list**: [developments to monitor]\n\n## Notes\nCash constraints, affordability, timing considerations, things to revisit next cycle.\n\nOutput the full report text."
       }
     }
   ],
