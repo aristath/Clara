@@ -1,0 +1,119 @@
+import { writable } from 'svelte/store'
+import type { Message } from '$lib/types/session'
+
+export interface SessionRow {
+  id: string
+  name: string
+  created_at: number
+  updated_at: number
+  agent_id: string | null
+  latest_message?: string | null
+}
+
+export interface SessionStore {
+  sessions: SessionRow[]
+  activeId: string | null
+}
+
+function createSessionStore() {
+  const { subscribe, set, update } = writable<SessionStore>({ sessions: [], activeId: null })
+
+  async function load() {
+    const res = await fetch('/api/sessions')
+    if (!res.ok) return
+    const sessions: SessionRow[] = await res.json()
+    if (sessions.length > 0) {
+      set({ sessions, activeId: sessions[0].id })
+    } else {
+      await create()
+    }
+  }
+
+  async function create(name?: string) {
+    const res = await fetch('/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    })
+    if (!res.ok) return
+    const session: SessionRow = await res.json()
+    update((state) => ({
+      sessions: [session, ...state.sessions],
+      activeId: session.id,
+    }))
+    return session
+  }
+
+  async function remove(id: string) {
+    const res = await fetch(`/api/sessions/${id}`, { method: 'DELETE' })
+    if (!res.ok) return
+    update((state) => {
+      const remaining = state.sessions.filter((s) => s.id !== id)
+      return {
+        sessions: remaining,
+        activeId: state.activeId === id
+          ? (remaining[0]?.id ?? null)
+          : state.activeId,
+      }
+    })
+  }
+
+  async function rename(id: string, name: string) {
+    const res = await fetch(`/api/sessions/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    })
+    if (!res.ok) return
+    const session: SessionRow = await res.json()
+    update((state) => ({
+      ...state,
+      sessions: state.sessions.map((s) => s.id === id ? { ...s, name, updated_at: session.updated_at } : s),
+    }))
+  }
+
+  async function updateAgent(id: string, agent_id: string | null) {
+    const res = await fetch(`/api/sessions/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agent_id }),
+    })
+    if (!res.ok) return
+    const session: SessionRow = await res.json()
+    update((state) => ({
+      ...state,
+      sessions: state.sessions.map((s) => s.id === id ? { ...s, agent_id: session.agent_id, updated_at: session.updated_at } : s),
+    }))
+  }
+
+  async function loadMessages(id: string): Promise<Message[]> {
+    const res = await fetch(`/api/sessions/${id}/messages`)
+    if (!res.ok) return []
+    return res.json()
+  }
+
+  async function appendMessage(id: string, role: string, content: string) {
+    const res = await fetch(`/api/sessions/${id}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role, content }),
+    })
+    if (!res.ok) {
+      console.error(`Failed to persist ${role} message for session ${id}:`, await res.text())
+    }
+  }
+
+  return {
+    subscribe,
+    update,
+    load,
+    create,
+    remove,
+    rename,
+    updateAgent,
+    loadMessages,
+    appendMessage,
+  }
+}
+
+export const sessionStore: ReturnType<typeof createSessionStore> = createSessionStore()

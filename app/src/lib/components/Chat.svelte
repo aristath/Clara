@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from "svelte"
 	import { marked } from "marked"
-	import type { AgentConfig } from "$lib/server/agents"
+	import { sessionStore, type SessionRow } from "$lib/store/session"
 
 	marked.setOptions({ breaks: true })
 
@@ -21,11 +21,21 @@
 		return segs
 	}
 
-	let {
-		agents = [],
-	}: {
-		agents: AgentConfig[]
-	} = $props()
+	// Clear cache when switching sessions to avoid stale entries
+	$effect(() => {
+		segmentCache.clear()
+		void sessionId  // explicit dependency
+	})
+
+	let { activeId, sessions } = $derived($sessionStore as { sessions: SessionRow[]; activeId: string | null })
+
+	let sessionId = $state<string | null>(null)
+	let agentId = $state<string | null>(null)
+
+	$effect(() => {
+		sessionId = activeId
+		agentId = sessions.find((s) => s.id === activeId)?.agent_id ?? null
+	})
 
 	interface Message {
 		role: "user" | "assistant"
@@ -59,21 +69,35 @@
 	let messages: Message[] = $state([])
 	let input = $state("")
 	let streaming = $state(false)
-	let selectedAgentId = $state("")
 	let messagesEl: HTMLElement
 	let textareaEl: HTMLTextAreaElement
 
-	let selectedAgent = $derived(agents.find((a) => a.id === selectedAgentId) ?? null)
+	// Load messages when sessionId changes
+	$effect(() => {
+		let cancelled = false
+		async function load() {
+			if (sessionId === null) return
+			const loaded = await sessionStore.loadMessages(sessionId)
+			if (!cancelled) {
+				messages = loaded.map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))
+			}
+		}
+		load()
+		return () => { cancelled = true }
+	})
 
 	async function send() {
 		const text = input.trim()
-		if (!text) return
+		if (!text || !sessionId || sessionId !== activeId) return
 
 		input = ""
 		messages.push({ role: "user", content: text })
 		messages.push({ role: "assistant", content: "" })
 		const assistantIdx = messages.length - 1
 		streaming = true
+
+		// Persist user message
+		await sessionStore.appendMessage(sessionId, "user", text)
 
 		await tick()
 		scrollToBottom()
@@ -84,7 +108,7 @@
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					messages: messages.slice(0, -1).slice(-40),
-					...(selectedAgentId ? { agentId: selectedAgentId } : {}),
+					...(agentId ? { agentId } : {}),
 				}),
 			})
 
@@ -97,11 +121,18 @@
 			const reader = res.body.getReader()
 			const decoder = new TextDecoder()
 
+			let assistantContent = ""
 			while (true) {
 				const { done, value } = await reader.read()
 				if (done) break
-				messages[assistantIdx].content += decoder.decode(value, { stream: true })
+				assistantContent += decoder.decode(value, { stream: true })
+				messages[assistantIdx].content = assistantContent
 				scrollToBottom()
+			}
+
+			// Persist completed assistant message only if still on same session
+			if (assistantContent && sessionId === activeId) {
+				await sessionStore.appendMessage(sessionId, "assistant", assistantContent)
 			}
 		} catch (err: any) {
 			messages[assistantIdx].content = `Error: ${err.message}`
@@ -125,19 +156,6 @@
 </script>
 
 <div class="chat">
-	<div class="agent-bar">
-		<span class="agent-label">Agent</span>
-		<select bind:value={selectedAgentId}>
-			<option value="">Default</option>
-			{#each agents as agent}
-				<option value={agent.id}>{agent.name}</option>
-			{/each}
-		</select>
-		{#if selectedAgent?.description}
-			<span class="agent-desc">{selectedAgent.description}</span>
-		{/if}
-	</div>
-
 	<div class="messages" bind:this={messagesEl}>
 		{#if messages.length === 0}
 			<p class="empty">No messages yet.</p>
@@ -162,8 +180,9 @@
 			{onkeydown}
 			placeholder="Message… (Enter to send, Shift+Enter for newline)"
 			rows="3"
+			disabled={streaming}
 		></textarea>
-		<button onclick={send} disabled={!input.trim()}>
+		<button onclick={send} disabled={!input.trim() || streaming}>
 			{streaming ? "…" : "Send"}
 		</button>
 	</div>
@@ -175,43 +194,6 @@
 		flex-direction: column;
 		height: 100%;
 		overflow: hidden;
-	}
-
-	.agent-bar {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.4rem 0.75rem;
-		border-bottom: 1px solid var(--border);
-		background: var(--surface);
-		flex-shrink: 0;
-	}
-
-	.agent-label {
-		font-size: 1.1rem;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		color: var(--muted);
-		white-space: nowrap;
-	}
-
-	.agent-bar select {
-		background: var(--bg);
-		border: 1px solid var(--border);
-		color: var(--text);
-		padding: 0.25rem 0.4rem;
-		border-radius: 4px;
-		font-family: inherit;
-		font-size: 1.15rem;
-	}
-
-	.agent-desc {
-		font-size: 1.1rem;
-		color: var(--muted);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		flex: 1;
 	}
 
 	.messages {
@@ -296,6 +278,11 @@
 	textarea:focus {
 		outline: 1px solid var(--primary);
 		border-color: var(--primary);
+	}
+
+	textarea:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 
 	button {

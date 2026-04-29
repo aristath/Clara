@@ -1,0 +1,40 @@
+import { json } from '@sveltejs/kit'
+import type { RequestHandler } from './$types'
+import { stmts } from '$lib/server/db'
+
+export const GET: RequestHandler = () => {
+  try {
+    const sessions = stmts.listSessions.all() as Array<{
+      id: string
+      name: string
+      created_at: number
+      updated_at: number
+      agent_id: string | null
+      latest_message: string | null
+    }>
+    return json(sessions)
+  } catch (err: any) {
+    console.error('Failed to list sessions:', err.message)
+    throw err
+  }
+}
+
+export const POST: RequestHandler = async ({ request }) => {
+  try {
+    const body = await request.json()
+    const name = body?.name
+    const id = crypto.randomUUID()
+    const now = Date.now()
+    const displayName = (typeof name === 'string' && name.trim().length > 0)
+      ? name.trim()
+      : 'New chat'
+
+    stmts.insertSession.run(id, displayName, now, now, null)
+
+    const session = stmts.getSession.get(id) as { id: string; name: string; created_at: number; updated_at: number; agent_id: string | null }
+    return json(session, { status: 201 })
+  } catch (err: any) {
+    console.error('Failed to create session:', err.message)
+    throw err
+  }
+}
