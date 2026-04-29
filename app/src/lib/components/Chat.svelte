@@ -112,12 +112,19 @@
 				}),
 			})
 
+			// Bail out if user switched sessions
+			if (sessionId !== activeId) return
+
 			if (!res.ok) {
 				messages[assistantIdx].content = `Error: ${await res.text()}`
 				return
 			}
 
-			if (!res.body) { messages[assistantIdx].content = "Error: empty response body"; return }
+			if (!res.body) {
+				messages[assistantIdx].content = "Error: empty response body"
+				return
+			}
+
 			const reader = res.body.getReader()
 			const decoder = new TextDecoder()
 
@@ -125,21 +132,28 @@
 			while (true) {
 				const { done, value } = await reader.read()
 				if (done) break
+				if (sessionId !== activeId) break
 				assistantContent += decoder.decode(value, { stream: true })
-				messages[assistantIdx].content = assistantContent
+				if (sessionId === activeId) {
+					messages[assistantIdx].content = assistantContent
+				}
 				scrollToBottom()
 			}
 
 			// Persist completed assistant message only if still on same session
-			if (assistantContent && sessionId === activeId) {
+			if (sessionId === activeId && assistantContent) {
 				await sessionStore.appendMessage(sessionId, "assistant", assistantContent)
 			}
 		} catch (err: any) {
-			messages[assistantIdx].content = `Error: ${err.message}`
+			if (sessionId === activeId) {
+				messages[assistantIdx].content = `Error: ${err.message}`
+			}
 		} finally {
 			streaming = false
 			await tick()
-			textareaEl?.focus()
+			if (sessionId === activeId) {
+				textareaEl?.focus()
+			}
 		}
 	}
 
