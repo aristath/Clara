@@ -4,6 +4,7 @@ import { loadSettings } from "$lib/server/settings"
 import { executeWorkflow } from "$lib/server/executor"
 import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
+import { startRunLog } from "$lib/server/run-log"
 
 const SSE_HEADERS = {
 	"Content-Type": "text/event-stream",
@@ -27,19 +28,25 @@ export async function POST({ params }) {
 	const stream = new ReadableStream({
 		async start(controller) {
 			const entry = startRun(params.id)
+			const logger = await startRunLog(params.id, workflow.name)
 			try {
 				for await (const event of executeWorkflow(workflow, settings, entry.abort.signal)) {
 					const line = `data: ${JSON.stringify(event)}\n\n`
 					controller.enqueue(encoder.encode(line))
 					emitToRun(params.id, event)
+					logger.addEvent(event)
 				}
+				const status = entry.abort.signal.aborted ? "cancelled" : "done"
 				finishRun(params.id, "done")
+				await logger.finish(status)
 			} catch (err: any) {
 				const ev = { type: "error", error: err.message }
 				const line = `data: ${JSON.stringify(ev)}\n\n`
 				controller.enqueue(encoder.encode(line))
 				emitToRun(params.id, ev)
+				logger.addEvent(ev)
 				finishRun(params.id, "error")
+				await logger.finish("error")
 			} finally {
 				controller.close()
 			}
