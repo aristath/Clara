@@ -105,6 +105,8 @@ export async function POST({ request }) {
 
 					// Loop back for the next LLM response after tool results
 				}
+			} catch (err: any) {
+				controller.enqueue(encoder.encode(`\n\n[error: ${err.message}]`))
 			} finally {
 				controller.close()
 				await disconnectAllMCPServers(mcpHandles)

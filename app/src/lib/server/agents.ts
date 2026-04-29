@@ -17,24 +17,28 @@ export interface ResolvedAgent extends AgentConfig {
 	systemPrompt: string
 }
 
+async function loadAgentConfig(filename: string): Promise<AgentConfig | null> {
+	try {
+		const id = filename.slice(0, -3)
+		const raw = await readFile(join(AGENTS_DIR, filename), "utf-8")
+		const { meta } = parseFrontmatter(raw)
+		return {
+			id,
+			name: String(meta.name ?? id),
+			description: String(meta.description ?? ""),
+			temperature: typeof meta.temperature === "number" ? meta.temperature : undefined,
+			skills: Array.isArray(meta.skills) ? meta.skills : [],
+		}
+	} catch {
+		return null
+	}
+}
+
 export async function listAgents(): Promise<AgentConfig[]> {
 	try {
 		const files = await readdir(AGENTS_DIR)
-		const agents = await Promise.all(
-			files.filter((f) => f.endsWith(".md")).map(async (f) => {
-				const id = f.slice(0, -3)
-				const raw = await readFile(join(AGENTS_DIR, f), "utf-8")
-				const { meta } = parseFrontmatter(raw)
-				return {
-					id,
-					name: String(meta.name ?? id),
-					description: String(meta.description ?? ""),
-					temperature: typeof meta.temperature === "number" ? meta.temperature : undefined,
-					skills: Array.isArray(meta.skills) ? meta.skills : [],
-				} satisfies AgentConfig
-			}),
-		)
-		return agents
+		const results = await Promise.all(files.filter((f) => f.endsWith(".md")).map(loadAgentConfig))
+		return results.filter((a): a is AgentConfig => a !== null)
 	} catch {
 		return []
 	}
