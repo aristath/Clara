@@ -144,6 +144,19 @@
 
 	let selectedStep = $derived(selectedId ? findStep(steps, selectedId) : null)
 
+	function collectIds(haystack: FlowStep[]): { id: string; label: string; type: string }[] {
+		const out: { id: string; label: string; type: string }[] = []
+		for (const s of haystack) {
+			out.push({ id: s.id, label: s.label, type: s.type })
+			if (s.type === 'condition') { out.push(...collectIds(s.yes), ...collectIds(s.no)) }
+			if (s.type === 'loop')      { out.push(...collectIds(s.body)) }
+		}
+		return out
+	}
+
+	let allStepIds = $derived(collectIds(steps))
+	let refOpen = $state(false)
+
 	function uid() { return crypto.randomUUID() }
 
 	function patchStep(id: string, patch: Partial<FlowStep>) {
@@ -344,6 +357,7 @@
 				{#if execState.get(s.id)?.output}
 					<div class="output-block">{execState.get(s.id)?.output}</div>
 				{/if}
+				{@render templateRef()}
 
 			{:else if s.type === 'condition'}
 				<label>
@@ -353,6 +367,7 @@
 						oninput={(e) => patchConfig(s.id, { question: (e.target as HTMLTextAreaElement).value })}
 					></textarea>
 				</label>
+				{@render templateRef()}
 				<div class="branch-actions">
 					<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'yes', conditionId: s.id })}>+ yes</button>
 					<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'no',  conditionId: s.id })}>+ no</button>
@@ -450,6 +465,36 @@
 				{@render chain(item.no)}
 			</div>
 		</div>
+	</div>
+{/snippet}
+
+{#snippet templateRef()}
+	<div class="ref-block">
+		<button class="ref-toggle dim" onclick={() => (refOpen = !refOpen)}>
+			{refOpen ? '▾' : '▸'} template vars
+		</button>
+		{#if refOpen}
+			<div class="ref-body">
+				<div class="ref-section">
+					<div class="ref-row"><code>{'{{step-id.output}}'}</code><span>output of any step</span></div>
+					<div class="ref-row"><code>{'{{item}}'}</code><span>current loop item</span></div>
+					<div class="ref-row"><code>{'{{item.field}}'}</code><span>JSON field from loop item</span></div>
+				</div>
+				{#if allStepIds.length > 1}
+					<div class="ref-divider"></div>
+					<div class="ref-section">
+						{#each allStepIds as step}
+							{#if step.id !== selectedId}
+								<div class="ref-row">
+									<code>{step.id}</code>
+									<span class="ref-label">{step.label}</span>
+								</div>
+							{/if}
+						{/each}
+					</div>
+				{/if}
+			</div>
+		{/if}
 	</div>
 {/snippet}
 
@@ -655,6 +700,24 @@
 
 	.branch-actions { display: flex; gap: 0.4rem; }
 	.node-id        { font-size: 0.75rem; color: #1a4a1a; padding-top: 0.35rem; border-top: 1px solid #1a4a1a; }
+
+	/* ── Template reference ── */
+	.ref-block { border-top: 1px solid #0f2f0f; padding-top: 0.4rem; }
+	.ref-toggle { border: none; padding: 0.1rem 0; font-size: 0.85rem; }
+	.ref-body {
+		margin-top: 0.35rem;
+		border: 1px solid #1a4a1a;
+		padding: 0.4rem 0.55rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+	}
+	.ref-section { display: flex; flex-direction: column; gap: 0.15rem; }
+	.ref-divider { border-top: 1px solid #1a4a1a; margin: 0.25rem 0; }
+	.ref-row { display: flex; align-items: baseline; gap: 0.6rem; font-size: 0.85rem; }
+	.ref-row code { color: #33ff33; white-space: nowrap; flex-shrink: 0; }
+	.ref-row span { color: #1a8a1a; }
+	.ref-label { font-style: italic; }
 
 	/* ── Status bar ── */
 	.status-bar {
