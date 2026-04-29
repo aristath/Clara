@@ -1,5 +1,0 @@
-{
-  "llmBaseUrl": "http://localhost:8080/v1",
-  "llmApiKey": "local",
-  "defaultModel": "qwen36-35b-a3b-q4"
-}

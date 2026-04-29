@@ -1,7 +1,9 @@
 import { json } from "@sveltejs/kit"
 import { checkLLMHealth } from "$lib/server/llm"
+import { loadSettings } from "$lib/server/settings"
 
 export async function GET() {
-	const llm = await checkLLMHealth()
+	const settings = await loadSettings()
+	const llm = await checkLLMHealth(settings.llmBaseUrl, settings.llmApiKey)
 	return json({ llm })
 }
