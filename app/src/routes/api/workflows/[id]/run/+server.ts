@@ -2,8 +2,10 @@ import { error } from "@sveltejs/kit"
 import { getWorkflow } from "$lib/server/workflows"
 import { loadSettings } from "$lib/server/settings"
 import { executeWorkflow } from "$lib/server/executor"
+import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
 
 export async function POST({ params }) {
+	await ensureWorkflowSchedulerStarted()
 	const [workflow, settings] = await Promise.all([getWorkflow(params.id), loadSettings()])
 	if (!workflow) error(404, "Not found")
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")

@@ -12,6 +12,9 @@ export type ExecutionEvent =
 	| { type: "node:error";    id: string; label: string; error: string }
 	| { type: "done" }
 
+type NodeStatus = "pending" | "running" | "completed" | "skipped" | "error"
+type EdgeStatus = "pending" | "active" | "skipped"
+
 // ── Shared graph helpers ───────────────────────────────────────────────────
 
 function inEdges(nodeId: string, edges: WorkflowEdge[]) {
@@ -25,8 +28,8 @@ function outEdges(nodeId: string, edges: WorkflowEdge[]) {
 function readyNodes(
 	nodes: WorkflowNode[],
 	edges: WorkflowEdge[],
-	nodeStatus: Map<string, string>,
-	edgeStatus: Map<string, string>,
+	nodeStatus: Map<string, NodeStatus>,
+	edgeStatus: Map<string, EdgeStatus>,
 ): WorkflowNode[] {
 	return nodes.filter((n) => {
 		if (nodeStatus.get(n.id) !== "pending") return false
@@ -35,7 +38,7 @@ function readyNodes(
 	})
 }
 
-function allIncomingSkipped(nodeId: string, edges: WorkflowEdge[], edgeStatus: Map<string, string>): boolean {
+function allIncomingSkipped(nodeId: string, edges: WorkflowEdge[], edgeStatus: Map<string, EdgeStatus>): boolean {
 	const inc = inEdges(nodeId, edges)
 	return inc.length > 0 && inc.every((e) => edgeStatus.get(e.id) === "skipped")
 }
@@ -65,6 +68,15 @@ function parseItems(raw: string, parseAs: "lines" | "json-array"): string[] {
 		}
 	}
 	return raw.split("\n").map((s) => s.trim()).filter(Boolean)
+}
+
+function parseYesNoAnswer(raw: string): "true" | "false" {
+	const normalized = raw.trim().toLowerCase()
+	if (/^yes\b/.test(normalized)) return "true"
+	if (/^no\b/.test(normalized)) return "false"
+	if (/\byes\b/.test(normalized) && !/\bno\b/.test(normalized)) return "true"
+	if (/\bno\b/.test(normalized) && !/\byes\b/.test(normalized)) return "false"
+	throw new Error(`Condition answer must clearly start with yes or no. Received: ${raw.slice(0, 120)}`)
 }
 
 // ── LLM tool-call loop ─────────────────────────────────────────────────────
@@ -124,8 +136,8 @@ async function* executeBody(
 	model: string,
 	mcpHandles: MCPClientHandle[],
 ): AsyncGenerator<ExecutionEvent, string> {
-	const ns = new Map<string, string>(nodes.map((n) => [n.id, "pending"]))
-	const es = new Map<string, string>(edges.map((e) => [e.id, "pending"]))
+	const ns = new Map<string, NodeStatus>(nodes.map((n) => [n.id, "pending"]))
+	const es = new Map<string, EdgeStatus>(edges.map((e) => [e.id, "pending"]))
 	const bo = new Map<string, string>()
 
 	let lastOutput = ""
@@ -157,10 +169,52 @@ async function* executeBody(
 					outEdges(node.id, edges).forEach((e) => es.set(e.id, "active"))
 					lastOutput = output
 					yield { type: "node:complete", id: node.id, label: node.label, output }
-				} else {
+				} else if (node.type === "condition") {
+					const merged = new Map([...outerOutputs, ...bo])
+					const { question } = node.config as ConditionNodeConfig
+					const context = inEdges(node.id, edges)
+						.map((e) => merged.get(e.source) ?? "")
+						.filter(Boolean)
+						.join("\n\n")
+					const q = substitute(question, merged, item)
+					const prompt = context
+						? `Context:\n---\n${context}\n---\n\nAnswer with a single word, yes or no: ${q}`
+						: `Answer with a single word, yes or no: ${q}`
+					const branch = parseYesNoAnswer(await runWithTools(client, model, prompt, mcpHandles))
 					ns.set(node.id, "completed")
+					bo.set(node.id, branch === "true" ? "yes" : "no")
+					outEdges(node.id, edges).forEach((e) =>
+						es.set(e.id, e.sourceHandle === branch ? "active" : "skipped")
+					)
+					lastOutput = branch === "true" ? "yes" : "no"
+					yield { type: "node:complete", id: node.id, label: node.label, output: lastOutput }
+				} else {
+					const merged = new Map([...outerOutputs, ...bo])
+					const config = node.config as LoopNodeConfig
+					const sourceOutput = merged.get(config.stepId) ?? ""
+					const items = parseItems(sourceOutput, config.parseAs)
+					const iterationOutputs: string[] = []
+
+					for (const loopItem of items) {
+						const gen = executeBody(config.body.nodes, config.body.edges, merged, loopItem, client, model, mcpHandles)
+						let step = await gen.next()
+						while (!step.done) {
+							yield step.value
+							step = await gen.next()
+						}
+						iterationOutputs.push(step.value)
+					}
+
+					lastOutput = iterationOutputs.join("\n\n---\n\n")
+					ns.set(node.id, "completed")
+					bo.set(node.id, lastOutput)
 					outEdges(node.id, edges).forEach((e) => es.set(e.id, "active"))
-					yield { type: "node:complete", id: node.id, label: node.label, output: "" }
+					yield {
+						type: "node:complete",
+						id: node.id,
+						label: node.label,
+						output: `Completed ${items.length} iteration${items.length !== 1 ? "s" : ""}`,
+					}
 				}
 			} catch (err: any) {
 				ns.set(node.id, "error")
@@ -199,8 +253,8 @@ async function* executeWorkflowInner(
 	model: string,
 	mcpHandles: MCPClientHandle[],
 ): AsyncGenerator<ExecutionEvent> {
-	const nodeStatus = new Map<string, string>(workflow.nodes.map((n) => [n.id, "pending"]))
-	const edgeStatus = new Map<string, string>(workflow.edges.map((e) => [e.id, "pending"]))
+	const nodeStatus = new Map<string, NodeStatus>(workflow.nodes.map((n) => [n.id, "pending"]))
+	const edgeStatus = new Map<string, EdgeStatus>(workflow.edges.map((e) => [e.id, "pending"]))
 	const outputs    = new Map<string, string>()
 
 	function activateOutgoing(nodeId: string) {
@@ -224,10 +278,9 @@ async function* executeWorkflowInner(
 			.join("\n\n")
 		const q = substitute(question, outputs)
 		const prompt = context
-			? `Context:\n---\n${context}\n---\n\nAnswer yes or no: ${q}`
-			: `Answer yes or no: ${q}`
-		const answer = (await runWithTools(client, model, prompt, mcpHandles)).toLowerCase().trim()
-		return answer.startsWith("yes") ? "true" : "false"
+			? `Context:\n---\n${context}\n---\n\nAnswer with a single word, yes or no: ${q}`
+			: `Answer with a single word, yes or no: ${q}`
+		return parseYesNoAnswer(await runWithTools(client, model, prompt, mcpHandles))
 	}
 
 	while (true) {

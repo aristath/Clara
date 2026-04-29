@@ -135,6 +135,9 @@ const tools: BuiltinTool[] = [
 			const res = await fetch(String(url), {
 				headers: { "User-Agent": "Mozilla/5.0 (compatible; assistant-bot/1.0)" },
 			})
+			if (!res.ok) {
+				throw new Error(`Request failed with ${res.status} ${res.statusText}`)
+			}
 			const text = await res.text()
 			// Strip tags and collapse whitespace; cap at 50 000 chars
 			return text

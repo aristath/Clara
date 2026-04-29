@@ -11,8 +11,17 @@
 	import PromptNode    from "./nodes/PromptNode.svelte"
 	import ConditionNode from "./nodes/ConditionNode.svelte"
 	import LoopNode      from "./nodes/LoopNode.svelte"
-	import type { Workflow, WorkflowNode, WorkflowEdge, LoopNodeConfig } from "$lib/types/workflow"
+	import type { Workflow, LoopNodeConfig } from "$lib/types/workflow"
 	import type { ExecutionEvent } from "$lib/server/executor"
+	import {
+		toFlowNodes,
+		toFlowEdges,
+		fromFlowNodes,
+		fromFlowEdges,
+		buildWorkflowFromView,
+		type DrillFrame,
+		type WorkflowEditorNodeData,
+	} from "$lib/workflow-editor"
 
 	const nodeTypes = { prompt: PromptNode, condition: ConditionNode, loop: LoopNode }
 
@@ -26,77 +35,19 @@
 		onback: () => void
 	} = $props()
 
-	// ── Format converters ─────────────────────────────────────────────────────
-
-	function toFlowNodes(wfNodes: WorkflowNode[]): Node[] {
-		return wfNodes.map((n) => {
-			if (n.type === "prompt") {
-				const c = n.config as any
-				return { id: n.id, type: "prompt", position: n.position, data: { label: n.label, prompt: c.prompt ?? "" } }
-			}
-			if (n.type === "condition") {
-				const c = n.config as any
-				return { id: n.id, type: "condition", position: n.position, data: { label: n.label, question: c.question ?? "" } }
-			}
-			const c = n.config as LoopNodeConfig
-			return { id: n.id, type: "loop", position: n.position, data: { label: n.label, stepId: c.stepId ?? "", parseAs: c.parseAs ?? "json-array", bodyNodeCount: c.body?.nodes?.length ?? 0 } }
-		})
-	}
-
-	function toFlowEdges(wfEdges: WorkflowEdge[]): Edge[] {
-		return wfEdges.map((e) => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? null }))
-	}
-
-	const VALID_TYPES = ["prompt", "condition", "loop"] as const
-	type NodeType = typeof VALID_TYPES[number]
-
-	function fromFlowNodes(flowNodes: Node[], wfSource: WorkflowNode[]): WorkflowNode[] {
-		const out: WorkflowNode[] = []
-		for (const n of flowNodes) {
-			if (!VALID_TYPES.includes(n.type as NodeType)) continue
-			const type = n.type as NodeType
-			const base = { id: n.id, type, label: String(n.data.label ?? ""), position: n.position }
-			if (type === "prompt") {
-				out.push({ ...base, type: "prompt", config: { prompt: String(n.data.prompt ?? "") } })
-			} else if (type === "condition") {
-				out.push({ ...base, type: "condition", config: { question: String(n.data.question ?? "") } })
-			} else {
-				const existing = wfSource.find((w) => w.id === n.id)
-				const existingBody = existing?.type === "loop" ? (existing.config as LoopNodeConfig).body : { nodes: [], edges: [] }
-				const pa = String(n.data.parseAs ?? "json-array")
-				out.push({ ...base, type: "loop", config: { stepId: String(n.data.stepId ?? ""), parseAs: (pa === "lines" ? "lines" : "json-array") as "lines" | "json-array", body: existingBody } })
-			}
-		}
-		return out
-	}
-
-	function fromFlowEdges(flowEdges: Edge[]): WorkflowEdge[] {
-		return flowEdges.map((e) => ({
-			id: e.id, source: e.source, target: e.target,
-			...(e.sourceHandle ? { sourceHandle: e.sourceHandle as "true" | "false" } : {}),
-		}))
-	}
-
 	// ── View state ────────────────────────────────────────────────────────────
 	// viewNodes/viewEdges always represent the currently visible canvas.
 	// drillStack saves parent context when drilling into a loop body.
 
-	interface DrillFrame {
-		loopNodeId: string
-		label: string
-		parentNodes: Node[]
-		parentEdges: Edge[]
-		parentWfNodes: WorkflowNode[]   // nodes of the parent level (for writing body back on drill-out)
-		bodyWfNodes: WorkflowNode[]     // nodes of the body we entered (for nested drill-in + drillOut serialization)
-	}
-
-	let viewNodes = $state<Node[]>(toFlowNodes(workflow.nodes))
-	let viewEdges = $state<Edge[]>(toFlowEdges(workflow.edges))
+	let viewNodes = $state<Node[]>([])
+	let viewEdges = $state<Edge[]>([])
 	let drillStack = $state<DrillFrame[]>([])
 	let selectedId = $state<string | null>(null)
 
-	let name     = $state(workflow.name)
-	let schedule = $state(workflow.schedule ?? "")
+	let name     = $state("")
+	let schedule = $state("")
+	let enabled  = $state(false)
+	let loadedWorkflowId = $state<string | null>(null)
 
 	let isRoot       = $derived(drillStack.length === 0)
 	let selectedNode = $derived(viewNodes.find((n) => n.id === selectedId) ?? null)
@@ -194,35 +145,32 @@
 	let saving   = $state(false)
 	let saveError = $state("")
 
-	// Build the full workflow from current canvas state without mutating view state.
-	// Works whether at root level or drilled inside a loop body.
+	$effect(() => {
+		if (workflow.id === loadedWorkflowId) return
+		loadedWorkflowId = workflow.id
+		viewNodes = toFlowNodes(workflow.nodes)
+		viewEdges = toFlowEdges(workflow.edges)
+		drillStack = []
+		selectedId = null
+		name = workflow.name
+		schedule = workflow.schedule ?? ""
+		enabled = workflow.enabled
+		saveError = ""
+	})
+
 	function buildWorkflow(): Workflow {
-		const wfSource = drillStack.length > 0 ? drillStack[drillStack.length - 1].bodyWfNodes : workflow.nodes
-		let innerNodes = fromFlowNodes(viewNodes, wfSource)
-		let innerEdges = fromFlowEdges(viewEdges)
-
-		for (let i = drillStack.length - 1; i >= 0; i--) {
-			const frame = drillStack[i]
-			const parentWfNodes = fromFlowNodes(frame.parentNodes, frame.parentWfNodes).map((n) => {
-				if (n.id !== frame.loopNodeId || n.type !== "loop") return n
-				const c = n.config as LoopNodeConfig
-				return { ...n, config: { ...c, body: { nodes: innerNodes, edges: innerEdges } } }
-			})
-			innerNodes = parentWfNodes
-			innerEdges = fromFlowEdges(frame.parentEdges)
-		}
-
-		return {
-			...workflow,
+		return buildWorkflowFromView(
+			workflow,
+			viewNodes,
+			viewEdges,
+			drillStack,
 			name,
-			schedule: schedule.trim() || null,
-			nodes: innerNodes,
-			edges: innerEdges,
-			updatedAt: new Date().toISOString(),
-		}
+			schedule,
+			enabled,
+		)
 	}
 
-	async function save() {
+	async function save(): Promise<boolean> {
 		saving = true
 		saveError = ""
 		try {
@@ -236,8 +184,10 @@
 			const saved: Workflow = await res.json()
 			workflow = saved
 			onsave(saved)
+			return true
 		} catch (err: any) {
 			saveError = err.message
+			return false
 		} finally {
 			saving = false
 		}
@@ -251,17 +201,26 @@
 	let runLog    = $state<string[]>([])
 
 	async function run() {
-		await save()
+		const saved = await save()
+		if (!saved) {
+			runStatus = "error"
+			runError = saveError || "Unable to save workflow before running"
+			return
+		}
 		runStatus = "running"
 		runError  = ""
 		runLog    = []
-		viewNodes = viewNodes.map((n) => ({ ...n, data: { ...n.data, executionState: undefined, executionOutput: undefined } }))
+			viewNodes = viewNodes.map((n) => ({
+				...n,
+				data: { ...(n.data as WorkflowEditorNodeData), executionState: undefined, executionOutput: undefined },
+			}))
 
 		try {
 			const res = await fetch(`/api/workflows/${workflow.id}/run`, { method: "POST" })
 			if (!res.ok) throw new Error(await res.text())
 
-			const reader  = res.body!.getReader()
+			if (!res.body) throw new Error("Empty response body")
+			const reader  = res.body.getReader()
 			const decoder = new TextDecoder()
 			let   buffer  = ""
 
@@ -285,22 +244,22 @@
 	function handleEvent(event: ExecutionEvent | { type: "error"; error: string }) {
 		switch (event.type) {
 			case "node:start":
-				runLog = [...runLog, `▶ ${event.label}`]
-				viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...n.data, executionState: "running", executionOutput: undefined } } : n)
-				break
-			case "node:complete":
-				runLog = [...runLog, `✓ ${event.label}`]
-				viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...n.data, executionState: "completed", executionOutput: event.output } } : n)
-				break
-			case "node:skip":
-				viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...n.data, executionState: "skipped" } } : n)
-				break
-			case "node:error":
-				runLog = [...runLog, `✗ ${event.label}: ${event.error}`]
-				viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...n.data, executionState: "error", executionOutput: event.error } } : n)
-				runStatus = "error"
-				runError  = event.error
-				break
+					runLog = [...runLog, `▶ ${event.label}`]
+					viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...(n.data as WorkflowEditorNodeData), executionState: "running", executionOutput: undefined } } : n)
+					break
+				case "node:complete":
+					runLog = [...runLog, `✓ ${event.label}`]
+					viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...(n.data as WorkflowEditorNodeData), executionState: "completed", executionOutput: event.output } } : n)
+					break
+				case "node:skip":
+					viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...(n.data as WorkflowEditorNodeData), executionState: "skipped" } } : n)
+					break
+				case "node:error":
+					runLog = [...runLog, `✗ ${event.label}: ${event.error}`]
+					viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...(n.data as WorkflowEditorNodeData), executionState: "error", executionOutput: event.error } } : n)
+					runStatus = "error"
+					runError  = event.error
+					break
 			case "done":
 				runStatus = "done"
 				runLog    = [...runLog, "— done —"]
@@ -377,7 +336,12 @@
 		<div class="banner ok">Run complete</div>
 	{/if}
 
-	<div class="canvas-wrap" ondblclick={handleCanvasDblClick}>
+	<div
+		class="canvas-wrap"
+		role="application"
+		aria-label="Workflow canvas"
+		ondblclick={handleCanvasDblClick}
+	>
 		<SvelteFlow
 			bind:nodes={viewNodes}
 			bind:edges={viewEdges}
@@ -477,14 +441,18 @@
 	</div>
 
 	<div class="status-bar">
-		{#if isRoot}
-			<label class="schedule-label">
-				<span>Schedule (cron)</span>
-				<input bind:value={schedule} placeholder="e.g. 0 9 * * *" />
-			</label>
-		{:else}
-			<span class="hint-bar">Inside loop body — use <code>{"{{item}}"}</code> for the current iteration value</span>
-		{/if}
+			{#if isRoot}
+				<label class="schedule-label">
+					<span>Schedule (cron)</span>
+					<input bind:value={schedule} placeholder="e.g. 0 9 * * *" />
+				</label>
+				<label class="enabled-label">
+					<input bind:checked={enabled} type="checkbox" />
+					<span>Enabled</span>
+				</label>
+			{:else}
+				<span class="hint-bar">Inside loop body — use <code>{"{{item}}"}</code> for the current iteration value</span>
+			{/if}
 		<span class="node-count">{viewNodes.length} node{viewNodes.length !== 1 ? "s" : ""} · {viewEdges.length} edge{viewEdges.length !== 1 ? "s" : ""}</span>
 	</div>
 </div>
@@ -584,10 +552,13 @@
 		padding: 0.4rem 0.75rem; border-top: 1px solid var(--border);
 		background: var(--surface); flex-shrink: 0;
 	}
-	.schedule-label { display: flex; align-items: center; gap: 0.5rem; flex: 1; }
-	.schedule-label span { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
-	.schedule-label input { flex: 1; font-size: 0.78rem; padding: 0.25rem 0.4rem; }
-	.hint-bar { flex: 1; font-size: 0.75rem; color: var(--muted); }
+		.schedule-label { display: flex; align-items: center; gap: 0.5rem; flex: 1; }
+		.schedule-label span { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
+		.schedule-label input { flex: 1; font-size: 0.78rem; padding: 0.25rem 0.4rem; }
+		.enabled-label { display: flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
+		.enabled-label span { font-size: 0.75rem; color: var(--muted); }
+		.enabled-label input { width: auto; }
+		.hint-bar { flex: 1; font-size: 0.75rem; color: var(--muted); }
 	code { background: var(--bg); padding: 0.1rem 0.25rem; border-radius: 3px; font-size: 0.72rem; }
 	.node-count { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
 </style>
