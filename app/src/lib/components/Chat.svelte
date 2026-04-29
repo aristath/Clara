@@ -5,6 +5,22 @@
 
 	marked.setOptions({ breaks: true })
 
+	// Explicit sync wrapper — marked.parse() is string when no async extensions are registered
+	function renderMarkdown(text: string): string {
+		return marked.parse(text) as string
+	}
+
+	// Cache parsed segments by content — avoids re-parsing completed messages on every streaming chunk
+	const segmentCache = new Map<string, Segment[]>()
+	function getCachedSegments(content: string): Segment[] {
+		let segs = segmentCache.get(content)
+		if (!segs) {
+			segs = parseSegments(content)
+			segmentCache.set(content, segs)
+		}
+		return segs
+	}
+
 	let {
 		agents = [],
 	}: {
@@ -130,8 +146,8 @@
 				<div class="message {msg.role}">
 					<span class="role">{msg.role}</span>
 					<div class="content">
-						{#each parseSegments(msg.content) as seg}
-							<div class={seg.type}>{@html String(marked.parse(seg.text))}</div>
+						{#each getCachedSegments(msg.content) as seg}
+							<div class={seg.type}>{@html renderMarkdown(seg.text)}</div>
 						{/each}
 					</div>
 				</div>

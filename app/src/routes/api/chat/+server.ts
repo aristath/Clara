@@ -13,6 +13,15 @@ export async function POST({ request }) {
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
 
 	const agent = agentId ? await resolveAgent(agentId) : null
+	if (agentId && !agent) error(400, `Agent '${agentId}' not found`)
+
+	// Strip tool-call annotations from client-stored history before sending to the LLM
+	const cleanMessages = messages.map((msg) =>
+		msg.role === "assistant" && typeof msg.content === "string"
+			? { ...msg, content: msg.content.replace(/\n?\[calling tools:[^\]]+\]\n?/g, "").trim() || null }
+			: msg,
+	)
+
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const mcpHandles = await connectAllMCPServers(settings.mcpServers ?? [])
 	const tools = [...getBuiltinToolDefinitions(), ...toOpenAITools(mcpHandles)]
@@ -26,7 +35,7 @@ export async function POST({ request }) {
 	const readable = new ReadableStream({
 		async start(controller) {
 			try {
-				let currentMessages = [...systemMessages, ...messages]
+				let currentMessages = [...systemMessages, ...cleanMessages]
 
 				while (true) {
 					const res = await client.chat.completions.create({
