@@ -47,16 +47,27 @@
 		return wfEdges.map((e) => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? null }))
 	}
 
+	const VALID_TYPES = ["prompt", "condition", "loop"] as const
+	type NodeType = typeof VALID_TYPES[number]
+
 	function fromFlowNodes(flowNodes: Node[], wfSource: WorkflowNode[]): WorkflowNode[] {
-		return flowNodes.map((n) => {
-			const base = { id: n.id, type: n.type as any, label: String(n.data.label ?? ""), position: n.position }
-			if (n.type === "prompt")    return { ...base, config: { prompt: String(n.data.prompt ?? "") } }
-			if (n.type === "condition") return { ...base, config: { question: String(n.data.question ?? "") } }
-			const existing = wfSource.find((w) => w.id === n.id)
-			const existingBody = existing?.type === "loop" ? (existing.config as LoopNodeConfig).body : { nodes: [], edges: [] }
-			const pa = String(n.data.parseAs ?? "json-array")
-			return { ...base, config: { stepId: String(n.data.stepId ?? ""), parseAs: (pa === "lines" ? "lines" : "json-array") as "lines" | "json-array", body: existingBody } }
-		})
+		const out: WorkflowNode[] = []
+		for (const n of flowNodes) {
+			if (!VALID_TYPES.includes(n.type as NodeType)) continue
+			const type = n.type as NodeType
+			const base = { id: n.id, type, label: String(n.data.label ?? ""), position: n.position }
+			if (type === "prompt") {
+				out.push({ ...base, type: "prompt", config: { prompt: String(n.data.prompt ?? "") } })
+			} else if (type === "condition") {
+				out.push({ ...base, type: "condition", config: { question: String(n.data.question ?? "") } })
+			} else {
+				const existing = wfSource.find((w) => w.id === n.id)
+				const existingBody = existing?.type === "loop" ? (existing.config as LoopNodeConfig).body : { nodes: [], edges: [] }
+				const pa = String(n.data.parseAs ?? "json-array")
+				out.push({ ...base, type: "loop", config: { stepId: String(n.data.stepId ?? ""), parseAs: (pa === "lines" ? "lines" : "json-array") as "lines" | "json-array", body: existingBody } })
+			}
+		}
+		return out
 	}
 
 	function fromFlowEdges(flowEdges: Edge[]): WorkflowEdge[] {
@@ -125,9 +136,10 @@
 	function drillIn(node: Node) {
 		if (node.type !== "loop") return
 
-		// Resolve body from workflow source (may have been previously saved)
+		// Serialize current view first so any in-progress edits are captured
 		const wfSource = isRoot ? workflow.nodes : drillStack[drillStack.length - 1].bodyWfNodes
-		const wfNode = wfSource.find((n) => n.id === node.id)
+		const currentWfNodes = fromFlowNodes(viewNodes, wfSource)
+		const wfNode = currentWfNodes.find((n) => n.id === node.id)
 		const body = wfNode?.type === "loop" ? (wfNode.config as LoopNodeConfig).body : { nodes: [], edges: [] }
 
 		drillStack = [...drillStack, {
@@ -135,7 +147,7 @@
 			label: String(node.data.label ?? "Loop"),
 			parentNodes: viewNodes,
 			parentEdges: viewEdges,
-			parentWfNodes: wfSource,
+			parentWfNodes: currentWfNodes,
 			bodyWfNodes: body.nodes,
 		}]
 		viewNodes = toFlowNodes(body.nodes)
@@ -182,21 +194,39 @@
 	let saving   = $state(false)
 	let saveError = $state("")
 
-	async function save() {
-		// Drill out fully so bodies are flushed into workflow.nodes
-		while (drillStack.length) drillOut()
+	// Build the full workflow from current canvas state without mutating view state.
+	// Works whether at root level or drilled inside a loop body.
+	function buildWorkflow(): Workflow {
+		const wfSource = drillStack.length > 0 ? drillStack[drillStack.length - 1].bodyWfNodes : workflow.nodes
+		let innerNodes = fromFlowNodes(viewNodes, wfSource)
+		let innerEdges = fromFlowEdges(viewEdges)
 
+		for (let i = drillStack.length - 1; i >= 0; i--) {
+			const frame = drillStack[i]
+			const parentWfNodes = fromFlowNodes(frame.parentNodes, frame.parentWfNodes).map((n) => {
+				if (n.id !== frame.loopNodeId || n.type !== "loop") return n
+				const c = n.config as LoopNodeConfig
+				return { ...n, config: { ...c, body: { nodes: innerNodes, edges: innerEdges } } }
+			})
+			innerNodes = parentWfNodes
+			innerEdges = fromFlowEdges(frame.parentEdges)
+		}
+
+		return {
+			...workflow,
+			name,
+			schedule: schedule.trim() || null,
+			nodes: innerNodes,
+			edges: innerEdges,
+			updatedAt: new Date().toISOString(),
+		}
+	}
+
+	async function save() {
 		saving = true
 		saveError = ""
 		try {
-			const updated: Workflow = {
-				...workflow,
-				name,
-				schedule: schedule.trim() || null,
-				nodes: fromFlowNodes(viewNodes, workflow.nodes),
-				edges: fromFlowEdges(viewEdges),
-				updatedAt: new Date().toISOString(),
-			}
+			const updated = buildWorkflow()
 			const res = await fetch(`/api/workflows/${workflow.id}`, {
 				method: "PUT",
 				headers: { "Content-Type": "application/json" },

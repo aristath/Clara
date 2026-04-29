@@ -11,12 +11,17 @@ async function ensureDir() {
 export async function listWorkflows(): Promise<Workflow[]> {
 	await ensureDir()
 	const files = (await readdir(DATA_DIR)).filter((f) => f.endsWith(".json"))
-	const results = await Promise.all(
+	const settled = await Promise.allSettled(
 		files.map(async (f) => {
 			const raw = await readFile(join(DATA_DIR, f), "utf-8")
 			return JSON.parse(raw) as Workflow
 		})
 	)
+	const results: Workflow[] = []
+	for (const r of settled) {
+		if (r.status === "fulfilled") results.push(r.value)
+		else console.error("Failed to load workflow file:", r.reason)
+	}
 	return results.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 

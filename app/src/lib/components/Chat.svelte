@@ -52,7 +52,7 @@
 			const res = await fetch("/api/chat", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ messages: messages.slice(0, -1) }),
+				body: JSON.stringify({ messages: messages.slice(0, -1).slice(-40) }),
 			})
 
 			if (!res.ok) {
@@ -60,7 +60,8 @@
 				return
 			}
 
-			const reader = res.body!.getReader()
+			if (!res.body) { messages[assistantIdx].content = "Error: empty response body"; return }
+			const reader = res.body.getReader()
 			const decoder = new TextDecoder()
 
 			while (true) {

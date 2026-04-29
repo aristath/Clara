@@ -26,7 +26,6 @@
 		"@modelcontextprotocol/sdk": "^1.29.0",
 		"@sveltejs/adapter-node": "^5.5.4",
 		"@xyflow/svelte": "^1.5.2",
-		"gray-matter": "^4.0.3",
 		"node-cron": "^4.2.1",
 		"openai": "^6.34.0"
 	}

@@ -12,19 +12,25 @@
 	let creating = $state(false)
 	let newName = $state("")
 
+	let createError = $state("")
+
 	async function createWorkflow() {
 		if (!newName.trim()) return
 		creating = true
+		createError = ""
 		try {
 			const res = await fetch("/api/workflows", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ name: newName.trim() }),
 			})
+			if (!res.ok) { createError = await res.text(); return }
 			const workflow: Workflow = await res.json()
 			workflows = [...workflows, workflow]
 			newName = ""
 			onselect(workflow)
+		} catch (err: any) {
+			createError = err.message
 		} finally {
 			creating = false
 		}
@@ -32,8 +38,8 @@
 
 	async function deleteWorkflow(e: MouseEvent, id: string) {
 		e.stopPropagation()
-		await fetch(`/api/workflows/${id}`, { method: "DELETE" })
-		workflows = workflows.filter((w) => w.id !== id)
+		const res = await fetch(`/api/workflows/${id}`, { method: "DELETE" })
+		if (res.ok) workflows = workflows.filter((w) => w.id !== id)
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
@@ -66,6 +72,9 @@
 		{/each}
 	{/if}
 
+	{#if createError}
+		<p class="create-error">{createError}</p>
+	{/if}
 	<div class="new-row">
 		<input
 			bind:value={newName}
@@ -195,4 +204,6 @@
 
 	button:disabled { opacity: 0.5; cursor: default; }
 	button:not(:disabled):hover { border-color: var(--primary); color: var(--primary); }
+
+	.create-error { color: var(--error); font-size: 0.75rem; padding: 0 1rem; margin: 0; }
 </style>

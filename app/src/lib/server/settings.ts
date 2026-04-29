@@ -29,7 +29,8 @@ export async function loadSettings(): Promise<Settings> {
 	try {
 		const raw = await readFile(SETTINGS_PATH, "utf-8")
 		return { ...defaults, ...JSON.parse(raw) }
-	} catch {
+	} catch (err: any) {
+		if (err.code !== "ENOENT") console.error("settings.json parse error:", err.message)
 		return { ...defaults }
 	}
 }

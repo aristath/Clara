@@ -12,6 +12,36 @@ export type ExecutionEvent =
 	| { type: "node:error";    id: string; label: string; error: string }
 	| { type: "done" }
 
+// ── Shared graph helpers ───────────────────────────────────────────────────
+
+function inEdges(nodeId: string, edges: WorkflowEdge[]) {
+	return edges.filter((e) => e.target === nodeId)
+}
+
+function outEdges(nodeId: string, edges: WorkflowEdge[]) {
+	return edges.filter((e) => e.source === nodeId)
+}
+
+function readyNodes(
+	nodes: WorkflowNode[],
+	edges: WorkflowEdge[],
+	nodeStatus: Map<string, string>,
+	edgeStatus: Map<string, string>,
+): WorkflowNode[] {
+	return nodes.filter((n) => {
+		if (nodeStatus.get(n.id) !== "pending") return false
+		const inc = inEdges(n.id, edges)
+		return inc.length === 0 || inc.every((e) => edgeStatus.get(e.id) === "active" || edgeStatus.get(e.id) === "skipped")
+	})
+}
+
+function allIncomingSkipped(nodeId: string, edges: WorkflowEdge[], edgeStatus: Map<string, string>): boolean {
+	const inc = inEdges(nodeId, edges)
+	return inc.length > 0 && inc.every((e) => edgeStatus.get(e.id) === "skipped")
+}
+
+// ── Template substitution ─────────────────────────────────────────────────
+
 function substitute(template: string, outputs: Map<string, string>, item?: string): string {
 	let result = template.replace(/\{\{([\w-]+)\.output\}\}/g, (_, id) =>
 		outputs.has(id) ? outputs.get(id)! : `{{${id}.output}}`
@@ -29,15 +59,16 @@ function parseItems(raw: string, parseAs: "lines" | "json-array"): string[] {
 			if (Array.isArray(parsed)) {
 				return parsed.map((x) => (typeof x === "string" ? x : JSON.stringify(x)))
 			}
+			console.warn("parseItems: JSON array expected but got:", typeof parsed, "— falling back to line split")
 		} catch {
-			// fall through to lines
+			console.warn("parseItems: JSON parse failed — falling back to line split")
 		}
 	}
 	return raw.split("\n").map((s) => s.trim()).filter(Boolean)
 }
 
-// Run a prompt through the LLM, handling tool calls in a loop until the model
-// produces a final text response. Returns the last text content.
+// ── LLM tool-call loop ─────────────────────────────────────────────────────
+
 async function runWithTools(
 	client: OpenAI,
 	model: string,
@@ -73,15 +104,16 @@ async function runWithTools(
 			let toolResult: string
 			try {
 				const args = JSON.parse(fn.arguments || "{}")
-				// Built-in tools take priority; fall back to MCP
 				toolResult = (await callBuiltinTool(fn.name, args)) ?? (await callMCPTool(mcpHandles, fn.name, args))
 			} catch (err: any) {
-				toolResult = `Error: ${err.message}`
+				toolResult = `Error running tool "${fn.name}": ${err.message}`
 			}
 			messages.push({ role: "tool", tool_call_id: tc.id, content: toolResult })
 		}
 	}
 }
+
+// ── Loop body executor ────────────────────────────────────────────────────
 
 async function* executeBody(
 	nodes: WorkflowNode[],
@@ -92,41 +124,22 @@ async function* executeBody(
 	model: string,
 	mcpHandles: MCPClientHandle[],
 ): AsyncGenerator<ExecutionEvent, string> {
-	type NS = "pending" | "running" | "completed" | "skipped" | "error"
-	type ES = "pending" | "active" | "skipped"
-
-	const ns = new Map<string, NS>(nodes.map((n) => [n.id, "pending"]))
-	const es = new Map<string, ES>(edges.map((e) => [e.id, "pending"]))
+	const ns = new Map<string, string>(nodes.map((n) => [n.id, "pending"]))
+	const es = new Map<string, string>(edges.map((e) => [e.id, "pending"]))
 	const bo = new Map<string, string>()
-
-	const inEdges  = (id: string) => edges.filter((e) => e.target === id)
-	const outEdges = (id: string) => edges.filter((e) => e.source === id)
-
-	function readyNodes(): WorkflowNode[] {
-		return nodes.filter((n) => {
-			if (ns.get(n.id) !== "pending") return false
-			const inc = inEdges(n.id)
-			return inc.length === 0 || inc.every((e) => es.get(e.id) === "active" || es.get(e.id) === "skipped")
-		})
-	}
-
-	function allSkipped(nodeId: string): boolean {
-		const inc = inEdges(nodeId)
-		return inc.length > 0 && inc.every((e) => es.get(e.id) === "skipped")
-	}
 
 	let lastOutput = ""
 
 	while (true) {
-		const batch = readyNodes()
+		const batch = readyNodes(nodes, edges, ns, es)
 		if (batch.length === 0) break
 
 		for (const node of batch) {
 			ns.set(node.id, "running")
 
-			if (allSkipped(node.id)) {
+			if (allIncomingSkipped(node.id, edges, es)) {
 				ns.set(node.id, "skipped")
-				outEdges(node.id).forEach((e) => es.set(e.id, "skipped"))
+				outEdges(node.id, edges).forEach((e) => es.set(e.id, "skipped"))
 				yield { type: "node:skip", id: node.id, label: node.label }
 				continue
 			}
@@ -141,18 +154,18 @@ async function* executeBody(
 					const output = await runWithTools(client, model, content, mcpHandles)
 					ns.set(node.id, "completed")
 					bo.set(node.id, output)
-					outEdges(node.id).forEach((e) => es.set(e.id, "active"))
+					outEdges(node.id, edges).forEach((e) => es.set(e.id, "active"))
 					lastOutput = output
 					yield { type: "node:complete", id: node.id, label: node.label, output }
 				} else {
-					// Conditions inside loops not yet supported — treat as pass-through
 					ns.set(node.id, "completed")
-					outEdges(node.id).forEach((e) => es.set(e.id, "active"))
+					outEdges(node.id, edges).forEach((e) => es.set(e.id, "active"))
 					yield { type: "node:complete", id: node.id, label: node.label, output: "" }
 				}
 			} catch (err: any) {
 				ns.set(node.id, "error")
-				outEdges(node.id).forEach((e) => es.set(e.id, "skipped"))
+				outEdges(node.id, edges).forEach((e) => es.set(e.id, "skipped"))
+				lastOutput = ""
 				yield { type: "node:error", id: node.id, label: node.label, error: err.message }
 			}
 		}
@@ -161,13 +174,7 @@ async function* executeBody(
 	return lastOutput
 }
 
-function incomingEdges(nodeId: string, edges: WorkflowEdge[]) {
-	return edges.filter((e) => e.target === nodeId)
-}
-
-function outgoingEdges(nodeId: string, edges: WorkflowEdge[]) {
-	return edges.filter((e) => e.source === nodeId)
-}
+// ── Public entry point ────────────────────────────────────────────────────
 
 export async function* executeWorkflow(
 	workflow: Workflow,
@@ -176,7 +183,6 @@ export async function* executeWorkflow(
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const model = settings.defaultModel
 
-	// Connect to all configured MCP servers; silently skip any that fail to connect
 	const mcpHandles = await connectAllMCPServers(settings.mcpServers ?? [])
 
 	try {
@@ -188,38 +194,21 @@ export async function* executeWorkflow(
 
 async function* executeWorkflowInner(
 	workflow: Workflow,
-	settings: Settings,
+	_settings: Settings,
 	client: OpenAI,
 	model: string,
 	mcpHandles: MCPClientHandle[],
 ): AsyncGenerator<ExecutionEvent> {
-	type NodeStatus = "pending" | "running" | "completed" | "skipped" | "error"
-	type EdgeStatus  = "pending" | "active"  | "skipped"
-
-	const nodeStatus = new Map<string, NodeStatus>(workflow.nodes.map((n) => [n.id, "pending"]))
-	const edgeStatus = new Map<string, EdgeStatus>(workflow.edges.map((e) => [e.id, "pending"]))
+	const nodeStatus = new Map<string, string>(workflow.nodes.map((n) => [n.id, "pending"]))
+	const edgeStatus = new Map<string, string>(workflow.edges.map((e) => [e.id, "pending"]))
 	const outputs    = new Map<string, string>()
 
-	function readyNodes(): WorkflowNode[] {
-		return workflow.nodes.filter((n) => {
-			if (nodeStatus.get(n.id) !== "pending") return false
-			const inc = incomingEdges(n.id, workflow.edges)
-			if (inc.length === 0) return true
-			return inc.every((e) => edgeStatus.get(e.id) === "active" || edgeStatus.get(e.id) === "skipped")
-		})
-	}
-
-	function allIncomingSkipped(nodeId: string): boolean {
-		const inc = incomingEdges(nodeId, workflow.edges)
-		return inc.length > 0 && inc.every((e) => edgeStatus.get(e.id) === "skipped")
-	}
-
 	function activateOutgoing(nodeId: string) {
-		outgoingEdges(nodeId, workflow.edges).forEach((e) => edgeStatus.set(e.id, "active"))
+		outEdges(nodeId, workflow.edges).forEach((e) => edgeStatus.set(e.id, "active"))
 	}
 
 	function skipOutgoing(nodeId: string) {
-		outgoingEdges(nodeId, workflow.edges).forEach((e) => edgeStatus.set(e.id, "skipped"))
+		outEdges(nodeId, workflow.edges).forEach((e) => edgeStatus.set(e.id, "skipped"))
 	}
 
 	async function runPrompt(node: WorkflowNode): Promise<string> {
@@ -229,7 +218,7 @@ async function* executeWorkflowInner(
 
 	async function runCondition(node: WorkflowNode): Promise<"true" | "false"> {
 		const { question } = node.config as ConditionNodeConfig
-		const context = incomingEdges(node.id, workflow.edges)
+		const context = inEdges(node.id, workflow.edges)
 			.map((e) => outputs.get(e.source) ?? "")
 			.filter(Boolean)
 			.join("\n\n")
@@ -241,10 +230,8 @@ async function* executeWorkflowInner(
 		return answer.startsWith("yes") ? "true" : "false"
 	}
 
-	// ── Main loop ──────────────────────────────────────────────────────────────
-
 	while (true) {
-		const batch = readyNodes()
+		const batch = readyNodes(workflow.nodes, workflow.edges, nodeStatus, edgeStatus)
 		if (batch.length === 0) break
 
 		const hasLoop = batch.some((n) => n.type === "loop")
@@ -253,7 +240,7 @@ async function* executeWorkflowInner(
 			for (const node of batch) {
 				nodeStatus.set(node.id, "running")
 
-				if (allIncomingSkipped(node.id)) {
+				if (allIncomingSkipped(node.id, workflow.edges, edgeStatus)) {
 					nodeStatus.set(node.id, "skipped")
 					skipOutgoing(node.id)
 					yield { type: "node:skip", id: node.id, label: node.label }
@@ -274,7 +261,7 @@ async function* executeWorkflowInner(
 						const branch = await runCondition(node)
 						nodeStatus.set(node.id, "completed")
 						outputs.set(node.id, branch === "true" ? "yes" : "no")
-						outgoingEdges(node.id, workflow.edges).forEach((e) =>
+						outEdges(node.id, workflow.edges).forEach((e) =>
 							edgeStatus.set(e.id, e.sourceHandle === branch ? "active" : "skipped")
 						)
 						yield { type: "node:complete", id: node.id, label: node.label, output: branch === "true" ? "yes" : "no" }
@@ -287,19 +274,20 @@ async function* executeWorkflowInner(
 						const iterationOutputs: string[] = []
 
 						for (const item of items) {
-							let lastBodyOutput = ""
-							for await (const event of executeBody(config.body.nodes, config.body.edges, outputs, item, client, model, mcpHandles)) {
-								yield event
-								if (event.type === "node:complete") lastBodyOutput = event.output
+							// Consume the generator using the iterator protocol to capture its return value
+							const gen = executeBody(config.body.nodes, config.body.edges, outputs, item, client, model, mcpHandles)
+							let step = await gen.next()
+							while (!step.done) {
+								yield step.value
+								step = await gen.next()
 							}
-							iterationOutputs.push(lastBodyOutput)
+							iterationOutputs.push(step.value) // generator return value = lastOutput
 						}
 
-						const loopOutput = `Completed ${items.length} iteration${items.length !== 1 ? "s" : ""}`
 						nodeStatus.set(node.id, "completed")
 						outputs.set(node.id, iterationOutputs.join("\n\n---\n\n"))
 						activateOutgoing(node.id)
-						yield { type: "node:complete", id: node.id, label: node.label, output: loopOutput }
+						yield { type: "node:complete", id: node.id, label: node.label, output: `Completed ${items.length} iteration${items.length !== 1 ? "s" : ""}` }
 					}
 				} catch (err: any) {
 					nodeStatus.set(node.id, "error")
@@ -312,7 +300,7 @@ async function* executeWorkflowInner(
 			batch.forEach((n) => nodeStatus.set(n.id, "running"))
 
 			for (const n of batch) {
-				if (!allIncomingSkipped(n.id)) {
+				if (!allIncomingSkipped(n.id, workflow.edges, edgeStatus)) {
 					yield { type: "node:start", id: n.id, label: n.label }
 				}
 			}
@@ -325,7 +313,7 @@ async function* executeWorkflowInner(
 
 			const results: BatchResult[] = await Promise.all(
 				batch.map(async (node): Promise<BatchResult> => {
-					if (allIncomingSkipped(node.id)) return { node, type: "skip" }
+					if (allIncomingSkipped(node.id, workflow.edges, edgeStatus)) return { node, type: "skip" }
 					try {
 						if (node.type === "prompt") {
 							const output = await runPrompt(node)
@@ -361,7 +349,7 @@ async function* executeWorkflowInner(
 					case "condition":
 						nodeStatus.set(node.id, "completed")
 						outputs.set(node.id, r.branch === "true" ? "yes" : "no")
-						outgoingEdges(node.id, workflow.edges).forEach((e) =>
+						outEdges(node.id, workflow.edges).forEach((e) =>
 							edgeStatus.set(e.id, e.sourceHandle === r.branch ? "active" : "skipped")
 						)
 						yield { type: "node:complete", id: node.id, label: node.label, output: r.branch === "true" ? "yes" : "no" }
