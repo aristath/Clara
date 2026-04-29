@@ -531,7 +531,7 @@
 	<!-- Run log -->
 	{#if runLog.length}
 		<div class="run-log">
-			{#each runLog as line}<span class="log-line">{line}</span>{/each}
+			<span class="log-line">{runLog[runLog.length - 1]}</span>
 		</div>
 	{/if}
 
