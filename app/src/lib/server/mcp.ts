@@ -67,12 +67,13 @@ export async function callMCPTool(
 		const tool = handle.tools.find((t) => t.name === toolName)
 		if (!tool) continue
 		const result = await handle.client.callTool({ name: toolName, arguments: args })
-		// MCP content is an array of content blocks; collect all text parts
 		const content = result.content as Array<{ type: string; text?: string }>
-		return content
+		const text = content
 			.filter((c) => c.type === "text" && c.text)
 			.map((c) => c.text!)
 			.join("\n")
+		if (result.isError) throw new Error(text || `Tool "${toolName}" returned an error`)
+		return text
 	}
 	return `Tool "${toolName}" not found in any connected MCP server`
 }

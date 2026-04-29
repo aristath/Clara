@@ -128,8 +128,13 @@ async function* streamWithTools(
 
 		for (const tc of callList) {
 			let args: Record<string, unknown> = {}
-			try { args = JSON.parse(tc.arguments || "{}") } catch {}
-			yield { kind: "tool-call", name: tc.name, args: JSON.stringify(args, null, 2) }
+			let argParseError: string | null = null
+			try { args = JSON.parse(tc.arguments || "{}") } catch (e: any) { argParseError = e.message }
+			// Emit raw arguments so the trace always shows exactly what the model sent
+			const rawArgs = argParseError
+				? `[raw — JSON parse failed: ${argParseError}]\n${tc.arguments}`
+				: JSON.stringify(args, null, 2)
+			yield { kind: "tool-call", name: tc.name, args: rawArgs }
 			let toolResult: string
 			try {
 				toolResult = (await callBuiltinTool(tc.name, args)) ?? (await callMCPTool(mcpHandles, tc.name, args))
