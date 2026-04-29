@@ -2,14 +2,19 @@ interface RunEntry {
 	status: 'running' | 'done' | 'error'
 	events: string[]
 	listeners: Set<(line: string) => void>
+	abort: AbortController
 }
 
 const runs = new Map<string, RunEntry>()
 
 export function startRun(id: string): RunEntry {
-	const entry: RunEntry = { status: 'running', events: [], listeners: new Set() }
+	const entry: RunEntry = { status: 'running', events: [], listeners: new Set(), abort: new AbortController() }
 	runs.set(id, entry)
 	return entry
+}
+
+export function abortRun(id: string) {
+	runs.get(id)?.abort.abort()
 }
 
 export function emitToRun(id: string, event: object) {

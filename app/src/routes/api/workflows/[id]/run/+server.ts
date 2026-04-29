@@ -3,7 +3,7 @@ import { getWorkflow } from "$lib/server/workflows"
 import { loadSettings } from "$lib/server/settings"
 import { executeWorkflow } from "$lib/server/executor"
 import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
-import { startRun, emitToRun, finishRun, getRun } from "$lib/server/run-registry"
+import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
 
 const SSE_HEADERS = {
 	"Content-Type": "text/event-stream",
@@ -26,9 +26,9 @@ export async function POST({ params }) {
 
 	const stream = new ReadableStream({
 		async start(controller) {
-			startRun(params.id)
+			const entry = startRun(params.id)
 			try {
-				for await (const event of executeWorkflow(workflow, settings)) {
+				for await (const event of executeWorkflow(workflow, settings, entry.abort.signal)) {
 					const line = `data: ${JSON.stringify(event)}\n\n`
 					controller.enqueue(encoder.encode(line))
 					emitToRun(params.id, event)
@@ -47,6 +47,14 @@ export async function POST({ params }) {
 	})
 
 	return new Response(stream, { headers: SSE_HEADERS })
+}
+
+// DELETE — abort an active run.
+export async function DELETE({ params }) {
+	const entry = getRun(params.id)
+	if (!entry || entry.status !== "running") return new Response(null, { status: 404 })
+	abortRun(params.id)
+	return new Response(null, { status: 204 })
 }
 
 // GET — reconnect to an active or recently completed run and replay all

@@ -74,7 +74,7 @@ async function* streamWithTools(
 	model: string,
 	userContent: string,
 	mcpHandles: MCPClientHandle[],
-	opts?: { systemPrompt?: string; temperature?: number }
+	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal }
 ): AsyncGenerator<LLMChunk> {
 	const allTools = [...getBuiltinToolDefinitions(), ...toOpenAITools(mcpHandles)]
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
@@ -89,7 +89,7 @@ async function* streamWithTools(
 			tools: allTools.length > 0 ? allTools : undefined,
 			temperature: opts?.temperature,
 			stream: true,
-		})
+		}, { signal: opts?.signal })
 
 		let content = ""
 		const toolCalls: Record<number, { id: string; name: string; arguments: string }> = {}
@@ -151,7 +151,7 @@ async function* yieldTokens(
 	model: string,
 	prompt: string,
 	mcpHandles: MCPClientHandle[],
-	opts?: { systemPrompt?: string; temperature?: number }
+	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal }
 ): AsyncGenerator<ExecutionEvent, string> {
 	const tok = (text: string) => ({ type: "node:token" as const, id, text })
 
@@ -187,16 +187,19 @@ async function* executeSteps(
 	client: OpenAI,
 	model: string,
 	mcpHandles: MCPClientHandle[],
+	signal?: AbortSignal,
 ): AsyncGenerator<ExecutionEvent, string> {
 	let lastOutput = ""
 
 	for (const step of steps) {
+		if (signal?.aborted) return lastOutput
+
 		yield { type: "node:start", id: step.id, label: step.label }
 
 		try {
 			if (step.type === "prompt") {
 				const content = substitute(step.config.prompt, outputs, item)
-				const gen = yieldTokens(step.id, client, model, content, mcpHandles)
+				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { signal })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				const output = r.value
@@ -209,7 +212,7 @@ async function* executeSteps(
 				const prompt = lastOutput
 					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 					: `Answer with a single word, yes or no: ${q}`
-				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles)
+				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				const branch = parseYesNoAnswer(r.value)
@@ -219,7 +222,7 @@ async function* executeSteps(
 				yield { type: "node:complete", id: step.id, label: step.label, output: answer }
 
 				const branchSteps = branch === "true" ? step.yes : step.no
-				const branchGen = executeSteps(branchSteps, outputs, item, client, model, mcpHandles)
+				const branchGen = executeSteps(branchSteps, outputs, item, client, model, mcpHandles, signal)
 				let br = await branchGen.next()
 				while (!br.done) { yield br.value; br = await branchGen.next() }
 				if (br.value) lastOutput = br.value
@@ -231,6 +234,7 @@ async function* executeSteps(
 				const gen = yieldTokens(step.id, client, model, content, mcpHandles, {
 					systemPrompt: agent.systemPrompt,
 					temperature: agent.temperature,
+					signal,
 				})
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
@@ -246,8 +250,9 @@ async function* executeSteps(
 				const iterationOutputs: string[] = []
 
 				for (const loopItem of items) {
+					if (signal?.aborted) break
 					const iterOutputs = new Map(outputs)
-					const gen = executeSteps(step.body, iterOutputs, loopItem, client, model, mcpHandles)
+					const gen = executeSteps(step.body, iterOutputs, loopItem, client, model, mcpHandles, signal)
 					let r = await gen.next()
 					while (!r.done) { yield r.value; r = await gen.next() }
 					iterationOutputs.push(r.value)
@@ -265,6 +270,7 @@ async function* executeSteps(
 			}
 
 		} catch (err: any) {
+			if (signal?.aborted) return lastOutput
 			yield { type: "node:error", id: step.id, label: step.label, error: err.message }
 			return lastOutput
 		}
@@ -277,7 +283,8 @@ async function* executeSteps(
 
 export async function* executeWorkflow(
 	workflow: Workflow,
-	settings: Settings
+	settings: Settings,
+	signal?: AbortSignal,
 ): AsyncGenerator<ExecutionEvent> {
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const model = settings.defaultModel
@@ -285,7 +292,7 @@ export async function* executeWorkflow(
 
 	try {
 		const outputs = new Map<string, string>()
-		const gen = executeSteps(workflow.steps, outputs, undefined, client, model, mcpHandles)
+		const gen = executeSteps(workflow.steps, outputs, undefined, client, model, mcpHandles, signal)
 		let r = await gen.next()
 		while (!r.done) { yield r.value; r = await gen.next() }
 		yield { type: "done" }

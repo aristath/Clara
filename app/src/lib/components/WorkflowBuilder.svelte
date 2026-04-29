@@ -388,6 +388,10 @@
 	let liveOutput = $state('')
 	let liveEl     = $state<HTMLElement | null>(null)
 
+	async function stop() {
+		await fetch(`/api/workflows/${workflow.id}/run`, { method: 'DELETE' })
+	}
+
 	async function run() {
 		const ok = await save()
 		if (!ok) { runStatus = 'error'; runError = saveError || 'Save failed'; return }
@@ -481,9 +485,11 @@
 			{:else}
 				<button onclick={openEdit}>edit</button>
 			{/if}
-			<button class="accent" onclick={run} disabled={runStatus === 'running'}>
-				{runStatus === 'running' ? 'running…' : '▶ run'}
-			</button>
+			{#if runStatus === 'running'}
+				<button class="danger" onclick={stop}>■ stop</button>
+			{:else}
+				<button class="accent" onclick={run}>▶ run</button>
+			{/if}
 			<button class="danger" onclick={ondelete}>del</button>
 		</div>
 	</div>
