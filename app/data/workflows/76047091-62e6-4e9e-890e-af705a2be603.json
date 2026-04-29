@@ -1,52 +1,63 @@
 {
   "id": "76047091-62e6-4e9e-890e-af705a2be603",
-  "name": "Analyze Portfolio",
+  "name": "Analyze Securities Universe",
   "schedule": null,
   "enabled": false,
   "steps": [
     {
       "type": "prompt",
-      "id": "fetch-data",
-      "label": "Fetch Portfolio Data",
+      "id": "fetch-universe",
+      "label": "Fetch Securities Universe",
       "config": {
-        "prompt": "IMPORTANT: Do NOT fabricate any financial data. Only use data returned by the API. If a response is malformed or missing expected fields, note the issue and continue with available data.\n\nFetch portfolio data from the Sentinel REST API using fetch_url:\n\n1. fetch_url(\"http://localhost:8000/api/portfolio\")\n   Expected shape: { positions: [{symbol, quantity, current_price, value_eur, profit_pct}], cash: {EUR, USD}, total_cash_eur, allocations: {by_security, by_geography, by_industry} }\n\n2. fetch_url(\"http://localhost:8000/api/securities\")\n   Expected shape: [{symbol, name, currency, geography, industry, active, allow_buy, allow_sell}]\n\n3. fetch_url(\"http://localhost:8000/api/cashflows\")\n   Expected shape: {deposits, withdrawals, dividends, taxes, fees, net_deposits, total_profit}\n\nVerify each response contains the expected fields. Output the raw JSON responses for all three endpoints, clearly labelled."
-      }
-    },
-    {
-      "type": "prompt",
-      "id": "parse-holdings",
-      "label": "Parse Holdings List",
-      "config": {
-        "prompt": "From the portfolio and securities data below, build a complete list of ALL securities in the universe — both held and unheeld.\n\n<portfolio-data>\n{{fetch-data.output}}\n</portfolio-data>\n\nFor each entry in the securities list:\n- Cross-reference with portfolio positions to get quantity, current_price, and weight (if held)\n- If not in the portfolio positions, set quantity=0, current_price=null, weight=0\n\nOutput ONLY a valid JSON array — no explanation, no markdown, no extra text. Each element must be an object with these exact fields:\n- symbol (string) — e.g. \"EXAMPLE.US\"\n- name (string) — full company name from the securities list\n- quantity (number) — 0 if not held\n- current_price (number | null) — null if not held\n- weight (number) — portfolio allocation fraction, 0 if not held\n- held (boolean) — true if quantity > 0\n- allow_buy (boolean) — from the securities list\n- allow_sell (boolean) — from the securities list\n\nSort by weight descending (held positions first, then unheeld alphabetically).\n\nExample output (fictional data):\n[{\"symbol\":\"EXAMPLE.US\",\"name\":\"Example Company\",\"quantity\":2,\"current_price\":100.00,\"weight\":0.05,\"held\":true,\"allow_buy\":true,\"allow_sell\":true},{\"symbol\":\"NVDA.US\",\"name\":\"NVIDIA Corporation\",\"quantity\":0,\"current_price\":null,\"weight\":0,\"held\":false,\"allow_buy\":true,\"allow_sell\":false}]"
+        "prompt": "Fetch the securities universe from the Sentinel API:\n  fetch_url(\"http://localhost:8000/api/securities\")\n\nFrom the response, keep only entries where active = 1.\nFor each active entry, extract only these fields:\n  symbol, name, industry, geography\n\nOutput ONLY a valid JSON array — no explanation, no markdown, no extra text.\n\nExample output (fictional data):\n[{\"symbol\":\"EXAMPLE.US\",\"name\":\"Example Company\",\"industry\":\"Example Industry\",\"geography\":\"Example Region\"}]"
       }
     },
     {
       "type": "loop",
-      "id": "research-holdings",
-      "label": "Research Each Holding",
+      "id": "research-securities",
+      "label": "Research Each Security",
       "config": {
-        "stepId": "parse-holdings",
+        "stepId": "fetch-universe",
         "parseAs": "json-array"
       },
       "body": [
         {
           "type": "prompt",
-          "id": "research-holding",
-          "label": "Research Holding",
+          "id": "research-security",
+          "label": "Research Security",
           "config": {
             "databases": ["securities-facts"],
-            "prompt": "Research: {{item.name}} ({{item.symbol}})\nStatus: {{item.held}} | Weight: {{item.weight}} | Price: {{item.current_price}} | Allow buy: {{item.allow_buy}} | Allow sell: {{item.allow_sell}}\n\nSOURCE RULES — read carefully before searching:\nPrefer: Use searxng_web_search and rely on the search snippets directly. Only fetch a full page if the snippet is clearly insufficient and the URL is from a reliable open source.\nReliable open sources you may fetch: reuters.com, apnews.com, sec.gov (EDGAR filings), company investor-relations pages (e.g. ir.company.com), official central bank or government statistics sites.\nNever fetch these paywalled sites: finance.yahoo.com, seekingalpha.com, bloomberg.com, ft.com, wsj.com, barrons.com, fool.com, investopedia.com.\nIf you fetch a page and the content contains phrases like \"Sign in\", \"Subscribe to continue\", \"Cookie preferences\", or \"Create a free account\" — discard that result entirely, do not use its content.\n\nSTEP 1 — Check existing data\nQuery the securities-facts database for what we already know:\n  db_query database=\"securities-facts\" sql=\"SELECT * FROM facts WHERE symbol = ?\" params=[\"{{item.symbol}}\"]\n\nAlso query OpenMemory for existing narrative notes:\n  openmemory_query query=\"{{item.symbol}} research notes\"\n\nIf the most recent fact date is within the last 7 days, skip STEP 2 and go straight to STEP 3.\n\nSTEP 2 — Research new developments (max 2 searches)\n- Search 1: Recent news about {{item.name}} — earnings, products, leadership changes, M&A, guidance\n- Search 2: Sector/competitive landscape (only if highly relevant to a specific development found in Search 1)\n\nDo NOT fabricate. If searches return no useful new information, state that clearly and stop.\n\nSTEP 3 — Store findings\nFor each structured fact discovered, upsert using today's date (YYYY-MM-DD):\n  db_query database=\"securities-facts\" sql=\"INSERT OR REPLACE INTO facts (symbol, category, value, date, source) VALUES (?, ?, ?, ?, ?)\" params=[\"{{item.symbol}}\", \"<category>\", \"<value>\", \"<YYYY-MM-DD>\", \"<source>\"]\n\nUseful categories: sentiment, recommendation, thesis, revenue_growth, pe_ratio, key_risks, key_catalysts, analyst_target, next_catalyst\n\nFor narrative notes and news summaries store in OpenMemory:\n  openmemory_store memory=\"YYYY-MM-DD | {{item.symbol}} | <category> | <observation>\"\n\nSTEP 4 — Output\nBrief summary (3-5 sentences): key developments, sentiment (bullish/neutral/bearish), and recommendation.\n\nIMPORTANT constraints on recommendations:\n- If allow_buy is false, do NOT recommend buy/add regardless of sentiment\n- If allow_sell is false, do NOT recommend sell/trim regardless of sentiment\n- If not currently held (held=false), frame the recommendation as whether to initiate a position"
+            "prompt": "Research: {{item.name}} ({{item.symbol}})\nIndustry: {{item.industry}} | Geography: {{item.geography}}\n\nSTEP 1 — Check existing data\n  db_query database=\"securities-facts\" sql=\"SELECT * FROM facts WHERE symbol = ?\" params=[\"{{item.symbol}}\"]\n  openmemory_query query=\"{{item.symbol}}\"\n\nSTEP 2 — Research (max 2 searches)\n- Search 1: Recent news about {{item.name}} — earnings, products, leadership changes, M&A, guidance\n- Search 2: Industry/competitive landscape for {{item.industry}} in {{item.geography}} (only if relevant to Search 1 findings)\n\nDo NOT fabricate. If searches return no useful information, state that clearly and stop.\n\nSTEP 3 — Store findings\nFor each fact discovered, upsert using today's date (YYYY-MM-DD):\n  db_query database=\"securities-facts\" sql=\"INSERT OR REPLACE INTO facts (symbol, category, value, date, source) VALUES (?, ?, ?, ?, ?)\" params=[\"{{item.symbol}}\", \"<category>\", \"<value>\", \"<YYYY-MM-DD>\", \"<source>\"]\n\nUseful categories: sentiment, thesis, revenue_growth, pe_ratio, key_risks, key_catalysts, analyst_target, next_catalyst\n\nFor narrative notes and news summaries:\n  openmemory_store memory=\"YYYY-MM-DD | {{item.symbol}} | <category> | <observation>\"\n\nSTEP 4 — Output\nConfirm what was stored: \"{{item.symbol}}: stored N facts, M notes.\""
           }
         }
       ]
     },
     {
       "type": "prompt",
-      "id": "research-macro",
-      "label": "Research Macro Events",
+      "id": "identify-themes",
+      "label": "Identify Investment Themes",
       "config": {
-        "prompt": "Research current macro events. Limit to 4 searches total.\n\nSOURCE RULES:\nPrefer searxng_web_search — use snippets directly. Only fetch full pages from: reuters.com, apnews.com, official central bank sites (federalreserve.gov, ecb.europa.eu, pboc.gov.cn), government statistics agencies.\nNever fetch: finance.yahoo.com, seekingalpha.com, bloomberg.com, ft.com, wsj.com.\nIf a fetched page contains \"Sign in\", \"Subscribe\", or \"Cookie preferences\" — discard it entirely.\n\nCurrent portfolio holdings for impact mapping:\n<holdings>\n{{parse-holdings.output}}\n</holdings>\n\n- Search 1: Geopolitical news (wars, trade policies, sanctions, elections) affecting markets\n- Search 2: Tech industry news (AI developments, semiconductor supply, regulation)\n- Search 3: Market/financial news (Fed policy, interest rates, inflation data, GDP)\n- Search 4: Currency movements and commodity prices relevant to the portfolio\n\nFor each significant finding, map the impact to specific holdings from the list above by symbol and company name.\n\nStore each significant finding in OpenMemory using this format:\n  openmemory_store memory=\"YYYY-MM-DD | macro | <category: geopolitical/rates/tech/commodities> | <finding> | affected: <comma-separated symbols or 'all'>\"\n\nOutput a summary of the 3-5 most significant macro developments and which holdings they affect."
+        "prompt": "Analyze the securities universe below and group the companies into coherent investment themes.\n\n<universe>\n{{fetch-universe.output}}\n</universe>\n\nA theme is a cluster of companies that share meaningful exposure to the same macro forces — same industry, geography, supply chain, or regulatory environment. A company can appear in multiple themes if relevant.\n\nOutput ONLY a valid JSON array — no explanation, no markdown, no extra text. Each element must have:\n- theme (string) — descriptive name, e.g. \"Example Industry\"\n- symbols (array of strings) — symbols belonging to this theme\n- names (array of strings) — corresponding company names in the same order as symbols\n- focus (string) — one sentence on what macro angle to research for this theme\n\nExample output (fictional data):\n[{\"theme\":\"Example Industry\",\"symbols\":[\"EXAMPLE.US\",\"SAMPLE.EU\"],\"names\":[\"Example Company\",\"Sample Company\"],\"focus\":\"Industry demand, supply chains, regulatory developments\"}]"
       }
+    },
+    {
+      "type": "loop",
+      "id": "research-macro",
+      "label": "Research Macro Themes",
+      "config": {
+        "stepId": "identify-themes",
+        "parseAs": "json-array"
+      },
+      "body": [
+        {
+          "type": "prompt",
+          "id": "research-macro-theme",
+          "label": "Research Macro Theme",
+          "config": {
+            "prompt": "Research macro developments for the following investment theme.\n\nTheme: {{item.theme}}\nCompanies: {{item.names}}\nFocus: {{item.focus}}\n\nSearch for current macro developments relevant to this theme. Be thorough — use as many searches as needed to get a clear picture.\n\nFor each significant finding, store it in OpenMemory — use symbols ({{item.symbols}}) only for tagging, not for searching:\n  openmemory_store memory=\"YYYY-MM-DD | macro | {{item.theme}} | <finding> | affected: <comma-separated symbols from {{item.symbols}}>\"\n\nOutput: \"{{item.theme}}: stored N macro events.\""
+          }
+        }
+      ]
     },
     {
       "type": "prompt",
@@ -54,15 +65,7 @@
       "label": "Synthesize & Recommend",
       "config": {
         "databases": ["securities-facts"],
-        "prompt": "Synthesize all research into a coherent portfolio view.\n\nFirst, retrieve all stored facts for context:\n  db_query database=\"securities-facts\" sql=\"SELECT * FROM facts ORDER BY symbol, category\"\n\nAlso query OpenMemory for recent research notes and macro context:\n  openmemory_query query=\"portfolio securities research sentiment recommendation\"\n  openmemory_query query=\"macro events geopolitical rates recent\"\n\nHolding research summaries:\n<research-summaries>\n{{research-holdings.output}}\n</research-summaries>\n\nMacro analysis:\n<macro-analysis>\n{{research-macro.output}}\n</macro-analysis>\n\nNow synthesize:\n1. Map each significant macro finding to specific holdings — identify which holdings are most exposed\n2. Spot \"monopoly threads\" — companies serving as common infrastructure across multiple holdings\n3. Flag any thesis-breaking events\n4. Identify concentration risks and opportunities across the portfolio\n\nFor each holding, produce:\n- Thesis status: bullish / neutral / bearish\n- Time horizon: short (<3mo), mid (3-12mo), long (12+mo)\n- Key catalysts to watch\n- Key risks to monitor\n- Recommendation: buy / sell / hold / trim / add — with brief rationale\n\nFlag any positions requiring immediate attention.\n\nOutput the full synthesis as structured text."
-      }
-    },
-    {
-      "type": "prompt",
-      "id": "generate-report",
-      "label": "Generate Report",
-      "config": {
-        "prompt": "Generate a concise portfolio analysis report based on the synthesis below. Be brief — every sentence must add value. No fluff.\n\n<synthesis>\n{{synthesize.output}}\n</synthesis>\n\nPortfolio data for totals and cash:\n<portfolio-data>\n{{fetch-data.output}}\n</portfolio-data>\n\nUse this exact structure:\n\n# Portfolio Analysis Report — <today-YYYY-MM-DD>\n\n## Executive Summary\n3-5 bullet points covering the most important findings.\n\n## Portfolio Overview\n- Total holdings: N\n- Cash available: (from portfolio data)\n- Key theme: [one sentence]\n\n## Per-Holding Highlights\nFor each holding (1-2 sentences each):\n- **SYMBOL — Company Name**: [key development] → [recommendation]\n\n## Macro Context\n2-3 bullet points on the most significant macro events and their portfolio impact.\n\n## Actionable Recommendations\n- **Immediate** (this week): [specific actions, or \"No action recommended\"]\n- **Near-term** (this month): [specific actions]\n- **Watch list**: [developments to monitor]\n\n## Notes\nCash constraints, affordability, timing considerations, things to revisit next cycle.\n\nOutput the full report text."
+        "prompt": "You are a long-term strategic investment analyst. Assess companies for a general long-term investment strategy. Day-to-day price movements are irrelevant. What matters is the long-term viability, strategic positioning, and competitive moats of each company.\n\nRetrieve all research gathered in this run:\n  db_query database=\"securities-facts\" sql=\"SELECT * FROM facts ORDER BY symbol, category\"\n  openmemory_query query=\"securities research news developments\"\n  openmemory_query query=\"macro themes geopolitical regulatory technology\"\n\nFor each company in the universe, produce a long-term investment thesis covering:\n- Strategic positioning: what does this company do that others cannot easily replicate?\n- Key strategic initiatives: factories, products, partnerships, market expansions underway\n- Macro tailwinds and headwinds: which macro themes work in their favour or against them?\n- Competitive moat: how durable is their advantage over the long term?\n- Longevity assessment: is this company likely to be stronger, weaker, or irrelevant over the long term?\n- Long-term outlook: bullish / neutral / bearish — with a one-paragraph rationale\n\nConnect the dots across companies where relevant — supply chain relationships, shared macro exposure, companies that benefit from another's growth.\n\nAfter completing the reasoning, store the results:\n\nFor each company, store structured assessments in the database:\n  db_query database=\"securities-facts\" sql=\"INSERT OR REPLACE INTO facts (symbol, category, value, date, source) VALUES (?, 'long_term_outlook', ?, ?, 'synthesis')\" params=[\"<symbol>\", \"<bullish|neutral|bearish>\", \"<YYYY-MM-DD>\"]\n  db_query database=\"securities-facts\" sql=\"INSERT OR REPLACE INTO facts (symbol, category, value, date, source) VALUES (?, 'longevity', ?, ?, 'synthesis')\" params=[\"<symbol>\", \"<strong|declining|uncertain>\", \"<YYYY-MM-DD>\"]\n\nStore the narrative thesis for each company in OpenMemory:\n  openmemory_store memory=\"YYYY-MM-DD | <symbol> | thesis | <one-paragraph rationale>\"\n\nOutput the full synthesis as structured text, one section per company."
       }
     }
   ],
