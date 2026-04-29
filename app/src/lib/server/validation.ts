@@ -1,13 +1,6 @@
 import cron from "node-cron"
 import type { Settings, MCPServerConfig } from "./settings"
-import type {
-	Workflow,
-	WorkflowEdge,
-	WorkflowNode,
-	PromptNodeConfig,
-	ConditionNodeConfig,
-	LoopNodeConfig,
-} from "$lib/types/workflow"
+import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig } from "$lib/types/workflow"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -33,13 +26,6 @@ function asStringArray(value: unknown, field: string): string[] {
 		throw new Error(`${field} must be an array of strings`)
 	}
 	return value
-}
-
-function asPosition(value: unknown, field: string): { x: number; y: number } {
-	if (!isRecord(value) || typeof value.x !== "number" || typeof value.y !== "number") {
-		throw new Error(`${field} must be an object with numeric x and y`)
-	}
-	return { x: value.x, y: value.y }
 }
 
 function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig {
@@ -72,71 +58,49 @@ export function validateSettings(input: unknown): Settings {
 	}
 }
 
-function validateWorkflowEdge(value: unknown, index: number): WorkflowEdge {
-	if (!isRecord(value)) throw new Error(`edges[${index}] must be an object`)
-	const sourceHandle = value.sourceHandle
-	if (sourceHandle !== undefined && sourceHandle !== "true" && sourceHandle !== "false") {
-		throw new Error(`edges[${index}].sourceHandle must be "true" or "false"`)
-	}
-	return {
-		id: asString(value.id, `edges[${index}].id`),
-		source: asString(value.source, `edges[${index}].source`),
-		target: asString(value.target, `edges[${index}].target`),
-		...(sourceHandle ? { sourceHandle } : {}),
-	}
-}
+function validateFlowStep(value: unknown, context: string): FlowStep {
+	if (!isRecord(value)) throw new Error(`${context} must be an object`)
+	const type = asString(value.type, `${context}.type`)
+	const id    = asString(value.id,    `${context}.id`)
+	const label = asString(value.label, `${context}.label`)
 
-function validateWorkflowNode(value: unknown, index: number): WorkflowNode {
-	if (!isRecord(value)) throw new Error(`nodes[${index}] must be an object`)
-	const type = asString(value.type, `nodes[${index}].type`)
-	const base = {
-		id: asString(value.id, `nodes[${index}].id`),
-		type,
-		label: asString(value.label, `nodes[${index}].label`),
-		position: asPosition(value.position, `nodes[${index}].position`),
-	}
-
-	if (!isRecord(value.config)) throw new Error(`nodes[${index}].config must be an object`)
+	if (!isRecord(value.config)) throw new Error(`${context}.config must be an object`)
 
 	if (type === "prompt") {
-		const config: PromptNodeConfig = {
-			prompt: asString(value.config.prompt ?? "", `nodes[${index}].config.prompt`),
+		const config: PromptStepConfig = {
+			prompt: asString(value.config.prompt ?? "", `${context}.config.prompt`),
 		}
-		return { ...base, type: "prompt", config }
+		return { type: "prompt", id, label, config }
 	}
 
 	if (type === "condition") {
-		const config: ConditionNodeConfig = {
-			question: asString(value.config.question ?? "", `nodes[${index}].config.question`),
+		const config: ConditionStepConfig = {
+			question: asString(value.config.question ?? "", `${context}.config.question`),
 		}
-		return { ...base, type: "condition", config }
+		return {
+			type: "condition", id, label, config,
+			yes: validateFlowSteps(value.yes ?? [], `${context}.yes`),
+			no:  validateFlowSteps(value.no  ?? [], `${context}.no`),
+		}
 	}
 
 	if (type === "loop") {
-		const body = value.config.body
-		if (!isRecord(body)) throw new Error(`nodes[${index}].config.body must be an object`)
-		const config: LoopNodeConfig = {
-			stepId: asString(value.config.stepId ?? "", `nodes[${index}].config.stepId`),
+		const config: LoopStepConfig = {
+			stepId:  asString(value.config.stepId ?? "", `${context}.config.stepId`),
 			parseAs: value.config.parseAs === "lines" ? "lines" : "json-array",
-			body: {
-				nodes: validateWorkflowNodes(body.nodes ?? []),
-				edges: validateWorkflowEdges(body.edges ?? []),
-			},
 		}
-		return { ...base, type: "loop", config }
+		return {
+			type: "loop", id, label, config,
+			body: validateFlowSteps(value.body ?? [], `${context}.body`),
+		}
 	}
 
-	throw new Error(`nodes[${index}].type must be "prompt", "condition", or "loop"`)
+	throw new Error(`${context}.type must be "prompt", "condition", or "loop"`)
 }
 
-function validateWorkflowNodes(value: unknown): WorkflowNode[] {
-	if (!Array.isArray(value)) throw new Error("nodes must be an array")
-	return value.map(validateWorkflowNode)
-}
-
-function validateWorkflowEdges(value: unknown): WorkflowEdge[] {
-	if (!Array.isArray(value)) throw new Error("edges must be an array")
-	return value.map(validateWorkflowEdge)
+function validateFlowSteps(value: unknown, context: string): FlowStep[] {
+	if (!Array.isArray(value)) throw new Error(`${context} must be an array`)
+	return value.map((item, i) => validateFlowStep(item, `${context}[${i}]`))
 }
 
 function validateSchedule(value: unknown): string | null {
@@ -149,12 +113,11 @@ function validateSchedule(value: unknown): string | null {
 export function validateWorkflow(input: unknown): Workflow {
 	if (!isRecord(input)) throw new Error("Workflow payload must be an object")
 	return {
-		id: asString(input.id, "id"),
-		name: asString(input.name, "name"),
-		schedule: validateSchedule(input.schedule),
-		enabled: asBoolean(input.enabled ?? false, "enabled"),
-		nodes: validateWorkflowNodes(input.nodes ?? []),
-		edges: validateWorkflowEdges(input.edges ?? []),
+		id:        asString(input.id,   "id"),
+		name:      asString(input.name, "name"),
+		schedule:  validateSchedule(input.schedule),
+		enabled:   asBoolean(input.enabled ?? false, "enabled"),
+		steps:     validateFlowSteps(input.steps ?? [], "steps"),
 		createdAt: asString(input.createdAt, "createdAt"),
 		updatedAt: asString(input.updatedAt, "updatedAt"),
 	}

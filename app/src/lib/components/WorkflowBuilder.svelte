@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte'
 	import { buildLayout, type LayoutItem } from '$lib/workflow-layout'
-	import type { Workflow, WorkflowNode, WorkflowEdge, LoopNodeConfig, PromptNodeConfig, ConditionNodeConfig } from '$lib/types/workflow'
+	import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig } from '$lib/types/workflow'
 	import type { ExecutionEvent } from '$lib/server/executor'
 
 	let {
@@ -19,8 +19,7 @@
 	let name     = $state(untrack(() => workflow.name))
 	let schedule = $state(untrack(() => workflow.schedule ?? ''))
 	let enabled  = $state(untrack(() => workflow.enabled))
-	let nodes    = $state<WorkflowNode[]>(untrack(() => $state.snapshot(workflow.nodes) as WorkflowNode[]))
-	let edges    = $state<WorkflowEdge[]>(untrack(() => $state.snapshot(workflow.edges) as WorkflowEdge[]))
+	let steps    = $state<FlowStep[]>(untrack(() => $state.snapshot(workflow.steps) as FlowStep[]))
 	let loadedId = $state(untrack(() => workflow.id))
 
 	$effect(() => {
@@ -29,11 +28,10 @@
 		name     = workflow.name
 		schedule = workflow.schedule ?? ''
 		enabled  = workflow.enabled
-		nodes    = $state.snapshot(workflow.nodes) as WorkflowNode[]
-		edges    = $state.snapshot(workflow.edges) as WorkflowEdge[]
+		steps    = $state.snapshot(workflow.steps) as FlowStep[]
 	})
 
-	let layout = $derived(buildLayout(nodes, edges))
+	let layout = $derived(buildLayout(steps))
 
 	// ── UI mode ──────────────────────────────────────────────────────────────
 
@@ -45,12 +43,11 @@
 	}
 
 	function cancelEdit() {
-		name     = workflow.name
-		schedule = workflow.schedule ?? ''
-		enabled  = workflow.enabled
-		nodes    = $state.snapshot(workflow.nodes) as WorkflowNode[]
-		edges    = $state.snapshot(workflow.edges) as WorkflowEdge[]
-		editing  = false
+		name       = workflow.name
+		schedule   = workflow.schedule ?? ''
+		enabled    = workflow.enabled
+		steps      = $state.snapshot(workflow.steps) as FlowStep[]
+		editing    = false
 		selectedId = null
 	}
 
@@ -58,129 +55,132 @@
 
 	let execState = $state(new Map<string, { status: 'running'|'completed'|'skipped'|'error'; output?: string }>())
 
-	// ── Recursive node helpers ───────────────────────────────────────────────
+	// ── Recursive step helpers ───────────────────────────────────────────────
 
-	function findNode(haystack: WorkflowNode[], id: string): WorkflowNode | null {
-		for (const n of haystack) {
-			if (n.id === id) return n
-			if (n.type === 'loop') {
-				const found = findNode((n.config as LoopNodeConfig).body.nodes, id)
+	function findStep(haystack: FlowStep[], id: string): FlowStep | null {
+		for (const s of haystack) {
+			if (s.id === id) return s
+			if (s.type === 'condition') {
+				const found = findStep(s.yes, id) ?? findStep(s.no, id)
+				if (found) return found
+			}
+			if (s.type === 'loop') {
+				const found = findStep(s.body, id)
 				if (found) return found
 			}
 		}
 		return null
 	}
 
-	function updateNode(haystack: WorkflowNode[], id: string, fn: (n: WorkflowNode) => WorkflowNode): WorkflowNode[] {
-		return haystack.map(n => {
-			if (n.id === id) return fn(n)
-			if (n.type === 'loop') {
-				const cfg = n.config as LoopNodeConfig
-				return { ...n, config: { ...cfg, body: { ...cfg.body, nodes: updateNode(cfg.body.nodes, id, fn) } } }
-			}
-			return n
+	function updateStep(haystack: FlowStep[], id: string, fn: (s: FlowStep) => FlowStep): FlowStep[] {
+		return haystack.map(s => {
+			if (s.id === id) return fn(s)
+			if (s.type === 'condition') return { ...s, yes: updateStep(s.yes, id, fn), no: updateStep(s.no, id, fn) }
+			if (s.type === 'loop')      return { ...s, body: updateStep(s.body, id, fn) }
+			return s
 		})
 	}
 
-	let selectedNode = $derived(selectedId ? findNode(nodes, selectedId) : null)
+	function insertInto(haystack: FlowStep[], afterId: string | null, newStep: FlowStep): FlowStep[] {
+		if (afterId === null) return [...haystack, newStep]
+		const idx = haystack.findIndex(s => s.id === afterId)
+		if (idx !== -1) {
+			const copy = [...haystack]
+			copy.splice(idx + 1, 0, newStep)
+			return copy
+		}
+		return haystack.map(s => {
+			if (s.type === 'condition') return { ...s, yes: insertInto(s.yes, afterId, newStep), no: insertInto(s.no, afterId, newStep) }
+			if (s.type === 'loop')      return { ...s, body: insertInto(s.body, afterId, newStep) }
+			return s
+		})
+	}
+
+	function removeFrom(haystack: FlowStep[], id: string): FlowStep[] {
+		return haystack
+			.filter(s => s.id !== id)
+			.map(s => {
+				if (s.type === 'condition') return { ...s, yes: removeFrom(s.yes, id), no: removeFrom(s.no, id) }
+				if (s.type === 'loop')      return { ...s, body: removeFrom(s.body, id) }
+				return s
+			})
+	}
+
+	function moveStep(haystack: FlowStep[], id: string, dir: -1 | 1): FlowStep[] {
+		const idx = haystack.findIndex(s => s.id === id)
+		if (idx !== -1) {
+			const target = idx + dir
+			if (target < 0 || target >= haystack.length) return haystack
+			const copy = [...haystack]
+			;[copy[idx], copy[target]] = [copy[target], copy[idx]]
+			return copy
+		}
+		return haystack.map(s => {
+			if (s.type === 'condition') return { ...s, yes: moveStep(s.yes, id, dir), no: moveStep(s.no, id, dir) }
+			if (s.type === 'loop')      return { ...s, body: moveStep(s.body, id, dir) }
+			return s
+		})
+	}
+
+	function appendToCondition(haystack: FlowStep[], condId: string, branch: 'yes' | 'no', newStep: FlowStep): FlowStep[] {
+		return haystack.map(s => {
+			if (s.id === condId && s.type === 'condition') {
+				return branch === 'yes' ? { ...s, yes: [...s.yes, newStep] } : { ...s, no: [...s.no, newStep] }
+			}
+			if (s.type === 'condition') return { ...s, yes: appendToCondition(s.yes, condId, branch, newStep), no: appendToCondition(s.no, condId, branch, newStep) }
+			if (s.type === 'loop')      return { ...s, body: appendToCondition(s.body, condId, branch, newStep) }
+			return s
+		})
+	}
+
+	function appendToLoop(haystack: FlowStep[], loopId: string, newStep: FlowStep): FlowStep[] {
+		return haystack.map(s => {
+			if (s.id === loopId && s.type === 'loop') return { ...s, body: [...s.body, newStep] }
+			if (s.type === 'condition') return { ...s, yes: appendToLoop(s.yes, loopId, newStep), no: appendToLoop(s.no, loopId, newStep) }
+			if (s.type === 'loop')      return { ...s, body: appendToLoop(s.body, loopId, newStep) }
+			return s
+		})
+	}
+
+	let selectedStep = $derived(selectedId ? findStep(steps, selectedId) : null)
 
 	function uid() { return crypto.randomUUID() }
 
-	function patchNode(id: string, patch: Partial<WorkflowNode>) {
-		nodes = updateNode(nodes, id, n => ({ ...n, ...patch }))
+	function patchStep(id: string, patch: Partial<FlowStep>) {
+		steps = updateStep(steps, id, s => ({ ...s, ...patch } as FlowStep))
 	}
 
 	function patchConfig(id: string, patch: Record<string, unknown>) {
-		nodes = updateNode(nodes, id, n => ({ ...n, config: { ...n.config, ...patch } }))
+		steps = updateStep(steps, id, s => ({ ...s, config: { ...(s as any).config, ...patch } } as FlowStep))
 	}
 
-	function addNodeAfter(afterId: string | null, type: WorkflowNode['type'], context?: { branch: 'yes'|'no'|'body'; conditionId?: string; loopId?: string }) {
+	function addNodeAfter(afterId: string | null, type: FlowStep['type'], context?: { branch: 'yes'|'no'|'body'; conditionId?: string; loopId?: string }) {
 		const id = uid()
 		const label = type === 'prompt' ? 'Prompt' : type === 'condition' ? 'Condition' : 'Loop'
-		const config =
-			type === 'prompt'    ? { prompt: '' } :
-			type === 'condition' ? { question: '' } :
-			                       { stepId: '', parseAs: 'json-array' as const, body: { nodes: [], edges: [] } }
+		const newStep: FlowStep =
+			type === 'prompt'    ? { type, id, label, config: { prompt: '' } } :
+			type === 'condition' ? { type, id, label, config: { question: '' }, yes: [], no: [] } :
+			                       { type, id, label, config: { stepId: '', parseAs: 'json-array' }, body: [] }
 
-		const newNode: WorkflowNode = { id, type, label, position: { x: 0, y: 0 }, config }
-
-		if (context?.branch && context.conditionId) {
-			const handle = context.branch === 'yes' ? 'true' : 'false'
-			const branchEdges = edges.filter(e => e.source === context.conditionId && e.sourceHandle === handle)
-			let lastId = branchEdges[0]?.target
-			const visited = new Set<string>()
-			while (lastId) {
-				if (visited.has(lastId)) break
-				visited.add(lastId)
-				const next = edges.find(e => e.source === lastId)
-				if (!next) break
-				lastId = next.target
-			}
-			nodes = [...nodes, newNode]
-			edges = lastId
-				? [...edges, { id: uid(), source: lastId, target: id }]
-				: [...edges, { id: uid(), source: context.conditionId!, target: id, sourceHandle: handle as 'true'|'false' }]
-			selectedId = id
-			return
-		}
-
-		if (context?.branch === 'body' && context.loopId) {
-			nodes = nodes.map(n => {
-				if (n.id !== context.loopId || n.type !== 'loop') return n
-				const cfg = n.config as LoopNodeConfig
-				const bodyNodes = [...cfg.body.nodes, newNode]
-				const lastBodyNode = cfg.body.nodes[cfg.body.nodes.length - 1]
-				const newEdges = lastBodyNode
-					? [...cfg.body.edges, { id: uid(), source: lastBodyNode.id, target: id }]
-					: cfg.body.edges
-				return { ...n, config: { ...cfg, body: { nodes: bodyNodes, edges: newEdges } } }
-			})
-			selectedId = id
-			return
-		}
-
-		nodes = [...nodes, newNode]
-		if (afterId) {
-			const existingEdge = edges.find(e => e.source === afterId && !e.sourceHandle)
-			if (existingEdge) {
-				edges = edges.filter(e => e.id !== existingEdge.id)
-				edges = [...edges, { id: uid(), source: afterId, target: id }, { id: uid(), source: id, target: existingEdge.target }]
-			} else {
-				edges = [...edges, { id: uid(), source: afterId, target: id }]
-			}
+		if (context?.branch === 'yes' && context.conditionId) {
+			steps = appendToCondition(steps, context.conditionId, 'yes', newStep)
+		} else if (context?.branch === 'no' && context.conditionId) {
+			steps = appendToCondition(steps, context.conditionId, 'no', newStep)
+		} else if (context?.branch === 'body' && context.loopId) {
+			steps = appendToLoop(steps, context.loopId, newStep)
 		} else {
-			const hasOutgoing = new Set(edges.filter(e => !e.sourceHandle).map(e => e.source))
-			const lastMain = nodes.find(n => !hasOutgoing.has(n.id) && n.id !== id)
-			if (lastMain) edges = [...edges, { id: uid(), source: lastMain.id, target: id }]
+			steps = insertInto(steps, afterId, newStep)
 		}
 		selectedId = id
 	}
 
 	function deleteNode(id: string) {
-		const incoming = edges.filter(e => e.target === id)
-		const outgoing = edges.filter(e => e.source === id && !e.sourceHandle)
-		if (incoming.length === 1 && outgoing.length === 1) {
-			const sh = incoming[0].sourceHandle
-			const newEdge: WorkflowEdge = { id: uid(), source: incoming[0].source, target: outgoing[0].target, ...(sh ? { sourceHandle: sh } : {}) }
-			edges = [...edges.filter(e => e.source !== id && e.target !== id), newEdge]
-		} else {
-			edges = edges.filter(e => e.source !== id && e.target !== id)
-		}
-		nodes = nodes.filter(n => n.id !== id)
+		steps = removeFrom(steps, id)
 		if (selectedId === id) selectedId = null
 	}
 
 	function moveNode(id: string, dir: -1 | 1) {
-		const edge = dir === -1
-			? edges.find(e => e.target === id && !e.sourceHandle)
-			: edges.find(e => e.source === id && !e.sourceHandle)
-		if (!edge) return
-		const sibId = dir === -1 ? edge.source : edge.target
-		const sib = nodes.find(n => n.id === sibId)
-		if (!sib) return
-		patchNode(id,    { label: sib.label,              type: sib.type,              config: sib.config })
-		patchNode(sibId, { label: selectedNode!.label, type: selectedNode!.type, config: selectedNode!.config })
-		selectedId = sibId
+		steps = moveStep(steps, id, dir)
 	}
 
 	// ── Save / Run ───────────────────────────────────────────────────────────
@@ -191,7 +191,7 @@
 	async function save(): Promise<boolean> {
 		saving = true; saveError = ''
 		try {
-			const updated: Workflow = { ...workflow, name, schedule: schedule.trim() || null, enabled, nodes, edges, updatedAt: new Date().toISOString() }
+			const updated: Workflow = { ...workflow, name, schedule: schedule.trim() || null, enabled, steps, updatedAt: new Date().toISOString() }
 			const res = await fetch(`/api/workflows/${workflow.id}`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
@@ -300,8 +300,8 @@
 		onclick={(e) => { if (editing && e.target === e.currentTarget) selectedId = null }}
 		onkeydown={(e) => { if (e.key === 'Escape') selectedId = null }}
 	>
-		{#if nodes.length === 0}
-			<span class="canvas-empty">{editing ? 'add a node above to get started' : 'empty'}</span>
+		{#if steps.length === 0}
+			<span class="canvas-empty">{editing ? 'add a step above to get started' : 'empty'}</span>
 		{:else}
 			<div class="flow">
 				{@render chain(layout)}
@@ -316,66 +316,66 @@
 		</div>
 	{/if}
 
-	<!-- Edit panel (inline, only when editing and a node is selected) -->
-	{#if editing && selectedNode}
-		{@const n = selectedNode}
+	<!-- Edit panel (inline, only when editing and a step is selected) -->
+	{#if editing && selectedStep}
+		{@const s = selectedStep}
 		<div class="panel">
 			<div class="panel-row">
-				<span class="panel-type">[{n.type}]</span>
-				<button class="dim" onclick={() => moveNode(n.id, -1)}>◄</button>
-				<button class="dim" onclick={() => moveNode(n.id, 1)}>►</button>
+				<span class="panel-type">[{s.type}]</span>
+				<button class="dim" onclick={() => moveNode(s.id, -1)}>◄</button>
+				<button class="dim" onclick={() => moveNode(s.id, 1)}>►</button>
 				<div class="spacer"></div>
 				<button class="dim" onclick={() => (selectedId = null)}>✕</button>
 			</div>
 
 			<label>
 				<span>label</span>
-				<input value={n.label} oninput={(e) => patchNode(n.id, { label: (e.target as HTMLInputElement).value })} />
+				<input value={s.label} oninput={(e) => patchStep(s.id, { label: (e.target as HTMLInputElement).value })} />
 			</label>
 
-			{#if n.type === 'prompt'}
+			{#if s.type === 'prompt'}
 				<label>
 					<span>prompt</span>
 					<textarea rows="14"
-						value={(n.config as PromptNodeConfig).prompt}
-						oninput={(e) => patchConfig(n.id, { prompt: (e.target as HTMLTextAreaElement).value })}
+						value={(s.config as PromptStepConfig).prompt}
+						oninput={(e) => patchConfig(s.id, { prompt: (e.target as HTMLTextAreaElement).value })}
 					></textarea>
 				</label>
-				{#if execState.get(n.id)?.output}
-					<div class="output-block">{execState.get(n.id)?.output}</div>
+				{#if execState.get(s.id)?.output}
+					<div class="output-block">{execState.get(s.id)?.output}</div>
 				{/if}
 
-			{:else if n.type === 'condition'}
+			{:else if s.type === 'condition'}
 				<label>
 					<span>question</span>
 					<textarea rows="8"
-						value={(n.config as ConditionNodeConfig).question}
-						oninput={(e) => patchConfig(n.id, { question: (e.target as HTMLTextAreaElement).value })}
+						value={(s.config as ConditionStepConfig).question}
+						oninput={(e) => patchConfig(s.id, { question: (e.target as HTMLTextAreaElement).value })}
 					></textarea>
 				</label>
 				<div class="branch-actions">
-					<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'yes', conditionId: n.id })}>+ yes</button>
-					<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'no',  conditionId: n.id })}>+ no</button>
+					<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'yes', conditionId: s.id })}>+ yes</button>
+					<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'no',  conditionId: s.id })}>+ no</button>
 				</div>
 
-			{:else if n.type === 'loop'}
+			{:else if s.type === 'loop'}
 				<label>
 					<span>source step id</span>
-					<input value={(n.config as LoopNodeConfig).stepId}
-						oninput={(e) => patchConfig(n.id, { stepId: (e.target as HTMLInputElement).value })} />
+					<input value={(s.config as LoopStepConfig).stepId}
+						oninput={(e) => patchConfig(s.id, { stepId: (e.target as HTMLInputElement).value })} />
 				</label>
 				<label>
 					<span>parse as</span>
-					<select value={(n.config as LoopNodeConfig).parseAs}
-						onchange={(e) => patchConfig(n.id, { parseAs: (e.target as HTMLSelectElement).value })}>
+					<select value={(s.config as LoopStepConfig).parseAs}
+						onchange={(e) => patchConfig(s.id, { parseAs: (e.target as HTMLSelectElement).value })}>
 						<option value="json-array">json array</option>
 						<option value="lines">lines</option>
 					</select>
 				</label>
-				<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'body', loopId: n.id })}>+ body node</button>
+				<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'body', loopId: s.id })}>+ body step</button>
 			{/if}
 
-			<div class="node-id">id: {n.id}</div>
+			<div class="node-id">id: {s.id}</div>
 		</div>
 	{/if}
 
@@ -389,7 +389,7 @@
 				<span>enabled</span>
 			</label>
 			<div class="spacer"></div>
-			<span class="dim">{nodes.length} node{nodes.length !== 1 ? 's' : ''}</span>
+			<span class="dim">{steps.length} step{steps.length !== 1 ? 's' : ''}</span>
 		</div>
 	{/if}
 </div>
@@ -401,7 +401,7 @@
 		{#each items as item, i}
 			{#if i > 0}<span class="arrow">──►</span>{/if}
 			{#if item.kind === 'node'}
-				{@render flowNode(item.node)}
+				{@render flowNode(item.step)}
 			{:else if item.kind === 'branch'}
 				{@render branchBlock(item)}
 			{:else if item.kind === 'loop'}
@@ -414,21 +414,21 @@
 	</div>
 {/snippet}
 
-{#snippet flowNode(node: WorkflowNode)}
-	{@const es = execState.get(node.id)}
+{#snippet flowNode(step: FlowStep)}
+	{@const es = execState.get(step.id)}
 	<div
 		class="node"
 		role="presentation"
-		class:selected={selectedId === node.id}
+		class:selected={selectedId === step.id}
 		class:running={es?.status === 'running'}
 		class:completed={es?.status === 'completed'}
 		class:skipped={es?.status === 'skipped'}
 		class:errored={es?.status === 'error'}
 		class:clickable={editing}
-		onclick={(e) => { if (editing) { e.stopPropagation(); selectedId = node.id } }}
+		onclick={(e) => { if (editing) { e.stopPropagation(); selectedId = step.id } }}
 	>
-		<div class="node-type">{node.type === 'prompt' ? 'PROMPT' : node.type === 'condition' ? 'COND?' : 'LOOP↻'}</div>
-		<div class="node-label">{node.label}</div>
+		<div class="node-type">{step.type === 'prompt' ? 'PROMPT' : step.type === 'condition' ? 'COND?' : 'LOOP↻'}</div>
+		<div class="node-label">{step.label}</div>
 		{#if es?.output}
 			<div class="node-output">{es.output.slice(0, 60)}{es.output.length > 60 ? '…' : ''}</div>
 		{/if}
@@ -437,7 +437,7 @@
 
 {#snippet branchBlock(item: Extract<LayoutItem, { kind: 'branch' }>)}
 	<div class="branch-block">
-		{@render flowNode(item.condition)}
+		{@render flowNode(item.step)}
 		<div class="branch-arms">
 			<div class="arm">
 				<span class="arm-label yes-label">YES</span>
@@ -455,7 +455,7 @@
 
 {#snippet loopBlock(item: Extract<LayoutItem, { kind: 'loop' }>)}
 	<div class="loop-block">
-		{@render flowNode(item.node)}
+		{@render flowNode(item.step)}
 		<div class="loop-body">
 			<span class="loop-label">↻ body</span>
 			{@render chain(item.body)}

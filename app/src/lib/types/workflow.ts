@@ -1,44 +1,27 @@
-export type NodeType = "prompt" | "condition" | "loop"
-
-export interface PromptNodeConfig {
+export interface PromptStepConfig {
 	prompt: string
 }
 
-export interface ConditionNodeConfig {
+export interface ConditionStepConfig {
 	question: string
 }
 
-export interface LoopNodeConfig {
-	stepId: string                     // whose output to iterate over
-	parseAs: "lines" | "json-array"    // how to split the output into items
-	body: {
-		nodes: WorkflowNode[]
-		edges: WorkflowEdge[]
-	}
+export interface LoopStepConfig {
+	stepId: string
+	parseAs: "lines" | "json-array"
 }
 
-export interface WorkflowNode {
-	id: string
-	type: NodeType
-	label: string
-	position: { x: number; y: number }
-	config: PromptNodeConfig | ConditionNodeConfig | LoopNodeConfig
-}
-
-export interface WorkflowEdge {
-	id: string
-	source: string
-	target: string
-	sourceHandle?: "true" | "false"
-}
+export type FlowStep =
+	| { type: "prompt";    id: string; label: string; config: PromptStepConfig }
+	| { type: "condition"; id: string; label: string; config: ConditionStepConfig; yes: FlowStep[]; no: FlowStep[] }
+	| { type: "loop";      id: string; label: string; config: LoopStepConfig;      body: FlowStep[] }
 
 export interface Workflow {
 	id: string
 	name: string
 	schedule: string | null
 	enabled: boolean
-	nodes: WorkflowNode[]
-	edges: WorkflowEdge[]
+	steps: FlowStep[]
 	createdAt: string
 	updatedAt: string
 }

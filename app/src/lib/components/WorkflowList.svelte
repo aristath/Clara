@@ -66,7 +66,7 @@
 					</div>
 				</button>
 				<div class="item-actions">
-					<span class="item-nodes">{wf.nodes.length} node{wf.nodes.length !== 1 ? "s" : ""}</span>
+					<span class="item-nodes">{wf.steps.length} step{wf.steps.length !== 1 ? "s" : ""}</span>
 					<button class="delete-btn" type="button" onclick={(e) => deleteWorkflow(e, wf.id)}>✕</button>
 				</div>
 			</div>

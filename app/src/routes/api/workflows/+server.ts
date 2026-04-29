@@ -19,8 +19,7 @@ export async function POST({ request }) {
 		name: body.name ?? "Untitled workflow",
 		schedule: null,
 		enabled: false,
-		nodes: [],
-		edges: [],
+		steps: [],
 		createdAt: now,
 		updatedAt: now,
 	})
