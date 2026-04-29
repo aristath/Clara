@@ -23,6 +23,5 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
 # Local data and config
-settings.json
 data/
 tmp.py
