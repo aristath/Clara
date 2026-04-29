@@ -1,6 +1,7 @@
 import { readFile, writeFile, readdir, unlink, mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import type { Workflow } from "$lib/types/workflow"
+import { validateWorkflow } from "./validation"
 
 const DATA_DIR = join(process.cwd(), "data", "workflows")
 
@@ -14,7 +15,7 @@ export async function listWorkflows(): Promise<Workflow[]> {
 	const settled = await Promise.allSettled(
 		files.map(async (f) => {
 			const raw = await readFile(join(DATA_DIR, f), "utf-8")
-			return JSON.parse(raw) as Workflow
+			return validateWorkflow(JSON.parse(raw))
 		})
 	)
 	const results: Workflow[] = []
@@ -28,7 +29,7 @@ export async function listWorkflows(): Promise<Workflow[]> {
 export async function getWorkflow(id: string): Promise<Workflow | null> {
 	try {
 		const raw = await readFile(join(DATA_DIR, `${id}.json`), "utf-8")
-		return JSON.parse(raw) as Workflow
+		return validateWorkflow(JSON.parse(raw))
 	} catch {
 		return null
 	}
@@ -36,7 +37,8 @@ export async function getWorkflow(id: string): Promise<Workflow | null> {
 
 export async function saveWorkflow(workflow: Workflow): Promise<void> {
 	await ensureDir()
-	await writeFile(join(DATA_DIR, `${workflow.id}.json`), JSON.stringify(workflow, null, 2))
+	const normalized = validateWorkflow(workflow)
+	await writeFile(join(DATA_DIR, `${normalized.id}.json`), JSON.stringify(normalized, null, 2))
 }
 
 export async function deleteWorkflow(id: string): Promise<void> {

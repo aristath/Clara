@@ -56,17 +56,18 @@
 		<p class="empty">No workflows yet.</p>
 	{:else}
 		{#each workflows as wf (wf.id)}
-			<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions a11y_no_noninteractive_element_interactions -->
-			<div class="item" role="listitem" onclick={() => onselect(wf)}>
-				<div class="item-main">
-					<span class="item-name">{wf.name}</span>
-					{#if wf.schedule}
-						<span class="item-cron">{wf.schedule}</span>
-					{/if}
-				</div>
+			<div class="item" role="listitem">
+				<button class="item-select" type="button" onclick={() => onselect(wf)}>
+					<div class="item-main">
+						<span class="item-name">{wf.name}</span>
+						{#if wf.schedule}
+							<span class="item-cron">{wf.schedule}</span>
+						{/if}
+					</div>
+				</button>
 				<div class="item-actions">
 					<span class="item-nodes">{wf.nodes.length} node{wf.nodes.length !== 1 ? "s" : ""}</span>
-					<button class="delete-btn" onclick={(e) => deleteWorkflow(e, wf.id)}>✕</button>
+					<button class="delete-btn" type="button" onclick={(e) => deleteWorkflow(e, wf.id)}>✕</button>
 				</div>
 			</div>
 		{/each}
@@ -116,13 +117,31 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 0.6rem 1rem;
+		padding: 0.25rem 0.5rem 0.25rem 1rem;
 		border-bottom: 1px solid var(--border);
-		cursor: pointer;
 		gap: 0.5rem;
 	}
 
 	.item:hover { background: var(--surface); }
+
+	.item-select {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		background: none;
+		border: none;
+		padding: 0.35rem 0;
+		text-align: left;
+		cursor: pointer;
+		font: inherit;
+		color: inherit;
+		min-width: 0;
+	}
+
+	.item-select:focus-visible {
+		outline: 1px solid var(--primary);
+		border-radius: 4px;
+	}
 
 	.item-main {
 		display: flex;

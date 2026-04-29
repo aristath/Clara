@@ -10,10 +10,32 @@
 	let { data }: { data: PageData } = $props()
 
 	let settingsOpen = $state(false)
-	let settings: Settings = $state({ ...data.settings })
-	let models = $state<string[]>([...data.models])
-	let workflows = $state<Workflow[]>([...data.workflows])
+	let settings: Settings = $state({
+		llmBaseUrl: "",
+		llmApiKey: "",
+		defaultModel: "",
+		mcpServers: [],
+	})
+	let models = $state<string[]>([])
+	let workflows = $state<Workflow[]>([])
 	let editingWorkflow = $state<Workflow | null>(null)
+	let lastDataVersion = $state("")
+
+	$effect(() => {
+		const version = JSON.stringify({
+			settings: data.settings,
+			models: data.models,
+			workflows: data.workflows.map((workflow) => ({ id: workflow.id, updatedAt: workflow.updatedAt })),
+		})
+		if (version === lastDataVersion) return
+		lastDataVersion = version
+		settings = { ...data.settings }
+		models = [...data.models]
+		workflows = [...data.workflows]
+		if (editingWorkflow) {
+			editingWorkflow = data.workflows.find((workflow) => workflow.id === editingWorkflow?.id) ?? editingWorkflow
+		}
+	})
 
 	function onSettingsSave(updated: Settings) {
 		settings = updated
