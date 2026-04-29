@@ -3,7 +3,6 @@
 	import SettingsModal from "$lib/components/SettingsModal.svelte"
 	import Chat from "$lib/components/Chat.svelte"
 	import SessionBar from "$lib/components/SessionBar.svelte"
-	import WorkflowList from "$lib/components/WorkflowList.svelte"
 	import WorkflowBuilder from "$lib/components/WorkflowBuilder.svelte"
 	import type { Settings } from "$lib/server/settings"
 	import type { Workflow } from "$lib/types/workflow"
@@ -22,7 +21,6 @@
 	let models = $state<string[]>([])
 	let workflows = $state<Workflow[]>([])
 	let agents = $state<AgentConfig[]>([])
-	let editingWorkflow = $state<Workflow | null>(null)
 	let lastDataVersion = $state("")
 
 	$effect(() => {
@@ -38,9 +36,6 @@
 		models = [...data.models]
 		workflows = [...data.workflows]
 		agents = [...data.agents]
-		if (editingWorkflow) {
-			editingWorkflow = data.workflows.find((workflow) => workflow.id === editingWorkflow?.id) ?? editingWorkflow
-		}
 	})
 
 	// Load sessions from DB on mount
@@ -52,9 +47,32 @@
 		settings = updated
 	}
 
+	let creating = $state(false)
+
 	function onWorkflowSave(updated: Workflow) {
-		workflows = workflows.map((w) => (w.id === updated.id ? updated : w))
-		editingWorkflow = updated
+		workflows = workflows.map(w => w.id === updated.id ? updated : w)
+	}
+
+	async function createWorkflow() {
+		creating = true
+		try {
+			const res = await fetch('/api/workflows', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ name: 'New Workflow' }),
+			})
+			if (!res.ok) return
+			const wf: Workflow = await res.json()
+			workflows = [...workflows, wf]
+		} finally {
+			creating = false
+		}
+	}
+
+	async function deleteWorkflow(id: string) {
+		const res = await fetch(`/api/workflows/${id}`, { method: 'DELETE' })
+		if (!res.ok) return
+		workflows = workflows.filter(w => w.id !== id)
 	}
 </script>
 
@@ -71,18 +89,23 @@
 
 	<div class="columns">
 		<main class="left">
-			{#if editingWorkflow}
-				<WorkflowBuilder
-					workflow={editingWorkflow}
-					onsave={onWorkflowSave}
-					onback={() => (editingWorkflow = null)}
-				/>
-			{:else}
-				<WorkflowList
-					bind:workflows
-					onselect={(w) => (editingWorkflow = w)}
-				/>
-			{/if}
+			<div class="wf-top">
+				<button class="wf-new" onclick={createWorkflow} disabled={creating}>
+					{creating ? '…' : '+ new workflow'}
+				</button>
+			</div>
+			<div class="wf-list">
+				{#each workflows as wf (wf.id)}
+					<WorkflowBuilder
+						workflow={wf}
+						onsave={onWorkflowSave}
+						ondelete={() => deleteWorkflow(wf.id)}
+					/>
+				{/each}
+				{#if workflows.length === 0}
+					<div class="wf-empty">no workflows yet</div>
+				{/if}
+			</div>
 		</main>
 
 		<aside class="right">
@@ -143,9 +166,42 @@
 	}
 
 	.left {
-		overflow: hidden;
+		overflow-y: auto;
 		display: flex;
 		flex-direction: column;
+		background: #0a0a0a;
+	}
+
+	.wf-top {
+		padding: 0.5rem 0.75rem;
+		border-bottom: 1px solid #1a4a1a;
+		flex-shrink: 0;
+	}
+
+	.wf-new {
+		background: transparent;
+		border: 1px solid #1a4a1a;
+		color: #33ff33;
+		font-family: monospace;
+		font-size: 1.2rem;
+		padding: 0.25rem 0.5rem;
+		cursor: pointer;
+	}
+	.wf-new:hover:not(:disabled) { border-color: #33ff33; }
+	.wf-new:disabled { opacity: 0.4; cursor: default; }
+
+	.wf-list {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+	}
+
+	.wf-empty {
+		padding: 2rem;
+		color: #1a4a1a;
+		font-family: monospace;
+		font-size: 1.2rem;
+		text-align: center;
 	}
 
 	.right {

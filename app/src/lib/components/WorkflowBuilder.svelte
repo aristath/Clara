@@ -1,564 +1,677 @@
 <script lang="ts">
-	import {
-		SvelteFlow,
-		Controls,
-		Background,
-		BackgroundVariant,
-		type Node,
-		type Edge,
-	} from "@xyflow/svelte"
-	import "@xyflow/svelte/dist/style.css"
-	import PromptNode    from "./nodes/PromptNode.svelte"
-	import ConditionNode from "./nodes/ConditionNode.svelte"
-	import LoopNode      from "./nodes/LoopNode.svelte"
-	import type { Workflow, LoopNodeConfig } from "$lib/types/workflow"
-	import type { ExecutionEvent } from "$lib/server/executor"
-	import {
-		toFlowNodes,
-		toFlowEdges,
-		fromFlowNodes,
-		fromFlowEdges,
-		buildWorkflowFromView,
-		type DrillFrame,
-		type WorkflowEditorNodeData,
-	} from "$lib/workflow-editor"
-
-	const nodeTypes = { prompt: PromptNode, condition: ConditionNode, loop: LoopNode }
+	import { untrack } from 'svelte'
+	import { buildLayout, type LayoutItem } from '$lib/workflow-layout'
+	import type { Workflow, WorkflowNode, WorkflowEdge, LoopNodeConfig, PromptNodeConfig, ConditionNodeConfig } from '$lib/types/workflow'
+	import type { ExecutionEvent } from '$lib/server/executor'
 
 	let {
 		workflow,
 		onsave,
-		onback,
+		ondelete,
 	}: {
 		workflow: Workflow
 		onsave: (w: Workflow) => void
-		onback: () => void
+		ondelete: () => void
 	} = $props()
 
-	// ── View state ────────────────────────────────────────────────────────────
-	// viewNodes/viewEdges always represent the currently visible canvas.
-	// drillStack saves parent context when drilling into a loop body.
+	// ── Editable state ───────────────────────────────────────────────────────
 
-	let viewNodes = $state<Node[]>([])
-	let viewEdges = $state<Edge[]>([])
-	let drillStack = $state<DrillFrame[]>([])
+	let name     = $state(untrack(() => workflow.name))
+	let schedule = $state(untrack(() => workflow.schedule ?? ''))
+	let enabled  = $state(untrack(() => workflow.enabled))
+	let nodes    = $state<WorkflowNode[]>(untrack(() => $state.snapshot(workflow.nodes) as WorkflowNode[]))
+	let edges    = $state<WorkflowEdge[]>(untrack(() => $state.snapshot(workflow.edges) as WorkflowEdge[]))
+	let loadedId = $state(untrack(() => workflow.id))
+
+	$effect(() => {
+		if (workflow.id === loadedId) return
+		loadedId = workflow.id
+		name     = workflow.name
+		schedule = workflow.schedule ?? ''
+		enabled  = workflow.enabled
+		nodes    = $state.snapshot(workflow.nodes) as WorkflowNode[]
+		edges    = $state.snapshot(workflow.edges) as WorkflowEdge[]
+	})
+
+	let layout = $derived(buildLayout(nodes, edges))
+
+	// ── UI mode ──────────────────────────────────────────────────────────────
+
+	let editing    = $state(false)
 	let selectedId = $state<string | null>(null)
 
-	let name     = $state("")
-	let schedule = $state("")
-	let enabled  = $state(false)
-	let loadedWorkflowId = $state<string | null>(null)
+	function openEdit() {
+		editing = true
+	}
 
-	let isRoot       = $derived(drillStack.length === 0)
-	let selectedNode = $derived(viewNodes.find((n) => n.id === selectedId) ?? null)
+	function cancelEdit() {
+		name     = workflow.name
+		schedule = workflow.schedule ?? ''
+		enabled  = workflow.enabled
+		nodes    = $state.snapshot(workflow.nodes) as WorkflowNode[]
+		edges    = $state.snapshot(workflow.edges) as WorkflowEdge[]
+		editing  = false
+		selectedId = null
+	}
 
-	let breadcrumb = $derived([
-		{ label: name || "Workflow", depth: 0 },
-		...drillStack.map((f, i) => ({ label: f.label, depth: i + 1 })),
-	])
+	// ── Execution state ──────────────────────────────────────────────────────
 
-	// ── Node mutations ────────────────────────────────────────────────────────
+	let execState = $state(new Map<string, { status: 'running'|'completed'|'skipped'|'error'; output?: string }>())
 
-	function addNode(type: "prompt" | "condition" | "loop") {
-		const id = crypto.randomUUID()
-		const label = type === "prompt" ? "Prompt" : type === "condition" ? "Condition" : "Loop"
-		const data: Record<string, unknown> =
-			type === "prompt"    ? { label, prompt: "" } :
-			type === "condition" ? { label, question: "" } :
-			                       { label, stepId: "", parseAs: "json-array", bodyNodeCount: 0 }
-		viewNodes = [...viewNodes, { id, type, position: { x: 220 + Math.random() * 80, y: 80 + viewNodes.length * 140 }, data }]
+	// ── Recursive node helpers ───────────────────────────────────────────────
+
+	function findNode(haystack: WorkflowNode[], id: string): WorkflowNode | null {
+		for (const n of haystack) {
+			if (n.id === id) return n
+			if (n.type === 'loop') {
+				const found = findNode((n.config as LoopNodeConfig).body.nodes, id)
+				if (found) return found
+			}
+		}
+		return null
+	}
+
+	function updateNode(haystack: WorkflowNode[], id: string, fn: (n: WorkflowNode) => WorkflowNode): WorkflowNode[] {
+		return haystack.map(n => {
+			if (n.id === id) return fn(n)
+			if (n.type === 'loop') {
+				const cfg = n.config as LoopNodeConfig
+				return { ...n, config: { ...cfg, body: { ...cfg.body, nodes: updateNode(cfg.body.nodes, id, fn) } } }
+			}
+			return n
+		})
+	}
+
+	let selectedNode = $derived(selectedId ? findNode(nodes, selectedId) : null)
+
+	function uid() { return crypto.randomUUID() }
+
+	function patchNode(id: string, patch: Partial<WorkflowNode>) {
+		nodes = updateNode(nodes, id, n => ({ ...n, ...patch }))
+	}
+
+	function patchConfig(id: string, patch: Record<string, unknown>) {
+		nodes = updateNode(nodes, id, n => ({ ...n, config: { ...n.config, ...patch } }))
+	}
+
+	function addNodeAfter(afterId: string | null, type: WorkflowNode['type'], context?: { branch: 'yes'|'no'|'body'; conditionId?: string; loopId?: string }) {
+		const id = uid()
+		const label = type === 'prompt' ? 'Prompt' : type === 'condition' ? 'Condition' : 'Loop'
+		const config =
+			type === 'prompt'    ? { prompt: '' } :
+			type === 'condition' ? { question: '' } :
+			                       { stepId: '', parseAs: 'json-array' as const, body: { nodes: [], edges: [] } }
+
+		const newNode: WorkflowNode = { id, type, label, position: { x: 0, y: 0 }, config }
+
+		if (context?.branch && context.conditionId) {
+			const handle = context.branch === 'yes' ? 'true' : 'false'
+			const branchEdges = edges.filter(e => e.source === context.conditionId && e.sourceHandle === handle)
+			let lastId = branchEdges[0]?.target
+			const visited = new Set<string>()
+			while (lastId) {
+				if (visited.has(lastId)) break
+				visited.add(lastId)
+				const next = edges.find(e => e.source === lastId)
+				if (!next) break
+				lastId = next.target
+			}
+			nodes = [...nodes, newNode]
+			edges = lastId
+				? [...edges, { id: uid(), source: lastId, target: id }]
+				: [...edges, { id: uid(), source: context.conditionId!, target: id, sourceHandle: handle as 'true'|'false' }]
+			selectedId = id
+			return
+		}
+
+		if (context?.branch === 'body' && context.loopId) {
+			nodes = nodes.map(n => {
+				if (n.id !== context.loopId || n.type !== 'loop') return n
+				const cfg = n.config as LoopNodeConfig
+				const bodyNodes = [...cfg.body.nodes, newNode]
+				const lastBodyNode = cfg.body.nodes[cfg.body.nodes.length - 1]
+				const newEdges = lastBodyNode
+					? [...cfg.body.edges, { id: uid(), source: lastBodyNode.id, target: id }]
+					: cfg.body.edges
+				return { ...n, config: { ...cfg, body: { nodes: bodyNodes, edges: newEdges } } }
+			})
+			selectedId = id
+			return
+		}
+
+		nodes = [...nodes, newNode]
+		if (afterId) {
+			const existingEdge = edges.find(e => e.source === afterId && !e.sourceHandle)
+			if (existingEdge) {
+				edges = edges.filter(e => e.id !== existingEdge.id)
+				edges = [...edges, { id: uid(), source: afterId, target: id }, { id: uid(), source: id, target: existingEdge.target }]
+			} else {
+				edges = [...edges, { id: uid(), source: afterId, target: id }]
+			}
+		} else {
+			const hasOutgoing = new Set(edges.filter(e => !e.sourceHandle).map(e => e.source))
+			const lastMain = nodes.find(n => !hasOutgoing.has(n.id) && n.id !== id)
+			if (lastMain) edges = [...edges, { id: uid(), source: lastMain.id, target: id }]
+		}
 		selectedId = id
 	}
 
-	function deleteSelected() {
-		if (!selectedId) return
-		viewNodes = viewNodes.filter((n) => n.id !== selectedId)
-		viewEdges = viewEdges.filter((e) => e.source !== selectedId && e.target !== selectedId)
-		selectedId = null
-	}
-
-	function updateSelected(patch: Record<string, unknown>) {
-		if (!selectedId) return
-		viewNodes = viewNodes.map((n) => n.id === selectedId ? { ...n, data: { ...n.data, ...patch } } : n)
-	}
-
-	// ── Drill in/out ──────────────────────────────────────────────────────────
-
-	function drillIn(node: Node) {
-		if (node.type !== "loop") return
-
-		// Serialize current view first so any in-progress edits are captured
-		const wfSource = isRoot ? workflow.nodes : drillStack[drillStack.length - 1].bodyWfNodes
-		const currentWfNodes = fromFlowNodes(viewNodes, wfSource)
-		const wfNode = currentWfNodes.find((n) => n.id === node.id)
-		const body = wfNode?.type === "loop" ? (wfNode.config as LoopNodeConfig).body : { nodes: [], edges: [] }
-
-		drillStack = [...drillStack, {
-			loopNodeId: node.id,
-			label: String(node.data.label ?? "Loop"),
-			parentNodes: viewNodes,
-			parentEdges: viewEdges,
-			parentWfNodes: currentWfNodes,
-			bodyWfNodes: body.nodes,
-		}]
-		viewNodes = toFlowNodes(body.nodes)
-		viewEdges = toFlowEdges(body.edges)
-		selectedId = null
-	}
-
-	function drillOut() {
-		if (!drillStack.length) return
-		const frame = drillStack[drillStack.length - 1]
-
-		// Serialize body and write it back into the parent's loop node
-		const bodyWfNodes = fromFlowNodes(viewNodes, frame.bodyWfNodes)
-		const bodyWfEdges = fromFlowEdges(viewEdges)
-
-		const updatedParentNodes = frame.parentNodes.map((n) =>
-			n.id === frame.loopNodeId
-				? { ...n, data: { ...n.data, bodyNodeCount: bodyWfNodes.length } }
-				: n
-		)
-
-		// Also persist into workflow.nodes so save() picks it up
-		workflow = {
-			...workflow,
-			nodes: workflow.nodes.map((n) => {
-				if (n.id !== frame.loopNodeId || n.type !== "loop") return n
-				const c = n.config as LoopNodeConfig
-				return { ...n, config: { ...c, body: { nodes: bodyWfNodes, edges: bodyWfEdges } } }
-			}),
+	function deleteNode(id: string) {
+		const incoming = edges.filter(e => e.target === id)
+		const outgoing = edges.filter(e => e.source === id && !e.sourceHandle)
+		if (incoming.length === 1 && outgoing.length === 1) {
+			const sh = incoming[0].sourceHandle
+			const newEdge: WorkflowEdge = { id: uid(), source: incoming[0].source, target: outgoing[0].target, ...(sh ? { sourceHandle: sh } : {}) }
+			edges = [...edges.filter(e => e.source !== id && e.target !== id), newEdge]
+		} else {
+			edges = edges.filter(e => e.source !== id && e.target !== id)
 		}
-
-		viewNodes = updatedParentNodes
-		viewEdges = frame.parentEdges
-		drillStack = drillStack.slice(0, -1)
-		selectedId = null
+		nodes = nodes.filter(n => n.id !== id)
+		if (selectedId === id) selectedId = null
 	}
 
-	function drillOutTo(depth: number) {
-		while (drillStack.length > depth) drillOut()
+	function moveNode(id: string, dir: -1 | 1) {
+		const edge = dir === -1
+			? edges.find(e => e.target === id && !e.sourceHandle)
+			: edges.find(e => e.source === id && !e.sourceHandle)
+		if (!edge) return
+		const sibId = dir === -1 ? edge.source : edge.target
+		const sib = nodes.find(n => n.id === sibId)
+		if (!sib) return
+		patchNode(id,    { label: sib.label,              type: sib.type,              config: sib.config })
+		patchNode(sibId, { label: selectedNode!.label, type: selectedNode!.type, config: selectedNode!.config })
+		selectedId = sibId
 	}
 
-	// ── Save ──────────────────────────────────────────────────────────────────
+	// ── Save / Run ───────────────────────────────────────────────────────────
 
-	let saving   = $state(false)
-	let saveError = $state("")
-
-	$effect(() => {
-		if (workflow.id === loadedWorkflowId) return
-		loadedWorkflowId = workflow.id
-		viewNodes = toFlowNodes(workflow.nodes)
-		viewEdges = toFlowEdges(workflow.edges)
-		drillStack = []
-		selectedId = null
-		name = workflow.name
-		schedule = workflow.schedule ?? ""
-		enabled = workflow.enabled
-		saveError = ""
-	})
-
-	function buildWorkflow(): Workflow {
-		return buildWorkflowFromView(
-			workflow,
-			viewNodes,
-			viewEdges,
-			drillStack,
-			name,
-			schedule,
-			enabled,
-		)
-	}
+	let saving    = $state(false)
+	let saveError = $state('')
 
 	async function save(): Promise<boolean> {
-		saving = true
-		saveError = ""
+		saving = true; saveError = ''
 		try {
-			const updated = buildWorkflow()
+			const updated: Workflow = { ...workflow, name, schedule: schedule.trim() || null, enabled, nodes, edges, updatedAt: new Date().toISOString() }
 			const res = await fetch(`/api/workflows/${workflow.id}`, {
-				method: "PUT",
-				headers: { "Content-Type": "application/json" },
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(updated),
 			})
 			if (!res.ok) throw new Error(await res.text())
-			const saved: Workflow = await res.json()
-			workflow = saved
-			onsave(saved)
+			onsave(await res.json())
 			return true
 		} catch (err: any) {
-			saveError = err.message
-			return false
+			saveError = err.message; return false
 		} finally {
 			saving = false
 		}
 	}
 
-	// ── Run ───────────────────────────────────────────────────────────────────
-
-	type RunStatus = "idle" | "running" | "done" | "error"
-	let runStatus = $state<RunStatus>("idle")
-	let runError  = $state("")
+	type RunStatus = 'idle'|'running'|'done'|'error'
+	let runStatus = $state<RunStatus>('idle')
+	let runError  = $state('')
 	let runLog    = $state<string[]>([])
 
 	async function run() {
-		const saved = await save()
-		if (!saved) {
-			runStatus = "error"
-			runError = saveError || "Unable to save workflow before running"
-			return
-		}
-		runStatus = "running"
-		runError  = ""
-		runLog    = []
-			viewNodes = viewNodes.map((n) => ({
-				...n,
-				data: { ...(n.data as WorkflowEditorNodeData), executionState: undefined, executionOutput: undefined },
-			}))
-
+		const ok = await save()
+		if (!ok) { runStatus = 'error'; runError = saveError || 'Save failed'; return }
+		runStatus = 'running'; runError = ''; runLog = []
+		execState = new Map()
 		try {
-			const res = await fetch(`/api/workflows/${workflow.id}/run`, { method: "POST" })
+			const res = await fetch(`/api/workflows/${workflow.id}/run`, { method: 'POST' })
 			if (!res.ok) throw new Error(await res.text())
-
-			if (!res.body) throw new Error("Empty response body")
-			const reader  = res.body.getReader()
+			if (!res.body) throw new Error('Empty response')
+			const reader = res.body.getReader()
 			const decoder = new TextDecoder()
-			let   buffer  = ""
-
+			let buffer = ''
 			while (true) {
 				const { done, value } = await reader.read()
 				if (done) break
 				buffer += decoder.decode(value, { stream: true })
-				const lines = buffer.split("\n")
-				buffer = lines.pop() ?? ""
+				const lines = buffer.split('\n')
+				buffer = lines.pop() ?? ''
 				for (const line of lines) {
-					if (!line.startsWith("data: ")) continue
-					handleEvent(JSON.parse(line.slice(6)) as ExecutionEvent | { type: "error"; error: string })
+					if (!line.startsWith('data: ')) continue
+					handleEvent(JSON.parse(line.slice(6)))
 				}
 			}
 		} catch (err: any) {
-			runStatus = "error"
-			runError  = err.message
+			runStatus = 'error'; runError = err.message
 		}
 	}
 
-	function handleEvent(event: ExecutionEvent | { type: "error"; error: string }) {
+	function handleEvent(event: ExecutionEvent | { type: 'error'; error: string }) {
+		const m = new Map(execState)
 		switch (event.type) {
-			case "node:start":
-					runLog = [...runLog, `▶ ${event.label}`]
-					viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...(n.data as WorkflowEditorNodeData), executionState: "running", executionOutput: undefined } } : n)
-					break
-				case "node:complete":
-					runLog = [...runLog, `✓ ${event.label}`]
-					viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...(n.data as WorkflowEditorNodeData), executionState: "completed", executionOutput: event.output } } : n)
-					break
-				case "node:skip":
-					viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...(n.data as WorkflowEditorNodeData), executionState: "skipped" } } : n)
-					break
-				case "node:error":
-					runLog = [...runLog, `✗ ${event.label}: ${event.error}`]
-					viewNodes = viewNodes.map((n) => n.id === event.id ? { ...n, data: { ...(n.data as WorkflowEditorNodeData), executionState: "error", executionOutput: event.error } } : n)
-					runStatus = "error"
-					runError  = event.error
-					break
-			case "done":
-				runStatus = "done"
-				runLog    = [...runLog, "— done —"]
-				break
-			case "error":
-				runStatus = "error"
-				runError  = (event as any).error
-				break
+			case 'node:start':    m.set(event.id, { status: 'running' }); runLog = [...runLog, `> ${event.label}`]; break
+			case 'node:complete': m.set(event.id, { status: 'completed', output: event.output }); runLog = [...runLog, `✓ ${event.label}`]; break
+			case 'node:skip':     m.set(event.id, { status: 'skipped' }); break
+			case 'node:error':    m.set(event.id, { status: 'error', output: event.error }); runLog = [...runLog, `✗ ${event.label}`]; runStatus = 'error'; runError = event.error; break
+			case 'done':          runStatus = 'done'; runLog = [...runLog, '-- done --']; break
+			case 'error':         runStatus = 'error'; runError = (event as any).error; break
 		}
-	}
-
-	// ── Double-click drill-in ─────────────────────────────────────────────────
-
-	function handleCanvasDblClick(e: MouseEvent) {
-		const nodeEl = (e.target as HTMLElement).closest(".svelte-flow__node")
-		if (!nodeEl) return
-		const nodeId = nodeEl.getAttribute("data-id")
-		if (!nodeId) return
-		const node = viewNodes.find((n) => n.id === nodeId)
-		if (node?.type === "loop") drillIn(node)
-	}
-
-	// ── Keyboard ──────────────────────────────────────────────────────────────
-
-	function onKeyDown(e: KeyboardEvent) {
-		const tag = (e.target as HTMLElement).tagName
-		if (tag === "INPUT" || tag === "TEXTAREA") return
-		if ((e.key === "Delete" || e.key === "Backspace") && selectedId) deleteSelected()
-		if (e.key === "Escape" && drillStack.length) drillOut()
+		execState = m
 	}
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="builder" role="region" onkeydown={onKeyDown}>
+<div class="card" class:editing>
 
-	<div class="toolbar">
-		{#if isRoot}
-			<button class="secondary" onclick={onback}>← Back</button>
-			<input class="name-input" bind:value={name} placeholder="Workflow name" />
+	<!-- Card header -->
+	<div class="card-header">
+		{#if editing}
+			<input class="name-input" bind:value={name} placeholder="workflow name" />
 		{:else}
-			<nav class="breadcrumb">
-				{#each breadcrumb as crumb, i}
-					{#if i > 0}<span class="sep">›</span>{/if}
-					<button class="crumb" class:active={i === breadcrumb.length - 1} onclick={() => drillOutTo(i)}>
-						{crumb.label}
-					</button>
-				{/each}
-			</nav>
+			<span class="wf-name">{name || 'untitled'}</span>
 		{/if}
-		<div class="spacer"></div>
-		<button onclick={() => addNode("prompt")}>+ Prompt</button>
-		<button onclick={() => addNode("condition")}>+ Condition</button>
-		<button onclick={() => addNode("loop")}>+ Loop</button>
-		{#if selectedId}
-			<button class="danger" onclick={deleteSelected}>Delete</button>
-		{/if}
-		{#if isRoot}
-			<button onclick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</button>
-			<button class="run-btn" onclick={run} disabled={runStatus === "running"}>
-				{runStatus === "running" ? "Running…" : "▶ Run"}
+		<div class="header-actions">
+			{#if editing}
+				<button class="danger" onclick={cancelEdit}>cancel</button>
+			{:else}
+				<button onclick={openEdit}>edit</button>
+			{/if}
+			<button class="accent" onclick={run} disabled={runStatus === 'running'}>
+				{runStatus === 'running' ? 'running…' : '▶ run'}
 			</button>
+			<button class="danger" onclick={ondelete}>del</button>
+		</div>
+	</div>
+
+	<!-- Edit toolbar (only when editing) -->
+	{#if editing}
+		<div class="toolbar">
+			<button onclick={() => addNodeAfter(selectedId, 'prompt')}>+ prompt</button>
+			<button onclick={() => addNodeAfter(selectedId, 'condition')}>+ cond</button>
+			<button onclick={() => addNodeAfter(selectedId, 'loop')}>+ loop</button>
+			{#if selectedId}
+				<button class="danger" onclick={() => deleteNode(selectedId!)}>delete node</button>
+			{/if}
+			<div class="spacer"></div>
+			<button class="accent" onclick={save} disabled={saving}>{saving ? 'saving…' : 'save'}</button>
+		</div>
+	{/if}
+
+	<!-- Banners -->
+	{#if saveError}<div class="banner err">{saveError}</div>{/if}
+	{#if runStatus === 'error' && runError}<div class="banner err">error: {runError}</div>{/if}
+	{#if runStatus === 'done'}<div class="banner ok">-- run complete --</div>{/if}
+
+	<!-- Flow canvas -->
+	<div class="canvas" role="presentation"
+		onclick={(e) => { if (editing && e.target === e.currentTarget) selectedId = null }}
+		onkeydown={(e) => { if (e.key === 'Escape') selectedId = null }}
+	>
+		{#if nodes.length === 0}
+			<span class="canvas-empty">{editing ? 'add a node above to get started' : 'empty'}</span>
 		{:else}
-			<button onclick={drillOut}>← Done</button>
+			<div class="flow">
+				{@render chain(layout)}
+			</div>
 		{/if}
 	</div>
 
-	{#if saveError}
-		<div class="banner error">{saveError}</div>
-	{/if}
-	{#if runStatus === "error" && runError}
-		<div class="banner error">Run error: {runError}</div>
-	{/if}
-	{#if runStatus === "done"}
-		<div class="banner ok">Run complete</div>
+	<!-- Run log -->
+	{#if runLog.length}
+		<div class="run-log">
+			{#each runLog as line}<span class="log-line">{line}</span>{/each}
+		</div>
 	{/if}
 
-	<div
-		class="canvas-wrap"
-		role="application"
-		aria-label="Workflow canvas"
-		ondblclick={handleCanvasDblClick}
-	>
-		<SvelteFlow
-			bind:nodes={viewNodes}
-			bind:edges={viewEdges}
-			{nodeTypes}
-			fitView
-			onnodeclick={({ node }) => (selectedId = node.id)}
-			onpaneclick={() => (selectedId = null)}
-		>
-			<Controls />
-			<Background variant={BackgroundVariant.Dots} gap={20} size={1} patternColor="#2a2a2a" />
-		</SvelteFlow>
+	<!-- Edit panel (inline, only when editing and a node is selected) -->
+	{#if editing && selectedNode}
+		{@const n = selectedNode}
+		<div class="panel">
+			<div class="panel-row">
+				<span class="panel-type">[{n.type}]</span>
+				<button class="dim" onclick={() => moveNode(n.id, -1)}>◄</button>
+				<button class="dim" onclick={() => moveNode(n.id, 1)}>►</button>
+				<div class="spacer"></div>
+				<button class="dim" onclick={() => (selectedId = null)}>✕</button>
+			</div>
 
-		{#if selectedNode}
-			{@const node = selectedNode}
-			<div class="panel">
-				<div class="panel-header">
-					<span>{node.type === "prompt" ? "Prompt" : node.type === "condition" ? "Condition" : "Loop"}</span>
-					<button class="icon-btn" onclick={() => (selectedId = null)}>✕</button>
-				</div>
+			<label>
+				<span>label</span>
+				<input value={n.label} oninput={(e) => patchNode(n.id, { label: (e.target as HTMLInputElement).value })} />
+			</label>
 
+			{#if n.type === 'prompt'}
 				<label>
-					<span>Label</span>
-					<input
-						value={String(node.data.label ?? "")}
-						oninput={(e) => updateSelected({ label: (e.target as HTMLInputElement).value })}
-					/>
+					<span>prompt</span>
+					<textarea rows="14"
+						value={(n.config as PromptNodeConfig).prompt}
+						oninput={(e) => patchConfig(n.id, { prompt: (e.target as HTMLTextAreaElement).value })}
+					></textarea>
 				</label>
-
-				{#if node.type === "prompt"}
-					<label>
-						<span>Prompt</span>
-						<textarea
-							rows="8"
-							value={String(node.data.prompt ?? "")}
-							oninput={(e) => updateSelected({ prompt: (e.target as HTMLTextAreaElement).value })}
-							placeholder="What should the AI do? Reference prior outputs as: node-id.output"
-						></textarea>
-					</label>
-					{#if node.data.executionOutput}
-						<div class="output-section">
-							<span class="output-label">Last output</span>
-							<div class="output-box">{node.data.executionOutput}</div>
-						</div>
-					{/if}
-
-				{:else if node.type === "condition"}
-					<label>
-						<span>Question</span>
-						<textarea
-							rows="4"
-							value={String(node.data.question ?? "")}
-							oninput={(e) => updateSelected({ question: (e.target as HTMLTextAreaElement).value })}
-							placeholder="Yes/no question the AI will evaluate"
-						></textarea>
-					</label>
-					<p class="hint">Left → <strong style="color:var(--primary)">yes</strong> · Right → <strong style="color:var(--error)">no</strong></p>
-					{#if node.data.executionOutput}
-						<div class="output-box small">→ {node.data.executionOutput}</div>
-					{/if}
-
-				{:else if node.type === "loop"}
-					<label>
-						<span>Source step ID</span>
-						<input
-							value={String(node.data.stepId ?? "")}
-							oninput={(e) => updateSelected({ stepId: (e.target as HTMLInputElement).value })}
-							placeholder="Node ID whose output to iterate"
-						/>
-					</label>
-					<label>
-						<span>Parse output as</span>
-						<select
-							value={String(node.data.parseAs ?? "json-array")}
-							onchange={(e) => updateSelected({ parseAs: (e.target as HTMLSelectElement).value })}
-						>
-							<option value="json-array">JSON array</option>
-							<option value="lines">Lines</option>
-						</select>
-					</label>
-					<button onclick={() => drillIn(node)}>Edit loop body →</button>
+				{#if execState.get(n.id)?.output}
+					<div class="output-block">{execState.get(n.id)?.output}</div>
 				{/if}
 
-				<div class="panel-footer">
-					<span class="node-id">id: {node.id}</span>
-					<button class="danger small" onclick={deleteSelected}>Delete</button>
+			{:else if n.type === 'condition'}
+				<label>
+					<span>question</span>
+					<textarea rows="8"
+						value={(n.config as ConditionNodeConfig).question}
+						oninput={(e) => patchConfig(n.id, { question: (e.target as HTMLTextAreaElement).value })}
+					></textarea>
+				</label>
+				<div class="branch-actions">
+					<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'yes', conditionId: n.id })}>+ yes</button>
+					<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'no',  conditionId: n.id })}>+ no</button>
 				</div>
-			</div>
-		{/if}
 
-		{#if runLog.length > 0}
-			<div class="run-log">
-				{#each runLog as entry}
-					<div class="log-entry">{entry}</div>
-				{/each}
-			</div>
-		{/if}
-	</div>
-
-	<div class="status-bar">
-			{#if isRoot}
-				<label class="schedule-label">
-					<span>Schedule (cron)</span>
-					<input bind:value={schedule} placeholder="e.g. 0 9 * * *" />
+			{:else if n.type === 'loop'}
+				<label>
+					<span>source step id</span>
+					<input value={(n.config as LoopNodeConfig).stepId}
+						oninput={(e) => patchConfig(n.id, { stepId: (e.target as HTMLInputElement).value })} />
 				</label>
-				<label class="enabled-label">
-					<input bind:checked={enabled} type="checkbox" />
-					<span>Enabled</span>
+				<label>
+					<span>parse as</span>
+					<select value={(n.config as LoopNodeConfig).parseAs}
+						onchange={(e) => patchConfig(n.id, { parseAs: (e.target as HTMLSelectElement).value })}>
+						<option value="json-array">json array</option>
+						<option value="lines">lines</option>
+					</select>
 				</label>
-			{:else}
-				<span class="hint-bar">Inside loop body — use <code>{"{{item}}"}</code> for the current iteration value</span>
+				<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'body', loopId: n.id })}>+ body node</button>
 			{/if}
-		<span class="node-count">{viewNodes.length} node{viewNodes.length !== 1 ? "s" : ""} · {viewEdges.length} edge{viewEdges.length !== 1 ? "s" : ""}</span>
-	</div>
+
+			<div class="node-id">id: {n.id}</div>
+		</div>
+	{/if}
+
+	<!-- Status bar (only when editing) -->
+	{#if editing}
+		<div class="status-bar">
+			<span class="dim">cron</span>
+			<input class="cron-input" bind:value={schedule} placeholder="0 9 * * *" />
+			<label class="enabled-label">
+				<input type="checkbox" bind:checked={enabled} />
+				<span>enabled</span>
+			</label>
+			<div class="spacer"></div>
+			<span class="dim">{nodes.length} node{nodes.length !== 1 ? 's' : ''}</span>
+		</div>
+	{/if}
 </div>
 
-<style>
-	.builder { display: flex; flex-direction: column; height: 100%; overflow: hidden; outline: none; }
+<!-- ── Recursive snippets ────────────────────────────────────────────────── -->
 
-	/* Toolbar */
-	.toolbar {
-		display: flex; align-items: center; gap: 0.4rem;
+{#snippet chain(items: LayoutItem[])}
+	<div class="chain">
+		{#each items as item, i}
+			{#if i > 0}<span class="arrow">──►</span>{/if}
+			{#if item.kind === 'node'}
+				{@render flowNode(item.node)}
+			{:else if item.kind === 'branch'}
+				{@render branchBlock(item)}
+			{:else if item.kind === 'loop'}
+				{@render loopBlock(item)}
+			{/if}
+		{/each}
+		{#if items.length === 0}
+			<span class="empty-chain">( empty )</span>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet flowNode(node: WorkflowNode)}
+	{@const es = execState.get(node.id)}
+	<div
+		class="node"
+		role="presentation"
+		class:selected={selectedId === node.id}
+		class:running={es?.status === 'running'}
+		class:completed={es?.status === 'completed'}
+		class:skipped={es?.status === 'skipped'}
+		class:errored={es?.status === 'error'}
+		class:clickable={editing}
+		onclick={(e) => { if (editing) { e.stopPropagation(); selectedId = node.id } }}
+	>
+		<div class="node-type">{node.type === 'prompt' ? 'PROMPT' : node.type === 'condition' ? 'COND?' : 'LOOP↻'}</div>
+		<div class="node-label">{node.label}</div>
+		{#if es?.output}
+			<div class="node-output">{es.output.slice(0, 60)}{es.output.length > 60 ? '…' : ''}</div>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet branchBlock(item: Extract<LayoutItem, { kind: 'branch' }>)}
+	<div class="branch-block">
+		{@render flowNode(item.condition)}
+		<div class="branch-arms">
+			<div class="arm">
+				<span class="arm-label yes-label">YES</span>
+				{#if item.yes.length}<span class="arrow">──►</span>{/if}
+				{@render chain(item.yes)}
+			</div>
+			<div class="arm">
+				<span class="arm-label no-label">NO </span>
+				{#if item.no.length}<span class="arrow">──►</span>{/if}
+				{@render chain(item.no)}
+			</div>
+		</div>
+	</div>
+{/snippet}
+
+{#snippet loopBlock(item: Extract<LayoutItem, { kind: 'loop' }>)}
+	<div class="loop-block">
+		{@render flowNode(item.node)}
+		<div class="loop-body">
+			<span class="loop-label">↻ body</span>
+			{@render chain(item.body)}
+		</div>
+	</div>
+{/snippet}
+
+<style>
+	/* ── Card ── */
+	.card {
+		background: #0a0a0a;
+		border-bottom: 1px solid #1a4a1a;
+		font-family: monospace;
+		color: #33ff33;
+		font-size: 1.3rem;
+	}
+
+	/* ── Card header ── */
+	.card-header {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 		padding: 0.5rem 0.75rem;
-		border-bottom: 1px solid var(--border);
-		background: var(--surface);
-		flex-shrink: 0;
+		border-bottom: 1px solid #0f2f0f;
+	}
+
+	.wf-name {
+		flex: 1;
+		font-size: 1.3rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.name-input {
+		flex: 1;
+		background: transparent;
+		border: none;
+		border-bottom: 1px solid #1a4a1a;
+		color: #33ff33;
+		font-family: monospace;
+		font-size: 1.3rem;
+		padding: 0.1rem 0.2rem;
+		min-width: 0;
+	}
+	.name-input:focus { outline: none; border-bottom-color: #33ff33; }
+
+	.header-actions { display: flex; gap: 0.35rem; flex-shrink: 0; }
+
+	/* ── Toolbar ── */
+	.toolbar {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.35rem 0.75rem;
+		border-bottom: 1px solid #0f2f0f;
 	}
 	.spacer { flex: 1; }
-	.name-input {
-		background: transparent; border: none; border-bottom: 1px solid var(--border);
-		color: var(--text); font-family: inherit; font-size: 1.4rem; font-weight: bold;
-		padding: 0.2rem 0.3rem; width: 200px;
-	}
-	.name-input:focus { outline: none; border-bottom-color: var(--primary); }
 
-	.breadcrumb { display: flex; align-items: center; gap: 0.3rem; }
-	.sep { color: var(--muted); font-size: 1.25rem; }
-	.crumb {
-		background: none; border: none; color: var(--muted);
-		cursor: pointer; font-family: inherit; font-size: 1.25rem; padding: 0;
-	}
-	.crumb.active { color: var(--text); cursor: default; }
-	.crumb:not(.active):hover { color: var(--text); }
-
+	/* ── Buttons ── */
 	button {
-		background: var(--surface); border: 1px solid var(--border); color: var(--text);
-		padding: 0.3rem 0.7rem; border-radius: 4px; cursor: pointer;
-		font-family: inherit; font-size: 1.25rem; white-space: nowrap;
+		background: transparent;
+		border: 1px solid #1a4a1a;
+		color: #33ff33;
+		font-family: monospace;
+		font-size: 1.2rem;
+		padding: 0.2rem 0.45rem;
+		cursor: pointer;
+		white-space: nowrap;
 	}
-	button:hover:not(:disabled) { border-color: var(--text); }
-	button:disabled { opacity: 0.5; cursor: default; }
-	button.secondary { color: var(--muted); }
-	button.danger { border-color: var(--error); color: var(--error); }
-	button.small { font-size: 1.15rem; padding: 0.2rem 0.5rem; }
-	button.icon-btn { border: none; background: none; color: var(--muted); padding: 0.1rem 0.3rem; }
-	button.run-btn { border-color: var(--primary); color: var(--primary); }
+	button:hover:not(:disabled) { border-color: #33ff33; }
+	button:disabled { opacity: 0.35; cursor: default; }
+	button.accent  { border-color: #33ff33; }
+	button.danger  { border-color: #3a1a1a; color: #ff6666; }
+	button.danger:hover:not(:disabled) { border-color: #ff3333; }
+	button.dim     { color: #1a6a1a; border-color: transparent; }
+	button.dim:hover:not(:disabled) { color: #33ff33; border-color: #1a4a1a; }
 
-	/* Banners */
-	.banner { padding: 0.35rem 0.75rem; font-size: 1.25rem; flex-shrink: 0; }
-	.banner.error { background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--error); }
-	.banner.ok    { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
+	/* ── Banners ── */
+	.banner { padding: 0.25rem 0.75rem; font-size: 1.15rem; }
+	.banner.err { color: #ff3333; }
+	.banner.ok  { color: #33ff33; }
 
-	/* Canvas */
-	.canvas-wrap { flex: 1; position: relative; overflow: hidden; }
-	.canvas-wrap :global(.svelte-flow) { background: var(--bg); }
-
-	/* Panel */
-	.panel {
-		position: absolute; top: 0.75rem; right: 0.75rem; width: 280px;
-		background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
-		display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem;
-		z-index: 10; font-size: 1.25rem; max-height: calc(100% - 1.5rem); overflow-y: auto;
+	/* ── Canvas ── */
+	.canvas {
+		padding: 1rem 1.25rem;
+		overflow-x: auto;
+		overflow-y: visible;
 	}
-	.panel-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
 
-	label { display: flex; flex-direction: column; gap: 0.3rem; }
-	label > span { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-	input, textarea, select {
-		background: var(--bg); border: 1px solid var(--border); color: var(--text);
-		padding: 0.4rem 0.5rem; border-radius: 4px; font-family: inherit; font-size: 1.25rem;
-		width: 100%; box-sizing: border-box; resize: vertical;
+	.canvas-empty {
+		color: #1a4a1a;
+		font-size: 1.15rem;
 	}
-	input:focus, textarea:focus, select:focus { outline: 1px solid var(--primary); border-color: var(--primary); }
 
-	.output-section { display: flex; flex-direction: column; gap: 0.3rem; }
-	.output-label { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-	.output-box {
-		background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
-		padding: 0.4rem 0.5rem; font-size: 1.2rem; color: var(--text);
-		max-height: 160px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+	/* ── Flow & chain ── */
+	.flow   { display: flex; align-items: center; }
+	.chain  { display: flex; align-items: center; }
+	.arrow  { color: #1a6a1a; padding: 0 0.35rem; user-select: none; flex-shrink: 0; }
+	.empty-chain { color: #1a4a1a; font-size: 1.1rem; padding: 0 0.4rem; }
+
+	/* ── Nodes ── */
+	.node {
+		border: 1px solid #1a6a1a;
+		padding: 0.4rem 0.65rem;
+		min-width: 90px;
+		max-width: 160px;
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		flex-shrink: 0;
 	}
-	.output-box.small { max-height: 60px; font-size: 1.15rem; }
-	.hint { color: var(--muted); font-size: 1.15rem; line-height: 1.4; margin: 0; }
-	.panel-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 0.25rem; border-top: 1px solid var(--border); }
-	.node-id { color: var(--muted); font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+	.node.clickable { cursor: pointer; }
+	.node.clickable:hover { border-color: #33ff33; }
+	.node.selected  { border-color: #ffb000; color: #ffb000; }
+	.node.running   { border-color: #00ffff; color: #00ffff; animation: blink 0.8s step-end infinite; }
+	.node.completed { border-color: #33ff33; }
+	.node.skipped   { border-color: #1a4a1a; color: #1a4a1a; }
+	.node.errored   { border-color: #ff3333; color: #ff3333; }
 
-	/* Run log */
+	.node-type   { font-size: 0.85rem; opacity: 0.55; letter-spacing: 0.05em; }
+	.node-label  { font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.node-output { font-size: 0.95rem; opacity: 0.65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+	@keyframes blink { 50% { opacity: 0.35; } }
+
+	/* ── Branch ── */
+	.branch-block { display: flex; align-items: center; flex-shrink: 0; }
+	.branch-arms  {
+		display: flex; flex-direction: column; gap: 0.5rem;
+		border-left: 1px solid #1a6a1a;
+		padding-left: 0.5rem;
+		margin-left: 0.5rem;
+	}
+	.arm        { display: flex; align-items: center; }
+	.arm-label  { font-size: 1.05rem; width: 3.2rem; flex-shrink: 0; }
+	.yes-label  { color: #33ff33; }
+	.no-label   { color: #ff6666; }
+
+	/* ── Loop ── */
+	.loop-block {
+		display: flex; flex-direction: column; gap: 0.35rem;
+		border: 1px solid #1a4a1a;
+		padding: 0.4rem 0.5rem;
+		flex-shrink: 0;
+	}
+	.loop-body  { display: flex; align-items: center; gap: 0.5rem; border-top: 1px dashed #1a4a1a; padding-top: 0.35rem; }
+	.loop-label { color: #1a8a1a; font-size: 1.05rem; white-space: nowrap; flex-shrink: 0; }
+
+	/* ── Run log ── */
 	.run-log {
-		position: absolute; bottom: 0.75rem; left: 0.75rem; width: 260px;
-		background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
-		padding: 0.5rem 0.6rem; z-index: 10; max-height: 180px; overflow-y: auto;
-		display: flex; flex-direction: column; gap: 0.2rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+		padding: 0.4rem 0.75rem;
+		border-top: 1px solid #0f2f0f;
 	}
-	.log-entry { font-size: 1.15rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.log-line { font-size: 1.1rem; color: #1a8a1a; }
 
-	/* Status bar */
-	.status-bar {
-		display: flex; align-items: center; gap: 1rem;
-		padding: 0.4rem 0.75rem; border-top: 1px solid var(--border);
-		background: var(--surface); flex-shrink: 0;
+	/* ── Edit panel ── */
+	.panel {
+		border-top: 1px solid #1a4a1a;
+		padding: 0.65rem 0.75rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.55rem;
 	}
-		.schedule-label { display: flex; align-items: center; gap: 0.5rem; flex: 1; }
-		.schedule-label span { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
-		.schedule-label input { flex: 1; font-size: 1.2rem; padding: 0.25rem 0.4rem; }
-		.enabled-label { display: flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
-		.enabled-label span { font-size: 1.15rem; color: var(--muted); }
-		.enabled-label input { width: auto; }
-		.hint-bar { flex: 1; font-size: 1.15rem; color: var(--muted); }
-	code { background: var(--bg); padding: 0.1rem 0.25rem; border-radius: 3px; font-size: 1.1rem; }
-	.node-count { font-size: 1.15rem; color: var(--muted); white-space: nowrap; }
+	.panel-row  { display: flex; align-items: center; gap: 0.3rem; }
+	.panel-type { color: #1a8a1a; font-size: 1.15rem; }
+
+	label          { display: flex; flex-direction: column; gap: 0.2rem; }
+	label > span   { font-size: 1.05rem; color: #1a8a1a; }
+
+	input, textarea, select {
+		background: #0d0d0d;
+		border: 1px solid #1a4a1a;
+		color: #33ff33;
+		font-family: monospace;
+		font-size: 1.2rem;
+		padding: 0.3rem 0.4rem;
+		width: 100%;
+		box-sizing: border-box;
+		resize: vertical;
+	}
+	input:focus, textarea:focus, select:focus { outline: none; border-color: #33ff33; }
+
+	.output-block {
+		border-left: 2px solid #33ff33;
+		padding: 0.35rem 0.5rem;
+		font-size: 1.1rem;
+		color: #1a8a1a;
+		white-space: pre-wrap;
+		word-break: break-word;
+		max-height: 120px;
+		overflow-y: auto;
+	}
+
+	.branch-actions { display: flex; gap: 0.4rem; }
+	.node-id        { font-size: 1rem; color: #1a4a1a; padding-top: 0.35rem; border-top: 1px solid #1a4a1a; }
+
+	/* ── Status bar ── */
+	.status-bar {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.3rem 0.75rem;
+		border-top: 1px solid #0f2f0f;
+		font-size: 1.15rem;
+	}
+	.dim        { color: #1a6a1a; }
+	.cron-input { width: 120px; flex-shrink: 0; font-size: 1.1rem; padding: 0.15rem 0.3rem; }
+
+	.enabled-label {
+		display: flex; flex-direction: row; align-items: center;
+		gap: 0.3rem; cursor: pointer;
+	}
+	.enabled-label input { width: auto; }
+	.enabled-label span  { color: #1a6a1a; font-size: 1.1rem; }
 </style>
