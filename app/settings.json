@@ -2,6 +2,7 @@
   "llmBaseUrl": "http://192.168.1.11:8080/v1",
   "llmApiKey": "local",
   "defaultModel": "qwen36-35b-a3b-q8",
+  "postRunHook": { "workflowId": "1dd91391-9666-405d-894b-d698714c89dd" },
   "mcpServers": [
     {
       "name": "wiki",
