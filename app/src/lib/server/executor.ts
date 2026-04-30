@@ -218,8 +218,9 @@ async function* yieldTokens(
 
 // ── JSON output repair ────────────────────────────────────────────────────
 
-function repairJson(raw: string): string {
+export function repairJson(raw: string): string {
 	const stripped = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim()
+	if (stripped === "") throw new Error("Step produced no output")
 	const repaired = jsonrepair(stripped)
 	JSON.parse(repaired) // throws if still invalid after repair
 	return repaired
