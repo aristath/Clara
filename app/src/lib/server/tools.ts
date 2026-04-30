@@ -140,15 +140,16 @@ const tools: BuiltinTool[] = [
 				throw new Error(`Request failed with ${res.status} ${res.statusText}`)
 			}
 			const text = await res.text()
-			// Strip tags and collapse whitespace; cap at 50 000 chars
-			return text
+			const cleaned = text
 				.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
 				.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
 				.replace(/<[^>]+>/g, " ")
 				.replace(/&nbsp;/g, " ")
 				.replace(/\s+/g, " ")
 				.trim()
-				.slice(0, 50_000)
+			const cap = 50_000
+			if (cleaned.length <= cap) return cleaned
+			return `${cleaned.slice(0, cap)}\n\n[truncated: ${cleaned.length - cap} additional chars not shown — total ${cleaned.length}]`
 		},
 	},
 ]
