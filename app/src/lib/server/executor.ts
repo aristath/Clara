@@ -3,6 +3,7 @@ import type { Settings } from "./settings"
 import { createLLMClient } from "./llm"
 import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTool, type MCPClientHandle } from "./mcp"
 import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts } from "./tools"
+import { isToolCacheable } from "./executor-tool-cache"
 import { resolveAgent } from "./agents"
 import { getDatabase, buildSchemaContext } from "./databases"
 import { getWorkflowByName } from "./workflows"
@@ -153,9 +154,10 @@ async function* streamWithTools(
 				: JSON.stringify(args, null, 2)
 			yield { kind: "tool-call", name: tc.name, args: rawArgs }
 			opts?.logFn?.("tool_call", tc.name, rawArgs)
+			const cacheable = isToolCacheable(tc.name)
 			const cacheKey = `${tc.name}\0${tc.arguments}`
 			let toolResult: string
-			const cached = toolResultCache.get(cacheKey)
+			const cached = cacheable ? toolResultCache.get(cacheKey) : undefined
 			if (cached !== undefined) {
 				toolResult = cached
 				yield { kind: "tool-result", name: tc.name, result: `[deduplicated]\n${toolResult}` }
@@ -165,7 +167,7 @@ async function* streamWithTools(
 				} catch (err: any) {
 					toolResult = `Error running tool "${tc.name}": ${err.message}`
 				}
-				toolResultCache.set(cacheKey, toolResult)
+				if (cacheable) toolResultCache.set(cacheKey, toolResult)
 				yield { kind: "tool-result", name: tc.name, result: toolResult }
 			}
 			opts?.logFn?.("tool_result", tc.name, toolResult)
