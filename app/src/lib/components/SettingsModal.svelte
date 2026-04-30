@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Settings, MCPServerConfig } from "$lib/server/settings"
+	import { parseArgs } from "$lib/parse-args"
 
 	let {
 		open = $bindable(false),
@@ -46,7 +47,7 @@
 
 	function addServer() {
 		if (!newName.trim() || !newCommand.trim()) return
-		const args = newArgs.trim() ? newArgs.trim().split(/\s+/) : []
+		const args = newArgs.trim() ? parseArgs(newArgs) : []
 		let env: Record<string, string> | undefined
 		if (newEnv.trim()) {
 			try {
