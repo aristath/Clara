@@ -1,0 +1,73 @@
+{
+  "id": "1dd91391-9666-405d-894b-d698714c89dd",
+  "name": "Post-Run Retrospective",
+  "schedule": null,
+  "enabled": false,
+  "steps": [
+    {
+      "type": "prompt",
+      "id": "find-long-rows",
+      "label": "Find Long Rows",
+      "config": {
+        "outputType": "json",
+        "prompt": "Query the run log for events that are too large to read directly.\n\ndb_query database=\"runs\" sql=\"SELECT id, event_type, step_id, step_label, loop_path, tool_name, tokens FROM run_events WHERE run_id = '{{run_id.output}}' AND tokens > 2000 ORDER BY id\"\n\nOutput ONLY a valid JSON array of the results. If there are no results, output: []"
+      }
+    },
+    {
+      "type": "loop",
+      "id": "summarize-long-rows",
+      "label": "Summarize Long Rows",
+      "config": {
+        "stepId": "find-long-rows",
+        "parseAs": "json-array"
+      },
+      "body": [
+        {
+          "type": "prompt",
+          "id": "summarize-row",
+          "label": "Summarize Row",
+          "config": {
+            "prompt": "Fetch and summarize run event {{item.id}}.\n\nMetadata: type={{item.event_type}} step={{item.step_id}} tool={{item.tool_name}}\n\nSTEP 1 — Fetch:\ndb_query database=\"runs\" sql=\"SELECT content FROM run_events WHERE id = {{item.id}}\"\n\nSTEP 2 — Write a summary in 150 words or fewer. Capture: what happened, key findings or errors, tool and result if applicable.\n\nSTEP 3 — Store:\ndb_query database=\"runs\" sql=\"INSERT INTO event_summaries (source_event_id, content) VALUES (?, ?)\" params=[{{item.id}}, \"<your summary>\"]\n\nOutput: \"Summarized event {{item.id}}\""
+          }
+        }
+      ]
+    },
+    {
+      "type": "prompt",
+      "id": "analyze",
+      "label": "Analyze for Friction",
+      "config": {
+        "prompt": "Analyze workflow run {{run_id.output}} for friction.\n\nSTEP 1 — Get all errors:\ndb_query database=\"runs\" sql=\"SELECT event_type, step_id, step_label, loop_path, content FROM run_events WHERE run_id = '{{run_id.output}}' AND event_type IN ('step_error', 'run_error') ORDER BY id\"\n\nSTEP 2 — Get step completion overview:\ndb_query database=\"runs\" sql=\"SELECT event_type, step_id, step_label, loop_path FROM run_events WHERE run_id = '{{run_id.output}}' AND event_type IN ('step_start', 'step_end') ORDER BY id\"\n\nSTEP 3 — For each step that has a step_start but no matching step_end, or that errored, get more context:\ndb_query database=\"runs\" sql=\"SELECT e.event_type, e.step_id, e.tool_name, COALESCE(s.content, e.content) AS content FROM run_events e LEFT JOIN event_summaries s ON s.source_event_id = e.id WHERE e.run_id = '{{run_id.output}}' AND e.step_id = '<step_id>' ORDER BY e.id LIMIT 20\"\n\nBased on the evidence, write a plain-text assessment. Identify recurring patterns: hallucinated tool names, consistent parse failures, steps that always error, instructions that are systematically misunderstood.\n\nA skill is worth creating only if the same friction would recur in future runs. One-off failures (network errors, empty API responses, missing data) do not warrant a skill.\n\nIf no actionable friction was found, say so explicitly and briefly."
+      }
+    },
+    {
+      "type": "condition",
+      "id": "has-friction",
+      "label": "Actionable Friction?",
+      "config": {
+        "question": "Does the analysis identify a specific, recurring pattern of friction that a new or modified skill would reliably fix?"
+      },
+      "yes": [
+        {
+          "type": "prompt",
+          "id": "act",
+          "label": "Create Skill",
+          "config": {
+            "prompt": "Create a skill to address the friction identified in the analysis.\n\nSkills live at: /home/aristath/assistant/skills/<skill-name>/SKILL.md\n\nA skill file looks like this:\n```\n---\nname: display-name\ndescription: One or two sentences — what the skill enables and when to invoke it\n---\n\n# Skill Title\n\nInstructions the LLM follows after loading the skill. Concise — only include what the LLM doesn't already know. Prefer concrete examples over explanation.\n```\n\nDesign rules:\n- Description must be specific enough to trigger on the right task, not too broad\n- Body: minimum instructions to reliably execute the task\n- One skill = one capability. Split if covering multiple unrelated tasks.\n\nCreate it:\nrun_shell command=\"mkdir -p /home/aristath/assistant/skills/<skill-name>\"\nwrite_file path=\"/home/aristath/assistant/skills/<skill-name>/SKILL.md\" content=\"<full file content including frontmatter>\"\n\nOutput: \"Created skill: <skill-name>\""
+          }
+        }
+      ],
+      "no": []
+    },
+    {
+      "type": "prompt",
+      "id": "cleanup",
+      "label": "Cleanup Run Log",
+      "config": {
+        "prompt": "Delete the run log for run {{run_id.output}}.\n\nSTEP 1 — Delete summaries:\ndb_query database=\"runs\" sql=\"DELETE FROM event_summaries WHERE source_event_id IN (SELECT id FROM run_events WHERE run_id = '{{run_id.output}}')\" \n\nSTEP 2 — Delete events:\ndb_query database=\"runs\" sql=\"DELETE FROM run_events WHERE run_id = '{{run_id.output}}'\"\n\nOutput: \"Cleaned up run {{run_id.output}}\""
+      }
+    }
+  ],
+  "createdAt": "2026-04-30T00:00:00.000Z",
+  "updatedAt": "2026-04-30T00:00:00.000Z"
+}
