@@ -2,6 +2,7 @@
 	import { tick } from "svelte"
 	import { marked } from "marked"
 	import { sessionStore, type SessionRow } from "$lib/store/session"
+	import { parseSegments, type Segment } from "$lib/think-segments"
 
 	marked.setOptions({ breaks: true })
 
@@ -10,9 +11,12 @@
 		return marked.parse(text) as string
 	}
 
-	// Cache parsed segments by content — avoids re-parsing completed messages on every streaming chunk
+	// Cache parsed segments by content — only completed (non-streaming) messages
+	// are memoized, otherwise the cache grows O(N²) in characters as the streaming
+	// message produces a new key on every chunk.
 	const segmentCache = new Map<string, Segment[]>()
-	function getCachedSegments(content: string): Segment[] {
+	function getCachedSegments(content: string, isStreaming: boolean): Segment[] {
+		if (isStreaming) return parseSegments(content)
 		let segs = segmentCache.get(content)
 		if (!segs) {
 			segs = parseSegments(content)
@@ -42,33 +46,10 @@
 		content: string
 	}
 
-	type Segment = { type: "text" | "think"; text: string }
-
-	function parseSegments(raw: string): Segment[] {
-		const out: Segment[] = []
-		let rest = raw
-		while (rest.length > 0) {
-			const start = rest.indexOf("<think>")
-			if (start === -1) {
-				out.push({ type: "text", text: rest })
-				break
-			}
-			if (start > 0) out.push({ type: "text", text: rest.slice(0, start) })
-			rest = rest.slice(start + 7)
-			const end = rest.indexOf("</think>")
-			if (end === -1) {
-				out.push({ type: "think", text: rest })
-				break
-			}
-			out.push({ type: "think", text: rest.slice(0, end) })
-			rest = rest.slice(end + 8)
-		}
-		return out
-	}
-
 	let messages: Message[] = $state([])
 	let input = $state("")
 	let streaming = $state(false)
+	let streamingIdx = $state(-1)
 	let messagesEl: HTMLElement
 	let textareaEl: HTMLTextAreaElement
 	let abortController: AbortController | null = null
@@ -100,6 +81,7 @@
 		messages.push({ role: "assistant", content: "" })
 		const assistantIdx = messages.length - 1
 		streaming = true
+		streamingIdx = assistantIdx
 
 		// Persist user message
 		await sessionStore.appendMessage(sessionId, "user", text)
@@ -184,6 +166,7 @@
 		} finally {
 			abortController = null
 			streaming = false
+			streamingIdx = -1
 			await tick()
 			if (sessionId === activeId) {
 				textareaEl?.focus()
@@ -208,11 +191,11 @@
 		{#if messages.length === 0}
 			<p class="empty">No messages yet.</p>
 		{:else}
-			{#each messages as msg}
+			{#each messages as msg, i}
 				<div class="message {msg.role}">
 					<span class="role">{msg.role}</span>
 					<div class="content">
-						{#each getCachedSegments(msg.content) as seg}
+						{#each getCachedSegments(msg.content, i === streamingIdx) as seg}
 							<div class={seg.type}>{@html renderMarkdown(seg.text)}</div>
 						{/each}
 					</div>
