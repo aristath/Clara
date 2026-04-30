@@ -9,12 +9,12 @@ Crawl a documentation site starting from a root URL and save each page as a clea
 
 ## Where to save
 
-Default: `/home/aristath/assistant/data/raw/<topic>/`
+Default: `@/raw/<topic>/`
 
 Use a short, lowercase topic name derived from the site (e.g. `svelte`, `openai-api`). Create the directory first:
 
 ```
-run_shell command="mkdir -p /home/aristath/assistant/data/raw/<topic>"
+run_shell command="mkdir -p @/raw/<topic>"
 ```
 
 ## Step 1 — Discover pages
@@ -39,7 +39,7 @@ For each discovered URL:
 
 ```
 fetch_url url="<page-url>"
-write_file path="/home/aristath/assistant/data/raw/<topic>/<filename>.md" content="<fetched content>"
+write_file path="@/raw/<topic>/<filename>.md" content="<fetched content>"
 ```
 
 ## Step 3 — Handle failures
