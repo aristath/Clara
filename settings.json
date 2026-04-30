@@ -2,11 +2,12 @@
   "llmBaseUrl": "http://192.168.1.11:8080/v1",
   "llmApiKey": "local",
   "defaultModel": "qwen36-35b-a3b-q8",
+  "workspace": "~/.assistant",
   "postRunHook": { "workflowId": "post-run-retrospective" },
   "mcpServers": [
     {
       "name": "wiki",
-      "command": "/home/aristath/.npm-global/lib/node_modules/@tobilu/qmd/bin/qmd",
+      "command": "~/.npm-global/lib/node_modules/@tobilu/qmd/bin/qmd",
       "args": [
         "mcp"
       ]
@@ -21,7 +22,7 @@
       "env": {
         "OM_EMBED_KIND": "synthetic",
         "OM_TIER": "hybrid",
-        "OM_DB_PATH": "/home/aristath/.local/share/openmemory/openmemory.sqlite"
+        "OM_DB_PATH": "~/.local/share/openmemory/openmemory.sqlite"
       }
     },
     {
