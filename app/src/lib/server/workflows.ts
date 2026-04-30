@@ -5,6 +5,25 @@ import type { Workflow } from "$lib/types/workflow"
 import { validateWorkflow } from "./validation"
 import { OVERLAY_DIR, getCachedMergeFileLists, invalidateFileCache } from "./overlay"
 
+export function toSlug(name: string): string {
+	return (
+		name
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-+|-+$/g, "") || "workflow"
+	)
+}
+
+export function uniqueSlug(name: string, existingIds: Iterable<string>): string {
+	const taken = new Set(existingIds)
+	const base = toSlug(name)
+	if (!taken.has(base)) return base
+	for (let i = 2; ; i++) {
+		const candidate = `${base}-${i}`
+		if (!taken.has(candidate)) return candidate
+	}
+}
+
 const CORE_DATA_DIR = join(process.cwd(), "data", "workflows")
 const OVERLAY_DATA_DIR = join(OVERLAY_DIR, "workflows")
 
