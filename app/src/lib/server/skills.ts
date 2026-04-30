@@ -33,7 +33,7 @@ async function readSkillFromPath(fullPath: string): Promise<Skill | null> {
 	try {
 		const raw = await readFile(fullPath, "utf-8")
 		const parts = fullPath.split("/").filter(Boolean)
-		const skillName = parts.slice(0, -1).join("/")
+		const skillName = parts[parts.length - 2] ?? parts[parts.length - 1]
 		const { meta, body } = parseFrontmatter(raw)
 		return {
 			name: String(meta.name ?? skillName),
