@@ -1,0 +1,38 @@
+{
+  "id": "openmemory-dedup-store",
+  "name": "OpenMemory Dedup Store",
+  "schedule": null,
+  "enabled": false,
+  "steps": [
+    {
+      "type": "condition",
+      "id": "has-memory",
+      "label": "Memory Input Provided?",
+      "config": {
+        "question": "Is the following a non-empty, meaningful piece of text? Value: {{memory.output}}"
+      },
+      "yes": [
+        {
+          "type": "condition",
+          "id": "search",
+          "label": "Search for existing memory",
+          "config": {
+            "question": "Do we have this already stored in memory? `{{memory.output}}`"
+          },
+          "yes": [],
+          "no": [
+            {
+              "type": "prompt",
+              "id": "store",
+              "label": "Store Memory",
+              "config": {
+                "prompt": "Save the following to memory: {{memory.output}}"
+              }
+            }
+          ]
+        }
+      ],
+      "no": []
+    }
+  ]
+}
