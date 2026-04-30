@@ -1,6 +1,6 @@
 import cron from "node-cron"
 import type { Settings, MCPServerConfig } from "./settings"
-import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, UntilStepConfig, MagiStepConfig } from "$lib/types/workflow"
+import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, UntilStepConfig, MagiStepConfig, ShellStepConfig } from "$lib/types/workflow"
 
 const SLUG_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/
 
@@ -123,7 +123,16 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 		return { type: "magi", id, label, config }
 	}
 
-	throw new Error(`${context}.type must be "prompt", "condition", "loop", "until", or "magi"`)
+	if (type === "shell") {
+		const config: ShellStepConfig = {
+			command: asString(value.config.command ?? "", `${context}.config.command`),
+		}
+		if (typeof value.config.cwd === "string") config.cwd = value.config.cwd
+		if (typeof value.config.timeout === "number") config.timeout = Math.max(1, Math.floor(value.config.timeout))
+		return { type: "shell", id, label, config }
+	}
+
+	throw new Error(`${context}.type must be "prompt", "condition", "loop", "until", "magi", or "shell"`)
 }
 
 function validateFlowSteps(value: unknown, context: string): FlowStep[] {
