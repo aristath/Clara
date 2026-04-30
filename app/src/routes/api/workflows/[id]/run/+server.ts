@@ -5,11 +5,52 @@ import { executeWorkflow } from "$lib/server/executor"
 import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
 import { startRunLog } from "$lib/server/run-log"
+import type { Workflow } from "$lib/types/workflow"
 
 const SSE_HEADERS = {
 	"Content-Type": "text/event-stream",
 	"Cache-Control": "no-cache",
 	"X-Accel-Buffering": "no",
+}
+
+/**
+ * Pump executeWorkflow events through `write`, recording each into the
+ * run-registry. Resilient: if `write` throws (client disconnect) we keep
+ * iterating so the registry, log, and post-run hook still finalize.
+ *
+ * Returns the run's terminal status.
+ */
+export async function pumpRun(
+	id: string,
+	workflow: Workflow,
+	settings: Settings,
+	entry: { abort: AbortController },
+	logger: { runId: string; log: any; finish: (s: "done" | "error" | "cancelled") => void },
+	write: (line: string) => void,
+): Promise<"done" | "error" | "cancelled"> {
+	let status: "done" | "error" | "cancelled" = "done"
+	let writeFailed = false
+	const safeWrite = (line: string) => {
+		if (writeFailed) return
+		try { write(line) } catch { writeFailed = true }
+	}
+	try {
+		for await (const event of executeWorkflow(workflow, settings, entry.abort.signal, logger)) {
+			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
+			emitToRun(id, event)
+		}
+		status = entry.abort.signal.aborted ? "cancelled" : "done"
+		finishRun(id, "done")
+	} catch (err: any) {
+		status = "error"
+		const ev = { type: "error", error: err.message }
+		safeWrite(`data: ${JSON.stringify(ev)}\n\n`)
+		emitToRun(id, ev)
+		finishRun(id, "error")
+	} finally {
+		logger.finish(status)
+	}
+	return status
 }
 
 async function fireHook(hookWorkflowId: string, triggerRunId: string, settings: Settings) {
@@ -46,30 +87,12 @@ export async function POST({ params }: RequestEvent) {
 		async start(controller) {
 			const entry = startRun(id)
 			const logger = startRunLog(id, workflow!.name)
-			let status: "done" | "error" | "cancelled" = "done"
-			try {
-				for await (const event of executeWorkflow(workflow!, settings, entry.abort.signal, logger)) {
-					const line = `data: ${JSON.stringify(event)}\n\n`
-					controller.enqueue(encoder.encode(line))
-					emitToRun(id, event)
-				}
-				status = entry.abort.signal.aborted ? "cancelled" : "done"
-				finishRun(id, "done")
-			} catch (err: any) {
-				status = "error"
-				const ev = { type: "error", error: err.message }
-				const line = `data: ${JSON.stringify(ev)}\n\n`
-				controller.enqueue(encoder.encode(line))
-				emitToRun(id, ev)
-				finishRun(id, "error")
-			} finally {
-				logger.finish(status)
-				controller.close()
-				// Fire post-run hook if configured and not the hook itself
-				const hookId = settings.postRunHook?.workflowId
-				if (hookId && hookId !== id) {
-					setImmediate(() => fireHook(hookId, logger.runId, settings))
-				}
+			const write = (line: string) => controller.enqueue(encoder.encode(line))
+			await pumpRun(id, workflow!, settings, entry, logger, write)
+			try { controller.close() } catch { /* already closed */ }
+			const hookId = settings.postRunHook?.workflowId
+			if (hookId && hookId !== id) {
+				setImmediate(() => fireHook(hookId, logger.runId, settings))
 			}
 		},
 	})
