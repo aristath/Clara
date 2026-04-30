@@ -1,0 +1,121 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { ExecutionEvent } from '$lib/server/executor';
+
+const emitToRunMock = vi.hoisted(() => vi.fn());
+const finishRunMock = vi.hoisted(() => vi.fn());
+const executeWorkflowMock = vi.hoisted(() => vi.fn());
+
+vi.mock('$lib/server/run-registry', () => ({
+	startRun: vi.fn(),
+	emitToRun: emitToRunMock,
+	finishRun: finishRunMock,
+	getRun: vi.fn(() => undefined),
+	abortRun: vi.fn(),
+}));
+
+vi.mock('$lib/server/executor', () => ({
+	executeWorkflow: executeWorkflowMock,
+}));
+
+vi.mock('$lib/server/scheduler', () => ({
+	ensureWorkflowSchedulerStarted: vi.fn(async () => {}),
+}));
+
+vi.mock('$lib/server/workflows', () => ({
+	getWorkflow: vi.fn(),
+}));
+
+vi.mock('$lib/server/settings', () => ({
+	loadSettings: vi.fn(),
+}));
+
+vi.mock('$lib/server/run-log', () => ({
+	startRunLog: vi.fn(),
+}));
+
+const { pumpRun } = await import('./+server');
+
+const settings = {
+	llmBaseUrl: '',
+	llmApiKey: '',
+	defaultModel: 'm',
+	contextSize: 0,
+	mcpServers: [],
+};
+const workflow = { id: 'w', name: 'W', schedule: null, enabled: true, steps: [] };
+
+beforeEach(() => {
+	emitToRunMock.mockReset();
+	finishRunMock.mockReset();
+	executeWorkflowMock.mockReset();
+});
+
+async function* threeEvents(): AsyncGenerator<ExecutionEvent> {
+	yield { type: 'node:start', id: 'a', label: 'A' };
+	yield { type: 'node:complete', id: 'a', label: 'A', output: 'ok' };
+	yield { type: 'done' };
+}
+
+describe('pumpRun', () => {
+	it('continues iterating and emits all events when write throws on first call', async () => {
+		executeWorkflowMock.mockImplementation(threeEvents);
+		const logger = { runId: 'r1', log: vi.fn(), finish: vi.fn() };
+		const entry = { abort: { signal: { aborted: false } } as unknown as AbortController };
+		const write = vi.fn(() => {
+			throw new Error('client disconnected');
+		});
+		const status = await pumpRun(
+			'w',
+			workflow,
+			settings,
+			entry as { abort: AbortController },
+			logger,
+			write,
+		);
+		expect(status).toBe('done');
+		// emitToRun received all 3 events even though write blew up
+		expect(emitToRunMock).toHaveBeenCalledTimes(3);
+		// finishRun marks success in the registry
+		expect(finishRunMock).toHaveBeenCalledWith('w', 'done');
+		// logger.finish called exactly once
+		expect(logger.finish).toHaveBeenCalledTimes(1);
+		expect(logger.finish).toHaveBeenCalledWith('done');
+	});
+
+	it('emits events through write when write succeeds', async () => {
+		executeWorkflowMock.mockImplementation(threeEvents);
+		const logger = { runId: 'r1', log: vi.fn(), finish: vi.fn() };
+		const entry = { abort: { signal: { aborted: false } } as unknown as AbortController };
+		const lines: string[] = [];
+		await pumpRun(
+			'w',
+			workflow,
+			settings,
+			entry as { abort: AbortController },
+			logger,
+			(line) => lines.push(line),
+		);
+		expect(lines.length).toBe(3);
+		expect(lines.every((l) => l.startsWith('data: '))).toBe(true);
+	});
+
+	it('marks status error when executeWorkflow throws and still finalizes', async () => {
+		executeWorkflowMock.mockImplementation(async function* () {
+			yield { type: 'node:start', id: 'a', label: 'A' };
+			throw new Error('boom');
+		});
+		const logger = { runId: 'r1', log: vi.fn(), finish: vi.fn() };
+		const entry = { abort: { signal: { aborted: false } } as unknown as AbortController };
+		const status = await pumpRun(
+			'w',
+			workflow,
+			settings,
+			entry as { abort: AbortController },
+			logger,
+			() => {},
+		);
+		expect(status).toBe('error');
+		expect(finishRunMock).toHaveBeenCalledWith('w', 'error');
+		expect(logger.finish).toHaveBeenCalledWith('error');
+	});
+});
