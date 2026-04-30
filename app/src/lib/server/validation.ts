@@ -146,11 +146,9 @@ export function validateWorkflow(input: unknown): Workflow {
 	if (!SLUG_RE.test(id)) throw new Error(`Workflow id must be a kebab-case slug (got: "${id}")`)
 	return {
 		id,
-		name:      asString(input.name, "name"),
-		schedule:  validateSchedule(input.schedule),
-		enabled:   asBoolean(input.enabled ?? false, "enabled"),
-		steps:     validateFlowSteps(input.steps ?? [], "steps"),
-		createdAt: asString(input.createdAt, "createdAt"),
-		updatedAt: asString(input.updatedAt, "updatedAt"),
+		name:     asString(input.name, "name"),
+		schedule: validateSchedule(input.schedule),
+		enabled:  asBoolean(input.enabled ?? false, "enabled"),
+		steps:    validateFlowSteps(input.steps ?? [], "steps"),
 	}
 }

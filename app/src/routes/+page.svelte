@@ -33,7 +33,7 @@
 		const version = JSON.stringify({
 			settings: data.settings,
 			models: data.models,
-			workflows: data.workflows.map((workflow) => ({ id: workflow.id, updatedAt: workflow.updatedAt })),
+			workflows: data.workflows.map((w) => `${w.id}:${w.name}:${JSON.stringify(w.steps).length}`),
 			agents: data.agents,
 			databases: data.databases.map((db) => ({ id: db.id, updatedAt: db.updatedAt })),
 		})
