@@ -22,15 +22,12 @@ export async function POST({ request }: RequestEvent) {
 	await ensureWorkflowSchedulerStarted()
 	const body = await request.json()
 	const name: string = body.name ?? "Untitled workflow"
-	const now = new Date().toISOString()
 	const workflow: Workflow = validateWorkflow({
 		id: toSlug(name),
 		name,
 		schedule: null,
 		enabled: false,
 		steps: [],
-		createdAt: now,
-		updatedAt: now,
 	})
 	await saveWorkflow(workflow)
 	await syncWorkflowScheduler()

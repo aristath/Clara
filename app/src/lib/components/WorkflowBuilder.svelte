@@ -367,7 +367,7 @@
 	async function save(): Promise<boolean> {
 		saving = true; saveError = ''
 		try {
-			const updated: Workflow = { ...workflow, name, schedule: schedule.trim() || null, enabled, steps, updatedAt: new Date().toISOString() }
+			const updated: Workflow = { ...workflow, name, schedule: schedule.trim() || null, enabled, steps }
 			const res = await fetch(`/api/workflows/${workflow.id}`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },

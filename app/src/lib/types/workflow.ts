@@ -38,6 +38,4 @@ export interface Workflow {
 	schedule: string | null
 	enabled: boolean
 	steps: FlowStep[]
-	createdAt: string
-	updatedAt: string
 }

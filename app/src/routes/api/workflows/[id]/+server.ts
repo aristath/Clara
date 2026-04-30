@@ -17,13 +17,7 @@ export async function PUT({ params, request }: RequestEvent) {
 	const existing = await getWorkflow(id)
 	if (!existing) error(404, "Not found")
 	const body = await request.json()
-	const updated = validateWorkflow({
-		...existing,
-		...body,
-		id,
-		createdAt: existing!.createdAt,
-		updatedAt: new Date().toISOString(),
-	})
+	const updated = validateWorkflow({ ...existing, ...body, id })
 	await saveWorkflow(updated)
 	await syncWorkflowScheduler()
 	return json(updated)
