@@ -118,6 +118,13 @@ async function* streamWithTools(
 		}
 
 		const callList = Object.values(toolCalls)
+		if (callList.length === 0 && content.includes("<tool_call>")) {
+			const xmlCalls = extractXmlToolCalls(content)
+			if (xmlCalls.length > 0) {
+				content = content.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, "").trim()
+				callList.push(...xmlCalls)
+			}
+		}
 		if (callList.length === 0) {
 			yield { kind: "done", result: content }
 			return
@@ -194,6 +201,18 @@ async function* yieldTokens(
 	}
 	yield tok(`\n${HR}\n`)
 	return result
+}
+
+// ── XML tool call extraction ──────────────────────────────────────────────
+
+function extractXmlToolCalls(content: string): Array<{ id: string; name: string; arguments: string }> {
+	const results: Array<{ id: string; name: string; arguments: string }> = []
+	const pattern = /<tool_call>\s*<function=([\w-]+)>([\s\S]*?)(?:<\/function>\s*)?<\/tool_call>/gi
+	let match
+	while ((match = pattern.exec(content)) !== null) {
+		results.push({ id: `xml-${Date.now()}-${results.length}`, name: match[1], arguments: match[2].trim() })
+	}
+	return results
 }
 
 // ── JSON output repair ────────────────────────────────────────────────────
@@ -313,6 +332,7 @@ async function* executeSteps(
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				let output = r.value
+				if (!output.trim()) throw new Error("Step produced no output")
 				if (step.config.outputType === "json") output = repairJson(output)
 				outputs.set(step.id, output)
 				lastOutput = output
@@ -359,6 +379,7 @@ async function* executeSteps(
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				let output = r.value
+				if (!output.trim()) throw new Error("Step produced no output")
 				if (step.config.outputType === "json") output = repairJson(output)
 				outputs.set(step.id, output)
 				lastOutput = output
