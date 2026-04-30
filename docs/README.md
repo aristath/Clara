@@ -1,0 +1,115 @@
+# Assistant — Documentation
+
+A personal AI assistant platform with workflow automation, session-based chat, and extensible tooling.
+
+## Quick Links
+
+- **[Configuration](configuration.md)** — Settings, `.env`, overlay system, MCP server setup
+- **[Workflow Engine](workflows.md)** — Step types, loops, conditions, template substitution
+- **[Chat System](chat.md)** — Sessions, streaming, tool calls, context compaction
+- **[Tools](tools.md)** — Built-in tools, MCP integration, tool contexts
+- **[Agents](agents.md)** — Agent system, frontmatter format, skills integration
+- **[Skills](skills.md)** — Skill format, loading, usage
+- **[Scheduler](scheduler.md)** — Cron scheduling, post-run hooks
+- **[Run Logging](run-logging.md)** — Run logs, debugging
+- **[API Reference](api.md)** — All API endpoints
+
+## Architecture at a Glance
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                     Frontend (Svelte 5)                  │
+│  Chat UI · Workflow Builder · Settings UI · Session List │
+└──────────────────────┬──────────────────────────────────┘
+                       │ HTTP / SSE
+┌──────────────────────▼──────────────────────────────────┐
+│              SvelteKit API Routes                         │
+│  /api/chat      /api/sessions/*    /api/workflows/*       │
+│  /api/agents    /api/settings      /api/skills           │
+└────┬──────────────┬──────────────────┬───────────────────┘
+     │              │                  │
+┌────▼────┐  ┌──────▼──────┐  ┌───────▼────────┐
+│  Chat   │  │  Workflow   │  │  Agent/Skill   │
+│  Engine │  │  Executor   │  │  Resolver      │
+│         │  │             │  │                │
+│ Streaming│  │ Step graph  │  │ Frontmatter    │
+│ LLM loop │  │ Loops,      │  │ Skill loading  │
+│ Tool exec│  │ Conditions  │  │                │
+│ MCP call │  │ Shell exec  │  │                │
+└────┬────┘  └──────┬──────┘  └────────────────┘
+     │              │
+     │         ┌────▼──────────┐
+     │         │  Scheduler    │
+     │         │  node-cron    │
+     │         │  Post-run     │
+     │         │  Hooks        │
+     │         └───────────────┘
+     │
+┌────▼────────────────────────────────────────────────────┐
+│              LLM (OpenAI-compatible API)                  │
+│  http://localhost:8080/v1  (or configured URL)           │
+└─────────────────────────────────────────────────────────┘
+     │              │              │
+┌────▼────┐  ┌──────▼──────┐  ┌──▼──────────────┐
+│ SQLite  │  │  MCP Servers │  │  Filesystem     │
+│ Sessions│  │  (stdio)     │  │  /data, ~/.assistant/
+└─────────┘  └──────────────┘  └─────────────────┘
+```
+
+## Key Concepts
+
+**Workflows** — JSON-defined step graphs that orchestrate LLM calls, shell commands, loops, and conditions. Each step outputs text that downstream steps can reference via template substitution (`{{stepId.output}}`).
+
+**Chat** — Session-based conversations with streaming LLM responses, automatic tool-call loops, and context compaction. Supports agent selection for custom system prompts.
+
+**Tools** — The LLM can call built-in tools (file I/O, shell, URL fetching) and MCP tools (external servers for search, memory, database queries). Tools are injected as OpenAI function definitions.
+
+**Agents** — Markdown files with frontmatter that define a system prompt, temperature, and associated skills. Selecting an agent changes the system prompt and available capabilities.
+
+**Skills** — Markdown files (in `skills/<name>/SKILL.md`) that provide specialized instructions. The LLM can load them on-demand via the `use_skill` tool.
+
+**Overlay** — User customization layer at `~/.assistant/`. Settings deep-merge; agents, skills, workflows, and databases use file-list merging with overlay-wins semantics.
+
+**Scheduler** — Cron-based workflow execution. Each enabled workflow with a `schedule` field gets a cron task. Runs are logged to `~/.assistant/run-logs/` and can trigger post-run hooks.
+
+## Tech Stack
+
+- **Frontend:** Svelte 5 (SSR disabled, client-only)
+- **Runtime:** SvelteKit (Node adapter)
+- **Database:** SQLite via `better-sqlite3` (sessions only)
+- **LLM:** OpenAI SDK with custom base URL (OpenAI-compatible API)
+- **Tools:** MCP SDK (stdio transport)
+- **Scheduling:** node-cron
+- **Workflow storage:** Flat JSON files
+
+## Directory Structure
+
+```
+assistant/
+├── app/                      # SvelteKit application (frontend)
+│   ├── src/
+│   │   ├── lib/              # Shared libraries
+│   │   │   ├── components/   # Svelte components
+│   │   │   ├── server/       # Server-side modules
+│   │   │   ├── store/        # Svelte stores
+│   │   │   └── types/        # TypeScript types
+│   │   └── routes/           # API routes + pages
+│   │       └── api/          # REST endpoints
+│   └── data/                 # Core workflow definitions
+├── agents/                   # Agent markdown files (frontmatter)
+├── skills/                   # Skill markdown files
+├── wiki/                     # Wiki data (consumed by MCP)
+├── raw/                      # Raw data files
+├── settings.json             # Default settings
+├── .env                      # Environment variables
+└── docs/                     # This documentation
+```
+
+## Getting Started
+
+1. Install dependencies: `npm install`
+2. Configure your LLM endpoint in `settings.json` or `~/.assistant/settings.json`
+3. Start the dev server: `npm run dev`
+4. Open `http://localhost:5173`
+
+The app requires an OpenAI-compatible API endpoint (e.g., Ollama, vLLM, llama.cpp). See [Configuration](configuration.md) for details.

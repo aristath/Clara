@@ -1,0 +1,47 @@
+import { homedir } from "node:os"
+import { join } from "node:path"
+
+/**
+ * The user's data root. By default `~/.assistant` — which is also where
+ * the overlay system writes user-customised agents/skills/workflows. Skills
+ * and workflows refer to paths under it via the `@/` prefix, expanded by
+ * the helpers in this module before tool execution.
+ */
+export const WORKSPACE_DIR = join(homedir(), ".assistant")
+
+const HOME_DIR = homedir()
+
+/**
+ * Expand `@/foo` to `{workspace}/foo` and `~/foo` to `{homedir}/foo`.
+ * Substitution is global per string — `find @/raw -name '*.md'` works
+ * inside a shell command, not just at the start of a path arg.
+ */
+export function expandPath(s: string, workspace: string = WORKSPACE_DIR): string {
+	return s
+		.replace(/@\//g, `${workspace}/`)
+		.replace(/~\//g, `${HOME_DIR}/`)
+}
+
+/**
+ * Recursively apply `expandPath` to every string inside a value. Walks
+ * arrays and plain objects; leaves other types untouched. Used to pre-
+ * process tool-call arguments so any string field — `path`, `cwd`,
+ * `command`, MCP-server-specific params — picks up the substitution
+ * without per-tool schema knowledge.
+ */
+export function expandPaths<T>(value: T, workspace: string = WORKSPACE_DIR): T {
+	if (typeof value === "string") {
+		return expandPath(value, workspace) as T
+	}
+	if (Array.isArray(value)) {
+		return value.map((v) => expandPaths(v, workspace)) as T
+	}
+	if (value !== null && typeof value === "object") {
+		const out: Record<string, unknown> = {}
+		for (const [k, v] of Object.entries(value)) {
+			out[k] = expandPaths(v, workspace)
+		}
+		return out as T
+	}
+	return value
+}
