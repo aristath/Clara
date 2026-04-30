@@ -37,9 +37,19 @@ export function parseFrontmatter(raw: string): { meta: Record<string, any>; body
 		if (val === "") {
 			meta[key] = []
 			listKey = key
+		} else if (
+			(val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+			(val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+		) {
+			// Quoted strings preserve their literal content
+			meta[key] = val.slice(1, -1)
+		} else if (val === "true" || val === "false") {
+			meta[key] = val === "true"
+		} else if (/^-?\d+(\.\d+)?$/.test(val)) {
+			// Only coerce strict numeric literals, not anything Number() happens to accept
+			meta[key] = Number(val)
 		} else {
-			const num = Number(val)
-			meta[key] = Number.isNaN(num) ? val : num
+			meta[key] = val
 		}
 	}
 
