@@ -7,7 +7,7 @@ import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type Agen
 import { isToolCacheable } from "./executor-tool-cache"
 import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
 import { runShell } from "./shell"
-import { expandPath, expandPaths, WORKSPACE_DIR } from "./workspace"
+import { expandPath, expandPaths, expandSettings, WORKSPACE_DIR } from "./workspace"
 import { resolveAgent } from "./agents"
 import { getWorkflowByName } from "./workflows"
 import { jsonrepair } from "jsonrepair"
@@ -549,10 +549,11 @@ export async function* executeWorkflow(
 	logger?: RunLogger,
 	initialOutputs?: Record<string, string>,
 ): AsyncGenerator<ExecutionEvent> {
-	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
-	const model = settings.defaultModel
-	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
-	const workspace = settings.workspace || WORKSPACE_DIR
+	const resolved = expandSettings(settings)
+	const client = createLLMClient(resolved.llmBaseUrl, resolved.llmApiKey)
+	const model = resolved.defaultModel
+	const mcpHandles = await getOrCreatePool(resolved.mcpServers ?? [])
+	const workspace = resolved.workspace || WORKSPACE_DIR
 
 	const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
 	const gen = executeSteps(workflow.steps, outputs, undefined, client, model, mcpHandles, signal, "", logger?.log, workspace)

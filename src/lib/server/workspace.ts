@@ -1,5 +1,6 @@
 import { homedir } from "node:os"
 import { join } from "node:path"
+import type { Settings } from "./settings"
 
 /**
  * The user's data root. By default `~/.assistant` — which is also where
@@ -44,4 +45,21 @@ export function expandPaths<T>(value: T, workspace: string = WORKSPACE_DIR): T {
 		return out as T
 	}
 	return value
+}
+
+/**
+ * Expand `@/` and `~/` in a Settings object so the runtime sees absolute
+ * paths even when settings.json contains shorthand. Use-time only — the
+ * persisted settings.json keeps the user's literal `@/foo` so re-saving
+ * through the UI doesn't bake in machine-specific absolute paths.
+ *
+ * The `workspace` field itself only honours `~/` (an `@/` here would be
+ * self-referential). Once that's resolved, every other string field gets
+ * full `@/` + `~/` substitution against it.
+ */
+export function expandSettings(settings: Settings): Settings {
+	const rawWorkspace = settings.workspace || WORKSPACE_DIR
+	const workspace = rawWorkspace.replace(/~\//g, `${HOME_DIR}/`)
+	const rest = expandPaths(settings, workspace)
+	return { ...rest, workspace }
 }
