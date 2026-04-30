@@ -33,7 +33,7 @@ vi.mock('$lib/server/run-log', () => ({
 	startRunLog: vi.fn(),
 }));
 
-const { pumpRun } = await import('./+server');
+const { _pumpRun } = await import('./+server');
 
 const settings = {
 	llmBaseUrl: '',
@@ -57,7 +57,7 @@ async function* threeEvents(): AsyncGenerator<ExecutionEvent> {
 	yield { type: 'done' };
 }
 
-describe('pumpRun', () => {
+describe('_pumpRun', () => {
 	it('continues iterating and emits all events when write throws on first call', async () => {
 		executeWorkflowMock.mockImplementation(threeEvents);
 		const logger = { runId: 'r1', log: vi.fn(), finish: vi.fn() };
@@ -65,7 +65,7 @@ describe('pumpRun', () => {
 		const write = vi.fn(() => {
 			throw new Error('client disconnected');
 		});
-		const status = await pumpRun(
+		const status = await _pumpRun(
 			'w',
 			workflow,
 			settings,
@@ -88,7 +88,7 @@ describe('pumpRun', () => {
 		const logger = { runId: 'r1', log: vi.fn(), finish: vi.fn() };
 		const entry = { abort: { signal: { aborted: false } } as unknown as AbortController };
 		const lines: string[] = [];
-		await pumpRun(
+		await _pumpRun(
 			'w',
 			workflow,
 			settings,
@@ -107,7 +107,7 @@ describe('pumpRun', () => {
 		});
 		const logger = { runId: 'r1', log: vi.fn(), finish: vi.fn() };
 		const entry = { abort: { signal: { aborted: false } } as unknown as AbortController };
-		const status = await pumpRun(
+		const status = await _pumpRun(
 			'w',
 			workflow,
 			settings,

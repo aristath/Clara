@@ -21,7 +21,7 @@ const SSE_HEADERS = {
  *
  * Returns the run's terminal status.
  */
-export async function pumpRun(
+export async function _pumpRun(
 	id: string,
 	workflow: Workflow,
 	settings: Settings,
@@ -73,7 +73,7 @@ export async function POST({ params }: RequestEvent) {
 			const entry = startRun(id)
 			const logger = startRunLog(id, workflow!.name)
 			const write = (line: string) => controller.enqueue(encoder.encode(line))
-			await pumpRun(id, workflow!, settings, entry, logger, write)
+			await _pumpRun(id, workflow!, settings, entry, logger, write)
 			try { controller.close() } catch { /* already closed */ }
 			const hookId = settings.postRunHook?.workflowId
 			if (hookId && hookId !== id) {
