@@ -108,6 +108,10 @@ export async function GET({ params }: RequestEvent) {
 		start(controller) {
 			// Replay all events accumulated so far, and check if run already ended.
 			let isDone = false
+			if (entry.dropped > 0) {
+				const ev = { type: "registry:truncated", dropped: entry.dropped }
+				try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`)) } catch {}
+			}
 			for (const line of entry.events) {
 				try { controller.enqueue(encoder.encode(line)) } catch {}
 				try {
