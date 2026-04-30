@@ -4,6 +4,7 @@ import { createLLMClient } from "./llm"
 import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTool, type MCPClientHandle } from "./mcp"
 import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts } from "./tools"
 import { isToolCacheable } from "./executor-tool-cache"
+import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
 import { resolveAgent } from "./agents"
 import { getDatabase, buildSchemaContext } from "./databases"
 import { getWorkflowByName } from "./workflows"
@@ -126,7 +127,7 @@ async function* streamWithTools(
 		if (callList.length === 0 && content.includes("<tool_call>")) {
 			const xmlCalls = extractXmlToolCalls(content)
 			if (xmlCalls.length > 0) {
-				content = content.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, "").trim()
+				content = stripXmlToolCalls(content)
 				callList.push(...xmlCalls)
 			}
 		}
@@ -213,17 +214,6 @@ async function* yieldTokens(
 	return result
 }
 
-// ── XML tool call extraction ──────────────────────────────────────────────
-
-function extractXmlToolCalls(content: string): Array<{ id: string; name: string; arguments: string }> {
-	const results: Array<{ id: string; name: string; arguments: string }> = []
-	const pattern = /<tool_call>\s*<function=([\w-]+)>([\s\S]*?)(?:<\/function>\s*)?<\/tool_call>/gi
-	let match
-	while ((match = pattern.exec(content)) !== null) {
-		results.push({ id: `xml-${Date.now()}-${results.length}`, name: match[1], arguments: match[2].trim() })
-	}
-	return results
-}
 
 // ── JSON output repair ────────────────────────────────────────────────────
 
