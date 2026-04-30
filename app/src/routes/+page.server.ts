@@ -7,9 +7,9 @@ import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
 
 export async function load() {
 	await ensureWorkflowSchedulerStarted()
-	const [settings, health, workflows, agents, databases] = await Promise.all([
-		loadSettings(),
-		checkLLMHealth(),
+	const settings = await loadSettings()
+	const [health, workflows, agents, databases] = await Promise.all([
+		checkLLMHealth(settings.llmBaseUrl, settings.llmApiKey),
 		listWorkflows(),
 		listAgents(),
 		listDatabases(),
