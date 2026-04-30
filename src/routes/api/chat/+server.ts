@@ -8,7 +8,7 @@ import { resolveAgent } from "$lib/server/agents"
 import { listSkills } from "$lib/server/skills"
 import { extractXmlToolCalls, stripXmlToolCalls } from "$lib/server/xml-tool-calls"
 import { ThinkTagWrapper } from "$lib/server/think-wrapper"
-import { expandPaths, WORKSPACE_DIR } from "$lib/server/workspace"
+import { expandPaths, expandSettings, WORKSPACE_DIR } from "$lib/server/workspace"
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
@@ -59,7 +59,7 @@ async function compactConversation(
 export async function POST({ request }: RequestEvent) {
 	const { messages, agentId }: { messages: OpenAI.Chat.ChatCompletionMessageParam[]; agentId?: string } = await request.json()
 
-	const settings = await loadSettings()
+	const settings = expandSettings(await loadSettings())
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
 
 	const agent = agentId ? await resolveAgent(agentId) : null

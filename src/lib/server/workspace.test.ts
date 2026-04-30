@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { homedir } from 'node:os';
-import { expandPath, expandPaths, WORKSPACE_DIR } from './workspace';
+import { expandPath, expandPaths, expandSettings, WORKSPACE_DIR } from './workspace';
+import type { Settings } from './settings';
 
 const WS = '/tmp/ws';
 const HOME = homedir();
@@ -84,5 +85,75 @@ describe('expandPaths', () => {
 describe('WORKSPACE_DIR', () => {
 	it('points at ~/.assistant by default', () => {
 		expect(WORKSPACE_DIR).toBe(`${HOME}/.assistant`);
+	});
+});
+
+describe('expandSettings', () => {
+	const base: Settings = {
+		llmBaseUrl: 'http://localhost:8080/v1',
+		llmApiKey: 'local',
+		defaultModel: 'qwen',
+		contextSize: 0,
+		mcpServers: [],
+		workspace: WORKSPACE_DIR,
+	};
+
+	it('resolves ~/ in the workspace field', () => {
+		const out = expandSettings({ ...base, workspace: '~/my-data' });
+		expect(out.workspace).toBe(`${HOME}/my-data`);
+	});
+
+	it('expands @/ in mcpServers args using the resolved workspace', () => {
+		const out = expandSettings({
+			...base,
+			workspace: '~/my-data',
+			mcpServers: [{ name: 'fs', command: 'npx', args: ['-y', 'fs-mcp', '@/raw'] }],
+		});
+		expect(out.mcpServers[0].args).toEqual(['-y', 'fs-mcp', `${HOME}/my-data/raw`]);
+	});
+
+	it('expands ~/ in mcpServers env values', () => {
+		const out = expandSettings({
+			...base,
+			mcpServers: [
+				{
+					name: 'om',
+					command: 'npx',
+					args: [],
+					env: { OM_DB_PATH: '~/openmemory.db' },
+				},
+			],
+		});
+		expect(out.mcpServers[0].env?.OM_DB_PATH).toBe(`${HOME}/openmemory.db`);
+	});
+
+	it('expands @/ in mcpServers command', () => {
+		const out = expandSettings({
+			...base,
+			workspace: '/data/ws',
+			mcpServers: [{ name: 'custom', command: '@/bin/run', args: [] }],
+		});
+		expect(out.mcpServers[0].command).toBe('/data/ws/bin/run');
+	});
+
+	it('passes through settings without any @/ or ~/ tokens unchanged', () => {
+		const out = expandSettings(base);
+		expect(out).toEqual(base);
+	});
+
+	it('does not mutate the input', () => {
+		const input: Settings = {
+			...base,
+			workspace: '~/ws',
+			mcpServers: [{ name: 'a', command: '~/bin/a', args: ['@/x'] }],
+		};
+		const snapshot = JSON.parse(JSON.stringify(input));
+		expandSettings(input);
+		expect(input).toEqual(snapshot);
+	});
+
+	it('falls back to WORKSPACE_DIR when workspace is empty', () => {
+		const out = expandSettings({ ...base, workspace: '' });
+		expect(out.workspace).toBe(WORKSPACE_DIR);
 	});
 });
