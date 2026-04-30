@@ -20,6 +20,7 @@ export interface Settings {
 	defaultModel: string
 	mcpServers: MCPServerConfig[]
 	contextSize: number  // tokens; 0 = compaction disabled
+	postRunHook?: { workflowId: string }
 }
 
 const defaults: Settings = {

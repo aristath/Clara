@@ -6,6 +6,7 @@ import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type Agen
 import { resolveAgent } from "./agents"
 import { getDatabase, buildSchemaContext } from "./databases"
 import { jsonrepair } from "jsonrepair"
+import type { RunLogger, StepLogFn } from "./run-log"
 import type OpenAI from "openai"
 
 export type ExecutionEvent =
@@ -78,7 +79,7 @@ async function* streamWithTools(
 	model: string,
 	userContent: string,
 	mcpHandles: MCPClientHandle[],
-	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext }
+	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext; logFn?: StepLogFn }
 ): AsyncGenerator<LLMChunk> {
 	const allTools = [...getBuiltinToolDefinitions(opts?.toolCtx), ...toOpenAITools(mcpHandles)]
 	const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
@@ -128,6 +129,7 @@ async function* streamWithTools(
 			}
 		}
 		if (callList.length === 0) {
+			opts?.logFn?.("llm_response", undefined, content)
 			yield { kind: "done", result: content }
 			return
 		}
@@ -149,6 +151,7 @@ async function* streamWithTools(
 				? `[raw — JSON parse failed: ${argParseError}]\n${tc.arguments}`
 				: JSON.stringify(args, null, 2)
 			yield { kind: "tool-call", name: tc.name, args: rawArgs }
+			opts?.logFn?.("tool_call", tc.name, rawArgs)
 			const cacheKey = `${tc.name}\0${tc.arguments}`
 			let toolResult: string
 			const cached = toolResultCache.get(cacheKey)
@@ -164,6 +167,7 @@ async function* streamWithTools(
 				toolResultCache.set(cacheKey, toolResult)
 				yield { kind: "tool-result", name: tc.name, result: toolResult }
 			}
+			opts?.logFn?.("tool_result", tc.name, toolResult)
 			messages.push({ role: "tool", tool_call_id: tc.id, content: toolResult })
 		}
 	}
@@ -178,7 +182,7 @@ async function* yieldTokens(
 	model: string,
 	prompt: string,
 	mcpHandles: MCPClientHandle[],
-	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext }
+	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext; logFn?: StepLogFn }
 ): AsyncGenerator<ExecutionEvent, string> {
 	const tok = (text: string) => ({ type: "node:token" as const, id, text })
 
@@ -186,6 +190,7 @@ async function* yieldTokens(
 		yield tok(`${HR}\n[SYSTEM]\n${opts.systemPrompt}\n`)
 	}
 	yield tok(`${HR}\n[PROMPT]\n${prompt}\n${HR}\n[RESPONSE]\n`)
+	opts?.logFn?.("user_prompt", undefined, prompt)
 
 	let result = ""
 	let turn = 0
@@ -283,6 +288,8 @@ async function* executeSteps(
 	model: string,
 	mcpHandles: MCPClientHandle[],
 	signal?: AbortSignal,
+	loopPath = "",
+	logFn?: RunLogger["log"],
 ): AsyncGenerator<ExecutionEvent, string> {
 	let lastOutput = ""
 
@@ -319,6 +326,10 @@ async function* executeSteps(
 		if (signal?.aborted) return lastOutput
 
 		yield { type: "node:start", id: step.id, label: step.label }
+		logFn?.({ eventType: "step_start", stepId: step.id, stepLabel: step.label, loopPath })
+
+		const stepLogFn: StepLogFn = (eventType, toolName, content) =>
+			logFn?.({ eventType, stepId: step.id, stepLabel: step.label, loopPath, toolName, content })
 
 		try {
 			if (step.type === "prompt") {
@@ -330,7 +341,7 @@ async function* executeSteps(
 					systemPrompt = buildSchemaContext(defs as NonNullable<typeof defs[number]>[])
 				}
 				const content = substitute(step.config.prompt, outputs, item)
-				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { systemPrompt, signal, toolCtx })
+				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { systemPrompt, signal, toolCtx, logFn: stepLogFn })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				let output = r.value
@@ -338,6 +349,7 @@ async function* executeSteps(
 				if (step.config.outputType === "json") output = repairJson(output)
 				outputs.set(step.id, output)
 				lastOutput = output
+				logFn?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield { type: "node:complete", id: step.id, label: step.label, output }
 
 			} else if (step.type === "condition") {
@@ -345,17 +357,18 @@ async function* executeSteps(
 				const prompt = lastOutput
 					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 					: `Answer with a single word, yes or no: ${q}`
-				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal, toolCtx: { agentRunner } })
+				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal, toolCtx: { agentRunner }, logFn: stepLogFn })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				const branch = parseYesNoAnswer(r.value)
 				const answer = branch === "true" ? "yes" : "no"
 				outputs.set(step.id, answer)
 				lastOutput = answer
+				logFn?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: answer })
 				yield { type: "node:complete", id: step.id, label: step.label, output: answer }
 
 				const branchSteps = branch === "true" ? step.yes : step.no
-				const branchGen = executeSteps(branchSteps, outputs, item, client, model, mcpHandles, signal)
+				const branchGen = executeSteps(branchSteps, outputs, item, client, model, mcpHandles, signal, loopPath, logFn)
 				let br = await branchGen.next()
 				while (!br.done) { yield br.value; br = await branchGen.next() }
 				if (br.value) lastOutput = br.value
@@ -377,6 +390,7 @@ async function* executeSteps(
 					temperature: agent.temperature,
 					signal,
 					toolCtx,
+					logFn: stepLogFn,
 				})
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
@@ -385,6 +399,7 @@ async function* executeSteps(
 				if (step.config.outputType === "json") output = repairJson(output)
 				outputs.set(step.id, output)
 				lastOutput = output
+				logFn?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield { type: "magi:output", id: step.id, label: step.label, output }
 				yield { type: "node:complete", id: step.id, label: step.label, output }
 
@@ -398,10 +413,11 @@ async function* executeSteps(
 
 				if (concurrency === 1) {
 					iterationOutputs = []
-					for (const loopItem of items) {
+					for (let idx = 0; idx < items.length; idx++) {
 						if (signal?.aborted) break
+						const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 						const iterOutputs = new Map(outputs)
-						const gen = executeSteps(loopStep.body, iterOutputs, loopItem, client, model, mcpHandles, signal)
+						const gen = executeSteps(loopStep.body, iterOutputs, items[idx], client, model, mcpHandles, signal, iterPath, logFn)
 						let r = await gen.next()
 						while (!r.done) { yield r.value; r = await gen.next() }
 						iterationOutputs.push(r.value)
@@ -411,7 +427,10 @@ async function* executeSteps(
 					const parallelGen = runParallelLoop(
 						items,
 						concurrency,
-						(loopItem) => executeSteps(loopStep.body, new Map(snapshotOutputs), loopItem, client, model, mcpHandles, signal),
+						(loopItem, idx) => {
+							const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
+							return executeSteps(loopStep.body, new Map(snapshotOutputs), loopItem, client, model, mcpHandles, signal, iterPath, logFn)
+						},
 						signal,
 					)
 					let r = await parallelGen.next()
@@ -432,6 +451,7 @@ async function* executeSteps(
 
 		} catch (err: any) {
 			if (signal?.aborted) return lastOutput
+			logFn?.({ eventType: "step_error", stepId: step.id, stepLabel: step.label, loopPath, content: err.message })
 			yield { type: "node:error", id: step.id, label: step.label, error: err.message }
 			return lastOutput
 		}
@@ -446,6 +466,7 @@ export async function* executeWorkflow(
 	workflow: Workflow,
 	settings: Settings,
 	signal?: AbortSignal,
+	logger?: RunLogger,
 ): AsyncGenerator<ExecutionEvent> {
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const model = settings.defaultModel
@@ -453,7 +474,7 @@ export async function* executeWorkflow(
 
 	try {
 		const outputs = new Map<string, string>()
-		const gen = executeSteps(workflow.steps, outputs, undefined, client, model, mcpHandles, signal)
+		const gen = executeSteps(workflow.steps, outputs, undefined, client, model, mcpHandles, signal, "", logger?.log)
 		let r = await gen.next()
 		while (!r.done) { yield r.value; r = await gen.next() }
 		yield { type: "done" }
