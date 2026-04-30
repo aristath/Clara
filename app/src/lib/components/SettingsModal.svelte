@@ -18,6 +18,7 @@
 	let defaultModel = $state("")
 	let contextSize = $state(0)
 	let mcpServers = $state<MCPServerConfig[]>([])
+	let postRunHook = $state<{ workflowId: string } | undefined>(undefined)
 	let saving = $state(false)
 	let error = $state("")
 
@@ -34,6 +35,7 @@
 			defaultModel = initial.defaultModel
 			contextSize = initial.contextSize ?? 0
 			mcpServers = initial.mcpServers ? [...initial.mcpServers.map((s) => ({ ...s }))] : []
+			postRunHook = initial.postRunHook ? { ...initial.postRunHook } : undefined
 			error = ""
 			newName = ""
 			newCommand = ""
@@ -74,6 +76,7 @@
 		error = ""
 		try {
 			const body: Settings = { llmBaseUrl, llmApiKey, defaultModel, contextSize, mcpServers }
+			if (postRunHook) body.postRunHook = postRunHook
 			const res = await fetch("/api/settings", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },

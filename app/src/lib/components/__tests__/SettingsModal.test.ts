@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, fireEvent } from '@testing-library/svelte';
+import SettingsModal from '../SettingsModal.svelte';
+import type { Settings } from '$lib/server/settings';
+
+describe('SettingsModal — postRunHook round-trip', () => {
+	let fetchMock: ReturnType<typeof vi.fn>;
+
+	beforeEach(() => {
+		fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+		vi.stubGlobal('fetch', fetchMock);
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('includes postRunHook in the saved body when present in initial settings', async () => {
+		const initial: Settings = {
+			llmBaseUrl: 'http://localhost:8080/v1',
+			llmApiKey: 'local',
+			defaultModel: 'qwen',
+			contextSize: 0,
+			mcpServers: [],
+			postRunHook: { workflowId: 'post-run-retrospective' }
+		};
+
+		const onsave = vi.fn();
+		const { getByText } = render(SettingsModal, {
+			props: { open: true, models: ['qwen'], settings: initial, onsave }
+		});
+
+		await fireEvent.click(getByText('Save'));
+		// Allow the async save handler to flush its fetch
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [, init] = fetchMock.mock.calls[0];
+		const body = JSON.parse(init.body as string);
+		expect(body.postRunHook).toEqual({ workflowId: 'post-run-retrospective' });
+	});
+
+	it('omits postRunHook from the body when not in initial settings', async () => {
+		const initial: Settings = {
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			contextSize: 0,
+			mcpServers: []
+		};
+
+		const onsave = vi.fn();
+		const { getByText } = render(SettingsModal, {
+			props: { open: true, models: [], settings: initial, onsave }
+		});
+
+		await fireEvent.click(getByText('Save'));
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [, init] = fetchMock.mock.calls[0];
+		const body = JSON.parse(init.body as string);
+		expect(body.postRunHook).toBeUndefined();
+	});
+});
