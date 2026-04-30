@@ -225,6 +225,10 @@ function repairJson(raw: string): string {
 	return repaired
 }
 
+export function formatLoopSummary(count: number): string {
+	return `Completed ${count} iteration${count !== 1 ? "s" : ""}`
+}
+
 // ── Parallel loop worker pool ─────────────────────────────────────────────
 
 async function* runParallelLoop(
@@ -495,15 +499,23 @@ async function* executeSteps(
 					iterationOutputs = r.value
 				}
 
-				const loopOutput = iterationOutputs.join("\n\n---\n\n")
-				outputs.set(loopStep.id, loopOutput)
-				lastOutput = loopOutput
+				// Storing the joined per-iteration output as `outputs.get(loopId)`
+				// blew up the context for downstream `{{loopId.output}}` references
+				// when loops processed many items. Iterations should already be
+				// captured by their own steps (via memory tools, etc.). Store a
+				// tiny summary instead.
+				const summary = formatLoopSummary(items.length)
+				outputs.set(loopStep.id, summary)
+				lastOutput = summary
+				// Suppress unused-variable warning while preserving the data path
+				// in case future code wants per-iteration outputs.
+				void iterationOutputs
 				logFn?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
 				yield {
 					type: "node:complete",
 					id: loopStep.id,
 					label: loopStep.label,
-					output: `Completed ${items.length} iteration${items.length !== 1 ? "s" : ""}`,
+					output: summary,
 				}
 			}
 
