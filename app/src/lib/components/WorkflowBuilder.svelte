@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte'
 	import { buildLayout, type LayoutItem } from '$lib/workflow-layout'
+	import { renameStepId } from '$lib/workflow-rename'
 	import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, MagiStepConfig } from '$lib/types/workflow'
 	import type { ExecutionEvent } from '$lib/server/executor'
 	import { magiStore } from '$lib/store/magi'
@@ -159,21 +160,6 @@
 	let refOpen = $state(false)
 
 	function uid() { return crypto.randomUUID() }
-
-	function escapeRegex(s: string) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }
-
-	function renameStepId(haystack: FlowStep[], oldId: string, newId: string): FlowStep[] {
-		const replaceRef = (text: string) =>
-			text.replace(new RegExp(`\\{\\{${escapeRegex(oldId)}\\.output\\}\\}`, 'g'), `{{${newId}.output}}`)
-		return haystack.map((s): FlowStep => {
-			const id = s.id === oldId ? newId : s.id
-			if (s.type === 'prompt')    return { ...s, id, config: { prompt: replaceRef(s.config.prompt) } }
-			if (s.type === 'magi')      return { ...s, id, config: { prompt: replaceRef(s.config.prompt) } }
-			if (s.type === 'condition') return { ...s, id, config: { question: replaceRef(s.config.question) }, yes: renameStepId(s.yes, oldId, newId), no: renameStepId(s.no, oldId, newId) }
-			if (s.type === 'loop')      return { ...s, id, config: { stepId: s.config.stepId === oldId ? newId : s.config.stepId, parseAs: s.config.parseAs }, body: renameStepId(s.body, oldId, newId) }
-			return { ...s, id, body: renameStepId(s.body, oldId, newId) }
-		})
-	}
 
 	function patchStep(id: string, patch: Partial<FlowStep>) {
 		steps = updateStep(steps, id, s => ({ ...s, ...patch } as FlowStep))
