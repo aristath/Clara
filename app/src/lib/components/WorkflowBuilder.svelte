@@ -170,7 +170,8 @@
 			if (s.type === 'prompt')    return { ...s, id, config: { prompt: replaceRef(s.config.prompt) } }
 			if (s.type === 'magi')      return { ...s, id, config: { prompt: replaceRef(s.config.prompt) } }
 			if (s.type === 'condition') return { ...s, id, config: { question: replaceRef(s.config.question) }, yes: renameStepId(s.yes, oldId, newId), no: renameStepId(s.no, oldId, newId) }
-			return { ...s, id, config: { stepId: s.config.stepId === oldId ? newId : s.config.stepId, parseAs: s.config.parseAs }, body: renameStepId(s.body, oldId, newId) }
+			if (s.type === 'loop')      return { ...s, id, config: { stepId: s.config.stepId === oldId ? newId : s.config.stepId, parseAs: s.config.parseAs }, body: renameStepId(s.body, oldId, newId) }
+			return { ...s, id, body: renameStepId(s.body, oldId, newId) }
 		})
 	}
 
@@ -184,11 +185,12 @@
 
 	function addNodeAfter(afterId: string | null, type: FlowStep['type'], context?: { branch: 'yes'|'no'|'body'; conditionId?: string; loopId?: string }) {
 		const id = uid()
-		const label = type === 'prompt' ? 'Prompt' : type === 'condition' ? 'Condition' : type === 'loop' ? 'Loop' : 'MAGI'
+		const label = type === 'prompt' ? 'Prompt' : type === 'condition' ? 'Condition' : type === 'loop' ? 'Loop' : type === 'until' ? 'Until' : 'MAGI'
 		const newStep: FlowStep =
 			type === 'prompt'    ? { type, id, label, config: { prompt: '' } } :
 			type === 'condition' ? { type, id, label, config: { question: '' }, yes: [], no: [] } :
 			type === 'loop'      ? { type, id, label, config: { stepId: '', parseAs: 'json-array' }, body: [] } :
+			type === 'until'     ? { type, id, label, config: { condition: '', maxIterations: 10 }, body: [] } :
 			                       { type, id, label, config: { prompt: '' } }
 
 		if (context?.branch === 'yes' && context.conditionId) {
@@ -475,7 +477,10 @@
 	<!-- Card header -->
 	<div class="card-header">
 		{#if editing}
-			<input class="name-input" bind:value={name} placeholder="workflow name" />
+			<div class="name-row">
+				<input class="name-input" bind:value={name} placeholder="workflow name" />
+				<span class="slug-badge">{workflow.id}</span>
+			</div>
 		{:else}
 			<span class="wf-name">{name || 'untitled'}</span>
 		{/if}
@@ -856,6 +861,15 @@
 		min-width: 0;
 	}
 	.name-input:focus { outline: none; border-bottom-color: #33ff33; }
+
+	.name-row { display: flex; flex-direction: column; gap: 0.15rem; flex: 1; min-width: 0; }
+
+	.slug-badge {
+		font-size: 0.7rem;
+		color: #1a7a1a;
+		font-family: monospace;
+		padding: 0 0.2rem;
+	}
 
 	.header-actions { display: flex; gap: 0.35rem; flex-shrink: 0; }
 

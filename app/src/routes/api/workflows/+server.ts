@@ -10,13 +10,22 @@ export async function GET() {
 	return json(workflows)
 }
 
+function toSlug(name: string): string {
+	return name
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		|| "workflow"
+}
+
 export async function POST({ request }: RequestEvent) {
 	await ensureWorkflowSchedulerStarted()
 	const body = await request.json()
+	const name: string = body.name ?? "Untitled workflow"
 	const now = new Date().toISOString()
 	const workflow: Workflow = validateWorkflow({
-		id: crypto.randomUUID(),
-		name: body.name ?? "Untitled workflow",
+		id: toSlug(name),
+		name,
 		schedule: null,
 		enabled: false,
 		steps: [],

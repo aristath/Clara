@@ -1,5 +1,5 @@
 {
-  "id": "1dd91391-9666-405d-894b-d698714c89dd",
+  "id": "post-run-retrospective",
   "name": "Post-Run Retrospective",
   "schedule": null,
   "enabled": false,
@@ -27,7 +27,7 @@
           "id": "summarize-row",
           "label": "Summarize Row",
           "config": {
-            "prompt": "Fetch and summarize run event {{item.id}} (type: {{item.event_type}}, step: {{item.step_id}}, tool: {{item.tool_name}}).\n\nSTEP 1 — Fetch:\ndb_query database=\"runs\" sql=\"SELECT content FROM run_events WHERE id = {{item.id}}\"\n\nSTEP 2 — Write a summary in 150 words or fewer. Capture what happened, key findings or errors, tool used and result if applicable.\n\nSTEP 3 — Store:\ndb_query database=\"runs\" sql=\"INSERT INTO event_summaries (source_event_id, content) VALUES (?, ?)\" params=[{{item.id}}, \"<your summary>\"]\n\nOutput: \"Summarized event {{item.id}}\""
+            "prompt": "Fetch and summarize run event {{item.id}} (type: {{item.event_type}}, step: {{item.step_id}}, tool: {{item.tool_name}}).\n\nSTEP 1 \u2014 Fetch:\ndb_query database=\"runs\" sql=\"SELECT content FROM run_events WHERE id = {{item.id}}\"\n\nSTEP 2 \u2014 Write a summary in 150 words or fewer. Capture what happened, key findings or errors, tool used and result if applicable.\n\nSTEP 3 \u2014 Store:\ndb_query database=\"runs\" sql=\"INSERT INTO event_summaries (source_event_id, content) VALUES (?, ?)\" params=[{{item.id}}, \"<your summary>\"]\n\nOutput: \"Summarized event {{item.id}}\""
           }
         }
       ]
@@ -37,15 +37,15 @@
       "id": "analyze",
       "label": "Analyze Run",
       "config": {
-        "prompt": "Read the full log for workflow run {{run_id.output}} and produce a reflection.\n\nSTEP 1 — Read the run:\ndb_query database=\"runs\" sql=\"SELECT e.event_type, e.step_id, e.step_label, e.loop_path, e.tool_name, COALESCE(s.content, e.content) AS content, e.tokens FROM run_events e LEFT JOIN event_summaries s ON s.source_event_id = e.id WHERE e.run_id = '{{run_id.output}}' ORDER BY e.id LIMIT 50\"\n\nSTEP 2 — If a step needs closer inspection, query it specifically:\ndb_query database=\"runs\" sql=\"SELECT e.event_type, e.step_id, e.tool_name, COALESCE(s.content, e.content) AS content FROM run_events e LEFT JOIN event_summaries s ON s.source_event_id = e.id WHERE e.run_id = '{{run_id.output}}' AND e.step_id = '<step_id>' ORDER BY e.id\"\n\nWrite a factual reflection. What happened? Were any steps slow, confused, or requiring many tool-call rounds? Were tool names used incorrectly? Were any instructions systematically misunderstood? Were there steps that produced poor-quality output despite technically succeeding?\n\nBe specific and factual. Do not fabricate."
+        "prompt": "Read the full log for workflow run {{run_id.output}} and produce a reflection.\n\nSTEP 1 \u2014 Read the run:\ndb_query database=\"runs\" sql=\"SELECT e.event_type, e.step_id, e.step_label, e.loop_path, e.tool_name, COALESCE(s.content, e.content) AS content, e.tokens FROM run_events e LEFT JOIN event_summaries s ON s.source_event_id = e.id WHERE e.run_id = '{{run_id.output}}' ORDER BY e.id LIMIT 50\"\n\nSTEP 2 \u2014 If a step needs closer inspection, query it specifically:\ndb_query database=\"runs\" sql=\"SELECT e.event_type, e.step_id, e.tool_name, COALESCE(s.content, e.content) AS content FROM run_events e LEFT JOIN event_summaries s ON s.source_event_id = e.id WHERE e.run_id = '{{run_id.output}}' AND e.step_id = '<step_id>' ORDER BY e.id\"\n\nWrite a factual reflection. What happened? Were any steps slow, confused, or requiring many tool-call rounds? Were tool names used incorrectly? Were any instructions systematically misunderstood? Were there steps that produced poor-quality output despite technically succeeding?\n\nBe specific and factual. Do not fabricate."
       }
     },
     {
       "type": "magi",
       "id": "consult-magi",
-      "label": "Consult MAGI — Create Skill?",
+      "label": "Consult MAGI \u2014 Create Skill?",
       "config": {
-        "prompt": "Based on this reflection of a recent workflow run:\n\n{{analyze.output}}\n\nShould a new skill be created to improve future runs?\n\nA skill is worth creating if there is a clear, recurring pattern — something the LLM systematically struggles with that a targeted instruction set would reliably fix.\n\nA skill is NOT needed for one-off errors, network failures, or missing data.\n\nAnswer YES or NO, followed by a brief explanation of your reasoning."
+        "prompt": "Based on this reflection of a recent workflow run:\n\n{{analyze.output}}\n\nShould a new skill be created to improve future runs?\n\nA skill is worth creating if there is a clear, recurring pattern \u2014 something the LLM systematically struggles with that a targeted instruction set would reliably fix.\n\nA skill is NOT needed for one-off errors, network failures, or missing data.\n\nAnswer YES or NO, followed by a brief explanation of your reasoning."
       }
     },
     {
@@ -61,7 +61,7 @@
           "id": "design-skill",
           "label": "Design Skill Draft",
           "config": {
-            "prompt": "Design a skill to address the pattern identified in the run reflection.\n\nRun reflection:\n{{analyze.output}}\n\nMAGI's recommendation:\n{{consult-magi.output}}\n\nA skill file has this structure:\n```\n---\nname: kebab-case-name\ndescription: One or two sentences — what this enables and when to invoke it\n---\n\n# Skill Title\n\nConcise instructions. Only include what the LLM doesn't already know. Prefer examples over explanation. Under 300 lines.\n```\n\nOutput ONLY the complete SKILL.md content (frontmatter + body), nothing else."
+            "prompt": "Design a skill to address the pattern identified in the run reflection.\n\nRun reflection:\n{{analyze.output}}\n\nMAGI's recommendation:\n{{consult-magi.output}}\n\nA skill file has this structure:\n```\n---\nname: kebab-case-name\ndescription: One or two sentences \u2014 what this enables and when to invoke it\n---\n\n# Skill Title\n\nConcise instructions. Only include what the LLM doesn't already know. Prefer examples over explanation. Under 300 lines.\n```\n\nOutput ONLY the complete SKILL.md content (frontmatter + body), nothing else."
           }
         },
         {
@@ -137,7 +137,7 @@
       "id": "cleanup",
       "label": "Cleanup Run Log",
       "config": {
-        "prompt": "Delete the run log for run {{run_id.output}}.\n\nSTEP 1 — Delete summaries:\ndb_query database=\"runs\" sql=\"DELETE FROM event_summaries WHERE source_event_id IN (SELECT id FROM run_events WHERE run_id = '{{run_id.output}}')\"\n\nSTEP 2 — Delete events:\ndb_query database=\"runs\" sql=\"DELETE FROM run_events WHERE run_id = '{{run_id.output}}'\"\n\nOutput: \"Cleaned up run {{run_id.output}}\""
+        "prompt": "Delete the run log for run {{run_id.output}}.\n\nSTEP 1 \u2014 Delete summaries:\ndb_query database=\"runs\" sql=\"DELETE FROM event_summaries WHERE source_event_id IN (SELECT id FROM run_events WHERE run_id = '{{run_id.output}}')\"\n\nSTEP 2 \u2014 Delete events:\ndb_query database=\"runs\" sql=\"DELETE FROM run_events WHERE run_id = '{{run_id.output}}'\"\n\nOutput: \"Cleaned up run {{run_id.output}}\""
       }
     }
   ],
