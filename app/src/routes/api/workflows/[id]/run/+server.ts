@@ -12,6 +12,22 @@ const SSE_HEADERS = {
 	"X-Accel-Buffering": "no",
 }
 
+async function fireHook(hookWorkflowId: string, settings: ReturnType<typeof loadSettings> extends Promise<infer T> ? T : never) {
+	try {
+		const hookWorkflow = await getWorkflow(hookWorkflowId)
+		if (!hookWorkflow) return
+		const hookLogger = startRunLog(hookWorkflowId, hookWorkflow.name)
+		try {
+			for await (const _event of executeWorkflow(hookWorkflow, settings, undefined, hookLogger)) { /* consume */ }
+			hookLogger.finish("done")
+		} catch {
+			hookLogger.finish("error")
+		}
+	} catch (err: any) {
+		console.error("Post-run hook failed:", err.message)
+	}
+}
+
 // POST — start a new run; streams events to the initiating client and
 // pushes them into the registry so reconnecting clients can replay.
 export async function POST({ params }: RequestEvent) {
@@ -29,27 +45,31 @@ export async function POST({ params }: RequestEvent) {
 	const stream = new ReadableStream({
 		async start(controller) {
 			const entry = startRun(id)
-			const logger = await startRunLog(id, workflow!.name)
+			const logger = startRunLog(id, workflow!.name)
+			let status: "done" | "error" | "cancelled" = "done"
 			try {
-				for await (const event of executeWorkflow(workflow!, settings, entry.abort.signal)) {
+				for await (const event of executeWorkflow(workflow!, settings, entry.abort.signal, logger)) {
 					const line = `data: ${JSON.stringify(event)}\n\n`
 					controller.enqueue(encoder.encode(line))
 					emitToRun(id, event)
-					logger.addEvent(event)
 				}
-				const status = entry.abort.signal.aborted ? "cancelled" : "done"
+				status = entry.abort.signal.aborted ? "cancelled" : "done"
 				finishRun(id, "done")
-				await logger.finish(status)
 			} catch (err: any) {
+				status = "error"
 				const ev = { type: "error", error: err.message }
 				const line = `data: ${JSON.stringify(ev)}\n\n`
 				controller.enqueue(encoder.encode(line))
 				emitToRun(id, ev)
-				logger.addEvent(ev)
 				finishRun(id, "error")
-				await logger.finish("error")
 			} finally {
+				logger.finish(status)
 				controller.close()
+				// Fire post-run hook if configured and not the hook itself
+				const hookId = settings.postRunHook?.workflowId
+				if (hookId && hookId !== id) {
+					setImmediate(() => fireHook(hookId, settings))
+				}
 			}
 		},
 	})
