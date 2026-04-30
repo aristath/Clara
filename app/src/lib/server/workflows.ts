@@ -26,7 +26,7 @@ export async function listWorkflows(): Promise<Workflow[]> {
 		if (r.status === "fulfilled") results.push(r.value)
 		else console.error("Failed to load workflow file:", r.reason)
 	}
-	return results.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+	return results.sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export async function getWorkflow(id: string): Promise<Workflow | null> {
@@ -52,6 +52,13 @@ export async function saveWorkflow(workflow: Workflow): Promise<void> {
 	const normalized = validateWorkflow(workflow)
 	await writeFile(join(OVERLAY_DATA_DIR, `${normalized.id}.json`), JSON.stringify(normalized, null, 2))
 	invalidateFileCache()
+}
+
+export async function getWorkflowByName(nameOrSlug: string): Promise<Workflow | null> {
+	const byId = await getWorkflow(nameOrSlug)
+	if (byId) return byId
+	const all = await listWorkflows()
+	return all.find(w => w.name.toLowerCase() === nameOrSlug.toLowerCase()) ?? null
 }
 
 export async function deleteWorkflow(id: string): Promise<void> {

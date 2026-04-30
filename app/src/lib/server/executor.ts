@@ -5,6 +5,7 @@ import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTo
 import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts } from "./tools"
 import { resolveAgent } from "./agents"
 import { getDatabase, buildSchemaContext } from "./databases"
+import { getWorkflowByName } from "./workflows"
 import { jsonrepair } from "jsonrepair"
 import type { RunLogger, StepLogFn } from "./run-log"
 import type OpenAI from "openai"
@@ -293,8 +294,10 @@ async function* executeSteps(
 ): AsyncGenerator<ExecutionEvent, string> {
 	let lastOutput = ""
 
-	// Closure captured by spawn_agent tool — runs an isolated subagent with fresh context.
-	const agentRunner = async (prompt: string, opts?: AgentRunOpts): Promise<string> => {
+	// Function declarations are hoisted within the scope — agentRunner and workflowRunner
+	// can reference each other freely without any ordering constraint.
+
+	async function agentRunner(prompt: string, opts?: AgentRunOpts): Promise<string> {
 		let systemPrompt = opts?.systemPrompt
 		let temperature: number | undefined
 		if (opts?.agent) {
@@ -303,7 +306,7 @@ async function* executeSteps(
 			systemPrompt = resolved.systemPrompt
 			temperature = resolved.temperature
 		}
-		const subCtx: ToolContext = { agentRunner }
+		const subCtx: ToolContext = { agentRunner, workflowRunner }
 		let result = ""
 		const toolsSeen: string[] = []
 		for await (const chunk of streamWithTools(client, model, prompt, mcpHandles, {
@@ -322,6 +325,21 @@ async function* executeSteps(
 		return result
 	}
 
+	async function workflowRunner(nameOrSlug: string, inputs?: Record<string, string>): Promise<string> {
+		const subWorkflow = await getWorkflowByName(nameOrSlug)
+		if (!subWorkflow) throw new Error(`Workflow "${nameOrSlug}" not found`)
+		const subOutputs = new Map<string, string>(Object.entries(inputs ?? {}))
+		const errors: string[] = []
+		const gen = executeSteps(subWorkflow.steps, subOutputs, undefined, client, model, mcpHandles, signal)
+		let r = await gen.next()
+		while (!r.done) {
+			if (r.value.type === "node:error") errors.push(`[${r.value.label}] ${r.value.error}`)
+			r = await gen.next()
+		}
+		if (errors.length > 0) throw new Error(`Sub-workflow "${nameOrSlug}" failed:\n${errors.join("\n")}`)
+		return r.value
+	}
+
 	for (const step of steps) {
 		if (signal?.aborted) return lastOutput
 
@@ -334,7 +352,7 @@ async function* executeSteps(
 		try {
 			if (step.type === "prompt") {
 				const databases = step.config.databases ?? []
-				const toolCtx: ToolContext = { agentRunner }
+				const toolCtx: ToolContext = { agentRunner, workflowRunner }
 				let systemPrompt: string | undefined
 				if (databases.length > 0) {
 					const defs = (await Promise.all(databases.map(getDatabase))).filter(Boolean) as Awaited<ReturnType<typeof getDatabase>>[]
@@ -357,7 +375,7 @@ async function* executeSteps(
 				const prompt = lastOutput
 					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 					: `Answer with a single word, yes or no: ${q}`
-				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal, toolCtx: { agentRunner }, logFn: stepLogFn })
+				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal, toolCtx: { agentRunner, workflowRunner }, logFn: stepLogFn })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				const branch = parseYesNoAnswer(r.value)
@@ -377,7 +395,7 @@ async function* executeSteps(
 				const agent = await resolveAgent("magi")
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
 				const databases = step.config.databases ?? []
-				const toolCtx: ToolContext = { agentRunner }
+				const toolCtx: ToolContext = { agentRunner, workflowRunner }
 				let schemaContext = ""
 				if (databases.length > 0) {
 					const defs = (await Promise.all(databases.map(getDatabase))).filter(Boolean) as NonNullable<Awaited<ReturnType<typeof getDatabase>>>[]
