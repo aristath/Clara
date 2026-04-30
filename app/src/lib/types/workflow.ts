@@ -14,6 +14,11 @@ export interface LoopStepConfig {
 	concurrency?: number
 }
 
+export interface UntilStepConfig {
+	condition: string
+	maxIterations: number
+}
+
 export interface MagiStepConfig {
 	prompt: string
 	databases?: string[]
@@ -24,6 +29,7 @@ export type FlowStep =
 	| { type: "prompt";    id: string; label: string; config: PromptStepConfig }
 	| { type: "condition"; id: string; label: string; config: ConditionStepConfig; yes: FlowStep[]; no: FlowStep[] }
 	| { type: "loop";      id: string; label: string; config: LoopStepConfig;      body: FlowStep[] }
+	| { type: "until";     id: string; label: string; config: UntilStepConfig;     body: FlowStep[] }
 	| { type: "magi";      id: string; label: string; config: MagiStepConfig }
 
 export interface Workflow {

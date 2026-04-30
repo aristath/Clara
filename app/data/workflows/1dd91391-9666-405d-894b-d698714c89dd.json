@@ -10,7 +10,7 @@
       "label": "Find Long Rows",
       "config": {
         "outputType": "json",
-        "prompt": "Query the run log for events that are too large to read directly.\n\ndb_query database=\"runs\" sql=\"SELECT id, event_type, step_id, step_label, loop_path, tool_name, tokens FROM run_events WHERE run_id = '{{run_id.output}}' AND tokens > 2000 ORDER BY id\"\n\nOutput ONLY a valid JSON array of the results. If there are no results, output: []"
+        "prompt": "Query the run log for events too large to read directly.\n\ndb_query database=\"runs\" sql=\"SELECT id, event_type, step_id, step_label, loop_path, tool_name, tokens FROM run_events WHERE run_id = '{{run_id.output}}' AND tokens > 2000 ORDER BY id\"\n\nOutput ONLY a valid JSON array of the results. If there are no results, output: []"
       }
     },
     {
@@ -27,34 +27,107 @@
           "id": "summarize-row",
           "label": "Summarize Row",
           "config": {
-            "prompt": "Fetch and summarize run event {{item.id}}.\n\nMetadata: type={{item.event_type}} step={{item.step_id}} tool={{item.tool_name}}\n\nSTEP 1 — Fetch:\ndb_query database=\"runs\" sql=\"SELECT content FROM run_events WHERE id = {{item.id}}\"\n\nSTEP 2 — Write a summary in 150 words or fewer. Capture: what happened, key findings or errors, tool and result if applicable.\n\nSTEP 3 — Store:\ndb_query database=\"runs\" sql=\"INSERT INTO event_summaries (source_event_id, content) VALUES (?, ?)\" params=[{{item.id}}, \"<your summary>\"]\n\nOutput: \"Summarized event {{item.id}}\""
+            "prompt": "Fetch and summarize run event {{item.id}} (type: {{item.event_type}}, step: {{item.step_id}}, tool: {{item.tool_name}}).\n\nSTEP 1 — Fetch:\ndb_query database=\"runs\" sql=\"SELECT content FROM run_events WHERE id = {{item.id}}\"\n\nSTEP 2 — Write a summary in 150 words or fewer. Capture what happened, key findings or errors, tool used and result if applicable.\n\nSTEP 3 — Store:\ndb_query database=\"runs\" sql=\"INSERT INTO event_summaries (source_event_id, content) VALUES (?, ?)\" params=[{{item.id}}, \"<your summary>\"]\n\nOutput: \"Summarized event {{item.id}}\""
           }
         }
       ]
     },
     {
-      "type": "prompt",
+      "type": "magi",
       "id": "analyze",
-      "label": "Analyze for Friction",
+      "label": "Analyze Run",
       "config": {
-        "prompt": "Analyze workflow run {{run_id.output}} for friction.\n\nSTEP 1 — Get all errors:\ndb_query database=\"runs\" sql=\"SELECT event_type, step_id, step_label, loop_path, content FROM run_events WHERE run_id = '{{run_id.output}}' AND event_type IN ('step_error', 'run_error') ORDER BY id\"\n\nSTEP 2 — Get step completion overview:\ndb_query database=\"runs\" sql=\"SELECT event_type, step_id, step_label, loop_path FROM run_events WHERE run_id = '{{run_id.output}}' AND event_type IN ('step_start', 'step_end') ORDER BY id\"\n\nSTEP 3 — For each step that has a step_start but no matching step_end, or that errored, get more context:\ndb_query database=\"runs\" sql=\"SELECT e.event_type, e.step_id, e.tool_name, COALESCE(s.content, e.content) AS content FROM run_events e LEFT JOIN event_summaries s ON s.source_event_id = e.id WHERE e.run_id = '{{run_id.output}}' AND e.step_id = '<step_id>' ORDER BY e.id LIMIT 20\"\n\nBased on the evidence, write a plain-text assessment. Identify recurring patterns: hallucinated tool names, consistent parse failures, steps that always error, instructions that are systematically misunderstood.\n\nA skill is worth creating only if the same friction would recur in future runs. One-off failures (network errors, empty API responses, missing data) do not warrant a skill.\n\nIf no actionable friction was found, say so explicitly and briefly."
+        "prompt": "Read the full log for workflow run {{run_id.output}} and produce a reflection.\n\nSTEP 1 — Read the run:\ndb_query database=\"runs\" sql=\"SELECT e.event_type, e.step_id, e.step_label, e.loop_path, e.tool_name, COALESCE(s.content, e.content) AS content, e.tokens FROM run_events e LEFT JOIN event_summaries s ON s.source_event_id = e.id WHERE e.run_id = '{{run_id.output}}' ORDER BY e.id LIMIT 50\"\n\nSTEP 2 — If a step needs closer inspection, query it specifically:\ndb_query database=\"runs\" sql=\"SELECT e.event_type, e.step_id, e.tool_name, COALESCE(s.content, e.content) AS content FROM run_events e LEFT JOIN event_summaries s ON s.source_event_id = e.id WHERE e.run_id = '{{run_id.output}}' AND e.step_id = '<step_id>' ORDER BY e.id\"\n\nWrite a factual reflection. What happened? Were any steps slow, confused, or requiring many tool-call rounds? Were tool names used incorrectly? Were any instructions systematically misunderstood? Were there steps that produced poor-quality output despite technically succeeding?\n\nBe specific and factual. Do not fabricate."
+      }
+    },
+    {
+      "type": "magi",
+      "id": "consult-magi",
+      "label": "Consult MAGI — Create Skill?",
+      "config": {
+        "prompt": "Based on this reflection of a recent workflow run:\n\n{{analyze.output}}\n\nShould a new skill be created to improve future runs?\n\nA skill is worth creating if there is a clear, recurring pattern — something the LLM systematically struggles with that a targeted instruction set would reliably fix.\n\nA skill is NOT needed for one-off errors, network failures, or missing data.\n\nAnswer YES or NO, followed by a brief explanation of your reasoning."
       }
     },
     {
       "type": "condition",
-      "id": "has-friction",
-      "label": "Actionable Friction?",
+      "id": "magi-approves-creation",
+      "label": "MAGI Approves Creating a Skill?",
       "config": {
-        "question": "Does the analysis identify a specific, recurring pattern of friction that a new or modified skill would reliably fix?"
+        "question": "Did MAGI recommend creating a skill?"
       },
       "yes": [
         {
           "type": "prompt",
-          "id": "act",
-          "label": "Create Skill",
+          "id": "design-skill",
+          "label": "Design Skill Draft",
           "config": {
-            "prompt": "Create a skill to address the friction identified in the analysis.\n\nSkills live at: /home/aristath/assistant/skills/<skill-name>/SKILL.md\n\nA skill file looks like this:\n```\n---\nname: display-name\ndescription: One or two sentences — what the skill enables and when to invoke it\n---\n\n# Skill Title\n\nInstructions the LLM follows after loading the skill. Concise — only include what the LLM doesn't already know. Prefer concrete examples over explanation.\n```\n\nDesign rules:\n- Description must be specific enough to trigger on the right task, not too broad\n- Body: minimum instructions to reliably execute the task\n- One skill = one capability. Split if covering multiple unrelated tasks.\n\nCreate it:\nrun_shell command=\"mkdir -p /home/aristath/assistant/skills/<skill-name>\"\nwrite_file path=\"/home/aristath/assistant/skills/<skill-name>/SKILL.md\" content=\"<full file content including frontmatter>\"\n\nOutput: \"Created skill: <skill-name>\""
+            "prompt": "Design a skill to address the pattern identified in the run reflection.\n\nRun reflection:\n{{analyze.output}}\n\nMAGI's recommendation:\n{{consult-magi.output}}\n\nA skill file has this structure:\n```\n---\nname: kebab-case-name\ndescription: One or two sentences — what this enables and when to invoke it\n---\n\n# Skill Title\n\nConcise instructions. Only include what the LLM doesn't already know. Prefer examples over explanation. Under 300 lines.\n```\n\nOutput ONLY the complete SKILL.md content (frontmatter + body), nothing else."
           }
+        },
+        {
+          "type": "until",
+          "id": "review-loop",
+          "label": "Review & Refine Skill",
+          "config": {
+            "condition": "Did MAGI approve the skill draft?",
+            "maxIterations": 10
+          },
+          "body": [
+            {
+              "type": "prompt",
+              "id": "normalize-draft",
+              "label": "Normalize Current Draft",
+              "config": {
+                "prompt": "Output the current skill draft.\n\nIf the following contains actual skill content (not a template placeholder like {{revise-skill.output}}), use it as the current draft:\n{{revise-skill.output}}\n\nOtherwise use the initial design:\n{{design-skill.output}}\n\nOutput ONLY the skill draft content, nothing else."
+              }
+            },
+            {
+              "type": "magi",
+              "id": "magi-review",
+              "label": "MAGI Reviews Skill",
+              "config": {
+                "prompt": "Review this skill draft critically.\n\n{{normalize-draft.output}}\n\nAssess:\n- Does the description clearly signal when to invoke this skill? Is it specific enough?\n- Is the body concise? Does it include only what the LLM doesn't already know?\n- Are the instructions actionable and specific?\n- Would this skill reliably address the friction identified in the run?\n\nOutput: APPROVED or REJECTED. If rejected, provide specific, actionable feedback on exactly what to fix."
+              }
+            },
+            {
+              "type": "condition",
+              "id": "review-approved",
+              "label": "MAGI Approved?",
+              "config": {
+                "question": "Did MAGI approve the skill draft?"
+              },
+              "yes": [],
+              "no": [
+                {
+                  "type": "prompt",
+                  "id": "revise-skill",
+                  "label": "Revise Skill",
+                  "config": {
+                    "prompt": "Revise the skill draft based on MAGI's feedback.\n\nCurrent draft:\n{{normalize-draft.output}}\n\nMAGI's feedback:\n{{magi-review.output}}\n\nApply the feedback precisely. Output ONLY the complete revised SKILL.md content (frontmatter + body), nothing else."
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "condition",
+          "id": "skill-approved",
+          "label": "Skill Approved?",
+          "config": {
+            "question": "Was the skill approved?"
+          },
+          "yes": [
+            {
+              "type": "prompt",
+              "id": "create-skill-file",
+              "label": "Create Skill File",
+              "config": {
+                "prompt": "Create the approved skill file.\n\nSkill content:\n{{normalize-draft.output}}\n\nExtract the skill name from the `name:` field in the frontmatter.\n\nCreate the file:\nrun_shell command=\"mkdir -p /home/aristath/assistant/skills/<skill-name>\"\nwrite_file path=\"/home/aristath/assistant/skills/<skill-name>/SKILL.md\" content=\"<the full skill content>\"\n\nOutput: \"Created skill: <skill-name>\""
+              }
+            }
+          ],
+          "no": []
         }
       ],
       "no": []
@@ -64,7 +137,7 @@
       "id": "cleanup",
       "label": "Cleanup Run Log",
       "config": {
-        "prompt": "Delete the run log for run {{run_id.output}}.\n\nSTEP 1 — Delete summaries:\ndb_query database=\"runs\" sql=\"DELETE FROM event_summaries WHERE source_event_id IN (SELECT id FROM run_events WHERE run_id = '{{run_id.output}}')\" \n\nSTEP 2 — Delete events:\ndb_query database=\"runs\" sql=\"DELETE FROM run_events WHERE run_id = '{{run_id.output}}'\"\n\nOutput: \"Cleaned up run {{run_id.output}}\""
+        "prompt": "Delete the run log for run {{run_id.output}}.\n\nSTEP 1 — Delete summaries:\ndb_query database=\"runs\" sql=\"DELETE FROM event_summaries WHERE source_event_id IN (SELECT id FROM run_events WHERE run_id = '{{run_id.output}}')\"\n\nSTEP 2 — Delete events:\ndb_query database=\"runs\" sql=\"DELETE FROM run_events WHERE run_id = '{{run_id.output}}'\"\n\nOutput: \"Cleaned up run {{run_id.output}}\""
       }
     }
   ],
