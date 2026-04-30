@@ -111,7 +111,7 @@
                   "id": "create-skill-file",
                   "label": "Create Skill File",
                   "config": {
-                    "prompt": "Save the skill to /home/aristath/assistant/skills/<name>/SKILL.md where <name> is from the `name:` field in the frontmatter.\n\n{{current-draft.output}}"
+                    "prompt": "Save the skill to /home/aristath/assistant/data/skills/<name>/SKILL.md where <name> is from the `name:` field in the frontmatter.\n\n{{current-draft.output}}"
                   }
                 }
               ],

@@ -9,13 +9,13 @@ Read source documents and write structured wiki pages to a target directory.
 
 ## Source and output
 
-- **Source**: a directory of raw markdown files (e.g. `/home/aristath/assistant/raw/<topic>/`)
-- **Output**: `/home/aristath/assistant/wiki/<topic>/`
+- **Source**: a directory of raw markdown files (e.g. `/home/aristath/assistant/data/raw/<topic>/`)
+- **Output**: `/home/aristath/assistant/data/wiki/<topic>/`
 
 Create the output directory first:
 
 ```
-run_shell command="mkdir -p /home/aristath/assistant/wiki/<topic>"
+run_shell command="mkdir -p /home/aristath/assistant/data/wiki/<topic>"
 ```
 
 ## Step 1 — Read all source files
@@ -23,7 +23,7 @@ run_shell command="mkdir -p /home/aristath/assistant/wiki/<topic>"
 List and read every file in the source directory. Do not skip any.
 
 ```
-run_shell command="find /home/aristath/assistant/raw/<topic> -name '*.md' | sort"
+run_shell command="find /home/aristath/assistant/data/raw/<topic> -name '*.md' | sort"
 ```
 
 Read each file with `read_file`.
@@ -43,7 +43,7 @@ Pages must be:
 - **Factual** — do not invent information not present in the source
 
 ```
-write_file path="/home/aristath/assistant/wiki/<topic>/<concept>.md" content="..."
+write_file path="/home/aristath/assistant/data/wiki/<topic>/<concept>.md" content="..."
 ```
 
 ## Step 4 — Write the index
@@ -54,7 +54,7 @@ Write `wiki/<topic>/index.md` containing:
 - A section flagging anything ambiguous, contradictory, or absent from the source
 
 ```
-write_file path="/home/aristath/assistant/wiki/<topic>/index.md" content="..."
+write_file path="/home/aristath/assistant/data/wiki/<topic>/index.md" content="..."
 ```
 
 ## Step 5 — Report
