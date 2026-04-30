@@ -74,9 +74,9 @@ export async function POST({ request }: RequestEvent) {
 	const toolCtx: ToolContext = { skills: skills.length > 0 ? skills : undefined }
 	const tools = [...getBuiltinToolDefinitions(toolCtx), ...toOpenAITools(mcpHandles)]
 
-	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = agent?.systemPrompt
-		? [{ role: "system", content: agent.systemPrompt }]
-		: []
+	const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
+	const systemContent = agent?.systemPrompt ? `${datePrefix}\n\n${agent.systemPrompt}` : datePrefix
+	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [{ role: "system", content: systemContent }]
 
 	const encoder = new TextEncoder()
 

@@ -81,8 +81,10 @@ async function* streamWithTools(
 	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext }
 ): AsyncGenerator<LLMChunk> {
 	const allTools = [...getBuiltinToolDefinitions(opts?.toolCtx), ...toOpenAITools(mcpHandles)]
+	const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
+	const systemPrompt = opts?.systemPrompt ? `${datePrefix}\n\n${opts.systemPrompt}` : datePrefix
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-		...(opts?.systemPrompt ? [{ role: "system" as const, content: opts.systemPrompt }] : []),
+		{ role: "system" as const, content: systemPrompt },
 		{ role: "user", content: userContent },
 	]
 
