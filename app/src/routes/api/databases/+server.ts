@@ -1,4 +1,4 @@
-import { json } from "@sveltejs/kit"
+import { json, type RequestEvent } from "@sveltejs/kit"
 import { listDatabases, createDatabase } from "$lib/server/databases"
 
 export async function GET() {
@@ -6,7 +6,7 @@ export async function GET() {
 	return json(databases)
 }
 
-export async function POST({ request }) {
+export async function POST({ request }: RequestEvent) {
 	const body = await request.json().catch(() => ({}))
 	const db = await createDatabase({ name: body.name, description: body.description })
 	return json(db, { status: 201 })

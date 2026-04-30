@@ -1,25 +1,27 @@
-import { json, error } from "@sveltejs/kit"
+import { json, error, type RequestEvent } from "@sveltejs/kit"
 import { getWorkflow, saveWorkflow, deleteWorkflow } from "$lib/server/workflows"
 import { validateWorkflow } from "$lib/server/validation"
 import { ensureWorkflowSchedulerStarted, syncWorkflowScheduler } from "$lib/server/scheduler"
 
-export async function GET({ params }) {
+export async function GET({ params }: RequestEvent) {
 	await ensureWorkflowSchedulerStarted()
-	const workflow = await getWorkflow(params.id)
+	const id = params.id!
+	const workflow = await getWorkflow(id)
 	if (!workflow) error(404, "Not found")
 	return json(workflow)
 }
 
-export async function PUT({ params, request }) {
+export async function PUT({ params, request }: RequestEvent) {
 	await ensureWorkflowSchedulerStarted()
-	const existing = await getWorkflow(params.id)
+	const id = params.id!
+	const existing = await getWorkflow(id)
 	if (!existing) error(404, "Not found")
 	const body = await request.json()
 	const updated = validateWorkflow({
 		...existing,
 		...body,
-		id: params.id,
-		createdAt: existing.createdAt,
+		id,
+		createdAt: existing!.createdAt,
 		updatedAt: new Date().toISOString(),
 	})
 	await saveWorkflow(updated)
@@ -27,11 +29,12 @@ export async function PUT({ params, request }) {
 	return json(updated)
 }
 
-export async function DELETE({ params }) {
+export async function DELETE({ params }: RequestEvent) {
 	await ensureWorkflowSchedulerStarted()
-	const existing = await getWorkflow(params.id)
+	const id = params.id!
+	const existing = await getWorkflow(id)
 	if (!existing) error(404, "Not found")
-	await deleteWorkflow(params.id)
+	await deleteWorkflow(id)
 	await syncWorkflowScheduler()
 	return json({ ok: true })
 }

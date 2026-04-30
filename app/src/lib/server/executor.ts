@@ -294,7 +294,7 @@ async function* executeSteps(
 			systemPrompt = resolved.systemPrompt
 			temperature = resolved.temperature
 		}
-		const subCtx: ToolContext = { allowedDatabases: opts?.databases, agentRunner }
+		const subCtx: ToolContext = { agentRunner }
 		let result = ""
 		const toolsSeen: string[] = []
 		for await (const chunk of streamWithTools(client, model, prompt, mcpHandles, {
@@ -321,7 +321,7 @@ async function* executeSteps(
 		try {
 			if (step.type === "prompt") {
 				const databases = step.config.databases ?? []
-				const toolCtx: ToolContext = { allowedDatabases: databases, agentRunner }
+				const toolCtx: ToolContext = { agentRunner }
 				let systemPrompt: string | undefined
 				if (databases.length > 0) {
 					const defs = (await Promise.all(databases.map(getDatabase))).filter(Boolean) as Awaited<ReturnType<typeof getDatabase>>[]
@@ -362,7 +362,7 @@ async function* executeSteps(
 				const agent = await resolveAgent("magi")
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
 				const databases = step.config.databases ?? []
-				const toolCtx: ToolContext = { allowedDatabases: databases, agentRunner }
+				const toolCtx: ToolContext = { agentRunner }
 				let schemaContext = ""
 				if (databases.length > 0) {
 					const defs = (await Promise.all(databases.map(getDatabase))).filter(Boolean) as NonNullable<Awaited<ReturnType<typeof getDatabase>>>[]

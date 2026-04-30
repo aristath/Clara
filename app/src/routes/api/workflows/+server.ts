@@ -1,4 +1,4 @@
-import { json } from "@sveltejs/kit"
+import { json, type RequestEvent } from "@sveltejs/kit"
 import { listWorkflows, saveWorkflow } from "$lib/server/workflows"
 import type { Workflow } from "$lib/types/workflow"
 import { validateWorkflow } from "$lib/server/validation"
@@ -10,7 +10,7 @@ export async function GET() {
 	return json(workflows)
 }
 
-export async function POST({ request }) {
+export async function POST({ request }: RequestEvent) {
 	await ensureWorkflowSchedulerStarted()
 	const body = await request.json()
 	const now = new Date().toISOString()

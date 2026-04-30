@@ -1,4 +1,4 @@
-import { error } from "@sveltejs/kit"
+import { error, type RequestEvent } from "@sveltejs/kit"
 import { createLLMClient } from "$lib/server/llm"
 import { loadSettings } from "$lib/server/settings"
 import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTool } from "$lib/server/mcp"
@@ -52,7 +52,7 @@ async function compactConversation(
 	]
 }
 
-export async function POST({ request }) {
+export async function POST({ request }: RequestEvent) {
 	const { messages, agentId }: { messages: OpenAI.Chat.ChatCompletionMessageParam[]; agentId?: string } = await request.json()
 
 	const settings = await loadSettings()
