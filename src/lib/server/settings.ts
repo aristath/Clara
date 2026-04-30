@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { env } from "$env/dynamic/private"
 import { OVERLAY_DIR, deepMerge } from "./overlay"
+import { WORKSPACE_DIR } from "./workspace"
 
 const CORE_SETTINGS_PATH = join(process.cwd(), "settings.json")
 const OVERLAY_SETTINGS_PATH = join(OVERLAY_DIR, "settings.json")
@@ -20,6 +21,7 @@ export interface Settings {
 	defaultModel: string
 	mcpServers: MCPServerConfig[]
 	contextSize: number  // tokens; 0 = compaction disabled
+	workspace: string  // path resolved when expanding @/ in tool args; defaults to ~/.assistant
 	postRunHook?: { workflowId: string }
 }
 
@@ -29,6 +31,7 @@ const defaults: Settings = {
 	defaultModel: "",
 	mcpServers: [],
 	contextSize: 0,
+	workspace: WORKSPACE_DIR,
 }
 
 export async function loadSettings(): Promise<Settings> {

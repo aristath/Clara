@@ -16,6 +16,7 @@ const settings = {
 	defaultModel: 'm',
 	contextSize: 0,
 	mcpServers: [],
+	workspace: '/tmp/ws',
 };
 
 beforeEach(() => {

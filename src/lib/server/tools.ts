@@ -19,11 +19,11 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "read_file",
-				description: "Read the contents of a file at the given path.",
+				description: "Read the contents of a file at the given path. Use @/ as a prefix to refer to the workspace root and ~/ for the home directory.",
 				parameters: {
 					type: "object",
 					properties: {
-						path: { type: "string", description: "Absolute or relative path to the file." },
+						path: { type: "string", description: "Path to the file. Supports @/ (workspace) and ~/ (home) prefixes." },
 					},
 					required: ["path"],
 				},
@@ -40,11 +40,11 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "write_file",
-				description: "Write content to a file. Creates the file if it doesn't exist.",
+				description: "Write content to a file. Creates the file if it doesn't exist. Use @/ as a prefix to refer to the workspace root and ~/ for the home directory.",
 				parameters: {
 					type: "object",
 					properties: {
-						path:    { type: "string",  description: "Absolute or relative path to the file." },
+						path:    { type: "string",  description: "Path to the file. Supports @/ (workspace) and ~/ (home) prefixes." },
 						content: { type: "string",  description: "Content to write." },
 						append:  { type: "boolean", description: "Append to the file instead of overwriting it." },
 					},
@@ -67,11 +67,11 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "list_directory",
-				description: "List files and subdirectories at a path.",
+				description: "List files and subdirectories at a path. Use @/ as a prefix to refer to the workspace root and ~/ for the home directory.",
 				parameters: {
 					type: "object",
 					properties: {
-						path: { type: "string", description: "Directory path to list." },
+						path: { type: "string", description: "Directory path. Supports @/ (workspace) and ~/ (home) prefixes." },
 					},
 					required: ["path"],
 				},
@@ -91,12 +91,12 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "run_shell",
-				description: "Run a shell command and return its stdout and stderr.",
+				description: "Run a shell command and return its stdout and stderr. The command and cwd may use @/ (workspace) and ~/ (home) prefixes — they are expanded before execution.",
 				parameters: {
 					type: "object",
 					properties: {
-						command: { type: "string", description: "Shell command to execute." },
-						cwd:     { type: "string", description: "Working directory (optional)." },
+						command: { type: "string", description: "Shell command to execute. Supports @/ (workspace) and ~/ (home) prefixes." },
+						cwd:     { type: "string", description: "Working directory (optional). Supports @/ and ~/ prefixes." },
 						timeout: { type: "number", description: "Timeout in seconds (default 30)." },
 					},
 					required: ["command"],

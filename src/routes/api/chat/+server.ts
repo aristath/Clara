@@ -8,6 +8,7 @@ import { resolveAgent } from "$lib/server/agents"
 import { listSkills } from "$lib/server/skills"
 import { extractXmlToolCalls, stripXmlToolCalls } from "$lib/server/xml-tool-calls"
 import { ThinkTagWrapper } from "$lib/server/think-wrapper"
+import { expandPaths, WORKSPACE_DIR } from "$lib/server/workspace"
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
@@ -77,8 +78,11 @@ export async function POST({ request }: RequestEvent) {
 	const toolCtx: ToolContext = { skills: skills.length > 0 ? skills : undefined }
 	const tools = [...getBuiltinToolDefinitions(toolCtx), ...toOpenAITools(mcpHandles)]
 
+	const workspace = settings.workspace || WORKSPACE_DIR
 	const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
-	const systemContent = agent?.systemPrompt ? `${datePrefix}\n\n${agent.systemPrompt}` : datePrefix
+	const workspaceNote = `Your workspace is ${workspace}. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.`
+	const baseSystem = `${datePrefix}\n${workspaceNote}`
+	const systemContent = agent?.systemPrompt ? `${baseSystem}\n\n${agent.systemPrompt}` : baseSystem
 	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [{ role: "system", content: systemContent }]
 
 	const encoder = new TextEncoder()
@@ -188,7 +192,7 @@ export async function POST({ request }: RequestEvent) {
 					for (const tc of toolCalls) {
 						let result: string
 						try {
-							const args = JSON.parse(tc.function?.arguments ?? "{}")
+							const args = expandPaths(JSON.parse(tc.function?.arguments ?? "{}"), workspace)
 							result = (await callBuiltinTool(tc.function!.name!, args, toolCtx)) ?? (await callMCPTool(mcpHandles, tc.function!.name!, args))
 						} catch (err: any) {
 							result = `Error: ${err.message}`

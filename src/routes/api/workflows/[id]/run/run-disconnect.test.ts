@@ -41,6 +41,7 @@ const settings = {
 	defaultModel: 'm',
 	contextSize: 0,
 	mcpServers: [],
+	workspace: '/tmp/ws',
 };
 const workflow = { id: 'w', name: 'W', schedule: null, enabled: true, steps: [] };
 

@@ -18,6 +18,7 @@
 	let llmApiKey = $state("")
 	let defaultModel = $state("")
 	let contextSize = $state(0)
+	let workspace = $state("")
 	let mcpServers = $state<MCPServerConfig[]>([])
 	let postRunHook = $state<{ workflowId: string } | undefined>(undefined)
 	let saving = $state(false)
@@ -35,6 +36,7 @@
 			llmApiKey = initial.llmApiKey
 			defaultModel = initial.defaultModel
 			contextSize = initial.contextSize ?? 0
+			workspace = initial.workspace ?? ""
 			mcpServers = initial.mcpServers ? [...initial.mcpServers.map((s) => ({ ...s }))] : []
 			postRunHook = initial.postRunHook ? { ...initial.postRunHook } : undefined
 			error = ""
@@ -76,7 +78,7 @@
 		saving = true
 		error = ""
 		try {
-			const body: Settings = { llmBaseUrl, llmApiKey, defaultModel, contextSize, mcpServers }
+			const body: Settings = { llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace, mcpServers }
 			if (postRunHook) body.postRunHook = postRunHook
 			const res = await fetch("/api/settings", {
 				method: "POST",
@@ -126,6 +128,10 @@
 				<label>
 					<span>Context size (tokens) — 0 to disable compaction</span>
 					<input bind:value={contextSize} type="number" min="0" step="1024" placeholder="0" />
+				</label>
+				<label>
+					<span>Workspace — path the LLM treats as @/ (defaults to ~/.assistant)</span>
+					<input bind:value={workspace} type="text" placeholder="~/.assistant" />
 				</label>
 			</section>
 
