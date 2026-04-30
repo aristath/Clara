@@ -22,7 +22,7 @@
       "env": {
         "OM_EMBED_KIND": "synthetic",
         "OM_TIER": "hybrid",
-        "OM_DB_PATH": "~/.local/share/openmemory/openmemory.sqlite"
+        "OM_DB_PATH": "@/openmemory.sqlite"
       }
     },
     {
