@@ -154,9 +154,16 @@ const tools: BuiltinTool[] = [
 	},
 ]
 
+export interface AgentRunOpts {
+	agent?: string
+	systemPrompt?: string
+	databases?: string[]
+}
+
 export interface ToolContext {
 	allowedDatabases?: string[]
 	skills?: Skill[]
+	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
 }
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
@@ -177,6 +184,42 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 						params:   { type: "array",  items: { type: ["string", "number", "boolean", "null"] }, description: "Optional positional parameters (? placeholders)." },
 					},
 					required: ["database", "sql"],
+				},
+			},
+		})
+	}
+
+	if (ctx?.agentRunner) {
+		const availableDbs = ctx.allowedDatabases ?? []
+		result.push({
+			type: "function",
+			function: {
+				name: "spawn_agent",
+				description: "Spawn an independent subagent with its own context window to handle a focused task. The subagent runs in isolation and returns its final output. Use this to delegate research, analysis, or any task that would otherwise pollute the current context.",
+				parameters: {
+					type: "object",
+					properties: {
+						prompt: {
+							type: "string",
+							description: "The task for the subagent. Be self-contained — include all context it needs since it shares no history with the current conversation.",
+						},
+						agent: {
+							type: "string",
+							description: "Name of a configured agent to use (provides its system prompt and temperature). If omitted, uses the default model with no system prompt.",
+						},
+						system_prompt: {
+							type: "string",
+							description: "Custom system prompt for the subagent. Ignored when agent is specified.",
+						},
+						...(availableDbs.length > 0 ? {
+							databases: {
+								type: "array",
+								items: { type: "string", enum: availableDbs },
+								description: `Database IDs to grant the subagent access to. Available: ${availableDbs.join(", ")}.`,
+							},
+						} : {}),
+					},
+					required: ["prompt"],
 				},
 			},
 		})
@@ -213,6 +256,20 @@ export async function callBuiltinTool(
 	args: Record<string, unknown>,
 	ctx?: ToolContext
 ): Promise<string | null> {
+	if (name === "spawn_agent") {
+		if (!ctx?.agentRunner) return "spawn_agent is not available in this context."
+		const prompt     = String(args.prompt ?? "")
+		const agent      = args.agent       ? String(args.agent)       : undefined
+		const systemPrompt = args.system_prompt ? String(args.system_prompt) : undefined
+		const requestedDbs = Array.isArray(args.databases) ? args.databases.map(String) : undefined
+		if (requestedDbs) {
+			const allowed = ctx.allowedDatabases ?? []
+			const invalid = requestedDbs.filter((db) => !allowed.includes(db))
+			if (invalid.length > 0) return `Databases not available in this step: ${invalid.join(", ")}`
+		}
+		return ctx.agentRunner(prompt, { agent, systemPrompt, databases: requestedDbs })
+	}
+
 	if (name === "db_query") {
 		const db      = String(args.database ?? "")
 		const sql     = String(args.sql ?? "")

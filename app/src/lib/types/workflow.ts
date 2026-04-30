@@ -10,6 +10,7 @@ export interface ConditionStepConfig {
 export interface LoopStepConfig {
 	stepId: string
 	parseAs: "lines" | "json-array"
+	concurrency?: number
 }
 
 export interface MagiStepConfig {
