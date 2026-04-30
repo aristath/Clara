@@ -95,7 +95,7 @@
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
-					messages: messages.slice(0, -1).slice(-40),
+					messages: messages.slice(0, -1),
 					...(agentId ? { agentId } : {}),
 				}),
 				signal: abortController.signal,
