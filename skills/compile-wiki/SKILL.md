@@ -9,7 +9,7 @@ Read source documents and write structured wiki pages to a target directory.
 
 ## Source and output
 
-- **Source**: a directory of raw markdown files (e.g. `/home/aristath/assistant/docs/<topic>/`)
+- **Source**: a directory of raw markdown files (e.g. `/home/aristath/assistant/raw/<topic>/`)
 - **Output**: `/home/aristath/assistant/wiki/<topic>/`
 
 Create the output directory first:
@@ -23,7 +23,7 @@ run_shell command="mkdir -p /home/aristath/assistant/wiki/<topic>"
 List and read every file in the source directory. Do not skip any.
 
 ```
-run_shell command="find /home/aristath/assistant/docs/<topic> -name '*.md' | sort"
+run_shell command="find /home/aristath/assistant/raw/<topic> -name '*.md' | sort"
 ```
 
 Read each file with `read_file`.
