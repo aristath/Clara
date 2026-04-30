@@ -22,6 +22,7 @@ describe('SettingsModal — postRunHook round-trip', () => {
 			llmApiKey: 'local',
 			defaultModel: 'qwen',
 			contextSize: 0,
+			workspace: '/tmp/ws',
 			mcpServers: [],
 			postRunHook: { workflowId: 'post-run-retrospective' }
 		};
@@ -48,6 +49,7 @@ describe('SettingsModal — postRunHook round-trip', () => {
 			llmApiKey: '',
 			defaultModel: '',
 			contextSize: 0,
+			workspace: '',
 			mcpServers: []
 		};
 

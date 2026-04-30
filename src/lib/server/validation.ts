@@ -1,5 +1,6 @@
 import cron from "node-cron"
 import type { Settings, MCPServerConfig } from "./settings"
+import { WORKSPACE_DIR } from "./workspace"
 import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, UntilStepConfig, MagiStepConfig, ShellStepConfig } from "$lib/types/workflow"
 
 const SLUG_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/
@@ -52,11 +53,13 @@ function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig
 export function validateSettings(input: unknown): Settings {
 	if (!isRecord(input)) throw new Error("Settings payload must be an object")
 	const mcpServers = Array.isArray(input.mcpServers) ? input.mcpServers.map(validateMCPServerConfig) : []
+	const rawWorkspace = typeof input.workspace === "string" ? input.workspace.trim() : ""
 	const result: Settings = {
 		llmBaseUrl: asString(input.llmBaseUrl ?? "", "llmBaseUrl"),
 		llmApiKey: asString(input.llmApiKey ?? "", "llmApiKey"),
 		defaultModel: asString(input.defaultModel ?? "", "defaultModel"),
 		contextSize: typeof input.contextSize === "number" ? Math.max(0, Math.floor(input.contextSize)) : 0,
+		workspace: rawWorkspace || WORKSPACE_DIR,
 		mcpServers,
 	}
 	if (isRecord(input.postRunHook)) {

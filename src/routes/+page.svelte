@@ -19,6 +19,7 @@
 		defaultModel: "",
 		contextSize: 0,
 		mcpServers: [],
+		workspace: "",
 	})
 	let models = $state<string[]>([])
 	let workflows = $state<Workflow[]>([])
