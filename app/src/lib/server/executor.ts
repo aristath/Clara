@@ -6,6 +6,7 @@ import { getOrCreatePool } from "./mcp-pool"
 import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts } from "./tools"
 import { isToolCacheable } from "./executor-tool-cache"
 import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
+import { runShell } from "./shell"
 import { resolveAgent } from "./agents"
 import { getWorkflowByName } from "./workflows"
 import { jsonrepair } from "jsonrepair"
@@ -376,6 +377,23 @@ async function* executeSteps(
 				let br = await branchGen.next()
 				while (!br.done) { yield br.value; br = await branchGen.next() }
 				if (br.value) lastOutput = br.value
+
+			} else if (step.type === "shell") {
+				const command = substitute(step.config.command, outputs, item)
+				const cwd = step.config.cwd ? substitute(step.config.cwd, outputs, item) : undefined
+				yield { type: "node:token", id: step.id, text: `${HR}\n[SHELL]\n$ ${command}\n${cwd ? `(cwd: ${cwd})\n` : ""}${HR}\n` }
+				stepLogFn("shell_command", undefined, command + (cwd ? `\n(cwd: ${cwd})` : ""))
+				const { stdout, stderr } = await runShell(command, cwd, step.config.timeout)
+				const parts: string[] = []
+				if (stdout.trim()) parts.push(stdout.trim())
+				if (stderr.trim()) parts.push(`[stderr]\n${stderr.trim()}`)
+				const output = parts.join("\n") || "(no output)"
+				yield { type: "node:token", id: step.id, text: `${output}\n${HR}\n` }
+				outputs.set(step.id, output)
+				lastOutput = output
+				stepLogFn("shell_result", undefined, output)
+				logFn?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
+				yield { type: "node:complete", id: step.id, label: step.label, output }
 
 			} else if (step.type === "magi") {
 				const agent = await resolveAgent("magi")

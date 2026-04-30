@@ -82,6 +82,21 @@ describe('renameStepId', () => {
 		expect(out[0].config.maxIterations).toBe(7);
 	});
 
+	it('rewrites references inside a shell command and cwd', () => {
+		const steps: FlowStep[] = [
+			{
+				type: 'shell',
+				id: 's',
+				label: 'L',
+				config: { command: 'rm -rf /tmp/{{src.output}}/log', cwd: '/data/{{src.output}}', timeout: 60 }
+			}
+		];
+		const out = renameStepId(steps, 'src', 'src2') as Extract<FlowStep, { type: 'shell' }>[];
+		expect(out[0].config.command).toBe('rm -rf /tmp/{{src2.output}}/log');
+		expect(out[0].config.cwd).toBe('/data/{{src2.output}}');
+		expect(out[0].config.timeout).toBe(60);
+	});
+
 	it('rewrites references inside a condition step', () => {
 		const steps: FlowStep[] = [
 			{

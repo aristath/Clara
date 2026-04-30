@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte'
 	import { buildLayout, type LayoutItem } from '$lib/workflow-layout'
 	import { renameStepId } from '$lib/workflow-rename'
-	import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, UntilStepConfig, MagiStepConfig } from '$lib/types/workflow'
+	import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, UntilStepConfig, MagiStepConfig, ShellStepConfig } from '$lib/types/workflow'
 	import type { ExecutionEvent } from '$lib/server/executor'
 	import { magiStore } from '$lib/store/magi'
 
@@ -171,12 +171,13 @@
 
 	function addNodeAfter(afterId: string | null, type: FlowStep['type'], context?: { branch: 'yes'|'no'|'body'; conditionId?: string; loopId?: string }) {
 		const id = uid()
-		const label = type === 'prompt' ? 'Prompt' : type === 'condition' ? 'Condition' : type === 'loop' ? 'Loop' : type === 'until' ? 'Until' : 'MAGI'
+		const label = type === 'prompt' ? 'Prompt' : type === 'condition' ? 'Condition' : type === 'loop' ? 'Loop' : type === 'until' ? 'Until' : type === 'shell' ? 'Shell' : 'MAGI'
 		const newStep: FlowStep =
 			type === 'prompt'    ? { type, id, label, config: { prompt: '' } } :
 			type === 'condition' ? { type, id, label, config: { question: '' }, yes: [], no: [] } :
 			type === 'loop'      ? { type, id, label, config: { stepId: '', parseAs: 'json-array' }, body: [] } :
 			type === 'until'     ? { type, id, label, config: { condition: '', maxIterations: 10 }, body: [] } :
+			type === 'shell'     ? { type, id, label, config: { command: '' } } :
 			                       { type, id, label, config: { prompt: '' } }
 
 		if (context?.branch === 'yes' && context.conditionId) {
@@ -493,6 +494,7 @@
 			<button onclick={() => addNodeAfter(selectedId, 'loop')}>+ loop</button>
 			<button onclick={() => addNodeAfter(selectedId, 'until')}>+ until</button>
 			<button onclick={() => addNodeAfter(selectedId, 'magi')}>+ magi</button>
+			<button onclick={() => addNodeAfter(selectedId, 'shell')}>+ shell</button>
 			{#if selectedId}
 				<button class="danger" onclick={() => deleteNode(selectedId!)}>delete node</button>
 			{/if}
@@ -635,6 +637,30 @@
 				{@render templateRef()}
 				<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'body', loopId: s.id })}>+ body step</button>
 
+			{:else if s.type === 'shell'}
+				<label>
+					<span>command (templates supported, e.g. {'{{step.output}}'})</span>
+					<textarea rows="4"
+						value={(s.config as ShellStepConfig).command}
+						oninput={(e) => patchConfig(s.id, { command: (e.target as HTMLTextAreaElement).value })}
+					></textarea>
+				</label>
+				<label>
+					<span>cwd (optional)</span>
+					<input value={(s.config as ShellStepConfig).cwd ?? ''}
+						oninput={(e) => patchConfig(s.id, { cwd: (e.target as HTMLInputElement).value || undefined })} />
+				</label>
+				<label>
+					<span>timeout seconds (default 30)</span>
+					<input type="number" min="1" step="1"
+						value={(s.config as ShellStepConfig).timeout ?? 30}
+						oninput={(e) => patchConfig(s.id, { timeout: Math.max(1, parseInt((e.target as HTMLInputElement).value) || 30) })} />
+				</label>
+				{#if execState.get(s.id)?.output}
+					<div class="output-block">{execState.get(s.id)?.output}</div>
+				{/if}
+				{@render templateRef()}
+
 			{:else if s.type === 'magi'}
 				<label>
 					<span>prompt</span>
@@ -764,7 +790,7 @@
 		class:clickable={editing}
 		onclick={(e) => { if (editing) { e.stopPropagation(); selectedId = step.id } }}
 	>
-		<div class="node-step-id">{step.type === 'prompt' ? '»' : step.type === 'condition' ? '⁇' : step.type === 'magi' ? '▲' : '↺'} {step.id}</div>
+		<div class="node-step-id">{step.type === 'prompt' ? '»' : step.type === 'condition' ? '⁇' : step.type === 'magi' ? '▲' : step.type === 'shell' ? '$' : '↺'} {step.id}</div>
 	</div>
 {/snippet}
 

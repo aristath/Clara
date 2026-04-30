@@ -43,6 +43,17 @@ export function renameStepId(haystack: FlowStep[], oldId: string, newId: string)
 				body: renameStepId(s.body, oldId, newId),
 			}
 		}
+		if (s.type === "shell") {
+			return {
+				...s,
+				id,
+				config: {
+					...s.config,
+					command: replaceRef(s.config.command),
+					cwd: s.config.cwd ? replaceRef(s.config.cwd) : s.config.cwd,
+				},
+			}
+		}
 		// until
 		return {
 			...s,
