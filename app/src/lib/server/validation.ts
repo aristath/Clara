@@ -1,6 +1,8 @@
 import cron from "node-cron"
 import type { Settings, MCPServerConfig } from "./settings"
-import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, MagiStepConfig } from "$lib/types/workflow"
+import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, UntilStepConfig, MagiStepConfig } from "$lib/types/workflow"
+
+const SLUG_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -50,13 +52,17 @@ function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig
 export function validateSettings(input: unknown): Settings {
 	if (!isRecord(input)) throw new Error("Settings payload must be an object")
 	const mcpServers = Array.isArray(input.mcpServers) ? input.mcpServers.map(validateMCPServerConfig) : []
-	return {
+	const result: Settings = {
 		llmBaseUrl: asString(input.llmBaseUrl ?? "", "llmBaseUrl"),
 		llmApiKey: asString(input.llmApiKey ?? "", "llmApiKey"),
 		defaultModel: asString(input.defaultModel ?? "", "defaultModel"),
 		contextSize: typeof input.contextSize === "number" ? Math.max(0, Math.floor(input.contextSize)) : 0,
 		mcpServers,
 	}
+	if (isRecord(input.postRunHook)) {
+		result.postRunHook = { workflowId: asString(input.postRunHook.workflowId, "postRunHook.workflowId") }
+	}
+	return result
 }
 
 function validateFlowStep(value: unknown, context: string): FlowStep {
@@ -71,6 +77,8 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 		const config: PromptStepConfig = {
 			prompt: asString(value.config.prompt ?? "", `${context}.config.prompt`),
 		}
+		if (value.config.outputType === "json" || value.config.outputType === "text") config.outputType = value.config.outputType
+		if (Array.isArray(value.config.databases)) config.databases = asStringArray(value.config.databases, `${context}.config.databases`)
 		return { type: "prompt", id, label, config }
 	}
 
@@ -90,8 +98,20 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 			stepId:  asString(value.config.stepId ?? "", `${context}.config.stepId`),
 			parseAs: value.config.parseAs === "lines" ? "lines" : "json-array",
 		}
+		if (typeof value.config.concurrency === "number") config.concurrency = Math.max(1, Math.floor(value.config.concurrency))
 		return {
 			type: "loop", id, label, config,
+			body: validateFlowSteps(value.body ?? [], `${context}.body`),
+		}
+	}
+
+	if (type === "until") {
+		const config: UntilStepConfig = {
+			condition:     asString(value.config.condition ?? "", `${context}.config.condition`),
+			maxIterations: typeof value.config.maxIterations === "number" ? Math.max(1, Math.floor(value.config.maxIterations)) : 10,
+		}
+		return {
+			type: "until", id, label, config,
 			body: validateFlowSteps(value.body ?? [], `${context}.body`),
 		}
 	}
@@ -100,10 +120,12 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 		const config: MagiStepConfig = {
 			prompt: asString(value.config.prompt ?? "", `${context}.config.prompt`),
 		}
+		if (value.config.outputType === "json" || value.config.outputType === "text") config.outputType = value.config.outputType
+		if (Array.isArray(value.config.databases)) config.databases = asStringArray(value.config.databases, `${context}.config.databases`)
 		return { type: "magi", id, label, config }
 	}
 
-	throw new Error(`${context}.type must be "prompt", "condition", "loop", or "magi"`)
+	throw new Error(`${context}.type must be "prompt", "condition", "loop", "until", or "magi"`)
 }
 
 function validateFlowSteps(value: unknown, context: string): FlowStep[] {
@@ -120,8 +142,10 @@ function validateSchedule(value: unknown): string | null {
 
 export function validateWorkflow(input: unknown): Workflow {
 	if (!isRecord(input)) throw new Error("Workflow payload must be an object")
+	const id = asString(input.id, "id")
+	if (!SLUG_RE.test(id)) throw new Error(`Workflow id must be a kebab-case slug (got: "${id}")`)
 	return {
-		id:        asString(input.id,   "id"),
+		id,
 		name:      asString(input.name, "name"),
 		schedule:  validateSchedule(input.schedule),
 		enabled:   asBoolean(input.enabled ?? false, "enabled"),
