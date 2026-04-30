@@ -6,6 +6,7 @@ import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext } from "$l
 import { resolveAgent } from "$lib/server/agents"
 import { listSkills } from "$lib/server/skills"
 import { extractXmlToolCalls, stripXmlToolCalls } from "$lib/server/xml-tool-calls"
+import { ThinkTagWrapper } from "$lib/server/think-wrapper"
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
@@ -100,6 +101,7 @@ export async function POST({ request }: RequestEvent) {
 
 					let assistantContent = ""
 					let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
+					const thinkWrapper = new ThinkTagWrapper()
 
 					for await (const chunk of res) {
 						const usage = (chunk as any).usage
@@ -110,16 +112,16 @@ export async function POST({ request }: RequestEvent) {
 						// Stream reasoning tokens wrapped in <think> tags
 						const reasoning = (delta as any)?.reasoning_content
 						if (reasoning) {
-							const open = assistantContent === "" ? "<think>" : ""
-							assistantContent += open + reasoning
-							controller.enqueue(encoder.encode(open + reasoning))
+							const wrapped = thinkWrapper.push("reasoning", reasoning)
+							assistantContent += wrapped
+							controller.enqueue(encoder.encode(wrapped))
 						}
 
 						// Stream text content to the client
 						if (delta?.content) {
-							const close = assistantContent.includes("<think>") && !assistantContent.includes("</think>") ? "</think>" : ""
-							assistantContent += close + delta.content
-							controller.enqueue(encoder.encode(close + delta.content))
+							const wrapped = thinkWrapper.push("content", delta.content)
+							assistantContent += wrapped
+							controller.enqueue(encoder.encode(wrapped))
 						}
 
 						// Accumulate tool call deltas
@@ -135,6 +137,13 @@ export async function POST({ request }: RequestEvent) {
 								}
 							}
 						}
+					}
+
+					// Close any dangling <think> before tool execution / next round
+					const tail = thinkWrapper.finalize()
+					if (tail) {
+						assistantContent += tail
+						controller.enqueue(encoder.encode(tail))
 					}
 
 					// Recover XML tool calls from models that don't emit native tool calls
