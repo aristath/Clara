@@ -5,6 +5,7 @@ import { executeWorkflow } from "$lib/server/executor"
 import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
 import { startRunLog } from "$lib/server/run-log"
+import { fireHook } from "$lib/server/post-run-hook"
 import type { Workflow } from "$lib/types/workflow"
 
 const SSE_HEADERS = {
@@ -51,22 +52,6 @@ export async function pumpRun(
 		logger.finish(status)
 	}
 	return status
-}
-
-async function fireHook(hookWorkflowId: string, triggerRunId: string, settings: Settings) {
-	try {
-		const hookWorkflow = await getWorkflow(hookWorkflowId)
-		if (!hookWorkflow) return
-		const hookLogger = startRunLog(hookWorkflowId, hookWorkflow.name)
-		try {
-			for await (const _event of executeWorkflow(hookWorkflow, settings, undefined, hookLogger, { run_id: triggerRunId })) { /* consume */ }
-			hookLogger.finish("done")
-		} catch {
-			hookLogger.finish("error")
-		}
-	} catch (err: any) {
-		console.error("Post-run hook failed:", err.message)
-	}
 }
 
 // POST — start a new run; streams events to the initiating client and
