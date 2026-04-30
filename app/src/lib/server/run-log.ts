@@ -1,46 +1,12 @@
-import Database from "better-sqlite3"
+import { writeFileSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
-import { mkdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { randomUUID } from "node:crypto"
 
-const DBS_DIR = join(homedir(), ".assistant", "dbs")
-mkdirSync(DBS_DIR, { recursive: true })
+const LOG_DIR = join(homedir(), ".assistant", "run-logs")
+const MAX_FILE_CHARS = 128_000  // ≈ 32k tokens
 
-const db = new Database(join(DBS_DIR, "runs.db"))
-db.pragma("journal_mode = WAL")
-db.exec(`
-  CREATE TABLE IF NOT EXISTS run_events (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    run_id        TEXT    NOT NULL,
-    workflow_id   TEXT    NOT NULL,
-    workflow_name TEXT,
-    step_id       TEXT,
-    step_label    TEXT,
-    loop_path     TEXT,
-    event_type    TEXT    NOT NULL,
-    tool_name     TEXT,
-    content       TEXT,
-    tokens        INTEGER,
-    ts            TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-  );
-  CREATE INDEX IF NOT EXISTS idx_re_run_id      ON run_events(run_id);
-  CREATE INDEX IF NOT EXISTS idx_re_workflow_id ON run_events(workflow_id);
-  CREATE INDEX IF NOT EXISTS idx_re_event_type  ON run_events(event_type);
-  CREATE TABLE IF NOT EXISTS event_summaries (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    source_event_id INTEGER NOT NULL REFERENCES run_events(id),
-    content         TEXT    NOT NULL,
-    ts              TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-  );
-`)
-
-const insertStmt = db.prepare(`
-  INSERT INTO run_events
-    (run_id, workflow_id, workflow_name, step_id, step_label, loop_path, event_type, tool_name, content, tokens)
-  VALUES
-    (@runId, @workflowId, @workflowName, @stepId, @stepLabel, @loopPath, @eventType, @toolName, @content, @tokens)
-`)
+const SEP = "=".repeat(80)
 
 export interface StepLogFields {
 	eventType: string
@@ -61,24 +27,42 @@ export interface RunLogger {
 
 export function startRunLog(workflowId: string, workflowName: string): RunLogger {
 	const runId = randomUUID()
+	const runDir = join(LOG_DIR, runId)
+	mkdirSync(runDir, { recursive: true })
 
-	const log = (fields: StepLogFields) => {
-		const tokens = fields.content ? Math.ceil(fields.content.length / 4) : null
-		insertStmt.run({
-			runId,
-			workflowId,
-			workflowName,
-			stepId: fields.stepId ?? null,
-			stepLabel: fields.stepLabel ?? null,
-			loopPath: fields.loopPath ?? null,
-			eventType: fields.eventType,
-			toolName: fields.toolName ?? null,
-			content: fields.content ?? null,
-			tokens,
-		})
+	let fileIndex = 1
+	let currentChars = 0
+
+	function currentPath() {
+		return join(runDir, `${String(fileIndex).padStart(3, "0")}.log`)
 	}
 
-	log({ eventType: "run_start" })
+	function write(text: string) {
+		if (currentChars > 0 && currentChars + text.length > MAX_FILE_CHARS) {
+			fileIndex++
+			currentChars = 0
+		}
+		writeFileSync(currentPath(), text, { flag: "a", encoding: "utf-8" })
+		currentChars += text.length
+	}
+
+	function log(fields: StepLogFields) {
+		const { eventType, stepId, stepLabel, loopPath, toolName, content } = fields
+		const ts = new Date().toISOString()
+
+		let entry = `${SEP}\n${ts} | ${eventType}`
+		if (toolName)  entry += ` | tool: ${toolName}`
+		entry += "\n"
+		if (stepId)    entry += `step:  ${stepId}\n`
+		if (stepLabel) entry += `label: ${stepLabel}\n`
+		if (loopPath)  entry += `loop:  ${loopPath}\n`
+		if (content)   entry += `---\n${content}\n`
+		entry += `${SEP}\n\n`
+
+		write(entry)
+	}
+
+	log({ eventType: "run_start", content: `workflow: ${workflowId}\nname:     ${workflowName}\nrun_id:   ${runId}` })
 
 	return {
 		runId,
