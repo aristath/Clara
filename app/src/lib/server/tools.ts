@@ -162,6 +162,7 @@ export interface AgentRunOpts {
 export interface ToolContext {
 	skills?: Skill[]
 	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
+	workflowRunner?: (nameOrSlug: string, inputs?: Record<string, string>) => Promise<string>
 }
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
@@ -183,6 +184,31 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 			},
 		},
 	})
+
+	if (ctx?.workflowRunner) {
+		result.push({
+			type: "function",
+			function: {
+				name: "run_workflow",
+				description: "Run a named workflow as a sub-task and return its final output. Use this to delegate structured multi-step work to a predefined workflow.",
+				parameters: {
+					type: "object",
+					properties: {
+						workflow: {
+							type: "string",
+							description: "Name or slug of the workflow to run.",
+						},
+						inputs: {
+							type: "object",
+							additionalProperties: { type: "string" },
+							description: "Optional key-value pairs to inject as inputs. The workflow can reference them as {{key.output}}.",
+						},
+					},
+					required: ["workflow"],
+				},
+			},
+		})
+	}
 
 	if (ctx?.agentRunner) {
 		result.push({
@@ -243,6 +269,16 @@ export async function callBuiltinTool(
 	args: Record<string, unknown>,
 	ctx?: ToolContext
 ): Promise<string | null> {
+	if (name === "run_workflow") {
+		if (!ctx?.workflowRunner) return "run_workflow is not available in this context."
+		const workflow = String(args.workflow ?? "")
+		const rawInputs = args.inputs
+		const inputs = (rawInputs && typeof rawInputs === "object" && !Array.isArray(rawInputs))
+			? Object.fromEntries(Object.entries(rawInputs as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
+			: undefined
+		return ctx.workflowRunner(workflow, inputs)
+	}
+
 	if (name === "spawn_agent") {
 		if (!ctx?.agentRunner) return "spawn_agent is not available in this context."
 		const prompt       = String(args.prompt ?? "")
