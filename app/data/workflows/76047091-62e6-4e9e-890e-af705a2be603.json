@@ -9,6 +9,7 @@
       "id": "fetch-universe",
       "label": "Fetch Securities Universe",
       "config": {
+        "outputType": "json",
         "prompt": "Fetch the securities universe from the Sentinel API:\n  fetch_url(\"http://localhost:8000/api/securities\")\n\nFrom the response, keep only entries where active = 1.\nFor each active entry, extract only these fields:\n  symbol, name, industry, geography\n\nOutput ONLY a valid JSON array — no explanation, no markdown, no extra text.\n\nExample output (fictional data):\n[{\"symbol\":\"EXAMPLE.US\",\"name\":\"Example Company\",\"industry\":\"Example Industry\",\"geography\":\"Example Region\"}]"
       }
     },
@@ -27,7 +28,7 @@
           "label": "Research Security",
           "config": {
             "databases": ["securities-facts"],
-            "prompt": "Research: {{item.name}} ({{item.symbol}})\nIndustry: {{item.industry}} | Geography: {{item.geography}}\n\nSTEP 1 — Check existing data\n  db_query database=\"securities-facts\" sql=\"SELECT * FROM facts WHERE symbol = ?\" params=[\"{{item.symbol}}\"]\n  openmemory_query query=\"{{item.symbol}}\"\n\nSTEP 2 — Research (max 2 searches)\n- Search 1: Recent news about {{item.name}} — earnings, products, leadership changes, M&A, guidance\n- Search 2: Industry/competitive landscape for {{item.industry}} in {{item.geography}} (only if relevant to Search 1 findings)\n\nDo NOT fabricate. If searches return no useful information, state that clearly and stop.\n\nSTEP 3 — Store findings\nFor each fact discovered, upsert using today's date (YYYY-MM-DD):\n  db_query database=\"securities-facts\" sql=\"INSERT OR REPLACE INTO facts (symbol, category, value, date, source) VALUES (?, ?, ?, ?, ?)\" params=[\"{{item.symbol}}\", \"<category>\", \"<value>\", \"<YYYY-MM-DD>\", \"<source>\"]\n\nUseful categories: sentiment, thesis, revenue_growth, pe_ratio, key_risks, key_catalysts, analyst_target, next_catalyst\n\nFor narrative notes and news summaries:\n  openmemory_store memory=\"YYYY-MM-DD | {{item.symbol}} | <category> | <observation>\"\n\nSTEP 4 — Output\nConfirm what was stored: \"{{item.symbol}}: stored N facts, M notes.\""
+            "prompt": "Research: {{item.name}} ({{item.symbol}})\nIndustry: {{item.industry}} | Geography: {{item.geography}}\n\nSTEP 1 — Check database\nUse spawn_agent with this prompt:\n  \"Do ONE db_query: SELECT * FROM facts WHERE symbol = '{{item.symbol}}' in database securities-facts. Summarize what you find in max 5 sentences. If no data, say so.\"\nPass databases: [\"securities-facts\"] to the subagent.\n\nSTEP 2 — Check memory\nUse spawn_agent with this prompt:\n  \"Do ONE openmemory_query for: '{{item.symbol}}'. Summarize what you find in max 5 sentences. If no data, say so.\"\n\nSTEP 3 — Research\nUse spawn_agent with this prompt:\n  \"Do ONE searxng_web_search for: '{{item.name}} recent news earnings leadership M&A guidance'. Return a summary of findings.\"\n\nBased on Search 1 results, if industry/competitive landscape research is relevant, use spawn_agent with this prompt:\n  \"Do ONE searxng_web_search for: '{{item.industry}} {{item.geography}} competitive landscape'. Return a summary of findings.\"\n\nDo NOT fabricate. If searches return no useful information, state that clearly and stop.\n\nSTEP 4 — Store findings\nFor each fact discovered, upsert using today's date (YYYY-MM-DD):\n  db_query database=\"securities-facts\" sql=\"INSERT OR REPLACE INTO facts (symbol, category, value, date, source) VALUES (?, ?, ?, ?, ?)\" params=[\"{{item.symbol}}\", \"<category>\", \"<value>\", \"<YYYY-MM-DD>\", \"<source>\"]\n\nUseful categories: sentiment, thesis, revenue_growth, pe_ratio, key_risks, key_catalysts, analyst_target, next_catalyst\n\nFor narrative notes and news summaries:\n  openmemory_store memory=\"YYYY-MM-DD | {{item.symbol}} | <category> | <observation>\"\n\nSTEP 5 — Output\nConfirm what was stored: \"{{item.symbol}}: stored N facts, M notes.\""
           }
         }
       ]
@@ -37,6 +38,7 @@
       "id": "identify-themes",
       "label": "Identify Investment Themes",
       "config": {
+        "outputType": "json",
         "prompt": "Analyze the securities universe below and group the companies into coherent investment themes.\n\n<universe>\n{{fetch-universe.output}}\n</universe>\n\nA theme is a cluster of companies that share meaningful exposure to the same macro forces — same industry, geography, supply chain, or regulatory environment. A company can appear in multiple themes if relevant.\n\nOutput ONLY a valid JSON array — no explanation, no markdown, no extra text. Each element must have:\n- theme (string) — descriptive name, e.g. \"Example Industry\"\n- symbols (array of strings) — symbols belonging to this theme\n- names (array of strings) — corresponding company names in the same order as symbols\n- focus (string) — one sentence on what macro angle to research for this theme\n\nExample output (fictional data):\n[{\"theme\":\"Example Industry\",\"symbols\":[\"EXAMPLE.US\",\"SAMPLE.EU\"],\"names\":[\"Example Company\",\"Sample Company\"],\"focus\":\"Industry demand, supply chains, regulatory developments\"}]"
       }
     },
@@ -51,11 +53,31 @@
       "body": [
         {
           "type": "prompt",
-          "id": "research-macro-theme",
-          "label": "Research Macro Theme",
+          "id": "research-macro-findings",
+          "label": "Research Macro Findings",
           "config": {
-            "prompt": "Research macro developments for the following investment theme.\n\nTheme: {{item.theme}}\nCompanies: {{item.names}}\nFocus: {{item.focus}}\n\nSearch for current macro developments relevant to this theme. Be thorough — use as many searches as needed to get a clear picture.\n\nFor each significant finding, store it in OpenMemory — use symbols ({{item.symbols}}) only for tagging, not for searching:\n  openmemory_store memory=\"YYYY-MM-DD | macro | {{item.theme}} | <finding> | affected: <comma-separated symbols from {{item.symbols}}>\"\n\nOutput: \"{{item.theme}}: stored N macro events.\""
+            "outputType": "json",
+            "prompt": "Research macro developments for the following investment theme.\n\nTheme: {{item.theme}}\nCompanies: {{item.names}}\nSymbols: {{item.symbols}}\nFocus: {{item.focus}}\n\nA significant finding is a geopolitical or macroeconomic event with direct, material financial impact on the sector or the companies in this theme. Examples: regulatory changes, sanctions, major government contracts, trade policy shifts, interest rate decisions, supply chain disruptions, conflict escalation.\n\nSTEP 1 — Primary search\nUse spawn_agent with this prompt:\n  \"Do ONE searxng_web_search for: '{{item.theme}} {{item.focus}}'. Return a concise summary of the most significant developments found.\"\n\nSTEP 2 — Secondary search\nIf Step 1 revealed a specific development worth investigating further, use spawn_agent with this prompt:\n  \"Do ONE searxng_web_search for: '<specific angle from Step 1>'. Return a concise summary of findings.\"\n\nBased on the search results, identify significant findings. For each finding record:\n- finding: a clear, factual one-sentence description of the event\n- theme: {{item.theme}}\n- affected_symbols: array of symbols from {{item.symbols}} directly affected (use all symbols if theme-wide)\n\nOutput ONLY a valid JSON array — no explanation, no markdown, no extra text. If no significant findings were found, output an empty array: []\n\nExample (fictional data):\n[{\"finding\": \"EU imposes 25% tariff on Chinese EVs\", \"theme\": \"Example Industry\", \"affected_symbols\": [\"EXAMPLE.US\", \"SAMPLE.EU\"]}]"
           }
+        },
+        {
+          "type": "loop",
+          "id": "store-macro-findings",
+          "label": "Store Macro Findings",
+          "config": {
+            "stepId": "research-macro-findings",
+            "parseAs": "json-array"
+          },
+          "body": [
+            {
+              "type": "prompt",
+              "id": "store-macro-finding",
+              "label": "Dedup & Store Macro Finding",
+              "config": {
+                "prompt": "Finding: {{item.finding}}\nTheme: {{item.theme}}\nAffected: {{item.affected_symbols}}\n\nSTEP 1 — Check memory\nUse spawn_agent with this prompt:\n  \"Do ONE openmemory_query for: '{{item.finding}}'. Return all matching results verbatim, or 'no results' if nothing found.\"\n\nSTEP 2 — Store if new\nIf Step 1 returned no similar content, use spawn_agent with this prompt:\n  \"Do ONE openmemory_store: 'YYYY-MM-DD | macro | {{item.theme}} | {{item.finding}} | affected: {{item.affected_symbols}}'.\"\n\nOutput: \"stored\" or \"duplicate, skipped.\""
+              }
+            }
+          ]
         }
       ]
     },
@@ -64,11 +86,10 @@
       "id": "synthesize",
       "label": "Synthesize & Recommend",
       "config": {
-        "databases": ["securities-facts"],
         "prompt": "You are a long-term strategic investment analyst. Assess companies for a general long-term investment strategy. Day-to-day price movements are irrelevant. What matters is the long-term viability, strategic positioning, and competitive moats of each company.\n\nRetrieve all research gathered in this run:\n  db_query database=\"securities-facts\" sql=\"SELECT * FROM facts ORDER BY symbol, category\"\n  openmemory_query query=\"securities research news developments\"\n  openmemory_query query=\"macro themes geopolitical regulatory technology\"\n\nFor each company in the universe, produce a long-term investment thesis covering:\n- Strategic positioning: what does this company do that others cannot easily replicate?\n- Key strategic initiatives: factories, products, partnerships, market expansions underway\n- Macro tailwinds and headwinds: which macro themes work in their favour or against them?\n- Competitive moat: how durable is their advantage over the long term?\n- Longevity assessment: is this company likely to be stronger, weaker, or irrelevant over the long term?\n- Long-term outlook: bullish / neutral / bearish — with a one-paragraph rationale\n\nConnect the dots across companies where relevant — supply chain relationships, shared macro exposure, companies that benefit from another's growth.\n\nAfter completing the reasoning, store the results:\n\nFor each company, store structured assessments in the database:\n  db_query database=\"securities-facts\" sql=\"INSERT OR REPLACE INTO facts (symbol, category, value, date, source) VALUES (?, 'long_term_outlook', ?, ?, 'synthesis')\" params=[\"<symbol>\", \"<bullish|neutral|bearish>\", \"<YYYY-MM-DD>\"]\n  db_query database=\"securities-facts\" sql=\"INSERT OR REPLACE INTO facts (symbol, category, value, date, source) VALUES (?, 'longevity', ?, ?, 'synthesis')\" params=[\"<symbol>\", \"<strong|declining|uncertain>\", \"<YYYY-MM-DD>\"]\n\nStore the narrative thesis for each company in OpenMemory:\n  openmemory_store memory=\"YYYY-MM-DD | <symbol> | thesis | <one-paragraph rationale>\"\n\nOutput the full synthesis as structured text, one section per company."
       }
     }
   ],
   "createdAt": "2026-04-29T00:00:00.000Z",
-  "updatedAt": "2026-04-29T00:00:00.000Z"
+  "updatedAt": "2026-04-30T04:30:00.000Z"
 }
