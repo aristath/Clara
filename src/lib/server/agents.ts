@@ -4,7 +4,7 @@ import { parseFrontmatter } from "./frontmatter"
 import { loadSkill } from "./skills"
 import { OVERLAY_DIR, getCachedMergeFileLists } from "./overlay"
 
-const AGENTS_DIR = join(process.cwd(), "..", "agents")
+const AGENTS_DIR = join(process.cwd(), "data", "agents")
 const OVERLAY_AGENTS_DIR = join(OVERLAY_DIR, "agents")
 
 export interface AgentConfig {

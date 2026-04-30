@@ -28,7 +28,7 @@ The `description` field is always in context — it's what the LLM uses to decid
 ## Skill anatomy
 
 ```
-/home/aristath/assistant/skills/<skill-name>/SKILL.md
+/home/aristath/assistant/data/skills/<skill-name>/SKILL.md
 ```
 
 **Frontmatter:**
@@ -53,8 +53,8 @@ description: One or two sentences — what capability this enables and when to i
 4. Create the file:
 
 ```
-run_shell command="mkdir -p /home/aristath/assistant/skills/<skill-name>"
-write_file path="/home/aristath/assistant/skills/<skill-name>/SKILL.md" content="..."
+run_shell command="mkdir -p /home/aristath/assistant/data/skills/<skill-name>"
+write_file path="/home/aristath/assistant/data/skills/<skill-name>/SKILL.md" content="..."
 ```
 
 5. Confirm: tell the user the skill name, its description, and that it will be available on the next request.

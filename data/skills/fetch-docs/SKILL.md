@@ -9,12 +9,12 @@ Crawl a documentation site starting from a root URL and save each page as a clea
 
 ## Where to save
 
-Default: `/home/aristath/assistant/raw/<topic>/`
+Default: `/home/aristath/assistant/data/raw/<topic>/`
 
 Use a short, lowercase topic name derived from the site (e.g. `svelte`, `openai-api`). Create the directory first:
 
 ```
-run_shell command="mkdir -p /home/aristath/assistant/raw/<topic>"
+run_shell command="mkdir -p /home/aristath/assistant/data/raw/<topic>"
 ```
 
 ## Step 1 — Discover pages
@@ -39,7 +39,7 @@ For each discovered URL:
 
 ```
 fetch_url url="<page-url>"
-write_file path="/home/aristath/assistant/raw/<topic>/<filename>.md" content="<fetched content>"
+write_file path="/home/aristath/assistant/data/raw/<topic>/<filename>.md" content="<fetched content>"
 ```
 
 ## Step 3 — Handle failures
@@ -53,5 +53,5 @@ When done: how many pages were saved, which (if any) failed.
 ## Constraints
 
 - Stay within the docs section — do not follow links to external sites, marketing pages, or blog posts
-- Save content in full — `raw/` is a source of truth, not a summary
+- Save content in full — `data/raw/` is a source of truth, not a summary
 - If the site has a sitemap (`/sitemap.xml`), prefer it over link scraping for completeness

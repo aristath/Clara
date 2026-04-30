@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { parseFrontmatter } from "./frontmatter"
 import { OVERLAY_DIR, getCachedMergeFileLists } from "./overlay"
 
-const SKILLS_DIR = join(process.cwd(), "..", "skills")
+const SKILLS_DIR = join(process.cwd(), "data", "skills")
 const OVERLAY_SKILLS_DIR = join(OVERLAY_DIR, "skills")
 
 export interface Skill {
