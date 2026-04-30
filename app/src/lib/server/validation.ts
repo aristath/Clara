@@ -78,7 +78,6 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 			prompt: asString(value.config.prompt ?? "", `${context}.config.prompt`),
 		}
 		if (value.config.outputType === "json" || value.config.outputType === "text") config.outputType = value.config.outputType
-		if (Array.isArray(value.config.databases)) config.databases = asStringArray(value.config.databases, `${context}.config.databases`)
 		return { type: "prompt", id, label, config }
 	}
 
@@ -121,7 +120,6 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 			prompt: asString(value.config.prompt ?? "", `${context}.config.prompt`),
 		}
 		if (value.config.outputType === "json" || value.config.outputType === "text") config.outputType = value.config.outputType
-		if (Array.isArray(value.config.databases)) config.databases = asStringArray(value.config.databases, `${context}.config.databases`)
 		return { type: "magi", id, label, config }
 	}
 

@@ -1,6 +1,5 @@
 export interface PromptStepConfig {
 	prompt: string
-	databases?: string[]
 	outputType?: "text" | "json"
 }
 
@@ -21,7 +20,6 @@ export interface UntilStepConfig {
 
 export interface MagiStepConfig {
 	prompt: string
-	databases?: string[]
 	outputType?: "text" | "json"
 }
 
