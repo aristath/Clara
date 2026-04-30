@@ -57,16 +57,16 @@
               "id": "review-loop",
               "label": "Review & Refine Skill",
               "config": {
-                "condition": "Did MAGI approve the skill draft?",
-                "maxIterations": 10
+                "condition": "Did MAGI approve the skill draft? The MAGI verdict will appear at the end of the context — look for CONSENSUS: approve.",
+                "maxIterations": 5
               },
               "body": [
                 {
                   "type": "prompt",
-                  "id": "normalize-draft",
-                  "label": "Normalize Current Draft",
+                  "id": "current-draft",
+                  "label": "Current Draft",
                   "config": {
-                    "prompt": "Output the current skill draft.\n\nIf the following contains actual skill content (not a template placeholder like {{revise-skill.output}}), use it as the current draft:\n{{revise-skill.output}}\n\nOtherwise use the initial design:\n{{design-skill.output}}\n\nOutput ONLY the skill draft content, nothing else."
+                    "prompt": "Output the current skill draft verbatim. If a revised version exists below, prefer it; otherwise output the initial design.\n\nInitial design:\n{{design-skill.output}}\n\nMost recent revision (may be empty on first iteration):\n{{revise-skill.output}}\n\nOutput ONLY the SKILL.md content, nothing else."
                   }
                 },
                 {
@@ -74,7 +74,7 @@
                   "id": "magi-review",
                   "label": "MAGI Reviews Skill",
                   "config": {
-                    "prompt": "Review this skill draft critically.\n\nSkill draft:\n{{normalize-draft.output}}\n\nThe problem this skill is meant to solve:\n{{assess.output}}\n\nAssess:\n- Does the description clearly signal when to invoke this skill? Is it specific enough?\n- Is the body concise? Does it include only what the LLM doesn't already know?\n- Are the instructions actionable and specific?\n- Would this skill reliably address the problem described in the brief above?\n\nOutput: APPROVED or REJECTED. If rejected, provide specific, actionable feedback on exactly what to fix."
+                    "prompt": "Review this skill draft critically.\n\nSkill draft:\n{{current-draft.output}}\n\nThe problem this skill is meant to solve:\n{{assess.output}}\n\nAssess:\n- Does the description clearly signal when to invoke this skill? Is it specific enough?\n- Is the body concise? Does it include only what the LLM doesn't already know?\n- Are the instructions actionable and specific?\n- Would this skill reliably address the problem described in the brief above?"
                   }
                 },
                 {
@@ -82,30 +82,40 @@
                   "id": "review-approved",
                   "label": "MAGI Approved?",
                   "config": {
-                    "question": "Did MAGI approve the skill draft?"
+                    "question": "Did MAGI approve the skill draft? Look for CONSENSUS: approve."
                   },
-                  "yes": [
-                    {
-                      "type": "prompt",
-                      "id": "create-skill-file",
-                      "label": "Create Skill File",
-                      "config": {
-                        "prompt": "Save the skill to /home/aristath/assistant/skills/<name>/SKILL.md where <name> is from the `name:` field in the frontmatter.\n\n{{normalize-draft.output}}"
-                      }
-                    }
-                  ],
+                  "yes": [],
                   "no": [
                     {
                       "type": "prompt",
                       "id": "revise-skill",
                       "label": "Revise Skill",
                       "config": {
-                        "prompt": "Revise the skill draft based on MAGI's feedback.\n\nCurrent draft:\n{{normalize-draft.output}}\n\nMAGI's feedback:\n{{magi-review.output}}\n\nApply the feedback precisely. Output ONLY the complete revised SKILL.md content (frontmatter + body), nothing else."
+                        "prompt": "Revise the skill draft based on MAGI's feedback.\n\nCurrent draft:\n{{current-draft.output}}\n\nMAGI's feedback:\n{{magi-review.output}}\n\nApply the feedback precisely. Output ONLY the complete revised SKILL.md content (frontmatter + body), nothing else."
                       }
                     }
                   ]
                 }
               ]
+            },
+            {
+              "type": "condition",
+              "id": "final-approved",
+              "label": "Final Draft Approved?",
+              "config": {
+                "question": "Did the most recent MAGI review approve the skill? Look at this verdict and answer yes or no: {{magi-review.output}}"
+              },
+              "yes": [
+                {
+                  "type": "prompt",
+                  "id": "create-skill-file",
+                  "label": "Create Skill File",
+                  "config": {
+                    "prompt": "Save the skill to /home/aristath/assistant/skills/<name>/SKILL.md where <name> is from the `name:` field in the frontmatter.\n\n{{current-draft.output}}"
+                  }
+                }
+              ],
+              "no": []
             }
           ],
           "no": []
@@ -114,11 +124,11 @@
       "no": []
     },
     {
-      "type": "prompt",
+      "type": "shell",
       "id": "cleanup",
       "label": "Cleanup Run Log",
       "config": {
-        "prompt": "Delete the run log directory for this run: /home/aristath/.assistant/run-logs/{{run_id.output}}/"
+        "command": "rm -rf /home/aristath/.assistant/run-logs/{{run_id.output}}/"
       }
     }
   ]
