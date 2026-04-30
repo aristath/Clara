@@ -1,16 +1,19 @@
 import Database from "better-sqlite3"
-import { readFile, writeFile, readdir, unlink, mkdir } from "node:fs/promises"
+import { readFile, writeFile, unlink } from "node:fs/promises"
+import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { homedir } from "node:os"
 import { randomUUID } from "node:crypto"
 import type { DatabaseDefinition, TableDefinition } from "$lib/types/database"
+import { OVERLAY_DIR, getCachedMergeFileLists, invalidateFileCache } from "./overlay"
 
-const DATA_DIR = join(process.cwd(), "data", "databases")
-const DBS_DIR  = join(homedir(), ".assistant", "dbs")
+const CORE_DATA_DIR = join(process.cwd(), "data", "databases")
+const OVERLAY_DATA_DIR = join(OVERLAY_DIR, "databases")
+const DBS_DIR = join(homedir(), ".assistant", "dbs")
 
 async function ensureDirs() {
-	await mkdir(DATA_DIR, { recursive: true })
-	await mkdir(DBS_DIR,  { recursive: true })
+	mkdirSync(OVERLAY_DIR, { recursive: true })
+	mkdirSync(OVERLAY_DATA_DIR, { recursive: true })
 }
 
 export function getDBPath(id: string): string {
@@ -21,7 +24,10 @@ function buildCreateSQL(table: TableDefinition): string {
 	const cols = table.columns.map((c) => {
 		let def = `"${c.name}" ${c.type}`
 		if (c.notNull)              def += " NOT NULL"
-		if (c.default !== undefined) def += ` DEFAULT ${c.default}`
+		if (c.default !== undefined) {
+				const val = typeof c.default === "string" ? `'${c.default}'` : c.default
+				def += ` DEFAULT ${val}`
+			}
 		return def
 	})
 	if (table.primaryKey && table.primaryKey.length > 0) {
@@ -59,23 +65,31 @@ export function queryDatabase(id: string, sql: string, params: unknown[] = []): 
 }
 
 export async function listDatabases(): Promise<DatabaseDefinition[]> {
-	await ensureDirs()
-	const files = (await readdir(DATA_DIR)).filter((f) => f.endsWith(".json"))
+	const files = await getCachedMergeFileLists(CORE_DATA_DIR, OVERLAY_DATA_DIR, ".json")
 	const settled = await Promise.allSettled(
 		files.map(async (f) => {
-			const raw = await readFile(join(DATA_DIR, f), "utf-8")
+			const raw = await readFile(f.fullPath, "utf-8")
 			return JSON.parse(raw) as DatabaseDefinition
 		})
 	)
-	return settled
-		.filter((r): r is PromiseFulfilledResult<DatabaseDefinition> => r.status === "fulfilled")
-		.map((r) => r.value)
-		.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+	const results: DatabaseDefinition[] = []
+	for (const r of settled) {
+		if (r.status === "fulfilled") results.push(r.value)
+		else console.error("Failed to load database definition:", r.reason)
+	}
+	return results.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 
 export async function getDatabase(id: string): Promise<DatabaseDefinition | null> {
+	const overlayPath = join(OVERLAY_DATA_DIR, `${id}.json`)
 	try {
-		const raw = await readFile(join(DATA_DIR, `${id}.json`), "utf-8")
+		const raw = await readFile(overlayPath, "utf-8")
+		return JSON.parse(raw) as DatabaseDefinition
+	} catch { /* not in overlay */ }
+
+	const corePath = join(CORE_DATA_DIR, `${id}.json`)
+	try {
+		const raw = await readFile(corePath, "utf-8")
 		return JSON.parse(raw) as DatabaseDefinition
 	} catch {
 		return null
@@ -85,8 +99,9 @@ export async function getDatabase(id: string): Promise<DatabaseDefinition | null
 export async function saveDatabase(def: DatabaseDefinition): Promise<DatabaseDefinition> {
 	await ensureDirs()
 	const updated = { ...def, updatedAt: new Date().toISOString() }
-	await writeFile(join(DATA_DIR, `${updated.id}.json`), JSON.stringify(updated, null, 2))
+	await writeFile(join(OVERLAY_DATA_DIR, `${updated.id}.json`), JSON.stringify(updated, null, 2))
 	initDatabase(updated)
+	invalidateFileCache()
 	return updated
 }
 
@@ -104,7 +119,19 @@ export async function createDatabase(partial: { name?: string; description?: str
 }
 
 export async function deleteDatabase(id: string): Promise<void> {
-	await unlink(join(DATA_DIR, `${id}.json`))
+	const overlayPath = join(OVERLAY_DATA_DIR, `${id}.json`)
+	try {
+		await unlink(overlayPath)
+	} catch (err: any) {
+		if (err.code !== "ENOENT") throw err
+	}
+	// Also remove the SQLite data file
+	try {
+		await unlink(getDBPath(id))
+	} catch (err: any) {
+		if (err.code !== "ENOENT") throw err
+	}
+	invalidateFileCache()
 }
 
 export function buildSchemaContext(defs: DatabaseDefinition[]): string {
