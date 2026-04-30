@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte'
 	import { buildLayout, type LayoutItem } from '$lib/workflow-layout'
 	import { renameStepId } from '$lib/workflow-rename'
-	import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, MagiStepConfig } from '$lib/types/workflow'
+	import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, UntilStepConfig, MagiStepConfig } from '$lib/types/workflow'
 	import type { ExecutionEvent } from '$lib/server/executor'
 	import { magiStore } from '$lib/store/magi'
 
@@ -66,7 +66,7 @@
 				const found = findStep(s.yes, id) ?? findStep(s.no, id)
 				if (found) return found
 			}
-			if (s.type === 'loop') {
+			if (s.type === 'loop' || s.type === 'until') {
 				const found = findStep(s.body, id)
 				if (found) return found
 			}
@@ -78,7 +78,7 @@
 		return haystack.map(s => {
 			if (s.id === id) return fn(s)
 			if (s.type === 'condition') return { ...s, yes: updateStep(s.yes, id, fn), no: updateStep(s.no, id, fn) }
-			if (s.type === 'loop')      return { ...s, body: updateStep(s.body, id, fn) }
+			if (s.type === 'loop' || s.type === 'until') return { ...s, body: updateStep(s.body, id, fn) }
 			return s
 		})
 	}
@@ -93,7 +93,7 @@
 		}
 		return haystack.map(s => {
 			if (s.type === 'condition') return { ...s, yes: insertInto(s.yes, afterId, newStep), no: insertInto(s.no, afterId, newStep) }
-			if (s.type === 'loop')      return { ...s, body: insertInto(s.body, afterId, newStep) }
+			if (s.type === 'loop' || s.type === 'until') return { ...s, body: insertInto(s.body, afterId, newStep) }
 			return s
 		})
 	}
@@ -103,7 +103,7 @@
 			.filter(s => s.id !== id)
 			.map(s => {
 				if (s.type === 'condition') return { ...s, yes: removeFrom(s.yes, id), no: removeFrom(s.no, id) }
-				if (s.type === 'loop')      return { ...s, body: removeFrom(s.body, id) }
+				if (s.type === 'loop' || s.type === 'until') return { ...s, body: removeFrom(s.body, id) }
 				return s
 			})
 	}
@@ -119,7 +119,7 @@
 		}
 		return haystack.map(s => {
 			if (s.type === 'condition') return { ...s, yes: moveStep(s.yes, id, dir), no: moveStep(s.no, id, dir) }
-			if (s.type === 'loop')      return { ...s, body: moveStep(s.body, id, dir) }
+			if (s.type === 'loop' || s.type === 'until') return { ...s, body: moveStep(s.body, id, dir) }
 			return s
 		})
 	}
@@ -130,16 +130,16 @@
 				return branch === 'yes' ? { ...s, yes: [...s.yes, newStep] } : { ...s, no: [...s.no, newStep] }
 			}
 			if (s.type === 'condition') return { ...s, yes: appendToCondition(s.yes, condId, branch, newStep), no: appendToCondition(s.no, condId, branch, newStep) }
-			if (s.type === 'loop')      return { ...s, body: appendToCondition(s.body, condId, branch, newStep) }
+			if (s.type === 'loop' || s.type === 'until') return { ...s, body: appendToCondition(s.body, condId, branch, newStep) }
 			return s
 		})
 	}
 
 	function appendToLoop(haystack: FlowStep[], loopId: string, newStep: FlowStep): FlowStep[] {
 		return haystack.map(s => {
-			if (s.id === loopId && s.type === 'loop') return { ...s, body: [...s.body, newStep] }
+			if (s.id === loopId && (s.type === 'loop' || s.type === 'until')) return { ...s, body: [...s.body, newStep] }
 			if (s.type === 'condition') return { ...s, yes: appendToLoop(s.yes, loopId, newStep), no: appendToLoop(s.no, loopId, newStep) }
-			if (s.type === 'loop')      return { ...s, body: appendToLoop(s.body, loopId, newStep) }
+			if (s.type === 'loop' || s.type === 'until') return { ...s, body: appendToLoop(s.body, loopId, newStep) }
 			return s
 		})
 	}
@@ -151,7 +151,7 @@
 		for (const s of haystack) {
 			out.push({ id: s.id, label: s.label, type: s.type })
 			if (s.type === 'condition') { out.push(...collectIds(s.yes), ...collectIds(s.no)) }
-			if (s.type === 'loop')      { out.push(...collectIds(s.body)) }
+			if (s.type === 'loop' || s.type === 'until') { out.push(...collectIds(s.body)) }
 		}
 		return out
 	}
@@ -491,6 +491,7 @@
 			<button onclick={() => addNodeAfter(selectedId, 'prompt')}>+ prompt</button>
 			<button onclick={() => addNodeAfter(selectedId, 'condition')}>+ cond</button>
 			<button onclick={() => addNodeAfter(selectedId, 'loop')}>+ loop</button>
+			<button onclick={() => addNodeAfter(selectedId, 'until')}>+ until</button>
 			<button onclick={() => addNodeAfter(selectedId, 'magi')}>+ magi</button>
 			{#if selectedId}
 				<button class="danger" onclick={() => deleteNode(selectedId!)}>delete node</button>
@@ -615,6 +616,23 @@
 						value={(s.config as LoopStepConfig).concurrency ?? 1}
 						oninput={(e) => patchConfig(s.id, { concurrency: Math.max(1, parseInt((e.target as HTMLInputElement).value) || 1) })} />
 				</label>
+				<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'body', loopId: s.id })}>+ body step</button>
+
+			{:else if s.type === 'until'}
+				<label>
+					<span>exit condition (yes / no question — last body output is supplied as context)</span>
+					<textarea rows="4"
+						value={(s.config as UntilStepConfig).condition}
+						oninput={(e) => patchConfig(s.id, { condition: (e.target as HTMLTextAreaElement).value })}
+					></textarea>
+				</label>
+				<label>
+					<span>max iterations</span>
+					<input type="number" min="1" step="1"
+						value={(s.config as UntilStepConfig).maxIterations}
+						oninput={(e) => patchConfig(s.id, { maxIterations: Math.max(1, parseInt((e.target as HTMLInputElement).value) || 1) })} />
+				</label>
+				{@render templateRef()}
 				<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'body', loopId: s.id })}>+ body step</button>
 
 			{:else if s.type === 'magi'}
