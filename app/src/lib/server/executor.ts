@@ -403,6 +403,48 @@ async function* executeSteps(
 				yield { type: "magi:output", id: step.id, label: step.label, output }
 				yield { type: "node:complete", id: step.id, label: step.label, output }
 
+			} else if (step.type === "until") {
+				const untilStep = step as Extract<FlowStep, { type: "until" }>
+				const maxIter = untilStep.config.maxIterations
+				let approved = false
+				let iterOutputs = new Map(outputs)
+
+				for (let iter = 0; iter < maxIter; iter++) {
+					if (signal?.aborted) break
+					const iterPath = loopPath ? `${loopPath}/${step.id}[${iter}]` : `${step.id}[${iter}]`
+					const bodyOutputs = new Map(iterOutputs)
+					const gen = executeSteps(untilStep.body, bodyOutputs, item, client, model, mcpHandles, signal, iterPath, logFn)
+					let r = await gen.next()
+					while (!r.done) { yield r.value; r = await gen.next() }
+					const lastBodyOutput = r.value
+
+					// Carry body outputs forward so next iteration can see them
+					for (const [k, v] of bodyOutputs) iterOutputs.set(k, v)
+
+					// Evaluate exit condition against last body output
+					const condPrompt = lastBodyOutput
+						? `Context:\n---\n${lastBodyOutput}\n---\n\nAnswer with a single word, yes or no: ${untilStep.config.condition}`
+						: `Answer with a single word, yes or no: ${untilStep.config.condition}`
+					const condGen = yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal, logFn: stepLogFn })
+					let cr = await condGen.next()
+					while (!cr.done) { yield cr.value; cr = await condGen.next() }
+					if (parseYesNoAnswer(cr.value) === "true") { approved = true; break }
+				}
+
+				// Merge final iteration outputs into parent so subsequent steps can reference them
+				for (const [k, v] of iterOutputs) outputs.set(k, v)
+
+				const result = approved ? "approved" : `not approved after ${maxIter} iterations`
+				outputs.set(step.id, result)
+				lastOutput = result
+				logFn?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: result })
+				yield {
+					type: "node:complete",
+					id: step.id,
+					label: step.label,
+					output: approved ? "Approved" : `Not approved after ${maxIter} iterations — skipping`,
+				}
+
 			} else {
 				// loop
 				const loopStep = step as Extract<FlowStep, { type: "loop" }>
