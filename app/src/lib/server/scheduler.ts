@@ -3,8 +3,15 @@ import type { ScheduledTask } from "node-cron"
 import { listWorkflows, getWorkflow } from "./workflows"
 import { loadSettings } from "./settings"
 import { executeWorkflow } from "./executor"
+import { startRunLog } from "./run-log"
+import { fireHook } from "./post-run-hook"
 
-const tasks = new Map<string, ScheduledTask>()
+interface TaskEntry {
+	task: ScheduledTask
+	schedule: string
+}
+
+const tasks = new Map<string, TaskEntry>()
 const running = new Set<string>()
 let started = false
 let syncing: Promise<void> | null = null
@@ -24,14 +31,27 @@ async function runScheduledWorkflow(workflowId: string) {
 			return
 		}
 
-		for await (const event of executeWorkflow(workflow, settings)) {
-			if (event.type === "node:error") {
-				console.error(`Scheduled workflow ${workflow.name} failed at "${event.label}": ${event.error}`)
+		const logger = startRunLog(workflowId, workflow.name)
+		let status: "done" | "error" = "done"
+		try {
+			for await (const event of executeWorkflow(workflow, settings, undefined, logger)) {
+				if (event.type === "node:error") {
+					console.error(`Scheduled workflow ${workflow.name} failed at "${event.label}": ${event.error}`)
+					status = "error"
+				}
+			}
+			console.info(`Scheduled workflow completed: ${workflow.name}`)
+		} catch (err: unknown) {
+			status = "error"
+			const msg = err instanceof Error ? err.message : String(err)
+			console.error(`Scheduled workflow ${workflowId} crashed:`, msg)
+		} finally {
+			logger.finish(status)
+			const hookId = settings.postRunHook?.workflowId
+			if (hookId && hookId !== workflowId) {
+				setImmediate(() => fireHook(hookId, logger.runId, settings))
 			}
 		}
-		console.info(`Scheduled workflow completed: ${workflow.name}`)
-	} catch (err: any) {
-		console.error(`Scheduled workflow ${workflowId} crashed:`, err.message)
 	} finally {
 		running.delete(workflowId)
 	}
@@ -47,20 +67,21 @@ async function syncTasks() {
 
 		const existing = tasks.get(workflow.id)
 		if (existing) {
-			existing.stop()
-			existing.destroy()
+			if (existing.schedule === workflow.schedule) continue
+			existing.task.stop()
+			existing.task.destroy()
 		}
 
 		const task = cron.schedule(workflow.schedule, () => {
 			void runScheduledWorkflow(workflow.id)
 		})
-		tasks.set(workflow.id, task)
+		tasks.set(workflow.id, { task, schedule: workflow.schedule })
 	}
 
-	for (const [workflowId, task] of tasks.entries()) {
+	for (const [workflowId, entry] of tasks.entries()) {
 		if (activeIds.has(workflowId)) continue
-		task.stop()
-		task.destroy()
+		entry.task.stop()
+		entry.task.destroy()
 		tasks.delete(workflowId)
 	}
 }
