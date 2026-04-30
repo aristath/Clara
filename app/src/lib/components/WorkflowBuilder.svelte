@@ -511,8 +511,18 @@
 
 	<!-- Banners -->
 	{#if saveError}<div class="banner err">{saveError}</div>{/if}
-	{#if runStatus === 'error' && runError}<div class="banner err">error: {runError}</div>{/if}
-	{#if runStatus === 'done'}<div class="banner ok">-- run complete --</div>{/if}
+	{#if runStatus === 'error' && runError}
+		<div class="banner err">
+			error: {runError}
+			<button class="banner-dismiss" onclick={() => { runStatus = 'idle'; runError = '' }}>✕</button>
+		</div>
+	{/if}
+	{#if runStatus === 'done'}
+		<div class="banner ok">
+			-- run complete --
+			<button class="banner-dismiss" onclick={() => { runStatus = 'idle' }}>✕</button>
+		</div>
+	{/if}
 
 	<!-- Flow canvas -->
 	<div class="canvas" role="presentation"
@@ -599,6 +609,12 @@
 						<option value="json-array">json array</option>
 						<option value="lines">lines</option>
 					</select>
+				</label>
+				<label>
+					<span>concurrency</span>
+					<input type="number" min="1" step="1"
+						value={(s.config as LoopStepConfig).concurrency ?? 1}
+						oninput={(e) => patchConfig(s.id, { concurrency: Math.max(1, parseInt((e.target as HTMLInputElement).value) || 1) })} />
 				</label>
 				<button onclick={() => addNodeAfter(null, 'prompt', { branch: 'body', loopId: s.id })}>+ body step</button>
 
@@ -857,9 +873,11 @@
 	button.dim:hover:not(:disabled) { color: #33ff33; border-color: #1a4a1a; }
 
 	/* ── Banners ── */
-	.banner { padding: 0.25rem 0.75rem; font-size: 0.85rem; }
+	.banner { padding: 0.25rem 0.75rem; font-size: 0.85rem; display: flex; align-items: center; justify-content: space-between; }
 	.banner.err { color: #ff3333; }
 	.banner.ok  { color: #33ff33; }
+	.banner-dismiss { background: none; border: none; cursor: pointer; font-size: 0.85rem; padding: 0 0.25rem; margin-left: 0.5rem; color: inherit; opacity: 0.7; line-height: 1; }
+	.banner-dismiss:hover { opacity: 1; }
 
 	/* ── Canvas ── */
 	.canvas {

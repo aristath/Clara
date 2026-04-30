@@ -2,7 +2,7 @@ import type { Workflow, FlowStep } from "$lib/types/workflow"
 import type { Settings } from "./settings"
 import { createLLMClient } from "./llm"
 import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTool, type MCPClientHandle } from "./mcp"
-import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext } from "./tools"
+import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts } from "./tools"
 import { resolveAgent } from "./agents"
 import { getDatabase, buildSchemaContext } from "./databases"
 import type OpenAI from "openai"
@@ -193,6 +193,53 @@ async function* yieldTokens(
 	return result
 }
 
+// ── Parallel loop worker pool ─────────────────────────────────────────────
+
+async function* runParallelLoop(
+	items: string[],
+	concurrency: number,
+	runItem: (item: string, index: number) => AsyncGenerator<ExecutionEvent, string>,
+	signal?: AbortSignal,
+): AsyncGenerator<ExecutionEvent, string[]> {
+	const results: string[] = new Array(items.length).fill("")
+	const pending: ExecutionEvent[] = []
+	let notify: (() => void) | null = null
+	let remaining = items.length
+	let nextIdx = 0
+
+	const wake = () => { notify?.(); notify = null }
+
+	const worker = async () => {
+		while (!signal?.aborted) {
+			const idx = nextIdx++
+			if (idx >= items.length) break
+			try {
+				const gen = runItem(items[idx], idx)
+				let r = await gen.next()
+				while (!r.done) { pending.push(r.value); wake(); r = await gen.next() }
+				results[idx] = r.value
+			} catch (err) {
+				console.error(`runParallelLoop: iteration ${idx} threw unexpectedly:`, err)
+			}
+			remaining--
+			wake()
+			if (signal?.aborted) break
+		}
+	}
+
+	const workerCount = Math.min(concurrency, items.length)
+	const workerPromises = Array.from({ length: workerCount }, () => worker())
+
+	while (remaining > 0 || pending.length > 0) {
+		while (pending.length > 0) yield pending.shift()!
+		if (remaining > 0) await new Promise<void>(res => { notify = res })
+	}
+	while (pending.length > 0) yield pending.shift()!
+
+	await Promise.all(workerPromises)
+	return results
+}
+
 // ── Recursive step executor ───────────────────────────────────────────────
 
 async function* executeSteps(
@@ -206,6 +253,35 @@ async function* executeSteps(
 ): AsyncGenerator<ExecutionEvent, string> {
 	let lastOutput = ""
 
+	// Closure captured by spawn_agent tool — runs an isolated subagent with fresh context.
+	const agentRunner = async (prompt: string, opts?: AgentRunOpts): Promise<string> => {
+		let systemPrompt = opts?.systemPrompt
+		let temperature: number | undefined
+		if (opts?.agent) {
+			const resolved = await resolveAgent(opts.agent)
+			if (!resolved) throw new Error(`Agent "${opts.agent}" not found`)
+			systemPrompt = resolved.systemPrompt
+			temperature = resolved.temperature
+		}
+		const subCtx: ToolContext = { allowedDatabases: opts?.databases, agentRunner }
+		let result = ""
+		const toolsSeen: string[] = []
+		for await (const chunk of streamWithTools(client, model, prompt, mcpHandles, {
+			systemPrompt,
+			temperature,
+			signal,
+			toolCtx: subCtx,
+		})) {
+			if (chunk.kind === "tool-call") toolsSeen.push(chunk.name)
+			else if (chunk.kind === "done") result = chunk.result
+		}
+		if (toolsSeen.length > 0) {
+			const summary = [...new Set(toolsSeen)].join(", ")
+			return `[subagent: ${toolsSeen.length} tool call(s) — ${summary}]\n\n${result}`
+		}
+		return result
+	}
+
 	for (const step of steps) {
 		if (signal?.aborted) return lastOutput
 
@@ -214,7 +290,7 @@ async function* executeSteps(
 		try {
 			if (step.type === "prompt") {
 				const databases = step.config.databases ?? []
-				const toolCtx: ToolContext = { allowedDatabases: databases }
+				const toolCtx: ToolContext = { allowedDatabases: databases, agentRunner }
 				let systemPrompt: string | undefined
 				if (databases.length > 0) {
 					const defs = (await Promise.all(databases.map(getDatabase))).filter(Boolean) as Awaited<ReturnType<typeof getDatabase>>[]
@@ -234,7 +310,7 @@ async function* executeSteps(
 				const prompt = lastOutput
 					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 					: `Answer with a single word, yes or no: ${q}`
-				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal })
+				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal, toolCtx: { agentRunner } })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				const branch = parseYesNoAnswer(r.value)
@@ -253,7 +329,7 @@ async function* executeSteps(
 				const agent = await resolveAgent("magi")
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
 				const databases = step.config.databases ?? []
-				const toolCtx: ToolContext = { allowedDatabases: databases }
+				const toolCtx: ToolContext = { allowedDatabases: databases, agentRunner }
 				let schemaContext = ""
 				if (databases.length > 0) {
 					const defs = (await Promise.all(databases.map(getDatabase))).filter(Boolean) as NonNullable<Awaited<ReturnType<typeof getDatabase>>>[]
@@ -276,26 +352,43 @@ async function* executeSteps(
 				yield { type: "node:complete", id: step.id, label: step.label, output }
 
 			} else {
-				const sourceOutput = outputs.get((step as Extract<FlowStep, { type: "loop" }>).config.stepId) ?? ""
-				const items = parseItems(sourceOutput, step.config.parseAs)
-				const iterationOutputs: string[] = []
+				// loop
+				const loopStep = step as Extract<FlowStep, { type: "loop" }>
+				const sourceOutput = outputs.get(loopStep.config.stepId) ?? ""
+				const items = parseItems(sourceOutput, loopStep.config.parseAs)
+				const concurrency = Math.max(1, loopStep.config.concurrency ?? 1)
+				let iterationOutputs: string[]
 
-				for (const loopItem of items) {
-					if (signal?.aborted) break
-					const iterOutputs = new Map(outputs)
-					const gen = executeSteps(step.body, iterOutputs, loopItem, client, model, mcpHandles, signal)
-					let r = await gen.next()
-					while (!r.done) { yield r.value; r = await gen.next() }
-					iterationOutputs.push(r.value)
+				if (concurrency === 1) {
+					iterationOutputs = []
+					for (const loopItem of items) {
+						if (signal?.aborted) break
+						const iterOutputs = new Map(outputs)
+						const gen = executeSteps(loopStep.body, iterOutputs, loopItem, client, model, mcpHandles, signal)
+						let r = await gen.next()
+						while (!r.done) { yield r.value; r = await gen.next() }
+						iterationOutputs.push(r.value)
+					}
+				} else {
+					const snapshotOutputs = new Map(outputs)
+					const parallelGen = runParallelLoop(
+						items,
+						concurrency,
+						(loopItem) => executeSteps(loopStep.body, new Map(snapshotOutputs), loopItem, client, model, mcpHandles, signal),
+						signal,
+					)
+					let r = await parallelGen.next()
+					while (!r.done) { yield r.value; r = await parallelGen.next() }
+					iterationOutputs = r.value
 				}
 
 				const loopOutput = iterationOutputs.join("\n\n---\n\n")
-				outputs.set(step.id, loopOutput)
+				outputs.set(loopStep.id, loopOutput)
 				lastOutput = loopOutput
 				yield {
 					type: "node:complete",
-					id: step.id,
-					label: step.label,
+					id: loopStep.id,
+					label: loopStep.label,
 					output: `Completed ${items.length} iteration${items.length !== 1 ? "s" : ""}`,
 				}
 			}
