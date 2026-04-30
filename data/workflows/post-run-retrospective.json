@@ -9,7 +9,7 @@
       "id": "analyze",
       "label": "Analyze Run",
       "config": {
-        "prompt": "Analyze the run log for workflow run {{run_id.output}}.\n\nThe log files are in: /home/aristath/.assistant/run-logs/{{run_id.output}}/\n\nList the directory, then read each log file in order. Write a factual reflection of what happened.\n\nWere any steps slow, confused, or requiring many tool-call rounds? Were tool names used incorrectly? Were any instructions systematically misunderstood? Were there steps that produced poor-quality output despite technically succeeding?\n\nBe specific and factual. Do not fabricate."
+        "prompt": "Analyze the run log for workflow run {{run_id.output}}.\n\nThe log files are in: @/run-logs/{{run_id.output}}/\n\nList the directory, then read each log file in order. Write a factual reflection of what happened.\n\nWere any steps slow, confused, or requiring many tool-call rounds? Were tool names used incorrectly? Were any instructions systematically misunderstood? Were there steps that produced poor-quality output despite technically succeeding?\n\nBe specific and factual. Do not fabricate."
       }
     },
     {
@@ -111,7 +111,7 @@
                   "id": "create-skill-file",
                   "label": "Create Skill File",
                   "config": {
-                    "prompt": "Save the skill to /home/aristath/assistant/data/skills/<name>/SKILL.md where <name> is from the `name:` field in the frontmatter.\n\n{{current-draft.output}}"
+                    "prompt": "Save the skill to @/skills/<name>/SKILL.md where <name> is from the `name:` field in the frontmatter.\n\n{{current-draft.output}}"
                   }
                 }
               ],
@@ -128,7 +128,7 @@
       "id": "cleanup",
       "label": "Cleanup Run Log",
       "config": {
-        "command": "rm -rf /home/aristath/.assistant/run-logs/{{run_id.output}}/"
+        "command": "rm -rf @/run-logs/{{run_id.output}}/"
       }
     }
   ]
