@@ -1,7 +1,8 @@
 import { error, type RequestEvent } from "@sveltejs/kit"
 import { createLLMClient } from "$lib/server/llm"
 import { loadSettings } from "$lib/server/settings"
-import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTool } from "$lib/server/mcp"
+import { toOpenAITools, callMCPTool } from "$lib/server/mcp"
+import { getOrCreatePool } from "$lib/server/mcp-pool"
 import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext } from "$lib/server/tools"
 import { resolveAgent } from "$lib/server/agents"
 import { listSkills } from "$lib/server/skills"
@@ -71,7 +72,7 @@ export async function POST({ request }: RequestEvent) {
 	)
 
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
-	const mcpHandles = await connectAllMCPServers(settings.mcpServers ?? [])
+	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
 	const skills = await listSkills()
 	const toolCtx: ToolContext = { skills: skills.length > 0 ? skills : undefined }
 	const tools = [...getBuiltinToolDefinitions(toolCtx), ...toOpenAITools(mcpHandles)]
@@ -217,7 +218,6 @@ export async function POST({ request }: RequestEvent) {
 				controller.enqueue(encoder.encode(`\n\n[error: ${err.message}]`))
 			} finally {
 				controller.close()
-				await disconnectAllMCPServers(mcpHandles)
 			}
 		},
 	})

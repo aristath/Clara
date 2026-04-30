@@ -1,7 +1,8 @@
 import type { Workflow, FlowStep } from "$lib/types/workflow"
 import type { Settings } from "./settings"
 import { createLLMClient } from "./llm"
-import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTool, type MCPClientHandle } from "./mcp"
+import { toOpenAITools, callMCPTool, type MCPClientHandle } from "./mcp"
+import { getOrCreatePool } from "./mcp-pool"
 import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts } from "./tools"
 import { isToolCacheable } from "./executor-tool-cache"
 import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
@@ -510,15 +511,11 @@ export async function* executeWorkflow(
 ): AsyncGenerator<ExecutionEvent> {
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const model = settings.defaultModel
-	const mcpHandles = await connectAllMCPServers(settings.mcpServers ?? [])
+	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
 
-	try {
-		const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
-		const gen = executeSteps(workflow.steps, outputs, undefined, client, model, mcpHandles, signal, "", logger?.log)
-		let r = await gen.next()
-		while (!r.done) { yield r.value; r = await gen.next() }
-		yield { type: "done" }
-	} finally {
-		await disconnectAllMCPServers(mcpHandles)
-	}
+	const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
+	const gen = executeSteps(workflow.steps, outputs, undefined, client, model, mcpHandles, signal, "", logger?.log)
+	let r = await gen.next()
+	while (!r.done) { yield r.value; r = await gen.next() }
+	yield { type: "done" }
 }
