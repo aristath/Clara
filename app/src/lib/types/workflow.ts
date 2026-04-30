@@ -1,6 +1,7 @@
 export interface PromptStepConfig {
 	prompt: string
 	databases?: string[]
+	outputType?: "text" | "json"
 }
 
 export interface ConditionStepConfig {
@@ -16,6 +17,7 @@ export interface LoopStepConfig {
 export interface MagiStepConfig {
 	prompt: string
 	databases?: string[]
+	outputType?: "text" | "json"
 }
 
 export type FlowStep =

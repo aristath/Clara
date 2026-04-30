@@ -5,6 +5,7 @@ import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTo
 import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts } from "./tools"
 import { resolveAgent } from "./agents"
 import { getDatabase, buildSchemaContext } from "./databases"
+import { jsonrepair } from "jsonrepair"
 import type OpenAI from "openai"
 
 export type ExecutionEvent =
@@ -27,9 +28,11 @@ function substitute(template: string, outputs: Map<string, string>, item?: strin
 		result = result.replace(/\{\{item\.([\w-]+)\}\}/g, (match, key) => {
 			try {
 				const parsed = JSON.parse(item)
-				return typeof parsed === "object" && parsed !== null && key in parsed
-					? String(parsed[key])
-					: match
+				if (typeof parsed === "object" && parsed !== null && key in parsed) {
+					const val = parsed[key]
+					return typeof val === "string" ? val : JSON.stringify(val)
+				}
+				return match
 			} catch {
 				return match
 			}
@@ -193,6 +196,15 @@ async function* yieldTokens(
 	return result
 }
 
+// ── JSON output repair ────────────────────────────────────────────────────
+
+function repairJson(raw: string): string {
+	const stripped = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim()
+	const repaired = jsonrepair(stripped)
+	JSON.parse(repaired) // throws if still invalid after repair
+	return repaired
+}
+
 // ── Parallel loop worker pool ─────────────────────────────────────────────
 
 async function* runParallelLoop(
@@ -300,7 +312,8 @@ async function* executeSteps(
 				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { systemPrompt, signal, toolCtx })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
-				const output = r.value
+				let output = r.value
+				if (step.config.outputType === "json") output = repairJson(output)
 				outputs.set(step.id, output)
 				lastOutput = output
 				yield { type: "node:complete", id: step.id, label: step.label, output }
@@ -345,7 +358,8 @@ async function* executeSteps(
 				})
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
-				const output = r.value
+				let output = r.value
+				if (step.config.outputType === "json") output = repairJson(output)
 				outputs.set(step.id, output)
 				lastOutput = output
 				yield { type: "magi:output", id: step.id, label: step.label, output }

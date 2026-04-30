@@ -577,6 +577,14 @@
 						oninput={(e) => patchConfig(s.id, { prompt: (e.target as HTMLTextAreaElement).value })}
 					></textarea>
 				</label>
+				<label>
+					<span>output type</span>
+					<select value={(s.config as PromptStepConfig).outputType ?? 'text'}
+						onchange={(e) => patchConfig(s.id, { outputType: (e.target as HTMLSelectElement).value })}>
+						<option value="text">text</option>
+						<option value="json">json</option>
+					</select>
+				</label>
 				{#if execState.get(s.id)?.output}
 					<div class="output-block">{execState.get(s.id)?.output}</div>
 				{/if}
@@ -625,6 +633,14 @@
 						value={(s.config as MagiStepConfig).prompt}
 						oninput={(e) => patchConfig(s.id, { prompt: (e.target as HTMLTextAreaElement).value })}
 					></textarea>
+				</label>
+				<label>
+					<span>output type</span>
+					<select value={(s.config as MagiStepConfig).outputType ?? 'text'}
+						onchange={(e) => patchConfig(s.id, { outputType: (e.target as HTMLSelectElement).value })}>
+						<option value="text">text</option>
+						<option value="json">json</option>
+					</select>
 				</label>
 				{#if execState.get(s.id)?.output}
 					<div class="output-block">{execState.get(s.id)?.output}</div>
