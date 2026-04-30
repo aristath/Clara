@@ -1,8 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises"
+import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { env } from "$env/dynamic/private"
+import { OVERLAY_DIR, deepMerge } from "./overlay"
 
-const SETTINGS_PATH = join(process.cwd(), "settings.json")
+const CORE_SETTINGS_PATH = join(process.cwd(), "settings.json")
+const OVERLAY_SETTINGS_PATH = join(OVERLAY_DIR, "settings.json")
 
 export interface MCPServerConfig {
 	name: string
@@ -28,15 +31,30 @@ const defaults: Settings = {
 }
 
 export async function loadSettings(): Promise<Settings> {
+	const coreSettings = await loadCoreSettings()
+	const overlaySettings = await loadOverlaySettings()
+	return deepMerge(coreSettings, overlaySettings) as unknown as Settings
+}
+
+async function loadCoreSettings(): Promise<Record<string, unknown>> {
 	try {
-		const raw = await readFile(SETTINGS_PATH, "utf-8")
+		const raw = await readFile(CORE_SETTINGS_PATH, "utf-8")
 		return { ...defaults, ...JSON.parse(raw) }
-	} catch (err: any) {
-		if (err.code !== "ENOENT") console.error("settings.json parse error:", err.message)
+	} catch {
 		return { ...defaults }
 	}
 }
 
+async function loadOverlaySettings(): Promise<Record<string, unknown>> {
+	try {
+		const raw = await readFile(OVERLAY_SETTINGS_PATH, "utf-8")
+		return JSON.parse(raw)
+	} catch {
+		return {}
+	}
+}
+
 export async function saveSettings(settings: Settings): Promise<void> {
-	await writeFile(SETTINGS_PATH, JSON.stringify(settings, null, 2))
+	mkdirSync(OVERLAY_DIR, { recursive: true })
+	await writeFile(OVERLAY_SETTINGS_PATH, JSON.stringify(settings, null, 2))
 }

@@ -1,10 +1,12 @@
 # Handoff
 
 ## Completed this session
-- Fixed session switch crash during streaming (Chat.svelte)
-- Added `sessionId === activeId` guards at all `messages[assistantIdx]` access points
-- Stream now breaks cleanly when user switches sessions mid-response
-- Committed with .ergon.studio/ (HANDOFF + scratchpad)
+- Built overlay system for `~/.assistant/` user overrides
+- Created overlay.ts with mergeFileLists() and deepMerge()
+- Updated all 5 loaders (settings, agents, skills, workflows, databases)
+- Fixed bug: deleteDatabase no longer removes core files
+- Type check: 0 errors. Build: passes.
+- Committed (98d815c)
 
 ## In progress
 - None
@@ -13,7 +15,9 @@
 - None
 
 ## Start here next session
-- Test: send a message, switch sessions during streaming, verify no crash and graceful bail-out
+- Test: put override files in `~/.assistant/` and verify they work
+- Optional: migrate existing data to overlay dir (user will handle manually)
 
 ## Watch out for
-- The guard is defensive — it prevents the crash but abandons the partial response. This is intentional: you can't persist a response to a session you've left.
+- Core files are read-only; all writes go to `~/.assistant/`
+- 5-second cache on file list merges; invalidated on save/delete

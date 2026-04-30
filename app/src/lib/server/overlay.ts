@@ -1,0 +1,126 @@
+import { readdir } from "node:fs/promises"
+import { join, relative } from "node:path"
+
+export const OVERLAY_DIR = join(require("os").homedir(), ".assistant")
+
+interface CacheEntry {
+	timestamp: number
+	result: Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }>
+}
+
+const FILE_LIST_CACHE = new Map<string, CacheEntry>()
+const FILE_LIST_CACHE_TTL = 5_000 // 5 seconds
+
+export function getCachedMergeFileLists(
+	coreDir: string,
+	overlayDir: string,
+	ext?: string,
+): Promise<Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }>> {
+	const key = `${coreDir}|${overlayDir}|${ext ?? ""}`
+	const entry = FILE_LIST_CACHE.get(key)
+	if (entry && Date.now() - entry.timestamp < FILE_LIST_CACHE_TTL) {
+		return Promise.resolve(entry.result)
+	}
+	const result = mergeFileLists(coreDir, overlayDir, ext)
+	result.then((r) => FILE_LIST_CACHE.set(key, { timestamp: Date.now(), result: r }))
+	return result
+}
+
+export function invalidateFileCache(): void {
+	FILE_LIST_CACHE.clear()
+}
+
+/**
+ * Merge two objects recursively. Arrays are replaced by default,
+ * except `mcpServers` which is merged by `name` field.
+ */
+export function deepMerge(base: Record<string, unknown>, override: Record<string, unknown>): Record<string, unknown> {
+	const result = { ...base }
+	for (const key of Object.keys(override)) {
+		const overrideVal = override[key]
+		const baseVal = result[key]
+		if (overrideVal === undefined) continue
+
+		// Special case: mcpServers — merge by name
+		if (key === "mcpServers" && Array.isArray(overrideVal) && Array.isArray(baseVal)) {
+			const merged = [...baseVal]
+			for (const server of overrideVal) {
+				if (typeof server !== "object" || server == null) continue
+				const idx = merged.findIndex((s: any) => typeof s === "object" && s != null && s.name === server.name)
+				if (idx >= 0) {
+					merged[idx] = { ...merged[idx], ...server }
+				} else {
+					merged.push(server)
+				}
+			}
+			result[key] = merged
+			continue
+		}
+
+		// Deep merge objects
+		if (
+			typeof overrideVal === "object" &&
+			overrideVal !== null &&
+			!Array.isArray(overrideVal) &&
+			typeof baseVal === "object" &&
+			baseVal !== null &&
+			!Array.isArray(baseVal)
+		) {
+			result[key] = deepMerge(baseVal as Record<string, unknown>, overrideVal as Record<string, unknown>)
+		} else {
+			// Everything else: override replaces
+			result[key] = overrideVal
+		}
+	}
+	return result
+}
+
+/**
+ * Collect files from core and overlay directories.
+ * Overlay wins on same relative path.
+ * Returns `{ relPath, fullPath, source }` entries sorted by relPath.
+ */
+export async function mergeFileLists(
+	coreDir: string,
+	overlayDir: string,
+	ext?: string,
+): Promise<Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }>> {
+	const coreFiles = await collectFiles(coreDir, ext, "core")
+	const overlayFiles = await collectFiles(overlayDir, ext, "overlay")
+
+	// Build a map: relPath → overlay entry (wins)
+	const map = new Map<string, { relPath: string; fullPath: string; source: "core" | "overlay" }>()
+
+	for (const f of coreFiles) {
+		map.set(f.relPath, f)
+	}
+	for (const f of overlayFiles) {
+		map.set(f.relPath, f) // overlay overwrites core
+	}
+
+	return Array.from(map.values()).sort((a, b) => a.relPath.localeCompare(b.relPath))
+}
+
+async function collectFiles(dir: string, ext?: string, source: "core" | "overlay" = "overlay"): Promise<Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }>> {
+	try {
+		const entries = await readdir(dir, { withFileTypes: true })
+		const results: Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }> = []
+
+		for (const entry of entries) {
+			if (entry.isDirectory()) {
+				const subDir = join(dir, entry.name)
+				const subResults = await collectFiles(subDir, ext, source)
+				results.push(...subResults)
+			} else if (entry.isFile()) {
+				if (ext && !entry.name.endsWith(ext)) continue
+				const fullPath = join(dir, entry.name)
+				const relPath = relative(dir, fullPath)
+				results.push({ relPath, fullPath, source })
+			}
+		}
+
+		return results
+	} catch {
+		return []
+	}
+}

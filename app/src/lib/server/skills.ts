@@ -1,8 +1,10 @@
-import { readFile, readdir } from "node:fs/promises"
+import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { parseFrontmatter } from "./frontmatter"
+import { OVERLAY_DIR, getCachedMergeFileLists } from "./overlay"
 
 const SKILLS_DIR = join(process.cwd(), "..", "skills")
+const OVERLAY_SKILLS_DIR = join(OVERLAY_DIR, "skills")
 
 export interface Skill {
 	name: string
@@ -11,8 +13,27 @@ export interface Skill {
 }
 
 export async function loadSkill(skillName: string): Promise<Skill | null> {
+	// Try overlay first (override wins), then core
+	const overlayPath = join(OVERLAY_SKILLS_DIR, skillName, "SKILL.md")
+	const corePath = join(SKILLS_DIR, skillName, "SKILL.md")
 	try {
-		const raw = await readFile(join(SKILLS_DIR, skillName, "SKILL.md"), "utf-8")
+		const raw = await readFile(overlayPath, "utf-8")
+		const { meta, body } = parseFrontmatter(raw)
+		return {
+			name: String(meta.name ?? skillName),
+			description: String(meta.description ?? ""),
+			content: body,
+		}
+	} catch {
+		return readSkillFromPath(corePath)
+	}
+}
+
+async function readSkillFromPath(fullPath: string): Promise<Skill | null> {
+	try {
+		const raw = await readFile(fullPath, "utf-8")
+		const parts = fullPath.split("/").filter(Boolean)
+		const skillName = parts.slice(0, -1).join("/")
 		const { meta, body } = parseFrontmatter(raw)
 		return {
 			name: String(meta.name ?? skillName),
@@ -25,12 +46,7 @@ export async function loadSkill(skillName: string): Promise<Skill | null> {
 }
 
 export async function listSkills(): Promise<Skill[]> {
-	try {
-		const entries = await readdir(SKILLS_DIR, { withFileTypes: true })
-		const dirs = entries.filter((e) => e.isDirectory()).map((e) => e.name)
-		const skills = await Promise.all(dirs.map(loadSkill))
-		return skills.filter((s): s is Skill => s !== null)
-	} catch {
-		return []
-	}
+	const files = await getCachedMergeFileLists(SKILLS_DIR, OVERLAY_SKILLS_DIR, "SKILL.md")
+	const skills = await Promise.all(files.map((f) => readSkillFromPath(f.fullPath)))
+	return skills.filter((s): s is Skill => s !== null)
 }
