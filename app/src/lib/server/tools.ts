@@ -157,11 +157,9 @@ const tools: BuiltinTool[] = [
 export interface AgentRunOpts {
 	agent?: string
 	systemPrompt?: string
-	databases?: string[]
 }
 
 export interface ToolContext {
-	allowedDatabases?: string[]
 	skills?: Skill[]
 	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
 }
@@ -169,28 +167,24 @@ export interface ToolContext {
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
 	const result: OpenAI.Chat.ChatCompletionTool[] = tools.map((t) => t.definition)
 
-	const dbs = ctx?.allowedDatabases ?? []
-	if (dbs.length > 0) {
-		result.push({
-			type: "function",
-			function: {
-				name: "db_query",
-				description: "Execute a SQL query against a named database. Use SELECT to read, INSERT OR REPLACE to upsert.",
-				parameters: {
-					type: "object",
-					properties: {
-						database: { type: "string", enum: dbs, description: "Database ID to query." },
-						sql:      { type: "string", description: "SQL statement to execute." },
-						params:   { type: "array",  items: { type: ["string", "number", "boolean", "null"] }, description: "Optional positional parameters (? placeholders)." },
-					},
-					required: ["database", "sql"],
+	result.push({
+		type: "function",
+		function: {
+			name: "db_query",
+			description: "Execute a SQL query against a named database. Use SELECT to read, INSERT OR REPLACE to upsert.",
+			parameters: {
+				type: "object",
+				properties: {
+					database: { type: "string", description: "Database ID to query." },
+					sql:      { type: "string", description: "SQL statement to execute." },
+					params:   { type: "array",  items: { type: ["string", "number", "boolean", "null"] }, description: "Optional positional parameters (? placeholders)." },
 				},
+				required: ["database", "sql"],
 			},
-		})
-	}
+		},
+	})
 
 	if (ctx?.agentRunner) {
-		const availableDbs = ctx.allowedDatabases ?? []
 		result.push({
 			type: "function",
 			function: {
@@ -211,13 +205,6 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 							type: "string",
 							description: "Custom system prompt for the subagent. Ignored when agent is specified.",
 						},
-						...(availableDbs.length > 0 ? {
-							databases: {
-								type: "array",
-								items: { type: "string", enum: availableDbs },
-								description: `Database IDs to grant the subagent access to. Available: ${availableDbs.join(", ")}.`,
-							},
-						} : {}),
 					},
 					required: ["prompt"],
 				},
@@ -258,24 +245,16 @@ export async function callBuiltinTool(
 ): Promise<string | null> {
 	if (name === "spawn_agent") {
 		if (!ctx?.agentRunner) return "spawn_agent is not available in this context."
-		const prompt     = String(args.prompt ?? "")
-		const agent      = args.agent       ? String(args.agent)       : undefined
+		const prompt       = String(args.prompt ?? "")
+		const agent        = args.agent        ? String(args.agent)        : undefined
 		const systemPrompt = args.system_prompt ? String(args.system_prompt) : undefined
-		const requestedDbs = Array.isArray(args.databases) ? args.databases.map(String) : undefined
-		if (requestedDbs) {
-			const allowed = ctx.allowedDatabases ?? []
-			const invalid = requestedDbs.filter((db) => !allowed.includes(db))
-			if (invalid.length > 0) return `Databases not available in this step: ${invalid.join(", ")}`
-		}
-		return ctx.agentRunner(prompt, { agent, systemPrompt, databases: requestedDbs })
+		return ctx.agentRunner(prompt, { agent, systemPrompt })
 	}
 
 	if (name === "db_query") {
-		const db      = String(args.database ?? "")
-		const sql     = String(args.sql ?? "")
-		const params  = Array.isArray(args.params) ? args.params as unknown[] : []
-		const allowed = ctx?.allowedDatabases ?? []
-		if (!allowed.includes(db)) return `Database "${db}" is not available for this step.`
+		const db     = String(args.database ?? "")
+		const sql    = String(args.sql ?? "")
+		const params = Array.isArray(args.params) ? args.params as unknown[] : []
 		return queryDatabase(db, sql, params)
 	}
 

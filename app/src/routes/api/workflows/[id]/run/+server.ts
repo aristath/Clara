@@ -1,4 +1,4 @@
-import { error } from "@sveltejs/kit"
+import { error, type RequestEvent } from "@sveltejs/kit"
 import { getWorkflow } from "$lib/server/workflows"
 import { loadSettings } from "$lib/server/settings"
 import { executeWorkflow } from "$lib/server/executor"
@@ -14,38 +14,39 @@ const SSE_HEADERS = {
 
 // POST — start a new run; streams events to the initiating client and
 // pushes them into the registry so reconnecting clients can replay.
-export async function POST({ params }) {
+export async function POST({ params }: RequestEvent) {
 	await ensureWorkflowSchedulerStarted()
-	const [workflow, settings] = await Promise.all([getWorkflow(params.id), loadSettings()])
+	const id = params.id!
+	const [workflow, settings] = await Promise.all([getWorkflow(id), loadSettings()])
 	if (!workflow) error(404, "Not found")
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
 
-	const existing = getRun(params.id)
+	const existing = getRun(id)
 	if (existing?.status === "running") error(409, "Already running")
 
 	const encoder = new TextEncoder()
 
 	const stream = new ReadableStream({
 		async start(controller) {
-			const entry = startRun(params.id)
-			const logger = await startRunLog(params.id, workflow.name)
+			const entry = startRun(id)
+			const logger = await startRunLog(id, workflow!.name)
 			try {
-				for await (const event of executeWorkflow(workflow, settings, entry.abort.signal)) {
+				for await (const event of executeWorkflow(workflow!, settings, entry.abort.signal)) {
 					const line = `data: ${JSON.stringify(event)}\n\n`
 					controller.enqueue(encoder.encode(line))
-					emitToRun(params.id, event)
+					emitToRun(id, event)
 					logger.addEvent(event)
 				}
 				const status = entry.abort.signal.aborted ? "cancelled" : "done"
-				finishRun(params.id, "done")
+				finishRun(id, "done")
 				await logger.finish(status)
 			} catch (err: any) {
 				const ev = { type: "error", error: err.message }
 				const line = `data: ${JSON.stringify(ev)}\n\n`
 				controller.enqueue(encoder.encode(line))
-				emitToRun(params.id, ev)
+				emitToRun(id, ev)
 				logger.addEvent(ev)
-				finishRun(params.id, "error")
+				finishRun(id, "error")
 				await logger.finish("error")
 			} finally {
 				controller.close()
@@ -57,17 +58,19 @@ export async function POST({ params }) {
 }
 
 // DELETE — abort an active run.
-export async function DELETE({ params }) {
-	const entry = getRun(params.id)
+export async function DELETE({ params }: RequestEvent) {
+	const id = params.id!
+	const entry = getRun(id)
 	if (!entry || entry.status !== "running") return new Response(null, { status: 404 })
-	abortRun(params.id)
+	abortRun(id)
 	return new Response(null, { status: 204 })
 }
 
 // GET — reconnect to an active or recently completed run and replay all
 // events seen so far, then stream any remaining events live.
-export async function GET({ params }) {
-	const entry = getRun(params.id)
+export async function GET({ params }: RequestEvent) {
+	const id = params.id!
+	const entry = getRun(id)
 	if (!entry) return new Response(null, { status: 404 })
 
 	const encoder = new TextEncoder()
