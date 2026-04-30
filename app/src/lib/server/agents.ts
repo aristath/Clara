@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises"
-import { join } from "node:path"
+import { join, basename } from "node:path"
 import { parseFrontmatter } from "./frontmatter"
 import { loadSkill } from "./skills"
 import { OVERLAY_DIR, getCachedMergeFileLists } from "./overlay"
@@ -19,10 +19,10 @@ export interface ResolvedAgent extends AgentConfig {
 	systemPrompt: string
 }
 
-async function loadAgentConfig(filename: string): Promise<AgentConfig | null> {
+async function loadAgentConfig(fullPath: string): Promise<AgentConfig | null> {
 	try {
-		const id = filename.slice(0, -3)
-		const raw = await readFile(join(AGENTS_DIR, filename), "utf-8")
+		const id = basename(fullPath, ".md")
+		const raw = await readFile(fullPath, "utf-8")
 		const { meta } = parseFrontmatter(raw)
 		return {
 			id,

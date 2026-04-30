@@ -1,7 +1,8 @@
 import { readdir } from "node:fs/promises"
 import { join, relative } from "node:path"
+import { homedir } from "node:os"
 
-export const OVERLAY_DIR = join(require("os").homedir(), ".assistant")
+export const OVERLAY_DIR = join(homedir(), ".assistant")
 
 interface CacheEntry {
 	timestamp: number
@@ -101,7 +102,8 @@ export async function mergeFileLists(
 	return Array.from(map.values()).sort((a, b) => a.relPath.localeCompare(b.relPath))
 }
 
-async function collectFiles(dir: string, ext?: string, source: "core" | "overlay" = "overlay"): Promise<Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }>> {
+async function collectFiles(dir: string, ext?: string, source: "core" | "overlay" = "overlay", rootDir?: string): Promise<Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }>> {
+	const root = rootDir ?? dir
 	try {
 		const entries = await readdir(dir, { withFileTypes: true })
 		const results: Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }> = []
@@ -109,12 +111,12 @@ async function collectFiles(dir: string, ext?: string, source: "core" | "overlay
 		for (const entry of entries) {
 			if (entry.isDirectory()) {
 				const subDir = join(dir, entry.name)
-				const subResults = await collectFiles(subDir, ext, source)
+				const subResults = await collectFiles(subDir, ext, source, root)
 				results.push(...subResults)
 			} else if (entry.isFile()) {
 				if (ext && !entry.name.endsWith(ext)) continue
 				const fullPath = join(dir, entry.name)
-				const relPath = relative(dir, fullPath)
+				const relPath = relative(root, fullPath)
 				results.push({ relPath, fullPath, source })
 			}
 		}
