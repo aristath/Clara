@@ -1,6 +1,6 @@
 import { error, type RequestEvent } from "@sveltejs/kit"
 import { getWorkflow } from "$lib/server/workflows"
-import { loadSettings } from "$lib/server/settings"
+import { loadSettings, type Settings } from "$lib/server/settings"
 import { executeWorkflow } from "$lib/server/executor"
 import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
@@ -12,13 +12,13 @@ const SSE_HEADERS = {
 	"X-Accel-Buffering": "no",
 }
 
-async function fireHook(hookWorkflowId: string, settings: ReturnType<typeof loadSettings> extends Promise<infer T> ? T : never) {
+async function fireHook(hookWorkflowId: string, triggerRunId: string, settings: Settings) {
 	try {
 		const hookWorkflow = await getWorkflow(hookWorkflowId)
 		if (!hookWorkflow) return
 		const hookLogger = startRunLog(hookWorkflowId, hookWorkflow.name)
 		try {
-			for await (const _event of executeWorkflow(hookWorkflow, settings, undefined, hookLogger)) { /* consume */ }
+			for await (const _event of executeWorkflow(hookWorkflow, settings, undefined, hookLogger, { run_id: triggerRunId })) { /* consume */ }
 			hookLogger.finish("done")
 		} catch {
 			hookLogger.finish("error")
@@ -68,7 +68,7 @@ export async function POST({ params }: RequestEvent) {
 				// Fire post-run hook if configured and not the hook itself
 				const hookId = settings.postRunHook?.workflowId
 				if (hookId && hookId !== id) {
-					setImmediate(() => fireHook(hookId, settings))
+					setImmediate(() => fireHook(hookId, logger.runId, settings))
 				}
 			}
 		},
