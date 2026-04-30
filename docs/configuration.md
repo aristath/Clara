@@ -36,6 +36,7 @@ These are the default settings bundled with the app. Users should not edit this 
 | `defaultModel` | string | Yes | Model ID to use for all LLM calls |
 | `mcpServers` | MCPServerConfig[] | No | MCP server configurations |
 | `contextSize` | number | No | Token limit for context compaction (0 = disabled) |
+| `workspace` | string | No | Base directory for `@/` prefix expansion (default: `~/.assistant`) |
 | `postRunHook` | `{ workflowId: string }` | No | Workflow to run after every scheduled workflow |
 
 ### MCPServerConfig Schema
@@ -80,7 +81,7 @@ The overlay lives at `~/.assistant/` and lets you customize everything without m
 
 **Settings** — Deep-merged. Overlay values override core values. Arrays are replaced except `mcpServers`, which is merged by `name` field.
 
-**Agents, Skills, Workflows, Databases** — File-list merging. The overlay directory mirrors the core structure. If you have `~/.assistant/agents/researcher.md`, it overrides `data/agents/researcher.md`. Files that only exist in the overlay are added. Files that only exist in core remain available until manually migrated.
+**Agents, Skills, Workflows** — File-list merging. The overlay directory mirrors the core structure. If you have `~/.assistant/agents/researcher.md`, it overrides `data/agents/researcher.md`. Files that only exist in the overlay are added. Files that only exist in core remain available until manually migrated.
 
 **Wiki and Raw** — Excluded from the overlay. These are consumed by external MCP/skills, not the app.
 
@@ -96,8 +97,6 @@ The overlay lives at `~/.assistant/` and lets you customize everything without m
 │       └── SKILL.md       # Overrides data/skills/graphify/SKILL.md
 ├── workflows/
 │   └── my-workflow.json   # Overrides data/workflows/my-workflow.json
-├── databases/
-│   └── securities.db      # Overrides data/databases/securities.db
 └── run-logs/              # Auto-created, contains workflow run logs
 ```
 
@@ -129,6 +128,7 @@ const defaults = {
   defaultModel: "",
   mcpServers: [],
   contextSize: 0,
+  workspace: "~/.assistant",
 }
 ```
 
