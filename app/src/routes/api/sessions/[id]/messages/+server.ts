@@ -33,6 +33,7 @@ export const PUT: RequestHandler = async ({ params, request }) => {
       for (const m of messages) {
         stmts.insertMessage.run(params.id, m.role, m.content, now)
       }
+      stmts.bumpSession.run(now, params.id)
     })()
 
     return json({ ok: true })
@@ -62,7 +63,11 @@ export const POST: RequestHandler = async ({ params, request }) => {
     if (!existing) error(404, 'Session not found')
 
     const now = Date.now()
-    const result = stmts.insertMessage.run(params.id, role, content, now)
+    const result = db.transaction(() => {
+      const r = stmts.insertMessage.run(params.id, role, content, now)
+      stmts.bumpSession.run(now, params.id)
+      return r
+    })()
 
     return json({ id: result.lastInsertRowid as number, created_at: now })
   } catch (err: any) {
