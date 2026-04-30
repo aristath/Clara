@@ -19,7 +19,6 @@ db.exec(`
     step_label    TEXT,
     loop_path     TEXT,
     event_type    TEXT    NOT NULL,
-    role          TEXT,
     tool_name     TEXT,
     content       TEXT,
     tokens        INTEGER,
@@ -38,9 +37,9 @@ db.exec(`
 
 const insertStmt = db.prepare(`
   INSERT INTO run_events
-    (run_id, workflow_id, workflow_name, step_id, step_label, loop_path, event_type, role, tool_name, content, tokens)
+    (run_id, workflow_id, workflow_name, step_id, step_label, loop_path, event_type, tool_name, content, tokens)
   VALUES
-    (@runId, @workflowId, @workflowName, @stepId, @stepLabel, @loopPath, @eventType, @role, @toolName, @content, @tokens)
+    (@runId, @workflowId, @workflowName, @stepId, @stepLabel, @loopPath, @eventType, @toolName, @content, @tokens)
 `)
 
 export interface StepLogFields {
@@ -48,7 +47,6 @@ export interface StepLogFields {
 	stepId?: string
 	stepLabel?: string
 	loopPath?: string
-	role?: string
 	toolName?: string
 	content?: string
 }
@@ -74,7 +72,6 @@ export function startRunLog(workflowId: string, workflowName: string): RunLogger
 			stepLabel: fields.stepLabel ?? null,
 			loopPath: fields.loopPath ?? null,
 			eventType: fields.eventType,
-			role: fields.role ?? null,
 			toolName: fields.toolName ?? null,
 			content: fields.content ?? null,
 			tokens,

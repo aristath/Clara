@@ -441,6 +441,7 @@ async function* executeSteps(
 				const loopOutput = iterationOutputs.join("\n\n---\n\n")
 				outputs.set(loopStep.id, loopOutput)
 				lastOutput = loopOutput
+				logFn?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
 				yield {
 					type: "node:complete",
 					id: loopStep.id,
@@ -467,13 +468,14 @@ export async function* executeWorkflow(
 	settings: Settings,
 	signal?: AbortSignal,
 	logger?: RunLogger,
+	initialOutputs?: Record<string, string>,
 ): AsyncGenerator<ExecutionEvent> {
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const model = settings.defaultModel
 	const mcpHandles = await connectAllMCPServers(settings.mcpServers ?? [])
 
 	try {
-		const outputs = new Map<string, string>()
+		const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
 		const gen = executeSteps(workflow.steps, outputs, undefined, client, model, mcpHandles, signal, "", logger?.log)
 		let r = await gen.next()
 		while (!r.done) { yield r.value; r = await gen.next() }
