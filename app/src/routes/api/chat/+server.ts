@@ -5,6 +5,7 @@ import { connectAllMCPServers, disconnectAllMCPServers, toOpenAITools, callMCPTo
 import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext } from "$lib/server/tools"
 import { resolveAgent } from "$lib/server/agents"
 import { listSkills } from "$lib/server/skills"
+import { extractXmlToolCalls, stripXmlToolCalls } from "$lib/server/xml-tool-calls"
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
@@ -131,6 +132,22 @@ export async function POST({ request }: RequestEvent) {
 									existing.function = existing.function ?? {}
 									existing.function.arguments = (existing.function.arguments ?? "") + (tc.function?.arguments ?? "")
 									existing.function.name = existing.function.name ?? tc.function?.name
+								}
+							}
+						}
+					}
+
+					// Recover XML tool calls from models that don't emit native tool calls
+					if (toolCalls.length === 0 && assistantContent.includes("<tool_call>")) {
+						const xmlCalls = extractXmlToolCalls(assistantContent)
+						if (xmlCalls.length > 0) {
+							assistantContent = stripXmlToolCalls(assistantContent)
+							for (let i = 0; i < xmlCalls.length; i++) {
+								toolCalls[i] = {
+									index: i,
+									id: xmlCalls[i].id,
+									type: "function",
+									function: { name: xmlCalls[i].name, arguments: xmlCalls[i].arguments },
 								}
 							}
 						}
