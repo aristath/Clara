@@ -2,7 +2,6 @@ import { readFile, writeFile, readdir } from "node:fs/promises"
 import { exec } from "node:child_process"
 import { promisify } from "node:util"
 import type OpenAI from "openai"
-import { queryDatabase } from "./databases"
 import type { Skill } from "./skills"
 
 const execAsync = promisify(exec)
@@ -168,23 +167,6 @@ export interface ToolContext {
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
 	const result: OpenAI.Chat.ChatCompletionTool[] = tools.map((t) => t.definition)
 
-	result.push({
-		type: "function",
-		function: {
-			name: "db_query",
-			description: "Execute a SQL query against a named database. Use SELECT to read, INSERT OR REPLACE to upsert.",
-			parameters: {
-				type: "object",
-				properties: {
-					database: { type: "string", description: "Database ID to query." },
-					sql:      { type: "string", description: "SQL statement to execute." },
-					params:   { type: "array",  items: { type: ["string", "number", "boolean", "null"] }, description: "Optional positional parameters (? placeholders)." },
-				},
-				required: ["database", "sql"],
-			},
-		},
-	})
-
 	if (ctx?.workflowRunner) {
 		result.push({
 			type: "function",
@@ -285,13 +267,6 @@ export async function callBuiltinTool(
 		const agent        = args.agent        ? String(args.agent)        : undefined
 		const systemPrompt = args.system_prompt ? String(args.system_prompt) : undefined
 		return ctx.agentRunner(prompt, { agent, systemPrompt })
-	}
-
-	if (name === "db_query") {
-		const db     = String(args.database ?? "")
-		const sql    = String(args.sql ?? "")
-		const params = Array.isArray(args.params) ? args.params as unknown[] : []
-		return queryDatabase(db, sql, params)
 	}
 
 	if (name === "use_skill") {

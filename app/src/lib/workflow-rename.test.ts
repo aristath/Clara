@@ -3,35 +3,35 @@ import type { FlowStep } from './types/workflow';
 import { renameStepId } from './workflow-rename';
 
 describe('renameStepId', () => {
-	it('renames a prompt step and preserves databases + outputType', () => {
+	it('renames a prompt step and preserves outputType', () => {
 		const steps: FlowStep[] = [
 			{
 				type: 'prompt',
 				id: 'old',
 				label: 'L',
-				config: { prompt: 'hello', databases: ['db1'], outputType: 'json' }
+				config: { prompt: 'hello', outputType: 'json' }
 			}
 		];
 		const out = renameStepId(steps, 'old', 'new');
 		expect(out[0]).toMatchObject({
 			id: 'new',
-			config: { prompt: 'hello', databases: ['db1'], outputType: 'json' }
+			config: { prompt: 'hello', outputType: 'json' }
 		});
 	});
 
-	it('renames a magi step and preserves databases + outputType', () => {
+	it('renames a magi step and preserves outputType', () => {
 		const steps: FlowStep[] = [
 			{
 				type: 'magi',
 				id: 'old',
 				label: 'L',
-				config: { prompt: 'eval', databases: ['x'], outputType: 'json' }
+				config: { prompt: 'eval', outputType: 'json' }
 			}
 		];
 		const out = renameStepId(steps, 'old', 'new');
 		expect(out[0]).toMatchObject({
 			id: 'new',
-			config: { prompt: 'eval', databases: ['x'], outputType: 'json' }
+			config: { prompt: 'eval', outputType: 'json' }
 		});
 	});
 

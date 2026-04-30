@@ -9,9 +9,6 @@ vi.mock('$lib/server/workflows', () => ({
 vi.mock('$lib/server/agents', () => ({
 	listAgents: vi.fn(async () => []),
 }));
-vi.mock('$lib/server/databases', () => ({
-	listDatabases: vi.fn(async () => []),
-}));
 
 const checkLLMHealthMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/server/llm', () => ({

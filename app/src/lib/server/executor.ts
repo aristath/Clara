@@ -6,7 +6,6 @@ import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type Agen
 import { isToolCacheable } from "./executor-tool-cache"
 import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
 import { resolveAgent } from "./agents"
-import { getDatabase, buildSchemaContext } from "./databases"
 import { getWorkflowByName } from "./workflows"
 import { jsonrepair } from "jsonrepair"
 import type { RunLogger, StepLogFn } from "./run-log"
@@ -343,15 +342,9 @@ async function* executeSteps(
 
 		try {
 			if (step.type === "prompt") {
-				const databases = step.config.databases ?? []
 				const toolCtx: ToolContext = { agentRunner, workflowRunner }
-				let systemPrompt: string | undefined
-				if (databases.length > 0) {
-					const defs = (await Promise.all(databases.map(getDatabase))).filter(Boolean) as Awaited<ReturnType<typeof getDatabase>>[]
-					systemPrompt = buildSchemaContext(defs as NonNullable<typeof defs[number]>[])
-				}
 				const content = substitute(step.config.prompt, outputs, item)
-				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { systemPrompt, signal, toolCtx, logFn: stepLogFn })
+				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { signal, toolCtx, logFn: stepLogFn })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				let output = r.value
@@ -386,17 +379,10 @@ async function* executeSteps(
 			} else if (step.type === "magi") {
 				const agent = await resolveAgent("magi")
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
-				const databases = step.config.databases ?? []
 				const toolCtx: ToolContext = { agentRunner, workflowRunner }
-				let schemaContext = ""
-				if (databases.length > 0) {
-					const defs = (await Promise.all(databases.map(getDatabase))).filter(Boolean) as NonNullable<Awaited<ReturnType<typeof getDatabase>>>[]
-					schemaContext = buildSchemaContext(defs)
-				}
-				const systemPrompt = [agent.systemPrompt, schemaContext].filter(Boolean).join("\n\n")
 				const content = substitute(step.config.prompt, outputs, item)
 				const gen = yieldTokens(step.id, client, model, content, mcpHandles, {
-					systemPrompt: systemPrompt || undefined,
+					systemPrompt: agent.systemPrompt || undefined,
 					temperature: agent.temperature,
 					signal,
 					toolCtx,
