@@ -10,6 +10,7 @@ A personal AI assistant platform with workflow automation, session-based chat, a
 - **[Tools](tools.md)** — Built-in tools, MCP integration, tool contexts
 - **[Agents](agents.md)** — Agent system, frontmatter format, skills integration
 - **[Skills](skills.md)** — Skill format, loading, usage
+- **[Path Expansion](path-expansion.md)** — `@/` and `~/` prefix system for file paths
 - **[Scheduler](scheduler.md)** — Cron scheduling, post-run hooks
 - **[Run Logging](run-logging.md)** — Run logs, debugging
 - **[API Reference](api.md)** — All API endpoints
@@ -86,18 +87,18 @@ A personal AI assistant platform with workflow automation, session-based chat, a
 
 ```
 assistant/
-├── app/                      # SvelteKit application (frontend)
-│   ├── src/
-│   │   ├── lib/              # Shared libraries
-│   │   │   ├── components/   # Svelte components
-│   │   │   ├── server/       # Server-side modules
-│   │   │   ├── store/        # Svelte stores
-│   │   │   └── types/        # TypeScript types
-│   │   └── routes/           # API routes + pages
-│   │       └── api/          # REST endpoints
-│   └── data/                 # Core workflow definitions
-├── agents/                   # Agent markdown files (frontmatter)
-├── skills/                   # Skill markdown files
+├── src/                      # SvelteKit application
+│   ├── lib/                  # Shared libraries
+│   │   ├── components/       # Svelte components
+│   │   ├── server/           # Server-side modules
+│   │   ├── store/            # Svelte stores
+│   │   └── types/            # TypeScript types
+│   └── routes/               # API routes + pages
+│       └── api/              # REST endpoints
+├── data/                     # Core data (agents, skills, workflows)
+│   ├── agents/
+│   ├── skills/
+│   └── workflows/
 ├── wiki/                     # Wiki data (consumed by MCP)
 ├── raw/                      # Raw data files
 ├── settings.json             # Default settings

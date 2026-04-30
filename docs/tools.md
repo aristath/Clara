@@ -1,0 +1,211 @@
+# Tools
+
+Tools are capabilities the LLM can invoke during chat and workflow execution. There are three categories: **built-in tools**, **MCP tools**, and **context tools** (injected based on the execution context).
+
+## Built-in Tools
+
+These are always available when the LLM is called. They're defined in `src/lib/server/tools.ts`.
+
+### `read_file`
+
+Read the contents of a file. Supports `@/` (workspace) and `~/` (home) prefixes.
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | Yes | Absolute or relative path to the file |
+
+**Returns:** File contents as a string.
+
+### `write_file`
+
+Write content to a file. Creates the file if it doesn't exist. Supports `@/` (workspace) and `~/` (home) prefixes.
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | Yes | Absolute or relative path to the file |
+| `content` | string | Yes | Content to write |
+| `append` | boolean | No | If true, append to the file instead of overwriting |
+
+**Returns:** `OK — wrote N bytes to <path>`
+
+### `list_directory`
+
+List files and subdirectories at a path. Supports `@/` (workspace) and `~/` (home) prefixes.
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | Yes | Directory path to list |
+
+**Returns:** Lines of `dir <name>` or `file <name>`.
+
+### `run_shell`
+
+Run a shell command and return its stdout and stderr. The `command` and `cwd` arguments support `@/` (workspace) and `~/` (home) prefixes, which are expanded before execution.
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `command` | string | Yes | Shell command to execute |
+| `cwd` | string | No | Working directory |
+| `timeout` | number | No | Timeout in seconds (default: 30) |
+
+**Returns:** stdout (trimmed), optionally followed by `[stderr]\n<stderr>`. Returns `"(no output)"` if both are empty.
+
+**Note:** Default timeout is 30 seconds. The builtin tool uses the default `maxBuffer` (1MB). The workflow `shell` step uses `maxBuffer: 8MB` (configured in `shell.ts`).
+
+### `fetch_url`
+
+Fetch a URL and return its content as plain text. HTML tags are stripped. Paths in arguments support `@/` (workspace, defaults to `~/.assistant`) and `~/` (home directory) prefixes, which are expanded before execution.
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `url` | string | Yes | The URL to fetch |
+
+**Returns:** Cleaned text content (up to 50,000 characters). Longer content is truncated with a notice.
+
+**User-Agent:** `Mozilla/5.0 (compatible; assistant-bot/1.0)`
+
+**Caching:** This is the only built-in tool that's cached within a single LLM session (deduplicated tool calls return `[deduplicated]` prefix).
+
+**Error handling:** If the HTTP response is not OK, the tool throws `Error: Request failed with <status> <statusText>`.
+
+## Context Tools
+
+These tools are injected dynamically based on the execution context. They're only available when the appropriate context is provided.
+
+### `run_workflow`
+
+Run a named workflow as a sub-task and return its final output.
+
+**Available when:** `ToolContext.workflowRunner` is provided (in workflow steps and chat).
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `workflow` | string | Yes | Name or slug of the workflow to run |
+| `inputs` | Record\<string, string\> | No | Key-value pairs injected as initial outputs. The workflow can reference them as `{{key.output}}` |
+
+**Returns:** The final output of the sub-workflow.
+
+**Error:** Returns `"run_workflow is not available in this context."` if not available.
+
+### `spawn_agent`
+
+Spawn an independent subagent with its own context window to handle a focused task. The subagent runs in isolation and shares no history with the current conversation.
+
+**Available when:** `ToolContext.agentRunner` is provided (in workflow steps and chat).
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `prompt` | string | Yes | The task for the subagent. Be self-contained — include all context it needs |
+| `agent` | string | No | Name of a configured agent (provides its system prompt and temperature). Ignored if `system_prompt` is provided |
+| `system_prompt` | string | No | Custom system prompt for the subagent. Ignored when `agent` is specified |
+
+**Returns:** The subagent's final output, prefixed with `[subagent: N tool call(s) — <tools>]\n\n` if the subagent used tools.
+
+### `use_skill`
+
+Load a skill to gain specialized capabilities for the current task.
+
+**Available when:** Skills are loaded in the context (chat always has skills; workflows may not).
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | Yes | Name of the skill to load |
+
+**Returns:** The skill's content formatted as:
+```
+# Skill: <name>
+
+<skill content>
+```
+
+## MCP Tools
+
+MCP (Model Context Protocol) servers provide additional tools dynamically. When an MCP server connects, its tools are discovered and converted to OpenAI function definitions.
+
+### How MCP Tools Work
+
+1. MCP servers are configured in `settings.json` under `mcpServers`
+2. On startup, each server is spawned as a child process with stdio transport
+3. The server's tools are discovered via `listTools()`
+4. Tools are converted to OpenAI function definitions and injected into the LLM call
+5. When the LLM calls an MCP tool, the request is forwarded to the appropriate server
+
+### MCP Pool
+
+MCP connections are pooled at the process level to avoid the overhead of spawning new processes on every request:
+
+- Connections are keyed by the JSON-serialized MCP server configuration
+- When configuration changes, old connections are torn down and new ones are spawned
+- Connections are cleaned up on process exit (`SIGINT`, `SIGTERM`, `beforeExit`)
+
+### Tool Resolution Order
+
+When the LLM calls a tool:
+1. Builtin tools are checked first (`callBuiltinTool`)
+2. If no builtin matches, MCP tools are tried (`callMCPTool`)
+3. If neither finds the tool, an error is returned
+
+### MCP Tool Errors
+
+If an MCP tool call fails (server error, timeout, etc.), the error message is returned as the tool result. The LLM can then decide whether to retry with different arguments.
+
+## Tool Caching
+
+Within a single LLM session (the tool-call loop), some tool results are cached to avoid redundant calls:
+
+| Tool | Cached? | Reason |
+|---|---|---|
+| `fetch_url` | Yes | Pure function of URL + network state during the call |
+| All others | No | `read_file` returns stale content after writes, `run_shell` has side effects, MCP calls have opaque semantics |
+
+Cacheable tools that are called with identical arguments return `[deduplicated]\n<cached result>` instead of re-executing.
+
+## Tool Context
+
+The `ToolContext` interface carries contextual information for tool injection:
+
+```typescript
+interface ToolContext {
+  skills?: Skill[]
+  agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
+  workflowRunner?: (nameOrSlug: string, inputs?: Record<string, string>) => Promise<string>
+}
+```
+
+- `skills` — Makes `use_skill` available
+- `agentRunner` — Makes `spawn_agent` available
+- `workflowRunner` — Makes `run_workflow` available
+
+These are injected at different levels:
+- **Chat:** Always has `skills`; may have `agentRunner` and `workflowRunner` depending on context
+- **Workflow steps:** Always has `agentRunner` and `workflowRunner` (for sub-workflow and sub-agent calls)
+- **Scheduled workflows:** May or may not have skills depending on configuration
+
+## Tool Definitions
+
+All tools are defined as OpenAI function schemas:
+
+```typescript
+{
+  type: "function",
+  function: {
+    name: string,
+    description: string,
+    parameters: {
+      type: "object",
+      properties: { ... },
+      required: string[]
+    }
+  }
+}
+```
+
+The OpenAI SDK uses these definitions to generate structured tool call requests.
