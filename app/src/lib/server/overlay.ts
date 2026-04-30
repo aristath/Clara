@@ -4,9 +4,11 @@ import { homedir } from "node:os"
 
 export const OVERLAY_DIR = join(homedir(), ".assistant")
 
+type FileEntry = { relPath: string; fullPath: string; source: "core" | "overlay" }
+
 interface CacheEntry {
 	timestamp: number
-	result: Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }>
+	promise: Promise<FileEntry[]>
 }
 
 const FILE_LIST_CACHE = new Map<string, CacheEntry>()
@@ -16,15 +18,21 @@ export function getCachedMergeFileLists(
 	coreDir: string,
 	overlayDir: string,
 	ext?: string,
-): Promise<Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }>> {
+): Promise<FileEntry[]> {
 	const key = `${coreDir}|${overlayDir}|${ext ?? ""}`
 	const entry = FILE_LIST_CACHE.get(key)
 	if (entry && Date.now() - entry.timestamp < FILE_LIST_CACHE_TTL) {
-		return Promise.resolve(entry.result)
+		return entry.promise
 	}
-	const result = mergeFileLists(coreDir, overlayDir, ext)
-	result.then((r) => FILE_LIST_CACHE.set(key, { timestamp: Date.now(), result: r }))
-	return result
+	const promise = mergeFileLists(coreDir, overlayDir, ext)
+	// Cache the in-flight promise immediately so concurrent callers share it.
+	// On rejection, evict so the next caller retries instead of getting a stale failure.
+	const cacheEntry: CacheEntry = { timestamp: Date.now(), promise }
+	FILE_LIST_CACHE.set(key, cacheEntry)
+	promise.catch(() => {
+		if (FILE_LIST_CACHE.get(key) === cacheEntry) FILE_LIST_CACHE.delete(key)
+	})
+	return promise
 }
 
 export function invalidateFileCache(): void {
