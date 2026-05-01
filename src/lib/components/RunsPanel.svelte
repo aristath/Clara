@@ -23,6 +23,7 @@
 	let events = $state<RunEvent[]>([])
 	let loading = $state(false)
 	let error = $state("")
+	let actionError = $state("")
 
 	$effect(() => {
 		void refresh()
@@ -54,6 +55,51 @@
 		events = data.events ?? []
 	}
 
+	async function stopSelected() {
+		if (!selected) return
+		actionError = ""
+		const url = selected.kind === "chat"
+			? `/api/chat?runId=${encodeURIComponent(selected.id)}`
+			: selected.refId
+				? `/api/workflows/${encodeURIComponent(selected.refId)}/run`
+				: null
+		if (!url) return
+		const res = await fetch(url, { method: "DELETE" })
+		if (!res.ok && res.status !== 404) {
+			actionError = await res.text()
+			return
+		}
+		await refresh(false)
+	}
+
+	async function retrySelected() {
+		if (!selected || selected.kind !== "workflow" || !selected.refId) return
+		actionError = ""
+		const res = await fetch(`/api/workflows/${encodeURIComponent(selected.refId)}/run`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ mode: "balanced" }),
+		})
+		if (!res.ok) {
+			actionError = await res.text()
+			return
+		}
+		void drainWorkflowRun(res)
+		await refresh(false)
+	}
+
+	async function drainWorkflowRun(res: Response) {
+		if (!res.body) return
+		const reader = res.body.getReader()
+		try {
+			while (!(await reader.read()).done) {
+				await refresh(false)
+			}
+		} catch {
+			await refresh(false)
+		}
+	}
+
 	function eventText(event: RunEvent): string {
 		if (typeof event.payload === "string") return event.payload
 		if (event.payload && typeof event.payload === "object") {
@@ -77,6 +123,9 @@
 	{#if error}
 		<div class="runs-error">{error}</div>
 	{/if}
+	{#if actionError}
+		<div class="runs-error">{actionError}</div>
+	{/if}
 	<div class="runs-grid">
 		<div class="runs-list">
 			{#each runs as run}
@@ -95,6 +144,14 @@
 				<div class="detail-title">
 					<span>{selected.title}</span>
 					<span class="run-status {selected.status}">{selected.status}</span>
+				</div>
+				<div class="detail-actions">
+					{#if selected.status === "running"}
+						<button onclick={stopSelected}>stop</button>
+					{:else if selected.kind === "workflow" && selected.refId}
+						<button onclick={retrySelected}>retry</button>
+					{/if}
+					<button onclick={() => loadEvents(selected.id, false)}>reload events</button>
 				</div>
 				{#if selected.error}<div class="runs-error">{selected.error}</div>{/if}
 				{#if selected.summary}<pre class="summary">{selected.summary}</pre>{/if}
@@ -197,6 +254,18 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 		margin-bottom: 0.5rem;
+	}
+	.detail-actions {
+		display: flex;
+		gap: 0.4rem;
+		margin-bottom: 0.5rem;
+	}
+	.detail-actions button {
+		background: transparent;
+		border: 1px solid #243447;
+		color: var(--text);
+		padding: 0.2rem 0.45rem;
+		cursor: pointer;
 	}
 	.summary,
 	.event-row pre {
