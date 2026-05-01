@@ -4,6 +4,7 @@
 	let assets = $state<Asset[]>([])
 	let loading = $state(false)
 	let error = $state("")
+	let copiedId = $state<string | null>(null)
 
 	$effect(() => { void refresh() })
 
@@ -20,6 +21,17 @@
 			loading = false
 		}
 	}
+
+	async function copyMarkdown(asset: Asset) {
+		const markdown = asset.mimeType.startsWith("image/")
+			? `![${asset.filename}](${asset.url})`
+			: `[${asset.filename}](${asset.url})`
+		await navigator.clipboard.writeText(markdown)
+		copiedId = asset.id
+		setTimeout(() => {
+			if (copiedId === asset.id) copiedId = null
+		}, 1500)
+	}
 </script>
 
 <section class="artifacts">
@@ -34,13 +46,16 @@
 	{:else}
 		<div class="artifact-grid">
 			{#each assets as asset}
-				<a class="artifact-card" href={asset.url} target="_blank" rel="noreferrer">
-					{#if asset.mimeType.startsWith("image/")}
-						<img src={asset.url} alt={asset.filename} loading="lazy" />
-					{/if}
-					<span class="artifact-name">{asset.filename}</span>
-					<span class="artifact-meta">{asset.mimeType} · {Math.round(asset.sizeBytes / 1024)} KB{asset.width && asset.height ? ` · ${asset.width}x${asset.height}` : ""}</span>
-				</a>
+				<div class="artifact-card">
+					<a class="artifact-link" href={asset.url} target="_blank" rel="noreferrer">
+						{#if asset.mimeType.startsWith("image/")}
+							<img src={asset.url} alt={asset.filename} loading="lazy" />
+						{/if}
+						<span class="artifact-name">{asset.filename}</span>
+						<span class="artifact-meta">{asset.mimeType} · {Math.round(asset.sizeBytes / 1024)} KB{asset.width && asset.height ? ` · ${asset.width}x${asset.height}` : ""}</span>
+					</a>
+					<button class="copy-btn" onclick={() => copyMarkdown(asset)}>{copiedId === asset.id ? "copied" : "copy md"}</button>
+				</div>
 			{/each}
 		</div>
 	{/if}
@@ -79,12 +94,25 @@
 	}
 	.artifact-card {
 		border: 1px solid #2b2235;
-		color: var(--text);
-		text-decoration: none;
 		min-width: 0;
 		padding: 0.45rem;
 	}
 	.artifact-card:hover { background: #120d17; }
+	.artifact-link {
+		color: var(--text);
+		text-decoration: none;
+		min-width: 0;
+		display: block;
+	}
+	.copy-btn {
+		width: 100%;
+		margin-top: 0.4rem;
+		background: transparent;
+		border: 1px solid #3b3146;
+		color: var(--text);
+		padding: 0.2rem 0.35rem;
+		cursor: pointer;
+	}
 	img {
 		width: 100%;
 		aspect-ratio: 4 / 3;
