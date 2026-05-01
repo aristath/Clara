@@ -308,6 +308,7 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 		let lastAssistantContent = ""
 		let fullAssistantContent = ""
 		let lastUsageTokens = 0
+		let terminalError: string | null = null
 
 		let iterations = 0
 		while (true) {
@@ -316,7 +317,8 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 				return
 			}
 			if (iterations++ >= MAX_TOOL_ITERATIONS) {
-				const chunk = `\n${ERROR_SENTINEL}tool-call loop exceeded ${MAX_TOOL_ITERATIONS} iterations`
+				terminalError = `tool-call loop exceeded ${MAX_TOOL_ITERATIONS} iterations`
+				const chunk = `\n${ERROR_SENTINEL}${terminalError}`
 				emitRun(run, chunk)
 				fullAssistantContent += chunk
 				break
@@ -436,6 +438,12 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 			}
 
 			// Loop back for the next LLM response after tool results
+		}
+
+		if (terminalError) {
+			if (run.sessionId) persistAssistant(run, fullAssistantContent)
+			finishRun(run, "error", terminalError)
+			return
 		}
 
 		// Context compaction check
