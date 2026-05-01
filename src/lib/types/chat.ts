@@ -28,6 +28,7 @@ export interface MessageContent {
 export interface ChatMessage {
 	role: MessageRole
 	content: MessageContent
+	id?: number
 }
 
 export interface Asset {

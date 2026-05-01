@@ -49,7 +49,10 @@
 		agentId = sessions.find((s) => s.id === activeId)?.agent_id ?? null
 	})
 
+	type ReactionType = 'heart' | 'thumbs_up' | 'thumbs_down'
+
 	let messages: ChatMessage[] = $state([])
+	let reactions = $state<Record<number, ReactionType>>({})
 	let input = $state("")
 	let streaming = $state(false)
 	let streamingIdx = $state(-1)
@@ -83,9 +86,13 @@
 		let cancelled = false
 		async function load() {
 			if (sessionId === null) return
-			const loaded = await sessionStore.loadMessages(sessionId)
+			const [loaded, reactionMap] = await Promise.all([
+				sessionStore.loadMessages(sessionId),
+				fetch(`/api/sessions/${sessionId}/reactions`).then((r) => r.ok ? r.json() : {}),
+			])
 			if (!cancelled) {
-				messages = loaded.map((m) => ({ role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
+				messages = loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
+				reactions = reactionMap
 			}
 		}
 		load()
@@ -187,8 +194,8 @@
 				// Persist completed assistant message
 				if (assistantContent) {
 					const displayContent = await assistantContentFromText(assistantContent)
-					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent }
-					await sessionStore.appendMessage(sessionId, "assistant", displayContent)
+					const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
+					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id }
 				}
 			}
 		} catch (err: any) {
@@ -294,6 +301,25 @@
 		}
 	}
 
+	async function react(messageId: number, type: ReactionType) {
+		const current = reactions[messageId]
+		if (current === type) {
+			const res = await fetch(`/api/messages/${messageId}/reaction`, { method: 'DELETE' })
+			if (!res.ok) return
+			const next = { ...reactions }
+			delete next[messageId]
+			reactions = next
+		} else {
+			const res = await fetch(`/api/messages/${messageId}/reaction`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ type }),
+			})
+			if (!res.ok) return
+			reactions = { ...reactions, [messageId]: type }
+		}
+	}
+
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === "Enter" && !e.shiftKey) {
 			e.preventDefault()
@@ -323,7 +349,6 @@
 		{:else}
 			{#each messages as msg, i}
 				<div class="message {msg.role}">
-		
 					<div class="content">
 						{#each msg.content.parts as part}
 							{#if part.type === "text"}
@@ -345,6 +370,18 @@
 							{/if}
 						{/each}
 					</div>
+					{#if msg.role === "assistant" && msg.id !== undefined && i !== streamingIdx}
+						<div class="reactions">
+							{#each [['heart', '❤️'], ['thumbs_up', '👍'], ['thumbs_down', '👎']] as [type, emoji]}
+								<button
+									class="reaction-btn"
+									class:active={reactions[msg.id] === type}
+									onclick={() => react(msg.id!, type as ReactionType)}
+									title={type.replace('_', ' ')}
+								>{emoji}</button>
+							{/each}
+						</div>
+					{/if}
 				</div>
 			{/each}
 		{/if}
@@ -528,6 +565,47 @@
 	.content :global(a:hover)      { text-decoration: underline; }
 	.content :global(strong)       { font-weight: bold; }
 	.content :global(em)           { font-style: italic; }
+
+	.reactions {
+		display: flex;
+		gap: 0.25rem;
+		margin-top: 0.35rem;
+		opacity: 0;
+		transition: opacity 0.15s;
+	}
+
+	.message:hover .reactions {
+		opacity: 1;
+	}
+
+	.reaction-btn {
+		background: none;
+		border: 1px solid transparent;
+		border-radius: 4px;
+		padding: 0.1rem 0.3rem;
+		font-size: 0.9rem;
+		cursor: pointer;
+		color: inherit;
+		line-height: 1;
+		align-self: auto;
+		white-space: nowrap;
+		filter: grayscale(1);
+		opacity: 0.5;
+		transition: filter 0.1s, opacity 0.1s, border-color 0.1s;
+	}
+
+	.reaction-btn:hover {
+		filter: grayscale(0);
+		opacity: 1;
+		border-color: var(--border);
+	}
+
+	.reaction-btn.active {
+		filter: grayscale(0);
+		opacity: 1;
+		border-color: var(--border);
+		background: var(--surface);
+	}
 
 	.input-row {
 		display: flex;
