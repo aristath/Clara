@@ -460,6 +460,7 @@
 			case 'node:token':    liveOutput += event.text; if (liveEl) liveEl.scrollTop = liveEl.scrollHeight; break
 			case 'node:complete': m.set(event.id, { status: 'completed', output: event.output }); runLog = [...runLog, `✓ ${event.label}`]; break
 			case 'node:skip':     m.set(event.id, { status: 'skipped' }); break
+			case 'node:warn':     runLog = [...runLog, `! ${event.label}: ${event.warning}`]; break
 			case 'node:error':    m.set(event.id, { status: 'error', output: event.error }); runLog = [...runLog, `✗ ${event.label}`]; runStatus = 'error'; runError = event.error; break
 			case 'magi:output':   magiStore.set({ stepId: event.id, label: event.label, output: event.output, timestamp: new Date().toISOString() }); break
 			case 'done':          runStatus = 'done'; runLog = [...runLog, '-- done --']; break

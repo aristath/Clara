@@ -21,22 +21,31 @@ export type ExecutionEvent =
 	| { type: "node:token";    id: string; text: string }
 	| { type: "node:complete"; id: string; label: string; output: string }
 	| { type: "node:skip";     id: string; label: string }
+	| { type: "node:warn";     id: string; label: string; warning: string }
 	| { type: "node:error";    id: string; label: string; error: string }
 	| { type: "magi:output";   id: string; label: string; output: string }
 	| { type: "done" }
 
-function parseItems(raw: string, parseAs: "lines" | "json-array"): string[] {
+function parseItems(raw: string, parseAs: "lines" | "json-array"): { items: string[]; warning?: string } {
 	if (parseAs === "json-array") {
 		try {
 			const parsed = JSON.parse(raw)
 			if (Array.isArray(parsed)) {
-				return parsed.map((x) => (typeof x === "string" ? x : JSON.stringify(x)))
+				return { items: parsed.map((x) => (typeof x === "string" ? x : JSON.stringify(x))) }
 			}
-			console.warn("parseItems: JSON array expected but got:", typeof parsed, "— falling back to line split")
+			const warning = `JSON array expected but got ${typeof parsed}; falling back to line split`
+			console.warn(`parseItems: ${warning}`)
+			return { items: lineItems(raw), warning }
 		} catch {
-			console.warn("parseItems: JSON parse failed — falling back to line split")
+			const warning = "JSON parse failed; falling back to line split"
+			console.warn(`parseItems: ${warning}`)
+			return { items: lineItems(raw), warning }
 		}
 	}
+	return { items: lineItems(raw) }
+}
+
+function lineItems(raw: string): string[] {
 	return raw.split("\n").map((s) => s.trim()).filter(Boolean)
 }
 
@@ -523,9 +532,13 @@ async function* executeSteps(
 
 			} else {
 				// loop
-				const loopStep = step as Extract<FlowStep, { type: "loop" }>
-				const sourceOutput = outputs.get(loopStep.config.stepId) ?? ""
-				const items = parseItems(sourceOutput, loopStep.config.parseAs)
+					const loopStep = step as Extract<FlowStep, { type: "loop" }>
+					const sourceOutput = outputs.get(loopStep.config.stepId) ?? ""
+					const parsedItems = parseItems(sourceOutput, loopStep.config.parseAs)
+					const items = parsedItems.items
+					if (parsedItems.warning) {
+						yield { type: "node:warn", id: loopStep.id, label: loopStep.label, warning: parsedItems.warning }
+					}
 				const concurrency = Math.max(1, loopStep.config.concurrency ?? 1)
 				let iterationOutputs: string[]
 
