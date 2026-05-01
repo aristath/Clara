@@ -7,12 +7,16 @@ const config = {
 		runes: ({ filename }) => (filename.split(/[/\\]/).includes('node_modules') ? undefined : true)
 	},
 	kit: {
-		adapter: adapter({ bodyLimit: 20971520 }), // 20 MB — enough for phone camera photos
+		adapter: adapter(),
 		// LAN-only deployment; the server isn't reachable from the public internet,
 		// so blanket-trusting all origins is fine. `['*']` is the non-deprecated
 		// replacement for the old `checkOrigin: false`. SvelteKit's CSRF check runs
 		// in `internal_respond` BEFORE hooks fire, so any hook-based workaround is
 		// architecturally too late — only this option actually disables it.
+		//
+		// Upload size is controlled by adapter-node's runtime BODY_SIZE_LIMIT env var.
+		// The Pi systemd service sets this explicitly so phone camera photos are not
+		// rejected by the adapter before /api/assets can handle them.
 		csrf: { trustedOrigins: ['*'] },
 	}
 };
