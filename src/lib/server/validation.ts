@@ -166,12 +166,41 @@ function collectStepIds(steps: FlowStep[], seen: Map<string, string>, path = "st
 	})
 }
 
+function validateLoopStepRefs(steps: FlowStep[], available = new Set<string>(), path = "steps"): void {
+	steps.forEach((step, idx) => {
+		const here = `${path}[${idx}]`
+		if (step.type === "loop") {
+			if (!available.has(step.config.stepId)) {
+				throw new Error(`${here}.config.stepId references unknown or later step "${step.config.stepId}"`)
+			}
+			validateLoopStepRefs(step.body, new Set(available), `${here}.body`)
+			available.add(step.id)
+			return
+		}
+		if (step.type === "condition") {
+			const branchAvailable = new Set(available)
+			branchAvailable.add(step.id)
+			validateLoopStepRefs(step.yes, new Set(branchAvailable), `${here}.yes`)
+			validateLoopStepRefs(step.no, new Set(branchAvailable), `${here}.no`)
+			available.add(step.id)
+			return
+		}
+		if (step.type === "until") {
+			validateLoopStepRefs(step.body, new Set(available), `${here}.body`)
+			available.add(step.id)
+			return
+		}
+		available.add(step.id)
+	})
+}
+
 export function validateWorkflow(input: unknown): Workflow {
 	if (!isRecord(input)) throw new Error("Workflow payload must be an object")
 	const id = asString(input.id, "id")
 	if (!SLUG_RE.test(id)) throw new Error(`Workflow id must be a kebab-case slug (got: "${id}")`)
 	const steps = validateFlowSteps(input.steps ?? [], "steps")
 	collectStepIds(steps, new Map())
+	validateLoopStepRefs(steps)
 	return {
 		id,
 		name:     asString(input.name, "name"),

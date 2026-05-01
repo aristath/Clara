@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateSettings } from './validation';
+import { validateSettings, validateWorkflow } from './validation';
 import { WORKSPACE_DIR } from './workspace';
 
 describe('validateSettings — postRunHook round-trip', () => {
@@ -65,5 +65,35 @@ describe('validateSettings — workspace', () => {
 			workspace: '   ',
 		});
 		expect(result.workspace).toBe(WORKSPACE_DIR);
+	});
+});
+
+describe('validateWorkflow — loop references', () => {
+	const base = {
+		id: 'wf',
+		name: 'Workflow',
+		enabled: false,
+		schedule: null,
+	};
+
+	it('accepts loops that reference an earlier step', () => {
+		const result = validateWorkflow({
+			...base,
+			steps: [
+				{ type: 'prompt', id: 'source', label: 'Source', config: { prompt: '[]' } },
+				{ type: 'loop', id: 'loop', label: 'Loop', config: { stepId: 'source', parseAs: 'json-array' }, body: [] },
+			],
+		});
+		expect(result.steps).toHaveLength(2);
+	});
+
+	it('rejects loops that reference missing or later steps', () => {
+		expect(() => validateWorkflow({
+			...base,
+			steps: [
+				{ type: 'loop', id: 'loop', label: 'Loop', config: { stepId: 'later', parseAs: 'json-array' }, body: [] },
+				{ type: 'prompt', id: 'later', label: 'Later', config: { prompt: '[]' } },
+			],
+		})).toThrow(/references unknown or later step "later"/);
 	});
 });
