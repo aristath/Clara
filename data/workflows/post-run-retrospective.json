@@ -7,9 +7,9 @@
     {
       "type": "prompt",
       "id": "analyze",
-      "label": "Analyze Run",
+      "label": "Analyze Step",
       "config": {
-        "prompt": "Analyze the run log for workflow run {{run_id.output}}.\n\nThe log files are in: @/run-logs/{{run_id.output}}/\n\nList the directory, then read each log file in order. Write a factual reflection of what happened.\n\nWere any steps slow, confused, or requiring many tool-call rounds? Were tool names used incorrectly? Were any instructions systematically misunderstood? Were there steps that produced poor-quality output despite technically succeeding?\n\nBe specific and factual. Do not fabricate."
+        "prompt": "Analyze the log for step \"{{step_label.output}}\" (id: {{step_id.output}}, path: {{step_path.output}}) from workflow run {{run_id.output}}.\n\nThe step's log files are in: {{step_log_path.output}}/\n\nList the directory, then read each log file in order. Each file captures this step's events: user_prompt (the prompt the LLM saw), llm_response (the model's reply), tool_call / tool_result pairs (each tool the model invoked and what came back), and step_end or step_error at the close.\n\nWrite a factual reflection of THIS step's execution:\n- Was the prompt clear, or did the model spend turns on clarification?\n- Were tool calls used appropriately? Wrong names, redundant calls, malformed args?\n- Did any specific instruction get systematically misunderstood?\n- Did the output meet the step's stated goal, or was it shallow, off-topic, or fabricated?\n- If the step errored: what was the proximate cause, and could a clearer prompt or a missing skill have prevented it?\n\nBe specific and factual. Reference concrete log entries. Do NOT fabricate."
       }
     },
     {
@@ -17,7 +17,7 @@
       "id": "assess",
       "label": "Assess Skill Need",
       "config": {
-        "prompt": "Based on this reflection of a recent workflow run:\n\n{{analyze.output}}\n\nDetermine whether a new skill would meaningfully improve future runs. A skill is worth creating if there is a clear, recurring pattern — something the LLM systematically struggles with that a targeted instruction set would reliably fix. A skill is NOT needed for one-off errors, network failures, or missing data. If a skill would help: output a brief describing exactly what the skill should cover — the problem pattern, the target behavior, and what instructions would fix it. Start your response with \"SKILL NEEDED:\".\n\nIf no skill is needed: output \"NO SKILL NEEDED\" followed by a one-sentence reason."
+        "prompt": "Based on this reflection of step \"{{step_label.output}}\" (id: {{step_id.output}}):\n\n{{analyze.output}}\n\nDetermine whether a new skill would meaningfully improve future runs of THIS kind of step. A skill is worth creating if there is a clear pattern — something the LLM systematically struggles with on this step (or steps like it) that a targeted instruction set would reliably fix. A skill is NOT needed for one-off errors, network failures, or missing data.\n\nIf a skill would help: output a brief describing exactly what the skill should cover — the problem pattern, the target behavior, and what instructions would fix it. Start your response with \"SKILL NEEDED:\".\n\nIf no skill is needed: output \"NO SKILL NEEDED\" followed by a one-sentence reason."
       }
     },
     {
@@ -33,7 +33,7 @@
           "id": "consult-magi",
           "label": "MAGI — Approve Skill Creation?",
           "config": {
-            "prompt": "A workflow run has been analyzed and the following skill brief was written:\n\n{{assess.output}}\n\nShould a new skill be created based on this brief?"
+            "prompt": "A workflow step has been analyzed and the following skill brief was written:\n\n{{assess.output}}\n\nShould a new skill be created based on this brief?"
           }
         },
         {
@@ -126,9 +126,9 @@
     {
       "type": "shell",
       "id": "cleanup",
-      "label": "Cleanup Run Log",
+      "label": "Cleanup Step Log",
       "config": {
-        "command": "rm -rf @/run-logs/{{run_id.output}}/"
+        "command": "rm -rf {{step_log_path.output}}"
       }
     }
   ]
