@@ -205,7 +205,10 @@ async function* yieldTokens(
 // ── JSON output repair ────────────────────────────────────────────────────
 
 export function repairJson(raw: string): string {
-	const stripped = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim()
+	const stripped = raw
+		.replace(/<think>[\s\S]*?<\/think>/gi, "")
+		.replace(/<think>[\s\S]*$/gi, "")
+		.trim()
 	if (stripped === "") throw new Error("Step produced no output")
 	// Extract the first balanced JSON block before jsonrepair. Without
 	// this, prose around the JSON (which the LLM emits despite "Return
