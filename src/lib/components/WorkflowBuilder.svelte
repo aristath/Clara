@@ -390,6 +390,12 @@
 		await fetch(`/api/workflows/${workflow.id}/run`, { method: 'DELETE' })
 	}
 
+	function notify(title: string, body: string) {
+		if (typeof document === 'undefined' || document.visibilityState === 'visible') return
+		if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+		new Notification(title, { body })
+	}
+
 	async function run() {
 		const ok = await save()
 		if (!ok) { runStatus = 'error'; runError = saveError || 'Save failed'; return }
@@ -461,10 +467,10 @@
 			case 'node:complete': m.set(event.id, { status: 'completed', output: event.output }); runLog = [...runLog, `✓ ${event.label}`]; break
 			case 'node:skip':     m.set(event.id, { status: 'skipped' }); break
 			case 'node:warn':     runLog = [...runLog, `! ${event.label}: ${event.warning}`]; break
-			case 'node:error':    m.set(event.id, { status: 'error', output: event.error }); runLog = [...runLog, `✗ ${event.label}`]; runStatus = 'error'; runError = event.error; break
+			case 'node:error':    m.set(event.id, { status: 'error', output: event.error }); runLog = [...runLog, `✗ ${event.label}`]; runStatus = 'error'; runError = event.error; notify(`${workflow.name} failed`, event.error); break
 			case 'magi:output':   magiStore.set({ stepId: event.id, label: event.label, output: event.output, timestamp: new Date().toISOString() }); break
-			case 'done':          runStatus = 'done'; runLog = [...runLog, '-- done --']; break
-			case 'error':         runStatus = 'error'; runError = (event as any).error; break
+			case 'done':          runStatus = 'done'; runLog = [...runLog, '-- done --']; notify(`${workflow.name} finished`, 'Workflow run completed'); break
+			case 'error':         runStatus = 'error'; runError = (event as any).error; notify(`${workflow.name} failed`, runError); break
 		}
 		execState = m
 	}

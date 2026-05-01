@@ -102,6 +102,12 @@
 		abortController?.abort()
 	}
 
+	function notify(title: string, body: string) {
+		if (typeof document === "undefined" || document.visibilityState === "visible") return
+		if (typeof Notification === "undefined" || Notification.permission !== "granted") return
+		new Notification(title, { body })
+	}
+
 	async function reloadSessionMessages(id: string, reconnect = true) {
 		const [loaded, reactionMap] = await Promise.all([
 			sessionStore.loadMessages(id),
@@ -303,8 +309,8 @@
 				messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: serverAssistantId ?? messages[assistantIdx].id }
 				if (serverAssistantId === null) await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 			}
-		} else if (sentinelKind === "error") {
-			const errorMsg = assistantContent.slice(sentinelIdx + ERROR_SENTINEL.length).trim()
+			} else if (sentinelKind === "error") {
+				const errorMsg = assistantContent.slice(sentinelIdx + ERROR_SENTINEL.length).trim()
 			const before = assistantContent.slice(0, sentinelIdx)
 			if (before.trim()) {
 				// Persist whatever streamed before the error so the partial reply isn't lost.
@@ -318,17 +324,19 @@
 			} else if (serverAssistantId === null) {
 				// Nothing usable streamed; remove the empty assistant placeholder.
 				messages = messages.slice(0, assistantIdx)
-			}
-			if (errorMsg) console.error("Chat stream error:", errorMsg)
-		} else if (assistantContent) {
+				}
+				if (errorMsg) console.error("Chat stream error:", errorMsg)
+				if (errorMsg) notify("Assistant failed", errorMsg)
+			} else if (assistantContent) {
 			const displayContent = await assistantContentFromText(assistantContent)
 			if (serverAssistantId === null) {
 				const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 				messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id }
-			} else {
-				messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: serverAssistantId }
-			}
-		} else if (serverAssistantId === null) {
+				} else {
+					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: serverAssistantId }
+				}
+				notify("Assistant finished", contentText(displayContent).slice(0, 120) || "Reply completed")
+			} else if (serverAssistantId === null) {
 			// Empty stream; drop the placeholder.
 			messages = messages.slice(0, assistantIdx)
 		}
