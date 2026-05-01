@@ -5,6 +5,7 @@
 	import SessionBar from "$lib/components/SessionBar.svelte"
 	import WorkflowBuilder from "$lib/components/WorkflowBuilder.svelte"
 	import RunsPanel from "$lib/components/RunsPanel.svelte"
+	import DiagnosticsPanel from "$lib/components/DiagnosticsPanel.svelte"
 	import type { Settings } from "$lib/server/settings"
 	import type { Workflow } from "$lib/types/workflow"
 	import type { AgentConfig } from "$lib/server/agents"
@@ -83,6 +84,17 @@
 			localStorage.setItem(RUNS_OPEN_KEY, String(runsOpen))
 		}
 	})
+	const DIAG_OPEN_KEY = 'assistant.diagOpen'
+	let diagOpen = $state(
+		typeof localStorage !== 'undefined' && localStorage.getItem(DIAG_OPEN_KEY) !== null
+			? localStorage.getItem(DIAG_OPEN_KEY) === 'true'
+			: false
+	)
+	$effect(() => {
+		if (typeof localStorage !== 'undefined') {
+			localStorage.setItem(DIAG_OPEN_KEY, String(diagOpen))
+		}
+	})
 
 	$effect(() => {
 		if ($magiStore) magiOpen = true
@@ -130,6 +142,14 @@
 					<path d="m7 13 3 3 7-9"/>
 				</svg>
 			</button>
+			<button class="icon-btn" class:active={diagOpen} onclick={() => (diagOpen = !diagOpen)} title="Toggle diagnostics">
+				<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M4 19h16"/>
+					<path d="M6 16V8"/>
+					<path d="M12 16V5"/>
+					<path d="M18 16v-3"/>
+				</svg>
+			</button>
 			<button class="icon-btn" onclick={() => (settingsOpen = true)} title="Settings">
 				<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<circle cx="12" cy="12" r="3" />
@@ -144,6 +164,9 @@
 		<Chat />
 		{#if runsOpen}
 			<RunsPanel />
+		{/if}
+		{#if diagOpen}
+			<DiagnosticsPanel />
 		{/if}
 
 		<details open={wfOpen} class="wf-panel">
