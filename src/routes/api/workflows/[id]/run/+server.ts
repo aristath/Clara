@@ -113,15 +113,20 @@ export async function GET({ params }: RequestEvent) {
 				const ev = { type: "registry:truncated", dropped: entry.dropped }
 				try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`)) } catch {}
 			}
-			for (const line of entry.events) {
-				try { controller.enqueue(encoder.encode(line)) } catch {}
-				try {
-					const ev = JSON.parse(line.slice(6))
-					if (ev.type === "done" || ev.type === "error") isDone = true
-				} catch {}
-			}
+				for (const line of entry.events) {
+					try { controller.enqueue(encoder.encode(line)) } catch {}
+					try {
+						const ev = JSON.parse(line.slice(6))
+						if (ev.type === "done" || ev.type === "error") isDone = true
+					} catch {}
+				}
+				for (const [stepId, text] of entry.tokenBuffers) {
+					if (!text) continue
+					const ev = { type: "node:token", id: stepId, text }
+					try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`)) } catch {}
+				}
 
-			if (isDone) { controller.close(); return }
+				if (isDone) { controller.close(); return }
 
 			// Run still active — subscribe for future events.
 			listener = (line: string) => {
