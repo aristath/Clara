@@ -7,7 +7,7 @@ const config = {
 		runes: ({ filename }) => (filename.split(/[/\\]/).includes('node_modules') ? undefined : true)
 	},
 	kit: {
-		adapter: adapter(),
+		adapter: adapter({ bodyLimit: 20971520 }), // 20 MB — enough for phone camera photos
 		csrf: {
 			checkOrigin: false
 		}
