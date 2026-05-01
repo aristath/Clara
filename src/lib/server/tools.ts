@@ -32,6 +32,38 @@ function formatExecResult(stdout: string, stderr: string, exitCode: number | nul
 	return parts.join("\n") || "(no output)"
 }
 
+function decodeHtmlEntities(text: string): string {
+	const named: Record<string, string> = {
+		amp: "&",
+		apos: "'",
+		gt: ">",
+		hellip: "...",
+		laquo: "<<",
+		ldquo: '"',
+		lsquo: "'",
+		lt: "<",
+		mdash: "-",
+		nbsp: " ",
+		ndash: "-",
+		quot: '"',
+		raquo: ">>",
+		rdquo: '"',
+		rsquo: "'",
+	}
+	return text.replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (match, entity: string) => {
+		const lower = entity.toLowerCase()
+		if (lower.startsWith("#x")) {
+			const code = Number.parseInt(lower.slice(2), 16)
+			return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match
+		}
+		if (lower.startsWith("#")) {
+			const code = Number.parseInt(lower.slice(1), 10)
+			return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match
+		}
+		return named[lower] ?? match
+	})
+}
+
 interface BuiltinTool {
 	name: string
 	definition: OpenAI.Chat.ChatCompletionTool
@@ -196,7 +228,7 @@ const tools: BuiltinTool[] = [
 						.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
 						.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
 						.replace(/<[^>]+>/g, " ")
-						.replace(/&nbsp;/g, " ")
+						.replace(/&[#a-z0-9]+;/gi, (entity) => decodeHtmlEntities(entity))
 						.replace(/\s+/g, " ")
 						.trim()
 					const cap = 50_000

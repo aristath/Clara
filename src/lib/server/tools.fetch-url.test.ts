@@ -19,6 +19,12 @@ describe('fetch_url tool', () => {
 		expect(out).toBe('hello world');
 	});
 
+	it('decodes common HTML entities', async () => {
+		stubFetch('<p>Tom &amp; Jerry&nbsp;&#x27;test&#x27; &lt;ok&gt;</p>');
+		const out = await callBuiltinTool('fetch_url', { url: 'http://x' });
+		expect(out).toBe("Tom & Jerry 'test' <ok>");
+	});
+
 	it('appends a truncation marker when content exceeds 50_000 chars', async () => {
 		const big = 'x'.repeat(60_000);
 		stubFetch(big);
