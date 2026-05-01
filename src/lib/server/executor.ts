@@ -163,6 +163,8 @@ async function* streamWithTools(
 }
 
 const HR = "─".repeat(60)
+const MAX_LOOP_SUMMARY_ITEMS = 20
+const MAX_LOOP_SUMMARY_CHARS = 240
 
 // Helper: stream an LLM call and yield node:token events; returns the full result.
 async function* yieldTokens(
@@ -215,8 +217,19 @@ export function repairJson(raw: string): string {
 	return repaired
 }
 
-export function formatLoopSummary(count: number): string {
-	return `Completed ${count} iteration${count !== 1 ? "s" : ""}`
+export function formatLoopSummary(count: number, iterationOutputs: string[] = []): string {
+	const header = `Completed ${count} iteration${count !== 1 ? "s" : ""}`
+	if (iterationOutputs.length === 0) return header
+
+	const lines = iterationOutputs.slice(0, MAX_LOOP_SUMMARY_ITEMS).map((output, idx) => {
+		const text = output.replace(/\s+/g, " ").trim() || "(empty)"
+		const clipped = text.length > MAX_LOOP_SUMMARY_CHARS ? `${text.slice(0, MAX_LOOP_SUMMARY_CHARS)}...` : text
+		return `- ${idx}: ${clipped}`
+	})
+	if (iterationOutputs.length > MAX_LOOP_SUMMARY_ITEMS) {
+		lines.push(`- ... ${iterationOutputs.length - MAX_LOOP_SUMMARY_ITEMS} more iteration output${iterationOutputs.length - MAX_LOOP_SUMMARY_ITEMS === 1 ? "" : "s"} omitted`)
+	}
+	return `${header}:\n${lines.join("\n")}`
 }
 
 // ── Parallel loop worker pool ─────────────────────────────────────────────
@@ -543,18 +556,12 @@ async function* executeSteps(
 					iterationOutputs = r.value
 				}
 
-				// Storing the joined per-iteration output as `outputs.get(loopId)`
-				// blew up the context for downstream `{{loopId.output}}` references
-				// when loops processed many items. Iterations should already be
-				// captured by their own steps (via memory tools, etc.). Store a
-				// tiny summary instead.
-				const summary = formatLoopSummary(items.length)
-				outputs.set(loopStep.id, summary)
-				lastOutput = summary
-				// Suppress unused-variable warning while preserving the data path
-				// in case future code wants per-iteration outputs.
-				void iterationOutputs
-				stepLog?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
+					// Keep a bounded fan-in summary so downstream steps can reason about
+					// loop results without inheriting the full per-iteration context.
+					const summary = formatLoopSummary(items.length, iterationOutputs)
+					outputs.set(loopStep.id, summary)
+					lastOutput = summary
+					stepLog?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
 				yield {
 					type: "node:complete",
 					id: loopStep.id,
