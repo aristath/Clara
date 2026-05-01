@@ -11,6 +11,7 @@ import { expandPath, expandPaths, expandSettings, WORKSPACE_DIR } from "./worksp
 import { resolveAgent } from "./agents"
 import { getWorkflowByName, getWorkflow } from "./workflows"
 import { substitute } from "./substitute"
+import { extractJsonBlock } from "./extract-json"
 import { jsonrepair } from "jsonrepair"
 import type { RunLogger, StepLogFn } from "./run-log"
 import type OpenAI from "openai"
@@ -204,7 +205,12 @@ async function* yieldTokens(
 export function repairJson(raw: string): string {
 	const stripped = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim()
 	if (stripped === "") throw new Error("Step produced no output")
-	const repaired = jsonrepair(stripped)
+	// Extract the first balanced JSON block before jsonrepair. Without
+	// this, prose around the JSON (which the LLM emits despite "Return
+	// ONLY a JSON array" instructions) gets wrapped into a synthetic
+	// outer array by jsonrepair, blowing up downstream loops.
+	const extracted = extractJsonBlock(stripped)
+	const repaired = jsonrepair(extracted)
 	JSON.parse(repaired) // throws if still invalid after repair
 	return repaired
 }
