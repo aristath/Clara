@@ -1,4 +1,5 @@
 import { error, type RequestEvent } from "@sveltejs/kit"
+import { db, stmts } from "$lib/server/db"
 import { createLLMClient } from "$lib/server/llm"
 import { loadSettings } from "$lib/server/settings"
 import { toOpenAITools, callMCPTool } from "$lib/server/mcp"
@@ -11,11 +12,117 @@ import { extractXmlToolCalls, stripXmlToolCalls } from "$lib/server/xml-tool-cal
 import { ThinkTagWrapper } from "$lib/server/think-wrapper"
 import { expandPaths, expandSettings, WORKSPACE_DIR } from "$lib/server/workspace"
 import { messageParamText, toOpenAIMessage, type IncomingChatMessage } from "$lib/server/chat-messages"
+import { serializeContent, textContent } from "$lib/types/chat"
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
 const ERROR_SENTINEL = "__ERROR__:"
 const MAX_TOOL_ITERATIONS = 25
+const RECENT_RUN_TTL_MS = 10 * 60 * 1000
+
+type ChatRunStatus = "running" | "done" | "error" | "cancelled"
+
+interface ChatRun {
+	id: string
+	sessionId: string
+	assistantMessageId: number
+	abort: AbortController
+	chunks: string[]
+	listeners: Set<(chunk: string) => void>
+	status: ChatRunStatus
+	error?: string
+	createdAt: number
+	updatedAt: number
+	persistedAt: number
+	persistedLength: number
+	assistantContent: string
+}
+
+const runsById = new Map<string, ChatRun>()
+const activeRunBySession = new Map<string, ChatRun>()
+
+function cleanupRecentRuns() {
+	const cutoff = Date.now() - RECENT_RUN_TTL_MS
+	for (const [id, run] of runsById) {
+		if (run.status !== "running" && run.updatedAt < cutoff) runsById.delete(id)
+	}
+}
+
+function emitRun(run: ChatRun, chunk: string) {
+	run.chunks.push(chunk)
+	run.updatedAt = Date.now()
+	for (const listener of run.listeners) {
+		try { listener(chunk) } catch { run.listeners.delete(listener) }
+	}
+}
+
+function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: string) {
+	run.status = status
+	run.error = errorMessage
+	run.updatedAt = Date.now()
+	activeRunBySession.delete(run.sessionId)
+	for (const listener of run.listeners) {
+		try { listener("") } catch {}
+	}
+	run.listeners.clear()
+}
+
+function persistAssistant(run: ChatRun, content: string) {
+	run.assistantContent = content
+	run.persistedLength = content.length
+	const now = Date.now()
+	run.persistedAt = now
+	db.transaction(() => {
+		stmts.updateMessageContent.run(serializeContent(textContent(content)), run.assistantMessageId)
+		stmts.bumpSession.run(now, run.sessionId)
+	})()
+}
+
+function maybePersistAssistant(run: ChatRun, content: string) {
+	run.assistantContent = content
+	if (content.length - run.persistedLength < 512 && Date.now() - run.persistedAt < 1000) return
+	persistAssistant(run, content)
+}
+
+function streamRun(run: ChatRun): Response {
+	const encoder = new TextEncoder()
+	let listener: ((chunk: string) => void) | null = null
+	const stream = new ReadableStream({
+		start(controller) {
+			let closed = false
+			const write = (chunk: string) => {
+				if (closed) return
+				if (!chunk && run.status !== "running") {
+					closed = true
+					try { controller.close() } catch {}
+					return
+				}
+				if (!chunk) return
+				try { controller.enqueue(encoder.encode(chunk)) } catch { closed = true }
+			}
+			for (const chunk of run.chunks) write(chunk)
+			if (run.status !== "running") {
+				write("")
+				return
+			}
+			listener = write
+			run.listeners.add(listener)
+		},
+		cancel() {
+			if (listener) run.listeners.delete(listener)
+		},
+	})
+
+	return new Response(stream, {
+		headers: {
+			"Content-Type": "text/plain; charset=utf-8",
+			"Cache-Control": "no-cache",
+			"X-Accel-Buffering": "no",
+			"X-Chat-Run-Id": run.id,
+			"X-Assistant-Message-Id": String(run.assistantMessageId),
+		},
+	})
+}
 
 function estimateTokens(messages: OpenAI.Chat.ChatCompletionMessageParam[]): number {
 	let chars = 0
@@ -65,10 +172,98 @@ async function compactConversation(
 	]
 }
 
-export async function POST({ request }: RequestEvent) {
-	const { messages, agentId, temperature }: { messages: IncomingChatMessage[]; agentId?: string; temperature?: number } = await request.json()
-	const signal = request.signal
+interface ChatRequestBody {
+	messages: IncomingChatMessage[]
+	agentId?: string
+	temperature?: number
+	sessionId?: string
+}
 
+export async function GET({ url }: RequestEvent) {
+	cleanupRecentRuns()
+	const runId = url.searchParams.get("runId")
+	const sessionId = url.searchParams.get("sessionId")
+	const run = runId
+		? runsById.get(runId)
+		: sessionId
+			? activeRunBySession.get(sessionId)
+			: null
+	if (!run) return new Response(null, { status: 204 })
+	return streamRun(run)
+}
+
+export async function DELETE({ url }: RequestEvent) {
+	const runId = url.searchParams.get("runId")
+	const sessionId = url.searchParams.get("sessionId")
+	const run = runId
+		? runsById.get(runId)
+		: sessionId
+			? activeRunBySession.get(sessionId)
+			: null
+	if (!run || run.status !== "running") return new Response(null, { status: 404 })
+	run.abort.abort()
+	return new Response(null, { status: 204 })
+}
+
+export async function POST({ request }: RequestEvent) {
+	cleanupRecentRuns()
+	const body: ChatRequestBody = await request.json()
+	const { messages, sessionId } = body
+	if (!Array.isArray(messages)) error(400, "messages must be an array")
+
+	if (!sessionId) {
+		const run = createEphemeralRun()
+		void executeChatRun(run, body)
+		return streamRun(run)
+	}
+
+	const session = stmts.getSession.get(sessionId)
+	if (!session) error(404, "Session not found")
+	const existing = activeRunBySession.get(sessionId)
+	if (existing?.status === "running") error(409, "Chat run already in progress")
+
+	const now = Date.now()
+	const result = db.transaction(() => {
+		const inserted = stmts.insertMessage.run(sessionId, "assistant", serializeContent(textContent("")), now)
+		stmts.bumpSession.run(now, sessionId)
+		return inserted
+	})()
+	const run = createRun(sessionId, result.lastInsertRowid as number)
+	void executeChatRun(run, body)
+	return streamRun(run)
+}
+
+function createEphemeralRun(): ChatRun {
+	const run = createRun("", 0)
+	activeRunBySession.delete("")
+	return run
+}
+
+function createRun(sessionId: string, assistantMessageId: number): ChatRun {
+	const now = Date.now()
+	const run: ChatRun = {
+		id: crypto.randomUUID(),
+		sessionId,
+		assistantMessageId,
+		abort: new AbortController(),
+		chunks: [],
+		listeners: new Set(),
+		status: "running",
+		createdAt: now,
+		updatedAt: now,
+		persistedAt: now,
+		persistedLength: 0,
+		assistantContent: "",
+	}
+	runsById.set(run.id, run)
+	if (sessionId) activeRunBySession.set(sessionId, run)
+	return run
+}
+
+async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void> {
+	const { messages, agentId, temperature } = body
+	const signal = run.abort.signal
+	try {
 	const settings = expandSettings(await loadSettings())
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
 
@@ -109,160 +304,167 @@ export async function POST({ request }: RequestEvent) {
 		content: systemParts.join("\n\n"),
 	}]
 
-	const encoder = new TextEncoder()
+		let currentMessages = [...systemMessages, ...cleanMessages]
+		let lastAssistantContent = ""
+		let fullAssistantContent = ""
+		let lastUsageTokens = 0
 
-	const readable = new ReadableStream({
-		async start(controller) {
-			try {
-				let currentMessages = [...systemMessages, ...cleanMessages]
-				let lastAssistantContent = ""
-				let lastUsageTokens = 0
-
-				let iterations = 0
-				while (true) {
-					if (signal.aborted) break
-					if (iterations++ >= MAX_TOOL_ITERATIONS) {
-						controller.enqueue(encoder.encode(`\n${ERROR_SENTINEL}tool-call loop exceeded ${MAX_TOOL_ITERATIONS} iterations`))
-						break
-					}
-					const res = await client.chat.completions.create({
-						model: settings.defaultModel,
-						messages: currentMessages,
-						tools: tools.length > 0 ? tools : undefined,
-						stream: true as const,
-						stream_options: { include_usage: true },
-						temperature: effectiveTemperature,
-					}, { signal })
-
-					let assistantContent = ""
-					let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
-					const thinkWrapper = new ThinkTagWrapper()
-
-					for await (const chunk of res) {
-						const usage = (chunk as any).usage
-						if (usage?.total_tokens) lastUsageTokens = usage.total_tokens
-
-						const delta = chunk.choices[0]?.delta
-
-						// Stream reasoning tokens wrapped in <think> tags
-						const reasoning = (delta as any)?.reasoning_content
-						if (reasoning) {
-							const wrapped = thinkWrapper.push("reasoning", reasoning)
-							assistantContent += wrapped
-							controller.enqueue(encoder.encode(wrapped))
-						}
-
-						// Stream text content to the client
-						if (delta?.content) {
-							const wrapped = thinkWrapper.push("content", delta.content)
-							assistantContent += wrapped
-							controller.enqueue(encoder.encode(wrapped))
-						}
-
-						// Accumulate tool call deltas
-						if (delta?.tool_calls) {
-							for (const tc of delta.tool_calls) {
-								const existing = toolCalls[tc.index]
-								if (!existing) {
-									toolCalls[tc.index] = { ...tc }
-								} else {
-									existing.function = existing.function ?? {}
-									existing.function.arguments = (existing.function.arguments ?? "") + (tc.function?.arguments ?? "")
-									existing.function.name = existing.function.name ?? tc.function?.name
-								}
-							}
-						}
-					}
-
-					// Close any dangling <think> before tool execution / next round
-					const tail = thinkWrapper.finalize()
-					if (tail) {
-						assistantContent += tail
-						controller.enqueue(encoder.encode(tail))
-					}
-
-					// Recover XML tool calls from models that don't emit native tool calls
-					if (toolCalls.length === 0 && assistantContent.includes("<tool_call>")) {
-						const xmlCalls = extractXmlToolCalls(assistantContent)
-						if (xmlCalls.length > 0) {
-							assistantContent = stripXmlToolCalls(assistantContent)
-							for (let i = 0; i < xmlCalls.length; i++) {
-								toolCalls[i] = {
-									index: i,
-									id: xmlCalls[i].id,
-									type: "function",
-									function: { name: xmlCalls[i].name, arguments: xmlCalls[i].arguments },
-								}
-							}
-						}
-					}
-
-					// If no tool calls, we're done streaming
-					if (toolCalls.length === 0) {
-						lastAssistantContent = assistantContent
-						break
-					}
-
-					// Notify the client that tool calls are happening
-					const toolNames = toolCalls.map((tc) => tc.function?.name).filter(Boolean).join(", ")
-					controller.enqueue(encoder.encode(`\n[calling tools: ${toolNames}]\n`))
-
-					// Build the assistant message with tool calls
-					currentMessages.push({
-						role: "assistant",
-						content: assistantContent || null,
-						tool_calls: toolCalls.map((tc) => ({
-							id: tc.id!,
-							type: "function" as const,
-							function: { name: tc.function!.name!, arguments: tc.function!.arguments ?? "{}" },
-						})),
-					})
-
-					// Execute each tool and add results
-					for (const tc of toolCalls) {
-						let result: string
-						try {
-							const args = expandPaths(JSON.parse(tc.function?.arguments ?? "{}"), workspace)
-							result = (await callBuiltinTool(tc.function!.name!, args, toolCtx)) ?? (await callMCPTool(mcpHandles, tc.function!.name!, args))
-						} catch (err: any) {
-							result = `Error: ${err.message}`
-						}
-						currentMessages.push({ role: "tool", tool_call_id: tc.id!, content: result })
-					}
-
-					// Loop back for the next LLM response after tool results
-				}
-
-				// Context compaction check
-				const contextSize = settings.contextSize ?? 0
-				if (contextSize > 0) {
-					const messagesWithFinal = [...currentMessages, { role: "assistant" as const, content: lastAssistantContent }]
-					const tokenCount = lastUsageTokens || estimateTokens(messagesWithFinal)
-					if (tokenCount >= contextSize * 0.8) {
-						try {
-							const compacted = await compactConversation(client, settings.defaultModel, currentMessages, lastAssistantContent)
-							const payload = Buffer.from(JSON.stringify(compacted)).toString("base64")
-							controller.enqueue(encoder.encode(`\n${COMPACT_SENTINEL}${payload}\n`))
-						} catch (err: any) {
-							console.error("Context compaction failed:", err.message)
-						}
-					}
-				}
-			} catch (err: any) {
-				if (err?.name !== "AbortError") {
-					controller.enqueue(encoder.encode(`\n${ERROR_SENTINEL}${err.message}`))
-				}
-			} finally {
-				controller.close()
+		let iterations = 0
+		while (true) {
+			if (signal.aborted) {
+				finishRun(run, "cancelled")
+				return
 			}
-		},
-	})
+			if (iterations++ >= MAX_TOOL_ITERATIONS) {
+				const chunk = `\n${ERROR_SENTINEL}tool-call loop exceeded ${MAX_TOOL_ITERATIONS} iterations`
+				emitRun(run, chunk)
+				fullAssistantContent += chunk
+				break
+			}
+			const res = await client.chat.completions.create({
+				model: settings.defaultModel,
+				messages: currentMessages,
+				tools: tools.length > 0 ? tools : undefined,
+				stream: true as const,
+				stream_options: { include_usage: true },
+				temperature: effectiveTemperature,
+			}, { signal })
 
-	return new Response(readable, {
-		headers: {
-			"Content-Type": "text/plain; charset=utf-8",
-			"Cache-Control": "no-cache",
-			"X-Accel-Buffering": "no",
-		},
-	})
+			let assistantContent = ""
+			let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
+			const thinkWrapper = new ThinkTagWrapper()
+
+			for await (const chunk of res) {
+				const usage = (chunk as any).usage
+				if (usage?.total_tokens) lastUsageTokens = usage.total_tokens
+
+				const delta = chunk.choices[0]?.delta
+
+				// Stream reasoning tokens wrapped in <think> tags
+				const reasoning = (delta as any)?.reasoning_content
+				if (reasoning) {
+					const wrapped = thinkWrapper.push("reasoning", reasoning)
+					assistantContent += wrapped
+					fullAssistantContent += wrapped
+					emitRun(run, wrapped)
+					if (run.sessionId) maybePersistAssistant(run, fullAssistantContent)
+				}
+
+				// Stream text content to the client
+				if (delta?.content) {
+					const wrapped = thinkWrapper.push("content", delta.content)
+					assistantContent += wrapped
+					fullAssistantContent += wrapped
+					emitRun(run, wrapped)
+					if (run.sessionId) maybePersistAssistant(run, fullAssistantContent)
+				}
+
+				// Accumulate tool call deltas
+				if (delta?.tool_calls) {
+					for (const tc of delta.tool_calls) {
+						const existing = toolCalls[tc.index]
+						if (!existing) {
+							toolCalls[tc.index] = { ...tc }
+						} else {
+							existing.function = existing.function ?? {}
+							existing.function.arguments = (existing.function.arguments ?? "") + (tc.function?.arguments ?? "")
+							existing.function.name = existing.function.name ?? tc.function?.name
+						}
+					}
+				}
+			}
+
+			// Close any dangling <think> before tool execution / next round
+			const tail = thinkWrapper.finalize()
+			if (tail) {
+				assistantContent += tail
+				fullAssistantContent += tail
+				emitRun(run, tail)
+				if (run.sessionId) maybePersistAssistant(run, fullAssistantContent)
+			}
+
+			// Recover XML tool calls from models that don't emit native tool calls
+			if (toolCalls.length === 0 && assistantContent.includes("<tool_call>")) {
+				const xmlCalls = extractXmlToolCalls(assistantContent)
+				if (xmlCalls.length > 0) {
+					assistantContent = stripXmlToolCalls(assistantContent)
+					for (let i = 0; i < xmlCalls.length; i++) {
+						toolCalls[i] = {
+							index: i,
+							id: xmlCalls[i].id,
+							type: "function",
+							function: { name: xmlCalls[i].name, arguments: xmlCalls[i].arguments },
+						}
+					}
+				}
+			}
+
+			// If no tool calls, we're done streaming
+			if (toolCalls.length === 0) {
+				lastAssistantContent = assistantContent
+				break
+			}
+
+			// Notify the client that tool calls are happening
+			const toolNames = toolCalls.map((tc) => tc.function?.name).filter(Boolean).join(", ")
+			const toolChunk = `\n[calling tools: ${toolNames}]\n`
+			emitRun(run, toolChunk)
+			fullAssistantContent += toolChunk
+			if (run.sessionId) maybePersistAssistant(run, fullAssistantContent)
+
+			// Build the assistant message with tool calls
+			currentMessages.push({
+				role: "assistant",
+				content: assistantContent || null,
+				tool_calls: toolCalls.map((tc) => ({
+					id: tc.id!,
+					type: "function" as const,
+					function: { name: tc.function!.name!, arguments: tc.function!.arguments ?? "{}" },
+				})),
+			})
+
+			// Execute each tool and add results
+			for (const tc of toolCalls) {
+				let result: string
+				try {
+					const args = expandPaths(JSON.parse(tc.function?.arguments ?? "{}"), workspace)
+					result = (await callBuiltinTool(tc.function!.name!, args, toolCtx)) ?? (await callMCPTool(mcpHandles, tc.function!.name!, args))
+				} catch (err: any) {
+					result = `Error: ${err.message}`
+				}
+				currentMessages.push({ role: "tool", tool_call_id: tc.id!, content: result })
+			}
+
+			// Loop back for the next LLM response after tool results
+		}
+
+		// Context compaction check
+		const contextSize = settings.contextSize ?? 0
+		if (contextSize > 0) {
+			const messagesWithFinal = [...currentMessages, { role: "assistant" as const, content: lastAssistantContent }]
+			const tokenCount = lastUsageTokens || estimateTokens(messagesWithFinal)
+			if (tokenCount >= contextSize * 0.8) {
+				try {
+					const compacted = await compactConversation(client, settings.defaultModel, currentMessages, lastAssistantContent)
+					const payload = Buffer.from(JSON.stringify(compacted)).toString("base64")
+					emitRun(run, `\n${COMPACT_SENTINEL}${payload}\n`)
+				} catch (err: any) {
+					console.error("Context compaction failed:", err.message)
+				}
+			}
+		}
+
+		if (run.sessionId) persistAssistant(run, fullAssistantContent)
+		finishRun(run, "done")
+	} catch (err: any) {
+		if (err?.name === "AbortError" || signal.aborted) {
+			if (run.sessionId) persistAssistant(run, run.assistantContent)
+			finishRun(run, "cancelled")
+			return
+		}
+		const errorChunk = `\n${ERROR_SENTINEL}${err.message}`
+		emitRun(run, errorChunk)
+		if (run.sessionId) persistAssistant(run, run.assistantContent)
+		finishRun(run, "error", err.message)
+	}
 }
