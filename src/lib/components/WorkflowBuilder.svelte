@@ -385,9 +385,22 @@
 	let runLog     = $state<string[]>([])
 	let liveOutput = $state('')
 	let liveEl     = $state<HTMLElement | null>(null)
+	let validationMessage = $state('')
 
 	async function stop() {
 		await fetch(`/api/workflows/${workflow.id}/run`, { method: 'DELETE' })
+	}
+
+	async function validateSavedWorkflow() {
+		validationMessage = ''
+		const res = await fetch(`/api/workflows/${workflow.id}/validate`)
+		if (!res.ok) {
+			validationMessage = await res.text()
+			return
+		}
+		const result = await res.json()
+		const warnings = result.warnings?.length ? ` warnings: ${result.warnings.join(' ')}` : ''
+		validationMessage = result.ok ? `validation ok.${warnings}` : `validation failed: ${result.errors.join(' ')}${warnings}`
 	}
 
 	function notify(title: string, body: string) {
@@ -494,11 +507,12 @@
 			{:else}
 				<button onclick={openEdit}>edit</button>
 			{/if}
-			{#if runStatus === 'running'}
-				<button class="danger" onclick={stop}>■ stop</button>
-			{:else}
-				<button class="accent" onclick={run}>▶ run</button>
-			{/if}
+				{#if runStatus === 'running'}
+					<button class="danger" onclick={stop}>■ stop</button>
+				{:else}
+					<button onclick={validateSavedWorkflow}>check</button>
+					<button class="accent" onclick={run}>▶ run</button>
+				{/if}
 			{#if editing}
 				<button class="danger" onclick={ondelete}>del</button>
 			{/if}
@@ -523,7 +537,8 @@
 	{/if}
 
 	<!-- Banners -->
-	{#if saveError}<div class="banner err">{saveError}</div>{/if}
+		{#if saveError}<div class="banner err">{saveError}</div>{/if}
+		{#if validationMessage}<div class="banner">{validationMessage}</div>{/if}
 	{#if runStatus === 'error' && runError}
 		<div class="banner err">
 			error: {runError}
