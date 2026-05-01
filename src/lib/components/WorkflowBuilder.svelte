@@ -452,9 +452,10 @@
 		return () => { cancelled = true }
 	})
 
-	function handleEvent(event: ExecutionEvent | { type: 'error'; error: string }) {
+	function handleEvent(event: ExecutionEvent | { type: 'error'; error: string } | { type: 'registry:truncated'; dropped: number }) {
 		const m = new Map(execState)
 		switch (event.type) {
+			case 'registry:truncated': runLog = [...runLog, `! ${event.dropped} earlier event${event.dropped === 1 ? '' : 's'} dropped before reconnect`]; break
 			case 'node:start':    m.set(event.id, { status: 'running' }); runLog = [...runLog, `> ${event.label}`]; liveOutput = ''; break
 			case 'node:token':    liveOutput += event.text; if (liveEl) liveEl.scrollTop = liveEl.scrollHeight; break
 			case 'node:complete': m.set(event.id, { status: 'completed', output: event.output }); runLog = [...runLog, `✓ ${event.label}`]; break
