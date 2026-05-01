@@ -47,18 +47,20 @@ function pushRows(
 		const childAncestors = [...ancestorsLast, isLast]
 
 		if (step.type === 'condition') {
-			// YES branch
-			const yesIsLast = step.no.length === 0
+			// The NO label row always renders (even when its body is empty),
+			// so YES is never the last child of the condition — its connector
+			// is always `├─` and its descendants always carry an ancestor
+			// `isLast=false` (their column shows a continuing `│` trunk).
 			out.push({
 				kind: 'branch',
 				depth: depth + 1,
-				prefix: makePrefix(childAncestors, yesIsLast),
+				prefix: makePrefix(childAncestors, false),
 				label: 'YES',
 				parentId: step.id,
 			})
-			pushRows(step.yes, depth + 2, [...childAncestors, yesIsLast], out)
+			pushRows(step.yes, depth + 2, [...childAncestors, false], out)
 
-			// NO branch (always last under the condition)
+			// NO branch is always last under the condition.
 			out.push({
 				kind: 'branch',
 				depth: depth + 1,

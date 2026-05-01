@@ -101,5 +101,27 @@ describe('buildRows', () => {
 		expect(rows.map((r) => (r.kind === 'step' ? r.step.id : r.label))).toEqual([
 			'c', 'YES', 'NO',
 		]);
+		// YES is never last because the NO label row always follows
+		expect(rows[1].prefix).toBe('├─ ');
+		expect(rows[2].prefix).toBe('└─ ');
+	});
+
+	it('YES connector is ├─ even when NO body is empty', () => {
+		// Bug from the original buildRows: empty NO body made YES register as
+		// "last child of condition" → both YES and NO got `└─`.
+		const rows = buildRows([
+			{
+				type: 'condition',
+				id: 'c',
+				label: 'C',
+				config: { question: 'q' },
+				yes: [prompt('a')],
+				no: [],
+			},
+		]);
+		expect(rows[1].prefix).toBe('├─ ');     // YES
+		// 'a' inside YES sees the YES ancestor as non-last → trunk continues
+		expect(rows[2].prefix).toBe('│   └─ ');
+		expect(rows[3].prefix).toBe('└─ ');     // NO
 	});
 });
