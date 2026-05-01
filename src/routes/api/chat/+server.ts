@@ -88,14 +88,19 @@ export async function POST({ request }: RequestEvent) {
 	const workspaceNote = `Your workspace is ${workspace}. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.`
 	const imageNote = "When the user asks to edit an attached image, use the provided local_path for that image. Prefer edit_image for deterministic edits such as cropping, resizing, recoloring, compositing, annotation, cleanup, filters, and format conversion. Use attach_image for images created by other tools or scripts so the result is displayed in chat."
 	const baseSystem = `${datePrefix}\n${workspaceNote}\n${imageNote}`
-	const systemContent = agent?.systemPrompt ? `${baseSystem}\n\n${agent.systemPrompt}` : baseSystem
-	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [{ role: "system", content: systemContent }]
+	const systemParts = [baseSystem]
+	if (agent?.systemPrompt) systemParts.push(agent.systemPrompt)
 
 	// Chat-only identity: SOUL describes the agent, USER describes the user.
 	// Workflow executor intentionally does not load these.
 	const identity = await loadIdentity()
-	if (identity.soul.trim()) systemMessages.push({ role: "system", content: identity.soul })
-	if (identity.user.trim()) systemMessages.push({ role: "system", content: identity.user })
+	if (identity.soul.trim()) systemParts.push(identity.soul)
+	if (identity.user.trim()) systemParts.push(identity.user)
+
+	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [{
+		role: "system",
+		content: systemParts.join("\n\n"),
+	}]
 
 	const encoder = new TextEncoder()
 
