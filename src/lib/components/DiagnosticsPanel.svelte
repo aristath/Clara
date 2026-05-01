@@ -31,7 +31,10 @@
 <section class="diagnostics">
 	<div class="diag-head">
 		<span>diagnostics</span>
-		<button onclick={refresh} disabled={loading}>{loading ? "…" : "refresh"}</button>
+		<div class="diag-actions">
+			<a href="/api/backup">backup</a>
+			<button onclick={refresh} disabled={loading}>{loading ? "…" : "refresh"}</button>
+		</div>
 	</div>
 	{#if error}
 		<div class="diag-error">{error}</div>
@@ -96,12 +99,21 @@
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 	}
-	.diag-head button {
+	.diag-actions {
+		display: flex;
+		gap: 0.4rem;
+		align-items: center;
+	}
+	.diag-head button,
+	.diag-head a {
 		background: transparent;
 		border: 1px solid #33402a;
 		color: var(--text);
 		padding: 0.2rem 0.45rem;
 		cursor: pointer;
+		text-decoration: none;
+		text-transform: none;
+		letter-spacing: 0;
 	}
 	button.inline {
 		background: transparent;
