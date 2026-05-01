@@ -3,6 +3,14 @@
 	import { marked } from "marked"
 	import { sessionStore, type SessionRow } from "$lib/store/session"
 	import { parseSegments, type Segment } from "$lib/think-segments"
+	import {
+		normalizeContent,
+		textContent,
+		type Asset,
+		type ChatMessage,
+		type ImagePart,
+		type MessageContent,
+	} from "$lib/types/chat"
 
 	marked.setOptions({ breaks: true })
 
@@ -41,17 +49,16 @@
 		agentId = sessions.find((s) => s.id === activeId)?.agent_id ?? null
 	})
 
-	interface Message {
-		role: "user" | "assistant"
-		content: string
-	}
-
-	let messages: Message[] = $state([])
+	let messages: ChatMessage[] = $state([])
 	let input = $state("")
 	let streaming = $state(false)
 	let streamingIdx = $state(-1)
+	let pendingImages: ImagePart[] = $state([])
+	let uploading = $state(false)
+	let uploadError = $state("")
 	let messagesEl: HTMLElement
 	let textareaEl: HTMLTextAreaElement
+	let fileInputEl: HTMLInputElement
 	let abortController: AbortController | null = null
 
 	const TEMPERATURE_KEY = "assistant.chatTemperature"
@@ -78,7 +85,7 @@
 			if (sessionId === null) return
 			const loaded = await sessionStore.loadMessages(sessionId)
 			if (!cancelled) {
-				messages = loaded.map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))
+				messages = loaded.map((m) => ({ role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
 			}
 		}
 		load()
@@ -87,17 +94,26 @@
 
 	async function send() {
 		const text = input.trim()
-		if (!text || !sessionId || sessionId !== activeId) return
+		if ((!text && pendingImages.length === 0) || !sessionId || sessionId !== activeId || uploading) return
 
 		input = ""
-		messages.push({ role: "user", content: text })
-		messages.push({ role: "assistant", content: "" })
+		uploadError = ""
+		const userContent: MessageContent = {
+			version: 1,
+			parts: [
+				...(text ? [{ type: "text" as const, text }] : []),
+				...pendingImages,
+			],
+		}
+		pendingImages = []
+		messages.push({ role: "user", content: userContent })
+		messages.push({ role: "assistant", content: textContent("") })
 		const assistantIdx = messages.length - 1
 		streaming = true
 		streamingIdx = assistantIdx
 
 		// Persist user message
-		await sessionStore.appendMessage(sessionId, "user", text)
+		await sessionStore.appendMessage(sessionId, "user", userContent)
 
 		await tick()
 		scrollToBottom()
@@ -119,12 +135,12 @@
 			if (sessionId !== activeId) return
 
 			if (!res.ok) {
-				messages[assistantIdx].content = `Error: ${await res.text()}`
+				setTextPart(messages[assistantIdx].content, `Error: ${await res.text()}`)
 				return
 			}
 
 			if (!res.body) {
-				messages[assistantIdx].content = "Error: empty response body"
+				setTextPart(messages[assistantIdx].content, "Error: empty response body")
 				return
 			}
 
@@ -141,7 +157,7 @@
 				assistantContent += decoder.decode(value, { stream: true })
 				// Only show content before any compaction sentinel
 				const sentinelIdx = assistantContent.indexOf(COMPACT_SENTINEL)
-				messages[assistantIdx].content = sentinelIdx === -1 ? assistantContent : assistantContent.slice(0, sentinelIdx)
+				setTextPart(messages[assistantIdx].content, sentinelIdx === -1 ? assistantContent : assistantContent.slice(0, sentinelIdx))
 				scrollToBottom()
 			}
 
@@ -152,30 +168,32 @@
 			if (sentinelIdx !== -1) {
 				const payload = assistantContent.slice(sentinelIdx + COMPACT_SENTINEL.length).trim()
 				try {
-					type CompactedMessage = { role: "user" | "assistant"; content: string }
+					type CompactedMessage = { role: "user" | "assistant"; content: MessageContent | string }
 					const compacted: CompactedMessage[] = JSON.parse(atob(payload))
 					// Replace DB history with compacted summary (covers full conversation including this exchange)
 					await sessionStore.replaceMessages(sessionId, compacted)
 					// Replace UI state — the compacted summary is the new conversation history
-					messages = compacted
+					messages = compacted.map((m) => ({ role: m.role, content: normalizeContent(m.content) }))
 					await tick()
 					scrollToBottom()
 				} catch (e) {
 					console.error("Context compaction parse error:", e)
 					// Fall back to normal persist
-					const displayContent = assistantContent.slice(0, sentinelIdx)
-					messages[assistantIdx].content = displayContent
+					const displayContent = await assistantContentFromText(assistantContent.slice(0, sentinelIdx))
+					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent }
 					await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 				}
 			} else {
 				// Persist completed assistant message
 				if (assistantContent) {
-					await sessionStore.appendMessage(sessionId, "assistant", assistantContent)
+					const displayContent = await assistantContentFromText(assistantContent)
+					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent }
+					await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 				}
 			}
 		} catch (err: any) {
 			if (err.name !== "AbortError" && sessionId === activeId) {
-				messages[assistantIdx].content = `Error: ${err.message}`
+				setTextPart(messages[assistantIdx].content, `Error: ${err.message}`)
 			}
 		} finally {
 			abortController = null
@@ -188,8 +206,92 @@
 		}
 	}
 
+	async function uploadFiles(files: FileList | null) {
+		if (!files || files.length === 0) return
+		uploading = true
+		uploadError = ""
+		try {
+			for (const file of Array.from(files)) {
+				const form = new FormData()
+				form.set("file", file)
+				form.set("source", "upload")
+				const res = await fetch("/api/assets", { method: "POST", body: form })
+				if (!res.ok) throw new Error(await res.text())
+				const asset: Asset = await res.json()
+				pendingImages = [...pendingImages, {
+					type: "image",
+					assetId: asset.id,
+					mimeType: asset.mimeType,
+					filename: asset.filename,
+					url: asset.url,
+					width: asset.width ?? null,
+					height: asset.height ?? null,
+					sizeBytes: asset.sizeBytes,
+					source: "upload",
+				}]
+			}
+		} catch (err: any) {
+			uploadError = err.message || "Upload failed"
+		} finally {
+			uploading = false
+			if (fileInputEl) fileInputEl.value = ""
+		}
+	}
+
+	function removePendingImage(index: number) {
+		pendingImages = pendingImages.filter((_, i) => i !== index)
+	}
+
+	function setTextPart(content: MessageContent, text: string) {
+		const existing = content.parts.find((part): part is { type: "text"; text: string } => part.type === "text")
+		if (existing) existing.text = text
+		else content.parts.unshift({ type: "text", text })
+	}
+
 	function scrollToBottom() {
 		if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight
+	}
+
+	async function assistantContentFromText(text: string): Promise<MessageContent> {
+		const regex = /!\[([^\]]*)\]\((\/api\/assets\/([^) \t\n]+))\)/g
+		const parts: MessageContent["parts"] = []
+		let cursor = 0
+
+		for (const match of text.matchAll(regex)) {
+			const index = match.index ?? 0
+			const before = text.slice(cursor, index)
+			if (before) parts.push({ type: "text", text: before })
+
+			const image = await imagePartFromAssetMarkdown(match[3], match[2], match[1])
+			parts.push(image ?? { type: "text", text: match[0] })
+			cursor = index + match[0].length
+		}
+
+		const tail = text.slice(cursor)
+		if (tail) parts.push({ type: "text", text: tail })
+		return parts.length > 0 ? { version: 1, parts } : textContent(text)
+	}
+
+	async function imagePartFromAssetMarkdown(assetId: string, url: string, alt: string): Promise<ImagePart | null> {
+		try {
+			const res = await fetch(`${url}?meta=1`)
+			if (!res.ok) return null
+			const asset: Asset = await res.json()
+			return {
+				type: "image",
+				assetId: asset.id || assetId,
+				mimeType: asset.mimeType,
+				filename: asset.filename,
+				url: asset.url,
+				alt: alt || asset.filename,
+				width: asset.width ?? null,
+				height: asset.height ?? null,
+				sizeBytes: asset.sizeBytes,
+				source: "tool",
+			}
+		} catch {
+			return null
+		}
 	}
 
 	function onkeydown(e: KeyboardEvent) {
@@ -223,15 +325,24 @@
 				<div class="message {msg.role}">
 		
 					<div class="content">
-						{#each getCachedSegments(msg.content, i === streamingIdx) as seg}
-                            {#if seg.type === "think"}
-                                <details open={streaming && i === streamingIdx}>
-                                    <summary>Thinking</summary>
-                                    <div class="think">{@html renderMarkdown(seg.text)}</div>
-                                </details>
-                            {:else}
-                                <div class={seg.type}>{@html renderMarkdown(seg.text)}</div>
-                            {/if}
+						{#each msg.content.parts as part}
+							{#if part.type === "text"}
+								{#each getCachedSegments(part.text, i === streamingIdx) as seg}
+									{#if seg.type === "think"}
+										<details open={streaming && i === streamingIdx}>
+											<summary>Thinking</summary>
+											<div class="think">{@html renderMarkdown(seg.text)}</div>
+										</details>
+									{:else}
+										<div class={seg.type}>{@html renderMarkdown(seg.text)}</div>
+									{/if}
+								{/each}
+							{:else}
+								<figure class="image-part">
+									<img src={part.url ?? `/api/assets/${part.assetId}`} alt={part.alt ?? part.filename} />
+									<figcaption>{part.filename}</figcaption>
+								</figure>
+							{/if}
 						{/each}
 					</div>
 				</div>
@@ -239,7 +350,41 @@
 		{/if}
 	</div>
 
+	{#if pendingImages.length > 0 || uploadError}
+		<div class="pending-row">
+			{#each pendingImages as image, i}
+				<div class="pending-image">
+					<img src={image.url ?? `/api/assets/${image.assetId}`} alt={image.filename} />
+					<button class="remove-image" type="button" onclick={() => removePendingImage(i)} aria-label="Remove image">x</button>
+				</div>
+			{/each}
+			{#if uploadError}
+				<span class="upload-error">{uploadError}</span>
+			{/if}
+		</div>
+	{/if}
+
 	<div class="input-row">
+		<input
+			bind:this={fileInputEl}
+			class="file-input"
+			type="file"
+			accept="image/*"
+			capture="environment"
+			multiple
+			onchange={(e) => uploadFiles(e.currentTarget.files)}
+			disabled={streaming || uploading}
+		/>
+		<button
+			class="attach"
+			type="button"
+			onclick={() => fileInputEl?.click()}
+			disabled={streaming || uploading}
+			title="Attach image"
+			aria-label="Attach image"
+		>
+			+
+		</button>
 		<textarea
 			bind:this={textareaEl}
 			bind:value={input}
@@ -251,7 +396,7 @@
 		{#if streaming}
 			<button class="stop" onclick={stop}>Stop</button>
 		{:else}
-			<button onclick={send} disabled={!input.trim()}>Send</button>
+			<button onclick={send} disabled={(!input.trim() && pendingImages.length === 0) || uploading}>Send</button>
 		{/if}
 	</div>
 </div>
@@ -345,6 +490,27 @@
 	.content .think { color: var(--muted); margin-bottom: 0.5rem; font-size: 0.85rem; }
 	.content .text  { color: var(--text); }
 
+	.image-part {
+		margin: 0.4rem 0;
+		max-width: min(420px, 100%);
+	}
+
+	.image-part img {
+		display: block;
+		max-width: 100%;
+		max-height: 420px;
+		border-radius: 6px;
+		border: 1px solid var(--border);
+		object-fit: contain;
+		background: var(--surface);
+	}
+
+	.image-part figcaption {
+		margin-top: 0.25rem;
+		color: var(--muted);
+		font-size: 0.8rem;
+	}
+
 	.content :global(p)            { margin: 0 0 0.6em; }
 	.content :global(p:last-child) { margin-bottom: 0; }
 	.content :global(h1)           { font-size: 1.4rem; margin: 0.8em 0 0.4em; }
@@ -369,6 +535,41 @@
 		padding: 0.75rem;
 		border-top: 1px solid var(--border);
 		align-items: flex-end;
+	}
+
+	.pending-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		padding: 0.6rem 0.75rem 0;
+		border-top: 1px solid var(--border);
+	}
+
+	.pending-image {
+		position: relative;
+		width: 64px;
+		height: 64px;
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		overflow: hidden;
+		background: var(--surface);
+	}
+
+	.pending-image img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+
+	.upload-error {
+		color: #ff6b6b;
+		font-size: 0.85rem;
+	}
+
+	.file-input {
+		display: none;
 	}
 
 	textarea {
@@ -405,6 +606,29 @@
 		font-size: 1rem;
 		white-space: nowrap;
 		align-self: flex-end;
+	}
+
+	button.attach {
+		width: 2.5rem;
+		padding: 0.5rem 0;
+		background: var(--surface);
+		color: var(--text);
+		border: 1px solid var(--border);
+		font-weight: bold;
+	}
+
+	button.remove-image {
+		position: absolute;
+		top: 0.2rem;
+		right: 0.2rem;
+		width: 1.25rem;
+		height: 1.25rem;
+		padding: 0;
+		border-radius: 50%;
+		background: rgba(0, 0, 0, 0.75);
+		color: #fff;
+		font-size: 0.75rem;
+		line-height: 1;
 	}
 
 	button:disabled {

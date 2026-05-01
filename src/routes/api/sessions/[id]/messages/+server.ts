@@ -1,6 +1,7 @@
 import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
 import { db, stmts } from '$lib/server/db'
+import { normalizeContent, parseStoredContent, serializeContent } from '$lib/types/chat'
 
 export const GET: RequestHandler = async ({ params }) => {
   try {
@@ -11,7 +12,10 @@ export const GET: RequestHandler = async ({ params }) => {
       content: string
       created_at: number
     }>
-    return json(messages)
+    return json(messages.map((m) => ({
+      ...m,
+      content: parseStoredContent(m.content),
+    })))
   } catch (err: any) {
     console.error('Failed to load messages:', err.message)
     throw err
@@ -21,7 +25,7 @@ export const GET: RequestHandler = async ({ params }) => {
 // Atomically replace all messages for a session (used after context compaction)
 export const PUT: RequestHandler = async ({ params, request }) => {
   try {
-    const { messages } = await request.json() as { messages: { role: string; content: string }[] }
+    const { messages } = await request.json() as { messages: { role: string; content: unknown }[] }
     if (!Array.isArray(messages)) error(400, "messages must be an array")
 
     const session = stmts.getSession.get(params.id)
@@ -31,7 +35,7 @@ export const PUT: RequestHandler = async ({ params, request }) => {
     db.transaction(() => {
       stmts.deleteMessages.run(params.id)
       for (const m of messages) {
-        stmts.insertMessage.run(params.id, m.role, m.content, now)
+        stmts.insertMessage.run(params.id, m.role, serializeContent(normalizeContent(m.content)), now)
       }
       stmts.bumpSession.run(now, params.id)
     })()
@@ -50,8 +54,8 @@ export const POST: RequestHandler = async ({ params, request }) => {
     const role = body?.role
     const content = body?.content
 
-    if (typeof content !== 'string') {
-      error(400, 'Message content must be a string')
+    if (content === undefined) {
+      error(400, 'Message content is required')
     }
 
     const validRoles = ['user', 'assistant']
@@ -64,7 +68,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
 
     const now = Date.now()
     const result = db.transaction(() => {
-      const r = stmts.insertMessage.run(params.id, role, content, now)
+      const r = stmts.insertMessage.run(params.id, role, serializeContent(normalizeContent(content)), now)
       stmts.bumpSession.run(now, params.id)
       return r
     })()

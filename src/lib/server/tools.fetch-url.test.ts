@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { callBuiltinTool } from './tools';
+import { callBuiltinTool, getBuiltinToolDefinitions } from './tools';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,5 +24,16 @@ describe('fetch_url tool', () => {
 		expect(out!.length).toBeGreaterThan(50_000);
 		expect(out!).toContain('[truncated: 10000 additional chars not shown');
 		expect(out!).toContain('total 60000');
+	});
+});
+
+describe('image tools', () => {
+	it('exposes generic image edit and attachment tools', () => {
+		const names = getBuiltinToolDefinitions()
+			.filter((tool) => tool.type === 'function')
+			.map((tool) => tool.function.name);
+		expect(names).toContain('edit_image');
+		expect(names).toContain('attach_image');
+		expect(names).not.toContain('recolor_image');
 	});
 });

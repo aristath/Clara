@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store'
 import type { Message } from '$lib/types/session'
+import type { MessageContent } from '$lib/types/chat'
 
 export interface SessionRow {
   id: string
@@ -106,7 +107,7 @@ function createSessionStore() {
     return res.json()
   }
 
-  async function appendMessage(id: string, role: string, content: string) {
+  async function appendMessage(id: string, role: string, content: MessageContent | string) {
     const res = await fetch(`/api/sessions/${id}/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -117,7 +118,7 @@ function createSessionStore() {
     }
   }
 
-  async function replaceMessages(id: string, msgs: { role: string; content: string }[]) {
+  async function replaceMessages(id: string, msgs: { role: string; content: MessageContent | string }[]) {
     const res = await fetch(`/api/sessions/${id}/messages`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },

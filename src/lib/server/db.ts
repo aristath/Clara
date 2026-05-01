@@ -29,6 +29,20 @@ function buildHandle(db: DatabaseType) {
 	    created_at INTEGER NOT NULL
 	  )
 	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS assets (
+	    id          TEXT PRIMARY KEY,
+	    storage_key TEXT NOT NULL,
+	    filename    TEXT NOT NULL,
+	    mime_type   TEXT NOT NULL,
+	    size_bytes  INTEGER NOT NULL,
+	    sha256      TEXT NOT NULL,
+	    width       INTEGER,
+	    height      INTEGER,
+	    source      TEXT,
+	    created_at  INTEGER NOT NULL
+	  )
+	`)
 
 	return {
 		insertSession: db.prepare(
@@ -50,6 +64,11 @@ function buildHandle(db: DatabaseType) {
 		),
 		loadMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY created_at ASC`),
 		deleteMessages: db.prepare(`DELETE FROM messages WHERE session_id = ?`),
+		insertAsset: db.prepare(
+			`INSERT INTO assets (id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		),
+		getAsset: db.prepare(`SELECT * FROM assets WHERE id = ?`),
 	}
 }
 

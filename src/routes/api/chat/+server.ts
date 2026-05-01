@@ -10,6 +10,7 @@ import { listSkills } from "$lib/server/skills"
 import { extractXmlToolCalls, stripXmlToolCalls } from "$lib/server/xml-tool-calls"
 import { ThinkTagWrapper } from "$lib/server/think-wrapper"
 import { expandPaths, expandSettings, WORKSPACE_DIR } from "$lib/server/workspace"
+import { messageParamText, toOpenAIMessage, type IncomingChatMessage } from "$lib/server/chat-messages"
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
@@ -28,18 +29,23 @@ function estimateTokens(messages: OpenAI.Chat.ChatCompletionMessageParam[]): num
 	return Math.ceil(chars / 3.5)
 }
 
+function compactableLine(message: OpenAI.Chat.ChatCompletionMessageParam): string | null {
+	if (message.role !== "user" && message.role !== "assistant") return null
+	const text = messageParamText(message).replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<think>[\s\S]*/g, "").trim()
+	if (!text) return null
+	return `${message.role === "user" ? "User" : "Assistant"}: ${text}`
+}
+
 async function compactConversation(
 	client: OpenAI,
 	model: string,
 	messages: OpenAI.Chat.ChatCompletionMessageParam[],
 	lastAssistantContent: string,
 ): Promise<{ role: "user" | "assistant"; content: string }[]> {
-	const cleanContent = (s: string) => s.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<think>[\s\S]*/g, "").trim()
 	const allMessages = [...messages, { role: "assistant" as const, content: lastAssistantContent }]
 	const turns = allMessages
-		.filter(m => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && (m.content as string).trim())
-		.map(m => `${m.role === "user" ? "User" : "Assistant"}: ${cleanContent(m.content as string)}`)
-		.filter(line => !line.endsWith(": "))  // skip turns that were only reasoning
+		.map(compactableLine)
+		.filter((line): line is string => Boolean(line))
 		.join("\n\n")
 
 	const result = await client.chat.completions.create({
@@ -58,7 +64,7 @@ async function compactConversation(
 }
 
 export async function POST({ request }: RequestEvent) {
-	const { messages, agentId, temperature }: { messages: OpenAI.Chat.ChatCompletionMessageParam[]; agentId?: string; temperature?: number } = await request.json()
+	const { messages, agentId, temperature }: { messages: IncomingChatMessage[]; agentId?: string; temperature?: number } = await request.json()
 
 	const settings = expandSettings(await loadSettings())
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
@@ -69,12 +75,7 @@ export async function POST({ request }: RequestEvent) {
 	// Client-supplied temperature wins; otherwise fall back to the agent default.
 	const effectiveTemperature = typeof temperature === "number" ? temperature : agent?.temperature
 
-	// Strip tool-call annotations from client-stored history before sending to the LLM
-	const cleanMessages = messages.map((msg) =>
-		msg.role === "assistant" && typeof msg.content === "string"
-			? { ...msg, content: msg.content.replace(/\n?\[calling tools:[^\]]+\]\n?/g, "").trim() || null }
-			: msg,
-	)
+	const cleanMessages = await Promise.all(messages.map(toOpenAIMessage))
 
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
@@ -85,7 +86,8 @@ export async function POST({ request }: RequestEvent) {
 	const workspace = settings.workspace || WORKSPACE_DIR
 	const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
 	const workspaceNote = `Your workspace is ${workspace}. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.`
-	const baseSystem = `${datePrefix}\n${workspaceNote}`
+	const imageNote = "When the user asks to edit an attached image, use the provided local_path for that image. Prefer edit_image for deterministic edits such as cropping, resizing, recoloring, compositing, annotation, cleanup, filters, and format conversion. Use attach_image for images created by other tools or scripts so the result is displayed in chat."
+	const baseSystem = `${datePrefix}\n${workspaceNote}\n${imageNote}`
 	const systemContent = agent?.systemPrompt ? `${baseSystem}\n\n${agent.systemPrompt}` : baseSystem
 	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [{ role: "system", content: systemContent }]
 

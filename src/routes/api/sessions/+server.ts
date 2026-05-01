@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
 import { stmts } from '$lib/server/db'
+import { displayText, parseStoredContent } from '$lib/types/chat'
 
 export const GET: RequestHandler = () => {
   try {
@@ -12,7 +13,10 @@ export const GET: RequestHandler = () => {
       agent_id: string | null
       latest_message: string | null
     }>
-    return json(sessions)
+    return json(sessions.map((session) => ({
+      ...session,
+      latest_message: session.latest_message ? displayText(parseStoredContent(session.latest_message)) : null,
+    })))
   } catch (err: any) {
     console.error('Failed to list sessions:', err.message)
     throw err

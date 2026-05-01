@@ -491,7 +491,9 @@
 			{:else}
 				<button class="accent" onclick={run}>▶ run</button>
 			{/if}
-			<button class="danger" onclick={ondelete}>del</button>
+			{#if editing}
+				<button class="danger" onclick={ondelete}>del</button>
+			{/if}
 		</div>
 	</div>
 

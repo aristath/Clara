@@ -4,15 +4,29 @@ The chat system provides session-based conversations with streaming LLM response
 
 ## Overview
 
-The chat endpoint (`POST /api/chat`) accepts a list of messages and an optional agent ID. It streams the LLM response back via a `ReadableStream`, handling tool calls automatically in a loop until the model produces a text-only response.
+The chat endpoint (`POST /api/chat`) accepts a list of multipart messages and an optional agent ID. It streams the LLM response back via a `ReadableStream`, handling tool calls automatically in a loop until the model produces a final response.
 
 ## Request
 
 ```json
 {
   "messages": [
-    { "role": "user", "content": "Hello, who are you?" },
-    { "role": "assistant", "content": "I'm your assistant." }
+    {
+      "role": "user",
+      "content": {
+        "version": 1,
+        "parts": [
+          { "type": "text", "text": "What is in this image?" },
+          {
+            "type": "image",
+            "assetId": "asset-id",
+            "mimeType": "image/jpeg",
+            "filename": "photo.jpg",
+            "url": "/api/assets/asset-id"
+          }
+        ]
+      }
+    }
   ],
   "agentId": "researcher"
 }
@@ -20,7 +34,7 @@ The chat endpoint (`POST /api/chat`) accepts a list of messages and an optional 
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `messages` | ChatCompletionMessage[] | Yes | Conversation history (OpenAI message format) |
+| `messages` | ChatMessage[] | Yes | Conversation history in the app's multipart message format |
 | `agentId` | string | No | ID of the agent to use (sets system prompt and temperature) |
 
 ## Response
@@ -41,6 +55,7 @@ The chat endpoint receives `reasoning_content` as a separate delta field from th
 <think>
 The model's internal reasoning, wrapped in <think> tags.
 </think>
+```
 
 ### Tool Call Notification
 
@@ -172,21 +187,31 @@ If the agent is not found, a 400 error is returned.
 
 ## Message History Format
 
-Messages follow the OpenAI Chat Completion format:
+Messages use the app's multipart format:
 
 ```typescript
 {
   role: "user" | "assistant",
-  content: string
+  content: {
+    version: 1,
+    parts: Array<
+      | { type: "text"; text: string }
+      | { type: "image"; assetId: string; mimeType: string; filename: string; url?: string }
+    >
+  }
 }
 ```
+
+The chat endpoint converts this internal format into the provider's OpenAI-compatible message format at request time. Image parts are loaded from local asset storage and sent as `image_url` data URLs. The model also receives each attached image's local asset path so it can call `edit_image` for deterministic edits, or `attach_image` for images created by other tools.
 
 Messages are stored in SQLite with:
 - `id`: auto-incrementing integer
 - `session_id`: UUID referencing the session
 - `role`: `"user"` or `"assistant"`
-- `content`: the message text (may include tool call annotations)
+- `content`: serialized multipart JSON; legacy plain text rows are still read as text-only messages
 - `created_at`: unix timestamp (`Date.now()`)
+
+Images and other binary assets are stored separately under `~/.assistant/assets` and tracked in the `assets` table.
 
 ## Tool Call Annotations
 
@@ -218,6 +243,19 @@ CREATE TABLE messages (
   content    TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+
+CREATE TABLE assets (
+  id          TEXT PRIMARY KEY,
+  storage_key TEXT NOT NULL,
+  filename    TEXT NOT NULL,
+  mime_type   TEXT NOT NULL,
+  size_bytes  INTEGER NOT NULL,
+  sha256      TEXT NOT NULL,
+  width       INTEGER,
+  height      INTEGER,
+  source      TEXT,
+  created_at  INTEGER NOT NULL
+);
 ```
 
 The database uses WAL mode for concurrent read performance.
@@ -227,3 +265,5 @@ The database uses WAL mode for concurrent read performance.
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/api/chat` | Send messages, receive streaming response |
+| `POST` | `/api/assets` | Upload an image asset |
+| `GET` | `/api/assets/<id>` | Serve image bytes or metadata with `?meta=1` |
