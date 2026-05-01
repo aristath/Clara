@@ -273,7 +273,7 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 	// Client-supplied temperature wins; otherwise fall back to the agent default.
 	const effectiveTemperature = typeof temperature === "number" ? temperature : agent?.temperature
 
-	const cleanMessages = await Promise.all(messages.map(toOpenAIMessage))
+	const cleanMessages = await Promise.all(messages.map((message) => toOpenAIMessage(message, { model: settings.defaultModel })))
 
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])

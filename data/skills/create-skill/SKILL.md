@@ -1,17 +1,17 @@
 ---
 name: create-skill
-description: Create or update a skill — a modular, self-contained instruction set that extends the LLM's capabilities for a specific domain or task. Use this when the user wants to teach the assistant a new repeatable capability.
+description: Create or update a reusable skill: a compact, self-contained instruction set that teaches the assistant a repeatable domain workflow, tool sequence, or local convention. Use when the user wants a capability the assistant should remember and invoke on future requests.
 ---
 
 # Skill Creator
 
-Skills are reusable instruction sets loaded on demand via `use_skill`. They turn a general-purpose assistant into a specialist for a specific task.
+Skills are reusable instruction sets loaded on demand with `use_skill`. They should teach a repeatable procedure, not restate general knowledge.
 
 ## Core principles
 
 ### Concise is key
 
-The context window is shared. Every token in a skill competes with conversation history, other tools, and the actual request. Default assumption: **the LLM is already very smart** — only add what it doesn't already know. Challenge every paragraph: does this justify its token cost? Prefer one concrete example over three explanatory sentences.
+The context window is shared. Every token in a skill competes with conversation history, tools, and the actual request. Assume the model already knows general best practices; only include local procedures, brittle details, exact commands, or decision rules that materially change execution. Prefer one concrete example over three explanatory sentences.
 
 ### Match specificity to fragility
 
@@ -47,9 +47,9 @@ description: One or two sentences — what capability this enables and when to i
 
 ## Creating a skill
 
-1. Clarify with the user: what should the skill do, what inputs/outputs, how often will it be used
-2. Draft the description first — if you can't describe it in two sentences, the scope is too broad
-3. Write the body with the minimum needed to reliably execute the task
+1. Infer reasonable defaults from context. Ask only when a missing answer would change the skill's contract.
+2. Draft the description first. If it cannot be described in two sentences, split the scope.
+3. Write the body with the minimum instructions needed to execute the task reliably.
 4. Create the file:
 
 ```
@@ -57,7 +57,7 @@ run_shell command="mkdir -p @/skills/<skill-name>"
 write_file path="@/skills/<skill-name>/SKILL.md" content="..."
 ```
 
-5. Confirm: tell the user the skill name, its description, and that it will be available on the next request.
+5. Confirm the skill name, its description, and where it was written.
 
 ## What makes a bad skill
 

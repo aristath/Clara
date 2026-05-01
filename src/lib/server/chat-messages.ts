@@ -4,6 +4,17 @@ import type OpenAI from "openai"
 
 export type IncomingChatMessage = { role: "user" | "assistant"; content: unknown }
 
+export function modelSupportsMultimodalInput(model?: string | null): boolean {
+	const normalized = (model ?? "").trim().toLowerCase().replace(/\./g, "")
+	return /^qwen35-35b-a3b(?:-|$)/.test(normalized)
+		|| /^qwen36-35b-a3b(?:-|$)/.test(normalized)
+		|| /^qwen36-27b(?:-|$)/.test(normalized)
+}
+
+interface ToOpenAIMessageOptions {
+	model?: string | null
+}
+
 export function stripToolAnnotations(text: string): string {
 	return text.replace(/\n?\[calling tools:[^\]]+\]\n?/g, "").trim()
 }
@@ -21,7 +32,7 @@ export function messageParamText(message: OpenAI.Chat.ChatCompletionMessageParam
 	return ""
 }
 
-export async function toOpenAIMessage(message: IncomingChatMessage): Promise<OpenAI.Chat.ChatCompletionMessageParam> {
+export async function toOpenAIMessage(message: IncomingChatMessage, options: ToOpenAIMessageOptions = {}): Promise<OpenAI.Chat.ChatCompletionMessageParam> {
 	const content = normalizeContent(message.content)
 	if (message.role === "assistant") {
 		const text = stripToolAnnotations(contentText(content))
@@ -53,9 +64,12 @@ export async function toOpenAIMessage(message: IncomingChatMessage): Promise<Ope
 		}
 	}
 	if (imageNotes.length > 0) {
+		const nativeImageNote = modelSupportsMultimodalInput(options.model)
+			? "The selected model is configured for native image input; inspect the attached image directly when relevant.\n"
+			: ""
 		parts.unshift({
 			type: "text",
-			text: `Attached image files are available to your tools at these paths:\n${imageNotes.join("\n")}\nUse these paths when editing images. Prefer edit_image for deterministic edits; use attach_image for images created by other tools or scripts.\n\n`,
+			text: `Attached image files are available to your tools at these paths:\n${imageNotes.join("\n")}\n${nativeImageNote}Use these paths when editing images. Prefer edit_image for deterministic edits; use attach_image for images created by other tools or scripts.\n\n`,
 		})
 	}
 	if (parts.length === 0) parts.push({ type: "text", text: "Please inspect the attached image." })
