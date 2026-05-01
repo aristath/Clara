@@ -683,6 +683,15 @@
 				{@render templateRef()}
 			{/if}
 
+			<label class="retro-toggle">
+				<input
+					type="checkbox"
+					checked={s.retrospective === true}
+					onchange={(e) => patchStep(s.id, { retrospective: (e.target as HTMLInputElement).checked ? true : undefined } as Partial<FlowStep>)}
+				/>
+				<span>retrospective — log this step's tool trail and run a per-step retrospective after it finishes</span>
+			</label>
+
 			<label class="id-label">
 				<span>id</span>
 				<input
@@ -1079,6 +1088,15 @@
 
 	.branch-actions { display: flex; gap: 0.4rem; }
 	.id-label       { border-top: 1px solid #4a3000; padding-top: 0.35rem; }
+
+	.retro-toggle {
+		display: flex; flex-direction: row; align-items: center;
+		gap: 0.4rem; cursor: pointer;
+		padding-top: 0.35rem;
+		border-top: 1px solid #4a3000;
+	}
+	.retro-toggle input { width: auto; }
+	.retro-toggle span  { color: #8a5000; font-size: 0.85rem; }
 
 	/* ── Template reference ── */
 	.ref-block { border-top: 1px solid #2a1a00; padding-top: 0.4rem; }
