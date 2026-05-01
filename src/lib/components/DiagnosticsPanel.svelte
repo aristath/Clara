@@ -2,6 +2,9 @@
 	let data = $state<any>(null)
 	let error = $state("")
 	let loading = $state(false)
+	let notificationPermission = $state(
+		typeof Notification === "undefined" ? "unsupported" : Notification.permission,
+	)
 
 	$effect(() => { void refresh() })
 
@@ -18,6 +21,11 @@
 			loading = false
 		}
 	}
+
+	async function requestNotifications() {
+		if (typeof Notification === "undefined") return
+		notificationPermission = await Notification.requestPermission()
+	}
 </script>
 
 <section class="diagnostics">
@@ -29,6 +37,15 @@
 		<div class="diag-error">{error}</div>
 	{:else if data}
 		<div class="diag-grid">
+			<div>
+				<span class="label">Notifications</span>
+				<strong class:bad={notificationPermission !== "granted"}>{notificationPermission}</strong>
+				{#if notificationPermission === "default"}
+					<button class="inline" onclick={requestNotifications}>enable</button>
+				{:else}
+					<small>background run completion alerts</small>
+				{/if}
+			</div>
 			<div>
 				<span class="label">LLM</span>
 				<strong class:bad={!data.llm?.ok}>{data.llm?.ok ? "healthy" : "offline"}</strong>
@@ -80,6 +97,13 @@
 		letter-spacing: 0.08em;
 	}
 	.diag-head button {
+		background: transparent;
+		border: 1px solid #33402a;
+		color: var(--text);
+		padding: 0.2rem 0.45rem;
+		cursor: pointer;
+	}
+	button.inline {
 		background: transparent;
 		border: 1px solid #33402a;
 		color: var(--text);
