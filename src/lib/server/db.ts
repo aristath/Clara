@@ -53,6 +53,30 @@ function buildHandle(db: DatabaseType) {
 	    processed   INTEGER NOT NULL DEFAULT 0
 	  )
 	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS run_records (
+	    id         TEXT PRIMARY KEY,
+	    kind       TEXT NOT NULL CHECK(kind IN ('chat', 'workflow')),
+	    title      TEXT NOT NULL,
+	    ref_id     TEXT,
+	    status     TEXT NOT NULL CHECK(status IN ('running', 'done', 'error', 'cancelled', 'interrupted')),
+	    summary    TEXT,
+	    error      TEXT,
+	    created_at INTEGER NOT NULL,
+	    updated_at INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_run_records_updated ON run_records(updated_at DESC)`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS run_events (
+	    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	    run_id     TEXT NOT NULL REFERENCES run_records(id) ON DELETE CASCADE,
+	    event_type TEXT NOT NULL,
+	    payload    TEXT NOT NULL,
+	    created_at INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_run_events_run_created ON run_events(run_id, created_at, id)`)
 
 	return {
 		insertSession: db.prepare(
@@ -94,6 +118,39 @@ function buildHandle(db: DatabaseType) {
 		  SELECT r.message_id, r.type FROM reactions r
 		  JOIN messages m ON m.id = r.message_id
 		  WHERE m.session_id = ?
+		`),
+		insertRunRecord: db.prepare(
+			`INSERT INTO run_records (id, kind, title, ref_id, status, summary, error, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		),
+		updateRunRecord: db.prepare(
+			`UPDATE run_records SET status = ?, summary = ?, error = ?, updated_at = ? WHERE id = ?`
+		),
+		touchRunRecord: db.prepare(`UPDATE run_records SET updated_at = ? WHERE id = ?`),
+		appendRunEvent: db.prepare(
+			`INSERT INTO run_events (run_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)`
+		),
+		listRunRecords: db.prepare(`
+		  SELECT * FROM run_records
+		  ORDER BY updated_at DESC
+		  LIMIT ?
+		`),
+		getRunRecord: db.prepare(`SELECT * FROM run_records WHERE id = ?`),
+		listRunEvents: db.prepare(`
+		  SELECT * FROM run_events
+		  WHERE run_id = ?
+		  ORDER BY created_at ASC, id ASC
+		  LIMIT ?
+		`),
+		markRunningRunsInterrupted: db.prepare(`
+		  UPDATE run_records
+		  SET status = 'interrupted', error = COALESCE(error, 'Process restarted before this run finished'), updated_at = ?
+		  WHERE status = 'running'
+		`),
+		listAssets: db.prepare(`
+		  SELECT * FROM assets
+		  ORDER BY created_at DESC
+		  LIMIT ?
 		`),
 	}
 }
