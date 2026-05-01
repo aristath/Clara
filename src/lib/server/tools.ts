@@ -67,7 +67,26 @@ function decodeHtmlEntities(text: string): string {
 interface BuiltinTool {
 	name: string
 	definition: OpenAI.Chat.ChatCompletionTool
-	execute: (args: Record<string, unknown>) => Promise<string>
+	execute: (args: Record<string, unknown>) => Promise<string | ToolResult>
+}
+
+export interface ToolResult {
+	ok: boolean
+	text: string
+	data?: Record<string, unknown>
+	artifacts?: Array<{ type: string; id?: string; path?: string; url?: string }>
+}
+
+function toolResultToText(result: string | ToolResult): string {
+	if (typeof result === "string") return result
+	const details: string[] = [result.text]
+	if (result.data && Object.keys(result.data).length > 0) {
+		details.push(`[data]\n${JSON.stringify(result.data, null, 2)}`)
+	}
+	if (result.artifacts?.length) {
+		details.push(`[artifacts]\n${JSON.stringify(result.artifacts, null, 2)}`)
+	}
+	return details.filter(Boolean).join("\n")
 }
 
 const tools: BuiltinTool[] = [
@@ -167,7 +186,11 @@ const tools: BuiltinTool[] = [
 				cwd: cwd ? String(cwd) : undefined,
 				timeout: ms,
 			})
-			return formatExecResult(stdout, stderr, exitCode)
+			return {
+				ok: exitCode === 0,
+				text: formatExecResult(stdout, stderr, exitCode),
+				data: { stdout, stderr, exitCode },
+			}
 		},
 	},
 
@@ -470,7 +493,7 @@ export async function callBuiltinTool(
 
 	const tool = tools.find((t) => t.name === name)
 	if (!tool) return null
-	return tool.execute(args)
+	return toolResultToText(await tool.execute(args))
 }
 
 function parseDataUrl(value: string): { mimeType: string; buffer: Buffer } {
