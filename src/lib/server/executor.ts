@@ -9,7 +9,7 @@ import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
 import { runShell } from "./shell"
 import { expandPath, expandPaths, expandSettings, WORKSPACE_DIR } from "./workspace"
 import { resolveAgent } from "./agents"
-import { getWorkflowByName } from "./workflows"
+import { getWorkflowByName, getWorkflow } from "./workflows"
 import { substitute } from "./substitute"
 import { jsonrepair } from "jsonrepair"
 import type { RunLogger, StepLogFn } from "./run-log"
@@ -271,7 +271,7 @@ async function* executeSteps(
 	mcpHandles: MCPClientHandle[],
 	signal?: AbortSignal,
 	loopPath = "",
-	logFn?: RunLogger["log"],
+	logger?: RunLogger,
 	workspace: string = WORKSPACE_DIR,
 ): AsyncGenerator<ExecutionEvent, string> {
 	let lastOutput = ""
@@ -323,14 +323,56 @@ async function* executeSteps(
 		return r.value
 	}
 
+	// Fire the per-step retrospective workflow inline. Called only when
+	// `step.retrospective === true` AND we have a logger (so we know the
+	// run id and the step's log dir). The retrospective itself is run
+	// without a logger, which prevents nested retrospection of its own
+	// steps even if the user accidentally toggles `retrospective: true` on
+	// one of them.
+	async function fireStepRetrospective(step: FlowStep, stepKey: string): Promise<void> {
+		if (!logger) return
+		const retroWorkflow = await getWorkflow("post-run-retrospective")
+		if (!retroWorkflow) return
+		const stepLogPath = logger.stepLogPath(step.id, loopPath || undefined)
+		const inputs = new Map<string, string>([
+			["run_id", logger.runId],
+			["step_id", step.id],
+			["step_label", step.label],
+			["step_path", stepKey],
+			["step_log_path", stepLogPath],
+		])
+		const gen = executeSteps(
+			retroWorkflow.steps,
+			inputs,
+			[],
+			client,
+			model,
+			mcpHandles,
+			signal,
+			"",
+			undefined, // no logger → retrospective itself can never recursively fire
+			workspace,
+		)
+		let r = await gen.next()
+		while (!r.done) r = await gen.next()
+	}
+
 	for (const step of steps) {
 		if (signal?.aborted) return lastOutput
 
+		// Per-step gate: only write to the run log when retrospection is
+		// enabled for this step. Everything else uses the local `stepLog`
+		// (no-op when off), keeping all logging routed through one knob.
+		const stepLog = step.retrospective === true ? logger?.log.bind(logger) : undefined
+		const stepKey = loopPath ? `${loopPath}/${step.id}` : step.id
+
 		yield { type: "node:start", id: step.id, label: step.label }
-		logFn?.({ eventType: "step_start", stepId: step.id, stepLabel: step.label, loopPath })
+		stepLog?.({ eventType: "step_start", stepId: step.id, stepLabel: step.label, loopPath })
 
 		const stepLogFn: StepLogFn = (eventType, toolName, content) =>
-			logFn?.({ eventType, stepId: step.id, stepLabel: step.label, loopPath, toolName, content })
+			stepLog?.({ eventType, stepId: step.id, stepLabel: step.label, loopPath, toolName, content })
+
+		let stepErrored = false
 
 		try {
 			if (step.type === "prompt") {
@@ -344,7 +386,7 @@ async function* executeSteps(
 				if (step.config.outputType === "json") output = repairJson(output)
 				outputs.set(step.id, output)
 				lastOutput = output
-				logFn?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
+				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield { type: "node:complete", id: step.id, label: step.label, output }
 
 			} else if (step.type === "condition") {
@@ -359,11 +401,11 @@ async function* executeSteps(
 				const answer = branch === "true" ? "yes" : "no"
 				outputs.set(step.id, answer)
 				lastOutput = answer
-				logFn?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: answer })
+				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: answer })
 				yield { type: "node:complete", id: step.id, label: step.label, output: answer }
 
 				const branchSteps = branch === "true" ? step.yes : step.no
-				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, signal, loopPath, logFn, workspace)
+				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, signal, loopPath, logger, workspace)
 				let br = await branchGen.next()
 				while (!br.done) { yield br.value; br = await branchGen.next() }
 				if (br.value) lastOutput = br.value
@@ -382,7 +424,7 @@ async function* executeSteps(
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLogFn("shell_result", undefined, output)
-				logFn?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
+				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield { type: "node:complete", id: step.id, label: step.label, output }
 
 			} else if (step.type === "magi") {
@@ -405,7 +447,7 @@ async function* executeSteps(
 				if (step.config.outputType === "json") output = repairJson(output)
 				outputs.set(step.id, output)
 				lastOutput = output
-				logFn?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
+				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield { type: "magi:output", id: step.id, label: step.label, output }
 				yield { type: "node:complete", id: step.id, label: step.label, output }
 
@@ -419,7 +461,7 @@ async function* executeSteps(
 					if (signal?.aborted) break
 					const iterPath = loopPath ? `${loopPath}/${step.id}[${iter}]` : `${step.id}[${iter}]`
 					const bodyOutputs = new Map(iterOutputs)
-					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, signal, iterPath, logFn, workspace)
+					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, signal, iterPath, logger, workspace)
 					let r = await gen.next()
 					while (!r.done) { yield r.value; r = await gen.next() }
 					const lastBodyOutput = r.value
@@ -443,7 +485,7 @@ async function* executeSteps(
 				const result = approved ? "approved" : `not approved after ${maxIter} iterations`
 				outputs.set(step.id, result)
 				lastOutput = result
-				logFn?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: result })
+				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: result })
 				yield {
 					type: "node:complete",
 					id: step.id,
@@ -466,7 +508,7 @@ async function* executeSteps(
 						const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 						const iterOutputs = new Map(outputs)
 						const innerStack = [items[idx], ...itemStack]
-						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, signal, iterPath, logFn, workspace)
+						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, signal, iterPath, logger, workspace)
 						let r = await gen.next()
 						while (!r.done) { yield r.value; r = await gen.next() }
 						iterationOutputs.push(r.value)
@@ -479,7 +521,7 @@ async function* executeSteps(
 						(loopItem, idx) => {
 							const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 							const innerStack = [loopItem, ...itemStack]
-							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, signal, iterPath, logFn, workspace)
+							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, signal, iterPath, logger, workspace)
 						},
 						signal,
 					)
@@ -499,7 +541,7 @@ async function* executeSteps(
 				// Suppress unused-variable warning while preserving the data path
 				// in case future code wants per-iteration outputs.
 				void iterationOutputs
-				logFn?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
+				stepLog?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
 				yield {
 					type: "node:complete",
 					id: loopStep.id,
@@ -510,10 +552,25 @@ async function* executeSteps(
 
 		} catch (err: any) {
 			if (signal?.aborted) return lastOutput
-			logFn?.({ eventType: "step_error", stepId: step.id, stepLabel: step.label, loopPath, content: err.message })
+			stepLog?.({ eventType: "step_error", stepId: step.id, stepLabel: step.label, loopPath, content: err.message })
 			yield { type: "node:error", id: step.id, label: step.label, error: err.message }
-			return lastOutput
+			stepErrored = true
 		}
+
+		// Per-step retrospective fires after step finishes (success or
+		// error) and BEFORE the next step starts. Sequential by design —
+		// the local LLM is compute-bound and parallel calls degrade
+		// performance.
+		if (step.retrospective === true && !signal?.aborted) {
+			try {
+				await fireStepRetrospective(step, stepKey)
+			} catch (err: unknown) {
+				const msg = err instanceof Error ? err.message : String(err)
+				console.error(`Retrospective for step ${step.id} failed:`, msg)
+			}
+		}
+
+		if (stepErrored) return lastOutput
 	}
 
 	return lastOutput
@@ -535,7 +592,7 @@ export async function* executeWorkflow(
 	const workspace = resolved.workspace || WORKSPACE_DIR
 
 	const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
-	const gen = executeSteps(workflow.steps, outputs, [], client, model, mcpHandles, signal, "", logger?.log, workspace)
+	const gen = executeSteps(workflow.steps, outputs, [], client, model, mcpHandles, signal, "", logger, workspace)
 	let r = await gen.next()
 	while (!r.done) { yield r.value; r = await gen.next() }
 	yield { type: "done" }
