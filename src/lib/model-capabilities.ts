@@ -61,7 +61,7 @@ export function modelSupportsMultimodalInput(model?: string | null): boolean {
 }
 
 function estimatedBillions(model: string): number | null {
-	const match = normalizeModelName(model).match(/(?:^|-)(\d+(?:\d+)?)b(?:-|$)/)
+	const match = normalizeModelName(model).match(/(?:^|-)(\d+(?:\.\d+)?)b(?:-|$)/)
 	if (!match) return null
 	return Number(match[1])
 }
@@ -75,11 +75,18 @@ function scoreModel(model: string, mode: RunMode, needsVision: boolean): number 
 	if (needsVision) score += caps.multimodal ? 1000 : -1000
 	if (caps.tools) score += 20
 	if (caps.reasoning) score += mode === "fast" ? 0 : 40
-	else if (mode === "fast") score += 35
-	if (caps.contextWindow) score += Math.min(caps.contextWindow / 8192, 80)
+	else if (mode === "fast") score += 50
+	if (caps.contextWindow) {
+		const contextUnits = caps.contextWindow / 8192
+		score += mode === "fast"
+			? Math.min(contextUnits, 12)
+			: mode === "balanced"
+				? Math.min(contextUnits, 45)
+				: Math.min(contextUnits, 80)
+	}
 
 	if (size !== null) {
-		if (mode === "fast") score += Math.max(0, 60 - size)
+		if (mode === "fast") score += Math.max(0, 90 - size * 2)
 		else if (mode === "deep") score += Math.min(size, 80)
 		else score += size >= 20 && size <= 40 ? 45 : Math.max(0, 35 - Math.abs(size - 30))
 	}

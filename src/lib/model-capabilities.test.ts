@@ -18,9 +18,10 @@ describe('model capabilities', () => {
 	});
 
 	it('recommends models by run mode and vision need', () => {
-		const models = ['qwen36-14b-q8-nonthink', 'qwen36-35b-a3b-q8', 'qwen36-27b-q4'];
-		expect(recommendModel(models, 'fast')).toBe('qwen36-14b-q8-nonthink');
-		expect(recommendModel(models, 'deep')).toBe('qwen36-35b-a3b-q8');
+		const models = ['qwen35-2b-udq8kxl-nonthink', 'qwen3-coder-30b-a3b-1m-q8kxl', 'qwen36-35b-a3b-q8', 'qwen36-27b-q4'];
+		expect(recommendModel(models, 'fast')).toBe('qwen35-2b-udq8kxl-nonthink');
+		expect(recommendModel(models, 'deep')).toBe('qwen3-coder-30b-a3b-1m-q8kxl');
+		expect(recommendModel(models, 'deep', true)).toBe('qwen36-35b-a3b-q8');
 		expect(recommendModel(['qwen36-14b-q8-nonthink'], 'balanced', true)).toBeNull();
 		expect(recommendedModels(models).balanced.vision).toBe('qwen36-35b-a3b-q8');
 	});
