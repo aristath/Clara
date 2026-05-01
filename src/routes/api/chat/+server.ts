@@ -150,6 +150,7 @@ async function compactConversation(
 	model: string,
 	messages: OpenAI.Chat.ChatCompletionMessageParam[],
 	lastAssistantContent: string,
+	signal?: AbortSignal,
 ): Promise<{ role: "user" | "assistant"; content: string }[]> {
 	const allMessages = [...messages, { role: "assistant" as const, content: lastAssistantContent }]
 	const turns = allMessages
@@ -163,7 +164,7 @@ async function compactConversation(
 			role: "user",
 			content: `Summarize the following conversation comprehensively. Capture all topics, questions, answers, decisions, and context needed to continue naturally. Do not omit important details.\n\n---\n${turns}\n---`,
 		}],
-	})
+	}, { signal })
 
 	const summary = result.choices[0]?.message?.content ?? ""
 	return [
@@ -453,7 +454,7 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 			const tokenCount = lastUsageTokens || estimateTokens(messagesWithFinal)
 			if (tokenCount >= contextSize * 0.8) {
 				try {
-					const compacted = await compactConversation(client, settings.defaultModel, currentMessages, lastAssistantContent)
+					const compacted = await compactConversation(client, settings.defaultModel, currentMessages, lastAssistantContent, signal)
 					const payload = Buffer.from(JSON.stringify(compacted)).toString("base64")
 					emitRun(run, `\n${COMPACT_SENTINEL}${payload}\n`)
 				} catch (err: any) {
