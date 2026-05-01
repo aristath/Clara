@@ -1,8 +1,8 @@
 <script lang="ts">
+	import { tick } from "svelte"
 	import type { PageData } from "./$types"
 	import SettingsModal from "$lib/components/SettingsModal.svelte"
 	import Chat from "$lib/components/Chat.svelte"
-	import SessionBar from "$lib/components/SessionBar.svelte"
 	import WorkflowBuilder from "$lib/components/WorkflowBuilder.svelte"
 	import RunsPanel from "$lib/components/RunsPanel.svelte"
 	import DiagnosticsPanel from "$lib/components/DiagnosticsPanel.svelte"
@@ -18,10 +18,16 @@
 	let settingsOpen = $state(false)
 	type AppView = 'chat' | 'workflows' | 'runs' | 'artifacts' | 'diagnostics'
 	const ACTIVE_VIEW_KEY = 'assistant.activeView'
+	const ACTIVE_WORKFLOW_KEY = 'assistant.activeWorkflowId'
 	let activeView = $state<AppView>(
 		typeof localStorage !== 'undefined'
 			? normalizeView(localStorage.getItem(ACTIVE_VIEW_KEY))
 			: 'chat'
+	)
+	let activeWorkflowId = $state<string | null>(
+		typeof localStorage !== 'undefined'
+			? localStorage.getItem(ACTIVE_WORKFLOW_KEY)
+			: null
 	)
 	let settings: Settings = $state({
 		llmBaseUrl: "",
@@ -34,6 +40,9 @@
 	let models = $state<string[]>([])
 	let workflows = $state<Workflow[]>([])
 	let agents = $state<AgentConfig[]>([])
+	const sessionSnapshot = $derived($sessionStore)
+	const sessions = $derived(sessionSnapshot.sessions)
+	const activeSessionId = $derived(sessionSnapshot.activeId)
 	// Reference equality on the prop tuple — when SvelteKit re-runs `load()`
 	// it returns fresh arrays/objects, so simple identity checks catch real
 	// updates without the cost (or hash collisions) of stringifying everything.
@@ -69,10 +78,14 @@
 
 	let magiOpen = $state(false)
 	let creating = $state(false)
+	let creatingSession = $state(false)
+	let workflowListEl: HTMLElement | null = $state(null)
 
 	$effect(() => {
 		if (typeof localStorage !== 'undefined') {
 			localStorage.setItem(ACTIVE_VIEW_KEY, activeView)
+			if (activeWorkflowId) localStorage.setItem(ACTIVE_WORKFLOW_KEY, activeWorkflowId)
+			else localStorage.removeItem(ACTIVE_WORKFLOW_KEY)
 		}
 	})
 
@@ -95,6 +108,7 @@
 			if (!res.ok) return
 			const wf: Workflow = await res.json()
 			workflows = [...workflows, wf]
+			await selectWorkflow(wf.id)
 		} finally {
 			creating = false
 		}
@@ -104,6 +118,30 @@
 		const res = await fetch(`/api/workflows/${id}`, { method: 'DELETE' })
 		if (!res.ok) return
 		workflows = workflows.filter(w => w.id !== id)
+		if (activeWorkflowId === id) activeWorkflowId = null
+	}
+
+	async function createSession() {
+		creatingSession = true
+		activeView = 'chat'
+		try {
+			await sessionStore.create()
+		} finally {
+			creatingSession = false
+		}
+	}
+
+	function switchSession(id: string) {
+		activeView = 'chat'
+		sessionStore.update((state) => ({ ...state, activeId: id }))
+	}
+
+	async function selectWorkflow(id: string) {
+		activeView = 'workflows'
+		activeWorkflowId = id
+		await tick()
+		const el = workflowListEl?.querySelector(`[data-workflow-id="${CSS.escape(id)}"]`)
+		el?.scrollIntoView({ block: 'start', behavior: 'smooth' })
 	}
 
 	function normalizeView(value: string | null): AppView {
@@ -132,10 +170,48 @@
 				<span class="nav-icon">●</span>
 				<span>Chat</span>
 			</button>
+			<div class="submenu" aria-label="Chat sessions">
+				<button class="submenu-action" onclick={createSession} disabled={creatingSession}>
+					<span class="submenu-mark">+</span>
+					<span>{creatingSession ? 'creating…' : 'new chat'}</span>
+				</button>
+				{#each sessions as session (session.id)}
+					<button
+						class="submenu-item"
+						class:active={activeView === 'chat' && session.id === activeSessionId}
+						onclick={() => switchSession(session.id)}
+						title={session.name}
+					>
+						<span class="submenu-name">{session.name}</span>
+						{#if session.latest_message}
+							<span class="submenu-meta">{session.latest_message}</span>
+						{/if}
+					</button>
+				{/each}
+			</div>
+
 			<button class:active={activeView === 'workflows'} onclick={() => (activeView = 'workflows')}>
 				<span class="nav-icon">↻</span>
 				<span>Workflows</span>
 			</button>
+			<div class="submenu" aria-label="Workflows">
+				<button class="submenu-action" onclick={createWorkflow} disabled={creating}>
+					<span class="submenu-mark">+</span>
+					<span>{creating ? 'creating…' : 'new workflow'}</span>
+				</button>
+				{#each workflows as wf (wf.id)}
+					<button
+						class="submenu-item"
+						class:active={activeView === 'workflows' && wf.id === activeWorkflowId}
+						onclick={() => selectWorkflow(wf.id)}
+						title={wf.name}
+					>
+						<span class="submenu-name">{wf.name}</span>
+						<span class="submenu-meta">{wf.enabled ? 'enabled' : 'disabled'}{wf.schedule ? ` · ${wf.schedule}` : ''}</span>
+					</button>
+				{/each}
+			</div>
+
 			<button class:active={activeView === 'runs'} onclick={() => (activeView = 'runs')}>
 				<span class="nav-icon">✓</span>
 				<span>Runs</span>
@@ -160,7 +236,6 @@
 
 	<main>
 		<section class="view chat-view" class:active={activeView === 'chat'}>
-			<SessionBar />
 			<Chat />
 		</section>
 
@@ -193,13 +268,15 @@
 						{creating ? '…' : '+ new workflow'}
 					</button>
 				</div>
-				<div class="wf-list">
+				<div class="wf-list" bind:this={workflowListEl}>
 					{#each workflows as wf (wf.id)}
-						<WorkflowBuilder
-							workflow={wf}
-							onsave={onWorkflowSave}
-							ondelete={() => deleteWorkflow(wf.id)}
-						/>
+						<div class="workflow-shell" class:selected={wf.id === activeWorkflowId} data-workflow-id={wf.id}>
+							<WorkflowBuilder
+								workflow={wf}
+								onsave={onWorkflowSave}
+								ondelete={() => deleteWorkflow(wf.id)}
+							/>
+						</div>
 					{/each}
 					{#if workflows.length === 0}
 						<div class="wf-empty">no workflows yet</div>
@@ -308,6 +385,7 @@
 		flex-direction: column;
 		gap: 0.2rem;
 		padding: 0.6rem;
+		overflow-y: auto;
 	}
 
 	.nav-menu button,
@@ -343,6 +421,77 @@
 		place-items: center;
 		width: 1.35rem;
 		color: #78d381;
+	}
+
+	.submenu {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		margin: -0.05rem 0 0.45rem 1.1rem;
+		padding-left: 0.6rem;
+		border-left: 1px solid #263326;
+	}
+
+	.submenu button {
+		width: 100%;
+		background: transparent;
+		border: 0;
+		color: #858585;
+		cursor: pointer;
+		font-family: monospace;
+		text-align: left;
+		border-radius: 6px;
+	}
+
+	.submenu button:hover {
+		background: #1c1c1c;
+		color: var(--text);
+	}
+
+	.submenu button.active {
+		background: #17251b;
+		color: #dff6df;
+	}
+
+	.submenu button:disabled {
+		cursor: default;
+		opacity: 0.55;
+	}
+
+	.submenu-action,
+	.submenu-item {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0.35rem;
+		padding: 0.35rem 0.45rem;
+	}
+
+	.submenu-action {
+		align-items: center;
+		color: #78d381;
+	}
+
+	.submenu-mark {
+		color: #78d381;
+	}
+
+	.submenu-name,
+	.submenu-meta {
+		display: block;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.submenu-name {
+		font-size: 0.82rem;
+	}
+
+	.submenu-meta {
+		grid-column: 2;
+		color: #5f6f5f;
+		font-size: 0.7rem;
 	}
 
 	.sidebar-spacer { flex: 1; }
@@ -382,6 +531,7 @@
 		.nav-menu {
 			flex-direction: row;
 			overflow-x: auto;
+			overflow-y: hidden;
 			padding: 0.4rem 0.55rem;
 		}
 
@@ -390,6 +540,10 @@
 			width: auto;
 			flex: 0 0 auto;
 			white-space: nowrap;
+		}
+
+		.submenu {
+			display: none;
 		}
 
 		.sidebar-spacer { display: none; }
@@ -479,6 +633,15 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+	}
+
+	.workflow-shell {
+		border-left: 3px solid transparent;
+	}
+
+	.workflow-shell.selected {
+		border-left-color: #78d381;
+		background: #101810;
 	}
 
 	.wf-empty {
