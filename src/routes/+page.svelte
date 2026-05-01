@@ -27,12 +27,12 @@
 	// Reference equality on the prop tuple — when SvelteKit re-runs `load()`
 	// it returns fresh arrays/objects, so simple identity checks catch real
 	// updates without the cost (or hash collisions) of stringifying everything.
-	let lastSeen = $state<{
+	let lastSeen: {
 		settings: typeof data.settings | null
 		models: typeof data.models | null
 		workflows: typeof data.workflows | null
 		agents: typeof data.agents | null
-	}>({ settings: null, models: null, workflows: null, agents: null })
+	} = { settings: null, models: null, workflows: null, agents: null }
 
 	$effect(() => {
 		if (
