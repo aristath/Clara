@@ -8,6 +8,12 @@ const config = {
 	},
 	kit: {
 		adapter: adapter({ bodyLimit: 20971520 }), // 20 MB — enough for phone camera photos
+		// LAN-only deployment; the server isn't reachable from the public internet,
+		// so blanket-trusting all origins is fine. `['*']` is the non-deprecated
+		// replacement for the old `checkOrigin: false`. SvelteKit's CSRF check runs
+		// in `internal_respond` BEFORE hooks fire, so any hook-based workaround is
+		// architecturally too late — only this option actually disables it.
+		csrf: { trustedOrigins: ['*'] },
 	}
 };
 
