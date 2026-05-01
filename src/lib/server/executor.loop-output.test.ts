@@ -18,4 +18,17 @@ describe('formatLoopSummary', () => {
 		const s = formatLoopSummary(1_000_000);
 		expect(s.length).toBeLessThan(40);
 	});
+
+	it('includes bounded per-iteration output summaries', () => {
+		const s = formatLoopSummary(2, ['first result', 'second\nresult']);
+		expect(s).toContain('Completed 2 iterations:');
+		expect(s).toContain('- 0: first result');
+		expect(s).toContain('- 1: second result');
+	});
+
+	it('clips long iteration outputs', () => {
+		const s = formatLoopSummary(1, ['x'.repeat(1000)]);
+		expect(s.length).toBeLessThan(320);
+		expect(s).toContain('...');
+	});
 });
