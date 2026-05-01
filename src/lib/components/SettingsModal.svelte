@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from "svelte"
 	import type { Settings, MCPServerConfig } from "$lib/server/settings"
 	import { parseArgs } from "$lib/parse-args"
 
@@ -28,6 +27,9 @@
 	let error = $state("")
 	// Snapshot of values when the modal opens, used to detect unsaved edits.
 	let snapshot = $state("")
+	let initializedOpen = false
+	let initializedInitial: Settings | null = null
+	let openGeneration = 0
 
 	// New-server form state
 	let newName = $state("")
@@ -36,49 +38,93 @@
 	let newEnv = $state("")
 
 	$effect(() => {
-		if (open) {
-			llmBaseUrl = initial.llmBaseUrl
-			llmApiKey = initial.llmApiKey
-			defaultModel = initial.defaultModel
-			contextSize = initial.contextSize ?? 0
-			workspace = initial.workspace ?? ""
-			mcpServers = initial.mcpServers ? [...initial.mcpServers.map((s) => ({ ...s }))] : []
-			postRunHook = initial.postRunHook ? { ...initial.postRunHook } : undefined
-			error = ""
-			newName = ""
-			newCommand = ""
-			newArgs = ""
-			newEnv = ""
-			soul = ""
-			user = ""
-			// `untrack` so reading the state vars below doesn't make them deps
-			// of this effect — without it, every assignment above would re-run
-			// the effect and infinite-loop.
-			void loadIdentity().then(() => { snapshot = untrack(currentValues) })
-			snapshot = untrack(currentValues)
+		const source = initial
+		if (!open) {
+			initializedOpen = false
+			initializedInitial = null
+			return
 		}
+		if (initializedOpen && initializedInitial === source) return
+		initializedOpen = true
+		initializedInitial = source
+		const generation = ++openGeneration
+
+		const nextServers = source.mcpServers ? [...source.mcpServers.map((s) => ({ ...s }))] : []
+		const nextHook = source.postRunHook ? { ...source.postRunHook } : undefined
+		llmBaseUrl = source.llmBaseUrl
+		llmApiKey = source.llmApiKey
+		defaultModel = source.defaultModel
+		contextSize = source.contextSize ?? 0
+		workspace = source.workspace ?? ""
+		mcpServers = nextServers
+		postRunHook = nextHook
+		error = ""
+		newName = ""
+		newCommand = ""
+		newArgs = ""
+		newEnv = ""
+		soul = ""
+		user = ""
+		snapshot = serializeValues({
+			llmBaseUrl: source.llmBaseUrl,
+			llmApiKey: source.llmApiKey,
+			defaultModel: source.defaultModel,
+			contextSize: source.contextSize ?? 0,
+			workspace: source.workspace ?? "",
+			mcpServers: nextServers,
+			postRunHook: nextHook,
+			soul: "",
+			user: "",
+		})
+
+		void fetchIdentity().then((identity) => {
+			if (!identity || !open || generation !== openGeneration) return
+			soul = identity.soul
+			user = identity.user
+			snapshot = serializeValues({
+				llmBaseUrl: source.llmBaseUrl,
+				llmApiKey: source.llmApiKey,
+				defaultModel: source.defaultModel,
+				contextSize: source.contextSize ?? 0,
+				workspace: source.workspace ?? "",
+				mcpServers: nextServers,
+				postRunHook: nextHook,
+				soul: identity.soul,
+				user: identity.user,
+			})
+		})
 	})
 
 	function currentValues(): string {
-		return JSON.stringify({
-			llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace,
-			mcpServers, postRunHook, soul, user,
-		})
+		return serializeValues({ llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace, mcpServers, postRunHook, soul, user })
+	}
+
+	function serializeValues(values: {
+		llmBaseUrl: string
+		llmApiKey: string
+		defaultModel: string
+		contextSize: number
+		workspace: string
+		mcpServers: MCPServerConfig[]
+		postRunHook: { workflowId: string } | undefined
+		soul: string
+		user: string
+	}): string {
+		return JSON.stringify(values)
 	}
 
 	function isDirty(): boolean {
 		return currentValues() !== snapshot
 	}
 
-	async function loadIdentity() {
+	async function fetchIdentity(): Promise<{ soul: string; user: string } | null> {
 		try {
 			const res = await fetch("/api/identity")
-			if (!res.ok) return
+			if (!res.ok) return null
 			const data = await res.json()
-			soul = data.soul ?? ""
-			user = data.user ?? ""
+			return { soul: data.soul ?? "", user: data.user ?? "" }
 		} catch {
-			// soft-fail: leaves textareas empty
+			return null
 		}
 	}
 
