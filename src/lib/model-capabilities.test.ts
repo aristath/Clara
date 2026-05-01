@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { modelCapabilitiesFor, modelSupportsMultimodalInput, normalizeModelName } from './model-capabilities';
+import { modelCapabilitiesFor, modelSupportsMultimodalInput, normalizeModelName, recommendModel, recommendedModels } from './model-capabilities';
 
 describe('model capabilities', () => {
 	it('normalizes dotted local model aliases', () => {
@@ -15,5 +15,13 @@ describe('model capabilities', () => {
 
 	it('marks nonthink aliases as non-reasoning', () => {
 		expect(modelCapabilitiesFor('qwen36-27b-q4-nonthink').reasoning).toBe(false);
+	});
+
+	it('recommends models by run mode and vision need', () => {
+		const models = ['qwen36-14b-q8-nonthink', 'qwen36-35b-a3b-q8', 'qwen36-27b-q4'];
+		expect(recommendModel(models, 'fast')).toBe('qwen36-14b-q8-nonthink');
+		expect(recommendModel(models, 'deep')).toBe('qwen36-35b-a3b-q8');
+		expect(recommendModel(['qwen36-14b-q8-nonthink'], 'balanced', true)).toBeNull();
+		expect(recommendedModels(models).balanced.vision).toBe('qwen36-35b-a3b-q8');
 	});
 });

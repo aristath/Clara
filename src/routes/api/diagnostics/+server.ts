@@ -5,7 +5,7 @@ import { checkLLMHealth } from "$lib/server/llm"
 import { loadSettings } from "$lib/server/settings"
 import { listWorkflows } from "$lib/server/workflows"
 import { getOrCreatePool } from "$lib/server/mcp-pool"
-import { modelCapabilitiesFor } from "$lib/model-capabilities"
+import { modelCapabilitiesFor, recommendedModels } from "$lib/model-capabilities"
 
 const execFileAsync = promisify(execFile)
 
@@ -31,6 +31,7 @@ export async function GET() {
 		},
 		llm,
 		defaultModelCapabilities: modelCapabilitiesFor(model),
+		recommendedModels: recommendedModels(llm.models),
 		workflows: workflows.status === "fulfilled" ? { ok: true, count: workflows.value.length } : { ok: false, error: workflows.reason?.message ?? String(workflows.reason) },
 		mcp: mcpResult.status === "fulfilled"
 			? { ok: true, configured: settings.mcpServers.length, connected: mcpResult.value.map((handle) => ({ name: handle.name, tools: handle.tools.length })) }
