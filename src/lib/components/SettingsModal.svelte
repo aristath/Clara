@@ -28,6 +28,7 @@
 	let error = $state("")
 	// Snapshot of values when the modal opens, used to detect unsaved edits.
 	let snapshot = $state("")
+	let modelOptions = $derived(defaultModel && !models.includes(defaultModel) ? [defaultModel, ...models] : models)
 
 	// New-server form state
 	let newName = $state("")
@@ -194,8 +195,8 @@
 					<span>Default model</span>
 					<select bind:value={defaultModel}>
 						<option value="">— select —</option>
-						{#each models as m}
-							<option value={m}>{m}</option>
+						{#each modelOptions as m}
+							<option value={m}>{m}{models.includes(m) ? "" : " (unavailable)"}</option>
 						{/each}
 					</select>
 				</label>
