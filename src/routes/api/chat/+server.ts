@@ -94,8 +94,12 @@ export async function POST({ request }: RequestEvent) {
 	// Chat-only identity: SOUL describes the agent, USER describes the user.
 	// Workflow executor intentionally does not load these.
 	const identity = await loadIdentity()
-	if (identity.soul.trim()) systemParts.push(identity.soul)
-	if (identity.user.trim()) systemParts.push(identity.user)
+	if (identity.soul.trim()) {
+		systemParts.push(`# SOUL.md — your identity (stored at ~/.assistant/identity/SOUL.md; use this exact path to read or edit it)\n\n${identity.soul}`)
+	}
+	if (identity.user.trim()) {
+		systemParts.push(`# USER.md — what you know about the user (stored at ~/.assistant/identity/USER.md; use this exact path to read or edit it)\n\n${identity.user}`)
+	}
 
 	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [{
 		role: "system",
