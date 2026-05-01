@@ -78,6 +78,7 @@
 	let textareaEl: HTMLTextAreaElement
 	let fileInputEl: HTMLInputElement
 	let abortController: AbortController | null = null
+	let currentRunId: string | null = null
 
 	const TEMPERATURE_KEY = "assistant.chatTemperature"
 	const DEFAULT_TEMPERATURE = 0.7
@@ -93,7 +94,22 @@
 	})
 
 	function stop() {
+		if (sessionId) {
+			const query = currentRunId ? `runId=${encodeURIComponent(currentRunId)}` : `sessionId=${encodeURIComponent(sessionId)}`
+			void fetch(`/api/chat?${query}`, { method: "DELETE" })
+		}
 		abortController?.abort()
+	}
+
+	async function reloadSessionMessages(id: string, reconnect = true) {
+		const [loaded, reactionMap] = await Promise.all([
+			sessionStore.loadMessages(id),
+			fetch(`/api/sessions/${id}/reactions`).then((r) => r.ok ? r.json() : {}),
+		])
+		if (id !== activeId) return
+		messages = loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
+		reactions = reactionMap
+		if (reconnect) void reconnectActiveRun(id)
 	}
 
 	// Load messages when sessionId changes
@@ -101,17 +117,25 @@
 		let cancelled = false
 		async function load() {
 			if (sessionId === null) return
-			const [loaded, reactionMap] = await Promise.all([
-				sessionStore.loadMessages(sessionId),
-				fetch(`/api/sessions/${sessionId}/reactions`).then((r) => r.ok ? r.json() : {}),
-			])
-			if (!cancelled) {
-				messages = loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
-				reactions = reactionMap
-			}
+			await reloadSessionMessages(sessionId, !cancelled)
 		}
 		load()
 		return () => { cancelled = true }
+	})
+
+	$effect(() => {
+		if (typeof window === "undefined" || typeof document === "undefined") return
+		const refresh = () => {
+			if (document.visibilityState !== "visible") return
+			if (!sessionId || streaming) return
+			void reloadSessionMessages(sessionId)
+		}
+		window.addEventListener("focus", refresh)
+		document.addEventListener("visibilitychange", refresh)
+		return () => {
+			window.removeEventListener("focus", refresh)
+			document.removeEventListener("visibilitychange", refresh)
+		}
 	})
 
 	async function send() {
@@ -147,11 +171,15 @@
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					messages: messages.slice(0, -1),
+					sessionId,
 					temperature,
 					...(agentId ? { agentId } : {}),
 				}),
 				signal: abortController.signal,
 			})
+			currentRunId = res.headers.get("X-Chat-Run-Id")
+			const assistantMessageId = Number(res.headers.get("X-Assistant-Message-Id") ?? "")
+			const serverAssistantId = Number.isFinite(assistantMessageId) && assistantMessageId > 0 ? assistantMessageId : null
 
 			// Bail out if user switched sessions
 			if (sessionId !== activeId) return
@@ -166,93 +194,142 @@
 				return
 			}
 
-			const reader = res.body.getReader()
-			const decoder = new TextDecoder()
-
-			let assistantContent = ""
-			let sentinelKind: "compact" | "error" | null = null
-			let sentinelIdx = -1
-			let visibleEnd = 0
-			while (true) {
-				const { done, value } = await reader.read()
-				if (done) break
-				if (sessionId !== activeId) break
-				const prevLen = assistantContent.length
-				assistantContent += decoder.decode(value, { stream: true })
-				// Only scan the new chunk (with a small overlap for split sentinels) to keep this O(N).
-				if (sentinelIdx === -1) {
-					const scanFrom = Math.max(0, prevLen - SENTINEL_OVERLAP)
-					const compactAt = assistantContent.indexOf(COMPACT_SENTINEL, scanFrom)
-					const errorAt = assistantContent.indexOf(ERROR_SENTINEL, scanFrom)
-					if (compactAt !== -1 && (errorAt === -1 || compactAt < errorAt)) {
-						sentinelKind = "compact"
-						sentinelIdx = compactAt
-					} else if (errorAt !== -1) {
-						sentinelKind = "error"
-						sentinelIdx = errorAt
-					}
-					visibleEnd = sentinelIdx === -1 ? assistantContent.length : sentinelIdx
-				}
-				setTextPart(messages[assistantIdx].content, assistantContent.slice(0, visibleEnd))
-				scrollToBottom()
-			}
-
-			if (sessionId !== activeId) return
-
-			if (sentinelKind === "compact") {
-				const payload = assistantContent.slice(sentinelIdx + COMPACT_SENTINEL.length).trim()
-				try {
-					type CompactedMessage = { role: "user" | "assistant"; content: MessageContent | string }
-					const compacted: CompactedMessage[] = JSON.parse(atob(payload))
-					await sessionStore.replaceMessages(sessionId, compacted)
-					// Reload from DB to pick up fresh autoincrement IDs and refreshed reactions.
-					const [loaded, reactionMap] = await Promise.all([
-						sessionStore.loadMessages(sessionId),
-						fetch(`/api/sessions/${sessionId}/reactions`).then((r) => r.ok ? r.json() : {}),
-					])
-					messages = loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
-					reactions = reactionMap
-					await tick()
-					scrollToBottom()
-				} catch (e) {
-					console.error("Context compaction parse error:", e)
-					const displayContent = await assistantContentFromText(assistantContent.slice(0, sentinelIdx))
-					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent }
-					await sessionStore.appendMessage(sessionId, "assistant", displayContent)
-				}
-			} else if (sentinelKind === "error") {
-				const errorMsg = assistantContent.slice(sentinelIdx + ERROR_SENTINEL.length).trim()
-				const before = assistantContent.slice(0, sentinelIdx)
-				if (before.trim()) {
-					// Persist whatever streamed before the error so the partial reply isn't lost.
-					const displayContent = await assistantContentFromText(before)
-					const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
-					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id }
-				} else {
-					// Nothing usable streamed; remove the empty assistant placeholder.
-					messages = messages.slice(0, assistantIdx)
-				}
-				if (errorMsg) console.error("Chat stream error:", errorMsg)
-			} else if (assistantContent) {
-				const displayContent = await assistantContentFromText(assistantContent)
-				const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
-				messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id }
-			} else {
-				// Empty stream; drop the placeholder.
-				messages = messages.slice(0, assistantIdx)
-			}
+			await consumeChatResponse(res, assistantIdx, serverAssistantId)
 		} catch (err: any) {
 			if (err.name !== "AbortError" && sessionId === activeId) {
 				setTextPart(messages[assistantIdx].content, `Error: ${err.message}`)
 			}
 		} finally {
 			abortController = null
+			currentRunId = null
 			streaming = false
 			streamingIdx = -1
 			await tick()
 			if (sessionId === activeId) {
 				textareaEl?.focus()
 			}
+		}
+	}
+
+	async function reconnectActiveRun(id: string) {
+		if (streaming) return
+		abortController?.abort()
+		abortController = new AbortController()
+		try {
+			const res = await fetch(`/api/chat?sessionId=${encodeURIComponent(id)}`, { signal: abortController.signal })
+			if (id !== activeId) return
+			if (res.status === 204) return
+			if (!res.ok || !res.body) return
+			currentRunId = res.headers.get("X-Chat-Run-Id")
+			if (!currentRunId) return
+			const assistantMessageId = Number(res.headers.get("X-Assistant-Message-Id") ?? "")
+			const serverAssistantId = Number.isFinite(assistantMessageId) && assistantMessageId > 0 ? assistantMessageId : null
+			let assistantIdx = serverAssistantId !== null ? messages.findIndex((m) => m.id === serverAssistantId) : -1
+			if (assistantIdx === -1) {
+				messages.push({ role: "assistant", content: textContent(""), id: serverAssistantId ?? undefined })
+				assistantIdx = messages.length - 1
+			} else {
+				messages[assistantIdx] = { ...messages[assistantIdx], content: textContent("") }
+			}
+			streaming = true
+			streamingIdx = assistantIdx
+			await consumeChatResponse(res, assistantIdx, serverAssistantId)
+		} catch (err: any) {
+			if (err.name !== "AbortError") console.error("Chat reconnect failed:", err)
+		} finally {
+			if (id === activeId) {
+				abortController = null
+				currentRunId = null
+				streaming = false
+				streamingIdx = -1
+			}
+		}
+	}
+
+	async function consumeChatResponse(res: Response, assistantIdx: number, serverAssistantId: number | null) {
+		if (!res.body || sessionId === null) return
+		const reader = res.body.getReader()
+		const decoder = new TextDecoder()
+
+		let assistantContent = ""
+		let sentinelKind: "compact" | "error" | null = null
+		let sentinelIdx = -1
+		let visibleEnd = 0
+		while (true) {
+			const { done, value } = await reader.read()
+			if (done) break
+			if (sessionId !== activeId) break
+			const prevLen = assistantContent.length
+			assistantContent += decoder.decode(value, { stream: true })
+			// Only scan the new chunk (with a small overlap for split sentinels) to keep this O(N).
+			if (sentinelIdx === -1) {
+				const scanFrom = Math.max(0, prevLen - SENTINEL_OVERLAP)
+				const compactAt = assistantContent.indexOf(COMPACT_SENTINEL, scanFrom)
+				const errorAt = assistantContent.indexOf(ERROR_SENTINEL, scanFrom)
+				if (compactAt !== -1 && (errorAt === -1 || compactAt < errorAt)) {
+					sentinelKind = "compact"
+					sentinelIdx = compactAt
+				} else if (errorAt !== -1) {
+					sentinelKind = "error"
+					sentinelIdx = errorAt
+				}
+				visibleEnd = sentinelIdx === -1 ? assistantContent.length : sentinelIdx
+			}
+			setTextPart(messages[assistantIdx].content, assistantContent.slice(0, visibleEnd))
+			scrollToBottom()
+		}
+
+		if (sessionId !== activeId) return
+
+		if (sentinelKind === "compact") {
+			const payload = assistantContent.slice(sentinelIdx + COMPACT_SENTINEL.length).trim()
+			try {
+				type CompactedMessage = { role: "user" | "assistant"; content: MessageContent | string }
+				const compacted: CompactedMessage[] = JSON.parse(atob(payload))
+				await sessionStore.replaceMessages(sessionId, compacted)
+				// Reload from DB to pick up fresh autoincrement IDs and refreshed reactions.
+				const [loaded, reactionMap] = await Promise.all([
+					sessionStore.loadMessages(sessionId),
+					fetch(`/api/sessions/${sessionId}/reactions`).then((r) => r.ok ? r.json() : {}),
+				])
+				messages = loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
+				reactions = reactionMap
+				await tick()
+				scrollToBottom()
+			} catch (e) {
+				console.error("Context compaction parse error:", e)
+				const displayContent = await assistantContentFromText(assistantContent.slice(0, sentinelIdx))
+				messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: serverAssistantId ?? messages[assistantIdx].id }
+				if (serverAssistantId === null) await sessionStore.appendMessage(sessionId, "assistant", displayContent)
+			}
+		} else if (sentinelKind === "error") {
+			const errorMsg = assistantContent.slice(sentinelIdx + ERROR_SENTINEL.length).trim()
+			const before = assistantContent.slice(0, sentinelIdx)
+			if (before.trim()) {
+				// Persist whatever streamed before the error so the partial reply isn't lost.
+				const displayContent = await assistantContentFromText(before)
+				if (serverAssistantId === null) {
+					const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
+					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id }
+				} else {
+					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: serverAssistantId }
+				}
+			} else if (serverAssistantId === null) {
+				// Nothing usable streamed; remove the empty assistant placeholder.
+				messages = messages.slice(0, assistantIdx)
+			}
+			if (errorMsg) console.error("Chat stream error:", errorMsg)
+		} else if (assistantContent) {
+			const displayContent = await assistantContentFromText(assistantContent)
+			if (serverAssistantId === null) {
+				const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
+				messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id }
+			} else {
+				messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: serverAssistantId }
+			}
+		} else if (serverAssistantId === null) {
+			// Empty stream; drop the placeholder.
+			messages = messages.slice(0, assistantIdx)
 		}
 	}
 
