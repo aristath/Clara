@@ -174,12 +174,14 @@
 	</div>
 </div>
 
-<SettingsModal
-	bind:open={settingsOpen}
-	{models}
-	{settings}
-	onsave={onSettingsSave}
-/>
+{#if settingsOpen}
+	<SettingsModal
+		bind:open={settingsOpen}
+		{models}
+		{settings}
+		onsave={onSettingsSave}
+	/>
+{/if}
 
 <style>
 	.app {
