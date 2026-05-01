@@ -73,6 +73,34 @@ Fetch a URL and return its content as plain text. HTML tags are stripped. Paths 
 
 **Error handling:** If the HTTP response is not OK, the tool throws `Error: Request failed with <status> <statusText>`.
 
+### `edit_image`
+
+Edit an uploaded or local image by running a Pillow Python snippet and attaching the output image back to the chat. Use this for deterministic image operations such as cropping, resizing, recoloring, compositing, annotation, cleanup, filters, and format conversion.
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `input_path` | string | Yes | Local path to the source image. Uploaded chat images expose this as `local_path` in the model context |
+| `python` | string | Yes | Python code run with `input_path`, `output_path`, `image`, and common Pillow modules predefined |
+| `filename` | string | No | Filename for the edited output |
+| `alt` | string | No | Alt text or caption for the chat image |
+
+**Returns:** Markdown for displaying the edited image, plus asset metadata. Requires Python with Pillow available on the host.
+
+### `attach_image`
+
+Attach an image from a local path or data URL so it can be displayed in the chat response. Use this for images created by other tools or scripts.
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | No | Local image path |
+| `data_url` | string | No | Base64 image data URL |
+| `filename` | string | No | Display filename |
+| `alt` | string | No | Alt text or caption |
+
+**Returns:** Markdown for displaying the attached image and the stored asset ID.
+
 ## Context Tools
 
 These tools are injected dynamically based on the execution context. They're only available when the appropriate context is provided.

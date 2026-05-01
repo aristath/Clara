@@ -1,3 +1,5 @@
+import type { MessageContent } from './chat'
+
 export interface Session {
   id: string
   name: string
@@ -10,6 +12,6 @@ export interface Message {
   id: number
   session_id: string
   role: 'user' | 'assistant'
-  content: string
+  content: MessageContent
   created_at: number
 }

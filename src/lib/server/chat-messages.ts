@@ -1,0 +1,57 @@
+import { contentText, normalizeContent } from "$lib/types/chat"
+import { getAssetDataUrl, getAssetLocalPath } from "$lib/server/assets"
+import type OpenAI from "openai"
+
+export type IncomingChatMessage = { role: "user" | "assistant"; content: unknown }
+
+export function stripToolAnnotations(text: string): string {
+	return text.replace(/\n?\[calling tools:[^\]]+\]\n?/g, "").trim()
+}
+
+export function messageParamText(message: OpenAI.Chat.ChatCompletionMessageParam): string {
+	const content = "content" in message ? message.content : null
+	if (typeof content === "string") return content
+	if (Array.isArray(content)) {
+		return content.map((part) => {
+			if (part.type === "text") return part.text
+			if (part.type === "image_url") return "[Image attachment]"
+			return ""
+		}).filter(Boolean).join("\n")
+	}
+	return ""
+}
+
+export async function toOpenAIMessage(message: IncomingChatMessage): Promise<OpenAI.Chat.ChatCompletionMessageParam> {
+	const content = normalizeContent(message.content)
+	if (message.role === "assistant") {
+		const text = stripToolAnnotations(contentText(content))
+		return { role: "assistant", content: text || null }
+	}
+
+	const hasImages = content.parts.some((part) => part.type === "image")
+	if (!hasImages) return { role: "user", content: contentText(content) }
+
+	const parts: OpenAI.Chat.ChatCompletionContentPart[] = []
+	const imageNotes: string[] = []
+	for (const part of content.parts) {
+		if (part.type === "text" && part.text.trim()) {
+			parts.push({ type: "text", text: part.text })
+		}
+		if (part.type === "image") {
+			const path = getAssetLocalPath(part.assetId)
+			imageNotes.push(`- ${part.filename}: assetId=${part.assetId}, local_path=${path}, url=${part.url ?? `/api/assets/${part.assetId}`}`)
+			parts.push({
+				type: "image_url",
+				image_url: { url: await getAssetDataUrl(part.assetId) },
+			})
+		}
+	}
+	if (imageNotes.length > 0) {
+		parts.unshift({
+			type: "text",
+			text: `Attached image files are available to your tools at these paths:\n${imageNotes.join("\n")}\nUse these paths when editing images. Prefer edit_image for deterministic edits; use attach_image for images created by other tools or scripts.\n\n`,
+		})
+	}
+	if (parts.length === 0) parts.push({ type: "text", text: "Please inspect the attached image." })
+	return { role: "user", content: parts }
+}

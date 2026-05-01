@@ -12,7 +12,13 @@ Send messages and receive a streaming response.
 ```json
 {
   "messages": [
-    { "role": "user", "content": "Hello" }
+    {
+      "role": "user",
+      "content": {
+        "version": 1,
+        "parts": [{ "type": "text", "text": "Hello" }]
+      }
+    }
   ],
   "agentId": "researcher"
 }
@@ -20,7 +26,7 @@ Send messages and receive a streaming response.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `messages` | ChatCompletionMessage[] | Yes | Conversation history |
+| `messages` | ChatMessage[] | Yes | Conversation history in multipart message format |
 | `agentId` | string | No | Agent ID to use for system prompt and temperature |
 
 **Response:** `text/plain` stream (SSE-like format, not actual SSE).
@@ -135,7 +141,10 @@ Get all messages for a session.
     "id": 1,
     "session_id": "uuid",
     "role": "user",
-    "content": "Hello",
+    "content": {
+      "version": 1,
+      "parts": [{ "type": "text", "text": "Hello" }]
+    },
     "created_at": 1714464000000
   }
 ]
@@ -149,14 +158,17 @@ Append a message to a session.
 ```json
 {
   "role": "user",
-  "content": "Hello"
+  "content": {
+    "version": 1,
+    "parts": [{ "type": "text", "text": "Hello" }]
+  }
 }
 ```
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `role` | `"user"` \| `"assistant"` | Yes | Message role |
-| `content` | string | Yes | Message content |
+| `content` | MessageContent \| string | Yes | Multipart message content. Plain strings are accepted for compatibility. |
 
 **Response:** `201 Created`
 ```json
@@ -184,6 +196,32 @@ Replace all messages for a session (used after context compaction).
 ```json
 { "ok": true }
 ```
+
+## Assets
+
+### `POST /api/assets`
+
+Upload an image asset for use in chat messages.
+
+**Request Body:** `multipart/form-data` with a `file` field.
+
+**Response:** `201 Created`
+```json
+{
+  "id": "asset-id",
+  "filename": "photo.jpg",
+  "mimeType": "image/jpeg",
+  "sizeBytes": 12345,
+  "url": "/api/assets/asset-id",
+  "width": 1280,
+  "height": 720,
+  "source": "upload"
+}
+```
+
+### `GET /api/assets/<id>`
+
+Streams the image bytes for display in the chat UI. Add `?meta=1` to receive the asset metadata JSON instead.
 
 ### `DELETE /api/sessions/<id>`
 
