@@ -22,6 +22,7 @@
 	let workspace = $state("")
 	let mcpServers = $state<MCPServerConfig[]>([])
 	let postRunHook = $state<{ workflowId: string } | undefined>(undefined)
+	let workflowOptions = $state<Array<{ id: string; name: string }>>([])
 	let soul = $state("")
 	let user = $state("")
 	let saving = $state(false)
@@ -60,10 +61,10 @@
 			user: "",
 		})
 
-		void fetchIdentity().then((identity) => {
-			if (!identity || cancelled) return
-			soul = identity.soul
-			user = identity.user
+			void fetchIdentity().then((identity) => {
+				if (!identity || cancelled) return
+				soul = identity.soul
+				user = identity.user
 			snapshot = serializeValues({
 				llmBaseUrl: source.llmBaseUrl,
 				llmApiKey: source.llmApiKey,
@@ -75,9 +76,13 @@
 				soul: identity.soul,
 				user: identity.user,
 			})
+			})
+			void fetchWorkflows().then((workflows) => {
+				if (cancelled) return
+				workflowOptions = workflows
+			})
+			return () => { cancelled = true }
 		})
-		return () => { cancelled = true }
-	})
 
 	function currentValues(): string {
 		return serializeValues({ llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace, mcpServers, postRunHook, soul, user })
@@ -101,16 +106,31 @@
 		return currentValues() !== snapshot
 	}
 
-	async function fetchIdentity(): Promise<{ soul: string; user: string } | null> {
-		try {
-			const res = await fetch("/api/identity")
-			if (!res.ok) return null
-			const data = await res.json()
-			return { soul: data.soul ?? "", user: data.user ?? "" }
-		} catch {
-			return null
+		async function fetchIdentity(): Promise<{ soul: string; user: string } | null> {
+			try {
+				const res = await fetch("/api/identity")
+				if (!res.ok) return null
+				const data = await res.json()
+				return { soul: data.soul ?? "", user: data.user ?? "" }
+			} catch {
+				return null
+			}
 		}
-	}
+
+		async function fetchWorkflows(): Promise<Array<{ id: string; name: string }>> {
+			try {
+				const res = await fetch("/api/workflows")
+				if (!res.ok) return []
+				const data = await res.json()
+				return Array.isArray(data)
+					? data
+						.filter((workflow) => typeof workflow?.id === "string" && typeof workflow?.name === "string")
+						.map((workflow) => ({ id: workflow.id, name: workflow.name }))
+					: []
+			} catch {
+				return []
+			}
+		}
 
 	function addServer() {
 		if (!newName.trim() || !newCommand.trim()) return
@@ -219,6 +239,28 @@
 				<label>
 					<span>USER.md — about the user (system message)</span>
 					<textarea bind:value={user} rows="6" placeholder="The user's name is …, they work as …, they prefer …"></textarea>
+				</label>
+			</section>
+
+			<section>
+				<h3>Automation</h3>
+				<label>
+					<span>Post-run hook workflow</span>
+					<select
+						value={postRunHook?.workflowId ?? ""}
+						onchange={(e) => {
+							const workflowId = (e.target as HTMLSelectElement).value
+							postRunHook = workflowId ? { workflowId } : undefined
+						}}
+					>
+						<option value="">— none —</option>
+						{#if postRunHook && !workflowOptions.some((workflow) => workflow.id === postRunHook?.workflowId)}
+							<option value={postRunHook.workflowId}>{postRunHook.workflowId} (unavailable)</option>
+						{/if}
+						{#each workflowOptions as workflow}
+							<option value={workflow.id}>{workflow.name}</option>
+						{/each}
+					</select>
 				</label>
 			</section>
 
