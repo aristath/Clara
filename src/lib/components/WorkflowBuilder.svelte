@@ -44,18 +44,6 @@
 		     : '↻'  // loop
 	}
 
-	function typeChip(step: import('$lib/types/workflow').FlowStep): string {
-		if (step.type === 'loop') {
-			const c = step.config.concurrency
-			return c && c > 1 ? `Loop · c=${c}` : 'Loop'
-		}
-		if (step.type === 'until') return `Until · max=${step.config.maxIterations}`
-		if (step.type === 'condition') return 'Condition'
-		if (step.type === 'shell') return 'Shell'
-		if (step.type === 'magi') return 'MAGI'
-		return 'Prompt'
-	}
-
 	// ── UI mode ──────────────────────────────────────────────────────────────
 
 	let editing    = $state(false)
@@ -539,7 +527,7 @@
 		</div>
 	{/if}
 
-	<!-- Flow table -->
+	<!-- Flow rows (CSS-grid per row, no table) -->
 	<div class="canvas" role="presentation"
 		onclick={(e) => { if (editing && e.target === e.currentTarget) selectedId = null }}
 		onkeydown={(e) => { if (e.key === 'Escape') selectedId = null }}
@@ -547,57 +535,28 @@
 		{#if steps.length === 0}
 			<span class="canvas-empty">{editing ? 'add a step above to get started' : 'empty'}</span>
 		{:else}
-			<table class="flow-table">
-				<colgroup>
-					<col class="col-status" />
-					<col class="col-id" />
-					<col class="col-type" />
-					<col class="col-retro" />
-				</colgroup>
-				<tbody>
-					{#each rows as row, ri (ri)}
-						{#if row.kind === 'step'}
-							{@const es = execState.get(row.step.id)}
-							<tr
-								class="row step"
-								class:selected={selectedId === row.step.id}
-								class:running={es?.status === 'running'}
-								class:completed={es?.status === 'completed'}
-								class:skipped={es?.status === 'skipped'}
-								class:errored={es?.status === 'error'}
-								class:clickable={editing}
-								onclick={(e) => { if (editing) { e.stopPropagation(); selectedId = row.step.id } }}
-							>
-								<td class="cell-status">
-									{#if es?.status === 'running'}<span class="status-glyph running">▶</span>
-									{:else if es?.status === 'completed'}<span class="status-glyph completed">✓</span>
-									{:else if es?.status === 'error'}<span class="status-glyph errored">✗</span>
-									{:else if es?.status === 'skipped'}<span class="status-glyph skipped">−</span>
-									{/if}
-								</td>
-								<td class="cell-id">
-									<span class="prefix">{row.prefix}</span><span class="glyph">{stepGlyph(row.step.type)}</span> {row.step.id}
-								</td>
-								<td class="cell-type">{typeChip(row.step)}</td>
-								<td class="cell-retro">
-									{#if row.step.retrospective === true}
-										<span class="retro-badge" title="retrospective enabled">⟲</span>
-									{/if}
-								</td>
-							</tr>
-						{:else}
-							<tr class="row branch-label">
-								<td class="cell-status"></td>
-								<td class="cell-id">
-									<span class="prefix">{row.prefix}</span><span class="branch-text {row.label.toLowerCase()}">{row.label}</span>
-								</td>
-								<td class="cell-type"></td>
-								<td class="cell-retro"></td>
-							</tr>
-						{/if}
-					{/each}
-				</tbody>
-			</table>
+			<div class="rows" role="list">
+				{#each rows as row, ri (ri)}
+					{#if row.kind === 'step'}
+						{@const es = execState.get(row.step.id)}
+						<!-- svelte-ignore a11y_click_events_have_key_events -->
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+						<div
+							class="row step"
+							role="listitem"
+							class:selected={selectedId === row.step.id}
+							class:running={es?.status === 'running'}
+							class:completed={es?.status === 'completed'}
+							class:skipped={es?.status === 'skipped'}
+							class:errored={es?.status === 'error'}
+							class:clickable={editing}
+							onclick={(e) => { if (editing) { e.stopPropagation(); selectedId = row.step.id } }}
+						>{#if row.step.retrospective === true}<span class="retro-badge" title="retrospective enabled">⟲</span>{/if}<span class="prefix">{row.prefix}</span><span class="glyph">{stepGlyph(row.step.type)}</span> {row.step.id}{#if es?.status === 'running'}<span class="status-glyph running"> ▶</span>{:else if es?.status === 'completed'}<span class="status-glyph completed"> ✓</span>{:else if es?.status === 'error'}<span class="status-glyph errored"> ✗</span>{:else if es?.status === 'skipped'}<span class="status-glyph skipped"> −</span>{/if}</div>
+					{:else}
+						<div class="row branch-label" role="listitem"><span class="prefix">{row.prefix}</span><span class="branch-text {row.label.toLowerCase()}">{row.label}</span></div>
+					{/if}
+				{/each}
+			</div>
 		{/if}
 	</div>
 
@@ -965,91 +924,62 @@
 		padding: 0.5rem 0.75rem;
 	}
 
-	/* ── Flow table ── */
-	.flow-table {
-		width: 100%;
-		table-layout: fixed;
-		border-collapse: collapse;
-		font-size: 0.95rem;
-	}
+	/* ── Flow rows ── */
+	.rows { display: flex; flex-direction: column; }
 
-	.col-status { width: 2rem; }
-	.col-type   { width: 11rem; }
-	.col-retro  { width: 2rem; }
-	/* col-id has no explicit width → fills remaining space */
-
-	.row .cell-status,
-	.row .cell-id,
-	.row .cell-type,
-	.row .cell-retro {
-		padding: 0.18rem 0.4rem;
-		border-bottom: 1px solid #0d1f0d;
-		vertical-align: middle;
-	}
-
-	.row .cell-id {
+	.row {
 		font-family: monospace;
+		font-size: 0.95rem;
+		padding: 0 0.5rem;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.row .cell-id .prefix {
+
+	.row .prefix {
 		color: #1a6a1a;
-		white-space: pre;
 		user-select: none;
 	}
 	/* Fixed-width slot so glyph width variation (» vs ↺ vs ⁇ etc) doesn't
 	   shift the id text from row to row. */
-	.row .cell-id .glyph {
+	.row .glyph {
 		display: inline-block;
 		width: 1.4em;
 		text-align: center;
 		color: #1a8a1a;
 	}
 
-	.row .cell-status {
-		text-align: center;
-		font-family: monospace;
-	}
+	/* Status glyph trails the id, stays inline. */
+	.status-glyph { font-family: monospace; }
 	.status-glyph.running   { color: #00ffff; animation: blink 0.8s step-end infinite; }
 	.status-glyph.completed { color: #33ff33; }
 	.status-glyph.errored   { color: #ff3333; }
 	.status-glyph.skipped   { color: #1a4a1a; }
 
-	.row .cell-type {
-		color: #1a8a1a;
-		font-size: 0.8rem;
-		text-align: right;
-		white-space: nowrap;
+	/* Retro badge floats to the far right of the row (out of flow so it
+	   doesn't disturb prefix alignment). */
+	.retro-badge {
+		float: right;
+		color: #ffb000;
+		cursor: help;
+		margin-left: 0.5rem;
 	}
-
-	.row .cell-retro { text-align: center; }
-	.retro-badge { color: #ffb000; cursor: help; }
 
 	.row.step.clickable { cursor: pointer; }
-	.row.step.clickable:hover .cell-id { color: #66ff66; }
-	.row.step.clickable:hover .cell-status,
-	.row.step.clickable:hover .cell-type,
-	.row.step.clickable:hover .cell-retro { background: #0a1a0a; }
+	.row.step.clickable:hover { background: #0a1a0a; color: #66ff66; }
 
-	.row.step.selected .cell-id,
-	.row.step.selected .cell-status,
-	.row.step.selected .cell-type,
-	.row.step.selected .cell-retro {
+	.row.step.selected {
 		background: #1a1200;
 		color: #ffb000;
-		border-bottom-color: #4a3000;
 	}
-	.row.step.selected .cell-id .prefix { color: #8a5000; }
-	.row.step.selected .cell-id .glyph  { color: #ffb000; }
-	.row.step.selected .cell-type        { color: #8a5000; }
+	.row.step.selected .prefix { color: #8a5000; }
+	.row.step.selected .glyph  { color: #ffb000; }
 
-	.row.step.running   .cell-id { color: #00ffff; }
-	.row.step.completed .cell-id { color: #33ff33; }
-	.row.step.errored   .cell-id { color: #ff6666; }
-	.row.step.skipped   .cell-id { color: #1a4a1a; }
+	.row.step.running   { color: #00ffff; }
+	.row.step.completed { color: #33ff33; }
+	.row.step.errored   { color: #ff6666; }
+	.row.step.skipped   { color: #1a4a1a; }
 
-	.row.branch-label .cell-id { font-size: 0.85rem; color: #1a6a1a; }
 	.row.branch-label .branch-text.yes { color: #33ff33; font-weight: bold; }
 	.row.branch-label .branch-text.no  { color: #ff6666; font-weight: bold; }
 
