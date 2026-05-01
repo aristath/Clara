@@ -1,15 +1,11 @@
 import { contentText, normalizeContent } from "$lib/types/chat"
 import { getAssetDataUrl, getAssetLocalPath } from "$lib/server/assets"
+import { modelSupportsMultimodalInput } from "$lib/model-capabilities"
 import type OpenAI from "openai"
 
 export type IncomingChatMessage = { role: "user" | "assistant"; content: unknown }
 
-export function modelSupportsMultimodalInput(model?: string | null): boolean {
-	const normalized = (model ?? "").trim().toLowerCase().replace(/\./g, "")
-	return /^qwen35-35b-a3b(?:-|$)/.test(normalized)
-		|| /^qwen36-35b-a3b(?:-|$)/.test(normalized)
-		|| /^qwen36-27b(?:-|$)/.test(normalized)
-}
+export { modelSupportsMultimodalInput }
 
 interface ToOpenAIMessageOptions {
 	model?: string | null
