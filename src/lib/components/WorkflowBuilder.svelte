@@ -968,13 +968,15 @@
 	/* ── Flow table ── */
 	.flow-table {
 		width: 100%;
+		table-layout: fixed;
 		border-collapse: collapse;
 		font-size: 0.95rem;
 	}
 
-	.col-status { width: 1.6rem; }
+	.col-status { width: 2rem; }
 	.col-type   { width: 11rem; }
-	.col-retro  { width: 1.6rem; }
+	.col-retro  { width: 2rem; }
+	/* col-id has no explicit width → fills remaining space */
 
 	.row .cell-status,
 	.row .cell-id,
@@ -985,12 +987,25 @@
 		vertical-align: middle;
 	}
 
+	.row .cell-id {
+		font-family: monospace;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 	.row .cell-id .prefix {
 		color: #1a6a1a;
 		white-space: pre;
 		user-select: none;
 	}
-	.row .cell-id .glyph { color: #1a8a1a; }
+	/* Fixed-width slot so glyph width variation (» vs ↺ vs ⁇ etc) doesn't
+	   shift the id text from row to row. */
+	.row .cell-id .glyph {
+		display: inline-block;
+		width: 1.4em;
+		text-align: center;
+		color: #1a8a1a;
+	}
 
 	.row .cell-status {
 		text-align: center;
