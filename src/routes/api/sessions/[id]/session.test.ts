@@ -1,0 +1,53 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SessionStmts } from '$lib/server/db';
+
+vi.mock('$lib/server/db', async () => {
+	const real = await vi.importActual<typeof import('$lib/server/db')>('$lib/server/db');
+	const handle = real.createSessionsDb(':memory:');
+	return {
+		createSessionsDb: real.createSessionsDb,
+		db: handle.db,
+		stmts: handle.stmts,
+	};
+});
+
+let stmts: SessionStmts;
+
+beforeAll(async () => {
+	const mod = await import('$lib/server/db');
+	stmts = mod.stmts;
+});
+
+const { PUT } = await import('./+server');
+
+const SESSION_ID = 'sess-1';
+
+beforeEach(() => {
+	stmts.deleteSession.run(SESSION_ID);
+	stmts.insertSession.run(SESSION_ID, 'Test', 1000, 1000, null);
+});
+
+function makeEvent(body: unknown) {
+	return {
+		params: { id: SESSION_ID } as Record<string, string>,
+		request: new Request('http://test/api/sessions/sess-1', {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(body),
+		}),
+	} as Parameters<typeof PUT>[0];
+}
+
+describe('session route', () => {
+	it('accepts string and null agent_id values', async () => {
+		await PUT(makeEvent({ agent_id: 'magi' }));
+		expect((stmts.getSession.get(SESSION_ID) as { agent_id: string | null }).agent_id).toBe('magi');
+
+		await PUT(makeEvent({ agent_id: null }));
+		expect((stmts.getSession.get(SESSION_ID) as { agent_id: string | null }).agent_id).toBeNull();
+	});
+
+	it('rejects non-string agent_id values with a 400', async () => {
+		await expect(PUT(makeEvent({ agent_id: 123 }))).rejects.toMatchObject({ status: 400 });
+	});
+});
