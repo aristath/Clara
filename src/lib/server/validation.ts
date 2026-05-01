@@ -73,6 +73,7 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 	const type = asString(value.type, `${context}.type`)
 	const id    = asString(value.id,    `${context}.id`)
 	const label = asString(value.label, `${context}.label`)
+	const retrospective = value.retrospective === true ? true : undefined
 
 	if (!isRecord(value.config)) throw new Error(`${context}.config must be an object`)
 
@@ -81,7 +82,7 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 			prompt: asString(value.config.prompt ?? "", `${context}.config.prompt`),
 		}
 		if (value.config.outputType === "json" || value.config.outputType === "text") config.outputType = value.config.outputType
-		return { type: "prompt", id, label, config }
+		return { type: "prompt", id, label, ...(retrospective ? { retrospective } : {}), config }
 	}
 
 	if (type === "condition") {
@@ -89,7 +90,7 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 			question: asString(value.config.question ?? "", `${context}.config.question`),
 		}
 		return {
-			type: "condition", id, label, config,
+			type: "condition", id, label, ...(retrospective ? { retrospective } : {}), config,
 			yes: validateFlowSteps(value.yes ?? [], `${context}.yes`),
 			no:  validateFlowSteps(value.no  ?? [], `${context}.no`),
 		}
@@ -102,7 +103,7 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 		}
 		if (typeof value.config.concurrency === "number") config.concurrency = Math.max(1, Math.floor(value.config.concurrency))
 		return {
-			type: "loop", id, label, config,
+			type: "loop", id, label, ...(retrospective ? { retrospective } : {}), config,
 			body: validateFlowSteps(value.body ?? [], `${context}.body`),
 		}
 	}
@@ -113,7 +114,7 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 			maxIterations: typeof value.config.maxIterations === "number" ? Math.max(1, Math.floor(value.config.maxIterations)) : 10,
 		}
 		return {
-			type: "until", id, label, config,
+			type: "until", id, label, ...(retrospective ? { retrospective } : {}), config,
 			body: validateFlowSteps(value.body ?? [], `${context}.body`),
 		}
 	}
@@ -123,7 +124,7 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 			prompt: asString(value.config.prompt ?? "", `${context}.config.prompt`),
 		}
 		if (value.config.outputType === "json" || value.config.outputType === "text") config.outputType = value.config.outputType
-		return { type: "magi", id, label, config }
+		return { type: "magi", id, label, ...(retrospective ? { retrospective } : {}), config }
 	}
 
 	if (type === "shell") {
@@ -132,7 +133,7 @@ function validateFlowStep(value: unknown, context: string): FlowStep {
 		}
 		if (typeof value.config.cwd === "string") config.cwd = value.config.cwd
 		if (typeof value.config.timeout === "number") config.timeout = Math.max(1, Math.floor(value.config.timeout))
-		return { type: "shell", id, label, config }
+		return { type: "shell", id, label, ...(retrospective ? { retrospective } : {}), config }
 	}
 
 	throw new Error(`${context}.type must be "prompt", "condition", "loop", "until", "magi", or "shell"`)
