@@ -28,4 +28,17 @@ describe('createSessionsDb', () => {
 		const rows = stmts.listSessions.all() as Array<{ id: string }>;
 		expect(rows.map((r) => r.id)).toEqual(['b', 'c', 'a']);
 	});
+
+	it('creates durable run history tables', () => {
+		const { stmts } = createSessionsDb(':memory:');
+		const now = Date.now();
+		stmts.insertRunRecord.run('r1', 'chat', 'Chat', 's1', 'running', null, null, now, now);
+		stmts.appendRunEvent.run('r1', 'chunk', JSON.stringify({ text: 'hi' }), now);
+		stmts.updateRunRecord.run('done', 'ok', null, now + 1, 'r1');
+
+		const runs = stmts.listRunRecords.all(10) as Array<{ id: string; status: string }>;
+		const events = stmts.listRunEvents.all('r1', 10) as Array<{ event_type: string }>;
+		expect(runs).toMatchObject([{ id: 'r1', status: 'done' }]);
+		expect(events).toMatchObject([{ event_type: 'chunk' }]);
+	});
 });
