@@ -38,13 +38,17 @@ describe('WorkflowBuilder — until step UI', () => {
 	});
 
 	it('edit panel exposes condition + maxIterations for an until step', async () => {
-		const { getAllByText, getByDisplayValue, getByText, container } = render(WorkflowBuilder, {
+		const { getAllByText, getByDisplayValue, container } = render(WorkflowBuilder, {
 			props: { workflow: workflowWithUntil(), onsave: vi.fn(), ondelete: vi.fn() },
 		});
 		await fireEvent.click(getAllByText('edit')[0]);
 		await tick();
-		// Click the until node to select it
-		await fireEvent.click(getByText('↺ review-loop'));
+
+		// Click the row containing the until step's id
+		const idCell = container.querySelector('.row.step .cell-id') as HTMLElement;
+		expect(idCell).toBeTruthy();
+		expect(idCell.textContent).toContain('review-loop');
+		await fireEvent.click(idCell);
 		await tick();
 
 		expect(container.textContent).toContain('[until]');
