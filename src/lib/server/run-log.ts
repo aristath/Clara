@@ -48,6 +48,7 @@ interface StepState {
 export function startRunLog(workflowId: string, workflowName: string): RunLogger {
 	const runId = randomUUID()
 	const runDir = join(LOG_DIR, runId)
+	const started = Date.now()
 
 	const states = new Map<string, StepState>()
 	// Per-key promise chain so async appendFile calls for the same file
@@ -80,8 +81,6 @@ export function startRunLog(workflowId: string, workflowName: string): RunLogger
 		)
 		metaWritten = true
 	}
-
-	const started = Date.now()
 
 	function stepKey(stepId: string, loopPath?: string): string {
 		return loopPath ? `${loopPath}/${stepId}` : stepId
