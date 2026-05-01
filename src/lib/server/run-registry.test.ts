@@ -21,7 +21,15 @@ describe('run-registry', () => {
 		entry.listeners.add((line) => seen.push(line));
 		emitToRun('r2', { type: 'node:token', id: 'a', text: 'hello' });
 		expect(entry.events.length).toBe(0);
+		expect(entry.tokenBuffers.get('a')).toBe('hello');
 		expect(seen.length).toBe(1);
+	});
+
+	it('clears buffered token output when a step completes', () => {
+		const entry = startRun('r-token-clear');
+		emitToRun('r-token-clear', { type: 'node:token', id: 'a', text: 'hello' });
+		emitToRun('r-token-clear', { type: 'node:complete', id: 'a', label: 'A', output: 'done' });
+		expect(entry.tokenBuffers.has('a')).toBe(false);
 	});
 
 	it('caps events at 1000, FIFO-evicting older ones and counting drops', () => {
