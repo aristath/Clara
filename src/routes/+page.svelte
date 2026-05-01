@@ -6,6 +6,7 @@
 	import WorkflowBuilder from "$lib/components/WorkflowBuilder.svelte"
 	import RunsPanel from "$lib/components/RunsPanel.svelte"
 	import DiagnosticsPanel from "$lib/components/DiagnosticsPanel.svelte"
+	import ArtifactsPanel from "$lib/components/ArtifactsPanel.svelte"
 	import type { Settings } from "$lib/server/settings"
 	import type { Workflow } from "$lib/types/workflow"
 	import type { AgentConfig } from "$lib/server/agents"
@@ -95,6 +96,17 @@
 			localStorage.setItem(DIAG_OPEN_KEY, String(diagOpen))
 		}
 	})
+	const ARTIFACTS_OPEN_KEY = 'assistant.artifactsOpen'
+	let artifactsOpen = $state(
+		typeof localStorage !== 'undefined' && localStorage.getItem(ARTIFACTS_OPEN_KEY) !== null
+			? localStorage.getItem(ARTIFACTS_OPEN_KEY) === 'true'
+			: false
+	)
+	$effect(() => {
+		if (typeof localStorage !== 'undefined') {
+			localStorage.setItem(ARTIFACTS_OPEN_KEY, String(artifactsOpen))
+		}
+	})
 
 	$effect(() => {
 		if ($magiStore) magiOpen = true
@@ -150,6 +162,13 @@
 					<path d="M18 16v-3"/>
 				</svg>
 			</button>
+			<button class="icon-btn" class:active={artifactsOpen} onclick={() => (artifactsOpen = !artifactsOpen)} title="Toggle artifacts">
+				<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<rect x="3" y="3" width="18" height="18" rx="2"/>
+					<circle cx="8.5" cy="8.5" r="1.5"/>
+					<path d="m21 15-5-5L5 21"/>
+				</svg>
+			</button>
 			<button class="icon-btn" onclick={() => (settingsOpen = true)} title="Settings">
 				<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<circle cx="12" cy="12" r="3" />
@@ -167,6 +186,9 @@
 		{/if}
 		{#if diagOpen}
 			<DiagnosticsPanel />
+		{/if}
+		{#if artifactsOpen}
+			<ArtifactsPanel />
 		{/if}
 
 		<details open={wfOpen} class="wf-panel">

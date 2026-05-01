@@ -81,6 +81,10 @@ export function getAsset(id: string): Asset | null {
 	return row ? assetFromRow(row) : null
 }
 
+export function listAssets(limit = 100): Asset[] {
+	return (stmts.listAssets.all(limit) as AssetRow[]).map(assetFromRow)
+}
+
 export function getAssetPath(id: string): string | null {
 	const row = stmts.getAsset.get(id) as AssetRow | undefined
 	return row ? join(ASSET_DIR, row.storage_key) : null
