@@ -59,6 +59,7 @@ describe('image tools', () => {
 			.map((tool) => tool.function.name);
 		expect(names).toContain('edit_image');
 		expect(names).toContain('attach_image');
+		expect(names).toContain('save_research_note');
 		expect(names).not.toContain('recolor_image');
 	});
 });
