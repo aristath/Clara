@@ -6,6 +6,7 @@ import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
 import { startRunLog } from "$lib/server/run-log"
 import { fireHook } from "$lib/server/post-run-hook"
+import type { RunLogger } from "$lib/server/run-log"
 import type { Workflow } from "$lib/types/workflow"
 
 const SSE_HEADERS = {
@@ -26,7 +27,7 @@ export async function _pumpRun(
 	workflow: Workflow,
 	settings: Settings,
 	entry: { abort: AbortController },
-	logger: { runId: string; log: any; finish: (s: "done" | "error" | "cancelled") => void },
+	logger: RunLogger,
 	write: (line: string) => void,
 ): Promise<"done" | "error" | "cancelled"> {
 	let status: "done" | "error" | "cancelled" = "done"
