@@ -1,11 +1,18 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { join, extname } from "node:path"
-import { homedir } from "node:os"
+import { execFile } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { homedir, tmpdir } from "node:os"
+import { basename, extname, join } from "node:path"
+import { promisify } from "node:util"
 import { stmts } from "./db"
 import type { Asset, ImagePart } from "$lib/types/chat"
 
 export const ASSET_DIR = join(homedir(), ".assistant", "assets")
+const execFileAsync = promisify(execFile)
+
+export class UnsupportedImageFormatError extends Error {
+	status = 415
+}
 
 interface AssetRow {
 	id: string
@@ -23,8 +30,9 @@ interface AssetRow {
 export async function saveUploadedAsset(file: File, source: ImagePart["source"] = "upload"): Promise<Asset> {
 	const buffer = Buffer.from(await file.arrayBuffer())
 	const filename = file.name || "image"
-	const mimeType = file.type || mimeFromFilename(filename) || sniffMime(buffer) || "application/octet-stream"
-	return saveAssetBuffer(buffer, { filename, mimeType, source })
+	const mimeType = sniffMime(buffer) || file.type || mimeFromFilename(filename) || "application/octet-stream"
+	const normalized = await normalizeImageForModel(buffer, filename, mimeType)
+	return saveAssetBuffer(normalized.buffer, { filename: normalized.filename, mimeType: normalized.mimeType, source })
 }
 
 export async function saveAssetBuffer(
@@ -102,7 +110,9 @@ export async function getAssetDataUrl(id: string): Promise<string> {
 	const row = stmts.getAsset.get(id) as AssetRow | undefined
 	if (!row) throw new Error(`Asset '${id}' not found`)
 	const buffer = await readFile(join(ASSET_DIR, row.storage_key))
-	const dataUrl = `data:${row.mime_type};base64,${buffer.toString("base64")}`
+	const mimeType = sniffMime(buffer) || row.mime_type
+	const normalized = await normalizeImageForModel(buffer, row.filename, mimeType)
+	const dataUrl = `data:${normalized.mimeType};base64,${normalized.buffer.toString("base64")}`
 	if (dataUrlCache.size >= DATA_URL_CACHE_LIMIT) {
 		const firstKey = dataUrlCache.keys().next().value
 		if (firstKey !== undefined) dataUrlCache.delete(firstKey)
@@ -145,6 +155,9 @@ function mimeFromFilename(filename: string): string | null {
 	if (ext === ".png") return "image/png"
 	if (ext === ".gif") return "image/gif"
 	if (ext === ".webp") return "image/webp"
+	if (ext === ".avif") return "image/avif"
+	if (ext === ".heic") return "image/heic"
+	if (ext === ".heif") return "image/heif"
 	if (ext === ".svg") return "image/svg+xml"
 	return null
 }
@@ -154,15 +167,92 @@ function extensionForMime(mimeType: string): string | null {
 	if (mimeType === "image/png") return ".png"
 	if (mimeType === "image/gif") return ".gif"
 	if (mimeType === "image/webp") return ".webp"
+	if (mimeType === "image/avif") return ".avif"
+	if (mimeType === "image/heic") return ".heic"
+	if (mimeType === "image/heif") return ".heif"
 	if (mimeType === "image/svg+xml") return ".svg"
 	return null
 }
 
-function sniffMime(buffer: Buffer): string | null {
+export function sniffMime(buffer: Buffer): string | null {
 	if (buffer.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) return "image/png"
 	if (buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return "image/jpeg"
 	if (buffer.subarray(0, 6).toString("ascii") === "GIF87a" || buffer.subarray(0, 6).toString("ascii") === "GIF89a") return "image/gif"
 	if (buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp"
+	const isoBrand = sniffIsoBmffBrand(buffer)
+	if (isoBrand === "avif" || isoBrand === "avis") return "image/avif"
+	if (isoBrand === "heic" || isoBrand === "heix" || isoBrand === "hevc" || isoBrand === "hevx") return "image/heic"
+	if (isoBrand === "mif1" || isoBrand === "msf1") return "image/heif"
+	return null
+}
+
+async function normalizeImageForModel(
+	buffer: Buffer,
+	filename: string,
+	mimeType: string,
+): Promise<{ buffer: Buffer; filename: string; mimeType: string }> {
+	if (!requiresModelImageConversion(mimeType)) return { buffer, filename, mimeType }
+
+	try {
+		const converted = await convertImageToPng(buffer, extensionForMime(mimeType) ?? ".img")
+		return { buffer: converted, filename: replaceExtension(filename, ".png"), mimeType: "image/png" }
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err)
+		throw new UnsupportedImageFormatError(`Failed to convert uploaded ${mimeType} image for the local vision model: ${message}`)
+	}
+}
+
+function requiresModelImageConversion(mimeType: string): boolean {
+	return mimeType === "image/avif" || mimeType === "image/heic" || mimeType === "image/heif"
+}
+
+async function convertImageToPng(buffer: Buffer, inputExt: string): Promise<Buffer> {
+	const dir = await mkdtemp(join(tmpdir(), "assistant-image-"))
+	const inputPath = join(dir, `input${inputExt}`)
+	const outputPath = join(dir, "output.png")
+	const attempts: Array<{ command: string; args: string[] }> = [
+		{ command: "ffmpeg", args: ["-y", "-hide_banner", "-loglevel", "error", "-i", inputPath, "-frames:v", "1", "-pix_fmt", "rgb24", outputPath] },
+		{ command: "magick", args: [inputPath, outputPath] },
+		{ command: "convert", args: [inputPath, outputPath] },
+	]
+	const errors: string[] = []
+
+	try {
+		await writeFile(inputPath, buffer)
+		for (const attempt of attempts) {
+			try {
+				await execFileAsync(attempt.command, attempt.args, { timeout: 60_000, maxBuffer: 1024 * 1024 })
+				return await readFile(outputPath)
+			} catch (err) {
+				if (isMissingCommandError(err)) continue
+				const message = err instanceof Error ? err.message : String(err)
+				errors.push(`${attempt.command}: ${message}`)
+			}
+		}
+	} finally {
+		await rm(dir, { recursive: true, force: true })
+	}
+
+	throw new Error(errors.length ? errors.join("; ") : "no image conversion tool is installed")
+}
+
+function isMissingCommandError(err: unknown): boolean {
+	return typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT"
+}
+
+function replaceExtension(filename: string, ext: string): string {
+	const currentExt = extname(filename)
+	const stem = basename(filename, currentExt) || "image"
+	return `${stem}${ext}`
+}
+
+function sniffIsoBmffBrand(buffer: Buffer): string | null {
+	if (buffer.length < 12 || buffer.subarray(4, 8).toString("ascii") !== "ftyp") return null
+	const searchLength = Math.min(buffer.length, 64)
+	for (let offset = 8; offset + 4 <= searchLength; offset += 4) {
+		const brand = buffer.subarray(offset, offset + 4).toString("ascii")
+		if (["avif", "avis", "heic", "heix", "hevc", "hevx", "mif1", "msf1"].includes(brand)) return brand
+	}
 	return null
 }
 

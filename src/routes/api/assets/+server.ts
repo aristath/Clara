@@ -1,6 +1,6 @@
 import { error, json } from "@sveltejs/kit"
 import type { RequestHandler } from "./$types"
-import { saveUploadedAsset } from "$lib/server/assets"
+import { saveUploadedAsset, UnsupportedImageFormatError } from "$lib/server/assets"
 
 export const POST: RequestHandler = async ({ request }) => {
 	const form = await request.formData()
@@ -10,6 +10,11 @@ export const POST: RequestHandler = async ({ request }) => {
 	if (!(file instanceof File)) error(400, "file is required")
 	if (!file.type.startsWith("image/")) error(400, "Only image uploads are supported")
 
-	const asset = await saveUploadedAsset(file, source === "camera" ? "camera" : "upload")
-	return json(asset, { status: 201 })
+	try {
+		const asset = await saveUploadedAsset(file, source === "camera" ? "camera" : "upload")
+		return json(asset, { status: 201 })
+	} catch (err) {
+		if (err instanceof UnsupportedImageFormatError) error(err.status, err.message)
+		throw err
+	}
 }
