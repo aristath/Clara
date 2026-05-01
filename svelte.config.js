@@ -8,9 +8,6 @@ const config = {
 	},
 	kit: {
 		adapter: adapter({ bodyLimit: 20971520 }), // 20 MB — enough for phone camera photos
-		csrf: {
-			checkOrigin: false
-		}
 	}
 };
 
