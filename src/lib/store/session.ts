@@ -15,15 +15,29 @@ export interface SessionStore {
   activeId: string | null
 }
 
+const ACTIVE_KEY = 'assistant.activeSessionId'
+
 function createSessionStore() {
   const { subscribe, set, update } = writable<SessionStore>({ sessions: [], activeId: null })
+
+  // Persist `activeId` to localStorage so the last-active chat survives reloads.
+  let lastActiveId: string | null = null
+  subscribe((state) => {
+    if (state.activeId === lastActiveId) return
+    lastActiveId = state.activeId
+    if (typeof localStorage === 'undefined') return
+    if (state.activeId) localStorage.setItem(ACTIVE_KEY, state.activeId)
+    else localStorage.removeItem(ACTIVE_KEY)
+  })
 
   async function load() {
     const res = await fetch('/api/sessions')
     if (!res.ok) return
     const sessions: SessionRow[] = await res.json()
     if (sessions.length > 0) {
-      set({ sessions, activeId: sessions[0].id })
+      const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(ACTIVE_KEY) : null
+      const activeId = stored && sessions.some((s) => s.id === stored) ? stored : sessions[0].id
+      set({ sessions, activeId })
     } else {
       await create()
     }
