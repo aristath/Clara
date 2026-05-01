@@ -27,9 +27,19 @@ vi.mock('node:fs/promises', async () => {
 	}
 })
 
-const { toOpenAIMessage } = await import('$lib/server/chat-messages')
+const { modelSupportsMultimodalInput, toOpenAIMessage } = await import('$lib/server/chat-messages')
 
 describe('chat multimodal conversion', () => {
+	it('recognizes qwen multimodal model aliases', () => {
+		expect(modelSupportsMultimodalInput('qwen35-35b-a3b-q8')).toBe(true)
+		expect(modelSupportsMultimodalInput('qwen3.5-35b-a3b-q8')).toBe(true)
+		expect(modelSupportsMultimodalInput('qwen36-35b-a3b-q8')).toBe(true)
+		expect(modelSupportsMultimodalInput('qwen3.6-35b-a3b-q8')).toBe(true)
+		expect(modelSupportsMultimodalInput('qwen36-27b-q4')).toBe(true)
+		expect(modelSupportsMultimodalInput('qwen3.6-27b-q8-nonthink')).toBe(true)
+		expect(modelSupportsMultimodalInput('qwen36-14b-q8')).toBe(false)
+	})
+
 	it('includes local asset paths for image editing tools', async () => {
 		const msg = await toOpenAIMessage({
 			role: 'user',
@@ -48,6 +58,24 @@ describe('chat multimodal conversion', () => {
 		expect(parts[0].text).toContain('local_path=')
 		expect(parts[0].text).toContain('edit_image')
 		expect(parts[0].text).toContain('flower.png')
+		expect(parts.some((part) => part.type === 'image_url')).toBe(true)
+	})
+
+	it('adds native image guidance for qwen3.6-27b models', async () => {
+		const msg = await toOpenAIMessage({
+			role: 'user',
+			content: {
+				version: 1,
+				parts: [
+					{ type: 'text', text: 'What is in this image?' },
+					{ type: 'image', assetId: 'asset-1', filename: 'flower.png', mimeType: 'image/png' },
+				],
+			},
+		}, { model: 'qwen36-27b-q8' })
+
+		expect(Array.isArray(msg.content)).toBe(true)
+		const parts = msg.content as Array<{ type: string; text?: string }>
+		expect(parts[0].text).toContain('native image input')
 		expect(parts.some((part) => part.type === 'image_url')).toBe(true)
 	})
 })
