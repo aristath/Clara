@@ -226,6 +226,7 @@ async function* runParallelLoop(
 	concurrency: number,
 	runItem: (item: string, index: number) => AsyncGenerator<ExecutionEvent, string>,
 	signal?: AbortSignal,
+	describeError?: (index: number) => { id: string; label: string },
 ): AsyncGenerator<ExecutionEvent, string[]> {
 	const results: string[] = new Array(items.length).fill("")
 	const pending: ExecutionEvent[] = []
@@ -245,7 +246,11 @@ async function* runParallelLoop(
 				while (!r.done) { pending.push(r.value); wake(); r = await gen.next() }
 				results[idx] = r.value
 			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err)
 				console.error(`runParallelLoop: iteration ${idx} threw unexpectedly:`, err)
+				const target = describeError?.(idx) ?? { id: `iteration-${idx}`, label: `Iteration ${idx + 1}` }
+				pending.push({ type: "node:error", id: target.id, label: target.label, error: message })
+				results[idx] = `Error: ${message}`
 			}
 			remaining--
 			wake()
@@ -525,13 +530,14 @@ async function* executeSteps(
 					const parallelGen = runParallelLoop(
 						items,
 						concurrency,
-						(loopItem, idx) => {
-							const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
-							const innerStack = [loopItem, ...itemStack]
-							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, signal, iterPath, logger, workspace)
-						},
-						signal,
-					)
+							(loopItem, idx) => {
+								const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
+								const innerStack = [loopItem, ...itemStack]
+								return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, signal, iterPath, logger, workspace)
+							},
+							signal,
+							(idx) => ({ id: loopStep.id, label: `${loopStep.label} [${idx}]` }),
+						)
 					let r = await parallelGen.next()
 					while (!r.done) { yield r.value; r = await parallelGen.next() }
 					iterationOutputs = r.value
