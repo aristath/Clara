@@ -16,6 +16,7 @@ vite.config.ts.timestamp-*
 .env.*
 !.env.example
 !.env.test
+settings.json
 
 # OS
 .DS_Store
