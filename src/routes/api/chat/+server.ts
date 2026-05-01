@@ -12,6 +12,7 @@ import { extractXmlToolCalls, stripXmlToolCalls } from "$lib/server/xml-tool-cal
 import { ThinkTagWrapper } from "$lib/server/think-wrapper"
 import { expandPaths, expandSettings, WORKSPACE_DIR } from "$lib/server/workspace"
 import { messageParamText, toOpenAIMessage, type IncomingChatMessage } from "$lib/server/chat-messages"
+import { appendRunEvent, createRunRecord, finishRunRecord } from "$lib/server/run-history"
 import { serializeContent, textContent } from "$lib/types/chat"
 import type OpenAI from "openai"
 
@@ -51,6 +52,7 @@ function cleanupRecentRuns() {
 function emitRun(run: ChatRun, chunk: string) {
 	run.chunks.push(chunk)
 	run.updatedAt = Date.now()
+	appendRunEvent(run.id, "chunk", { text: chunk })
 	for (const listener of run.listeners) {
 		try { listener(chunk) } catch { run.listeners.delete(listener) }
 	}
@@ -60,6 +62,7 @@ function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: string) {
 	run.status = status
 	run.error = errorMessage
 	run.updatedAt = Date.now()
+	finishRunRecord(run.id, status, run.assistantContent.slice(0, 500) || null, errorMessage ?? null)
 	activeRunBySession.delete(run.sessionId)
 	for (const listener of run.listeners) {
 		try { listener("") } catch {}
@@ -258,6 +261,12 @@ function createRun(sessionId: string, assistantMessageId: number): ChatRun {
 	}
 	runsById.set(run.id, run)
 	if (sessionId) activeRunBySession.set(sessionId, run)
+	createRunRecord({
+		id: run.id,
+		kind: "chat",
+		title: sessionId ? `Chat ${sessionId}` : "Ephemeral chat",
+		refId: sessionId || null,
+	})
 	return run
 }
 

@@ -5,6 +5,7 @@ import { executeWorkflow } from "$lib/server/executor"
 import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
 import { startRunLog } from "$lib/server/run-log"
+import { appendRunEvent, createRunRecord, finishRunRecord } from "$lib/server/run-history"
 import { fireHook } from "$lib/server/post-run-hook"
 import type { RunLogger } from "$lib/server/run-log"
 import type { Workflow } from "$lib/types/workflow"
@@ -29,6 +30,7 @@ export async function _pumpRun(
 	entry: { abort: AbortController },
 	logger: RunLogger,
 	write: (line: string) => void,
+	historyId?: string,
 ): Promise<"done" | "error" | "cancelled"> {
 	let status: "done" | "error" | "cancelled" = "done"
 	let writeFailed = false
@@ -40,15 +42,19 @@ export async function _pumpRun(
 		for await (const event of executeWorkflow(workflow, settings, entry.abort.signal, logger)) {
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToRun(id, event)
+			if (historyId) appendRunEvent(historyId, event.type, event)
 		}
 		status = entry.abort.signal.aborted ? "cancelled" : "done"
 		finishRun(id, status)
+		if (historyId) finishRunRecord(historyId, status, workflow.name)
 	} catch (err: any) {
 		status = "error"
 		const ev = { type: "error", error: err.message }
 		safeWrite(`data: ${JSON.stringify(ev)}\n\n`)
 		emitToRun(id, ev)
+		if (historyId) appendRunEvent(historyId, "error", ev)
 		finishRun(id, "error")
+		if (historyId) finishRunRecord(historyId, "error", workflow.name, err.message)
 	} finally {
 		logger.finish(status)
 	}
@@ -68,13 +74,15 @@ export async function POST({ params }: RequestEvent) {
 	if (existing?.status === "running") error(409, "Already running")
 
 	const encoder = new TextEncoder()
+	const historyId = crypto.randomUUID()
+	createRunRecord({ id: historyId, kind: "workflow", title: workflow.name, refId: id })
 
 	const stream = new ReadableStream({
 		async start(controller) {
 			const entry = startRun(id)
 			const logger = startRunLog(id, workflow!.name)
 			const write = (line: string) => controller.enqueue(encoder.encode(line))
-			await _pumpRun(id, workflow!, settings, entry, logger, write)
+			await _pumpRun(id, workflow!, settings, entry, logger, write, historyId)
 			try { controller.close() } catch { /* already closed */ }
 			const hookId = settings.postRunHook?.workflowId
 			if (hookId && hookId !== id) {
@@ -83,7 +91,7 @@ export async function POST({ params }: RequestEvent) {
 		},
 	})
 
-	return new Response(stream, { headers: SSE_HEADERS })
+	return new Response(stream, { headers: { ...SSE_HEADERS, "X-Workflow-Run-Id": historyId } })
 }
 
 // DELETE — abort an active run.
