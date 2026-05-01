@@ -60,6 +60,16 @@
 				<small>{data.defaultModelCapabilities.contextWindow ?? "unknown"} ctx · tools {data.defaultModelCapabilities.tools ? "yes" : "no"}</small>
 			</div>
 			<div>
+				<span class="label">Recommended</span>
+				<strong>{data.recommendedModels?.balanced?.text ?? "none"}</strong>
+				<small>fast {data.recommendedModels?.fast?.text ?? "none"} · deep {data.recommendedModels?.deep?.text ?? "none"}</small>
+			</div>
+			<div>
+				<span class="label">Vision</span>
+				<strong class:bad={!data.recommendedModels?.balanced?.vision}>{data.recommendedModels?.balanced?.vision ?? "none"}</strong>
+				<small>best available multimodal model</small>
+			</div>
+			<div>
 				<span class="label">MCP</span>
 				<strong class:bad={!data.mcp?.ok}>{data.mcp?.ok ? `${data.mcp.connected.length}/${data.mcp.configured}` : "error"}</strong>
 				<small>{data.mcp?.connected?.map((server: any) => `${server.name}:${server.tools}`).join(" · ") || data.mcp?.error}</small>
