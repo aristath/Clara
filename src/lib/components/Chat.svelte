@@ -221,10 +221,17 @@
 		{:else}
 			{#each messages as msg, i}
 				<div class="message {msg.role}">
-					<span class="role">{msg.role}</span>
+		
 					<div class="content">
 						{#each getCachedSegments(msg.content, i === streamingIdx) as seg}
-							<div class={seg.type}>{@html renderMarkdown(seg.text)}</div>
+                            {#if seg.type === "think"}
+                                <details open={streaming && i === streamingIdx}>
+                                    <summary>Thinking</summary>
+                                    <div class="think">{@html renderMarkdown(seg.text)}</div>
+                                </details>
+                            {:else}
+                                <div class={seg.type}>{@html renderMarkdown(seg.text)}</div>
+                            {/if}
 						{/each}
 					</div>
 				</div>
@@ -316,14 +323,18 @@
 		gap: 0.25rem;
 	}
 
-	.role {
-		font-size: 0.75rem;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
+	.message.user {
+		border-left: 3px solid #ffb000;
+		padding-left: 0.5rem;
+	}
+	details {
+		margin: 0.5rem 0;
+	}
+	details summary {
+		cursor: pointer;
+		font-weight: bold;
 		color: var(--muted);
 	}
-
-	.message.user .role { color: var(--primary); }
 
 	.content {
 		font-size: 1rem;
