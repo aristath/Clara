@@ -50,7 +50,18 @@
 		settings = updated
 	}
 
-	let chatOpen = $state(true)
+	const CHAT_OPEN_KEY = 'assistant.chatOpen'
+	let chatOpen = $state(
+		typeof localStorage !== 'undefined' && localStorage.getItem(CHAT_OPEN_KEY) !== null
+			? localStorage.getItem(CHAT_OPEN_KEY) === 'true'
+			: true
+	)
+	$effect(() => {
+		if (typeof localStorage !== 'undefined') {
+			localStorage.setItem(CHAT_OPEN_KEY, String(chatOpen))
+		}
+	})
+
 	let magiOpen = $state(false)
 	let creating = $state(false)
 
@@ -103,7 +114,7 @@
 		</div>
 	</header>
 
-	<div class="columns">
+	<div class="columns" class:no-chat={!chatOpen}>
 		<main class="left">
 			<div class="wf-top">
 				<button class="wf-new" onclick={createWorkflow} disabled={creating}>
@@ -124,7 +135,7 @@
 			</div>
 		</main>
 
-		<aside class="right" class:closed={!chatOpen}>
+		<aside class="right">
 			<SessionBar {agents} />
 			<Chat />
 		</aside>
@@ -165,6 +176,15 @@
 		overflow: hidden;
 	}
 
+	@media (max-width: 768px) {
+		.app {
+			grid-template-rows: 44px auto auto;
+			height: auto;
+			min-height: 100vh;
+			overflow: visible;
+		}
+	}
+
 	header {
 		display: flex;
 		align-items: center;
@@ -172,6 +192,14 @@
 		padding: 0 1rem;
 		border-bottom: 1px solid var(--border);
 		background: var(--surface);
+	}
+
+	@media (max-width: 768px) {
+		header {
+			position: sticky;
+			top: 0;
+			z-index: 2;
+		}
 	}
 
 	.brand {
@@ -202,17 +230,45 @@
 	.icon-btn.active { color: var(--text); }
 
 	.columns {
-		display: flex;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		grid-template-areas: "left right";
 		overflow: hidden;
+		transition: grid-template-columns 0.2s ease, grid-template-rows 0.2s ease;
+	}
+	.columns.no-chat {
+		grid-template-columns: 1fr 0fr;
+	}
+
+	.left  { grid-area: left;  }
+	.right { grid-area: right; }
+
+	@media (max-width: 768px) {
+		.columns {
+			grid-template-columns: 1fr;
+			grid-template-rows: calc(100vh - 44px) auto;
+			grid-template-areas: "right" "left";
+			overflow: visible;
+		}
+		.columns.no-chat {
+			grid-template-columns: 1fr;
+			grid-template-rows: 0 auto;
+		}
 	}
 
 	.left {
-		flex: 1;
 		min-width: 0;
+		min-height: 0;
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
 		background: #0a0a0a;
+	}
+
+	@media (max-width: 768px) {
+		.left {
+			overflow: visible;  /* let the page scroll, not the column */
+		}
 	}
 
 	.wf-top {
@@ -249,18 +305,19 @@
 	}
 
 	.right {
-		width: 50%;
-		flex-shrink: 0;
+		min-width: 0;
+		min-height: 0;
 		border-left: 1px solid var(--border);
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
-		transition: width 0.2s ease, border-color 0.2s ease;
 	}
 
-	.right.closed {
-		width: 0;
-		border-left-color: transparent;
+	@media (max-width: 768px) {
+		.right {
+			border-left: none;
+			border-bottom: 1px solid var(--border);
+		}
 	}
 
 	.magi-panel {
