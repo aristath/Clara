@@ -5,6 +5,7 @@ import { toOpenAITools, callMCPTool } from "$lib/server/mcp"
 import { getOrCreatePool } from "$lib/server/mcp-pool"
 import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext } from "$lib/server/tools"
 import { resolveAgent } from "$lib/server/agents"
+import { loadIdentity } from "$lib/server/identity"
 import { listSkills } from "$lib/server/skills"
 import { extractXmlToolCalls, stripXmlToolCalls } from "$lib/server/xml-tool-calls"
 import { ThinkTagWrapper } from "$lib/server/think-wrapper"
@@ -87,6 +88,12 @@ export async function POST({ request }: RequestEvent) {
 	const baseSystem = `${datePrefix}\n${workspaceNote}`
 	const systemContent = agent?.systemPrompt ? `${baseSystem}\n\n${agent.systemPrompt}` : baseSystem
 	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [{ role: "system", content: systemContent }]
+
+	// Chat-only identity: SOUL describes the agent, USER describes the user.
+	// Workflow executor intentionally does not load these.
+	const identity = await loadIdentity()
+	if (identity.soul.trim()) systemMessages.push({ role: "system", content: identity.soul })
+	if (identity.user.trim()) systemMessages.push({ role: "system", content: identity.user })
 
 	const encoder = new TextEncoder()
 
