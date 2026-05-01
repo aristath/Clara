@@ -50,15 +50,15 @@
 		settings = updated
 	}
 
-	const CHAT_OPEN_KEY = 'assistant.chatOpen'
-	let chatOpen = $state(
-		typeof localStorage !== 'undefined' && localStorage.getItem(CHAT_OPEN_KEY) !== null
-			? localStorage.getItem(CHAT_OPEN_KEY) === 'true'
-			: true
+	const WF_OPEN_KEY = 'assistant.wfOpen'
+	let wfOpen = $state(
+		typeof localStorage !== 'undefined' && localStorage.getItem(WF_OPEN_KEY) !== null
+			? localStorage.getItem(WF_OPEN_KEY) === 'true'
+			: false
 	)
 	$effect(() => {
 		if (typeof localStorage !== 'undefined') {
-			localStorage.setItem(CHAT_OPEN_KEY, String(chatOpen))
+			localStorage.setItem(WF_OPEN_KEY, String(wfOpen))
 		}
 	})
 
@@ -100,7 +100,7 @@
 	<header>
 		<span class="brand">Assistant</span>
 		<div class="header-actions">
-			<button class="icon-btn" class:active={chatOpen} onclick={() => (chatOpen = !chatOpen)} title="Toggle chat">
+			<button class="icon-btn" class:active={wfOpen} onclick={() => (wfOpen = !wfOpen)} title="Toggle workflows">
 				<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
 				</svg>
@@ -114,8 +114,19 @@
 		</div>
 	</header>
 
-	<div class="columns" class:no-chat={!chatOpen}>
-		<main class="left">
+	<main>
+		<SessionBar />
+		<Chat />
+
+		<details open={wfOpen} class="wf-panel">
+			<summary class="wf-summary" onclick={(e) => {
+				// Prevent the native collapse/expand from firing since we control it via wfOpen
+				e.preventDefault()
+				wfOpen = !wfOpen
+			}}>
+				<span class="wf-summary-label">workflows</span>
+				<span class="wf-summary-toggle">{wfOpen ? '▼' : '▲'}</span>
+			</summary>
 			<div class="wf-top">
 				<button class="wf-new" onclick={createWorkflow} disabled={creating}>
 					{creating ? '…' : '+ new workflow'}
@@ -133,13 +144,8 @@
 					<div class="wf-empty">no workflows yet</div>
 				{/if}
 			</div>
-		</main>
-
-		<aside class="right">
-			<SessionBar />
-			<Chat />
-		</aside>
-	</div>
+		</details>
+	</main>
 
 	<div class="magi-panel" class:open={magiOpen}>
 		<button class="magi-header" onclick={() => (magiOpen = !magiOpen)}>
@@ -229,46 +235,61 @@
 	.icon-btn:hover { color: var(--text); }
 	.icon-btn.active { color: var(--text); }
 
-	.columns {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		grid-template-areas: "left right";
-		overflow: hidden;
-		transition: grid-template-columns 0.2s ease, grid-template-rows 0.2s ease;
-	}
-	.columns.no-chat {
-		grid-template-columns: 1fr 0fr;
-	}
-
-	.left  { grid-area: left;  }
-	.right { grid-area: right; }
-
-	@media (max-width: 768px) {
-		.columns {
-			grid-template-columns: 1fr;
-			grid-template-rows: calc(100vh - 44px) auto;
-			grid-template-areas: "right" "left";
-			overflow: visible;
-		}
-		.columns.no-chat {
-			grid-template-columns: 1fr;
-			grid-template-rows: 0 auto;
-		}
-	}
-
-	.left {
-		min-width: 0;
-		min-height: 0;
-		overflow: hidden;
+	main {
 		display: flex;
 		flex-direction: column;
-		background: #0a0a0a;
+		min-width: 0;
+		min-height: 0;
+		flex: 1;
+		overflow: hidden;
 	}
 
 	@media (max-width: 768px) {
-		.left {
-			overflow: visible;  /* let the page scroll, not the column */
+		main {
+			min-height: calc(100vh - 44px);
+			overflow: visible;
 		}
+	}
+
+	.wf-panel {
+		flex-shrink: 0;
+		border-top: 1px solid var(--border);
+		background: var(--surface);
+	}
+
+	.wf-panel[open] {
+		border-color: #1a4a1a;
+	}
+
+	.wf-summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0.3rem 0.75rem;
+		cursor: pointer;
+		user-select: none;
+		font-family: monospace;
+		font-size: 0.85rem;
+		color: var(--muted);
+		list-style: none;
+	}
+
+	.wf-summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.wf-summary:hover {
+		color: var(--text);
+		background: #0d0d0d;
+	}
+
+	.wf-summary-label {
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+	}
+
+	.wf-summary-toggle {
+		flex-shrink: 0;
 	}
 
 	.wf-top {
@@ -292,7 +313,7 @@
 	.wf-list {
 		display: flex;
 		flex-direction: column;
-		flex: 1;
+		max-height: 60vh;
 		overflow-y: auto;
 	}
 
@@ -302,22 +323,6 @@
 		font-family: monospace;
 		font-size: 1rem;
 		text-align: center;
-	}
-
-	.right {
-		min-width: 0;
-		min-height: 0;
-		border-left: 1px solid var(--border);
-		overflow: hidden;
-		display: flex;
-		flex-direction: column;
-	}
-
-	@media (max-width: 768px) {
-		.right {
-			border-left: none;
-			border-bottom: 1px solid var(--border);
-		}
 	}
 
 	.magi-panel {
