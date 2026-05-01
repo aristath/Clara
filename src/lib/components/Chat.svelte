@@ -63,8 +63,9 @@
 	const agentId = $derived(sessions.find((s) => s.id === activeId)?.agent_id ?? null)
 
 	type ReactionType = 'heart' | 'thumbs_up' | 'thumbs_down'
+	type LocalChatMessage = ChatMessage & { clientKey?: string }
 
-	let messages: ChatMessage[] = $state([])
+	let messages: LocalChatMessage[] = $state([])
 	let reactions = $state<Record<number, ReactionType>>({})
 	let input = $state("")
 	let streaming = $state(false)
@@ -153,7 +154,7 @@
 		}
 		pendingImages = []
 		messages.push({ role: "user", content: userContent })
-		messages.push({ role: "assistant", content: textContent("") })
+		messages.push({ role: "assistant", content: textContent(""), clientKey: crypto.randomUUID() })
 		const assistantIdx = messages.length - 1
 		streaming = true
 		streamingIdx = assistantIdx
@@ -521,7 +522,7 @@
 		{#if messages.length === 0}
 			<p class="empty">No messages yet.</p>
 		{:else}
-			{#each messages as msg, i (msg.id ?? `placeholder-${i}`)}
+				{#each messages as msg, i (msg.clientKey ?? msg.id ?? `placeholder-${i}`)}
 				<div class="message {msg.role}" class:editable={msg.role === "user" && !streaming && editingIdx === null}>
 					{#if msg.role === "user" && editingIdx === i}
 						<div class="edit-area">
