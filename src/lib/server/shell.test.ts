@@ -3,8 +3,9 @@ import { runShell } from './shell';
 
 describe('runShell', () => {
 	it('captures stdout', async () => {
-		const { stdout } = await runShell('echo hello');
+		const { stdout, exitCode } = await runShell('echo hello');
 		expect(stdout.trim()).toBe('hello');
+		expect(exitCode).toBe(0);
 	});
 
 	it('captures stderr separately', async () => {
@@ -12,8 +13,9 @@ describe('runShell', () => {
 		expect(stderr.trim()).toBe('oops');
 	});
 
-	it('rejects on non-zero exit', async () => {
-		await expect(runShell('exit 7')).rejects.toThrow();
+	it('captures non-zero exit without rejecting', async () => {
+		const { exitCode } = await runShell('exit 7');
+		expect(exitCode).toBe(7);
 	});
 
 	it('respects cwd', async () => {
@@ -22,6 +24,6 @@ describe('runShell', () => {
 	});
 
 	it('honours timeout (rejects after the specified seconds)', async () => {
-		await expect(runShell('sleep 5', undefined, 1)).rejects.toThrow();
+		await expect(runShell('sleep 5', undefined, 1)).rejects.toThrow(/timed out after 1s/);
 	}, 8000);
 });
