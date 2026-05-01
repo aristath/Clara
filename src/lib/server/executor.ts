@@ -421,10 +421,11 @@ async function* executeSteps(
 				const cwd = step.config.cwd ? expandPath(substitute(step.config.cwd, outputs, itemStack), workspace) : undefined
 				yield { type: "node:token", id: step.id, text: `${HR}\n[SHELL]\n$ ${command}\n${cwd ? `(cwd: ${cwd})\n` : ""}${HR}\n` }
 				stepLogFn("shell_command", undefined, command + (cwd ? `\n(cwd: ${cwd})` : ""))
-				const { stdout, stderr } = await runShell(command, cwd, step.config.timeout)
+				const { stdout, stderr, exitCode } = await runShell(command, cwd, step.config.timeout)
 				const parts: string[] = []
 				if (stdout.trim()) parts.push(stdout.trim())
 				if (stderr.trim()) parts.push(`[stderr]\n${stderr.trim()}`)
+				if (exitCode !== null && exitCode !== 0) parts.push(`[exit ${exitCode}]`)
 				const output = parts.join("\n") || "(no output)"
 				yield { type: "node:token", id: step.id, text: `${output}\n${HR}\n` }
 				outputs.set(step.id, output)
