@@ -4,6 +4,7 @@
 	import Chat from "$lib/components/Chat.svelte"
 	import SessionBar from "$lib/components/SessionBar.svelte"
 	import WorkflowBuilder from "$lib/components/WorkflowBuilder.svelte"
+	import RunsPanel from "$lib/components/RunsPanel.svelte"
 	import type { Settings } from "$lib/server/settings"
 	import type { Workflow } from "$lib/types/workflow"
 	import type { AgentConfig } from "$lib/server/agents"
@@ -71,6 +72,17 @@
 
 	let magiOpen = $state(false)
 	let creating = $state(false)
+	const RUNS_OPEN_KEY = 'assistant.runsOpen'
+	let runsOpen = $state(
+		typeof localStorage !== 'undefined' && localStorage.getItem(RUNS_OPEN_KEY) !== null
+			? localStorage.getItem(RUNS_OPEN_KEY) === 'true'
+			: false
+	)
+	$effect(() => {
+		if (typeof localStorage !== 'undefined') {
+			localStorage.setItem(RUNS_OPEN_KEY, String(runsOpen))
+		}
+	})
 
 	$effect(() => {
 		if ($magiStore) magiOpen = true
@@ -112,6 +124,12 @@
 					<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
 				</svg>
 			</button>
+			<button class="icon-btn" class:active={runsOpen} onclick={() => (runsOpen = !runsOpen)} title="Toggle runs">
+				<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M3 3v18h18"/>
+					<path d="m7 13 3 3 7-9"/>
+				</svg>
+			</button>
 			<button class="icon-btn" onclick={() => (settingsOpen = true)} title="Settings">
 				<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<circle cx="12" cy="12" r="3" />
@@ -124,6 +142,9 @@
 	<main>
 		<SessionBar />
 		<Chat />
+		{#if runsOpen}
+			<RunsPanel />
+		{/if}
 
 		<details open={wfOpen} class="wf-panel">
 			<summary class="wf-summary" onclick={(e) => {
