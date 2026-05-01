@@ -10,6 +10,7 @@ import { runShell } from "./shell"
 import { expandPath, expandPaths, expandSettings, WORKSPACE_DIR } from "./workspace"
 import { resolveAgent } from "./agents"
 import { getWorkflowByName } from "./workflows"
+import { substitute } from "./substitute"
 import { jsonrepair } from "jsonrepair"
 import type { RunLogger, StepLogFn } from "./run-log"
 import type OpenAI from "openai"
@@ -22,30 +23,6 @@ export type ExecutionEvent =
 	| { type: "node:error";    id: string; label: string; error: string }
 	| { type: "magi:output";   id: string; label: string; output: string }
 	| { type: "done" }
-
-// ── Template substitution ─────────────────────────────────────────────────
-
-function substitute(template: string, outputs: Map<string, string>, item?: string): string {
-	let result = template.replace(/\{\{([\w-]+)\.output\}\}/g, (_, id) =>
-		outputs.has(id) ? outputs.get(id)! : `{{${id}.output}}`
-	)
-	if (item !== undefined) {
-		result = result.replace(/\{\{item\}\}/g, item)
-		result = result.replace(/\{\{item\.([\w-]+)\}\}/g, (match, key) => {
-			try {
-				const parsed = JSON.parse(item)
-				if (typeof parsed === "object" && parsed !== null && key in parsed) {
-					const val = parsed[key]
-					return typeof val === "string" ? val : JSON.stringify(val)
-				}
-				return match
-			} catch {
-				return match
-			}
-		})
-	}
-	return result
-}
 
 function parseItems(raw: string, parseAs: "lines" | "json-array"): string[] {
 	if (parseAs === "json-array") {
@@ -288,7 +265,7 @@ async function* runParallelLoop(
 async function* executeSteps(
 	steps: FlowStep[],
 	outputs: Map<string, string>,
-	item: string | undefined,
+	itemStack: string[],
 	client: OpenAI,
 	model: string,
 	mcpHandles: MCPClientHandle[],
@@ -336,7 +313,7 @@ async function* executeSteps(
 		if (!subWorkflow) throw new Error(`Workflow "${nameOrSlug}" not found`)
 		const subOutputs = new Map<string, string>(Object.entries(inputs ?? {}))
 		const errors: string[] = []
-		const gen = executeSteps(subWorkflow.steps, subOutputs, undefined, client, model, mcpHandles, signal, "", undefined, workspace)
+		const gen = executeSteps(subWorkflow.steps, subOutputs, [], client, model, mcpHandles, signal, "", undefined, workspace)
 		let r = await gen.next()
 		while (!r.done) {
 			if (r.value.type === "node:error") errors.push(`[${r.value.label}] ${r.value.error}`)
@@ -358,7 +335,7 @@ async function* executeSteps(
 		try {
 			if (step.type === "prompt") {
 				const toolCtx: ToolContext = { agentRunner, workflowRunner }
-				const content = substitute(step.config.prompt, outputs, item)
+				const content = substitute(step.config.prompt, outputs, itemStack)
 				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { signal, toolCtx, logFn: stepLogFn, workspace })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
@@ -371,7 +348,7 @@ async function* executeSteps(
 				yield { type: "node:complete", id: step.id, label: step.label, output }
 
 			} else if (step.type === "condition") {
-				const q = substitute(step.config.question, outputs, item)
+				const q = substitute(step.config.question, outputs, itemStack)
 				const prompt = lastOutput
 					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 					: `Answer with a single word, yes or no: ${q}`
@@ -386,14 +363,14 @@ async function* executeSteps(
 				yield { type: "node:complete", id: step.id, label: step.label, output: answer }
 
 				const branchSteps = branch === "true" ? step.yes : step.no
-				const branchGen = executeSteps(branchSteps, outputs, item, client, model, mcpHandles, signal, loopPath, logFn, workspace)
+				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, signal, loopPath, logFn, workspace)
 				let br = await branchGen.next()
 				while (!br.done) { yield br.value; br = await branchGen.next() }
 				if (br.value) lastOutput = br.value
 
 			} else if (step.type === "shell") {
-				const command = expandPath(substitute(step.config.command, outputs, item), workspace)
-				const cwd = step.config.cwd ? expandPath(substitute(step.config.cwd, outputs, item), workspace) : undefined
+				const command = expandPath(substitute(step.config.command, outputs, itemStack), workspace)
+				const cwd = step.config.cwd ? expandPath(substitute(step.config.cwd, outputs, itemStack), workspace) : undefined
 				yield { type: "node:token", id: step.id, text: `${HR}\n[SHELL]\n$ ${command}\n${cwd ? `(cwd: ${cwd})\n` : ""}${HR}\n` }
 				stepLogFn("shell_command", undefined, command + (cwd ? `\n(cwd: ${cwd})` : ""))
 				const { stdout, stderr } = await runShell(command, cwd, step.config.timeout)
@@ -412,7 +389,7 @@ async function* executeSteps(
 				const agent = await resolveAgent("magi")
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
 				const toolCtx: ToolContext = { agentRunner, workflowRunner }
-				const content = substitute(step.config.prompt, outputs, item)
+				const content = substitute(step.config.prompt, outputs, itemStack)
 				const gen = yieldTokens(step.id, client, model, content, mcpHandles, {
 					systemPrompt: agent.systemPrompt || undefined,
 					temperature: agent.temperature,
@@ -442,7 +419,7 @@ async function* executeSteps(
 					if (signal?.aborted) break
 					const iterPath = loopPath ? `${loopPath}/${step.id}[${iter}]` : `${step.id}[${iter}]`
 					const bodyOutputs = new Map(iterOutputs)
-					const gen = executeSteps(untilStep.body, bodyOutputs, item, client, model, mcpHandles, signal, iterPath, logFn, workspace)
+					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, signal, iterPath, logFn, workspace)
 					let r = await gen.next()
 					while (!r.done) { yield r.value; r = await gen.next() }
 					const lastBodyOutput = r.value
@@ -488,7 +465,8 @@ async function* executeSteps(
 						if (signal?.aborted) break
 						const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 						const iterOutputs = new Map(outputs)
-						const gen = executeSteps(loopStep.body, iterOutputs, items[idx], client, model, mcpHandles, signal, iterPath, logFn, workspace)
+						const innerStack = [items[idx], ...itemStack]
+						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, signal, iterPath, logFn, workspace)
 						let r = await gen.next()
 						while (!r.done) { yield r.value; r = await gen.next() }
 						iterationOutputs.push(r.value)
@@ -500,7 +478,8 @@ async function* executeSteps(
 						concurrency,
 						(loopItem, idx) => {
 							const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
-							return executeSteps(loopStep.body, new Map(snapshotOutputs), loopItem, client, model, mcpHandles, signal, iterPath, logFn, workspace)
+							const innerStack = [loopItem, ...itemStack]
+							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, signal, iterPath, logFn, workspace)
 						},
 						signal,
 					)
@@ -556,7 +535,7 @@ export async function* executeWorkflow(
 	const workspace = resolved.workspace || WORKSPACE_DIR
 
 	const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
-	const gen = executeSteps(workflow.steps, outputs, undefined, client, model, mcpHandles, signal, "", logger?.log, workspace)
+	const gen = executeSteps(workflow.steps, outputs, [], client, model, mcpHandles, signal, "", logger?.log, workspace)
 	let r = await gen.next()
 	while (!r.done) { yield r.value; r = await gen.next() }
 	yield { type: "done" }
