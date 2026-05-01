@@ -538,7 +538,7 @@
 			<span class="canvas-empty">{editing ? 'add a step above to get started' : 'empty'}</span>
 		{:else}
 			<div class="rows" role="list">
-				{#each rows as row, ri (ri)}
+				{#each rows as row (row.kind === 'step' ? `s:${row.step.id}` : `b:${row.parentId}:${row.label}`)}
 					{#if row.kind === 'step'}
 						{@const es = execState.get(row.step.id)}
 						<!-- svelte-ignore a11y_click_events_have_key_events -->

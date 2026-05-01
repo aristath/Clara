@@ -151,15 +151,32 @@ function validateSchedule(value: unknown): string | null {
 	return schedule
 }
 
+function collectStepIds(steps: FlowStep[], seen: Map<string, string>, path = "steps"): void {
+	steps.forEach((step, idx) => {
+		const here = `${path}[${idx}]`
+		const prev = seen.get(step.id)
+		if (prev) throw new Error(`Duplicate step id "${step.id}" — first seen at ${prev}, again at ${here}. Step ids must be unique within a workflow.`)
+		seen.set(step.id, here)
+		if (step.type === "condition") {
+			collectStepIds(step.yes, seen, `${here}.yes`)
+			collectStepIds(step.no, seen, `${here}.no`)
+		} else if (step.type === "loop" || step.type === "until") {
+			collectStepIds(step.body, seen, `${here}.body`)
+		}
+	})
+}
+
 export function validateWorkflow(input: unknown): Workflow {
 	if (!isRecord(input)) throw new Error("Workflow payload must be an object")
 	const id = asString(input.id, "id")
 	if (!SLUG_RE.test(id)) throw new Error(`Workflow id must be a kebab-case slug (got: "${id}")`)
+	const steps = validateFlowSteps(input.steps ?? [], "steps")
+	collectStepIds(steps, new Map())
 	return {
 		id,
 		name:     asString(input.name, "name"),
 		schedule: validateSchedule(input.schedule),
 		enabled:  asBoolean(input.enabled ?? false, "enabled"),
-		steps:    validateFlowSteps(input.steps ?? [], "steps"),
+		steps,
 	}
 }

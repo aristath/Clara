@@ -21,6 +21,8 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 		error(400, `type must be one of: ${VALID_TYPES.join(', ')}`)
 	}
 
+	if (!stmts.getMessage.get(messageId)) error(404, 'Message not found')
+
 	stmts.upsertReaction.run(messageId, type, Date.now())
 	return json({ ok: true })
 }

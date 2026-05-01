@@ -1,4 +1,5 @@
 import { writeFileSync, mkdirSync } from "node:fs"
+import { appendFile } from "node:fs/promises"
 import { join } from "node:path"
 import { homedir } from "node:os"
 import { randomUUID } from "node:crypto"
@@ -24,7 +25,8 @@ export interface RunLogger {
 	runDir: string
 	log(fields: StepLogFields): void
 	stepLogPath(stepId: string, loopPath?: string): string
-	finish(status: "done" | "error" | "cancelled"): void
+	flush(): Promise<void>
+	finish(status: "done" | "error" | "cancelled"): Promise<void>
 }
 
 interface StepState {
@@ -48,6 +50,9 @@ export function startRunLog(workflowId: string, workflowName: string): RunLogger
 	const runDir = join(LOG_DIR, runId)
 
 	const states = new Map<string, StepState>()
+	// Per-key promise chain so async appendFile calls for the same file
+	// can't interleave. Each new write awaits the previous one for that key.
+	const writeChains = new Map<string, Promise<void>>()
 	let runDirCreated = false
 	let metaWritten = false
 
@@ -105,8 +110,17 @@ export function startRunLog(workflowId: string, workflowName: string): RunLogger
 			state.fileIndex++
 			state.currentChars = 0
 		}
-		writeFileSync(currentPath(state), text, { flag: "a", encoding: "utf-8" })
+		const path = currentPath(state)
 		state.currentChars += text.length
+		// Async append — synchronous fs.writeFileSync was blocking the event
+		// loop on every log event, stuttering token streaming for retrospective
+		// runs. Per-key chain preserves write order since multiple appendFile
+		// calls to the same path can interleave at the OS level for large writes.
+		const prev = writeChains.get(key) ?? Promise.resolve()
+		const next = prev.then(() => appendFile(path, text, "utf-8")).catch((err) => {
+			console.error(`run-log: append to ${path} failed:`, err)
+		})
+		writeChains.set(key, next)
 	}
 
 	function log(fields: StepLogFields) {
@@ -133,13 +147,20 @@ export function startRunLog(workflowId: string, workflowName: string): RunLogger
 		return join(runDir, stepKey(stepId, loopPath))
 	}
 
-	function finish(status: "done" | "error" | "cancelled") {
+	async function flush() {
+		// Drain all pending appends so callers (and tests) can rely on the
+		// log files actually being on disk.
+		await Promise.all(writeChains.values())
+	}
+
+	async function finish(status: "done" | "error" | "cancelled") {
 		// Only persist meta if anything was logged — otherwise the run leaves
 		// no trace, which is the deliberate behaviour for runs with no
 		// retrospect-enabled steps.
 		if (!runDirCreated) return
+		await flush()
 		writeMetaIfNeeded({ status, finishedAt: new Date().toISOString() })
 	}
 
-	return { runId, runDir, log, stepLogPath, finish }
+	return { runId, runDir, log, stepLogPath, flush, finish }
 }

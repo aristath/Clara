@@ -84,11 +84,31 @@ export function getAssetLocalPath(id: string): string {
 	return path
 }
 
+// Asset content is immutable (write-once, never mutated), so the data URL is
+// safe to memoize indefinitely. Bounded with FIFO eviction so a long-lived
+// process doesn't accumulate hundreds of MB of base64 strings — chat history
+// can reference the same image many times across turns.
+const DATA_URL_CACHE_LIMIT = 64
+const dataUrlCache = new Map<string, string>()
+
 export async function getAssetDataUrl(id: string): Promise<string> {
+	const cached = dataUrlCache.get(id)
+	if (cached !== undefined) {
+		// Move to end of insertion order so it's evicted last under FIFO.
+		dataUrlCache.delete(id)
+		dataUrlCache.set(id, cached)
+		return cached
+	}
 	const row = stmts.getAsset.get(id) as AssetRow | undefined
 	if (!row) throw new Error(`Asset '${id}' not found`)
 	const buffer = await readFile(join(ASSET_DIR, row.storage_key))
-	return `data:${row.mime_type};base64,${buffer.toString("base64")}`
+	const dataUrl = `data:${row.mime_type};base64,${buffer.toString("base64")}`
+	if (dataUrlCache.size >= DATA_URL_CACHE_LIMIT) {
+		const firstKey = dataUrlCache.keys().next().value
+		if (firstKey !== undefined) dataUrlCache.delete(firstKey)
+	}
+	dataUrlCache.set(id, dataUrl)
+	return dataUrl
 }
 
 export function assetToImagePart(asset: Asset, source?: ImagePart["source"]): ImagePart {

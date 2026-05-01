@@ -25,10 +25,17 @@ function configKey(config: MCPServerConfig[]): string {
 function registerShutdown() {
 	if (shutdownRegistered) return
 	shutdownRegistered = true
-	const handler = () => { void shutdownPool() }
-	process.once("beforeExit", handler)
-	process.once("SIGINT", handler)
-	process.once("SIGTERM", handler)
+	process.once("beforeExit", () => { void shutdownPool() })
+	for (const sig of ["SIGINT", "SIGTERM"] as const) {
+		// Catch the signal, await teardown so MCP child processes are reaped
+		// before the parent exits. Without this, void shutdownPool() loses the
+		// race against the default exit.
+		process.once(sig, async () => {
+			try { await shutdownPool() }
+			catch (err) { console.error("MCP pool shutdown error:", err) }
+			finally { process.exit(0) }
+		})
+	}
 }
 
 export async function getOrCreatePool(config: MCPServerConfig[]): Promise<MCPClientHandle[]> {

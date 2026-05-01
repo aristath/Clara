@@ -8,7 +8,10 @@
  *   </function>
  *   </tool_call>
  *
- * Also tolerates the missing closing </function> tag.
+ * Also tolerates the missing closing </function> tag and missing
+ * </tool_call> tag (e.g. truncated streams). Extraction and strip use the
+ * same grammar so anything matched by extract is also stripped from
+ * user-visible text.
  */
 export interface XmlToolCall {
 	id: string
@@ -18,11 +21,14 @@ export interface XmlToolCall {
 
 let counter = 0
 
+const TOOL_CALL_RE = /<tool_call>\s*<function=([\w-]+)>([\s\S]*?)(?:<\/function>\s*)?(?:<\/tool_call>|$)/gi
+const STRIP_RE = /<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi
+
 export function extractXmlToolCalls(content: string): XmlToolCall[] {
 	const results: XmlToolCall[] = []
-	const pattern = /<tool_call>\s*<function=([\w-]+)>([\s\S]*?)(?:<\/function>\s*)?<\/tool_call>/gi
 	let match
-	while ((match = pattern.exec(content)) !== null) {
+	TOOL_CALL_RE.lastIndex = 0
+	while ((match = TOOL_CALL_RE.exec(content)) !== null) {
 		results.push({
 			id: `xml-${Date.now()}-${counter++}`,
 			name: match[1],
@@ -32,7 +38,6 @@ export function extractXmlToolCalls(content: string): XmlToolCall[] {
 	return results
 }
 
-const STRIP_RE = /<tool_call>[\s\S]*?<\/tool_call>/gi
 export function stripXmlToolCalls(content: string): string {
 	return content.replace(STRIP_RE, "").trim()
 }

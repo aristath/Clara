@@ -29,6 +29,8 @@ function buildHandle(db: DatabaseType) {
 	    created_at INTEGER NOT NULL
 	  )
 	`)
+	// Speeds up loadMessages and the listSessions latest_message subquery.
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_session_created ON messages(session_id, created_at)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS assets (
 	    id          TEXT PRIMARY KEY,
@@ -70,6 +72,7 @@ function buildHandle(db: DatabaseType) {
 		insertMessage: db.prepare(
 			`INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)`
 		),
+		getMessage: db.prepare(`SELECT id FROM messages WHERE id = ?`),
 		loadMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY created_at ASC`),
 		deleteMessages: db.prepare(`DELETE FROM messages WHERE session_id = ?`),
 		insertAsset: db.prepare(

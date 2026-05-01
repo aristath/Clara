@@ -22,7 +22,11 @@ export function substitute(
 		// Avoid colliding with {{item.field}}; if the id is literally "item" or
 		// matches "outer", let the next pass handle it.
 		if (id === "item" || id === "outer") return match
-		return outputs.has(id) ? outputs.get(id)! : match
+		if (outputs.has(id)) return outputs.get(id)!
+		// Surface unresolved references — silent fall-through made it painful
+		// to tell whether a step ran or the template just had a typo.
+		console.warn(`substitute: {{${id}.output}} did not resolve — step has not run yet or id is misspelled`)
+		return match
 	})
 
 	// {{item}}, {{item.field}}, {{outer.item}}, {{outer.outer.item.field}}, …

@@ -42,7 +42,7 @@ export async function _pumpRun(
 			emitToRun(id, event)
 		}
 		status = entry.abort.signal.aborted ? "cancelled" : "done"
-		finishRun(id, "done")
+		finishRun(id, status)
 	} catch (err: any) {
 		status = "error"
 		const ev = { type: "error", error: err.message }

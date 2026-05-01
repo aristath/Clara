@@ -15,6 +15,16 @@
 
 	marked.setOptions({ breaks: true })
 
+	const COMPACT_SENTINEL = "\n__COMPACT__:"
+	const ERROR_SENTINEL = "\n__ERROR__:"
+	const SENTINEL_OVERLAP = Math.max(COMPACT_SENTINEL.length, ERROR_SENTINEL.length)
+	const REACTION_TYPES: ReadonlyArray<readonly [ReactionType, string]> = [
+		['heart', '❤️'],
+		['thumbs_up', '👍'],
+		['thumbs_down', '👎'],
+	]
+	const SEGMENT_CACHE_LIMIT = 200
+
 	// Explicit sync wrapper — marked.parse() is string when no async extensions are registered
 	function renderMarkdown(text: string): string {
 		return marked.parse(text) as string
@@ -22,13 +32,19 @@
 
 	// Cache parsed segments by content — only completed (non-streaming) messages
 	// are memoized, otherwise the cache grows O(N²) in characters as the streaming
-	// message produces a new key on every chunk.
+	// message produces a new key on every chunk. Capped at SEGMENT_CACHE_LIMIT
+	// entries with FIFO eviction so a long session doesn't accumulate megabytes
+	// of orphan strings.
 	const segmentCache = new Map<string, Segment[]>()
 	function getCachedSegments(content: string, isStreaming: boolean): Segment[] {
 		if (isStreaming) return parseSegments(content)
 		let segs = segmentCache.get(content)
 		if (!segs) {
 			segs = parseSegments(content)
+			if (segmentCache.size >= SEGMENT_CACHE_LIMIT) {
+				const firstKey = segmentCache.keys().next().value
+				if (firstKey !== undefined) segmentCache.delete(firstKey)
+			}
 			segmentCache.set(content, segs)
 		}
 		return segs
@@ -40,15 +56,11 @@
 		void sessionId  // explicit dependency
 	})
 
-	let { activeId, sessions } = $derived($sessionStore as { sessions: SessionRow[]; activeId: string | null })
-
-	let sessionId = $state<string | null>(null)
-	let agentId = $state<string | null>(null)
-
-	$effect(() => {
-		sessionId = activeId
-		agentId = sessions.find((s) => s.id === activeId)?.agent_id ?? null
-	})
+	const storeSnapshot = $derived($sessionStore as { sessions: SessionRow[]; activeId: string | null })
+	const activeId = $derived(storeSnapshot.activeId)
+	const sessions = $derived(storeSnapshot.sessions)
+	const sessionId = $derived(activeId)
+	const agentId = $derived(sessions.find((s) => s.id === activeId)?.agent_id ?? null)
 
 	type ReactionType = 'heart' | 'thumbs_up' | 'thumbs_down'
 
@@ -157,49 +169,77 @@
 			const reader = res.body.getReader()
 			const decoder = new TextDecoder()
 
-			const COMPACT_SENTINEL = "\n__COMPACT__:"
-
 			let assistantContent = ""
+			let sentinelKind: "compact" | "error" | null = null
+			let sentinelIdx = -1
+			let visibleEnd = 0
 			while (true) {
 				const { done, value } = await reader.read()
 				if (done) break
 				if (sessionId !== activeId) break
+				const prevLen = assistantContent.length
 				assistantContent += decoder.decode(value, { stream: true })
-				// Only show content before any compaction sentinel
-				const sentinelIdx = assistantContent.indexOf(COMPACT_SENTINEL)
-				setTextPart(messages[assistantIdx].content, sentinelIdx === -1 ? assistantContent : assistantContent.slice(0, sentinelIdx))
+				// Only scan the new chunk (with a small overlap for split sentinels) to keep this O(N).
+				if (sentinelIdx === -1) {
+					const scanFrom = Math.max(0, prevLen - SENTINEL_OVERLAP)
+					const compactAt = assistantContent.indexOf(COMPACT_SENTINEL, scanFrom)
+					const errorAt = assistantContent.indexOf(ERROR_SENTINEL, scanFrom)
+					if (compactAt !== -1 && (errorAt === -1 || compactAt < errorAt)) {
+						sentinelKind = "compact"
+						sentinelIdx = compactAt
+					} else if (errorAt !== -1) {
+						sentinelKind = "error"
+						sentinelIdx = errorAt
+					}
+					visibleEnd = sentinelIdx === -1 ? assistantContent.length : sentinelIdx
+				}
+				setTextPart(messages[assistantIdx].content, assistantContent.slice(0, visibleEnd))
 				scrollToBottom()
 			}
 
 			if (sessionId !== activeId) return
 
-			// Check for context compaction signal at end of stream
-			const sentinelIdx = assistantContent.indexOf(COMPACT_SENTINEL)
-			if (sentinelIdx !== -1) {
+			if (sentinelKind === "compact") {
 				const payload = assistantContent.slice(sentinelIdx + COMPACT_SENTINEL.length).trim()
 				try {
 					type CompactedMessage = { role: "user" | "assistant"; content: MessageContent | string }
 					const compacted: CompactedMessage[] = JSON.parse(atob(payload))
-					// Replace DB history with compacted summary (covers full conversation including this exchange)
 					await sessionStore.replaceMessages(sessionId, compacted)
-					// Replace UI state — the compacted summary is the new conversation history
-					messages = compacted.map((m) => ({ role: m.role, content: normalizeContent(m.content) }))
+					// Reload from DB to pick up fresh autoincrement IDs and refreshed reactions.
+					const [loaded, reactionMap] = await Promise.all([
+						sessionStore.loadMessages(sessionId),
+						fetch(`/api/sessions/${sessionId}/reactions`).then((r) => r.ok ? r.json() : {}),
+					])
+					messages = loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
+					reactions = reactionMap
 					await tick()
 					scrollToBottom()
 				} catch (e) {
 					console.error("Context compaction parse error:", e)
-					// Fall back to normal persist
 					const displayContent = await assistantContentFromText(assistantContent.slice(0, sentinelIdx))
 					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent }
 					await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 				}
-			} else {
-				// Persist completed assistant message
-				if (assistantContent) {
-					const displayContent = await assistantContentFromText(assistantContent)
+			} else if (sentinelKind === "error") {
+				const errorMsg = assistantContent.slice(sentinelIdx + ERROR_SENTINEL.length).trim()
+				const before = assistantContent.slice(0, sentinelIdx)
+				if (before.trim()) {
+					// Persist whatever streamed before the error so the partial reply isn't lost.
+					const displayContent = await assistantContentFromText(before)
 					const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id }
+				} else {
+					// Nothing usable streamed; remove the empty assistant placeholder.
+					messages = messages.slice(0, assistantIdx)
 				}
+				if (errorMsg) console.error("Chat stream error:", errorMsg)
+			} else if (assistantContent) {
+				const displayContent = await assistantContentFromText(assistantContent)
+				const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
+				messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id }
+			} else {
+				// Empty stream; drop the placeholder.
+				messages = messages.slice(0, assistantIdx)
 			}
 		} catch (err: any) {
 			if (err.name !== "AbortError" && sessionId === activeId) {
@@ -264,19 +304,20 @@
 
 	async function assistantContentFromText(text: string): Promise<MessageContent> {
 		const regex = /!\[([^\]]*)\]\((\/api\/assets\/([^) \t\n]+))\)/g
+		const matches = Array.from(text.matchAll(regex))
+		const images = await Promise.all(
+			matches.map((m) => imagePartFromAssetMarkdown(m[3], m[2], m[1])),
+		)
 		const parts: MessageContent["parts"] = []
 		let cursor = 0
-
-		for (const match of text.matchAll(regex)) {
+		for (let i = 0; i < matches.length; i++) {
+			const match = matches[i]
 			const index = match.index ?? 0
 			const before = text.slice(cursor, index)
 			if (before) parts.push({ type: "text", text: before })
-
-			const image = await imagePartFromAssetMarkdown(match[3], match[2], match[1])
-			parts.push(image ?? { type: "text", text: match[0] })
+			parts.push(images[i] ?? { type: "text", text: match[0] })
 			cursor = index + match[0].length
 		}
-
 		const tail = text.slice(cursor)
 		if (tail) parts.push({ type: "text", text: tail })
 		return parts.length > 0 ? { version: 1, parts } : textContent(text)
@@ -343,6 +384,8 @@
 		if (editingIdx === null || sessionId === null || streaming) return
 		const idx = editingIdx
 		const text = editContent.trim()
+		// Capture images BEFORE awaiting truncateAt — that call replaces the
+		// `messages` array, so messages[idx] would point at a different row.
 		const images = messages[idx].content.parts.filter((p): p is ImagePart => p.type === "image")
 		if (!text && images.length === 0) return
 
@@ -401,7 +444,7 @@
 		{#if messages.length === 0}
 			<p class="empty">No messages yet.</p>
 		{:else}
-			{#each messages as msg, i}
+			{#each messages as msg, i (msg.id ?? `placeholder-${i}`)}
 				<div class="message {msg.role}" class:editable={msg.role === "user" && !streaming && editingIdx === null}>
 					{#if msg.role === "user" && editingIdx === i}
 						<div class="edit-area">
@@ -461,11 +504,11 @@
 						</div>
 						{#if msg.role === "assistant" && msg.id !== undefined && i !== streamingIdx}
 							<div class="reactions">
-								{#each [['heart', '❤️'], ['thumbs_up', '👍'], ['thumbs_down', '👎']] as [type, emoji]}
+								{#each REACTION_TYPES as [type, emoji]}
 									<button
 										class="reaction-btn"
 										class:active={reactions[msg.id] === type}
-										onclick={() => react(msg.id!, type as ReactionType)}
+										onclick={() => react(msg.id!, type)}
 										title={type.replace('_', ' ')}
 									>{emoji}</button>
 								{/each}

@@ -24,17 +24,24 @@
 	let models = $state<string[]>([])
 	let workflows = $state<Workflow[]>([])
 	let agents = $state<AgentConfig[]>([])
-	let lastDataVersion = $state("")
+	// Reference equality on the prop tuple — when SvelteKit re-runs `load()`
+	// it returns fresh arrays/objects, so simple identity checks catch real
+	// updates without the cost (or hash collisions) of stringifying everything.
+	let lastSeen = $state<{
+		settings: typeof data.settings | null
+		models: typeof data.models | null
+		workflows: typeof data.workflows | null
+		agents: typeof data.agents | null
+	}>({ settings: null, models: null, workflows: null, agents: null })
 
 	$effect(() => {
-		const version = JSON.stringify({
-			settings: data.settings,
-			models: data.models,
-			workflows: data.workflows.map((w) => `${w.id}:${w.name}:${JSON.stringify(w.steps).length}`),
-			agents: data.agents,
-		})
-		if (version === lastDataVersion) return
-		lastDataVersion = version
+		if (
+			data.settings === lastSeen.settings &&
+			data.models === lastSeen.models &&
+			data.workflows === lastSeen.workflows &&
+			data.agents === lastSeen.agents
+		) return
+		lastSeen = { settings: data.settings, models: data.models, workflows: data.workflows, agents: data.agents }
 		settings = { ...data.settings }
 		models = [...data.models]
 		workflows = [...data.workflows]
