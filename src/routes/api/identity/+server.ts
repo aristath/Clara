@@ -1,0 +1,17 @@
+import { json, error, type RequestEvent } from "@sveltejs/kit"
+import { loadIdentity, saveIdentity, type Identity } from "$lib/server/identity"
+
+export async function GET() {
+	const identity = await loadIdentity()
+	return json(identity)
+}
+
+export async function PUT({ request }: RequestEvent) {
+	const body = await request.json()
+	if (typeof body?.soul !== "string" || typeof body?.user !== "string") {
+		error(400, "soul and user must be strings")
+	}
+	const identity: Identity = { soul: body.soul, user: body.user }
+	await saveIdentity(identity)
+	return json({ ok: true })
+}

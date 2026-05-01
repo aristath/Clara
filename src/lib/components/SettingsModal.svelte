@@ -21,6 +21,8 @@
 	let workspace = $state("")
 	let mcpServers = $state<MCPServerConfig[]>([])
 	let postRunHook = $state<{ workflowId: string } | undefined>(undefined)
+	let soul = $state("")
+	let user = $state("")
 	let saving = $state(false)
 	let error = $state("")
 
@@ -44,8 +46,23 @@
 			newCommand = ""
 			newArgs = ""
 			newEnv = ""
+			soul = ""
+			user = ""
+			void loadIdentity()
 		}
 	})
+
+	async function loadIdentity() {
+		try {
+			const res = await fetch("/api/identity")
+			if (!res.ok) return
+			const data = await res.json()
+			soul = data.soul ?? ""
+			user = data.user ?? ""
+		} catch {
+			// soft-fail: leaves textareas empty
+		}
+	}
 
 	function addServer() {
 		if (!newName.trim() || !newCommand.trim()) return
@@ -80,12 +97,20 @@
 		try {
 			const body: Settings = { llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace, mcpServers }
 			if (postRunHook) body.postRunHook = postRunHook
-			const res = await fetch("/api/settings", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(body),
-			})
-			if (!res.ok) throw new Error(await res.text())
+			const [settingsRes, identityRes] = await Promise.all([
+				fetch("/api/settings", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(body),
+				}),
+				fetch("/api/identity", {
+					method: "PUT",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ soul, user }),
+				}),
+			])
+			if (!settingsRes.ok) throw new Error(await settingsRes.text())
+			if (!identityRes.ok) throw new Error(await identityRes.text())
 			onsave(body)
 			open = false
 		} catch (err: any) {
@@ -132,6 +157,18 @@
 				<label>
 					<span>Workspace — path the LLM treats as @/ (defaults to ~/.assistant)</span>
 					<input bind:value={workspace} type="text" placeholder="~/.assistant" />
+				</label>
+			</section>
+
+			<section>
+				<h3>Identity</h3>
+				<label>
+					<span>SOUL.md — agent identity (system message)</span>
+					<textarea bind:value={soul} rows="6" placeholder="You are a helpful, terse assistant. You like elegant code…"></textarea>
+				</label>
+				<label>
+					<span>USER.md — about the user (system message)</span>
+					<textarea bind:value={user} rows="6" placeholder="The user's name is …, they work as …, they prefer …"></textarea>
 				</label>
 			</section>
 
