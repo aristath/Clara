@@ -45,10 +45,10 @@ describe('WorkflowBuilder — until step UI', () => {
 		await tick();
 
 		// Click the row containing the until step's id
-		const idCell = container.querySelector('.row.step .cell-id') as HTMLElement;
-		expect(idCell).toBeTruthy();
-		expect(idCell.textContent).toContain('review-loop');
-		await fireEvent.click(idCell);
+		const stepRow = container.querySelector('.row.step') as HTMLElement;
+		expect(stepRow).toBeTruthy();
+		expect(stepRow.textContent).toContain('review-loop');
+		await fireEvent.click(stepRow);
 		await tick();
 
 		expect(container.textContent).toContain('[until]');

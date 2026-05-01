@@ -8,7 +8,8 @@ import type { FlowStep } from '$lib/types/workflow'
  * `prefix` is the box-drawing connector string that goes in front of the
  * step's id to render the tree shape. Top-level rows have an empty prefix;
  * nested rows use ` `, `│   `, `├─ `, `└─ ` pieces composed from ancestor
- * "is-last" flags so the tree aligns naturally in a monospace span.
+ * "is-last" flags. Multiple consecutive spaces collapse to one in the DOM
+ * without `white-space: pre`, which is the tight indent we want.
  */
 export type WorkflowRow =
 	| { kind: 'step';   depth: number; prefix: string; step: FlowStep }
