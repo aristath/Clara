@@ -29,10 +29,12 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	// Always return a body that closes immediately so the streaming loop exits
-	fetchMock = vi.fn(async () => {
-		const res = new Response('hi');
-		return res;
+	// Default mock: reactions endpoint returns empty JSON; everything else
+	// returns a tiny streaming body so the chat loop exits immediately.
+	fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+		const url = String(input);
+		if (url.endsWith('/reactions')) return new Response('{}');
+		return new Response('hi');
 	});
 	vi.stubGlobal('fetch', fetchMock);
 });
@@ -56,7 +58,9 @@ describe('Chat — history sending', () => {
 		await tick();
 
 		expect(fetchMock).toHaveBeenCalled();
-		const [, init] = fetchMock.mock.calls[0];
+		const chatCall = fetchMock.mock.calls.find(([url]) => String(url) === '/api/chat');
+		expect(chatCall).toBeDefined();
+		const [, init] = chatCall!;
 		const body = JSON.parse(init.body as string);
 		// History contains the user's just-sent message (assistant placeholder is sliced off).
 		expect(Array.isArray(body.messages)).toBe(true);
@@ -70,6 +74,7 @@ describe('Chat — history sending', () => {
 	it('converts assistant asset markdown into image parts before persisting', async () => {
 		fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
 			const url = String(input);
+			if (url.endsWith('/reactions')) return new Response('{}');
 			if (url === '/api/assets/asset-2?meta=1') {
 				return new Response(JSON.stringify({
 					id: 'asset-2',

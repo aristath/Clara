@@ -4,6 +4,7 @@
 	import { sessionStore, type SessionRow } from "$lib/store/session"
 	import { parseSegments, type Segment } from "$lib/think-segments"
 	import {
+		contentText,
 		normalizeContent,
 		textContent,
 		type Asset,
@@ -56,6 +57,8 @@
 	let input = $state("")
 	let streaming = $state(false)
 	let streamingIdx = $state(-1)
+	let editingIdx = $state<number | null>(null)
+	let editContent = $state("")
 	let pendingImages: ImagePart[] = $state([])
 	let uploading = $state(false)
 	let uploadError = $state("")
@@ -301,6 +304,57 @@
 		}
 	}
 
+	function startEdit(idx: number) {
+		if (streaming) return
+		editingIdx = idx
+		editContent = contentText(messages[idx].content)
+	}
+
+	function cancelEdit() {
+		editingIdx = null
+		editContent = ""
+	}
+
+	async function truncateAt(idx: number): Promise<boolean> {
+		if (sessionId === null) return false
+		const truncated = messages.slice(0, idx)
+		await sessionStore.replaceMessages(
+			sessionId,
+			truncated.map((m) => ({ role: m.role, content: m.content })),
+		)
+		// replaceMessages does DELETE+INSERT, so IDs change. Reload so message
+		// IDs and reactions stay consistent with the DB.
+		const [loaded, reactionMap] = await Promise.all([
+			sessionStore.loadMessages(sessionId),
+			fetch(`/api/sessions/${sessionId}/reactions`).then((r) => r.ok ? r.json() : {}),
+		])
+		messages = loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
+		reactions = reactionMap
+		return true
+	}
+
+	async function revertHere(idx: number) {
+		if (streaming) return
+		await truncateAt(idx)
+		cancelEdit()
+	}
+
+	async function saveEdit() {
+		if (editingIdx === null || sessionId === null || streaming) return
+		const idx = editingIdx
+		const text = editContent.trim()
+		const images = messages[idx].content.parts.filter((p): p is ImagePart => p.type === "image")
+		if (!text && images.length === 0) return
+
+		const ok = await truncateAt(idx)
+		if (!ok) return
+
+		cancelEdit()
+		input = text
+		pendingImages = images
+		await send()
+	}
+
 	async function react(messageId: number, type: ReactionType) {
 		const current = reactions[messageId]
 		if (current === type) {
@@ -348,39 +402,75 @@
 			<p class="empty">No messages yet.</p>
 		{:else}
 			{#each messages as msg, i}
-				<div class="message {msg.role}">
-					<div class="content">
-						{#each msg.content.parts as part}
-							{#if part.type === "text"}
-								{#each getCachedSegments(part.text, i === streamingIdx) as seg}
-									{#if seg.type === "think"}
-										<details open={streaming && i === streamingIdx}>
-											<summary>Thinking</summary>
-											<div class="think">{@html renderMarkdown(seg.text)}</div>
-										</details>
-									{:else}
-										<div class={seg.type}>{@html renderMarkdown(seg.text)}</div>
-									{/if}
-								{/each}
-							{:else}
-								<figure class="image-part">
-									<img src={part.url ?? `/api/assets/${part.assetId}`} alt={part.alt ?? part.filename} />
-									<figcaption>{part.filename}</figcaption>
-								</figure>
-							{/if}
-						{/each}
-					</div>
-					{#if msg.role === "assistant" && msg.id !== undefined && i !== streamingIdx}
-						<div class="reactions">
-							{#each [['heart', '❤️'], ['thumbs_up', '👍'], ['thumbs_down', '👎']] as [type, emoji]}
-								<button
-									class="reaction-btn"
-									class:active={reactions[msg.id] === type}
-									onclick={() => react(msg.id!, type as ReactionType)}
-									title={type.replace('_', ' ')}
-								>{emoji}</button>
+				<div class="message {msg.role}" class:editable={msg.role === "user" && !streaming && editingIdx === null}>
+					{#if msg.role === "user" && editingIdx === i}
+						<div class="edit-area">
+							<textarea
+								class="edit-textarea"
+								bind:value={editContent}
+								onkeydown={(e) => {
+									if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit() }
+									if (e.key === "Escape") cancelEdit()
+								}}
+							></textarea>
+							{#each msg.content.parts as part}
+								{#if part.type === "image"}
+									<figure class="image-part">
+										<img src={part.url ?? `/api/assets/${part.assetId}`} alt={part.alt ?? part.filename} />
+										<figcaption>{part.filename}</figcaption>
+									</figure>
+								{/if}
+							{/each}
+							<div class="edit-actions">
+								<button class="edit-btn primary" onclick={saveEdit}>Resend</button>
+								<button class="edit-btn" onclick={() => revertHere(i)}>Revert</button>
+								<button class="edit-btn" onclick={cancelEdit}>Cancel</button>
+							</div>
+						</div>
+					{:else}
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<!-- svelte-ignore a11y_click_events_have_key_events -->
+						<div
+							class="content"
+							onclick={msg.role === "user" && !streaming && editingIdx === null ? () => startEdit(i) : undefined}
+							role={msg.role === "user" ? "button" : undefined}
+							tabindex={msg.role === "user" ? 0 : undefined}
+							onkeydown={msg.role === "user" ? (e) => { if (e.key === "Enter") startEdit(i) } : undefined}
+						>
+							{#each msg.content.parts as part}
+								{#if part.type === "text"}
+									{#each getCachedSegments(part.text, i === streamingIdx) as seg}
+										{#if seg.type === "think"}
+											<details open={streaming && i === streamingIdx}>
+												<summary>Thinking</summary>
+												<div class="think">{@html renderMarkdown(seg.text)}</div>
+											</details>
+										{:else if seg.type === "tool"}
+											<div class="tool">calling tools: {seg.text}</div>
+										{:else}
+											<div class={seg.type}>{@html renderMarkdown(seg.text)}</div>
+										{/if}
+									{/each}
+								{:else}
+									<figure class="image-part">
+										<img src={part.url ?? `/api/assets/${part.assetId}`} alt={part.alt ?? part.filename} />
+										<figcaption>{part.filename}</figcaption>
+									</figure>
+								{/if}
 							{/each}
 						</div>
+						{#if msg.role === "assistant" && msg.id !== undefined && i !== streamingIdx}
+							<div class="reactions">
+								{#each [['heart', '❤️'], ['thumbs_up', '👍'], ['thumbs_down', '👎']] as [type, emoji]}
+									<button
+										class="reaction-btn"
+										class:active={reactions[msg.id] === type}
+										onclick={() => react(msg.id!, type as ReactionType)}
+										title={type.replace('_', ' ')}
+									>{emoji}</button>
+								{/each}
+							</div>
+						{/if}
 					{/if}
 				</div>
 			{/each}
@@ -509,6 +599,68 @@
 		border-left: 3px solid #ffb000;
 		padding-left: 0.5rem;
 	}
+
+	.message.editable .content {
+		cursor: pointer;
+		transition: background 0.1s;
+		border-radius: 3px;
+		margin-left: -0.25rem;
+		padding: 0 0.25rem;
+	}
+
+	.message.editable .content:hover {
+		background: var(--surface);
+	}
+
+	.edit-area {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	.edit-textarea {
+		width: 100%;
+		min-height: 3rem;
+		background: var(--bg);
+		border: 1px solid var(--primary);
+		color: var(--text);
+		padding: 0.5rem 0.6rem;
+		border-radius: 4px;
+		font-family: inherit;
+		font-size: 1rem;
+		line-height: 1.5;
+		resize: vertical;
+	}
+
+	.edit-textarea:focus {
+		outline: 1px solid var(--primary);
+	}
+
+	.edit-actions {
+		display: flex;
+		gap: 0.5rem;
+	}
+
+	.edit-btn {
+		padding: 0.3rem 0.75rem;
+		font-size: 0.85rem;
+		background: var(--surface);
+		color: var(--text);
+		border: 1px solid var(--border);
+		border-radius: 3px;
+		cursor: pointer;
+		align-self: auto;
+	}
+
+	.edit-btn:hover {
+		border-color: var(--muted);
+	}
+
+	.edit-btn.primary {
+		background: var(--primary);
+		color: #000;
+		border-color: var(--primary);
+	}
 	details {
 		margin: 0.5rem 0;
 	}
@@ -525,6 +677,7 @@
 	}
 
 	.content .think { color: var(--muted); margin-bottom: 0.5rem; font-size: 0.85rem; }
+	.content .tool  { color: var(--muted); margin: 0.25rem 0; font-size: 0.85rem; font-style: italic; }
 	.content .text  { color: var(--text); }
 
 	.image-part {
