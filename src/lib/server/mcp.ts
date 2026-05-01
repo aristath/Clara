@@ -4,6 +4,7 @@ import type { MCPServerConfig } from "./settings"
 import type OpenAI from "openai"
 
 export type { MCPServerConfig }
+const MCP_TOOL_TIMEOUT_MS = 60_000
 
 export interface MCPClientHandle {
 	name: string
@@ -82,7 +83,11 @@ export async function callMCPTool(
 	for (const handle of handles) {
 		const tool = handle.tools.find((t) => t.name === toolName)
 		if (!tool) continue
-		const result = await handle.client.callTool({ name: toolName, arguments: args })
+		const result = await withTimeout(
+			handle.client.callTool({ name: toolName, arguments: args }),
+			MCP_TOOL_TIMEOUT_MS,
+			`MCP tool "${toolName}" timed out after ${MCP_TOOL_TIMEOUT_MS / 1000}s`,
+		)
 		const content = Array.isArray(result.content) ? result.content as Array<{ type: string; text?: string }> : []
 		const text = content
 			.filter((c) => c.type === "text" && c.text)
@@ -92,4 +97,16 @@ export async function callMCPTool(
 		return text
 	}
 	return `Tool "${toolName}" not found in any connected MCP server`
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+	let timeout: ReturnType<typeof setTimeout> | undefined
+	const timeoutPromise = new Promise<never>((_, reject) => {
+		timeout = setTimeout(() => reject(new Error(message)), ms)
+	})
+	try {
+		return await Promise.race([promise, timeoutPromise])
+	} finally {
+		if (timeout) clearTimeout(timeout)
+	}
 }
