@@ -83,10 +83,11 @@ describe('validateFlowStep — retrospective field', () => {
 	});
 
 	it('preserves retrospective on nested steps inside a loop body', () => {
-		const wf = validateWorkflow(
-			baseWorkflow([
-				{
-					type: 'loop',
+			const wf = validateWorkflow(
+				baseWorkflow([
+					{ type: 'prompt', id: 'a', label: 'A', config: { prompt: '[]' } },
+					{
+						type: 'loop',
 					id: 'lp',
 					label: 'L',
 					config: { stepId: 'a', parseAs: 'json-array' },
@@ -94,9 +95,9 @@ describe('validateFlowStep — retrospective field', () => {
 						{ type: 'prompt', id: 'inner', label: 'In', retrospective: true, config: { prompt: 'p' } },
 					],
 				},
-			]),
-		);
-		const loop = wf.steps[0] as { type: 'loop'; body: { retrospective?: boolean }[] };
-		expect(loop.body[0].retrospective).toBe(true);
-	});
+				]),
+			);
+			const loop = wf.steps[1] as { type: 'loop'; body: { retrospective?: boolean }[] };
+			expect(loop.body[0].retrospective).toBe(true);
+		});
 });
