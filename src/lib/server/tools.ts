@@ -1,6 +1,6 @@
-import { mkdtemp, readFile, rm, writeFile, readdir } from "node:fs/promises"
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile, readdir } from "node:fs/promises"
 import { exec } from "node:child_process"
-import { tmpdir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import type OpenAI from "openai"
@@ -9,6 +9,7 @@ import { saveAssetBuffer } from "./assets"
 
 const execAsync = promisify(exec)
 const FETCH_URL_TIMEOUT_MS = 15_000
+const RESEARCH_NOTES_PATH = join(homedir(), ".assistant", "research-notes.jsonl")
 
 // node's exec rejects on non-zero exit but the stdout/stderr it captured is
 // attached to the error — that's exactly what the LLM needs to debug. This
@@ -268,7 +269,68 @@ const tools: BuiltinTool[] = [
 					clearTimeout(timeout)
 				}
 			},
+	},
+
+	{
+		name: "save_research_note",
+		definition: {
+			type: "function",
+			function: {
+				name: "save_research_note",
+				description: "Persist a research note with citations. Use this after research so findings have source URLs, titles, dates, snippets, and confidence attached.",
+				parameters: {
+					type: "object",
+					properties: {
+						topic: { type: "string", description: "Short topic or entity name." },
+						summary: { type: "string", description: "Factual summary of the finding." },
+						confidence: { type: "string", enum: ["low", "medium", "high"], description: "Confidence in the finding." },
+						sources: {
+							type: "array",
+							items: {
+								type: "object",
+								properties: {
+									url: { type: "string" },
+									title: { type: "string" },
+									date: { type: "string" },
+									snippet: { type: "string" },
+								},
+								required: ["url"],
+							},
+						},
+					},
+					required: ["topic", "summary", "sources"],
+				},
+			},
 		},
+		execute: async ({ topic, summary, confidence, sources }) => {
+			const sourceList = Array.isArray(sources)
+				? sources.filter((source) => source && typeof source === "object").map((source) => {
+					const raw = source as Record<string, unknown>
+					return {
+						url: String(raw.url ?? ""),
+						title: raw.title ? String(raw.title) : undefined,
+						date: raw.date ? String(raw.date) : undefined,
+						snippet: raw.snippet ? String(raw.snippet) : undefined,
+					}
+				}).filter((source) => source.url)
+				: []
+			if (sourceList.length === 0) throw new Error("save_research_note requires at least one source URL")
+			const note = {
+				createdAt: new Date().toISOString(),
+				topic: String(topic ?? "").trim(),
+				summary: String(summary ?? "").trim(),
+				confidence: ["low", "medium", "high"].includes(String(confidence)) ? String(confidence) : "medium",
+				sources: sourceList,
+			}
+			await mkdir(join(homedir(), ".assistant"), { recursive: true })
+			await appendFile(RESEARCH_NOTES_PATH, `${JSON.stringify(note)}\n`, "utf-8")
+			return {
+				ok: true,
+				text: `Saved research note for ${note.topic || "untitled topic"} with ${sourceList.length} source${sourceList.length === 1 ? "" : "s"}.`,
+				data: { path: RESEARCH_NOTES_PATH, topic: note.topic, sources: sourceList.length },
+			}
+		},
+	},
 
 	{
 		name: "edit_image",
