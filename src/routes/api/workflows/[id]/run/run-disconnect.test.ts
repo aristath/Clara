@@ -4,12 +4,13 @@ import type { ExecutionEvent } from '$lib/server/executor';
 const emitToRunMock = vi.hoisted(() => vi.fn());
 const finishRunMock = vi.hoisted(() => vi.fn());
 const executeWorkflowMock = vi.hoisted(() => vi.fn());
+const getRunMock = vi.hoisted(() => vi.fn(() => undefined));
 
 vi.mock('$lib/server/run-registry', () => ({
 	startRun: vi.fn(),
 	emitToRun: emitToRunMock,
 	finishRun: finishRunMock,
-	getRun: vi.fn(() => undefined),
+	getRun: getRunMock,
 	abortRun: vi.fn(),
 }));
 
@@ -33,7 +34,7 @@ vi.mock('$lib/server/run-log', () => ({
 	startRunLog: vi.fn(),
 }));
 
-const { _pumpRun } = await import('./+server');
+const { GET, _pumpRun } = await import('./+server');
 
 const settings = {
 	llmBaseUrl: '',
@@ -49,6 +50,8 @@ beforeEach(() => {
 	emitToRunMock.mockReset();
 	finishRunMock.mockReset();
 	executeWorkflowMock.mockReset();
+	getRunMock.mockReset();
+	getRunMock.mockReturnValue(undefined);
 });
 
 async function* threeEvents(): AsyncGenerator<ExecutionEvent> {
@@ -118,5 +121,17 @@ describe('_pumpRun', () => {
 		expect(status).toBe('error');
 		expect(finishRunMock).toHaveBeenCalledWith('w', 'error');
 		expect(logger.finish).toHaveBeenCalledWith('error');
+	});
+});
+
+describe('GET', () => {
+	it('returns no content, not an error, when there is no active or recent run', async () => {
+		const res = await GET({
+			params: { id: 'idle-workflow' },
+		} as any);
+
+		expect(res.status).toBe(204);
+		expect(res.body).toBeNull();
+		expect(getRunMock).toHaveBeenCalledWith('idle-workflow');
 	});
 });

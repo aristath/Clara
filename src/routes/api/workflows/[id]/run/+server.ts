@@ -100,7 +100,7 @@ export async function DELETE({ params }: RequestEvent) {
 export async function GET({ params }: RequestEvent) {
 	const id = params.id!
 	const entry = getRun(id)
-	if (!entry) return new Response(null, { status: 404 })
+	if (!entry) return new Response(null, { status: 204 })
 
 	const encoder = new TextEncoder()
 	let listener: ((line: string) => void) | null = null
