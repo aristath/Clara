@@ -107,7 +107,7 @@ function createSessionStore() {
     return res.json()
   }
 
-  async function appendMessage(id: string, role: string, content: MessageContent | string) {
+  async function appendMessage(id: string, role: string, content: MessageContent | string): Promise<{ id: number; created_at: number } | null> {
     const res = await fetch(`/api/sessions/${id}/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -115,7 +115,9 @@ function createSessionStore() {
     })
     if (!res.ok) {
       console.error(`Failed to persist ${role} message for session ${id}:`, await res.text())
+      return null
     }
+    return res.json()
   }
 
   async function replaceMessages(id: string, msgs: { role: string; content: MessageContent | string }[]) {

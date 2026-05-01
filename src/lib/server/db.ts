@@ -43,6 +43,14 @@ function buildHandle(db: DatabaseType) {
 	    created_at  INTEGER NOT NULL
 	  )
 	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS reactions (
+	    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+	    type        TEXT NOT NULL CHECK(type IN ('heart', 'thumbs_up', 'thumbs_down')),
+	    created_at  INTEGER NOT NULL,
+	    processed   INTEGER NOT NULL DEFAULT 0
+	  )
+	`)
 
 	return {
 		insertSession: db.prepare(
@@ -69,6 +77,18 @@ function buildHandle(db: DatabaseType) {
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		),
 		getAsset: db.prepare(`SELECT * FROM assets WHERE id = ?`),
+		upsertReaction: db.prepare(
+			`INSERT INTO reactions (message_id, type, created_at, processed)
+			 VALUES (?, ?, ?, 0)
+			 ON CONFLICT(message_id) DO UPDATE SET type = excluded.type, created_at = excluded.created_at, processed = 0`
+		),
+		deleteReaction: db.prepare(`DELETE FROM reactions WHERE message_id = ?`),
+		getReaction: db.prepare(`SELECT * FROM reactions WHERE message_id = ?`),
+		getSessionReactions: db.prepare(`
+		  SELECT r.message_id, r.type FROM reactions r
+		  JOIN messages m ON m.id = r.message_id
+		  WHERE m.session_id = ?
+		`),
 	}
 }
 
