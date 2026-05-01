@@ -25,4 +25,8 @@ describe('repairJson', () => {
 			/Step produced no output/,
 		);
 	});
+
+	it('throws "Step produced no output" for an unterminated think block', () => {
+		expect(() => repairJson('<think>just thoughts')).toThrow(/Step produced no output/);
+	});
 });
