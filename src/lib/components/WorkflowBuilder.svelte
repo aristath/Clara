@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte'
 	import { buildRows, type WorkflowRow } from '$lib/workflow-layout'
 	import { renameStepId } from '$lib/workflow-rename'
+	import { normalizeRunMode, type RunMode } from '$lib/run-mode'
 	import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, UntilStepConfig, MagiStepConfig, ShellStepConfig } from '$lib/types/workflow'
 	import type { ExecutionEvent } from '$lib/server/executor'
 	import { magiStore } from '$lib/store/magi'
@@ -386,6 +387,16 @@
 	let liveOutput = $state('')
 	let liveEl     = $state<HTMLElement | null>(null)
 	let validationMessage = $state('')
+	const RUN_MODE_KEY = 'assistant.workflowRunMode'
+	let runMode = $state<RunMode>(
+		typeof localStorage !== 'undefined'
+			? normalizeRunMode(localStorage.getItem(RUN_MODE_KEY))
+			: 'balanced',
+	)
+
+	$effect(() => {
+		if (typeof localStorage !== 'undefined') localStorage.setItem(RUN_MODE_KEY, runMode)
+	})
 
 	async function stop() {
 		await fetch(`/api/workflows/${workflow.id}/run`, { method: 'DELETE' })
@@ -415,7 +426,11 @@
 		runStatus = 'running'; runError = ''; runLog = []; liveOutput = ''
 		execState = new Map()
 		try {
-			const res = await fetch(`/api/workflows/${workflow.id}/run`, { method: 'POST' })
+			const res = await fetch(`/api/workflows/${workflow.id}/run`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ mode: runMode }),
+			})
 			if (!res.ok) throw new Error(await res.text())
 			if (!res.body) throw new Error('Empty response')
 			const reader = res.body.getReader()
@@ -510,6 +525,14 @@
 				{#if runStatus === 'running'}
 					<button class="danger" onclick={stop}>■ stop</button>
 				{:else}
+					<label class="run-mode">
+						<span>mode</span>
+						<select bind:value={runMode}>
+							<option value="fast">fast</option>
+							<option value="balanced">balanced</option>
+							<option value="deep">deep</option>
+						</select>
+					</label>
 					<button onclick={validateSavedWorkflow}>check</button>
 					<button class="accent" onclick={run}>▶ run</button>
 				{/if}
@@ -898,7 +921,24 @@
 		padding: 0 0.2rem;
 	}
 
-	.header-actions { display: flex; gap: 0.35rem; flex-shrink: 0; }
+	.header-actions { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
+
+	.run-mode {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		color: #1a8a1a;
+		font-size: 0.8rem;
+	}
+
+	.run-mode span {
+		text-transform: uppercase;
+	}
+
+	.run-mode select {
+		font-size: 0.85rem;
+		padding: 0.15rem 0.3rem;
+	}
 
 	/* ── Toolbar ── */
 	.toolbar {

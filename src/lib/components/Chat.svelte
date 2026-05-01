@@ -2,6 +2,7 @@
 	import { tick } from "svelte"
 	import { marked } from "marked"
 	import { sessionStore, type SessionRow } from "$lib/store/session"
+	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import { parseSegments, type Segment } from "$lib/think-segments"
 	import {
 		contentText,
@@ -82,15 +83,22 @@
 	let currentRunId: string | null = null
 
 	const TEMPERATURE_KEY = "assistant.chatTemperature"
+	const RUN_MODE_KEY = "assistant.chatRunMode"
 	const DEFAULT_TEMPERATURE = 0.7
 	let temperature = $state(
 		typeof localStorage !== "undefined" && localStorage.getItem(TEMPERATURE_KEY) !== null
 			? Number(localStorage.getItem(TEMPERATURE_KEY))
 			: DEFAULT_TEMPERATURE,
 	)
+	let runMode = $state<RunMode>(
+		typeof localStorage !== "undefined"
+			? normalizeRunMode(localStorage.getItem(RUN_MODE_KEY))
+			: "balanced",
+	)
 	$effect(() => {
 		if (typeof localStorage !== "undefined") {
 			localStorage.setItem(TEMPERATURE_KEY, String(temperature))
+			localStorage.setItem(RUN_MODE_KEY, runMode)
 		}
 	})
 
@@ -180,6 +188,7 @@
 					messages: messages.slice(0, -1),
 					sessionId,
 					temperature,
+					mode: runMode,
 					...(agentId ? { agentId } : {}),
 				}),
 				signal: abortController.signal,
@@ -513,6 +522,14 @@
 
 <div class="chat">
 	<div class="toolbar">
+		<label class="mode">
+			<span class="mode-label">mode</span>
+			<select bind:value={runMode}>
+				<option value="fast">fast</option>
+				<option value="balanced">balanced</option>
+				<option value="deep">deep</option>
+			</select>
+		</label>
 		<label class="temp">
 			<span class="temp-label">temp</span>
 			<input
@@ -684,6 +701,24 @@
 		flex: 1;
 	}
 
+	.mode {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-size: 0.8rem;
+		color: var(--muted);
+	}
+
+	.mode select {
+		background: var(--bg);
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		color: var(--text);
+		font: inherit;
+		padding: 0.25rem 0.45rem;
+	}
+
+	.mode-label,
 	.temp-label {
 		text-transform: uppercase;
 		letter-spacing: 0.08em;

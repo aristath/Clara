@@ -7,6 +7,7 @@ import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/ru
 import { startRunLog } from "$lib/server/run-log"
 import { appendRunEvent, createRunRecord, finishRunRecord } from "$lib/server/run-history"
 import { fireHook } from "$lib/server/post-run-hook"
+import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 import type { RunLogger } from "$lib/server/run-log"
 import type { Workflow } from "$lib/types/workflow"
 
@@ -30,6 +31,7 @@ export async function _pumpRun(
 	entry: { abort: AbortController },
 	logger: RunLogger,
 	write: (line: string) => void,
+	runMode: RunMode = "balanced",
 	historyId?: string,
 ): Promise<"done" | "error" | "cancelled"> {
 	let status: "done" | "error" | "cancelled" = "done"
@@ -39,7 +41,7 @@ export async function _pumpRun(
 		try { write(line) } catch { writeFailed = true }
 	}
 	try {
-		for await (const event of executeWorkflow(workflow, settings, entry.abort.signal, logger)) {
+		for await (const event of executeWorkflow(workflow, settings, entry.abort.signal, logger, undefined, runMode)) {
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToRun(id, event)
 			if (historyId) appendRunEvent(historyId, event.type, event)
@@ -63,12 +65,15 @@ export async function _pumpRun(
 
 // POST — start a new run; streams events to the initiating client and
 // pushes them into the registry so reconnecting clients can replay.
-export async function POST({ params }: RequestEvent) {
+export async function POST({ params, request }: RequestEvent) {
 	await ensureWorkflowSchedulerStarted()
 	const id = params.id!
 	const [workflow, settings] = await Promise.all([getWorkflow(id), loadSettings()])
 	if (!workflow) error(404, "Not found")
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
+	let body: { mode?: unknown } = {}
+	try { body = await request.json() } catch {}
+	const runMode = normalizeRunMode(body.mode)
 
 	const existing = getRun(id)
 	if (existing?.status === "running") error(409, "Already running")
@@ -82,7 +87,7 @@ export async function POST({ params }: RequestEvent) {
 			const entry = startRun(id)
 			const logger = startRunLog(id, workflow!.name)
 			const write = (line: string) => controller.enqueue(encoder.encode(line))
-			await _pumpRun(id, workflow!, settings, entry, logger, write, historyId)
+			await _pumpRun(id, workflow!, settings, entry, logger, write, runMode, historyId)
 			try { controller.close() } catch { /* already closed */ }
 			const hookId = settings.postRunHook?.workflowId
 			if (hookId && hookId !== id) {
