@@ -1,21 +1,7 @@
 <script lang="ts">
 	import { sessionStore, type SessionRow } from '$lib/store/session'
-	import type { AgentConfig } from '$lib/server/agents'
-
-	let {
-		agents = [],
-	}: {
-		agents: AgentConfig[]
-	} = $props()
 
 	let { sessions, activeId } = $derived($sessionStore as { sessions: SessionRow[]; activeId: string | null })
-
-	let activeSession = $derived(sessions.find((s: SessionRow) => s.id === activeId) ?? null)
-	let localAgentId = $state<string | null>(null)
-
-	$effect(() => {
-		localAgentId = activeSession?.agent_id ?? null
-	})
 
 	let editingId = $state<string | null>(null)
 	let editName = $state('')
@@ -62,15 +48,6 @@
 			await confirmRename()
 		} else if (e.key === 'Escape') {
 			cancelRename()
-		}
-	}
-
-	async function onAgentChange(e: Event) {
-		const value = (e.target as HTMLSelectElement).value
-		const newAgentId = value || null
-		if (activeId && newAgentId !== localAgentId) {
-			localAgentId = newAgentId
-			await sessionStore.updateAgent(activeId, newAgentId)
 		}
 	}
 </script>
@@ -120,17 +97,6 @@
 		<button class="new-btn" onclick={createSession} disabled={creating} title="New session">
 			{creating ? '…' : '+'}
 		</button>
-	{/if}
-
-	{#if activeSession && agents.length > 0}
-		<div class="agent-select">
-			<select bind:value={localAgentId} onchange={onAgentChange}>
-				<option value="">Default</option>
-				{#each agents as agent}
-					<option value={agent.id}>{agent.name}</option>
-				{/each}
-			</select>
-		</div>
 	{/if}
 </div>
 
@@ -261,27 +227,5 @@
 	.new-btn:disabled {
 		opacity: 0.5;
 		cursor: default;
-	}
-
-	.agent-select {
-		flex-shrink: 0;
-		margin-left: auto;
-		padding-left: 0.5rem;
-	}
-
-	.agent-select select {
-		background: var(--bg);
-		border: 1px solid var(--border);
-		color: var(--text);
-		font-family: inherit;
-		font-size: 0.875rem;
-		padding: 0.2rem 0.3rem;
-		border-radius: 4px;
-		cursor: pointer;
-	}
-
-	.agent-select select:focus {
-		outline: 1px solid var(--primary);
-		border-color: var(--primary);
 	}
 </style>
