@@ -1,6 +1,11 @@
 import { error, json } from "@sveltejs/kit"
 import type { RequestHandler } from "./$types"
-import { saveUploadedAsset, UnsupportedImageFormatError } from "$lib/server/assets"
+import { listAssets, saveUploadedAsset, UnsupportedImageFormatError } from "$lib/server/assets"
+
+export const GET: RequestHandler = async ({ url }) => {
+	const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit") ?? 100) || 100))
+	return json(listAssets(limit))
+}
 
 export const POST: RequestHandler = async ({ request }) => {
 	const form = await request.formData()
