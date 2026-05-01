@@ -136,7 +136,7 @@
 		</main>
 
 		<aside class="right">
-			<SessionBar {agents} />
+			<SessionBar />
 			<Chat />
 		</aside>
 	</div>
