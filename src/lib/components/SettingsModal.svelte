@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte"
 	import type { Settings, MCPServerConfig } from "$lib/server/settings"
 	import { parseArgs } from "$lib/parse-args"
 
@@ -25,6 +26,8 @@
 	let user = $state("")
 	let saving = $state(false)
 	let error = $state("")
+	// Snapshot of values when the modal opens, used to detect unsaved edits.
+	let snapshot = $state("")
 
 	// New-server form state
 	let newName = $state("")
@@ -48,9 +51,24 @@
 			newEnv = ""
 			soul = ""
 			user = ""
-			void loadIdentity()
+			// `untrack` so reading the state vars below doesn't make them deps
+			// of this effect — without it, every assignment above would re-run
+			// the effect and infinite-loop.
+			void loadIdentity().then(() => { snapshot = untrack(currentValues) })
+			snapshot = untrack(currentValues)
 		}
 	})
+
+	function currentValues(): string {
+		return JSON.stringify({
+			llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace,
+			mcpServers, postRunHook, soul, user,
+		})
+	}
+
+	function isDirty(): boolean {
+		return currentValues() !== snapshot
+	}
 
 	async function loadIdentity() {
 		try {
@@ -121,7 +139,9 @@
 	}
 
 	function onbackdrop(e: MouseEvent) {
-		if (e.target === e.currentTarget) open = false
+		if (e.target !== e.currentTarget) return
+		if (isDirty() && !confirm("Discard unsaved settings changes?")) return
+		open = false
 	}
 </script>
 

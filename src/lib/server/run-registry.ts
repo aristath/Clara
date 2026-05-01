@@ -1,5 +1,5 @@
 interface RunEntry {
-	status: 'running' | 'done' | 'error'
+	status: 'running' | 'done' | 'error' | 'cancelled'
 	events: string[]
 	listeners: Set<(line: string) => void>
 	abort: AbortController
@@ -41,7 +41,7 @@ export function emitToRun(id: string, event: object) {
 	for (const fn of entry.listeners) fn(line)
 }
 
-export function finishRun(id: string, status: 'done' | 'error') {
+export function finishRun(id: string, status: 'done' | 'error' | 'cancelled') {
 	const entry = runs.get(id)
 	if (!entry) return
 	entry.status = status

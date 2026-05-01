@@ -32,6 +32,14 @@ async function ensureOverlayDir() {
 	mkdirSync(OVERLAY_DATA_DIR, { recursive: true })
 }
 
+// In-memory cache for parsed workflows. Hot paths (cron ticks, sub-workflow
+// invocations, retrospective firing) hit getWorkflow repeatedly, and each call
+// stat'd both the overlay and core JSON before. Invalidated on save/delete.
+const workflowCache = new Map<string, Workflow | null>()
+function clearWorkflowCache() {
+	workflowCache.clear()
+}
+
 export async function listWorkflows(): Promise<Workflow[]> {
 	const files = await getCachedMergeFileLists(CORE_DATA_DIR, OVERLAY_DATA_DIR, ".json")
 	const settled = await Promise.allSettled(
@@ -49,19 +57,32 @@ export async function listWorkflows(): Promise<Workflow[]> {
 }
 
 export async function getWorkflow(id: string): Promise<Workflow | null> {
+	const cached = workflowCache.get(id)
+	if (cached) return cached
+
 	// Try overlay first (override wins)
 	const overlayPath = join(OVERLAY_DATA_DIR, `${id}.json`)
 	try {
 		const raw = await readFile(overlayPath, "utf-8")
-		return validateWorkflow(JSON.parse(raw))
-	} catch { /* not in overlay */ }
+		const parsed = validateWorkflow(JSON.parse(raw))
+		workflowCache.set(id, parsed)
+		return parsed
+	} catch { /* not in overlay or invalid */ }
 
 	// Fall back to core
 	const corePath = join(CORE_DATA_DIR, `${id}.json`)
 	try {
 		const raw = await readFile(corePath, "utf-8")
-		return validateWorkflow(JSON.parse(raw))
-	} catch {
+		const parsed = validateWorkflow(JSON.parse(raw))
+		workflowCache.set(id, parsed)
+		return parsed
+	} catch (err: any) {
+		// Don't cache negatives — a fix to disk should be picked up on the next
+		// call without forcing a restart. Validation errors are logged so the
+		// user sees them in journalctl.
+		if (err?.code !== "ENOENT") {
+			console.error(`getWorkflow(${id}) failed:`, err?.message ?? err)
+		}
 		return null
 	}
 }
@@ -71,6 +92,7 @@ export async function saveWorkflow(workflow: Workflow): Promise<void> {
 	const normalized = validateWorkflow(workflow)
 	await writeFile(join(OVERLAY_DATA_DIR, `${normalized.id}.json`), JSON.stringify(normalized, null, 2))
 	invalidateFileCache()
+	clearWorkflowCache()
 }
 
 export async function getWorkflowByName(nameOrSlug: string): Promise<Workflow | null> {
@@ -88,4 +110,5 @@ export async function deleteWorkflow(id: string): Promise<void> {
 		if (err.code !== "ENOENT") throw err
 	}
 	invalidateFileCache()
+	clearWorkflowCache()
 }

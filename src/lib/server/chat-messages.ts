@@ -31,19 +31,25 @@ export async function toOpenAIMessage(message: IncomingChatMessage): Promise<Ope
 	const hasImages = content.parts.some((part) => part.type === "image")
 	if (!hasImages) return { role: "user", content: contentText(content) }
 
+	// Resolve image data URLs in parallel — sequential awaits would re-read the
+	// disk one image at a time on every chat turn for messages with N images.
+	const resolved = await Promise.all(content.parts.map(async (part) => {
+		if (part.type === "image") {
+			return { part, dataUrl: await getAssetDataUrl(part.assetId) }
+		}
+		return { part, dataUrl: null }
+	}))
+
 	const parts: OpenAI.Chat.ChatCompletionContentPart[] = []
 	const imageNotes: string[] = []
-	for (const part of content.parts) {
+	for (const { part, dataUrl } of resolved) {
 		if (part.type === "text" && part.text.trim()) {
 			parts.push({ type: "text", text: part.text })
 		}
-		if (part.type === "image") {
+		if (part.type === "image" && dataUrl) {
 			const path = getAssetLocalPath(part.assetId)
 			imageNotes.push(`- ${part.filename}: assetId=${part.assetId}, local_path=${path}, url=${part.url ?? `/api/assets/${part.assetId}`}`)
-			parts.push({
-				type: "image_url",
-				image_url: { url: await getAssetDataUrl(part.assetId) },
-			})
+			parts.push({ type: "image_url", image_url: { url: dataUrl } })
 		}
 	}
 	if (imageNotes.length > 0) {

@@ -14,6 +14,8 @@ import { messageParamText, toOpenAIMessage, type IncomingChatMessage } from "$li
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
+const ERROR_SENTINEL = "__ERROR__:"
+const MAX_TOOL_ITERATIONS = 25
 
 function estimateTokens(messages: OpenAI.Chat.ChatCompletionMessageParam[]): number {
 	let chars = 0
@@ -65,6 +67,7 @@ async function compactConversation(
 
 export async function POST({ request }: RequestEvent) {
 	const { messages, agentId, temperature }: { messages: IncomingChatMessage[]; agentId?: string; temperature?: number } = await request.json()
+	const signal = request.signal
 
 	const settings = expandSettings(await loadSettings())
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
@@ -115,7 +118,13 @@ export async function POST({ request }: RequestEvent) {
 				let lastAssistantContent = ""
 				let lastUsageTokens = 0
 
+				let iterations = 0
 				while (true) {
+					if (signal.aborted) break
+					if (iterations++ >= MAX_TOOL_ITERATIONS) {
+						controller.enqueue(encoder.encode(`\n${ERROR_SENTINEL}tool-call loop exceeded ${MAX_TOOL_ITERATIONS} iterations`))
+						break
+					}
 					const res = await client.chat.completions.create({
 						model: settings.defaultModel,
 						messages: currentMessages,
@@ -123,7 +132,7 @@ export async function POST({ request }: RequestEvent) {
 						stream: true as const,
 						stream_options: { include_usage: true },
 						temperature: effectiveTemperature,
-					})
+					}, { signal })
 
 					let assistantContent = ""
 					let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
@@ -240,7 +249,9 @@ export async function POST({ request }: RequestEvent) {
 					}
 				}
 			} catch (err: any) {
-				controller.enqueue(encoder.encode(`\n\n[error: ${err.message}]`))
+				if (err?.name !== "AbortError") {
+					controller.enqueue(encoder.encode(`\n${ERROR_SENTINEL}${err.message}`))
+				}
 			} finally {
 				controller.close()
 			}

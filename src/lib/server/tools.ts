@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile, readdir } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile, readdir } from "node:fs/promises"
 import { exec } from "node:child_process"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -8,6 +8,28 @@ import type { Skill } from "./skills"
 import { saveAssetBuffer } from "./assets"
 
 const execAsync = promisify(exec)
+
+// node's exec rejects on non-zero exit but the stdout/stderr it captured is
+// attached to the error — that's exactly what the LLM needs to debug. This
+// helper preserves them so callers can surface the program's actual output.
+async function runExec(command: string, opts: { cwd?: string; timeout?: number }): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
+	try {
+		const { stdout, stderr } = await execAsync(command, { ...opts, maxBuffer: 8 * 1024 * 1024 })
+		return { stdout, stderr, exitCode: 0 }
+	} catch (err: any) {
+		const stdout = typeof err?.stdout === "string" ? err.stdout : (err?.stdout?.toString?.() ?? "")
+		const stderr = typeof err?.stderr === "string" ? err.stderr : (err?.stderr?.toString?.() ?? err?.message ?? "")
+		return { stdout, stderr, exitCode: typeof err?.code === "number" ? err.code : null }
+	}
+}
+
+function formatExecResult(stdout: string, stderr: string, exitCode: number | null): string {
+	const parts: string[] = []
+	if (stdout.trim()) parts.push(stdout.trim())
+	if (stderr.trim()) parts.push(`[stderr]\n${stderr.trim()}`)
+	if (exitCode !== null && exitCode !== 0) parts.push(`[exit ${exitCode}]`)
+	return parts.join("\n") || "(no output)"
+}
 
 interface BuiltinTool {
 	name: string
@@ -108,14 +130,11 @@ const tools: BuiltinTool[] = [
 		},
 		execute: async ({ command, cwd, timeout }) => {
 			const ms = (typeof timeout === "number" ? timeout : 30) * 1000
-			const { stdout, stderr } = await execAsync(String(command), {
+			const { stdout, stderr, exitCode } = await runExec(String(command), {
 				cwd: cwd ? String(cwd) : undefined,
 				timeout: ms,
 			})
-			const parts: string[] = []
-			if (stdout.trim()) parts.push(stdout.trim())
-			if (stderr.trim()) parts.push(`[stderr]\n${stderr.trim()}`)
-			return parts.join("\n") || "(no output)"
+			return formatExecResult(stdout, stderr, exitCode)
 		},
 	},
 
@@ -136,14 +155,37 @@ const tools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ url }) => {
+			const controller = new AbortController()
 			const res = await fetch(String(url), {
 				headers: { "User-Agent": "Mozilla/5.0 (compatible; assistant-bot/1.0)" },
+				signal: controller.signal,
 			})
 			if (!res.ok) {
 				throw new Error(`Request failed with ${res.status} ${res.statusText}`)
 			}
-			const text = await res.text()
-			const cleaned = text
+			// Stream with an early cutoff so a 100MB page doesn't get fully buffered
+			// just to be truncated. Cap raw bytes at ~10x the cleaned-text cap to
+			// leave room for HTML markup that gets stripped.
+			const RAW_CAP = 500_000
+			const reader = res.body?.getReader()
+			let raw = ""
+			let truncated = false
+			if (reader) {
+				const decoder = new TextDecoder()
+				while (raw.length < RAW_CAP) {
+					const { done, value } = await reader.read()
+					if (done) break
+					raw += decoder.decode(value, { stream: true })
+				}
+				if (raw.length >= RAW_CAP) {
+					truncated = true
+					controller.abort()
+					try { await reader.cancel() } catch {}
+				}
+			} else {
+				raw = await res.text()
+			}
+			const cleaned = raw
 				.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
 				.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
 				.replace(/<[^>]+>/g, " ")
@@ -151,8 +193,12 @@ const tools: BuiltinTool[] = [
 				.replace(/\s+/g, " ")
 				.trim()
 			const cap = 50_000
-			if (cleaned.length <= cap) return cleaned
-			return `${cleaned.slice(0, cap)}\n\n[truncated: ${cleaned.length - cap} additional chars not shown — total ${cleaned.length}]`
+			if (cleaned.length <= cap && !truncated) return cleaned
+			const body = cleaned.length <= cap ? cleaned : cleaned.slice(0, cap)
+			const note = cleaned.length > cap
+				? `[truncated: ${cleaned.length - cap} additional chars not shown — total ${cleaned.length}${truncated ? ", upstream cut off" : ""}]`
+				: `[truncated: upstream response exceeded ${RAW_CAP} bytes]`
+			return `${body}\n\n${note}`
 		},
 	},
 
@@ -189,20 +235,28 @@ const tools: BuiltinTool[] = [
 		},
 		execute: async ({ input_path, python, filename, alt }) => {
 			const workdir = await mkdtemp(join(tmpdir(), "assistant-image-edit-"))
-			const outputPath = join(workdir, "output.png")
-			const scriptPath = join(workdir, "edit.py")
-			const script = buildImageEditScript(String(input_path), outputPath, String(python))
-			await writeFile(scriptPath, script, "utf-8")
-			const { stderr } = await execAsync(`python3 ${shellQuote(scriptPath)}`, { timeout: 60_000 })
-			const buffer = await readFile(outputPath)
-			const asset = await saveAssetBuffer(buffer, {
-				filename: filename ? String(filename) : "edited.png",
-				mimeType: "image/png",
-				source: "tool",
-			})
-			const label = alt ? String(alt) : asset.filename
-			const warnings = stderr.trim() ? `\n\nWarnings:\n${stderr.trim()}` : ""
-			return `Edited image. Use this markdown in your response to display it:\n\n![${label}](${asset.url})\n\nAsset ID: ${asset.id}\nLocal path: ${outputPath}${warnings}`
+			try {
+				const outputPath = join(workdir, "output.png")
+				const scriptPath = join(workdir, "edit.py")
+				const script = buildImageEditScript(String(input_path), outputPath, String(python))
+				await writeFile(scriptPath, script, "utf-8")
+				const { stdout, stderr, exitCode } = await runExec(`python3 ${shellQuote(scriptPath)}`, { timeout: 60_000 })
+				if (exitCode !== 0) {
+					return `edit_image failed.\n${formatExecResult(stdout, stderr, exitCode)}`
+				}
+				const buffer = await readFile(outputPath)
+				const asset = await saveAssetBuffer(buffer, {
+					filename: filename ? String(filename) : "edited.png",
+					mimeType: "image/png",
+					source: "tool",
+				})
+				const label = alt ? String(alt) : asset.filename
+				const warnings = stderr.trim() ? `\n\nWarnings:\n${stderr.trim()}` : ""
+				return `Edited image. Use this markdown in your response to display it:\n\n![${label}](${asset.url})\n\nAsset ID: ${asset.id}${warnings}`
+			} finally {
+				// Best-effort cleanup; rm errors are not actionable for the LLM.
+				await rm(workdir, { recursive: true, force: true }).catch(() => {})
+			}
 		},
 	},
 

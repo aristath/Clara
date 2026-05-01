@@ -60,7 +60,7 @@ async function* threeEvents(): AsyncGenerator<ExecutionEvent> {
 describe('_pumpRun', () => {
 	it('continues iterating and emits all events when write throws on first call', async () => {
 		executeWorkflowMock.mockImplementation(threeEvents);
-		const logger = { runId: 'r1', runDir: '/tmp/r1', log: vi.fn(), finish: vi.fn(), stepLogPath: vi.fn(() => '/tmp/r1/x') };
+		const logger = { runId: 'r1', runDir: '/tmp/r1', log: vi.fn(), finish: vi.fn(), flush: vi.fn(async () => {}), stepLogPath: vi.fn(() => '/tmp/r1/x') };
 		const entry = { abort: { signal: { aborted: false } } as unknown as AbortController };
 		const write = vi.fn(() => {
 			throw new Error('client disconnected');
@@ -85,7 +85,7 @@ describe('_pumpRun', () => {
 
 	it('emits events through write when write succeeds', async () => {
 		executeWorkflowMock.mockImplementation(threeEvents);
-		const logger = { runId: 'r1', runDir: '/tmp/r1', log: vi.fn(), finish: vi.fn(), stepLogPath: vi.fn(() => '/tmp/r1/x') };
+		const logger = { runId: 'r1', runDir: '/tmp/r1', log: vi.fn(), finish: vi.fn(), flush: vi.fn(async () => {}), stepLogPath: vi.fn(() => '/tmp/r1/x') };
 		const entry = { abort: { signal: { aborted: false } } as unknown as AbortController };
 		const lines: string[] = [];
 		await _pumpRun(
@@ -105,7 +105,7 @@ describe('_pumpRun', () => {
 			yield { type: 'node:start', id: 'a', label: 'A' };
 			throw new Error('boom');
 		});
-		const logger = { runId: 'r1', runDir: '/tmp/r1', log: vi.fn(), finish: vi.fn(), stepLogPath: vi.fn(() => '/tmp/r1/x') };
+		const logger = { runId: 'r1', runDir: '/tmp/r1', log: vi.fn(), finish: vi.fn(), flush: vi.fn(async () => {}), stepLogPath: vi.fn(() => '/tmp/r1/x') };
 		const entry = { abort: { signal: { aborted: false } } as unknown as AbortController };
 		const status = await _pumpRun(
 			'w',

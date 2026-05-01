@@ -46,16 +46,32 @@ export async function disconnectAllMCPServers(handles: MCPClientHandle[]): Promi
 }
 
 export function toOpenAITools(handles: MCPClientHandle[]): OpenAI.Chat.ChatCompletionTool[] {
-	return handles.flatMap((h) =>
-		h.tools.map((t) => ({
-			type: "function" as const,
-			function: {
-				name: t.name,
-				description: t.description,
-				parameters: (t.inputSchema ?? { type: "object", properties: {} }) as Record<string, unknown>,
-			},
-		}))
-	)
+	// Dedupe by tool name across handles. If two servers expose the same tool,
+	// the first-connected wins (matches callMCPTool's lookup order). Sending
+	// duplicate function definitions to the LLM is at best wasteful and at worst
+	// rejected by the API.
+	const seen = new Map<string, { handle: string; tool: OpenAI.Chat.ChatCompletionTool }>()
+	for (const h of handles) {
+		for (const t of h.tools) {
+			const existing = seen.get(t.name)
+			if (existing) {
+				console.warn(`MCP tool name collision: '${t.name}' from '${h.name}' shadowed by '${existing.handle}'`)
+				continue
+			}
+			seen.set(t.name, {
+				handle: h.name,
+				tool: {
+					type: "function" as const,
+					function: {
+						name: t.name,
+						description: t.description,
+						parameters: (t.inputSchema ?? { type: "object", properties: {} }) as Record<string, unknown>,
+					},
+				},
+			})
+		}
+	}
+	return Array.from(seen.values()).map((v) => v.tool)
 }
 
 export async function callMCPTool(
@@ -67,7 +83,7 @@ export async function callMCPTool(
 		const tool = handle.tools.find((t) => t.name === toolName)
 		if (!tool) continue
 		const result = await handle.client.callTool({ name: toolName, arguments: args })
-		const content = result.content as Array<{ type: string; text?: string }>
+		const content = Array.isArray(result.content) ? result.content as Array<{ type: string; text?: string }> : []
 		const text = content
 			.filter((c) => c.type === "text" && c.text)
 			.map((c) => c.text!)
