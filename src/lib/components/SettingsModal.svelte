@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from "svelte"
 	import type { Settings, MCPServerConfig } from "$lib/server/settings"
 	import { parseArgs } from "$lib/parse-args"
 
@@ -27,9 +28,6 @@
 	let error = $state("")
 	// Snapshot of values when the modal opens, used to detect unsaved edits.
 	let snapshot = $state("")
-	let initializedOpen = false
-	let initializedInitial: Settings | null = null
-	let openGeneration = 0
 
 	// New-server form state
 	let newName = $state("")
@@ -37,48 +35,32 @@
 	let newArgs = $state("")
 	let newEnv = $state("")
 
-	$effect(() => {
+	onMount(() => {
+		let cancelled = false
 		const source = initial
-		if (!open) {
-			initializedOpen = false
-			initializedInitial = null
-			return
-		}
-		if (initializedOpen && initializedInitial === source) return
-		initializedOpen = true
-		initializedInitial = source
-		const generation = ++openGeneration
-
-		const nextServers = source.mcpServers ? [...source.mcpServers.map((s) => ({ ...s }))] : []
-		const nextHook = source.postRunHook ? { ...source.postRunHook } : undefined
+		const initialServers = source.mcpServers ? [...source.mcpServers.map((s) => ({ ...s }))] : []
+		const initialPostRunHook = source.postRunHook ? { ...source.postRunHook } : undefined
 		llmBaseUrl = source.llmBaseUrl
 		llmApiKey = source.llmApiKey
 		defaultModel = source.defaultModel
 		contextSize = source.contextSize ?? 0
 		workspace = source.workspace ?? ""
-		mcpServers = nextServers
-		postRunHook = nextHook
-		error = ""
-		newName = ""
-		newCommand = ""
-		newArgs = ""
-		newEnv = ""
-		soul = ""
-		user = ""
+		mcpServers = initialServers
+		postRunHook = initialPostRunHook
 		snapshot = serializeValues({
 			llmBaseUrl: source.llmBaseUrl,
 			llmApiKey: source.llmApiKey,
 			defaultModel: source.defaultModel,
 			contextSize: source.contextSize ?? 0,
 			workspace: source.workspace ?? "",
-			mcpServers: nextServers,
-			postRunHook: nextHook,
+			mcpServers: initialServers,
+			postRunHook: initialPostRunHook,
 			soul: "",
 			user: "",
 		})
 
 		void fetchIdentity().then((identity) => {
-			if (!identity || !open || generation !== openGeneration) return
+			if (!identity || cancelled) return
 			soul = identity.soul
 			user = identity.user
 			snapshot = serializeValues({
@@ -87,12 +69,13 @@
 				defaultModel: source.defaultModel,
 				contextSize: source.contextSize ?? 0,
 				workspace: source.workspace ?? "",
-				mcpServers: nextServers,
-				postRunHook: nextHook,
+				mcpServers: initialServers,
+				postRunHook: initialPostRunHook,
 				soul: identity.soul,
 				user: identity.user,
 			})
 		})
+		return () => { cancelled = true }
 	})
 
 	function currentValues(): string {
