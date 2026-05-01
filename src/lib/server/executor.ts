@@ -13,6 +13,7 @@ import { getWorkflowByName, getWorkflow } from "./workflows"
 import { substitute } from "./substitute"
 import { extractJsonBlock } from "./extract-json"
 import { jsonrepair } from "jsonrepair"
+import { runModeInstruction, type RunMode } from "$lib/run-mode"
 import type { RunLogger, StepLogFn } from "./run-log"
 import type OpenAI from "openai"
 
@@ -71,13 +72,13 @@ async function* streamWithTools(
 	model: string,
 	userContent: string,
 	mcpHandles: MCPClientHandle[],
-	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext; logFn?: StepLogFn; workspace?: string }
+	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext; logFn?: StepLogFn; workspace?: string; runMode?: RunMode }
 ): AsyncGenerator<LLMChunk> {
 	const allTools = [...getBuiltinToolDefinitions(opts?.toolCtx), ...toOpenAITools(mcpHandles)]
 	const workspace = opts?.workspace ?? WORKSPACE_DIR
 	const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
 	const workspaceNote = `Your workspace is ${workspace}. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.`
-	const baseSystem = `${datePrefix}\n${workspaceNote}`
+	const baseSystem = `${datePrefix}\n${workspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}`
 	const systemPrompt = opts?.systemPrompt ? `${baseSystem}\n\n${opts.systemPrompt}` : baseSystem
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system" as const, content: systemPrompt },
@@ -182,7 +183,7 @@ async function* yieldTokens(
 	model: string,
 	prompt: string,
 	mcpHandles: MCPClientHandle[],
-	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext; logFn?: StepLogFn; workspace?: string }
+	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext; logFn?: StepLogFn; workspace?: string; runMode?: RunMode }
 ): AsyncGenerator<ExecutionEvent, string> {
 	const tok = (text: string) => ({ type: "node:token" as const, id, text })
 
@@ -309,6 +310,7 @@ async function* executeSteps(
 	loopPath = "",
 	logger?: RunLogger,
 	workspace: string = WORKSPACE_DIR,
+	runMode: RunMode = "balanced",
 ): AsyncGenerator<ExecutionEvent, string> {
 	let lastOutput = ""
 
@@ -333,6 +335,7 @@ async function* executeSteps(
 			signal,
 			toolCtx: subCtx,
 			workspace,
+			runMode,
 		})) {
 			if (chunk.kind === "tool-call") toolsSeen.push(chunk.name)
 			else if (chunk.kind === "done") result = chunk.result
@@ -349,7 +352,7 @@ async function* executeSteps(
 		if (!subWorkflow) throw new Error(`Workflow "${nameOrSlug}" not found`)
 		const subOutputs = new Map<string, string>(Object.entries(inputs ?? {}))
 		const errors: string[] = []
-		const gen = executeSteps(subWorkflow.steps, subOutputs, [], client, model, mcpHandles, signal, "", undefined, workspace)
+		const gen = executeSteps(subWorkflow.steps, subOutputs, [], client, model, mcpHandles, signal, "", undefined, workspace, runMode)
 		let r = await gen.next()
 		while (!r.done) {
 			if (r.value.type === "node:error") errors.push(`[${r.value.label}] ${r.value.error}`)
@@ -388,6 +391,7 @@ async function* executeSteps(
 			"",
 			undefined, // no logger → retrospective itself can never recursively fire
 			workspace,
+			runMode,
 		)
 		let r = await gen.next()
 		while (!r.done) r = await gen.next()
@@ -414,7 +418,7 @@ async function* executeSteps(
 			if (step.type === "prompt") {
 				const toolCtx: ToolContext = { agentRunner, workflowRunner }
 				const content = substitute(step.config.prompt, outputs, itemStack)
-				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { signal, toolCtx, logFn: stepLogFn, workspace })
+				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { signal, toolCtx, logFn: stepLogFn, workspace, runMode })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				let output = r.value
@@ -430,7 +434,7 @@ async function* executeSteps(
 				const prompt = lastOutput
 					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 					: `Answer with a single word, yes or no: ${q}`
-				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal, toolCtx: { agentRunner, workflowRunner }, logFn: stepLogFn, workspace })
+				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal, toolCtx: { agentRunner, workflowRunner }, logFn: stepLogFn, workspace, runMode })
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
 				const branch = parseYesNoAnswer(r.value)
@@ -441,7 +445,7 @@ async function* executeSteps(
 				yield { type: "node:complete", id: step.id, label: step.label, output: answer }
 
 				const branchSteps = branch === "true" ? step.yes : step.no
-				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, signal, loopPath, logger, workspace)
+				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, signal, loopPath, logger, workspace, runMode)
 				let br = await branchGen.next()
 				while (!br.done) { yield br.value; br = await branchGen.next() }
 				if (br.value) lastOutput = br.value
@@ -476,6 +480,7 @@ async function* executeSteps(
 					toolCtx,
 					logFn: stepLogFn,
 					workspace,
+					runMode,
 				})
 				let r = await gen.next()
 				while (!r.done) { yield r.value; r = await gen.next() }
@@ -498,7 +503,7 @@ async function* executeSteps(
 					if (signal?.aborted) break
 					const iterPath = loopPath ? `${loopPath}/${step.id}[${iter}]` : `${step.id}[${iter}]`
 					const bodyOutputs = new Map(iterOutputs)
-					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, signal, iterPath, logger, workspace)
+					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, signal, iterPath, logger, workspace, runMode)
 					let r = await gen.next()
 					while (!r.done) { yield r.value; r = await gen.next() }
 					const lastBodyOutput = r.value
@@ -510,7 +515,7 @@ async function* executeSteps(
 					const condPrompt = lastBodyOutput
 						? `Context:\n---\n${lastBodyOutput}\n---\n\nAnswer with a single word, yes or no: ${untilStep.config.condition}`
 						: `Answer with a single word, yes or no: ${untilStep.config.condition}`
-					const condGen = yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal, logFn: stepLogFn, workspace })
+					const condGen = yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal, logFn: stepLogFn, workspace, runMode })
 					let cr = await condGen.next()
 					while (!cr.done) { yield cr.value; cr = await condGen.next() }
 					if (parseYesNoAnswer(cr.value) === "true") { approved = true; break }
@@ -532,13 +537,13 @@ async function* executeSteps(
 
 			} else {
 				// loop
-					const loopStep = step as Extract<FlowStep, { type: "loop" }>
-					const sourceOutput = outputs.get(loopStep.config.stepId) ?? ""
-					const parsedItems = parseItems(sourceOutput, loopStep.config.parseAs)
-					const items = parsedItems.items
-					if (parsedItems.warning) {
-						yield { type: "node:warn", id: loopStep.id, label: loopStep.label, warning: parsedItems.warning }
-					}
+				const loopStep = step as Extract<FlowStep, { type: "loop" }>
+				const sourceOutput = outputs.get(loopStep.config.stepId) ?? ""
+				const parsedItems = parseItems(sourceOutput, loopStep.config.parseAs)
+				const items = parsedItems.items
+				if (parsedItems.warning) {
+					yield { type: "node:warn", id: loopStep.id, label: loopStep.label, warning: parsedItems.warning }
+				}
 				const concurrency = Math.max(1, loopStep.config.concurrency ?? 1)
 				let iterationOutputs: string[]
 
@@ -549,7 +554,7 @@ async function* executeSteps(
 						const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 						const iterOutputs = new Map(outputs)
 						const innerStack = [items[idx], ...itemStack]
-						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, signal, iterPath, logger, workspace)
+						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, signal, iterPath, logger, workspace, runMode)
 						let r = await gen.next()
 						while (!r.done) { yield r.value; r = await gen.next() }
 						iterationOutputs.push(r.value)
@@ -559,25 +564,25 @@ async function* executeSteps(
 					const parallelGen = runParallelLoop(
 						items,
 						concurrency,
-							(loopItem, idx) => {
-								const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
-								const innerStack = [loopItem, ...itemStack]
-								return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, signal, iterPath, logger, workspace)
-							},
-							signal,
-							(idx) => ({ id: loopStep.id, label: `${loopStep.label} [${idx}]` }),
-						)
+						(loopItem, idx) => {
+							const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
+							const innerStack = [loopItem, ...itemStack]
+							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, signal, iterPath, logger, workspace, runMode)
+						},
+						signal,
+						(idx) => ({ id: loopStep.id, label: `${loopStep.label} [${idx}]` }),
+					)
 					let r = await parallelGen.next()
 					while (!r.done) { yield r.value; r = await parallelGen.next() }
 					iterationOutputs = r.value
 				}
 
-					// Keep a bounded fan-in summary so downstream steps can reason about
-					// loop results without inheriting the full per-iteration context.
-					const summary = formatLoopSummary(items.length, iterationOutputs)
-					outputs.set(loopStep.id, summary)
-					lastOutput = summary
-					stepLog?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
+				// Keep a bounded fan-in summary so downstream steps can reason about
+				// loop results without inheriting the full per-iteration context.
+				const summary = formatLoopSummary(items.length, iterationOutputs)
+				outputs.set(loopStep.id, summary)
+				lastOutput = summary
+				stepLog?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
 				yield {
 					type: "node:complete",
 					id: loopStep.id,
@@ -620,6 +625,7 @@ export async function* executeWorkflow(
 	signal?: AbortSignal,
 	logger?: RunLogger,
 	initialOutputs?: Record<string, string>,
+	runMode: RunMode = "balanced",
 ): AsyncGenerator<ExecutionEvent> {
 	const resolved = expandSettings(settings)
 	const client = createLLMClient(resolved.llmBaseUrl, resolved.llmApiKey)
@@ -628,7 +634,7 @@ export async function* executeWorkflow(
 	const workspace = resolved.workspace || WORKSPACE_DIR
 
 	const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
-	const gen = executeSteps(workflow.steps, outputs, [], client, model, mcpHandles, signal, "", logger, workspace)
+	const gen = executeSteps(workflow.steps, outputs, [], client, model, mcpHandles, signal, "", logger, workspace, runMode)
 	let r = await gen.next()
 	while (!r.done) { yield r.value; r = await gen.next() }
 	yield { type: "done" }

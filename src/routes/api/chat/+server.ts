@@ -13,6 +13,7 @@ import { ThinkTagWrapper } from "$lib/server/think-wrapper"
 import { expandPaths, expandSettings, WORKSPACE_DIR } from "$lib/server/workspace"
 import { messageParamText, toOpenAIMessage, type IncomingChatMessage } from "$lib/server/chat-messages"
 import { appendRunEvent, createRunRecord, finishRunRecord } from "$lib/server/run-history"
+import { normalizeRunMode, runModeInstruction, type RunMode } from "$lib/run-mode"
 import { serializeContent, textContent } from "$lib/types/chat"
 import type OpenAI from "openai"
 
@@ -181,6 +182,7 @@ interface ChatRequestBody {
 	agentId?: string
 	temperature?: number
 	sessionId?: string
+	mode?: RunMode
 }
 
 export async function GET({ url }: RequestEvent) {
@@ -272,6 +274,7 @@ function createRun(sessionId: string, assistantMessageId: number): ChatRun {
 
 async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void> {
 	const { messages, agentId, temperature } = body
+	const runMode = normalizeRunMode(body.mode)
 	const signal = run.abort.signal
 	try {
 	const settings = expandSettings(await loadSettings())
@@ -295,7 +298,7 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 	const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
 	const workspaceNote = `Your workspace is ${workspace}. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.`
 	const imageNote = "When the user asks to edit an attached image, use the provided local_path for that image. Prefer edit_image for deterministic edits such as cropping, resizing, recoloring, compositing, annotation, cleanup, filters, and format conversion. Use attach_image for images created by other tools or scripts so the result is displayed in chat."
-	const baseSystem = `${datePrefix}\n${workspaceNote}\n${imageNote}`
+	const baseSystem = `${datePrefix}\n${workspaceNote}\n${imageNote}\n${runModeInstruction(runMode)}`
 	const systemParts = [baseSystem]
 	if (agent?.systemPrompt) systemParts.push(agent.systemPrompt)
 
