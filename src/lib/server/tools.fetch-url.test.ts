@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { callBuiltinTool, getBuiltinToolDefinitions } from './tools';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+});
 
 function stubFetch(body: string) {
 	const mock = vi.fn(async () => new Response(body, { status: 200 }));
@@ -24,6 +27,22 @@ describe('fetch_url tool', () => {
 		expect(out!.length).toBeGreaterThan(50_000);
 		expect(out!).toContain('[truncated: 10000 additional chars not shown');
 		expect(out!).toContain('total 60000');
+	});
+
+	it('times out slow requests', async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', vi.fn((_url, init?: RequestInit) => new Promise((_resolve, reject) => {
+			init?.signal?.addEventListener('abort', () => {
+				const err = new Error('aborted');
+				err.name = 'AbortError';
+				reject(err);
+			});
+		})));
+
+		const promise = callBuiltinTool('fetch_url', { url: 'http://x' });
+		const assertion = expect(promise).rejects.toThrow(/Request timed out after 15s/);
+		await vi.advanceTimersByTimeAsync(15_000);
+		await assertion;
 	});
 });
 
