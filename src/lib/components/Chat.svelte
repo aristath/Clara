@@ -54,6 +54,19 @@
 	let textareaEl: HTMLTextAreaElement
 	let abortController: AbortController | null = null
 
+	const TEMPERATURE_KEY = "assistant.chatTemperature"
+	const DEFAULT_TEMPERATURE = 0.7
+	let temperature = $state(
+		typeof localStorage !== "undefined" && localStorage.getItem(TEMPERATURE_KEY) !== null
+			? Number(localStorage.getItem(TEMPERATURE_KEY))
+			: DEFAULT_TEMPERATURE,
+	)
+	$effect(() => {
+		if (typeof localStorage !== "undefined") {
+			localStorage.setItem(TEMPERATURE_KEY, String(temperature))
+		}
+	})
+
 	function stop() {
 		abortController?.abort()
 	}
@@ -96,6 +109,7 @@
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					messages: messages.slice(0, -1),
+					temperature,
 					...(agentId ? { agentId } : {}),
 				}),
 				signal: abortController.signal,
@@ -187,6 +201,20 @@
 </script>
 
 <div class="chat">
+	<div class="toolbar">
+		<label class="temp">
+			<span class="temp-label">temp</span>
+			<input
+				type="range"
+				min="0"
+				max="2"
+				step="0.05"
+				bind:value={temperature}
+			/>
+			<span class="temp-value">{temperature.toFixed(2)}</span>
+		</label>
+	</div>
+
 	<div class="messages" bind:this={messagesEl}>
 		{#if messages.length === 0}
 			<p class="empty">No messages yet.</p>
@@ -227,6 +255,43 @@
 		flex-direction: column;
 		height: 100%;
 		overflow: hidden;
+	}
+
+	.toolbar {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.3rem 0.75rem;
+		border-bottom: 1px solid var(--border);
+		background: var(--surface);
+		flex-shrink: 0;
+	}
+
+	.temp {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-size: 0.8rem;
+		color: var(--muted);
+		flex: 1;
+	}
+
+	.temp-label {
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+	}
+
+	.temp input[type="range"] {
+		flex: 1;
+		max-width: 220px;
+		accent-color: var(--primary);
+	}
+
+	.temp-value {
+		font-family: monospace;
+		color: var(--text);
+		min-width: 2.5em;
+		text-align: right;
 	}
 
 	.messages {

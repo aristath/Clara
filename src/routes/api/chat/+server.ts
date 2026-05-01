@@ -57,13 +57,16 @@ async function compactConversation(
 }
 
 export async function POST({ request }: RequestEvent) {
-	const { messages, agentId }: { messages: OpenAI.Chat.ChatCompletionMessageParam[]; agentId?: string } = await request.json()
+	const { messages, agentId, temperature }: { messages: OpenAI.Chat.ChatCompletionMessageParam[]; agentId?: string; temperature?: number } = await request.json()
 
 	const settings = expandSettings(await loadSettings())
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
 
 	const agent = agentId ? await resolveAgent(agentId) : null
 	if (agentId && !agent) error(400, `Agent '${agentId}' not found`)
+
+	// Client-supplied temperature wins; otherwise fall back to the agent default.
+	const effectiveTemperature = typeof temperature === "number" ? temperature : agent?.temperature
 
 	// Strip tool-call annotations from client-stored history before sending to the LLM
 	const cleanMessages = messages.map((msg) =>
@@ -101,7 +104,7 @@ export async function POST({ request }: RequestEvent) {
 						tools: tools.length > 0 ? tools : undefined,
 						stream: true as const,
 						stream_options: { include_usage: true },
-						temperature: agent?.temperature,
+						temperature: effectiveTemperature,
 					})
 
 					let assistantContent = ""
