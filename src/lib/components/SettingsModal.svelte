@@ -137,16 +137,12 @@
 		const args = newArgs.trim() ? parseArgs(newArgs) : []
 		let env: Record<string, string> | undefined
 		if (newEnv.trim()) {
-			try {
-				env = Object.fromEntries(
-					newEnv.trim().split("\n").map((line) => {
-						const [k, ...rest] = line.split("=")
-						return [k.trim(), rest.join("=").trim()]
-					})
-				)
-			} catch {
-				env = undefined
-			}
+			env = Object.fromEntries(
+				newEnv.trim().split("\n").filter(Boolean).map((line) => {
+					const [k, ...rest] = line.split("=")
+					return [k.trim(), rest.join("=").trim()]
+				})
+			)
 		}
 		mcpServers = [...mcpServers, { name: newName.trim(), command: newCommand.trim(), args, env }]
 		newName = ""
