@@ -35,7 +35,7 @@ async function ensureOverlayDir() {
 // In-memory cache for parsed workflows. Hot paths (cron ticks, sub-workflow
 // invocations, retrospective firing) hit getWorkflow repeatedly, and each call
 // stat'd both the overlay and core JSON before. Invalidated on save/delete.
-const workflowCache = new Map<string, Workflow | null>()
+const workflowCache = new Map<string, Workflow>()
 function clearWorkflowCache() {
 	workflowCache.clear()
 }
