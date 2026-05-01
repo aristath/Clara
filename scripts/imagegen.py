@@ -8,7 +8,6 @@ import os
 import re
 import sys
 from datetime import datetime
-from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
@@ -64,7 +63,6 @@ def configure_torch() -> None:
     torch.set_num_interop_threads(1)
 
 
-@lru_cache(maxsize=1)
 def load_txt2img():
     configure_torch()
     pipe = AutoPipelineForText2Image.from_pretrained(
@@ -77,7 +75,6 @@ def load_txt2img():
     return pipe
 
 
-@lru_cache(maxsize=1)
 def load_img2img():
     configure_torch()
     pipe = AutoPipelineForImage2Image.from_pretrained(
@@ -90,7 +87,6 @@ def load_img2img():
     return pipe
 
 
-@lru_cache(maxsize=1)
 def load_edit():
     configure_torch()
     pipe = StableDiffusionInstructPix2PixPipeline.from_pretrained(
