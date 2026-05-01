@@ -79,6 +79,7 @@
 	let magiOpen = $state(false)
 	let creating = $state(false)
 	let creatingSession = $state(false)
+	let sidebarOpen = $state(false)
 	let workflowListEl: HTMLElement | null = $state(null)
 
 	$effect(() => {
@@ -124,6 +125,7 @@
 	async function createSession() {
 		creatingSession = true
 		activeView = 'chat'
+		closeSidebar()
 		try {
 			await sessionStore.create()
 		} finally {
@@ -134,11 +136,13 @@
 	function switchSession(id: string) {
 		activeView = 'chat'
 		sessionStore.update((state) => ({ ...state, activeId: id }))
+		closeSidebar()
 	}
 
 	async function selectWorkflow(id: string) {
 		activeView = 'workflows'
 		activeWorkflowId = id
+		closeSidebar()
 		await tick()
 		const el = workflowListEl?.querySelector(`[data-workflow-id="${CSS.escape(id)}"]`)
 		el?.scrollIntoView({ block: 'start', behavior: 'smooth' })
@@ -152,11 +156,39 @@
 
 	function openSettings() {
 		settingsOpen = true
+		closeSidebar()
+	}
+
+	function closeSidebar() {
+		sidebarOpen = false
+	}
+
+	function setView(view: AppView) {
+		activeView = view
+		closeSidebar()
 	}
 </script>
 
 <div class="app">
-	<aside class="sidebar" aria-label="Primary">
+	<header class="mobile-topbar">
+		<button
+			class="hamburger"
+			aria-label="Open menu"
+			aria-expanded={sidebarOpen}
+			onclick={() => (sidebarOpen = true)}
+		>
+			<span></span>
+			<span></span>
+			<span></span>
+		</button>
+		<span class="mobile-title">Assistant</span>
+	</header>
+
+	{#if sidebarOpen}
+		<button class="sidebar-backdrop" aria-label="Close menu" onclick={closeSidebar}></button>
+	{/if}
+
+	<aside class="sidebar" class:open={sidebarOpen} aria-label="Primary">
 		<div class="brand-block">
 			<span class="brand-mark">A</span>
 			<div>
@@ -166,7 +198,7 @@
 		</div>
 
 		<nav class="nav-menu">
-			<button class:active={activeView === 'chat'} onclick={() => (activeView = 'chat')}>
+			<button class:active={activeView === 'chat'} onclick={() => setView('chat')}>
 				<span class="nav-icon">●</span>
 				<span>Chat</span>
 			</button>
@@ -190,7 +222,7 @@
 				{/each}
 			</div>
 
-			<button class:active={activeView === 'workflows'} onclick={() => (activeView = 'workflows')}>
+			<button class:active={activeView === 'workflows'} onclick={() => setView('workflows')}>
 				<span class="nav-icon">↻</span>
 				<span>Workflows</span>
 			</button>
@@ -212,15 +244,15 @@
 				{/each}
 			</div>
 
-			<button class:active={activeView === 'runs'} onclick={() => (activeView = 'runs')}>
+			<button class:active={activeView === 'runs'} onclick={() => setView('runs')}>
 				<span class="nav-icon">✓</span>
 				<span>Runs</span>
 			</button>
-			<button class:active={activeView === 'artifacts'} onclick={() => (activeView = 'artifacts')}>
+			<button class:active={activeView === 'artifacts'} onclick={() => setView('artifacts')}>
 				<span class="nav-icon">▧</span>
 				<span>Artifacts</span>
 			</button>
-			<button class:active={activeView === 'diagnostics'} onclick={() => (activeView = 'diagnostics')}>
+			<button class:active={activeView === 'diagnostics'} onclick={() => setView('diagnostics')}>
 				<span class="nav-icon">▥</span>
 				<span>Diagnostics</span>
 			</button>
@@ -324,10 +356,15 @@
 		overflow: hidden;
 	}
 
+	.mobile-topbar,
+	.sidebar-backdrop {
+		display: none;
+	}
+
 	@media (max-width: 768px) {
 		.app {
 			grid-template-columns: 1fr;
-			grid-template-rows: auto minmax(0, 1fr) auto;
+			grid-template-rows: 48px minmax(0, 1fr) auto;
 			height: auto;
 			min-height: 100vh;
 			overflow: visible;
@@ -342,6 +379,42 @@
 		min-height: 0;
 		border-right: 1px solid var(--border);
 		background: #141414;
+	}
+
+	.mobile-topbar {
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0 0.75rem;
+		border-bottom: 1px solid var(--border);
+		background: #141414;
+	}
+
+	.hamburger {
+		display: inline-flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 4px;
+		width: 36px;
+		height: 36px;
+		background: transparent;
+		border: 1px solid var(--border);
+		border-radius: 7px;
+		cursor: pointer;
+		padding: 0 8px;
+	}
+
+	.hamburger span {
+		display: block;
+		height: 2px;
+		background: #dff6df;
+		border-radius: 1px;
+	}
+
+	.mobile-title {
+		font-size: 1rem;
+		font-weight: bold;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
 	}
 
 	.brand-block {
@@ -514,13 +587,40 @@
 	}
 
 	@media (max-width: 768px) {
-		.sidebar {
+		.mobile-topbar {
 			position: sticky;
 			top: 0;
-			z-index: 3;
+			z-index: 5;
+			display: flex;
 			grid-row: 1;
-			border-right: 0;
-			border-bottom: 1px solid var(--border);
+		}
+
+		.sidebar-backdrop {
+			position: fixed;
+			inset: 0;
+			z-index: 9;
+			display: block;
+			background: rgba(0, 0, 0, 0.55);
+			border: 0;
+			padding: 0;
+		}
+
+		.sidebar {
+			position: fixed;
+			top: 0;
+			bottom: 0;
+			left: 0;
+			z-index: 10;
+			width: min(82vw, 320px);
+			border-right: 1px solid var(--border);
+			border-bottom: 0;
+			transform: translateX(-100%);
+			transition: transform 0.18s ease;
+			box-shadow: 24px 0 40px rgba(0, 0, 0, 0.35);
+		}
+
+		.sidebar.open {
+			transform: translateX(0);
 		}
 
 		.brand-block {
@@ -529,21 +629,21 @@
 		}
 
 		.nav-menu {
-			flex-direction: row;
-			overflow-x: auto;
-			overflow-y: hidden;
-			padding: 0.4rem 0.55rem;
+			flex-direction: column;
+			overflow-x: hidden;
+			overflow-y: auto;
+			padding: 0.6rem;
 		}
 
 		.nav-menu button,
 		.settings-nav {
-			width: auto;
-			flex: 0 0 auto;
+			width: 100%;
+			flex: initial;
 			white-space: nowrap;
 		}
 
 		.submenu {
-			display: none;
+			display: flex;
 		}
 
 		.sidebar-spacer { display: none; }
@@ -555,7 +655,7 @@
 		main {
 			grid-column: 1;
 			grid-row: 2;
-			min-height: calc(100vh - 44px);
+			min-height: calc(100vh - 48px);
 			overflow: visible;
 		}
 	}
