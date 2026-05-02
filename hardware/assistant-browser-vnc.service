@@ -1,0 +1,12 @@
+[Unit]
+Description=Assistant virtual browser desktop
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/home/aristath/assistant/hardware/browser_vnc_desktop.sh
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+display_num="${ASSISTANT_BROWSER_DISPLAY_NUM:-99}"
+geometry="${ASSISTANT_BROWSER_GEOMETRY:-1280x900}"
+depth="${ASSISTANT_BROWSER_DEPTH:-24}"
+vnc_port="${ASSISTANT_BROWSER_VNC_PORT:-$((5900 + display_num))}"
+display=":${display_num}"
+runtime_dir="${HOME}/.assistant/browser-vnc"
+
+mkdir -p "${runtime_dir}"
+
+server="$(command -v Xtigervnc || true)"
+if [[ -z "${server}" ]]; then
+	echo "TigerVNC Xtigervnc is required. Install tigervnc-standalone-server." >&2
+	exit 1
+fi
+
+cleanup() {
+	if [[ -n "${openbox_pid:-}" ]]; then kill "${openbox_pid}" 2>/dev/null || true; fi
+	if [[ -n "${vnc_pid:-}" ]]; then kill "${vnc_pid}" 2>/dev/null || true; fi
+}
+trap cleanup EXIT INT TERM
+
+rm -f "/tmp/.X${display_num}-lock" "/tmp/.X11-unix/X${display_num}"
+
+"${server}" "${display}" \
+	-geometry "${geometry}" \
+	-depth "${depth}" \
+	-rfbport "${vnc_port}" \
+	-localhost \
+	-SecurityTypes None \
+	-AlwaysShared \
+	-AcceptKeyEvents \
+	-AcceptPointerEvents \
+	-noreset \
+	> "${runtime_dir}/xvnc.log" 2>&1 &
+vnc_pid="$!"
+
+for _ in $(seq 1 80); do
+	if ! kill -0 "${vnc_pid}" 2>/dev/null; then
+		cat "${runtime_dir}/xvnc.log" >&2 || true
+		exit 1
+	fi
+	if [[ -S "/tmp/.X11-unix/X${display_num}" ]]; then break; fi
+	sleep 0.1
+done
+
+export DISPLAY="${display}"
+openbox > "${runtime_dir}/openbox.log" 2>&1 &
+openbox_pid="$!"
+
+wait "${vnc_pid}"

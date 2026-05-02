@@ -1,0 +1,13 @@
+[Unit]
+Description=Assistant browser noVNC bridge
+After=assistant-browser-vnc.service
+Wants=assistant-browser-vnc.service
+
+[Service]
+Type=simple
+ExecStart=/home/aristath/assistant/hardware/browser_novnc.sh
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
