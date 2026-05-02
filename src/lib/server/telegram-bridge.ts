@@ -6,6 +6,7 @@ import {
 	loadTelegramConfig,
 	loadTelegramState,
 	saveTelegramState,
+	saveTelegramConfig,
 	sendTelegramMessage,
 	telegramChatId,
 	telegramConfigured,
@@ -16,7 +17,7 @@ import {
 	type TelegramUpdate,
 } from "$lib/server/telegram"
 import { parseStoredContent, serializeContent, textContent, type ChatMessage } from "$lib/types/chat"
-import { runWithUserContext } from "$lib/server/user-context"
+import { ensureUserDir, labelFromUserId, loadProfiles, runWithUserContext, sanitizeUserId, saveProfiles } from "$lib/server/user-context"
 
 let started = false
 let stopping = false
@@ -140,9 +141,12 @@ async function handleCommand(config: TelegramConfig, text: string, chatId: strin
 }
 
 export async function handleTelegramUpdate(update: TelegramUpdate, config: TelegramConfig): Promise<void> {
-	if (!isAllowedTelegramUpdate(update, config)) return
 	const route = telegramRouteForUpdate(update, config)
-	if (!route) return
+	if (!route) {
+		await maybePairTelegramUser(update, config)
+		return
+	}
+	if (!isAllowedTelegramUpdate(update, config)) return
 	const text = telegramMessageText(update)
 	const chatId = telegramChatId(update) || route.chatId
 	if (!text) return
@@ -159,6 +163,34 @@ export async function handleTelegramUpdate(update: TelegramUpdate, config: Teleg
 		}
 		await requestAssistantReply(config, sessionId, chatId)
 	})
+}
+
+async function maybePairTelegramUser(update: TelegramUpdate, config: TelegramConfig): Promise<void> {
+	const text = telegramMessageText(update)
+	const chatId = telegramChatId(update)
+	const fromId = update.message?.from?.id ? String(update.message.from.id) : ""
+	if (!text.startsWith("/pair") || !chatId || !fromId || update.message?.from?.is_bot) return
+
+	const parts = text.trim().split(/\s+/)
+	if (parts.length < 3) {
+		await sendTelegramMessage("Pairing failed. Use /pair <profile> <code>.", { config, chatId })
+		return
+	}
+	const requestedUserId = sanitizeUserId(parts[1] ?? "")
+	const code = parts[2] ?? ""
+	if (!config.pairingCode || !requestedUserId || code !== config.pairingCode) {
+		await sendTelegramMessage("Pairing failed. Use /pair <profile> <code>.", { config, chatId })
+		return
+	}
+
+	config.users[fromId] = { userId: requestedUserId, chatId }
+	await saveTelegramConfig(config)
+	ensureUserDir(requestedUserId)
+	const profiles = await loadProfiles()
+	if (!profiles.some((profile) => profile.id === requestedUserId)) {
+		await saveProfiles([...profiles, { id: requestedUserId, label: labelFromUserId(requestedUserId) }])
+	}
+	await sendTelegramMessage(`Paired Telegram with profile '${requestedUserId}'.`, { config, chatId })
 }
 
 export function startTelegramBridge(): void {

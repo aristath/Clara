@@ -4,21 +4,26 @@ The assistant can run a single Telegram bridge for remote access. It uses Bot AP
 
 ## Config
 
-Create `~/.assistant/telegram.json`:
+Create `~/.assistant/shared/telegram.json`:
 
 ```json
 {
   "enabled": true,
   "botToken": "123456:bot-token",
-  "allowedUserId": "123456789",
-  "chatId": "123456789",
+  "users": {
+    "123456789": {
+      "userId": "user-1",
+      "chatId": "123456789"
+    }
+  },
+  "pairingCode": "YOUR_PAIRING_CODE",
   "sessionName": "Remote",
   "autoRespond": true,
   "assistantBaseUrl": "http://127.0.0.1:3000"
 }
 ```
 
-`allowedUserId` is the only Telegram user accepted by the bridge. `chatId` defaults to the same value and is used by the `notify_user` tool for outbound notifications.
+Each Telegram sender ID is routed to a local assistant profile. Unknown users can pair with `/pair <profile> <code>` when `pairingCode` is configured.
 
 ## Behavior
 
@@ -28,4 +33,4 @@ Create `~/.assistant/telegram.json`:
 - `/stop` cancels the active Remote chat run.
 - `notify_user` lets chat and workflow runs send a Telegram notification.
 
-The bridge calls `deleteWebhook` before polling and persists the last processed update in `~/.assistant/telegram-state.json`, so service restarts do not replay old messages.
+The bridge calls `deleteWebhook` before polling and persists the last processed update in `~/.assistant/shared/telegram-state.json`, so service restarts do not replay old messages.

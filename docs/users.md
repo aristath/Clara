@@ -50,6 +50,12 @@ Telegram is a shared bot with per-sender routing:
 }
 ```
 
+To pair a new Telegram sender, set `pairingCode` in `shared/telegram.json` and send this to the bot:
+
+```text
+/pair user-2 YOUR_PAIRING_CODE
+```
+
 The migration helper moves the old single-user data into a primary profile:
 
 ```bash
