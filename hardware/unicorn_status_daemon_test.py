@@ -1,0 +1,68 @@
+import unittest
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from unicorn_status_daemon import (
+    MIN_VISIBLE_BRIGHTNESS,
+    TOKEN_TTL_SECONDS,
+    TokenPixelAllocator,
+    parse_sse,
+    stream_url,
+)
+
+
+class TokenPixelAllocatorTest(unittest.TestCase):
+    def test_allocates_one_distinct_pixel_per_token_until_ttl_expires(self):
+        allocator = TokenPixelAllocator(4, 4, ttl_seconds=TOKEN_TTL_SECONDS)
+
+        self.assertEqual(allocator.allocate(3, (0, 255, 180), now=0.0), 3)
+        first_pixels = set(allocator.leases)
+        self.assertEqual(len(first_pixels), 3)
+
+        self.assertEqual(allocator.allocate(7, (180, 0, 255), now=1.0), 7)
+        second_pixels = set(allocator.leases) - first_pixels
+        self.assertEqual(len(second_pixels), 7)
+        self.assertFalse(first_pixels & second_pixels)
+
+        allocator.release_expired(2.0)
+        self.assertFalse(first_pixels & set(allocator.leases))
+        self.assertTrue(second_pixels <= set(allocator.leases))
+
+        allocator.release_expired(3.0)
+        self.assertEqual(allocator.leases, {})
+
+    def test_drops_new_tokens_when_matrix_is_full(self):
+        allocator = TokenPixelAllocator(2, 2, ttl_seconds=2.0)
+        self.assertEqual(allocator.allocate(10, (255, 255, 255), now=0.0), 4)
+        self.assertEqual(len(allocator.leases), 4)
+        self.assertEqual(allocator.allocate(1, (255, 0, 0), now=1.0), 0)
+
+
+class SseParsingTest(unittest.TestCase):
+    def test_parses_activity_envelopes(self):
+        payloads = list(parse_sse([
+            ": connected\n",
+            "id: 12\n",
+            "event: llm.token\n",
+            'data: {"type":"llm.token","event":{"text":"hi"}}\n',
+            "\n",
+        ]))
+        self.assertEqual(payloads[0]["seq"], 12)
+        self.assertEqual(payloads[0]["event"]["text"], "hi")
+
+    def test_stream_url_adds_since(self):
+        self.assertEqual(
+            stream_url("http://localhost:3000/api/activity/stream?x=1", 42),
+            "http://localhost:3000/api/activity/stream?x=1&since=42",
+        )
+
+
+class BrightnessTest(unittest.TestCase):
+    def test_visible_brightness_is_minimum_nonzero_byte_step(self):
+        self.assertEqual(MIN_VISIBLE_BRIGHTNESS, 1.0 / 255.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

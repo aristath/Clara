@@ -13,6 +13,7 @@ A personal AI assistant platform with workflow automation, session-based chat, a
 - **[Path Expansion](path-expansion.md)** — `@/` and `~/` prefix system for file paths
 - **[Scheduler](scheduler.md)** — Cron scheduling, post-run hooks
 - **[Run Logging](run-logging.md)** — Run logs, debugging
+- **[Unicorn HAT](unicorn-hat.md)** — Raspberry Pi LED activity display daemon
 - **[API Reference](api.md)** — All API endpoints
 
 ## Architecture at a Glance
@@ -101,6 +102,8 @@ assistant/
 │   └── workflows/
 ├── wiki/                     # Wiki data (consumed by MCP)
 ├── raw/                      # Raw data files
+├── hardware/                 # Optional hardware microservices
+├── systemd/                  # User service templates
 ├── settings.json             # Default settings
 ├── .env                      # Environment variables
 └── docs/                     # This documentation
