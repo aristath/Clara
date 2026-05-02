@@ -406,9 +406,21 @@ func (m model) messageLines(width int) []string {
 
 func (m model) renderFooter(width int) string {
 	left := fmt.Sprintf("mode=%s status=%s", m.mode, m.status)
-	right := "Enter send  Esc cancel  Ctrl+N new  Ctrl+R refresh  Ctrl+S mode  ↑/↓ sessions  Ctrl+Q quit"
-	if width < len(left)+len(right)+3 {
-		right = "Enter send  Esc cancel  Ctrl+N new  Ctrl+Q quit"
+	hints := []string{
+		"Enter send  Esc cancel  Ctrl+N new  Ctrl+R refresh  Ctrl+S mode  ↑/↓ sessions  Ctrl+Q quit",
+		"Enter send  Esc cancel  Ctrl+N new  Ctrl+R refresh  Ctrl+Q quit",
+		"Enter send  Ctrl+R refresh  Ctrl+Q quit",
+		"Ctrl+Q quit",
+	}
+	right := hints[len(hints)-1]
+	for _, candidate := range hints {
+		if lipgloss.Width(left)+lipgloss.Width(candidate)+3 <= width {
+			right = candidate
+			break
+		}
+	}
+	if lipgloss.Width(left)+lipgloss.Width(right)+3 > width {
+		left = truncate(left, max(0, width-lipgloss.Width(right)-3))
 	}
 	gap := max(1, width-lipgloss.Width(left)-lipgloss.Width(right))
 	return mutedStyle.Render(left + strings.Repeat(" ", gap) + right)
