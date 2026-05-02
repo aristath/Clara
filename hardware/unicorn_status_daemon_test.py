@@ -16,6 +16,7 @@ from unicorn_status_daemon import (
     probe_import,
     Renderer,
     PixelLease,
+    HEARTBEAT_STALE_SECONDS,
     render_lease,
     SimDriver,
     stream_url,
@@ -100,9 +101,12 @@ class HatDetectionTest(unittest.TestCase):
 class RendererTest(unittest.TestCase):
     def test_heartbeat_lights_center_pixels_on_classic_hat(self):
         renderer = Renderer(SimDriver(width=8, height=8))
+        now = 100.0
+        original = time_monotonic_patch(now)
+        self.addCleanup(original)
         renderer.handle({"event": {"type": "system.heartbeat"}})
-        self.assertEqual(set(renderer.allocator.leases), {(3, 3), (4, 3), (3, 4), (4, 4)})
-        self.assertTrue(all(lease.effect == "breath" for lease in renderer.allocator.leases.values()))
+        self.assertEqual(set(renderer.heartbeat_layer(now)), {(3, 3), (4, 3), (3, 4), (4, 4)})
+        self.assertEqual(renderer.heartbeat_layer(now + HEARTBEAT_STALE_SECONDS + 1), {})
 
     def test_center_pixels_handles_odd_and_even_shapes(self):
         self.assertEqual(center_pixels(1, 1), [(0, 0)])
@@ -118,6 +122,18 @@ class RendererTest(unittest.TestCase):
         self.assertEqual(render_lease(lease, 10.0), (0, 0, 0))
         self.assertEqual(render_lease(lease, 11.0), (0, 255, 0))
         self.assertEqual(render_lease(lease, 12.0), (0, 0, 0))
+
+
+def time_monotonic_patch(value: float):
+    import unicorn_status_daemon
+
+    original = unicorn_status_daemon.time.monotonic
+    unicorn_status_daemon.time.monotonic = lambda: value
+
+    def restore():
+        unicorn_status_daemon.time.monotonic = original
+
+    return restore
 
 
 if __name__ == "__main__":
