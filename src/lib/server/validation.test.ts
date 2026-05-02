@@ -68,6 +68,30 @@ describe('validateSettings — workspace', () => {
 	});
 });
 
+describe('validateSettings — memoryContext', () => {
+	it('preserves memory context settings when present', () => {
+		const result = validateSettings({
+			llmBaseUrl: '', llmApiKey: '', defaultModel: '',
+			contextSize: 0, mcpServers: [],
+			memoryContext: {
+				enabled: false,
+				limit: 6,
+				minScore: 0.42,
+				maxChars: 1800,
+				timeoutMs: 1200,
+			},
+		});
+
+		expect(result.memoryContext).toEqual({
+			enabled: false,
+			limit: 6,
+			minScore: 0.42,
+			maxChars: 1800,
+			timeoutMs: 1200,
+		});
+	});
+});
+
 describe('validateWorkflow — loop references', () => {
 	const base = {
 		id: 'wf',

@@ -65,6 +65,15 @@ export function validateSettings(input: unknown): Settings {
 	if (isRecord(input.postRunHook)) {
 		result.postRunHook = { workflowId: asString(input.postRunHook.workflowId, "postRunHook.workflowId") }
 	}
+	if (isRecord(input.memoryContext)) {
+		const memoryContext: Settings["memoryContext"] = {}
+		if (typeof input.memoryContext.enabled === "boolean") memoryContext.enabled = input.memoryContext.enabled
+		if (typeof input.memoryContext.limit === "number") memoryContext.limit = Math.max(1, Math.floor(input.memoryContext.limit))
+		if (typeof input.memoryContext.minScore === "number") memoryContext.minScore = input.memoryContext.minScore
+		if (typeof input.memoryContext.maxChars === "number") memoryContext.maxChars = Math.max(200, Math.floor(input.memoryContext.maxChars))
+		if (typeof input.memoryContext.timeoutMs === "number") memoryContext.timeoutMs = Math.max(100, Math.floor(input.memoryContext.timeoutMs))
+		result.memoryContext = memoryContext
+	}
 	return result
 }
 

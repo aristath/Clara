@@ -16,6 +16,7 @@ import { messageParamText, toOpenAIMessage, type IncomingChatMessage } from "$li
 import { appendRunEvent, createRunRecord, finishRunRecord } from "$lib/server/run-history"
 import { normalizeRunMode, runModeInstruction, type RunMode } from "$lib/run-mode"
 import { serializeContent, textContent } from "$lib/types/chat"
+import { buildOpenMemoryContext } from "$lib/server/memory-context"
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
@@ -302,6 +303,9 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 	const baseSystem = `${datePrefix}\n${workspaceNote}\n${imageNote}\n${runModeInstruction(runMode)}`
 	const systemParts = [baseSystem]
 	if (agent?.systemPrompt) systemParts.push(agent.systemPrompt)
+
+	const memoryContext = await buildOpenMemoryContext(settings, cleanMessages)
+	if (memoryContext) systemParts.push(memoryContext)
 
 	// Chat-only identity: SOUL describes the agent, USER describes the user.
 	// Workflow executor intentionally does not load these.

@@ -23,6 +23,13 @@ These are the default settings bundled with the app. Users should not edit this 
   "llmApiKey": "local",
   "defaultModel": "qwen36-35b-a3b-q8",
   "postRunHook": { "workflowId": "post-run-retrospective" },
+  "memoryContext": {
+    "enabled": true,
+    "limit": 5,
+    "minScore": 0.35,
+    "maxChars": 1600,
+    "timeoutMs": 1800
+  },
   "mcpServers": [ ... ]
 }
 ```
@@ -38,6 +45,17 @@ These are the default settings bundled with the app. Users should not edit this 
 | `contextSize` | number | No | Token limit for context compaction (0 = disabled) |
 | `workspace` | string | No | Base directory for `@/` prefix expansion (default: `~/.assistant`) |
 | `postRunHook` | `{ workflowId: string }` | No | Workflow to run after every scheduled workflow |
+| `memoryContext` | object | No | Automatic curated OpenMemory context injection settings |
+
+### Memory Context Schema
+
+| Field | Type | Default | Description |
+|---|---|---:|---|
+| `enabled` | boolean | `true` | Enable automatic curated OpenMemory injection before chat calls |
+| `limit` | number | `5` | Maximum memories to retrieve |
+| `minScore` | number | `0.35` | Minimum OpenMemory match score to inject; score scale depends on the backend |
+| `maxChars` | number | `1600` | Character budget for injected memories |
+| `timeoutMs` | number | `1800` | OpenMemory lookup timeout; chat continues without memory context on failure |
 
 ### MCPServerConfig Schema
 
