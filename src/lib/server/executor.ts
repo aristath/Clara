@@ -194,6 +194,7 @@ async function* yieldTokens(
 	opts?.logFn?.("user_prompt", undefined, prompt)
 
 	let result = ""
+	let lastToolResult = ""
 	let turn = 0
 	for await (const chunk of streamWithTools(client, model, prompt, mcpHandles, opts)) {
 		if (chunk.kind === "token") {
@@ -202,13 +203,14 @@ async function* yieldTokens(
 			yield tok(`\n${HR}\n[TOOL CALL] ${chunk.name}\n${chunk.args}\n`)
 		} else if (chunk.kind === "tool-result") {
 			turn++
+			lastToolResult = chunk.result
 			yield tok(`${HR}\n[TOOL RESULT] ${chunk.name}\n${chunk.result}\n${HR}\n[RESPONSE ${turn}]\n`)
 		} else {
 			result = chunk.result
 		}
 	}
 	yield tok(`\n${HR}\n`)
-	return result
+	return result.trim() ? result : lastToolResult
 }
 
 

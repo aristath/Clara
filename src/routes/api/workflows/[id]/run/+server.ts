@@ -105,6 +105,8 @@ export async function DELETE({ params }: RequestEvent) {
 	const entry = getRun(id)
 	if (!entry || entry.status !== "running") return new Response(null, { status: 404 })
 	abortRun(id)
+	emitToRun(id, { type: "done" })
+	finishRun(id, "cancelled")
 	return new Response(null, { status: 204 })
 }
 
@@ -121,7 +123,7 @@ export async function GET({ params }: RequestEvent) {
 	const stream = new ReadableStream({
 		start(controller) {
 			// Replay all events accumulated so far, and check if run already ended.
-			let isDone = false
+			let isDone = entry.status !== "running"
 			if (entry.dropped > 0) {
 				const ev = { type: "registry:truncated", dropped: entry.dropped }
 				try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`)) } catch {}

@@ -3,6 +3,7 @@ import type { ExecutionEvent } from '$lib/server/executor';
 
 const emitToRunMock = vi.hoisted(() => vi.fn());
 const finishRunMock = vi.hoisted(() => vi.fn());
+const abortRunMock = vi.hoisted(() => vi.fn());
 const executeWorkflowMock = vi.hoisted(() => vi.fn());
 const getRunMock = vi.hoisted(() => vi.fn(() => undefined));
 
@@ -11,7 +12,7 @@ vi.mock('$lib/server/run-registry', () => ({
 	emitToRun: emitToRunMock,
 	finishRun: finishRunMock,
 	getRun: getRunMock,
-	abortRun: vi.fn(),
+	abortRun: abortRunMock,
 }));
 
 vi.mock('$lib/server/executor', () => ({
@@ -34,7 +35,7 @@ vi.mock('$lib/server/run-log', () => ({
 	startRunLog: vi.fn(),
 }));
 
-const { GET, _pumpRun } = await import('./+server');
+const { DELETE, GET, _pumpRun } = await import('./+server');
 
 const settings = {
 	llmBaseUrl: '',
@@ -49,6 +50,7 @@ const workflow = { id: 'w', name: 'W', schedule: null, enabled: true, steps: [] 
 beforeEach(() => {
 	emitToRunMock.mockReset();
 	finishRunMock.mockReset();
+	abortRunMock.mockReset();
 	executeWorkflowMock.mockReset();
 	getRunMock.mockReset();
 	getRunMock.mockReturnValue(undefined);
@@ -121,6 +123,28 @@ describe('_pumpRun', () => {
 		expect(status).toBe('error');
 		expect(finishRunMock).toHaveBeenCalledWith('w', 'error');
 		expect(logger.finish).toHaveBeenCalledWith('error');
+	});
+});
+
+describe('DELETE', () => {
+	it('aborts and publishes a terminal event immediately', async () => {
+		getRunMock.mockReturnValue({
+			status: 'running',
+			events: [],
+			listeners: new Set(),
+			abort: new AbortController(),
+			dropped: 0,
+			tokenBuffers: new Map(),
+		} as any);
+
+		const res = await DELETE({
+			params: { id: 'active-workflow' },
+		} as any);
+
+		expect(res.status).toBe(204);
+		expect(abortRunMock).toHaveBeenCalledWith('active-workflow');
+		expect(emitToRunMock).toHaveBeenCalledWith('active-workflow', { type: 'done' });
+		expect(finishRunMock).toHaveBeenCalledWith('active-workflow', 'cancelled');
 	});
 });
 
