@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -21,19 +22,20 @@ type model struct {
 	width  int
 	height int
 
-	sessions        []Session
-	sessionIndex    int
-	messages        []ChatMessage
-	assistantDraft  string
-	composer        textinput.Model
-	status          string
-	err             string
-	mode            string
-	streaming       bool
-	stream          <-chan streamEvent
-	streamCancel    context.CancelFunc
-	loadingSessions bool
-	loadingMessages bool
+	sessions             []Session
+	sessionIndex         int
+	messages             []ChatMessage
+	assistantDraft       string
+	composer             textinput.Model
+	status               string
+	err                  string
+	mode                 string
+	streaming            bool
+	stream               <-chan streamEvent
+	streamCancel         context.CancelFunc
+	loadingSessions      bool
+	loadingMessages      bool
+	sessionsRetryAttempt int
 }
 
 type sessionsLoadedMsg struct {
@@ -41,10 +43,12 @@ type sessionsLoadedMsg struct {
 	err      error
 }
 
+type retrySessionsMsg struct{}
+
 type messagesLoadedMsg struct {
 	sessionID string
-	messages []ChatMessage
-	err      error
+	messages  []ChatMessage
+	err       error
 }
 
 type sessionCreatedMsg struct {
@@ -70,12 +74,12 @@ var (
 	greenColor  = lipgloss.Color("#78d381")
 	redColor    = lipgloss.Color("#f0b6b6")
 
-	appStyle      = lipgloss.NewStyle().Background(lipgloss.Color("#050705")).Foreground(lipgloss.Color("#dff6df"))
-	panelStyle    = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(borderColor).Padding(0, 1)
-	activeStyle   = lipgloss.NewStyle().Foreground(greenColor).Bold(true)
-	mutedStyle    = lipgloss.NewStyle().Foreground(mutedColor)
-	errorStyle    = lipgloss.NewStyle().Foreground(redColor)
-	userStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("#dff6df")).Bold(true)
+	appStyle       = lipgloss.NewStyle().Background(lipgloss.Color("#050705")).Foreground(lipgloss.Color("#dff6df"))
+	panelStyle     = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(borderColor).Padding(0, 1)
+	activeStyle    = lipgloss.NewStyle().Foreground(greenColor).Bold(true)
+	mutedStyle     = lipgloss.NewStyle().Foreground(mutedColor)
+	errorStyle     = lipgloss.NewStyle().Foreground(redColor)
+	userStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("#dff6df")).Bold(true)
 	assistantStyle = lipgloss.NewStyle().Foreground(greenColor).Bold(true)
 )
 
@@ -144,7 +148,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 	case tea.KeyMsg:
 		switch msg.String() {
-		case "ctrl+c", "q":
+		case "ctrl+c", "ctrl+q":
 			if m.streamCancel != nil {
 				m.streamCancel()
 			}
@@ -157,7 +161,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+r":
 			if !m.streaming {
 				m.loadingSessions = true
+				m.sessionsRetryAttempt = 0
 				m.status = "refreshing sessions"
+				m.err = ""
 				cmds = append(cmds, loadSessionsCmd(m.client))
 			}
 		case "ctrl+s":
@@ -202,9 +208,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loadingSessions = false
 		if msg.err != nil {
 			m.err = msg.err.Error()
-			m.status = "offline"
+			delay := sessionsRetryDelay(m.sessionsRetryAttempt)
+			m.sessionsRetryAttempt++
+			m.status = fmt.Sprintf("offline; retrying in %s", delay)
+			cmds = append(cmds, retrySessionsCmd(delay))
 			break
 		}
+		m.sessionsRetryAttempt = 0
+		m.err = ""
 		m.sessions = msg.sessions
 		if len(m.sessions) == 0 {
 			m.status = "creating first session"
@@ -227,6 +238,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sessionIndex = 0
 		m.messages = nil
 		m.assistantDraft = ""
+		m.err = ""
 		m.status = "new session"
 	case messagesLoadedMsg:
 		if msg.sessionID != "" && msg.sessionID != m.activeSessionID() {
@@ -240,7 +252,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.messages = msg.messages
 		m.assistantDraft = ""
+		m.err = ""
 		m.status = "ready"
+	case retrySessionsMsg:
+		if !m.streaming && !m.loadingSessions {
+			m.loadingSessions = true
+			m.status = "retrying sessions"
+			cmds = append(cmds, loadSessionsCmd(m.client))
+		}
 	case streamStartedMsg:
 		if msg.err != nil {
 			m.err = msg.err.Error()
@@ -387,9 +406,9 @@ func (m model) messageLines(width int) []string {
 
 func (m model) renderFooter(width int) string {
 	left := fmt.Sprintf("mode=%s status=%s", m.mode, m.status)
-	right := "Enter send  Esc cancel  Ctrl+N new  Ctrl+R refresh  Ctrl+S mode  ↑/↓ sessions  q quit"
+	right := "Enter send  Esc cancel  Ctrl+N new  Ctrl+R refresh  Ctrl+S mode  ↑/↓ sessions  Ctrl+Q quit"
 	if width < len(left)+len(right)+3 {
-		right = "Enter send  Esc cancel  Ctrl+N new  q quit"
+		right = "Enter send  Esc cancel  Ctrl+N new  Ctrl+Q quit"
 	}
 	gap := max(1, width-lipgloss.Width(left)-lipgloss.Width(right))
 	return mutedStyle.Render(left + strings.Repeat(" ", gap) + right)
@@ -407,6 +426,17 @@ func loadSessionsCmd(client *APIClient) tea.Cmd {
 		sessions, err := client.ListSessions(context.Background())
 		return sessionsLoadedMsg{sessions: sessions, err: err}
 	}
+}
+
+func retrySessionsCmd(delay time.Duration) tea.Cmd {
+	return tea.Tick(delay, func(time.Time) tea.Msg {
+		return retrySessionsMsg{}
+	})
+}
+
+func sessionsRetryDelay(attempt int) time.Duration {
+	seconds := min(30, 1+(attempt*2))
+	return time.Duration(seconds) * time.Second
 }
 
 func createSessionCmd(client *APIClient) tea.Cmd {
