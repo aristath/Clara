@@ -8,18 +8,20 @@ export interface SessionRow {
   created_at: number
   updated_at: number
   agent_id: string | null
+  archived_at?: number | null
   latest_message?: string | null
 }
 
 export interface SessionStore {
   sessions: SessionRow[]
   activeId: string | null
+  archived: boolean
 }
 
 const ACTIVE_KEY = 'assistant.activeSessionId'
 
 function createSessionStore() {
-  const { subscribe, set, update } = writable<SessionStore>({ sessions: [], activeId: null })
+  const { subscribe, set, update } = writable<SessionStore>({ sessions: [], activeId: null, archived: false })
 
   // Persist `activeId` to localStorage so the last-active chat survives reloads.
   let lastActiveId: string | null = null
@@ -31,16 +33,18 @@ function createSessionStore() {
     else localStorage.removeItem(ACTIVE_KEY)
   })
 
-  async function load() {
-    const res = await fetch('/api/sessions')
+  async function load(options: { archived?: boolean } = {}) {
+    const archived = Boolean(options.archived)
+    const res = await fetch(`/api/sessions${archived ? '?archived=1' : ''}`)
     if (!res.ok) return
     const sessions: SessionRow[] = await res.json()
     if (sessions.length > 0) {
       const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(ACTIVE_KEY) : null
       const activeId = stored && sessions.some((s) => s.id === stored) ? stored : sessions[0].id
-      set({ sessions, activeId })
+      set({ sessions, activeId, archived })
     } else {
-      await create()
+      if (archived) set({ sessions: [], activeId: null, archived })
+      else await create()
     }
   }
 
@@ -53,8 +57,9 @@ function createSessionStore() {
     if (!res.ok) return
     const session: SessionRow = await res.json()
     update((state) => ({
-      sessions: [session, ...state.sessions],
+      sessions: state.archived ? [session] : [session, ...state.sessions],
       activeId: session.id,
+      archived: false,
     }))
     return session
   }
@@ -69,6 +74,26 @@ function createSessionStore() {
         activeId: state.activeId === id
           ? (remaining[0]?.id ?? null)
           : state.activeId,
+        archived: state.archived,
+      }
+    })
+  }
+
+  async function archive(id: string, archived: boolean) {
+    const res = await fetch(`/api/sessions/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ archived }),
+    })
+    if (!res.ok) return
+    update((state) => {
+      const remaining = state.sessions.filter((s) => s.id !== id)
+      return {
+        sessions: remaining,
+        activeId: state.activeId === id
+          ? (remaining[0]?.id ?? null)
+          : state.activeId,
+        archived: state.archived,
       }
     })
   }
@@ -137,6 +162,7 @@ function createSessionStore() {
     load,
     create,
     remove,
+    archive,
     rename,
     updateAgent,
     loadMessages,

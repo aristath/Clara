@@ -6,6 +6,7 @@ export interface Session {
   created_at: number
   updated_at: number
   agent_id: string | null
+  archived_at?: number | null
 }
 
 export interface Message {

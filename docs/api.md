@@ -56,7 +56,7 @@ Send messages and receive a streaming response.
 
 ### `GET /api/sessions`
 
-List all sessions.
+List active sessions by default. Use `?archived=1` to list archived sessions instead.
 
 **Response:** `200 OK`
 ```json
@@ -67,6 +67,7 @@ List all sessions.
     "created_at": 1714464000000,
     "updated_at": 1714464100000,
     "agent_id": "researcher",
+    "archived_at": null,
     "latest_message": "Last message content..."
   }
 ]
@@ -94,7 +95,8 @@ Create a new session.
   "name": "New chat",
   "created_at": 1714464000000,
   "updated_at": 1714464000000,
-  "agent_id": null
+  "agent_id": null,
+  "archived_at": null
 }
 ```
 
@@ -109,7 +111,8 @@ Get a single session.
   "name": "Chat about X",
   "created_at": 1714464000000,
   "updated_at": 1714464100000,
-  "agent_id": "researcher"
+  "agent_id": "researcher",
+  "archived_at": null
 }
 ```
 
@@ -121,7 +124,8 @@ Update a session (rename or change agent).
 ```json
 {
   "name": "Renamed chat",
-  "agent_id": "researcher"
+  "agent_id": "researcher",
+  "archived": false
 }
 ```
 
@@ -129,6 +133,7 @@ Update a session (rename or change agent).
 |---|---|---|---|
 | `name` | string | No | New session name |
 | `agent_id` | string \| null | No | New agent ID (or null to clear) |
+| `archived` | boolean | No | Archive (`true`) or unarchive (`false`) the session |
 
 ### `GET /api/sessions/<id>/messages`
 

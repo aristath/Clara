@@ -233,7 +233,8 @@ CREATE TABLE sessions (
   name       TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  agent_id   TEXT
+  agent_id   TEXT,
+  archived_at INTEGER
 );
 
 CREATE TABLE messages (

@@ -1,0 +1,49 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SessionStmts } from '$lib/server/db';
+
+vi.mock('$lib/server/db', async () => {
+	const real = await vi.importActual<typeof import('$lib/server/db')>('$lib/server/db');
+	const handle = real.createSessionsDb(':memory:');
+	return {
+		createSessionsDb: real.createSessionsDb,
+		db: handle.db,
+		stmts: handle.stmts,
+	};
+});
+
+let stmts: SessionStmts;
+
+beforeAll(async () => {
+	const mod = await import('$lib/server/db');
+	stmts = mod.stmts;
+});
+
+const { GET } = await import('./+server');
+
+beforeEach(() => {
+	stmts.deleteSession.run('active-1');
+	stmts.deleteSession.run('archived-1');
+	stmts.insertSession.run('active-1', 'Active', 1000, 1000, null);
+	stmts.insertSession.run('archived-1', 'Archived', 1000, 2000, null);
+	stmts.updateSessionArchive.run(3000, 3000, 'archived-1');
+});
+
+function makeEvent(url: string) {
+	return {
+		url: new URL(url),
+	} as Parameters<typeof GET>[0];
+}
+
+describe('sessions list route', () => {
+	it('lists active sessions by default', async () => {
+		const res = await GET(makeEvent('http://test/api/sessions'));
+		const rows = await res.json();
+		expect(rows.map((row: { id: string }) => row.id)).toEqual(['active-1']);
+	});
+
+	it('lists archived sessions when requested', async () => {
+		const res = await GET(makeEvent('http://test/api/sessions?archived=1'));
+		const rows = await res.json();
+		expect(rows.map((row: { id: string }) => row.id)).toEqual(['archived-1']);
+	});
+});

@@ -3,14 +3,17 @@ import type { RequestHandler } from './$types'
 import { stmts } from '$lib/server/db'
 import { displayText, parseStoredContent } from '$lib/types/chat'
 
-export const GET: RequestHandler = () => {
+export const GET: RequestHandler = ({ url }) => {
   try {
-    const sessions = stmts.listSessions.all() as Array<{
+    const archived = url.searchParams.get('archived') === '1'
+      || url.searchParams.get('archived') === 'true'
+    const sessions = (archived ? stmts.listArchivedSessions : stmts.listSessions).all() as Array<{
       id: string
       name: string
       created_at: number
       updated_at: number
       agent_id: string | null
+      archived_at: number | null
       latest_message: string | null
     }>
     return json(sessions.map((session) => ({

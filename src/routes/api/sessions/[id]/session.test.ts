@@ -50,4 +50,16 @@ describe('session route', () => {
 	it('rejects non-string agent_id values with a 400', async () => {
 		await expect(PUT(makeEvent({ agent_id: 123 }))).rejects.toMatchObject({ status: 400 });
 	});
+
+	it('archives and unarchives a session', async () => {
+		await PUT(makeEvent({ archived: true }));
+		expect((stmts.getSession.get(SESSION_ID) as { archived_at: number | null }).archived_at).toBeGreaterThan(1000);
+
+		await PUT(makeEvent({ archived: false }));
+		expect((stmts.getSession.get(SESSION_ID) as { archived_at: number | null }).archived_at).toBeNull();
+	});
+
+	it('rejects non-boolean archive values with a 400', async () => {
+		await expect(PUT(makeEvent({ archived: 'yes' }))).rejects.toMatchObject({ status: 400 });
+	});
 });
