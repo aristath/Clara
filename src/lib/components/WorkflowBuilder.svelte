@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte'
 	import { buildRows, type WorkflowRow } from '$lib/workflow-layout'
+	import { clientId } from '$lib/client-id'
 	import { renameStepId } from '$lib/workflow-rename'
 	import { normalizeRunMode, type RunMode } from '$lib/run-mode'
 	import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, UntilStepConfig, MagiStepConfig, ShellStepConfig } from '$lib/types/workflow'
@@ -169,7 +170,7 @@
 	let allStepIds = $derived(collectIds(steps))
 	let refOpen = $state(false)
 
-	function uid() { return crypto.randomUUID() }
+	function uid() { return clientId("step") }
 
 	function patchStep(id: string, patch: Partial<FlowStep>) {
 		steps = updateStep(steps, id, s => ({ ...s, ...patch } as FlowStep))
