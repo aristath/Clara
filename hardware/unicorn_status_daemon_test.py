@@ -10,6 +10,8 @@ from unicorn_status_daemon import (
     TokenPixelAllocator,
     parse_sse,
     probe_import,
+    Renderer,
+    SimDriver,
     stream_url,
 )
 
@@ -68,6 +70,13 @@ class BrightnessTest(unittest.TestCase):
 class DriverProbeTest(unittest.TestCase):
     def test_probe_import_returns_false_for_missing_module(self):
         self.assertFalse(probe_import("definitely_missing_unicorn_module"))
+
+
+class RendererTest(unittest.TestCase):
+    def test_heartbeat_lights_one_idle_pixel(self):
+        renderer = Renderer(SimDriver(width=4, height=4))
+        renderer.handle({"event": {"type": "system.heartbeat"}})
+        self.assertEqual(len(renderer.allocator.leases), 1)
 
 
 if __name__ == "__main__":

@@ -334,6 +334,10 @@ class Renderer:
         elif event_type in {"chat.failed", "workflow.failed", "workflow.error"}:
             self.set_status("error", duration=2.0)
             self.allocator.allocate(1, COLORS["error"])
+        elif event_type == "system.heartbeat":
+            self.allocator.allocate(1, COLORS["idle"])
+        elif event_type == "system.started":
+            self.set_status("success", duration=1.0)
         elif event_type == "workflow.started":
             self.set_status("prefill")
 

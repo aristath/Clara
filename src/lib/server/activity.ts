@@ -8,11 +8,15 @@ export interface ActivityEnvelope {
 export type ActivityListener = (event: ActivityEnvelope) => void
 
 const DEFAULT_BUFFER_SIZE = 5000
+const DEFAULT_HEARTBEAT_MS = 5000
 const bufferSize = Math.max(100, Number(process.env.ACTIVITY_BUFFER_SIZE || DEFAULT_BUFFER_SIZE))
+const heartbeatMs = Math.max(1000, Number(process.env.ACTIVITY_HEARTBEAT_MS || DEFAULT_HEARTBEAT_MS))
 
 let nextSeq = 1
+const startedAt = Date.now()
 const events: ActivityEnvelope[] = []
 const listeners = new Set<ActivityListener>()
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null
 
 export function emitActivity(event: Record<string, unknown>): ActivityEnvelope {
 	const type = typeof event.type === "string" && event.type.trim() ? event.type : "activity"
@@ -54,7 +58,44 @@ export function encodeActivitySse(envelope: ActivityEnvelope): string {
 }
 
 export function resetActivityForTests() {
+	if (heartbeatTimer) clearInterval(heartbeatTimer)
+	heartbeatTimer = null
 	nextSeq = 1
 	events.length = 0
 	listeners.clear()
+}
+
+export function heartbeatEvent(now = Date.now()): Record<string, unknown> {
+	const memory = process.memoryUsage()
+	return {
+		type: "system.heartbeat",
+		scope: "system",
+		status: "ok",
+		pid: process.pid,
+		uptimeSeconds: Math.round(process.uptime()),
+		startedAt,
+		now,
+		heartbeatMs,
+		memory: {
+			rss: memory.rss,
+			heapUsed: memory.heapUsed,
+			heapTotal: memory.heapTotal,
+			external: memory.external,
+		},
+	}
+}
+
+export function startActivityHeartbeat(): void {
+	if (heartbeatTimer) return
+	emitActivity({
+		type: "system.started",
+		scope: "system",
+		status: "ok",
+		pid: process.pid,
+		startedAt,
+		heartbeatMs,
+	})
+	emitActivity(heartbeatEvent())
+	heartbeatTimer = setInterval(() => emitActivity(heartbeatEvent()), heartbeatMs)
+	heartbeatTimer.unref?.()
 }

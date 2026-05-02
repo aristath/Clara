@@ -1,9 +1,13 @@
 import { building } from "$app/environment"
+import { startActivityHeartbeat } from "$lib/server/activity"
 import { startTelegramBridge } from "$lib/server/telegram-bridge"
 import { currentUserId, runWithUserContext, sanitizeUserId } from "$lib/server/user-context"
 import type { Handle } from "@sveltejs/kit"
 
-if (!building) startTelegramBridge()
+if (!building) {
+	startActivityHeartbeat()
+	startTelegramBridge()
+}
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const requested = event.url.searchParams.get("user")
