@@ -94,6 +94,19 @@
 	let actionBusy = $state("")
 	let hoveredPoint = $state<string | null>(null)
 	let mapZoom = $state(1)
+	let mapPanX = $state(0)
+	let mapPanY = $state(0)
+	let suppressMapPointClick = false
+	let mapDrag:
+		| {
+			pointerId: number
+			startX: number
+			startY: number
+			startPanX: number
+			startPanY: number
+			moved: boolean
+		}
+		| null = $state(null)
 
 	const page = $derived(Math.floor(offset / limit) + 1)
 	const maxPage = $derived(Math.max(1, Math.ceil(total / limit)))
@@ -269,19 +282,20 @@
 	}
 
 	function pointX(point: ProjectionPoint): number {
-		return mapCoordinate(point.x)
+		return mapCoordinate(point.x, mapPanX)
 	}
 
 	function pointY(point: ProjectionPoint): number {
-		return mapCoordinate(-point.y)
+		return mapCoordinate(-point.y, mapPanY)
 	}
 
-	function mapCoordinate(value: number): number {
-		return 50 + value * 43 * mapZoom
+	function mapCoordinate(value: number, pan: number): number {
+		return 50 + pan + value * 43 * mapZoom
 	}
 
 	function setMapZoom(nextZoom: number) {
 		mapZoom = Math.max(minMapZoom, Math.min(maxMapZoom, Number(nextZoom.toFixed(2))))
+		clampMapPan()
 	}
 
 	function zoomIn() {
@@ -294,12 +308,125 @@
 
 	function resetZoom() {
 		mapZoom = 1
+		mapPanX = 0
+		mapPanY = 0
 	}
 
 	function handleMapWheel(event: WheelEvent) {
 		event.preventDefault()
+		const target = event.currentTarget
+		if (!(target instanceof HTMLElement)) return
+		const rect = target.getBoundingClientRect()
+		const anchorX = ((event.clientX - rect.left) / rect.width) * 100
+		const anchorY = ((event.clientY - rect.top) / rect.height) * 100
 		const scale = event.deltaY < 0 ? mapZoomStep : 1 / mapZoomStep
-		setMapZoom(mapZoom * scale)
+		zoomAt(scale, anchorX, anchorY)
+	}
+
+	function zoomAt(scale: number, anchorX = 50, anchorY = 50) {
+		const previousZoom = mapZoom
+		const nextZoom = Math.max(minMapZoom, Math.min(maxMapZoom, Number((mapZoom * scale).toFixed(2))))
+		if (nextZoom === previousZoom) return
+		const appliedScale = nextZoom / previousZoom
+		mapPanX = anchorX - 50 + (mapPanX + 50 - anchorX) * appliedScale
+		mapPanY = anchorY - 50 + (mapPanY + 50 - anchorY) * appliedScale
+		mapZoom = nextZoom
+		clampMapPan()
+	}
+
+	function clampMapPan() {
+		if (mapZoom <= 1) {
+			mapPanX = 0
+			mapPanY = 0
+			return
+		}
+		const limit = (mapZoom - 1) * 43
+		mapPanX = Math.max(-limit, Math.min(limit, mapPanX))
+		mapPanY = Math.max(-limit, Math.min(limit, mapPanY))
+	}
+
+	function handleMapPointerDown(event: PointerEvent) {
+		if (event.button !== 0) return
+		const target = event.currentTarget
+		if (!(target instanceof HTMLElement)) return
+		target.setPointerCapture(event.pointerId)
+		mapDrag = {
+			pointerId: event.pointerId,
+			startX: event.clientX,
+			startY: event.clientY,
+			startPanX: mapPanX,
+			startPanY: mapPanY,
+			moved: false,
+		}
+	}
+
+	function handleMapPointerMove(event: PointerEvent) {
+		if (!mapDrag || mapDrag.pointerId !== event.pointerId) return
+		const target = event.currentTarget
+		if (!(target instanceof HTMLElement)) return
+		const rect = target.getBoundingClientRect()
+		const deltaX = ((event.clientX - mapDrag.startX) / rect.width) * 100
+		const deltaY = ((event.clientY - mapDrag.startY) / rect.height) * 100
+		if (Math.abs(deltaX) > 0.35 || Math.abs(deltaY) > 0.35) mapDrag.moved = true
+		mapPanX = mapDrag.startPanX + deltaX
+		mapPanY = mapDrag.startPanY + deltaY
+		clampMapPan()
+	}
+
+	function handleMapPointerUp(event: PointerEvent) {
+		if (!mapDrag || mapDrag.pointerId !== event.pointerId) return
+		const moved = mapDrag.moved
+		const target = event.currentTarget
+		if (target instanceof HTMLElement && target.hasPointerCapture(event.pointerId)) {
+			target.releasePointerCapture(event.pointerId)
+		}
+		mapDrag = null
+		if (moved) {
+			suppressMapPointClick = true
+			setTimeout(() => {
+				suppressMapPointClick = false
+			}, 0)
+		}
+	}
+
+	function handleMapKeydown(event: KeyboardEvent) {
+		const step = event.shiftKey ? 10 : 4
+		if (event.key === "+" || event.key === "=") {
+			event.preventDefault()
+			zoomIn()
+			return
+		}
+		if (event.key === "-" || event.key === "_") {
+			event.preventDefault()
+			zoomOut()
+			return
+		}
+		if (event.key === "0") {
+			event.preventDefault()
+			resetZoom()
+			return
+		}
+		if (event.key === "ArrowLeft") {
+			event.preventDefault()
+			mapPanX += step
+		} else if (event.key === "ArrowRight") {
+			event.preventDefault()
+			mapPanX -= step
+		} else if (event.key === "ArrowUp") {
+			event.preventDefault()
+			mapPanY += step
+		} else if (event.key === "ArrowDown") {
+			event.preventDefault()
+			mapPanY -= step
+		} else {
+			return
+		}
+		clampMapPan()
+	}
+
+	function handleMapPointClick(point: ProjectionPoint) {
+		if (suppressMapPointClick) return
+		void selectMemory(projectionRecord(point))
 	}
 
 	function filterProjectionPoints(items: ProjectionPoint[], search: string, selectedSector: string): ProjectionPoint[] {
@@ -400,11 +527,24 @@
 					<button type="button" onclick={zoomOut} disabled={mapZoom <= minMapZoom}>−</button>
 					<span>{Math.round(mapZoom * 100)}%</span>
 					<button type="button" onclick={zoomIn} disabled={mapZoom >= maxMapZoom}>+</button>
-					<button type="button" onclick={resetZoom} disabled={mapZoom === 1}>reset</button>
+					<button type="button" onclick={resetZoom} disabled={mapZoom === 1 && mapPanX === 0 && mapPanY === 0}>reset</button>
 				</div>
 			</div>
 		</div>
-		<div class="map-canvas" aria-label="OpenMemory embedding projection" onwheel={handleMapWheel}>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+		<div
+			class="map-canvas"
+			class:dragging={mapDrag !== null}
+			role="application"
+			tabindex="0"
+			aria-label="OpenMemory embedding projection"
+			onwheel={handleMapWheel}
+			onkeydown={handleMapKeydown}
+			onpointerdown={handleMapPointerDown}
+			onpointermove={handleMapPointerMove}
+			onpointerup={handleMapPointerUp}
+			onpointercancel={handleMapPointerUp}
+		>
 			<svg class="map-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
 				<line x1="50" y1="5" x2="50" y2="95"></line>
 				<line x1="5" y1="50" x2="95" y2="50"></line>
@@ -430,7 +570,7 @@
 					class:hovered={hoveredPoint === point.id}
 					style={`left: ${pointX(point)}%; top: ${pointY(point)}%; width: ${pointSize(point)}px; height: ${pointSize(point)}px; background: ${pointColor(point)};`}
 					title={`${point.primary_sector} · ${percent(point.salience)} · ${point.content}`}
-					onclick={() => selectMemory(projectionRecord(point))}
+					onclick={() => handleMapPointClick(point)}
 					onmouseenter={() => hoveredPoint = point.id}
 					onmouseleave={() => hoveredPoint = null}
 				>
@@ -713,10 +853,16 @@
 		height: clamp(220px, 32vh, 380px);
 		overflow: hidden;
 		overscroll-behavior: contain;
+		cursor: grab;
+		touch-action: none;
+		user-select: none;
 		background:
 			linear-gradient(#152015 1px, transparent 1px),
 			linear-gradient(90deg, #152015 1px, transparent 1px);
 		background-size: 10% 10%;
+	}
+	.map-canvas.dragging {
+		cursor: grabbing;
 	}
 	.map-lines {
 		position: absolute;
