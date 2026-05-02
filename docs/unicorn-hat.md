@@ -28,6 +28,14 @@ t=3s  next 7 pixels released
 If the matrix is full, new token pixels are dropped. Existing token pixels are
 not stolen before their two-second lease expires.
 
+## Heartbeat
+
+The assistant emits a structured `system.heartbeat` activity event every five
+seconds while the app process is alive. The event includes app health metadata
+such as status, pid, uptime, and memory usage. The Unicorn daemon maps each
+heartbeat to one tiny idle-coloured pixel with the same two-second lease model,
+so an otherwise idle display should briefly blink every heartbeat interval.
+
 ## Drivers
 
 The daemon auto-detects drivers in this order:

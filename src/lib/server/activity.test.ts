@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from "vitest"
-import { encodeActivitySse, emitActivity, recentActivity, resetActivityForTests, subscribeActivity } from "./activity"
+import { encodeActivitySse, emitActivity, heartbeatEvent, recentActivity, resetActivityForTests, startActivityHeartbeat, subscribeActivity } from "./activity"
 
 beforeEach(() => resetActivityForTests())
 
@@ -47,5 +47,24 @@ describe("activity bus", () => {
 		expect(encoded).toContain("event: chat.finished\n")
 		expect(encoded).toContain('"type":"chat.finished"')
 		expect(encoded.endsWith("\n\n")).toBe(true)
+	})
+
+	it("builds lightweight system heartbeat payloads", () => {
+		expect(heartbeatEvent(1234)).toMatchObject({
+			type: "system.heartbeat",
+			scope: "system",
+			status: "ok",
+			now: 1234,
+		})
+		expect(heartbeatEvent().memory).toMatchObject({
+			rss: expect.any(Number),
+			heapUsed: expect.any(Number),
+		})
+	})
+
+	it("starts heartbeat once and emits startup activity", () => {
+		startActivityHeartbeat()
+		startActivityHeartbeat()
+		expect(recentActivity().map((event) => event.type)).toEqual(["system.started", "system.heartbeat"])
 	})
 })
