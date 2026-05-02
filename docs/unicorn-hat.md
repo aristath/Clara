@@ -36,6 +36,10 @@ such as status, pid, uptime, and memory usage. The Unicorn daemon maps each
 heartbeat to one tiny idle-coloured pixel with the same two-second lease model,
 so an otherwise idle display should briefly blink every heartbeat interval.
 
+At the forced brightness of `1/255`, Unicorn HAT HD truncates
+`channel * brightness` to an integer. For a pixel to be visible at the minimum
+hardware step, any lit colour channel must therefore be `255`.
+
 ## Drivers
 
 The daemon auto-detects drivers in this order:

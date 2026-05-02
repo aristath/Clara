@@ -41,14 +41,17 @@ Color = tuple[int, int, int]
 Pixel = tuple[int, int]
 
 COLORS: dict[str, Color] = {
-    "reasoning": (180, 0, 255),
-    "content": (0, 255, 180),
-    "workflow": (255, 140, 0),
+    # At brightness 1/255, Unicorn HAT HD truncates channel * brightness to
+    # uint8. Any non-zero visible channel must therefore be 255, which becomes
+    # the lowest visible hardware step: 1.
+    "reasoning": (255, 0, 255),
+    "content": (0, 255, 255),
+    "workflow": (255, 255, 0),
     "tool": (255, 255, 255),
-    "prefill": (0, 80, 255),
-    "success": (0, 255, 40),
+    "prefill": (0, 0, 255),
+    "success": (0, 255, 0),
     "error": (255, 0, 0),
-    "idle": (0, 20, 10),
+    "idle": (0, 255, 0),
 }
 
 
