@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from unicorn_status_daemon import (
     COLORS,
+    attached_hat_product,
     MAX_DEBUG_BRIGHTNESS,
     MIN_VISIBLE_BRIGHTNESS,
     TOKEN_TTL_SECONDS,
@@ -81,6 +82,11 @@ class BrightnessTest(unittest.TestCase):
 class DriverProbeTest(unittest.TestCase):
     def test_probe_import_returns_false_for_missing_module(self):
         self.assertFalse(probe_import("definitely_missing_unicorn_module"))
+
+
+class HatDetectionTest(unittest.TestCase):
+    def test_attached_hat_product_returns_string(self):
+        self.assertIsInstance(attached_hat_product(), str)
 
 
 class RendererTest(unittest.TestCase):

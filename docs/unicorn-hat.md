@@ -43,7 +43,9 @@ hardware step, any lit colour channel must therefore be `255`.
 
 ## Drivers
 
-The daemon auto-detects drivers in this order:
+The daemon auto-detects drivers from the HAT EEPROM when available. A classic
+`Unicorn HAT` product is driven through the classic `unicornhat`/WS281x path;
+otherwise it tries drivers in this order:
 
 1. `unicornhathd` for Unicorn HAT HD, 16x16
 2. `unicornhat` for classic Unicorn HAT, 8x8
@@ -70,6 +72,15 @@ mkdir -p ~/.config/systemd/user
 cp ~/assistant/systemd/unicorn-status.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now unicorn-status.service
+```
+
+On Raspberry Pi 5, the classic Unicorn HAT also needs the experimental
+`rpi_ws281x` Pi 5 kernel module. Install the root setup service:
+
+```sh
+sudo cp ~/assistant/systemd/unicorn-classic-setup.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now unicorn-classic-setup.service
 ```
 
 The service is safe to run before the Pimoroni Python package is installed; it

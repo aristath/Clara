@@ -23,6 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Iterable
 
 ASSISTANT_ACTIVITY_URL = os.environ.get(
@@ -203,9 +204,12 @@ def load_driver(mode: str = DRIVER_MODE) -> UnicornDriver:
         mode = "auto"
 
     attempts: list[tuple[str, str, tuple[int, int]]] = []
+    prefer_classic = mode == "classic" or (mode == "auto" and attached_hat_product() == "Unicorn HAT")
+    if mode in {"auto", "classic"} and prefer_classic:
+        attempts.append(("unicornhat", "unicornhat", (8, 8)))
     if mode in {"auto", "hd"}:
         attempts.append(("unicornhathd", "unicornhat-hd", (16, 16)))
-    if mode in {"auto", "classic"}:
+    if mode in {"auto", "classic"} and not prefer_classic:
         attempts.append(("unicornhat", "unicornhat", (8, 8)))
 
     if mode != "sim":
@@ -220,6 +224,18 @@ def load_driver(mode: str = DRIVER_MODE) -> UnicornDriver:
                 print(f"Could not load {module_name}: {type(exc).__name__}: {exc}", file=sys.stderr)
 
     return SimDriver()
+
+
+def attached_hat_product() -> str:
+    for path in (
+        Path("/proc/device-tree/hat/product"),
+        Path("/sys/firmware/devicetree/base/hat/product"),
+    ):
+        try:
+            return path.read_bytes().replace(b"\0", b"").decode("utf-8", "replace").strip()
+        except OSError:
+            pass
+    return ""
 
 
 def probe_import(module_name: str) -> bool:
