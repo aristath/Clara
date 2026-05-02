@@ -12,7 +12,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const userId = sanitizeUserId(requested || currentUserId())
 	return runWithUserContext(userId, async () => {
 		event.locals.userId = userId
-		event.cookies.set("assistant_user", userId, { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 365 })
+		event.cookies.set("assistant_user", userId, {
+			path: "/",
+			sameSite: "lax",
+			secure: false,
+			maxAge: 60 * 60 * 24 * 365,
+		})
 		return resolve(event)
 	})
 }
