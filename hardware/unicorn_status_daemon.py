@@ -16,6 +16,7 @@ import os
 import queue
 import random
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -202,6 +203,9 @@ def load_driver(mode: str = DRIVER_MODE) -> UnicornDriver:
 
     if mode != "sim":
         for module_name, driver_name, fallback_shape in attempts:
+            if module_name == "unicornhat" and not probe_import(module_name):
+                print(f"Skipping {module_name}: import probe failed", file=sys.stderr)
+                continue
             try:
                 module = __import__(module_name)
                 return PimoroniDriver(module, driver_name, fallback_shape)
@@ -209,6 +213,29 @@ def load_driver(mode: str = DRIVER_MODE) -> UnicornDriver:
                 print(f"Could not load {module_name}: {type(exc).__name__}: {exc}", file=sys.stderr)
 
     return SimDriver()
+
+
+def probe_import(module_name: str) -> bool:
+    """Probe risky hardware imports in a child process.
+
+    The classic unicornhat/rpi_ws281x stack can terminate the interpreter
+    during import on unsupported Pi revisions. A child-process probe keeps
+    auto-detect from killing the daemon before it can fall back to the HD
+    driver or simulator.
+    """
+
+    probe = subprocess.run(
+        [sys.executable, "-c", f"import {module_name}"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=5,
+    )
+    if probe.returncode == 0:
+        return True
+    detail = probe.stderr.strip().splitlines()[-1:] or [f"exit {probe.returncode}"]
+    print(f"{module_name} import probe failed: {detail[0]}", file=sys.stderr)
+    return False
 
 
 def stream_url(base_url: str, last_seq: int) -> str:

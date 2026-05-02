@@ -47,6 +47,9 @@ UNICORN_DRIVER=auto|hd|classic|sim
 Install the user service on the Pi:
 
 ```sh
+python3 -m venv ~/.assistant/venvs/unicorn
+~/.assistant/venvs/unicorn/bin/python -m pip install --upgrade pip setuptools wheel
+~/.assistant/venvs/unicorn/bin/python -m pip install unicornhathd unicornhat numpy
 mkdir -p ~/.config/systemd/user
 cp ~/assistant/systemd/unicorn-status.service ~/.config/systemd/user/
 systemctl --user daemon-reload
