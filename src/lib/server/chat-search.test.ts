@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest"
+import { createSessionsDb } from "./db"
+import { formatPreviousChatResults, searchPreviousChats } from "./chat-search"
+import { serializeContent, textContent } from "$lib/types/chat"
+import type { Settings } from "./settings"
+
+const settings: Settings = {
+	llmBaseUrl: "http://localhost:8080/v1",
+	llmApiKey: "local",
+	defaultModel: "local",
+	contextSize: 0,
+	workspace: "/tmp/assistant-test",
+	mcpServers: [{
+		name: "openmemory",
+		command: "opm",
+		env: {
+			OM_OPENAI_BASE_URL: "http://127.0.0.1:8091/v1",
+			OM_OPENAI_API_KEY: "local",
+			OM_OPENAI_MODEL: "embeddinggemma",
+		},
+	}],
+}
+
+function fakeEmbed(texts: string[]): Promise<number[][]> {
+	return Promise.resolve(texts.map((text) => {
+		const lower = text.toLowerCase()
+		if (lower.includes("yellow") || lower.includes("curtain") || lower.includes("living room")) return [1, 0]
+		if (lower.includes("coffee")) return [0.4, 0.1]
+		return [0, 1]
+	}))
+}
+
+describe("searchPreviousChats", () => {
+	it("indexes recent messages and returns matching snippets from active sessions", async () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		stmts.insertSession.run("s1", "Living room redesign", now, now, null)
+		stmts.insertMessage.run("s1", "user", serializeContent(textContent("I like the lighting of yellow curtains, but yellow may not suit my living room.")), now)
+		stmts.insertMessage.run("s1", "assistant", serializeContent(textContent("Warm indirect lighting may fit better than yellow fabric.")), now + 1)
+		stmts.insertSession.run("s2", "Weather", now, now, null)
+		stmts.insertMessage.run("s2", "user", serializeContent(textContent("The forecast says it will rain tomorrow.")), now + 2)
+
+		const results = await searchPreviousChats(settings, "living room yellow options", {
+			stmts,
+			embedTexts: fakeEmbed,
+			limit: 2,
+			indexBefore: now + 10_000,
+		})
+
+		expect(results[0].sessionName).toBe("Living room redesign")
+		expect(results[0].snippet).toContain("yellow curtains")
+		expect(formatPreviousChatResults(results)).toContain("not curated long-term memories")
+	})
+
+	it("does not search tiny acknowledgements", async () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const results = await searchPreviousChats(settings, "ok", {
+			stmts,
+			embedTexts: fakeEmbed,
+		})
+		expect(results).toEqual([])
+	})
+})

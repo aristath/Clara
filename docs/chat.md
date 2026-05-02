@@ -213,6 +213,8 @@ Messages are stored in SQLite with:
 
 Images and other binary assets are stored separately under `~/.assistant/assets` and tracked in the `assets` table.
 
+Previous chat search is indexed separately in `message_embeddings`. This powers the `search_previous_chats` tool only; previous chats are not automatically injected into model context.
+
 ## Tool Call Annotations
 
 Before sending message history to the LLM, tool-call annotations are stripped:

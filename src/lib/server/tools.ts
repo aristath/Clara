@@ -8,6 +8,8 @@ import type { Skill } from "./skills"
 import { saveAssetBuffer } from "./assets"
 import { sendTelegramMessage } from "./telegram"
 import { userDataDir } from "./user-context"
+import { formatPreviousChatResults, searchPreviousChats } from "./chat-search"
+import { loadSettings } from "./settings"
 
 const execAsync = promisify(exec)
 const FETCH_URL_TIMEOUT_MS = 15_000
@@ -364,6 +366,42 @@ const tools: BuiltinTool[] = [
 					? `Sent Telegram notification in ${result.chunks} message${result.chunks === 1 ? "" : "s"}.`
 					: result.message ?? "Telegram notification was not sent.",
 				data: { skipped: result.skipped === true, chunks: result.chunks },
+			}
+		},
+	},
+
+	{
+		name: "search_previous_chats",
+		definition: {
+			type: "function",
+			function: {
+				name: "search_previous_chats",
+				description: "Search this profile's previous chat history by meaning. Results are prior conversation snippets, not curated long-term memories. Use when the user asks about something previously discussed or when checking past context would help.",
+				parameters: {
+					type: "object",
+					properties: {
+						query: {
+							type: "string",
+							description: "Semantic search query for prior chats. Use a concise phrase with the relevant topic, entity, preference, or project.",
+						},
+						limit: {
+							type: "number",
+							description: "Maximum snippets to return. Defaults to 5 and is capped at 20.",
+						},
+					},
+					required: ["query"],
+				},
+			},
+		},
+		execute: async ({ query, limit }) => {
+			const text = String(query ?? "").trim()
+			if (!text) throw new Error("search_previous_chats requires a non-empty query")
+			const settings = await loadSettings()
+			const results = await searchPreviousChats(settings, text, { limit: typeof limit === "number" ? limit : undefined })
+			return {
+				ok: true,
+				text: formatPreviousChatResults(results),
+				data: { count: results.length },
 			}
 		},
 	},
