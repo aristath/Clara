@@ -80,6 +80,21 @@
 				<small>{data.settings.postRunHook?.workflowId ?? "no post-run hook"}</small>
 			</div>
 			<div>
+				<span class="label">Memory Context</span>
+				<strong class:bad={data.memory?.context?.enabled === false}>{data.memory?.context?.enabled === false ? "off" : "on"}</strong>
+				<small>{data.memory?.context?.limit ?? 5} memories · score {data.memory?.context?.minScore ?? 0.35}</small>
+			</div>
+			<div>
+				<span class="label">Chat Embeddings</span>
+				<strong class:bad={(data.memory?.chatEmbeddings?.coverage ?? 100) < 80}>{data.memory?.chatEmbeddings?.coverage ?? 0}%</strong>
+				<small>{data.memory?.chatEmbeddings?.embeddings ?? 0}/{data.memory?.chatEmbeddings?.messages ?? 0} messages · {data.memory?.chatEmbeddings?.reviewCursors ?? 0} cursors</small>
+			</div>
+			<div>
+				<span class="label">Memory Review</span>
+				<strong class:bad={!data.memory?.reviewWorkflow?.enabled}>{data.memory?.reviewWorkflow?.enabled ? "scheduled" : "disabled"}</strong>
+				<small>{data.memory?.reviewWorkflow?.schedule ?? "no workflow"}</small>
+			</div>
+			<div>
 				<span class="label">Disk</span>
 				<strong class:bad={data.disk?.capacity?.replace("%", "") > 90}>{data.disk?.capacity ?? "?"}</strong>
 				<small>{data.disk?.available ?? "?"} free on {data.disk?.mount ?? "?"}</small>

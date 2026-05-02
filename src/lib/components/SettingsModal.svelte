@@ -22,6 +22,11 @@
 	let workspace = $state("")
 	let mcpServers = $state<MCPServerConfig[]>([])
 	let postRunHook = $state<{ workflowId: string } | undefined>(undefined)
+	let memoryContextEnabled = $state(true)
+	let memoryContextLimit = $state(5)
+	let memoryContextMinScore = $state(0.35)
+	let memoryContextMaxChars = $state(1600)
+	let memoryContextTimeoutMs = $state(1800)
 	let workflowOptions = $state<Array<{ id: string; name: string }>>([])
 	let soul = $state("")
 	let user = $state("")
@@ -42,6 +47,7 @@
 		const source = initial
 		const initialServers = source.mcpServers ? [...source.mcpServers.map((s) => ({ ...s }))] : []
 		const initialPostRunHook = source.postRunHook ? { ...source.postRunHook } : undefined
+		const initialMemoryContext = normalizeMemoryContext(source)
 		llmBaseUrl = source.llmBaseUrl
 		llmApiKey = source.llmApiKey
 		defaultModel = source.defaultModel
@@ -49,6 +55,11 @@
 		workspace = source.workspace ?? ""
 		mcpServers = initialServers
 		postRunHook = initialPostRunHook
+		memoryContextEnabled = initialMemoryContext.enabled
+		memoryContextLimit = initialMemoryContext.limit
+		memoryContextMinScore = initialMemoryContext.minScore
+		memoryContextMaxChars = initialMemoryContext.maxChars
+		memoryContextTimeoutMs = initialMemoryContext.timeoutMs
 		snapshot = serializeValues({
 			llmBaseUrl: source.llmBaseUrl,
 			llmApiKey: source.llmApiKey,
@@ -57,6 +68,7 @@
 			workspace: source.workspace ?? "",
 			mcpServers: initialServers,
 			postRunHook: initialPostRunHook,
+			memoryContext: initialMemoryContext,
 			soul: "",
 			user: "",
 		})
@@ -70,11 +82,12 @@
 				llmApiKey: source.llmApiKey,
 				defaultModel: source.defaultModel,
 				contextSize: source.contextSize ?? 0,
-				workspace: source.workspace ?? "",
-				mcpServers: initialServers,
-				postRunHook: initialPostRunHook,
-				soul: identity.soul,
-				user: identity.user,
+					workspace: source.workspace ?? "",
+					mcpServers: initialServers,
+					postRunHook: initialPostRunHook,
+					memoryContext: initialMemoryContext,
+					soul: identity.soul,
+					user: identity.user,
 			})
 			})
 			void fetchWorkflows().then((workflows) => {
@@ -85,7 +98,18 @@
 		})
 
 	function currentValues(): string {
-		return serializeValues({ llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace, mcpServers, postRunHook, soul, user })
+		return serializeValues({
+			llmBaseUrl,
+			llmApiKey,
+			defaultModel,
+			contextSize,
+			workspace,
+			mcpServers,
+			postRunHook,
+			memoryContext: currentMemoryContext(),
+			soul,
+			user,
+		})
 	}
 
 	function serializeValues(values: {
@@ -96,10 +120,32 @@
 		workspace: string
 		mcpServers: MCPServerConfig[]
 		postRunHook: { workflowId: string } | undefined
+		memoryContext: Required<NonNullable<Settings["memoryContext"]>>
 		soul: string
 		user: string
 	}): string {
 		return JSON.stringify(values)
+	}
+
+	function normalizeMemoryContext(settings: Settings): Required<NonNullable<Settings["memoryContext"]>> {
+		const source = settings.memoryContext ?? {}
+		return {
+			enabled: source.enabled !== false,
+			limit: source.limit ?? 5,
+			minScore: source.minScore ?? 0.35,
+			maxChars: source.maxChars ?? 1600,
+			timeoutMs: source.timeoutMs ?? 1800,
+		}
+	}
+
+	function currentMemoryContext(): Required<NonNullable<Settings["memoryContext"]>> {
+		return {
+			enabled: memoryContextEnabled,
+			limit: Math.max(1, Math.floor(Number(memoryContextLimit) || 5)),
+			minScore: Number(memoryContextMinScore) || 0,
+			maxChars: Math.max(200, Math.floor(Number(memoryContextMaxChars) || 1600)),
+			timeoutMs: Math.max(100, Math.floor(Number(memoryContextTimeoutMs) || 1800)),
+		}
 	}
 
 	function isDirty(): boolean {
@@ -159,7 +205,7 @@
 		saving = true
 		error = ""
 		try {
-			const body: Settings = { llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace, mcpServers }
+			const body: Settings = { llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace, mcpServers, memoryContext: currentMemoryContext() }
 			if (postRunHook) body.postRunHook = postRunHook
 			const [settingsRes, identityRes] = await Promise.all([
 				fetch("/api/settings", {
@@ -258,6 +304,32 @@
 						{/each}
 					</select>
 				</label>
+			</section>
+
+			<section>
+				<h3>Memory</h3>
+				<label class="checkbox-row">
+					<input bind:checked={memoryContextEnabled} type="checkbox" />
+					<span>Inject relevant OpenMemory context</span>
+				</label>
+				<div class="grid-fields">
+					<label>
+						<span>Memory limit</span>
+						<input bind:value={memoryContextLimit} type="number" min="1" max="12" step="1" />
+					</label>
+					<label>
+						<span>Minimum score</span>
+						<input bind:value={memoryContextMinScore} type="number" min="-10" max="10" step="0.05" />
+					</label>
+					<label>
+						<span>Max characters</span>
+						<input bind:value={memoryContextMaxChars} type="number" min="400" max="6000" step="100" />
+					</label>
+					<label>
+						<span>Timeout (ms)</span>
+						<input bind:value={memoryContextTimeoutMs} type="number" min="100" max="8000" step="100" />
+					</label>
+				</div>
 			</section>
 
 			<section>
@@ -384,6 +456,35 @@
 	input:focus, select:focus, textarea:focus {
 		outline: 1px solid var(--primary);
 		border-color: var(--primary);
+	}
+
+	.checkbox-row {
+		flex-direction: row;
+		align-items: center;
+		gap: 0.55rem;
+	}
+
+	.checkbox-row input {
+		width: auto;
+		flex: 0 0 auto;
+	}
+
+	.checkbox-row span {
+		text-transform: none;
+		letter-spacing: 0;
+		color: var(--text);
+	}
+
+	.grid-fields {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem;
+	}
+
+	@media (max-width: 560px) {
+		.grid-fields {
+			grid-template-columns: 1fr;
+		}
 	}
 
 	.server-list {

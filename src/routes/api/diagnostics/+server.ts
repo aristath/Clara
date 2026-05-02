@@ -6,6 +6,7 @@ import { loadSettings } from "$lib/server/settings"
 import { listWorkflows } from "$lib/server/workflows"
 import { getOrCreatePool } from "$lib/server/mcp-pool"
 import { modelCapabilitiesFor, recommendedModels } from "$lib/model-capabilities"
+import { getSessionsHandle } from "$lib/server/db"
 
 const execFileAsync = promisify(execFile)
 
@@ -19,6 +20,8 @@ export async function GET() {
 	])
 	const llm = health.status === "fulfilled" ? health.value : { ok: false, models: [], error: health.reason?.message ?? String(health.reason) }
 	const model = settings.defaultModel
+	const workflowList = workflows.status === "fulfilled" ? workflows.value : []
+	const chatMemoryWorkflow = workflowList.find((workflow) => workflow.id === "chat-memory-review")
 	return json({
 		now: Date.now(),
 		uptimeSeconds: Math.round(process.uptime()),
@@ -28,11 +31,19 @@ export async function GET() {
 			contextSize: settings.contextSize,
 			workspace: settings.workspace,
 			postRunHook: settings.postRunHook ?? null,
+			memoryContext: settings.memoryContext ?? null,
 		},
 		llm,
 		defaultModelCapabilities: modelCapabilitiesFor(model),
 		recommendedModels: recommendedModels(llm.models),
-		workflows: workflows.status === "fulfilled" ? { ok: true, count: workflows.value.length } : { ok: false, error: workflows.reason?.message ?? String(workflows.reason) },
+		workflows: workflows.status === "fulfilled" ? { ok: true, count: workflowList.length } : { ok: false, error: workflows.reason?.message ?? String(workflows.reason) },
+		memory: {
+			context: settings.memoryContext ?? { enabled: true, limit: 5, minScore: 0.35, maxChars: 1600, timeoutMs: 1800 },
+			chatEmbeddings: readChatEmbeddingStats(),
+			reviewWorkflow: chatMemoryWorkflow
+				? { id: chatMemoryWorkflow.id, enabled: chatMemoryWorkflow.enabled, schedule: chatMemoryWorkflow.schedule }
+				: null,
+		},
 		mcp: mcpResult.status === "fulfilled"
 			? { ok: true, configured: settings.mcpServers.length, connected: mcpResult.value.map((handle) => ({ name: handle.name, tools: handle.tools.length })) }
 			: { ok: false, configured: settings.mcpServers.length, error: mcpResult.reason?.message ?? String(mcpResult.reason) },
@@ -45,4 +56,26 @@ async function readDisk(): Promise<{ ok: true; filesystem: string; used: string;
 	const [, line] = stdout.trim().split("\n")
 	const [filesystem, , used, available, capacity, mount] = line.trim().split(/\s+/)
 	return { ok: true, filesystem, used, available, capacity, mount }
+}
+
+function readChatEmbeddingStats(): { messages: number; embeddings: number; reviewCursors: number; coverage: number } {
+	try {
+		const handle = getSessionsHandle()
+		const row = handle.db.prepare(`
+			select
+				(select count(*) from messages where content <> '') as messages,
+				(select count(*) from message_embeddings) as embeddings,
+				(select count(*) from chat_memory_reviews) as reviewCursors
+		`).get() as { messages: number; embeddings: number; reviewCursors: number }
+		const messages = Number(row.messages ?? 0)
+		const embeddings = Number(row.embeddings ?? 0)
+		return {
+			messages,
+			embeddings,
+			reviewCursors: Number(row.reviewCursors ?? 0),
+			coverage: messages > 0 ? Math.round((embeddings / messages) * 100) : 100,
+		}
+	} catch {
+		return { messages: 0, embeddings: 0, reviewCursors: 0, coverage: 0 }
+	}
 }
