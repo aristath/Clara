@@ -32,10 +32,50 @@
 		config?: Record<string, unknown>
 	}
 
+	interface ProjectionNeighbor {
+		id: string
+		score: number
+	}
+
+	interface ProjectionPoint {
+		id: string
+		content: string
+		primary_sector: string
+		tags: unknown
+		created_at: number | null
+		updated_at: number | null
+		last_seen_at: number | null
+		salience: number | null
+		x: number
+		y: number
+		neighbors: ProjectionNeighbor[]
+	}
+
+	interface ProjectionData {
+		items: ProjectionPoint[]
+		source: "sqlite"
+		method: "pca"
+		dimensions: number
+		generatedAt: number
+	}
+
+	interface SelectedNeighbor extends ProjectionNeighbor {
+		point: ProjectionPoint
+	}
+
 	const sectors = ["", "semantic", "procedural", "reflective", "episodic", "emotional"]
+	const sectorColors: Record<string, string> = {
+		semantic: "#6cc6ff",
+		procedural: "#f2c14e",
+		reflective: "#b892ff",
+		episodic: "#64d990",
+		emotional: "#ff7aa8",
+		unknown: "#9aa89a",
+	}
 
 	let stats = $state<MemoryStats | null>(null)
 	let memories = $state<MemoryRecord[]>([])
+	let projection = $state<ProjectionData | null>(null)
 	let selected = $state<MemoryRecord | null>(null)
 	let total = $state(0)
 	let source = $state<"api" | "sqlite">("sqlite")
@@ -45,20 +85,28 @@
 	let limit = $state(25)
 	let loading = $state(false)
 	let statsLoading = $state(false)
+	let projectionLoading = $state(false)
 	let error = $state("")
 	let actionError = $state("")
 	let actionBusy = $state("")
+	let hoveredPoint = $state<string | null>(null)
 
 	const page = $derived(Math.floor(offset / limit) + 1)
 	const maxPage = $derived(Math.max(1, Math.ceil(total / limit)))
 	const topSector = $derived(Object.entries(stats?.sectorCounts ?? {}).sort((a, b) => b[1] - a[1])[0] ?? null)
+	const pointsById = $derived(new Map((projection?.items ?? []).map((point) => [point.id, point])))
+	const mapPoints = $derived(filterProjectionPoints(projection?.items ?? [], query, sector))
+	const selectedPoint = $derived(selected ? pointsById.get(selected.id) ?? null : null)
+	const selectedNeighbors = $derived((selectedPoint?.neighbors ?? [])
+		.map((neighbor) => ({ ...neighbor, point: pointsById.get(neighbor.id) }))
+		.filter(hasPoint))
 
 	$effect(() => {
 		void refresh()
 	})
 
 	async function refresh() {
-		await Promise.all([loadStats(), loadMemories()])
+		await Promise.all([loadStats(), loadMemories(), loadProjection()])
 	}
 
 	async function loadStats() {
@@ -97,6 +145,19 @@
 			error = err.message
 		} finally {
 			loading = false
+		}
+	}
+
+	async function loadProjection() {
+		projectionLoading = true
+		try {
+			const res = await fetch("/api/openmemory/projection")
+			if (!res.ok) throw new Error(await res.text())
+			projection = await res.json()
+		} catch (err: any) {
+			error = err.message
+		} finally {
+			projectionLoading = false
 		}
 	}
 
@@ -176,6 +237,56 @@
 		return `${Math.round(value * 100)}%`
 	}
 
+	function score(value: number): string {
+		return `${Math.round(value * 100)}%`
+	}
+
+	function pointColor(point: ProjectionPoint | { primary_sector?: string }): string {
+		return sectorColors[point.primary_sector || "unknown"] ?? sectorColors.unknown
+	}
+
+	function pointSize(point: ProjectionPoint): number {
+		return 7 + Math.max(0, Math.min(1, point.salience ?? 0.4)) * 12
+	}
+
+	function pointX(point: ProjectionPoint): number {
+		return 50 + point.x * 43
+	}
+
+	function pointY(point: ProjectionPoint): number {
+		return 50 - point.y * 43
+	}
+
+	function filterProjectionPoints(items: ProjectionPoint[], search: string, selectedSector: string): ProjectionPoint[] {
+		const needle = search.trim().toLowerCase()
+		return items.filter((point) => {
+			if (selectedSector && point.primary_sector !== selectedSector) return false
+			if (!needle) return true
+			const tags = jsonPreview(point.tags).toLowerCase()
+			return point.content.toLowerCase().includes(needle) || tags.includes(needle)
+		})
+	}
+
+	function projectionRecord(point: ProjectionPoint): MemoryRecord {
+		return {
+			id: point.id,
+			content: point.content,
+			primary_sector: point.primary_sector,
+			tags: point.tags,
+			metadata: null,
+			created_at: point.created_at,
+			updated_at: point.updated_at,
+			last_seen_at: point.last_seen_at,
+			salience: point.salience,
+			decay_lambda: null,
+			version: null,
+		}
+	}
+
+	function hasPoint(neighbor: ProjectionNeighbor & { point?: ProjectionPoint }): neighbor is SelectedNeighbor {
+		return Boolean(neighbor.point)
+	}
+
 	function jsonPreview(value: unknown): string {
 		if (value === null || value === undefined || value === "") return "none"
 		if (typeof value === "string") return value
@@ -226,6 +337,59 @@
 				<strong>{count}</strong>
 			</button>
 		{/each}
+	</div>
+
+	<div class="memory-map">
+		<div class="map-head">
+			<div>
+				<span>memory space</span>
+				<small>{mapPoints.length}/{projection?.items.length ?? 0} plotted · {projection?.method ?? "pca"} · {projection?.dimensions ?? 0}d</small>
+			</div>
+			<div class="map-legend">
+				{#each sectors.slice(1) as name}
+					<span><i style={`background: ${sectorColors[name]}`}></i>{name}</span>
+				{/each}
+			</div>
+		</div>
+		<div class="map-canvas" aria-label="OpenMemory embedding projection">
+			<svg class="map-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+				<line x1="50" y1="5" x2="50" y2="95"></line>
+				<line x1="5" y1="50" x2="95" y2="50"></line>
+				{#if selectedPoint}
+					{#each selectedNeighbors as neighbor}
+						{#if neighbor.point}
+							<line
+								class="neighbor-line"
+								x1={pointX(selectedPoint)}
+								y1={pointY(selectedPoint)}
+								x2={pointX(neighbor.point)}
+								y2={pointY(neighbor.point)}
+							></line>
+						{/if}
+					{/each}
+				{/if}
+			</svg>
+			{#each mapPoints as point (point.id)}
+				<button
+					type="button"
+					class="map-point"
+					class:selected={selected?.id === point.id}
+					class:hovered={hoveredPoint === point.id}
+					style={`left: ${pointX(point)}%; top: ${pointY(point)}%; width: ${pointSize(point)}px; height: ${pointSize(point)}px; background: ${pointColor(point)};`}
+					title={`${point.primary_sector} · ${percent(point.salience)} · ${point.content}`}
+					onclick={() => selectMemory(projectionRecord(point))}
+					onmouseenter={() => hoveredPoint = point.id}
+					onmouseleave={() => hoveredPoint = null}
+				>
+					<span>{shortId(point.id)}</span>
+				</button>
+			{/each}
+			{#if projectionLoading}
+				<div class="map-empty">projecting memories…</div>
+			{:else if mapPoints.length === 0}
+				<div class="map-empty">no memories to plot</div>
+			{/if}
+		</div>
 	</div>
 
 	<form class="memory-toolbar" onsubmit={(event) => { event.preventDefault(); submitSearch() }}>
@@ -291,6 +455,20 @@
 					<span>metadata</span>
 					<pre>{jsonPreview(selected.metadata)}</pre>
 				</div>
+				{#if selectedNeighbors.length}
+					<div class="json-block">
+						<span>nearest memories</span>
+						<div class="neighbor-list">
+							{#each selectedNeighbors as neighbor}
+								<button type="button" onclick={() => selectMemory(projectionRecord(neighbor.point))}>
+									<i style={`background: ${pointColor(neighbor.point)}`}></i>
+									<span>{score(neighbor.score)}</span>
+									<strong>{neighbor.point.content}</strong>
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/if}
 			{:else}
 				<div class="memory-empty">select a memory</div>
 			{/if}
@@ -416,6 +594,113 @@
 	}
 	.sector-strip strong {
 		color: #9ab89a;
+	}
+	.memory-map {
+		margin: 0 0.75rem 0.75rem;
+		border: 1px solid #203020;
+		background: #0d120d;
+	}
+	.map-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.5rem 0.6rem;
+		border-bottom: 1px solid #1d291d;
+		color: var(--muted);
+		text-transform: uppercase;
+	}
+	.map-legend {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 0.35rem 0.7rem;
+		font-size: 0.72rem;
+		text-transform: none;
+	}
+	.map-legend span,
+	.neighbor-list button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.map-legend i,
+	.neighbor-list i {
+		width: 0.65rem;
+		height: 0.65rem;
+		border-radius: 50%;
+		box-shadow: 0 0 0 1px #0a0f0a;
+	}
+	.map-canvas {
+		position: relative;
+		height: clamp(220px, 32vh, 380px);
+		overflow: hidden;
+		background:
+			linear-gradient(#152015 1px, transparent 1px),
+			linear-gradient(90deg, #152015 1px, transparent 1px);
+		background-size: 10% 10%;
+	}
+	.map-lines {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+	}
+	.map-lines line {
+		stroke: #263626;
+		stroke-width: 0.2;
+	}
+	.map-lines .neighbor-line {
+		stroke: #c9e8c9;
+		stroke-opacity: 0.38;
+		stroke-width: 0.35;
+	}
+	.map-point {
+		position: absolute;
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		min-width: 7px;
+		min-height: 7px;
+		padding: 0;
+		border: 1px solid #061006;
+		border-radius: 50%;
+		color: #ffffff;
+		box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 0 10px rgb(255 255 255 / 0.08);
+		transform: translate(-50%, -50%);
+	}
+	.map-point:hover,
+	.map-point.hovered,
+	.map-point.selected {
+		z-index: 3;
+		box-shadow: 0 0 0 2px #f6fff6, 0 0 16px rgb(246 255 246 / 0.45);
+	}
+	.map-point span {
+		position: absolute;
+		bottom: calc(100% + 0.25rem);
+		left: 50%;
+		display: none;
+		padding: 0.16rem 0.28rem;
+		border: 1px solid #324332;
+		border-radius: 4px;
+		background: #101510;
+		color: var(--text);
+		font-size: 0.65rem;
+		white-space: nowrap;
+		transform: translateX(-50%);
+	}
+	.map-point:hover span,
+	.map-point.selected span {
+		display: block;
+	}
+	.map-empty {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		color: var(--muted);
+		background: rgb(13 18 13 / 0.72);
 	}
 	.memory-toolbar {
 		display: grid;
@@ -558,6 +843,23 @@
 		white-space: pre-wrap;
 		word-break: break-word;
 	}
+	.neighbor-list {
+		display: grid;
+		gap: 0.35rem;
+	}
+	.neighbor-list button {
+		width: 100%;
+		min-width: 0;
+		padding: 0.4rem;
+		text-align: left;
+	}
+	.neighbor-list span {
+		flex: 0 0 auto;
+		color: var(--muted);
+	}
+	.neighbor-list strong {
+		color: var(--text);
+	}
 	@media (max-width: 900px) {
 		.stats-grid,
 		.memory-grid,
@@ -571,6 +873,13 @@
 		}
 		.memory-toolbar {
 			grid-template-columns: 1fr 1fr;
+		}
+		.map-head {
+			align-items: flex-start;
+			flex-direction: column;
+		}
+		.map-legend {
+			justify-content: flex-start;
 		}
 	}
 	@media (max-width: 520px) {

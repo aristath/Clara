@@ -41,7 +41,34 @@ export interface OpenMemoryStats {
 	source: "api" | "sqlite"
 }
 
+export interface OpenMemoryProjectionPoint {
+	id: string
+	content: string
+	primary_sector: string
+	tags: unknown
+	created_at: number | null
+	updated_at: number | null
+	last_seen_at: number | null
+	salience: number | null
+	x: number
+	y: number
+	neighbors: Array<{ id: string; score: number }>
+}
+
+export interface OpenMemoryProjection {
+	items: OpenMemoryProjectionPoint[]
+	source: "sqlite"
+	method: "pca"
+	dimensions: number
+	generatedAt: number
+	cacheKey: string
+}
+
 const DEFAULT_OPENMEMORY_URL = "http://127.0.0.1:8082"
+const PROJECTION_ITERATIONS = 36
+const PROJECTION_NEIGHBORS = 5
+
+let projectionCache: OpenMemoryProjection | null = null
 
 export function openMemoryBaseUrl(): string {
 	return (env.OPENMEMORY_URL || DEFAULT_OPENMEMORY_URL).replace(/\/$/, "")
@@ -261,7 +288,214 @@ export async function deleteOpenMemoryRecord(settings: Settings, id: string): Pr
 	}
 }
 
+export function getOpenMemoryProjection(settings: Settings): OpenMemoryProjection {
+	const db = openDb(settings)
+	try {
+		const stamp = db.prepare(`
+			select
+				count(*) as count,
+				coalesce(max(updated_at), 0) as updated,
+				coalesce(max(last_seen_at), 0) as last_seen,
+				coalesce(max(mean_dim), 0) as dim
+			from memories
+			where mean_vec is not null
+		`).get() as { count: number; updated: number; last_seen: number; dim: number }
+		const cacheKey = `${openMemoryDbPath(settings)}:${stamp.count}:${stamp.updated}:${stamp.last_seen}:${stamp.dim}`
+		if (projectionCache?.cacheKey === cacheKey) return projectionCache
+
+		const rows = db.prepare(`
+			select id, content, primary_sector, tags, created_at, updated_at, last_seen_at, salience, mean_dim, mean_vec
+			from memories
+			where mean_vec is not null and mean_dim is not null
+			order by coalesce(updated_at, created_at, 0) desc, id asc
+		`).all() as Array<{
+			id: string
+			content: string
+			primary_sector: string
+			tags: string | null
+			created_at: number | null
+			updated_at: number | null
+			last_seen_at: number | null
+			salience: number | null
+			mean_dim: number
+			mean_vec: Buffer
+		}>
+
+		if (!rows.length) {
+			projectionCache = {
+				items: [],
+				source: "sqlite",
+				method: "pca",
+				dimensions: 0,
+				generatedAt: Date.now(),
+				cacheKey,
+			}
+			return projectionCache
+		}
+
+		const dimensions = rows[0].mean_dim
+		const vectors = rows.map((row) => bufferToVector(row.mean_vec, row.mean_dim))
+		const centered = centerVectors(vectors, dimensions)
+		const pc1 = powerComponent(centered, dimensions, 1)
+		const pc2 = powerComponent(centered, dimensions, 2, pc1)
+		const raw = centered.map((vector) => [dot(vector, pc1), dot(vector, pc2)] as const)
+		const coords = normalizeCoordinates(raw)
+		const neighbors = nearestNeighbors(vectors)
+
+		projectionCache = {
+			items: rows.map((row, index) => ({
+				id: row.id,
+				content: row.content ?? "",
+				primary_sector: row.primary_sector ?? "",
+				tags: parseJsonField(row.tags),
+				created_at: row.created_at ?? null,
+				updated_at: row.updated_at ?? null,
+				last_seen_at: row.last_seen_at ?? null,
+				salience: row.salience ?? null,
+				x: coords[index][0],
+				y: coords[index][1],
+				neighbors: neighbors[index].map((neighbor) => ({
+					id: rows[neighbor.index].id,
+					score: Number(neighbor.score.toFixed(4)),
+				})),
+			})),
+			source: "sqlite",
+			method: "pca",
+			dimensions,
+			generatedAt: Date.now(),
+			cacheKey,
+		}
+		return projectionCache
+	} finally {
+		db.close()
+	}
+}
+
 function clampInt(value: number | undefined, min: number, max: number, fallback: number): number {
 	if (typeof value !== "number" || !Number.isFinite(value)) return fallback
 	return Math.max(min, Math.min(max, Math.trunc(value)))
+}
+
+function bufferToVector(buffer: Buffer, dimensions: number): Float32Array {
+	const bytes = buffer.byteLength >= dimensions * 4 ? buffer.subarray(0, dimensions * 4) : buffer
+	return new Float32Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 4))
+}
+
+function centerVectors(vectors: Float32Array[], dimensions: number): Float32Array[] {
+	const mean = new Float64Array(dimensions)
+	for (const vector of vectors) {
+		for (let i = 0; i < dimensions; i++) mean[i] += vector[i] ?? 0
+	}
+	for (let i = 0; i < dimensions; i++) mean[i] /= vectors.length
+	return vectors.map((vector) => {
+		const centered = new Float32Array(dimensions)
+		for (let i = 0; i < dimensions; i++) centered[i] = (vector[i] ?? 0) - mean[i]
+		return centered
+	})
+}
+
+function powerComponent(
+	centered: Float32Array[],
+	dimensions: number,
+	seed: number,
+	orthogonalTo?: Float32Array,
+): Float32Array {
+	let v = seededUnitVector(dimensions, seed)
+	for (let iteration = 0; iteration < PROJECTION_ITERATIONS; iteration++) {
+		let next = multiplyCovariance(centered, v, dimensions)
+		if (orthogonalTo) next = subtractProjection(next, orthogonalTo)
+		v = normalize(next)
+	}
+	return orientVector(v)
+}
+
+function multiplyCovariance(centered: Float32Array[], vector: Float32Array, dimensions: number): Float32Array {
+	const out = new Float32Array(dimensions)
+	for (const row of centered) {
+		const projection = dot(row, vector)
+		for (let i = 0; i < dimensions; i++) out[i] += row[i] * projection
+	}
+	return out
+}
+
+function seededUnitVector(dimensions: number, seed: number): Float32Array {
+	const vector = new Float32Array(dimensions)
+	for (let i = 0; i < dimensions; i++) vector[i] = Math.sin((i + 1) * (seed * 12.9898 + 78.233))
+	return normalize(vector)
+}
+
+function subtractProjection(vector: Float32Array, onto: Float32Array): Float32Array {
+	const scale = dot(vector, onto)
+	const out = new Float32Array(vector.length)
+	for (let i = 0; i < vector.length; i++) out[i] = vector[i] - scale * onto[i]
+	return out
+}
+
+function normalize(vector: Float32Array): Float32Array {
+	let norm = 0
+	for (const value of vector) norm += value * value
+	if (norm <= 1e-12) return vector
+	const out = new Float32Array(vector.length)
+	const scale = 1 / Math.sqrt(norm)
+	for (let i = 0; i < vector.length; i++) out[i] = vector[i] * scale
+	return out
+}
+
+function orientVector(vector: Float32Array): Float32Array {
+	let maxIndex = 0
+	for (let i = 1; i < vector.length; i++) {
+		if (Math.abs(vector[i]) > Math.abs(vector[maxIndex])) maxIndex = i
+	}
+	if (vector[maxIndex] >= 0) return vector
+	const out = new Float32Array(vector.length)
+	for (let i = 0; i < vector.length; i++) out[i] = -vector[i]
+	return out
+}
+
+function normalizeCoordinates(coords: ReadonlyArray<readonly [number, number]>): Array<[number, number]> {
+	if (coords.length === 1) return [[0, 0]]
+	const xs = coords.map(([x]) => x)
+	const ys = coords.map(([, y]) => y)
+	const minX = Math.min(...xs)
+	const maxX = Math.max(...xs)
+	const minY = Math.min(...ys)
+	const maxY = Math.max(...ys)
+	const spanX = maxX - minX || 1
+	const spanY = maxY - minY || 1
+	return coords.map(([x, y]) => [
+		((x - minX) / spanX) * 2 - 1,
+		((y - minY) / spanY) * 2 - 1,
+	])
+}
+
+function nearestNeighbors(vectors: Float32Array[]): Array<Array<{ index: number; score: number }>> {
+	return vectors.map((vector, index) => {
+		const scores: Array<{ index: number; score: number }> = []
+		for (let candidate = 0; candidate < vectors.length; candidate++) {
+			if (candidate === index) continue
+			scores.push({ index: candidate, score: cosine(vector, vectors[candidate]) })
+		}
+		return scores.sort((a, b) => b.score - a.score).slice(0, PROJECTION_NEIGHBORS)
+	})
+}
+
+function cosine(a: Float32Array, b: Float32Array): number {
+	let product = 0
+	let normA = 0
+	let normB = 0
+	const length = Math.min(a.length, b.length)
+	for (let i = 0; i < length; i++) {
+		product += a[i] * b[i]
+		normA += a[i] * a[i]
+		normB += b[i] * b[i]
+	}
+	const denom = Math.sqrt(normA) * Math.sqrt(normB)
+	return denom ? product / denom : 0
+}
+
+function dot(a: Float32Array, b: Float32Array): number {
+	let result = 0
+	const length = Math.min(a.length, b.length)
+	for (let i = 0; i < length; i++) result += a[i] * b[i]
+	return result
 }
