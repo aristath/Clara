@@ -2,6 +2,8 @@
 	let data = $state<any>(null)
 	let error = $state("")
 	let loading = $state(false)
+	let indexing = $state(false)
+	let indexMessage = $state("")
 	let notificationPermission = $state(
 		typeof Notification === "undefined" ? "unsupported" : Notification.permission,
 	)
@@ -25,6 +27,27 @@
 	async function requestNotifications() {
 		if (typeof Notification === "undefined") return
 		notificationPermission = await Notification.requestPermission()
+	}
+
+	async function indexChatEmbeddings() {
+		indexing = true
+		indexMessage = ""
+		error = ""
+		try {
+			const res = await fetch("/api/chat-embeddings/index", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ limit: 1000 }),
+			})
+			if (!res.ok) throw new Error(await res.text())
+			const result = await res.json()
+			indexMessage = `indexed ${result.indexed ?? 0}, skipped ${result.skipped ?? 0}`
+			await refresh()
+		} catch (err: any) {
+			error = err.message
+		} finally {
+			indexing = false
+		}
 	}
 </script>
 
@@ -88,6 +111,10 @@
 				<span class="label">Chat Embeddings</span>
 				<strong class:bad={(data.memory?.chatEmbeddings?.coverage ?? 100) < 80}>{data.memory?.chatEmbeddings?.coverage ?? 0}%</strong>
 				<small>{data.memory?.chatEmbeddings?.embeddings ?? 0}/{data.memory?.chatEmbeddings?.messages ?? 0} messages · {data.memory?.chatEmbeddings?.pendingReviewMessages ?? 0} pending</small>
+				<button class="inline" onclick={indexChatEmbeddings} disabled={indexing}>{indexing ? "indexing…" : "index now"}</button>
+				{#if indexMessage}
+					<small>{indexMessage}</small>
+				{/if}
 			</div>
 			<div>
 				<span class="label">Memory Review</span>

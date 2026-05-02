@@ -61,4 +61,28 @@ describe("searchPreviousChats", () => {
 		})
 		expect(results).toEqual([])
 	})
+
+	it("splits embedding batches when the local server rejects a large request", async () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		stmts.insertSession.run("s1", "Batch split", now, now, null)
+		stmts.insertMessage.run("s1", "user", serializeContent(textContent("yellow curtains in the living room")), now)
+		stmts.insertMessage.run("s1", "assistant", serializeContent(textContent("warm fabric and indirect lighting")), now + 1)
+		let calls = 0
+		const flakyEmbed = async (texts: string[]) => {
+			calls++
+			if (texts.length > 1) throw new Error("batch too large")
+			return fakeEmbed(texts)
+		}
+
+		const results = await searchPreviousChats(settings, "yellow living room", {
+			stmts,
+			embedTexts: flakyEmbed,
+			limit: 1,
+			indexBefore: now + 10_000,
+		})
+
+		expect(results).toHaveLength(1)
+		expect(calls).toBeGreaterThan(2)
+	})
 })
