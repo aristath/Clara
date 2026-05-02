@@ -2,6 +2,7 @@
 	import { tick } from "svelte"
 	import { marked } from "marked"
 	import { sessionStore, type SessionRow } from "$lib/store/session"
+	import { clientId } from "$lib/client-id"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import { parseSegments, type Segment } from "$lib/think-segments"
 	import {
@@ -168,7 +169,7 @@
 		}
 		pendingImages = []
 		messages.push({ role: "user", content: userContent })
-		messages.push({ role: "assistant", content: textContent(""), clientKey: crypto.randomUUID() })
+		messages.push({ role: "assistant", content: textContent(""), clientKey: clientId("assistant") })
 		const assistantIdx = messages.length - 1
 		streaming = true
 		streamingIdx = assistantIdx
