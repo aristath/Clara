@@ -187,17 +187,21 @@
 
 	async function reinforceSelected() {
 		if (!selected) return
+		const selectedId = selected.id
 		actionBusy = "reinforce"
 		actionError = ""
 		try {
-			const res = await fetch(`/api/openmemory/memories/${encodeURIComponent(selected.id)}/reinforce`, {
+			const res = await fetch(`/api/openmemory/memories/${encodeURIComponent(selectedId)}/reinforce`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ boost: 0.05 }),
 			})
 			if (!res.ok) throw new Error(await res.text())
 			await refresh()
-			if (selected) await selectMemory(selected)
+			const refreshed = memories.find((memory) => memory.id === selectedId)
+			const projected = pointsById.get(selectedId)
+			if (refreshed) await selectMemory(refreshed)
+			else if (projected) await selectMemory(projectionRecord(projected))
 		} catch (err: any) {
 			actionError = err.message
 		} finally {
@@ -215,6 +219,17 @@
 			const res = await fetch(`/api/openmemory/memories/${encodeURIComponent(id)}`, { method: "DELETE" })
 			if (!res.ok) throw new Error(await res.text())
 			selected = null
+			projection = projection
+				? {
+					...projection,
+					items: projection.items
+						.filter((point) => point.id !== id)
+						.map((point) => ({
+							...point,
+							neighbors: point.neighbors.filter((neighbor) => neighbor.id !== id),
+						})),
+				}
+				: null
 			await refresh()
 		} catch (err: any) {
 			actionError = err.message

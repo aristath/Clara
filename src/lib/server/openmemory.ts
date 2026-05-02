@@ -294,13 +294,33 @@ export function getOpenMemoryProjection(settings: Settings): OpenMemoryProjectio
 		const stamp = db.prepare(`
 			select
 				count(*) as count,
+				coalesce(max(created_at), 0) as created,
 				coalesce(max(updated_at), 0) as updated,
 				coalesce(max(last_seen_at), 0) as last_seen,
-				coalesce(max(mean_dim), 0) as dim
+				coalesce(min(mean_dim), 0) as min_dim,
+				coalesce(max(mean_dim), 0) as max_dim,
+				coalesce(sum(length(mean_vec)), 0) as vector_bytes
 			from memories
 			where mean_vec is not null
-		`).get() as { count: number; updated: number; last_seen: number; dim: number }
-		const cacheKey = `${openMemoryDbPath(settings)}:${stamp.count}:${stamp.updated}:${stamp.last_seen}:${stamp.dim}`
+		`).get() as {
+			count: number
+			created: number
+			updated: number
+			last_seen: number
+			min_dim: number
+			max_dim: number
+			vector_bytes: number
+		}
+		const cacheKey = [
+			openMemoryDbPath(settings),
+			stamp.count,
+			stamp.created,
+			stamp.updated,
+			stamp.last_seen,
+			stamp.min_dim,
+			stamp.max_dim,
+			stamp.vector_bytes,
+		].join(":")
 		if (projectionCache?.cacheKey === cacheKey) return projectionCache
 
 		const rows = db.prepare(`
@@ -334,7 +354,8 @@ export function getOpenMemoryProjection(settings: Settings): OpenMemoryProjectio
 		}
 
 		const dimensions = rows[0].mean_dim
-		const vectors = rows.map((row) => bufferToVector(row.mean_vec, row.mean_dim))
+		const validRows = rows.filter((row) => row.mean_dim === dimensions && row.mean_vec.byteLength >= dimensions * 4)
+		const vectors = validRows.map((row) => bufferToVector(row.mean_vec, dimensions))
 		const centered = centerVectors(vectors, dimensions)
 		const pc1 = powerComponent(centered, dimensions, 1)
 		const pc2 = powerComponent(centered, dimensions, 2, pc1)
@@ -343,7 +364,7 @@ export function getOpenMemoryProjection(settings: Settings): OpenMemoryProjectio
 		const neighbors = nearestNeighbors(vectors)
 
 		projectionCache = {
-			items: rows.map((row, index) => ({
+			items: validRows.map((row, index) => ({
 				id: row.id,
 				content: row.content ?? "",
 				primary_sector: row.primary_sector ?? "",
@@ -355,7 +376,7 @@ export function getOpenMemoryProjection(settings: Settings): OpenMemoryProjectio
 				x: coords[index][0],
 				y: coords[index][1],
 				neighbors: neighbors[index].map((neighbor) => ({
-					id: rows[neighbor.index].id,
+					id: validRows[neighbor.index].id,
 					score: Number(neighbor.score.toFixed(4)),
 				})),
 			})),
