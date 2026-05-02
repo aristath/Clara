@@ -107,6 +107,12 @@ function buildHandle(db: DatabaseType) {
 		  ORDER BY s.updated_at DESC
 		`),
 		getSession: db.prepare(`SELECT * FROM sessions WHERE id = ?`),
+		getActiveSessionByName: db.prepare(`
+		  SELECT * FROM sessions
+		  WHERE name = ? AND archived_at IS NULL
+		  ORDER BY updated_at DESC
+		  LIMIT 1
+		`),
 		insertMessage: db.prepare(
 			`INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)`
 		),
