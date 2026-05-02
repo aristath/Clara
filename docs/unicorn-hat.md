@@ -47,6 +47,9 @@ UNICORN_DRIVER=auto|hd|classic|sim
 Install the user service on the Pi:
 
 ```sh
+# Unicorn HAT HD needs the normal SPI0 device at /dev/spidev0.0.
+# Enable SPI through raspi-config or by setting dtparam=spi=on in
+# /boot/firmware/config.txt, then reboot if /dev/spidev0.0 is absent.
 python3 -m venv ~/.assistant/venvs/unicorn
 ~/.assistant/venvs/unicorn/bin/python -m pip install --upgrade pip setuptools wheel
 ~/.assistant/venvs/unicorn/bin/python -m pip install unicornhathd unicornhat numpy
