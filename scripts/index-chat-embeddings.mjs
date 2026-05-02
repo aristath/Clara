@@ -11,11 +11,13 @@ const DEFAULT_MODEL = process.env.OM_OPENAI_MODEL || "embeddinggemma"
 const ASSISTANT_DIR = process.env.ASSISTANT_DIR || join(homedir(), ".assistant")
 const USERS_DIR = join(ASSISTANT_DIR, "users")
 const MIN_TEXT_LENGTH = 12
+const DEFAULT_MAX_TEXT_CHARS = 1200
 
 const args = parseArgs(process.argv.slice(2))
 const users = args.allUsers ? listUsers() : [args.user || process.env.ASSISTANT_USER || "ari"]
 const limit = Number.isFinite(args.limit) ? args.limit : 0
-const batchSize = Number.isFinite(args.batch) ? Math.max(1, Math.min(128, args.batch)) : 32
+const batchSize = Number.isFinite(args.batch) ? Math.max(1, Math.min(128, args.batch)) : 16
+const maxTextChars = Number.isFinite(args.maxTextChars) ? Math.max(200, args.maxTextChars) : DEFAULT_MAX_TEXT_CHARS
 const baseUrl = (args.baseUrl || DEFAULT_BASE_URL).replace(/\/$/, "")
 const apiKey = args.apiKey || DEFAULT_API_KEY
 const model = args.model || DEFAULT_MODEL
@@ -29,7 +31,7 @@ for (const user of users) {
 		console.warn(`[${user}] skipped: ${dbPath} does not exist`)
 		continue
 	}
-	const result = await indexUser(dbPath, { user, limit, batchSize, baseUrl, apiKey, model })
+	const result = await indexUser(dbPath, { user, limit, batchSize, maxTextChars, baseUrl, apiKey, model })
 	totalIndexed += result.indexed
 	totalSkipped += result.skipped
 }
@@ -53,13 +55,13 @@ async function indexUser(dbPath, config) {
 		`).all(...(config.limit > 0 ? [config.limit] : []))
 
 		const candidates = rows
-			.map((row) => ({ row, text: messageText(row.content), hash: messageHash(row.content) }))
+			.map((row) => ({ row, text: truncate(messageText(row.content), config.maxTextChars), hash: messageHash(row.content) }))
 			.filter((item) => item.text.length >= MIN_TEXT_LENGTH && (item.row.embedding_hash !== item.hash || item.row.model !== config.model))
 
 		let indexed = 0
 		for (let offset = 0; offset < candidates.length; offset += config.batchSize) {
 			const batch = candidates.slice(offset, offset + config.batchSize)
-			const vectors = await embedTexts(batch.map((item) => item.text), config)
+			const vectors = await embedBatch(batch.map((item) => item.text), config)
 			const now = Date.now()
 			const tx = db.transaction(() => {
 				for (let i = 0; i < batch.length; i++) {
@@ -117,6 +119,18 @@ async function embedTexts(texts, config) {
 	return (payload.data || []).map((item) => item.embedding || [])
 }
 
+async function embedBatch(texts, config) {
+	try {
+		return await embedTexts(texts, config)
+	} catch (err) {
+		if (texts.length === 1) throw err
+		const mid = Math.ceil(texts.length / 2)
+		const left = await embedBatch(texts.slice(0, mid), config)
+		const right = await embedBatch(texts.slice(mid), config)
+		return [...left, ...right]
+	}
+}
+
 function messageText(content) {
 	return displayText(parseStoredContent(content))
 }
@@ -165,6 +179,7 @@ function parseArgs(raw) {
 		else if (arg === "--base-url") out.baseUrl = raw[++i]
 		else if (arg === "--api-key") out.apiKey = raw[++i]
 		else if (arg === "--model") out.model = raw[++i]
+		else if (arg === "--max-text-chars") out.maxTextChars = Number(raw[++i])
 	}
 	return out
 }
@@ -178,4 +193,8 @@ function listUsers() {
 
 function sanitizeUserId(value) {
 	return String(value || "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "user"
+}
+
+function truncate(text, max) {
+	return text.length <= max ? text : `${text.slice(0, max - 1).trim()}...`
 }

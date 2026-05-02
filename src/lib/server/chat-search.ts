@@ -11,6 +11,7 @@ const DEFAULT_SEARCH_LIMIT = 5
 const DEFAULT_INDEX_BATCH = 120
 const DEFAULT_SEARCH_POOL = 5000
 const MIN_TEXT_LENGTH = 12
+const MAX_EMBED_TEXT_CHARS = 1200
 
 interface MessageRow {
 	id: number
@@ -66,7 +67,7 @@ export async function searchPreviousChats(
 		await indexRecentMessages(settings, { stmts: handle, limit: indexBatch, embedTexts, before: options.indexBefore })
 	}
 
-	const [queryVector] = await embedTexts([normalizedQuery], config)
+	const [queryVector] = await embedTexts([truncate(normalizedQuery, MAX_EMBED_TEXT_CHARS)], config)
 	if (!queryVector?.length) return []
 
 	const rows = handle.listSearchableMessageEmbeddings.all(
@@ -104,7 +105,7 @@ export async function indexRecentMessages(
 		clampInt(options.limit ?? DEFAULT_INDEX_BATCH, 1, 1000),
 	) as MessageRow[]
 	const candidates = rows
-		.map((row) => ({ row, text: messageText(row), hash: messageHash(row) }))
+		.map((row) => ({ row, text: embeddingText(row), hash: messageHash(row) }))
 		.filter(({ text, hash, row }) => text.length >= MIN_TEXT_LENGTH && (row.embedding_hash !== hash || row.model !== config.model))
 
 	if (!candidates.length) return { indexed: 0, skipped: rows.length }
@@ -181,6 +182,10 @@ function buildContextSnippet(handle: SessionStmts, row: MessageRow): string {
 
 function messageText(row: Pick<MessageRow, "content">): string {
 	return displayText(parseStoredContent(row.content))
+}
+
+function embeddingText(row: Pick<MessageRow, "content">): string {
+	return truncate(normalizeText(messageText(row)), MAX_EMBED_TEXT_CHARS)
 }
 
 function messageHash(row: Pick<MessageRow, "content">): string {
