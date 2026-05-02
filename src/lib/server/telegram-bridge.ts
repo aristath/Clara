@@ -1,0 +1,205 @@
+import { db, stmts } from "$lib/server/db"
+import {
+	deleteTelegramWebhook,
+	getTelegramUpdates,
+	isAllowedTelegramUpdate,
+	loadTelegramConfig,
+	loadTelegramState,
+	saveTelegramState,
+	sendTelegramMessage,
+	telegramChatId,
+	telegramConfigured,
+	telegramMessageText,
+	telegramStatus,
+	type TelegramConfig,
+	type TelegramUpdate,
+} from "$lib/server/telegram"
+import { parseStoredContent, serializeContent, textContent, type ChatMessage } from "$lib/types/chat"
+
+let started = false
+let stopping = false
+
+function sleep(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function getOrCreateRemoteSession(config: TelegramConfig): string {
+	const existing = stmts.getActiveSessionByName.get(config.sessionName) as { id: string } | undefined
+	if (existing?.id) return existing.id
+
+	const id = crypto.randomUUID()
+	const now = Date.now()
+	stmts.insertSession.run(id, config.sessionName, now, now, null)
+	return id
+}
+
+function appendUserMessage(sessionId: string, text: string): void {
+	const now = Date.now()
+	db.transaction(() => {
+		stmts.insertMessage.run(sessionId, "user", serializeContent(textContent(text)), now)
+		stmts.bumpSession.run(now, sessionId)
+	})()
+}
+
+function loadChatMessages(sessionId: string): ChatMessage[] {
+	const rows = stmts.loadMessages.all(sessionId) as Array<{ id: number; role: "user" | "assistant"; content: string }>
+	return rows
+		.filter((row) => row.role === "user" || row.role === "assistant")
+		.map((row) => ({ id: row.id, role: row.role, content: parseStoredContent(row.content) }))
+}
+
+function visibleTelegramReply(text: string): string {
+	const cleaned = text
+		.replace(/<think>[\s\S]*?<\/think>/g, "")
+		.replace(/<think>[\s\S]*/g, "")
+		.replace(/\n?__COMPACT__:[A-Za-z0-9+/=]+\n?/g, "")
+		.replace(/\n?\[calling tools:[^\]]+\]\n?/g, "\n")
+		.trim()
+	const error = cleaned.match(/__ERROR__:(.+)$/s)
+	return (error ? `Assistant error: ${error[1].trim()}` : cleaned).trim()
+}
+
+async function requestAssistantReply(config: TelegramConfig, sessionId: string, chatId: string): Promise<void> {
+	const messages = loadChatMessages(sessionId)
+	const res = await fetch(`${config.assistantBaseUrl}/api/chat`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ sessionId, messages, mode: "balanced" }),
+	})
+
+	if (res.status === 409) {
+		await sendTelegramMessage("A chat run is already active. Send /stop to cancel it, then try again.", { config, chatId })
+		return
+	}
+	if (!res.ok) {
+		const detail = await res.text().catch(() => "")
+		throw new Error(`Assistant chat request failed with ${res.status}${detail ? `: ${detail.slice(0, 300)}` : ""}`)
+	}
+	if (!res.body) {
+		await sendTelegramMessage("Assistant response started, but no response stream was returned.", { config, chatId })
+		return
+	}
+
+	let body = ""
+	const decoder = new TextDecoder()
+	for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+		body += decoder.decode(chunk, { stream: true })
+	}
+	body += decoder.decode()
+	await sendTelegramMessage(visibleTelegramReply(body) || "Done.", { config, chatId })
+}
+
+async function stopAssistantReply(config: TelegramConfig, sessionId: string, chatId: string): Promise<void> {
+	const res = await fetch(`${config.assistantBaseUrl}/api/chat?sessionId=${encodeURIComponent(sessionId)}`, {
+		method: "DELETE",
+	})
+	if (res.status === 204) {
+		await sendTelegramMessage("Stopped the active assistant run.", { config, chatId })
+		return
+	}
+	await sendTelegramMessage("No active assistant run is attached to the Remote chat.", { config, chatId })
+}
+
+async function handleCommand(config: TelegramConfig, text: string, chatId: string): Promise<boolean> {
+	const command = text.trim().split(/\s+/, 1)[0]?.toLowerCase()
+	if (!command?.startsWith("/")) return false
+	const sessionId = getOrCreateRemoteSession(config)
+	if (command === "/start" || command === "/help") {
+		await sendTelegramMessage([
+			"Remote assistant bridge is connected.",
+			"",
+			"Commands:",
+			"/status - show bridge status",
+			"/stop - cancel the active Remote chat run",
+			"/help - show this message",
+			"",
+			"Send a normal message to continue the Remote chat.",
+		].join("\n"), { config, chatId })
+		return true
+	}
+	if (command === "/status") {
+		const status = telegramStatus(config)
+		await sendTelegramMessage([
+			"Assistant bridge status:",
+			`enabled: ${status.enabled}`,
+			`configured: ${status.configured}`,
+			`autoRespond: ${status.autoRespond}`,
+			`session: ${status.sessionName}`,
+			`assistantBaseUrl: ${status.assistantBaseUrl}`,
+		].join("\n"), { config, chatId })
+		return true
+	}
+	if (command === "/stop") {
+		await stopAssistantReply(config, sessionId, chatId)
+		return true
+	}
+	await sendTelegramMessage("Unknown command. Send /help for available commands.", { config, chatId })
+	return true
+}
+
+export async function handleTelegramUpdate(update: TelegramUpdate, config: TelegramConfig): Promise<void> {
+	if (!isAllowedTelegramUpdate(update, config)) return
+	const text = telegramMessageText(update)
+	const chatId = telegramChatId(update) || config.chatId
+	if (!text) return
+
+	if (await handleCommand(config, text, chatId)) return
+
+	const sessionId = getOrCreateRemoteSession(config)
+	appendUserMessage(sessionId, text)
+
+	if (!config.autoRespond) {
+		await sendTelegramMessage("Saved to the Remote chat. Auto-response is disabled.", { config, chatId })
+		return
+	}
+	await requestAssistantReply(config, sessionId, chatId)
+}
+
+export function startTelegramBridge(): void {
+	if (started || process.env.NODE_ENV === "test" || process.env.VITEST) return
+	started = true
+	void runTelegramBridge()
+}
+
+export function stopTelegramBridgeForTests(): void {
+	stopping = true
+	started = false
+}
+
+async function runTelegramBridge(): Promise<void> {
+	const config = await loadTelegramConfig()
+	if (!telegramConfigured(config)) return
+
+	console.info("[telegram] starting long-poll bridge")
+	try {
+		await deleteTelegramWebhook(config)
+	} catch (err: any) {
+		console.warn(`[telegram] deleteWebhook failed; polling will retry anyway: ${err?.message ?? err}`)
+	}
+
+	let state = await loadTelegramState()
+	while (!stopping) {
+		try {
+			const offset = state.lastUpdateId === null ? null : state.lastUpdateId + 1
+			const updates = await getTelegramUpdates(config, offset)
+			for (const update of updates) {
+				state = { lastUpdateId: update.update_id }
+				await saveTelegramState(state)
+				try {
+					await handleTelegramUpdate(update, config)
+				} catch (err: any) {
+					console.error(`[telegram] update ${update.update_id} failed: ${err?.message ?? err}`)
+					const chatId = telegramChatId(update) || config.chatId
+					if (isAllowedTelegramUpdate(update, config) && chatId) {
+						await sendTelegramMessage(`Assistant bridge error: ${err?.message ?? err}`, { config, chatId }).catch(() => {})
+					}
+				}
+			}
+		} catch (err: any) {
+			console.warn(`[telegram] polling failed: ${err?.message ?? err}`)
+			await sleep(Math.max(config.pollIntervalMs, 5000))
+			continue
+		}
+		await sleep(config.pollIntervalMs)
+	}
+}

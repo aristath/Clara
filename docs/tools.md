@@ -73,6 +73,18 @@ Fetch a URL and return its content as plain text. HTML tags are stripped. Paths 
 
 **Error handling:** If the HTTP response is not OK, the tool throws `Error: Request failed with <status> <statusText>`.
 
+### `notify_user`
+
+Send a short Telegram notification to the configured user. This is intended for completion notices, blockers, or important updates when the user is away from the browser.
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `message` | string | Yes | Notification text |
+| `silent` | boolean | No | Send without a phone notification sound |
+
+**Returns:** Whether the message was sent or skipped because Telegram is not configured.
+
 ### `edit_image`
 
 Edit an uploaded or local image by running a Pillow Python snippet and attaching the output image back to the chat. Use this for deterministic image operations such as cropping, resizing, recoloring, compositing, annotation, cleanup, filters, and format conversion.
