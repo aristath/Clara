@@ -16,7 +16,7 @@ Shared configuration lives under `~/.assistant/shared/`; profile data lives unde
       assets/
       identity/
       openmemory.sqlite
-    wife/
+    dafni/
       settings.json
       .sessions.sqlite
       assets/
@@ -53,11 +53,11 @@ Telegram is a shared bot with per-sender routing:
 To pair a new Telegram sender, set `pairingCode` in `shared/telegram.json` and send this to the bot:
 
 ```text
-/pair wife A42LAW7V
+/pair dafni A42LAW7V
 ```
 
 The migration helper moves the old single-user data into a primary profile:
 
 ```bash
-node scripts/migrate-user-profiles.mjs --primary ari --user wife
+node scripts/migrate-user-profiles.mjs --primary ari --user dafni
 ```
