@@ -10,6 +10,7 @@
 	import OpenMemoryPanel from "$lib/components/OpenMemoryPanel.svelte"
 	import SkillsPanel from "$lib/components/SkillsPanel.svelte"
 	import BrowserPanel from "$lib/components/BrowserPanel.svelte"
+	import VncPanel from "$lib/components/VncPanel.svelte"
 	import type { Settings } from "$lib/server/settings"
 	import type { Workflow } from "$lib/types/workflow"
 	import type { AgentConfig } from "$lib/server/agents"
@@ -20,7 +21,7 @@
 	let { data }: { data: PageData } = $props()
 
 	let settingsOpen = $state(false)
-	type AppView = 'chat' | 'workflows' | 'browser' | 'skills' | 'memory' | 'runs' | 'artifacts' | 'diagnostics'
+	type AppView = 'chat' | 'workflows' | 'browser' | 'vnc' | 'skills' | 'memory' | 'runs' | 'artifacts' | 'diagnostics'
 	const ACTIVE_VIEW_KEY = 'assistant.activeView'
 	const ACTIVE_WORKFLOW_KEY = 'assistant.activeWorkflowId'
 	let activeView = $state<AppView>(
@@ -196,7 +197,7 @@
 	}
 
 	function normalizeView(value: string | null): AppView {
-		return value === 'workflows' || value === 'browser' || value === 'skills' || value === 'memory' || value === 'runs' || value === 'artifacts' || value === 'diagnostics'
+		return value === 'workflows' || value === 'browser' || value === 'vnc' || value === 'skills' || value === 'memory' || value === 'runs' || value === 'artifacts' || value === 'diagnostics'
 			? value
 			: 'chat'
 	}
@@ -342,6 +343,10 @@
 				<span class="nav-icon">▣</span>
 				<span>Browser</span>
 			</button>
+			<button class:active={activeView === 'vnc'} onclick={() => setView('vnc')}>
+				<span class="nav-icon">▤</span>
+				<span>VNC</span>
+			</button>
 			<button class:active={activeView === 'skills'} onclick={() => setView('skills')}>
 				<span class="nav-icon">✦</span>
 				<span>Skills</span>
@@ -388,6 +393,12 @@
 		{#if activeView === 'browser'}
 			<section class="view active">
 				<BrowserPanel />
+			</section>
+		{/if}
+
+		{#if activeView === 'vnc'}
+			<section class="view active">
+				<VncPanel />
 			</section>
 		{/if}
 
@@ -907,7 +918,8 @@
 	.view.active > :global(.artifacts),
 	.view.active > :global(.diagnostics),
 	.view.active > :global(.memory-panel),
-	.view.active > :global(.browser-panel) {
+	.view.active > :global(.browser-panel),
+	.view.active > :global(.vnc-panel) {
 		display: flex;
 		flex-direction: column;
 		height: 100%;
