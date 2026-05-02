@@ -5,34 +5,12 @@
   "enabled": false,
   "steps": [
     {
-      "type": "condition",
-      "id": "has-memory",
-      "label": "Memory Input Provided?",
+      "type": "prompt",
+      "id": "store",
+      "label": "Store Memory",
       "config": {
-        "question": "Is the following a non-empty, meaningful piece of text? Value: {{memory.output}}"
-      },
-      "yes": [
-        {
-          "type": "condition",
-          "id": "search",
-          "label": "Search for existing memory",
-          "config": {
-            "question": "Do we have this already stored in memory? `{{memory.output}}`"
-          },
-          "yes": [],
-          "no": [
-            {
-              "type": "prompt",
-              "id": "store",
-              "label": "Store Memory",
-              "config": {
-                "prompt": "Save the following to memory: {{memory.output}}"
-              }
-            }
-          ]
-        }
-      ],
-      "no": []
+        "prompt": "Store this memory using openmemory_store. Make exactly one openmemory_store tool call with the full content below. Do not run a broad deduplication search; OpenMemory can handle normal indexing/merging. After the tool result, output one short sentence that starts with Stored or Failed.\n\n{{memory.output}}"
+      }
     }
   ]
 }
