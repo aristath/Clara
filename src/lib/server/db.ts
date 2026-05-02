@@ -72,6 +72,13 @@ function buildHandle(db: DatabaseType) {
 	`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_message_embeddings_model ON message_embeddings(model)`)
 	db.exec(`
+	  CREATE TABLE IF NOT EXISTS chat_memory_reviews (
+	    session_id          TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+	    reviewed_through_id INTEGER NOT NULL DEFAULT 0,
+	    reviewed_at         INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`
 	  CREATE TABLE IF NOT EXISTS run_records (
 	    id         TEXT PRIMARY KEY,
 	    kind       TEXT NOT NULL CHECK(kind IN ('chat', 'workflow')),
@@ -174,6 +181,41 @@ function buildHandle(db: DatabaseType) {
 		  FROM messages
 		  WHERE session_id = ? AND id BETWEEN ? AND ?
 		  ORDER BY id ASC
+		`),
+		listMemoryReviewSessions: db.prepare(`
+		  SELECT s.id, s.name,
+		         COALESCE(r.reviewed_through_id, 0) AS reviewed_through_id,
+		         MIN(m.id) AS first_unreviewed_id,
+		         MAX(m.id) AS latest_unreviewed_id,
+		         COUNT(m.id) AS unreviewed_count
+		  FROM sessions s
+		  JOIN messages m ON m.session_id = s.id
+		  LEFT JOIN chat_memory_reviews r ON r.session_id = s.id
+		  WHERE s.archived_at IS NULL
+		    AND m.id > COALESCE(r.reviewed_through_id, 0)
+		    AND m.created_at < ?
+		    AND m.content <> ''
+		  GROUP BY s.id
+		  HAVING unreviewed_count > 0
+		  ORDER BY first_unreviewed_id ASC
+		  LIMIT ?
+		`),
+		listMessagesForMemoryReview: db.prepare(`
+		  SELECT id, session_id, role, content, created_at
+		  FROM messages
+		  WHERE session_id = ?
+		    AND id > ?
+		    AND created_at < ?
+		    AND content <> ''
+		  ORDER BY id ASC
+		  LIMIT ?
+		`),
+		upsertMemoryReviewCursor: db.prepare(`
+		  INSERT INTO chat_memory_reviews (session_id, reviewed_through_id, reviewed_at)
+		  VALUES (?, ?, ?)
+		  ON CONFLICT(session_id) DO UPDATE SET
+		    reviewed_through_id = MAX(chat_memory_reviews.reviewed_through_id, excluded.reviewed_through_id),
+		    reviewed_at = excluded.reviewed_at
 		`),
 		insertAsset: db.prepare(
 			`INSERT INTO assets (id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at)

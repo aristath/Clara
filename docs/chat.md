@@ -215,6 +215,19 @@ Images and other binary assets are stored separately under `~/.assistant/assets`
 
 Previous chat search is indexed separately in `message_embeddings`. This powers the `search_previous_chats` tool only; previous chats are not automatically injected into model context.
 
+## Memory Review
+
+Chat messages can also be reviewed later for durable OpenMemory candidates. The review cursor is stored in `chat_memory_reviews`, per profile and per session, so each processed window is only reviewed once.
+
+The `chat-memory-review` workflow is scheduled for every three hours but ships disabled by default. When enabled, it:
+
+1. Calls `list_chat_memory_review_candidates` for a small batch of old chat windows.
+2. Extracts self-contained durable memory candidates from each window.
+3. Stores each candidate through `OpenMemory Dedup Store`.
+4. Calls `mark_chat_memory_reviewed` after the window is processed.
+
+This keeps raw previous chat snippets out of automatic context while still giving the assistant a path to promote stable facts, preferences, and decisions into curated long-term memory.
+
 ## Tool Call Annotations
 
 Before sending message history to the LLM, tool-call annotations are stripped:
