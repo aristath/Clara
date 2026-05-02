@@ -160,8 +160,7 @@ function buildHandle(db: DatabaseType) {
 		  FROM messages m
 		  JOIN sessions s ON s.id = m.session_id
 		  LEFT JOIN message_embeddings e ON e.message_id = m.id
-		  WHERE s.archived_at IS NULL
-		    AND m.created_at < ?
+		  WHERE m.created_at < ?
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
@@ -172,7 +171,6 @@ function buildHandle(db: DatabaseType) {
 		  FROM message_embeddings e
 		  JOIN messages m ON m.id = e.message_id
 		  JOIN sessions s ON s.id = m.session_id
-		  WHERE s.archived_at IS NULL
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
@@ -191,8 +189,7 @@ function buildHandle(db: DatabaseType) {
 		  FROM sessions s
 		  JOIN messages m ON m.session_id = s.id
 		  LEFT JOIN chat_memory_reviews r ON r.session_id = s.id
-		  WHERE s.archived_at IS NULL
-		    AND m.id > COALESCE(r.reviewed_through_id, 0)
+		  WHERE m.id > COALESCE(r.reviewed_through_id, 0)
 		    AND m.created_at < ?
 		    AND m.content <> ''
 		  GROUP BY s.id

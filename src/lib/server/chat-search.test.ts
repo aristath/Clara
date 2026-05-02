@@ -31,10 +31,11 @@ function fakeEmbed(texts: string[]): Promise<number[][]> {
 }
 
 describe("searchPreviousChats", () => {
-	it("indexes recent messages and returns matching snippets from active sessions", async () => {
+	it("indexes recent messages and returns matching snippets, including archived sessions", async () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const now = Date.now()
 		stmts.insertSession.run("s1", "Living room redesign", now, now, null)
+		stmts.updateSessionArchive.run(now + 100, now + 100, "s1")
 		stmts.insertMessage.run("s1", "user", serializeContent(textContent("I like the lighting of yellow curtains, but yellow may not suit my living room.")), now)
 		stmts.insertMessage.run("s1", "assistant", serializeContent(textContent("Warm indirect lighting may fit better than yellow fabric.")), now + 1)
 		stmts.insertSession.run("s2", "Weather", now, now, null)
