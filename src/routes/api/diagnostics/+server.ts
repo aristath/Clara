@@ -58,24 +58,33 @@ async function readDisk(): Promise<{ ok: true; filesystem: string; used: string;
 	return { ok: true, filesystem, used, available, capacity, mount }
 }
 
-function readChatEmbeddingStats(): { messages: number; embeddings: number; reviewCursors: number; coverage: number } {
+function readChatEmbeddingStats(): { messages: number; embeddings: number; reviewCursors: number; pendingReviewMessages: number; coverage: number } {
 	try {
 		const handle = getSessionsHandle()
 		const row = handle.db.prepare(`
 			select
 				(select count(*) from messages where content <> '') as messages,
 				(select count(*) from message_embeddings) as embeddings,
-				(select count(*) from chat_memory_reviews) as reviewCursors
-		`).get() as { messages: number; embeddings: number; reviewCursors: number }
+				(select count(*) from chat_memory_reviews) as reviewCursors,
+				(
+					select count(*)
+					from messages m
+					left join chat_memory_reviews r on r.session_id = m.session_id
+					where m.content <> ''
+					  and m.created_at < ?
+					  and m.id > coalesce(r.reviewed_through_id, 0)
+				) as pendingReviewMessages
+		`).get(Date.now() - 45 * 60_000) as { messages: number; embeddings: number; reviewCursors: number; pendingReviewMessages: number }
 		const messages = Number(row.messages ?? 0)
 		const embeddings = Number(row.embeddings ?? 0)
 		return {
 			messages,
 			embeddings,
 			reviewCursors: Number(row.reviewCursors ?? 0),
+			pendingReviewMessages: Number(row.pendingReviewMessages ?? 0),
 			coverage: messages > 0 ? Math.round((embeddings / messages) * 100) : 100,
 		}
 	} catch {
-		return { messages: 0, embeddings: 0, reviewCursors: 0, coverage: 0 }
+		return { messages: 0, embeddings: 0, reviewCursors: 0, pendingReviewMessages: 0, coverage: 0 }
 	}
 }
