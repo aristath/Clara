@@ -11,8 +11,9 @@ Brightness is forced in code to the lowest non-zero global value:
 1 / 255 = 0.0039215686
 ```
 
-`0` is used only when clearing or shutting the display off. There is no
-environment variable to raise brightness.
+`0` is used only when clearing or shutting the display off. During hardware
+debugging, `UNICORN_DEBUG_BRIGHTNESS` may temporarily raise brightness up to
+`0.2`; remove it once visibility is confirmed.
 
 ## Token Pixels
 
