@@ -19,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import math
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -64,6 +65,8 @@ COLORS: dict[str, Color] = {
 class PixelLease:
     color: Color
     expires_at: float
+    started_at: float
+    effect: str = "solid"
 
 
 def center_pixels(width: int, height: int) -> list[Pixel]:
@@ -112,10 +115,10 @@ class TokenPixelAllocator:
         chosen = random.sample(available, min(count, len(available)))
         expires_at = now + self.ttl_seconds
         for pixel in chosen:
-            self.leases[pixel] = PixelLease(color=color, expires_at=expires_at)
+            self.leases[pixel] = PixelLease(color=color, expires_at=expires_at, started_at=now)
         return len(chosen)
 
-    def reserve(self, pixels: Iterable[Pixel], color: Color, now: float | None = None) -> int:
+    def reserve(self, pixels: Iterable[Pixel], color: Color, now: float | None = None, effect: str = "solid") -> int:
         now = time.monotonic() if now is None else now
         self.release_expired(now)
         count = 0
@@ -123,14 +126,24 @@ class TokenPixelAllocator:
         for x, y in pixels:
             if x < 0 or y < 0 or x >= self.width or y >= self.height:
                 continue
-            self.leases[(x, y)] = PixelLease(color=color, expires_at=expires_at)
+            self.leases[(x, y)] = PixelLease(color=color, expires_at=expires_at, started_at=now, effect=effect)
             count += 1
         return count
 
     def active_pixels(self, now: float | None = None) -> dict[Pixel, Color]:
         now = time.monotonic() if now is None else now
         self.release_expired(now)
-        return {pixel: lease.color for pixel, lease in self.leases.items()}
+        return {pixel: render_lease(lease, now) for pixel, lease in self.leases.items()}
+
+
+def render_lease(lease: PixelLease, now: float) -> Color:
+    if lease.effect != "breath":
+        return lease.color
+    lifetime = max(0.001, lease.expires_at - lease.started_at)
+    progress = min(1.0, max(0.0, (now - lease.started_at) / lifetime))
+    # One smooth pulse: off -> full -> off across the lease lifetime.
+    scale = math.sin(math.pi * progress)
+    return tuple(max(0, min(255, round(channel * scale))) for channel in lease.color)  # type: ignore[return-value]
 
 
 class UnicornDriver:
@@ -385,7 +398,7 @@ class Renderer:
             self.set_status("error", duration=2.0)
             self.allocator.allocate(1, COLORS["error"])
         elif event_type == "system.heartbeat":
-            self.allocator.reserve(self.heartbeat_pixels(), COLORS["idle"])
+            self.allocator.reserve(self.heartbeat_pixels(), COLORS["idle"], effect="breath")
         elif event_type == "system.started":
             self.set_status("success", duration=1.0)
         elif event_type == "workflow.started":

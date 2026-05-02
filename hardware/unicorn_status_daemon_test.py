@@ -15,6 +15,8 @@ from unicorn_status_daemon import (
     parse_sse,
     probe_import,
     Renderer,
+    PixelLease,
+    render_lease,
     SimDriver,
     stream_url,
 )
@@ -100,6 +102,7 @@ class RendererTest(unittest.TestCase):
         renderer = Renderer(SimDriver(width=8, height=8))
         renderer.handle({"event": {"type": "system.heartbeat"}})
         self.assertEqual(set(renderer.allocator.leases), {(3, 3), (4, 3), (3, 4), (4, 4)})
+        self.assertTrue(all(lease.effect == "breath" for lease in renderer.allocator.leases.values()))
 
     def test_center_pixels_handles_odd_and_even_shapes(self):
         self.assertEqual(center_pixels(1, 1), [(0, 0)])
@@ -109,6 +112,12 @@ class RendererTest(unittest.TestCase):
         renderer = Renderer(SimDriver(width=8, height=8))
         renderer.set_status("error")
         self.assertEqual(renderer.status_pixel(0.0, set()), ((0, 7), COLORS["error"]))
+
+    def test_breath_effect_fades_in_and_out(self):
+        lease = PixelLease(color=(0, 255, 0), started_at=10.0, expires_at=12.0, effect="breath")
+        self.assertEqual(render_lease(lease, 10.0), (0, 0, 0))
+        self.assertEqual(render_lease(lease, 11.0), (0, 255, 0))
+        self.assertEqual(render_lease(lease, 12.0), (0, 0, 0))
 
 
 if __name__ == "__main__":
