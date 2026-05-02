@@ -221,7 +221,7 @@ To backfill existing chats with CPU embeddings:
 npm run chat:embed -- --all-users
 ```
 
-The backfill script embeds active, non-archived sessions. It truncates each message to 1200 characters for embedding so long transcripts do not exceed the local embedding server's batch limits.
+The backfill script embeds both active and archived sessions. It truncates each message to 1200 characters for embedding so long transcripts do not exceed the local embedding server's batch limits. Deleted chats are not indexed.
 
 ## Memory Review
 

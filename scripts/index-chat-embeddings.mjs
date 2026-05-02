@@ -49,7 +49,6 @@ async function indexUser(dbPath, config) {
 			FROM messages m
 			JOIN sessions s ON s.id = m.session_id
 			LEFT JOIN message_embeddings e ON e.message_id = m.id
-			WHERE s.archived_at IS NULL
 			ORDER BY m.id ASC
 			${config.limit > 0 ? "LIMIT ?" : ""}
 		`).all(...(config.limit > 0 ? [config.limit] : []))
