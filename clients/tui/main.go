@@ -377,7 +377,9 @@ func (m model) renderChat(width, height int) string {
 		b.WriteString(errorStyle.Render(truncate(m.err, width-2)))
 		b.WriteString("\n")
 	}
-	b.WriteString(m.composer.View())
+	composer := m.composer
+	composer.Width = max(10, width-4)
+	b.WriteString(composer.View())
 	return b.String()
 }
 
