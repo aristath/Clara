@@ -72,6 +72,9 @@
 		emotional: "#ff7aa8",
 		unknown: "#9aa89a",
 	}
+	const minMapZoom = 1
+	const maxMapZoom = 8
+	const mapZoomStep = 1.25
 
 	let stats = $state<MemoryStats | null>(null)
 	let memories = $state<MemoryRecord[]>([])
@@ -90,6 +93,7 @@
 	let actionError = $state("")
 	let actionBusy = $state("")
 	let hoveredPoint = $state<string | null>(null)
+	let mapZoom = $state(1)
 
 	const page = $derived(Math.floor(offset / limit) + 1)
 	const maxPage = $derived(Math.max(1, Math.ceil(total / limit)))
@@ -265,11 +269,37 @@
 	}
 
 	function pointX(point: ProjectionPoint): number {
-		return 50 + point.x * 43
+		return mapCoordinate(point.x)
 	}
 
 	function pointY(point: ProjectionPoint): number {
-		return 50 - point.y * 43
+		return mapCoordinate(-point.y)
+	}
+
+	function mapCoordinate(value: number): number {
+		return 50 + value * 43 * mapZoom
+	}
+
+	function setMapZoom(nextZoom: number) {
+		mapZoom = Math.max(minMapZoom, Math.min(maxMapZoom, Number(nextZoom.toFixed(2))))
+	}
+
+	function zoomIn() {
+		setMapZoom(mapZoom * mapZoomStep)
+	}
+
+	function zoomOut() {
+		setMapZoom(mapZoom / mapZoomStep)
+	}
+
+	function resetZoom() {
+		mapZoom = 1
+	}
+
+	function handleMapWheel(event: WheelEvent) {
+		event.preventDefault()
+		const scale = event.deltaY < 0 ? mapZoomStep : 1 / mapZoomStep
+		setMapZoom(mapZoom * scale)
 	}
 
 	function filterProjectionPoints(items: ProjectionPoint[], search: string, selectedSector: string): ProjectionPoint[] {
@@ -360,13 +390,21 @@
 				<span>memory space</span>
 				<small>{mapPoints.length}/{projection?.items.length ?? 0} plotted · {projection?.method ?? "pca"} · {projection?.dimensions ?? 0}d</small>
 			</div>
-			<div class="map-legend">
-				{#each sectors.slice(1) as name}
-					<span><i style={`background: ${sectorColors[name]}`}></i>{name}</span>
-				{/each}
+			<div class="map-head-tools">
+				<div class="map-legend">
+					{#each sectors.slice(1) as name}
+						<span><i style={`background: ${sectorColors[name]}`}></i>{name}</span>
+					{/each}
+				</div>
+				<div class="map-zoom">
+					<button type="button" onclick={zoomOut} disabled={mapZoom <= minMapZoom}>−</button>
+					<span>{Math.round(mapZoom * 100)}%</span>
+					<button type="button" onclick={zoomIn} disabled={mapZoom >= maxMapZoom}>+</button>
+					<button type="button" onclick={resetZoom} disabled={mapZoom === 1}>reset</button>
+				</div>
 			</div>
 		</div>
-		<div class="map-canvas" aria-label="OpenMemory embedding projection">
+		<div class="map-canvas" aria-label="OpenMemory embedding projection" onwheel={handleMapWheel}>
 			<svg class="map-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
 				<line x1="50" y1="5" x2="50" y2="95"></line>
 				<line x1="5" y1="50" x2="95" y2="50"></line>
@@ -625,6 +663,13 @@
 		color: var(--muted);
 		text-transform: uppercase;
 	}
+	.map-head-tools {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.85rem;
+		min-width: 0;
+	}
 	.map-legend {
 		display: flex;
 		flex-wrap: wrap;
@@ -632,6 +677,23 @@
 		gap: 0.35rem 0.7rem;
 		font-size: 0.72rem;
 		text-transform: none;
+	}
+	.map-zoom {
+		display: inline-flex;
+		align-items: center;
+		flex: 0 0 auto;
+		gap: 0.3rem;
+		text-transform: none;
+	}
+	.map-zoom button {
+		min-width: 2rem;
+		height: 1.7rem;
+		padding: 0 0.35rem;
+	}
+	.map-zoom span {
+		min-width: 3.4rem;
+		color: var(--text);
+		text-align: center;
 	}
 	.map-legend span,
 	.neighbor-list button {
@@ -650,6 +712,7 @@
 		position: relative;
 		height: clamp(220px, 32vh, 380px);
 		overflow: hidden;
+		overscroll-behavior: contain;
 		background:
 			linear-gradient(#152015 1px, transparent 1px),
 			linear-gradient(90deg, #152015 1px, transparent 1px);
@@ -890,6 +953,10 @@
 			grid-template-columns: 1fr 1fr;
 		}
 		.map-head {
+			align-items: flex-start;
+			flex-direction: column;
+		}
+		.map-head-tools {
 			align-items: flex-start;
 			flex-direction: column;
 		}
