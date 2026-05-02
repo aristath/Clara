@@ -5,6 +5,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from unicorn_status_daemon import (
+    COLORS,
     MIN_VISIBLE_BRIGHTNESS,
     TOKEN_TTL_SECONDS,
     TokenPixelAllocator,
@@ -65,6 +66,14 @@ class SseParsingTest(unittest.TestCase):
 class BrightnessTest(unittest.TestCase):
     def test_visible_brightness_is_minimum_nonzero_byte_step(self):
         self.assertEqual(MIN_VISIBLE_BRIGHTNESS, 1.0 / 255.0)
+
+    def test_nonzero_palette_channels_survive_minimum_brightness_truncation(self):
+        for name, color in COLORS.items():
+            with self.subTest(name=name):
+                self.assertTrue(any(channel == 255 for channel in color))
+                for channel in color:
+                    if channel:
+                        self.assertEqual(int(channel * MIN_VISIBLE_BRIGHTNESS), 1)
 
 
 class DriverProbeTest(unittest.TestCase):
