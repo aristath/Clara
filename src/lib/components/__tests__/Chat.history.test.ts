@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/svelte';
+import { cleanup, render, fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import Chat from '../Chat.svelte';
 import { sessionStore } from '$lib/store/session';
@@ -40,8 +40,16 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	cleanup();
 	vi.unstubAllGlobals();
 });
+
+async function typeMessage(container: HTMLElement, value: string) {
+	const textarea = container.querySelector('textarea')!;
+	textarea.value = value;
+	await fireEvent.input(textarea);
+	await tick();
+}
 
 describe('Chat — history sending', () => {
 	it('sends the full conversation history without a hard slice cap', async () => {
@@ -51,9 +59,9 @@ describe('Chat — history sending', () => {
 		// Simplest: type and send 50 messages, then assert the 50th request carries 49 prior.
 		// Sending repeatedly is too noisy for this unit-level test, so instead simulate by
 		// typing one message and asserting the request body's `messages` is an array, not capped.
-		const textarea = container.querySelector('textarea')!;
-		await fireEvent.input(textarea, { target: { value: 'hello' } });
+		await typeMessage(container, 'hello');
 		const sendBtn = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Send')!;
+		await waitFor(() => expect(sendBtn.disabled).toBe(false));
 		await fireEvent.click(sendBtn);
 		await tick();
 
@@ -92,9 +100,9 @@ describe('Chat — history sending', () => {
 
 		const { container } = render(Chat);
 		await tick();
-		const textarea = container.querySelector('textarea')!;
-		await fireEvent.input(textarea, { target: { value: 'make it purple' } });
+		await typeMessage(container, 'make it purple');
 		const sendBtn = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Send')!;
+		await waitFor(() => expect(sendBtn.disabled).toBe(false));
 		await fireEvent.click(sendBtn);
 
 		await waitFor(() => expect(container.querySelector('.image-part img')).toBeTruthy());
