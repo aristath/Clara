@@ -87,7 +87,7 @@
 			<div>
 				<span class="label">Chat Embeddings</span>
 				<strong class:bad={(data.memory?.chatEmbeddings?.coverage ?? 100) < 80}>{data.memory?.chatEmbeddings?.coverage ?? 0}%</strong>
-				<small>{data.memory?.chatEmbeddings?.embeddings ?? 0}/{data.memory?.chatEmbeddings?.messages ?? 0} messages · {data.memory?.chatEmbeddings?.reviewCursors ?? 0} cursors</small>
+				<small>{data.memory?.chatEmbeddings?.embeddings ?? 0}/{data.memory?.chatEmbeddings?.messages ?? 0} messages · {data.memory?.chatEmbeddings?.pendingReviewMessages ?? 0} pending</small>
 			</div>
 			<div>
 				<span class="label">Memory Review</span>
