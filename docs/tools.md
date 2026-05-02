@@ -97,6 +97,31 @@ Search the active profile's previous chat history by semantic similarity. Result
 
 **Returns:** Compact snippets with session name, timestamp, and similarity score.
 
+### `list_chat_memory_review_candidates`
+
+Return profile-local chat windows that have not yet been reviewed for durable memory candidates. This is intended for scheduled memory-maintenance workflows, not normal chat context injection.
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `limit` | number | No | Maximum review windows to return; defaults to 4 |
+| `window_messages` | number | No | Maximum messages per window; defaults to 16 |
+| `older_than_minutes` | number | No | Only include messages older than this many minutes; defaults to 45 |
+
+**Returns:** A JSON array of review windows containing `session_id`, `session_name`, `from_message_id`, `through_message_id`, `message_count`, and `transcript`.
+
+### `mark_chat_memory_reviewed`
+
+Advance a session's memory-review cursor after a review window has been processed.
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `session_id` | string | Yes | Session id from a review candidate |
+| `through_message_id` | number | Yes | Highest processed message id |
+
+**Returns:** A short confirmation string.
+
 ### `edit_image`
 
 Edit an uploaded or local image by running a Pillow Python snippet and attaching the output image back to the chat. Use this for deterministic image operations such as cropping, resizing, recoloring, compositing, annotation, cleanup, filters, and format conversion.
