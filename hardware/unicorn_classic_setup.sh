@@ -10,7 +10,7 @@ if [[ ! -d "$VENDOR_DIR/.git" ]]; then
 fi
 
 make -C "$DRIVER_DIR"
-"$DRIVER_DIR/dts.sh"
+(cd "$DRIVER_DIR" && ./dts.sh)
 
 if ! lsmod | grep -q '^rp1_ws281x_pwm'; then
   insmod "$DRIVER_DIR/rp1_ws281x_pwm.ko" pwm_channel=2 || true
