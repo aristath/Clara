@@ -38,6 +38,13 @@
 		contextSize: 0,
 		mcpServers: [],
 		workspace: "",
+		memoryContext: {
+			enabled: true,
+			limit: 5,
+			minScore: 0.35,
+			maxChars: 1600,
+			timeoutMs: 1800,
+		},
 	})
 	let models = $state<string[]>([])
 	let workflows = $state<Workflow[]>([])

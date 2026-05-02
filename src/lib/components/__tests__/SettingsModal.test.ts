@@ -67,4 +67,41 @@ describe('SettingsModal — postRunHook round-trip', () => {
 		const body = JSON.parse(settingsCall![1].body as string);
 		expect(body.postRunHook).toBeUndefined();
 	});
+
+	it('saves memory context controls', async () => {
+		const initial: Settings = {
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			contextSize: 0,
+			workspace: '',
+			mcpServers: [],
+			memoryContext: {
+				enabled: false,
+				limit: 7,
+				minScore: 0.6,
+				maxChars: 2400,
+				timeoutMs: 900,
+			},
+		};
+
+		const onsave = vi.fn();
+		const { getByText } = render(SettingsModal, {
+			props: { open: true, models: [], settings: initial, onsave }
+		});
+
+		await fireEvent.click(getByText('Save'));
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const settingsCall = fetchMock.mock.calls.find(([url]) => url === '/api/settings');
+		const body = JSON.parse(settingsCall![1].body as string);
+		expect(body.memoryContext).toEqual({
+			enabled: false,
+			limit: 7,
+			minScore: 0.6,
+			maxChars: 2400,
+			timeoutMs: 900,
+		});
+	});
 });
