@@ -24,6 +24,7 @@ export function GET({ request, url }: RequestEvent): Response {
 				}
 			}
 
+			write(`: connected ${Date.now()}\n\n`)
 			for (const event of recentActivity(since)) write(encodeActivitySse(event))
 			unsubscribe = subscribeActivity((event) => write(encodeActivitySse(event)))
 			heartbeat = setInterval(() => write(`: heartbeat ${Date.now()}\n\n`), HEARTBEAT_MS)
