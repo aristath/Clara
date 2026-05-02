@@ -60,6 +60,8 @@ COLORS: dict[str, Color] = {
     "idle": (0, 255, 0),
 }
 
+HEARTBEAT_STALE_SECONDS = 12.0
+
 
 @dataclass
 class PixelLease:
@@ -143,7 +145,11 @@ def render_lease(lease: PixelLease, now: float) -> Color:
     progress = min(1.0, max(0.0, (now - lease.started_at) / lifetime))
     # One smooth pulse: off -> full -> off across the lease lifetime.
     scale = math.sin(math.pi * progress)
-    return tuple(max(0, min(255, round(channel * scale))) for channel in lease.color)  # type: ignore[return-value]
+    return scale_color(lease.color, scale)
+
+
+def scale_color(color: Color, scale: float) -> Color:
+    return tuple(max(0, min(255, round(channel * scale))) for channel in color)  # type: ignore[return-value]
 
 
 class UnicornDriver:
@@ -373,6 +379,7 @@ class Renderer:
         self.status = "idle"
         self.status_until = 0.0
         self.status_index = 0
+        self.last_heartbeat_at = 0.0
 
     def handle(self, envelope: dict[str, Any]) -> None:
         event = envelope.get("event")
@@ -398,7 +405,7 @@ class Renderer:
             self.set_status("error", duration=2.0)
             self.allocator.allocate(1, COLORS["error"])
         elif event_type == "system.heartbeat":
-            self.allocator.reserve(self.heartbeat_pixels(), COLORS["idle"], effect="breath")
+            self.last_heartbeat_at = time.monotonic()
         elif event_type == "system.started":
             self.set_status("success", duration=1.0)
         elif event_type == "workflow.started":
@@ -415,6 +422,8 @@ class Renderer:
             self.status_until = 0.0
 
         pixels = self.allocator.active_pixels(now)
+        for pixel, color in self.heartbeat_layer(now).items():
+            pixels.setdefault(pixel, color)
         status_pixel = self.status_pixel(now, set(pixels))
         if status_pixel is not None:
             pixel, color = status_pixel
@@ -452,6 +461,16 @@ class Renderer:
             return center_pixels(self.driver.width, self.driver.height)
         centers = center_pixels(self.driver.width, self.driver.height)
         return centers[:1]
+
+    def heartbeat_layer(self, now: float) -> dict[Pixel, Color]:
+        if not self.last_heartbeat_at or now - self.last_heartbeat_at > HEARTBEAT_STALE_SECONDS:
+            return {}
+        # Continuous slow breathing while fresh heartbeats keep arriving.
+        phase = (math.sin(now * math.tau / 3.0) + 1.0) / 2.0
+        # Keep a low floor so it does not disappear into timing gaps.
+        scale = 0.18 + 0.82 * phase
+        color = scale_color(COLORS["idle"], scale)
+        return {pixel: color for pixel in self.heartbeat_pixels()}
 
     def status_anchor(self, status: str) -> Pixel | None:
         if self.driver.width > 8 or self.driver.height > 8:
