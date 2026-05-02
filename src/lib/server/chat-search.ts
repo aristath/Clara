@@ -115,7 +115,7 @@ export async function indexRecentMessages(
 	if (!candidates.length) return { indexed: 0, skipped: rows.length }
 
 	const embedTexts = options.embedTexts ?? embedWithOpenAICompatibleApi
-	const embeddings = await embedTexts(candidates.map((candidate) => candidate.text), config)
+	const embeddings = await embedTextBatch(candidates.map((candidate) => candidate.text), config, embedTexts)
 	const now = Date.now()
 	let indexed = 0
 	for (let i = 0; i < candidates.length; i++) {
@@ -132,6 +132,24 @@ export async function indexRecentMessages(
 		indexed++
 	}
 	return { indexed, skipped: rows.length - indexed }
+}
+
+async function embedTextBatch(
+	texts: string[],
+	config: EmbedConfig,
+	embedTexts: (texts: string[], config: EmbedConfig) => Promise<number[][]>,
+): Promise<number[][]> {
+	try {
+		return await embedTexts(texts, config)
+	} catch (err) {
+		if (texts.length <= 1) throw err
+		const mid = Math.ceil(texts.length / 2)
+		const [left, right] = await Promise.all([
+			embedTextBatch(texts.slice(0, mid), config, embedTexts),
+			embedTextBatch(texts.slice(mid), config, embedTexts),
+		])
+		return [...left, ...right]
+	}
 }
 
 export function queueChatEmbeddingIndex(options: { userId?: string; delayMs?: number; limit?: number } = {}): void {
