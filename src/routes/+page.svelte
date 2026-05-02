@@ -7,6 +7,7 @@
 	import RunsPanel from "$lib/components/RunsPanel.svelte"
 	import DiagnosticsPanel from "$lib/components/DiagnosticsPanel.svelte"
 	import ArtifactsPanel from "$lib/components/ArtifactsPanel.svelte"
+	import OpenMemoryPanel from "$lib/components/OpenMemoryPanel.svelte"
 	import type { Settings } from "$lib/server/settings"
 	import type { Workflow } from "$lib/types/workflow"
 	import type { AgentConfig } from "$lib/server/agents"
@@ -16,7 +17,7 @@
 	let { data }: { data: PageData } = $props()
 
 	let settingsOpen = $state(false)
-	type AppView = 'chat' | 'workflows' | 'runs' | 'artifacts' | 'diagnostics'
+	type AppView = 'chat' | 'workflows' | 'memory' | 'runs' | 'artifacts' | 'diagnostics'
 	const ACTIVE_VIEW_KEY = 'assistant.activeView'
 	const ACTIVE_WORKFLOW_KEY = 'assistant.activeWorkflowId'
 	let activeView = $state<AppView>(
@@ -149,7 +150,7 @@
 	}
 
 	function normalizeView(value: string | null): AppView {
-		return value === 'workflows' || value === 'runs' || value === 'artifacts' || value === 'diagnostics'
+		return value === 'workflows' || value === 'memory' || value === 'runs' || value === 'artifacts' || value === 'diagnostics'
 			? value
 			: 'chat'
 	}
@@ -244,6 +245,10 @@
 				{/each}
 			</div>
 
+			<button class:active={activeView === 'memory'} onclick={() => setView('memory')}>
+				<span class="nav-icon">◉</span>
+				<span>OpenMemory</span>
+			</button>
 			<button class:active={activeView === 'runs'} onclick={() => setView('runs')}>
 				<span class="nav-icon">✓</span>
 				<span>Runs</span>
@@ -274,6 +279,12 @@
 		{#if activeView === 'runs'}
 			<section class="view active">
 				<RunsPanel />
+			</section>
+		{/if}
+
+		{#if activeView === 'memory'}
+			<section class="view active">
+				<OpenMemoryPanel />
 			</section>
 		{/if}
 
@@ -675,7 +686,8 @@
 
 	.view.active > :global(.runs-panel),
 	.view.active > :global(.artifacts),
-	.view.active > :global(.diagnostics) {
+	.view.active > :global(.diagnostics),
+	.view.active > :global(.memory-panel) {
 		display: flex;
 		flex-direction: column;
 		height: 100%;
