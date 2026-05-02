@@ -60,5 +60,15 @@ if command -v lxpanel-pi >/dev/null 2>&1; then
 	lxpanel-pi > "${runtime_dir}/lxpanel.log" 2>&1 &
 	desktop_pids+=("$!")
 fi
+if [[ "${ASSISTANT_TUI_AUTOSTART:-true}" != "false" && -x "${HOME}/.assistant/bin/assistant-tui" && -x "$(command -v lxterminal || true)" ]]; then
+	ASSISTANT_BASE_URL="${ASSISTANT_BASE_URL:-http://127.0.0.1:3000}" \
+	ASSISTANT_USER="${ASSISTANT_USER:-ari}" \
+	lxterminal \
+		--title="Assistant TUI" \
+		--geometry="${ASSISTANT_TUI_GEOMETRY:-132x42}" \
+		--command="${HOME}/.assistant/bin/assistant-tui" \
+		> "${runtime_dir}/assistant-tui-terminal.log" 2>&1 &
+	desktop_pids+=("$!")
+fi
 
 wait "${vnc_pid}"
