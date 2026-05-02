@@ -8,6 +8,7 @@ const root = join(homedir(), ".assistant")
 const sharedDir = join(root, "shared")
 const usersDir = join(root, "users")
 const primary = sanitize(argValue("--primary") || process.env.ASSISTANT_DEFAULT_USER || "user-1")
+const pairingCode = argValue("--pairing-code") || process.env.TELEGRAM_PAIRING_CODE || ""
 const extraUsers = allArgValues("--user").map(sanitize).filter((id) => id && id !== primary)
 
 await mkdir(sharedDir, { recursive: true })
@@ -89,6 +90,7 @@ async function migrateTelegram() {
 		enabled: legacy.enabled === true,
 		botToken: legacy.botToken,
 		users,
+		...(pairingCode ? { pairingCode } : {}),
 		sessionName: legacy.sessionName ?? "Remote",
 		autoRespond: legacy.autoRespond !== false,
 		assistantBaseUrl: legacy.assistantBaseUrl ?? "http://127.0.0.1:3000",
