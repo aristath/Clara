@@ -9,6 +9,7 @@ from unicorn_status_daemon import (
     TOKEN_TTL_SECONDS,
     TokenPixelAllocator,
     parse_sse,
+    probe_import,
     stream_url,
 )
 
@@ -62,6 +63,11 @@ class SseParsingTest(unittest.TestCase):
 class BrightnessTest(unittest.TestCase):
     def test_visible_brightness_is_minimum_nonzero_byte_step(self):
         self.assertEqual(MIN_VISIBLE_BRIGHTNESS, 1.0 / 255.0)
+
+
+class DriverProbeTest(unittest.TestCase):
+    def test_probe_import_returns_false_for_missing_module(self):
+        self.assertFalse(probe_import("definitely_missing_unicorn_module"))
 
 
 if __name__ == "__main__":
