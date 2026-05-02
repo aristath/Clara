@@ -4,9 +4,8 @@
 The assistant core exposes a generic SSE stream at /api/activity/stream.
 This daemon subscribes to that stream and owns the hardware-specific rendering.
 
-Brightness is intentionally forced to the lowest non-zero global brightness:
-1/255. Do not raise this from configuration; these LEDs are too bright for the
-target device.
+Brightness defaults to the lowest non-zero global brightness: 1/255. Set
+UNICORN_DEBUG_BRIGHTNESS while debugging hardware visibility, then remove it.
 """
 
 from __future__ import annotations
@@ -35,7 +34,12 @@ FRAME_RATE = 20.0
 TOKEN_TTL_SECONDS = 2.0
 RECONNECT_SECONDS = 2.0
 MIN_VISIBLE_BRIGHTNESS = 1.0 / 255.0
+MAX_DEBUG_BRIGHTNESS = 0.2
 OFF_BRIGHTNESS = 0.0
+VISIBLE_BRIGHTNESS = max(
+    MIN_VISIBLE_BRIGHTNESS,
+    min(MAX_DEBUG_BRIGHTNESS, float(os.environ.get("UNICORN_DEBUG_BRIGHTNESS", MIN_VISIBLE_BRIGHTNESS))),
+)
 
 Color = tuple[int, int, int]
 Pixel = tuple[int, int]
@@ -133,7 +137,7 @@ class PimoroniDriver(UnicornDriver):
             module.set_layout(module.AUTO)
         if hasattr(module, "rotation"):
             module.rotation(0)
-        self.brightness(MIN_VISIBLE_BRIGHTNESS)
+        self.brightness(VISIBLE_BRIGHTNESS)
         self.clear()
         self.show()
 
@@ -360,7 +364,7 @@ class Renderer:
             pixel, color = status_pixel
             pixels[pixel] = color
 
-        self.driver.brightness(MIN_VISIBLE_BRIGHTNESS)
+        self.driver.brightness(VISIBLE_BRIGHTNESS)
         self.driver.clear()
         for (x, y), color in pixels.items():
             self.driver.set_pixel(x, y, color)
@@ -409,7 +413,7 @@ def main() -> int:
 
     print(
         f"Unicorn status daemon using driver={driver.name} "
-        f"shape={driver.width}x{driver.height} brightness={MIN_VISIBLE_BRIGHTNESS:.6f}",
+        f"shape={driver.width}x{driver.height} brightness={VISIBLE_BRIGHTNESS:.6f}",
         flush=True,
     )
     client.start()
