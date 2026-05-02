@@ -25,6 +25,7 @@ export interface TelegramConfig {
 	pollTimeoutSeconds: number
 	pollIntervalMs: number
 	replyChunkLimit: number
+	pairingCode?: string
 }
 
 export interface TelegramUserRoute {
@@ -110,7 +111,13 @@ export async function loadTelegramConfig(path = TELEGRAM_CONFIG_PATH): Promise<T
 		pollTimeoutSeconds: asPositiveNumber(raw.pollTimeoutSeconds, DEFAULT_POLL_TIMEOUT_SECONDS),
 		pollIntervalMs: asPositiveNumber(raw.pollIntervalMs, DEFAULT_POLL_INTERVAL_MS),
 		replyChunkLimit: asPositiveNumber(raw.replyChunkLimit, DEFAULT_REPLY_CHUNK_LIMIT),
+		pairingCode: asString(raw.pairingCode) || asString(process.env.TELEGRAM_PAIRING_CODE) || undefined,
 	}
+}
+
+export async function saveTelegramConfig(config: TelegramConfig, path = TELEGRAM_CONFIG_PATH): Promise<void> {
+	await mkdir(dirname(path), { recursive: true })
+	await writeFile(path, JSON.stringify(config, null, 2), "utf-8")
 }
 
 export function telegramConfigured(config: TelegramConfig): boolean {
@@ -138,6 +145,7 @@ export function telegramStatus(config: TelegramConfig) {
 		apiRoot: config.apiRoot,
 		pollTimeoutSeconds: config.pollTimeoutSeconds,
 		pollIntervalMs: config.pollIntervalMs,
+		pairingEnabled: Boolean(config.pairingCode),
 		configPath: TELEGRAM_CONFIG_PATH,
 	}
 }

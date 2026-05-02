@@ -23,6 +23,7 @@ function config(overrides: Partial<TelegramConfig> = {}): TelegramConfig {
 		pollTimeoutSeconds: 25,
 		pollIntervalMs: 1000,
 		replyChunkLimit: 20,
+		pairingCode: "PAIR",
 		...overrides,
 	}
 }
