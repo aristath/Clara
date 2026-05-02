@@ -221,6 +221,8 @@ To backfill existing chats with CPU embeddings:
 npm run chat:embed -- --all-users
 ```
 
+The backfill script embeds active, non-archived sessions. It truncates each message to 1200 characters for embedding so long transcripts do not exceed the local embedding server's batch limits.
+
 ## Memory Review
 
 Chat messages can also be reviewed later for durable OpenMemory candidates. The review cursor is stored in `chat_memory_reviews`, per profile and per session, so each processed window is only reviewed once.
