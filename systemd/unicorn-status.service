@@ -1,0 +1,17 @@
+[Unit]
+Description=Assistant Unicorn HAT activity display
+After=assistant.service
+Wants=assistant.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/aristath/assistant
+Environment=PYTHONUNBUFFERED=1
+Environment=UNICORN_ASSISTANT_URL=http://127.0.0.1:3000/api/activity/stream
+Environment=UNICORN_DRIVER=auto
+ExecStart=/usr/bin/python3 /home/aristath/assistant/hardware/unicorn_status_daemon.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
