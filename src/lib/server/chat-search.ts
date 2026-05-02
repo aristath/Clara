@@ -1,0 +1,233 @@
+import { createHash } from "node:crypto"
+import type { SessionStmts } from "./db"
+import { stmts } from "./db"
+import type { Settings } from "./settings"
+import { expandSettings } from "./workspace"
+import { displayText, parseStoredContent } from "$lib/types/chat"
+
+const DEFAULT_EMBED_BASE_URL = "http://127.0.0.1:8091/v1"
+const DEFAULT_EMBED_MODEL = "embeddinggemma"
+const DEFAULT_SEARCH_LIMIT = 5
+const DEFAULT_INDEX_BATCH = 120
+const DEFAULT_SEARCH_POOL = 5000
+const MIN_TEXT_LENGTH = 12
+
+interface MessageRow {
+	id: number
+	session_id: string
+	role: "user" | "assistant"
+	content: string
+	created_at: number
+	session_name: string
+	embedding_hash?: string | null
+	model?: string
+	dim?: number
+	embedding?: Buffer
+	content_hash?: string
+}
+
+export interface PreviousChatSearchResult {
+	messageId: number
+	sessionId: string
+	sessionName: string
+	createdAt: number
+	score: number
+	snippet: string
+}
+
+interface EmbedConfig {
+	baseUrl: string
+	apiKey: string
+	model: string
+}
+
+interface SearchOptions {
+	limit?: number
+	indexBatch?: number
+	indexBefore?: number
+	searchPool?: number
+	stmts?: SessionStmts
+	embedTexts?: (texts: string[], config: EmbedConfig) => Promise<number[][]>
+}
+
+export async function searchPreviousChats(
+	settings: Settings,
+	query: string,
+	options: SearchOptions = {},
+): Promise<PreviousChatSearchResult[]> {
+	const normalizedQuery = normalizeText(query)
+	if (!shouldSearch(normalizedQuery)) return []
+
+	const handle = options.stmts ?? stmts
+	const config = chatEmbeddingConfig(settings)
+	const embedTexts = options.embedTexts ?? embedWithOpenAICompatibleApi
+	const indexBatch = clampInt(options.indexBatch ?? DEFAULT_INDEX_BATCH, 0, 1000)
+	if (indexBatch > 0) {
+		await indexRecentMessages(settings, { stmts: handle, limit: indexBatch, embedTexts, before: options.indexBefore })
+	}
+
+	const [queryVector] = await embedTexts([normalizedQuery], config)
+	if (!queryVector?.length) return []
+
+	const rows = handle.listSearchableMessageEmbeddings.all(
+		clampInt(options.searchPool ?? DEFAULT_SEARCH_POOL, 1, 50_000),
+	) as MessageRow[]
+	const ranked = rows
+		.map((row) => {
+			const vector = bufferToVector(row.embedding!, row.dim!)
+			if (!vector || vector.length !== queryVector.length) return null
+			const score = cosineSimilarity(queryVector, vector)
+			return { row, score }
+		})
+		.filter((item): item is { row: MessageRow; score: number } => Boolean(item))
+		.sort((a, b) => b.score - a.score)
+		.slice(0, clampInt(options.limit ?? DEFAULT_SEARCH_LIMIT, 1, 20))
+
+	return ranked.map(({ row, score }) => ({
+		messageId: row.id,
+		sessionId: row.session_id,
+		sessionName: row.session_name,
+		createdAt: row.created_at,
+		score,
+		snippet: buildContextSnippet(handle, row),
+	}))
+}
+
+export async function indexRecentMessages(
+	settings: Settings,
+	options: { stmts?: SessionStmts; limit?: number; before?: number; embedTexts?: (texts: string[], config: EmbedConfig) => Promise<number[][]> } = {},
+): Promise<{ indexed: number; skipped: number }> {
+	const handle = options.stmts ?? stmts
+	const config = chatEmbeddingConfig(settings)
+	const rows = handle.listRecentMessagesForEmbedding.all(
+		options.before ?? Date.now() - 30_000,
+		clampInt(options.limit ?? DEFAULT_INDEX_BATCH, 1, 1000),
+	) as MessageRow[]
+	const candidates = rows
+		.map((row) => ({ row, text: messageText(row), hash: messageHash(row) }))
+		.filter(({ text, hash, row }) => text.length >= MIN_TEXT_LENGTH && (row.embedding_hash !== hash || row.model !== config.model))
+
+	if (!candidates.length) return { indexed: 0, skipped: rows.length }
+
+	const embedTexts = options.embedTexts ?? embedWithOpenAICompatibleApi
+	const embeddings = await embedTexts(candidates.map((candidate) => candidate.text), config)
+	const now = Date.now()
+	let indexed = 0
+	for (let i = 0; i < candidates.length; i++) {
+		const vector = embeddings[i]
+		if (!vector?.length) continue
+		handle.upsertMessageEmbedding.run(
+			candidates[i].row.id,
+			config.model,
+			vector.length,
+			vectorToBuffer(vector),
+			candidates[i].hash,
+			now,
+		)
+		indexed++
+	}
+	return { indexed, skipped: rows.length - indexed }
+}
+
+export function formatPreviousChatResults(results: PreviousChatSearchResult[]): string {
+	if (!results.length) return "No relevant previous chat snippets found."
+	const parts = results.map((result, index) => {
+		const date = new Date(result.createdAt).toISOString()
+		return [
+			`[${index + 1}] ${date} — session "${result.sessionName}" — similarity ${result.score.toFixed(3)}`,
+			result.snippet,
+		].join("\n")
+	})
+	return [
+		"Previous chat snippets for this profile only. These are prior conversation excerpts, not curated long-term memories.",
+		"",
+		...parts,
+	].join("\n\n")
+}
+
+function chatEmbeddingConfig(settings: Settings): EmbedConfig {
+	const expanded = expandSettings(settings)
+	const openmemory = expanded.mcpServers.find((server) => server.name.toLowerCase() === "openmemory")
+	const env = openmemory?.env ?? {}
+	return {
+		baseUrl: (env.OM_OPENAI_BASE_URL || process.env.OM_OPENAI_BASE_URL || DEFAULT_EMBED_BASE_URL).replace(/\/$/, ""),
+		apiKey: env.OM_OPENAI_API_KEY || process.env.OM_OPENAI_API_KEY || process.env.OPENAI_API_KEY || "local",
+		model: env.OM_OPENAI_MODEL || process.env.OM_OPENAI_MODEL || DEFAULT_EMBED_MODEL,
+	}
+}
+
+async function embedWithOpenAICompatibleApi(texts: string[], config: EmbedConfig): Promise<number[][]> {
+	const res = await fetch(`${config.baseUrl}/embeddings`, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			Authorization: `Bearer ${config.apiKey}`,
+		},
+		body: JSON.stringify({ model: config.model, input: texts }),
+	})
+	if (!res.ok) throw new Error(`Embedding request failed with ${res.status}: ${await res.text()}`)
+	const payload = await res.json() as { data?: Array<{ embedding?: number[] }> }
+	return (payload.data ?? []).map((item) => item.embedding ?? [])
+}
+
+function buildContextSnippet(handle: SessionStmts, row: MessageRow): string {
+	const context = handle.listMessageContextWindow.all(row.session_id, Math.max(0, row.id - 2), row.id + 2) as MessageRow[]
+	const lines = context.map((message) => {
+		const text = truncate(normalizeText(messageText(message)), 500)
+		return `${message.role === "user" ? "User" : "Assistant"}: ${text}`
+	}).filter((line) => line.trim().length > 0)
+	return lines.join("\n")
+}
+
+function messageText(row: Pick<MessageRow, "content">): string {
+	return displayText(parseStoredContent(row.content))
+}
+
+function messageHash(row: Pick<MessageRow, "content">): string {
+	return createHash("sha256").update(messageText(row)).digest("hex")
+}
+
+function normalizeText(text: string): string {
+	return text.replace(/\s+/g, " ").trim()
+}
+
+function shouldSearch(query: string): boolean {
+	if (query.length < MIN_TEXT_LENGTH) return false
+	const lowered = query.toLowerCase()
+	return !["ok", "okay", "thanks", "thank you", "yes", "no", "continue"].includes(lowered)
+}
+
+function vectorToBuffer(vector: number[]): Buffer {
+	const buffer = Buffer.allocUnsafe(vector.length * 4)
+	for (let i = 0; i < vector.length; i++) buffer.writeFloatLE(vector[i], i * 4)
+	return buffer
+}
+
+function bufferToVector(buffer: Buffer, dim: number): number[] | null {
+	if (!buffer || buffer.byteLength < dim * 4) return null
+	const vector = new Array<number>(dim)
+	for (let i = 0; i < dim; i++) vector[i] = buffer.readFloatLE(i * 4)
+	return vector
+}
+
+function cosineSimilarity(a: number[], b: number[]): number {
+	let dot = 0
+	let aNorm = 0
+	let bNorm = 0
+	for (let i = 0; i < a.length; i++) {
+		dot += a[i] * b[i]
+		aNorm += a[i] * a[i]
+		bNorm += b[i] * b[i]
+	}
+	if (!aNorm || !bNorm) return 0
+	return dot / (Math.sqrt(aNorm) * Math.sqrt(bNorm))
+}
+
+function truncate(text: string, max: number): string {
+	return text.length <= max ? text : `${text.slice(0, max - 1).trim()}…`
+}
+
+function clampInt(value: number, min: number, max: number): number {
+	if (!Number.isFinite(value)) return min
+	return Math.max(min, Math.min(max, Math.floor(value)))
+}

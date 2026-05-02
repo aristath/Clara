@@ -85,6 +85,18 @@ Send a short Telegram notification to the configured user. This is intended for 
 
 **Returns:** Whether the message was sent or skipped because Telegram is not configured.
 
+### `search_previous_chats`
+
+Search the active profile's previous chat history by semantic similarity. Results are prior conversation snippets, not curated long-term memories.
+
+**Arguments:**
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `query` | string | Yes | Search query for prior chats |
+| `limit` | number | No | Maximum snippets to return; defaults to 5 |
+
+**Returns:** Compact snippets with session name, timestamp, and similarity score.
+
 ### `edit_image`
 
 Edit an uploaded or local image by running a Pillow Python snippet and attaching the output image back to the chat. Use this for deterministic image operations such as cropping, resizing, recoloring, compositing, annotation, cleanup, filters, and format conversion.

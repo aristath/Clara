@@ -61,6 +61,17 @@ function buildHandle(db: DatabaseType) {
 	  )
 	`)
 	db.exec(`
+	  CREATE TABLE IF NOT EXISTS message_embeddings (
+	    message_id   INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+	    model        TEXT NOT NULL,
+	    dim          INTEGER NOT NULL,
+	    embedding    BLOB NOT NULL,
+	    content_hash TEXT NOT NULL,
+	    created_at   INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_message_embeddings_model ON message_embeddings(model)`)
+	db.exec(`
 	  CREATE TABLE IF NOT EXISTS run_records (
 	    id         TEXT PRIMARY KEY,
 	    kind       TEXT NOT NULL CHECK(kind IN ('chat', 'workflow')),
@@ -124,6 +135,46 @@ function buildHandle(db: DatabaseType) {
 		getMessage: db.prepare(`SELECT id FROM messages WHERE id = ?`),
 		loadMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY created_at ASC`),
 		deleteMessages: db.prepare(`DELETE FROM messages WHERE session_id = ?`),
+		upsertMessageEmbedding: db.prepare(`
+		  INSERT INTO message_embeddings (message_id, model, dim, embedding, content_hash, created_at)
+		  VALUES (?, ?, ?, ?, ?, ?)
+		  ON CONFLICT(message_id) DO UPDATE SET
+		    model = excluded.model,
+		    dim = excluded.dim,
+		    embedding = excluded.embedding,
+		    content_hash = excluded.content_hash,
+		    created_at = excluded.created_at
+		`),
+		listRecentMessagesForEmbedding: db.prepare(`
+		  SELECT m.id, m.session_id, m.role, m.content, m.created_at,
+		         s.name AS session_name,
+		         e.content_hash AS embedding_hash,
+		         e.model AS model
+		  FROM messages m
+		  JOIN sessions s ON s.id = m.session_id
+		  LEFT JOIN message_embeddings e ON e.message_id = m.id
+		  WHERE s.archived_at IS NULL
+		    AND m.created_at < ?
+		  ORDER BY m.id DESC
+		  LIMIT ?
+		`),
+		listSearchableMessageEmbeddings: db.prepare(`
+		  SELECT m.id, m.session_id, m.role, m.content, m.created_at,
+		         s.name AS session_name,
+		         e.model, e.dim, e.embedding, e.content_hash
+		  FROM message_embeddings e
+		  JOIN messages m ON m.id = e.message_id
+		  JOIN sessions s ON s.id = m.session_id
+		  WHERE s.archived_at IS NULL
+		  ORDER BY m.id DESC
+		  LIMIT ?
+		`),
+		listMessageContextWindow: db.prepare(`
+		  SELECT id, session_id, role, content, created_at
+		  FROM messages
+		  WHERE session_id = ? AND id BETWEEN ? AND ?
+		  ORDER BY id ASC
+		`),
 		insertAsset: db.prepare(
 			`INSERT INTO assets (id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
