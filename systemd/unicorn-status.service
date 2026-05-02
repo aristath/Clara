@@ -1,7 +1,7 @@
 [Unit]
 Description=Assistant Unicorn HAT activity display
-After=assistant.service
-Wants=assistant.service
+After=assistant.service unicorn-classic-setup.service
+Wants=assistant.service unicorn-classic-setup.service
 
 [Service]
 Type=simple
