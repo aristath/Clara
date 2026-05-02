@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest"
+import { GET } from "./+server"
+
+describe("activity stream endpoint", () => {
+	it("flushes an initial SSE comment immediately", async () => {
+		const res = GET({
+			request: new Request("http://localhost/api/activity/stream"),
+			url: new URL("http://localhost/api/activity/stream"),
+		} as any)
+
+		expect(res.headers.get("content-type")).toBe("text/event-stream")
+		const reader = res.body!.getReader()
+		const chunk = await reader.read()
+		await reader.cancel()
+
+		expect(new TextDecoder().decode(chunk.value)).toContain(": connected")
+	})
+})
