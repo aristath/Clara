@@ -5,6 +5,7 @@ import { loadSettings } from "./settings"
 import { executeWorkflow } from "./executor"
 import { startRunLog } from "./run-log"
 import { fireHook } from "./post-run-hook"
+import { emitWorkflowActivity, emitWorkflowExecutionActivity } from "./workflow-activity"
 
 interface TaskEntry {
 	task: ScheduledTask
@@ -34,16 +35,20 @@ async function runScheduledWorkflow(workflowId: string) {
 		const logger = startRunLog(workflowId, workflow.name)
 		let status: "done" | "error" = "done"
 		try {
+			emitWorkflowActivity(logger.runId, workflow, "workflow.started", { scheduled: true })
 			for await (const event of executeWorkflow(workflow, settings, undefined, logger)) {
+				emitWorkflowExecutionActivity(logger.runId, workflow, event, { scheduled: true })
 				if (event.type === "node:error") {
 					console.error(`Scheduled workflow ${workflow.name} failed at "${event.label}": ${event.error}`)
 					status = "error"
 				}
 			}
+			emitWorkflowActivity(logger.runId, workflow, "workflow.finished", { scheduled: true, status })
 			console.info(`Scheduled workflow completed: ${workflow.name}`)
 		} catch (err: unknown) {
 			status = "error"
 			const msg = err instanceof Error ? err.message : String(err)
+			emitWorkflowActivity(logger.runId, workflow, "workflow.failed", { scheduled: true, error: msg })
 			console.error(`Scheduled workflow ${workflowId} crashed:`, msg)
 		} finally {
 			logger.finish(status)

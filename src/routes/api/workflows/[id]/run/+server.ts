@@ -8,6 +8,7 @@ import { startRunLog } from "$lib/server/run-log"
 import { appendRunEvent, createRunRecord, finishRunRecord } from "$lib/server/run-history"
 import { fireHook } from "$lib/server/post-run-hook"
 import { normalizeRunMode, type RunMode } from "$lib/run-mode"
+import { emitWorkflowActivity, emitWorkflowExecutionActivity } from "$lib/server/workflow-activity"
 import type { RunLogger } from "$lib/server/run-log"
 import type { Workflow } from "$lib/types/workflow"
 
@@ -36,27 +37,33 @@ export async function _pumpRun(
 ): Promise<"done" | "error" | "cancelled"> {
 	let status: "done" | "error" | "cancelled" = "done"
 	let writeFailed = false
+	const activityRunId = historyId ?? id
 	const safeWrite = (line: string) => {
 		if (writeFailed) return
 		try { write(line) } catch { writeFailed = true }
 	}
+	emitWorkflowActivity(activityRunId, workflow, "workflow.started", { mode: runMode })
 	try {
 		for await (const event of executeWorkflow(workflow, settings, entry.abort.signal, logger, undefined, runMode)) {
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToRun(id, event)
+			emitWorkflowExecutionActivity(activityRunId, workflow, event)
 			if (historyId) appendRunEvent(historyId, event.type, event)
 		}
 		status = entry.abort.signal.aborted ? "cancelled" : "done"
 		finishRun(id, status)
 		if (historyId) finishRunRecord(historyId, status, workflow.name)
+		emitWorkflowActivity(activityRunId, workflow, "workflow.finished", { status })
 	} catch (err: any) {
 		status = "error"
-		const ev = { type: "error", error: err.message }
+		const ev = { type: "error" as const, error: err.message }
 		safeWrite(`data: ${JSON.stringify(ev)}\n\n`)
 		emitToRun(id, ev)
+		emitWorkflowExecutionActivity(activityRunId, workflow, ev)
 		if (historyId) appendRunEvent(historyId, "error", ev)
 		finishRun(id, "error")
 		if (historyId) finishRunRecord(historyId, "error", workflow.name, err.message)
+		emitWorkflowActivity(activityRunId, workflow, "workflow.failed", { error: err.message })
 	} finally {
 		logger.finish(status)
 	}

@@ -11,13 +11,14 @@ import { listSkills } from "$lib/server/skills"
 import { extractXmlToolCalls, stripXmlToolCalls } from "$lib/server/xml-tool-calls"
 import { ThinkTagWrapper } from "$lib/server/think-wrapper"
 import { expandPaths, expandSettings, WORKSPACE_DIR } from "$lib/server/workspace"
-import { userDataDir } from "$lib/server/user-context"
+import { currentUserId, userDataDir } from "$lib/server/user-context"
 import { messageParamText, toOpenAIMessage, type IncomingChatMessage } from "$lib/server/chat-messages"
 import { appendRunEvent, createRunRecord, finishRunRecord } from "$lib/server/run-history"
 import { normalizeRunMode, runModeInstruction, type RunMode } from "$lib/run-mode"
 import { serializeContent, textContent } from "$lib/types/chat"
 import { buildOpenMemoryContext } from "$lib/server/memory-context"
 import { queueChatEmbeddingIndex } from "$lib/server/chat-search"
+import { emitActivity } from "$lib/server/activity"
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
@@ -72,6 +73,18 @@ function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: string) {
 		try { listener("") } catch {}
 	}
 	run.listeners.clear()
+}
+
+function emitChatActivity(run: ChatRun, type: string, event: Record<string, unknown> = {}) {
+	emitActivity({
+		type,
+		scope: "chat",
+		runId: run.id,
+		sessionId: run.sessionId || undefined,
+		assistantMessageId: run.assistantMessageId || undefined,
+		userId: currentUserId(),
+		...event,
+	})
 }
 
 function persistAssistant(run: ChatRun, content: string) {
@@ -282,6 +295,12 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 	try {
 	const settings = expandSettings(await loadSettings())
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
+	emitChatActivity(run, "chat.started", {
+		agentId,
+		mode: runMode,
+		model: settings.defaultModel,
+		messageCount: messages.length,
+	})
 
 	const agent = agentId ? await resolveAgent(agentId) : null
 	if (agentId && !agent) error(400, `Agent '${agentId}' not found`)
@@ -347,10 +366,12 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 		let fullAssistantContent = ""
 		let lastUsageTokens = 0
 		let terminalError: string | null = null
+		let tokenSeq = 0
 
 		let iterations = 0
 		while (true) {
 			if (signal.aborted) {
+				emitChatActivity(run, "chat.cancelled")
 				finishRun(run, "cancelled")
 				return
 			}
@@ -361,6 +382,12 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 				fullAssistantContent += chunk
 				break
 			}
+			const requestIndex = iterations
+			emitChatActivity(run, "llm.request.started", {
+				model: settings.defaultModel,
+				requestIndex,
+				phase: "prefill",
+			})
 			const res = await client.chat.completions.create({
 				model: settings.defaultModel,
 				messages: currentMessages,
@@ -373,6 +400,26 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 			let assistantContent = ""
 			let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
 			const thinkWrapper = new ThinkTagWrapper()
+			let sawFirstToken = false
+
+			const emitToken = (channel: "reasoning" | "content", text: string) => {
+				if (!sawFirstToken) {
+					sawFirstToken = true
+					emitChatActivity(run, "llm.first_token", {
+						model: settings.defaultModel,
+						requestIndex,
+						channel,
+						tokenSeq: tokenSeq + 1,
+					})
+				}
+				emitChatActivity(run, "llm.token", {
+					model: settings.defaultModel,
+					requestIndex,
+					channel,
+					tokenSeq: ++tokenSeq,
+					text,
+				})
+			}
 
 			for await (const chunk of res) {
 				const usage = (chunk as any).usage
@@ -383,6 +430,7 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 				// Stream reasoning tokens wrapped in <think> tags
 				const reasoning = (delta as any)?.reasoning_content
 				if (reasoning) {
+					emitToken("reasoning", reasoning)
 					const wrapped = thinkWrapper.push("reasoning", reasoning)
 					assistantContent += wrapped
 					fullAssistantContent += wrapped
@@ -392,6 +440,7 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 
 				// Stream text content to the client
 				if (delta?.content) {
+					emitToken("content", delta.content)
 					const wrapped = thinkWrapper.push("content", delta.content)
 					assistantContent += wrapped
 					fullAssistantContent += wrapped
@@ -402,6 +451,13 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 				// Accumulate tool call deltas
 				if (delta?.tool_calls) {
 					for (const tc of delta.tool_calls) {
+						emitChatActivity(run, "tool.call.delta", {
+							requestIndex,
+							callIndex: tc.index,
+							toolCallId: tc.id,
+							nameDelta: tc.function?.name,
+							argumentsDelta: tc.function?.arguments,
+						})
 						const existing = toolCalls[tc.index]
 						if (!existing) {
 							toolCalls[tc.index] = { ...tc }
@@ -413,6 +469,12 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 					}
 				}
 			}
+			emitChatActivity(run, "llm.request.finished", {
+				model: settings.defaultModel,
+				requestIndex,
+				sawFirstToken,
+				totalTokens: lastUsageTokens || undefined,
+			})
 
 			// Close any dangling <think> before tool execution / next round
 			const tail = thinkWrapper.finalize()
@@ -466,12 +528,41 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 			// Execute each tool and add results
 			for (const tc of toolCalls) {
 				let result: string
+				const name = tc.function!.name!
+				const rawArguments = tc.function?.arguments ?? "{}"
+				let expandedArgs: Record<string, unknown> = {}
+				let startedEmitted = false
 				try {
-					const args = expandPaths(JSON.parse(tc.function?.arguments ?? "{}"), workspace)
-					result = (await callBuiltinTool(tc.function!.name!, args, toolCtx)) ?? (await callMCPTool(mcpHandles, tc.function!.name!, args))
+					expandedArgs = expandPaths(JSON.parse(rawArguments), workspace) as Record<string, unknown>
+					emitChatActivity(run, "tool.call.started", {
+						requestIndex,
+						toolCallId: tc.id,
+						name,
+						rawArguments,
+						arguments: expandedArgs,
+					})
+					startedEmitted = true
+					result = (await callBuiltinTool(name, expandedArgs, toolCtx)) ?? (await callMCPTool(mcpHandles, name, expandedArgs))
 				} catch (err: any) {
 					result = `Error: ${err.message}`
+					if (!startedEmitted) {
+						emitChatActivity(run, "tool.call.started", {
+							requestIndex,
+							toolCallId: tc.id,
+							name,
+							rawArguments,
+							arguments: expandedArgs,
+							error: err.message,
+						})
+					}
 				}
+				emitChatActivity(run, "tool.call.finished", {
+					requestIndex,
+					toolCallId: tc.id,
+					name,
+					result,
+					error: result.startsWith("Error: ") ? result.slice("Error: ".length) : undefined,
+				})
 				currentMessages.push({ role: "tool", tool_call_id: tc.id!, content: result })
 			}
 
@@ -480,6 +571,7 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 
 		if (terminalError) {
 			if (run.sessionId) persistAssistant(run, fullAssistantContent)
+			emitChatActivity(run, "chat.failed", { error: terminalError })
 			finishRun(run, "error", terminalError)
 			return
 		}
@@ -502,11 +594,13 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 
 		if (run.sessionId) persistAssistant(run, fullAssistantContent)
 		if (run.sessionId) queueChatEmbeddingIndex()
+		emitChatActivity(run, "chat.finished", { status: "done" })
 		finishRun(run, "done")
 	} catch (err: any) {
 		if (err?.name === "AbortError" || signal.aborted) {
 			if (run.sessionId) persistAssistant(run, run.assistantContent)
 			if (run.sessionId) queueChatEmbeddingIndex()
+			emitChatActivity(run, "chat.cancelled")
 			finishRun(run, "cancelled")
 			return
 		}
@@ -514,6 +608,7 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 		emitRun(run, errorChunk)
 		if (run.sessionId) persistAssistant(run, run.assistantContent)
 		if (run.sessionId) queueChatEmbeddingIndex()
+		emitChatActivity(run, "chat.failed", { error: err.message })
 		finishRun(run, "error", err.message)
 	}
 }
