@@ -32,8 +32,14 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 	      }
 	      stmts.updateSessionAgent.run(body.agent_id, now, params.id)
 	    }
+    if (body?.archived !== undefined) {
+      if (typeof body.archived !== 'boolean') {
+        error(400, 'archived must be a boolean')
+      }
+      stmts.updateSessionArchive.run(body.archived ? now : null, now, params.id)
+    }
 
-    const session = stmts.getSession.get(params.id) as { id: string; name: string; created_at: number; updated_at: number; agent_id: string | null }
+    const session = stmts.getSession.get(params.id) as { id: string; name: string; created_at: number; updated_at: number; agent_id: string | null; archived_at: number | null }
     return json(session)
 	  } catch (err: any) {
 	    if (err.status) throw err

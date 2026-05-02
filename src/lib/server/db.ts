@@ -17,9 +17,14 @@ function buildHandle(db: DatabaseType) {
 	    name       TEXT NOT NULL,
 	    created_at INTEGER NOT NULL,
 	    updated_at INTEGER NOT NULL,
-	    agent_id   TEXT
+	    agent_id   TEXT,
+	    archived_at INTEGER
 	  )
 	`)
+	const sessionCols = db.prepare(`PRAGMA table_info(sessions)`).all() as Array<{ name: string }>
+	if (!sessionCols.some((col) => col.name === 'archived_at')) {
+		db.exec(`ALTER TABLE sessions ADD COLUMN archived_at INTEGER`)
+	}
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS messages (
 	    id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -84,12 +89,21 @@ function buildHandle(db: DatabaseType) {
 		),
 		updateSessionName: db.prepare(`UPDATE sessions SET name = ?, updated_at = ? WHERE id = ?`),
 		updateSessionAgent: db.prepare(`UPDATE sessions SET agent_id = ?, updated_at = ? WHERE id = ?`),
+		updateSessionArchive: db.prepare(`UPDATE sessions SET archived_at = ?, updated_at = ? WHERE id = ?`),
 		bumpSession: db.prepare(`UPDATE sessions SET updated_at = ? WHERE id = ?`),
 		deleteSession: db.prepare(`DELETE FROM sessions WHERE id = ?`),
 		listSessions: db.prepare(`
 		  SELECT s.*,
 		         (SELECT m.content FROM messages m WHERE m.session_id = s.id ORDER BY m.created_at DESC LIMIT 1) AS latest_message
 		  FROM sessions s
+		  WHERE s.archived_at IS NULL
+		  ORDER BY s.updated_at DESC
+		`),
+		listArchivedSessions: db.prepare(`
+		  SELECT s.*,
+		         (SELECT m.content FROM messages m WHERE m.session_id = s.id ORDER BY m.created_at DESC LIMIT 1) AS latest_message
+		  FROM sessions s
+		  WHERE s.archived_at IS NOT NULL
 		  ORDER BY s.updated_at DESC
 		`),
 		getSession: db.prepare(`SELECT * FROM sessions WHERE id = ?`),

@@ -70,7 +70,7 @@
 
 	// Load sessions from DB on mount
 	$effect(() => {
-		sessionStore.load()
+		sessionStore.load({ archived: showingArchivedSessions })
 	})
 
 	function onSettingsSave(updated: Settings) {
@@ -80,6 +80,7 @@
 	let magiOpen = $state(false)
 	let creating = $state(false)
 	let creatingSession = $state(false)
+	let showingArchivedSessions = $state(false)
 	let sidebarOpen = $state(false)
 	let workflowListEl: HTMLElement | null = $state(null)
 
@@ -126,6 +127,7 @@
 	async function createSession() {
 		creatingSession = true
 		activeView = 'chat'
+		showingArchivedSessions = false
 		closeSidebar()
 		try {
 			await sessionStore.create()
@@ -138,6 +140,32 @@
 		activeView = 'chat'
 		sessionStore.update((state) => ({ ...state, activeId: id }))
 		closeSidebar()
+	}
+
+	async function renameSession(session: { id: string; name: string }, event: MouseEvent) {
+		event.stopPropagation()
+		const nextName = prompt('Rename chat', session.name)?.trim()
+		if (!nextName || nextName === session.name) return
+		await sessionStore.rename(session.id, nextName)
+	}
+
+	async function archiveSession(id: string, event: MouseEvent) {
+		event.stopPropagation()
+		const wasLastActive = !showingArchivedSessions && sessions.length <= 1
+		await sessionStore.archive(id, !showingArchivedSessions)
+		if (wasLastActive) await sessionStore.create()
+	}
+
+	async function deleteSession(id: string, event: MouseEvent) {
+		event.stopPropagation()
+		if (!confirm('Delete this chat and all of its messages?')) return
+		const wasLastActive = !showingArchivedSessions && sessions.length <= 1
+		await sessionStore.remove(id)
+		if (wasLastActive) await sessionStore.create()
+	}
+
+	function toggleArchivedSessions() {
+		showingArchivedSessions = !showingArchivedSessions
 	}
 
 	async function selectWorkflow(id: string) {
@@ -203,25 +231,46 @@
 				<span class="nav-icon">●</span>
 				<span>Chat</span>
 			</button>
-			<div class="submenu" aria-label="Chat sessions">
-				<button class="submenu-action" onclick={createSession} disabled={creatingSession}>
-					<span class="submenu-mark">+</span>
-					<span>{creatingSession ? 'creating…' : 'new chat'}</span>
-				</button>
-				{#each sessions as session (session.id)}
-					<button
-						class="submenu-item"
-						class:active={activeView === 'chat' && session.id === activeSessionId}
-						onclick={() => switchSession(session.id)}
-						title={session.name}
-					>
-						<span class="submenu-name">{session.name}</span>
-						{#if session.latest_message}
-							<span class="submenu-meta">{session.latest_message}</span>
-						{/if}
+				<div class="submenu" aria-label="Chat sessions">
+					<button class="submenu-action" onclick={createSession} disabled={creatingSession}>
+						<span class="submenu-mark">+</span>
+						<span>{creatingSession ? 'creating…' : 'new chat'}</span>
 					</button>
-				{/each}
-			</div>
+					<button class="submenu-action muted" onclick={toggleArchivedSessions}>
+						<span class="submenu-mark">{showingArchivedSessions ? '←' : '□'}</span>
+						<span>{showingArchivedSessions ? 'active chats' : 'archived chats'}</span>
+					</button>
+					{#each sessions as session (session.id)}
+						<div
+							class="submenu-item"
+							class:active={activeView === 'chat' && session.id === activeSessionId}
+							title={session.name}
+						>
+							<button class="session-select" onclick={() => switchSession(session.id)}>
+								<span class="submenu-name">{session.name}</span>
+								{#if session.latest_message}
+									<span class="submenu-meta">{session.latest_message}</span>
+								{/if}
+							</button>
+							<div class="session-actions">
+								<button aria-label="Rename chat" title="Rename chat" onclick={(event) => renameSession(session, event)}>✎</button>
+								<button
+									aria-label={showingArchivedSessions ? 'Unarchive chat' : 'Archive chat'}
+									title={showingArchivedSessions ? 'Unarchive chat' : 'Archive chat'}
+									onclick={(event) => archiveSession(session.id, event)}
+								>
+									{showingArchivedSessions ? '↥' : '□'}
+								</button>
+								<button class="danger" aria-label="Delete chat" title="Delete chat" onclick={(event) => deleteSession(session.id, event)}>×</button>
+							</div>
+						</div>
+					{/each}
+					{#if sessions.length === 0}
+						<div class="submenu-empty">
+							{showingArchivedSessions ? 'no archived chats' : 'no chats'}
+						</div>
+					{/if}
+				</div>
 
 			<button class:active={activeView === 'workflows'} onclick={() => setView('workflows')}>
 				<span class="nav-icon">↻</span>
@@ -537,6 +586,11 @@
 		color: #dff6df;
 	}
 
+	.submenu .submenu-item.active {
+		background: #17251b;
+		color: #dff6df;
+	}
+
 	.submenu button:disabled {
 		cursor: default;
 		opacity: 0.55;
@@ -545,14 +599,89 @@
 	.submenu-action,
 	.submenu-item {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
 		gap: 0.35rem;
 		padding: 0.35rem 0.45rem;
 	}
 
 	.submenu-action {
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+
+	.submenu-action {
 		align-items: center;
 		color: #78d381;
+	}
+
+	.submenu-action.muted {
+		color: #9aa89a;
+	}
+
+	.submenu-item {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		border-radius: 6px;
+		color: #858585;
+	}
+
+	.submenu-item:hover {
+		background: #1c1c1c;
+		color: var(--text);
+	}
+
+	.session-select {
+		display: block;
+		min-width: 0;
+		padding: 0;
+	}
+
+	.submenu .session-select {
+		background: transparent;
+		border: 0;
+		border-radius: 0;
+		color: inherit;
+	}
+
+	.session-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.15rem;
+		opacity: 0;
+		transition: opacity 0.12s ease;
+	}
+
+	.submenu-item:hover .session-actions,
+	.submenu-item.active .session-actions,
+	.session-actions:focus-within {
+		opacity: 1;
+	}
+
+	.submenu .session-actions button {
+		display: inline-grid;
+		place-items: center;
+		width: 1.35rem;
+		height: 1.35rem;
+		padding: 0;
+		border: 1px solid transparent;
+		border-radius: 4px;
+		color: #8da08d;
+		font-size: 0.78rem;
+		text-align: center;
+	}
+
+	.submenu .session-actions button:hover {
+		border-color: #315031;
+		color: #dff6df;
+	}
+
+	.submenu .session-actions button.danger {
+		color: #d88a8a;
+	}
+
+	.submenu-empty {
+		padding: 0.45rem;
+		color: #5f6f5f;
+		font-family: monospace;
+		font-size: 0.75rem;
 	}
 
 	.submenu-mark {
@@ -651,6 +780,10 @@
 			width: 100%;
 			flex: initial;
 			white-space: nowrap;
+		}
+
+		.session-actions {
+			opacity: 1;
 		}
 
 		.submenu {
