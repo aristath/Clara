@@ -60,15 +60,65 @@ if command -v lxpanel-pi >/dev/null 2>&1; then
 	lxpanel-pi > "${runtime_dir}/lxpanel.log" 2>&1 &
 	desktop_pids+=("$!")
 fi
-if [[ "${ASSISTANT_TUI_AUTOSTART:-true}" != "false" && -x "${HOME}/.assistant/bin/assistant-tui" && -x "$(command -v lxterminal || true)" ]]; then
-	ASSISTANT_BASE_URL="${ASSISTANT_BASE_URL:-http://127.0.0.1:3000}" \
-	ASSISTANT_USER="${ASSISTANT_USER:-user-1}" \
-	lxterminal \
-		--title="Assistant TUI" \
-		--geometry="${ASSISTANT_TUI_GEOMETRY:-132x42}" \
-		--command="${HOME}/.assistant/bin/assistant-tui" \
-		> "${runtime_dir}/assistant-tui-terminal.log" 2>&1 &
-	desktop_pids+=("$!")
+
+wait_for_backend() {
+	if ! command -v curl >/dev/null 2>&1; then
+		return
+	fi
+	if [[ "${ASSISTANT_TUI_WAIT_FOR_APP:-true}" == "false" ]]; then
+		return
+	fi
+	for _ in $(seq 1 "${ASSISTANT_TUI_WAIT_SECONDS:-20}"); do
+		if curl -fsS "${ASSISTANT_BASE_URL:-http://127.0.0.1:3000}/api/vnc" >/dev/null 2>&1; then
+			return
+		fi
+		sleep 1
+	done
+}
+
+fullscreen_tui_window() {
+	if ! command -v wmctrl >/dev/null 2>&1; then
+		return
+	fi
+	for _ in $(seq 1 40); do
+		if wmctrl -r "Assistant TUI" -b add,fullscreen >/dev/null 2>&1; then
+			return
+		fi
+		sleep 0.25
+	done
+}
+
+if [[ "${ASSISTANT_TUI_AUTOSTART:-true}" != "false" && -x "${HOME}/.assistant/bin/assistant-tui" ]]; then
+	wait_for_backend &
+	wait_pid="$!"
+	wait "${wait_pid}" || true
+
+	if command -v xterm >/dev/null 2>&1; then
+		ASSISTANT_BASE_URL="${ASSISTANT_BASE_URL:-http://127.0.0.1:3000}" \
+		ASSISTANT_USER="${ASSISTANT_USER:-user-1}" \
+		xterm \
+			-title "Assistant TUI" \
+			-name "assistant-tui" \
+			-geometry "${ASSISTANT_TUI_GEOMETRY:-160x52}+0+0" \
+			-bg black \
+			-fg "#dff6df" \
+			-fa Monospace \
+			-fs "${ASSISTANT_TUI_FONT_SIZE:-11}" \
+			-e "${HOME}/.assistant/bin/assistant-tui" \
+			> "${runtime_dir}/assistant-tui-terminal.log" 2>&1 &
+		desktop_pids+=("$!")
+		fullscreen_tui_window &
+	elif command -v lxterminal >/dev/null 2>&1; then
+		ASSISTANT_BASE_URL="${ASSISTANT_BASE_URL:-http://127.0.0.1:3000}" \
+		ASSISTANT_USER="${ASSISTANT_USER:-user-1}" \
+		lxterminal \
+			--title="Assistant TUI" \
+			--geometry="${ASSISTANT_TUI_GEOMETRY:-132x42}" \
+			--command="${HOME}/.assistant/bin/assistant-tui" \
+			> "${runtime_dir}/assistant-tui-terminal.log" 2>&1 &
+		desktop_pids+=("$!")
+		fullscreen_tui_window &
+	fi
 fi
 
 wait "${vnc_pid}"

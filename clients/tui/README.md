@@ -34,4 +34,4 @@ Keys:
 - `Ctrl+R`: refresh sessions
 - `Ctrl+S`: cycle mode `fast -> balanced -> deep`
 - `Up` / `Down`: switch chat session
-- `q` or `Ctrl+C`: quit
+- `Ctrl+Q` or `Ctrl+C`: quit
