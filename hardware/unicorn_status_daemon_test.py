@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from unicorn_status_daemon import (
     COLORS,
     attached_hat_product,
+    center_pixels,
     MAX_DEBUG_BRIGHTNESS,
     MIN_VISIBLE_BRIGHTNESS,
     TOKEN_TTL_SECONDS,
@@ -38,6 +39,11 @@ class TokenPixelAllocatorTest(unittest.TestCase):
 
         allocator.release_expired(3.0)
         self.assertEqual(allocator.leases, {})
+
+    def test_reserves_specific_pixels_for_status_indicators(self):
+        allocator = TokenPixelAllocator(8, 8, ttl_seconds=2.0)
+        self.assertEqual(allocator.reserve([(3, 3), (4, 3), (3, 4), (4, 4)], COLORS["idle"], now=0.0), 4)
+        self.assertEqual(set(allocator.leases), {(3, 3), (4, 3), (3, 4), (4, 4)})
 
     def test_drops_new_tokens_when_matrix_is_full(self):
         allocator = TokenPixelAllocator(2, 2, ttl_seconds=2.0)
@@ -90,10 +96,19 @@ class HatDetectionTest(unittest.TestCase):
 
 
 class RendererTest(unittest.TestCase):
-    def test_heartbeat_lights_one_idle_pixel(self):
-        renderer = Renderer(SimDriver(width=4, height=4))
+    def test_heartbeat_lights_center_pixels_on_classic_hat(self):
+        renderer = Renderer(SimDriver(width=8, height=8))
         renderer.handle({"event": {"type": "system.heartbeat"}})
-        self.assertEqual(len(renderer.allocator.leases), 1)
+        self.assertEqual(set(renderer.allocator.leases), {(3, 3), (4, 3), (3, 4), (4, 4)})
+
+    def test_center_pixels_handles_odd_and_even_shapes(self):
+        self.assertEqual(center_pixels(1, 1), [(0, 0)])
+        self.assertEqual(center_pixels(8, 8), [(3, 3), (4, 3), (3, 4), (4, 4)])
+
+    def test_classic_status_uses_corner_anchors(self):
+        renderer = Renderer(SimDriver(width=8, height=8))
+        renderer.set_status("error")
+        self.assertEqual(renderer.status_pixel(0.0, set()), ((0, 7), COLORS["error"]))
 
 
 if __name__ == "__main__":

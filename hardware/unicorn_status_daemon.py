@@ -66,6 +66,21 @@ class PixelLease:
     expires_at: float
 
 
+def center_pixels(width: int, height: int) -> list[Pixel]:
+    if width <= 0 or height <= 0:
+        return []
+    left = (width - 1) // 2
+    right = width // 2
+    top = (height - 1) // 2
+    bottom = height // 2
+    pixels = [(left, top), (right, top), (left, bottom), (right, bottom)]
+    result: list[Pixel] = []
+    for pixel in pixels:
+        if pixel not in result:
+            result.append(pixel)
+    return result
+
+
 class TokenPixelAllocator:
     def __init__(self, width: int, height: int, ttl_seconds: float = TOKEN_TTL_SECONDS) -> None:
         self.width = width
@@ -99,6 +114,18 @@ class TokenPixelAllocator:
         for pixel in chosen:
             self.leases[pixel] = PixelLease(color=color, expires_at=expires_at)
         return len(chosen)
+
+    def reserve(self, pixels: Iterable[Pixel], color: Color, now: float | None = None) -> int:
+        now = time.monotonic() if now is None else now
+        self.release_expired(now)
+        count = 0
+        expires_at = now + self.ttl_seconds
+        for x, y in pixels:
+            if x < 0 or y < 0 or x >= self.width or y >= self.height:
+                continue
+            self.leases[(x, y)] = PixelLease(color=color, expires_at=expires_at)
+            count += 1
+        return count
 
     def active_pixels(self, now: float | None = None) -> dict[Pixel, Color]:
         now = time.monotonic() if now is None else now
@@ -358,7 +385,7 @@ class Renderer:
             self.set_status("error", duration=2.0)
             self.allocator.allocate(1, COLORS["error"])
         elif event_type == "system.heartbeat":
-            self.allocator.allocate(1, COLORS["idle"])
+            self.allocator.reserve(self.heartbeat_pixels(), COLORS["idle"])
         elif event_type == "system.started":
             self.set_status("success", duration=1.0)
         elif event_type == "workflow.started":
@@ -388,11 +415,13 @@ class Renderer:
 
     def status_pixel(self, now: float, occupied: set[Pixel]) -> tuple[Pixel, Color] | None:
         if self.status == "idle":
-            if int(now) % 6 != 0:
-                return None
-            color = COLORS["idle"]
+            return None
         else:
             color = COLORS.get(self.status, COLORS["idle"])
+
+        fixed = self.status_anchor(self.status)
+        if fixed and fixed not in occupied:
+            return fixed, color
 
         total = self.driver.width * self.driver.height
         if total <= 0:
@@ -404,6 +433,23 @@ class Renderer:
             if pixel not in occupied:
                 return pixel, color
         return None
+
+    def heartbeat_pixels(self) -> list[Pixel]:
+        if self.driver.width <= 8 and self.driver.height <= 8:
+            return center_pixels(self.driver.width, self.driver.height)
+        centers = center_pixels(self.driver.width, self.driver.height)
+        return centers[:1]
+
+    def status_anchor(self, status: str) -> Pixel | None:
+        if self.driver.width > 8 or self.driver.height > 8:
+            return None
+        anchors: dict[str, Pixel] = {
+            "prefill": (0, 0),
+            "tool": (self.driver.width - 1, 0),
+            "success": (self.driver.width - 1, self.driver.height - 1),
+            "error": (0, self.driver.height - 1),
+        }
+        return anchors.get(status)
 
 
 def drain_events(events: "queue.Queue[dict[str, Any]]", renderer: Renderer, limit: int = 1000) -> None:
