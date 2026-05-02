@@ -64,8 +64,12 @@ Example MCP servers:
       "command": "sh",
       "args": ["-c", "exec npx -y openmemory-js mcp 2>>/tmp/openmemory-mcp.stderr.log"],
       "env": {
-        "OM_EMBED_KIND": "synthetic",
-        "OM_TIER": "hybrid",
+        "OM_EMBEDDINGS": "openai",
+        "OM_TIER": "deep",
+        "OM_VEC_DIM": "768",
+        "OM_OPENAI_BASE_URL": "http://127.0.0.1:8091/v1",
+        "OM_OPENAI_API_KEY": "local",
+        "OM_OPENAI_MODEL": "hf_ggml-org_embeddinggemma-300M-Q8_0.gguf",
         "OM_DB_PATH": "/home/user/.local/share/openmemory/openmemory.sqlite"
       }
     }
