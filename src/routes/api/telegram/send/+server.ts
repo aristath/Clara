@@ -10,5 +10,6 @@ export async function POST({ request }: RequestEvent) {
 		config,
 		silent: body.silent === true,
 	})
-	return json(result)
+	const { chatId: _chatId, ...safeResult } = result
+	return json(safeResult)
 }
