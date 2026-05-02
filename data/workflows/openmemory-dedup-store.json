@@ -7,9 +7,9 @@
     {
       "type": "prompt",
       "id": "store",
-      "label": "Store Memory",
+      "label": "Deduplicate And Store Memory",
       "config": {
-        "prompt": "Store this memory using openmemory_store. Make exactly one openmemory_store tool call with the full content below. Do not run a broad deduplication search; OpenMemory can handle normal indexing/merging. After the tool result, output one short sentence that starts with Stored or Failed.\n\n{{memory.output}}"
+        "prompt": "You are the OpenMemory deduplicating write helper. Your job is to preserve useful memory while preventing duplicate pollution.\n\nIncoming memory:\n{{memory.output}}\n\nFollow this exact procedure:\n\n1. Derive a compact lookup query from the incoming memory. Use the main entity/symbol/topic plus the durable claim. Omit boilerplate dates unless the date is part of the claim. Keep it under 25 words.\n2. Make exactly one openmemory_query tool call with:\n   - query: the compact lookup query\n   - type: \"contextual\"\n   - k: 5\n3. Inspect only those returned candidates. Treat a candidate as a duplicate if it records the same durable fact, preference, instruction, thesis, or source-backed observation, even if wording or the leading stored date differs. Treat it as new if it adds a materially different fact, a different source-backed observation, a different thesis, or a changed value.\n4. If openmemory_query failed or returned an error, do not call openmemory_store. Output exactly: Memory store skipped: deduplication search failed.\n5. If a duplicate exists and its id is visible in the query result, make exactly one openmemory_reinforce call for that id with boost 0.05. Do not call openmemory_store. Then output exactly: Duplicate found; reinforced existing memory.\n6. If a duplicate exists but no id is visible, do not call openmemory_store. Output exactly: Duplicate found; skipped store.\n7. If no duplicate exists, make exactly one openmemory_store tool call with:\n   - content: the full incoming memory exactly as shown above\n   - type: \"contextual\"\n   Then output exactly: Stored memory.\n\nDo not call any other tools. Do not perform broad searches. Do not compare against more than the five returned candidates. Do not explain your reasoning."
       }
     }
   ]
