@@ -11,6 +11,7 @@ import { listSkills } from "$lib/server/skills"
 import { extractXmlToolCalls, stripXmlToolCalls } from "$lib/server/xml-tool-calls"
 import { ThinkTagWrapper } from "$lib/server/think-wrapper"
 import { expandPaths, expandSettings, WORKSPACE_DIR } from "$lib/server/workspace"
+import { userDataDir } from "$lib/server/user-context"
 import { messageParamText, toOpenAIMessage, type IncomingChatMessage } from "$lib/server/chat-messages"
 import { appendRunEvent, createRunRecord, finishRunRecord } from "$lib/server/run-history"
 import { normalizeRunMode, runModeInstruction, type RunMode } from "$lib/run-mode"
@@ -306,10 +307,10 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 	// Workflow executor intentionally does not load these.
 	const identity = await loadIdentity()
 	if (identity.soul.trim()) {
-		systemParts.push(`# SOUL.md — your identity (stored at ~/.assistant/identity/SOUL.md; use this exact path to read or edit it)\n\n${identity.soul}`)
+		systemParts.push(`# SOUL.md — your identity (stored at ${userDataDir()}/identity/SOUL.md; use this exact path to read or edit it)\n\n${identity.soul}`)
 	}
 	if (identity.user.trim()) {
-		systemParts.push(`# USER.md — what you know about the user (stored at ~/.assistant/identity/USER.md; use this exact path to read or edit it)\n\n${identity.user}`)
+		systemParts.push(`# USER.md — what you know about the user (stored at ${userDataDir()}/identity/USER.md; use this exact path to read or edit it)\n\n${identity.user}`)
 	}
 
 	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [{

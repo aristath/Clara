@@ -1,6 +1,6 @@
 import { homedir } from "node:os"
-import { join } from "node:path"
 import type { Settings } from "./settings"
+import { ASSISTANT_DIR, userDataDir } from "./user-context"
 
 /**
  * The user's data root. By default `~/.assistant` — which is also where
@@ -8,9 +8,13 @@ import type { Settings } from "./settings"
  * and workflows refer to paths under it via the `@/` prefix, expanded by
  * the helpers in this module before tool execution.
  */
-export const WORKSPACE_DIR = join(homedir(), ".assistant")
+export const WORKSPACE_DIR = ASSISTANT_DIR
 
 const HOME_DIR = homedir()
+
+export function defaultWorkspace(): string {
+	return userDataDir()
+}
 
 /**
  * Expand `@/foo` to `{workspace}/foo` and `~/foo` to `{homedir}/foo`.
@@ -58,7 +62,7 @@ export function expandPaths<T>(value: T, workspace: string = WORKSPACE_DIR): T {
  * full `@/` + `~/` substitution against it.
  */
 export function expandSettings(settings: Settings): Settings {
-	const rawWorkspace = settings.workspace || WORKSPACE_DIR
+	const rawWorkspace = settings.workspace || defaultWorkspace()
 	const workspace = rawWorkspace.replace(/~\//g, `${HOME_DIR}/`)
 	const rest = expandPaths(settings, workspace)
 	return { ...rest, workspace }

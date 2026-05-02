@@ -1,10 +1,10 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises"
 import { join } from "node:path"
-import { homedir } from "node:os"
+import { userDataDir } from "./user-context"
 
-const IDENTITY_DIR = join(homedir(), ".assistant", "identity")
-const SOUL_PATH = join(IDENTITY_DIR, "SOUL.md")
-const USER_PATH = join(IDENTITY_DIR, "USER.md")
+function identityDir(): string {
+	return join(userDataDir(), "identity")
+}
 
 export interface Identity {
 	soul: string
@@ -21,14 +21,16 @@ async function readOrEmpty(path: string): Promise<string> {
 }
 
 export async function loadIdentity(): Promise<Identity> {
-	const [soul, user] = await Promise.all([readOrEmpty(SOUL_PATH), readOrEmpty(USER_PATH)])
+	const dir = identityDir()
+	const [soul, user] = await Promise.all([readOrEmpty(join(dir, "SOUL.md")), readOrEmpty(join(dir, "USER.md"))])
 	return { soul, user }
 }
 
 export async function saveIdentity(identity: Identity): Promise<void> {
-	await mkdir(IDENTITY_DIR, { recursive: true })
+	const dir = identityDir()
+	await mkdir(dir, { recursive: true })
 	await Promise.all([
-		writeFile(SOUL_PATH, identity.soul, "utf-8"),
-		writeFile(USER_PATH, identity.user, "utf-8"),
+		writeFile(join(dir, "SOUL.md"), identity.soul, "utf-8"),
+		writeFile(join(dir, "USER.md"), identity.user, "utf-8"),
 	])
 }

@@ -7,7 +7,7 @@ export async function GET() {
 	const stats = await getOpenMemoryStats(settings)
 	return json({
 		...stats,
-		baseUrl: openMemoryBaseUrl(),
+		baseUrl: openMemoryBaseUrl(settings),
 		dbPath: openMemoryDbPath(settings),
 	})
 }

@@ -37,16 +37,16 @@ describe('identity', () => {
 		expect(id).toEqual({ soul: 'I am the agent.', user: 'You are the user.' });
 	});
 
-	it('writes files at ~/.assistant/identity/{SOUL,USER}.md', async () => {
+	it('writes files at ~/.assistant/users/ari/identity/{SOUL,USER}.md', async () => {
 		const { saveIdentity } = await freshIdentity();
 		await saveIdentity({ soul: 'soul body', user: 'user body' });
-		const dir = join(TMP_HOME, '.assistant', 'identity');
+		const dir = join(TMP_HOME, '.assistant', 'users', 'ari', 'identity');
 		expect(readFileSync(join(dir, 'SOUL.md'), 'utf-8')).toBe('soul body');
 		expect(readFileSync(join(dir, 'USER.md'), 'utf-8')).toBe('user body');
 	});
 
 	it('reads pre-existing files written by hand', async () => {
-		const dir = join(TMP_HOME, '.assistant', 'identity');
+		const dir = join(TMP_HOME, '.assistant', 'users', 'ari', 'identity');
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(join(dir, 'SOUL.md'), 'pre-soul', 'utf-8');
 		writeFileSync(join(dir, 'USER.md'), 'pre-user', 'utf-8');
@@ -56,7 +56,7 @@ describe('identity', () => {
 	});
 
 	it('saveIdentity creates the directory if missing', async () => {
-		const dir = join(TMP_HOME, '.assistant', 'identity');
+		const dir = join(TMP_HOME, '.assistant', 'users', 'ari', 'identity');
 		expect(existsSync(dir)).toBe(false);
 		const { saveIdentity } = await freshIdentity();
 		await saveIdentity({ soul: 'a', user: 'b' });

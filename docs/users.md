@@ -1,0 +1,57 @@
+# User Profiles
+
+The assistant supports local profiles under `~/.assistant/users/<user-id>/`.
+
+Shared configuration lives under `~/.assistant/shared/`; profile data lives under each user directory:
+
+```text
+~/.assistant/
+  shared/
+    users.json
+    telegram.json
+  users/
+    ari/
+      settings.json
+      .sessions.sqlite
+      assets/
+      identity/
+      openmemory.sqlite
+    wife/
+      settings.json
+      .sessions.sqlite
+      assets/
+      identity/
+      openmemory.sqlite
+```
+
+Effective settings are deep-merged in this order:
+
+```text
+repo settings.json
+~/.assistant/settings.json              # legacy compatibility only
+~/.assistant/shared/settings.json
+~/.assistant/users/<active-user>/settings.json
+```
+
+New saves from the Settings UI write to the active user’s `settings.json`.
+
+Telegram is a shared bot with per-sender routing:
+
+```json
+{
+  "enabled": true,
+  "botToken": "...",
+  "users": {
+    "8476036653": {
+      "userId": "ari",
+      "chatId": "8476036653"
+    }
+  }
+}
+```
+
+The migration helper moves the old single-user data into a primary profile:
+
+```bash
+node scripts/migrate-user-profiles.mjs --primary ari --user wife
+```

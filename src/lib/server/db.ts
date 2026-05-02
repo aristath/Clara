@@ -1,11 +1,13 @@
 import Database from 'better-sqlite3'
 import type { Database as DatabaseType } from 'better-sqlite3'
 import { join } from 'node:path'
-import { homedir } from 'node:os'
 import { mkdirSync } from 'node:fs'
+import { currentUserId, ensureUserDir } from './user-context'
 
-const DATA_DIR = join(homedir(), '.assistant')
-const DB_PATH = join(DATA_DIR, '.sessions.sqlite')
+interface SessionsHandle {
+	db: DatabaseType
+	stmts: SessionStmts
+}
 
 function buildHandle(db: DatabaseType) {
 	db.pragma('journal_mode = WAL')
@@ -187,7 +189,27 @@ export function createSessionsDb(path: string) {
 
 export type SessionStmts = ReturnType<typeof buildHandle>
 
-mkdirSync(DATA_DIR, { recursive: true })
-const handle = createSessionsDb(DB_PATH)
-export const db = handle.db
-export const stmts = handle.stmts
+const handles = new Map<string, SessionsHandle>()
+
+export function getSessionsHandle(userId = currentUserId()): SessionsHandle {
+	const existing = handles.get(userId)
+	if (existing) return existing
+	const dataDir = ensureUserDir(userId)
+	mkdirSync(dataDir, { recursive: true })
+	const handle = createSessionsDb(join(dataDir, '.sessions.sqlite'))
+	handles.set(userId, handle)
+	return handle
+}
+
+export const db = new Proxy({} as DatabaseType, {
+	get(_target, prop) {
+		const value = (getSessionsHandle().db as any)[prop]
+		return typeof value === 'function' ? value.bind(getSessionsHandle().db) : value
+	},
+}) as DatabaseType
+
+export const stmts = new Proxy({} as SessionStmts, {
+	get(_target, prop) {
+		return (getSessionsHandle().stmts as any)[prop]
+	},
+}) as SessionStmts

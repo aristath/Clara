@@ -1,14 +1,19 @@
 import { execFile } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import { homedir, tmpdir } from "node:os"
+import { tmpdir } from "node:os"
 import { basename, extname, join } from "node:path"
 import { promisify } from "node:util"
 import { stmts } from "./db"
+import { userDataDir } from "./user-context"
 import type { Asset, ImagePart } from "$lib/types/chat"
 
-export const ASSET_DIR = join(homedir(), ".assistant", "assets")
+export const ASSET_DIR = join(userDataDir(), "assets")
 const execFileAsync = promisify(execFile)
+
+function assetDir(): string {
+	return join(userDataDir(), "assets")
+}
 
 export class UnsupportedImageFormatError extends Error {
 	status = 415
@@ -39,11 +44,11 @@ export async function saveAssetBuffer(
 	buffer: Buffer,
 	opts: { filename: string; mimeType: string; source?: ImagePart["source"] | string | null },
 ): Promise<Asset> {
-	await mkdir(ASSET_DIR, { recursive: true })
+	await mkdir(assetDir(), { recursive: true })
 	const id = randomUUID()
 	const ext = extensionForMime(opts.mimeType) || extname(opts.filename).toLowerCase() || ".bin"
 	const storageKey = `${id}${ext}`
-	const path = join(ASSET_DIR, storageKey)
+	const path = join(assetDir(), storageKey)
 	const sha256 = createHash("sha256").update(buffer).digest("hex")
 	const dimensions = readImageDimensions(buffer, opts.mimeType)
 	const now = Date.now()
@@ -87,7 +92,7 @@ export function listAssets(limit = 100): Asset[] {
 
 export function getAssetPath(id: string): string | null {
 	const row = stmts.getAsset.get(id) as AssetRow | undefined
-	return row ? join(ASSET_DIR, row.storage_key) : null
+	return row ? join(assetDir(), row.storage_key) : null
 }
 
 export function getAssetLocalPath(id: string): string {
@@ -113,7 +118,7 @@ export async function getAssetDataUrl(id: string): Promise<string> {
 	}
 	const row = stmts.getAsset.get(id) as AssetRow | undefined
 	if (!row) throw new Error(`Asset '${id}' not found`)
-	const buffer = await readFile(join(ASSET_DIR, row.storage_key))
+	const buffer = await readFile(join(assetDir(), row.storage_key))
 	const mimeType = sniffMime(buffer) || row.mime_type
 	const normalized = await normalizeImageForModel(buffer, row.filename, mimeType)
 	const dataUrl = `data:${normalized.mimeType};base64,${normalized.buffer.toString("base64")}`

@@ -9,7 +9,7 @@
       "id": "count-reactions",
       "label": "Count Unprocessed Reactions",
       "config": {
-        "command": "sqlite3 ~/.assistant/.sessions.sqlite \"SELECT COUNT(*) FROM reactions WHERE processed = 0\""
+        "command": "sqlite3 @/.sessions.sqlite \"SELECT COUNT(*) FROM reactions WHERE processed = 0\""
       }
     },
     {
@@ -25,7 +25,7 @@
           "id": "fetch-reactions",
           "label": "Fetch Up To 200 Most Recent Pending Reactions",
           "config": {
-            "command": "sqlite3 ~/.assistant/.sessions.sqlite -json \"SELECT r.type, m.content AS message_content, (SELECT json_group_array(json_object('role', c.role, 'content', c.content)) FROM messages c WHERE c.session_id = m.session_id AND c.id BETWEEN m.id - 5 AND m.id + 5 ORDER BY c.created_at ASC) AS context_window FROM reactions r JOIN messages m ON m.id = r.message_id WHERE r.processed = 0 ORDER BY r.created_at DESC LIMIT 200\""
+            "command": "sqlite3 @/.sessions.sqlite -json \"SELECT r.type, m.content AS message_content, (SELECT json_group_array(json_object('role', c.role, 'content', c.content)) FROM messages c WHERE c.session_id = m.session_id AND c.id BETWEEN m.id - 5 AND m.id + 5 ORDER BY c.created_at ASC) AS context_window FROM reactions r JOIN messages m ON m.id = r.message_id WHERE r.processed = 0 ORDER BY r.created_at DESC LIMIT 200\""
           }
         },
         {
@@ -33,7 +33,7 @@
           "id": "read-soul",
           "label": "Read Current SOUL.md",
           "config": {
-            "command": "cat ~/.assistant/identity/SOUL.md"
+            "command": "cat @/identity/SOUL.md"
           }
         },
         {
@@ -116,7 +116,7 @@
                       "id": "backup-soul",
                       "label": "Backup SOUL.md With Timestamp",
                       "config": {
-                        "command": "cp ~/.assistant/identity/SOUL.md ~/.assistant/identity/SOUL.md.$(date +%Y%m%d-%H%M%S).bak"
+                        "command": "cp @/identity/SOUL.md @/identity/SOUL.md.$(date +%Y%m%d-%H%M%S).bak"
                       }
                     },
                     {
@@ -124,7 +124,7 @@
                       "id": "write-soul",
                       "label": "Write Updated SOUL.md",
                       "config": {
-                        "prompt": "Write the following content to ~/.assistant/identity/SOUL.md using the write_file tool. Write it exactly as given — no modifications, no additions, no code fences.\n\n{{current-draft.output}}"
+                        "prompt": "Write the following content to @/identity/SOUL.md using the write_file tool. Write it exactly as given — no modifications, no additions, no code fences.\n\n{{current-draft.output}}"
                       }
                     },
                     {
@@ -132,7 +132,7 @@
                       "id": "verify-write",
                       "label": "Verify SOUL.md Was Updated",
                       "config": {
-                        "command": "test $(( $(date +%s) - $(stat -c %Y ~/.assistant/identity/SOUL.md) )) -lt 120 && echo 'verified' || (echo 'SOUL.md mtime unchanged — write_file was not called' && exit 1)"
+                        "command": "test $(( $(date +%s) - $(stat -c %Y @/identity/SOUL.md) )) -lt 120 && echo 'verified' || (echo 'SOUL.md mtime unchanged — write_file was not called' && exit 1)"
                       }
                     },
                     {
@@ -140,7 +140,7 @@
                       "id": "mark-processed",
                       "label": "Mark Reactions Processed",
                       "config": {
-                        "command": "sqlite3 ~/.assistant/.sessions.sqlite \"UPDATE reactions SET processed = 1 WHERE processed = 0\""
+                        "command": "sqlite3 @/.sessions.sqlite \"UPDATE reactions SET processed = 1 WHERE processed = 0\""
                       }
                     }
                   ],

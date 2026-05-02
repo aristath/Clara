@@ -1,9 +1,12 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
+import { currentUserId, DEFAULT_USER_ID, SHARED_DIR } from "./user-context"
 
-export const TELEGRAM_CONFIG_PATH = join(homedir(), ".assistant", "telegram.json")
-export const TELEGRAM_STATE_PATH = join(homedir(), ".assistant", "telegram-state.json")
+export const TELEGRAM_CONFIG_PATH = join(SHARED_DIR, "telegram.json")
+export const TELEGRAM_LEGACY_CONFIG_PATH = join(homedir(), ".assistant", "telegram.json")
+export const TELEGRAM_STATE_PATH = join(SHARED_DIR, "telegram-state.json")
+export const TELEGRAM_LEGACY_STATE_PATH = join(homedir(), ".assistant", "telegram-state.json")
 
 const DEFAULT_API_ROOT = "https://api.telegram.org"
 const DEFAULT_SESSION_NAME = "Remote"
@@ -14,8 +17,7 @@ const DEFAULT_REPLY_CHUNK_LIMIT = 3900
 export interface TelegramConfig {
 	enabled: boolean
 	botToken: string
-	allowedUserId: string
-	chatId: string
+	users: Record<string, TelegramUserRoute>
 	sessionName: string
 	autoRespond: boolean
 	assistantBaseUrl: string
@@ -23,6 +25,12 @@ export interface TelegramConfig {
 	pollTimeoutSeconds: number
 	pollIntervalMs: number
 	replyChunkLimit: number
+}
+
+export interface TelegramUserRoute {
+	userId: string
+	chatId: string
+	label?: string
 }
 
 export interface TelegramState {
@@ -75,19 +83,26 @@ export async function loadTelegramConfig(path = TELEGRAM_CONFIG_PATH): Promise<T
 	try {
 		raw = JSON.parse(await readFile(path, "utf-8")) as Record<string, unknown>
 	} catch {
-		raw = {}
+		try {
+			raw = JSON.parse(await readFile(TELEGRAM_LEGACY_CONFIG_PATH, "utf-8")) as Record<string, unknown>
+		} catch {
+			raw = {}
+		}
 	}
 
 	const botToken = asString(raw.botToken) || asString(process.env.TELEGRAM_BOT_TOKEN)
 	const allowedUserId = asString(raw.allowedUserId) || asString(process.env.TELEGRAM_ALLOWED_USER_ID)
-	const chatId = asString(raw.chatId) || allowedUserId
+	const legacyChatId = asString(raw.chatId) || allowedUserId
 	const envEnabled = /^(1|true|yes)$/i.test(process.env.TELEGRAM_ENABLED ?? "")
+	const users = parseTelegramUsers(raw.users)
+	if (allowedUserId && !users[allowedUserId]) {
+		users[allowedUserId] = { userId: DEFAULT_USER_ID, chatId: legacyChatId || allowedUserId }
+	}
 
 	return {
 		enabled: typeof raw.enabled === "boolean" ? raw.enabled : envEnabled,
 		botToken,
-		allowedUserId,
-		chatId,
+		users,
 		sessionName: asString(raw.sessionName) || DEFAULT_SESSION_NAME,
 		autoRespond: typeof raw.autoRespond === "boolean" ? raw.autoRespond : true,
 		assistantBaseUrl: (asString(raw.assistantBaseUrl) || assistantBaseUrlFromEnv()).replace(/\/+$/, ""),
@@ -99,7 +114,7 @@ export async function loadTelegramConfig(path = TELEGRAM_CONFIG_PATH): Promise<T
 }
 
 export function telegramConfigured(config: TelegramConfig): boolean {
-	return Boolean(config.enabled && config.botToken && config.allowedUserId && config.chatId)
+	return Boolean(config.enabled && config.botToken && Object.keys(config.users).length > 0)
 }
 
 export function redactTelegramToken(token: string): string {
@@ -113,8 +128,10 @@ export function telegramStatus(config: TelegramConfig) {
 		enabled: config.enabled,
 		configured: telegramConfigured(config),
 		botToken: redactTelegramToken(config.botToken),
-		allowedUserId: config.allowedUserId ? "[configured]" : "",
-		chatId: config.chatId ? "[configured]" : "",
+		users: Object.fromEntries(Object.entries(config.users).map(([telegramUserId, route]) => [
+			telegramUserId,
+			{ userId: route.userId, chatId: route.chatId ? "[configured]" : "" },
+		])),
 		sessionName: config.sessionName,
 		autoRespond: config.autoRespond,
 		assistantBaseUrl: config.assistantBaseUrl,
@@ -133,7 +150,15 @@ export async function loadTelegramState(path = TELEGRAM_STATE_PATH): Promise<Tel
 			: null
 		return { lastUpdateId }
 	} catch {
-		return { lastUpdateId: null }
+		try {
+			const raw = JSON.parse(await readFile(TELEGRAM_LEGACY_STATE_PATH, "utf-8")) as Record<string, unknown>
+			const lastUpdateId = typeof raw.lastUpdateId === "number" && Number.isFinite(raw.lastUpdateId)
+				? Math.floor(raw.lastUpdateId)
+				: null
+			return { lastUpdateId }
+		} catch {
+			return { lastUpdateId: null }
+		}
 	}
 }
 
@@ -181,11 +206,11 @@ export function splitTelegramText(text: string, limit = DEFAULT_REPLY_CHUNK_LIMI
 
 export async function sendTelegramMessage(
 	text: string,
-	opts: { config?: TelegramConfig; chatId?: string; fetchImpl?: typeof fetch; silent?: boolean } = {},
+	opts: { config?: TelegramConfig; chatId?: string; userId?: string; fetchImpl?: typeof fetch; silent?: boolean } = {},
 ): Promise<TelegramSendResult> {
 	const config = opts.config ?? await loadTelegramConfig()
-	const chatId = opts.chatId || config.chatId
-	if (!telegramConfigured({ ...config, chatId })) {
+	const chatId = opts.chatId || telegramChatIdForUser(config, opts.userId ?? currentUserId())
+	if (!telegramConfigured(config) || !chatId) {
 		return { ok: false, skipped: true, message: "Telegram is not enabled or configured.", chunks: 0 }
 	}
 
@@ -218,7 +243,17 @@ export async function getTelegramUpdates(
 
 export function isAllowedTelegramUpdate(update: TelegramUpdate, config: TelegramConfig): boolean {
 	const fromId = asString(update.message?.from?.id)
-	return Boolean(fromId && fromId === config.allowedUserId && !update.message?.from?.is_bot)
+	return Boolean(fromId && config.users[fromId] && !update.message?.from?.is_bot)
+}
+
+export function telegramRouteForUpdate(update: TelegramUpdate, config: TelegramConfig): TelegramUserRoute | null {
+	const fromId = asString(update.message?.from?.id)
+	return fromId ? config.users[fromId] ?? null : null
+}
+
+export function telegramChatIdForUser(config: TelegramConfig, userId: string): string {
+	const route = Object.values(config.users).find((candidate) => candidate.userId === userId)
+	return route?.chatId ?? ""
 }
 
 export function telegramMessageText(update: TelegramUpdate): string {
@@ -227,4 +262,22 @@ export function telegramMessageText(update: TelegramUpdate): string {
 
 export function telegramChatId(update: TelegramUpdate): string {
 	return asString(update.message?.chat?.id)
+}
+
+function parseTelegramUsers(value: unknown): Record<string, TelegramUserRoute> {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return {}
+	const users: Record<string, TelegramUserRoute> = {}
+	for (const [telegramUserId, rawRoute] of Object.entries(value as Record<string, unknown>)) {
+		if (!rawRoute || typeof rawRoute !== "object" || Array.isArray(rawRoute)) continue
+		const route = rawRoute as Record<string, unknown>
+		const userId = asString(route.userId)
+		const chatId = asString(route.chatId) || telegramUserId
+		if (!telegramUserId || !userId || !chatId) continue
+		users[telegramUserId] = {
+			userId,
+			chatId,
+			label: asString(route.label) || undefined,
+		}
+	}
+	return users
 }

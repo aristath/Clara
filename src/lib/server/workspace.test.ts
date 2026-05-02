@@ -152,8 +152,8 @@ describe('expandSettings', () => {
 		expect(input).toEqual(snapshot);
 	});
 
-	it('falls back to WORKSPACE_DIR when workspace is empty', () => {
+	it('falls back to the active user workspace when workspace is empty', () => {
 		const out = expandSettings({ ...base, workspace: '' });
-		expect(out.workspace).toBe(WORKSPACE_DIR);
+		expect(out.workspace).toBe(`${WORKSPACE_DIR}/users/ari`);
 	});
 });
