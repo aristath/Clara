@@ -2,7 +2,9 @@ import { createHash } from "node:crypto"
 import type { SessionStmts } from "./db"
 import { stmts } from "./db"
 import type { Settings } from "./settings"
+import { loadSettings } from "./settings"
 import { expandSettings } from "./workspace"
+import { currentUserId, runWithUserContext } from "./user-context"
 import { displayText, parseStoredContent } from "$lib/types/chat"
 
 const DEFAULT_EMBED_BASE_URL = "http://127.0.0.1:8091/v1"
@@ -12,6 +14,8 @@ const DEFAULT_INDEX_BATCH = 120
 const DEFAULT_SEARCH_POOL = 5000
 const MIN_TEXT_LENGTH = 12
 const MAX_EMBED_TEXT_CHARS = 1200
+const DEFAULT_QUEUE_DELAY_MS = 1500
+const queuedIndexTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
 interface MessageRow {
 	id: number
@@ -128,6 +132,32 @@ export async function indexRecentMessages(
 		indexed++
 	}
 	return { indexed, skipped: rows.length - indexed }
+}
+
+export function queueChatEmbeddingIndex(options: { userId?: string; delayMs?: number; limit?: number } = {}): void {
+	const userId = options.userId ?? currentUserId()
+	const existing = queuedIndexTimers.get(userId)
+	if (existing) clearTimeout(existing)
+
+	const timer = setTimeout(() => {
+		queuedIndexTimers.delete(userId)
+		runWithUserContext(userId, () => {
+			void indexQueuedMessages(options.limit ?? 32).catch((err) => {
+				const message = err instanceof Error ? err.message : String(err)
+				console.warn(`Queued chat embedding index failed for ${userId}: ${message}`)
+			})
+		})
+	}, Math.max(0, options.delayMs ?? DEFAULT_QUEUE_DELAY_MS))
+	timer.unref?.()
+	queuedIndexTimers.set(userId, timer)
+}
+
+async function indexQueuedMessages(limit: number): Promise<void> {
+	const settings = await loadSettings()
+	await indexRecentMessages(settings, {
+		limit,
+		before: Date.now() + 1000,
+	})
 }
 
 export function formatPreviousChatResults(results: PreviousChatSearchResult[]): string {

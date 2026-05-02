@@ -18,6 +18,7 @@ import {
 } from "$lib/server/telegram"
 import { parseStoredContent, serializeContent, textContent, type ChatMessage } from "$lib/types/chat"
 import { ensureUserDir, labelFromUserId, loadProfiles, runWithUserContext, sanitizeUserId, saveProfiles } from "$lib/server/user-context"
+import { queueChatEmbeddingIndex } from "$lib/server/chat-search"
 
 let started = false
 let stopping = false
@@ -42,6 +43,7 @@ function appendUserMessage(sessionId: string, text: string): void {
 		stmts.insertMessage.run(sessionId, "user", serializeContent(textContent(text)), now)
 		stmts.bumpSession.run(now, sessionId)
 	})()
+	queueChatEmbeddingIndex()
 }
 
 function loadChatMessages(sessionId: string): ChatMessage[] {

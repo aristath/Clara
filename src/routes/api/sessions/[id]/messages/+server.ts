@@ -2,6 +2,7 @@ import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
 import { db, stmts } from '$lib/server/db'
 import { normalizeContent, parseStoredContent, serializeContent } from '$lib/types/chat'
+import { queueChatEmbeddingIndex } from '$lib/server/chat-search'
 
 export const GET: RequestHandler = async ({ params }) => {
   try {
@@ -39,6 +40,7 @@ export const PUT: RequestHandler = async ({ params, request }) => {
       }
       stmts.bumpSession.run(now, params.id)
     })()
+    queueChatEmbeddingIndex()
 
     return json({ ok: true })
   } catch (err: any) {
@@ -72,6 +74,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
       stmts.bumpSession.run(now, params.id)
       return r
     })()
+    queueChatEmbeddingIndex()
 
     return json({ id: result.lastInsertRowid as number, created_at: now })
   } catch (err: any) {

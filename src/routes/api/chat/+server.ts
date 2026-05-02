@@ -17,6 +17,7 @@ import { appendRunEvent, createRunRecord, finishRunRecord } from "$lib/server/ru
 import { normalizeRunMode, runModeInstruction, type RunMode } from "$lib/run-mode"
 import { serializeContent, textContent } from "$lib/types/chat"
 import { buildOpenMemoryContext } from "$lib/server/memory-context"
+import { queueChatEmbeddingIndex } from "$lib/server/chat-search"
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
@@ -481,16 +482,19 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 		}
 
 		if (run.sessionId) persistAssistant(run, fullAssistantContent)
+		if (run.sessionId) queueChatEmbeddingIndex()
 		finishRun(run, "done")
 	} catch (err: any) {
 		if (err?.name === "AbortError" || signal.aborted) {
 			if (run.sessionId) persistAssistant(run, run.assistantContent)
+			if (run.sessionId) queueChatEmbeddingIndex()
 			finishRun(run, "cancelled")
 			return
 		}
 		const errorChunk = `\n${ERROR_SENTINEL}${err.message}`
 		emitRun(run, errorChunk)
 		if (run.sessionId) persistAssistant(run, run.assistantContent)
+		if (run.sessionId) queueChatEmbeddingIndex()
 		finishRun(run, "error", err.message)
 	}
 }
