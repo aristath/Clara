@@ -215,6 +215,12 @@ Images and other binary assets are stored separately under `~/.assistant/assets`
 
 Previous chat search is indexed separately in `message_embeddings`. This powers the `search_previous_chats` tool only; previous chats are not automatically injected into model context.
 
+To backfill existing chats with CPU embeddings:
+
+```bash
+npm run chat:embed -- --all-users
+```
+
 ## Memory Review
 
 Chat messages can also be reviewed later for durable OpenMemory candidates. The review cursor is stored in `chat_memory_reviews`, per profile and per session, so each processed window is only reviewed once.

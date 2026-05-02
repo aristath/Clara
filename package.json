@@ -13,6 +13,7 @@
 		"eval:workflow": "node scripts/eval-workflow.mjs",
 		"users:migrate": "node scripts/migrate-user-profiles.mjs",
 		"openmemory:reembed": "node scripts/reembed-openmemory.mjs",
+		"chat:embed": "node scripts/index-chat-embeddings.mjs",
 		"test": "vitest run",
 		"test:watch": "vitest"
 	},
