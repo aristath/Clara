@@ -197,6 +197,7 @@ function browserExecutable(): string {
 }
 
 function chromiumArgs(profileDir: string): string[] {
+	const headless = process.env.ASSISTANT_BROWSER_HEADLESS !== "false"
 	const args = [
 		`--user-data-dir=${profileDir}`,
 		"--remote-debugging-address=127.0.0.1",
@@ -208,7 +209,11 @@ function chromiumArgs(profileDir: string): string[] {
 		"--window-size=1280,900",
 		"about:blank",
 	]
-	if (process.env.ASSISTANT_BROWSER_HEADLESS !== "false") args.splice(args.length - 1, 0, "--headless=new")
+	if (headless) {
+		args.splice(args.length - 1, 0, "--headless=new")
+	} else {
+		args.splice(args.length - 1, 0, "--ozone-platform=x11", "--disable-gpu", "--start-maximized")
+	}
 	if (process.getuid?.() === 0) args.splice(args.length - 1, 0, "--no-sandbox")
 	return args
 }
