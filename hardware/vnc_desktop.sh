@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-display_num="${ASSISTANT_BROWSER_DISPLAY_NUM:-99}"
-geometry="${ASSISTANT_BROWSER_GEOMETRY:-1280x900}"
-depth="${ASSISTANT_BROWSER_DEPTH:-24}"
-vnc_port="${ASSISTANT_BROWSER_VNC_PORT:-$((5900 + display_num))}"
+display_num="${ASSISTANT_VNC_DISPLAY_NUM:-99}"
+geometry="${ASSISTANT_VNC_GEOMETRY:-1280x900}"
+depth="${ASSISTANT_VNC_DEPTH:-24}"
+vnc_port="${ASSISTANT_VNC_PORT:-$((5900 + display_num))}"
 display=":${display_num}"
-runtime_dir="${HOME}/.assistant/browser-vnc"
+runtime_dir="${HOME}/.assistant/vnc"
 
 mkdir -p "${runtime_dir}"
 
@@ -17,6 +17,7 @@ if [[ -z "${server}" ]]; then
 fi
 
 cleanup() {
+	for pid in "${desktop_pids[@]:-}"; do kill "${pid}" 2>/dev/null || true; done
 	if [[ -n "${openbox_pid:-}" ]]; then kill "${openbox_pid}" 2>/dev/null || true; fi
 	if [[ -n "${vnc_pid:-}" ]]; then kill "${vnc_pid}" 2>/dev/null || true; fi
 }
@@ -49,5 +50,15 @@ done
 export DISPLAY="${display}"
 openbox > "${runtime_dir}/openbox.log" 2>&1 &
 openbox_pid="$!"
+
+desktop_pids=()
+if command -v pcmanfm >/dev/null 2>&1; then
+	pcmanfm --desktop --profile LXDE-pi > "${runtime_dir}/pcmanfm.log" 2>&1 &
+	desktop_pids+=("$!")
+fi
+if command -v lxpanel-pi >/dev/null 2>&1; then
+	lxpanel-pi > "${runtime_dir}/lxpanel.log" 2>&1 &
+	desktop_pids+=("$!")
+fi
 
 wait "${vnc_pid}"

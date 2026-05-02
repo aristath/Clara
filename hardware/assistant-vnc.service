@@ -1,10 +1,10 @@
 [Unit]
-Description=Assistant virtual browser desktop
+Description=Assistant RPi virtual desktop
 After=network.target
 
 [Service]
 Type=simple
-ExecStart=/home/aristath/assistant/hardware/browser_vnc_desktop.sh
+ExecStart=/home/aristath/assistant/hardware/vnc_desktop.sh
 Restart=on-failure
 RestartSec=2
 
