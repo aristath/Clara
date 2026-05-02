@@ -70,7 +70,16 @@ const PROJECTION_NEIGHBORS = 5
 
 let projectionCache: OpenMemoryProjection | null = null
 
-export function openMemoryBaseUrl(): string {
+export function openMemoryBaseUrl(settings?: Settings): string {
+	if (settings) {
+		const expanded = expandSettings(settings)
+		const configured = expanded.mcpServers
+			.find((server) => server.name.toLowerCase() === "openmemory")
+			?.env
+		const fromSettings = configured?.OPENMEMORY_URL || configured?.OM_BASE_URL || configured?.OM_URL
+		if (fromSettings) return fromSettings.replace(/\/$/, "")
+		if (!env.OPENMEMORY_URL) return ""
+	}
 	return (env.OPENMEMORY_URL || DEFAULT_OPENMEMORY_URL).replace(/\/$/, "")
 }
 
@@ -109,11 +118,13 @@ function toRecord(row: any): OpenMemoryRecord {
 	}
 }
 
-async function fetchJson(path: string, init?: RequestInit): Promise<any> {
+async function fetchJson(settings: Settings, path: string, init?: RequestInit): Promise<any> {
 	const controller = new AbortController()
 	const timeout = setTimeout(() => controller.abort(), 8000)
 	try {
-		const res = await fetch(`${openMemoryBaseUrl()}${path}`, {
+		const baseUrl = openMemoryBaseUrl(settings)
+		if (!baseUrl) throw new Error("OpenMemory HTTP API is not configured for this profile")
+		const res = await fetch(`${baseUrl}${path}`, {
 			...init,
 			signal: controller.signal,
 			headers: {
@@ -130,7 +141,7 @@ async function fetchJson(path: string, init?: RequestInit): Promise<any> {
 
 export async function getOpenMemoryStats(settings: Settings): Promise<OpenMemoryStats> {
 	try {
-		const data = await fetchJson("/dashboard/stats")
+		const data = await fetchJson(settings, "/dashboard/stats")
 		return { ...data, source: "api" }
 	} catch {
 		return getSqliteStats(settings)
@@ -179,7 +190,7 @@ export async function listOpenMemoryRecords(
 		try {
 			const body: Record<string, unknown> = { query, k: limit }
 			if (sector) body.filters = { sector }
-			const data = await fetchJson("/memory/query", { method: "POST", body: JSON.stringify(body) })
+			const data = await fetchJson(settings, "/memory/query", { method: "POST", body: JSON.stringify(body) })
 			const matches = Array.isArray(data.matches) ? data.matches : []
 			return { items: matches.map(toRecord), total: matches.length, source: "api" }
 		} catch {
@@ -190,7 +201,7 @@ export async function listOpenMemoryRecords(
 	try {
 		const params = new URLSearchParams({ l: String(limit), u: String(offset) })
 		if (sector) params.set("sector", sector)
-		const data = await fetchJson(`/memory/all?${params}`)
+		const data = await fetchJson(settings, `/memory/all?${params}`)
 		const items = Array.isArray(data.items) ? data.items.map(toRecord) : []
 		const stats = await getOpenMemoryStats(settings)
 		const total = sector ? stats.sectorCounts[sector] ?? items.length : stats.totalMemories
@@ -235,7 +246,7 @@ function listSqliteRecords(
 
 export async function getOpenMemoryRecord(settings: Settings, id: string): Promise<OpenMemoryRecord | null> {
 	try {
-		return toRecord(await fetchJson(`/memory/${encodeURIComponent(id)}`))
+		return toRecord(await fetchJson(settings, `/memory/${encodeURIComponent(id)}`))
 	} catch {
 		/* fall back to local SQLite below */
 	}
@@ -254,7 +265,7 @@ export async function getOpenMemoryRecord(settings: Settings, id: string): Promi
 
 export async function reinforceOpenMemoryRecord(settings: Settings, id: string, boost = 0.05): Promise<void> {
 	try {
-		await fetchJson("/memory/reinforce", { method: "POST", body: JSON.stringify({ id, boost }) })
+		await fetchJson(settings, "/memory/reinforce", { method: "POST", body: JSON.stringify({ id, boost }) })
 		return
 	} catch {
 		const db = openDb(settings, false)
@@ -272,7 +283,7 @@ export async function reinforceOpenMemoryRecord(settings: Settings, id: string, 
 
 export async function deleteOpenMemoryRecord(settings: Settings, id: string): Promise<void> {
 	try {
-		await fetchJson(`/memory/${encodeURIComponent(id)}`, { method: "DELETE" })
+		await fetchJson(settings, `/memory/${encodeURIComponent(id)}`, { method: "DELETE" })
 		return
 	} catch {
 		const db = openDb(settings, false)

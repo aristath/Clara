@@ -7,10 +7,13 @@ import type OpenAI from "openai"
 import type { Skill } from "./skills"
 import { saveAssetBuffer } from "./assets"
 import { sendTelegramMessage } from "./telegram"
+import { userDataDir } from "./user-context"
 
 const execAsync = promisify(exec)
 const FETCH_URL_TIMEOUT_MS = 15_000
-const RESEARCH_NOTES_PATH = join(homedir(), ".assistant", "research-notes.jsonl")
+function researchNotesPath(): string {
+	return join(userDataDir(), "research-notes.jsonl")
+}
 
 // node's exec rejects on non-zero exit but the stdout/stderr it captured is
 // attached to the error — that's exactly what the LLM needs to debug. This
@@ -323,12 +326,13 @@ const tools: BuiltinTool[] = [
 				confidence: ["low", "medium", "high"].includes(String(confidence)) ? String(confidence) : "medium",
 				sources: sourceList,
 			}
-			await mkdir(join(homedir(), ".assistant"), { recursive: true })
-			await appendFile(RESEARCH_NOTES_PATH, `${JSON.stringify(note)}\n`, "utf-8")
+			const path = researchNotesPath()
+			await mkdir(userDataDir(), { recursive: true })
+			await appendFile(path, `${JSON.stringify(note)}\n`, "utf-8")
 			return {
 				ok: true,
 				text: `Saved research note for ${note.topic || "untitled topic"} with ${sourceList.length} source${sourceList.length === 1 ? "" : "s"}.`,
-				data: { path: RESEARCH_NOTES_PATH, topic: note.topic, sources: sourceList.length },
+				data: { path, topic: note.topic, sources: sourceList.length },
 			}
 		},
 	},

@@ -10,11 +10,13 @@ import {
 	telegramChatId,
 	telegramConfigured,
 	telegramMessageText,
+	telegramRouteForUpdate,
 	telegramStatus,
 	type TelegramConfig,
 	type TelegramUpdate,
 } from "$lib/server/telegram"
 import { parseStoredContent, serializeContent, textContent, type ChatMessage } from "$lib/types/chat"
+import { runWithUserContext } from "$lib/server/user-context"
 
 let started = false
 let stopping = false
@@ -139,20 +141,24 @@ async function handleCommand(config: TelegramConfig, text: string, chatId: strin
 
 export async function handleTelegramUpdate(update: TelegramUpdate, config: TelegramConfig): Promise<void> {
 	if (!isAllowedTelegramUpdate(update, config)) return
+	const route = telegramRouteForUpdate(update, config)
+	if (!route) return
 	const text = telegramMessageText(update)
-	const chatId = telegramChatId(update) || config.chatId
+	const chatId = telegramChatId(update) || route.chatId
 	if (!text) return
 
-	if (await handleCommand(config, text, chatId)) return
+	await runWithUserContext(route.userId, async () => {
+		if (await handleCommand(config, text, chatId)) return
 
-	const sessionId = getOrCreateRemoteSession(config)
-	appendUserMessage(sessionId, text)
+		const sessionId = getOrCreateRemoteSession(config)
+		appendUserMessage(sessionId, text)
 
-	if (!config.autoRespond) {
-		await sendTelegramMessage("Saved to the Remote chat. Auto-response is disabled.", { config, chatId })
-		return
-	}
-	await requestAssistantReply(config, sessionId, chatId)
+		if (!config.autoRespond) {
+			await sendTelegramMessage("Saved to the Remote chat. Auto-response is disabled.", { config, chatId })
+			return
+		}
+		await requestAssistantReply(config, sessionId, chatId)
+	})
 }
 
 export function startTelegramBridge(): void {
@@ -189,7 +195,8 @@ async function runTelegramBridge(): Promise<void> {
 					await handleTelegramUpdate(update, config)
 				} catch (err: any) {
 					console.error(`[telegram] update ${update.update_id} failed: ${err?.message ?? err}`)
-					const chatId = telegramChatId(update) || config.chatId
+					const route = telegramRouteForUpdate(update, config)
+					const chatId = telegramChatId(update) || route?.chatId
 					if (isAllowedTelegramUpdate(update, config) && chatId) {
 						await sendTelegramMessage(`Assistant bridge error: ${err?.message ?? err}`, { config, chatId }).catch(() => {})
 					}

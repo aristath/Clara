@@ -13,8 +13,9 @@ function config(overrides: Partial<TelegramConfig> = {}): TelegramConfig {
 	return {
 		enabled: true,
 		botToken: "123456:secret-token",
-		allowedUserId: "123456789",
-		chatId: "123456789",
+		users: {
+			"123456789": { userId: "user-1", chatId: "123456789" },
+		},
 		sessionName: "Remote",
 		autoRespond: true,
 		assistantBaseUrl: "http://127.0.0.1:3000",
@@ -31,8 +32,7 @@ describe("telegram helpers", () => {
 		const status = telegramStatus(config())
 		expect(status.configured).toBe(true)
 		expect(status.botToken).toBe("123456...oken")
-		expect(status.allowedUserId).toBe("[configured]")
-		expect(status.chatId).toBe("[configured]")
+		expect(status.users["123456789"]).toEqual({ userId: "user-1", chatId: "[configured]" })
 	})
 
 	it("checks numeric sender IDs and ignores bots", () => {

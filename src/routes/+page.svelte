@@ -11,6 +11,7 @@
 	import type { Settings } from "$lib/server/settings"
 	import type { Workflow } from "$lib/types/workflow"
 	import type { AgentConfig } from "$lib/server/agents"
+	import type { UserProfile } from "$lib/server/user-context"
 	import { sessionStore } from "$lib/store/session"
 	import { magiStore } from "$lib/store/magi"
 
@@ -41,6 +42,8 @@
 	let models = $state<string[]>([])
 	let workflows = $state<Workflow[]>([])
 	let agents = $state<AgentConfig[]>([])
+	let users = $state<UserProfile[]>([])
+	let activeUserId = $state("")
 	const sessionSnapshot = $derived($sessionStore)
 	const sessions = $derived(sessionSnapshot.sessions)
 	const activeSessionId = $derived(sessionSnapshot.activeId)
@@ -52,20 +55,26 @@
 		models: typeof data.models | null
 		workflows: typeof data.workflows | null
 		agents: typeof data.agents | null
-	} = { settings: null, models: null, workflows: null, agents: null }
+		users: typeof data.users | null
+		activeUserId: string | null
+	} = { settings: null, models: null, workflows: null, agents: null, users: null, activeUserId: null }
 
 	$effect(() => {
 		if (
 			data.settings === lastSeen.settings &&
 			data.models === lastSeen.models &&
 			data.workflows === lastSeen.workflows &&
-			data.agents === lastSeen.agents
+			data.agents === lastSeen.agents &&
+			data.users === lastSeen.users &&
+			data.activeUserId === lastSeen.activeUserId
 		) return
-		lastSeen = { settings: data.settings, models: data.models, workflows: data.workflows, agents: data.agents }
+		lastSeen = { settings: data.settings, models: data.models, workflows: data.workflows, agents: data.agents, users: data.users, activeUserId: data.activeUserId }
 		settings = { ...data.settings }
 		models = [...data.models]
 		workflows = [...data.workflows]
 		agents = [...data.agents]
+		users = [...data.users]
+		activeUserId = data.activeUserId
 	})
 
 	// Load sessions from DB on mount
@@ -196,6 +205,19 @@
 		activeView = view
 		closeSidebar()
 	}
+
+	async function switchUser(userId: string) {
+		if (!userId || userId === activeUserId) return
+		const res = await fetch('/api/users/active', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ userId }),
+		})
+		if (!res.ok) return
+		activeUserId = userId
+		if (typeof localStorage !== 'undefined') localStorage.removeItem('assistant.activeSessionId')
+		location.reload()
+	}
 </script>
 
 <div class="app">
@@ -225,6 +247,15 @@
 				<span class="brand-sub">local</span>
 			</div>
 		</div>
+
+		<label class="profile-switcher">
+			<span>Profile</span>
+			<select value={activeUserId} onchange={(event) => switchUser(event.currentTarget.value)}>
+				{#each users as user (user.id)}
+					<option value={user.id}>{user.label}</option>
+				{/each}
+			</select>
+		</label>
 
 		<nav class="nav-menu">
 			<button class:active={activeView === 'chat'} onclick={() => setView('chat')}>
@@ -513,6 +544,28 @@
 		text-transform: uppercase;
 	}
 
+	.profile-switcher {
+		display: grid;
+		gap: 0.35rem;
+		padding: 0.75rem;
+		border-bottom: 1px solid var(--border);
+		color: var(--muted);
+		font-size: 0.72rem;
+		text-transform: uppercase;
+	}
+
+	.profile-switcher select {
+		width: 100%;
+		min-height: 34px;
+		border: 1px solid var(--border);
+		border-radius: 7px;
+		background: #101610;
+		color: var(--text);
+		padding: 0 0.55rem;
+		font-size: 0.9rem;
+		text-transform: none;
+	}
+
 	.nav-menu {
 		display: flex;
 		flex-direction: column;
@@ -766,6 +819,10 @@
 		.brand-block {
 			min-height: auto;
 			padding: 0.55rem 0.75rem;
+		}
+
+		.profile-switcher {
+			padding: 0.6rem 0.75rem;
 		}
 
 		.nav-menu {
