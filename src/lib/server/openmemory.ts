@@ -118,9 +118,9 @@ function toRecord(row: any): OpenMemoryRecord {
 	}
 }
 
-async function fetchJson(settings: Settings, path: string, init?: RequestInit): Promise<any> {
+async function fetchJson(settings: Settings, path: string, init?: RequestInit, timeoutMs = 8000): Promise<any> {
 	const controller = new AbortController()
-	const timeout = setTimeout(() => controller.abort(), 8000)
+	const timeout = setTimeout(() => controller.abort(), timeoutMs)
 	try {
 		const baseUrl = openMemoryBaseUrl(settings)
 		if (!baseUrl) throw new Error("OpenMemory HTTP API is not configured for this profile")
@@ -211,6 +211,21 @@ export async function listOpenMemoryRecords(
 	}
 
 	return listSqliteRecords(settings, { sector, limit, offset })
+}
+
+export async function queryOpenMemoryRecords(
+	settings: Settings,
+	query: string,
+	opts: { limit?: number; timeoutMs?: number; sector?: string } = {},
+): Promise<OpenMemoryRecord[]> {
+	const text = query.trim()
+	if (!text) return []
+	const limit = clampInt(opts.limit, 1, 20, 5)
+	const body: Record<string, unknown> = { query: text, k: limit }
+	if (opts.sector?.trim()) body.filters = { sector: opts.sector.trim() }
+	const data = await fetchJson(settings, "/memory/query", { method: "POST", body: JSON.stringify(body) }, opts.timeoutMs ?? 1800)
+	const matches = Array.isArray(data.matches) ? data.matches : []
+	return matches.map(toRecord)
 }
 
 function listSqliteRecords(

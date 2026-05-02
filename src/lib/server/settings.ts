@@ -24,6 +24,13 @@ export interface Settings {
 	contextSize: number  // tokens; 0 = compaction disabled
 	workspace: string  // path resolved when expanding @/ in tool args; defaults to ~/.assistant
 	postRunHook?: { workflowId: string }
+	memoryContext?: {
+		enabled?: boolean
+		limit?: number
+		minScore?: number
+		maxChars?: number
+		timeoutMs?: number
+	}
 }
 
 function defaults(): Settings {

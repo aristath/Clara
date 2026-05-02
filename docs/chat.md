@@ -228,6 +228,22 @@ The `chat-memory-review` workflow is scheduled for every three hours but ships d
 
 This keeps raw previous chat snippets out of automatic context while still giving the assistant a path to promote stable facts, preferences, and decisions into curated long-term memory.
 
+## OpenMemory Context Injection
+
+Before each chat request, the server builds a compact semantic query from the recent user messages and asks the active profile's OpenMemory service for matching curated memories. Only records with a score above the configured threshold are injected into the system prompt.
+
+Defaults:
+
+| Setting | Default | Description |
+|---|---:|---|
+| `memoryContext.enabled` | `true` | Set to `false` to disable automatic OpenMemory context |
+| `memoryContext.limit` | `5` | Maximum memories to retrieve |
+| `memoryContext.minScore` | `0.35` | Minimum OpenMemory score for injection; scores are model/backend-specific and may be above `1` |
+| `memoryContext.maxChars` | `1600` | Maximum injected memory-context characters |
+| `memoryContext.timeoutMs` | `1800` | Lookup timeout; chat continues without memory context on timeout/error |
+
+This injection uses only curated OpenMemory records. Previous chat snippets remain available through `search_previous_chats`, but they are not automatically inserted.
+
 ## Tool Call Annotations
 
 Before sending message history to the LLM, tool-call annotations are stripped:
