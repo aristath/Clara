@@ -168,8 +168,11 @@
 			],
 		}
 		pendingImages = []
-		messages.push({ role: "user", content: userContent })
-		messages.push({ role: "assistant", content: textContent(""), clientKey: clientId("assistant") })
+		messages = [
+			...messages,
+			{ role: "user", content: userContent },
+			{ role: "assistant", content: textContent(""), clientKey: clientId("assistant") },
+		]
 		const assistantIdx = messages.length - 1
 		streaming = true
 		streamingIdx = assistantIdx
@@ -202,19 +205,19 @@
 			if (sessionId !== activeId) return
 
 			if (!res.ok) {
-				setTextPart(messages[assistantIdx].content, `Error: ${await res.text()}`)
+				setTextPartAt(assistantIdx, `Error: ${await res.text()}`)
 				return
 			}
 
 			if (!res.body) {
-				setTextPart(messages[assistantIdx].content, "Error: empty response body")
+				setTextPartAt(assistantIdx, "Error: empty response body")
 				return
 			}
 
 			await consumeChatResponse(res, assistantIdx, serverAssistantId)
 		} catch (err: any) {
 			if (err.name !== "AbortError" && sessionId === activeId) {
-				setTextPart(messages[assistantIdx].content, `Error: ${err.message}`)
+				setTextPartAt(assistantIdx, `Error: ${err.message}`)
 			}
 		} finally {
 			abortController = null
@@ -243,10 +246,10 @@
 			const serverAssistantId = Number.isFinite(assistantMessageId) && assistantMessageId > 0 ? assistantMessageId : null
 			let assistantIdx = serverAssistantId !== null ? messages.findIndex((m) => m.id === serverAssistantId) : -1
 			if (assistantIdx === -1) {
-				messages.push({ role: "assistant", content: textContent(""), id: serverAssistantId ?? undefined })
+				messages = [...messages, { role: "assistant", content: textContent(""), id: serverAssistantId ?? undefined }]
 				assistantIdx = messages.length - 1
 			} else {
-				messages[assistantIdx] = { ...messages[assistantIdx], content: textContent("") }
+				replaceMessageAt(assistantIdx, { ...messages[assistantIdx], content: textContent("") })
 			}
 			streaming = true
 			streamingIdx = assistantIdx
@@ -292,7 +295,7 @@
 				}
 				visibleEnd = sentinelIdx === -1 ? assistantContent.length : sentinelIdx
 			}
-			setTextPart(messages[assistantIdx].content, assistantContent.slice(0, visibleEnd))
+			setTextPartAt(assistantIdx, assistantContent.slice(0, visibleEnd))
 			scrollToBottom()
 		}
 
@@ -316,7 +319,8 @@
 			} catch (e) {
 				console.error("Context compaction parse error:", e)
 				const displayContent = await assistantContentFromText(assistantContent.slice(0, sentinelIdx))
-				messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: serverAssistantId ?? messages[assistantIdx].id }
+				const current = messages[assistantIdx]
+				if (current) replaceMessageAt(assistantIdx, { ...current, content: displayContent, id: serverAssistantId ?? current.id })
 				if (serverAssistantId === null) await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 			}
 			} else if (sentinelKind === "error") {
@@ -327,9 +331,9 @@
 				const displayContent = await assistantContentFromText(before)
 				if (serverAssistantId === null) {
 					const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
-					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id }
+					if (messages[assistantIdx]) replaceMessageAt(assistantIdx, { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id })
 				} else {
-					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: serverAssistantId }
+					if (messages[assistantIdx]) replaceMessageAt(assistantIdx, { ...messages[assistantIdx], content: displayContent, id: serverAssistantId })
 				}
 			} else if (serverAssistantId === null) {
 				// Nothing usable streamed; remove the empty assistant placeholder.
@@ -341,9 +345,9 @@
 			const displayContent = await assistantContentFromText(assistantContent)
 			if (serverAssistantId === null) {
 				const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
-				messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id }
+				if (messages[assistantIdx]) replaceMessageAt(assistantIdx, { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id })
 				} else {
-					messages[assistantIdx] = { ...messages[assistantIdx], content: displayContent, id: serverAssistantId }
+					if (messages[assistantIdx]) replaceMessageAt(assistantIdx, { ...messages[assistantIdx], content: displayContent, id: serverAssistantId })
 				}
 				notify("Assistant finished", contentText(displayContent).slice(0, 120) || "Reply completed")
 			} else if (serverAssistantId === null) {
@@ -388,10 +392,26 @@
 		pendingImages = pendingImages.filter((_, i) => i !== index)
 	}
 
-	function setTextPart(content: MessageContent, text: string) {
-		const existing = content.parts.find((part): part is { type: "text"; text: string } => part.type === "text")
+	function setTextPart(content: MessageContent, text: string): MessageContent {
+		const next: MessageContent = {
+			version: content.version,
+			parts: content.parts.map((part) => part.type === "text" ? { ...part } : part),
+		}
+		const existing = next.parts.find((part): part is { type: "text"; text: string } => part.type === "text")
 		if (existing) existing.text = text
-		else content.parts.unshift({ type: "text", text })
+		else next.parts.unshift({ type: "text", text })
+		return next
+	}
+
+	function setTextPartAt(index: number, text: string) {
+		const current = messages[index]
+		if (!current) return
+		replaceMessageAt(index, { ...current, content: setTextPart(current.content, text) })
+	}
+
+	function replaceMessageAt(index: number, message: LocalChatMessage) {
+		if (index < 0 || index >= messages.length) return
+		messages = messages.map((existing, i) => i === index ? message : existing)
 	}
 
 	function scrollToBottom() {
