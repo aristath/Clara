@@ -4,7 +4,7 @@ import { createLLMClient } from "$lib/server/llm"
 import { loadSettings } from "$lib/server/settings"
 import { toOpenAITools, callMCPTool } from "$lib/server/mcp"
 import { getOrCreatePool } from "$lib/server/mcp-pool"
-import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext } from "$lib/server/tools"
+import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts } from "$lib/server/tools"
 import { resolveAgent } from "$lib/server/agents"
 import { loadIdentity } from "$lib/server/identity"
 import { listSkills } from "$lib/server/skills"
@@ -294,7 +294,26 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
 	const skills = await listSkills()
-	const toolCtx: ToolContext = { skills: skills.length > 0 ? skills : undefined }
+	async function agentRunner(prompt: string, opts?: AgentRunOpts): Promise<string> {
+		let systemPrompt = opts?.systemPrompt
+		let effectiveSubTemperature: number | undefined
+		if (opts?.agent) {
+			const resolved = await resolveAgent(opts.agent)
+			if (!resolved) throw new Error(`Agent "${opts.agent}" not found`)
+			systemPrompt = resolved.systemPrompt
+			effectiveSubTemperature = resolved.temperature
+		}
+		const subMessages: OpenAI.Chat.ChatCompletionMessageParam[] = []
+		if (systemPrompt?.trim()) subMessages.push({ role: "system", content: systemPrompt })
+		subMessages.push({ role: "user", content: prompt })
+		const result = await client.chat.completions.create({
+			model: settings.defaultModel,
+			messages: subMessages,
+			temperature: effectiveSubTemperature,
+		}, { signal })
+		return result.choices[0]?.message?.content?.trim() ?? ""
+	}
+	const toolCtx: ToolContext = { skills: skills.length > 0 ? skills : undefined, agentRunner }
 	const tools = [...getBuiltinToolDefinitions(toolCtx), ...toOpenAITools(mcpHandles)]
 
 	const workspace = settings.workspace || WORKSPACE_DIR

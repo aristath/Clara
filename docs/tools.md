@@ -183,7 +183,9 @@ Spawn an independent subagent with its own context window to handle a focused ta
 | `agent` | string | No | Name of a configured agent (provides its system prompt and temperature). Ignored if `system_prompt` is provided |
 | `system_prompt` | string | No | Custom system prompt for the subagent. Ignored when `agent` is specified |
 
-**Returns:** The subagent's final output, prefixed with `[subagent: N tool call(s) — <tools>]\n\n` if the subagent used tools.
+**Returns:** The subagent's final output. Workflow subagents can use tools; chat subagents run as focused single-shot agent calls without their own tool loop.
+
+**MAGI:** Chat can consult MAGI by loading the `consult-magi` skill and calling `spawn_agent` with `agent: "magi"`.
 
 ### `use_skill`
 
