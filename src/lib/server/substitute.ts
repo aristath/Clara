@@ -3,6 +3,7 @@
  *
  * Supported tokens:
  *   {{step-id.output}}              → outputs.get("step-id") if present, left as-is otherwise
+ *   {{step-id.json}}                → outputs.get("step-id") encoded as a JSON string literal
  *   {{item}}                        → innermost loop's current item (raw string)
  *   {{item.field}}                  → JSON field of innermost loop's item
  *   {{outer.item}}                  → next-outer loop's item
@@ -17,8 +18,17 @@ export function substitute(
 	outputs: Map<string, string>,
 	itemStack: string[] = [],
 ): string {
+	// {{step-id.json}} — JSON string literal form, useful inside shell/Python
+	// snippets where raw output could break quoting.
+	let result = template.replace(/\{\{([\w-]+)\.json\}\}/g, (match, id) => {
+		if (id === "item" || id === "outer") return match
+		if (outputs.has(id)) return JSON.stringify(outputs.get(id)!)
+		console.warn(`substitute: {{${id}.json}} did not resolve — step has not run yet or id is misspelled`)
+		return match
+	})
+
 	// {{step-id.output}} — match anything not starting with "outer." or "item"
-	let result = template.replace(/\{\{([\w-]+)\.output\}\}/g, (match, id) => {
+	result = result.replace(/\{\{([\w-]+)\.output\}\}/g, (match, id) => {
 		// Avoid colliding with {{item.field}}; if the id is literally "item" or
 		// matches "outer", let the next pass handle it.
 		if (id === "item" || id === "outer") return match

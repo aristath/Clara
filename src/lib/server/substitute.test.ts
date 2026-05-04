@@ -15,6 +15,15 @@ describe('substitute — step output references', () => {
 		const out = new Map([['my-step', 'X']]);
 		expect(substitute('{{my-step.output}}', out)).toBe('X');
 	});
+
+	it('expands {{id.json}} as a JSON string literal', () => {
+		const out = new Map([['query', 'Example Company "moat" $pipeline']]);
+		expect(substitute('q = {{query.json}}', out)).toBe('q = "Example Company \\"moat\\" $pipeline"');
+	});
+
+	it('leaves {{id.json}} untouched when missing', () => {
+		expect(substitute('{{missing.json}}', new Map())).toBe('{{missing.json}}');
+	});
 });
 
 describe('substitute — innermost item', () => {

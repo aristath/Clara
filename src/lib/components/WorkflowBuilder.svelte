@@ -864,10 +864,11 @@
 		<button class="ref-toggle dim" onclick={() => (refOpen = !refOpen)}>
 			{refOpen ? '▾' : '▸'} template vars
 		</button>
-		{#if refOpen}
-			<div class="ref-body">
+			{#if refOpen}
+				<div class="ref-body">
 				<div class="ref-section">
 					<div class="ref-row"><code>{'{{step-id.output}}'}</code><span>output of any step</span></div>
+					<div class="ref-row"><code>{'{{step-id.json}}'}</code><span>JSON-escaped step output</span></div>
 					<div class="ref-row"><code>{'{{item}}'}</code><span>current loop item</span></div>
 					<div class="ref-row"><code>{'{{item.field}}'}</code><span>JSON field from loop item</span></div>
 				</div>
