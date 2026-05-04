@@ -543,9 +543,12 @@ async function* executeSteps(
 				if (exitCode !== null && exitCode !== 0) parts.push(`[exit ${exitCode}]`)
 				const output = parts.join("\n") || "(no output)"
 				yield { type: "node:token", id: step.id, text: `${output}\n${HR}\n` }
+				stepLogFn("shell_result", undefined, output)
+				if (exitCode !== null && exitCode !== 0) {
+					throw new Error(`Shell command exited with code ${exitCode}`)
+				}
 				outputs.set(step.id, output)
 				lastOutput = output
-				stepLogFn("shell_result", undefined, output)
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield { type: "node:complete", id: step.id, label: step.label, output }
 
