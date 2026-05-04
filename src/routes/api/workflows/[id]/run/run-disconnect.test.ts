@@ -124,6 +124,27 @@ describe('_pumpRun', () => {
 		expect(finishRunMock).toHaveBeenCalledWith('w', 'error');
 		expect(logger.finish).toHaveBeenCalledWith('error');
 	});
+
+	it('marks status error when executeWorkflow emits a node:error event', async () => {
+		executeWorkflowMock.mockImplementation(async function* () {
+			yield { type: 'node:start', id: 'a', label: 'A' };
+			yield { type: 'node:error', id: 'a', label: 'A', error: 'Step timed out after 1s' };
+			yield { type: 'done' };
+		});
+		const logger = { runId: 'r1', runDir: '/tmp/r1', log: vi.fn(), finish: vi.fn(), flush: vi.fn(async () => {}), stepLogPath: vi.fn(() => '/tmp/r1/x') };
+		const entry = { abort: { signal: { aborted: false } } as unknown as AbortController };
+		const status = await _pumpRun(
+			'w',
+			workflow,
+			settings,
+			entry as { abort: AbortController },
+			logger,
+			() => {},
+		);
+		expect(status).toBe('error');
+		expect(finishRunMock).toHaveBeenCalledWith('w', 'error');
+		expect(logger.finish).toHaveBeenCalledWith('error');
+	});
 });
 
 describe('DELETE', () => {

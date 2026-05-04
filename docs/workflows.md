@@ -26,6 +26,13 @@ Workflows are JSON-defined step graphs that orchestrate LLM calls, shell command
 
 Every step has `id`, `label`, and `config`. Steps produce text output that downstream steps can reference.
 
+Common optional fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `timeout` | number | Maximum wall-clock seconds for the whole step, including LLM calls, tool calls, nested workflows, and branch/body execution. `0` or omitted means no limit. Values are clamped to `0`-`3600`. |
+| `retrospective` | boolean | When `true`, write per-step logs and run the retrospective workflow after the step finishes. |
+
 ### `prompt` — LLM Call
 
 Sends a prompt to the LLM and captures the response.
@@ -321,13 +328,20 @@ interface ShellStepConfig {
   timeout?: number
 }
 
+interface FlowStepBase {
+  id: string
+  label: string
+  timeout?: number
+  retrospective?: boolean
+}
+
 type FlowStep =
-  | { type: "prompt";    id: string; label: string; config: PromptStepConfig }
-  | { type: "condition"; id: string; label: string; config: ConditionStepConfig; yes: FlowStep[]; no: FlowStep[] }
-  | { type: "loop";      id: string; label: string; config: LoopStepConfig;      body: FlowStep[] }
-  | { type: "until";     id: string; label: string; config: UntilStepConfig;     body: FlowStep[] }
-  | { type: "magi";      id: string; label: string; config: MagiStepConfig }
-  | { type: "shell";     id: string; label: string; config: ShellStepConfig }
+  | (FlowStepBase & { type: "prompt";    config: PromptStepConfig })
+  | (FlowStepBase & { type: "condition"; config: ConditionStepConfig; yes: FlowStep[]; no: FlowStep[] })
+  | (FlowStepBase & { type: "loop";      config: LoopStepConfig;      body: FlowStep[] })
+  | (FlowStepBase & { type: "until";     config: UntilStepConfig;     body: FlowStep[] })
+  | (FlowStepBase & { type: "magi";      config: MagiStepConfig })
+  | (FlowStepBase & { type: "shell";     config: ShellStepConfig })
 
 interface Workflow {
   id: string
