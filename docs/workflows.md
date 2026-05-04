@@ -261,6 +261,21 @@ References the output of a previous step by its ID.
 
 If the referenced step hasn't produced output yet, the template is left unchanged (literal `{{stepId.output}}`).
 
+### `{{stepId.json}}`
+
+References the output of a previous step as a JSON string literal. This is useful in shell steps that embed workflow values into Python or JavaScript snippets, because quotes and other special characters are escaped safely.
+
+```json
+{
+  "type": "shell",
+  "id": "search",
+  "label": "Search",
+  "config": {
+    "command": "python3 -c 'query = {{query.json}}; print(query)'"
+  }
+}
+```
+
 ### `{{item}}`
 
 In loop contexts, references the current iteration item as a string.
