@@ -253,18 +253,24 @@ async function pumpScheduledWorkQueue() {
 	resetStalePumpIfIdle()
 	if (pumping) return pumping
 	pumpingStartedAt = Date.now()
-	pumping = (async () => {
-		try {
-			while (canRunQueuedWork()) {
-				const item = getAppHandle().claimNextWorkItem()
-				if (!item) return
-				await runScheduledWorkflow(item)
-			}
-		} finally {
+	const pump = (async () => {
+		while (canRunQueuedWork()) {
+			const item = getAppHandle().claimNextWorkItem()
+			if (!item) return
+			await runScheduledWorkflow(item)
+		}
+	})()
+	pumping = pump
+	const clearPump = () => {
+		if (pumping === pump) {
 			pumping = null
 			pumpingStartedAt = null
 		}
-	})()
+	}
+	pump.then(clearPump, (err: unknown) => {
+		clearPump()
+		console.error("Scheduled workflow queue pump failed:", err)
+	})
 	return pumping
 }
 
