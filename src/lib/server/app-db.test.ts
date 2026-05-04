@@ -207,6 +207,9 @@ describe('createAppDb', () => {
 		handle.enqueueWorkItem({ id: 'queued', taskId: 'task', workflowId: 'wf', runAsUserId: 'user-1' }, 1001)
 		handle.claimNextWorkItem(1100)
 
+		expect(handle.listRunningWorkItems()).toMatchObject([
+			{ id: 'claimed', status: 'claimed' },
+		])
 		expect(handle.recoverInterruptedWorkItems(2000)).toEqual([{ id: 'claimed', taskId: 'task' }])
 		expect(handle.listWorkItems()).toMatchObject([
 			{ id: 'claimed', status: 'error', finishedAt: 2000 },

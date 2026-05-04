@@ -1,5 +1,6 @@
 import { getAppHandle, type AppHandle, type ScheduledTask, type ScheduledTaskState, type WorkItem } from "./app-db"
 import { isRuntimeIdle, listRuntimeWork } from "./runtime-busy"
+import { readSchedulerRuntimeState } from "./scheduler"
 
 export interface ObservableScheduledTask extends ScheduledTask {
 	state: ScheduledTaskState | null
@@ -13,6 +14,7 @@ export interface ObservableWorkItem extends WorkItem {
 
 export interface SchedulerSnapshot {
 	now: number
+	scheduler: ReturnType<typeof readSchedulerRuntimeState>
 	runtime: {
 		idle: boolean
 		active: ReturnType<typeof listRuntimeWork>
@@ -52,6 +54,7 @@ export function readSchedulerSnapshot(handle: AppHandle = getAppHandle(), now = 
 	const runningWork = queue.filter((item) => item.status === "claimed" || item.status === "running").length
 	return {
 		now,
+		scheduler: readSchedulerRuntimeState(),
 		runtime: {
 			idle: isRuntimeIdle(),
 			active: listRuntimeWork(),

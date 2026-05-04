@@ -29,6 +29,11 @@ describe('readSchedulerSnapshot', () => {
 
 		const snapshot = readSchedulerSnapshot(handle, 3000)
 
+		expect(snapshot.scheduler).toMatchObject({
+			started: false,
+			pumping: false,
+			runningWorkflowIds: [],
+		})
 		expect(snapshot.summary).toMatchObject({
 			tasks: 1,
 			enabledTasks: 1,

@@ -349,6 +349,11 @@ function buildAppHandle(db: DatabaseType) {
 		  ORDER BY created_at ASC
 		  LIMIT 1
 		`),
+		listRunningWorkItems: db.prepare(`
+		  SELECT * FROM work_queue
+		  WHERE status IN ('claimed', 'running')
+		  ORDER BY created_at ASC
+		`),
 		getActiveWorkItemByDedupeKey: db.prepare(`
 		  SELECT * FROM work_queue
 		  WHERE dedupe_key = ? AND status IN ('queued', 'claimed', 'running')
@@ -500,6 +505,10 @@ function buildAppHandle(db: DatabaseType) {
 		return row ? mapWorkItem(row) : null
 	}
 
+	function listRunningWorkItems(): WorkItem[] {
+		return (stmts.listRunningWorkItems.all() as WorkItemRow[]).map(mapWorkItem)
+	}
+
 	function getActiveWorkItemByDedupeKey(dedupeKey: string): WorkItem | null {
 		const row = stmts.getActiveWorkItemByDedupeKey.get(dedupeKey) as WorkItemRow | undefined
 		return row ? mapWorkItem(row) : null
@@ -538,6 +547,7 @@ function buildAppHandle(db: DatabaseType) {
 		enqueueWorkItem,
 		claimNextWorkItem,
 		getActiveWorkItemForTask,
+		listRunningWorkItems,
 		getActiveWorkItemByDedupeKey,
 		markWorkItemRunning,
 		finishWorkItem,
