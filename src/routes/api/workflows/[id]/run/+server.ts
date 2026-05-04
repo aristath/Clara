@@ -36,6 +36,7 @@ export async function _pumpRun(
 	historyId?: string,
 ): Promise<"done" | "error" | "cancelled"> {
 	let status: "done" | "error" | "cancelled" = "done"
+	let firstNodeError: string | null = null
 	let writeFailed = false
 	const activityRunId = historyId ?? id
 	const safeWrite = (line: string) => {
@@ -49,10 +50,11 @@ export async function _pumpRun(
 			emitToRun(id, event)
 			emitWorkflowExecutionActivity(activityRunId, workflow, event)
 			if (historyId) appendRunEvent(historyId, event.type, event)
+			if (event.type === "node:error" && !firstNodeError) firstNodeError = event.error
 		}
-		status = entry.abort.signal.aborted ? "cancelled" : "done"
+		status = entry.abort.signal.aborted ? "cancelled" : firstNodeError ? "error" : "done"
 		finishRun(id, status)
-		if (historyId) finishRunRecord(historyId, status, workflow.name)
+		if (historyId) finishRunRecord(historyId, status, workflow.name, firstNodeError)
 		emitWorkflowActivity(activityRunId, workflow, "workflow.finished", { status })
 	} catch (err: any) {
 		status = "error"

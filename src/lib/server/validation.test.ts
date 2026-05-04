@@ -121,3 +121,34 @@ describe('validateWorkflow — loop references', () => {
 		})).toThrow(/references unknown or later step "later"/);
 	});
 });
+
+describe('validateWorkflow — step timeout', () => {
+	const base = {
+		id: 'wf',
+		name: 'Workflow',
+		enabled: false,
+		schedule: null,
+	};
+
+	it('preserves a top-level step timeout in seconds', () => {
+		const result = validateWorkflow({
+			...base,
+			steps: [
+				{ type: 'prompt', id: 'source', label: 'Source', timeout: 90, config: { prompt: '[]' } },
+			],
+		});
+		expect(result.steps[0].timeout).toBe(90);
+	});
+
+	it('clamps step timeout to the supported range', () => {
+		const result = validateWorkflow({
+			...base,
+			steps: [
+				{ type: 'prompt', id: 'low', label: 'Low', timeout: -5, config: { prompt: '[]' } },
+				{ type: 'prompt', id: 'high', label: 'High', timeout: 9999, config: { prompt: '[]' } },
+			],
+		});
+		expect(result.steps[0].timeout).toBe(0);
+		expect(result.steps[1].timeout).toBe(3600);
+	});
+});

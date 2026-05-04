@@ -769,6 +769,22 @@
 				<span>retrospective — log this step's tool trail and run a per-step retrospective after it finishes</span>
 			</label>
 
+			<label>
+				<span>step timeout seconds (0 = no limit)</span>
+				<input
+					type="number"
+					min="0"
+					max="3600"
+					step="1"
+					value={s.timeout ?? 0}
+					oninput={(e) => {
+						const raw = parseInt((e.target as HTMLInputElement).value)
+						const timeout = Math.max(0, Math.min(3600, Number.isFinite(raw) ? raw : 0))
+						patchStep(s.id, { timeout: timeout > 0 ? timeout : undefined } as Partial<FlowStep>)
+					}}
+				/>
+			</label>
+
 			<label class="id-label">
 				<span>id</span>
 				<input
