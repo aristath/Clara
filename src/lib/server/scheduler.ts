@@ -9,6 +9,7 @@ import { emitWorkflowActivity, emitWorkflowExecutionActivity } from "./workflow-
 import { getAppHandle, type ScheduledTask as AppScheduledTask, type ScheduledTaskState, type ScheduledTaskStatePatch, type WorkItem } from "./app-db"
 import { DEFAULT_USER_ID, runWithUserContext } from "./user-context"
 import { beginRuntimeWork, isRuntimeIdle } from "./runtime-busy"
+import { isWorkflowQueueTaskId } from "./workflow-queue"
 import type { Workflow, WorkflowSchedulePolicy } from "$lib/types/workflow"
 
 interface TaskEntry {
@@ -34,7 +35,7 @@ function workflowStaleTaskId(workflowId: string): string {
 	return `workflow:${workflowId}:stale`
 }
 
-function isWorkflowTaskId(taskId: string): boolean {
+function isWorkflowScheduleTaskId(taskId: string): boolean {
 	return taskId.startsWith("workflow:") && (taskId.endsWith(":cron") || taskId.endsWith(":stale"))
 }
 
@@ -91,6 +92,12 @@ function isWorkflowTaskStillEnabled(workflow: Workflow | null, taskId: string): 
 	return false
 }
 
+function isWorkflowWorkItemRunnable(workflow: Workflow | null, taskId: string): workflow is Workflow {
+	if (!workflow) return false
+	if (isWorkflowQueueTaskId(taskId)) return true
+	return isWorkflowTaskStillEnabled(workflow, taskId)
+}
+
 function nextStaleEligibility(taskId: string, status: "done" | "error", failures: number, now: number): number | null {
 	const task = getAppHandle().getScheduledTask(taskId)
 	const seconds = task ? taskStaleAfterSeconds(task) : 0
@@ -108,11 +115,12 @@ function consecutiveFailures(taskId: string): number {
 function markTaskFinished(taskId: string, status: "done" | "error", error: string | null, now = Date.now()) {
 	const failures = status === "done" ? 0 : consecutiveFailures(taskId) + 1
 	const patch: ScheduledTaskStatePatch = {
-		status: "idle",
 		lastFinishedAt: now,
 		consecutiveFailures: failures,
 		lastError: error,
 	}
+	const active = getAppHandle().getActiveWorkItemForTask(taskId)
+	patch.status = active ? (active.status === "running" ? "running" : "queued") : "idle"
 	if (status === "done") patch.lastSuccessAt = now
 	const nextEligibleAt = nextStaleEligibility(taskId, status, failures, now)
 	if (nextEligibleAt !== null) patch.nextEligibleAt = nextEligibleAt
@@ -157,12 +165,12 @@ async function runScheduledWorkflow(item: WorkItem) {
 	await runWithUserContext(item.runAsUserId, async () => {
 		try {
 			const [workflow, settings] = await Promise.all([getWorkflow(workflowId), loadSettings()])
-			if (!workflow || !isWorkflowTaskStillEnabled(workflow, item.taskId)) {
-				getAppHandle().finishWorkItem(item.id, "cancelled", "Workflow is no longer scheduled")
+			if (!isWorkflowWorkItemRunnable(workflow, item.taskId)) {
+				getAppHandle().finishWorkItem(item.id, "cancelled", "Workflow is no longer runnable")
 				getAppHandle().updateScheduledTaskState(item.taskId, {
 					status: "disabled",
 					lastFinishedAt: Date.now(),
-					lastError: "Workflow is no longer scheduled",
+					lastError: "Workflow is no longer runnable",
 				})
 				return
 			}
@@ -179,7 +187,7 @@ async function runScheduledWorkflow(item: WorkItem) {
 			let error: string | null = null
 			try {
 				emitWorkflowActivity(logger.runId, workflow, "workflow.started", { scheduled: true, workItemId: item.id })
-				for await (const event of executeWorkflow(workflow, settings, undefined, logger)) {
+				for await (const event of executeWorkflow(workflow, settings, undefined, logger, item.inputs)) {
 					emitWorkflowExecutionActivity(logger.runId, workflow, event, { scheduled: true, workItemId: item.id })
 					if (event.type === "node:error") {
 						error = `Step "${event.label}" failed: ${event.error}`
@@ -354,7 +362,7 @@ async function syncTasks() {
 	}
 
 	for (const task of app.listScheduledTasks()) {
-		if (!isWorkflowTaskId(task.id) || activeTaskIds.has(task.id)) continue
+		if (!isWorkflowScheduleTaskId(task.id) || activeTaskIds.has(task.id)) continue
 		app.setScheduledTaskEnabled(task.id, false)
 	}
 }

@@ -65,3 +65,37 @@ describe('image tools', () => {
 		expect(names).not.toContain('recolor_image');
 	});
 });
+
+describe('workflow queue tool', () => {
+	it('is exposed only when a workflow enqueuer is available', () => {
+		const withoutContext = getBuiltinToolDefinitions()
+			.filter((tool) => tool.type === 'function')
+			.map((tool) => tool.function.name);
+		expect(withoutContext).not.toContain('enqueue_workflow');
+
+		const withContext = getBuiltinToolDefinitions({ workflowEnqueuer: async () => '{}' })
+			.filter((tool) => tool.type === 'function')
+			.map((tool) => tool.function.name);
+		expect(withContext).toContain('enqueue_workflow');
+	});
+
+	it('normalizes enqueue_workflow arguments before delegating', async () => {
+		const workflowEnqueuer = vi.fn(async () => '{"id":"queued"}');
+
+		const out = await callBuiltinTool('enqueue_workflow', {
+			workflow: 'worker',
+			inputs: { symbol: 'EXAMPLE.US', rank: 7 },
+			title: 'Generate queries for EXAMPLE.US',
+			dedupe_key: 'worker:EXAMPLE.US',
+			priority: 3.8,
+		}, { workflowEnqueuer });
+
+		expect(out).toBe('{"id":"queued"}');
+		expect(workflowEnqueuer).toHaveBeenCalledWith('worker', {
+			inputs: { symbol: 'EXAMPLE.US', rank: '7' },
+			title: 'Generate queries for EXAMPLE.US',
+			dedupeKey: 'worker:EXAMPLE.US',
+			priority: 3,
+		});
+	});
+});

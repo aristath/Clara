@@ -44,6 +44,8 @@ Only one scheduled workflow is pumped at a time. Manual workflow runs are still 
 
 The scheduler also tracks active chat and manual workflow execution in-process. `runWhen: "idle"` loose tasks are not queued while chat, manual workflows, or scheduled workflows are active. `runWhen: "immediate"` tasks may be queued while work is active, but the queue pump still waits for the shared runtime to become idle before starting them.
 
+Producer workflows can also enqueue worker workflows with `enqueue_workflow`. These queued worker jobs carry `inputs_json`, an optional title, and an optional `dedupe_key` in `work_queue`. Worker workflows do not need to be enabled or scheduled; the queue runner only requires that the workflow still exists when the item is claimed.
+
 ## Loose Schedules
 
 Workflows can define an optional policy:
@@ -79,6 +81,8 @@ When a cron trigger fires:
 9. Mark the work item and task state as done or error.
 10. Fire the post-run hook (if configured and not the same workflow).
 11. Pump the next queued work item, if any.
+
+Queued worker items follow the same execution path, but they pass their stored `inputs_json` into `executeWorkflow()` as initial workflow outputs. This lets a worker reference values such as `{{symbol.output}}` or `{{name.output}}`.
 
 ### Error Handling
 

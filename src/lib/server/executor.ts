@@ -10,6 +10,8 @@ import { runShell } from "./shell"
 import { expandPath, expandPaths, expandSettings, WORKSPACE_DIR } from "./workspace"
 import { resolveAgent } from "./agents"
 import { getWorkflowByName, getWorkflow } from "./workflows"
+import { enqueueWorkflowRun } from "./workflow-queue"
+import { currentUserId } from "./user-context"
 import { substitute } from "./substitute"
 import { extractJsonBlock } from "./extract-json"
 import { jsonrepair } from "jsonrepair"
@@ -376,7 +378,7 @@ async function* executeSteps(
 			systemPrompt = resolved.systemPrompt
 			temperature = resolved.temperature
 		}
-		const subCtx: ToolContext = { agentRunner, workflowRunner }
+		const subCtx: ToolContext = { agentRunner, workflowRunner, workflowEnqueuer }
 		const runnerSignal = activeSignal ?? signal
 		let result = ""
 		const toolsSeen: string[] = []
@@ -412,6 +414,30 @@ async function* executeSteps(
 		}
 		if (errors.length > 0) throw new Error(`Sub-workflow "${nameOrSlug}" failed:\n${errors.join("\n")}`)
 		return r.value
+	}
+
+	async function workflowEnqueuer(nameOrSlug: string, opts?: {
+		inputs?: Record<string, string>
+		title?: string
+		dedupeKey?: string
+		priority?: number
+	}): Promise<string> {
+		const item = await enqueueWorkflowRun({
+			workflow: nameOrSlug,
+			inputs: opts?.inputs,
+			title: opts?.title,
+			dedupeKey: opts?.dedupeKey,
+			priority: opts?.priority,
+			runAsUserId: currentUserId(),
+		})
+		return JSON.stringify({
+			id: item.id,
+			status: item.status,
+			workflowId: item.workflowId,
+			taskId: item.taskId,
+			title: item.title,
+			dedupeKey: item.dedupeKey,
+		})
 	}
 
 	// Fire the per-step retrospective workflow inline. Called only when
@@ -471,7 +497,7 @@ async function* executeSteps(
 
 		try {
 			if (step.type === "prompt") {
-				const toolCtx: ToolContext = { agentRunner, workflowRunner }
+				const toolCtx: ToolContext = { agentRunner, workflowRunner, workflowEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
 				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx, logFn: stepLogFn, workspace, runMode })
 				let r = await stepControl.wait(gen.next())
@@ -489,7 +515,7 @@ async function* executeSteps(
 				const prompt = lastOutput
 					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 					: `Answer with a single word, yes or no: ${q}`
-				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, workflowRunner }, logFn: stepLogFn, workspace, runMode })
+				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, workflowRunner, workflowEnqueuer }, logFn: stepLogFn, workspace, runMode })
 				let r = await stepControl.wait(gen.next())
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				const branch = parseYesNoAnswer(r.value)
@@ -526,7 +552,7 @@ async function* executeSteps(
 			} else if (step.type === "magi") {
 				const agent = await stepControl.wait(resolveAgent("magi"))
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
-				const toolCtx: ToolContext = { agentRunner, workflowRunner }
+				const toolCtx: ToolContext = { agentRunner, workflowRunner, workflowEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
 				const gen = yieldTokens(step.id, client, model, content, mcpHandles, {
 					systemPrompt: agent.systemPrompt || undefined,

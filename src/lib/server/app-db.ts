@@ -57,6 +57,9 @@ export interface WorkItemInput {
 	taskId: string
 	workflowId: string
 	runAsUserId: string
+	title?: string | null
+	inputs?: Record<string, string>
+	dedupeKey?: string | null
 	priority?: number
 	eligibleAt?: number
 }
@@ -71,6 +74,9 @@ export interface WorkItem {
 	taskId: string
 	workflowId: string
 	runAsUserId: string
+	title: string | null
+	inputs: Record<string, string>
+	dedupeKey: string | null
 	priority: number
 	status: WorkQueueStatus
 	eligibleAt: number
@@ -110,6 +116,9 @@ interface WorkItemRow {
 	task_id: string
 	workflow_id: string
 	run_as_user_id: string
+	title: string | null
+	inputs_json: string
+	dedupe_key: string | null
 	priority: number
 	status: WorkQueueStatus
 	eligible_at: number
@@ -162,6 +171,9 @@ function mapWorkItem(row: WorkItemRow): WorkItem {
 		taskId: row.task_id,
 		workflowId: row.workflow_id,
 		runAsUserId: row.run_as_user_id,
+		title: row.title,
+		inputs: decodeJson<Record<string, string>>(row.inputs_json || '{}'),
+		dedupeKey: row.dedupe_key,
 		priority: row.priority,
 		status: row.status,
 		eligibleAt: row.eligible_at,
@@ -228,6 +240,9 @@ function buildAppHandle(db: DatabaseType) {
 	    task_id        TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
 	    workflow_id    TEXT NOT NULL,
 	    run_as_user_id TEXT NOT NULL,
+	    title          TEXT,
+	    inputs_json    TEXT NOT NULL DEFAULT '{}',
+	    dedupe_key     TEXT,
 	    priority       INTEGER NOT NULL DEFAULT 0,
 	    status         TEXT NOT NULL CHECK(status IN ('queued', 'claimed', 'running', 'done', 'error', 'cancelled')),
 	    eligible_at    INTEGER NOT NULL,
@@ -239,8 +254,19 @@ function buildAppHandle(db: DatabaseType) {
 	    updated_at     INTEGER NOT NULL
 	  )
 	`)
+	const workQueueCols = db.prepare(`PRAGMA table_info(work_queue)`).all() as Array<{ name: string }>
+	if (!workQueueCols.some((col) => col.name === 'title')) {
+		db.exec(`ALTER TABLE work_queue ADD COLUMN title TEXT`)
+	}
+	if (!workQueueCols.some((col) => col.name === 'inputs_json')) {
+		db.exec(`ALTER TABLE work_queue ADD COLUMN inputs_json TEXT NOT NULL DEFAULT '{}'`)
+	}
+	if (!workQueueCols.some((col) => col.name === 'dedupe_key')) {
+		db.exec(`ALTER TABLE work_queue ADD COLUMN dedupe_key TEXT`)
+	}
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_task_status ON work_queue(task_id, status)`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`)
 
 	const stmts = {
 		setAppSetting: db.prepare(`
@@ -300,9 +326,9 @@ function buildAppHandle(db: DatabaseType) {
 		getScheduledTaskState: db.prepare(`SELECT * FROM scheduled_task_state WHERE task_id = ?`),
 		enqueueWorkItem: db.prepare(`
 		  INSERT INTO work_queue (
-		    id, task_id, workflow_id, run_as_user_id, priority, status, eligible_at, created_at, updated_at
+		    id, task_id, workflow_id, run_as_user_id, title, inputs_json, dedupe_key, priority, status, eligible_at, created_at, updated_at
 		  )
-		  VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?)
+		  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)
 		`),
 		claimNextWorkItem: db.prepare(`
 		  UPDATE work_queue
@@ -320,6 +346,12 @@ function buildAppHandle(db: DatabaseType) {
 		getActiveWorkItemForTask: db.prepare(`
 		  SELECT * FROM work_queue
 		  WHERE task_id = ? AND status IN ('queued', 'claimed', 'running')
+		  ORDER BY created_at ASC
+		  LIMIT 1
+		`),
+		getActiveWorkItemByDedupeKey: db.prepare(`
+		  SELECT * FROM work_queue
+		  WHERE dedupe_key = ? AND status IN ('queued', 'claimed', 'running')
 		  ORDER BY created_at ASC
 		  LIMIT 1
 		`),
@@ -429,13 +461,22 @@ function buildAppHandle(db: DatabaseType) {
 		return getScheduledTaskState(taskId)
 	}
 
-	function enqueueWorkItem(item: WorkItemInput, now = Date.now()): WorkItem {
+	const enqueueWorkItemTx = db.transaction((item: WorkItemInput, now: number): WorkItem => {
+		const dedupeKey = item.dedupeKey?.trim() || null
+		if (dedupeKey) {
+			const existing = stmts.getActiveWorkItemByDedupeKey.get(dedupeKey) as WorkItemRow | undefined
+			if (existing) return mapWorkItem(existing)
+		}
 		const id = item.id ?? randomUUID()
+		const inputs = Object.fromEntries(Object.entries(item.inputs ?? {}).map(([key, value]) => [key, String(value)]))
 		stmts.enqueueWorkItem.run(
 			id,
 			item.taskId,
 			item.workflowId,
 			item.runAsUserId,
+			item.title?.trim() || null,
+			encodeJson(inputs),
+			dedupeKey,
 			item.priority ?? 0,
 			item.eligibleAt ?? now,
 			now,
@@ -443,6 +484,10 @@ function buildAppHandle(db: DatabaseType) {
 		)
 		const row = stmts.getWorkItem.get(id) as WorkItemRow
 		return mapWorkItem(row)
+	})
+
+	function enqueueWorkItem(item: WorkItemInput, now = Date.now()): WorkItem {
+		return enqueueWorkItemTx(item, now)
 	}
 
 	function claimNextWorkItem(now = Date.now()): WorkItem | null {
@@ -452,6 +497,11 @@ function buildAppHandle(db: DatabaseType) {
 
 	function getActiveWorkItemForTask(taskId: string): WorkItem | null {
 		const row = stmts.getActiveWorkItemForTask.get(taskId) as WorkItemRow | undefined
+		return row ? mapWorkItem(row) : null
+	}
+
+	function getActiveWorkItemByDedupeKey(dedupeKey: string): WorkItem | null {
+		const row = stmts.getActiveWorkItemByDedupeKey.get(dedupeKey) as WorkItemRow | undefined
 		return row ? mapWorkItem(row) : null
 	}
 
@@ -488,6 +538,7 @@ function buildAppHandle(db: DatabaseType) {
 		enqueueWorkItem,
 		claimNextWorkItem,
 		getActiveWorkItemForTask,
+		getActiveWorkItemByDedupeKey,
 		markWorkItemRunning,
 		finishWorkItem,
 		recoverInterruptedWorkItems,

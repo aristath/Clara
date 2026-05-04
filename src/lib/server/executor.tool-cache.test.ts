@@ -29,6 +29,7 @@ describe('isToolCacheable', () => {
 	it('does not cache spawn_agent / run_workflow / use_skill', () => {
 		expect(isToolCacheable('spawn_agent')).toBe(false);
 		expect(isToolCacheable('run_workflow')).toBe(false);
+		expect(isToolCacheable('enqueue_workflow')).toBe(false);
 		expect(isToolCacheable('use_skill')).toBe(false);
 	});
 
