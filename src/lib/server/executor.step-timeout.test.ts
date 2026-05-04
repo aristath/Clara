@@ -48,4 +48,45 @@ describe('executeWorkflow step timeout', () => {
 		expect(events.some((event) => event.type === 'node:start' && event.id === 'after')).toBe(false);
 		expect(events.at(-1)).toEqual({ type: 'done' });
 	});
+
+	it('emits a step error when a shell command exits non-zero', async () => {
+		const workflow: Workflow = {
+			id: 'shell-exit-test',
+			name: 'Shell Exit Test',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{
+					type: 'shell',
+					id: 'fail',
+					label: 'Failing Shell Step',
+					config: { command: 'printf "before\\n"; printf "bad\\n" 1>&2; exit 7' },
+				},
+				{
+					type: 'shell',
+					id: 'after',
+					label: 'After Step',
+					config: { command: 'echo should-not-run' },
+				},
+			],
+		};
+
+		const events = [];
+		for await (const event of executeWorkflow(workflow, settings)) events.push(event);
+
+		expect(events).toContainEqual({
+			type: 'node:error',
+			id: 'fail',
+			label: 'Failing Shell Step',
+			error: 'Shell command exited with code 7',
+		});
+		expect(events).toContainEqual({
+			type: 'node:token',
+			id: 'fail',
+			text: expect.stringContaining('[exit 7]'),
+		});
+		expect(events.some((event) => event.type === 'node:start' && event.id === 'after')).toBe(false);
+		expect(events.some((event) => event.type === 'node:complete' && event.id === 'fail')).toBe(false);
+		expect(events.at(-1)).toEqual({ type: 'done' });
+	});
 });
