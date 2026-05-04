@@ -347,6 +347,31 @@ Abort an active run.
 
 **Response:** `204 No Content`
 
+### `GET /api/scheduler`
+
+Return a read-only snapshot of scheduler state from `~/.assistant/app.sqlite` plus in-process runtime activity.
+
+**Response:** `200 OK`
+```json
+{
+  "now": 1714464000000,
+  "runtime": {
+    "idle": true,
+    "active": []
+  },
+  "summary": {
+    "tasks": 2,
+    "enabledTasks": 2,
+    "queuedWork": 0,
+    "runningWork": 0,
+    "activeWork": 0,
+    "disabledTasks": 0
+  },
+  "tasks": [],
+  "queue": []
+}
+```
+
 ---
 
 ## Agents

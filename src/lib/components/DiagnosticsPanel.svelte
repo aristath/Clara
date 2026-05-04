@@ -1,5 +1,6 @@
 <script lang="ts">
 	let data = $state<any>(null)
+	let scheduler = $state<any>(null)
 	let error = $state("")
 	let loading = $state(false)
 	let indexing = $state(false)
@@ -14,9 +15,14 @@
 		loading = true
 		error = ""
 		try {
-			const res = await fetch("/api/diagnostics")
-			if (!res.ok) throw new Error(await res.text())
-			data = await res.json()
+			const [diagRes, schedulerRes] = await Promise.all([
+				fetch("/api/diagnostics"),
+				fetch("/api/scheduler"),
+			])
+			if (!diagRes.ok) throw new Error(await diagRes.text())
+			if (!schedulerRes.ok) throw new Error(await schedulerRes.text())
+			data = await diagRes.json()
+			scheduler = await schedulerRes.json()
 		} catch (err: any) {
 			error = err.message
 		} finally {
@@ -48,6 +54,25 @@
 		} finally {
 			indexing = false
 		}
+	}
+
+	function formatAge(ms: number | null | undefined) {
+		if (ms === null || ms === undefined) return "n/a"
+		const abs = Math.abs(ms)
+		const suffix = ms < 0 ? " ago" : ""
+		if (abs < 60_000) return `${Math.ceil(abs / 1000)}s${suffix}`
+		if (abs < 3_600_000) return `${Math.ceil(abs / 60_000)}m${suffix}`
+		return `${Math.ceil(abs / 3_600_000)}h${suffix}`
+	}
+
+	function describeTrigger(trigger: any) {
+		if (trigger?.type === "cron") return trigger.schedule ?? "cron"
+		if (trigger?.type === "stale_after") return `stale ${formatAge((trigger.seconds ?? 0) * 1000)}`
+		return trigger?.type ?? "unknown"
+	}
+
+	function describePolicy(policy: any) {
+		return `${policy?.runWhen ?? "idle"} · p${policy?.priority ?? 0}`
 	}
 </script>
 
@@ -103,6 +128,16 @@
 				<small>{data.settings.postRunHook?.workflowId ?? "no post-run hook"}</small>
 			</div>
 			<div>
+				<span class="label">Scheduler</span>
+				<strong class:bad={!scheduler?.runtime?.idle}>{scheduler?.runtime?.idle ? "idle" : "busy"}</strong>
+				<small>{scheduler?.summary?.enabledTasks ?? 0}/{scheduler?.summary?.tasks ?? 0} tasks · {scheduler?.summary?.activeWork ?? 0} active</small>
+			</div>
+			<div>
+				<span class="label">Scheduler Queue</span>
+				<strong class:bad={(scheduler?.summary?.runningWork ?? 0) > 0}>{scheduler?.summary?.queuedWork ?? 0} queued</strong>
+				<small>{scheduler?.summary?.runningWork ?? 0} running · {scheduler?.summary?.disabledTasks ?? 0} disabled</small>
+			</div>
+			<div>
 				<span class="label">Memory Context</span>
 				<strong class:bad={data.memory?.context?.enabled === false}>{data.memory?.context?.enabled === false ? "off" : "on"}</strong>
 				<small>{data.memory?.context?.limit ?? 5} memories · score {data.memory?.context?.minScore ?? 0.35}</small>
@@ -132,6 +167,67 @@
 				<small>{new Date(data.now).toLocaleString()}</small>
 			</div>
 		</div>
+		{#if scheduler}
+			<div class="scheduler-panel">
+				<div class="scheduler-head">
+					<span>scheduler tasks</span>
+					<small>{new Date(scheduler.now).toLocaleTimeString()}</small>
+				</div>
+				<div class="scheduler-table">
+					{#each (scheduler.tasks ?? []).slice(0, 10) as task}
+						<div class="scheduler-row">
+							<div>
+								<strong class:bad={!task.enabled || task.state?.status === "disabled"}>{task.workflowId}</strong>
+								<small>{task.id}</small>
+							</div>
+							<div>
+								<span class="pill">{task.state?.status ?? "unknown"}</span>
+								<small>{describeTrigger(task.trigger)}</small>
+							</div>
+							<div>
+								<span>{task.nextEligibleInMs === null ? "no eligibility" : formatAge(task.nextEligibleInMs)}</span>
+								<small>{describePolicy(task.policy)}</small>
+							</div>
+							<div>
+								<span>{task.state?.consecutiveFailures ?? 0} failures</span>
+								<small>{task.state?.lastError ?? "ok"}</small>
+							</div>
+						</div>
+					{/each}
+					{#if (scheduler.tasks ?? []).length === 0}
+						<div class="scheduler-empty">no scheduler tasks recorded yet</div>
+					{/if}
+				</div>
+				{#if (scheduler.queue ?? []).length > 0}
+					<div class="scheduler-head sub">
+						<span>queue</span>
+						<small>{scheduler.queue.length} recent items</small>
+					</div>
+					<div class="scheduler-table queue">
+						{#each scheduler.queue.slice(0, 8) as item}
+							<div class="scheduler-row">
+								<div>
+									<strong>{item.workflowId}</strong>
+									<small>{item.id}</small>
+								</div>
+								<div>
+									<span class="pill">{item.status}</span>
+									<small>{item.taskId}</small>
+								</div>
+								<div>
+									<span>p{item.priority}</span>
+									<small>{item.eligibleInMs <= 0 ? "eligible" : `in ${formatAge(item.eligibleInMs)}`}</small>
+								</div>
+								<div>
+									<span>{formatAge(item.ageMs)} ago</span>
+									<small>{item.error ?? "ok"}</small>
+								</div>
+							</div>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		{/if}
 	{/if}
 </section>
 
@@ -208,7 +304,51 @@
 		color: #ff7b7b;
 	}
 	.diag-error { padding: 0.75rem; }
+	.scheduler-panel {
+		border-top: 1px solid #33402a;
+		padding: 0.75rem;
+	}
+	.scheduler-head {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		color: var(--muted);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		margin-bottom: 0.45rem;
+	}
+	.scheduler-head.sub {
+		margin-top: 0.9rem;
+	}
+	.scheduler-table {
+		border: 1px solid #1f2a19;
+	}
+	.scheduler-row {
+		display: grid;
+		grid-template-columns: minmax(11rem, 1.2fr) minmax(7rem, 0.7fr) minmax(8rem, 0.7fr) minmax(9rem, 1fr);
+		gap: 0.6rem;
+		padding: 0.5rem;
+		border-bottom: 1px solid #1f2a19;
+		align-items: start;
+	}
+	.scheduler-row:last-child {
+		border-bottom: 0;
+	}
+	.scheduler-row > div {
+		min-width: 0;
+	}
+	.pill {
+		display: inline-block;
+		border: 1px solid #33402a;
+		padding: 0.08rem 0.35rem;
+		color: var(--text);
+	}
+	.scheduler-empty {
+		padding: 0.65rem;
+		color: var(--muted);
+	}
 	@media (max-width: 768px) {
 		.diag-grid { grid-template-columns: 1fr; }
+		.scheduler-row { grid-template-columns: 1fr; }
 	}
 </style>

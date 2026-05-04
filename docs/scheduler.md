@@ -145,6 +145,7 @@ The scheduler is triggered from API routes:
 |---|---|---|
 | `/api/workflows` | GET/POST | Calls `ensureWorkflowSchedulerStarted()` |
 | `/api/workflows/<id>` | PUT/DELETE | Calls `syncWorkflowScheduler()` after changes |
+| `/api/scheduler` | GET | Returns a read-only snapshot of app DB scheduler tasks, task state, queue items, and runtime busy state |
 
 The scheduler is **lazy** — it doesn't start until the first workflow API request. This avoids spawning MCP servers and reading files on startup if the app is only used for chat.
 
@@ -154,6 +155,7 @@ The scheduler is **lazy** — it doesn't start until the first workflow API requ
 interface TaskEntry {
   task: ScheduledTask
   schedule: string
+  taskId: string
 }
 ```
 
