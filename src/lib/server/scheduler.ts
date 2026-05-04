@@ -23,6 +23,7 @@ const running = new Set<string>()
 let started = false
 let syncing: Promise<void> | null = null
 let pumping: Promise<void> | null = null
+let pumpingStartedAt: number | null = null
 let looseSchedulerTimer: NodeJS.Timeout | null = null
 
 const LOOSE_SCHEDULER_INTERVAL_MS = 60_000
@@ -96,6 +97,31 @@ function isWorkflowWorkItemRunnable(workflow: Workflow | null, taskId: string): 
 	if (!workflow) return false
 	if (isWorkflowQueueTaskId(taskId)) return true
 	return isWorkflowTaskStillEnabled(workflow, taskId)
+}
+
+function reconcileRunningWork() {
+	if (running.size === 0) return
+	const activeWorkflowIds = new Set(getAppHandle().listRunningWorkItems().map((item) => item.workflowId))
+	for (const workflowId of running) {
+		if (!activeWorkflowIds.has(workflowId)) {
+			console.warn(`Scheduler cleared stale running marker for workflow ${workflowId}`)
+			running.delete(workflowId)
+		}
+	}
+}
+
+function resetStalePumpIfIdle() {
+	if (!pumping) return
+	if (!isRuntimeIdle()) return
+	if (getAppHandle().listRunningWorkItems().length > 0) return
+	console.warn("Scheduler cleared a stale queue pump")
+	pumping = null
+	pumpingStartedAt = null
+}
+
+function canRunQueuedWork() {
+	reconcileRunningWork()
+	return running.size === 0 && isRuntimeIdle()
 }
 
 function nextStaleEligibility(taskId: string, status: "done" | "error", failures: number, now: number): number | null {
@@ -224,16 +250,19 @@ async function runScheduledWorkflow(item: WorkItem) {
 }
 
 async function pumpScheduledWorkQueue() {
+	resetStalePumpIfIdle()
 	if (pumping) return pumping
+	pumpingStartedAt = Date.now()
 	pumping = (async () => {
 		try {
-			while (running.size === 0 && isRuntimeIdle()) {
+			while (canRunQueuedWork()) {
 				const item = getAppHandle().claimNextWorkItem()
 				if (!item) return
 				await runScheduledWorkflow(item)
 			}
 		} finally {
 			pumping = null
+			pumpingStartedAt = null
 		}
 	})()
 	return pumping
@@ -254,7 +283,7 @@ async function evaluateLooseSchedules() {
 	const now = Date.now()
 	for (const task of app.listScheduledTasks()) {
 		if (!task.enabled || taskStaleAfterSeconds(task) <= 0) continue
-		if (taskRunWhen(task) === "idle" && (running.size > 0 || !isRuntimeIdle())) continue
+		if (taskRunWhen(task) === "idle" && !canRunQueuedWork()) continue
 		if (app.getActiveWorkItemForTask(task.id)) continue
 
 		const state = app.ensureScheduledTaskState(task.id, now)
@@ -282,7 +311,7 @@ async function evaluateLooseSchedules() {
 		void pumpScheduledWorkQueue()
 		if (taskRunWhen(task) === "idle") return
 	}
-	if (running.size === 0 && isRuntimeIdle()) void pumpScheduledWorkQueue()
+	if (canRunQueuedWork()) void pumpScheduledWorkQueue()
 }
 
 function ensureLooseSchedulerTimer() {
@@ -388,5 +417,16 @@ export async function ensureWorkflowSchedulerStarted() {
 
 export function wakeWorkflowScheduler() {
 	if (!started) return
-	if (running.size === 0 && isRuntimeIdle()) void pumpScheduledWorkQueue()
+	if (canRunQueuedWork()) void pumpScheduledWorkQueue()
+}
+
+export function readSchedulerRuntimeState() {
+	return {
+		started,
+		syncing: Boolean(syncing),
+		pumping: Boolean(pumping),
+		pumpingStartedAt,
+		runningWorkflowIds: [...running].sort(),
+		looseSchedulerTimer: Boolean(looseSchedulerTimer),
+	}
 }
