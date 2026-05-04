@@ -381,6 +381,52 @@ Return a read-only snapshot of scheduler state from `~/.assistant/app.sqlite` pl
 }
 ```
 
+### `POST /api/scheduler`
+
+Deterministically enqueue one or more workflow runs through the device-wide scheduler. This is useful from shell steps or scripts that should fan out worker workflows without asking an LLM to perform the enqueue calls.
+
+**Single Request Body:**
+```json
+{
+  "workflow": "securities-research-query-one",
+  "inputs": {
+    "symbol": "EXAMPLE.US",
+    "name": "Example Company",
+    "angle": "strategy",
+    "query": "Example Company long term strategy moat R&D pipeline"
+  },
+  "title": "Research EXAMPLE.US strategy",
+  "dedupe_key": "securities-research-query-one:EXAMPLE.US:strategy",
+  "priority": 0
+}
+```
+
+**Batch Request Body:**
+```json
+{
+  "items": [
+    { "workflow": "worker", "inputs": { "symbol": "EXAMPLE.US" }, "dedupe_key": "worker:EXAMPLE.US" },
+    { "workflow": "worker", "inputs": { "symbol": "SAMPLE.EU" }, "dedupe_key": "worker:SAMPLE.EU" }
+  ]
+}
+```
+
+`dedupe_key` may also be sent as `dedupeKey`; `eligible_at` may also be sent as `eligibleAt`. `inputs` values are stored as strings.
+
+**Response:** `201 Created`
+```json
+{
+  "ok": true,
+  "item": {
+    "id": "uuid",
+    "workflowId": "securities-research-query-one",
+    "status": "queued",
+    "inputs": { "symbol": "EXAMPLE.US" },
+    "dedupeKey": "securities-research-query-one:EXAMPLE.US:strategy"
+  }
+}
+```
+
 ---
 
 ## Agents
