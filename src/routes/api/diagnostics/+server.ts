@@ -3,6 +3,7 @@ import { promisify } from "node:util"
 import { json } from "@sveltejs/kit"
 import { checkLLMHealth } from "$lib/server/llm"
 import { loadSettings } from "$lib/server/settings"
+import { expandSettings } from "$lib/server/workspace"
 import { listWorkflows } from "$lib/server/workflows"
 import { getOrCreatePool } from "$lib/server/mcp-pool"
 import { modelCapabilitiesFor, recommendedModels } from "$lib/model-capabilities"
@@ -11,7 +12,7 @@ import { getSessionsHandle } from "$lib/server/db"
 const execFileAsync = promisify(execFile)
 
 export async function GET() {
-	const settings = await loadSettings()
+	const settings = expandSettings(await loadSettings())
 	const [health, workflows, disk, mcpResult] = await Promise.allSettled([
 		checkLLMHealth(settings.llmBaseUrl, settings.llmApiKey),
 		listWorkflows(),
