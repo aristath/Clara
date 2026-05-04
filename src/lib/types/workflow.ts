@@ -29,6 +29,12 @@ export interface ShellStepConfig {
 	timeout?: number
 }
 
+export interface WorkflowSchedulePolicy {
+	staleAfterSeconds?: number
+	runWhen?: "idle" | "immediate"
+	priority?: number
+}
+
 /**
  * `timeout` (default 0): maximum wall-clock seconds for the whole step,
  * including prompts, tool calls, nested workflows, and branch/body execution.
@@ -58,6 +64,7 @@ export interface Workflow {
 	id: string
 	name: string
 	schedule: string | null
+	schedulePolicy?: WorkflowSchedulePolicy
 	enabled: boolean
 	steps: FlowStep[]
 }

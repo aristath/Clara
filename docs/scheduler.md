@@ -2,43 +2,83 @@
 
 The scheduler runs workflows on a cron schedule. It's managed by `src/lib/server/scheduler.ts` and uses `node-cron` for cron expression parsing and execution.
 
+The scheduler uses the global app database at `~/.assistant/app.sqlite`, implemented by `src/lib/server/app-db.ts`. This DB is shared across users because the device has one local GPU/LLM execution budget. It holds schedule policy, task state, and queued workflow work without pretending those are per-user resources.
+
 ## How It Works
 
 ### Lifecycle
 
 1. **Startup:** `ensureWorkflowSchedulerStarted()` is called on the first API request that needs workflows
-2. **Sync:** `syncWorkflowScheduler()` scans all workflows, creates cron tasks for enabled ones with schedules, and removes tasks for workflows that are no longer scheduled
-3. **Ongoing:** Every API request triggers another sync to pick up new/changed workflows
+2. **Recovery:** Claimed/running scheduled work left behind by a process restart is marked as failed.
+3. **Sync:** `syncWorkflowScheduler()` scans all workflows, creates cron tasks for enabled ones with schedules, mirrors cron and loose schedule tasks into `app.sqlite`, and disables tasks for workflows that are no longer scheduled.
+4. **Ongoing:** Every API request triggers another sync to pick up new/changed workflows.
+5. **Loose evaluation:** A one-minute timer evaluates `schedulePolicy.staleAfterSeconds` tasks and queues eligible work according to the task policy.
 
 ### Task Management
 
-- Active tasks are stored in a `Map<string, TaskEntry>` keyed by workflow ID
-- Each task entry holds the `ScheduledTask` and its schedule string
-- The `running` Set tracks currently executing workflows to prevent concurrent runs of the same workflow
-- Tasks are stopped and destroyed when a workflow is disabled, deleted, or has its schedule changed
+- Active cron tasks are stored in a `Map<string, TaskEntry>` keyed by workflow ID.
+- Each task entry holds the `ScheduledTask`, its schedule string, and the app DB task ID.
+- The `running` Set tracks currently executing scheduled workflows.
+- Cron triggers enqueue a `work_queue` row instead of directly running the workflow.
+- The queue pump claims and runs one scheduled workflow at a time, giving scheduled workflows device-wide execution awareness.
+- Loose schedules use `schedulePolicy.staleAfterSeconds` to enqueue workflows whose last successful run is older than the configured interval.
+- Tasks are stopped and destroyed when a workflow is disabled, deleted, or has its schedule changed.
+
+The global app DB includes scheduler tables:
+
+- `scheduled_tasks` stores a workflow ID, run-as user, trigger JSON, policy JSON, and enabled flag.
+- `scheduled_task_state` stores runtime state such as idle/running/backoff, last run timestamps, next eligibility, failure count, and last error.
+- `work_queue` stores eligible workflow work items ordered by eligibility time, priority, and creation time.
+
+Workflow JSON files remain the source of truth for workflow definitions for now. The `workflow_definitions` table exists as a migration target for future user-defined workflow storage.
 
 ### Concurrency Guard
 
-A single workflow cannot run twice simultaneously. If a scheduled trigger fires while a previous run is still in progress:
+A single scheduled workflow cannot have multiple queued/running work items. If a scheduled trigger fires while that workflow already has active work:
 
 ```
-Scheduled workflow <id> skipped because a run is already in progress
+Scheduled workflow <id> skipped because a queued or running work item already exists
 ```
+
+Only one scheduled workflow is pumped at a time. Manual workflow runs are still handled by the manual run endpoint's own in-memory guard.
+
+The scheduler also tracks active chat and manual workflow execution in-process. `runWhen: "idle"` loose tasks are not queued while chat, manual workflows, or scheduled workflows are active. `runWhen: "immediate"` tasks may be queued while work is active, but the queue pump still waits for the shared runtime to become idle before starting them.
+
+## Loose Schedules
+
+Workflows can define an optional policy:
+
+```json
+{
+  "enabled": true,
+  "schedule": null,
+  "schedulePolicy": {
+    "staleAfterSeconds": 43200,
+    "runWhen": "idle",
+    "priority": 0
+  }
+}
+```
+
+This means: if the workflow has not succeeded in the last 12 hours, queue it when the local runtime is idle. Snake-case aliases are accepted for hand-edited workflow JSON: `schedule_policy`, `stale_after_seconds`, and `run_when`.
+
+Failed loose runs use exponential backoff capped at one hour before becoming eligible again.
 
 ## Scheduled Workflow Execution
 
 When a cron trigger fires:
 
-1. Check if the workflow is already running (skip if so)
-2. Load the workflow and settings
-3. Verify the workflow is enabled and has a schedule
-4. Verify a default model is configured
-5. Start a run log
-6. Execute the workflow via `executeWorkflow()`
-7. Log errors but continue execution
-8. Mark the run as done or error
-9. Fire the post-run hook (if configured and not the same workflow)
-10. Remove from the running set
+1. Check if the workflow already has queued/claimed/running work.
+2. Insert a `work_queue` row and mark `scheduled_task_state.status` as `queued`.
+3. The queue pump claims the next eligible work item when no scheduled workflow is running.
+4. Mark the work item and task state as `running`.
+5. Load the workflow and run-as user's settings.
+6. Verify the workflow is still enabled and still matches the task trigger.
+7. Verify a default model is configured.
+8. Start a run log and execute the workflow via `executeWorkflow()`.
+9. Mark the work item and task state as done or error.
+10. Fire the post-run hook (if configured and not the same workflow).
+11. Pump the next queued work item, if any.
 
 ### Error Handling
 
