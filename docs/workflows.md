@@ -164,6 +164,33 @@ Repeats a body of steps until an LLM-evaluated condition is met, up to a maximum
 
 Body outputs are carried forward between iterations — each iteration sees the accumulated state from previous iterations.
 
+## Workflow Scratchpad
+
+Large scheduled workflows should avoid carrying all state through prompt outputs. Use the scratchpad tools for durable intermediate data under:
+
+```text
+~/.assistant/users/<user>/scratchpad/workflows/<workflow-id>/
+```
+
+Recommended artifact patterns:
+
+| Pattern | Use |
+|---|---|
+| `latest.json` | Current snapshot, such as a universe list or generated themes |
+| `*.jsonl` | Append-friendly logs, discovered articles, findings, and queue files |
+| `runs/<timestamp>.md` | Human-readable run notes or summaries |
+
+For resumable pipelines, prefer managed queues:
+
+1. Producer workflow calls `scratchpad_queue_push`.
+2. Consumer workflow calls `scratchpad_queue_claim` with a small batch limit.
+3. Consumer processes each claimed item.
+4. Consumer calls `scratchpad_queue_complete` with `done`, `failed`, or `pending`, passing the claimed item's `id` and `claim_id`.
+
+This keeps each scheduled workflow bounded and lets separate workflows communicate without depending on one giant in-memory execution.
+
+Managed queue files should only be modified with `scratchpad_queue_*` tools. Queue operations use a hidden per-file lock, such as `.pending.jsonl.lock`; lock files are considered stale after 30 minutes.
+
 ### `shell` — Command Execution
 
 Runs a shell command and captures stdout/stderr.

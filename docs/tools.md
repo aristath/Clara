@@ -41,6 +41,88 @@ List files and subdirectories at a path. Supports `@/` (workspace) and `~/` (hom
 
 **Returns:** Lines of `dir <name>` or `file <name>`.
 
+### Scratchpad Tools
+
+Scratchpad tools provide profile-local file persistence for chat and workflows under `~/.assistant/users/<user>/scratchpad`. Paths are always relative to that root; use `workflows/<workflow-id>/...` for workflow artifacts. Absolute paths and `..` segments are rejected.
+
+Use these for resumable workflow pipelines: snapshots, markdown artifacts, JSONL logs, and managed queues.
+
+#### `scratchpad_read`
+
+Read a UTF-8 scratchpad file.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | Yes | Relative scratchpad file path |
+| `max_bytes` | number | No | Maximum bytes to return; defaults to 200,000 |
+
+#### `scratchpad_write`
+
+Write a UTF-8 scratchpad file. Overwrite mode is atomic; append mode is useful for Markdown logs and JSONL files.
+
+Do not use `scratchpad_write` to modify managed queue files. Queue files should only be changed through `scratchpad_queue_push`, `scratchpad_queue_claim`, and `scratchpad_queue_complete`, because those tools take the queue lock and preserve claim metadata.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | Yes | Relative scratchpad file path |
+| `content` | string | Yes | Content to write |
+| `mode` | `"overwrite"` \| `"append"` | No | Defaults to `"overwrite"` |
+
+#### `scratchpad_list`
+
+List scratchpad files and directories.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | No | Relative directory path; defaults to root |
+| `recursive` | boolean | No | Whether to recurse |
+| `limit` | number | No | Maximum entries; defaults to 200 |
+
+#### `scratchpad_json_read` / `scratchpad_json_write`
+
+Read or atomically write JSON snapshots. `scratchpad_json_read` returns `null` if the file does not exist.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | Yes | Relative JSON file path |
+| `value` | JSON | Yes for write | JSON value to write |
+
+#### `scratchpad_queue_push`
+
+Append items to a managed JSONL queue. Each line is a queue entry with metadata: `id`, `status`, `item`, `attempts`, timestamps, and claim fields.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | Yes | Relative queue file path, usually `.jsonl` |
+| `items` | array | Yes | Items to enqueue |
+| `dedupe_key` | string | No | Dot path on each item, such as `url`, used to skip existing items |
+
+#### `scratchpad_queue_claim`
+
+Claim pending or expired queue items. Claimed entries receive a `claim_id` and `lease_until`; complete them with `scratchpad_queue_complete`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | Yes | Relative queue file path |
+| `limit` | number | No | Maximum items to claim; defaults to 10, capped at 100 |
+| `lease_seconds` | number | No | Lease duration; defaults to 3600, capped at 86400 |
+
+#### `scratchpad_queue_complete`
+
+Mark claimed queue items as `done`, `failed`, or `pending` (release back to queue).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | Yes | Relative queue file path |
+| `claims` | array | Yes | Objects with `id` and optional `claim_id` from `scratchpad_queue_claim` |
+| `status` | `"done"` \| `"failed"` \| `"pending"` | Yes | New queue status |
+| `result` | JSON | No | Optional result payload |
+| `error` | string | No | Optional error text for failed items |
+
+Claimed entries require the current `claim_id` returned by `scratchpad_queue_claim`; stale or missing claim IDs are rejected.
+
+Managed queue operations use a hidden per-file lock beside the queue file, such as `.pending.jsonl.lock`. The lock is created with exclusive file creation, waited on for up to 5 seconds during normal contention, and treated as stale after 30 minutes based on file mtime.
+
 ### `run_shell`
 
 Run a shell command and return its stdout and stderr. The `command` and `cwd` arguments support `@/` (workspace) and `~/` (home) prefixes, which are expanded before execution.
