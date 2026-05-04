@@ -21,6 +21,7 @@ vi.mock('$lib/server/executor', () => ({
 
 vi.mock('$lib/server/scheduler', () => ({
 	ensureWorkflowSchedulerStarted: vi.fn(async () => {}),
+	wakeWorkflowScheduler: vi.fn(),
 }));
 
 vi.mock('$lib/server/workflows', () => ({

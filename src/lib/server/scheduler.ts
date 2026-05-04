@@ -385,3 +385,8 @@ export async function ensureWorkflowSchedulerStarted() {
 	void evaluateLooseSchedules()
 	void pumpScheduledWorkQueue()
 }
+
+export function wakeWorkflowScheduler() {
+	if (!started) return
+	if (running.size === 0 && isRuntimeIdle()) void pumpScheduledWorkQueue()
+}

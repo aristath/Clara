@@ -381,6 +381,52 @@ Return a read-only snapshot of scheduler state from `~/.assistant/app.sqlite` pl
 }
 ```
 
+### `POST /api/scheduler`
+
+Deterministically enqueue one or more workflow runs through the device-wide scheduler. This is useful from shell steps or scripts that should fan out worker workflows without asking an LLM to perform the enqueue calls.
+
+**Single Request Body:**
+```json
+{
+  "workflow": "securities-research-query-one",
+  "inputs": {
+    "symbol": "AIR.EU",
+    "name": "Airbus",
+    "angle": "strategy",
+    "query": "Airbus long term strategy moat R&D pipeline"
+  },
+  "title": "Research AIR.EU strategy",
+  "dedupe_key": "securities-research-query-one:AIR.EU:strategy",
+  "priority": 0
+}
+```
+
+**Batch Request Body:**
+```json
+{
+  "items": [
+    { "workflow": "worker", "inputs": { "symbol": "AIR.EU" }, "dedupe_key": "worker:AIR.EU" },
+    { "workflow": "worker", "inputs": { "symbol": "HO.EU" }, "dedupe_key": "worker:HO.EU" }
+  ]
+}
+```
+
+`dedupe_key` may also be sent as `dedupeKey`; `eligible_at` may also be sent as `eligibleAt`. `inputs` values are stored as strings.
+
+**Response:** `201 Created`
+```json
+{
+  "ok": true,
+  "item": {
+    "id": "uuid",
+    "workflowId": "securities-research-query-one",
+    "status": "queued",
+    "inputs": { "symbol": "AIR.EU" },
+    "dedupeKey": "securities-research-query-one:AIR.EU:strategy"
+  }
+}
+```
+
 ---
 
 ## Agents

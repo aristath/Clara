@@ -46,6 +46,8 @@ The scheduler also tracks active chat and manual workflow execution in-process. 
 
 Producer workflows can also enqueue worker workflows with `enqueue_workflow`. These queued worker jobs carry `inputs_json`, an optional title, and an optional `dedupe_key` in `work_queue`. Worker workflows do not need to be enabled or scheduled; the queue runner only requires that the workflow still exists when the item is claimed.
 
+Deterministic workflow producers can enqueue the same queued worker jobs by posting JSON to `POST /api/scheduler`. This is the preferred path for shell/script steps that already have a list of jobs, because it avoids making an LLM perform repetitive queue tool calls.
+
 ## Loose Schedules
 
 Workflows can define an optional policy:
@@ -150,6 +152,7 @@ The scheduler is triggered from API routes:
 | `/api/workflows` | GET/POST | Calls `ensureWorkflowSchedulerStarted()` |
 | `/api/workflows/<id>` | PUT/DELETE | Calls `syncWorkflowScheduler()` after changes |
 | `/api/scheduler` | GET | Returns a read-only snapshot of app DB scheduler tasks, task state, queue items, and runtime busy state |
+| `/api/scheduler` | POST | Enqueues one or more queued workflow work items and wakes the scheduler pump |
 
 The scheduler is **lazy** — it doesn't start until the first workflow API request. This avoids spawning MCP servers and reading files on startup if the app is only used for chat.
 

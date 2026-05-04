@@ -2,7 +2,7 @@ import { error, type RequestEvent } from "@sveltejs/kit"
 import { getWorkflow } from "$lib/server/workflows"
 import { loadSettings, type Settings } from "$lib/server/settings"
 import { executeWorkflow } from "$lib/server/executor"
-import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
+import { ensureWorkflowSchedulerStarted, wakeWorkflowScheduler } from "$lib/server/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
 import { startRunLog } from "$lib/server/run-log"
 import { appendRunEvent, createRunRecord, finishRunRecord } from "$lib/server/run-history"
@@ -71,6 +71,7 @@ export async function _pumpRun(
 	} finally {
 		logger.finish(status)
 		finishRuntimeWork()
+		wakeWorkflowScheduler()
 	}
 	return status
 }
