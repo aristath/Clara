@@ -1030,6 +1030,12 @@ export interface ToolContext {
 	skills?: Skill[]
 	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
 	workflowRunner?: (nameOrSlug: string, inputs?: Record<string, string>) => Promise<string>
+	workflowEnqueuer?: (nameOrSlug: string, opts?: {
+		inputs?: Record<string, string>
+		title?: string
+		dedupeKey?: string
+		priority?: number
+	}) => Promise<string>
 }
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
@@ -1052,6 +1058,43 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 							type: "object",
 							additionalProperties: { type: "string" },
 							description: "Optional key-value pairs to inject as inputs. The workflow can reference them as {{key.output}}.",
+						},
+					},
+					required: ["workflow"],
+				},
+			},
+		})
+	}
+
+	if (ctx?.workflowEnqueuer) {
+		result.push({
+			type: "function",
+			function: {
+				name: "enqueue_workflow",
+				description: "Queue a workflow to run later through the device-wide scheduler. Use this to fan out independent workflow jobs without blocking the current workflow.",
+				parameters: {
+					type: "object",
+					properties: {
+						workflow: {
+							type: "string",
+							description: "Name or slug of the workflow to queue.",
+						},
+						inputs: {
+							type: "object",
+							additionalProperties: { type: "string" },
+							description: "Optional key-value inputs. The queued workflow can reference them as {{key.output}}.",
+						},
+						title: {
+							type: "string",
+							description: "Optional human-readable queue title, such as Generate queries for AIR.EU.",
+						},
+						dedupe_key: {
+							type: "string",
+							description: "Optional key used to avoid duplicate queued/claimed/running work, such as workflow-id:AIR.EU.",
+						},
+						priority: {
+							type: "number",
+							description: "Optional queue priority. Higher priority runs first.",
 						},
 					},
 					required: ["workflow"],
@@ -1127,6 +1170,19 @@ export async function callBuiltinTool(
 			? Object.fromEntries(Object.entries(rawInputs as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
 			: undefined
 		return ctx.workflowRunner(workflow, inputs)
+	}
+
+	if (name === "enqueue_workflow") {
+		if (!ctx?.workflowEnqueuer) return "enqueue_workflow is not available in this context."
+		const workflow = String(args.workflow ?? "")
+		const rawInputs = args.inputs
+		const inputs = (rawInputs && typeof rawInputs === "object" && !Array.isArray(rawInputs))
+			? Object.fromEntries(Object.entries(rawInputs as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
+			: undefined
+		const title = args.title ? String(args.title) : undefined
+		const dedupeKey = args.dedupe_key ? String(args.dedupe_key) : undefined
+		const priority = typeof args.priority === "number" && Number.isFinite(args.priority) ? Math.floor(args.priority) : undefined
+		return ctx.workflowEnqueuer(workflow, { inputs, title, dedupeKey, priority })
 	}
 
 	if (name === "spawn_agent") {

@@ -207,7 +207,7 @@
 						{#each scheduler.queue.slice(0, 8) as item}
 							<div class="scheduler-row">
 								<div>
-									<strong>{item.workflowId}</strong>
+									<strong>{item.title ?? item.workflowId}</strong>
 									<small>{item.id}</small>
 								</div>
 								<div>
@@ -216,7 +216,7 @@
 								</div>
 								<div>
 									<span>p{item.priority}</span>
-									<small>{item.eligibleInMs <= 0 ? "eligible" : `in ${formatAge(item.eligibleInMs)}`}</small>
+									<small>{item.dedupeKey ?? (item.eligibleInMs <= 0 ? "eligible" : `in ${formatAge(item.eligibleInMs)}`)}</small>
 								</div>
 								<div>
 									<span>{formatAge(item.ageMs)} ago</span>

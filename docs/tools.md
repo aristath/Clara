@@ -138,6 +138,22 @@ Run a shell command and return its stdout and stderr. The `command` and `cwd` ar
 
 **Note:** Default timeout is 30 seconds. The builtin tool uses the default `maxBuffer` (1MB). The workflow `shell` step uses `maxBuffer: 8MB` (configured in `shell.ts`).
 
+### `enqueue_workflow`
+
+Queue a workflow to run later through the device-wide scheduler. This is intended for producer workflows that fan out independent worker jobs without holding the current workflow open until each worker finishes.
+
+**Available when:** `ToolContext.workflowEnqueuer` is provided, currently workflow prompt/magi/condition steps.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `workflow` | string | Yes | Workflow name or slug to queue |
+| `inputs` | Record<string, string> | No | Inputs injected as initial outputs; queued workflow can reference them as `{{key.output}}` |
+| `title` | string | No | Human-readable queue title |
+| `dedupe_key` | string | No | Skip enqueue if a queued/claimed/running work item already has this key |
+| `priority` | number | No | Higher priority runs first |
+
+**Returns:** JSON containing the queued work item id, status, workflow id, task id, title, and dedupe key.
+
 ### `fetch_url`
 
 Fetch a URL and return its content as plain text. HTML tags are stripped. Paths in arguments support `@/` (workspace, defaults to `~/.assistant`) and `~/` (home directory) prefixes, which are expanded before execution.

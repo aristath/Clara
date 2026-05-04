@@ -368,7 +368,16 @@ Return a read-only snapshot of scheduler state from `~/.assistant/app.sqlite` pl
     "disabledTasks": 0
   },
   "tasks": [],
-  "queue": []
+  "queue": [
+    {
+      "id": "uuid",
+      "workflowId": "securities-query-generate-one",
+      "title": "Generate queries for AIR.EU",
+      "inputs": { "symbol": "AIR.EU" },
+      "dedupeKey": "securities-query-generate-one:AIR.EU",
+      "status": "queued"
+    }
+  ]
 }
 ```
 

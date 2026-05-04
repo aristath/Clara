@@ -111,11 +111,27 @@ describe('createAppDb', () => {
 			policy: { runWhen: 'idle' },
 		}, 1000)
 
-		handle.enqueueWorkItem({ id: 'future', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', priority: 100, eligibleAt: 9000 }, 1000)
+		handle.enqueueWorkItem({
+			id: 'future',
+			taskId: 'task',
+			workflowId: 'wf',
+			runAsUserId: 'ari',
+			title: 'Future work',
+			inputs: { symbol: 'AIR.EU' },
+			dedupeKey: 'wf:AIR.EU',
+			priority: 100,
+			eligibleAt: 9000,
+		}, 1000)
 		handle.enqueueWorkItem({ id: 'old-low', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', priority: 1 }, 1100)
 		handle.enqueueWorkItem({ id: 'new-high', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', priority: 5 }, 1200)
 
-		expect(handle.getActiveWorkItemForTask('task')).toMatchObject({ id: 'future' })
+		expect(handle.getActiveWorkItemForTask('task')).toMatchObject({
+			id: 'future',
+			title: 'Future work',
+			inputs: { symbol: 'AIR.EU' },
+			dedupeKey: 'wf:AIR.EU',
+		})
+		expect(handle.getActiveWorkItemByDedupeKey('wf:AIR.EU')).toMatchObject({ id: 'future' })
 		expect(handle.claimNextWorkItem(2000)).toMatchObject({
 			id: 'new-high',
 			status: 'claimed',
@@ -127,6 +143,28 @@ describe('createAppDb', () => {
 			claimedAt: 2001,
 		})
 		expect(handle.claimNextWorkItem(2002)).toBeNull()
+	})
+
+	it('deduplicates active work items by dedupe key', () => {
+		const handle = createAppDb(':memory:')
+		handle.upsertScheduledTask({
+			id: 'task',
+			workflowId: 'wf',
+			runAsUserId: 'ari',
+			trigger: { type: 'queued_workflow' },
+			policy: { runWhen: 'idle' },
+		}, 1000)
+
+		const first = handle.enqueueWorkItem({ id: 'first', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1000)
+		const duplicate = handle.enqueueWorkItem({ id: 'second', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1001)
+		expect(duplicate.id).toBe(first.id)
+		expect(handle.listWorkItems()).toHaveLength(1)
+
+		handle.claimNextWorkItem(1100)
+		handle.finishWorkItem('first', 'done', null, 1200)
+		const next = handle.enqueueWorkItem({ id: 'second', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1300)
+		expect(next.id).toBe('second')
+		expect(handle.listWorkItems()).toHaveLength(2)
 	})
 
 	it('marks claimed work running and then finished', () => {
