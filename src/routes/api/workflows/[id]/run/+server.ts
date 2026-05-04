@@ -9,6 +9,7 @@ import { appendRunEvent, createRunRecord, finishRunRecord } from "$lib/server/ru
 import { fireHook } from "$lib/server/post-run-hook"
 import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 import { emitWorkflowActivity, emitWorkflowExecutionActivity } from "$lib/server/workflow-activity"
+import { beginRuntimeWork } from "$lib/server/runtime-busy"
 import type { RunLogger } from "$lib/server/run-log"
 import type { Workflow } from "$lib/types/workflow"
 
@@ -39,6 +40,7 @@ export async function _pumpRun(
 	let firstNodeError: string | null = null
 	let writeFailed = false
 	const activityRunId = historyId ?? id
+	const finishRuntimeWork = beginRuntimeWork("workflow", activityRunId)
 	const safeWrite = (line: string) => {
 		if (writeFailed) return
 		try { write(line) } catch { writeFailed = true }
@@ -68,6 +70,7 @@ export async function _pumpRun(
 		emitWorkflowActivity(activityRunId, workflow, "workflow.failed", { error: err.message })
 	} finally {
 		logger.finish(status)
+		finishRuntimeWork()
 	}
 	return status
 }

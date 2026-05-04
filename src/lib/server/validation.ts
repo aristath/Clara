@@ -1,7 +1,7 @@
 import cron from "node-cron"
 import type { Settings, MCPServerConfig } from "./settings"
 import { WORKSPACE_DIR } from "./workspace"
-import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, UntilStepConfig, MagiStepConfig, ShellStepConfig } from "$lib/types/workflow"
+import type { Workflow, FlowStep, PromptStepConfig, ConditionStepConfig, LoopStepConfig, UntilStepConfig, MagiStepConfig, ShellStepConfig, WorkflowSchedulePolicy } from "$lib/types/workflow"
 
 const SLUG_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/
 
@@ -168,6 +168,26 @@ function validateSchedule(value: unknown): string | null {
 	return schedule
 }
 
+function validateSchedulePolicy(value: unknown): WorkflowSchedulePolicy | undefined {
+	if (value === null || value === undefined) return undefined
+	if (!isRecord(value)) throw new Error("schedulePolicy must be an object")
+	const policy: WorkflowSchedulePolicy = {}
+	const staleAfter = value.staleAfterSeconds ?? value.stale_after_seconds
+	if (typeof staleAfter === "number" && Number.isFinite(staleAfter)) {
+		policy.staleAfterSeconds = clampInt(staleAfter, 0, 365 * 24 * 60 * 60)
+	}
+	const runWhen = value.runWhen ?? value.run_when
+	if (runWhen === "idle" || runWhen === "immediate") {
+		policy.runWhen = runWhen
+	} else if (runWhen !== undefined) {
+		throw new Error('schedulePolicy.runWhen must be "idle" or "immediate"')
+	}
+	if (typeof value.priority === "number" && Number.isFinite(value.priority)) {
+		policy.priority = clampInt(value.priority, -1000, 1000)
+	}
+	return Object.keys(policy).length > 0 ? policy : undefined
+}
+
 function collectStepIds(steps: FlowStep[], seen: Map<string, string>, path = "steps"): void {
 	steps.forEach((step, idx) => {
 		const here = `${path}[${idx}]`
@@ -218,11 +238,14 @@ export function validateWorkflow(input: unknown): Workflow {
 	const steps = validateFlowSteps(input.steps ?? [], "steps")
 	collectStepIds(steps, new Map())
 	validateLoopStepRefs(steps)
-	return {
+	const workflow: Workflow = {
 		id,
 		name:     asString(input.name, "name"),
 		schedule: validateSchedule(input.schedule),
 		enabled:  asBoolean(input.enabled ?? false, "enabled"),
 		steps,
 	}
+	const schedulePolicy = validateSchedulePolicy(input.schedulePolicy ?? input.schedule_policy)
+	if (schedulePolicy) workflow.schedulePolicy = schedulePolicy
+	return workflow
 }

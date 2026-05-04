@@ -19,6 +19,7 @@ import { serializeContent, textContent } from "$lib/types/chat"
 import { buildOpenMemoryContext } from "$lib/server/memory-context"
 import { queueChatEmbeddingIndex } from "$lib/server/chat-search"
 import { emitActivity } from "$lib/server/activity"
+import { beginRuntimeWork } from "$lib/server/runtime-busy"
 import type OpenAI from "openai"
 
 const COMPACT_SENTINEL = "__COMPACT__:"
@@ -289,6 +290,7 @@ function createRun(sessionId: string, assistantMessageId: number): ChatRun {
 }
 
 async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void> {
+	const finishRuntimeWork = beginRuntimeWork("chat", run.id)
 	const { messages, agentId, temperature } = body
 	const runMode = normalizeRunMode(body.mode)
 	const signal = run.abort.signal
@@ -610,5 +612,7 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 		if (run.sessionId) queueChatEmbeddingIndex()
 		emitChatActivity(run, "chat.failed", { error: err.message })
 		finishRun(run, "error", err.message)
+	} finally {
+		finishRuntimeWork()
 	}
 }

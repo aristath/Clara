@@ -152,3 +152,55 @@ describe('validateWorkflow — step timeout', () => {
 		expect(result.steps[1].timeout).toBe(3600);
 	});
 });
+
+describe('validateWorkflow — schedule policy', () => {
+	const base = {
+		id: 'wf',
+		name: 'Workflow',
+		enabled: true,
+		schedule: null,
+		steps: [],
+	};
+
+	it('preserves stale-after idle scheduling policy', () => {
+		const result = validateWorkflow({
+			...base,
+			schedulePolicy: {
+				staleAfterSeconds: 43_200,
+				runWhen: 'idle',
+				priority: 5,
+			},
+		});
+
+		expect(result.schedulePolicy).toEqual({
+			staleAfterSeconds: 43_200,
+			runWhen: 'idle',
+			priority: 5,
+		});
+	});
+
+	it('accepts snake-case aliases for manually edited workflows', () => {
+		const result = validateWorkflow({
+			...base,
+			schedule_policy: {
+				stale_after_seconds: 600,
+				run_when: 'immediate',
+			},
+		});
+
+		expect(result.schedulePolicy).toEqual({
+			staleAfterSeconds: 600,
+			runWhen: 'immediate',
+		});
+	});
+
+	it('rejects unknown runWhen values', () => {
+		expect(() => validateWorkflow({
+			...base,
+			schedulePolicy: {
+				staleAfterSeconds: 600,
+				runWhen: 'busy',
+			},
+		})).toThrow(/schedulePolicy\.runWhen/);
+	});
+});

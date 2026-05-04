@@ -9,6 +9,11 @@ Workflows are JSON-defined step graphs that orchestrate LLM calls, shell command
   "id": "my-workflow",
   "name": "My Workflow",
   "schedule": null,
+  "schedulePolicy": {
+    "staleAfterSeconds": 43200,
+    "runWhen": "idle",
+    "priority": 0
+  },
   "enabled": false,
   "steps": [ ... ]
 }
@@ -19,6 +24,7 @@ Workflows are JSON-defined step graphs that orchestrate LLM calls, shell command
 | `id` | string | Kebab-case slug, unique identifier (used for file name and API references) |
 | `name` | string | Human-readable name |
 | `schedule` | string \| null | Cron expression for scheduled execution, or `null` |
+| `schedulePolicy` | object | Optional loose scheduling policy. `staleAfterSeconds` runs the workflow when its last success is older than N seconds; `runWhen` can be `"idle"` or `"immediate"`; `priority` orders queued work. |
 | `enabled` | boolean | Whether the scheduler should run this workflow |
 | `steps` | FlowStep[] | Ordered list of steps to execute |
 
@@ -374,6 +380,11 @@ interface Workflow {
   id: string
   name: string
   schedule: string | null
+  schedulePolicy?: {
+    staleAfterSeconds?: number
+    runWhen?: "idle" | "immediate"
+    priority?: number
+  }
   enabled: boolean
   steps: FlowStep[]
 }
