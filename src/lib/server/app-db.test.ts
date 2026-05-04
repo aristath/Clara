@@ -1,0 +1,178 @@
+import { describe, it, expect } from 'vitest'
+import { createAppDb } from './app-db'
+
+describe('createAppDb', () => {
+	it('stores global app settings as JSON', () => {
+		const handle = createAppDb(':memory:')
+
+		handle.setAppSetting('scheduler', { maxConcurrency: 1 }, 1000)
+
+		expect(handle.getAppSetting('scheduler')).toEqual({ maxConcurrency: 1 })
+		expect(handle.getAppSetting('missing')).toBeNull()
+	})
+
+	it('upserts scheduled tasks and creates scheduler state', () => {
+		const handle = createAppDb(':memory:')
+
+		handle.upsertScheduledTask({
+			id: 'daily-universe',
+			workflowId: 'fetch-universe',
+			runAsUserId: 'ari',
+			trigger: { type: 'cron', cron: '0 9 * * *' },
+			policy: { runWhen: 'idle', timeoutSeconds: 900 },
+		}, 1000)
+
+		expect(handle.getScheduledTask('daily-universe')).toMatchObject({
+			id: 'daily-universe',
+			workflowId: 'fetch-universe',
+			runAsUserId: 'ari',
+			trigger: { type: 'cron', cron: '0 9 * * *' },
+			policy: { runWhen: 'idle', timeoutSeconds: 900 },
+			enabled: true,
+			createdAt: 1000,
+			updatedAt: 1000,
+		})
+		expect(handle.getScheduledTaskState('daily-universe')).toMatchObject({
+			taskId: 'daily-universe',
+			status: 'idle',
+			consecutiveFailures: 0,
+			updatedAt: 1000,
+		})
+
+		handle.upsertScheduledTask({
+			id: 'daily-universe',
+			workflowId: 'fetch-universe-v2',
+			runAsUserId: 'ari',
+			trigger: { type: 'stale_after', seconds: 43200 },
+			policy: { runWhen: 'idle' },
+			enabled: false,
+		}, 2000)
+
+		expect(handle.getScheduledTask('daily-universe')).toMatchObject({
+			workflowId: 'fetch-universe-v2',
+			trigger: { type: 'stale_after', seconds: 43200 },
+			enabled: false,
+			createdAt: 1000,
+			updatedAt: 2000,
+		})
+		expect(handle.getScheduledTaskState('daily-universe')).toMatchObject({
+			status: 'disabled',
+			updatedAt: 2000,
+		})
+
+		handle.setScheduledTaskEnabled('daily-universe', true, 3000)
+		expect(handle.getScheduledTaskState('daily-universe')).toMatchObject({
+			status: 'idle',
+			updatedAt: 3000,
+		})
+	})
+
+	it('updates scheduled task state with explicit null values', () => {
+		const handle = createAppDb(':memory:')
+		handle.upsertScheduledTask({
+			id: 'articles',
+			workflowId: 'fetch-articles',
+			runAsUserId: 'ari',
+			trigger: { type: 'stale_after', seconds: 43200 },
+			policy: { runWhen: 'idle' },
+		}, 1000)
+
+		handle.updateScheduledTaskState('articles', {
+			status: 'backoff',
+			nextEligibleAt: 5000,
+			consecutiveFailures: 2,
+			lastError: 'rate limited',
+		}, 2000)
+		expect(handle.getScheduledTaskState('articles')).toMatchObject({
+			status: 'backoff',
+			nextEligibleAt: 5000,
+			consecutiveFailures: 2,
+			lastError: 'rate limited',
+			updatedAt: 2000,
+		})
+
+		handle.updateScheduledTaskState('articles', { nextEligibleAt: null, lastError: null }, 3000)
+		expect(handle.getScheduledTaskState('articles')).toMatchObject({
+			status: 'backoff',
+			nextEligibleAt: null,
+			consecutiveFailures: 2,
+			lastError: null,
+			updatedAt: 3000,
+		})
+	})
+
+	it('claims only eligible queued work, preferring higher priority then older rows', () => {
+		const handle = createAppDb(':memory:')
+		handle.upsertScheduledTask({
+			id: 'task',
+			workflowId: 'wf',
+			runAsUserId: 'ari',
+			trigger: { type: 'manual' },
+			policy: { runWhen: 'idle' },
+		}, 1000)
+
+		handle.enqueueWorkItem({ id: 'future', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', priority: 100, eligibleAt: 9000 }, 1000)
+		handle.enqueueWorkItem({ id: 'old-low', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', priority: 1 }, 1100)
+		handle.enqueueWorkItem({ id: 'new-high', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', priority: 5 }, 1200)
+
+		expect(handle.getActiveWorkItemForTask('task')).toMatchObject({ id: 'future' })
+		expect(handle.claimNextWorkItem(2000)).toMatchObject({
+			id: 'new-high',
+			status: 'claimed',
+			claimedAt: 2000,
+		})
+		expect(handle.claimNextWorkItem(2001)).toMatchObject({
+			id: 'old-low',
+			status: 'claimed',
+			claimedAt: 2001,
+		})
+		expect(handle.claimNextWorkItem(2002)).toBeNull()
+	})
+
+	it('marks claimed work running and then finished', () => {
+		const handle = createAppDb(':memory:')
+		handle.upsertScheduledTask({
+			id: 'task',
+			workflowId: 'wf',
+			runAsUserId: 'ari',
+			trigger: { type: 'manual' },
+			policy: { runWhen: 'idle' },
+		}, 1000)
+		handle.enqueueWorkItem({ id: 'work', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari' }, 1000)
+		handle.claimNextWorkItem(1100)
+
+		expect(handle.markWorkItemRunning('work', 1200)).toMatchObject({
+			id: 'work',
+			status: 'running',
+			startedAt: 1200,
+		})
+		expect(handle.finishWorkItem('work', 'error', 'timed out', 1300)).toMatchObject({
+			id: 'work',
+			status: 'error',
+			finishedAt: 1300,
+			error: 'timed out',
+		})
+		expect(handle.markWorkItemRunning('work', 1400)).toBeNull()
+		expect(handle.finishWorkItem('work', 'done', null, 1500)).toBeNull()
+	})
+
+	it('recovers claimed and running work left behind by a restart', () => {
+		const handle = createAppDb(':memory:')
+		handle.upsertScheduledTask({
+			id: 'task',
+			workflowId: 'wf',
+			runAsUserId: 'ari',
+			trigger: { type: 'manual' },
+			policy: { runWhen: 'idle' },
+		}, 1000)
+		handle.enqueueWorkItem({ id: 'claimed', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari' }, 1000)
+		handle.enqueueWorkItem({ id: 'queued', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari' }, 1001)
+		handle.claimNextWorkItem(1100)
+
+		expect(handle.recoverInterruptedWorkItems(2000)).toEqual([{ id: 'claimed', taskId: 'task' }])
+		expect(handle.listWorkItems()).toMatchObject([
+			{ id: 'claimed', status: 'error', finishedAt: 2000 },
+			{ id: 'queued', status: 'queued', finishedAt: null },
+		])
+	})
+})

@@ -1,0 +1,511 @@
+import Database from 'better-sqlite3'
+import type { Database as DatabaseType } from 'better-sqlite3'
+import { mkdirSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { dirname, join } from 'node:path'
+import { ASSISTANT_DIR } from './user-context'
+
+export const APP_DB_PATH = join(ASSISTANT_DIR, 'app.sqlite')
+
+export type ScheduledTaskStatus = 'idle' | 'queued' | 'running' | 'backoff' | 'disabled'
+export type WorkQueueStatus = 'queued' | 'claimed' | 'running' | 'done' | 'error' | 'cancelled'
+
+export interface ScheduledTaskInput {
+	id: string
+	workflowId: string
+	runAsUserId: string
+	trigger: unknown
+	policy: unknown
+	enabled?: boolean
+}
+
+export interface ScheduledTask {
+	id: string
+	workflowId: string
+	runAsUserId: string
+	trigger: unknown
+	policy: unknown
+	enabled: boolean
+	createdAt: number
+	updatedAt: number
+}
+
+export interface ScheduledTaskState {
+	taskId: string
+	status: ScheduledTaskStatus
+	lastStartedAt: number | null
+	lastFinishedAt: number | null
+	lastSuccessAt: number | null
+	nextEligibleAt: number | null
+	consecutiveFailures: number
+	lastError: string | null
+	updatedAt: number
+}
+
+export interface ScheduledTaskStatePatch {
+	status?: ScheduledTaskStatus
+	lastStartedAt?: number | null
+	lastFinishedAt?: number | null
+	lastSuccessAt?: number | null
+	nextEligibleAt?: number | null
+	consecutiveFailures?: number
+	lastError?: string | null
+}
+
+export interface WorkItemInput {
+	id?: string
+	taskId: string
+	workflowId: string
+	runAsUserId: string
+	priority?: number
+	eligibleAt?: number
+}
+
+export interface WorkItemCompletion {
+	id: string
+	taskId: string
+}
+
+export interface WorkItem {
+	id: string
+	taskId: string
+	workflowId: string
+	runAsUserId: string
+	priority: number
+	status: WorkQueueStatus
+	eligibleAt: number
+	claimedAt: number | null
+	startedAt: number | null
+	finishedAt: number | null
+	error: string | null
+	createdAt: number
+	updatedAt: number
+}
+
+interface ScheduledTaskRow {
+	id: string
+	workflow_id: string
+	run_as_user_id: string
+	trigger_json: string
+	policy_json: string
+	enabled: number
+	created_at: number
+	updated_at: number
+}
+
+interface ScheduledTaskStateRow {
+	task_id: string
+	status: ScheduledTaskStatus
+	last_started_at: number | null
+	last_finished_at: number | null
+	last_success_at: number | null
+	next_eligible_at: number | null
+	consecutive_failures: number
+	last_error: string | null
+	updated_at: number
+}
+
+interface WorkItemRow {
+	id: string
+	task_id: string
+	workflow_id: string
+	run_as_user_id: string
+	priority: number
+	status: WorkQueueStatus
+	eligible_at: number
+	claimed_at: number | null
+	started_at: number | null
+	finished_at: number | null
+	error: string | null
+	created_at: number
+	updated_at: number
+}
+
+function encodeJson(value: unknown): string {
+	return JSON.stringify(value ?? null)
+}
+
+function decodeJson<T = unknown>(value: string): T {
+	return JSON.parse(value) as T
+}
+
+function mapScheduledTask(row: ScheduledTaskRow): ScheduledTask {
+	return {
+		id: row.id,
+		workflowId: row.workflow_id,
+		runAsUserId: row.run_as_user_id,
+		trigger: decodeJson(row.trigger_json),
+		policy: decodeJson(row.policy_json),
+		enabled: row.enabled === 1,
+		createdAt: row.created_at,
+		updatedAt: row.updated_at,
+	}
+}
+
+function mapScheduledTaskState(row: ScheduledTaskStateRow): ScheduledTaskState {
+	return {
+		taskId: row.task_id,
+		status: row.status,
+		lastStartedAt: row.last_started_at,
+		lastFinishedAt: row.last_finished_at,
+		lastSuccessAt: row.last_success_at,
+		nextEligibleAt: row.next_eligible_at,
+		consecutiveFailures: row.consecutive_failures,
+		lastError: row.last_error,
+		updatedAt: row.updated_at,
+	}
+}
+
+function mapWorkItem(row: WorkItemRow): WorkItem {
+	return {
+		id: row.id,
+		taskId: row.task_id,
+		workflowId: row.workflow_id,
+		runAsUserId: row.run_as_user_id,
+		priority: row.priority,
+		status: row.status,
+		eligibleAt: row.eligible_at,
+		claimedAt: row.claimed_at,
+		startedAt: row.started_at,
+		finishedAt: row.finished_at,
+		error: row.error,
+		createdAt: row.created_at,
+		updatedAt: row.updated_at,
+	}
+}
+
+function buildAppHandle(db: DatabaseType) {
+	db.pragma('journal_mode = WAL')
+	db.pragma('foreign_keys = ON')
+
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS app_settings (
+	    key        TEXT PRIMARY KEY,
+	    value_json TEXT NOT NULL,
+	    updated_at INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS workflow_definitions (
+	    id              TEXT PRIMARY KEY,
+	    name            TEXT NOT NULL,
+	    definition_json TEXT NOT NULL,
+	    enabled         INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
+	    created_at      INTEGER NOT NULL,
+	    updated_at      INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS scheduled_tasks (
+	    id             TEXT PRIMARY KEY,
+	    workflow_id    TEXT NOT NULL,
+	    run_as_user_id TEXT NOT NULL,
+	    trigger_json   TEXT NOT NULL,
+	    policy_json    TEXT NOT NULL,
+	    enabled        INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
+	    created_at     INTEGER NOT NULL,
+	    updated_at     INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_scheduled_tasks_enabled ON scheduled_tasks(enabled, workflow_id)`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS scheduled_task_state (
+	    task_id              TEXT PRIMARY KEY REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+	    status               TEXT NOT NULL CHECK(status IN ('idle', 'queued', 'running', 'backoff', 'disabled')),
+	    last_started_at      INTEGER,
+	    last_finished_at     INTEGER,
+	    last_success_at      INTEGER,
+	    next_eligible_at     INTEGER,
+	    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+	    last_error           TEXT,
+	    updated_at           INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_state_eligible ON scheduled_task_state(status, next_eligible_at)`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS work_queue (
+	    id             TEXT PRIMARY KEY,
+	    task_id        TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+	    workflow_id    TEXT NOT NULL,
+	    run_as_user_id TEXT NOT NULL,
+	    priority       INTEGER NOT NULL DEFAULT 0,
+	    status         TEXT NOT NULL CHECK(status IN ('queued', 'claimed', 'running', 'done', 'error', 'cancelled')),
+	    eligible_at    INTEGER NOT NULL,
+	    claimed_at     INTEGER,
+	    started_at     INTEGER,
+	    finished_at    INTEGER,
+	    error          TEXT,
+	    created_at     INTEGER NOT NULL,
+	    updated_at     INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_task_status ON work_queue(task_id, status)`)
+
+	const stmts = {
+		setAppSetting: db.prepare(`
+		  INSERT INTO app_settings (key, value_json, updated_at)
+		  VALUES (?, ?, ?)
+		  ON CONFLICT(key) DO UPDATE SET
+		    value_json = excluded.value_json,
+		    updated_at = excluded.updated_at
+		`),
+		getAppSetting: db.prepare(`SELECT value_json FROM app_settings WHERE key = ?`),
+		upsertScheduledTask: db.prepare(`
+		  INSERT INTO scheduled_tasks (id, workflow_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at)
+		  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		  ON CONFLICT(id) DO UPDATE SET
+		    workflow_id = excluded.workflow_id,
+		    run_as_user_id = excluded.run_as_user_id,
+		    trigger_json = excluded.trigger_json,
+		    policy_json = excluded.policy_json,
+		    enabled = excluded.enabled,
+		    updated_at = excluded.updated_at
+		`),
+		insertScheduledTaskState: db.prepare(`
+		  INSERT INTO scheduled_task_state (task_id, status, updated_at)
+		  VALUES (?, ?, ?)
+		  ON CONFLICT(task_id) DO NOTHING
+		`),
+		syncScheduledTaskEnabledState: db.prepare(`
+		  UPDATE scheduled_task_state
+		  SET status = CASE
+		        WHEN @enabled = 0 AND status != 'running' THEN 'disabled'
+		        WHEN @enabled = 1 AND status = 'disabled' THEN 'idle'
+		        ELSE status
+		      END,
+		      updated_at = @updatedAt
+		  WHERE task_id = @taskId
+		`),
+		setScheduledTaskEnabled: db.prepare(`
+		  UPDATE scheduled_tasks
+		  SET enabled = @enabled,
+		      updated_at = @updatedAt
+		  WHERE id = @taskId
+		`),
+		updateScheduledTaskState: db.prepare(`
+		  UPDATE scheduled_task_state
+		  SET status = COALESCE(@status, status),
+		      last_started_at = CASE WHEN @hasLastStartedAt THEN @lastStartedAt ELSE last_started_at END,
+		      last_finished_at = CASE WHEN @hasLastFinishedAt THEN @lastFinishedAt ELSE last_finished_at END,
+		      last_success_at = CASE WHEN @hasLastSuccessAt THEN @lastSuccessAt ELSE last_success_at END,
+		      next_eligible_at = CASE WHEN @hasNextEligibleAt THEN @nextEligibleAt ELSE next_eligible_at END,
+		      consecutive_failures = COALESCE(@consecutiveFailures, consecutive_failures),
+		      last_error = CASE WHEN @hasLastError THEN @lastError ELSE last_error END,
+		      updated_at = @updatedAt
+		  WHERE task_id = @taskId
+		`),
+		getScheduledTask: db.prepare(`SELECT * FROM scheduled_tasks WHERE id = ?`),
+		listScheduledTasks: db.prepare(`SELECT * FROM scheduled_tasks ORDER BY id ASC`),
+		getScheduledTaskState: db.prepare(`SELECT * FROM scheduled_task_state WHERE task_id = ?`),
+		enqueueWorkItem: db.prepare(`
+		  INSERT INTO work_queue (
+		    id, task_id, workflow_id, run_as_user_id, priority, status, eligible_at, created_at, updated_at
+		  )
+		  VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?)
+		`),
+		claimNextWorkItem: db.prepare(`
+		  UPDATE work_queue
+		  SET status = 'claimed',
+		      claimed_at = @now,
+		      updated_at = @now
+		  WHERE id = (
+		    SELECT id FROM work_queue
+		    WHERE status = 'queued' AND eligible_at <= @now
+		    ORDER BY priority DESC, created_at ASC
+		    LIMIT 1
+		  )
+		  RETURNING *
+		`),
+		getActiveWorkItemForTask: db.prepare(`
+		  SELECT * FROM work_queue
+		  WHERE task_id = ? AND status IN ('queued', 'claimed', 'running')
+		  ORDER BY created_at ASC
+		  LIMIT 1
+		`),
+		markWorkItemRunning: db.prepare(`
+		  UPDATE work_queue
+		  SET status = 'running',
+		      started_at = @now,
+		      updated_at = @now
+		  WHERE id = @id AND status = 'claimed'
+		  RETURNING *
+		`),
+		finishWorkItem: db.prepare(`
+		  UPDATE work_queue
+		  SET status = @status,
+		      finished_at = @now,
+		      error = @error,
+		      updated_at = @now
+		  WHERE id = @id AND status IN ('queued', 'claimed', 'running')
+		  RETURNING *
+		`),
+		recoverInterruptedWorkItems: db.prepare(`
+		  UPDATE work_queue
+		  SET status = 'error',
+		      finished_at = @now,
+		      error = COALESCE(error, 'Process restarted before this scheduled work finished'),
+		      updated_at = @now
+		  WHERE status IN ('claimed', 'running')
+		  RETURNING id, task_id AS taskId
+		`),
+		getWorkItem: db.prepare(`SELECT * FROM work_queue WHERE id = ?`),
+		listWorkItems: db.prepare(`SELECT * FROM work_queue ORDER BY created_at ASC`),
+	}
+
+	function setAppSetting(key: string, value: unknown, now = Date.now()): void {
+		stmts.setAppSetting.run(key, encodeJson(value), now)
+	}
+
+	function getAppSetting<T = unknown>(key: string): T | null {
+		const row = stmts.getAppSetting.get(key) as { value_json: string } | undefined
+		return row ? decodeJson<T>(row.value_json) : null
+	}
+
+	const upsertScheduledTaskTx = db.transaction((task: ScheduledTaskInput, now: number) => {
+		const enabled = task.enabled === false ? 0 : 1
+		stmts.upsertScheduledTask.run(
+			task.id,
+			task.workflowId,
+			task.runAsUserId,
+			encodeJson(task.trigger),
+			encodeJson(task.policy),
+			enabled,
+			now,
+			now,
+		)
+		stmts.insertScheduledTaskState.run(task.id, enabled ? 'idle' : 'disabled', now)
+		stmts.syncScheduledTaskEnabledState.run({ taskId: task.id, enabled, updatedAt: now })
+	})
+
+	function upsertScheduledTask(task: ScheduledTaskInput, now = Date.now()): void {
+		upsertScheduledTaskTx(task, now)
+	}
+
+	function getScheduledTask(id: string): ScheduledTask | null {
+		const row = stmts.getScheduledTask.get(id) as ScheduledTaskRow | undefined
+		return row ? mapScheduledTask(row) : null
+	}
+
+	function listScheduledTasks(): ScheduledTask[] {
+		return (stmts.listScheduledTasks.all() as ScheduledTaskRow[]).map(mapScheduledTask)
+	}
+
+	function setScheduledTaskEnabled(taskId: string, enabled: boolean, now = Date.now()): void {
+		const enabledValue = enabled ? 1 : 0
+		stmts.setScheduledTaskEnabled.run({ taskId, enabled: enabledValue, updatedAt: now })
+		stmts.syncScheduledTaskEnabledState.run({ taskId, enabled: enabledValue, updatedAt: now })
+	}
+
+	function ensureScheduledTaskState(taskId: string, now = Date.now()): ScheduledTaskState {
+		stmts.insertScheduledTaskState.run(taskId, 'idle', now)
+		const row = stmts.getScheduledTaskState.get(taskId) as ScheduledTaskStateRow | undefined
+		if (!row) throw new Error(`Scheduled task state could not be created for "${taskId}"`)
+		return mapScheduledTaskState(row)
+	}
+
+	function getScheduledTaskState(taskId: string): ScheduledTaskState | null {
+		const row = stmts.getScheduledTaskState.get(taskId) as ScheduledTaskStateRow | undefined
+		return row ? mapScheduledTaskState(row) : null
+	}
+
+	function updateScheduledTaskState(taskId: string, patch: ScheduledTaskStatePatch, now = Date.now()): ScheduledTaskState | null {
+		stmts.updateScheduledTaskState.run({
+			taskId,
+			status: patch.status ?? null,
+			hasLastStartedAt: Object.hasOwn(patch, 'lastStartedAt') ? 1 : 0,
+			lastStartedAt: patch.lastStartedAt ?? null,
+			hasLastFinishedAt: Object.hasOwn(patch, 'lastFinishedAt') ? 1 : 0,
+			lastFinishedAt: patch.lastFinishedAt ?? null,
+			hasLastSuccessAt: Object.hasOwn(patch, 'lastSuccessAt') ? 1 : 0,
+			lastSuccessAt: patch.lastSuccessAt ?? null,
+			hasNextEligibleAt: Object.hasOwn(patch, 'nextEligibleAt') ? 1 : 0,
+			nextEligibleAt: patch.nextEligibleAt ?? null,
+			consecutiveFailures: patch.consecutiveFailures ?? null,
+			hasLastError: Object.hasOwn(patch, 'lastError') ? 1 : 0,
+			lastError: patch.lastError ?? null,
+			updatedAt: now,
+		})
+		return getScheduledTaskState(taskId)
+	}
+
+	function enqueueWorkItem(item: WorkItemInput, now = Date.now()): WorkItem {
+		const id = item.id ?? randomUUID()
+		stmts.enqueueWorkItem.run(
+			id,
+			item.taskId,
+			item.workflowId,
+			item.runAsUserId,
+			item.priority ?? 0,
+			item.eligibleAt ?? now,
+			now,
+			now,
+		)
+		const row = stmts.getWorkItem.get(id) as WorkItemRow
+		return mapWorkItem(row)
+	}
+
+	function claimNextWorkItem(now = Date.now()): WorkItem | null {
+		const row = stmts.claimNextWorkItem.get({ now }) as WorkItemRow | undefined
+		return row ? mapWorkItem(row) : null
+	}
+
+	function getActiveWorkItemForTask(taskId: string): WorkItem | null {
+		const row = stmts.getActiveWorkItemForTask.get(taskId) as WorkItemRow | undefined
+		return row ? mapWorkItem(row) : null
+	}
+
+	function markWorkItemRunning(id: string, now = Date.now()): WorkItem | null {
+		const row = stmts.markWorkItemRunning.get({ id, now }) as WorkItemRow | undefined
+		return row ? mapWorkItem(row) : null
+	}
+
+	function finishWorkItem(id: string, status: Extract<WorkQueueStatus, 'done' | 'error' | 'cancelled'>, error: string | null = null, now = Date.now()): WorkItem | null {
+		const row = stmts.finishWorkItem.get({ id, status, error, now }) as WorkItemRow | undefined
+		return row ? mapWorkItem(row) : null
+	}
+
+	function recoverInterruptedWorkItems(now = Date.now()): WorkItemCompletion[] {
+		return stmts.recoverInterruptedWorkItems.all({ now }) as WorkItemCompletion[]
+	}
+
+	function listWorkItems(): WorkItem[] {
+		return (stmts.listWorkItems.all() as WorkItemRow[]).map(mapWorkItem)
+	}
+
+	return {
+		db,
+		stmts,
+		setAppSetting,
+		getAppSetting,
+		upsertScheduledTask,
+		getScheduledTask,
+		listScheduledTasks,
+		setScheduledTaskEnabled,
+		ensureScheduledTaskState,
+		getScheduledTaskState,
+		updateScheduledTaskState,
+		enqueueWorkItem,
+		claimNextWorkItem,
+		getActiveWorkItemForTask,
+		markWorkItemRunning,
+		finishWorkItem,
+		recoverInterruptedWorkItems,
+		listWorkItems,
+	}
+}
+
+export type AppHandle = ReturnType<typeof buildAppHandle>
+
+export function createAppDb(path = APP_DB_PATH): AppHandle {
+	if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+	const db = new Database(path)
+	return buildAppHandle(db)
+}
+
+let appHandle: AppHandle | null = null
+
+export function getAppHandle(): AppHandle {
+	if (!appHandle) appHandle = createAppDb()
+	return appHandle
+}

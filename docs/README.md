@@ -72,13 +72,13 @@ A personal AI assistant platform with workflow automation, session-based chat, a
 
 **Overlay** — User customization layer at `~/.assistant/`. Settings deep-merge; agents, skills, workflows, and databases use file-list merging with overlay-wins semantics.
 
-**Scheduler** — Cron-based workflow execution. Each enabled workflow with a `schedule` field gets a cron task. Runs are logged to `~/.assistant/run-logs/` and can trigger post-run hooks.
+**Scheduler** — Cron-based workflow execution today, with app-level scheduler state stored in `~/.assistant/app.sqlite` for device-wide coordination as the scheduler grows beyond cron. Runs are logged to `~/.assistant/run-logs/` and can trigger post-run hooks.
 
 ## Tech Stack
 
 - **Frontend:** Svelte 5 (SSR disabled, client-only)
 - **Runtime:** SvelteKit (Node adapter)
-- **Database:** SQLite via `better-sqlite3` (sessions only)
+- **Database:** SQLite via `better-sqlite3` (`~/.assistant/app.sqlite` for app/device state, per-user `.sessions.sqlite` for chat/run history)
 - **LLM:** OpenAI SDK with custom base URL (OpenAI-compatible API)
 - **Tools:** MCP SDK (stdio transport)
 - **Scheduling:** node-cron
