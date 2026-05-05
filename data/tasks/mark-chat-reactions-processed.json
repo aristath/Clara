@@ -1,0 +1,10 @@
+{
+	"id": "mark-chat-reactions-processed",
+	"name": "Mark Chat Reactions Processed",
+	"description": "Mark all pending chat reactions as processed after a successful identity update.",
+	"type": "shell",
+	"timeout": 0,
+	"config": {
+		"command": "sqlite3 @/.sessions.sqlite \"UPDATE reactions SET processed = 1 WHERE processed = 0\""
+	}
+}

@@ -4,6 +4,7 @@ import type {
 	PipelineDefinition,
 	PipelineSchedulePolicy,
 	PipelineStep,
+	PipelineStepBase,
 	TaskConfig,
 	TaskDefinition,
 	TaskOutputType,
@@ -107,6 +108,12 @@ function validateInputs(value: unknown, field: string): Record<string, string> |
 	return Object.fromEntries(Object.entries(value).map(([key, raw]) => [key, String(raw)]))
 }
 
+function optionalInt(value: unknown, field: string, min: number, max: number): number | undefined {
+	if (value === undefined || value === null || value === "") return undefined
+	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${field} must be a number`)
+	return clampInt(value, min, max)
+}
+
 function validateSchedule(value: unknown): string | null {
 	if (value === null || value === undefined || value === "") return null
 	const schedule = asString(value, "schedule").trim()
@@ -135,31 +142,78 @@ function validateSchedulePolicy(value: unknown): PipelineSchedulePolicy | undefi
 	return Object.keys(policy).length > 0 ? policy : undefined
 }
 
-function validatePipelineStep(value: unknown, index: number): PipelineStep {
-	const context = `steps[${index}]`
+function validatePipelineStepBase(value: Record<string, unknown>, context: string): PipelineStepBase {
 	if (!isRecord(value)) throw new Error(`${context} must be an object`)
-	const step: PipelineStep = {
+	const step: PipelineStepBase = {
 		id: validateId(value.id, `${context}.id`),
-		task: validateId(value.task, `${context}.task`),
 	}
 	const label = optionalString(value.label, `${context}.label`)
 	if (label) step.label = label
-	const inputs = validateInputs(value.inputs, `${context}.inputs`)
-	if (inputs) step.inputs = inputs
 	const dependsOn = validateStringArray(value.dependsOn ?? value.depends_on, `${context}.dependsOn`)
 	if (dependsOn && dependsOn.length > 0) step.dependsOn = dependsOn
-	const forEach = optionalString(value.forEach ?? value.for_each, `${context}.forEach`)
-	if (forEach) step.forEach = forEach
 	if (value.timeout !== undefined) step.timeout = validateTimeout(value.timeout, `${context}.timeout`)
 	return step
+}
+
+function validatePipelineStep(value: unknown, context: string): PipelineStep {
+	if (!isRecord(value)) throw new Error(`${context} must be an object`)
+	const rawType = value.type ?? "task"
+	if (rawType === "task") {
+		const step: PipelineStep = {
+			...validatePipelineStepBase(value, context),
+			type: value.type === "task" ? "task" : undefined,
+			task: validateId(value.task, `${context}.task`),
+		}
+		const inputs = validateInputs(value.inputs, `${context}.inputs`)
+		if (inputs) step.inputs = inputs
+		const forEach = optionalString(value.forEach ?? value.for_each, `${context}.forEach`)
+		if (forEach) step.forEach = forEach
+		return step
+	}
+	if (rawType === "condition") {
+		const rawConfig = isRecord(value.config) ? value.config : {}
+		return {
+			...validatePipelineStepBase(value, context),
+			type: "condition",
+			question: asString(value.question ?? rawConfig.question ?? "", `${context}.question`),
+			yes: validatePipelineSteps(value.yes ?? [], `${context}.yes`),
+			no: validatePipelineSteps(value.no ?? [], `${context}.no`),
+		}
+	}
+	if (rawType === "loop") {
+		const rawConfig = isRecord(value.config) ? value.config : {}
+		return {
+			...validatePipelineStepBase(value, context),
+			type: "loop",
+			stepId: validateId(value.stepId ?? value.step_id ?? rawConfig.stepId, `${context}.stepId`),
+			parseAs: (value.parseAs ?? value.parse_as ?? rawConfig.parseAs) === "lines" ? "lines" : "json-array",
+			concurrency: optionalInt(value.concurrency ?? rawConfig.concurrency, `${context}.concurrency`, 1, 100),
+			body: validatePipelineSteps(value.body ?? [], `${context}.body`),
+		}
+	}
+	if (rawType === "until") {
+		const rawConfig = isRecord(value.config) ? value.config : {}
+		return {
+			...validatePipelineStepBase(value, context),
+			type: "until",
+			condition: asString(value.condition ?? rawConfig.condition ?? "", `${context}.condition`),
+			maxIterations: optionalInt(value.maxIterations ?? value.max_iterations ?? rawConfig.maxIterations, `${context}.maxIterations`, 1, 100) ?? 10,
+			body: validatePipelineSteps(value.body ?? [], `${context}.body`),
+		}
+	}
+	throw new Error(`${context}.type must be "task", "condition", "loop", or "until"`)
+}
+
+function validatePipelineSteps(value: unknown, context: string): PipelineStep[] {
+	if (!Array.isArray(value)) throw new Error(`${context} must be an array`)
+	return value.map((step, index) => validatePipelineStep(step, `${context}[${index}]`))
 }
 
 export function validatePipelineDefinition(input: unknown): PipelineDefinition {
 	if (!isRecord(input)) throw new Error("Pipeline payload must be an object")
 	let steps: PipelineStep[] = []
 	if (Object.hasOwn(input, "steps")) {
-		if (!Array.isArray(input.steps)) throw new Error("steps must be an array")
-		steps = input.steps.map((step, index) => validatePipelineStep(step, index))
+		steps = validatePipelineSteps(input.steps, "steps")
 	}
 	const pipeline: PipelineDefinition = {
 		id: validateId(input.id, "id"),
@@ -175,19 +229,38 @@ export function validatePipelineDefinition(input: unknown): PipelineDefinition {
 	return pipeline
 }
 
+function walkPipelineSteps(steps: PipelineStep[], visit: (step: PipelineStep) => void): void {
+	for (const step of steps) {
+		visit(step)
+		if (step.type === "condition") {
+			walkPipelineSteps(step.yes, visit)
+			walkPipelineSteps(step.no, visit)
+		} else if (step.type === "loop" || step.type === "until") {
+			walkPipelineSteps(step.body, visit)
+		}
+	}
+}
+
+function isTaskStep(step: PipelineStep): step is Extract<PipelineStep, { task: string }> {
+	return !step.type || step.type === "task"
+}
+
 export function lintPipelineDefinition(pipeline: PipelineDefinition, tasks: TaskDefinition[]): DefinitionLintResult {
 	const errors: string[] = []
 	const warnings: string[] = []
 	const taskIds = new Set(tasks.map((task) => task.id))
 	const stepIds = new Set<string>()
+	const steps: PipelineStep[] = []
 
-	for (const step of pipeline.steps) {
+	walkPipelineSteps(pipeline.steps, (step) => steps.push(step))
+
+	for (const step of steps) {
 		if (stepIds.has(step.id)) errors.push(`Duplicate step id "${step.id}"`)
 		stepIds.add(step.id)
-		if (!taskIds.has(step.task)) errors.push(`Step "${step.id}" references missing task "${step.task}"`)
+		if (isTaskStep(step) && !taskIds.has(step.task)) errors.push(`Step "${step.id}" references missing task "${step.task}"`)
 	}
 
-	for (const step of pipeline.steps) {
+	for (const step of steps) {
 		for (const dependency of step.dependsOn ?? []) {
 			if (dependency === step.id) {
 				errors.push(`Step "${step.id}" cannot depend on itself`)
@@ -195,11 +268,14 @@ export function lintPipelineDefinition(pipeline: PipelineDefinition, tasks: Task
 				errors.push(`Step "${step.id}" depends on missing step "${dependency}"`)
 			}
 		}
+		if (step.type === "loop" && !stepIds.has(step.stepId)) {
+			errors.push(`Loop "${step.id}" references missing source step "${step.stepId}"`)
+		}
 	}
 
 	const visiting = new Set<string>()
 	const visited = new Set<string>()
-	const byId = new Map(pipeline.steps.map((step) => [step.id, step]))
+	const byId = new Map(steps.map((step) => [step.id, step]))
 	const visit = (stepId: string, path: string[]): void => {
 		if (visited.has(stepId)) return
 		if (visiting.has(stepId)) {
@@ -213,7 +289,7 @@ export function lintPipelineDefinition(pipeline: PipelineDefinition, tasks: Task
 		visiting.delete(stepId)
 		visited.add(stepId)
 	}
-	for (const step of pipeline.steps) visit(step.id, [])
+	for (const step of steps) visit(step.id, [])
 
 	if (pipeline.enabled && !pipeline.schedule && !pipeline.schedulePolicy?.staleAfterSeconds) {
 		warnings.push("Enabled pipeline has no cron schedule or stale-after policy")

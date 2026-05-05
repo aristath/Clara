@@ -1,0 +1,10 @@
+{
+	"id": "store-new-openmemory-memory",
+	"name": "Store New OpenMemory Memory",
+	"description": "Store an incoming memory in OpenMemory after deduplication classifies it as new.",
+	"type": "prompt",
+	"timeout": 0,
+	"config": {
+		"prompt": "Store this new memory in OpenMemory.\n\nMemory:\n{{memory.output}}\n\nMake exactly one openmemory_store tool call with content set to the full memory above and type set to \"contextual\". After the tool result, output exactly: Stored memory."
+	}
+}

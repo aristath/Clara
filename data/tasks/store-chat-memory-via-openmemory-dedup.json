@@ -1,0 +1,10 @@
+{
+	"id": "store-chat-memory-via-openmemory-dedup",
+	"name": "Store Chat Memory Through OpenMemory Deduplication",
+	"description": "Send one candidate memory through the OpenMemory deduplication store workflow.",
+	"type": "prompt",
+	"timeout": 0,
+	"config": {
+		"prompt": "Store this candidate memory through the existing deduplication workflow.\n\nCandidate memory:\n{{item}}\n\nMake exactly one run_workflow tool call with workflow set to \"OpenMemory Dedup Store\" and inputs set to an object with memory equal to the candidate memory above. After the tool result, output the result text verbatim. Do not call any other tool."
+	}
+}

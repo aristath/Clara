@@ -1,0 +1,10 @@
+{
+	"id": "classify-openmemory-duplicate-memory",
+	"name": "Classify OpenMemory Duplicate Memory",
+	"description": "Decide whether an incoming memory is new, duplicated, or blocked by a failed search.",
+	"type": "prompt",
+	"timeout": 0,
+	"config": {
+		"prompt": "Decide whether the incoming memory is already represented by one of the candidate memories.\n\nIncoming memory:\n{{memory.output}}\n\nCandidate memories from OpenMemory:\n{{search-candidates.output}}\n\nRules:\n- If the search failed or returned an error, output exactly: SEARCH_FAILED\n- Output DUPLICATE_WITH_ID <id> if a candidate records the same durable fact, preference, instruction, thesis, or source-backed observation and the candidate id is visible.\n- Output exactly DUPLICATE_NO_ID if a duplicate exists but no id is visible.\n- Output exactly NEW if the incoming memory adds a materially different fact, a different source-backed observation, a different thesis, or a changed value.\n- Leading stored dates and minor wording differences do not make a memory new.\n\nOutput exactly one line. Do not call tools. Do not explain."
+	}
+}

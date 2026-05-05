@@ -80,6 +80,45 @@ describe('validatePipelineDefinition', () => {
 		})
 	})
 
+	it('validates lightweight control-flow steps', () => {
+		const pipeline = validatePipelineDefinition({
+			id: 'memory-review',
+			name: 'Memory review',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ id: 'collect', task: 'research-query' },
+				{
+					type: 'loop',
+					id: 'review-each',
+					stepId: 'collect',
+					parseAs: 'json-array',
+					concurrency: 1,
+					body: [
+						{ id: 'extract', task: 'research-query' },
+						{
+							type: 'condition',
+							id: 'has-memory',
+							question: 'Was a memory extracted?',
+							yes: [{ id: 'store', task: 'research-query' }],
+							no: [],
+						},
+					],
+				},
+			],
+		})
+
+		expect(pipeline.steps[1]).toMatchObject({
+			type: 'loop',
+			id: 'review-each',
+			stepId: 'collect',
+			body: [
+				{ id: 'extract', task: 'research-query' },
+				{ type: 'condition', id: 'has-memory' },
+			],
+		})
+	})
+
 	it('rejects present steps values that are not arrays', () => {
 		expect(() => validatePipelineDefinition({
 			id: 'bad-steps',
@@ -113,6 +152,31 @@ describe('validatePipelineDefinition', () => {
 			ok: false,
 			errors: ['Step "one" references missing task "missing-task"'],
 		})
+	})
+
+	it('lints nested task and loop references', () => {
+		const pipeline = validatePipelineDefinition({
+			id: 'nested-missing',
+			name: 'Nested missing',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{
+					type: 'loop',
+					id: 'review-each',
+					stepId: 'collect',
+					parseAs: 'json-array',
+					body: [{ id: 'extract', task: 'missing-task' }],
+				},
+			],
+		})
+
+		const result = lintPipelineDefinition(pipeline, [task])
+		expect(result.ok).toBe(false)
+		expect(result.errors).toEqual([
+			'Step "extract" references missing task "missing-task"',
+			'Loop "review-each" references missing source step "collect"',
+		])
 	})
 
 	it('lints dependency cycles', () => {

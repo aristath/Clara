@@ -14,7 +14,9 @@
 			"id": "embed",
 			"task": "embed-wiki-index",
 			"label": "qmd embed",
-			"dependsOn": ["update"]
+			"dependsOn": [
+				"update"
+			]
 		}
 	]
 }

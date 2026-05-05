@@ -1,0 +1,147 @@
+{
+	"id": "soul-update",
+	"name": "Soul Update",
+	"description": "Use accumulated chat reactions to conservatively update the assistant identity file when warranted.",
+	"enabled": true,
+	"schedule": "0 3 * * *",
+	"steps": [
+		{
+			"id": "count-reactions",
+			"task": "count-unprocessed-chat-reactions",
+			"label": "Count Unprocessed Reactions"
+		},
+		{
+			"type": "condition",
+			"id": "has-enough",
+			"label": "Enough Signals? (≥30)",
+			"question": "Is the number in the following output at least 30? Output yes or no only. {{count-reactions.output}}",
+			"yes": [
+				{
+					"id": "fetch-reactions",
+					"task": "fetch-unprocessed-chat-reactions",
+					"label": "Fetch Up To 200 Most Recent Pending Reactions"
+				},
+				{
+					"id": "read-soul",
+					"task": "read-current-soul-file",
+					"label": "Read Current SOUL.md",
+					"dependsOn": [
+						"fetch-reactions"
+					]
+				},
+				{
+					"id": "summarize",
+					"task": "summarize-chat-reaction-patterns",
+					"label": "Summarize Reactions",
+					"dependsOn": [
+						"read-soul"
+					]
+				},
+				{
+					"id": "judge",
+					"task": "judge-soul-update-need",
+					"label": "Judge Whether SOUL.md Change Is Warranted",
+					"dependsOn": [
+						"summarize"
+					]
+				},
+				{
+					"type": "condition",
+					"id": "change-warranted",
+					"label": "Change Warranted?",
+					"question": "Does the following output begin with CHANGE_WARRANTED? Answer yes or no only. {{judge.output}}",
+					"yes": [
+						{
+							"id": "magi-brief",
+							"task": "request-magi-soul-update-approval",
+							"label": "MAGI — Agree Change Is Warranted?"
+						},
+						{
+							"type": "condition",
+							"id": "magi-agreed-brief",
+							"label": "MAGI Agreed Brief Is Warranted?",
+							"question": "Did MAGI approve the brief? Look for CONSENSUS: approve (2/3 or 3/3) in the verdict block. Answer yes or no.",
+							"yes": [
+								{
+									"type": "until",
+									"id": "review-loop",
+									"label": "Draft & Refine Until MAGI Unanimously Approves",
+									"condition": "Did MAGI unanimously approve the SOUL.md revision? Look at the MAGI verdict block in the context and answer yes ONLY if you see TALLY: 3/3. A 2/3 approval is NOT sufficient — answer no.",
+									"maxIterations": 5,
+									"body": [
+										{
+											"id": "current-draft",
+											"task": "draft-revised-soul-file",
+											"label": "Draft / Revise SOUL.md"
+										},
+										{
+											"id": "magi-review",
+											"task": "review-soul-draft-with-magi",
+											"label": "MAGI Reviews SOUL.md Draft",
+											"dependsOn": [
+												"current-draft"
+											]
+										}
+									]
+								},
+								{
+									"type": "condition",
+									"id": "final-approved",
+									"label": "Final Unanimous MAGI Approval Confirmed?",
+									"question": "Did the most recent MAGI verdict show TALLY: 3/3 (unanimous approval)? A CONSENSUS: approve with TALLY: 2/3 is NOT sufficient — answer no in that case. Verdict to inspect: {{magi-review.output}}",
+									"yes": [
+										{
+											"id": "backup-soul",
+											"task": "backup-current-soul-file",
+											"label": "Backup SOUL.md With Timestamp"
+										},
+										{
+											"id": "write-soul",
+											"task": "write-updated-soul-file",
+											"label": "Write Updated SOUL.md",
+											"dependsOn": [
+												"backup-soul"
+											]
+										},
+										{
+											"id": "verify-write",
+											"task": "verify-soul-file-updated",
+											"label": "Verify SOUL.md Was Updated",
+											"dependsOn": [
+												"write-soul"
+											]
+										},
+										{
+											"id": "mark-processed",
+											"task": "mark-chat-reactions-processed",
+											"label": "Mark Reactions Processed",
+											"dependsOn": [
+												"verify-write"
+											]
+										}
+									],
+									"no": [],
+									"dependsOn": [
+										"review-loop"
+									]
+								}
+							],
+							"no": [],
+							"dependsOn": [
+								"magi-brief"
+							]
+						}
+					],
+					"no": [],
+					"dependsOn": [
+						"judge"
+					]
+				}
+			],
+			"no": [],
+			"dependsOn": [
+				"count-reactions"
+			]
+		}
+	]
+}

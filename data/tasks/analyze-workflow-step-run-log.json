@@ -1,0 +1,10 @@
+{
+	"id": "analyze-workflow-step-run-log",
+	"name": "Analyze Workflow Step Run Log",
+	"description": "Review one workflow step run log and write a factual execution reflection.",
+	"type": "prompt",
+	"timeout": 0,
+	"config": {
+		"prompt": "Analyze the log for step \"{{step_label.output}}\" (id: {{step_id.output}}, path: {{step_path.output}}) from workflow run {{run_id.output}}.\n\nThe step's log files are in: {{step_log_path.output}}/\n\nList the directory, then read each log file in order. Each file captures this step's events: user_prompt (the prompt the LLM saw), llm_response (the model's reply), tool_call / tool_result pairs (each tool the model invoked and what came back), and step_end or step_error at the close.\n\nWrite a factual reflection of THIS step's execution:\n- Was the prompt clear, or did the model spend turns on clarification?\n- Were tool calls used appropriately? Wrong names, redundant calls, malformed args?\n- Did any specific instruction get systematically misunderstood?\n- Did the output meet the step's stated goal, or was it shallow, off-topic, or fabricated?\n- If the step errored: what was the proximate cause, and could a clearer prompt or a missing skill have prevented it?\n\nBe specific and factual. Reference concrete log entries. Do NOT fabricate."
+	}
+}
