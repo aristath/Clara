@@ -25,7 +25,7 @@ export async function enqueuePipelineRun(
 	now = Date.now(),
 	app: AppHandle = getAppHandle(),
 ): Promise<WorkItem> {
-	const pipeline = getPipelineByName(input.pipeline, app)
+	const pipeline = getPipelineByName(input.pipeline)
 	if (!pipeline) throw new Error(`Pipeline "${input.pipeline}" not found`)
 	const runAsUserId = input.runAsUserId ?? currentUserId()
 	const taskId = pipelineQueueTaskId(pipeline.id)

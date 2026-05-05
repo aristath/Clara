@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createAppDb } from './app-db'
 import {
 	deletePipeline,
 	deleteTask,
@@ -24,10 +23,12 @@ function coreFixture() {
 	const coreTaskDir = join(root, 'tasks')
 	const corePipelineDir = join(root, 'pipelines')
 	const userTaskDir = join(root, 'user-tasks')
+	const userPipelineDir = join(root, 'user-pipelines')
 	mkdirSync(coreTaskDir)
 	mkdirSync(corePipelineDir)
 	mkdirSync(userTaskDir)
-	return { coreTaskDir, corePipelineDir, userTaskDir }
+	mkdirSync(userPipelineDir)
+	return { coreTaskDir, corePipelineDir, userTaskDir, userPipelineDir }
 }
 
 function writeJson(file: string, value: unknown) {
@@ -63,15 +64,14 @@ function pipeline(overrides: Partial<PipelineDefinition> = {}): PipelineDefiniti
 
 describe('task and pipeline definition storage guards', () => {
 	it('allows invalid disabled pipeline drafts but rejects enabling them', () => {
-		const handle = createAppDb(':memory:')
+		const options = coreFixture()
 		const draft = pipeline({ steps: [{ id: 'one', task: 'missing-task' }] })
 
-		expect(() => savePipeline(draft, handle)).not.toThrow()
-		expect(() => savePipeline({ ...draft, enabled: true }, handle)).toThrow(/missing task/)
+		expect(() => savePipeline(draft, options)).not.toThrow()
+		expect(() => savePipeline({ ...draft, enabled: true }, options)).toThrow(/missing task/)
 	})
 
 	it('rejects enabled pipelines with dependency cycles', () => {
-		const handle = createAppDb(':memory:')
 		const options = coreFixture()
 		saveTask(promptTask(), options)
 
@@ -81,21 +81,19 @@ describe('task and pipeline definition storage guards', () => {
 				{ id: 'one', task: 'research-query', dependsOn: ['two'] },
 				{ id: 'two', task: 'research-query', dependsOn: ['one'] },
 			],
-		}), handle, options)).toThrow(/cycle/)
+		}), options)).toThrow(/cycle/)
 	})
 
 	it('blocks deleting a task while any pipeline references it', () => {
-		const handle = createAppDb(':memory:')
 		const options = coreFixture()
 		saveTask(promptTask(), options)
-		savePipeline(pipeline(), handle, options)
+		savePipeline(pipeline(), options)
 
-		expect(() => deleteTask('research-query', handle, options)).toThrow(/used by pipeline/)
+		expect(() => deleteTask('research-query', options)).toThrow(/used by pipeline/)
 		expect(getTask('research-query', options)).not.toBeNull()
 	})
 
 	it('blocks deleting a task referenced inside pipeline control flow', () => {
-		const handle = createAppDb(':memory:')
 		const options = coreFixture()
 		saveTask(promptTask(), options)
 		savePipeline(pipeline({
@@ -108,13 +106,12 @@ describe('task and pipeline definition storage guards', () => {
 					no: [],
 				},
 			],
-		}), handle, options)
+		}), options)
 
-		expect(() => deleteTask('research-query', handle, options)).toThrow(/used by pipeline/)
+		expect(() => deleteTask('research-query', options)).toThrow(/used by pipeline/)
 	})
 
-	it('loads core task Markdown and pipeline JSON alongside user definitions', () => {
-		const handle = createAppDb(':memory:')
+	it('loads core and user definitions from files', () => {
 		const options = coreFixture()
 		writeTaskMarkdownFile(options.coreTaskDir, {
 			id: 'core-task',
@@ -132,23 +129,22 @@ describe('task and pipeline definition storage guards', () => {
 			steps: [{ id: 'run', task: 'core-task' }],
 		})
 		saveTask(promptTask(), options)
+		savePipeline(pipeline(), options)
 
 		expect(listTasks(options).map((task) => task.id)).toEqual(['core-task', 'research-query'])
+		expect(listPipelines(options).map((item) => item.id)).toEqual(['core-pipeline', 'securities-research'])
 		expect(getTask('core-task', options)).toMatchObject({ name: 'Core task' })
-		expect(lintPipeline('core-pipeline', handle, options)).toMatchObject({ ok: true })
+		expect(lintPipeline('core-pipeline', options)).toMatchObject({ ok: true })
 	})
 
 	it('keeps checked-in core pipeline JSON lint-clean', () => {
-		const handle = createAppDb(':memory:')
-
 		expect(getTask('update-wiki-index')).toMatchObject({ type: 'shell' })
-		for (const pipeline of listPipelines(handle)) {
-			expect(lintPipeline(pipeline.id, handle), pipeline.id).toMatchObject({ ok: true, errors: [] })
+		for (const pipeline of listPipelines()) {
+			expect(lintPipeline(pipeline.id), pipeline.id).toMatchObject({ ok: true, errors: [] })
 		}
 	})
 
-	it('keeps core task and pipeline definitions read-only from SQLite APIs', () => {
-		const handle = createAppDb(':memory:')
+	it('keeps core task and pipeline definitions read-only from app APIs', () => {
 		const options = coreFixture()
 		writeTaskMarkdownFile(options.coreTaskDir, {
 			id: 'core-task',
@@ -166,8 +162,8 @@ describe('task and pipeline definition storage guards', () => {
 		})
 
 		expect(() => saveTask({ ...promptTask('core-task'), name: 'Edited core task' }, options)).toThrow(/core/)
-		expect(() => deleteTask('core-task', handle, options)).toThrow(/core/)
-		expect(() => savePipeline({ ...pipeline({ id: 'core-pipeline' }), name: 'Edited core pipeline' }, handle, options)).toThrow(/core/)
-		expect(() => deletePipeline('core-pipeline', handle, options)).toThrow(/core/)
+		expect(() => deleteTask('core-task', options)).toThrow(/core/)
+		expect(() => savePipeline({ ...pipeline({ id: 'core-pipeline' }), name: 'Edited core pipeline' }, options)).toThrow(/core/)
+		expect(() => deletePipeline('core-pipeline', options)).toThrow(/core/)
 	})
 })

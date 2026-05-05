@@ -86,6 +86,8 @@ Core tasks from `data/tasks/*.md` are read-only through the API. User tasks are 
 | `GET` | `/api/pipelines/<id>/run` | Reconnect to a manual run |
 | `DELETE` | `/api/pipelines/<id>/run` | Cancel a manual run |
 
+Core pipelines from `data/pipelines/*.json` are read-only through the API. User pipelines are stored as JSON files in `~/.assistant/pipelines/*.json`.
+
 Manual run request body:
 
 ```json
