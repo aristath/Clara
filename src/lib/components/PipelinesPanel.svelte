@@ -273,8 +273,10 @@
 				magiStore.set({ stepId: event.id, label: event.label, output: event.output, timestamp: new Date().toISOString() })
 				break
 			case "done":
-				runStatus = "done"
-				runLog = [...runLog, "-- done --"]
+				if (runStatus !== "error") {
+					runStatus = "done"
+					runLog = [...runLog, "-- done --"]
+				}
 				break
 			case "error":
 				runStatus = "error"

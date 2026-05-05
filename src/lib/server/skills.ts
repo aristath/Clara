@@ -113,7 +113,6 @@ export async function saveSkill(id: string, input: SkillInput): Promise<Skill> {
 export async function deleteSkill(id: string): Promise<{ ok: true; mode: "removed" | "disabled" }> {
 	const skillId = sanitizeSkillId(id)
 	const core = await readSkillFromPath(join(SKILLS_DIR, skillId, "SKILL.md"), "core")
-	const overlayPath = join(OVERLAY_SKILLS_DIR, skillId, "SKILL.md")
 	if (core) {
 		await saveSkill(skillId, {
 			name: core.name,
