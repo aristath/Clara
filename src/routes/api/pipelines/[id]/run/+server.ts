@@ -1,0 +1,126 @@
+import { error, type RequestEvent } from "@sveltejs/kit"
+import { getPipeline, lintPipeline, listTasks } from "$lib/server/task-pipelines"
+import { pipelineToWorkflow } from "$lib/server/pipeline-executor"
+import { loadSettings } from "$lib/server/settings"
+import { ensureWorkflowSchedulerStarted } from "$lib/server/scheduler"
+import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
+import { startRunLog } from "$lib/server/run-log"
+import { createRunRecord } from "$lib/server/run-history"
+import { normalizeRunMode } from "$lib/run-mode"
+import { pumpRun } from "$lib/server/run-pump"
+
+const SSE_HEADERS = {
+	"Content-Type": "text/event-stream",
+	"Cache-Control": "no-cache",
+	"X-Accel-Buffering": "no",
+}
+
+function pipelineRunKey(id: string): string {
+	return `pipeline:${id}`
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function parseInputs(value: unknown): Record<string, string> | undefined {
+	if (!isRecord(value)) return undefined
+	return Object.fromEntries(Object.entries(value).map(([key, raw]) => [key, String(raw)]))
+}
+
+export async function POST({ params, request }: RequestEvent) {
+	await ensureWorkflowSchedulerStarted()
+	const id = params.id!
+	const [pipeline, settings] = await Promise.all([Promise.resolve(getPipeline(id)), loadSettings()])
+	if (!pipeline) error(404, "Pipeline not found")
+	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
+
+	const lint = lintPipeline(id)
+	if (!lint) error(404, "Pipeline not found")
+	if (!lint.ok) error(400, lint.errors.join("; "))
+
+	let body: { mode?: unknown; inputs?: unknown } = {}
+	try { body = await request.json() } catch {}
+	const runMode = normalizeRunMode(body.mode)
+	const inputs = parseInputs(body.inputs)
+	const runKey = pipelineRunKey(id)
+	const existing = getRun(runKey)
+	if (existing?.status === "running") error(409, "Already running")
+
+	const workflow = pipelineToWorkflow(pipeline, listTasks())
+	const encoder = new TextEncoder()
+	const historyId = crypto.randomUUID()
+	createRunRecord({ id: historyId, kind: "workflow", title: `Pipeline: ${pipeline.name}`, refId: id })
+
+	const stream = new ReadableStream({
+		async start(controller) {
+			const entry = startRun(runKey)
+			const logger = startRunLog(runKey, pipeline.name)
+			const write = (line: string) => controller.enqueue(encoder.encode(line))
+			await pumpRun(runKey, workflow, settings, entry, logger, write, runMode, historyId, inputs)
+			try { controller.close() } catch { /* already closed */ }
+		},
+	})
+
+	return new Response(stream, { headers: { ...SSE_HEADERS, "X-Pipeline-Run-Id": historyId } })
+}
+
+export function DELETE({ params }: RequestEvent) {
+	const runKey = pipelineRunKey(params.id!)
+	const entry = getRun(runKey)
+	if (!entry || entry.status !== "running") return new Response(null, { status: 404 })
+	abortRun(runKey)
+	emitToRun(runKey, { type: "done" })
+	finishRun(runKey, "cancelled")
+	return new Response(null, { status: 204 })
+}
+
+export function GET({ params }: RequestEvent) {
+	const runKey = pipelineRunKey(params.id!)
+	const entry = getRun(runKey)
+	if (!entry) return new Response(null, { status: 204 })
+
+	const encoder = new TextEncoder()
+	let listener: ((line: string) => void) | null = null
+
+	const stream = new ReadableStream({
+		start(controller) {
+			let isDone = entry.status !== "running"
+			if (entry.dropped > 0) {
+				const ev = { type: "registry:truncated", dropped: entry.dropped }
+				try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`)) } catch {}
+			}
+			for (const line of entry.events) {
+				try { controller.enqueue(encoder.encode(line)) } catch {}
+				try {
+					const ev = JSON.parse(line.slice(6))
+					if (ev.type === "done" || ev.type === "error") isDone = true
+				} catch {}
+			}
+			for (const [stepId, text] of entry.tokenBuffers) {
+				if (!text) continue
+				const ev = { type: "node:token", id: stepId, text }
+				try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`)) } catch {}
+			}
+
+			if (isDone) { controller.close(); return }
+
+			listener = (line: string) => {
+				try {
+					controller.enqueue(encoder.encode(line))
+					const ev = JSON.parse(line.slice(6))
+					if (ev.type === "done" || ev.type === "error") {
+						if (listener) entry.listeners.delete(listener)
+						try { controller.close() } catch {}
+					}
+				} catch {}
+			}
+			entry.listeners.add(listener)
+		},
+		cancel() {
+			if (listener) entry.listeners.delete(listener)
+		},
+	})
+
+	return new Response(stream, { headers: SSE_HEADERS })
+}

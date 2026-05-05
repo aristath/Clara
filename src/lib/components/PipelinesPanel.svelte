@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import type { PipelineDefinition, TaskDefinition } from "$lib/types/task-pipeline"
+	import type { ExecutionEvent } from "$lib/server/executor"
+	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
+	import { magiStore } from "$lib/store/magi"
 
 	let pipelines = $state<PipelineDefinition[]>([])
 	let tasks = $state<TaskDefinition[]>([])
@@ -12,12 +15,28 @@
 	let creating = $state(false)
 	let errorText = $state("")
 	let lintText = $state("")
+	type RunStatus = "idle" | "running" | "done" | "error"
+	let runStatus = $state<RunStatus>("idle")
+	let runError = $state("")
+	let runLog = $state<string[]>([])
+	let liveOutput = $state("")
+	let liveEl = $state<HTMLElement | null>(null)
+	const RUN_MODE_KEY = "assistant.pipelineRunMode"
+	let runMode = $state<RunMode>(
+		typeof localStorage !== "undefined"
+			? normalizeRunMode(localStorage.getItem(RUN_MODE_KEY))
+			: "balanced",
+	)
 
 	const selected = $derived(selectedId ? pipelines.find((pipeline) => pipeline.id === selectedId) ?? null : null)
 	const dirty = $derived(Boolean(draft && selected && serializeDraft(draft, parseStepsJson(false) ?? draft.steps) !== serializeDraft(selected)))
 
 	onMount(() => {
 		void loadAll()
+	})
+
+	$effect(() => {
+		if (typeof localStorage !== "undefined") localStorage.setItem(RUN_MODE_KEY, runMode)
 	})
 
 	function clonePipeline(pipeline: PipelineDefinition): PipelineDefinition {
@@ -66,6 +85,10 @@
 		stepsJson = JSON.stringify(pipeline.steps, null, 2)
 		errorText = ""
 		lintText = ""
+		runError = ""
+		runLog = []
+		liveOutput = ""
+		runStatus = "idle"
 	}
 
 	async function createPipeline() {
@@ -172,6 +195,93 @@
 		}
 	}
 
+	async function stopPipeline() {
+		if (!draft) return
+		await fetch(`/api/pipelines/${encodeURIComponent(draft.id)}/run`, { method: "DELETE" })
+	}
+
+	async function runPipeline() {
+		if (!draft) return
+		const localDraft = currentDraftForSave()
+		if (!localDraft) return
+		if (selected && serializeDraft(localDraft, localDraft.steps) !== serializeDraft(selected)) {
+			errorText = "Save before running."
+			return
+		}
+		runStatus = "running"
+		runError = ""
+		runLog = []
+		liveOutput = ""
+		try {
+			const res = await fetch(`/api/pipelines/${encodeURIComponent(draft.id)}/run`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ mode: runMode }),
+			})
+			if (!res.ok) throw new Error(await readError(res))
+			if (!res.body) throw new Error("Empty response")
+			await readRunStream(res.body)
+		} catch (err: unknown) {
+			runStatus = "error"
+			runError = err instanceof Error ? err.message : String(err)
+		}
+	}
+
+	async function readRunStream(body: ReadableStream<Uint8Array>) {
+		const reader = body.getReader()
+		const decoder = new TextDecoder()
+		let buffer = ""
+		while (true) {
+			const { done, value } = await reader.read()
+			if (done) break
+			buffer += decoder.decode(value, { stream: true })
+			const lines = buffer.split("\n")
+			buffer = lines.pop() ?? ""
+			for (const line of lines) {
+				if (!line.startsWith("data: ")) continue
+				try { handleRunEvent(JSON.parse(line.slice(6))) } catch {}
+			}
+		}
+	}
+
+	function handleRunEvent(event: ExecutionEvent | { type: "error"; error: string } | { type: "registry:truncated"; dropped: number }) {
+		switch (event.type) {
+			case "registry:truncated":
+				runLog = [...runLog, `! ${event.dropped} earlier event${event.dropped === 1 ? "" : "s"} dropped before reconnect`]
+				break
+			case "node:start":
+				runLog = [...runLog, `> ${event.label}`]
+				liveOutput = ""
+				break
+			case "node:token":
+				liveOutput += event.text
+				if (liveEl) liveEl.scrollTop = liveEl.scrollHeight
+				break
+			case "node:complete":
+				runLog = [...runLog, `✓ ${event.label}`]
+				break
+			case "node:warn":
+				runLog = [...runLog, `! ${event.label}: ${event.warning}`]
+				break
+			case "node:error":
+				runLog = [...runLog, `✗ ${event.label}`]
+				runStatus = "error"
+				runError = event.error
+				break
+			case "magi:output":
+				magiStore.set({ stepId: event.id, label: event.label, output: event.output, timestamp: new Date().toISOString() })
+				break
+			case "done":
+				runStatus = "done"
+				runLog = [...runLog, "-- done --"]
+				break
+			case "error":
+				runStatus = "error"
+				runError = event.error
+				break
+		}
+	}
+
 	function resetDraft() {
 		if (!selected) return
 		draft = clonePipeline(selected)
@@ -240,12 +350,31 @@
 				<div class="editor-toolbar">
 					<strong>{draft.id}</strong>
 					<div>
-						<button onclick={validatePipeline} disabled={saving}>check</button>
+						{#if runStatus === "running"}
+							<button class="danger" onclick={stopPipeline}>stop</button>
+						{:else}
+							<label class="run-mode">
+								<span>mode</span>
+								<select bind:value={runMode}>
+									<option value="fast">fast</option>
+									<option value="balanced">balanced</option>
+									<option value="deep">deep</option>
+								</select>
+							</label>
+							<button onclick={validatePipeline} disabled={saving}>check</button>
+							<button onclick={runPipeline} disabled={saving}>run</button>
+						{/if}
 						<button onclick={resetDraft} disabled={!dirty || saving}>reset</button>
 						<button class="danger" onclick={deletePipeline} disabled={saving}>delete</button>
 						<button onclick={savePipeline} disabled={!dirty || saving}>{saving ? "saving" : "save"}</button>
 					</div>
 				</div>
+				{#if runStatus === "error" && runError}
+					<div class="error-banner">error: {runError}</div>
+				{/if}
+				{#if runStatus === "done"}
+					<div class="lint-banner">run complete</div>
+				{/if}
 
 				<label class="toggle-row">
 					<input type="checkbox" checked={draft.enabled} onchange={(event) => setField("enabled", event.currentTarget.checked)} />
@@ -298,6 +427,14 @@
 					<span>Steps JSON</span>
 					<textarea value={stepsJson} oninput={(event) => { stepsJson = event.currentTarget.value; lintText = "" }}></textarea>
 				</label>
+				{#if runLog.length}
+					<div class="run-log">{runLog[runLog.length - 1]}</div>
+				{/if}
+				{#if runStatus === "running" || liveOutput}
+					<div class="live-output" bind:this={liveEl}>
+						<pre>{liveOutput || " "}</pre>
+					</div>
+				{/if}
 			{:else}
 				<div class="empty editor-empty">select or create a pipeline</div>
 			{/if}
@@ -345,7 +482,19 @@
 	.head-actions,
 	.editor-toolbar div {
 		display: flex;
+		align-items: center;
 		gap: 0.45rem;
+	}
+
+	.run-mode {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+
+	.run-mode select {
+		width: auto;
+		min-width: 96px;
 	}
 
 	button,
@@ -487,6 +636,31 @@
 		background: #101610;
 		color: #9fd69f;
 		padding: 0.55rem;
+	}
+
+	.run-log,
+	.live-output {
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		background: #101610;
+		font-family: monospace;
+	}
+
+	.run-log {
+		color: #9fd69f;
+		padding: 0.55rem;
+	}
+
+	.live-output {
+		max-height: 240px;
+		overflow: auto;
+		padding: 0.65rem;
+	}
+
+	.live-output pre {
+		margin: 0;
+		white-space: pre-wrap;
+		word-break: break-word;
 	}
 
 	.empty {
