@@ -29,7 +29,7 @@ Chat runs write assistant text into the active user's `.sessions.sqlite` while s
 
 - Core task Markdown in `data/tasks` and core pipeline JSON in `data/pipelines`
 - User tasks in `~/.assistant/tasks`
-- User pipelines in `~/.assistant/app.sqlite`
+- User pipelines in `~/.assistant/pipelines`
 
 Core definitions win when ids collide and cannot be edited or deleted through the UI. User task and pipeline definitions are validated before save.
 
@@ -45,13 +45,15 @@ The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy c
 
 ```text
 ~/.assistant/app.sqlite
-  pipeline_definitions
   scheduled_tasks
   scheduled_task_state
   work_queue
 
 ~/.assistant/tasks/
   <task-id>.md
+
+~/.assistant/pipelines/
+  <pipeline-id>.json
 
 ~/.assistant/users/<user-id>/
   settings.json
@@ -81,5 +83,5 @@ Pipeline run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. T
 - Put reusable runtime behavior in `src/lib/server`.
 - Put shared data shapes in `src/lib/types`.
 - Keep core task Markdown in `data/tasks` and core pipeline JSON in `data/pipelines`.
-- Keep user-created tasks as Markdown in `~/.assistant/tasks` and user-created pipeline data in `app.sqlite`.
+- Keep user-created tasks as Markdown in `~/.assistant/tasks` and user-created pipelines as JSON in `~/.assistant/pipelines`.
 - Avoid compatibility shims for removed APIs. Refactor callers to the current task/pipeline model.

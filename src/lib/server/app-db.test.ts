@@ -11,39 +11,18 @@ describe('createAppDb', () => {
 		expect(handle.getAppSetting('missing')).toBeNull()
 	})
 
-	it('stores pipeline definitions', () => {
+	it('does not create retired definition tables', () => {
 		const handle = createAppDb(':memory:')
 
-		handle.upsertPipelineDefinition({
-			id: 'securities-research',
-			name: 'Securities research',
-			enabled: false,
-			schedule: null,
-			steps: [
-				{ id: 'air-eu', task: 'research-query', inputs: { symbol: 'AIR.EU' } },
-			],
-		}, 1000)
-
-		expect(handle.getPipelineDefinition('securities-research')).toMatchObject({
-			id: 'securities-research',
-			steps: [{ id: 'air-eu', task: 'research-query', inputs: { symbol: 'AIR.EU' } }],
-		})
-		expect(handle.listPipelineDefinitions()).toHaveLength(1)
-
-		expect(handle.deletePipelineDefinition('securities-research')).toBe(true)
-		expect(handle.getPipelineDefinition('securities-research')).toBeNull()
-	})
-
-	it('does not create the retired task definition table', () => {
-		const handle = createAppDb(':memory:')
-
-		const table = handle.db.prepare(`
+		const tables = handle.db.prepare(`
 			SELECT name FROM sqlite_master
-			WHERE type = 'table' AND name = 'task_definitions'
-		`).get()
+			WHERE type = 'table' AND name IN ('task_definitions', 'pipeline_definitions')
+			ORDER BY name
+		`).all()
 
-		expect(table).toBeUndefined()
+		expect(tables).toEqual([])
 		expect('upsertTaskDefinition' in handle).toBe(false)
+		expect('upsertPipelineDefinition' in handle).toBe(false)
 	})
 
 	it('upserts scheduled tasks and creates scheduler state', () => {

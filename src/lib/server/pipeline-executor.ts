@@ -167,7 +167,7 @@ export function pipelineToExecutionTarget(pipeline: PipelineDefinition, tasks: T
 function createPipelineResolver(tasks: TaskDefinition[], options: DefinitionStoreOptions = {}): PipelineExecutionResolver {
 	return {
 		async resolvePipeline(nameOrSlug: string) {
-			const pipeline = getPipelineByName(nameOrSlug, undefined, options)
+			const pipeline = getPipelineByName(nameOrSlug, options)
 			return pipeline ? pipelineToExecutionTarget(pipeline, tasks) : null
 		},
 		async enqueuePipeline(nameOrSlug, opts) {

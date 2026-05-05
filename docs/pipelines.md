@@ -9,7 +9,7 @@ data/tasks/<task-id>.md
 data/pipelines/<pipeline-id>.json
 ```
 
-User-created tasks live in `~/.assistant/tasks/<task-id>.md`. User-created pipelines still live in `~/.assistant/app.sqlite`.
+User-created tasks live in `~/.assistant/tasks/<task-id>.md`. User-created pipelines live in `~/.assistant/pipelines/<pipeline-id>.json`.
 Core definitions are read-only from the app UI; edit them in the repo.
 
 ## Task Definition
@@ -61,6 +61,8 @@ node scripts/example.mjs
 ```
 
 ## Pipeline Definition
+
+Pipeline ids come from the JSON file name and must match the `id` field inside the file.
 
 ```json
 {

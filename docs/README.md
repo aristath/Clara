@@ -27,7 +27,7 @@ This app is a local assistant runtime with chat, reusable tasks, scheduled pipel
 
 **Tools** - Built-in tools and MCP tools exposed to the model as OpenAI-compatible function definitions. Extra context tools such as `run_pipeline`, `enqueue_pipeline`, `spawn_agent`, and `use_skill` appear only when the execution context provides them.
 
-**Storage** - `~/.assistant/app.sqlite` is shared by the device for pipeline, scheduler, queue, and app-level state. User tasks live in `~/.assistant/tasks`. User-private data is stored below `~/.assistant/users/<user-id>/`.
+**Storage** - `~/.assistant/app.sqlite` is shared by the device for scheduler, queue, and app-level state. User tasks live in `~/.assistant/tasks`; user pipelines live in `~/.assistant/pipelines`. User-private data is stored below `~/.assistant/users/<user-id>/`.
 
 **Scratchpad** - Profile-local durable files under `~/.assistant/users/<user-id>/scratchpad`. Pipelines should use `pipelines/<pipeline-id>/...` paths for artifacts and queue files.
 

@@ -1,7 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { getAppHandle, type AppHandle } from "./app-db"
 import { ASSISTANT_DIR } from "./user-context"
+import { deletePipelineJsonFile, readPipelineJsonDir, writePipelineJsonFile } from "./pipeline-json"
 import { deleteTaskMarkdownFile, readTaskMarkdownDir, writeTaskMarkdownFile } from "./task-markdown"
 import {
 	lintPipelineDefinition,
@@ -18,11 +17,13 @@ import type {
 const CORE_TASK_DIR = join(process.cwd(), "data", "tasks")
 const CORE_PIPELINE_DIR = join(process.cwd(), "data", "pipelines")
 const USER_TASK_DIR = join(ASSISTANT_DIR, "tasks")
+const USER_PIPELINE_DIR = join(ASSISTANT_DIR, "pipelines")
 
 export interface DefinitionStoreOptions {
 	coreTaskDir?: string
 	corePipelineDir?: string
 	userTaskDir?: string
+	userPipelineDir?: string
 }
 
 interface NamedDefinition {
@@ -81,24 +82,8 @@ function corePipelineDir(options: DefinitionStoreOptions): string {
 	return options.corePipelineDir ?? CORE_PIPELINE_DIR
 }
 
-function readJsonDefinitions<T>(
-	dir: string,
-	validate: (input: unknown) => T,
-): T[] {
-	if (!existsSync(dir)) return []
-	return readdirSync(dir, { withFileTypes: true })
-		.filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-		.map((entry) => entry.name)
-		.sort((a, b) => a.localeCompare(b))
-		.map((filename) => {
-			const file = join(dir, filename)
-			try {
-				return validate(JSON.parse(readFileSync(file, "utf8")))
-			} catch (err: unknown) {
-				const message = err instanceof Error ? err.message : String(err)
-				throw new Error(`Invalid core definition ${file}: ${message}`)
-			}
-		})
+function userPipelineDir(options: DefinitionStoreOptions): string {
+	return options.userPipelineDir ?? USER_PIPELINE_DIR
 }
 
 function listCoreTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
@@ -110,7 +95,11 @@ function listUserTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
 }
 
 function listCorePipelines(options: DefinitionStoreOptions = {}): PipelineDefinition[] {
-	return readJsonDefinitions(corePipelineDir(options), validatePipelineDefinition)
+	return readPipelineJsonDir(corePipelineDir(options))
+}
+
+function listUserPipelines(options: DefinitionStoreOptions = {}): PipelineDefinition[] {
+	return readPipelineJsonDir(userPipelineDir(options))
 }
 
 function sortDefinitions<T extends NamedDefinition>(items: T[]): T[] {
@@ -160,49 +149,41 @@ export function saveTask(
 
 export function deleteTask(
 	id: string,
-	app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): boolean {
 	if (isCoreTask(id, options)) throw new Error(`Task "${id}" is core and cannot be deleted from the app`)
-	assertTaskCanBeDeleted(id, app, options)
+	assertTaskCanBeDeleted(id, options)
 	return deleteTaskMarkdownFile(userTaskDir(options), id)
 }
 
-export function listPipelines(
-	app: AppHandle = getAppHandle(),
-	options: DefinitionStoreOptions = {},
-): PipelineDefinition[] {
+export function listPipelines(options: DefinitionStoreOptions = {}): PipelineDefinition[] {
 	const core = listCorePipelines(options)
-	const user = app.listPipelineDefinitions().map(validatePipelineDefinition)
+	const user = listUserPipelines(options)
 	return mergeDefinitions(core, user)
 }
 
 export function getPipeline(
 	id: string,
-	app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): PipelineDefinition | null {
 	const core = listCorePipelines(options).find((pipeline) => pipeline.id === id)
 	if (core) return core
-	const pipeline = app.getPipelineDefinition(id)
-	return pipeline ? validatePipelineDefinition(pipeline) : null
+	return listUserPipelines(options).find((pipeline) => pipeline.id === id) ?? null
 }
 
 export function getPipelineByName(
 	nameOrId: string,
-	app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): PipelineDefinition | null {
 	const needle = nameOrId.trim().toLowerCase()
 	if (!needle) return null
-	return listPipelines(app, options).find((pipeline) =>
+	return listPipelines(options).find((pipeline) =>
 		pipeline.id.toLowerCase() === needle || pipeline.name.toLowerCase() === needle
 	) ?? null
 }
 
 export function savePipeline(
 	pipeline: PipelineDefinition,
-	app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): PipelineDefinition {
 	const normalized = validatePipelineDefinition(pipeline)
@@ -213,24 +194,22 @@ export function savePipeline(
 		const result = lintPipelineDefinition(normalized, listTasks(options))
 		if (!result.ok) throw new Error(result.errors.join("; "))
 	}
-	return app.upsertPipelineDefinition(normalized)
+	return writePipelineJsonFile(userPipelineDir(options), normalized)
 }
 
 export function deletePipeline(
 	id: string,
-	app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): boolean {
 	if (isCorePipeline(id, options)) throw new Error(`Pipeline "${id}" is core and cannot be deleted from the app`)
-	return app.deletePipelineDefinition(id)
+	return deletePipelineJsonFile(userPipelineDir(options), id)
 }
 
 function pipelinesReferencingTask(
 	taskId: string,
-	app: AppHandle,
 	options: DefinitionStoreOptions,
 ): PipelineDefinition[] {
-	return listPipelines(app, options).filter((pipeline) => stepsReferenceTask(pipeline.steps, taskId))
+	return listPipelines(options).filter((pipeline) => stepsReferenceTask(pipeline.steps, taskId))
 }
 
 function stepsReferenceTask(steps: PipelineStep[], taskId: string): boolean {
@@ -244,10 +223,9 @@ function stepsReferenceTask(steps: PipelineStep[], taskId: string): boolean {
 
 export function assertTaskCanBeDeleted(
 	id: string,
-	app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): void {
-	const references = pipelinesReferencingTask(id, app, options)
+	const references = pipelinesReferencingTask(id, options)
 	if (references.length === 0) return
 	const names = references.map((pipeline) => `${pipeline.name} (${pipeline.id})`).join(", ")
 	throw new Error(`Task "${id}" is used by pipeline${references.length === 1 ? "" : "s"}: ${names}`)
@@ -255,10 +233,9 @@ export function assertTaskCanBeDeleted(
 
 export function lintPipeline(
 	id: string,
-	app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): DefinitionLintResult | null {
-	const pipeline = getPipeline(id, app, options)
+	const pipeline = getPipeline(id, options)
 	if (!pipeline) return null
 	return lintPipelineDefinition(pipeline, listTasks(options))
 }
