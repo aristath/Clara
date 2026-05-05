@@ -1,0 +1,10 @@
+{
+	"id": "update-wiki-index",
+	"name": "Update Wiki Index",
+	"description": "Refresh the local QMD wiki index before embeddings are generated.",
+	"type": "shell",
+	"timeout": 300,
+	"config": {
+		"command": "PATH=\"$HOME/.npm-global/bin:$PATH\" qmd update"
+	}
+}
