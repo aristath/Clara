@@ -182,6 +182,18 @@ export function getPipeline(
 	return pipeline ? validatePipelineDefinition(pipeline) : null
 }
 
+export function getPipelineByName(
+	nameOrId: string,
+	app: AppHandle = getAppHandle(),
+	options: DefinitionStoreOptions = {},
+): PipelineDefinition | null {
+	const needle = nameOrId.trim().toLowerCase()
+	if (!needle) return null
+	return listPipelines(app, options).find((pipeline) =>
+		pipeline.id.toLowerCase() === needle || pipeline.name.toLowerCase() === needle
+	) ?? null
+}
+
 export function savePipeline(
 	pipeline: PipelineDefinition,
 	app: AppHandle = getAppHandle(),

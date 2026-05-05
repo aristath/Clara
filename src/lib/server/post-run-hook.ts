@@ -1,24 +1,23 @@
-import { getWorkflow } from "./workflows"
+import { getPipeline, listTasks } from "./task-pipelines"
 import type { Settings } from "./settings"
-import { executeWorkflow } from "./executor"
+import { executePipeline } from "./pipeline-executor"
 import { startRunLog } from "./run-log"
 
 /**
- * Run the configured post-run hook workflow with the trigger run id
- * injected as the `run_id` initial output. Errors are logged but never
- * propagated — the hook is best-effort.
+ * Run the configured post-run hook pipeline with the trigger run id injected
+ * as the `run_id` initial output. Errors are logged but never propagated.
  */
 export async function fireHook(
-	hookWorkflowId: string,
+	hookPipelineId: string,
 	triggerRunId: string,
 	settings: Settings,
 ): Promise<void> {
 	try {
-		const hookWorkflow = await getWorkflow(hookWorkflowId)
-		if (!hookWorkflow) return
-		const hookLogger = startRunLog(hookWorkflowId, hookWorkflow.name)
+		const hookPipeline = getPipeline(hookPipelineId)
+		if (!hookPipeline) return
+		const hookLogger = startRunLog(hookPipelineId, hookPipeline.name)
 		try {
-			for await (const _event of executeWorkflow(hookWorkflow, settings, undefined, hookLogger, {
+			for await (const _event of executePipeline(hookPipeline, listTasks(), settings, undefined, hookLogger, {
 				run_id: triggerRunId,
 			})) {
 				/* drain */

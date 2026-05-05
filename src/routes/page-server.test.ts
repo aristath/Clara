@@ -1,10 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('$lib/server/scheduler', () => ({
-	ensureWorkflowSchedulerStarted: vi.fn(async () => {}),
-}));
-vi.mock('$lib/server/workflows', () => ({
-	listWorkflows: vi.fn(async () => []),
+	ensureSchedulerStarted: vi.fn(async () => {}),
 }));
 vi.mock('$lib/server/agents', () => ({
 	listAgents: vi.fn(async () => []),

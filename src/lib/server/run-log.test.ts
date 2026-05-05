@@ -107,13 +107,13 @@ describe('run-log per-step subdirs', () => {
 
 	it('writes meta.json on first step log and updates it on finish', async () => {
 		const { startRunLog } = await freshRunLog();
-		const logger = startRunLog('wf', 'My Workflow');
+		const logger = startRunLog('pipeline', 'My Pipeline');
 		logger.log({ eventType: 'step_start', stepId: 'a' });
 		await logger.flush();
 		const metaPath = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'meta.json');
 		const before = JSON.parse(readFileSync(metaPath, 'utf-8'));
-		expect(before.workflowId).toBe('wf');
-		expect(before.workflowName).toBe('My Workflow');
+		expect(before.pipelineId).toBe('pipeline');
+		expect(before.pipelineName).toBe('My Pipeline');
 		expect(before.runId).toBe(logger.runId);
 		expect(before.status).toBeUndefined();
 		await logger.finish('done');
@@ -122,7 +122,7 @@ describe('run-log per-step subdirs', () => {
 		expect(after.finishedAt).toBeTruthy();
 	});
 
-	it('stepLogPath returns the absolute dir for retrospective consumers', async () => {
+	it('stepLogPath returns the absolute dir for step-log consumers', async () => {
 		const { startRunLog } = await freshRunLog();
 		const logger = startRunLog('wf', 'WF');
 		const top = logger.stepLogPath('a');

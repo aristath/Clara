@@ -21,13 +21,13 @@
 	let contextSize = $state(0)
 	let workspace = $state("")
 	let mcpServers = $state<MCPServerConfig[]>([])
-	let postRunHook = $state<{ workflowId: string } | undefined>(undefined)
+	let postRunHook = $state<{ pipelineId: string } | undefined>(undefined)
 	let memoryContextEnabled = $state(true)
 	let memoryContextLimit = $state(5)
 	let memoryContextMinScore = $state(0.35)
 	let memoryContextMaxChars = $state(1600)
 	let memoryContextTimeoutMs = $state(1800)
-	let workflowOptions = $state<Array<{ id: string; name: string }>>([])
+	let pipelineOptions = $state<Array<{ id: string; name: string }>>([])
 	let soul = $state("")
 	let user = $state("")
 	let saving = $state(false)
@@ -90,9 +90,9 @@
 					user: identity.user,
 			})
 			})
-			void fetchWorkflows().then((workflows) => {
+			void fetchPipelines().then((pipelines) => {
 				if (cancelled) return
-				workflowOptions = workflows
+				pipelineOptions = pipelines
 			})
 			return () => { cancelled = true }
 		})
@@ -119,7 +119,7 @@
 		contextSize: number
 		workspace: string
 		mcpServers: MCPServerConfig[]
-		postRunHook: { workflowId: string } | undefined
+		postRunHook: { pipelineId: string } | undefined
 		memoryContext: Required<NonNullable<Settings["memoryContext"]>>
 		soul: string
 		user: string
@@ -163,15 +163,15 @@
 			}
 		}
 
-		async function fetchWorkflows(): Promise<Array<{ id: string; name: string }>> {
+		async function fetchPipelines(): Promise<Array<{ id: string; name: string }>> {
 			try {
-				const res = await fetch("/api/workflows")
+				const res = await fetch("/api/pipelines")
 				if (!res.ok) return []
 				const data = await res.json()
 				return Array.isArray(data)
 					? data
-						.filter((workflow) => typeof workflow?.id === "string" && typeof workflow?.name === "string")
-						.map((workflow) => ({ id: workflow.id, name: workflow.name }))
+						.filter((pipeline) => typeof pipeline?.id === "string" && typeof pipeline?.name === "string")
+						.map((pipeline) => ({ id: pipeline.id, name: pipeline.name }))
 					: []
 			} catch {
 				return []
@@ -287,20 +287,20 @@
 			<section>
 				<h3>Automation</h3>
 				<label>
-					<span>Post-run hook workflow</span>
+					<span>Post-run hook pipeline</span>
 					<select
-						value={postRunHook?.workflowId ?? ""}
+						value={postRunHook?.pipelineId ?? ""}
 						onchange={(e) => {
-							const workflowId = (e.target as HTMLSelectElement).value
-							postRunHook = workflowId ? { workflowId } : undefined
+							const pipelineId = (e.target as HTMLSelectElement).value
+							postRunHook = pipelineId ? { pipelineId } : undefined
 						}}
 					>
 						<option value="">— none —</option>
-						{#if postRunHook && !workflowOptions.some((workflow) => workflow.id === postRunHook?.workflowId)}
-							<option value={postRunHook.workflowId}>{postRunHook.workflowId} (unavailable)</option>
+						{#if postRunHook && !pipelineOptions.some((pipeline) => pipeline.id === postRunHook?.pipelineId)}
+							<option value={postRunHook.pipelineId}>{postRunHook.pipelineId} (unavailable)</option>
 						{/if}
-						{#each workflowOptions as workflow}
-							<option value={workflow.id}>{workflow.name}</option>
+						{#each pipelineOptions as pipeline}
+							<option value={pipeline.id}>{pipeline.name}</option>
 						{/each}
 					</select>
 				</label>

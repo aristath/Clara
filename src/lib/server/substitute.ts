@@ -1,5 +1,5 @@
 /**
- * Template substitution for workflow step prompts and shell commands.
+ * Template substitution for pipeline step prompts and shell commands.
  *
  * Supported tokens:
  *   {{step-id.output}}              → outputs.get("step-id") if present, left as-is otherwise

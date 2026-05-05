@@ -349,7 +349,7 @@ async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void
 	if (memoryContext) systemParts.push(memoryContext)
 
 	// Chat-only identity: SOUL describes the agent, USER describes the user.
-	// Workflow executor intentionally does not load these.
+	// Pipeline execution intentionally does not load these.
 	const identity = await loadIdentity()
 	if (identity.soul.trim()) {
 		systemParts.push(`# SOUL.md — your identity (stored at ${userDataDir()}/identity/SOUL.md; use this exact path to read or edit it)\n\n${identity.soul}`)

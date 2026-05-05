@@ -1,4 +1,4 @@
-export type RuntimeWorkKind = "chat" | "workflow"
+export type RuntimeWorkKind = "chat" | "pipeline"
 
 interface RuntimeWork {
 	kind: RuntimeWorkKind

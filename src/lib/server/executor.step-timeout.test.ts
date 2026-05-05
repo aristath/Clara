@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { executeWorkflow } from './executor';
+import { executeExecutionTarget, type ExecutionTarget } from './executor';
 import type { Settings } from './settings';
-import type { Workflow } from '$lib/types/workflow';
 
 const settings: Settings = {
 	llmBaseUrl: 'http://localhost:8080/v1',
@@ -12,13 +11,11 @@ const settings: Settings = {
 	mcpServers: [],
 };
 
-describe('executeWorkflow step timeout', () => {
+describe('execution target step timeout', () => {
 	it('emits a step error when a whole step exceeds its timeout', async () => {
-		const workflow: Workflow = {
+		const target: ExecutionTarget = {
 			id: 'timeout-test',
 			name: 'Timeout Test',
-			enabled: false,
-			schedule: null,
 			steps: [
 				{
 					type: 'shell',
@@ -37,7 +34,7 @@ describe('executeWorkflow step timeout', () => {
 		};
 
 		const events = [];
-		for await (const event of executeWorkflow(workflow, settings)) events.push(event);
+		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
 
 		expect(events).toContainEqual({
 			type: 'node:error',
@@ -50,11 +47,9 @@ describe('executeWorkflow step timeout', () => {
 	});
 
 	it('emits a step error when a shell command exits non-zero', async () => {
-		const workflow: Workflow = {
+		const target: ExecutionTarget = {
 			id: 'shell-exit-test',
 			name: 'Shell Exit Test',
-			enabled: false,
-			schedule: null,
 			steps: [
 				{
 					type: 'shell',
@@ -72,7 +67,7 @@ describe('executeWorkflow step timeout', () => {
 		};
 
 		const events = [];
-		for await (const event of executeWorkflow(workflow, settings)) events.push(event);
+		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
 
 		expect(events).toContainEqual({
 			type: 'node:error',

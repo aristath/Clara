@@ -26,10 +26,10 @@ describe('isToolCacheable', () => {
 		expect(isToolCacheable('list_directory')).toBe(false);
 	});
 
-	it('does not cache spawn_agent / run_workflow / use_skill', () => {
+	it('does not cache spawn_agent / run_pipeline / use_skill', () => {
 		expect(isToolCacheable('spawn_agent')).toBe(false);
-		expect(isToolCacheable('run_workflow')).toBe(false);
-		expect(isToolCacheable('enqueue_workflow')).toBe(false);
+		expect(isToolCacheable('run_pipeline')).toBe(false);
+		expect(isToolCacheable('enqueue_pipeline')).toBe(false);
 		expect(isToolCacheable('use_skill')).toBe(false);
 	});
 

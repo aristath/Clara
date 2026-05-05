@@ -1,37 +1,37 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 const readSchedulerSnapshotMock = vi.hoisted(() => vi.fn())
-const ensureWorkflowSchedulerStartedMock = vi.hoisted(() => vi.fn())
-const wakeWorkflowSchedulerMock = vi.hoisted(() => vi.fn())
-const enqueueWorkflowRunMock = vi.hoisted(() => vi.fn())
+const ensureSchedulerStartedMock = vi.hoisted(() => vi.fn())
+const wakeSchedulerMock = vi.hoisted(() => vi.fn())
+const enqueuePipelineRunMock = vi.hoisted(() => vi.fn())
 
 vi.mock('$lib/server/scheduler-observability', () => ({
 	readSchedulerSnapshot: readSchedulerSnapshotMock,
 }))
 
 vi.mock('$lib/server/scheduler', () => ({
-	ensureWorkflowSchedulerStarted: ensureWorkflowSchedulerStartedMock,
-	wakeWorkflowScheduler: wakeWorkflowSchedulerMock,
+	ensureSchedulerStarted: ensureSchedulerStartedMock,
+	wakeScheduler: wakeSchedulerMock,
 }))
 
-vi.mock('$lib/server/workflow-queue', () => ({
-	enqueueWorkflowRun: enqueueWorkflowRunMock,
+vi.mock('$lib/server/pipeline-queue', () => ({
+	enqueuePipelineRun: enqueuePipelineRunMock,
 }))
 
 const { GET, POST } = await import('./+server')
 
 beforeEach(() => {
 	readSchedulerSnapshotMock.mockReset()
-	ensureWorkflowSchedulerStartedMock.mockReset()
-	wakeWorkflowSchedulerMock.mockReset()
-	enqueueWorkflowRunMock.mockReset()
+	ensureSchedulerStartedMock.mockReset()
+	wakeSchedulerMock.mockReset()
+	enqueuePipelineRunMock.mockReset()
 
 	readSchedulerSnapshotMock.mockReturnValue({ ok: true })
-	ensureWorkflowSchedulerStartedMock.mockResolvedValue(undefined)
-	enqueueWorkflowRunMock.mockImplementation(async (input) => ({
-		id: `item-${enqueueWorkflowRunMock.mock.calls.length}`,
-		taskId: `workflow:${input.workflow}:queue`,
-		workflowId: input.workflow,
+	ensureSchedulerStartedMock.mockResolvedValue(undefined)
+	enqueuePipelineRunMock.mockImplementation(async (input) => ({
+		id: `item-${enqueuePipelineRunMock.mock.calls.length}`,
+		taskId: `pipeline:${input.pipeline}:queue`,
+		pipelineId: input.pipeline,
 		runAsUserId: 'user-1',
 		title: input.title ?? null,
 		inputs: input.inputs ?? {},
@@ -64,9 +64,9 @@ describe('/api/scheduler', () => {
 		expect(await res.json()).toEqual({ ok: true })
 	})
 
-	it('enqueues one workflow and wakes the scheduler', async () => {
+	it('enqueues one pipeline and wakes the scheduler', async () => {
 		const res = await postJson({
-			workflow: 'worker',
+			pipeline: 'worker',
 			inputs: { symbol: 'EXAMPLE.US', rank: 7 },
 			title: 'Generate queries for EXAMPLE.US',
 			dedupe_key: 'worker:EXAMPLE.US',
@@ -74,41 +74,41 @@ describe('/api/scheduler', () => {
 		})
 
 		expect(res.status).toBe(201)
-		expect(enqueueWorkflowRunMock).toHaveBeenCalledWith({
-			workflow: 'worker',
+		expect(enqueuePipelineRunMock).toHaveBeenCalledWith({
+			pipeline: 'worker',
 			inputs: { symbol: 'EXAMPLE.US', rank: '7' },
 			title: 'Generate queries for EXAMPLE.US',
 			dedupeKey: 'worker:EXAMPLE.US',
 			priority: 3,
 			eligibleAt: undefined,
 		})
-		expect(wakeWorkflowSchedulerMock).toHaveBeenCalledTimes(1)
+		expect(wakeSchedulerMock).toHaveBeenCalledTimes(1)
 		expect(await res.json()).toMatchObject({
 			ok: true,
 			item: {
-				workflowId: 'worker',
+				pipelineId: 'worker',
 				inputs: { symbol: 'EXAMPLE.US', rank: '7' },
 				dedupeKey: 'worker:EXAMPLE.US',
 			},
 		})
 	})
 
-	it('enqueues a batch of workflow items', async () => {
+	it('enqueues a batch of pipeline items', async () => {
 		const res = await postJson({
 			items: [
-				{ workflow: 'worker', inputs: { symbol: 'EXAMPLE.US' } },
-				{ workflow: 'worker', inputs: { symbol: 'SAMPLE.EU' }, dedupeKey: 'worker:SAMPLE.EU' },
+				{ pipeline: 'worker', inputs: { symbol: 'EXAMPLE.US' } },
+				{ pipeline: 'worker', inputs: { symbol: 'SAMPLE.EU' }, dedupeKey: 'worker:SAMPLE.EU' },
 			],
 		})
 
 		expect(res.status).toBe(201)
-		expect(enqueueWorkflowRunMock).toHaveBeenCalledTimes(2)
-		expect(wakeWorkflowSchedulerMock).toHaveBeenCalledTimes(1)
+		expect(enqueuePipelineRunMock).toHaveBeenCalledTimes(2)
+		expect(wakeSchedulerMock).toHaveBeenCalledTimes(1)
 		expect(await res.json()).toMatchObject({
 			ok: true,
 			items: [
-				{ workflowId: 'worker', inputs: { symbol: 'EXAMPLE.US' } },
-				{ workflowId: 'worker', dedupeKey: 'worker:SAMPLE.EU' },
+				{ pipelineId: 'worker', inputs: { symbol: 'EXAMPLE.US' } },
+				{ pipelineId: 'worker', dedupeKey: 'worker:SAMPLE.EU' },
 			],
 		})
 	})

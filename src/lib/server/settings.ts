@@ -23,7 +23,7 @@ export interface Settings {
 	mcpServers: MCPServerConfig[]
 	contextSize: number  // tokens; 0 = compaction disabled
 	workspace: string  // path resolved when expanding @/ in tool args; defaults to ~/.assistant
-	postRunHook?: { workflowId: string }
+	postRunHook?: { pipelineId: string }
 	memoryContext?: {
 		enabled?: boolean
 		limit?: number
