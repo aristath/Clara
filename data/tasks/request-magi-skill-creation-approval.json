@@ -5,6 +5,6 @@
 	"type": "magi",
 	"timeout": 0,
 	"config": {
-		"prompt": "A workflow step has been analyzed and the following skill brief was written:\n\n{{assess.output}}\n\nShould a new skill be created based on this brief?"
+		"prompt": "A pipeline step has been analyzed and the following skill brief was written:\n\n{{assess.output}}\n\nShould a new skill be created based on this brief?"
 	}
 }
