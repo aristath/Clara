@@ -91,7 +91,6 @@ function buildHandle(db: DatabaseType) {
 	    updated_at INTEGER NOT NULL
 	  )
 	`)
-	migrateRunRecordKind(db)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_run_records_updated ON run_records(updated_at DESC)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS run_events (
@@ -265,38 +264,6 @@ function buildHandle(db: DatabaseType) {
 		  ORDER BY created_at DESC
 		  LIMIT ?
 		`),
-	}
-}
-
-function migrateRunRecordKind(db: DatabaseType): void {
-	const row = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'run_records'`).get() as { sql?: string } | undefined
-	const sql = row?.sql ?? ""
-	if (!sql.includes("'workflow'")) return
-
-	db.pragma('foreign_keys = OFF')
-	try {
-		db.exec(`
-		  ALTER TABLE run_records RENAME TO run_records_old;
-		  CREATE TABLE run_records (
-		    id         TEXT PRIMARY KEY,
-		    kind       TEXT NOT NULL CHECK(kind IN ('chat', 'pipeline')),
-		    title      TEXT NOT NULL,
-		    ref_id     TEXT,
-		    status     TEXT NOT NULL CHECK(status IN ('running', 'done', 'error', 'cancelled', 'interrupted')),
-		    summary    TEXT,
-		    error      TEXT,
-		    created_at INTEGER NOT NULL,
-		    updated_at INTEGER NOT NULL
-		  );
-		  INSERT INTO run_records (id, kind, title, ref_id, status, summary, error, created_at, updated_at)
-		  SELECT id,
-		         CASE kind WHEN 'workflow' THEN 'pipeline' ELSE kind END,
-		         title, ref_id, status, summary, error, created_at, updated_at
-		  FROM run_records_old;
-		  DROP TABLE run_records_old;
-		`)
-	} finally {
-		db.pragma('foreign_keys = ON')
 	}
 }
 

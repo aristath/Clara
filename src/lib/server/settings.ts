@@ -3,10 +3,9 @@ import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { env } from "$env/dynamic/private"
 import { deepMerge } from "./overlay"
-import { ASSISTANT_DIR, SHARED_DIR, userDataDir, userSettingsPath } from "./user-context"
+import { SHARED_DIR, userDataDir, userSettingsPath } from "./user-context"
 
 const CORE_SETTINGS_PATH = join(process.cwd(), "settings.json")
-const LEGACY_SETTINGS_PATH = join(ASSISTANT_DIR, "settings.json")
 const SHARED_SETTINGS_PATH = join(SHARED_DIR, "settings.json")
 
 export interface MCPServerConfig {
@@ -46,11 +45,10 @@ function defaults(): Settings {
 
 export async function loadSettings(): Promise<Settings> {
 	const coreSettings = await loadCoreSettings()
-	const legacySettings = await loadJson(LEGACY_SETTINGS_PATH)
 	const sharedSettings = await loadJson(SHARED_SETTINGS_PATH)
 	const userSettings = await loadJson(userSettingsPath())
 	return deepMerge(
-		deepMerge(deepMerge(coreSettings, legacySettings), sharedSettings),
+		deepMerge(coreSettings, sharedSettings),
 		userSettings,
 	) as unknown as Settings
 }
