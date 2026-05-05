@@ -64,6 +64,21 @@ export interface OpenMemoryProjection {
 	cacheKey: string
 }
 
+export interface OpenMemoryStoreInput {
+	content: string
+	tags?: string[]
+	metadata?: Record<string, unknown>
+	userId?: string
+}
+
+export interface OpenMemoryStoreResult {
+	id: string
+	content?: string
+	primary_sector?: string
+	sectors?: string[]
+	user_id?: string | null
+}
+
 const DEFAULT_OPENMEMORY_URL = "http://127.0.0.1:8082"
 const PROJECTION_ITERATIONS = 36
 const PROJECTION_NEIGHBORS = 5
@@ -226,6 +241,30 @@ export async function queryOpenMemoryRecords(
 	const data = await fetchJson(settings, "/memory/query", { method: "POST", body: JSON.stringify(body) }, opts.timeoutMs ?? 1800)
 	const matches = Array.isArray(data.matches) ? data.matches : []
 	return matches.map(toRecord)
+}
+
+export async function storeOpenMemoryRecord(
+	settings: Settings,
+	input: OpenMemoryStoreInput,
+): Promise<OpenMemoryStoreResult> {
+	const content = input.content.trim()
+	if (!content) throw new Error("OpenMemory content is required")
+	const body: Record<string, unknown> = { content }
+	if (input.tags?.length) body.tags = input.tags
+	if (input.metadata && Object.keys(input.metadata).length > 0) body.metadata = input.metadata
+	if (input.userId?.trim()) body.user_id = input.userId.trim()
+	const data = await fetchJson(settings, "/memory/add", {
+		method: "POST",
+		body: JSON.stringify(body),
+	}, 15_000)
+	if (!data?.id) throw new Error("OpenMemory store response did not include an id")
+	return {
+		id: String(data.id),
+		content: typeof data.content === "string" ? data.content : content,
+		primary_sector: typeof data.primary_sector === "string" ? data.primary_sector : undefined,
+		sectors: Array.isArray(data.sectors) ? data.sectors.map(String) : undefined,
+		user_id: typeof data.user_id === "string" ? data.user_id : null,
+	}
 }
 
 function listSqliteRecords(
