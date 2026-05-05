@@ -18,7 +18,7 @@
 	})
 
 	function cloneTask(task: TaskDefinition): TaskDefinition {
-		return structuredClone(task) as TaskDefinition
+		return JSON.parse(JSON.stringify(task)) as TaskDefinition
 	}
 
 	async function readError(res: Response): Promise<string> {
