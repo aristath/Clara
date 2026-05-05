@@ -304,6 +304,11 @@ function buildAppHandle(db: DatabaseType) {
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_task_status ON work_queue(task_id, status)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`)
+	db.exec(`
+	  DELETE FROM work_queue WHERE task_id LIKE 'workflow:%';
+	  DELETE FROM scheduled_task_state WHERE task_id LIKE 'workflow:%';
+	  DELETE FROM scheduled_tasks WHERE id LIKE 'workflow:%';
+	`)
 
 	const stmts = {
 		setAppSetting: db.prepare(`
