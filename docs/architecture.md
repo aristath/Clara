@@ -25,12 +25,13 @@ Chat runs write assistant text into the active user's `.sessions.sqlite` while s
 
 ## Task And Pipeline Flow
 
-`src/lib/server/task-pipelines.ts` loads definitions from two places:
+`src/lib/server/task-pipelines.ts` loads definitions from these places:
 
-- Core JSON in `data/tasks` and `data/pipelines`
-- User definitions in `~/.assistant/app.sqlite`
+- Core task Markdown in `data/tasks` and core pipeline JSON in `data/pipelines`
+- User tasks in `~/.assistant/tasks`
+- User pipelines in `~/.assistant/app.sqlite`
 
-Core definitions win when ids collide and cannot be edited or deleted through the UI. User definitions are validated before save.
+Core definitions win when ids collide and cannot be edited or deleted through the UI. User task and pipeline definitions are validated before save.
 
 `src/lib/server/pipeline-executor.ts` executes pipeline steps. It resolves task references at runtime, applies template substitution, enforces task/step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs.
 
@@ -44,11 +45,13 @@ The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy c
 
 ```text
 ~/.assistant/app.sqlite
-  task_definitions
   pipeline_definitions
   scheduled_tasks
   scheduled_task_state
   work_queue
+
+~/.assistant/tasks/
+  <task-id>.md
 
 ~/.assistant/users/<user-id>/
   settings.json
@@ -77,6 +80,6 @@ Pipeline run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. T
 - Keep route handlers thin.
 - Put reusable runtime behavior in `src/lib/server`.
 - Put shared data shapes in `src/lib/types`.
-- Keep core task/pipeline JSON in `data/tasks` and `data/pipelines`.
-- Keep user-created task/pipeline data in `app.sqlite`.
+- Keep core task Markdown in `data/tasks` and core pipeline JSON in `data/pipelines`.
+- Keep user-created tasks as Markdown in `~/.assistant/tasks` and user-created pipeline data in `app.sqlite`.
 - Avoid compatibility shims for removed APIs. Refactor callers to the current task/pipeline model.

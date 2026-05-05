@@ -70,7 +70,7 @@ Assets are stored under the active user's `assets/` directory and referenced fro
 | `DELETE` | `/api/tasks/<id>` | Delete a user task |
 | `GET` | `/api/tasks/<id>/validate` | Validate that a task exists |
 
-Core tasks from `data/tasks` are read-only through the API. User tasks are stored in `~/.assistant/app.sqlite`.
+Core tasks from `data/tasks/*.md` are read-only through the API. User tasks are stored as Markdown files in `~/.assistant/tasks/*.md`.
 
 ## Pipelines
 

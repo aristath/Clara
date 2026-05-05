@@ -2,56 +2,62 @@
 
 Tasks and pipelines are the automation model. A task describes one reusable unit of work. A pipeline chains tasks together and decides when or how each task runs.
 
-Core definitions live in repo JSON:
+Core definitions live in repo files:
 
 ```text
-data/tasks/<task-id>.json
+data/tasks/<task-id>.md
 data/pipelines/<pipeline-id>.json
 ```
 
-User-created definitions live in `~/.assistant/app.sqlite`. Core definitions are read-only from the app UI; edit them in the repo.
+User-created tasks live in `~/.assistant/tasks/<task-id>.md`. User-created pipelines still live in `~/.assistant/app.sqlite`.
+Core definitions are read-only from the app UI; edit them in the repo.
 
 ## Task Definition
 
-```json
-{
-  "id": "summarize-article",
-  "name": "Summarize Article",
-  "description": "Summarize one article into durable research notes.",
-  "type": "prompt",
-  "timeout": 600,
-  "config": {
-    "prompt": "Summarize {{article.output}} as JSON.",
-    "outputType": "json"
-  }
-}
+```markdown
+---
+name: "Summarize Article"
+type: "prompt"
+timeout: 600
+description: "Summarize one article into durable research notes."
+output: "json"
+---
+Summarize {{article.output}} as JSON.
 ```
 
 | Field | Description |
 |---|---|
-| `id` | Stable lowercase id using letters, numbers, dots, underscores, or dashes |
+| `id` | Stable lowercase id using letters, numbers, dots, underscores, or dashes. The id comes from the filename |
 | `name` | Human-readable name shown in the UI |
 | `description` | Optional description of what the task does |
 | `type` | `prompt`, `magi`, or `shell` |
 | `timeout` | Step wall-clock limit in seconds. `0` means no limit. Values clamp to `0`-`3600` |
-| `config` | Task-specific prompt or shell command fields |
+| `output` | Optional prompt/MAGI output type: `text` or `json` |
+| `cwd` | Optional shell working directory |
+| body | Prompt/MAGI text or shell command text |
 
-Prompt and MAGI tasks use:
+Prompt and MAGI tasks put the full prompt in the Markdown body:
 
-```json
-{
-  "prompt": "Prompt text with {{step.output}} references.",
-  "outputType": "text"
-}
+```markdown
+---
+name: "Summarize Article"
+type: "magi"
+timeout: 600
+output: "text"
+---
+Prompt text with {{step.output}} references.
 ```
 
-Shell tasks use:
+Shell tasks put the command in the Markdown body:
 
-```json
-{
-  "command": "node scripts/example.mjs",
-  "cwd": "@/"
-}
+```markdown
+---
+name: "Run Example Script"
+type: "shell"
+timeout: 300
+cwd: "@/"
+---
+node scripts/example.mjs
 ```
 
 ## Pipeline Definition

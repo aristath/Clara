@@ -13,6 +13,7 @@ import {
 	savePipeline,
 	saveTask,
 } from './task-pipelines'
+import { writeTaskMarkdownFile } from './task-markdown'
 import type { PipelineDefinition, TaskDefinition } from '$lib/types/task-pipeline'
 
 const tempDirs: string[] = []
@@ -22,9 +23,11 @@ function coreFixture() {
 	tempDirs.push(root)
 	const coreTaskDir = join(root, 'tasks')
 	const corePipelineDir = join(root, 'pipelines')
+	const userTaskDir = join(root, 'user-tasks')
 	mkdirSync(coreTaskDir)
 	mkdirSync(corePipelineDir)
-	return { coreTaskDir, corePipelineDir }
+	mkdirSync(userTaskDir)
+	return { coreTaskDir, corePipelineDir, userTaskDir }
 }
 
 function writeJson(file: string, value: unknown) {
@@ -69,7 +72,8 @@ describe('task and pipeline definition storage guards', () => {
 
 	it('rejects enabled pipelines with dependency cycles', () => {
 		const handle = createAppDb(':memory:')
-		saveTask(promptTask(), handle)
+		const options = coreFixture()
+		saveTask(promptTask(), handle, options)
 
 		expect(() => savePipeline(pipeline({
 			enabled: true,
@@ -77,21 +81,23 @@ describe('task and pipeline definition storage guards', () => {
 				{ id: 'one', task: 'research-query', dependsOn: ['two'] },
 				{ id: 'two', task: 'research-query', dependsOn: ['one'] },
 			],
-		}), handle)).toThrow(/cycle/)
+		}), handle, options)).toThrow(/cycle/)
 	})
 
 	it('blocks deleting a task while any pipeline references it', () => {
 		const handle = createAppDb(':memory:')
-		saveTask(promptTask(), handle)
-		savePipeline(pipeline(), handle)
+		const options = coreFixture()
+		saveTask(promptTask(), handle, options)
+		savePipeline(pipeline(), handle, options)
 
-		expect(() => deleteTask('research-query', handle)).toThrow(/used by pipeline/)
-		expect(handle.getTaskDefinition('research-query')).not.toBeNull()
+		expect(() => deleteTask('research-query', handle, options)).toThrow(/used by pipeline/)
+		expect(getTask('research-query', handle, options)).not.toBeNull()
 	})
 
 	it('blocks deleting a task referenced inside pipeline control flow', () => {
 		const handle = createAppDb(':memory:')
-		saveTask(promptTask(), handle)
+		const options = coreFixture()
+		saveTask(promptTask(), handle, options)
 		savePipeline(pipeline({
 			steps: [
 				{
@@ -102,15 +108,15 @@ describe('task and pipeline definition storage guards', () => {
 					no: [],
 				},
 			],
-		}), handle)
+		}), handle, options)
 
-		expect(() => deleteTask('research-query', handle)).toThrow(/used by pipeline/)
+		expect(() => deleteTask('research-query', handle, options)).toThrow(/used by pipeline/)
 	})
 
-	it('loads core task and pipeline JSON alongside user definitions', () => {
+	it('loads core task Markdown and pipeline JSON alongside user definitions', () => {
 		const handle = createAppDb(':memory:')
 		const options = coreFixture()
-		writeJson(join(options.coreTaskDir, 'core-task.json'), {
+		writeTaskMarkdownFile(options.coreTaskDir, {
 			id: 'core-task',
 			name: 'Core task',
 			type: 'prompt',
@@ -144,7 +150,7 @@ describe('task and pipeline definition storage guards', () => {
 	it('keeps core task and pipeline definitions read-only from SQLite APIs', () => {
 		const handle = createAppDb(':memory:')
 		const options = coreFixture()
-		writeJson(join(options.coreTaskDir, 'core-task.json'), {
+		writeTaskMarkdownFile(options.coreTaskDir, {
 			id: 'core-task',
 			name: 'Core task',
 			type: 'prompt',

@@ -86,7 +86,7 @@ The active user's file wins last. `mcpServers` arrays merge by `name`; other arr
       scratchpad/
 ```
 
-`app.sqlite` is shared across the device for task, pipeline, scheduler, and queue state. User-private data stays under each profile.
+`app.sqlite` is shared across the device for pipeline, scheduler, and queue state. User-private data stays under each profile.
 
 ## Core And User Definitions
 
@@ -99,6 +99,6 @@ data/tasks/
 data/pipelines/
 ```
 
-User agents and skills use overlay files under `~/.assistant/users/<user-id>/agents` and `skills`. User tasks and pipelines are stored in `app.sqlite`.
+User agents and skills use overlay files under `~/.assistant/users/<user-id>/agents` and `skills`. User tasks are Markdown files in `~/.assistant/tasks`. User pipelines are stored in `app.sqlite`.
 
 Core task and pipeline definitions are read-only in the UI. Edit them in the repo so assistant-owned behavior remains version-controlled.

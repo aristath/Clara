@@ -4,9 +4,9 @@ import { ASSISTANT_DIR, userDataDir } from "./user-context"
 
 /**
  * The user's data root. By default `~/.assistant` — which is also where
- * the overlay system writes user-customised agents, skills, tasks, and pipelines.
- * These definitions refer to paths under it via the `@/` prefix, expanded by
- * the helpers in this module before tool execution.
+ * shared app files and profile overlays live. Definitions refer to paths under
+ * it via the `@/` prefix, expanded by the helpers in this module before tool
+ * execution.
  */
 export const WORKSPACE_DIR = ASSISTANT_DIR
 
