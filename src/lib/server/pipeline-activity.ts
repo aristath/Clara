@@ -36,6 +36,13 @@ export function emitPipelineExecutionActivity(
 			stepId: event.id,
 			label: event.label,
 		})
+	} else if (event.type === "node:waiting") {
+		emitPipelineActivity(runId, pipeline, "pipeline.step.waiting", {
+			...source,
+			stepId: event.id,
+			label: event.label,
+			reason: event.reason,
+		})
 	} else if (event.type === "node:token") {
 		emitPipelineActivity(runId, pipeline, "pipeline.step.token", {
 			...source,

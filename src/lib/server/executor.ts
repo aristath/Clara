@@ -10,7 +10,7 @@ import { expandPath, expandPaths, expandSettings, WORKSPACE_DIR } from "./worksp
 import { resolveAgent } from "./agents"
 import { substitute } from "./substitute"
 import { extractJsonBlock } from "./extract-json"
-import { beginAgentWorkWhenIdle } from "./agent-busy"
+import { beginAgentWorkWhenIdle, isAgentBusy } from "./agent-busy"
 import { jsonrepair } from "jsonrepair"
 import { runModeInstruction, type RunMode } from "$lib/run-mode"
 import type { RunLogger, StepLogFn } from "./run-log"
@@ -18,6 +18,7 @@ import type OpenAI from "openai"
 
 export type ExecutionEvent =
 	| { type: "node:start";    id: string; label: string }
+	| { type: "node:waiting";  id: string; label: string; reason: string }
 	| { type: "node:token";    id: string; text: string }
 	| { type: "node:complete"; id: string; label: string; output: string }
 	| { type: "node:skip";     id: string; label: string }
@@ -244,6 +245,7 @@ class StepTimeoutError extends Error {
 function createStepControl(step: ExecutionStep, parentSignal?: AbortSignal): {
 	signal?: AbortSignal
 	wait<T>(promise: Promise<T>): Promise<T>
+	suspend<T>(promise: Promise<T>): Promise<T>
 	clear(): void
 } {
 	const seconds = Math.max(0, Math.min(MAX_STEP_TIMEOUT_SECONDS, Math.floor(step.timeout ?? 0)))
@@ -251,6 +253,7 @@ function createStepControl(step: ExecutionStep, parentSignal?: AbortSignal): {
 		return {
 			signal: parentSignal,
 			wait: (promise) => promise,
+			suspend: (promise) => promise,
 			clear: () => {},
 		}
 	}
@@ -261,20 +264,55 @@ function createStepControl(step: ExecutionStep, parentSignal?: AbortSignal): {
 	else parentSignal?.addEventListener("abort", abortFromParent, { once: true })
 
 	let timeout: ReturnType<typeof setTimeout> | undefined
+	let timeoutStartedAt: number | null = null
+	let remainingMs = seconds * 1000
+	let timedOut = false
+	let rejectTimeout: ((err: Error) => void) | null = null
 	const timeoutPromise = new Promise<never>((_, reject) => {
-		timeout = setTimeout(() => {
-			const err = new StepTimeoutError(seconds)
-			controller.abort(err)
-			reject(err)
-		}, seconds * 1000)
+		rejectTimeout = reject
 	})
 	timeoutPromise.catch(() => {})
 
+	const pauseTimeout = () => {
+		if (!timeout) return
+		clearTimeout(timeout)
+		timeout = undefined
+		if (timeoutStartedAt !== null) {
+			remainingMs -= Date.now() - timeoutStartedAt
+			timeoutStartedAt = null
+		}
+	}
+
+	const triggerTimeout = () => {
+		if (timedOut) return
+		timedOut = true
+		const err = new StepTimeoutError(seconds)
+		controller.abort(err)
+		rejectTimeout?.(err)
+	}
+
+	const startTimeout = () => {
+		if (timeout || timedOut || controller.signal.aborted) return
+		if (remainingMs <= 0) {
+			triggerTimeout()
+			return
+		}
+		timeoutStartedAt = Date.now()
+		timeout = setTimeout(triggerTimeout, remainingMs)
+	}
+
 	return {
 		signal: controller.signal,
-		wait: (promise) => Promise.race([promise, timeoutPromise]),
+		wait: (promise) => {
+			startTimeout()
+			return Promise.race([promise, timeoutPromise])
+		},
+		suspend: (promise) => {
+			pauseTimeout()
+			return promise
+		},
 		clear: () => {
-			if (timeout) clearTimeout(timeout)
+			pauseTimeout()
 			parentSignal?.removeEventListener("abort", abortFromParent)
 		},
 	}
@@ -523,7 +561,7 @@ async function* executeSteps(
 
 		const acquireAgentWork = async () => {
 			if (agentWorkOwned || agentWorkDepth > 0) return () => {}
-			const release = await stepControl.wait(beginAgentWorkWhenIdle("pipeline", agentWorkId(step, loopPath), { signal: stepSignal }))
+			const release = await stepControl.suspend(beginAgentWorkWhenIdle("pipeline", agentWorkId(step, loopPath), { signal: stepSignal }))
 			agentWorkDepth++
 			let released = false
 			return () => {
@@ -537,6 +575,10 @@ async function* executeSteps(
 		const consumeAgentTokens = async function* (
 			create: () => AsyncGenerator<ExecutionEvent, string>,
 		): AsyncGenerator<ExecutionEvent, string> {
+			if (!agentWorkOwned && agentWorkDepth <= 0 && isAgentBusy()) {
+				yield { type: "node:waiting", id: step.id, label: step.label, reason: "agent_idle" }
+				stepLog?.({ eventType: "agent_wait", stepId: step.id, stepLabel: step.label, loopPath, content: "Waiting for agent idle before LLM work." })
+			}
 			const releaseAgentWork = await acquireAgentWork()
 			try {
 				const gen = create()

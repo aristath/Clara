@@ -254,6 +254,9 @@
 				runLog = [...runLog, `> ${event.label}`]
 				liveOutput = ""
 				break
+			case "node:waiting":
+				runLog = [...runLog, `... ${event.label}: waiting for agent idle`]
+				break
 			case "node:token":
 				liveOutput += event.text
 				if (liveEl) liveEl.scrollTop = liveEl.scrollHeight

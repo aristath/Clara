@@ -129,7 +129,7 @@
 			</div>
 			<div>
 				<span class="label">Scheduler</span>
-				<strong class:bad={!scheduler?.runtime?.idle}>{scheduler?.runtime?.idle ? "idle" : "busy"}</strong>
+				<strong class:bad={scheduler?.agent?.busy}>{scheduler?.agent?.busy ? "busy" : "idle"}</strong>
 				<small>{scheduler?.summary?.enabledTasks ?? 0}/{scheduler?.summary?.tasks ?? 0} tasks · {scheduler?.summary?.activeWork ?? 0} active</small>
 			</div>
 			<div>

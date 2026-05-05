@@ -73,6 +73,7 @@ Failed stale-after runs use exponential backoff capped at one hour.
 - Any chat message written in the last 10 minutes keeps the agent busy, across all local user profiles.
 - Shell tasks do not mark the agent busy and can run immediately.
 - Prompt, MAGI, condition, and until-condition evaluations wait for the agent to become idle before calling the LLM.
+- Step timeouts pause while a step is waiting for agent idle and resume once the LLM work starts.
 - When active LLM work finishes, it wakes the scheduler so eligible work can continue promptly.
 
 ## Enqueue API

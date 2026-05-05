@@ -101,6 +101,7 @@ Manual run events are `text/event-stream` frames:
 
 ```text
 data: {"type":"node:start","id":"research","label":"Research"}
+data: {"type":"node:waiting","id":"research","label":"Research","reason":"agent_idle"}
 data: {"type":"node:token","id":"research","text":"Researching..."}
 data: {"type":"node:complete","id":"research","label":"Research","output":"..."}
 data: {"type":"node:error","id":"research","label":"Research","error":"..."}
