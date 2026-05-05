@@ -25,13 +25,12 @@ Shared configuration lives under `~/.assistant/shared/`; profile data lives unde
       openmemory.sqlite
 ```
 
-`app.sqlite` is shared by the whole device. It is intended for app-level coordination such as workflow scheduling, global queues, and settings that need awareness of the single local GPU/LLM runtime. User-private chat history, run history, memory, and scratchpad data remain under `~/.assistant/users/<user-id>/`.
+`app.sqlite` is shared by the whole device. It is intended for app-level coordination such as task and pipeline scheduling, global queues, and settings that need awareness of the single local GPU/LLM runtime. User-private chat history, run history, memory, and scratchpad data remain under `~/.assistant/users/<user-id>/`.
 
 Effective settings are deep-merged in this order:
 
 ```text
 repo settings.json
-~/.assistant/settings.json              # legacy compatibility only
 ~/.assistant/shared/settings.json
 ~/.assistant/users/<active-user>/settings.json
 ```
@@ -57,10 +56,4 @@ To pair a new Telegram sender, set `pairingCode` in `shared/telegram.json` and s
 
 ```text
 /pair user-2 YOUR_PAIRING_CODE
-```
-
-The migration helper moves the old single-user data into a primary profile:
-
-```bash
-node scripts/migrate-user-profiles.mjs --primary user-1 --user user-2
 ```

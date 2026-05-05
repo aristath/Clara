@@ -1,42 +1,33 @@
-# sv
+# Assistant
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+A local-first SvelteKit assistant for chat, tool use, scheduled pipelines, and profile-local memory. It is designed for a single device running a shared local LLM/GPU runtime, with per-user chat data and device-wide scheduling state.
 
-## Creating a project
-
-If you're seeing this, you've probably already done this step. Congrats!
+## Development
 
 ```sh
-# create a new project
-npx sv create my-app
-```
-
-To recreate this project with the same configuration:
-
-```sh
-# recreate this project
-npx sv@0.15.1 create --template minimal --types ts --no-install app
-```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
-```sh
+npm install
 npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
 ```
 
-## Building
+Open the dev server printed by Vite, usually `http://localhost:5173`.
 
-To create a production version of your app:
+## Validation
 
 ```sh
+npm run check
+npm run check:strict
+npm test
 npm run build
+python3 -m unittest hardware/unicorn_status_daemon_test.py
 ```
 
-You can preview the production build with `npm run preview`.
+`check:strict` runs TypeScript with unused local and unused parameter checks before `svelte-check`.
 
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+## Runtime Shape
+
+- Chat runs through `src/routes/api/chat/+server.ts`, with execution state in `src/lib/server/chat-runner.ts`.
+- Reusable tasks and chained pipelines are stored as core JSON in `data/tasks` and `data/pipelines`; user-defined definitions live in `~/.assistant/app.sqlite`.
+- Scheduler state and queued pipeline work also live in `~/.assistant/app.sqlite`, because the device has one shared LLM/GPU execution budget.
+- User-private chat history, assets, identity, scratchpad files, and settings live under `~/.assistant/users/<user-id>/`.
+
+Start with [docs/README.md](docs/README.md) for the full map.

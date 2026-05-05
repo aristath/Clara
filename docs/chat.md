@@ -208,7 +208,7 @@ Messages are stored in SQLite with:
 - `id`: auto-incrementing integer
 - `session_id`: UUID referencing the session
 - `role`: `"user"` or `"assistant"`
-- `content`: serialized multipart JSON; legacy plain text rows are still read as text-only messages
+- `content`: serialized multipart JSON; malformed stored rows are preserved as text-only messages
 - `created_at`: unix timestamp (`Date.now()`)
 
 Images and other binary assets are stored separately under `~/.assistant/assets` and tracked in the `assets` table.
@@ -227,7 +227,7 @@ The backfill script embeds both active and archived sessions. It truncates each 
 
 Chat messages can also be reviewed later for durable OpenMemory candidates. The review cursor is stored in `chat_memory_reviews`, per profile and per session, so each processed window is only reviewed once.
 
-The `chat-memory-review` workflow is scheduled for every three hours but ships disabled by default. When enabled, it:
+The `chat-memory-review` pipeline is scheduled for every three hours but ships disabled by default. When enabled, it:
 
 1. Calls `list_chat_memory_review_candidates` for a small batch of old chat windows.
 2. Extracts self-contained durable memory candidates from each window.
