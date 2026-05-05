@@ -37,15 +37,11 @@ interface StepState {
 
 /**
  * Writes per-step log files under <LOG_DIR>/<runId>/<stepKey>/NNN.log where
- * `stepKey` mirrors the workflow tree position (e.g. `research-securities[0]/
+ * `stepKey` mirrors the pipeline tree position (e.g. `research-securities[0]/
  * find-articles`). The runDir and any step subdirs are created lazily on
- * first write — if no step has retrospection enabled, no files are produced.
- *
- * Logs only get written when the executor actually calls `log()` for that
- * step. Gating is the caller's responsibility (the executor wraps logFn into
- * a no-op when `step.retrospective` is falsy).
+ * first write.
  */
-export function startRunLog(workflowId: string, workflowName: string): RunLogger {
+export function startRunLog(pipelineId: string, pipelineName: string): RunLogger {
 	const runId = randomUUID()
 	const runDir = join(LOG_DIR, runId)
 	const started = Date.now()
@@ -70,8 +66,8 @@ export function startRunLog(workflowId: string, workflowName: string): RunLogger
 			JSON.stringify(
 				{
 					runId,
-					workflowId,
-					workflowName,
+					pipelineId,
+					pipelineName,
 					startedAt: new Date(started).toISOString(),
 					...extras,
 				},
@@ -153,9 +149,7 @@ export function startRunLog(workflowId: string, workflowName: string): RunLogger
 	}
 
 	async function finish(status: "done" | "error" | "cancelled") {
-		// Only persist meta if anything was logged — otherwise the run leaves
-		// no trace, which is the deliberate behaviour for runs with no
-		// retrospect-enabled steps.
+		// Only persist meta if anything was logged.
 		if (!runDirCreated) return
 		await flush()
 		writeMetaIfNeeded({ status, finishedAt: new Date().toISOString() })

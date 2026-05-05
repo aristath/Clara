@@ -123,9 +123,9 @@
 				<small>{data.mcp?.connected?.map((server: any) => `${server.name}:${server.tools}`).join(" · ") || data.mcp?.error}</small>
 			</div>
 			<div>
-				<span class="label">Workflows</span>
-				<strong class:bad={!data.workflows?.ok}>{data.workflows?.ok ? data.workflows.count : "error"}</strong>
-				<small>{data.settings.postRunHook?.workflowId ?? "no post-run hook"}</small>
+				<span class="label">Pipelines</span>
+				<strong class:bad={!data.pipelines?.ok}>{data.pipelines?.ok ? data.pipelines.count : "error"}</strong>
+				<small>{data.settings.postRunHook?.pipelineId ?? "no post-run hook"}</small>
 			</div>
 			<div>
 				<span class="label">Scheduler</span>
@@ -153,8 +153,8 @@
 			</div>
 			<div>
 				<span class="label">Memory Review</span>
-				<strong class:bad={!data.memory?.reviewWorkflow?.enabled}>{data.memory?.reviewWorkflow?.enabled ? "scheduled" : "disabled"}</strong>
-				<small>{data.memory?.reviewWorkflow?.schedule ?? "no workflow"}</small>
+				<strong class:bad={!data.memory?.reviewPipeline?.enabled}>{data.memory?.reviewPipeline?.enabled ? "scheduled" : "disabled"}</strong>
+				<small>{data.memory?.reviewPipeline?.schedule ?? "no pipeline"}</small>
 			</div>
 			<div>
 				<span class="label">Disk</span>
@@ -177,7 +177,7 @@
 					{#each (scheduler.tasks ?? []).slice(0, 10) as task}
 						<div class="scheduler-row">
 							<div>
-								<strong class:bad={!task.enabled || task.state?.status === "disabled"}>{task.workflowId}</strong>
+								<strong class:bad={!task.enabled || task.state?.status === "disabled"}>{task.pipelineId}</strong>
 								<small>{task.id}</small>
 							</div>
 							<div>
@@ -207,7 +207,7 @@
 						{#each scheduler.queue.slice(0, 8) as item}
 							<div class="scheduler-row">
 								<div>
-									<strong>{item.title ?? item.workflowId}</strong>
+									<strong>{item.title ?? item.pipelineId}</strong>
 									<small>{item.id}</small>
 								</div>
 								<div>

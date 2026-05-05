@@ -6,13 +6,13 @@ describe('readSchedulerSnapshot', () => {
 	it('combines scheduler tasks, state, queue, and timing hints', () => {
 		const handle = createAppDb(':memory:')
 		handle.upsertScheduledTask({
-			id: 'workflow:demo:stale',
-			workflowId: 'demo',
+			id: 'pipeline:demo:stale',
+			pipelineId: 'demo',
 			runAsUserId: 'ari',
 			trigger: { type: 'stale_after', seconds: 3600 },
 			policy: { runWhen: 'idle', priority: 4 },
 		}, 1000)
-		handle.updateScheduledTaskState('workflow:demo:stale', {
+		handle.updateScheduledTaskState('pipeline:demo:stale', {
 			status: 'queued',
 			nextEligibleAt: 5000,
 			consecutiveFailures: 1,
@@ -20,8 +20,8 @@ describe('readSchedulerSnapshot', () => {
 		}, 2000)
 		handle.enqueueWorkItem({
 			id: 'work-1',
-			taskId: 'workflow:demo:stale',
-			workflowId: 'demo',
+			taskId: 'pipeline:demo:stale',
+			pipelineId: 'demo',
 			runAsUserId: 'ari',
 			priority: 4,
 			eligibleAt: 2500,
@@ -32,7 +32,7 @@ describe('readSchedulerSnapshot', () => {
 		expect(snapshot.scheduler).toMatchObject({
 			started: false,
 			pumping: false,
-			runningWorkflowIds: [],
+			runningPipelineIds: [],
 		})
 		expect(snapshot.summary).toMatchObject({
 			tasks: 1,
@@ -43,8 +43,8 @@ describe('readSchedulerSnapshot', () => {
 			disabledTasks: 0,
 		})
 		expect(snapshot.tasks[0]).toMatchObject({
-			id: 'workflow:demo:stale',
-			workflowId: 'demo',
+			id: 'pipeline:demo:stale',
+			pipelineId: 'demo',
 			nextEligibleInMs: 2000,
 			state: {
 				status: 'queued',

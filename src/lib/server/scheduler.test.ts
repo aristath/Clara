@@ -11,11 +11,6 @@ vi.mock('./app-db', () => ({
 	getAppHandle: () => appHandle,
 }))
 
-vi.mock('./workflows', () => ({
-	listWorkflows: vi.fn(async () => []),
-	getWorkflow: vi.fn(async () => null),
-}))
-
 vi.mock('./task-pipelines', () => ({
 	listPipelines: vi.fn(() => []),
 	getPipeline: vi.fn(() => null),
@@ -23,15 +18,11 @@ vi.mock('./task-pipelines', () => ({
 }))
 
 vi.mock('./pipeline-executor', () => ({
-	pipelineToWorkflow: vi.fn(),
+	executePipeline: vi.fn(async function* () {}),
 }))
 
 vi.mock('./settings', () => ({
 	loadSettings: vi.fn(async () => ({ defaultModel: 'test-model' })),
-}))
-
-vi.mock('./executor', () => ({
-	executeWorkflow: vi.fn(async function* () {}),
 }))
 
 vi.mock('./run-log', () => ({
@@ -49,11 +40,11 @@ vi.mock('./post-run-hook', () => ({
 	fireHook: vi.fn(),
 }))
 
-const { ensureWorkflowSchedulerStarted, readSchedulerRuntimeState } = await import('./scheduler')
+const { ensureSchedulerStarted, readSchedulerRuntimeState } = await import('./scheduler')
 
-describe('workflow scheduler', () => {
+describe('pipeline scheduler', () => {
 	it('does not leave a completed empty pump marked as active', async () => {
-		await ensureWorkflowSchedulerStarted()
+		await ensureSchedulerStarted()
 		await Promise.resolve()
 
 		expect(appHandle.claimNextWorkItem).toHaveBeenCalled()
@@ -61,7 +52,7 @@ describe('workflow scheduler', () => {
 			started: true,
 			pumping: false,
 			pumpingStartedAt: null,
-			runningWorkflowIds: [],
+			runningPipelineIds: [],
 		})
 	})
 })

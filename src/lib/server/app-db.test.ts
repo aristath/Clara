@@ -54,7 +54,7 @@ describe('createAppDb', () => {
 
 		handle.upsertScheduledTask({
 			id: 'daily-universe',
-			workflowId: 'fetch-universe',
+			pipelineId: 'fetch-universe',
 			runAsUserId: 'ari',
 			trigger: { type: 'cron', cron: '0 9 * * *' },
 			policy: { runWhen: 'idle', timeoutSeconds: 900 },
@@ -62,7 +62,7 @@ describe('createAppDb', () => {
 
 		expect(handle.getScheduledTask('daily-universe')).toMatchObject({
 			id: 'daily-universe',
-			workflowId: 'fetch-universe',
+			pipelineId: 'fetch-universe',
 			runAsUserId: 'ari',
 			trigger: { type: 'cron', cron: '0 9 * * *' },
 			policy: { runWhen: 'idle', timeoutSeconds: 900 },
@@ -79,7 +79,7 @@ describe('createAppDb', () => {
 
 		handle.upsertScheduledTask({
 			id: 'daily-universe',
-			workflowId: 'fetch-universe-v2',
+			pipelineId: 'fetch-universe-v2',
 			runAsUserId: 'ari',
 			trigger: { type: 'stale_after', seconds: 43200 },
 			policy: { runWhen: 'idle' },
@@ -87,7 +87,7 @@ describe('createAppDb', () => {
 		}, 2000)
 
 		expect(handle.getScheduledTask('daily-universe')).toMatchObject({
-			workflowId: 'fetch-universe-v2',
+			pipelineId: 'fetch-universe-v2',
 			trigger: { type: 'stale_after', seconds: 43200 },
 			enabled: false,
 			createdAt: 1000,
@@ -109,7 +109,7 @@ describe('createAppDb', () => {
 		const handle = createAppDb(':memory:')
 		handle.upsertScheduledTask({
 			id: 'articles',
-			workflowId: 'fetch-articles',
+			pipelineId: 'fetch-articles',
 			runAsUserId: 'ari',
 			trigger: { type: 'stale_after', seconds: 43200 },
 			policy: { runWhen: 'idle' },
@@ -143,7 +143,7 @@ describe('createAppDb', () => {
 		const handle = createAppDb(':memory:')
 		handle.upsertScheduledTask({
 			id: 'task',
-			workflowId: 'wf',
+			pipelineId: 'wf',
 			runAsUserId: 'ari',
 			trigger: { type: 'manual' },
 			policy: { runWhen: 'idle' },
@@ -152,7 +152,7 @@ describe('createAppDb', () => {
 		handle.enqueueWorkItem({
 			id: 'future',
 			taskId: 'task',
-			workflowId: 'wf',
+			pipelineId: 'wf',
 			runAsUserId: 'ari',
 			title: 'Future work',
 			inputs: { symbol: 'AIR.EU' },
@@ -160,8 +160,8 @@ describe('createAppDb', () => {
 			priority: 100,
 			eligibleAt: 9000,
 		}, 1000)
-		handle.enqueueWorkItem({ id: 'old-low', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', priority: 1 }, 1100)
-		handle.enqueueWorkItem({ id: 'new-high', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', priority: 5 }, 1200)
+		handle.enqueueWorkItem({ id: 'old-low', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari', priority: 1 }, 1100)
+		handle.enqueueWorkItem({ id: 'new-high', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari', priority: 5 }, 1200)
 
 		expect(handle.getActiveWorkItemForTask('task')).toMatchObject({
 			id: 'future',
@@ -187,20 +187,20 @@ describe('createAppDb', () => {
 		const handle = createAppDb(':memory:')
 		handle.upsertScheduledTask({
 			id: 'task',
-			workflowId: 'wf',
+			pipelineId: 'wf',
 			runAsUserId: 'ari',
-			trigger: { type: 'queued_workflow' },
+			trigger: { type: 'queued_pipeline' },
 			policy: { runWhen: 'idle' },
 		}, 1000)
 
-		const first = handle.enqueueWorkItem({ id: 'first', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1000)
-		const duplicate = handle.enqueueWorkItem({ id: 'second', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1001)
+		const first = handle.enqueueWorkItem({ id: 'first', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1000)
+		const duplicate = handle.enqueueWorkItem({ id: 'second', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1001)
 		expect(duplicate.id).toBe(first.id)
 		expect(handle.listWorkItems()).toHaveLength(1)
 
 		handle.claimNextWorkItem(1100)
 		handle.finishWorkItem('first', 'done', null, 1200)
-		const next = handle.enqueueWorkItem({ id: 'second', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1300)
+		const next = handle.enqueueWorkItem({ id: 'second', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1300)
 		expect(next.id).toBe('second')
 		expect(handle.listWorkItems()).toHaveLength(2)
 	})
@@ -209,12 +209,12 @@ describe('createAppDb', () => {
 		const handle = createAppDb(':memory:')
 		handle.upsertScheduledTask({
 			id: 'task',
-			workflowId: 'wf',
+			pipelineId: 'wf',
 			runAsUserId: 'ari',
 			trigger: { type: 'manual' },
 			policy: { runWhen: 'idle' },
 		}, 1000)
-		handle.enqueueWorkItem({ id: 'work', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari' }, 1000)
+		handle.enqueueWorkItem({ id: 'work', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari' }, 1000)
 		handle.claimNextWorkItem(1100)
 
 		expect(handle.markWorkItemRunning('work', 1200)).toMatchObject({
@@ -236,13 +236,13 @@ describe('createAppDb', () => {
 		const handle = createAppDb(':memory:')
 		handle.upsertScheduledTask({
 			id: 'task',
-			workflowId: 'wf',
+			pipelineId: 'wf',
 			runAsUserId: 'ari',
 			trigger: { type: 'manual' },
 			policy: { runWhen: 'idle' },
 		}, 1000)
-		handle.enqueueWorkItem({ id: 'claimed', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari' }, 1000)
-		handle.enqueueWorkItem({ id: 'queued', taskId: 'task', workflowId: 'wf', runAsUserId: 'ari' }, 1001)
+		handle.enqueueWorkItem({ id: 'claimed', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari' }, 1000)
+		handle.enqueueWorkItem({ id: 'queued', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari' }, 1001)
 		handle.claimNextWorkItem(1100)
 
 		expect(handle.listRunningWorkItems()).toMatchObject([

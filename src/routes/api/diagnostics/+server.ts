@@ -4,7 +4,7 @@ import { json } from "@sveltejs/kit"
 import { checkLLMHealth } from "$lib/server/llm"
 import { loadSettings } from "$lib/server/settings"
 import { expandSettings } from "$lib/server/workspace"
-import { listWorkflows } from "$lib/server/workflows"
+import { listPipelines } from "$lib/server/task-pipelines"
 import { getOrCreatePool } from "$lib/server/mcp-pool"
 import { modelCapabilitiesFor, recommendedModels } from "$lib/model-capabilities"
 import { getSessionsHandle } from "$lib/server/db"
@@ -13,16 +13,16 @@ const execFileAsync = promisify(execFile)
 
 export async function GET() {
 	const settings = expandSettings(await loadSettings())
-	const [health, workflows, disk, mcpResult] = await Promise.allSettled([
+	const [health, pipelines, disk, mcpResult] = await Promise.allSettled([
 		checkLLMHealth(settings.llmBaseUrl, settings.llmApiKey),
-		listWorkflows(),
+		Promise.resolve(listPipelines()),
 		readDisk(),
 		getOrCreatePool(settings.mcpServers ?? []),
 	])
 	const llm = health.status === "fulfilled" ? health.value : { ok: false, models: [], error: health.reason?.message ?? String(health.reason) }
 	const model = settings.defaultModel
-	const workflowList = workflows.status === "fulfilled" ? workflows.value : []
-	const chatMemoryWorkflow = workflowList.find((workflow) => workflow.id === "chat-memory-review")
+	const pipelineList = pipelines.status === "fulfilled" ? pipelines.value : []
+	const chatMemoryPipeline = pipelineList.find((pipeline) => pipeline.id === "chat-memory-review")
 	return json({
 		now: Date.now(),
 		uptimeSeconds: Math.round(process.uptime()),
@@ -37,12 +37,12 @@ export async function GET() {
 		llm,
 		defaultModelCapabilities: modelCapabilitiesFor(model),
 		recommendedModels: recommendedModels(llm.models),
-		workflows: workflows.status === "fulfilled" ? { ok: true, count: workflowList.length } : { ok: false, error: workflows.reason?.message ?? String(workflows.reason) },
+		pipelines: pipelines.status === "fulfilled" ? { ok: true, count: pipelineList.length } : { ok: false, error: pipelines.reason?.message ?? String(pipelines.reason) },
 		memory: {
 			context: settings.memoryContext ?? { enabled: true, limit: 5, minScore: 0.35, maxChars: 1600, timeoutMs: 1800 },
 			chatEmbeddings: readChatEmbeddingStats(),
-			reviewWorkflow: chatMemoryWorkflow
-				? { id: chatMemoryWorkflow.id, enabled: chatMemoryWorkflow.enabled, schedule: chatMemoryWorkflow.schedule }
+			reviewPipeline: chatMemoryPipeline
+				? { id: chatMemoryPipeline.id, enabled: chatMemoryPipeline.enabled, schedule: chatMemoryPipeline.schedule }
 				: null,
 		},
 		mcp: mcpResult.status === "fulfilled"

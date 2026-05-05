@@ -1,7 +1,7 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
 import { deletePipeline, getPipeline, savePipeline } from "$lib/server/task-pipelines"
 import { validatePipelineDefinition } from "$lib/server/task-pipeline-validation"
-import { ensureWorkflowSchedulerStarted, syncWorkflowScheduler } from "$lib/server/scheduler"
+import { ensureSchedulerStarted, syncScheduler } from "$lib/server/scheduler"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -26,7 +26,7 @@ export function GET({ params }: RequestEvent) {
 }
 
 export async function PUT({ params, request }: RequestEvent) {
-	await ensureWorkflowSchedulerStarted()
+	await ensureSchedulerStarted()
 	const id = params.id!
 	const existing = getPipeline(id)
 	if (!existing) error(404, "Pipeline not found")
@@ -34,7 +34,7 @@ export async function PUT({ params, request }: RequestEvent) {
 	try {
 		const updated = validatePipelineDefinition({ ...existing, ...body, id })
 		const saved = savePipeline(updated)
-		await syncWorkflowScheduler()
+		await syncScheduler()
 		return json(saved)
 	} catch (err: unknown) {
 		error(400, err instanceof Error ? err.message : String(err))
@@ -42,12 +42,12 @@ export async function PUT({ params, request }: RequestEvent) {
 }
 
 export async function DELETE({ params }: RequestEvent) {
-	await ensureWorkflowSchedulerStarted()
+	await ensureSchedulerStarted()
 	const id = params.id!
 	if (!getPipeline(id)) error(404, "Pipeline not found")
 	try {
 		deletePipeline(id)
-		await syncWorkflowScheduler()
+		await syncScheduler()
 	} catch (err: unknown) {
 		error(409, err instanceof Error ? err.message : String(err))
 	}

@@ -1,9 +1,7 @@
 <script lang="ts">
-	import { tick } from "svelte"
 	import type { PageData } from "./$types"
 	import SettingsModal from "$lib/components/SettingsModal.svelte"
 	import Chat from "$lib/components/Chat.svelte"
-	import WorkflowBuilder from "$lib/components/WorkflowBuilder.svelte"
 	import RunsPanel from "$lib/components/RunsPanel.svelte"
 	import DiagnosticsPanel from "$lib/components/DiagnosticsPanel.svelte"
 	import ArtifactsPanel from "$lib/components/ArtifactsPanel.svelte"
@@ -14,7 +12,6 @@
 	import BrowserPanel from "$lib/components/BrowserPanel.svelte"
 	import VncPanel from "$lib/components/VncPanel.svelte"
 	import type { Settings } from "$lib/server/settings"
-	import type { Workflow } from "$lib/types/workflow"
 	import type { AgentConfig } from "$lib/server/agents"
 	import type { UserProfile } from "$lib/server/user-context"
 	import { sessionStore } from "$lib/store/session"
@@ -23,18 +20,12 @@
 	let { data }: { data: PageData } = $props()
 
 	let settingsOpen = $state(false)
-	type AppView = 'chat' | 'workflows' | 'tasks' | 'pipelines' | 'browser' | 'vnc' | 'skills' | 'memory' | 'runs' | 'artifacts' | 'diagnostics'
+	type AppView = 'chat' | 'tasks' | 'pipelines' | 'browser' | 'vnc' | 'skills' | 'memory' | 'runs' | 'artifacts' | 'diagnostics'
 	const ACTIVE_VIEW_KEY = 'assistant.activeView'
-	const ACTIVE_WORKFLOW_KEY = 'assistant.activeWorkflowId'
 	let activeView = $state<AppView>(
 		typeof localStorage !== 'undefined'
 			? normalizeView(localStorage.getItem(ACTIVE_VIEW_KEY))
 			: 'chat'
-	)
-	let activeWorkflowId = $state<string | null>(
-		typeof localStorage !== 'undefined'
-			? localStorage.getItem(ACTIVE_WORKFLOW_KEY)
-			: null
 	)
 	let settings: Settings = $state({
 		llmBaseUrl: "",
@@ -52,7 +43,6 @@
 		},
 	})
 	let models = $state<string[]>([])
-	let workflows = $state<Workflow[]>([])
 	let agents = $state<AgentConfig[]>([])
 	let users = $state<UserProfile[]>([])
 	let activeUserId = $state("")
@@ -65,25 +55,22 @@
 	let lastSeen: {
 		settings: typeof data.settings | null
 		models: typeof data.models | null
-		workflows: typeof data.workflows | null
 		agents: typeof data.agents | null
 		users: typeof data.users | null
 		activeUserId: string | null
-	} = { settings: null, models: null, workflows: null, agents: null, users: null, activeUserId: null }
+	} = { settings: null, models: null, agents: null, users: null, activeUserId: null }
 
 	$effect(() => {
 		if (
 			data.settings === lastSeen.settings &&
 			data.models === lastSeen.models &&
-			data.workflows === lastSeen.workflows &&
 			data.agents === lastSeen.agents &&
 			data.users === lastSeen.users &&
 			data.activeUserId === lastSeen.activeUserId
 		) return
-		lastSeen = { settings: data.settings, models: data.models, workflows: data.workflows, agents: data.agents, users: data.users, activeUserId: data.activeUserId }
+		lastSeen = { settings: data.settings, models: data.models, agents: data.agents, users: data.users, activeUserId: data.activeUserId }
 		settings = { ...data.settings }
 		models = [...data.models]
-		workflows = [...data.workflows]
 		agents = [...data.agents]
 		users = [...data.users]
 		activeUserId = data.activeUserId
@@ -99,51 +86,19 @@
 	}
 
 	let magiOpen = $state(false)
-	let creating = $state(false)
 	let creatingSession = $state(false)
 	let showingArchivedSessions = $state(false)
 	let sidebarOpen = $state(false)
-	let workflowListEl: HTMLElement | null = $state(null)
 
 	$effect(() => {
 		if (typeof localStorage !== 'undefined') {
 			localStorage.setItem(ACTIVE_VIEW_KEY, activeView)
-			if (activeWorkflowId) localStorage.setItem(ACTIVE_WORKFLOW_KEY, activeWorkflowId)
-			else localStorage.removeItem(ACTIVE_WORKFLOW_KEY)
 		}
 	})
 
 	$effect(() => {
 		if ($magiStore) magiOpen = true
 	})
-
-	function onWorkflowSave(updated: Workflow) {
-		workflows = workflows.map(w => w.id === updated.id ? updated : w)
-	}
-
-	async function createWorkflow() {
-		creating = true
-		try {
-			const res = await fetch('/api/workflows', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ name: 'New Workflow' }),
-			})
-			if (!res.ok) return
-			const wf: Workflow = await res.json()
-			workflows = [...workflows, wf]
-			await selectWorkflow(wf.id)
-		} finally {
-			creating = false
-		}
-	}
-
-	async function deleteWorkflow(id: string) {
-		const res = await fetch(`/api/workflows/${id}`, { method: 'DELETE' })
-		if (!res.ok) return
-		workflows = workflows.filter(w => w.id !== id)
-		if (activeWorkflowId === id) activeWorkflowId = null
-	}
 
 	async function createSession() {
 		creatingSession = true
@@ -189,17 +144,8 @@
 		showingArchivedSessions = !showingArchivedSessions
 	}
 
-	async function selectWorkflow(id: string) {
-		activeView = 'workflows'
-		activeWorkflowId = id
-		closeSidebar()
-		await tick()
-		const el = workflowListEl?.querySelector(`[data-workflow-id="${CSS.escape(id)}"]`)
-		el?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-	}
-
 	function normalizeView(value: string | null): AppView {
-		return value === 'workflows' || value === 'tasks' || value === 'pipelines' || value === 'browser' || value === 'vnc' || value === 'skills' || value === 'memory' || value === 'runs' || value === 'artifacts' || value === 'diagnostics'
+		return value === 'tasks' || value === 'pipelines' || value === 'browser' || value === 'vnc' || value === 'skills' || value === 'memory' || value === 'runs' || value === 'artifacts' || value === 'diagnostics'
 			? value
 			: 'chat'
 	}
@@ -315,28 +261,6 @@
 					{/if}
 				</div>
 
-			<button class:active={activeView === 'workflows'} onclick={() => setView('workflows')}>
-				<span class="nav-icon">↻</span>
-				<span>Workflows</span>
-			</button>
-			<div class="submenu" aria-label="Workflows">
-				<button class="submenu-action" onclick={createWorkflow} disabled={creating}>
-					<span class="submenu-mark">+</span>
-					<span>{creating ? 'creating…' : 'new workflow'}</span>
-				</button>
-				{#each workflows as wf (wf.id)}
-					<button
-						class="submenu-item"
-						class:active={activeView === 'workflows' && wf.id === activeWorkflowId}
-						onclick={() => selectWorkflow(wf.id)}
-						title={wf.name}
-					>
-						<span class="submenu-name">{wf.name}</span>
-						<span class="submenu-meta">{wf.enabled ? 'enabled' : 'disabled'}{wf.schedule ? ` · ${wf.schedule}` : ''}</span>
-					</button>
-				{/each}
-			</div>
-
 			<button class:active={activeView === 'tasks'} onclick={() => setView('tasks')}>
 				<span class="nav-icon">T</span>
 				<span>Tasks</span>
@@ -440,34 +364,6 @@
 		{#if activeView === 'pipelines'}
 			<section class="view active">
 				<PipelinesPanel />
-			</section>
-		{/if}
-
-		{#if activeView === 'workflows'}
-			<section class="view workflows-view active">
-				<div class="wf-top">
-					<div>
-						<h1>Workflows</h1>
-						<span>{workflows.length} configured</span>
-					</div>
-					<button class="wf-new" onclick={createWorkflow} disabled={creating}>
-						{creating ? '…' : '+ new workflow'}
-					</button>
-				</div>
-				<div class="wf-list" bind:this={workflowListEl}>
-					{#each workflows as wf (wf.id)}
-						<div class="workflow-shell" class:selected={wf.id === activeWorkflowId} data-workflow-id={wf.id}>
-							<WorkflowBuilder
-								workflow={wf}
-								onsave={onWorkflowSave}
-								ondelete={() => deleteWorkflow(wf.id)}
-							/>
-						</div>
-					{/each}
-					{#if workflows.length === 0}
-						<div class="wf-empty">no workflows yet</div>
-					{/if}
-				</div>
 			</section>
 		{/if}
 	</main>
@@ -695,11 +591,6 @@
 	.submenu button:hover {
 		background: #1c1c1c;
 		color: var(--text);
-	}
-
-	.submenu button.active {
-		background: #17251b;
-		color: #dff6df;
 	}
 
 	.submenu .submenu-item.active {
@@ -955,69 +846,6 @@
 	.view.active :global(.artifact-grid) {
 		flex: 1;
 		max-height: none;
-	}
-
-	.workflows-view {
-		background: var(--surface);
-	}
-
-	.wf-top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		padding: 0.75rem;
-		border-bottom: 1px solid #1a4a1a;
-		flex-shrink: 0;
-	}
-
-	.wf-top h1 {
-		font-size: 1rem;
-		font-weight: bold;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-	}
-
-	.wf-top span {
-		color: #1a8a1a;
-		font-size: 0.8rem;
-	}
-
-	.wf-new {
-		background: transparent;
-		border: 1px solid #1a4a1a;
-		color: #33ff33;
-		font-family: monospace;
-		font-size: 1rem;
-		padding: 0.25rem 0.5rem;
-		cursor: pointer;
-	}
-	.wf-new:hover:not(:disabled) { border-color: #33ff33; }
-	.wf-new:disabled { opacity: 0.4; cursor: default; }
-
-	.wf-list {
-		display: flex;
-		flex-direction: column;
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-	}
-
-	.workflow-shell {
-		border-left: 3px solid transparent;
-	}
-
-	.workflow-shell.selected {
-		border-left-color: #78d381;
-		background: #101810;
-	}
-
-	.wf-empty {
-		padding: 2rem;
-		color: #1a4a1a;
-		font-family: monospace;
-		font-size: 1rem;
-		text-align: center;
 	}
 
 	.magi-panel {

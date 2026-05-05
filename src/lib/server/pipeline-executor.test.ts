@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pipelineToWorkflow } from './pipeline-executor'
+import { pipelineToExecutionTarget } from './pipeline-executor'
 import type { PipelineDefinition, TaskDefinition } from '$lib/types/task-pipeline'
 
 const tasks: TaskDefinition[] = [
@@ -30,16 +30,16 @@ function pipeline(overrides: Partial<PipelineDefinition> = {}): PipelineDefiniti
 	}
 }
 
-describe('pipelineToWorkflow', () => {
-	it('converts task references into executable workflow steps', () => {
-		const workflow = pipelineToWorkflow(pipeline({
+describe('pipelineToExecutionTarget', () => {
+	it('converts task references into executable target steps', () => {
+		const target = pipelineToExecutionTarget(pipeline({
 			steps: [
 				{ id: 'hello', task: 'say-hello', inputs: { name: 'Ada' } },
 				{ id: 'shell', task: 'run-command', dependsOn: ['hello'], inputs: { value: '{{hello.output}}' } },
 			],
 		}), tasks)
 
-		expect(workflow.steps).toEqual([
+		expect(target.steps).toEqual([
 			{
 				type: 'prompt',
 				id: 'hello',
@@ -58,18 +58,18 @@ describe('pipelineToWorkflow', () => {
 	})
 
 	it('orders sibling steps by local dependencies', () => {
-		const workflow = pipelineToWorkflow(pipeline({
+		const target = pipelineToExecutionTarget(pipeline({
 			steps: [
 				{ id: 'second', task: 'say-hello', dependsOn: ['first'] },
 				{ id: 'first', task: 'say-hello' },
 			],
 		}), tasks)
 
-		expect(workflow.steps.map((step) => step.id)).toEqual(['first', 'second'])
+		expect(target.steps.map((step) => step.id)).toEqual(['first', 'second'])
 	})
 
 	it('preserves control-flow blocks around task references', () => {
-		const workflow = pipelineToWorkflow(pipeline({
+		const target = pipelineToExecutionTarget(pipeline({
 			steps: [
 				{ id: 'collect', task: 'say-hello' },
 				{
@@ -91,7 +91,7 @@ describe('pipelineToWorkflow', () => {
 			],
 		}), tasks)
 
-		expect(workflow.steps[1]).toMatchObject({
+		expect(target.steps[1]).toMatchObject({
 			type: 'loop',
 			id: 'each',
 			config: { stepId: 'collect', parseAs: 'json-array', concurrency: 1 },
@@ -108,7 +108,7 @@ describe('pipelineToWorkflow', () => {
 	})
 
 	it('throws when a task reference is missing', () => {
-		expect(() => pipelineToWorkflow(pipeline({
+		expect(() => pipelineToExecutionTarget(pipeline({
 			steps: [{ id: 'missing', task: 'nope' }],
 		}), tasks)).toThrow(/missing task/)
 	})

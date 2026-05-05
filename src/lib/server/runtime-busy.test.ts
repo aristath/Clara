@@ -6,19 +6,19 @@ describe('runtime-busy', () => {
 		expect(isRuntimeIdle()).toBe(true)
 
 		const finishChat = beginRuntimeWork('chat', 'c1', 1000)
-		const finishWorkflow = beginRuntimeWork('workflow', 'w1', 2000)
+		const finishPipeline = beginRuntimeWork('pipeline', 'p1', 2000)
 
 		expect(isRuntimeIdle()).toBe(false)
 		expect(listRuntimeWork()).toEqual([
 			{ kind: 'chat', id: 'c1', startedAt: 1000 },
-			{ kind: 'workflow', id: 'w1', startedAt: 2000 },
+			{ kind: 'pipeline', id: 'p1', startedAt: 2000 },
 		])
 
 		finishChat()
 		expect(isRuntimeIdle()).toBe(false)
-		finishWorkflow()
+		finishPipeline()
 		expect(isRuntimeIdle()).toBe(true)
-		finishWorkflow()
+		finishPipeline()
 		expect(isRuntimeIdle()).toBe(true)
 	})
 })

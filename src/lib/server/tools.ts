@@ -199,11 +199,11 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "scratchpad_read",
-				description: "Read a UTF-8 file from this profile's scratchpad. Paths are relative to ~/.assistant/users/<user>/scratchpad; use workflows/<workflow-id>/... for workflow artifacts.",
+				description: "Read a UTF-8 file from this profile's scratchpad. Paths are relative to ~/.assistant/users/<user>/scratchpad; use pipelines/<pipeline-id>/... for pipeline artifacts.",
 				parameters: {
 					type: "object",
 					properties: {
-						path: { type: "string", description: "Relative scratchpad path, such as workflows/my-workflow/articles/pending.jsonl." },
+						path: { type: "string", description: "Relative scratchpad path, such as pipelines/my-pipeline/articles/pending.jsonl." },
 						max_bytes: { type: "number", description: "Maximum bytes to return. Defaults to 200000 and is capped at 5000000." },
 					},
 					required: ["path"],
@@ -575,7 +575,7 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "browser_open",
-				description: "Open a URL in this profile's persistent Chromium browser and return the visible page state. Use for websites that need JavaScript, logins, forms, or browser-only workflows.",
+				description: "Open a URL in this profile's persistent Chromium browser and return the visible page state. Use for websites that need JavaScript, logins, forms, or browser-only tasks.",
 				parameters: {
 					type: "object",
 					properties: {
@@ -864,7 +864,7 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "list_chat_memory_review_candidates",
-				description: "Return bounded, profile-local chat transcript windows that have not yet been reviewed for durable OpenMemory candidates. Intended for scheduled memory-maintenance workflows.",
+				description: "Return bounded, profile-local chat transcript windows that have not yet been reviewed for durable OpenMemory candidates. Intended for scheduled memory-maintenance pipelines.",
 				parameters: {
 					type: "object",
 					properties: {
@@ -1026,63 +1026,65 @@ export interface AgentRunOpts {
 	systemPrompt?: string
 }
 
+export interface PipelineEnqueueOpts {
+	inputs?: Record<string, string>
+	title?: string
+	dedupeKey?: string
+	priority?: number
+}
+
 export interface ToolContext {
 	skills?: Skill[]
 	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
-	workflowRunner?: (nameOrSlug: string, inputs?: Record<string, string>) => Promise<string>
-	workflowEnqueuer?: (nameOrSlug: string, opts?: {
-		inputs?: Record<string, string>
-		title?: string
-		dedupeKey?: string
-		priority?: number
-	}) => Promise<string>
+	pipelineRunner?: (nameOrSlug: string, inputs?: Record<string, string>) => Promise<string>
+	pipelineEnqueuer?: (nameOrSlug: string, opts?: PipelineEnqueueOpts) => Promise<string>
 }
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
 	const result: OpenAI.Chat.ChatCompletionTool[] = tools.map((t) => t.definition)
 
-	if (ctx?.workflowRunner) {
+	if (ctx?.pipelineRunner) {
 		result.push({
 			type: "function",
 			function: {
-				name: "run_workflow",
-				description: "Run a named workflow as a sub-task and return its final output. Use this to delegate structured multi-step work to a predefined workflow.",
+				name: "run_pipeline",
+				description: "Run a named pipeline as a sub-task and return its final output. Use this to delegate structured multi-step work to a predefined pipeline.",
 				parameters: {
 					type: "object",
 					properties: {
-						workflow: {
+						pipeline: {
 							type: "string",
-							description: "Name or slug of the workflow to run.",
+							description: "Name or slug of the pipeline to run.",
 						},
 						inputs: {
 							type: "object",
 							additionalProperties: { type: "string" },
-							description: "Optional key-value pairs to inject as inputs. The workflow can reference them as {{key.output}}.",
+							description: "Optional key-value pairs to inject as inputs. The pipeline can reference them as {{key.output}}.",
 						},
 					},
-					required: ["workflow"],
+					required: ["pipeline"],
 				},
 			},
 		})
 	}
 
-	if (ctx?.workflowEnqueuer) {
+	if (ctx?.pipelineEnqueuer) {
 		result.push({
 			type: "function",
 			function: {
-				name: "enqueue_workflow",
-				description: "Queue a workflow to run later through the device-wide scheduler. Use this to fan out independent workflow jobs without blocking the current workflow.",
+				name: "enqueue_pipeline",
+				description: "Queue a pipeline to run later through the device-wide scheduler. Use this to fan out independent pipeline jobs without blocking the current pipeline.",
 				parameters: {
 					type: "object",
 					properties: {
-						workflow: {
+						pipeline: {
 							type: "string",
-							description: "Name or slug of the workflow to queue.",
+							description: "Name or slug of the pipeline to queue.",
 						},
 						inputs: {
 							type: "object",
 							additionalProperties: { type: "string" },
-							description: "Optional key-value inputs. The queued workflow can reference them as {{key.output}}.",
+							description: "Optional key-value inputs. The queued pipeline can reference them as {{key.output}}.",
 						},
 						title: {
 							type: "string",
@@ -1090,14 +1092,14 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 						},
 						dedupe_key: {
 							type: "string",
-							description: "Optional key used to avoid duplicate queued/claimed/running work, such as workflow-id:AIR.EU.",
+							description: "Optional key used to avoid duplicate queued/claimed/running work, such as pipeline-id:AIR.EU.",
 						},
 						priority: {
 							type: "number",
 							description: "Optional queue priority. Higher priority runs first.",
 						},
 					},
-					required: ["workflow"],
+					required: ["pipeline"],
 				},
 			},
 		})
@@ -1162,19 +1164,19 @@ export async function callBuiltinTool(
 	args: Record<string, unknown>,
 	ctx?: ToolContext
 ): Promise<string | null> {
-	if (name === "run_workflow") {
-		if (!ctx?.workflowRunner) return "run_workflow is not available in this context."
-		const workflow = String(args.workflow ?? "")
+	if (name === "run_pipeline") {
+		if (!ctx?.pipelineRunner) return "run_pipeline is not available in this context."
+		const pipeline = String(args.pipeline ?? "")
 		const rawInputs = args.inputs
 		const inputs = (rawInputs && typeof rawInputs === "object" && !Array.isArray(rawInputs))
 			? Object.fromEntries(Object.entries(rawInputs as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
 			: undefined
-		return ctx.workflowRunner(workflow, inputs)
+		return ctx.pipelineRunner(pipeline, inputs)
 	}
 
-	if (name === "enqueue_workflow") {
-		if (!ctx?.workflowEnqueuer) return "enqueue_workflow is not available in this context."
-		const workflow = String(args.workflow ?? "")
+	if (name === "enqueue_pipeline") {
+		if (!ctx?.pipelineEnqueuer) return "enqueue_pipeline is not available in this context."
+		const pipeline = String(args.pipeline ?? "")
 		const rawInputs = args.inputs
 		const inputs = (rawInputs && typeof rawInputs === "object" && !Array.isArray(rawInputs))
 			? Object.fromEntries(Object.entries(rawInputs as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
@@ -1182,7 +1184,7 @@ export async function callBuiltinTool(
 		const title = args.title ? String(args.title) : undefined
 		const dedupeKey = args.dedupe_key ? String(args.dedupe_key) : undefined
 		const priority = typeof args.priority === "number" && Number.isFinite(args.priority) ? Math.floor(args.priority) : undefined
-		return ctx.workflowEnqueuer(workflow, { inputs, title, dedupeKey, priority })
+		return ctx.pipelineEnqueuer(pipeline, { inputs, title, dedupeKey, priority })
 	}
 
 	if (name === "spawn_agent") {

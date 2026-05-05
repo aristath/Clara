@@ -1,17 +1,13 @@
-import type { Workflow, FlowStep } from "$lib/types/workflow"
 import type { Settings } from "./settings"
 import { createLLMClient } from "./llm"
 import { toOpenAITools, callMCPTool, type MCPClientHandle } from "./mcp"
 import { getOrCreatePool } from "./mcp-pool"
-import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts } from "./tools"
+import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts, type PipelineEnqueueOpts } from "./tools"
 import { isToolCacheable } from "./executor-tool-cache"
 import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
 import { runShell } from "./shell"
 import { expandPath, expandPaths, expandSettings, WORKSPACE_DIR } from "./workspace"
 import { resolveAgent } from "./agents"
-import { getWorkflowByName, getWorkflow } from "./workflows"
-import { enqueueWorkflowRun } from "./workflow-queue"
-import { currentUserId } from "./user-context"
 import { substitute } from "./substitute"
 import { extractJsonBlock } from "./extract-json"
 import { jsonrepair } from "jsonrepair"
@@ -28,6 +24,64 @@ export type ExecutionEvent =
 	| { type: "node:error";    id: string; label: string; error: string }
 	| { type: "magi:output";   id: string; label: string; output: string }
 	| { type: "done" }
+
+export interface PromptStepConfig {
+	prompt: string
+	outputType?: "text" | "json"
+}
+
+export interface ConditionStepConfig {
+	question: string
+}
+
+export interface LoopStepConfig {
+	stepId: string
+	parseAs: "lines" | "json-array"
+	concurrency?: number
+}
+
+export interface UntilStepConfig {
+	condition: string
+	maxIterations: number
+}
+
+export interface ShellStepConfig {
+	command: string
+	cwd?: string
+	timeout?: number
+}
+
+export interface ExecutionStepBase {
+	id: string
+	label: string
+	timeout?: number
+}
+
+export type ExecutionStep =
+	| (ExecutionStepBase & { type: "prompt";    config: PromptStepConfig })
+	| (ExecutionStepBase & { type: "condition"; config: ConditionStepConfig; yes: ExecutionStep[]; no: ExecutionStep[] })
+	| (ExecutionStepBase & { type: "loop";      config: LoopStepConfig;      body: ExecutionStep[] })
+	| (ExecutionStepBase & { type: "until";     config: UntilStepConfig;     body: ExecutionStep[] })
+	| (ExecutionStepBase & { type: "magi";      config: PromptStepConfig })
+	| (ExecutionStepBase & { type: "shell";     config: ShellStepConfig })
+
+export interface ExecutionTarget {
+	id: string
+	name: string
+	steps: ExecutionStep[]
+}
+
+export interface PipelineExecutionResolver {
+	resolvePipeline(nameOrSlug: string): Promise<ExecutionTarget | null>
+	enqueuePipeline(nameOrSlug: string, opts?: PipelineEnqueueOpts): Promise<{
+		id: string
+		status: string
+		pipelineId: string
+		taskId: string
+		title: string | null
+		dedupeKey: string | null
+	}>
+}
 
 function parseItems(raw: string, parseAs: "lines" | "json-array"): { items: string[]; warning?: string } {
 	if (parseAs === "json-array") {
@@ -186,7 +240,7 @@ class StepTimeoutError extends Error {
 	}
 }
 
-function createStepControl(step: FlowStep, parentSignal?: AbortSignal): {
+function createStepControl(step: ExecutionStep, parentSignal?: AbortSignal): {
 	signal?: AbortSignal
 	wait<T>(promise: Promise<T>): Promise<T>
 	clear(): void
@@ -351,7 +405,7 @@ async function* runParallelLoop(
 // ── Recursive step executor ───────────────────────────────────────────────
 
 async function* executeSteps(
-	steps: FlowStep[],
+	steps: ExecutionStep[],
 	outputs: Map<string, string>,
 	itemStack: string[],
 	client: OpenAI,
@@ -362,11 +416,13 @@ async function* executeSteps(
 	logger?: RunLogger,
 	workspace: string = WORKSPACE_DIR,
 	runMode: RunMode = "balanced",
+	resolver?: PipelineExecutionResolver,
 ): AsyncGenerator<ExecutionEvent, string> {
 	let lastOutput = ""
 	let activeSignal = signal
 
-	// Function declarations are hoisted within the scope — agentRunner and workflowRunner
+	// Function declarations are hoisted within the scope so subagents and
+	// pipeline calls can reference each other without ordering games.
 	// can reference each other freely without any ordering constraint.
 
 	async function agentRunner(prompt: string, opts?: AgentRunOpts): Promise<string> {
@@ -378,7 +434,7 @@ async function* executeSteps(
 			systemPrompt = resolved.systemPrompt
 			temperature = resolved.temperature
 		}
-		const subCtx: ToolContext = { agentRunner, workflowRunner, workflowEnqueuer }
+		const subCtx: ToolContext = { agentRunner, pipelineRunner, pipelineEnqueuer }
 		const runnerSignal = activeSignal ?? signal
 		let result = ""
 		const toolsSeen: string[] = []
@@ -400,89 +456,39 @@ async function* executeSteps(
 		return result
 	}
 
-	async function workflowRunner(nameOrSlug: string, inputs?: Record<string, string>): Promise<string> {
-		const subWorkflow = await getWorkflowByName(nameOrSlug)
-		if (!subWorkflow) throw new Error(`Workflow "${nameOrSlug}" not found`)
+	async function pipelineRunner(nameOrSlug: string, inputs?: Record<string, string>): Promise<string> {
+		const subPipeline = await resolver?.resolvePipeline(nameOrSlug)
+		if (!subPipeline) throw new Error(`Pipeline "${nameOrSlug}" not found`)
 		const subOutputs = new Map<string, string>(Object.entries(inputs ?? {}))
 		const errors: string[] = []
 		const runnerSignal = activeSignal ?? signal
-		const gen = executeSteps(subWorkflow.steps, subOutputs, [], client, model, mcpHandles, runnerSignal, "", undefined, workspace, runMode)
+		const gen = executeSteps(subPipeline.steps, subOutputs, [], client, model, mcpHandles, runnerSignal, "", undefined, workspace, runMode, resolver)
 		let r = await gen.next()
 		while (!r.done) {
 			if (r.value.type === "node:error") errors.push(`[${r.value.label}] ${r.value.error}`)
 			r = await gen.next()
 		}
-		if (errors.length > 0) throw new Error(`Sub-workflow "${nameOrSlug}" failed:\n${errors.join("\n")}`)
+		if (errors.length > 0) throw new Error(`Sub-pipeline "${nameOrSlug}" failed:\n${errors.join("\n")}`)
 		return r.value
 	}
 
-	async function workflowEnqueuer(nameOrSlug: string, opts?: {
-		inputs?: Record<string, string>
-		title?: string
-		dedupeKey?: string
-		priority?: number
-	}): Promise<string> {
-		const item = await enqueueWorkflowRun({
-			workflow: nameOrSlug,
-			inputs: opts?.inputs,
-			title: opts?.title,
-			dedupeKey: opts?.dedupeKey,
-			priority: opts?.priority,
-			runAsUserId: currentUserId(),
-		})
+	async function pipelineEnqueuer(nameOrSlug: string, opts?: PipelineEnqueueOpts): Promise<string> {
+		if (!resolver) throw new Error("Pipeline enqueue is not available in this context")
+		const item = await resolver.enqueuePipeline(nameOrSlug, opts)
 		return JSON.stringify({
 			id: item.id,
 			status: item.status,
-			workflowId: item.workflowId,
+			pipelineId: item.pipelineId,
 			taskId: item.taskId,
 			title: item.title,
 			dedupeKey: item.dedupeKey,
 		})
 	}
 
-	// Fire the per-step retrospective workflow inline. Called only when
-	// `step.retrospective === true` AND we have a logger (so we know the
-	// run id and the step's log dir). The retrospective itself is run
-	// without a logger, which prevents nested retrospection of its own
-	// steps even if the user accidentally toggles `retrospective: true` on
-	// one of them.
-	async function fireStepRetrospective(step: FlowStep, stepKey: string): Promise<void> {
-		if (!logger) return
-		const retroWorkflow = await getWorkflow("post-run-retrospective")
-		if (!retroWorkflow) return
-		const stepLogPath = logger.stepLogPath(step.id, loopPath || undefined)
-		const inputs = new Map<string, string>([
-			["run_id", logger.runId],
-			["step_id", step.id],
-			["step_label", step.label],
-			["step_path", stepKey],
-			["step_log_path", stepLogPath],
-		])
-		const gen = executeSteps(
-			retroWorkflow.steps,
-			inputs,
-			[],
-			client,
-			model,
-			mcpHandles,
-			signal,
-			"",
-			undefined, // no logger → retrospective itself can never recursively fire
-			workspace,
-			runMode,
-		)
-		let r = await gen.next()
-		while (!r.done) r = await gen.next()
-	}
-
 	for (const step of steps) {
 		if (signal?.aborted) return lastOutput
 
-		// Per-step gate: only write to the run log when retrospection is
-		// enabled for this step. Everything else uses the local `stepLog`
-		// (no-op when off), keeping all logging routed through one knob.
-		const stepLog = step.retrospective === true ? logger?.log.bind(logger) : undefined
-		const stepKey = loopPath ? `${loopPath}/${step.id}` : step.id
+		const stepLog = logger?.log.bind(logger)
 
 		yield { type: "node:start", id: step.id, label: step.label }
 		stepLog?.({ eventType: "step_start", stepId: step.id, stepLabel: step.label, loopPath })
@@ -497,7 +503,7 @@ async function* executeSteps(
 
 		try {
 			if (step.type === "prompt") {
-				const toolCtx: ToolContext = { agentRunner, workflowRunner, workflowEnqueuer }
+				const toolCtx: ToolContext = { agentRunner, pipelineRunner, pipelineEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
 				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx, logFn: stepLogFn, workspace, runMode })
 				let r = await stepControl.wait(gen.next())
@@ -515,7 +521,7 @@ async function* executeSteps(
 				const prompt = lastOutput
 					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 					: `Answer with a single word, yes or no: ${q}`
-				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, workflowRunner, workflowEnqueuer }, logFn: stepLogFn, workspace, runMode })
+				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, pipelineRunner, pipelineEnqueuer }, logFn: stepLogFn, workspace, runMode })
 				let r = await stepControl.wait(gen.next())
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				const branch = parseYesNoAnswer(r.value)
@@ -526,7 +532,7 @@ async function* executeSteps(
 				yield { type: "node:complete", id: step.id, label: step.label, output: answer }
 
 				const branchSteps = branch === "true" ? step.yes : step.no
-				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, stepSignal, loopPath, logger, workspace, runMode)
+				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, stepSignal, loopPath, logger, workspace, runMode, resolver)
 				let br = await stepControl.wait(branchGen.next())
 				while (!br.done) { yield br.value; br = await stepControl.wait(branchGen.next()) }
 				if (br.value) lastOutput = br.value
@@ -555,7 +561,7 @@ async function* executeSteps(
 			} else if (step.type === "magi") {
 				const agent = await stepControl.wait(resolveAgent("magi"))
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
-				const toolCtx: ToolContext = { agentRunner, workflowRunner, workflowEnqueuer }
+				const toolCtx: ToolContext = { agentRunner, pipelineRunner, pipelineEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
 				const gen = yieldTokens(step.id, client, model, content, mcpHandles, {
 					systemPrompt: agent.systemPrompt || undefined,
@@ -578,7 +584,7 @@ async function* executeSteps(
 				yield { type: "node:complete", id: step.id, label: step.label, output }
 
 			} else if (step.type === "until") {
-				const untilStep = step as Extract<FlowStep, { type: "until" }>
+				const untilStep = step as Extract<ExecutionStep, { type: "until" }>
 				const maxIter = untilStep.config.maxIterations
 				let approved = false
 				let iterOutputs = new Map(outputs)
@@ -587,7 +593,7 @@ async function* executeSteps(
 					if (stepSignal?.aborted) break
 					const iterPath = loopPath ? `${loopPath}/${step.id}[${iter}]` : `${step.id}[${iter}]`
 					const bodyOutputs = new Map(iterOutputs)
-					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode)
+					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver)
 					let r = await stepControl.wait(gen.next())
 					while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 					const lastBodyOutput = r.value
@@ -621,7 +627,7 @@ async function* executeSteps(
 
 			} else {
 				// loop
-				const loopStep = step as Extract<FlowStep, { type: "loop" }>
+				const loopStep = step as Extract<ExecutionStep, { type: "loop" }>
 				const sourceOutput = outputs.get(loopStep.config.stepId) ?? ""
 				const parsedItems = parseItems(sourceOutput, loopStep.config.parseAs)
 				const items = parsedItems.items
@@ -638,7 +644,7 @@ async function* executeSteps(
 						const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 						const iterOutputs = new Map(outputs)
 						const innerStack = [items[idx], ...itemStack]
-						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode)
+						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver)
 						let r = await stepControl.wait(gen.next())
 						while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 						iterationOutputs.push(r.value)
@@ -651,7 +657,7 @@ async function* executeSteps(
 						(loopItem, idx) => {
 							const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 							const innerStack = [loopItem, ...itemStack]
-							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode)
+							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver)
 						},
 						stepSignal,
 						(idx) => ({ id: loopStep.id, label: `${loopStep.label} [${idx}]` }),
@@ -685,19 +691,6 @@ async function* executeSteps(
 			activeSignal = signal
 		}
 
-		// Per-step retrospective fires after step finishes (success or
-		// error) and BEFORE the next step starts. Sequential by design —
-		// the local LLM is compute-bound and parallel calls degrade
-		// performance.
-		if (step.retrospective === true && !signal?.aborted) {
-			try {
-				await fireStepRetrospective(step, stepKey)
-			} catch (err: unknown) {
-				const msg = err instanceof Error ? err.message : String(err)
-				console.error(`Retrospective for step ${step.id} failed:`, msg)
-			}
-		}
-
 		if (stepErrored) return lastOutput
 	}
 
@@ -706,13 +699,14 @@ async function* executeSteps(
 
 // ── Public entry point ────────────────────────────────────────────────────
 
-export async function* executeWorkflow(
-	workflow: Workflow,
+export async function* executeExecutionTarget(
+	target: ExecutionTarget,
 	settings: Settings,
 	signal?: AbortSignal,
 	logger?: RunLogger,
 	initialOutputs?: Record<string, string>,
 	runMode: RunMode = "balanced",
+	resolver?: PipelineExecutionResolver,
 ): AsyncGenerator<ExecutionEvent> {
 	const resolved = expandSettings(settings)
 	const client = createLLMClient(resolved.llmBaseUrl, resolved.llmApiKey)
@@ -721,7 +715,7 @@ export async function* executeWorkflow(
 	const workspace = resolved.workspace || WORKSPACE_DIR
 
 	const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
-	const gen = executeSteps(workflow.steps, outputs, [], client, model, mcpHandles, signal, "", logger, workspace, runMode)
+	const gen = executeSteps(target.steps, outputs, [], client, model, mcpHandles, signal, "", logger, workspace, runMode, resolver)
 	let r = await gen.next()
 	while (!r.done) { yield r.value; r = await gen.next() }
 	yield { type: "done" }

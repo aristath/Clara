@@ -1,7 +1,17 @@
-import { executeWorkflow, type ExecutionEvent } from "./executor"
+import {
+	executeExecutionTarget,
+	type ExecutionEvent,
+	type ExecutionStep,
+	type ExecutionTarget,
+	type PipelineExecutionResolver,
+} from "./executor"
 import type { Settings } from "./settings"
 import type { RunLogger } from "./run-log"
-import type { Workflow, FlowStep } from "$lib/types/workflow"
+import {
+	getPipelineByName,
+	type DefinitionStoreOptions,
+} from "./task-pipelines"
+import { enqueuePipelineRun } from "./pipeline-queue"
 import type {
 	PipelineDefinition,
 	PipelineStep,
@@ -47,7 +57,11 @@ function applyInputs(template: string, inputs?: Record<string, string>): string 
 	return result
 }
 
-function flowStepBase(step: PipelineStep, fallbackLabel: string, fallbackTimeout = 0): Pick<FlowStep, "id" | "label" | "timeout"> {
+function executionStepBase(
+	step: PipelineStep,
+	fallbackLabel: string,
+	fallbackTimeout = 0,
+): Pick<ExecutionStep, "id" | "label" | "timeout"> {
 	const timeout = step.timeout ?? fallbackTimeout
 	return {
 		id: step.id,
@@ -56,7 +70,7 @@ function flowStepBase(step: PipelineStep, fallbackLabel: string, fallbackTimeout
 	}
 }
 
-function taskStepToFlowStep(step: PipelineTaskStep, task: TaskDefinition): FlowStep {
+function taskStepToExecutionStep(step: PipelineTaskStep, task: TaskDefinition): ExecutionStep {
 	if (step.forEach) {
 		const itemStep: PipelineTaskStep = {
 			...step,
@@ -68,28 +82,28 @@ function taskStepToFlowStep(step: PipelineTaskStep, task: TaskDefinition): FlowS
 		}
 		return {
 			type: "loop",
-			...flowStepBase(step, step.label ?? task.name, step.timeout ?? task.timeout),
+			...executionStepBase(step, step.label ?? task.name, step.timeout ?? task.timeout),
 			config: {
 				stepId: step.forEach,
 				parseAs: "json-array",
 				concurrency: 1,
 			},
-			body: [taskStepToFlowStep(itemStep, task)],
+			body: [taskStepToExecutionStep(itemStep, task)],
 		}
 	}
 
-	const base = flowStepBase(step, task.name, task.timeout)
+	const base = executionStepBase(step, task.name, task.timeout)
 	if (task.type === "prompt" || task.type === "magi") {
 		if (!("prompt" in task.config)) throw new Error(`Task "${task.id}" has invalid prompt config`)
-		const config: Extract<FlowStep, { type: "prompt" | "magi" }>["config"] = {
+		const config: Extract<ExecutionStep, { type: "prompt" | "magi" }>["config"] = {
 			prompt: applyInputs(task.config.prompt, step.inputs),
 		}
 		if (task.config.outputType) config.outputType = task.config.outputType
-		return { type: task.type, ...base, config } as FlowStep
+		return { type: task.type, ...base, config } as ExecutionStep
 	}
 
 	if (!("command" in task.config)) throw new Error(`Task "${task.id}" has invalid shell config`)
-	const config: Extract<FlowStep, { type: "shell" }>["config"] = {
+	const config: Extract<ExecutionStep, { type: "shell" }>["config"] = {
 		command: applyInputs(task.config.command, step.inputs),
 	}
 	if (task.config.cwd) config.cwd = applyInputs(task.config.cwd, step.inputs)
@@ -97,59 +111,82 @@ function taskStepToFlowStep(step: PipelineTaskStep, task: TaskDefinition): FlowS
 	return { type: "shell", ...base, config }
 }
 
-function pipelineStepToFlowStep(step: PipelineStep, tasks: Map<string, TaskDefinition>): FlowStep {
+function pipelineStepToExecutionStep(step: PipelineStep, tasks: Map<string, TaskDefinition>): ExecutionStep {
 	if (isTaskStep(step)) {
 		const task = tasks.get(step.task)
 		if (!task) throw new Error(`Pipeline step "${step.id}" references missing task "${step.task}"`)
-		return taskStepToFlowStep(step, task)
+		return taskStepToExecutionStep(step, task)
 	}
 
 	if (step.type === "condition") {
 		return {
 			type: "condition",
-			...flowStepBase(step, step.label ?? step.id),
+			...executionStepBase(step, step.label ?? step.id),
 			config: { question: step.question },
-			yes: pipelineStepsToFlowSteps(step.yes, tasks),
-			no: pipelineStepsToFlowSteps(step.no, tasks),
+			yes: pipelineStepsToExecutionSteps(step.yes, tasks),
+			no: pipelineStepsToExecutionSteps(step.no, tasks),
 		}
 	}
 
 	if (step.type === "loop") {
 		return {
 			type: "loop",
-			...flowStepBase(step, step.label ?? step.id),
+			...executionStepBase(step, step.label ?? step.id),
 			config: {
 				stepId: step.stepId,
 				parseAs: step.parseAs,
 				...(step.concurrency ? { concurrency: step.concurrency } : {}),
 			},
-			body: pipelineStepsToFlowSteps(step.body, tasks),
+			body: pipelineStepsToExecutionSteps(step.body, tasks),
 		}
 	}
 
 	return {
 		type: "until",
-		...flowStepBase(step, step.label ?? step.id),
+		...executionStepBase(step, step.label ?? step.id),
 		config: {
 			condition: step.condition,
 			maxIterations: step.maxIterations,
 		},
-		body: pipelineStepsToFlowSteps(step.body, tasks),
+		body: pipelineStepsToExecutionSteps(step.body, tasks),
 	}
 }
 
-function pipelineStepsToFlowSteps(steps: PipelineStep[], tasks: Map<string, TaskDefinition>): FlowStep[] {
-	return orderedSteps(steps).map((step) => pipelineStepToFlowStep(step, tasks))
+function pipelineStepsToExecutionSteps(steps: PipelineStep[], tasks: Map<string, TaskDefinition>): ExecutionStep[] {
+	return orderedSteps(steps).map((step) => pipelineStepToExecutionStep(step, tasks))
 }
 
-export function pipelineToWorkflow(pipeline: PipelineDefinition, tasks: TaskDefinition[]): Workflow {
+export function pipelineToExecutionTarget(pipeline: PipelineDefinition, tasks: TaskDefinition[]): ExecutionTarget {
 	return {
 		id: pipeline.id,
 		name: pipeline.name,
-		schedule: pipeline.schedule,
-		...(pipeline.schedulePolicy ? { schedulePolicy: pipeline.schedulePolicy } : {}),
-		enabled: pipeline.enabled,
-		steps: pipelineStepsToFlowSteps(pipeline.steps, new Map(tasks.map((task) => [task.id, task]))),
+		steps: pipelineStepsToExecutionSteps(pipeline.steps, new Map(tasks.map((task) => [task.id, task]))),
+	}
+}
+
+function createPipelineResolver(tasks: TaskDefinition[], options: DefinitionStoreOptions = {}): PipelineExecutionResolver {
+	return {
+		async resolvePipeline(nameOrSlug: string) {
+			const pipeline = getPipelineByName(nameOrSlug, undefined, options)
+			return pipeline ? pipelineToExecutionTarget(pipeline, tasks) : null
+		},
+		async enqueuePipeline(nameOrSlug, opts) {
+			const item = await enqueuePipelineRun({
+				pipeline: nameOrSlug,
+				inputs: opts?.inputs,
+				title: opts?.title,
+				dedupeKey: opts?.dedupeKey,
+				priority: opts?.priority,
+			})
+			return {
+				id: item.id,
+				status: item.status,
+				pipelineId: item.pipelineId,
+				taskId: item.taskId,
+				title: item.title,
+				dedupeKey: item.dedupeKey,
+			}
+		},
 	}
 }
 
@@ -162,5 +199,14 @@ export async function* executePipeline(
 	initialOutputs?: Record<string, string>,
 	runMode: RunMode = "balanced",
 ): AsyncGenerator<ExecutionEvent> {
-	yield* executeWorkflow(pipelineToWorkflow(pipeline, tasks), settings, signal, logger, initialOutputs, runMode)
+	const resolver = createPipelineResolver(tasks)
+	yield* executeExecutionTarget(
+		pipelineToExecutionTarget(pipeline, tasks),
+		settings,
+		signal,
+		logger,
+		initialOutputs,
+		runMode,
+		resolver,
+	)
 }

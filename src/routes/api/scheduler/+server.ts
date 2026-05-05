@@ -1,7 +1,7 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
 import { readSchedulerSnapshot } from "$lib/server/scheduler-observability"
-import { ensureWorkflowSchedulerStarted, wakeWorkflowScheduler } from "$lib/server/scheduler"
-import { enqueueWorkflowRun } from "$lib/server/workflow-queue"
+import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/scheduler"
+import { enqueuePipelineRun } from "$lib/server/pipeline-queue"
 import type { WorkItem } from "$lib/server/app-db"
 
 export function GET() {
@@ -9,20 +9,20 @@ export function GET() {
 }
 
 export async function POST({ request }: RequestEvent) {
-	await ensureWorkflowSchedulerStarted()
+	await ensureSchedulerStarted()
 	const body = await request.json()
 	const requests = normalizeEnqueueRequests(body)
 	const items: WorkItem[] = []
 	for (const input of requests) {
-		items.push(await enqueueWorkflowRun(input))
+		items.push(await enqueuePipelineRun(input))
 	}
-	wakeWorkflowScheduler()
+	wakeScheduler()
 	if (items.length === 1) return json({ ok: true, item: serializeWorkItem(items[0]) }, { status: 201 })
 	return json({ ok: true, items: items.map(serializeWorkItem) }, { status: 201 })
 }
 
 interface ApiEnqueueInput {
-	workflow: string
+	pipeline: string
 	inputs?: Record<string, string>
 	title?: string
 	dedupeKey?: string
@@ -36,17 +36,17 @@ function normalizeEnqueueRequests(body: unknown): ApiEnqueueInput[] {
 		: isRecord(body) && Array.isArray(body.items)
 			? body.items
 			: [body]
-	if (rawItems.length === 0) error(400, "At least one workflow enqueue request is required")
-	if (rawItems.length > 500) error(400, "At most 500 workflow enqueue requests are allowed")
+	if (rawItems.length === 0) error(400, "At least one pipeline enqueue request is required")
+	if (rawItems.length > 500) error(400, "At most 500 pipeline enqueue requests are allowed")
 	return rawItems.map(normalizeEnqueueRequest)
 }
 
 function normalizeEnqueueRequest(raw: unknown): ApiEnqueueInput {
-	if (!isRecord(raw)) error(400, "Workflow enqueue request must be an object")
-	const workflow = typeof raw.workflow === "string" ? raw.workflow.trim() : ""
-	if (!workflow) error(400, "workflow is required")
+	if (!isRecord(raw)) error(400, "Pipeline enqueue request must be an object")
+	const pipeline = typeof raw.pipeline === "string" ? raw.pipeline.trim() : ""
+	if (!pipeline) error(400, "pipeline is required")
 	return {
-		workflow,
+		pipeline,
 		inputs: normalizeInputs(raw.inputs),
 		title: optionalString(raw.title),
 		dedupeKey: optionalString(raw.dedupeKey ?? raw.dedupe_key),
@@ -76,7 +76,7 @@ function serializeWorkItem(item: WorkItem) {
 	return {
 		id: item.id,
 		taskId: item.taskId,
-		workflowId: item.workflowId,
+		pipelineId: item.pipelineId,
 		runAsUserId: item.runAsUserId,
 		title: item.title,
 		inputs: item.inputs,
