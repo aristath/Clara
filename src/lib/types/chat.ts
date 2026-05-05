@@ -64,7 +64,7 @@ export function parseStoredContent(value: string): MessageContent {
 		try {
 			return normalizeContent(JSON.parse(value))
 		} catch {
-			// Fall through to legacy plain text.
+			// Preserve malformed stored rows as visible text instead of dropping them.
 		}
 	}
 	return textContent(value)

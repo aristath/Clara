@@ -1,8 +1,4 @@
 import { describe, it, expect } from 'vitest'
-import Database from 'better-sqlite3'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { createAppDb } from './app-db'
 
 describe('createAppDb', () => {
@@ -107,75 +103,6 @@ describe('createAppDb', () => {
 			status: 'idle',
 			updatedAt: 3000,
 		})
-	})
-
-	it('removes legacy workflow scheduler rows when opening the app database', () => {
-		const dir = mkdtempSync(join(tmpdir(), 'assistant-app-db-'))
-		const dbPath = join(dir, 'app.sqlite')
-
-		try {
-			const seed = new Database(dbPath)
-			seed.exec(`
-			  CREATE TABLE scheduled_tasks (
-			    id             TEXT PRIMARY KEY,
-			    pipeline_id    TEXT NOT NULL,
-			    run_as_user_id TEXT NOT NULL,
-			    trigger_json   TEXT NOT NULL,
-			    policy_json    TEXT NOT NULL,
-			    enabled        INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
-			    created_at     INTEGER NOT NULL,
-			    updated_at     INTEGER NOT NULL
-			  );
-			  CREATE TABLE scheduled_task_state (
-			    task_id              TEXT PRIMARY KEY REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
-			    status               TEXT NOT NULL CHECK(status IN ('idle', 'queued', 'running', 'backoff', 'disabled')),
-			    last_started_at      INTEGER,
-			    last_finished_at     INTEGER,
-			    last_success_at      INTEGER,
-			    next_eligible_at     INTEGER,
-			    consecutive_failures INTEGER NOT NULL DEFAULT 0,
-			    last_error           TEXT,
-			    updated_at           INTEGER NOT NULL
-			  );
-			  CREATE TABLE work_queue (
-			    id             TEXT PRIMARY KEY,
-			    task_id        TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
-			    pipeline_id    TEXT NOT NULL,
-			    run_as_user_id TEXT NOT NULL,
-			    title          TEXT,
-			    inputs_json    TEXT NOT NULL DEFAULT '{}',
-			    dedupe_key     TEXT,
-			    priority       INTEGER NOT NULL DEFAULT 0,
-			    status         TEXT NOT NULL CHECK(status IN ('queued', 'claimed', 'running', 'done', 'error', 'cancelled')),
-			    eligible_at    INTEGER NOT NULL,
-			    claimed_at     INTEGER,
-			    started_at     INTEGER,
-			    finished_at    INTEGER,
-			    error          TEXT,
-			    created_at     INTEGER NOT NULL,
-			    updated_at     INTEGER NOT NULL
-			  );
-			  INSERT INTO scheduled_tasks VALUES
-			    ('workflow:legacy:queue', 'legacy', 'user-1', '{"type":"queued_pipeline"}', '{"runWhen":"idle"}', 1, 1000, 1000),
-			    ('pipeline:keep:queue', 'keep', 'user-1', '{"type":"queued_pipeline"}', '{"runWhen":"idle"}', 1, 1000, 1000);
-			  INSERT INTO scheduled_task_state (task_id, status, updated_at) VALUES
-			    ('workflow:legacy:queue', 'idle', 1000),
-			    ('pipeline:keep:queue', 'idle', 1000);
-			  INSERT INTO work_queue (id, task_id, pipeline_id, run_as_user_id, inputs_json, priority, status, eligible_at, created_at, updated_at) VALUES
-			    ('legacy-work', 'workflow:legacy:queue', 'legacy', 'user-1', '{}', 0, 'queued', 1000, 1000, 1000),
-			    ('keep-work', 'pipeline:keep:queue', 'keep', 'user-1', '{}', 0, 'queued', 1000, 1000, 1000);
-			`)
-			seed.close()
-
-			const handle = createAppDb(dbPath)
-			expect(handle.getScheduledTask('workflow:legacy:queue')).toBeNull()
-			expect(handle.getScheduledTaskState('workflow:legacy:queue')).toBeNull()
-			expect(handle.listWorkItems().map((item) => item.id)).toEqual(['keep-work'])
-			expect(handle.getScheduledTask('pipeline:keep:queue')).toMatchObject({ id: 'pipeline:keep:queue' })
-			handle.db.close()
-		} finally {
-			rmSync(dir, { recursive: true, force: true })
-		}
 	})
 
 	it('updates scheduled task state with explicit null values', () => {

@@ -199,23 +199,9 @@ function mapDefinition<T>(row: DefinitionRow): T {
 	return decodeJson<T>(row.definition_json)
 }
 
-function columnNames(db: DatabaseType, table: string): Set<string> {
-	return new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((col) => col.name))
-}
-
-function renameColumnIfPresent(db: DatabaseType, table: string, from: string, to: string): void {
-	const columns = columnNames(db, table)
-	if (columns.has(from) && !columns.has(to)) {
-		db.exec(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`)
-	}
-}
-
 function buildAppHandle(db: DatabaseType) {
 	db.pragma('journal_mode = WAL')
 	db.pragma('foreign_keys = ON')
-
-	db.exec(`DROP TABLE IF EXISTS workflow_definitions`)
-	db.exec(`DROP TABLE IF EXISTS pipeline_legacy_definitions`)
 
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS app_settings (
@@ -254,7 +240,6 @@ function buildAppHandle(db: DatabaseType) {
 	    updated_at     INTEGER NOT NULL
 	  )
 	`)
-	renameColumnIfPresent(db, 'scheduled_tasks', 'workflow_id', 'pipeline_id')
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_scheduled_tasks_enabled ON scheduled_tasks(enabled, pipeline_id)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS scheduled_task_state (
@@ -290,25 +275,9 @@ function buildAppHandle(db: DatabaseType) {
 	    updated_at     INTEGER NOT NULL
 	  )
 	`)
-	renameColumnIfPresent(db, 'work_queue', 'workflow_id', 'pipeline_id')
-	const workQueueCols = db.prepare(`PRAGMA table_info(work_queue)`).all() as Array<{ name: string }>
-	if (!workQueueCols.some((col) => col.name === 'title')) {
-		db.exec(`ALTER TABLE work_queue ADD COLUMN title TEXT`)
-	}
-	if (!workQueueCols.some((col) => col.name === 'inputs_json')) {
-		db.exec(`ALTER TABLE work_queue ADD COLUMN inputs_json TEXT NOT NULL DEFAULT '{}'`)
-	}
-	if (!workQueueCols.some((col) => col.name === 'dedupe_key')) {
-		db.exec(`ALTER TABLE work_queue ADD COLUMN dedupe_key TEXT`)
-	}
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_task_status ON work_queue(task_id, status)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`)
-	db.exec(`
-	  DELETE FROM work_queue WHERE task_id LIKE 'workflow:%';
-	  DELETE FROM scheduled_task_state WHERE task_id LIKE 'workflow:%';
-	  DELETE FROM scheduled_tasks WHERE id LIKE 'workflow:%';
-	`)
 
 	const stmts = {
 		setAppSetting: db.prepare(`

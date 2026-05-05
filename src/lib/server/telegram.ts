@@ -1,12 +1,9 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { currentUserId, DEFAULT_USER_ID, SHARED_DIR } from "./user-context"
 
 export const TELEGRAM_CONFIG_PATH = join(SHARED_DIR, "telegram.json")
-export const TELEGRAM_LEGACY_CONFIG_PATH = join(homedir(), ".assistant", "telegram.json")
 export const TELEGRAM_STATE_PATH = join(SHARED_DIR, "telegram-state.json")
-export const TELEGRAM_LEGACY_STATE_PATH = join(homedir(), ".assistant", "telegram-state.json")
 
 const DEFAULT_API_ROOT = "https://api.telegram.org"
 const DEFAULT_SESSION_NAME = "Remote"
@@ -84,20 +81,16 @@ export async function loadTelegramConfig(path = TELEGRAM_CONFIG_PATH): Promise<T
 	try {
 		raw = JSON.parse(await readFile(path, "utf-8")) as Record<string, unknown>
 	} catch {
-		try {
-			raw = JSON.parse(await readFile(TELEGRAM_LEGACY_CONFIG_PATH, "utf-8")) as Record<string, unknown>
-		} catch {
-			raw = {}
-		}
+		raw = {}
 	}
 
 	const botToken = asString(raw.botToken) || asString(process.env.TELEGRAM_BOT_TOKEN)
 	const allowedUserId = asString(raw.allowedUserId) || asString(process.env.TELEGRAM_ALLOWED_USER_ID)
-	const legacyChatId = asString(raw.chatId) || allowedUserId
+	const defaultChatId = asString(raw.chatId) || allowedUserId
 	const envEnabled = /^(1|true|yes)$/i.test(process.env.TELEGRAM_ENABLED ?? "")
 	const users = parseTelegramUsers(raw.users)
 	if (allowedUserId && !users[allowedUserId]) {
-		users[allowedUserId] = { userId: DEFAULT_USER_ID, chatId: legacyChatId || allowedUserId }
+		users[allowedUserId] = { userId: DEFAULT_USER_ID, chatId: defaultChatId || allowedUserId }
 	}
 
 	return {
@@ -158,15 +151,7 @@ export async function loadTelegramState(path = TELEGRAM_STATE_PATH): Promise<Tel
 			: null
 		return { lastUpdateId }
 	} catch {
-		try {
-			const raw = JSON.parse(await readFile(TELEGRAM_LEGACY_STATE_PATH, "utf-8")) as Record<string, unknown>
-			const lastUpdateId = typeof raw.lastUpdateId === "number" && Number.isFinite(raw.lastUpdateId)
-				? Math.floor(raw.lastUpdateId)
-				: null
-			return { lastUpdateId }
-		} catch {
-			return { lastUpdateId: null }
-		}
+		return { lastUpdateId: null }
 	}
 }
 
