@@ -9,6 +9,8 @@
 	import ArtifactsPanel from "$lib/components/ArtifactsPanel.svelte"
 	import OpenMemoryPanel from "$lib/components/OpenMemoryPanel.svelte"
 	import SkillsPanel from "$lib/components/SkillsPanel.svelte"
+	import TasksPanel from "$lib/components/TasksPanel.svelte"
+	import PipelinesPanel from "$lib/components/PipelinesPanel.svelte"
 	import BrowserPanel from "$lib/components/BrowserPanel.svelte"
 	import VncPanel from "$lib/components/VncPanel.svelte"
 	import type { Settings } from "$lib/server/settings"
@@ -21,7 +23,7 @@
 	let { data }: { data: PageData } = $props()
 
 	let settingsOpen = $state(false)
-	type AppView = 'chat' | 'workflows' | 'browser' | 'vnc' | 'skills' | 'memory' | 'runs' | 'artifacts' | 'diagnostics'
+	type AppView = 'chat' | 'workflows' | 'tasks' | 'pipelines' | 'browser' | 'vnc' | 'skills' | 'memory' | 'runs' | 'artifacts' | 'diagnostics'
 	const ACTIVE_VIEW_KEY = 'assistant.activeView'
 	const ACTIVE_WORKFLOW_KEY = 'assistant.activeWorkflowId'
 	let activeView = $state<AppView>(
@@ -197,7 +199,7 @@
 	}
 
 	function normalizeView(value: string | null): AppView {
-		return value === 'workflows' || value === 'browser' || value === 'vnc' || value === 'skills' || value === 'memory' || value === 'runs' || value === 'artifacts' || value === 'diagnostics'
+		return value === 'workflows' || value === 'tasks' || value === 'pipelines' || value === 'browser' || value === 'vnc' || value === 'skills' || value === 'memory' || value === 'runs' || value === 'artifacts' || value === 'diagnostics'
 			? value
 			: 'chat'
 	}
@@ -335,6 +337,15 @@
 				{/each}
 			</div>
 
+			<button class:active={activeView === 'tasks'} onclick={() => setView('tasks')}>
+				<span class="nav-icon">T</span>
+				<span>Tasks</span>
+			</button>
+			<button class:active={activeView === 'pipelines'} onclick={() => setView('pipelines')}>
+				<span class="nav-icon">P</span>
+				<span>Pipelines</span>
+			</button>
+
 			<button class:active={activeView === 'memory'} onclick={() => setView('memory')}>
 				<span class="nav-icon">◉</span>
 				<span>OpenMemory</span>
@@ -417,6 +428,18 @@
 		{#if activeView === 'artifacts'}
 			<section class="view active">
 				<ArtifactsPanel />
+			</section>
+		{/if}
+
+		{#if activeView === 'tasks'}
+			<section class="view active">
+				<TasksPanel />
+			</section>
+		{/if}
+
+		{#if activeView === 'pipelines'}
+			<section class="view active">
+				<PipelinesPanel />
 			</section>
 		{/if}
 
@@ -919,7 +942,8 @@
 	.view.active > :global(.diagnostics),
 	.view.active > :global(.memory-panel),
 	.view.active > :global(.browser-panel),
-	.view.active > :global(.vnc-panel) {
+	.view.active > :global(.vnc-panel),
+	.view.active > :global(.definitions-panel) {
 		display: flex;
 		flex-direction: column;
 		height: 100%;
