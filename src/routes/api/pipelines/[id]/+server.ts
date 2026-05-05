@@ -40,6 +40,10 @@ export async function PUT({ params, request }: RequestEvent) {
 export function DELETE({ params }: RequestEvent) {
 	const id = params.id!
 	if (!getPipeline(id)) error(404, "Pipeline not found")
-	deletePipeline(id)
+	try {
+		deletePipeline(id)
+	} catch (err: unknown) {
+		error(409, err instanceof Error ? err.message : String(err))
+	}
 	return json({ ok: true })
 }
