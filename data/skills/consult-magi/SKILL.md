@@ -1,6 +1,6 @@
 ---
 name: consult-magi
-description: Consult MAGI for a structured 2-of-3 verdict on a proposal, plan, diagnosis, investment, code change, workflow edit, or other consequential decision. Use when the user asks for MAGI, a vote, a council review, independent perspectives, or a safety/correctness/alternative check before acting.
+description: Consult MAGI for a structured 2-of-3 verdict on a proposal, plan, diagnosis, investment, code change, pipeline edit, or other consequential decision. Use when the user asks for MAGI, a vote, a council review, independent perspectives, or a safety/correctness/alternative check before acting.
 ---
 
 # Consult MAGI
@@ -11,7 +11,7 @@ MAGI is a three-perspective review system:
 - **Balthasar** asks: is this safe?
 - **Caspar** asks: is there a better way?
 
-Use MAGI for consequential choices, proposals, risky changes, expensive decisions, health/finance reasoning, workflow edits, and moments where the user explicitly asks to consult MAGI.
+Use MAGI for consequential choices, proposals, risky changes, expensive decisions, health/finance reasoning, pipeline edits, and moments where the user explicitly asks to consult MAGI.
 
 ## Standard Call
 

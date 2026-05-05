@@ -31,6 +31,6 @@ Each Telegram sender ID is routed to a local assistant profile. Unknown users ca
 - When `autoRespond` is true, the bridge asks `/api/chat` to continue that session and sends the final visible answer back to Telegram.
 - `/status` reports bridge configuration without secrets.
 - `/stop` cancels the active Remote chat run.
-- `notify_user` lets chat and workflow runs send a Telegram notification.
+- `notify_user` lets chat and pipeline runs send a Telegram notification.
 
 The bridge calls `deleteWebhook` before polling and persists the last processed update in `~/.assistant/shared/telegram-state.json`, so service restarts do not replay old messages.

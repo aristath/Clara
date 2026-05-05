@@ -1,6 +1,6 @@
 ---
 name: create-skill
-description: Create or update a reusable skill: a compact, self-contained instruction set that teaches the assistant a repeatable domain workflow, tool sequence, or local convention. Use when the user wants a capability the assistant should remember and invoke on future requests.
+description: Create or update a reusable skill: a compact, self-contained instruction set that teaches the assistant a repeatable domain process, tool sequence, or local convention. Use when the user wants a capability the assistant should remember and invoke on future requests.
 ---
 
 # Skill Creator

@@ -108,15 +108,16 @@ Today's date and time is 2026-04-30T12:00:00.000Z.
 
 The agent's temperature is used for the LLM call.
 
-### In Workflows
+### In Pipelines
 
-Agents can be used via the `spawn_agent` tool, invoked by the LLM within a `prompt` or `magi` step:
+Agents can be used via the `spawn_agent` tool, invoked by the LLM within a prompt or MAGI task:
 
 ```json
 {
+  "id": "delegate-research",
+  "name": "Delegate Research",
   "type": "prompt",
-  "id": "delegate",
-  "label": "Delegate Research",
+  "timeout": 600,
   "config": {
     "prompt": "Use spawn_agent to research the latest developments in quantum computing. Use the 'researcher' agent for this task."
   }
@@ -135,4 +136,4 @@ Agents are listed via `GET /api/agents`, which calls `listAgents()`:
 
 ## Known Agent: "magi"
 
-The "magi" agent is referenced by the `magi` workflow step type. If it doesn't exist, the step fails with an error. This agent should be created in `data/agents/magi.md` or `~/.assistant/agents/magi.md`.
+The `magi` agent is used by MAGI tasks. If it does not exist, that task fails with an error. This agent should be created in `data/agents/magi.md` or the active user's agent overlay.

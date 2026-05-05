@@ -1,0 +1,81 @@
+# Architecture
+
+The app is intentionally split around runtime responsibilities rather than around UI screens.
+
+## Runtime Boundaries
+
+```text
+Svelte UI
+  -> src/routes/api/*              thin HTTP and SSE handlers
+  -> src/lib/server/chat-runner.ts chat LLM loop and run state
+  -> src/lib/server/pipeline-executor.ts task and pipeline execution
+  -> src/lib/server/scheduler.ts   cron, stale checks, queue pump
+  -> src/lib/server/app-db.ts      device-wide SQLite state
+  -> src/lib/server/db.ts          active user's chat/run SQLite state
+```
+
+API routes should stay small. They validate request shape, choose status codes, and delegate to server modules. Long-lived execution state does not belong in route files.
+
+## Chat Flow
+
+`src/routes/api/chat/+server.ts` handles GET/POST/DELETE for chat run streams and cancellation. It delegates run creation, streaming, persistence throttling, tool loops, activity events, context compaction, and runtime-busy bookkeeping to `src/lib/server/chat-runner.ts`.
+
+Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle pipeline work does not wait for the next timer tick.
+
+## Task And Pipeline Flow
+
+`src/lib/server/task-pipelines.ts` loads definitions from two places:
+
+- Core JSON in `data/tasks` and `data/pipelines`
+- User definitions in `~/.assistant/app.sqlite`
+
+Core definitions win when ids collide and cannot be edited or deleted through the UI. User definitions are validated before save.
+
+`src/lib/server/pipeline-executor.ts` executes pipeline steps. It resolves task references at runtime, applies template substitution, enforces task/step timeouts, emits SSE events, and writes run logs.
+
+## Scheduling
+
+`src/lib/server/scheduler.ts` is device-wide. It syncs enabled pipelines into `scheduled_tasks`, evaluates cron and stale-after policies, and pumps `work_queue` one item at a time. This is deliberate: all users share the same local LLM/GPU runtime.
+
+The scheduler tracks chat, manual pipeline runs, and scheduled pipeline runs through `runtime-busy.ts`. `runWhen: "idle"` only queues work when the runtime is idle; all queued work still waits for the single queue pump before execution.
+
+## Storage
+
+```text
+~/.assistant/app.sqlite
+  task_definitions
+  pipeline_definitions
+  scheduled_tasks
+  scheduled_task_state
+  work_queue
+
+~/.assistant/users/<user-id>/
+  settings.json
+  .sessions.sqlite
+  assets/
+  identity/
+  scratchpad/
+```
+
+Use app SQLite for state that must understand the whole device. Use per-user storage for private chat, identity, assets, memory, and scratchpad data.
+
+## Activity And Observability
+
+`activity.ts` broadcasts chat, tool, LLM, and pipeline events. The browser activity panel and `hardware/unicorn_status_daemon.py` consume the same event vocabulary:
+
+- `chat.*`
+- `llm.*`
+- `tool.*`
+- `pipeline.*`
+- `system.*`
+
+Pipeline run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. The run registry is an in-memory SSE replay buffer for active or recently completed manual pipeline runs.
+
+## Code Organization Rules
+
+- Keep route handlers thin.
+- Put reusable runtime behavior in `src/lib/server`.
+- Put shared data shapes in `src/lib/types`.
+- Keep core task/pipeline JSON in `data/tasks` and `data/pipelines`.
+- Keep user-created task/pipeline data in `app.sqlite`.
+- Avoid compatibility shims for removed APIs. Refactor callers to the current task/pipeline model.

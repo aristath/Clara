@@ -145,9 +145,9 @@ You are a research assistant...
 <summarizer content>
 ```
 
-## Skills in Workflows
+## Skills in Pipelines
 
-Skills are not automatically available in workflow steps. They must be explicitly included in the `ToolContext` to make `use_skill` available. By default, workflow steps do not have skills loaded — only `agentRunner` and `workflowRunner` are provided.
+Skills are not automatically available in every pipeline task. They must be included in the `ToolContext` to make `use_skill` available. Chat always loads skills; pipeline tasks only get the context tools their executor provides.
 
 ## Overlay Support
 

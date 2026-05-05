@@ -1,119 +1,52 @@
-# Assistant — Documentation
+# Assistant Documentation
 
-A personal AI assistant platform with workflow automation, session-based chat, and extensible tooling.
+This app is a local assistant runtime with chat, reusable tasks, scheduled pipelines, MCP tools, and profile-local storage.
 
 ## Quick Links
 
-- **[Configuration](configuration.md)** — Settings, `.env`, overlay system, MCP server setup
-- **[Workflow Engine](workflows.md)** — Step types, loops, conditions, template substitution
-- **[Chat System](chat.md)** — Sessions, streaming, tool calls, context compaction
-- **[Tools](tools.md)** — Built-in tools, MCP integration, tool contexts
-- **[Agents](agents.md)** — Agent system, frontmatter format, skills integration
-- **[Skills](skills.md)** — Skill format, loading, usage
-- **[Path Expansion](path-expansion.md)** — `@/` and `~/` prefix system for file paths
-- **[Scheduler](scheduler.md)** — Cron scheduling, post-run hooks
-- **[Run Logging](run-logging.md)** — Run logs, debugging
-- **[Unicorn HAT](unicorn-hat.md)** — Raspberry Pi LED activity display daemon
-- **[API Reference](api.md)** — All API endpoints
-
-## Architecture at a Glance
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                     Frontend (Svelte 5)                  │
-│  Chat UI · Workflow Builder · Settings UI · Session List │
-└──────────────────────┬──────────────────────────────────┘
-                       │ HTTP / SSE
-┌──────────────────────▼──────────────────────────────────┐
-│              SvelteKit API Routes                         │
-│  /api/chat      /api/sessions/*    /api/workflows/*       │
-│  /api/agents    /api/settings      /api/skills           │
-└────┬──────────────┬──────────────────┬───────────────────┘
-     │              │                  │
-┌────▼────┐  ┌──────▼──────┐  ┌───────▼────────┐
-│  Chat   │  │  Workflow   │  │  Agent/Skill   │
-│  Engine │  │  Executor   │  │  Resolver      │
-│         │  │             │  │                │
-│ Streaming│  │ Step graph  │  │ Frontmatter    │
-│ LLM loop │  │ Loops,      │  │ Skill loading  │
-│ Tool exec│  │ Conditions  │  │                │
-│ MCP call │  │ Shell exec  │  │                │
-└────┬────┘  └──────┬──────┘  └────────────────┘
-     │              │
-     │         ┌────▼──────────┐
-     │         │  Scheduler    │
-     │         │  node-cron    │
-     │         │  Post-run     │
-     │         │  Hooks        │
-     │         └───────────────┘
-     │
-┌────▼────────────────────────────────────────────────────┐
-│              LLM (OpenAI-compatible API)                  │
-│  http://localhost:8080/v1  (or configured URL)           │
-└─────────────────────────────────────────────────────────┘
-     │              │              │
-┌────▼────┐  ┌──────▼──────┐  ┌──▼──────────────┐
-│ SQLite  │  │  MCP Servers │  │  Filesystem     │
-│ Sessions│  │  (stdio)     │  │  /data, ~/.assistant/
-└─────────┘  └──────────────┘  └─────────────────┘
-```
+- [Architecture](architecture.md) - Runtime boundaries, persistence, and module map
+- [Configuration](configuration.md) - Settings merge order, MCP servers, and profile paths
+- [Tasks and Pipelines](pipelines.md) - Task schema, pipeline schema, step execution, and scheduling fields
+- [Chat System](chat.md) - Sessions, streaming, tools, context compaction, and memory context
+- [Tools](tools.md) - Built-in tools, MCP tools, and context-only tools
+- [Agents](agents.md) - Agent markdown format and subagent execution
+- [Skills](skills.md) - Skill format, loading, and overlay behavior
+- [Path Expansion](path-expansion.md) - `@/` and `~/` expansion rules
+- [Scheduler](scheduler.md) - Cron, interval-style stale checks, queueing, and idle awareness
+- [Run Logging](run-logging.md) - Filesystem logs and SSE run registry
+- [Unicorn HAT](unicorn-hat.md) - Raspberry Pi LED activity daemon
+- [API Reference](api.md) - Current API endpoints
 
 ## Key Concepts
 
-**Workflows** — JSON-defined step graphs that orchestrate LLM calls, shell commands, loops, and conditions. Each step outputs text that downstream steps can reference via template substitution (`{{stepId.output}}`).
+**Chat** - Session-based conversations with streaming LLM responses, tool-call loops, agent selection, image assets, and optional OpenMemory context injection.
 
-**Chat** — Session-based conversations with streaming LLM responses, automatic tool-call loops, and context compaction. Supports agent selection for custom system prompts.
+**Tasks** - Single reusable units of work. A task can be a prompt, MAGI prompt, or shell command. Tasks are referenced by pipelines instead of being copied into every automation.
 
-**Tools** — The LLM can call built-in tools (file I/O, shell, URL fetching) and MCP tools (external servers for search, memory, database queries). Tools are injected as OpenAI function definitions.
+**Pipelines** - JSON chains of task steps, loops, conditions, and until blocks. Pipelines can run manually, by cron, or by stale-after policy through the device-wide scheduler.
 
-**Agents** — Markdown files with frontmatter that define a system prompt, temperature, and associated skills. Selecting an agent changes the system prompt and available capabilities.
+**Tools** - Built-in tools and MCP tools exposed to the model as OpenAI-compatible function definitions. Extra context tools such as `run_pipeline`, `enqueue_pipeline`, `spawn_agent`, and `use_skill` appear only when the execution context provides them.
 
-**Skills** — Markdown files (in `skills/<name>/SKILL.md`) that provide specialized instructions. The LLM can load them on-demand via the `use_skill` tool.
+**Storage** - `~/.assistant/app.sqlite` is shared by the device for task, pipeline, scheduler, queue, and app-level state. User-private data is stored below `~/.assistant/users/<user-id>/`.
 
-**Overlay** — User customization layer at `~/.assistant/`. Settings deep-merge; agents, skills, workflows, and databases use file-list merging with overlay-wins semantics.
+**Scratchpad** - Profile-local durable files under `~/.assistant/users/<user-id>/scratchpad`. Pipelines should use `pipelines/<pipeline-id>/...` paths for artifacts and queue files.
 
-**Scheduler** — Cron-based workflow execution today, with app-level scheduler state stored in `~/.assistant/app.sqlite` for device-wide coordination as the scheduler grows beyond cron. Runs are logged to `~/.assistant/run-logs/` and can trigger post-run hooks.
+## Directory Map
 
-## Tech Stack
-
-- **Frontend:** Svelte 5 (SSR disabled, client-only)
-- **Runtime:** SvelteKit (Node adapter)
-- **Database:** SQLite via `better-sqlite3` (`~/.assistant/app.sqlite` for app/device state, per-user `.sessions.sqlite` for chat/run history)
-- **LLM:** OpenAI SDK with custom base URL (OpenAI-compatible API)
-- **Tools:** MCP SDK (stdio transport)
-- **Scheduling:** node-cron
-- **Workflow storage:** Flat JSON files
-
-## Directory Structure
-
-```
+```text
 assistant/
-├── src/                      # SvelteKit application
-│   ├── lib/                  # Shared libraries
-│   │   ├── components/       # Svelte components
-│   │   ├── server/           # Server-side modules
-│   │   ├── store/            # Svelte stores
-│   │   └── types/            # TypeScript types
-│   └── routes/               # API routes + pages
-│       └── api/              # REST endpoints
-├── data/                     # Core data (agents, skills, workflows)
-│   ├── agents/
-│   ├── skills/
-│   └── workflows/
-├── wiki/                     # Wiki data (consumed by MCP)
-├── raw/                      # Raw data files
-├── hardware/                 # Optional hardware microservices
-├── systemd/                  # User service templates
-├── settings.json             # Default settings
-├── .env                      # Environment variables
-└── docs/                     # This documentation
+  data/
+    agents/       core agents
+    skills/       core skills
+    tasks/        core task JSON
+    pipelines/    core pipeline JSON
+  docs/           project documentation
+  hardware/       optional Raspberry Pi LED daemon
+  scripts/        maintenance and validation helpers
+  src/
+    lib/components/   Svelte UI components
+    lib/server/       server runtime modules
+    lib/types/        shared TypeScript data shapes
+    routes/api/       thin HTTP/SSE API handlers
+  systemd/        user service templates
 ```
-
-## Getting Started
-
-1. Install dependencies: `npm install`
-2. Configure your LLM endpoint in `settings.json` or `~/.assistant/settings.json`
-3. Start the dev server: `npm run dev`
-4. Open `http://localhost:5173`
-
-The app requires an OpenAI-compatible API endpoint (e.g., Ollama, vLLM, llama.cpp). See [Configuration](configuration.md) for details.
