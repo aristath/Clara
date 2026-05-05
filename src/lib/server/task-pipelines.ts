@@ -132,10 +132,7 @@ export function isCorePipeline(id: string, options: DefinitionStoreOptions = {})
 	return listCorePipelines(options).some((pipeline) => pipeline.id === id)
 }
 
-export function listTasks(
-	_app: AppHandle = getAppHandle(),
-	options: DefinitionStoreOptions = {},
-): TaskDefinition[] {
+export function listTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
 	const core = listCoreTasks(options)
 	const user = listUserTasks(options)
 	return mergeDefinitions(core, user)
@@ -143,7 +140,6 @@ export function listTasks(
 
 export function getTask(
 	id: string,
-	_app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): TaskDefinition | null {
 	const core = listCoreTasks(options).find((task) => task.id === id)
@@ -153,7 +149,6 @@ export function getTask(
 
 export function saveTask(
 	task: TaskDefinition,
-	_app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): TaskDefinition {
 	const normalized = validateTaskDefinition(task)
@@ -215,7 +210,7 @@ export function savePipeline(
 		throw new Error(`Pipeline "${normalized.id}" is core and must be edited in repo JSON`)
 	}
 	if (normalized.enabled) {
-		const result = lintPipelineDefinition(normalized, listTasks(app, options))
+		const result = lintPipelineDefinition(normalized, listTasks(options))
 		if (!result.ok) throw new Error(result.errors.join("; "))
 	}
 	return app.upsertPipelineDefinition(normalized)
@@ -265,5 +260,5 @@ export function lintPipeline(
 ): DefinitionLintResult | null {
 	const pipeline = getPipeline(id, app, options)
 	if (!pipeline) return null
-	return lintPipelineDefinition(pipeline, listTasks(app, options))
+	return lintPipelineDefinition(pipeline, listTasks(options))
 }

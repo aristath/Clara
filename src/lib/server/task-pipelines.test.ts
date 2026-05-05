@@ -73,7 +73,7 @@ describe('task and pipeline definition storage guards', () => {
 	it('rejects enabled pipelines with dependency cycles', () => {
 		const handle = createAppDb(':memory:')
 		const options = coreFixture()
-		saveTask(promptTask(), handle, options)
+		saveTask(promptTask(), options)
 
 		expect(() => savePipeline(pipeline({
 			enabled: true,
@@ -87,17 +87,17 @@ describe('task and pipeline definition storage guards', () => {
 	it('blocks deleting a task while any pipeline references it', () => {
 		const handle = createAppDb(':memory:')
 		const options = coreFixture()
-		saveTask(promptTask(), handle, options)
+		saveTask(promptTask(), options)
 		savePipeline(pipeline(), handle, options)
 
 		expect(() => deleteTask('research-query', handle, options)).toThrow(/used by pipeline/)
-		expect(getTask('research-query', handle, options)).not.toBeNull()
+		expect(getTask('research-query', options)).not.toBeNull()
 	})
 
 	it('blocks deleting a task referenced inside pipeline control flow', () => {
 		const handle = createAppDb(':memory:')
 		const options = coreFixture()
-		saveTask(promptTask(), handle, options)
+		saveTask(promptTask(), options)
 		savePipeline(pipeline({
 			steps: [
 				{
@@ -131,17 +131,17 @@ describe('task and pipeline definition storage guards', () => {
 			schedulePolicy: { staleAfterSeconds: 3600 },
 			steps: [{ id: 'run', task: 'core-task' }],
 		})
-		saveTask(promptTask(), handle, options)
+		saveTask(promptTask(), options)
 
-		expect(listTasks(handle, options).map((task) => task.id)).toEqual(['core-task', 'research-query'])
-		expect(getTask('core-task', handle, options)).toMatchObject({ name: 'Core task' })
+		expect(listTasks(options).map((task) => task.id)).toEqual(['core-task', 'research-query'])
+		expect(getTask('core-task', options)).toMatchObject({ name: 'Core task' })
 		expect(lintPipeline('core-pipeline', handle, options)).toMatchObject({ ok: true })
 	})
 
 	it('keeps checked-in core pipeline JSON lint-clean', () => {
 		const handle = createAppDb(':memory:')
 
-		expect(getTask('update-wiki-index', handle)).toMatchObject({ type: 'shell' })
+		expect(getTask('update-wiki-index')).toMatchObject({ type: 'shell' })
 		for (const pipeline of listPipelines(handle)) {
 			expect(lintPipeline(pipeline.id, handle), pipeline.id).toMatchObject({ ok: true, errors: [] })
 		}
@@ -165,7 +165,7 @@ describe('task and pipeline definition storage guards', () => {
 			steps: [{ id: 'run', task: 'core-task' }],
 		})
 
-		expect(() => saveTask({ ...promptTask('core-task'), name: 'Edited core task' }, handle, options)).toThrow(/core/)
+		expect(() => saveTask({ ...promptTask('core-task'), name: 'Edited core task' }, options)).toThrow(/core/)
 		expect(() => deleteTask('core-task', handle, options)).toThrow(/core/)
 		expect(() => savePipeline({ ...pipeline({ id: 'core-pipeline' }), name: 'Edited core pipeline' }, handle, options)).toThrow(/core/)
 		expect(() => deletePipeline('core-pipeline', handle, options)).toThrow(/core/)

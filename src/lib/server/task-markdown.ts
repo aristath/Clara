@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
-import { basename, join } from "node:path"
+import { randomUUID } from "node:crypto"
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
+import { basename, dirname, join } from "node:path"
 import { validateTaskDefinition } from "./task-pipeline-validation"
 import type { TaskDefinition, TaskOutputType, TaskType } from "$lib/types/task-pipeline"
 
@@ -7,6 +8,7 @@ type FrontmatterValue = string | number
 type Frontmatter = Record<string, FrontmatterValue>
 
 const TASK_EXT = ".md"
+const TASK_ID_RE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/
 
 function taskIdFromFilename(filename: string): string {
 	return basename(filename, TASK_EXT)
@@ -54,8 +56,10 @@ function optionalString(value: FrontmatterValue | undefined, field: string, file
 	return asString(value, field, file)
 }
 
-function asNumber(value: FrontmatterValue | undefined, fallback: number): number {
-	return typeof value === "number" ? value : fallback
+function asNumber(value: FrontmatterValue | undefined, field: string, file: string, fallback: number): number {
+	if (value === undefined || value === "") return fallback
+	if (typeof value !== "number") throw new Error(`${field} must be a number in ${file}`)
+	return value
 }
 
 function taskType(value: FrontmatterValue | undefined, file: string): TaskType {
@@ -97,7 +101,7 @@ export function readTaskMarkdownFile(file: string): TaskDefinition {
 		name: asString(data.name, "name", file).trim() || "Untitled task",
 		description,
 		type,
-		timeout: asNumber(data.timeout, 0),
+		timeout: asNumber(data.timeout, "timeout", file, 0),
 		config,
 	})
 }
@@ -132,7 +136,23 @@ function taskFrontmatter(task: TaskDefinition): Frontmatter {
 }
 
 export function taskMarkdownPath(dir: string, id: string): string {
+	if (!TASK_ID_RE.test(id)) throw new Error(`Invalid task id "${id}"`)
 	return join(dir, `${id}${TASK_EXT}`)
+}
+
+function writeFileAtomic(file: string, content: string): void {
+	const temp = join(dirname(file), `.${basename(file)}.${process.pid}.${randomUUID()}.tmp`)
+	try {
+		writeFileSync(temp, content, "utf8")
+		renameSync(temp, file)
+	} catch (err) {
+		try {
+			if (existsSync(temp)) unlinkSync(temp)
+		} catch {
+			// Preserve the original write/rename failure.
+		}
+		throw err
+	}
 }
 
 export function writeTaskMarkdownFile(dir: string, task: TaskDefinition): TaskDefinition {
@@ -140,7 +160,7 @@ export function writeTaskMarkdownFile(dir: string, task: TaskDefinition): TaskDe
 	mkdirSync(dir, { recursive: true })
 	const data = taskFrontmatter(normalized)
 	const lines = ["---", ...Object.entries(data).map(([key, value]) => `${key}: ${formatScalar(value)}`), "---", ""]
-	writeFileSync(taskMarkdownPath(dir, normalized.id), `${lines.join("\n")}${taskBody(normalized)}`, "utf8")
+	writeFileAtomic(taskMarkdownPath(dir, normalized.id), `${lines.join("\n")}${taskBody(normalized)}`)
 	return normalized
 }
 
