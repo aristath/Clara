@@ -163,7 +163,10 @@ export async function waitForAgentIdle(options: AgentWaitOptions = {}): Promise<
 }
 
 export async function beginAgentWorkWhenIdle(kind: AgentWorkKind, id: string, options: AgentWaitOptions = {}): Promise<() => void> {
-	await waitForAgentIdle(options)
-	if (options.signal?.aborted) throw abortError()
-	return beginAgentWork(kind, id, options.now?.() ?? Date.now())
+	while (true) {
+		if (options.signal?.aborted) throw abortError()
+		const now = options.now?.() ?? Date.now()
+		if (!isAgentBusy(waitOptionsToBusyOptions(options, now))) return beginAgentWork(kind, id, now)
+		await waitForAgentStateChange(options)
+	}
 }

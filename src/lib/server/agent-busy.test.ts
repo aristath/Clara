@@ -72,6 +72,36 @@ describe('agent-busy', () => {
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(false)
 	})
 
+	it('only lets one waiter acquire work when the agent becomes idle', async () => {
+		const finishChat = beginAgentWork('chat', 'c1', 1000)
+		const releases: Array<() => void> = []
+		const waitOptions = { pollMs: 1, latestChatMessageAt: () => null }
+		const first = beginAgentWorkWhenIdle('pipeline', 'p1', waitOptions).then((release) => {
+			releases.push(release)
+			return release
+		})
+		const second = beginAgentWorkWhenIdle('pipeline', 'p2', waitOptions).then((release) => {
+			releases.push(release)
+			return release
+		})
+
+		await Promise.resolve()
+		expect(releases).toHaveLength(0)
+
+		finishChat()
+		await new Promise((resolve) => setTimeout(resolve, 5))
+		expect(releases).toHaveLength(1)
+		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(true)
+
+		releases[0]()
+		await new Promise((resolve) => setTimeout(resolve, 5))
+		expect(releases).toHaveLength(2)
+
+		releases[1]()
+		await Promise.all([first, second])
+		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(false)
+	})
+
 	it('waits for the recent chat quiet period before acquiring work', async () => {
 		let now = 10_000
 		let acquired = false
