@@ -33,8 +33,11 @@
 					"body": [
 						{
 							"id": "dedup-store-memory",
-							"task": "store-chat-memory-via-openmemory-dedup",
-							"label": "Dedup Store Memory"
+							"task": "dedup-store-openmemory-memory",
+							"label": "Dedup Store Memory",
+							"inputs": {
+								"memory": "{{item}}"
+							}
 						}
 					],
 					"dependsOn": [

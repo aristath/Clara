@@ -17,6 +17,13 @@ const tasks: TaskDefinition[] = [
 		timeout: 30,
 		config: { command: 'echo {{value.output}}' },
 	},
+	{
+		id: 'store-memory',
+		name: 'Store memory',
+		type: 'shell',
+		timeout: 30,
+		config: { command: "cat <<'EOF'\n{{memory.output}}\nEOF" },
+	},
 ]
 
 function pipeline(overrides: Partial<PipelineDefinition> = {}): PipelineDefinition {
@@ -102,6 +109,38 @@ describe('pipelineToExecutionTarget', () => {
 					config: { question: 'Is there an item?' },
 					yes: [{ type: 'shell', id: 'run' }],
 					no: [],
+				},
+			],
+		})
+	})
+
+	it('allows loop items to flow through task inputs', () => {
+		const target = pipelineToExecutionTarget(pipeline({
+			steps: [
+				{ id: 'collect', task: 'say-hello' },
+				{
+					type: 'loop',
+					id: 'each',
+					stepId: 'collect',
+					parseAs: 'json-array',
+					body: [
+						{
+							id: 'store',
+							task: 'store-memory',
+							inputs: { memory: '{{item}}' },
+						},
+					],
+				},
+			],
+		}), tasks)
+
+		expect(target.steps[1]).toMatchObject({
+			type: 'loop',
+			body: [
+				{
+					type: 'shell',
+					id: 'store',
+					config: { command: "cat <<'EOF'\n{{item}}\nEOF", timeout: 30 },
 				},
 			],
 		})

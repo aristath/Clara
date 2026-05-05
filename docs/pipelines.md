@@ -139,7 +139,7 @@ Loop steps parse another step's output as a JSON array or as lines and run the b
   "id": "should-store",
   "type": "condition",
   "question": "Does {{summary.output}} contain durable information worth storing?",
-  "yes": [{ "id": "store", "task": "dedup-store-openmemory-memory" }],
+  "yes": [{ "id": "store", "task": "dedup-store-openmemory-memory", "inputs": { "memory": "{{summary.output}}" } }],
   "no": []
 }
 ```
