@@ -25,6 +25,10 @@ vi.mock('./settings', () => ({
 	loadSettings: vi.fn(async () => ({ defaultModel: 'test-model' })),
 }))
 
+vi.mock('./agent-busy', () => ({
+	isAgentBusy: vi.fn(() => false),
+}))
+
 vi.mock('./run-log', () => ({
 	startRunLog: vi.fn(() => ({
 		runId: 'run',

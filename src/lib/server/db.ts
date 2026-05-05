@@ -141,6 +141,7 @@ function buildHandle(db: DatabaseType) {
 		),
 		getMessage: db.prepare(`SELECT id FROM messages WHERE id = ?`),
 		loadMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY created_at ASC`),
+		getLatestMessageActivity: db.prepare(`SELECT MAX(created_at) AS latest FROM messages`),
 		deleteMessages: db.prepare(`DELETE FROM messages WHERE session_id = ?`),
 		upsertMessageEmbedding: db.prepare(`
 		  INSERT INTO message_embeddings (message_id, model, dim, embedding, content_hash, created_at)

@@ -86,8 +86,10 @@ Shell tasks use:
 | `enabled` | Whether the scheduler may run the pipeline |
 | `schedule` | Optional five-field cron expression |
 | `schedulePolicy.staleAfterSeconds` | Optional interval-style policy: queue if the last success is older than this |
-| `schedulePolicy.runWhen` | `idle` waits for no chat/manual/scheduled work; `immediate` may queue while busy but still runs through the single queue pump |
+| `schedulePolicy.runWhen` | `idle` queues only when the agent is idle; `immediate` may queue while busy but still runs through the single queue pump |
 | `schedulePolicy.priority` | Higher priority queue items run first |
+
+Pipeline start policy is separate from per-step execution. Shell tasks can run as soon as the pipeline reaches them. Prompt, MAGI, condition, and until-condition evaluations wait for the central agent-idle gate before they call the LLM.
 
 ## Step Types
 

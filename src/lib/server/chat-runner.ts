@@ -17,7 +17,7 @@ import { appendRunEvent, createRunRecord, finishRunRecord } from "./run-history"
 import { buildOpenMemoryContext } from "./memory-context"
 import { queueChatEmbeddingIndex } from "./chat-search"
 import { emitActivity } from "./activity"
-import { beginRuntimeWork } from "./runtime-busy"
+import { beginAgentWork } from "./agent-busy"
 import { wakeScheduler } from "./scheduler"
 import { normalizeRunMode, runModeInstruction, type RunMode } from "$lib/run-mode"
 import { serializeContent, textContent } from "$lib/types/chat"
@@ -264,7 +264,7 @@ function createChatRun(sessionId: string, assistantMessageId: number): ChatRun {
 }
 
 export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void> {
-	const finishRuntimeWork = beginRuntimeWork("chat", run.id)
+	const finishAgentWork = beginAgentWork("chat", run.id)
 	const { messages, agentId, temperature } = body
 	const runMode = normalizeRunMode(body.mode)
 	const signal = run.abort.signal
@@ -575,7 +575,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		emitChatActivity(run, "chat.failed", { error: err.message })
 		finishRun(run, "error", err.message)
 	} finally {
-		finishRuntimeWork()
+		finishAgentWork()
 		wakeScheduler()
 	}
 }
