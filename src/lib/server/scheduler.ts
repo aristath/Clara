@@ -8,7 +8,7 @@ import { fireHook } from "./post-run-hook"
 import { emitPipelineActivity, emitPipelineExecutionActivity } from "./pipeline-activity"
 import { getAppHandle, type ScheduledTask as AppScheduledTask, type ScheduledTaskState, type ScheduledTaskStatePatch, type WorkItem } from "./app-db"
 import { DEFAULT_USER_ID, runWithUserContext } from "./user-context"
-import { beginRuntimeWork, isRuntimeIdle } from "./runtime-busy"
+import { isAgentBusy } from "./agent-busy"
 import { isPipelineQueueTaskId } from "./pipeline-queue"
 import type { PipelineDefinition, PipelineSchedulePolicy } from "$lib/types/task-pipeline"
 
@@ -155,7 +155,7 @@ function reconcileRunningWork() {
 
 function resetStalePumpIfIdle() {
 	if (!pumping) return
-	if (!isRuntimeIdle()) return
+	if (isAgentBusy()) return
 	if (getAppHandle().listRunningWorkItems().length > 0) return
 	console.warn("Scheduler cleared a stale queue pump")
 	pumping = null
@@ -164,7 +164,7 @@ function resetStalePumpIfIdle() {
 
 function canRunQueuedWork() {
 	reconcileRunningWork()
-	return running.size === 0 && isRuntimeIdle()
+	return running.size === 0 && !isAgentBusy()
 }
 
 function nextStaleEligibility(taskId: string, status: "done" | "error", failures: number, now: number): number | null {
@@ -223,7 +223,6 @@ async function runScheduledPipeline(item: WorkItem) {
 	const runningItem = getAppHandle().markWorkItemRunning(item.id)
 	if (!runningItem) return
 	running.add(runKey)
-	const finishRuntimeWork = beginRuntimeWork("pipeline", `scheduled:${item.id}`)
 	getAppHandle().updateScheduledTaskState(item.taskId, {
 		status: "running",
 		lastStartedAt: Date.now(),
@@ -287,7 +286,6 @@ async function runScheduledPipeline(item: WorkItem) {
 			console.error(`Scheduled ${runKey} crashed before execution started:`, msg)
 		} finally {
 			running.delete(runKey)
-			finishRuntimeWork()
 		}
 	})
 }

@@ -1,6 +1,6 @@
 # Scheduler
 
-The scheduler runs pipelines through a device-wide queue. It supports exact cron schedules and looser stale-after policies for work that should run only when the local runtime is idle.
+The scheduler runs pipelines through a device-wide queue. It supports exact cron schedules and looser stale-after policies for work that should run only when the agent is idle.
 
 Implementation: `src/lib/server/scheduler.ts`
 
@@ -8,7 +8,7 @@ State database: `~/.assistant/app.sqlite` through `src/lib/server/app-db.ts`
 
 ## Why Device-Wide
 
-The app may have many users, but the Raspberry Pi and local LLM/GPU runtime are shared. Scheduling is therefore app-level, not user-level. A single queue lets the app know when chat, manual pipeline runs, or scheduled pipeline work are already using the runtime.
+The app may have many users, but the Raspberry Pi and local LLM/GPU runtime are shared. Scheduling is therefore app-level, not user-level.
 
 ## Lifecycle
 
@@ -59,7 +59,7 @@ Cron expressions are validated when pipeline definitions are saved.
 }
 ```
 
-This means: if the pipeline has not succeeded in the last 12 hours, queue it when the runtime is idle. `runWhen: "immediate"` may queue while the runtime is busy, but execution still waits for the single queue pump.
+This means: if the pipeline has not succeeded in the last 12 hours, queue it when the agent is idle. `runWhen: "immediate"` may queue while the agent is busy, but execution still waits for the single queue pump.
 
 Failed stale-after runs use exponential backoff capped at one hour.
 
@@ -68,8 +68,12 @@ Failed stale-after runs use exponential backoff capped at one hour.
 - A scheduled pipeline cannot have more than one queued, claimed, or running scheduled work item at a time.
 - The pump runs one scheduled work item at a time.
 - Manual pipeline runs use their own in-memory guard.
-- Chat and manual pipeline runs mark the runtime busy through `runtime-busy.ts`.
-- When chat or a manual pipeline finishes, it wakes the scheduler so idle work can start immediately.
+- `agent-busy.ts` is the central definition of agent busy state.
+- Active chat LLM calls and active pipeline LLM calls mark the agent busy.
+- Any chat message written in the last 10 minutes keeps the agent busy, across all local user profiles.
+- Shell tasks do not mark the agent busy and can run immediately.
+- Prompt, MAGI, condition, and until-condition evaluations wait for the agent to become idle before calling the LLM.
+- When active LLM work finishes, it wakes the scheduler so eligible work can continue promptly.
 
 ## Enqueue API
 

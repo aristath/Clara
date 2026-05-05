@@ -9,6 +9,7 @@ Svelte UI
   -> src/routes/api/*              thin HTTP and SSE handlers
   -> src/lib/server/chat-runner.ts chat LLM loop and run state
   -> src/lib/server/pipeline-executor.ts task and pipeline execution
+  -> src/lib/server/agent-busy.ts central agent busy/idle state
   -> src/lib/server/scheduler.ts   cron, stale checks, queue pump
   -> src/lib/server/app-db.ts      device-wide SQLite state
   -> src/lib/server/db.ts          active user's chat/run SQLite state
@@ -18,7 +19,7 @@ API routes should stay small. They validate request shape, choose status codes, 
 
 ## Chat Flow
 
-`src/routes/api/chat/+server.ts` handles GET/POST/DELETE for chat run streams and cancellation. It delegates run creation, streaming, persistence throttling, tool loops, activity events, context compaction, and runtime-busy bookkeeping to `src/lib/server/chat-runner.ts`.
+`src/routes/api/chat/+server.ts` handles GET/POST/DELETE for chat run streams and cancellation. It delegates run creation, streaming, persistence throttling, tool loops, activity events, context compaction, and agent-busy bookkeeping to `src/lib/server/chat-runner.ts`.
 
 Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle pipeline work does not wait for the next timer tick.
 
@@ -31,13 +32,13 @@ Chat runs write assistant text into the active user's `.sessions.sqlite` while s
 
 Core definitions win when ids collide and cannot be edited or deleted through the UI. User definitions are validated before save.
 
-`src/lib/server/pipeline-executor.ts` executes pipeline steps. It resolves task references at runtime, applies template substitution, enforces task/step timeouts, emits SSE events, and writes run logs.
+`src/lib/server/pipeline-executor.ts` executes pipeline steps. It resolves task references at runtime, applies template substitution, enforces task/step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs.
 
 ## Scheduling
 
 `src/lib/server/scheduler.ts` is device-wide. It syncs enabled pipelines into `scheduled_tasks`, evaluates cron and stale-after policies, and pumps `work_queue` one item at a time. This is deliberate: all users share the same local LLM/GPU runtime.
 
-The scheduler tracks chat, manual pipeline runs, and scheduled pipeline runs through `runtime-busy.ts`. `runWhen: "idle"` only queues work when the runtime is idle; all queued work still waits for the single queue pump before execution.
+The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy check includes active chat LLM work, active pipeline LLM work, and chat messages written in the last 10 minutes across all local user profiles. `runWhen: "idle"` only queues work when that check is clear; once a pipeline starts, each LLM-backed step repeats the same check before using the model. Shell steps do not occupy the agent.
 
 ## Storage
 

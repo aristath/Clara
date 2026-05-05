@@ -5,7 +5,6 @@ import type { RunLogger } from "./run-log"
 import { emitToRun, finishRun } from "./run-registry"
 import { appendRunEvent, finishRunRecord } from "./run-history"
 import { emitPipelineActivity, emitPipelineExecutionActivity } from "./pipeline-activity"
-import { beginRuntimeWork } from "./runtime-busy"
 import { wakeScheduler } from "./scheduler"
 import type { RunMode } from "$lib/run-mode"
 
@@ -25,7 +24,6 @@ export async function pumpRun(
 	let firstNodeError: string | null = null
 	let writeFailed = false
 	const activityRunId = historyId ?? id
-	const finishRuntimeWork = beginRuntimeWork("pipeline", activityRunId)
 	const safeWrite = (line: string) => {
 		if (writeFailed) return
 		try { write(line) } catch { writeFailed = true }
@@ -55,7 +53,6 @@ export async function pumpRun(
 		emitPipelineActivity(activityRunId, pipeline, "pipeline.failed", { error: err.message })
 	} finally {
 		logger.finish(status)
-		finishRuntimeWork()
 		wakeScheduler()
 	}
 	return status

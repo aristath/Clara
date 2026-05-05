@@ -1,5 +1,5 @@
 import { getAppHandle, type AppHandle, type ScheduledTask, type ScheduledTaskState, type WorkItem } from "./app-db"
-import { isRuntimeIdle, listRuntimeWork } from "./runtime-busy"
+import { readAgentBusyState } from "./agent-busy"
 import { readSchedulerRuntimeState } from "./scheduler"
 
 export interface ObservableScheduledTask extends ScheduledTask {
@@ -15,10 +15,7 @@ export interface ObservableWorkItem extends WorkItem {
 export interface SchedulerSnapshot {
 	now: number
 	scheduler: ReturnType<typeof readSchedulerRuntimeState>
-	runtime: {
-		idle: boolean
-		active: ReturnType<typeof listRuntimeWork>
-	}
+	agent: ReturnType<typeof readAgentBusyState>
 	summary: {
 		tasks: number
 		enabledTasks: number
@@ -55,10 +52,7 @@ export function readSchedulerSnapshot(handle: AppHandle = getAppHandle(), now = 
 	return {
 		now,
 		scheduler: readSchedulerRuntimeState(),
-		runtime: {
-			idle: isRuntimeIdle(),
-			active: listRuntimeWork(),
-		},
+		agent: readAgentBusyState({ now }),
 		summary: {
 			tasks: tasks.length,
 			enabledTasks: tasks.filter((task) => task.enabled).length,

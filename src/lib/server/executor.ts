@@ -10,6 +10,7 @@ import { expandPath, expandPaths, expandSettings, WORKSPACE_DIR } from "./worksp
 import { resolveAgent } from "./agents"
 import { substitute } from "./substitute"
 import { extractJsonBlock } from "./extract-json"
+import { beginAgentWorkWhenIdle } from "./agent-busy"
 import { jsonrepair } from "jsonrepair"
 import { runModeInstruction, type RunMode } from "$lib/run-mode"
 import type { RunLogger, StepLogFn } from "./run-log"
@@ -279,6 +280,10 @@ function createStepControl(step: ExecutionStep, parentSignal?: AbortSignal): {
 	}
 }
 
+function agentWorkId(step: ExecutionStep, loopPath: string): string {
+	return loopPath ? `${loopPath}/${step.id}` : step.id
+}
+
 // Helper: stream an LLM call and yield node:token events; returns the full result.
 async function* yieldTokens(
 	id: string,
@@ -417,13 +422,14 @@ async function* executeSteps(
 	workspace: string = WORKSPACE_DIR,
 	runMode: RunMode = "balanced",
 	resolver?: PipelineExecutionResolver,
+	agentWorkOwned = false,
 ): AsyncGenerator<ExecutionEvent, string> {
 	let lastOutput = ""
 	let activeSignal = signal
+	let agentWorkDepth = 0
 
 	// Function declarations are hoisted within the scope so subagents and
-	// pipeline calls can reference each other without ordering games.
-	// can reference each other freely without any ordering constraint.
+	// pipeline calls can reference each other freely.
 
 	async function agentRunner(prompt: string, opts?: AgentRunOpts): Promise<string> {
 		let systemPrompt = opts?.systemPrompt
@@ -462,7 +468,21 @@ async function* executeSteps(
 		const subOutputs = new Map<string, string>(Object.entries(inputs ?? {}))
 		const errors: string[] = []
 		const runnerSignal = activeSignal ?? signal
-		const gen = executeSteps(subPipeline.steps, subOutputs, [], client, model, mcpHandles, runnerSignal, "", undefined, workspace, runMode, resolver)
+		const gen = executeSteps(
+			subPipeline.steps,
+			subOutputs,
+			[],
+			client,
+			model,
+			mcpHandles,
+			runnerSignal,
+			"",
+			undefined,
+			workspace,
+			runMode,
+			resolver,
+			agentWorkOwned || agentWorkDepth > 0,
+		)
 		let r = await gen.next()
 		while (!r.done) {
 			if (r.value.type === "node:error") errors.push(`[${r.value.label}] ${r.value.error}`)
@@ -501,11 +521,38 @@ async function* executeSteps(
 		const stepSignal = stepControl.signal
 		activeSignal = stepSignal
 
+		const acquireAgentWork = async () => {
+			if (agentWorkOwned || agentWorkDepth > 0) return () => {}
+			const release = await stepControl.wait(beginAgentWorkWhenIdle("pipeline", agentWorkId(step, loopPath), { signal: stepSignal }))
+			agentWorkDepth++
+			let released = false
+			return () => {
+				if (released) return
+				released = true
+				agentWorkDepth--
+				release()
+			}
+		}
+
+		const consumeAgentTokens = async function* (
+			create: () => AsyncGenerator<ExecutionEvent, string>,
+		): AsyncGenerator<ExecutionEvent, string> {
+			const releaseAgentWork = await acquireAgentWork()
+			try {
+				const gen = create()
+				let r = await stepControl.wait(gen.next())
+				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
+				return r.value
+			} finally {
+				releaseAgentWork()
+			}
+		}
+
 		try {
 			if (step.type === "prompt") {
 				const toolCtx: ToolContext = { agentRunner, pipelineRunner, pipelineEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
-				const gen = yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx, logFn: stepLogFn, workspace, runMode })
+				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx, logFn: stepLogFn, workspace, runMode }))
 				let r = await stepControl.wait(gen.next())
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				let output = r.value
@@ -521,7 +568,7 @@ async function* executeSteps(
 				const prompt = lastOutput
 					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 					: `Answer with a single word, yes or no: ${q}`
-				const gen = yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, pipelineRunner, pipelineEnqueuer }, logFn: stepLogFn, workspace, runMode })
+				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, pipelineRunner, pipelineEnqueuer }, logFn: stepLogFn, workspace, runMode }))
 				let r = await stepControl.wait(gen.next())
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				const branch = parseYesNoAnswer(r.value)
@@ -532,7 +579,7 @@ async function* executeSteps(
 				yield { type: "node:complete", id: step.id, label: step.label, output: answer }
 
 				const branchSteps = branch === "true" ? step.yes : step.no
-				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, stepSignal, loopPath, logger, workspace, runMode, resolver)
+				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, stepSignal, loopPath, logger, workspace, runMode, resolver, agentWorkOwned)
 				let br = await stepControl.wait(branchGen.next())
 				while (!br.done) { yield br.value; br = await stepControl.wait(branchGen.next()) }
 				if (br.value) lastOutput = br.value
@@ -563,7 +610,7 @@ async function* executeSteps(
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
 				const toolCtx: ToolContext = { agentRunner, pipelineRunner, pipelineEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
-				const gen = yieldTokens(step.id, client, model, content, mcpHandles, {
+				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, {
 					systemPrompt: agent.systemPrompt || undefined,
 					temperature: agent.temperature,
 					signal: stepSignal,
@@ -571,7 +618,7 @@ async function* executeSteps(
 					logFn: stepLogFn,
 					workspace,
 					runMode,
-				})
+				}))
 				let r = await stepControl.wait(gen.next())
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				let output = r.value
@@ -593,7 +640,7 @@ async function* executeSteps(
 					if (stepSignal?.aborted) break
 					const iterPath = loopPath ? `${loopPath}/${step.id}[${iter}]` : `${step.id}[${iter}]`
 					const bodyOutputs = new Map(iterOutputs)
-					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver)
+					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, agentWorkOwned)
 					let r = await stepControl.wait(gen.next())
 					while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 					const lastBodyOutput = r.value
@@ -605,7 +652,7 @@ async function* executeSteps(
 					const condPrompt = lastBodyOutput
 						? `Context:\n---\n${lastBodyOutput}\n---\n\nAnswer with a single word, yes or no: ${untilStep.config.condition}`
 						: `Answer with a single word, yes or no: ${untilStep.config.condition}`
-					const condGen = yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal: stepSignal, logFn: stepLogFn, workspace, runMode })
+					const condGen = consumeAgentTokens(() => yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal: stepSignal, logFn: stepLogFn, workspace, runMode }))
 					let cr = await stepControl.wait(condGen.next())
 					while (!cr.done) { yield cr.value; cr = await stepControl.wait(condGen.next()) }
 					if (parseYesNoAnswer(cr.value) === "true") { approved = true; break }
@@ -644,7 +691,7 @@ async function* executeSteps(
 						const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 						const iterOutputs = new Map(outputs)
 						const innerStack = [items[idx], ...itemStack]
-						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver)
+						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, agentWorkOwned)
 						let r = await stepControl.wait(gen.next())
 						while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 						iterationOutputs.push(r.value)
@@ -657,7 +704,7 @@ async function* executeSteps(
 						(loopItem, idx) => {
 							const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 							const innerStack = [loopItem, ...itemStack]
-							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver)
+							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, agentWorkOwned)
 						},
 						stepSignal,
 						(idx) => ({ id: loopStep.id, label: `${loopStep.label} [${idx}]` }),

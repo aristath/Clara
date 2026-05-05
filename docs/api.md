@@ -112,7 +112,7 @@ data: {"type":"done"}
 
 ### `GET /api/scheduler`
 
-Return scheduler state from `~/.assistant/app.sqlite` plus in-process runtime-busy state.
+Return scheduler state from `~/.assistant/app.sqlite` plus the central agent busy state.
 
 ### `POST /api/scheduler`
 
