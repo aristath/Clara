@@ -21,7 +21,7 @@
 	})
 
 	function clonePipeline(pipeline: PipelineDefinition): PipelineDefinition {
-		return structuredClone(pipeline) as PipelineDefinition
+		return JSON.parse(JSON.stringify(pipeline)) as PipelineDefinition
 	}
 
 	function serializeDraft(pipeline: PipelineDefinition, steps = pipeline.steps): string {
