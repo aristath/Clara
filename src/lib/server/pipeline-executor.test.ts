@@ -24,6 +24,13 @@ const tasks: TaskDefinition[] = [
 		timeout: 30,
 		config: { command: "cat <<'EOF'\n{{memory.output}}\nEOF" },
 	},
+	{
+		id: 'store-memory-json',
+		name: 'Store memory JSON',
+		type: 'shell',
+		timeout: 30,
+		config: { command: 'memory = {{memory.json}}' },
+	},
 ]
 
 function pipeline(overrides: Partial<PipelineDefinition> = {}): PipelineDefinition {
@@ -143,6 +150,55 @@ describe('pipelineToExecutionTarget', () => {
 					config: { command: "cat <<'EOF'\n{{item}}\nEOF", timeout: 30 },
 				},
 			],
+		})
+	})
+
+	it('preserves item JSON references through task inputs', () => {
+		const target = pipelineToExecutionTarget(pipeline({
+			steps: [
+				{ id: 'collect', task: 'say-hello' },
+				{
+					type: 'loop',
+					id: 'each',
+					stepId: 'collect',
+					parseAs: 'json-array',
+					body: [
+						{
+							id: 'store',
+							task: 'store-memory-json',
+							inputs: { memory: '{{item.name}}' },
+						},
+					],
+				},
+			],
+		}), tasks)
+
+		expect(target.steps[1]).toMatchObject({
+			type: 'loop',
+			body: [
+				{
+					type: 'shell',
+					id: 'store',
+					config: { command: 'memory = {{item.name.json}}', timeout: 30 },
+				},
+			],
+		})
+	})
+
+	it('preserves JSON field references through task inputs', () => {
+		const target = pipelineToExecutionTarget(pipeline({
+			steps: [
+				{
+					id: 'store',
+					task: 'store-memory-json',
+					inputs: { memory: '{{save-thesis.memory}}' },
+				},
+			],
+		}), tasks)
+
+		expect(target.steps[0]).toMatchObject({
+			type: 'shell',
+			config: { command: 'memory = {{save-thesis.memory.json}}', timeout: 30 },
 		})
 	})
 

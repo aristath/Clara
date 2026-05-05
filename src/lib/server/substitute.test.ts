@@ -21,6 +21,16 @@ describe('substitute — step output references', () => {
 		expect(substitute('q = {{query.json}}', out)).toBe('q = "Airbus \\"moat\\" $pipeline"');
 	});
 
+	it('expands JSON fields from step output', () => {
+		const out = new Map([['save-thesis', '{"memory":"2026-05-05 | AIR.EU | thesis | durable","count":2}']]);
+		expect(substitute('{{save-thesis.memory}} / {{save-thesis.count}}', out)).toBe('2026-05-05 | AIR.EU | thesis | durable / 2');
+	});
+
+	it('expands JSON fields from step output as JSON literals', () => {
+		const out = new Map([['save-thesis', '{"memory":"Airbus \\"moat\\"","tags":["a","b"]}']]);
+		expect(substitute('m = {{save-thesis.memory.json}}; t = {{save-thesis.tags.json}}', out)).toBe('m = "Airbus \\"moat\\""; t = ["a","b"]');
+	});
+
 	it('leaves {{id.json}} untouched when missing', () => {
 		expect(substitute('{{missing.json}}', new Map())).toBe('{{missing.json}}');
 	});
@@ -45,6 +55,16 @@ describe('substitute — innermost item', () => {
 		expect(
 			substitute('{{item.tags}}', new Map(), ['{"tags":["a","b"]}']),
 		).toBe('["a","b"]');
+	});
+
+	it('expands {{item.field.json}} as a JSON literal', () => {
+		expect(
+			substitute('name = {{item.name.json}}', new Map(), ['{"name":"Airbus \\"SE\\""}']),
+		).toBe('name = "Airbus \\"SE\\""');
+	});
+
+	it('expands {{item.json}} as a JSON string literal of the raw item', () => {
+		expect(substitute('item = {{item.json}}', new Map(), ['{"symbol":"AAPL"}'])).toBe('item = "{\\"symbol\\":\\"AAPL\\"}"');
 	});
 
 	it('leaves {{item.field}} untouched when not JSON', () => {

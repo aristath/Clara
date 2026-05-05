@@ -47,12 +47,24 @@ function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
+function jsonReferenceForInput(value: string): string | null {
+	const output = value.match(/^\{\{\s*([\w-]+)\.output\s*\}\}$/)
+	if (output) return `{{${output[1]}.json}}`
+	const outputField = value.match(/^\{\{\s*([\w-]+)\.([\w-]+)\s*\}\}$/)
+	if (outputField && outputField[1] !== "item" && outputField[1] !== "outer") {
+		return `{{${outputField[1]}.${outputField[2]}.json}}`
+	}
+	const item = value.match(/^\{\{\s*((?:outer\.)*item(?:\.[\w-]+)?)\s*\}\}$/)
+	if (item) return `{{${item[1]}.json}}`
+	return null
+}
+
 function applyInputs(template: string, inputs?: Record<string, string>): string {
 	let result = template
 	for (const [key, value] of Object.entries(inputs ?? {})) {
 		const escaped = escapeRegExp(key)
 		result = result.replace(new RegExp(`\\{\\{\\s*${escaped}\\.output\\s*\\}\\}`, "g"), value)
-		result = result.replace(new RegExp(`\\{\\{\\s*${escaped}\\.json\\s*\\}\\}`, "g"), JSON.stringify(value))
+		result = result.replace(new RegExp(`\\{\\{\\s*${escaped}\\.json\\s*\\}\\}`, "g"), jsonReferenceForInput(value) ?? JSON.stringify(value))
 	}
 	return result
 }
