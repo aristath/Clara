@@ -34,6 +34,18 @@ describe('createAppDb', () => {
 		expect(handle.getPipelineDefinition('securities-research')).toBeNull()
 	})
 
+	it('does not create the retired task definition table', () => {
+		const handle = createAppDb(':memory:')
+
+		const table = handle.db.prepare(`
+			SELECT name FROM sqlite_master
+			WHERE type = 'table' AND name = 'task_definitions'
+		`).get()
+
+		expect(table).toBeUndefined()
+		expect('upsertTaskDefinition' in handle).toBe(false)
+	})
+
 	it('upserts scheduled tasks and creates scheduler state', () => {
 		const handle = createAppDb(':memory:')
 

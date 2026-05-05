@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readTaskMarkdownFile, writeTaskMarkdownFile } from './task-markdown'
+import { deleteTaskMarkdownFile, readTaskMarkdownFile, writeTaskMarkdownFile } from './task-markdown'
 
 const tempDirs: string[] = []
 
@@ -46,6 +46,7 @@ describe('task Markdown files', () => {
 			timeout: 300,
 			config: { command, cwd: '@/' },
 		})
+		expect(readdirSync(dir).filter((name) => name.includes('.tmp'))).toEqual([])
 
 		expect(readTaskMarkdownFile(join(dir, 'update-wiki-index.md'))).toEqual({
 			id: 'update-wiki-index',
@@ -55,5 +56,22 @@ describe('task Markdown files', () => {
 			timeout: 300,
 			config: { command, cwd: '@/' },
 		})
+	})
+
+	it('rejects quoted or non-numeric timeout values instead of disabling timeouts', () => {
+		const dir = tempDir()
+		const quoted = join(dir, 'quoted-timeout.md')
+		const bareString = join(dir, 'string-timeout.md')
+		writeFileSync(quoted, '---\nname: "Quoted Timeout"\ntype: "prompt"\ntimeout: "360"\n---\nPrompt', 'utf8')
+		writeFileSync(bareString, '---\nname: "String Timeout"\ntype: "prompt"\ntimeout: eventually\n---\nPrompt', 'utf8')
+
+		expect(() => readTaskMarkdownFile(quoted)).toThrow(/timeout must be a number/)
+		expect(() => readTaskMarkdownFile(bareString)).toThrow(/timeout must be a number/)
+	})
+
+	it('rejects invalid task ids before constructing task file paths', () => {
+		const dir = tempDir()
+
+		expect(() => deleteTaskMarkdownFile(dir, '../outside')).toThrow(/Invalid task id/)
 	})
 })
