@@ -1,0 +1,10 @@
+{
+	"id": "draft-revised-soul-file",
+	"name": "Draft Revised SOUL File",
+	"description": "Produce a complete revised SOUL.md from the approved change brief and review feedback.",
+	"type": "prompt",
+	"timeout": 0,
+	"config": {
+		"prompt": "Produce a complete revised SOUL.md.\n\nChange brief (what to change and why):\n{{judge.output}}\n\nOriginal SOUL.md (the starting point — do not lose what is already working):\n{{read-soul.output}}\n\nMost recent MAGI review of a previous draft (may be empty or a literal placeholder on the first iteration — in that case there is no previous review yet):\n{{magi-review.output}}\n\nMost recent draft you produced (may be empty or a literal placeholder on the first iteration):\n{{current-draft.output}}\n\nIf there is no previous review or draft, this is the first iteration: implement the brief faithfully against the original SOUL.md.\n\nIf MAGI's review above contains feedback or rejection, take it into account precisely and produce a revised SOUL.md that addresses every point.\n\nOutput ONLY the complete SOUL.md content, verbatim, starting from the very first line. No preamble, no explanation, no commentary, no code fences, no backticks."
+	}
+}

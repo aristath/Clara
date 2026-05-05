@@ -8,6 +8,7 @@ import {
 	deleteTask,
 	getTask,
 	lintPipeline,
+	listPipelines,
 	listTasks,
 	savePipeline,
 	saveTask,
@@ -88,6 +89,24 @@ describe('task and pipeline definition storage guards', () => {
 		expect(handle.getTaskDefinition('research-query')).not.toBeNull()
 	})
 
+	it('blocks deleting a task referenced inside pipeline control flow', () => {
+		const handle = createAppDb(':memory:')
+		saveTask(promptTask(), handle)
+		savePipeline(pipeline({
+			steps: [
+				{
+					type: 'condition',
+					id: 'has-research',
+					question: 'Did research run?',
+					yes: [{ id: 'nested', task: 'research-query' }],
+					no: [],
+				},
+			],
+		}), handle)
+
+		expect(() => deleteTask('research-query', handle)).toThrow(/used by pipeline/)
+	})
+
 	it('loads core task and pipeline JSON alongside user definitions', () => {
 		const handle = createAppDb(':memory:')
 		const options = coreFixture()
@@ -117,7 +136,9 @@ describe('task and pipeline definition storage guards', () => {
 		const handle = createAppDb(':memory:')
 
 		expect(getTask('update-wiki-index', handle)).toMatchObject({ type: 'shell' })
-		expect(lintPipeline('reindex-wikis', handle)).toMatchObject({ ok: true, errors: [] })
+		for (const pipeline of listPipelines(handle)) {
+			expect(lintPipeline(pipeline.id, handle), pipeline.id).toMatchObject({ ok: true, errors: [] })
+		}
 	})
 
 	it('keeps core task and pipeline definitions read-only from SQLite APIs', () => {

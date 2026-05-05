@@ -20,15 +20,47 @@ export interface PipelineSchedulePolicy {
 	priority?: number
 }
 
-export interface PipelineStep {
+export interface PipelineStepBase {
 	id: string
-	task: string
 	label?: string
-	inputs?: Record<string, string>
 	dependsOn?: string[]
-	forEach?: string
 	timeout?: number
 }
+
+export interface PipelineTaskStep extends PipelineStepBase {
+	type?: "task"
+	task: string
+	inputs?: Record<string, string>
+	forEach?: string
+}
+
+export interface PipelineConditionStep extends PipelineStepBase {
+	type: "condition"
+	question: string
+	yes: PipelineStep[]
+	no: PipelineStep[]
+}
+
+export interface PipelineLoopStep extends PipelineStepBase {
+	type: "loop"
+	stepId: string
+	parseAs: "lines" | "json-array"
+	concurrency?: number
+	body: PipelineStep[]
+}
+
+export interface PipelineUntilStep extends PipelineStepBase {
+	type: "until"
+	condition: string
+	maxIterations: number
+	body: PipelineStep[]
+}
+
+export type PipelineStep =
+	| PipelineTaskStep
+	| PipelineConditionStep
+	| PipelineLoopStep
+	| PipelineUntilStep
 
 export interface PipelineDefinition {
 	id: string

@@ -1,0 +1,10 @@
+{
+	"id": "summarize-chat-reaction-patterns",
+	"name": "Summarize Chat Reaction Patterns",
+	"description": "Summarize patterns in positive and negative reactions using surrounding chat context.",
+	"type": "prompt",
+	"timeout": 0,
+	"config": {
+		"prompt": "You are reviewing a set of user reactions to an AI assistant's past responses. Each reaction includes the reacted-to message and the surrounding conversation context.\n\nReactions data:\n{{fetch-reactions.output}}\n\nReaction types:\n- heart = the user loved this response\n- thumbs_up = the user found this response good or helpful\n- thumbs_down = the user disliked this response or found it unhelpful\n\nYour task: read each reaction carefully, considering the full context window (not just the reacted message in isolation). Identify patterns across the full set — individual reactions are noise, patterns are signal.\n\nWrite two clearly labeled summaries:\n\n## What the user consistently liked\nDescribe the patterns across positively reacted responses. Be specific: tone, length, format, level of directness, use of examples, when opinions were offered, etc. Reference specific examples to support each pattern.\n\n## What the user consistently disliked\nDescribe the patterns across negatively reacted responses. Same level of specificity. Reference examples.\n\nDo not editorialize. Stick to what the data shows."
+	}
+}

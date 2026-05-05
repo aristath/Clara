@@ -1,0 +1,98 @@
+{
+	"id": "openmemory-dedup-store",
+	"name": "OpenMemory Dedup Store",
+	"description": "Deduplicate an incoming memory against OpenMemory before storing or reinforcing it.",
+	"enabled": false,
+	"schedule": null,
+	"steps": [
+		{
+			"id": "dedup-key",
+			"task": "build-openmemory-dedup-search-key",
+			"label": "Build Dedup Search Key"
+		},
+		{
+			"id": "search-candidates",
+			"task": "search-openmemory-duplicate-candidates",
+			"label": "Search Candidate Memories",
+			"dependsOn": [
+				"dedup-key"
+			]
+		},
+		{
+			"id": "classify",
+			"task": "classify-openmemory-duplicate-memory",
+			"label": "Classify Duplicate",
+			"dependsOn": [
+				"search-candidates"
+			]
+		},
+		{
+			"type": "condition",
+			"id": "search-failed",
+			"label": "Dedup Search Failed?",
+			"question": "Does this line start with SEARCH_FAILED? {{classify.output}}",
+			"yes": [
+				{
+					"id": "skip-search-failed",
+					"task": "report-openmemory-search-failure-skip",
+					"label": "Skip Store After Search Failure"
+				}
+			],
+			"no": [
+				{
+					"type": "condition",
+					"id": "duplicate-with-id",
+					"label": "Duplicate With ID?",
+					"question": "Does this line start with DUPLICATE_WITH_ID? {{classify.output}}",
+					"yes": [
+						{
+							"id": "reinforce",
+							"task": "reinforce-duplicate-openmemory-record",
+							"label": "Reinforce Existing Memory"
+						}
+					],
+					"no": [
+						{
+							"type": "condition",
+							"id": "duplicate-no-id",
+							"label": "Duplicate Without ID?",
+							"question": "Does this line start with DUPLICATE_NO_ID? {{classify.output}}",
+							"yes": [
+								{
+									"id": "skip-duplicate",
+									"task": "report-openmemory-duplicate-skip",
+									"label": "Skip Duplicate Store"
+								}
+							],
+							"no": [
+								{
+									"type": "condition",
+									"id": "classified-new",
+									"label": "Classified New?",
+									"question": "Does this line start with NEW? {{classify.output}}",
+									"yes": [
+										{
+											"id": "store",
+											"task": "store-new-openmemory-memory",
+											"label": "Store New Memory"
+										}
+									],
+									"no": [
+										{
+											"id": "skip-ambiguous",
+											"task": "report-openmemory-ambiguous-dedup-skip",
+											"label": "Skip Ambiguous Dedup Decision"
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			],
+			"dependsOn": [
+				"classify"
+			]
+		}
+	]
+}

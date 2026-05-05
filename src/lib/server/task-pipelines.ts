@@ -9,6 +9,7 @@ import {
 import type {
 	DefinitionLintResult,
 	PipelineDefinition,
+	PipelineStep,
 	TaskDefinition,
 } from "$lib/types/task-pipeline"
 
@@ -211,7 +212,16 @@ function pipelinesReferencingTask(
 	app: AppHandle,
 	options: DefinitionStoreOptions,
 ): PipelineDefinition[] {
-	return listPipelines(app, options).filter((pipeline) => pipeline.steps.some((step) => step.task === taskId))
+	return listPipelines(app, options).filter((pipeline) => stepsReferenceTask(pipeline.steps, taskId))
+}
+
+function stepsReferenceTask(steps: PipelineStep[], taskId: string): boolean {
+	for (const step of steps) {
+		if ((!step.type || step.type === "task") && step.task === taskId) return true
+		if (step.type === "condition" && (stepsReferenceTask(step.yes, taskId) || stepsReferenceTask(step.no, taskId))) return true
+		if ((step.type === "loop" || step.type === "until") && stepsReferenceTask(step.body, taskId)) return true
+	}
+	return false
 }
 
 export function assertTaskCanBeDeleted(

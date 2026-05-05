@@ -1,0 +1,10 @@
+{
+	"id": "write-updated-soul-file",
+	"name": "Write Updated SOUL File",
+	"description": "Write the approved revised SOUL.md content exactly as drafted.",
+	"type": "prompt",
+	"timeout": 0,
+	"config": {
+		"prompt": "Write the following content to @/identity/SOUL.md using the write_file tool. Write it exactly as given — no modifications, no additions, no code fences.\n\n{{current-draft.output}}"
+	}
+}
