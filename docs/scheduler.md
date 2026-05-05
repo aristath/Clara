@@ -59,14 +59,14 @@ Cron expressions are validated when pipeline definitions are saved.
 }
 ```
 
-This means: if the pipeline has not succeeded in the last 12 hours, queue it when the agent is idle. `runWhen: "immediate"` may queue while the agent is busy, but execution still waits for the single queue pump.
+This means: if the pipeline has not succeeded in the last 12 hours, queue it when the agent is idle. `runWhen: "immediate"` may queue while the agent is busy.
 
 Failed stale-after runs use exponential backoff capped at one hour.
 
 ## Concurrency
 
 - A scheduled pipeline cannot have more than one queued, claimed, or running scheduled work item at a time.
-- The pump runs one scheduled work item at a time.
+- The pump runs one scheduled pipeline at a time, regardless of chat activity.
 - Manual pipeline runs use their own in-memory guard.
 - `agent-busy.ts` is the central definition of agent busy state.
 - Active chat LLM calls and active pipeline LLM calls mark the agent busy.

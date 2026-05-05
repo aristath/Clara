@@ -6,6 +6,7 @@ const appHandle = vi.hoisted(() => ({
 	listRunningWorkItems: vi.fn(() => []),
 	claimNextWorkItem: vi.fn(() => null),
 }))
+const isAgentBusyMock = vi.hoisted(() => vi.fn(() => false))
 
 vi.mock('./app-db', () => ({
 	getAppHandle: () => appHandle,
@@ -26,7 +27,7 @@ vi.mock('./settings', () => ({
 }))
 
 vi.mock('./agent-busy', () => ({
-	isAgentBusy: vi.fn(() => false),
+	isAgentBusy: isAgentBusyMock,
 }))
 
 vi.mock('./run-log', () => ({
@@ -47,7 +48,8 @@ vi.mock('./post-run-hook', () => ({
 const { ensureSchedulerStarted, readSchedulerRuntimeState } = await import('./scheduler')
 
 describe('pipeline scheduler', () => {
-	it('does not leave a completed empty pump marked as active', async () => {
+	it('pumps queued work even when the agent is busy', async () => {
+		isAgentBusyMock.mockReturnValue(true)
 		await ensureSchedulerStarted()
 		await Promise.resolve()
 

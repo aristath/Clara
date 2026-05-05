@@ -155,7 +155,8 @@ function reconcileRunningWork() {
 
 function resetStalePumpIfIdle() {
 	if (!pumping) return
-	if (isAgentBusy()) return
+	reconcileRunningWork()
+	if (running.size > 0) return
 	if (getAppHandle().listRunningWorkItems().length > 0) return
 	console.warn("Scheduler cleared a stale queue pump")
 	pumping = null
@@ -164,7 +165,11 @@ function resetStalePumpIfIdle() {
 
 function canRunQueuedWork() {
 	reconcileRunningWork()
-	return running.size === 0 && !isAgentBusy()
+	return running.size === 0
+}
+
+function canQueueIdleWork() {
+	return canRunQueuedWork() && !isAgentBusy()
 }
 
 function nextStaleEligibility(taskId: string, status: "done" | "error", failures: number, now: number): number | null {
@@ -330,7 +335,7 @@ async function evaluateLooseSchedules() {
 	const now = Date.now()
 	for (const task of app.listScheduledTasks()) {
 		if (!task.enabled || taskStaleAfterSeconds(task) <= 0) continue
-		if (taskRunWhen(task) === "idle" && !canRunQueuedWork()) continue
+		if (taskRunWhen(task) === "idle" && !canQueueIdleWork()) continue
 		if (app.getActiveWorkItemForTask(task.id)) continue
 
 		const state = app.ensureScheduledTaskState(task.id, now)
