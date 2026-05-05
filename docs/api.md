@@ -176,6 +176,7 @@ The response includes queued `item` or `items` with `id`, `taskId`, `pipelineId`
 | `GET` | `/api/activity/stream` | SSE stream of chat, LLM, tool, pipeline, and system activity |
 | `GET` | `/api/openmemory/memories` | List memories |
 | `POST` | `/api/openmemory/memories` | Create a memory |
+| `POST` | `/api/openmemory/dedup-store` | Deduplicate and store or reinforce a memory |
 | `PUT` | `/api/openmemory/memories/<id>` | Update a memory |
 | `DELETE` | `/api/openmemory/memories/<id>` | Delete a memory |
 | `POST` | `/api/openmemory/memories/<id>/reinforce` | Reinforce a memory |
