@@ -16,6 +16,16 @@ vi.mock('./workflows', () => ({
 	getWorkflow: vi.fn(async () => null),
 }))
 
+vi.mock('./task-pipelines', () => ({
+	listPipelines: vi.fn(() => []),
+	getPipeline: vi.fn(() => null),
+	listTasks: vi.fn(() => []),
+}))
+
+vi.mock('./pipeline-executor', () => ({
+	pipelineToWorkflow: vi.fn(),
+}))
+
 vi.mock('./settings', () => ({
 	loadSettings: vi.fn(async () => ({ defaultModel: 'test-model' })),
 }))

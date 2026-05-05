@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
+	import ScheduleEditor from "$lib/components/ScheduleEditor.svelte"
 	import type { PipelineDefinition, TaskDefinition } from "$lib/types/task-pipeline"
 	import type { ExecutionEvent } from "$lib/server/executor"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
@@ -139,7 +140,7 @@
 			const res = await fetch(`/api/pipelines/${encodeURIComponent(next.id)}`, {
 				method: "PUT",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(next),
+				body: JSON.stringify({ ...next, schedulePolicy: next.schedulePolicy ?? null }),
 			})
 			if (!res.ok) throw new Error(await readError(res))
 			const saved: PipelineDefinition = await res.json()
@@ -295,21 +296,9 @@
 		draft = { ...draft, [field]: value }
 	}
 
-	function setPolicyField(field: "staleAfterSeconds" | "runWhen" | "priority", value: number | string | null) {
+	function setScheduleFields(next: { schedule: string | null; schedulePolicy?: PipelineDefinition["schedulePolicy"] }) {
 		if (!draft) return
-		const nextPolicy = { ...(draft.schedulePolicy ?? {}) }
-		if (field === "runWhen") {
-			if (value === "idle" || value === "immediate") nextPolicy.runWhen = value
-			else delete nextPolicy.runWhen
-		} else if (typeof value === "number" && Number.isFinite(value) && value > 0) {
-			nextPolicy[field] = Math.floor(value)
-		} else {
-			delete nextPolicy[field]
-		}
-		draft = {
-			...draft,
-			schedulePolicy: Object.keys(nextPolicy).length > 0 ? nextPolicy : undefined,
-		}
+		draft = { ...draft, schedule: next.schedule, schedulePolicy: next.schedulePolicy }
 	}
 </script>
 
@@ -391,27 +380,9 @@
 					<input value={draft.description ?? ""} oninput={(event) => setField("description", event.currentTarget.value || undefined)} />
 				</label>
 
-				<div class="form-row">
-					<label>
-						<span>Cron Schedule</span>
-						<input value={draft.schedule ?? ""} oninput={(event) => setField("schedule", event.currentTarget.value.trim() || null)} />
-					</label>
-					<label>
-						<span>Stale After Seconds</span>
-						<input type="number" min="0" value={draft.schedulePolicy?.staleAfterSeconds ?? ""} oninput={(event) => setPolicyField("staleAfterSeconds", Number(event.currentTarget.value) || null)} />
-					</label>
-					<label>
-						<span>Run When</span>
-						<select value={draft.schedulePolicy?.runWhen ?? ""} onchange={(event) => setPolicyField("runWhen", event.currentTarget.value || null)}>
-							<option value="">default</option>
-							<option value="idle">idle</option>
-							<option value="immediate">immediate</option>
-						</select>
-					</label>
-					<label>
-						<span>Priority</span>
-						<input type="number" value={draft.schedulePolicy?.priority ?? ""} oninput={(event) => setPolicyField("priority", Number(event.currentTarget.value) || null)} />
-					</label>
+				<div class="schedule-block">
+					<span>Schedule</span>
+					<ScheduleEditor schedule={draft.schedule} schedulePolicy={draft.schedulePolicy} onUpdate={setScheduleFields} />
 				</div>
 
 				<div class="task-reference">
@@ -594,6 +565,16 @@
 		gap: 0.35rem;
 	}
 
+	.schedule-block {
+		display: grid;
+		gap: 0.4rem;
+	}
+
+	.schedule-block > span {
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+
 	.toggle-row {
 		display: flex;
 		align-items: center;
@@ -615,12 +596,6 @@
 		min-height: 360px;
 		resize: vertical;
 		line-height: 1.45;
-	}
-
-	.form-row {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-		gap: 0.75rem;
 	}
 
 	.task-reference {
