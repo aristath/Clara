@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { getAppHandle, type AppHandle } from "./app-db"
+import { ASSISTANT_DIR } from "./user-context"
+import { deleteTaskMarkdownFile, readTaskMarkdownDir, writeTaskMarkdownFile } from "./task-markdown"
 import {
 	lintPipelineDefinition,
 	validatePipelineDefinition,
@@ -15,10 +17,12 @@ import type {
 
 const CORE_TASK_DIR = join(process.cwd(), "data", "tasks")
 const CORE_PIPELINE_DIR = join(process.cwd(), "data", "pipelines")
+const USER_TASK_DIR = join(ASSISTANT_DIR, "tasks")
 
 export interface DefinitionStoreOptions {
 	coreTaskDir?: string
 	corePipelineDir?: string
+	userTaskDir?: string
 }
 
 interface NamedDefinition {
@@ -69,11 +73,15 @@ function coreTaskDir(options: DefinitionStoreOptions): string {
 	return options.coreTaskDir ?? CORE_TASK_DIR
 }
 
+function userTaskDir(options: DefinitionStoreOptions): string {
+	return options.userTaskDir ?? USER_TASK_DIR
+}
+
 function corePipelineDir(options: DefinitionStoreOptions): string {
 	return options.corePipelineDir ?? CORE_PIPELINE_DIR
 }
 
-function readCoreDefinitions<T>(
+function readJsonDefinitions<T>(
 	dir: string,
 	validate: (input: unknown) => T,
 ): T[] {
@@ -94,11 +102,15 @@ function readCoreDefinitions<T>(
 }
 
 function listCoreTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
-	return readCoreDefinitions(coreTaskDir(options), validateTaskDefinition)
+	return readTaskMarkdownDir(coreTaskDir(options))
+}
+
+function listUserTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
+	return readTaskMarkdownDir(userTaskDir(options))
 }
 
 function listCorePipelines(options: DefinitionStoreOptions = {}): PipelineDefinition[] {
-	return readCoreDefinitions(corePipelineDir(options), validatePipelineDefinition)
+	return readJsonDefinitions(corePipelineDir(options), validatePipelineDefinition)
 }
 
 function sortDefinitions<T extends NamedDefinition>(items: T[]): T[] {
@@ -121,35 +133,34 @@ export function isCorePipeline(id: string, options: DefinitionStoreOptions = {})
 }
 
 export function listTasks(
-	app: AppHandle = getAppHandle(),
+	_app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): TaskDefinition[] {
 	const core = listCoreTasks(options)
-	const user = app.listTaskDefinitions().map(validateTaskDefinition)
+	const user = listUserTasks(options)
 	return mergeDefinitions(core, user)
 }
 
 export function getTask(
 	id: string,
-	app: AppHandle = getAppHandle(),
+	_app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): TaskDefinition | null {
 	const core = listCoreTasks(options).find((task) => task.id === id)
 	if (core) return core
-	const task = app.getTaskDefinition(id)
-	return task ? validateTaskDefinition(task) : null
+	return listUserTasks(options).find((task) => task.id === id) ?? null
 }
 
 export function saveTask(
 	task: TaskDefinition,
-	app: AppHandle = getAppHandle(),
+	_app: AppHandle = getAppHandle(),
 	options: DefinitionStoreOptions = {},
 ): TaskDefinition {
 	const normalized = validateTaskDefinition(task)
 	if (isCoreTask(normalized.id, options)) {
-		throw new Error(`Task "${normalized.id}" is core and must be edited in repo JSON`)
+		throw new Error(`Task "${normalized.id}" is core and must be edited in repo Markdown`)
 	}
-	return app.upsertTaskDefinition(normalized)
+	return writeTaskMarkdownFile(userTaskDir(options), normalized)
 }
 
 export function deleteTask(
@@ -159,7 +170,7 @@ export function deleteTask(
 ): boolean {
 	if (isCoreTask(id, options)) throw new Error(`Task "${id}" is core and cannot be deleted from the app`)
 	assertTaskCanBeDeleted(id, app, options)
-	return app.deleteTaskDefinition(id)
+	return deleteTaskMarkdownFile(userTaskDir(options), id)
 }
 
 export function listPipelines(

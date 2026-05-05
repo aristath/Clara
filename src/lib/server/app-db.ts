@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { ASSISTANT_DIR } from './user-context'
-import type { PipelineDefinition, TaskDefinition } from '$lib/types/task-pipeline'
+import type { PipelineDefinition } from '$lib/types/task-pipeline'
 
 export const APP_DB_PATH = join(ASSISTANT_DIR, 'app.sqlite')
 
@@ -211,15 +211,6 @@ function buildAppHandle(db: DatabaseType) {
 	  )
 	`)
 	db.exec(`
-	  CREATE TABLE IF NOT EXISTS task_definitions (
-	    id              TEXT PRIMARY KEY,
-	    name            TEXT NOT NULL,
-	    definition_json TEXT NOT NULL,
-	    created_at      INTEGER NOT NULL,
-	    updated_at      INTEGER NOT NULL
-	  )
-	`)
-	db.exec(`
 	  CREATE TABLE IF NOT EXISTS pipeline_definitions (
 	    id              TEXT PRIMARY KEY,
 	    name            TEXT NOT NULL,
@@ -288,17 +279,6 @@ function buildAppHandle(db: DatabaseType) {
 		    updated_at = excluded.updated_at
 		`),
 		getAppSetting: db.prepare(`SELECT value_json FROM app_settings WHERE key = ?`),
-		upsertTaskDefinition: db.prepare(`
-		  INSERT INTO task_definitions (id, name, definition_json, created_at, updated_at)
-		  VALUES (?, ?, ?, ?, ?)
-		  ON CONFLICT(id) DO UPDATE SET
-		    name = excluded.name,
-		    definition_json = excluded.definition_json,
-		    updated_at = excluded.updated_at
-		`),
-		getTaskDefinition: db.prepare(`SELECT * FROM task_definitions WHERE id = ?`),
-		listTaskDefinitions: db.prepare(`SELECT * FROM task_definitions ORDER BY name COLLATE NOCASE ASC, id ASC`),
-		deleteTaskDefinition: db.prepare(`DELETE FROM task_definitions WHERE id = ?`),
 		upsertPipelineDefinition: db.prepare(`
 		  INSERT INTO pipeline_definitions (id, name, definition_json, created_at, updated_at)
 		  VALUES (?, ?, ?, ?, ?)
@@ -430,25 +410,6 @@ function buildAppHandle(db: DatabaseType) {
 	function getAppSetting<T = unknown>(key: string): T | null {
 		const row = stmts.getAppSetting.get(key) as { value_json: string } | undefined
 		return row ? decodeJson<T>(row.value_json) : null
-	}
-
-	function upsertTaskDefinition(task: TaskDefinition, now = Date.now()): TaskDefinition {
-		stmts.upsertTaskDefinition.run(task.id, task.name, encodeJson(task), now, now)
-		return task
-	}
-
-	function getTaskDefinition(id: string): TaskDefinition | null {
-		const row = stmts.getTaskDefinition.get(id) as DefinitionRow | undefined
-		return row ? mapDefinition<TaskDefinition>(row) : null
-	}
-
-	function listTaskDefinitions(): TaskDefinition[] {
-		return (stmts.listTaskDefinitions.all() as DefinitionRow[]).map((row) => mapDefinition<TaskDefinition>(row))
-	}
-
-	function deleteTaskDefinition(id: string): boolean {
-		const result = stmts.deleteTaskDefinition.run(id)
-		return result.changes > 0
 	}
 
 	function upsertPipelineDefinition(pipeline: PipelineDefinition, now = Date.now()): PipelineDefinition {
@@ -608,10 +569,6 @@ function buildAppHandle(db: DatabaseType) {
 		stmts,
 		setAppSetting,
 		getAppSetting,
-		upsertTaskDefinition,
-		getTaskDefinition,
-		listTaskDefinitions,
-		deleteTaskDefinition,
 		upsertPipelineDefinition,
 		getPipelineDefinition,
 		listPipelineDefinitions,

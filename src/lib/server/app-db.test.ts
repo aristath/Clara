@@ -11,16 +11,9 @@ describe('createAppDb', () => {
 		expect(handle.getAppSetting('missing')).toBeNull()
 	})
 
-	it('stores task and pipeline definitions', () => {
+	it('stores pipeline definitions', () => {
 		const handle = createAppDb(':memory:')
 
-		handle.upsertTaskDefinition({
-			id: 'research-query',
-			name: 'Research query',
-			type: 'prompt',
-			timeout: 360,
-			config: { prompt: 'Pick useful results.', outputType: 'json' },
-		}, 1000)
 		handle.upsertPipelineDefinition({
 			id: 'securities-research',
 			name: 'Securities research',
@@ -31,21 +24,13 @@ describe('createAppDb', () => {
 			],
 		}, 1000)
 
-		expect(handle.getTaskDefinition('research-query')).toMatchObject({
-			id: 'research-query',
-			type: 'prompt',
-			timeout: 360,
-		})
-		expect(handle.listTaskDefinitions()).toHaveLength(1)
 		expect(handle.getPipelineDefinition('securities-research')).toMatchObject({
 			id: 'securities-research',
 			steps: [{ id: 'air-eu', task: 'research-query', inputs: { symbol: 'AIR.EU' } }],
 		})
 		expect(handle.listPipelineDefinitions()).toHaveLength(1)
 
-		expect(handle.deleteTaskDefinition('research-query')).toBe(true)
 		expect(handle.deletePipelineDefinition('securities-research')).toBe(true)
-		expect(handle.getTaskDefinition('research-query')).toBeNull()
 		expect(handle.getPipelineDefinition('securities-research')).toBeNull()
 	})
 

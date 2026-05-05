@@ -242,9 +242,9 @@
 						<textarea value={draft.config.prompt} oninput={(event) => setPrompt(event.currentTarget.value)}></textarea>
 					</label>
 				{:else}
-					<label>
+					<label class="textarea-label">
 						<span>Command</span>
-						<input value={draft.config.command} oninput={(event) => setCommand(event.currentTarget.value)} />
+						<textarea class="command-textarea" value={draft.config.command} oninput={(event) => setCommand(event.currentTarget.value)}></textarea>
 					</label>
 					<label>
 						<span>Working Directory</span>
@@ -402,6 +402,10 @@
 		min-height: 320px;
 		resize: vertical;
 		line-height: 1.45;
+	}
+
+	.command-textarea {
+		min-height: 180px;
 	}
 
 	.form-row {

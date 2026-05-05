@@ -25,7 +25,7 @@ Shared configuration lives under `~/.assistant/shared/`; profile data lives unde
       openmemory.sqlite
 ```
 
-`app.sqlite` is shared by the whole device. It is intended for app-level coordination such as task and pipeline scheduling, global queues, and settings that need awareness of the single local GPU/LLM runtime. User-private chat history, run history, memory, and scratchpad data remain under `~/.assistant/users/<user-id>/`.
+`app.sqlite` is shared by the whole device. It is intended for app-level coordination such as pipeline scheduling, global queues, and settings that need awareness of the single local GPU/LLM runtime. Device-wide user tasks live in `~/.assistant/tasks`. User-private chat history, run history, memory, and scratchpad data remain under `~/.assistant/users/<user-id>/`.
 
 Effective settings are deep-merged in this order:
 
