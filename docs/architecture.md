@@ -36,9 +36,9 @@ Core definitions win when ids collide and cannot be edited or deleted through th
 
 ## Scheduling
 
-`src/lib/server/scheduler.ts` is device-wide. It syncs enabled pipelines into `scheduled_tasks`, evaluates cron and stale-after policies, and pumps `work_queue` one item at a time. This is deliberate: all users share the same local LLM/GPU runtime.
+`src/lib/server/scheduler.ts` is device-wide. It syncs enabled pipelines into `scheduled_tasks`, evaluates cron and stale-after policies, and pumps `work_queue` one pipeline at a time. This is deliberate: all users share the same local LLM/GPU runtime.
 
-The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy check includes active chat LLM work, active pipeline LLM work, and chat messages written in the last 10 minutes across all local user profiles. `runWhen: "idle"` only queues work when that check is clear; once a pipeline starts, each LLM-backed step repeats the same check before using the model. Shell steps do not occupy the agent.
+The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy check includes active chat LLM work, active pipeline LLM work, and chat messages written in the last 10 minutes across all local user profiles. `runWhen: "idle"` only queues loose stale-after work when that check is clear. Cron/immediate work may start while the agent is busy; LLM-backed steps wait before using the model, while shell steps do not occupy the agent.
 
 ## Storage
 
