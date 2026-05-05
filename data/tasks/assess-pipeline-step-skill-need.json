@@ -1,6 +1,6 @@
 {
-	"id": "assess-workflow-step-skill-need",
-	"name": "Assess Workflow Step Skill Need",
+	"id": "assess-pipeline-step-skill-need",
+	"name": "Assess Pipeline Step Skill Need",
 	"description": "Decide whether a recurring step failure pattern justifies a new skill.",
 	"type": "prompt",
 	"timeout": 0,

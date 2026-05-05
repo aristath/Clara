@@ -1,18 +1,18 @@
 {
 	"id": "post-run-retrospective",
 	"name": "Post-Run Retrospective",
-	"description": "Analyze workflow step logs and create a skill only when repeated behavior justifies it.",
+	"description": "Analyze pipeline step logs and create a skill only when repeated behavior justifies it.",
 	"enabled": false,
 	"schedule": null,
 	"steps": [
 		{
 			"id": "analyze",
-			"task": "analyze-workflow-step-run-log",
+			"task": "analyze-pipeline-step-run-log",
 			"label": "Analyze Step"
 		},
 		{
 			"id": "assess",
-			"task": "assess-workflow-step-skill-need",
+			"task": "assess-pipeline-step-skill-need",
 			"label": "Assess Skill Need",
 			"dependsOn": [
 				"analyze"
