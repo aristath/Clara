@@ -60,6 +60,19 @@ function firstWords(content: string, limit: number): string {
 	return compactWhitespace(content).split(" ").filter(Boolean).slice(0, limit).join(" ")
 }
 
+function clampSimilarity(value: unknown): number | null {
+	if (typeof value !== "number" || !Number.isFinite(value)) return null
+	return Math.max(0, Math.min(1, value))
+}
+
+function duplicateSimilarityThreshold(store: MemoryStore, explicit?: number): number {
+	return (
+		clampSimilarity(explicit)
+		?? clampSimilarity(store.diagnostics().duplicateThreshold)
+		?? DEFAULT_DUPLICATE_SIMILARITY
+	)
+}
+
 export function normalizeMemoryContent(content: string): string {
 	return stripLeadingDate(content)
 		.toLowerCase()
@@ -92,9 +105,11 @@ export function formatMemoryDedupCandidates(records: MemorySearchMatch[]): Memor
 export function findDeterministicMemoryDuplicate(
 	content: string,
 	candidates: MemoryDedupCandidate[],
+	minSimilarity = DEFAULT_DUPLICATE_SIMILARITY,
 ): DuplicateMatch | null {
 	const normalized = normalizeMemoryContent(content)
 	if (!normalized) return null
+	const threshold = clampSimilarity(minSimilarity) ?? DEFAULT_DUPLICATE_SIMILARITY
 	const contentWords = words(content)
 	for (const candidate of candidates) {
 		const candidateNormalized = normalizeMemoryContent(candidate.content)
@@ -102,7 +117,7 @@ export function findDeterministicMemoryDuplicate(
 			return { id: candidate.id, reason: "exact normalized content match" }
 		}
 		const textOverlap = jaccard(contentWords, words(candidate.content))
-		if ((candidate.similarity ?? 0) >= DEFAULT_DUPLICATE_SIMILARITY) {
+		if ((candidate.similarity ?? 0) >= threshold) {
 			return {
 				id: candidate.id,
 				reason: `high semantic similarity (similarity=${candidate.similarity?.toFixed(3)}, text_overlap=${textOverlap.toFixed(3)})`,
@@ -115,17 +130,18 @@ export function findDeterministicMemoryDuplicate(
 export async function dedupStoreMemoryRecord(
 	store: MemoryStore,
 	content: string,
-	opts: { limit?: number; boost?: number; tags?: string[]; metadata?: Record<string, unknown>; userId?: string } = {},
+	opts: { limit?: number; boost?: number; tags?: string[]; metadata?: Record<string, unknown>; userId?: string; minSimilarity?: number } = {},
 ): Promise<MemoryDedupResult> {
 	const memory = compactWhitespace(content)
 	if (!memory) throw new Error("Memory content is required")
 	const query = deriveMemoryDedupQuery(memory)
+	const minSimilarity = duplicateSimilarityThreshold(store, opts.minSimilarity)
 	let records: MemorySearchMatch[]
 	let candidates: MemoryDedupCandidate[]
 	try {
 		records = await store.searchSimilar(query, {
 			limit: opts.limit ?? 5,
-			minSimilarity: DEFAULT_DUPLICATE_SIMILARITY,
+			minSimilarity,
 			timeoutMs: 5_000,
 		})
 		candidates = formatMemoryDedupCandidates(records)
@@ -148,7 +164,7 @@ export async function dedupStoreMemoryRecord(
 		relevance: typeof record.relevance === "number" ? record.relevance : null,
 		similarity: typeof record.similarity === "number" ? record.similarity : null,
 		primary_sector: record.primary_sector,
-	})))
+	})), minSimilarity)
 	if (duplicate) {
 		await store.reinforce(duplicate.id, opts.boost ?? 0.05)
 		return {

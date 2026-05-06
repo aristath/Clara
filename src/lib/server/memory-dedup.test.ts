@@ -131,4 +131,36 @@ describe('Memory deterministic dedup helpers', () => {
 			userId: undefined,
 		})
 	})
+
+	it('uses the active memory backend duplicate threshold for semantic deduplication', async () => {
+		const storeMemory = vi.fn(async () => ({ id: 'new-memory' }))
+		const reinforce = vi.fn(async () => {})
+		const searchSimilar = vi.fn(async () => [
+			record({
+				id: 'near-miss',
+				content: 'Example Company analyst guidance was lowered after delivery guidance changed.',
+				relevance: 0.95,
+				similarity: 0.95,
+			}),
+		])
+		const store: MemoryStore = {
+			backend: 'test-memory',
+			stats: vi.fn(async () => ({ totalMemories: 1, recentMemories: 0, source: 'test' })),
+			list: vi.fn(async () => ({ items: [], total: 0, source: 'test' })),
+			search: vi.fn(async () => []),
+			searchSimilar,
+			store: storeMemory,
+			get: vi.fn(async () => null),
+			reinforce,
+			delete: vi.fn(async () => {}),
+			diagnostics: vi.fn(() => ({ backend: 'test-memory', duplicateThreshold: 0.96 })),
+		}
+
+		const result = await dedupStoreMemoryRecord(store, '2026-05-01 | EXAMPLE.US | Analyst Guidance | Example Company target lowered.')
+
+		expect(searchSimilar).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ minSimilarity: 0.96 }))
+		expect(result.action).toBe('stored')
+		expect(reinforce).not.toHaveBeenCalled()
+		expect(storeMemory).toHaveBeenCalled()
+	})
 })
