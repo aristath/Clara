@@ -135,7 +135,8 @@ describe('task and pipeline definition storage guards', () => {
 	})
 
 	it('keeps checked-in core pipeline Markdown lint-clean', () => {
-		expect(getTask('update-wiki-index')).toMatchObject({ type: 'shell' })
+		expect(getTask('dedup-store-openmemory-memory')).toMatchObject({ type: 'shell' })
+		expect(getTask('update-wiki-index')).toBeNull()
 		for (const pipeline of listPipelines()) {
 			expect(lintPipeline(pipeline.id), pipeline.id).toMatchObject({ ok: true, errors: [] })
 		}

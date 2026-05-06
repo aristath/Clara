@@ -1,6 +1,6 @@
 # Tasks and Pipelines
 
-Tasks and pipelines are the automation model. A task describes one reusable unit of work. A pipeline chains tasks together and decides when or how each task runs.
+Tasks and pipelines are the automation model. A task describes one reusable unit of work. A pipeline chains tasks together and decides when or how each task runs. Pipeline-specific one-off prompts, MAGI calls, and shell commands should live inline in the pipeline Markdown instead of being split into separate task files.
 
 Core definitions live in repo files:
 
