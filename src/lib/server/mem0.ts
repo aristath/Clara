@@ -1,6 +1,7 @@
 import { join } from "node:path"
 import { env } from "$env/dynamic/private"
 import { Memory } from "mem0ai/oss"
+import pg, { type ClientConfig } from "pg"
 import type {
 	MemoryListOptions,
 	MemoryListResult,
@@ -36,6 +37,22 @@ type Mem0Memory = {
 	delete(id: string): Promise<unknown>
 }
 
+type PgClientLike = {
+	connect(): Promise<void>
+	query<T extends Record<string, unknown> = Record<string, unknown>>(text: string, values?: readonly unknown[]): Promise<{ rows: T[] }>
+	end(): Promise<void>
+}
+
+type PgSearchRow = {
+	id?: string
+	payload?: unknown
+	similarity?: number | string | null
+}
+
+type EmbeddingResponse = {
+	data?: Array<{ embedding?: unknown }>
+}
+
 const DEFAULT_COLLECTION = "assistant_memories"
 const DEFAULT_USER_ID = "assistant"
 const DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
@@ -55,6 +72,7 @@ export class Mem0MemoryStore implements MemoryStore {
 	constructor(
 		settings: Settings,
 		private readonly memoryFactory: (config: Record<string, unknown>) => Mem0Memory = createMem0Memory,
+		private readonly pgClientFactory: (config: ClientConfig) => PgClientLike = createPgClient,
 	) {
 		this.normalized = normalizeMem0Config(settings)
 	}
@@ -136,6 +154,7 @@ export class Mem0MemoryStore implements MemoryStore {
 	private async query(query: string, options: MemorySearchOptions, forDedup: boolean): Promise<MemorySearchMatch[]> {
 		const text = query.trim()
 		if (!text) return []
+		if (this.config().vectorStoreProvider === "pgvector") return this.queryPgvector(text, options, forDedup)
 		const minSimilarity = forDedup ? options.minSimilarity ?? this.config().duplicateThreshold : undefined
 		const result = await this.client().search(text, {
 			topK: clampInt(options.limit, 1, 20, 5),
@@ -144,6 +163,77 @@ export class Mem0MemoryStore implements MemoryStore {
 		})
 		const items = Array.isArray(result.results) ? result.results : []
 		return items.map((item) => toSearchMatch(item, forDedup))
+	}
+
+	private async queryPgvector(query: string, options: MemorySearchOptions, forDedup: boolean): Promise<MemorySearchMatch[]> {
+		// mem0ai 3.0.2 pgvector reports cosine distance as "score"; query directly so app-level relevance and dedup similarity stay normalized.
+		const config = this.config()
+		const limit = clampInt(options.limit, 1, 20, 5)
+		const minSimilarity = forDedup ? options.minSimilarity ?? config.duplicateThreshold : undefined
+		const embedding = await this.embedText(query)
+		const vectorStoreConfig = normalizedVectorStoreConfig(config)
+		const filters = this.filters(options)
+		const params: unknown[] = [pgVectorLiteral(embedding)]
+		const conditions: string[] = []
+
+		for (const [key, value] of Object.entries(filters)) {
+			params.push(value)
+			conditions.push(`payload->>${pgJsonKey(key)} = $${params.length}`)
+		}
+		if (minSimilarity !== undefined) {
+			params.push(minSimilarity)
+			conditions.push(`1 - (vector <=> $1::vector) >= $${params.length}`)
+		}
+		params.push(limit)
+
+		const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""
+		const sql = `
+			SELECT id::text AS id, payload, 1 - (vector <=> $1::vector) AS similarity
+			FROM ${pgIdentifier(config.collectionName)}
+			${where}
+			ORDER BY vector <=> $1::vector ASC
+			LIMIT $${params.length}
+		`
+		const client = this.pgClientFactory(pgClientConfig(vectorStoreConfig))
+		try {
+			await client.connect()
+			const result = await client.query<PgSearchRow>(sql, params)
+			return result.rows
+				.map((row) => toPgvectorSearchMatch(row, forDedup))
+				.filter((match) => match.content.trim().length > 0)
+		} catch (error) {
+			if (isMissingPgvectorStore(error)) return []
+			throw error
+		} finally {
+			await client.end().catch(() => undefined)
+		}
+	}
+
+	private async embedText(text: string): Promise<number[]> {
+		const config = this.config()
+		const body: Record<string, unknown> = {
+			model: config.embeddingModel,
+			input: text,
+		}
+		if (config.embeddingDims) body.dimensions = config.embeddingDims
+		const headers: Record<string, string> = { "Content-Type": "application/json" }
+		if (config.embeddingApiKey !== undefined) headers.Authorization = `Bearer ${config.embeddingApiKey}`
+		const response = await fetch(`${embeddingBaseUrl(config)}/embeddings`, {
+			method: "POST",
+			headers,
+			body: JSON.stringify(body),
+		})
+		const responseText = await response.text()
+		if (!response.ok) throw new Error(`Mem0 embedding request failed with ${response.status}: ${responseText.slice(0, 500)}`)
+		const payload = JSON.parse(responseText) as EmbeddingResponse
+		const embedding = payload.data?.[0]?.embedding
+		if (!Array.isArray(embedding)) throw new Error("Mem0 embedding response did not include data[0].embedding")
+		const vector = embedding.map((value) => Number(value))
+		if (vector.some((value) => !Number.isFinite(value))) throw new Error("Mem0 embedding response included a non-numeric vector value")
+		if (config.embeddingDims && vector.length !== config.embeddingDims) {
+			throw new Error(`Mem0 embedding dimension mismatch: got ${vector.length}, expected ${config.embeddingDims}`)
+		}
+		return vector
 	}
 
 	private async getAllRecords(limit: number): Promise<Mem0MemoryItem[]> {
@@ -291,6 +381,11 @@ function createMem0Memory(config: Record<string, unknown>): Mem0Memory {
 	return new Memory(config) as Mem0Memory
 }
 
+function createPgClient(config: ClientConfig): PgClientLike {
+	const { Client } = pg
+	return new Client(config) as PgClientLike
+}
+
 function toRecord(item: Mem0MemoryItem): MemoryRecord {
 	const metadata = isRecord(item.metadata) ? item.metadata : {}
 	return {
@@ -305,6 +400,27 @@ function toRecord(item: Mem0MemoryItem): MemoryRecord {
 		salience: numberField(metadata.salience),
 		decay_lambda: numberField(metadata.decay_lambda),
 		version: numberField(metadata.version),
+	}
+}
+
+function toPgvectorSearchMatch(row: PgSearchRow, similarityEligible: boolean): MemorySearchMatch {
+	const payload = isRecord(row.payload) ? row.payload : {}
+	const metadata = publicMem0Metadata(payload)
+	const similarity = normalizedSimilarity(row.similarity)
+	return {
+		id: String(row.id ?? ""),
+		content: stringField(payload.data),
+		primary_sector: stringField(metadata.primary_sector ?? metadata.sector),
+		tags: metadata.tags ?? null,
+		metadata,
+		created_at: toMillis(payload.createdAt),
+		updated_at: toMillis(payload.updatedAt),
+		last_seen_at: toMillis(metadata.last_seen_at ?? metadata.lastSeenAt),
+		salience: numberField(metadata.salience),
+		decay_lambda: numberField(metadata.decay_lambda),
+		version: numberField(metadata.version),
+		relevance: similarity,
+		similarity: similarityEligible ? similarity : null,
 	}
 }
 
@@ -348,7 +464,26 @@ function stringField(value: unknown): string {
 }
 
 function numberField(value: unknown): number | null {
-	return typeof value === "number" && Number.isFinite(value) ? value : null
+	if (typeof value === "number" && Number.isFinite(value)) return value
+	if (typeof value === "string" && value.trim()) {
+		const parsed = Number(value)
+		return Number.isFinite(parsed) ? parsed : null
+	}
+	return null
+}
+
+function normalizedSimilarity(value: unknown): number {
+	const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN
+	if (!Number.isFinite(parsed)) return 0
+	return clampNumber(parsed, 0, 1)
+}
+
+function publicMem0Metadata(payload: Record<string, unknown>): Record<string, unknown> {
+	const metadata: Record<string, unknown> = {}
+	for (const [key, value] of Object.entries(payload)) {
+		if (!MEM0_INTERNAL_METADATA_KEYS.has(key)) metadata[key] = value
+	}
+	return metadata
 }
 
 function intFromEnv(value: string | undefined): number | undefined {
@@ -365,6 +500,40 @@ function pgConnectionLabel(config: Record<string, unknown>): string {
 	return `postgresql://${user}@${host}:${port}/${dbname}`
 }
 
+function pgClientConfig(config: Record<string, unknown>): ClientConfig {
+	return {
+		database: stringField(config.dbname) || DEFAULT_PG_DATABASE,
+		user: stringField(config.user) || DEFAULT_PG_USER,
+		password: stringField(config.password),
+		host: stringField(config.host) || DEFAULT_PG_HOST,
+		port: numberField(config.port) ?? DEFAULT_PG_PORT,
+	}
+}
+
+function embeddingBaseUrl(config: NormalizedMem0Config): string {
+	return (config.embeddingBaseUrl?.trim() || "https://api.openai.com/v1").replace(/\/+$/, "")
+}
+
+function pgIdentifier(name: string): string {
+	if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error(`Invalid pgvector collection name: ${name}`)
+	return `"${name.toLowerCase()}"`
+}
+
+function pgJsonKey(key: string): string {
+	if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error(`Invalid pgvector filter key: ${key}`)
+	return `'${key}'`
+}
+
+function pgVectorLiteral(vector: number[]): string {
+	if (!vector.length) throw new Error("Cannot query pgvector with an empty embedding")
+	if (vector.some((value) => !Number.isFinite(value))) throw new Error("Cannot query pgvector with non-finite embedding values")
+	return `[${vector.join(",")}]`
+}
+
+function isMissingPgvectorStore(error: unknown): boolean {
+	return isRecord(error) && (error.code === "42P01" || error.code === "3D000")
+}
+
 function compactUndefined<T>(value: T): T {
 	if (Array.isArray(value)) return value.map((item) => compactUndefined(item)) as T
 	if (!isRecord(value)) return value
@@ -374,3 +543,15 @@ function compactUndefined<T>(value: T): T {
 	}
 	return cleaned as T
 }
+
+const MEM0_INTERNAL_METADATA_KEYS = new Set([
+	"user_id",
+	"agent_id",
+	"run_id",
+	"hash",
+	"data",
+	"createdAt",
+	"updatedAt",
+	"textLemmatized",
+	"attributedTo",
+])
