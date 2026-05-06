@@ -55,7 +55,7 @@ Available when `ToolContext.pipelineRunner` is present. Runs a named pipeline as
 
 ```json
 {
-  "pipeline": "openmemory-dedup-store",
+  "pipeline": "memory-dedup-store",
   "inputs": {
     "memory": "The user prefers Qwen3-ASR for speech recognition."
   }

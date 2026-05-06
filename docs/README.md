@@ -19,7 +19,7 @@ This app is a local assistant runtime with chat, reusable tasks, scheduled pipel
 
 ## Key Concepts
 
-**Chat** - Session-based conversations with streaming LLM responses, tool-call loops, agent selection, image assets, and optional OpenMemory context injection.
+**Chat** - Session-based conversations with streaming LLM responses, tool-call loops, agent selection, image assets, and optional memory context injection.
 
 **Tasks** - Single reusable units of work. A task can be a prompt, MAGI prompt, or shell command. Tasks are referenced by pipelines instead of being copied into every automation.
 

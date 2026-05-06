@@ -125,6 +125,7 @@ export async function dedupStoreMemoryRecord(
 	try {
 		records = await store.searchSimilar(query, {
 			limit: opts.limit ?? 5,
+			minSimilarity: DEFAULT_DUPLICATE_SIMILARITY,
 			timeoutMs: 5_000,
 		})
 		candidates = formatMemoryDedupCandidates(records)

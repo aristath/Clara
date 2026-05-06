@@ -31,7 +31,7 @@ function postRequest(body: unknown) {
 	})
 }
 
-describe('OpenMemory API routes', () => {
+describe('Memory API routes', () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		loadSettingsMock.mockResolvedValue({ model: 'test' })

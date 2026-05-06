@@ -27,6 +27,23 @@
 	let memoryContextMinScore = $state(0.35)
 	let memoryContextMaxChars = $state(1600)
 	let memoryContextTimeoutMs = $state(1800)
+	let memoryStoreBackend = $state<"openmemory" | "mem0">("openmemory")
+	let mem0UserId = $state("assistant")
+	let mem0CollectionName = $state("assistant_memories")
+	let mem0VectorStoreProvider = $state("pgvector")
+	let mem0VectorStoreConfig = $state("")
+	let mem0VectorDbPath = $state("")
+	let mem0HistoryDbPath = $state("")
+	let mem0HistoryEnabled = $state(false)
+	let mem0Infer = $state(false)
+	let mem0EmbeddingModel = $state("text-embedding-3-small")
+	let mem0EmbeddingBaseUrl = $state("")
+	let mem0EmbeddingApiKey = $state("")
+	let mem0EmbeddingDims = $state("")
+	let mem0LlmModel = $state("")
+	let mem0LlmBaseUrl = $state("")
+	let mem0LlmApiKey = $state("")
+	let mem0DuplicateThreshold = $state(0.9)
 	let pipelineOptions = $state<Array<{ id: string; name: string }>>([])
 	let soul = $state("")
 	let user = $state("")
@@ -35,6 +52,7 @@
 	// Snapshot of values when the modal opens, used to detect unsaved edits.
 	let snapshot = $state("")
 	let modelOptions = $derived(defaultModel && !models.includes(defaultModel) ? [defaultModel, ...models] : models)
+	const mem0VectorStoreConfigPlaceholder = '{"host":"127.0.0.1","port":5432,"user":"assistant","dbname":"assistant_memories"}'
 
 	// New-server form state
 	let newName = $state("")
@@ -48,6 +66,7 @@
 		const initialServers = source.mcpServers ? [...source.mcpServers.map((s) => ({ ...s }))] : []
 		const initialPostRunHook = source.postRunHook ? { ...source.postRunHook } : undefined
 		const initialMemoryContext = normalizeMemoryContext(source)
+		const initialMemoryStore = normalizeMemoryStore(source)
 		llmBaseUrl = source.llmBaseUrl
 		llmApiKey = source.llmApiKey
 		defaultModel = source.defaultModel
@@ -60,6 +79,7 @@
 		memoryContextMinScore = initialMemoryContext.minScore
 		memoryContextMaxChars = initialMemoryContext.maxChars
 		memoryContextTimeoutMs = initialMemoryContext.timeoutMs
+		applyMemoryStore(initialMemoryStore)
 		snapshot = serializeValues({
 			llmBaseUrl: source.llmBaseUrl,
 			llmApiKey: source.llmApiKey,
@@ -69,6 +89,7 @@
 			mcpServers: initialServers,
 			postRunHook: initialPostRunHook,
 			memoryContext: initialMemoryContext,
+			memoryStore: initialMemoryStore,
 			soul: "",
 			user: "",
 		})
@@ -86,6 +107,7 @@
 					mcpServers: initialServers,
 					postRunHook: initialPostRunHook,
 					memoryContext: initialMemoryContext,
+					memoryStore: initialMemoryStore,
 					soul: identity.soul,
 					user: identity.user,
 			})
@@ -107,6 +129,7 @@
 			mcpServers,
 			postRunHook,
 			memoryContext: currentMemoryContext(),
+			memoryStore: currentMemoryStore(),
 			soul,
 			user,
 		})
@@ -121,6 +144,7 @@
 		mcpServers: MCPServerConfig[]
 		postRunHook: { pipelineId: string } | undefined
 		memoryContext: Required<NonNullable<Settings["memoryContext"]>>
+		memoryStore: NonNullable<Settings["memoryStore"]>
 		soul: string
 		user: string
 	}): string {
@@ -145,6 +169,90 @@
 			minScore: Number(memoryContextMinScore) || 0,
 			maxChars: Math.max(200, Math.floor(Number(memoryContextMaxChars) || 1600)),
 			timeoutMs: Math.max(100, Math.floor(Number(memoryContextTimeoutMs) || 1800)),
+		}
+	}
+
+	function normalizeMemoryStore(settings: Settings): NonNullable<Settings["memoryStore"]> {
+		const mem0 = settings.memoryStore?.mem0 ?? {}
+		return {
+			backend: settings.memoryStore?.backend === "mem0" ? "mem0" : "openmemory",
+			mem0: {
+				userId: mem0.userId ?? "assistant",
+				collectionName: mem0.collectionName ?? "assistant_memories",
+				vectorStoreProvider: mem0.vectorStoreProvider ?? "pgvector",
+				vectorStoreConfig: mem0.vectorStoreConfig ?? {},
+				vectorDbPath: mem0.vectorDbPath ?? "",
+				historyDbPath: mem0.historyDbPath ?? "",
+				disableHistory: mem0.disableHistory !== false,
+				infer: mem0.infer === true,
+				embeddingModel: mem0.embeddingModel ?? "text-embedding-3-small",
+				embeddingBaseUrl: mem0.embeddingBaseUrl ?? "",
+				embeddingApiKey: mem0.embeddingApiKey ?? "",
+				embeddingDims: mem0.embeddingDims,
+				llmModel: mem0.llmModel ?? "",
+				llmBaseUrl: mem0.llmBaseUrl ?? "",
+				llmApiKey: mem0.llmApiKey ?? "",
+				duplicateThreshold: mem0.duplicateThreshold ?? 0.9,
+			},
+		}
+	}
+
+	function applyMemoryStore(memoryStore: NonNullable<Settings["memoryStore"]>) {
+		const mem0 = memoryStore.mem0 ?? {}
+		memoryStoreBackend = memoryStore.backend === "mem0" ? "mem0" : "openmemory"
+		mem0UserId = mem0.userId ?? "assistant"
+		mem0CollectionName = mem0.collectionName ?? "assistant_memories"
+		mem0VectorStoreProvider = mem0.vectorStoreProvider ?? "pgvector"
+		mem0VectorStoreConfig = JSON.stringify(mem0.vectorStoreConfig ?? {}, null, 2)
+		mem0VectorDbPath = mem0.vectorDbPath ?? ""
+		mem0HistoryDbPath = mem0.historyDbPath ?? ""
+		mem0HistoryEnabled = mem0.disableHistory === false
+		mem0Infer = mem0.infer === true
+		mem0EmbeddingModel = mem0.embeddingModel ?? "text-embedding-3-small"
+		mem0EmbeddingBaseUrl = mem0.embeddingBaseUrl ?? ""
+		mem0EmbeddingApiKey = mem0.embeddingApiKey ?? ""
+		mem0EmbeddingDims = mem0.embeddingDims ? String(mem0.embeddingDims) : ""
+		mem0LlmModel = mem0.llmModel ?? ""
+		mem0LlmBaseUrl = mem0.llmBaseUrl ?? ""
+		mem0LlmApiKey = mem0.llmApiKey ?? ""
+		mem0DuplicateThreshold = mem0.duplicateThreshold ?? 0.9
+	}
+
+	function parseMem0VectorStoreConfig(strict = false): Record<string, unknown> {
+		if (!mem0VectorStoreConfig.trim()) return {}
+		try {
+			const parsed = JSON.parse(mem0VectorStoreConfig)
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
+			if (strict) throw new Error("Mem0 vector store config must be a JSON object")
+		} catch (err) {
+			if (strict) throw err instanceof Error ? err : new Error(String(err))
+		}
+		return {}
+	}
+
+	function currentMemoryStore(strict = false): NonNullable<Settings["memoryStore"]> {
+		const vectorStoreConfig = parseMem0VectorStoreConfig(strict)
+		const embeddingDims = Number(mem0EmbeddingDims)
+		return {
+			backend: memoryStoreBackend,
+			mem0: {
+				userId: mem0UserId.trim() || "assistant",
+				collectionName: mem0CollectionName.trim() || "assistant_memories",
+				vectorStoreProvider: mem0VectorStoreProvider.trim().toLowerCase() || "pgvector",
+				vectorStoreConfig,
+				vectorDbPath: mem0VectorStoreProvider.trim().toLowerCase() === "memory" ? mem0VectorDbPath.trim() || undefined : undefined,
+				historyDbPath: mem0HistoryEnabled ? mem0HistoryDbPath.trim() || undefined : undefined,
+				disableHistory: !mem0HistoryEnabled,
+				infer: mem0Infer,
+				embeddingModel: mem0EmbeddingModel.trim() || "text-embedding-3-small",
+				embeddingBaseUrl: mem0EmbeddingBaseUrl.trim() || undefined,
+				embeddingApiKey: mem0EmbeddingApiKey || undefined,
+				embeddingDims: Number.isFinite(embeddingDims) && embeddingDims > 0 ? Math.floor(embeddingDims) : undefined,
+				llmModel: mem0LlmModel.trim() || undefined,
+				llmBaseUrl: mem0LlmBaseUrl.trim() || undefined,
+				llmApiKey: mem0LlmApiKey || undefined,
+				duplicateThreshold: Math.max(0, Math.min(1, Number(mem0DuplicateThreshold) || 0.9)),
+			},
 		}
 	}
 
@@ -205,7 +313,7 @@
 		saving = true
 		error = ""
 		try {
-			const body: Settings = { llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace, mcpServers, memoryContext: currentMemoryContext() }
+			const body: Settings = { llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace, mcpServers, memoryContext: currentMemoryContext(), memoryStore: currentMemoryStore(true) }
 			if (postRunHook) body.postRunHook = postRunHook
 			const [settingsRes, identityRes] = await Promise.all([
 				fetch("/api/settings", {
@@ -308,9 +416,16 @@
 
 			<section>
 				<h3>Memory</h3>
+				<label>
+					<span>Backend</span>
+					<select bind:value={memoryStoreBackend}>
+						<option value="openmemory">OpenMemory</option>
+						<option value="mem0">Mem0</option>
+					</select>
+				</label>
 				<label class="checkbox-row">
 					<input bind:checked={memoryContextEnabled} type="checkbox" />
-					<span>Inject relevant OpenMemory context</span>
+					<span>Inject relevant memory context</span>
 				</label>
 				<div class="grid-fields">
 					<label>
@@ -330,6 +445,81 @@
 						<input bind:value={memoryContextTimeoutMs} type="number" min="100" max="8000" step="100" />
 					</label>
 				</div>
+				{#if memoryStoreBackend === "mem0"}
+					<div class="grid-fields">
+						<label>
+							<span>Mem0 user ID</span>
+							<input bind:value={mem0UserId} type="text" placeholder="assistant" />
+						</label>
+						<label>
+							<span>Collection</span>
+							<input bind:value={mem0CollectionName} type="text" placeholder="assistant_memories" />
+						</label>
+						<label>
+							<span>Vector store</span>
+							<input bind:value={mem0VectorStoreProvider} type="text" placeholder="pgvector" />
+						</label>
+						<label>
+							<span>Duplicate threshold</span>
+							<input bind:value={mem0DuplicateThreshold} type="number" min="0" max="1" step="0.01" />
+						</label>
+						{#if mem0VectorStoreProvider.trim().toLowerCase() === "memory"}
+							<label>
+								<span>Vector DB path</span>
+								<input bind:value={mem0VectorDbPath} type="text" placeholder="~/.assistant/mem0-vectors.db" />
+							</label>
+						{/if}
+						<label>
+							<span>Embedding model</span>
+							<input bind:value={mem0EmbeddingModel} type="text" placeholder="text-embedding-3-small" />
+						</label>
+						<label>
+							<span>Embedding dimensions</span>
+							<input bind:value={mem0EmbeddingDims} type="number" min="1" step="1" placeholder="1536" />
+						</label>
+						<label>
+							<span>Embedding base URL</span>
+							<input bind:value={mem0EmbeddingBaseUrl} type="text" placeholder="https://api.openai.com/v1" />
+						</label>
+						<label>
+							<span>Embedding API key</span>
+							<input bind:value={mem0EmbeddingApiKey} type="password" placeholder="OPENAI_API_KEY" />
+						</label>
+						<label>
+							<span>LLM model</span>
+							<input bind:value={mem0LlmModel} type="text" placeholder={defaultModel || "gpt-5-mini"} />
+						</label>
+						<label>
+							<span>LLM base URL</span>
+							<input bind:value={mem0LlmBaseUrl} type="text" placeholder={llmBaseUrl || "https://api.openai.com/v1"} />
+						</label>
+						<label>
+							<span>LLM API key</span>
+							<input bind:value={mem0LlmApiKey} type="password" placeholder="same as app LLM" />
+						</label>
+						<label class="checkbox-row">
+							<input bind:checked={mem0Infer} type="checkbox" />
+							<span>Let Mem0 infer memories from raw messages</span>
+						</label>
+						<label class="checkbox-row">
+							<input bind:checked={mem0HistoryEnabled} type="checkbox" />
+							<span>Store Mem0 history</span>
+						</label>
+						{#if mem0HistoryEnabled}
+							<label>
+								<span>History DB path</span>
+								<input bind:value={mem0HistoryDbPath} type="text" placeholder="~/.assistant/mem0-history.db" />
+							</label>
+						{/if}
+					</div>
+					<details class="add-server">
+						<summary>Advanced vector config</summary>
+						<label>
+							<span>Vector store config JSON</span>
+							<textarea bind:value={mem0VectorStoreConfig} rows="5" placeholder={mem0VectorStoreConfigPlaceholder}></textarea>
+						</label>
+					</details>
+				{/if}
 			</section>
 
 			<section>

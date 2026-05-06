@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildMemoryQuery, buildOpenMemoryContext, formatMemoryContext } from "./memory-context"
+import { buildMemoryQuery, buildMemoryContext, formatMemoryContext } from "./memory-context"
 import type { Settings } from "./settings"
 import type { MemorySearchMatch } from "./memory-store"
 
@@ -30,7 +30,7 @@ function record(id: string, content: string, relevance: number | null): MemorySe
 	}
 }
 
-describe("OpenMemory chat context", () => {
+describe("Memory chat context", () => {
 	it("builds a query from recent user messages only", () => {
 		const query = buildMemoryQuery([
 			{ role: "assistant", content: "Coffee machines are often black." },
@@ -51,7 +51,7 @@ describe("OpenMemory chat context", () => {
 			record("m3", "No relevance should not be injected.", null),
 		], 0.35)
 
-		expect(context).toContain("Relevant OpenMemory")
+		expect(context).toContain("Relevant Memory")
 		expect(context).toContain("yellow decor")
 		expect(context).not.toContain("rain")
 		expect(context).not.toContain("No relevance")
@@ -59,7 +59,7 @@ describe("OpenMemory chat context", () => {
 
 	it("skips lookup when memory context is disabled", async () => {
 		let calls = 0
-		const context = await buildOpenMemoryContext(
+		const context = await buildMemoryContext(
 			{ ...settings, memoryContext: { enabled: false } },
 			[{ role: "user", content: "This is long enough to search memories." }],
 			{ queryRecords: async () => { calls++; return [] } },
@@ -70,7 +70,7 @@ describe("OpenMemory chat context", () => {
 	})
 
 	it("returns null when the lookup fails", async () => {
-		const context = await buildOpenMemoryContext(
+		const context = await buildMemoryContext(
 			settings,
 			[{ role: "user", content: "This is long enough to search memories." }],
 			{ queryRecords: async () => { throw new Error("offline") } },

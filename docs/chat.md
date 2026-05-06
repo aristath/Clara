@@ -225,26 +225,26 @@ The backfill script embeds both active and archived sessions. It truncates each 
 
 ## Memory Review
 
-Chat messages can also be reviewed later for durable OpenMemory candidates. The review cursor is stored in `chat_memory_reviews`, per profile and per session, so each processed window is only reviewed once.
+Chat messages can also be reviewed later for durable memory candidates. The review cursor is stored in `chat_memory_reviews`, per profile and per session, so each processed window is only reviewed once.
 
 The `chat-memory-review` pipeline is scheduled for every three hours but ships disabled by default. When enabled, it:
 
 1. Calls `list_chat_memory_review_candidates` for a small batch of old chat windows.
 2. Extracts self-contained durable memory candidates from each window.
-3. Stores each candidate through `OpenMemory Dedup Store`.
+3. Stores each candidate through `Memory Dedup Store`.
 4. Calls `mark_chat_memory_reviewed` after the window is processed.
 
 This keeps raw previous chat snippets out of automatic context while still giving the assistant a path to promote stable facts, preferences, and decisions into curated long-term memory.
 
 ## Memory Context Injection
 
-Before each chat request, the server builds a compact semantic query from the recent user messages and asks the active profile's configured memory store for matching curated memories. Only records with a relevance score above the configured threshold are injected into the system prompt. The current backend is OpenMemory, behind the app's `MemoryStore` interface.
+Before each chat request, the server builds a compact semantic query from the recent user messages and asks the active profile's configured memory store for matching curated memories. Only records with a relevance score above the configured threshold are injected into the system prompt. OpenMemory and Mem0 are both behind the app's `MemoryStore` interface.
 
 Defaults:
 
 | Setting | Default | Description |
 |---|---:|---|
-| `memoryContext.enabled` | `true` | Set to `false` to disable automatic OpenMemory context |
+| `memoryContext.enabled` | `true` | Set to `false` to disable automatic memory context |
 | `memoryContext.limit` | `5` | Maximum memories to retrieve |
 | `memoryContext.minScore` | `0.35` | Minimum memory relevance score for injection; relevance is backend-specific and may be above `1` |
 | `memoryContext.maxChars` | `1600` | Maximum injected memory-context characters |

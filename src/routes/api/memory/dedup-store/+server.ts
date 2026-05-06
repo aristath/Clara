@@ -7,7 +7,7 @@ export async function POST({ request }: RequestEvent) {
 	const settings = await loadSettings()
 	const body = await request.json()
 	const content = String(body.content ?? body.memory ?? "").trim()
-	if (!content) error(400, "OpenMemory memory content is required")
+	if (!content) error(400, "Memory content is required")
 	const tags = Array.isArray(body.tags) ? body.tags.map(String).filter(Boolean) : undefined
 	const metadata = body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata)
 		? body.metadata as Record<string, unknown>

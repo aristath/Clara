@@ -39,6 +39,24 @@ The active user's file wins last. `mcpServers` arrays merge by `name`; other arr
     "maxChars": 1600,
     "timeoutMs": 1800
   },
+  "memoryStore": {
+    "backend": "openmemory",
+    "mem0": {
+      "userId": "assistant",
+      "collectionName": "assistant_memories",
+      "vectorStoreProvider": "pgvector",
+      "vectorStoreConfig": {
+        "host": "127.0.0.1",
+        "port": 5432,
+        "user": "assistant",
+        "dbname": "assistant_memories"
+      },
+      "disableHistory": true,
+      "embeddingModel": "text-embedding-3-small",
+      "embeddingDims": 1536,
+      "duplicateThreshold": 0.9
+    }
+  },
   "mcpServers": []
 }
 ```
@@ -51,8 +69,12 @@ The active user's file wins last. `mcpServers` arrays merge by `name`; other arr
 | `contextSize` | Token threshold for chat compaction; `0` disables |
 | `workspace` | Base path for `@/` expansion |
 | `postRunHook.pipelineId` | Optional pipeline to run after scheduled pipeline completion |
-| `memoryContext` | Automatic curated OpenMemory context for chat |
+| `memoryContext` | Automatic curated memory context for chat |
+| `memoryStore.backend` | Active long-term memory backend: `openmemory` or `mem0` |
+| `memoryStore.mem0` | Mem0 OSS settings used when the backend is `mem0` |
 | `mcpServers` | MCP server definitions |
+
+`mem0` uses the `mem0ai/oss` SDK. The intended vector store is `pgvector`; configure the Postgres connection through `memoryStore.mem0.vectorStoreConfig` or the `MEM0_PGVECTOR_*` / `PG*` environment variables. Mem0's own history store is disabled by default because the app owns curated-memory review and deduplication. Mem0 search scores are treated as relevance for chat context; deduplication only treats them as semantic similarity when the app explicitly calls the Mem0 similarity path with the configured duplicate threshold.
 
 ## MCP Server Example
 
