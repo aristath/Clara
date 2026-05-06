@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from "svelte"
+	import { onMount, tick } from "svelte"
 	import type { PipelineDefinition, TaskDefinition } from "$lib/types/task-pipeline"
 	import type { ExecutionEvent } from "$lib/server/executor"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
@@ -24,7 +24,10 @@
 	let runError = $state("")
 	let runLog = $state<string[]>([])
 	let liveOutput = $state("")
+	let runLogEl = $state<HTMLElement | null>(null)
 	let liveEl = $state<HTMLElement | null>(null)
+	let reconnectAbort: AbortController | null = null
+	let runStreamSeq = 0
 	const RUN_MODE_KEY = "assistant.pipelineRunMode"
 	let runMode = $state<RunMode>(
 		typeof localStorage !== "undefined"
@@ -36,10 +39,20 @@
 
 	onMount(() => {
 		void loadAll()
+		return () => {
+			reconnectAbort?.abort()
+			runStreamSeq++
+		}
 	})
 
 	$effect(() => {
 		if (typeof localStorage !== "undefined") localStorage.setItem(RUN_MODE_KEY, runMode)
+	})
+
+	$effect(() => {
+		runLog.length
+		liveOutput.length
+		void scrollRunOutput()
 	})
 
 	async function readError(res: Response): Promise<string> {
@@ -52,6 +65,9 @@
 	}
 
 	function resetRunState() {
+		reconnectAbort?.abort()
+		reconnectAbort = null
+		runStreamSeq++
 		lintText = ""
 		runError = ""
 		runLog = []
@@ -98,6 +114,7 @@
 				draft = payload
 				draftMarkdown = payload.markdown
 				savedMarkdown = payload.markdown
+				void reconnectRun(id)
 		} catch (err: unknown) {
 			errorText = err instanceof Error ? err.message : String(err)
 		} finally {
@@ -199,6 +216,8 @@
 	async function stopPipeline() {
 		if (!draft) return
 		await fetch(`/api/pipelines/${encodeURIComponent(draft.id)}/run`, { method: "DELETE" })
+		appendRunLog("-- cancelled --")
+		runStatus = "done"
 	}
 
 	async function runPipeline() {
@@ -211,6 +230,9 @@
 		runError = ""
 		runLog = []
 		liveOutput = ""
+		reconnectAbort?.abort()
+		reconnectAbort = null
+		runStreamSeq++
 		try {
 			const res = await fetch(`/api/pipelines/${encodeURIComponent(draft.id)}/run`, {
 				method: "POST",
@@ -223,6 +245,32 @@
 		} catch (err: unknown) {
 			runStatus = "error"
 			runError = err instanceof Error ? err.message : String(err)
+		}
+	}
+
+	async function reconnectRun(id: string) {
+		reconnectAbort?.abort()
+		const seq = ++runStreamSeq
+		const controller = new AbortController()
+		reconnectAbort = controller
+		try {
+			const res = await fetch(`/api/pipelines/${encodeURIComponent(id)}/run`, { signal: controller.signal })
+			if (seq !== runStreamSeq || selectedId !== id) return
+			if (res.status === 204) return
+			if (!res.ok) throw new Error(await readError(res))
+			if (!res.body) return
+			runStatus = "running"
+			runError = ""
+			runLog = []
+			liveOutput = ""
+			await readRunStream(res.body)
+		} catch (err: unknown) {
+			if (err instanceof DOMException && err.name === "AbortError") return
+			if (seq !== runStreamSeq || selectedId !== id) return
+			runStatus = "error"
+			runError = err instanceof Error ? err.message : String(err)
+		} finally {
+			if (reconnectAbort === controller) reconnectAbort = null
 		}
 	}
 
@@ -243,41 +291,47 @@
 		}
 	}
 
+	function appendRunLog(line: string) {
+		runLog = [...runLog, line]
+	}
+
+	async function scrollRunOutput() {
+		await tick()
+		if (runLogEl) runLogEl.scrollTop = runLogEl.scrollHeight
+		if (liveEl) liveEl.scrollTop = liveEl.scrollHeight
+	}
+
 	function handleRunEvent(event: ExecutionEvent | { type: "error"; error: string } | { type: "registry:truncated"; dropped: number }) {
 		switch (event.type) {
 			case "registry:truncated":
-				runLog = [...runLog, `! ${event.dropped} earlier event${event.dropped === 1 ? "" : "s"} dropped before reconnect`]
+				appendRunLog(`! ${event.dropped} earlier event${event.dropped === 1 ? "" : "s"} dropped before reconnect`)
 				break
 			case "node:start":
-				runLog = [...runLog, `> ${event.label}`]
+				appendRunLog(`> ${event.label}`)
 				liveOutput = ""
 				break
 			case "node:waiting":
-				runLog = [...runLog, `... ${event.label}: waiting for agent idle`]
+				appendRunLog(`... ${event.label}: waiting for agent idle`)
 				break
 			case "node:token":
 				liveOutput += event.text
-				if (liveEl) liveEl.scrollTop = liveEl.scrollHeight
 				break
 			case "node:complete":
-				runLog = [...runLog, `✓ ${event.label}`]
+				appendRunLog(`✓ ${event.label}`)
 				break
 			case "node:warn":
-				runLog = [...runLog, `! ${event.label}: ${event.warning}`]
+				appendRunLog(`! ${event.label}: ${event.warning}`)
 				break
 			case "node:error":
-				runLog = [...runLog, `✗ ${event.label}`]
-				runStatus = "error"
+				appendRunLog(`✗ ${event.label}`)
 				runError = event.error
 				break
 			case "magi:output":
 				magiStore.set({ stepId: event.id, label: event.label, output: event.output, timestamp: new Date().toISOString() })
 				break
 			case "done":
-				if (runStatus !== "error") {
-					runStatus = "done"
-					runLog = [...runLog, "-- done --"]
-				}
+				runStatus = runError ? "error" : "done"
+				appendRunLog("-- done --")
 				break
 			case "error":
 				runStatus = "error"
@@ -374,7 +428,11 @@
 					<textarea value={draftMarkdown} spellcheck="false" disabled={loadingPipeline} oninput={(event) => { draftMarkdown = event.currentTarget.value; lintText = "" }}></textarea>
 				</label>
 				{#if runLog.length}
-					<div class="run-log">{runLog[runLog.length - 1]}</div>
+					<div class="run-log" bind:this={runLogEl}>
+						{#each runLog as line}
+							<div>{line}</div>
+						{/each}
+					</div>
 				{/if}
 				{#if runStatus === "running" || liveOutput}
 					<div class="live-output" bind:this={liveEl}>
@@ -575,8 +633,14 @@
 	}
 
 	.run-log {
+		max-height: 180px;
+		overflow: auto;
 		color: #9fd69f;
 		padding: 0.55rem;
+	}
+
+	.run-log div + div {
+		margin-top: 0.2rem;
 	}
 
 	.live-output {
