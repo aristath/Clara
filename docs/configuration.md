@@ -74,7 +74,7 @@ The active user's file wins last. `mcpServers` arrays merge by `name`; other arr
 | `memoryStore.mem0` | Mem0 OSS settings used when the backend is `mem0` |
 | `mcpServers` | MCP server definitions |
 
-`mem0` uses the `mem0ai/oss` SDK. The intended vector store is `pgvector`; configure the Postgres connection through `memoryStore.mem0.vectorStoreConfig` or the `MEM0_PGVECTOR_*` / `PG*` environment variables. Mem0's own history store is disabled by default because the app owns curated-memory review and deduplication. Mem0 search scores are treated as relevance for chat context; deduplication only treats them as semantic similarity when the app explicitly calls the Mem0 similarity path with the configured duplicate threshold.
+`mem0` uses the `mem0ai/oss` SDK. The intended vector store is `pgvector`; configure the Postgres connection through `memoryStore.mem0.vectorStoreConfig` or the `MEM0_PGVECTOR_*` / `PG*` environment variables. Mem0's own history store is disabled by default because the app owns curated-memory review and deduplication. If embeddings do not come from OpenAI, set `embeddingBaseUrl`, `embeddingApiKey`, `embeddingModel`, and `embeddingDims` explicitly; the pgvector table dimension must match `embeddingDims`. For pgvector retrieval, the app converts Postgres cosine distance into normalized relevance and only exposes semantic `similarity` from the explicit Mem0 similarity path.
 
 ## MCP Server Example
 

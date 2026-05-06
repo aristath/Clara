@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { Mem0MemoryStore } from "./mem0"
 import type { Settings } from "./settings"
 
@@ -17,6 +17,10 @@ const settings: Settings = {
 		},
 	},
 }
+
+afterEach(() => {
+	vi.unstubAllGlobals()
+})
 
 describe("Mem0MemoryStore", () => {
 	it("stores curated content without asking Mem0 to infer by default", async () => {
@@ -72,7 +76,17 @@ describe("Mem0MemoryStore", () => {
 			get: vi.fn(),
 			delete: vi.fn(),
 		}
-		const store = new Mem0MemoryStore(settings, () => memory)
+		const sdkSearchSettings: Settings = {
+			...settings,
+			memoryStore: {
+				backend: "mem0",
+				mem0: {
+					...settings.memoryStore?.mem0,
+					vectorStoreProvider: "memory",
+				},
+			},
+		}
+		const store = new Mem0MemoryStore(sdkSearchSettings, () => memory)
 
 		const contextMatches = await store.search("fact", { limit: 3 })
 		const dedupMatches = await store.searchSimilar("fact", { limit: 3, minSimilarity: 0.9 })
@@ -84,6 +98,94 @@ describe("Mem0MemoryStore", () => {
 			threshold: 0.9,
 			filters: { user_id: "ari" },
 		})
+	})
+
+	it("queries pgvector directly so cosine distance becomes normalized similarity", async () => {
+		const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+			data: [{ embedding: [0.1, 0.2] }],
+		}), { status: 200 }))
+		vi.stubGlobal("fetch", fetchMock)
+		const memory = {
+			add: vi.fn(),
+			search: vi.fn(),
+			getAll: vi.fn(),
+			get: vi.fn(),
+			delete: vi.fn(),
+		}
+		const client = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({
+				rows: [{
+					id: "mem-1",
+					similarity: "0.93",
+					payload: {
+						data: "Durable fact.",
+						primary_sector: "semantic",
+						tags: ["fact"],
+						user_id: "ari",
+						hash: "hash",
+						textLemmatized: "durable fact",
+						createdAt: "2026-05-01T00:00:00.000Z",
+					},
+				}],
+			})),
+			end: vi.fn(async () => undefined),
+		}
+		const pgClientFactory = vi.fn(() => client)
+		const pgSettings: Settings = {
+			...settings,
+			memoryStore: {
+				backend: "mem0",
+				mem0: {
+					...settings.memoryStore?.mem0,
+					embeddingBaseUrl: "http://127.0.0.1:8091/v1",
+					embeddingApiKey: "local",
+					embeddingModel: "embeddinggemma",
+					embeddingDims: 2,
+				},
+			},
+		}
+		const store = new Mem0MemoryStore(pgSettings, () => memory, pgClientFactory as ConstructorParameters<typeof Mem0MemoryStore>[2])
+
+		const matches = await store.searchSimilar("fact", { limit: 3, minSimilarity: 0.9, sector: "semantic" })
+
+		expect(matches).toEqual([{
+			id: "mem-1",
+			content: "Durable fact.",
+			primary_sector: "semantic",
+			tags: ["fact"],
+			metadata: { primary_sector: "semantic", tags: ["fact"] },
+			created_at: Date.parse("2026-05-01T00:00:00.000Z"),
+			updated_at: null,
+			last_seen_at: null,
+			salience: null,
+			decay_lambda: null,
+			version: null,
+			relevance: 0.93,
+			similarity: 0.93,
+		}])
+		expect(memory.search).not.toHaveBeenCalled()
+		expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:8091/v1/embeddings", expect.objectContaining({
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Authorization: "Bearer local",
+			},
+			body: JSON.stringify({ model: "embeddinggemma", input: "fact", dimensions: 2 }),
+		}))
+		expect(pgClientFactory).toHaveBeenCalledWith(expect.objectContaining({
+			database: "assistant_memories",
+			user: "assistant",
+			host: "127.0.0.1",
+			port: 5432,
+		}))
+		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
+		expect(String(sql)).toContain('FROM "assistant_memories"')
+		expect(String(sql)).toContain("payload->>'user_id' = $2")
+		expect(String(sql)).toContain("payload->>'primary_sector' = $3")
+		expect(String(sql)).toContain("1 - (vector <=> $1::vector) >= $4")
+		expect(params).toEqual(["[0.1,0.2]", "ari", "semantic", 0.9, 3])
+		expect(client.end).toHaveBeenCalled()
 	})
 
 	it("lists scoped memories through Mem0 getAll", async () => {
