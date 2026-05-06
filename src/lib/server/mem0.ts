@@ -148,6 +148,7 @@ export class Mem0MemoryStore implements MemoryStore {
 			backend: this.backend,
 			baseUrl: config.vectorStoreProvider === "pgvector" ? pgConnectionLabel(normalizedVectorStoreConfig(config)) : undefined,
 			dbPath: config.vectorStoreProvider === "memory" ? config.vectorDbPath : undefined,
+			duplicateThreshold: config.duplicateThreshold,
 		}
 	}
 

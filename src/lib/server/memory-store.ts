@@ -108,6 +108,7 @@ export interface MemoryStoreDiagnostics {
 	backend: string
 	baseUrl?: string
 	dbPath?: string
+	duplicateThreshold?: number
 }
 
 export interface MemoryStore {
