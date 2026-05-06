@@ -13,6 +13,7 @@ Built-ins are registered in `src/lib/server/tools.ts`. MCP tools are discovered 
 | `list_directory` | List files and directories |
 | `run_shell` | Run a shell command with a timeout |
 | `fetch_url` | Fetch a URL and return cleaned text |
+| `read_url` | Read a URL through the global markdown+summary cache |
 | `notify_user` | Send a Telegram notification |
 | `search_previous_chats` | Semantic search over previous chats |
 | `list_chat_memory_review_candidates` | Return bounded windows for memory review |
@@ -21,6 +22,12 @@ Built-ins are registered in `src/lib/server/tools.ts`. MCP tools are discovered 
 | `attach_image` | Attach an image from a file path or data URL |
 
 Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansion](path-expansion.md).
+
+### `read_url`
+
+`read_url` is the preferred URL-reading primitive for reusable workflows and chats. It checks `~/.assistant/app.sqlite` before making a network request. On a cache miss it fetches the URL, extracts article-like markdown, generates a markdown summary, stores both, and returns the summary. Pass `include_content: true` when the caller needs the full extracted markdown.
+
+The cache is global to the device, not user-private. Entries are pruned when they are older than 90 days or have not been accessed for 30 days.
 
 ## Scratchpad Tools
 

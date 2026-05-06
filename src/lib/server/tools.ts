@@ -34,6 +34,7 @@ import {
 	formatBrowserObservation,
 	type BrowserTarget,
 } from "./browser"
+import { readUrl } from "./url-cache"
 
 const execAsync = promisify(exec)
 const FETCH_URL_TIMEOUT_MS = 15_000
@@ -98,7 +99,7 @@ function decodeHtmlEntities(text: string): string {
 interface BuiltinTool {
 	name: string
 	definition: OpenAI.Chat.ChatCompletionTool
-	execute: (args: Record<string, unknown>) => Promise<string | ToolResult>
+	execute: (args: Record<string, unknown>, ctx?: ToolContext) => Promise<string | ToolResult>
 }
 
 export interface ToolResult {
@@ -489,6 +490,52 @@ const tools: BuiltinTool[] = [
 				ok: exitCode === 0,
 				text: formatExecResult(stdout, stderr, exitCode),
 				data: { stdout, stderr, exitCode },
+			}
+		},
+	},
+
+	{
+		name: "read_url",
+		definition: {
+			type: "function",
+			function: {
+				name: "read_url",
+				description: "Read a URL through the global cached URL store. Returns a markdown summary by default; on cache miss it fetches, extracts markdown, summarizes it, and stores both summary and content in app.sqlite.",
+				parameters: {
+					type: "object",
+					properties: {
+						url: { type: "string", description: "Absolute http(s) URL to read." },
+						include_content: { type: "boolean", description: "When true, include the full extracted markdown content in the result. Defaults to false." },
+						refresh: { type: "boolean", description: "When true, bypass the cache and refresh the stored content and summary." },
+					},
+					required: ["url"],
+				},
+			},
+		},
+		execute: async ({ url, include_content, refresh }) => {
+			const result = await readUrl(String(url ?? ""), { refresh: refresh === true })
+			const includeContent = include_content === true
+			const text = [
+				`URL: ${result.url}`,
+				`Cache: ${result.cacheStatus}`,
+				"",
+				"## Summary",
+				result.summary,
+				includeContent ? "" : undefined,
+				includeContent ? "## Content" : undefined,
+				includeContent ? result.content : undefined,
+			].filter((part): part is string => typeof part === "string").join("\n")
+			return {
+				ok: true,
+				text,
+				data: {
+					url: result.url,
+					cache_status: result.cacheStatus,
+					created_at: result.createdAt,
+					last_accessed: result.lastAccessed,
+					summary_chars: result.summary.length,
+					content_chars: result.content.length,
+				},
 			}
 		},
 	},
@@ -1204,7 +1251,7 @@ export async function callBuiltinTool(
 
 	const tool = tools.find((t) => t.name === name)
 	if (!tool) return null
-	return toolResultToText(await tool.execute(args))
+	return toolResultToText(await tool.execute(args, ctx))
 }
 
 function parseDataUrl(value: string): { mimeType: string; buffer: Buffer } {
