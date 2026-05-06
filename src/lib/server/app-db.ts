@@ -253,9 +253,14 @@ function buildAppHandle(db: DatabaseType) {
 	    summary       TEXT NOT NULL DEFAULT '',
 	    content       TEXT NOT NULL DEFAULT '',
 	    created_at    INTEGER NOT NULL,
-	    last_accessed INTEGER NOT NULL
+	    last_accessed INTEGER NOT NULL,
+	    in_flight     INTEGER NOT NULL DEFAULT 0 CHECK(in_flight IN (0, 1))
 	  )
 	`)
+	const urlCacheColumns = db.prepare(`PRAGMA table_info(url_cache)`).all() as Array<{ name: string }>
+	if (!urlCacheColumns.some((column) => column.name === 'in_flight')) {
+		db.exec(`ALTER TABLE url_cache ADD COLUMN in_flight INTEGER NOT NULL DEFAULT 0 CHECK(in_flight IN (0, 1))`)
+	}
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_created_at ON url_cache(created_at)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_last_accessed ON url_cache(last_accessed)`)
 
