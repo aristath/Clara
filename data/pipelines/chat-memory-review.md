@@ -8,8 +8,13 @@ description: "Review recent chat windows for durable memories and store useful c
 --- step
 id: "collect-review-windows"
 label: "Collect Review Windows"
-task: "collect-chat-memory-review-windows"
+type: "prompt"
+timeout: 0
 ---
+
+Collect chat windows that need durable memory review.
+
+Make exactly one list_chat_memory_review_candidates tool call with limit 4, window_messages 16, and older_than_minutes 45. After the tool result, output the JSON array verbatim. Do not add prose.
 
 --- step
 id: "review-windows"
@@ -25,8 +30,30 @@ concurrency: 1
 id: "extract-memory-candidates"
 label: "Extract Memory Candidates"
 parent: "review-windows"
-task: "extract-durable-chat-memory-candidates"
+type: "prompt"
+timeout: 0
+output: "json"
 ---
+
+Extract durable memory candidates from this one chat window.
+
+Review window JSON:
+{{item}}
+
+Task:
+Return ONLY a JSON array of strings.
+
+Include a memory only when it is likely useful weeks or months later, such as:
+- a stable user preference, constraint, habit, goal, project, relationship, health/finance context, or recurring instruction
+- a decision the user made that should influence future assistance
+- a correction about the user, their household, or an ongoing project
+
+Do not include:
+- transient plans, greetings, one-off troubleshooting details, model/tool errors, or assistant opinions
+- raw chat excerpts
+- guesses not directly supported by the transcript
+
+Each memory string must be self-contained, third-person, and under 45 words. If nothing should be saved, return []. Do not call tools.
 
 --- step
 id: "store-memory-candidates"
@@ -52,5 +79,13 @@ id: "mark-window-reviewed"
 label: "Mark Window Reviewed"
 parent: "review-windows"
 dependsOn: "store-memory-candidates"
-task: "mark-chat-memory-window-reviewed"
+type: "prompt"
+timeout: 0
 ---
+
+Mark this chat review window as processed.
+
+Review window JSON:
+{{item}}
+
+Make exactly one mark_chat_memory_reviewed tool call. Use session_id from the review window JSON and through_message_id from the review window JSON. After the tool result, output it verbatim. Do not call any other tool.

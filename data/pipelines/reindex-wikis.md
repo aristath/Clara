@@ -8,12 +8,22 @@ description: "Refresh and embed the local QMD wiki index on a fixed schedule."
 --- step
 id: "update"
 label: "qmd update"
-task: "update-wiki-index"
+type: "shell"
+timeout: 300
 ---
+
+```bash
+PATH="$HOME/.npm-global/bin:$PATH" qmd update
+```
 
 --- step
 id: "embed"
 label: "qmd embed"
 dependsOn: "update"
-task: "embed-wiki-index"
+type: "shell"
+timeout: 1200
 ---
+
+```bash
+PATH="$HOME/.npm-global/bin:$PATH" qmd embed
+```

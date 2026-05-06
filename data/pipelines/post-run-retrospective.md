@@ -8,15 +8,42 @@ description: "Analyze pipeline step logs and create a skill only when repeated b
 --- step
 id: "analyze"
 label: "Analyze Step"
-task: "analyze-pipeline-step-run-log"
+type: "prompt"
+timeout: 0
 ---
+
+Analyze the log for step "{{step_label.output}}" (id: {{step_id.output}}, path: {{step_path.output}}) from pipeline run {{run_id.output}}.
+
+The step's log files are in: {{step_log_path.output}}/
+
+List the directory, then read each log file in order. Each file captures this step's events: user_prompt (the prompt the LLM saw), llm_response (the model's reply), tool_call / tool_result pairs (each tool the model invoked and what came back), and step_end or step_error at the close.
+
+Write a factual reflection of THIS step's execution:
+- Was the prompt clear, or did the model spend turns on clarification?
+- Were tool calls used appropriately? Wrong names, redundant calls, malformed args?
+- Did any specific instruction get systematically misunderstood?
+- Did the output meet the step's stated goal, or was it shallow, off-topic, or fabricated?
+- If the step errored: what was the proximate cause, and could a clearer prompt or a missing skill have prevented it?
+
+Be specific and factual. Reference concrete log entries. Do NOT fabricate.
 
 --- step
 id: "assess"
 label: "Assess Skill Need"
 dependsOn: "analyze"
-task: "assess-pipeline-step-skill-need"
+type: "prompt"
+timeout: 0
 ---
+
+Based on this reflection of step "{{step_label.output}}" (id: {{step_id.output}}):
+
+{{analyze.output}}
+
+Determine whether a new skill would meaningfully improve future runs of THIS kind of step. A skill is worth creating if there is a clear pattern — something the LLM systematically struggles with on this step (or steps like it) that a targeted instruction set would reliably fix. A skill is NOT needed for one-off errors, network failures, or missing data.
+
+If a skill would help: output a brief describing exactly what the skill should cover — the problem pattern, the target behavior, and what instructions would fix it. Start your response with "SKILL NEEDED:".
+
+If no skill is needed: output "NO SKILL NEEDED" followed by a one-sentence reason.
 
 --- step
 id: "skill-recommended"
@@ -31,8 +58,15 @@ id: "consult-magi"
 label: "MAGI — Approve Skill Creation?"
 parent: "skill-recommended"
 branch: "yes"
-task: "request-magi-skill-creation-approval"
+type: "magi"
+timeout: 0
 ---
+
+A pipeline step has been analyzed and the following skill brief was written:
+
+{{assess.output}}
+
+Should a new skill be created based on this brief?
 
 --- step
 id: "magi-approves-creation"
@@ -49,8 +83,15 @@ id: "design-skill"
 label: "Design Skill Draft"
 parent: "magi-approves-creation"
 branch: "yes"
-task: "draft-skill-from-step-retrospective"
+type: "prompt"
+timeout: 0
 ---
+
+Use the create-skill skill to design a new skill based on this brief:
+
+{{assess.output}}
+
+Output ONLY the complete SKILL.md content (frontmatter + body). Do not create the file yet.
 
 --- step
 id: "review-loop"
@@ -67,16 +108,42 @@ maxIterations: 5
 id: "current-draft"
 label: "Current Draft"
 parent: "review-loop"
-task: "select-current-skill-draft-for-review"
+type: "prompt"
+timeout: 0
 ---
+
+Output the current skill draft verbatim. If a revised version exists below, prefer it; otherwise output the initial design.
+
+Initial design:
+{{design-skill.output}}
+
+Most recent revision (may be empty on first iteration):
+{{revise-skill.output}}
+
+Output ONLY the SKILL.md content, nothing else.
 
 --- step
 id: "magi-review"
 label: "MAGI Reviews Skill"
 parent: "review-loop"
 dependsOn: "current-draft"
-task: "review-skill-draft-with-magi"
+type: "magi"
+timeout: 0
 ---
+
+Review this skill draft critically.
+
+Skill draft:
+{{current-draft.output}}
+
+The problem this skill is meant to solve:
+{{assess.output}}
+
+Assess:
+- Does the description clearly signal when to invoke this skill? Is it specific enough?
+- Is the body concise? Does it include only what the LLM doesn't already know?
+- Are the instructions actionable and specific?
+- Would this skill reliably address the problem described in the brief above?
 
 --- step
 id: "review-approved"
@@ -92,8 +159,19 @@ id: "revise-skill"
 label: "Revise Skill"
 parent: "review-approved"
 branch: "no"
-task: "revise-skill-draft-from-magi-feedback"
+type: "prompt"
+timeout: 0
 ---
+
+Revise the skill draft based on MAGI's feedback.
+
+Current draft:
+{{current-draft.output}}
+
+MAGI's feedback:
+{{magi-review.output}}
+
+Apply the feedback precisely. Output ONLY the complete revised SKILL.md content (frontmatter + body), nothing else.
 
 --- step
 id: "final-approved"
@@ -110,12 +188,22 @@ id: "create-skill-file"
 label: "Create Skill File"
 parent: "final-approved"
 branch: "yes"
-task: "write-approved-skill-file"
+type: "prompt"
+timeout: 0
 ---
+
+Save the skill to @/skills/<name>/SKILL.md where <name> is from the `name:` field in the frontmatter.
+
+{{current-draft.output}}
 
 --- step
 id: "cleanup"
 label: "Cleanup Step Log"
 dependsOn: "skill-recommended"
-task: "remove-retrospective-step-log"
+type: "shell"
+timeout: 0
 ---
+
+```bash
+rm -rf {{step_log_path.output}}
+```
