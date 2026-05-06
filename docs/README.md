@@ -23,7 +23,7 @@ This app is a local assistant runtime with chat, reusable tasks, scheduled pipel
 
 **Tasks** - Single reusable units of work. A task can be a prompt, MAGI prompt, or shell command. Tasks are referenced by pipelines instead of being copied into every automation.
 
-**Pipelines** - JSON chains of task steps, loops, conditions, and until blocks. Pipelines can run manually, by cron, or by stale-after policy through the device-wide scheduler.
+**Pipelines** - Markdown chains of task steps, loops, conditions, and until blocks. Pipelines can run manually, by cron, or by stale-after policy through the device-wide scheduler.
 
 **Tools** - Built-in tools and MCP tools exposed to the model as OpenAI-compatible function definitions. Extra context tools such as `run_pipeline`, `enqueue_pipeline`, `spawn_agent`, and `use_skill` appear only when the execution context provides them.
 
@@ -39,7 +39,7 @@ assistant/
     agents/       core agents
     skills/       core skills
     tasks/        core task Markdown
-    pipelines/    core pipeline JSON
+    pipelines/    core pipeline Markdown
   docs/           project documentation
   hardware/       optional Raspberry Pi LED daemon
   scripts/        maintenance and validation helpers

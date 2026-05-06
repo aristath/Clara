@@ -1,6 +1,15 @@
 import { join } from "node:path"
 import { ASSISTANT_DIR } from "./user-context"
-import { deletePipelineJsonFile, readPipelineJsonDir, writePipelineJsonFile } from "./pipeline-json"
+import {
+	deletePipelineMarkdownFile,
+	pipelineMarkdownPath,
+	pipelineMarkdownToDefinition,
+	pipelineToMarkdown,
+	readPipelineMarkdownDir,
+	readPipelineMarkdownSource,
+	writePipelineMarkdownFile,
+	writePipelineMarkdownSource,
+} from "./pipeline-markdown"
 import { deleteTaskMarkdownFile, readTaskMarkdownDir, writeTaskMarkdownFile } from "./task-markdown"
 import {
 	lintPipelineDefinition,
@@ -95,11 +104,11 @@ function listUserTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
 }
 
 function listCorePipelines(options: DefinitionStoreOptions = {}): PipelineDefinition[] {
-	return readPipelineJsonDir(corePipelineDir(options))
+	return readPipelineMarkdownDir(corePipelineDir(options))
 }
 
 function listUserPipelines(options: DefinitionStoreOptions = {}): PipelineDefinition[] {
-	return readPipelineJsonDir(userPipelineDir(options))
+	return readPipelineMarkdownDir(userPipelineDir(options))
 }
 
 function sortDefinitions<T extends NamedDefinition>(items: T[]): T[] {
@@ -188,13 +197,41 @@ export function savePipeline(
 ): PipelineDefinition {
 	const normalized = validatePipelineDefinition(pipeline)
 	if (isCorePipeline(normalized.id, options)) {
-		throw new Error(`Pipeline "${normalized.id}" is core and must be edited in repo JSON`)
+		throw new Error(`Pipeline "${normalized.id}" is core and must be edited in repo Markdown`)
 	}
 	if (normalized.enabled) {
 		const result = lintPipelineDefinition(normalized, listTasks(options))
 		if (!result.ok) throw new Error(result.errors.join("; "))
 	}
-	return writePipelineJsonFile(userPipelineDir(options), normalized)
+	return writePipelineMarkdownFile(userPipelineDir(options), normalized)
+}
+
+export function savePipelineMarkdown(
+	id: string,
+	markdown: string,
+	options: DefinitionStoreOptions = {},
+): PipelineDefinition {
+	if (isCorePipeline(id, options)) {
+		throw new Error(`Pipeline "${id}" is core and must be edited in repo Markdown`)
+	}
+	const normalized = pipelineMarkdownToDefinition(markdown, pipelineMarkdownPath(userPipelineDir(options), id))
+	if (normalized.enabled) {
+		const result = lintPipelineDefinition(normalized, listTasks(options))
+		if (!result.ok) throw new Error(result.errors.join("; "))
+	}
+	return writePipelineMarkdownSource(userPipelineDir(options), id, markdown)
+}
+
+export function getPipelineMarkdown(
+	id: string,
+	options: DefinitionStoreOptions = {},
+): string | null {
+	const coreSource = readPipelineMarkdownSource(corePipelineDir(options), id)
+	if (coreSource !== null) return coreSource
+	const userSource = readPipelineMarkdownSource(userPipelineDir(options), id)
+	if (userSource !== null) return userSource
+	const pipeline = getPipeline(id, options)
+	return pipeline ? pipelineToMarkdown(pipeline) : null
 }
 
 export function deletePipeline(
@@ -202,7 +239,7 @@ export function deletePipeline(
 	options: DefinitionStoreOptions = {},
 ): boolean {
 	if (isCorePipeline(id, options)) throw new Error(`Pipeline "${id}" is core and cannot be deleted from the app`)
-	return deletePipelineJsonFile(userPipelineDir(options), id)
+	return deletePipelineMarkdownFile(userPipelineDir(options), id)
 }
 
 function pipelinesReferencingTask(

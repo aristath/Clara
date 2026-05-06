@@ -130,6 +130,25 @@ function pipelineStepToExecutionStep(step: PipelineStep, tasks: Map<string, Task
 		return taskStepToExecutionStep(step, task)
 	}
 
+	if (step.type === "prompt" || step.type === "magi") {
+		if (!("prompt" in step.config)) throw new Error(`Pipeline step "${step.id}" has invalid prompt config`)
+		const config: Extract<ExecutionStep, { type: "prompt" | "magi" }>["config"] = {
+			prompt: step.config.prompt,
+		}
+		if (step.config.outputType) config.outputType = step.config.outputType
+		return { type: step.type, ...executionStepBase(step, step.label ?? step.id), config } as ExecutionStep
+	}
+
+	if (step.type === "shell") {
+		if (!("command" in step.config)) throw new Error(`Pipeline step "${step.id}" has invalid shell config`)
+		const config: Extract<ExecutionStep, { type: "shell" }>["config"] = {
+			command: step.config.command,
+		}
+		if (step.config.cwd) config.cwd = step.config.cwd
+		if ((step.timeout ?? 0) > 0) config.timeout = step.timeout
+		return { type: "shell", ...executionStepBase(step, step.label ?? step.id), config }
+	}
+
 	if (step.type === "condition") {
 		return {
 			type: "condition",
@@ -153,15 +172,19 @@ function pipelineStepToExecutionStep(step: PipelineStep, tasks: Map<string, Task
 		}
 	}
 
-	return {
-		type: "until",
-		...executionStepBase(step, step.label ?? step.id),
-		config: {
-			condition: step.condition,
-			maxIterations: step.maxIterations,
-		},
-		body: pipelineStepsToExecutionSteps(step.body, tasks),
+	if (step.type === "until") {
+		return {
+			type: "until",
+			...executionStepBase(step, step.label ?? step.id),
+			config: {
+				condition: step.condition,
+				maxIterations: step.maxIterations,
+			},
+			body: pipelineStepsToExecutionSteps(step.body, tasks),
+		}
 	}
+
+	throw new Error(`Unsupported pipeline step type: ${step.type}`)
 }
 
 function pipelineStepsToExecutionSteps(steps: PipelineStep[], tasks: Map<string, TaskDefinition>): ExecutionStep[] {

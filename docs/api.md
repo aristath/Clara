@@ -78,15 +78,15 @@ Core tasks from `data/tasks/*.md` are read-only through the API. User tasks are 
 |---|---|---|
 | `GET` | `/api/pipelines` | List core and user pipeline definitions |
 | `POST` | `/api/pipelines` | Create a disabled user pipeline from `{ "name": "..." }` |
-| `GET` | `/api/pipelines/<id>` | Read one pipeline |
-| `PUT` | `/api/pipelines/<id>` | Update a user pipeline and resync scheduling |
+| `GET` | `/api/pipelines/<id>` | Read one pipeline, including its Markdown source |
+| `PUT` | `/api/pipelines/<id>` | Save `{ "markdown": "..." }` for a user pipeline and resync scheduling |
 | `DELETE` | `/api/pipelines/<id>` | Delete a user pipeline and resync scheduling |
 | `GET` | `/api/pipelines/<id>/validate` | Lint a pipeline against known tasks |
 | `POST` | `/api/pipelines/<id>/run` | Run manually and stream SSE events |
 | `GET` | `/api/pipelines/<id>/run` | Reconnect to a manual run |
 | `DELETE` | `/api/pipelines/<id>/run` | Cancel a manual run |
 
-Core pipelines from `data/pipelines/*.json` are read-only through the API. User pipelines are stored as JSON files in `~/.assistant/pipelines/*.json`.
+Core pipelines from `data/pipelines/*.md` are read-only through the API. User pipelines are stored as Markdown files in `~/.assistant/pipelines/*.md`.
 
 Manual run request body:
 

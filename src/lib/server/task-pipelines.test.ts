@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -12,6 +12,7 @@ import {
 	savePipeline,
 	saveTask,
 } from './task-pipelines'
+import { writePipelineMarkdownFile } from './pipeline-markdown'
 import { writeTaskMarkdownFile } from './task-markdown'
 import type { PipelineDefinition, TaskDefinition } from '$lib/types/task-pipeline'
 
@@ -29,10 +30,6 @@ function coreFixture() {
 	mkdirSync(userTaskDir)
 	mkdirSync(userPipelineDir)
 	return { coreTaskDir, corePipelineDir, userTaskDir, userPipelineDir }
-}
-
-function writeJson(file: string, value: unknown) {
-	writeFileSync(file, `${JSON.stringify(value, null, '\t')}\n`)
 }
 
 afterEach(() => {
@@ -120,7 +117,7 @@ describe('task and pipeline definition storage guards', () => {
 			timeout: 0,
 			config: { prompt: 'Run core behavior.' },
 		})
-		writeJson(join(options.corePipelineDir, 'core-pipeline.json'), {
+		writePipelineMarkdownFile(options.corePipelineDir, {
 			id: 'core-pipeline',
 			name: 'Core pipeline',
 			enabled: true,
@@ -137,7 +134,7 @@ describe('task and pipeline definition storage guards', () => {
 		expect(lintPipeline('core-pipeline', options)).toMatchObject({ ok: true })
 	})
 
-	it('keeps checked-in core pipeline JSON lint-clean', () => {
+	it('keeps checked-in core pipeline Markdown lint-clean', () => {
 		expect(getTask('update-wiki-index')).toMatchObject({ type: 'shell' })
 		for (const pipeline of listPipelines()) {
 			expect(lintPipeline(pipeline.id), pipeline.id).toMatchObject({ ok: true, errors: [] })
@@ -153,7 +150,7 @@ describe('task and pipeline definition storage guards', () => {
 			timeout: 0,
 			config: { prompt: 'Run core behavior.' },
 		})
-		writeJson(join(options.corePipelineDir, 'core-pipeline.json'), {
+		writePipelineMarkdownFile(options.corePipelineDir, {
 			id: 'core-pipeline',
 			name: 'Core pipeline',
 			enabled: false,

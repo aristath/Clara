@@ -207,4 +207,29 @@ describe('pipelineToExecutionTarget', () => {
 			steps: [{ id: 'missing', task: 'nope' }],
 		}), tasks)).toThrow(/missing task/)
 	})
+
+	it('executes inline prompt and shell pipeline steps', () => {
+		const target = pipelineToExecutionTarget(pipeline({
+			steps: [
+				{ id: 'pick', type: 'prompt', label: 'Pick', config: { prompt: 'Pick one.', outputType: 'json' } },
+				{ id: 'fetch', type: 'shell', timeout: 45, config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
+			],
+		}), tasks)
+
+		expect(target.steps).toEqual([
+			{
+				type: 'prompt',
+				id: 'pick',
+				label: 'Pick',
+				config: { prompt: 'Pick one.', outputType: 'json' },
+			},
+			{
+				type: 'shell',
+				id: 'fetch',
+				label: 'fetch',
+				timeout: 45,
+				config: { command: 'node scripts/fetch.mjs', cwd: '@/', timeout: 45 },
+			},
+		])
+	})
 })

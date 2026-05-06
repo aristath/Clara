@@ -34,6 +34,11 @@ export interface PipelineTaskStep extends PipelineStepBase {
 	forEach?: string
 }
 
+export interface PipelineInlineStep extends PipelineStepBase {
+	type: "prompt" | "magi" | "shell"
+	config: TaskConfig
+}
+
 export interface PipelineConditionStep extends PipelineStepBase {
 	type: "condition"
 	question: string
@@ -58,6 +63,7 @@ export interface PipelineUntilStep extends PipelineStepBase {
 
 export type PipelineStep =
 	| PipelineTaskStep
+	| PipelineInlineStep
 	| PipelineConditionStep
 	| PipelineLoopStep
 	| PipelineUntilStep

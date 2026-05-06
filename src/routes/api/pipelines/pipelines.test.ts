@@ -59,35 +59,40 @@ describe('/api/pipelines', () => {
 		await expect(pipelinesRoute.POST(invalidJsonEvent() as Parameters<typeof pipelinesRoute.POST>[0])).rejects.toMatchObject({ status: 400 })
 	})
 
-	it('creates, updates, and deletes user pipeline JSON files', async () => {
+	it('creates, updates, and deletes user pipeline Markdown files', async () => {
 		const { assistantDir, pipelinesRoute, pipelineRoute } = await loadPipelineRoutes()
 
 		const createdResponse = await pipelinesRoute.POST({
-			request: jsonRequest('http://test/api/pipelines', { name: 'JSON Pipeline' }),
+			request: jsonRequest('http://test/api/pipelines', { name: 'Markdown Pipeline' }),
 		} as Parameters<typeof pipelinesRoute.POST>[0])
 		expect(createdResponse.status).toBe(201)
 		const created = await createdResponse.json()
-		expect(created).toMatchObject({ id: 'json-pipeline', name: 'JSON Pipeline' })
-		const pipelineFile = join(assistantDir, 'pipelines', 'json-pipeline.json')
+		expect(created).toMatchObject({ id: 'markdown-pipeline', name: 'Markdown Pipeline' })
+		expect(created.markdown).toContain('name: "Markdown Pipeline"')
+		const pipelineFile = join(assistantDir, 'pipelines', 'markdown-pipeline.md')
 		expect(existsSync(pipelineFile)).toBe(true)
 
 		const updatedResponse = await pipelineRoute.PUT({
-			params: { id: 'json-pipeline' },
-			request: jsonRequest('http://test/api/pipelines/json-pipeline', {
-				name: 'JSON Pipeline',
-				enabled: false,
-				schedule: null,
-				steps: [{ id: 'run', task: 'update-wiki-index' }],
+			params: { id: 'markdown-pipeline' },
+			request: jsonRequest('http://test/api/pipelines/markdown-pipeline', {
+				markdown: `---
+name: "Markdown Pipeline"
+enabled: false
+schedule: null
+---
+
+--- step
+id: "run"
+task: "update-wiki-index"
+---
+`,
 			}, 'PUT'),
 		} as Parameters<typeof pipelineRoute.PUT>[0])
 		expect(updatedResponse.status).toBe(200)
-		expect(JSON.parse(readFileSync(pipelineFile, 'utf8'))).toMatchObject({
-			id: 'json-pipeline',
-			steps: [{ id: 'run', task: 'update-wiki-index' }],
-		})
+		expect(readFileSync(pipelineFile, 'utf8')).toContain('task: "update-wiki-index"')
 
 		const deleteResponse = await pipelineRoute.DELETE({
-			params: { id: 'json-pipeline' },
+			params: { id: 'markdown-pipeline' },
 		} as Parameters<typeof pipelineRoute.DELETE>[0])
 		expect(deleteResponse.status).toBe(200)
 		expect(existsSync(pipelineFile)).toBe(false)

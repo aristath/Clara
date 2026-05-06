@@ -1,17 +1,20 @@
 <script lang="ts">
 	import { onMount } from "svelte"
-	import ScheduleEditor from "$lib/components/ScheduleEditor.svelte"
 	import type { PipelineDefinition, TaskDefinition } from "$lib/types/task-pipeline"
 	import type { ExecutionEvent } from "$lib/server/executor"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import { magiStore } from "$lib/store/magi"
 
+	type PipelinePayload = PipelineDefinition & { markdown: string }
+
 	let pipelines = $state<PipelineDefinition[]>([])
 	let tasks = $state<TaskDefinition[]>([])
 	let selectedId = $state<string | null>(null)
 	let draft = $state<PipelineDefinition | null>(null)
-	let stepsJson = $state("[]")
+	let draftMarkdown = $state("")
+	let savedMarkdown = $state("")
 	let loading = $state(false)
+	let loadingPipeline = $state(false)
 	let saving = $state(false)
 	let creating = $state(false)
 	let errorText = $state("")
@@ -29,8 +32,7 @@
 			: "balanced",
 	)
 
-	const selected = $derived(selectedId ? pipelines.find((pipeline) => pipeline.id === selectedId) ?? null : null)
-	const dirty = $derived(Boolean(draft && selected && serializeDraft(draft, parseStepsJson(false) ?? draft.steps) !== serializeDraft(selected)))
+	const dirty = $derived(Boolean(draft && draftMarkdown !== savedMarkdown))
 
 	onMount(() => {
 		void loadAll()
@@ -40,14 +42,6 @@
 		if (typeof localStorage !== "undefined") localStorage.setItem(RUN_MODE_KEY, runMode)
 	})
 
-	function clonePipeline(pipeline: PipelineDefinition): PipelineDefinition {
-		return JSON.parse(JSON.stringify(pipeline)) as PipelineDefinition
-	}
-
-	function serializeDraft(pipeline: PipelineDefinition, steps = pipeline.steps): string {
-		return JSON.stringify({ ...pipeline, steps })
-	}
-
 	async function readError(res: Response): Promise<string> {
 		try {
 			const body = await res.json()
@@ -55,6 +49,14 @@
 		} catch {
 			return res.statusText
 		}
+	}
+
+	function resetRunState() {
+		lintText = ""
+		runError = ""
+		runLog = []
+		liveOutput = ""
+		runStatus = "idle"
 	}
 
 	async function loadAll() {
@@ -70,7 +72,7 @@
 			pipelines = await pipelineRes.json()
 			tasks = await taskRes.json()
 			if (selectedId && !pipelines.some((pipeline) => pipeline.id === selectedId)) selectedId = null
-			if (!selectedId && pipelines[0]) selectPipeline(pipelines[0].id)
+			if (!selectedId && pipelines[0]) void selectPipeline(pipelines[0].id)
 		} catch (err: unknown) {
 			errorText = err instanceof Error ? err.message : String(err)
 		} finally {
@@ -78,18 +80,29 @@
 		}
 	}
 
-	function selectPipeline(id: string) {
+	async function selectPipeline(id: string) {
 		const pipeline = pipelines.find((item) => item.id === id)
 		if (!pipeline) return
 		selectedId = id
-		draft = clonePipeline(pipeline)
-		stepsJson = JSON.stringify(pipeline.steps, null, 2)
+		draft = pipeline
+		draftMarkdown = ""
+		savedMarkdown = ""
 		errorText = ""
-		lintText = ""
-		runError = ""
-		runLog = []
-		liveOutput = ""
-		runStatus = "idle"
+		resetRunState()
+		loadingPipeline = true
+		try {
+			const res = await fetch(`/api/pipelines/${encodeURIComponent(id)}`)
+				if (!res.ok) throw new Error(await readError(res))
+				const payload: PipelinePayload = await res.json()
+				if (selectedId !== id || draftMarkdown || savedMarkdown) return
+				draft = payload
+				draftMarkdown = payload.markdown
+				savedMarkdown = payload.markdown
+		} catch (err: unknown) {
+			errorText = err instanceof Error ? err.message : String(err)
+		} finally {
+			if (selectedId === id) loadingPipeline = false
+		}
 	}
 
 	async function createPipeline() {
@@ -102,9 +115,14 @@
 				body: JSON.stringify({ name: "New Pipeline" }),
 			})
 			if (!res.ok) throw new Error(await readError(res))
-			const pipeline: PipelineDefinition = await res.json()
+			const pipeline: PipelinePayload = await res.json()
 			pipelines = [...pipelines, pipeline].sort((a, b) => a.name.localeCompare(b.name))
-			selectPipeline(pipeline.id)
+			resetRunState()
+			draft = pipeline
+			draftMarkdown = pipeline.markdown
+			savedMarkdown = pipeline.markdown
+			selectedId = pipeline.id
+			loadingPipeline = false
 		} catch (err: unknown) {
 			errorText = err instanceof Error ? err.message : String(err)
 		} finally {
@@ -112,40 +130,24 @@
 		}
 	}
 
-	function parseStepsJson(reportError = true): PipelineDefinition["steps"] | null {
-		try {
-			const parsed = JSON.parse(stepsJson)
-			if (!Array.isArray(parsed)) throw new Error("Steps JSON must be an array")
-			return parsed
-		} catch (err: unknown) {
-			if (reportError) errorText = err instanceof Error ? err.message : String(err)
-			return null
-		}
-	}
-
-	function currentDraftForSave(): PipelineDefinition | null {
-		if (!draft) return null
-		const steps = parseStepsJson()
-		if (!steps) return null
-		return { ...draft, steps }
-	}
-
 	async function savePipeline() {
-		const next = currentDraftForSave()
-		if (!next) return
+		if (!draft) return
 		saving = true
 		errorText = ""
 		lintText = ""
 		try {
-			const res = await fetch(`/api/pipelines/${encodeURIComponent(next.id)}`, {
+			const res = await fetch(`/api/pipelines/${encodeURIComponent(draft.id)}`, {
 				method: "PUT",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ ...next, schedulePolicy: next.schedulePolicy ?? null }),
+				body: JSON.stringify({ markdown: draftMarkdown }),
 			})
 			if (!res.ok) throw new Error(await readError(res))
-			const saved: PipelineDefinition = await res.json()
+			const saved: PipelinePayload = await res.json()
 			pipelines = pipelines.map((pipeline) => pipeline.id === saved.id ? saved : pipeline).sort((a, b) => a.name.localeCompare(b.name))
-			selectPipeline(saved.id)
+			draft = saved
+			draftMarkdown = saved.markdown
+			savedMarkdown = saved.markdown
+			selectedId = saved.id
 		} catch (err: unknown) {
 			errorText = err instanceof Error ? err.message : String(err)
 		} finally {
@@ -164,8 +166,9 @@
 			pipelines = pipelines.filter((pipeline) => pipeline.id !== draft?.id)
 			selectedId = null
 			draft = null
-			stepsJson = "[]"
-			if (pipelines[0]) selectPipeline(pipelines[0].id)
+			draftMarkdown = ""
+			savedMarkdown = ""
+			if (pipelines[0]) void selectPipeline(pipelines[0].id)
 		} catch (err: unknown) {
 			errorText = err instanceof Error ? err.message : String(err)
 		} finally {
@@ -177,10 +180,7 @@
 		if (!draft) return
 		errorText = ""
 		lintText = ""
-		const localDraft = currentDraftForSave()
-		if (!localDraft) return
-		const saved = selected && serializeDraft(localDraft, localDraft.steps) === serializeDraft(selected)
-		if (!saved) {
+		if (dirty) {
 			lintText = "Save before checking references."
 			return
 		}
@@ -203,9 +203,7 @@
 
 	async function runPipeline() {
 		if (!draft) return
-		const localDraft = currentDraftForSave()
-		if (!localDraft) return
-		if (selected && serializeDraft(localDraft, localDraft.steps) !== serializeDraft(selected)) {
+		if (dirty) {
 			errorText = "Save before running."
 			return
 		}
@@ -289,21 +287,10 @@
 	}
 
 	function resetDraft() {
-		if (!selected) return
-		draft = clonePipeline(selected)
-		stepsJson = JSON.stringify(selected.steps, null, 2)
+		if (!draft) return
+		draftMarkdown = savedMarkdown
 		errorText = ""
 		lintText = ""
-	}
-
-	function setField<K extends keyof PipelineDefinition>(field: K, value: PipelineDefinition[K]) {
-		if (!draft) return
-		draft = { ...draft, [field]: value }
-	}
-
-	function setScheduleFields(next: { schedule: string | null; schedulePolicy?: PipelineDefinition["schedulePolicy"] }) {
-		if (!draft) return
-		draft = { ...draft, schedule: next.schedule, schedulePolicy: next.schedulePolicy }
 	}
 </script>
 
@@ -329,7 +316,7 @@
 	<div class="definitions-grid">
 		<aside class="definition-list" aria-label="Pipelines">
 			{#each pipelines as pipeline (pipeline.id)}
-				<button class:selected={pipeline.id === selectedId} onclick={() => selectPipeline(pipeline.id)}>
+				<button class:selected={pipeline.id === selectedId} onclick={() => void selectPipeline(pipeline.id)}>
 					<span>{pipeline.name}</span>
 					<small>{pipeline.id} · {pipeline.enabled ? "enabled" : "disabled"}</small>
 				</button>
@@ -355,12 +342,12 @@
 									<option value="deep">deep</option>
 								</select>
 							</label>
-							<button onclick={validatePipeline} disabled={saving}>check</button>
-							<button onclick={runPipeline} disabled={saving}>run</button>
-						{/if}
-						<button onclick={resetDraft} disabled={!dirty || saving}>reset</button>
-						<button class="danger" onclick={deletePipeline} disabled={saving}>delete</button>
-						<button onclick={savePipeline} disabled={!dirty || saving}>{saving ? "saving" : "save"}</button>
+								<button onclick={validatePipeline} disabled={saving || loadingPipeline}>check</button>
+								<button onclick={runPipeline} disabled={saving || loadingPipeline}>run</button>
+							{/if}
+							<button onclick={resetDraft} disabled={!dirty || saving}>reset</button>
+							<button class="danger" onclick={deletePipeline} disabled={saving || loadingPipeline}>delete</button>
+							<button onclick={savePipeline} disabled={!dirty || saving || loadingPipeline}>{saving ? "saving" : "save"}</button>
 					</div>
 				</div>
 				{#if runStatus === "error" && runError}
@@ -369,26 +356,9 @@
 				{#if runStatus === "done"}
 					<div class="lint-banner">run complete</div>
 				{/if}
-
-				<label class="toggle-row">
-					<input type="checkbox" checked={draft.enabled} onchange={(event) => setField("enabled", event.currentTarget.checked)} />
-					<span>Enabled</span>
-				</label>
-
-				<label>
-					<span>Name</span>
-					<input value={draft.name} oninput={(event) => setField("name", event.currentTarget.value)} />
-				</label>
-
-				<label>
-					<span>Description</span>
-					<input value={draft.description ?? ""} oninput={(event) => setField("description", event.currentTarget.value || undefined)} />
-				</label>
-
-				<div class="schedule-block">
-					<span>Schedule</span>
-					<ScheduleEditor schedule={draft.schedule} schedulePolicy={draft.schedulePolicy} onUpdate={setScheduleFields} />
-				</div>
+				{#if loadingPipeline}
+					<div class="lint-banner">loading pipeline source</div>
+				{/if}
 
 				<div class="task-reference">
 					<span>Available tasks</span>
@@ -400,8 +370,8 @@
 				</div>
 
 				<label class="textarea-label">
-					<span>Steps JSON</span>
-					<textarea value={stepsJson} oninput={(event) => { stepsJson = event.currentTarget.value; lintText = "" }}></textarea>
+					<span>Pipeline Markdown</span>
+					<textarea value={draftMarkdown} spellcheck="false" disabled={loadingPipeline} oninput={(event) => { draftMarkdown = event.currentTarget.value; lintText = "" }}></textarea>
 				</label>
 				{#if runLog.length}
 					<div class="run-log">{runLog[runLog.length - 1]}</div>
@@ -474,7 +444,6 @@
 	}
 
 	button,
-	input,
 	select,
 	textarea {
 		border: 1px solid var(--border);
@@ -570,27 +539,6 @@
 		gap: 0.35rem;
 	}
 
-	.schedule-block {
-		display: grid;
-		gap: 0.4rem;
-	}
-
-	.schedule-block > span {
-		color: var(--muted);
-		font-size: 0.75rem;
-	}
-
-	.toggle-row {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-
-	.toggle-row input {
-		width: auto;
-	}
-
-	input,
 	select,
 	textarea {
 		width: 100%;
