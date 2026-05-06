@@ -10,6 +10,13 @@ import { getAppHandle, type ScheduledTask as AppScheduledTask, type ScheduledTas
 import { DEFAULT_USER_ID, runWithUserContext } from "./user-context"
 import { isAgentBusy } from "./agent-busy"
 import { isPipelineQueueTaskId } from "./pipeline-queue"
+import {
+	acquirePipelineRun,
+	getActivePipelineRun,
+	listActivePipelineRuns,
+	PipelineAlreadyRunningError,
+	pipelineAlreadyRunningMessage,
+} from "./pipeline-run-guard"
 import type { PipelineDefinition, PipelineSchedulePolicy } from "$lib/types/task-pipeline"
 
 interface TaskEntry {
@@ -172,6 +179,10 @@ function canQueueIdleWork() {
 	return canRunQueuedWork() && !isAgentBusy()
 }
 
+function isPipelineAlreadyRunning(pipelineId: string): boolean {
+	return running.has(scheduleRunKey(pipelineId)) || getActivePipelineRun(pipelineId) !== null
+}
+
 function nextStaleEligibility(taskId: string, status: "done" | "error", failures: number, now: number): number | null {
 	const task = getAppHandle().getScheduledTask(taskId)
 	const seconds = task ? taskStaleAfterSeconds(task) : 0
@@ -204,6 +215,10 @@ function markTaskFinished(taskId: string, status: "done" | "error", error: strin
 async function enqueueScheduledCron(id: string) {
 	const runnable = loadScheduledRunnable(id)
 	if (!runnable || !runnable.enabled || !runnable.schedule) return
+	if (isPipelineAlreadyRunning(id)) {
+		console.warn(`Scheduled pipeline ${id} skipped because another instance is already running`)
+		return
+	}
 
 	const app = getAppHandle()
 	const taskId = scheduleTaskId(id, "cron")
@@ -225,8 +240,31 @@ async function runScheduledPipeline(item: WorkItem) {
 		getAppHandle().finishWorkItem(item.id, "cancelled", "Scheduled target already running")
 		return
 	}
+	let releasePipelineRun: (() => void) | null = null
+	try {
+		releasePipelineRun = acquirePipelineRun(item.pipelineId, {
+			source: "scheduled",
+			runId: item.id,
+			title: item.title ?? item.pipelineId,
+		})
+	} catch (err) {
+		if (err instanceof PipelineAlreadyRunningError) {
+			const msg = pipelineAlreadyRunningMessage(err.active)
+			console.warn(`Scheduled ${runKey} skipped: ${msg}`)
+			getAppHandle().finishWorkItem(item.id, "cancelled", msg)
+			getAppHandle().updateScheduledTaskState(item.taskId, {
+				status: "idle",
+				lastError: msg,
+			})
+			return
+		}
+		throw err
+	}
 	const runningItem = getAppHandle().markWorkItemRunning(item.id)
-	if (!runningItem) return
+	if (!runningItem) {
+		releasePipelineRun()
+		return
+	}
 	running.add(runKey)
 	getAppHandle().updateScheduledTaskState(item.taskId, {
 		status: "running",
@@ -291,6 +329,7 @@ async function runScheduledPipeline(item: WorkItem) {
 			console.error(`Scheduled ${runKey} crashed before execution started:`, msg)
 		} finally {
 			running.delete(runKey)
+			releasePipelineRun?.()
 		}
 	})
 }
@@ -336,6 +375,7 @@ async function evaluateLooseSchedules() {
 	for (const task of app.listScheduledTasks()) {
 		if (!task.enabled || taskStaleAfterSeconds(task) <= 0) continue
 		if (taskRunWhen(task) === "idle" && !canQueueIdleWork()) continue
+		if (isPipelineAlreadyRunning(task.pipelineId)) continue
 		if (app.getActiveWorkItemForTask(task.id)) continue
 
 		const state = app.ensureScheduledTaskState(task.id, now)
@@ -491,6 +531,7 @@ export function readSchedulerRuntimeState() {
 		pumping: Boolean(pumping),
 		pumpingStartedAt,
 		runningPipelineIds: [...running].sort(),
+		activePipelineRuns: listActivePipelineRuns(),
 		looseSchedulerTimer: Boolean(looseSchedulerTimer),
 	}
 }

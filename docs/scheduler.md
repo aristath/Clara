@@ -66,6 +66,7 @@ Failed stale-after runs use exponential backoff capped at one hour.
 ## Concurrency
 
 - A scheduled pipeline cannot have more than one queued, claimed, or running scheduled work item at a time.
+- A pipeline cannot start while another instance of the same pipeline id is already running, even if one run was started manually and the other was scheduled.
 - The pump runs one scheduled pipeline at a time, regardless of chat activity.
 - Manual pipeline runs use their own in-memory guard.
 - `agent-busy.ts` is the central definition of agent busy state.
