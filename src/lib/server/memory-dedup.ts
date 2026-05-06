@@ -1,29 +1,25 @@
-import type { Settings } from "./settings"
-import {
-	queryOpenMemoryRecords,
-	reinforceOpenMemoryRecord,
-	storeOpenMemoryRecord,
-	type OpenMemoryRecord,
-	type OpenMemoryStoreResult,
-} from "./openmemory"
+import type { MemorySearchMatch, MemoryStore, MemoryStoreResult } from "./memory-store"
 
-export interface OpenMemoryDedupCandidate {
+const DEFAULT_DUPLICATE_SIMILARITY = 0.9
+
+export interface MemoryDedupCandidate {
 	id: string
 	content: string
-	score: number | null
-	primary_sector: string
+	relevance: number | null
+	similarity: number | null
+	primary_sector?: string
 }
 
-export interface OpenMemoryDedupResult {
+export interface MemoryDedupResult {
 	action: "stored" | "reinforced" | "skipped"
 	status: "stored" | "duplicate" | "search_failed"
 	query: string
 	candidateCount: number
 	duplicateId?: string
-	stored?: OpenMemoryStoreResult
+	stored?: MemoryStoreResult
 	reason: string
 	error?: string
-	candidates: OpenMemoryDedupCandidate[]
+	candidates: MemoryDedupCandidate[]
 }
 
 interface DuplicateMatch {
@@ -45,7 +41,7 @@ function truncateContent(content: string, limit = 600): string {
 }
 
 function words(content: string): string[] {
-	return normalizeOpenMemoryContent(content)
+	return normalizeMemoryContent(content)
 		.split(" ")
 		.filter((word) => word.length > 2)
 }
@@ -64,7 +60,7 @@ function firstWords(content: string, limit: number): string {
 	return compactWhitespace(content).split(" ").filter(Boolean).slice(0, limit).join(" ")
 }
 
-export function normalizeOpenMemoryContent(content: string): string {
+export function normalizeMemoryContent(content: string): string {
 	return stripLeadingDate(content)
 		.toLowerCase()
 		.replace(/https?:\/\/\S+/g, " ")
@@ -74,7 +70,7 @@ export function normalizeOpenMemoryContent(content: string): string {
 		.trim()
 }
 
-export function deriveOpenMemoryDedupQuery(content: string): string {
+export function deriveMemoryDedupQuery(content: string): string {
 	const withoutDate = stripLeadingDate(content)
 	const parts = withoutDate.split("|").map((part) => compactWhitespace(part)).filter(Boolean)
 	if (parts.length >= 3) {
@@ -83,54 +79,55 @@ export function deriveOpenMemoryDedupQuery(content: string): string {
 	return firstWords(withoutDate, 24)
 }
 
-export function formatOpenMemoryDedupCandidates(records: OpenMemoryRecord[]): OpenMemoryDedupCandidate[] {
+export function formatMemoryDedupCandidates(records: MemorySearchMatch[]): MemoryDedupCandidate[] {
 	return records.map((record) => ({
 		id: record.id,
 		content: truncateContent(record.content),
-		score: typeof record.score === "number" ? record.score : null,
+		relevance: typeof record.relevance === "number" ? record.relevance : null,
+		similarity: typeof record.similarity === "number" ? record.similarity : null,
 		primary_sector: record.primary_sector,
 	}))
 }
 
-export function findDeterministicOpenMemoryDuplicate(
+export function findDeterministicMemoryDuplicate(
 	content: string,
-	candidates: OpenMemoryDedupCandidate[],
+	candidates: MemoryDedupCandidate[],
 ): DuplicateMatch | null {
-	const normalized = normalizeOpenMemoryContent(content)
+	const normalized = normalizeMemoryContent(content)
 	if (!normalized) return null
 	const contentWords = words(content)
 	for (const candidate of candidates) {
-		const candidateNormalized = normalizeOpenMemoryContent(candidate.content)
+		const candidateNormalized = normalizeMemoryContent(candidate.content)
 		if (candidateNormalized === normalized) {
 			return { id: candidate.id, reason: "exact normalized content match" }
 		}
-		const similarity = jaccard(contentWords, words(candidate.content))
-		if ((candidate.score ?? 0) >= 0.98 && similarity >= 0.9) {
+		const textOverlap = jaccard(contentWords, words(candidate.content))
+		if ((candidate.similarity ?? 0) >= DEFAULT_DUPLICATE_SIMILARITY) {
 			return {
 				id: candidate.id,
-				reason: `high semantic score with near-identical text (score=${candidate.score?.toFixed(3)}, jaccard=${similarity.toFixed(3)})`,
+				reason: `high semantic similarity (similarity=${candidate.similarity?.toFixed(3)}, text_overlap=${textOverlap.toFixed(3)})`,
 			}
 		}
 	}
 	return null
 }
 
-export async function dedupStoreOpenMemoryRecord(
-	settings: Settings,
+export async function dedupStoreMemoryRecord(
+	store: MemoryStore,
 	content: string,
 	opts: { limit?: number; boost?: number; tags?: string[]; metadata?: Record<string, unknown>; userId?: string } = {},
-): Promise<OpenMemoryDedupResult> {
+): Promise<MemoryDedupResult> {
 	const memory = compactWhitespace(content)
-	if (!memory) throw new Error("OpenMemory memory content is required")
-	const query = deriveOpenMemoryDedupQuery(memory)
-	let records: OpenMemoryRecord[]
-	let candidates: OpenMemoryDedupCandidate[]
+	if (!memory) throw new Error("Memory content is required")
+	const query = deriveMemoryDedupQuery(memory)
+	let records: MemorySearchMatch[]
+	let candidates: MemoryDedupCandidate[]
 	try {
-		records = await queryOpenMemoryRecords(settings, query, {
+		records = await store.searchSimilar(query, {
 			limit: opts.limit ?? 5,
 			timeoutMs: 5_000,
 		})
-		candidates = formatOpenMemoryDedupCandidates(records)
+		candidates = formatMemoryDedupCandidates(records)
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err)
 		return {
@@ -138,20 +135,21 @@ export async function dedupStoreOpenMemoryRecord(
 			status: "search_failed",
 			query,
 			candidateCount: 0,
-			reason: "OpenMemory duplicate search failed; skipped store so this can be retried later.",
+			reason: "Memory duplicate search failed; skipped store so this can be retried later.",
 			error: message,
 			candidates: [],
 		}
 	}
 
-	const duplicate = findDeterministicOpenMemoryDuplicate(memory, records.map((record) => ({
+	const duplicate = findDeterministicMemoryDuplicate(memory, records.map((record) => ({
 		id: record.id,
 		content: record.content,
-		score: typeof record.score === "number" ? record.score : null,
+		relevance: typeof record.relevance === "number" ? record.relevance : null,
+		similarity: typeof record.similarity === "number" ? record.similarity : null,
 		primary_sector: record.primary_sector,
 	})))
 	if (duplicate) {
-		await reinforceOpenMemoryRecord(settings, duplicate.id, opts.boost ?? 0.05)
+		await store.reinforce(duplicate.id, opts.boost ?? 0.05)
 		return {
 			action: "reinforced",
 			status: "duplicate",
@@ -163,7 +161,7 @@ export async function dedupStoreOpenMemoryRecord(
 		}
 	}
 
-	const stored = await storeOpenMemoryRecord(settings, {
+	const stored = await store.store({
 		content: memory,
 		tags: opts.tags,
 		metadata: opts.metadata,

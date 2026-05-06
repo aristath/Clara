@@ -1,8 +1,19 @@
 import { json } from "@sveltejs/kit"
 import { loadSettings } from "$lib/server/settings"
-import { getOpenMemoryProjection } from "$lib/server/openmemory"
+import { createMemoryStore } from "$lib/server/memory-store-factory"
 
 export async function GET() {
 	const settings = await loadSettings()
-	return json(getOpenMemoryProjection(settings))
+	const memoryStore = createMemoryStore(settings)
+	if (!memoryStore.projection) {
+		return json({
+			items: [],
+			source: memoryStore.backend,
+			method: "unsupported",
+			dimensions: 0,
+			generatedAt: Date.now(),
+			cacheKey: `${memoryStore.backend}:unsupported`,
+		})
+	}
+	return json(memoryStore.projection())
 }

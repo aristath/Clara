@@ -65,6 +65,12 @@ The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy c
 
 Use app SQLite for state that must understand the whole device. Use per-user storage for private chat, identity, assets, memory, and scratchpad data.
 
+## Memory Layer
+
+Application code talks to long-term memory through `src/lib/server/memory-store.ts`. `src/lib/server/memory-store-factory.ts` selects the active backend, and the current backend is the OpenMemory adapter in `src/lib/server/openmemory.ts`.
+
+Keep deduplication policy in app code, not in a storage provider. `src/lib/server/memory-dedup.ts` owns the deterministic store-or-reinforce flow so future backends such as Mem0, pgvector, or Qdrant can share the same duplicate handling rules. The store interface separates backend ranking `relevance` from normalized semantic `similarity`; only `similarity` can trip deterministic duplicate thresholds. OpenMemory currently exposes ranking relevance, not dedup-safe similarity. Visualization endpoints and backend-specific stats such as sectors or salience are optional backend capabilities.
+
 ## Activity And Observability
 
 `activity.ts` broadcasts chat, tool, LLM, and pipeline events. The browser activity panel and `hardware/unicorn_status_daemon.py` consume the same event vocabulary:

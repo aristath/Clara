@@ -1,0 +1,129 @@
+export interface MemoryRecord {
+	id: string
+	content: string
+	tags?: unknown
+	metadata?: unknown
+	created_at?: number | null
+	updated_at?: number | null
+	last_seen_at?: number | null
+	primary_sector?: string
+	salience?: number | null
+	decay_lambda?: number | null
+	version?: number | null
+}
+
+export interface MemorySearchMatch extends MemoryRecord {
+	/**
+	 * Backend ranking score for context injection and display. It is not
+	 * guaranteed to be cosine similarity and may be outside 0..1.
+	 */
+	relevance: number | null
+	/**
+	 * Normalized semantic similarity in [0, 1]. Only this field is eligible for
+	 * deterministic semantic deduplication thresholds.
+	 */
+	similarity: number | null
+}
+
+export interface MemoryStats {
+	totalMemories: number
+	recentMemories: number
+	sectorCounts?: Record<string, number>
+	avgSalience?: string
+	decayStats?: {
+		total: number
+		avgLambda: string
+		minSalience: string
+		maxSalience: string
+	}
+	system?: {
+		memoryUsage?: number
+		heapUsed?: number
+		heapTotal?: number
+		uptime?: { seconds: number; days: number; hours: number }
+	}
+	config?: Record<string, unknown>
+	source: string
+}
+
+export interface MemoryProjectionPoint {
+	id: string
+	content: string
+	primary_sector: string
+	tags: unknown
+	created_at: number | null
+	updated_at: number | null
+	last_seen_at: number | null
+	salience: number | null
+	x: number
+	y: number
+	neighbors: Array<{ id: string; score: number }>
+}
+
+export interface MemoryProjection {
+	items: MemoryProjectionPoint[]
+	source: string
+	method: string
+	dimensions: number
+	generatedAt: number
+	cacheKey: string
+}
+
+export interface MemoryStoreInput {
+	content: string
+	tags?: string[]
+	metadata?: Record<string, unknown>
+	userId?: string
+}
+
+export interface MemoryStoreResult {
+	id: string
+	content?: string
+	primary_sector?: string
+	sectors?: string[]
+	user_id?: string | null
+}
+
+export interface MemoryListOptions {
+	query?: string
+	sector?: string
+	limit?: number
+	offset?: number
+}
+
+export interface MemorySearchOptions {
+	limit?: number
+	timeoutMs?: number
+	sector?: string
+}
+
+export interface MemoryListResult {
+	items: MemoryRecord[]
+	total: number
+	source: string
+}
+
+export interface MemoryStoreDiagnostics {
+	backend: string
+	baseUrl?: string
+	dbPath?: string
+}
+
+export interface MemoryStore {
+	readonly backend: string
+	stats(): Promise<MemoryStats>
+	list(options: MemoryListOptions): Promise<MemoryListResult>
+	search(query: string, options?: MemorySearchOptions): Promise<MemorySearchMatch[]>
+	/**
+	 * Search for semantically similar records. Backends should set
+	 * MemorySearchMatch.similarity only when they can return normalized
+	 * [0, 1] semantic similarity for the match.
+	 */
+	searchSimilar(query: string, options?: MemorySearchOptions): Promise<MemorySearchMatch[]>
+	store(input: MemoryStoreInput): Promise<MemoryStoreResult>
+	get(id: string): Promise<MemoryRecord | null>
+	reinforce(id: string, boost?: number): Promise<void>
+	delete(id: string): Promise<void>
+	projection?(): MemoryProjection
+	diagnostics(): MemoryStoreDiagnostics
+}

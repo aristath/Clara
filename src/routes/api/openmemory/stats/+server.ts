@@ -1,13 +1,13 @@
 import { json } from "@sveltejs/kit"
 import { loadSettings } from "$lib/server/settings"
-import { getOpenMemoryStats, openMemoryBaseUrl, openMemoryDbPath } from "$lib/server/openmemory"
+import { createMemoryStore } from "$lib/server/memory-store-factory"
 
 export async function GET() {
 	const settings = await loadSettings()
-	const stats = await getOpenMemoryStats(settings)
+	const memoryStore = createMemoryStore(settings)
+	const stats = await memoryStore.stats()
 	return json({
 		...stats,
-		baseUrl: openMemoryBaseUrl(settings),
-		dbPath: openMemoryDbPath(settings),
+		...memoryStore.diagnostics(),
 	})
 }

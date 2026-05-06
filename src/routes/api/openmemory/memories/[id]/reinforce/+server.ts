@@ -1,6 +1,6 @@
 import { json, type RequestEvent } from "@sveltejs/kit"
 import { loadSettings } from "$lib/server/settings"
-import { reinforceOpenMemoryRecord } from "$lib/server/openmemory"
+import { createMemoryStore } from "$lib/server/memory-store-factory"
 
 export async function POST({ params, request }: RequestEvent) {
 	const settings = await loadSettings()
@@ -9,6 +9,6 @@ export async function POST({ params, request }: RequestEvent) {
 		const body = await request.json()
 		if (typeof body.boost === "number") boost = body.boost
 	} catch {}
-	await reinforceOpenMemoryRecord(settings, params.id!, boost)
+	await createMemoryStore(settings).reinforce(params.id!, boost)
 	return json({ ok: true })
 }
