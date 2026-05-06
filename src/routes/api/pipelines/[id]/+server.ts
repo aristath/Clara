@@ -1,6 +1,5 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { deletePipeline, getPipeline, savePipeline } from "$lib/server/task-pipelines"
-import { validatePipelineDefinition } from "$lib/server/task-pipeline-validation"
+import { deletePipeline, getPipeline, getPipelineMarkdown, savePipelineMarkdown } from "$lib/server/task-pipelines"
 import { ensureSchedulerStarted, syncScheduler } from "$lib/server/scheduler"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -22,7 +21,7 @@ export function GET({ params }: RequestEvent) {
 	const id = params.id!
 	const pipeline = getPipeline(id)
 	if (!pipeline) error(404, "Pipeline not found")
-	return json(pipeline)
+	return json({ ...pipeline, markdown: getPipelineMarkdown(id) ?? "" })
 }
 
 export async function PUT({ params, request }: RequestEvent) {
@@ -31,11 +30,12 @@ export async function PUT({ params, request }: RequestEvent) {
 	const existing = getPipeline(id)
 	if (!existing) error(404, "Pipeline not found")
 	const body = await readBody(request)
+	const markdown = typeof body.markdown === "string" ? body.markdown : ""
+	if (!markdown.trim()) error(400, "markdown must be a non-empty string")
 	try {
-		const updated = validatePipelineDefinition({ ...existing, ...body, id })
-		const saved = savePipeline(updated)
+		const saved = savePipelineMarkdown(id, markdown)
 		await syncScheduler()
-		return json(saved)
+		return json({ ...saved, markdown: getPipelineMarkdown(id) ?? "" })
 	} catch (err: unknown) {
 		error(400, err instanceof Error ? err.message : String(err))
 	}

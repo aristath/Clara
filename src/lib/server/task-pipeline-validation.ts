@@ -158,6 +158,13 @@ function validatePipelineStepBase(value: Record<string, unknown>, context: strin
 function validatePipelineStep(value: unknown, context: string): PipelineStep {
 	if (!isRecord(value)) throw new Error(`${context} must be an object`)
 	const rawType = value.type ?? "task"
+	if (rawType === "prompt" || rawType === "magi" || rawType === "shell") {
+		return {
+			...validatePipelineStepBase(value, context),
+			type: rawType,
+			config: validateTaskConfig(rawType, value.config ?? {}),
+		}
+	}
 	if (rawType === "task") {
 		const step: PipelineStep = {
 			...validatePipelineStepBase(value, context),
@@ -201,7 +208,7 @@ function validatePipelineStep(value: unknown, context: string): PipelineStep {
 			body: validatePipelineSteps(value.body ?? [], `${context}.body`),
 		}
 	}
-	throw new Error(`${context}.type must be "task", "condition", "loop", or "until"`)
+	throw new Error(`${context}.type must be "task", "prompt", "magi", "shell", "condition", "loop", or "until"`)
 }
 
 function validatePipelineSteps(value: unknown, context: string): PipelineStep[] {

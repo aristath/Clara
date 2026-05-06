@@ -1,6 +1,7 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
 import {
 	createDefaultPipelineDefinition,
+	getPipelineMarkdown,
 	listPipelines,
 	savePipeline,
 } from "$lib/server/task-pipelines"
@@ -30,7 +31,8 @@ export async function POST({ request }: RequestEvent) {
 	const name = rawName || "Untitled pipeline"
 	try {
 		const pipeline = createDefaultPipelineDefinition(name, listPipelines().map((item) => item.id))
-		return json(savePipeline(pipeline), { status: 201 })
+		const saved = savePipeline(pipeline)
+		return json({ ...saved, markdown: getPipelineMarkdown(saved.id) ?? "" }, { status: 201 })
 	} catch (err: unknown) {
 		error(400, err instanceof Error ? err.message : String(err))
 	}

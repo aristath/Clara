@@ -99,6 +99,6 @@ data/tasks/
 data/pipelines/
 ```
 
-User agents and skills use overlay files under `~/.assistant/users/<user-id>/agents` and `skills`. User tasks are Markdown files in `~/.assistant/tasks`. User pipelines are JSON files in `~/.assistant/pipelines`.
+User agents and skills use overlay files under `~/.assistant/users/<user-id>/agents` and `skills`. User tasks are Markdown files in `~/.assistant/tasks`. User pipelines are Markdown files in `~/.assistant/pipelines`.
 
 Core task and pipeline definitions are read-only in the UI. Edit them in the repo so assistant-owned behavior remains version-controlled.

@@ -119,6 +119,26 @@ describe('validatePipelineDefinition', () => {
 		})
 	})
 
+	it('validates inline prompt, MAGI, and shell steps', () => {
+		const pipeline = validatePipelineDefinition({
+			id: 'inline',
+			name: 'Inline',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
+				{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
+				{ id: 'fetch', type: 'shell', timeout: 30, config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
+			],
+		})
+
+		expect(pipeline.steps).toMatchObject([
+			{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
+			{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
+			{ id: 'fetch', type: 'shell', config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
+		])
+	})
+
 	it('rejects present steps values that are not arrays', () => {
 		expect(() => validatePipelineDefinition({
 			id: 'bad-steps',
