@@ -15,11 +15,17 @@ export type { UrlMarkdownFetchResult } from "./url-markdown"
 export const URL_CACHE_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000
 export const URL_CACHE_MAX_IDLE_MS = 30 * 24 * 60 * 60 * 1000
 export const URL_CACHE_SUMMARY_TIMEOUT_MS = 5 * 60 * 1000
-const URL_CACHE_IN_FLIGHT_STALE_MS = URL_CACHE_SUMMARY_TIMEOUT_MS + 2 * 60 * 1000
 const DEFAULT_TIMEOUT_SECONDS = 30
 const DEFAULT_RAW_HTML_CAP_BYTES = 2_000_000
 const DEFAULT_SUMMARY_INPUT_CHARS = 24_000
 const DEFAULT_IN_FLIGHT_POLL_MS = 250
+const MAX_FETCH_TIMEOUT_SECONDS = 120
+const FETCH_ATTEMPTS_PER_URL = 2
+const IN_FLIGHT_STALE_BUFFER_MS = 2 * 60 * 1000
+export const URL_CACHE_IN_FLIGHT_STALE_MS =
+	URL_CACHE_SUMMARY_TIMEOUT_MS +
+	FETCH_ATTEMPTS_PER_URL * MAX_FETCH_TIMEOUT_SECONDS * 1000 +
+	IN_FLIGHT_STALE_BUFFER_MS
 const DEFAULT_IN_FLIGHT_WAIT_MS = URL_CACHE_IN_FLIGHT_STALE_MS
 
 export interface UrlCacheEntry {
@@ -86,9 +92,10 @@ export function normalizeCacheUrl(value: string): string {
 }
 
 export function pruneUrlCache(db: DatabaseType = getAppHandle().db, now = Date.now()): number {
+	clearStaleInFlightUrls(db, now)
 	const result = db.prepare(`
 		DELETE FROM url_cache
-		WHERE created_at < ? OR last_accessed < ?
+		WHERE in_flight = 0 AND (created_at < ? OR last_accessed < ?)
 	`).run(now - URL_CACHE_MAX_AGE_MS, now - URL_CACHE_MAX_IDLE_MS)
 	return Number(result.changes ?? 0)
 }
@@ -122,6 +129,14 @@ function clearStaleInFlightUrl(url: string, now: number, db: DatabaseType): void
 		SET in_flight = 0
 		WHERE url = ? AND in_flight = 1 AND last_accessed < ?
 	`).run(url, now - URL_CACHE_IN_FLIGHT_STALE_MS)
+}
+
+function clearStaleInFlightUrls(db: DatabaseType, now: number): void {
+	db.prepare(`
+		UPDATE url_cache
+		SET in_flight = 0
+		WHERE in_flight = 1 AND last_accessed < ?
+	`).run(now - URL_CACHE_IN_FLIGHT_STALE_MS)
 }
 
 function tryAcquireUrlCacheWork(url: string, now: number, db: DatabaseType): boolean {
@@ -183,7 +198,7 @@ async function summarizeStoredUrl(
 		const summary = await summarizeUrlMarkdown(
 			{ url, content: record.content },
 			options.summarizeMarkdown,
-			options.summaryTimeoutMs,
+			normalizedSummaryTimeoutMs(options.summaryTimeoutMs),
 		)
 		const stored = upsertUrlCacheEntry({ ...publicEntry(record), summary, lastAccessed: now }, db)
 		return { ...publicEntry(stored), cacheStatus: "refreshed-summary" }
@@ -216,7 +231,7 @@ async function fetchAndStoreUrl(
 		const summary = await summarizeUrlMarkdown(
 			{ url, content: fetched.content, title: fetched.title },
 			options.summarizeMarkdown,
-			options.summaryTimeoutMs,
+			normalizedSummaryTimeoutMs(options.summaryTimeoutMs),
 		)
 		const stored = upsertUrlCacheEntry({ ...publicEntry(fetchedEntry), summary, lastAccessed: now }, db)
 		return { ...publicEntry(stored), cacheStatus: refresh ? "refreshed" : "miss" }
@@ -280,6 +295,11 @@ async function withTimeout<T>(
 	} finally {
 		if (timer) clearTimeout(timer)
 	}
+}
+
+function normalizedSummaryTimeoutMs(value: number | undefined): number {
+	const raw = typeof value === "number" && Number.isFinite(value) ? value : URL_CACHE_SUMMARY_TIMEOUT_MS
+	return Math.max(1, Math.min(URL_CACHE_SUMMARY_TIMEOUT_MS, Math.floor(raw)))
 }
 
 async function summarizeUrlMarkdown(
