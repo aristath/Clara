@@ -126,6 +126,6 @@ export interface MemoryStore {
 	get(id: string): Promise<MemoryRecord | null>
 	reinforce(id: string, boost?: number): Promise<void>
 	delete(id: string): Promise<void>
-	projection?(): MemoryProjection
+	projection?(): MemoryProjection | Promise<MemoryProjection>
 	diagnostics(): MemoryStoreDiagnostics
 }

@@ -2,9 +2,11 @@ import { join } from "node:path"
 import { env } from "$env/dynamic/private"
 import { Memory } from "mem0ai/oss"
 import pg, { type ClientConfig } from "pg"
+import { buildMemoryProjection } from "./memory-projection"
 import type {
 	MemoryListOptions,
 	MemoryListResult,
+	MemoryProjection,
 	MemoryRecord,
 	MemorySearchMatch,
 	MemorySearchOptions,
@@ -49,6 +51,22 @@ type PgSearchRow = {
 	similarity?: number | string | null
 }
 
+type PgProjectionStampRow = {
+	count?: number | string
+	created?: string | null
+	updated?: string | null
+	min_dim?: number | string | null
+	max_dim?: number | string | null
+	vector_bytes?: number | string | null
+	max_id?: string | null
+}
+
+type PgProjectionRow = {
+	id?: string
+	payload?: unknown
+	vector?: string | null
+}
+
 type EmbeddingResponse = {
 	data?: Array<{ embedding?: unknown }>
 }
@@ -63,6 +81,9 @@ const DEFAULT_PG_PORT = 5432
 const DEFAULT_PG_DATABASE = "assistant_memories"
 const DEFAULT_PG_USER = "assistant"
 const MAX_GET_ALL = 10_000
+const MAX_PROJECTION_ROWS = 2_000
+
+let mem0ProjectionCache: MemoryProjection | null = null
 
 export class Mem0MemoryStore implements MemoryStore {
 	readonly backend = "mem0"
@@ -142,6 +163,21 @@ export class Mem0MemoryStore implements MemoryStore {
 		await this.client().delete(id)
 	}
 
+	async projection(): Promise<MemoryProjection> {
+		const config = this.config()
+		if (config.vectorStoreProvider !== "pgvector") {
+			return {
+				items: [],
+				source: this.backend,
+				method: "unsupported",
+				dimensions: 0,
+				generatedAt: Date.now(),
+				cacheKey: `${this.backend}:${config.vectorStoreProvider}:unsupported`,
+			}
+		}
+		return this.projectPgvector()
+	}
+
 	diagnostics(): MemoryStoreDiagnostics {
 		const config = this.config()
 		return {
@@ -204,6 +240,81 @@ export class Mem0MemoryStore implements MemoryStore {
 				.filter((match) => match.content.trim().length > 0)
 		} catch (error) {
 			if (isMissingPgvectorStore(error)) return []
+			throw error
+		} finally {
+			await client.end().catch(() => undefined)
+		}
+	}
+
+	private async projectPgvector(): Promise<MemoryProjection> {
+		const config = this.config()
+		const vectorStoreConfig = normalizedVectorStoreConfig(config)
+		const table = pgIdentifier(config.collectionName)
+		const userId = config.userId
+		const client = this.pgClientFactory(pgClientConfig(vectorStoreConfig))
+		try {
+			await client.connect()
+			const stamp = (await client.query<PgProjectionStampRow>(`
+				SELECT
+					COUNT(*)::int AS count,
+					COALESCE(MAX(payload->>'createdAt'), '') AS created,
+					COALESCE(MAX(payload->>'updatedAt'), '') AS updated,
+					COALESCE(MIN(vector_dims(vector)), 0)::int AS min_dim,
+					COALESCE(MAX(vector_dims(vector)), 0)::int AS max_dim,
+					COALESCE(SUM(octet_length(vector::text)), 0)::bigint AS vector_bytes,
+					COALESCE(MAX(id::text), '') AS max_id
+				FROM ${table}
+				WHERE vector IS NOT NULL AND payload->>'user_id' = $1
+			`, [userId])).rows[0]
+			const cacheKey = [
+				this.backend,
+				config.collectionName,
+				userId,
+				numberField(stamp?.count) ?? 0,
+				stringField(stamp?.created),
+				stringField(stamp?.updated),
+				numberField(stamp?.min_dim) ?? 0,
+				numberField(stamp?.max_dim) ?? 0,
+				numberField(stamp?.vector_bytes) ?? 0,
+				stringField(stamp?.max_id),
+			].join(":")
+			if (mem0ProjectionCache?.cacheKey === cacheKey) return mem0ProjectionCache
+
+			const rows = (await client.query<PgProjectionRow>(`
+				SELECT id::text AS id, payload, vector::text AS vector
+				FROM ${table}
+				WHERE vector IS NOT NULL AND payload->>'user_id' = $1
+				ORDER BY COALESCE(payload->>'updatedAt', payload->>'createdAt', '') DESC, id::text ASC
+				LIMIT $2
+			`, [userId, MAX_PROJECTION_ROWS])).rows
+			mem0ProjectionCache = buildMemoryProjection(
+				rows.flatMap((row) => {
+					const vector = parsePgVector(row.vector)
+					if (!vector) return []
+					const payload = isRecord(row.payload) ? row.payload : {}
+					const metadata = publicMem0Metadata(payload)
+					return [{
+						id: String(row.id ?? ""),
+						content: stringField(payload.data),
+						primary_sector: stringField(metadata.primary_sector ?? metadata.sector),
+						tags: metadata.tags ?? null,
+						created_at: toMillis(payload.createdAt),
+						updated_at: toMillis(payload.updatedAt),
+						last_seen_at: toMillis(metadata.last_seen_at ?? metadata.lastSeenAt),
+						salience: numberField(metadata.salience),
+						vector,
+					}]
+				}),
+				{ source: this.backend, cacheKey },
+			)
+			return mem0ProjectionCache
+		} catch (error) {
+			if (isMissingPgvectorStore(error)) {
+				return buildMemoryProjection([], {
+					source: this.backend,
+					cacheKey: `${this.backend}:${config.collectionName}:${userId}:missing`,
+				})
+			}
 			throw error
 		} finally {
 			await client.end().catch(() => undefined)
@@ -529,6 +640,17 @@ function pgVectorLiteral(vector: number[]): string {
 	if (!vector.length) throw new Error("Cannot query pgvector with an empty embedding")
 	if (vector.some((value) => !Number.isFinite(value))) throw new Error("Cannot query pgvector with non-finite embedding values")
 	return `[${vector.join(",")}]`
+}
+
+function parsePgVector(value: unknown): Float32Array | null {
+	if (typeof value !== "string") return null
+	const trimmed = value.trim()
+	if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return null
+	const body = trimmed.slice(1, -1).trim()
+	if (!body) return null
+	const numbers = body.split(",").map((part) => Number(part.trim()))
+	if (numbers.some((number) => !Number.isFinite(number))) return null
+	return new Float32Array(numbers)
 }
 
 function isMissingPgvectorStore(error: unknown): boolean {

@@ -15,5 +15,5 @@ export async function GET() {
 			cacheKey: `${memoryStore.backend}:unsupported`,
 		})
 	}
-	return json(memoryStore.projection())
+	return json(await memoryStore.projection())
 }
