@@ -4,11 +4,13 @@ import { access, mkdir, writeFile } from "node:fs/promises"
 import { constants as fsConstants } from "node:fs"
 import { homedir } from "node:os"
 import { join, resolve } from "node:path"
-import { pathToFileURL } from "node:url"
+import { dirname } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 
 const execFileAsync = promisify(execFile)
+const APP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 
 const DEFAULT_TIMEOUT_SECONDS = 30
 const DEFAULT_RAW_HTML_CAP_BYTES = 2_000_000
@@ -157,7 +159,7 @@ async function main() {
 	const root = join(artifactRoot, slug(input.symbol), slug(input.angle), urlHash)
 	await mkdir(root, { recursive: true })
 
-	const { extractArticleMarkdownResult } = await import(pathToFileURL(resolve("src/lib/server/article-markdown.ts")).href)
+	const { extractArticleMarkdownResult } = await import(pathToFileURL(join(APP_ROOT, "src/lib/server/article-markdown.ts")).href)
 	const attempts = []
 
 	async function tryExtraction(method, loadHtml) {
