@@ -23,49 +23,55 @@ afterEach(() => {
 })
 
 describe("Mem0MemoryStore", () => {
-	it("stores curated content without asking Mem0 to infer by default", async () => {
-		const memory = {
-			add: vi.fn(async () => ({ results: [{ id: "mem-1", memory: "Durable fact." }] })),
-			search: vi.fn(),
-			getAll: vi.fn(),
-			get: vi.fn(),
-			delete: vi.fn(),
+	it("stores curated pgvector content without creating a long-lived Mem0 client", async () => {
+		const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+			data: [{ embedding: [0.1, 0.2] }],
+		}), { status: 200 }))
+		vi.stubGlobal("fetch", fetchMock)
+		const client = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [] })),
+			end: vi.fn(async () => undefined),
 		}
-		const memoryFactory = vi.fn(() => memory)
-		const store = new Mem0MemoryStore(settings, memoryFactory)
+		const memoryFactory = vi.fn()
+		const pgClientFactory = vi.fn(() => client)
+		const pgSettings: Settings = {
+			...settings,
+			memoryStore: {
+				backend: "mem0",
+				mem0: {
+					...settings.memoryStore?.mem0,
+					embeddingBaseUrl: "http://127.0.0.1:8091/v1",
+					embeddingApiKey: "local",
+					embeddingModel: "embeddinggemma",
+					embeddingDims: 2,
+				},
+			},
+		}
+		const store = new Mem0MemoryStore(pgSettings, memoryFactory as unknown as ConstructorParameters<typeof Mem0MemoryStore>[1], pgClientFactory as ConstructorParameters<typeof Mem0MemoryStore>[2])
 
 		const result = await store.store({ content: " Durable fact. ", tags: ["semantic"], metadata: { source: "test" } })
 
-		expect(result).toEqual({ id: "mem-1", content: "Durable fact.", user_id: "user-1" })
-		expect(memoryFactory).toHaveBeenCalledWith({
-			embedder: {
-				provider: "openai",
-				config: { model: "text-embedding-3-small", embeddingDims: 1536 },
-			},
-			vectorStore: {
-				provider: "pgvector",
-				config: {
-					host: "127.0.0.1",
-					port: 5432,
-					dbname: "assistant_memories",
-					user: "assistant",
-					password: "",
-					collectionName: "assistant_memories",
-					dimension: 1536,
-					embeddingModelDims: 1536,
-				},
-			},
-			llm: {
-				provider: "openai",
-				config: { apiKey: "local", model: "local-model", baseURL: "http://localhost:8080/v1" },
-			},
-			disableHistory: true,
+		expect(result).toMatchObject({ content: "Durable fact.", user_id: "user-1" })
+		expect(result.id).toMatch(/^[0-9a-f-]{36}$/)
+		expect(memoryFactory).not.toHaveBeenCalled()
+		expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:8091/v1/embeddings", expect.objectContaining({
+			method: "POST",
+			body: JSON.stringify({ model: "embeddinggemma", input: "Durable fact.", dimensions: 2 }),
+		}))
+		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
+		expect(String(sql)).toContain("INSERT INTO")
+		expect(String(sql)).toContain('"assistant_memories"')
+		expect(params[0]).toBe(result.id)
+		expect(params[1]).toBe("[0.1,0.2]")
+		expect(params[2]).toMatchObject({
+			source: "test",
+			tags: ["semantic"],
+			data: "Durable fact.",
+			user_id: "user-1",
+			textLemmatized: "durable fact",
 		})
-		expect(memory.add).toHaveBeenCalledWith("Durable fact.", {
-			userId: "user-1",
-			metadata: { source: "test", tags: ["semantic"] },
-			infer: false,
-		})
+		expect(client.end).toHaveBeenCalled()
 	})
 
 	it("marks dedup search results as similarity-eligible only for searchSimilar", async () => {
@@ -75,6 +81,8 @@ describe("Mem0MemoryStore", () => {
 			getAll: vi.fn(),
 			get: vi.fn(),
 			delete: vi.fn(),
+			vectorStore: { close: vi.fn(async () => undefined) },
+			db: { close: vi.fn(() => undefined) },
 		}
 		const sdkSearchSettings: Settings = {
 			...settings,
@@ -98,6 +106,8 @@ describe("Mem0MemoryStore", () => {
 			threshold: 0.9,
 			filters: { user_id: "user-1" },
 		})
+		expect(memory.vectorStore.close).toHaveBeenCalledTimes(2)
+		expect(memory.db.close).toHaveBeenCalledTimes(2)
 	})
 
 	it("queries pgvector directly so cosine distance becomes normalized similarity", async () => {
@@ -185,6 +195,81 @@ describe("Mem0MemoryStore", () => {
 		expect(String(sql)).toContain("payload->>'primary_sector' = $3")
 		expect(String(sql)).toContain("1 - (vector <=> $1::vector) >= $4")
 		expect(params).toEqual(["[0.1,0.2]", "user-1", "semantic", 0.9, 3])
+		expect(client.end).toHaveBeenCalled()
+	})
+
+	it("lists pgvector memories directly with scoped clients", async () => {
+		const memory = {
+			add: vi.fn(),
+			search: vi.fn(),
+			getAll: vi.fn(),
+			get: vi.fn(),
+			delete: vi.fn(),
+		}
+		const client = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn()
+				.mockResolvedValueOnce({
+					rows: [{
+						id: "mem-1",
+						payload: {
+							data: "Durable fact.",
+							primary_sector: "semantic",
+							tags: ["fact"],
+							user_id: "user-1",
+							createdAt: "2026-05-01T00:00:00.000Z",
+						},
+					}],
+				})
+				.mockResolvedValueOnce({ rows: [{ count: "1" }] }),
+			end: vi.fn(async () => undefined),
+		}
+		const store = new Mem0MemoryStore(settings, () => memory, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[2])
+
+		const result = await store.list({ limit: 5, offset: 10, sector: "semantic" })
+
+		expect(result).toEqual({
+			items: [{
+				id: "mem-1",
+				content: "Durable fact.",
+				primary_sector: "semantic",
+				tags: ["fact"],
+				metadata: { primary_sector: "semantic", tags: ["fact"] },
+				created_at: Date.parse("2026-05-01T00:00:00.000Z"),
+				updated_at: null,
+				last_seen_at: null,
+				salience: null,
+				decay_lambda: null,
+				version: null,
+			}],
+			total: 1,
+			source: "mem0",
+		})
+		expect(memory.getAll).not.toHaveBeenCalled()
+		expect(client.query).toHaveBeenCalledTimes(2)
+		const [listSql, listParams] = client.query.mock.calls[0] as unknown as [string, unknown[]]
+		expect(String(listSql)).toContain("LIMIT $3 OFFSET $4")
+		expect(listParams).toEqual(["user-1", "semantic", 5, 10])
+		expect(client.end).toHaveBeenCalled()
+	})
+
+	it("reads pgvector stats directly with scoped clients", async () => {
+		const client = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [{ total: "42", recent: "7" }] })),
+			end: vi.fn(async () => undefined),
+		}
+		const store = new Mem0MemoryStore(settings, () => {
+			throw new Error("SDK should not be used for pgvector stats")
+		}, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[2])
+
+		const stats = await store.stats()
+
+		expect(stats).toEqual({ totalMemories: 42, recentMemories: 7, source: "mem0" })
+		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
+		expect(String(sql)).toContain('FROM "assistant_memories"')
+		expect(String(sql)).toContain("payload->>'user_id' = $1")
+		expect(params[0]).toBe("user-1")
 		expect(client.end).toHaveBeenCalled()
 	})
 
@@ -297,7 +382,7 @@ describe("Mem0MemoryStore", () => {
 		expect(client.end).toHaveBeenCalled()
 	})
 
-	it("lists scoped memories through Mem0 getAll", async () => {
+	it("lists non-pgvector memories through Mem0 getAll and closes the SDK runtime", async () => {
 		const memory = {
 			add: vi.fn(),
 			search: vi.fn(),
@@ -312,8 +397,20 @@ describe("Mem0MemoryStore", () => {
 			})),
 			get: vi.fn(),
 			delete: vi.fn(),
+			vectorStore: { close: vi.fn(async () => undefined) },
+			db: { close: vi.fn(() => undefined) },
 		}
-		const store = new Mem0MemoryStore(settings, () => memory)
+		const memorySettings: Settings = {
+			...settings,
+			memoryStore: {
+				backend: "mem0",
+				mem0: {
+					...settings.memoryStore?.mem0,
+					vectorStoreProvider: "memory",
+				},
+			},
+		}
+		const store = new Mem0MemoryStore(memorySettings, () => memory)
 
 		const result = await store.list({ limit: 5, offset: 0 })
 
@@ -338,5 +435,7 @@ describe("Mem0MemoryStore", () => {
 			topK: 10000,
 			filters: { user_id: "user-1" },
 		})
+		expect(memory.vectorStore.close).toHaveBeenCalledTimes(1)
+		expect(memory.db.close).toHaveBeenCalledTimes(1)
 	})
 })

@@ -1,4 +1,5 @@
 import { join } from "node:path"
+import { createHash, randomUUID } from "node:crypto"
 import { env } from "$env/dynamic/private"
 import { Memory } from "mem0ai/oss"
 import pg, { type ClientConfig } from "pg"
@@ -39,6 +40,12 @@ type Mem0Memory = {
 	delete(id: string): Promise<unknown>
 }
 
+type ClosableMem0Runtime = Mem0Memory & {
+	vectorStore?: { close?: () => unknown }
+	_entityStore?: { close?: () => unknown }
+	db?: { close?: () => unknown }
+}
+
 type PgClientLike = {
 	connect(): Promise<void>
 	query<T extends Record<string, unknown> = Record<string, unknown>>(text: string, values?: readonly unknown[]): Promise<{ rows: T[] }>
@@ -49,6 +56,16 @@ type PgSearchRow = {
 	id?: string
 	payload?: unknown
 	similarity?: number | string | null
+}
+
+type PgRecordRow = {
+	id?: string
+	payload?: unknown
+}
+
+type PgStatsRow = {
+	total?: number | string
+	recent?: number | string
 }
 
 type PgProjectionStampRow = {
@@ -87,7 +104,6 @@ let mem0ProjectionCache: MemoryProjection | null = null
 
 export class Mem0MemoryStore implements MemoryStore {
 	readonly backend = "mem0"
-	private memory: Mem0Memory | null = null
 	private readonly normalized: NormalizedMem0Config
 
 	constructor(
@@ -99,6 +115,7 @@ export class Mem0MemoryStore implements MemoryStore {
 	}
 
 	async stats(): Promise<MemoryStats> {
+		if (this.config().vectorStoreProvider === "pgvector") return this.statsPgvector()
 		const memories = await this.getAllRecords(MAX_GET_ALL)
 		const now = Date.now()
 		return {
@@ -114,6 +131,9 @@ export class Mem0MemoryStore implements MemoryStore {
 	async list(options: MemoryListOptions): Promise<MemoryListResult> {
 		const limit = clampInt(options.limit, 1, 100, 25)
 		const offset = Math.max(0, options.offset ?? 0)
+		if (this.config().vectorStoreProvider === "pgvector" && !options.query?.trim()) {
+			return this.listPgvector({ limit, offset, sector: options.sector })
+		}
 		const matches = options.query?.trim()
 			? await this.search(options.query, { limit: limit + offset, sector: options.sector })
 			: (await this.getAllRecords(Math.max(MAX_GET_ALL, limit + offset))).map((record) => toRecord(record))
@@ -136,22 +156,27 @@ export class Mem0MemoryStore implements MemoryStore {
 		const content = input.content.trim()
 		if (!content) throw new Error("Mem0 content is required")
 		const metadata = normalizeStoreMetadata(input)
-		const result = await this.client().add(content, {
+		const userId = input.userId?.trim() || this.config().userId
+		if (this.config().vectorStoreProvider === "pgvector" && !this.config().infer) {
+			return this.storePgvector(content, metadata, userId)
+		}
+		const result = await this.withMem0Memory((memory) => memory.add(content, {
 			userId: input.userId?.trim() || this.config().userId,
 			metadata,
 			infer: this.config().infer,
-		})
+		}))
 		const first = Array.isArray(result.results) ? result.results[0] : null
 		if (!first?.id) throw new Error("Mem0 store response did not include an id")
 		return {
 			id: String(first?.id ?? ""),
 			content: typeof first?.memory === "string" ? first.memory : content,
-			user_id: input.userId?.trim() || this.config().userId,
+			user_id: userId,
 		}
 	}
 
 	async get(id: string): Promise<MemoryRecord | null> {
-		const memory = await this.client().get(id)
+		if (this.config().vectorStoreProvider === "pgvector") return this.getPgvector(id)
+		const memory = await this.withMem0Memory((client) => client.get(id))
 		return memory ? toRecord(memory) : null
 	}
 
@@ -160,7 +185,8 @@ export class Mem0MemoryStore implements MemoryStore {
 	}
 
 	async delete(id: string): Promise<void> {
-		await this.client().delete(id)
+		if (this.config().vectorStoreProvider === "pgvector") return this.deletePgvector(id)
+		await this.withMem0Memory((memory) => memory.delete(id))
 	}
 
 	async projection(): Promise<MemoryProjection> {
@@ -193,13 +219,80 @@ export class Mem0MemoryStore implements MemoryStore {
 		if (!text) return []
 		if (this.config().vectorStoreProvider === "pgvector") return this.queryPgvector(text, options, forDedup)
 		const minSimilarity = forDedup ? options.minSimilarity ?? this.config().duplicateThreshold : undefined
-		const result = await this.client().search(text, {
+		const result = await this.withMem0Memory((memory) => memory.search(text, {
 			topK: clampInt(options.limit, 1, 20, 5),
 			threshold: minSimilarity,
 			filters: this.filters(options),
-		})
+		}))
 		const items = Array.isArray(result.results) ? result.results : []
 		return items.map((item) => toSearchMatch(item, forDedup))
+	}
+
+	private async statsPgvector(): Promise<MemoryStats> {
+		const config = this.config()
+		const client = this.pgClientFactory(pgClientConfig(normalizedVectorStoreConfig(config)))
+		try {
+			await client.connect()
+			const cutoff = new Date(Date.now() - 86_400_000).toISOString()
+			const result = await client.query<PgStatsRow>(`
+				SELECT
+					COUNT(*)::int AS total,
+					COUNT(*) FILTER (WHERE COALESCE(payload->>'createdAt', '') > $2)::int AS recent
+				FROM ${pgIdentifier(config.collectionName)}
+				WHERE payload->>'user_id' = $1
+			`, [config.userId, cutoff])
+			const row = result.rows[0] ?? {}
+			return {
+				totalMemories: numberField(row.total) ?? 0,
+				recentMemories: numberField(row.recent) ?? 0,
+				source: this.backend,
+			}
+		} catch (error) {
+			if (isMissingPgvectorStore(error)) return { totalMemories: 0, recentMemories: 0, source: this.backend }
+			throw error
+		} finally {
+			await client.end().catch(() => undefined)
+		}
+	}
+
+	private async listPgvector(options: { limit: number; offset: number; sector?: string }): Promise<MemoryListResult> {
+		const config = this.config()
+		const client = this.pgClientFactory(pgClientConfig(normalizedVectorStoreConfig(config)))
+		const params: unknown[] = [config.userId]
+		const conditions = ["payload->>'user_id' = $1"]
+		if (options.sector?.trim()) {
+			params.push(options.sector.trim())
+			conditions.push(`payload->>'primary_sector' = $${params.length}`)
+		}
+		const where = `WHERE ${conditions.join(" AND ")}`
+		params.push(options.limit, options.offset)
+		try {
+			await client.connect()
+			const [listResult, countResult] = await Promise.all([
+				client.query<PgRecordRow>(`
+					SELECT id::text AS id, payload
+					FROM ${pgIdentifier(config.collectionName)}
+					${where}
+					ORDER BY COALESCE(payload->>'updatedAt', payload->>'createdAt', '') DESC, id::text ASC
+					LIMIT $${params.length - 1} OFFSET $${params.length}
+				`, params),
+				client.query<{ count?: number | string }>(`
+					SELECT COUNT(*)::int AS count
+					FROM ${pgIdentifier(config.collectionName)}
+					${where}
+				`, params.slice(0, -2)),
+			])
+			return {
+				items: listResult.rows.map(toPgvectorRecord).filter((record) => record.content.trim().length > 0),
+				total: numberField(countResult.rows[0]?.count) ?? 0,
+				source: this.backend,
+			}
+		} catch (error) {
+			if (isMissingPgvectorStore(error)) return { items: [], total: 0, source: this.backend }
+			throw error
+		} finally {
+			await client.end().catch(() => undefined)
+		}
 	}
 
 	private async queryPgvector(query: string, options: MemorySearchOptions, forDedup: boolean): Promise<MemorySearchMatch[]> {
@@ -241,6 +334,72 @@ export class Mem0MemoryStore implements MemoryStore {
 		} catch (error) {
 			if (isMissingPgvectorStore(error)) return []
 			throw error
+		} finally {
+			await client.end().catch(() => undefined)
+		}
+	}
+
+	private async storePgvector(content: string, metadata: Record<string, unknown>, userId: string): Promise<MemoryStoreResult> {
+		const config = this.config()
+		const id = randomUUID()
+		const now = new Date().toISOString()
+		const payload = {
+			...metadata,
+			data: content,
+			hash: createHash("md5").update(content).digest("hex"),
+			textLemmatized: lemmatizeForSearch(content),
+			user_id: userId,
+			createdAt: now,
+			updatedAt: now,
+		}
+		const embedding = await this.embedText(content)
+		const client = this.pgClientFactory(pgClientConfig(normalizedVectorStoreConfig(config)))
+		try {
+			await client.connect()
+			await client.query(`
+				INSERT INTO ${pgIdentifier(config.collectionName)} (id, vector, payload)
+				VALUES ($1, $2::vector, $3::jsonb)
+			`, [id, pgVectorLiteral(embedding), payload])
+			return { id, content, user_id: userId }
+		} catch (error) {
+			if (isMissingPgvectorStore(error)) throw new Error(`Mem0 pgvector collection is not available: ${config.collectionName}`)
+			throw error
+		} finally {
+			await client.end().catch(() => undefined)
+		}
+	}
+
+	private async getPgvector(id: string): Promise<MemoryRecord | null> {
+		const config = this.config()
+		const client = this.pgClientFactory(pgClientConfig(normalizedVectorStoreConfig(config)))
+		try {
+			await client.connect()
+			const result = await client.query<PgRecordRow>(`
+				SELECT id::text AS id, payload
+				FROM ${pgIdentifier(config.collectionName)}
+				WHERE id = $1 AND payload->>'user_id' = $2
+			`, [id, config.userId])
+			const row = result.rows[0]
+			return row ? toPgvectorRecord(row) : null
+		} catch (error) {
+			if (isMissingPgvectorStore(error)) return null
+			throw error
+		} finally {
+			await client.end().catch(() => undefined)
+		}
+	}
+
+	private async deletePgvector(id: string): Promise<void> {
+		const config = this.config()
+		const client = this.pgClientFactory(pgClientConfig(normalizedVectorStoreConfig(config)))
+		try {
+			await client.connect()
+			await client.query(`
+				DELETE FROM ${pgIdentifier(config.collectionName)}
+				WHERE id = $1 AND payload->>'user_id' = $2
+			`, [id, config.userId])
+		} catch (error) {
+			if (!isMissingPgvectorStore(error)) throw error
 		} finally {
 			await client.end().catch(() => undefined)
 		}
@@ -349,10 +508,10 @@ export class Mem0MemoryStore implements MemoryStore {
 	}
 
 	private async getAllRecords(limit: number): Promise<Mem0MemoryItem[]> {
-		const result = await this.client().getAll({
+		const result = await this.withMem0Memory((memory) => memory.getAll({
 			topK: limit,
 			filters: this.filters(),
-		})
+		}))
 		return Array.isArray(result.results) ? result.results : []
 	}
 
@@ -362,13 +521,17 @@ export class Mem0MemoryStore implements MemoryStore {
 		return filters
 	}
 
-	private client(): Mem0Memory {
-		if (!this.memory) this.memory = this.memoryFactory(mem0Config(this.normalized))
-		return this.memory
-	}
-
 	private config(): NormalizedMem0Config {
 		return this.normalized
+	}
+
+	private async withMem0Memory<T>(operation: (memory: Mem0Memory) => Promise<T>): Promise<T> {
+		const memory = this.memoryFactory(mem0Config(this.normalized))
+		try {
+			return await operation(memory)
+		} finally {
+			await closeMem0Memory(memory)
+		}
 	}
 }
 
@@ -515,10 +678,9 @@ function toRecord(item: Mem0MemoryItem): MemoryRecord {
 	}
 }
 
-function toPgvectorSearchMatch(row: PgSearchRow, similarityEligible: boolean): MemorySearchMatch {
+function toPgvectorRecord(row: PgRecordRow): MemoryRecord {
 	const payload = isRecord(row.payload) ? row.payload : {}
 	const metadata = publicMem0Metadata(payload)
-	const similarity = normalizedSimilarity(row.similarity)
 	return {
 		id: String(row.id ?? ""),
 		content: stringField(payload.data),
@@ -531,6 +693,14 @@ function toPgvectorSearchMatch(row: PgSearchRow, similarityEligible: boolean): M
 		salience: numberField(metadata.salience),
 		decay_lambda: numberField(metadata.decay_lambda),
 		version: numberField(metadata.version),
+	}
+}
+
+function toPgvectorSearchMatch(row: PgSearchRow, similarityEligible: boolean): MemorySearchMatch {
+	const record = toPgvectorRecord(row)
+	const similarity = normalizedSimilarity(row.similarity)
+	return {
+		...record,
 		relevance: similarity,
 		similarity: similarityEligible ? similarity : null,
 	}
@@ -651,6 +821,29 @@ function parsePgVector(value: unknown): Float32Array | null {
 	const numbers = body.split(",").map((part) => Number(part.trim()))
 	if (numbers.some((number) => !Number.isFinite(number))) return null
 	return new Float32Array(numbers)
+}
+
+function lemmatizeForSearch(content: string): string {
+	return content
+		.toLowerCase()
+		.replace(/https?:\/\/\S+/g, " ")
+		.replace(/[^a-z0-9]+/g, " ")
+		.replace(/\s+/g, " ")
+		.trim()
+}
+
+async function closeMem0Memory(memory: Mem0Memory): Promise<void> {
+	const runtime = memory as ClosableMem0Runtime
+	await Promise.allSettled([
+		closeMaybe(runtime._entityStore),
+		closeMaybe(runtime.vectorStore),
+		closeMaybe(runtime.db),
+	])
+}
+
+async function closeMaybe(resource: { close?: () => unknown } | undefined): Promise<void> {
+	if (typeof resource?.close !== "function") return
+	await resource.close()
 }
 
 function isMissingPgvectorStore(error: unknown): boolean {
