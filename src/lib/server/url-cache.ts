@@ -1,22 +1,26 @@
-import { access } from "node:fs/promises"
-import { constants as fsConstants } from "node:fs"
-import { execFile } from "node:child_process"
-import { homedir } from "node:os"
-import { join } from "node:path"
-import { promisify } from "node:util"
 import type { Database as DatabaseType } from "better-sqlite3"
+import { getAppHandle } from "./app-db"
 import { createLLMClient } from "./llm"
 import { loadSettings } from "./settings"
-import { getAppHandle } from "./app-db"
-import { extractArticleMarkdownResult, type ArticleMarkdownMetrics } from "./article-markdown"
+import {
+	fetchUrlMarkdown,
+	normalizeHttpUrl,
+	type FetchUrlMarkdownOptions,
+	type UrlMarkdownFetchResult,
+} from "./url-markdown"
 
-const execFileAsync = promisify(execFile)
+export { fetchUrlMarkdown } from "./url-markdown"
+export type { UrlMarkdownFetchResult } from "./url-markdown"
 
 export const URL_CACHE_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000
 export const URL_CACHE_MAX_IDLE_MS = 30 * 24 * 60 * 60 * 1000
+export const URL_CACHE_SUMMARY_TIMEOUT_MS = 5 * 60 * 1000
+const URL_CACHE_IN_FLIGHT_STALE_MS = URL_CACHE_SUMMARY_TIMEOUT_MS + 2 * 60 * 1000
 const DEFAULT_TIMEOUT_SECONDS = 30
 const DEFAULT_RAW_HTML_CAP_BYTES = 2_000_000
 const DEFAULT_SUMMARY_INPUT_CHARS = 24_000
+const DEFAULT_IN_FLIGHT_POLL_MS = 250
+const DEFAULT_IN_FLIGHT_WAIT_MS = URL_CACHE_IN_FLIGHT_STALE_MS
 
 export interface UrlCacheEntry {
 	url: string
@@ -30,52 +34,18 @@ export interface UrlCacheResult extends UrlCacheEntry {
 	cacheStatus: "hit" | "miss" | "refreshed" | "refreshed-summary"
 }
 
+interface UrlCacheRecord extends UrlCacheEntry {
+	inFlight: boolean
+}
+
 interface UrlCacheRow {
 	url: string
 	summary: string
 	content: string
 	created_at: number
 	last_accessed: number
+	in_flight: number
 }
-
-interface RawHtmlResult {
-	html: string
-	truncated: boolean
-	statusCode: number
-	contentType: string
-	finalUrl: string
-	ok: boolean
-}
-
-interface FetchAttempt {
-	method: "http" | "obscura"
-	ok: boolean
-	reason: string
-	statusCode?: number
-	contentType?: string
-	finalUrl?: string
-	htmlBytes?: number
-	truncated?: boolean
-	metrics?: ArticleMarkdownMetrics
-	error?: string
-}
-
-export type UrlMarkdownFetchResult =
-	| {
-		ok: true
-		url: string
-		finalUrl: string
-		title: string
-		content: string
-		method: "http" | "obscura"
-		attempts: FetchAttempt[]
-	}
-	| {
-		ok: false
-		url: string
-		reason: string
-		attempts: FetchAttempt[]
-	}
 
 export interface ReadUrlOptions {
 	db?: DatabaseType
@@ -83,27 +53,36 @@ export interface ReadUrlOptions {
 	refresh?: boolean
 	timeoutSeconds?: number
 	rawHtmlCapBytes?: number
-	fetchMarkdown?: (url: string, options: { timeoutSeconds: number; rawHtmlCapBytes: number }) => Promise<UrlMarkdownFetchResult>
+	summaryTimeoutMs?: number
+	inFlightPollMs?: number
+	inFlightWaitMs?: number
+	fetchMarkdown?: (url: string, options: FetchUrlMarkdownOptions) => Promise<UrlMarkdownFetchResult>
 	summarizeMarkdown?: (input: { url: string; content: string; title?: string }) => Promise<string>
 }
 
-function mapRow(row: UrlCacheRow): UrlCacheEntry {
+function mapRow(row: UrlCacheRow): UrlCacheRecord {
 	return {
 		url: row.url,
 		summary: row.summary,
 		content: row.content,
 		createdAt: row.created_at,
 		lastAccessed: row.last_accessed,
+		inFlight: row.in_flight === 1,
+	}
+}
+
+function publicEntry(record: UrlCacheRecord): UrlCacheEntry {
+	return {
+		url: record.url,
+		summary: record.summary,
+		content: record.content,
+		createdAt: record.createdAt,
+		lastAccessed: record.lastAccessed,
 	}
 }
 
 export function normalizeCacheUrl(value: string): string {
-	const raw = value.trim()
-	if (!raw) throw new Error("url is required")
-	const parsed = new URL(raw)
-	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("url must be http(s)")
-	parsed.hash = ""
-	return parsed.toString()
+	return normalizeHttpUrl(value)
 }
 
 export function pruneUrlCache(db: DatabaseType = getAppHandle().db, now = Date.now()): number {
@@ -114,268 +93,232 @@ export function pruneUrlCache(db: DatabaseType = getAppHandle().db, now = Date.n
 	return Number(result.changes ?? 0)
 }
 
-export function getUrlCacheEntry(url: string, db: DatabaseType = getAppHandle().db): UrlCacheEntry | null {
-	const normalized = normalizeCacheUrl(url)
-	const row = db.prepare(`SELECT * FROM url_cache WHERE url = ?`).get(normalized) as UrlCacheRow | undefined
-	return row ? mapRow(row) : null
-}
-
-function touchUrlCacheEntry(url: string, now: number, db: DatabaseType): UrlCacheEntry | null {
-	db.prepare(`UPDATE url_cache SET last_accessed = ? WHERE url = ?`).run(now, url)
+function getUrlCacheRecord(url: string, db: DatabaseType): UrlCacheRecord | null {
 	const row = db.prepare(`SELECT * FROM url_cache WHERE url = ?`).get(url) as UrlCacheRow | undefined
 	return row ? mapRow(row) : null
 }
 
-function upsertUrlCacheEntry(entry: UrlCacheEntry, db: DatabaseType): UrlCacheEntry {
+export function getUrlCacheEntry(url: string, db: DatabaseType = getAppHandle().db): UrlCacheEntry | null {
+	const normalized = normalizeCacheUrl(url)
+	const record = getUrlCacheRecord(normalized, db)
+	return record ? publicEntry(record) : null
+}
+
+function touchUrlCacheEntry(url: string, now: number, db: DatabaseType): UrlCacheRecord | null {
+	db.prepare(`UPDATE url_cache SET last_accessed = ? WHERE url = ?`).run(now, url)
+	return getUrlCacheRecord(url, db)
+}
+
+function ensureUrlCacheRecord(url: string, now: number, db: DatabaseType): void {
 	db.prepare(`
-		INSERT INTO url_cache (url, summary, content, created_at, last_accessed)
-		VALUES (@url, @summary, @content, @createdAt, @lastAccessed)
+		INSERT OR IGNORE INTO url_cache (url, summary, content, created_at, last_accessed, in_flight)
+		VALUES (?, '', '', ?, ?, 0)
+	`).run(url, now, now)
+}
+
+function clearStaleInFlightUrl(url: string, now: number, db: DatabaseType): void {
+	db.prepare(`
+		UPDATE url_cache
+		SET in_flight = 0
+		WHERE url = ? AND in_flight = 1 AND last_accessed < ?
+	`).run(url, now - URL_CACHE_IN_FLIGHT_STALE_MS)
+}
+
+function tryAcquireUrlCacheWork(url: string, now: number, db: DatabaseType): boolean {
+	ensureUrlCacheRecord(url, now, db)
+	const result = db.prepare(`
+		UPDATE url_cache
+		SET in_flight = 1, last_accessed = ?
+		WHERE url = ? AND (in_flight = 0 OR last_accessed < ?)
+	`).run(now, url, now - URL_CACHE_IN_FLIGHT_STALE_MS)
+	return Number(result.changes ?? 0) > 0
+}
+
+function releaseUrlCacheWork(url: string, db: DatabaseType): void {
+	db.prepare(`UPDATE url_cache SET in_flight = 0 WHERE url = ?`).run(url)
+}
+
+function upsertUrlCacheEntry(entry: UrlCacheEntry, db: DatabaseType, inFlight = false): UrlCacheRecord {
+	db.prepare(`
+		INSERT INTO url_cache (url, summary, content, created_at, last_accessed, in_flight)
+		VALUES (@url, @summary, @content, @createdAt, @lastAccessed, @inFlight)
 		ON CONFLICT(url) DO UPDATE SET
 			summary = excluded.summary,
 			content = excluded.content,
 			created_at = excluded.created_at,
-			last_accessed = excluded.last_accessed
-	`).run(entry)
-	const stored = getUrlCacheEntry(entry.url, db)
+			last_accessed = excluded.last_accessed,
+			in_flight = excluded.in_flight
+	`).run({ ...entry, inFlight: inFlight ? 1 : 0 })
+	const stored = getUrlCacheRecord(entry.url, db)
 	if (!stored) throw new Error(`Could not store URL cache entry for ${entry.url}`)
 	return stored
 }
 
+function delay(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, Math.max(1, ms)))
+}
+
+async function waitForUrlCacheWork(url: string, db: DatabaseType, options: ReadUrlOptions): Promise<void> {
+	const pollMs = Math.max(1, Math.floor(options.inFlightPollMs ?? DEFAULT_IN_FLIGHT_POLL_MS))
+	const waitMs = Math.max(pollMs, Math.floor(options.inFlightWaitMs ?? DEFAULT_IN_FLIGHT_WAIT_MS))
+	const deadline = Date.now() + waitMs
+	while (Date.now() < deadline) {
+		await delay(pollMs)
+		const now = Date.now()
+		clearStaleInFlightUrl(url, now, db)
+		const record = getUrlCacheRecord(url, db)
+		if (!record?.inFlight) return
+	}
+	throw new Error(`Timed out waiting for in-flight URL cache work after ${Math.ceil(waitMs / 1000)}s: ${url}`)
+}
+
+async function summarizeStoredUrl(
+	url: string,
+	record: UrlCacheRecord,
+	db: DatabaseType,
+	now: number,
+	options: ReadUrlOptions,
+): Promise<UrlCacheResult> {
+	try {
+		const summary = await summarizeUrlMarkdown(
+			{ url, content: record.content },
+			options.summarizeMarkdown,
+			options.summaryTimeoutMs,
+		)
+		const stored = upsertUrlCacheEntry({ ...publicEntry(record), summary, lastAccessed: now }, db)
+		return { ...publicEntry(stored), cacheStatus: "refreshed-summary" }
+	} finally {
+		releaseUrlCacheWork(url, db)
+	}
+}
+
+async function fetchAndStoreUrl(
+	url: string,
+	db: DatabaseType,
+	now: number,
+	refresh: boolean,
+	options: ReadUrlOptions,
+): Promise<UrlCacheResult> {
+	try {
+		const fetched = await (options.fetchMarkdown ?? fetchUrlMarkdown)(url, {
+			timeoutSeconds: options.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS,
+			rawHtmlCapBytes: options.rawHtmlCapBytes ?? DEFAULT_RAW_HTML_CAP_BYTES,
+		})
+		if (!fetched.ok) throw new Error(`Could not read URL "${url}": ${fetched.reason}`)
+
+		const fetchedEntry = upsertUrlCacheEntry({
+			url,
+			summary: "",
+			content: fetched.content,
+			createdAt: now,
+			lastAccessed: now,
+		}, db, true)
+		const summary = await summarizeUrlMarkdown(
+			{ url, content: fetched.content, title: fetched.title },
+			options.summarizeMarkdown,
+			options.summaryTimeoutMs,
+		)
+		const stored = upsertUrlCacheEntry({ ...publicEntry(fetchedEntry), summary, lastAccessed: now }, db)
+		return { ...publicEntry(stored), cacheStatus: refresh ? "refreshed" : "miss" }
+	} finally {
+		releaseUrlCacheWork(url, db)
+	}
+}
+
 export async function readUrl(inputUrl: string, options: ReadUrlOptions = {}): Promise<UrlCacheResult> {
 	const db = options.db ?? getAppHandle().db
-	const now = options.now ?? Date.now()
 	const url = normalizeCacheUrl(inputUrl)
-	pruneUrlCache(db, now)
+	pruneUrlCache(db, options.now ?? Date.now())
 
-	if (!options.refresh) {
-		const cached = touchUrlCacheEntry(url, now, db)
-		if (cached?.content && cached.summary) return { ...cached, cacheStatus: "hit" }
-		if (cached?.content) {
-			const summary = await summarizeUrlMarkdown({ url, content: cached.content }, options.summarizeMarkdown)
-			const stored = upsertUrlCacheEntry({ ...cached, summary, lastAccessed: now }, db)
-			return { ...stored, cacheStatus: "refreshed-summary" }
+	let refresh = options.refresh === true
+	while (true) {
+		const now = options.now ?? Date.now()
+		clearStaleInFlightUrl(url, now, db)
+		const record = getUrlCacheRecord(url, db)
+
+		if (record?.inFlight) {
+			await waitForUrlCacheWork(url, db, options)
+			refresh = false
+			continue
 		}
+
+		if (!refresh && record?.content && record.summary) {
+			const touched = touchUrlCacheEntry(url, now, db)
+			if (!touched) throw new Error(`Could not update URL cache access time for ${url}`)
+			return { ...publicEntry(touched), cacheStatus: "hit" }
+		}
+
+		if (!refresh && record?.content) {
+			if (tryAcquireUrlCacheWork(url, now, db)) return summarizeStoredUrl(url, record, db, now, options)
+			await waitForUrlCacheWork(url, db, options)
+			continue
+		}
+
+		if (tryAcquireUrlCacheWork(url, now, db)) return fetchAndStoreUrl(url, db, now, refresh, options)
+		await waitForUrlCacheWork(url, db, options)
+		refresh = false
 	}
+}
 
-	const fetched = await (options.fetchMarkdown ?? fetchUrlMarkdown)(url, {
-		timeoutSeconds: options.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS,
-		rawHtmlCapBytes: options.rawHtmlCapBytes ?? DEFAULT_RAW_HTML_CAP_BYTES,
+async function withTimeout<T>(
+	label: string,
+	timeoutMs: number,
+	operation: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+	const ms = Math.max(1, Math.floor(timeoutMs))
+	const controller = new AbortController()
+	let timer: ReturnType<typeof setTimeout> | undefined
+	const timeout = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => {
+			const err = new Error(`${label} timed out after ${Math.ceil(ms / 1000)}s`)
+			controller.abort(err)
+			reject(err)
+		}, ms)
 	})
-	if (!fetched.ok) throw new Error(`Could not read URL "${url}": ${fetched.reason}`)
-
-	const fetchedEntry = upsertUrlCacheEntry({
-		url,
-		summary: "",
-		content: fetched.content,
-		createdAt: now,
-		lastAccessed: now,
-	}, db)
-	const summary = await summarizeUrlMarkdown({
-		url,
-		content: fetched.content,
-		title: fetched.title,
-	}, options.summarizeMarkdown)
-	const stored = upsertUrlCacheEntry({ ...fetchedEntry, summary, lastAccessed: now }, db)
-	return { ...stored, cacheStatus: options.refresh ? "refreshed" : "miss" }
+	try {
+		return await Promise.race([operation(controller.signal), timeout])
+	} finally {
+		if (timer) clearTimeout(timer)
+	}
 }
 
 async function summarizeUrlMarkdown(
 	input: { url: string; content: string; title?: string },
 	summarizer?: ReadUrlOptions["summarizeMarkdown"],
+	timeoutMs = URL_CACHE_SUMMARY_TIMEOUT_MS,
 ): Promise<string> {
-	if (summarizer) return normalizeSummary(await summarizer(input))
-	const settings = await loadSettings()
-	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
-	const source = input.content.length > DEFAULT_SUMMARY_INPUT_CHARS
-		? `${input.content.slice(0, DEFAULT_SUMMARY_INPUT_CHARS)}\n\n[content truncated for summary generation]`
-		: input.content
-	const result = await client.chat.completions.create({
-		model: settings.defaultModel,
-		messages: [
-			{
-				role: "system",
-				content: "You summarize fetched URL content for a reusable global cache. Return concise markdown only. Do not invent facts.",
-			},
-			{
-				role: "user",
-				content: [
-					`URL: ${input.url}`,
-					input.title ? `Title: ${input.title}` : "",
-					"Summarize the content below as markdown for future workflows and chats.",
-					"Include the main topic, key facts, named entities, dates, numbers, and why the page may be useful. If the content is weak, say so briefly.",
-					"",
-					source,
-				].filter(Boolean).join("\n"),
-			},
-		],
-		temperature: 0,
-	})
-	return normalizeSummary(result.choices[0]?.message?.content ?? "")
+	return normalizeSummary(await withTimeout("URL summary", timeoutMs, async (signal) => {
+		if (summarizer) return summarizer(input)
+		const settings = await loadSettings()
+		const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
+		const source = input.content.length > DEFAULT_SUMMARY_INPUT_CHARS
+			? `${input.content.slice(0, DEFAULT_SUMMARY_INPUT_CHARS)}\n\n[content truncated for summary generation]`
+			: input.content
+		const result = await client.chat.completions.create({
+			model: settings.defaultModel,
+			messages: [
+				{
+					role: "system",
+					content: "You summarize fetched URL content for a reusable global cache. Return concise markdown only. Do not invent facts.",
+				},
+				{
+					role: "user",
+					content: [
+						`URL: ${input.url}`,
+						input.title ? `Title: ${input.title}` : "",
+						"Summarize the content below as markdown for future workflows and chats.",
+						"Include the main topic, key facts, named entities, dates, numbers, and why the page may be useful. If the content is weak, say so briefly.",
+						"",
+						source,
+					].filter(Boolean).join("\n"),
+				},
+			],
+			temperature: 0,
+		}, { signal })
+		return result.choices[0]?.message?.content ?? ""
+	}))
 }
 
 function normalizeSummary(summary: string): string {
 	return summary.trim() || "_No useful summary could be produced._"
-}
-
-async function readResponseText(response: Response, capBytes: number): Promise<{ text: string; truncated: boolean }> {
-	const reader = response.body?.getReader()
-	if (!reader) return { text: await response.text(), truncated: false }
-
-	const chunks: Buffer[] = []
-	let total = 0
-	let truncated = false
-	while (true) {
-		const { done, value } = await reader.read()
-		if (done) break
-		const chunk = Buffer.from(value)
-		const remaining = capBytes - total
-		if (remaining <= 0) {
-			truncated = true
-			await reader.cancel()
-			break
-		}
-		if (chunk.length > remaining) {
-			chunks.push(chunk.subarray(0, remaining))
-			total += remaining
-			truncated = true
-			await reader.cancel()
-			break
-		}
-		chunks.push(chunk)
-		total += chunk.length
-	}
-	return { text: Buffer.concat(chunks).toString("utf8"), truncated }
-}
-
-async function fetchHtml(url: string, timeoutSeconds: number, capBytes: number): Promise<RawHtmlResult> {
-	const controller = new AbortController()
-	const timer = setTimeout(() => controller.abort(), timeoutSeconds * 1000)
-	try {
-		const response = await fetch(url, {
-			headers: {
-				"User-Agent": "Mozilla/5.0 (compatible; assistant-url-cache/1.0)",
-				Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-			},
-			redirect: "follow",
-			signal: controller.signal,
-		})
-		const body = await readResponseText(response, capBytes)
-		return {
-			html: body.text,
-			truncated: body.truncated,
-			statusCode: response.status,
-			contentType: response.headers.get("content-type") || "",
-			finalUrl: response.url || url,
-			ok: response.ok,
-		}
-	} finally {
-		clearTimeout(timer)
-	}
-}
-
-async function findObscuraBinary(): Promise<string | null> {
-	const candidates = [
-		process.env.OBSCURA_BIN,
-		join(homedir(), ".assistant", "bin", "obscura"),
-		"obscura",
-	].filter(Boolean) as string[]
-
-	for (const candidate of candidates) {
-		if (!candidate.includes("/")) return candidate
-		try {
-			await access(candidate, fsConstants.X_OK)
-			return candidate
-		} catch {
-			// Try the next candidate.
-		}
-	}
-	return null
-}
-
-async function fetchHtmlWithObscura(url: string, timeoutSeconds: number, capBytes: number): Promise<RawHtmlResult> {
-	const obscura = await findObscuraBinary()
-	if (!obscura) throw new Error("obscura binary not found")
-	const { stdout } = await execFileAsync(obscura, [
-		"fetch",
-		url,
-		"--dump",
-		"html",
-		"--wait-until",
-		"networkidle0",
-		"--quiet",
-	], {
-		timeout: timeoutSeconds * 1000,
-		maxBuffer: capBytes,
-	})
-	return {
-		html: stdout,
-		truncated: false,
-		statusCode: 0,
-		contentType: "text/html",
-		finalUrl: url,
-		ok: true,
-	}
-}
-
-export async function fetchUrlMarkdown(
-	url: string,
-	options: { timeoutSeconds?: number; rawHtmlCapBytes?: number } = {},
-): Promise<UrlMarkdownFetchResult> {
-	const normalized = normalizeCacheUrl(url)
-	const timeoutSeconds = Math.max(1, Math.min(120, Number(options.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS)))
-	const rawHtmlCapBytes = Math.max(10_000, Math.min(10_000_000, Number(options.rawHtmlCapBytes ?? DEFAULT_RAW_HTML_CAP_BYTES)))
-	const attempts: FetchAttempt[] = []
-
-	async function tryExtraction(method: "http" | "obscura", loadHtml: () => Promise<RawHtmlResult>): Promise<Extract<UrlMarkdownFetchResult, { ok: true }> | null> {
-		try {
-			const loaded = await loadHtml()
-			const base = {
-				method,
-				htmlBytes: Buffer.byteLength(loaded.html),
-				truncated: loaded.truncated,
-				statusCode: loaded.statusCode,
-				contentType: loaded.contentType,
-				finalUrl: loaded.finalUrl,
-			}
-			if (!loaded.ok) {
-				attempts.push({ ...base, ok: false, reason: `http_status_${loaded.statusCode}` })
-				return null
-			}
-			const extraction = extractArticleMarkdownResult(loaded.html, loaded.finalUrl || normalized)
-			attempts.push({
-				...base,
-				ok: extraction.ok,
-				reason: extraction.ok ? "ok" : extraction.reason,
-				metrics: extraction.metrics,
-			})
-			if (!extraction.ok) return null
-			return {
-				ok: true,
-				url: normalized,
-				finalUrl: loaded.finalUrl || normalized,
-				title: extraction.article.title,
-				content: extraction.article.markdown,
-				method,
-				attempts,
-			}
-		} catch (err) {
-			attempts.push({
-				method,
-				ok: false,
-				reason: "fetch_error",
-				error: err instanceof Error ? err.message : String(err),
-			})
-			return null
-		}
-	}
-
-	const winner = await tryExtraction("http", () => fetchHtml(normalized, timeoutSeconds, rawHtmlCapBytes))
-		?? await tryExtraction("obscura", () => fetchHtmlWithObscura(normalized, timeoutSeconds, rawHtmlCapBytes))
-	if (winner) return winner
-	return {
-		ok: false,
-		url: normalized,
-		reason: attempts.at(-1)?.reason || "no_attempts",
-		attempts,
-	}
 }

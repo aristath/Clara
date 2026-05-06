@@ -91,5 +91,5 @@ Pipeline run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. T
 - Put shared data shapes in `src/lib/types`.
 - Keep core task Markdown in `data/tasks` and core pipeline Markdown in `data/pipelines`.
 - Keep user-created tasks as Markdown in `~/.assistant/tasks` and user-created pipelines as Markdown in `~/.assistant/pipelines`.
-- Keep globally reusable URL content in `url_cache` through `src/lib/server/url-cache.ts` and the `read_url` tool; pipeline-specific URL fetching should call that shared path instead of embedding bespoke fetch scripts.
+- Keep globally reusable URL content in `url_cache` through `src/lib/server/url-cache.ts` and the `read_url` tool. Keep URL-to-markdown extraction in `src/lib/server/url-markdown.ts` so deterministic scripts and tools share the same HTTP, Obscura, and Readability path instead of embedding bespoke fetch logic.
 - Avoid compatibility shims for removed APIs. Refactor callers to the current task/pipeline model.

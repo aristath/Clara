@@ -1,4 +1,8 @@
 import { describe, it, expect } from 'vitest'
+import Database from 'better-sqlite3'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createAppDb } from './app-db'
 
 describe('createAppDb', () => {
@@ -36,7 +40,34 @@ describe('createAppDb', () => {
 			['content', 'TEXT'],
 			['created_at', 'INTEGER'],
 			['last_accessed', 'INTEGER'],
+			['in_flight', 'INTEGER'],
 		])
+	})
+
+	it('adds the URL cache in-flight column to an existing app database', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'assistant-app-db-'))
+		const path = join(dir, 'app.sqlite')
+		try {
+			const db = new Database(path)
+			db.exec(`
+				CREATE TABLE url_cache (
+					url           TEXT PRIMARY KEY,
+					summary       TEXT NOT NULL DEFAULT '',
+					content       TEXT NOT NULL DEFAULT '',
+					created_at    INTEGER NOT NULL,
+					last_accessed INTEGER NOT NULL
+				)
+			`)
+			db.close()
+
+			const handle = createAppDb(path)
+			const columns = handle.db.prepare(`PRAGMA table_info(url_cache)`).all() as Array<{ name: string; type: string }>
+
+			expect(columns.map((column) => [column.name, column.type])).toContainEqual(['in_flight', 'INTEGER'])
+			handle.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
 	})
 
 	it('upserts scheduled tasks and creates scheduler state', () => {
