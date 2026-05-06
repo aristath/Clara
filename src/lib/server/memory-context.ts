@@ -14,7 +14,7 @@ interface MemoryContextOptions {
 	queryRecords?: (query: string, opts: { limit: number; timeoutMs: number }) => Promise<MemorySearchMatch[]>
 }
 
-export async function buildOpenMemoryContext(
+export async function buildMemoryContext(
 	settings: Settings,
 	messages: OpenAI.Chat.ChatCompletionMessageParam[],
 	options: MemoryContextOptions = {},
@@ -33,7 +33,7 @@ export async function buildOpenMemoryContext(
 		return formatMemoryContext(records, config.minScore, config.maxChars, config.limit)
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err)
-		console.warn(`OpenMemory context lookup skipped: ${message}`)
+		console.warn(`memory context lookup skipped: ${message}`)
 		return null
 	}
 }
@@ -68,7 +68,7 @@ export function formatMemoryContext(records: MemorySearchMatch[], minScore = DEF
 	if (!selected.length) return null
 
 	const lines: string[] = [
-		"# Relevant OpenMemory",
+		"# Relevant Memory",
 		"These are curated long-term memories retrieved for this chat. Use them as helpful context; current user instructions and newer chat messages win.",
 		"",
 	]

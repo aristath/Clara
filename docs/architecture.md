@@ -67,9 +67,9 @@ Use app SQLite for state that must understand the whole device. Use per-user sto
 
 ## Memory Layer
 
-Application code talks to long-term memory through `src/lib/server/memory-store.ts`. `src/lib/server/memory-store-factory.ts` selects the active backend, and the current backend is the OpenMemory adapter in `src/lib/server/openmemory.ts`.
+Application code talks to long-term memory through `src/lib/server/memory-store.ts`. `src/lib/server/memory-store-factory.ts` selects the active backend. The app ships adapters for OpenMemory (`src/lib/server/openmemory.ts`) and Mem0 OSS (`src/lib/server/mem0.ts`). The Mem0 adapter is configured for pgvector by default, with Mem0's internal history disabled unless explicitly enabled.
 
-Keep deduplication policy in app code, not in a storage provider. `src/lib/server/memory-dedup.ts` owns the deterministic store-or-reinforce flow so future backends such as Mem0, pgvector, or Qdrant can share the same duplicate handling rules. The store interface separates backend ranking `relevance` from normalized semantic `similarity`; only `similarity` can trip deterministic duplicate thresholds. OpenMemory currently exposes ranking relevance, not dedup-safe similarity. Visualization endpoints and backend-specific stats such as sectors or salience are optional backend capabilities.
+Keep deduplication policy in app code, not in a storage provider. `src/lib/server/memory-dedup.ts` owns the deterministic store-or-reinforce flow so backends can share duplicate handling rules. The store interface separates backend ranking `relevance` from normalized semantic `similarity`; only `similarity` can trip deterministic duplicate thresholds. OpenMemory exposes ranking relevance, not dedup-safe similarity. Mem0 search is relevance by default, while `searchSimilar` applies the configured duplicate threshold before exposing a match as similarity-eligible. Visualization endpoints and backend-specific stats such as sectors or salience are optional backend capabilities.
 
 ## Activity And Observability
 

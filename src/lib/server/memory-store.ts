@@ -95,6 +95,7 @@ export interface MemorySearchOptions {
 	limit?: number
 	timeoutMs?: number
 	sector?: string
+	minSimilarity?: number
 }
 
 export interface MemoryListResult {

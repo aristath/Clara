@@ -5,7 +5,7 @@
 	import RunsPanel from "$lib/components/RunsPanel.svelte"
 	import DiagnosticsPanel from "$lib/components/DiagnosticsPanel.svelte"
 	import ArtifactsPanel from "$lib/components/ArtifactsPanel.svelte"
-	import OpenMemoryPanel from "$lib/components/OpenMemoryPanel.svelte"
+	import MemoryPanel from "$lib/components/MemoryPanel.svelte"
 	import SkillsPanel from "$lib/components/SkillsPanel.svelte"
 	import TasksPanel from "$lib/components/TasksPanel.svelte"
 	import PipelinesPanel from "$lib/components/PipelinesPanel.svelte"
@@ -272,7 +272,7 @@
 
 			<button class:active={activeView === 'memory'} onclick={() => setView('memory')}>
 				<span class="nav-icon">◉</span>
-				<span>OpenMemory</span>
+				<span>Memory</span>
 			</button>
 			<button class:active={activeView === 'browser'} onclick={() => setView('browser')}>
 				<span class="nav-icon">▣</span>
@@ -321,7 +321,7 @@
 
 		{#if activeView === 'memory'}
 			<section class="view active">
-				<OpenMemoryPanel />
+				<MemoryPanel />
 			</section>
 		{/if}
 

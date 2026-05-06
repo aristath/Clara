@@ -169,19 +169,18 @@ The response includes queued `item` or `items` with `id`, `taskId`, `pipelineId`
 | `GET` | `/api/diagnostics` | Runtime diagnostics |
 | `POST` | `/api/backup` | Create a local backup |
 
-## OpenMemory And Activity
+## Memory And Activity
 
 | Method | Route | Purpose |
 |---|---|---|
 | `GET` | `/api/activity/stream` | SSE stream of chat, LLM, tool, pipeline, and system activity |
-| `GET` | `/api/openmemory/memories` | List memories |
-| `POST` | `/api/openmemory/memories` | Create a memory |
-| `POST` | `/api/openmemory/dedup-store` | Deduplicate and store or reinforce a memory |
-| `PUT` | `/api/openmemory/memories/<id>` | Update a memory |
-| `DELETE` | `/api/openmemory/memories/<id>` | Delete a memory |
-| `POST` | `/api/openmemory/memories/<id>/reinforce` | Reinforce a memory |
-| `GET` | `/api/openmemory/projection` | Projection data |
-| `GET` | `/api/openmemory/stats` | Memory stats |
+| `GET` | `/api/memory/memories` | List memories |
+| `POST` | `/api/memory/memories` | Create a memory |
+| `POST` | `/api/memory/dedup-store` | Deduplicate and store or reinforce a memory |
+| `DELETE` | `/api/memory/memories/<id>` | Delete a memory |
+| `POST` | `/api/memory/memories/<id>/reinforce` | Reinforce a memory |
+| `GET` | `/api/memory/projection` | Projection data |
+| `GET` | `/api/memory/stats` | Memory stats |
 
 ## Telegram And Browser
 

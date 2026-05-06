@@ -129,7 +129,7 @@
 	async function loadStats() {
 		statsLoading = true
 		try {
-			const res = await fetch("/api/openmemory/stats")
+			const res = await fetch("/api/memory/stats")
 			if (!res.ok) throw new Error(await res.text())
 			stats = await res.json()
 		} catch (err: any) {
@@ -149,7 +149,7 @@
 			})
 			if (query.trim()) params.set("q", query.trim())
 			if (sector) params.set("sector", sector)
-			const res = await fetch(`/api/openmemory/memories?${params}`)
+			const res = await fetch(`/api/memory/memories?${params}`)
 			if (!res.ok) throw new Error(await res.text())
 			const data = await res.json()
 			memories = data.items ?? []
@@ -168,7 +168,7 @@
 	async function loadProjection() {
 		projectionLoading = true
 		try {
-			const res = await fetch("/api/openmemory/projection")
+			const res = await fetch("/api/memory/projection")
 			if (!res.ok) throw new Error(await res.text())
 			projection = await res.json()
 		} catch (err: any) {
@@ -196,7 +196,7 @@
 		selected = memory
 		actionError = ""
 		try {
-			const res = await fetch(`/api/openmemory/memories/${encodeURIComponent(memory.id)}`)
+			const res = await fetch(`/api/memory/memories/${encodeURIComponent(memory.id)}`)
 			if (!res.ok) return
 			selected = await res.json()
 		} catch {}
@@ -208,7 +208,7 @@
 		actionBusy = "reinforce"
 		actionError = ""
 		try {
-			const res = await fetch(`/api/openmemory/memories/${encodeURIComponent(selectedId)}/reinforce`, {
+			const res = await fetch(`/api/memory/memories/${encodeURIComponent(selectedId)}/reinforce`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ boost: 0.05 }),
@@ -228,12 +228,12 @@
 
 	async function deleteSelected() {
 		if (!selected) return
-		if (!confirm("Delete this OpenMemory record?")) return
+		if (!confirm("Delete this memory record?")) return
 		const id = selected.id
 		actionBusy = "delete"
 		actionError = ""
 		try {
-			const res = await fetch(`/api/openmemory/memories/${encodeURIComponent(id)}`, { method: "DELETE" })
+			const res = await fetch(`/api/memory/memories/${encodeURIComponent(id)}`, { method: "DELETE" })
 			if (!res.ok) throw new Error(await res.text())
 			selected = null
 			projection = projection
@@ -469,7 +469,7 @@
 <section class="memory-panel">
 	<div class="memory-head">
 		<div>
-			<span>openmemory</span>
+			<span>memory</span>
 			<small>{stats?.dbPath ?? "loading memory store"}</small>
 		</div>
 		<button onclick={refresh} disabled={loading || statsLoading}>{loading || statsLoading ? "…" : "refresh"}</button>
@@ -498,7 +498,7 @@
 		<div>
 			<span class="label">Backend</span>
 			<strong>{stats?.source ?? source}</strong>
-			<small>{stats?.baseUrl ?? "http://127.0.0.1:8082"}</small>
+			<small>{stats?.baseUrl ?? stats?.dbPath ?? "configured memory store"}</small>
 		</div>
 	</div>
 
@@ -537,7 +537,7 @@
 			class:dragging={mapDrag !== null}
 			role="application"
 			tabindex="0"
-			aria-label="OpenMemory embedding projection"
+			aria-label="memory embedding projection"
 			onwheel={handleMapWheel}
 			onkeydown={handleMapKeydown}
 			onpointerdown={handleMapPointerDown}

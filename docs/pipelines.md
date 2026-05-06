@@ -142,7 +142,7 @@ question: "Does {{summary.output}} contain durable information worth storing?"
 id: "store"
 parent: "should-store"
 branch: "yes"
-task: "dedup-store-openmemory-memory"
+task: "dedup-store-memory"
 input.memory: "{{summary.output}}"
 ---
 ```

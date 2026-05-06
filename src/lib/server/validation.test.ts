@@ -91,3 +91,55 @@ describe('validateSettings — memoryContext', () => {
 		});
 	});
 });
+
+describe('validateSettings — memoryStore', () => {
+	it('preserves Mem0 backend settings', () => {
+		const result = validateSettings({
+			llmBaseUrl: '', llmApiKey: '', defaultModel: '',
+			contextSize: 0, mcpServers: [],
+			memoryStore: {
+				backend: 'mem0',
+				mem0: {
+					userId: ' assistant ',
+					collectionName: ' memories ',
+					vectorStoreProvider: 'qdrant',
+					vectorStoreConfig: { host: 'localhost', port: 6333 },
+					vectorDbPath: '~/mem0-vectors.db',
+					historyDbPath: '~/mem0-history.db',
+					disableHistory: true,
+					infer: false,
+					embeddingModel: 'text-embedding-3-small',
+					embeddingBaseUrl: 'http://localhost:8080/v1',
+					embeddingApiKey: 'embedding-key',
+					embeddingDims: 1536.8,
+					llmModel: 'local-model',
+					llmBaseUrl: 'http://localhost:8080/v1',
+					llmApiKey: 'local',
+					duplicateThreshold: 1.4,
+				},
+			},
+		});
+
+		expect(result.memoryStore).toEqual({
+			backend: 'mem0',
+			mem0: {
+				userId: 'assistant',
+				collectionName: 'memories',
+				vectorStoreProvider: 'qdrant',
+				vectorStoreConfig: { host: 'localhost', port: 6333 },
+				vectorDbPath: '~/mem0-vectors.db',
+				historyDbPath: '~/mem0-history.db',
+				disableHistory: true,
+				infer: false,
+				embeddingModel: 'text-embedding-3-small',
+				embeddingBaseUrl: 'http://localhost:8080/v1',
+				embeddingApiKey: 'embedding-key',
+				embeddingDims: 1536,
+				llmModel: 'local-model',
+				llmBaseUrl: 'http://localhost:8080/v1',
+				llmApiKey: 'local',
+				duplicateThreshold: 1,
+			},
+		});
+	});
+});

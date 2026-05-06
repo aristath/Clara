@@ -30,6 +30,27 @@ export interface Settings {
 		maxChars?: number
 		timeoutMs?: number
 	}
+	memoryStore?: {
+		backend?: "openmemory" | "mem0"
+		mem0?: {
+			userId?: string
+			collectionName?: string
+			vectorStoreProvider?: string
+			vectorStoreConfig?: Record<string, unknown>
+			vectorDbPath?: string
+			historyDbPath?: string
+			disableHistory?: boolean
+			infer?: boolean
+			embeddingModel?: string
+			embeddingBaseUrl?: string
+			embeddingApiKey?: string
+			embeddingDims?: number
+			llmModel?: string
+			llmBaseUrl?: string
+			llmApiKey?: string
+			duplicateThreshold?: number
+		}
+	}
 }
 
 function defaults(): Settings {

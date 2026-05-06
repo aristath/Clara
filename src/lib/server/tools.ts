@@ -864,7 +864,7 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "list_chat_memory_review_candidates",
-				description: "Return bounded, profile-local chat transcript windows that have not yet been reviewed for durable OpenMemory candidates. Intended for scheduled memory-maintenance pipelines.",
+				description: "Return bounded, profile-local chat transcript windows that have not yet been reviewed for durable memory candidates. Intended for scheduled memory-maintenance pipelines.",
 				parameters: {
 					type: "object",
 					properties: {

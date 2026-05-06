@@ -40,11 +40,16 @@
 		"@modelcontextprotocol/sdk": "^1.29.0",
 		"@mozilla/readability": "^0.6.0",
 		"@sveltejs/adapter-node": "^5.5.4",
-		"better-sqlite3": "^11.10.0",
+		"better-sqlite3": "^12.9.0",
 		"jsonrepair": "^3.14.0",
 		"marked": "^18.0.2",
+		"mem0ai": "^3.0.2",
 		"node-cron": "^4.2.1",
 		"openai": "^6.34.0",
 		"turndown": "^7.2.4"
+	},
+	"overrides": {
+		"@qdrant/js-client-rest": "1.17.0",
+		"axios": "^1.16.0"
 	}
 }

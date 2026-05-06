@@ -1,8 +1,8 @@
 ---
-name: "Deduplicate And Store OpenMemory Memory"
+name: "Deduplicate And Store Memory"
 type: "shell"
 timeout: 30
-description: "Run fast deterministic OpenMemory deduplication, reinforcing exact duplicates and storing anything not clearly duplicated."
+description: "Run fast deterministic memory deduplication, reinforcing exact duplicates and storing anything not clearly duplicated."
 ---
 ASSISTANT_MEMORY=$(cat <<'ASSISTANT_MEMORY_EOF'
 {{memory.output}}
@@ -18,7 +18,7 @@ if (!memory || !String(memory).trim()) {
 	throw new Error("memory input is required");
 }
 
-const response = await fetch(`${base}/api/openmemory/dedup-store`, {
+const response = await fetch(`${base}/api/memory/dedup-store`, {
 	method: "POST",
 	headers: { "content-type": "application/json" },
 	body: JSON.stringify({ memory }),

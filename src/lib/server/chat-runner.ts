@@ -14,7 +14,7 @@ import { expandPaths, expandSettings, WORKSPACE_DIR } from "./workspace"
 import { currentUserId, userDataDir } from "./user-context"
 import { messageParamText, toOpenAIMessage, type IncomingChatMessage } from "./chat-messages"
 import { appendRunEvent, createRunRecord, finishRunRecord } from "./run-history"
-import { buildOpenMemoryContext } from "./memory-context"
+import { buildMemoryContext } from "./memory-context"
 import { queueChatEmbeddingIndex } from "./chat-search"
 import { emitActivity } from "./activity"
 import { beginAgentWork } from "./agent-busy"
@@ -319,7 +319,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		const systemParts = [baseSystem]
 		if (agent?.systemPrompt) systemParts.push(agent.systemPrompt)
 
-		const memoryContext = await buildOpenMemoryContext(settings, cleanMessages)
+		const memoryContext = await buildMemoryContext(settings, cleanMessages)
 		if (memoryContext) systemParts.push(memoryContext)
 
 		// Chat-only identity: SOUL describes the agent, USER describes the user.

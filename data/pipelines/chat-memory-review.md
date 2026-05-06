@@ -70,7 +70,7 @@ concurrency: 1
 id: "dedup-store-memory"
 label: "Dedup Store Memory"
 parent: "store-memory-candidates"
-task: "dedup-store-openmemory-memory"
+task: "dedup-store-memory"
 input.memory: "{{item}}"
 ---
 
