@@ -17,17 +17,17 @@
 	interface MemoryStats {
 		totalMemories: number
 		recentMemories: number
-		sectorCounts: Record<string, number>
-		avgSalience: string
-		decayStats: {
+		sectorCounts?: Record<string, number>
+		avgSalience?: string
+		decayStats?: {
 			total: number
 			avgLambda: string
 			minSalience: string
 			maxSalience: string
 		}
-		source: "api" | "sqlite"
-		baseUrl: string
-		dbPath: string
+		source: string
+		baseUrl?: string
+		dbPath?: string
 		system?: { uptime?: { seconds: number; days: number; hours: number }; heapUsed?: number }
 		config?: Record<string, unknown>
 	}
@@ -53,8 +53,8 @@
 
 	interface ProjectionData {
 		items: ProjectionPoint[]
-		source: "sqlite"
-		method: "pca"
+		source: string
+		method: string
 		dimensions: number
 		generatedAt: number
 	}
@@ -81,7 +81,7 @@
 	let projection = $state<ProjectionData | null>(null)
 	let selected = $state<MemoryRecord | null>(null)
 	let total = $state(0)
-	let source = $state<"api" | "sqlite">("sqlite")
+	let source = $state("sqlite")
 	let query = $state("")
 	let sector = $state("")
 	let offset = $state(0)
@@ -493,7 +493,7 @@
 		<div>
 			<span class="label">Salience</span>
 			<strong>{stats?.avgSalience ?? "…"}</strong>
-			<small>{stats?.decayStats.minSalience ?? "?"} min · {stats?.decayStats.maxSalience ?? "?"} max</small>
+			<small>{stats?.decayStats?.minSalience ?? "?"} min · {stats?.decayStats?.maxSalience ?? "?"} max</small>
 		</div>
 		<div>
 			<span class="label">Backend</span>

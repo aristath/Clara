@@ -4,88 +4,77 @@ import { stat } from "node:fs/promises"
 import { env } from "$env/dynamic/private"
 import type { Settings } from "./settings"
 import { expandPath, expandSettings, WORKSPACE_DIR } from "./workspace"
-
-export interface OpenMemoryRecord {
-	id: string
-	content: string
-	primary_sector: string
-	tags: unknown
-	metadata: unknown
-	created_at: number | null
-	updated_at: number | null
-	last_seen_at: number | null
-	salience: number | null
-	decay_lambda: number | null
-	version: number | null
-	score?: number | null
-}
-
-export interface OpenMemoryStats {
-	totalMemories: number
-	recentMemories: number
-	sectorCounts: Record<string, number>
-	avgSalience: string
-	decayStats: {
-		total: number
-		avgLambda: string
-		minSalience: string
-		maxSalience: string
-	}
-	system?: {
-		memoryUsage?: number
-		heapUsed?: number
-		heapTotal?: number
-		uptime?: { seconds: number; days: number; hours: number }
-	}
-	config?: Record<string, unknown>
-	source: "api" | "sqlite"
-}
-
-export interface OpenMemoryProjectionPoint {
-	id: string
-	content: string
-	primary_sector: string
-	tags: unknown
-	created_at: number | null
-	updated_at: number | null
-	last_seen_at: number | null
-	salience: number | null
-	x: number
-	y: number
-	neighbors: Array<{ id: string; score: number }>
-}
-
-export interface OpenMemoryProjection {
-	items: OpenMemoryProjectionPoint[]
-	source: "sqlite"
-	method: "pca"
-	dimensions: number
-	generatedAt: number
-	cacheKey: string
-}
-
-export interface OpenMemoryStoreInput {
-	content: string
-	tags?: string[]
-	metadata?: Record<string, unknown>
-	userId?: string
-}
-
-export interface OpenMemoryStoreResult {
-	id: string
-	content?: string
-	primary_sector?: string
-	sectors?: string[]
-	user_id?: string | null
-}
+import type {
+	MemoryListOptions,
+	MemoryListResult,
+	MemoryProjection,
+	MemoryRecord,
+	MemorySearchOptions,
+	MemorySearchMatch,
+	MemoryStats,
+	MemoryStore,
+	MemoryStoreDiagnostics,
+	MemoryStoreInput,
+	MemoryStoreResult,
+} from "./memory-store"
 
 const DEFAULT_OPENMEMORY_URL = "http://127.0.0.1:8082"
 const PROJECTION_ITERATIONS = 36
 const PROJECTION_NEIGHBORS = 5
 
-let projectionCache: OpenMemoryProjection | null = null
+let projectionCache: MemoryProjection | null = null
 
-export function openMemoryBaseUrl(settings?: Settings): string {
+export class OpenMemoryStore implements MemoryStore {
+	readonly backend = "openmemory"
+
+	constructor(private readonly settings: Settings) {}
+
+	stats(): Promise<MemoryStats> {
+		return getMemoryStats(this.settings)
+	}
+
+	list(options: MemoryListOptions): Promise<MemoryListResult> {
+		return listMemoryRecords(this.settings, options)
+	}
+
+	search(query: string, options: MemorySearchOptions = {}): Promise<MemorySearchMatch[]> {
+		return queryMemoryRecords(this.settings, query, options)
+	}
+
+	searchSimilar(query: string, options: MemorySearchOptions = {}): Promise<MemorySearchMatch[]> {
+		return queryMemoryRecords(this.settings, query, options)
+	}
+
+	store(input: MemoryStoreInput): Promise<MemoryStoreResult> {
+		return storeMemoryRecord(this.settings, input)
+	}
+
+	get(id: string): Promise<MemoryRecord | null> {
+		return getMemoryRecord(this.settings, id)
+	}
+
+	reinforce(id: string, boost = 0.05): Promise<void> {
+		return reinforceMemoryRecord(this.settings, id, boost)
+	}
+
+	delete(id: string): Promise<void> {
+		return deleteMemoryRecord(this.settings, id)
+	}
+
+	projection(): MemoryProjection {
+		return getMemoryProjection(this.settings)
+	}
+
+	diagnostics(): MemoryStoreDiagnostics {
+		return {
+			backend: this.backend,
+			baseUrl: openMemoryBaseUrl(this.settings),
+			dbPath: openMemoryDbPath(this.settings),
+		}
+	}
+}
+
+function openMemoryBaseUrl(settings?: Settings): string {
 	if (settings) {
 		const expanded = expandSettings(settings)
 		const configured = expanded.mcpServers
@@ -98,7 +87,7 @@ export function openMemoryBaseUrl(settings?: Settings): string {
 	return (env.OPENMEMORY_URL || DEFAULT_OPENMEMORY_URL).replace(/\/$/, "")
 }
 
-export function openMemoryDbPath(settings: Settings): string {
+function openMemoryDbPath(settings: Settings): string {
 	const expanded = expandSettings(settings)
 	const configured = expanded.mcpServers
 		.find((server) => server.name.toLowerCase() === "openmemory")
@@ -116,7 +105,7 @@ function parseJsonField(value: unknown): unknown {
 	try { return JSON.parse(value) } catch { return value }
 }
 
-function toRecord(row: any): OpenMemoryRecord {
+function toRecord(row: any): MemoryRecord {
 	return {
 		id: String(row.id),
 		content: String(row.content ?? ""),
@@ -129,7 +118,16 @@ function toRecord(row: any): OpenMemoryRecord {
 		salience: row.salience ?? null,
 		decay_lambda: row.decay_lambda ?? null,
 		version: row.version ?? null,
-		score: row.score ?? null,
+	}
+}
+
+function toSearchMatch(row: any): MemorySearchMatch {
+	const record = toRecord(row)
+	const relevance = typeof row.score === "number" ? row.score : null
+	return {
+		...record,
+		relevance,
+		similarity: null,
 	}
 }
 
@@ -154,7 +152,7 @@ async function fetchJson(settings: Settings, path: string, init?: RequestInit, t
 	}
 }
 
-export async function getOpenMemoryStats(settings: Settings): Promise<OpenMemoryStats> {
+async function getMemoryStats(settings: Settings): Promise<MemoryStats> {
 	try {
 		const data = await fetchJson(settings, "/dashboard/stats")
 		return { ...data, source: "api" }
@@ -163,7 +161,7 @@ export async function getOpenMemoryStats(settings: Settings): Promise<OpenMemory
 	}
 }
 
-async function getSqliteStats(settings: Settings): Promise<OpenMemoryStats> {
+async function getSqliteStats(settings: Settings): Promise<MemoryStats> {
 	const dbPath = openMemoryDbPath(settings)
 	const db = openDb(settings)
 	try {
@@ -192,10 +190,10 @@ async function getSqliteStats(settings: Settings): Promise<OpenMemoryStats> {
 	}
 }
 
-export async function listOpenMemoryRecords(
+async function listMemoryRecords(
 	settings: Settings,
-	opts: { query?: string; sector?: string; limit?: number; offset?: number },
-): Promise<{ items: OpenMemoryRecord[]; total: number; source: "api" | "sqlite" }> {
+	opts: MemoryListOptions,
+): Promise<MemoryListResult> {
 	const limit = clampInt(opts.limit, 1, 100, 25)
 	const offset = Math.max(0, opts.offset ?? 0)
 	const query = opts.query?.trim() ?? ""
@@ -218,8 +216,8 @@ export async function listOpenMemoryRecords(
 		if (sector) params.set("sector", sector)
 		const data = await fetchJson(settings, `/memory/all?${params}`)
 		const items = Array.isArray(data.items) ? data.items.map(toRecord) : []
-		const stats = await getOpenMemoryStats(settings)
-		const total = sector ? stats.sectorCounts[sector] ?? items.length : stats.totalMemories
+		const stats = await getMemoryStats(settings)
+		const total = sector ? stats.sectorCounts?.[sector] ?? items.length : stats.totalMemories
 		return { items, total, source: "api" }
 	} catch {
 		/* fall back to local SQLite below */
@@ -228,11 +226,11 @@ export async function listOpenMemoryRecords(
 	return listSqliteRecords(settings, { sector, limit, offset })
 }
 
-export async function queryOpenMemoryRecords(
+async function queryMemoryRecords(
 	settings: Settings,
 	query: string,
-	opts: { limit?: number; timeoutMs?: number; sector?: string } = {},
-): Promise<OpenMemoryRecord[]> {
+	opts: MemorySearchOptions = {},
+): Promise<MemorySearchMatch[]> {
 	const text = query.trim()
 	if (!text) return []
 	const limit = clampInt(opts.limit, 1, 20, 5)
@@ -240,13 +238,13 @@ export async function queryOpenMemoryRecords(
 	if (opts.sector?.trim()) body.filters = { sector: opts.sector.trim() }
 	const data = await fetchJson(settings, "/memory/query", { method: "POST", body: JSON.stringify(body) }, opts.timeoutMs ?? 1800)
 	const matches = Array.isArray(data.matches) ? data.matches : []
-	return matches.map(toRecord)
+	return matches.map(toSearchMatch)
 }
 
-export async function storeOpenMemoryRecord(
+async function storeMemoryRecord(
 	settings: Settings,
-	input: OpenMemoryStoreInput,
-): Promise<OpenMemoryStoreResult> {
+	input: MemoryStoreInput,
+): Promise<MemoryStoreResult> {
 	const content = input.content.trim()
 	if (!content) throw new Error("OpenMemory content is required")
 	const body: Record<string, unknown> = { content }
@@ -270,7 +268,7 @@ export async function storeOpenMemoryRecord(
 function listSqliteRecords(
 	settings: Settings,
 	opts: { query?: string; sector?: string; limit: number; offset: number },
-): { items: OpenMemoryRecord[]; total: number; source: "sqlite" } {
+): { items: MemoryRecord[]; total: number; source: "sqlite" } {
 	const db = openDb(settings)
 	try {
 		const where: string[] = []
@@ -298,7 +296,7 @@ function listSqliteRecords(
 	}
 }
 
-export async function getOpenMemoryRecord(settings: Settings, id: string): Promise<OpenMemoryRecord | null> {
+async function getMemoryRecord(settings: Settings, id: string): Promise<MemoryRecord | null> {
 	try {
 		return toRecord(await fetchJson(settings, `/memory/${encodeURIComponent(id)}`))
 	} catch {
@@ -317,7 +315,7 @@ export async function getOpenMemoryRecord(settings: Settings, id: string): Promi
 	}
 }
 
-export async function reinforceOpenMemoryRecord(settings: Settings, id: string, boost = 0.05): Promise<void> {
+async function reinforceMemoryRecord(settings: Settings, id: string, boost = 0.05): Promise<void> {
 	try {
 		await fetchJson(settings, "/memory/reinforce", { method: "POST", body: JSON.stringify({ id, boost }) })
 		return
@@ -335,7 +333,7 @@ export async function reinforceOpenMemoryRecord(settings: Settings, id: string, 
 	}
 }
 
-export async function deleteOpenMemoryRecord(settings: Settings, id: string): Promise<void> {
+async function deleteMemoryRecord(settings: Settings, id: string): Promise<void> {
 	try {
 		await fetchJson(settings, `/memory/${encodeURIComponent(id)}`, { method: "DELETE" })
 		return
@@ -353,7 +351,7 @@ export async function deleteOpenMemoryRecord(settings: Settings, id: string): Pr
 	}
 }
 
-export function getOpenMemoryProjection(settings: Settings): OpenMemoryProjection {
+function getMemoryProjection(settings: Settings): MemoryProjection {
 	const db = openDb(settings)
 	try {
 		const stamp = db.prepare(`

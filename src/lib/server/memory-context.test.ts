@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { buildMemoryQuery, buildOpenMemoryContext, formatMemoryContext } from "./memory-context"
 import type { Settings } from "./settings"
-import type { OpenMemoryRecord } from "./openmemory"
+import type { MemorySearchMatch } from "./memory-store"
 
 const settings: Settings = {
 	llmBaseUrl: "http://localhost:8080/v1",
@@ -12,11 +12,12 @@ const settings: Settings = {
 	mcpServers: [],
 }
 
-function record(id: string, content: string, score: number | null): OpenMemoryRecord {
+function record(id: string, content: string, relevance: number | null): MemorySearchMatch {
 	return {
 		id,
 		content,
-		score,
+		relevance,
+		similarity: relevance,
 		primary_sector: "contextual",
 		tags: null,
 		metadata: null,
@@ -43,17 +44,17 @@ describe("OpenMemory chat context", () => {
 		expect(query).not.toContain("Coffee machines are often black")
 	})
 
-	it("formats only high-scoring curated memory records", () => {
+	it("formats only high-relevance curated memory records", () => {
 		const context = formatMemoryContext([
 			record("m1", "Ari dislikes yellow decor in the living room.", 0.72),
 			record("m2", "Ari once mentioned rain.", 0.12),
-			record("m3", "No score should not be injected.", null),
+			record("m3", "No relevance should not be injected.", null),
 		], 0.35)
 
 		expect(context).toContain("Relevant OpenMemory")
 		expect(context).toContain("yellow decor")
 		expect(context).not.toContain("rain")
-		expect(context).not.toContain("No score")
+		expect(context).not.toContain("No relevance")
 	})
 
 	it("skips lookup when memory context is disabled", async () => {

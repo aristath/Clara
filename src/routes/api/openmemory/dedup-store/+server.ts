@@ -1,5 +1,6 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { dedupStoreOpenMemoryRecord } from "$lib/server/openmemory-dedup"
+import { dedupStoreMemoryRecord } from "$lib/server/memory-dedup"
+import { createMemoryStore } from "$lib/server/memory-store-factory"
 import { loadSettings } from "$lib/server/settings"
 
 export async function POST({ request }: RequestEvent) {
@@ -14,6 +15,6 @@ export async function POST({ request }: RequestEvent) {
 	const userId = body.user_id ? String(body.user_id) : undefined
 	const limit = typeof body.limit === "number" ? body.limit : undefined
 	const boost = typeof body.boost === "number" ? body.boost : undefined
-	const result = await dedupStoreOpenMemoryRecord(settings, content, { tags, metadata, userId, limit, boost })
+	const result = await dedupStoreMemoryRecord(createMemoryStore(settings), content, { tags, metadata, userId, limit, boost })
 	return json(result)
 }
