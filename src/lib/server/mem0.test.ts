@@ -188,6 +188,115 @@ describe("Mem0MemoryStore", () => {
 		expect(client.end).toHaveBeenCalled()
 	})
 
+	it("projects pgvector memories for the visual map", async () => {
+		const memory = {
+			add: vi.fn(),
+			search: vi.fn(),
+			getAll: vi.fn(),
+			get: vi.fn(),
+			delete: vi.fn(),
+		}
+		const client = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn()
+				.mockResolvedValueOnce({
+					rows: [{
+						count: "3",
+						created: "2026-05-01T00:00:00.000Z",
+						updated: "",
+						min_dim: "3",
+						max_dim: "3",
+						vector_bytes: "21",
+						max_id: "mem-3",
+					}],
+				})
+				.mockResolvedValueOnce({
+					rows: [
+						{
+							id: "mem-1",
+							vector: "[1,0,0]",
+							payload: {
+								data: "Example Company backlog is a durable moat.",
+								primary_sector: "moat",
+								tags: ["example-company"],
+								user_id: "user-1",
+								hash: "internal",
+								createdAt: "2026-05-01T00:00:00.000Z",
+							},
+						},
+						{
+							id: "mem-2",
+							vector: "[0,1,0]",
+							payload: {
+								data: "Example Company production constraints shape deliveries.",
+								primary_sector: "operations",
+								user_id: "user-1",
+								createdAt: "2026-05-02T00:00:00.000Z",
+							},
+						},
+						{
+							id: "mem-3",
+							vector: "[0,0,1]",
+							payload: {
+								data: "Semiconductor cycles can affect industrial demand.",
+								primary_sector: "macro",
+								user_id: "user-1",
+								createdAt: "2026-05-03T00:00:00.000Z",
+							},
+						},
+					],
+				}),
+			end: vi.fn(async () => undefined),
+		}
+		const pgClientFactory = vi.fn(() => client)
+		const pgSettings: Settings = {
+			...settings,
+			memoryStore: {
+				backend: "mem0",
+				mem0: {
+					...settings.memoryStore?.mem0,
+					embeddingDims: 3,
+				},
+			},
+		}
+		const store = new Mem0MemoryStore(pgSettings, () => memory, pgClientFactory as ConstructorParameters<typeof Mem0MemoryStore>[2])
+
+		const projection = await store.projection()
+
+		expect(projection).toMatchObject({
+			source: "mem0",
+			method: "pca",
+			dimensions: 3,
+			cacheKey: "mem0:assistant_memories:user-1:3:2026-05-01T00:00:00.000Z::3:3:21:mem-3",
+		})
+		expect(projection.items).toHaveLength(3)
+		expect(projection.items[0]).toMatchObject({
+			id: "mem-1",
+			content: "Example Company backlog is a durable moat.",
+			primary_sector: "moat",
+			tags: ["example-company"],
+			created_at: Date.parse("2026-05-01T00:00:00.000Z"),
+		})
+		for (const item of projection.items) {
+			expect(Number.isFinite(item.x)).toBe(true)
+			expect(Number.isFinite(item.y)).toBe(true)
+			expect(item.x).toBeGreaterThanOrEqual(-1)
+			expect(item.x).toBeLessThanOrEqual(1)
+			expect(item.y).toBeGreaterThanOrEqual(-1)
+			expect(item.y).toBeLessThanOrEqual(1)
+			expect(item.neighbors.length).toBeGreaterThan(0)
+		}
+		const [stampSql, stampParams] = client.query.mock.calls[0] as unknown as [string, unknown[]]
+		const [rowsSql, rowsParams] = client.query.mock.calls[1] as unknown as [string, unknown[]]
+		expect(String(stampSql)).toContain('FROM "assistant_memories"')
+		expect(String(stampSql)).toContain("payload->>'user_id' = $1")
+		expect(stampParams).toEqual(["user-1"])
+		expect(String(rowsSql)).toContain("vector::text AS vector")
+		expect(String(rowsSql)).toContain("LIMIT $2")
+		expect(rowsParams).toEqual(["user-1", 2000])
+		expect(client.end).toHaveBeenCalled()
+	})
+
 	it("lists scoped memories through Mem0 getAll", async () => {
 		const memory = {
 			add: vi.fn(),
