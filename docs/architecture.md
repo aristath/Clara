@@ -48,6 +48,7 @@ The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy c
   scheduled_tasks
   scheduled_task_state
   work_queue
+  url_cache
 
 ~/.assistant/tasks/
   <task-id>.md
@@ -90,4 +91,5 @@ Pipeline run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. T
 - Put shared data shapes in `src/lib/types`.
 - Keep core task Markdown in `data/tasks` and core pipeline Markdown in `data/pipelines`.
 - Keep user-created tasks as Markdown in `~/.assistant/tasks` and user-created pipelines as Markdown in `~/.assistant/pipelines`.
+- Keep globally reusable URL content in `url_cache` through `src/lib/server/url-cache.ts` and the `read_url` tool; pipeline-specific URL fetching should call that shared path instead of embedding bespoke fetch scripts.
 - Avoid compatibility shims for removed APIs. Refactor callers to the current task/pipeline model.

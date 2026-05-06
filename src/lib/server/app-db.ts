@@ -247,6 +247,17 @@ function buildAppHandle(db: DatabaseType) {
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_task_status ON work_queue(task_id, status)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS url_cache (
+	    url           TEXT PRIMARY KEY,
+	    summary       TEXT NOT NULL DEFAULT '',
+	    content       TEXT NOT NULL DEFAULT '',
+	    created_at    INTEGER NOT NULL,
+	    last_accessed INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_created_at ON url_cache(created_at)`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_last_accessed ON url_cache(last_accessed)`)
 
 	const stmts = {
 		setAppSetting: db.prepare(`

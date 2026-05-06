@@ -25,6 +25,20 @@ describe('createAppDb', () => {
 		expect('upsertPipelineDefinition' in handle).toBe(false)
 	})
 
+	it('creates the global URL cache table', () => {
+		const handle = createAppDb(':memory:')
+
+		const columns = handle.db.prepare(`PRAGMA table_info(url_cache)`).all() as Array<{ name: string; type: string }>
+
+		expect(columns.map((column) => [column.name, column.type])).toEqual([
+			['url', 'TEXT'],
+			['summary', 'TEXT'],
+			['content', 'TEXT'],
+			['created_at', 'INTEGER'],
+			['last_accessed', 'INTEGER'],
+		])
+	})
+
 	it('upserts scheduled tasks and creates scheduler state', () => {
 		const handle = createAppDb(':memory:')
 
