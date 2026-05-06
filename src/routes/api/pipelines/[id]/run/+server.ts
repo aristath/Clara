@@ -7,6 +7,11 @@ import { startRunLog } from "$lib/server/run-log"
 import { createRunRecord } from "$lib/server/run-history"
 import { normalizeRunMode } from "$lib/run-mode"
 import { pumpRun } from "$lib/server/run-pump"
+import {
+	acquirePipelineRun,
+	PipelineAlreadyRunningError,
+	pipelineAlreadyRunningMessage,
+} from "$lib/server/pipeline-run-guard"
 
 const SSE_HEADERS = {
 	"Content-Type": "text/event-stream",
@@ -49,19 +54,40 @@ export async function POST({ params, request }: RequestEvent) {
 	const tasks = listTasks()
 	const encoder = new TextEncoder()
 	const historyId = crypto.randomUUID()
-	createRunRecord({ id: historyId, kind: "pipeline", title: pipeline.name, refId: id })
+	let releasePipelineRun: (() => void) | null = null
+	try {
+		releasePipelineRun = acquirePipelineRun(id, { source: "manual", runId: historyId, title: pipeline.name })
+	} catch (err) {
+		if (err instanceof PipelineAlreadyRunningError) error(409, pipelineAlreadyRunningMessage(err.active))
+		throw err
+	}
+	try {
+		createRunRecord({ id: historyId, kind: "pipeline", title: pipeline.name, refId: id })
+	} catch (err) {
+		releasePipelineRun()
+		throw err
+	}
 
-	const stream = new ReadableStream({
-		async start(controller) {
-			const entry = startRun(runKey)
-			const logger = startRunLog(runKey, pipeline.name)
-			const write = (line: string) => controller.enqueue(encoder.encode(line))
-			await pumpRun(runKey, pipeline, tasks, settings, entry, logger, write, runMode, historyId, inputs)
-			try { controller.close() } catch { /* already closed */ }
-		},
-	})
+	try {
+		const stream = new ReadableStream({
+			async start(controller) {
+				const entry = startRun(runKey)
+				const logger = startRunLog(runKey, pipeline.name)
+				const write = (line: string) => controller.enqueue(encoder.encode(line))
+				try {
+					await pumpRun(runKey, pipeline, tasks, settings, entry, logger, write, runMode, historyId, inputs)
+				} finally {
+					releasePipelineRun?.()
+					try { controller.close() } catch { /* already closed */ }
+				}
+			},
+		})
 
-	return new Response(stream, { headers: { ...SSE_HEADERS, "X-Pipeline-Run-Id": historyId } })
+		return new Response(stream, { headers: { ...SSE_HEADERS, "X-Pipeline-Run-Id": historyId } })
+	} catch (err) {
+		releasePipelineRun()
+		throw err
+	}
 }
 
 export function DELETE({ params }: RequestEvent) {
