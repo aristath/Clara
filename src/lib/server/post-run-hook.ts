@@ -1,7 +1,9 @@
 import { getPipeline, listTasks } from "./task-pipelines"
 import type { Settings } from "./settings"
-import { executePipeline } from "./pipeline-executor"
 import { startRunLog } from "./run-log"
+import { pumpRun } from "./run-pump"
+import { getAppHandle } from "./app-db"
+import { currentUserId } from "./user-context"
 import {
 	acquirePipelineRun,
 	PipelineAlreadyRunningError,
@@ -20,11 +22,12 @@ export async function fireHook(
 	try {
 		const hookPipeline = getPipeline(hookPipelineId)
 		if (!hookPipeline) return
+		const hookLogger = startRunLog(hookPipelineId, hookPipeline.name)
 		let releasePipelineRun: (() => void) | null = null
 		try {
 			releasePipelineRun = acquirePipelineRun(hookPipeline.id, {
 				source: "hook",
-				runId: triggerRunId,
+				runId: hookLogger.runId,
 				title: hookPipeline.name,
 			})
 		} catch (err) {
@@ -34,16 +37,29 @@ export async function fireHook(
 			}
 			throw err
 		}
-		const hookLogger = startRunLog(hookPipelineId, hookPipeline.name)
 		try {
-			for await (const _event of executePipeline(hookPipeline, listTasks(), settings, undefined, hookLogger, {
-				run_id: triggerRunId,
-			})) {
-				/* drain */
-			}
-			hookLogger.finish("done")
-		} catch {
-			hookLogger.finish("error")
+			getAppHandle().createTaskRun({
+				id: hookLogger.runId,
+				taskId: hookPipeline.id,
+				mode: "sub-task",
+				triggeringUserId: currentUserId(),
+				runAsUserId: currentUserId(),
+				title: `Post-run hook: ${hookPipeline.name}`,
+				inputs: { run_id: triggerRunId },
+			})
+			await pumpRun(
+				`hook:${hookPipeline.id}:${triggerRunId}`,
+				hookPipeline,
+				listTasks(),
+				settings,
+				{ abort: new AbortController() },
+				hookLogger,
+				() => {},
+				{
+					initialOutputs: { run_id: triggerRunId },
+					durableTaskRunId: hookLogger.runId,
+				},
+			)
 		} finally {
 			releasePipelineRun?.()
 		}
