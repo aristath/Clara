@@ -22,7 +22,10 @@ export interface StreamWithToolsOptions {
 	logFn?: StepLogFn
 	workspace?: string
 	runMode?: RunMode
+	maxToolRounds?: number
 }
+
+const DEFAULT_MAX_TOOL_ROUNDS = 40
 
 export async function* streamWithTools(
 	client: OpenAI,
@@ -43,6 +46,8 @@ export async function* streamWithTools(
 	]
 
 	const toolResultCache = new Map<string, string>()
+	const maxToolRounds = Math.max(1, Math.min(100, Math.floor(opts?.maxToolRounds ?? DEFAULT_MAX_TOOL_ROUNDS)))
+	let toolRounds = 0
 
 	while (true) {
 		const stream = await client.chat.completions.create({
@@ -85,6 +90,10 @@ export async function* streamWithTools(
 			opts?.logFn?.("llm_response", undefined, content)
 			yield { kind: "done", result: content }
 			return
+		}
+		toolRounds++
+		if (toolRounds > maxToolRounds) {
+			throw new Error(`LLM tool loop exceeded ${maxToolRounds} rounds without producing a final answer`)
 		}
 
 		messages.push({
