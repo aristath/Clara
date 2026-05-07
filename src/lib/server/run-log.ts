@@ -37,11 +37,11 @@ interface StepState {
 
 /**
  * Writes per-step log files under <LOG_DIR>/<runId>/<stepKey>/NNN.log where
- * `stepKey` mirrors the pipeline tree position (e.g. `research-securities[0]/
+ * `stepKey` mirrors the task tree position (e.g. `research-securities[0]/
  * find-articles`). The runDir and any step subdirs are created lazily on
  * first write.
  */
-export function startRunLog(pipelineId: string, pipelineName: string, runId: string = randomUUID()): RunLogger {
+export function startRunLog(taskId: string, taskName: string, runId: string = randomUUID()): RunLogger {
 	const runDir = join(LOG_DIR, runId)
 	const started = Date.now()
 
@@ -65,8 +65,8 @@ export function startRunLog(pipelineId: string, pipelineName: string, runId: str
 			JSON.stringify(
 				{
 					runId,
-					pipelineId,
-					pipelineName,
+					taskId,
+					taskName,
 					startedAt: new Date(started).toISOString(),
 					...extras,
 				},

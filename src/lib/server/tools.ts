@@ -200,11 +200,11 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "scratchpad_read",
-				description: "Read a UTF-8 file from this profile's scratchpad. Paths are relative to ~/.assistant/users/<user>/scratchpad; use pipelines/<pipeline-id>/... for pipeline artifacts.",
+				description: "Read a UTF-8 file from this profile's scratchpad. Paths are relative to ~/.assistant/users/<user>/scratchpad; use tasks/<task-id>/... for task artifacts.",
 				parameters: {
 					type: "object",
 					properties: {
-						path: { type: "string", description: "Relative scratchpad path, such as pipelines/my-pipeline/articles/pending.jsonl." },
+						path: { type: "string", description: "Relative scratchpad path, such as tasks/my-task/articles/pending.jsonl." },
 						max_bytes: { type: "number", description: "Maximum bytes to return. Defaults to 200000 and is capped at 5000000." },
 					},
 					required: ["path"],
@@ -546,7 +546,7 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "fetch_url",
-				description: "Low-level uncached one-off URL fetch that returns cleaned text. Prefer read_url for reusable workflows, chats, articles, summaries, or anything that should use the global URL cache.",
+				description: "Low-level uncached one-off URL fetch that returns cleaned text. Prefer read_url for tasks, chats, articles, summaries, or anything that should use the global URL cache.",
 				parameters: {
 					type: "object",
 					properties: {
@@ -911,7 +911,7 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "list_chat_memory_review_candidates",
-				description: "Return bounded, profile-local chat transcript windows that have not yet been reviewed for durable memory candidates. Intended for scheduled memory-maintenance pipelines.",
+				description: "Return bounded, profile-local chat transcript windows that have not yet been reviewed for durable memory candidates. Intended for scheduled memory-maintenance tasks.",
 				parameters: {
 					type: "object",
 					properties: {
@@ -1073,7 +1073,7 @@ export interface AgentRunOpts {
 	systemPrompt?: string
 }
 
-export interface PipelineEnqueueOpts {
+export interface TaskEnqueueOpts {
 	inputs?: Record<string, string>
 	title?: string
 	dedupeKey?: string
@@ -1083,55 +1083,55 @@ export interface PipelineEnqueueOpts {
 export interface ToolContext {
 	skills?: Skill[]
 	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
-	pipelineRunner?: (nameOrSlug: string, inputs?: Record<string, string>) => Promise<string>
-	pipelineEnqueuer?: (nameOrSlug: string, opts?: PipelineEnqueueOpts) => Promise<string>
+	taskRunner?: (nameOrSlug: string, inputs?: Record<string, string>) => Promise<string>
+	taskEnqueuer?: (nameOrSlug: string, opts?: TaskEnqueueOpts) => Promise<string>
 }
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
 	const result: OpenAI.Chat.ChatCompletionTool[] = tools.map((t) => t.definition)
 
-	if (ctx?.pipelineRunner) {
+	if (ctx?.taskRunner) {
 		result.push({
 			type: "function",
 			function: {
-				name: "run_pipeline",
-				description: "Run a named pipeline as a sub-task and return its final output. Use this to delegate structured multi-step work to a predefined pipeline.",
+				name: "run_task",
+				description: "Run a named task as a sub-task and return its final output. Use this to delegate structured multi-step work to a predefined task.",
 				parameters: {
 					type: "object",
 					properties: {
-						pipeline: {
+						task: {
 							type: "string",
-							description: "Name or slug of the pipeline to run.",
+							description: "Name or slug of the task to run.",
 						},
 						inputs: {
 							type: "object",
 							additionalProperties: { type: "string" },
-							description: "Optional key-value pairs to inject as inputs. The pipeline can reference them as {{key.output}}.",
+							description: "Optional key-value pairs to inject as inputs. The task can reference them as {{key.output}}.",
 						},
 					},
-					required: ["pipeline"],
+					required: ["task"],
 				},
 			},
 		})
 	}
 
-	if (ctx?.pipelineEnqueuer) {
+	if (ctx?.taskEnqueuer) {
 		result.push({
 			type: "function",
 			function: {
-				name: "enqueue_pipeline",
-				description: "Queue a pipeline to run later through the device-wide scheduler. Use this to fan out independent pipeline jobs without blocking the current pipeline.",
+				name: "enqueue_task",
+				description: "Queue a task to run later through the device-wide scheduler. Use this to fan out independent task jobs without blocking the current task.",
 				parameters: {
 					type: "object",
 					properties: {
-						pipeline: {
+						task: {
 							type: "string",
-							description: "Name or slug of the pipeline to queue.",
+							description: "Name or slug of the task to queue.",
 						},
 						inputs: {
 							type: "object",
 							additionalProperties: { type: "string" },
-							description: "Optional key-value inputs. The queued pipeline can reference them as {{key.output}}.",
+							description: "Optional key-value inputs. The queued task can reference them as {{key.output}}.",
 						},
 						title: {
 							type: "string",
@@ -1139,14 +1139,14 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 						},
 						dedupe_key: {
 							type: "string",
-							description: "Optional key used to avoid duplicate queued/claimed/running work, such as pipeline-id:EXAMPLE.US.",
+							description: "Optional key used to avoid duplicate queued/claimed/running work, such as task-id:EXAMPLE.US.",
 						},
 						priority: {
 							type: "number",
 							description: "Optional queue priority. Higher priority runs first.",
 						},
 					},
-					required: ["pipeline"],
+					required: ["task"],
 				},
 			},
 		})
@@ -1211,19 +1211,19 @@ export async function callBuiltinTool(
 	args: Record<string, unknown>,
 	ctx?: ToolContext
 ): Promise<string | null> {
-	if (name === "run_pipeline") {
-		if (!ctx?.pipelineRunner) return "run_pipeline is not available in this context."
-		const pipeline = String(args.pipeline ?? "")
+	if (name === "run_task") {
+		if (!ctx?.taskRunner) return "run_task is not available in this context."
+		const task = String(args.task ?? "")
 		const rawInputs = args.inputs
 		const inputs = (rawInputs && typeof rawInputs === "object" && !Array.isArray(rawInputs))
 			? Object.fromEntries(Object.entries(rawInputs as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
 			: undefined
-		return ctx.pipelineRunner(pipeline, inputs)
+		return ctx.taskRunner(task, inputs)
 	}
 
-	if (name === "enqueue_pipeline") {
-		if (!ctx?.pipelineEnqueuer) return "enqueue_pipeline is not available in this context."
-		const pipeline = String(args.pipeline ?? "")
+	if (name === "enqueue_task") {
+		if (!ctx?.taskEnqueuer) return "enqueue_task is not available in this context."
+		const task = String(args.task ?? "")
 		const rawInputs = args.inputs
 		const inputs = (rawInputs && typeof rawInputs === "object" && !Array.isArray(rawInputs))
 			? Object.fromEntries(Object.entries(rawInputs as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
@@ -1231,7 +1231,7 @@ export async function callBuiltinTool(
 		const title = args.title ? String(args.title) : undefined
 		const dedupeKey = args.dedupe_key ? String(args.dedupe_key) : undefined
 		const priority = typeof args.priority === "number" && Number.isFinite(args.priority) ? Math.floor(args.priority) : undefined
-		return ctx.pipelineEnqueuer(pipeline, { inputs, title, dedupeKey, priority })
+		return ctx.taskEnqueuer(task, { inputs, title, dedupeKey, priority })
 	}
 
 	if (name === "spawn_agent") {

@@ -31,7 +31,7 @@ The active user's file wins last. `mcpServers` arrays merge by `name`; other arr
   "defaultModel": "qwen",
   "contextSize": 0,
   "workspace": "~/.assistant",
-  "postRunHook": { "pipelineId": "post-run-retrospective" },
+  "postRunHook": { "taskId": "post-run-retrospective" },
   "memoryContext": {
     "enabled": true,
     "limit": 5,
@@ -65,10 +65,10 @@ The active user's file wins last. `mcpServers` arrays merge by `name`; other arr
 |---|---|
 | `llmBaseUrl` | OpenAI-compatible API base URL |
 | `llmApiKey` | API key |
-| `defaultModel` | Model used for chat and pipeline LLM calls |
+| `defaultModel` | Model used for chat and task LLM calls |
 | `contextSize` | Token threshold for chat compaction; `0` disables |
 | `workspace` | Base path for `@/` expansion |
-| `postRunHook.pipelineId` | Optional pipeline to run after scheduled pipeline completion |
+| `postRunHook.taskId` | Optional task to run after scheduled task completion |
 | `memoryContext` | Automatic curated memory context for chat |
 | `memoryStore.backend` | Active long-term memory backend: `openmemory` or `mem0` |
 | `memoryStore.mem0` | Mem0 OSS settings used when the backend is `mem0` |
@@ -117,9 +117,9 @@ Core definitions are repo files:
 ```text
 data/agents/
 data/skills/
-data/pipelines/
+data/tasks/
 ```
 
-User agents and skills use overlay files under `~/.assistant/users/<user-id>/agents` and `skills`. User pipelines are Markdown files in `~/.assistant/pipelines`.
+User agents and skills use overlay files under `~/.assistant/users/<user-id>/agents` and `skills`. User tasks are Markdown files in `~/.assistant/tasks`.
 
-Core pipeline definitions are read-only in the UI. Edit them in the repo so assistant-owned behavior remains version-controlled.
+Core task definitions are read-only in the UI. Edit them in the repo so assistant-owned behavior remains version-controlled.

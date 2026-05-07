@@ -1,5 +1,5 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { deletePipeline, getPipeline, getPipelineMarkdown, savePipelineMarkdown } from "$lib/server/task-pipelines"
+import { deleteTask, getTask, getTaskMarkdown, saveTaskMarkdown } from "$lib/server/tasks"
 import { ensureSchedulerStarted, syncScheduler } from "$lib/server/scheduler"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -19,23 +19,23 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
 
 export function GET({ params }: RequestEvent) {
 	const id = params.id!
-	const pipeline = getPipeline(id)
-	if (!pipeline) error(404, "Pipeline not found")
-	return json({ ...pipeline, markdown: getPipelineMarkdown(id) ?? "" })
+	const task = getTask(id)
+	if (!task) error(404, "Task not found")
+	return json({ ...task, markdown: getTaskMarkdown(id) ?? "" })
 }
 
 export async function PUT({ params, request }: RequestEvent) {
 	await ensureSchedulerStarted()
 	const id = params.id!
-	const existing = getPipeline(id)
-	if (!existing) error(404, "Pipeline not found")
+	const existing = getTask(id)
+	if (!existing) error(404, "Task not found")
 	const body = await readBody(request)
 	const markdown = typeof body.markdown === "string" ? body.markdown : ""
 	if (!markdown.trim()) error(400, "markdown must be a non-empty string")
 	try {
-		const saved = savePipelineMarkdown(id, markdown)
+		const saved = saveTaskMarkdown(id, markdown)
 		await syncScheduler()
-		return json({ ...saved, markdown: getPipelineMarkdown(id) ?? "" })
+		return json({ ...saved, markdown: getTaskMarkdown(id) ?? "" })
 	} catch (err: unknown) {
 		error(400, err instanceof Error ? err.message : String(err))
 	}
@@ -44,9 +44,9 @@ export async function PUT({ params, request }: RequestEvent) {
 export async function DELETE({ params }: RequestEvent) {
 	await ensureSchedulerStarted()
 	const id = params.id!
-	if (!getPipeline(id)) error(404, "Pipeline not found")
+	if (!getTask(id)) error(404, "Task not found")
 	try {
-		deletePipeline(id)
+		deleteTask(id)
 		await syncScheduler()
 	} catch (err: unknown) {
 		error(409, err instanceof Error ? err.message : String(err))

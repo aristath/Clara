@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkItem } from './app-db'
-import type { PipelineDefinition } from '$lib/types/task-pipeline'
+import type { TaskDefinition } from '$lib/types/task'
 
 const appHandle = vi.hoisted(() => ({
 	recoverInterruptedWorkItems: vi.fn(),
@@ -22,8 +22,8 @@ const appHandle = vi.hoisted(() => ({
 	recoverInterruptedTaskRuns: vi.fn(),
 }))
 const isAgentBusyMock = vi.hoisted(() => vi.fn())
-const getPipelineMock = vi.hoisted(() => vi.fn())
-const listPipelinesMock = vi.hoisted(() => vi.fn())
+const getTaskMock = vi.hoisted(() => vi.fn())
+const listTasksMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
 const pumpRunMock = vi.hoisted(() => vi.fn())
 const startRunLogMock = vi.hoisted(() => vi.fn())
@@ -32,9 +32,9 @@ vi.mock('./app-db', () => ({
 	getAppHandle: () => appHandle,
 }))
 
-vi.mock('./task-pipelines', () => ({
-	listPipelines: listPipelinesMock,
-	getPipeline: getPipelineMock,
+vi.mock('./tasks', () => ({
+	listTasks: listTasksMock,
+	getTask: getTaskMock,
 }))
 
 vi.mock('./run-pump', () => ({
@@ -57,7 +57,7 @@ vi.mock('./post-run-hook', () => ({
 	fireHook: vi.fn(),
 }))
 
-const pipeline: PipelineDefinition = {
+const task: TaskDefinition = {
 	id: 'daily-research',
 	name: 'Daily Research',
 	enabled: true,
@@ -68,8 +68,8 @@ const pipeline: PipelineDefinition = {
 function workItem(overrides: Partial<WorkItem> = {}): WorkItem {
 	return {
 		id: 'work-1',
-		scheduleId: 'pipeline:daily-research:queue',
-		pipelineId: 'daily-research',
+		scheduleId: 'task:daily-research:queue',
+		taskId: 'daily-research',
 		runAsUserId: 'user-1',
 		title: 'Queued research',
 		inputs: { symbol: 'EXAMPLE.US' },
@@ -114,11 +114,11 @@ function resetMocks() {
 	appHandle.getTaskRun.mockReturnValue(null)
 	appHandle.recoverInterruptedTaskRuns.mockReturnValue([])
 	isAgentBusyMock.mockReturnValue(false)
-	getPipelineMock.mockReturnValue(null)
-	listPipelinesMock.mockReturnValue([])
+	getTaskMock.mockReturnValue(null)
+	listTasksMock.mockReturnValue([])
 	loadSettingsMock.mockResolvedValue({ defaultModel: 'test-model' })
 	pumpRunMock.mockResolvedValue('done')
-	startRunLogMock.mockImplementation((_runKey, _pipelineName, runId = 'run') => ({
+	startRunLogMock.mockImplementation((_runKey, _taskName, runId = 'run') => ({
 		runId,
 		runDir: '/tmp/run',
 		log: vi.fn(),
@@ -142,7 +142,7 @@ beforeEach(() => {
 	resetMocks()
 })
 
-describe('pipeline scheduler', () => {
+describe('task scheduler', () => {
 	it('pumps queued work even when the agent is busy', async () => {
 		isAgentBusyMock.mockReturnValue(true)
 		const { ensureSchedulerStarted, readSchedulerRuntimeState } = await loadScheduler()
@@ -155,7 +155,7 @@ describe('pipeline scheduler', () => {
 			started: true,
 			pumping: false,
 			pumpingStartedAt: null,
-			runningPipelineIds: [],
+			runningTaskIds: [],
 		})
 	})
 
@@ -171,7 +171,7 @@ describe('pipeline scheduler', () => {
 
 	it('creates a durable queued task run for queued work items', async () => {
 		const item = workItem()
-		getPipelineMock.mockReturnValue(pipeline)
+		getTaskMock.mockReturnValue(task)
 		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
 		appHandle.markWorkItemRunning.mockReturnValue(item)
 		appHandle.getTaskRun.mockReturnValue({ id: 'work-1', error: null })
@@ -180,7 +180,7 @@ describe('pipeline scheduler', () => {
 		await ensureSchedulerStarted()
 		await settleScheduler()
 
-		expect(startRunLogMock).toHaveBeenCalledWith('pipeline:daily-research', 'Daily Research', 'work-1')
+		expect(startRunLogMock).toHaveBeenCalledWith('task:daily-research', 'Daily Research', 'work-1')
 		expect(appHandle.createTaskRun).toHaveBeenCalledWith(expect.objectContaining({
 			id: 'work-1',
 			taskId: 'daily-research',
@@ -191,8 +191,8 @@ describe('pipeline scheduler', () => {
 			workItemId: 'work-1',
 		}))
 		expect(pumpRunMock).toHaveBeenCalledWith(
-			'pipeline:daily-research',
-			pipeline,
+			'task:daily-research',
+			task,
 			expect.objectContaining({ defaultModel: 'test-model' }),
 			expect.objectContaining({ abort: expect.any(AbortController) }),
 			expect.objectContaining({ runId: 'work-1' }),
@@ -208,7 +208,7 @@ describe('pipeline scheduler', () => {
 
 	it('marks queued work as failed when the durable run fails', async () => {
 		const item = workItem({ id: 'work-2' })
-		getPipelineMock.mockReturnValue(pipeline)
+		getTaskMock.mockReturnValue(task)
 		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
 		appHandle.markWorkItemRunning.mockReturnValue(item)
 		appHandle.createTaskRun.mockReturnValue({ id: 'work-2' })
@@ -221,7 +221,7 @@ describe('pipeline scheduler', () => {
 
 		expect(appHandle.finishWorkItem).toHaveBeenCalledWith('work-2', 'error', 'Step failed')
 		expect(appHandle.updateScheduledTaskState).toHaveBeenCalledWith(
-			'pipeline:daily-research:queue',
+			'task:daily-research:queue',
 			expect.objectContaining({
 				lastError: 'Step failed',
 				consecutiveFailures: 1,

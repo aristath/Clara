@@ -1,5 +1,5 @@
 import { error, type RequestEvent } from "@sveltejs/kit"
-import { getPipeline, lintPipeline } from "$lib/server/task-pipelines"
+import { getTask, lintTask } from "$lib/server/tasks"
 import { loadSettings } from "$lib/server/settings"
 import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
@@ -10,10 +10,10 @@ import { pumpRun } from "$lib/server/run-pump"
 import { getAppHandle } from "$lib/server/app-db"
 import { DEFAULT_USER_ID } from "$lib/server/user-context"
 import {
-	acquirePipelineRun,
-	PipelineAlreadyRunningError,
-	pipelineAlreadyRunningMessage,
-} from "$lib/server/pipeline-run-guard"
+	acquireTaskRun,
+	TaskAlreadyRunningError,
+	taskAlreadyRunningMessage,
+} from "$lib/server/task-run-guard"
 
 const SSE_HEADERS = {
 	"Content-Type": "text/event-stream",
@@ -21,8 +21,8 @@ const SSE_HEADERS = {
 	"X-Accel-Buffering": "no",
 }
 
-function pipelineRunKey(id: string): string {
-	return `pipeline:${id}`
+function taskRunKey(id: string): string {
+	return `task:${id}`
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -37,45 +37,45 @@ function parseInputs(value: unknown): Record<string, string> | undefined {
 export async function POST({ params, request, locals }: RequestEvent) {
 	await ensureSchedulerStarted()
 	const id = params.id!
-	const [pipeline, settings] = await Promise.all([Promise.resolve(getPipeline(id)), loadSettings()])
-	if (!pipeline) error(404, "Pipeline not found")
+	const [task, settings] = await Promise.all([Promise.resolve(getTask(id)), loadSettings()])
+	if (!task) error(404, "Task not found")
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
 
-	const lint = lintPipeline(id)
-	if (!lint) error(404, "Pipeline not found")
+	const lint = lintTask(id)
+	if (!lint) error(404, "Task not found")
 	if (!lint.ok) error(400, lint.errors.join("; "))
 
 	let body: { mode?: unknown; inputs?: unknown } = {}
 	try { body = await request.json() } catch {}
 	const runMode = normalizeRunMode(body.mode)
 	const inputs = parseInputs(body.inputs)
-	const runKey = pipelineRunKey(id)
+	const runKey = taskRunKey(id)
 	const existing = getRun(runKey)
 	if (existing?.status === "running") error(409, "Already running")
 
 	const encoder = new TextEncoder()
 	const historyId = crypto.randomUUID()
 	const runAsUserId = typeof locals?.userId === "string" && locals.userId ? locals.userId : DEFAULT_USER_ID
-	let releasePipelineRun: (() => void) | null = null
+	let releaseTaskRun: (() => void) | null = null
 	try {
-		releasePipelineRun = acquirePipelineRun(id, { source: "manual", runId: historyId, title: pipeline.name })
+		releaseTaskRun = acquireTaskRun(id, { source: "manual", runId: historyId, title: task.name })
 	} catch (err) {
-		if (err instanceof PipelineAlreadyRunningError) error(409, pipelineAlreadyRunningMessage(err.active))
+		if (err instanceof TaskAlreadyRunningError) error(409, taskAlreadyRunningMessage(err.active))
 		throw err
 	}
 	try {
-		createRunRecord({ id: historyId, kind: "pipeline", title: pipeline.name, refId: id })
+		createRunRecord({ id: historyId, kind: "task", title: task.name, refId: id })
 		getAppHandle().createTaskRun({
 			id: historyId,
 			taskId: id,
 			mode: "manual",
 			triggeringUserId: runAsUserId,
 			runAsUserId,
-			title: pipeline.name,
+			title: task.name,
 			inputs,
 		})
 	} catch (err) {
-		releasePipelineRun()
+		releaseTaskRun()
 		throw err
 	}
 
@@ -83,10 +83,10 @@ export async function POST({ params, request, locals }: RequestEvent) {
 		const stream = new ReadableStream({
 			async start(controller) {
 				const entry = startRun(runKey)
-				const logger = startRunLog(runKey, pipeline.name, historyId)
+				const logger = startRunLog(runKey, task.name, historyId)
 				const write = (line: string) => controller.enqueue(encoder.encode(line))
 				try {
-					await pumpRun(runKey, pipeline, settings, entry, logger, write, {
+					await pumpRun(runKey, task, settings, entry, logger, write, {
 						runMode,
 						historyId,
 						initialOutputs: inputs,
@@ -94,21 +94,21 @@ export async function POST({ params, request, locals }: RequestEvent) {
 						onFinished: wakeScheduler,
 					})
 				} finally {
-					releasePipelineRun?.()
+					releaseTaskRun?.()
 					try { controller.close() } catch { /* already closed */ }
 				}
 			},
 		})
 
-		return new Response(stream, { headers: { ...SSE_HEADERS, "X-Pipeline-Run-Id": historyId } })
+		return new Response(stream, { headers: { ...SSE_HEADERS, "X-Task-Run-Id": historyId } })
 	} catch (err) {
-		releasePipelineRun()
+		releaseTaskRun()
 		throw err
 	}
 }
 
 export function DELETE({ params }: RequestEvent) {
-	const runKey = pipelineRunKey(params.id!)
+	const runKey = taskRunKey(params.id!)
 	const entry = getRun(runKey)
 	if (!entry || entry.status !== "running") return new Response(null, { status: 404 })
 	abortRun(runKey)
@@ -118,7 +118,7 @@ export function DELETE({ params }: RequestEvent) {
 }
 
 export function GET({ params }: RequestEvent) {
-	const runKey = pipelineRunKey(params.id!)
+	const runKey = taskRunKey(params.id!)
 	const entry = getRun(runKey)
 	if (!entry) return new Response(null, { status: 204 })
 

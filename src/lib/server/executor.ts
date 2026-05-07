@@ -2,7 +2,7 @@ import type { Settings } from "./settings"
 import { createLLMClient } from "./llm"
 import { toOpenAITools, callMCPTool, type MCPClientHandle } from "./mcp"
 import { getOrCreatePool } from "./mcp-pool"
-import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts, type PipelineEnqueueOpts } from "./tools"
+import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts, type TaskEnqueueOpts } from "./tools"
 import { isToolCacheable } from "./executor-tool-cache"
 import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
 import { runShell } from "./shell"
@@ -73,12 +73,12 @@ export interface ExecutionTarget {
 	steps: ExecutionStep[]
 }
 
-export interface PipelineExecutionResolver {
-	resolvePipeline(nameOrSlug: string): Promise<ExecutionTarget | null>
-	enqueuePipeline(nameOrSlug: string, opts?: PipelineEnqueueOpts): Promise<{
+export interface TaskExecutionResolver {
+	resolveTask(nameOrSlug: string): Promise<ExecutionTarget | null>
+	enqueueTask(nameOrSlug: string, opts?: TaskEnqueueOpts): Promise<{
 		id: string
 		status: string
-		pipelineId: string
+		taskId: string
 		scheduleId: string
 		title: string | null
 		dedupeKey: string | null
@@ -459,7 +459,7 @@ async function* executeSteps(
 	logger?: RunLogger,
 	workspace: string = WORKSPACE_DIR,
 	runMode: RunMode = "balanced",
-	resolver?: PipelineExecutionResolver,
+	resolver?: TaskExecutionResolver,
 	agentWorkOwned = false,
 ): AsyncGenerator<ExecutionEvent, string> {
 	let lastOutput = ""
@@ -467,7 +467,7 @@ async function* executeSteps(
 	let agentWorkDepth = 0
 
 	// Function declarations are hoisted within the scope so subagents and
-	// pipeline calls can reference each other freely.
+	// task calls can reference each other freely.
 
 	async function agentRunner(prompt: string, opts?: AgentRunOpts): Promise<string> {
 		let systemPrompt = opts?.systemPrompt
@@ -478,7 +478,7 @@ async function* executeSteps(
 			systemPrompt = resolved.systemPrompt
 			temperature = resolved.temperature
 		}
-		const subCtx: ToolContext = { agentRunner, pipelineRunner, pipelineEnqueuer }
+		const subCtx: ToolContext = { agentRunner, taskRunner, taskEnqueuer }
 		const runnerSignal = activeSignal ?? signal
 		let result = ""
 		const toolsSeen: string[] = []
@@ -500,14 +500,14 @@ async function* executeSteps(
 		return result
 	}
 
-	async function pipelineRunner(nameOrSlug: string, inputs?: Record<string, string>): Promise<string> {
-		const subPipeline = await resolver?.resolvePipeline(nameOrSlug)
-		if (!subPipeline) throw new Error(`Pipeline "${nameOrSlug}" not found`)
+	async function taskRunner(nameOrSlug: string, inputs?: Record<string, string>): Promise<string> {
+		const subTask = await resolver?.resolveTask(nameOrSlug)
+		if (!subTask) throw new Error(`Task "${nameOrSlug}" not found`)
 		const subOutputs = new Map<string, string>(Object.entries(inputs ?? {}))
 		const errors: string[] = []
 		const runnerSignal = activeSignal ?? signal
 		const gen = executeSteps(
-			subPipeline.steps,
+			subTask.steps,
 			subOutputs,
 			[],
 			client,
@@ -526,17 +526,17 @@ async function* executeSteps(
 			if (r.value.type === "node:error") errors.push(`[${r.value.label}] ${r.value.error}`)
 			r = await gen.next()
 		}
-		if (errors.length > 0) throw new Error(`Sub-pipeline "${nameOrSlug}" failed:\n${errors.join("\n")}`)
+		if (errors.length > 0) throw new Error(`Sub-task "${nameOrSlug}" failed:\n${errors.join("\n")}`)
 		return r.value
 	}
 
-	async function pipelineEnqueuer(nameOrSlug: string, opts?: PipelineEnqueueOpts): Promise<string> {
-		if (!resolver) throw new Error("Pipeline enqueue is not available in this context")
-		const item = await resolver.enqueuePipeline(nameOrSlug, opts)
+	async function taskEnqueuer(nameOrSlug: string, opts?: TaskEnqueueOpts): Promise<string> {
+		if (!resolver) throw new Error("Task enqueue is not available in this context")
+		const item = await resolver.enqueueTask(nameOrSlug, opts)
 		return JSON.stringify({
 			id: item.id,
 			status: item.status,
-			pipelineId: item.pipelineId,
+			taskId: item.taskId,
 			scheduleId: item.scheduleId,
 			title: item.title,
 			dedupeKey: item.dedupeKey,
@@ -561,7 +561,7 @@ async function* executeSteps(
 
 		const acquireAgentWork = async () => {
 			if (agentWorkOwned || agentWorkDepth > 0) return () => {}
-			const release = await stepControl.suspend(beginAgentWorkWhenIdle("pipeline", agentWorkId(step, loopPath), { signal: stepSignal }))
+			const release = await stepControl.suspend(beginAgentWorkWhenIdle("task", agentWorkId(step, loopPath), { signal: stepSignal }))
 			agentWorkDepth++
 			let released = false
 			return () => {
@@ -592,7 +592,7 @@ async function* executeSteps(
 
 		try {
 			if (step.type === "prompt") {
-				const toolCtx: ToolContext = { agentRunner, pipelineRunner, pipelineEnqueuer }
+				const toolCtx: ToolContext = { agentRunner, taskRunner, taskEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
 				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx, logFn: stepLogFn, workspace, runMode }))
 				let r = await stepControl.wait(gen.next())
@@ -610,7 +610,7 @@ async function* executeSteps(
 				const prompt = lastOutput
 					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 					: `Answer with a single word, yes or no: ${q}`
-				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, pipelineRunner, pipelineEnqueuer }, logFn: stepLogFn, workspace, runMode }))
+				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, taskRunner, taskEnqueuer }, logFn: stepLogFn, workspace, runMode }))
 				let r = await stepControl.wait(gen.next())
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				const branch = parseYesNoAnswer(r.value)
@@ -650,7 +650,7 @@ async function* executeSteps(
 			} else if (step.type === "magi") {
 				const agent = await stepControl.wait(resolveAgent("magi"))
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
-				const toolCtx: ToolContext = { agentRunner, pipelineRunner, pipelineEnqueuer }
+				const toolCtx: ToolContext = { agentRunner, taskRunner, taskEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
 				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, {
 					systemPrompt: agent.systemPrompt || undefined,
@@ -795,7 +795,7 @@ export async function* executeExecutionTarget(
 	logger?: RunLogger,
 	initialOutputs?: Record<string, string>,
 	runMode: RunMode = "balanced",
-	resolver?: PipelineExecutionResolver,
+	resolver?: TaskExecutionResolver,
 ): AsyncGenerator<ExecutionEvent> {
 	const resolved = expandSettings(settings)
 	const client = createLLMClient(resolved.llmBaseUrl, resolved.llmApiKey)

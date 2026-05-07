@@ -116,13 +116,13 @@ describe('run-log per-step subdirs', () => {
 
 	it('writes meta.json on first step log and updates it on finish', async () => {
 		const { startRunLog } = await freshRunLog();
-		const logger = startRunLog('pipeline', 'My Pipeline');
+		const logger = startRunLog('task', 'My Task');
 		logger.log({ eventType: 'step_start', stepId: 'a' });
 		await logger.flush();
 		const metaPath = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'meta.json');
 		const before = JSON.parse(readFileSync(metaPath, 'utf-8'));
-		expect(before.pipelineId).toBe('pipeline');
-		expect(before.pipelineName).toBe('My Pipeline');
+		expect(before.taskId).toBe('task');
+		expect(before.taskName).toBe('My Task');
 		expect(before.runId).toBe(logger.runId);
 		expect(before.status).toBeUndefined();
 		await logger.finish('done');

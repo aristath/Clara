@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { pipelineToExecutionTarget } from './pipeline-executor'
-import type { PipelineDefinition } from '$lib/types/task-pipeline'
+import { taskToExecutionTarget } from './task-executor'
+import type { TaskDefinition } from '$lib/types/task'
 
-function pipeline(overrides: Partial<PipelineDefinition> = {}): PipelineDefinition {
+function task(overrides: Partial<TaskDefinition> = {}): TaskDefinition {
 	return {
 		id: 'demo',
 		name: 'Demo',
@@ -13,9 +13,9 @@ function pipeline(overrides: Partial<PipelineDefinition> = {}): PipelineDefiniti
 	}
 }
 
-describe('pipelineToExecutionTarget', () => {
+describe('taskToExecutionTarget', () => {
 	it('executes inline prompt and shell steps directly', () => {
-		const target = pipelineToExecutionTarget(pipeline({
+		const target = taskToExecutionTarget(task({
 			steps: [
 				{ id: 'pick', type: 'prompt', label: 'Pick', config: { prompt: 'Pick one.', outputType: 'json' } },
 				{ id: 'fetch', type: 'shell', timeout: 45, config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
@@ -40,7 +40,7 @@ describe('pipelineToExecutionTarget', () => {
 	})
 
 	it('orders sibling steps by local dependencies', () => {
-		const target = pipelineToExecutionTarget(pipeline({
+		const target = taskToExecutionTarget(task({
 			steps: [
 				{ id: 'second', type: 'prompt', dependsOn: ['first'], config: { prompt: 'second' } },
 				{ id: 'first', type: 'prompt', config: { prompt: 'first' } },
@@ -51,7 +51,7 @@ describe('pipelineToExecutionTarget', () => {
 	})
 
 	it('preserves control-flow blocks around inline steps', () => {
-		const target = pipelineToExecutionTarget(pipeline({
+		const target = taskToExecutionTarget(task({
 			steps: [
 				{ id: 'collect', type: 'prompt', config: { prompt: 'Collect items.', outputType: 'json' } },
 				{

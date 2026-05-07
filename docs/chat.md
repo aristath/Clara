@@ -227,7 +227,7 @@ The backfill script embeds both active and archived sessions. It truncates each 
 
 Chat messages can also be reviewed later for durable memory candidates. The review cursor is stored in `chat_memory_reviews`, per profile and per session, so each processed window is only reviewed once.
 
-The `chat-memory-review` pipeline is scheduled for every three hours but ships disabled by default. When enabled, it:
+The `chat-memory-review` task is scheduled for every three hours but ships disabled by default. When enabled, it:
 
 1. Calls `list_chat_memory_review_candidates` for a small batch of old chat windows.
 2. Extracts self-contained durable memory candidates from each window.

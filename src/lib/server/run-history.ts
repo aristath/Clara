@@ -1,6 +1,6 @@
 import { stmts } from "./db"
 
-export type DurableRunKind = "chat" | "pipeline"
+export type DurableRunKind = "chat" | "task"
 export type DurableRunStatus = "running" | "done" | "error" | "cancelled" | "interrupted"
 
 export interface DurableRunRecord {

@@ -3,17 +3,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-	deletePipelineMarkdownFile,
-	pipelineMarkdownToDefinition,
-	readPipelineMarkdownFile,
-	writePipelineMarkdownFile,
-	writePipelineMarkdownSource,
-} from './pipeline-markdown'
+	deleteTaskMarkdownFile,
+	taskMarkdownToDefinition,
+	readTaskMarkdownFile,
+	writeTaskMarkdownFile,
+	writeTaskMarkdownSource,
+} from './task-markdown'
 
 const tempDirs: string[] = []
 
 function tempDir() {
-	const dir = mkdtempSync(join(tmpdir(), 'assistant-pipeline-markdown-'))
+	const dir = mkdtempSync(join(tmpdir(), 'assistant-task-markdown-'))
 	tempDirs.push(dir)
 	return dir
 }
@@ -24,11 +24,11 @@ afterEach(() => {
 	}
 })
 
-describe('pipeline Markdown files', () => {
-	it('round-trips pipeline definitions through the file writer', () => {
+describe('task Markdown files', () => {
+	it('round-trips task definitions through the file writer', () => {
 		const dir = tempDir()
 
-		writePipelineMarkdownFile(dir, {
+		writeTaskMarkdownFile(dir, {
 			id: 'daily-research',
 			name: 'Daily Research',
 			description: 'Research once per day.',
@@ -39,7 +39,7 @@ describe('pipeline Markdown files', () => {
 		})
 
 		expect(readdirSync(dir).filter((name) => name.includes('.tmp'))).toEqual([])
-		expect(readPipelineMarkdownFile(join(dir, 'daily-research.md'))).toEqual({
+		expect(readTaskMarkdownFile(join(dir, 'daily-research.md'))).toEqual({
 			id: 'daily-research',
 			name: 'Daily Research',
 			description: 'Research once per day.',
@@ -51,7 +51,7 @@ describe('pipeline Markdown files', () => {
 	})
 
 	it('parses nested control flow from explicit parent links', () => {
-		const pipeline = pipelineMarkdownToDefinition(`---
+		const task = taskMarkdownToDefinition(`---
 name: "Memory Review"
 enabled: false
 schedule: null
@@ -92,7 +92,7 @@ echo '{{item}}'
 \`\`\`
 `, join(tempDir(), 'memory-review.md'))
 
-		expect(pipeline.steps).toMatchObject([
+		expect(task.steps).toMatchObject([
 			{ id: 'collect', type: 'prompt', config: { prompt: 'Collect windows.', outputType: 'json' } },
 			{
 				type: 'loop',
@@ -111,7 +111,7 @@ echo '{{item}}'
 	})
 
 	it('parses inline prompt and shell steps', () => {
-		const pipeline = pipelineMarkdownToDefinition(`---
+		const task = taskMarkdownToDefinition(`---
 name: "Inline"
 enabled: false
 schedule: null
@@ -141,7 +141,7 @@ node scripts/fetch.mjs
 \`\`\`
 `, join(tempDir(), 'inline.md'))
 
-		expect(pipeline.steps).toMatchObject([
+		expect(task.steps).toMatchObject([
 			{
 				id: 'pick-result',
 				type: 'prompt',
@@ -156,8 +156,8 @@ node scripts/fetch.mjs
 		])
 	})
 
-	it('does not treat fenced step delimiters as pipeline steps', () => {
-		const pipeline = pipelineMarkdownToDefinition(`---
+	it('does not treat fenced step delimiters as task steps', () => {
+		const task = taskMarkdownToDefinition(`---
 name: "Fenced"
 enabled: false
 schedule: null
@@ -175,8 +175,8 @@ echo done
 \`\`\`
 `, join(tempDir(), 'fenced.md'))
 
-		expect(pipeline.steps).toHaveLength(1)
-		expect(pipeline.steps[0]).toMatchObject({
+		expect(task.steps).toHaveLength(1)
+		expect(task.steps[0]).toMatchObject({
 			id: 'fetch',
 			type: 'shell',
 			config: { command: 'echo start\n--- step\necho done' },
@@ -184,7 +184,7 @@ echo done
 	})
 
 	it('rejects unclosed fenced blocks before they swallow following steps', () => {
-		expect(() => pipelineMarkdownToDefinition(`---
+		expect(() => taskMarkdownToDefinition(`---
 name: "Broken Fence"
 enabled: false
 schedule: null
@@ -210,7 +210,7 @@ echo second
 	})
 
 	it('rejects legacy task reference steps', () => {
-		expect(() => pipelineMarkdownToDefinition(`---
+		expect(() => taskMarkdownToDefinition(`---
 name: "Legacy Task Ref"
 enabled: false
 schedule: null
@@ -224,7 +224,7 @@ task: "run-command"
 	})
 
 	it('rejects explicit legacy task step types', () => {
-		expect(() => pipelineMarkdownToDefinition(`---
+		expect(() => taskMarkdownToDefinition(`---
 name: "Legacy Task Ref"
 enabled: false
 schedule: null
@@ -239,7 +239,7 @@ task: "run-command"
 	})
 
 	it('rejects unknown loop parse modes', () => {
-		expect(() => pipelineMarkdownToDefinition(`---
+		expect(() => taskMarkdownToDefinition(`---
 name: "Bad Loop"
 enabled: false
 schedule: null
@@ -262,7 +262,7 @@ parseAs: "json"
 	})
 
 	it('rejects unknown step metadata instead of swallowing prompt prose', () => {
-		expect(() => pipelineMarkdownToDefinition(`---
+		expect(() => taskMarkdownToDefinition(`---
 name: "Bad"
 enabled: false
 schedule: null
@@ -289,13 +289,13 @@ schedule: null
 ---
 `, 'utf8')
 
-		expect(() => readPipelineMarkdownFile(file)).toThrow(/must match filename/)
+		expect(() => readTaskMarkdownFile(file)).toThrow(/must match filename/)
 	})
 
 	it('rejects invalid ids before constructing file paths', () => {
 		const dir = tempDir()
 
-		expect(() => deletePipelineMarkdownFile(dir, '../outside')).toThrow(/Invalid pipeline id/)
+		expect(() => deleteTaskMarkdownFile(dir, '../outside')).toThrow(/Invalid task id/)
 	})
 
 	it('preserves edited source when saving from Markdown', () => {
@@ -318,9 +318,9 @@ echo run
 \`\`\`
 `
 
-		writePipelineMarkdownSource(dir, 'edited', source)
+		writeTaskMarkdownSource(dir, 'edited', source)
 
-		expect(readPipelineMarkdownFile(join(dir, 'edited.md'))).toMatchObject({ id: 'edited', name: 'Edited' })
+		expect(readTaskMarkdownFile(join(dir, 'edited.md'))).toMatchObject({ id: 'edited', name: 'Edited' })
 		expect(readFileSync(join(dir, 'edited.md'), 'utf8')).toBe(source)
 	})
 })

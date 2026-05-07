@@ -1,7 +1,7 @@
 <script lang="ts">
 	interface RunRecord {
 		id: string
-		kind: "chat" | "pipeline"
+		kind: "chat" | "task"
 		title: string
 		refId: string | null
 		status: "running" | "done" | "error" | "cancelled" | "interrupted"
@@ -61,7 +61,7 @@
 		const url = selected.kind === "chat"
 			? `/api/chat?runId=${encodeURIComponent(selected.id)}`
 			: selected.refId
-				? `/api/pipelines/${encodeURIComponent(selected.refId)}/run`
+				? `/api/tasks/${encodeURIComponent(selected.refId)}/run`
 				: null
 		if (!url) return
 		const res = await fetch(url, { method: "DELETE" })
@@ -73,9 +73,9 @@
 	}
 
 	async function retrySelected() {
-		if (!selected || selected.kind !== "pipeline" || !selected.refId) return
+		if (!selected || selected.kind !== "task" || !selected.refId) return
 		actionError = ""
-		const res = await fetch(`/api/pipelines/${encodeURIComponent(selected.refId)}/run`, {
+		const res = await fetch(`/api/tasks/${encodeURIComponent(selected.refId)}/run`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({ mode: "balanced" }),
@@ -84,11 +84,11 @@
 			actionError = await res.text()
 			return
 		}
-		void drainPipelineRun(res)
+		void drainTaskRun(res)
 		await refresh(false)
 	}
 
-	async function drainPipelineRun(res: Response) {
+	async function drainTaskRun(res: Response) {
 		if (!res.body) return
 		const reader = res.body.getReader()
 		try {
@@ -148,7 +148,7 @@
 				<div class="detail-actions">
 					{#if selected.status === "running"}
 						<button onclick={stopSelected}>stop</button>
-					{:else if selected.kind === "pipeline" && selected.refId}
+					{:else if selected.kind === "task" && selected.refId}
 						<button onclick={retrySelected}>retry</button>
 					{/if}
 					<button onclick={() => loadEvents(selected.id, false)}>reload events</button>

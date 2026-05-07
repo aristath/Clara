@@ -17,8 +17,8 @@ describe('substitute — step output references', () => {
 	});
 
 	it('expands {{id.json}} as a JSON string literal', () => {
-		const out = new Map([['query', 'Example Company "moat" $pipeline']]);
-		expect(substitute('q = {{query.json}}', out)).toBe('q = "Example Company \\"moat\\" $pipeline"');
+		const out = new Map([['query', 'Example Company "moat" $task']]);
+		expect(substitute('q = {{query.json}}', out)).toBe('q = "Example Company \\"moat\\" $task"');
 	});
 
 	it('expands JSON fields from step output', () => {

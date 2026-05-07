@@ -36,8 +36,8 @@ transient stream, or implicit convention.
 
 ## Non-Goals
 
-- Do not preserve old workflow/task APIs for backwards compatibility after their
-  data has been migrated.
+- Do not preserve old workflow, pipeline, or reusable-step-task APIs for
+  backwards compatibility after their data has been migrated.
 - Do not add more storage locations for an existing concept unless ownership is
   explicitly changed.
 - Do not make the LLM responsible for deterministic data plumbing.
@@ -79,7 +79,7 @@ views, or logs.
 | User identity | `~/.assistant/users/<user-id>/identity/` | Human-editable profile/context prose. |
 | Chat sessions | User `.sessions.sqlite` | Messages, reactions, archived state, chat assets metadata. |
 | Chat message assets | User `assets/` plus user DB metadata | File content lives on disk; metadata lives with chat. |
-| Tasks | `data/tasks/<task-id>.md` and `~/.assistant/tasks/<task-id>.md` | Human-editable automation definitions. This is the future name for what the app currently calls pipelines. |
+| Tasks | `data/tasks/<task-id>.md` and `~/.assistant/tasks/<task-id>.md` | Human-editable automation definitions. |
 | Task runs | `~/.assistant/app.sqlite` | Manual and scheduled runs use the same durable model. |
 | Task run logs | Filesystem log directory | Debug/audit artifact, not the primary run state. |
 | Schedules and queue | `~/.assistant/app.sqlite` | Device-wide because one LLM/GPU runtime is shared. |
@@ -96,31 +96,24 @@ views, or logs.
 
 These are the main sources of accidental complexity in the current codebase.
 
-### Pipeline Naming
+### Legacy Automation Names
 
-The legacy reusable step-level task registry has been folded into self-contained
-pipeline Markdown and removed. The remaining mismatch is naming: the current app
-still calls top-level automation "pipelines", while the product concept should be
-"tasks".
+The app previously had workflows, then pipelines, plus a separate reusable
+step-level task registry. Those concepts created multiple places to understand a
+single automation. The target model has one automation concept: task.
 
-The current pipeline concept should be renamed to task. Do not reintroduce a
-separate reusable step-task registry.
+The reusable step-level task registry has been folded into self-contained task
+Markdown and removed. Do not reintroduce it.
 
-Target automation-task paths:
+Task definition paths:
 
 ```text
 data/tasks/<task-id>.md
 ~/.assistant/tasks/<task-id>.md
 ```
 
-Remaining migration order matters:
-
-1. Move current pipeline Markdown files into the task paths above.
-2. Rename pipeline routes, services, UI labels, and validation names to task.
-3. Delete the old pipeline paths, APIs, UI labels, and validation names.
-
-During migration, do not keep both names alive as parallel automation concepts.
-There should be one top-level automation concept and one storage path.
+Do not keep workflow, pipeline, and task as parallel automation concepts. There
+should be one top-level automation concept and one storage path.
 
 ### Multiple Run Models
 
@@ -306,14 +299,13 @@ Module rules:
 
 ## Task Model
 
-The future top-level automation concept is a task.
+The top-level automation concept is a task.
 
 A task should be a self-contained markdown file. It should define its metadata,
 schedule, inputs, and steps in one place.
 
-This means the current pipeline concept survives, but it should be renamed and
-rebranded as "task". The separate reusable step-level task concept has been
-retired and should not come back.
+The separate reusable step-level task concept has been retired and should not
+come back.
 
 Target storage:
 
@@ -322,9 +314,8 @@ data/tasks/<task-id>.md
 ~/.assistant/tasks/<task-id>.md
 ```
 
-Current pipeline files should migrate into those paths. Do not leave current
-pipelines in `pipelines/` and new tasks in `tasks/` as parallel automation
-concepts.
+Do not create additional task definition stores unless ownership explicitly
+changes and the old store is removed.
 
 Reusable behavior should usually be one of:
 
@@ -569,10 +560,10 @@ The UI should expose:
 
 ### Phase 4: Task Simplification
 
-- Rename the current pipeline concept to task.
+- Keep the top-level automation concept named task everywhere.
 - Keep legacy reusable step-task definitions deleted.
-- Delete legacy pipeline storage, APIs, UI labels, and validation names once the
-  top-level automation rename is complete.
+- Delete legacy workflow and pipeline storage, APIs, UI labels, and validation
+  names instead of keeping compatibility shims.
 - Keep reusable deterministic logic as services, scripts, or tools.
 
 ### Phase 5: Tool And Service Boundaries
@@ -603,8 +594,9 @@ ownership fixes:
 2. Add the durable app-level task run model.
 3. Make manual and scheduled automation use the same run path.
 4. Keep legacy reusable step tasks folded and deleted.
-5. Rename pipelines to tasks.
-6. Delete legacy pipeline APIs, UI labels, storage paths, and validation names.
+5. Finish the task naming cleanup across code, docs, APIs, and storage paths.
+6. Delete legacy workflow and pipeline APIs, UI labels, storage paths, and
+   validation names.
 7. Split the tool registry into domain tool modules.
 8. Split oversized UI panels only after the underlying concepts are simplified.
 

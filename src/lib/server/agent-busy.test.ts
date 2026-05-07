@@ -12,19 +12,19 @@ describe('agent-busy', () => {
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(false)
 
 		const finishChat = beginAgentWork('chat', 'c1', 1000)
-		const finishPipeline = beginAgentWork('pipeline', 'p1', 2000)
+		const finishTask = beginAgentWork('task', 'p1', 2000)
 
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(true)
 		expect(listAgentWork()).toEqual([
 			{ kind: 'chat', id: 'c1', startedAt: 1000 },
-			{ kind: 'pipeline', id: 'p1', startedAt: 2000 },
+			{ kind: 'task', id: 'p1', startedAt: 2000 },
 		])
 
 		finishChat()
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(true)
-		finishPipeline()
+		finishTask()
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(false)
-		finishPipeline()
+		finishTask()
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(false)
 	})
 
@@ -49,10 +49,10 @@ describe('agent-busy', () => {
 		})).toBe(false)
 	})
 
-	it('waits for active work before acquiring pipeline work', async () => {
+	it('waits for active work before acquiring task work', async () => {
 		const finishChat = beginAgentWork('chat', 'c1', 1000)
 		let acquired = false
-		const pending = beginAgentWorkWhenIdle('pipeline', 'p1', {
+		const pending = beginAgentWorkWhenIdle('task', 'p1', {
 			pollMs: 5,
 			latestChatMessageAt: () => null,
 		}).then((finish) => {
@@ -64,11 +64,11 @@ describe('agent-busy', () => {
 		expect(acquired).toBe(false)
 
 		finishChat()
-		const finishPipeline = await pending
+		const finishTask = await pending
 		expect(acquired).toBe(true)
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(true)
 
-		finishPipeline()
+		finishTask()
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(false)
 	})
 
@@ -76,11 +76,11 @@ describe('agent-busy', () => {
 		const finishChat = beginAgentWork('chat', 'c1', 1000)
 		const releases: Array<() => void> = []
 		const waitOptions = { pollMs: 1, latestChatMessageAt: () => null }
-		const first = beginAgentWorkWhenIdle('pipeline', 'p1', waitOptions).then((release) => {
+		const first = beginAgentWorkWhenIdle('task', 'p1', waitOptions).then((release) => {
 			releases.push(release)
 			return release
 		})
-		const second = beginAgentWorkWhenIdle('pipeline', 'p2', waitOptions).then((release) => {
+		const second = beginAgentWorkWhenIdle('task', 'p2', waitOptions).then((release) => {
 			releases.push(release)
 			return release
 		})
@@ -105,7 +105,7 @@ describe('agent-busy', () => {
 	it('waits for the recent chat quiet period before acquiring work', async () => {
 		let now = 10_000
 		let acquired = false
-		const pending = beginAgentWorkWhenIdle('pipeline', 'p1', {
+		const pending = beginAgentWorkWhenIdle('task', 'p1', {
 			now: () => now,
 			recentChatBusyMs: 100,
 			latestChatMessageAt: () => 9_950,
@@ -119,15 +119,15 @@ describe('agent-busy', () => {
 		expect(acquired).toBe(false)
 
 		now = 10_051
-		const finishPipeline = await pending
+		const finishTask = await pending
 		expect(acquired).toBe(true)
-		finishPipeline()
+		finishTask()
 	})
 
 	it('aborts while waiting for the agent to become idle', async () => {
 		const finishChat = beginAgentWork('chat', 'c1', 1000)
 		const controller = new AbortController()
-		const pending = beginAgentWorkWhenIdle('pipeline', 'p1', {
+		const pending = beginAgentWorkWhenIdle('task', 'p1', {
 			signal: controller.signal,
 			pollMs: 5,
 			latestChatMessageAt: () => null,

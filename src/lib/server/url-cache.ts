@@ -326,7 +326,7 @@ async function summarizeUrlMarkdown(
 					content: [
 						`URL: ${input.url}`,
 						input.title ? `Title: ${input.title}` : "",
-						"Summarize the content below as markdown for future workflows and chats.",
+						"Summarize the content below as markdown for future tasks and chats.",
 						"Include the main topic, key facts, named entities, dates, numbers, and why the page may be useful. If the content is weak, say so briefly.",
 						"",
 						source,

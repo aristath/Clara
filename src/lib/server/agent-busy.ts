@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs"
 import { getSessionsHandle } from "./db"
 import { DEFAULT_USER_ID, sanitizeUserId, USERS_DIR } from "./user-context"
 
-export type AgentWorkKind = "chat" | "pipeline"
+export type AgentWorkKind = "chat" | "task"
 
 export interface AgentWork {
 	kind: AgentWorkKind

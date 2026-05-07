@@ -108,7 +108,7 @@ Today's date and time is 2026-04-30T12:00:00.000Z.
 
 The agent's temperature is used for the LLM call.
 
-### In Pipelines
+### In Tasks
 
 Agents can be used via the `spawn_agent` tool, invoked by the LLM within a prompt or MAGI task:
 

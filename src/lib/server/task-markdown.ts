@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
-import { validatePipelineDefinition } from "./task-pipeline-validation"
+import { validateTaskDefinition } from "./task-validation"
 import type {
-	PipelineConditionStep,
-	PipelineDefinition,
-	PipelineLoopStep,
-	PipelineStep,
-	PipelineUntilStep,
+	TaskConditionStep,
+	TaskDefinition,
+	TaskLoopStep,
+	TaskStep,
+	TaskUntilStep,
 	StepOutputType,
 	StepType,
-} from "$lib/types/task-pipeline"
+} from "$lib/types/task"
 
 type FrontmatterValue = string | number | boolean | null
 type Frontmatter = Record<string, FrontmatterValue>
@@ -23,17 +23,17 @@ interface StepBlock {
 }
 
 interface FlatStep {
-	step: PipelineStep
+	step: TaskStep
 	parent?: string
 	branch?: "yes" | "no"
 }
 
-const PIPELINE_EXT = ".md"
-const PIPELINE_ID_RE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/
+const TASK_EXT = ".md"
+const TASK_ID_RE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/
 const STEP_OPEN_RE = /^---[ \t]+step[ \t]*$/
 const BLOCK_CLOSE_RE = /^---[ \t]*$/
 
-const PIPELINE_KEYS = new Set([
+const TASK_KEYS = new Set([
 	"id",
 	"name",
 	"description",
@@ -57,8 +57,8 @@ const COMMON_STEP_KEYS = new Set([
 	"type",
 ])
 
-function pipelineIdFromFilename(filename: string): string {
-	return basename(filename, PIPELINE_EXT)
+function taskIdFromFilename(filename: string): string {
+	return basename(filename, TASK_EXT)
 }
 
 function parseScalar(value: string): FrontmatterValue {
@@ -108,10 +108,10 @@ function assertKnownKeys(
 
 function parseFrontmatter(raw: string, file: string): { data: Frontmatter; body: string } {
 	const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
-	if (!match) throw new Error(`Pipeline markdown ${file} must start with frontmatter`)
+	if (!match) throw new Error(`Task markdown ${file} must start with frontmatter`)
 
 	const data = parseProperties(match[1].split(/\r?\n/), file)
-	assertKnownKeys(data, PIPELINE_KEYS, file, "pipeline metadata")
+	assertKnownKeys(data, TASK_KEYS, file, "task metadata")
 
 	let body = match[2]
 	if (body.startsWith("\r\n")) body = body.slice(2)
@@ -296,7 +296,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 				question: optionalString(props.question, "question", file) ?? body,
 				yes: [],
 				no: [],
-			}) as PipelineConditionStep,
+			}) as TaskConditionStep,
 		}
 	}
 
@@ -312,7 +312,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 				parseAs: optionalString(props.parseAs ?? props.parse_as, "parseAs", file) ?? "json-array",
 				concurrency: optionalNumber(props.concurrency, "concurrency", file),
 				body: [],
-			}) as PipelineLoopStep,
+			}) as TaskLoopStep,
 		}
 	}
 
@@ -327,7 +327,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 				condition: optionalString(props.condition, "condition", file) ?? body,
 				maxIterations: optionalNumber(props.maxIterations ?? props.max_iterations, "maxIterations", file) ?? 10,
 				body: [],
-			}) as PipelineUntilStep,
+			}) as TaskUntilStep,
 		}
 	}
 
@@ -345,7 +345,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 						command: unfenceShellBody(body),
 						cwd: optionalString(props.cwd, "cwd", file),
 					},
-				}) as PipelineStep,
+				}) as TaskStep,
 			}
 		}
 		assertKnownKeys(props, allowedStepKeys("output", "outputType"), file, `step "${base.id}"`)
@@ -359,7 +359,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 					prompt: body,
 					outputType: outputType(props.output ?? props.outputType, file),
 				},
-			}) as PipelineStep,
+			}) as TaskStep,
 		}
 	}
 
@@ -376,7 +376,7 @@ function assertNoParentCycle(item: FlatStep, byId: Map<string, FlatStep>, file: 
 	}
 }
 
-function attachChild(parent: PipelineStep, child: PipelineStep, childBranch: "yes" | "no" | undefined, file: string): void {
+function attachChild(parent: TaskStep, child: TaskStep, childBranch: "yes" | "no" | undefined, file: string): void {
 	if (parent.type === "condition") {
 		if (!childBranch) throw new Error(`Step "${child.id}" must set branch when parent "${parent.id}" is a condition in ${file}`)
 		parent[childBranch].push(child)
@@ -390,7 +390,7 @@ function attachChild(parent: PipelineStep, child: PipelineStep, childBranch: "ye
 	throw new Error(`Step "${child.id}" cannot use non-container parent "${parent.id}" in ${file}`)
 }
 
-function buildStepTree(blocks: StepBlock[], file: string): PipelineStep[] {
+function buildStepTree(blocks: StepBlock[], file: string): TaskStep[] {
 	const flat = blocks.map((block) => flatStepFromBlock(block, file))
 	const byId = new Map<string, FlatStep>()
 	for (const item of flat) {
@@ -404,7 +404,7 @@ function buildStepTree(blocks: StepBlock[], file: string): PipelineStep[] {
 		assertNoParentCycle(item, byId, file)
 	}
 
-	const roots: PipelineStep[] = []
+	const roots: TaskStep[] = []
 	for (const item of flat) {
 		if (!item.parent) {
 			if (item.branch) throw new Error(`Top-level step "${item.step.id}" cannot set branch in ${file}`)
@@ -416,12 +416,12 @@ function buildStepTree(blocks: StepBlock[], file: string): PipelineStep[] {
 	return roots
 }
 
-export function pipelineMarkdownToDefinition(raw: string, file: string): PipelineDefinition {
+export function taskMarkdownToDefinition(raw: string, file: string): TaskDefinition {
 	const { data, body } = parseFrontmatter(raw, file)
-	const id = pipelineIdFromFilename(file)
+	const id = taskIdFromFilename(file)
 	const explicitId = optionalString(data.id, "id", file)
 	if (explicitId && explicitId !== id) {
-		throw new Error(`Pipeline id "${explicitId}" must match filename "${id}" in ${file}`)
+		throw new Error(`Task id "${explicitId}" must match filename "${id}" in ${file}`)
 	}
 	const { description: bodyDescription, blocks } = splitStepBlocks(body, file)
 	const description = optionalString(data.description, "description", file) ?? bodyDescription
@@ -434,9 +434,9 @@ export function pipelineMarkdownToDefinition(raw: string, file: string): Pipelin
 		...(priority !== undefined ? { priority } : {}),
 	}
 
-	return validatePipelineDefinition({
+	return validateTaskDefinition({
 		id,
-		name: asString(data.name, "name", file).trim() || "Untitled pipeline",
+		name: asString(data.name, "name", file).trim() || "Untitled task",
 		description: description || undefined,
 		enabled: asBoolean(data.enabled, "enabled", file),
 		schedule: scheduleValue(data.schedule, file),
@@ -445,23 +445,23 @@ export function pipelineMarkdownToDefinition(raw: string, file: string): Pipelin
 	})
 }
 
-export function readPipelineMarkdownFile(file: string): PipelineDefinition {
-	return pipelineMarkdownToDefinition(readFileSync(file, "utf8"), file)
+export function readTaskMarkdownFile(file: string): TaskDefinition {
+	return taskMarkdownToDefinition(readFileSync(file, "utf8"), file)
 }
 
-export function readPipelineMarkdownSource(dir: string, id: string): string | null {
-	const file = pipelineMarkdownPath(dir, id)
+export function readTaskMarkdownSource(dir: string, id: string): string | null {
+	const file = taskMarkdownPath(dir, id)
 	if (!existsSync(file)) return null
 	return readFileSync(file, "utf8")
 }
 
-export function readPipelineMarkdownDir(dir: string): PipelineDefinition[] {
+export function readTaskMarkdownDir(dir: string): TaskDefinition[] {
 	if (!existsSync(dir)) return []
 	return readdirSync(dir, { withFileTypes: true })
-		.filter((entry) => entry.isFile() && entry.name.endsWith(PIPELINE_EXT))
+		.filter((entry) => entry.isFile() && entry.name.endsWith(TASK_EXT))
 		.map((entry) => entry.name)
 		.sort((a, b) => a.localeCompare(b))
-		.map((filename) => readPipelineMarkdownFile(join(dir, filename)))
+		.map((filename) => readTaskMarkdownFile(join(dir, filename)))
 }
 
 function formatScalar(value: FrontmatterValue): string {
@@ -469,20 +469,20 @@ function formatScalar(value: FrontmatterValue): string {
 	return JSON.stringify(value)
 }
 
-function pipelineFrontmatter(pipeline: PipelineDefinition): Frontmatter {
+function taskFrontmatter(task: TaskDefinition): Frontmatter {
 	const data: Frontmatter = {
-		name: pipeline.name,
-		enabled: pipeline.enabled,
-		schedule: pipeline.schedule,
+		name: task.name,
+		enabled: task.enabled,
+		schedule: task.schedule,
 	}
-	if (pipeline.description) data.description = pipeline.description
-	if (pipeline.schedulePolicy?.staleAfterSeconds !== undefined) data.staleAfterSeconds = pipeline.schedulePolicy.staleAfterSeconds
-	if (pipeline.schedulePolicy?.runWhen) data.runWhen = pipeline.schedulePolicy.runWhen
-	if (pipeline.schedulePolicy?.priority !== undefined) data.priority = pipeline.schedulePolicy.priority
+	if (task.description) data.description = task.description
+	if (task.schedulePolicy?.staleAfterSeconds !== undefined) data.staleAfterSeconds = task.schedulePolicy.staleAfterSeconds
+	if (task.schedulePolicy?.runWhen) data.runWhen = task.schedulePolicy.runWhen
+	if (task.schedulePolicy?.priority !== undefined) data.priority = task.schedulePolicy.priority
 	return data
 }
 
-function stepFrontmatter(step: PipelineStep, parent?: string, branchValue?: "yes" | "no"): StepProps {
+function stepFrontmatter(step: TaskStep, parent?: string, branchValue?: "yes" | "no"): StepProps {
 	const props: StepProps = { id: step.id }
 	if (step.label) props.label = step.label
 	if (parent) props.parent = parent
@@ -511,7 +511,7 @@ function stepFrontmatter(step: PipelineStep, parent?: string, branchValue?: "yes
 	return props
 }
 
-function inlineStepBody(step: PipelineStep): string[] {
+function inlineStepBody(step: TaskStep): string[] {
 	if (step.type === "prompt" || step.type === "magi") {
 		return "prompt" in step.config && step.config.prompt ? ["", step.config.prompt] : []
 	}
@@ -523,7 +523,7 @@ function inlineStepBody(step: PipelineStep): string[] {
 	return []
 }
 
-function writeStep(lines: string[], step: PipelineStep, parent?: string, branchValue?: "yes" | "no"): void {
+function writeStep(lines: string[], step: TaskStep, parent?: string, branchValue?: "yes" | "no"): void {
 	lines.push("", "--- step")
 	for (const [key, value] of Object.entries(stepFrontmatter(step, parent, branchValue))) {
 		lines.push(`${key}: ${formatScalar(value)}`)
@@ -538,20 +538,20 @@ function writeStep(lines: string[], step: PipelineStep, parent?: string, branchV
 	}
 }
 
-export function pipelineToMarkdown(pipeline: PipelineDefinition): string {
-	const normalized = validatePipelineDefinition(pipeline)
+export function taskToMarkdown(task: TaskDefinition): string {
+	const normalized = validateTaskDefinition(task)
 	const lines = [
 		"---",
-		...Object.entries(pipelineFrontmatter(normalized)).map(([key, value]) => `${key}: ${formatScalar(value)}`),
+		...Object.entries(taskFrontmatter(normalized)).map(([key, value]) => `${key}: ${formatScalar(value)}`),
 		"---",
 	]
 	for (const step of normalized.steps) writeStep(lines, step)
 	return `${lines.join("\n")}\n`
 }
 
-export function pipelineMarkdownPath(dir: string, id: string): string {
-	if (!PIPELINE_ID_RE.test(id)) throw new Error(`Invalid pipeline id "${id}"`)
-	return join(dir, `${id}${PIPELINE_EXT}`)
+export function taskMarkdownPath(dir: string, id: string): string {
+	if (!TASK_ID_RE.test(id)) throw new Error(`Invalid task id "${id}"`)
+	return join(dir, `${id}${TASK_EXT}`)
 }
 
 function writeFileAtomic(file: string, content: string): void {
@@ -569,23 +569,23 @@ function writeFileAtomic(file: string, content: string): void {
 	}
 }
 
-export function writePipelineMarkdownFile(dir: string, pipeline: PipelineDefinition): PipelineDefinition {
-	const normalized = validatePipelineDefinition(pipeline)
+export function writeTaskMarkdownFile(dir: string, task: TaskDefinition): TaskDefinition {
+	const normalized = validateTaskDefinition(task)
 	mkdirSync(dir, { recursive: true })
-	writeFileAtomic(pipelineMarkdownPath(dir, normalized.id), pipelineToMarkdown(normalized))
+	writeFileAtomic(taskMarkdownPath(dir, normalized.id), taskToMarkdown(normalized))
 	return normalized
 }
 
-export function writePipelineMarkdownSource(dir: string, id: string, source: string): PipelineDefinition {
+export function writeTaskMarkdownSource(dir: string, id: string, source: string): TaskDefinition {
 	mkdirSync(dir, { recursive: true })
-	const file = pipelineMarkdownPath(dir, id)
-	const normalized = pipelineMarkdownToDefinition(source, file)
+	const file = taskMarkdownPath(dir, id)
+	const normalized = taskMarkdownToDefinition(source, file)
 	writeFileAtomic(file, source.endsWith("\n") ? source : `${source}\n`)
 	return normalized
 }
 
-export function deletePipelineMarkdownFile(dir: string, id: string): boolean {
-	const file = pipelineMarkdownPath(dir, id)
+export function deleteTaskMarkdownFile(dir: string, id: string): boolean {
+	const file = taskMarkdownPath(dir, id)
 	if (!existsSync(file)) return false
 	unlinkSync(file)
 	return true

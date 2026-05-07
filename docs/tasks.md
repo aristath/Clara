@@ -1,20 +1,18 @@
-# Pipelines
+# Tasks
 
-Pipelines are the current runtime name for scheduled automation. Each pipeline is a self-contained Markdown file with metadata, schedule policy, and inline steps. There is no separate reusable step-task registry.
-
-The product-level concept will be renamed to tasks in a later cleanup pass, but the code currently uses `pipeline` names, routes, and storage.
+Tasks are the runtime model for scheduled automation. Each task is a self-contained Markdown file with metadata, schedule policy, and inline steps. There is no separate reusable step-task registry.
 
 Core definitions live in repo files:
 
 ```text
-data/pipelines/<pipeline-id>.md
+data/tasks/<task-id>.md
 ```
 
-User-created pipelines live in `~/.assistant/pipelines/<pipeline-id>.md`. Core definitions are read-only from the app UI; edit them in the repo.
+User-created tasks live in `~/.assistant/tasks/<task-id>.md`. Core definitions are read-only from the app UI; edit them in the repo.
 
-## Pipeline Definition
+## Task Definition
 
-Pipeline ids come from the Markdown file name. The file starts with frontmatter, then each step starts with an explicit `--- step` metadata block. Text after a step block belongs to that step until the next `--- step` block, so normal Markdown headings inside prompts remain prompt text.
+Task ids come from the Markdown file name. The file starts with frontmatter, then each step starts with an explicit `--- step` metadata block. Text after a step block belongs to that step until the next `--- step` block, so normal Markdown headings inside prompts remain prompt text.
 
 ````markdown
 ---
@@ -48,13 +46,13 @@ node scripts/save-rollup.mjs
 
 | Field | Description |
 |---|---|
-| `enabled` | Whether the scheduler may run the pipeline |
+| `enabled` | Whether the scheduler may run the task |
 | `schedule` | Optional five-field cron expression |
 | `staleAfterSeconds` | Optional interval-style policy: queue if the last success is older than this |
 | `runWhen` | `idle` queues only when the agent is idle; `immediate` may queue while busy but still runs through the single queue pump |
 | `priority` | Higher priority queue items run first |
 
-Pipeline start policy is separate from per-step execution. Shell steps can run as soon as the pipeline reaches them. Prompt, MAGI, condition, and until-condition evaluations wait for the central agent-idle gate before they call the LLM.
+Task start policy is separate from per-step execution. Shell steps can run as soon as the task reaches them. Prompt, MAGI, condition, and until-condition evaluations wait for the central agent-idle gate before they call the LLM.
 
 ## Step Types
 
@@ -177,14 +175,14 @@ Unknown step metadata keys are rejected. Put prose such as `Goal:` or `Output:` 
 
 ## Template References
 
-Pipeline steps can reference prior outputs with `{{stepId.output}}`. Initial pipeline inputs are also exposed as outputs, so an enqueued run with `{"symbol":"EXAMPLE.US"}` can reference `{{symbol.output}}`.
+Task steps can reference prior outputs with `{{stepId.output}}`. Initial task inputs are also exposed as outputs, so an enqueued run with `{"symbol":"EXAMPLE.US"}` can reference `{{symbol.output}}`.
 
 ## Scratchpad Convention
 
-Pipelines that need durable intermediate state should write under:
+Tasks that need durable intermediate state should write under:
 
 ```text
-~/.assistant/users/<user-id>/scratchpad/pipelines/<pipeline-id>/
+~/.assistant/users/<user-id>/scratchpad/tasks/<task-id>/
 ```
 
 Use scratchpad queue tools for JSONL queues. They create a simple per-file lock next to the queue file and expire stale locks by file mtime.

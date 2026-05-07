@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest"
 import { DEFAULT_ARTIFACT_ROOT, fetchArticleContent, resolveArtifactRoot } from "../../../scripts/fetch-article-content.mjs"
 
 describe("fetch-article-content script", () => {
-	it("defaults artifacts under scratchpad/pipelines", () => {
+	it("defaults artifacts under scratchpad/tasks", () => {
 		const originalCwd = process.cwd()
 		const dir = mkdtempSync(join(tmpdir(), "assistant-fetch-article-"))
 		try {

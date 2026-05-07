@@ -12,7 +12,7 @@ export function taskRunStatusToRunStatus(status: TaskRunStatus): DurableRunStatu
 export function taskRunToRunRecord(run: TaskRun): DurableRunRecord {
 	return {
 		id: run.id,
-		kind: "pipeline",
+		kind: "task",
 		title: run.title ?? run.taskId,
 		refId: run.taskId,
 		status: taskRunStatusToRunStatus(run.status),

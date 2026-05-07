@@ -1,6 +1,6 @@
 # Path Expansion (`@/` and `~/` Prefixes)
 
-The assistant expands `@/` and `~/` prefixes in path arguments across tools, shell commands, and pipeline steps. This lets agents and pipelines refer to files using relative paths that resolve to the user's data directory or home directory.
+The assistant expands `@/` and `~/` prefixes in path arguments across tools, shell commands, and task steps. This lets agents and tasks refer to files using relative paths that resolve to the user's data directory or home directory.
 
 ## How It Works
 
@@ -26,13 +26,13 @@ All builtin tools that accept path arguments support `@/` and `~/`:
 
 The expansion is applied **after** JSON parsing of tool call arguments, recursively across all string values in the argument object.
 
-### Pipeline Shell Tasks
+### Task Shell Steps
 
 Shell tasks expand `@/` and `~/` in both `command` and `cwd` config fields, after template substitution.
 
 ### System Prompts
 
-The chat and pipeline executors inject a workspace note into the system prompt:
+The chat and task executors inject a workspace note into the system prompt:
 
 ```
 Your workspace is ~/.assistant. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.
