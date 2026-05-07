@@ -41,8 +41,7 @@ interface StepState {
  * find-articles`). The runDir and any step subdirs are created lazily on
  * first write.
  */
-export function startRunLog(pipelineId: string, pipelineName: string): RunLogger {
-	const runId = randomUUID()
+export function startRunLog(pipelineId: string, pipelineName: string, runId: string = randomUUID()): RunLogger {
 	const runDir = join(LOG_DIR, runId)
 	const started = Date.now()
 

@@ -84,7 +84,7 @@ export async function POST({ params, request, locals }: RequestEvent) {
 		const stream = new ReadableStream({
 			async start(controller) {
 				const entry = startRun(runKey)
-				const logger = startRunLog(runKey, pipeline.name)
+				const logger = startRunLog(runKey, pipeline.name, historyId)
 				const write = (line: string) => controller.enqueue(encoder.encode(line))
 				try {
 					await pumpRun(runKey, pipeline, tasks, settings, entry, logger, write, {
