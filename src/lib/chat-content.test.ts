@@ -1,0 +1,99 @@
+import { describe, expect, it, vi } from "vitest"
+import { assistantContentFromText, imagePartFromAssetMarkdown, setTextPart } from "./chat-content"
+import { textContent, type Asset } from "./types/chat"
+
+describe("setTextPart", () => {
+	it("updates the first text part without mutating the original content", () => {
+		const original = {
+			version: 1 as const,
+			parts: [
+				{ type: "text" as const, text: "old" },
+				{ type: "image" as const, assetId: "img", mimeType: "image/png", filename: "a.png", url: "/api/assets/img", width: null, height: null, sizeBytes: 1, source: "upload" as const },
+			],
+		}
+
+		const next = setTextPart(original, "new")
+
+		expect(next.parts[0]).toEqual({ type: "text", text: "new" })
+		expect(original.parts[0]).toEqual({ type: "text", text: "old" })
+	})
+
+	it("adds a text part when the message only has images", () => {
+		const next = setTextPart({
+			version: 1,
+			parts: [{ type: "image", assetId: "img", mimeType: "image/png", filename: "a.png", url: "/api/assets/img", width: null, height: null, sizeBytes: 1, source: "upload" }],
+		}, "caption")
+
+		expect(next.parts[0]).toEqual({ type: "text", text: "caption" })
+	})
+})
+
+describe("assistantContentFromText", () => {
+	it("keeps plain text as one text part", async () => {
+		await expect(assistantContentFromText("hello")).resolves.toEqual(textContent("hello"))
+	})
+
+	it("turns asset markdown into image parts while preserving surrounding text", async () => {
+		const content = await assistantContentFromText(
+			"before ![chart](/api/assets/asset-1) after",
+			async () => ({
+				type: "image",
+				assetId: "asset-1",
+				mimeType: "image/png",
+				filename: "chart.png",
+				url: "/api/assets/asset-1",
+				alt: "chart",
+				width: 640,
+				height: 480,
+				sizeBytes: 123,
+				source: "tool",
+			}),
+		)
+
+		expect(content.parts).toEqual([
+			{ type: "text", text: "before " },
+			expect.objectContaining({ type: "image", assetId: "asset-1", alt: "chart" }),
+			{ type: "text", text: " after" },
+		])
+	})
+
+	it("keeps unresolved asset markdown as text", async () => {
+		const content = await assistantContentFromText("![missing](/api/assets/nope)", async () => null)
+
+		expect(content).toEqual(textContent("![missing](/api/assets/nope)"))
+	})
+})
+
+describe("imagePartFromAssetMarkdown", () => {
+	it("loads asset metadata and builds a tool image part", async () => {
+		const asset: Asset = {
+			id: "asset-1",
+			mimeType: "image/png",
+			filename: "chart.png",
+			url: "/api/assets/asset-1",
+			width: 320,
+			height: 200,
+			sizeBytes: 2048,
+			source: "tool",
+		}
+		const fetcher = vi.fn(async () => new Response(JSON.stringify(asset), {
+			status: 200,
+			headers: { "Content-Type": "application/json" },
+		})) as unknown as typeof fetch
+
+		await expect(imagePartFromAssetMarkdown("asset-1", "/api/assets/asset-1", "", fetcher))
+			.resolves.toEqual({
+				type: "image",
+				assetId: "asset-1",
+				mimeType: "image/png",
+				filename: "chart.png",
+				url: "/api/assets/asset-1",
+				alt: "chart.png",
+				width: 320,
+				height: 200,
+				sizeBytes: 2048,
+				source: "tool",
+			})
+		expect(fetcher).toHaveBeenCalledWith("/api/assets/asset-1?meta=1")
+	})
+})
