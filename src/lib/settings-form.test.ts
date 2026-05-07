@@ -181,6 +181,28 @@ describe("memoryStoreFromForm", () => {
 		expect(result.mem0?.disableHistory).toBe(true)
 	})
 
+	it("preserves an explicit duplicate threshold of zero", () => {
+		const result = memoryStoreFromForm({
+			userId: "",
+			collectionName: "",
+			vectorStoreProvider: "",
+			vectorStoreConfigText: "",
+			vectorDbPath: "",
+			historyDbPath: "",
+			historyEnabled: false,
+			infer: false,
+			embeddingModel: "",
+			embeddingBaseUrl: "",
+			embeddingApiKey: "",
+			embeddingDimsText: "",
+			llmModel: "",
+			llmBaseUrl: "",
+			llmApiKey: "",
+			duplicateThreshold: 0,
+		})
+		expect(result.mem0?.duplicateThreshold).toBe(0)
+	})
+
 	it("ignores invalid vector-store JSON unless strict mode is requested", () => {
 		expect(memoryStoreFromForm({
 			userId: "",
