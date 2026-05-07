@@ -61,7 +61,7 @@ describe("fetch-article-content script", () => {
 			expectedDefaultUserId(),
 			"scratchpad",
 			"tasks",
-			"securities-fetch-article-content",
+			"fetch-article-content",
 		))
 		expect(resolveArtifactRoot({})).toBe(DEFAULT_ARTIFACT_ROOT)
 	})
