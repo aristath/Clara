@@ -1,7 +1,7 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { errorCode } from "$lib/errors"
-import { userDataDir } from "./user-context"
+import { userDataDir } from "./core/users"
 
 function identityDir(): string {
 	return join(userDataDir(), "identity")

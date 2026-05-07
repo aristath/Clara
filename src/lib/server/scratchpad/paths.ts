@@ -1,5 +1,5 @@
 import { join, resolve, sep } from "node:path"
-import { userDataDir } from "../user-context"
+import { userDataDir } from "../core/users"
 
 export function scratchpadRoot(userId?: string): string {
 	return join(userDataDir(userId), "scratchpad")

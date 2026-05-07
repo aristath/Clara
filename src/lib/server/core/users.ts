@@ -1,13 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { mkdirSync } from "node:fs"
 import { readdir, readFile, writeFile } from "node:fs/promises"
-import { homedir } from "node:os"
 import { join } from "node:path"
 import type { UserProfile } from "$lib/types/user"
+import { SHARED_DIR, USERS_DIR } from "./paths"
 
-export const ASSISTANT_DIR = join(homedir(), ".assistant")
-export const SHARED_DIR = join(ASSISTANT_DIR, "shared")
-export const USERS_DIR = join(ASSISTANT_DIR, "users")
 export const DEFAULT_USER_ID = sanitizeUserId(process.env.ASSISTANT_DEFAULT_USER || "ari")
 
 const storage = new AsyncLocalStorage<string>()

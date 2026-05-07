@@ -22,8 +22,11 @@ vi.mock("./app-db", () => ({
 	}),
 }))
 
-vi.mock("../user-context.ts", () => ({
+vi.mock("./paths.ts", () => ({
 	get SHARED_DIR() { return mockState.sharedDir },
+}))
+
+vi.mock("./users.ts", () => ({
 	userDataDir: () => mockState.userDir,
 	userSettingsPath: () => mockState.userSettingsPath,
 }))

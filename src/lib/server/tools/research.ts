@@ -1,6 +1,6 @@
 import { appendFile, mkdir } from "node:fs/promises"
 import { join } from "node:path"
-import { userDataDir } from "../user-context"
+import { userDataDir } from "../core/users"
 import type { BuiltinTool } from "./types"
 
 function researchNotesPath(): string {

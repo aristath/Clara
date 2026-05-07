@@ -3,7 +3,7 @@ import { existsSync } from "node:fs"
 import { mkdir, readFile, rm } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
-import { userDataDir } from "../user-context"
+import { userDataDir } from "../core/users"
 
 const DEFAULT_VIEWPORT = { width: 1280, height: 900 }
 const OBSERVE_TEXT_LIMIT = 6000

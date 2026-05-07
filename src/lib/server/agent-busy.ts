@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs"
 import { getSessionsHandle } from "./core/user-db"
-import { DEFAULT_USER_ID, sanitizeUserId, USERS_DIR } from "./user-context"
+import { USERS_DIR } from "./core/paths"
+import { DEFAULT_USER_ID, sanitizeUserId } from "./core/users"
 
 export type AgentWorkKind = "chat" | "task"
 

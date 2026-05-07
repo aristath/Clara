@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import type { Database as DatabaseType } from 'better-sqlite3'
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
-import { currentUserId, ensureUserDir } from '../user-context'
+import { currentUserId, ensureUserDir } from './users'
 
 interface SessionsHandle {
 	db: DatabaseType

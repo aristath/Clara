@@ -1,6 +1,6 @@
 import cron from "node-cron"
 import type { AppHandle } from "../core/app-db"
-import { DEFAULT_USER_ID } from "../user-context"
+import { DEFAULT_USER_ID } from "../core/users"
 import type { TaskDefinition } from "$lib/types/task"
 import {
 	cronTaskPolicy,

@@ -1,5 +1,5 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { ensureUserDir, loadProfiles, sanitizeUserId } from "$lib/server/user-context"
+import { ensureUserDir, loadProfiles, sanitizeUserId } from "$lib/server/core/users"
 
 export async function POST({ request, cookies }: RequestEvent) {
 	const body = await request.json().catch(() => ({})) as Record<string, unknown>

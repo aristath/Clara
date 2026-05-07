@@ -4,7 +4,7 @@ import { stmts } from "../core/user-db"
 import type { Settings } from "$lib/types/settings"
 import { loadSettings } from "../core/settings"
 import { withAbortTimeout } from "../timeout"
-import { currentUserId, runWithUserContext } from "../user-context"
+import { currentUserId, runWithUserContext } from "../core/users"
 import { displayText, parseStoredContent } from "$lib/types/chat"
 
 const DEFAULT_EMBED_BASE_URL = "http://127.0.0.1:8091/v1"

@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import { ASSISTANT_DIR } from "../user-context"
+import { ASSISTANT_DIR } from "../core/paths"
 import {
 	deleteTaskMarkdownFile,
 	taskMarkdownPath,
