@@ -121,11 +121,13 @@ async function runScheduledTask(item: WorkItem) {
 		return
 	}
 	let releaseTaskRun: (() => void) | null = null
+	const abort = new AbortController()
 	try {
 		releaseTaskRun = acquireTaskRun(item.taskId, {
 			source: "scheduled",
 			runId: item.id,
 			title: item.title ?? item.taskId,
+			abort,
 		})
 	} catch (err) {
 		if (err instanceof TaskAlreadyRunningError) {
@@ -174,7 +176,7 @@ async function runScheduledTask(item: WorkItem) {
 			}
 
 			const logger = startRunLog(runKey, task.name, item.id)
-			let status: "done" | "error" = "done"
+			let status: "done" | "error" | "cancelled" = "done"
 			let error: string | null = null
 			try {
 				const taskRun = getAppHandle().createTaskRun({
@@ -192,7 +194,7 @@ async function runScheduledTask(item: WorkItem) {
 					runKey,
 					task,
 					settings,
-					{ abort: new AbortController() },
+					{ abort },
 					logger,
 					() => {},
 					{
@@ -201,11 +203,13 @@ async function runScheduledTask(item: WorkItem) {
 						durableTaskRunId: taskRun.id,
 					},
 				)
-				status = runStatus === "done" ? "done" : "error"
+				status = runStatus === "done" ? "done" : runStatus === "cancelled" ? "cancelled" : "error"
 				error = getAppHandle().getTaskRun(taskRun.id)?.error
 					?? (runStatus === "cancelled" ? "Scheduled run cancelled" : runStatus === "error" ? "Scheduled run failed" : null)
 				if (status === "done") {
 					console.info(`Scheduled task completed: ${task.name}`)
+				} else if (status === "cancelled") {
+					console.info(`Scheduled task cancelled: ${task.name}`)
 				} else {
 					console.error(`Scheduled task ${task.name} failed: ${error ?? "unknown error"}`)
 				}

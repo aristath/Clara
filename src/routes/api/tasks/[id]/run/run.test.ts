@@ -109,4 +109,26 @@ describe('/api/tasks/[id]/run', () => {
 			release()
 		}
 	})
+
+	it('stops an active scheduled task even when no manual live stream exists', async () => {
+		const { route, guard } = await loadRoute()
+		const abort = new AbortController()
+		const release = guard.acquireTaskRun('daily-research', {
+			source: 'scheduled',
+			runId: 'scheduled-work',
+			title: 'Daily Research',
+			abort,
+		})
+
+		try {
+			const response = route.DELETE({
+				params: { id: 'daily-research' },
+			} as Parameters<typeof route.DELETE>[0])
+
+			expect(response.status).toBe(204)
+			expect(abort.signal.aborted).toBe(true)
+		} finally {
+			release()
+		}
+	})
 })

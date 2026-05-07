@@ -8,6 +8,10 @@ export interface ActiveTaskRun {
 	startedAt: number
 }
 
+interface StoredActiveTaskRun extends ActiveTaskRun {
+	abort?: AbortController
+}
+
 export class TaskAlreadyRunningError extends Error {
 	constructor(readonly active: ActiveTaskRun) {
 		super(`Task "${active.taskId}" is already running`)
@@ -15,21 +19,22 @@ export class TaskAlreadyRunningError extends Error {
 	}
 }
 
-const activeRuns = new Map<string, ActiveTaskRun>()
+const activeRuns = new Map<string, StoredActiveTaskRun>()
 
 export function acquireTaskRun(
 	taskId: string,
-	run: Omit<ActiveTaskRun, "taskId" | "startedAt"> & { startedAt?: number },
+	run: Omit<ActiveTaskRun, "taskId" | "startedAt"> & { startedAt?: number; abort?: AbortController },
 ): () => void {
 	const active = activeRuns.get(taskId)
 	if (active) throw new TaskAlreadyRunningError(active)
 
-	const record: ActiveTaskRun = {
+	const record: StoredActiveTaskRun = {
 		taskId,
 		source: run.source,
 		runId: run.runId,
 		title: run.title,
 		startedAt: run.startedAt ?? Date.now(),
+		abort: run.abort,
 	}
 	activeRuns.set(taskId, record)
 
@@ -41,12 +46,25 @@ export function acquireTaskRun(
 	}
 }
 
+function publicRun(record: StoredActiveTaskRun): ActiveTaskRun {
+	const { abort: _abort, ...run } = record
+	return run
+}
+
 export function getActiveTaskRun(taskId: string): ActiveTaskRun | null {
-	return activeRuns.get(taskId) ?? null
+	const active = activeRuns.get(taskId)
+	return active ? publicRun(active) : null
+}
+
+export function abortActiveTaskRun(taskId: string): boolean {
+	const active = activeRuns.get(taskId)
+	if (!active?.abort || active.abort.signal.aborted) return false
+	active.abort.abort()
+	return true
 }
 
 export function listActiveTaskRuns(): ActiveTaskRun[] {
-	return [...activeRuns.values()].sort((a, b) => a.startedAt - b.startedAt)
+	return [...activeRuns.values()].sort((a, b) => a.startedAt - b.startedAt).map(publicRun)
 }
 
 export function taskAlreadyRunningMessage(active: ActiveTaskRun): string {
