@@ -1,4 +1,4 @@
-import { runCommand } from "../shell-exec"
+import { runCommand } from "../integrations/shell-exec"
 import type { BuiltinTool } from "./types"
 
 export async function runExec(command: string, opts: { cwd?: string; timeout?: number }): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
