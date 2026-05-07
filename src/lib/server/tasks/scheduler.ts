@@ -4,7 +4,7 @@ import { getTask, listTasks } from "./definitions"
 import { loadSettings } from "../settings"
 import { startRunLog } from "./logs"
 import { fireHook } from "./post-run-hook"
-import { getAppHandle, type ScheduledTaskState, type ScheduledTaskStatePatch, type WorkItem } from "../app-db"
+import { getAppHandle, type WorkItem } from "../app-db"
 import { DEFAULT_USER_ID, runWithUserContext } from "../user-context"
 import { isAgentBusy } from "../agent-busy"
 import { isTaskQueueScheduleId } from "./queue"
@@ -26,6 +26,7 @@ import {
 	taskToScheduledRunnable,
 	type ScheduledRunnable,
 } from "./scheduler-policy"
+import { markScheduleFinished, recoverInterruptedRuntimeWork } from "./scheduler-state"
 import {
 	acquireTaskRun,
 	getActiveTaskRun,
@@ -102,35 +103,6 @@ function canQueueIdleWork() {
 
 function isTaskAlreadyRunning(taskId: string): boolean {
 	return running.has(scheduleRunKey(taskId)) || getActiveTaskRun(taskId) !== null
-}
-
-function nextStaleEligibility(scheduleId: string, status: "done" | "error", failures: number, now: number): number | null {
-	const task = getAppHandle().getScheduledTask(scheduleId)
-	const seconds = task ? taskStaleAfterSeconds(task) : 0
-	if (seconds <= 0) return null
-	if (status === "done") return now + seconds * 1000
-	const backoffMs = Math.min(60 * 60 * 1000, 60_000 * 2 ** Math.max(0, failures - 1))
-	return now + backoffMs
-}
-
-function consecutiveFailures(scheduleId: string): number {
-	const state = getAppHandle().getScheduledTaskState(scheduleId) as ScheduledTaskState | null
-	return state?.consecutiveFailures ?? 0
-}
-
-function markScheduleFinished(scheduleId: string, status: "done" | "error", error: string | null, now = Date.now()) {
-	const failures = status === "done" ? 0 : consecutiveFailures(scheduleId) + 1
-	const patch: ScheduledTaskStatePatch = {
-		lastFinishedAt: now,
-		consecutiveFailures: failures,
-		lastError: error,
-	}
-	const active = getAppHandle().getActiveWorkItemForSchedule(scheduleId)
-	patch.status = active ? (active.status === "running" ? "running" : "queued") : "idle"
-	if (status === "done") patch.lastSuccessAt = now
-	const nextEligibleAt = nextStaleEligibility(scheduleId, status, failures, now)
-	if (nextEligibleAt !== null) patch.nextEligibleAt = nextEligibleAt
-	getAppHandle().updateScheduledTaskState(scheduleId, patch, now)
 }
 
 async function enqueueScheduledCron(id: string) {
@@ -210,7 +182,7 @@ async function runScheduledTask(item: WorkItem) {
 				const msg = `Scheduled task ${task.name} skipped because no default model is configured`
 				console.warn(msg)
 				getAppHandle().finishWorkItem(item.id, "error", msg)
-				markScheduleFinished(item.scheduleId, "error", msg)
+				markScheduleFinished(getAppHandle(), item.scheduleId, "error", msg)
 				return
 			}
 
@@ -255,7 +227,7 @@ async function runScheduledTask(item: WorkItem) {
 				console.error(`Scheduled ${runKey} crashed:`, error)
 			} finally {
 				getAppHandle().finishWorkItem(item.id, status, error)
-				markScheduleFinished(item.scheduleId, status, error)
+				markScheduleFinished(getAppHandle(), item.scheduleId, status, error)
 				const hookId = settings.postRunHook?.taskId
 				if (hookId && hookId !== task.id) {
 					setImmediate(() => fireHook(hookId, logger.runId, settings))
@@ -264,7 +236,7 @@ async function runScheduledTask(item: WorkItem) {
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : String(err)
 			getAppHandle().finishWorkItem(item.id, "error", msg)
-			markScheduleFinished(item.scheduleId, "error", msg)
+			markScheduleFinished(getAppHandle(), item.scheduleId, "error", msg)
 			console.error(`Scheduled ${runKey} crashed before execution started:`, msg)
 		} finally {
 			running.delete(runKey)
@@ -296,15 +268,6 @@ async function pumpScheduledWorkQueue() {
 		console.error("Scheduled task queue pump failed:", err)
 	})
 	return pumping
-}
-
-function recoverInterruptedRuntimeWork() {
-	const app = getAppHandle()
-	const recovered = app.recoverInterruptedWorkItems()
-	for (const item of recovered) {
-		markScheduleFinished(item.scheduleId, "error", "Process restarted before this scheduled work finished")
-	}
-	app.recoverInterruptedTaskRuns()
 }
 
 async function evaluateLooseSchedules() {
@@ -452,7 +415,7 @@ export async function syncScheduler() {
 export async function ensureSchedulerStarted() {
 	if (started) return
 	started = true
-	recoverInterruptedRuntimeWork()
+	recoverInterruptedRuntimeWork(getAppHandle())
 	await syncScheduler()
 	ensureLooseSchedulerTimer()
 	void evaluateLooseSchedules()
