@@ -7,6 +7,8 @@ import { startRunLog } from "$lib/server/run-log"
 import { createRunRecord } from "$lib/server/run-history"
 import { normalizeRunMode } from "$lib/run-mode"
 import { pumpRun } from "$lib/server/run-pump"
+import { getAppHandle } from "$lib/server/app-db"
+import { DEFAULT_USER_ID } from "$lib/server/user-context"
 import {
 	acquirePipelineRun,
 	PipelineAlreadyRunningError,
@@ -32,7 +34,7 @@ function parseInputs(value: unknown): Record<string, string> | undefined {
 	return Object.fromEntries(Object.entries(value).map(([key, raw]) => [key, String(raw)]))
 }
 
-export async function POST({ params, request }: RequestEvent) {
+export async function POST({ params, request, locals }: RequestEvent) {
 	await ensureSchedulerStarted()
 	const id = params.id!
 	const [pipeline, settings] = await Promise.all([Promise.resolve(getPipeline(id)), loadSettings()])
@@ -54,6 +56,7 @@ export async function POST({ params, request }: RequestEvent) {
 	const tasks = listTasks()
 	const encoder = new TextEncoder()
 	const historyId = crypto.randomUUID()
+	const runAsUserId = typeof locals?.userId === "string" && locals.userId ? locals.userId : DEFAULT_USER_ID
 	let releasePipelineRun: (() => void) | null = null
 	try {
 		releasePipelineRun = acquirePipelineRun(id, { source: "manual", runId: historyId, title: pipeline.name })
@@ -63,6 +66,15 @@ export async function POST({ params, request }: RequestEvent) {
 	}
 	try {
 		createRunRecord({ id: historyId, kind: "pipeline", title: pipeline.name, refId: id })
+		getAppHandle().createTaskRun({
+			id: historyId,
+			taskId: id,
+			mode: "manual",
+			triggeringUserId: runAsUserId,
+			runAsUserId,
+			title: pipeline.name,
+			inputs,
+		})
 	} catch (err) {
 		releasePipelineRun()
 		throw err

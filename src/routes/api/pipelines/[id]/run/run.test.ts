@@ -2,6 +2,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest'
 
 async function loadRoute() {
 	vi.resetModules()
+	const createTaskRun = vi.fn()
 	vi.doMock('$lib/server/scheduler', () => ({
 		ensureSchedulerStarted: vi.fn(async () => {}),
 	}))
@@ -35,9 +36,12 @@ async function loadRoute() {
 	vi.doMock('$lib/server/run-pump', () => ({
 		pumpRun: vi.fn(async () => 'done'),
 	}))
+	vi.doMock('$lib/server/app-db', () => ({
+		getAppHandle: () => ({ createTaskRun }),
+	}))
 	const guard = await import('$lib/server/pipeline-run-guard')
 	const route = await import('./+server')
-	return { route, guard }
+	return { route, guard, createTaskRun }
 }
 
 afterEach(() => {
@@ -48,9 +52,35 @@ afterEach(() => {
 	vi.doUnmock('$lib/server/run-history')
 	vi.doUnmock('$lib/server/run-log')
 	vi.doUnmock('$lib/server/run-pump')
+	vi.doUnmock('$lib/server/app-db')
 })
 
 describe('/api/pipelines/[id]/run', () => {
+	it('creates an app-level durable task run for a manual run', async () => {
+		const { route, createTaskRun } = await loadRoute()
+
+		const response = await route.POST({
+			params: { id: 'daily-research' },
+			locals: { userId: 'ari' },
+			request: new Request('http://test/api/pipelines/daily-research/run', {
+				method: 'POST',
+				body: JSON.stringify({ inputs: { symbol: 'AIR.EU' } }),
+				headers: { 'content-type': 'application/json' },
+			}),
+		} as Parameters<typeof route.POST>[0])
+		await response.text()
+
+		expect(createTaskRun).toHaveBeenCalledWith(expect.objectContaining({
+			id: expect.any(String),
+			taskId: 'daily-research',
+			mode: 'manual',
+			triggeringUserId: 'ari',
+			runAsUserId: 'ari',
+			title: 'Daily Research',
+			inputs: { symbol: 'AIR.EU' },
+		}))
+	})
+
 	it('rejects a manual run when the same pipeline is already active', async () => {
 		const { route, guard } = await loadRoute()
 		const release = guard.acquirePipelineRun('daily-research', {
