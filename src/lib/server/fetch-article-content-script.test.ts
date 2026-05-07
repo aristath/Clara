@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs"
+import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { describe, expect, it } from "vitest"
-import { DEFAULT_ARTIFACT_ROOT, resolveArtifactRoot } from "../../../scripts/fetch-article-content.mjs"
+import { describe, expect, it, vi } from "vitest"
+import { DEFAULT_ARTIFACT_ROOT, fetchArticleContent, resolveArtifactRoot } from "../../../scripts/fetch-article-content.mjs"
 
 describe("fetch-article-content script", () => {
 	it("defaults artifacts under scratchpad/pipelines", () => {
@@ -26,6 +27,221 @@ describe("fetch-article-content script", () => {
 		} finally {
 			process.chdir(originalCwd)
 			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
+	it("uses the global URL cache layer and records raw fetch artifacts on a miss", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "assistant-fetch-article-"))
+		const readUrl = vi.fn(async (_url, options) => {
+			const fetched = await options.fetchMarkdown("https://example.com/article", {
+				timeoutSeconds: options.timeoutSeconds,
+				rawHtmlCapBytes: options.rawHtmlCapBytes,
+			})
+			expect(fetched.ok).toBe(true)
+			return {
+				url: "https://example.com/article",
+				summary: "## Cached summary",
+				content: "# Cached article\n\nBody",
+				createdAt: 1000,
+				lastAccessed: 1000,
+				cacheStatus: "miss",
+			}
+		})
+		const fetchUrlMarkdown = vi.fn(async (_url, options) => {
+			await options.onHtml?.({
+				method: "http",
+				html: "<article>Body</article>",
+				truncated: false,
+				statusCode: 200,
+				contentType: "text/html",
+				finalUrl: "https://example.com/article",
+				ok: true,
+			})
+			return {
+				ok: true,
+				url: "https://example.com/article",
+				finalUrl: "https://example.com/article",
+				title: "Fetched title",
+				content: "# Cached article\n\nBody",
+				method: "http",
+				attempts: [{ method: "http", ok: true, reason: "ok", htmlBytes: 23, truncated: false }],
+			}
+		})
+
+		try {
+			const output = await fetchArticleContent({
+				url: "https://example.com/article",
+				symbol: "EX",
+				angle: "news",
+				artifactRoot: dir,
+			}, {
+				loadUrlCacheModule: async () => ({ readUrl, fetchUrlMarkdown }) as any,
+			})
+
+			expect(readUrl).toHaveBeenCalledTimes(1)
+			expect(fetchUrlMarkdown).toHaveBeenCalledTimes(1)
+			expect(output).toMatchObject({
+				ok: true,
+				cacheStatus: "miss",
+				method: "http",
+				summary: "## Cached summary",
+				markdown: "# Cached article\n\nBody",
+			})
+			const paths = output as { markdownPath: string; rawHtmlPath: string }
+			expect(await readFile(paths.markdownPath, "utf8")).toBe("# Cached article\n\nBody")
+			expect(await readFile(paths.rawHtmlPath, "utf8")).toBe("<article>Body</article>")
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
+	it("does not refetch article content on a cache hit", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "assistant-fetch-article-"))
+		const readUrl = vi.fn(async () => ({
+			url: "https://example.com/cached",
+			summary: "## Existing summary",
+			content: "# Existing article",
+			createdAt: 1000,
+			lastAccessed: 2000,
+			cacheStatus: "hit",
+		}))
+		const fetchUrlMarkdown = vi.fn()
+
+		try {
+			const output = await fetchArticleContent({
+				url: "https://example.com/cached",
+				artifactRoot: dir,
+			}, {
+				loadUrlCacheModule: async () => ({ readUrl, fetchUrlMarkdown }) as any,
+			})
+
+			expect(fetchUrlMarkdown).not.toHaveBeenCalled()
+			expect(output).toMatchObject({
+				ok: true,
+				cacheStatus: "hit",
+				method: "cache",
+				title: "Existing article",
+				attempts: [],
+				markdown: "# Existing article",
+			})
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
+	it("falls back to the selected title on cache hits without a markdown heading", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "assistant-fetch-article-"))
+		const readUrl = vi.fn(async () => ({
+			url: "https://example.com/cached-no-heading",
+			summary: "## Existing summary",
+			content: "Existing article body without a heading.",
+			createdAt: 1000,
+			lastAccessed: 2000,
+			cacheStatus: "hit",
+		}))
+
+		try {
+			const output = await fetchArticleContent({
+				url: "https://example.com/cached-no-heading",
+				title: "Search result title",
+				artifactRoot: dir,
+			}, {
+				loadUrlCacheModule: async () => ({ readUrl, fetchUrlMarkdown: vi.fn() }) as any,
+			})
+
+			expect(output).toMatchObject({
+				ok: true,
+				cacheStatus: "hit",
+				method: "cache",
+				title: "Search result title",
+				markdown: "Existing article body without a heading.",
+			})
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
+	it("keeps partial cached content when cache summarization fails", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "assistant-fetch-article-"))
+		const cached = {
+			url: "https://example.com/partial",
+			summary: "",
+			content: "# Fetched before summary failure",
+			createdAt: 1000,
+			lastAccessed: 1000,
+			cacheStatus: "refreshed-summary",
+		}
+
+		try {
+			const output = await fetchArticleContent({
+				url: "https://example.com/partial",
+				artifactRoot: dir,
+			}, {
+				loadUrlCacheModule: async () => ({
+					readUrl: vi.fn(async () => {
+						throw new Error("URL summary timed out after 300s")
+					}),
+					fetchUrlMarkdown: vi.fn(),
+					getUrlCacheEntry: () => cached,
+				}) as any,
+			})
+
+			expect(output).toMatchObject({
+				ok: false,
+				cacheStatus: "partial",
+				reason: "URL summary timed out after 300s",
+				markdown: "# Fetched before summary failure",
+			})
+			expect(await readFile(String(output.markdownPath), "utf8")).toBe("# Fetched before summary failure")
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
+	it("reports an error when cache work fails before content is stored", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "assistant-fetch-article-"))
+
+		try {
+			const output = await fetchArticleContent({
+				url: "https://example.com/no-content",
+				artifactRoot: dir,
+			}, {
+				loadUrlCacheModule: async () => ({
+					readUrl: vi.fn(async () => {
+						throw new Error("Could not read URL")
+					}),
+					fetchUrlMarkdown: vi.fn(),
+					getUrlCacheEntry: () => ({
+						url: "https://example.com/no-content",
+						summary: "",
+						content: "",
+						createdAt: 1000,
+						lastAccessed: 1000,
+						cacheStatus: "miss",
+					}),
+				}) as any,
+			})
+
+			expect(output).toMatchObject({
+				ok: false,
+				cacheStatus: "error",
+				reason: "Could not read URL",
+				markdown: "",
+				markdownChars: 0,
+			})
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
+	it("can be imported when process.argv[1] is absent", async () => {
+		const originalArgv = process.argv
+		process.argv = [process.execPath]
+		try {
+			const moduleUrl = `${new URL("../../../scripts/fetch-article-content.mjs", import.meta.url).href}?argv-undefined-${Date.now()}`
+			await expect(import(/* @vite-ignore */ moduleUrl)).resolves.toBeTruthy()
+		} finally {
+			process.argv = originalArgv
 		}
 	})
 })

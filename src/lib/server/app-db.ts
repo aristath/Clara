@@ -3,7 +3,7 @@ import type { Database as DatabaseType } from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
-import { ASSISTANT_DIR } from './user-context'
+import { ASSISTANT_DIR } from './user-context.ts'
 
 export const APP_DB_PATH = join(ASSISTANT_DIR, 'app.sqlite')
 

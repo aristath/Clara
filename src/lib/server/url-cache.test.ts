@@ -352,4 +352,26 @@ describe("url cache", () => {
 		expect(result.content).toContain("# Durable Test Article")
 		expect(result.method).toBe("http")
 	})
+
+	it("falls back to default markdown fetch limits when numeric options are invalid", async () => {
+		const warnings: Error[] = []
+		const onWarning = (warning: Error) => warnings.push(warning)
+		process.on("warning", onWarning)
+		vi.stubGlobal("fetch", vi.fn(async () => new Response(testArticleHtml(), {
+			status: 200,
+			headers: { "content-type": "text/html; charset=utf-8" },
+		})))
+
+		try {
+			const result = await fetchUrlMarkdown("https://example.com/article", {
+				timeoutSeconds: Number.NaN,
+				rawHtmlCapBytes: Number.NaN,
+			})
+
+			expect(result.ok).toBe(true)
+			expect(warnings.map((warning) => warning.name)).not.toContain("TimeoutNaNWarning")
+		} finally {
+			process.off("warning", onWarning)
+		}
+	})
 })

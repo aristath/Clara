@@ -69,6 +69,11 @@ export function normalizeHttpUrl(value: string): string {
 	return parsed.toString()
 }
 
+function boundedNumber(value: number | undefined, fallback: number, min: number, max: number): number {
+	const raw = typeof value === "number" && Number.isFinite(value) ? value : fallback
+	return Math.max(min, Math.min(max, Math.floor(raw)))
+}
+
 async function readResponseText(response: Response, capBytes: number): Promise<{ text: string; truncated: boolean }> {
 	const reader = response.body?.getReader()
 	if (!reader) return { text: await response.text(), truncated: false }
@@ -174,8 +179,8 @@ export async function fetchUrlMarkdown(
 	options: FetchUrlMarkdownOptions = {},
 ): Promise<UrlMarkdownFetchResult> {
 	const normalized = normalizeHttpUrl(url)
-	const timeoutSeconds = Math.max(1, Math.min(120, Number(options.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS)))
-	const rawHtmlCapBytes = Math.max(10_000, Math.min(10_000_000, Number(options.rawHtmlCapBytes ?? DEFAULT_RAW_HTML_CAP_BYTES)))
+	const timeoutSeconds = boundedNumber(options.timeoutSeconds, DEFAULT_TIMEOUT_SECONDS, 1, 120)
+	const rawHtmlCapBytes = boundedNumber(options.rawHtmlCapBytes, DEFAULT_RAW_HTML_CAP_BYTES, 10_000, 10_000_000)
 	const attempts: FetchAttempt[] = []
 
 	async function tryExtraction(method: "http" | "obscura", loadHtml: () => Promise<RawHtmlResult>): Promise<Extract<UrlMarkdownFetchResult, { ok: true }> | null> {
