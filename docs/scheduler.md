@@ -119,6 +119,8 @@ Settings can define a best-effort hook:
 }
 ```
 
-The hook is queued as normal task work with the source run id in its `run_id`
-input. It does not run if it points to the same task as the completed run, and
-hook enqueue failures are logged without failing the source run.
+The hook scans the source run's filesystem logs and queues one normal task work
+item per completed step. Each item receives `run_id`, `step_id`, `step_label`,
+`step_path`, and `step_log_path` inputs. It does not run if it points to the
+same task as the completed run, and hook enqueue failures are logged without
+failing the source run.
