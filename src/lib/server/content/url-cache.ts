@@ -1,7 +1,7 @@
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getAppHandle } from "./app-db.ts"
-import { createLLMClient } from "./llm.ts"
-import { loadSettings } from "./settings.ts"
+import { getAppHandle } from "../app-db.ts"
+import { createLLMClient } from "../llm.ts"
+import { loadSettings } from "../settings.ts"
 import {
 	fetchUrlMarkdown,
 	normalizeHttpUrl,

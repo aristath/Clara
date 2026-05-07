@@ -34,7 +34,7 @@ import {
 	formatBrowserObservation,
 	type BrowserTarget,
 } from "./browser"
-import { readUrl } from "./url-cache"
+import { readUrl } from "./content/url-cache"
 
 const execAsync = promisify(exec)
 const FETCH_URL_TIMEOUT_MS = 15_000

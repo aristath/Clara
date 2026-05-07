@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it, vi } from "vitest"
-import { DEFAULT_ARTIFACT_ROOT, fetchArticleContent, resolveArtifactRoot } from "../../../scripts/fetch-article-content.mjs"
+import { DEFAULT_ARTIFACT_ROOT, fetchArticleContent, resolveArtifactRoot } from "../../../../scripts/fetch-article-content.mjs"
 
 describe("fetch-article-content script", () => {
 	it("defaults artifacts under scratchpad/tasks", () => {
@@ -238,7 +238,7 @@ describe("fetch-article-content script", () => {
 		const originalArgv = process.argv
 		process.argv = [process.execPath]
 		try {
-			const moduleUrl = `${new URL("../../../scripts/fetch-article-content.mjs", import.meta.url).href}?argv-undefined-${Date.now()}`
+			const moduleUrl = `${new URL("../../../../scripts/fetch-article-content.mjs", import.meta.url).href}?argv-undefined-${Date.now()}`
 			await expect(import(/* @vite-ignore */ moduleUrl)).resolves.toBeTruthy()
 		} finally {
 			process.argv = originalArgv
