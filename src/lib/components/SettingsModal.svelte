@@ -2,6 +2,14 @@
 	import { onMount } from "svelte"
 	import type { Settings, MCPServerConfig } from "$lib/types/settings"
 	import { parseArgs } from "$lib/parse-args"
+	import {
+		memoryContextFromForm,
+		memoryContextFromSettings,
+		memoryStoreFormFromSettings,
+		memoryStoreFromForm,
+		memoryStoreFromSettings,
+		type MemoryStoreForm,
+	} from "$lib/settings-form"
 
 	let {
 		open = $bindable(false),
@@ -64,8 +72,8 @@
 		const source = initial
 		const initialServers = source.mcpServers ? [...source.mcpServers.map((s) => ({ ...s }))] : []
 		const initialPostRunHook = source.postRunHook ? { ...source.postRunHook } : undefined
-		const initialMemoryContext = normalizeMemoryContext(source)
-		const initialMemoryStore = normalizeMemoryStore(source)
+		const initialMemoryContext = memoryContextFromSettings(source)
+		const initialMemoryStore = memoryStoreFromSettings(source)
 		llmBaseUrl = source.llmBaseUrl
 		llmApiKey = source.llmApiKey
 		defaultModel = source.defaultModel
@@ -150,106 +158,59 @@
 		return JSON.stringify(values)
 	}
 
-	function normalizeMemoryContext(settings: Settings): Required<NonNullable<Settings["memoryContext"]>> {
-		const source = settings.memoryContext ?? {}
-		return {
-			enabled: source.enabled !== false,
-			limit: source.limit ?? 5,
-			minScore: source.minScore ?? 0.35,
-			maxChars: source.maxChars ?? 1600,
-			timeoutMs: source.timeoutMs ?? 1800,
-		}
-	}
-
 	function currentMemoryContext(): Required<NonNullable<Settings["memoryContext"]>> {
-		return {
+		return memoryContextFromForm({
 			enabled: memoryContextEnabled,
-			limit: Math.max(1, Math.floor(Number(memoryContextLimit) || 5)),
-			minScore: Number(memoryContextMinScore) || 0,
-			maxChars: Math.max(200, Math.floor(Number(memoryContextMaxChars) || 1600)),
-			timeoutMs: Math.max(100, Math.floor(Number(memoryContextTimeoutMs) || 1800)),
-		}
-	}
-
-	function normalizeMemoryStore(settings: Settings): NonNullable<Settings["memoryStore"]> {
-		const mem0 = settings.memoryStore?.mem0 ?? {}
-		return {
-			mem0: {
-				userId: mem0.userId ?? "assistant",
-				collectionName: mem0.collectionName ?? "assistant_memories",
-				vectorStoreProvider: mem0.vectorStoreProvider ?? "pgvector",
-				vectorStoreConfig: mem0.vectorStoreConfig ?? {},
-				vectorDbPath: mem0.vectorDbPath ?? "",
-				historyDbPath: mem0.historyDbPath ?? "",
-				disableHistory: mem0.disableHistory !== false,
-				infer: mem0.infer === true,
-				embeddingModel: mem0.embeddingModel ?? "text-embedding-3-small",
-				embeddingBaseUrl: mem0.embeddingBaseUrl ?? "",
-				embeddingApiKey: mem0.embeddingApiKey ?? "",
-				embeddingDims: mem0.embeddingDims,
-				llmModel: mem0.llmModel ?? "",
-				llmBaseUrl: mem0.llmBaseUrl ?? "",
-				llmApiKey: mem0.llmApiKey ?? "",
-				duplicateThreshold: mem0.duplicateThreshold ?? 0.9,
-			},
-		}
+			limit: memoryContextLimit,
+			minScore: memoryContextMinScore,
+			maxChars: memoryContextMaxChars,
+			timeoutMs: memoryContextTimeoutMs,
+		})
 	}
 
 	function applyMemoryStore(memoryStore: NonNullable<Settings["memoryStore"]>) {
-		const mem0 = memoryStore.mem0 ?? {}
-		mem0UserId = mem0.userId ?? "assistant"
-		mem0CollectionName = mem0.collectionName ?? "assistant_memories"
-		mem0VectorStoreProvider = mem0.vectorStoreProvider ?? "pgvector"
-		mem0VectorStoreConfig = JSON.stringify(mem0.vectorStoreConfig ?? {}, null, 2)
-		mem0VectorDbPath = mem0.vectorDbPath ?? ""
-		mem0HistoryDbPath = mem0.historyDbPath ?? ""
-		mem0HistoryEnabled = mem0.disableHistory === false
-		mem0Infer = mem0.infer === true
-		mem0EmbeddingModel = mem0.embeddingModel ?? "text-embedding-3-small"
-		mem0EmbeddingBaseUrl = mem0.embeddingBaseUrl ?? ""
-		mem0EmbeddingApiKey = mem0.embeddingApiKey ?? ""
-		mem0EmbeddingDims = mem0.embeddingDims ? String(mem0.embeddingDims) : ""
-		mem0LlmModel = mem0.llmModel ?? ""
-		mem0LlmBaseUrl = mem0.llmBaseUrl ?? ""
-		mem0LlmApiKey = mem0.llmApiKey ?? ""
-		mem0DuplicateThreshold = mem0.duplicateThreshold ?? 0.9
+		const form = memoryStoreFormFromSettings({ ...initial, memoryStore })
+		mem0UserId = form.userId
+		mem0CollectionName = form.collectionName
+		mem0VectorStoreProvider = form.vectorStoreProvider
+		mem0VectorStoreConfig = form.vectorStoreConfigText
+		mem0VectorDbPath = form.vectorDbPath
+		mem0HistoryDbPath = form.historyDbPath
+		mem0HistoryEnabled = form.historyEnabled
+		mem0Infer = form.infer
+		mem0EmbeddingModel = form.embeddingModel
+		mem0EmbeddingBaseUrl = form.embeddingBaseUrl
+		mem0EmbeddingApiKey = form.embeddingApiKey
+		mem0EmbeddingDims = form.embeddingDimsText
+		mem0LlmModel = form.llmModel
+		mem0LlmBaseUrl = form.llmBaseUrl
+		mem0LlmApiKey = form.llmApiKey
+		mem0DuplicateThreshold = form.duplicateThreshold
 	}
 
-	function parseMem0VectorStoreConfig(strict = false): Record<string, unknown> {
-		if (!mem0VectorStoreConfig.trim()) return {}
-		try {
-			const parsed = JSON.parse(mem0VectorStoreConfig)
-			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
-			if (strict) throw new Error("Mem0 vector store config must be a JSON object")
-		} catch (err) {
-			if (strict) throw err instanceof Error ? err : new Error(String(err))
+	function currentMemoryStoreForm(): MemoryStoreForm {
+		return {
+			userId: mem0UserId,
+			collectionName: mem0CollectionName,
+			vectorStoreProvider: mem0VectorStoreProvider,
+			vectorStoreConfigText: mem0VectorStoreConfig,
+			vectorDbPath: mem0VectorDbPath,
+			historyDbPath: mem0HistoryDbPath,
+			historyEnabled: mem0HistoryEnabled,
+			infer: mem0Infer,
+			embeddingModel: mem0EmbeddingModel,
+			embeddingBaseUrl: mem0EmbeddingBaseUrl,
+			embeddingApiKey: mem0EmbeddingApiKey,
+			embeddingDimsText: mem0EmbeddingDims,
+			llmModel: mem0LlmModel,
+			llmBaseUrl: mem0LlmBaseUrl,
+			llmApiKey: mem0LlmApiKey,
+			duplicateThreshold: mem0DuplicateThreshold,
 		}
-		return {}
 	}
 
 	function currentMemoryStore(strict = false): NonNullable<Settings["memoryStore"]> {
-		const vectorStoreConfig = parseMem0VectorStoreConfig(strict)
-		const embeddingDims = Number(mem0EmbeddingDims)
-		return {
-			mem0: {
-				userId: mem0UserId.trim() || "assistant",
-				collectionName: mem0CollectionName.trim() || "assistant_memories",
-				vectorStoreProvider: mem0VectorStoreProvider.trim().toLowerCase() || "pgvector",
-				vectorStoreConfig,
-				vectorDbPath: mem0VectorStoreProvider.trim().toLowerCase() === "memory" ? mem0VectorDbPath.trim() || undefined : undefined,
-				historyDbPath: mem0HistoryEnabled ? mem0HistoryDbPath.trim() || undefined : undefined,
-				disableHistory: !mem0HistoryEnabled,
-				infer: mem0Infer,
-				embeddingModel: mem0EmbeddingModel.trim() || "text-embedding-3-small",
-				embeddingBaseUrl: mem0EmbeddingBaseUrl.trim() || undefined,
-				embeddingApiKey: mem0EmbeddingApiKey || undefined,
-				embeddingDims: Number.isFinite(embeddingDims) && embeddingDims > 0 ? Math.floor(embeddingDims) : undefined,
-				llmModel: mem0LlmModel.trim() || undefined,
-				llmBaseUrl: mem0LlmBaseUrl.trim() || undefined,
-				llmApiKey: mem0LlmApiKey || undefined,
-				duplicateThreshold: Math.max(0, Math.min(1, Number(mem0DuplicateThreshold) || 0.9)),
-			},
-		}
+		return memoryStoreFromForm(currentMemoryStoreForm(), strict)
 	}
 
 	function isDirty(): boolean {
