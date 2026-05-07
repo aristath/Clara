@@ -1,4 +1,7 @@
-export function parseFrontmatter(raw: string): { meta: Record<string, any>; body: string } {
+export type FrontmatterValue = string | number | boolean | string[]
+export type FrontmatterMeta = Record<string, FrontmatterValue>
+
+export function parseFrontmatter(raw: string): { meta: FrontmatterMeta; body: string } {
 	// Normalize line endings so CRLF files parse identically to LF files
 	const text = raw.replace(/\r\n/g, "\n")
 
@@ -19,15 +22,18 @@ export function parseFrontmatter(raw: string): { meta: Record<string, any>; body
 	const fmLines = text.slice(4, end).split("\n")
 	const body = text.slice(bodyStart)
 
-	const meta: Record<string, any> = {}
+	const meta: FrontmatterMeta = {}
 	let listKey: string | null = null
 
 	for (const line of fmLines) {
 		// Accept any leading whitespace before "- " as a list item
 		const listMatch = /^[ \t]+-\s+(.+)$/.exec(line)
 		if (listMatch && listKey !== null) {
-			meta[listKey].push(listMatch[1].trim())
-			continue
+			const list = meta[listKey]
+			if (Array.isArray(list)) {
+				list.push(listMatch[1].trim())
+				continue
+			}
 		}
 		listKey = null
 		const colon = line.indexOf(":")
