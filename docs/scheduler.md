@@ -24,7 +24,7 @@ The app may have many users, but the Raspberry Pi and local LLM/GPU runtime are 
 
 | Table | Purpose |
 |---|---|
-| `scheduled_tasks` | One row per enabled scheduled task |
+| `scheduled_tasks` | One row per cron/stale schedule or internal queue source |
 | `scheduled_task_state` | Last run status, timestamps, failure count, next eligibility |
 | `work_queue` | Queued, claimed, running, done, and failed task work |
 
