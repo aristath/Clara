@@ -8,8 +8,8 @@ import type { Skill } from "./skills"
 import { saveAssetBuffer } from "./assets"
 import { sendTelegramMessage } from "./telegram"
 import { currentUserId, userDataDir } from "./user-context"
-import { formatPreviousChatResults, searchPreviousChats } from "./chat-search"
-import { formatChatMemoryReviewCandidates, listChatMemoryReviewCandidates, markChatMemoryReviewed } from "./chat-memory-review"
+import { formatPreviousChatResults, searchPreviousChats } from "./chat/search"
+import { formatChatMemoryReviewCandidates, listChatMemoryReviewCandidates, markChatMemoryReviewed } from "./chat/memory-review"
 import { loadSettings } from "./settings"
 import {
 	claimScratchpadQueue,

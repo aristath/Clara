@@ -1,6 +1,6 @@
 import type OpenAI from "openai"
 import type { Settings } from "../settings"
-import { messageParamText, stripToolAnnotations } from "../chat-messages"
+import { messageParamText, stripToolAnnotations } from "../chat/messages"
 import { createMemoryStore } from "./factory"
 import type { MemorySearchMatch } from "./store"
 

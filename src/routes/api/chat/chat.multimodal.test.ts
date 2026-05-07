@@ -27,7 +27,7 @@ vi.mock('node:fs/promises', async () => {
 	}
 })
 
-const { modelSupportsMultimodalInput, toOpenAIMessage } = await import('$lib/server/chat-messages')
+const { modelSupportsMultimodalInput, toOpenAIMessage } = await import('$lib/server/chat/messages')
 
 describe('chat multimodal conversion', () => {
 	it('recognizes qwen multimodal model aliases', () => {

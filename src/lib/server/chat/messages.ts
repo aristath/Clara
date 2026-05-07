@@ -1,5 +1,5 @@
 import { contentText, normalizeContent } from "$lib/types/chat"
-import { getAssetDataUrl, getAssetLocalPath } from "$lib/server/assets"
+import { getAssetDataUrl, getAssetLocalPath } from "../assets"
 import { modelSupportsMultimodalInput } from "$lib/model-capabilities"
 import type OpenAI from "openai"
 

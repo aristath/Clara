@@ -1,5 +1,5 @@
-import type { SessionStmts } from "./db"
-import { stmts } from "./db"
+import type { SessionStmts } from "../db"
+import { stmts } from "../db"
 import { displayText, parseStoredContent } from "$lib/types/chat"
 
 const DEFAULT_LIMIT = 4
