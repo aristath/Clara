@@ -16,6 +16,7 @@ import type {
 } from "./types"
 import {
 	clampInt,
+	clampNumber,
 	isMissingPgvectorStore,
 	isRecord,
 	lemmatizeForSearch,
@@ -201,6 +202,38 @@ export class PgvectorMem0Store {
 		} catch (error) {
 			if (isMissingPgvectorStore(error)) return null
 			throw error
+		} finally {
+			await client.end().catch(() => undefined)
+		}
+	}
+
+	async reinforce(id: string, boost = 0.05): Promise<void> {
+		const normalizedBoost = clampNumber(boost, 0, 1)
+		const now = new Date().toISOString()
+		const client = this.client()
+		try {
+			await client.connect()
+			const result = await client.query<PgRecordRow>(`
+				SELECT id::text AS id, payload
+				FROM ${this.table()}
+				WHERE id = $1 AND payload->>'user_id' = $2
+			`, [id, this.config.userId])
+			const row = result.rows[0]
+			if (!row) return
+			const payload = isRecord(row.payload) ? row.payload : {}
+			const salience = clampNumber((numberField(payload.salience) ?? 0) + normalizedBoost, 0, 1)
+			await client.query(`
+				UPDATE ${this.table()}
+				SET payload = $3::jsonb
+				WHERE id = $1 AND payload->>'user_id' = $2
+			`, [id, this.config.userId, {
+				...payload,
+				last_seen_at: now,
+				salience,
+				updatedAt: now,
+			}])
+		} catch (error) {
+			if (!isMissingPgvectorStore(error)) throw error
 		} finally {
 			await client.end().catch(() => undefined)
 		}

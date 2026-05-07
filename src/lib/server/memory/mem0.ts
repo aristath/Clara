@@ -118,7 +118,8 @@ export class Mem0MemoryStore implements MemoryStore {
 		return memory ? toRecord(memory) : null
 	}
 
-	async reinforce(): Promise<void> {
+	async reinforce(id: string, boost?: number): Promise<void> {
+		if (this.config().vectorStoreProvider === "pgvector") return this.pgvector.reinforce(id, boost)
 		// Mem0's public OSS JS API does not expose salience/reinforcement metadata.
 	}
 
