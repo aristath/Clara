@@ -231,7 +231,7 @@ The `chat-memory-review` task is scheduled for every three hours but ships disab
 
 1. Calls `list_chat_memory_review_candidates` for a small batch of old chat windows.
 2. Extracts self-contained durable memory candidates from each window.
-3. Stores each candidate through `Memory Dedup Store`.
+3. Stores each candidate through the `/api/memory/dedup-store` service.
 4. Calls `mark_chat_memory_reviewed` after the window is processed.
 
 This keeps raw previous chat snippets out of automatic context while still giving the assistant a path to promote stable facts, preferences, and decisions into curated long-term memory.
