@@ -91,7 +91,7 @@ export async function pumpRun(
 		appendTaskRunEvent("run_error", ev)
 		emitPipelineActivity(activityRunId, pipeline, "pipeline.failed", { error: err.message })
 	} finally {
-		logger.finish(status)
+		await logger.finish(status)
 		try { onFinished?.() } catch (err) {
 			console.error("Run completion callback failed:", err)
 		}
