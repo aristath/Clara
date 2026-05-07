@@ -9,7 +9,7 @@ description: "Use accumulated chat reactions to conservatively update the assist
 id: "count-reactions"
 label: "Count Unprocessed Reactions"
 type: "shell"
-timeout: 0
+timeout: 900
 ---
 
 ```bash
@@ -21,6 +21,7 @@ id: "has-enough"
 label: "Enough Signals? (≥30)"
 dependsOn: "count-reactions"
 type: "condition"
+timeout: 900
 question: "Is the number in the following output at least 30? Output yes or no only. {{count-reactions.output}}"
 ---
 
@@ -30,7 +31,7 @@ label: "Fetch Up To 200 Most Recent Pending Reactions"
 parent: "has-enough"
 branch: "yes"
 type: "shell"
-timeout: 0
+timeout: 900
 ---
 
 ```bash
@@ -44,7 +45,7 @@ parent: "has-enough"
 branch: "yes"
 dependsOn: "fetch-reactions"
 type: "shell"
-timeout: 0
+timeout: 900
 ---
 
 ```bash
@@ -58,7 +59,7 @@ parent: "has-enough"
 branch: "yes"
 dependsOn: "read-soul"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 You are reviewing a set of user reactions to an AI assistant's past responses. Each reaction includes the reacted-to message and the surrounding conversation context.
@@ -90,7 +91,7 @@ parent: "has-enough"
 branch: "yes"
 dependsOn: "summarize"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 You have summarized patterns from user reactions to an AI assistant. Now you must determine whether those patterns indicate that the assistant's identity file (SOUL.md) needs updating.
@@ -116,6 +117,7 @@ parent: "has-enough"
 branch: "yes"
 dependsOn: "judge"
 type: "condition"
+timeout: 900
 question: "Does the following output begin with CHANGE_WARRANTED? Answer yes or no only. {{judge.output}}"
 ---
 
@@ -125,7 +127,7 @@ label: "MAGI — Agree Change Is Warranted?"
 parent: "change-warranted"
 branch: "yes"
 type: "magi"
-timeout: 0
+timeout: 900
 ---
 
 A user's reaction patterns have been analyzed and the following change brief has been written for the AI assistant's SOUL.md identity file.
@@ -151,6 +153,7 @@ parent: "change-warranted"
 branch: "yes"
 dependsOn: "magi-brief"
 type: "condition"
+timeout: 900
 question: "Did MAGI approve the brief? Look for CONSENSUS: approve (2/3 or 3/3) in the verdict block. Answer yes or no."
 ---
 
@@ -160,6 +163,7 @@ label: "Draft & Refine Until MAGI Unanimously Approves"
 parent: "magi-agreed-brief"
 branch: "yes"
 type: "until"
+timeout: 900
 condition: "Did MAGI unanimously approve the SOUL.md revision? Look at the MAGI verdict block in the context and answer yes ONLY if you see TALLY: 3/3. A 2/3 approval is NOT sufficient — answer no."
 maxIterations: 5
 ---
@@ -169,7 +173,7 @@ id: "current-draft"
 label: "Draft / Revise SOUL.md"
 parent: "review-loop"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 Produce a complete revised SOUL.md.
@@ -198,7 +202,7 @@ label: "MAGI Reviews SOUL.md Draft"
 parent: "review-loop"
 dependsOn: "current-draft"
 type: "magi"
-timeout: 0
+timeout: 900
 ---
 
 You are reviewing a proposed revision to an AI assistant's SOUL.md identity file. This is a significant change — SOUL.md shapes how the assistant thinks, communicates, and behaves across all conversations.
@@ -233,6 +237,7 @@ parent: "magi-agreed-brief"
 branch: "yes"
 dependsOn: "review-loop"
 type: "condition"
+timeout: 900
 question: "Did the most recent MAGI verdict show TALLY: 3/3 (unanimous approval)? A CONSENSUS: approve with TALLY: 2/3 is NOT sufficient — answer no in that case. Verdict to inspect: {{magi-review.output}}"
 ---
 
@@ -242,7 +247,7 @@ label: "Backup SOUL.md With Timestamp"
 parent: "final-approved"
 branch: "yes"
 type: "shell"
-timeout: 0
+timeout: 900
 ---
 
 ```bash
@@ -256,7 +261,7 @@ parent: "final-approved"
 branch: "yes"
 dependsOn: "backup-soul"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 Write the following content to @/identity/SOUL.md using the write_file tool. Write it exactly as given — no modifications, no additions, no code fences.
@@ -270,7 +275,7 @@ parent: "final-approved"
 branch: "yes"
 dependsOn: "write-soul"
 type: "shell"
-timeout: 0
+timeout: 900
 ---
 
 ```bash
@@ -284,7 +289,7 @@ parent: "final-approved"
 branch: "yes"
 dependsOn: "verify-write"
 type: "shell"
-timeout: 0
+timeout: 900
 ---
 
 ```bash

@@ -9,7 +9,7 @@ description: "Analyze task step logs and create a skill only when repeated behav
 id: "analyze"
 label: "Analyze Step"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 Analyze the log for step "{{step_label.output}}" (id: {{step_id.output}}, path: {{step_path.output}}) from task run {{run_id.output}}.
@@ -32,7 +32,7 @@ id: "assess"
 label: "Assess Skill Need"
 dependsOn: "analyze"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 Based on this reflection of step "{{step_label.output}}" (id: {{step_id.output}}):
@@ -50,6 +50,7 @@ id: "skill-recommended"
 label: "LLM Recommends a Skill?"
 dependsOn: "assess"
 type: "condition"
+timeout: 900
 question: "Does the following assessment recommend creating a skill? {{assess.output}}"
 ---
 
@@ -59,7 +60,7 @@ label: "MAGI — Approve Skill Creation?"
 parent: "skill-recommended"
 branch: "yes"
 type: "magi"
-timeout: 0
+timeout: 900
 ---
 
 A task step has been analyzed and the following skill brief was written:
@@ -75,6 +76,7 @@ parent: "skill-recommended"
 branch: "yes"
 dependsOn: "consult-magi"
 type: "condition"
+timeout: 900
 question: "Did MAGI recommend creating a skill?"
 ---
 
@@ -84,7 +86,7 @@ label: "Design Skill Draft"
 parent: "magi-approves-creation"
 branch: "yes"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 Use the create-skill skill to design a new skill based on this brief:
@@ -100,6 +102,7 @@ parent: "magi-approves-creation"
 branch: "yes"
 dependsOn: "design-skill"
 type: "until"
+timeout: 900
 condition: "Did MAGI approve the skill draft? The MAGI verdict will appear at the end of the context — look for CONSENSUS: approve."
 maxIterations: 5
 ---
@@ -109,7 +112,7 @@ id: "current-draft"
 label: "Current Draft"
 parent: "review-loop"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 Output the current skill draft verbatim. If a revised version exists below, prefer it; otherwise output the initial design.
@@ -128,7 +131,7 @@ label: "MAGI Reviews Skill"
 parent: "review-loop"
 dependsOn: "current-draft"
 type: "magi"
-timeout: 0
+timeout: 900
 ---
 
 Review this skill draft critically.
@@ -151,6 +154,7 @@ label: "MAGI Approved?"
 parent: "review-loop"
 dependsOn: "magi-review"
 type: "condition"
+timeout: 900
 question: "Did MAGI approve the skill draft? Look for CONSENSUS: approve."
 ---
 
@@ -160,7 +164,7 @@ label: "Revise Skill"
 parent: "review-approved"
 branch: "no"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 Revise the skill draft based on MAGI's feedback.
@@ -180,6 +184,7 @@ parent: "magi-approves-creation"
 branch: "yes"
 dependsOn: "review-loop"
 type: "condition"
+timeout: 900
 question: "Did the most recent MAGI review approve the skill? Look at this verdict and answer yes or no: {{magi-review.output}}"
 ---
 
@@ -189,7 +194,7 @@ label: "Create Skill File"
 parent: "final-approved"
 branch: "yes"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 Save the skill to @/skills/<name>/SKILL.md where <name> is from the `name:` field in the frontmatter.
@@ -201,7 +206,7 @@ id: "cleanup"
 label: "Cleanup Step Log"
 dependsOn: "skill-recommended"
 type: "shell"
-timeout: 0
+timeout: 900
 ---
 
 ```bash
