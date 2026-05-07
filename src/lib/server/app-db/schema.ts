@@ -23,7 +23,6 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at     INTEGER NOT NULL
 	  )
 	`)
-	migrateColumn(db, 'scheduled_tasks', 'pipeline_id', 'task_id')
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_scheduled_tasks_enabled ON scheduled_tasks(enabled, task_id)`)
 
 	db.exec(`
@@ -39,7 +38,6 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at           INTEGER NOT NULL
 	  )
 	`)
-	migrateColumn(db, 'scheduled_task_state', 'task_id', 'schedule_id')
 	db.exec(`DROP INDEX IF EXISTS idx_task_state_eligible`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_schedule_state_eligible ON scheduled_task_state(status, next_eligible_at)`)
 
@@ -63,9 +61,6 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at     INTEGER NOT NULL
 	  )
 	`)
-	migrateColumn(db, 'work_queue', 'task_id', 'schedule_id')
-	migrateColumn(db, 'work_queue', 'pipeline_id', 'task_id')
-	migrateScheduleIdPrefix(db, 'pipeline:', 'task:')
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
 	db.exec(`DROP INDEX IF EXISTS idx_work_queue_task_status`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_schedule_status ON work_queue(schedule_id, status)`)
@@ -152,52 +147,4 @@ export function initializeAppSchema(db: DatabaseType): void {
 function tableColumns(db: DatabaseType, table: string): Set<string> {
 	const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
 	return new Set(rows.map((row) => row.name))
-}
-
-function migrateColumn(db: DatabaseType, table: string, oldName: string, newName: string): void {
-	const columns = tableColumns(db, table)
-	if (columns.has(newName) || !columns.has(oldName)) return
-	db.exec(`ALTER TABLE ${table} RENAME COLUMN ${oldName} TO ${newName}`)
-}
-
-function migrateScheduleIdPrefix(db: DatabaseType, oldPrefix: string, newPrefix: string): void {
-	const rows = db.prepare(`SELECT id FROM scheduled_tasks WHERE id LIKE ?`).all(`${oldPrefix}%`) as Array<{ id: string }>
-	if (rows.length === 0) return
-
-	const copyParent = db.prepare(`
-		INSERT OR IGNORE INTO scheduled_tasks (
-			id, task_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at
-		)
-		SELECT @newId, task_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at
-		FROM scheduled_tasks
-		WHERE id = @oldId
-	`)
-	const dropConflictingState = db.prepare(`
-		DELETE FROM scheduled_task_state
-		WHERE schedule_id = @oldId
-		  AND EXISTS (SELECT 1 FROM scheduled_task_state WHERE schedule_id = @newId)
-	`)
-	const moveState = db.prepare(`
-		UPDATE scheduled_task_state
-		SET schedule_id = @newId
-		WHERE schedule_id = @oldId
-	`)
-	const moveWork = db.prepare(`
-		UPDATE work_queue
-		SET schedule_id = @newId
-		WHERE schedule_id = @oldId
-	`)
-	const deleteParent = db.prepare(`DELETE FROM scheduled_tasks WHERE id = @oldId`)
-
-	const tx = db.transaction((ids: string[]) => {
-		for (const oldId of ids) {
-			const newId = `${newPrefix}${oldId.slice(oldPrefix.length)}`
-			copyParent.run({ oldId, newId })
-			dropConflictingState.run({ oldId, newId })
-			moveState.run({ oldId, newId })
-			moveWork.run({ oldId, newId })
-			deleteParent.run({ oldId })
-		}
-	})
-	tx(rows.map((row) => row.id))
 }

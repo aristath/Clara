@@ -44,7 +44,7 @@ describe("settings ownership", () => {
 		rmSync(mockState.root, { recursive: true, force: true })
 	})
 
-	it("migrates legacy mixed settings into device storage while loading user preferences from the user file", async () => {
+	it("imports device settings into app storage while loading user preferences from the user file", async () => {
 		await writeFile(mockState.userSettingsPath, JSON.stringify({
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
@@ -111,47 +111,4 @@ describe("settings ownership", () => {
 		})
 	})
 
-	it("migrates stored post-run hook settings from pipelineId to taskId", async () => {
-		mockState.appSettings.set("device_settings", {
-			llmBaseUrl: "http://device.example/v1",
-			llmApiKey: "device-key",
-			defaultModel: "device-model",
-			mcpServers: [],
-			postRunHook: { pipelineId: "post-run-retrospective" },
-		})
-
-		const { loadDeviceSettings } = await import("./settings")
-		const settings = await loadDeviceSettings()
-
-		expect(settings.postRunHook).toEqual({ taskId: "post-run-retrospective" })
-		expect(mockState.appSettings.get("device_settings")).toMatchObject({
-			postRunHook: { taskId: "post-run-retrospective" },
-		})
-	})
-
-	it("removes stale memory backend selectors from stored device settings", async () => {
-		mockState.appSettings.set("device_settings", {
-			llmBaseUrl: "http://device.example/v1",
-			llmApiKey: "device-key",
-			defaultModel: "device-model",
-			mcpServers: [],
-			memoryStore: {
-				backend: "mem0",
-				mem0: { collectionName: "assistant_memories" },
-			},
-		})
-
-		const { loadDeviceSettings } = await import("./settings")
-		const settings = await loadDeviceSettings()
-
-		expect(settings.memoryStore).toEqual({
-			mem0: { collectionName: "assistant_memories" },
-		})
-		expect(mockState.appSettings.get("device_settings")).toMatchObject({
-			memoryStore: { mem0: { collectionName: "assistant_memories" } },
-		})
-		expect(
-			(mockState.appSettings.get("device_settings") as { memoryStore?: Record<string, unknown> }).memoryStore,
-		).not.toHaveProperty("backend")
-	})
 })
