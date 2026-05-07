@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatLoopSummary } from './execution-engine';
+import { formatLoopSummary } from './step-output';
 
 describe('formatLoopSummary', () => {
 	it('singularizes for 1 iteration', () => {

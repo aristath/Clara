@@ -7,13 +7,12 @@ import { runShell } from "../shell"
 import { expandPath, expandSettings, WORKSPACE_DIR } from "../workspace"
 import { resolveAgent } from "../agents"
 import { substitute } from "../substitute"
-import { extractJsonBlock } from "../extract-json"
 import { beginAgentWorkWhenIdle, isAgentBusy } from "../agent-busy"
-import { jsonrepair } from "jsonrepair"
 import type { RunMode } from "$lib/run-mode"
 import type { RunLogger, StepLogFn } from "./logs"
 import { streamWithTools } from "./llm-loop"
 import { createStepControl } from "./step-control"
+import { formatLoopSummary, parseItems, parseYesNoAnswer, repairJson } from "./step-output"
 import type OpenAI from "openai"
 
 export type ExecutionEvent =
@@ -85,41 +84,7 @@ export interface TaskExecutionResolver {
 	}>
 }
 
-function parseItems(raw: string, parseAs: "lines" | "json-array"): { items: string[]; warning?: string } {
-	if (parseAs === "json-array") {
-		try {
-			const parsed = JSON.parse(raw)
-			if (Array.isArray(parsed)) {
-				return { items: parsed.map((x) => (typeof x === "string" ? x : JSON.stringify(x))) }
-			}
-			const warning = `JSON array expected but got ${typeof parsed}; falling back to line split`
-			console.warn(`parseItems: ${warning}`)
-			return { items: lineItems(raw), warning }
-		} catch {
-			const warning = "JSON parse failed; falling back to line split"
-			console.warn(`parseItems: ${warning}`)
-			return { items: lineItems(raw), warning }
-		}
-	}
-	return { items: lineItems(raw) }
-}
-
-function lineItems(raw: string): string[] {
-	return raw.split("\n").map((s) => s.trim()).filter(Boolean)
-}
-
-function parseYesNoAnswer(raw: string): "true" | "false" {
-	const normalized = raw.trim().toLowerCase()
-	if (/^yes\b/.test(normalized)) return "true"
-	if (/^no\b/.test(normalized)) return "false"
-	if (/\byes\b/.test(normalized) && !/\bno\b/.test(normalized)) return "true"
-	if (/\bno\b/.test(normalized) && !/\byes\b/.test(normalized)) return "false"
-	throw new Error(`Condition answer must clearly start with yes or no. Received: ${raw.slice(0, 120)}`)
-}
-
 const HR = "─".repeat(60)
-const MAX_LOOP_SUMMARY_ITEMS = 20
-const MAX_LOOP_SUMMARY_CHARS = 240
 
 function agentWorkId(step: ExecutionStep, loopPath: string): string {
 	return loopPath ? `${loopPath}/${step.id}` : step.id
@@ -160,40 +125,6 @@ async function* yieldTokens(
 	}
 	yield tok(`\n${HR}\n`)
 	return result.trim() ? result : lastToolResult
-}
-
-
-// ── JSON output repair ────────────────────────────────────────────────────
-
-export function repairJson(raw: string): string {
-	const stripped = raw
-		.replace(/<think>[\s\S]*?<\/think>/gi, "")
-		.replace(/<think>[\s\S]*$/gi, "")
-		.trim()
-	if (stripped === "") throw new Error("Step produced no output")
-	// Extract the first balanced JSON block before jsonrepair. Without
-	// this, prose around the JSON (which the LLM emits despite "Return
-	// ONLY a JSON array" instructions) gets wrapped into a synthetic
-	// outer array by jsonrepair, blowing up downstream loops.
-	const extracted = extractJsonBlock(stripped)
-	const repaired = jsonrepair(extracted)
-	JSON.parse(repaired) // throws if still invalid after repair
-	return repaired
-}
-
-export function formatLoopSummary(count: number, iterationOutputs: string[] = []): string {
-	const header = `Completed ${count} iteration${count !== 1 ? "s" : ""}`
-	if (iterationOutputs.length === 0) return header
-
-	const lines = iterationOutputs.slice(0, MAX_LOOP_SUMMARY_ITEMS).map((output, idx) => {
-		const text = output.replace(/\s+/g, " ").trim() || "(empty)"
-		const clipped = text.length > MAX_LOOP_SUMMARY_CHARS ? `${text.slice(0, MAX_LOOP_SUMMARY_CHARS)}...` : text
-		return `- ${idx}: ${clipped}`
-	})
-	if (iterationOutputs.length > MAX_LOOP_SUMMARY_ITEMS) {
-		lines.push(`- ... ${iterationOutputs.length - MAX_LOOP_SUMMARY_ITEMS} more iteration output${iterationOutputs.length - MAX_LOOP_SUMMARY_ITEMS === 1 ? "" : "s"} omitted`)
-	}
-	return `${header}:\n${lines.join("\n")}`
 }
 
 // ── Parallel loop worker pool ─────────────────────────────────────────────

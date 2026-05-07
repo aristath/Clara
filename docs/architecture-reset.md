@@ -243,6 +243,7 @@ src/lib/server/tasks/
   execution-engine.ts
   llm-loop.ts
   step-control.ts
+  step-output.ts
   run-guard.ts
   logs.ts
   run-registry.ts
