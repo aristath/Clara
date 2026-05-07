@@ -1,77 +1,25 @@
 <script lang="ts">
-	interface MemoryRecord {
-		id: string
-		content: string
-		primary_sector: string
-		tags: unknown
-		metadata: unknown
-		created_at: number | null
-		updated_at: number | null
-		last_seen_at: number | null
-		salience: number | null
-		decay_lambda: number | null
-		version: number | null
-		score?: number | null
-	}
+	import {
+		clampMemoryMapPan,
+		filterProjectionPoints,
+		formatMemoryTime as formatTime,
+		hasProjectionPoint as hasPoint,
+		jsonPreview,
+		mapCoordinate,
+		memoryPercent as percent,
+		memoryPointColor as pointColor,
+		memoryPointSize as pointSize,
+		memoryScore as score,
+		memorySectorColors as sectorColors,
+		memorySectors as sectors,
+		projectionRecord,
+		shortMemoryId as shortId,
+		type MemoryRecord,
+		type MemoryStats,
+		type ProjectionData,
+		type ProjectionPoint,
+	} from "$lib/memory-view"
 
-	interface MemoryStats {
-		totalMemories: number
-		recentMemories: number
-		sectorCounts?: Record<string, number>
-		avgSalience?: string
-		decayStats?: {
-			total: number
-			avgLambda: string
-			minSalience: string
-			maxSalience: string
-		}
-		source: string
-		baseUrl?: string
-		dbPath?: string
-		system?: { uptime?: { seconds: number; days: number; hours: number }; heapUsed?: number }
-		config?: Record<string, unknown>
-	}
-
-	interface ProjectionNeighbor {
-		id: string
-		score: number
-	}
-
-	interface ProjectionPoint {
-		id: string
-		content: string
-		primary_sector: string
-		tags: unknown
-		created_at: number | null
-		updated_at: number | null
-		last_seen_at: number | null
-		salience: number | null
-		x: number
-		y: number
-		neighbors: ProjectionNeighbor[]
-	}
-
-	interface ProjectionData {
-		items: ProjectionPoint[]
-		source: string
-		method: string
-		dimensions: number
-		generatedAt: number
-	}
-
-	interface SelectedNeighbor extends ProjectionNeighbor {
-		point: ProjectionPoint
-	}
-
-	const sectors = ["", "semantic", "procedural", "reflective", "episodic", "emotional"]
-	const sectorColors: Record<string, string> = {
-		semantic: "#6cc6ff",
-		procedural: "#f2c14e",
-		reflective: "#b892ff",
-		episodic: "#64d990",
-		emotional: "#ff7aa8",
-		unknown: "#9aa89a",
-	}
 	const minMapZoom = 1
 	const maxMapZoom = 8
 	const mapZoomStep = 1.25
@@ -255,42 +203,12 @@
 		}
 	}
 
-	function formatTime(value: number | null): string {
-		if (!value) return "unknown"
-		return new Date(value).toLocaleString()
-	}
-
-	function shortId(id: string): string {
-		return id.slice(0, 8)
-	}
-
-	function percent(value: number | null): string {
-		if (value === null || value === undefined) return "?"
-		return `${Math.round(value * 100)}%`
-	}
-
-	function score(value: number): string {
-		return `${Math.round(value * 100)}%`
-	}
-
-	function pointColor(point: ProjectionPoint | { primary_sector?: string }): string {
-		return sectorColors[point.primary_sector || "unknown"] ?? sectorColors.unknown
-	}
-
-	function pointSize(point: ProjectionPoint): number {
-		return 7 + Math.max(0, Math.min(1, point.salience ?? 0.4)) * 12
-	}
-
 	function pointX(point: ProjectionPoint): number {
-		return mapCoordinate(point.x, mapPanX)
+		return mapCoordinate(point.x, mapPanX, mapZoom)
 	}
 
 	function pointY(point: ProjectionPoint): number {
-		return mapCoordinate(-point.y, mapPanY)
-	}
-
-	function mapCoordinate(value: number, pan: number): number {
-		return 50 + pan + value * 43 * mapZoom
+		return mapCoordinate(-point.y, mapPanY, mapZoom)
 	}
 
 	function setMapZoom(nextZoom: number) {
@@ -335,14 +253,9 @@
 	}
 
 	function clampMapPan() {
-		if (mapZoom <= 1) {
-			mapPanX = 0
-			mapPanY = 0
-			return
-		}
-		const limit = (mapZoom - 1) * 43
-		mapPanX = Math.max(-limit, Math.min(limit, mapPanX))
-		mapPanY = Math.max(-limit, Math.min(limit, mapPanY))
+		const clamped = clampMemoryMapPan(mapZoom, mapPanX, mapPanY)
+		mapPanX = clamped.x
+		mapPanY = clamped.y
 	}
 
 	function handleMapPointerDown(event: PointerEvent) {
@@ -427,42 +340,6 @@
 	function handleMapPointClick(point: ProjectionPoint) {
 		if (suppressMapPointClick) return
 		void selectMemory(projectionRecord(point))
-	}
-
-	function filterProjectionPoints(items: ProjectionPoint[], search: string, selectedSector: string): ProjectionPoint[] {
-		const needle = search.trim().toLowerCase()
-		return items.filter((point) => {
-			if (selectedSector && point.primary_sector !== selectedSector) return false
-			if (!needle) return true
-			const tags = jsonPreview(point.tags).toLowerCase()
-			return point.content.toLowerCase().includes(needle) || tags.includes(needle)
-		})
-	}
-
-	function projectionRecord(point: ProjectionPoint): MemoryRecord {
-		return {
-			id: point.id,
-			content: point.content,
-			primary_sector: point.primary_sector,
-			tags: point.tags,
-			metadata: null,
-			created_at: point.created_at,
-			updated_at: point.updated_at,
-			last_seen_at: point.last_seen_at,
-			salience: point.salience,
-			decay_lambda: null,
-			version: null,
-		}
-	}
-
-	function hasPoint(neighbor: ProjectionNeighbor & { point?: ProjectionPoint }): neighbor is SelectedNeighbor {
-		return Boolean(neighbor.point)
-	}
-
-	function jsonPreview(value: unknown): string {
-		if (value === null || value === undefined || value === "") return "none"
-		if (typeof value === "string") return value
-		return JSON.stringify(value, null, 2)
 	}
 </script>
 
