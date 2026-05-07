@@ -43,6 +43,8 @@ export interface ExecutionStepBase {
 	id: string
 	label: string
 	timeout?: number
+	resumePolicy?: "auto" | "idempotent" | "non_resumable"
+	idempotencyKey?: string
 }
 
 export type ExecutionStep =

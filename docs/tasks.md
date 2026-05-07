@@ -162,6 +162,8 @@ Until steps repeat the body until the condition is met or `maxIterations` is rea
 | `branch` | `yes` or `no` when the parent is a condition |
 | `dependsOn` | Comma-separated step ids that must finish first |
 | `timeout` | Step wall-clock limit in seconds. `0` means no limit. Values clamp to `0`-`3600` |
+| `resumePolicy` | `auto`, `idempotent`, or `non_resumable`. Interrupted non-resumable steps fail the resumed run instead of being rerun |
+| `idempotencyKey` | Optional audit key for steps that mutate persistent or external state |
 | `output` | Prompt/MAGI output type: `text` or `json` |
 | `cwd` | Shell working directory |
 | `stepId` | Loop source step id |

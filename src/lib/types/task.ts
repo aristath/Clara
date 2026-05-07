@@ -1,5 +1,6 @@
 export type StepOutputType = "text" | "json"
 export type StepType = "prompt" | "magi" | "shell"
+export type StepResumePolicy = "auto" | "idempotent" | "non_resumable"
 
 export type StepConfig =
 	| { prompt: string; outputType?: StepOutputType }
@@ -16,6 +17,8 @@ export interface TaskStepBase {
 	label?: string
 	dependsOn?: string[]
 	timeout?: number
+	resumePolicy?: StepResumePolicy
+	idempotencyKey?: string
 }
 
 export interface TaskInlineStep extends TaskStepBase {

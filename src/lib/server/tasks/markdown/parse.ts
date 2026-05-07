@@ -124,6 +124,8 @@ function baseStep(props: StepProps, file: string, index: number) {
 		label,
 		dependsOn: stringList(props.dependsOn, "dependsOn", file),
 		timeout: optionalNumber(props.timeout, "timeout", file),
+		resumePolicy: optionalString(props.resumePolicy, "resumePolicy", file),
+		idempotencyKey: optionalString(props.idempotencyKey, "idempotencyKey", file),
 	}
 }
 

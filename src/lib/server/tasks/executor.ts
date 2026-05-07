@@ -42,6 +42,8 @@ function executionStepBase(
 		id: step.id,
 		label: step.label ?? fallbackLabel,
 		...((step.timeout ?? 0) > 0 ? { timeout: step.timeout } : {}),
+		...(step.resumePolicy ? { resumePolicy: step.resumePolicy } : {}),
+		...(step.idempotencyKey ? { idempotencyKey: step.idempotencyKey } : {}),
 	}
 }
 

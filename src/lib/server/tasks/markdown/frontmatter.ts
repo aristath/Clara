@@ -19,6 +19,8 @@ export const COMMON_STEP_KEYS = new Set([
 	"label",
 	"dependsOn",
 	"timeout",
+	"resumePolicy",
+	"idempotencyKey",
 	"parent",
 	"branch",
 	"type",
