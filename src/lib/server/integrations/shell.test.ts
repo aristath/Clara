@@ -23,6 +23,16 @@ describe('runShell', () => {
 		expect(stdout.trim()).toBe('/tmp');
 	});
 
+	it('does not apply a hidden timeout when timeout is omitted', async () => {
+		const { stdout } = await runShell(`${process.execPath} -e "setTimeout(() => console.log('done'), 50)"`);
+		expect(stdout.trim()).toBe('done');
+	});
+
+	it('treats timeout 0 as no limit', async () => {
+		const { stdout } = await runShell(`${process.execPath} -e "setTimeout(() => console.log('done'), 50)"`, undefined, 0);
+		expect(stdout.trim()).toBe('done');
+	});
+
 	it('honours timeout (rejects after the specified seconds)', async () => {
 		await expect(runShell('sleep 5', undefined, 1)).rejects.toThrow(/timed out after 1s/);
 	}, 8000);
