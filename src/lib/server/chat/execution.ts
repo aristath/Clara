@@ -17,6 +17,7 @@ import { queueChatEmbeddingIndex } from "./search"
 import { beginAgentWork } from "../agent-busy"
 import { wakeScheduler } from "../tasks/scheduler"
 import { normalizeRunMode, runModeInstruction, type RunMode } from "$lib/run-mode"
+import { errorMessage, isAbortError } from "$lib/errors"
 import {
 	emitChatActivity,
 	emitRun,
@@ -29,6 +30,18 @@ import {
 const COMPACT_SENTINEL = "__COMPACT__:"
 const ERROR_SENTINEL = "__ERROR__:"
 const MAX_TOOL_ITERATIONS = 25
+
+interface ChatChunkUsage {
+	total_tokens?: unknown
+}
+
+interface ChatChunkWithUsage {
+	usage?: ChatChunkUsage
+}
+
+interface DeltaWithReasoning {
+	reasoning_content?: unknown
+}
 
 export interface ChatRequestBody {
 	messages: IncomingChatMessage[]
@@ -222,13 +235,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			}
 
 			for await (const chunk of res) {
-				const usage = (chunk as any).usage
-				if (usage?.total_tokens) lastUsageTokens = usage.total_tokens
+				const usage = (chunk as ChatChunkWithUsage).usage
+				if (typeof usage?.total_tokens === "number" && usage.total_tokens > 0) lastUsageTokens = usage.total_tokens
 
 				const delta = chunk.choices[0]?.delta
 
-				const reasoning = (delta as any)?.reasoning_content
-				if (reasoning) {
+				const reasoning = delta ? (delta as DeltaWithReasoning).reasoning_content : undefined
+				if (typeof reasoning === "string" && reasoning) {
 					emitToken("reasoning", reasoning)
 					const wrapped = thinkWrapper.push("reasoning", reasoning)
 					assistantContent += wrapped
@@ -334,8 +347,9 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					})
 					startedEmitted = true
 					result = (await callBuiltinTool(name, expandedArgs, toolCtx)) ?? (await callMCPTool(mcpHandles, name, expandedArgs))
-				} catch (err: any) {
-					result = `Error: ${err.message}`
+				} catch (err: unknown) {
+					const message = errorMessage(err)
+					result = `Error: ${message}`
 					if (!startedEmitted) {
 						emitChatActivity(run, "tool.call.started", {
 							requestIndex,
@@ -343,7 +357,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							name,
 							rawArguments,
 							arguments: expandedArgs,
-							error: err.message,
+							error: message,
 						})
 					}
 				}
@@ -374,8 +388,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					const compacted = await compactConversation(client, settings.defaultModel, currentMessages, lastAssistantContent, signal)
 					const payload = Buffer.from(JSON.stringify(compacted)).toString("base64")
 					emitRun(run, `\n${COMPACT_SENTINEL}${payload}\n`)
-				} catch (err: any) {
-					console.error("Context compaction failed:", err.message)
+				} catch (err: unknown) {
+					console.error("Context compaction failed:", errorMessage(err))
 				}
 			}
 		}
@@ -384,20 +398,21 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		if (run.sessionId) queueChatEmbeddingIndex()
 		emitChatActivity(run, "chat.finished", { status: "done" })
 		finishRun(run, "done")
-	} catch (err: any) {
-		if (err?.name === "AbortError" || signal.aborted) {
+	} catch (err: unknown) {
+		if (isAbortError(err) || signal.aborted) {
 			if (run.sessionId) persistAssistant(run, run.assistantContent)
 			if (run.sessionId) queueChatEmbeddingIndex()
 			emitChatActivity(run, "chat.cancelled")
 			finishRun(run, "cancelled")
 			return
 		}
-		const errorChunk = `\n${ERROR_SENTINEL}${err.message}`
+		const message = errorMessage(err)
+		const errorChunk = `\n${ERROR_SENTINEL}${message}`
 		emitRun(run, errorChunk)
 		if (run.sessionId) persistAssistant(run, run.assistantContent)
 		if (run.sessionId) queueChatEmbeddingIndex()
-		emitChatActivity(run, "chat.failed", { error: err.message })
-		finishRun(run, "error", err.message)
+		emitChatActivity(run, "chat.failed", { error: message })
+		finishRun(run, "error", message)
 	} finally {
 		finishAgentWork()
 		wakeScheduler()
