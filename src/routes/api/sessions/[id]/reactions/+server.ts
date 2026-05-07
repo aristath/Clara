@@ -1,6 +1,6 @@
 import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { stmts } from '$lib/server/db'
+import { stmts } from '$lib/server/user-db'
 
 export const GET: RequestHandler = async ({ params }) => {
 	const session = stmts.getSession.get(params.id)

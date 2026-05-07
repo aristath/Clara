@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('./db', () => ({ stmts: {} }));
+vi.mock('./user-db', () => ({ stmts: {} }));
 
 import { sniffMime } from './assets';
 

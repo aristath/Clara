@@ -1,6 +1,6 @@
 import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { stmts } from '$lib/server/db'
+import { stmts } from '$lib/server/user-db'
 
 const VALID_TYPES = ['heart', 'thumbs_up', 'thumbs_down'] as const
 type ReactionType = (typeof VALID_TYPES)[number]

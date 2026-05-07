@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { createSessionsDb } from "../db"
+import { createSessionsDb } from "../user-db"
 import { formatPreviousChatResults, searchPreviousChats } from "./search"
 import { serializeContent, textContent } from "$lib/types/chat"
 import type { Settings } from "$lib/types/settings"
