@@ -147,7 +147,7 @@ You are a research assistant...
 
 ## Skills in Tasks
 
-Skills are not automatically available in every task task. They must be included in the `ToolContext` to make `use_skill` available. Chat always loads skills; task tasks only get the context tools their executor provides.
+Skills are not automatically available in every task. They must be included in the `ToolContext` to make `use_skill` available. Chat always loads skills; task steps only get the context tools their executor provides.
 
 ## Overlay Support
 

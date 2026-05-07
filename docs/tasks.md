@@ -40,7 +40,8 @@ timeout: 60
 cwd: "@/"
 ---
 ```bash
-node scripts/save-rollup.mjs
+mkdir -p @/scratchpad/tasks/daily-research-rollup
+printf '%s\n' '{{summarize.output}}' > @/scratchpad/tasks/daily-research-rollup/rollup.json
 ```
 ````
 
@@ -80,7 +81,7 @@ timeout: 300
 cwd: "@/"
 ---
 ```bash
-node scripts/example.mjs
+printf 'hello from a deterministic shell step\n'
 ```
 ````
 
@@ -109,7 +110,7 @@ Loop steps parse another step's output as a JSON array or as lines and run child
 
 ### Condition
 
-```markdown
+````markdown
 --- step
 id: "should-store"
 type: "condition"
@@ -124,14 +125,19 @@ type: "shell"
 timeout: 60
 cwd: "@/"
 ---
-node scripts/store-memory.mjs
+```bash
+curl -fsS \
+  -H 'content-type: application/json' \
+  --data '{"memory":"{{summary.output}}"}' \
+  http://127.0.0.1:3000/api/memory/dedup-store
 ```
+````
 
 Condition steps ask the model a yes/no question and execute child steps whose `branch` is `yes` or `no`.
 
 ### Until
 
-```markdown
+````markdown
 --- step
 id: "drain-queue"
 type: "until"
@@ -146,8 +152,10 @@ type: "shell"
 timeout: 60
 cwd: "@/"
 ---
-node scripts/claim-queue-items.mjs
+```bash
+sqlite3 ~/.assistant/app.sqlite 'SELECT id FROM work_queue WHERE status = "queued" LIMIT 5'
 ```
+````
 
 Until steps repeat the body until the condition is met or `maxIterations` is reached.
 

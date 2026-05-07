@@ -2,8 +2,99 @@
 	import { onMount } from "svelte"
 	import { errorMessage } from "$lib/errors"
 
-	let data = $state<any>(null)
-	let scheduler = $state<any>(null)
+	interface DiagnosticsResponse {
+		now: number
+		uptimeSeconds: number
+		settings: {
+			defaultModel?: string | null
+			postRunHook?: { taskId?: string | null } | null
+		}
+		llm?: { ok?: boolean }
+		defaultModelCapabilities: {
+			multimodal?: boolean
+			contextWindow?: number | null
+			tools?: boolean
+		}
+		recommendedModels?: {
+			fast?: { text?: string | null }
+			balanced?: { text?: string | null; vision?: string | null }
+			deep?: { text?: string | null }
+		}
+		mcp?: {
+			ok?: boolean
+			configured?: number
+			connected?: Array<{ name: string; tools: number }>
+			error?: string
+		}
+		tasks?: { ok?: boolean; count?: number }
+		memory?: {
+			context?: { enabled?: boolean; limit?: number; minScore?: number }
+			chatEmbeddings?: {
+				coverage?: number
+				embeddings?: number
+				messages?: number
+				pendingReviewMessages?: number
+			}
+			reviewTask?: { enabled?: boolean; schedule?: string | null }
+		}
+		disk?: { capacity?: string; available?: string; mount?: string }
+	}
+
+	interface SchedulerTrigger {
+		type?: string
+		schedule?: string
+		seconds?: number
+	}
+
+	interface SchedulerPolicy {
+		runWhen?: string
+		priority?: number
+	}
+
+	interface SchedulerTask {
+		id: string
+		taskId: string
+		enabled: boolean
+		trigger?: SchedulerTrigger
+		policy?: SchedulerPolicy
+		nextEligibleInMs?: number | null
+		state?: {
+			status?: string
+			consecutiveFailures?: number
+			lastError?: string | null
+		}
+	}
+
+	interface SchedulerQueueItem {
+		id: string
+		taskId: string
+		title?: string | null
+		status: string
+		scheduleId: string
+		priority: number
+		dedupeKey?: string | null
+		eligibleInMs: number
+		ageMs: number
+		error?: string | null
+	}
+
+	interface SchedulerResponse {
+		now: number
+		agent?: { busy?: boolean }
+		summary?: {
+			enabledTasks?: number
+			tasks?: number
+			activeWork?: number
+			queuedWork?: number
+			runningWork?: number
+			disabledTasks?: number
+		}
+		tasks?: SchedulerTask[]
+		queue?: SchedulerQueueItem[]
+	}
+
+	let data = $state<DiagnosticsResponse | null>(null)
+	let scheduler = $state<SchedulerResponse | null>(null)
 	let error = $state("")
 	let loading = $state(false)
 	let indexing = $state(false)
@@ -70,13 +161,19 @@
 		return `${Math.ceil(abs / 3_600_000)}h${suffix}`
 	}
 
-	function describeTrigger(trigger: any) {
+	function capacityPercent(value: string | undefined): number {
+		if (!value) return 0
+		const parsed = Number(value.replace("%", ""))
+		return Number.isFinite(parsed) ? parsed : 0
+	}
+
+	function describeTrigger(trigger: SchedulerTrigger | undefined) {
 		if (trigger?.type === "cron") return trigger.schedule ?? "cron"
 		if (trigger?.type === "stale_after") return `stale ${formatAge((trigger.seconds ?? 0) * 1000)}`
 		return trigger?.type ?? "unknown"
 	}
 
-	function describePolicy(policy: any) {
+	function describePolicy(policy: SchedulerPolicy | undefined) {
 		return `${policy?.runWhen ?? "idle"} · p${policy?.priority ?? 0}`
 	}
 </script>
@@ -124,8 +221,8 @@
 			</div>
 			<div>
 				<span class="label">MCP</span>
-				<strong class:bad={!data.mcp?.ok}>{data.mcp?.ok ? `${data.mcp.connected.length}/${data.mcp.configured}` : "error"}</strong>
-				<small>{data.mcp?.connected?.map((server: any) => `${server.name}:${server.tools}`).join(" · ") || data.mcp?.error}</small>
+				<strong class:bad={!data.mcp?.ok}>{data.mcp?.ok ? `${data.mcp?.connected?.length ?? 0}/${data.mcp?.configured ?? 0}` : "error"}</strong>
+				<small>{data.mcp?.connected?.map((server) => `${server.name}:${server.tools}`).join(" · ") || data.mcp?.error}</small>
 			</div>
 			<div>
 				<span class="label">Tasks</span>
@@ -163,7 +260,7 @@
 			</div>
 			<div>
 				<span class="label">Disk</span>
-				<strong class:bad={data.disk?.capacity?.replace("%", "") > 90}>{data.disk?.capacity ?? "?"}</strong>
+				<strong class:bad={capacityPercent(data.disk?.capacity) > 90}>{data.disk?.capacity ?? "?"}</strong>
 				<small>{data.disk?.available ?? "?"} free on {data.disk?.mount ?? "?"}</small>
 			</div>
 			<div>
@@ -206,10 +303,10 @@
 				{#if (scheduler.queue ?? []).length > 0}
 					<div class="scheduler-head sub">
 						<span>queue</span>
-						<small>{scheduler.queue.length} recent items</small>
+						<small>{scheduler.queue?.length ?? 0} recent items</small>
 					</div>
 					<div class="scheduler-table queue">
-						{#each scheduler.queue.slice(0, 8) as item}
+						{#each (scheduler.queue ?? []).slice(0, 8) as item}
 							<div class="scheduler-row">
 								<div>
 									<strong>{item.title ?? item.taskId}</strong>
