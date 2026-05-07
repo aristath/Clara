@@ -4,11 +4,28 @@ import { getTask, listTasks } from "./definitions"
 import { loadSettings } from "../settings"
 import { startRunLog } from "./logs"
 import { fireHook } from "./post-run-hook"
-import { getAppHandle, type ScheduledTask as AppScheduledTask, type ScheduledTaskState, type ScheduledTaskStatePatch, type WorkItem } from "../app-db"
+import { getAppHandle, type ScheduledTaskState, type ScheduledTaskStatePatch, type WorkItem } from "../app-db"
 import { DEFAULT_USER_ID, runWithUserContext } from "../user-context"
 import { isAgentBusy } from "../agent-busy"
 import { isTaskQueueScheduleId } from "./queue"
 import { pumpRun } from "./runner"
+import {
+	cronTaskPolicy,
+	cronTaskTrigger,
+	isScheduledRunnableScheduleStillEnabled,
+	isScheduleId,
+	parseScheduleId,
+	scheduleId,
+	scheduleRunKey,
+	staleAfterSeconds,
+	staleTaskPolicy,
+	staleTaskTrigger,
+	taskPriority,
+	taskRunWhen,
+	taskStaleAfterSeconds,
+	taskToScheduledRunnable,
+	type ScheduledRunnable,
+} from "./scheduler-policy"
 import {
 	acquireTaskRun,
 	getActiveTaskRun,
@@ -16,23 +33,12 @@ import {
 	TaskAlreadyRunningError,
 	taskAlreadyRunningMessage,
 } from "./run-guard"
-import type { TaskDefinition, TaskSchedulePolicy } from "$lib/types/task"
+import type { TaskDefinition } from "$lib/types/task"
 
 interface TaskEntry {
 	task: CronTask
 	schedule: string
 	scheduleId: string
-}
-
-type SchedulePolicy = TaskSchedulePolicy
-
-interface ScheduledRunnable {
-	id: string
-	name: string
-	task: TaskDefinition
-	schedule: string | null
-	schedulePolicy?: SchedulePolicy
-	enabled: boolean
 }
 
 const cronTasks = new Map<string, TaskEntry>()
@@ -45,93 +51,9 @@ let looseSchedulerTimer: NodeJS.Timeout | null = null
 
 const LOOSE_SCHEDULER_INTERVAL_MS = 60_000
 
-function scheduleRunKey(id: string): string {
-	return `task:${id}`
-}
-
-function scheduleId(id: string, trigger: "cron" | "stale"): string {
-	return `task:${id}:${trigger}`
-}
-
-function parseScheduleId(scheduleId: string): { trigger: "cron" | "stale" } | null {
-	if (scheduleId.startsWith("task:") && scheduleId.endsWith(":cron")) return { trigger: "cron" }
-	if (scheduleId.startsWith("task:") && scheduleId.endsWith(":stale")) return { trigger: "stale" }
-	return null
-}
-
-function isScheduleId(scheduleId: string): boolean {
-	return parseScheduleId(scheduleId) !== null
-}
-
-function cronTaskPolicy() {
-	return { runWhen: "immediate", priority: 0, source: "task.schedule" }
-}
-
-function cronTaskTrigger(schedule: string) {
-	return { type: "cron", schedule }
-}
-
-function staleTaskPolicy(policy: SchedulePolicy) {
-	return {
-		runWhen: policy.runWhen ?? "idle",
-		priority: policy.priority ?? 0,
-		source: "task.schedulePolicy",
-	}
-}
-
-function staleTaskTrigger(policy: SchedulePolicy) {
-	return { type: "stale_after", seconds: policy.staleAfterSeconds ?? 0 }
-}
-
-function staleAfterSeconds(definition: Pick<TaskDefinition, "schedulePolicy">): number {
-	return definition.schedulePolicy?.staleAfterSeconds ?? 0
-}
-
-function taskPriority(task: AppScheduledTask): number {
-	if (typeof task.policy === "object" && task.policy && "priority" in task.policy && typeof task.policy.priority === "number") {
-		return task.policy.priority
-	}
-	return 0
-}
-
-function taskRunWhen(task: AppScheduledTask): "idle" | "immediate" {
-	if (typeof task.policy === "object" && task.policy && "runWhen" in task.policy && task.policy.runWhen === "immediate") {
-		return "immediate"
-	}
-	return "idle"
-}
-
-function taskStaleAfterSeconds(task: AppScheduledTask): number {
-	if (typeof task.trigger === "object" && task.trigger && "type" in task.trigger && task.trigger.type === "stale_after") {
-		const seconds = "seconds" in task.trigger ? task.trigger.seconds : 0
-		return typeof seconds === "number" && Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
-	}
-	return 0
-}
-
-function taskToScheduledRunnable(task: TaskDefinition): ScheduledRunnable {
-	return {
-		id: task.id,
-		name: task.name,
-		task,
-		schedule: task.schedule,
-		schedulePolicy: task.schedulePolicy,
-		enabled: task.enabled,
-	}
-}
-
 function loadScheduledRunnable(id: string): ScheduledRunnable | null {
 	const task = getTask(id)
 	return task ? taskToScheduledRunnable(task) : null
-}
-
-function isScheduledRunnableScheduleStillEnabled(runnable: ScheduledRunnable | null, scheduleId: string): runnable is ScheduledRunnable {
-	if (!runnable?.enabled) return false
-	const parsed = parseScheduleId(scheduleId)
-	if (!parsed) return false
-	if (parsed.trigger === "cron") return Boolean(runnable.schedule)
-	if (parsed.trigger === "stale") return staleAfterSeconds(runnable) > 0
-	return false
 }
 
 async function loadRunnableForWorkItem(item: WorkItem): Promise<ScheduledRunnable | null> {
