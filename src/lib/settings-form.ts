@@ -42,8 +42,9 @@ const DEFAULT_MEM0 = {
 	userId: "assistant",
 	collectionName: "assistant_memories",
 	vectorStoreProvider: "pgvector",
-	embeddingModel: "text-embedding-3-small",
-	duplicateThreshold: 0.9,
+	embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
+	embeddingDims: 768,
+	duplicateThreshold: 0.96,
 }
 
 export function memoryContextFromSettings(settings: Settings): MemoryContextSettings {
@@ -82,7 +83,7 @@ export function memoryStoreFromSettings(settings: Settings): MemoryStoreSettings
 			embeddingModel: mem0.embeddingModel ?? DEFAULT_MEM0.embeddingModel,
 			embeddingBaseUrl: mem0.embeddingBaseUrl ?? "",
 			embeddingApiKey: mem0.embeddingApiKey ?? "",
-			embeddingDims: mem0.embeddingDims,
+			embeddingDims: mem0.embeddingDims ?? DEFAULT_MEM0.embeddingDims,
 			llmModel: mem0.llmModel ?? "",
 			llmBaseUrl: mem0.llmBaseUrl ?? "",
 			llmApiKey: mem0.llmApiKey ?? "",
@@ -106,7 +107,7 @@ export function memoryStoreFormFromSettings(settings: Settings): MemoryStoreForm
 		embeddingModel: mem0.embeddingModel ?? DEFAULT_MEM0.embeddingModel,
 		embeddingBaseUrl: mem0.embeddingBaseUrl ?? "",
 		embeddingApiKey: mem0.embeddingApiKey ?? "",
-		embeddingDimsText: mem0.embeddingDims ? String(mem0.embeddingDims) : "",
+		embeddingDimsText: String(mem0.embeddingDims ?? DEFAULT_MEM0.embeddingDims),
 		llmModel: mem0.llmModel ?? "",
 		llmBaseUrl: mem0.llmBaseUrl ?? "",
 		llmApiKey: mem0.llmApiKey ?? "",

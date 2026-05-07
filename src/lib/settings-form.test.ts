@@ -78,14 +78,14 @@ describe("memoryStoreFromSettings", () => {
 				historyDbPath: "",
 				disableHistory: true,
 				infer: false,
-				embeddingModel: "text-embedding-3-small",
+				embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
 				embeddingBaseUrl: "",
 				embeddingApiKey: "",
-				embeddingDims: undefined,
+				embeddingDims: 768,
 				llmModel: "",
 				llmBaseUrl: "",
 				llmApiKey: "",
-				duplicateThreshold: 0.9,
+				duplicateThreshold: 0.96,
 			},
 		})
 	})
@@ -220,7 +220,7 @@ describe("memoryStoreFromForm", () => {
 			llmModel: "",
 			llmBaseUrl: "",
 			llmApiKey: "",
-			duplicateThreshold: 0.9,
+			duplicateThreshold: 0.96,
 		}).mem0?.vectorStoreConfig).toEqual({})
 	})
 
@@ -241,7 +241,7 @@ describe("memoryStoreFromForm", () => {
 			llmModel: "",
 			llmBaseUrl: "",
 			llmApiKey: "",
-			duplicateThreshold: 0.9,
+			duplicateThreshold: 0.96,
 		}, true)).toThrow("Mem0 vector store config must be a JSON object")
 	})
 })

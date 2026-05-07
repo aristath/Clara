@@ -50,9 +50,9 @@ returned to the app. User preference files are not a source for device settings.
         "dbname": "assistant_memories"
       },
       "disableHistory": true,
-      "embeddingModel": "text-embedding-3-small",
-      "embeddingDims": 1536,
-      "duplicateThreshold": 0.9
+      "embeddingModel": "ibm-granite/granite-embedding-311m-multilingual-r2",
+      "embeddingDims": 768,
+      "duplicateThreshold": 0.96
     }
   },
   "mcpServers": []
@@ -71,7 +71,7 @@ returned to the app. User preference files are not a source for device settings.
 | `memoryStore.mem0` | Mem0 OSS settings for long-term memory |
 | `mcpServers` | MCP server definitions |
 
-Mem0 uses the `mem0ai/oss` SDK. The intended vector store is `pgvector`; configure the Postgres connection through `memoryStore.mem0.vectorStoreConfig` or the `MEM0_PGVECTOR_*` / `PG*` environment variables. Mem0's own history store is disabled by default because the app owns curated-memory review and deduplication. If embeddings do not come from OpenAI, set `embeddingBaseUrl`, `embeddingApiKey`, `embeddingModel`, and `embeddingDims` explicitly; the pgvector table dimension must match `embeddingDims`. For pgvector retrieval, the app converts Postgres cosine distance into normalized relevance and only exposes semantic `similarity` from the explicit Mem0 similarity path.
+Mem0 uses the `mem0ai/oss` SDK. The intended vector store is `pgvector`; configure the Postgres connection through `memoryStore.mem0.vectorStoreConfig` or the `MEM0_PGVECTOR_*` / `PG*` environment variables. Mem0's own history store is disabled by default because the app owns curated-memory review and deduplication. The app defaults to IBM Granite's multilingual R2 embedding model at 768 dimensions with a 0.96 deterministic dedupe threshold; set `embeddingBaseUrl` and `embeddingApiKey` for the local OpenAI-compatible embedding endpoint. The pgvector table dimension must match `embeddingDims`. For pgvector retrieval, the app converts Postgres cosine distance into normalized relevance and only exposes semantic `similarity` from the explicit Mem0 similarity path.
 
 ## MCP Server Example
 
