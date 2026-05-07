@@ -69,6 +69,7 @@ Failed stale-after runs use exponential backoff capped at one hour.
 - A task cannot start while another instance of the same task id is already running, even if one run was started manually and the other was scheduled.
 - The pump runs one scheduled task at a time, regardless of chat activity.
 - Manual task runs use their own in-memory guard.
+- Manual and scheduled task runs share the active-run guard's abort controller, so the Runs UI can stop either kind of active task.
 - `agent-busy.ts` is the central definition of agent busy state.
 - Active chat LLM calls and active task LLM calls mark the agent busy.
 - Any chat message written in the last 10 minutes keeps the agent busy, across all local user profiles.
