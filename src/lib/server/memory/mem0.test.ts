@@ -12,7 +12,7 @@ const settings: Settings = {
 	memoryStore: {
 		mem0: {
 			userId: "ari",
-			embeddingDims: 1536,
+			embeddingDims: 768,
 		},
 	},
 }

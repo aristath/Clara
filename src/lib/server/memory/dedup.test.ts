@@ -74,13 +74,13 @@ describe('Memory deterministic dedup helpers', () => {
 				id: 'similar',
 				content: 'Airbus analyst guidance was lowered after delivery guidance changed.',
 				relevance: 12.5,
-				similarity: 0.91,
+				similarity: 0.97,
 				primary_sector: 'semantic',
 			},
 		])
 
 		expect(match).toMatchObject({ id: 'similar' })
-		expect(match?.reason).toContain('similarity=0.910')
+		expect(match?.reason).toContain('similarity=0.970')
 	})
 
 	it('truncates candidates only for reporting', () => {

@@ -44,14 +44,14 @@
 	let mem0HistoryDbPath = $state("")
 	let mem0HistoryEnabled = $state(false)
 	let mem0Infer = $state(false)
-	let mem0EmbeddingModel = $state("text-embedding-3-small")
+	let mem0EmbeddingModel = $state("ibm-granite/granite-embedding-311m-multilingual-r2")
 	let mem0EmbeddingBaseUrl = $state("")
 	let mem0EmbeddingApiKey = $state("")
-	let mem0EmbeddingDims = $state("")
+	let mem0EmbeddingDims = $state("768")
 	let mem0LlmModel = $state("")
 	let mem0LlmBaseUrl = $state("")
 	let mem0LlmApiKey = $state("")
-	let mem0DuplicateThreshold = $state(0.9)
+	let mem0DuplicateThreshold = $state(0.96)
 	let taskOptions = $state<Array<{ id: string; name: string }>>([])
 	let soul = $state("")
 	let user = $state("")
@@ -452,11 +452,11 @@
 					{/if}
 					<label>
 						<span>Embedding model</span>
-						<input bind:value={mem0EmbeddingModel} type="text" placeholder="text-embedding-3-small" />
+						<input bind:value={mem0EmbeddingModel} type="text" placeholder="ibm-granite/granite-embedding-311m-multilingual-r2" />
 					</label>
 					<label>
 						<span>Embedding dimensions</span>
-						<input bind:value={mem0EmbeddingDims} type="number" min="1" step="1" placeholder="1536" />
+						<input bind:value={mem0EmbeddingDims} type="number" min="1" step="1" placeholder="768" />
 					</label>
 					<label>
 						<span>Embedding base URL</span>

@@ -8,8 +8,8 @@ import { clampNumber, compactUndefined, intFromEnv, isRecord, numberField, strin
 
 const DEFAULT_COLLECTION = "assistant_memories"
 const DEFAULT_USER_ID = "assistant"
-const DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
-const DEFAULT_EMBEDDING_DIMS = 1536
+const DEFAULT_EMBEDDING_MODEL = "ibm-granite/granite-embedding-311m-multilingual-r2"
+const DEFAULT_EMBEDDING_DIMS = 768
 const DEFAULT_VECTOR_STORE_PROVIDER = "pgvector"
 const DEFAULT_PG_HOST = "127.0.0.1"
 const DEFAULT_PG_PORT = 5432
@@ -49,7 +49,7 @@ export function normalizeMem0Config(settings: Settings): NormalizedMem0Config {
 		llmModel: raw.llmModel?.trim() || settings.defaultModel || env.MEM0_LLM_MODEL || "gpt-5-mini",
 		llmBaseUrl: raw.llmBaseUrl?.trim() || settings.llmBaseUrl || env.MEM0_LLM_BASE_URL || undefined,
 		llmApiKey: raw.llmApiKey ?? settings.llmApiKey ?? env.MEM0_LLM_API_KEY ?? env.OPENAI_API_KEY,
-		duplicateThreshold: clampNumber(raw.duplicateThreshold ?? 0.9, 0, 1),
+		duplicateThreshold: clampNumber(raw.duplicateThreshold ?? 0.96, 0, 1),
 	}
 }
 

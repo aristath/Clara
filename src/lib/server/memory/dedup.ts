@@ -1,6 +1,6 @@
 import type { MemorySearchMatch, MemoryStore, MemoryStoreResult } from "./store"
 
-const DEFAULT_DUPLICATE_SIMILARITY = 0.9
+const DEFAULT_DUPLICATE_SIMILARITY = 0.96
 
 export interface MemoryDedupCandidate {
 	id: string

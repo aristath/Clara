@@ -8,7 +8,7 @@ import { currentUserId, runWithUserContext } from "../core/users"
 import { displayText, parseStoredContent } from "$lib/types/chat"
 
 const DEFAULT_EMBED_BASE_URL = "http://127.0.0.1:8091/v1"
-const DEFAULT_EMBED_MODEL = "text-embedding-3-small"
+const DEFAULT_EMBED_MODEL = "ibm-granite/granite-embedding-311m-multilingual-r2"
 const DEFAULT_EMBED_TIMEOUT_MS = 8_000
 const DEFAULT_SEARCH_LIMIT = 5
 const DEFAULT_INDEX_BATCH = 120
