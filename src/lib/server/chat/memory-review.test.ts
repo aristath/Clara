@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { createSessionsDb } from "./db"
-import { listChatMemoryReviewCandidates, markChatMemoryReviewed } from "./chat-memory-review"
+import { createSessionsDb } from "../db"
+import { listChatMemoryReviewCandidates, markChatMemoryReviewed } from "./memory-review"
 import { serializeContent, textContent } from "$lib/types/chat"
 
 describe("chat memory review candidates", () => {

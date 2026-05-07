@@ -18,7 +18,7 @@ import {
 } from "$lib/server/telegram"
 import { parseStoredContent, serializeContent, textContent, type ChatMessage } from "$lib/types/chat"
 import { ensureUserDir, labelFromUserId, loadProfiles, runWithUserContext, sanitizeUserId, saveProfiles } from "$lib/server/user-context"
-import { queueChatEmbeddingIndex } from "$lib/server/chat-search"
+import { queueChatEmbeddingIndex } from "$lib/server/chat/search"
 
 let started = false
 let stopping = false

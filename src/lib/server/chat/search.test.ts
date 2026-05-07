@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { createSessionsDb } from "./db"
-import { formatPreviousChatResults, searchPreviousChats } from "./chat-search"
+import { createSessionsDb } from "../db"
+import { formatPreviousChatResults, searchPreviousChats } from "./search"
 import { serializeContent, textContent } from "$lib/types/chat"
-import type { Settings } from "./settings"
+import type { Settings } from "../settings"
 
 const settings: Settings = {
 	llmBaseUrl: "http://localhost:8080/v1",

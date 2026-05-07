@@ -1,6 +1,6 @@
 import { json, error } from "@sveltejs/kit"
 import type { RequestHandler } from "./$types"
-import { indexRecentMessages } from "$lib/server/chat-search"
+import { indexRecentMessages } from "$lib/server/chat/search"
 import { loadSettings } from "$lib/server/settings"
 
 export const POST: RequestHandler = async ({ request }) => {

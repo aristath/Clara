@@ -2,7 +2,7 @@ import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
 import { db, stmts } from '$lib/server/db'
 import { normalizeContent, parseStoredContent, serializeContent } from '$lib/types/chat'
-import { queueChatEmbeddingIndex } from '$lib/server/chat-search'
+import { queueChatEmbeddingIndex } from '$lib/server/chat/search'
 
 export const GET: RequestHandler = async ({ params }) => {
   try {

@@ -10,7 +10,7 @@ import {
 	hasRunningChatRun,
 	streamChatRun,
 	type ChatRequestBody,
-} from "$lib/server/chat-runner"
+} from "$lib/server/chat/runner"
 
 export async function GET({ url }: RequestEvent) {
 	cleanupRecentChatRuns()
