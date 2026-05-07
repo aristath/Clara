@@ -43,6 +43,13 @@ function validateId(value: unknown, field: string): string {
 	return id
 }
 
+function assertKnownKeys(value: Record<string, unknown>, allowed: Set<string>, context: string): void {
+	for (const key of Object.keys(value)) {
+		if (allowed.has(key)) continue
+		throw new Error(`${context}.${key} is not supported`)
+	}
+}
+
 function validateTimeout(value: unknown, field: string, fallback = 0): number {
 	if (value === undefined || value === null || value === "") return fallback
 	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${field} must be a number`)
@@ -104,12 +111,13 @@ function validateSchedule(value: unknown): string | null {
 function validateSchedulePolicy(value: unknown): TaskSchedulePolicy | undefined {
 	if (value === null || value === undefined) return undefined
 	if (!isRecord(value)) throw new Error("schedulePolicy must be an object")
+	assertKnownKeys(value, new Set(["staleAfterSeconds", "runWhen", "priority"]), "schedulePolicy")
 	const policy: TaskSchedulePolicy = {}
-	const staleAfter = value.staleAfterSeconds ?? value.stale_after_seconds
+	const staleAfter = value.staleAfterSeconds
 	if (typeof staleAfter === "number" && Number.isFinite(staleAfter)) {
 		policy.staleAfterSeconds = clampInt(staleAfter, 0, 365 * 24 * 60 * 60)
 	}
-	const runWhen = value.runWhen ?? value.run_when
+	const runWhen = value.runWhen
 	if (runWhen === "idle" || runWhen === "immediate") {
 		policy.runWhen = runWhen
 	} else if (runWhen !== undefined) {
@@ -128,7 +136,7 @@ function validateTaskStepBase(value: Record<string, unknown>, context: string): 
 	}
 	const label = optionalString(value.label, `${context}.label`)
 	if (label) step.label = label
-	const dependsOn = validateStringArray(value.dependsOn ?? value.depends_on, `${context}.dependsOn`)
+	const dependsOn = validateStringArray(value.dependsOn, `${context}.dependsOn`)
 	if (dependsOn && dependsOn.length > 0) step.dependsOn = dependsOn
 	if (value.timeout !== undefined) step.timeout = validateTimeout(value.timeout, `${context}.timeout`)
 	return step
@@ -138,6 +146,7 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 	if (!isRecord(value)) throw new Error(`${context} must be an object`)
 	const rawType = value.type
 	if (rawType === "prompt" || rawType === "magi" || rawType === "shell") {
+		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "type", "config"]), context)
 		return {
 			...validateTaskStepBase(value, context),
 			type: rawType,
@@ -145,33 +154,33 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 		}
 	}
 	if (rawType === "condition") {
-		const rawConfig = isRecord(value.config) ? value.config : {}
+		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "type", "question", "yes", "no"]), context)
 		return {
 			...validateTaskStepBase(value, context),
 			type: "condition",
-			question: asString(value.question ?? rawConfig.question ?? "", `${context}.question`),
+			question: asString(value.question ?? "", `${context}.question`),
 			yes: validateTaskSteps(value.yes ?? [], `${context}.yes`),
 			no: validateTaskSteps(value.no ?? [], `${context}.no`),
 		}
 	}
 	if (rawType === "loop") {
-		const rawConfig = isRecord(value.config) ? value.config : {}
+		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "type", "stepId", "parseAs", "concurrency", "body"]), context)
 		return {
 			...validateTaskStepBase(value, context),
 			type: "loop",
-			stepId: validateId(value.stepId ?? value.step_id ?? rawConfig.stepId, `${context}.stepId`),
-			parseAs: validateLoopParseMode(value.parseAs ?? value.parse_as ?? rawConfig.parseAs, `${context}.parseAs`),
-			concurrency: optionalInt(value.concurrency ?? rawConfig.concurrency, `${context}.concurrency`, 1, 100),
+			stepId: validateId(value.stepId, `${context}.stepId`),
+			parseAs: validateLoopParseMode(value.parseAs, `${context}.parseAs`),
+			concurrency: optionalInt(value.concurrency, `${context}.concurrency`, 1, 100),
 			body: validateTaskSteps(value.body ?? [], `${context}.body`),
 		}
 	}
 	if (rawType === "until") {
-		const rawConfig = isRecord(value.config) ? value.config : {}
+		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "type", "condition", "maxIterations", "body"]), context)
 		return {
 			...validateTaskStepBase(value, context),
 			type: "until",
-			condition: asString(value.condition ?? rawConfig.condition ?? "", `${context}.condition`),
-			maxIterations: optionalInt(value.maxIterations ?? value.max_iterations ?? rawConfig.maxIterations, `${context}.maxIterations`, 1, 100) ?? 10,
+			condition: asString(value.condition ?? "", `${context}.condition`),
+			maxIterations: optionalInt(value.maxIterations, `${context}.maxIterations`, 1, 100) ?? 10,
 			body: validateTaskSteps(value.body ?? [], `${context}.body`),
 		}
 	}

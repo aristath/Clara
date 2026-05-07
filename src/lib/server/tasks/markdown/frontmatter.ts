@@ -10,9 +10,7 @@ const TASK_KEYS = new Set([
 	"enabled",
 	"schedule",
 	"staleAfterSeconds",
-	"stale_after_seconds",
 	"runWhen",
-	"run_when",
 	"priority",
 ])
 
@@ -20,7 +18,6 @@ export const COMMON_STEP_KEYS = new Set([
 	"id",
 	"label",
 	"dependsOn",
-	"depends",
 	"timeout",
 	"parent",
 	"branch",
