@@ -55,6 +55,63 @@ describe('execution target step timeout', () => {
 		}));
 	});
 
+	it('stops downstream steps when a loop child step fails', async () => {
+		const target: ExecutionTarget = {
+			id: 'loop-error-test',
+			name: 'Loop Error Test',
+			steps: [
+				{ type: 'shell', id: 'items', label: 'Items', config: { command: 'printf "one\\ntwo\\n"' } },
+				{
+					type: 'loop',
+					id: 'each',
+					label: 'Each',
+					config: { stepId: 'items', parseAs: 'lines' },
+					body: [{ type: 'shell', id: 'fail', label: 'Fail', config: { command: 'exit 9' } }],
+				},
+				{ type: 'shell', id: 'after', label: 'After', config: { command: 'echo should-not-run' } },
+			],
+		};
+
+		const events = [];
+		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:error',
+			id: 'fail',
+			loopPath: 'each[0]',
+		}));
+		expect(events.some((event) => event.type === 'node:start' && event.id === 'after')).toBe(false);
+		expect(events.some((event) => event.type === 'node:complete' && event.id === 'each')).toBe(false);
+	});
+
+	it('stops downstream steps when an until body step fails', async () => {
+		const target: ExecutionTarget = {
+			id: 'until-error-test',
+			name: 'Until Error Test',
+			steps: [
+				{
+					type: 'until',
+					id: 'retry',
+					label: 'Retry',
+					config: { condition: 'Is it done?', maxIterations: 3 },
+					body: [{ type: 'shell', id: 'fail', label: 'Fail', config: { command: 'exit 9' } }],
+				},
+				{ type: 'shell', id: 'after', label: 'After', config: { command: 'echo should-not-run' } },
+			],
+		};
+
+		const events = [];
+		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:error',
+			id: 'fail',
+			loopPath: 'retry[0]',
+		}));
+		expect(events.some((event) => event.type === 'node:start' && event.id === 'after')).toBe(false);
+		expect(events.some((event) => event.type === 'node:complete' && event.id === 'retry')).toBe(false);
+	});
+
 	it('emits a step error when a whole step exceeds its timeout', async () => {
 		const target: ExecutionTarget = {
 			id: 'timeout-test',
