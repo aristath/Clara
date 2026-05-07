@@ -21,10 +21,23 @@ interface BrowserSession {
 
 interface CdpResponse {
 	id?: number
-	result?: any
+	result?: unknown
 	error?: { message?: string; data?: string }
 	method?: string
-	params?: any
+	params?: JsonObject
+}
+
+interface RuntimeEvaluationHandle {
+	result?: { objectId?: string }
+}
+
+interface RuntimeEvaluationResult {
+	exceptionDetails?: { text?: string }
+	result?: { value?: unknown }
+}
+
+interface ScreenshotResult {
+	data?: string
 }
 
 export interface BrowserObservation {
@@ -88,7 +101,7 @@ export async function browserUploadFile(userId: string, target: BrowserTarget, p
 	const session = await ensureSession(userId)
 	const filePath = resolve(path.replace(/^~(?=\/|$)/, process.env.HOME ?? ""))
 	if (!existsSync(filePath)) throw new Error(`Upload file does not exist: ${filePath}`)
-	const handle = await session.page.send("Runtime.evaluate", {
+	const handle = await session.page.send<RuntimeEvaluationHandle>("Runtime.evaluate", {
 		expression: targetElementScript(target, "element"),
 		returnByValue: false,
 		awaitPromise: true,
@@ -102,7 +115,7 @@ export async function browserUploadFile(userId: string, target: BrowserTarget, p
 
 export async function browserScreenshot(userId: string): Promise<{ buffer: Buffer; filename: string }> {
 	const session = await ensureSession(userId)
-	const result = await session.page.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false })
+	const result = await session.page.send<ScreenshotResult>("Page.captureScreenshot", { format: "png", captureBeyondViewport: false })
 	const data = typeof result?.data === "string" ? result.data : ""
 	if (!data) throw new Error("Browser did not return screenshot data")
 	return { buffer: Buffer.from(data, "base64"), filename: `browser-${Date.now()}.png` }
@@ -261,7 +274,7 @@ async function runTargetAction(page: CdpConnection, target: BrowserTarget, actio
 }
 
 async function evaluate<T>(page: CdpConnection, expression: string): Promise<T> {
-	const result = await page.send("Runtime.evaluate", {
+	const result = await page.send<RuntimeEvaluationResult>("Runtime.evaluate", {
 		expression,
 		returnByValue: true,
 		awaitPromise: true,
@@ -408,7 +421,7 @@ function keyCodeFor(key: string): { code: string; keyCode: number } {
 
 class CdpConnection {
 	private id = 0
-	private pending = new Map<number, { resolve: (value: any) => void; reject: (err: Error) => void }>()
+	private pending = new Map<number, { resolve: (value: unknown) => void; reject: (err: Error) => void }>()
 
 	private constructor(private readonly ws: WebSocket) {}
 
@@ -431,11 +444,11 @@ class CdpConnection {
 		return conn
 	}
 
-	send(method: string, params: JsonObject = {}): Promise<any> {
+	send<T = unknown>(method: string, params: JsonObject = {}): Promise<T> {
 		const id = ++this.id
 		const payload = JSON.stringify({ id, method, params })
 		return new Promise((resolveSend, rejectSend) => {
-			this.pending.set(id, { resolve: resolveSend, reject: rejectSend })
+			this.pending.set(id, { resolve: (value) => resolveSend(value as T), reject: rejectSend })
 			this.ws.send(payload)
 		})
 	}
