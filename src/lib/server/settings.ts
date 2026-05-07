@@ -38,11 +38,7 @@ export async function loadDeviceSettings(): Promise<DeviceSettings> {
 	const sharedSettings = await loadJson(SHARED_SETTINGS_PATH)
 	const stored = getAppHandle().getAppSetting<Record<string, unknown>>(DEVICE_SETTINGS_KEY)
 	if (stored) {
-		const migrated = deviceSettingsFrom(stored)
-		if (needsStoredDeviceSettingsRewrite(stored, migrated)) {
-			getAppHandle().setAppSetting(DEVICE_SETTINGS_KEY, migrated)
-		}
-		return migrated
+		return deviceSettingsFrom(stored)
 	}
 
 	const userSettings = await loadJson(userSettingsPath())
@@ -115,21 +111,8 @@ function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefi
 
 function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefined {
 	if (!isRecord(value)) return undefined
-	const taskId = typeof value.taskId === "string"
-		? value.taskId.trim()
-		: typeof value.pipelineId === "string"
-			? value.pipelineId.trim()
-			: ""
+	const taskId = typeof value.taskId === "string" ? value.taskId.trim() : ""
 	return taskId ? { taskId } : undefined
-}
-
-function needsStoredDeviceSettingsRewrite(raw: Record<string, unknown>, normalized: DeviceSettings): boolean {
-	const hook = isRecord(raw.postRunHook) ? raw.postRunHook : null
-	const memoryStore = isRecord(raw.memoryStore) ? raw.memoryStore : null
-	return Boolean(
-		(hook && !("taskId" in hook) && normalized.postRunHook?.taskId)
-		|| (memoryStore && "backend" in memoryStore),
-	)
 }
 
 function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>): Partial<UserPreferences> {
