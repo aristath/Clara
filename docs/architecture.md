@@ -34,7 +34,7 @@ Chat runs write assistant text into the active user's `.sessions.sqlite` while s
 
 Core definitions win when ids collide and cannot be edited or deleted through the UI. User task definitions are validated before save.
 
-`src/lib/server/tasks/executor.ts` maps task definitions onto the execution engine. `src/lib/server/tasks/execution-engine.ts` applies template substitution, enforces step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs. LLM streaming and tool dispatch for task steps live in `src/lib/server/tasks/llm-loop.ts`.
+`src/lib/server/tasks/executor.ts` maps task definitions onto the execution engine. `src/lib/server/tasks/execution-engine.ts` applies template substitution, enforces step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs. Execution event and target shapes live in `src/lib/server/tasks/execution-types.ts`; LLM transcript formatting lives in `src/lib/server/tasks/llm-tokens.ts`; parallel loop fan-out lives in `src/lib/server/tasks/loop-runner.ts`. LLM streaming and tool dispatch for task steps live in `src/lib/server/tasks/llm-loop.ts`.
 
 ## Scheduling
 
