@@ -26,7 +26,7 @@ export function acquireTaskRun(
 	run: Omit<ActiveTaskRun, "taskId" | "startedAt"> & { startedAt?: number; abort?: AbortController },
 ): () => void {
 	const active = activeRuns.get(taskId)
-	if (active) throw new TaskAlreadyRunningError(active)
+	if (active) throw new TaskAlreadyRunningError(publicRun(active))
 
 	const record: StoredActiveTaskRun = {
 		taskId,
