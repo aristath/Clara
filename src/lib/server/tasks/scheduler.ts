@@ -4,7 +4,7 @@ import { startRunLog } from "./logs"
 import { fireHook } from "./post-run-hook"
 import { getAppHandle, type WorkItem } from "../core/app-db"
 import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
-import { isAgentBusy } from "../agent-busy"
+import { isAgentBusy } from "../core/agent-busy"
 import { isTaskQueueScheduleId } from "./queue"
 import { pumpRun } from "./runner"
 import {
