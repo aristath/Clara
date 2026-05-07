@@ -1,5 +1,5 @@
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getAppHandle } from "../app-db.ts"
+import { getAppHandle } from "../app-db"
 import { createLLMClient } from "../integrations/llm.ts"
 import { loadSettings } from "../settings.ts"
 import {

@@ -11,7 +11,7 @@ Svelte UI
   -> src/lib/server/tasks/executor.ts task definition execution
   -> src/lib/server/agent-busy.ts central agent busy/idle state
   -> src/lib/server/tasks/scheduler.ts cron, stale checks, queue pump
-  -> src/lib/server/app-db.ts      device-wide SQLite state
+  -> src/lib/server/app-db/        device-wide SQLite state
   -> src/lib/server/db.ts          active user's chat/run SQLite state
 ```
 

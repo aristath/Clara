@@ -216,7 +216,7 @@ Target server layout:
 
 ```text
 src/lib/server/core/
-  app-db.ts
+  app-db/
   user-db.ts
   settings.ts
   users.ts
