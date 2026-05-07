@@ -19,6 +19,7 @@ import {
 import { parseStoredContent, serializeContent, textContent, type ChatMessage } from "$lib/types/chat"
 import { ensureUserDir, labelFromUserId, loadProfiles, runWithUserContext, sanitizeUserId, saveProfiles } from "../user-context"
 import { queueChatEmbeddingIndex } from "../chat/search"
+import { errorMessage } from "$lib/errors"
 
 let started = false
 let stopping = false
@@ -213,8 +214,8 @@ async function runTelegramBridge(): Promise<void> {
 	console.info("[telegram] starting long-poll bridge")
 	try {
 		await deleteTelegramWebhook(config)
-	} catch (err: any) {
-		console.warn(`[telegram] deleteWebhook failed; polling will retry anyway: ${err?.message ?? err}`)
+	} catch (err: unknown) {
+		console.warn(`[telegram] deleteWebhook failed; polling will retry anyway: ${errorMessage(err)}`)
 	}
 
 	let state = await loadTelegramState()
@@ -227,17 +228,18 @@ async function runTelegramBridge(): Promise<void> {
 				await saveTelegramState(state)
 				try {
 					await handleTelegramUpdate(update, config)
-				} catch (err: any) {
-					console.error(`[telegram] update ${update.update_id} failed: ${err?.message ?? err}`)
+				} catch (err: unknown) {
+					const message = errorMessage(err)
+					console.error(`[telegram] update ${update.update_id} failed: ${message}`)
 					const route = telegramRouteForUpdate(update, config)
 					const chatId = telegramChatId(update) || route?.chatId
 					if (isAllowedTelegramUpdate(update, config) && chatId) {
-						await sendTelegramMessage(`Assistant bridge error: ${err?.message ?? err}`, { config, chatId }).catch(() => {})
+						await sendTelegramMessage(`Assistant bridge error: ${message}`, { config, chatId }).catch(() => {})
 					}
 				}
 			}
-		} catch (err: any) {
-			console.warn(`[telegram] polling failed: ${err?.message ?? err}`)
+		} catch (err: unknown) {
+			console.warn(`[telegram] polling failed: ${errorMessage(err)}`)
 			await sleep(Math.max(config.pollIntervalMs, 5000))
 			continue
 		}
