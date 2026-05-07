@@ -338,22 +338,25 @@ describe("pumpRun durable task run persistence", () => {
 		}))
 	})
 
-	it("can still stream without app-level durable task run state", async () => {
+	it("fails safely when the durable task run record is missing", async () => {
 		appMock.getTaskRun.mockReturnValue(null)
 		executeTaskMock.mockImplementation(async function* () {
 			yield { type: "node:start", id: "fetch", label: "Fetch" }
 		})
 
+		const write = vi.fn()
 		await expect(pumpRun(
 			"task:daily-research",
 			task,
 			settings,
 			{ abort: new AbortController() },
 			logger(),
-			vi.fn(),
-			{ runMode: "balanced" },
-		)).resolves.toBe("done")
+			write,
+			{ runMode: "balanced", durableTaskRunId: "missing-run" },
+		)).resolves.toBe("error")
 
+		expect(write).toHaveBeenCalledWith(expect.stringContaining("durable task run record does not exist"))
+		expect(executeTaskMock).not.toHaveBeenCalled()
 		expect(appMock.updateTaskRun).not.toHaveBeenCalled()
 		expect(appMock.appendTaskRunEvent).not.toHaveBeenCalled()
 	})

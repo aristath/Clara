@@ -12,7 +12,7 @@ import { errorMessage } from "$lib/errors"
 export interface PumpRunOptions {
 	runMode?: RunMode
 	initialOutputs?: Record<string, string>
-	durableTaskRunId?: string
+	durableTaskRunId: string
 	onFinished?: () => void
 }
 
@@ -88,7 +88,7 @@ export async function pumpRun(
 	entry: { abort: AbortController },
 	logger: RunLogger,
 	write: (line: string) => void,
-	options: PumpRunOptions = {},
+	options: PumpRunOptions,
 ): Promise<"done" | "error" | "cancelled"> {
 	const {
 		runMode = "balanced",
@@ -99,27 +99,25 @@ export async function pumpRun(
 	let status: "done" | "error" | "cancelled" = "done"
 	let firstNodeError: string | null = null
 	let writeFailed = false
-	const activityRunId = durableTaskRunId ?? id
-	const app = durableTaskRunId ? getAppHandle() : null
-	const taskRun: TaskRun | null = durableTaskRunId && app ? app.getTaskRun(durableTaskRunId) : null
+	const activityRunId = durableTaskRunId
+	const app = getAppHandle()
+	const taskRun: TaskRun | null = app.getTaskRun(durableTaskRunId)
 	const taskRunId = taskRun?.id ?? null
 	let stepMetadata = new Map<string, StepMetadata>()
-	if (taskRunId) {
-		try {
-			stepMetadata = collectStepMetadata(task)
-		} catch (err) {
-			console.warn(`Could not collect step metadata for run ${taskRunId}:`, err)
-		}
+	try {
+		stepMetadata = collectStepMetadata(task)
+	} catch (err) {
+		console.warn(`Could not collect step metadata for run ${durableTaskRunId}:`, err)
 	}
 	const safeWrite = (line: string) => {
 		if (writeFailed) return
 		try { write(line) } catch { writeFailed = true }
 	}
 	const updateTaskRun = (patch: Parameters<ReturnType<typeof getAppHandle>["updateTaskRun"]>[1]) => {
-		if (app && taskRunId) app.updateTaskRun(taskRunId, patch)
+		if (taskRunId) app.updateTaskRun(taskRunId, patch)
 	}
 	const appendTaskRunEvent = (eventType: string, payload: unknown, stepId: string | null = null) => {
-		if (app && taskRunId) app.appendTaskRunEvent(taskRunId, eventType, payload, stepId)
+		if (taskRunId) app.appendTaskRunEvent(taskRunId, eventType, payload, stepId)
 	}
 	const upsertTaskRunStep = (
 		stepId: string,
@@ -133,7 +131,7 @@ export async function pumpRun(
 			completedAt?: number | null
 		} = {},
 	) => {
-		if (!app || !taskRunId) return
+		if (!taskRunId) return
 		const metadata = stepMetadata.get(baseStepId)
 		const input: TaskRunStepInput = {
 			runId: taskRunId,
@@ -158,9 +156,24 @@ export async function pumpRun(
 		})
 	}
 	emitTaskActivity(activityRunId, task, "task.started", { mode: runMode })
+	if (!taskRunId) {
+		status = "error"
+		const message = `Cannot start task run ${durableTaskRunId}: durable task run record does not exist`
+		const ev = { type: "error" as const, error: message }
+		safeWrite(`data: ${JSON.stringify(ev)}\n\n`)
+		emitToLiveRunStream(id, ev)
+		emitTaskExecutionActivity(activityRunId, task, ev)
+		finishLiveRunStream(id, "error")
+		emitTaskActivity(activityRunId, task, "task.failed", { error: message })
+		await logger.finish(status)
+		try { onFinished?.() } catch (err) {
+			console.error("Run completion callback failed:", err)
+		}
+		return status
+	}
 	updateTaskRun({ status: "running", startedAt: taskRun?.startedAt ?? Date.now(), completedAt: null })
 	try {
-		const resume = app && taskRunId ? collectResumeOutputs(app, taskRunId) : undefined
+		const resume = collectResumeOutputs(app, taskRunId)
 		appendTaskRunEvent("run_start", {
 			taskId: task.id,
 			mode: runMode,
