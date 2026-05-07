@@ -48,6 +48,7 @@ describe('fireHook', () => {
 		expect(createTaskRunMock).toHaveBeenCalledWith(expect.objectContaining({
 			id: 'hook-run',
 			taskId: 'h',
+			taskHash: expect.stringMatching(/^sha256:/),
 			mode: 'sub-task',
 			title: 'Post-run hook: H',
 			inputs: { run_id: 'parent-run-id' },

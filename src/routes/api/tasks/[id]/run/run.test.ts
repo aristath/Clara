@@ -75,6 +75,7 @@ describe('/api/tasks/[id]/run', () => {
 		expect(createTaskRun).toHaveBeenCalledWith(expect.objectContaining({
 			id: expect.any(String),
 			taskId: 'daily-research',
+			taskHash: expect.stringMatching(/^sha256:/),
 			mode: 'manual',
 			triggeringUserId: 'maria',
 			runAsUserId: 'maria',
