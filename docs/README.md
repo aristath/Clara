@@ -14,7 +14,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 - [Skills](skills.md) - Skill format, loading, and overlay behavior
 - [Path Expansion](path-expansion.md) - `@/` and `~/` expansion rules
 - [Scheduler](scheduler.md) - Cron, interval-style stale checks, queueing, and idle awareness
-- [Run Logging](run-logging.md) - Filesystem logs and SSE run registry
+- [Run Logging](run-logging.md) - Filesystem logs and live SSE run streams
 - [Unicorn HAT](unicorn-hat.md) - Raspberry Pi LED activity daemon
 - [API Reference](api.md) - Current API endpoints
 

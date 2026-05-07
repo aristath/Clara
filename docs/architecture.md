@@ -8,7 +8,7 @@ The app is intentionally split around runtime responsibilities rather than aroun
 Svelte UI
   -> src/routes/api/*              thin HTTP and SSE handlers
   -> src/lib/server/chat/runner.ts chat API facade
-  -> src/lib/server/chat/run-state.ts chat run registry, streaming, persistence
+  -> src/lib/server/chat/run-state.ts chat streaming and persistence
   -> src/lib/server/chat/execution.ts chat LLM loop and tool orchestration
   -> src/lib/server/instructions/ agents, skills, and instruction Markdown loading
   -> src/lib/server/tasks/executor.ts task definition execution
@@ -75,7 +75,7 @@ Use app SQLite for state that must understand the whole device. Use per-user sto
 
 ## Memory Layer
 
-Application code talks to long-term memory through `src/lib/server/memory/store.ts`. `src/lib/server/memory/factory.ts` builds the current store adapter. The current backend is Mem0 OSS through `src/lib/server/memory/mem0.ts`, configured for pgvector by default, with Mem0's internal history disabled unless explicitly enabled. The adapter delegates SDK lifecycle, config normalization, and pgvector mapping helpers to `src/lib/server/memory/mem0/` so the store class stays focused on the app-level memory contract. For pgvector, the adapter uses Mem0 for writes and CRUD shape, then queries Postgres directly for retrieval so cosine distance is converted into normalized app-level relevance and similarity.
+Application code talks to long-term memory through `src/lib/server/memory/store.ts`. `src/lib/server/memory/factory.ts` builds the current store adapter. The current backend is Mem0 OSS through `src/lib/server/memory/mem0.ts`, configured for pgvector by default, with Mem0's internal history disabled unless explicitly enabled. The adapter delegates SDK lifecycle, config normalization, embedding requests, and pgvector table access to `src/lib/server/memory/mem0/` so the store class stays focused on the app-level memory contract. For pgvector, the adapter writes curated app memories directly to Postgres when inference is disabled, and queries Postgres directly for retrieval so cosine distance is converted into normalized app-level relevance and similarity. Mem0 SDK calls remain available for non-pgvector stores or explicitly inferred writes.
 
 Keep deduplication policy in app code, not in a storage provider. `src/lib/server/memory/dedup.ts` owns the deterministic store-or-reinforce flow so storage adapters can share duplicate handling rules. The store interface separates backend ranking `relevance` from normalized semantic `similarity`; only `similarity` can trip deterministic duplicate thresholds. Mem0 search is relevance by default, while `searchSimilar` applies the configured duplicate threshold before exposing a match as similarity-eligible. Visualization endpoints and backend-specific stats such as sectors or salience are optional backend capabilities.
 
@@ -91,7 +91,7 @@ Memory adapters must honor caller timeouts for search and context paths. The Mem
 - `task.*`
 - `system.*`
 
-Task run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. The run registry is an in-memory SSE replay buffer for active or recently completed manual task runs.
+Task run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. Task live streams are in-memory SSE replay buffers for active or recently completed manual task runs; durable task run state lives in app SQLite.
 
 ## Code Organization Rules
 
