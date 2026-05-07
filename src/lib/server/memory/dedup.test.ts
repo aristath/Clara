@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { MemorySearchMatch, MemoryStore } from './memory-store'
+import type { MemorySearchMatch, MemoryStore } from './store'
 import {
 	dedupStoreMemoryRecord,
 	deriveMemoryDedupQuery,
 	findDeterministicMemoryDuplicate,
 	formatMemoryDedupCandidates,
 	normalizeMemoryContent,
-} from './memory-dedup'
+} from './dedup'
 
 function record(overrides: Partial<MemorySearchMatch>): MemorySearchMatch {
 	return {

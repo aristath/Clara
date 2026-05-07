@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { buildMemoryQuery, buildMemoryContext, formatMemoryContext } from "./memory-context"
-import type { Settings } from "./settings"
-import type { MemorySearchMatch } from "./memory-store"
+import { buildMemoryQuery, buildMemoryContext, formatMemoryContext } from "./context"
+import type { Settings } from "../settings"
+import type { MemorySearchMatch } from "./store"
 
 const settings: Settings = {
 	llmBaseUrl: "http://localhost:8080/v1",

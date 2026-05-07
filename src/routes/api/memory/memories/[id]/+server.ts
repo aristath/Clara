@@ -1,6 +1,6 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
 import { loadSettings } from "$lib/server/settings"
-import { createMemoryStore } from "$lib/server/memory-store-factory"
+import { createMemoryStore } from "$lib/server/memory/factory"
 
 export async function GET({ params }: RequestEvent) {
 	const settings = await loadSettings()

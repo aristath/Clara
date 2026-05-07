@@ -1,6 +1,6 @@
 import { json } from "@sveltejs/kit"
 import { loadSettings } from "$lib/server/settings"
-import { createMemoryStore } from "$lib/server/memory-store-factory"
+import { createMemoryStore } from "$lib/server/memory/factory"
 
 export async function GET() {
 	const settings = await loadSettings()
