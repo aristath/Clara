@@ -7,7 +7,9 @@ import {
 	mapCoordinate,
 	memoryPercent,
 	memoryPointColor,
+	projectionPointMap,
 	projectionRecord,
+	selectedProjectionNeighbors,
 	type ProjectionPoint,
 } from './memory-view'
 
@@ -63,5 +65,18 @@ describe('memory view helpers', () => {
 	it('assigns stable colors to arbitrary memory sectors', () => {
 		expect(memoryPointColor({ primary_sector: 'macro' })).toBe(memoryPointColor({ primary_sector: 'macro' }))
 		expect(memoryPointColor({ primary_sector: 'macro' })).toMatch(/^#[0-9a-f]{6}$/i)
+	})
+
+	it('builds projection maps and typed neighbor lists', () => {
+		const points = [
+			point({ id: 'a', neighbors: [{ id: 'b', score: 0.91 }, { id: 'missing', score: 0.1 }] }),
+			point({ id: 'b', content: 'Second memory.' }),
+		]
+		const byId = projectionPointMap({ items: points, source: 'test', method: 'pca', dimensions: 2, generatedAt: 1 })
+
+		expect(byId.get('a')).toBe(points[0])
+		expect(selectedProjectionNeighbors(points[0], byId)).toEqual([
+			{ id: 'b', score: 0.91, point: points[1] },
+		])
 	})
 })

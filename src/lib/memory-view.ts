@@ -156,8 +156,21 @@ export function projectionRecord(point: ProjectionPoint): MemoryRecord {
 	}
 }
 
+export function projectionPointMap(data: ProjectionData | null | undefined): Map<string, ProjectionPoint> {
+	return new Map((data?.items ?? []).map((point) => [point.id, point]))
+}
+
 export function hasProjectionPoint(neighbor: ProjectionNeighbor & { point?: ProjectionPoint }): neighbor is SelectedNeighbor {
 	return Boolean(neighbor.point)
+}
+
+export function selectedProjectionNeighbors(
+	point: ProjectionPoint | null | undefined,
+	pointsById: Map<string, ProjectionPoint>,
+): SelectedNeighbor[] {
+	return (point?.neighbors ?? [])
+		.map((neighbor) => ({ ...neighbor, point: pointsById.get(neighbor.id) }))
+		.filter(hasProjectionPoint)
 }
 
 export function jsonPreview(value: unknown): string {
