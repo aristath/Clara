@@ -70,7 +70,7 @@ The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy c
   scratchpad/
 ```
 
-Use app SQLite for state that must understand the whole device. Use per-user storage for private chat, identity, assets, memory, and scratchpad data.
+Use app SQLite for state that must understand the whole device. Use per-user storage for private chat, identity, assets, preferences, and scratchpad data. Long-term semantic memory is reached through the `MemoryStore` boundary rather than the profile filesystem.
 
 ## App DB Layer
 
