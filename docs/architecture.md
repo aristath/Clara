@@ -64,6 +64,10 @@ The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy c
 
 Use app SQLite for state that must understand the whole device. Use per-user storage for private chat, identity, assets, memory, and scratchpad data.
 
+## App DB Layer
+
+`src/lib/server/app-db/index.ts` is the device-wide SQLite facade. It owns schema initialization and returns one handle composed from focused stores: settings, scheduled tasks, work queue, and task run history. SQL statement preparation lives in `src/lib/server/app-db/statements.ts`; row mapping and JSON encoding stay in `src/lib/server/app-db/mappers.ts`.
+
 ## Memory Layer
 
 Application code talks to long-term memory through `src/lib/server/memory/store.ts`. `src/lib/server/memory/factory.ts` builds the current store adapter. The current backend is Mem0 OSS through `src/lib/server/memory/mem0.ts`, configured for pgvector by default, with Mem0's internal history disabled unless explicitly enabled. The adapter delegates SDK lifecycle, config normalization, and pgvector mapping helpers to `src/lib/server/memory/mem0/` so the store class stays focused on the app-level memory contract. For pgvector, the adapter uses Mem0 for writes and CRUD shape, then queries Postgres directly for retrieval so cosine distance is converted into normalized app-level relevance and similarity.
