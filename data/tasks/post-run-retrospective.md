@@ -210,5 +210,5 @@ timeout: 900
 ---
 
 ```bash
-rm -rf {{step_log_path.output}}
+rm -rf -- {{step_log_path.json}}
 ```
