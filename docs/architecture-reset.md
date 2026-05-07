@@ -275,6 +275,13 @@ src/lib/server/memory/
   dedup.ts
   context.ts
   mem0.ts
+  mem0/
+    config.ts
+    embeddings.ts
+    pgvector-store.ts
+    runtime.ts
+    types.ts
+    utils.ts
 
 src/lib/server/content/
   url-cache.ts
