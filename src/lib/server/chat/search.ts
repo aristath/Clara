@@ -3,11 +3,13 @@ import type { SessionStmts } from "../db"
 import { stmts } from "../db"
 import type { Settings } from "../settings"
 import { loadSettings } from "../settings"
+import { withAbortTimeout } from "../timeout"
 import { currentUserId, runWithUserContext } from "../user-context"
 import { displayText, parseStoredContent } from "$lib/types/chat"
 
 const DEFAULT_EMBED_BASE_URL = "http://127.0.0.1:8091/v1"
 const DEFAULT_EMBED_MODEL = "text-embedding-3-small"
+const DEFAULT_EMBED_TIMEOUT_MS = 8_000
 const DEFAULT_SEARCH_LIMIT = 5
 const DEFAULT_INDEX_BATCH = 120
 const DEFAULT_SEARCH_POOL = 5000
@@ -43,6 +45,7 @@ interface EmbedConfig {
 	baseUrl: string
 	apiKey: string
 	model: string
+	timeoutMs: number
 }
 
 interface SearchOptions {
@@ -199,18 +202,20 @@ function chatEmbeddingConfig(settings: Settings): EmbedConfig {
 		baseUrl: (memoryConfig.embeddingBaseUrl || process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBED_BASE_URL).replace(/\/$/, ""),
 		apiKey: memoryConfig.embeddingApiKey || process.env.MEM0_EMBEDDING_API_KEY || process.env.OPENAI_API_KEY || "local",
 		model: memoryConfig.embeddingModel || process.env.MEM0_EMBEDDING_MODEL || DEFAULT_EMBED_MODEL,
+		timeoutMs: clampInt(settings.memoryContext?.timeoutMs ?? DEFAULT_EMBED_TIMEOUT_MS, 100, 30_000),
 	}
 }
 
 async function embedWithOpenAICompatibleApi(texts: string[], config: EmbedConfig): Promise<number[][]> {
-	const res = await fetch(`${config.baseUrl}/embeddings`, {
+	const res = await withAbortTimeout("Chat embedding request", config.timeoutMs, DEFAULT_EMBED_TIMEOUT_MS, (signal) => fetch(`${config.baseUrl}/embeddings`, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
 			Authorization: `Bearer ${config.apiKey}`,
 		},
 		body: JSON.stringify({ model: config.model, input: texts }),
-	})
+		signal,
+	}))
 	if (!res.ok) throw new Error(`Embedding request failed with ${res.status}: ${await res.text()}`)
 	const payload = await res.json() as { data?: Array<{ embedding?: number[] }> }
 	return (payload.data ?? []).map((item) => item.embedding ?? [])
