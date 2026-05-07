@@ -45,7 +45,7 @@ vi.mock('../core/settings', () => ({
 	loadSettings: loadSettingsMock,
 }))
 
-vi.mock('../agent-busy', () => ({
+vi.mock('../core/agent-busy', () => ({
 	isAgentBusy: isAgentBusyMock,
 }))
 
