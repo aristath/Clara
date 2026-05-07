@@ -16,10 +16,10 @@ const createMemoryStoreMock = vi.hoisted(() => vi.fn((): unknown => memoryStoreM
 const dedupStoreMemoryRecordMock = vi.hoisted(() => vi.fn())
 
 vi.mock('$lib/server/settings', () => ({ loadSettings: loadSettingsMock }))
-vi.mock('$lib/server/memory-store-factory', () => ({
+vi.mock('$lib/server/memory/factory', () => ({
 	createMemoryStore: createMemoryStoreMock,
 }))
-vi.mock('$lib/server/memory-dedup', () => ({
+vi.mock('$lib/server/memory/dedup', () => ({
 	dedupStoreMemoryRecord: dedupStoreMemoryRecordMock,
 }))
 

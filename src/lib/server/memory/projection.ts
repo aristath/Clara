@@ -1,4 +1,4 @@
-import type { MemoryProjection } from "./memory-store"
+import type { MemoryProjection } from "./store"
 
 const PROJECTION_ITERATIONS = 36
 const PROJECTION_NEIGHBORS = 5

@@ -1,8 +1,8 @@
 import type OpenAI from "openai"
-import type { Settings } from "./settings"
-import { messageParamText, stripToolAnnotations } from "./chat-messages"
-import { createMemoryStore } from "./memory-store-factory"
-import type { MemorySearchMatch } from "./memory-store"
+import type { Settings } from "../settings"
+import { messageParamText, stripToolAnnotations } from "../chat-messages"
+import { createMemoryStore } from "./factory"
+import type { MemorySearchMatch } from "./store"
 
 const DEFAULT_LIMIT = 5
 const DEFAULT_MIN_SCORE = 0.35

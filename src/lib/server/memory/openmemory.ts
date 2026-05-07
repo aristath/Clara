@@ -2,9 +2,9 @@ import Database from "better-sqlite3"
 import { join } from "node:path"
 import { stat } from "node:fs/promises"
 import { env } from "$env/dynamic/private"
-import { bufferToFloat32Vector, buildMemoryProjection } from "./memory-projection"
-import type { Settings } from "./settings"
-import { expandPath, expandSettings, WORKSPACE_DIR } from "./workspace"
+import { bufferToFloat32Vector, buildMemoryProjection } from "./projection"
+import type { Settings } from "../settings"
+import { expandPath, expandSettings, WORKSPACE_DIR } from "../workspace"
 import type {
 	MemoryListOptions,
 	MemoryListResult,
@@ -17,7 +17,7 @@ import type {
 	MemoryStoreDiagnostics,
 	MemoryStoreInput,
 	MemoryStoreResult,
-} from "./memory-store"
+} from "./store"
 
 const DEFAULT_OPENMEMORY_URL = "http://127.0.0.1:8082"
 

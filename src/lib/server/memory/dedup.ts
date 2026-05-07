@@ -1,4 +1,4 @@
-import type { MemorySearchMatch, MemoryStore, MemoryStoreResult } from "./memory-store"
+import type { MemorySearchMatch, MemoryStore, MemoryStoreResult } from "./store"
 
 const DEFAULT_DUPLICATE_SIMILARITY = 0.9
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { OpenMemoryStore } from "./openmemory"
-import type { Settings } from "./settings"
+import type { Settings } from "../settings"
 
 const settings: Settings = {
 	llmBaseUrl: "http://localhost:8080/v1",

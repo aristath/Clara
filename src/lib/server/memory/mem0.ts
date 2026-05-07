@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { env } from "$env/dynamic/private"
 import { Memory } from "mem0ai/oss"
 import pg, { type ClientConfig } from "pg"
-import { buildMemoryProjection } from "./memory-projection"
+import { buildMemoryProjection } from "./projection"
 import type {
 	MemoryListOptions,
 	MemoryListResult,
@@ -16,9 +16,9 @@ import type {
 	MemoryStoreDiagnostics,
 	MemoryStoreInput,
 	MemoryStoreResult,
-} from "./memory-store"
-import type { Settings } from "./settings"
-import { expandPath, expandSettings, WORKSPACE_DIR } from "./workspace"
+} from "./store"
+import type { Settings } from "../settings"
+import { expandPath, expandSettings, WORKSPACE_DIR } from "../workspace"
 
 type Mem0MemoryItem = {
 	id?: string
