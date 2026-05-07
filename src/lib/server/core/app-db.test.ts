@@ -163,7 +163,7 @@ describe('createAppDb', () => {
 		const handle = createAppDb(':memory:')
 		handle.upsertScheduledTask({
 			id: 'task',
-			taskId: 'wf',
+			taskId: 'research-task',
 			runAsUserId: 'user-1',
 			trigger: { type: 'manual' },
 			policy: { runWhen: 'idle' },
@@ -172,30 +172,30 @@ describe('createAppDb', () => {
 		handle.enqueueWorkItem({
 			id: 'future',
 			scheduleId: 'task',
-			taskId: 'wf',
+			taskId: 'research-task',
 			runAsUserId: 'user-1',
 			title: 'Future work',
 			inputs: { symbol: 'EXAMPLE.US' },
-			dedupeKey: 'wf:EXAMPLE.US',
+			dedupeKey: 'research-task:EXAMPLE.US',
 			priority: 100,
 			runMode: 'deep',
 			eligibleAt: 9000,
 		}, 1000)
-		handle.enqueueWorkItem({ id: 'old-low', scheduleId: 'task', taskId: 'wf', runAsUserId: 'user-1', priority: 1 }, 1100)
-		handle.enqueueWorkItem({ id: 'new-high', scheduleId: 'task', taskId: 'wf', runAsUserId: 'user-1', priority: 5 }, 1200)
+		handle.enqueueWorkItem({ id: 'old-low', scheduleId: 'task', taskId: 'research-task', runAsUserId: 'user-1', priority: 1 }, 1100)
+		handle.enqueueWorkItem({ id: 'new-high', scheduleId: 'task', taskId: 'research-task', runAsUserId: 'user-1', priority: 5 }, 1200)
 
 		expect(handle.getActiveWorkItemForSchedule('task')).toMatchObject({
 			id: 'future',
 			title: 'Future work',
 			inputs: { symbol: 'EXAMPLE.US' },
-			dedupeKey: 'wf:EXAMPLE.US',
+			dedupeKey: 'research-task:EXAMPLE.US',
 			runMode: 'deep',
 		})
-		expect(handle.getActiveWorkItemForTask('wf')).toMatchObject({
+		expect(handle.getActiveWorkItemForTask('research-task')).toMatchObject({
 			id: 'future',
 			title: 'Future work',
 		})
-		expect(handle.getActiveWorkItemByDedupeKey('wf:EXAMPLE.US')).toMatchObject({ id: 'future' })
+		expect(handle.getActiveWorkItemByDedupeKey('research-task:EXAMPLE.US')).toMatchObject({ id: 'future' })
 		expect(handle.claimNextWorkItem(2000)).toMatchObject({
 			id: 'new-high',
 			status: 'claimed',
@@ -213,20 +213,20 @@ describe('createAppDb', () => {
 		const handle = createAppDb(':memory:')
 		handle.upsertScheduledTask({
 			id: 'task',
-			taskId: 'wf',
+			taskId: 'research-task',
 			runAsUserId: 'user-1',
 			trigger: { type: 'queued_task' },
 			policy: { runWhen: 'idle' },
 		}, 1000)
 
-		const first = handle.enqueueWorkItem({ id: 'first', scheduleId: 'task', taskId: 'wf', runAsUserId: 'user-1', dedupeKey: 'wf:one' }, 1000)
-		const duplicate = handle.enqueueWorkItem({ id: 'second', scheduleId: 'task', taskId: 'wf', runAsUserId: 'user-1', dedupeKey: 'wf:one' }, 1001)
+		const first = handle.enqueueWorkItem({ id: 'first', scheduleId: 'task', taskId: 'research-task', runAsUserId: 'user-1', dedupeKey: 'research-task:one' }, 1000)
+		const duplicate = handle.enqueueWorkItem({ id: 'second', scheduleId: 'task', taskId: 'research-task', runAsUserId: 'user-1', dedupeKey: 'research-task:one' }, 1001)
 		expect(duplicate.id).toBe(first.id)
 		expect(handle.listWorkItems()).toHaveLength(1)
 
 		handle.claimNextWorkItem(1100)
 		handle.finishWorkItem('first', 'done', null, 1200)
-		const next = handle.enqueueWorkItem({ id: 'second', scheduleId: 'task', taskId: 'wf', runAsUserId: 'user-1', dedupeKey: 'wf:one' }, 1300)
+		const next = handle.enqueueWorkItem({ id: 'second', scheduleId: 'task', taskId: 'research-task', runAsUserId: 'user-1', dedupeKey: 'research-task:one' }, 1300)
 		expect(next.id).toBe('second')
 		expect(handle.listWorkItems()).toHaveLength(2)
 	})
@@ -235,12 +235,12 @@ describe('createAppDb', () => {
 		const handle = createAppDb(':memory:')
 		handle.upsertScheduledTask({
 			id: 'task',
-			taskId: 'wf',
+			taskId: 'research-task',
 			runAsUserId: 'user-1',
 			trigger: { type: 'manual' },
 			policy: { runWhen: 'idle' },
 		}, 1000)
-		handle.enqueueWorkItem({ id: 'work', scheduleId: 'task', taskId: 'wf', runAsUserId: 'user-1' }, 1000)
+		handle.enqueueWorkItem({ id: 'work', scheduleId: 'task', taskId: 'research-task', runAsUserId: 'user-1' }, 1000)
 		handle.claimNextWorkItem(1100)
 
 		expect(handle.markWorkItemRunning('work', 1200)).toMatchObject({
@@ -262,13 +262,13 @@ describe('createAppDb', () => {
 		const handle = createAppDb(':memory:')
 		handle.upsertScheduledTask({
 			id: 'task',
-			taskId: 'wf',
+			taskId: 'research-task',
 			runAsUserId: 'user-1',
 			trigger: { type: 'manual' },
 			policy: { runWhen: 'idle' },
 		}, 1000)
-		handle.enqueueWorkItem({ id: 'claimed', scheduleId: 'task', taskId: 'wf', runAsUserId: 'user-1' }, 1000)
-		handle.enqueueWorkItem({ id: 'queued', scheduleId: 'task', taskId: 'wf', runAsUserId: 'user-1' }, 1001)
+		handle.enqueueWorkItem({ id: 'claimed', scheduleId: 'task', taskId: 'research-task', runAsUserId: 'user-1' }, 1000)
+		handle.enqueueWorkItem({ id: 'queued', scheduleId: 'task', taskId: 'research-task', runAsUserId: 'user-1' }, 1001)
 		handle.claimNextWorkItem(1100)
 
 		expect(handle.listRunningWorkItems()).toMatchObject([

@@ -28,7 +28,7 @@ async function freshRunLog() {
 describe('run-log per-step subdirs', () => {
 	it('does not create runDir when no log() calls are made', async () => {
 		const { startRunLog } = await freshRunLog();
-		const logger = startRunLog('wf', 'WF');
+		const logger = startRunLog('research-task', 'Research Task');
 		await logger.finish('done');
 		const expected = join(TMP_HOME, '.assistant', 'run-logs', logger.runId);
 		expect(existsSync(expected)).toBe(false);
@@ -36,7 +36,7 @@ describe('run-log per-step subdirs', () => {
 
 	it('writes a per-step file at runDir/<stepId>/001.log for a top-level step', async () => {
 		const { startRunLog } = await freshRunLog();
-		const logger = startRunLog('wf', 'WF');
+		const logger = startRunLog('research-task', 'Research Task');
 		logger.log({ eventType: 'step_start', stepId: 'a', stepLabel: 'A' });
 		logger.log({ eventType: 'step_end', stepId: 'a', stepLabel: 'A', content: 'done' });
 		await logger.flush();
@@ -49,7 +49,7 @@ describe('run-log per-step subdirs', () => {
 
 	it('can use a caller-owned run id', async () => {
 		const { startRunLog } = await freshRunLog();
-		const logger = startRunLog('wf', 'WF', 'durable-run-1');
+		const logger = startRunLog('research-task', 'Research Task', 'durable-run-1');
 		logger.log({ eventType: 'step_start', stepId: 'a' });
 		await logger.flush();
 		expect(logger.runId).toBe('durable-run-1');
@@ -58,7 +58,7 @@ describe('run-log per-step subdirs', () => {
 
 	it('separates steps into different subdirs', async () => {
 		const { startRunLog } = await freshRunLog();
-		const logger = startRunLog('wf', 'WF');
+		const logger = startRunLog('research-task', 'Research Task');
 		logger.log({ eventType: 'step_start', stepId: 'a' });
 		logger.log({ eventType: 'step_start', stepId: 'b' });
 		await logger.flush();
@@ -70,7 +70,7 @@ describe('run-log per-step subdirs', () => {
 
 	it('places a step inside a loopPath subdir', async () => {
 		const { startRunLog } = await freshRunLog();
-		const logger = startRunLog('wf', 'WF');
+		const logger = startRunLog('research-task', 'Research Task');
 		logger.log({ eventType: 'step_start', stepId: 'inner', loopPath: 'outer[0]' });
 		await logger.flush();
 		const dir = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'outer[0]', 'inner');
@@ -79,7 +79,7 @@ describe('run-log per-step subdirs', () => {
 
 	it('keeps separate files for separate iterations of the same step', async () => {
 		const { startRunLog } = await freshRunLog();
-		const logger = startRunLog('wf', 'WF');
+		const logger = startRunLog('research-task', 'Research Task');
 		logger.log({ eventType: 'step_start', stepId: 's', loopPath: 'lp[0]' });
 		logger.log({ eventType: 'step_start', stepId: 's', loopPath: 'lp[1]' });
 		await logger.flush();
@@ -91,7 +91,7 @@ describe('run-log per-step subdirs', () => {
 
 	it('rotates to 002.log when MAX_FILE_CHARS is exceeded', async () => {
 		const { startRunLog } = await freshRunLog();
-		const logger = startRunLog('wf', 'WF');
+		const logger = startRunLog('research-task', 'Research Task');
 		const big = 'x'.repeat(64_000);
 		logger.log({ eventType: 'token', stepId: 'a', content: big });
 		logger.log({ eventType: 'token', stepId: 'a', content: big });
@@ -106,7 +106,7 @@ describe('run-log per-step subdirs', () => {
 
 	it('drops run-level events (no stepId) silently', async () => {
 		const { startRunLog } = await freshRunLog();
-		const logger = startRunLog('wf', 'WF');
+		const logger = startRunLog('research-task', 'Research Task');
 		// run-start without stepId — must not create runDir
 		logger.log({ eventType: 'run_start', content: 'hi' });
 		await logger.flush();
@@ -133,7 +133,7 @@ describe('run-log per-step subdirs', () => {
 
 	it('stepLogPath returns the absolute dir for step-log consumers', async () => {
 		const { startRunLog } = await freshRunLog();
-		const logger = startRunLog('wf', 'WF');
+		const logger = startRunLog('research-task', 'Research Task');
 		const top = logger.stepLogPath('a');
 		expect(top).toBe(join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'a'));
 		const nested = logger.stepLogPath('inner', 'lp[0]');
