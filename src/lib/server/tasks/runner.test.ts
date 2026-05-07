@@ -22,7 +22,7 @@ vi.mock("./activity", () => ({
 	emitTaskExecutionActivity: vi.fn(),
 }))
 
-vi.mock("../app-db", () => ({
+vi.mock("../core/app-db", () => ({
 	getAppHandle: () => appMock,
 }))
 

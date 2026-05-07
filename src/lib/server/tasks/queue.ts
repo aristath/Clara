@@ -1,4 +1,4 @@
-import { getAppHandle, type AppHandle, type WorkItem } from "../app-db"
+import { getAppHandle, type AppHandle, type WorkItem } from "../core/app-db"
 import { currentUserId } from "../user-context"
 import { getTaskByName } from "./definitions"
 

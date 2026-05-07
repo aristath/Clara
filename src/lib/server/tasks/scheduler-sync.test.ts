@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { AppHandle, ScheduledTask } from "../app-db"
+import type { AppHandle, ScheduledTask } from "../core/app-db"
 import type { TaskDefinition } from "$lib/types/task"
 import { syncScheduledTaskDefinitions, type CronTaskRegistry } from "./scheduler-sync"
 

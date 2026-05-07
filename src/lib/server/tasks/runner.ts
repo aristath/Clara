@@ -5,7 +5,7 @@ import type { Settings } from "$lib/types/settings"
 import type { RunLogger } from "./logs"
 import { emitToRun, finishRun } from "./run-registry"
 import { emitTaskActivity, emitTaskExecutionActivity } from "./activity"
-import { getAppHandle, type TaskRunStatus, type TaskRunStepInput, type TaskRunStepStatus } from "../app-db"
+import { getAppHandle, type TaskRunStatus, type TaskRunStepInput, type TaskRunStepStatus } from "../core/app-db"
 import type { RunMode } from "$lib/run-mode"
 import { errorMessage } from "$lib/errors"
 

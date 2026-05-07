@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createAppDb } from '../app-db'
+import { createAppDb } from '../core/app-db'
 import { readSchedulerSnapshot } from './observability'
 
 describe('readSchedulerSnapshot', () => {

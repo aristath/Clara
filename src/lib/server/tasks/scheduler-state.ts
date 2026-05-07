@@ -1,4 +1,4 @@
-import type { AppHandle, ScheduledTaskState, ScheduledTaskStatePatch } from "../app-db"
+import type { AppHandle, ScheduledTaskState, ScheduledTaskStatePatch } from "../core/app-db"
 import { taskStaleAfterSeconds } from "./scheduler-policy"
 
 function nextStaleEligibility(

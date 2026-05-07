@@ -1,4 +1,4 @@
-import type { ScheduledTask as AppScheduledTask } from "../app-db"
+import type { ScheduledTask as AppScheduledTask } from "../core/app-db"
 import type { TaskDefinition, TaskSchedulePolicy } from "$lib/types/task"
 
 export type SchedulePolicy = TaskSchedulePolicy

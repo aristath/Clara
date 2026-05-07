@@ -33,7 +33,7 @@ async function loadRoute() {
 	vi.doMock('$lib/server/tasks/runner', () => ({
 		pumpRun: vi.fn(async () => 'done'),
 	}))
-	vi.doMock('$lib/server/app-db', () => ({
+	vi.doMock('$lib/server/core/app-db', () => ({
 		getAppHandle: () => ({ createTaskRun }),
 	}))
 	const guard = await import('$lib/server/tasks/run-guard')
@@ -48,7 +48,7 @@ afterEach(() => {
 	vi.doUnmock('$lib/server/core/settings')
 	vi.doUnmock('$lib/server/tasks/logs')
 	vi.doUnmock('$lib/server/tasks/runner')
-	vi.doUnmock('$lib/server/app-db')
+	vi.doUnmock('$lib/server/core/app-db')
 })
 
 describe('/api/tasks/[id]/run', () => {

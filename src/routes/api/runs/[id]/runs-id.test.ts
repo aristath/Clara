@@ -8,7 +8,7 @@ const appMock = vi.hoisted(() => ({
 const getRunRecordMock = vi.hoisted(() => vi.fn())
 const listRunEventsMock = vi.hoisted(() => vi.fn())
 
-vi.mock('$lib/server/app-db', () => ({
+vi.mock('$lib/server/core/app-db', () => ({
 	getAppHandle: () => appMock,
 }))
 
