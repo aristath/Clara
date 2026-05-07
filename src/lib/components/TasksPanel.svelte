@@ -296,9 +296,9 @@
 		if (liveEl) liveEl.scrollTop = liveEl.scrollHeight
 	}
 
-	function handleRunEvent(event: ExecutionEvent | { type: "error"; error: string } | { type: "registry:truncated"; dropped: number }) {
+	function handleRunEvent(event: ExecutionEvent | { type: "error"; error: string } | { type: "live-stream:truncated"; dropped: number }) {
 		switch (event.type) {
-			case "registry:truncated":
+			case "live-stream:truncated":
 				appendRunLog(`! ${event.dropped} earlier event${event.dropped === 1 ? "" : "s"} dropped before reconnect`)
 				break
 			case "node:start":

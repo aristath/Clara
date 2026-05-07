@@ -2,7 +2,13 @@ import { error, type RequestEvent } from "@sveltejs/kit"
 import { getTask, lintTask } from "$lib/server/tasks/definitions"
 import { loadSettings } from "$lib/server/core/settings"
 import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/scheduling/scheduler"
-import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/tasks/run-registry"
+import {
+	abortLiveRunStream,
+	emitToLiveRunStream,
+	finishLiveRunStream,
+	getLiveRunStream,
+	startLiveRunStream,
+} from "$lib/server/tasks/live-run-streams"
 import { startRunLog } from "$lib/server/tasks/logs"
 import { normalizeRunMode } from "$lib/run-mode"
 import { pumpRun } from "$lib/server/tasks/runner"
@@ -49,7 +55,7 @@ export async function POST({ params, request, locals }: RequestEvent) {
 	const runMode = normalizeRunMode(body.mode)
 	const inputs = parseInputs(body.inputs)
 	const runKey = taskRunKey(id)
-	const existing = getRun(runKey)
+	const existing = getLiveRunStream(runKey)
 	if (existing?.status === "running") error(409, "Already running")
 
 	const encoder = new TextEncoder()
@@ -80,7 +86,7 @@ export async function POST({ params, request, locals }: RequestEvent) {
 	try {
 		const stream = new ReadableStream({
 			async start(controller) {
-				const entry = startRun(runKey)
+				const entry = startLiveRunStream(runKey)
 				const logger = startRunLog(runKey, task.name, taskRunId)
 				const write = (line: string) => controller.enqueue(encoder.encode(line))
 				try {
@@ -106,17 +112,17 @@ export async function POST({ params, request, locals }: RequestEvent) {
 
 export function DELETE({ params }: RequestEvent) {
 	const runKey = taskRunKey(params.id!)
-	const entry = getRun(runKey)
+	const entry = getLiveRunStream(runKey)
 	if (!entry || entry.status !== "running") return new Response(null, { status: 404 })
-	abortRun(runKey)
-	emitToRun(runKey, { type: "done" })
-	finishRun(runKey, "cancelled")
+	abortLiveRunStream(runKey)
+	emitToLiveRunStream(runKey, { type: "done" })
+	finishLiveRunStream(runKey, "cancelled")
 	return new Response(null, { status: 204 })
 }
 
 export function GET({ params }: RequestEvent) {
 	const runKey = taskRunKey(params.id!)
-	const entry = getRun(runKey)
+	const entry = getLiveRunStream(runKey)
 	if (!entry) return new Response(null, { status: 204 })
 
 	const encoder = new TextEncoder()
@@ -126,7 +132,7 @@ export function GET({ params }: RequestEvent) {
 		start(controller) {
 			let isDone = entry.status !== "running"
 			if (entry.dropped > 0) {
-				const ev = { type: "registry:truncated", dropped: entry.dropped }
+				const ev = { type: "live-stream:truncated", dropped: entry.dropped }
 				try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`)) } catch {}
 			}
 			for (const line of entry.events) {

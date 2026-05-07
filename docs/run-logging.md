@@ -45,9 +45,9 @@ Common event types:
 | `shell_command` | Shell command |
 | `shell_result` | Shell output |
 
-## Run Registry
+## Live Run Streams
 
-`src/lib/server/tasks/run-registry.ts` is an in-memory SSE replay buffer for manual task runs. It is separate from filesystem logs.
+`src/lib/server/tasks/live-run-streams.ts` is an in-memory SSE replay buffer for manual task runs. It is separate from filesystem logs and durable run state.
 
 Key behavior:
 
@@ -65,4 +65,4 @@ Key behavior:
 1. Find the run id from the UI, scheduler snapshot, or API response header.
 2. Open `~/.assistant/run-logs/<run-id>/`.
 3. Read the last numbered log first.
-4. If the browser lost the stream, reconnect through `GET /api/tasks/<id>/run` while the run is still in the registry.
+4. If the browser lost the stream, reconnect through `GET /api/tasks/<id>/run` while the run is still in the live stream buffer.
