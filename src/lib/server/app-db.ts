@@ -9,6 +9,10 @@ export const APP_DB_PATH = join(ASSISTANT_DIR, 'app.sqlite')
 
 export type ScheduledTaskStatus = 'idle' | 'queued' | 'running' | 'backoff' | 'disabled'
 export type WorkQueueStatus = 'queued' | 'claimed' | 'running' | 'done' | 'error' | 'cancelled'
+export type TaskRunMode = 'manual' | 'scheduled' | 'queued' | 'sub-task'
+export type TaskRunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted'
+export type TaskRunStepStatus = 'pending' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'interrupted'
+export type TaskRunStepResumePolicy = 'auto' | 'idempotent' | 'non_resumable'
 
 export interface ScheduledTaskInput {
 	id: string
@@ -88,6 +92,96 @@ export interface WorkItem {
 	updatedAt: number
 }
 
+export interface TaskRunInput {
+	id?: string
+	taskId: string
+	taskHash?: string | null
+	mode: TaskRunMode
+	triggeringUserId?: string | null
+	runAsUserId: string
+	title?: string | null
+	status?: TaskRunStatus
+	inputs?: Record<string, string>
+	workItemId?: string | null
+}
+
+export interface TaskRunPatch {
+	status?: TaskRunStatus
+	title?: string | null
+	taskHash?: string | null
+	currentStepId?: string | null
+	startedAt?: number | null
+	completedAt?: number | null
+	outputArtifacts?: unknown[]
+	error?: string | null
+}
+
+export interface TaskRun {
+	id: string
+	taskId: string
+	taskHash: string | null
+	mode: TaskRunMode
+	triggeringUserId: string | null
+	runAsUserId: string
+	title: string | null
+	status: TaskRunStatus
+	currentStepId: string | null
+	inputs: Record<string, string>
+	outputArtifacts: unknown[]
+	error: string | null
+	workItemId: string | null
+	createdAt: number
+	startedAt: number | null
+	completedAt: number | null
+	updatedAt: number
+}
+
+export interface TaskRunStepInput {
+	runId: string
+	stepId: string
+	stepType: string
+	status?: TaskRunStepStatus
+	inputArtifacts?: unknown[]
+	outputArtifacts?: unknown[]
+	timeoutSeconds?: number | null
+	retryCount?: number
+	requiresLlm?: boolean
+	waitedForIdle?: boolean
+	resumePolicy?: TaskRunStepResumePolicy
+	idempotencyKey?: string | null
+	error?: string | null
+	startedAt?: number | null
+	completedAt?: number | null
+}
+
+export interface TaskRunStep {
+	runId: string
+	stepId: string
+	stepType: string
+	status: TaskRunStepStatus
+	inputArtifacts: unknown[]
+	outputArtifacts: unknown[]
+	timeoutSeconds: number | null
+	retryCount: number
+	requiresLlm: boolean
+	waitedForIdle: boolean
+	resumePolicy: TaskRunStepResumePolicy
+	idempotencyKey: string | null
+	error: string | null
+	startedAt: number | null
+	completedAt: number | null
+	updatedAt: number
+}
+
+export interface TaskRunEvent {
+	id: number
+	runId: string
+	stepId: string | null
+	eventType: string
+	payload: unknown
+	createdAt: number
+}
+
 interface ScheduledTaskRow {
 	id: string
 	pipeline_id: string
@@ -128,6 +222,54 @@ interface WorkItemRow {
 	error: string | null
 	created_at: number
 	updated_at: number
+}
+
+interface TaskRunRow {
+	id: string
+	task_id: string
+	task_hash: string | null
+	mode: TaskRunMode
+	triggering_user_id: string | null
+	run_as_user_id: string
+	title: string | null
+	status: TaskRunStatus
+	current_step_id: string | null
+	inputs_json: string
+	output_artifacts_json: string
+	error: string | null
+	work_item_id: string | null
+	created_at: number
+	started_at: number | null
+	completed_at: number | null
+	updated_at: number
+}
+
+interface TaskRunStepRow {
+	run_id: string
+	step_id: string
+	step_type: string
+	status: TaskRunStepStatus
+	input_artifacts_json: string
+	output_artifacts_json: string
+	timeout_seconds: number | null
+	retry_count: number
+	requires_llm: number
+	waited_for_idle: number
+	resume_policy: TaskRunStepResumePolicy
+	idempotency_key: string | null
+	error: string | null
+	started_at: number | null
+	completed_at: number | null
+	updated_at: number
+}
+
+interface TaskRunEventRow {
+	id: number
+	run_id: string
+	step_id: string | null
+	event_type: string
+	payload_json: string
+	created_at: number
 }
 
 function encodeJson(value: unknown): string {
@@ -183,6 +325,60 @@ function mapWorkItem(row: WorkItemRow): WorkItem {
 		error: row.error,
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
+	}
+}
+
+function mapTaskRun(row: TaskRunRow): TaskRun {
+	return {
+		id: row.id,
+		taskId: row.task_id,
+		taskHash: row.task_hash,
+		mode: row.mode,
+		triggeringUserId: row.triggering_user_id,
+		runAsUserId: row.run_as_user_id,
+		title: row.title,
+		status: row.status,
+		currentStepId: row.current_step_id,
+		inputs: decodeJson<Record<string, string>>(row.inputs_json || '{}'),
+		outputArtifacts: decodeJson<unknown[]>(row.output_artifacts_json || '[]'),
+		error: row.error,
+		workItemId: row.work_item_id,
+		createdAt: row.created_at,
+		startedAt: row.started_at,
+		completedAt: row.completed_at,
+		updatedAt: row.updated_at,
+	}
+}
+
+function mapTaskRunStep(row: TaskRunStepRow): TaskRunStep {
+	return {
+		runId: row.run_id,
+		stepId: row.step_id,
+		stepType: row.step_type,
+		status: row.status,
+		inputArtifacts: decodeJson<unknown[]>(row.input_artifacts_json || '[]'),
+		outputArtifacts: decodeJson<unknown[]>(row.output_artifacts_json || '[]'),
+		timeoutSeconds: row.timeout_seconds,
+		retryCount: row.retry_count,
+		requiresLlm: row.requires_llm === 1,
+		waitedForIdle: row.waited_for_idle === 1,
+		resumePolicy: row.resume_policy,
+		idempotencyKey: row.idempotency_key,
+		error: row.error,
+		startedAt: row.started_at,
+		completedAt: row.completed_at,
+		updatedAt: row.updated_at,
+	}
+}
+
+function mapTaskRunEvent(row: TaskRunEventRow): TaskRunEvent {
+	return {
+		id: row.id,
+		runId: row.run_id,
+		stepId: row.step_id,
+		eventType: row.event_type,
+		payload: decodeJson(row.payload_json),
+		createdAt: row.created_at,
 	}
 }
 
@@ -247,6 +443,63 @@ function buildAppHandle(db: DatabaseType) {
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_task_status ON work_queue(task_id, status)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS task_runs (
+	    id                    TEXT PRIMARY KEY,
+	    task_id               TEXT NOT NULL,
+	    task_hash             TEXT,
+	    mode                  TEXT NOT NULL CHECK(mode IN ('manual', 'scheduled', 'queued', 'sub-task')),
+	    triggering_user_id    TEXT,
+	    run_as_user_id        TEXT NOT NULL,
+	    title                 TEXT,
+	    status                TEXT NOT NULL CHECK(status IN ('queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled', 'interrupted')),
+	    current_step_id       TEXT,
+	    inputs_json           TEXT NOT NULL DEFAULT '{}',
+	    output_artifacts_json TEXT NOT NULL DEFAULT '[]',
+	    error                 TEXT,
+	    work_item_id          TEXT,
+	    created_at            INTEGER NOT NULL,
+	    started_at            INTEGER,
+	    completed_at          INTEGER,
+	    updated_at            INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_runs_status_updated ON task_runs(status, updated_at DESC)`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_runs_task_updated ON task_runs(task_id, updated_at DESC)`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_runs_work_item ON task_runs(work_item_id) WHERE work_item_id IS NOT NULL`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS task_run_steps (
+	    run_id                TEXT NOT NULL REFERENCES task_runs(id) ON DELETE CASCADE,
+	    step_id               TEXT NOT NULL,
+	    step_type             TEXT NOT NULL,
+	    status                TEXT NOT NULL CHECK(status IN ('pending', 'running', 'waiting', 'succeeded', 'failed', 'skipped', 'cancelled', 'interrupted')),
+	    input_artifacts_json  TEXT NOT NULL DEFAULT '[]',
+	    output_artifacts_json TEXT NOT NULL DEFAULT '[]',
+	    timeout_seconds       INTEGER,
+	    retry_count           INTEGER NOT NULL DEFAULT 0,
+	    requires_llm          INTEGER NOT NULL DEFAULT 0 CHECK(requires_llm IN (0, 1)),
+	    waited_for_idle       INTEGER NOT NULL DEFAULT 0 CHECK(waited_for_idle IN (0, 1)),
+	    resume_policy         TEXT NOT NULL DEFAULT 'auto' CHECK(resume_policy IN ('auto', 'idempotent', 'non_resumable')),
+	    idempotency_key       TEXT,
+	    error                 TEXT,
+	    started_at            INTEGER,
+	    completed_at          INTEGER,
+	    updated_at            INTEGER NOT NULL,
+	    PRIMARY KEY(run_id, step_id)
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_run_steps_status ON task_run_steps(run_id, status)`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS task_run_events (
+	    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	    run_id       TEXT NOT NULL REFERENCES task_runs(id) ON DELETE CASCADE,
+	    step_id      TEXT,
+	    event_type   TEXT NOT NULL,
+	    payload_json TEXT NOT NULL,
+	    created_at   INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_run_events_run_created ON task_run_events(run_id, created_at, id)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS url_cache (
 	    url           TEXT PRIMARY KEY,
@@ -384,6 +637,84 @@ function buildAppHandle(db: DatabaseType) {
 		`),
 		getWorkItem: db.prepare(`SELECT * FROM work_queue WHERE id = ?`),
 		listWorkItems: db.prepare(`SELECT * FROM work_queue ORDER BY created_at ASC`),
+		createTaskRun: db.prepare(`
+		  INSERT INTO task_runs (
+		    id, task_id, task_hash, mode, triggering_user_id, run_as_user_id, title, status, current_step_id,
+		    inputs_json, output_artifacts_json, error, work_item_id, created_at, started_at, completed_at, updated_at
+		  )
+		  VALUES (
+		    @id, @taskId, @taskHash, @mode, @triggeringUserId, @runAsUserId, @title, @status, NULL,
+		    @inputsJson, '[]', NULL, @workItemId, @now, NULL, NULL, @now
+		  )
+		`),
+		updateTaskRun: db.prepare(`
+		  UPDATE task_runs
+		  SET task_hash = @taskHash,
+		      title = @title,
+		      status = @status,
+		      current_step_id = @currentStepId,
+		      output_artifacts_json = @outputArtifactsJson,
+		      error = @error,
+		      started_at = @startedAt,
+		      completed_at = @completedAt,
+		      updated_at = @now
+		  WHERE id = @id
+		`),
+		getTaskRun: db.prepare(`SELECT * FROM task_runs WHERE id = ?`),
+		listTaskRuns: db.prepare(`SELECT * FROM task_runs ORDER BY updated_at DESC LIMIT ?`),
+		listActiveTaskRuns: db.prepare(`
+		  SELECT * FROM task_runs
+		  WHERE status IN ('queued', 'running', 'waiting')
+		  ORDER BY created_at ASC
+		`),
+		recoverInterruptedTaskRuns: db.prepare(`
+		  UPDATE task_runs
+		  SET status = 'interrupted',
+		      completed_at = @now,
+		      error = COALESCE(error, 'Process restarted before this task run finished'),
+		      updated_at = @now
+		  WHERE status IN ('running', 'waiting')
+		  RETURNING *
+		`),
+		upsertTaskRunStep: db.prepare(`
+		  INSERT INTO task_run_steps (
+		    run_id, step_id, step_type, status, input_artifacts_json, output_artifacts_json,
+		    timeout_seconds, retry_count, requires_llm, waited_for_idle, resume_policy,
+		    idempotency_key, error, started_at, completed_at, updated_at
+		  )
+		  VALUES (
+		    @runId, @stepId, @stepType, @status, @inputArtifactsJson, @outputArtifactsJson,
+		    @timeoutSeconds, @retryCount, @requiresLlm, @waitedForIdle, @resumePolicy,
+		    @idempotencyKey, @error, @startedAt, @completedAt, @now
+		  )
+		  ON CONFLICT(run_id, step_id) DO UPDATE SET
+		    step_type = excluded.step_type,
+		    status = excluded.status,
+		    input_artifacts_json = excluded.input_artifacts_json,
+		    output_artifacts_json = excluded.output_artifacts_json,
+		    timeout_seconds = excluded.timeout_seconds,
+		    retry_count = excluded.retry_count,
+		    requires_llm = excluded.requires_llm,
+		    waited_for_idle = excluded.waited_for_idle,
+		    resume_policy = excluded.resume_policy,
+		    idempotency_key = excluded.idempotency_key,
+		    error = excluded.error,
+		    started_at = excluded.started_at,
+		    completed_at = excluded.completed_at,
+		    updated_at = excluded.updated_at
+		`),
+		getTaskRunStep: db.prepare(`SELECT * FROM task_run_steps WHERE run_id = ? AND step_id = ?`),
+		listTaskRunSteps: db.prepare(`SELECT * FROM task_run_steps WHERE run_id = ? ORDER BY updated_at ASC, step_id ASC`),
+		appendTaskRunEvent: db.prepare(`
+		  INSERT INTO task_run_events (run_id, step_id, event_type, payload_json, created_at)
+		  VALUES (?, ?, ?, ?, ?)
+		`),
+		listTaskRunEvents: db.prepare(`
+		  SELECT * FROM task_run_events
+		  WHERE run_id = ?
+		  ORDER BY created_at ASC, id ASC
+		  LIMIT ?
+		`),
 	}
 
 	function setAppSetting(key: string, value: unknown, now = Date.now()): void {
@@ -528,6 +859,113 @@ function buildAppHandle(db: DatabaseType) {
 		return (stmts.listWorkItems.all() as WorkItemRow[]).map(mapWorkItem)
 	}
 
+	function createTaskRun(input: TaskRunInput, now = Date.now()): TaskRun {
+		const id = input.id ?? randomUUID()
+		const inputs = Object.fromEntries(Object.entries(input.inputs ?? {}).map(([key, value]) => [key, String(value)]))
+		stmts.createTaskRun.run({
+			id,
+			taskId: input.taskId,
+			taskHash: input.taskHash ?? null,
+			mode: input.mode,
+			triggeringUserId: input.triggeringUserId ?? null,
+			runAsUserId: input.runAsUserId,
+			title: input.title?.trim() || null,
+			status: input.status ?? 'queued',
+			inputsJson: encodeJson(inputs),
+			workItemId: input.workItemId ?? null,
+			now,
+		})
+		const row = stmts.getTaskRun.get(id) as TaskRunRow
+		return mapTaskRun(row)
+	}
+
+	function getTaskRun(id: string): TaskRun | null {
+		const row = stmts.getTaskRun.get(id) as TaskRunRow | undefined
+		return row ? mapTaskRun(row) : null
+	}
+
+	function updateTaskRun(id: string, patch: TaskRunPatch, now = Date.now()): TaskRun | null {
+		const current = getTaskRun(id)
+		if (!current) return null
+		const next: TaskRun = {
+			...current,
+			taskHash: Object.hasOwn(patch, 'taskHash') ? patch.taskHash ?? null : current.taskHash,
+			title: Object.hasOwn(patch, 'title') ? patch.title?.trim() || null : current.title,
+			status: patch.status ?? current.status,
+			currentStepId: Object.hasOwn(patch, 'currentStepId') ? patch.currentStepId ?? null : current.currentStepId,
+			outputArtifacts: patch.outputArtifacts ?? current.outputArtifacts,
+			error: Object.hasOwn(patch, 'error') ? patch.error ?? null : current.error,
+			startedAt: Object.hasOwn(patch, 'startedAt') ? patch.startedAt ?? null : current.startedAt,
+			completedAt: Object.hasOwn(patch, 'completedAt') ? patch.completedAt ?? null : current.completedAt,
+			updatedAt: now,
+		}
+		stmts.updateTaskRun.run({
+			id,
+			taskHash: next.taskHash,
+			title: next.title,
+			status: next.status,
+			currentStepId: next.currentStepId,
+			outputArtifactsJson: encodeJson(next.outputArtifacts),
+			error: next.error,
+			startedAt: next.startedAt,
+			completedAt: next.completedAt,
+			now,
+		})
+		return getTaskRun(id)
+	}
+
+	function listTaskRuns(limit = 50): TaskRun[] {
+		return (stmts.listTaskRuns.all(Math.max(1, Math.floor(limit))) as TaskRunRow[]).map(mapTaskRun)
+	}
+
+	function listActiveTaskRuns(): TaskRun[] {
+		return (stmts.listActiveTaskRuns.all() as TaskRunRow[]).map(mapTaskRun)
+	}
+
+	function recoverInterruptedTaskRuns(now = Date.now()): TaskRun[] {
+		return (stmts.recoverInterruptedTaskRuns.all({ now }) as TaskRunRow[]).map(mapTaskRun)
+	}
+
+	function upsertTaskRunStep(input: TaskRunStepInput, now = Date.now()): TaskRunStep {
+		stmts.upsertTaskRunStep.run({
+			runId: input.runId,
+			stepId: input.stepId,
+			stepType: input.stepType,
+			status: input.status ?? 'pending',
+			inputArtifactsJson: encodeJson(input.inputArtifacts ?? []),
+			outputArtifactsJson: encodeJson(input.outputArtifacts ?? []),
+			timeoutSeconds: input.timeoutSeconds ?? null,
+			retryCount: input.retryCount ?? 0,
+			requiresLlm: input.requiresLlm ? 1 : 0,
+			waitedForIdle: input.waitedForIdle ? 1 : 0,
+			resumePolicy: input.resumePolicy ?? 'auto',
+			idempotencyKey: input.idempotencyKey ?? null,
+			error: input.error ?? null,
+			startedAt: input.startedAt ?? null,
+			completedAt: input.completedAt ?? null,
+			now,
+		})
+		const row = stmts.getTaskRunStep.get(input.runId, input.stepId) as TaskRunStepRow
+		return mapTaskRunStep(row)
+	}
+
+	function getTaskRunStep(runId: string, stepId: string): TaskRunStep | null {
+		const row = stmts.getTaskRunStep.get(runId, stepId) as TaskRunStepRow | undefined
+		return row ? mapTaskRunStep(row) : null
+	}
+
+	function listTaskRunSteps(runId: string): TaskRunStep[] {
+		return (stmts.listTaskRunSteps.all(runId) as TaskRunStepRow[]).map(mapTaskRunStep)
+	}
+
+	function appendTaskRunEvent(runId: string, eventType: string, payload: unknown, stepId: string | null = null, now = Date.now()): void {
+		stmts.appendTaskRunEvent.run(runId, stepId, eventType, encodeJson(payload), now)
+	}
+
+	function listTaskRunEvents(runId: string, limit = 500): TaskRunEvent[] {
+		return (stmts.listTaskRunEvents.all(runId, Math.max(1, Math.floor(limit))) as TaskRunEventRow[]).map(mapTaskRunEvent)
+	}
+
 	return {
 		db,
 		stmts,
@@ -549,6 +987,17 @@ function buildAppHandle(db: DatabaseType) {
 		finishWorkItem,
 		recoverInterruptedWorkItems,
 		listWorkItems,
+		createTaskRun,
+		getTaskRun,
+		updateTaskRun,
+		listTaskRuns,
+		listActiveTaskRuns,
+		recoverInterruptedTaskRuns,
+		upsertTaskRunStep,
+		getTaskRunStep,
+		listTaskRunSteps,
+		appendTaskRunEvent,
+		listTaskRunEvents,
 	}
 }
 
