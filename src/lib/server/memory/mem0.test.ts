@@ -10,7 +10,6 @@ const settings: Settings = {
 	workspace: "/tmp/assistant-test",
 	mcpServers: [],
 	memoryStore: {
-		backend: "mem0",
 		mem0: {
 			userId: "user-1",
 			embeddingDims: 1536,
@@ -38,12 +37,11 @@ describe("Mem0MemoryStore", () => {
 		const pgSettings: Settings = {
 			...settings,
 			memoryStore: {
-				backend: "mem0",
 				mem0: {
 					...settings.memoryStore?.mem0,
 					embeddingBaseUrl: "http://127.0.0.1:8091/v1",
 					embeddingApiKey: "local",
-					embeddingModel: "embeddinggemma",
+					embeddingModel: "test-embedding",
 					embeddingDims: 2,
 				},
 			},
@@ -57,7 +55,7 @@ describe("Mem0MemoryStore", () => {
 		expect(memoryFactory).not.toHaveBeenCalled()
 		expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:8091/v1/embeddings", expect.objectContaining({
 			method: "POST",
-			body: JSON.stringify({ model: "embeddinggemma", input: "Durable fact.", dimensions: 2 }),
+			body: JSON.stringify({ model: "test-embedding", input: "Durable fact.", dimensions: 2 }),
 		}))
 		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
 		expect(String(sql)).toContain("INSERT INTO")
@@ -87,7 +85,6 @@ describe("Mem0MemoryStore", () => {
 		const sdkSearchSettings: Settings = {
 			...settings,
 			memoryStore: {
-				backend: "mem0",
 				mem0: {
 					...settings.memoryStore?.mem0,
 					vectorStoreProvider: "memory",
@@ -145,12 +142,11 @@ describe("Mem0MemoryStore", () => {
 		const pgSettings: Settings = {
 			...settings,
 			memoryStore: {
-				backend: "mem0",
 				mem0: {
 					...settings.memoryStore?.mem0,
 					embeddingBaseUrl: "http://127.0.0.1:8091/v1",
 					embeddingApiKey: "local",
-					embeddingModel: "embeddinggemma",
+					embeddingModel: "test-embedding",
 					embeddingDims: 2,
 				},
 			},
@@ -181,7 +177,7 @@ describe("Mem0MemoryStore", () => {
 				"Content-Type": "application/json",
 				Authorization: "Bearer local",
 			},
-			body: JSON.stringify({ model: "embeddinggemma", input: "fact", dimensions: 2 }),
+			body: JSON.stringify({ model: "test-embedding", input: "fact", dimensions: 2 }),
 		}))
 		expect(pgClientFactory).toHaveBeenCalledWith(expect.objectContaining({
 			database: "assistant_memories",
@@ -337,7 +333,6 @@ describe("Mem0MemoryStore", () => {
 		const pgSettings: Settings = {
 			...settings,
 			memoryStore: {
-				backend: "mem0",
 				mem0: {
 					...settings.memoryStore?.mem0,
 					embeddingDims: 3,
@@ -403,7 +398,6 @@ describe("Mem0MemoryStore", () => {
 		const memorySettings: Settings = {
 			...settings,
 			memoryStore: {
-				backend: "mem0",
 				mem0: {
 					...settings.memoryStore?.mem0,
 					vectorStoreProvider: "memory",

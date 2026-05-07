@@ -482,7 +482,7 @@ that they are weaker than sourced, timestamped, user-stated, or recently verifie
 records.
 
 Memory provenance is an app contract, not a storage-provider feature. Mem0,
-Postgres, OpenMemory, or any future backend may store the data, but application
+Postgres, or any future backend may store the data, but application
 code defines the provenance fields and how they are interpreted. Provider
 adapters must preserve those fields rather than translating them into
 backend-specific meanings that other modules cannot rely on.
@@ -583,7 +583,6 @@ The UI should expose:
 ### Phase 6: Memory Cleanup
 
 - Confirm the chosen memory backend.
-- Remove obsolete OpenMemory fallback paths once no longer needed.
 - Add provenance metadata and clearer memory authority.
 
 ### Phase 7: UI Cleanup

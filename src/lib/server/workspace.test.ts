@@ -117,14 +117,14 @@ describe('expandSettings', () => {
 			...base,
 			mcpServers: [
 				{
-					name: 'om',
+					name: 'toolbox',
 					command: 'npx',
 					args: [],
-					env: { OM_DB_PATH: '~/openmemory.db' },
+					env: { TOOLBOX_DB_PATH: '~/toolbox.db' },
 				},
 			],
 		});
-		expect(out.mcpServers[0].env?.OM_DB_PATH).toBe(`${HOME}/openmemory.db`);
+		expect(out.mcpServers[0].env?.TOOLBOX_DB_PATH).toBe(`${HOME}/toolbox.db`);
 	});
 
 	it('expands @/ in mcpServers command', () => {

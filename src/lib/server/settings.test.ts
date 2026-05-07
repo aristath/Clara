@@ -84,7 +84,7 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
-			memoryStore: { backend: "mem0", mem0: { collectionName: "assistant_memories" } },
+			memoryStore: { mem0: { collectionName: "assistant_memories" } },
 			contextSize: 4096,
 			workspace: "~/workspace",
 			memoryContext: { enabled: false, limit: 3 },
@@ -98,7 +98,7 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
-			memoryStore: { backend: "mem0", mem0: { collectionName: "assistant_memories" } },
+			memoryStore: { mem0: { collectionName: "assistant_memories" } },
 		})
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("contextSize")
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("workspace")
@@ -127,5 +127,31 @@ describe("settings ownership", () => {
 		expect(mockState.appSettings.get("device_settings")).toMatchObject({
 			postRunHook: { taskId: "post-run-retrospective" },
 		})
+	})
+
+	it("removes stale memory backend selectors from stored device settings", async () => {
+		mockState.appSettings.set("device_settings", {
+			llmBaseUrl: "http://device.example/v1",
+			llmApiKey: "device-key",
+			defaultModel: "device-model",
+			mcpServers: [],
+			memoryStore: {
+				backend: "mem0",
+				mem0: { collectionName: "assistant_memories" },
+			},
+		})
+
+		const { loadDeviceSettings } = await import("./settings")
+		const settings = await loadDeviceSettings()
+
+		expect(settings.memoryStore).toEqual({
+			mem0: { collectionName: "assistant_memories" },
+		})
+		expect(mockState.appSettings.get("device_settings")).toMatchObject({
+			memoryStore: { mem0: { collectionName: "assistant_memories" } },
+		})
+		expect(
+			(mockState.appSettings.get("device_settings") as { memoryStore?: Record<string, unknown> }).memoryStore,
+		).not.toHaveProperty("backend")
 	})
 })

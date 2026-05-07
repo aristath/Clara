@@ -3,12 +3,11 @@ import type { SessionStmts } from "./db"
 import { stmts } from "./db"
 import type { Settings } from "./settings"
 import { loadSettings } from "./settings"
-import { expandSettings } from "./workspace"
 import { currentUserId, runWithUserContext } from "./user-context"
 import { displayText, parseStoredContent } from "$lib/types/chat"
 
 const DEFAULT_EMBED_BASE_URL = "http://127.0.0.1:8091/v1"
-const DEFAULT_EMBED_MODEL = "embeddinggemma"
+const DEFAULT_EMBED_MODEL = "text-embedding-3-small"
 const DEFAULT_SEARCH_LIMIT = 5
 const DEFAULT_INDEX_BATCH = 120
 const DEFAULT_SEARCH_POOL = 5000
@@ -195,13 +194,11 @@ export function formatPreviousChatResults(results: PreviousChatSearchResult[]): 
 }
 
 function chatEmbeddingConfig(settings: Settings): EmbedConfig {
-	const expanded = expandSettings(settings)
-	const openmemory = expanded.mcpServers.find((server) => server.name.toLowerCase() === "openmemory")
-	const env = openmemory?.env ?? {}
+	const memoryConfig = settings.memoryStore?.mem0 ?? {}
 	return {
-		baseUrl: (env.OM_OPENAI_BASE_URL || process.env.OM_OPENAI_BASE_URL || DEFAULT_EMBED_BASE_URL).replace(/\/$/, ""),
-		apiKey: env.OM_OPENAI_API_KEY || process.env.OM_OPENAI_API_KEY || process.env.OPENAI_API_KEY || "local",
-		model: env.OM_OPENAI_MODEL || process.env.OM_OPENAI_MODEL || DEFAULT_EMBED_MODEL,
+		baseUrl: (memoryConfig.embeddingBaseUrl || process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBED_BASE_URL).replace(/\/$/, ""),
+		apiKey: memoryConfig.embeddingApiKey || process.env.MEM0_EMBEDDING_API_KEY || process.env.OPENAI_API_KEY || "local",
+		model: memoryConfig.embeddingModel || process.env.MEM0_EMBEDDING_MODEL || DEFAULT_EMBED_MODEL,
 	}
 }
 

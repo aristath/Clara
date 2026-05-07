@@ -10,15 +10,14 @@ const settings: Settings = {
 	defaultModel: "local",
 	contextSize: 0,
 	workspace: "/tmp/assistant-test",
-	mcpServers: [{
-		name: "openmemory",
-		command: "opm",
-		env: {
-			OM_OPENAI_BASE_URL: "http://127.0.0.1:8091/v1",
-			OM_OPENAI_API_KEY: "local",
-			OM_OPENAI_MODEL: "embeddinggemma",
+	mcpServers: [],
+	memoryStore: {
+		mem0: {
+			embeddingBaseUrl: "http://127.0.0.1:8091/v1",
+			embeddingApiKey: "local",
+			embeddingModel: "test-embedding",
 		},
-	}],
+	},
 }
 
 function fakeEmbed(texts: string[]): Promise<number[][]> {
@@ -60,6 +59,30 @@ describe("searchPreviousChats", () => {
 			embedTexts: fakeEmbed,
 		})
 		expect(results).toEqual([])
+	})
+
+	it("uses the configured Mem0 embedding endpoint for previous-chat search", async () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		const seenConfigs: unknown[] = []
+		stmts.insertSession.run("s1", "Configured embeddings", now, now, null)
+		stmts.insertMessage.run("s1", "user", serializeContent(textContent("yellow curtains in the living room")), now)
+
+		await searchPreviousChats(settings, "yellow living room", {
+			stmts,
+			embedTexts: async (texts, config) => {
+				seenConfigs.push(config)
+				return fakeEmbed(texts)
+			},
+			limit: 1,
+			indexBefore: now + 10_000,
+		})
+
+		expect(seenConfigs[0]).toEqual({
+			baseUrl: "http://127.0.0.1:8091/v1",
+			apiKey: "local",
+			model: "test-embedding",
+		})
 	})
 
 	it("splits embedding batches when the local server rejects a large request", async () => {

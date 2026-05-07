@@ -5,9 +5,9 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import { existsSync, readdirSync } from "node:fs"
 
-const DEFAULT_BASE_URL = process.env.OM_OPENAI_BASE_URL || "http://127.0.0.1:8091/v1"
-const DEFAULT_API_KEY = process.env.OM_OPENAI_API_KEY || process.env.OPENAI_API_KEY || "local"
-const DEFAULT_MODEL = process.env.OM_OPENAI_MODEL || "embeddinggemma"
+const DEFAULT_BASE_URL = process.env.MEM0_EMBEDDING_BASE_URL || "http://127.0.0.1:8091/v1"
+const DEFAULT_API_KEY = process.env.MEM0_EMBEDDING_API_KEY || process.env.OPENAI_API_KEY || "local"
+const DEFAULT_MODEL = process.env.MEM0_EMBEDDING_MODEL || "text-embedding-3-small"
 const ASSISTANT_DIR = process.env.ASSISTANT_DIR || join(homedir(), ".assistant")
 const USERS_DIR = join(ASSISTANT_DIR, "users")
 const MIN_TEXT_LENGTH = 12

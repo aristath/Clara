@@ -93,12 +93,11 @@ describe('validateSettings — memoryContext', () => {
 });
 
 describe('validateSettings — memoryStore', () => {
-	it('preserves Mem0 backend settings', () => {
+	it('preserves Mem0 settings', () => {
 		const result = validateSettings({
 			llmBaseUrl: '', llmApiKey: '', defaultModel: '',
 			contextSize: 0, mcpServers: [],
 			memoryStore: {
-				backend: 'mem0',
 				mem0: {
 					userId: ' assistant ',
 					collectionName: ' memories ',
@@ -121,7 +120,6 @@ describe('validateSettings — memoryStore', () => {
 		});
 
 		expect(result.memoryStore).toEqual({
-			backend: 'mem0',
 			mem0: {
 				userId: 'assistant',
 				collectionName: 'memories',

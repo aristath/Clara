@@ -23,7 +23,6 @@ export interface DeviceSettings {
 	mcpServers: MCPServerConfig[]
 	postRunHook?: { taskId: string }
 	memoryStore?: {
-		backend?: "openmemory" | "mem0"
 		mem0?: {
 			userId?: string
 			collectionName?: string
@@ -145,14 +144,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>): Partial<DeviceSettings> {
 	const raw = input as Record<string, unknown>
 	const postRunHook = pickPostRunHook(raw.postRunHook)
+	const memoryStore = pickMemoryStore(raw.memoryStore)
 	return {
 		...(typeof raw.llmBaseUrl === "string" ? { llmBaseUrl: raw.llmBaseUrl } : {}),
 		...(typeof raw.llmApiKey === "string" ? { llmApiKey: raw.llmApiKey } : {}),
 		...(typeof raw.defaultModel === "string" ? { defaultModel: raw.defaultModel } : {}),
 		...(Array.isArray(raw.mcpServers) ? { mcpServers: raw.mcpServers as MCPServerConfig[] } : {}),
 		...(postRunHook ? { postRunHook } : {}),
-		...(isRecord(raw.memoryStore) ? { memoryStore: raw.memoryStore as DeviceSettings["memoryStore"] } : {}),
+		...(memoryStore ? { memoryStore } : {}),
 	}
+}
+
+function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefined {
+	if (!isRecord(value)) return undefined
+	const mem0 = isRecord(value.mem0) ? value.mem0 as NonNullable<DeviceSettings["memoryStore"]>["mem0"] : undefined
+	return mem0 ? { mem0 } : undefined
 }
 
 function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefined {
@@ -167,7 +173,11 @@ function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefi
 
 function needsStoredDeviceSettingsRewrite(raw: Record<string, unknown>, normalized: DeviceSettings): boolean {
 	const hook = isRecord(raw.postRunHook) ? raw.postRunHook : null
-	return Boolean(hook && !("taskId" in hook) && normalized.postRunHook?.taskId)
+	const memoryStore = isRecord(raw.memoryStore) ? raw.memoryStore : null
+	return Boolean(
+		(hook && !("taskId" in hook) && normalized.postRunHook?.taskId)
+		|| (memoryStore && "backend" in memoryStore),
+	)
 }
 
 function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>): Partial<UserPreferences> {
