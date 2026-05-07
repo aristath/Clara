@@ -5,6 +5,7 @@ import { homedir } from "node:os"
 export const OVERLAY_DIR = join(homedir(), ".assistant")
 
 type FileEntry = { relPath: string; fullPath: string; source: "core" | "overlay" }
+type NamedRecord = Record<string, unknown> & { name: string }
 
 interface CacheEntry {
 	timestamp: number
@@ -13,6 +14,13 @@ interface CacheEntry {
 
 const FILE_LIST_CACHE = new Map<string, CacheEntry>()
 const FILE_LIST_CACHE_TTL = 5_000 // 5 seconds
+
+function isNamedRecord(value: unknown): value is NamedRecord {
+	return typeof value === "object"
+		&& value !== null
+		&& !Array.isArray(value)
+		&& typeof (value as { name?: unknown }).name === "string"
+}
 
 export function getCachedMergeFileLists(
 	coreDir: string,
@@ -54,8 +62,8 @@ export function deepMerge(base: Record<string, unknown>, override: Record<string
 		if (key === "mcpServers" && Array.isArray(overrideVal) && Array.isArray(baseVal)) {
 			const merged = [...baseVal]
 			for (const server of overrideVal) {
-				if (typeof server !== "object" || server == null) continue
-				const idx = merged.findIndex((s: any) => typeof s === "object" && s != null && s.name === server.name)
+				if (!isNamedRecord(server)) continue
+				const idx = merged.findIndex((item) => isNamedRecord(item) && item.name === server.name)
 				if (idx >= 0) {
 					merged[idx] = { ...merged[idx], ...server }
 				} else {

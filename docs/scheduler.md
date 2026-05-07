@@ -87,7 +87,9 @@ Failed stale-after runs use exponential backoff capped at one hour.
 
 Startup recovery requeues work items that were claimed or running when the app stopped. The matching task run is also returned to `queued` when its work item is still queued.
 
-When that work item is claimed again, the scheduler compares the stored task content hash with the current Markdown definition. If the task changed, the run fails instead of guessing how to resume. If the hash matches, the runner rebuilds prior step outputs from succeeded `node:complete` events and skips those completed step instances. Unfinished, waiting, or interrupted steps run again.
+When that work item is claimed again, the scheduler compares the stored task content hash with the current Markdown definition. If the task changed, the run fails instead of guessing how to resume. If the hash matches, the runner rebuilds prior step outputs from succeeded `node:complete` events and skips those completed step instances.
+
+Unfinished, waiting, or interrupted steps run again only when their resume policy allows it. Interrupted steps marked `resumePolicy: "non_resumable"` fail the resumed run before the executor reruns the step. Steps that mutate persistent or external state should be idempotent or carry an `idempotencyKey`; otherwise mark them non-resumable.
 
 A succeeded step without a durable output event is treated as non-resumable and fails the run. That is intentional: rerunning a step that the database says already succeeded could duplicate external side effects.
 
