@@ -21,7 +21,7 @@ export interface DeviceSettings {
 	llmApiKey: string
 	defaultModel: string
 	mcpServers: MCPServerConfig[]
-	postRunHook?: { pipelineId: string }
+	postRunHook?: { taskId: string }
 	memoryStore?: {
 		backend?: "openmemory" | "mem0"
 		mem0?: {
@@ -86,7 +86,13 @@ export async function loadDeviceSettings(): Promise<DeviceSettings> {
 	const coreSettings = await loadCoreSettings()
 	const sharedSettings = await loadJson(SHARED_SETTINGS_PATH)
 	const stored = getAppHandle().getAppSetting<Record<string, unknown>>(DEVICE_SETTINGS_KEY)
-	if (stored) return deviceSettingsFrom(stored)
+	if (stored) {
+		const migrated = deviceSettingsFrom(stored)
+		if (needsStoredDeviceSettingsRewrite(stored, migrated)) {
+			getAppHandle().setAppSetting(DEVICE_SETTINGS_KEY, migrated)
+		}
+		return migrated
+	}
 
 	const userSettings = await loadJson(userSettingsPath())
 	const legacy = pickDeviceSettings(deepMerge(deepMerge(coreSettings, sharedSettings), userSettings))
@@ -138,14 +144,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>): Partial<DeviceSettings> {
 	const raw = input as Record<string, unknown>
+	const postRunHook = pickPostRunHook(raw.postRunHook)
 	return {
 		...(typeof raw.llmBaseUrl === "string" ? { llmBaseUrl: raw.llmBaseUrl } : {}),
 		...(typeof raw.llmApiKey === "string" ? { llmApiKey: raw.llmApiKey } : {}),
 		...(typeof raw.defaultModel === "string" ? { defaultModel: raw.defaultModel } : {}),
 		...(Array.isArray(raw.mcpServers) ? { mcpServers: raw.mcpServers as MCPServerConfig[] } : {}),
-		...(isRecord(raw.postRunHook) ? { postRunHook: raw.postRunHook as { pipelineId: string } } : {}),
+		...(postRunHook ? { postRunHook } : {}),
 		...(isRecord(raw.memoryStore) ? { memoryStore: raw.memoryStore as DeviceSettings["memoryStore"] } : {}),
 	}
+}
+
+function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefined {
+	if (!isRecord(value)) return undefined
+	const taskId = typeof value.taskId === "string"
+		? value.taskId.trim()
+		: typeof value.pipelineId === "string"
+			? value.pipelineId.trim()
+			: ""
+	return taskId ? { taskId } : undefined
+}
+
+function needsStoredDeviceSettingsRewrite(raw: Record<string, unknown>, normalized: DeviceSettings): boolean {
+	const hook = isRecord(raw.postRunHook) ? raw.postRunHook : null
+	return Boolean(hook && !("taskId" in hook) && normalized.postRunHook?.taskId)
 }
 
 function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>): Partial<UserPreferences> {

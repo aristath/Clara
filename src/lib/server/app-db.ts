@@ -16,7 +16,7 @@ export type TaskRunStepResumePolicy = 'auto' | 'idempotent' | 'non_resumable'
 
 export interface ScheduledTaskInput {
 	id: string
-	pipelineId: string
+	taskId: string
 	runAsUserId: string
 	trigger: unknown
 	policy: unknown
@@ -25,7 +25,7 @@ export interface ScheduledTaskInput {
 
 export interface ScheduledTask {
 	id: string
-	pipelineId: string
+	taskId: string
 	runAsUserId: string
 	trigger: unknown
 	policy: unknown
@@ -59,7 +59,7 @@ export interface ScheduledTaskStatePatch {
 export interface WorkItemInput {
 	id?: string
 	scheduleId: string
-	pipelineId: string
+	taskId: string
 	runAsUserId: string
 	title?: string | null
 	inputs?: Record<string, string>
@@ -76,7 +76,7 @@ export interface WorkItemCompletion {
 export interface WorkItem {
 	id: string
 	scheduleId: string
-	pipelineId: string
+	taskId: string
 	runAsUserId: string
 	title: string | null
 	inputs: Record<string, string>
@@ -184,7 +184,7 @@ export interface TaskRunEvent {
 
 interface ScheduledTaskRow {
 	id: string
-	pipeline_id: string
+	task_id: string
 	run_as_user_id: string
 	trigger_json: string
 	policy_json: string
@@ -208,7 +208,7 @@ interface ScheduledTaskStateRow {
 interface WorkItemRow {
 	id: string
 	schedule_id: string
-	pipeline_id: string
+	task_id: string
 	run_as_user_id: string
 	title: string | null
 	inputs_json: string
@@ -283,7 +283,7 @@ function decodeJson<T = unknown>(value: string): T {
 function mapScheduledTask(row: ScheduledTaskRow): ScheduledTask {
 	return {
 		id: row.id,
-		pipelineId: row.pipeline_id,
+		taskId: row.task_id,
 		runAsUserId: row.run_as_user_id,
 		trigger: decodeJson(row.trigger_json),
 		policy: decodeJson(row.policy_json),
@@ -311,7 +311,7 @@ function mapWorkItem(row: WorkItemRow): WorkItem {
 	return {
 		id: row.id,
 		scheduleId: row.schedule_id,
-		pipelineId: row.pipeline_id,
+		taskId: row.task_id,
 		runAsUserId: row.run_as_user_id,
 		title: row.title,
 		inputs: decodeJson<Record<string, string>>(row.inputs_json || '{}'),
@@ -393,6 +393,48 @@ function migrateColumn(db: DatabaseType, table: string, oldName: string, newName
 	db.exec(`ALTER TABLE ${table} RENAME COLUMN ${oldName} TO ${newName}`)
 }
 
+function migrateScheduleIdPrefix(db: DatabaseType, oldPrefix: string, newPrefix: string): void {
+	const rows = db.prepare(`SELECT id FROM scheduled_tasks WHERE id LIKE ?`).all(`${oldPrefix}%`) as Array<{ id: string }>
+	if (rows.length === 0) return
+
+	const copyParent = db.prepare(`
+		INSERT OR IGNORE INTO scheduled_tasks (
+			id, task_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at
+		)
+		SELECT @newId, task_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at
+		FROM scheduled_tasks
+		WHERE id = @oldId
+	`)
+	const dropConflictingState = db.prepare(`
+		DELETE FROM scheduled_task_state
+		WHERE schedule_id = @oldId
+		  AND EXISTS (SELECT 1 FROM scheduled_task_state WHERE schedule_id = @newId)
+	`)
+	const moveState = db.prepare(`
+		UPDATE scheduled_task_state
+		SET schedule_id = @newId
+		WHERE schedule_id = @oldId
+	`)
+	const moveWork = db.prepare(`
+		UPDATE work_queue
+		SET schedule_id = @newId
+		WHERE schedule_id = @oldId
+	`)
+	const deleteParent = db.prepare(`DELETE FROM scheduled_tasks WHERE id = @oldId`)
+
+	const tx = db.transaction((ids: string[]) => {
+		for (const oldId of ids) {
+			const newId = `${newPrefix}${oldId.slice(oldPrefix.length)}`
+			copyParent.run({ oldId, newId })
+			dropConflictingState.run({ oldId, newId })
+			moveState.run({ oldId, newId })
+			moveWork.run({ oldId, newId })
+			deleteParent.run({ oldId })
+		}
+	})
+	tx(rows.map((row) => row.id))
+}
+
 function buildAppHandle(db: DatabaseType) {
 	db.pragma('journal_mode = WAL')
 	db.pragma('foreign_keys = ON')
@@ -407,7 +449,7 @@ function buildAppHandle(db: DatabaseType) {
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS scheduled_tasks (
 	    id             TEXT PRIMARY KEY,
-	    pipeline_id    TEXT NOT NULL,
+	    task_id    TEXT NOT NULL,
 	    run_as_user_id TEXT NOT NULL,
 	    trigger_json   TEXT NOT NULL,
 	    policy_json    TEXT NOT NULL,
@@ -416,7 +458,8 @@ function buildAppHandle(db: DatabaseType) {
 	    updated_at     INTEGER NOT NULL
 	  )
 	`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_scheduled_tasks_enabled ON scheduled_tasks(enabled, pipeline_id)`)
+	migrateColumn(db, 'scheduled_tasks', 'pipeline_id', 'task_id')
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_scheduled_tasks_enabled ON scheduled_tasks(enabled, task_id)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS scheduled_task_state (
 	    schedule_id          TEXT PRIMARY KEY REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
@@ -437,7 +480,7 @@ function buildAppHandle(db: DatabaseType) {
 	  CREATE TABLE IF NOT EXISTS work_queue (
 	    id             TEXT PRIMARY KEY,
 	    schedule_id    TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
-	    pipeline_id    TEXT NOT NULL,
+	    task_id    TEXT NOT NULL,
 	    run_as_user_id TEXT NOT NULL,
 	    title          TEXT,
 	    inputs_json    TEXT NOT NULL DEFAULT '{}',
@@ -454,6 +497,8 @@ function buildAppHandle(db: DatabaseType) {
 	  )
 	`)
 	migrateColumn(db, 'work_queue', 'task_id', 'schedule_id')
+	migrateColumn(db, 'work_queue', 'pipeline_id', 'task_id')
+	migrateScheduleIdPrefix(db, 'pipeline:', 'task:')
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
 	db.exec(`DROP INDEX IF EXISTS idx_work_queue_task_status`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_schedule_status ON work_queue(schedule_id, status)`)
@@ -542,10 +587,10 @@ function buildAppHandle(db: DatabaseType) {
 		`),
 		getAppSetting: db.prepare(`SELECT value_json FROM app_settings WHERE key = ?`),
 		upsertScheduledTask: db.prepare(`
-		  INSERT INTO scheduled_tasks (id, pipeline_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at)
+		  INSERT INTO scheduled_tasks (id, task_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at)
 		  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		  ON CONFLICT(id) DO UPDATE SET
-		    pipeline_id = excluded.pipeline_id,
+		    task_id = excluded.task_id,
 		    run_as_user_id = excluded.run_as_user_id,
 		    trigger_json = excluded.trigger_json,
 		    policy_json = excluded.policy_json,
@@ -590,7 +635,7 @@ function buildAppHandle(db: DatabaseType) {
 		getScheduledTaskState: db.prepare(`SELECT * FROM scheduled_task_state WHERE schedule_id = ?`),
 		enqueueWorkItem: db.prepare(`
 		  INSERT INTO work_queue (
-		    id, schedule_id, pipeline_id, run_as_user_id, title, inputs_json, dedupe_key, priority, status, eligible_at, created_at, updated_at
+		    id, schedule_id, task_id, run_as_user_id, title, inputs_json, dedupe_key, priority, status, eligible_at, created_at, updated_at
 		  )
 		  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)
 		`),
@@ -745,7 +790,7 @@ function buildAppHandle(db: DatabaseType) {
 		const enabled = task.enabled === false ? 0 : 1
 		stmts.upsertScheduledTask.run(
 			task.id,
-			task.pipelineId,
+			task.taskId,
 			task.runAsUserId,
 			encodeJson(task.trigger),
 			encodeJson(task.policy),
@@ -819,7 +864,7 @@ function buildAppHandle(db: DatabaseType) {
 		stmts.enqueueWorkItem.run(
 			id,
 			item.scheduleId,
-			item.pipelineId,
+			item.taskId,
 			item.runAsUserId,
 			item.title?.trim() || null,
 			encodeJson(inputs),

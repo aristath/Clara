@@ -10,9 +10,9 @@ describe('validateSettings — postRunHook round-trip', () => {
 			defaultModel: 'qwen',
 			contextSize: 0,
 			mcpServers: [],
-			postRunHook: { pipelineId: 'post-run-retrospective' }
+			postRunHook: { taskId: 'post-run-retrospective' }
 		});
-		expect(result.postRunHook).toEqual({ pipelineId: 'post-run-retrospective' });
+		expect(result.postRunHook).toEqual({ taskId: 'post-run-retrospective' });
 	});
 
 	it('omits postRunHook when not present in input', () => {
@@ -34,7 +34,7 @@ describe('validateSettings — postRunHook round-trip', () => {
 				defaultModel: '',
 				contextSize: 0,
 				mcpServers: [],
-				postRunHook: { pipelineId: 123 }
+				postRunHook: { taskId: 123 }
 			})
 		).toThrow();
 	});

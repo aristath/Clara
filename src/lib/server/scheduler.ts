@@ -1,22 +1,22 @@
 import cron from "node-cron"
 import type { ScheduledTask as CronTask } from "node-cron"
-import { getPipeline, listPipelines } from "./task-pipelines"
+import { getTask, listTasks } from "./tasks"
 import { loadSettings } from "./settings"
 import { startRunLog } from "./run-log"
 import { fireHook } from "./post-run-hook"
 import { getAppHandle, type ScheduledTask as AppScheduledTask, type ScheduledTaskState, type ScheduledTaskStatePatch, type WorkItem } from "./app-db"
 import { DEFAULT_USER_ID, runWithUserContext } from "./user-context"
 import { isAgentBusy } from "./agent-busy"
-import { isPipelineQueueScheduleId } from "./pipeline-queue"
+import { isTaskQueueScheduleId } from "./task-queue"
 import { pumpRun } from "./run-pump"
 import {
-	acquirePipelineRun,
-	getActivePipelineRun,
-	listActivePipelineRuns,
-	PipelineAlreadyRunningError,
-	pipelineAlreadyRunningMessage,
-} from "./pipeline-run-guard"
-import type { PipelineDefinition, PipelineSchedulePolicy } from "$lib/types/task-pipeline"
+	acquireTaskRun,
+	getActiveTaskRun,
+	listActiveTaskRuns,
+	TaskAlreadyRunningError,
+	taskAlreadyRunningMessage,
+} from "./task-run-guard"
+import type { TaskDefinition, TaskSchedulePolicy } from "$lib/types/task"
 
 interface TaskEntry {
 	task: CronTask
@@ -24,18 +24,18 @@ interface TaskEntry {
 	scheduleId: string
 }
 
-type SchedulePolicy = PipelineSchedulePolicy
+type SchedulePolicy = TaskSchedulePolicy
 
 interface ScheduledRunnable {
 	id: string
 	name: string
-	pipeline: PipelineDefinition
+	task: TaskDefinition
 	schedule: string | null
 	schedulePolicy?: SchedulePolicy
 	enabled: boolean
 }
 
-const tasks = new Map<string, TaskEntry>()
+const cronTasks = new Map<string, TaskEntry>()
 const running = new Set<string>()
 let started = false
 let syncing: Promise<void> | null = null
@@ -46,16 +46,16 @@ let looseSchedulerTimer: NodeJS.Timeout | null = null
 const LOOSE_SCHEDULER_INTERVAL_MS = 60_000
 
 function scheduleRunKey(id: string): string {
-	return `pipeline:${id}`
+	return `task:${id}`
 }
 
 function scheduleId(id: string, trigger: "cron" | "stale"): string {
-	return `pipeline:${id}:${trigger}`
+	return `task:${id}:${trigger}`
 }
 
 function parseScheduleId(scheduleId: string): { trigger: "cron" | "stale" } | null {
-	if (scheduleId.startsWith("pipeline:") && scheduleId.endsWith(":cron")) return { trigger: "cron" }
-	if (scheduleId.startsWith("pipeline:") && scheduleId.endsWith(":stale")) return { trigger: "stale" }
+	if (scheduleId.startsWith("task:") && scheduleId.endsWith(":cron")) return { trigger: "cron" }
+	if (scheduleId.startsWith("task:") && scheduleId.endsWith(":stale")) return { trigger: "stale" }
 	return null
 }
 
@@ -64,7 +64,7 @@ function isScheduleId(scheduleId: string): boolean {
 }
 
 function cronTaskPolicy() {
-	return { runWhen: "immediate", priority: 0, source: "pipeline.schedule" }
+	return { runWhen: "immediate", priority: 0, source: "task.schedule" }
 }
 
 function cronTaskTrigger(schedule: string) {
@@ -75,7 +75,7 @@ function staleTaskPolicy(policy: SchedulePolicy) {
 	return {
 		runWhen: policy.runWhen ?? "idle",
 		priority: policy.priority ?? 0,
-		source: "pipeline.schedulePolicy",
+		source: "task.schedulePolicy",
 	}
 }
 
@@ -83,7 +83,7 @@ function staleTaskTrigger(policy: SchedulePolicy) {
 	return { type: "stale_after", seconds: policy.staleAfterSeconds ?? 0 }
 }
 
-function staleAfterSeconds(definition: Pick<PipelineDefinition, "schedulePolicy">): number {
+function staleAfterSeconds(definition: Pick<TaskDefinition, "schedulePolicy">): number {
 	return definition.schedulePolicy?.staleAfterSeconds ?? 0
 }
 
@@ -109,20 +109,20 @@ function taskStaleAfterSeconds(task: AppScheduledTask): number {
 	return 0
 }
 
-function pipelineToScheduledRunnable(pipeline: PipelineDefinition): ScheduledRunnable {
+function taskToScheduledRunnable(task: TaskDefinition): ScheduledRunnable {
 	return {
-		id: pipeline.id,
-		name: pipeline.name,
-		pipeline,
-		schedule: pipeline.schedule,
-		schedulePolicy: pipeline.schedulePolicy,
-		enabled: pipeline.enabled,
+		id: task.id,
+		name: task.name,
+		task,
+		schedule: task.schedule,
+		schedulePolicy: task.schedulePolicy,
+		enabled: task.enabled,
 	}
 }
 
 function loadScheduledRunnable(id: string): ScheduledRunnable | null {
-	const pipeline = getPipeline(id)
-	return pipeline ? pipelineToScheduledRunnable(pipeline) : null
+	const task = getTask(id)
+	return task ? taskToScheduledRunnable(task) : null
 }
 
 function isScheduledRunnableScheduleStillEnabled(runnable: ScheduledRunnable | null, scheduleId: string): runnable is ScheduledRunnable {
@@ -135,17 +135,17 @@ function isScheduledRunnableScheduleStillEnabled(runnable: ScheduledRunnable | n
 }
 
 async function loadRunnableForWorkItem(item: WorkItem): Promise<ScheduledRunnable | null> {
-	return loadScheduledRunnable(item.pipelineId)
+	return loadScheduledRunnable(item.taskId)
 }
 
 function isRunnableWorkItemRunnable(runnable: ScheduledRunnable | null, scheduleId: string): runnable is ScheduledRunnable {
 	if (!runnable) return false
-	if (isPipelineQueueScheduleId(scheduleId)) return true
+	if (isTaskQueueScheduleId(scheduleId)) return true
 	return isScheduledRunnableScheduleStillEnabled(runnable, scheduleId)
 }
 
-function workItemRunKey(item: Pick<WorkItem, "pipelineId">): string {
-	return scheduleRunKey(item.pipelineId)
+function workItemRunKey(item: Pick<WorkItem, "taskId">): string {
+	return scheduleRunKey(item.taskId)
 }
 
 function reconcileRunningWork() {
@@ -178,8 +178,8 @@ function canQueueIdleWork() {
 	return canRunQueuedWork() && !isAgentBusy()
 }
 
-function isPipelineAlreadyRunning(pipelineId: string): boolean {
-	return running.has(scheduleRunKey(pipelineId)) || getActivePipelineRun(pipelineId) !== null
+function isTaskAlreadyRunning(taskId: string): boolean {
+	return running.has(scheduleRunKey(taskId)) || getActiveTaskRun(taskId) !== null
 }
 
 function nextStaleEligibility(scheduleId: string, status: "done" | "error", failures: number, now: number): number | null {
@@ -214,41 +214,41 @@ function markScheduleFinished(scheduleId: string, status: "done" | "error", erro
 async function enqueueScheduledCron(id: string) {
 	const runnable = loadScheduledRunnable(id)
 	if (!runnable || !runnable.enabled || !runnable.schedule) return
-	if (isPipelineAlreadyRunning(id)) {
-		console.warn(`Scheduled pipeline ${id} skipped because another instance is already running`)
+	if (isTaskAlreadyRunning(id)) {
+		console.warn(`Scheduled task ${id} skipped because another instance is already running`)
 		return
 	}
 
 	const app = getAppHandle()
 	const cronScheduleId = scheduleId(id, "cron")
 	if (app.getActiveWorkItemForSchedule(cronScheduleId)) {
-		console.warn(`Scheduled pipeline ${id} skipped because a queued or running work item already exists`)
+		console.warn(`Scheduled task ${id} skipped because a queued or running work item already exists`)
 		return
 	}
 
-	const item = app.enqueueWorkItem({ scheduleId: cronScheduleId, pipelineId: id, runAsUserId: DEFAULT_USER_ID, priority: 0 })
+	const item = app.enqueueWorkItem({ scheduleId: cronScheduleId, taskId: id, runAsUserId: DEFAULT_USER_ID, priority: 0 })
 	app.updateScheduledTaskState(cronScheduleId, { status: "queued", lastError: null })
-	console.info(`Scheduled pipeline queued: ${runnable.name} (${item.id})`)
+	console.info(`Scheduled task queued: ${runnable.name} (${item.id})`)
 	void pumpScheduledWorkQueue()
 }
 
-async function runScheduledPipeline(item: WorkItem) {
+async function runScheduledTask(item: WorkItem) {
 	const runKey = workItemRunKey(item)
 	if (running.has(runKey)) {
 		console.warn(`Scheduled ${runKey} skipped because a run is already in progress`)
 		getAppHandle().finishWorkItem(item.id, "cancelled", "Scheduled target already running")
 		return
 	}
-	let releasePipelineRun: (() => void) | null = null
+	let releaseTaskRun: (() => void) | null = null
 	try {
-		releasePipelineRun = acquirePipelineRun(item.pipelineId, {
+		releaseTaskRun = acquireTaskRun(item.taskId, {
 			source: "scheduled",
 			runId: item.id,
-			title: item.title ?? item.pipelineId,
+			title: item.title ?? item.taskId,
 		})
 	} catch (err) {
-		if (err instanceof PipelineAlreadyRunningError) {
-			const msg = pipelineAlreadyRunningMessage(err.active)
+		if (err instanceof TaskAlreadyRunningError) {
+			const msg = taskAlreadyRunningMessage(err.active)
 			console.warn(`Scheduled ${runKey} skipped: ${msg}`)
 			getAppHandle().finishWorkItem(item.id, "cancelled", msg)
 			getAppHandle().updateScheduledTaskState(item.scheduleId, {
@@ -261,7 +261,7 @@ async function runScheduledPipeline(item: WorkItem) {
 	}
 	const runningItem = getAppHandle().markWorkItemRunning(item.id)
 	if (!runningItem) {
-		releasePipelineRun()
+		releaseTaskRun()
 		return
 	}
 	running.add(runKey)
@@ -275,40 +275,40 @@ async function runScheduledPipeline(item: WorkItem) {
 		try {
 			const [runnable, settings] = await Promise.all([loadRunnableForWorkItem(item), loadSettings()])
 			if (!isRunnableWorkItemRunnable(runnable, item.scheduleId)) {
-				getAppHandle().finishWorkItem(item.id, "cancelled", "Pipeline is no longer runnable")
+				getAppHandle().finishWorkItem(item.id, "cancelled", "Task is no longer runnable")
 				getAppHandle().updateScheduledTaskState(item.scheduleId, {
 					status: "disabled",
 					lastFinishedAt: Date.now(),
-					lastError: "Pipeline is no longer runnable",
+					lastError: "Task is no longer runnable",
 				})
 				return
 			}
-			const pipeline = runnable.pipeline
+			const task = runnable.task
 			if (!settings.defaultModel) {
-				const msg = `Scheduled pipeline ${pipeline.name} skipped because no default model is configured`
+				const msg = `Scheduled task ${task.name} skipped because no default model is configured`
 				console.warn(msg)
 				getAppHandle().finishWorkItem(item.id, "error", msg)
 				markScheduleFinished(item.scheduleId, "error", msg)
 				return
 			}
 
-			const logger = startRunLog(runKey, pipeline.name, item.id)
+			const logger = startRunLog(runKey, task.name, item.id)
 			let status: "done" | "error" = "done"
 			let error: string | null = null
 			try {
 				const taskRun = getAppHandle().createTaskRun({
 					id: item.id,
-					taskId: pipeline.id,
-					mode: isPipelineQueueScheduleId(item.scheduleId) ? "queued" : "scheduled",
+					taskId: task.id,
+					mode: isTaskQueueScheduleId(item.scheduleId) ? "queued" : "scheduled",
 					triggeringUserId: null,
 					runAsUserId: item.runAsUserId,
-					title: item.title ?? pipeline.name,
+					title: item.title ?? task.name,
 					inputs: item.inputs,
 					workItemId: item.id,
 				})
 				const runStatus = await pumpRun(
 					runKey,
-					pipeline,
+					task,
 					settings,
 					{ abort: new AbortController() },
 					logger,
@@ -323,9 +323,9 @@ async function runScheduledPipeline(item: WorkItem) {
 				error = getAppHandle().getTaskRun(taskRun.id)?.error
 					?? (runStatus === "cancelled" ? "Scheduled run cancelled" : runStatus === "error" ? "Scheduled run failed" : null)
 				if (status === "done") {
-					console.info(`Scheduled pipeline completed: ${pipeline.name}`)
+					console.info(`Scheduled task completed: ${task.name}`)
 				} else {
-					console.error(`Scheduled pipeline ${pipeline.name} failed: ${error ?? "unknown error"}`)
+					console.error(`Scheduled task ${task.name} failed: ${error ?? "unknown error"}`)
 				}
 			} catch (err: unknown) {
 				status = "error"
@@ -334,8 +334,8 @@ async function runScheduledPipeline(item: WorkItem) {
 			} finally {
 				getAppHandle().finishWorkItem(item.id, status, error)
 				markScheduleFinished(item.scheduleId, status, error)
-				const hookId = settings.postRunHook?.pipelineId
-				if (hookId && hookId !== pipeline.id) {
+				const hookId = settings.postRunHook?.taskId
+				if (hookId && hookId !== task.id) {
 					setImmediate(() => fireHook(hookId, logger.runId, settings))
 				}
 			}
@@ -346,7 +346,7 @@ async function runScheduledPipeline(item: WorkItem) {
 			console.error(`Scheduled ${runKey} crashed before execution started:`, msg)
 		} finally {
 			running.delete(runKey)
-			releasePipelineRun?.()
+			releaseTaskRun?.()
 		}
 	})
 }
@@ -359,7 +359,7 @@ async function pumpScheduledWorkQueue() {
 		while (canRunQueuedWork()) {
 			const item = getAppHandle().claimNextWorkItem()
 			if (!item) return
-			await runScheduledPipeline(item)
+			await runScheduledTask(item)
 		}
 	})()
 	pumping = pump
@@ -371,7 +371,7 @@ async function pumpScheduledWorkQueue() {
 	}
 	pump.then(clearPump, (err: unknown) => {
 		clearPump()
-		console.error("Scheduled pipeline queue pump failed:", err)
+		console.error("Scheduled task queue pump failed:", err)
 	})
 	return pumping
 }
@@ -393,7 +393,7 @@ async function evaluateLooseSchedules() {
 	for (const task of app.listScheduledTasks()) {
 		if (!task.enabled || taskStaleAfterSeconds(task) <= 0) continue
 		if (taskRunWhen(task) === "idle" && !canQueueIdleWork()) continue
-		if (isPipelineAlreadyRunning(task.pipelineId)) continue
+		if (isTaskAlreadyRunning(task.taskId)) continue
 		if (app.getActiveWorkItemForSchedule(task.id)) continue
 
 		const state = app.ensureScheduledTaskState(task.id, now)
@@ -403,7 +403,7 @@ async function evaluateLooseSchedules() {
 			: (state.lastSuccessAt ?? 0) + taskStaleAfterSeconds(task) * 1000
 		if (nextEligibleAt > now) continue
 
-		const runnable = parseScheduleId(task.id) ? loadScheduledRunnable(task.pipelineId) : null
+		const runnable = parseScheduleId(task.id) ? loadScheduledRunnable(task.taskId) : null
 		if (!isScheduledRunnableScheduleStillEnabled(runnable, task.id)) {
 			app.setScheduledTaskEnabled(task.id, false)
 			continue
@@ -411,13 +411,13 @@ async function evaluateLooseSchedules() {
 
 		const item = app.enqueueWorkItem({
 			scheduleId: task.id,
-			pipelineId: task.pipelineId,
+			taskId: task.taskId,
 			runAsUserId: task.runAsUserId,
 			priority: taskPriority(task),
 			eligibleAt: now,
 		}, now)
 		app.updateScheduledTaskState(task.id, { status: "queued", lastError: null }, now)
-		console.info(`Loose scheduled pipeline queued: ${runnable.name} (${item.id})`)
+		console.info(`Loose scheduled task queued: ${runnable.name} (${item.id})`)
 		void pumpScheduledWorkQueue()
 		if (taskRunWhen(task) === "idle") return
 	}
@@ -434,18 +434,18 @@ function ensureLooseSchedulerTimer() {
 
 async function syncTasks() {
 	const app = getAppHandle()
-	const pipelines = listPipelines()
+	const definitions = listTasks()
 	const activeCronKeys = new Set<string>()
 	const activeTaskIds = new Set<string>()
 
-	function syncDefinition(definition: PipelineDefinition) {
+	function syncDefinition(definition: TaskDefinition) {
 		const runKey = scheduleRunKey(definition.id)
 		if (!definition.enabled) {
-			const existing = tasks.get(runKey)
+			const existing = cronTasks.get(runKey)
 			if (existing) {
 				existing.task.stop()
 				existing.task.destroy()
-				tasks.delete(runKey)
+				cronTasks.delete(runKey)
 			}
 			return
 		}
@@ -457,14 +457,14 @@ async function syncTasks() {
 
 			app.upsertScheduledTask({
 				id: cronScheduleId,
-				pipelineId: definition.id,
+				taskId: definition.id,
 				runAsUserId: DEFAULT_USER_ID,
 				trigger: cronTaskTrigger(definition.schedule),
 				policy: cronTaskPolicy(),
 				enabled: true,
 			})
 
-			const existing = tasks.get(runKey)
+			const existing = cronTasks.get(runKey)
 			if (existing) {
 				if (existing.schedule !== definition.schedule) {
 					existing.task.stop()
@@ -472,20 +472,20 @@ async function syncTasks() {
 					const task = cron.schedule(definition.schedule, () => {
 						void enqueueScheduledCron(definition.id)
 					})
-					tasks.set(runKey, { task, schedule: definition.schedule, scheduleId: cronScheduleId })
+					cronTasks.set(runKey, { task, schedule: definition.schedule, scheduleId: cronScheduleId })
 				}
 			} else {
 				const task = cron.schedule(definition.schedule, () => {
 					void enqueueScheduledCron(definition.id)
 				})
-				tasks.set(runKey, { task, schedule: definition.schedule, scheduleId: cronScheduleId })
+				cronTasks.set(runKey, { task, schedule: definition.schedule, scheduleId: cronScheduleId })
 			}
 		} else {
-			const existing = tasks.get(runKey)
+			const existing = cronTasks.get(runKey)
 			if (existing) {
 				existing.task.stop()
 				existing.task.destroy()
-				tasks.delete(runKey)
+				cronTasks.delete(runKey)
 			}
 		}
 
@@ -494,7 +494,7 @@ async function syncTasks() {
 			activeTaskIds.add(staleScheduleId)
 			app.upsertScheduledTask({
 				id: staleScheduleId,
-				pipelineId: definition.id,
+				taskId: definition.id,
 				runAsUserId: DEFAULT_USER_ID,
 				trigger: staleTaskTrigger(definition.schedulePolicy ?? {}),
 				policy: staleTaskPolicy(definition.schedulePolicy ?? {}),
@@ -503,13 +503,13 @@ async function syncTasks() {
 		}
 	}
 
-	for (const pipeline of pipelines) syncDefinition(pipeline)
+	for (const task of definitions) syncDefinition(task)
 
-	for (const [runKey, entry] of tasks.entries()) {
+	for (const [runKey, entry] of cronTasks.entries()) {
 		if (activeCronKeys.has(runKey)) continue
 		entry.task.stop()
 		entry.task.destroy()
-		tasks.delete(runKey)
+		cronTasks.delete(runKey)
 	}
 
 	for (const task of app.listScheduledTasks()) {
@@ -548,8 +548,8 @@ export function readSchedulerRuntimeState() {
 		syncing: Boolean(syncing),
 		pumping: Boolean(pumping),
 		pumpingStartedAt,
-		runningPipelineIds: [...running].sort(),
-		activePipelineRuns: listActivePipelineRuns(),
+		runningTaskIds: [...running].sort(),
+		activeTaskRuns: listActiveTaskRuns(),
 		looseSchedulerTimer: Boolean(looseSchedulerTimer),
 	}
 }

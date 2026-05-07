@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-	lintPipelineDefinition,
-	validatePipelineDefinition,
-} from './task-pipeline-validation'
+	lintTaskDefinition,
+	validateTaskDefinition,
+} from './task-validation'
 
-describe('validatePipelineDefinition', () => {
+describe('validateTaskDefinition', () => {
 	it('validates inline prompt, MAGI, and shell steps', () => {
-		const pipeline = validatePipelineDefinition({
+		const task = validateTaskDefinition({
 			id: 'inline',
 			name: 'Inline',
 			enabled: false,
@@ -18,7 +18,7 @@ describe('validatePipelineDefinition', () => {
 			],
 		})
 
-		expect(pipeline.steps).toMatchObject([
+		expect(task.steps).toMatchObject([
 			{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
 			{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
 			{ id: 'fetch', type: 'shell', config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
@@ -26,7 +26,7 @@ describe('validatePipelineDefinition', () => {
 	})
 
 	it('validates lightweight control-flow steps', () => {
-		const pipeline = validatePipelineDefinition({
+		const task = validateTaskDefinition({
 			id: 'memory-review',
 			name: 'Memory review',
 			enabled: false,
@@ -53,7 +53,7 @@ describe('validatePipelineDefinition', () => {
 			],
 		})
 
-		expect(pipeline.steps[1]).toMatchObject({
+		expect(task.steps[1]).toMatchObject({
 			type: 'loop',
 			id: 'review-each',
 			stepId: 'collect',
@@ -65,7 +65,7 @@ describe('validatePipelineDefinition', () => {
 	})
 
 	it('rejects steps that omit type instead of treating them as external task references', () => {
-		expect(() => validatePipelineDefinition({
+		expect(() => validateTaskDefinition({
 			id: 'old-task-ref',
 			name: 'Old task ref',
 			enabled: false,
@@ -77,7 +77,7 @@ describe('validatePipelineDefinition', () => {
 	})
 
 	it('rejects explicit legacy task step types', () => {
-		expect(() => validatePipelineDefinition({
+		expect(() => validateTaskDefinition({
 			id: 'old-task-ref',
 			name: 'Old task ref',
 			enabled: false,
@@ -89,7 +89,7 @@ describe('validatePipelineDefinition', () => {
 	})
 
 	it('rejects present steps values that are not arrays', () => {
-		expect(() => validatePipelineDefinition({
+		expect(() => validateTaskDefinition({
 			id: 'bad-steps',
 			name: 'Bad steps',
 			enabled: false,
@@ -97,7 +97,7 @@ describe('validatePipelineDefinition', () => {
 			steps: {},
 		})).toThrow(/steps must be an array/)
 
-		expect(() => validatePipelineDefinition({
+		expect(() => validateTaskDefinition({
 			id: 'null-steps',
 			name: 'Null steps',
 			enabled: false,
@@ -107,7 +107,7 @@ describe('validatePipelineDefinition', () => {
 	})
 
 	it('lints loop source references', () => {
-		const pipeline = validatePipelineDefinition({
+		const task = validateTaskDefinition({
 			id: 'nested-missing',
 			name: 'Nested missing',
 			enabled: false,
@@ -123,7 +123,7 @@ describe('validatePipelineDefinition', () => {
 			],
 		})
 
-		const result = lintPipelineDefinition(pipeline)
+		const result = lintTaskDefinition(task)
 		expect(result.ok).toBe(false)
 		expect(result.errors).toEqual([
 			'Loop "review-each" references missing source step "collect"',
@@ -131,7 +131,7 @@ describe('validatePipelineDefinition', () => {
 	})
 
 	it('rejects unknown loop parse modes', () => {
-		expect(() => validatePipelineDefinition({
+		expect(() => validateTaskDefinition({
 			id: 'bad-loop',
 			name: 'Bad loop',
 			enabled: false,
@@ -149,7 +149,7 @@ describe('validatePipelineDefinition', () => {
 	})
 
 	it('lints dependency cycles', () => {
-		const pipeline = validatePipelineDefinition({
+		const task = validateTaskDefinition({
 			id: 'cycle',
 			name: 'Cycle',
 			enabled: false,
@@ -160,7 +160,7 @@ describe('validatePipelineDefinition', () => {
 			],
 		})
 
-		const result = lintPipelineDefinition(pipeline)
+		const result = lintTaskDefinition(task)
 		expect(result.ok).toBe(false)
 		expect(result.errors.join('\n')).toMatch(/cycle/)
 	})

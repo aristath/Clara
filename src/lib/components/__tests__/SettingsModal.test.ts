@@ -24,7 +24,7 @@ describe('SettingsModal — postRunHook round-trip', () => {
 			contextSize: 0,
 			workspace: '/tmp/ws',
 			mcpServers: [],
-			postRunHook: { pipelineId: 'post-run-retrospective' }
+			postRunHook: { taskId: 'post-run-retrospective' }
 		};
 
 		const onsave = vi.fn();
@@ -40,7 +40,7 @@ describe('SettingsModal — postRunHook round-trip', () => {
 		const settingsCall = fetchMock.mock.calls.find(([url]) => url === '/api/settings');
 		expect(settingsCall, 'expected a fetch to /api/settings').toBeTruthy();
 		const body = JSON.parse(settingsCall![1].body as string);
-		expect(body.postRunHook).toEqual({ pipelineId: 'post-run-retrospective' });
+		expect(body.postRunHook).toEqual({ taskId: 'post-run-retrospective' });
 	});
 
 	it('omits postRunHook from the body when not in initial settings', async () => {

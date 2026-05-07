@@ -21,7 +21,7 @@
 	let contextSize = $state(0)
 	let workspace = $state("")
 	let mcpServers = $state<MCPServerConfig[]>([])
-	let postRunHook = $state<{ pipelineId: string } | undefined>(undefined)
+	let postRunHook = $state<{ taskId: string } | undefined>(undefined)
 	let memoryContextEnabled = $state(true)
 	let memoryContextLimit = $state(5)
 	let memoryContextMinScore = $state(0.35)
@@ -44,7 +44,7 @@
 	let mem0LlmBaseUrl = $state("")
 	let mem0LlmApiKey = $state("")
 	let mem0DuplicateThreshold = $state(0.9)
-	let pipelineOptions = $state<Array<{ id: string; name: string }>>([])
+	let taskOptions = $state<Array<{ id: string; name: string }>>([])
 	let soul = $state("")
 	let user = $state("")
 	let saving = $state(false)
@@ -112,9 +112,9 @@
 					user: identity.user,
 			})
 			})
-			void fetchPipelines().then((pipelines) => {
+			void fetchTasks().then((tasks) => {
 				if (cancelled) return
-				pipelineOptions = pipelines
+				taskOptions = tasks
 			})
 			return () => { cancelled = true }
 		})
@@ -142,7 +142,7 @@
 		contextSize: number
 		workspace: string
 		mcpServers: MCPServerConfig[]
-		postRunHook: { pipelineId: string } | undefined
+		postRunHook: { taskId: string } | undefined
 		memoryContext: Required<NonNullable<Settings["memoryContext"]>>
 		memoryStore: NonNullable<Settings["memoryStore"]>
 		soul: string
@@ -271,15 +271,15 @@
 			}
 		}
 
-		async function fetchPipelines(): Promise<Array<{ id: string; name: string }>> {
+		async function fetchTasks(): Promise<Array<{ id: string; name: string }>> {
 			try {
-				const res = await fetch("/api/pipelines")
+				const res = await fetch("/api/tasks")
 				if (!res.ok) return []
 				const data = await res.json()
 				return Array.isArray(data)
 					? data
-						.filter((pipeline) => typeof pipeline?.id === "string" && typeof pipeline?.name === "string")
-						.map((pipeline) => ({ id: pipeline.id, name: pipeline.name }))
+						.filter((task) => typeof task?.id === "string" && typeof task?.name === "string")
+						.map((task) => ({ id: task.id, name: task.name }))
 					: []
 			} catch {
 				return []
@@ -399,20 +399,20 @@
 			<section>
 				<h3>Automation</h3>
 				<label>
-					<span>Post-run hook pipeline</span>
+					<span>Post-run hook task</span>
 					<select
-						value={postRunHook?.pipelineId ?? ""}
+						value={postRunHook?.taskId ?? ""}
 						onchange={(e) => {
-							const pipelineId = (e.target as HTMLSelectElement).value
-							postRunHook = pipelineId ? { pipelineId } : undefined
+							const taskId = (e.target as HTMLSelectElement).value
+							postRunHook = taskId ? { taskId } : undefined
 						}}
 					>
 						<option value="">— none —</option>
-						{#if postRunHook && !pipelineOptions.some((pipeline) => pipeline.id === postRunHook?.pipelineId)}
-							<option value={postRunHook.pipelineId}>{postRunHook.pipelineId} (unavailable)</option>
+						{#if postRunHook && !taskOptions.some((task) => task.id === postRunHook?.taskId)}
+							<option value={postRunHook.taskId}>{postRunHook.taskId} (unavailable)</option>
 						{/if}
-						{#each pipelineOptions as pipeline}
-							<option value={pipeline.id}>{pipeline.name}</option>
+						{#each taskOptions as task}
+							<option value={task.id}>{task.name}</option>
 						{/each}
 					</select>
 				</label>

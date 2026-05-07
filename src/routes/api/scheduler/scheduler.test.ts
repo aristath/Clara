@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 const readSchedulerSnapshotMock = vi.hoisted(() => vi.fn())
 const ensureSchedulerStartedMock = vi.hoisted(() => vi.fn())
 const wakeSchedulerMock = vi.hoisted(() => vi.fn())
-const enqueuePipelineRunMock = vi.hoisted(() => vi.fn())
+const enqueueTaskRunMock = vi.hoisted(() => vi.fn())
 
 vi.mock('$lib/server/scheduler-observability', () => ({
 	readSchedulerSnapshot: readSchedulerSnapshotMock,
@@ -14,8 +14,8 @@ vi.mock('$lib/server/scheduler', () => ({
 	wakeScheduler: wakeSchedulerMock,
 }))
 
-vi.mock('$lib/server/pipeline-queue', () => ({
-	enqueuePipelineRun: enqueuePipelineRunMock,
+vi.mock('$lib/server/task-queue', () => ({
+	enqueueTaskRun: enqueueTaskRunMock,
 }))
 
 const { GET, POST } = await import('./+server')
@@ -24,14 +24,14 @@ beforeEach(() => {
 	readSchedulerSnapshotMock.mockReset()
 	ensureSchedulerStartedMock.mockReset()
 	wakeSchedulerMock.mockReset()
-	enqueuePipelineRunMock.mockReset()
+	enqueueTaskRunMock.mockReset()
 
 	readSchedulerSnapshotMock.mockReturnValue({ ok: true })
 	ensureSchedulerStartedMock.mockResolvedValue(undefined)
-	enqueuePipelineRunMock.mockImplementation(async (input) => ({
-		id: `item-${enqueuePipelineRunMock.mock.calls.length}`,
-		scheduleId: `pipeline:${input.pipeline}:queue`,
-		pipelineId: input.pipeline,
+	enqueueTaskRunMock.mockImplementation(async (input) => ({
+		id: `item-${enqueueTaskRunMock.mock.calls.length}`,
+		scheduleId: `task:${input.task}:queue`,
+		taskId: input.task,
 		runAsUserId: 'ari',
 		title: input.title ?? null,
 		inputs: input.inputs ?? {},
@@ -64,9 +64,9 @@ describe('/api/scheduler', () => {
 		expect(await res.json()).toEqual({ ok: true })
 	})
 
-	it('enqueues one pipeline and wakes the scheduler', async () => {
+	it('enqueues one task and wakes the scheduler', async () => {
 		const res = await postJson({
-			pipeline: 'worker',
+			task: 'worker',
 			inputs: { symbol: 'AIR.EU', rank: 7 },
 			title: 'Generate queries for AIR.EU',
 			dedupe_key: 'worker:AIR.EU',
@@ -74,8 +74,8 @@ describe('/api/scheduler', () => {
 		})
 
 		expect(res.status).toBe(201)
-		expect(enqueuePipelineRunMock).toHaveBeenCalledWith({
-			pipeline: 'worker',
+		expect(enqueueTaskRunMock).toHaveBeenCalledWith({
+			task: 'worker',
 			inputs: { symbol: 'AIR.EU', rank: '7' },
 			title: 'Generate queries for AIR.EU',
 			dedupeKey: 'worker:AIR.EU',
@@ -86,29 +86,29 @@ describe('/api/scheduler', () => {
 		expect(await res.json()).toMatchObject({
 			ok: true,
 			item: {
-				pipelineId: 'worker',
+				taskId: 'worker',
 				inputs: { symbol: 'AIR.EU', rank: '7' },
 				dedupeKey: 'worker:AIR.EU',
 			},
 		})
 	})
 
-	it('enqueues a batch of pipeline items', async () => {
+	it('enqueues a batch of task items', async () => {
 		const res = await postJson({
 			items: [
-				{ pipeline: 'worker', inputs: { symbol: 'AIR.EU' } },
-				{ pipeline: 'worker', inputs: { symbol: 'HO.EU' }, dedupeKey: 'worker:HO.EU' },
+				{ task: 'worker', inputs: { symbol: 'AIR.EU' } },
+				{ task: 'worker', inputs: { symbol: 'HO.EU' }, dedupeKey: 'worker:HO.EU' },
 			],
 		})
 
 		expect(res.status).toBe(201)
-		expect(enqueuePipelineRunMock).toHaveBeenCalledTimes(2)
+		expect(enqueueTaskRunMock).toHaveBeenCalledTimes(2)
 		expect(wakeSchedulerMock).toHaveBeenCalledTimes(1)
 		expect(await res.json()).toMatchObject({
 			ok: true,
 			items: [
-				{ pipelineId: 'worker', inputs: { symbol: 'AIR.EU' } },
-				{ pipelineId: 'worker', dedupeKey: 'worker:HO.EU' },
+				{ taskId: 'worker', inputs: { symbol: 'AIR.EU' } },
+				{ taskId: 'worker', dedupeKey: 'worker:HO.EU' },
 			],
 		})
 	})

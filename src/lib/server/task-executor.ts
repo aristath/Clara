@@ -3,24 +3,24 @@ import {
 	type ExecutionEvent,
 	type ExecutionStep,
 	type ExecutionTarget,
-	type PipelineExecutionResolver,
+	type TaskExecutionResolver,
 } from "./executor"
 import type { Settings } from "./settings"
 import type { RunLogger } from "./run-log"
 import {
-	getPipelineByName,
+	getTaskByName,
 	type DefinitionStoreOptions,
-} from "./task-pipelines"
-import { enqueuePipelineRun } from "./pipeline-queue"
+} from "./tasks"
+import { enqueueTaskRun } from "./task-queue"
 import type {
-	PipelineDefinition,
-	PipelineStep,
-} from "$lib/types/task-pipeline"
+	TaskDefinition,
+	TaskStep,
+} from "$lib/types/task"
 import type { RunMode } from "$lib/run-mode"
 
-function orderedSteps(steps: PipelineStep[]): PipelineStep[] {
+function orderedSteps(steps: TaskStep[]): TaskStep[] {
 	const pending = [...steps]
-	const ordered: PipelineStep[] = []
+	const ordered: TaskStep[] = []
 	const localIds = new Set(steps.map((step) => step.id))
 	const emitted = new Set<string>()
 
@@ -38,7 +38,7 @@ function orderedSteps(steps: PipelineStep[]): PipelineStep[] {
 }
 
 function executionStepBase(
-	step: PipelineStep,
+	step: TaskStep,
 	fallbackLabel: string,
 ): Pick<ExecutionStep, "id" | "label" | "timeout"> {
 	return {
@@ -48,9 +48,9 @@ function executionStepBase(
 	}
 }
 
-function pipelineStepToExecutionStep(step: PipelineStep): ExecutionStep {
+function taskStepToExecutionStep(step: TaskStep): ExecutionStep {
 	if (step.type === "prompt" || step.type === "magi") {
-		if (!("prompt" in step.config)) throw new Error(`Pipeline step "${step.id}" has invalid prompt config`)
+		if (!("prompt" in step.config)) throw new Error(`Task step "${step.id}" has invalid prompt config`)
 		const config: Extract<ExecutionStep, { type: "prompt" | "magi" }>["config"] = {
 			prompt: step.config.prompt,
 		}
@@ -59,7 +59,7 @@ function pipelineStepToExecutionStep(step: PipelineStep): ExecutionStep {
 	}
 
 	if (step.type === "shell") {
-		if (!("command" in step.config)) throw new Error(`Pipeline step "${step.id}" has invalid shell config`)
+		if (!("command" in step.config)) throw new Error(`Task step "${step.id}" has invalid shell config`)
 		const config: Extract<ExecutionStep, { type: "shell" }>["config"] = {
 			command: step.config.command,
 		}
@@ -73,8 +73,8 @@ function pipelineStepToExecutionStep(step: PipelineStep): ExecutionStep {
 			type: "condition",
 			...executionStepBase(step, step.label ?? step.id),
 			config: { question: step.question },
-			yes: pipelineStepsToExecutionSteps(step.yes),
-			no: pipelineStepsToExecutionSteps(step.no),
+			yes: taskStepsToExecutionSteps(step.yes),
+			no: taskStepsToExecutionSteps(step.no),
 		}
 	}
 
@@ -87,7 +87,7 @@ function pipelineStepToExecutionStep(step: PipelineStep): ExecutionStep {
 				parseAs: step.parseAs,
 				...(step.concurrency ? { concurrency: step.concurrency } : {}),
 			},
-			body: pipelineStepsToExecutionSteps(step.body),
+			body: taskStepsToExecutionSteps(step.body),
 		}
 	}
 
@@ -99,34 +99,34 @@ function pipelineStepToExecutionStep(step: PipelineStep): ExecutionStep {
 				condition: step.condition,
 				maxIterations: step.maxIterations,
 			},
-			body: pipelineStepsToExecutionSteps(step.body),
+			body: taskStepsToExecutionSteps(step.body),
 		}
 	}
 
-	throw new Error(`Unsupported pipeline step type: ${step.type}`)
+	throw new Error(`Unsupported task step type: ${step.type}`)
 }
 
-function pipelineStepsToExecutionSteps(steps: PipelineStep[]): ExecutionStep[] {
-	return orderedSteps(steps).map((step) => pipelineStepToExecutionStep(step))
+function taskStepsToExecutionSteps(steps: TaskStep[]): ExecutionStep[] {
+	return orderedSteps(steps).map((step) => taskStepToExecutionStep(step))
 }
 
-export function pipelineToExecutionTarget(pipeline: PipelineDefinition): ExecutionTarget {
+export function taskToExecutionTarget(task: TaskDefinition): ExecutionTarget {
 	return {
-		id: pipeline.id,
-		name: pipeline.name,
-		steps: pipelineStepsToExecutionSteps(pipeline.steps),
+		id: task.id,
+		name: task.name,
+		steps: taskStepsToExecutionSteps(task.steps),
 	}
 }
 
-function createPipelineResolver(options: DefinitionStoreOptions = {}): PipelineExecutionResolver {
+function createTaskResolver(options: DefinitionStoreOptions = {}): TaskExecutionResolver {
 	return {
-		async resolvePipeline(nameOrSlug: string) {
-			const pipeline = getPipelineByName(nameOrSlug, options)
-			return pipeline ? pipelineToExecutionTarget(pipeline) : null
+		async resolveTask(nameOrSlug: string) {
+			const task = getTaskByName(nameOrSlug, options)
+			return task ? taskToExecutionTarget(task) : null
 		},
-		async enqueuePipeline(nameOrSlug, opts) {
-			const item = await enqueuePipelineRun({
-				pipeline: nameOrSlug,
+		async enqueueTask(nameOrSlug, opts) {
+			const item = await enqueueTaskRun({
+				task: nameOrSlug,
 				inputs: opts?.inputs,
 				title: opts?.title,
 				dedupeKey: opts?.dedupeKey,
@@ -135,7 +135,7 @@ function createPipelineResolver(options: DefinitionStoreOptions = {}): PipelineE
 			return {
 				id: item.id,
 				status: item.status,
-				pipelineId: item.pipelineId,
+				taskId: item.taskId,
 				scheduleId: item.scheduleId,
 				title: item.title,
 				dedupeKey: item.dedupeKey,
@@ -144,17 +144,17 @@ function createPipelineResolver(options: DefinitionStoreOptions = {}): PipelineE
 	}
 }
 
-export async function* executePipeline(
-	pipeline: PipelineDefinition,
+export async function* executeTask(
+	task: TaskDefinition,
 	settings: Settings,
 	signal?: AbortSignal,
 	logger?: RunLogger,
 	initialOutputs?: Record<string, string>,
 	runMode: RunMode = "balanced",
 ): AsyncGenerator<ExecutionEvent> {
-	const resolver = createPipelineResolver()
+	const resolver = createTaskResolver()
 	yield* executeExecutionTarget(
-		pipelineToExecutionTarget(pipeline),
+		taskToExecutionTarget(task),
 		settings,
 		signal,
 		logger,

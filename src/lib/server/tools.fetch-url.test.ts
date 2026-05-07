@@ -77,32 +77,32 @@ describe('image tools', () => {
 	});
 });
 
-describe('pipeline queue tool', () => {
-	it('is exposed only when a pipeline enqueuer is available', () => {
+describe('task queue tool', () => {
+	it('is exposed only when a task enqueuer is available', () => {
 		const withoutContext = getBuiltinToolDefinitions()
 			.filter((tool) => tool.type === 'function')
 			.map((tool) => tool.function.name);
-		expect(withoutContext).not.toContain('enqueue_pipeline');
+		expect(withoutContext).not.toContain('enqueue_task');
 
-		const withContext = getBuiltinToolDefinitions({ pipelineEnqueuer: async () => '{}' })
+		const withContext = getBuiltinToolDefinitions({ taskEnqueuer: async () => '{}' })
 			.filter((tool) => tool.type === 'function')
 			.map((tool) => tool.function.name);
-		expect(withContext).toContain('enqueue_pipeline');
+		expect(withContext).toContain('enqueue_task');
 	});
 
-	it('normalizes enqueue_pipeline arguments before delegating', async () => {
-		const pipelineEnqueuer = vi.fn(async () => '{"id":"queued"}');
+	it('normalizes enqueue_task arguments before delegating', async () => {
+		const taskEnqueuer = vi.fn(async () => '{"id":"queued"}');
 
-		const out = await callBuiltinTool('enqueue_pipeline', {
-			pipeline: 'worker',
+		const out = await callBuiltinTool('enqueue_task', {
+			task: 'worker',
 			inputs: { symbol: 'AIR.EU', rank: 7 },
 			title: 'Generate queries for AIR.EU',
 			dedupe_key: 'worker:AIR.EU',
 			priority: 3.8,
-		}, { pipelineEnqueuer });
+		}, { taskEnqueuer });
 
 		expect(out).toBe('{"id":"queued"}');
-		expect(pipelineEnqueuer).toHaveBeenCalledWith('worker', {
+		expect(taskEnqueuer).toHaveBeenCalledWith('worker', {
 			inputs: { symbol: 'AIR.EU', rank: '7' },
 			title: 'Generate queries for AIR.EU',
 			dedupeKey: 'worker:AIR.EU',

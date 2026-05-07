@@ -52,7 +52,7 @@ COLORS: dict[str, Color] = {
     # the lowest visible hardware step: 1.
     "reasoning": (255, 0, 255),
     "content": (0, 255, 255),
-    "pipeline": (255, 255, 0),
+    "task": (255, 255, 0),
     "tool": (255, 255, 255),
     "prefill": (0, 0, 255),
     "success": (0, 255, 0),
@@ -390,8 +390,8 @@ class Renderer:
         if event_type == "llm.token":
             channel = str(event.get("channel", "content"))
             self.allocator.allocate(1, COLORS.get(channel, COLORS["content"]))
-        elif event_type == "pipeline.step.token":
-            self.allocator.allocate(1, COLORS["pipeline"])
+        elif event_type == "task.step.token":
+            self.allocator.allocate(1, COLORS["task"])
         elif event_type in {"chat.started", "llm.request.started"}:
             self.set_status("prefill")
         elif event_type == "llm.first_token":
@@ -399,16 +399,16 @@ class Renderer:
         elif event_type == "tool.call.started":
             self.set_status("tool", duration=1.0)
             self.allocator.allocate(1, COLORS["tool"])
-        elif event_type in {"chat.finished", "pipeline.finished"}:
+        elif event_type in {"chat.finished", "task.finished"}:
             self.set_status("success", duration=1.5)
-        elif event_type in {"chat.failed", "pipeline.failed", "pipeline.error"}:
+        elif event_type in {"chat.failed", "task.failed", "task.error"}:
             self.set_status("error", duration=2.0)
             self.allocator.allocate(1, COLORS["error"])
         elif event_type == "system.heartbeat":
             self.last_heartbeat_at = time.monotonic()
         elif event_type == "system.started":
             self.set_status("success", duration=1.0)
-        elif event_type == "pipeline.started":
+        elif event_type == "task.started":
             self.set_status("prefill")
 
     def set_status(self, status: str, duration: float = 0.0) -> None:

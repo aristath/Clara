@@ -1,11 +1,11 @@
-import type { PipelineDefinition } from "$lib/types/task-pipeline"
-import { executePipeline, pipelineToExecutionTarget } from "./pipeline-executor"
+import type { TaskDefinition } from "$lib/types/task"
+import { executeTask, taskToExecutionTarget } from "./task-executor"
 import type { ExecutionStep } from "./executor"
 import type { Settings } from "./settings"
 import type { RunLogger } from "./run-log"
 import { emitToRun, finishRun } from "./run-registry"
 import { appendRunEvent, finishRunRecord } from "./run-history"
-import { emitPipelineActivity, emitPipelineExecutionActivity } from "./pipeline-activity"
+import { emitTaskActivity, emitTaskExecutionActivity } from "./task-activity"
 import { getAppHandle, type TaskRunStatus, type TaskRunStepInput, type TaskRunStepStatus } from "./app-db"
 import type { RunMode } from "$lib/run-mode"
 
@@ -27,9 +27,9 @@ function stepRequiresLlm(step: ExecutionStep): boolean {
 	return step.type === "prompt" || step.type === "magi" || step.type === "condition" || step.type === "until"
 }
 
-function collectStepMetadata(pipeline: PipelineDefinition): Map<string, StepMetadata> {
+function collectStepMetadata(task: TaskDefinition): Map<string, StepMetadata> {
 	const metadata = new Map<string, StepMetadata>()
-	const target = pipelineToExecutionTarget(pipeline)
+	const target = taskToExecutionTarget(task)
 	const walk = (steps: ExecutionStep[]) => {
 		for (const step of steps) {
 			metadata.set(step.id, {
@@ -51,7 +51,7 @@ function collectStepMetadata(pipeline: PipelineDefinition): Map<string, StepMeta
 
 export async function pumpRun(
 	id: string,
-	pipeline: PipelineDefinition,
+	task: TaskDefinition,
 	settings: Settings,
 	entry: { abort: AbortController },
 	logger: RunLogger,
@@ -74,7 +74,7 @@ export async function pumpRun(
 	let stepMetadata = new Map<string, StepMetadata>()
 	if (taskRunId) {
 		try {
-			stepMetadata = collectStepMetadata(pipeline)
+			stepMetadata = collectStepMetadata(task)
 		} catch (err) {
 			console.warn(`Could not collect step metadata for run ${taskRunId}:`, err)
 		}
@@ -124,14 +124,14 @@ export async function pumpRun(
 			error,
 		})
 	}
-	emitPipelineActivity(activityRunId, pipeline, "pipeline.started", { mode: runMode })
+	emitTaskActivity(activityRunId, task, "task.started", { mode: runMode })
 	updateTaskRun({ status: "running", startedAt: Date.now() })
-	appendTaskRunEvent("run_start", { pipelineId: pipeline.id, mode: runMode })
+	appendTaskRunEvent("run_start", { taskId: task.id, mode: runMode })
 	try {
-		for await (const event of executePipeline(pipeline, settings, entry.abort.signal, logger, initialOutputs, runMode)) {
+		for await (const event of executeTask(task, settings, entry.abort.signal, logger, initialOutputs, runMode)) {
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToRun(id, event)
-			emitPipelineExecutionActivity(activityRunId, pipeline, event)
+			emitTaskExecutionActivity(activityRunId, task, event)
 			if (historyId) appendRunEvent(historyId, event.type, event)
 			appendTaskRunEvent(event.type, event, "id" in event && typeof event.id === "string" ? event.id : null)
 			if (event.type === "node:start") {
@@ -156,22 +156,22 @@ export async function pumpRun(
 		}
 		status = entry.abort.signal.aborted ? "cancelled" : firstNodeError ? "error" : "done"
 		finishRun(id, status)
-		if (historyId) finishRunRecord(historyId, status, pipeline.name, firstNodeError)
+		if (historyId) finishRunRecord(historyId, status, task.name, firstNodeError)
 		finishTaskRun(status === "done" ? "succeeded" : status === "cancelled" ? "cancelled" : "failed", firstNodeError)
 		appendTaskRunEvent("run_end", { status, error: firstNodeError })
-		emitPipelineActivity(activityRunId, pipeline, "pipeline.finished", { status })
+		emitTaskActivity(activityRunId, task, "task.finished", { status })
 	} catch (err: any) {
 		status = "error"
 		const ev = { type: "error" as const, error: err.message }
 		safeWrite(`data: ${JSON.stringify(ev)}\n\n`)
 		emitToRun(id, ev)
-		emitPipelineExecutionActivity(activityRunId, pipeline, ev)
+		emitTaskExecutionActivity(activityRunId, task, ev)
 		if (historyId) appendRunEvent(historyId, "error", ev)
 		finishRun(id, "error")
-		if (historyId) finishRunRecord(historyId, "error", pipeline.name, err.message)
+		if (historyId) finishRunRecord(historyId, "error", task.name, err.message)
 		finishTaskRun("failed", err.message)
 		appendTaskRunEvent("run_error", ev)
-		emitPipelineActivity(activityRunId, pipeline, "pipeline.failed", { error: err.message })
+		emitTaskActivity(activityRunId, task, "task.failed", { error: err.message })
 	} finally {
 		await logger.finish(status)
 		try { onFinished?.() } catch (err) {

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const getPipelineMock = vi.hoisted(() => vi.fn())
+const getTaskMock = vi.hoisted(() => vi.fn())
 const startRunLogMock = vi.hoisted(() => vi.fn())
 const pumpRunMock = vi.hoisted(() => vi.fn())
 const createTaskRunMock = vi.hoisted(() => vi.fn())
 
-vi.mock('./task-pipelines', () => ({ getPipeline: getPipelineMock }))
+vi.mock('./tasks', () => ({ getTask: getTaskMock }))
 vi.mock('./run-log', () => ({ startRunLog: startRunLogMock }))
 vi.mock('./run-pump', () => ({ pumpRun: pumpRunMock }))
 vi.mock('./app-db', () => ({ getAppHandle: () => ({ createTaskRun: createTaskRunMock }) }))
@@ -22,7 +22,7 @@ const settings = {
 }
 
 beforeEach(() => {
-	getPipelineMock.mockReset()
+	getTaskMock.mockReset()
 	startRunLogMock.mockReset()
 	pumpRunMock.mockReset()
 	createTaskRunMock.mockReset()
@@ -38,13 +38,13 @@ beforeEach(() => {
 })
 
 describe('fireHook', () => {
-	it('runs the hook pipeline through the durable run pump with run_id injected', async () => {
-		const hookPipeline = { id: 'h', name: 'H', schedule: null, enabled: true, steps: [] }
-		getPipelineMock.mockReturnValue(hookPipeline)
+	it('runs the hook task through the durable run pump with run_id injected', async () => {
+		const hookTask = { id: 'h', name: 'H', schedule: null, enabled: true, steps: [] }
+		getTaskMock.mockReturnValue(hookTask)
 
 		await fireHook('h', 'parent-run-id', settings)
 
-		expect(getPipelineMock).toHaveBeenCalledWith('h')
+		expect(getTaskMock).toHaveBeenCalledWith('h')
 		expect(createTaskRunMock).toHaveBeenCalledWith(expect.objectContaining({
 			id: 'hook-run',
 			taskId: 'h',
@@ -54,7 +54,7 @@ describe('fireHook', () => {
 		}))
 		expect(pumpRunMock).toHaveBeenCalledWith(
 			'hook:h:parent-run-id',
-			hookPipeline,
+			hookTask,
 			settings,
 			expect.objectContaining({ abort: expect.any(AbortController) }),
 			expect.objectContaining({ runId: 'hook-run' }),
@@ -67,14 +67,14 @@ describe('fireHook', () => {
 	})
 
 	it('does not throw when the hook pump fails', async () => {
-		getPipelineMock.mockReturnValue({ id: 'h', name: 'H', schedule: null, enabled: true, steps: [] })
+		getTaskMock.mockReturnValue({ id: 'h', name: 'H', schedule: null, enabled: true, steps: [] })
 		pumpRunMock.mockRejectedValue(new Error('boom'))
 
 		await expect(fireHook('h', 'p', settings)).resolves.toBeUndefined()
 	})
 
-	it('returns silently when the hook pipeline is missing', async () => {
-		getPipelineMock.mockReturnValue(null)
+	it('returns silently when the hook task is missing', async () => {
+		getTaskMock.mockReturnValue(null)
 
 		await fireHook('missing', 'p', settings)
 

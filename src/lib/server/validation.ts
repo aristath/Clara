@@ -49,7 +49,7 @@ export function validateSettings(input: unknown): Settings {
 		mcpServers,
 	}
 	if (isRecord(input.postRunHook)) {
-		result.postRunHook = { pipelineId: asString(input.postRunHook.pipelineId, "postRunHook.pipelineId") }
+		result.postRunHook = { taskId: asString(input.postRunHook.taskId, "postRunHook.taskId") }
 	}
 	if (isRecord(input.memoryContext)) {
 		const memoryContext: Settings["memoryContext"] = {}

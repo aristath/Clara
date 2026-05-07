@@ -30,21 +30,21 @@ afterEach(async () => {
 describe("scratchpad files", () => {
 	it("keeps paths inside the scratchpad root", async () => {
 		const root = await tempRoot()
-		expect(resolveScratchpadPath("pipelines/demo/latest.json", root)).toBe(join(root, "pipelines/demo/latest.json"))
+		expect(resolveScratchpadPath("tasks/demo/latest.json", root)).toBe(join(root, "tasks/demo/latest.json"))
 		expect(() => resolveScratchpadPath("../escape", root)).toThrow(/may not contain/)
 		expect(() => resolveScratchpadPath("/tmp/escape", root)).toThrow(/must be relative/)
 	})
 
 	it("writes files atomically and supports append reads", async () => {
 		const root = await tempRoot()
-		await writeScratchpadFile("pipelines/demo/artifacts.md", "one\n", { root })
-		await writeScratchpadFile("pipelines/demo/artifacts.md", "two\n", { root, mode: "append" })
+		await writeScratchpadFile("tasks/demo/artifacts.md", "one\n", { root })
+		await writeScratchpadFile("tasks/demo/artifacts.md", "two\n", { root, mode: "append" })
 
-		const result = await readScratchpadFile("pipelines/demo/artifacts.md", { root })
+		const result = await readScratchpadFile("tasks/demo/artifacts.md", { root })
 		expect(result.content).toBe("one\ntwo\n")
 
-		const entries = await listScratchpad("pipelines", { root, recursive: true })
-		expect(entries.map((entry) => entry.path)).toContain("pipelines/demo/artifacts.md")
+		const entries = await listScratchpad("tasks", { root, recursive: true })
+		expect(entries.map((entry) => entry.path)).toContain("tasks/demo/artifacts.md")
 	})
 
 	it("limits file reads without returning the whole file", async () => {
@@ -60,9 +60,9 @@ describe("scratchpad files", () => {
 
 	it("reads and writes JSON snapshots", async () => {
 		const root = await tempRoot()
-		await writeScratchpadJson("pipelines/demo/latest.json", { active: 2 }, { root })
+		await writeScratchpadJson("tasks/demo/latest.json", { active: 2 }, { root })
 
-		await expect(readScratchpadJson("pipelines/demo/latest.json", { root })).resolves.toEqual({ active: 2 })
+		await expect(readScratchpadJson("tasks/demo/latest.json", { root })).resolves.toEqual({ active: 2 })
 		await expect(readScratchpadJson("missing.json", { root })).resolves.toBeNull()
 	})
 })
@@ -70,18 +70,18 @@ describe("scratchpad files", () => {
 describe("scratchpad queues", () => {
 	it("pushes items with optional dedupe", async () => {
 		const root = await tempRoot()
-		const first = await pushScratchpadQueue("pipelines/demo/articles.jsonl", [
+		const first = await pushScratchpadQueue("tasks/demo/articles.jsonl", [
 			{ url: "https://a.test", title: "A" },
 			{ url: "https://b.test", title: "B" },
 		], { root, dedupeKey: "url" })
-		const second = await pushScratchpadQueue("pipelines/demo/articles.jsonl", [
+		const second = await pushScratchpadQueue("tasks/demo/articles.jsonl", [
 			{ url: "https://a.test", title: "A again" },
 			{ url: "https://c.test", title: "C" },
 		], { root, dedupeKey: "url" })
 
 		expect(first.added).toBe(2)
 		expect(second).toMatchObject({ added: 1, skipped: 1, total: 3 })
-		const raw = await readFile(join(root, "pipelines/demo/articles.jsonl"), "utf-8")
+		const raw = await readFile(join(root, "tasks/demo/articles.jsonl"), "utf-8")
 		expect(raw.trim().split("\n")).toHaveLength(3)
 	})
 

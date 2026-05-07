@@ -10,7 +10,7 @@ const APP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const DEFAULT_TIMEOUT_SECONDS = 30
 const DEFAULT_RAW_HTML_CAP_BYTES = 2_000_000
 const DEFAULT_MAX_MARKDOWN_CHARS = 40_000
-export const DEFAULT_ARTIFACT_ROOT = "scratchpad/pipelines/securities-fetch-article-content"
+export const DEFAULT_ARTIFACT_ROOT = "scratchpad/tasks/securities-fetch-article-content"
 
 /**
  * @typedef {object} FetchAttempt

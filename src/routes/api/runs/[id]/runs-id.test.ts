@@ -56,7 +56,7 @@ describe('/api/runs/[id]', () => {
 		await expect(response.json()).resolves.toMatchObject({
 			run: {
 				id: 'task-run',
-				kind: 'pipeline',
+				kind: 'task',
 				refId: 'daily-research',
 				status: 'running',
 				summary: 'Current step: fetch',

@@ -7,15 +7,15 @@ async function loadRoute() {
 		ensureSchedulerStarted: vi.fn(async () => {}),
 		wakeScheduler: vi.fn(),
 	}))
-	vi.doMock('$lib/server/task-pipelines', () => ({
-		getPipeline: vi.fn(() => ({
+	vi.doMock('$lib/server/tasks', () => ({
+		getTask: vi.fn(() => ({
 			id: 'daily-research',
 			name: 'Daily Research',
 			enabled: true,
 			schedule: null,
 			steps: [],
 		})),
-		lintPipeline: vi.fn(() => ({ ok: true, errors: [], warnings: [] })),
+		lintTask: vi.fn(() => ({ ok: true, errors: [], warnings: [] })),
 	}))
 	vi.doMock('$lib/server/settings', () => ({
 		loadSettings: vi.fn(async () => ({ defaultModel: 'test-model' })),
@@ -39,7 +39,7 @@ async function loadRoute() {
 	vi.doMock('$lib/server/app-db', () => ({
 		getAppHandle: () => ({ createTaskRun }),
 	}))
-	const guard = await import('$lib/server/pipeline-run-guard')
+	const guard = await import('$lib/server/task-run-guard')
 	const route = await import('./+server')
 	return { route, guard, createTaskRun }
 }
@@ -47,7 +47,7 @@ async function loadRoute() {
 afterEach(() => {
 	vi.resetModules()
 	vi.doUnmock('$lib/server/scheduler')
-	vi.doUnmock('$lib/server/task-pipelines')
+	vi.doUnmock('$lib/server/tasks')
 	vi.doUnmock('$lib/server/settings')
 	vi.doUnmock('$lib/server/run-history')
 	vi.doUnmock('$lib/server/run-log')
@@ -55,14 +55,14 @@ afterEach(() => {
 	vi.doUnmock('$lib/server/app-db')
 })
 
-describe('/api/pipelines/[id]/run', () => {
+describe('/api/tasks/[id]/run', () => {
 	it('creates an app-level durable task run for a manual run', async () => {
 		const { route, createTaskRun } = await loadRoute()
 
 		const response = await route.POST({
 			params: { id: 'daily-research' },
 			locals: { userId: 'ari' },
-			request: new Request('http://test/api/pipelines/daily-research/run', {
+			request: new Request('http://test/api/tasks/daily-research/run', {
 				method: 'POST',
 				body: JSON.stringify({ inputs: { symbol: 'AIR.EU' } }),
 				headers: { 'content-type': 'application/json' },
@@ -81,9 +81,9 @@ describe('/api/pipelines/[id]/run', () => {
 		}))
 	})
 
-	it('rejects a manual run when the same pipeline is already active', async () => {
+	it('rejects a manual run when the same task is already active', async () => {
 		const { route, guard } = await loadRoute()
-		const release = guard.acquirePipelineRun('daily-research', {
+		const release = guard.acquireTaskRun('daily-research', {
 			source: 'scheduled',
 			runId: 'scheduled-work',
 			title: 'Daily Research',
@@ -92,7 +92,7 @@ describe('/api/pipelines/[id]/run', () => {
 		try {
 			await expect(route.POST({
 				params: { id: 'daily-research' },
-				request: new Request('http://test/api/pipelines/daily-research/run', {
+				request: new Request('http://test/api/tasks/daily-research/run', {
 					method: 'POST',
 					body: '{}',
 					headers: { 'content-type': 'application/json' },

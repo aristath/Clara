@@ -2,7 +2,7 @@
 name: "Post-Run Retrospective"
 enabled: false
 schedule: null
-description: "Analyze pipeline step logs and create a skill only when repeated behavior justifies it."
+description: "Analyze task step logs and create a skill only when repeated behavior justifies it."
 ---
 
 --- step
@@ -12,7 +12,7 @@ type: "prompt"
 timeout: 0
 ---
 
-Analyze the log for step "{{step_label.output}}" (id: {{step_id.output}}, path: {{step_path.output}}) from pipeline run {{run_id.output}}.
+Analyze the log for step "{{step_label.output}}" (id: {{step_id.output}}, path: {{step_path.output}}) from task run {{run_id.output}}.
 
 The step's log files are in: {{step_log_path.output}}/
 
@@ -62,7 +62,7 @@ type: "magi"
 timeout: 0
 ---
 
-A pipeline step has been analyzed and the following skill brief was written:
+A task step has been analyzed and the following skill brief was written:
 
 {{assess.output}}
 

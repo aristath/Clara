@@ -117,15 +117,15 @@ class RendererTest(unittest.TestCase):
         renderer.set_status("error")
         self.assertEqual(renderer.status_pixel(0.0, set()), ((0, 7), COLORS["error"]))
 
-    def test_pipeline_activity_updates_status_and_tokens(self):
+    def test_task_activity_updates_status_and_tokens(self):
         renderer = Renderer(SimDriver(width=8, height=8))
-        renderer.handle({"event": {"type": "pipeline.started"}})
+        renderer.handle({"event": {"type": "task.started"}})
         self.assertEqual(renderer.status, "prefill")
 
-        renderer.handle({"event": {"type": "pipeline.step.token"}})
-        self.assertTrue(any(lease.color == COLORS["pipeline"] for lease in renderer.allocator.leases.values()))
+        renderer.handle({"event": {"type": "task.step.token"}})
+        self.assertTrue(any(lease.color == COLORS["task"] for lease in renderer.allocator.leases.values()))
 
-        renderer.handle({"event": {"type": "pipeline.finished"}})
+        renderer.handle({"event": {"type": "task.finished"}})
         self.assertEqual(renderer.status, "success")
 
     def test_breath_effect_fades_in_and_out(self):

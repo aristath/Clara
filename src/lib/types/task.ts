@@ -5,60 +5,60 @@ export type StepConfig =
 	| { prompt: string; outputType?: StepOutputType }
 	| { command: string; cwd?: string }
 
-export interface PipelineSchedulePolicy {
+export interface TaskSchedulePolicy {
 	staleAfterSeconds?: number
 	runWhen?: "idle" | "immediate"
 	priority?: number
 }
 
-export interface PipelineStepBase {
+export interface TaskStepBase {
 	id: string
 	label?: string
 	dependsOn?: string[]
 	timeout?: number
 }
 
-export interface PipelineInlineStep extends PipelineStepBase {
+export interface TaskInlineStep extends TaskStepBase {
 	type: "prompt" | "magi" | "shell"
 	config: StepConfig
 }
 
-export interface PipelineConditionStep extends PipelineStepBase {
+export interface TaskConditionStep extends TaskStepBase {
 	type: "condition"
 	question: string
-	yes: PipelineStep[]
-	no: PipelineStep[]
+	yes: TaskStep[]
+	no: TaskStep[]
 }
 
-export interface PipelineLoopStep extends PipelineStepBase {
+export interface TaskLoopStep extends TaskStepBase {
 	type: "loop"
 	stepId: string
 	parseAs: "lines" | "json-array"
 	concurrency?: number
-	body: PipelineStep[]
+	body: TaskStep[]
 }
 
-export interface PipelineUntilStep extends PipelineStepBase {
+export interface TaskUntilStep extends TaskStepBase {
 	type: "until"
 	condition: string
 	maxIterations: number
-	body: PipelineStep[]
+	body: TaskStep[]
 }
 
-export type PipelineStep =
-	| PipelineInlineStep
-	| PipelineConditionStep
-	| PipelineLoopStep
-	| PipelineUntilStep
+export type TaskStep =
+	| TaskInlineStep
+	| TaskConditionStep
+	| TaskLoopStep
+	| TaskUntilStep
 
-export interface PipelineDefinition {
+export interface TaskDefinition {
 	id: string
 	name: string
 	description?: string
 	enabled: boolean
 	schedule: string | null
-	schedulePolicy?: PipelineSchedulePolicy
-	steps: PipelineStep[]
+	schedulePolicy?: TaskSchedulePolicy
+	steps: TaskStep[]
 }
 
 export interface DefinitionLintResult {

@@ -145,9 +145,9 @@ You are a research assistant...
 <summarizer content>
 ```
 
-## Skills in Pipelines
+## Skills in Tasks
 
-Skills are not automatically available in every pipeline task. They must be included in the `ToolContext` to make `use_skill` available. Chat always loads skills; pipeline tasks only get the context tools their executor provides.
+Skills are not automatically available in every task task. They must be included in the `ToolContext` to make `use_skill` available. Chat always loads skills; task tasks only get the context tools their executor provides.
 
 ## Overlay Support
 

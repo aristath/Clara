@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 const checkLLMHealthMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
-const listPipelinesMock = vi.hoisted(() => vi.fn())
+const listTasksMock = vi.hoisted(() => vi.fn())
 const getOrCreatePoolMock = vi.hoisted(() => vi.fn())
 const getSessionsHandleMock = vi.hoisted(() => vi.fn())
 const execFileMock = vi.hoisted(() => vi.fn())
@@ -19,8 +19,8 @@ vi.mock('$lib/server/settings', () => ({
 	loadSettings: loadSettingsMock,
 }))
 
-vi.mock('$lib/server/task-pipelines', () => ({
-	listPipelines: listPipelinesMock,
+vi.mock('$lib/server/tasks', () => ({
+	listTasks: listTasksMock,
 }))
 
 vi.mock('$lib/server/mcp-pool', () => ({
@@ -41,13 +41,13 @@ const { GET } = await import('./+server')
 beforeEach(() => {
 	checkLLMHealthMock.mockReset()
 	loadSettingsMock.mockReset()
-	listPipelinesMock.mockReset()
+	listTasksMock.mockReset()
 	getOrCreatePoolMock.mockReset()
 	getSessionsHandleMock.mockReset()
 	execFileMock.mockReset()
 
 	checkLLMHealthMock.mockResolvedValue({ ok: true, models: ['m'] })
-	listPipelinesMock.mockResolvedValue([])
+	listTasksMock.mockResolvedValue([])
 	getOrCreatePoolMock.mockResolvedValue([{ name: 'openmemory', tools: [] }])
 	getSessionsHandleMock.mockReturnValue({
 		db: {

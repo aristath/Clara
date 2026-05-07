@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { PipelineDefinition } from "$lib/types/task-pipeline"
+import type { TaskDefinition } from "$lib/types/task"
 import type { Settings } from "./settings"
 import { pumpRun } from "./run-pump"
 
-const executePipelineMock = vi.hoisted(() => vi.fn())
-const pipelineToExecutionTargetMock = vi.hoisted(() => vi.fn())
+const executeTaskMock = vi.hoisted(() => vi.fn())
+const taskToExecutionTargetMock = vi.hoisted(() => vi.fn())
 const appMock = vi.hoisted(() => ({
 	getTaskRun: vi.fn(),
 	updateTaskRun: vi.fn(),
@@ -12,9 +12,9 @@ const appMock = vi.hoisted(() => ({
 	upsertTaskRunStep: vi.fn(),
 }))
 
-vi.mock("./pipeline-executor", () => ({
-	executePipeline: executePipelineMock,
-	pipelineToExecutionTarget: pipelineToExecutionTargetMock,
+vi.mock("./task-executor", () => ({
+	executeTask: executeTaskMock,
+	taskToExecutionTarget: taskToExecutionTargetMock,
 }))
 
 vi.mock("./run-history", () => ({
@@ -22,16 +22,16 @@ vi.mock("./run-history", () => ({
 	finishRunRecord: vi.fn(),
 }))
 
-vi.mock("./pipeline-activity", () => ({
-	emitPipelineActivity: vi.fn(),
-	emitPipelineExecutionActivity: vi.fn(),
+vi.mock("./task-activity", () => ({
+	emitTaskActivity: vi.fn(),
+	emitTaskExecutionActivity: vi.fn(),
 }))
 
 vi.mock("./app-db", () => ({
 	getAppHandle: () => appMock,
 }))
 
-const pipeline: PipelineDefinition = {
+const task: TaskDefinition = {
 	id: "daily-research",
 	name: "Daily Research",
 	enabled: true,
@@ -60,9 +60,9 @@ function logger() {
 }
 
 afterEach(() => {
-	executePipelineMock.mockReset()
-	pipelineToExecutionTargetMock.mockReset()
-	pipelineToExecutionTargetMock.mockReturnValue({ id: pipeline.id, name: pipeline.name, steps: [] })
+	executeTaskMock.mockReset()
+	taskToExecutionTargetMock.mockReset()
+	taskToExecutionTargetMock.mockReturnValue({ id: task.id, name: task.name, steps: [] })
 	appMock.getTaskRun.mockReset()
 	appMock.updateTaskRun.mockReset()
 	appMock.appendTaskRunEvent.mockReset()
@@ -72,14 +72,14 @@ afterEach(() => {
 describe("pumpRun durable task run persistence", () => {
 	it("updates app-level task run lifecycle and events when a task run exists", async () => {
 		appMock.getTaskRun.mockReturnValue({ id: "history-1" })
-		executePipelineMock.mockImplementation(async function* () {
+		executeTaskMock.mockImplementation(async function* () {
 			yield { type: "node:start", id: "fetch", label: "Fetch" }
 			yield { type: "node:complete", id: "fetch", label: "Fetch", output: "ok" }
 		})
 
 		const status = await pumpRun(
-			"pipeline:daily-research",
-			pipeline,
+			"task:daily-research",
+			task,
 			settings,
 			{ abort: new AbortController() },
 			logger(),
@@ -103,7 +103,7 @@ describe("pumpRun durable task run persistence", () => {
 			error: null,
 		}))
 		expect(appMock.appendTaskRunEvent).toHaveBeenCalledWith("history-1", "run_start", expect.objectContaining({
-			pipelineId: "daily-research",
+			taskId: "daily-research",
 		}), null)
 		expect(appMock.appendTaskRunEvent).toHaveBeenCalledWith("history-1", "node:start", expect.objectContaining({
 			id: "fetch",
@@ -114,24 +114,24 @@ describe("pumpRun durable task run persistence", () => {
 	})
 
 	it("persists durable step lifecycle state from execution events", async () => {
-		const pipelineWithStep: PipelineDefinition = {
-			...pipeline,
+		const taskWithStep: TaskDefinition = {
+			...task,
 			steps: [{ id: "fetch", type: "shell", label: "Fetch", config: { command: "echo ok" }, timeout: 60 }],
 		}
 		appMock.getTaskRun.mockReturnValue({ id: "run-1" })
-		pipelineToExecutionTargetMock.mockReturnValue({
+		taskToExecutionTargetMock.mockReturnValue({
 			id: "daily-research",
 			name: "Daily Research",
 			steps: [{ id: "fetch", type: "shell", label: "Fetch", timeout: 60, config: { command: "echo ok" } }],
 		})
-		executePipelineMock.mockImplementation(async function* () {
+		executeTaskMock.mockImplementation(async function* () {
 			yield { type: "node:start", id: "fetch", label: "Fetch" }
 			yield { type: "node:complete", id: "fetch", label: "Fetch", output: "ok" }
 		})
 
 		await pumpRun(
-			"pipeline:daily-research",
-			pipelineWithStep,
+			"task:daily-research",
+			taskWithStep,
 			settings,
 			{ abort: new AbortController() },
 			logger(),
@@ -164,20 +164,20 @@ describe("pumpRun durable task run persistence", () => {
 
 	it("records LLM idle waits and step failures in durable step state", async () => {
 		appMock.getTaskRun.mockReturnValue({ id: "run-1" })
-		pipelineToExecutionTargetMock.mockReturnValue({
+		taskToExecutionTargetMock.mockReturnValue({
 			id: "daily-research",
 			name: "Daily Research",
 			steps: [{ id: "read", type: "prompt", label: "Read", config: { prompt: "Read" } }],
 		})
-		executePipelineMock.mockImplementation(async function* () {
+		executeTaskMock.mockImplementation(async function* () {
 			yield { type: "node:start", id: "read", label: "Read" }
 			yield { type: "node:waiting", id: "read", label: "Read", reason: "agent_idle" }
 			yield { type: "node:error", id: "read", label: "Read", error: "timed out" }
 		})
 
 		const status = await pumpRun(
-			"pipeline:daily-research",
-			pipeline,
+			"task:daily-research",
+			task,
 			settings,
 			{ abort: new AbortController() },
 			logger(),
@@ -211,13 +211,13 @@ describe("pumpRun durable task run persistence", () => {
 
 	it("does not require durable task run state for legacy callers", async () => {
 		appMock.getTaskRun.mockReturnValue(null)
-		executePipelineMock.mockImplementation(async function* () {
+		executeTaskMock.mockImplementation(async function* () {
 			yield { type: "node:start", id: "fetch", label: "Fetch" }
 		})
 
 		await expect(pumpRun(
-			"pipeline:daily-research",
-			pipeline,
+			"task:daily-research",
+			task,
 			settings,
 			{ abort: new AbortController() },
 			logger(),

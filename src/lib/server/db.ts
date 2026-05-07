@@ -9,9 +9,39 @@ interface SessionsHandle {
 	stmts: SessionStmts
 }
 
+function migrateRunRecordKinds(db: DatabaseType): void {
+	const row = db.prepare(`
+		SELECT sql FROM sqlite_master
+		WHERE type = 'table' AND name = 'run_records'
+	`).get() as { sql: string } | undefined
+	if (!row?.sql || !row.sql.includes("'pipeline'")) return
+
+	db.exec(`
+	  CREATE TABLE run_records_new (
+	    id         TEXT PRIMARY KEY,
+	    kind       TEXT NOT NULL CHECK(kind IN ('chat', 'task')),
+	    title      TEXT NOT NULL,
+	    ref_id     TEXT,
+	    status     TEXT NOT NULL CHECK(status IN ('running', 'done', 'error', 'cancelled', 'interrupted')),
+	    summary    TEXT,
+	    error      TEXT,
+	    created_at INTEGER NOT NULL,
+	    updated_at INTEGER NOT NULL
+	  );
+	  INSERT INTO run_records_new (id, kind, title, ref_id, status, summary, error, created_at, updated_at)
+	  SELECT id,
+	         CASE WHEN kind = 'pipeline' THEN 'task' ELSE kind END,
+	         title, ref_id, status, summary, error, created_at, updated_at
+	  FROM run_records
+	  WHERE kind IN ('chat', 'pipeline', 'task');
+	  DROP TABLE run_records;
+	  ALTER TABLE run_records_new RENAME TO run_records;
+	`)
+}
+
 function buildHandle(db: DatabaseType) {
 	db.pragma('journal_mode = WAL')
-	db.pragma('foreign_keys = ON')
+	db.pragma('foreign_keys = OFF')
 
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS sessions (
@@ -81,7 +111,7 @@ function buildHandle(db: DatabaseType) {
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS run_records (
 	    id         TEXT PRIMARY KEY,
-	    kind       TEXT NOT NULL CHECK(kind IN ('chat', 'pipeline')),
+	    kind       TEXT NOT NULL CHECK(kind IN ('chat', 'task')),
 	    title      TEXT NOT NULL,
 	    ref_id     TEXT,
 	    status     TEXT NOT NULL CHECK(status IN ('running', 'done', 'error', 'cancelled', 'interrupted')),
@@ -91,6 +121,7 @@ function buildHandle(db: DatabaseType) {
 	    updated_at INTEGER NOT NULL
 	  )
 	`)
+	migrateRunRecordKinds(db)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_run_records_updated ON run_records(updated_at DESC)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS run_events (
@@ -102,6 +133,7 @@ function buildHandle(db: DatabaseType) {
 	  )
 	`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_run_events_run_created ON run_events(run_id, created_at, id)`)
+	db.pragma('foreign_keys = ON')
 
 	return {
 		insertSession: db.prepare(

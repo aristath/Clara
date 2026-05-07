@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { onMount, tick } from "svelte"
-	import type { PipelineDefinition } from "$lib/types/task-pipeline"
+	import type { TaskDefinition } from "$lib/types/task"
 	import type { ExecutionEvent } from "$lib/server/executor"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import { magiStore } from "$lib/store/magi"
 
-	type PipelinePayload = PipelineDefinition & { markdown: string }
+	type TaskPayload = TaskDefinition & { markdown: string }
 
-	let pipelines = $state<PipelineDefinition[]>([])
+	let tasks = $state<TaskDefinition[]>([])
 	let selectedId = $state<string | null>(null)
-	let draft = $state<PipelineDefinition | null>(null)
+	let draft = $state<TaskDefinition | null>(null)
 	let draftMarkdown = $state("")
 	let savedMarkdown = $state("")
 	let loading = $state(false)
-	let loadingPipeline = $state(false)
+	let loadingTask = $state(false)
 	let saving = $state(false)
 	let creating = $state(false)
 	let errorText = $state("")
@@ -27,7 +27,7 @@
 	let liveEl = $state<HTMLElement | null>(null)
 	let reconnectAbort: AbortController | null = null
 	let runStreamSeq = 0
-	const RUN_MODE_KEY = "assistant.pipelineRunMode"
+	const RUN_MODE_KEY = "assistant.taskRunMode"
 	let runMode = $state<RunMode>(
 		typeof localStorage !== "undefined"
 			? normalizeRunMode(localStorage.getItem(RUN_MODE_KEY))
@@ -78,11 +78,11 @@
 		loading = true
 		errorText = ""
 		try {
-			const pipelineRes = await fetch("/api/pipelines")
-			if (!pipelineRes.ok) throw new Error(await readError(pipelineRes))
-			pipelines = await pipelineRes.json()
-			if (selectedId && !pipelines.some((pipeline) => pipeline.id === selectedId)) selectedId = null
-			if (!selectedId && pipelines[0]) void selectPipeline(pipelines[0].id)
+			const taskRes = await fetch("/api/tasks")
+			if (!taskRes.ok) throw new Error(await readError(taskRes))
+			tasks = await taskRes.json()
+			if (selectedId && !tasks.some((task) => task.id === selectedId)) selectedId = null
+			if (!selectedId && tasks[0]) void selectTask(tasks[0].id)
 		} catch (err: unknown) {
 			errorText = err instanceof Error ? err.message : String(err)
 		} finally {
@@ -90,20 +90,20 @@
 		}
 	}
 
-	async function selectPipeline(id: string) {
-		const pipeline = pipelines.find((item) => item.id === id)
-		if (!pipeline) return
+	async function selectTask(id: string) {
+		const task = tasks.find((item) => item.id === id)
+		if (!task) return
 		selectedId = id
-		draft = pipeline
+		draft = task
 		draftMarkdown = ""
 		savedMarkdown = ""
 		errorText = ""
 		resetRunState()
-		loadingPipeline = true
+		loadingTask = true
 		try {
-			const res = await fetch(`/api/pipelines/${encodeURIComponent(id)}`)
+			const res = await fetch(`/api/tasks/${encodeURIComponent(id)}`)
 				if (!res.ok) throw new Error(await readError(res))
-				const payload: PipelinePayload = await res.json()
+				const payload: TaskPayload = await res.json()
 				if (selectedId !== id || draftMarkdown || savedMarkdown) return
 				draft = payload
 				draftMarkdown = payload.markdown
@@ -112,28 +112,28 @@
 		} catch (err: unknown) {
 			errorText = err instanceof Error ? err.message : String(err)
 		} finally {
-			if (selectedId === id) loadingPipeline = false
+			if (selectedId === id) loadingTask = false
 		}
 	}
 
-	async function createPipeline() {
+	async function createTask() {
 		creating = true
 		errorText = ""
 		try {
-			const res = await fetch("/api/pipelines", {
+			const res = await fetch("/api/tasks", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ name: "New Pipeline" }),
+				body: JSON.stringify({ name: "New Task" }),
 			})
 			if (!res.ok) throw new Error(await readError(res))
-			const pipeline: PipelinePayload = await res.json()
-			pipelines = [...pipelines, pipeline].sort((a, b) => a.name.localeCompare(b.name))
+			const task: TaskPayload = await res.json()
+			tasks = [...tasks, task].sort((a, b) => a.name.localeCompare(b.name))
 			resetRunState()
-			draft = pipeline
-			draftMarkdown = pipeline.markdown
-			savedMarkdown = pipeline.markdown
-			selectedId = pipeline.id
-			loadingPipeline = false
+			draft = task
+			draftMarkdown = task.markdown
+			savedMarkdown = task.markdown
+			selectedId = task.id
+			loadingTask = false
 		} catch (err: unknown) {
 			errorText = err instanceof Error ? err.message : String(err)
 		} finally {
@@ -141,20 +141,20 @@
 		}
 	}
 
-	async function savePipeline() {
+	async function saveTask() {
 		if (!draft) return
 		saving = true
 		errorText = ""
 		lintText = ""
 		try {
-			const res = await fetch(`/api/pipelines/${encodeURIComponent(draft.id)}`, {
+			const res = await fetch(`/api/tasks/${encodeURIComponent(draft.id)}`, {
 				method: "PUT",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ markdown: draftMarkdown }),
 			})
 			if (!res.ok) throw new Error(await readError(res))
-			const saved: PipelinePayload = await res.json()
-			pipelines = pipelines.map((pipeline) => pipeline.id === saved.id ? saved : pipeline).sort((a, b) => a.name.localeCompare(b.name))
+			const saved: TaskPayload = await res.json()
+			tasks = tasks.map((task) => task.id === saved.id ? saved : task).sort((a, b) => a.name.localeCompare(b.name))
 			draft = saved
 			draftMarkdown = saved.markdown
 			savedMarkdown = saved.markdown
@@ -166,20 +166,20 @@
 		}
 	}
 
-	async function deletePipeline() {
+	async function deleteTask() {
 		if (!draft) return
-		if (!confirm(`Delete pipeline "${draft.name}"?`)) return
+		if (!confirm(`Delete task "${draft.name}"?`)) return
 		saving = true
 		errorText = ""
 		try {
-			const res = await fetch(`/api/pipelines/${encodeURIComponent(draft.id)}`, { method: "DELETE" })
+			const res = await fetch(`/api/tasks/${encodeURIComponent(draft.id)}`, { method: "DELETE" })
 			if (!res.ok) throw new Error(await readError(res))
-			pipelines = pipelines.filter((pipeline) => pipeline.id !== draft?.id)
+			tasks = tasks.filter((task) => task.id !== draft?.id)
 			selectedId = null
 			draft = null
 			draftMarkdown = ""
 			savedMarkdown = ""
-			if (pipelines[0]) void selectPipeline(pipelines[0].id)
+			if (tasks[0]) void selectTask(tasks[0].id)
 		} catch (err: unknown) {
 			errorText = err instanceof Error ? err.message : String(err)
 		} finally {
@@ -187,7 +187,7 @@
 		}
 	}
 
-	async function validatePipeline() {
+	async function validateTask() {
 		if (!draft) return
 		errorText = ""
 		lintText = ""
@@ -196,7 +196,7 @@
 			return
 		}
 		try {
-			const res = await fetch(`/api/pipelines/${encodeURIComponent(draft.id)}/validate`)
+			const res = await fetch(`/api/tasks/${encodeURIComponent(draft.id)}/validate`)
 			if (!res.ok) throw new Error(await readError(res))
 			const result = await res.json() as { ok: boolean; errors: string[]; warnings: string[] }
 			lintText = result.ok
@@ -207,14 +207,14 @@
 		}
 	}
 
-	async function stopPipeline() {
+	async function stopTask() {
 		if (!draft) return
-		await fetch(`/api/pipelines/${encodeURIComponent(draft.id)}/run`, { method: "DELETE" })
+		await fetch(`/api/tasks/${encodeURIComponent(draft.id)}/run`, { method: "DELETE" })
 		appendRunLog("-- cancelled --")
 		runStatus = "done"
 	}
 
-	async function runPipeline() {
+	async function runTask() {
 		if (!draft) return
 		if (dirty) {
 			errorText = "Save before running."
@@ -228,7 +228,7 @@
 		reconnectAbort = null
 		runStreamSeq++
 		try {
-			const res = await fetch(`/api/pipelines/${encodeURIComponent(draft.id)}/run`, {
+			const res = await fetch(`/api/tasks/${encodeURIComponent(draft.id)}/run`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ mode: runMode }),
@@ -248,7 +248,7 @@
 		const controller = new AbortController()
 		reconnectAbort = controller
 		try {
-			const res = await fetch(`/api/pipelines/${encodeURIComponent(id)}/run`, { signal: controller.signal })
+			const res = await fetch(`/api/tasks/${encodeURIComponent(id)}/run`, { signal: controller.signal })
 			if (seq !== runStreamSeq || selectedId !== id) return
 			if (res.status === 204) return
 			if (!res.ok) throw new Error(await readError(res))
@@ -345,12 +345,12 @@
 <section class="definitions-panel">
 	<div class="definitions-head">
 		<div>
-			<h1>Pipelines</h1>
-			<span>{pipelines.length} configured</span>
+			<h1>Tasks</h1>
+			<span>{tasks.length} configured</span>
 		</div>
 		<div class="head-actions">
 			<button onclick={loadAll} disabled={loading}>{loading ? "loading" : "refresh"}</button>
-			<button onclick={createPipeline} disabled={creating}>{creating ? "creating" : "new pipeline"}</button>
+			<button onclick={createTask} disabled={creating}>{creating ? "creating" : "new task"}</button>
 		</div>
 	</div>
 
@@ -362,15 +362,15 @@
 	{/if}
 
 	<div class="definitions-grid">
-		<aside class="definition-list" aria-label="Pipelines">
-			{#each pipelines as pipeline (pipeline.id)}
-				<button class:selected={pipeline.id === selectedId} onclick={() => void selectPipeline(pipeline.id)}>
-					<span>{pipeline.name}</span>
-					<small>{pipeline.id} · {pipeline.enabled ? "enabled" : "disabled"}</small>
+		<aside class="definition-list" aria-label="Tasks">
+			{#each tasks as task (task.id)}
+				<button class:selected={task.id === selectedId} onclick={() => void selectTask(task.id)}>
+					<span>{task.name}</span>
+					<small>{task.id} · {task.enabled ? "enabled" : "disabled"}</small>
 				</button>
 			{/each}
-			{#if !loading && pipelines.length === 0}
-				<div class="empty">no pipelines yet</div>
+			{#if !loading && tasks.length === 0}
+				<div class="empty">no tasks yet</div>
 			{/if}
 		</aside>
 
@@ -380,7 +380,7 @@
 					<strong>{draft.id}</strong>
 					<div>
 						{#if runStatus === "running"}
-							<button class="danger" onclick={stopPipeline}>stop</button>
+							<button class="danger" onclick={stopTask}>stop</button>
 						{:else}
 							<label class="run-mode">
 								<span>mode</span>
@@ -390,12 +390,12 @@
 									<option value="deep">deep</option>
 								</select>
 							</label>
-								<button onclick={validatePipeline} disabled={saving || loadingPipeline}>check</button>
-								<button onclick={runPipeline} disabled={saving || loadingPipeline}>run</button>
+								<button onclick={validateTask} disabled={saving || loadingTask}>check</button>
+								<button onclick={runTask} disabled={saving || loadingTask}>run</button>
 							{/if}
 							<button onclick={resetDraft} disabled={!dirty || saving}>reset</button>
-							<button class="danger" onclick={deletePipeline} disabled={saving || loadingPipeline}>delete</button>
-							<button onclick={savePipeline} disabled={!dirty || saving || loadingPipeline}>{saving ? "saving" : "save"}</button>
+							<button class="danger" onclick={deleteTask} disabled={saving || loadingTask}>delete</button>
+							<button onclick={saveTask} disabled={!dirty || saving || loadingTask}>{saving ? "saving" : "save"}</button>
 					</div>
 				</div>
 				{#if runStatus === "error" && runError}
@@ -404,13 +404,13 @@
 				{#if runStatus === "done"}
 					<div class="lint-banner">run complete</div>
 				{/if}
-				{#if loadingPipeline}
-					<div class="lint-banner">loading pipeline source</div>
+				{#if loadingTask}
+					<div class="lint-banner">loading task source</div>
 				{/if}
 
 				<label class="textarea-label">
-					<span>Pipeline Markdown</span>
-					<textarea value={draftMarkdown} spellcheck="false" disabled={loadingPipeline} oninput={(event) => { draftMarkdown = event.currentTarget.value; lintText = "" }}></textarea>
+					<span>Task Markdown</span>
+					<textarea value={draftMarkdown} spellcheck="false" disabled={loadingTask} oninput={(event) => { draftMarkdown = event.currentTarget.value; lintText = "" }}></textarea>
 				</label>
 				{#if runLog.length}
 					<div class="run-log" bind:this={runLogEl}>
@@ -425,7 +425,7 @@
 					</div>
 				{/if}
 			{:else}
-				<div class="empty editor-empty">select or create a pipeline</div>
+				<div class="empty editor-empty">select or create a task</div>
 			{/if}
 		</div>
 	</div>

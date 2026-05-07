@@ -25,7 +25,7 @@ Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansio
 
 ### `read_url`
 
-`read_url` is the preferred URL-reading primitive for reusable workflows and chats. It checks `~/.assistant/app.sqlite` before making a network request. On a cache miss it fetches the URL, extracts article-like markdown, generates a markdown summary, stores both, and returns the summary. Pass `include_content: true` when the caller needs the full extracted markdown.
+`read_url` is the preferred URL-reading primitive for tasks and chats. It checks `~/.assistant/app.sqlite` before making a network request. On a cache miss it fetches the URL, extracts article-like markdown, generates a markdown summary, stores both, and returns the summary. Pass `include_content: true` when the caller needs the full extracted markdown.
 
 The cache is global to the device, not user-private. Entries are pruned when they are older than 90 days or have not been accessed for 30 days. Summary generation has a 5 minute timeout, and in-flight URL reads are marked in SQLite so concurrent callers do not fetch and summarize the same URL at the same time.
 
@@ -37,7 +37,7 @@ Scratchpad tools provide profile-local durable files under:
 ~/.assistant/users/<user-id>/scratchpad
 ```
 
-Use `pipelines/<pipeline-id>/...` for pipeline artifacts.
+Use `tasks/<task-id>/...` for task artifacts.
 
 | Tool | Purpose |
 |---|---|
@@ -56,26 +56,26 @@ Managed queue operations use a hidden per-file lock beside the queue file, such 
 
 These tools are injected only when the caller provides the matching context.
 
-### `run_pipeline`
+### `run_task`
 
-Available when `ToolContext.pipelineRunner` is present. Runs a named pipeline as a sub-task and returns its final output.
+Available when `ToolContext.taskRunner` is present. Runs a named task as a sub-task and returns its final output.
 
 ```json
 {
-  "pipeline": "memory-dedup-store",
+  "task": "memory-dedup-store",
   "inputs": {
     "memory": "The user prefers Qwen3-ASR for speech recognition."
   }
 }
 ```
 
-### `enqueue_pipeline`
+### `enqueue_task`
 
-Available when `ToolContext.pipelineEnqueuer` is present. Queues a pipeline through the device-wide scheduler without blocking the current run.
+Available when `ToolContext.taskEnqueuer` is present. Queues a task through the device-wide scheduler without blocking the current run.
 
 ```json
 {
-  "pipeline": "research-security",
+  "task": "research-security",
   "inputs": { "symbol": "AIR.EU" },
   "title": "Research AIR.EU",
   "dedupe_key": "research-security:AIR.EU",
@@ -120,9 +120,9 @@ The MCP pool keeps connections alive for a stable configuration and reconnects w
 interface ToolContext {
   skills?: Skill[]
   agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
-  pipelineRunner?: (nameOrSlug: string, inputs?: Record<string, string>) => Promise<string>
-  pipelineEnqueuer?: (nameOrSlug: string, opts?: PipelineEnqueueOpts) => Promise<string>
+  taskRunner?: (nameOrSlug: string, inputs?: Record<string, string>) => Promise<string>
+  taskEnqueuer?: (nameOrSlug: string, opts?: TaskEnqueueOpts) => Promise<string>
 }
 ```
 
-Chat always loads skills and an agent runner. Pipeline prompt, MAGI, and condition steps can receive pipeline and agent context. Shell steps do not call model tools directly.
+Chat always loads skills and an agent runner. Task prompt, MAGI, and condition steps can receive task and agent context. Shell steps do not call model tools directly.

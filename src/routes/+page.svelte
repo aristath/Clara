@@ -7,7 +7,7 @@
 	import ArtifactsPanel from "$lib/components/ArtifactsPanel.svelte"
 	import MemoryPanel from "$lib/components/MemoryPanel.svelte"
 	import SkillsPanel from "$lib/components/SkillsPanel.svelte"
-	import PipelinesPanel from "$lib/components/PipelinesPanel.svelte"
+	import TasksPanel from "$lib/components/TasksPanel.svelte"
 	import BrowserPanel from "$lib/components/BrowserPanel.svelte"
 	import VncPanel from "$lib/components/VncPanel.svelte"
 	import type { Settings } from "$lib/server/settings"
@@ -19,7 +19,7 @@
 	let { data }: { data: PageData } = $props()
 
 	let settingsOpen = $state(false)
-	type AppView = 'chat' | 'pipelines' | 'browser' | 'vnc' | 'skills' | 'memory' | 'runs' | 'artifacts' | 'diagnostics'
+	type AppView = 'chat' | 'tasks' | 'browser' | 'vnc' | 'skills' | 'memory' | 'runs' | 'artifacts' | 'diagnostics'
 	const ACTIVE_VIEW_KEY = 'assistant.activeView'
 	let activeView = $state<AppView>(
 		typeof localStorage !== 'undefined'
@@ -144,7 +144,7 @@
 	}
 
 	function normalizeView(value: string | null): AppView {
-		return value === 'pipelines' || value === 'browser' || value === 'vnc' || value === 'skills' || value === 'memory' || value === 'runs' || value === 'artifacts' || value === 'diagnostics'
+		return value === 'tasks' || value === 'browser' || value === 'vnc' || value === 'skills' || value === 'memory' || value === 'runs' || value === 'artifacts' || value === 'diagnostics'
 			? value
 			: 'chat'
 	}
@@ -260,9 +260,9 @@
 					{/if}
 				</div>
 
-			<button class:active={activeView === 'pipelines'} onclick={() => setView('pipelines')}>
+			<button class:active={activeView === 'tasks'} onclick={() => setView('tasks')}>
 				<span class="nav-icon">P</span>
-				<span>Pipelines</span>
+				<span>Tasks</span>
 			</button>
 
 			<button class:active={activeView === 'memory'} onclick={() => setView('memory')}>
@@ -350,9 +350,9 @@
 			</section>
 		{/if}
 
-		{#if activeView === 'pipelines'}
+		{#if activeView === 'tasks'}
 			<section class="view active">
-				<PipelinesPanel />
+				<TasksPanel />
 			</section>
 		{/if}
 	</main>

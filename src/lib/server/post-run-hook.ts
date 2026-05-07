@@ -1,38 +1,38 @@
-import { getPipeline } from "./task-pipelines"
+import { getTask } from "./tasks"
 import type { Settings } from "./settings"
 import { startRunLog } from "./run-log"
 import { pumpRun } from "./run-pump"
 import { getAppHandle } from "./app-db"
 import { currentUserId } from "./user-context"
 import {
-	acquirePipelineRun,
-	PipelineAlreadyRunningError,
-	pipelineAlreadyRunningMessage,
-} from "./pipeline-run-guard"
+	acquireTaskRun,
+	TaskAlreadyRunningError,
+	taskAlreadyRunningMessage,
+} from "./task-run-guard"
 
 /**
- * Run the configured post-run hook pipeline with the trigger run id injected
+ * Run the configured post-run hook task with the trigger run id injected
  * as the `run_id` initial output. Errors are logged but never propagated.
  */
 export async function fireHook(
-	hookPipelineId: string,
+	hookTaskId: string,
 	triggerRunId: string,
 	settings: Settings,
 ): Promise<void> {
 	try {
-		const hookPipeline = getPipeline(hookPipelineId)
-		if (!hookPipeline) return
-		const hookLogger = startRunLog(hookPipelineId, hookPipeline.name)
-		let releasePipelineRun: (() => void) | null = null
+		const hookTask = getTask(hookTaskId)
+		if (!hookTask) return
+		const hookLogger = startRunLog(hookTaskId, hookTask.name)
+		let releaseTaskRun: (() => void) | null = null
 		try {
-			releasePipelineRun = acquirePipelineRun(hookPipeline.id, {
+			releaseTaskRun = acquireTaskRun(hookTask.id, {
 				source: "hook",
 				runId: hookLogger.runId,
-				title: hookPipeline.name,
+				title: hookTask.name,
 			})
 		} catch (err) {
-			if (err instanceof PipelineAlreadyRunningError) {
-				console.warn(`Post-run hook skipped: ${pipelineAlreadyRunningMessage(err.active)}`)
+			if (err instanceof TaskAlreadyRunningError) {
+				console.warn(`Post-run hook skipped: ${taskAlreadyRunningMessage(err.active)}`)
 				return
 			}
 			throw err
@@ -40,16 +40,16 @@ export async function fireHook(
 		try {
 			getAppHandle().createTaskRun({
 				id: hookLogger.runId,
-				taskId: hookPipeline.id,
+				taskId: hookTask.id,
 				mode: "sub-task",
 				triggeringUserId: currentUserId(),
 				runAsUserId: currentUserId(),
-				title: `Post-run hook: ${hookPipeline.name}`,
+				title: `Post-run hook: ${hookTask.name}`,
 				inputs: { run_id: triggerRunId },
 			})
 			await pumpRun(
-				`hook:${hookPipeline.id}:${triggerRunId}`,
-				hookPipeline,
+				`hook:${hookTask.id}:${triggerRunId}`,
+				hookTask,
 				settings,
 				{ abort: new AbortController() },
 				hookLogger,
@@ -60,7 +60,7 @@ export async function fireHook(
 				},
 			)
 		} finally {
-			releasePipelineRun?.()
+			releaseTaskRun?.()
 		}
 	} catch (err: unknown) {
 		const msg = err instanceof Error ? err.message : String(err)

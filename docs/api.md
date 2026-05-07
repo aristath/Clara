@@ -59,21 +59,21 @@ Cancel an active chat run by `runId` or `sessionId`.
 
 Assets are stored under the active user's `assets/` directory and referenced from chat message content.
 
-## Pipelines
+## Tasks
 
 | Method | Route | Purpose |
 |---|---|---|
-| `GET` | `/api/pipelines` | List core and user pipeline definitions |
-| `POST` | `/api/pipelines` | Create a disabled user pipeline from `{ "name": "..." }` |
-| `GET` | `/api/pipelines/<id>` | Read one pipeline, including its Markdown source |
-| `PUT` | `/api/pipelines/<id>` | Save `{ "markdown": "..." }` for a user pipeline and resync scheduling |
-| `DELETE` | `/api/pipelines/<id>` | Delete a user pipeline and resync scheduling |
-| `GET` | `/api/pipelines/<id>/validate` | Lint a pipeline's step structure, references, and schedule |
-| `POST` | `/api/pipelines/<id>/run` | Run manually and stream SSE events |
-| `GET` | `/api/pipelines/<id>/run` | Reconnect to a manual run |
-| `DELETE` | `/api/pipelines/<id>/run` | Cancel a manual run |
+| `GET` | `/api/tasks` | List core and user task definitions |
+| `POST` | `/api/tasks` | Create a disabled user task from `{ "name": "..." }` |
+| `GET` | `/api/tasks/<id>` | Read one task, including its Markdown source |
+| `PUT` | `/api/tasks/<id>` | Save `{ "markdown": "..." }` for a user task and resync scheduling |
+| `DELETE` | `/api/tasks/<id>` | Delete a user task and resync scheduling |
+| `GET` | `/api/tasks/<id>/validate` | Lint a task's step structure, references, and schedule |
+| `POST` | `/api/tasks/<id>/run` | Run manually and stream SSE events |
+| `GET` | `/api/tasks/<id>/run` | Reconnect to a manual run |
+| `DELETE` | `/api/tasks/<id>/run` | Cancel a manual run |
 
-Core pipelines from `data/pipelines/*.md` are read-only through the API. User pipelines are stored as Markdown files in `~/.assistant/pipelines/*.md`.
+Core tasks from `data/tasks/*.md` are read-only through the API. User tasks are stored as Markdown files in `~/.assistant/tasks/*.md`.
 
 Manual run request body:
 
@@ -106,11 +106,11 @@ Return scheduler state from `~/.assistant/app.sqlite` plus the central agent bus
 
 ### `POST /api/scheduler`
 
-Queue one or more pipeline runs without involving the LLM.
+Queue one or more task runs without involving the LLM.
 
 ```json
 {
-  "pipeline": "securities-research-query-one",
+  "task": "securities-research-query-one",
   "inputs": {
     "symbol": "AIR.EU",
     "name": "Airbus"
@@ -127,13 +127,13 @@ Batch form:
 ```json
 {
   "items": [
-    { "pipeline": "worker", "inputs": { "symbol": "AIR.EU" }, "dedupe_key": "worker:AIR.EU" },
-    { "pipeline": "worker", "inputs": { "symbol": "HO.EU" }, "dedupe_key": "worker:HO.EU" }
+    { "task": "worker", "inputs": { "symbol": "AIR.EU" }, "dedupe_key": "worker:AIR.EU" },
+    { "task": "worker", "inputs": { "symbol": "HO.EU" }, "dedupe_key": "worker:HO.EU" }
   ]
 }
 ```
 
-The response includes queued `item` or `items` with `id`, `scheduleId`, `pipelineId`, `runAsUserId`, `inputs`, `dedupeKey`, `priority`, `status`, and `eligibleAt`.
+The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`, `runAsUserId`, `inputs`, `dedupeKey`, `priority`, `status`, and `eligibleAt`.
 
 ## Configuration And Metadata
 
@@ -160,7 +160,7 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `pipelin
 
 | Method | Route | Purpose |
 |---|---|---|
-| `GET` | `/api/activity/stream` | SSE stream of chat, LLM, tool, pipeline, and system activity |
+| `GET` | `/api/activity/stream` | SSE stream of chat, LLM, tool, task, and system activity |
 | `GET` | `/api/memory/memories` | List memories |
 | `POST` | `/api/memory/memories` | Create a memory |
 | `POST` | `/api/memory/dedup-store` | Deduplicate and store or reinforce a memory |

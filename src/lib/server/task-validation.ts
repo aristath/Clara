@@ -1,14 +1,14 @@
 import cron from "node-cron"
 import type {
 	DefinitionLintResult,
-	PipelineDefinition,
-	PipelineSchedulePolicy,
-	PipelineStep,
-	PipelineStepBase,
+	TaskDefinition,
+	TaskSchedulePolicy,
+	TaskStep,
+	TaskStepBase,
 	StepConfig,
 	StepOutputType,
 	StepType,
-} from "$lib/types/task-pipeline"
+} from "$lib/types/task"
 
 const ID_RE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/
 
@@ -101,10 +101,10 @@ function validateSchedule(value: unknown): string | null {
 	return schedule
 }
 
-function validateSchedulePolicy(value: unknown): PipelineSchedulePolicy | undefined {
+function validateSchedulePolicy(value: unknown): TaskSchedulePolicy | undefined {
 	if (value === null || value === undefined) return undefined
 	if (!isRecord(value)) throw new Error("schedulePolicy must be an object")
-	const policy: PipelineSchedulePolicy = {}
+	const policy: TaskSchedulePolicy = {}
 	const staleAfter = value.staleAfterSeconds ?? value.stale_after_seconds
 	if (typeof staleAfter === "number" && Number.isFinite(staleAfter)) {
 		policy.staleAfterSeconds = clampInt(staleAfter, 0, 365 * 24 * 60 * 60)
@@ -121,9 +121,9 @@ function validateSchedulePolicy(value: unknown): PipelineSchedulePolicy | undefi
 	return Object.keys(policy).length > 0 ? policy : undefined
 }
 
-function validatePipelineStepBase(value: Record<string, unknown>, context: string): PipelineStepBase {
+function validateTaskStepBase(value: Record<string, unknown>, context: string): TaskStepBase {
 	if (!isRecord(value)) throw new Error(`${context} must be an object`)
-	const step: PipelineStepBase = {
+	const step: TaskStepBase = {
 		id: validateId(value.id, `${context}.id`),
 	}
 	const label = optionalString(value.label, `${context}.label`)
@@ -134,12 +134,12 @@ function validatePipelineStepBase(value: Record<string, unknown>, context: strin
 	return step
 }
 
-function validatePipelineStep(value: unknown, context: string): PipelineStep {
+function validateTaskStep(value: unknown, context: string): TaskStep {
 	if (!isRecord(value)) throw new Error(`${context} must be an object`)
 	const rawType = value.type
 	if (rawType === "prompt" || rawType === "magi" || rawType === "shell") {
 		return {
-			...validatePipelineStepBase(value, context),
+			...validateTaskStepBase(value, context),
 			type: rawType,
 			config: validateStepConfig(rawType, value.config ?? {}),
 		}
@@ -147,81 +147,81 @@ function validatePipelineStep(value: unknown, context: string): PipelineStep {
 	if (rawType === "condition") {
 		const rawConfig = isRecord(value.config) ? value.config : {}
 		return {
-			...validatePipelineStepBase(value, context),
+			...validateTaskStepBase(value, context),
 			type: "condition",
 			question: asString(value.question ?? rawConfig.question ?? "", `${context}.question`),
-			yes: validatePipelineSteps(value.yes ?? [], `${context}.yes`),
-			no: validatePipelineSteps(value.no ?? [], `${context}.no`),
+			yes: validateTaskSteps(value.yes ?? [], `${context}.yes`),
+			no: validateTaskSteps(value.no ?? [], `${context}.no`),
 		}
 	}
 	if (rawType === "loop") {
 		const rawConfig = isRecord(value.config) ? value.config : {}
 		return {
-			...validatePipelineStepBase(value, context),
+			...validateTaskStepBase(value, context),
 			type: "loop",
 			stepId: validateId(value.stepId ?? value.step_id ?? rawConfig.stepId, `${context}.stepId`),
 			parseAs: validateLoopParseMode(value.parseAs ?? value.parse_as ?? rawConfig.parseAs, `${context}.parseAs`),
 			concurrency: optionalInt(value.concurrency ?? rawConfig.concurrency, `${context}.concurrency`, 1, 100),
-			body: validatePipelineSteps(value.body ?? [], `${context}.body`),
+			body: validateTaskSteps(value.body ?? [], `${context}.body`),
 		}
 	}
 	if (rawType === "until") {
 		const rawConfig = isRecord(value.config) ? value.config : {}
 		return {
-			...validatePipelineStepBase(value, context),
+			...validateTaskStepBase(value, context),
 			type: "until",
 			condition: asString(value.condition ?? rawConfig.condition ?? "", `${context}.condition`),
 			maxIterations: optionalInt(value.maxIterations ?? value.max_iterations ?? rawConfig.maxIterations, `${context}.maxIterations`, 1, 100) ?? 10,
-			body: validatePipelineSteps(value.body ?? [], `${context}.body`),
+			body: validateTaskSteps(value.body ?? [], `${context}.body`),
 		}
 	}
 	throw new Error(`${context}.type must be "prompt", "magi", "shell", "condition", "loop", or "until"`)
 }
 
-function validatePipelineSteps(value: unknown, context: string): PipelineStep[] {
+function validateTaskSteps(value: unknown, context: string): TaskStep[] {
 	if (!Array.isArray(value)) throw new Error(`${context} must be an array`)
-	return value.map((step, index) => validatePipelineStep(step, `${context}[${index}]`))
+	return value.map((step, index) => validateTaskStep(step, `${context}[${index}]`))
 }
 
-export function validatePipelineDefinition(input: unknown): PipelineDefinition {
-	if (!isRecord(input)) throw new Error("Pipeline payload must be an object")
-	let steps: PipelineStep[] = []
+export function validateTaskDefinition(input: unknown): TaskDefinition {
+	if (!isRecord(input)) throw new Error("Task payload must be an object")
+	let steps: TaskStep[] = []
 	if (Object.hasOwn(input, "steps")) {
-		steps = validatePipelineSteps(input.steps, "steps")
+		steps = validateTaskSteps(input.steps, "steps")
 	}
-	const pipeline: PipelineDefinition = {
+	const task: TaskDefinition = {
 		id: validateId(input.id, "id"),
-		name: asString(input.name, "name").trim() || "Untitled pipeline",
+		name: asString(input.name, "name").trim() || "Untitled task",
 		enabled: asBoolean(input.enabled ?? false, "enabled"),
 		schedule: validateSchedule(input.schedule),
 		steps,
 	}
 	const description = optionalString(input.description, "description")
-	if (description) pipeline.description = description
+	if (description) task.description = description
 	const schedulePolicy = validateSchedulePolicy(input.schedulePolicy ?? input.schedule_policy)
-	if (schedulePolicy) pipeline.schedulePolicy = schedulePolicy
-	return pipeline
+	if (schedulePolicy) task.schedulePolicy = schedulePolicy
+	return task
 }
 
-function walkPipelineSteps(steps: PipelineStep[], visit: (step: PipelineStep) => void): void {
+function walkTaskSteps(steps: TaskStep[], visit: (step: TaskStep) => void): void {
 	for (const step of steps) {
 		visit(step)
 		if (step.type === "condition") {
-			walkPipelineSteps(step.yes, visit)
-			walkPipelineSteps(step.no, visit)
+			walkTaskSteps(step.yes, visit)
+			walkTaskSteps(step.no, visit)
 		} else if (step.type === "loop" || step.type === "until") {
-			walkPipelineSteps(step.body, visit)
+			walkTaskSteps(step.body, visit)
 		}
 	}
 }
 
-export function lintPipelineDefinition(pipeline: PipelineDefinition): DefinitionLintResult {
+export function lintTaskDefinition(task: TaskDefinition): DefinitionLintResult {
 	const errors: string[] = []
 	const warnings: string[] = []
 	const stepIds = new Set<string>()
-	const steps: PipelineStep[] = []
+	const steps: TaskStep[] = []
 
-	walkPipelineSteps(pipeline.steps, (step) => steps.push(step))
+	walkTaskSteps(task.steps, (step) => steps.push(step))
 
 	for (const step of steps) {
 		if (stepIds.has(step.id)) errors.push(`Duplicate step id "${step.id}"`)
@@ -247,7 +247,7 @@ export function lintPipelineDefinition(pipeline: PipelineDefinition): Definition
 	const visit = (stepId: string, path: string[]): void => {
 		if (visited.has(stepId)) return
 		if (visiting.has(stepId)) {
-			errors.push(`Pipeline dependency cycle: ${[...path, stepId].join(" -> ")}`)
+			errors.push(`Task dependency cycle: ${[...path, stepId].join(" -> ")}`)
 			return
 		}
 		const step = byId.get(stepId)
@@ -259,8 +259,8 @@ export function lintPipelineDefinition(pipeline: PipelineDefinition): Definition
 	}
 	for (const step of steps) visit(step.id, [])
 
-	if (pipeline.enabled && !pipeline.schedule && !pipeline.schedulePolicy?.staleAfterSeconds) {
-		warnings.push("Enabled pipeline has no cron schedule or stale-after policy")
+	if (task.enabled && !task.schedule && !task.schedulePolicy?.staleAfterSeconds) {
+		warnings.push("Enabled task has no cron schedule or stale-after policy")
 	}
 
 	return { ok: errors.length === 0, errors, warnings }
