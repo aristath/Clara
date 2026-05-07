@@ -69,9 +69,9 @@ Assets are stored under the active user's `assets/` directory and referenced fro
 | `PUT` | `/api/tasks/<id>` | Save `{ "markdown": "..." }` for a user task and resync scheduling |
 | `DELETE` | `/api/tasks/<id>` | Delete a user task and resync scheduling |
 | `GET` | `/api/tasks/<id>/validate` | Lint a task's step structure, references, and schedule |
-| `POST` | `/api/tasks/<id>/run` | Run manually and stream SSE events |
-| `GET` | `/api/tasks/<id>/run` | Reconnect to a manual run |
-| `DELETE` | `/api/tasks/<id>/run` | Cancel a manual run |
+| `POST` | `/api/tasks/<id>/run` | Queue a manual run and stream live SSE events |
+| `GET` | `/api/tasks/<id>/run` | Reconnect to an active or recently completed manual live stream |
+| `DELETE` | `/api/tasks/<id>/run` | Cancel active work for this task id |
 
 Core tasks from `data/tasks/*.md` are read-only through the API. User tasks are stored as Markdown files in `~/.assistant/tasks/*.md`.
 
@@ -79,16 +79,17 @@ Manual run request body:
 
 ```json
 {
-  "mode": "standard",
+  "mode": "balanced",
   "inputs": {
     "symbol": "AIR.EU"
   }
 }
 ```
 
-Manual run events are `text/event-stream` frames:
+Manual run events are `text/event-stream` frames. A queued run emits a waiting event with `reason: "work_queue"` before the scheduler claims it:
 
 ```text
+data: {"type":"node:waiting","id":"queued","label":"Research","reason":"work_queue"}
 data: {"type":"node:start","id":"research","label":"Research"}
 data: {"type":"node:waiting","id":"research","label":"Research","reason":"agent_idle"}
 data: {"type":"node:token","id":"research","text":"Researching..."}
