@@ -1,7 +1,7 @@
 import { error, json } from "@sveltejs/kit"
 import type { RequestHandler } from "./$types"
 import { readFile } from "node:fs/promises"
-import { getAsset, getAssetPath } from "$lib/server/assets"
+import { getAsset, getAssetPath } from "$lib/server/chat/assets"
 
 export const GET: RequestHandler = async ({ params, url }) => {
 	const asset = getAsset(params.id)

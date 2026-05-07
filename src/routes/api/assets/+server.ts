@@ -1,6 +1,6 @@
 import { error, json } from "@sveltejs/kit"
 import type { RequestHandler } from "./$types"
-import { listAssets, saveUploadedAsset, UnsupportedImageFormatError } from "$lib/server/assets"
+import { listAssets, saveUploadedAsset, UnsupportedImageFormatError } from "$lib/server/chat/assets"
 
 export const GET: RequestHandler = async ({ url }) => {
 	const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit") ?? 100) || 100))

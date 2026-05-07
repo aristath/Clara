@@ -4,11 +4,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, extname, join } from "node:path"
 import { promisify } from "node:util"
-import { stmts } from "./core/user-db"
-import { userDataDir } from "./core/users"
+import { stmts } from "../core/user-db"
+import { userDataDir } from "../core/users"
 import type { Asset, ImagePart } from "$lib/types/chat"
 
-export const ASSET_DIR = join(userDataDir(), "assets")
 const execFileAsync = promisify(execFile)
 
 function assetDir(): string {

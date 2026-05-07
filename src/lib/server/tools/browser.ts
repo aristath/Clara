@@ -1,4 +1,4 @@
-import { saveAssetBuffer } from "../assets"
+import { saveAssetBuffer } from "../chat/assets"
 import {
 	browserClick,
 	browserClose,
