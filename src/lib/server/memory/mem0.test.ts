@@ -49,7 +49,19 @@ describe("Mem0MemoryStore", () => {
 		}
 		const store = new Mem0MemoryStore(pgSettings, memoryFactory as unknown as ConstructorParameters<typeof Mem0MemoryStore>[1], pgClientFactory as ConstructorParameters<typeof Mem0MemoryStore>[2])
 
-		const result = await store.store({ content: " Durable fact. ", tags: ["semantic"], metadata: { source: "test" } })
+		const result = await store.store({
+			content: " Durable fact. ",
+			tags: ["semantic"],
+			metadata: {
+				source: "test",
+				provenance: {
+					source: "external",
+					sourceUrl: " https://example.com/fact ",
+					confidence: 0.9,
+					extra: "ignored",
+				},
+			},
+		})
 
 		expect(result).toMatchObject({ content: "Durable fact.", user_id: "ari" })
 		expect(result.id).toMatch(/^[0-9a-f-]{36}$/)
@@ -66,6 +78,11 @@ describe("Mem0MemoryStore", () => {
 		expect(params[2]).toMatchObject({
 			source: "test",
 			tags: ["semantic"],
+			provenance: {
+				source: "external",
+				sourceUrl: "https://example.com/fact",
+				confidence: 0.9,
+			},
 			data: "Durable fact.",
 			user_id: "ari",
 			textLemmatized: "durable fact",

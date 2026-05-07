@@ -1,4 +1,4 @@
-import type { MemoryRecord, MemorySearchMatch, MemoryStoreInput } from "../store"
+import type { MemoryRecord, MemorySearchMatch } from "../store"
 import type { Mem0MemoryItem, PgRecordRow, PgSearchRow } from "./types"
 
 export function toRecord(item: Mem0MemoryItem): MemoryRecord {
@@ -75,12 +75,6 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-export function normalizeStoreMetadata(input: MemoryStoreInput): Record<string, unknown> {
-	const metadata = { ...(input.metadata ?? {}) }
-	if (input.tags?.length && metadata.tags === undefined) metadata.tags = input.tags
-	return metadata
-}
-
 export function stringField(value: unknown): string {
 	return typeof value === "string" ? value : ""
 }
@@ -139,7 +133,7 @@ export function lemmatizeForSearch(content: string): string {
 	return content
 		.toLowerCase()
 		.replace(/https?:\/\/\S+/g, " ")
-		.replace(/[^a-z0-9]+/g, " ")
+		.replace(/[^\p{L}\p{N}]+/gu, " ")
 		.replace(/\s+/g, " ")
 		.trim()
 }

@@ -77,7 +77,7 @@ export function normalizeMemoryContent(content: string): string {
 	return stripLeadingDate(content)
 		.toLowerCase()
 		.replace(/https?:\/\/\S+/g, " ")
-		.replace(/[^a-z0-9]+/g, " ")
+		.replace(/[^\p{L}\p{N}]+/gu, " ")
 		.replace(/\b(the|and|or|a|an|of|to|in|for|with|on|by|from|as|is|are|was|were)\b/g, " ")
 		.replace(/\s+/g, " ")
 		.trim()

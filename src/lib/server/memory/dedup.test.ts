@@ -34,6 +34,12 @@ describe('Memory deterministic dedup helpers', () => {
 		)
 	})
 
+	it('keeps non-Latin memory text during normalization', () => {
+		expect(normalizeMemoryContent('2026-05-01 | ΕΤΕ.AT | Θέμα | Η τράπεζα αύξησε τα κέρδη.')).toBe(
+			'ετε at θέμα η τράπεζα αύξησε τα κέρδη',
+		)
+	})
+
 	it('derives a compact query from pipe-delimited memory text', () => {
 		expect(deriveMemoryDedupQuery('2026-05-01 | AIR.EU | Analyst Guidance | Airbus target lowered after delivery guidance changed')).toBe(
 			'AIR.EU Analyst Guidance Airbus target lowered after delivery guidance changed',
@@ -47,6 +53,20 @@ describe('Memory deterministic dedup helpers', () => {
 				content: '2026-05-02 | AIR.EU | Analyst Guidance | Airbus target lowered!',
 				relevance: 0.7,
 				similarity: 0.7,
+				primary_sector: 'semantic',
+			},
+		])
+
+		expect(match).toMatchObject({ id: 'existing', reason: 'exact normalized content match' })
+	})
+
+	it('detects exact normalized duplicates in non-Latin text', () => {
+		const match = findDeterministicMemoryDuplicate('2026-05-01 | ΕΤΕ.AT | Θέμα | Η τράπεζα αύξησε τα κέρδη.', [
+			{
+				id: 'existing',
+				content: '2026-05-02 | ΕΤΕ.AT | Θέμα | Η τράπεζα αύξησε τα κέρδη!',
+				relevance: 0.7,
+				similarity: null,
 				primary_sector: 'semantic',
 			},
 		])

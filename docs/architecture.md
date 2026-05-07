@@ -82,6 +82,8 @@ Application code talks to long-term memory through `src/lib/server/memory/store.
 
 Keep deduplication policy in app code, not in a storage provider. `src/lib/server/memory/dedup.ts` owns the deterministic store-or-reinforce flow so storage adapters can share duplicate handling rules. The store interface separates backend ranking `relevance` from normalized semantic `similarity`; only `similarity` can trip deterministic duplicate thresholds. Mem0 search is relevance by default, while `searchSimilar` applies the configured duplicate threshold before exposing a match as similarity-eligible. Visualization endpoints and backend-specific stats such as sectors or salience are optional backend capabilities.
 
+Memory provenance is also an app contract. Callers may attach `metadata.provenance` with fields such as `source`, `sourceUrl`, `sourceFile`, `sourceMessageId`, `sourceRunId`, `sourceTool`, `observedAt`, `verifiedAt`, `confidence`, `domain`, and `supersededBy`. `src/lib/server/memory/provenance.ts` normalizes those fields before any provider adapter stores the record. Adapters may persist arbitrary caller metadata, but they must not reinterpret provenance differently from the app contract.
+
 Memory adapters must honor caller timeouts for search and context paths. The Mem0 adapter bounds SDK operations and embedding HTTP requests so memory lookup cannot indefinitely block chat or task execution.
 
 ## Activity And Observability
