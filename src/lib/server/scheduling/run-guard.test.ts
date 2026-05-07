@@ -26,6 +26,12 @@ describe('task-run-guard', () => {
 			source: 'scheduled',
 			runId: 'run-2',
 		})).toThrow(TaskAlreadyRunningError)
+		try {
+			acquireTaskRun('daily-research', { source: 'scheduled', runId: 'run-2' })
+		} catch (err) {
+			expect(err).toBeInstanceOf(TaskAlreadyRunningError)
+			expect((err as TaskAlreadyRunningError).active).not.toHaveProperty('abort')
+		}
 
 		release()
 		expect(getActiveTaskRun('daily-research')).toBeNull()
