@@ -6,7 +6,7 @@ import { promisify } from "node:util"
 import type OpenAI from "openai"
 import type { Skill } from "./skills"
 import { saveAssetBuffer } from "./assets"
-import { sendTelegramMessage } from "./telegram"
+import { sendTelegramMessage } from "./integrations/telegram"
 import { currentUserId, userDataDir } from "./user-context"
 import { formatPreviousChatResults, searchPreviousChats } from "./chat/search"
 import { formatChatMemoryReviewCandidates, listChatMemoryReviewCandidates, markChatMemoryReviewed } from "./chat/memory-review"
@@ -33,7 +33,7 @@ import {
 	browserUploadFile,
 	formatBrowserObservation,
 	type BrowserTarget,
-} from "./browser"
+} from "./integrations/browser"
 import { readUrl } from "./content/url-cache"
 
 const execAsync = promisify(exec)

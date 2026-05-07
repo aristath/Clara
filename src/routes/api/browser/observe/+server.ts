@@ -1,5 +1,5 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { browserObserve } from "$lib/server/browser"
+import { browserObserve } from "$lib/server/integrations/browser"
 
 export async function GET({ locals }: RequestEvent) {
 	try {

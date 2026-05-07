@@ -11,7 +11,7 @@ vi.mock('node:child_process', () => ({
 	execFile: execFileMock,
 }))
 
-vi.mock('$lib/server/llm', () => ({
+vi.mock('$lib/server/integrations/llm', () => ({
 	checkLLMHealth: checkLLMHealthMock,
 }))
 
@@ -23,7 +23,7 @@ vi.mock('$lib/server/tasks/definitions', () => ({
 	listTasks: listTasksMock,
 }))
 
-vi.mock('$lib/server/mcp-pool', () => ({
+vi.mock('$lib/server/integrations/mcp-pool', () => ({
 	getOrCreatePool: getOrCreatePoolMock,
 }))
 

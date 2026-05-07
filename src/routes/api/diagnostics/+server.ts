@@ -1,11 +1,11 @@
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { json } from "@sveltejs/kit"
-import { checkLLMHealth } from "$lib/server/llm"
+import { checkLLMHealth } from "$lib/server/integrations/llm"
 import { loadSettings } from "$lib/server/settings"
 import { expandSettings } from "$lib/server/workspace"
 import { listTasks } from "$lib/server/tasks/definitions"
-import { getOrCreatePool } from "$lib/server/mcp-pool"
+import { getOrCreatePool } from "$lib/server/integrations/mcp-pool"
 import { modelCapabilitiesFor, recommendedModels } from "$lib/model-capabilities"
 import { getSessionsHandle } from "$lib/server/db"
 

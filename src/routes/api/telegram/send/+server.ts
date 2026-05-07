@@ -1,5 +1,5 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { loadTelegramConfig, sendTelegramMessage } from "$lib/server/telegram"
+import { loadTelegramConfig, sendTelegramMessage } from "$lib/server/integrations/telegram"
 
 export async function POST({ request }: RequestEvent) {
 	const body = await request.json().catch(() => ({})) as Record<string, unknown>

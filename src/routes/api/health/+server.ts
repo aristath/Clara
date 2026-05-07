@@ -1,5 +1,5 @@
 import { json } from "@sveltejs/kit"
-import { checkLLMHealth } from "$lib/server/llm"
+import { checkLLMHealth } from "$lib/server/integrations/llm"
 import { loadSettings } from "$lib/server/settings"
 
 export async function GET() {

@@ -1,5 +1,5 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { browserOpen } from "$lib/server/browser"
+import { browserOpen } from "$lib/server/integrations/browser"
 
 export async function POST({ request, locals }: RequestEvent) {
 	const body = await request.json().catch(() => ({})) as Record<string, unknown>

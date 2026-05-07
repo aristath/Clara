@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { currentUserId, DEFAULT_USER_ID, SHARED_DIR } from "./user-context"
+import { currentUserId, DEFAULT_USER_ID, SHARED_DIR } from "../user-context"
 
 export const TELEGRAM_CONFIG_PATH = join(SHARED_DIR, "telegram.json")
 export const TELEGRAM_STATE_PATH = join(SHARED_DIR, "telegram-state.json")
