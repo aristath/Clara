@@ -275,4 +275,154 @@ describe('createAppDb', () => {
 			{ id: 'queued', status: 'queued', finishedAt: null },
 		])
 	})
+
+	it('stores durable task runs in app-level state', () => {
+		const handle = createAppDb(':memory:')
+
+		const run = handle.createTaskRun({
+			id: 'run-1',
+			taskId: 'daily-research',
+			taskHash: 'sha256:abc',
+			mode: 'manual',
+			triggeringUserId: 'user-1',
+			runAsUserId: 'user-1',
+			title: 'Daily research',
+			inputs: { symbol: 'EXAMPLE.US' },
+		}, 1000)
+
+		expect(run).toMatchObject({
+			id: 'run-1',
+			taskId: 'daily-research',
+			taskHash: 'sha256:abc',
+			mode: 'manual',
+			triggeringUserId: 'user-1',
+			runAsUserId: 'user-1',
+			title: 'Daily research',
+			status: 'queued',
+			inputs: { symbol: 'EXAMPLE.US' },
+			outputArtifacts: [],
+			createdAt: 1000,
+			updatedAt: 1000,
+		})
+
+		expect(handle.updateTaskRun('run-1', {
+			status: 'running',
+			currentStepId: 'fetch',
+			startedAt: 1100,
+		}, 1100)).toMatchObject({
+			status: 'running',
+			currentStepId: 'fetch',
+			startedAt: 1100,
+			updatedAt: 1100,
+		})
+
+		expect(handle.updateTaskRun('run-1', {
+			status: 'succeeded',
+			currentStepId: null,
+			completedAt: 2000,
+			outputArtifacts: [{ path: 'tasks/daily-research/result.json' }],
+		}, 2000)).toMatchObject({
+			status: 'succeeded',
+			currentStepId: null,
+			completedAt: 2000,
+			outputArtifacts: [{ path: 'tasks/daily-research/result.json' }],
+		})
+
+		expect(handle.listTaskRuns()).toMatchObject([{ id: 'run-1', status: 'succeeded' }])
+	})
+
+	it('stores durable task run steps with resume and idempotency metadata', () => {
+		const handle = createAppDb(':memory:')
+		handle.createTaskRun({
+			id: 'run-1',
+			taskId: 'daily-research',
+			mode: 'scheduled',
+			runAsUserId: 'user-1',
+		}, 1000)
+
+		expect(handle.upsertTaskRunStep({
+			runId: 'run-1',
+			stepId: 'store-memory',
+			stepType: 'prompt',
+			status: 'running',
+			inputArtifacts: [{ path: 'article.md' }],
+			timeoutSeconds: 360,
+			retryCount: 1,
+			requiresLlm: true,
+			waitedForIdle: true,
+			resumePolicy: 'idempotent',
+			idempotencyKey: 'memory:abc',
+			startedAt: 1100,
+		}, 1100)).toMatchObject({
+			runId: 'run-1',
+			stepId: 'store-memory',
+			stepType: 'prompt',
+			status: 'running',
+			inputArtifacts: [{ path: 'article.md' }],
+			timeoutSeconds: 360,
+			retryCount: 1,
+			requiresLlm: true,
+			waitedForIdle: true,
+			resumePolicy: 'idempotent',
+			idempotencyKey: 'memory:abc',
+			startedAt: 1100,
+		})
+
+		handle.upsertTaskRunStep({
+			runId: 'run-1',
+			stepId: 'store-memory',
+			stepType: 'prompt',
+			status: 'succeeded',
+			outputArtifacts: [{ memoryId: 'mem-1' }],
+			timeoutSeconds: 360,
+			retryCount: 1,
+			requiresLlm: true,
+			waitedForIdle: true,
+			resumePolicy: 'idempotent',
+			idempotencyKey: 'memory:abc',
+			completedAt: 1300,
+		}, 1300)
+
+		expect(handle.getTaskRunStep('run-1', 'store-memory')).toMatchObject({
+			status: 'succeeded',
+			outputArtifacts: [{ memoryId: 'mem-1' }],
+			completedAt: 1300,
+		})
+		expect(handle.listTaskRunSteps('run-1')).toMatchObject([{ stepId: 'store-memory' }])
+	})
+
+	it('stores durable task run events and removes them with the run', () => {
+		const handle = createAppDb(':memory:')
+		handle.createTaskRun({
+			id: 'run-1',
+			taskId: 'daily-research',
+			mode: 'manual',
+			runAsUserId: 'user-1',
+		}, 1000)
+
+		handle.appendTaskRunEvent('run-1', 'run_start', { taskId: 'daily-research' }, null, 1000)
+		handle.appendTaskRunEvent('run-1', 'step_end', { output: 'ok' }, 'fetch', 1100)
+
+		expect(handle.listTaskRunEvents('run-1')).toEqual([
+			expect.objectContaining({ runId: 'run-1', stepId: null, eventType: 'run_start', payload: { taskId: 'daily-research' }, createdAt: 1000 }),
+			expect.objectContaining({ runId: 'run-1', stepId: 'fetch', eventType: 'step_end', payload: { output: 'ok' }, createdAt: 1100 }),
+		])
+
+		handle.db.prepare(`DELETE FROM task_runs WHERE id = ?`).run('run-1')
+		expect(handle.listTaskRunEvents('run-1')).toEqual([])
+	})
+
+	it('recovers running and waiting task runs left behind by a restart', () => {
+		const handle = createAppDb(':memory:')
+		handle.createTaskRun({ id: 'queued', taskId: 'task', mode: 'manual', runAsUserId: 'user-1' }, 1000)
+		handle.createTaskRun({ id: 'running', taskId: 'task', mode: 'manual', runAsUserId: 'user-1', status: 'running' }, 1001)
+		handle.createTaskRun({ id: 'waiting', taskId: 'task', mode: 'manual', runAsUserId: 'user-1', status: 'waiting' }, 1002)
+
+		expect(handle.recoverInterruptedTaskRuns(2000)).toMatchObject([
+			{ id: 'running', status: 'interrupted', completedAt: 2000 },
+			{ id: 'waiting', status: 'interrupted', completedAt: 2000 },
+		])
+		expect(handle.getTaskRun('queued')).toMatchObject({ status: 'queued', completedAt: null })
+		expect(handle.listActiveTaskRuns()).toMatchObject([{ id: 'queued', status: 'queued' }])
+	})
 })
