@@ -5,7 +5,7 @@ export async function* runParallelLoop(
 	concurrency: number,
 	runItem: (item: string, index: number) => AsyncGenerator<ExecutionEvent, string>,
 	signal?: AbortSignal,
-	describeError?: (index: number) => { id: string; label: string },
+	describeError?: (index: number) => { id: string; label: string; loopPath?: string },
 ): AsyncGenerator<ExecutionEvent, string[]> {
 	const results: string[] = new Array(items.length).fill("")
 	const pending: ExecutionEvent[] = []
@@ -28,7 +28,13 @@ export async function* runParallelLoop(
 				const message = err instanceof Error ? err.message : String(err)
 				console.error(`runParallelLoop: iteration ${idx} threw unexpectedly:`, err)
 				const target = describeError?.(idx) ?? { id: `iteration-${idx}`, label: `Iteration ${idx + 1}` }
-				pending.push({ type: "node:error", id: target.id, label: target.label, error: message })
+				pending.push({
+					type: "node:error",
+					id: target.id,
+					label: target.label,
+					error: message,
+					...(target.loopPath ? { loopPath: target.loopPath } : {}),
+				})
 				results[idx] = `Error: ${message}`
 			}
 			remaining--

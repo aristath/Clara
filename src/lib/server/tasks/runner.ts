@@ -22,6 +22,11 @@ interface StepMetadata {
 	requiresLlm: boolean
 }
 
+function eventStepKey(event: { id?: string; loopPath?: string }): string | null {
+	if (typeof event.id !== "string") return null
+	return event.loopPath ? `${event.loopPath}/${event.id}` : event.id
+}
+
 function stepRequiresLlm(step: ExecutionStep): boolean {
 	return step.type === "prompt" || step.type === "magi" || step.type === "condition" || step.type === "until"
 }
@@ -89,6 +94,7 @@ export async function pumpRun(
 	}
 	const upsertTaskRunStep = (
 		stepId: string,
+		baseStepId: string,
 		status: TaskRunStepStatus,
 		patch: {
 			requiresLlm?: boolean
@@ -99,7 +105,7 @@ export async function pumpRun(
 		} = {},
 	) => {
 		if (!app || !taskRunId) return
-		const metadata = stepMetadata.get(stepId)
+		const metadata = stepMetadata.get(baseStepId)
 		const input: TaskRunStepInput = {
 			runId: taskRunId,
 			stepId,
@@ -130,25 +136,26 @@ export async function pumpRun(
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToLiveRunStream(id, event)
 			emitTaskExecutionActivity(activityRunId, task, event)
-			appendTaskRunEvent(event.type, event, "id" in event && typeof event.id === "string" ? event.id : null)
+			const stepKey = "id" in event ? eventStepKey(event) : null
+			appendTaskRunEvent(event.type, event, stepKey)
 			if (event.type === "node:start") {
-				updateTaskRun({ status: "running", currentStepId: event.id })
-				upsertTaskRunStep(event.id, "running", { startedAt: Date.now(), completedAt: null, error: null })
+				updateTaskRun({ status: "running", currentStepId: stepKey })
+				if (stepKey) upsertTaskRunStep(stepKey, event.id, "running", { startedAt: Date.now(), completedAt: null, error: null })
 			}
 			if (event.type === "node:waiting") {
-				updateTaskRun({ status: "waiting", currentStepId: event.id })
-				upsertTaskRunStep(event.id, "waiting", { requiresLlm: true, waitedForIdle: true })
+				updateTaskRun({ status: "waiting", currentStepId: stepKey })
+				if (stepKey) upsertTaskRunStep(stepKey, event.id, "waiting", { requiresLlm: true, waitedForIdle: true })
 			}
 			if (event.type === "node:complete") {
 				updateTaskRun({ status: "running", currentStepId: null })
-				upsertTaskRunStep(event.id, "succeeded", { completedAt: Date.now(), error: null })
+				if (stepKey) upsertTaskRunStep(stepKey, event.id, "succeeded", { completedAt: Date.now(), error: null })
 			}
 			if (event.type === "node:skip") {
-				upsertTaskRunStep(event.id, "skipped", { completedAt: Date.now(), error: null })
+				if (stepKey) upsertTaskRunStep(stepKey, event.id, "skipped", { completedAt: Date.now(), error: null })
 			}
 			if (event.type === "node:error") {
 				if (!firstNodeError) firstNodeError = `Step "${event.label}" failed: ${event.error}`
-				upsertTaskRunStep(event.id, "failed", { completedAt: Date.now(), error: event.error })
+				if (stepKey) upsertTaskRunStep(stepKey, event.id, "failed", { completedAt: Date.now(), error: event.error })
 			}
 		}
 		status = entry.abort.signal.aborted ? "cancelled" : firstNodeError ? "error" : "done"

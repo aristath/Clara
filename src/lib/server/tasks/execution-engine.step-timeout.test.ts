@@ -12,6 +12,49 @@ const settings: Settings = {
 };
 
 describe('execution target step timeout', () => {
+	it('includes loopPath on events emitted inside loop iterations', async () => {
+		const target: ExecutionTarget = {
+			id: 'loop-scope-test',
+			name: 'Loop Scope Test',
+			steps: [
+				{
+					type: 'shell',
+					id: 'items',
+					label: 'Items',
+					config: { command: 'printf "one\\ntwo\\n"' },
+				},
+				{
+					type: 'loop',
+					id: 'each',
+					label: 'Each',
+					config: { stepId: 'items', parseAs: 'lines' },
+					body: [
+						{
+							type: 'shell',
+							id: 'echo',
+							label: 'Echo',
+							config: { command: 'echo {{item}}' },
+						},
+					],
+				},
+			],
+		};
+
+		const events = [];
+		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:start',
+			id: 'echo',
+			loopPath: 'each[0]',
+		}));
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:start',
+			id: 'echo',
+			loopPath: 'each[1]',
+		}));
+	});
+
 	it('emits a step error when a whole step exceeds its timeout', async () => {
 		const target: ExecutionTarget = {
 			id: 'timeout-test',
