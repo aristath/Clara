@@ -11,6 +11,6 @@ describe('app view helpers', () => {
 
 	it('falls back to chat for missing or unknown values', () => {
 		expect(normalizeAppView(null)).toBe('chat')
-		expect(normalizeAppView('pipeline')).toBe('chat')
+		expect(normalizeAppView('unknown')).toBe('chat')
 	})
 })

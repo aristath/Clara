@@ -94,10 +94,10 @@ export async function loadDeviceSettings(): Promise<DeviceSettings> {
 	}
 
 	const userSettings = await loadJson(userSettingsPath())
-	const legacy = pickDeviceSettings(deepMerge(deepMerge(coreSettings, sharedSettings), userSettings))
-	const migrated = deviceSettingsFrom(legacy)
-	getAppHandle().setAppSetting(DEVICE_SETTINGS_KEY, migrated)
-	return migrated
+	const fileBackedSettings = pickDeviceSettings(deepMerge(deepMerge(coreSettings, sharedSettings), userSettings))
+	const normalized = deviceSettingsFrom(fileBackedSettings)
+	getAppHandle().setAppSetting(DEVICE_SETTINGS_KEY, normalized)
+	return normalized
 }
 
 export async function loadUserPreferences(): Promise<UserPreferences> {
