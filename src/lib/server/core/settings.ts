@@ -1,10 +1,10 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { deepMerge } from "./overlay"
+import { deepMerge } from "./overlay.ts"
 import { SHARED_DIR } from "./paths.ts"
 import { userDataDir, userSettingsPath } from "./users.ts"
-import { getAppHandle } from "./app-db"
+import { getAppHandle } from "./app-db/index.ts"
 import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 
 const CORE_SETTINGS_PATH = join(process.cwd(), "settings.json")

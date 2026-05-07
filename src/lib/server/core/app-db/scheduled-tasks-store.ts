@@ -1,5 +1,5 @@
 import type { Database as DatabaseType } from 'better-sqlite3'
-import { encodeJson, mapScheduledTask, mapScheduledTaskState } from './mappers'
+import { encodeJson, mapScheduledTask, mapScheduledTaskState } from './mappers.ts'
 import type { AppStatements } from './statements'
 import type {
 	ScheduledTask,

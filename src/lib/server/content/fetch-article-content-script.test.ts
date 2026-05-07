@@ -1,7 +1,9 @@
+import { spawn } from "node:child_process"
 import { mkdtempSync, rmSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { describe, expect, it, vi } from "vitest"
 import { DEFAULT_ARTIFACT_ROOT, fetchArticleContent, resolveArtifactRoot } from "../../../../scripts/fetch-article-content.mjs"
 
@@ -10,6 +12,35 @@ type UrlCacheModule = Awaited<ReturnType<NonNullable<FetchArticleContentDeps["lo
 
 function urlCacheModule(module: UrlCacheModule): UrlCacheModule {
 	return module
+}
+
+function runScriptWithInput(input: Record<string, unknown>): Promise<{ code: number | null; stdout: string; stderr: string }> {
+	const scriptPath = fileURLToPath(new URL("../../../../scripts/fetch-article-content.mjs", import.meta.url))
+	return new Promise((resolve, reject) => {
+		const child = spawn(process.execPath, [scriptPath], {
+			cwd: process.cwd(),
+			stdio: ["pipe", "pipe", "pipe"],
+		})
+		let stdout = ""
+		let stderr = ""
+		const timer = setTimeout(() => {
+			child.kill("SIGKILL")
+			reject(new Error("fetch-article-content subprocess timed out"))
+		}, 5000)
+		child.stdout.setEncoding("utf8")
+		child.stderr.setEncoding("utf8")
+		child.stdout.on("data", (chunk) => { stdout += chunk })
+		child.stderr.on("data", (chunk) => { stderr += chunk })
+		child.on("error", (error) => {
+			clearTimeout(timer)
+			reject(error)
+		})
+		child.on("close", (code) => {
+			clearTimeout(timer)
+			resolve({ code, stdout, stderr })
+		})
+		child.stdin.end(JSON.stringify(input))
+	})
 }
 
 describe("fetch-article-content script", () => {
@@ -260,6 +291,28 @@ describe("fetch-article-content script", () => {
 			await expect(import(/* @vite-ignore */ moduleUrl)).resolves.toBeTruthy()
 		} finally {
 			process.argv = originalArgv
+		}
+	})
+
+	it("runs under plain node and reaches the URL cache module", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "assistant-fetch-article-cli-"))
+		try {
+			const result = await runScriptWithInput({
+				url: "http://127.0.0.1:9/",
+				artifactRoot: dir,
+				timeoutSeconds: 1,
+			})
+
+			expect(result.code).toBe(0)
+			expect(result.stderr).toBe("")
+			expect(result.stdout).not.toContain("ERR_UNSUPPORTED_DIR_IMPORT")
+			expect(JSON.parse(result.stdout)).toMatchObject({
+				ok: false,
+				url: "http://127.0.0.1:9/",
+				cacheStatus: "error",
+			})
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
 		}
 	})
 })

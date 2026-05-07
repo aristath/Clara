@@ -1,4 +1,4 @@
-import { decodeJson, encodeJson } from './mappers'
+import { decodeJson, encodeJson } from './mappers.ts'
 import type { AppStatements } from './statements'
 
 export function buildSettingsStore(stmts: AppStatements) {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { encodeJson, mapTaskRun, mapTaskRunEvent, mapTaskRunStep } from './mappers'
+import { encodeJson, mapTaskRun, mapTaskRunEvent, mapTaskRunStep } from './mappers.ts'
 import type { AppStatements } from './statements'
 import type {
 	TaskRun,

@@ -1,5 +1,5 @@
 import OpenAI from "openai"
-import { errorMessage } from "$lib/errors"
+import { errorMessage } from "../../errors.ts"
 
 export function createLLMClient(baseUrl?: string, apiKey?: string) {
 	return new OpenAI({

@@ -3,12 +3,12 @@ import type { Database as DatabaseType } from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ASSISTANT_DIR } from '../paths.ts'
-import { initializeAppSchema } from './schema'
-import { buildScheduledTasksStore } from './scheduled-tasks-store'
-import { buildSettingsStore } from './settings-store'
-import { prepareAppStatements } from './statements'
-import { buildTaskRunsStore } from './task-runs-store'
-import { buildWorkQueueStore } from './work-queue-store'
+import { initializeAppSchema } from './schema.ts'
+import { buildScheduledTasksStore } from './scheduled-tasks-store.ts'
+import { buildSettingsStore } from './settings-store.ts'
+import { prepareAppStatements } from './statements.ts'
+import { buildTaskRunsStore } from './task-runs-store.ts'
+import { buildWorkQueueStore } from './work-queue-store.ts'
 
 export type {
 	ScheduledTask,

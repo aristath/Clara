@@ -1,7 +1,7 @@
 import { homedir } from "node:os"
 import type { Settings } from "$lib/types/settings"
-import { ASSISTANT_DIR } from "./paths"
-import { userDataDir } from "./users"
+import { ASSISTANT_DIR } from "./paths.ts"
+import { userDataDir } from "./users.ts"
 
 /**
  * The user's data root. By default `~/.assistant` — which is also where
