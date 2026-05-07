@@ -3,7 +3,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest'
 async function loadRoute() {
 	vi.resetModules()
 	const createTaskRun = vi.fn()
-	vi.doMock('$lib/server/tasks/scheduler', () => ({
+	vi.doMock('$lib/server/scheduling/scheduler', () => ({
 		ensureSchedulerStarted: vi.fn(async () => {}),
 		wakeScheduler: vi.fn(),
 	}))
@@ -36,14 +36,14 @@ async function loadRoute() {
 	vi.doMock('$lib/server/core/app-db', () => ({
 		getAppHandle: () => ({ createTaskRun }),
 	}))
-	const guard = await import('$lib/server/tasks/run-guard')
+	const guard = await import('$lib/server/scheduling/run-guard')
 	const route = await import('./+server')
 	return { route, guard, createTaskRun }
 }
 
 afterEach(() => {
 	vi.resetModules()
-	vi.doUnmock('$lib/server/tasks/scheduler')
+	vi.doUnmock('$lib/server/scheduling/scheduler')
 	vi.doUnmock('$lib/server/tasks/definitions')
 	vi.doUnmock('$lib/server/core/settings')
 	vi.doUnmock('$lib/server/tasks/logs')

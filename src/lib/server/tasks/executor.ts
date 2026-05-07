@@ -11,7 +11,7 @@ import {
 	getTaskByName,
 	type DefinitionStoreOptions,
 } from "./definitions"
-import { enqueueTaskRun } from "./queue"
+import { enqueueTaskRun } from "../scheduling/queue"
 import type {
 	TaskDefinition,
 	TaskStep,

@@ -1,6 +1,6 @@
 import { getAppHandle, type AppHandle, type WorkItem } from "../core/app-db"
 import { currentUserId } from "../core/users"
-import { getTaskByName } from "./definitions"
+import { getTaskByName } from "../tasks/definitions"
 
 export function taskQueueScheduleId(taskId: string): string {
 	return `task:${taskId}:queue`

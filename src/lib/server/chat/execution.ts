@@ -15,7 +15,7 @@ import { messageParamText, toOpenAIMessage, type IncomingChatMessage } from "./m
 import { buildMemoryContext } from "../memory/context"
 import { queueChatEmbeddingIndex } from "./search"
 import { beginAgentWork } from "../core/agent-busy"
-import { wakeScheduler } from "../tasks/scheduler"
+import { wakeScheduler } from "../scheduling/scheduler"
 import { normalizeRunMode, runModeInstruction, type RunMode } from "$lib/run-mode"
 import { errorMessage, isAbortError } from "$lib/errors"
 import {
