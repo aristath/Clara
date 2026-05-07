@@ -29,7 +29,7 @@ describe('createSessionsDb', () => {
 		expect(rows.map((r) => r.id)).toEqual(['b', 'c', 'a']);
 	});
 
-	it('creates durable run history tables', () => {
+	it('creates durable chat run history tables', () => {
 		const { stmts } = createSessionsDb(':memory:');
 		const now = Date.now();
 		stmts.insertRunRecord.run('r1', 'chat', 'Chat', 's1', 'running', null, null, now, now);

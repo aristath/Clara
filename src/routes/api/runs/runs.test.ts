@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 
 const listTaskRunsMock = vi.hoisted(() => vi.fn())
-const listRunRecordsMock = vi.hoisted(() => vi.fn())
+const listChatRunRecordsMock = vi.hoisted(() => vi.fn())
 
 vi.mock('$lib/server/core/app-db', () => ({
 	getAppHandle: () => ({ listTaskRuns: listTaskRunsMock }),
 }))
 
-vi.mock('$lib/server/observability/run-history', () => ({
-	listRunRecords: listRunRecordsMock,
+vi.mock('$lib/server/observability/chat-run-history', () => ({
+	listChatRunRecords: listChatRunRecordsMock,
 }))
 
 describe('/api/runs', () => {
-	it('lists app-level task runs plus chat runs without old task-history duplicates', async () => {
+	it('lists app-level task runs plus chat runs', async () => {
 		listTaskRunsMock.mockReturnValue([{
 			id: 'task-run',
 			taskId: 'daily-research',
@@ -23,18 +23,7 @@ describe('/api/runs', () => {
 			createdAt: 1000,
 			updatedAt: 3000,
 		}])
-		listRunRecordsMock.mockReturnValue([
-			{
-				id: 'old-task-history',
-				kind: 'task',
-				title: 'Old task history',
-				refId: 'daily-research',
-				status: 'done',
-				summary: null,
-				error: null,
-				createdAt: 1000,
-				updatedAt: 4000,
-			},
+		listChatRunRecordsMock.mockReturnValue([
 			{
 				id: 'chat-run',
 				kind: 'chat',

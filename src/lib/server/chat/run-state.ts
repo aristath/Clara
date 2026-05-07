@@ -1,5 +1,5 @@
 import { db, stmts } from "../core/user-db"
-import { appendRunEvent, createRunRecord, finishRunRecord } from "../observability/run-history"
+import { appendChatRunEvent, createChatRunRecord, finishChatRunRecord } from "../observability/chat-run-history"
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
 import { serializeContent, textContent } from "$lib/types/chat"
@@ -55,7 +55,7 @@ export function abortChatRun(run: ChatRun): boolean {
 export function emitRun(run: ChatRun, chunk: string) {
 	run.chunks.push(chunk)
 	run.updatedAt = Date.now()
-	appendRunEvent(run.id, "chunk", { text: chunk })
+	appendChatRunEvent(run.id, "chunk", { text: chunk })
 	for (const listener of run.listeners) {
 		try { listener(chunk) } catch { run.listeners.delete(listener) }
 	}
@@ -65,7 +65,7 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 	run.status = status
 	run.error = errorMessage
 	run.updatedAt = Date.now()
-	finishRunRecord(run.id, status, run.assistantContent.slice(0, 500) || null, errorMessage ?? null)
+	finishChatRunRecord(run.id, status, run.assistantContent.slice(0, 500) || null, errorMessage ?? null)
 	activeRunBySession.delete(run.sessionId)
 	for (const listener of run.listeners) {
 		try { listener("") } catch {}
@@ -176,9 +176,8 @@ function createChatRun(sessionId: string, assistantMessageId: number): ChatRun {
 	}
 	runsById.set(run.id, run)
 	if (sessionId) activeRunBySession.set(sessionId, run)
-	createRunRecord({
+	createChatRunRecord({
 		id: run.id,
-		kind: "chat",
 		title: sessionId ? `Chat ${sessionId}` : "Ephemeral chat",
 		refId: sessionId || null,
 	})

@@ -1,5 +1,5 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { getRunRecord, listRunEvents } from "$lib/server/observability/run-history"
+import { getChatRunRecord, listChatRunEvents } from "$lib/server/observability/chat-run-history"
 import { getAppHandle } from "$lib/server/core/app-db"
 import { taskRunEventToRunEvent, taskRunToRunRecord } from "$lib/server/observability/runs-view"
 
@@ -16,7 +16,7 @@ export function GET({ params, url }: RequestEvent) {
 			events: app.listTaskRunEvents(id, limit).map(taskRunEventToRunEvent),
 		})
 	}
-	const run = getRunRecord(id)
+	const run = getChatRunRecord(id)
 	if (!run) error(404, "Run not found")
-	return json({ run, events: listRunEvents(id, limit) })
+	return json({ run, events: listChatRunEvents(id, limit) })
 }

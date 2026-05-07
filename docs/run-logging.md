@@ -1,6 +1,6 @@
 # Run Logging
 
-Task execution writes filesystem logs for debugging and auditing. Chat and task runs also write summary records into the active user's run-history database.
+Task execution writes filesystem logs for debugging and auditing. Task summary state lives in app SQLite; chat stream summaries live in the active user's chat history database.
 
 ## Filesystem Logs
 
@@ -56,9 +56,9 @@ Key behavior:
 - Lets `GET /api/tasks/<id>/run` reconnect to active or recent runs.
 - Removes completed runs after a short TTL.
 
-## Run History
+## Run History Views
 
-`src/lib/server/observability/run-history.ts` records chat and task runs in the active user's `.sessions.sqlite`. This supports the UI run history list without reading filesystem logs.
+`src/lib/server/observability/chat-run-history.ts` records chat runs in the active user's `.sessions.sqlite`. Task run records come from the device-wide app database. `GET /api/runs` merges those two sources into one UI view.
 
 ## Debugging Failed Runs
 
