@@ -30,4 +30,15 @@ describe("taskContentHash", () => {
 			}],
 		}))
 	})
+
+	it("does not change for scheduling or display metadata edits", () => {
+		expect(taskContentHash(task)).toBe(taskContentHash({
+			...task,
+			name: "Renamed",
+			description: "Different description",
+			enabled: false,
+			schedule: "0 9 * * *",
+			schedulePolicy: { staleAfterSeconds: 3600, runWhen: "idle", priority: 5 },
+		}))
+	})
 })
