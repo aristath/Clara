@@ -45,9 +45,10 @@ export function readSchedulerSnapshot(handle: AppHandle = getAppHandle(), now = 
 				nextEligibleInMs: state?.nextEligibleAt === null || state?.nextEligibleAt === undefined
 					? null
 					: state.nextEligibleAt - now,
-			}
+				}
 		})
-	const queue = handle.listWorkItems()
+	const allWorkItems = handle.listWorkItems()
+	const queue = allWorkItems
 		.slice(-100)
 		.reverse()
 		.map((item) => ({
@@ -55,8 +56,8 @@ export function readSchedulerSnapshot(handle: AppHandle = getAppHandle(), now = 
 			ageMs: now - item.createdAt,
 			eligibleInMs: item.eligibleAt - now,
 		}))
-	const queuedWork = queue.filter((item) => item.status === "queued").length
-	const runningWork = queue.filter((item) => item.status === "claimed" || item.status === "running").length
+	const queuedWork = allWorkItems.filter((item) => item.status === "queued").length
+	const runningWork = allWorkItems.filter((item) => item.status === "claimed" || item.status === "running").length
 	return {
 		now,
 		scheduler: readSchedulerRuntimeState(),

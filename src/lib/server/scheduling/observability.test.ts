@@ -66,4 +66,29 @@ describe('readSchedulerSnapshot', () => {
 			eligibleInMs: -500,
 		})
 	})
+
+	it('counts all queued work even when the displayed queue is capped', () => {
+		const handle = createAppDb(':memory:')
+		handle.upsertScheduledTask({
+			id: 'task:demo:stale',
+			taskId: 'demo',
+			runAsUserId: 'ari',
+			trigger: { type: 'stale_after', seconds: 3600 },
+			policy: { runWhen: 'idle', priority: 4 },
+		}, 1000)
+		for (let index = 0; index < 125; index++) {
+			handle.enqueueWorkItem({
+				id: `work-${index}`,
+				scheduleId: 'task:demo:stale',
+				taskId: 'demo',
+				runAsUserId: 'ari',
+			}, 1000 + index)
+		}
+
+		const snapshot = readSchedulerSnapshot(handle, 3000)
+
+		expect(snapshot.queue).toHaveLength(100)
+		expect(snapshot.summary.queuedWork).toBe(125)
+		expect(snapshot.summary.activeWork).toBe(125)
+	})
 })
