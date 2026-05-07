@@ -1,6 +1,6 @@
-import { emitActivity } from "./activity"
-import { currentUserId } from "./user-context"
-import type { ExecutionEvent } from "./executor"
+import { emitActivity } from "../activity"
+import { currentUserId } from "../user-context"
+import type { ExecutionEvent } from "./execution-engine"
 import type { TaskDefinition } from "$lib/types/task"
 
 export type TaskActivitySource = Record<string, unknown>

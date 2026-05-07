@@ -234,11 +234,18 @@ src/lib/server/chat/
 src/lib/server/tasks/
   definitions.ts
   markdown.ts
+  validation.ts
   queue.ts
   scheduler.ts
+  observability.ts
   runner.ts
   executor.ts
+  execution-engine.ts
+  run-guard.ts
   logs.ts
+  run-registry.ts
+  activity.ts
+  post-run-hook.ts
 
 src/lib/server/memory/
   store.ts

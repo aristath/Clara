@@ -7,8 +7,8 @@ import {
 	lintTask,
 	listTasks,
 	saveTask,
-} from './tasks'
-import { writeTaskMarkdownFile } from './task-markdown'
+} from './definitions'
+import { writeTaskMarkdownFile } from './markdown'
 import type { TaskDefinition } from '$lib/types/task'
 
 const tempDirs: string[] = []

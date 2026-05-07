@@ -1,5 +1,5 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { lintTask } from "$lib/server/tasks"
+import { lintTask } from "$lib/server/tasks/definitions"
 
 export function GET({ params }: RequestEvent) {
 	const id = params.id

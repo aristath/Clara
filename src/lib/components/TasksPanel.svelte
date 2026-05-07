@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from "svelte"
 	import type { TaskDefinition } from "$lib/types/task"
-	import type { ExecutionEvent } from "$lib/server/executor"
+	import type { ExecutionEvent } from "$lib/server/tasks/execution-engine"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import { magiStore } from "$lib/store/magi"
 

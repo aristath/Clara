@@ -18,7 +18,7 @@ import { buildMemoryContext } from "./memory-context"
 import { queueChatEmbeddingIndex } from "./chat-search"
 import { emitActivity } from "./activity"
 import { beginAgentWork } from "./agent-busy"
-import { wakeScheduler } from "./scheduler"
+import { wakeScheduler } from "./tasks/scheduler"
 import { normalizeRunMode, runModeInstruction, type RunMode } from "$lib/run-mode"
 import { serializeContent, textContent } from "$lib/types/chat"
 

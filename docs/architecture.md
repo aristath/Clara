@@ -8,9 +8,9 @@ The app is intentionally split around runtime responsibilities rather than aroun
 Svelte UI
   -> src/routes/api/*              thin HTTP and SSE handlers
   -> src/lib/server/chat-runner.ts chat LLM loop and run state
-  -> src/lib/server/task-executor.ts task execution
+  -> src/lib/server/tasks/executor.ts task definition execution
   -> src/lib/server/agent-busy.ts central agent busy/idle state
-  -> src/lib/server/scheduler.ts   cron, stale checks, queue pump
+  -> src/lib/server/tasks/scheduler.ts cron, stale checks, queue pump
   -> src/lib/server/app-db.ts      device-wide SQLite state
   -> src/lib/server/db.ts          active user's chat/run SQLite state
 ```
@@ -25,18 +25,18 @@ Chat runs write assistant text into the active user's `.sessions.sqlite` while s
 
 ## Task Flow
 
-`src/lib/server/tasks.ts` loads definitions from these places:
+`src/lib/server/tasks/definitions.ts` loads definitions from these places:
 
 - Core task Markdown in `data/tasks`
 - User task Markdown in `~/.assistant/tasks`
 
 Core definitions win when ids collide and cannot be edited or deleted through the UI. User task definitions are validated before save.
 
-`src/lib/server/task-executor.ts` executes task steps. It applies template substitution, enforces step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs.
+`src/lib/server/tasks/executor.ts` maps task definitions onto the execution engine. `src/lib/server/tasks/execution-engine.ts` applies template substitution, enforces step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs.
 
 ## Scheduling
 
-`src/lib/server/scheduler.ts` is device-wide. It syncs enabled tasks into `scheduled_tasks`, evaluates cron and stale-after policies, and pumps `work_queue` one task at a time. `src/lib/server/task-run-guard.ts` prevents a task from starting while another instance of the same task id is already active, including manual-vs-scheduled overlap. This is deliberate: all users share the same local LLM/GPU runtime.
+`src/lib/server/tasks/scheduler.ts` is device-wide. It syncs enabled tasks into `scheduled_tasks`, evaluates cron and stale-after policies, and pumps `work_queue` one task at a time. `src/lib/server/tasks/run-guard.ts` prevents a task from starting while another instance of the same task id is already active, including manual-vs-scheduled overlap. This is deliberate: all users share the same local LLM/GPU runtime.
 
 The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy check includes active chat LLM work, active task LLM work, and chat messages written in the last 10 minutes across all local user profiles. `runWhen: "idle"` only queues loose stale-after work when that check is clear. Cron/immediate work may start while the agent is busy; LLM-backed steps wait before using the model, while shell steps do not occupy the agent.
 

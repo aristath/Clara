@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { TaskDefinition } from "$lib/types/task"
-import type { Settings } from "./settings"
-import { pumpRun } from "./run-pump"
+import type { Settings } from "../settings"
+import { pumpRun } from "./runner"
 
 const executeTaskMock = vi.hoisted(() => vi.fn())
 const taskToExecutionTargetMock = vi.hoisted(() => vi.fn())
@@ -12,22 +12,22 @@ const appMock = vi.hoisted(() => ({
 	upsertTaskRunStep: vi.fn(),
 }))
 
-vi.mock("./task-executor", () => ({
+vi.mock("./executor", () => ({
 	executeTask: executeTaskMock,
 	taskToExecutionTarget: taskToExecutionTargetMock,
 }))
 
-vi.mock("./run-history", () => ({
+vi.mock("../run-history", () => ({
 	appendRunEvent: vi.fn(),
 	finishRunRecord: vi.fn(),
 }))
 
-vi.mock("./task-activity", () => ({
+vi.mock("./activity", () => ({
 	emitTaskActivity: vi.fn(),
 	emitTaskExecutionActivity: vi.fn(),
 }))
 
-vi.mock("./app-db", () => ({
+vi.mock("../app-db", () => ({
 	getAppHandle: () => appMock,
 }))
 

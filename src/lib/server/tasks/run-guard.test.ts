@@ -4,7 +4,7 @@ import {
 	getActiveTaskRun,
 	listActiveTaskRuns,
 	TaskAlreadyRunningError,
-} from './task-run-guard'
+} from './run-guard'
 
 describe('task-run-guard', () => {
 	it('prevents a second active run for the same task', () => {

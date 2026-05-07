@@ -21,7 +21,7 @@ beforeEach(() => {
 async function freshRunLog() {
 	// Re-import after the mock so the LOG_DIR constant resolves to TMP_HOME
 	vi.resetModules();
-	const mod = await import('./run-log');
+	const mod = await import('./logs');
 	return mod;
 }
 

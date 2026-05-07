@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { repairJson } from './executor';
+import { repairJson } from './execution-engine';
 
 describe('repairJson', () => {
 	it('returns valid JSON unchanged in shape', () => {

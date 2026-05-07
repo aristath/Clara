@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { taskToExecutionTarget } from './task-executor'
+import { taskToExecutionTarget } from './executor'
 import type { TaskDefinition } from '$lib/types/task'
 
 function task(overrides: Partial<TaskDefinition> = {}): TaskDefinition {

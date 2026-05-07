@@ -2,7 +2,7 @@ import { json, type RequestEvent } from "@sveltejs/kit"
 import { loadSettings, saveSettings } from "$lib/server/settings"
 import type { Settings } from "$lib/server/settings"
 import { validateSettings } from "$lib/server/validation"
-import { ensureSchedulerStarted } from "$lib/server/scheduler"
+import { ensureSchedulerStarted } from "$lib/server/tasks/scheduler"
 
 export async function GET() {
 	await ensureSchedulerStarted()

@@ -47,7 +47,7 @@ Common event types:
 
 ## Run Registry
 
-`src/lib/server/run-registry.ts` is an in-memory SSE replay buffer for manual task runs. It is separate from filesystem logs.
+`src/lib/server/tasks/run-registry.ts` is an in-memory SSE replay buffer for manual task runs. It is separate from filesystem logs.
 
 Key behavior:
 
