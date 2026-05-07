@@ -5,28 +5,28 @@ const appMock = vi.hoisted(() => ({
 	listTaskRunSteps: vi.fn(),
 	listTaskRunEvents: vi.fn(),
 }))
-const getRunRecordMock = vi.hoisted(() => vi.fn())
-const listRunEventsMock = vi.hoisted(() => vi.fn())
+const getChatRunRecordMock = vi.hoisted(() => vi.fn())
+const listChatRunEventsMock = vi.hoisted(() => vi.fn())
 
 vi.mock('$lib/server/core/app-db', () => ({
 	getAppHandle: () => appMock,
 }))
 
-vi.mock('$lib/server/observability/run-history', () => ({
-	getRunRecord: getRunRecordMock,
-	listRunEvents: listRunEventsMock,
+vi.mock('$lib/server/observability/chat-run-history', () => ({
+	getChatRunRecord: getChatRunRecordMock,
+	listChatRunEvents: listChatRunEventsMock,
 }))
 
 beforeEach(() => {
 	appMock.getTaskRun.mockReset()
 	appMock.listTaskRunSteps.mockReset()
 	appMock.listTaskRunEvents.mockReset()
-	getRunRecordMock.mockReset()
-	listRunEventsMock.mockReset()
+	getChatRunRecordMock.mockReset()
+	listChatRunEventsMock.mockReset()
 })
 
 describe('/api/runs/[id]', () => {
-	it('returns app-level task run details before falling back to old run history', async () => {
+	it('returns app-level task run details before falling back to chat run history', async () => {
 		appMock.getTaskRun.mockReturnValue({
 			id: 'task-run',
 			taskId: 'daily-research',
@@ -64,13 +64,13 @@ describe('/api/runs/[id]', () => {
 			steps: [{ stepId: 'fetch', status: 'running' }],
 			events: [{ id: 1, runId: 'task-run', eventType: 'node:start', payload: { id: 'fetch' } }],
 		})
-		expect(getRunRecordMock).not.toHaveBeenCalled()
-		expect(listRunEventsMock).not.toHaveBeenCalled()
+		expect(getChatRunRecordMock).not.toHaveBeenCalled()
+		expect(listChatRunEventsMock).not.toHaveBeenCalled()
 	})
 
 	it('falls back to chat run history when no task run exists', async () => {
 		appMock.getTaskRun.mockReturnValue(null)
-		getRunRecordMock.mockReturnValue({
+		getChatRunRecordMock.mockReturnValue({
 			id: 'chat-run',
 			kind: 'chat',
 			title: 'Chat',
@@ -81,7 +81,7 @@ describe('/api/runs/[id]', () => {
 			createdAt: 1000,
 			updatedAt: 2000,
 		})
-		listRunEventsMock.mockReturnValue([{ id: 1, eventType: 'chunk', payload: { text: 'hello' }, createdAt: 1500 }])
+		listChatRunEventsMock.mockReturnValue([{ id: 1, eventType: 'chunk', payload: { text: 'hello' }, createdAt: 1500 }])
 		const route = await import('./+server')
 
 		const response = route.GET({

@@ -1,7 +1,29 @@
 import type { TaskRun, TaskRunEvent, TaskRunStatus } from "../core/app-db"
-import type { DurableRunEvent, DurableRunRecord, DurableRunStatus } from "./run-history"
 
-export function taskRunStatusToRunStatus(status: TaskRunStatus): DurableRunStatus {
+export type RunViewKind = "chat" | "task"
+export type RunViewStatus = "running" | "done" | "error" | "cancelled" | "interrupted"
+
+export interface RunViewRecord {
+	id: string
+	kind: RunViewKind
+	title: string
+	refId: string | null
+	status: RunViewStatus
+	summary: string | null
+	error: string | null
+	createdAt: number
+	updatedAt: number
+}
+
+export interface RunViewEvent {
+	id: number
+	runId: string
+	eventType: string
+	payload: unknown
+	createdAt: number
+}
+
+export function taskRunStatusToRunStatus(status: TaskRunStatus): RunViewStatus {
 	if (status === "succeeded") return "done"
 	if (status === "failed") return "error"
 	if (status === "cancelled") return "cancelled"
@@ -9,7 +31,7 @@ export function taskRunStatusToRunStatus(status: TaskRunStatus): DurableRunStatu
 	return "running"
 }
 
-export function taskRunToRunRecord(run: TaskRun): DurableRunRecord {
+export function taskRunToRunRecord(run: TaskRun): RunViewRecord {
 	return {
 		id: run.id,
 		kind: "task",
@@ -23,7 +45,7 @@ export function taskRunToRunRecord(run: TaskRun): DurableRunRecord {
 	}
 }
 
-export function taskRunEventToRunEvent(event: TaskRunEvent): DurableRunEvent {
+export function taskRunEventToRunEvent(event: TaskRunEvent): RunViewEvent {
 	return {
 		id: event.id,
 		runId: event.runId,

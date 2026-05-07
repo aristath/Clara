@@ -246,10 +246,11 @@ function buildHandle(db: DatabaseType) {
 		),
 		listRunRecords: db.prepare(`
 		  SELECT * FROM run_records
+		  WHERE kind = 'chat'
 		  ORDER BY updated_at DESC
 		  LIMIT ?
 		`),
-		getRunRecord: db.prepare(`SELECT * FROM run_records WHERE id = ?`),
+		getRunRecord: db.prepare(`SELECT * FROM run_records WHERE id = ? AND kind = 'chat'`),
 		listRunEvents: db.prepare(`
 		  SELECT * FROM run_events
 		  WHERE run_id = ?
@@ -259,7 +260,7 @@ function buildHandle(db: DatabaseType) {
 		markRunningRunsInterrupted: db.prepare(`
 		  UPDATE run_records
 		  SET status = 'interrupted', error = COALESCE(error, 'Process restarted before this run finished'), updated_at = ?
-		  WHERE status = 'running'
+		  WHERE kind = 'chat' AND status = 'running'
 		`),
 		listAssets: db.prepare(`
 		  SELECT * FROM assets

@@ -291,6 +291,11 @@ src/lib/server/content/
 src/lib/server/llm/
   xml-tool-calls.ts
 
+src/lib/server/observability/
+  activity.ts
+  chat-run-history.ts
+  runs-view.ts
+
 src/lib/server/domains/
   finance/
   health/
