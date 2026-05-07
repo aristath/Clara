@@ -28,17 +28,25 @@ export interface SchedulerSnapshot {
 	queue: ObservableWorkItem[]
 }
 
+function isVisibleSchedule(task: ScheduledTask): boolean {
+	if (typeof task.trigger !== "object" || task.trigger === null || !("type" in task.trigger)) return false
+	const trigger = task.trigger as { type?: unknown }
+	return trigger.type === "cron" || trigger.type === "stale_after"
+}
+
 export function readSchedulerSnapshot(handle: AppHandle = getAppHandle(), now = Date.now()): SchedulerSnapshot {
-	const tasks = handle.listScheduledTasks().map((task) => {
-		const state = handle.getScheduledTaskState(task.id)
-		return {
-			...task,
-			state,
-			nextEligibleInMs: state?.nextEligibleAt === null || state?.nextEligibleAt === undefined
-				? null
-				: state.nextEligibleAt - now,
-		}
-	})
+	const tasks = handle.listScheduledTasks()
+		.filter(isVisibleSchedule)
+		.map((task) => {
+			const state = handle.getScheduledTaskState(task.id)
+			return {
+				...task,
+				state,
+				nextEligibleInMs: state?.nextEligibleAt === null || state?.nextEligibleAt === undefined
+					? null
+					: state.nextEligibleAt - now,
+			}
+		})
 	const queue = handle.listWorkItems()
 		.slice(-100)
 		.reverse()

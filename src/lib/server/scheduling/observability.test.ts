@@ -12,6 +12,13 @@ describe('readSchedulerSnapshot', () => {
 			trigger: { type: 'stale_after', seconds: 3600 },
 			policy: { runWhen: 'idle', priority: 4 },
 		}, 1000)
+		handle.upsertScheduledTask({
+			id: 'task:demo:manual',
+			taskId: 'demo',
+			runAsUserId: 'user-1',
+			trigger: { type: 'manual' },
+			policy: { runWhen: 'immediate' },
+		}, 1001)
 		handle.updateScheduledTaskState('task:demo:stale', {
 			status: 'queued',
 			nextEligibleAt: 5000,
