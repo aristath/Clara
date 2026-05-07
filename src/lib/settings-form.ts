@@ -134,9 +134,13 @@ export function memoryStoreFromForm(form: MemoryStoreForm, strict = false): Memo
 			llmModel: form.llmModel.trim() || undefined,
 			llmBaseUrl: form.llmBaseUrl.trim() || undefined,
 			llmApiKey: form.llmApiKey || undefined,
-			duplicateThreshold: Math.max(0, Math.min(1, Number(form.duplicateThreshold) || DEFAULT_MEM0.duplicateThreshold)),
+			duplicateThreshold: Math.max(0, Math.min(1, finiteNumber(form.duplicateThreshold, DEFAULT_MEM0.duplicateThreshold))),
 		},
 	}
+}
+
+function finiteNumber(value: number, fallback: number): number {
+	return Number.isFinite(Number(value)) ? Number(value) : fallback
 }
 
 function parseJsonObject(value: string, strict: boolean, strictMessage: string): Record<string, unknown> {
