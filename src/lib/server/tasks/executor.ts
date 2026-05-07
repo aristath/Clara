@@ -7,10 +7,6 @@ import {
 } from "./execution-engine"
 import type { Settings } from "$lib/types/settings"
 import type { RunLogger } from "./logs"
-import {
-	getTaskByName,
-	type DefinitionStoreOptions,
-} from "./definitions"
 import { enqueueTaskRun } from "../scheduling/queue"
 import type {
 	TaskDefinition,
@@ -118,12 +114,8 @@ export function taskToExecutionTarget(task: TaskDefinition): ExecutionTarget {
 	}
 }
 
-function createTaskResolver(options: DefinitionStoreOptions = {}): TaskExecutionResolver {
+function createTaskResolver(): TaskExecutionResolver {
 	return {
-		async resolveTask(nameOrSlug: string) {
-			const task = getTaskByName(nameOrSlug, options)
-			return task ? taskToExecutionTarget(task) : null
-		},
 		async enqueueTask(nameOrSlug, opts) {
 			const item = await enqueueTaskRun({
 				task: nameOrSlug,

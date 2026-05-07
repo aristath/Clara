@@ -23,7 +23,6 @@ export interface TaskEnqueueOpts {
 export interface ToolContext {
 	skills?: Skill[]
 	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
-	taskRunner?: (nameOrSlug: string, inputs?: Record<string, string>) => Promise<string>
 	taskEnqueuer?: (nameOrSlug: string, opts?: TaskEnqueueOpts) => Promise<string>
 }
 

@@ -77,7 +77,7 @@ async function* executeSteps(
 			systemPrompt = resolved.systemPrompt
 			temperature = resolved.temperature
 		}
-		const subCtx: ToolContext = { agentRunner, taskRunner, taskEnqueuer }
+		const subCtx: ToolContext = { agentRunner, taskEnqueuer }
 		const runnerSignal = activeSignal ?? signal
 		let result = ""
 		const toolsSeen: string[] = []
@@ -97,36 +97,6 @@ async function* executeSteps(
 			return `[subagent: ${toolsSeen.length} tool call(s) — ${summary}]\n\n${result}`
 		}
 		return result
-	}
-
-	async function taskRunner(nameOrSlug: string, inputs?: Record<string, string>): Promise<string> {
-		const subTask = await resolver?.resolveTask(nameOrSlug)
-		if (!subTask) throw new Error(`Task "${nameOrSlug}" not found`)
-		const subOutputs = new Map<string, string>(Object.entries(inputs ?? {}))
-		const errors: string[] = []
-		const runnerSignal = activeSignal ?? signal
-		const gen = executeSteps(
-			subTask.steps,
-			subOutputs,
-			[],
-			client,
-			model,
-			mcpHandles,
-			runnerSignal,
-			"",
-			undefined,
-			workspace,
-			runMode,
-			resolver,
-			agentWorkOwned || agentWorkDepth > 0,
-		)
-		let r = await gen.next()
-		while (!r.done) {
-			if (r.value.type === "node:error") errors.push(`[${r.value.label}] ${r.value.error}`)
-			r = await gen.next()
-		}
-		if (errors.length > 0) throw new Error(`Sub-task "${nameOrSlug}" failed:\n${errors.join("\n")}`)
-		return r.value
 	}
 
 	async function taskEnqueuer(nameOrSlug: string, opts?: TaskEnqueueOpts): Promise<string> {
@@ -191,7 +161,7 @@ async function* executeSteps(
 
 		try {
 			if (step.type === "prompt") {
-				const toolCtx: ToolContext = { agentRunner, taskRunner, taskEnqueuer }
+				const toolCtx: ToolContext = { agentRunner, taskEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
 				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx, logFn: stepLogFn, workspace, runMode }))
 				let r = await stepControl.wait(gen.next())
@@ -209,7 +179,7 @@ async function* executeSteps(
 				const prompt = lastOutput
 					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 					: `Answer with a single word, yes or no: ${q}`
-				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, taskRunner, taskEnqueuer }, logFn: stepLogFn, workspace, runMode }))
+				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, taskEnqueuer }, logFn: stepLogFn, workspace, runMode }))
 				let r = await stepControl.wait(gen.next())
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				const branch = parseYesNoAnswer(r.value)
@@ -257,7 +227,7 @@ async function* executeSteps(
 			} else if (step.type === "magi") {
 				const agent = await stepControl.wait(resolveAgent("magi"))
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
-				const toolCtx: ToolContext = { agentRunner, taskRunner, taskEnqueuer }
+				const toolCtx: ToolContext = { agentRunner, taskEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
 				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, {
 					systemPrompt: agent.systemPrompt || undefined,
