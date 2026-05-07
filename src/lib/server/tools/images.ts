@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { saveAssetBuffer } from "../assets"
+import { saveAssetBuffer } from "../chat/assets"
 import { formatExecResult, runExec, shellQuote } from "./shell"
 import type { BuiltinTool } from "./types"
 
