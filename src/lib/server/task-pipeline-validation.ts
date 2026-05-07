@@ -5,10 +5,9 @@ import type {
 	PipelineSchedulePolicy,
 	PipelineStep,
 	PipelineStepBase,
-	TaskConfig,
-	TaskDefinition,
-	TaskOutputType,
-	TaskType,
+	StepConfig,
+	StepOutputType,
+	StepType,
 } from "$lib/types/task-pipeline"
 
 const ID_RE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/
@@ -50,48 +49,34 @@ function validateTimeout(value: unknown, field: string, fallback = 0): number {
 	return clampInt(value, 0, 3600)
 }
 
-function validateOutputType(value: unknown, field: string): TaskOutputType | undefined {
+function validateOutputType(value: unknown, field: string): StepOutputType | undefined {
 	if (value === undefined || value === null || value === "") return undefined
 	if (value === "text" || value === "json") return value
 	throw new Error(`${field} must be "text" or "json"`)
 }
 
-function validateTaskType(value: unknown): TaskType {
-	if (value === "prompt" || value === "magi" || value === "shell") return value
-	throw new Error('type must be "prompt", "magi", or "shell"')
+function validateLoopParseMode(value: unknown, field: string): "lines" | "json-array" {
+	if (value === undefined || value === null || value === "") return "json-array"
+	if (value === "lines" || value === "json-array") return value
+	throw new Error(`${field} must be "lines" or "json-array"`)
 }
 
-function validateTaskConfig(type: TaskType, value: unknown): TaskConfig {
+function validateStepConfig(type: StepType, value: unknown): StepConfig {
 	if (!isRecord(value)) throw new Error("config must be an object")
 	if (type === "prompt" || type === "magi") {
-		const config: TaskConfig = {
+		const config: StepConfig = {
 			prompt: asString(value.prompt ?? "", "config.prompt"),
 		}
 		const outputType = validateOutputType(value.outputType, "config.outputType")
 		if (outputType) config.outputType = outputType
 		return config
 	}
-	const config: TaskConfig = {
+	const config: StepConfig = {
 		command: asString(value.command ?? "", "config.command"),
 	}
 	const cwd = optionalString(value.cwd, "config.cwd")
 	if (cwd) config.cwd = cwd
 	return config
-}
-
-export function validateTaskDefinition(input: unknown): TaskDefinition {
-	if (!isRecord(input)) throw new Error("Task payload must be an object")
-	const type = validateTaskType(input.type)
-	const task: TaskDefinition = {
-		id: validateId(input.id, "id"),
-		name: asString(input.name, "name").trim() || "Untitled task",
-		type,
-		timeout: validateTimeout(input.timeout, "timeout"),
-		config: validateTaskConfig(type, input.config ?? {}),
-	}
-	const description = optionalString(input.description, "description")
-	if (description) task.description = description
-	return task
 }
 
 function validateStringArray(value: unknown, field: string): string[] | undefined {
@@ -100,12 +85,6 @@ function validateStringArray(value: unknown, field: string): string[] | undefine
 		throw new Error(`${field} must be an array of strings`)
 	}
 	return value.map((item) => item.trim()).filter(Boolean)
-}
-
-function validateInputs(value: unknown, field: string): Record<string, string> | undefined {
-	if (value === undefined || value === null) return undefined
-	if (!isRecord(value)) throw new Error(`${field} must be an object`)
-	return Object.fromEntries(Object.entries(value).map(([key, raw]) => [key, String(raw)]))
 }
 
 function optionalInt(value: unknown, field: string, min: number, max: number): number | undefined {
@@ -157,25 +136,13 @@ function validatePipelineStepBase(value: Record<string, unknown>, context: strin
 
 function validatePipelineStep(value: unknown, context: string): PipelineStep {
 	if (!isRecord(value)) throw new Error(`${context} must be an object`)
-	const rawType = value.type ?? "task"
+	const rawType = value.type
 	if (rawType === "prompt" || rawType === "magi" || rawType === "shell") {
 		return {
 			...validatePipelineStepBase(value, context),
 			type: rawType,
-			config: validateTaskConfig(rawType, value.config ?? {}),
+			config: validateStepConfig(rawType, value.config ?? {}),
 		}
-	}
-	if (rawType === "task") {
-		const step: PipelineStep = {
-			...validatePipelineStepBase(value, context),
-			type: value.type === "task" ? "task" : undefined,
-			task: validateId(value.task, `${context}.task`),
-		}
-		const inputs = validateInputs(value.inputs, `${context}.inputs`)
-		if (inputs) step.inputs = inputs
-		const forEach = optionalString(value.forEach ?? value.for_each, `${context}.forEach`)
-		if (forEach) step.forEach = forEach
-		return step
 	}
 	if (rawType === "condition") {
 		const rawConfig = isRecord(value.config) ? value.config : {}
@@ -193,7 +160,7 @@ function validatePipelineStep(value: unknown, context: string): PipelineStep {
 			...validatePipelineStepBase(value, context),
 			type: "loop",
 			stepId: validateId(value.stepId ?? value.step_id ?? rawConfig.stepId, `${context}.stepId`),
-			parseAs: (value.parseAs ?? value.parse_as ?? rawConfig.parseAs) === "lines" ? "lines" : "json-array",
+			parseAs: validateLoopParseMode(value.parseAs ?? value.parse_as ?? rawConfig.parseAs, `${context}.parseAs`),
 			concurrency: optionalInt(value.concurrency ?? rawConfig.concurrency, `${context}.concurrency`, 1, 100),
 			body: validatePipelineSteps(value.body ?? [], `${context}.body`),
 		}
@@ -208,7 +175,7 @@ function validatePipelineStep(value: unknown, context: string): PipelineStep {
 			body: validatePipelineSteps(value.body ?? [], `${context}.body`),
 		}
 	}
-	throw new Error(`${context}.type must be "task", "prompt", "magi", "shell", "condition", "loop", or "until"`)
+	throw new Error(`${context}.type must be "prompt", "magi", "shell", "condition", "loop", or "until"`)
 }
 
 function validatePipelineSteps(value: unknown, context: string): PipelineStep[] {
@@ -248,14 +215,9 @@ function walkPipelineSteps(steps: PipelineStep[], visit: (step: PipelineStep) =>
 	}
 }
 
-function isTaskStep(step: PipelineStep): step is Extract<PipelineStep, { task: string }> {
-	return !step.type || step.type === "task"
-}
-
-export function lintPipelineDefinition(pipeline: PipelineDefinition, tasks: TaskDefinition[]): DefinitionLintResult {
+export function lintPipelineDefinition(pipeline: PipelineDefinition): DefinitionLintResult {
 	const errors: string[] = []
 	const warnings: string[] = []
-	const taskIds = new Set(tasks.map((task) => task.id))
 	const stepIds = new Set<string>()
 	const steps: PipelineStep[] = []
 
@@ -264,7 +226,6 @@ export function lintPipelineDefinition(pipeline: PipelineDefinition, tasks: Task
 	for (const step of steps) {
 		if (stepIds.has(step.id)) errors.push(`Duplicate step id "${step.id}"`)
 		stepIds.add(step.id)
-		if (isTaskStep(step) && !taskIds.has(step.task)) errors.push(`Step "${step.id}" references missing task "${step.task}"`)
 	}
 
 	for (const step of steps) {

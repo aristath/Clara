@@ -80,7 +80,6 @@ describe("pumpRun durable task run persistence", () => {
 		const status = await pumpRun(
 			"pipeline:daily-research",
 			pipeline,
-			[],
 			settings,
 			{ abort: new AbortController() },
 			logger(),
@@ -133,7 +132,6 @@ describe("pumpRun durable task run persistence", () => {
 		await pumpRun(
 			"pipeline:daily-research",
 			pipelineWithStep,
-			[],
 			settings,
 			{ abort: new AbortController() },
 			logger(),
@@ -180,7 +178,6 @@ describe("pumpRun durable task run persistence", () => {
 		const status = await pumpRun(
 			"pipeline:daily-research",
 			pipeline,
-			[],
 			settings,
 			{ abort: new AbortController() },
 			logger(),
@@ -221,7 +218,6 @@ describe("pumpRun durable task run persistence", () => {
 		await expect(pumpRun(
 			"pipeline:daily-research",
 			pipeline,
-			[],
 			settings,
 			{ abort: new AbortController() },
 			logger(),

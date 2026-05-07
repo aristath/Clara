@@ -8,7 +8,7 @@ The app is intentionally split around runtime responsibilities rather than aroun
 Svelte UI
   -> src/routes/api/*              thin HTTP and SSE handlers
   -> src/lib/server/chat-runner.ts chat LLM loop and run state
-  -> src/lib/server/pipeline-executor.ts task and pipeline execution
+  -> src/lib/server/pipeline-executor.ts pipeline execution
   -> src/lib/server/agent-busy.ts central agent busy/idle state
   -> src/lib/server/scheduler.ts   cron, stale checks, queue pump
   -> src/lib/server/app-db.ts      device-wide SQLite state
@@ -23,17 +23,16 @@ API routes should stay small. They validate request shape, choose status codes, 
 
 Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle pipeline work does not wait for the next timer tick.
 
-## Task And Pipeline Flow
+## Pipeline Flow
 
 `src/lib/server/task-pipelines.ts` loads definitions from these places:
 
-- Core task Markdown in `data/tasks` and core pipeline Markdown in `data/pipelines`
-- User tasks in `~/.assistant/tasks`
-- User pipelines in `~/.assistant/pipelines`
+- Core pipeline Markdown in `data/pipelines`
+- User pipeline Markdown in `~/.assistant/pipelines`
 
-Core definitions win when ids collide and cannot be edited or deleted through the UI. User task and pipeline definitions are validated before save.
+Core definitions win when ids collide and cannot be edited or deleted through the UI. User pipeline definitions are validated before save.
 
-`src/lib/server/pipeline-executor.ts` executes pipeline steps. It resolves task references at runtime, applies template substitution, enforces task/step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs.
+`src/lib/server/pipeline-executor.ts` executes pipeline steps. It applies template substitution, enforces step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs.
 
 ## Scheduling
 
@@ -49,9 +48,6 @@ The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy c
   scheduled_task_state
   work_queue
   url_cache
-
-~/.assistant/tasks/
-  <task-id>.md
 
 ~/.assistant/pipelines/
   <pipeline-id>.md
@@ -89,7 +85,7 @@ Pipeline run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. T
 - Keep route handlers thin.
 - Put reusable runtime behavior in `src/lib/server`.
 - Put shared data shapes in `src/lib/types`.
-- Keep core task Markdown in `data/tasks` and core pipeline Markdown in `data/pipelines`.
-- Keep user-created tasks as Markdown in `~/.assistant/tasks` and user-created pipelines as Markdown in `~/.assistant/pipelines`.
+- Keep core pipeline Markdown in `data/pipelines`.
+- Keep user-created pipelines as Markdown in `~/.assistant/pipelines`.
 - Keep globally reusable URL content in `url_cache` through `src/lib/server/url-cache.ts` and the `read_url` tool. Keep URL-to-markdown extraction in `src/lib/server/url-markdown.ts` so deterministic scripts and tools share the same HTTP, Obscura, and Readability path instead of embedding bespoke fetch logic.
 - Avoid compatibility shims for removed APIs. Refactor callers to the current task/pipeline model.

@@ -24,7 +24,6 @@ const appHandle = vi.hoisted(() => ({
 const isAgentBusyMock = vi.hoisted(() => vi.fn())
 const getPipelineMock = vi.hoisted(() => vi.fn())
 const listPipelinesMock = vi.hoisted(() => vi.fn())
-const listTasksMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
 const pumpRunMock = vi.hoisted(() => vi.fn())
 const startRunLogMock = vi.hoisted(() => vi.fn())
@@ -36,7 +35,6 @@ vi.mock('./app-db', () => ({
 vi.mock('./task-pipelines', () => ({
 	listPipelines: listPipelinesMock,
 	getPipeline: getPipelineMock,
-	listTasks: listTasksMock,
 }))
 
 vi.mock('./run-pump', () => ({
@@ -118,7 +116,6 @@ function resetMocks() {
 	isAgentBusyMock.mockReturnValue(false)
 	getPipelineMock.mockReturnValue(null)
 	listPipelinesMock.mockReturnValue([])
-	listTasksMock.mockReturnValue([])
 	loadSettingsMock.mockResolvedValue({ defaultModel: 'test-model' })
 	pumpRunMock.mockResolvedValue('done')
 	startRunLogMock.mockImplementation((_runKey, _pipelineName, runId = 'run') => ({
@@ -196,7 +193,6 @@ describe('pipeline scheduler', () => {
 		expect(pumpRunMock).toHaveBeenCalledWith(
 			'pipeline:daily-research',
 			pipeline,
-			[],
 			expect.objectContaining({ defaultModel: 'test-model' }),
 			expect.objectContaining({ abort: expect.any(AbortController) }),
 			expect.objectContaining({ runId: 'work-1' }),

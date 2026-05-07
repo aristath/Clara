@@ -16,7 +16,6 @@ async function loadRoute() {
 			steps: [],
 		})),
 		lintPipeline: vi.fn(() => ({ ok: true, errors: [], warnings: [] })),
-		listTasks: vi.fn(() => []),
 	}))
 	vi.doMock('$lib/server/settings', () => ({
 		loadSettings: vi.fn(async () => ({ defaultModel: 'test-model' })),

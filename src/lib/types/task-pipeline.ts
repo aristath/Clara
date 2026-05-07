@@ -1,18 +1,9 @@
-export type TaskOutputType = "text" | "json"
-export type TaskType = "prompt" | "magi" | "shell"
+export type StepOutputType = "text" | "json"
+export type StepType = "prompt" | "magi" | "shell"
 
-export type TaskConfig =
-	| { prompt: string; outputType?: TaskOutputType }
+export type StepConfig =
+	| { prompt: string; outputType?: StepOutputType }
 	| { command: string; cwd?: string }
-
-export interface TaskDefinition {
-	id: string
-	name: string
-	description?: string
-	type: TaskType
-	timeout: number
-	config: TaskConfig
-}
 
 export interface PipelineSchedulePolicy {
 	staleAfterSeconds?: number
@@ -27,16 +18,9 @@ export interface PipelineStepBase {
 	timeout?: number
 }
 
-export interface PipelineTaskStep extends PipelineStepBase {
-	type?: "task"
-	task: string
-	inputs?: Record<string, string>
-	forEach?: string
-}
-
 export interface PipelineInlineStep extends PipelineStepBase {
 	type: "prompt" | "magi" | "shell"
-	config: TaskConfig
+	config: StepConfig
 }
 
 export interface PipelineConditionStep extends PipelineStepBase {
@@ -62,7 +46,6 @@ export interface PipelineUntilStep extends PipelineStepBase {
 }
 
 export type PipelineStep =
-	| PipelineTaskStep
 	| PipelineInlineStep
 	| PipelineConditionStep
 	| PipelineLoopStep

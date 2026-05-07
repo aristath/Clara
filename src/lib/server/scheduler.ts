@@ -1,6 +1,6 @@
 import cron from "node-cron"
 import type { ScheduledTask as CronTask } from "node-cron"
-import { getPipeline, listPipelines, listTasks } from "./task-pipelines"
+import { getPipeline, listPipelines } from "./task-pipelines"
 import { loadSettings } from "./settings"
 import { startRunLog } from "./run-log"
 import { fireHook } from "./post-run-hook"
@@ -309,7 +309,6 @@ async function runScheduledPipeline(item: WorkItem) {
 				const runStatus = await pumpRun(
 					runKey,
 					pipeline,
-					listTasks(),
 					settings,
 					{ abort: new AbortController() },
 					logger,

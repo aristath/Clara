@@ -10,28 +10,20 @@ import {
 	writePipelineMarkdownFile,
 	writePipelineMarkdownSource,
 } from "./pipeline-markdown"
-import { deleteTaskMarkdownFile, readTaskMarkdownDir, writeTaskMarkdownFile } from "./task-markdown"
 import {
 	lintPipelineDefinition,
 	validatePipelineDefinition,
-	validateTaskDefinition,
 } from "./task-pipeline-validation"
 import type {
 	DefinitionLintResult,
 	PipelineDefinition,
-	PipelineStep,
-	TaskDefinition,
 } from "$lib/types/task-pipeline"
 
-const CORE_TASK_DIR = join(process.cwd(), "data", "tasks")
 const CORE_PIPELINE_DIR = join(process.cwd(), "data", "pipelines")
-const USER_TASK_DIR = join(ASSISTANT_DIR, "tasks")
 const USER_PIPELINE_DIR = join(ASSISTANT_DIR, "pipelines")
 
 export interface DefinitionStoreOptions {
-	coreTaskDir?: string
 	corePipelineDir?: string
-	userTaskDir?: string
 	userPipelineDir?: string
 }
 
@@ -59,16 +51,6 @@ export function uniqueDefinitionId(name: string, existingIds: Iterable<string>, 
 	}
 }
 
-export function createDefaultTaskDefinition(name: string, existingIds: Iterable<string>): TaskDefinition {
-	return validateTaskDefinition({
-		id: uniqueDefinitionId(name, existingIds, "task"),
-		name,
-		type: "prompt",
-		timeout: 0,
-		config: { prompt: "", outputType: "text" },
-	})
-}
-
 export function createDefaultPipelineDefinition(name: string, existingIds: Iterable<string>): PipelineDefinition {
 	return validatePipelineDefinition({
 		id: uniqueDefinitionId(name, existingIds, "pipeline"),
@@ -79,28 +61,12 @@ export function createDefaultPipelineDefinition(name: string, existingIds: Itera
 	})
 }
 
-function coreTaskDir(options: DefinitionStoreOptions): string {
-	return options.coreTaskDir ?? CORE_TASK_DIR
-}
-
-function userTaskDir(options: DefinitionStoreOptions): string {
-	return options.userTaskDir ?? USER_TASK_DIR
-}
-
 function corePipelineDir(options: DefinitionStoreOptions): string {
 	return options.corePipelineDir ?? CORE_PIPELINE_DIR
 }
 
 function userPipelineDir(options: DefinitionStoreOptions): string {
 	return options.userPipelineDir ?? USER_PIPELINE_DIR
-}
-
-function listCoreTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
-	return readTaskMarkdownDir(coreTaskDir(options))
-}
-
-function listUserTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
-	return readTaskMarkdownDir(userTaskDir(options))
 }
 
 function listCorePipelines(options: DefinitionStoreOptions = {}): PipelineDefinition[] {
@@ -122,47 +88,8 @@ function mergeDefinitions<T extends NamedDefinition>(core: T[], user: T[]): T[] 
 	return sortDefinitions([...byId.values()])
 }
 
-export function isCoreTask(id: string, options: DefinitionStoreOptions = {}): boolean {
-	return listCoreTasks(options).some((task) => task.id === id)
-}
-
 export function isCorePipeline(id: string, options: DefinitionStoreOptions = {}): boolean {
 	return listCorePipelines(options).some((pipeline) => pipeline.id === id)
-}
-
-export function listTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
-	const core = listCoreTasks(options)
-	const user = listUserTasks(options)
-	return mergeDefinitions(core, user)
-}
-
-export function getTask(
-	id: string,
-	options: DefinitionStoreOptions = {},
-): TaskDefinition | null {
-	const core = listCoreTasks(options).find((task) => task.id === id)
-	if (core) return core
-	return listUserTasks(options).find((task) => task.id === id) ?? null
-}
-
-export function saveTask(
-	task: TaskDefinition,
-	options: DefinitionStoreOptions = {},
-): TaskDefinition {
-	const normalized = validateTaskDefinition(task)
-	if (isCoreTask(normalized.id, options)) {
-		throw new Error(`Task "${normalized.id}" is core and must be edited in repo Markdown`)
-	}
-	return writeTaskMarkdownFile(userTaskDir(options), normalized)
-}
-
-export function deleteTask(
-	id: string,
-	options: DefinitionStoreOptions = {},
-): boolean {
-	if (isCoreTask(id, options)) throw new Error(`Task "${id}" is core and cannot be deleted from the app`)
-	assertTaskCanBeDeleted(id, options)
-	return deleteTaskMarkdownFile(userTaskDir(options), id)
 }
 
 export function listPipelines(options: DefinitionStoreOptions = {}): PipelineDefinition[] {
@@ -200,7 +127,7 @@ export function savePipeline(
 		throw new Error(`Pipeline "${normalized.id}" is core and must be edited in repo Markdown`)
 	}
 	if (normalized.enabled) {
-		const result = lintPipelineDefinition(normalized, listTasks(options))
+		const result = lintPipelineDefinition(normalized)
 		if (!result.ok) throw new Error(result.errors.join("; "))
 	}
 	return writePipelineMarkdownFile(userPipelineDir(options), normalized)
@@ -216,7 +143,7 @@ export function savePipelineMarkdown(
 	}
 	const normalized = pipelineMarkdownToDefinition(markdown, pipelineMarkdownPath(userPipelineDir(options), id))
 	if (normalized.enabled) {
-		const result = lintPipelineDefinition(normalized, listTasks(options))
+		const result = lintPipelineDefinition(normalized)
 		if (!result.ok) throw new Error(result.errors.join("; "))
 	}
 	return writePipelineMarkdownSource(userPipelineDir(options), id, markdown)
@@ -242,37 +169,11 @@ export function deletePipeline(
 	return deletePipelineMarkdownFile(userPipelineDir(options), id)
 }
 
-function pipelinesReferencingTask(
-	taskId: string,
-	options: DefinitionStoreOptions,
-): PipelineDefinition[] {
-	return listPipelines(options).filter((pipeline) => stepsReferenceTask(pipeline.steps, taskId))
-}
-
-function stepsReferenceTask(steps: PipelineStep[], taskId: string): boolean {
-	for (const step of steps) {
-		if ((!step.type || step.type === "task") && step.task === taskId) return true
-		if (step.type === "condition" && (stepsReferenceTask(step.yes, taskId) || stepsReferenceTask(step.no, taskId))) return true
-		if ((step.type === "loop" || step.type === "until") && stepsReferenceTask(step.body, taskId)) return true
-	}
-	return false
-}
-
-export function assertTaskCanBeDeleted(
-	id: string,
-	options: DefinitionStoreOptions = {},
-): void {
-	const references = pipelinesReferencingTask(id, options)
-	if (references.length === 0) return
-	const names = references.map((pipeline) => `${pipeline.name} (${pipeline.id})`).join(", ")
-	throw new Error(`Task "${id}" is used by pipeline${references.length === 1 ? "" : "s"}: ${names}`)
-}
-
 export function lintPipeline(
 	id: string,
 	options: DefinitionStoreOptions = {},
 ): DefinitionLintResult | null {
 	const pipeline = getPipeline(id, options)
 	if (!pipeline) return null
-	return lintPipelineDefinition(pipeline, listTasks(options))
+	return lintPipelineDefinition(pipeline)
 }

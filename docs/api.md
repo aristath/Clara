@@ -59,19 +59,6 @@ Cancel an active chat run by `runId` or `sessionId`.
 
 Assets are stored under the active user's `assets/` directory and referenced from chat message content.
 
-## Tasks
-
-| Method | Route | Purpose |
-|---|---|---|
-| `GET` | `/api/tasks` | List core and user task definitions |
-| `POST` | `/api/tasks` | Create a user task from `{ "name": "..." }` |
-| `GET` | `/api/tasks/<id>` | Read one task |
-| `PUT` | `/api/tasks/<id>` | Update a user task |
-| `DELETE` | `/api/tasks/<id>` | Delete a user task |
-| `GET` | `/api/tasks/<id>/validate` | Validate that a task exists |
-
-Core tasks from `data/tasks/*.md` are read-only through the API. User tasks are stored as Markdown files in `~/.assistant/tasks/*.md`.
-
 ## Pipelines
 
 | Method | Route | Purpose |
@@ -81,7 +68,7 @@ Core tasks from `data/tasks/*.md` are read-only through the API. User tasks are 
 | `GET` | `/api/pipelines/<id>` | Read one pipeline, including its Markdown source |
 | `PUT` | `/api/pipelines/<id>` | Save `{ "markdown": "..." }` for a user pipeline and resync scheduling |
 | `DELETE` | `/api/pipelines/<id>` | Delete a user pipeline and resync scheduling |
-| `GET` | `/api/pipelines/<id>/validate` | Lint a pipeline against known tasks |
+| `GET` | `/api/pipelines/<id>/validate` | Lint a pipeline's step structure, references, and schedule |
 | `POST` | `/api/pipelines/<id>/run` | Run manually and stream SSE events |
 | `GET` | `/api/pipelines/<id>/run` | Reconnect to a manual run |
 | `DELETE` | `/api/pipelines/<id>/run` | Cancel a manual run |
