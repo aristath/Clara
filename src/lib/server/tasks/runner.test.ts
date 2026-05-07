@@ -209,7 +209,7 @@ describe("pumpRun durable task run persistence", () => {
 		}))
 	})
 
-	it("does not require durable task run state for legacy callers", async () => {
+	it("does not require durable task run state when only run history is requested", async () => {
 		appMock.getTaskRun.mockReturnValue(null)
 		executeTaskMock.mockImplementation(async function* () {
 			yield { type: "node:start", id: "fetch", label: "Fetch" }
