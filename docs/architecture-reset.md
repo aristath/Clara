@@ -237,6 +237,7 @@ src/lib/server/tasks/
   validation.ts
   queue.ts
   scheduler.ts
+  scheduler-policy.ts
   observability.ts
   runner.ts
   executor.ts
