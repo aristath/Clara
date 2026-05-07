@@ -1,18 +1,9 @@
-import { exec } from "node:child_process"
-import { promisify } from "node:util"
+import { runCommand } from "../shell-exec"
 import type { BuiltinTool } from "./types"
 
-const execAsync = promisify(exec)
-
 export async function runExec(command: string, opts: { cwd?: string; timeout?: number }): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
-	try {
-		const { stdout, stderr } = await execAsync(command, { ...opts, maxBuffer: 8 * 1024 * 1024 })
-		return { stdout, stderr, exitCode: 0 }
-	} catch (err: any) {
-		const stdout = typeof err?.stdout === "string" ? err.stdout : (err?.stdout?.toString?.() ?? "")
-		const stderr = typeof err?.stderr === "string" ? err.stderr : (err?.stderr?.toString?.() ?? err?.message ?? "")
-		return { stdout, stderr, exitCode: typeof err?.code === "number" ? err.code : null }
-	}
+	const result = await runCommand(command, { cwd: opts.cwd, timeoutMs: opts.timeout })
+	return { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode }
 }
 
 export function formatExecResult(stdout: string, stderr: string, exitCode: number | null): string {
