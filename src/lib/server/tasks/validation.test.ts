@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
 	lintTaskDefinition,
 	validateTaskDefinition,
-} from './task-validation'
+} from './validation'
 
 describe('validateTaskDefinition', () => {
 	it('validates inline prompt, MAGI, and shell steps', () => {

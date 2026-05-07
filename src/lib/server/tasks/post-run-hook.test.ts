@@ -5,10 +5,10 @@ const startRunLogMock = vi.hoisted(() => vi.fn())
 const pumpRunMock = vi.hoisted(() => vi.fn())
 const createTaskRunMock = vi.hoisted(() => vi.fn())
 
-vi.mock('./tasks', () => ({ getTask: getTaskMock }))
-vi.mock('./run-log', () => ({ startRunLog: startRunLogMock }))
-vi.mock('./run-pump', () => ({ pumpRun: pumpRunMock }))
-vi.mock('./app-db', () => ({ getAppHandle: () => ({ createTaskRun: createTaskRunMock }) }))
+vi.mock('./definitions', () => ({ getTask: getTaskMock }))
+vi.mock('./logs', () => ({ startRunLog: startRunLogMock }))
+vi.mock('./runner', () => ({ pumpRun: pumpRunMock }))
+vi.mock('../app-db', () => ({ getAppHandle: () => ({ createTaskRun: createTaskRunMock }) }))
 
 import { fireHook } from './post-run-hook'
 

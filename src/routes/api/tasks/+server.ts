@@ -4,7 +4,7 @@ import {
 	getTaskMarkdown,
 	listTasks,
 	saveTask,
-} from "$lib/server/tasks"
+} from "$lib/server/tasks/definitions"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)

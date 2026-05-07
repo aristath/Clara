@@ -1,19 +1,19 @@
 import { error, type RequestEvent } from "@sveltejs/kit"
-import { getTask, lintTask } from "$lib/server/tasks"
+import { getTask, lintTask } from "$lib/server/tasks/definitions"
 import { loadSettings } from "$lib/server/settings"
-import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/scheduler"
-import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
-import { startRunLog } from "$lib/server/run-log"
+import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/tasks/scheduler"
+import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/tasks/run-registry"
+import { startRunLog } from "$lib/server/tasks/logs"
 import { createRunRecord } from "$lib/server/run-history"
 import { normalizeRunMode } from "$lib/run-mode"
-import { pumpRun } from "$lib/server/run-pump"
+import { pumpRun } from "$lib/server/tasks/runner"
 import { getAppHandle } from "$lib/server/app-db"
 import { DEFAULT_USER_ID } from "$lib/server/user-context"
 import {
 	acquireTaskRun,
 	TaskAlreadyRunningError,
 	taskAlreadyRunningMessage,
-} from "$lib/server/task-run-guard"
+} from "$lib/server/tasks/run-guard"
 
 const SSE_HEADERS = {
 	"Content-Type": "text/event-stream",

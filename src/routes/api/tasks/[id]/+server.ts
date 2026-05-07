@@ -1,6 +1,6 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { deleteTask, getTask, getTaskMarkdown, saveTaskMarkdown } from "$lib/server/tasks"
-import { ensureSchedulerStarted, syncScheduler } from "$lib/server/scheduler"
+import { deleteTask, getTask, getTaskMarkdown, saveTaskMarkdown } from "$lib/server/tasks/definitions"
+import { ensureSchedulerStarted, syncScheduler } from "$lib/server/tasks/scheduler"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)

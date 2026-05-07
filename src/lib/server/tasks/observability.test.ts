@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createAppDb } from './app-db'
-import { readSchedulerSnapshot } from './scheduler-observability'
+import { createAppDb } from '../app-db'
+import { readSchedulerSnapshot } from './observability'
 
 describe('readSchedulerSnapshot', () => {
 	it('combines scheduler tasks, state, queue, and timing hints', () => {

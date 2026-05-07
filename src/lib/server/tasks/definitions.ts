@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import { ASSISTANT_DIR } from "./user-context"
+import { ASSISTANT_DIR } from "../user-context"
 import {
 	deleteTaskMarkdownFile,
 	taskMarkdownPath,
@@ -9,11 +9,11 @@ import {
 	readTaskMarkdownSource,
 	writeTaskMarkdownFile,
 	writeTaskMarkdownSource,
-} from "./task-markdown"
+} from "./markdown"
 import {
 	lintTaskDefinition,
 	validateTaskDefinition,
-} from "./task-validation"
+} from "./validation"
 import type {
 	DefinitionLintResult,
 	TaskDefinition,

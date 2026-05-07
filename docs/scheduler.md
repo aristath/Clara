@@ -2,7 +2,7 @@
 
 The scheduler runs tasks through a device-wide queue. It supports exact cron schedules and looser stale-after policies for work that should run only when the agent is idle.
 
-Implementation: `src/lib/server/scheduler.ts`
+Implementation: `src/lib/server/tasks/scheduler.ts`
 
 State database: `~/.assistant/app.sqlite` through `src/lib/server/app-db.ts`
 

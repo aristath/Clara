@@ -8,7 +8,7 @@ import {
 	readTaskMarkdownFile,
 	writeTaskMarkdownFile,
 	writeTaskMarkdownSource,
-} from './task-markdown'
+} from './markdown'
 
 const tempDirs: string[] = []
 

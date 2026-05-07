@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 // We test isToolCacheable directly. The streamWithTools function is internal
 // and would require a heavyweight mock; the cache policy lives in a helper
 // we extract for the fix.
-import { isToolCacheable } from './executor-tool-cache';
+import { isToolCacheable } from './tool-cache';
 
 describe('isToolCacheable', () => {
 	it('caches fetch_url', () => {
@@ -44,7 +44,7 @@ describe('isToolCacheable', () => {
 describe('executor uses the cache helper', () => {
 	it('imports isToolCacheable from executor-tool-cache', async () => {
 		const src = await import('node:fs/promises').then((fs) =>
-			fs.readFile(new URL('./executor.ts', import.meta.url), 'utf-8'),
+			fs.readFile(new URL('./execution-engine.ts', import.meta.url), 'utf-8'),
 		);
 		expect(src).toMatch(/isToolCacheable/);
 	});

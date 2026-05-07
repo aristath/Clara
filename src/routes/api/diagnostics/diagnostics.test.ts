@@ -19,7 +19,7 @@ vi.mock('$lib/server/settings', () => ({
 	loadSettings: loadSettingsMock,
 }))
 
-vi.mock('$lib/server/tasks', () => ({
+vi.mock('$lib/server/tasks/definitions', () => ({
 	listTasks: listTasksMock,
 }))
 
