@@ -1,3 +1,5 @@
+import type { ClientConfig } from "pg"
+
 export type Mem0MemoryItem = {
 	id?: string
 	memory?: string
@@ -29,6 +31,8 @@ export type PgClientLike = {
 	query<T extends Record<string, unknown> = Record<string, unknown>>(text: string, values?: readonly unknown[]): Promise<{ rows: T[] }>
 	end(): Promise<void>
 }
+
+export type PgClientFactory = (config: ClientConfig) => PgClientLike
 
 export type PgSearchRow = {
 	id?: string
