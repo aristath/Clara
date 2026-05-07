@@ -1,11 +1,22 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
 import { getRunRecord, listRunEvents } from "$lib/server/run-history"
+import { getAppHandle } from "$lib/server/app-db"
+import { taskRunEventToRunEvent, taskRunToRunRecord } from "$lib/server/runs-view"
 
 export function GET({ params, url }: RequestEvent) {
 	const id = params.id
 	if (!id) error(400, "Run id is required")
+	const limit = Math.max(1, Math.min(1000, Number(url.searchParams.get("limit") ?? 500) || 500))
+	const app = getAppHandle()
+	const taskRun = app.getTaskRun(id)
+	if (taskRun) {
+		return json({
+			run: taskRunToRunRecord(taskRun),
+			steps: app.listTaskRunSteps(id),
+			events: app.listTaskRunEvents(id, limit).map(taskRunEventToRunEvent),
+		})
+	}
 	const run = getRunRecord(id)
 	if (!run) error(404, "Run not found")
-	const limit = Math.max(1, Math.min(1000, Number(url.searchParams.get("limit") ?? 500) || 500))
 	return json({ run, events: listRunEvents(id, limit) })
 }
