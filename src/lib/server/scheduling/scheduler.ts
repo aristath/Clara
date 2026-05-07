@@ -261,7 +261,7 @@ async function runScheduledTask(item: WorkItem) {
 				const hookId = settings.postRunHook?.taskId
 				const runLogId = logger?.runId
 				if (runLogId && hookId && hookId !== task.id && !isManualTaskScheduleId(item.scheduleId)) {
-					setImmediate(() => fireHook(hookId, runLogId, settings))
+					await fireHook(hookId, runLogId)
 				}
 			}
 		} catch (err: unknown) {
