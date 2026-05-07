@@ -29,6 +29,7 @@ const listTasksMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
 const pumpRunMock = vi.hoisted(() => vi.fn())
 const startRunLogMock = vi.hoisted(() => vi.fn())
+const fireHookMock = vi.hoisted(() => vi.fn())
 
 vi.mock('../core/app-db', () => ({
 	getAppHandle: () => appHandle,
@@ -56,7 +57,7 @@ vi.mock('../tasks/logs', () => ({
 }))
 
 vi.mock('../tasks/post-run-hook', () => ({
-	fireHook: vi.fn(),
+	fireHook: fireHookMock,
 }))
 
 const task: TaskDefinition = {
@@ -123,6 +124,7 @@ function resetMocks() {
 	listTasksMock.mockReturnValue([])
 	loadSettingsMock.mockResolvedValue({ defaultModel: 'test-model' })
 	pumpRunMock.mockResolvedValue('done')
+	fireHookMock.mockReset()
 	startRunLogMock.mockImplementation((_runKey, _taskName, runId = 'run') => ({
 		runId,
 		runDir: '/tmp/run',
@@ -277,6 +279,7 @@ describe('task scheduler', () => {
 	it('runs manually queued work items as manual durable task runs', async () => {
 		const item = workItem({ id: 'manual-run', scheduleId: 'task:daily-research:manual', title: 'Daily Research', runMode: 'deep' })
 		getTaskMock.mockReturnValue(task)
+		loadSettingsMock.mockResolvedValue({ defaultModel: 'test-model', postRunHook: { taskId: 'post-run-retrospective' } })
 		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
 		appHandle.markWorkItemRunning.mockReturnValue(item)
 		appHandle.getTaskRun.mockReturnValueOnce(null).mockReturnValue({ id: 'manual-run', error: null })
@@ -303,5 +306,6 @@ describe('task scheduler', () => {
 			expect.any(Function),
 			expect.objectContaining({ runMode: 'deep' }),
 		)
+		expect(fireHookMock).not.toHaveBeenCalled()
 	})
 })
