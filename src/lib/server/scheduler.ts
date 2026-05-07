@@ -377,12 +377,13 @@ async function pumpScheduledWorkQueue() {
 	return pumping
 }
 
-function recoverInterruptedScheduledWork() {
+function recoverInterruptedRuntimeWork() {
 	const app = getAppHandle()
 	const recovered = app.recoverInterruptedWorkItems()
 	for (const item of recovered) {
 		markTaskFinished(item.taskId, "error", "Process restarted before this scheduled work finished")
 	}
+	app.recoverInterruptedTaskRuns()
 }
 
 async function evaluateLooseSchedules() {
@@ -530,7 +531,7 @@ export async function syncScheduler() {
 export async function ensureSchedulerStarted() {
 	if (started) return
 	started = true
-	recoverInterruptedScheduledWork()
+	recoverInterruptedRuntimeWork()
 	await syncScheduler()
 	ensureLooseSchedulerTimer()
 	void evaluateLooseSchedules()
