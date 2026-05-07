@@ -391,6 +391,45 @@ describe('createAppDb', () => {
 		expect(handle.listTaskRunSteps('run-1')).toMatchObject([{ stepId: 'store-memory' }])
 	})
 
+	it('preserves durable task run step metadata across partial updates', () => {
+		const handle = createAppDb(':memory:')
+		handle.createTaskRun({
+			id: 'run-1',
+			taskId: 'daily-research',
+			mode: 'scheduled',
+			runAsUserId: 'ari',
+		}, 1000)
+
+		handle.upsertTaskRunStep({
+			runId: 'run-1',
+			stepId: 'fetch',
+			stepType: 'shell',
+			status: 'running',
+			timeoutSeconds: 300,
+			requiresLlm: false,
+			waitedForIdle: false,
+			startedAt: 1100,
+		}, 1100)
+
+		handle.upsertTaskRunStep({
+			runId: 'run-1',
+			stepId: 'fetch',
+			stepType: 'shell',
+			status: 'succeeded',
+			completedAt: 1200,
+		}, 1200)
+
+		expect(handle.getTaskRunStep('run-1', 'fetch')).toMatchObject({
+			stepType: 'shell',
+			status: 'succeeded',
+			timeoutSeconds: 300,
+			requiresLlm: false,
+			waitedForIdle: false,
+			startedAt: 1100,
+			completedAt: 1200,
+		})
+	})
+
 	it('stores durable task run events and removes them with the run', () => {
 		const handle = createAppDb(':memory:')
 		handle.createTaskRun({
