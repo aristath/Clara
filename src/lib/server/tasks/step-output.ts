@@ -1,5 +1,5 @@
 import { jsonrepair } from "jsonrepair"
-import { extractJsonBlock } from "../extract-json"
+import { extractJsonBlock } from "./extract-json"
 
 const MAX_LOOP_SUMMARY_ITEMS = 20
 const MAX_LOOP_SUMMARY_CHARS = 240
