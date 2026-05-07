@@ -47,6 +47,15 @@ describe('run-log per-step subdirs', () => {
 		expect(text).toContain('step_end');
 	});
 
+	it('can use a caller-owned run id', async () => {
+		const { startRunLog } = await freshRunLog();
+		const logger = startRunLog('wf', 'WF', 'durable-run-1');
+		logger.log({ eventType: 'step_start', stepId: 'a' });
+		await logger.flush();
+		expect(logger.runId).toBe('durable-run-1');
+		expect(existsSync(join(TMP_HOME, '.assistant', 'run-logs', 'durable-run-1', 'a', '001.log'))).toBe(true);
+	});
+
 	it('separates steps into different subdirs', async () => {
 		const { startRunLog } = await freshRunLog();
 		const logger = startRunLog('wf', 'WF');
