@@ -194,6 +194,7 @@ function validateTaskSteps(value: unknown, context: string): TaskStep[] {
 
 export function validateTaskDefinition(input: unknown): TaskDefinition {
 	if (!isRecord(input)) throw new Error("Task payload must be an object")
+	assertKnownKeys(input, new Set(["id", "name", "description", "enabled", "schedule", "schedulePolicy", "steps"]), "task")
 	let steps: TaskStep[] = []
 	if (Object.hasOwn(input, "steps")) {
 		steps = validateTaskSteps(input.steps, "steps")
@@ -207,7 +208,7 @@ export function validateTaskDefinition(input: unknown): TaskDefinition {
 	}
 	const description = optionalString(input.description, "description")
 	if (description) task.description = description
-	const schedulePolicy = validateSchedulePolicy(input.schedulePolicy ?? input.schedule_policy)
+	const schedulePolicy = validateSchedulePolicy(input.schedulePolicy)
 	if (schedulePolicy) task.schedulePolicy = schedulePolicy
 	return task
 }

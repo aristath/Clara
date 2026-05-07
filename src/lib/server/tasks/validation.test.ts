@@ -172,6 +172,26 @@ describe('validateTaskDefinition', () => {
 			schedulePolicy: { stale_after_seconds: 3600 },
 			steps: [],
 		})).toThrow(/schedulePolicy\.stale_after_seconds is not supported/)
+
+		expect(() => validateTaskDefinition({
+			id: 'old-top-level-schedule',
+			name: 'Old Top Level Schedule',
+			enabled: false,
+			schedule: null,
+			schedule_policy: { staleAfterSeconds: 3600 },
+			steps: [],
+		})).toThrow(/task\.schedule_policy is not supported/)
+	})
+
+	it('rejects unknown top-level task metadata', () => {
+		expect(() => validateTaskDefinition({
+			id: 'typo',
+			name: 'Typo',
+			enabled: false,
+			schedule: null,
+			schedul: '* * * * *',
+			steps: [],
+		})).toThrow(/task\.schedul is not supported/)
 	})
 
 	it('lints dependency cycles', () => {
