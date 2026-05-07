@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { deepMerge } from "../overlay.ts"
+import { deepMerge } from "./overlay"
 import { SHARED_DIR } from "./paths.ts"
 import { userDataDir, userSettingsPath } from "./users.ts"
 import { getAppHandle } from "./app-db"
