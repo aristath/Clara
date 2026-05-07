@@ -13,7 +13,7 @@ import { startRunLog } from "$lib/server/tasks/logs"
 import { normalizeRunMode } from "$lib/run-mode"
 import { pumpRun } from "$lib/server/tasks/runner"
 import { getAppHandle } from "$lib/server/core/app-db"
-import { DEFAULT_USER_ID } from "$lib/server/core/users"
+import { DEFAULT_USER_ID, runWithUserContext } from "$lib/server/core/users"
 import {
 	acquireTaskRun,
 	TaskAlreadyRunningError,
@@ -42,7 +42,11 @@ function parseInputs(value: unknown): Record<string, string> | undefined {
 export async function POST({ params, request, locals }: RequestEvent) {
 	await ensureSchedulerStarted()
 	const id = params.id!
-	const [task, settings] = await Promise.all([Promise.resolve(getTask(id)), loadSettings()])
+	const runAsUserId = typeof locals?.userId === "string" && locals.userId ? locals.userId : DEFAULT_USER_ID
+	const [task, settings] = await Promise.all([
+		Promise.resolve(getTask(id)),
+		runWithUserContext(runAsUserId, () => loadSettings()),
+	])
 	if (!task) error(404, "Task not found")
 	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
 
@@ -60,7 +64,6 @@ export async function POST({ params, request, locals }: RequestEvent) {
 
 	const encoder = new TextEncoder()
 	const taskRunId = crypto.randomUUID()
-	const runAsUserId = typeof locals?.userId === "string" && locals.userId ? locals.userId : DEFAULT_USER_ID
 	let releaseTaskRun: (() => void) | null = null
 	try {
 		releaseTaskRun = acquireTaskRun(id, { source: "manual", runId: taskRunId, title: task.name })
@@ -90,11 +93,13 @@ export async function POST({ params, request, locals }: RequestEvent) {
 				const logger = startRunLog(runKey, task.name, taskRunId)
 				const write = (line: string) => controller.enqueue(encoder.encode(line))
 				try {
-					await pumpRun(runKey, task, settings, entry, logger, write, {
-						runMode,
-						initialOutputs: inputs,
-						durableTaskRunId: taskRunId,
-						onFinished: wakeScheduler,
+					await runWithUserContext(runAsUserId, async () => {
+						await pumpRun(runKey, task, settings, entry, logger, write, {
+							runMode,
+							initialOutputs: inputs,
+							durableTaskRunId: taskRunId,
+							onFinished: wakeScheduler,
+						})
 					})
 				} finally {
 					releaseTaskRun?.()

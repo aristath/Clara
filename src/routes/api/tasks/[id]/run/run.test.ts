@@ -3,9 +3,14 @@ import { describe, expect, it, vi, afterEach } from 'vitest'
 async function loadRoute() {
 	vi.resetModules()
 	const createTaskRun = vi.fn()
+	const runWithUserContext = vi.fn((_userId: string, fn: () => unknown) => fn())
 	vi.doMock('$lib/server/scheduling/scheduler', () => ({
 		ensureSchedulerStarted: vi.fn(async () => {}),
 		wakeScheduler: vi.fn(),
+	}))
+	vi.doMock('$lib/server/core/users', () => ({
+		DEFAULT_USER_ID: 'ari',
+		runWithUserContext,
 	}))
 	vi.doMock('$lib/server/tasks/definitions', () => ({
 		getTask: vi.fn(() => ({
@@ -38,12 +43,13 @@ async function loadRoute() {
 	}))
 	const guard = await import('$lib/server/scheduling/run-guard')
 	const route = await import('./+server')
-	return { route, guard, createTaskRun }
+	return { route, guard, createTaskRun, runWithUserContext }
 }
 
 afterEach(() => {
 	vi.resetModules()
 	vi.doUnmock('$lib/server/scheduling/scheduler')
+	vi.doUnmock('$lib/server/core/users')
 	vi.doUnmock('$lib/server/tasks/definitions')
 	vi.doUnmock('$lib/server/core/settings')
 	vi.doUnmock('$lib/server/tasks/logs')
@@ -53,11 +59,11 @@ afterEach(() => {
 
 describe('/api/tasks/[id]/run', () => {
 	it('creates an app-level durable task run for a manual run', async () => {
-		const { route, createTaskRun } = await loadRoute()
+		const { route, createTaskRun, runWithUserContext } = await loadRoute()
 
 		const response = await route.POST({
 			params: { id: 'daily-research' },
-			locals: { userId: 'ari' },
+			locals: { userId: 'maria' },
 			request: new Request('http://test/api/tasks/daily-research/run', {
 				method: 'POST',
 				body: JSON.stringify({ inputs: { symbol: 'AIR.EU' } }),
@@ -70,11 +76,12 @@ describe('/api/tasks/[id]/run', () => {
 			id: expect.any(String),
 			taskId: 'daily-research',
 			mode: 'manual',
-			triggeringUserId: 'ari',
-			runAsUserId: 'ari',
+			triggeringUserId: 'maria',
+			runAsUserId: 'maria',
 			title: 'Daily Research',
 			inputs: { symbol: 'AIR.EU' },
 		}))
+		expect(runWithUserContext).toHaveBeenCalledWith('maria', expect.any(Function))
 	})
 
 	it('rejects a manual run when the same task is already active', async () => {
