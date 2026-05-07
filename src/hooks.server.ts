@@ -1,5 +1,5 @@
 import { building } from "$app/environment"
-import { startActivityHeartbeat } from "$lib/server/activity"
+import { startActivityHeartbeat } from "$lib/server/observability/activity"
 import { startTelegramBridge } from "$lib/server/integrations/telegram-bridge"
 import { currentUserId, runWithUserContext, sanitizeUserId } from "$lib/server/user-context"
 import type { Handle } from "@sveltejs/kit"

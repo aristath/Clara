@@ -1,5 +1,5 @@
 import { json, type RequestEvent } from "@sveltejs/kit"
-import { emitActivity } from "$lib/server/activity"
+import { emitActivity } from "$lib/server/observability/activity"
 
 export async function POST({ request }: RequestEvent) {
 	const body = await request.json().catch(() => ({})) as Record<string, unknown>

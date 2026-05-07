@@ -1,7 +1,7 @@
 import { json, type RequestEvent } from "@sveltejs/kit"
-import { listRunRecords } from "$lib/server/run-history"
+import { listRunRecords } from "$lib/server/observability/run-history"
 import { getAppHandle } from "$lib/server/app-db"
-import { taskRunToRunRecord } from "$lib/server/runs-view"
+import { taskRunToRunRecord } from "$lib/server/observability/runs-view"
 
 export function GET({ url }: RequestEvent) {
 	const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit") ?? 50) || 50))

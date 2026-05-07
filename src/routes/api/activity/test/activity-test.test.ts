@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest"
-import { recentActivity, resetActivityForTests } from "$lib/server/activity"
+import { recentActivity, resetActivityForTests } from "$lib/server/observability/activity"
 import { POST } from "./+server"
 
 beforeEach(() => resetActivityForTests())
