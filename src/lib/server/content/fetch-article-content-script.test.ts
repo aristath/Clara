@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process"
 import { mkdtempSync, rmSync } from "node:fs"
 import { readFile } from "node:fs/promises"
+import { homedir } from "node:os"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -12,6 +13,14 @@ type UrlCacheModule = Awaited<ReturnType<NonNullable<FetchArticleContentDeps["lo
 
 function urlCacheModule(module: UrlCacheModule): UrlCacheModule {
 	return module
+}
+
+function expectedDefaultUserId(): string {
+	return String(process.env.ASSISTANT_USER_ID || process.env.ASSISTANT_DEFAULT_USER || "user-1")
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9_-]+/g, "-")
+		.replace(/^-+|-+$/g, "") || "user"
 }
 
 function runScriptWithInput(input: Record<string, unknown>): Promise<{ code: number | null; stdout: string; stderr: string }> {
@@ -44,16 +53,17 @@ function runScriptWithInput(input: Record<string, unknown>): Promise<{ code: num
 }
 
 describe("fetch-article-content script", () => {
-	it("defaults artifacts under scratchpad/tasks", () => {
-		const originalCwd = process.cwd()
-		const dir = mkdtempSync(join(tmpdir(), "assistant-fetch-article-"))
-		try {
-			process.chdir(dir)
-			expect(resolveArtifactRoot({})).toBe(join(dir, DEFAULT_ARTIFACT_ROOT))
-		} finally {
-			process.chdir(originalCwd)
-			rmSync(dir, { recursive: true, force: true })
-		}
+	it("defaults artifacts under the active user's scratchpad", () => {
+		expect(DEFAULT_ARTIFACT_ROOT).toBe(join(
+			homedir(),
+			".assistant",
+			"users",
+			expectedDefaultUserId(),
+			"scratchpad",
+			"tasks",
+			"securities-fetch-article-content",
+		))
+		expect(resolveArtifactRoot({})).toBe(DEFAULT_ARTIFACT_ROOT)
 	})
 
 	it("allows callers to override the artifact root", () => {

@@ -8,6 +8,7 @@ import { expandPath, expandSettings, WORKSPACE_DIR } from "../core/workspace"
 import { resolveAgent } from "../instructions/agents"
 import { substitute } from "./substitute"
 import { beginAgentWorkWhenIdle, isAgentBusy } from "../core/agent-busy"
+import { currentUserId } from "../core/users"
 import type { RunMode } from "$lib/run-mode"
 import type { RunLogger, StepLogFn } from "./logs"
 import { streamWithTools } from "./llm-loop"
@@ -220,7 +221,9 @@ async function* executeSteps(
 				const cwd = step.config.cwd ? expandPath(substitute(step.config.cwd, outputs, itemStack), workspace) : undefined
 				yield { type: "node:token", id: step.id, text: `${HR}\n[SHELL]\n$ ${command}\n${cwd ? `(cwd: ${cwd})\n` : ""}${HR}\n` }
 				stepLogFn("shell_command", undefined, command + (cwd ? `\n(cwd: ${cwd})` : ""))
-				const { stdout, stderr, exitCode } = await stepControl.wait(runShell(command, cwd, step.config.timeout))
+				const { stdout, stderr, exitCode } = await stepControl.wait(runShell(command, cwd, step.config.timeout, {
+					ASSISTANT_USER_ID: currentUserId(),
+				}))
 				const parts: string[] = []
 				if (stdout.trim()) parts.push(stdout.trim())
 				if (stderr.trim()) parts.push(`[stderr]\n${stderr.trim()}`)
