@@ -79,7 +79,7 @@ export interface PipelineExecutionResolver {
 		id: string
 		status: string
 		pipelineId: string
-		taskId: string
+		scheduleId: string
 		title: string | null
 		dedupeKey: string | null
 	}>
@@ -537,7 +537,7 @@ async function* executeSteps(
 			id: item.id,
 			status: item.status,
 			pipelineId: item.pipelineId,
-			taskId: item.taskId,
+			scheduleId: item.scheduleId,
 			title: item.title,
 			dedupeKey: item.dedupeKey,
 		})

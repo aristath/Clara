@@ -12,7 +12,7 @@ const appHandle = vi.hoisted(() => ({
 	updateScheduledTaskState: vi.fn(),
 	getScheduledTask: vi.fn(),
 	getScheduledTaskState: vi.fn(),
-	getActiveWorkItemForTask: vi.fn(),
+	getActiveWorkItemForSchedule: vi.fn(),
 	ensureScheduledTaskState: vi.fn(),
 	enqueueWorkItem: vi.fn(),
 	upsertScheduledTask: vi.fn(),
@@ -68,7 +68,7 @@ const pipeline: PipelineDefinition = {
 function workItem(overrides: Partial<WorkItem> = {}): WorkItem {
 	return {
 		id: 'work-1',
-		taskId: 'pipeline:daily-research:queue',
+		scheduleId: 'pipeline:daily-research:queue',
 		pipelineId: 'daily-research',
 		runAsUserId: 'ari',
 		title: 'Queued research',
@@ -99,14 +99,14 @@ function resetMocks() {
 	appHandle.updateScheduledTaskState.mockReturnValue(null)
 	appHandle.getScheduledTask.mockReturnValue(null)
 	appHandle.getScheduledTaskState.mockReturnValue(null)
-	appHandle.getActiveWorkItemForTask.mockReturnValue(null)
+	appHandle.getActiveWorkItemForSchedule.mockReturnValue(null)
 	appHandle.ensureScheduledTaskState.mockReturnValue({ status: 'idle' })
 	appHandle.enqueueWorkItem.mockReturnValue(workItem())
 	appHandle.upsertScheduledTask.mockReturnValue(undefined)
 	appHandle.setScheduledTaskEnabled.mockReturnValue(undefined)
 	appHandle.createTaskRun.mockImplementation((input) => ({
 		id: input.id,
-		taskId: input.taskId,
+		scheduleId: input.scheduleId,
 		mode: input.mode,
 		runAsUserId: input.runAsUserId,
 		error: null,

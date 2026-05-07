@@ -75,7 +75,7 @@ function optionalInteger(raw: unknown, field: string): number | undefined {
 function serializeWorkItem(item: WorkItem) {
 	return {
 		id: item.id,
-		taskId: item.taskId,
+		scheduleId: item.scheduleId,
 		pipelineId: item.pipelineId,
 		runAsUserId: item.runAsUserId,
 		title: item.title,

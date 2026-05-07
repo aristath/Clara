@@ -35,7 +35,7 @@ export interface ScheduledTask {
 }
 
 export interface ScheduledTaskState {
-	taskId: string
+	scheduleId: string
 	status: ScheduledTaskStatus
 	lastStartedAt: number | null
 	lastFinishedAt: number | null
@@ -58,7 +58,7 @@ export interface ScheduledTaskStatePatch {
 
 export interface WorkItemInput {
 	id?: string
-	taskId: string
+	scheduleId: string
 	pipelineId: string
 	runAsUserId: string
 	title?: string | null
@@ -70,12 +70,12 @@ export interface WorkItemInput {
 
 export interface WorkItemCompletion {
 	id: string
-	taskId: string
+	scheduleId: string
 }
 
 export interface WorkItem {
 	id: string
-	taskId: string
+	scheduleId: string
 	pipelineId: string
 	runAsUserId: string
 	title: string | null
@@ -194,7 +194,7 @@ interface ScheduledTaskRow {
 }
 
 interface ScheduledTaskStateRow {
-	task_id: string
+	schedule_id: string
 	status: ScheduledTaskStatus
 	last_started_at: number | null
 	last_finished_at: number | null
@@ -207,7 +207,7 @@ interface ScheduledTaskStateRow {
 
 interface WorkItemRow {
 	id: string
-	task_id: string
+	schedule_id: string
 	pipeline_id: string
 	run_as_user_id: string
 	title: string | null
@@ -295,7 +295,7 @@ function mapScheduledTask(row: ScheduledTaskRow): ScheduledTask {
 
 function mapScheduledTaskState(row: ScheduledTaskStateRow): ScheduledTaskState {
 	return {
-		taskId: row.task_id,
+		scheduleId: row.schedule_id,
 		status: row.status,
 		lastStartedAt: row.last_started_at,
 		lastFinishedAt: row.last_finished_at,
@@ -310,7 +310,7 @@ function mapScheduledTaskState(row: ScheduledTaskStateRow): ScheduledTaskState {
 function mapWorkItem(row: WorkItemRow): WorkItem {
 	return {
 		id: row.id,
-		taskId: row.task_id,
+		scheduleId: row.schedule_id,
 		pipelineId: row.pipeline_id,
 		runAsUserId: row.run_as_user_id,
 		title: row.title,
@@ -382,6 +382,17 @@ function mapTaskRunEvent(row: TaskRunEventRow): TaskRunEvent {
 	}
 }
 
+function tableColumns(db: DatabaseType, table: string): Set<string> {
+	const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+	return new Set(rows.map((row) => row.name))
+}
+
+function migrateColumn(db: DatabaseType, table: string, oldName: string, newName: string): void {
+	const columns = tableColumns(db, table)
+	if (columns.has(newName) || !columns.has(oldName)) return
+	db.exec(`ALTER TABLE ${table} RENAME COLUMN ${oldName} TO ${newName}`)
+}
+
 function buildAppHandle(db: DatabaseType) {
 	db.pragma('journal_mode = WAL')
 	db.pragma('foreign_keys = ON')
@@ -408,7 +419,7 @@ function buildAppHandle(db: DatabaseType) {
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_scheduled_tasks_enabled ON scheduled_tasks(enabled, pipeline_id)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS scheduled_task_state (
-	    task_id              TEXT PRIMARY KEY REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+	    schedule_id          TEXT PRIMARY KEY REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
 	    status               TEXT NOT NULL CHECK(status IN ('idle', 'queued', 'running', 'backoff', 'disabled')),
 	    last_started_at      INTEGER,
 	    last_finished_at     INTEGER,
@@ -419,11 +430,13 @@ function buildAppHandle(db: DatabaseType) {
 	    updated_at           INTEGER NOT NULL
 	  )
 	`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_state_eligible ON scheduled_task_state(status, next_eligible_at)`)
+	migrateColumn(db, 'scheduled_task_state', 'task_id', 'schedule_id')
+	db.exec(`DROP INDEX IF EXISTS idx_task_state_eligible`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_schedule_state_eligible ON scheduled_task_state(status, next_eligible_at)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS work_queue (
 	    id             TEXT PRIMARY KEY,
-	    task_id        TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+	    schedule_id    TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
 	    pipeline_id    TEXT NOT NULL,
 	    run_as_user_id TEXT NOT NULL,
 	    title          TEXT,
@@ -440,8 +453,10 @@ function buildAppHandle(db: DatabaseType) {
 	    updated_at     INTEGER NOT NULL
 	  )
 	`)
+	migrateColumn(db, 'work_queue', 'task_id', 'schedule_id')
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_task_status ON work_queue(task_id, status)`)
+	db.exec(`DROP INDEX IF EXISTS idx_work_queue_task_status`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_schedule_status ON work_queue(schedule_id, status)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS task_runs (
@@ -538,9 +553,9 @@ function buildAppHandle(db: DatabaseType) {
 		    updated_at = excluded.updated_at
 		`),
 		insertScheduledTaskState: db.prepare(`
-		  INSERT INTO scheduled_task_state (task_id, status, updated_at)
+		  INSERT INTO scheduled_task_state (schedule_id, status, updated_at)
 		  VALUES (?, ?, ?)
-		  ON CONFLICT(task_id) DO NOTHING
+		  ON CONFLICT(schedule_id) DO NOTHING
 		`),
 		syncScheduledTaskEnabledState: db.prepare(`
 		  UPDATE scheduled_task_state
@@ -550,13 +565,13 @@ function buildAppHandle(db: DatabaseType) {
 		        ELSE status
 		      END,
 		      updated_at = @updatedAt
-		  WHERE task_id = @taskId
+		  WHERE schedule_id = @scheduleId
 		`),
 		setScheduledTaskEnabled: db.prepare(`
 		  UPDATE scheduled_tasks
 		  SET enabled = @enabled,
 		      updated_at = @updatedAt
-		  WHERE id = @taskId
+		  WHERE id = @scheduleId
 		`),
 		updateScheduledTaskState: db.prepare(`
 		  UPDATE scheduled_task_state
@@ -568,14 +583,14 @@ function buildAppHandle(db: DatabaseType) {
 		      consecutive_failures = COALESCE(@consecutiveFailures, consecutive_failures),
 		      last_error = CASE WHEN @hasLastError THEN @lastError ELSE last_error END,
 		      updated_at = @updatedAt
-		  WHERE task_id = @taskId
+		  WHERE schedule_id = @scheduleId
 		`),
 		getScheduledTask: db.prepare(`SELECT * FROM scheduled_tasks WHERE id = ?`),
 		listScheduledTasks: db.prepare(`SELECT * FROM scheduled_tasks ORDER BY id ASC`),
-		getScheduledTaskState: db.prepare(`SELECT * FROM scheduled_task_state WHERE task_id = ?`),
+		getScheduledTaskState: db.prepare(`SELECT * FROM scheduled_task_state WHERE schedule_id = ?`),
 		enqueueWorkItem: db.prepare(`
 		  INSERT INTO work_queue (
-		    id, task_id, pipeline_id, run_as_user_id, title, inputs_json, dedupe_key, priority, status, eligible_at, created_at, updated_at
+		    id, schedule_id, pipeline_id, run_as_user_id, title, inputs_json, dedupe_key, priority, status, eligible_at, created_at, updated_at
 		  )
 		  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)
 		`),
@@ -592,9 +607,9 @@ function buildAppHandle(db: DatabaseType) {
 		  )
 		  RETURNING *
 		`),
-		getActiveWorkItemForTask: db.prepare(`
+		getActiveWorkItemForSchedule: db.prepare(`
 		  SELECT * FROM work_queue
-		  WHERE task_id = ? AND status IN ('queued', 'claimed', 'running')
+		  WHERE schedule_id = ? AND status IN ('queued', 'claimed', 'running')
 		  ORDER BY created_at ASC
 		  LIMIT 1
 		`),
@@ -633,7 +648,7 @@ function buildAppHandle(db: DatabaseType) {
 		      error = COALESCE(error, 'Process restarted before this scheduled work finished'),
 		      updated_at = @now
 		  WHERE status IN ('claimed', 'running')
-		  RETURNING id, task_id AS taskId
+		  RETURNING id, schedule_id AS scheduleId
 		`),
 		getWorkItem: db.prepare(`SELECT * FROM work_queue WHERE id = ?`),
 		listWorkItems: db.prepare(`SELECT * FROM work_queue ORDER BY created_at ASC`),
@@ -739,7 +754,7 @@ function buildAppHandle(db: DatabaseType) {
 			now,
 		)
 		stmts.insertScheduledTaskState.run(task.id, enabled ? 'idle' : 'disabled', now)
-		stmts.syncScheduledTaskEnabledState.run({ taskId: task.id, enabled, updatedAt: now })
+		stmts.syncScheduledTaskEnabledState.run({ scheduleId: task.id, enabled, updatedAt: now })
 	})
 
 	function upsertScheduledTask(task: ScheduledTaskInput, now = Date.now()): void {
@@ -755,27 +770,27 @@ function buildAppHandle(db: DatabaseType) {
 		return (stmts.listScheduledTasks.all() as ScheduledTaskRow[]).map(mapScheduledTask)
 	}
 
-	function setScheduledTaskEnabled(taskId: string, enabled: boolean, now = Date.now()): void {
+	function setScheduledTaskEnabled(scheduleId: string, enabled: boolean, now = Date.now()): void {
 		const enabledValue = enabled ? 1 : 0
-		stmts.setScheduledTaskEnabled.run({ taskId, enabled: enabledValue, updatedAt: now })
-		stmts.syncScheduledTaskEnabledState.run({ taskId, enabled: enabledValue, updatedAt: now })
+		stmts.setScheduledTaskEnabled.run({ scheduleId, enabled: enabledValue, updatedAt: now })
+		stmts.syncScheduledTaskEnabledState.run({ scheduleId, enabled: enabledValue, updatedAt: now })
 	}
 
-	function ensureScheduledTaskState(taskId: string, now = Date.now()): ScheduledTaskState {
-		stmts.insertScheduledTaskState.run(taskId, 'idle', now)
-		const row = stmts.getScheduledTaskState.get(taskId) as ScheduledTaskStateRow | undefined
-		if (!row) throw new Error(`Scheduled task state could not be created for "${taskId}"`)
+	function ensureScheduledTaskState(scheduleId: string, now = Date.now()): ScheduledTaskState {
+		stmts.insertScheduledTaskState.run(scheduleId, 'idle', now)
+		const row = stmts.getScheduledTaskState.get(scheduleId) as ScheduledTaskStateRow | undefined
+		if (!row) throw new Error(`Scheduled task state could not be created for "${scheduleId}"`)
 		return mapScheduledTaskState(row)
 	}
 
-	function getScheduledTaskState(taskId: string): ScheduledTaskState | null {
-		const row = stmts.getScheduledTaskState.get(taskId) as ScheduledTaskStateRow | undefined
+	function getScheduledTaskState(scheduleId: string): ScheduledTaskState | null {
+		const row = stmts.getScheduledTaskState.get(scheduleId) as ScheduledTaskStateRow | undefined
 		return row ? mapScheduledTaskState(row) : null
 	}
 
-	function updateScheduledTaskState(taskId: string, patch: ScheduledTaskStatePatch, now = Date.now()): ScheduledTaskState | null {
+	function updateScheduledTaskState(scheduleId: string, patch: ScheduledTaskStatePatch, now = Date.now()): ScheduledTaskState | null {
 		stmts.updateScheduledTaskState.run({
-			taskId,
+			scheduleId,
 			status: patch.status ?? null,
 			hasLastStartedAt: Object.hasOwn(patch, 'lastStartedAt') ? 1 : 0,
 			lastStartedAt: patch.lastStartedAt ?? null,
@@ -790,7 +805,7 @@ function buildAppHandle(db: DatabaseType) {
 			lastError: patch.lastError ?? null,
 			updatedAt: now,
 		})
-		return getScheduledTaskState(taskId)
+		return getScheduledTaskState(scheduleId)
 	}
 
 	const enqueueWorkItemTx = db.transaction((item: WorkItemInput, now: number): WorkItem => {
@@ -803,7 +818,7 @@ function buildAppHandle(db: DatabaseType) {
 		const inputs = Object.fromEntries(Object.entries(item.inputs ?? {}).map(([key, value]) => [key, String(value)]))
 		stmts.enqueueWorkItem.run(
 			id,
-			item.taskId,
+			item.scheduleId,
 			item.pipelineId,
 			item.runAsUserId,
 			item.title?.trim() || null,
@@ -827,8 +842,8 @@ function buildAppHandle(db: DatabaseType) {
 		return row ? mapWorkItem(row) : null
 	}
 
-	function getActiveWorkItemForTask(taskId: string): WorkItem | null {
-		const row = stmts.getActiveWorkItemForTask.get(taskId) as WorkItemRow | undefined
+	function getActiveWorkItemForSchedule(scheduleId: string): WorkItem | null {
+		const row = stmts.getActiveWorkItemForSchedule.get(scheduleId) as WorkItemRow | undefined
 		return row ? mapWorkItem(row) : null
 	}
 
@@ -982,7 +997,7 @@ function buildAppHandle(db: DatabaseType) {
 		updateScheduledTaskState,
 		enqueueWorkItem,
 		claimNextWorkItem,
-		getActiveWorkItemForTask,
+		getActiveWorkItemForSchedule,
 		listRunningWorkItems,
 		getActiveWorkItemByDedupeKey,
 		markWorkItemRunning,

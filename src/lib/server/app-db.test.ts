@@ -70,6 +70,79 @@ describe('createAppDb', () => {
 		}
 	})
 
+	it('renames old scheduler queue task_id columns to schedule_id', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'assistant-app-db-'))
+		const path = join(dir, 'app.sqlite')
+		try {
+			const db = new Database(path)
+			db.exec(`
+				CREATE TABLE scheduled_tasks (
+					id             TEXT PRIMARY KEY,
+					pipeline_id    TEXT NOT NULL,
+					run_as_user_id TEXT NOT NULL,
+					trigger_json   TEXT NOT NULL,
+					policy_json    TEXT NOT NULL,
+					enabled        INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
+					created_at     INTEGER NOT NULL,
+					updated_at     INTEGER NOT NULL
+				);
+				CREATE TABLE scheduled_task_state (
+					task_id              TEXT PRIMARY KEY REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+					status               TEXT NOT NULL CHECK(status IN ('idle', 'queued', 'running', 'backoff', 'disabled')),
+					last_started_at      INTEGER,
+					last_finished_at     INTEGER,
+					last_success_at      INTEGER,
+					next_eligible_at     INTEGER,
+					consecutive_failures INTEGER NOT NULL DEFAULT 0,
+					last_error           TEXT,
+					updated_at           INTEGER NOT NULL
+				);
+				CREATE TABLE work_queue (
+					id             TEXT PRIMARY KEY,
+					task_id        TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+					pipeline_id    TEXT NOT NULL,
+					run_as_user_id TEXT NOT NULL,
+					title          TEXT,
+					inputs_json    TEXT NOT NULL DEFAULT '{}',
+					dedupe_key     TEXT,
+					priority       INTEGER NOT NULL DEFAULT 0,
+					status         TEXT NOT NULL CHECK(status IN ('queued', 'claimed', 'running', 'done', 'error', 'cancelled')),
+					eligible_at    INTEGER NOT NULL,
+					claimed_at     INTEGER,
+					started_at     INTEGER,
+					finished_at    INTEGER,
+					error          TEXT,
+					created_at     INTEGER NOT NULL,
+					updated_at     INTEGER NOT NULL
+				);
+				INSERT INTO scheduled_tasks
+					(id, pipeline_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at)
+					VALUES ('pipeline:demo:stale', 'demo', 'ari', '{"type":"stale_after","seconds":3600}', '{"runWhen":"idle"}', 1, 1000, 1000);
+				INSERT INTO scheduled_task_state
+					(task_id, status, consecutive_failures, updated_at)
+					VALUES ('pipeline:demo:stale', 'queued', 1, 1000);
+				INSERT INTO work_queue
+					(id, task_id, pipeline_id, run_as_user_id, title, inputs_json, priority, status, eligible_at, created_at, updated_at)
+					VALUES ('work-1', 'pipeline:demo:stale', 'demo', 'ari', 'Demo', '{}', 0, 'queued', 1000, 1000, 1000);
+			`)
+			db.close()
+
+			const handle = createAppDb(path)
+			const stateColumns = handle.db.prepare(`PRAGMA table_info(scheduled_task_state)`).all() as Array<{ name: string }>
+			const queueColumns = handle.db.prepare(`PRAGMA table_info(work_queue)`).all() as Array<{ name: string }>
+
+			expect(stateColumns.map((column) => column.name)).toContain('schedule_id')
+			expect(stateColumns.map((column) => column.name)).not.toContain('task_id')
+			expect(queueColumns.map((column) => column.name)).toContain('schedule_id')
+			expect(queueColumns.map((column) => column.name)).not.toContain('task_id')
+			expect(handle.getScheduledTaskState('pipeline:demo:stale')).toMatchObject({ scheduleId: 'pipeline:demo:stale' })
+			expect(handle.listWorkItems()).toMatchObject([{ id: 'work-1', scheduleId: 'pipeline:demo:stale' }])
+			handle.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
 	it('upserts scheduled tasks and creates scheduler state', () => {
 		const handle = createAppDb(':memory:')
 
@@ -92,7 +165,7 @@ describe('createAppDb', () => {
 			updatedAt: 1000,
 		})
 		expect(handle.getScheduledTaskState('daily-universe')).toMatchObject({
-			taskId: 'daily-universe',
+			scheduleId: 'daily-universe',
 			status: 'idle',
 			consecutiveFailures: 0,
 			updatedAt: 1000,
@@ -172,7 +245,7 @@ describe('createAppDb', () => {
 
 		handle.enqueueWorkItem({
 			id: 'future',
-			taskId: 'task',
+			scheduleId: 'task',
 			pipelineId: 'wf',
 			runAsUserId: 'ari',
 			title: 'Future work',
@@ -181,10 +254,10 @@ describe('createAppDb', () => {
 			priority: 100,
 			eligibleAt: 9000,
 		}, 1000)
-		handle.enqueueWorkItem({ id: 'old-low', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari', priority: 1 }, 1100)
-		handle.enqueueWorkItem({ id: 'new-high', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari', priority: 5 }, 1200)
+		handle.enqueueWorkItem({ id: 'old-low', scheduleId: 'task', pipelineId: 'wf', runAsUserId: 'ari', priority: 1 }, 1100)
+		handle.enqueueWorkItem({ id: 'new-high', scheduleId: 'task', pipelineId: 'wf', runAsUserId: 'ari', priority: 5 }, 1200)
 
-		expect(handle.getActiveWorkItemForTask('task')).toMatchObject({
+		expect(handle.getActiveWorkItemForSchedule('task')).toMatchObject({
 			id: 'future',
 			title: 'Future work',
 			inputs: { symbol: 'AIR.EU' },
@@ -214,14 +287,14 @@ describe('createAppDb', () => {
 			policy: { runWhen: 'idle' },
 		}, 1000)
 
-		const first = handle.enqueueWorkItem({ id: 'first', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1000)
-		const duplicate = handle.enqueueWorkItem({ id: 'second', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1001)
+		const first = handle.enqueueWorkItem({ id: 'first', scheduleId: 'task', pipelineId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1000)
+		const duplicate = handle.enqueueWorkItem({ id: 'second', scheduleId: 'task', pipelineId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1001)
 		expect(duplicate.id).toBe(first.id)
 		expect(handle.listWorkItems()).toHaveLength(1)
 
 		handle.claimNextWorkItem(1100)
 		handle.finishWorkItem('first', 'done', null, 1200)
-		const next = handle.enqueueWorkItem({ id: 'second', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1300)
+		const next = handle.enqueueWorkItem({ id: 'second', scheduleId: 'task', pipelineId: 'wf', runAsUserId: 'ari', dedupeKey: 'wf:one' }, 1300)
 		expect(next.id).toBe('second')
 		expect(handle.listWorkItems()).toHaveLength(2)
 	})
@@ -235,7 +308,7 @@ describe('createAppDb', () => {
 			trigger: { type: 'manual' },
 			policy: { runWhen: 'idle' },
 		}, 1000)
-		handle.enqueueWorkItem({ id: 'work', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari' }, 1000)
+		handle.enqueueWorkItem({ id: 'work', scheduleId: 'task', pipelineId: 'wf', runAsUserId: 'ari' }, 1000)
 		handle.claimNextWorkItem(1100)
 
 		expect(handle.markWorkItemRunning('work', 1200)).toMatchObject({
@@ -262,14 +335,14 @@ describe('createAppDb', () => {
 			trigger: { type: 'manual' },
 			policy: { runWhen: 'idle' },
 		}, 1000)
-		handle.enqueueWorkItem({ id: 'claimed', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari' }, 1000)
-		handle.enqueueWorkItem({ id: 'queued', taskId: 'task', pipelineId: 'wf', runAsUserId: 'ari' }, 1001)
+		handle.enqueueWorkItem({ id: 'claimed', scheduleId: 'task', pipelineId: 'wf', runAsUserId: 'ari' }, 1000)
+		handle.enqueueWorkItem({ id: 'queued', scheduleId: 'task', pipelineId: 'wf', runAsUserId: 'ari' }, 1001)
 		handle.claimNextWorkItem(1100)
 
 		expect(handle.listRunningWorkItems()).toMatchObject([
 			{ id: 'claimed', status: 'claimed' },
 		])
-		expect(handle.recoverInterruptedWorkItems(2000)).toEqual([{ id: 'claimed', taskId: 'task' }])
+		expect(handle.recoverInterruptedWorkItems(2000)).toEqual([{ id: 'claimed', scheduleId: 'task' }])
 		expect(handle.listWorkItems()).toMatchObject([
 			{ id: 'claimed', status: 'error', finishedAt: 2000 },
 			{ id: 'queued', status: 'queued', finishedAt: null },
