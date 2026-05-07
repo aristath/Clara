@@ -311,6 +311,22 @@ describe('task scheduler', () => {
 		expect(fireHookMock).not.toHaveBeenCalled()
 	})
 
+	it('queues the post-run hook after scheduled work finishes', async () => {
+		const item = workItem({ id: 'scheduled-run', scheduleId: 'task:daily-research:cron' })
+		getTaskMock.mockReturnValue({ ...task, schedule: '0 * * * *' })
+		loadSettingsMock.mockResolvedValue({ defaultModel: 'test-model', postRunHook: { taskId: 'post-run-retrospective' } })
+		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
+		appHandle.markWorkItemRunning.mockReturnValue(item)
+		appHandle.getTaskRun.mockReturnValueOnce(null).mockReturnValue({ id: 'scheduled-run', error: null })
+		const { ensureSchedulerStarted } = await loadScheduler()
+
+		await ensureSchedulerStarted()
+		await settleScheduler()
+
+		expect(fireHookMock).toHaveBeenCalledWith('post-run-retrospective', 'scheduled-run')
+		expect(appHandle.finishWorkItem).toHaveBeenCalledWith('scheduled-run', 'done', null)
+	})
+
 	it('fails a resumed queued run when the task definition changed after it started', async () => {
 		const item = workItem({ id: 'resume-work' })
 		getTaskMock.mockReturnValue({
