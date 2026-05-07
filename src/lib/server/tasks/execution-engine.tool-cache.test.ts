@@ -1,8 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
-// We test isToolCacheable directly. The streamWithTools function is internal
-// and would require a heavyweight mock; the cache policy lives in a helper
-// we extract for the fix.
+// We test isToolCacheable directly. The streaming loop is covered through
+// higher-level executor tests; this file pins the explicit cache policy.
 import { isToolCacheable } from './tool-cache';
 
 describe('isToolCacheable', () => {
@@ -39,12 +38,10 @@ describe('isToolCacheable', () => {
 	});
 });
 
-// Bonus: assert that the executor module imports the helper, so refactors
-// touching the cache surface are caught.
-describe('executor uses the cache helper', () => {
-	it('imports isToolCacheable from executor-tool-cache', async () => {
+describe('streaming loop uses the cache helper', () => {
+	it('imports isToolCacheable in the LLM tool loop', async () => {
 		const src = await import('node:fs/promises').then((fs) =>
-			fs.readFile(new URL('./execution-engine.ts', import.meta.url), 'utf-8'),
+			fs.readFile(new URL('./llm-loop.ts', import.meta.url), 'utf-8'),
 		);
 		expect(src).toMatch(/isToolCacheable/);
 	});
