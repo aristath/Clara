@@ -1,4 +1,4 @@
-import { db, stmts } from "../db"
+import { db, stmts } from "../user-db"
 import {
 	deleteTelegramWebhook,
 	getTelegramUpdates,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createSessionsDb } from './db';
+import { createSessionsDb } from './user-db';
 
 describe('createSessionsDb', () => {
 	it('creates schema and basic CRUD works', () => {

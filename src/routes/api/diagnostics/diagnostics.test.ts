@@ -32,7 +32,7 @@ vi.mock('$lib/model-capabilities', () => ({
 	recommendedModels: vi.fn(() => []),
 }))
 
-vi.mock('$lib/server/db', () => ({
+vi.mock('$lib/server/user-db', () => ({
 	getSessionsHandle: getSessionsHandleMock,
 }))
 
