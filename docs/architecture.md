@@ -7,7 +7,9 @@ The app is intentionally split around runtime responsibilities rather than aroun
 ```text
 Svelte UI
   -> src/routes/api/*              thin HTTP and SSE handlers
-  -> src/lib/server/chat/runner.ts chat LLM loop and run state
+  -> src/lib/server/chat/runner.ts chat API facade
+  -> src/lib/server/chat/run-state.ts chat run registry, streaming, persistence
+  -> src/lib/server/chat/execution.ts chat LLM loop and tool orchestration
   -> src/lib/server/tasks/executor.ts task definition execution
   -> src/lib/server/agent-busy.ts central agent busy/idle state
   -> src/lib/server/tasks/scheduler.ts cron, stale checks, queue pump
@@ -19,7 +21,7 @@ API routes should stay small. They validate request shape, choose status codes, 
 
 ## Chat Flow
 
-`src/routes/api/chat/+server.ts` handles GET/POST/DELETE for chat run streams and cancellation. It delegates run creation, streaming, persistence throttling, tool loops, activity events, context compaction, and agent-busy bookkeeping to `src/lib/server/chat/runner.ts`.
+`src/routes/api/chat/+server.ts` handles GET/POST/DELETE for chat run streams and cancellation. It imports the chat API facade from `src/lib/server/chat/runner.ts`. Run creation, streaming, and persistence throttling live in `src/lib/server/chat/run-state.ts`; the LLM/tool loop, context assembly, activity events, compaction, and agent-busy bookkeeping live in `src/lib/server/chat/execution.ts`.
 
 Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle task work does not wait for the next timer tick.
 
