@@ -1,18 +1,17 @@
 import { createHash, randomUUID } from "node:crypto"
 import type { ClientConfig } from "pg"
 import { buildMemoryProjection } from "./projection"
-import { withAbortTimeout, withTimeout } from "../core/timeout"
+import { withTimeout } from "../core/timeout"
 import {
-	embeddingBaseUrl,
 	mem0Config,
 	normalizeMem0Config,
 	normalizedVectorStoreConfig,
 	pgClientConfig,
 	pgConnectionLabel,
 } from "./mem0/config"
+import { DEFAULT_MEM0_OPERATION_TIMEOUT_MS, embedText } from "./mem0/embeddings"
 import { closeMem0Memory, createMem0Memory, createPgClient } from "./mem0/runtime"
 import type {
-	EmbeddingResponse,
 	Mem0Memory,
 	Mem0MemoryItem,
 	NormalizedMem0Config,
@@ -58,7 +57,6 @@ import type {
 import type { Settings } from "$lib/types/settings"
 const MAX_GET_ALL = 10_000
 const MAX_PROJECTION_ROWS = 2_000
-const DEFAULT_MEM0_OPERATION_TIMEOUT_MS = 30_000
 
 let mem0ProjectionCache: MemoryProjection | null = null
 
@@ -260,7 +258,7 @@ export class Mem0MemoryStore implements MemoryStore {
 		const config = this.config()
 		const limit = clampInt(options.limit, 1, 20, 5)
 		const minSimilarity = forDedup ? options.minSimilarity ?? config.duplicateThreshold : undefined
-		const embedding = await this.embedText(query, options.timeoutMs)
+		const embedding = await embedText(config, query, options.timeoutMs)
 		const vectorStoreConfig = normalizedVectorStoreConfig(config)
 		const filters = this.filters(options)
 		const params: unknown[] = [pgVectorLiteral(embedding)]
@@ -312,7 +310,7 @@ export class Mem0MemoryStore implements MemoryStore {
 			createdAt: now,
 			updatedAt: now,
 		}
-		const embedding = await this.embedText(content)
+		const embedding = await embedText(config, content)
 		const client = this.pgClientFactory(pgClientConfig(normalizedVectorStoreConfig(config)))
 		try {
 			await client.connect()
@@ -438,34 +436,6 @@ export class Mem0MemoryStore implements MemoryStore {
 		} finally {
 			await client.end().catch(() => undefined)
 		}
-	}
-
-	private async embedText(text: string, timeoutMs?: number): Promise<number[]> {
-		const config = this.config()
-		const body: Record<string, unknown> = {
-			model: config.embeddingModel,
-			input: text,
-		}
-		if (config.embeddingDims) body.dimensions = config.embeddingDims
-		const headers: Record<string, string> = { "Content-Type": "application/json" }
-		if (config.embeddingApiKey !== undefined) headers.Authorization = `Bearer ${config.embeddingApiKey}`
-		const response = await withAbortTimeout("Mem0 embedding request", timeoutMs, DEFAULT_MEM0_OPERATION_TIMEOUT_MS, (signal) => fetch(`${embeddingBaseUrl(config)}/embeddings`, {
-			method: "POST",
-			headers,
-			body: JSON.stringify(body),
-			signal,
-		}))
-		const responseText = await response.text()
-		if (!response.ok) throw new Error(`Mem0 embedding request failed with ${response.status}: ${responseText.slice(0, 500)}`)
-		const payload = JSON.parse(responseText) as EmbeddingResponse
-		const embedding = payload.data?.[0]?.embedding
-		if (!Array.isArray(embedding)) throw new Error("Mem0 embedding response did not include data[0].embedding")
-		const vector = embedding.map((value) => Number(value))
-		if (vector.some((value) => !Number.isFinite(value))) throw new Error("Mem0 embedding response included a non-numeric vector value")
-		if (config.embeddingDims && vector.length !== config.embeddingDims) {
-			throw new Error(`Mem0 embedding dimension mismatch: got ${vector.length}, expected ${config.embeddingDims}`)
-		}
-		return vector
 	}
 
 	private async getAllRecords(limit: number): Promise<Mem0MemoryItem[]> {
