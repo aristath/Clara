@@ -1,5 +1,5 @@
 import type { DeviceSettings, MCPServerConfig, UserPreferences } from "$lib/types/settings"
-import { WORKSPACE_DIR } from "./core/workspace"
+import { WORKSPACE_DIR } from "./workspace"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
