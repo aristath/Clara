@@ -2,123 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
 	lintPipelineDefinition,
 	validatePipelineDefinition,
-	validateTaskDefinition,
 } from './task-pipeline-validation'
 
-describe('validateTaskDefinition', () => {
-	it('validates a prompt task without versions or schemas', () => {
-		const task = validateTaskDefinition({
-			id: 'securities.research-query',
-			name: 'Research query',
-			type: 'prompt',
-			timeout: 360,
-			config: {
-				prompt: 'Pick useful results.',
-				outputType: 'json',
-			},
-		})
-
-		expect(task).toEqual({
-			id: 'securities.research-query',
-			name: 'Research query',
-			type: 'prompt',
-			timeout: 360,
-			config: {
-				prompt: 'Pick useful results.',
-				outputType: 'json',
-			},
-		})
-		expect('version' in task).toBe(false)
-	})
-
-	it('validates a shell task and clamps timeout to seconds range', () => {
-		const task = validateTaskDefinition({
-			id: 'fetch-universe',
-			name: 'Fetch universe',
-			type: 'shell',
-			timeout: 9999,
-			config: { command: 'node scripts/fetch-universe.mjs', cwd: '/tmp' },
-		})
-
-		expect(task.timeout).toBe(3600)
-		expect(task.config).toEqual({ command: 'node scripts/fetch-universe.mjs', cwd: '/tmp' })
-	})
-
-	it('rejects unknown task types', () => {
-		expect(() => validateTaskDefinition({
-			id: 'bad',
-			name: 'Bad',
-			type: 'http',
-			config: {},
-		})).toThrow(/type/)
-	})
-})
-
 describe('validatePipelineDefinition', () => {
-	const task = validateTaskDefinition({
-		id: 'research-query',
-		name: 'Research query',
-		type: 'prompt',
-		config: { prompt: 'Research this.' },
-	})
-
-	it('validates pipeline steps that reference task ids directly', () => {
-		const pipeline = validatePipelineDefinition({
-			id: 'securities-research',
-			name: 'Securities research',
-			enabled: false,
-			schedule: null,
-			steps: [
-				{ id: 'air-eu', task: 'research-query', inputs: { symbol: 'AIR.EU' } },
-			],
-		})
-
-		expect(pipeline.steps[0]).toEqual({
-			id: 'air-eu',
-			task: 'research-query',
-			inputs: { symbol: 'AIR.EU' },
-		})
-	})
-
-	it('validates lightweight control-flow steps', () => {
-		const pipeline = validatePipelineDefinition({
-			id: 'memory-review',
-			name: 'Memory review',
-			enabled: false,
-			schedule: null,
-			steps: [
-				{ id: 'collect', task: 'research-query' },
-				{
-					type: 'loop',
-					id: 'review-each',
-					stepId: 'collect',
-					parseAs: 'json-array',
-					concurrency: 1,
-					body: [
-						{ id: 'extract', task: 'research-query' },
-						{
-							type: 'condition',
-							id: 'has-memory',
-							question: 'Was a memory extracted?',
-							yes: [{ id: 'store', task: 'research-query' }],
-							no: [],
-						},
-					],
-				},
-			],
-		})
-
-		expect(pipeline.steps[1]).toMatchObject({
-			type: 'loop',
-			id: 'review-each',
-			stepId: 'collect',
-			body: [
-				{ id: 'extract', task: 'research-query' },
-				{ type: 'condition', id: 'has-memory' },
-			],
-		})
-	})
-
 	it('validates inline prompt, MAGI, and shell steps', () => {
 		const pipeline = validatePipelineDefinition({
 			id: 'inline',
@@ -139,6 +25,69 @@ describe('validatePipelineDefinition', () => {
 		])
 	})
 
+	it('validates lightweight control-flow steps', () => {
+		const pipeline = validatePipelineDefinition({
+			id: 'memory-review',
+			name: 'Memory review',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ id: 'collect', type: 'prompt', config: { prompt: 'Collect windows.', outputType: 'json' } },
+				{
+					type: 'loop',
+					id: 'review-each',
+					stepId: 'collect',
+					parseAs: 'json-array',
+					concurrency: 1,
+					body: [
+						{ id: 'extract', type: 'prompt', config: { prompt: 'Extract memory.' } },
+						{
+							type: 'condition',
+							id: 'has-memory',
+							question: 'Was a memory extracted?',
+							yes: [{ id: 'store', type: 'shell', config: { command: 'echo {{extract.output}}' } }],
+							no: [],
+						},
+					],
+				},
+			],
+		})
+
+		expect(pipeline.steps[1]).toMatchObject({
+			type: 'loop',
+			id: 'review-each',
+			stepId: 'collect',
+			body: [
+				{ id: 'extract', type: 'prompt' },
+				{ type: 'condition', id: 'has-memory' },
+			],
+		})
+	})
+
+	it('rejects steps that omit type instead of treating them as external task references', () => {
+		expect(() => validatePipelineDefinition({
+			id: 'old-task-ref',
+			name: 'Old task ref',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ id: 'one', task: 'legacy-task' },
+			],
+		})).toThrow(/type must be/)
+	})
+
+	it('rejects explicit legacy task step types', () => {
+		expect(() => validatePipelineDefinition({
+			id: 'old-task-ref',
+			name: 'Old task ref',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ id: 'one', type: 'task', task: 'legacy-task' },
+			],
+		})).toThrow(/steps\[0\]\.type must be/)
+	})
+
 	it('rejects present steps values that are not arrays', () => {
 		expect(() => validatePipelineDefinition({
 			id: 'bad-steps',
@@ -157,24 +106,7 @@ describe('validatePipelineDefinition', () => {
 		})).toThrow(/steps must be an array/)
 	})
 
-	it('lints missing task references', () => {
-		const pipeline = validatePipelineDefinition({
-			id: 'securities-research',
-			name: 'Securities research',
-			enabled: false,
-			schedule: null,
-			steps: [
-				{ id: 'one', task: 'missing-task' },
-			],
-		})
-
-		expect(lintPipelineDefinition(pipeline, [task])).toMatchObject({
-			ok: false,
-			errors: ['Step "one" references missing task "missing-task"'],
-		})
-	})
-
-	it('lints nested task and loop references', () => {
+	it('lints loop source references', () => {
 		const pipeline = validatePipelineDefinition({
 			id: 'nested-missing',
 			name: 'Nested missing',
@@ -186,17 +118,34 @@ describe('validatePipelineDefinition', () => {
 					id: 'review-each',
 					stepId: 'collect',
 					parseAs: 'json-array',
-					body: [{ id: 'extract', task: 'missing-task' }],
+					body: [{ id: 'extract', type: 'prompt', config: { prompt: 'Extract.' } }],
 				},
 			],
 		})
 
-		const result = lintPipelineDefinition(pipeline, [task])
+		const result = lintPipelineDefinition(pipeline)
 		expect(result.ok).toBe(false)
 		expect(result.errors).toEqual([
-			'Step "extract" references missing task "missing-task"',
 			'Loop "review-each" references missing source step "collect"',
 		])
+	})
+
+	it('rejects unknown loop parse modes', () => {
+		expect(() => validatePipelineDefinition({
+			id: 'bad-loop',
+			name: 'Bad loop',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{
+					type: 'loop',
+					id: 'review-each',
+					stepId: 'collect',
+					parseAs: 'json',
+					body: [],
+				},
+			],
+		})).toThrow(/parseAs must be "lines" or "json-array"/)
 	})
 
 	it('lints dependency cycles', () => {
@@ -206,12 +155,12 @@ describe('validatePipelineDefinition', () => {
 			enabled: false,
 			schedule: null,
 			steps: [
-				{ id: 'one', task: 'research-query', dependsOn: ['two'] },
-				{ id: 'two', task: 'research-query', dependsOn: ['one'] },
+				{ id: 'one', type: 'prompt', config: { prompt: 'one' }, dependsOn: ['two'] },
+				{ id: 'two', type: 'prompt', config: { prompt: 'two' }, dependsOn: ['one'] },
 			],
 		})
 
-		const result = lintPipelineDefinition(pipeline, [task])
+		const result = lintPipelineDefinition(pipeline)
 		expect(result.ok).toBe(false)
 		expect(result.errors.join('\n')).toMatch(/cycle/)
 	})

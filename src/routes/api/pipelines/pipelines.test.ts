@@ -83,13 +83,17 @@ schedule: null
 
 --- step
 id: "run"
-task: "update-wiki-index"
+type: "shell"
 ---
+
+\`\`\`bash
+qmd update
+\`\`\`
 `,
 			}, 'PUT'),
 		} as Parameters<typeof pipelineRoute.PUT>[0])
 		expect(updatedResponse.status).toBe(200)
-		expect(readFileSync(pipelineFile, 'utf8')).toContain('task: "update-wiki-index"')
+		expect(readFileSync(pipelineFile, 'utf8')).toContain('type: "shell"')
 
 		const deleteResponse = await pipelineRoute.DELETE({
 			params: { id: 'markdown-pipeline' },

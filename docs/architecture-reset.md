@@ -96,15 +96,15 @@ views, or logs.
 
 These are the main sources of accidental complexity in the current codebase.
 
-### Legacy Tasks Plus Pipelines
+### Pipeline Naming
 
-The current app has reusable step-level tasks and higher-level pipelines. This
-split makes editing harder, creates duplicate UI/API/storage concepts, and forces
-users to cross-reference ids instead of reading one self-contained automation.
+The legacy reusable step-level task registry has been folded into self-contained
+pipeline Markdown and removed. The remaining mismatch is naming: the current app
+still calls top-level automation "pipelines", while the product concept should be
+"tasks".
 
-The future concept is a task. The current pipeline concept should be renamed to
-task. The current reusable step-level task concept should be folded into task
-markdown files and deleted.
+The current pipeline concept should be renamed to task. Do not reintroduce a
+separate reusable step-task registry.
 
 Target automation-task paths:
 
@@ -113,17 +113,14 @@ data/tasks/<task-id>.md
 ~/.assistant/tasks/<task-id>.md
 ```
 
-Migration order matters:
+Remaining migration order matters:
 
-1. Fold current reusable step-level task contents into the current pipeline
-   markdown files that reference them.
-2. Delete the old reusable step-level task files.
-3. Move current pipeline markdown files into the task paths above.
-4. Delete the old pipeline paths, APIs, UI, and validation names.
+1. Move current pipeline Markdown files into the task paths above.
+2. Rename pipeline routes, services, UI labels, and validation names to task.
+3. Delete the old pipeline paths, APIs, UI labels, and validation names.
 
-During migration, do not keep both meanings of "task" alive in the same
-directory. A path should never contain a mix of old reusable step-tasks and new
-automation tasks.
+During migration, do not keep both names alive as parallel automation concepts.
+There should be one top-level automation concept and one storage path.
 
 ### Multiple Run Models
 
@@ -315,8 +312,8 @@ A task should be a self-contained markdown file. It should define its metadata,
 schedule, inputs, and steps in one place.
 
 This means the current pipeline concept survives, but it should be renamed and
-rebranded as "task". The current separate reusable step-level task concept should
-be retired.
+rebranded as "task". The separate reusable step-level task concept has been
+retired and should not come back.
 
 Target storage:
 
@@ -325,9 +322,9 @@ data/tasks/<task-id>.md
 ~/.assistant/tasks/<task-id>.md
 ```
 
-Current pipeline files should migrate into those paths after legacy reusable
-step-tasks have been folded inline and removed. Do not leave current pipelines in
-`pipelines/` and new tasks in `tasks/` as parallel automation concepts.
+Current pipeline files should migrate into those paths. Do not leave current
+pipelines in `pipelines/` and new tasks in `tasks/` as parallel automation
+concepts.
 
 Reusable behavior should usually be one of:
 
@@ -573,8 +570,9 @@ The UI should expose:
 ### Phase 4: Task Simplification
 
 - Rename the current pipeline concept to task.
-- Fold legacy reusable task definitions into the new task markdown files.
-- Delete legacy task storage, APIs, UI, and validation once migrated.
+- Keep legacy reusable step-task definitions deleted.
+- Delete legacy pipeline storage, APIs, UI labels, and validation names once the
+  top-level automation rename is complete.
 - Keep reusable deterministic logic as services, scripts, or tools.
 
 ### Phase 5: Tool And Service Boundaries
@@ -604,9 +602,9 @@ ownership fixes:
 1. Split device settings from user preferences.
 2. Add the durable app-level task run model.
 3. Make manual and scheduled automation use the same run path.
-4. Rename pipelines to tasks.
-5. Fold legacy reusable tasks into task markdown.
-6. Delete legacy task APIs, UI, storage, and validation.
+4. Keep legacy reusable step tasks folded and deleted.
+5. Rename pipelines to tasks.
+6. Delete legacy pipeline APIs, UI labels, storage paths, and validation names.
 7. Split the tool registry into domain tool modules.
 8. Split oversized UI panels only after the underlying concepts are simplified.
 

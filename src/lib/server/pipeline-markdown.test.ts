@@ -35,7 +35,7 @@ describe('pipeline Markdown files', () => {
 			enabled: true,
 			schedule: '0 9 * * *',
 			schedulePolicy: { staleAfterSeconds: 86400, runWhen: 'idle', priority: 1 },
-			steps: [{ id: 'research', task: 'research-query', timeout: 360, label: 'Research' }],
+			steps: [{ id: 'research', type: 'prompt', timeout: 360, label: 'Research', config: { prompt: 'Research.' } }],
 		})
 
 		expect(readdirSync(dir).filter((name) => name.includes('.tmp'))).toEqual([])
@@ -46,7 +46,7 @@ describe('pipeline Markdown files', () => {
 			enabled: true,
 			schedule: '0 9 * * *',
 			schedulePolicy: { staleAfterSeconds: 86400, runWhen: 'idle', priority: 1 },
-			steps: [{ id: 'research', task: 'research-query', timeout: 360, label: 'Research' }],
+			steps: [{ id: 'research', type: 'prompt', timeout: 360, label: 'Research', config: { prompt: 'Research.' } }],
 		})
 	})
 
@@ -59,8 +59,11 @@ schedule: null
 
 --- step
 id: "collect"
-task: "collect-windows"
+type: "prompt"
+output: "json"
 ---
+
+Collect windows.
 
 --- step
 id: "review-each"
@@ -81,13 +84,16 @@ question: "Store this?"
 id: "store"
 parent: "should-store"
 branch: "yes"
-task: "store-memory"
-input.memory: "{{item}}"
+type: "shell"
 ---
+
+\`\`\`bash
+echo '{{item}}'
+\`\`\`
 `, join(tempDir(), 'memory-review.md'))
 
 		expect(pipeline.steps).toMatchObject([
-			{ id: 'collect', task: 'collect-windows' },
+			{ id: 'collect', type: 'prompt', config: { prompt: 'Collect windows.', outputType: 'json' } },
 			{
 				type: 'loop',
 				id: 'review-each',
@@ -96,7 +102,7 @@ input.memory: "{{item}}"
 					{
 						type: 'condition',
 						id: 'should-store',
-						yes: [{ id: 'store', task: 'store-memory', inputs: { memory: '{{item}}' } }],
+						yes: [{ id: 'store', type: 'shell', config: { command: "echo '{{item}}'" } }],
 						no: [],
 					},
 				],
@@ -194,9 +200,65 @@ type: "prompt"
 
 --- step
 id: "second"
+type: "shell"
+---
+
+\`\`\`bash
+echo second
+\`\`\`
+`, join(tempDir(), 'broken-fence.md'))).toThrow(/Unclosed fenced block/)
+	})
+
+	it('rejects legacy task reference steps', () => {
+		expect(() => pipelineMarkdownToDefinition(`---
+name: "Legacy Task Ref"
+enabled: false
+schedule: null
+---
+
+--- step
+id: "run"
 task: "run-command"
 ---
-`, join(tempDir(), 'broken-fence.md'))).toThrow(/Unclosed fenced block/)
+`, join(tempDir(), 'legacy-task-ref.md'))).toThrow(/must set type/)
+	})
+
+	it('rejects explicit legacy task step types', () => {
+		expect(() => pipelineMarkdownToDefinition(`---
+name: "Legacy Task Ref"
+enabled: false
+schedule: null
+---
+
+--- step
+id: "run"
+type: "task"
+task: "run-command"
+---
+`, join(tempDir(), 'legacy-task-ref.md'))).toThrow(/type must be "prompt", "magi", or "shell"/)
+	})
+
+	it('rejects unknown loop parse modes', () => {
+		expect(() => pipelineMarkdownToDefinition(`---
+name: "Bad Loop"
+enabled: false
+schedule: null
+---
+
+--- step
+id: "items"
+type: "prompt"
+output: "json"
+---
+[]
+
+--- step
+id: "each"
+type: "loop"
+stepId: "items"
+parseAs: "json"
+---
+`, join(tempDir(), 'bad-loop.md'))).toThrow(/parseAs must be "lines" or "json-array"/)
 	})
 
 	it('rejects unknown step metadata instead of swallowing prompt prose', () => {
@@ -248,8 +310,12 @@ Human notes stay here.
 
 --- step
 id: "run"
-task: "run-command"
+type: "shell"
 ---
+
+\`\`\`bash
+echo run
+\`\`\`
 `
 
 		writePipelineMarkdownSource(dir, 'edited', source)

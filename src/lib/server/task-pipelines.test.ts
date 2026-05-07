@@ -4,32 +4,23 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
 	deletePipeline,
-	deleteTask,
-	getTask,
 	lintPipeline,
 	listPipelines,
-	listTasks,
 	savePipeline,
-	saveTask,
 } from './task-pipelines'
 import { writePipelineMarkdownFile } from './pipeline-markdown'
-import { writeTaskMarkdownFile } from './task-markdown'
-import type { PipelineDefinition, TaskDefinition } from '$lib/types/task-pipeline'
+import type { PipelineDefinition } from '$lib/types/task-pipeline'
 
 const tempDirs: string[] = []
 
 function coreFixture() {
 	const root = mkdtempSync(join(tmpdir(), 'assistant-task-pipelines-'))
 	tempDirs.push(root)
-	const coreTaskDir = join(root, 'tasks')
 	const corePipelineDir = join(root, 'pipelines')
-	const userTaskDir = join(root, 'user-tasks')
 	const userPipelineDir = join(root, 'user-pipelines')
-	mkdirSync(coreTaskDir)
 	mkdirSync(corePipelineDir)
-	mkdirSync(userTaskDir)
 	mkdirSync(userPipelineDir)
-	return { coreTaskDir, corePipelineDir, userTaskDir, userPipelineDir }
+	return { corePipelineDir, userPipelineDir }
 }
 
 afterEach(() => {
@@ -38,129 +29,62 @@ afterEach(() => {
 	}
 })
 
-function promptTask(id = 'research-query'): TaskDefinition {
-	return {
-		id,
-		name: 'Research query',
-		type: 'prompt',
-		timeout: 0,
-		config: { prompt: 'Research this.' },
-	}
-}
-
 function pipeline(overrides: Partial<PipelineDefinition> = {}): PipelineDefinition {
 	return {
 		id: 'securities-research',
 		name: 'Securities research',
 		enabled: false,
 		schedule: null,
-		steps: [{ id: 'one', task: 'research-query' }],
+		steps: [{ id: 'one', type: 'prompt', config: { prompt: 'Research this.' } }],
 		...overrides,
 	}
 }
 
-describe('task and pipeline definition storage guards', () => {
-	it('allows invalid disabled pipeline drafts but rejects enabling them', () => {
-		const options = coreFixture()
-		const draft = pipeline({ steps: [{ id: 'one', task: 'missing-task' }] })
-
-		expect(() => savePipeline(draft, options)).not.toThrow()
-		expect(() => savePipeline({ ...draft, enabled: true }, options)).toThrow(/missing task/)
-	})
-
+describe('pipeline definition storage guards', () => {
 	it('rejects enabled pipelines with dependency cycles', () => {
 		const options = coreFixture()
-		saveTask(promptTask(), options)
 
 		expect(() => savePipeline(pipeline({
 			enabled: true,
 			steps: [
-				{ id: 'one', task: 'research-query', dependsOn: ['two'] },
-				{ id: 'two', task: 'research-query', dependsOn: ['one'] },
+				{ id: 'one', type: 'prompt', config: { prompt: 'one' }, dependsOn: ['two'] },
+				{ id: 'two', type: 'prompt', config: { prompt: 'two' }, dependsOn: ['one'] },
 			],
 		}), options)).toThrow(/cycle/)
 	})
 
-	it('blocks deleting a task while any pipeline references it', () => {
+	it('loads core and user pipeline definitions from files', () => {
 		const options = coreFixture()
-		saveTask(promptTask(), options)
-		savePipeline(pipeline(), options)
-
-		expect(() => deleteTask('research-query', options)).toThrow(/used by pipeline/)
-		expect(getTask('research-query', options)).not.toBeNull()
-	})
-
-	it('blocks deleting a task referenced inside pipeline control flow', () => {
-		const options = coreFixture()
-		saveTask(promptTask(), options)
-		savePipeline(pipeline({
-			steps: [
-				{
-					type: 'condition',
-					id: 'has-research',
-					question: 'Did research run?',
-					yes: [{ id: 'nested', task: 'research-query' }],
-					no: [],
-				},
-			],
-		}), options)
-
-		expect(() => deleteTask('research-query', options)).toThrow(/used by pipeline/)
-	})
-
-	it('loads core and user definitions from files', () => {
-		const options = coreFixture()
-		writeTaskMarkdownFile(options.coreTaskDir, {
-			id: 'core-task',
-			name: 'Core task',
-			type: 'prompt',
-			timeout: 0,
-			config: { prompt: 'Run core behavior.' },
-		})
 		writePipelineMarkdownFile(options.corePipelineDir, {
 			id: 'core-pipeline',
 			name: 'Core pipeline',
 			enabled: true,
 			schedule: null,
 			schedulePolicy: { staleAfterSeconds: 3600 },
-			steps: [{ id: 'run', task: 'core-task' }],
+			steps: [{ id: 'run', type: 'prompt', config: { prompt: 'Run core behavior.' } }],
 		})
-		saveTask(promptTask(), options)
 		savePipeline(pipeline(), options)
 
-		expect(listTasks(options).map((task) => task.id)).toEqual(['core-task', 'research-query'])
 		expect(listPipelines(options).map((item) => item.id)).toEqual(['core-pipeline', 'securities-research'])
-		expect(getTask('core-task', options)).toMatchObject({ name: 'Core task' })
 		expect(lintPipeline('core-pipeline', options)).toMatchObject({ ok: true })
 	})
 
 	it('keeps checked-in core pipeline Markdown lint-clean', () => {
-		expect(getTask('dedup-store-memory')).toBeNull()
-		expect(getTask('update-wiki-index')).toBeNull()
 		for (const pipeline of listPipelines()) {
 			expect(lintPipeline(pipeline.id), pipeline.id).toMatchObject({ ok: true, errors: [] })
 		}
 	})
 
-	it('keeps core task and pipeline definitions read-only from app APIs', () => {
+	it('keeps core pipeline definitions read-only from app APIs', () => {
 		const options = coreFixture()
-		writeTaskMarkdownFile(options.coreTaskDir, {
-			id: 'core-task',
-			name: 'Core task',
-			type: 'prompt',
-			timeout: 0,
-			config: { prompt: 'Run core behavior.' },
-		})
 		writePipelineMarkdownFile(options.corePipelineDir, {
 			id: 'core-pipeline',
 			name: 'Core pipeline',
 			enabled: false,
 			schedule: null,
-			steps: [{ id: 'run', task: 'core-task' }],
+			steps: [{ id: 'run', type: 'prompt', config: { prompt: 'Run core behavior.' } }],
 		})
 
-		expect(() => saveTask({ ...promptTask('core-task'), name: 'Edited core task' }, options)).toThrow(/core/)
-		expect(() => deleteTask('core-task', options)).toThrow(/core/)
 		expect(() => savePipeline({ ...pipeline({ id: 'core-pipeline' }), name: 'Edited core pipeline' }, options)).toThrow(/core/)
 		expect(() => deletePipeline('core-pipeline', options)).toThrow(/core/)
 	})

@@ -1,4 +1,4 @@
-import { getPipeline, listTasks } from "./task-pipelines"
+import { getPipeline } from "./task-pipelines"
 import type { Settings } from "./settings"
 import { startRunLog } from "./run-log"
 import { pumpRun } from "./run-pump"
@@ -50,7 +50,6 @@ export async function fireHook(
 			await pumpRun(
 				`hook:${hookPipeline.id}:${triggerRunId}`,
 				hookPipeline,
-				listTasks(),
 				settings,
 				{ abort: new AbortController() },
 				hookLogger,

@@ -1,4 +1,4 @@
-import type { PipelineDefinition, TaskDefinition } from "$lib/types/task-pipeline"
+import type { PipelineDefinition } from "$lib/types/task-pipeline"
 import { executePipeline, pipelineToExecutionTarget } from "./pipeline-executor"
 import type { ExecutionStep } from "./executor"
 import type { Settings } from "./settings"
@@ -27,9 +27,9 @@ function stepRequiresLlm(step: ExecutionStep): boolean {
 	return step.type === "prompt" || step.type === "magi" || step.type === "condition" || step.type === "until"
 }
 
-function collectStepMetadata(pipeline: PipelineDefinition, tasks: TaskDefinition[]): Map<string, StepMetadata> {
+function collectStepMetadata(pipeline: PipelineDefinition): Map<string, StepMetadata> {
 	const metadata = new Map<string, StepMetadata>()
-	const target = pipelineToExecutionTarget(pipeline, tasks)
+	const target = pipelineToExecutionTarget(pipeline)
 	const walk = (steps: ExecutionStep[]) => {
 		for (const step of steps) {
 			metadata.set(step.id, {
@@ -52,7 +52,6 @@ function collectStepMetadata(pipeline: PipelineDefinition, tasks: TaskDefinition
 export async function pumpRun(
 	id: string,
 	pipeline: PipelineDefinition,
-	tasks: TaskDefinition[],
 	settings: Settings,
 	entry: { abort: AbortController },
 	logger: RunLogger,
@@ -75,7 +74,7 @@ export async function pumpRun(
 	let stepMetadata = new Map<string, StepMetadata>()
 	if (taskRunId) {
 		try {
-			stepMetadata = collectStepMetadata(pipeline, tasks)
+			stepMetadata = collectStepMetadata(pipeline)
 		} catch (err) {
 			console.warn(`Could not collect step metadata for run ${taskRunId}:`, err)
 		}
@@ -129,7 +128,7 @@ export async function pumpRun(
 	updateTaskRun({ status: "running", startedAt: Date.now() })
 	appendTaskRunEvent("run_start", { pipelineId: pipeline.id, mode: runMode })
 	try {
-		for await (const event of executePipeline(pipeline, tasks, settings, entry.abort.signal, logger, initialOutputs, runMode)) {
+		for await (const event of executePipeline(pipeline, settings, entry.abort.signal, logger, initialOutputs, runMode)) {
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToRun(id, event)
 			emitPipelineExecutionActivity(activityRunId, pipeline, event)

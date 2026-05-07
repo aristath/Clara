@@ -7,10 +7,9 @@ import type {
 	PipelineDefinition,
 	PipelineLoopStep,
 	PipelineStep,
-	PipelineTaskStep,
 	PipelineUntilStep,
-	TaskOutputType,
-	TaskType,
+	StepOutputType,
+	StepType,
 } from "$lib/types/task-pipeline"
 
 type FrontmatterValue = string | number | boolean | null
@@ -100,10 +99,8 @@ function assertKnownKeys(
 	allowed: Set<string>,
 	file: string,
 	context: string,
-	allowInputs = false,
 ): void {
 	for (const key of Object.keys(props)) {
-		if (allowInputs && key.startsWith("input.") && key.length > "input.".length) continue
 		if (allowed.has(key)) continue
 		throw new Error(`Unknown ${context} key "${key}" in ${file}`)
 	}
@@ -149,14 +146,14 @@ function scheduleValue(value: FrontmatterValue | undefined, file: string): strin
 	return asString(value, "schedule", file)
 }
 
-function outputType(value: FrontmatterValue | undefined, file: string): TaskOutputType | undefined {
+function outputType(value: FrontmatterValue | undefined, file: string): StepOutputType | undefined {
 	if (value === undefined || value === null || value === "") return undefined
 	const output = asString(value, "output", file)
 	if (output === "text" || output === "json") return output
 	throw new Error(`output must be "text" or "json" in ${file}`)
 }
 
-function taskType(value: FrontmatterValue | undefined, file: string): TaskType | undefined {
+function stepType(value: FrontmatterValue | undefined, file: string): StepType | undefined {
 	if (value === undefined || value === null || value === "") return undefined
 	const type = asString(value, "type", file)
 	if (type === "prompt" || type === "magi" || type === "shell") return type
@@ -238,15 +235,6 @@ function stringList(value: FrontmatterValue | undefined, field: string, file: st
 	return value.split(",").map((item) => item.trim()).filter(Boolean)
 }
 
-function stepInputs(props: StepProps, file: string): Record<string, string> | undefined {
-	const inputs: Record<string, string> = {}
-	for (const [key, value] of Object.entries(props)) {
-		if (!key.startsWith("input.")) continue
-		inputs[key.slice("input.".length)] = asString(value, key, file)
-	}
-	return Object.keys(inputs).length > 0 ? inputs : undefined
-}
-
 function branch(value: FrontmatterValue | undefined, file: string): "yes" | "no" | undefined {
 	const raw = optionalString(value, "branch", file)
 	if (!raw) return undefined
@@ -259,7 +247,6 @@ function stepId(props: StepProps, file: string, index: number): string {
 	const explicit = optionalString(props.id, "id", file)
 	if (explicit) return explicit
 	const fallback = optionalString(props.label, "label", file)
-		?? optionalString(props.task, "task", file)
 		?? optionalString(props.type, "type", file)
 		?? `step-${index + 1}`
 	return slug(fallback)
@@ -344,7 +331,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 		}
 	}
 
-	const inlineType = rawType && rawType !== "task" ? taskType(props.type, file) : undefined
+	const inlineType = rawType ? stepType(props.type, file) : undefined
 	if (inlineType) {
 		if (inlineType === "shell") {
 			assertKnownKeys(props, allowedStepKeys("cwd"), file, `step "${base.id}"`)
@@ -376,18 +363,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 		}
 	}
 
-	assertKnownKeys(props, allowedStepKeys("task", "forEach", "for_each"), file, `step "${base.id}"`, true)
-	return {
-		parent,
-		branch: flatBranch,
-		step: compactStep({
-			...base,
-			type: rawType === "task" ? "task" : undefined,
-			task: asString(props.task, "task", file),
-			inputs: stepInputs(props, file),
-			forEach: optionalString(props.forEach ?? props.for_each, "forEach", file),
-		}) as PipelineTaskStep,
-	}
+	throw new Error(`Step "${base.id}" must set type to "prompt", "magi", "shell", "condition", "loop", or "until" in ${file}`)
 }
 
 function assertNoParentCycle(item: FlatStep, byId: Map<string, FlatStep>, file: string): void {
@@ -513,16 +489,6 @@ function stepFrontmatter(step: PipelineStep, parent?: string, branchValue?: "yes
 	if (branchValue) props.branch = branchValue
 	if (step.dependsOn?.length) props.dependsOn = step.dependsOn.join(", ")
 	if (step.timeout !== undefined) props.timeout = step.timeout
-
-	if (!step.type || step.type === "task") {
-		props.task = step.task
-		if (step.type === "task") props.type = "task"
-		if (step.forEach) props.forEach = step.forEach
-		for (const [key, value] of Object.entries(step.inputs ?? {})) {
-			props[`input.${key}`] = value
-		}
-		return props
-	}
 
 	if (step.type === "prompt" || step.type === "magi" || step.type === "shell") {
 		props.type = step.type

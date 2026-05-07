@@ -1,5 +1,5 @@
 import { error, type RequestEvent } from "@sveltejs/kit"
-import { getPipeline, lintPipeline, listTasks } from "$lib/server/task-pipelines"
+import { getPipeline, lintPipeline } from "$lib/server/task-pipelines"
 import { loadSettings } from "$lib/server/settings"
 import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
@@ -53,7 +53,6 @@ export async function POST({ params, request, locals }: RequestEvent) {
 	const existing = getRun(runKey)
 	if (existing?.status === "running") error(409, "Already running")
 
-	const tasks = listTasks()
 	const encoder = new TextEncoder()
 	const historyId = crypto.randomUUID()
 	const runAsUserId = typeof locals?.userId === "string" && locals.userId ? locals.userId : DEFAULT_USER_ID
@@ -87,7 +86,7 @@ export async function POST({ params, request, locals }: RequestEvent) {
 				const logger = startRunLog(runKey, pipeline.name, historyId)
 				const write = (line: string) => controller.enqueue(encoder.encode(line))
 				try {
-					await pumpRun(runKey, pipeline, tasks, settings, entry, logger, write, {
+					await pumpRun(runKey, pipeline, settings, entry, logger, write, {
 						runMode,
 						historyId,
 						initialOutputs: inputs,

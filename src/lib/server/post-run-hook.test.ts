@@ -5,7 +5,7 @@ const startRunLogMock = vi.hoisted(() => vi.fn())
 const pumpRunMock = vi.hoisted(() => vi.fn())
 const createTaskRunMock = vi.hoisted(() => vi.fn())
 
-vi.mock('./task-pipelines', () => ({ getPipeline: getPipelineMock, listTasks: vi.fn(() => []) }))
+vi.mock('./task-pipelines', () => ({ getPipeline: getPipelineMock }))
 vi.mock('./run-log', () => ({ startRunLog: startRunLogMock }))
 vi.mock('./run-pump', () => ({ pumpRun: pumpRunMock }))
 vi.mock('./app-db', () => ({ getAppHandle: () => ({ createTaskRun: createTaskRunMock }) }))
@@ -55,7 +55,6 @@ describe('fireHook', () => {
 		expect(pumpRunMock).toHaveBeenCalledWith(
 			'hook:h:parent-run-id',
 			hookPipeline,
-			[],
 			settings,
 			expect.objectContaining({ abort: expect.any(AbortController) }),
 			expect.objectContaining({ runId: 'hook-run' }),
