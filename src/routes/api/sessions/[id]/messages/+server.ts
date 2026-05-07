@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types'
 import { db, stmts } from '$lib/server/user-db'
 import { normalizeContent, parseStoredContent, serializeContent } from '$lib/types/chat'
 import { queueChatEmbeddingIndex } from '$lib/server/chat/search'
+import { errorMessage, errorStatus } from '$lib/errors'
 
 export const GET: RequestHandler = async ({ params }) => {
   try {
@@ -17,8 +18,8 @@ export const GET: RequestHandler = async ({ params }) => {
       ...m,
       content: parseStoredContent(m.content),
     })))
-  } catch (err: any) {
-    console.error('Failed to load messages:', err.message)
+  } catch (err: unknown) {
+    console.error('Failed to load messages:', errorMessage(err))
     throw err
   }
 }
@@ -43,9 +44,9 @@ export const PUT: RequestHandler = async ({ params, request }) => {
     queueChatEmbeddingIndex()
 
     return json({ ok: true })
-  } catch (err: any) {
-    if (err.status) throw err
-    console.error("Failed to replace messages:", err.message)
+  } catch (err: unknown) {
+    if (errorStatus(err)) throw err
+    console.error("Failed to replace messages:", errorMessage(err))
     throw err
   }
 }
@@ -77,9 +78,9 @@ export const POST: RequestHandler = async ({ params, request }) => {
     queueChatEmbeddingIndex()
 
     return json({ id: result.lastInsertRowid as number, created_at: now })
-  } catch (err: any) {
-    if (err.status) throw err
-    console.error('Failed to append message:', err.message)
+  } catch (err: unknown) {
+    if (errorStatus(err)) throw err
+    console.error('Failed to append message:', errorMessage(err))
     throw err
   }
 }

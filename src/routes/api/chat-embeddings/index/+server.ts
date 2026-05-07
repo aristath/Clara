@@ -2,6 +2,7 @@ import { json, error } from "@sveltejs/kit"
 import type { RequestHandler } from "./$types"
 import { indexRecentMessages } from "$lib/server/chat/search"
 import { loadSettings } from "$lib/server/settings"
+import { errorMessage } from "$lib/errors"
 
 export const POST: RequestHandler = async ({ request }) => {
 	let limit = 500
@@ -14,8 +15,9 @@ export const POST: RequestHandler = async ({ request }) => {
 			before: Date.now() + 1000,
 		})
 		return json({ ok: true, ...result })
-	} catch (err: any) {
-		console.error("Failed to index chat embeddings:", err.message)
-		error(500, err.message ?? "Failed to index chat embeddings")
+	} catch (err: unknown) {
+		const message = errorMessage(err, "Failed to index chat embeddings")
+		console.error("Failed to index chat embeddings:", message)
+		error(500, message)
 	}
 }

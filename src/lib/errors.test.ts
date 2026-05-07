@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { errorCode, errorMessage, errorName, isAbortError } from "./errors"
+import { errorCode, errorMessage, errorName, errorStatus, isAbortError } from "./errors"
 
 describe("error helpers", () => {
 	it("extracts useful messages without accepting any-typed catches", () => {
@@ -18,5 +18,11 @@ describe("error helpers", () => {
 		expect(errorCode(Object.assign(new Error("missing"), { code: "ENOENT" }))).toBe("ENOENT")
 		expect(errorCode({ code: 404 })).toBe("")
 		expect(errorCode(null)).toBe("")
+	})
+
+	it("extracts SvelteKit-style HTTP status values", () => {
+		expect(errorStatus({ status: 404 })).toBe(404)
+		expect(errorStatus({ status: "404" })).toBeNull()
+		expect(errorStatus(null)).toBeNull()
 	})
 })

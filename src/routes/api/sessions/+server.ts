@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
 import { stmts } from '$lib/server/user-db'
 import { displayText, parseStoredContent } from '$lib/types/chat'
+import { errorMessage } from '$lib/errors'
 
 export const GET: RequestHandler = ({ url }) => {
   try {
@@ -20,8 +21,8 @@ export const GET: RequestHandler = ({ url }) => {
       ...session,
       latest_message: session.latest_message ? displayText(parseStoredContent(session.latest_message)) : null,
     })))
-  } catch (err: any) {
-    console.error('Failed to list sessions:', err.message)
+  } catch (err: unknown) {
+    console.error('Failed to list sessions:', errorMessage(err))
     throw err
   }
 }
@@ -40,8 +41,8 @@ export const POST: RequestHandler = async ({ request }) => {
 
     const session = stmts.getSession.get(id) as { id: string; name: string; created_at: number; updated_at: number; agent_id: string | null }
     return json(session, { status: 201 })
-  } catch (err: any) {
-    console.error('Failed to create session:', err.message)
+  } catch (err: unknown) {
+    console.error('Failed to create session:', errorMessage(err))
     throw err
   }
 }
