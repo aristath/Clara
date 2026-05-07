@@ -5,7 +5,7 @@ import {
 	type ExecutionTarget,
 	type TaskExecutionResolver,
 } from "./execution-engine"
-import type { Settings } from "../settings"
+import type { Settings } from "$lib/types/settings"
 import type { RunLogger } from "./logs"
 import {
 	getTaskByName,

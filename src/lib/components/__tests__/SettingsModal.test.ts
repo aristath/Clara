@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
 import SettingsModal from '../SettingsModal.svelte';
-import type { Settings } from '$lib/server/settings';
+import type { Settings } from '$lib/types/settings';
 
 describe('SettingsModal — postRunHook round-trip', () => {
 	let fetchMock: ReturnType<typeof vi.fn>;

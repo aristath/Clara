@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { TaskDefinition } from "$lib/types/task"
-import type { Settings } from "../settings"
+import type { Settings } from "$lib/types/settings"
 import { pumpRun } from "./runner"
 
 const executeTaskMock = vi.hoisted(() => vi.fn())

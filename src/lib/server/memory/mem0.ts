@@ -55,7 +55,7 @@ import type {
 	MemoryStoreInput,
 	MemoryStoreResult,
 } from "./store"
-import type { Settings } from "../settings"
+import type { Settings } from "$lib/types/settings"
 const MAX_GET_ALL = 10_000
 const MAX_PROJECTION_ROWS = 2_000
 const DEFAULT_MEM0_OPERATION_TIMEOUT_MS = 30_000

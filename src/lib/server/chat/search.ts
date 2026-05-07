@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import type { SessionStmts } from "../db"
 import { stmts } from "../db"
-import type { Settings } from "../settings"
+import type { Settings } from "$lib/types/settings"
 import { loadSettings } from "../settings"
 import { withAbortTimeout } from "../timeout"
 import { currentUserId, runWithUserContext } from "../user-context"

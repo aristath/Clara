@@ -1,6 +1,6 @@
 import { json, type RequestEvent } from "@sveltejs/kit"
 import { loadSettings, saveSettings } from "$lib/server/settings"
-import type { Settings } from "$lib/server/settings"
+import type { Settings } from "$lib/types/settings"
 import { validateSettings } from "$lib/server/validation"
 import { ensureSchedulerStarted } from "$lib/server/tasks/scheduler"
 

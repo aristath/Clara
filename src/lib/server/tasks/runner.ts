@@ -1,7 +1,7 @@
 import type { TaskDefinition } from "$lib/types/task"
 import { executeTask, taskToExecutionTarget } from "./executor"
 import type { ExecutionStep } from "./execution-engine"
-import type { Settings } from "../settings"
+import type { Settings } from "$lib/types/settings"
 import type { RunLogger } from "./logs"
 import { emitToRun, finishRun } from "./run-registry"
 import { appendRunEvent, finishRunRecord } from "../observability/run-history"

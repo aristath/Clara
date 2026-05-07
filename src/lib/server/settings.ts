@@ -4,59 +4,11 @@ import { dirname, join } from "node:path"
 import { deepMerge } from "./overlay.ts"
 import { SHARED_DIR, userDataDir, userSettingsPath } from "./user-context.ts"
 import { getAppHandle } from "./app-db"
+import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 
 const CORE_SETTINGS_PATH = join(process.cwd(), "settings.json")
 const SHARED_SETTINGS_PATH = join(SHARED_DIR, "settings.json")
 const DEVICE_SETTINGS_KEY = "device_settings"
-
-export interface MCPServerConfig {
-	name: string
-	command: string
-	args?: string[]
-	env?: Record<string, string>
-}
-
-export interface DeviceSettings {
-	llmBaseUrl: string
-	llmApiKey: string
-	defaultModel: string
-	mcpServers: MCPServerConfig[]
-	postRunHook?: { taskId: string }
-	memoryStore?: {
-		mem0?: {
-			userId?: string
-			collectionName?: string
-			vectorStoreProvider?: string
-			vectorStoreConfig?: Record<string, unknown>
-			vectorDbPath?: string
-			historyDbPath?: string
-			disableHistory?: boolean
-			infer?: boolean
-			embeddingModel?: string
-			embeddingBaseUrl?: string
-			embeddingApiKey?: string
-			embeddingDims?: number
-			llmModel?: string
-			llmBaseUrl?: string
-			llmApiKey?: string
-			duplicateThreshold?: number
-		}
-	}
-}
-
-export interface UserPreferences {
-	contextSize: number  // tokens; 0 = compaction disabled
-	workspace: string  // path resolved when expanding @/ in tool args; defaults to the user data dir
-	memoryContext?: {
-		enabled?: boolean
-		limit?: number
-		minScore?: number
-		maxChars?: number
-		timeoutMs?: number
-	}
-}
-
-export interface Settings extends DeviceSettings, UserPreferences {}
 
 function deviceDefaults(): DeviceSettings {
 	return {

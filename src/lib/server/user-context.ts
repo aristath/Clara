@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs"
 import { readdir, readFile, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import type { UserProfile } from "$lib/types/user"
 
 export const ASSISTANT_DIR = join(homedir(), ".assistant")
 export const SHARED_DIR = join(ASSISTANT_DIR, "shared")
@@ -10,11 +11,6 @@ export const USERS_DIR = join(ASSISTANT_DIR, "users")
 export const DEFAULT_USER_ID = sanitizeUserId(process.env.ASSISTANT_DEFAULT_USER || "user-1")
 
 const storage = new AsyncLocalStorage<string>()
-
-export interface UserProfile {
-	id: string
-	label: string
-}
 
 export function sanitizeUserId(value: string): string {
 	const cleaned = value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "")

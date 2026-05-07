@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { homedir } from 'node:os';
 import { expandPath, expandPaths, expandSettings, WORKSPACE_DIR } from './workspace';
-import type { Settings } from './settings';
+import type { Settings } from '$lib/types/settings';
 
 const WS = '/tmp/ws';
 const HOME = homedir();

@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
-import type { Settings } from "./settings"
+import type { Settings } from "$lib/types/settings"
 
 const mockState = vi.hoisted(() => ({
 	appSettings: new Map<string, unknown>(),

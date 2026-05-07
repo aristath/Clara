@@ -12,9 +12,9 @@
 	import VncPanel from "$lib/components/VncPanel.svelte"
 	import MagiPanel from "$lib/components/MagiPanel.svelte"
 	import AppSidebar from "$lib/components/AppSidebar.svelte"
-	import type { Settings } from "$lib/server/settings"
-	import type { AgentConfig } from "$lib/server/agents"
-	import type { UserProfile } from "$lib/server/user-context"
+	import type { AgentConfig } from "$lib/types/agents"
+	import type { Settings } from "$lib/types/settings"
+	import type { UserProfile } from "$lib/types/user"
 	import { ACTIVE_VIEW_KEY, normalizeAppView, type AppView } from "$lib/types/app-view"
 	import { sessionStore } from "$lib/store/session"
 

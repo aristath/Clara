@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { createSessionsDb } from "../db"
 import { formatPreviousChatResults, searchPreviousChats } from "./search"
 import { serializeContent, textContent } from "$lib/types/chat"
-import type { Settings } from "../settings"
+import type { Settings } from "$lib/types/settings"
 
 const settings: Settings = {
 	llmBaseUrl: "http://localhost:8080/v1",

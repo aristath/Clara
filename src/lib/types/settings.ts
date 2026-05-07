@@ -1,0 +1,50 @@
+export interface MCPServerConfig {
+	name: string
+	command: string
+	args?: string[]
+	env?: Record<string, string>
+}
+
+export interface DeviceSettings {
+	llmBaseUrl: string
+	llmApiKey: string
+	defaultModel: string
+	mcpServers: MCPServerConfig[]
+	postRunHook?: { taskId: string }
+	memoryStore?: {
+		mem0?: {
+			userId?: string
+			collectionName?: string
+			vectorStoreProvider?: string
+			vectorStoreConfig?: Record<string, unknown>
+			vectorDbPath?: string
+			historyDbPath?: string
+			disableHistory?: boolean
+			infer?: boolean
+			embeddingModel?: string
+			embeddingBaseUrl?: string
+			embeddingApiKey?: string
+			embeddingDims?: number
+			llmModel?: string
+			llmBaseUrl?: string
+			llmApiKey?: string
+			duplicateThreshold?: number
+		}
+	}
+}
+
+export interface UserPreferences {
+	// Tokens; 0 disables compaction.
+	contextSize: number
+	// Path resolved when expanding @/ in tool args; defaults to the user data dir.
+	workspace: string
+	memoryContext?: {
+		enabled?: boolean
+		limit?: number
+		minScore?: number
+		maxChars?: number
+		timeoutMs?: number
+	}
+}
+
+export interface Settings extends DeviceSettings, UserPreferences {}
