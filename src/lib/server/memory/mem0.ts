@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import type { ClientConfig } from "pg"
 import { buildMemoryProjection } from "./projection"
+import { withAbortTimeout, withTimeout } from "../timeout"
 import {
 	embeddingBaseUrl,
 	mem0Config,
@@ -41,7 +42,6 @@ import {
 	toRecord,
 	toSearchMatch,
 } from "./mem0/utils"
-import { withAbortTimeout, withTimeout } from "./mem0/timeouts"
 import type {
 	MemoryListOptions,
 	MemoryListResult,
@@ -58,6 +58,7 @@ import type {
 import type { Settings } from "../settings"
 const MAX_GET_ALL = 10_000
 const MAX_PROJECTION_ROWS = 2_000
+const DEFAULT_MEM0_OPERATION_TIMEOUT_MS = 30_000
 
 let mem0ProjectionCache: MemoryProjection | null = null
 
@@ -448,7 +449,7 @@ export class Mem0MemoryStore implements MemoryStore {
 		if (config.embeddingDims) body.dimensions = config.embeddingDims
 		const headers: Record<string, string> = { "Content-Type": "application/json" }
 		if (config.embeddingApiKey !== undefined) headers.Authorization = `Bearer ${config.embeddingApiKey}`
-		const response = await withAbortTimeout("Mem0 embedding request", timeoutMs, (signal) => fetch(`${embeddingBaseUrl(config)}/embeddings`, {
+		const response = await withAbortTimeout("Mem0 embedding request", timeoutMs, DEFAULT_MEM0_OPERATION_TIMEOUT_MS, (signal) => fetch(`${embeddingBaseUrl(config)}/embeddings`, {
 			method: "POST",
 			headers,
 			body: JSON.stringify(body),
@@ -492,7 +493,7 @@ export class Mem0MemoryStore implements MemoryStore {
 	): Promise<T> {
 		const memory = this.memoryFactory(mem0Config(this.normalized))
 		try {
-			return await withTimeout(label, timeoutMs, () => operation(memory))
+			return await withTimeout(label, timeoutMs, DEFAULT_MEM0_OPERATION_TIMEOUT_MS, () => operation(memory))
 		} finally {
 			await closeMem0Memory(memory)
 		}
