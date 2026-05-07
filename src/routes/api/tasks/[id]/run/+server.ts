@@ -4,7 +4,6 @@ import { loadSettings } from "$lib/server/settings"
 import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/tasks/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/tasks/run-registry"
 import { startRunLog } from "$lib/server/tasks/logs"
-import { createRunRecord } from "$lib/server/observability/run-history"
 import { normalizeRunMode } from "$lib/run-mode"
 import { pumpRun } from "$lib/server/tasks/runner"
 import { getAppHandle } from "$lib/server/app-db"
@@ -54,19 +53,18 @@ export async function POST({ params, request, locals }: RequestEvent) {
 	if (existing?.status === "running") error(409, "Already running")
 
 	const encoder = new TextEncoder()
-	const historyId = crypto.randomUUID()
+	const taskRunId = crypto.randomUUID()
 	const runAsUserId = typeof locals?.userId === "string" && locals.userId ? locals.userId : DEFAULT_USER_ID
 	let releaseTaskRun: (() => void) | null = null
 	try {
-		releaseTaskRun = acquireTaskRun(id, { source: "manual", runId: historyId, title: task.name })
+		releaseTaskRun = acquireTaskRun(id, { source: "manual", runId: taskRunId, title: task.name })
 	} catch (err) {
 		if (err instanceof TaskAlreadyRunningError) error(409, taskAlreadyRunningMessage(err.active))
 		throw err
 	}
 	try {
-		createRunRecord({ id: historyId, kind: "task", title: task.name, refId: id })
 		getAppHandle().createTaskRun({
-			id: historyId,
+			id: taskRunId,
 			taskId: id,
 			mode: "manual",
 			triggeringUserId: runAsUserId,
@@ -83,14 +81,13 @@ export async function POST({ params, request, locals }: RequestEvent) {
 		const stream = new ReadableStream({
 			async start(controller) {
 				const entry = startRun(runKey)
-				const logger = startRunLog(runKey, task.name, historyId)
+				const logger = startRunLog(runKey, task.name, taskRunId)
 				const write = (line: string) => controller.enqueue(encoder.encode(line))
 				try {
 					await pumpRun(runKey, task, settings, entry, logger, write, {
 						runMode,
-						historyId,
 						initialOutputs: inputs,
-						durableTaskRunId: historyId,
+						durableTaskRunId: taskRunId,
 						onFinished: wakeScheduler,
 					})
 				} finally {
@@ -100,7 +97,7 @@ export async function POST({ params, request, locals }: RequestEvent) {
 			},
 		})
 
-		return new Response(stream, { headers: { ...SSE_HEADERS, "X-Task-Run-Id": historyId } })
+		return new Response(stream, { headers: { ...SSE_HEADERS, "X-Task-Run-Id": taskRunId } })
 	} catch (err) {
 		releaseTaskRun()
 		throw err
