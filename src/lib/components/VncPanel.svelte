@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { onMount } from "svelte"
+
 	let vncUrl = $state("")
 	let error = $state("")
 
-	$effect(() => {
+	onMount(() => {
 		if (typeof location === "undefined") return
 		void loadVncConfig()
 	})

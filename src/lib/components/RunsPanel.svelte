@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from "svelte"
+
 	interface RunRecord {
 		id: string
 		kind: "chat" | "task"
@@ -25,7 +27,7 @@
 	let error = $state("")
 	let actionError = $state("")
 
-	$effect(() => {
+	onMount(() => {
 		void refresh()
 		const timer = setInterval(() => void refresh(false), 5000)
 		return () => clearInterval(timer)

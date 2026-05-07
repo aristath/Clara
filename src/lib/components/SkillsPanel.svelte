@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from "svelte"
+
 	interface SkillRecord {
 		id: string
 		name: string
@@ -29,7 +31,7 @@
 		draftDisabled !== Boolean(selected.disabled)
 	) : false)
 
-	$effect(() => {
+	onMount(() => {
 		void loadSkills()
 	})
 
