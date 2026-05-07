@@ -60,6 +60,8 @@ Key behavior:
 
 `src/lib/server/observability/chat-run-history.ts` records chat runs in the active user's `.sessions.sqlite`. Task run records come from the device-wide app database. `GET /api/runs` merges those two sources into one UI view.
 
+Task run events are also the resume source after a reboot. A resumed run records `run_start` with `resumed: true` and `resumeStepCount` set to the number of completed step outputs being reused.
+
 ## Debugging Failed Runs
 
 1. Find the run id from the UI, scheduler snapshot, or API response header.

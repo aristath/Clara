@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { TaskDefinition } from "$lib/types/task"
 import type { Settings } from "$lib/types/settings"
 import { pumpRun } from "./runner"
@@ -10,6 +10,8 @@ const appMock = vi.hoisted(() => ({
 	updateTaskRun: vi.fn(),
 	appendTaskRunEvent: vi.fn(),
 	upsertTaskRunStep: vi.fn(),
+	listTaskRunSteps: vi.fn(),
+	listTaskRunEvents: vi.fn(),
 }))
 
 vi.mock("./executor", () => ({
@@ -54,7 +56,7 @@ function logger() {
 	}
 }
 
-afterEach(() => {
+beforeEach(() => {
 	executeTaskMock.mockReset()
 	taskToExecutionTargetMock.mockReset()
 	taskToExecutionTargetMock.mockReturnValue({ id: task.id, name: task.name, steps: [] })
@@ -62,6 +64,10 @@ afterEach(() => {
 	appMock.updateTaskRun.mockReset()
 	appMock.appendTaskRunEvent.mockReset()
 	appMock.upsertTaskRunStep.mockReset()
+	appMock.listTaskRunSteps.mockReset()
+	appMock.listTaskRunSteps.mockReturnValue([])
+	appMock.listTaskRunEvents.mockReset()
+	appMock.listTaskRunEvents.mockReturnValue([])
 })
 
 describe("pumpRun durable task run persistence", () => {
@@ -212,6 +218,77 @@ describe("pumpRun durable task run persistence", () => {
 			id: "read",
 			loopPath: "articles[0]",
 		}), "articles[0]/read")
+	})
+
+	it("passes completed durable step outputs back into resumed execution", async () => {
+		appMock.getTaskRun.mockReturnValue({ id: "run-resume", startedAt: 1000 })
+		appMock.listTaskRunSteps.mockReturnValue([
+			{ stepId: "fetch", status: "succeeded" },
+			{ stepId: "read", status: "interrupted" },
+		])
+		appMock.listTaskRunEvents.mockReturnValue([
+			{ eventType: "node:complete", stepId: "fetch", payload: { output: "cached article list" } },
+			{ eventType: "node:complete", stepId: "read", payload: { output: "unfinished read" } },
+		])
+		executeTaskMock.mockImplementation(async function* () {
+			yield { type: "node:start", id: "read", label: "Read" }
+			yield { type: "node:complete", id: "read", label: "Read", output: "new read" }
+		})
+
+		await pumpRun(
+			"task:daily-research",
+			task,
+			settings,
+			{ abort: new AbortController() },
+			logger(),
+			vi.fn(),
+			{ durableTaskRunId: "run-resume" },
+		)
+
+		expect(executeTaskMock).toHaveBeenCalledWith(
+			task,
+			settings,
+			expect.any(AbortSignal),
+			expect.any(Object),
+			undefined,
+			"balanced",
+			{ completedOutputs: new Map([["fetch", "cached article list"]]) },
+		)
+		expect(appMock.updateTaskRun).toHaveBeenCalledWith("run-resume", expect.objectContaining({
+			status: "running",
+			startedAt: 1000,
+			completedAt: null,
+		}))
+		expect(appMock.appendTaskRunEvent).toHaveBeenCalledWith("run-resume", "run_start", expect.objectContaining({
+			resumed: true,
+			resumeStepCount: 1,
+		}), null)
+	})
+
+	it("fails safely instead of rerunning a completed step when its durable output is missing", async () => {
+		appMock.getTaskRun.mockReturnValue({ id: "run-resume", startedAt: 1000 })
+		appMock.listTaskRunSteps.mockReturnValue([{ stepId: "fetch", status: "succeeded" }])
+		appMock.listTaskRunEvents.mockReturnValue([])
+
+		const write = vi.fn()
+		const status = await pumpRun(
+			"task:daily-research",
+			task,
+			settings,
+			{ abort: new AbortController() },
+			logger(),
+			write,
+			{ durableTaskRunId: "run-resume" },
+		)
+
+		expect(status).toBe("error")
+		expect(executeTaskMock).not.toHaveBeenCalled()
+		expect(write.mock.calls[0]?.[0]).toContain("completed step")
+		expect(write.mock.calls[0]?.[0]).toContain("has no durable output event")
+		expect(appMock.updateTaskRun).toHaveBeenCalledWith("run-resume", expect.objectContaining({
+			status: "failed",
+			error: 'Cannot resume task run run-resume: completed step "fetch" has no durable output event',
+		}))
 	})
 
 	it("records LLM idle waits and step failures in durable step state", async () => {

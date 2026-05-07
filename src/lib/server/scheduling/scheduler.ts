@@ -183,15 +183,36 @@ async function runScheduledTask(item: WorkItem) {
 				return
 			}
 
-			const logger = startRunLog(runKey, task.name, item.id)
+			let logger: ReturnType<typeof startRunLog> | null = null
 			let status: "done" | "error" | "cancelled" = "done"
 			let error: string | null = null
 			try {
 				const taskHash = taskContentHash(task)
 				const existingTaskRun = getAppHandle().getTaskRun(item.id)
+				const hasExecutionHistory = Boolean(existingTaskRun?.startedAt)
+					|| (existingTaskRun ? getAppHandle().listTaskRunSteps(existingTaskRun.id).length > 0 : false)
+				if (
+					existingTaskRun
+					&& hasExecutionHistory
+					&& existingTaskRun.taskHash !== taskHash
+				) {
+					error = existingTaskRun.taskHash
+						? "Task definition changed since this run started; cannot resume automatically"
+						: "Task definition hash was not recorded before this run started; cannot resume automatically"
+					status = "error"
+					getAppHandle().updateTaskRun(item.id, {
+						status: "failed",
+						currentStepId: null,
+						completedAt: Date.now(),
+						error,
+					})
+					console.error(`Scheduled task ${task.name} cannot resume: ${error}`)
+					return
+				}
+
 				const taskRun = existingTaskRun
 					? getAppHandle().updateTaskRun(item.id, {
-						taskHash,
+						...(hasExecutionHistory ? {} : { taskHash }),
 						title: item.title ?? task.name,
 						error: null,
 					}) ?? existingTaskRun
@@ -206,6 +227,7 @@ async function runScheduledTask(item: WorkItem) {
 						inputs: item.inputs,
 						workItemId: item.id,
 					})
+				logger = startRunLog(runKey, task.name, item.id)
 				const runStatus = await pumpRun(
 					runKey,
 					task,
@@ -237,8 +259,9 @@ async function runScheduledTask(item: WorkItem) {
 				getAppHandle().finishWorkItem(item.id, status, error)
 				markScheduleFinished(getAppHandle(), item.scheduleId, status, error)
 				const hookId = settings.postRunHook?.taskId
-				if (hookId && hookId !== task.id && !isManualTaskScheduleId(item.scheduleId)) {
-					setImmediate(() => fireHook(hookId, logger.runId, settings))
+				const runLogId = logger?.runId
+				if (runLogId && hookId && hookId !== task.id && !isManualTaskScheduleId(item.scheduleId)) {
+					setImmediate(() => fireHook(hookId, runLogId, settings))
 				}
 			}
 		} catch (err: unknown) {

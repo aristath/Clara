@@ -39,11 +39,11 @@ Chat runs write assistant text into the active user's `.sessions.sqlite` while s
 
 Core definitions win when ids collide and cannot be edited or deleted through the UI. User task definitions are validated before save.
 
-`src/lib/server/tasks/executor.ts` maps task definitions onto the execution engine. `src/lib/server/tasks/execution-engine.ts` applies template substitution, enforces step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs. Shared execution event and target shapes live in `src/lib/types/task-execution.ts`; the server-only resolver contract lives in `src/lib/server/tasks/execution-types.ts`; LLM transcript formatting lives in `src/lib/server/tasks/llm-tokens.ts`; parallel loop fan-out lives in `src/lib/server/tasks/loop-runner.ts`. LLM streaming and tool dispatch for task steps live in `src/lib/server/tasks/llm-loop.ts`.
+`src/lib/server/tasks/executor.ts` maps task definitions onto the execution engine. `src/lib/server/tasks/execution-engine.ts` applies template substitution, enforces step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs. On resumed durable runs, the execution engine receives completed step outputs from `src/lib/server/tasks/runner.ts` and skips only those exact step instances. Shared execution event and target shapes live in `src/lib/types/task-execution.ts`; the server-only resolver contract lives in `src/lib/server/tasks/execution-types.ts`; LLM transcript formatting lives in `src/lib/server/tasks/llm-tokens.ts`; parallel loop fan-out lives in `src/lib/server/tasks/loop-runner.ts`. LLM streaming and tool dispatch for task steps live in `src/lib/server/tasks/llm-loop.ts`.
 
 ## Scheduling
 
-`src/lib/server/scheduling/scheduler.ts` is device-wide. It evaluates cron and stale-after policies and pumps `work_queue` one task at a time. `src/lib/server/scheduling/scheduler-sync.ts` turns enabled task definitions into `scheduled_tasks` rows and cron registrations. Schedule completion, failure backoff, and interrupted-run recovery live in `src/lib/server/scheduling/scheduler-state.ts`. `src/lib/server/scheduling/run-guard.ts` prevents a task from starting while another instance of the same task id is already active, including manual-vs-scheduled overlap. This is deliberate: all users share the same local LLM/GPU runtime.
+`src/lib/server/scheduling/scheduler.ts` is device-wide. It evaluates cron and stale-after policies and pumps `work_queue` one task at a time. `src/lib/server/scheduling/scheduler-sync.ts` turns enabled task definitions into `scheduled_tasks` rows and cron registrations. Schedule completion, failure backoff, and interrupted-run recovery live in `src/lib/server/scheduling/scheduler-state.ts`. Recovery requeues interrupted work and resumes only when the current task content hash matches the durable run hash. `src/lib/server/scheduling/run-guard.ts` prevents a task from starting while another instance of the same task id is already active, including manual-vs-scheduled overlap. This is deliberate: all users share the same local LLM/GPU runtime.
 
 The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy check includes active chat LLM work, active task LLM work, and chat messages written in the last 10 minutes across all local user profiles. `runWhen: "idle"` only queues loose stale-after work when that check is clear. Cron/immediate work may start while the agent is busy; LLM-backed steps wait before using the model, while shell steps do not occupy the agent.
 
@@ -54,6 +54,9 @@ The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy c
   scheduled_tasks
   scheduled_task_state
   work_queue
+  task_runs
+  task_run_steps
+  task_run_events
   url_cache
 
 ~/.assistant/tasks/

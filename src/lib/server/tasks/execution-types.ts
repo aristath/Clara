@@ -16,3 +16,7 @@ export interface TaskExecutionResolver {
 		dedupeKey: string | null
 	}>
 }
+
+export interface TaskExecutionResumeState {
+	completedOutputs: Map<string, string>
+}

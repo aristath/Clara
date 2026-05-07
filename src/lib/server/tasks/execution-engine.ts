@@ -21,6 +21,7 @@ import type {
 	ExecutionEvent,
 	ExecutionStep,
 	ExecutionTarget,
+	TaskExecutionResumeState,
 	TaskExecutionResolver,
 } from "./execution-types"
 import type OpenAI from "openai"
@@ -30,6 +31,7 @@ export type {
 	ExecutionEvent,
 	ExecutionStep,
 	ExecutionTarget,
+	TaskExecutionResumeState,
 	TaskExecutionResolver,
 } from "./execution-types"
 
@@ -40,6 +42,10 @@ function agentWorkId(step: ExecutionStep, loopPath: string): string {
 function scopeEvent<T extends ExecutionEvent>(event: T, loopPath: string): T {
 	if (event.type === "done") return event
 	return loopPath ? { ...event, loopPath } : event
+}
+
+function stepInstanceKey(stepId: string, loopPath: string): string {
+	return loopPath ? `${loopPath}/${stepId}` : stepId
 }
 
 function isStepError(event: ExecutionEvent): boolean {
@@ -59,6 +65,7 @@ async function* executeSteps(
 	workspace: string = WORKSPACE_DIR,
 	runMode: RunMode = "balanced",
 	resolver?: TaskExecutionResolver,
+	resume?: TaskExecutionResumeState,
 	agentWorkOwned = false,
 ): AsyncGenerator<ExecutionEvent, string> {
 	let lastOutput = ""
@@ -114,11 +121,20 @@ async function* executeSteps(
 
 	for (const step of steps) {
 		if (signal?.aborted) return lastOutput
+		const resumeKey = stepInstanceKey(step.id, loopPath)
+		const resumedOutput = resume?.completedOutputs.get(resumeKey)
+		if (resumedOutput !== undefined && step.type !== "condition") {
+			outputs.set(step.id, resumedOutput)
+			lastOutput = resumedOutput
+			continue
+		}
 
 		const stepLog = logger?.log.bind(logger)
 
-		yield scopeEvent({ type: "node:start", id: step.id, label: step.label }, loopPath)
-		stepLog?.({ eventType: "step_start", stepId: step.id, stepLabel: step.label, loopPath })
+		if (resumedOutput === undefined) {
+			yield scopeEvent({ type: "node:start", id: step.id, label: step.label }, loopPath)
+			stepLog?.({ eventType: "step_start", stepId: step.id, stepLabel: step.label, loopPath })
+		}
 
 		const stepLogFn: StepLogFn = (eventType, toolName, content) =>
 			stepLog?.({ eventType, stepId: step.id, stepLabel: step.label, loopPath, toolName, content })
@@ -175,22 +191,29 @@ async function* executeSteps(
 				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
 
 			} else if (step.type === "condition") {
-				const q = substitute(step.config.question, outputs, itemStack)
-				const prompt = lastOutput
-					? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
-					: `Answer with a single word, yes or no: ${q}`
-				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, taskEnqueuer }, logFn: stepLogFn, workspace, runMode }))
-				let r = await stepControl.wait(gen.next())
-				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
-				const branch = parseYesNoAnswer(r.value)
-				const answer = branch === "true" ? "yes" : "no"
-				outputs.set(step.id, answer)
-				lastOutput = answer
-				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: answer })
-				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output: answer }, loopPath)
+				let answer = resumedOutput
+				if (answer === undefined) {
+					const q = substitute(step.config.question, outputs, itemStack)
+					const prompt = lastOutput
+						? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
+						: `Answer with a single word, yes or no: ${q}`
+					const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, taskEnqueuer }, logFn: stepLogFn, workspace, runMode }))
+					let r = await stepControl.wait(gen.next())
+					while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
+					const branch = parseYesNoAnswer(r.value)
+					answer = branch === "true" ? "yes" : "no"
+					outputs.set(step.id, answer)
+					lastOutput = answer
+					stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: answer })
+					yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output: answer }, loopPath)
+				} else {
+					outputs.set(step.id, answer)
+					lastOutput = answer
+				}
+				const branch = parseYesNoAnswer(answer)
 
 				const branchSteps = branch === "true" ? step.yes : step.no
-				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, stepSignal, loopPath, logger, workspace, runMode, resolver, agentWorkOwned)
+				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, stepSignal, loopPath, logger, workspace, runMode, resolver, resume, agentWorkOwned)
 				let br = await stepControl.wait(branchGen.next())
 				let branchErrored = false
 				while (!br.done) {
@@ -259,7 +282,7 @@ async function* executeSteps(
 					if (stepSignal?.aborted) break
 					const iterPath = loopPath ? `${loopPath}/${step.id}[${iter}]` : `${step.id}[${iter}]`
 					const bodyOutputs = new Map(iterOutputs)
-					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, agentWorkOwned)
+					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, resume, agentWorkOwned)
 					let r = await stepControl.wait(gen.next())
 					let bodyErrored = false
 					while (!r.done) {
@@ -322,7 +345,7 @@ async function* executeSteps(
 						const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 						const iterOutputs = new Map(outputs)
 						const innerStack = [items[idx], ...itemStack]
-						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, agentWorkOwned)
+						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, resume, agentWorkOwned)
 						let r = await stepControl.wait(gen.next())
 						while (!r.done) {
 							if (isStepError(r.value)) childErrored = true
@@ -340,7 +363,7 @@ async function* executeSteps(
 						(loopItem, idx) => {
 							const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 							const innerStack = [loopItem, ...itemStack]
-							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, agentWorkOwned)
+							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, resume, agentWorkOwned)
 						},
 						stepSignal,
 						(idx) => {
@@ -402,6 +425,7 @@ export async function* executeExecutionTarget(
 	initialOutputs?: Record<string, string>,
 	runMode: RunMode = "balanced",
 	resolver?: TaskExecutionResolver,
+	resume?: TaskExecutionResumeState,
 ): AsyncGenerator<ExecutionEvent> {
 	const resolved = expandSettings(settings)
 	const client = createLLMClient(resolved.llmBaseUrl, resolved.llmApiKey)
@@ -410,7 +434,7 @@ export async function* executeExecutionTarget(
 	const workspace = resolved.workspace || WORKSPACE_DIR
 
 	const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
-	const gen = executeSteps(target.steps, outputs, [], client, model, mcpHandles, signal, "", logger, workspace, runMode, resolver)
+	const gen = executeSteps(target.steps, outputs, [], client, model, mcpHandles, signal, "", logger, workspace, runMode, resolver, resume)
 	let r = await gen.next()
 	while (!r.done) { yield r.value; r = await gen.next() }
 	yield { type: "done" }
