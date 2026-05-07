@@ -16,6 +16,7 @@ import { taskContentHash } from "$lib/server/tasks/hash"
 import { getAppHandle } from "$lib/server/core/app-db"
 import { DEFAULT_USER_ID, runWithUserContext } from "$lib/server/core/users"
 import {
+	abortActiveTaskRun,
 	acquireTaskRun,
 	TaskAlreadyRunningError,
 	taskAlreadyRunningMessage,
@@ -65,9 +66,10 @@ export async function POST({ params, request, locals }: RequestEvent) {
 
 	const encoder = new TextEncoder()
 	const taskRunId = crypto.randomUUID()
+	const abort = new AbortController()
 	let releaseTaskRun: (() => void) | null = null
 	try {
-		releaseTaskRun = acquireTaskRun(id, { source: "manual", runId: taskRunId, title: task.name })
+		releaseTaskRun = acquireTaskRun(id, { source: "manual", runId: taskRunId, title: task.name, abort })
 	} catch (err) {
 		if (err instanceof TaskAlreadyRunningError) error(409, taskAlreadyRunningMessage(err.active))
 		throw err
@@ -91,7 +93,7 @@ export async function POST({ params, request, locals }: RequestEvent) {
 	try {
 		const stream = new ReadableStream({
 			async start(controller) {
-				const entry = startLiveRunStream(runKey)
+				const entry = startLiveRunStream(runKey, abort)
 				const logger = startRunLog(runKey, task.name, taskRunId)
 				const write = (line: string) => controller.enqueue(encoder.encode(line))
 				try {
@@ -120,10 +122,14 @@ export async function POST({ params, request, locals }: RequestEvent) {
 export function DELETE({ params }: RequestEvent) {
 	const runKey = taskRunKey(params.id!)
 	const entry = getLiveRunStream(runKey)
-	if (!entry || entry.status !== "running") return new Response(null, { status: 404 })
-	abortLiveRunStream(runKey)
-	emitToLiveRunStream(runKey, { type: "done" })
-	finishLiveRunStream(runKey, "cancelled")
+	const abortedActive = abortActiveTaskRun(params.id!)
+	const abortedLive = Boolean(entry && entry.status === "running")
+	if (!abortedActive && !abortedLive) return new Response(null, { status: 404 })
+	if (abortedLive) {
+		abortLiveRunStream(runKey)
+		emitToLiveRunStream(runKey, { type: "done" })
+		finishLiveRunStream(runKey, "cancelled")
+	}
 	return new Response(null, { status: 204 })
 }
 

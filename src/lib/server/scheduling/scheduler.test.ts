@@ -230,4 +230,42 @@ describe('task scheduler', () => {
 			expect.any(Number),
 		)
 	})
+
+	it('marks queued work as cancelled without failure backoff when the pump is aborted', async () => {
+		const item = workItem({ id: 'work-cancelled', scheduleId: 'task:daily-research:stale' })
+		getTaskMock.mockReturnValue({
+			...task,
+			schedulePolicy: { staleAfterSeconds: 3600, runWhen: 'idle' },
+		})
+		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
+		appHandle.markWorkItemRunning.mockReturnValue(item)
+		appHandle.createTaskRun.mockReturnValue({ id: 'work-cancelled' })
+		appHandle.getTaskRun.mockReturnValue({ id: 'work-cancelled', error: 'Scheduled run cancelled' })
+		appHandle.getScheduledTaskState.mockReturnValue({ consecutiveFailures: 2 })
+		appHandle.getScheduledTask.mockReturnValue({
+			id: 'task:daily-research:stale',
+			taskId: 'daily-research',
+			runAsUserId: 'ari',
+			trigger: { type: 'stale_after', seconds: 3600 },
+			policy: { runWhen: 'idle' },
+			enabled: true,
+		})
+		pumpRunMock.mockResolvedValue('cancelled')
+		const { ensureSchedulerStarted } = await loadScheduler()
+
+		await ensureSchedulerStarted()
+		await settleScheduler()
+
+		expect(appHandle.finishWorkItem).toHaveBeenCalledWith('work-cancelled', 'cancelled', 'Scheduled run cancelled')
+		expect(appHandle.updateScheduledTaskState).toHaveBeenCalledWith(
+			'task:daily-research:stale',
+			expect.objectContaining({
+				status: 'idle',
+				consecutiveFailures: 2,
+				lastError: 'Scheduled run cancelled',
+				nextEligibleAt: expect.any(Number),
+			}),
+			expect.any(Number),
+		)
+	})
 })

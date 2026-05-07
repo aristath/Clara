@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+	abortActiveTaskRun,
 	acquireTaskRun,
 	getActiveTaskRun,
 	listActiveTaskRuns,
@@ -28,6 +29,22 @@ describe('task-run-guard', () => {
 
 		release()
 		expect(getActiveTaskRun('daily-research')).toBeNull()
+	})
+
+	it('aborts the active run controller without exposing it publicly', () => {
+		const abort = new AbortController()
+		const release = acquireTaskRun('daily-research', {
+			source: 'scheduled',
+			runId: 'run-1',
+			abort,
+		})
+
+		expect(getActiveTaskRun('daily-research')).not.toHaveProperty('abort')
+		expect(abortActiveTaskRun('daily-research')).toBe(true)
+		expect(abort.signal.aborted).toBe(true)
+		expect(abortActiveTaskRun('daily-research')).toBe(false)
+
+		release()
 	})
 
 	it('allows different tasks to run at the same time', () => {

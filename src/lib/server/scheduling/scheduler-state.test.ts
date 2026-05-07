@@ -101,6 +101,24 @@ describe("scheduler state transitions", () => {
 		}, 10_000)
 	})
 
+	it("records cancelled stale schedules without incrementing failures and defers the next stale check", () => {
+		const app = appMock({
+			getScheduledTask: vi.fn(() => staleSchedule(3600)),
+			getScheduledTaskState: vi.fn(() => scheduleState(2)),
+			getActiveWorkItemForSchedule: vi.fn(() => null),
+		})
+
+		markScheduleFinished(app, "task:research:stale", "cancelled", "cancelled", 10_000)
+
+		expect(app.updateScheduledTaskState).toHaveBeenCalledWith("task:research:stale", {
+			status: "idle",
+			lastFinishedAt: 10_000,
+			consecutiveFailures: 2,
+			lastError: "cancelled",
+			nextEligibleAt: 3_610_000,
+		}, 10_000)
+	})
+
 	it("marks interrupted work items failed during startup recovery", () => {
 		const app = appMock({
 			getScheduledTask: vi.fn(() => null),

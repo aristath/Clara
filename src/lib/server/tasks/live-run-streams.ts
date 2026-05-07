@@ -27,12 +27,12 @@ function eventKey(event: RunEventShape): string | null {
 	return typeof event.loopPath === 'string' && event.loopPath ? `${event.loopPath}/${event.id}` : event.id
 }
 
-export function startLiveRunStream(id: string): LiveRunStream {
+export function startLiveRunStream(id: string, abort: AbortController = new AbortController()): LiveRunStream {
 	const stream: LiveRunStream = {
 		status: 'running',
 		events: [],
 		listeners: new Set(),
-		abort: new AbortController(),
+		abort,
 		dropped: 0,
 		tokenBuffers: new Map(),
 	}
