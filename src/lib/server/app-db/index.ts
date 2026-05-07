@@ -3,579 +3,67 @@ import type { Database as DatabaseType } from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
-import { ASSISTANT_DIR } from './user-context.ts'
+import { ASSISTANT_DIR } from '../user-context.ts'
+import {
+	decodeJson,
+	encodeJson,
+	mapScheduledTask,
+	mapScheduledTaskState,
+	mapTaskRun,
+	mapTaskRunEvent,
+	mapTaskRunStep,
+	mapWorkItem,
+} from './mappers'
+import { initializeAppSchema } from './schema'
+import type {
+	ScheduledTask,
+	ScheduledTaskInput,
+	ScheduledTaskRow,
+	ScheduledTaskState,
+	ScheduledTaskStatePatch,
+	ScheduledTaskStateRow,
+	TaskRun,
+	TaskRunEvent,
+	TaskRunEventRow,
+	TaskRunInput,
+	TaskRunPatch,
+	TaskRunRow,
+	TaskRunStep,
+	TaskRunStepInput,
+	TaskRunStepRow,
+	WorkItem,
+	WorkItemCompletion,
+	WorkItemInput,
+	WorkItemRow,
+	WorkQueueStatus,
+} from './types'
+
+export type {
+	ScheduledTask,
+	ScheduledTaskInput,
+	ScheduledTaskState,
+	ScheduledTaskStatePatch,
+	ScheduledTaskStatus,
+	TaskRun,
+	TaskRunEvent,
+	TaskRunInput,
+	TaskRunMode,
+	TaskRunPatch,
+	TaskRunStatus,
+	TaskRunStep,
+	TaskRunStepInput,
+	TaskRunStepResumePolicy,
+	TaskRunStepStatus,
+	WorkItem,
+	WorkItemCompletion,
+	WorkItemInput,
+	WorkQueueStatus,
+} from './types'
 
 export const APP_DB_PATH = join(ASSISTANT_DIR, 'app.sqlite')
 
-export type ScheduledTaskStatus = 'idle' | 'queued' | 'running' | 'backoff' | 'disabled'
-export type WorkQueueStatus = 'queued' | 'claimed' | 'running' | 'done' | 'error' | 'cancelled'
-export type TaskRunMode = 'manual' | 'scheduled' | 'queued' | 'sub-task'
-export type TaskRunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted'
-export type TaskRunStepStatus = 'pending' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'interrupted'
-export type TaskRunStepResumePolicy = 'auto' | 'idempotent' | 'non_resumable'
-
-export interface ScheduledTaskInput {
-	id: string
-	taskId: string
-	runAsUserId: string
-	trigger: unknown
-	policy: unknown
-	enabled?: boolean
-}
-
-export interface ScheduledTask {
-	id: string
-	taskId: string
-	runAsUserId: string
-	trigger: unknown
-	policy: unknown
-	enabled: boolean
-	createdAt: number
-	updatedAt: number
-}
-
-export interface ScheduledTaskState {
-	scheduleId: string
-	status: ScheduledTaskStatus
-	lastStartedAt: number | null
-	lastFinishedAt: number | null
-	lastSuccessAt: number | null
-	nextEligibleAt: number | null
-	consecutiveFailures: number
-	lastError: string | null
-	updatedAt: number
-}
-
-export interface ScheduledTaskStatePatch {
-	status?: ScheduledTaskStatus
-	lastStartedAt?: number | null
-	lastFinishedAt?: number | null
-	lastSuccessAt?: number | null
-	nextEligibleAt?: number | null
-	consecutiveFailures?: number
-	lastError?: string | null
-}
-
-export interface WorkItemInput {
-	id?: string
-	scheduleId: string
-	taskId: string
-	runAsUserId: string
-	title?: string | null
-	inputs?: Record<string, string>
-	dedupeKey?: string | null
-	priority?: number
-	eligibleAt?: number
-}
-
-export interface WorkItemCompletion {
-	id: string
-	scheduleId: string
-}
-
-export interface WorkItem {
-	id: string
-	scheduleId: string
-	taskId: string
-	runAsUserId: string
-	title: string | null
-	inputs: Record<string, string>
-	dedupeKey: string | null
-	priority: number
-	status: WorkQueueStatus
-	eligibleAt: number
-	claimedAt: number | null
-	startedAt: number | null
-	finishedAt: number | null
-	error: string | null
-	createdAt: number
-	updatedAt: number
-}
-
-export interface TaskRunInput {
-	id?: string
-	taskId: string
-	taskHash?: string | null
-	mode: TaskRunMode
-	triggeringUserId?: string | null
-	runAsUserId: string
-	title?: string | null
-	status?: TaskRunStatus
-	inputs?: Record<string, string>
-	workItemId?: string | null
-}
-
-export interface TaskRunPatch {
-	status?: TaskRunStatus
-	title?: string | null
-	taskHash?: string | null
-	currentStepId?: string | null
-	startedAt?: number | null
-	completedAt?: number | null
-	outputArtifacts?: unknown[]
-	error?: string | null
-}
-
-export interface TaskRun {
-	id: string
-	taskId: string
-	taskHash: string | null
-	mode: TaskRunMode
-	triggeringUserId: string | null
-	runAsUserId: string
-	title: string | null
-	status: TaskRunStatus
-	currentStepId: string | null
-	inputs: Record<string, string>
-	outputArtifacts: unknown[]
-	error: string | null
-	workItemId: string | null
-	createdAt: number
-	startedAt: number | null
-	completedAt: number | null
-	updatedAt: number
-}
-
-export interface TaskRunStepInput {
-	runId: string
-	stepId: string
-	stepType: string
-	status?: TaskRunStepStatus
-	inputArtifacts?: unknown[]
-	outputArtifacts?: unknown[]
-	timeoutSeconds?: number | null
-	retryCount?: number
-	requiresLlm?: boolean
-	waitedForIdle?: boolean
-	resumePolicy?: TaskRunStepResumePolicy
-	idempotencyKey?: string | null
-	error?: string | null
-	startedAt?: number | null
-	completedAt?: number | null
-}
-
-export interface TaskRunStep {
-	runId: string
-	stepId: string
-	stepType: string
-	status: TaskRunStepStatus
-	inputArtifacts: unknown[]
-	outputArtifacts: unknown[]
-	timeoutSeconds: number | null
-	retryCount: number
-	requiresLlm: boolean
-	waitedForIdle: boolean
-	resumePolicy: TaskRunStepResumePolicy
-	idempotencyKey: string | null
-	error: string | null
-	startedAt: number | null
-	completedAt: number | null
-	updatedAt: number
-}
-
-export interface TaskRunEvent {
-	id: number
-	runId: string
-	stepId: string | null
-	eventType: string
-	payload: unknown
-	createdAt: number
-}
-
-interface ScheduledTaskRow {
-	id: string
-	task_id: string
-	run_as_user_id: string
-	trigger_json: string
-	policy_json: string
-	enabled: number
-	created_at: number
-	updated_at: number
-}
-
-interface ScheduledTaskStateRow {
-	schedule_id: string
-	status: ScheduledTaskStatus
-	last_started_at: number | null
-	last_finished_at: number | null
-	last_success_at: number | null
-	next_eligible_at: number | null
-	consecutive_failures: number
-	last_error: string | null
-	updated_at: number
-}
-
-interface WorkItemRow {
-	id: string
-	schedule_id: string
-	task_id: string
-	run_as_user_id: string
-	title: string | null
-	inputs_json: string
-	dedupe_key: string | null
-	priority: number
-	status: WorkQueueStatus
-	eligible_at: number
-	claimed_at: number | null
-	started_at: number | null
-	finished_at: number | null
-	error: string | null
-	created_at: number
-	updated_at: number
-}
-
-interface TaskRunRow {
-	id: string
-	task_id: string
-	task_hash: string | null
-	mode: TaskRunMode
-	triggering_user_id: string | null
-	run_as_user_id: string
-	title: string | null
-	status: TaskRunStatus
-	current_step_id: string | null
-	inputs_json: string
-	output_artifacts_json: string
-	error: string | null
-	work_item_id: string | null
-	created_at: number
-	started_at: number | null
-	completed_at: number | null
-	updated_at: number
-}
-
-interface TaskRunStepRow {
-	run_id: string
-	step_id: string
-	step_type: string
-	status: TaskRunStepStatus
-	input_artifacts_json: string
-	output_artifacts_json: string
-	timeout_seconds: number | null
-	retry_count: number
-	requires_llm: number
-	waited_for_idle: number
-	resume_policy: TaskRunStepResumePolicy
-	idempotency_key: string | null
-	error: string | null
-	started_at: number | null
-	completed_at: number | null
-	updated_at: number
-}
-
-interface TaskRunEventRow {
-	id: number
-	run_id: string
-	step_id: string | null
-	event_type: string
-	payload_json: string
-	created_at: number
-}
-
-function encodeJson(value: unknown): string {
-	return JSON.stringify(value ?? null)
-}
-
-function decodeJson<T = unknown>(value: string): T {
-	return JSON.parse(value) as T
-}
-
-function mapScheduledTask(row: ScheduledTaskRow): ScheduledTask {
-	return {
-		id: row.id,
-		taskId: row.task_id,
-		runAsUserId: row.run_as_user_id,
-		trigger: decodeJson(row.trigger_json),
-		policy: decodeJson(row.policy_json),
-		enabled: row.enabled === 1,
-		createdAt: row.created_at,
-		updatedAt: row.updated_at,
-	}
-}
-
-function mapScheduledTaskState(row: ScheduledTaskStateRow): ScheduledTaskState {
-	return {
-		scheduleId: row.schedule_id,
-		status: row.status,
-		lastStartedAt: row.last_started_at,
-		lastFinishedAt: row.last_finished_at,
-		lastSuccessAt: row.last_success_at,
-		nextEligibleAt: row.next_eligible_at,
-		consecutiveFailures: row.consecutive_failures,
-		lastError: row.last_error,
-		updatedAt: row.updated_at,
-	}
-}
-
-function mapWorkItem(row: WorkItemRow): WorkItem {
-	return {
-		id: row.id,
-		scheduleId: row.schedule_id,
-		taskId: row.task_id,
-		runAsUserId: row.run_as_user_id,
-		title: row.title,
-		inputs: decodeJson<Record<string, string>>(row.inputs_json || '{}'),
-		dedupeKey: row.dedupe_key,
-		priority: row.priority,
-		status: row.status,
-		eligibleAt: row.eligible_at,
-		claimedAt: row.claimed_at,
-		startedAt: row.started_at,
-		finishedAt: row.finished_at,
-		error: row.error,
-		createdAt: row.created_at,
-		updatedAt: row.updated_at,
-	}
-}
-
-function mapTaskRun(row: TaskRunRow): TaskRun {
-	return {
-		id: row.id,
-		taskId: row.task_id,
-		taskHash: row.task_hash,
-		mode: row.mode,
-		triggeringUserId: row.triggering_user_id,
-		runAsUserId: row.run_as_user_id,
-		title: row.title,
-		status: row.status,
-		currentStepId: row.current_step_id,
-		inputs: decodeJson<Record<string, string>>(row.inputs_json || '{}'),
-		outputArtifacts: decodeJson<unknown[]>(row.output_artifacts_json || '[]'),
-		error: row.error,
-		workItemId: row.work_item_id,
-		createdAt: row.created_at,
-		startedAt: row.started_at,
-		completedAt: row.completed_at,
-		updatedAt: row.updated_at,
-	}
-}
-
-function mapTaskRunStep(row: TaskRunStepRow): TaskRunStep {
-	return {
-		runId: row.run_id,
-		stepId: row.step_id,
-		stepType: row.step_type,
-		status: row.status,
-		inputArtifacts: decodeJson<unknown[]>(row.input_artifacts_json || '[]'),
-		outputArtifacts: decodeJson<unknown[]>(row.output_artifacts_json || '[]'),
-		timeoutSeconds: row.timeout_seconds,
-		retryCount: row.retry_count,
-		requiresLlm: row.requires_llm === 1,
-		waitedForIdle: row.waited_for_idle === 1,
-		resumePolicy: row.resume_policy,
-		idempotencyKey: row.idempotency_key,
-		error: row.error,
-		startedAt: row.started_at,
-		completedAt: row.completed_at,
-		updatedAt: row.updated_at,
-	}
-}
-
-function mapTaskRunEvent(row: TaskRunEventRow): TaskRunEvent {
-	return {
-		id: row.id,
-		runId: row.run_id,
-		stepId: row.step_id,
-		eventType: row.event_type,
-		payload: decodeJson(row.payload_json),
-		createdAt: row.created_at,
-	}
-}
-
-function tableColumns(db: DatabaseType, table: string): Set<string> {
-	const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
-	return new Set(rows.map((row) => row.name))
-}
-
-function migrateColumn(db: DatabaseType, table: string, oldName: string, newName: string): void {
-	const columns = tableColumns(db, table)
-	if (columns.has(newName) || !columns.has(oldName)) return
-	db.exec(`ALTER TABLE ${table} RENAME COLUMN ${oldName} TO ${newName}`)
-}
-
-function migrateScheduleIdPrefix(db: DatabaseType, oldPrefix: string, newPrefix: string): void {
-	const rows = db.prepare(`SELECT id FROM scheduled_tasks WHERE id LIKE ?`).all(`${oldPrefix}%`) as Array<{ id: string }>
-	if (rows.length === 0) return
-
-	const copyParent = db.prepare(`
-		INSERT OR IGNORE INTO scheduled_tasks (
-			id, task_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at
-		)
-		SELECT @newId, task_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at
-		FROM scheduled_tasks
-		WHERE id = @oldId
-	`)
-	const dropConflictingState = db.prepare(`
-		DELETE FROM scheduled_task_state
-		WHERE schedule_id = @oldId
-		  AND EXISTS (SELECT 1 FROM scheduled_task_state WHERE schedule_id = @newId)
-	`)
-	const moveState = db.prepare(`
-		UPDATE scheduled_task_state
-		SET schedule_id = @newId
-		WHERE schedule_id = @oldId
-	`)
-	const moveWork = db.prepare(`
-		UPDATE work_queue
-		SET schedule_id = @newId
-		WHERE schedule_id = @oldId
-	`)
-	const deleteParent = db.prepare(`DELETE FROM scheduled_tasks WHERE id = @oldId`)
-
-	const tx = db.transaction((ids: string[]) => {
-		for (const oldId of ids) {
-			const newId = `${newPrefix}${oldId.slice(oldPrefix.length)}`
-			copyParent.run({ oldId, newId })
-			dropConflictingState.run({ oldId, newId })
-			moveState.run({ oldId, newId })
-			moveWork.run({ oldId, newId })
-			deleteParent.run({ oldId })
-		}
-	})
-	tx(rows.map((row) => row.id))
-}
-
 function buildAppHandle(db: DatabaseType) {
-	db.pragma('journal_mode = WAL')
-	db.pragma('foreign_keys = ON')
-
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS app_settings (
-	    key        TEXT PRIMARY KEY,
-	    value_json TEXT NOT NULL,
-	    updated_at INTEGER NOT NULL
-	  )
-	`)
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS scheduled_tasks (
-	    id             TEXT PRIMARY KEY,
-	    task_id    TEXT NOT NULL,
-	    run_as_user_id TEXT NOT NULL,
-	    trigger_json   TEXT NOT NULL,
-	    policy_json    TEXT NOT NULL,
-	    enabled        INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
-	    created_at     INTEGER NOT NULL,
-	    updated_at     INTEGER NOT NULL
-	  )
-	`)
-	migrateColumn(db, 'scheduled_tasks', 'pipeline_id', 'task_id')
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_scheduled_tasks_enabled ON scheduled_tasks(enabled, task_id)`)
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS scheduled_task_state (
-	    schedule_id          TEXT PRIMARY KEY REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
-	    status               TEXT NOT NULL CHECK(status IN ('idle', 'queued', 'running', 'backoff', 'disabled')),
-	    last_started_at      INTEGER,
-	    last_finished_at     INTEGER,
-	    last_success_at      INTEGER,
-	    next_eligible_at     INTEGER,
-	    consecutive_failures INTEGER NOT NULL DEFAULT 0,
-	    last_error           TEXT,
-	    updated_at           INTEGER NOT NULL
-	  )
-	`)
-	migrateColumn(db, 'scheduled_task_state', 'task_id', 'schedule_id')
-	db.exec(`DROP INDEX IF EXISTS idx_task_state_eligible`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_schedule_state_eligible ON scheduled_task_state(status, next_eligible_at)`)
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS work_queue (
-	    id             TEXT PRIMARY KEY,
-	    schedule_id    TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
-	    task_id    TEXT NOT NULL,
-	    run_as_user_id TEXT NOT NULL,
-	    title          TEXT,
-	    inputs_json    TEXT NOT NULL DEFAULT '{}',
-	    dedupe_key     TEXT,
-	    priority       INTEGER NOT NULL DEFAULT 0,
-	    status         TEXT NOT NULL CHECK(status IN ('queued', 'claimed', 'running', 'done', 'error', 'cancelled')),
-	    eligible_at    INTEGER NOT NULL,
-	    claimed_at     INTEGER,
-	    started_at     INTEGER,
-	    finished_at    INTEGER,
-	    error          TEXT,
-	    created_at     INTEGER NOT NULL,
-	    updated_at     INTEGER NOT NULL
-	  )
-	`)
-	migrateColumn(db, 'work_queue', 'task_id', 'schedule_id')
-	migrateColumn(db, 'work_queue', 'pipeline_id', 'task_id')
-	migrateScheduleIdPrefix(db, 'pipeline:', 'task:')
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
-	db.exec(`DROP INDEX IF EXISTS idx_work_queue_task_status`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_schedule_status ON work_queue(schedule_id, status)`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`)
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS task_runs (
-	    id                    TEXT PRIMARY KEY,
-	    task_id               TEXT NOT NULL,
-	    task_hash             TEXT,
-	    mode                  TEXT NOT NULL CHECK(mode IN ('manual', 'scheduled', 'queued', 'sub-task')),
-	    triggering_user_id    TEXT,
-	    run_as_user_id        TEXT NOT NULL,
-	    title                 TEXT,
-	    status                TEXT NOT NULL CHECK(status IN ('queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled', 'interrupted')),
-	    current_step_id       TEXT,
-	    inputs_json           TEXT NOT NULL DEFAULT '{}',
-	    output_artifacts_json TEXT NOT NULL DEFAULT '[]',
-	    error                 TEXT,
-	    work_item_id          TEXT,
-	    created_at            INTEGER NOT NULL,
-	    started_at            INTEGER,
-	    completed_at          INTEGER,
-	    updated_at            INTEGER NOT NULL
-	  )
-	`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_runs_status_updated ON task_runs(status, updated_at DESC)`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_runs_task_updated ON task_runs(task_id, updated_at DESC)`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_runs_work_item ON task_runs(work_item_id) WHERE work_item_id IS NOT NULL`)
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS task_run_steps (
-	    run_id                TEXT NOT NULL REFERENCES task_runs(id) ON DELETE CASCADE,
-	    step_id               TEXT NOT NULL,
-	    step_type             TEXT NOT NULL,
-	    status                TEXT NOT NULL CHECK(status IN ('pending', 'running', 'waiting', 'succeeded', 'failed', 'skipped', 'cancelled', 'interrupted')),
-	    input_artifacts_json  TEXT NOT NULL DEFAULT '[]',
-	    output_artifacts_json TEXT NOT NULL DEFAULT '[]',
-	    timeout_seconds       INTEGER,
-	    retry_count           INTEGER NOT NULL DEFAULT 0,
-	    requires_llm          INTEGER NOT NULL DEFAULT 0 CHECK(requires_llm IN (0, 1)),
-	    waited_for_idle       INTEGER NOT NULL DEFAULT 0 CHECK(waited_for_idle IN (0, 1)),
-	    resume_policy         TEXT NOT NULL DEFAULT 'auto' CHECK(resume_policy IN ('auto', 'idempotent', 'non_resumable')),
-	    idempotency_key       TEXT,
-	    error                 TEXT,
-	    started_at            INTEGER,
-	    completed_at          INTEGER,
-	    updated_at            INTEGER NOT NULL,
-	    PRIMARY KEY(run_id, step_id)
-	  )
-	`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_run_steps_status ON task_run_steps(run_id, status)`)
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS task_run_events (
-	    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-	    run_id       TEXT NOT NULL REFERENCES task_runs(id) ON DELETE CASCADE,
-	    step_id      TEXT,
-	    event_type   TEXT NOT NULL,
-	    payload_json TEXT NOT NULL,
-	    created_at   INTEGER NOT NULL
-	  )
-	`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_run_events_run_created ON task_run_events(run_id, created_at, id)`)
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS url_cache (
-	    url           TEXT PRIMARY KEY,
-	    summary       TEXT NOT NULL DEFAULT '',
-	    content       TEXT NOT NULL DEFAULT '',
-	    created_at    INTEGER NOT NULL,
-	    last_accessed INTEGER NOT NULL,
-	    in_flight     INTEGER NOT NULL DEFAULT 0 CHECK(in_flight IN (0, 1))
-	  )
-	`)
-	const urlCacheColumns = db.prepare(`PRAGMA table_info(url_cache)`).all() as Array<{ name: string }>
-	if (!urlCacheColumns.some((column) => column.name === 'in_flight')) {
-		db.exec(`ALTER TABLE url_cache ADD COLUMN in_flight INTEGER NOT NULL DEFAULT 0 CHECK(in_flight IN (0, 1))`)
-	}
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_created_at ON url_cache(created_at)`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_last_accessed ON url_cache(last_accessed)`)
+	initializeAppSchema(db)
 
 	const stmts = {
 		setAppSetting: db.prepare(`

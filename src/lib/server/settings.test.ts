@@ -13,7 +13,7 @@ const mockState = vi.hoisted(() => ({
 	userSettingsPath: "",
 }))
 
-vi.mock("./app-db.ts", () => ({
+vi.mock("./app-db", () => ({
 	getAppHandle: () => ({
 		getAppSetting: (key: string) => mockState.appSettings.get(key) ?? null,
 		setAppSetting: (key: string, value: unknown) => {
