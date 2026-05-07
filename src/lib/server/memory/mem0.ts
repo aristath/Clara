@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import type { ClientConfig } from "pg"
 import { buildMemoryProjection } from "./projection"
-import { withAbortTimeout, withTimeout } from "../timeout"
+import { withAbortTimeout, withTimeout } from "../core/timeout"
 import {
 	embeddingBaseUrl,
 	mem0Config,

@@ -3,7 +3,7 @@ import type { SessionStmts } from "../core/user-db"
 import { stmts } from "../core/user-db"
 import type { Settings } from "$lib/types/settings"
 import { loadSettings } from "../core/settings"
-import { withAbortTimeout } from "../timeout"
+import { withAbortTimeout } from "../core/timeout"
 import { currentUserId, runWithUserContext } from "../core/users"
 import { displayText, parseStoredContent } from "$lib/types/chat"
 
