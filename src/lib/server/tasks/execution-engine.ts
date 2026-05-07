@@ -6,7 +6,7 @@ import { type ToolContext, type AgentRunOpts, type TaskEnqueueOpts } from "../to
 import { runShell } from "../integrations/shell"
 import { expandPath, expandSettings, WORKSPACE_DIR } from "../core/workspace"
 import { resolveAgent } from "../instructions/agents"
-import { substitute } from "../substitute"
+import { substitute } from "./substitute"
 import { beginAgentWorkWhenIdle, isAgentBusy } from "../core/agent-busy"
 import type { RunMode } from "$lib/run-mode"
 import type { RunLogger, StepLogFn } from "./logs"
