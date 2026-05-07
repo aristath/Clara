@@ -1,5 +1,6 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises"
 import { join } from "node:path"
+import { errorCode } from "$lib/errors"
 import { userDataDir } from "./user-context"
 
 function identityDir(): string {
@@ -14,8 +15,8 @@ export interface Identity {
 async function readOrEmpty(path: string): Promise<string> {
 	try {
 		return await readFile(path, "utf-8")
-	} catch (err: any) {
-		if (err.code === "ENOENT") return ""
+	} catch (err: unknown) {
+		if (errorCode(err) === "ENOENT") return ""
 		throw err
 	}
 }

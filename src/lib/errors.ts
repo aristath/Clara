@@ -12,6 +12,13 @@ export function errorName(error: unknown): string {
 	return ""
 }
 
+export function errorCode(error: unknown): string {
+	if (error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string") {
+		return (error as { code: string }).code
+	}
+	return ""
+}
+
 export function isAbortError(error: unknown): boolean {
 	return errorName(error) === "AbortError"
 }
