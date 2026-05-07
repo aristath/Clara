@@ -17,11 +17,6 @@ vi.mock("./executor", () => ({
 	taskToExecutionTarget: taskToExecutionTargetMock,
 }))
 
-vi.mock("../observability/run-history", () => ({
-	appendRunEvent: vi.fn(),
-	finishRunRecord: vi.fn(),
-}))
-
 vi.mock("./activity", () => ({
 	emitTaskActivity: vi.fn(),
 	emitTaskExecutionActivity: vi.fn(),
@@ -86,7 +81,6 @@ describe("pumpRun durable task run persistence", () => {
 			vi.fn(),
 			{
 				runMode: "balanced",
-				historyId: "history-1",
 				durableTaskRunId: "history-1",
 			},
 		)
@@ -209,7 +203,7 @@ describe("pumpRun durable task run persistence", () => {
 		}))
 	})
 
-	it("does not require durable task run state when only run history is requested", async () => {
+	it("can still stream without app-level durable task run state", async () => {
 		appMock.getTaskRun.mockReturnValue(null)
 		executeTaskMock.mockImplementation(async function* () {
 			yield { type: "node:start", id: "fetch", label: "Fetch" }
@@ -222,10 +216,7 @@ describe("pumpRun durable task run persistence", () => {
 			{ abort: new AbortController() },
 			logger(),
 			vi.fn(),
-			{
-				runMode: "balanced",
-				historyId: "history-1",
-			},
+			{ runMode: "balanced" },
 		)).resolves.toBe("done")
 
 		expect(appMock.updateTaskRun).not.toHaveBeenCalled()

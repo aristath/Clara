@@ -20,9 +20,6 @@ async function loadRoute() {
 	vi.doMock('$lib/server/settings', () => ({
 		loadSettings: vi.fn(async () => ({ defaultModel: 'test-model' })),
 	}))
-	vi.doMock('$lib/server/observability/run-history', () => ({
-		createRunRecord: vi.fn(),
-	}))
 	vi.doMock('$lib/server/tasks/logs', () => ({
 		startRunLog: vi.fn(() => ({
 			runId: 'run',
@@ -49,7 +46,6 @@ afterEach(() => {
 	vi.doUnmock('$lib/server/tasks/scheduler')
 	vi.doUnmock('$lib/server/tasks/definitions')
 	vi.doUnmock('$lib/server/settings')
-	vi.doUnmock('$lib/server/observability/run-history')
 	vi.doUnmock('$lib/server/tasks/logs')
 	vi.doUnmock('$lib/server/tasks/runner')
 	vi.doUnmock('$lib/server/app-db')

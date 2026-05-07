@@ -4,14 +4,12 @@ import type { ExecutionStep } from "./execution-engine"
 import type { Settings } from "$lib/types/settings"
 import type { RunLogger } from "./logs"
 import { emitToRun, finishRun } from "./run-registry"
-import { appendRunEvent, finishRunRecord } from "../observability/run-history"
 import { emitTaskActivity, emitTaskExecutionActivity } from "./activity"
 import { getAppHandle, type TaskRunStatus, type TaskRunStepInput, type TaskRunStepStatus } from "../app-db"
 import type { RunMode } from "$lib/run-mode"
 
 export interface PumpRunOptions {
 	runMode?: RunMode
-	historyId?: string
 	initialOutputs?: Record<string, string>
 	durableTaskRunId?: string
 	onFinished?: () => void
@@ -60,7 +58,6 @@ export async function pumpRun(
 ): Promise<"done" | "error" | "cancelled"> {
 	const {
 		runMode = "balanced",
-		historyId,
 		initialOutputs,
 		durableTaskRunId,
 		onFinished,
@@ -68,7 +65,7 @@ export async function pumpRun(
 	let status: "done" | "error" | "cancelled" = "done"
 	let firstNodeError: string | null = null
 	let writeFailed = false
-	const activityRunId = durableTaskRunId ?? historyId ?? id
+	const activityRunId = durableTaskRunId ?? id
 	const app = durableTaskRunId ? getAppHandle() : null
 	const taskRunId = durableTaskRunId && app?.getTaskRun(durableTaskRunId) ? durableTaskRunId : null
 	let stepMetadata = new Map<string, StepMetadata>()
@@ -132,7 +129,6 @@ export async function pumpRun(
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToRun(id, event)
 			emitTaskExecutionActivity(activityRunId, task, event)
-			if (historyId) appendRunEvent(historyId, event.type, event)
 			appendTaskRunEvent(event.type, event, "id" in event && typeof event.id === "string" ? event.id : null)
 			if (event.type === "node:start") {
 				updateTaskRun({ status: "running", currentStepId: event.id })
@@ -156,7 +152,6 @@ export async function pumpRun(
 		}
 		status = entry.abort.signal.aborted ? "cancelled" : firstNodeError ? "error" : "done"
 		finishRun(id, status)
-		if (historyId) finishRunRecord(historyId, status, task.name, firstNodeError)
 		finishTaskRun(status === "done" ? "succeeded" : status === "cancelled" ? "cancelled" : "failed", firstNodeError)
 		appendTaskRunEvent("run_end", { status, error: firstNodeError })
 		emitTaskActivity(activityRunId, task, "task.finished", { status })
@@ -166,9 +161,7 @@ export async function pumpRun(
 		safeWrite(`data: ${JSON.stringify(ev)}\n\n`)
 		emitToRun(id, ev)
 		emitTaskExecutionActivity(activityRunId, task, ev)
-		if (historyId) appendRunEvent(historyId, "error", ev)
 		finishRun(id, "error")
-		if (historyId) finishRunRecord(historyId, "error", task.name, err.message)
 		finishTaskRun("failed", err.message)
 		appendTaskRunEvent("run_error", ev)
 		emitTaskActivity(activityRunId, task, "task.failed", { error: err.message })
