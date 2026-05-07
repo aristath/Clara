@@ -390,7 +390,7 @@ A durable task run should record:
 - run id
 - task id
 - task revision hash or content hash
-- run mode: manual, scheduled, queued, sub-task
+- run mode: manual, scheduled, queued
 - triggering user, if any
 - effective run-as user
 - created, started, completed, and updated timestamps

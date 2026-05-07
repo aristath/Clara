@@ -77,7 +77,7 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    id                    TEXT PRIMARY KEY,
 	    task_id               TEXT NOT NULL,
 	    task_hash             TEXT,
-	    mode                  TEXT NOT NULL CHECK(mode IN ('manual', 'scheduled', 'queued', 'sub-task')),
+	    mode                  TEXT NOT NULL CHECK(mode IN ('manual', 'scheduled', 'queued')),
 	    triggering_user_id    TEXT,
 	    run_as_user_id        TEXT NOT NULL,
 	    title                 TEXT,
