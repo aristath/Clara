@@ -18,6 +18,7 @@ const settings: Settings = {
 }
 
 afterEach(() => {
+	vi.useRealTimers()
 	vi.unstubAllGlobals()
 })
 
@@ -192,6 +193,75 @@ describe("Mem0MemoryStore", () => {
 		expect(String(sql)).toContain("1 - (vector <=> $1::vector) >= $4")
 		expect(params).toEqual(["[0.1,0.2]", "user-1", "semantic", 0.9, 3])
 		expect(client.end).toHaveBeenCalled()
+	})
+
+	it("times out pgvector embedding requests using the search timeout", async () => {
+		vi.useFakeTimers()
+		const fetchMock = vi.fn((_url: string, init?: RequestInit) => new Promise<never>((_resolve, reject) => {
+			const signal = init?.signal
+			if (signal instanceof AbortSignal) {
+				signal.addEventListener("abort", () => reject(new Error("aborted")))
+			}
+		}))
+		vi.stubGlobal("fetch", fetchMock)
+		const client = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [] })),
+			end: vi.fn(async () => undefined),
+		}
+		const pgSettings: Settings = {
+			...settings,
+			memoryStore: {
+				mem0: {
+					...settings.memoryStore?.mem0,
+					embeddingBaseUrl: "http://127.0.0.1:8091/v1",
+					embeddingModel: "test-embedding",
+					embeddingDims: 2,
+				},
+			},
+		}
+		const store = new Mem0MemoryStore(pgSettings, undefined, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[2])
+
+		const promise = store.searchSimilar("fact", { timeoutMs: 50 })
+		const assertion = expect(promise).rejects.toThrow("Mem0 embedding request timed out after 50ms")
+		await vi.advanceTimersByTimeAsync(50)
+
+		await assertion
+		const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+		expect(init.signal).toBeInstanceOf(AbortSignal)
+		expect(client.connect).not.toHaveBeenCalled()
+		expect(client.end).not.toHaveBeenCalled()
+	})
+
+	it("times out Mem0 SDK searches and still closes the SDK runtime", async () => {
+		vi.useFakeTimers()
+		const memory = {
+			add: vi.fn(),
+			search: vi.fn(() => new Promise<never>(() => undefined)),
+			getAll: vi.fn(),
+			get: vi.fn(),
+			delete: vi.fn(),
+			vectorStore: { close: vi.fn(async () => undefined) },
+			db: { close: vi.fn(() => undefined) },
+		}
+		const sdkSearchSettings: Settings = {
+			...settings,
+			memoryStore: {
+				mem0: {
+					...settings.memoryStore?.mem0,
+					vectorStoreProvider: "memory",
+				},
+			},
+		}
+		const store = new Mem0MemoryStore(sdkSearchSettings, () => memory)
+
+		const promise = store.search("fact", { timeoutMs: 50 })
+		const assertion = expect(promise).rejects.toThrow("Mem0 search timed out after 50ms")
+		await vi.advanceTimersByTimeAsync(50)
+
+		await assertion
+		expect(memory.vectorStore.close).toHaveBeenCalledTimes(1)
+		expect(memory.db.close).toHaveBeenCalledTimes(1)
 	})
 
 	it("lists pgvector memories directly with scoped clients", async () => {

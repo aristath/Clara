@@ -41,6 +41,7 @@ import {
 	toRecord,
 	toSearchMatch,
 } from "./mem0/utils"
+import { withAbortTimeout, withTimeout } from "./mem0/timeouts"
 import type {
 	MemoryListOptions,
 	MemoryListResult,
@@ -118,7 +119,7 @@ export class Mem0MemoryStore implements MemoryStore {
 		if (this.config().vectorStoreProvider === "pgvector" && !this.config().infer) {
 			return this.storePgvector(content, metadata, userId)
 		}
-		const result = await this.withMem0Memory((memory) => memory.add(content, {
+		const result = await this.withMem0Memory("Mem0 store", undefined, (memory) => memory.add(content, {
 			userId: input.userId?.trim() || this.config().userId,
 			metadata,
 			infer: this.config().infer,
@@ -134,7 +135,7 @@ export class Mem0MemoryStore implements MemoryStore {
 
 	async get(id: string): Promise<MemoryRecord | null> {
 		if (this.config().vectorStoreProvider === "pgvector") return this.getPgvector(id)
-		const memory = await this.withMem0Memory((client) => client.get(id))
+		const memory = await this.withMem0Memory("Mem0 get", undefined, (client) => client.get(id))
 		return memory ? toRecord(memory) : null
 	}
 
@@ -144,7 +145,7 @@ export class Mem0MemoryStore implements MemoryStore {
 
 	async delete(id: string): Promise<void> {
 		if (this.config().vectorStoreProvider === "pgvector") return this.deletePgvector(id)
-		await this.withMem0Memory((memory) => memory.delete(id))
+		await this.withMem0Memory("Mem0 delete", undefined, (memory) => memory.delete(id))
 	}
 
 	async projection(): Promise<MemoryProjection> {
@@ -177,7 +178,7 @@ export class Mem0MemoryStore implements MemoryStore {
 		if (!text) return []
 		if (this.config().vectorStoreProvider === "pgvector") return this.queryPgvector(text, options, forDedup)
 		const minSimilarity = forDedup ? options.minSimilarity ?? this.config().duplicateThreshold : undefined
-		const result = await this.withMem0Memory((memory) => memory.search(text, {
+		const result = await this.withMem0Memory("Mem0 search", options.timeoutMs, (memory) => memory.search(text, {
 			topK: clampInt(options.limit, 1, 20, 5),
 			threshold: minSimilarity,
 			filters: this.filters(options),
@@ -258,7 +259,7 @@ export class Mem0MemoryStore implements MemoryStore {
 		const config = this.config()
 		const limit = clampInt(options.limit, 1, 20, 5)
 		const minSimilarity = forDedup ? options.minSimilarity ?? config.duplicateThreshold : undefined
-		const embedding = await this.embedText(query)
+		const embedding = await this.embedText(query, options.timeoutMs)
 		const vectorStoreConfig = normalizedVectorStoreConfig(config)
 		const filters = this.filters(options)
 		const params: unknown[] = [pgVectorLiteral(embedding)]
@@ -438,7 +439,7 @@ export class Mem0MemoryStore implements MemoryStore {
 		}
 	}
 
-	private async embedText(text: string): Promise<number[]> {
+	private async embedText(text: string, timeoutMs?: number): Promise<number[]> {
 		const config = this.config()
 		const body: Record<string, unknown> = {
 			model: config.embeddingModel,
@@ -447,11 +448,12 @@ export class Mem0MemoryStore implements MemoryStore {
 		if (config.embeddingDims) body.dimensions = config.embeddingDims
 		const headers: Record<string, string> = { "Content-Type": "application/json" }
 		if (config.embeddingApiKey !== undefined) headers.Authorization = `Bearer ${config.embeddingApiKey}`
-		const response = await fetch(`${embeddingBaseUrl(config)}/embeddings`, {
+		const response = await withAbortTimeout("Mem0 embedding request", timeoutMs, (signal) => fetch(`${embeddingBaseUrl(config)}/embeddings`, {
 			method: "POST",
 			headers,
 			body: JSON.stringify(body),
-		})
+			signal,
+		}))
 		const responseText = await response.text()
 		if (!response.ok) throw new Error(`Mem0 embedding request failed with ${response.status}: ${responseText.slice(0, 500)}`)
 		const payload = JSON.parse(responseText) as EmbeddingResponse
@@ -466,7 +468,7 @@ export class Mem0MemoryStore implements MemoryStore {
 	}
 
 	private async getAllRecords(limit: number): Promise<Mem0MemoryItem[]> {
-		const result = await this.withMem0Memory((memory) => memory.getAll({
+		const result = await this.withMem0Memory("Mem0 getAll", undefined, (memory) => memory.getAll({
 			topK: limit,
 			filters: this.filters(),
 		}))
@@ -483,10 +485,14 @@ export class Mem0MemoryStore implements MemoryStore {
 		return this.normalized
 	}
 
-	private async withMem0Memory<T>(operation: (memory: Mem0Memory) => Promise<T>): Promise<T> {
+	private async withMem0Memory<T>(
+		label: string,
+		timeoutMs: number | undefined,
+		operation: (memory: Mem0Memory) => Promise<T>,
+	): Promise<T> {
 		const memory = this.memoryFactory(mem0Config(this.normalized))
 		try {
-			return await operation(memory)
+			return await withTimeout(label, timeoutMs, () => operation(memory))
 		} finally {
 			await closeMem0Memory(memory)
 		}
