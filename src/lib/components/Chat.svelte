@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from "svelte"
 	import ChatMessage from "$lib/components/chat/ChatMessage.svelte"
+	import { assistantContentFromText, setTextPart } from "$lib/chat-content"
 	import { clearChatSegmentCache, type LocalChatMessage, type ReactionType } from "$lib/chat-view"
 	import { errorMessage, isAbortError } from "$lib/errors"
 	import { sessionStore, type SessionRow } from "$lib/store/session"
@@ -364,17 +365,6 @@
 		pendingImages = pendingImages.filter((_, i) => i !== index)
 	}
 
-	function setTextPart(content: MessageContent, text: string): MessageContent {
-		const next: MessageContent = {
-			version: content.version,
-			parts: content.parts.map((part) => part.type === "text" ? { ...part } : part),
-		}
-		const existing = next.parts.find((part): part is { type: "text"; text: string } => part.type === "text")
-		if (existing) existing.text = text
-		else next.parts.unshift({ type: "text", text })
-		return next
-	}
-
 	function setTextPartAt(index: number, text: string) {
 		const current = messages[index]
 		if (!current) return
@@ -388,49 +378,6 @@
 
 	function scrollToBottom() {
 		if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight
-	}
-
-	async function assistantContentFromText(text: string): Promise<MessageContent> {
-		const regex = /!\[([^\]]*)\]\((\/api\/assets\/([^) \t\n]+))\)/g
-		const matches = Array.from(text.matchAll(regex))
-		const images = await Promise.all(
-			matches.map((m) => imagePartFromAssetMarkdown(m[3], m[2], m[1])),
-		)
-		const parts: MessageContent["parts"] = []
-		let cursor = 0
-		for (let i = 0; i < matches.length; i++) {
-			const match = matches[i]
-			const index = match.index ?? 0
-			const before = text.slice(cursor, index)
-			if (before) parts.push({ type: "text", text: before })
-			parts.push(images[i] ?? { type: "text", text: match[0] })
-			cursor = index + match[0].length
-		}
-		const tail = text.slice(cursor)
-		if (tail) parts.push({ type: "text", text: tail })
-		return parts.length > 0 ? { version: 1, parts } : textContent(text)
-	}
-
-	async function imagePartFromAssetMarkdown(assetId: string, url: string, alt: string): Promise<ImagePart | null> {
-		try {
-			const res = await fetch(`${url}?meta=1`)
-			if (!res.ok) return null
-			const asset: Asset = await res.json()
-			return {
-				type: "image",
-				assetId: asset.id || assetId,
-				mimeType: asset.mimeType,
-				filename: asset.filename,
-				url: asset.url,
-				alt: alt || asset.filename,
-				width: asset.width ?? null,
-				height: asset.height ?? null,
-				sizeBytes: asset.sizeBytes,
-				source: "tool",
-			}
-		} catch {
-			return null
-		}
 	}
 
 	function startEdit(idx: number) {
