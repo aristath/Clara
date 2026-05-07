@@ -237,7 +237,7 @@ async function runScheduledTask(item: WorkItem) {
 				getAppHandle().finishWorkItem(item.id, status, error)
 				markScheduleFinished(getAppHandle(), item.scheduleId, status, error)
 				const hookId = settings.postRunHook?.taskId
-				if (hookId && hookId !== task.id) {
+				if (hookId && hookId !== task.id && !isManualTaskScheduleId(item.scheduleId)) {
 					setImmediate(() => fireHook(hookId, logger.runId, settings))
 				}
 			}
