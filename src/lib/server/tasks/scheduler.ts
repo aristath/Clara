@@ -1,5 +1,3 @@
-import cron from "node-cron"
-import type { ScheduledTask as CronTask } from "node-cron"
 import { getTask, listTasks } from "./definitions"
 import { loadSettings } from "../settings"
 import { startRunLog } from "./logs"
@@ -10,16 +8,10 @@ import { isAgentBusy } from "../agent-busy"
 import { isTaskQueueScheduleId } from "./queue"
 import { pumpRun } from "./runner"
 import {
-	cronTaskPolicy,
-	cronTaskTrigger,
 	isScheduledRunnableScheduleStillEnabled,
-	isScheduleId,
 	parseScheduleId,
 	scheduleId,
 	scheduleRunKey,
-	staleAfterSeconds,
-	staleTaskPolicy,
-	staleTaskTrigger,
 	taskPriority,
 	taskRunWhen,
 	taskStaleAfterSeconds,
@@ -34,15 +26,9 @@ import {
 	TaskAlreadyRunningError,
 	taskAlreadyRunningMessage,
 } from "./run-guard"
-import type { TaskDefinition } from "$lib/types/task"
+import { syncScheduledTaskDefinitions, type CronTaskRegistry } from "./scheduler-sync"
 
-interface TaskEntry {
-	task: CronTask
-	schedule: string
-	scheduleId: string
-}
-
-const cronTasks = new Map<string, TaskEntry>()
+const cronTasks: CronTaskRegistry = new Map()
 const running = new Set<string>()
 let started = false
 let syncing: Promise<void> | null = null
@@ -318,89 +304,9 @@ function ensureLooseSchedulerTimer() {
 }
 
 async function syncTasks() {
-	const app = getAppHandle()
-	const definitions = listTasks()
-	const activeCronKeys = new Set<string>()
-	const activeTaskIds = new Set<string>()
-
-	function syncDefinition(definition: TaskDefinition) {
-		const runKey = scheduleRunKey(definition.id)
-		if (!definition.enabled) {
-			const existing = cronTasks.get(runKey)
-			if (existing) {
-				existing.task.stop()
-				existing.task.destroy()
-				cronTasks.delete(runKey)
-			}
-			return
-		}
-
-		if (definition.schedule) {
-			activeCronKeys.add(runKey)
-			const cronScheduleId = scheduleId(definition.id, "cron")
-			activeTaskIds.add(cronScheduleId)
-
-			app.upsertScheduledTask({
-				id: cronScheduleId,
-				taskId: definition.id,
-				runAsUserId: DEFAULT_USER_ID,
-				trigger: cronTaskTrigger(definition.schedule),
-				policy: cronTaskPolicy(),
-				enabled: true,
-			})
-
-			const existing = cronTasks.get(runKey)
-			if (existing) {
-				if (existing.schedule !== definition.schedule) {
-					existing.task.stop()
-					existing.task.destroy()
-					const task = cron.schedule(definition.schedule, () => {
-						void enqueueScheduledCron(definition.id)
-					})
-					cronTasks.set(runKey, { task, schedule: definition.schedule, scheduleId: cronScheduleId })
-				}
-			} else {
-				const task = cron.schedule(definition.schedule, () => {
-					void enqueueScheduledCron(definition.id)
-				})
-				cronTasks.set(runKey, { task, schedule: definition.schedule, scheduleId: cronScheduleId })
-			}
-		} else {
-			const existing = cronTasks.get(runKey)
-			if (existing) {
-				existing.task.stop()
-				existing.task.destroy()
-				cronTasks.delete(runKey)
-			}
-		}
-
-		if (staleAfterSeconds(definition) > 0) {
-			const staleScheduleId = scheduleId(definition.id, "stale")
-			activeTaskIds.add(staleScheduleId)
-			app.upsertScheduledTask({
-				id: staleScheduleId,
-				taskId: definition.id,
-				runAsUserId: DEFAULT_USER_ID,
-				trigger: staleTaskTrigger(definition.schedulePolicy ?? {}),
-				policy: staleTaskPolicy(definition.schedulePolicy ?? {}),
-				enabled: true,
-			})
-		}
-	}
-
-	for (const task of definitions) syncDefinition(task)
-
-	for (const [runKey, entry] of cronTasks.entries()) {
-		if (activeCronKeys.has(runKey)) continue
-		entry.task.stop()
-		entry.task.destroy()
-		cronTasks.delete(runKey)
-	}
-
-	for (const task of app.listScheduledTasks()) {
-		if (!isScheduleId(task.id) || activeTaskIds.has(task.id)) continue
-		app.setScheduledTaskEnabled(task.id, false)
-	}
+	syncScheduledTaskDefinitions(listTasks(), getAppHandle(), cronTasks, (id) => {
+		void enqueueScheduledCron(id)
+	})
 }
 
 export async function syncScheduler() {
