@@ -2,7 +2,7 @@ import { join } from "node:path"
 import { env } from "$env/dynamic/private"
 import type { ClientConfig } from "pg"
 import type { Settings } from "$lib/types/settings"
-import { expandPath, expandSettings, WORKSPACE_DIR } from "../../workspace"
+import { expandPath, expandSettings, WORKSPACE_DIR } from "../../core/workspace"
 import type { NormalizedMem0Config } from "./types"
 import { clampNumber, compactUndefined, intFromEnv, isRecord, numberField, stringField } from "./utils"
 

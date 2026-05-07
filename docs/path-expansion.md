@@ -52,7 +52,7 @@ When set, `@/` resolves to `/custom/workspace/` instead of `~/.assistant/`.
 
 ## Implementation
 
-Path expansion is handled by `src/lib/server/workspace.ts`:
+Path expansion is handled by `src/lib/server/core/workspace.ts`:
 
 - `expandPath(s, workspace)` — replaces `@/` → `{workspace}/` and `~/` → `{homedir}/` in a single string
 - `expandPaths(value, workspace)` — recursively applies `expandPath` to every string inside a value (walks arrays and plain objects)
