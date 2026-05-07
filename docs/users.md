@@ -2,7 +2,8 @@
 
 The assistant supports local profiles under `~/.assistant/users/<user-id>/`.
 
-Shared configuration lives under `~/.assistant/shared/`; profile data lives under each user directory:
+Shared profile registry and integration state live under `~/.assistant/shared/`;
+profile data lives under each user directory:
 
 ```text
 ~/.assistant/
@@ -23,17 +24,18 @@ Shared configuration lives under `~/.assistant/shared/`; profile data lives unde
       identity/
 ```
 
-`app.sqlite` is shared by the whole device. It is intended for app-level coordination such as scheduling, global queues, task run history, and settings that need awareness of the single local GPU/LLM runtime. Device-wide user tasks live in `~/.assistant/tasks`. User-private chat history, chat stream history, and scratchpad data remain under `~/.assistant/users/<user-id>/`; long-term memory is owned by the configured memory backend.
+`app.sqlite` is shared by the whole device. It is intended for app-level coordination such as scheduling, global queues, task run history, and settings that need awareness of the single local GPU/LLM runtime. Device-wide user tasks live in `~/.assistant/tasks`. User-private chat history, chat stream history, settings, and scratchpad data remain under `~/.assistant/users/<user-id>/`; long-term memory is owned by the configured memory backend.
 
-Effective settings are deep-merged in this order:
+Settings have two sources of truth:
 
 ```text
-repo settings.json
-~/.assistant/shared/settings.json
-~/.assistant/users/<active-user>/settings.json
+Device settings:  ~/.assistant/app.sqlite
+User preferences: ~/.assistant/users/<active-user>/settings.json
 ```
 
-New saves from the Settings UI write to the active user’s `settings.json`.
+The Settings UI saves each half separately. LLM endpoint, MCP servers, memory
+backend, and post-run hooks are device settings. Workspace, context size, and
+memory-context preferences are user preferences.
 
 Telegram is a shared bot with per-sender routing:
 
