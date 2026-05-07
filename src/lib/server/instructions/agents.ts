@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises"
 import { join, basename } from "node:path"
 import { parseFrontmatter } from "./frontmatter"
 import { loadSkill } from "./skills"
-import { OVERLAY_DIR, getCachedMergeFileLists } from "./core/overlay"
+import { OVERLAY_DIR, getCachedMergeFileLists } from "../core/overlay"
 import type { AgentConfig, ResolvedAgent } from "$lib/types/agents"
 
 const AGENTS_DIR = join(process.cwd(), "data", "agents")

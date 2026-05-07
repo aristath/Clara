@@ -1,5 +1,5 @@
 import { json, type RequestEvent } from "@sveltejs/kit"
-import { listSkillRecords, saveSkill, uniqueSkillId } from "$lib/server/skills"
+import { listSkillRecords, saveSkill, uniqueSkillId } from "$lib/server/instructions/skills"
 
 export async function GET() {
 	return json(await listSkillRecords())

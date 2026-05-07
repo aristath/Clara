@@ -1,6 +1,6 @@
 import { loadSettings } from "$lib/server/core/settings"
 import { checkLLMHealth } from "$lib/server/integrations/llm"
-import { listAgents } from "$lib/server/agents"
+import { listAgents } from "$lib/server/instructions/agents"
 import { ensureSchedulerStarted } from "$lib/server/scheduling/scheduler"
 import { loadProfiles } from "$lib/server/core/users"
 

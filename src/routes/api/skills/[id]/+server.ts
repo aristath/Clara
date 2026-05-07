@@ -1,5 +1,5 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { deleteSkill, listSkillRecords, resetSkillOverlay, sanitizeSkillId, saveSkill } from "$lib/server/skills"
+import { deleteSkill, listSkillRecords, resetSkillOverlay, sanitizeSkillId, saveSkill } from "$lib/server/instructions/skills"
 
 export async function GET({ params }: RequestEvent) {
 	const id = sanitizeSkillId(params.id!)

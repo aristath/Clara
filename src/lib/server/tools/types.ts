@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import type { Skill } from "../skills"
+import type { Skill } from "../instructions/skills"
 
 export interface ToolResult {
 	ok: boolean
