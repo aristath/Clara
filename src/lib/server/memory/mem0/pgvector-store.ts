@@ -12,6 +12,7 @@ import type {
 	PgProjectionStampRow,
 	PgRecordRow,
 	PgSearchRow,
+	PgSectorCountRow,
 	PgStatsRow,
 } from "./types"
 import {
@@ -57,17 +58,51 @@ export class PgvectorMem0Store {
 		try {
 			await client.connect()
 			const cutoff = new Date(Date.now() - 86_400_000).toISOString()
-			const result = await client.query<PgStatsRow>(`
-				SELECT
-					COUNT(*)::int AS total,
-					COUNT(*) FILTER (WHERE COALESCE(payload->>'createdAt', '') > $2)::int AS recent
-				FROM ${this.table()}
-				WHERE payload->>'user_id' = $1
-			`, [this.config.userId, cutoff])
+			const [result, sectors] = await Promise.all([
+				client.query<PgStatsRow>(`
+					SELECT
+						COUNT(*)::int AS total,
+						COUNT(*) FILTER (WHERE COALESCE(payload->>'createdAt', '') > $2)::int AS recent,
+						COUNT(*) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$')::int AS salience_count,
+						AVG((payload->>'salience')::double precision) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS avg_salience,
+						MIN((payload->>'salience')::double precision) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS min_salience,
+						MAX((payload->>'salience')::double precision) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS max_salience,
+						AVG((payload->>'decay_lambda')::double precision) FILTER (WHERE payload->>'decay_lambda' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS avg_lambda
+					FROM ${this.table()}
+					WHERE payload->>'user_id' = $1
+				`, [this.config.userId, cutoff]),
+				client.query<PgSectorCountRow>(`
+					SELECT
+						COALESCE(NULLIF(payload->>'primary_sector', ''), NULLIF(payload->>'sector', ''), 'unknown') AS sector,
+						COUNT(*)::int AS count
+					FROM ${this.table()}
+					WHERE payload->>'user_id' = $1
+					GROUP BY sector
+					ORDER BY count DESC, sector ASC
+				`, [this.config.userId]),
+			])
 			const row = result.rows[0] ?? {}
+			const salienceTotal = numberField(row.salience_count) ?? 0
+			const avgSalience = numberField(row.avg_salience)
+			const minSalience = numberField(row.min_salience)
+			const maxSalience = numberField(row.max_salience)
+			const avgLambda = numberField(row.avg_lambda)
 			return {
 				totalMemories: numberField(row.total) ?? 0,
 				recentMemories: numberField(row.recent) ?? 0,
+				sectorCounts: Object.fromEntries(sectors.rows.map((sector) => [
+					stringField(sector.sector) || "unknown",
+					numberField(sector.count) ?? 0,
+				])),
+				avgSalience: avgSalience === null ? undefined : avgSalience.toFixed(3),
+				decayStats: salienceTotal > 0
+					? {
+						total: salienceTotal,
+						avgLambda: (avgLambda ?? 0).toFixed(3),
+						minSalience: (minSalience ?? 0).toFixed(3),
+						maxSalience: (maxSalience ?? 0).toFixed(3),
+					}
+					: undefined,
 				source: this.source,
 			}
 		} catch (error) {

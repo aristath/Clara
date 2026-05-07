@@ -73,6 +73,23 @@ export const memorySectorColors: Record<string, string> = {
 	unknown: "#9aa89a",
 }
 
+const memorySectorPalette = [
+	"#6cc6ff",
+	"#f2c14e",
+	"#b892ff",
+	"#64d990",
+	"#ff7aa8",
+	"#78d381",
+	"#ff9f6e",
+	"#d8d88a",
+]
+
+function stableColorIndex(value: string): number {
+	let hash = 0
+	for (const char of value) hash = ((hash << 5) - hash + char.codePointAt(0)!) | 0
+	return Math.abs(hash) % memorySectorPalette.length
+}
+
 export function formatMemoryTime(value: number | null): string {
 	if (!value) return "unknown"
 	return new Date(value).toLocaleString()
@@ -92,7 +109,8 @@ export function memoryScore(value: number): string {
 }
 
 export function memoryPointColor(point: ProjectionPoint | { primary_sector?: string }): string {
-	return memorySectorColors[point.primary_sector || "unknown"] ?? memorySectorColors.unknown
+	const sector = point.primary_sector || "unknown"
+	return memorySectorColors[sector] ?? memorySectorPalette[stableColorIndex(sector)]
 }
 
 export function memoryPointSize(point: ProjectionPoint): number {
