@@ -69,10 +69,26 @@ export interface MemoryProjection {
 	cacheKey: string
 }
 
+export interface MemoryProvenance {
+	source?: string
+	sourceUrl?: string
+	sourceFile?: string
+	sourceMessageId?: string
+	sourceRunId?: string
+	sourceTool?: string
+	observedAt?: string
+	verifiedAt?: string
+	confidence?: number
+	domain?: string
+	supersededBy?: string
+}
+
+export type MemoryMetadata = Record<string, unknown>
+
 export interface MemoryStoreInput {
 	content: string
 	tags?: string[]
-	metadata?: Record<string, unknown>
+	metadata?: MemoryMetadata
 	userId?: string
 }
 

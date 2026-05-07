@@ -16,11 +16,11 @@ import type {
 } from "./mem0/types"
 import {
 	clampInt,
-	normalizeStoreMetadata,
 	toMillis,
 	toRecord,
 	toSearchMatch,
 } from "./mem0/utils"
+import { normalizeMemoryStoreMetadata } from "./provenance"
 import type {
 	MemoryListOptions,
 	MemoryListResult,
@@ -93,7 +93,7 @@ export class Mem0MemoryStore implements MemoryStore {
 	async store(input: MemoryStoreInput): Promise<MemoryStoreResult> {
 		const content = input.content.trim()
 		if (!content) throw new Error("Mem0 content is required")
-		const metadata = normalizeStoreMetadata(input)
+		const metadata = normalizeMemoryStoreMetadata(input) ?? {}
 		const userId = input.userId?.trim() || this.config().userId
 		if (this.config().vectorStoreProvider === "pgvector" && !this.config().infer) {
 			return this.pgvector.store(content, metadata, userId)
