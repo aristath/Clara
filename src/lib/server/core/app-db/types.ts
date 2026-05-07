@@ -1,5 +1,6 @@
 export type ScheduledTaskStatus = 'idle' | 'queued' | 'running' | 'backoff' | 'disabled'
 export type WorkQueueStatus = 'queued' | 'claimed' | 'running' | 'done' | 'error' | 'cancelled'
+export type WorkItemRunMode = 'fast' | 'balanced' | 'deep'
 export type TaskRunMode = 'manual' | 'scheduled' | 'queued' | 'sub-task'
 export type TaskRunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted'
 export type TaskRunStepStatus = 'pending' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'interrupted'
@@ -57,6 +58,7 @@ export interface WorkItemInput {
 	dedupeKey?: string | null
 	priority?: number
 	eligibleAt?: number
+	runMode?: WorkItemRunMode
 }
 
 export interface WorkItemCompletion {
@@ -73,6 +75,7 @@ export interface WorkItem {
 	inputs: Record<string, string>
 	dedupeKey: string | null
 	priority: number
+	runMode: WorkItemRunMode
 	status: WorkQueueStatus
 	eligibleAt: number
 	claimedAt: number | null
@@ -205,6 +208,7 @@ export interface WorkItemRow {
 	inputs_json: string
 	dedupe_key: string | null
 	priority: number
+	run_mode: WorkItemRunMode
 	status: WorkQueueStatus
 	eligible_at: number
 	claimed_at: number | null

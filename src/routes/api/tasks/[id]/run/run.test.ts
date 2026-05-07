@@ -3,6 +3,15 @@ import { describe, expect, it, vi, afterEach } from 'vitest'
 async function loadRoute() {
 	vi.resetModules()
 	const createTaskRun = vi.fn()
+	const enqueueManualTaskRun = vi.fn((input) => ({
+		id: input.id,
+		taskId: input.taskId,
+		scheduleId: `task:${input.taskId}:manual`,
+		status: 'queued',
+	}))
+	const getActiveWorkItemForTask = vi.fn((): unknown => null)
+	const finishWorkItem = vi.fn(() => ({ id: 'work', status: 'cancelled' }))
+	const updateTaskRun = vi.fn()
 	const runWithUserContext = vi.fn((_userId: string, fn: () => unknown) => fn())
 	vi.doMock('$lib/server/scheduling/scheduler', () => ({
 		ensureSchedulerStarted: vi.fn(async () => {}),
@@ -25,25 +34,21 @@ async function loadRoute() {
 	vi.doMock('$lib/server/core/settings', () => ({
 		loadSettings: vi.fn(async () => ({ defaultModel: 'test-model' })),
 	}))
-	vi.doMock('$lib/server/tasks/logs', () => ({
-		startRunLog: vi.fn(() => ({
-			runId: 'run',
-			runDir: '/tmp/run',
-			log: vi.fn(),
-			stepLogPath: vi.fn(),
-			flush: vi.fn(async () => {}),
-			finish: vi.fn(async () => {}),
-		})),
-	}))
-	vi.doMock('$lib/server/tasks/runner', () => ({
-		pumpRun: vi.fn(async () => 'done'),
+	vi.doMock('$lib/server/scheduling/queue', () => ({
+		enqueueManualTaskRun,
 	}))
 	vi.doMock('$lib/server/core/app-db', () => ({
-		getAppHandle: () => ({ createTaskRun }),
+		getAppHandle: () => ({
+			db: { transaction: (fn: () => unknown) => fn },
+			createTaskRun,
+			getActiveWorkItemForTask,
+			finishWorkItem,
+			updateTaskRun,
+		}),
 	}))
 	const guard = await import('$lib/server/scheduling/run-guard')
 	const route = await import('./+server')
-	return { route, guard, createTaskRun, runWithUserContext }
+	return { route, guard, createTaskRun, enqueueManualTaskRun, getActiveWorkItemForTask, finishWorkItem, updateTaskRun, runWithUserContext }
 }
 
 afterEach(() => {
@@ -52,26 +57,25 @@ afterEach(() => {
 	vi.doUnmock('$lib/server/core/users')
 	vi.doUnmock('$lib/server/tasks/definitions')
 	vi.doUnmock('$lib/server/core/settings')
-	vi.doUnmock('$lib/server/tasks/logs')
-	vi.doUnmock('$lib/server/tasks/runner')
+	vi.doUnmock('$lib/server/scheduling/queue')
 	vi.doUnmock('$lib/server/core/app-db')
 })
 
 describe('/api/tasks/[id]/run', () => {
 	it('creates an app-level durable task run for a manual run', async () => {
-		const { route, createTaskRun, runWithUserContext } = await loadRoute()
+		const { route, createTaskRun, enqueueManualTaskRun, runWithUserContext } = await loadRoute()
 
 		const response = await route.POST({
 			params: { id: 'daily-research' },
 			locals: { userId: 'maria' },
 			request: new Request('http://test/api/tasks/daily-research/run', {
 				method: 'POST',
-				body: JSON.stringify({ inputs: { symbol: 'AIR.EU' } }),
+				body: JSON.stringify({ inputs: { symbol: 'AIR.EU' }, mode: 'deep' }),
 				headers: { 'content-type': 'application/json' },
 			}),
 		} as Parameters<typeof route.POST>[0])
-		await response.text()
 
+		expect(response.headers.get('X-Task-Run-Id')).toEqual(expect.any(String))
 		expect(createTaskRun).toHaveBeenCalledWith(expect.objectContaining({
 			id: expect.any(String),
 			taskId: 'daily-research',
@@ -80,8 +84,18 @@ describe('/api/tasks/[id]/run', () => {
 			triggeringUserId: 'maria',
 			runAsUserId: 'maria',
 			title: 'Daily Research',
+			status: 'queued',
 			inputs: { symbol: 'AIR.EU' },
-		}))
+			workItemId: expect.any(String),
+		}), expect.any(Number))
+		expect(enqueueManualTaskRun).toHaveBeenCalledWith(expect.objectContaining({
+			id: expect.any(String),
+			taskId: 'daily-research',
+			taskName: 'Daily Research',
+			runAsUserId: 'maria',
+			inputs: { symbol: 'AIR.EU' },
+			runMode: 'deep',
+		}), expect.any(Number), expect.any(Object))
 		expect(runWithUserContext).toHaveBeenCalledWith('maria', expect.any(Function))
 	})
 
@@ -110,6 +124,27 @@ describe('/api/tasks/[id]/run', () => {
 		}
 	})
 
+	it('rejects a manual run when the same task already has queued work', async () => {
+		const { route, getActiveWorkItemForTask } = await loadRoute()
+		getActiveWorkItemForTask.mockReturnValue({
+			id: 'queued-work',
+			taskId: 'daily-research',
+			status: 'queued',
+		})
+
+		await expect(route.POST({
+			params: { id: 'daily-research' },
+			request: new Request('http://test/api/tasks/daily-research/run', {
+				method: 'POST',
+				body: '{}',
+				headers: { 'content-type': 'application/json' },
+			}),
+		} as Parameters<typeof route.POST>[0])).rejects.toMatchObject({
+			status: 409,
+			body: { message: expect.stringContaining('active work item') },
+		})
+	})
+
 	it('stops an active scheduled task even when no manual live stream exists', async () => {
 		const { route, guard } = await loadRoute()
 		const abort = new AbortController()
@@ -130,5 +165,25 @@ describe('/api/tasks/[id]/run', () => {
 		} finally {
 			release()
 		}
+	})
+
+	it('cancels queued manual work before it starts', async () => {
+		const { route, getActiveWorkItemForTask, finishWorkItem, updateTaskRun } = await loadRoute()
+		getActiveWorkItemForTask.mockReturnValue({
+			id: 'manual-run',
+			taskId: 'daily-research',
+			status: 'queued',
+		})
+
+		const response = route.DELETE({
+			params: { id: 'daily-research' },
+		} as Parameters<typeof route.DELETE>[0])
+
+		expect(response.status).toBe(204)
+		expect(finishWorkItem).toHaveBeenCalledWith('manual-run', 'cancelled', 'Manual task run cancelled before start')
+		expect(updateTaskRun).toHaveBeenCalledWith('manual-run', expect.objectContaining({
+			status: 'cancelled',
+			error: 'Manual task run cancelled before start',
+		}))
 	})
 })

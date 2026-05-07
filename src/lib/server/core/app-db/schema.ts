@@ -51,6 +51,7 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    inputs_json    TEXT NOT NULL DEFAULT '{}',
 	    dedupe_key     TEXT,
 	    priority       INTEGER NOT NULL DEFAULT 0,
+	    run_mode       TEXT NOT NULL DEFAULT 'balanced' CHECK(run_mode IN ('fast', 'balanced', 'deep')),
 	    status         TEXT NOT NULL CHECK(status IN ('queued', 'claimed', 'running', 'done', 'error', 'cancelled')),
 	    eligible_at    INTEGER NOT NULL,
 	    claimed_at     INTEGER,
@@ -61,9 +62,14 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at     INTEGER NOT NULL
 	  )
 	`)
+	const workQueueColumns = tableColumns(db, 'work_queue')
+	if (!workQueueColumns.has('run_mode')) {
+		db.exec(`ALTER TABLE work_queue ADD COLUMN run_mode TEXT NOT NULL DEFAULT 'balanced' CHECK(run_mode IN ('fast', 'balanced', 'deep'))`)
+	}
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
 	db.exec(`DROP INDEX IF EXISTS idx_work_queue_task_status`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_schedule_status ON work_queue(schedule_id, status)`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_task_active ON work_queue(task_id, status, created_at)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`)
 
 	db.exec(`

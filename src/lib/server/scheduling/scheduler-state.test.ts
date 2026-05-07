@@ -51,6 +51,7 @@ function workItem(overrides: Partial<WorkItem> = {}): WorkItem {
 		inputs: {},
 		dedupeKey: null,
 		priority: 0,
+		runMode: "balanced",
 		status: "queued",
 		eligibleAt: 1000,
 		claimedAt: null,

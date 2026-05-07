@@ -9,16 +9,14 @@ import {
 	getLiveRunStream,
 	startLiveRunStream,
 } from "$lib/server/tasks/live-run-streams"
-import { startRunLog } from "$lib/server/tasks/logs"
 import { normalizeRunMode } from "$lib/run-mode"
-import { pumpRun } from "$lib/server/tasks/runner"
 import { taskContentHash } from "$lib/server/tasks/hash"
 import { getAppHandle } from "$lib/server/core/app-db"
+import { enqueueManualTaskRun } from "$lib/server/scheduling/queue"
 import { DEFAULT_USER_ID, runWithUserContext } from "$lib/server/core/users"
 import {
 	abortActiveTaskRun,
-	acquireTaskRun,
-	TaskAlreadyRunningError,
+	getActiveTaskRun,
 	taskAlreadyRunningMessage,
 } from "$lib/server/scheduling/run-guard"
 
@@ -41,100 +39,7 @@ function parseInputs(value: unknown): Record<string, string> | undefined {
 	return Object.fromEntries(Object.entries(value).map(([key, raw]) => [key, String(raw)]))
 }
 
-export async function POST({ params, request, locals }: RequestEvent) {
-	await ensureSchedulerStarted()
-	const id = params.id!
-	const runAsUserId = typeof locals?.userId === "string" && locals.userId ? locals.userId : DEFAULT_USER_ID
-	const [task, settings] = await Promise.all([
-		Promise.resolve(getTask(id)),
-		runWithUserContext(runAsUserId, () => loadSettings()),
-	])
-	if (!task) error(404, "Task not found")
-	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
-
-	const lint = lintTask(id)
-	if (!lint) error(404, "Task not found")
-	if (!lint.ok) error(400, lint.errors.join("; "))
-
-	let body: { mode?: unknown; inputs?: unknown } = {}
-	try { body = await request.json() } catch {}
-	const runMode = normalizeRunMode(body.mode)
-	const inputs = parseInputs(body.inputs)
-	const runKey = taskRunKey(id)
-	const existing = getLiveRunStream(runKey)
-	if (existing?.status === "running") error(409, "Already running")
-
-	const encoder = new TextEncoder()
-	const taskRunId = crypto.randomUUID()
-	const abort = new AbortController()
-	let releaseTaskRun: (() => void) | null = null
-	try {
-		releaseTaskRun = acquireTaskRun(id, { source: "manual", runId: taskRunId, title: task.name, abort })
-	} catch (err) {
-		if (err instanceof TaskAlreadyRunningError) error(409, taskAlreadyRunningMessage(err.active))
-		throw err
-	}
-	try {
-		getAppHandle().createTaskRun({
-			id: taskRunId,
-			taskId: id,
-			taskHash: taskContentHash(task),
-			mode: "manual",
-			triggeringUserId: runAsUserId,
-			runAsUserId,
-			title: task.name,
-			inputs,
-		})
-	} catch (err) {
-		releaseTaskRun()
-		throw err
-	}
-
-	try {
-		const stream = new ReadableStream({
-			async start(controller) {
-				const entry = startLiveRunStream(runKey, abort)
-				const logger = startRunLog(runKey, task.name, taskRunId)
-				const write = (line: string) => controller.enqueue(encoder.encode(line))
-				try {
-					await runWithUserContext(runAsUserId, async () => {
-						await pumpRun(runKey, task, settings, entry, logger, write, {
-							runMode,
-							initialOutputs: inputs,
-							durableTaskRunId: taskRunId,
-							onFinished: wakeScheduler,
-						})
-					})
-				} finally {
-					releaseTaskRun?.()
-					try { controller.close() } catch { /* already closed */ }
-				}
-			},
-		})
-
-		return new Response(stream, { headers: { ...SSE_HEADERS, "X-Task-Run-Id": taskRunId } })
-	} catch (err) {
-		releaseTaskRun()
-		throw err
-	}
-}
-
-export function DELETE({ params }: RequestEvent) {
-	const runKey = taskRunKey(params.id!)
-	const entry = getLiveRunStream(runKey)
-	const abortedActive = abortActiveTaskRun(params.id!)
-	const abortedLive = Boolean(entry && entry.status === "running")
-	if (!abortedActive && !abortedLive) return new Response(null, { status: 404 })
-	if (abortedLive) {
-		abortLiveRunStream(runKey)
-		emitToLiveRunStream(runKey, { type: "done" })
-		finishLiveRunStream(runKey, "cancelled")
-	}
-	return new Response(null, { status: 204 })
-}
-
-export function GET({ params }: RequestEvent) {
-	const runKey = taskRunKey(params.id!)
+function streamRun(runKey: string, headers: Record<string, string> = {}) {
 	const entry = getLiveRunStream(runKey)
 	if (!entry) return new Response(null, { status: 204 })
 
@@ -180,5 +85,100 @@ export function GET({ params }: RequestEvent) {
 		},
 	})
 
-	return new Response(stream, { headers: SSE_HEADERS })
+	return new Response(stream, { headers: { ...SSE_HEADERS, ...headers } })
+}
+
+export async function POST({ params, request, locals }: RequestEvent) {
+	await ensureSchedulerStarted()
+	const id = params.id!
+	const runAsUserId = typeof locals?.userId === "string" && locals.userId ? locals.userId : DEFAULT_USER_ID
+	const [task, settings] = await Promise.all([
+		Promise.resolve(getTask(id)),
+		runWithUserContext(runAsUserId, () => loadSettings()),
+	])
+	if (!task) error(404, "Task not found")
+	if (!settings.defaultModel) error(400, "No model selected — configure one in settings")
+
+	const lint = lintTask(id)
+	if (!lint) error(404, "Task not found")
+	if (!lint.ok) error(400, lint.errors.join("; "))
+
+	let body: { mode?: unknown; inputs?: unknown } = {}
+	try { body = await request.json() } catch {}
+	const runMode = normalizeRunMode(body.mode)
+	const inputs = parseInputs(body.inputs)
+	const app = getAppHandle()
+	const runKey = taskRunKey(id)
+	const existing = getLiveRunStream(runKey)
+	if (existing?.status === "running") error(409, "Already running")
+	const activeRun = getActiveTaskRun(id)
+	if (activeRun) error(409, taskAlreadyRunningMessage(activeRun))
+	const activeWork = app.getActiveWorkItemForTask(id)
+	if (activeWork) error(409, `Task "${id}" already has active work item "${activeWork.id}" (${activeWork.status})`)
+
+	const taskRunId = crypto.randomUUID()
+	try {
+		const now = Date.now()
+		app.db.transaction(() => {
+			app.createTaskRun({
+				id: taskRunId,
+				taskId: id,
+				taskHash: taskContentHash(task),
+				mode: "manual",
+				triggeringUserId: runAsUserId,
+				runAsUserId,
+				title: task.name,
+				status: "queued",
+				inputs,
+				workItemId: taskRunId,
+			}, now)
+			enqueueManualTaskRun({
+				id: taskRunId,
+				taskId: id,
+				taskName: task.name,
+				runAsUserId,
+				inputs,
+				runMode,
+			}, now, app)
+		})()
+		startLiveRunStream(runKey)
+		emitToLiveRunStream(runKey, { type: "node:waiting", id: "queued", label: task.name, reason: "work_queue" })
+		wakeScheduler()
+		return streamRun(runKey, { "X-Task-Run-Id": taskRunId })
+	} catch (err) {
+		finishLiveRunStream(runKey, "error")
+		throw err
+	}
+}
+
+export function DELETE({ params }: RequestEvent) {
+	const runKey = taskRunKey(params.id!)
+	const entry = getLiveRunStream(runKey)
+	const abortedActive = abortActiveTaskRun(params.id!)
+	const abortedLive = Boolean(entry && entry.status === "running")
+	const app = getAppHandle()
+	const activeWork = app.getActiveWorkItemForTask(params.id!)
+	const queuedCancelReason = "Manual task run cancelled before start"
+	const cancelledQueued = activeWork?.status === "queued"
+		? Boolean(app.finishWorkItem(activeWork.id, "cancelled", queuedCancelReason))
+		: false
+	if (cancelledQueued) {
+		app.updateTaskRun(activeWork!.id, {
+			status: "cancelled",
+			completedAt: Date.now(),
+			error: queuedCancelReason,
+		})
+	}
+	if (!abortedActive && !abortedLive && !cancelledQueued) return new Response(null, { status: 404 })
+	if (abortedLive) {
+		abortLiveRunStream(runKey)
+		emitToLiveRunStream(runKey, { type: "done" })
+		finishLiveRunStream(runKey, "cancelled")
+	}
+	return new Response(null, { status: 204 })
+}
+
+export function GET({ params }: RequestEvent) {
+	const runKey = taskRunKey(params.id!)
+	return streamRun(runKey)
 }

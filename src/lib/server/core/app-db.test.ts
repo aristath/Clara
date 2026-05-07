@@ -178,6 +178,7 @@ describe('createAppDb', () => {
 			inputs: { symbol: 'AIR.EU' },
 			dedupeKey: 'wf:AIR.EU',
 			priority: 100,
+			runMode: 'deep',
 			eligibleAt: 9000,
 		}, 1000)
 		handle.enqueueWorkItem({ id: 'old-low', scheduleId: 'task', taskId: 'wf', runAsUserId: 'ari', priority: 1 }, 1100)
@@ -188,6 +189,11 @@ describe('createAppDb', () => {
 			title: 'Future work',
 			inputs: { symbol: 'AIR.EU' },
 			dedupeKey: 'wf:AIR.EU',
+			runMode: 'deep',
+		})
+		expect(handle.getActiveWorkItemForTask('wf')).toMatchObject({
+			id: 'future',
+			title: 'Future work',
 		})
 		expect(handle.getActiveWorkItemByDedupeKey('wf:AIR.EU')).toMatchObject({ id: 'future' })
 		expect(handle.claimNextWorkItem(2000)).toMatchObject({

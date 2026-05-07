@@ -1,4 +1,4 @@
-import { getAppHandle, type AppHandle, type WorkItem } from "../core/app-db"
+import { getAppHandle, type AppHandle, type WorkItem, type WorkItemRunMode } from "../core/app-db"
 import { currentUserId } from "../core/users"
 import { getTaskByName } from "../tasks/definitions"
 
@@ -6,8 +6,16 @@ export function taskQueueScheduleId(taskId: string): string {
 	return `task:${taskId}:queue`
 }
 
+export function manualTaskScheduleId(taskId: string): string {
+	return `task:${taskId}:manual`
+}
+
 export function isTaskQueueScheduleId(scheduleId: string): boolean {
 	return scheduleId.startsWith("task:") && scheduleId.endsWith(":queue")
+}
+
+export function isManualTaskScheduleId(scheduleId: string): boolean {
+	return scheduleId.startsWith("task:") && scheduleId.endsWith(":manual")
 }
 
 export interface EnqueueTaskInput {
@@ -18,6 +26,45 @@ export interface EnqueueTaskInput {
 	priority?: number
 	eligibleAt?: number
 	runAsUserId?: string
+}
+
+export interface EnqueueManualTaskInput {
+	id: string
+	taskId: string
+	taskName: string
+	runAsUserId: string
+	inputs?: Record<string, string>
+	priority?: number
+	runMode?: WorkItemRunMode
+}
+
+export function enqueueManualTaskRun(
+	input: EnqueueManualTaskInput,
+	now = Date.now(),
+	app: AppHandle = getAppHandle(),
+): WorkItem {
+	const scheduleId = manualTaskScheduleId(input.taskId)
+	app.upsertScheduledTask({
+		id: scheduleId,
+		taskId: input.taskId,
+		runAsUserId: input.runAsUserId,
+		trigger: { type: "manual" },
+		policy: { runWhen: "immediate", priority: input.priority ?? 0, source: "manual_run" },
+		enabled: true,
+	}, now)
+	const item = app.enqueueWorkItem({
+		id: input.id,
+		scheduleId,
+		taskId: input.taskId,
+		runAsUserId: input.runAsUserId,
+		title: input.taskName,
+		inputs: input.inputs,
+		priority: input.priority,
+		eligibleAt: now,
+		runMode: input.runMode,
+	}, now)
+	app.updateScheduledTaskState(scheduleId, { status: "queued", lastError: null }, now)
+	return item
 }
 
 export async function enqueueTaskRun(
