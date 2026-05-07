@@ -86,6 +86,8 @@ Memory provenance is also an app contract. Callers may attach `metadata.provenan
 
 Memory adapters must honor caller timeouts for search and context paths. The Mem0 adapter bounds SDK operations and embedding HTTP requests so memory lookup cannot indefinitely block chat or task execution.
 
+Task and chat LLM tool loops must also be bounded. `src/lib/server/tasks/llm-loop.ts` enforces a maximum number of tool-call rounds so a model cannot keep a run alive forever by repeatedly calling tools without producing a final answer.
+
 ## Activity And Observability
 
 `activity.ts` broadcasts chat, tool, LLM, and task events. The browser activity panel and `hardware/unicorn_status_daemon.py` consume the same event vocabulary:
