@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { createSessionsDb } from "../user-db"
+import { createSessionsDb } from "../core/user-db"
 import { listChatMemoryReviewCandidates, markChatMemoryReviewed } from "./memory-review"
 import { serializeContent, textContent } from "$lib/types/chat"
 

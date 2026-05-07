@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, extname, join } from "node:path"
 import { promisify } from "node:util"
-import { stmts } from "./user-db"
+import { stmts } from "./core/user-db"
 import { userDataDir } from "./user-context"
 import type { Asset, ImagePart } from "$lib/types/chat"
 

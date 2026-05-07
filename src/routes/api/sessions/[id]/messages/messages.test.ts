@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import type { SessionStmts } from '$lib/server/user-db';
+import type { SessionStmts } from '$lib/server/core/user-db';
 
-vi.mock('$lib/server/user-db', async () => {
-	const real = await vi.importActual<typeof import('$lib/server/user-db')>('$lib/server/user-db');
+vi.mock('$lib/server/core/user-db', async () => {
+	const real = await vi.importActual<typeof import('$lib/server/core/user-db')>('$lib/server/core/user-db');
 	const handle = real.createSessionsDb(':memory:');
 	return {
 		createSessionsDb: real.createSessionsDb,
@@ -14,7 +14,7 @@ vi.mock('$lib/server/user-db', async () => {
 let stmts: SessionStmts;
 
 beforeAll(async () => {
-	const mod = await import('$lib/server/user-db');
+	const mod = await import('$lib/server/core/user-db');
 	stmts = mod.stmts;
 });
 

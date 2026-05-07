@@ -14,7 +14,7 @@ Svelte UI
   -> src/lib/server/agent-busy.ts central agent busy/idle state
   -> src/lib/server/tasks/scheduler.ts cron, stale checks, queue pump
   -> src/lib/server/core/app-db/   device-wide SQLite state
-  -> src/lib/server/user-db.ts     active user's chat/run SQLite state
+  -> src/lib/server/core/user-db.ts active user chat/run SQLite state
 ```
 
 API routes should stay small. They validate request shape, choose status codes, and delegate to server modules. Long-lived execution state does not belong in route files.
