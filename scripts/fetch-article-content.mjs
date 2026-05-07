@@ -159,7 +159,7 @@ async function writeRawHtmlCapture(root, rawHtmlPaths, { method, html }) {
 
 /** @returns {Promise<UrlCacheModule>} */
 async function loadUrlCacheModule() {
-	return import(pathToFileURL(join(APP_ROOT, "src/lib/server/url-cache.ts")).href)
+	return import(pathToFileURL(join(APP_ROOT, "src/lib/server/content/url-cache.ts")).href)
 }
 
 /**
