@@ -148,6 +148,32 @@ describe('validateTaskDefinition', () => {
 		})).toThrow(/parseAs must be "lines" or "json-array"/)
 	})
 
+	it('rejects old snake_case structured task aliases', () => {
+		expect(() => validateTaskDefinition({
+			id: 'old-loop',
+			name: 'Old Loop',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{
+					type: 'loop',
+					id: 'review-each',
+					step_id: 'collect',
+					body: [],
+				},
+			],
+		})).toThrow(/steps\[0\]\.step_id is not supported/)
+
+		expect(() => validateTaskDefinition({
+			id: 'old-schedule',
+			name: 'Old Schedule',
+			enabled: false,
+			schedule: null,
+			schedulePolicy: { stale_after_seconds: 3600 },
+			steps: [],
+		})).toThrow(/schedulePolicy\.stale_after_seconds is not supported/)
+	})
+
 	it('lints dependency cycles', () => {
 		const task = validateTaskDefinition({
 			id: 'cycle',

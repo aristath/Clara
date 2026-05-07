@@ -261,6 +261,36 @@ parseAs: "json"
 `, join(tempDir(), 'bad-loop.md'))).toThrow(/parseAs must be "lines" or "json-array"/)
 	})
 
+	it('rejects old snake_case task and step metadata aliases', () => {
+		expect(() => taskMarkdownToDefinition(`---
+name: "Old Schedule"
+enabled: false
+schedule: null
+stale_after_seconds: 3600
+---
+`, join(tempDir(), 'old-schedule.md'))).toThrow(/Unknown task metadata key "stale_after_seconds"/)
+
+		expect(() => taskMarkdownToDefinition(`---
+name: "Old Loop"
+enabled: false
+schedule: null
+---
+
+--- step
+id: "items"
+type: "prompt"
+output: "json"
+---
+[]
+
+--- step
+id: "each"
+type: "loop"
+step_id: "items"
+---
+`, join(tempDir(), 'old-loop.md'))).toThrow(/Unknown step "each" key "step_id"/)
+	})
+
 	it('rejects unknown step metadata instead of swallowing prompt prose', () => {
 		expect(() => taskMarkdownToDefinition(`---
 name: "Bad"

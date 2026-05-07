@@ -122,7 +122,7 @@ function baseStep(props: StepProps, file: string, index: number) {
 	return {
 		id: stepId(props, file, index),
 		label,
-		dependsOn: stringList(props.dependsOn ?? props.depends, "dependsOn", file),
+		dependsOn: stringList(props.dependsOn, "dependsOn", file),
 		timeout: optionalNumber(props.timeout, "timeout", file),
 	}
 }
@@ -166,15 +166,15 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 	}
 
 	if (rawType === "loop") {
-		assertKnownKeys(props, allowedStepKeys("stepId", "step_id", "parseAs", "parse_as", "concurrency"), file, `step "${base.id}"`)
+		assertKnownKeys(props, allowedStepKeys("stepId", "parseAs", "concurrency"), file, `step "${base.id}"`)
 		return {
 			parent,
 			branch: flatBranch,
 			step: compactStep({
 				...base,
 				type: "loop",
-				stepId: asString(props.stepId ?? props.step_id, "stepId", file),
-				parseAs: optionalString(props.parseAs ?? props.parse_as, "parseAs", file) ?? "json-array",
+				stepId: asString(props.stepId, "stepId", file),
+				parseAs: optionalString(props.parseAs, "parseAs", file) ?? "json-array",
 				concurrency: optionalNumber(props.concurrency, "concurrency", file),
 				body: [],
 			}) as TaskLoopStep,
@@ -182,7 +182,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 	}
 
 	if (rawType === "until") {
-		assertKnownKeys(props, allowedStepKeys("condition", "maxIterations", "max_iterations"), file, `step "${base.id}"`)
+		assertKnownKeys(props, allowedStepKeys("condition", "maxIterations"), file, `step "${base.id}"`)
 		return {
 			parent,
 			branch: flatBranch,
@@ -190,7 +190,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 				...base,
 				type: "until",
 				condition: optionalString(props.condition, "condition", file) ?? body,
-				maxIterations: optionalNumber(props.maxIterations ?? props.max_iterations, "maxIterations", file) ?? 10,
+				maxIterations: optionalNumber(props.maxIterations, "maxIterations", file) ?? 10,
 				body: [],
 			}) as TaskUntilStep,
 		}
@@ -290,8 +290,8 @@ export function taskMarkdownToDefinition(raw: string, file: string): TaskDefinit
 	}
 	const { description: bodyDescription, blocks } = splitStepBlocks(body, file)
 	const description = optionalString(data.description, "description", file) ?? bodyDescription
-	const staleAfterSeconds = optionalNumber(data.staleAfterSeconds ?? data.stale_after_seconds, "staleAfterSeconds", file)
-	const runWhen = optionalString(data.runWhen ?? data.run_when, "runWhen", file)
+	const staleAfterSeconds = optionalNumber(data.staleAfterSeconds, "staleAfterSeconds", file)
+	const runWhen = optionalString(data.runWhen, "runWhen", file)
 	const priority = optionalNumber(data.priority, "priority", file)
 	const schedulePolicy = {
 		...(staleAfterSeconds !== undefined ? { staleAfterSeconds } : {}),
