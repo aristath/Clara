@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { createAppDb } from "../app-db"
+import { createAppDb } from "../core/app-db"
 import {
 	URL_CACHE_MAX_AGE_MS,
 	URL_CACHE_MAX_IDLE_MS,

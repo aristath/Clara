@@ -6,7 +6,7 @@ import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/ta
 import { startRunLog } from "$lib/server/tasks/logs"
 import { normalizeRunMode } from "$lib/run-mode"
 import { pumpRun } from "$lib/server/tasks/runner"
-import { getAppHandle } from "$lib/server/app-db"
+import { getAppHandle } from "$lib/server/core/app-db"
 import { DEFAULT_USER_ID } from "$lib/server/user-context"
 import {
 	acquireTaskRun,

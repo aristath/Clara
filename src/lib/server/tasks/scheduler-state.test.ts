@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import type { AppHandle, ScheduledTask, ScheduledTaskState, WorkItem } from "../app-db"
+import type { AppHandle, ScheduledTask, ScheduledTaskState, WorkItem } from "../core/app-db"
 import { markScheduleFinished, recoverInterruptedRuntimeWork } from "./scheduler-state"
 
 function appMock(overrides: Partial<AppHandle> = {}): AppHandle {

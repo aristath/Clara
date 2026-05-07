@@ -2,7 +2,7 @@ import { getTask } from "./definitions"
 import type { Settings } from "$lib/types/settings"
 import { startRunLog } from "./logs"
 import { pumpRun } from "./runner"
-import { getAppHandle } from "../app-db"
+import { getAppHandle } from "../core/app-db"
 import { currentUserId } from "../user-context"
 import {
 	acquireTaskRun,

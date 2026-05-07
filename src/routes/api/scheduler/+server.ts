@@ -2,7 +2,7 @@ import { error, json, type RequestEvent } from "@sveltejs/kit"
 import { readSchedulerSnapshot } from "$lib/server/tasks/observability"
 import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/tasks/scheduler"
 import { enqueueTaskRun } from "$lib/server/tasks/queue"
-import type { WorkItem } from "$lib/server/app-db"
+import type { WorkItem } from "$lib/server/core/app-db"
 
 export function GET() {
 	return json(readSchedulerSnapshot())

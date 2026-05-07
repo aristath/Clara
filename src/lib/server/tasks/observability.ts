@@ -1,4 +1,4 @@
-import { getAppHandle, type AppHandle, type ScheduledTask, type ScheduledTaskState, type WorkItem } from "../app-db"
+import { getAppHandle, type AppHandle, type ScheduledTask, type ScheduledTaskState, type WorkItem } from "../core/app-db"
 import { readAgentBusyState } from "../agent-busy"
 import { readSchedulerRuntimeState } from "./scheduler"
 

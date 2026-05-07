@@ -13,7 +13,7 @@ Svelte UI
   -> src/lib/server/tasks/executor.ts task definition execution
   -> src/lib/server/agent-busy.ts central agent busy/idle state
   -> src/lib/server/tasks/scheduler.ts cron, stale checks, queue pump
-  -> src/lib/server/app-db/        device-wide SQLite state
+  -> src/lib/server/core/app-db/   device-wide SQLite state
   -> src/lib/server/user-db.ts     active user's chat/run SQLite state
 ```
 
@@ -66,7 +66,7 @@ Use app SQLite for state that must understand the whole device. Use per-user sto
 
 ## App DB Layer
 
-`src/lib/server/app-db/index.ts` is the device-wide SQLite facade. It owns schema initialization and returns one handle composed from focused stores: settings, scheduled tasks, work queue, and task run history. SQL statement preparation lives in `src/lib/server/app-db/statements.ts`; row mapping and JSON encoding stay in `src/lib/server/app-db/mappers.ts`.
+`src/lib/server/core/app-db/index.ts` is the device-wide SQLite facade. It owns schema initialization and returns one handle composed from focused stores: settings, scheduled tasks, work queue, and task run history. SQL statement preparation lives in `src/lib/server/core/app-db/statements.ts`; row mapping and JSON encoding stay in `src/lib/server/core/app-db/mappers.ts`.
 
 ## Memory Layer
 

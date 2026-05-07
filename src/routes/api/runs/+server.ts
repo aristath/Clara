@@ -1,6 +1,6 @@
 import { json, type RequestEvent } from "@sveltejs/kit"
 import { listRunRecords } from "$lib/server/observability/run-history"
-import { getAppHandle } from "$lib/server/app-db"
+import { getAppHandle } from "$lib/server/core/app-db"
 import { taskRunToRunRecord } from "$lib/server/observability/runs-view"
 
 export function GET({ url }: RequestEvent) {

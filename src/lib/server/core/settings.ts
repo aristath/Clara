@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { deepMerge } from "../overlay.ts"
 import { SHARED_DIR, userDataDir, userSettingsPath } from "../user-context.ts"
-import { getAppHandle } from "../app-db"
+import { getAppHandle } from "./app-db"
 import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 
 const CORE_SETTINGS_PATH = join(process.cwd(), "settings.json")

@@ -8,7 +8,7 @@ const createTaskRunMock = vi.hoisted(() => vi.fn())
 vi.mock('./definitions', () => ({ getTask: getTaskMock }))
 vi.mock('./logs', () => ({ startRunLog: startRunLogMock }))
 vi.mock('./runner', () => ({ pumpRun: pumpRunMock }))
-vi.mock('../app-db', () => ({ getAppHandle: () => ({ createTaskRun: createTaskRunMock }) }))
+vi.mock('../core/app-db', () => ({ getAppHandle: () => ({ createTaskRun: createTaskRunMock }) }))
 
 import { fireHook } from './post-run-hook'
 

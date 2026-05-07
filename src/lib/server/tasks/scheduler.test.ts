@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WorkItem } from '../app-db'
+import type { WorkItem } from '../core/app-db'
 import type { TaskDefinition } from '$lib/types/task'
 
 const appHandle = vi.hoisted(() => ({
@@ -28,7 +28,7 @@ const loadSettingsMock = vi.hoisted(() => vi.fn())
 const pumpRunMock = vi.hoisted(() => vi.fn())
 const startRunLogMock = vi.hoisted(() => vi.fn())
 
-vi.mock('../app-db', () => ({
+vi.mock('../core/app-db', () => ({
 	getAppHandle: () => appHandle,
 }))
 

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 const listTaskRunsMock = vi.hoisted(() => vi.fn())
 const listRunRecordsMock = vi.hoisted(() => vi.fn())
 
-vi.mock('$lib/server/app-db', () => ({
+vi.mock('$lib/server/core/app-db', () => ({
 	getAppHandle: () => ({ listTaskRuns: listTaskRunsMock }),
 }))
 
