@@ -7,6 +7,7 @@ import { emitToRun, finishRun } from "./run-registry"
 import { emitTaskActivity, emitTaskExecutionActivity } from "./activity"
 import { getAppHandle, type TaskRunStatus, type TaskRunStepInput, type TaskRunStepStatus } from "../app-db"
 import type { RunMode } from "$lib/run-mode"
+import { errorMessage } from "$lib/errors"
 
 export interface PumpRunOptions {
 	runMode?: RunMode
@@ -155,16 +156,17 @@ export async function pumpRun(
 		finishTaskRun(status === "done" ? "succeeded" : status === "cancelled" ? "cancelled" : "failed", firstNodeError)
 		appendTaskRunEvent("run_end", { status, error: firstNodeError })
 		emitTaskActivity(activityRunId, task, "task.finished", { status })
-	} catch (err: any) {
+	} catch (err: unknown) {
 		status = "error"
-		const ev = { type: "error" as const, error: err.message }
+		const message = errorMessage(err)
+		const ev = { type: "error" as const, error: message }
 		safeWrite(`data: ${JSON.stringify(ev)}\n\n`)
 		emitToRun(id, ev)
 		emitTaskExecutionActivity(activityRunId, task, ev)
 		finishRun(id, "error")
-		finishTaskRun("failed", err.message)
+		finishTaskRun("failed", message)
 		appendTaskRunEvent("run_error", ev)
-		emitTaskActivity(activityRunId, task, "task.failed", { error: err.message })
+		emitTaskActivity(activityRunId, task, "task.failed", { error: message })
 	} finally {
 		await logger.finish(status)
 		try { onFinished?.() } catch (err) {

@@ -222,4 +222,33 @@ describe("pumpRun durable task run persistence", () => {
 		expect(appMock.updateTaskRun).not.toHaveBeenCalled()
 		expect(appMock.appendTaskRunEvent).not.toHaveBeenCalled()
 	})
+
+	it("records non-Error task execution failures with a useful message", async () => {
+		appMock.getTaskRun.mockReturnValue({ id: "run-1" })
+		executeTaskMock.mockImplementation(async function* () {
+			throw "executor crashed"
+			yield { type: "node:start", id: "never", label: "Never" }
+		})
+
+		const write = vi.fn()
+		const status = await pumpRun(
+			"task:daily-research",
+			task,
+			settings,
+			{ abort: new AbortController() },
+			logger(),
+			write,
+			{ durableTaskRunId: "run-1" },
+		)
+
+		expect(status).toBe("error")
+		expect(write).toHaveBeenCalledWith(expect.stringContaining('"error":"executor crashed"'))
+		expect(appMock.updateTaskRun).toHaveBeenCalledWith("run-1", expect.objectContaining({
+			status: "failed",
+			error: "executor crashed",
+		}))
+		expect(appMock.appendTaskRunEvent).toHaveBeenCalledWith("run-1", "run_error", expect.objectContaining({
+			error: "executor crashed",
+		}), null)
+	})
 })
