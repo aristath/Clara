@@ -47,12 +47,14 @@ describe("settings ownership", () => {
 		rmSync(mockState.root, { recursive: true, force: true })
 	})
 
-	it("imports device settings into app storage while loading user preferences from the user file", async () => {
-		await writeFile(mockState.userSettingsPath, JSON.stringify({
+	it("loads device settings from app storage and user preferences from the user file", async () => {
+		mockState.appSettings.set("device_settings", {
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
 			mcpServers: [{ name: "wiki", command: "node" }],
+		})
+		await writeFile(mockState.userSettingsPath, JSON.stringify({
 			contextSize: 8192,
 			workspace: "~/workspace",
 			memoryContext: { enabled: true, limit: 7 },
@@ -69,14 +71,32 @@ describe("settings ownership", () => {
 			workspace: "~/workspace",
 			memoryContext: { enabled: true, limit: 7 },
 		})
-		expect(mockState.appSettings.get("device_settings")).toMatchObject({
-			llmBaseUrl: "http://device.example/v1",
-			llmApiKey: "device-key",
-			defaultModel: "device-model",
-			mcpServers: [{ name: "wiki", command: "node" }],
-		})
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("workspace")
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("memoryContext")
+	})
+
+	it("does not import device settings from user preferences", async () => {
+		await writeFile(mockState.userSettingsPath, JSON.stringify({
+			llmBaseUrl: "http://old-device.example/v1",
+			llmApiKey: "old-device-key",
+			defaultModel: "old-device-model",
+			mcpServers: [{ name: "old", command: "node" }],
+			contextSize: 8192,
+			workspace: "~/workspace",
+		}), "utf8")
+
+		const { loadSettings } = await import("./settings")
+		const settings = await loadSettings()
+
+		expect(settings).toMatchObject({
+			llmBaseUrl: "http://localhost:8080/v1",
+			llmApiKey: "local",
+			defaultModel: "",
+			mcpServers: [],
+			contextSize: 8192,
+			workspace: "~/workspace",
+		})
+		expect(mockState.appSettings.has("device_settings")).toBe(false)
 	})
 
 	it("saves device settings and user preferences to their separate sources of truth", async () => {

@@ -7,20 +7,12 @@ Settings control the LLM endpoint, MCP servers, workspace path, memory injection
 Settings are split by ownership.
 
 Device settings live in `~/.assistant/app.sqlite` and are loaded through
-`src/lib/server/core/settings.ts`. On a fresh database, legacy file-backed
-device keys are imported from:
+`src/lib/server/core/settings.ts`. If no device settings have been saved yet,
+the app uses environment-backed defaults.
 
-```text
-defaults from src/lib/server/core/settings.ts
-repo settings.json, when present for local defaults
-~/.assistant/shared/settings.json
-~/.assistant/users/<user-id>/settings.json
-```
-
-After that import, device settings are read from `app.sqlite`. User preferences
-remain in `~/.assistant/users/<user-id>/settings.json` and are merged over
-device settings only when building the effective settings object returned to the
-app.
+User preferences live in `~/.assistant/users/<user-id>/settings.json` and are
+merged over device settings only when building the effective settings object
+returned to the app. User preference files are not a source for device settings.
 
 ## Environment Defaults
 
@@ -102,7 +94,6 @@ Mem0 uses the `mem0ai/oss` SDK. The intended vector store is `pgvector`; configu
 ~/.assistant/
   app.sqlite
   shared/
-    settings.json
     telegram-state.json
   users/
     user-1/

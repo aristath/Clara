@@ -1,14 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { mkdirSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { dirname } from "node:path"
 import { deepMerge } from "./overlay.ts"
-import { SHARED_DIR } from "./paths.ts"
 import { userDataDir, userSettingsPath } from "./users.ts"
 import { getAppHandle } from "./app-db/index.ts"
 import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 
-const CORE_SETTINGS_PATH = join(process.cwd(), "settings.json")
-const SHARED_SETTINGS_PATH = join(SHARED_DIR, "settings.json")
 const DEVICE_SETTINGS_KEY = "device_settings"
 
 function deviceDefaults(): DeviceSettings {
@@ -35,32 +32,13 @@ export async function loadSettings(): Promise<Settings> {
 }
 
 export async function loadDeviceSettings(): Promise<DeviceSettings> {
-	const coreSettings = await loadCoreSettings()
-	const sharedSettings = await loadJson(SHARED_SETTINGS_PATH)
 	const stored = getAppHandle().getAppSetting<Record<string, unknown>>(DEVICE_SETTINGS_KEY)
-	if (stored) {
-		return deviceSettingsFrom(stored)
-	}
-
-	const userSettings = await loadJson(userSettingsPath())
-	const fileBackedSettings = pickDeviceSettings(deepMerge(deepMerge(coreSettings, sharedSettings), userSettings))
-	const normalized = deviceSettingsFrom(fileBackedSettings)
-	getAppHandle().setAppSetting(DEVICE_SETTINGS_KEY, normalized)
-	return normalized
+	return deviceSettingsFrom(stored ?? {})
 }
 
 export async function loadUserPreferences(): Promise<UserPreferences> {
 	const userSettings = await loadJson(userSettingsPath())
 	return userPreferencesFrom(userSettings)
-}
-
-async function loadCoreSettings(): Promise<Record<string, unknown>> {
-	try {
-		const raw = await readFile(CORE_SETTINGS_PATH, "utf-8")
-		return { ...deviceDefaults(), ...userPreferenceDefaults(), ...JSON.parse(raw) }
-	} catch {
-		return { ...deviceDefaults(), ...userPreferenceDefaults() }
-	}
 }
 
 export async function saveDeviceSettings(settings: Partial<DeviceSettings>): Promise<void> {
