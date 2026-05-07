@@ -21,6 +21,7 @@ const appHandle = vi.hoisted(() => ({
 	createTaskRun: vi.fn(),
 	updateTaskRun: vi.fn(),
 	getTaskRun: vi.fn(),
+	listTaskRunSteps: vi.fn(),
 	recoverInterruptedTaskRuns: vi.fn(),
 }))
 const isAgentBusyMock = vi.hoisted(() => vi.fn())
@@ -118,6 +119,7 @@ function resetMocks() {
 	}))
 	appHandle.updateTaskRun.mockImplementation((id, patch) => ({ id, ...patch, error: patch.error ?? null }))
 	appHandle.getTaskRun.mockReturnValue(null)
+	appHandle.listTaskRunSteps.mockReturnValue([])
 	appHandle.recoverInterruptedTaskRuns.mockReturnValue([])
 	isAgentBusyMock.mockReturnValue(false)
 	getTaskMock.mockReturnValue(null)
@@ -307,5 +309,38 @@ describe('task scheduler', () => {
 			expect.objectContaining({ runMode: 'deep' }),
 		)
 		expect(fireHookMock).not.toHaveBeenCalled()
+	})
+
+	it('fails a resumed queued run when the task definition changed after it started', async () => {
+		const item = workItem({ id: 'resume-work' })
+		getTaskMock.mockReturnValue({
+			...task,
+			steps: [{ id: 'new-step', type: 'shell', config: { command: 'echo changed' } }],
+		})
+		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
+		appHandle.markWorkItemRunning.mockReturnValue(item)
+		appHandle.getTaskRun.mockReturnValue({
+			id: 'resume-work',
+			taskHash: 'sha256:previous',
+			startedAt: 1234,
+			error: null,
+		})
+		appHandle.listTaskRunSteps.mockReturnValue([{ stepId: 'old-step', status: 'succeeded' }])
+		const { ensureSchedulerStarted } = await loadScheduler()
+
+		await ensureSchedulerStarted()
+		await settleScheduler()
+
+		expect(pumpRunMock).not.toHaveBeenCalled()
+		expect(appHandle.updateTaskRun).toHaveBeenCalledWith('resume-work', expect.objectContaining({
+			status: 'failed',
+			currentStepId: null,
+			error: 'Task definition changed since this run started; cannot resume automatically',
+		}))
+		expect(appHandle.finishWorkItem).toHaveBeenCalledWith(
+			'resume-work',
+			'error',
+			'Task definition changed since this run started; cannot resume automatically',
+		)
 	})
 })

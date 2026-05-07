@@ -44,8 +44,12 @@ export function markScheduleFinished(
 
 export function recoverInterruptedRuntimeWork(app: AppHandle) {
 	const recovered = app.recoverInterruptedWorkItems()
+	const now = Date.now()
 	for (const item of recovered) {
-		markScheduleFinished(app, item.scheduleId, "error", "Process restarted before this scheduled work finished")
+		app.updateScheduledTaskState(item.scheduleId, {
+			status: "queued",
+			lastError: "Process restarted before this task work finished; queued to resume",
+		}, now)
 	}
-	app.recoverInterruptedTaskRuns()
+	app.recoverInterruptedTaskRuns(now)
 }

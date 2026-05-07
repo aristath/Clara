@@ -12,6 +12,127 @@ const settings: Settings = {
 };
 
 describe('execution target step timeout', () => {
+	it('skips a completed step during resume and reuses its output downstream', async () => {
+		const target: ExecutionTarget = {
+			id: 'resume-test',
+			name: 'Resume Test',
+			steps: [
+				{
+					type: 'shell',
+					id: 'fetch',
+					label: 'Fetch',
+					config: { command: 'exit 99' },
+				},
+				{
+					type: 'shell',
+					id: 'read',
+					label: 'Read',
+					config: { command: 'printf "%s" "{{fetch.output}} + resumed"' },
+				},
+			],
+		};
+
+		const events = [];
+		for await (const event of executeExecutionTarget(
+			target,
+			settings,
+			undefined,
+			undefined,
+			undefined,
+			'balanced',
+			undefined,
+			{ completedOutputs: new Map([['fetch', 'cached result']]) },
+		)) events.push(event);
+
+		expect(events.some((event) => event.type === 'node:start' && event.id === 'fetch')).toBe(false);
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:complete',
+			id: 'read',
+			output: 'cached result + resumed',
+		}));
+		expect(events.some((event) => event.type === 'node:error' && event.id === 'fetch')).toBe(false);
+	});
+
+	it('skips completed loop step instances during resume', async () => {
+		const target: ExecutionTarget = {
+			id: 'loop-resume-test',
+			name: 'Loop Resume Test',
+			steps: [
+				{ type: 'shell', id: 'items', label: 'Items', config: { command: 'printf "[\\"one\\",\\"two\\"]"' } },
+				{
+					type: 'loop',
+					id: 'each',
+					label: 'Each',
+					config: { stepId: 'items', parseAs: 'json-array' },
+					body: [{ type: 'shell', id: 'read', label: 'Read', config: { command: 'printf "%s" "{{item}}"' } }],
+				},
+			],
+		};
+
+		const events = [];
+		for await (const event of executeExecutionTarget(
+			target,
+			settings,
+			undefined,
+			undefined,
+			undefined,
+			'balanced',
+			undefined,
+			{ completedOutputs: new Map([['each[0]/read', 'cached one']]) },
+		)) events.push(event);
+
+		expect(events.some((event) =>
+			event.type === 'node:start' && event.id === 'read' && event.loopPath === 'each[0]'
+		)).toBe(false);
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:start',
+			id: 'read',
+			loopPath: 'each[1]',
+		}));
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:complete',
+			id: 'each',
+			output: expect.stringContaining('- 0: cached one'),
+		}));
+	});
+
+	it('reuses a completed condition answer during resume and runs the selected branch', async () => {
+		const target: ExecutionTarget = {
+			id: 'condition-resume-test',
+			name: 'Condition Resume Test',
+			steps: [
+				{
+					type: 'condition',
+					id: 'gate',
+					label: 'Gate',
+					config: { question: 'Should the yes branch run?' },
+					yes: [{ type: 'shell', id: 'yes-branch', label: 'Yes Branch', config: { command: 'printf yes' } }],
+					no: [{ type: 'shell', id: 'no-branch', label: 'No Branch', config: { command: 'printf no' } }],
+				},
+			],
+		};
+
+		const events = [];
+		for await (const event of executeExecutionTarget(
+			target,
+			settings,
+			undefined,
+			undefined,
+			undefined,
+			'balanced',
+			undefined,
+			{ completedOutputs: new Map([['gate', 'yes']]) },
+		)) events.push(event);
+
+		expect(events.some((event) => event.type === 'node:start' && event.id === 'gate')).toBe(false);
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:complete',
+			id: 'yes-branch',
+			output: 'yes',
+		}));
+		expect(events.some((event) => event.type === 'node:start' && event.id === 'no-branch')).toBe(false);
+	});
+
 	it('includes loopPath on events emitted inside loop iterations', async () => {
 		const target: ExecutionTarget = {
 			id: 'loop-scope-test',

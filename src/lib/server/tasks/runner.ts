@@ -1,11 +1,11 @@
 import type { TaskDefinition } from "$lib/types/task"
 import { executeTask, taskToExecutionTarget } from "./executor"
-import type { ExecutionStep } from "./execution-engine"
+import type { ExecutionStep, TaskExecutionResumeState } from "./execution-engine"
 import type { Settings } from "$lib/types/settings"
 import type { RunLogger } from "./logs"
 import { emitToLiveRunStream, finishLiveRunStream } from "./live-run-streams"
 import { emitTaskActivity, emitTaskExecutionActivity } from "./activity"
-import { getAppHandle, type TaskRunStatus, type TaskRunStepInput, type TaskRunStepStatus } from "../core/app-db"
+import { getAppHandle, type AppHandle, type TaskRun, type TaskRunStatus, type TaskRunStepInput, type TaskRunStepStatus } from "../core/app-db"
 import type { RunMode } from "$lib/run-mode"
 import { errorMessage } from "$lib/errors"
 
@@ -53,6 +53,34 @@ function collectStepMetadata(task: TaskDefinition): Map<string, StepMetadata> {
 	return metadata
 }
 
+function collectResumeOutputs(app: AppHandle, runId: string): TaskExecutionResumeState | undefined {
+	const completedStepIds = new Set(
+		app.listTaskRunSteps(runId)
+			.filter((step) => step.status === "succeeded")
+			.map((step) => step.stepId),
+	)
+	if (completedStepIds.size === 0) return undefined
+
+	const completedOutputs = new Map<string, string>()
+	const events = app.listTaskRunEvents(runId, 1_000_000)
+	const missingOutputStepIds = new Set(completedStepIds)
+	for (const event of events) {
+		if (event.eventType !== "node:complete") continue
+		if (!event.stepId || !completedStepIds.has(event.stepId)) continue
+		const payload = event.payload as { output?: unknown }
+		if (typeof payload.output === "string") {
+			completedOutputs.set(event.stepId, payload.output)
+			missingOutputStepIds.delete(event.stepId)
+		}
+	}
+	if (missingOutputStepIds.size > 0) {
+		const [stepId] = missingOutputStepIds
+		throw new Error(`Cannot resume task run ${runId}: completed step "${stepId}" has no durable output event`)
+	}
+
+	return completedOutputs.size > 0 ? { completedOutputs } : undefined
+}
+
 export async function pumpRun(
 	id: string,
 	task: TaskDefinition,
@@ -73,7 +101,8 @@ export async function pumpRun(
 	let writeFailed = false
 	const activityRunId = durableTaskRunId ?? id
 	const app = durableTaskRunId ? getAppHandle() : null
-	const taskRunId = durableTaskRunId && app?.getTaskRun(durableTaskRunId) ? durableTaskRunId : null
+	const taskRun: TaskRun | null = durableTaskRunId && app ? app.getTaskRun(durableTaskRunId) : null
+	const taskRunId = taskRun?.id ?? null
 	let stepMetadata = new Map<string, StepMetadata>()
 	if (taskRunId) {
 		try {
@@ -129,10 +158,16 @@ export async function pumpRun(
 		})
 	}
 	emitTaskActivity(activityRunId, task, "task.started", { mode: runMode })
-	updateTaskRun({ status: "running", startedAt: Date.now() })
-	appendTaskRunEvent("run_start", { taskId: task.id, mode: runMode })
+	updateTaskRun({ status: "running", startedAt: taskRun?.startedAt ?? Date.now(), completedAt: null })
 	try {
-		for await (const event of executeTask(task, settings, entry.abort.signal, logger, initialOutputs, runMode)) {
+		const resume = app && taskRunId ? collectResumeOutputs(app, taskRunId) : undefined
+		appendTaskRunEvent("run_start", {
+			taskId: task.id,
+			mode: runMode,
+			resumed: Boolean(resume),
+			resumeStepCount: resume?.completedOutputs.size ?? 0,
+		})
+		for await (const event of executeTask(task, settings, entry.abort.signal, logger, initialOutputs, runMode, resume)) {
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToLiveRunStream(id, event)
 			emitTaskExecutionActivity(activityRunId, task, event)

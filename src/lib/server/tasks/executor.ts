@@ -3,6 +3,7 @@ import {
 	type ExecutionEvent,
 	type ExecutionStep,
 	type ExecutionTarget,
+	type TaskExecutionResumeState,
 	type TaskExecutionResolver,
 } from "./execution-engine"
 import type { Settings } from "$lib/types/settings"
@@ -143,6 +144,7 @@ export async function* executeTask(
 	logger?: RunLogger,
 	initialOutputs?: Record<string, string>,
 	runMode: RunMode = "balanced",
+	resume?: TaskExecutionResumeState,
 ): AsyncGenerator<ExecutionEvent> {
 	const resolver = createTaskResolver()
 	yield* executeExecutionTarget(
@@ -153,5 +155,6 @@ export async function* executeTask(
 		initialOutputs,
 		runMode,
 		resolver,
+		resume,
 	)
 }

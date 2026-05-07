@@ -120,7 +120,7 @@ describe("scheduler state transitions", () => {
 		}, 10_000)
 	})
 
-	it("marks interrupted work items failed during startup recovery", () => {
+	it("marks interrupted work items queued during startup recovery", () => {
 		const app = appMock({
 			getScheduledTask: vi.fn(() => null),
 			getScheduledTaskState: vi.fn(() => scheduleState(0)),
@@ -132,10 +132,9 @@ describe("scheduler state transitions", () => {
 		recoverInterruptedRuntimeWork(app)
 
 		expect(app.updateScheduledTaskState).toHaveBeenCalledWith("task:research:cron", expect.objectContaining({
-			status: "idle",
-			consecutiveFailures: 1,
-			lastError: "Process restarted before this scheduled work finished",
+			status: "queued",
+			lastError: "Process restarted before this task work finished; queued to resume",
 		}), expect.any(Number))
-		expect(app.recoverInterruptedTaskRuns).toHaveBeenCalledTimes(1)
+		expect(app.recoverInterruptedTaskRuns).toHaveBeenCalledWith(expect.any(Number))
 	})
 })

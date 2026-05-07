@@ -118,9 +118,10 @@ export function prepareAppStatements(db: DatabaseType) {
 		`),
 		recoverInterruptedWorkItems: db.prepare(`
 		  UPDATE work_queue
-		  SET status = 'error',
-		      finished_at = @now,
-		      error = COALESCE(error, 'Process restarted before this scheduled work finished'),
+		  SET status = 'queued',
+		      claimed_at = NULL,
+		      started_at = NULL,
+		      error = COALESCE(error, 'Process restarted before this task work finished; queued to resume'),
 		      updated_at = @now
 		  WHERE status IN ('claimed', 'running')
 		  RETURNING id, schedule_id AS scheduleId
@@ -157,21 +158,33 @@ export function prepareAppStatements(db: DatabaseType) {
 		  WHERE status IN ('queued', 'running', 'waiting')
 		  ORDER BY created_at ASC
 		`),
-		recoverInterruptedTaskRuns: db.prepare(`
+		requeueInterruptedTaskRuns: db.prepare(`
+		  UPDATE task_runs
+		  SET status = 'queued',
+		      current_step_id = NULL,
+		      error = COALESCE(error, 'Process restarted before this task run finished; queued to resume'),
+		      updated_at = @now
+		  WHERE status IN ('running', 'waiting')
+		    AND EXISTS (
+		      SELECT 1 FROM work_queue
+		      WHERE work_queue.id = task_runs.work_item_id
+		        AND work_queue.status = 'queued'
+		    )
+		  RETURNING *
+		`),
+		interruptOrphanedTaskRuns: db.prepare(`
 		  UPDATE task_runs
 		  SET status = 'interrupted',
+		      current_step_id = NULL,
 		      completed_at = @now,
 		      error = COALESCE(error, 'Process restarted before this task run finished'),
 		      updated_at = @now
-		  WHERE status IN ('running', 'waiting')
-		     OR (
-		       status = 'queued'
-		       AND NOT EXISTS (
-		         SELECT 1 FROM work_queue
-		         WHERE work_queue.id = task_runs.work_item_id
-		           AND work_queue.status = 'queued'
-		       )
-		     )
+		  WHERE status IN ('queued', 'running', 'waiting')
+		    AND NOT EXISTS (
+		      SELECT 1 FROM work_queue
+		      WHERE work_queue.id = task_runs.work_item_id
+		        AND work_queue.status = 'queued'
+		    )
 		  RETURNING *
 		`),
 		recoverInterruptedTaskRunSteps: db.prepare(`

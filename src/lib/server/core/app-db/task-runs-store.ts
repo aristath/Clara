@@ -78,7 +78,10 @@ export function buildTaskRunsStore(stmts: AppStatements) {
 	}
 
 	function recoverInterruptedTaskRuns(now = Date.now()): TaskRun[] {
-		const recovered = (stmts.recoverInterruptedTaskRuns.all({ now }) as TaskRunRow[]).map(mapTaskRun)
+		const recovered = [
+			...(stmts.requeueInterruptedTaskRuns.all({ now }) as TaskRunRow[]),
+			...(stmts.interruptOrphanedTaskRuns.all({ now }) as TaskRunRow[]),
+		].map(mapTaskRun)
 		for (const run of recovered) {
 			stmts.recoverInterruptedTaskRunSteps.all({ runId: run.id, now })
 		}

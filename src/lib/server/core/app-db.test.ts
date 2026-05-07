@@ -258,7 +258,7 @@ describe('createAppDb', () => {
 		expect(handle.finishWorkItem('work', 'done', null, 1500)).toBeNull()
 	})
 
-	it('recovers claimed and running work left behind by a restart', () => {
+	it('requeues claimed and running work left behind by a restart', () => {
 		const handle = createAppDb(':memory:')
 		handle.upsertScheduledTask({
 			id: 'task',
@@ -276,7 +276,14 @@ describe('createAppDb', () => {
 		])
 		expect(handle.recoverInterruptedWorkItems(2000)).toEqual([{ id: 'claimed', scheduleId: 'task' }])
 		expect(handle.listWorkItems()).toMatchObject([
-			{ id: 'claimed', status: 'error', finishedAt: 2000 },
+			{
+				id: 'claimed',
+				status: 'queued',
+				claimedAt: null,
+				startedAt: null,
+				finishedAt: null,
+				error: 'Process restarted before this task work finished; queued to resume',
+			},
 			{ id: 'queued', status: 'queued', finishedAt: null },
 		])
 	})
@@ -471,9 +478,16 @@ describe('createAppDb', () => {
 			taskId: 'task',
 			runAsUserId: 'ari',
 		}, 1000)
+		handle.enqueueWorkItem({
+			id: 'running-work',
+			scheduleId: 'task:task:manual',
+			taskId: 'task',
+			runAsUserId: 'ari',
+		}, 1001)
 		handle.createTaskRun({ id: 'queued', taskId: 'task', mode: 'manual', runAsUserId: 'ari' }, 1000)
 		handle.createTaskRun({ id: 'queued-work', taskId: 'task', mode: 'manual', runAsUserId: 'ari', workItemId: 'queued-work' }, 1000)
-		handle.createTaskRun({ id: 'running', taskId: 'task', mode: 'manual', runAsUserId: 'ari', status: 'running' }, 1001)
+		handle.createTaskRun({ id: 'running', taskId: 'task', mode: 'manual', runAsUserId: 'ari', status: 'running', workItemId: 'running-work' }, 1001)
+		handle.createTaskRun({ id: 'orphan-running', taskId: 'task', mode: 'manual', runAsUserId: 'ari', status: 'running' }, 1001)
 		handle.createTaskRun({ id: 'waiting', taskId: 'task', mode: 'manual', runAsUserId: 'ari', status: 'waiting' }, 1002)
 		handle.createTaskRun({ id: 'done', taskId: 'task', mode: 'manual', runAsUserId: 'ari', status: 'succeeded' }, 1003)
 		handle.upsertTaskRunStep({
@@ -484,6 +498,13 @@ describe('createAppDb', () => {
 		}, 1004)
 		handle.upsertTaskRunStep({
 			runId: 'running',
+			stepId: 'fetch',
+			stepType: 'shell',
+			status: 'running',
+			startedAt: 1100,
+		}, 1100)
+		handle.upsertTaskRunStep({
+			runId: 'orphan-running',
 			stepId: 'fetch',
 			stepType: 'shell',
 			status: 'running',
@@ -507,17 +528,30 @@ describe('createAppDb', () => {
 			waitedForIdle: true,
 		}, 1200)
 
-		expect(handle.recoverInterruptedTaskRuns(2000)).toMatchObject([
-			{ id: 'queued', status: 'interrupted', completedAt: 2000 },
-			{ id: 'running', status: 'interrupted', completedAt: 2000 },
-			{ id: 'waiting', status: 'interrupted', completedAt: 2000 },
-		])
+		const recoveredRuns = handle.recoverInterruptedTaskRuns(2000)
+		expect(recoveredRuns).toHaveLength(4)
+		expect(recoveredRuns).toEqual(expect.arrayContaining([
+			expect.objectContaining({ id: 'running', status: 'queued', completedAt: null }),
+			expect.objectContaining({ id: 'queued', status: 'interrupted', completedAt: 2000 }),
+			expect.objectContaining({ id: 'orphan-running', status: 'interrupted', completedAt: 2000 }),
+			expect.objectContaining({ id: 'waiting', status: 'interrupted', completedAt: 2000 }),
+		]))
 		expect(handle.getTaskRun('queued-work')).toMatchObject({ status: 'queued', completedAt: null })
+		expect(handle.getTaskRun('running')).toMatchObject({
+			status: 'queued',
+			currentStepId: null,
+			completedAt: null,
+			error: 'Process restarted before this task run finished; queued to resume',
+		})
 		expect(handle.getTaskRun('done')).toMatchObject({ status: 'succeeded', completedAt: null })
 		expect(handle.getTaskRunStep('queued', 'not-started')).toMatchObject({ status: 'interrupted', completedAt: 2000 })
 		expect(handle.getTaskRunStep('running', 'fetch')).toMatchObject({ status: 'interrupted', completedAt: 2000 })
 		expect(handle.getTaskRunStep('running', 'done-step')).toMatchObject({ status: 'succeeded', completedAt: 1120 })
+		expect(handle.getTaskRunStep('orphan-running', 'fetch')).toMatchObject({ status: 'interrupted', completedAt: 2000 })
 		expect(handle.getTaskRunStep('waiting', 'llm')).toMatchObject({ status: 'interrupted', completedAt: 2000 })
-		expect(handle.listActiveTaskRuns()).toMatchObject([{ id: 'queued-work', status: 'queued' }])
+		expect(handle.listActiveTaskRuns()).toMatchObject([
+			{ id: 'queued-work', status: 'queued' },
+			{ id: 'running', status: 'queued' },
+		])
 	})
 })

@@ -13,7 +13,7 @@ The app may have many users, but the Raspberry Pi and local LLM/GPU runtime are 
 ## Lifecycle
 
 1. `ensureSchedulerStarted()` runs lazily from task and scheduler routes.
-2. Interrupted claimed/running work is recovered as failed on startup.
+2. Interrupted claimed/running work is returned to the queue on startup.
 3. `syncScheduler()` mirrors enabled task definitions into `scheduled_tasks`.
 4. Cron triggers enqueue work items instead of running tasks inline.
 5. A one-minute timer evaluates `schedulePolicy.staleAfterSeconds`.
@@ -27,6 +27,9 @@ The app may have many users, but the Raspberry Pi and local LLM/GPU runtime are 
 | `scheduled_tasks` | One row per cron/stale schedule or internal queue source |
 | `scheduled_task_state` | Last run status, timestamps, failure count, next eligibility |
 | `work_queue` | Queued, claimed, running, done, and failed task work |
+| `task_runs` | Durable run summary, task content hash, inputs, current step, result |
+| `task_run_steps` | Durable per-step status, including loop iteration instances |
+| `task_run_events` | Durable structural execution events used for history and resume |
 
 `scheduled_tasks.id` is a source id such as `task:research:cron`, `task:research:stale`, `task:research:queue`, or `task:research:manual`. `work_queue.schedule_id` points to that source row. The queue also stores the target `task_id`, run-as user, string inputs, optional title, optional dedupe key, priority, selected run mode, and eligibility timestamp.
 
@@ -79,6 +82,14 @@ Failed stale-after runs use exponential backoff capped at one hour.
 - Step timeouts pause while a step is waiting for agent idle and resume once the LLM work starts.
 - When active LLM work finishes, it wakes the scheduler so eligible work can continue promptly.
 - Durable step history stores loop iterations as separate step instances, using ids such as `article-loop[42]/read-article`, so large looped tasks do not overwrite progress for repeated child steps.
+
+## Reboot Resume
+
+Startup recovery requeues work items that were claimed or running when the app stopped. The matching task run is also returned to `queued` when its work item is still queued.
+
+When that work item is claimed again, the scheduler compares the stored task content hash with the current Markdown definition. If the task changed, the run fails instead of guessing how to resume. If the hash matches, the runner rebuilds prior step outputs from succeeded `node:complete` events and skips those completed step instances. Unfinished, waiting, or interrupted steps run again.
+
+A succeeded step without a durable output event is treated as non-resumable and fails the run. That is intentional: rerunning a step that the database says already succeeded could duplicate external side effects.
 
 ## Enqueue API
 
