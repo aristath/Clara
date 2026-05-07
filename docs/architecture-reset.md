@@ -219,37 +219,55 @@ src/lib/server/core/
   app-db/
   user-db.ts
   settings.ts
+  settings-validation.ts
   users.ts
   paths.ts
-  bootstrap.ts
-  events.ts
+  workspace.ts
+  identity.ts
+  overlay.ts
+  agent-busy.ts
+  timeout.ts
+
+src/lib/server/instructions/
+  agents.ts
+  skills.ts
+  frontmatter.ts
 
 src/lib/server/chat/
-  service.ts
   runner.ts
-  repository.ts
+  run-state.ts
+  execution.ts
+  messages.ts
   search.ts
+  assets.ts
+  think-wrapper.ts
   memory-review.ts
 
 src/lib/server/tasks/
   definitions.ts
   markdown.ts
   validation.ts
-  queue.ts
-  scheduler.ts
-  scheduler-policy.ts
-  observability.ts
   runner.ts
   executor.ts
   execution-engine.ts
   llm-loop.ts
   step-control.ts
   step-output.ts
-  run-guard.ts
+  substitute.ts
+  extract-json.ts
   logs.ts
   run-registry.ts
   activity.ts
   post-run-hook.ts
+
+src/lib/server/scheduling/
+  scheduler.ts
+  scheduler-policy.ts
+  scheduler-state.ts
+  scheduler-sync.ts
+  queue.ts
+  run-guard.ts
+  observability.ts
 
 src/lib/server/memory/
   store.ts
@@ -262,6 +280,9 @@ src/lib/server/content/
   url-cache.ts
   url-markdown.ts
   article-markdown.ts
+
+src/lib/server/llm/
+  xml-tool-calls.ts
 
 src/lib/server/domains/
   finance/
@@ -288,6 +309,8 @@ src/lib/server/integrations/
   mcp.ts
   telegram.ts
   browser.ts
+  shell.ts
+  shell-exec.ts
   heartbeat.ts
 ```
 
