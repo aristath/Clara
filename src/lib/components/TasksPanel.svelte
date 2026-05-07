@@ -280,10 +280,16 @@
 			const lines = buffer.split("\n")
 			buffer = lines.pop() ?? ""
 			for (const line of lines) {
-				if (!line.startsWith("data: ")) continue
-				try { handleRunEvent(JSON.parse(line.slice(6))) } catch {}
+				handleRunStreamLine(line)
 			}
 		}
+		if (buffer.trim()) handleRunStreamLine(buffer)
+	}
+
+	function handleRunStreamLine(rawLine: string) {
+		const line = rawLine.replace(/\r$/, "")
+		if (!line.startsWith("data: ")) return
+		try { handleRunEvent(JSON.parse(line.slice(6))) } catch {}
 	}
 
 	function appendRunLog(line: string) {
