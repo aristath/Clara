@@ -163,7 +163,15 @@ export function prepareAppStatements(db: DatabaseType) {
 		      completed_at = @now,
 		      error = COALESCE(error, 'Process restarted before this task run finished'),
 		      updated_at = @now
-		  WHERE status IN ('queued', 'running', 'waiting')
+		  WHERE status IN ('running', 'waiting')
+		     OR (
+		       status = 'queued'
+		       AND NOT EXISTS (
+		         SELECT 1 FROM work_queue
+		         WHERE work_queue.id = task_runs.work_item_id
+		           AND work_queue.status = 'queued'
+		       )
+		     )
 		  RETURNING *
 		`),
 		recoverInterruptedTaskRunSteps: db.prepare(`

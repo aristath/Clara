@@ -458,7 +458,21 @@ describe('createAppDb', () => {
 
 	it('recovers unfinished task runs and their unfinished steps left behind by a restart', () => {
 		const handle = createAppDb(':memory:')
+		handle.upsertScheduledTask({
+			id: 'task:task:manual',
+			taskId: 'task',
+			runAsUserId: 'user-1',
+			trigger: { type: 'manual' },
+			policy: { runWhen: 'immediate' },
+		}, 999)
+		handle.enqueueWorkItem({
+			id: 'queued-work',
+			scheduleId: 'task:task:manual',
+			taskId: 'task',
+			runAsUserId: 'user-1',
+		}, 1000)
 		handle.createTaskRun({ id: 'queued', taskId: 'task', mode: 'manual', runAsUserId: 'user-1' }, 1000)
+		handle.createTaskRun({ id: 'queued-work', taskId: 'task', mode: 'manual', runAsUserId: 'user-1', workItemId: 'queued-work' }, 1000)
 		handle.createTaskRun({ id: 'running', taskId: 'task', mode: 'manual', runAsUserId: 'user-1', status: 'running' }, 1001)
 		handle.createTaskRun({ id: 'waiting', taskId: 'task', mode: 'manual', runAsUserId: 'user-1', status: 'waiting' }, 1002)
 		handle.createTaskRun({ id: 'done', taskId: 'task', mode: 'manual', runAsUserId: 'user-1', status: 'succeeded' }, 1003)
@@ -498,11 +512,12 @@ describe('createAppDb', () => {
 			{ id: 'running', status: 'interrupted', completedAt: 2000 },
 			{ id: 'waiting', status: 'interrupted', completedAt: 2000 },
 		])
+		expect(handle.getTaskRun('queued-work')).toMatchObject({ status: 'queued', completedAt: null })
 		expect(handle.getTaskRun('done')).toMatchObject({ status: 'succeeded', completedAt: null })
 		expect(handle.getTaskRunStep('queued', 'not-started')).toMatchObject({ status: 'interrupted', completedAt: 2000 })
 		expect(handle.getTaskRunStep('running', 'fetch')).toMatchObject({ status: 'interrupted', completedAt: 2000 })
 		expect(handle.getTaskRunStep('running', 'done-step')).toMatchObject({ status: 'succeeded', completedAt: 1120 })
 		expect(handle.getTaskRunStep('waiting', 'llm')).toMatchObject({ status: 'interrupted', completedAt: 2000 })
-		expect(handle.listActiveTaskRuns()).toEqual([])
+		expect(handle.listActiveTaskRuns()).toMatchObject([{ id: 'queued-work', status: 'queued' }])
 	})
 })
