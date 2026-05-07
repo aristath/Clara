@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { createSessionsDb } from "../db"
 import { formatPreviousChatResults, searchPreviousChats } from "./search"
 import { serializeContent, textContent } from "$lib/types/chat"
@@ -19,6 +19,11 @@ const settings: Settings = {
 		},
 	},
 }
+
+afterEach(() => {
+	vi.useRealTimers()
+	vi.unstubAllGlobals()
+})
 
 function fakeEmbed(texts: string[]): Promise<number[][]> {
 	return Promise.resolve(texts.map((text) => {
@@ -82,7 +87,34 @@ describe("searchPreviousChats", () => {
 			baseUrl: "http://127.0.0.1:8091/v1",
 			apiKey: "local",
 			model: "test-embedding",
+			timeoutMs: 8000,
 		})
+	})
+
+	it("times out previous-chat embedding requests", async () => {
+		vi.useFakeTimers()
+		const { stmts } = createSessionsDb(":memory:")
+		const fetchMock = vi.fn((_url: string, init?: RequestInit) => new Promise<never>((_resolve, reject) => {
+			const signal = init?.signal
+			if (signal instanceof AbortSignal) {
+				signal.addEventListener("abort", () => reject(new Error("aborted")))
+			}
+		}))
+		vi.stubGlobal("fetch", fetchMock)
+
+		const promise = searchPreviousChats({
+			...settings,
+			memoryContext: { timeoutMs: 100 },
+		}, "yellow living room", {
+			stmts,
+			indexBatch: 0,
+		})
+		const assertion = expect(promise).rejects.toThrow("Chat embedding request timed out after 100ms")
+		await vi.advanceTimersByTimeAsync(100)
+
+		await assertion
+		const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+		expect(init.signal).toBeInstanceOf(AbortSignal)
 	})
 
 	it("splits embedding batches when the local server rejects a large request", async () => {
