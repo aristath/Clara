@@ -295,13 +295,15 @@ export function getSessionsHandle(userId = currentUserId()): SessionsHandle {
 
 export const db = new Proxy({} as DatabaseType, {
 	get(_target, prop) {
-		const value = (getSessionsHandle().db as any)[prop]
-		return typeof value === 'function' ? value.bind(getSessionsHandle().db) : value
+		const handle = getSessionsHandle().db
+		const value = Reflect.get(handle, prop, handle)
+		return typeof value === 'function' ? value.bind(handle) : value
 	},
 }) as DatabaseType
 
 export const stmts = new Proxy({} as SessionStmts, {
 	get(_target, prop) {
-		return (getSessionsHandle().stmts as any)[prop]
+		const handle = getSessionsHandle().stmts
+		return Reflect.get(handle, prop, handle)
 	},
 }) as SessionStmts
