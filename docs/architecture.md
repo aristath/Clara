@@ -10,6 +10,7 @@ Svelte UI
   -> src/lib/server/chat/runner.ts chat API facade
   -> src/lib/server/chat/run-state.ts chat run registry, streaming, persistence
   -> src/lib/server/chat/execution.ts chat LLM loop and tool orchestration
+  -> src/lib/server/instructions/ agents, skills, and instruction Markdown loading
   -> src/lib/server/tasks/executor.ts task definition execution
   -> src/lib/server/core/agent-busy.ts central agent busy/idle state
   -> src/lib/server/scheduling/scheduler.ts cron, stale checks, queue pump
@@ -24,6 +25,10 @@ API routes should stay small. They validate request shape, choose status codes, 
 `src/routes/api/chat/+server.ts` handles GET/POST/DELETE for chat run streams and cancellation. It imports the chat API facade from `src/lib/server/chat/runner.ts`. Run creation, streaming, and persistence throttling live in `src/lib/server/chat/run-state.ts`; the LLM/tool loop, context assembly, activity events, compaction, and agent-busy bookkeeping live in `src/lib/server/chat/execution.ts`.
 
 Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle task work does not wait for the next timer tick.
+
+## Instructions
+
+`src/lib/server/instructions/` owns model instruction resources: agent Markdown from `data/agents` plus skill Markdown from `data/skills` and `~/.assistant/skills`. Chat and task execution both resolve agents through this module instead of owning separate prompt-resource loading paths.
 
 ## Task Flow
 

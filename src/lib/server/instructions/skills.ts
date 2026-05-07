@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { createHash } from "node:crypto"
 import { dirname, join } from "node:path"
 import { parseFrontmatter } from "./frontmatter"
-import { OVERLAY_DIR, getCachedMergeFileLists, invalidateFileCache, mergeFileLists } from "./core/overlay"
+import { OVERLAY_DIR, getCachedMergeFileLists, invalidateFileCache, mergeFileLists } from "../core/overlay"
 
 const SKILLS_DIR = join(process.cwd(), "data", "skills")
 const OVERLAY_SKILLS_DIR = join(OVERLAY_DIR, "skills")
