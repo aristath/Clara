@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from "svelte"
+	import { errorMessage, isAbortError } from "$lib/errors"
 	import type { TaskDefinition } from "$lib/types/task"
 	import type { ExecutionEvent } from "$lib/types/task-execution"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
@@ -84,7 +85,7 @@
 			if (selectedId && !tasks.some((task) => task.id === selectedId)) selectedId = null
 			if (!selectedId && tasks[0]) void selectTask(tasks[0].id)
 		} catch (err: unknown) {
-			errorText = err instanceof Error ? err.message : String(err)
+			errorText = errorMessage(err)
 		} finally {
 			loading = false
 		}
@@ -110,7 +111,7 @@
 			savedMarkdown = payload.markdown
 			void reconnectRun(id)
 		} catch (err: unknown) {
-			errorText = err instanceof Error ? err.message : String(err)
+			errorText = errorMessage(err)
 		} finally {
 			if (selectedId === id) loadingTask = false
 		}
@@ -135,7 +136,7 @@
 			selectedId = task.id
 			loadingTask = false
 		} catch (err: unknown) {
-			errorText = err instanceof Error ? err.message : String(err)
+			errorText = errorMessage(err)
 		} finally {
 			creating = false
 		}
@@ -160,7 +161,7 @@
 			savedMarkdown = saved.markdown
 			selectedId = saved.id
 		} catch (err: unknown) {
-			errorText = err instanceof Error ? err.message : String(err)
+			errorText = errorMessage(err)
 		} finally {
 			saving = false
 		}
@@ -181,7 +182,7 @@
 			savedMarkdown = ""
 			if (tasks[0]) void selectTask(tasks[0].id)
 		} catch (err: unknown) {
-			errorText = err instanceof Error ? err.message : String(err)
+			errorText = errorMessage(err)
 		} finally {
 			saving = false
 		}
@@ -203,7 +204,7 @@
 				? (result.warnings.length ? result.warnings.join("; ") : "ok")
 				: result.errors.join("; ")
 		} catch (err: unknown) {
-			errorText = err instanceof Error ? err.message : String(err)
+			errorText = errorMessage(err)
 		}
 	}
 
@@ -238,7 +239,7 @@
 			await readRunStream(res.body)
 		} catch (err: unknown) {
 			runStatus = "error"
-			runError = err instanceof Error ? err.message : String(err)
+			runError = errorMessage(err)
 		}
 	}
 
@@ -259,10 +260,10 @@
 			liveOutput = ""
 			await readRunStream(res.body)
 		} catch (err: unknown) {
-			if (err instanceof DOMException && err.name === "AbortError") return
+			if (isAbortError(err)) return
 			if (seq !== runStreamSeq || selectedId !== id) return
 			runStatus = "error"
-			runError = err instanceof Error ? err.message : String(err)
+			runError = errorMessage(err)
 		} finally {
 			if (reconnectAbort === controller) reconnectAbort = null
 		}

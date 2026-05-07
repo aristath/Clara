@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
+	import { errorMessage } from "$lib/errors"
 	import type { Asset } from "$lib/types/chat"
 
 	let assets = $state<Asset[]>([])
@@ -18,8 +19,8 @@
 			const res = await fetch("/api/assets?limit=100")
 			if (!res.ok) throw new Error(await res.text())
 			assets = await res.json()
-		} catch (err: any) {
-			error = err.message
+		} catch (err: unknown) {
+			error = errorMessage(err)
 		} finally {
 			loading = false
 		}
