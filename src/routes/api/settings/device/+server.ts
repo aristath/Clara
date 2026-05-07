@@ -1,0 +1,11 @@
+import { json, type RequestEvent } from "@sveltejs/kit"
+import { saveDeviceSettings } from "$lib/server/settings"
+import { ensureSchedulerStarted } from "$lib/server/tasks/scheduler"
+import { validateDeviceSettings } from "$lib/server/validation"
+
+export async function POST({ request }: RequestEvent) {
+	await ensureSchedulerStarted()
+	const body = validateDeviceSettings(await request.json())
+	await saveDeviceSettings(body)
+	return json({ ok: true })
+}

@@ -1,0 +1,11 @@
+import { json, type RequestEvent } from "@sveltejs/kit"
+import { saveUserPreferences } from "$lib/server/settings"
+import { ensureSchedulerStarted } from "$lib/server/tasks/scheduler"
+import { validateUserPreferences } from "$lib/server/validation"
+
+export async function POST({ request }: RequestEvent) {
+	await ensureSchedulerStarted()
+	const body = validateUserPreferences(await request.json())
+	await saveUserPreferences(body)
+	return json({ ok: true })
+}
