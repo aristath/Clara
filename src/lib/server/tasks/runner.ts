@@ -3,7 +3,7 @@ import { executeTask, taskToExecutionTarget } from "./executor"
 import type { ExecutionStep } from "./execution-engine"
 import type { Settings } from "$lib/types/settings"
 import type { RunLogger } from "./logs"
-import { emitToRun, finishRun } from "./run-registry"
+import { emitToLiveRunStream, finishLiveRunStream } from "./live-run-streams"
 import { emitTaskActivity, emitTaskExecutionActivity } from "./activity"
 import { getAppHandle, type TaskRunStatus, type TaskRunStepInput, type TaskRunStepStatus } from "../core/app-db"
 import type { RunMode } from "$lib/run-mode"
@@ -128,7 +128,7 @@ export async function pumpRun(
 	try {
 		for await (const event of executeTask(task, settings, entry.abort.signal, logger, initialOutputs, runMode)) {
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
-			emitToRun(id, event)
+			emitToLiveRunStream(id, event)
 			emitTaskExecutionActivity(activityRunId, task, event)
 			appendTaskRunEvent(event.type, event, "id" in event && typeof event.id === "string" ? event.id : null)
 			if (event.type === "node:start") {
@@ -152,7 +152,7 @@ export async function pumpRun(
 			}
 		}
 		status = entry.abort.signal.aborted ? "cancelled" : firstNodeError ? "error" : "done"
-		finishRun(id, status)
+		finishLiveRunStream(id, status)
 		finishTaskRun(status === "done" ? "succeeded" : status === "cancelled" ? "cancelled" : "failed", firstNodeError)
 		appendTaskRunEvent("run_end", { status, error: firstNodeError })
 		emitTaskActivity(activityRunId, task, "task.finished", { status })
@@ -161,9 +161,9 @@ export async function pumpRun(
 		const message = errorMessage(err)
 		const ev = { type: "error" as const, error: message }
 		safeWrite(`data: ${JSON.stringify(ev)}\n\n`)
-		emitToRun(id, ev)
+		emitToLiveRunStream(id, ev)
 		emitTaskExecutionActivity(activityRunId, task, ev)
-		finishRun(id, "error")
+		finishLiveRunStream(id, "error")
 		finishTaskRun("failed", message)
 		appendTaskRunEvent("run_error", ev)
 		emitTaskActivity(activityRunId, task, "task.failed", { error: message })

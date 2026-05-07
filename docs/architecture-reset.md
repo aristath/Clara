@@ -256,7 +256,7 @@ src/lib/server/tasks/
   substitute.ts
   extract-json.ts
   logs.ts
-  run-registry.ts
+  live-run-streams.ts
   activity.ts
   post-run-hook.ts
 
