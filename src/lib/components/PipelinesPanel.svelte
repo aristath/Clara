@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from "svelte"
-	import type { PipelineDefinition, TaskDefinition } from "$lib/types/task-pipeline"
+	import type { PipelineDefinition } from "$lib/types/task-pipeline"
 	import type { ExecutionEvent } from "$lib/server/executor"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import { magiStore } from "$lib/store/magi"
@@ -8,7 +8,6 @@
 	type PipelinePayload = PipelineDefinition & { markdown: string }
 
 	let pipelines = $state<PipelineDefinition[]>([])
-	let tasks = $state<TaskDefinition[]>([])
 	let selectedId = $state<string | null>(null)
 	let draft = $state<PipelineDefinition | null>(null)
 	let draftMarkdown = $state("")
@@ -79,14 +78,9 @@
 		loading = true
 		errorText = ""
 		try {
-			const [pipelineRes, taskRes] = await Promise.all([
-				fetch("/api/pipelines"),
-				fetch("/api/tasks"),
-			])
+			const pipelineRes = await fetch("/api/pipelines")
 			if (!pipelineRes.ok) throw new Error(await readError(pipelineRes))
-			if (!taskRes.ok) throw new Error(await readError(taskRes))
 			pipelines = await pipelineRes.json()
-			tasks = await taskRes.json()
 			if (selectedId && !pipelines.some((pipeline) => pipeline.id === selectedId)) selectedId = null
 			if (!selectedId && pipelines[0]) void selectPipeline(pipelines[0].id)
 		} catch (err: unknown) {
@@ -414,15 +408,6 @@
 					<div class="lint-banner">loading pipeline source</div>
 				{/if}
 
-				<div class="task-reference">
-					<span>Available tasks</span>
-					{#if tasks.length}
-						<code>{tasks.map((task) => task.id).join(", ")}</code>
-					{:else}
-						<code>none</code>
-					{/if}
-				</div>
-
 				<label class="textarea-label">
 					<span>Pipeline Markdown</span>
 					<textarea value={draftMarkdown} spellcheck="false" disabled={loadingPipeline} oninput={(event) => { draftMarkdown = event.currentTarget.value; lintText = "" }}></textarea>
@@ -477,8 +462,7 @@
 
 	.definitions-head span,
 	label span,
-	small,
-	.task-reference span {
+	small {
 		color: var(--muted);
 		font-size: 0.75rem;
 	}
@@ -607,21 +591,6 @@
 		min-height: 360px;
 		resize: vertical;
 		line-height: 1.45;
-	}
-
-	.task-reference {
-		display: grid;
-		gap: 0.35rem;
-	}
-
-	code {
-		display: block;
-		overflow-wrap: anywhere;
-		border: 1px solid var(--border);
-		border-radius: 6px;
-		background: #101610;
-		color: #9fd69f;
-		padding: 0.55rem;
 	}
 
 	.run-log,
