@@ -20,7 +20,7 @@ describe('readSchedulerSnapshot', () => {
 		}, 2000)
 		handle.enqueueWorkItem({
 			id: 'work-1',
-			taskId: 'pipeline:demo:stale',
+			scheduleId: 'pipeline:demo:stale',
 			pipelineId: 'demo',
 			runAsUserId: 'user-1',
 			priority: 4,

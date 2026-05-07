@@ -6,8 +6,8 @@ export function pipelineQueueTaskId(pipelineId: string): string {
 	return `pipeline:${pipelineId}:queue`
 }
 
-export function isPipelineQueueTaskId(taskId: string): boolean {
-	return taskId.startsWith("pipeline:") && taskId.endsWith(":queue")
+export function isPipelineQueueScheduleId(scheduleId: string): boolean {
+	return scheduleId.startsWith("pipeline:") && scheduleId.endsWith(":queue")
 }
 
 export interface EnqueuePipelineInput {
@@ -28,9 +28,9 @@ export async function enqueuePipelineRun(
 	const pipeline = getPipelineByName(input.pipeline)
 	if (!pipeline) throw new Error(`Pipeline "${input.pipeline}" not found`)
 	const runAsUserId = input.runAsUserId ?? currentUserId()
-	const taskId = pipelineQueueTaskId(pipeline.id)
+	const scheduleId = pipelineQueueTaskId(pipeline.id)
 	app.upsertScheduledTask({
-		id: taskId,
+		id: scheduleId,
 		pipelineId: pipeline.id,
 		runAsUserId,
 		trigger: { type: "queued_pipeline" },
@@ -38,7 +38,7 @@ export async function enqueuePipelineRun(
 		enabled: true,
 	}, now)
 	const item = app.enqueueWorkItem({
-		taskId,
+		scheduleId,
 		pipelineId: pipeline.id,
 		runAsUserId,
 		title: input.title ?? pipeline.name,
@@ -47,6 +47,6 @@ export async function enqueuePipelineRun(
 		priority: input.priority,
 		eligibleAt: input.eligibleAt,
 	}, now)
-	app.updateScheduledTaskState(taskId, { status: "queued", lastError: null }, now)
+	app.updateScheduledTaskState(scheduleId, { status: "queued", lastError: null }, now)
 	return item
 }

@@ -212,7 +212,7 @@
 								</div>
 								<div>
 									<span class="pill">{item.status}</span>
-									<small>{item.taskId}</small>
+									<small>{item.scheduleId}</small>
 								</div>
 								<div>
 									<span>p{item.priority}</span>

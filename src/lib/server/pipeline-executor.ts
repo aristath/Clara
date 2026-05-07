@@ -136,7 +136,7 @@ function createPipelineResolver(options: DefinitionStoreOptions = {}): PipelineE
 				id: item.id,
 				status: item.status,
 				pipelineId: item.pipelineId,
-				taskId: item.taskId,
+				scheduleId: item.scheduleId,
 				title: item.title,
 				dedupeKey: item.dedupeKey,
 			}

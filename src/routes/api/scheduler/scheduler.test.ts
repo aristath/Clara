@@ -30,7 +30,7 @@ beforeEach(() => {
 	ensureSchedulerStartedMock.mockResolvedValue(undefined)
 	enqueuePipelineRunMock.mockImplementation(async (input) => ({
 		id: `item-${enqueuePipelineRunMock.mock.calls.length}`,
-		taskId: `pipeline:${input.pipeline}:queue`,
+		scheduleId: `pipeline:${input.pipeline}:queue`,
 		pipelineId: input.pipeline,
 		runAsUserId: 'user-1',
 		title: input.title ?? null,

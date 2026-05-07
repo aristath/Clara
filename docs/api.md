@@ -133,7 +133,7 @@ Batch form:
 }
 ```
 
-The response includes queued `item` or `items` with `id`, `taskId`, `pipelineId`, `runAsUserId`, `inputs`, `dedupeKey`, `priority`, `status`, and `eligibleAt`.
+The response includes queued `item` or `items` with `id`, `scheduleId`, `pipelineId`, `runAsUserId`, `inputs`, `dedupeKey`, `priority`, `status`, and `eligibleAt`.
 
 ## Configuration And Metadata
 

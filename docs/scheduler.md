@@ -27,7 +27,7 @@ The app may have many users, but the Raspberry Pi and local LLM/GPU runtime are 
 | `scheduled_task_state` | Last run status, timestamps, failure count, next eligibility |
 | `work_queue` | Queued, claimed, running, done, and failed pipeline work |
 
-The queue stores the target `pipeline_id`, run-as user, string inputs, optional title, optional dedupe key, priority, and eligibility timestamp.
+`scheduled_tasks.id` is a schedule id such as `pipeline:research:cron` or `pipeline:research:stale`. `work_queue.schedule_id` points to that schedule row. The queue also stores the target `pipeline_id`, run-as user, string inputs, optional title, optional dedupe key, priority, and eligibility timestamp.
 
 ## Cron Schedules
 
