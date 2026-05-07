@@ -1,5 +1,5 @@
 import { homedir } from "node:os"
-import type { Settings } from "./settings"
+import type { Settings } from "$lib/types/settings"
 import { ASSISTANT_DIR, userDataDir } from "./user-context"
 
 /**

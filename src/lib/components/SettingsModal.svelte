@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
-	import type { Settings, MCPServerConfig } from "$lib/server/settings"
+	import type { Settings, MCPServerConfig } from "$lib/types/settings"
 	import { parseArgs } from "$lib/parse-args"
 
 	let {

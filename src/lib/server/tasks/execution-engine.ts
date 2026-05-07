@@ -1,4 +1,4 @@
-import type { Settings } from "../settings"
+import type { Settings } from "$lib/types/settings"
 import { createLLMClient } from "../integrations/llm"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { getOrCreatePool } from "../integrations/mcp-pool"

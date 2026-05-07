@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { executeExecutionTarget, type ExecutionTarget } from './execution-engine';
-import type { Settings } from '../settings';
+import type { Settings } from '$lib/types/settings';
 
 const settings: Settings = {
 	llmBaseUrl: 'http://localhost:8080/v1',

@@ -1,4 +1,4 @@
-import type { Settings, MCPServerConfig } from "./settings"
+import type { Settings, MCPServerConfig } from "$lib/types/settings"
 import { WORKSPACE_DIR } from "./workspace"
 
 function isRecord(value: unknown): value is Record<string, unknown> {

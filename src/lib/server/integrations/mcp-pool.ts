@@ -1,5 +1,5 @@
 import { connectAllMCPServers, disconnectAllMCPServers, type MCPClientHandle } from "./mcp"
-import type { MCPServerConfig } from "../settings"
+import type { MCPServerConfig } from "$lib/types/settings"
 
 /**
  * Process-lifetime pool for MCP server connections. Spawning the npx-based

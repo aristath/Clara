@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { buildMemoryQuery, buildMemoryContext, formatMemoryContext } from "./context"
-import type { Settings } from "../settings"
+import type { Settings } from "$lib/types/settings"
 import type { MemorySearchMatch } from "./store"
 
 const settings: Settings = {

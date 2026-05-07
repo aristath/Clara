@@ -3,21 +3,10 @@ import { join, basename } from "node:path"
 import { parseFrontmatter } from "./frontmatter"
 import { loadSkill } from "./skills"
 import { OVERLAY_DIR, getCachedMergeFileLists } from "./overlay"
+import type { AgentConfig, ResolvedAgent } from "$lib/types/agents"
 
 const AGENTS_DIR = join(process.cwd(), "data", "agents")
 const OVERLAY_AGENTS_DIR = join(OVERLAY_DIR, "agents")
-
-export interface AgentConfig {
-	id: string
-	name: string
-	description: string
-	temperature?: number
-	skills: string[]
-}
-
-export interface ResolvedAgent extends AgentConfig {
-	systemPrompt: string
-}
 
 async function loadAgentConfig(fullPath: string): Promise<AgentConfig | null> {
 	try {

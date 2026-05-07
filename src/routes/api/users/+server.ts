@@ -1,5 +1,6 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { ensureUserDir, loadProfiles, sanitizeUserId, saveProfiles, type UserProfile } from "$lib/server/user-context"
+import { ensureUserDir, loadProfiles, sanitizeUserId, saveProfiles } from "$lib/server/user-context"
+import type { UserProfile } from "$lib/types/user"
 
 export async function GET({ locals }: RequestEvent) {
 	const users = await loadProfiles()

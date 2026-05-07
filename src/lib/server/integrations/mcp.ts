@@ -1,9 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
-import type { MCPServerConfig } from "../settings"
+import type { MCPServerConfig } from "$lib/types/settings"
 import type OpenAI from "openai"
 
-export type { MCPServerConfig }
 const MCP_TOOL_TIMEOUT_MS = 60_000
 
 export interface MCPClientHandle {
