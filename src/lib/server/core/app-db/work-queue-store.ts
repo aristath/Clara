@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Database as DatabaseType } from 'better-sqlite3'
-import { encodeJson, mapWorkItem } from './mappers'
+import { encodeJson, mapWorkItem } from './mappers.ts'
 import type { AppStatements } from './statements'
 import type {
 	WorkItem,

@@ -1,5 +1,5 @@
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getAppHandle } from "../core/app-db"
+import { getAppHandle } from "../core/app-db/index.ts"
 import {
 	fetchUrlMarkdown,
 	normalizeHttpUrl,

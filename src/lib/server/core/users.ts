@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs"
 import { readdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { UserProfile } from "$lib/types/user"
-import { SHARED_DIR, USERS_DIR } from "./paths"
+import { SHARED_DIR, USERS_DIR } from "./paths.ts"
 
 export const DEFAULT_USER_ID = sanitizeUserId(process.env.ASSISTANT_DEFAULT_USER || "ari")
 
