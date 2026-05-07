@@ -2,14 +2,13 @@ import cron from "node-cron"
 import type { ScheduledTask as CronTask } from "node-cron"
 import { getPipeline, listPipelines, listTasks } from "./task-pipelines"
 import { loadSettings } from "./settings"
-import { executePipeline } from "./pipeline-executor"
 import { startRunLog } from "./run-log"
 import { fireHook } from "./post-run-hook"
-import { emitPipelineActivity, emitPipelineExecutionActivity } from "./pipeline-activity"
 import { getAppHandle, type ScheduledTask as AppScheduledTask, type ScheduledTaskState, type ScheduledTaskStatePatch, type WorkItem } from "./app-db"
 import { DEFAULT_USER_ID, runWithUserContext } from "./user-context"
 import { isAgentBusy } from "./agent-busy"
 import { isPipelineQueueTaskId } from "./pipeline-queue"
+import { pumpRun } from "./run-pump"
 import {
 	acquirePipelineRun,
 	getActivePipelineRun,
@@ -293,28 +292,47 @@ async function runScheduledPipeline(item: WorkItem) {
 				return
 			}
 
-			const logger = startRunLog(runKey, pipeline.name)
+			const logger = startRunLog(runKey, pipeline.name, item.id)
 			let status: "done" | "error" = "done"
 			let error: string | null = null
 			try {
-				emitPipelineActivity(logger.runId, pipeline, "pipeline.started", { scheduled: true, workItemId: item.id })
-				for await (const event of executePipeline(pipeline, listTasks(), settings, undefined, logger, item.inputs)) {
-					emitPipelineExecutionActivity(logger.runId, pipeline, event, { scheduled: true, workItemId: item.id })
-					if (event.type === "node:error") {
-						error = `Step "${event.label}" failed: ${event.error}`
-						console.error(`Scheduled pipeline ${pipeline.name} failed at "${event.label}": ${event.error}`)
-						status = "error"
-					}
+				const taskRun = getAppHandle().createTaskRun({
+					id: item.id,
+					taskId: pipeline.id,
+					mode: isPipelineQueueTaskId(item.taskId) ? "queued" : "scheduled",
+					triggeringUserId: null,
+					runAsUserId: item.runAsUserId,
+					title: item.title ?? pipeline.name,
+					inputs: item.inputs,
+					workItemId: item.id,
+				})
+				const runStatus = await pumpRun(
+					runKey,
+					pipeline,
+					listTasks(),
+					settings,
+					{ abort: new AbortController() },
+					logger,
+					() => {},
+					{
+						runMode: "balanced",
+						initialOutputs: item.inputs,
+						durableTaskRunId: taskRun.id,
+					},
+				)
+				status = runStatus === "done" ? "done" : "error"
+				error = getAppHandle().getTaskRun(taskRun.id)?.error
+					?? (runStatus === "cancelled" ? "Scheduled run cancelled" : runStatus === "error" ? "Scheduled run failed" : null)
+				if (status === "done") {
+					console.info(`Scheduled pipeline completed: ${pipeline.name}`)
+				} else {
+					console.error(`Scheduled pipeline ${pipeline.name} failed: ${error ?? "unknown error"}`)
 				}
-				emitPipelineActivity(logger.runId, pipeline, "pipeline.finished", { scheduled: true, status, workItemId: item.id })
-				console.info(`Scheduled pipeline completed: ${pipeline.name}`)
 			} catch (err: unknown) {
 				status = "error"
 				error = err instanceof Error ? err.message : String(err)
-				emitPipelineActivity(logger.runId, pipeline, "pipeline.failed", { scheduled: true, error, workItemId: item.id })
 				console.error(`Scheduled ${runKey} crashed:`, error)
 			} finally {
-				logger.finish(status)
 				getAppHandle().finishWorkItem(item.id, status, error)
 				markTaskFinished(item.taskId, status, error)
 				const hookId = settings.postRunHook?.pipelineId
