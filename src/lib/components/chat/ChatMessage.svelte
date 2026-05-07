@@ -13,6 +13,7 @@
 		streaming,
 		isStreaming,
 		editing,
+		editable,
 		editContent = $bindable(""),
 		reaction,
 		onStartEdit,
@@ -26,6 +27,7 @@
 		streaming: boolean
 		isStreaming: boolean
 		editing: boolean
+		editable: boolean
 		editContent: string
 		reaction?: ReactionType
 		onStartEdit: () => void
@@ -36,7 +38,7 @@
 	}>()
 </script>
 
-<div class="message {msg.role}" class:editable={msg.role === "user" && !streaming && !editing}>
+<div class="message {msg.role}" class:editable={editable}>
 	{#if msg.role === "user" && editing}
 		<div class="edit-area">
 			<textarea
@@ -66,10 +68,10 @@
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<div
 			class="content"
-			onclick={msg.role === "user" && !streaming ? onStartEdit : undefined}
-			role={msg.role === "user" ? "button" : undefined}
-			tabindex={msg.role === "user" ? 0 : undefined}
-			onkeydown={msg.role === "user" ? (event) => { if (event.key === "Enter") onStartEdit() } : undefined}
+			onclick={editable ? onStartEdit : undefined}
+			role={editable ? "button" : undefined}
+			tabindex={editable ? 0 : undefined}
+			onkeydown={editable ? (event) => { if (event.key === "Enter") onStartEdit() } : undefined}
 		>
 			{#each msg.content.parts as part}
 				{#if part.type === "text"}
