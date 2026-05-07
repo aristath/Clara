@@ -2,7 +2,9 @@
 
 Tools are model-call capabilities. The app exposes built-in tools, MCP tools, and context-only tools.
 
-Built-ins are registered in `src/lib/server/tools.ts`. MCP tools are discovered from configured MCP servers in `settings.mcpServers`. Context-only tools appear when the caller provides the matching `ToolContext` capability.
+Built-ins are grouped under `src/lib/server/tools/` and composed by `src/lib/server/tools/registry.ts`. MCP tools are discovered from configured MCP servers in `settings.mcpServers`. Context-only tools appear when the caller provides the matching `ToolContext` capability.
+
+The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `browser.ts`, `chat.ts`, `images.ts`, `research.ts`, and `notifications.ts`, then checks for duplicate tool names before exposing them.
 
 ## Built-In Tools
 
@@ -51,6 +53,21 @@ Use `tasks/<task-id>/...` for task artifacts.
 | `scratchpad_queue_complete` | Mark claimed entries `done`, `failed`, or `pending` |
 
 Managed queue operations use a hidden per-file lock beside the queue file, such as `.pending.jsonl.lock`. The lock is created with exclusive file creation and is treated as stale after 30 minutes based on file mtime.
+
+## Browser Tools
+
+Browser tools expose the profile-local persistent browser session owned by `src/lib/server/integrations/browser.ts`.
+
+| Tool | Purpose |
+|---|---|
+| `browser_open` | Open an absolute URL |
+| `browser_observe` | Return current page URL, title, visible text, and refs |
+| `browser_click` | Click a visible element |
+| `browser_type` | Type into an input-like element |
+| `browser_press` | Press a key |
+| `browser_upload_file` | Attach a local file to a file input |
+| `browser_screenshot` | Capture and attach the current viewport |
+| `browser_close` | Close the persistent browser session |
 
 ## Context Tools
 

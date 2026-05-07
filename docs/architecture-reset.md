@@ -268,13 +268,16 @@ src/lib/server/domains/
 src/lib/server/tools/
   registry.ts
   filesystem.ts
+  shell.ts
   scratchpad.ts
-  browser.ts
-  memory.ts
   content.ts
+  browser.ts
   chat.ts
-  tasks.ts
+  contextual.ts
+  images.ts
+  research.ts
   notifications.ts
+  types.ts
 
 src/lib/server/integrations/
   llm.ts

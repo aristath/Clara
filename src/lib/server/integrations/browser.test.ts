@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { formatBrowserObservation, type BrowserObservation } from "./browser"
-import { getBuiltinToolDefinitions } from "../tools"
+import { getBuiltinToolDefinitions } from "../tools/registry"
 
 describe("browser tools", () => {
 	it("exposes CDP-backed browser controls to chat", () => {

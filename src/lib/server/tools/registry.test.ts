@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { callBuiltinTool, getBuiltinToolDefinitions } from './tools';
+import { callBuiltinTool, getBuiltinToolDefinitions } from './registry';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
