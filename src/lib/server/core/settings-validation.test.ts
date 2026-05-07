@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { validateDeviceSettings, validateUserPreferences } from './validation';
-import { WORKSPACE_DIR } from './core/workspace';
+import { validateDeviceSettings, validateUserPreferences } from './settings-validation';
+import { WORKSPACE_DIR } from './workspace';
 
 describe('validateDeviceSettings — postRunHook round-trip', () => {
 	it('preserves postRunHook when present in input', () => {

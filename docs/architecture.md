@@ -71,7 +71,7 @@ Use app SQLite for state that must understand the whole device. Use per-user sto
 
 ## App DB Layer
 
-`src/lib/server/core/app-db/index.ts` is the device-wide SQLite facade. It owns schema initialization and returns one handle composed from focused stores: settings, scheduled tasks, work queue, and task run history. SQL statement preparation lives in `src/lib/server/core/app-db/statements.ts`; row mapping and JSON encoding stay in `src/lib/server/core/app-db/mappers.ts`.
+`src/lib/server/core/app-db/index.ts` is the device-wide SQLite facade. It owns schema initialization and returns one handle composed from focused stores: settings, scheduled tasks, work queue, and task run history. SQL statement preparation lives in `src/lib/server/core/app-db/statements.ts`; row mapping and JSON encoding stay in `src/lib/server/core/app-db/mappers.ts`. Device settings and user preference request validation live in `src/lib/server/core/settings-validation.ts`.
 
 ## Memory Layer
 
