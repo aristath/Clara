@@ -24,6 +24,7 @@
 	let runs = $state<RunRecord[]>([])
 	let selectedId = $state<string | null>(null)
 	let events = $state<RunEvent[]>([])
+	let selectedInputs = $state<Record<string, string>>({})
 	let loading = $state(false)
 	let error = $state("")
 	let actionError = $state("")
@@ -56,6 +57,7 @@
 		if (!res.ok) throw new Error(await res.text())
 		const data = await res.json()
 		events = data.events ?? []
+		selectedInputs = data.inputs && typeof data.inputs === "object" ? data.inputs : {}
 	}
 
 	async function stopSelected() {
@@ -81,7 +83,7 @@
 		const res = await fetch(`/api/tasks/${encodeURIComponent(selected.refId)}/run`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ mode: "balanced" }),
+			body: JSON.stringify({ mode: "balanced", inputs: selectedInputs }),
 		})
 		if (!res.ok) {
 			actionError = await res.text()

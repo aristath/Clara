@@ -12,6 +12,8 @@ export function GET({ params, url }: RequestEvent) {
 	if (taskRun) {
 		return json({
 			run: taskRunToRunRecord(taskRun),
+			inputs: taskRun.inputs,
+			taskHash: taskRun.taskHash,
 			steps: app.listTaskRunSteps(id),
 			events: app.listTaskRunEvents(id, limit).map(taskRunEventToRunEvent),
 		})
