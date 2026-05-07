@@ -11,7 +11,7 @@ describe("activity test endpoint", () => {
 				method: "POST",
 				body: JSON.stringify({ type: "llm.token", channel: "content", count: 3 }),
 			}),
-		} as any)
+		} as Parameters<typeof POST>[0])
 
 		expect(await res.json()).toMatchObject({ ok: true, emitted: 3 })
 		expect(recentActivity().map((event) => event.type)).toEqual(["llm.token", "llm.token", "llm.token"])

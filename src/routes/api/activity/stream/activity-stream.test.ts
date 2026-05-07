@@ -6,7 +6,7 @@ describe("activity stream endpoint", () => {
 		const res = GET({
 			request: new Request("http://localhost/api/activity/stream"),
 			url: new URL("http://localhost/api/activity/stream"),
-		} as any)
+		} as Parameters<typeof GET>[0])
 
 		expect(res.headers.get("content-type")).toBe("text/event-stream")
 		const reader = res.body!.getReader()
