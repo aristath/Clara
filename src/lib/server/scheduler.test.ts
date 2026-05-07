@@ -19,6 +19,7 @@ const appHandle = vi.hoisted(() => ({
 	setScheduledTaskEnabled: vi.fn(),
 	createTaskRun: vi.fn(),
 	getTaskRun: vi.fn(),
+	recoverInterruptedTaskRuns: vi.fn(),
 }))
 const isAgentBusyMock = vi.hoisted(() => vi.fn())
 const getPipelineMock = vi.hoisted(() => vi.fn())
@@ -90,6 +91,7 @@ function workItem(overrides: Partial<WorkItem> = {}): WorkItem {
 
 function resetMocks() {
 	vi.resetModules()
+	vi.clearAllMocks()
 	appHandle.recoverInterruptedWorkItems.mockReturnValue([])
 	appHandle.listScheduledTasks.mockReturnValue([])
 	appHandle.listRunningWorkItems.mockReturnValue([])
@@ -112,6 +114,7 @@ function resetMocks() {
 		error: null,
 	}))
 	appHandle.getTaskRun.mockReturnValue(null)
+	appHandle.recoverInterruptedTaskRuns.mockReturnValue([])
 	isAgentBusyMock.mockReturnValue(false)
 	getPipelineMock.mockReturnValue(null)
 	listPipelinesMock.mockReturnValue([])
@@ -157,6 +160,16 @@ describe('pipeline scheduler', () => {
 			pumpingStartedAt: null,
 			runningPipelineIds: [],
 		})
+	})
+
+	it('recovers interrupted durable task runs on startup', async () => {
+		const { ensureSchedulerStarted } = await loadScheduler()
+
+		await ensureSchedulerStarted()
+		await settleScheduler()
+
+		expect(appHandle.recoverInterruptedWorkItems).toHaveBeenCalledTimes(1)
+		expect(appHandle.recoverInterruptedTaskRuns).toHaveBeenCalledTimes(1)
 	})
 
 	it('creates a durable queued task run for queued work items', async () => {
