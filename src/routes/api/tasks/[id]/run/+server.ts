@@ -7,7 +7,7 @@ import { startRunLog } from "$lib/server/tasks/logs"
 import { normalizeRunMode } from "$lib/run-mode"
 import { pumpRun } from "$lib/server/tasks/runner"
 import { getAppHandle } from "$lib/server/core/app-db"
-import { DEFAULT_USER_ID } from "$lib/server/user-context"
+import { DEFAULT_USER_ID } from "$lib/server/core/users"
 import {
 	acquireTaskRun,
 	TaskAlreadyRunningError,

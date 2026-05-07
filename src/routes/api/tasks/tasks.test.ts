@@ -13,7 +13,7 @@ function tempAssistantDir() {
 
 async function loadTaskRoutes(assistantDir = tempAssistantDir()) {
 	vi.resetModules()
-	vi.doMock('$lib/server/user-context', () => ({ ASSISTANT_DIR: assistantDir }))
+	vi.doMock('$lib/server/core/paths', () => ({ ASSISTANT_DIR: assistantDir }))
 	vi.doMock('$lib/server/tasks/scheduler', () => ({
 		ensureSchedulerStarted: vi.fn(async () => {}),
 		syncScheduler: vi.fn(async () => {}),
@@ -45,7 +45,7 @@ function invalidJsonEvent() {
 
 afterEach(() => {
 	vi.resetModules()
-	vi.doUnmock('$lib/server/user-context')
+	vi.doUnmock('$lib/server/core/paths')
 	vi.doUnmock('$lib/server/tasks/scheduler')
 	for (const dir of tempDirs.splice(0)) {
 		rmSync(dir, { recursive: true, force: true })

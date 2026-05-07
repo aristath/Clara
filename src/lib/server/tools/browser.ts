@@ -11,7 +11,7 @@ import {
 	formatBrowserObservation,
 	type BrowserTarget,
 } from "../integrations/browser"
-import { currentUserId } from "../user-context"
+import { currentUserId } from "../core/users"
 import type { BuiltinTool } from "./types"
 
 export const browserTools: BuiltinTool[] = [

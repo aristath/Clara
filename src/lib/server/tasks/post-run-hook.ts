@@ -3,7 +3,7 @@ import type { Settings } from "$lib/types/settings"
 import { startRunLog } from "./logs"
 import { pumpRun } from "./runner"
 import { getAppHandle } from "../core/app-db"
-import { currentUserId } from "../user-context"
+import { currentUserId } from "../core/users"
 import {
 	acquireTaskRun,
 	TaskAlreadyRunningError,

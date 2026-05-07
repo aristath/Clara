@@ -1,7 +1,7 @@
 import { db, stmts } from "../core/user-db"
 import { appendRunEvent, createRunRecord, finishRunRecord } from "../observability/run-history"
 import { emitActivity } from "../observability/activity"
-import { currentUserId } from "../user-context"
+import { currentUserId } from "../core/users"
 import { serializeContent, textContent } from "$lib/types/chat"
 
 const RECENT_RUN_TTL_MS = 10 * 60 * 1000

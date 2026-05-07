@@ -17,7 +17,7 @@ import {
 	type TelegramUpdate,
 } from "./telegram"
 import { parseStoredContent, serializeContent, textContent, type ChatMessage } from "$lib/types/chat"
-import { ensureUserDir, labelFromUserId, loadProfiles, runWithUserContext, sanitizeUserId, saveProfiles } from "../user-context"
+import { ensureUserDir, labelFromUserId, loadProfiles, runWithUserContext, sanitizeUserId, saveProfiles } from "../core/users"
 import { queueChatEmbeddingIndex } from "../chat/search"
 import { errorMessage } from "$lib/errors"
 
