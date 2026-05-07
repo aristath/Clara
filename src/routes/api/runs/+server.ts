@@ -1,7 +1,14 @@
 import { json, type RequestEvent } from "@sveltejs/kit"
 import { listRunRecords } from "$lib/server/run-history"
+import { getAppHandle } from "$lib/server/app-db"
+import { taskRunToRunRecord } from "$lib/server/runs-view"
 
 export function GET({ url }: RequestEvent) {
 	const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit") ?? 50) || 50))
-	return json(listRunRecords(limit))
+	const taskRuns = getAppHandle().listTaskRuns(limit).map(taskRunToRunRecord)
+	const chatRuns = listRunRecords(limit).filter((run) => run.kind === "chat")
+	const runs = [...taskRuns, ...chatRuns]
+		.sort((a, b) => b.updatedAt - a.updatedAt)
+		.slice(0, limit)
+	return json(runs)
 }
