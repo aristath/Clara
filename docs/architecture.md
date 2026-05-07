@@ -22,7 +22,7 @@ API routes should stay small. They validate request shape, choose status codes, 
 
 ## Chat Flow
 
-`src/routes/api/chat/+server.ts` handles GET/POST/DELETE for chat run streams and cancellation. It imports the chat API facade from `src/lib/server/chat/runner.ts`. Run creation, streaming, and persistence throttling live in `src/lib/server/chat/run-state.ts`; the LLM/tool loop, context assembly, activity events, compaction, and agent-busy bookkeeping live in `src/lib/server/chat/execution.ts`.
+`src/routes/api/chat/+server.ts` handles GET/POST/DELETE for chat run streams and cancellation. It imports the chat API facade from `src/lib/server/chat/runner.ts`. Run creation, streaming, and persistence throttling live in `src/lib/server/chat/run-state.ts`; the LLM/tool loop, context assembly, activity events, compaction, and agent-busy bookkeeping live in `src/lib/server/chat/execution.ts`. Shared LLM-output compatibility parsers, such as XML tool-call recovery for local models, live in `src/lib/server/llm/`.
 
 Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle task work does not wait for the next timer tick.
 

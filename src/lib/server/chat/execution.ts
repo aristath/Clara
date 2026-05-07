@@ -7,7 +7,7 @@ import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type Agen
 import { resolveAgent } from "../instructions/agents"
 import { loadIdentity } from "../core/identity"
 import { listSkills } from "../instructions/skills"
-import { extractXmlToolCalls, stripXmlToolCalls } from "../xml-tool-calls"
+import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
 import { ThinkTagWrapper } from "./think-wrapper"
 import { expandPaths, expandSettings, WORKSPACE_DIR } from "../core/workspace"
 import { userDataDir } from "../core/users"
