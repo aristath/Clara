@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { appendFile, mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises"
 import { basename, dirname, join, resolve, sep } from "node:path"
+import { errorCode } from "$lib/errors"
 import { userDataDir } from "./user-context"
 
 const DEFAULT_READ_LIMIT = 200_000
@@ -139,8 +140,8 @@ export async function readScratchpadJson(path: string, opts: { root?: string } =
 	try {
 		const { content } = await readScratchpadFile(path, { root: opts.root, maxBytes: 5_000_000 })
 		return JSON.parse(content)
-	} catch (err: any) {
-		if (err?.code === "ENOENT") return null
+	} catch (err: unknown) {
+		if (errorCode(err) === "ENOENT") return null
 		throw err
 	}
 }
@@ -301,8 +302,8 @@ async function readQueue(path: string, root?: string): Promise<ScratchpadQueueEn
 	let raw = ""
 	try {
 		raw = await readFile(target, "utf-8")
-	} catch (err: any) {
-		if (err?.code === "ENOENT") return []
+	} catch (err: unknown) {
+		if (errorCode(err) === "ENOENT") return []
 		throw err
 	}
 	const entries: ScratchpadQueueEntry[] = []
@@ -334,8 +335,8 @@ async function withScratchpadLock<T>(path: string, root: string | undefined, fn:
 			const handle = await open(lockPath, "wx")
 			await handle.close()
 			break
-		} catch (err: any) {
-			if (err?.code !== "EEXIST") throw err
+		} catch (err: unknown) {
+			if (errorCode(err) !== "EEXIST") throw err
 			await removeStaleLock(lockPath)
 			if (Date.now() - started > LOCK_ACQUIRE_TIMEOUT_MS) throw new Error(`Timed out waiting for scratchpad lock: ${lockPath}`)
 			await sleep(LOCK_RETRY_MS)
@@ -354,8 +355,8 @@ async function removeStaleLock(lockPath: string) {
 		if (Date.now() - info.mtimeMs > STALE_LOCK_TTL_MS) {
 			await unlink(lockPath).catch(() => {})
 		}
-	} catch (err: any) {
-		if (err?.code !== "ENOENT") throw err
+	} catch (err: unknown) {
+		if (errorCode(err) !== "ENOENT") throw err
 	}
 }
 
