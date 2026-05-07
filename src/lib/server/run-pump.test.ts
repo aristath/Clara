@@ -24,10 +24,6 @@ vi.mock("./pipeline-activity", () => ({
 	emitPipelineExecutionActivity: vi.fn(),
 }))
 
-vi.mock("./scheduler", () => ({
-	wakeScheduler: vi.fn(),
-}))
-
 vi.mock("./app-db", () => ({
 	getAppHandle: () => appMock,
 }))
@@ -83,8 +79,11 @@ describe("pumpRun durable task run persistence", () => {
 			{ abort: new AbortController() },
 			logger(),
 			vi.fn(),
-			"balanced",
-			"history-1",
+			{
+				runMode: "balanced",
+				historyId: "history-1",
+				durableTaskRunId: "history-1",
+			},
 		)
 
 		expect(status).toBe("done")
@@ -123,8 +122,10 @@ describe("pumpRun durable task run persistence", () => {
 			{ abort: new AbortController() },
 			logger(),
 			vi.fn(),
-			"balanced",
-			"history-1",
+			{
+				runMode: "balanced",
+				historyId: "history-1",
+			},
 		)).resolves.toBe("done")
 
 		expect(appMock.updateTaskRun).not.toHaveBeenCalled()

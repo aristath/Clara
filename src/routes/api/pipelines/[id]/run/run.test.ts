@@ -5,6 +5,7 @@ async function loadRoute() {
 	const createTaskRun = vi.fn()
 	vi.doMock('$lib/server/scheduler', () => ({
 		ensureSchedulerStarted: vi.fn(async () => {}),
+		wakeScheduler: vi.fn(),
 	}))
 	vi.doMock('$lib/server/task-pipelines', () => ({
 		getPipeline: vi.fn(() => ({

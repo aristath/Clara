@@ -5,9 +5,16 @@ import type { RunLogger } from "./run-log"
 import { emitToRun, finishRun } from "./run-registry"
 import { appendRunEvent, finishRunRecord } from "./run-history"
 import { emitPipelineActivity, emitPipelineExecutionActivity } from "./pipeline-activity"
-import { wakeScheduler } from "./scheduler"
 import { getAppHandle, type TaskRunStatus } from "./app-db"
 import type { RunMode } from "$lib/run-mode"
+
+export interface PumpRunOptions {
+	runMode?: RunMode
+	historyId?: string
+	initialOutputs?: Record<string, string>
+	durableTaskRunId?: string
+	onFinished?: () => void
+}
 
 export async function pumpRun(
 	id: string,
@@ -17,16 +24,21 @@ export async function pumpRun(
 	entry: { abort: AbortController },
 	logger: RunLogger,
 	write: (line: string) => void,
-	runMode: RunMode = "balanced",
-	historyId?: string,
-	initialOutputs?: Record<string, string>,
+	options: PumpRunOptions = {},
 ): Promise<"done" | "error" | "cancelled"> {
+	const {
+		runMode = "balanced",
+		historyId,
+		initialOutputs,
+		durableTaskRunId,
+		onFinished,
+	} = options
 	let status: "done" | "error" | "cancelled" = "done"
 	let firstNodeError: string | null = null
 	let writeFailed = false
-	const activityRunId = historyId ?? id
-	const app = historyId ? getAppHandle() : null
-	const taskRunId = historyId && app?.getTaskRun(historyId) ? historyId : null
+	const activityRunId = durableTaskRunId ?? historyId ?? id
+	const app = durableTaskRunId ? getAppHandle() : null
+	const taskRunId = durableTaskRunId && app?.getTaskRun(durableTaskRunId) ? durableTaskRunId : null
 	const safeWrite = (line: string) => {
 		if (writeFailed) return
 		try { write(line) } catch { writeFailed = true }
@@ -80,7 +92,9 @@ export async function pumpRun(
 		emitPipelineActivity(activityRunId, pipeline, "pipeline.failed", { error: err.message })
 	} finally {
 		logger.finish(status)
-		wakeScheduler()
+		try { onFinished?.() } catch (err) {
+			console.error("Run completion callback failed:", err)
+		}
 	}
 	return status
 }

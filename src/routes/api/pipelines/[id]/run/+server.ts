@@ -1,7 +1,7 @@
 import { error, type RequestEvent } from "@sveltejs/kit"
 import { getPipeline, lintPipeline, listTasks } from "$lib/server/task-pipelines"
 import { loadSettings } from "$lib/server/settings"
-import { ensureSchedulerStarted } from "$lib/server/scheduler"
+import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/run-registry"
 import { startRunLog } from "$lib/server/run-log"
 import { createRunRecord } from "$lib/server/run-history"
@@ -87,7 +87,13 @@ export async function POST({ params, request, locals }: RequestEvent) {
 				const logger = startRunLog(runKey, pipeline.name)
 				const write = (line: string) => controller.enqueue(encoder.encode(line))
 				try {
-					await pumpRun(runKey, pipeline, tasks, settings, entry, logger, write, runMode, historyId, inputs)
+					await pumpRun(runKey, pipeline, tasks, settings, entry, logger, write, {
+						runMode,
+						historyId,
+						initialOutputs: inputs,
+						durableTaskRunId: historyId,
+						onFinished: wakeScheduler,
+					})
 				} finally {
 					releasePipelineRun?.()
 					try { controller.close() } catch { /* already closed */ }
