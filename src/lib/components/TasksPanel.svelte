@@ -102,13 +102,13 @@
 		loadingTask = true
 		try {
 			const res = await fetch(`/api/tasks/${encodeURIComponent(id)}`)
-				if (!res.ok) throw new Error(await readError(res))
-				const payload: TaskPayload = await res.json()
-				if (selectedId !== id || draftMarkdown || savedMarkdown) return
-				draft = payload
-				draftMarkdown = payload.markdown
-				savedMarkdown = payload.markdown
-				void reconnectRun(id)
+			if (!res.ok) throw new Error(await readError(res))
+			const payload: TaskPayload = await res.json()
+			if (selectedId !== id || draftMarkdown || savedMarkdown) return
+			draft = payload
+			draftMarkdown = payload.markdown
+			savedMarkdown = payload.markdown
+			void reconnectRun(id)
 		} catch (err: unknown) {
 			errorText = err instanceof Error ? err.message : String(err)
 		} finally {
@@ -390,12 +390,12 @@
 									<option value="deep">deep</option>
 								</select>
 							</label>
-								<button onclick={validateTask} disabled={saving || loadingTask}>check</button>
-								<button onclick={runTask} disabled={saving || loadingTask}>run</button>
-							{/if}
-							<button onclick={resetDraft} disabled={!dirty || saving}>reset</button>
-							<button class="danger" onclick={deleteTask} disabled={saving || loadingTask}>delete</button>
-							<button onclick={saveTask} disabled={!dirty || saving || loadingTask}>{saving ? "saving" : "save"}</button>
+							<button onclick={validateTask} disabled={saving || loadingTask}>check</button>
+							<button onclick={runTask} disabled={saving || loadingTask}>run</button>
+						{/if}
+						<button onclick={resetDraft} disabled={!dirty || saving}>reset</button>
+						<button class="danger" onclick={deleteTask} disabled={saving || loadingTask}>delete</button>
+						<button onclick={saveTask} disabled={!dirty || saving || loadingTask}>{saving ? "saving" : "save"}</button>
 					</div>
 				</div>
 				{#if runStatus === "error" && runError}
