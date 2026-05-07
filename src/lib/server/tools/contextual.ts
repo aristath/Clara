@@ -4,31 +4,6 @@ import type { ToolContext } from "./types"
 export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
 	const result: OpenAI.Chat.ChatCompletionTool[] = []
 
-	if (ctx?.taskRunner) {
-		result.push({
-			type: "function",
-			function: {
-				name: "run_task",
-				description: "Run a named task as a sub-task and return its final output. Use this to delegate structured multi-step work to a predefined task.",
-				parameters: {
-					type: "object",
-					properties: {
-						task: {
-							type: "string",
-							description: "Name or slug of the task to run.",
-						},
-						inputs: {
-							type: "object",
-							additionalProperties: { type: "string" },
-							description: "Optional key-value pairs to inject as inputs. The task can reference them as {{key.output}}.",
-						},
-					},
-					required: ["task"],
-				},
-			},
-		})
-	}
-
 	if (ctx?.taskEnqueuer) {
 		result.push({
 			type: "function",
@@ -125,13 +100,6 @@ export async function callContextualTool(
 	args: Record<string, unknown>,
 	ctx?: ToolContext
 ): Promise<string | null> {
-	if (name === "run_task") {
-		if (!ctx?.taskRunner) return "run_task is not available in this context."
-		const task = String(args.task ?? "")
-		const inputs = normalizeInputs(args.inputs)
-		return ctx.taskRunner(task, inputs)
-	}
-
 	if (name === "enqueue_task") {
 		if (!ctx?.taskEnqueuer) return "enqueue_task is not available in this context."
 		const task = String(args.task ?? "")

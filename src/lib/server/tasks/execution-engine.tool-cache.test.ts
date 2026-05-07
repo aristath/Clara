@@ -25,9 +25,8 @@ describe('isToolCacheable', () => {
 		expect(isToolCacheable('list_directory')).toBe(false);
 	});
 
-	it('does not cache spawn_agent / run_task / use_skill', () => {
+	it('does not cache contextual tools', () => {
 		expect(isToolCacheable('spawn_agent')).toBe(false);
-		expect(isToolCacheable('run_task')).toBe(false);
 		expect(isToolCacheable('enqueue_task')).toBe(false);
 		expect(isToolCacheable('use_skill')).toBe(false);
 	});

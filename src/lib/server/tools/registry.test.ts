@@ -87,6 +87,7 @@ describe('task queue tool', () => {
 		const withContext = getBuiltinToolDefinitions({ taskEnqueuer: async () => '{}' })
 			.filter((tool) => tool.type === 'function')
 			.map((tool) => tool.function.name);
+		expect(withContext).not.toContain('run_task');
 		expect(withContext).toContain('enqueue_task');
 	});
 
