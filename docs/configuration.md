@@ -40,7 +40,6 @@ The active user's file wins last. `mcpServers` arrays merge by `name`; other arr
     "timeoutMs": 1800
   },
   "memoryStore": {
-    "backend": "openmemory",
     "mem0": {
       "userId": "assistant",
       "collectionName": "assistant_memories",
@@ -70,11 +69,10 @@ The active user's file wins last. `mcpServers` arrays merge by `name`; other arr
 | `workspace` | Base path for `@/` expansion |
 | `postRunHook.taskId` | Optional task to run after scheduled task completion |
 | `memoryContext` | Automatic curated memory context for chat |
-| `memoryStore.backend` | Active long-term memory backend: `openmemory` or `mem0` |
-| `memoryStore.mem0` | Mem0 OSS settings used when the backend is `mem0` |
+| `memoryStore.mem0` | Mem0 OSS settings for long-term memory |
 | `mcpServers` | MCP server definitions |
 
-`mem0` uses the `mem0ai/oss` SDK. The intended vector store is `pgvector`; configure the Postgres connection through `memoryStore.mem0.vectorStoreConfig` or the `MEM0_PGVECTOR_*` / `PG*` environment variables. Mem0's own history store is disabled by default because the app owns curated-memory review and deduplication. If embeddings do not come from OpenAI, set `embeddingBaseUrl`, `embeddingApiKey`, `embeddingModel`, and `embeddingDims` explicitly; the pgvector table dimension must match `embeddingDims`. For pgvector retrieval, the app converts Postgres cosine distance into normalized relevance and only exposes semantic `similarity` from the explicit Mem0 similarity path.
+Mem0 uses the `mem0ai/oss` SDK. The intended vector store is `pgvector`; configure the Postgres connection through `memoryStore.mem0.vectorStoreConfig` or the `MEM0_PGVECTOR_*` / `PG*` environment variables. Mem0's own history store is disabled by default because the app owns curated-memory review and deduplication. If embeddings do not come from OpenAI, set `embeddingBaseUrl`, `embeddingApiKey`, `embeddingModel`, and `embeddingDims` explicitly; the pgvector table dimension must match `embeddingDims`. For pgvector retrieval, the app converts Postgres cosine distance into normalized relevance and only exposes semantic `similarity` from the explicit Mem0 similarity path.
 
 ## MCP Server Example
 

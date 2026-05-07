@@ -3,7 +3,7 @@ import type { MCPServerConfig } from "./settings"
 
 /**
  * Process-lifetime pool for MCP server connections. Spawning the npx-based
- * servers (searxng, openmemory, …) costs multiple seconds per chat turn —
+ * servers can cost multiple seconds per chat turn, so
  * we only want to pay that once, not on every request.
  *
  * The pool keys on JSON.stringify(mcpServers). When the configuration

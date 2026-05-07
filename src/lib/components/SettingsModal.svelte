@@ -27,7 +27,6 @@
 	let memoryContextMinScore = $state(0.35)
 	let memoryContextMaxChars = $state(1600)
 	let memoryContextTimeoutMs = $state(1800)
-	let memoryStoreBackend = $state<"openmemory" | "mem0">("openmemory")
 	let mem0UserId = $state("assistant")
 	let mem0CollectionName = $state("assistant_memories")
 	let mem0VectorStoreProvider = $state("pgvector")
@@ -175,7 +174,6 @@
 	function normalizeMemoryStore(settings: Settings): NonNullable<Settings["memoryStore"]> {
 		const mem0 = settings.memoryStore?.mem0 ?? {}
 		return {
-			backend: settings.memoryStore?.backend === "mem0" ? "mem0" : "openmemory",
 			mem0: {
 				userId: mem0.userId ?? "assistant",
 				collectionName: mem0.collectionName ?? "assistant_memories",
@@ -199,7 +197,6 @@
 
 	function applyMemoryStore(memoryStore: NonNullable<Settings["memoryStore"]>) {
 		const mem0 = memoryStore.mem0 ?? {}
-		memoryStoreBackend = memoryStore.backend === "mem0" ? "mem0" : "openmemory"
 		mem0UserId = mem0.userId ?? "assistant"
 		mem0CollectionName = mem0.collectionName ?? "assistant_memories"
 		mem0VectorStoreProvider = mem0.vectorStoreProvider ?? "pgvector"
@@ -234,7 +231,6 @@
 		const vectorStoreConfig = parseMem0VectorStoreConfig(strict)
 		const embeddingDims = Number(mem0EmbeddingDims)
 		return {
-			backend: memoryStoreBackend,
 			mem0: {
 				userId: mem0UserId.trim() || "assistant",
 				collectionName: mem0CollectionName.trim() || "assistant_memories",
@@ -420,14 +416,6 @@
 
 			<section>
 				<h3>Memory</h3>
-				<h4>Backend</h4>
-				<label>
-					<span>Backend</span>
-					<select bind:value={memoryStoreBackend}>
-						<option value="openmemory">OpenMemory</option>
-						<option value="mem0">Mem0</option>
-					</select>
-				</label>
 				<h4>Context</h4>
 				<label class="checkbox-row">
 					<input bind:checked={memoryContextEnabled} type="checkbox" />
@@ -451,81 +439,79 @@
 						<input bind:value={memoryContextTimeoutMs} type="number" min="100" max="8000" step="100" />
 					</label>
 				</div>
-				{#if memoryStoreBackend === "mem0"}
-					<div class="grid-fields">
+				<div class="grid-fields">
+					<label>
+						<span>Mem0 user ID</span>
+						<input bind:value={mem0UserId} type="text" placeholder="assistant" />
+					</label>
+					<label>
+						<span>Collection</span>
+						<input bind:value={mem0CollectionName} type="text" placeholder="assistant_memories" />
+					</label>
+					<label>
+						<span>Vector store</span>
+						<input bind:value={mem0VectorStoreProvider} type="text" placeholder="pgvector" />
+					</label>
+					<label>
+						<span>Duplicate threshold</span>
+						<input bind:value={mem0DuplicateThreshold} type="number" min="0" max="1" step="0.01" />
+					</label>
+					{#if mem0VectorStoreProvider.trim().toLowerCase() === "memory"}
 						<label>
-							<span>Mem0 user ID</span>
-							<input bind:value={mem0UserId} type="text" placeholder="assistant" />
+							<span>Vector DB path</span>
+							<input bind:value={mem0VectorDbPath} type="text" placeholder="~/.assistant/mem0-vectors.db" />
 						</label>
+					{/if}
+					<label>
+						<span>Embedding model</span>
+						<input bind:value={mem0EmbeddingModel} type="text" placeholder="text-embedding-3-small" />
+					</label>
+					<label>
+						<span>Embedding dimensions</span>
+						<input bind:value={mem0EmbeddingDims} type="number" min="1" step="1" placeholder="1536" />
+					</label>
+					<label>
+						<span>Embedding base URL</span>
+						<input bind:value={mem0EmbeddingBaseUrl} type="text" placeholder="https://api.openai.com/v1" />
+					</label>
+					<label>
+						<span>Embedding API key</span>
+						<input bind:value={mem0EmbeddingApiKey} type="password" placeholder="OPENAI_API_KEY" />
+					</label>
+					<label>
+						<span>LLM model</span>
+						<input bind:value={mem0LlmModel} type="text" placeholder={defaultModel || "gpt-5-mini"} />
+					</label>
+					<label>
+						<span>LLM base URL</span>
+						<input bind:value={mem0LlmBaseUrl} type="text" placeholder={llmBaseUrl || "https://api.openai.com/v1"} />
+					</label>
+					<label>
+						<span>LLM API key</span>
+						<input bind:value={mem0LlmApiKey} type="password" placeholder="same as app LLM" />
+					</label>
+					<label class="checkbox-row">
+						<input bind:checked={mem0Infer} type="checkbox" />
+						<span>Let Mem0 infer memories from raw messages</span>
+					</label>
+					<label class="checkbox-row">
+						<input bind:checked={mem0HistoryEnabled} type="checkbox" />
+						<span>Store Mem0 history</span>
+					</label>
+					{#if mem0HistoryEnabled}
 						<label>
-							<span>Collection</span>
-							<input bind:value={mem0CollectionName} type="text" placeholder="assistant_memories" />
+							<span>History DB path</span>
+							<input bind:value={mem0HistoryDbPath} type="text" placeholder="~/.assistant/mem0-history.db" />
 						</label>
-						<label>
-							<span>Vector store</span>
-							<input bind:value={mem0VectorStoreProvider} type="text" placeholder="pgvector" />
-						</label>
-						<label>
-							<span>Duplicate threshold</span>
-							<input bind:value={mem0DuplicateThreshold} type="number" min="0" max="1" step="0.01" />
-						</label>
-						{#if mem0VectorStoreProvider.trim().toLowerCase() === "memory"}
-							<label>
-								<span>Vector DB path</span>
-								<input bind:value={mem0VectorDbPath} type="text" placeholder="~/.assistant/mem0-vectors.db" />
-							</label>
-						{/if}
-						<label>
-							<span>Embedding model</span>
-							<input bind:value={mem0EmbeddingModel} type="text" placeholder="text-embedding-3-small" />
-						</label>
-						<label>
-							<span>Embedding dimensions</span>
-							<input bind:value={mem0EmbeddingDims} type="number" min="1" step="1" placeholder="1536" />
-						</label>
-						<label>
-							<span>Embedding base URL</span>
-							<input bind:value={mem0EmbeddingBaseUrl} type="text" placeholder="https://api.openai.com/v1" />
-						</label>
-						<label>
-							<span>Embedding API key</span>
-							<input bind:value={mem0EmbeddingApiKey} type="password" placeholder="OPENAI_API_KEY" />
-						</label>
-						<label>
-							<span>LLM model</span>
-							<input bind:value={mem0LlmModel} type="text" placeholder={defaultModel || "gpt-5-mini"} />
-						</label>
-						<label>
-							<span>LLM base URL</span>
-							<input bind:value={mem0LlmBaseUrl} type="text" placeholder={llmBaseUrl || "https://api.openai.com/v1"} />
-						</label>
-						<label>
-							<span>LLM API key</span>
-							<input bind:value={mem0LlmApiKey} type="password" placeholder="same as app LLM" />
-						</label>
-						<label class="checkbox-row">
-							<input bind:checked={mem0Infer} type="checkbox" />
-							<span>Let Mem0 infer memories from raw messages</span>
-						</label>
-						<label class="checkbox-row">
-							<input bind:checked={mem0HistoryEnabled} type="checkbox" />
-							<span>Store Mem0 history</span>
-						</label>
-						{#if mem0HistoryEnabled}
-							<label>
-								<span>History DB path</span>
-								<input bind:value={mem0HistoryDbPath} type="text" placeholder="~/.assistant/mem0-history.db" />
-							</label>
-						{/if}
-					</div>
-					<details class="add-server">
-						<summary>Advanced vector config</summary>
-						<label>
-							<span>Vector store config JSON</span>
-							<textarea bind:value={mem0VectorStoreConfig} rows="5" placeholder={mem0VectorStoreConfigPlaceholder}></textarea>
-						</label>
-					</details>
-				{/if}
+					{/if}
+				</div>
+				<details class="add-server">
+					<summary>Advanced vector config</summary>
+					<label>
+						<span>Vector store config JSON</span>
+						<textarea bind:value={mem0VectorStoreConfig} rows="5" placeholder={mem0VectorStoreConfigPlaceholder}></textarea>
+					</label>
+				</details>
 			</section>
 
 			<section>

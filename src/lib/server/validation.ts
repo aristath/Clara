@@ -61,34 +61,29 @@ export function validateSettings(input: unknown): Settings {
 		result.memoryContext = memoryContext
 	}
 	if (isRecord(input.memoryStore)) {
-		const backend = input.memoryStore.backend === "mem0" ? "mem0" : "openmemory"
-		const memoryStore: Settings["memoryStore"] = { backend }
-		if (isRecord(input.memoryStore.mem0)) {
-			const raw = input.memoryStore.mem0
-			const mem0: NonNullable<Settings["memoryStore"]>["mem0"] = {}
-			for (const key of [
-				"userId",
-				"collectionName",
-				"vectorStoreProvider",
-				"vectorDbPath",
-				"historyDbPath",
-				"embeddingModel",
-				"embeddingBaseUrl",
-				"embeddingApiKey",
-				"llmModel",
-				"llmBaseUrl",
-				"llmApiKey",
-			] as const) {
-				if (typeof raw[key] === "string") mem0[key] = raw[key].trim()
-			}
-			if (isRecord(raw.vectorStoreConfig)) mem0.vectorStoreConfig = raw.vectorStoreConfig
-			if (typeof raw.disableHistory === "boolean") mem0.disableHistory = raw.disableHistory
-			if (typeof raw.infer === "boolean") mem0.infer = raw.infer
-			if (typeof raw.embeddingDims === "number") mem0.embeddingDims = Math.max(1, Math.floor(raw.embeddingDims))
-			if (typeof raw.duplicateThreshold === "number") mem0.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
-			memoryStore.mem0 = mem0
+		const raw: Record<string, unknown> = isRecord(input.memoryStore.mem0) ? input.memoryStore.mem0 : {}
+		const mem0: NonNullable<Settings["memoryStore"]>["mem0"] = {}
+		for (const key of [
+			"userId",
+			"collectionName",
+			"vectorStoreProvider",
+			"vectorDbPath",
+			"historyDbPath",
+			"embeddingModel",
+			"embeddingBaseUrl",
+			"embeddingApiKey",
+			"llmModel",
+			"llmBaseUrl",
+			"llmApiKey",
+		] as const) {
+			if (typeof raw[key] === "string") mem0[key] = raw[key].trim()
 		}
-		result.memoryStore = memoryStore
+		if (isRecord(raw.vectorStoreConfig)) mem0.vectorStoreConfig = raw.vectorStoreConfig
+		if (typeof raw.disableHistory === "boolean") mem0.disableHistory = raw.disableHistory
+		if (typeof raw.infer === "boolean") mem0.infer = raw.infer
+		if (typeof raw.embeddingDims === "number") mem0.embeddingDims = Math.max(1, Math.floor(raw.embeddingDims))
+		if (typeof raw.duplicateThreshold === "number") mem0.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
+		result.memoryStore = { mem0 }
 	}
 	return result
 }

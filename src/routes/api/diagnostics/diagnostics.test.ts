@@ -48,7 +48,7 @@ beforeEach(() => {
 
 	checkLLMHealthMock.mockResolvedValue({ ok: true, models: ['m'] })
 	listTasksMock.mockResolvedValue([])
-	getOrCreatePoolMock.mockResolvedValue([{ name: 'openmemory', tools: [] }])
+	getOrCreatePoolMock.mockResolvedValue([{ name: 'local-toolbox', tools: [] }])
 	getSessionsHandleMock.mockReturnValue({
 		db: {
 			prepare: vi.fn(() => ({
@@ -78,10 +78,10 @@ describe('/api/diagnostics', () => {
 			contextSize: 0,
 			workspace: '/tmp/profile',
 			mcpServers: [{
-				name: 'openmemory',
+				name: 'local-toolbox',
 				command: 'npx',
-				args: ['-y', '@/bin/openmemory'],
-				env: { OM_DB_PATH: '@/openmemory.sqlite' },
+				args: ['-y', '@/bin/toolbox'],
+				env: { TOOLBOX_PATH: '@/toolbox.sqlite' },
 			}],
 		})
 
@@ -89,10 +89,10 @@ describe('/api/diagnostics', () => {
 		expect(res.ok).toBe(true)
 
 		expect(getOrCreatePoolMock).toHaveBeenCalledWith([{
-			name: 'openmemory',
+			name: 'local-toolbox',
 			command: 'npx',
-			args: ['-y', '/tmp/profile/bin/openmemory'],
-			env: { OM_DB_PATH: '/tmp/profile/openmemory.sqlite' },
+			args: ['-y', '/tmp/profile/bin/toolbox'],
+			env: { TOOLBOX_PATH: '/tmp/profile/toolbox.sqlite' },
 		}])
 	})
 })
