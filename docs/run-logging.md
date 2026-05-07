@@ -58,7 +58,7 @@ Key behavior:
 
 ## Run History
 
-`src/lib/server/run-history.ts` records chat and task runs in the active user's `.sessions.sqlite`. This supports the UI run history list without reading filesystem logs.
+`src/lib/server/observability/run-history.ts` records chat and task runs in the active user's `.sessions.sqlite`. This supports the UI run history list without reading filesystem logs.
 
 ## Debugging Failed Runs
 

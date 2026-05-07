@@ -7,7 +7,7 @@ vi.mock('$lib/server/app-db', () => ({
 	getAppHandle: () => ({ listTaskRuns: listTaskRunsMock }),
 }))
 
-vi.mock('$lib/server/run-history', () => ({
+vi.mock('$lib/server/observability/run-history', () => ({
 	listRunRecords: listRunRecordsMock,
 }))
 

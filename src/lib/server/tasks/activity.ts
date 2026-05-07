@@ -1,4 +1,4 @@
-import { emitActivity } from "../activity"
+import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../user-context"
 import type { ExecutionEvent } from "./execution-engine"
 import type { TaskDefinition } from "$lib/types/task"

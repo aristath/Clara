@@ -17,7 +17,7 @@ vi.mock("./executor", () => ({
 	taskToExecutionTarget: taskToExecutionTargetMock,
 }))
 
-vi.mock("../run-history", () => ({
+vi.mock("../observability/run-history", () => ({
 	appendRunEvent: vi.fn(),
 	finishRunRecord: vi.fn(),
 }))

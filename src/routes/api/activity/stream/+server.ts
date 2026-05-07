@@ -1,5 +1,5 @@
 import type { RequestEvent } from "@sveltejs/kit"
-import { encodeActivitySse, recentActivity, subscribeActivity } from "$lib/server/activity"
+import { encodeActivitySse, recentActivity, subscribeActivity } from "$lib/server/observability/activity"
 
 const HEARTBEAT_MS = 15000
 

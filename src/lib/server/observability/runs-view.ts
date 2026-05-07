@@ -1,4 +1,4 @@
-import type { TaskRun, TaskRunEvent, TaskRunStatus } from "./app-db"
+import type { TaskRun, TaskRunEvent, TaskRunStatus } from "../app-db"
 import type { DurableRunEvent, DurableRunRecord, DurableRunStatus } from "./run-history"
 
 export function taskRunStatusToRunStatus(status: TaskRunStatus): DurableRunStatus {
