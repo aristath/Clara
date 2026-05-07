@@ -76,6 +76,7 @@ Failed stale-after runs use exponential backoff capped at one hour.
 - Prompt, MAGI, condition, and until-condition evaluations wait for the agent to become idle before calling the LLM.
 - Step timeouts pause while a step is waiting for agent idle and resume once the LLM work starts.
 - When active LLM work finishes, it wakes the scheduler so eligible work can continue promptly.
+- Durable step history stores loop iterations as separate step instances, using ids such as `article-loop[42]/read-article`, so large looped tasks do not overwrite progress for repeated child steps.
 
 ## Enqueue API
 

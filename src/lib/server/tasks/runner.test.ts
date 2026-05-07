@@ -156,6 +156,64 @@ describe("pumpRun durable task run persistence", () => {
 		}))
 	})
 
+	it("persists loop iterations as separate durable step instances", async () => {
+		const taskWithLoop: TaskDefinition = {
+			...task,
+			steps: [{
+				id: "articles",
+				type: "loop",
+				stepId: "select",
+				parseAs: "json-array",
+				body: [{ id: "read", type: "shell", label: "Read", config: { command: "echo ok" }, timeout: 45 }],
+			}],
+		}
+		appMock.getTaskRun.mockReturnValue({ id: "run-loop" })
+		taskToExecutionTargetMock.mockReturnValue({
+			id: "daily-research",
+			name: "Daily Research",
+			steps: [{
+				id: "articles",
+				type: "loop",
+				label: "Articles",
+				config: { stepId: "select", parseAs: "json-array" },
+				body: [{ id: "read", type: "shell", label: "Read", timeout: 45, config: { command: "echo ok" } }],
+			}],
+		})
+		executeTaskMock.mockImplementation(async function* () {
+			yield { type: "node:start", id: "read", label: "Read", loopPath: "articles[0]" }
+			yield { type: "node:complete", id: "read", label: "Read", output: "first", loopPath: "articles[0]" }
+			yield { type: "node:start", id: "read", label: "Read", loopPath: "articles[1]" }
+			yield { type: "node:complete", id: "read", label: "Read", output: "second", loopPath: "articles[1]" }
+		})
+
+		await pumpRun(
+			"task:daily-research",
+			taskWithLoop,
+			settings,
+			{ abort: new AbortController() },
+			logger(),
+			vi.fn(),
+			{ durableTaskRunId: "run-loop" },
+		)
+
+		expect(appMock.upsertTaskRunStep).toHaveBeenCalledWith(expect.objectContaining({
+			runId: "run-loop",
+			stepId: "articles[0]/read",
+			stepType: "shell",
+			timeoutSeconds: 45,
+		}))
+		expect(appMock.upsertTaskRunStep).toHaveBeenCalledWith(expect.objectContaining({
+			runId: "run-loop",
+			stepId: "articles[1]/read",
+			stepType: "shell",
+			timeoutSeconds: 45,
+		}))
+		expect(appMock.appendTaskRunEvent).toHaveBeenCalledWith("run-loop", "node:start", expect.objectContaining({
+			id: "read",
+			loopPath: "articles[0]",
+		}), "articles[0]/read")
+	})
+
 	it("records LLM idle waits and step failures in durable step state", async () => {
 		appMock.getTaskRun.mockReturnValue({ id: "run-1" })
 		taskToExecutionTargetMock.mockReturnValue({

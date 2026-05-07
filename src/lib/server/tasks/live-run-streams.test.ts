@@ -33,6 +33,15 @@ describe("live-run-streams", () => {
 		expect(entry.tokenBuffers.has("a")).toBe(false)
 	})
 
+	it("keeps loop iteration token buffers separate", () => {
+		const entry = startLiveRunStream("r-loop-token")
+		emitToLiveRunStream("r-loop-token", { type: "node:token", id: "read", loopPath: "articles[0]", text: "first" })
+		emitToLiveRunStream("r-loop-token", { type: "node:token", id: "read", loopPath: "articles[1]", text: "second" })
+		emitToLiveRunStream("r-loop-token", { type: "node:complete", id: "read", loopPath: "articles[0]", label: "Read", output: "done" })
+		expect(entry.tokenBuffers.has("articles[0]/read")).toBe(false)
+		expect(entry.tokenBuffers.get("articles[1]/read")).toBe("second")
+	})
+
 	it("caps events at 1000, FIFO-evicting older ones and counting drops", () => {
 		const entry = startLiveRunStream("r3")
 		for (let i = 0; i < 1100; i++) {

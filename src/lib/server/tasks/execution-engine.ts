@@ -37,6 +37,11 @@ function agentWorkId(step: ExecutionStep, loopPath: string): string {
 	return loopPath ? `${loopPath}/${step.id}` : step.id
 }
 
+function scopeEvent<T extends ExecutionEvent>(event: T, loopPath: string): T {
+	if (event.type === "done") return event
+	return loopPath ? { ...event, loopPath } : event
+}
+
 async function* executeSteps(
 	steps: ExecutionStep[],
 	outputs: Map<string, string>,
@@ -138,7 +143,7 @@ async function* executeSteps(
 
 		const stepLog = logger?.log.bind(logger)
 
-		yield { type: "node:start", id: step.id, label: step.label }
+		yield scopeEvent({ type: "node:start", id: step.id, label: step.label }, loopPath)
 		stepLog?.({ eventType: "step_start", stepId: step.id, stepLabel: step.label, loopPath })
 
 		const stepLogFn: StepLogFn = (eventType, toolName, content) =>
@@ -166,14 +171,14 @@ async function* executeSteps(
 			create: () => AsyncGenerator<ExecutionEvent, string>,
 		): AsyncGenerator<ExecutionEvent, string> {
 			if (!agentWorkOwned && agentWorkDepth <= 0 && isAgentBusy()) {
-				yield { type: "node:waiting", id: step.id, label: step.label, reason: "agent_idle" }
+				yield scopeEvent({ type: "node:waiting", id: step.id, label: step.label, reason: "agent_idle" }, loopPath)
 				stepLog?.({ eventType: "agent_wait", stepId: step.id, stepLabel: step.label, loopPath, content: "Waiting for agent idle before LLM work." })
 			}
 			const releaseAgentWork = await acquireAgentWork()
 			try {
 				const gen = create()
 				let r = await stepControl.wait(gen.next())
-				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
+				while (!r.done) { yield scopeEvent(r.value, loopPath); r = await stepControl.wait(gen.next()) }
 				return r.value
 			} finally {
 				releaseAgentWork()
@@ -193,7 +198,7 @@ async function* executeSteps(
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
-				yield { type: "node:complete", id: step.id, label: step.label, output }
+				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
 
 			} else if (step.type === "condition") {
 				const q = substitute(step.config.question, outputs, itemStack)
@@ -208,7 +213,7 @@ async function* executeSteps(
 				outputs.set(step.id, answer)
 				lastOutput = answer
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: answer })
-				yield { type: "node:complete", id: step.id, label: step.label, output: answer }
+				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output: answer }, loopPath)
 
 				const branchSteps = branch === "true" ? step.yes : step.no
 				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, stepSignal, loopPath, logger, workspace, runMode, resolver, agentWorkOwned)
@@ -219,7 +224,7 @@ async function* executeSteps(
 			} else if (step.type === "shell") {
 				const command = expandPath(substitute(step.config.command, outputs, itemStack), workspace)
 				const cwd = step.config.cwd ? expandPath(substitute(step.config.cwd, outputs, itemStack), workspace) : undefined
-				yield { type: "node:token", id: step.id, text: `${HR}\n[SHELL]\n$ ${command}\n${cwd ? `(cwd: ${cwd})\n` : ""}${HR}\n` }
+				yield scopeEvent({ type: "node:token", id: step.id, text: `${HR}\n[SHELL]\n$ ${command}\n${cwd ? `(cwd: ${cwd})\n` : ""}${HR}\n` }, loopPath)
 				stepLogFn("shell_command", undefined, command + (cwd ? `\n(cwd: ${cwd})` : ""))
 				const { stdout, stderr, exitCode } = await stepControl.wait(runShell(command, cwd, step.config.timeout, {
 					ASSISTANT_USER_ID: currentUserId(),
@@ -229,7 +234,7 @@ async function* executeSteps(
 				if (stderr.trim()) parts.push(`[stderr]\n${stderr.trim()}`)
 				if (exitCode !== null && exitCode !== 0) parts.push(`[exit ${exitCode}]`)
 				const output = parts.join("\n") || "(no output)"
-				yield { type: "node:token", id: step.id, text: `${output}\n${HR}\n` }
+				yield scopeEvent({ type: "node:token", id: step.id, text: `${output}\n${HR}\n` }, loopPath)
 				stepLogFn("shell_result", undefined, output)
 				if (exitCode !== null && exitCode !== 0) {
 					throw new Error(`Shell command exited with code ${exitCode}`)
@@ -237,7 +242,7 @@ async function* executeSteps(
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
-				yield { type: "node:complete", id: step.id, label: step.label, output }
+				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
 
 			} else if (step.type === "magi") {
 				const agent = await stepControl.wait(resolveAgent("magi"))
@@ -261,8 +266,8 @@ async function* executeSteps(
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
-				yield { type: "magi:output", id: step.id, label: step.label, output }
-				yield { type: "node:complete", id: step.id, label: step.label, output }
+				yield scopeEvent({ type: "magi:output", id: step.id, label: step.label, output }, loopPath)
+				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
 
 			} else if (step.type === "until") {
 				const untilStep = step as Extract<ExecutionStep, { type: "until" }>
@@ -299,12 +304,12 @@ async function* executeSteps(
 				outputs.set(step.id, result)
 				lastOutput = result
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: result })
-				yield {
+				yield scopeEvent({
 					type: "node:complete",
 					id: step.id,
 					label: step.label,
 					output: approved ? "Approved" : `Not approved after ${maxIter} iterations — skipping`,
-				}
+				}, loopPath)
 
 			} else {
 				// loop
@@ -313,7 +318,7 @@ async function* executeSteps(
 				const parsedItems = parseItems(sourceOutput, loopStep.config.parseAs)
 				const items = parsedItems.items
 				if (parsedItems.warning) {
-					yield { type: "node:warn", id: loopStep.id, label: loopStep.label, warning: parsedItems.warning }
+					yield scopeEvent({ type: "node:warn", id: loopStep.id, label: loopStep.label, warning: parsedItems.warning }, loopPath)
 				}
 				const concurrency = Math.max(1, loopStep.config.concurrency ?? 1)
 				let iterationOutputs: string[]
@@ -341,7 +346,10 @@ async function* executeSteps(
 							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, agentWorkOwned)
 						},
 						stepSignal,
-						(idx) => ({ id: loopStep.id, label: `${loopStep.label} [${idx}]` }),
+						(idx) => {
+							const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
+							return { id: loopStep.id, label: `${loopStep.label} [${idx}]`, loopPath: iterPath }
+						},
 					)
 					let r = await stepControl.wait(parallelGen.next())
 					while (!r.done) { yield r.value; r = await stepControl.wait(parallelGen.next()) }
@@ -354,19 +362,19 @@ async function* executeSteps(
 				outputs.set(loopStep.id, summary)
 				lastOutput = summary
 				stepLog?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
-				yield {
+				yield scopeEvent({
 					type: "node:complete",
 					id: loopStep.id,
 					label: loopStep.label,
 					output: summary,
-				}
+				}, loopPath)
 			}
 
 		} catch (err: unknown) {
 			if (signal?.aborted) return lastOutput
 			const message = errorMessage(err)
 			stepLog?.({ eventType: "step_error", stepId: step.id, stepLabel: step.label, loopPath, content: message })
-			yield { type: "node:error", id: step.id, label: step.label, error: message }
+			yield scopeEvent({ type: "node:error", id: step.id, label: step.label, error: message }, loopPath)
 			stepErrored = true
 		} finally {
 			stepControl.clear()

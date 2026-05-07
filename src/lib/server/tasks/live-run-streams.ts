@@ -15,10 +15,16 @@ interface RunEventShape {
 	type?: unknown
 	id?: unknown
 	text?: unknown
+	loopPath?: unknown
 }
 
 function eventShape(event: object): RunEventShape {
 	return event as RunEventShape
+}
+
+function eventKey(event: RunEventShape): string | null {
+	if (typeof event.id !== 'string') return null
+	return typeof event.loopPath === 'string' && event.loopPath ? `${event.loopPath}/${event.id}` : event.id
 }
 
 export function startLiveRunStream(id: string): LiveRunStream {
@@ -44,9 +50,10 @@ export function emitToLiveRunStream(id: string, event: object) {
 	const shaped = eventShape(event)
 	const line = `data: ${JSON.stringify(event)}\n\n`
 	if (shaped.type === 'node:token') {
-		if (typeof shaped.id === 'string' && typeof shaped.text === 'string') {
-			const previous = stream.tokenBuffers.get(shaped.id) ?? ''
-			stream.tokenBuffers.set(shaped.id, (previous + shaped.text).slice(-MAX_TOKEN_BUFFER_CHARS))
+		const key = eventKey(shaped)
+		if (key && typeof shaped.text === 'string') {
+			const previous = stream.tokenBuffers.get(key) ?? ''
+			stream.tokenBuffers.set(key, (previous + shaped.text).slice(-MAX_TOKEN_BUFFER_CHARS))
 		}
 	} else {
 		stream.events.push(line)
@@ -60,7 +67,8 @@ export function emitToLiveRunStream(id: string, event: object) {
 			(shaped.type === 'node:complete' || shaped.type === 'node:error')
 			&& typeof shaped.id === 'string'
 		) {
-			stream.tokenBuffers.delete(shaped.id)
+			const key = eventKey(shaped)
+			if (key) stream.tokenBuffers.delete(key)
 		}
 	}
 	for (const fn of stream.listeners) fn(line)

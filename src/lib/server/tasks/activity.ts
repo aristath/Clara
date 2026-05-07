@@ -6,6 +6,10 @@ import type { TaskDefinition } from "$lib/types/task"
 export type TaskActivitySource = Record<string, unknown>
 export type TaskActivityEvent = ExecutionEvent | { type: "error"; error: string }
 
+function eventStepKey(event: { id: string; loopPath?: string }): string {
+	return event.loopPath ? `${event.loopPath}/${event.id}` : event.id
+}
+
 export function emitTaskActivity(
 	runId: string,
 	task: TaskDefinition,
@@ -33,47 +37,47 @@ export function emitTaskExecutionActivity(
 	if (event.type === "node:start") {
 		emitTaskActivity(runId, task, "task.step.started", {
 			...source,
-			stepId: event.id,
+			stepId: eventStepKey(event),
 			label: event.label,
 		})
 	} else if (event.type === "node:waiting") {
 		emitTaskActivity(runId, task, "task.step.waiting", {
 			...source,
-			stepId: event.id,
+			stepId: eventStepKey(event),
 			label: event.label,
 			reason: event.reason,
 		})
 	} else if (event.type === "node:token") {
 		emitTaskActivity(runId, task, "task.step.token", {
 			...source,
-			stepId: event.id,
+			stepId: eventStepKey(event),
 			text: event.text,
 		})
 	} else if (event.type === "node:complete") {
 		emitTaskActivity(runId, task, "task.step.finished", {
 			...source,
-			stepId: event.id,
+			stepId: eventStepKey(event),
 			label: event.label,
 			output: event.output,
 		})
 	} else if (event.type === "node:error") {
 		emitTaskActivity(runId, task, "task.step.failed", {
 			...source,
-			stepId: event.id,
+			stepId: eventStepKey(event),
 			label: event.label,
 			error: event.error,
 		})
 	} else if (event.type === "node:warn") {
 		emitTaskActivity(runId, task, "task.step.warning", {
 			...source,
-			stepId: event.id,
+			stepId: eventStepKey(event),
 			label: event.label,
 			warning: event.warning,
 		})
 	} else if (event.type === "magi:output") {
 		emitTaskActivity(runId, task, "task.magi.output", {
 			...source,
-			stepId: event.id,
+			stepId: eventStepKey(event),
 			label: event.label,
 			output: event.output,
 		})
