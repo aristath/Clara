@@ -2,6 +2,7 @@ import { getTask, listTasks } from "../tasks/definitions"
 import { loadSettings } from "../core/settings"
 import { startRunLog } from "../tasks/logs"
 import { fireHook } from "../tasks/post-run-hook"
+import { taskContentHash } from "../tasks/hash"
 import { getAppHandle, type WorkItem } from "../core/app-db"
 import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { isAgentBusy } from "../core/agent-busy"
@@ -179,6 +180,7 @@ async function runScheduledTask(item: WorkItem) {
 				const taskRun = getAppHandle().createTaskRun({
 					id: item.id,
 					taskId: task.id,
+					taskHash: taskContentHash(task),
 					mode: isTaskQueueScheduleId(item.scheduleId) ? "queued" : "scheduled",
 					triggeringUserId: null,
 					runAsUserId: item.runAsUserId,

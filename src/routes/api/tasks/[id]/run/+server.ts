@@ -12,6 +12,7 @@ import {
 import { startRunLog } from "$lib/server/tasks/logs"
 import { normalizeRunMode } from "$lib/run-mode"
 import { pumpRun } from "$lib/server/tasks/runner"
+import { taskContentHash } from "$lib/server/tasks/hash"
 import { getAppHandle } from "$lib/server/core/app-db"
 import { DEFAULT_USER_ID, runWithUserContext } from "$lib/server/core/users"
 import {
@@ -75,6 +76,7 @@ export async function POST({ params, request, locals }: RequestEvent) {
 		getAppHandle().createTaskRun({
 			id: taskRunId,
 			taskId: id,
+			taskHash: taskContentHash(task),
 			mode: "manual",
 			triggeringUserId: runAsUserId,
 			runAsUserId,

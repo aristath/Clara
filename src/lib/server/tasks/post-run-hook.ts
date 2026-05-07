@@ -1,5 +1,6 @@
 import { getTask } from "./definitions"
 import type { Settings } from "$lib/types/settings"
+import { taskContentHash } from "./hash"
 import { startRunLog } from "./logs"
 import { pumpRun } from "./runner"
 import { getAppHandle } from "../core/app-db"
@@ -41,6 +42,7 @@ export async function fireHook(
 			getAppHandle().createTaskRun({
 				id: hookLogger.runId,
 				taskId: hookTask.id,
+				taskHash: taskContentHash(hookTask),
 				mode: "sub-task",
 				triggeringUserId: currentUserId(),
 				runAsUserId: currentUserId(),

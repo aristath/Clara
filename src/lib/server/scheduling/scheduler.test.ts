@@ -184,6 +184,7 @@ describe('task scheduler', () => {
 		expect(appHandle.createTaskRun).toHaveBeenCalledWith(expect.objectContaining({
 			id: 'work-1',
 			taskId: 'daily-research',
+			taskHash: expect.stringMatching(/^sha256:/),
 			mode: 'queued',
 			runAsUserId: 'user-1',
 			title: 'Queued research',
