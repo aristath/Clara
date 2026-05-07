@@ -927,22 +927,24 @@ function buildAppHandle(db: DatabaseType) {
 	}
 
 	function upsertTaskRunStep(input: TaskRunStepInput, now = Date.now()): TaskRunStep {
+		const current = getTaskRunStep(input.runId, input.stepId)
+		const has = (key: keyof TaskRunStepInput) => Object.hasOwn(input, key)
 		stmts.upsertTaskRunStep.run({
 			runId: input.runId,
 			stepId: input.stepId,
 			stepType: input.stepType,
 			status: input.status ?? 'pending',
-			inputArtifactsJson: encodeJson(input.inputArtifacts ?? []),
-			outputArtifactsJson: encodeJson(input.outputArtifacts ?? []),
-			timeoutSeconds: input.timeoutSeconds ?? null,
-			retryCount: input.retryCount ?? 0,
-			requiresLlm: input.requiresLlm ? 1 : 0,
-			waitedForIdle: input.waitedForIdle ? 1 : 0,
-			resumePolicy: input.resumePolicy ?? 'auto',
-			idempotencyKey: input.idempotencyKey ?? null,
-			error: input.error ?? null,
-			startedAt: input.startedAt ?? null,
-			completedAt: input.completedAt ?? null,
+			inputArtifactsJson: encodeJson(input.inputArtifacts ?? current?.inputArtifacts ?? []),
+			outputArtifactsJson: encodeJson(input.outputArtifacts ?? current?.outputArtifacts ?? []),
+			timeoutSeconds: has('timeoutSeconds') ? input.timeoutSeconds ?? null : current?.timeoutSeconds ?? null,
+			retryCount: input.retryCount ?? current?.retryCount ?? 0,
+			requiresLlm: has('requiresLlm') ? (input.requiresLlm ? 1 : 0) : current?.requiresLlm ? 1 : 0,
+			waitedForIdle: has('waitedForIdle') ? (input.waitedForIdle ? 1 : 0) : current?.waitedForIdle ? 1 : 0,
+			resumePolicy: input.resumePolicy ?? current?.resumePolicy ?? 'auto',
+			idempotencyKey: has('idempotencyKey') ? input.idempotencyKey ?? null : current?.idempotencyKey ?? null,
+			error: has('error') ? input.error ?? null : current?.error ?? null,
+			startedAt: has('startedAt') ? input.startedAt ?? null : current?.startedAt ?? null,
+			completedAt: has('completedAt') ? input.completedAt ?? null : current?.completedAt ?? null,
 			now,
 		})
 		const row = stmts.getTaskRunStep.get(input.runId, input.stepId) as TaskRunStepRow
