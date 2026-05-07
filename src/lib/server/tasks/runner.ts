@@ -20,6 +20,8 @@ interface StepMetadata {
 	stepType: string
 	timeoutSeconds: number | null
 	requiresLlm: boolean
+	resumePolicy: "auto" | "idempotent" | "non_resumable"
+	idempotencyKey: string | null
 }
 
 function eventStepKey(event: { id?: string; loopPath?: string }): string | null {
@@ -40,6 +42,8 @@ function collectStepMetadata(task: TaskDefinition): Map<string, StepMetadata> {
 				stepType: step.type,
 				timeoutSeconds: step.timeout ?? null,
 				requiresLlm: stepRequiresLlm(step),
+				resumePolicy: step.resumePolicy ?? "auto",
+				idempotencyKey: step.idempotencyKey ?? null,
 			})
 			if (step.type === "condition") {
 				walk(step.yes)
@@ -51,6 +55,20 @@ function collectStepMetadata(task: TaskDefinition): Map<string, StepMetadata> {
 	}
 	walk(target.steps)
 	return metadata
+}
+
+function baseStepId(stepId: string): string {
+	return stepId.split("/").at(-1) ?? stepId
+}
+
+function assertInterruptedStepsCanResume(app: AppHandle, runId: string, metadata: Map<string, StepMetadata>): void {
+	for (const step of app.listTaskRunSteps(runId)) {
+		if (step.status !== "interrupted") continue
+		const policy = metadata.get(baseStepId(step.stepId))?.resumePolicy ?? step.resumePolicy
+		if (policy === "non_resumable") {
+			throw new Error(`Cannot resume task run ${runId}: interrupted step "${step.stepId}" is marked non_resumable`)
+		}
+	}
 }
 
 function collectResumeOutputs(app: AppHandle, runId: string): TaskExecutionResumeState | undefined {
@@ -140,6 +158,8 @@ export async function pumpRun(
 			status,
 			timeoutSeconds: metadata?.timeoutSeconds ?? null,
 			requiresLlm: patch.requiresLlm ?? metadata?.requiresLlm ?? false,
+			resumePolicy: metadata?.resumePolicy ?? "auto",
+			idempotencyKey: metadata?.idempotencyKey ?? null,
 		}
 		if (Object.hasOwn(patch, "waitedForIdle")) input.waitedForIdle = patch.waitedForIdle
 		if (Object.hasOwn(patch, "error")) input.error = patch.error
@@ -173,6 +193,7 @@ export async function pumpRun(
 	}
 	updateTaskRun({ status: "running", startedAt: taskRun?.startedAt ?? Date.now(), completedAt: null })
 	try {
+		assertInterruptedStepsCanResume(app, taskRunId, stepMetadata)
 		const resume = collectResumeOutputs(app, taskRunId)
 		appendTaskRunEvent("run_start", {
 			taskId: task.id,

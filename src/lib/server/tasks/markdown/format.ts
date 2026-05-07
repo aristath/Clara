@@ -23,6 +23,8 @@ function stepFrontmatter(step: TaskStep, parent?: string, branchValue?: "yes" | 
 	if (branchValue) props.branch = branchValue
 	if (step.dependsOn?.length) props.dependsOn = step.dependsOn.join(", ")
 	if (step.timeout !== undefined) props.timeout = step.timeout
+	if (step.resumePolicy) props.resumePolicy = step.resumePolicy
+	if (step.idempotencyKey) props.idempotencyKey = step.idempotencyKey
 
 	if (step.type === "prompt" || step.type === "magi" || step.type === "shell") {
 		props.type = step.type

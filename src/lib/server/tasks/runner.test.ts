@@ -116,13 +116,13 @@ describe("pumpRun durable task run persistence", () => {
 	it("persists durable step lifecycle state from execution events", async () => {
 		const taskWithStep: TaskDefinition = {
 			...task,
-			steps: [{ id: "fetch", type: "shell", label: "Fetch", config: { command: "echo ok" }, timeout: 60 }],
+			steps: [{ id: "fetch", type: "shell", label: "Fetch", config: { command: "echo ok" }, timeout: 60, resumePolicy: "idempotent", idempotencyKey: "fetch:daily" }],
 		}
 		appMock.getTaskRun.mockReturnValue({ id: "run-1" })
 		taskToExecutionTargetMock.mockReturnValue({
 			id: "daily-research",
 			name: "Daily Research",
-			steps: [{ id: "fetch", type: "shell", label: "Fetch", timeout: 60, config: { command: "echo ok" } }],
+			steps: [{ id: "fetch", type: "shell", label: "Fetch", timeout: 60, resumePolicy: "idempotent", idempotencyKey: "fetch:daily", config: { command: "echo ok" } }],
 		})
 		executeTaskMock.mockImplementation(async function* () {
 			yield { type: "node:start", id: "fetch", label: "Fetch" }
@@ -146,6 +146,8 @@ describe("pumpRun durable task run persistence", () => {
 			status: "running",
 			timeoutSeconds: 60,
 			requiresLlm: false,
+			resumePolicy: "idempotent",
+			idempotencyKey: "fetch:daily",
 			startedAt: expect.any(Number),
 			completedAt: null,
 			error: null,
@@ -157,6 +159,8 @@ describe("pumpRun durable task run persistence", () => {
 			status: "succeeded",
 			timeoutSeconds: 60,
 			requiresLlm: false,
+			resumePolicy: "idempotent",
+			idempotencyKey: "fetch:daily",
 			completedAt: expect.any(Number),
 			error: null,
 		}))
@@ -288,6 +292,39 @@ describe("pumpRun durable task run persistence", () => {
 		expect(appMock.updateTaskRun).toHaveBeenCalledWith("run-resume", expect.objectContaining({
 			status: "failed",
 			error: 'Cannot resume task run run-resume: completed step "fetch" has no durable output event',
+		}))
+	})
+
+	it("fails safely instead of rerunning interrupted non-resumable steps", async () => {
+		const taskWithStep: TaskDefinition = {
+			...task,
+			steps: [{ id: "store", type: "shell", label: "Store", config: { command: "echo store" }, resumePolicy: "non_resumable" }],
+		}
+		appMock.getTaskRun.mockReturnValue({ id: "run-resume", startedAt: 1000 })
+		appMock.listTaskRunSteps.mockReturnValue([{ stepId: "store", status: "interrupted", resumePolicy: "non_resumable" }])
+		taskToExecutionTargetMock.mockReturnValue({
+			id: "daily-research",
+			name: "Daily Research",
+			steps: [{ id: "store", type: "shell", label: "Store", resumePolicy: "non_resumable", config: { command: "echo store" } }],
+		})
+
+		const write = vi.fn()
+		const status = await pumpRun(
+			"task:daily-research",
+			taskWithStep,
+			settings,
+			{ abort: new AbortController() },
+			logger(),
+			write,
+			{ durableTaskRunId: "run-resume" },
+		)
+
+		expect(status).toBe("error")
+		expect(executeTaskMock).not.toHaveBeenCalled()
+		expect(write.mock.calls[0]?.[0]).toContain("non_resumable")
+		expect(appMock.updateTaskRun).toHaveBeenCalledWith("run-resume", expect.objectContaining({
+			status: "failed",
+			error: 'Cannot resume task run run-resume: interrupted step "store" is marked non_resumable',
 		}))
 	})
 

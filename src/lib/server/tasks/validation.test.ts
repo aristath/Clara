@@ -14,15 +14,27 @@ describe('validateTaskDefinition', () => {
 			steps: [
 				{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
 				{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
-				{ id: 'fetch', type: 'shell', timeout: 30, config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
+				{ id: 'fetch', type: 'shell', timeout: 30, resumePolicy: 'idempotent', idempotencyKey: 'fetch:daily', config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
 			],
 		})
 
 		expect(task.steps).toMatchObject([
 			{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
 			{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
-			{ id: 'fetch', type: 'shell', config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
+			{ id: 'fetch', type: 'shell', resumePolicy: 'idempotent', idempotencyKey: 'fetch:daily', config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
 		])
+	})
+
+	it('rejects unknown step resume policies', () => {
+		expect(() => validateTaskDefinition({
+			id: 'bad-resume-policy',
+			name: 'Bad Resume Policy',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ id: 'store', type: 'shell', resumePolicy: 'sometimes', config: { command: 'echo nope' } },
+			],
+		})).toThrow(/resumePolicy must be/)
 	})
 
 	it('validates lightweight control-flow steps', () => {

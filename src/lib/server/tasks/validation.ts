@@ -7,6 +7,7 @@ import type {
 	TaskStepBase,
 	StepConfig,
 	StepOutputType,
+	StepResumePolicy,
 	StepType,
 } from "$lib/types/task"
 
@@ -54,6 +55,12 @@ function validateTimeout(value: unknown, field: string, fallback = 0): number {
 	if (value === undefined || value === null || value === "") return fallback
 	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${field} must be a number`)
 	return clampInt(value, 0, 3600)
+}
+
+function validateResumePolicy(value: unknown, field: string): StepResumePolicy | undefined {
+	if (value === undefined || value === null || value === "") return undefined
+	if (value === "auto" || value === "idempotent" || value === "non_resumable") return value
+	throw new Error(`${field} must be "auto", "idempotent", or "non_resumable"`)
 }
 
 function validateOutputType(value: unknown, field: string): StepOutputType | undefined {
@@ -139,6 +146,10 @@ function validateTaskStepBase(value: Record<string, unknown>, context: string): 
 	const dependsOn = validateStringArray(value.dependsOn, `${context}.dependsOn`)
 	if (dependsOn && dependsOn.length > 0) step.dependsOn = dependsOn
 	if (value.timeout !== undefined) step.timeout = validateTimeout(value.timeout, `${context}.timeout`)
+	const resumePolicy = validateResumePolicy(value.resumePolicy, `${context}.resumePolicy`)
+	if (resumePolicy) step.resumePolicy = resumePolicy
+	const idempotencyKey = optionalString(value.idempotencyKey, `${context}.idempotencyKey`)
+	if (idempotencyKey) step.idempotencyKey = idempotencyKey
 	return step
 }
 
@@ -146,7 +157,7 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 	if (!isRecord(value)) throw new Error(`${context} must be an object`)
 	const rawType = value.type
 	if (rawType === "prompt" || rawType === "magi" || rawType === "shell") {
-		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "type", "config"]), context)
+		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "config"]), context)
 		return {
 			...validateTaskStepBase(value, context),
 			type: rawType,
@@ -154,7 +165,7 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 		}
 	}
 	if (rawType === "condition") {
-		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "type", "question", "yes", "no"]), context)
+		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "question", "yes", "no"]), context)
 		return {
 			...validateTaskStepBase(value, context),
 			type: "condition",
@@ -164,7 +175,7 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 		}
 	}
 	if (rawType === "loop") {
-		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "type", "stepId", "parseAs", "concurrency", "body"]), context)
+		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "stepId", "parseAs", "concurrency", "body"]), context)
 		return {
 			...validateTaskStepBase(value, context),
 			type: "loop",
@@ -175,7 +186,7 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 		}
 	}
 	if (rawType === "until") {
-		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "type", "condition", "maxIterations", "body"]), context)
+		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "condition", "maxIterations", "body"]), context)
 		return {
 			...validateTaskStepBase(value, context),
 			type: "until",

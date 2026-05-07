@@ -35,7 +35,7 @@ describe('task Markdown files', () => {
 			enabled: true,
 			schedule: '0 9 * * *',
 			schedulePolicy: { staleAfterSeconds: 86400, runWhen: 'idle', priority: 1 },
-			steps: [{ id: 'research', type: 'prompt', timeout: 360, label: 'Research', config: { prompt: 'Research.' } }],
+			steps: [{ id: 'research', type: 'prompt', timeout: 360, resumePolicy: 'idempotent', idempotencyKey: 'research:daily', label: 'Research', config: { prompt: 'Research.' } }],
 		})
 
 		expect(readdirSync(dir).filter((name) => name.includes('.tmp'))).toEqual([])
@@ -46,7 +46,7 @@ describe('task Markdown files', () => {
 			enabled: true,
 			schedule: '0 9 * * *',
 			schedulePolicy: { staleAfterSeconds: 86400, runWhen: 'idle', priority: 1 },
-			steps: [{ id: 'research', type: 'prompt', timeout: 360, label: 'Research', config: { prompt: 'Research.' } }],
+			steps: [{ id: 'research', type: 'prompt', timeout: 360, resumePolicy: 'idempotent', idempotencyKey: 'research:daily', label: 'Research', config: { prompt: 'Research.' } }],
 		})
 	})
 
