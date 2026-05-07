@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from "svelte"
+
 	type BrowserObservation = {
 		url: string
 		title: string
@@ -13,7 +15,7 @@
 	let vncUrl = $state("")
 	let frameKey = $state(0)
 
-	$effect(() => {
+	onMount(() => {
 		if (typeof location === "undefined") return
 		void loadVncConfig()
 	})

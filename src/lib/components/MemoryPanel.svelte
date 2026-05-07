@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from "svelte"
 	import {
 		clampMemoryMapPan,
 		filterProjectionPoints,
@@ -66,7 +67,7 @@
 		.map((neighbor) => ({ ...neighbor, point: pointsById.get(neighbor.id) }))
 		.filter(hasPoint))
 
-	$effect(() => {
+	onMount(() => {
 		void refresh()
 	})
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from "svelte"
 	import type { Asset } from "$lib/types/chat"
 
 	let assets = $state<Asset[]>([])
@@ -6,7 +7,9 @@
 	let error = $state("")
 	let copiedId = $state<string | null>(null)
 
-	$effect(() => { void refresh() })
+	onMount(() => {
+		void refresh()
+	})
 
 	async function refresh() {
 		loading = true

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from "svelte"
+
 	let data = $state<any>(null)
 	let scheduler = $state<any>(null)
 	let error = $state("")
@@ -9,7 +11,9 @@
 		typeof Notification === "undefined" ? "unsupported" : Notification.permission,
 	)
 
-	$effect(() => { void refresh() })
+	onMount(() => {
+		void refresh()
+	})
 
 	async function refresh() {
 		loading = true
