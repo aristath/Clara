@@ -249,8 +249,8 @@ export async function completeScratchpadQueue(
 		const now = new Date().toISOString()
 		let updated = 0
 		const missing: string[] = []
-			const claimMismatch: string[] = []
-			const missingClaimId: string[] = []
+		const claimMismatch: string[] = []
+		const missingClaimId: string[] = []
 
 		for (const claim of claims) {
 			const entry = byId.get(String(claim.id ?? ""))
@@ -258,14 +258,14 @@ export async function completeScratchpadQueue(
 				missing.push(String(claim.id ?? ""))
 				continue
 			}
-				if (entry.claim_id && !claim.claim_id) {
-					missingClaimId.push(entry.id)
-					continue
-				}
-				if (entry.claim_id && claim.claim_id !== entry.claim_id) {
-					claimMismatch.push(entry.id)
-					continue
-				}
+			if (entry.claim_id && !claim.claim_id) {
+				missingClaimId.push(entry.id)
+				continue
+			}
+			if (entry.claim_id && claim.claim_id !== entry.claim_id) {
+				claimMismatch.push(entry.id)
+				continue
+			}
 			entry.status = status
 			entry.updated_at = now
 			if (status === "pending") {
@@ -287,12 +287,12 @@ export async function completeScratchpadQueue(
 		await writeQueue(path, entries, opts.root)
 		return {
 			path: resolveScratchpadPath(path, opts.root),
-				updated,
-				missing,
-				claim_mismatch: claimMismatch,
-				missing_claim_id: missingClaimId,
-				total: entries.length,
-			}
+			updated,
+			missing,
+			claim_mismatch: claimMismatch,
+			missing_claim_id: missingClaimId,
+			total: entries.length,
+		}
 	})
 }
 
