@@ -1,4 +1,4 @@
-import type { Settings, MCPServerConfig } from "$lib/types/settings"
+import type { DeviceSettings, MCPServerConfig, UserPreferences } from "$lib/types/settings"
 import { WORKSPACE_DIR } from "./workspace"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -36,33 +36,21 @@ function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig
 	}
 }
 
-export function validateSettings(input: unknown): Settings {
+export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (!isRecord(input)) throw new Error("Settings payload must be an object")
-	const mcpServers = Array.isArray(input.mcpServers) ? input.mcpServers.map(validateMCPServerConfig) : []
-	const rawWorkspace = typeof input.workspace === "string" ? input.workspace.trim() : ""
-	const result: Settings = {
-		llmBaseUrl: asString(input.llmBaseUrl ?? "", "llmBaseUrl"),
-		llmApiKey: asString(input.llmApiKey ?? "", "llmApiKey"),
-		defaultModel: asString(input.defaultModel ?? "", "defaultModel"),
-		contextSize: typeof input.contextSize === "number" ? Math.max(0, Math.floor(input.contextSize)) : 0,
-		workspace: rawWorkspace || WORKSPACE_DIR,
-		mcpServers,
+	if (!Array.isArray(input.mcpServers)) throw new Error("mcpServers must be an array")
+	const result: DeviceSettings = {
+		llmBaseUrl: asString(input.llmBaseUrl, "llmBaseUrl"),
+		llmApiKey: asString(input.llmApiKey, "llmApiKey"),
+		defaultModel: asString(input.defaultModel, "defaultModel"),
+		mcpServers: input.mcpServers.map(validateMCPServerConfig),
 	}
 	if (isRecord(input.postRunHook)) {
 		result.postRunHook = { taskId: asString(input.postRunHook.taskId, "postRunHook.taskId") }
 	}
-	if (isRecord(input.memoryContext)) {
-		const memoryContext: Settings["memoryContext"] = {}
-		if (typeof input.memoryContext.enabled === "boolean") memoryContext.enabled = input.memoryContext.enabled
-		if (typeof input.memoryContext.limit === "number") memoryContext.limit = Math.max(1, Math.floor(input.memoryContext.limit))
-		if (typeof input.memoryContext.minScore === "number") memoryContext.minScore = input.memoryContext.minScore
-		if (typeof input.memoryContext.maxChars === "number") memoryContext.maxChars = Math.max(200, Math.floor(input.memoryContext.maxChars))
-		if (typeof input.memoryContext.timeoutMs === "number") memoryContext.timeoutMs = Math.max(100, Math.floor(input.memoryContext.timeoutMs))
-		result.memoryContext = memoryContext
-	}
 	if (isRecord(input.memoryStore)) {
 		const raw: Record<string, unknown> = isRecord(input.memoryStore.mem0) ? input.memoryStore.mem0 : {}
-		const mem0: NonNullable<Settings["memoryStore"]>["mem0"] = {}
+		const mem0: NonNullable<DeviceSettings["memoryStore"]>["mem0"] = {}
 		for (const key of [
 			"userId",
 			"collectionName",
@@ -84,6 +72,26 @@ export function validateSettings(input: unknown): Settings {
 		if (typeof raw.embeddingDims === "number") mem0.embeddingDims = Math.max(1, Math.floor(raw.embeddingDims))
 		if (typeof raw.duplicateThreshold === "number") mem0.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
 		result.memoryStore = { mem0 }
+	}
+	return result
+}
+
+export function validateUserPreferences(input: unknown): UserPreferences {
+	if (!isRecord(input)) throw new Error("User preferences payload must be an object")
+	if (typeof input.contextSize !== "number") throw new Error("contextSize must be a number")
+	const rawWorkspace = asString(input.workspace, "workspace").trim()
+	const result: UserPreferences = {
+		contextSize: Math.max(0, Math.floor(input.contextSize)),
+		workspace: rawWorkspace || WORKSPACE_DIR,
+	}
+	if (isRecord(input.memoryContext)) {
+		const memoryContext: UserPreferences["memoryContext"] = {}
+		if (typeof input.memoryContext.enabled === "boolean") memoryContext.enabled = input.memoryContext.enabled
+		if (typeof input.memoryContext.limit === "number") memoryContext.limit = Math.max(1, Math.floor(input.memoryContext.limit))
+		if (typeof input.memoryContext.minScore === "number") memoryContext.minScore = input.memoryContext.minScore
+		if (typeof input.memoryContext.maxChars === "number") memoryContext.maxChars = Math.max(200, Math.floor(input.memoryContext.maxChars))
+		if (typeof input.memoryContext.timeoutMs === "number") memoryContext.timeoutMs = Math.max(100, Math.floor(input.memoryContext.timeoutMs))
+		result.memoryContext = memoryContext
 	}
 	return result
 }

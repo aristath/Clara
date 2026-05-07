@@ -140,7 +140,8 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`
 | Method | Route | Purpose |
 |---|---|---|
 | `GET` | `/api/settings` | Read effective settings |
-| `POST` | `/api/settings` | Save active user's settings |
+| `POST` | `/api/settings/device` | Save device-wide runtime settings |
+| `POST` | `/api/settings/user-preferences` | Save active user's preferences |
 | `GET` | `/api/agents` | List agents |
 | `GET` | `/api/skills` | List skills |
 | `POST` | `/api/skills` | Create a user skill |

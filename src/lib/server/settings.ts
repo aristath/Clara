@@ -62,11 +62,6 @@ async function loadCoreSettings(): Promise<Record<string, unknown>> {
 	}
 }
 
-export async function saveSettings(settings: Settings): Promise<void> {
-	await saveDeviceSettings(pickDeviceSettings(settings))
-	await saveUserPreferences(pickUserPreferences(settings))
-}
-
 export async function saveDeviceSettings(settings: Partial<DeviceSettings>): Promise<void> {
 	getAppHandle().setAppSetting(DEVICE_SETTINGS_KEY, deviceSettingsFrom(settings))
 }

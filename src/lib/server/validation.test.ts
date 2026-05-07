@@ -1,14 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { validateSettings } from './validation';
+import { validateDeviceSettings, validateUserPreferences } from './validation';
 import { WORKSPACE_DIR } from './workspace';
 
-describe('validateSettings — postRunHook round-trip', () => {
+describe('validateDeviceSettings — postRunHook round-trip', () => {
 	it('preserves postRunHook when present in input', () => {
-		const result = validateSettings({
+		const result = validateDeviceSettings({
 			llmBaseUrl: 'http://localhost:8080/v1',
 			llmApiKey: 'local',
 			defaultModel: 'qwen',
-			contextSize: 0,
 			mcpServers: [],
 			postRunHook: { taskId: 'post-run-retrospective' }
 		});
@@ -16,11 +15,10 @@ describe('validateSettings — postRunHook round-trip', () => {
 	});
 
 	it('omits postRunHook when not present in input', () => {
-		const result = validateSettings({
+		const result = validateDeviceSettings({
 			llmBaseUrl: '',
 			llmApiKey: '',
 			defaultModel: '',
-			contextSize: 0,
 			mcpServers: []
 		});
 		expect(result.postRunHook).toBeUndefined();
@@ -28,11 +26,10 @@ describe('validateSettings — postRunHook round-trip', () => {
 
 	it('throws when postRunHook is malformed', () => {
 		expect(() =>
-			validateSettings({
+			validateDeviceSettings({
 				llmBaseUrl: '',
 				llmApiKey: '',
 				defaultModel: '',
-				contextSize: 0,
 				mcpServers: [],
 				postRunHook: { taskId: 123 }
 			})
@@ -40,39 +37,57 @@ describe('validateSettings — postRunHook round-trip', () => {
 	});
 });
 
-describe('validateSettings — workspace', () => {
+describe('validateDeviceSettings — required fields', () => {
+	it('throws when device settings are incomplete', () => {
+		expect(() =>
+			validateDeviceSettings({
+				llmBaseUrl: '',
+				llmApiKey: '',
+				defaultModel: '',
+			})
+		).toThrow(/mcpServers/);
+	});
+});
+
+describe('validateUserPreferences — workspace', () => {
 	it('defaults to WORKSPACE_DIR when not provided', () => {
-		const result = validateSettings({
-			llmBaseUrl: '', llmApiKey: '', defaultModel: '',
-			contextSize: 0, mcpServers: [],
+		const result = validateUserPreferences({
+			contextSize: 0,
+			workspace: '',
 		});
 		expect(result.workspace).toBe(WORKSPACE_DIR);
 	});
 
 	it('preserves a configured workspace path', () => {
-		const result = validateSettings({
-			llmBaseUrl: '', llmApiKey: '', defaultModel: '',
-			contextSize: 0, mcpServers: [],
+		const result = validateUserPreferences({
+			contextSize: 0,
 			workspace: '/data/custom-workspace',
 		});
 		expect(result.workspace).toBe('/data/custom-workspace');
 	});
 
 	it('falls back to WORKSPACE_DIR for empty / whitespace strings', () => {
-		const result = validateSettings({
-			llmBaseUrl: '', llmApiKey: '', defaultModel: '',
-			contextSize: 0, mcpServers: [],
+		const result = validateUserPreferences({
+			contextSize: 0,
 			workspace: '   ',
 		});
 		expect(result.workspace).toBe(WORKSPACE_DIR);
 	});
+
+	it('throws when user preferences are incomplete', () => {
+		expect(() =>
+			validateUserPreferences({
+				contextSize: 0,
+			})
+		).toThrow(/workspace/);
+	});
 });
 
-describe('validateSettings — memoryContext', () => {
+describe('validateUserPreferences — memoryContext', () => {
 	it('preserves memory context settings when present', () => {
-		const result = validateSettings({
-			llmBaseUrl: '', llmApiKey: '', defaultModel: '',
-			contextSize: 0, mcpServers: [],
+		const result = validateUserPreferences({
+			contextSize: 0,
+			workspace: '',
 			memoryContext: {
 				enabled: false,
 				limit: 6,
@@ -92,11 +107,11 @@ describe('validateSettings — memoryContext', () => {
 	});
 });
 
-describe('validateSettings — memoryStore', () => {
+describe('validateDeviceSettings — memoryStore', () => {
 	it('preserves Mem0 settings', () => {
-		const result = validateSettings({
+		const result = validateDeviceSettings({
 			llmBaseUrl: '', llmApiKey: '', defaultModel: '',
-			contextSize: 0, mcpServers: [],
+			mcpServers: [],
 			memoryStore: {
 				mem0: {
 					userId: ' assistant ',

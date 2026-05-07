@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import { errorMessage } from "$lib/errors"
-	import type { Settings, MCPServerConfig } from "$lib/types/settings"
+	import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 	import { parseArgs } from "$lib/parse-args"
 	import {
 		memoryContextFromForm,
@@ -214,6 +214,26 @@
 		return memoryStoreFromForm(currentMemoryStoreForm(), strict)
 	}
 
+	function currentDeviceSettings(): DeviceSettings {
+		const settings: DeviceSettings = {
+			llmBaseUrl,
+			llmApiKey,
+			defaultModel,
+			mcpServers,
+			memoryStore: currentMemoryStore(true),
+		}
+		if (postRunHook) settings.postRunHook = postRunHook
+		return settings
+	}
+
+	function currentUserPreferences(): UserPreferences {
+		return {
+			contextSize,
+			workspace,
+			memoryContext: currentMemoryContext(),
+		}
+	}
+
 	function isDirty(): boolean {
 		return currentValues() !== snapshot
 	}
@@ -271,13 +291,18 @@
 		saving = true
 		error = ""
 		try {
-			const body: Settings = { llmBaseUrl, llmApiKey, defaultModel, contextSize, workspace, mcpServers, memoryContext: currentMemoryContext(), memoryStore: currentMemoryStore(true) }
-			if (postRunHook) body.postRunHook = postRunHook
-			const [settingsRes, identityRes] = await Promise.all([
-				fetch("/api/settings", {
+			const deviceSettings = currentDeviceSettings()
+			const userPreferences = currentUserPreferences()
+			const [deviceRes, preferencesRes, identityRes] = await Promise.all([
+				fetch("/api/settings/device", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(body),
+					body: JSON.stringify(deviceSettings),
+				}),
+				fetch("/api/settings/user-preferences", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(userPreferences),
 				}),
 				fetch("/api/identity", {
 					method: "PUT",
@@ -285,9 +310,10 @@
 					body: JSON.stringify({ soul, user }),
 				}),
 			])
-			if (!settingsRes.ok) throw new Error(await settingsRes.text())
+			if (!deviceRes.ok) throw new Error(await deviceRes.text())
+			if (!preferencesRes.ok) throw new Error(await preferencesRes.text())
 			if (!identityRes.ok) throw new Error(await identityRes.text())
-			onsave(body)
+			onsave({ ...deviceSettings, ...userPreferences })
 			open = false
 		} catch (err: unknown) {
 			error = errorMessage(err)
