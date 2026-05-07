@@ -33,6 +33,8 @@ describe('/api/runs/[id]', () => {
 			title: 'Daily research',
 			status: 'running',
 			currentStepId: 'fetch',
+			inputs: { symbol: 'EXAMPLE.US' },
+			taskHash: 'sha256:abc',
 			error: null,
 			createdAt: 1000,
 			updatedAt: 2000,
@@ -61,6 +63,8 @@ describe('/api/runs/[id]', () => {
 				status: 'running',
 				summary: 'Current step: fetch',
 			},
+			inputs: { symbol: 'EXAMPLE.US' },
+			taskHash: 'sha256:abc',
 			steps: [{ stepId: 'fetch', status: 'running' }],
 			events: [{ id: 1, runId: 'task-run', eventType: 'node:start', payload: { id: 'fetch' } }],
 		})
