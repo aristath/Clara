@@ -233,6 +233,53 @@ describe("Mem0MemoryStore", () => {
 		expect(client.end).not.toHaveBeenCalled()
 	})
 
+	it("reinforces pgvector memories without using the Mem0 SDK", async () => {
+		vi.useFakeTimers()
+		vi.setSystemTime(new Date("2026-05-07T12:00:00.000Z"))
+		const memoryFactory = vi.fn(() => {
+			throw new Error("SDK should not be used for pgvector reinforcement")
+		})
+		const client = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn()
+				.mockResolvedValueOnce({
+					rows: [{
+						id: "mem-1",
+						payload: {
+							data: "Durable fact.",
+							user_id: "user-1",
+							salience: 0.4,
+							createdAt: "2026-05-01T00:00:00.000Z",
+						},
+					}],
+				})
+				.mockResolvedValueOnce({ rows: [] }),
+			end: vi.fn(async () => undefined),
+		}
+		const store = new Mem0MemoryStore(settings, memoryFactory as unknown as ConstructorParameters<typeof Mem0MemoryStore>[1], (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[2])
+
+		await store.reinforce("mem-1", 0.2)
+
+		expect(memoryFactory).not.toHaveBeenCalled()
+		expect(client.query).toHaveBeenCalledTimes(2)
+		const [selectSql, selectParams] = client.query.mock.calls[0] as unknown as [string, unknown[]]
+		expect(String(selectSql)).toContain("SELECT id::text AS id, payload")
+		expect(selectParams).toEqual(["mem-1", "user-1"])
+		const [updateSql, updateParams] = client.query.mock.calls[1] as unknown as [string, unknown[]]
+		expect(String(updateSql)).toContain("UPDATE \"assistant_memories\"")
+		expect(updateParams.slice(0, 2)).toEqual(["mem-1", "user-1"])
+		const payload = updateParams[2] as Record<string, unknown>
+		expect(payload).toMatchObject({
+			data: "Durable fact.",
+			user_id: "user-1",
+			createdAt: "2026-05-01T00:00:00.000Z",
+			last_seen_at: "2026-05-07T12:00:00.000Z",
+			updatedAt: "2026-05-07T12:00:00.000Z",
+		})
+		expect(payload.salience).toBeCloseTo(0.6)
+		expect(client.end).toHaveBeenCalled()
+	})
+
 	it("times out Mem0 SDK searches and still closes the SDK runtime", async () => {
 		vi.useFakeTimers()
 		const memory = {
