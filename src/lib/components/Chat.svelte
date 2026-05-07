@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from "svelte"
 	import { marked } from "marked"
+	import { errorMessage, isAbortError } from "$lib/errors"
 	import { sessionStore, type SessionRow } from "$lib/store/session"
 	import { clientId } from "$lib/client-id"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
@@ -226,9 +227,9 @@
 			}
 
 			await consumeChatResponse(res, assistantIdx, serverAssistantId)
-		} catch (err: any) {
-			if (err.name !== "AbortError" && sessionId === activeId) {
-				setTextPartAt(assistantIdx, `Error: ${err.message}`)
+		} catch (err: unknown) {
+			if (!isAbortError(err) && sessionId === activeId) {
+				setTextPartAt(assistantIdx, `Error: ${errorMessage(err)}`)
 			}
 		} finally {
 			abortController = null
@@ -265,8 +266,8 @@
 			streaming = true
 			streamingIdx = assistantIdx
 			await consumeChatResponse(res, assistantIdx, serverAssistantId)
-		} catch (err: any) {
-			if (err.name !== "AbortError") console.error("Chat reconnect failed:", err)
+		} catch (err: unknown) {
+			if (!isAbortError(err)) console.error("Chat reconnect failed:", err)
 		} finally {
 			if (id === activeId) {
 				abortController = null
@@ -388,8 +389,8 @@
 					source: "upload",
 				}]
 			}
-		} catch (err: any) {
-			uploadError = err.message || "Upload failed"
+		} catch (err: unknown) {
+			uploadError = errorMessage(err, "Upload failed")
 		} finally {
 			uploading = false
 			if (fileInputEl) fileInputEl.value = ""

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
+	import { errorMessage } from "$lib/errors"
 	import type { Settings, MCPServerConfig } from "$lib/types/settings"
 	import { parseArgs } from "$lib/parse-args"
 	import {
@@ -288,8 +289,8 @@
 			if (!identityRes.ok) throw new Error(await identityRes.text())
 			onsave(body)
 			open = false
-		} catch (err: any) {
-			error = err.message
+		} catch (err: unknown) {
+			error = errorMessage(err)
 		} finally {
 			saving = false
 		}

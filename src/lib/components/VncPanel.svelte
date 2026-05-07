@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
+	import { errorMessage } from "$lib/errors"
 
 	let vncUrl = $state("")
 	let error = $state("")
@@ -18,8 +19,8 @@
 			const port = Number(config.port || 6080)
 			const base = `${location.protocol}//${location.hostname}:${port}`
 			vncUrl = `${base}${config.path || "/vnc.html"}?autoconnect=1&resize=scale&quality=6&compression=1`
-		} catch (err: any) {
-			error = err.message || "Failed to load VNC configuration"
+		} catch (err: unknown) {
+			error = errorMessage(err, "Failed to load VNC configuration")
 		}
 	}
 </script>

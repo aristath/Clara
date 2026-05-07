@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
+	import { errorMessage } from "$lib/errors"
 
 	type BrowserObservation = {
 		url: string
@@ -47,8 +48,8 @@
 			const next: BrowserObservation = await res.json()
 			observation = next
 			url = next.url || target
-		} catch (err: any) {
-			error = err.message || "Browser open failed"
+		} catch (err: unknown) {
+			error = errorMessage(err, "Browser open failed")
 		} finally {
 			loading = false
 		}
@@ -63,8 +64,8 @@
 			const next: BrowserObservation = await res.json()
 			observation = next
 			url = next.url || url
-		} catch (err: any) {
-			error = err.message || "Browser observe failed"
+		} catch (err: unknown) {
+			error = errorMessage(err, "Browser observe failed")
 		} finally {
 			loading = false
 		}
@@ -78,8 +79,8 @@
 			if (!res.ok) throw new Error(await res.text())
 			observation = null
 			frameKey += 1
-		} catch (err: any) {
-			error = err.message || "Browser close failed"
+		} catch (err: unknown) {
+			error = errorMessage(err, "Browser close failed")
 		} finally {
 			loading = false
 		}

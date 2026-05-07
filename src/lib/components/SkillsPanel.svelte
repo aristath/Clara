@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
+	import { errorMessage } from "$lib/errors"
 
 	interface SkillRecord {
 		id: string
@@ -52,8 +53,8 @@
 			skills = await res.json()
 			if (selectId && skills.some((skill) => skill.id === selectId)) selectedId = selectId
 			else selectedId = skills[0]?.id ?? ""
-		} catch (err: any) {
-			message = err.message ?? "Failed to load skills"
+		} catch (err: unknown) {
+			message = errorMessage(err, "Failed to load skills")
 		} finally {
 			loading = false
 		}
@@ -74,8 +75,8 @@
 			if (!res.ok) throw new Error(await res.text())
 			const skill: SkillRecord = await res.json()
 			await loadSkills(skill.id)
-		} catch (err: any) {
-			message = err.message ?? "Failed to create skill"
+		} catch (err: unknown) {
+			message = errorMessage(err, "Failed to create skill")
 		} finally {
 			saving = false
 		}
@@ -98,8 +99,8 @@
 			if (!res.ok) throw new Error(await res.text())
 			await loadSkills(selected.id)
 			message = "saved"
-		} catch (err: any) {
-			message = err.message ?? "Failed to save skill"
+		} catch (err: unknown) {
+			message = errorMessage(err, "Failed to save skill")
 		} finally {
 			saving = false
 		}
@@ -115,8 +116,8 @@
 			if (!res.ok) throw new Error(await res.text())
 			await loadSkills(selected.id)
 			message = selected.hasCore ? "disabled" : "deleted"
-		} catch (err: any) {
-			message = err.message ?? "Failed to delete skill"
+		} catch (err: unknown) {
+			message = errorMessage(err, "Failed to delete skill")
 		} finally {
 			saving = false
 		}
@@ -131,8 +132,8 @@
 			if (!res.ok) throw new Error(await res.text())
 			await loadSkills(selected.id)
 			message = "reset"
-		} catch (err: any) {
-			message = err.message ?? "Failed to reset skill"
+		} catch (err: unknown) {
+			message = errorMessage(err, "Failed to reset skill")
 		} finally {
 			saving = false
 		}

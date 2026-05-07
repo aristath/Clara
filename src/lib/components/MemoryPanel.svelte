@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
+	import { errorMessage } from "$lib/errors"
 	import {
 		clampMemoryMapPan,
 		filterProjectionPoints,
@@ -81,8 +82,8 @@
 			const res = await fetch("/api/memory/stats")
 			if (!res.ok) throw new Error(await res.text())
 			stats = await res.json()
-		} catch (err: any) {
-			error = err.message
+		} catch (err: unknown) {
+			error = errorMessage(err)
 		} finally {
 			statsLoading = false
 		}
@@ -107,8 +108,8 @@
 			offset = nextOffset
 			if (selected && !memories.some((memory) => memory.id === selected?.id)) selected = memories[0] ?? null
 			if (!selected && memories[0]) selected = memories[0]
-		} catch (err: any) {
-			error = err.message
+		} catch (err: unknown) {
+			error = errorMessage(err)
 		} finally {
 			loading = false
 		}
@@ -120,8 +121,8 @@
 			const res = await fetch("/api/memory/projection")
 			if (!res.ok) throw new Error(await res.text())
 			projection = await res.json()
-		} catch (err: any) {
-			error = err.message
+		} catch (err: unknown) {
+			error = errorMessage(err)
 		} finally {
 			projectionLoading = false
 		}
@@ -168,8 +169,8 @@
 			const projected = pointsById.get(selectedId)
 			if (refreshed) await selectMemory(refreshed)
 			else if (projected) await selectMemory(projectionRecord(projected))
-		} catch (err: any) {
-			actionError = err.message
+		} catch (err: unknown) {
+			actionError = errorMessage(err)
 		} finally {
 			actionBusy = ""
 		}
@@ -197,8 +198,8 @@
 				}
 				: null
 			await refresh()
-		} catch (err: any) {
-			actionError = err.message
+		} catch (err: unknown) {
+			actionError = errorMessage(err)
 		} finally {
 			actionBusy = ""
 		}

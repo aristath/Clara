@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
+	import { errorMessage } from "$lib/errors"
 
 	interface RunRecord {
 		id: string
@@ -42,8 +43,8 @@
 			runs = await res.json()
 			if (!selectedId && runs[0]) selectedId = runs[0].id
 			if (selectedId) await loadEvents(selectedId, false)
-		} catch (err: any) {
-			error = err.message
+		} catch (err: unknown) {
+			error = errorMessage(err)
 		} finally {
 			loading = false
 		}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
+	import { errorMessage } from "$lib/errors"
 
 	let data = $state<any>(null)
 	let scheduler = $state<any>(null)
@@ -27,8 +28,8 @@
 			if (!schedulerRes.ok) throw new Error(await schedulerRes.text())
 			data = await diagRes.json()
 			scheduler = await schedulerRes.json()
-		} catch (err: any) {
-			error = err.message
+		} catch (err: unknown) {
+			error = errorMessage(err)
 		} finally {
 			loading = false
 		}
@@ -53,8 +54,8 @@
 			const result = await res.json()
 			indexMessage = `indexed ${result.indexed ?? 0}, skipped ${result.skipped ?? 0}`
 			await refresh()
-		} catch (err: any) {
-			error = err.message
+		} catch (err: unknown) {
+			error = errorMessage(err)
 		} finally {
 			indexing = false
 		}
