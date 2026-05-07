@@ -13,11 +13,13 @@ const appHandle = vi.hoisted(() => ({
 	getScheduledTask: vi.fn(),
 	getScheduledTaskState: vi.fn(),
 	getActiveWorkItemForSchedule: vi.fn(),
+	getActiveWorkItemForTask: vi.fn(),
 	ensureScheduledTaskState: vi.fn(),
 	enqueueWorkItem: vi.fn(),
 	upsertScheduledTask: vi.fn(),
 	setScheduledTaskEnabled: vi.fn(),
 	createTaskRun: vi.fn(),
+	updateTaskRun: vi.fn(),
 	getTaskRun: vi.fn(),
 	recoverInterruptedTaskRuns: vi.fn(),
 }))
@@ -75,6 +77,7 @@ function workItem(overrides: Partial<WorkItem> = {}): WorkItem {
 		inputs: { symbol: 'EXAMPLE.US' },
 		dedupeKey: null,
 		priority: 0,
+		runMode: 'balanced',
 		status: 'claimed',
 		eligibleAt: 1000,
 		claimedAt: 1100,
@@ -100,6 +103,7 @@ function resetMocks() {
 	appHandle.getScheduledTask.mockReturnValue(null)
 	appHandle.getScheduledTaskState.mockReturnValue(null)
 	appHandle.getActiveWorkItemForSchedule.mockReturnValue(null)
+	appHandle.getActiveWorkItemForTask.mockReturnValue(null)
 	appHandle.ensureScheduledTaskState.mockReturnValue({ status: 'idle' })
 	appHandle.enqueueWorkItem.mockReturnValue(workItem())
 	appHandle.upsertScheduledTask.mockReturnValue(undefined)
@@ -111,6 +115,7 @@ function resetMocks() {
 		runAsUserId: input.runAsUserId,
 		error: null,
 	}))
+	appHandle.updateTaskRun.mockImplementation((id, patch) => ({ id, ...patch, error: patch.error ?? null }))
 	appHandle.getTaskRun.mockReturnValue(null)
 	appHandle.recoverInterruptedTaskRuns.mockReturnValue([])
 	isAgentBusyMock.mockReturnValue(false)
@@ -174,7 +179,7 @@ describe('task scheduler', () => {
 		getTaskMock.mockReturnValue(task)
 		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
 		appHandle.markWorkItemRunning.mockReturnValue(item)
-		appHandle.getTaskRun.mockReturnValue({ id: 'work-1', error: null })
+		appHandle.getTaskRun.mockReturnValueOnce(null).mockReturnValue({ id: 'work-1', error: null })
 		const { ensureSchedulerStarted } = await loadScheduler()
 
 		await ensureSchedulerStarted()
@@ -213,7 +218,7 @@ describe('task scheduler', () => {
 		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
 		appHandle.markWorkItemRunning.mockReturnValue(item)
 		appHandle.createTaskRun.mockReturnValue({ id: 'work-2' })
-		appHandle.getTaskRun.mockReturnValue({ id: 'work-2', error: 'Step failed' })
+		appHandle.getTaskRun.mockReturnValueOnce(null).mockReturnValue({ id: 'work-2', error: 'Step failed' })
 		pumpRunMock.mockResolvedValue('error')
 		const { ensureSchedulerStarted } = await loadScheduler()
 
@@ -240,7 +245,7 @@ describe('task scheduler', () => {
 		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
 		appHandle.markWorkItemRunning.mockReturnValue(item)
 		appHandle.createTaskRun.mockReturnValue({ id: 'work-cancelled' })
-		appHandle.getTaskRun.mockReturnValue({ id: 'work-cancelled', error: 'Scheduled run cancelled' })
+		appHandle.getTaskRun.mockReturnValueOnce(null).mockReturnValue({ id: 'work-cancelled', error: 'Scheduled run cancelled' })
 		appHandle.getScheduledTaskState.mockReturnValue({ consecutiveFailures: 2 })
 		appHandle.getScheduledTask.mockReturnValue({
 			id: 'task:daily-research:stale',
@@ -266,6 +271,37 @@ describe('task scheduler', () => {
 				nextEligibleAt: expect.any(Number),
 			}),
 			expect.any(Number),
+		)
+	})
+
+	it('runs manually queued work items as manual durable task runs', async () => {
+		const item = workItem({ id: 'manual-run', scheduleId: 'task:daily-research:manual', title: 'Daily Research', runMode: 'deep' })
+		getTaskMock.mockReturnValue(task)
+		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
+		appHandle.markWorkItemRunning.mockReturnValue(item)
+		appHandle.getTaskRun.mockReturnValueOnce(null).mockReturnValue({ id: 'manual-run', error: null })
+		const { ensureSchedulerStarted } = await loadScheduler()
+
+		await ensureSchedulerStarted()
+		await settleScheduler()
+
+		expect(appHandle.createTaskRun).toHaveBeenCalledWith(expect.objectContaining({
+			id: 'manual-run',
+			taskId: 'daily-research',
+			mode: 'manual',
+			triggeringUserId: 'user-1',
+			runAsUserId: 'user-1',
+			title: 'Daily Research',
+			workItemId: 'manual-run',
+		}))
+		expect(pumpRunMock).toHaveBeenCalledWith(
+			'task:daily-research',
+			task,
+			expect.objectContaining({ defaultModel: 'test-model' }),
+			expect.any(Object),
+			expect.any(Object),
+			expect.any(Function),
+			expect.objectContaining({ runMode: 'deep' }),
 		)
 	})
 })

@@ -178,6 +178,7 @@ describe('createAppDb', () => {
 			inputs: { symbol: 'EXAMPLE.US' },
 			dedupeKey: 'wf:EXAMPLE.US',
 			priority: 100,
+			runMode: 'deep',
 			eligibleAt: 9000,
 		}, 1000)
 		handle.enqueueWorkItem({ id: 'old-low', scheduleId: 'task', taskId: 'wf', runAsUserId: 'user-1', priority: 1 }, 1100)
@@ -188,6 +189,11 @@ describe('createAppDb', () => {
 			title: 'Future work',
 			inputs: { symbol: 'EXAMPLE.US' },
 			dedupeKey: 'wf:EXAMPLE.US',
+			runMode: 'deep',
+		})
+		expect(handle.getActiveWorkItemForTask('wf')).toMatchObject({
+			id: 'future',
+			title: 'Future work',
 		})
 		expect(handle.getActiveWorkItemByDedupeKey('wf:EXAMPLE.US')).toMatchObject({ id: 'future' })
 		expect(handle.claimNextWorkItem(2000)).toMatchObject({

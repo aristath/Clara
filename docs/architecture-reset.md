@@ -381,7 +381,9 @@ separate registry just to understand or edit an automation.
 
 ## Durable Run Model
 
-Manual and scheduled task runs must use the same run path.
+Manual and scheduled task runs must use the same run path. A manual start should
+create a durable queued work item and a queued task run, not execute inside the
+HTTP request that started it.
 
 A durable task run should record:
 

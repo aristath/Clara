@@ -7,8 +7,13 @@ import type {
 	WorkItemCompletion,
 	WorkItemInput,
 	WorkItemRow,
+	WorkItemRunMode,
 	WorkQueueStatus,
 } from './types'
+
+function normalizeWorkItemRunMode(value: WorkItemInput['runMode']): WorkItemRunMode {
+	return value === 'fast' || value === 'deep' ? value : 'balanced'
+}
 
 export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 	const enqueueWorkItemTx = db.transaction((item: WorkItemInput, now: number): WorkItem => {
@@ -28,6 +33,7 @@ export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 			encodeJson(inputs),
 			dedupeKey,
 			item.priority ?? 0,
+			normalizeWorkItemRunMode(item.runMode),
 			item.eligibleAt ?? now,
 			now,
 			now,
@@ -47,6 +53,11 @@ export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 
 	function getActiveWorkItemForSchedule(scheduleId: string): WorkItem | null {
 		const row = stmts.getActiveWorkItemForSchedule.get(scheduleId) as WorkItemRow | undefined
+		return row ? mapWorkItem(row) : null
+	}
+
+	function getActiveWorkItemForTask(taskId: string): WorkItem | null {
+		const row = stmts.getActiveWorkItemForTask.get(taskId) as WorkItemRow | undefined
 		return row ? mapWorkItem(row) : null
 	}
 
@@ -81,6 +92,7 @@ export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 		enqueueWorkItem,
 		claimNextWorkItem,
 		getActiveWorkItemForSchedule,
+		getActiveWorkItemForTask,
 		listRunningWorkItems,
 		getActiveWorkItemByDedupeKey,
 		markWorkItemRunning,

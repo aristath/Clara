@@ -6,7 +6,7 @@ import { taskContentHash } from "../tasks/hash"
 import { getAppHandle, type WorkItem } from "../core/app-db"
 import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { isAgentBusy } from "../core/agent-busy"
-import { isTaskQueueScheduleId } from "./queue"
+import { isManualTaskScheduleId, isTaskQueueScheduleId } from "./queue"
 import { pumpRun } from "../tasks/runner"
 import {
 	isScheduledRunnableScheduleStillEnabled,
@@ -50,7 +50,7 @@ async function loadRunnableForWorkItem(item: WorkItem): Promise<ScheduledRunnabl
 
 function isRunnableWorkItemRunnable(runnable: ScheduledRunnable | null, scheduleId: string): runnable is ScheduledRunnable {
 	if (!runnable) return false
-	if (isTaskQueueScheduleId(scheduleId)) return true
+	if (isTaskQueueScheduleId(scheduleId) || isManualTaskScheduleId(scheduleId)) return true
 	return isScheduledRunnableScheduleStillEnabled(runnable, scheduleId)
 }
 
@@ -89,7 +89,15 @@ function canQueueIdleWork() {
 }
 
 function isTaskAlreadyRunning(taskId: string): boolean {
-	return running.has(scheduleRunKey(taskId)) || getActiveTaskRun(taskId) !== null
+	return running.has(scheduleRunKey(taskId))
+		|| getActiveTaskRun(taskId) !== null
+		|| getAppHandle().getActiveWorkItemForTask(taskId) !== null
+}
+
+function workItemRunMode(item: WorkItem): "manual" | "scheduled" | "queued" {
+	if (isManualTaskScheduleId(item.scheduleId)) return "manual"
+	if (isTaskQueueScheduleId(item.scheduleId)) return "queued"
+	return "scheduled"
 }
 
 async function enqueueScheduledCron(id: string) {
@@ -179,17 +187,25 @@ async function runScheduledTask(item: WorkItem) {
 			let status: "done" | "error" | "cancelled" = "done"
 			let error: string | null = null
 			try {
-				const taskRun = getAppHandle().createTaskRun({
-					id: item.id,
-					taskId: task.id,
-					taskHash: taskContentHash(task),
-					mode: isTaskQueueScheduleId(item.scheduleId) ? "queued" : "scheduled",
-					triggeringUserId: null,
-					runAsUserId: item.runAsUserId,
-					title: item.title ?? task.name,
-					inputs: item.inputs,
-					workItemId: item.id,
-				})
+				const taskHash = taskContentHash(task)
+				const existingTaskRun = getAppHandle().getTaskRun(item.id)
+				const taskRun = existingTaskRun
+					? getAppHandle().updateTaskRun(item.id, {
+						taskHash,
+						title: item.title ?? task.name,
+						error: null,
+					}) ?? existingTaskRun
+					: getAppHandle().createTaskRun({
+						id: item.id,
+						taskId: task.id,
+						taskHash,
+						mode: workItemRunMode(item),
+						triggeringUserId: isManualTaskScheduleId(item.scheduleId) ? item.runAsUserId : null,
+						runAsUserId: item.runAsUserId,
+						title: item.title ?? task.name,
+						inputs: item.inputs,
+						workItemId: item.id,
+					})
 				const runStatus = await pumpRun(
 					runKey,
 					task,
@@ -198,7 +214,7 @@ async function runScheduledTask(item: WorkItem) {
 					logger,
 					() => {},
 					{
-						runMode: "balanced",
+						runMode: item.runMode,
 						initialOutputs: item.inputs,
 						durableTaskRunId: taskRun.id,
 					},

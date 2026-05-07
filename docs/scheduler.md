@@ -17,7 +17,8 @@ The app may have many users, but the Raspberry Pi and local LLM/GPU runtime are 
 3. `syncScheduler()` mirrors enabled task definitions into `scheduled_tasks`.
 4. Cron triggers enqueue work items instead of running tasks inline.
 5. A one-minute timer evaluates `schedulePolicy.staleAfterSeconds`.
-6. The queue pump claims and runs one scheduled work item at a time.
+6. Manual starts, cron ticks, stale-after policies, and tool/API enqueues all create work items.
+7. The queue pump claims and runs one work item at a time.
 
 ## Data Model
 
@@ -27,7 +28,7 @@ The app may have many users, but the Raspberry Pi and local LLM/GPU runtime are 
 | `scheduled_task_state` | Last run status, timestamps, failure count, next eligibility |
 | `work_queue` | Queued, claimed, running, done, and failed task work |
 
-`scheduled_tasks.id` is a schedule id such as `task:research:cron` or `task:research:stale`. `work_queue.schedule_id` points to that schedule row. The queue also stores the target `task_id`, run-as user, string inputs, optional title, optional dedupe key, priority, and eligibility timestamp.
+`scheduled_tasks.id` is a source id such as `task:research:cron`, `task:research:stale`, `task:research:queue`, or `task:research:manual`. `work_queue.schedule_id` points to that source row. The queue also stores the target `task_id`, run-as user, string inputs, optional title, optional dedupe key, priority, selected run mode, and eligibility timestamp.
 
 ## Cron Schedules
 
@@ -65,10 +66,10 @@ Failed stale-after runs use exponential backoff capped at one hour.
 
 ## Concurrency
 
-- A scheduled task cannot have more than one queued, claimed, or running scheduled work item at a time.
-- A task cannot start while another instance of the same task id is already running, even if one run was started manually and the other was scheduled.
-- The pump runs one scheduled task at a time, regardless of chat activity.
-- Manual task runs use their own in-memory guard.
+- A task cannot have more than one queued, claimed, or running work item at a time, regardless of whether it came from manual start, cron, stale-after, or the enqueue API.
+- A task cannot start while another instance of the same task id is already running.
+- The pump runs one task at a time, regardless of chat activity.
+- Manual task starts use the same durable work queue as scheduled work.
 - Manual and scheduled task runs share the active-run guard's abort controller, so the Runs UI can stop either kind of active task.
 - `agent-busy.ts` is the central definition of agent busy state.
 - Active chat LLM calls and active task LLM calls mark the agent busy.

@@ -29,6 +29,7 @@ export type {
 	WorkItem,
 	WorkItemCompletion,
 	WorkItemInput,
+	WorkItemRunMode,
 	WorkQueueStatus,
 } from './types'
 

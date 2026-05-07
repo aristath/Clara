@@ -82,6 +82,7 @@ function serializeWorkItem(item: WorkItem) {
 		inputs: item.inputs,
 		dedupeKey: item.dedupeKey,
 		priority: item.priority,
+		runMode: item.runMode,
 		status: item.status,
 		eligibleAt: item.eligibleAt,
 	}

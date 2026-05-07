@@ -58,6 +58,7 @@ export function mapWorkItem(row: WorkItemRow): WorkItem {
 		inputs: decodeJson<Record<string, string>>(row.inputs_json || '{}'),
 		dedupeKey: row.dedupe_key,
 		priority: row.priority,
+		runMode: row.run_mode ?? 'balanced',
 		status: row.status,
 		eligibleAt: row.eligible_at,
 		claimedAt: row.claimed_at,

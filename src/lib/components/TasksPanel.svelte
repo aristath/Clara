@@ -306,7 +306,7 @@
 				liveOutput = ""
 				break
 			case "node:waiting":
-				appendRunLog(`... ${event.label}: waiting for agent idle`)
+				appendRunLog(`... ${event.label}: ${event.reason === "work_queue" ? "queued" : "waiting for agent idle"}`)
 				break
 			case "node:token":
 				liveOutput += event.text

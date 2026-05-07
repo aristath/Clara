@@ -59,9 +59,9 @@ export function prepareAppStatements(db: DatabaseType) {
 		getScheduledTaskState: db.prepare(`SELECT * FROM scheduled_task_state WHERE schedule_id = ?`),
 		enqueueWorkItem: db.prepare(`
 		  INSERT INTO work_queue (
-		    id, schedule_id, task_id, run_as_user_id, title, inputs_json, dedupe_key, priority, status, eligible_at, created_at, updated_at
+		    id, schedule_id, task_id, run_as_user_id, title, inputs_json, dedupe_key, priority, run_mode, status, eligible_at, created_at, updated_at
 		  )
-		  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)
+		  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)
 		`),
 		claimNextWorkItem: db.prepare(`
 		  UPDATE work_queue
@@ -79,6 +79,12 @@ export function prepareAppStatements(db: DatabaseType) {
 		getActiveWorkItemForSchedule: db.prepare(`
 		  SELECT * FROM work_queue
 		  WHERE schedule_id = ? AND status IN ('queued', 'claimed', 'running')
+		  ORDER BY created_at ASC
+		  LIMIT 1
+		`),
+		getActiveWorkItemForTask: db.prepare(`
+		  SELECT * FROM work_queue
+		  WHERE task_id = ? AND status IN ('queued', 'claimed', 'running')
 		  ORDER BY created_at ASC
 		  LIMIT 1
 		`),
