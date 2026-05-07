@@ -2,18 +2,25 @@
 
 Settings control the LLM endpoint, MCP servers, workspace path, memory injection, and post-run hooks.
 
-## Merge Order
+## Ownership
 
-Effective settings are deep-merged in this order:
+Settings are split by ownership.
+
+Device settings live in `~/.assistant/app.sqlite` and are loaded through
+`src/lib/server/core/settings.ts`. On a fresh database, legacy file-backed
+device keys are imported from:
 
 ```text
-defaults from src/lib/server/settings.ts
-repo settings.example.json, when copied to settings.json for local defaults
-~/.assistant/shared/settings.json       device-wide shared settings
+defaults from src/lib/server/core/settings.ts
+repo settings.json, when present for local defaults
+~/.assistant/shared/settings.json
 ~/.assistant/users/<user-id>/settings.json
 ```
 
-The active user's file wins last. `mcpServers` arrays merge by `name`; other arrays replace.
+After that import, device settings are read from `app.sqlite`. User preferences
+remain in `~/.assistant/users/<user-id>/settings.json` and are merged over
+device settings only when building the effective settings object returned to the
+app.
 
 ## Environment Defaults
 

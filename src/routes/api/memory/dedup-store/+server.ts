@@ -1,7 +1,7 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
 import { dedupStoreMemoryRecord } from "$lib/server/memory/dedup"
 import { createMemoryStore } from "$lib/server/memory/factory"
-import { loadSettings } from "$lib/server/settings"
+import { loadSettings } from "$lib/server/core/settings"
 
 export async function POST({ request }: RequestEvent) {
 	const settings = await loadSettings()

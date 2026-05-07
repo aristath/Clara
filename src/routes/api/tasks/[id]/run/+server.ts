@@ -1,6 +1,6 @@
 import { error, type RequestEvent } from "@sveltejs/kit"
 import { getTask, lintTask } from "$lib/server/tasks/definitions"
-import { loadSettings } from "$lib/server/settings"
+import { loadSettings } from "$lib/server/core/settings"
 import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/tasks/scheduler"
 import { startRun, emitToRun, finishRun, getRun, abortRun } from "$lib/server/tasks/run-registry"
 import { startRunLog } from "$lib/server/tasks/logs"

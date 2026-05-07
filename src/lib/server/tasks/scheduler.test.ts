@@ -41,7 +41,7 @@ vi.mock('./runner', () => ({
 	pumpRun: pumpRunMock,
 }))
 
-vi.mock('../settings', () => ({
+vi.mock('../core/settings', () => ({
 	loadSettings: loadSettingsMock,
 }))
 

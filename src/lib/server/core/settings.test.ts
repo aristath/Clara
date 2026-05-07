@@ -13,7 +13,7 @@ const mockState = vi.hoisted(() => ({
 	userSettingsPath: "",
 }))
 
-vi.mock("./app-db", () => ({
+vi.mock("../app-db", () => ({
 	getAppHandle: () => ({
 		getAppSetting: (key: string) => mockState.appSettings.get(key) ?? null,
 		setAppSetting: (key: string, value: unknown) => {
@@ -22,7 +22,7 @@ vi.mock("./app-db", () => ({
 	}),
 }))
 
-vi.mock("./user-context.ts", () => ({
+vi.mock("../user-context.ts", () => ({
 	get SHARED_DIR() { return mockState.sharedDir },
 	userDataDir: () => mockState.userDir,
 	userSettingsPath: () => mockState.userSettingsPath,

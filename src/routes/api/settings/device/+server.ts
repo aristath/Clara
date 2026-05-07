@@ -1,5 +1,5 @@
 import { json, type RequestEvent } from "@sveltejs/kit"
-import { saveDeviceSettings } from "$lib/server/settings"
+import { saveDeviceSettings } from "$lib/server/core/settings"
 import { ensureSchedulerStarted } from "$lib/server/tasks/scheduler"
 import { validateDeviceSettings } from "$lib/server/validation"
 

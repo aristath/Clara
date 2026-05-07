@@ -1,4 +1,4 @@
-import { loadSettings } from "$lib/server/settings"
+import { loadSettings } from "$lib/server/core/settings"
 import { checkLLMHealth } from "$lib/server/integrations/llm"
 import { listAgents } from "$lib/server/agents"
 import { ensureSchedulerStarted } from "$lib/server/tasks/scheduler"

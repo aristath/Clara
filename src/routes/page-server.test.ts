@@ -12,7 +12,7 @@ vi.mock('$lib/server/integrations/llm', () => ({
 	checkLLMHealth: checkLLMHealthMock,
 }));
 
-vi.mock('$lib/server/settings', () => ({
+vi.mock('$lib/server/core/settings', () => ({
 	loadSettings: vi.fn(async () => ({
 		llmBaseUrl: 'http://192.168.1.11:8080/v1',
 		llmApiKey: 'topsecret',

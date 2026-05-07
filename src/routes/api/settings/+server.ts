@@ -1,5 +1,5 @@
 import { json } from "@sveltejs/kit"
-import { loadSettings } from "$lib/server/settings"
+import { loadSettings } from "$lib/server/core/settings"
 import { ensureSchedulerStarted } from "$lib/server/tasks/scheduler"
 
 export async function GET() {

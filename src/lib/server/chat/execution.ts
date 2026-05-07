@@ -1,6 +1,6 @@
 import type OpenAI from "openai"
 import { createLLMClient } from "../integrations/llm"
-import { loadSettings } from "../settings"
+import { loadSettings } from "../core/settings"
 import { toOpenAITools, callMCPTool } from "../integrations/mcp"
 import { getOrCreatePool } from "../integrations/mcp-pool"
 import { getBuiltinToolDefinitions, callBuiltinTool, type ToolContext, type AgentRunOpts } from "../tools/registry"

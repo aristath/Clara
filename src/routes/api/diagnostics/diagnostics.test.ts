@@ -15,7 +15,7 @@ vi.mock('$lib/server/integrations/llm', () => ({
 	checkLLMHealth: checkLLMHealthMock,
 }))
 
-vi.mock('$lib/server/settings', () => ({
+vi.mock('$lib/server/core/settings', () => ({
 	loadSettings: loadSettingsMock,
 }))
 
