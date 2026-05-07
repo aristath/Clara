@@ -117,14 +117,25 @@
 		new Notification(title, { body })
 	}
 
-	async function reloadSessionMessages(id: string, reconnect = true) {
+	async function loadMessagesAndReactions(id: string): Promise<{
+		messages: LocalChatMessage[]
+		reactions: Record<number, ReactionType>
+	}> {
 		const [loaded, reactionMap] = await Promise.all([
 			sessionStore.loadMessages(id),
 			fetch(`/api/sessions/${id}/reactions`).then((r) => r.ok ? r.json() : {}),
 		])
+		return {
+			messages: loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) })),
+			reactions: reactionMap as Record<number, ReactionType>,
+		}
+	}
+
+	async function reloadSessionMessages(id: string, reconnect = true) {
+		const loaded = await loadMessagesAndReactions(id)
 		if (id !== activeId) return
-		messages = loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
-		reactions = reactionMap
+		messages = loaded.messages
+		reactions = loaded.reactions
 		if (reconnect) void reconnectActiveRun(id)
 	}
 
@@ -308,12 +319,9 @@
 				const compacted: CompactedMessage[] = JSON.parse(atob(payload))
 				await sessionStore.replaceMessages(sessionId, compacted)
 				// Reload from DB to pick up fresh autoincrement IDs and refreshed reactions.
-				const [loaded, reactionMap] = await Promise.all([
-					sessionStore.loadMessages(sessionId),
-					fetch(`/api/sessions/${sessionId}/reactions`).then((r) => r.ok ? r.json() : {}),
-				])
-				messages = loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
-				reactions = reactionMap
+				const loaded = await loadMessagesAndReactions(sessionId)
+				messages = loaded.messages
+				reactions = loaded.reactions
 				await tick()
 				scrollToBottom()
 			} catch (e) {
@@ -323,8 +331,8 @@
 				if (current) replaceMessageAt(assistantIdx, { ...current, content: displayContent, id: serverAssistantId ?? current.id })
 				if (serverAssistantId === null) await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 			}
-			} else if (sentinelKind === "error") {
-				const errorMsg = assistantContent.slice(sentinelIdx + ERROR_SENTINEL.length).trim()
+		} else if (sentinelKind === "error") {
+			const errorMsg = assistantContent.slice(sentinelIdx + ERROR_SENTINEL.length).trim()
 			const before = assistantContent.slice(0, sentinelIdx)
 			if (before.trim()) {
 				// Persist whatever streamed before the error so the partial reply isn't lost.
@@ -338,19 +346,19 @@
 			} else if (serverAssistantId === null) {
 				// Nothing usable streamed; remove the empty assistant placeholder.
 				messages = messages.slice(0, assistantIdx)
-				}
-				if (errorMsg) console.error("Chat stream error:", errorMsg)
-				if (errorMsg) notify("Assistant failed", errorMsg)
-			} else if (assistantContent) {
+			}
+			if (errorMsg) console.error("Chat stream error:", errorMsg)
+			if (errorMsg) notify("Assistant failed", errorMsg)
+		} else if (assistantContent) {
 			const displayContent = await assistantContentFromText(assistantContent)
 			if (serverAssistantId === null) {
 				const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 				if (messages[assistantIdx]) replaceMessageAt(assistantIdx, { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id })
-				} else {
-					if (messages[assistantIdx]) replaceMessageAt(assistantIdx, { ...messages[assistantIdx], content: displayContent, id: serverAssistantId })
-				}
-				notify("Assistant finished", contentText(displayContent).slice(0, 120) || "Reply completed")
-			} else if (serverAssistantId === null) {
+			} else if (messages[assistantIdx]) {
+				replaceMessageAt(assistantIdx, { ...messages[assistantIdx], content: displayContent, id: serverAssistantId })
+			}
+			notify("Assistant finished", contentText(displayContent).slice(0, 120) || "Reply completed")
+		} else if (serverAssistantId === null) {
 			// Empty stream; drop the placeholder.
 			messages = messages.slice(0, assistantIdx)
 		}
@@ -481,12 +489,9 @@
 		)
 		// replaceMessages does DELETE+INSERT, so IDs change. Reload so message
 		// IDs and reactions stay consistent with the DB.
-		const [loaded, reactionMap] = await Promise.all([
-			sessionStore.loadMessages(sessionId),
-			fetch(`/api/sessions/${sessionId}/reactions`).then((r) => r.ok ? r.json() : {}),
-		])
-		messages = loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) }))
-		reactions = reactionMap
+		const loaded = await loadMessagesAndReactions(sessionId)
+		messages = loaded.messages
+		reactions = loaded.reactions
 		return true
 	}
 
