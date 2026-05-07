@@ -1,9 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { env } from "$env/dynamic/private"
-import { deepMerge } from "./overlay"
-import { SHARED_DIR, userDataDir, userSettingsPath } from "./user-context"
+import { deepMerge } from "./overlay.ts"
+import { SHARED_DIR, userDataDir, userSettingsPath } from "./user-context.ts"
 
 const CORE_SETTINGS_PATH = join(process.cwd(), "settings.json")
 const SHARED_SETTINGS_PATH = join(SHARED_DIR, "settings.json")
@@ -55,8 +54,8 @@ export interface Settings {
 
 function defaults(): Settings {
 	return {
-		llmBaseUrl: env.LLM_BASE_URL ?? "http://localhost:8080/v1",
-		llmApiKey: env.LLM_API_KEY ?? "local",
+		llmBaseUrl: process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
+		llmApiKey: process.env.LLM_API_KEY ?? "local",
 		defaultModel: "",
 		mcpServers: [],
 		contextSize: 0,

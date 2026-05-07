@@ -1,16 +1,16 @@
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getAppHandle } from "./app-db"
-import { createLLMClient } from "./llm"
-import { loadSettings } from "./settings"
+import { getAppHandle } from "./app-db.ts"
+import { createLLMClient } from "./llm.ts"
+import { loadSettings } from "./settings.ts"
 import {
 	fetchUrlMarkdown,
 	normalizeHttpUrl,
 	type FetchUrlMarkdownOptions,
 	type UrlMarkdownFetchResult,
-} from "./url-markdown"
+} from "./url-markdown.ts"
 
-export { fetchUrlMarkdown } from "./url-markdown"
-export type { UrlMarkdownFetchResult } from "./url-markdown"
+export { fetchUrlMarkdown } from "./url-markdown.ts"
+export type { UrlMarkdownFetchResult } from "./url-markdown.ts"
 
 export const URL_CACHE_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000
 export const URL_CACHE_MAX_IDLE_MS = 30 * 24 * 60 * 60 * 1000

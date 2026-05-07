@@ -546,7 +546,7 @@ const tools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "fetch_url",
-				description: "Fetch a URL and return its content as plain text. HTML tags are stripped.",
+				description: "Low-level uncached one-off URL fetch that returns cleaned text. Prefer read_url for reusable workflows, chats, articles, summaries, or anything that should use the global URL cache.",
 				parameters: {
 					type: "object",
 					properties: {
@@ -555,65 +555,65 @@ const tools: BuiltinTool[] = [
 					required: ["url"],
 				},
 			},
-			},
-			execute: async ({ url }) => {
-				const controller = new AbortController()
-				let timedOut = false
-				const timeout = setTimeout(() => {
-					timedOut = true
-					controller.abort()
-				}, FETCH_URL_TIMEOUT_MS)
-				try {
-					const res = await fetch(String(url), {
-						headers: { "User-Agent": "Mozilla/5.0 (compatible; assistant-bot/1.0)" },
-						signal: controller.signal,
-					})
-					if (!res.ok) {
-						throw new Error(`Request failed with ${res.status} ${res.statusText}`)
-					}
-					// Stream with an early cutoff so a 100MB page doesn't get fully buffered
-					// just to be truncated. Cap raw bytes at ~10x the cleaned-text cap to
-					// leave room for HTML markup that gets stripped.
-					const RAW_CAP = 500_000
-					const reader = res.body?.getReader()
-					let raw = ""
-					let truncated = false
-					if (reader) {
-						const decoder = new TextDecoder()
-						while (raw.length < RAW_CAP) {
-							const { done, value } = await reader.read()
-							if (done) break
-							raw += decoder.decode(value, { stream: true })
-						}
-						if (raw.length >= RAW_CAP) {
-							truncated = true
-							controller.abort()
-							try { await reader.cancel() } catch {}
-						}
-					} else {
-						raw = await res.text()
-					}
-					const cleaned = raw
-						.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
-						.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
-						.replace(/<[^>]+>/g, " ")
-						.replace(/&[#a-z0-9]+;/gi, (entity) => decodeHtmlEntities(entity))
-						.replace(/\s+/g, " ")
-						.trim()
-					const cap = 50_000
-					if (cleaned.length <= cap && !truncated) return cleaned
-					const body = cleaned.length <= cap ? cleaned : cleaned.slice(0, cap)
-					const note = cleaned.length > cap
-						? `[truncated: ${cleaned.length - cap} additional chars not shown — total ${cleaned.length}${truncated ? ", upstream cut off" : ""}]`
-						: `[truncated: upstream response exceeded ${RAW_CAP} bytes]`
-					return `${body}\n\n${note}`
-				} catch (err) {
-					if (timedOut) throw new Error(`Request timed out after ${FETCH_URL_TIMEOUT_MS / 1000}s`)
-					throw err
-				} finally {
-					clearTimeout(timeout)
+		},
+		execute: async ({ url }) => {
+			const controller = new AbortController()
+			let timedOut = false
+			const timeout = setTimeout(() => {
+				timedOut = true
+				controller.abort()
+			}, FETCH_URL_TIMEOUT_MS)
+			try {
+				const res = await fetch(String(url), {
+					headers: { "User-Agent": "Mozilla/5.0 (compatible; assistant-bot/1.0)" },
+					signal: controller.signal,
+				})
+				if (!res.ok) {
+					throw new Error(`Request failed with ${res.status} ${res.statusText}`)
 				}
-			},
+				// Stream with an early cutoff so a 100MB page doesn't get fully buffered
+				// just to be truncated. Cap raw bytes at ~10x the cleaned-text cap to
+				// leave room for HTML markup that gets stripped.
+				const RAW_CAP = 500_000
+				const reader = res.body?.getReader()
+				let raw = ""
+				let truncated = false
+				if (reader) {
+					const decoder = new TextDecoder()
+					while (raw.length < RAW_CAP) {
+						const { done, value } = await reader.read()
+						if (done) break
+						raw += decoder.decode(value, { stream: true })
+					}
+					if (raw.length >= RAW_CAP) {
+						truncated = true
+						controller.abort()
+						try { await reader.cancel() } catch {}
+					}
+				} else {
+					raw = await res.text()
+				}
+				const cleaned = raw
+					.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
+					.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
+					.replace(/<[^>]+>/g, " ")
+					.replace(/&[#a-z0-9]+;/gi, (entity) => decodeHtmlEntities(entity))
+					.replace(/\s+/g, " ")
+					.trim()
+				const cap = 50_000
+				if (cleaned.length <= cap && !truncated) return cleaned
+				const body = cleaned.length <= cap ? cleaned : cleaned.slice(0, cap)
+				const note = cleaned.length > cap
+					? `[truncated: ${cleaned.length - cap} additional chars not shown — total ${cleaned.length}${truncated ? ", upstream cut off" : ""}]`
+					: `[truncated: upstream response exceeded ${RAW_CAP} bytes]`
+				return `${body}\n\n${note}`
+			} catch (err) {
+				if (timedOut) throw new Error(`Request timed out after ${FETCH_URL_TIMEOUT_MS / 1000}s`)
+				throw err
+			} finally {
+				clearTimeout(timeout)
+			}
+		},
 	},
 
 	{

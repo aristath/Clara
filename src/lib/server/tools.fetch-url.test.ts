@@ -65,6 +65,16 @@ describe('image tools', () => {
 		expect(names).toContain('scratchpad_queue_claim');
 		expect(names).not.toContain('recolor_image');
 	});
+
+	it('marks fetch_url as the uncached fallback and read_url as the preferred cached tool', () => {
+		const byName = new Map(getBuiltinToolDefinitions()
+			.filter((tool) => tool.type === 'function')
+			.map((tool) => [tool.function.name, tool.function.description ?? '']));
+
+		expect(byName.get('fetch_url')).toMatch(/uncached/i);
+		expect(byName.get('fetch_url')).toMatch(/Prefer read_url/i);
+		expect(byName.get('read_url')).toMatch(/global cached URL store/i);
+	});
 });
 
 describe('pipeline queue tool', () => {

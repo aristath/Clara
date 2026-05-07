@@ -42,6 +42,31 @@ export const DEFAULT_ARTIFACT_ROOT = "scratchpad/pipelines/securities-fetch-arti
  *   reason: string;
  *   attempts: FetchAttempt[];
  * }} FetchResult
+ * @typedef {{
+ *   url: string;
+ *   summary: string;
+ *   content: string;
+ *   createdAt: number;
+ *   lastAccessed: number;
+ *   cacheStatus: "hit" | "miss" | "refreshed" | "refreshed-summary";
+ * }} ReadUrlResult
+ * @typedef {{
+ *   timeoutSeconds?: number;
+ *   rawHtmlCapBytes?: number;
+ *   onHtml?: (capture: HtmlCapture) => Promise<void>;
+ * }} FetchMarkdownOptions
+ * @typedef {{
+ *   fetchUrlMarkdown: (url: string, options: FetchMarkdownOptions) => Promise<FetchResult>;
+ *   readUrl: (url: string, options: {
+ *     timeoutSeconds: number;
+ *     rawHtmlCapBytes: number;
+ *     fetchMarkdown: (url: string, options: FetchMarkdownOptions) => Promise<FetchResult>;
+ *   }) => Promise<ReadUrlResult>;
+ *   getUrlCacheEntry?: (url: string) => ReadUrlResult | null;
+ * }} UrlCacheModule
+ * @typedef {{
+ *   loadUrlCacheModule?: () => Promise<UrlCacheModule>;
+ * }} FetchArticleContentDeps
  */
 
 /** @param {unknown} value */
@@ -72,6 +97,30 @@ async function readInputJson() {
 /** @param {{ artifactRoot?: unknown }} input */
 export function resolveArtifactRoot(input) {
 	return resolve(String(input.artifactRoot || DEFAULT_ARTIFACT_ROOT))
+}
+
+/** @param {unknown} value */
+function optionalNumber(value) {
+	const number = Number(value)
+	return Number.isFinite(number) ? number : undefined
+}
+
+/**
+ * @param {unknown} value
+ * @param {number} fallback
+ * @param {number} min
+ * @param {number} max
+ */
+function boundedNumber(value, fallback, min, max) {
+	const raw = optionalNumber(value) ?? fallback
+	return Math.max(min, Math.min(max, Math.floor(raw)))
+}
+
+/** @param {string} markdown */
+function titleFromMarkdown(markdown) {
+	return markdown.split(/\r?\n/, 20)
+		.map((line) => line.match(/^#\s+(.+)$/)?.[1]?.trim() ?? "")
+		.find(Boolean) || ""
 }
 
 /**
@@ -108,75 +157,116 @@ async function writeRawHtmlCapture(root, rawHtmlPaths, { method, html }) {
 	await writeFile(rawHtmlPath, html, "utf8")
 }
 
-async function main() {
-	const input = await readInputJson()
+/** @returns {Promise<UrlCacheModule>} */
+async function loadUrlCacheModule() {
+	return import(pathToFileURL(join(APP_ROOT, "src/lib/server/url-cache.ts")).href)
+}
+
+/**
+ * @param {Record<string, unknown>} input
+ * @param {FetchArticleContentDeps} deps
+ */
+export async function fetchArticleContent(input, deps = {}) {
 	const url = String(input.url || "").trim()
 	if (!/^https?:\/\//i.test(url)) throw new Error("input.url must be an absolute http(s) URL")
 
-	const timeoutSeconds = Math.max(1, Math.min(120, Number(input.timeoutSeconds || DEFAULT_TIMEOUT_SECONDS)))
-	const rawHtmlCapBytes = Math.max(10_000, Math.min(10_000_000, Number(input.rawHtmlCapBytes || DEFAULT_RAW_HTML_CAP_BYTES)))
-	const maxMarkdownChars = Math.max(1_000, Math.min(200_000, Number(input.maxMarkdownChars || DEFAULT_MAX_MARKDOWN_CHARS)))
+	const timeoutSeconds = boundedNumber(input.timeoutSeconds, DEFAULT_TIMEOUT_SECONDS, 1, 120)
+	const rawHtmlCapBytes = boundedNumber(input.rawHtmlCapBytes, DEFAULT_RAW_HTML_CAP_BYTES, 10_000, 10_000_000)
+	const maxMarkdownChars = boundedNumber(input.maxMarkdownChars, DEFAULT_MAX_MARKDOWN_CHARS, 1_000, 200_000)
 	const artifactRoot = resolveArtifactRoot(input)
 	const urlHash = sha1(url).slice(0, 16)
 	const root = join(artifactRoot, slug(input.symbol), slug(input.angle), urlHash)
 	await mkdir(root, { recursive: true })
 
-	/** @type {{ fetchUrlMarkdown: (url: string, options: { timeoutSeconds: number; rawHtmlCapBytes: number; onHtml: (capture: HtmlCapture) => Promise<void> }) => Promise<FetchResult> }} */
-	const markdownModule = await import(pathToFileURL(join(APP_ROOT, "src/lib/server/url-markdown.ts")).href)
+	const cacheModule = await (deps.loadUrlCacheModule ?? loadUrlCacheModule)()
 	/** @type {Map<string, string>} */
 	const rawHtmlPaths = new Map()
-	const result = await markdownModule.fetchUrlMarkdown(url, {
-		timeoutSeconds,
-		rawHtmlCapBytes,
-		onHtml: (capture) => writeRawHtmlCapture(root, rawHtmlPaths, capture),
-	})
+	/** @type {FetchResult[]} */
+	const fetchResults = []
+	/** @type {ReadUrlResult} */
+	let result
+	try {
+		result = await cacheModule.readUrl(url, {
+			timeoutSeconds,
+			rawHtmlCapBytes,
+			fetchMarkdown: async (targetUrl, options) => {
+				const fetched = await cacheModule.fetchUrlMarkdown(targetUrl, {
+					...options,
+					onHtml: (capture) => writeRawHtmlCapture(root, rawHtmlPaths, capture),
+				})
+				fetchResults.push(fetched)
+				return fetched
+			},
+		})
+	} catch (err) {
+		const cached = cacheModule.getUrlCacheEntry?.(url) ?? null
+		const hasCachedContent = Boolean(cached?.content)
+		const resultPath = join(root, "result.json")
+		const markdown = hasCachedContent && cached
+			? cached.content.length > maxMarkdownChars
+				? cached.content.slice(0, maxMarkdownChars).trimEnd()
+				: cached.content
+			: ""
+		const markdownPath = hasCachedContent ? join(root, "article.md") : undefined
+		const payload = {
+			ok: false,
+			url,
+			selectedTitle: input.title || "",
+			urlHash,
+			resultPath,
+			reason: err instanceof Error ? err.message : String(err),
+			cacheStatus: hasCachedContent ? "partial" : "error",
+			summary: cached?.summary ?? "",
+			markdownPath,
+			markdownChars: cached?.content.length ?? 0,
+			markdownTruncated: hasCachedContent && cached ? markdown.length < cached.content.length : false,
+			attempts: fetchResults.at(-1)?.attempts.map((attempt) => attemptSummary(attempt, rawHtmlPaths)) ?? [],
+		}
+		await writeFile(join(root, "input.json"), JSON.stringify(input, null, 2), "utf8")
+		if (markdownPath && cached?.content) await writeFile(markdownPath, cached.content, "utf8")
+		await writeFile(resultPath, JSON.stringify(payload, null, 2), "utf8")
+		return { ...payload, markdown }
+	}
 
 	await writeFile(join(root, "input.json"), JSON.stringify(input, null, 2), "utf8")
 
-	if (result.ok) {
-		const markdownPath = join(root, "article.md")
-		const resultPath = join(root, "result.json")
-		const markdown = result.content.length > maxMarkdownChars
-			? result.content.slice(0, maxMarkdownChars).trimEnd()
-			: result.content
-		const winningAttempt = result.attempts.find((attempt) => attempt.method === result.method && attempt.ok)
-		const payload = {
-			ok: true,
-			url,
-			finalUrl: result.finalUrl,
-			selectedTitle: input.title || "",
-			title: result.title,
-			method: result.method,
-			urlHash,
-			markdownPath,
-			resultPath,
-			rawHtmlPath: rawHtmlPaths.get(result.method),
-			markdownChars: result.content.length,
-			markdownTruncated: markdown.length < result.content.length,
-			metrics: winningAttempt?.metrics,
-			attempts: result.attempts.map((attempt) => attemptSummary(attempt, rawHtmlPaths)),
-		}
-		await writeFile(markdownPath, result.content, "utf8")
-		await writeFile(resultPath, JSON.stringify(payload, null, 2), "utf8")
-		console.log(JSON.stringify({ ...payload, markdown }))
-		return
-	}
-
+	const markdownPath = join(root, "article.md")
 	const resultPath = join(root, "result.json")
+	const markdown = result.content.length > maxMarkdownChars
+		? result.content.slice(0, maxMarkdownChars).trimEnd()
+		: result.content
+	const latestFetch = fetchResults.at(-1)
+	const fetched = latestFetch?.ok ? latestFetch : null
+	const method = fetched?.method ?? "cache"
+	const winningAttempt = fetched?.attempts.find((attempt) => attempt.method === fetched.method && attempt.ok)
 	const payload = {
-		ok: false,
-		url,
+		ok: true,
+		url: result.url,
+		finalUrl: fetched?.finalUrl ?? result.url,
 		selectedTitle: input.title || "",
+		title: fetched?.title || titleFromMarkdown(result.content) || String(input.title || ""),
+		method,
+		cacheStatus: result.cacheStatus,
+		summary: result.summary,
 		urlHash,
+		markdownPath,
 		resultPath,
-		reason: result.reason,
-		attempts: result.attempts.map((attempt) => attemptSummary(attempt, rawHtmlPaths)),
+		rawHtmlPath: fetched ? rawHtmlPaths.get(fetched.method) : undefined,
+		markdownChars: result.content.length,
+		markdownTruncated: markdown.length < result.content.length,
+		metrics: winningAttempt?.metrics,
+		attempts: latestFetch?.attempts.map((attempt) => attemptSummary(attempt, rawHtmlPaths)) ?? [],
 	}
+	await writeFile(markdownPath, result.content, "utf8")
 	await writeFile(resultPath, JSON.stringify(payload, null, 2), "utf8")
-	console.log(JSON.stringify({ ...payload, markdown: "" }))
+	return { ...payload, markdown }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+async function main() {
+	console.log(JSON.stringify(await fetchArticleContent(await readInputJson())))
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	main().catch((err) => {
 		console.error(err instanceof Error ? err.stack || err.message : String(err))
 		process.exit(1)
