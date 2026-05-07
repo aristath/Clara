@@ -450,17 +450,53 @@ describe('createAppDb', () => {
 		expect(handle.listTaskRunEvents('run-1')).toEqual([])
 	})
 
-	it('recovers running and waiting task runs left behind by a restart', () => {
+	it('recovers unfinished task runs and their unfinished steps left behind by a restart', () => {
 		const handle = createAppDb(':memory:')
 		handle.createTaskRun({ id: 'queued', taskId: 'task', mode: 'manual', runAsUserId: 'ari' }, 1000)
 		handle.createTaskRun({ id: 'running', taskId: 'task', mode: 'manual', runAsUserId: 'ari', status: 'running' }, 1001)
 		handle.createTaskRun({ id: 'waiting', taskId: 'task', mode: 'manual', runAsUserId: 'ari', status: 'waiting' }, 1002)
+		handle.createTaskRun({ id: 'done', taskId: 'task', mode: 'manual', runAsUserId: 'ari', status: 'succeeded' }, 1003)
+		handle.upsertTaskRunStep({
+			runId: 'queued',
+			stepId: 'not-started',
+			stepType: 'shell',
+			status: 'pending',
+		}, 1004)
+		handle.upsertTaskRunStep({
+			runId: 'running',
+			stepId: 'fetch',
+			stepType: 'shell',
+			status: 'running',
+			startedAt: 1100,
+		}, 1100)
+		handle.upsertTaskRunStep({
+			runId: 'running',
+			stepId: 'done-step',
+			stepType: 'shell',
+			status: 'succeeded',
+			startedAt: 1110,
+			completedAt: 1120,
+		}, 1120)
+		handle.upsertTaskRunStep({
+			runId: 'waiting',
+			stepId: 'llm',
+			stepType: 'prompt',
+			status: 'waiting',
+			startedAt: 1200,
+			requiresLlm: true,
+			waitedForIdle: true,
+		}, 1200)
 
 		expect(handle.recoverInterruptedTaskRuns(2000)).toMatchObject([
+			{ id: 'queued', status: 'interrupted', completedAt: 2000 },
 			{ id: 'running', status: 'interrupted', completedAt: 2000 },
 			{ id: 'waiting', status: 'interrupted', completedAt: 2000 },
 		])
-		expect(handle.getTaskRun('queued')).toMatchObject({ status: 'queued', completedAt: null })
-		expect(handle.listActiveTaskRuns()).toMatchObject([{ id: 'queued', status: 'queued' }])
+		expect(handle.getTaskRun('done')).toMatchObject({ status: 'succeeded', completedAt: null })
+		expect(handle.getTaskRunStep('queued', 'not-started')).toMatchObject({ status: 'interrupted', completedAt: 2000 })
+		expect(handle.getTaskRunStep('running', 'fetch')).toMatchObject({ status: 'interrupted', completedAt: 2000 })
+		expect(handle.getTaskRunStep('running', 'done-step')).toMatchObject({ status: 'succeeded', completedAt: 1120 })
+		expect(handle.getTaskRunStep('waiting', 'llm')).toMatchObject({ status: 'interrupted', completedAt: 2000 })
+		expect(handle.listActiveTaskRuns()).toEqual([])
 	})
 })

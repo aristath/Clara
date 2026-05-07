@@ -157,7 +157,16 @@ export function prepareAppStatements(db: DatabaseType) {
 		      completed_at = @now,
 		      error = COALESCE(error, 'Process restarted before this task run finished'),
 		      updated_at = @now
-		  WHERE status IN ('running', 'waiting')
+		  WHERE status IN ('queued', 'running', 'waiting')
+		  RETURNING *
+		`),
+		recoverInterruptedTaskRunSteps: db.prepare(`
+		  UPDATE task_run_steps
+		  SET status = 'interrupted',
+		      completed_at = COALESCE(completed_at, @now),
+		      error = COALESCE(error, 'Process restarted before this task run finished'),
+		      updated_at = @now
+		  WHERE run_id = @runId AND status IN ('pending', 'running', 'waiting')
 		  RETURNING *
 		`),
 		upsertTaskRunStep: db.prepare(`
