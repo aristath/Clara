@@ -11,6 +11,16 @@ const MAX_EVENTS = 1000
 const MAX_TOKEN_BUFFER_CHARS = 8192
 const runs = new Map<string, RunEntry>()
 
+interface RunEventShape {
+	type?: unknown
+	id?: unknown
+	text?: unknown
+}
+
+function eventShape(event: object): RunEventShape {
+	return event as RunEventShape
+}
+
 export function startRun(id: string): RunEntry {
 	const entry: RunEntry = {
 		status: 'running',
@@ -31,12 +41,12 @@ export function abortRun(id: string) {
 export function emitToRun(id: string, event: object) {
 	const entry = runs.get(id)
 	if (!entry) return
+	const shaped = eventShape(event)
 	const line = `data: ${JSON.stringify(event)}\n\n`
-	if ((event as any).type === 'node:token') {
-		const tokenEvent = event as { id?: unknown; text?: unknown }
-		if (typeof tokenEvent.id === 'string' && typeof tokenEvent.text === 'string') {
-			const previous = entry.tokenBuffers.get(tokenEvent.id) ?? ''
-			entry.tokenBuffers.set(tokenEvent.id, (previous + tokenEvent.text).slice(-MAX_TOKEN_BUFFER_CHARS))
+	if (shaped.type === 'node:token') {
+		if (typeof shaped.id === 'string' && typeof shaped.text === 'string') {
+			const previous = entry.tokenBuffers.get(shaped.id) ?? ''
+			entry.tokenBuffers.set(shaped.id, (previous + shaped.text).slice(-MAX_TOKEN_BUFFER_CHARS))
 		}
 	} else {
 		entry.events.push(line)
@@ -47,10 +57,10 @@ export function emitToRun(id: string, event: object) {
 			entry.dropped++
 		}
 		if (
-			((event as any).type === 'node:complete' || (event as any).type === 'node:error')
-			&& typeof (event as any).id === 'string'
+			(shaped.type === 'node:complete' || shaped.type === 'node:error')
+			&& typeof shaped.id === 'string'
 		) {
-			entry.tokenBuffers.delete((event as any).id)
+			entry.tokenBuffers.delete(shaped.id)
 		}
 	}
 	for (const fn of entry.listeners) fn(line)
