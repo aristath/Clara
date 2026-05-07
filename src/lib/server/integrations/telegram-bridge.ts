@@ -1,4 +1,4 @@
-import { db, stmts } from "$lib/server/db"
+import { db, stmts } from "../db"
 import {
 	deleteTelegramWebhook,
 	getTelegramUpdates,
@@ -15,10 +15,10 @@ import {
 	telegramStatus,
 	type TelegramConfig,
 	type TelegramUpdate,
-} from "$lib/server/telegram"
+} from "./telegram"
 import { parseStoredContent, serializeContent, textContent, type ChatMessage } from "$lib/types/chat"
-import { ensureUserDir, labelFromUserId, loadProfiles, runWithUserContext, sanitizeUserId, saveProfiles } from "$lib/server/user-context"
-import { queueChatEmbeddingIndex } from "$lib/server/chat/search"
+import { ensureUserDir, labelFromUserId, loadProfiles, runWithUserContext, sanitizeUserId, saveProfiles } from "../user-context"
+import { queueChatEmbeddingIndex } from "../chat/search"
 
 let started = false
 let stopping = false

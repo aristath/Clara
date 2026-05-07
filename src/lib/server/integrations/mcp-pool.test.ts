@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { MCPClientHandle } from './mcp';
-import type { MCPServerConfig } from './settings';
+import type { MCPServerConfig } from '../settings';
 
 const connectMock = vi.hoisted(() => vi.fn());
 const disconnectMock = vi.hoisted(() => vi.fn());

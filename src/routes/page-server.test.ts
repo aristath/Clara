@@ -8,7 +8,7 @@ vi.mock('$lib/server/agents', () => ({
 }));
 
 const checkLLMHealthMock = vi.hoisted(() => vi.fn());
-vi.mock('$lib/server/llm', () => ({
+vi.mock('$lib/server/integrations/llm', () => ({
 	checkLLMHealth: checkLLMHealthMock,
 }));
 
