@@ -54,8 +54,8 @@ export function expandPaths<T>(value: T, workspace: string = WORKSPACE_DIR): T {
 
 /**
  * Expand `@/` and `~/` in a Settings object so the runtime sees absolute
- * paths even when settings.json contains shorthand. Use-time only — the
- * persisted settings.json keeps the user's literal `@/foo` so re-saving
+ * paths even when saved preferences contain shorthand. Use-time only — the
+ * persisted user preference keeps the user's literal `@/foo` so re-saving
  * through the UI doesn't bake in machine-specific absolute paths.
  *
  * The `workspace` field itself only honours `~/` (an `@/` here would be

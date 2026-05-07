@@ -40,7 +40,7 @@ Your workspace is ~/.assistant. Use the prefix @/ in path arguments to refer to 
 
 ## Configuration
 
-The workspace directory is configurable via the `workspace` field in `settings.json`:
+The workspace directory is configurable via the user-preference `workspace` field:
 
 ```json
 {

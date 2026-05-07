@@ -6,7 +6,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 
 - [Architecture](architecture.md) - Runtime boundaries, persistence, and module map
 - [Architecture Reset](architecture-reset.md) - Target architecture for trustworthy personal infrastructure
-- [Configuration](configuration.md) - Settings merge order, MCP servers, and profile paths
+- [Configuration](configuration.md) - Device settings, user preferences, MCP servers, and profile paths
 - [Tasks](tasks.md) - Current scheduled automation Markdown format and execution rules
 - [Chat System](chat.md) - Sessions, streaming, tools, context compaction, and memory context
 - [Tools](tools.md) - Built-in tools, MCP tools, and context-only tools
