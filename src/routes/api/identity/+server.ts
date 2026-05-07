@@ -1,5 +1,5 @@
 import { json, error, type RequestEvent } from "@sveltejs/kit"
-import { loadIdentity, saveIdentity, type Identity } from "$lib/server/identity"
+import { loadIdentity, saveIdentity, type Identity } from "$lib/server/core/identity"
 
 export async function GET() {
 	const identity = await loadIdentity()
