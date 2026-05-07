@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { stmts } from '$lib/server/user-db'
+import { stmts } from '$lib/server/core/user-db'
 import { displayText, parseStoredContent } from '$lib/types/chat'
 import { errorMessage } from '$lib/errors'
 

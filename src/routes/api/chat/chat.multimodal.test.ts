@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('$lib/server/user-db', () => ({
+vi.mock('$lib/server/core/user-db', () => ({
 	stmts: {
 		getAsset: {
 			get: vi.fn(() => ({

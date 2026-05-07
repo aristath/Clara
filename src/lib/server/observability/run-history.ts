@@ -1,4 +1,4 @@
-import { stmts } from "../user-db"
+import { stmts } from "../core/user-db"
 
 export type DurableRunKind = "chat" | "task"
 export type DurableRunStatus = "running" | "done" | "error" | "cancelled" | "interrupted"

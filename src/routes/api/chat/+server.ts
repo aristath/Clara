@@ -1,5 +1,5 @@
 import { error, type RequestEvent } from "@sveltejs/kit"
-import { stmts } from "$lib/server/user-db"
+import { stmts } from "$lib/server/core/user-db"
 import {
 	abortChatRun,
 	cleanupRecentChatRuns,

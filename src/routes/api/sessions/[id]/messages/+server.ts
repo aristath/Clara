@@ -1,6 +1,6 @@
 import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { db, stmts } from '$lib/server/user-db'
+import { db, stmts } from '$lib/server/core/user-db'
 import { normalizeContent, parseStoredContent, serializeContent } from '$lib/types/chat'
 import { queueChatEmbeddingIndex } from '$lib/server/chat/search'
 import { errorMessage, errorStatus } from '$lib/errors'

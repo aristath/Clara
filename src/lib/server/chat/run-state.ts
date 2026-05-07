@@ -1,4 +1,4 @@
-import { db, stmts } from "../user-db"
+import { db, stmts } from "../core/user-db"
 import { appendRunEvent, createRunRecord, finishRunRecord } from "../observability/run-history"
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../user-context"

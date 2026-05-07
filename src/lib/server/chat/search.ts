@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
-import type { SessionStmts } from "../user-db"
-import { stmts } from "../user-db"
+import type { SessionStmts } from "../core/user-db"
+import { stmts } from "../core/user-db"
 import type { Settings } from "$lib/types/settings"
 import { loadSettings } from "../core/settings"
 import { withAbortTimeout } from "../timeout"

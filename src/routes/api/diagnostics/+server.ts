@@ -7,7 +7,7 @@ import { expandSettings } from "$lib/server/workspace"
 import { listTasks } from "$lib/server/tasks/definitions"
 import { getOrCreatePool } from "$lib/server/integrations/mcp-pool"
 import { modelCapabilitiesFor, recommendedModels } from "$lib/model-capabilities"
-import { getSessionsHandle } from "$lib/server/user-db"
+import { getSessionsHandle } from "$lib/server/core/user-db"
 
 const execFileAsync = promisify(execFile)
 

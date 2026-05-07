@@ -1,6 +1,6 @@
 import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { stmts } from '$lib/server/user-db'
+import { stmts } from '$lib/server/core/user-db'
 import { errorMessage, errorStatus } from '$lib/errors'
 
 export const GET: RequestHandler = async ({ params }) => {
