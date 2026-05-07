@@ -13,173 +13,27 @@ import type { RunLogger, StepLogFn } from "./logs"
 import { streamWithTools } from "./llm-loop"
 import { createStepControl } from "./step-control"
 import { formatLoopSummary, parseItems, parseYesNoAnswer, repairJson } from "./step-output"
+import { HR } from "./execution-format"
+import { yieldTokens } from "./llm-tokens"
+import { runParallelLoop } from "./loop-runner"
+import type {
+	ExecutionEvent,
+	ExecutionStep,
+	ExecutionTarget,
+	TaskExecutionResolver,
+} from "./execution-types"
 import type OpenAI from "openai"
 
-export type ExecutionEvent =
-	| { type: "node:start";    id: string; label: string }
-	| { type: "node:waiting";  id: string; label: string; reason: string }
-	| { type: "node:token";    id: string; text: string }
-	| { type: "node:complete"; id: string; label: string; output: string }
-	| { type: "node:skip";     id: string; label: string }
-	| { type: "node:warn";     id: string; label: string; warning: string }
-	| { type: "node:error";    id: string; label: string; error: string }
-	| { type: "magi:output";   id: string; label: string; output: string }
-	| { type: "done" }
-
-export interface PromptStepConfig {
-	prompt: string
-	outputType?: "text" | "json"
-}
-
-export interface ConditionStepConfig {
-	question: string
-}
-
-export interface LoopStepConfig {
-	stepId: string
-	parseAs: "lines" | "json-array"
-	concurrency?: number
-}
-
-export interface UntilStepConfig {
-	condition: string
-	maxIterations: number
-}
-
-export interface ShellStepConfig {
-	command: string
-	cwd?: string
-	timeout?: number
-}
-
-export interface ExecutionStepBase {
-	id: string
-	label: string
-	timeout?: number
-}
-
-export type ExecutionStep =
-	| (ExecutionStepBase & { type: "prompt";    config: PromptStepConfig })
-	| (ExecutionStepBase & { type: "condition"; config: ConditionStepConfig; yes: ExecutionStep[]; no: ExecutionStep[] })
-	| (ExecutionStepBase & { type: "loop";      config: LoopStepConfig;      body: ExecutionStep[] })
-	| (ExecutionStepBase & { type: "until";     config: UntilStepConfig;     body: ExecutionStep[] })
-	| (ExecutionStepBase & { type: "magi";      config: PromptStepConfig })
-	| (ExecutionStepBase & { type: "shell";     config: ShellStepConfig })
-
-export interface ExecutionTarget {
-	id: string
-	name: string
-	steps: ExecutionStep[]
-}
-
-export interface TaskExecutionResolver {
-	resolveTask(nameOrSlug: string): Promise<ExecutionTarget | null>
-	enqueueTask(nameOrSlug: string, opts?: TaskEnqueueOpts): Promise<{
-		id: string
-		status: string
-		taskId: string
-		scheduleId: string
-		title: string | null
-		dedupeKey: string | null
-	}>
-}
-
-const HR = "─".repeat(60)
+export type {
+	ExecutionEvent,
+	ExecutionStep,
+	ExecutionTarget,
+	TaskExecutionResolver,
+} from "./execution-types"
 
 function agentWorkId(step: ExecutionStep, loopPath: string): string {
 	return loopPath ? `${loopPath}/${step.id}` : step.id
 }
-
-// Helper: stream an LLM call and yield node:token events; returns the full result.
-async function* yieldTokens(
-	id: string,
-	client: OpenAI,
-	model: string,
-	prompt: string,
-	mcpHandles: MCPClientHandle[],
-	opts?: { systemPrompt?: string; temperature?: number; signal?: AbortSignal; toolCtx?: ToolContext; logFn?: StepLogFn; workspace?: string; runMode?: RunMode }
-): AsyncGenerator<ExecutionEvent, string> {
-	const tok = (text: string) => ({ type: "node:token" as const, id, text })
-
-	if (opts?.systemPrompt) {
-		yield tok(`${HR}\n[SYSTEM]\n${opts.systemPrompt}\n`)
-	}
-	yield tok(`${HR}\n[PROMPT]\n${prompt}\n${HR}\n[RESPONSE]\n`)
-	opts?.logFn?.("user_prompt", undefined, prompt)
-
-	let result = ""
-	let lastToolResult = ""
-	let turn = 0
-	for await (const chunk of streamWithTools(client, model, prompt, mcpHandles, opts)) {
-		if (chunk.kind === "token") {
-			yield tok(chunk.text)
-		} else if (chunk.kind === "tool-call") {
-			yield tok(`\n${HR}\n[TOOL CALL] ${chunk.name}\n${chunk.args}\n`)
-		} else if (chunk.kind === "tool-result") {
-			turn++
-			lastToolResult = chunk.result
-			yield tok(`${HR}\n[TOOL RESULT] ${chunk.name}\n${chunk.result}\n${HR}\n[RESPONSE ${turn}]\n`)
-		} else {
-			result = chunk.result
-		}
-	}
-	yield tok(`\n${HR}\n`)
-	return result.trim() ? result : lastToolResult
-}
-
-// ── Parallel loop worker pool ─────────────────────────────────────────────
-
-async function* runParallelLoop(
-	items: string[],
-	concurrency: number,
-	runItem: (item: string, index: number) => AsyncGenerator<ExecutionEvent, string>,
-	signal?: AbortSignal,
-	describeError?: (index: number) => { id: string; label: string },
-): AsyncGenerator<ExecutionEvent, string[]> {
-	const results: string[] = new Array(items.length).fill("")
-	const pending: ExecutionEvent[] = []
-	let notify: (() => void) | null = null
-	let remaining = items.length
-	let nextIdx = 0
-
-	const wake = () => { notify?.(); notify = null }
-
-	const worker = async () => {
-		while (!signal?.aborted) {
-			const idx = nextIdx++
-			if (idx >= items.length) break
-			try {
-				const gen = runItem(items[idx], idx)
-				let r = await gen.next()
-				while (!r.done) { pending.push(r.value); wake(); r = await gen.next() }
-				results[idx] = r.value
-			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err)
-				console.error(`runParallelLoop: iteration ${idx} threw unexpectedly:`, err)
-				const target = describeError?.(idx) ?? { id: `iteration-${idx}`, label: `Iteration ${idx + 1}` }
-				pending.push({ type: "node:error", id: target.id, label: target.label, error: message })
-				results[idx] = `Error: ${message}`
-			}
-			remaining--
-			wake()
-			if (signal?.aborted) break
-		}
-	}
-
-	const workerCount = Math.min(concurrency, items.length)
-	const workerPromises = Array.from({ length: workerCount }, () => worker())
-
-	while (remaining > 0 || pending.length > 0) {
-		while (pending.length > 0) yield pending.shift()!
-		if (remaining > 0) await new Promise<void>(res => { notify = res })
-	}
-	while (pending.length > 0) yield pending.shift()!
-
-	await Promise.all(workerPromises)
-	return results
-}
-
-// ── Recursive step executor ───────────────────────────────────────────────
 
 async function* executeSteps(
 	steps: ExecutionStep[],
