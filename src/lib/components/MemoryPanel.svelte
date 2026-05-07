@@ -12,7 +12,6 @@
 		memoryPointColor as pointColor,
 		memoryPointSize as pointSize,
 		memoryScore as score,
-		memorySectorColors as sectorColors,
 		memorySectors as sectors,
 		projectionRecord,
 		shortMemoryId as shortId,
@@ -31,7 +30,7 @@
 	let projection = $state<ProjectionData | null>(null)
 	let selected = $state<MemoryRecord | null>(null)
 	let total = $state(0)
-	let source = $state("sqlite")
+	let source = $state("memory")
 	let query = $state("")
 	let sector = $state("")
 	let offset = $state(0)
@@ -67,6 +66,13 @@
 	const selectedNeighbors = $derived((selectedPoint?.neighbors ?? [])
 		.map((neighbor) => ({ ...neighbor, point: pointsById.get(neighbor.id) }))
 		.filter(hasPoint))
+	const sectorOptions = $derived([
+		"",
+		...new Set([
+			...Object.keys(stats?.sectorCounts ?? {}),
+			...sectors.slice(1),
+		]),
+	])
 
 	onMount(() => {
 		void refresh()
@@ -104,7 +110,7 @@
 			const data = await res.json()
 			memories = data.items ?? []
 			total = data.total ?? memories.length
-			source = data.source ?? "sqlite"
+			source = data.source ?? "memory"
 			offset = nextOffset
 			if (selected && !memories.some((memory) => memory.id === selected?.id)) selected = memories[0] ?? null
 			if (!selected && memories[0]) selected = memories[0]
@@ -349,7 +355,7 @@
 	<div class="memory-head">
 		<div>
 			<span>memory</span>
-			<small>{stats?.dbPath ?? "loading memory store"}</small>
+			<small>{stats?.baseUrl ?? stats?.dbPath ?? "loading memory store"}</small>
 		</div>
 		<button onclick={refresh} disabled={loading || statsLoading}>{loading || statsLoading ? "…" : "refresh"}</button>
 	</div>
@@ -398,8 +404,8 @@
 			</div>
 			<div class="map-head-tools">
 				<div class="map-legend">
-					{#each sectors.slice(1) as name}
-						<span><i style={`background: ${sectorColors[name]}`}></i>{name}</span>
+					{#each sectorOptions.slice(1) as name}
+						<span><i style={`background: ${pointColor({ primary_sector: name })}`}></i>{name}</span>
 					{/each}
 				</div>
 				<div class="map-zoom">
@@ -467,7 +473,7 @@
 	<form class="memory-toolbar" onsubmit={(event) => { event.preventDefault(); submitSearch() }}>
 		<input bind:value={query} placeholder="Search memories" />
 		<select bind:value={sector} onchange={submitSearch}>
-			{#each sectors as option}
+			{#each sectorOptions as option}
 				<option value={option}>{option || "all sectors"}</option>
 			{/each}
 		</select>

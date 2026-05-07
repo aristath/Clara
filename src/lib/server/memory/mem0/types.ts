@@ -48,6 +48,16 @@ export type PgRecordRow = {
 export type PgStatsRow = {
 	total?: number | string
 	recent?: number | string
+	avg_salience?: number | string | null
+	min_salience?: number | string | null
+	max_salience?: number | string | null
+	avg_lambda?: number | string | null
+	salience_count?: number | string
+}
+
+export type PgSectorCountRow = {
+	sector?: string | null
+	count?: number | string
 }
 
 export type PgProjectionStampRow = {

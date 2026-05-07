@@ -386,7 +386,24 @@ describe("Mem0MemoryStore", () => {
 	it("reads pgvector stats directly with scoped clients", async () => {
 		const client = {
 			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [{ total: "42", recent: "7" }] })),
+			query: vi.fn()
+				.mockResolvedValueOnce({
+					rows: [{
+						total: "42",
+						recent: "7",
+						salience_count: "2",
+						avg_salience: "0.75",
+						min_salience: "0.5",
+						max_salience: "1",
+						avg_lambda: "0.03",
+					}],
+				})
+				.mockResolvedValueOnce({
+					rows: [
+						{ sector: "macro", count: "30" },
+						{ sector: "semantic", count: "12" },
+					],
+				}),
 			end: vi.fn(async () => undefined),
 		}
 		const store = new Mem0MemoryStore(settings, () => {
@@ -395,11 +412,26 @@ describe("Mem0MemoryStore", () => {
 
 		const stats = await store.stats()
 
-		expect(stats).toEqual({ totalMemories: 42, recentMemories: 7, source: "mem0" })
+		expect(stats).toEqual({
+			totalMemories: 42,
+			recentMemories: 7,
+			sectorCounts: { macro: 30, semantic: 12 },
+			avgSalience: "0.750",
+			decayStats: {
+				total: 2,
+				avgLambda: "0.030",
+				minSalience: "0.500",
+				maxSalience: "1.000",
+			},
+			source: "mem0",
+		})
 		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
 		expect(String(sql)).toContain('FROM "assistant_memories"')
 		expect(String(sql)).toContain("payload->>'user_id' = $1")
 		expect(params[0]).toBe("ari")
+		const [sectorSql, sectorParams] = client.query.mock.calls[1] as unknown as [string, unknown[]]
+		expect(String(sectorSql)).toContain("GROUP BY sector")
+		expect(sectorParams).toEqual(["ari"])
 		expect(client.end).toHaveBeenCalled()
 	})
 

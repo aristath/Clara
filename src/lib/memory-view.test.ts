@@ -6,6 +6,7 @@ import {
 	jsonPreview,
 	mapCoordinate,
 	memoryPercent,
+	memoryPointColor,
 	projectionRecord,
 	type ProjectionPoint,
 } from './memory-view'
@@ -57,5 +58,10 @@ describe('memory view helpers', () => {
 		expect(memoryPercent(null)).toBe('?')
 		expect(memoryPercent(0.876)).toBe('88%')
 		expect(jsonPreview('')).toBe('none')
+	})
+
+	it('assigns stable colors to arbitrary memory sectors', () => {
+		expect(memoryPointColor({ primary_sector: 'macro' })).toBe(memoryPointColor({ primary_sector: 'macro' }))
+		expect(memoryPointColor({ primary_sector: 'macro' })).toMatch(/^#[0-9a-f]{6}$/i)
 	})
 })
