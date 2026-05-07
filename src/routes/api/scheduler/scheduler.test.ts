@@ -5,16 +5,16 @@ const ensureSchedulerStartedMock = vi.hoisted(() => vi.fn())
 const wakeSchedulerMock = vi.hoisted(() => vi.fn())
 const enqueueTaskRunMock = vi.hoisted(() => vi.fn())
 
-vi.mock('$lib/server/tasks/observability', () => ({
+vi.mock('$lib/server/scheduling/observability', () => ({
 	readSchedulerSnapshot: readSchedulerSnapshotMock,
 }))
 
-vi.mock('$lib/server/tasks/scheduler', () => ({
+vi.mock('$lib/server/scheduling/scheduler', () => ({
 	ensureSchedulerStarted: ensureSchedulerStartedMock,
 	wakeScheduler: wakeSchedulerMock,
 }))
 
-vi.mock('$lib/server/tasks/queue', () => ({
+vi.mock('$lib/server/scheduling/queue', () => ({
 	enqueueTaskRun: enqueueTaskRunMock,
 }))
 

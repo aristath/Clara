@@ -8,7 +8,7 @@ import {
 	acquireTaskRun,
 	TaskAlreadyRunningError,
 	taskAlreadyRunningMessage,
-} from "./run-guard"
+} from "../scheduling/run-guard"
 
 /**
  * Run the configured post-run hook task with the trigger run id injected

@@ -32,12 +32,12 @@ vi.mock('../core/app-db', () => ({
 	getAppHandle: () => appHandle,
 }))
 
-vi.mock('./definitions', () => ({
+vi.mock('../tasks/definitions', () => ({
 	listTasks: listTasksMock,
 	getTask: getTaskMock,
 }))
 
-vi.mock('./runner', () => ({
+vi.mock('../tasks/runner', () => ({
 	pumpRun: pumpRunMock,
 }))
 
@@ -49,11 +49,11 @@ vi.mock('../core/agent-busy', () => ({
 	isAgentBusy: isAgentBusyMock,
 }))
 
-vi.mock('./logs', () => ({
+vi.mock('../tasks/logs', () => ({
 	startRunLog: startRunLogMock,
 }))
 
-vi.mock('./post-run-hook', () => ({
+vi.mock('../tasks/post-run-hook', () => ({
 	fireHook: vi.fn(),
 }))
 

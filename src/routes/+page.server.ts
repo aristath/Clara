@@ -1,7 +1,7 @@
 import { loadSettings } from "$lib/server/core/settings"
 import { checkLLMHealth } from "$lib/server/integrations/llm"
 import { listAgents } from "$lib/server/agents"
-import { ensureSchedulerStarted } from "$lib/server/tasks/scheduler"
+import { ensureSchedulerStarted } from "$lib/server/scheduling/scheduler"
 import { loadProfiles } from "$lib/server/core/users"
 
 export async function load(event?: { locals?: { userId?: string } }) {
