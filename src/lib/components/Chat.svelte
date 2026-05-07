@@ -544,6 +544,7 @@
 					{streaming}
 					isStreaming={i === streamingIdx}
 					editing={editingIdx === i}
+					editable={msg.role === "user" && !streaming && editingIdx === null}
 					bind:editContent
 					reaction={msg.id === undefined ? undefined : reactions[msg.id]}
 					onStartEdit={() => startEdit(i)}
