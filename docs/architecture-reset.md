@@ -241,6 +241,7 @@ src/lib/server/tasks/
   runner.ts
   executor.ts
   execution-engine.ts
+  llm-loop.ts
   run-guard.ts
   logs.ts
   run-registry.ts
