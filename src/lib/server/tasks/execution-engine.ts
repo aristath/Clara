@@ -42,6 +42,10 @@ function scopeEvent<T extends ExecutionEvent>(event: T, loopPath: string): T {
 	return loopPath ? { ...event, loopPath } : event
 }
 
+function isStepError(event: ExecutionEvent): boolean {
+	return event.type === "node:error"
+}
+
 async function* executeSteps(
 	steps: ExecutionStep[],
 	outputs: Map<string, string>,
@@ -218,8 +222,14 @@ async function* executeSteps(
 				const branchSteps = branch === "true" ? step.yes : step.no
 				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, stepSignal, loopPath, logger, workspace, runMode, resolver, agentWorkOwned)
 				let br = await stepControl.wait(branchGen.next())
-				while (!br.done) { yield br.value; br = await stepControl.wait(branchGen.next()) }
+				let branchErrored = false
+				while (!br.done) {
+					if (isStepError(br.value)) branchErrored = true
+					yield br.value
+					br = await stepControl.wait(branchGen.next())
+				}
 				if (br.value) lastOutput = br.value
+				if (branchErrored) stepErrored = true
 
 			} else if (step.type === "shell") {
 				const command = expandPath(substitute(step.config.command, outputs, itemStack), workspace)
@@ -281,11 +291,21 @@ async function* executeSteps(
 					const bodyOutputs = new Map(iterOutputs)
 					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, agentWorkOwned)
 					let r = await stepControl.wait(gen.next())
-					while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
+					let bodyErrored = false
+					while (!r.done) {
+						if (isStepError(r.value)) bodyErrored = true
+						yield r.value
+						r = await stepControl.wait(gen.next())
+					}
 					const lastBodyOutput = r.value
 
 					// Carry body outputs forward so next iteration can see them
 					for (const [k, v] of bodyOutputs) iterOutputs.set(k, v)
+					if (bodyErrored) {
+						stepErrored = true
+						lastOutput = lastBodyOutput
+						break
+					}
 
 					// Evaluate exit condition against last body output
 					const condPrompt = lastBodyOutput
@@ -299,17 +319,18 @@ async function* executeSteps(
 
 				// Merge final iteration outputs into parent so subsequent steps can reference them
 				for (const [k, v] of iterOutputs) outputs.set(k, v)
-
-				const result = approved ? "approved" : `not approved after ${maxIter} iterations`
-				outputs.set(step.id, result)
-				lastOutput = result
-				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: result })
-				yield scopeEvent({
-					type: "node:complete",
-					id: step.id,
-					label: step.label,
-					output: approved ? "Approved" : `Not approved after ${maxIter} iterations — skipping`,
-				}, loopPath)
+				if (!stepErrored) {
+					const result = approved ? "approved" : `not approved after ${maxIter} iterations`
+					outputs.set(step.id, result)
+					lastOutput = result
+					stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: result })
+					yield scopeEvent({
+						type: "node:complete",
+						id: step.id,
+						label: step.label,
+						output: approved ? "Approved" : `Not approved after ${maxIter} iterations — skipping`,
+					}, loopPath)
+				}
 
 			} else {
 				// loop
@@ -322,6 +343,7 @@ async function* executeSteps(
 				}
 				const concurrency = Math.max(1, loopStep.config.concurrency ?? 1)
 				let iterationOutputs: string[]
+				let childErrored = false
 
 				if (concurrency === 1) {
 					iterationOutputs = []
@@ -332,8 +354,13 @@ async function* executeSteps(
 						const innerStack = [items[idx], ...itemStack]
 						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, agentWorkOwned)
 						let r = await stepControl.wait(gen.next())
-						while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
+						while (!r.done) {
+							if (isStepError(r.value)) childErrored = true
+							yield r.value
+							r = await stepControl.wait(gen.next())
+						}
 						iterationOutputs.push(r.value)
+						if (childErrored) break
 					}
 				} else {
 					const snapshotOutputs = new Map(outputs)
@@ -352,7 +379,11 @@ async function* executeSteps(
 						},
 					)
 					let r = await stepControl.wait(parallelGen.next())
-					while (!r.done) { yield r.value; r = await stepControl.wait(parallelGen.next()) }
+					while (!r.done) {
+						if (isStepError(r.value)) childErrored = true
+						yield r.value
+						r = await stepControl.wait(parallelGen.next())
+					}
 					iterationOutputs = r.value
 				}
 
@@ -361,13 +392,17 @@ async function* executeSteps(
 				const summary = formatLoopSummary(items.length, iterationOutputs)
 				outputs.set(loopStep.id, summary)
 				lastOutput = summary
-				stepLog?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
-				yield scopeEvent({
-					type: "node:complete",
-					id: loopStep.id,
-					label: loopStep.label,
-					output: summary,
-				}, loopPath)
+				if (childErrored) {
+					stepErrored = true
+				} else {
+					stepLog?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
+					yield scopeEvent({
+						type: "node:complete",
+						id: loopStep.id,
+						label: loopStep.label,
+						output: summary,
+					}, loopPath)
+				}
 			}
 
 		} catch (err: unknown) {
