@@ -1,9 +1,46 @@
-import { join } from "node:path"
 import { createHash, randomUUID } from "node:crypto"
-import { env } from "$env/dynamic/private"
-import { Memory } from "mem0ai/oss"
-import pg, { type ClientConfig } from "pg"
+import type { ClientConfig } from "pg"
 import { buildMemoryProjection } from "./projection"
+import {
+	embeddingBaseUrl,
+	mem0Config,
+	normalizeMem0Config,
+	normalizedVectorStoreConfig,
+	pgClientConfig,
+	pgConnectionLabel,
+} from "./mem0/config"
+import { closeMem0Memory, createMem0Memory, createPgClient } from "./mem0/runtime"
+import type {
+	EmbeddingResponse,
+	Mem0Memory,
+	Mem0MemoryItem,
+	NormalizedMem0Config,
+	PgClientLike,
+	PgProjectionRow,
+	PgProjectionStampRow,
+	PgRecordRow,
+	PgSearchRow,
+	PgStatsRow,
+} from "./mem0/types"
+import {
+	clampInt,
+	isMissingPgvectorStore,
+	isRecord,
+	lemmatizeForSearch,
+	normalizeStoreMetadata,
+	numberField,
+	parsePgVector,
+	pgIdentifier,
+	pgJsonKey,
+	pgVectorLiteral,
+	publicMem0Metadata,
+	stringField,
+	toMillis,
+	toPgvectorRecord,
+	toPgvectorSearchMatch,
+	toRecord,
+	toSearchMatch,
+} from "./mem0/utils"
 import type {
 	MemoryListOptions,
 	MemoryListResult,
@@ -18,85 +55,6 @@ import type {
 	MemoryStoreResult,
 } from "./store"
 import type { Settings } from "../settings"
-import { expandPath, expandSettings, WORKSPACE_DIR } from "../workspace"
-
-type Mem0MemoryItem = {
-	id?: string
-	memory?: string
-	metadata?: Record<string, unknown>
-	score?: number
-	createdAt?: string
-	updatedAt?: string
-	user_id?: string
-	agent_id?: string
-	run_id?: string
-}
-
-type Mem0Memory = {
-	add(messages: string, config: Record<string, unknown>): Promise<{ results?: Mem0MemoryItem[] }>
-	search(query: string, config: Record<string, unknown>): Promise<{ results?: Mem0MemoryItem[] }>
-	getAll(config: Record<string, unknown>): Promise<{ results?: Mem0MemoryItem[] }>
-	get(id: string): Promise<Mem0MemoryItem | null>
-	delete(id: string): Promise<unknown>
-}
-
-type ClosableMem0Runtime = Mem0Memory & {
-	vectorStore?: { close?: () => unknown }
-	_entityStore?: { close?: () => unknown }
-	db?: { close?: () => unknown }
-}
-
-type PgClientLike = {
-	connect(): Promise<void>
-	query<T extends Record<string, unknown> = Record<string, unknown>>(text: string, values?: readonly unknown[]): Promise<{ rows: T[] }>
-	end(): Promise<void>
-}
-
-type PgSearchRow = {
-	id?: string
-	payload?: unknown
-	similarity?: number | string | null
-}
-
-type PgRecordRow = {
-	id?: string
-	payload?: unknown
-}
-
-type PgStatsRow = {
-	total?: number | string
-	recent?: number | string
-}
-
-type PgProjectionStampRow = {
-	count?: number | string
-	created?: string | null
-	updated?: string | null
-	min_dim?: number | string | null
-	max_dim?: number | string | null
-	vector_bytes?: number | string | null
-	max_id?: string | null
-}
-
-type PgProjectionRow = {
-	id?: string
-	payload?: unknown
-	vector?: string | null
-}
-
-type EmbeddingResponse = {
-	data?: Array<{ embedding?: unknown }>
-}
-
-const DEFAULT_COLLECTION = "assistant_memories"
-const DEFAULT_USER_ID = "assistant"
-const DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
-const DEFAULT_EMBEDDING_DIMS = 1536
-const DEFAULT_VECTOR_STORE_PROVIDER = "pgvector"
-const DEFAULT_PG_HOST = "127.0.0.1"
-const DEFAULT_PG_PORT = 5432
-const DEFAULT_PG_DATABASE = "assistant_memories"
-const DEFAULT_PG_USER = "assistant"
 const MAX_GET_ALL = 10_000
 const MAX_PROJECTION_ROWS = 2_000
 
@@ -534,340 +492,3 @@ export class Mem0MemoryStore implements MemoryStore {
 		}
 	}
 }
-
-interface NormalizedMem0Config {
-	userId: string
-	collectionName: string
-	vectorStoreProvider: string
-	vectorStoreConfig: Record<string, unknown>
-	vectorDbPath?: string
-	historyDbPath?: string
-	disableHistory: boolean
-	infer: boolean
-	embeddingModel: string
-	embeddingBaseUrl?: string
-	embeddingApiKey?: string
-	embeddingDims?: number
-	llmModel: string
-	llmBaseUrl?: string
-	llmApiKey?: string
-	duplicateThreshold: number
-}
-
-function normalizeMem0Config(settings: Settings): NormalizedMem0Config {
-	const expanded = expandSettings(settings)
-	const workspace = expanded.workspace || WORKSPACE_DIR
-	const raw = expanded.memoryStore?.mem0 ?? {}
-	const vectorStoreProvider = (raw.vectorStoreProvider?.trim() || env.MEM0_VECTOR_STORE || DEFAULT_VECTOR_STORE_PROVIDER).toLowerCase()
-	const vectorStoreConfig = isRecord(raw.vectorStoreConfig) ? raw.vectorStoreConfig : {}
-	const embeddingDims = raw.embeddingDims ?? intFromEnv(env.MEM0_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS
-	const vectorDbPath = raw.vectorDbPath
-		? expandPath(raw.vectorDbPath, workspace)
-		: vectorStoreProvider === "memory"
-			? expandPath(join(workspace, "mem0-vectors.db"), workspace)
-			: undefined
-	const historyDbPath = raw.historyDbPath
-		? expandPath(raw.historyDbPath, workspace)
-		: raw.disableHistory === false
-			? expandPath(join(workspace, "mem0-history.db"), workspace)
-			: undefined
-	return {
-		userId: raw.userId?.trim() || env.MEM0_USER_ID || DEFAULT_USER_ID,
-		collectionName: raw.collectionName?.trim() || env.MEM0_COLLECTION || DEFAULT_COLLECTION,
-		vectorStoreProvider,
-		vectorStoreConfig,
-		vectorDbPath,
-		historyDbPath,
-		disableHistory: raw.disableHistory !== false,
-		infer: raw.infer === true,
-		embeddingModel: raw.embeddingModel?.trim() || env.MEM0_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL,
-		embeddingBaseUrl: raw.embeddingBaseUrl?.trim() || env.MEM0_EMBEDDING_BASE_URL || undefined,
-		embeddingApiKey: raw.embeddingApiKey ?? env.MEM0_EMBEDDING_API_KEY ?? env.OPENAI_API_KEY,
-		embeddingDims,
-		llmModel: raw.llmModel?.trim() || settings.defaultModel || env.MEM0_LLM_MODEL || "gpt-5-mini",
-		llmBaseUrl: raw.llmBaseUrl?.trim() || settings.llmBaseUrl || env.MEM0_LLM_BASE_URL || undefined,
-		llmApiKey: raw.llmApiKey ?? settings.llmApiKey ?? env.MEM0_LLM_API_KEY ?? env.OPENAI_API_KEY,
-		duplicateThreshold: clampNumber(raw.duplicateThreshold ?? 0.9, 0, 1),
-	}
-}
-
-function mem0Config(config: NormalizedMem0Config): Record<string, unknown> {
-	const vectorStoreConfig = normalizedVectorStoreConfig(config)
-	const historyStore = config.disableHistory
-		? undefined
-		: {
-			provider: "sqlite",
-			config: {
-				historyDbPath: config.historyDbPath,
-			},
-		}
-	return compactUndefined({
-		embedder: {
-			provider: "openai",
-			config: {
-				apiKey: config.embeddingApiKey,
-				model: config.embeddingModel,
-				baseURL: config.embeddingBaseUrl,
-				embeddingDims: config.embeddingDims,
-			},
-		},
-		vectorStore: {
-			provider: config.vectorStoreProvider,
-			config: vectorStoreConfig,
-		},
-		llm: {
-			provider: "openai",
-			config: {
-				apiKey: config.llmApiKey,
-				model: config.llmModel,
-				baseURL: config.llmBaseUrl,
-			},
-		},
-		disableHistory: config.disableHistory,
-		historyStore,
-		historyDbPath: config.historyDbPath,
-	})
-}
-
-function normalizedVectorStoreConfig(config: NormalizedMem0Config): Record<string, unknown> {
-	if (config.vectorStoreProvider === "pgvector") {
-		const raw = config.vectorStoreConfig
-		return {
-			...raw,
-			host: stringField(raw.host) || env.MEM0_PGVECTOR_HOST || env.PGHOST || DEFAULT_PG_HOST,
-			port: numberField(raw.port) ?? intFromEnv(env.MEM0_PGVECTOR_PORT) ?? intFromEnv(env.PGPORT) ?? DEFAULT_PG_PORT,
-			dbname: stringField(raw.dbname) || stringField(raw.database) || env.MEM0_PGVECTOR_DATABASE || env.PGDATABASE || DEFAULT_PG_DATABASE,
-			user: stringField(raw.user) || env.MEM0_PGVECTOR_USER || env.PGUSER || DEFAULT_PG_USER,
-			password: stringField(raw.password) || env.MEM0_PGVECTOR_PASSWORD || env.PGPASSWORD || "",
-			collectionName: config.collectionName,
-			dimension: config.embeddingDims,
-			embeddingModelDims: config.embeddingDims,
-		}
-	}
-	return {
-		...config.vectorStoreConfig,
-		collectionName: config.collectionName,
-		dbPath: config.vectorDbPath,
-		dimension: config.embeddingDims,
-	}
-}
-
-function createMem0Memory(config: Record<string, unknown>): Mem0Memory {
-	return new Memory(config) as Mem0Memory
-}
-
-function createPgClient(config: ClientConfig): PgClientLike {
-	const { Client } = pg
-	return new Client(config) as PgClientLike
-}
-
-function toRecord(item: Mem0MemoryItem): MemoryRecord {
-	const metadata = isRecord(item.metadata) ? item.metadata : {}
-	return {
-		id: String(item.id ?? ""),
-		content: String(item.memory ?? ""),
-		primary_sector: stringField(metadata.primary_sector ?? metadata.sector),
-		tags: metadata.tags ?? null,
-		metadata,
-		created_at: toMillis(item.createdAt),
-		updated_at: toMillis(item.updatedAt),
-		last_seen_at: toMillis(metadata.last_seen_at ?? metadata.lastSeenAt),
-		salience: numberField(metadata.salience),
-		decay_lambda: numberField(metadata.decay_lambda),
-		version: numberField(metadata.version),
-	}
-}
-
-function toPgvectorRecord(row: PgRecordRow): MemoryRecord {
-	const payload = isRecord(row.payload) ? row.payload : {}
-	const metadata = publicMem0Metadata(payload)
-	return {
-		id: String(row.id ?? ""),
-		content: stringField(payload.data),
-		primary_sector: stringField(metadata.primary_sector ?? metadata.sector),
-		tags: metadata.tags ?? null,
-		metadata,
-		created_at: toMillis(payload.createdAt),
-		updated_at: toMillis(payload.updatedAt),
-		last_seen_at: toMillis(metadata.last_seen_at ?? metadata.lastSeenAt),
-		salience: numberField(metadata.salience),
-		decay_lambda: numberField(metadata.decay_lambda),
-		version: numberField(metadata.version),
-	}
-}
-
-function toPgvectorSearchMatch(row: PgSearchRow, similarityEligible: boolean): MemorySearchMatch {
-	const record = toPgvectorRecord(row)
-	const similarity = normalizedSimilarity(row.similarity)
-	return {
-		...record,
-		relevance: similarity,
-		similarity: similarityEligible ? similarity : null,
-	}
-}
-
-function toSearchMatch(item: Mem0MemoryItem, similarityEligible: boolean): MemorySearchMatch {
-	const relevance = typeof item.score === "number" ? item.score : null
-	return {
-		...toRecord(item),
-		relevance,
-		similarity: similarityEligible && relevance !== null && relevance >= 0 && relevance <= 1 ? relevance : null,
-	}
-}
-
-function toMillis(value: unknown): number | null {
-	if (typeof value !== "string" || !value.trim()) return null
-	const time = Date.parse(value)
-	return Number.isFinite(time) ? time : null
-}
-
-function clampInt(value: number | undefined, min: number, max: number, fallback: number): number {
-	if (typeof value !== "number" || !Number.isFinite(value)) return fallback
-	return Math.max(min, Math.min(max, Math.trunc(value)))
-}
-
-function clampNumber(value: number, min: number, max: number): number {
-	if (!Number.isFinite(value)) return min
-	return Math.max(min, Math.min(max, value))
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function normalizeStoreMetadata(input: MemoryStoreInput): Record<string, unknown> {
-	const metadata = { ...(input.metadata ?? {}) }
-	if (input.tags?.length && metadata.tags === undefined) metadata.tags = input.tags
-	return metadata
-}
-
-function stringField(value: unknown): string {
-	return typeof value === "string" ? value : ""
-}
-
-function numberField(value: unknown): number | null {
-	if (typeof value === "number" && Number.isFinite(value)) return value
-	if (typeof value === "string" && value.trim()) {
-		const parsed = Number(value)
-		return Number.isFinite(parsed) ? parsed : null
-	}
-	return null
-}
-
-function normalizedSimilarity(value: unknown): number {
-	const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN
-	if (!Number.isFinite(parsed)) return 0
-	return clampNumber(parsed, 0, 1)
-}
-
-function publicMem0Metadata(payload: Record<string, unknown>): Record<string, unknown> {
-	const metadata: Record<string, unknown> = {}
-	for (const [key, value] of Object.entries(payload)) {
-		if (!MEM0_INTERNAL_METADATA_KEYS.has(key)) metadata[key] = value
-	}
-	return metadata
-}
-
-function intFromEnv(value: string | undefined): number | undefined {
-	if (!value) return undefined
-	const parsed = Number(value)
-	return Number.isFinite(parsed) ? Math.floor(parsed) : undefined
-}
-
-function pgConnectionLabel(config: Record<string, unknown>): string {
-	const host = stringField(config.host) || DEFAULT_PG_HOST
-	const port = numberField(config.port) ?? DEFAULT_PG_PORT
-	const dbname = stringField(config.dbname) || DEFAULT_PG_DATABASE
-	const user = stringField(config.user) || DEFAULT_PG_USER
-	return `postgresql://${user}@${host}:${port}/${dbname}`
-}
-
-function pgClientConfig(config: Record<string, unknown>): ClientConfig {
-	return {
-		database: stringField(config.dbname) || DEFAULT_PG_DATABASE,
-		user: stringField(config.user) || DEFAULT_PG_USER,
-		password: stringField(config.password),
-		host: stringField(config.host) || DEFAULT_PG_HOST,
-		port: numberField(config.port) ?? DEFAULT_PG_PORT,
-	}
-}
-
-function embeddingBaseUrl(config: NormalizedMem0Config): string {
-	return (config.embeddingBaseUrl?.trim() || "https://api.openai.com/v1").replace(/\/+$/, "")
-}
-
-function pgIdentifier(name: string): string {
-	if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error(`Invalid pgvector collection name: ${name}`)
-	return `"${name.toLowerCase()}"`
-}
-
-function pgJsonKey(key: string): string {
-	if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error(`Invalid pgvector filter key: ${key}`)
-	return `'${key}'`
-}
-
-function pgVectorLiteral(vector: number[]): string {
-	if (!vector.length) throw new Error("Cannot query pgvector with an empty embedding")
-	if (vector.some((value) => !Number.isFinite(value))) throw new Error("Cannot query pgvector with non-finite embedding values")
-	return `[${vector.join(",")}]`
-}
-
-function parsePgVector(value: unknown): Float32Array | null {
-	if (typeof value !== "string") return null
-	const trimmed = value.trim()
-	if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return null
-	const body = trimmed.slice(1, -1).trim()
-	if (!body) return null
-	const numbers = body.split(",").map((part) => Number(part.trim()))
-	if (numbers.some((number) => !Number.isFinite(number))) return null
-	return new Float32Array(numbers)
-}
-
-function lemmatizeForSearch(content: string): string {
-	return content
-		.toLowerCase()
-		.replace(/https?:\/\/\S+/g, " ")
-		.replace(/[^a-z0-9]+/g, " ")
-		.replace(/\s+/g, " ")
-		.trim()
-}
-
-async function closeMem0Memory(memory: Mem0Memory): Promise<void> {
-	const runtime = memory as ClosableMem0Runtime
-	await Promise.allSettled([
-		closeMaybe(runtime._entityStore),
-		closeMaybe(runtime.vectorStore),
-		closeMaybe(runtime.db),
-	])
-}
-
-async function closeMaybe(resource: { close?: () => unknown } | undefined): Promise<void> {
-	if (typeof resource?.close !== "function") return
-	await resource.close()
-}
-
-function isMissingPgvectorStore(error: unknown): boolean {
-	return isRecord(error) && (error.code === "42P01" || error.code === "3D000")
-}
-
-function compactUndefined<T>(value: T): T {
-	if (Array.isArray(value)) return value.map((item) => compactUndefined(item)) as T
-	if (!isRecord(value)) return value
-	const cleaned: Record<string, unknown> = {}
-	for (const [key, child] of Object.entries(value)) {
-		if (child !== undefined) cleaned[key] = compactUndefined(child)
-	}
-	return cleaned as T
-}
-
-const MEM0_INTERNAL_METADATA_KEYS = new Set([
-	"user_id",
-	"agent_id",
-	"run_id",
-	"hash",
-	"data",
-	"createdAt",
-	"updatedAt",
-	"textLemmatized",
-	"attributedTo",
-])
