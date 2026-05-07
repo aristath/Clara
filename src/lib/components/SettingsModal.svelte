@@ -352,7 +352,7 @@
 			<h2>Settings</h2>
 
 			<section>
-				<h3>LLM</h3>
+				<h3>Device Runtime</h3>
 				<label>
 					<span>Base URL</span>
 					<input bind:value={llmBaseUrl} type="text" placeholder="http://localhost:8080/v1" />
@@ -370,6 +370,10 @@
 						{/each}
 					</select>
 				</label>
+			</section>
+
+			<section>
+				<h3>User Preferences</h3>
 				<label>
 					<span>Context size (tokens) — 0 to disable compaction</span>
 					<input bind:value={contextSize} type="number" min="0" step="1024" placeholder="0" />
@@ -416,6 +420,7 @@
 
 			<section>
 				<h3>Memory</h3>
+				<h4>Backend</h4>
 				<label>
 					<span>Backend</span>
 					<select bind:value={memoryStoreBackend}>
@@ -423,6 +428,7 @@
 						<option value="mem0">Mem0</option>
 					</select>
 				</label>
+				<h4>Context</h4>
 				<label class="checkbox-row">
 					<input bind:checked={memoryContextEnabled} type="checkbox" />
 					<span>Inject relevant memory context</span>
@@ -619,6 +625,14 @@
 		color: var(--muted);
 		border-bottom: 1px solid var(--border);
 		padding-bottom: 0.35rem;
+	}
+
+	h4 {
+		margin: 0.25rem 0 -0.25rem;
+		font-size: 0.72rem;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--muted);
 	}
 
 	label { display: flex; flex-direction: column; gap: 0.35rem; }
