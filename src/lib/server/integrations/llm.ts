@@ -1,4 +1,5 @@
 import OpenAI from "openai"
+import { errorMessage } from "$lib/errors"
 
 export function createLLMClient(baseUrl?: string, apiKey?: string) {
 	return new OpenAI({
@@ -18,10 +19,10 @@ export async function checkLLMHealth(
 	try {
 		const list = await client.models.list({ signal: controller.signal })
 		return { ok: true, models: list.data.map((m) => m.id) }
-	} catch (err: any) {
+	} catch (err: unknown) {
 		// Slow / down LLM shouldn't block page load — return empty so the
 		// settings UI still renders. The user can re-open settings to retry.
-		return { ok: false, error: err.message }
+		return { ok: false, error: errorMessage(err) }
 	} finally {
 		clearTimeout(timer)
 	}
