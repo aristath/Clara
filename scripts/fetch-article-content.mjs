@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 import { dirname } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -10,7 +11,17 @@ const APP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const DEFAULT_TIMEOUT_SECONDS = 30
 const DEFAULT_RAW_HTML_CAP_BYTES = 2_000_000
 const DEFAULT_MAX_MARKDOWN_CHARS = 40_000
-export const DEFAULT_ARTIFACT_ROOT = "scratchpad/tasks/securities-fetch-article-content"
+const DEFAULT_ARTIFACT_TASK_ID = "securities-fetch-article-content"
+const DEFAULT_USER_ID = sanitizeUserId(process.env.ASSISTANT_USER_ID || process.env.ASSISTANT_DEFAULT_USER || "ari")
+export const DEFAULT_ARTIFACT_ROOT = join(
+	homedir(),
+	".assistant",
+	"users",
+	DEFAULT_USER_ID,
+	"scratchpad",
+	"tasks",
+	DEFAULT_ARTIFACT_TASK_ID,
+)
 
 /**
  * @typedef {object} FetchAttempt
@@ -72,6 +83,12 @@ export const DEFAULT_ARTIFACT_ROOT = "scratchpad/tasks/securities-fetch-article-
 /** @param {unknown} value */
 function sha1(value) {
 	return createHash("sha1").update(String(value)).digest("hex")
+}
+
+/** @param {unknown} value */
+function sanitizeUserId(value) {
+	const cleaned = String(value || "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "")
+	return cleaned || "user"
 }
 
 /** @param {unknown} value */

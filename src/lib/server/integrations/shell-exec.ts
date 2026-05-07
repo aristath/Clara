@@ -21,12 +21,13 @@ interface ExecFailure {
 	stdout?: unknown
 }
 
-export async function runCommand(command: string, opts: { cwd?: string; timeoutMs?: number }): Promise<ShellExecResult> {
+export async function runCommand(command: string, opts: { cwd?: string; timeoutMs?: number; env?: Record<string, string> }): Promise<ShellExecResult> {
 	try {
 		const { stdout, stderr } = await execAsync(command, {
 			cwd: opts.cwd || undefined,
 			timeout: opts.timeoutMs,
 			maxBuffer: 8 * 1024 * 1024,
+			env: opts.env ? { ...process.env, ...opts.env } : undefined,
 		})
 		return { stdout, stderr, exitCode: 0, timedOut: false, signal: null }
 	} catch (err: unknown) {

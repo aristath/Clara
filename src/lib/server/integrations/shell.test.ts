@@ -33,6 +33,16 @@ describe('runShell', () => {
 		expect(stdout.trim()).toBe('done');
 	});
 
+	it('passes explicit environment variables to the child process', async () => {
+		const { stdout } = await runShell(
+			`${process.execPath} -e "console.log(process.env.ASSISTANT_USER_ID)"`,
+			undefined,
+			0,
+			{ ASSISTANT_USER_ID: 'maria' },
+		);
+		expect(stdout.trim()).toBe('maria');
+	});
+
 	it('honours timeout (rejects after the specified seconds)', async () => {
 		await expect(runShell('sleep 5', undefined, 1)).rejects.toThrow(/timed out after 1s/);
 	}, 8000);

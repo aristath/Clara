@@ -1,8 +1,13 @@
 import { runCommand } from "../integrations/shell-exec"
+import { currentUserId } from "../core/users"
 import type { BuiltinTool } from "./types"
 
 export async function runExec(command: string, opts: { cwd?: string; timeout?: number }): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
-	const result = await runCommand(command, { cwd: opts.cwd, timeoutMs: opts.timeout })
+	const result = await runCommand(command, {
+		cwd: opts.cwd,
+		timeoutMs: opts.timeout,
+		env: { ASSISTANT_USER_ID: currentUserId() },
+	})
 	return { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode }
 }
 
