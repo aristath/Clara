@@ -9,7 +9,7 @@ description: "Review recent chat windows for durable memories and store useful c
 id: "collect-review-windows"
 label: "Collect Review Windows"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 Collect chat windows that need durable memory review.
@@ -31,7 +31,7 @@ id: "extract-memory-candidates"
 label: "Extract Memory Candidates"
 parent: "review-windows"
 type: "prompt"
-timeout: 0
+timeout: 900
 output: "json"
 ---
 
@@ -111,7 +111,7 @@ label: "Mark Window Reviewed"
 parent: "review-windows"
 dependsOn: "store-memory-candidates"
 type: "prompt"
-timeout: 0
+timeout: 900
 ---
 
 Mark this chat review window as processed.
