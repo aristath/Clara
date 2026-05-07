@@ -17,7 +17,7 @@ async function loadRoute() {
 		})),
 		lintTask: vi.fn(() => ({ ok: true, errors: [], warnings: [] })),
 	}))
-	vi.doMock('$lib/server/settings', () => ({
+	vi.doMock('$lib/server/core/settings', () => ({
 		loadSettings: vi.fn(async () => ({ defaultModel: 'test-model' })),
 	}))
 	vi.doMock('$lib/server/tasks/logs', () => ({
@@ -45,7 +45,7 @@ afterEach(() => {
 	vi.resetModules()
 	vi.doUnmock('$lib/server/tasks/scheduler')
 	vi.doUnmock('$lib/server/tasks/definitions')
-	vi.doUnmock('$lib/server/settings')
+	vi.doUnmock('$lib/server/core/settings')
 	vi.doUnmock('$lib/server/tasks/logs')
 	vi.doUnmock('$lib/server/tasks/runner')
 	vi.doUnmock('$lib/server/app-db')

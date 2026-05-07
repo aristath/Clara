@@ -1,5 +1,5 @@
 import { json, type RequestEvent } from "@sveltejs/kit"
-import { loadSettings } from "$lib/server/settings"
+import { loadSettings } from "$lib/server/core/settings"
 import { createMemoryStore } from "$lib/server/memory/factory"
 
 export async function POST({ params, request }: RequestEvent) {

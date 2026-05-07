@@ -1,6 +1,6 @@
 import { formatChatMemoryReviewCandidates, listChatMemoryReviewCandidates, markChatMemoryReviewed } from "../chat/memory-review"
 import { formatPreviousChatResults, searchPreviousChats } from "../chat/search"
-import { loadSettings } from "../settings"
+import { loadSettings } from "../core/settings"
 import type { BuiltinTool } from "./types"
 
 export const chatTools: BuiltinTool[] = [

@@ -1,5 +1,5 @@
 import { getTask, listTasks } from "./definitions"
-import { loadSettings } from "../settings"
+import { loadSettings } from "../core/settings"
 import { startRunLog } from "./logs"
 import { fireHook } from "./post-run-hook"
 import { getAppHandle, type WorkItem } from "../app-db"

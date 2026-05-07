@@ -1,5 +1,5 @@
 import { json, type RequestEvent } from "@sveltejs/kit"
-import { saveUserPreferences } from "$lib/server/settings"
+import { saveUserPreferences } from "$lib/server/core/settings"
 import { ensureSchedulerStarted } from "$lib/server/tasks/scheduler"
 import { validateUserPreferences } from "$lib/server/validation"
 
