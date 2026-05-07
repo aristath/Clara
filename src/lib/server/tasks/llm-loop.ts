@@ -6,6 +6,7 @@ import { expandPaths, WORKSPACE_DIR } from "../workspace"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../xml-tool-calls"
 import type { StepLogFn } from "./logs"
 import { isToolCacheable } from "./tool-cache"
+import { errorMessage } from "$lib/errors"
 
 export type LLMChunk =
 	| { kind: "token";       text: string }
@@ -99,7 +100,7 @@ export async function* streamWithTools(
 		for (const tc of callList) {
 			let args: Record<string, unknown> = {}
 			let argParseError: string | null = null
-			try { args = JSON.parse(tc.arguments || "{}") } catch (e: any) { argParseError = e.message }
+			try { args = JSON.parse(tc.arguments || "{}") } catch (err: unknown) { argParseError = errorMessage(err) }
 			const resolvedArgs = expandPaths(args, workspace)
 			const rawArgs = argParseError
 				? `[raw - JSON parse failed: ${argParseError}]\n${tc.arguments}`
@@ -117,8 +118,8 @@ export async function* streamWithTools(
 			} else {
 				try {
 					toolResult = (await callBuiltinTool(tc.name, resolvedArgs, opts?.toolCtx)) ?? (await callMCPTool(mcpHandles, tc.name, resolvedArgs))
-				} catch (err: any) {
-					toolResult = `Error running tool "${tc.name}": ${err.message}`
+				} catch (err: unknown) {
+					toolResult = `Error running tool "${tc.name}": ${errorMessage(err)}`
 				}
 				if (cacheable) toolResultCache.set(cacheKey, toolResult)
 				yield { kind: "tool-result", name: tc.name, result: toolResult }

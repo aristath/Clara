@@ -23,6 +23,7 @@ import type {
 	TaskExecutionResolver,
 } from "./execution-types"
 import type OpenAI from "openai"
+import { errorMessage } from "$lib/errors"
 
 export type {
 	ExecutionEvent,
@@ -358,10 +359,11 @@ async function* executeSteps(
 				}
 			}
 
-		} catch (err: any) {
+		} catch (err: unknown) {
 			if (signal?.aborted) return lastOutput
-			stepLog?.({ eventType: "step_error", stepId: step.id, stepLabel: step.label, loopPath, content: err.message })
-			yield { type: "node:error", id: step.id, label: step.label, error: err.message }
+			const message = errorMessage(err)
+			stepLog?.({ eventType: "step_error", stepId: step.id, stepLabel: step.label, loopPath, content: message })
+			yield { type: "node:error", id: step.id, label: step.label, error: message }
 			stepErrored = true
 		} finally {
 			stepControl.clear()
