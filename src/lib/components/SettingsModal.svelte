@@ -93,30 +93,30 @@
 			user: "",
 		})
 
-			void fetchIdentity().then((identity) => {
-				if (!identity || cancelled) return
-				soul = identity.soul
-				user = identity.user
+		void fetchIdentity().then((identity) => {
+			if (!identity || cancelled) return
+			soul = identity.soul
+			user = identity.user
 			snapshot = serializeValues({
 				llmBaseUrl: source.llmBaseUrl,
 				llmApiKey: source.llmApiKey,
 				defaultModel: source.defaultModel,
 				contextSize: source.contextSize ?? 0,
-					workspace: source.workspace ?? "",
-					mcpServers: initialServers,
-					postRunHook: initialPostRunHook,
-					memoryContext: initialMemoryContext,
-					memoryStore: initialMemoryStore,
-					soul: identity.soul,
-					user: identity.user,
+				workspace: source.workspace ?? "",
+				mcpServers: initialServers,
+				postRunHook: initialPostRunHook,
+				memoryContext: initialMemoryContext,
+				memoryStore: initialMemoryStore,
+				soul: identity.soul,
+				user: identity.user,
 			})
-			})
-			void fetchTasks().then((tasks) => {
-				if (cancelled) return
-				taskOptions = tasks
-			})
-			return () => { cancelled = true }
 		})
+		void fetchTasks().then((tasks) => {
+			if (cancelled) return
+			taskOptions = tasks
+		})
+		return () => { cancelled = true }
+	})
 
 	function currentValues(): string {
 		return serializeValues({
@@ -256,31 +256,31 @@
 		return currentValues() !== snapshot
 	}
 
-		async function fetchIdentity(): Promise<{ soul: string; user: string } | null> {
-			try {
-				const res = await fetch("/api/identity")
-				if (!res.ok) return null
-				const data = await res.json()
-				return { soul: data.soul ?? "", user: data.user ?? "" }
-			} catch {
-				return null
-			}
+	async function fetchIdentity(): Promise<{ soul: string; user: string } | null> {
+		try {
+			const res = await fetch("/api/identity")
+			if (!res.ok) return null
+			const data = await res.json()
+			return { soul: data.soul ?? "", user: data.user ?? "" }
+		} catch {
+			return null
 		}
+	}
 
-		async function fetchTasks(): Promise<Array<{ id: string; name: string }>> {
-			try {
-				const res = await fetch("/api/tasks")
-				if (!res.ok) return []
-				const data = await res.json()
-				return Array.isArray(data)
-					? data
-						.filter((task) => typeof task?.id === "string" && typeof task?.name === "string")
-						.map((task) => ({ id: task.id, name: task.name }))
-					: []
-			} catch {
-				return []
-			}
+	async function fetchTasks(): Promise<Array<{ id: string; name: string }>> {
+		try {
+			const res = await fetch("/api/tasks")
+			if (!res.ok) return []
+			const data = await res.json()
+			return Array.isArray(data)
+				? data
+					.filter((task) => typeof task?.id === "string" && typeof task?.name === "string")
+					.map((task) => ({ id: task.id, name: task.name }))
+				: []
+		} catch {
+			return []
 		}
+	}
 
 	function addServer() {
 		if (!newName.trim() || !newCommand.trim()) return
