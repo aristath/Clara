@@ -2,9 +2,14 @@
 	import { onMount, tick } from "svelte"
 	import { errorMessage, isAbortError } from "$lib/errors"
 	import type { TaskDefinition } from "$lib/types/task"
-	import type { ExecutionEvent } from "$lib/types/task-execution"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import { magiStore } from "$lib/store/magi"
+	import {
+		applyTaskRunEvent,
+		initialTaskRunViewState,
+		parseTaskRunStreamLine,
+		type TaskRunStatus,
+	} from "$lib/task-run-view"
 
 	type TaskPayload = TaskDefinition & { markdown: string }
 
@@ -19,8 +24,7 @@
 	let creating = $state(false)
 	let errorText = $state("")
 	let lintText = $state("")
-	type RunStatus = "idle" | "running" | "done" | "error"
-	let runStatus = $state<RunStatus>("idle")
+	let runStatus = $state<TaskRunStatus>("idle")
 	let runError = $state("")
 	let runLog = $state<string[]>([])
 	let liveOutput = $state("")
@@ -69,10 +73,7 @@
 		reconnectAbort = null
 		runStreamSeq++
 		lintText = ""
-		runError = ""
-		runLog = []
-		liveOutput = ""
-		runStatus = "idle"
+		setRunView(initialTaskRunViewState())
 	}
 
 	async function loadAll() {
@@ -287,9 +288,8 @@
 	}
 
 	function handleRunStreamLine(rawLine: string) {
-		const line = rawLine.replace(/\r$/, "")
-		if (!line.startsWith("data: ")) return
-		try { handleRunEvent(JSON.parse(line.slice(6))) } catch {}
+		const event = parseTaskRunStreamLine(rawLine)
+		if (event) handleRunEvent(event)
 	}
 
 	function appendRunLog(line: string) {
@@ -302,43 +302,26 @@
 		if (liveEl) liveEl.scrollTop = liveEl.scrollHeight
 	}
 
-	function handleRunEvent(event: ExecutionEvent | { type: "error"; error: string } | { type: "live-stream:truncated"; dropped: number }) {
-		switch (event.type) {
-			case "live-stream:truncated":
-				appendRunLog(`! ${event.dropped} earlier event${event.dropped === 1 ? "" : "s"} dropped before reconnect`)
-				break
-			case "node:start":
-				appendRunLog(`> ${event.label}`)
-				liveOutput = ""
-				break
-			case "node:waiting":
-				appendRunLog(`... ${event.label}: ${event.reason === "work_queue" ? "queued" : "waiting for agent idle"}`)
-				break
-			case "node:token":
-				liveOutput += event.text
-				break
-			case "node:complete":
-				appendRunLog(`✓ ${event.label}`)
-				break
-			case "node:warn":
-				appendRunLog(`! ${event.label}: ${event.warning}`)
-				break
-			case "node:error":
-				appendRunLog(`✗ ${event.label}`)
-				runError = event.error
-				break
-			case "magi:output":
-				magiStore.set({ stepId: event.id, label: event.label, output: event.output, timestamp: new Date().toISOString() })
-				break
-			case "done":
-				runStatus = runError ? "error" : "done"
-				appendRunLog("-- done --")
-				break
-			case "error":
-				runStatus = "error"
-				runError = event.error
-				break
+	function setRunView(view: ReturnType<typeof initialTaskRunViewState>) {
+		runStatus = view.status
+		runError = view.error
+		runLog = view.log
+		liveOutput = view.liveOutput
+	}
+
+	function currentRunView() {
+		return {
+			status: runStatus,
+			error: runError,
+			log: runLog,
+			liveOutput,
 		}
+	}
+
+	function handleRunEvent(event: Parameters<typeof applyTaskRunEvent>[1]) {
+		const result = applyTaskRunEvent(currentRunView(), event)
+		setRunView(result.state)
+		if (result.effect?.magiOutput) magiStore.set(result.effect.magiOutput)
 	}
 
 	function resetDraft() {
