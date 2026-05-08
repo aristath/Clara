@@ -2,25 +2,40 @@
 import Database from "better-sqlite3"
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { existsSync, readdirSync } from "node:fs"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
-const DEFAULT_BASE_URL = process.env.MEM0_EMBEDDING_BASE_URL || "http://127.0.0.1:8091/v1"
-const DEFAULT_API_KEY = process.env.MEM0_EMBEDDING_API_KEY || process.env.OPENAI_API_KEY || "local"
-const DEFAULT_MODEL = process.env.MEM0_EMBEDDING_MODEL || "ibm-granite/granite-embedding-311m-multilingual-r2"
+const {
+	DEFAULT_EMBEDDING_BASE_URL,
+	DEFAULT_EMBEDDING_MODEL,
+	DEFAULT_EMBEDDING_DIMS,
+	embedTextBatch,
+} = await loadEmbeddingModule()
+const {
+	displayText,
+	parseStoredContent,
+} = await loadChatContentModule()
+
+const DEFAULT_BASE_URL = process.env.PGVECTOR_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL
+const DEFAULT_API_KEY = process.env.PGVECTOR_EMBEDDING_API_KEY || process.env.OPENAI_API_KEY || "local"
+const DEFAULT_MODEL = process.env.PGVECTOR_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL
+const DEFAULT_DIMENSIONS = positiveInt(process.env.PGVECTOR_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS
 const ASSISTANT_DIR = process.env.ASSISTANT_DIR || join(homedir(), ".assistant")
 const USERS_DIR = join(ASSISTANT_DIR, "users")
 const MIN_TEXT_LENGTH = 12
 const DEFAULT_MAX_TEXT_CHARS = 1200
+const DEFAULT_SCAN_PAGE = 500
 
 const args = parseArgs(process.argv.slice(2))
-const users = args.allUsers ? listUsers() : [args.user || process.env.ASSISTANT_USER || "ari"]
+const users = args.allUsers ? listUsers() : [args.user || process.env.ASSISTANT_USER_ID || process.env.ASSISTANT_USER || "ari"]
 const limit = Number.isFinite(args.limit) ? args.limit : 0
 const batchSize = Number.isFinite(args.batch) ? Math.max(1, Math.min(128, args.batch)) : 16
 const maxTextChars = Number.isFinite(args.maxTextChars) ? Math.max(200, args.maxTextChars) : DEFAULT_MAX_TEXT_CHARS
 const baseUrl = (args.baseUrl || DEFAULT_BASE_URL).replace(/\/$/, "")
 const apiKey = args.apiKey || DEFAULT_API_KEY
 const model = args.model || DEFAULT_MODEL
+const dimensions = Number.isFinite(args.dimensions) ? Math.max(1, Math.floor(args.dimensions)) : DEFAULT_DIMENSIONS
 
 let totalIndexed = 0
 let totalSkipped = 0
@@ -31,12 +46,29 @@ for (const user of users) {
 		console.warn(`[${user}] skipped: ${dbPath} does not exist`)
 		continue
 	}
-	const result = await indexUser(dbPath, { user, limit, batchSize, maxTextChars, baseUrl, apiKey, model })
+	const result = await indexUser(dbPath, {
+		user,
+		limit,
+		batchSize,
+		maxTextChars,
+		embedding: { baseUrl, apiKey, model, dimensions },
+		embedTextBatch,
+	})
 	totalIndexed += result.indexed
 	totalSkipped += result.skipped
 }
 
 console.log(`Done. indexed=${totalIndexed} skipped=${totalSkipped}`)
+
+async function loadEmbeddingModule() {
+	const appRoot = dirname(dirname(fileURLToPath(import.meta.url)))
+	return import(pathToFileURL(join(appRoot, "src/lib/server/embeddings.ts")).href)
+}
+
+async function loadChatContentModule() {
+	const appRoot = dirname(dirname(fileURLToPath(import.meta.url)))
+	return import(pathToFileURL(join(appRoot, "src/lib/types/chat.ts")).href)
+}
 
 async function indexUser(dbPath, config) {
 	const db = new Database(dbPath)
@@ -44,23 +76,12 @@ async function indexUser(dbPath, config) {
 	db.pragma("foreign_keys = ON")
 	ensureSchema(db)
 	try {
-		const rows = db.prepare(`
-			SELECT m.id, m.content, e.content_hash AS embedding_hash, e.model
-			FROM messages m
-			JOIN sessions s ON s.id = m.session_id
-			LEFT JOIN message_embeddings e ON e.message_id = m.id
-			ORDER BY m.id ASC
-			${config.limit > 0 ? "LIMIT ?" : ""}
-		`).all(...(config.limit > 0 ? [config.limit] : []))
-
-		const candidates = rows
-			.map((row) => ({ row, text: truncate(messageText(row.content), config.maxTextChars), hash: messageHash(row.content) }))
-			.filter((item) => item.text.length >= MIN_TEXT_LENGTH && (item.row.embedding_hash !== item.hash || item.row.model !== config.model))
+		const { candidates, scanned } = collectCandidates(db, config)
 
 		let indexed = 0
 		for (let offset = 0; offset < candidates.length; offset += config.batchSize) {
 			const batch = candidates.slice(offset, offset + config.batchSize)
-			const vectors = await embedBatch(batch.map((item) => item.text), config)
+			const vectors = await config.embedTextBatch(batch.map((item) => item.text), config.embedding)
 			const now = Date.now()
 			const tx = db.transaction(() => {
 				for (let i = 0; i < batch.length; i++) {
@@ -75,19 +96,59 @@ async function indexUser(dbPath, config) {
 							embedding = excluded.embedding,
 							content_hash = excluded.content_hash,
 							created_at = excluded.created_at
-					`).run(batch[i].row.id, config.model, vector.length, vectorToBuffer(vector), batch[i].hash, now)
+					`).run(batch[i].row.id, config.embedding.model, vector.length, vectorToBuffer(vector), batch[i].hash, now)
 					indexed++
 				}
 			})
 			tx()
 			console.log(`[${config.user}] indexed ${Math.min(offset + batch.length, candidates.length)}/${candidates.length}`)
 		}
-		const skipped = rows.length - indexed
+		const skipped = scanned - indexed
 		console.log(`[${config.user}] indexed=${indexed} skipped=${skipped}`)
 		return { indexed, skipped }
 	} finally {
 		db.close()
 	}
+}
+
+function collectCandidates(db, config) {
+	const target = config.limit > 0 ? config.limit : Number.POSITIVE_INFINITY
+	const pageSize = Math.max(DEFAULT_SCAN_PAGE, config.limit > 0 ? config.limit * 4 : DEFAULT_SCAN_PAGE)
+	const selectPage = db.prepare(`
+		SELECT m.id, m.content, e.content_hash AS embedding_hash, e.model, e.dim
+		FROM messages m
+		JOIN sessions s ON s.id = m.session_id
+		LEFT JOIN message_embeddings e ON e.message_id = m.id
+		WHERE m.id < ?
+		ORDER BY m.id DESC
+		LIMIT ?
+	`)
+	const candidates = []
+	let cursor = Number.MAX_SAFE_INTEGER
+	let scanned = 0
+	while (candidates.length < target) {
+		const rows = selectPage.all(cursor, pageSize)
+		if (!rows.length) break
+		scanned += rows.length
+		cursor = rows[rows.length - 1].id
+		for (const row of rows) {
+			const text = truncate(messageText(row.content), config.maxTextChars)
+			const hash = messageHash(row.content)
+			if (
+				text.length >= MIN_TEXT_LENGTH
+				&& (
+					row.embedding_hash !== hash
+					|| row.model !== config.embedding.model
+					|| row.dim !== config.embedding.dimensions
+				)
+			) {
+				candidates.push({ row, text, hash })
+				if (candidates.length >= target) break
+			}
+		}
+		if (rows.length < pageSize) break
+	}
+	return { candidates, scanned }
 }
 
 function ensureSchema(db) {
@@ -104,61 +165,12 @@ function ensureSchema(db) {
 	db.exec("CREATE INDEX IF NOT EXISTS idx_message_embeddings_model ON message_embeddings(model)")
 }
 
-async function embedTexts(texts, config) {
-	const res = await fetch(`${config.baseUrl}/embeddings`, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${config.apiKey}`,
-		},
-		body: JSON.stringify({ model: config.model, input: texts }),
-	})
-	if (!res.ok) throw new Error(`Embedding request failed with ${res.status}: ${await res.text()}`)
-	const payload = await res.json()
-	return (payload.data || []).map((item) => item.embedding || [])
-}
-
-async function embedBatch(texts, config) {
-	try {
-		return await embedTexts(texts, config)
-	} catch (err) {
-		if (texts.length === 1) throw err
-		const mid = Math.ceil(texts.length / 2)
-		const left = await embedBatch(texts.slice(0, mid), config)
-		const right = await embedBatch(texts.slice(mid), config)
-		return [...left, ...right]
-	}
-}
-
 function messageText(content) {
-	return displayText(parseStoredContent(content))
+	return normalizeWhitespace(displayText(parseStoredContent(String(content ?? ""))))
 }
 
 function messageHash(content) {
 	return createHash("sha256").update(messageText(content)).digest("hex")
-}
-
-function parseStoredContent(value) {
-	const trimmed = String(value ?? "").trim()
-	if (trimmed.startsWith("{")) {
-		try { return normalizeContent(JSON.parse(trimmed)) } catch {}
-	}
-	return { version: 1, parts: trimmed ? [{ type: "text", text: trimmed }] : [] }
-}
-
-function normalizeContent(value) {
-	if (value && typeof value === "object" && Array.isArray(value.parts)) {
-		return { version: 1, parts: value.parts }
-	}
-	return { version: 1, parts: [] }
-}
-
-function displayText(content) {
-	return (content.parts || []).map((part) => {
-		if (part.type === "text") return String(part.text ?? "")
-		if (part.type === "image") return `[Image: ${part.alt || part.filename || "image"}]`
-		return ""
-	}).filter(Boolean).join("\n").replace(/\s+/g, " ").trim()
 }
 
 function vectorToBuffer(vector) {
@@ -178,9 +190,15 @@ function parseArgs(raw) {
 		else if (arg === "--base-url") out.baseUrl = raw[++i]
 		else if (arg === "--api-key") out.apiKey = raw[++i]
 		else if (arg === "--model") out.model = raw[++i]
+		else if (arg === "--dimensions") out.dimensions = Number(raw[++i])
 		else if (arg === "--max-text-chars") out.maxTextChars = Number(raw[++i])
 	}
 	return out
+}
+
+function positiveInt(value) {
+	const number = Number(value)
+	return Number.isInteger(number) && number > 0 ? number : undefined
 }
 
 function listUsers() {
@@ -196,4 +214,8 @@ function sanitizeUserId(value) {
 
 function truncate(text, max) {
 	return text.length <= max ? text : `${text.slice(0, max - 1).trim()}...`
+}
+
+function normalizeWhitespace(text) {
+	return text.replace(/\s+/g, " ").trim()
 }

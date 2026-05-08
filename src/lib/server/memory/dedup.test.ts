@@ -148,7 +148,6 @@ describe('Memory deterministic dedup helpers', () => {
 			content: '2026-05-01 | AIR.EU | Analyst Guidance | Airbus target lowered.',
 			tags: undefined,
 			metadata: undefined,
-			userId: undefined,
 		})
 	})
 

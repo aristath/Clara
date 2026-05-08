@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { createHash } from "node:crypto"
 import { createSessionsDb } from "../core/user-db"
-import { formatPreviousChatResults, searchPreviousChats } from "./search"
+import { EmbeddingBatchTooLargeError, type EmbeddingConfig } from "../embeddings"
+import { formatPreviousChatResults, indexRecentMessages, searchPreviousChats } from "./search"
 import { serializeContent, textContent } from "$lib/types/chat"
 import type { Settings } from "$lib/types/settings"
 
@@ -12,7 +14,7 @@ const settings: Settings = {
 	workspace: "/tmp/assistant-test",
 	mcpServers: [],
 	memoryStore: {
-		mem0: {
+		pgvector: {
 			embeddingBaseUrl: "http://127.0.0.1:8091/v1",
 			embeddingApiKey: "local",
 			embeddingModel: "test-embedding",
@@ -66,7 +68,7 @@ describe("searchPreviousChats", () => {
 		expect(results).toEqual([])
 	})
 
-	it("uses the configured Mem0 embedding endpoint for previous-chat search", async () => {
+	it("uses the configured pgvector embedding endpoint for previous-chat search", async () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const now = Date.now()
 		const seenConfigs: unknown[] = []
@@ -87,6 +89,7 @@ describe("searchPreviousChats", () => {
 			baseUrl: "http://127.0.0.1:8091/v1",
 			apiKey: "local",
 			model: "test-embedding",
+			dimensions: 768,
 			timeoutMs: 8000,
 		})
 	})
@@ -109,7 +112,7 @@ describe("searchPreviousChats", () => {
 			stmts,
 			indexBatch: 0,
 		})
-		const assertion = expect(promise).rejects.toThrow("Chat embedding request timed out after 100ms")
+		const assertion = expect(promise).rejects.toThrow("Embedding request timed out after 100ms")
 		await vi.advanceTimersByTimeAsync(100)
 
 		await assertion
@@ -126,7 +129,7 @@ describe("searchPreviousChats", () => {
 		let calls = 0
 		const flakyEmbed = async (texts: string[]) => {
 			calls++
-			if (texts.length > 1) throw new Error("batch too large")
+			if (texts.length > 1) throw new EmbeddingBatchTooLargeError()
 			return fakeEmbed(texts)
 		}
 
@@ -139,5 +142,85 @@ describe("searchPreviousChats", () => {
 
 		expect(results).toHaveLength(1)
 		expect(calls).toBeGreaterThan(2)
+	})
+
+	it("keeps scanning until it finds older messages that need embeddings", async () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		const embeddingSettings: Settings = {
+			...settings,
+			memoryStore: {
+				pgvector: {
+					...settings.memoryStore?.pgvector,
+					embeddingDims: 2,
+				},
+			},
+		}
+		stmts.insertSession.run("s1", "Backlog", now, now, null)
+		const oldMessage = stmts.insertMessage.run("s1", "user", serializeContent(textContent("yellow curtains still need indexing")), now)
+		const indexedOne = stmts.insertMessage.run("s1", "user", serializeContent(textContent("newer indexed coffee note")), now + 1)
+		const indexedTwo = stmts.insertMessage.run("s1", "user", serializeContent(textContent("newest indexed weather note")), now + 2)
+		for (const [id, text] of [
+			[indexedOne.lastInsertRowid, "newer indexed coffee note"],
+			[indexedTwo.lastInsertRowid, "newest indexed weather note"],
+		] as const) {
+			const vector = Buffer.alloc(8)
+			vector.writeFloatLE(1, 0)
+			vector.writeFloatLE(0, 4)
+			stmts.upsertMessageEmbedding.run(
+				id,
+				"test-embedding",
+				2,
+				vector,
+				createHash("sha256").update(text).digest("hex"),
+				now,
+			)
+		}
+
+		const result = await indexRecentMessages(embeddingSettings, {
+			stmts,
+			limit: 1,
+			before: now + 10_000,
+			embedTexts: fakeEmbed,
+		})
+
+		expect(result).toEqual({ indexed: 1, skipped: 2 })
+		const rows = stmts.listSearchableMessageEmbeddings.all(10) as Array<{ id: number }>
+		expect(rows.map((row) => row.id)).toContain(Number(oldMessage.lastInsertRowid))
+	})
+
+	it("reindexes messages when embedding dimensions change for the same model", async () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		stmts.insertSession.run("s1", "Embedding dimensions", now, now, null)
+		stmts.insertMessage.run("s1", "user", serializeContent(textContent("yellow curtains in the living room")), now)
+		const embedTexts = vi.fn(async (texts: string[], config: EmbeddingConfig) =>
+			texts.map(() => Array.from({ length: config.dimensions ?? 1 }, (_value, index) => index + 1))
+		)
+		const oneDimensionalSettings: Settings = {
+			...settings,
+			memoryStore: { pgvector: { ...settings.memoryStore?.pgvector, embeddingDims: 1 } },
+		}
+		const twoDimensionalSettings: Settings = {
+			...settings,
+			memoryStore: { pgvector: { ...settings.memoryStore?.pgvector, embeddingDims: 2 } },
+		}
+
+		const first = await indexRecentMessages(oneDimensionalSettings, {
+			stmts,
+			embedTexts,
+			before: now + 10_000,
+		})
+		const second = await indexRecentMessages(twoDimensionalSettings, {
+			stmts,
+			embedTexts,
+			before: now + 10_000,
+		})
+
+		expect(first).toEqual({ indexed: 1, skipped: 0 })
+		expect(second).toEqual({ indexed: 1, skipped: 0 })
+		const rows = stmts.listSearchableMessageEmbeddings.all(10) as Array<{ dim: number }>
+		expect(rows[0].dim).toBe(2)
+		expect(embedTexts).toHaveBeenCalledTimes(2)
 	})
 })

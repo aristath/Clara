@@ -60,7 +60,7 @@ The model's internal reasoning, wrapped in <think> tags.
 ### Tool Call Notification
 
 ```
-[calling tools: read_file, fetch_url]
+[calling tools: read_file, read_url]
 ```
 
 A leading newline precedes this marker. Sent between the text content and the tool call details.
@@ -229,16 +229,16 @@ Chat messages can also be reviewed later for durable memory candidates. The revi
 
 The `chat-memory-review` task is scheduled for every three hours but ships disabled by default. When enabled, it:
 
-1. Calls `list_chat_memory_review_candidates` for a small batch of old chat windows.
+1. Runs the deterministic chat memory review collector for a small batch of old chat windows.
 2. Extracts self-contained durable memory candidates from each window.
 3. Stores each candidate through the `/api/memory/dedup-store` service.
-4. Calls `mark_chat_memory_reviewed` after the window is processed.
+4. Runs the deterministic chat memory review marker after the window is processed.
 
 This keeps raw previous chat snippets out of automatic context while still giving the assistant a path to promote stable facts, preferences, and decisions into curated long-term memory.
 
 ## Memory Context Injection
 
-Before each chat request, the server builds a compact semantic query from the recent user messages and asks the configured memory store for matching curated memories. Only records with a relevance score above the configured threshold are injected into the system prompt. Mem0 is behind the app's `MemoryStore` interface so app code owns retrieval, deduplication, and future backend changes through one contract.
+Before each chat request, the server builds a compact semantic query from the recent user messages and asks the configured memory store for matching curated memories. Only records with a relevance score above the configured threshold are injected into the system prompt. pgvector is behind the app's `MemoryStore` interface so app code owns retrieval, deduplication, and future backend changes through one contract.
 
 Defaults:
 
@@ -257,14 +257,14 @@ This injection uses only curated long-term memory records. Previous chat snippet
 Before sending message history to the LLM, tool-call annotations are stripped:
 
 ```
-[calling tools: read_file, fetch_url]
+[calling tools: read_file, read_url]
 ```
 
 These annotations are client-side UI artifacts and would confuse the LLM if included in the conversation history.
 
 ## Session Database
 
-Sessions are stored in SQLite at `~/.assistant/.sessions.sqlite`:
+Sessions are stored in SQLite at `~/.assistant/users/<user-id>/.sessions.sqlite`:
 
 ```sql
 CREATE TABLE sessions (

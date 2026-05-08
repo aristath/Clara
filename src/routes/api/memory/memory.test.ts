@@ -109,7 +109,53 @@ describe('Memory API routes', () => {
 			content: '2026-05-01 | AIR.EU | thesis | durable claim',
 			tags: undefined,
 			metadata: undefined,
-			userId: undefined,
+		})
+	})
+
+	it('rejects non-string memory content instead of stringifying it', async () => {
+		const route = await import('./memories/+server')
+
+		await expect(route.POST({
+			request: postRequest({ memory: { bad: true } }),
+		} as Parameters<typeof route.POST>[0])).rejects.toMatchObject({ status: 400 })
+
+		expect(memoryStoreMock.store).not.toHaveBeenCalled()
+	})
+
+	it('rejects non-string memory tags instead of stringifying them', async () => {
+		const route = await import('./memories/+server')
+
+		await expect(route.POST({
+			request: postRequest({ memory: 'durable fact', tags: ['ok', 42] }),
+		} as Parameters<typeof route.POST>[0])).rejects.toMatchObject({ status: 400 })
+
+		expect(memoryStoreMock.store).not.toHaveBeenCalled()
+	})
+
+	it('rejects invalid memory list limits before querying the store', async () => {
+		const route = await import('./memories/+server')
+
+		await expect(route.GET({
+			url: new URL('http://test?limit=not-a-number'),
+		} as Parameters<typeof route.GET>[0])).rejects.toMatchObject({ status: 400 })
+
+		expect(memoryStoreMock.list).not.toHaveBeenCalled()
+	})
+
+	it('does not allow request bodies to override the configured memory user', async () => {
+		const route = await import('./memories/+server')
+
+		await route.POST({
+			request: postRequest({
+				memory: '2026-05-01 | AIR.EU | thesis | durable claim',
+				user_id: 'other-user',
+			}),
+		} as Parameters<typeof route.POST>[0])
+
+		expect(memoryStoreMock.store).toHaveBeenCalledWith({
+			content: '2026-05-01 | AIR.EU | thesis | durable claim',
+			tags: undefined,
+			metadata: undefined,
 		})
 	})
 
@@ -126,7 +172,58 @@ describe('Memory API routes', () => {
 		expect(dedupStoreMemoryRecordMock).toHaveBeenCalledWith(memoryStoreMock, '2026-05-01 | AIR.EU | thesis | durable claim', {
 			tags: undefined,
 			metadata: undefined,
-			userId: undefined,
+			limit: undefined,
+			boost: undefined,
+		})
+	})
+
+	it('rejects non-numeric dedup options instead of silently ignoring them', async () => {
+		const route = await import('./dedup-store/+server')
+
+		await expect(route.POST({
+			request: postRequest({ memory: 'durable fact', boost: '0.1' }),
+		} as Parameters<typeof route.POST>[0])).rejects.toMatchObject({ status: 400 })
+
+		expect(dedupStoreMemoryRecordMock).not.toHaveBeenCalled()
+	})
+
+	it('returns a retryable error when deduplication search fails', async () => {
+		dedupStoreMemoryRecordMock.mockResolvedValueOnce({
+			action: 'skipped',
+			status: 'search_failed',
+			query: '2026-05-01 | AIR.EU | thesis | durable claim',
+			candidateCount: 0,
+			reason: 'Memory duplicate search failed; skipped store so this can be retried later.',
+			error: 'embedding service offline',
+			candidates: [],
+		})
+		const route = await import('./dedup-store/+server')
+
+		const response = await route.POST({
+			request: postRequest({ memory: '2026-05-01 | AIR.EU | thesis | durable claim' }),
+		} as Parameters<typeof route.POST>[0])
+
+		expect(response.status).toBe(503)
+		expect(await response.json()).toMatchObject({
+			action: 'skipped',
+			status: 'search_failed',
+			error: 'embedding service offline',
+		})
+	})
+
+	it('deduplicates against the configured memory user even when user_id is present', async () => {
+		const route = await import('./dedup-store/+server')
+
+		await route.POST({
+			request: postRequest({
+				memory: '2026-05-01 | AIR.EU | thesis | durable claim',
+				user_id: 'other-user',
+			}),
+		} as Parameters<typeof route.POST>[0])
+
+		expect(dedupStoreMemoryRecordMock).toHaveBeenCalledWith(memoryStoreMock, '2026-05-01 | AIR.EU | thesis | durable claim', {
+			tags: undefined,
+			metadata: undefined,
 			limit: undefined,
 			boost: undefined,
 		})
@@ -220,7 +317,7 @@ describe('Memory API routes', () => {
 		const route = await import('./projection/+server')
 		createMemoryStoreMock.mockReturnValueOnce({
 			...memoryStoreMock,
-			backend: 'mem0',
+			backend: 'pgvector',
 			projection: undefined,
 		})
 
@@ -230,7 +327,7 @@ describe('Memory API routes', () => {
 		expect(response.status).toBe(200)
 		expect(body).toMatchObject({
 			items: [],
-			source: 'mem0',
+			source: 'pgvector',
 			method: 'unsupported',
 			dimensions: 0,
 		})

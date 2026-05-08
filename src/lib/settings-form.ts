@@ -14,19 +14,11 @@ export interface MemoryContextForm {
 export interface MemoryStoreForm {
 	userId: string
 	collectionName: string
-	vectorStoreProvider: string
 	vectorStoreConfigText: string
-	vectorDbPath: string
-	historyDbPath: string
-	historyEnabled: boolean
-	infer: boolean
 	embeddingModel: string
 	embeddingBaseUrl: string
 	embeddingApiKey: string
 	embeddingDimsText: string
-	llmModel: string
-	llmBaseUrl: string
-	llmApiKey: string
 	duplicateThreshold: number
 }
 
@@ -38,10 +30,9 @@ const DEFAULT_MEMORY_CONTEXT: MemoryContextSettings = {
 	timeoutMs: 1800,
 }
 
-const DEFAULT_MEM0 = {
+const DEFAULT_PGVECTOR = {
 	userId: "assistant",
 	collectionName: "assistant_memories",
-	vectorStoreProvider: "pgvector",
 	embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
 	embeddingDims: 768,
 	duplicateThreshold: 0.96,
@@ -69,73 +60,48 @@ export function memoryContextFromForm(form: MemoryContextForm): MemoryContextSet
 }
 
 export function memoryStoreFromSettings(settings: Settings): MemoryStoreSettings {
-	const mem0 = settings.memoryStore?.mem0 ?? {}
+	const pgvector = settings.memoryStore?.pgvector ?? {}
 	return {
-		mem0: {
-			userId: mem0.userId ?? DEFAULT_MEM0.userId,
-			collectionName: mem0.collectionName ?? DEFAULT_MEM0.collectionName,
-			vectorStoreProvider: mem0.vectorStoreProvider ?? DEFAULT_MEM0.vectorStoreProvider,
-			vectorStoreConfig: mem0.vectorStoreConfig ?? {},
-			vectorDbPath: mem0.vectorDbPath ?? "",
-			historyDbPath: mem0.historyDbPath ?? "",
-			disableHistory: mem0.disableHistory !== false,
-			infer: mem0.infer === true,
-			embeddingModel: mem0.embeddingModel ?? DEFAULT_MEM0.embeddingModel,
-			embeddingBaseUrl: mem0.embeddingBaseUrl ?? "",
-			embeddingApiKey: mem0.embeddingApiKey ?? "",
-			embeddingDims: mem0.embeddingDims ?? DEFAULT_MEM0.embeddingDims,
-			llmModel: mem0.llmModel ?? "",
-			llmBaseUrl: mem0.llmBaseUrl ?? "",
-			llmApiKey: mem0.llmApiKey ?? "",
-			duplicateThreshold: mem0.duplicateThreshold ?? DEFAULT_MEM0.duplicateThreshold,
+		pgvector: {
+			userId: pgvector.userId ?? DEFAULT_PGVECTOR.userId,
+			collectionName: pgvector.collectionName ?? DEFAULT_PGVECTOR.collectionName,
+			vectorStoreConfig: pgvector.vectorStoreConfig ?? {},
+			embeddingModel: pgvector.embeddingModel ?? DEFAULT_PGVECTOR.embeddingModel,
+			embeddingBaseUrl: pgvector.embeddingBaseUrl ?? "",
+			embeddingApiKey: pgvector.embeddingApiKey ?? "",
+			embeddingDims: pgvector.embeddingDims ?? DEFAULT_PGVECTOR.embeddingDims,
+			duplicateThreshold: pgvector.duplicateThreshold ?? DEFAULT_PGVECTOR.duplicateThreshold,
 		},
 	}
 }
 
 export function memoryStoreFormFromSettings(settings: Settings): MemoryStoreForm {
 	const memoryStore = memoryStoreFromSettings(settings)
-	const mem0 = memoryStore.mem0 ?? {}
+	const pgvector = memoryStore.pgvector ?? {}
 	return {
-		userId: mem0.userId ?? DEFAULT_MEM0.userId,
-		collectionName: mem0.collectionName ?? DEFAULT_MEM0.collectionName,
-		vectorStoreProvider: mem0.vectorStoreProvider ?? DEFAULT_MEM0.vectorStoreProvider,
-		vectorStoreConfigText: JSON.stringify(mem0.vectorStoreConfig ?? {}, null, 2),
-		vectorDbPath: mem0.vectorDbPath ?? "",
-		historyDbPath: mem0.historyDbPath ?? "",
-		historyEnabled: mem0.disableHistory === false,
-		infer: mem0.infer === true,
-		embeddingModel: mem0.embeddingModel ?? DEFAULT_MEM0.embeddingModel,
-		embeddingBaseUrl: mem0.embeddingBaseUrl ?? "",
-		embeddingApiKey: mem0.embeddingApiKey ?? "",
-		embeddingDimsText: String(mem0.embeddingDims ?? DEFAULT_MEM0.embeddingDims),
-		llmModel: mem0.llmModel ?? "",
-		llmBaseUrl: mem0.llmBaseUrl ?? "",
-		llmApiKey: mem0.llmApiKey ?? "",
-		duplicateThreshold: mem0.duplicateThreshold ?? DEFAULT_MEM0.duplicateThreshold,
+		userId: pgvector.userId ?? DEFAULT_PGVECTOR.userId,
+		collectionName: pgvector.collectionName ?? DEFAULT_PGVECTOR.collectionName,
+		vectorStoreConfigText: JSON.stringify(pgvector.vectorStoreConfig ?? {}, null, 2),
+		embeddingModel: pgvector.embeddingModel ?? DEFAULT_PGVECTOR.embeddingModel,
+		embeddingBaseUrl: pgvector.embeddingBaseUrl ?? "",
+		embeddingApiKey: pgvector.embeddingApiKey ?? "",
+		embeddingDimsText: String(pgvector.embeddingDims ?? DEFAULT_PGVECTOR.embeddingDims),
+		duplicateThreshold: pgvector.duplicateThreshold ?? DEFAULT_PGVECTOR.duplicateThreshold,
 	}
 }
 
 export function memoryStoreFromForm(form: MemoryStoreForm, strict = false): MemoryStoreSettings {
-	const vectorStoreProvider = form.vectorStoreProvider.trim().toLowerCase() || DEFAULT_MEM0.vectorStoreProvider
 	const embeddingDims = Number(form.embeddingDimsText)
 	return {
-		mem0: {
-			userId: form.userId.trim() || DEFAULT_MEM0.userId,
-			collectionName: form.collectionName.trim() || DEFAULT_MEM0.collectionName,
-			vectorStoreProvider,
-			vectorStoreConfig: parseJsonObject(form.vectorStoreConfigText, strict, "Mem0 vector store config must be a JSON object"),
-			vectorDbPath: vectorStoreProvider === "memory" ? form.vectorDbPath.trim() || undefined : undefined,
-			historyDbPath: form.historyEnabled ? form.historyDbPath.trim() || undefined : undefined,
-			disableHistory: !form.historyEnabled,
-			infer: form.infer,
-			embeddingModel: form.embeddingModel.trim() || DEFAULT_MEM0.embeddingModel,
+		pgvector: {
+			userId: form.userId.trim() || DEFAULT_PGVECTOR.userId,
+			collectionName: form.collectionName.trim() || DEFAULT_PGVECTOR.collectionName,
+			vectorStoreConfig: parseJsonObject(form.vectorStoreConfigText, strict, "pgvector vector store config must be a JSON object"),
+			embeddingModel: form.embeddingModel.trim() || DEFAULT_PGVECTOR.embeddingModel,
 			embeddingBaseUrl: form.embeddingBaseUrl.trim() || undefined,
 			embeddingApiKey: form.embeddingApiKey || undefined,
 			embeddingDims: Number.isFinite(embeddingDims) && embeddingDims > 0 ? Math.floor(embeddingDims) : undefined,
-			llmModel: form.llmModel.trim() || undefined,
-			llmBaseUrl: form.llmBaseUrl.trim() || undefined,
-			llmApiKey: form.llmApiKey || undefined,
-			duplicateThreshold: Math.max(0, Math.min(1, finiteNumber(form.duplicateThreshold, DEFAULT_MEM0.duplicateThreshold))),
+			duplicateThreshold: Math.max(0, Math.min(1, finiteNumber(form.duplicateThreshold, DEFAULT_PGVECTOR.duplicateThreshold))),
 		},
 	}
 }

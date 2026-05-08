@@ -85,7 +85,7 @@ views, or logs.
 | Schedules and queue | `~/.assistant/app.sqlite` | Device-wide because one LLM/GPU runtime is shared. |
 | URL/article cache | `~/.assistant/app.sqlite` | Global cache because article contents are not user-private. |
 | Scratchpad artifacts | Filesystem | Durable task artifacts, referenced by path. |
-| Long-term memories | Memory backend via `MemoryStore` | Currently Mem0/Postgres/pgvector target. |
+| Long-term memories | Memory backend via `MemoryStore` | Currently Postgres/pgvector. |
 | Memory provenance | App-owned memory metadata contract | Stored with memory records or app-side metadata; provider adapters must not invent incompatible provenance semantics. |
 | Memory dedup policy | App code | Provider-independent deterministic policy. |
 | Runtime activity stream | In memory | Live observability only; not a source of truth. |
@@ -274,10 +274,9 @@ src/lib/server/memory/
   factory.ts
   dedup.ts
   context.ts
-  mem0.ts
-  mem0/
+  pgvector.ts
+  pgvector/
     config.ts
-    embeddings.ts
     pgvector-store.ts
     runtime.ts
     types.ts
@@ -526,7 +525,7 @@ Memories without provenance can still be useful, but the app should understand
 that they are weaker than sourced, timestamped, user-stated, or recently verified
 records.
 
-Memory provenance is an app contract, not a storage-provider feature. Mem0,
+Memory provenance is an app contract, not a storage-provider feature. pgvector,
 Postgres, or any future backend may store the data, but application
 code defines the provenance fields and how they are interpreted. Provider
 adapters must preserve those fields rather than translating them into

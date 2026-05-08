@@ -2,16 +2,15 @@ import { createHash } from "node:crypto"
 import type { SessionStmts } from "../core/user-db"
 import { stmts } from "../core/user-db"
 import type { Settings } from "$lib/types/settings"
+import { embedTextBatch, embeddingConfigFromSettings, embedTexts as embedWithOpenAICompatibleApi, type EmbeddingConfig } from "../embeddings"
 import { loadSettings } from "../core/settings"
-import { withAbortTimeout } from "../core/timeout"
 import { currentUserId, runWithUserContext } from "../core/users"
 import { displayText, parseStoredContent } from "$lib/types/chat"
 
-const DEFAULT_EMBED_BASE_URL = "http://127.0.0.1:8091/v1"
-const DEFAULT_EMBED_MODEL = "ibm-granite/granite-embedding-311m-multilingual-r2"
 const DEFAULT_EMBED_TIMEOUT_MS = 8_000
 const DEFAULT_SEARCH_LIMIT = 5
 const DEFAULT_INDEX_BATCH = 120
+const DEFAULT_INDEX_SCAN_PAGE = 500
 const DEFAULT_SEARCH_POOL = 5000
 const MIN_TEXT_LENGTH = 12
 const MAX_EMBED_TEXT_CHARS = 1200
@@ -41,20 +40,13 @@ export interface PreviousChatSearchResult {
 	snippet: string
 }
 
-interface EmbedConfig {
-	baseUrl: string
-	apiKey: string
-	model: string
-	timeoutMs: number
-}
-
 interface SearchOptions {
 	limit?: number
 	indexBatch?: number
 	indexBefore?: number
 	searchPool?: number
 	stmts?: SessionStmts
-	embedTexts?: (texts: string[], config: EmbedConfig) => Promise<number[][]>
+	embedTexts?: (texts: string[], config: EmbeddingConfig) => Promise<number[][]>
 }
 
 export async function searchPreviousChats(
@@ -102,19 +94,17 @@ export async function searchPreviousChats(
 
 export async function indexRecentMessages(
 	settings: Settings,
-	options: { stmts?: SessionStmts; limit?: number; before?: number; embedTexts?: (texts: string[], config: EmbedConfig) => Promise<number[][]> } = {},
+	options: { stmts?: SessionStmts; limit?: number; before?: number; embedTexts?: (texts: string[], config: EmbeddingConfig) => Promise<number[][]> } = {},
 ): Promise<{ indexed: number; skipped: number }> {
 	const handle = options.stmts ?? stmts
 	const config = chatEmbeddingConfig(settings)
-	const rows = handle.listRecentMessagesForEmbedding.all(
-		options.before ?? Date.now() - 30_000,
-		clampInt(options.limit ?? DEFAULT_INDEX_BATCH, 1, 1000),
-	) as MessageRow[]
-	const candidates = rows
-		.map((row) => ({ row, text: embeddingText(row), hash: messageHash(row) }))
-		.filter(({ text, hash, row }) => text.length >= MIN_TEXT_LENGTH && (row.embedding_hash !== hash || row.model !== config.model))
+	const target = clampInt(options.limit ?? DEFAULT_INDEX_BATCH, 1, 1000)
+	const { candidates, scanned } = collectEmbeddingCandidates(handle, config, {
+		before: options.before ?? Date.now() - 30_000,
+		target,
+	})
 
-	if (!candidates.length) return { indexed: 0, skipped: rows.length }
+	if (!candidates.length) return { indexed: 0, skipped: scanned }
 
 	const embedTexts = options.embedTexts ?? embedWithOpenAICompatibleApi
 	const embeddings = await embedTextBatch(candidates.map((candidate) => candidate.text), config, embedTexts)
@@ -133,25 +123,43 @@ export async function indexRecentMessages(
 		)
 		indexed++
 	}
-	return { indexed, skipped: rows.length - indexed }
+	return { indexed, skipped: scanned - indexed }
 }
 
-async function embedTextBatch(
-	texts: string[],
-	config: EmbedConfig,
-	embedTexts: (texts: string[], config: EmbedConfig) => Promise<number[][]>,
-): Promise<number[][]> {
-	try {
-		return await embedTexts(texts, config)
-	} catch (err) {
-		if (texts.length <= 1) throw err
-		const mid = Math.ceil(texts.length / 2)
-		const [left, right] = await Promise.all([
-			embedTextBatch(texts.slice(0, mid), config, embedTexts),
-			embedTextBatch(texts.slice(mid), config, embedTexts),
-		])
-		return [...left, ...right]
+function collectEmbeddingCandidates(
+	handle: SessionStmts,
+	config: EmbeddingConfig,
+	options: { before: number; target: number },
+): { candidates: Array<{ row: MessageRow; text: string; hash: string }>; scanned: number } {
+	const pageSize = clampInt(Math.max(options.target * 4, DEFAULT_INDEX_SCAN_PAGE), 1, 5000)
+	const candidates: Array<{ row: MessageRow; text: string; hash: string }> = []
+	let cursor = Number.MAX_SAFE_INTEGER
+	let scanned = 0
+
+	while (candidates.length < options.target) {
+		const rows = handle.listMessagesForEmbeddingPage.all(options.before, cursor, pageSize) as MessageRow[]
+		if (!rows.length) break
+		scanned += rows.length
+		cursor = rows[rows.length - 1].id
+		for (const row of rows) {
+			const text = embeddingText(row)
+			const hash = messageHash(row)
+			if (
+				text.length >= MIN_TEXT_LENGTH
+				&& (
+					row.embedding_hash !== hash
+					|| row.model !== config.model
+					|| (config.dimensions !== undefined && row.dim !== config.dimensions)
+				)
+			) {
+				candidates.push({ row, text, hash })
+				if (candidates.length >= options.target) break
+			}
+		}
+		if (rows.length < pageSize) break
 	}
+
+	return { candidates, scanned }
 }
 
 export function queueChatEmbeddingIndex(options: { userId?: string; delayMs?: number; limit?: number } = {}): void {
@@ -196,29 +204,10 @@ export function formatPreviousChatResults(results: PreviousChatSearchResult[]): 
 	].join("\n\n")
 }
 
-function chatEmbeddingConfig(settings: Settings): EmbedConfig {
-	const memoryConfig = settings.memoryStore?.mem0 ?? {}
-	return {
-		baseUrl: (memoryConfig.embeddingBaseUrl || process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBED_BASE_URL).replace(/\/$/, ""),
-		apiKey: memoryConfig.embeddingApiKey || process.env.MEM0_EMBEDDING_API_KEY || process.env.OPENAI_API_KEY || "local",
-		model: memoryConfig.embeddingModel || process.env.MEM0_EMBEDDING_MODEL || DEFAULT_EMBED_MODEL,
+function chatEmbeddingConfig(settings: Settings): EmbeddingConfig {
+	return embeddingConfigFromSettings(settings, {
 		timeoutMs: clampInt(settings.memoryContext?.timeoutMs ?? DEFAULT_EMBED_TIMEOUT_MS, 100, 30_000),
-	}
-}
-
-async function embedWithOpenAICompatibleApi(texts: string[], config: EmbedConfig): Promise<number[][]> {
-	const res = await withAbortTimeout("Chat embedding request", config.timeoutMs, DEFAULT_EMBED_TIMEOUT_MS, (signal) => fetch(`${config.baseUrl}/embeddings`, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${config.apiKey}`,
-		},
-		body: JSON.stringify({ model: config.model, input: texts }),
-		signal,
-	}))
-	if (!res.ok) throw new Error(`Embedding request failed with ${res.status}: ${await res.text()}`)
-	const payload = await res.json() as { data?: Array<{ embedding?: number[] }> }
-	return (payload.data ?? []).map((item) => item.embedding ?? [])
+	})
 }
 
 function buildContextSnippet(handle: SessionStmts, row: MessageRow): string {
