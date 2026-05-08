@@ -85,7 +85,7 @@ views, or logs.
 | Schedules and queue | `~/.assistant/app.sqlite` | Device-wide because one LLM/GPU runtime is shared. |
 | URL/article cache | `~/.assistant/app.sqlite` | Global cache because article contents are not user-private. |
 | Scratchpad artifacts | Filesystem | Durable task artifacts, referenced by path. |
-| Long-term memories | Memory backend via `MemoryStore` | Currently Postgres/pgvector. |
+| Long-term memories | Memory backend via `MemoryStore` | Currently Mem0 with Postgres/pgvector storage. |
 | Memory provenance | App-owned memory metadata contract | Stored with memory records or app-side metadata; provider adapters must not invent incompatible provenance semantics. |
 | Memory dedup policy | App code | Provider-independent deterministic policy. |
 | Runtime activity stream | In memory | Live observability only; not a source of truth. |
@@ -274,10 +274,10 @@ src/lib/server/memory/
   factory.ts
   dedup.ts
   context.ts
-  pgvector.ts
-  pgvector/
+  mem0.ts
+  mem0/
     config.ts
-    pgvector-store.ts
+    pgvector-inspector.ts
     runtime.ts
     types.ts
     utils.ts
@@ -527,8 +527,8 @@ Memories without provenance can still be useful, but the app should understand
 that they are weaker than sourced, timestamped, user-stated, or recently verified
 records.
 
-Memory provenance is an app contract, not a storage-provider feature. pgvector,
-Postgres, or any future backend may store the data, but application
+Memory provenance is an app contract, not a storage-provider feature. Mem0,
+Postgres/pgvector, or any future backend may store the data, but application
 code defines the provenance fields and how they are interpreted. Provider
 adapters must preserve those fields rather than translating them into
 backend-specific meanings that other modules cannot rely on.
@@ -565,8 +565,8 @@ Use per-user SQLite for private chat state.
 
 Use files for human-editable definitions and artifacts.
 
-Use Postgres/pgvector through the memory abstraction for long-term semantic
-memory.
+Use Mem0 through the memory abstraction for long-term semantic memory, with
+Postgres/pgvector as Mem0's storage engine.
 
 Use in-memory state only for active streams, live browser sessions, temporary
 buffers, and other data that is explicitly safe to lose.

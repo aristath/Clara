@@ -41,9 +41,10 @@ returned to the app. User preference files are not a source for device settings.
     "timeoutMs": 1800
   },
   "memoryStore": {
-    "pgvector": {
-      "userId": "assistant",
+    "mem0": {
+      "userId": "ari",
       "collectionName": "assistant_memories",
+      "vectorStoreProvider": "pgvector",
       "vectorStoreConfig": {
         "host": "127.0.0.1",
         "port": 5432,
@@ -52,6 +53,8 @@ returned to the app. User preference files are not a source for device settings.
       },
       "embeddingModel": "ibm-granite/granite-embedding-311m-multilingual-r2",
       "embeddingDims": 768,
+      "disableHistory": true,
+      "infer": false,
       "duplicateThreshold": 0.96
     }
   },
@@ -68,10 +71,10 @@ returned to the app. User preference files are not a source for device settings.
 | `workspace` | Base path for `@/` expansion; defaults to the active user's data directory |
 | `postRunHook.taskId` | Optional task to run after scheduled task completion |
 | `memoryContext` | Automatic curated memory context for chat |
-| `memoryStore.pgvector` | Postgres/pgvector settings for long-term memory |
+| `memoryStore.mem0` | Mem0 settings for long-term memory |
 | `mcpServers` | MCP server definitions |
 
-The memory adapter stores curated memories in a Postgres table with a pgvector column and queries Postgres directly. Configure the Postgres connection through `memoryStore.pgvector.vectorStoreConfig` or the `PGVECTOR_*` / `PG*` environment variables. The app owns curated-memory review and deterministic deduplication. Memory and previous-chat search share `src/lib/server/embeddings.ts`, which defaults to IBM Granite's multilingual R2 embedding model at 768 dimensions through a local OpenAI-compatible endpoint at `http://127.0.0.1:8091/v1`. The pgvector table dimension must match `embeddingDims`.
+The memory adapter uses Mem0 OSS with Postgres/pgvector as Mem0's vector store. Configure the Postgres connection through `memoryStore.mem0.vectorStoreConfig` or `MEM0_PGVECTOR_*` environment variables. The app owns curated-memory review and deterministic deduplication; Mem0 owns memory storage, retrieval, and provider integration. Memory and previous-chat search share `src/lib/server/embeddings.ts`, which defaults to IBM Granite's multilingual R2 embedding model at 768 dimensions through a local OpenAI-compatible endpoint at `http://127.0.0.1:8091/v1`. The pgvector table dimension must match `embeddingDims`.
 
 URL summaries use the local extractive summarizer in `src/lib/server/content/extractive-summarizer.ts`. It embeds source sentences, ranks the most representative ones, and stores only source sentences as markdown. If the summarizer fails, URL content remains cached without a summary.
 
