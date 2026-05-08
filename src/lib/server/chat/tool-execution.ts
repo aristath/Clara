@@ -1,0 +1,64 @@
+import type OpenAI from "openai"
+import { errorMessage } from "$lib/errors"
+import { callMCPTool, type MCPClientHandle } from "../integrations/mcp"
+import { expandPaths } from "../core/workspace"
+import { callBuiltinTool, type ToolContext } from "../tools/registry"
+import { emitChatActivity, type ChatRun } from "./run-state"
+
+export interface ExecuteToolCallsInput {
+	run: ChatRun
+	requestIndex: number
+	toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[]
+	workspace: string
+	toolContext: ToolContext
+	mcpHandles: MCPClientHandle[]
+}
+
+export async function executeToolCalls(
+	input: ExecuteToolCallsInput,
+): Promise<OpenAI.Chat.ChatCompletionToolMessageParam[]> {
+	const messages: OpenAI.Chat.ChatCompletionToolMessageParam[] = []
+	for (const toolCall of input.toolCalls) {
+		const name = toolCall.function!.name!
+		const rawArguments = toolCall.function?.arguments ?? "{}"
+		let expandedArgs: Record<string, unknown> = {}
+		let result: string
+		let startedEmitted = false
+		try {
+			expandedArgs = expandPaths(JSON.parse(rawArguments), input.workspace) as Record<string, unknown>
+			emitChatActivity(input.run, "tool.call.started", {
+				requestIndex: input.requestIndex,
+				toolCallId: toolCall.id,
+				name,
+				rawArguments,
+				arguments: expandedArgs,
+			})
+			startedEmitted = true
+			result = (await callBuiltinTool(name, expandedArgs, input.toolContext))
+				?? (await callMCPTool(input.mcpHandles, name, expandedArgs))
+		} catch (err: unknown) {
+			const message = errorMessage(err)
+			result = `Error: ${message}`
+			if (!startedEmitted) {
+				emitChatActivity(input.run, "tool.call.started", {
+					requestIndex: input.requestIndex,
+					toolCallId: toolCall.id,
+					name,
+					rawArguments,
+					arguments: expandedArgs,
+					error: message,
+				})
+			}
+		}
+
+		emitChatActivity(input.run, "tool.call.finished", {
+			requestIndex: input.requestIndex,
+			toolCallId: toolCall.id,
+			name,
+			result,
+			error: result.startsWith("Error: ") ? result.slice("Error: ".length) : undefined,
+		})
+		messages.push({ role: "tool", tool_call_id: toolCall.id!, content: result })
+	}
+	return messages
+}
