@@ -122,6 +122,19 @@ question: "Does the following output begin with CHANGE_WARRANTED? Answer yes or 
 ---
 
 --- step
+id: "mark-processed-no-change"
+label: "Mark Reactions Processed — No Change Needed"
+parent: "change-warranted"
+branch: "no"
+type: "shell"
+timeout: 900
+---
+
+```bash
+sqlite3 @/.sessions.sqlite "UPDATE reactions SET processed = 1 WHERE processed = 0"
+```
+
+--- step
 id: "magi-brief"
 label: "MAGI — Agree Change Is Warranted?"
 parent: "change-warranted"
@@ -158,6 +171,19 @@ question: "Did MAGI approve the brief? Look for CONSENSUS: approve (2/3 or 3/3) 
 ---
 
 --- step
+id: "mark-processed-brief-rejected"
+label: "Mark Reactions Processed — Brief Rejected"
+parent: "magi-agreed-brief"
+branch: "no"
+type: "shell"
+timeout: 900
+---
+
+```bash
+sqlite3 @/.sessions.sqlite "UPDATE reactions SET processed = 1 WHERE processed = 0"
+```
+
+--- step
 id: "review-loop"
 label: "Draft & Refine Until MAGI Unanimously Approves"
 parent: "magi-agreed-brief"
@@ -184,11 +210,11 @@ Change brief (what to change and why):
 Original SOUL.md (the starting point — do not lose what is already working):
 {{read-soul.output}}
 
-Most recent MAGI review of a previous draft (may be empty or a literal placeholder on the first iteration — in that case there is no previous review yet):
-{{magi-review.output}}
+Most recent MAGI review of a previous draft (empty on the first iteration):
+{{magi-review.output?}}
 
-Most recent draft you produced (may be empty or a literal placeholder on the first iteration):
-{{current-draft.output}}
+Most recent draft you produced (empty on the first iteration):
+{{current-draft.output?}}
 
 If there is no previous review or draft, this is the first iteration: implement the brief faithfully against the original SOUL.md.
 
@@ -242,6 +268,19 @@ question: "Did the most recent MAGI verdict show TALLY: 3/3 (unanimous approval)
 ---
 
 --- step
+id: "mark-processed-draft-rejected"
+label: "Mark Reactions Processed — Draft Not Approved"
+parent: "final-approved"
+branch: "no"
+type: "shell"
+timeout: 900
+---
+
+```bash
+sqlite3 @/.sessions.sqlite "UPDATE reactions SET processed = 1 WHERE processed = 0"
+```
+
+--- step
 id: "backup-soul"
 label: "Backup SOUL.md With Timestamp"
 parent: "final-approved"
@@ -260,13 +299,19 @@ label: "Write Updated SOUL.md"
 parent: "final-approved"
 branch: "yes"
 dependsOn: "backup-soul"
-type: "prompt"
-timeout: 900
+type: "shell"
+timeout: 30
 ---
 
-Write the following content to @/identity/SOUL.md using the write_file tool. Write it exactly as given — no modifications, no additions, no code fences.
+```bash
+node <<'NODE'
+import { writeFile } from "node:fs/promises";
 
-{{current-draft.output}}
+const content = {{current-draft.json}};
+await writeFile("@/identity/SOUL.md", content, "utf8");
+console.log(JSON.stringify({ ok: true, path: "@/identity/SOUL.md", bytes: Buffer.byteLength(content, "utf8") }));
+NODE
+```
 
 --- step
 id: "verify-write"

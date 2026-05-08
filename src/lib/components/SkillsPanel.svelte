@@ -8,7 +8,6 @@
 		name: string
 		description: string
 		content: string
-		version: string
 		source: "core" | "overlay"
 		disabled?: boolean
 		hasCore?: boolean
@@ -184,7 +183,7 @@
 				<div class="editor-head">
 					<div>
 						<h2>{selected.id}</h2>
-						<span>{selected.source}{selected.hasOverlay && selected.hasCore ? " override" : ""} · {selected.version}</span>
+						<span>{selected.source}{selected.hasOverlay && selected.hasCore ? " override" : ""}</span>
 					</div>
 					<div class="editor-actions">
 						{#if selected.hasOverlay}

@@ -120,8 +120,8 @@ Output the current skill draft verbatim. If a revised version exists below, pref
 Initial design:
 {{design-skill.output}}
 
-Most recent revision (may be empty on first iteration):
-{{revise-skill.output}}
+Most recent revision (empty on first iteration):
+{{revise-skill.output?}}
 
 Output ONLY the SKILL.md content, nothing else.
 
@@ -193,22 +193,26 @@ id: "create-skill-file"
 label: "Create Skill File"
 parent: "final-approved"
 branch: "yes"
-type: "prompt"
-timeout: 900
----
-
-Save the skill to @/skills/<name>/SKILL.md where <name> is from the `name:` field in the frontmatter.
-
-{{current-draft.output}}
-
---- step
-id: "cleanup"
-label: "Cleanup Step Log"
-dependsOn: "skill-recommended"
 type: "shell"
-timeout: 900
+timeout: 30
 ---
 
 ```bash
-rm -rf -- {{step_log_path.json}}
+node <<'NODE'
+import { mkdir, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+const content = {{current-draft.json}};
+const frontmatter = content.match(/^---\s*\n([\s\S]*?)\n---/)?.[1] ?? "";
+const rawName = frontmatter.match(/^name:\s*["']?([^"'\n]+)["']?\s*$/m)?.[1]?.trim();
+if (!rawName) throw new Error("Skill draft frontmatter must include a name field");
+const slug = rawName.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+if (!slug) throw new Error("Skill name does not produce a usable directory name");
+const assistantDataDir = process.env.ASSISTANT_DATA_DIR || join(homedir(), ".assistant");
+const path = join(assistantDataDir, "skills", slug, "SKILL.md");
+await mkdir(dirname(path), { recursive: true });
+await writeFile(path, content, "utf8");
+console.log(JSON.stringify({ ok: true, path, bytes: Buffer.byteLength(content, "utf8") }));
+NODE
 ```

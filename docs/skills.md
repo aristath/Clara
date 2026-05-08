@@ -147,7 +147,7 @@ You are a research assistant...
 
 ## Skills in Tasks
 
-Skills are not automatically available in every task. They must be included in the `ToolContext` to make `use_skill` available. Chat always loads skills; task steps only get the context tools their executor provides.
+Chat loads skills for interactive model calls. Task prompt, MAGI, and condition steps also receive the active skill list through their executor so `use_skill` is available inside model-backed task steps. Shell steps do not call model tools directly.
 
 ## Overlay Support
 

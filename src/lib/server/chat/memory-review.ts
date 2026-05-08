@@ -1,6 +1,6 @@
-import type { SessionStmts } from "../core/user-db"
-import { stmts } from "../core/user-db"
-import { displayText, parseStoredContent } from "$lib/types/chat"
+import type { SessionStmts } from "../core/user-db.ts"
+import { stmts } from "../core/user-db.ts"
+import { displayText, parseStoredContent } from "../../types/chat.ts"
 
 const DEFAULT_LIMIT = 4
 const DEFAULT_WINDOW_MESSAGES = 16
