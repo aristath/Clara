@@ -9,8 +9,8 @@ import {
 import {
 	normalizedSummaryTimeoutMs,
 	summarizeUrlMarkdown,
-	type UrlMarkdownSummarizer,
 } from "./url-summary.ts"
+import type { ContentSummarizer } from "./summarizer.ts"
 
 export { fetchUrlMarkdown } from "./url-markdown.ts"
 export type { UrlMarkdownFetchResult } from "./url-markdown.ts"
@@ -59,7 +59,7 @@ export interface ReadUrlOptions {
 	inFlightPollMs?: number
 	inFlightWaitMs?: number
 	fetchMarkdown?: (url: string, options: FetchUrlMarkdownOptions) => Promise<UrlMarkdownFetchResult>
-	summarizeMarkdown?: UrlMarkdownSummarizer
+	summarizer?: ContentSummarizer
 }
 
 function mapRow(row: UrlCacheRow): UrlCacheRecord {
@@ -208,7 +208,7 @@ async function fetchAndStoreUrl(
 		try {
 			const summary = await summarizeUrlMarkdown(
 				{ url, content: fetched.content, title: fetched.title },
-				options.summarizeMarkdown,
+				options.summarizer,
 				normalizedSummaryTimeoutMs(options.summaryTimeoutMs),
 			)
 			if (summary) stored = upsertUrlCacheEntry({ ...publicEntry(fetchedEntry), summary, lastAccessed: now }, db, true)
