@@ -146,10 +146,11 @@ describe('createAppDb', () => {
 			expect(handle.getScheduledTask('pipeline:daily:cron')).toMatchObject({
 				id: 'pipeline:daily:cron',
 				taskId: 'daily',
+				enabled: false,
 			})
 			expect(handle.getScheduledTaskState('pipeline:daily:cron')).toMatchObject({
 				scheduleId: 'pipeline:daily:cron',
-				status: 'idle',
+				status: 'disabled',
 			})
 			expect(handle.listWorkItems().find((item) => item.id === 'work-1')).toMatchObject({
 				id: 'work-1',
