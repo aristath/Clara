@@ -295,6 +295,10 @@
 
 	function onbackdrop(e: MouseEvent) {
 		if (e.target !== e.currentTarget) return
+		closeWithDirtyCheck()
+	}
+
+	function closeWithDirtyCheck() {
 		if (isDirty() && !confirm("Discard unsaved settings changes?")) return
 		open = false
 	}
@@ -480,7 +484,7 @@
 			{/if}
 
 			<div class="actions">
-				<button class="secondary" onclick={() => (open = false)}>Cancel</button>
+				<button class="secondary" onclick={closeWithDirtyCheck}>Cancel</button>
 				<button onclick={save} disabled={saving}>
 					{saving ? "Saving…" : "Save"}
 				</button>

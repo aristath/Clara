@@ -141,4 +141,29 @@ describe('SettingsModal — postRunHook round-trip', () => {
 			env: { TOKEN: 'secret' },
 		}]);
 	});
+
+	it('asks before cancel discards unsaved settings changes', async () => {
+		const initial: Settings = {
+			llmBaseUrl: 'http://localhost:8080/v1',
+			llmApiKey: 'local',
+			defaultModel: '',
+			contextSize: 0,
+			workspace: '',
+			mcpServers: []
+		};
+		const confirmMock = vi.fn(() => false);
+		vi.stubGlobal('confirm', confirmMock);
+
+		const { getByText, getAllByPlaceholderText } = render(SettingsModal, {
+			props: { open: true, models: [], settings: initial, onsave: vi.fn() }
+		});
+
+		await fireEvent.input(getAllByPlaceholderText('http://localhost:8080/v1')[0], {
+			target: { value: 'http://localhost:9000/v1' },
+		});
+		await fireEvent.click(getByText('Cancel'));
+
+		expect(confirmMock).toHaveBeenCalledWith('Discard unsaved settings changes?');
+		expect(getByText('Settings')).toBeTruthy();
+	});
 });
