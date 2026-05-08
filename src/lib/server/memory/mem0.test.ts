@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { Mem0MemoryStore, type Mem0Client } from "./mem0"
 import type { Settings } from "$lib/types/settings"
+import type { MemoryItem } from "mem0ai/oss"
 
 const settings: Settings = {
 	llmBaseUrl: "http://localhost:8080/v1",
@@ -135,6 +136,40 @@ describe("Mem0MemoryStore", () => {
 			relevance: 0.42,
 			similarity: null,
 		}])
+	})
+
+	it("gets memories through Mem0 without leaking backend scope fields as metadata", async () => {
+		const client = mockMem0Client({
+			get: vi.fn(async () => ({
+				id: "mem-1",
+				memory: "Durable fact.",
+				createdAt: "2026-05-01T00:00:00.000Z",
+				user_id: "ari",
+				metadata: {
+					user_id: "ari",
+					source: "test",
+					primary_sector: "semantic",
+				},
+			} as MemoryItem & { user_id: string })),
+		})
+		const store = new Mem0MemoryStore(settings, undefined, () => client)
+
+		await expect(store.get("mem-1")).resolves.toEqual({
+			id: "mem-1",
+			content: "Durable fact.",
+			primary_sector: "semantic",
+			tags: null,
+			metadata: {
+				source: "test",
+				primary_sector: "semantic",
+			},
+			created_at: Date.parse("2026-05-01T00:00:00.000Z"),
+			updated_at: null,
+			last_seen_at: null,
+			salience: null,
+			decay_lambda: null,
+			version: null,
+		})
 	})
 
 	it("checks Mem0 pgvector storage for normalized semantic similarity", async () => {

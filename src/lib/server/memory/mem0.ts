@@ -154,7 +154,7 @@ export class Mem0MemoryStore implements MemoryStore {
 }
 
 function toMemoryRecord(item: MemoryItem): MemoryRecord {
-	const metadata = isRecord(item.metadata) ? item.metadata : {}
+	const metadata = publicMemoryMetadata(item.metadata)
 	return {
 		id: item.id,
 		content: item.memory ?? "",
@@ -168,6 +168,15 @@ function toMemoryRecord(item: MemoryItem): MemoryRecord {
 		decay_lambda: numberField(metadata.decay_lambda),
 		version: numberField(metadata.version),
 	}
+}
+
+function publicMemoryMetadata(value: unknown): Record<string, unknown> {
+	if (!isRecord(value)) return {}
+	const metadata: Record<string, unknown> = {}
+	for (const [key, child] of Object.entries(value)) {
+		if (!MEM0_INTERNAL_METADATA_KEYS.has(key)) metadata[key] = child
+	}
+	return metadata
 }
 
 function toMemorySearchMatch(item: MemoryItem, similarityEligible: boolean): MemorySearchMatch {
@@ -188,6 +197,8 @@ function clampOptionalScore(value: unknown): number | null {
 	if (typeof value !== "number" || !Number.isFinite(value)) return null
 	return clampNumber(value, 0, 1)
 }
+
+const MEM0_INTERNAL_METADATA_KEYS = new Set(["user_id", "agent_id", "run_id"])
 
 async function withTimeout<T>(label: string, timeoutMs: number | undefined, promise: Promise<T>): Promise<T> {
 	const timeout = timeoutMs ?? DEFAULT_SEARCH_TIMEOUT_MS
