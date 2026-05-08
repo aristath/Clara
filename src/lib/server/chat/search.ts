@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import type { SessionStmts } from "../core/user-db"
-import { stmts } from "../core/user-db"
+import { db, stmts } from "../core/user-db"
 import type { Settings } from "$lib/types/settings"
 import { embedTextBatch, embeddingConfigFromSettings, embedTexts as embedWithOpenAICompatibleApi, type EmbeddingConfig } from "../embeddings"
 import { loadSettings } from "../core/settings"
@@ -38,6 +38,14 @@ export interface PreviousChatSearchResult {
 	createdAt: number
 	score: number
 	snippet: string
+}
+
+export interface ChatEmbeddingStats {
+	messages: number
+	embeddings: number
+	reviewCursors: number
+	pendingReviewMessages: number
+	coverage: number
 }
 
 interface SearchOptions {
@@ -178,6 +186,41 @@ export function queueChatEmbeddingIndex(options: { userId?: string; delayMs?: nu
 	}, Math.max(0, options.delayMs ?? DEFAULT_QUEUE_DELAY_MS))
 	timer.unref?.()
 	queuedIndexTimers.set(userId, timer)
+}
+
+export function readChatEmbeddingStats(): ChatEmbeddingStats {
+	try {
+		const row = db.prepare(`
+			select
+				(select count(*) from messages where content <> '') as messages,
+				(select count(*) from message_embeddings) as embeddings,
+				(select count(*) from chat_memory_reviews) as reviewCursors,
+				(
+					select count(*)
+					from messages m
+					left join chat_memory_reviews r on r.session_id = m.session_id
+					where m.content <> ''
+					  and m.created_at < ?
+					  and m.id > coalesce(r.reviewed_through_id, 0)
+				) as pendingReviewMessages
+		`).get(Date.now() - 45 * 60_000) as {
+			messages: number
+			embeddings: number
+			reviewCursors: number
+			pendingReviewMessages: number
+		}
+		const messages = Number(row.messages ?? 0)
+		const embeddings = Number(row.embeddings ?? 0)
+		return {
+			messages,
+			embeddings,
+			reviewCursors: Number(row.reviewCursors ?? 0),
+			pendingReviewMessages: Number(row.pendingReviewMessages ?? 0),
+			coverage: messages > 0 ? Math.round((embeddings / messages) * 100) : 100,
+		}
+	} catch {
+		return { messages: 0, embeddings: 0, reviewCursors: 0, pendingReviewMessages: 0, coverage: 0 }
+	}
 }
 
 async function indexQueuedMessages(limit: number): Promise<void> {
