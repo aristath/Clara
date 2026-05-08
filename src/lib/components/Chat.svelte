@@ -3,22 +3,25 @@
 	import ChatMessage from "$lib/components/chat/ChatMessage.svelte"
 	import { assistantContentFromText, setTextPart } from "$lib/chat-content"
 	import { clearChatSegmentCache, type LocalChatMessage, type ReactionType } from "$lib/chat-view"
+	import {
+		loadMessagesAndReactions,
+		readChatStream,
+		reconnectChatRun,
+		startChatRun,
+		stopChatRun,
+		toggleMessageReaction,
+		uploadImageFiles,
+	} from "$lib/chat-client"
 	import { errorMessage, isAbortError } from "$lib/errors"
 	import { sessionStore, type SessionRow } from "$lib/store/session"
 	import { clientId } from "$lib/client-id"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import {
 		contentText,
-		normalizeContent,
 		textContent,
-		type Asset,
 		type ImagePart,
 		type MessageContent,
 	} from "$lib/types/chat"
-
-	const COMPACT_SENTINEL = "\n__COMPACT__:"
-	const ERROR_SENTINEL = "\n__ERROR__:"
-	const SENTINEL_OVERLAP = Math.max(COMPACT_SENTINEL.length, ERROR_SENTINEL.length)
 
 	// Clear cache when switching sessions to avoid stale entries
 	$effect(() => {
@@ -70,8 +73,7 @@
 
 	function stop() {
 		if (sessionId) {
-			const query = currentRunId ? `runId=${encodeURIComponent(currentRunId)}` : `sessionId=${encodeURIComponent(sessionId)}`
-			void fetch(`/api/chat?${query}`, { method: "DELETE" })
+			void stopChatRun(sessionId, currentRunId)
 		}
 		abortController?.abort()
 	}
@@ -80,20 +82,6 @@
 		if (typeof document === "undefined" || document.visibilityState === "visible") return
 		if (typeof Notification === "undefined" || Notification.permission !== "granted") return
 		new Notification(title, { body })
-	}
-
-	async function loadMessagesAndReactions(id: string): Promise<{
-		messages: LocalChatMessage[]
-		reactions: Record<number, ReactionType>
-	}> {
-		const [loaded, reactionMap] = await Promise.all([
-			sessionStore.loadMessages(id),
-			fetch(`/api/sessions/${id}/reactions`).then((r) => r.ok ? r.json() : {}),
-		])
-		return {
-			messages: loaded.map((m) => ({ id: m.id, role: m.role as "user" | "assistant", content: normalizeContent(m.content) })),
-			reactions: reactionMap as Record<number, ReactionType>,
-		}
 	}
 
 	async function reloadSessionMessages(id: string, reconnect = true) {
@@ -161,36 +149,19 @@
 
 		abortController = new AbortController()
 		try {
-			const res = await fetch("/api/chat", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					messages: messages.slice(0, -1),
-					sessionId,
-					temperature,
-					mode: runMode,
-					...(agentId ? { agentId } : {}),
-				}),
-				signal: abortController.signal,
-			})
-			currentRunId = res.headers.get("X-Chat-Run-Id")
-			const assistantMessageId = Number(res.headers.get("X-Assistant-Message-Id") ?? "")
-			const serverAssistantId = Number.isFinite(assistantMessageId) && assistantMessageId > 0 ? assistantMessageId : null
+			const run = await startChatRun({
+				messages: messages.slice(0, -1),
+				sessionId,
+				temperature,
+				mode: runMode,
+				agentId,
+			}, abortController.signal)
+			currentRunId = run.runId
 
 			// Bail out if user switched sessions
 			if (sessionId !== activeId) return
 
-			if (!res.ok) {
-				setTextPartAt(assistantIdx, `Error: ${await res.text()}`)
-				return
-			}
-
-			if (!res.body) {
-				setTextPartAt(assistantIdx, "Error: empty response body")
-				return
-			}
-
-			await consumeChatResponse(res, assistantIdx, serverAssistantId)
+			await consumeChatResponse(run.body, assistantIdx, run.assistantMessageId)
 		} catch (err: unknown) {
 			if (!isAbortError(err) && sessionId === activeId) {
 				setTextPartAt(assistantIdx, `Error: ${errorMessage(err)}`)
@@ -212,14 +183,12 @@
 		abortController?.abort()
 		abortController = new AbortController()
 		try {
-			const res = await fetch(`/api/chat?sessionId=${encodeURIComponent(id)}`, { signal: abortController.signal })
+			const run = await reconnectChatRun(id, abortController.signal)
 			if (id !== activeId) return
-			if (res.status === 204) return
-			if (!res.ok || !res.body) return
-			currentRunId = res.headers.get("X-Chat-Run-Id")
+			if (!run) return
+			currentRunId = run.runId
 			if (!currentRunId) return
-			const assistantMessageId = Number(res.headers.get("X-Assistant-Message-Id") ?? "")
-			const serverAssistantId = Number.isFinite(assistantMessageId) && assistantMessageId > 0 ? assistantMessageId : null
+			const serverAssistantId = run.assistantMessageId
 			let assistantIdx = serverAssistantId !== null ? messages.findIndex((m) => m.id === serverAssistantId) : -1
 			if (assistantIdx === -1) {
 				messages = [...messages, { role: "assistant", content: textContent(""), id: serverAssistantId ?? undefined }]
@@ -229,7 +198,7 @@
 			}
 			streaming = true
 			streamingIdx = assistantIdx
-			await consumeChatResponse(res, assistantIdx, serverAssistantId)
+			await consumeChatResponse(run.body, assistantIdx, serverAssistantId)
 		} catch (err: unknown) {
 			if (!isAbortError(err)) console.error("Chat reconnect failed:", err)
 		} finally {
@@ -242,46 +211,21 @@
 		}
 	}
 
-	async function consumeChatResponse(res: Response, assistantIdx: number, serverAssistantId: number | null) {
-		if (!res.body || sessionId === null) return
-		const reader = res.body.getReader()
-		const decoder = new TextDecoder()
-
-		let assistantContent = ""
-		let sentinelKind: "compact" | "error" | null = null
-		let sentinelIdx = -1
-		let visibleEnd = 0
-		while (true) {
-			const { done, value } = await reader.read()
-			if (done) break
-			if (sessionId !== activeId) break
-			const prevLen = assistantContent.length
-			assistantContent += decoder.decode(value, { stream: true })
-			// Only scan the new chunk (with a small overlap for split sentinels) to keep this O(N).
-			if (sentinelIdx === -1) {
-				const scanFrom = Math.max(0, prevLen - SENTINEL_OVERLAP)
-				const compactAt = assistantContent.indexOf(COMPACT_SENTINEL, scanFrom)
-				const errorAt = assistantContent.indexOf(ERROR_SENTINEL, scanFrom)
-				if (compactAt !== -1 && (errorAt === -1 || compactAt < errorAt)) {
-					sentinelKind = "compact"
-					sentinelIdx = compactAt
-				} else if (errorAt !== -1) {
-					sentinelKind = "error"
-					sentinelIdx = errorAt
-				}
-				visibleEnd = sentinelIdx === -1 ? assistantContent.length : sentinelIdx
-			}
-			setTextPartAt(assistantIdx, assistantContent.slice(0, visibleEnd))
-			scrollToBottom()
-		}
-
+	async function consumeChatResponse(body: ReadableStream<Uint8Array>, assistantIdx: number, serverAssistantId: number | null) {
+		if (sessionId === null) return
+		const streamResult = await readChatStream(body, {
+			isActive: () => sessionId === activeId,
+			onVisibleText: (text) => {
+				setTextPartAt(assistantIdx, text)
+				scrollToBottom()
+			},
+		})
 		if (sessionId !== activeId) return
 
-		if (sentinelKind === "compact") {
-			const payload = assistantContent.slice(sentinelIdx + COMPACT_SENTINEL.length).trim()
+		if (streamResult.type === "compact") {
 			try {
 				type CompactedMessage = { role: "user" | "assistant"; content: MessageContent | string }
-				const compacted: CompactedMessage[] = JSON.parse(atob(payload))
+				const compacted: CompactedMessage[] = JSON.parse(atob(streamResult.payload))
 				await sessionStore.replaceMessages(sessionId, compacted)
 				// Reload from DB to pick up fresh autoincrement IDs and refreshed reactions.
 				const loaded = await loadMessagesAndReactions(sessionId)
@@ -291,17 +235,15 @@
 				scrollToBottom()
 			} catch (e) {
 				console.error("Context compaction parse error:", e)
-				const displayContent = await assistantContentFromText(assistantContent.slice(0, sentinelIdx))
+				const displayContent = await assistantContentFromText(streamResult.visibleText)
 				const current = messages[assistantIdx]
 				if (current) replaceMessageAt(assistantIdx, { ...current, content: displayContent, id: serverAssistantId ?? current.id })
 				if (serverAssistantId === null) await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 			}
-		} else if (sentinelKind === "error") {
-			const errorMsg = assistantContent.slice(sentinelIdx + ERROR_SENTINEL.length).trim()
-			const before = assistantContent.slice(0, sentinelIdx)
-			if (before.trim()) {
+		} else if (streamResult.type === "error") {
+			if (streamResult.visibleText.trim()) {
 				// Persist whatever streamed before the error so the partial reply isn't lost.
-				const displayContent = await assistantContentFromText(before)
+				const displayContent = await assistantContentFromText(streamResult.visibleText)
 				if (serverAssistantId === null) {
 					const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 					if (messages[assistantIdx]) replaceMessageAt(assistantIdx, { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id })
@@ -312,10 +254,10 @@
 				// Nothing usable streamed; remove the empty assistant placeholder.
 				messages = messages.slice(0, assistantIdx)
 			}
-			if (errorMsg) console.error("Chat stream error:", errorMsg)
-			if (errorMsg) notify("Assistant failed", errorMsg)
-		} else if (assistantContent) {
-			const displayContent = await assistantContentFromText(assistantContent)
+			if (streamResult.error) console.error("Chat stream error:", streamResult.error)
+			if (streamResult.error) notify("Assistant failed", streamResult.error)
+		} else if (streamResult.type === "message") {
+			const displayContent = await assistantContentFromText(streamResult.text)
 			if (serverAssistantId === null) {
 				const assistantMsg = await sessionStore.appendMessage(sessionId, "assistant", displayContent)
 				if (messages[assistantIdx]) replaceMessageAt(assistantIdx, { ...messages[assistantIdx], content: displayContent, id: assistantMsg?.id })
@@ -334,25 +276,7 @@
 		uploading = true
 		uploadError = ""
 		try {
-			for (const file of Array.from(files)) {
-				const form = new FormData()
-				form.set("file", file)
-				form.set("source", "upload")
-				const res = await fetch("/api/assets", { method: "POST", body: form })
-				if (!res.ok) throw new Error(await res.text())
-				const asset: Asset = await res.json()
-				pendingImages = [...pendingImages, {
-					type: "image",
-					assetId: asset.id,
-					mimeType: asset.mimeType,
-					filename: asset.filename,
-					url: asset.url,
-					width: asset.width ?? null,
-					height: asset.height ?? null,
-					sizeBytes: asset.sizeBytes,
-					source: "upload",
-				}]
-			}
+			pendingImages = [...pendingImages, ...await uploadImageFiles(files)]
 		} catch (err: unknown) {
 			uploadError = errorMessage(err, "Upload failed")
 		} finally {
@@ -432,20 +356,14 @@
 
 	async function react(messageId: number, type: ReactionType) {
 		const current = reactions[messageId]
-		if (current === type) {
-			const res = await fetch(`/api/messages/${messageId}/reaction`, { method: 'DELETE' })
-			if (!res.ok) return
-			const next = { ...reactions }
-			delete next[messageId]
-			reactions = next
+		const next = await toggleMessageReaction(messageId, current, type)
+		if (next === undefined) return
+		if (next === null) {
+			const updated = { ...reactions }
+			delete updated[messageId]
+			reactions = updated
 		} else {
-			const res = await fetch(`/api/messages/${messageId}/reaction`, {
-				method: 'PUT',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ type }),
-			})
-			if (!res.ok) return
-			reactions = { ...reactions, [messageId]: type }
+			reactions = { ...reactions, [messageId]: next }
 		}
 	}
 
