@@ -10,6 +10,7 @@ import {
 	pruneUrlCache,
 	readUrl,
 } from "./url-cache"
+import type { ContentSummarizer } from "./summarizer"
 
 afterEach(() => {
 	vi.unstubAllGlobals()
@@ -33,6 +34,14 @@ function testArticleHtml(): string {
 		</html>`
 }
 
+function testSummarizer(summary: string | ((input: Parameters<ContentSummarizer["summarize"]>[0]) => string | Promise<string>)): ContentSummarizer {
+	return {
+		id: "test-summarizer",
+		backend: "test",
+		summarize: vi.fn(async (input) => typeof summary === "function" ? summary(input) : summary),
+	}
+}
+
 describe("url cache", () => {
 	it("uses a fixed in-flight stale window", () => {
 		expect(URL_CACHE_IN_FLIGHT_STALE_MS).toBe(15 * 60 * 1000)
@@ -49,13 +58,13 @@ describe("url cache", () => {
 			method: "http" as const,
 			attempts: [],
 		}))
-		const summarizeMarkdown = vi.fn(async () => "## Summary\n\nReusable markdown summary.")
+		const summarizer = testSummarizer("## Summary\n\nReusable markdown summary.")
 
 		const first = await readUrl("https://example.com/article#section", {
 			db: handle.db,
 			now: 1000,
 			fetchMarkdown,
-			summarizeMarkdown,
+			summarizer,
 		})
 		expect(first).toMatchObject({
 			url: "https://example.com/article",
@@ -70,7 +79,7 @@ describe("url cache", () => {
 			db: handle.db,
 			now: 2000,
 			fetchMarkdown,
-			summarizeMarkdown,
+			summarizer,
 		})
 		expect(second).toMatchObject({
 			url: "https://example.com/article",
@@ -79,7 +88,7 @@ describe("url cache", () => {
 			lastAccessed: 2000,
 		})
 		expect(fetchMarkdown).toHaveBeenCalledTimes(1)
-		expect(summarizeMarkdown).toHaveBeenCalledTimes(1)
+		expect(summarizer.summarize).toHaveBeenCalledTimes(1)
 	})
 
 	it("uses cached content even when no summary exists", async () => {
@@ -89,20 +98,20 @@ describe("url cache", () => {
 			VALUES (?, '', ?, ?, ?)
 		`).run("https://example.com/a", "# Cached\n\nContent", 1000, 1000)
 		const fetchMarkdown = vi.fn()
-		const summarizeMarkdown = vi.fn(async () => "## New summary")
+		const summarizer = testSummarizer("## New summary")
 
 		const result = await readUrl("https://example.com/a", {
 			db: handle.db,
 			now: 2000,
 			fetchMarkdown,
-			summarizeMarkdown,
+			summarizer,
 		})
 
 		expect(result.cacheStatus).toBe("hit")
 		expect(result.summary).toBe("")
 		expect(result.content).toBe("# Cached\n\nContent")
 		expect(fetchMarkdown).not.toHaveBeenCalled()
-		expect(summarizeMarkdown).not.toHaveBeenCalled()
+		expect(summarizer.summarize).not.toHaveBeenCalled()
 	})
 
 	it("keeps fetched content when summarization fails", async () => {
@@ -116,15 +125,19 @@ describe("url cache", () => {
 			method: "http" as const,
 			attempts: [],
 		}))
-		const failingSummary = vi.fn(async () => {
-			throw new Error("llm unavailable")
-		})
+		const failingSummarizer: ContentSummarizer = {
+			id: "failing-summary",
+			backend: "test",
+			summarize: vi.fn(async () => {
+				throw new Error("llm unavailable")
+			}),
+		}
 
 		const result = await readUrl("https://example.com/article", {
 			db: handle.db,
 			now: 1000,
 			fetchMarkdown,
-			summarizeMarkdown: failingSummary,
+			summarizer: failingSummarizer,
 		})
 
 		expect(result).toMatchObject({
@@ -145,7 +158,7 @@ describe("url cache", () => {
 			db: handle.db,
 			now: 2000,
 			fetchMarkdown,
-			summarizeMarkdown: vi.fn(async () => "## Recovered summary"),
+			summarizer: testSummarizer("## Recovered summary"),
 		})
 		expect(recovered.cacheStatus).toBe("hit")
 		expect(recovered.summary).toBe("")
@@ -168,7 +181,11 @@ describe("url cache", () => {
 		const promise = readUrl("https://example.com/slow-summary", {
 			db: handle.db,
 			fetchMarkdown,
-			summarizeMarkdown: async () => new Promise<string>(() => {}),
+			summarizer: {
+				id: "stuck-summary",
+				backend: "test",
+				summarize: async () => new Promise<string>(() => {}),
+			},
 			summaryTimeoutMs: 10,
 		})
 
@@ -204,7 +221,11 @@ describe("url cache", () => {
 		const promise = readUrl("https://example.com/clamped-summary", {
 			db: handle.db,
 			fetchMarkdown,
-			summarizeMarkdown: async () => new Promise<string>(() => {}),
+			summarizer: {
+				id: "stuck-summary",
+				backend: "test",
+				summarize: async () => new Promise<string>(() => {}),
+			},
 			summaryTimeoutMs: URL_CACHE_SUMMARY_TIMEOUT_MS * 2,
 		})
 		promise.finally(() => {
@@ -239,12 +260,12 @@ describe("url cache", () => {
 				attempts: [],
 			}
 		})
-		const summarizeMarkdown = vi.fn(async () => "## Shared summary")
+		const summarizer = testSummarizer("## Shared summary")
 
 		const first = readUrl("https://example.com/shared", {
 			db: handle.db,
 			fetchMarkdown,
-			summarizeMarkdown,
+			summarizer,
 			inFlightPollMs: 1,
 		})
 		await vi.waitFor(() => expect(fetchMarkdown).toHaveBeenCalledTimes(1))
@@ -252,7 +273,7 @@ describe("url cache", () => {
 		const second = readUrl("https://example.com/shared#section", {
 			db: handle.db,
 			fetchMarkdown,
-			summarizeMarkdown,
+			summarizer,
 			inFlightPollMs: 1,
 		})
 		await new Promise((resolve) => setTimeout(resolve, 5))
@@ -262,7 +283,7 @@ describe("url cache", () => {
 		await expect(first).resolves.toMatchObject({ cacheStatus: "miss" })
 		await expect(second).resolves.toMatchObject({ cacheStatus: "hit" })
 		expect(fetchMarkdown).toHaveBeenCalledTimes(1)
-		expect(summarizeMarkdown).toHaveBeenCalledTimes(1)
+		expect(summarizer.summarize).toHaveBeenCalledTimes(1)
 	})
 
 	it("does not take over an active in-flight URL before the stale window", async () => {
@@ -315,7 +336,7 @@ describe("url cache", () => {
 		const result = await readUrl("https://example.com/abandoned-worker", {
 			db: handle.db,
 			fetchMarkdown,
-			summarizeMarkdown: async () => "## Recovered summary",
+			summarizer: testSummarizer("## Recovered summary"),
 		})
 
 		expect(result.cacheStatus).toBe("miss")
