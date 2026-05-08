@@ -284,6 +284,8 @@ src/lib/server/memory/
 
 src/lib/server/content/
   url-cache.ts
+  summarizer.ts
+  extractive-summarizer.ts
   url-summary.ts
   url-markdown.ts
   article-markdown.ts

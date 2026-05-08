@@ -120,6 +120,6 @@ Task run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. Task 
 - Keep core task Markdown in `data/tasks`.
 - Keep user-created tasks as Markdown in `~/.assistant/tasks`.
 - Keep task Markdown parsing, formatting, and file persistence behind `src/lib/server/tasks/markdown.ts`; implementation modules under `src/lib/server/tasks/markdown/` should stay private to that import surface.
-- Keep globally reusable URL content in `url_cache` through `src/lib/server/content/url-cache.ts` and the `read_url` tool. Keep URL-to-markdown extraction in `src/lib/server/content/url-markdown.ts`. Summary generation is opt-in through an explicit summarizer, so the cache does not quietly spend the main chat model on URL summaries.
+- Keep globally reusable URL content in `url_cache` through `src/lib/server/content/url-cache.ts` and the `read_url` tool. Keep URL-to-markdown extraction in `src/lib/server/content/url-markdown.ts`. Summary generation uses the model-agnostic `ContentSummarizer` contract in `src/lib/server/content/summarizer.ts`; the current app-facing default is the local extractive Transformers.js backend in `src/lib/server/content/extractive-summarizer.ts`.
 - Keep embedding HTTP calls in `src/lib/server/embeddings.ts`. Memory storage, memory search, previous-chat search, and indexing scripts must share that client instead of each owning OpenAI-compatible request code.
 - Avoid compatibility shims for removed APIs. Refactor callers to the current task model.
