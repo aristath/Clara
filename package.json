@@ -37,6 +37,7 @@
 	"dependencies": {
 		"@catppuccin/codemirror": "^1.0.3",
 		"@codemirror/lang-markdown": "^6.5.0",
+		"@codemirror/language-data": "^6.5.2",
 		"@codemirror/state": "^6.6.0",
 		"@codemirror/view": "^6.42.1",
 		"@modelcontextprotocol/sdk": "^1.29.0",

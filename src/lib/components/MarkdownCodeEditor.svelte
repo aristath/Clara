@@ -41,11 +41,13 @@
 					{ basicSetup, EditorView },
 					{ EditorState, Compartment },
 					{ markdown },
+					{ languages },
 					{ catppuccinMocha },
 				] = await Promise.all([
 					import("codemirror"),
 					import("@codemirror/state"),
 					import("@codemirror/lang-markdown"),
+					import("@codemirror/language-data"),
 					import("@catppuccin/codemirror"),
 				])
 
@@ -84,7 +86,7 @@
 
 				const extensions = () => [
 						basicSetup,
-						markdown(),
+						markdown({ codeLanguages: languages }),
 						EditorView.lineWrapping,
 						EditorView.contentAttributes.of({ "aria-label": ariaLabel }),
 						catppuccinMocha,
