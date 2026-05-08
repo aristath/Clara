@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from "svelte"
 	import { errorMessage, isAbortError } from "$lib/errors"
+	import MarkdownCodeEditor from "$lib/components/MarkdownCodeEditor.svelte"
 	import type { TaskDefinition } from "$lib/types/task"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import { magiStore } from "$lib/store/magi"
@@ -15,9 +16,8 @@
 
 	let tasks = $state<TaskDefinition[]>([])
 	let selectedId = $state<string | null>(null)
-	let draft = $state<TaskDefinition | null>(null)
+	let loadedTask = $state<TaskPayload | null>(null)
 	let draftMarkdown = $state("")
-	let savedMarkdown = $state("")
 	let loading = $state(false)
 	let loadingTask = $state(false)
 	let saving = $state(false)
@@ -30,6 +30,7 @@
 	let liveOutput = $state("")
 	let runLogEl = $state<HTMLElement | null>(null)
 	let liveEl = $state<HTMLElement | null>(null)
+	let taskLoadAbort: AbortController | null = null
 	let reconnectAbort: AbortController | null = null
 	let runStreamSeq = 0
 	const RUN_MODE_KEY = "assistant.taskRunMode"
@@ -39,11 +40,12 @@
 			: "balanced",
 	)
 
-	const dirty = $derived(Boolean(draft && draftMarkdown !== savedMarkdown))
+	const dirty = $derived(Boolean(loadedTask && draftMarkdown !== loadedTask.markdown))
 
 	onMount(() => {
 		void loadAll()
 		return () => {
+			taskLoadAbort?.abort()
 			reconnectAbort?.abort()
 			runStreamSeq++
 		}
@@ -83,8 +85,10 @@
 			const taskRes = await fetch("/api/tasks")
 			if (!taskRes.ok) throw new Error(await readError(taskRes))
 			tasks = await taskRes.json()
-			if (selectedId && !tasks.some((task) => task.id === selectedId)) selectedId = null
-			if (!selectedId && tasks[0]) void selectTask(tasks[0].id)
+			const selectedStillExists = selectedId ? tasks.some((task) => task.id === selectedId) : false
+			if (selectedId && !selectedStillExists) clearLoadedTask()
+			if (selectedStillExists && selectedId && loadedTask?.id !== selectedId) void selectTask(selectedId)
+			if (!selectedStillExists && tasks[0]) void selectTask(tasks[0].id)
 		} catch (err: unknown) {
 			errorText = errorMessage(err)
 		} finally {
@@ -92,29 +96,45 @@
 		}
 	}
 
+	function clearLoadedTask() {
+		taskLoadAbort?.abort()
+		taskLoadAbort = null
+		selectedId = null
+		loadedTask = null
+		draftMarkdown = ""
+		loadingTask = false
+	}
+
 	async function selectTask(id: string) {
 		const task = tasks.find((item) => item.id === id)
 		if (!task) return
+		if (loadedTask?.id === id) return
+		if (dirty && loadedTask && !confirm(`Discard unsaved changes to "${loadedTask.name}"?`)) return
+		taskLoadAbort?.abort()
+		const controller = new AbortController()
+		taskLoadAbort = controller
 		selectedId = id
-		draft = task
+		loadedTask = null
 		draftMarkdown = ""
-		savedMarkdown = ""
 		errorText = ""
 		resetRunState()
 		loadingTask = true
 		try {
-			const res = await fetch(`/api/tasks/${encodeURIComponent(id)}`)
+			const res = await fetch(`/api/tasks/${encodeURIComponent(id)}`, { signal: controller.signal })
 			if (!res.ok) throw new Error(await readError(res))
 			const payload: TaskPayload = await res.json()
-			if (selectedId !== id || draftMarkdown || savedMarkdown) return
-			draft = payload
+			if (controller.signal.aborted || selectedId !== id) return
+			loadedTask = payload
 			draftMarkdown = payload.markdown
-			savedMarkdown = payload.markdown
 			void reconnectRun(id)
 		} catch (err: unknown) {
+			if (isAbortError(err)) return
 			errorText = errorMessage(err)
 		} finally {
-			if (selectedId === id) loadingTask = false
+			if (taskLoadAbort === controller) {
+				taskLoadAbort = null
+				loadingTask = false
+			}
 		}
 	}
 
@@ -130,11 +150,12 @@
 			if (!res.ok) throw new Error(await readError(res))
 			const task: TaskPayload = await res.json()
 			tasks = [...tasks, task].sort((a, b) => a.name.localeCompare(b.name))
+			taskLoadAbort?.abort()
+			taskLoadAbort = null
 			resetRunState()
-			draft = task
-			draftMarkdown = task.markdown
-			savedMarkdown = task.markdown
 			selectedId = task.id
+			loadedTask = task
+			draftMarkdown = task.markdown
 			loadingTask = false
 		} catch (err: unknown) {
 			errorText = errorMessage(err)
@@ -144,12 +165,12 @@
 	}
 
 	async function saveTask() {
-		if (!draft) return
+		if (!loadedTask) return
 		saving = true
 		errorText = ""
 		lintText = ""
 		try {
-			const res = await fetch(`/api/tasks/${encodeURIComponent(draft.id)}`, {
+			const res = await fetch(`/api/tasks/${encodeURIComponent(loadedTask.id)}`, {
 				method: "PUT",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ markdown: draftMarkdown }),
@@ -157,10 +178,9 @@
 			if (!res.ok) throw new Error(await readError(res))
 			const saved: TaskPayload = await res.json()
 			tasks = tasks.map((task) => task.id === saved.id ? saved : task).sort((a, b) => a.name.localeCompare(b.name))
-			draft = saved
-			draftMarkdown = saved.markdown
-			savedMarkdown = saved.markdown
 			selectedId = saved.id
+			loadedTask = saved
+			draftMarkdown = saved.markdown
 		} catch (err: unknown) {
 			errorText = errorMessage(err)
 		} finally {
@@ -169,18 +189,16 @@
 	}
 
 	async function deleteTask() {
-		if (!draft) return
-		if (!confirm(`Delete task "${draft.name}"?`)) return
+		if (!loadedTask) return
+		if (!confirm(`Delete task "${loadedTask.name}"?`)) return
 		saving = true
 		errorText = ""
 		try {
-			const res = await fetch(`/api/tasks/${encodeURIComponent(draft.id)}`, { method: "DELETE" })
+			const deletedId = loadedTask.id
+			const res = await fetch(`/api/tasks/${encodeURIComponent(deletedId)}`, { method: "DELETE" })
 			if (!res.ok) throw new Error(await readError(res))
-			tasks = tasks.filter((task) => task.id !== draft?.id)
-			selectedId = null
-			draft = null
-			draftMarkdown = ""
-			savedMarkdown = ""
+			tasks = tasks.filter((task) => task.id !== deletedId)
+			clearLoadedTask()
 			if (tasks[0]) void selectTask(tasks[0].id)
 		} catch (err: unknown) {
 			errorText = errorMessage(err)
@@ -190,7 +208,7 @@
 	}
 
 	async function validateTask() {
-		if (!draft) return
+		if (!loadedTask) return
 		errorText = ""
 		lintText = ""
 		if (dirty) {
@@ -198,7 +216,7 @@
 			return
 		}
 		try {
-			const res = await fetch(`/api/tasks/${encodeURIComponent(draft.id)}/validate`)
+			const res = await fetch(`/api/tasks/${encodeURIComponent(loadedTask.id)}/validate`)
 			if (!res.ok) throw new Error(await readError(res))
 			const result = await res.json() as { ok: boolean; errors: string[]; warnings: string[] }
 			lintText = result.ok
@@ -210,14 +228,14 @@
 	}
 
 	async function stopTask() {
-		if (!draft) return
-		await fetch(`/api/tasks/${encodeURIComponent(draft.id)}/run`, { method: "DELETE" })
+		if (!loadedTask) return
+		await fetch(`/api/tasks/${encodeURIComponent(loadedTask.id)}/run`, { method: "DELETE" })
 		appendRunLog("-- cancelled --")
 		runStatus = "done"
 	}
 
 	async function runTask() {
-		if (!draft) return
+		if (!loadedTask) return
 		if (dirty) {
 			errorText = "Save before running."
 			return
@@ -230,7 +248,7 @@
 		reconnectAbort = null
 		runStreamSeq++
 		try {
-			const res = await fetch(`/api/tasks/${encodeURIComponent(draft.id)}/run`, {
+			const res = await fetch(`/api/tasks/${encodeURIComponent(loadedTask.id)}/run`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ mode: runMode }),
@@ -325,8 +343,8 @@
 	}
 
 	function resetDraft() {
-		if (!draft) return
-		draftMarkdown = savedMarkdown
+		if (!loadedTask) return
+		draftMarkdown = loadedTask.markdown
 		errorText = ""
 		lintText = ""
 	}
@@ -365,9 +383,9 @@
 		</aside>
 
 		<div class="definition-editor">
-			{#if draft}
+			{#if loadedTask}
 				<div class="editor-toolbar">
-					<strong>{draft.id}</strong>
+					<strong>{loadedTask.id}</strong>
 					<div>
 						{#if runStatus === "running"}
 							<button class="danger" onclick={stopTask}>stop</button>
@@ -400,7 +418,13 @@
 
 				<label class="textarea-label">
 					<span>Task Markdown</span>
-					<textarea value={draftMarkdown} spellcheck="false" disabled={loadingTask} oninput={(event) => { draftMarkdown = event.currentTarget.value; lintText = "" }}></textarea>
+					<MarkdownCodeEditor
+						bind:value={draftMarkdown}
+						documentId={loadedTask.id}
+						disabled={loadingTask}
+						ariaLabel="Task Markdown"
+						onChange={() => { lintText = "" }}
+					/>
 				</label>
 				{#if runLog.length}
 					<div class="run-log" bind:this={runLogEl}>
@@ -414,6 +438,8 @@
 						<pre>{liveOutput || " "}</pre>
 					</div>
 				{/if}
+			{:else if loadingTask}
+				<div class="lint-banner">loading task source</div>
 			{:else}
 				<div class="empty editor-empty">select or create a task</div>
 			{/if}
@@ -476,8 +502,7 @@
 	}
 
 	button,
-	select,
-	textarea {
+	select {
 		border: 1px solid var(--border);
 		border-radius: 6px;
 		background: #101610;
@@ -571,16 +596,9 @@
 		gap: 0.35rem;
 	}
 
-	select,
-	textarea {
+	select {
 		width: 100%;
 		padding: 0.45rem 0.55rem;
-	}
-
-	textarea {
-		min-height: 360px;
-		resize: vertical;
-		line-height: 1.45;
 	}
 
 	.run-log,
