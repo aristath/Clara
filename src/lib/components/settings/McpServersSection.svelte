@@ -1,0 +1,239 @@
+<script lang="ts">
+	import { parseArgs } from "$lib/parse-args"
+	import type { MCPServerConfig } from "$lib/types/settings"
+
+	let {
+		servers = $bindable<MCPServerConfig[]>([]),
+	}: {
+		servers: MCPServerConfig[]
+	} = $props()
+
+	let newName = $state("")
+	let newCommand = $state("")
+	let newArgs = $state("")
+	let newEnv = $state("")
+
+	function addServer() {
+		if (!newName.trim() || !newCommand.trim()) return
+		const args = newArgs.trim() ? parseArgs(newArgs) : []
+		let env: Record<string, string> | undefined
+		if (newEnv.trim()) {
+			env = Object.fromEntries(
+				newEnv.trim().split("\n").filter(Boolean).map((line) => {
+					const [key, ...rest] = line.split("=")
+					return [key.trim(), rest.join("=").trim()]
+				}).filter(([key]) => key),
+			)
+		}
+		servers = [...servers, { name: newName.trim(), command: newCommand.trim(), args, env }]
+		newName = ""
+		newCommand = ""
+		newArgs = ""
+		newEnv = ""
+	}
+
+	function removeServer(index: number) {
+		servers = servers.filter((_, idx) => idx !== index)
+	}
+</script>
+
+<section>
+	<h3>MCP Servers</h3>
+
+	{#if servers.length > 0}
+		<ul class="server-list">
+			{#each servers as srv, i}
+				<li>
+					<div class="srv-info">
+						<span class="srv-name">{srv.name}</span>
+						<span class="srv-cmd">{srv.command}{srv.args?.length ? " " + srv.args.join(" ") : ""}</span>
+					</div>
+					<button class="remove-btn" onclick={() => removeServer(i)}>x</button>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<p class="empty">No MCP servers configured.</p>
+	{/if}
+
+	<details class="add-server">
+		<summary>Add server</summary>
+		<div class="add-fields">
+			<label>
+				<span>Name</span>
+				<input bind:value={newName} placeholder="filesystem" />
+			</label>
+			<label>
+				<span>Command</span>
+				<input bind:value={newCommand} placeholder="npx @modelcontextprotocol/server-filesystem" />
+			</label>
+			<label>
+				<span>Args (space-separated)</span>
+				<input bind:value={newArgs} placeholder="/home/user/docs" />
+			</label>
+			<label>
+				<span>Env vars (KEY=value, one per line)</span>
+				<textarea bind:value={newEnv} rows="3" placeholder="API_KEY=abc123"></textarea>
+			</label>
+			<button
+				onclick={addServer}
+				disabled={!newName.trim() || !newCommand.trim()}
+			>Add</button>
+		</div>
+	</details>
+</section>
+
+<style>
+	section {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	h3 {
+		margin: 0;
+		font-size: 0.75rem;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--muted);
+		border-bottom: 1px solid var(--border);
+		padding-bottom: 0.35rem;
+	}
+
+	label {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+	}
+
+	label span {
+		font-size: 0.85rem;
+		color: var(--muted);
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+	}
+
+	input,
+	textarea {
+		background: var(--bg);
+		border: 1px solid var(--border);
+		color: var(--text);
+		padding: 0.5rem 0.6rem;
+		border-radius: 4px;
+		font-family: inherit;
+		font-size: 1rem;
+		width: 100%;
+		box-sizing: border-box;
+		resize: vertical;
+	}
+
+	input:focus,
+	textarea:focus {
+		outline: 1px solid var(--primary);
+		border-color: var(--primary);
+	}
+
+	.server-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+	}
+
+	.server-list li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		background: var(--bg);
+		border: 1px solid var(--border);
+		border-radius: 4px;
+		padding: 0.4rem 0.6rem;
+		gap: 0.5rem;
+	}
+
+	.srv-info {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+		min-width: 0;
+	}
+
+	.srv-name {
+		font-size: 0.8rem;
+		font-weight: bold;
+	}
+
+	.srv-cmd {
+		font-size: 0.7rem;
+		color: var(--muted);
+		font-family: monospace;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.remove-btn {
+		background: none;
+		border: none;
+		color: var(--muted);
+		cursor: pointer;
+		padding: 0.1rem 0.3rem;
+		font-size: 0.9rem;
+		border-radius: 3px;
+		flex-shrink: 0;
+	}
+
+	.remove-btn:hover {
+		color: var(--error);
+	}
+
+	.empty {
+		font-size: 0.8rem;
+		color: var(--muted);
+		margin: 0;
+		font-style: italic;
+	}
+
+	details.add-server {
+		border: 1px solid var(--border);
+		border-radius: 4px;
+	}
+
+	details summary {
+		padding: 0.5rem 0.7rem;
+		font-size: 0.9rem;
+		cursor: pointer;
+		color: var(--muted);
+		user-select: none;
+	}
+
+	details summary:hover {
+		color: var(--text);
+	}
+
+	.add-fields {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		padding: 0.7rem;
+		border-top: 1px solid var(--border);
+	}
+
+	button {
+		background: var(--primary);
+		color: #000;
+		border: none;
+		padding: 0.5rem 1.1rem;
+		border-radius: 4px;
+		cursor: pointer;
+		font-family: inherit;
+		font-size: 1rem;
+	}
+
+	button:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+</style>

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from "svelte"
+	import McpServersSection from "$lib/components/settings/McpServersSection.svelte"
 	import { errorMessage } from "$lib/errors"
 	import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
-	import { parseArgs } from "$lib/parse-args"
 	import {
 		memoryContextFromForm,
 		memoryContextFromSettings,
@@ -61,12 +61,6 @@
 	let snapshot = $state("")
 	let modelOptions = $derived(defaultModel && !models.includes(defaultModel) ? [defaultModel, ...models] : models)
 	const mem0VectorStoreConfigPlaceholder = '{"host":"127.0.0.1","port":5432,"user":"assistant","dbname":"assistant_memories"}'
-
-	// New-server form state
-	let newName = $state("")
-	let newCommand = $state("")
-	let newArgs = $state("")
-	let newEnv = $state("")
 
 	onMount(() => {
 		let cancelled = false
@@ -262,29 +256,6 @@
 		} catch {
 			return []
 		}
-	}
-
-	function addServer() {
-		if (!newName.trim() || !newCommand.trim()) return
-		const args = newArgs.trim() ? parseArgs(newArgs) : []
-		let env: Record<string, string> | undefined
-		if (newEnv.trim()) {
-			env = Object.fromEntries(
-				newEnv.trim().split("\n").filter(Boolean).map((line) => {
-					const [k, ...rest] = line.split("=")
-					return [k.trim(), rest.join("=").trim()]
-				})
-			)
-		}
-		mcpServers = [...mcpServers, { name: newName.trim(), command: newCommand.trim(), args, env }]
-		newName = ""
-		newCommand = ""
-		newArgs = ""
-		newEnv = ""
-	}
-
-	function removeServer(i: number) {
-		mcpServers = mcpServers.filter((_, idx) => idx !== i)
 	}
 
 	async function save() {
@@ -502,51 +473,7 @@
 				</details>
 			</section>
 
-			<section>
-				<h3>MCP Servers</h3>
-
-				{#if mcpServers.length > 0}
-					<ul class="server-list">
-						{#each mcpServers as srv, i}
-							<li>
-								<div class="srv-info">
-									<span class="srv-name">{srv.name}</span>
-									<span class="srv-cmd">{srv.command}{srv.args?.length ? " " + srv.args.join(" ") : ""}</span>
-								</div>
-								<button class="remove-btn" onclick={() => removeServer(i)}>✕</button>
-							</li>
-						{/each}
-					</ul>
-				{:else}
-					<p class="empty">No MCP servers configured.</p>
-				{/if}
-
-				<details class="add-server">
-					<summary>Add server</summary>
-					<div class="add-fields">
-						<label>
-							<span>Name</span>
-							<input bind:value={newName} placeholder="filesystem" />
-						</label>
-						<label>
-							<span>Command</span>
-							<input bind:value={newCommand} placeholder="npx @modelcontextprotocol/server-filesystem" />
-						</label>
-						<label>
-							<span>Args (space-separated)</span>
-							<input bind:value={newArgs} placeholder="/home/user/docs" />
-						</label>
-						<label>
-							<span>Env vars (KEY=value, one per line)</span>
-							<textarea bind:value={newEnv} rows="3" placeholder="API_KEY=abc123"></textarea>
-						</label>
-						<button
-							onclick={addServer}
-							disabled={!newName.trim() || !newCommand.trim()}
-						>Add</button>
-					</div>
-				</details>
-			</section>
+			<McpServersSection bind:servers={mcpServers} />
 
 			{#if error}
 				<p class="error">{error}</p>
@@ -665,44 +592,6 @@
 		}
 	}
 
-	.server-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-	}
-
-	.server-list li {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		background: var(--bg);
-		border: 1px solid var(--border);
-		border-radius: 4px;
-		padding: 0.4rem 0.6rem;
-		gap: 0.5rem;
-	}
-
-	.srv-info { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
-	.srv-name { font-size: 0.8rem; font-weight: bold; }
-	.srv-cmd  { font-size: 0.7rem; color: var(--muted); font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-	.remove-btn {
-		background: none;
-		border: none;
-		color: var(--muted);
-		cursor: pointer;
-		padding: 0.1rem 0.3rem;
-		font-size: 0.9rem;
-		border-radius: 3px;
-		flex-shrink: 0;
-	}
-	.remove-btn:hover { color: var(--error); }
-
-	.empty { font-size: 0.8rem; color: var(--muted); margin: 0; font-style: italic; }
-
 	details.add-server { border: 1px solid var(--border); border-radius: 4px; }
 
 	details summary {
@@ -714,14 +603,6 @@
 	}
 
 	details summary:hover { color: var(--text); }
-
-	.add-fields {
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-		padding: 0.7rem;
-		border-top: 1px solid var(--border);
-	}
 
 	.actions {
 		display: flex;
