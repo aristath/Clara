@@ -1,9 +1,10 @@
 import { error, json } from "@sveltejs/kit"
 import type { RequestHandler } from "./$types"
 import { listAssets, saveUploadedAsset, UnsupportedImageFormatError } from "$lib/server/chat/assets"
+import { boundedQueryInteger } from "$lib/server/http"
 
 export const GET: RequestHandler = async ({ url }) => {
-	const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit") ?? 100) || 100))
+	const limit = boundedQueryInteger(url.searchParams.get("limit"), "limit", 100, 1, 200)
 	return json(listAssets(limit))
 }
 

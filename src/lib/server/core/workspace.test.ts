@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { homedir } from 'node:os';
-import { expandPath, expandPaths, expandSettings, WORKSPACE_DIR } from './workspace';
+import { ASSISTANT_DATA_DIR, defaultWorkspace, expandPath, expandPaths, expandSettings } from './workspace';
 import type { Settings } from '$lib/types/settings';
 
 const WS = '/tmp/ws';
@@ -36,8 +36,8 @@ describe('expandPath', () => {
 		);
 	});
 
-	it('defaults to WORKSPACE_DIR when no workspace passed', () => {
-		expect(expandPath('@/foo')).toBe(`${WORKSPACE_DIR}/foo`);
+	it('defaults to the active user workspace when no workspace passed', () => {
+		expect(expandPath('@/foo')).toBe(`${defaultWorkspace()}/foo`);
 	});
 
 	it('returns empty string unchanged', () => {
@@ -82,9 +82,10 @@ describe('expandPaths', () => {
 	});
 });
 
-describe('WORKSPACE_DIR', () => {
-	it('points at ~/.assistant by default', () => {
-		expect(WORKSPACE_DIR).toBe(`${HOME}/.assistant`);
+describe('workspace roots', () => {
+	it('keeps the shared app data root separate from the default user workspace', () => {
+		expect(ASSISTANT_DATA_DIR).toBe(`${HOME}/.assistant`);
+		expect(defaultWorkspace()).toBe(`${HOME}/.assistant/users/user-1`);
 	});
 });
 
@@ -95,7 +96,7 @@ describe('expandSettings', () => {
 		defaultModel: 'qwen',
 		contextSize: 0,
 		mcpServers: [],
-		workspace: WORKSPACE_DIR,
+		workspace: defaultWorkspace(),
 	};
 
 	it('resolves ~/ in the workspace field', () => {
@@ -154,6 +155,6 @@ describe('expandSettings', () => {
 
 	it('falls back to the active user workspace when workspace is empty', () => {
 		const out = expandSettings({ ...base, workspace: '' });
-		expect(out.workspace).toBe(`${WORKSPACE_DIR}/users/user-1`);
+		expect(out.workspace).toBe(defaultWorkspace());
 	});
 });

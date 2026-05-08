@@ -3,7 +3,6 @@ import type { RunViewEvent, RunViewRecord, RunViewStatus } from "./runs-view"
 
 interface RunRecordRow {
 	id: string
-	kind: string
 	title: string
 	ref_id: string | null
 	status: RunViewStatus
@@ -36,7 +35,7 @@ export function createChatRunRecord(input: {
 	summary?: string | null
 }): RunViewRecord {
 	const now = Date.now()
-	stmts.insertRunRecord.run(input.id, "chat", input.title, input.refId ?? null, "running", input.summary ?? null, null, now, now)
+	stmts.insertRunRecord.run(input.id, input.title, input.refId ?? null, "running", input.summary ?? null, null, now, now)
 	return {
 		id: input.id,
 		kind: "chat",
@@ -61,10 +60,7 @@ export function appendChatRunEvent(runId: string, eventType: string, payload: un
 
 export function listChatRunRecords(limit = 50): RunViewRecord[] {
 	markInterruptedChatRunsOnce()
-	return (stmts.listRunRecords.all(limit) as RunRecordRow[]).flatMap((row) => {
-		const record = chatRunFromRow(row)
-		return record ? [record] : []
-	})
+	return (stmts.listRunRecords.all(limit) as RunRecordRow[]).map(chatRunFromRow)
 }
 
 export function getChatRunRecord(id: string): RunViewRecord | null {
@@ -83,8 +79,7 @@ export function listChatRunEvents(runId: string, limit = 500): RunViewEvent[] {
 	}))
 }
 
-function chatRunFromRow(row: RunRecordRow): RunViewRecord | null {
-	if (row.kind !== "chat") return null
+function chatRunFromRow(row: RunRecordRow): RunViewRecord {
 	return {
 		id: row.id,
 		kind: "chat",

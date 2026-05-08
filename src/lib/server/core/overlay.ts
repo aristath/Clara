@@ -138,7 +138,15 @@ async function collectFiles(dir: string, ext?: string, source: "core" | "overlay
 		}
 
 		return results
-	} catch {
-		return []
+	} catch (err) {
+		if (isMissingPathError(err)) return []
+		throw err
 	}
+}
+
+function isMissingPathError(err: unknown): boolean {
+	return typeof err === "object"
+		&& err !== null
+		&& "code" in err
+		&& (err as { code?: unknown }).code === "ENOENT"
 }

@@ -4,6 +4,32 @@ import { db, stmts } from '$lib/server/core/user-db'
 import { normalizeContent, parseStoredContent, serializeContent } from '$lib/types/chat'
 import { queueChatEmbeddingIndex } from '$lib/server/chat/search'
 import { errorMessage, errorStatus } from '$lib/errors'
+import { readJsonObjectBody } from '$lib/server/http'
+import type { MessageRole } from '$lib/types/chat'
+
+const VALID_ROLES: MessageRole[] = ['user', 'assistant']
+
+function validateRole(value: unknown): MessageRole {
+  if (typeof value !== 'string' || !VALID_ROLES.includes(value as MessageRole)) {
+    error(400, `Role must be one of: ${VALID_ROLES.join(', ')}`)
+  }
+  return value as MessageRole
+}
+
+function validateReplacementMessages(value: unknown): Array<{ role: MessageRole; content: unknown }> {
+  if (!Array.isArray(value)) error(400, "messages must be an array")
+  return value.map((message, index) => {
+    if (!message || typeof message !== 'object' || Array.isArray(message)) {
+      error(400, `messages[${index}] must be an object`)
+    }
+    const record = message as Record<string, unknown>
+    if (record.content === undefined) error(400, `messages[${index}].content is required`)
+    return {
+      role: validateRole(record.role),
+      content: record.content,
+    }
+  })
+}
 
 export const GET: RequestHandler = async ({ params }) => {
   try {
@@ -27,8 +53,8 @@ export const GET: RequestHandler = async ({ params }) => {
 // Atomically replace all messages for a session (used after context compaction)
 export const PUT: RequestHandler = async ({ params, request }) => {
   try {
-    const { messages } = await request.json() as { messages: { role: string; content: unknown }[] }
-    if (!Array.isArray(messages)) error(400, "messages must be an array")
+    const body = await readJsonObjectBody(request)
+    const messages = validateReplacementMessages(body.messages)
 
     const session = stmts.getSession.get(params.id)
     if (!session) error(404, "Session not found")
@@ -53,7 +79,7 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 
 export const POST: RequestHandler = async ({ params, request }) => {
   try {
-    const body = await request.json()
+    const body = await readJsonObjectBody(request)
     const role = body?.role
     const content = body?.content
 
@@ -61,17 +87,14 @@ export const POST: RequestHandler = async ({ params, request }) => {
       error(400, 'Message content is required')
     }
 
-    const validRoles = ['user', 'assistant']
-    if (typeof role !== 'string' || !validRoles.includes(role)) {
-      error(400, `Role must be one of: ${validRoles.join(', ')}`)
-    }
+    const messageRole = validateRole(role)
 
     const existing = stmts.getSession.get(params.id)
     if (!existing) error(404, 'Session not found')
 
     const now = Date.now()
     const result = db.transaction(() => {
-      const r = stmts.insertMessage.run(params.id, role, serializeContent(normalizeContent(content)), now)
+      const r = stmts.insertMessage.run(params.id, messageRole, serializeContent(normalizeContent(content)), now)
       stmts.bumpSession.run(now, params.id)
       return r
     })()

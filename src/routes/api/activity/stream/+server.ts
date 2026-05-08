@@ -1,11 +1,18 @@
 import type { RequestEvent } from "@sveltejs/kit"
+import { boundedQueryInteger } from "$lib/server/http"
 import { encodeActivitySse, recentActivity, subscribeActivity } from "$lib/server/observability/activity"
 
 const HEARTBEAT_MS = 15000
 
 export function GET({ request, url }: RequestEvent): Response {
 	const encoder = new TextEncoder()
-	const since = Number(url.searchParams.get("since") || request.headers.get("last-event-id") || 0) || 0
+	const since = boundedQueryInteger(
+		url.searchParams.get("since") ?? request.headers.get("last-event-id"),
+		"since",
+		0,
+		0,
+		Number.MAX_SAFE_INTEGER,
+	)
 
 	let unsubscribe: (() => void) | null = null
 	let heartbeat: ReturnType<typeof setInterval> | null = null

@@ -69,96 +69,76 @@ describe('createAppDb', () => {
 		}
 	})
 
-	it('migrates the intermediate pipeline scheduler schema to task scheduling', () => {
+	it('adds durable task-run columns required by the current runtime to an existing app database', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'assistant-app-db-'))
 		const path = join(dir, 'app.sqlite')
 		try {
 			const db = new Database(path)
 			db.exec(`
-				CREATE TABLE scheduled_tasks (
-					id             TEXT PRIMARY KEY,
-					pipeline_id    TEXT NOT NULL,
-					run_as_user_id TEXT NOT NULL,
-					trigger_json   TEXT NOT NULL,
-					policy_json    TEXT NOT NULL,
-					enabled        INTEGER NOT NULL DEFAULT 1,
-					created_at     INTEGER NOT NULL,
-					updated_at     INTEGER NOT NULL
+				CREATE TABLE task_runs (
+					id                    TEXT PRIMARY KEY,
+					task_id               TEXT NOT NULL,
+					mode                  TEXT NOT NULL CHECK(mode IN ('manual', 'scheduled', 'queued')),
+					triggering_user_id    TEXT,
+					run_as_user_id        TEXT NOT NULL,
+					title                 TEXT,
+					status                TEXT NOT NULL CHECK(status IN ('queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled', 'interrupted')),
+					current_step_id       TEXT,
+					inputs_json           TEXT NOT NULL DEFAULT '{}',
+					output_artifacts_json TEXT NOT NULL DEFAULT '[]',
+					error                 TEXT,
+					created_at            INTEGER NOT NULL,
+					started_at            INTEGER,
+					completed_at          INTEGER,
+					updated_at            INTEGER NOT NULL
 				);
-				CREATE TABLE scheduled_task_state (
-					task_id              TEXT PRIMARY KEY,
-					status               TEXT NOT NULL,
-					last_started_at      INTEGER,
-					last_finished_at     INTEGER,
-					last_success_at      INTEGER,
-					next_eligible_at     INTEGER,
-					consecutive_failures INTEGER NOT NULL DEFAULT 0,
-					last_error           TEXT,
-					updated_at           INTEGER NOT NULL
-				);
-				CREATE TABLE work_queue (
-					id             TEXT PRIMARY KEY,
-					task_id        TEXT NOT NULL,
-					pipeline_id    TEXT NOT NULL,
-					run_as_user_id TEXT NOT NULL,
-					priority       INTEGER NOT NULL DEFAULT 0,
-					status         TEXT NOT NULL,
-					eligible_at    INTEGER NOT NULL,
-					claimed_at     INTEGER,
-					started_at     INTEGER,
-					finished_at    INTEGER,
-					error          TEXT,
-					created_at     INTEGER NOT NULL,
-					updated_at     INTEGER NOT NULL,
-					title          TEXT,
-					inputs_json    TEXT NOT NULL DEFAULT '{}',
-					dedupe_key     TEXT,
-					run_mode       TEXT NOT NULL DEFAULT 'balanced'
-				);
-				INSERT INTO scheduled_tasks (
-					id, pipeline_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at
-				) VALUES (
-					'pipeline:daily:cron', 'daily', 'user-1', '{"type":"cron","cron":"0 9 * * *"}', '{"runWhen":"idle"}', 1, 1000, 1000
-				);
-				INSERT INTO scheduled_task_state (task_id, status, updated_at)
-				VALUES ('pipeline:daily:cron', 'idle', 1000);
-				INSERT INTO work_queue (
-					id, task_id, pipeline_id, run_as_user_id, priority, status, eligible_at,
-					created_at, updated_at, title, inputs_json, dedupe_key, run_mode
-				) VALUES (
-					'work-1', 'pipeline:daily:cron', 'daily', 'user-1', 5, 'done', 1000,
-					1000, 1100, 'Daily', '{"symbol":"EXAMPLE.US"}', 'daily:EXAMPLE.US', 'deep'
-				);
+				CREATE TABLE task_run_steps (
+					run_id                TEXT NOT NULL,
+					step_id               TEXT NOT NULL,
+					step_type             TEXT NOT NULL,
+					status                TEXT NOT NULL CHECK(status IN ('pending', 'running', 'waiting', 'succeeded', 'failed', 'skipped', 'cancelled', 'interrupted')),
+					input_artifacts_json  TEXT NOT NULL DEFAULT '[]',
+					output_artifacts_json TEXT NOT NULL DEFAULT '[]',
+					error                 TEXT,
+					started_at            INTEGER,
+					completed_at          INTEGER,
+					updated_at            INTEGER NOT NULL,
+					PRIMARY KEY(run_id, step_id)
+				)
 			`)
 			db.close()
 
 			const handle = createAppDb(path)
-			const scheduledColumns = handle.db.prepare(`PRAGMA table_info(scheduled_tasks)`).all() as Array<{ name: string }>
-			const stateColumns = handle.db.prepare(`PRAGMA table_info(scheduled_task_state)`).all() as Array<{ name: string }>
-			const queueColumns = handle.db.prepare(`PRAGMA table_info(work_queue)`).all() as Array<{ name: string }>
+			const taskRunColumns = handle.db.prepare(`PRAGMA table_info(task_runs)`).all() as Array<{ name: string }>
+			const stepColumns = handle.db.prepare(`PRAGMA table_info(task_run_steps)`).all() as Array<{ name: string }>
 
-			expect(scheduledColumns.map((column) => column.name)).toContain('task_id')
-			expect(scheduledColumns.map((column) => column.name)).not.toContain('pipeline_id')
-			expect(stateColumns.map((column) => column.name)).toContain('schedule_id')
-			expect(stateColumns.map((column) => column.name)).not.toContain('task_id')
-			expect(queueColumns.map((column) => column.name)).toContain('schedule_id')
-			expect(queueColumns.map((column) => column.name)).not.toContain('pipeline_id')
-			expect(handle.getScheduledTask('pipeline:daily:cron')).toMatchObject({
-				id: 'pipeline:daily:cron',
-				taskId: 'daily',
-				enabled: false,
-			})
-			expect(handle.getScheduledTaskState('pipeline:daily:cron')).toMatchObject({
-				scheduleId: 'pipeline:daily:cron',
-				status: 'disabled',
-			})
-			expect(handle.listWorkItems().find((item) => item.id === 'work-1')).toMatchObject({
-				id: 'work-1',
-				scheduleId: 'pipeline:daily:cron',
-				taskId: 'daily',
-				inputs: { symbol: 'EXAMPLE.US' },
-				runMode: 'deep',
-			})
+			expect(taskRunColumns.map((column) => column.name)).toEqual(expect.arrayContaining(['task_hash', 'work_item_id']))
+			expect(stepColumns.map((column) => column.name)).toEqual(expect.arrayContaining([
+				'timeout_seconds',
+				'retry_count',
+				'requires_llm',
+				'waited_for_idle',
+				'resume_policy',
+				'idempotency_key',
+			]))
+			handle.createTaskRun({
+				id: 'run-1',
+				taskId: 'task',
+				taskHash: 'sha256:abc',
+				mode: 'manual',
+				runAsUserId: 'user-1',
+				workItemId: 'work-1',
+			}, 1000)
+			handle.upsertTaskRunStep({
+				runId: 'run-1',
+				stepId: 'step',
+				stepType: 'shell',
+				timeoutSeconds: 30,
+				requiresLlm: false,
+				resumePolicy: 'idempotent',
+			}, 1000)
+			expect(handle.getTaskRun('run-1')).toMatchObject({ taskHash: 'sha256:abc', workItemId: 'work-1' })
+			expect(handle.getTaskRunStep('run-1', 'step')).toMatchObject({ timeoutSeconds: 30, resumePolicy: 'idempotent' })
 			handle.db.close()
 		} finally {
 			rmSync(dir, { recursive: true, force: true })

@@ -11,6 +11,7 @@ import {
 	streamChatRun,
 	type ChatRequestBody,
 } from "$lib/server/chat/runner"
+import { readJsonBody } from "$lib/server/http"
 
 export async function GET({ url }: RequestEvent) {
 	cleanupRecentChatRuns()
@@ -27,7 +28,7 @@ export async function DELETE({ url }: RequestEvent) {
 
 export async function POST({ request }: RequestEvent) {
 	cleanupRecentChatRuns()
-	const body: ChatRequestBody = await request.json()
+	const body = await readJsonBody(request) as ChatRequestBody
 	const { messages, sessionId } = body
 	if (!Array.isArray(messages)) error(400, "messages must be an array")
 

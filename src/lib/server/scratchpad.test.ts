@@ -65,6 +65,11 @@ describe("scratchpad files", () => {
 		await expect(readScratchpadJson("tasks/demo/latest.json", { root })).resolves.toEqual({ active: 2 })
 		await expect(readScratchpadJson("missing.json", { root })).resolves.toBeNull()
 	})
+
+	it("lists missing scratchpad directories as empty", async () => {
+		const root = await tempRoot()
+		await expect(listScratchpad("missing", { root })).resolves.toEqual([])
+	})
 })
 
 describe("scratchpad queues", () => {

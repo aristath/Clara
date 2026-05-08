@@ -107,7 +107,7 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
-			memoryStore: { mem0: { collectionName: "assistant_memories" } },
+			memoryStore: { pgvector: { collectionName: "assistant_memories" } },
 		}
 		const userPreferences: UserPreferences = {
 			contextSize: 4096,
@@ -124,7 +124,7 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
-			memoryStore: { mem0: { collectionName: "assistant_memories" } },
+			memoryStore: { pgvector: { collectionName: "assistant_memories" } },
 		})
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("contextSize")
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("workspace")
@@ -135,6 +135,26 @@ describe("settings ownership", () => {
 			workspace: "~/workspace",
 			memoryContext: { enabled: false, limit: 3 },
 		})
+	})
+
+	it("normalizes the old shared workspace default to the active user workspace", async () => {
+		await writeFile(mockState.userSettingsPath, JSON.stringify({
+			contextSize: 0,
+			workspace: "~/.assistant",
+		}), "utf8")
+
+		const { loadSettings } = await import("./settings")
+		const settings = await loadSettings()
+
+		expect(settings.workspace).toBe(mockState.userDir)
+	})
+
+	it("does not silently discard malformed user preferences", async () => {
+		await writeFile(mockState.userSettingsPath, "{not json", "utf8")
+
+		const { loadSettings } = await import("./settings")
+
+		await expect(loadSettings()).rejects.toThrow()
 	})
 
 })

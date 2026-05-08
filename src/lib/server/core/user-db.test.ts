@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createSessionsDb } from './user-db';
+import { getSessionsHandle, createSessionsDb } from './user-db';
 
 describe('createSessionsDb', () => {
 	it('creates schema and basic CRUD works', () => {
@@ -32,7 +32,7 @@ describe('createSessionsDb', () => {
 	it('creates durable chat run history tables', () => {
 		const { stmts } = createSessionsDb(':memory:');
 		const now = Date.now();
-		stmts.insertRunRecord.run('r1', 'chat', 'Chat', 's1', 'running', null, null, now, now);
+		stmts.insertRunRecord.run('r1', 'Chat', 's1', 'running', null, null, now, now);
 		stmts.appendRunEvent.run('r1', 'chunk', JSON.stringify({ text: 'hi' }), now);
 		stmts.updateRunRecord.run('done', 'ok', null, now + 1, 'r1');
 
@@ -40,6 +40,11 @@ describe('createSessionsDb', () => {
 		const events = stmts.listRunEvents.all('r1', 10) as Array<{ event_type: string }>;
 		expect(runs).toMatchObject([{ id: 'r1', status: 'done' }]);
 		expect(events).toMatchObject([{ event_type: 'chunk' }]);
+	});
+
+	it('caches profile handles by sanitized user id', () => {
+		expect(getSessionsHandle('User-1')).toBe(getSessionsHandle('user-1'));
+		expect(getSessionsHandle(' User-1 ')).toBe(getSessionsHandle('user-1'));
 	});
 
 });

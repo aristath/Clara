@@ -1,5 +1,6 @@
 import type { DeviceSettings, MCPServerConfig, UserPreferences } from "$lib/types/settings"
-import { WORKSPACE_DIR } from "./workspace"
+import { defaultWorkspace } from "./workspace"
+import { normalizeWorkspacePreference } from "./workspace-preference"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -49,29 +50,21 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		result.postRunHook = { taskId: asString(input.postRunHook.taskId, "postRunHook.taskId") }
 	}
 	if (isRecord(input.memoryStore)) {
-		const raw: Record<string, unknown> = isRecord(input.memoryStore.mem0) ? input.memoryStore.mem0 : {}
-		const mem0: NonNullable<DeviceSettings["memoryStore"]>["mem0"] = {}
+		const raw: Record<string, unknown> = isRecord(input.memoryStore.pgvector) ? input.memoryStore.pgvector : {}
+		const pgvector: NonNullable<DeviceSettings["memoryStore"]>["pgvector"] = {}
 		for (const key of [
 			"userId",
 			"collectionName",
-			"vectorStoreProvider",
-			"vectorDbPath",
-			"historyDbPath",
 			"embeddingModel",
 			"embeddingBaseUrl",
 			"embeddingApiKey",
-			"llmModel",
-			"llmBaseUrl",
-			"llmApiKey",
 		] as const) {
-			if (typeof raw[key] === "string") mem0[key] = raw[key].trim()
+			if (typeof raw[key] === "string") pgvector[key] = raw[key].trim()
 		}
-		if (isRecord(raw.vectorStoreConfig)) mem0.vectorStoreConfig = raw.vectorStoreConfig
-		if (typeof raw.disableHistory === "boolean") mem0.disableHistory = raw.disableHistory
-		if (typeof raw.infer === "boolean") mem0.infer = raw.infer
-		if (typeof raw.embeddingDims === "number") mem0.embeddingDims = Math.max(1, Math.floor(raw.embeddingDims))
-		if (typeof raw.duplicateThreshold === "number") mem0.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
-		result.memoryStore = { mem0 }
+		if (isRecord(raw.vectorStoreConfig)) pgvector.vectorStoreConfig = raw.vectorStoreConfig
+		if (typeof raw.embeddingDims === "number") pgvector.embeddingDims = Math.max(1, Math.floor(raw.embeddingDims))
+		if (typeof raw.duplicateThreshold === "number") pgvector.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
+		result.memoryStore = { pgvector }
 	}
 	return result
 }
@@ -82,7 +75,7 @@ export function validateUserPreferences(input: unknown): UserPreferences {
 	const rawWorkspace = asString(input.workspace, "workspace").trim()
 	const result: UserPreferences = {
 		contextSize: Math.max(0, Math.floor(input.contextSize)),
-		workspace: rawWorkspace || WORKSPACE_DIR,
+		workspace: normalizeWorkspacePreference(rawWorkspace, defaultWorkspace()),
 	}
 	if (isRecord(input.memoryContext)) {
 		const memoryContext: UserPreferences["memoryContext"] = {}

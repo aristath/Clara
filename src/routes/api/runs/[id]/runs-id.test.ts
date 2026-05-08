@@ -98,4 +98,14 @@ describe('/api/runs/[id]', () => {
 			events: [{ eventType: 'chunk', payload: { text: 'hello' } }],
 		})
 	})
+
+	it('rejects invalid limit parameters before loading run data', async () => {
+		const route = await import('./+server')
+
+		expect(() => route.GET({
+			params: { id: 'task-run' },
+			url: new URL('http://test/api/runs/task-run?limit=nope'),
+		} as Parameters<typeof route.GET>[0])).toThrow(expect.objectContaining({ status: 400 }))
+		expect(appMock.getTaskRun).not.toHaveBeenCalled()
+	})
 })

@@ -1,9 +1,16 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { ensureUserDir, loadProfiles, sanitizeUserId } from "$lib/server/core/users"
+import { ensureUserDir, loadProfiles, requireUserId } from "$lib/server/core/users"
+import { readOptionalJsonObjectBody } from "$lib/server/http"
 
 export async function POST({ request, cookies }: RequestEvent) {
-	const body = await request.json().catch(() => ({})) as Record<string, unknown>
-	const userId = sanitizeUserId(String(body.userId ?? ""))
+	const body = await readOptionalJsonObjectBody(request)
+	if (typeof body.userId !== "string") error(400, "userId is required")
+	let userId: string
+	try {
+		userId = requireUserId(body.userId, "userId")
+	} catch (err) {
+		error(400, err instanceof Error ? err.message : "userId is required")
+	}
 	const profiles = await loadProfiles()
 	if (!profiles.some((profile) => profile.id === userId)) error(404, "Unknown user")
 	ensureUserDir(userId)

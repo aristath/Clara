@@ -15,4 +15,11 @@ describe("activity stream endpoint", () => {
 
 		expect(new TextDecoder().decode(chunk.value)).toContain(": connected")
 	})
+
+	it("rejects invalid since values", () => {
+		expect(() => GET({
+			request: new Request("http://localhost/api/activity/stream"),
+			url: new URL("http://localhost/api/activity/stream?since=nope"),
+		} as Parameters<typeof GET>[0])).toThrow(expect.objectContaining({ status: 400 }))
+	})
 })

@@ -1,5 +1,6 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { ensureUserDir, loadProfiles, sanitizeUserId, saveProfiles } from "$lib/server/core/users"
+import { ensureUserDir, loadProfiles, requireUserId, saveProfiles } from "$lib/server/core/users"
+import { readOptionalJsonObjectBody } from "$lib/server/http"
 import type { UserProfile } from "$lib/types/user"
 
 export async function GET({ locals }: RequestEvent) {
@@ -8,9 +9,15 @@ export async function GET({ locals }: RequestEvent) {
 }
 
 export async function POST({ request }: RequestEvent) {
-	const body = await request.json().catch(() => ({})) as Record<string, unknown>
-	const id = sanitizeUserId(String(body.id ?? body.label ?? ""))
-	if (!id) error(400, "id or label is required")
+	const body = await readOptionalJsonObjectBody(request)
+	const rawId = body.id ?? body.label
+	if (typeof rawId !== "string") error(400, "id or label is required")
+	let id: string
+	try {
+		id = requireUserId(rawId, "id or label")
+	} catch (err) {
+		error(400, err instanceof Error ? err.message : "id or label is required")
+	}
 	const label = typeof body.label === "string" && body.label.trim() ? body.label.trim() : id
 	const users = await loadProfiles()
 	if (!users.some((user) => user.id === id)) {
