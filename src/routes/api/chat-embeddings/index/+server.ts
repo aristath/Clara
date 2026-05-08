@@ -2,13 +2,15 @@ import { json, error } from "@sveltejs/kit"
 import type { RequestHandler } from "./$types"
 import { indexRecentMessages } from "$lib/server/chat/search"
 import { loadSettings } from "$lib/server/core/settings"
-import { errorMessage } from "$lib/errors"
+import { optionalBodyNumber, readOptionalJsonObjectBody } from "$lib/server/http"
+import { errorMessage, errorStatus } from "$lib/errors"
 
 export const POST: RequestHandler = async ({ request }) => {
 	let limit = 500
 	try {
-		const body = await request.json().catch(() => ({})) as { limit?: unknown }
-		if (typeof body.limit === "number") limit = Math.max(1, Math.min(5000, Math.floor(body.limit)))
+		const body = await readOptionalJsonObjectBody(request)
+		const requestedLimit = optionalBodyNumber(body.limit, "limit")
+		if (requestedLimit !== undefined) limit = Math.max(1, Math.min(5000, Math.floor(requestedLimit)))
 		const settings = await loadSettings()
 		const result = await indexRecentMessages(settings, {
 			limit,
@@ -16,6 +18,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		})
 		return json({ ok: true, ...result })
 	} catch (err: unknown) {
+		if (errorStatus(err)) throw err
 		const message = errorMessage(err, "Failed to index chat embeddings")
 		console.error("Failed to index chat embeddings:", message)
 		error(500, message)

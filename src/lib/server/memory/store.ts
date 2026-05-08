@@ -89,7 +89,6 @@ export interface MemoryStoreInput {
 	content: string
 	tags?: string[]
 	metadata?: MemoryMetadata
-	userId?: string
 }
 
 export interface MemoryStoreResult {

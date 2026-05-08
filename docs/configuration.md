@@ -29,7 +29,7 @@ returned to the app. User preference files are not a source for device settings.
   "llmApiKey": "local",
   "defaultModel": "qwen",
   "contextSize": 0,
-  "workspace": "~/.assistant",
+  "workspace": "~/.assistant/users/user-1",
   "postRunHook": { "taskId": "post-run-retrospective" },
   "memoryContext": {
     "enabled": true,
@@ -39,17 +39,15 @@ returned to the app. User preference files are not a source for device settings.
     "timeoutMs": 1800
   },
   "memoryStore": {
-    "mem0": {
+    "pgvector": {
       "userId": "assistant",
       "collectionName": "assistant_memories",
-      "vectorStoreProvider": "pgvector",
       "vectorStoreConfig": {
         "host": "127.0.0.1",
         "port": 5432,
         "user": "assistant",
         "dbname": "assistant_memories"
       },
-      "disableHistory": true,
       "embeddingModel": "ibm-granite/granite-embedding-311m-multilingual-r2",
       "embeddingDims": 768,
       "duplicateThreshold": 0.96
@@ -65,13 +63,13 @@ returned to the app. User preference files are not a source for device settings.
 | `llmApiKey` | API key |
 | `defaultModel` | Model used for chat and task LLM calls |
 | `contextSize` | Token threshold for chat compaction; `0` disables |
-| `workspace` | Base path for `@/` expansion |
+| `workspace` | Base path for `@/` expansion; defaults to the active user's data directory |
 | `postRunHook.taskId` | Optional task to run after scheduled task completion |
 | `memoryContext` | Automatic curated memory context for chat |
-| `memoryStore.mem0` | Mem0 OSS settings for long-term memory |
+| `memoryStore.pgvector` | Postgres/pgvector settings for long-term memory |
 | `mcpServers` | MCP server definitions |
 
-Mem0 uses the `mem0ai/oss` SDK. The intended vector store is `pgvector`; configure the Postgres connection through `memoryStore.mem0.vectorStoreConfig` or the `MEM0_PGVECTOR_*` / `PG*` environment variables. Mem0's own history store is disabled by default because the app owns curated-memory review and deduplication. The app defaults to IBM Granite's multilingual R2 embedding model at 768 dimensions with a 0.96 deterministic dedupe threshold; set `embeddingBaseUrl` and `embeddingApiKey` for the local OpenAI-compatible embedding endpoint. The pgvector table dimension must match `embeddingDims`. For pgvector retrieval, the app converts Postgres cosine distance into normalized relevance and only exposes semantic `similarity` from the explicit Mem0 similarity path.
+The memory adapter stores curated memories in a Postgres table with a pgvector column and queries Postgres directly. Configure the Postgres connection through `memoryStore.pgvector.vectorStoreConfig` or the `PGVECTOR_*` / `PG*` environment variables. The app owns curated-memory review and deterministic deduplication. Memory and previous-chat search share `src/lib/server/embeddings.ts`, which defaults to IBM Granite's multilingual R2 embedding model at 768 dimensions through a local OpenAI-compatible endpoint at `http://127.0.0.1:8091/v1`. The pgvector table dimension must match `embeddingDims`.
 
 ## MCP Server Example
 
@@ -116,6 +114,6 @@ data/skills/
 data/tasks/
 ```
 
-User agents and skills use overlay files under `~/.assistant/users/<user-id>/agents` and `skills`. User tasks are Markdown files in `~/.assistant/tasks`.
+User agents and skills use shared overlay files under `~/.assistant/agents` and `~/.assistant/skills`. User tasks are Markdown files in `~/.assistant/tasks`.
 
 Core task definitions are read-only in the UI. Edit them in the repo so assistant-owned behavior remains version-controlled.

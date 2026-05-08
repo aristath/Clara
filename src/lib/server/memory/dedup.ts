@@ -40,22 +40,6 @@ function truncateContent(content: string, limit = 600): string {
 	return compact.length <= limit ? compact : `${compact.slice(0, limit).trimEnd()}...`
 }
 
-function words(content: string): string[] {
-	return normalizeMemoryContent(content)
-		.split(" ")
-		.filter((word) => word.length > 2)
-}
-
-function jaccard(a: string[], b: string[]): number {
-	const aa = new Set(a)
-	const bb = new Set(b)
-	if (aa.size === 0 && bb.size === 0) return 1
-	let intersection = 0
-	for (const item of aa) if (bb.has(item)) intersection++
-	const union = new Set([...aa, ...bb]).size
-	return union > 0 ? intersection / union : 0
-}
-
 function firstWords(content: string, limit: number): string {
 	return compactWhitespace(content).split(" ").filter(Boolean).slice(0, limit).join(" ")
 }
@@ -78,7 +62,6 @@ export function normalizeMemoryContent(content: string): string {
 		.toLowerCase()
 		.replace(/https?:\/\/\S+/g, " ")
 		.replace(/[^\p{L}\p{N}]+/gu, " ")
-		.replace(/\b(the|and|or|a|an|of|to|in|for|with|on|by|from|as|is|are|was|were)\b/g, " ")
 		.replace(/\s+/g, " ")
 		.trim()
 }
@@ -110,17 +93,15 @@ export function findDeterministicMemoryDuplicate(
 	const normalized = normalizeMemoryContent(content)
 	if (!normalized) return null
 	const threshold = clampSimilarity(minSimilarity) ?? DEFAULT_DUPLICATE_SIMILARITY
-	const contentWords = words(content)
 	for (const candidate of candidates) {
 		const candidateNormalized = normalizeMemoryContent(candidate.content)
 		if (candidateNormalized === normalized) {
 			return { id: candidate.id, reason: "exact normalized content match" }
 		}
-		const textOverlap = jaccard(contentWords, words(candidate.content))
 		if ((candidate.similarity ?? 0) >= threshold) {
 			return {
 				id: candidate.id,
-				reason: `high semantic similarity (similarity=${candidate.similarity?.toFixed(3)}, text_overlap=${textOverlap.toFixed(3)})`,
+				reason: `high semantic similarity (similarity=${candidate.similarity?.toFixed(3)})`,
 			}
 		}
 	}
@@ -130,7 +111,7 @@ export function findDeterministicMemoryDuplicate(
 export async function dedupStoreMemoryRecord(
 	store: MemoryStore,
 	content: string,
-	opts: { limit?: number; boost?: number; tags?: string[]; metadata?: Record<string, unknown>; userId?: string; minSimilarity?: number } = {},
+	opts: { limit?: number; boost?: number; tags?: string[]; metadata?: Record<string, unknown>; minSimilarity?: number } = {},
 ): Promise<MemoryDedupResult> {
 	const memory = compactWhitespace(content)
 	if (!memory) throw new Error("Memory content is required")
@@ -182,7 +163,6 @@ export async function dedupStoreMemoryRecord(
 		content: memory,
 		tags: opts.tags,
 		metadata: opts.metadata,
-		userId: opts.userId,
 	})
 	return {
 		action: "stored",

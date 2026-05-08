@@ -1,20 +1,19 @@
-import { error, json, type RequestEvent } from "@sveltejs/kit"
+import { json, type RequestEvent } from "@sveltejs/kit"
 import { dedupStoreMemoryRecord } from "$lib/server/memory/dedup"
 import { createMemoryStore } from "$lib/server/memory/factory"
 import { loadSettings } from "$lib/server/core/settings"
+import { readJsonObjectBody } from "$lib/server/http"
+import { memoryContent, optionalBodyNumber, optionalMemoryMetadata, optionalMemoryTags } from "../request"
 
 export async function POST({ request }: RequestEvent) {
+	const body = await readJsonObjectBody(request)
+	const content = memoryContent(body)
+	const tags = optionalMemoryTags(body.tags)
+	const metadata = optionalMemoryMetadata(body.metadata)
+	const limit = optionalBodyNumber(body.limit, "limit")
+	const boost = optionalBodyNumber(body.boost, "boost")
 	const settings = await loadSettings()
-	const body = await request.json()
-	const content = String(body.content ?? body.memory ?? "").trim()
-	if (!content) error(400, "Memory content is required")
-	const tags = Array.isArray(body.tags) ? body.tags.map(String).filter(Boolean) : undefined
-	const metadata = body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata)
-		? body.metadata as Record<string, unknown>
-		: undefined
-	const userId = body.user_id ? String(body.user_id) : undefined
-	const limit = typeof body.limit === "number" ? body.limit : undefined
-	const boost = typeof body.boost === "number" ? body.boost : undefined
-	const result = await dedupStoreMemoryRecord(createMemoryStore(settings), content, { tags, metadata, userId, limit, boost })
+	const result = await dedupStoreMemoryRecord(createMemoryStore(settings), content, { tags, metadata, limit, boost })
+	if (result.status === "search_failed") return json(result, { status: 503 })
 	return json(result)
 }

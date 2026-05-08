@@ -27,7 +27,6 @@
 		"@types/node-cron": "^3.0.11",
 		"@types/pg": "^8.11.0",
 		"@types/turndown": "^5.0.6",
-		"@vitest/ui": "^4.1.5",
 		"svelte": "^5.55.2",
 		"svelte-check": "^4.4.6",
 		"typescript": "^6.0.2",
@@ -46,16 +45,13 @@
 		"better-sqlite3": "^12.9.0",
 		"codemirror": "^6.0.2",
 		"jsdom": "^29.1.1",
-		"jsonrepair": "^3.14.0",
 		"marked": "^18.0.2",
-		"mem0ai": "^3.0.2",
 		"node-cron": "^4.2.1",
 		"openai": "^6.34.0",
 		"pg": "^8.11.3",
 		"turndown": "^7.2.4"
 	},
 	"overrides": {
-		"@qdrant/js-client-rest": "1.17.0",
-		"axios": "^1.16.0"
+		"cookie": "^0.7.2"
 	}
 }

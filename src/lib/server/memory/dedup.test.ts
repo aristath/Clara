@@ -148,7 +148,6 @@ describe('Memory deterministic dedup helpers', () => {
 			content: '2026-05-01 | EXAMPLE.US | Analyst Guidance | Example Company target lowered.',
 			tags: undefined,
 			metadata: undefined,
-			userId: undefined,
 		})
 	})
 

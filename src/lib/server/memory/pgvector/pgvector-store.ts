@@ -2,11 +2,12 @@ import { createHash, randomUUID } from "node:crypto"
 import { buildMemoryProjection } from "../projection"
 import {
 	normalizedVectorStoreConfig,
+	pgConnectionLabel,
 	pgClientConfig,
 } from "./config"
-import { embedText } from "./embeddings"
+import { embedText, embeddingConfigFromMemoryConfig } from "../../embeddings"
 import type {
-	NormalizedMem0Config,
+	NormalizedPgvectorConfig,
 	PgClientFactory,
 	PgProjectionRow,
 	PgProjectionStampRow,
@@ -26,7 +27,7 @@ import {
 	pgIdentifier,
 	pgJsonKey,
 	pgVectorLiteral,
-	publicMem0Metadata,
+	publicPayloadMetadata,
 	stringField,
 	toMillis,
 	toPgvectorRecord,
@@ -46,12 +47,16 @@ const MAX_PROJECTION_ROWS = 2_000
 
 let projectionCache: MemoryProjection | null = null
 
-export class PgvectorMem0Store {
+export class PgvectorTableStore {
+	private readonly embeddingConfig: ReturnType<typeof embeddingConfigFromMemoryConfig>
+
 	constructor(
-		private readonly config: NormalizedMem0Config,
+		private readonly config: NormalizedPgvectorConfig,
 		private readonly pgClientFactory: PgClientFactory,
 		private readonly source: string,
-	) {}
+	) {
+		this.embeddingConfig = embeddingConfigFromMemoryConfig(config)
+	}
 
 	async stats(): Promise<MemoryStats> {
 		const client = this.client()
@@ -153,10 +158,10 @@ export class PgvectorMem0Store {
 	}
 
 	async search(query: string, options: MemorySearchOptions, forDedup: boolean): Promise<MemorySearchMatch[]> {
-		// mem0ai 3.0.2 reports pgvector cosine distance as "score"; query directly so app-level relevance and dedup similarity stay normalized.
+		// Query pgvector directly so app-level relevance and dedup similarity stay normalized.
 		const limit = clampInt(options.limit, 1, 20, 5)
 		const minSimilarity = forDedup ? options.minSimilarity ?? this.config.duplicateThreshold : undefined
-		const embedding = await embedText(this.config, query, options.timeoutMs)
+		const embedding = await embedText(query, this.embeddingConfig, options.timeoutMs)
 		const filters = this.filters(options)
 		const params: unknown[] = [pgVectorLiteral(embedding)]
 		const conditions: string[] = []
@@ -206,7 +211,7 @@ export class PgvectorMem0Store {
 			createdAt: now,
 			updatedAt: now,
 		}
-		const embedding = await embedText(this.config, content)
+		const embedding = await embedText(content, this.embeddingConfig)
 		const client = this.client()
 		try {
 			await client.connect()
@@ -216,7 +221,7 @@ export class PgvectorMem0Store {
 			`, [id, pgVectorLiteral(embedding), payload])
 			return { id, content, user_id: userId }
 		} catch (error) {
-			if (isMissingPgvectorStore(error)) throw new Error(`Mem0 pgvector collection is not available: ${this.config.collectionName}`)
+			if (isMissingPgvectorStore(error)) throw new Error(`pgvector collection is not available: ${this.config.collectionName}`)
 			throw error
 		} finally {
 			await client.end().catch(() => undefined)
@@ -309,6 +314,7 @@ export class PgvectorMem0Store {
 			`, [userId])).rows[0]
 			const cacheKey = [
 				this.source,
+				pgConnectionLabel(normalizedVectorStoreConfig(this.config)),
 				this.config.collectionName,
 				userId,
 				numberField(stamp?.count) ?? 0,
@@ -333,7 +339,7 @@ export class PgvectorMem0Store {
 					const vector = parsePgVector(row.vector)
 					if (!vector) return []
 					const payload = isRecord(row.payload) ? row.payload : {}
-					const metadata = publicMem0Metadata(payload)
+					const metadata = publicPayloadMetadata(payload)
 					return [{
 						id: String(row.id ?? ""),
 						content: stringField(payload.data),

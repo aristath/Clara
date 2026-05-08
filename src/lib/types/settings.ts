@@ -12,22 +12,14 @@ export interface DeviceSettings {
 	mcpServers: MCPServerConfig[]
 	postRunHook?: { taskId: string }
 	memoryStore?: {
-		mem0?: {
+		pgvector?: {
 			userId?: string
 			collectionName?: string
-			vectorStoreProvider?: string
 			vectorStoreConfig?: Record<string, unknown>
-			vectorDbPath?: string
-			historyDbPath?: string
-			disableHistory?: boolean
-			infer?: boolean
 			embeddingModel?: string
 			embeddingBaseUrl?: string
 			embeddingApiKey?: string
 			embeddingDims?: number
-			llmModel?: string
-			llmBaseUrl?: string
-			llmApiKey?: string
 			duplicateThreshold?: number
 		}
 	}
@@ -36,7 +28,7 @@ export interface DeviceSettings {
 export interface UserPreferences {
 	// Tokens; 0 disables compaction.
 	contextSize: number
-	// Path resolved when expanding @/ in tool args; defaults to the user data dir.
+	// Path resolved when expanding @/ in tool args; defaults to the active user's data dir.
 	workspace: string
 	memoryContext?: {
 		enabled?: boolean

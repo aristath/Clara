@@ -1,26 +1,9 @@
 import type { MemoryRecord, MemorySearchMatch } from "../store"
-import type { Mem0MemoryItem, PgRecordRow, PgSearchRow } from "./types"
-
-export function toRecord(item: Mem0MemoryItem): MemoryRecord {
-	const metadata = isRecord(item.metadata) ? item.metadata : {}
-	return {
-		id: String(item.id ?? ""),
-		content: String(item.memory ?? ""),
-		primary_sector: stringField(metadata.primary_sector ?? metadata.sector),
-		tags: metadata.tags ?? null,
-		metadata,
-		created_at: toMillis(item.createdAt),
-		updated_at: toMillis(item.updatedAt),
-		last_seen_at: toMillis(metadata.last_seen_at ?? metadata.lastSeenAt),
-		salience: numberField(metadata.salience),
-		decay_lambda: numberField(metadata.decay_lambda),
-		version: numberField(metadata.version),
-	}
-}
+import type { PgRecordRow, PgSearchRow } from "./types"
 
 export function toPgvectorRecord(row: PgRecordRow): MemoryRecord {
 	const payload = isRecord(row.payload) ? row.payload : {}
-	const metadata = publicMem0Metadata(payload)
+	const metadata = publicPayloadMetadata(payload)
 	return {
 		id: String(row.id ?? ""),
 		content: stringField(payload.data),
@@ -43,15 +26,6 @@ export function toPgvectorSearchMatch(row: PgSearchRow, similarityEligible: bool
 		...record,
 		relevance: similarity,
 		similarity: similarityEligible ? similarity : null,
-	}
-}
-
-export function toSearchMatch(item: Mem0MemoryItem, similarityEligible: boolean): MemorySearchMatch {
-	const relevance = typeof item.score === "number" ? item.score : null
-	return {
-		...toRecord(item),
-		relevance,
-		similarity: similarityEligible && relevance !== null && relevance >= 0 && relevance <= 1 ? relevance : null,
 	}
 }
 
@@ -88,10 +62,10 @@ export function numberField(value: unknown): number | null {
 	return null
 }
 
-export function publicMem0Metadata(payload: Record<string, unknown>): Record<string, unknown> {
+export function publicPayloadMetadata(payload: Record<string, unknown>): Record<string, unknown> {
 	const metadata: Record<string, unknown> = {}
 	for (const [key, value] of Object.entries(payload)) {
-		if (!MEM0_INTERNAL_METADATA_KEYS.has(key)) metadata[key] = value
+		if (!PGVECTOR_PAYLOAD_INTERNAL_KEYS.has(key)) metadata[key] = value
 	}
 	return metadata
 }
@@ -158,7 +132,7 @@ function normalizedSimilarity(value: unknown): number {
 	return clampNumber(parsed, 0, 1)
 }
 
-const MEM0_INTERNAL_METADATA_KEYS = new Set([
+const PGVECTOR_PAYLOAD_INTERNAL_KEYS = new Set([
 	"user_id",
 	"agent_id",
 	"run_id",
