@@ -151,6 +151,8 @@ export function initializeAppSchema(db: DatabaseType): void {
 	}
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_created_at ON url_cache(created_at)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_last_accessed ON url_cache(last_accessed)`)
+
+	retireLegacyPipelineSchedules(db)
 }
 
 function tableColumns(db: DatabaseType, table: string): Set<string> {
@@ -260,6 +262,27 @@ function migrateLegacyWorkQueue(db: DatabaseType): void {
 	`)
 	db.exec(`DROP TABLE work_queue`)
 	db.exec(`ALTER TABLE work_queue_migrated RENAME TO work_queue`)
+}
+
+function retireLegacyPipelineSchedules(db: DatabaseType): void {
+	const now = Date.now()
+	db.exec(`
+	  UPDATE scheduled_tasks
+	  SET enabled = 0,
+	      updated_at = ${now}
+	  WHERE id LIKE 'pipeline:%:cron'
+	     OR id LIKE 'pipeline:%:stale'
+	`)
+	db.exec(`
+	  UPDATE scheduled_task_state
+	  SET status = 'disabled',
+	      updated_at = ${now}
+	  WHERE status != 'running'
+	    AND (
+	      schedule_id LIKE 'pipeline:%:cron'
+	      OR schedule_id LIKE 'pipeline:%:stale'
+	    )
+	`)
 }
 
 function selectColumn(columns: Set<string>, name: string, fallback: string): string {
