@@ -4,7 +4,6 @@ import { dirname } from "node:path"
 import { deepMerge } from "./overlay.ts"
 import { userDataDir, userSettingsPath } from "./users.ts"
 import { getAppHandle } from "./app-db/index.ts"
-import { normalizeWorkspacePreference } from "./workspace-preference.ts"
 import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 
 const DEVICE_SETTINGS_KEY = "device_settings"
@@ -101,7 +100,7 @@ function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefi
 function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>): Partial<UserPreferences> {
 	const raw = input as Record<string, unknown>
 	const workspace = typeof raw.workspace === "string"
-		? normalizeWorkspacePreference(raw.workspace, userDataDir())
+		? (raw.workspace.trim() || userDataDir())
 		: userDataDir()
 	return {
 		...(typeof raw.contextSize === "number" ? { contextSize: raw.contextSize } : {}),
