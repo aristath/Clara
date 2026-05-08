@@ -9,7 +9,7 @@ import {
 	writeScratchpadFile,
 	writeScratchpadJson,
 } from "../scratchpad"
-import type { BuiltinTool } from "./types"
+import { optionalBooleanArg, optionalFiniteNumberArg, optionalStringArg, requiredStringArg, stringArg, type BuiltinTool } from "./types"
 
 export const scratchpadTools: BuiltinTool[] = [
 	{
@@ -30,8 +30,8 @@ export const scratchpadTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ path, max_bytes }) => {
-			const result = await readScratchpadFile(String(path ?? ""), {
-				maxBytes: typeof max_bytes === "number" ? max_bytes : undefined,
+			const result = await readScratchpadFile(requiredStringArg(path, "path"), {
+				maxBytes: optionalFiniteNumberArg(max_bytes, "max_bytes"),
 			})
 			const suffix = result.truncated ? `\n\n[truncated: ${result.bytes - Buffer.byteLength(result.content)} bytes not shown]` : ""
 			return {
@@ -61,12 +61,15 @@ export const scratchpadTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ path, content, mode }) => {
-			const result = await writeScratchpadFile(String(path ?? ""), String(content ?? ""), {
-				mode: mode === "append" ? "append" : "overwrite",
+			const targetPath = requiredStringArg(path, "path")
+			const writeMode = optionalStringArg(mode, "mode") ?? "overwrite"
+			if (writeMode !== "overwrite" && writeMode !== "append") throw new Error("mode must be overwrite or append")
+			const result = await writeScratchpadFile(targetPath, stringArg(content, "content"), {
+				mode: writeMode,
 			})
 			return {
 				ok: true,
-				text: `Wrote ${result.bytes} bytes to scratchpad:${path}`,
+				text: `Wrote ${result.bytes} bytes to scratchpad:${targetPath}`,
 				data: result,
 			}
 		},
@@ -90,9 +93,9 @@ export const scratchpadTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ path, recursive, limit }) => {
-			const entries = await listScratchpad(path ? String(path) : "", {
-				recursive: recursive === true,
-				limit: typeof limit === "number" ? limit : undefined,
+			const entries = await listScratchpad(optionalStringArg(path, "path") ?? "", {
+				recursive: optionalBooleanArg(recursive, "recursive") === true,
+				limit: optionalFiniteNumberArg(limit, "limit"),
 			})
 			return {
 				ok: true,
@@ -121,11 +124,12 @@ export const scratchpadTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ path }) => {
-			const value = await readScratchpadJson(String(path ?? ""))
+			const targetPath = requiredStringArg(path, "path")
+			const value = await readScratchpadJson(targetPath)
 			return {
 				ok: true,
 				text: value === null ? "null" : JSON.stringify(value, null, 2),
-				data: { path, value },
+				data: { path: targetPath, value },
 			}
 		},
 	},
@@ -148,10 +152,11 @@ export const scratchpadTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ path, value }) => {
-			const result = await writeScratchpadJson(String(path ?? ""), value)
+			const targetPath = requiredStringArg(path, "path")
+			const result = await writeScratchpadJson(targetPath, value)
 			return {
 				ok: true,
-				text: `Wrote JSON to scratchpad:${path}`,
+				text: `Wrote JSON to scratchpad:${targetPath}`,
 				data: result,
 			}
 		},
@@ -177,12 +182,13 @@ export const scratchpadTools: BuiltinTool[] = [
 		},
 		execute: async ({ path, items, dedupe_key }) => {
 			if (!Array.isArray(items)) throw new Error("scratchpad_queue_push requires items to be an array")
-			const result = await pushScratchpadQueue(String(path ?? ""), items, {
-				dedupeKey: typeof dedupe_key === "string" && dedupe_key.trim() ? dedupe_key.trim() : undefined,
+			const targetPath = requiredStringArg(path, "path")
+			const result = await pushScratchpadQueue(targetPath, items, {
+				dedupeKey: optionalStringArg(dedupe_key, "dedupe_key")?.trim() || undefined,
 			})
 			return {
 				ok: true,
-				text: `Queued ${result.added} item${result.added === 1 ? "" : "s"} in scratchpad:${path}${result.skipped ? ` (${result.skipped} duplicate skipped)` : ""}.`,
+				text: `Queued ${result.added} item${result.added === 1 ? "" : "s"} in scratchpad:${targetPath}${result.skipped ? ` (${result.skipped} duplicate skipped)` : ""}.`,
 				data: result,
 			}
 		},
@@ -207,9 +213,9 @@ export const scratchpadTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ path, limit, lease_seconds }) => {
-			const result = await claimScratchpadQueue(String(path ?? ""), {
-				limit: typeof limit === "number" ? limit : undefined,
-				leaseSeconds: typeof lease_seconds === "number" ? lease_seconds : undefined,
+			const result = await claimScratchpadQueue(requiredStringArg(path, "path"), {
+				limit: optionalFiniteNumberArg(limit, "limit"),
+				leaseSeconds: optionalFiniteNumberArg(lease_seconds, "lease_seconds"),
 			})
 			return {
 				ok: true,
@@ -254,23 +260,23 @@ export const scratchpadTools: BuiltinTool[] = [
 		},
 		execute: async ({ path, claims, status, result, error }) => {
 			if (!Array.isArray(claims)) throw new Error("scratchpad_queue_complete requires claims to be an array")
-			const normalizedClaims = claims
-				.filter((claim) => claim && typeof claim === "object")
-				.map((claim) => {
-					const raw = claim as Record<string, unknown>
-					return {
-						id: String(raw.id ?? ""),
-						claim_id: raw.claim_id ? String(raw.claim_id) : undefined,
-					}
-				})
-				.filter((claim) => claim.id)
-			const finalStatus = String(status ?? "")
+			const normalizedClaims = claims.map((claim, index) => {
+				if (!claim || typeof claim !== "object" || Array.isArray(claim)) {
+					throw new Error(`claims[${index}] must be an object`)
+				}
+				const raw = claim as Record<string, unknown>
+				return {
+					id: requiredStringArg(raw.id, `claims[${index}].id`),
+					claim_id: optionalStringArg(raw.claim_id, `claims[${index}].claim_id`),
+				}
+			})
+			const finalStatus = requiredStringArg(status, "status")
 			if (!["done", "failed", "pending"].includes(finalStatus)) {
 				throw new Error("scratchpad_queue_complete status must be done, failed, or pending")
 			}
-			const completed = await completeScratchpadQueue(String(path ?? ""), normalizedClaims, finalStatus as "done" | "failed" | "pending", {
+			const completed = await completeScratchpadQueue(requiredStringArg(path, "path"), normalizedClaims, finalStatus as "done" | "failed" | "pending", {
 				result,
-				error: typeof error === "string" ? error : undefined,
+				error: optionalStringArg(error, "error"),
 			})
 			return {
 				ok: completed.updated === normalizedClaims.length,

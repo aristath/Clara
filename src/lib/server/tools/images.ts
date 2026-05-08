@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { saveAssetBuffer } from "../chat/assets"
 import { formatExecResult, runExec, shellQuote } from "./shell"
-import type { BuiltinTool } from "./types"
+import { optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
 export const imageTools: BuiltinTool[] = [
 	{
@@ -42,7 +42,7 @@ export const imageTools: BuiltinTool[] = [
 			try {
 				const outputPath = join(workdir, "output.png")
 				const scriptPath = join(workdir, "edit.py")
-				const script = buildImageEditScript(String(input_path), outputPath, String(python))
+				const script = buildImageEditScript(requiredStringArg(input_path, "input_path"), outputPath, requiredStringArg(python, "python"))
 				await writeFile(scriptPath, script, "utf-8")
 				const { stdout, stderr, exitCode } = await runExec(`python3 ${shellQuote(scriptPath)}`, { timeout: 60_000 })
 				if (exitCode !== 0) {
@@ -50,11 +50,11 @@ export const imageTools: BuiltinTool[] = [
 				}
 				const buffer = await readFile(outputPath)
 				const asset = await saveAssetBuffer(buffer, {
-					filename: filename ? String(filename) : "edited.png",
+					filename: optionalStringArg(filename, "filename") || "edited.png",
 					mimeType: "image/png",
 					source: "tool",
 				})
-				const label = alt ? String(alt) : asset.filename
+				const label = optionalStringArg(alt, "alt") || asset.filename
 				const warnings = stderr.trim() ? `\n\nWarnings:\n${stderr.trim()}` : ""
 				return `Edited image. Use this markdown in your response to display it:\n\n![${label}](${asset.url})\n\nAsset ID: ${asset.id}${warnings}`
 			} finally {
@@ -82,22 +82,24 @@ export const imageTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ path, data_url, filename, alt }) => {
-			const sourceName = filename ? String(filename) : path ? String(path).split("/").pop() || "image" : "image"
+			const sourcePath = optionalStringArg(path, "path")
+			const sourceDataUrl = optionalStringArg(data_url, "data_url")
+			const sourceName = optionalStringArg(filename, "filename") || (sourcePath ? sourcePath.split("/").pop() || "image" : "image")
 			let buffer: Buffer
 			let mimeType = mimeFromFilename(sourceName) ?? "image/png"
-			if (typeof data_url === "string" && data_url.trim()) {
-				const parsed = parseDataUrl(data_url)
+			if (sourceDataUrl?.trim()) {
+				const parsed = parseDataUrl(sourceDataUrl)
 				buffer = parsed.buffer
 				mimeType = parsed.mimeType
-			} else if (path) {
-				buffer = await readFile(String(path))
-				mimeType = mimeFromFilename(String(path)) ?? mimeType
+			} else if (sourcePath) {
+				buffer = await readFile(sourcePath)
+				mimeType = mimeFromFilename(sourcePath) ?? mimeType
 			} else {
 				throw new Error("attach_image requires either path or data_url")
 			}
 
 			const asset = await saveAssetBuffer(buffer, { filename: sourceName, mimeType, source: "tool" })
-			const label = alt ? String(alt) : asset.filename
+			const label = optionalStringArg(alt, "alt") || asset.filename
 			return `Attached image. Use this markdown in your response to display it:\n\n![${label}](${asset.url})\n\nAsset ID: ${asset.id}`
 		},
 	},

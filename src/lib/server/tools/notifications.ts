@@ -1,5 +1,5 @@
 import { sendTelegramMessage } from "../integrations/telegram"
-import type { BuiltinTool } from "./types"
+import { optionalBooleanArg, requiredStringArg, type BuiltinTool } from "./types"
 
 export const notificationTools: BuiltinTool[] = [
 	{
@@ -20,9 +20,8 @@ export const notificationTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ message, silent }) => {
-			const text = String(message ?? "").trim()
-			if (!text) throw new Error("notify_user requires a non-empty message")
-			const result = await sendTelegramMessage(text, { silent: silent === true })
+			const text = requiredStringArg(message, "message").trim()
+			const result = await sendTelegramMessage(text, { silent: optionalBooleanArg(silent, "silent") === true })
 			return {
 				ok: result.ok,
 				text: result.ok

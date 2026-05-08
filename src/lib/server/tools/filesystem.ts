@@ -1,5 +1,5 @@
 import { readFile, readdir, writeFile } from "node:fs/promises"
-import type { BuiltinTool } from "./types"
+import { optionalBooleanArg, requiredStringArg, stringArg, type BuiltinTool } from "./types"
 
 export const filesystemTools: BuiltinTool[] = [
 	{
@@ -18,7 +18,7 @@ export const filesystemTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ path }) => readFile(String(path), "utf-8"),
+		execute: async ({ path }) => readFile(requiredStringArg(path, "path"), "utf-8"),
 	},
 
 	{
@@ -40,11 +40,13 @@ export const filesystemTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ path, content, append }) => {
-			await writeFile(String(path), String(content), {
+			const targetPath = requiredStringArg(path, "path")
+			const text = stringArg(content, "content")
+			await writeFile(targetPath, text, {
 				encoding: "utf-8",
-				flag: append ? "a" : "w",
+				flag: optionalBooleanArg(append, "append") === true ? "a" : "w",
 			})
-			return `OK - wrote ${String(content).length} bytes to ${path}`
+			return `OK - wrote ${text.length} bytes to ${targetPath}`
 		},
 	},
 
@@ -65,7 +67,7 @@ export const filesystemTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ path }) => {
-			const entries = await readdir(String(path), { withFileTypes: true })
+			const entries = await readdir(requiredStringArg(path, "path"), { withFileTypes: true })
 			return entries
 				.map((e) => `${e.isDirectory() ? "dir " : "file"} ${e.name}`)
 				.join("\n")

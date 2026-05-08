@@ -12,7 +12,7 @@ import {
 	type BrowserTarget,
 } from "../integrations/browser"
 import { currentUserId } from "../core/users"
-import type { BuiltinTool } from "./types"
+import { optionalBooleanArg, optionalStringArg, requiredStringArg, stringArg, type BuiltinTool } from "./types"
 
 export const browserTools: BuiltinTool[] = [
 	{
@@ -32,7 +32,7 @@ export const browserTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ url }) => {
-			const targetUrl = String(url ?? "").trim()
+			const targetUrl = requiredStringArg(url, "url").trim()
 			if (!/^https?:\/\//i.test(targetUrl)) throw new Error("browser_open requires an absolute http(s) URL")
 			return formatBrowserObservation(await browserOpen(currentUserId(), targetUrl))
 		},
@@ -89,8 +89,8 @@ export const browserTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (args) => {
-			const text = String(args.value ?? "")
-			return formatBrowserObservation(await browserType(currentUserId(), browserTargetFromArgs(args), text, args.clear !== false))
+			const text = stringArg(args.value, "value")
+			return formatBrowserObservation(await browserType(currentUserId(), browserTargetFromArgs(args), text, optionalBooleanArg(args.clear, "clear") !== false))
 		},
 	},
 
@@ -109,7 +109,7 @@ export const browserTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ key }) => formatBrowserObservation(await browserPress(currentUserId(), key ? String(key) : "Enter")),
+		execute: async ({ key }) => formatBrowserObservation(await browserPress(currentUserId(), optionalStringArg(key, "key") || "Enter")),
 	},
 
 	{
@@ -130,8 +130,7 @@ export const browserTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (args) => {
-			const path = String(args.path ?? "").trim()
-			if (!path) throw new Error("browser_upload_file requires a path")
+			const path = requiredStringArg(args.path, "path").trim()
 			return formatBrowserObservation(await browserUploadFile(currentUserId(), browserTargetFromArgs(args), path))
 		},
 	},
@@ -186,9 +185,12 @@ function browserTargetSchema(): Record<string, unknown> {
 
 function browserTargetFromArgs(args: Record<string, unknown>): BrowserTarget {
 	const target: BrowserTarget = {}
-	if (args.ref !== undefined && String(args.ref).trim()) target.ref = String(args.ref).trim()
-	if (args.selector !== undefined && String(args.selector).trim()) target.selector = String(args.selector).trim()
-	if (args.text !== undefined && String(args.text).trim()) target.text = String(args.text).trim()
+	const ref = optionalStringArg(args.ref, "ref")?.trim()
+	const selector = optionalStringArg(args.selector, "selector")?.trim()
+	const text = optionalStringArg(args.text, "text")?.trim()
+	if (ref) target.ref = ref
+	if (selector) target.selector = selector
+	if (text) target.text = text
 	if (!target.ref && !target.selector && !target.text) {
 		throw new Error("Browser action requires one of ref, selector, or text. Call browser_observe first when unsure.")
 	}
