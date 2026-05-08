@@ -65,7 +65,7 @@ export function numberField(value: unknown): number | null {
 export function publicPayloadMetadata(payload: Record<string, unknown>): Record<string, unknown> {
 	const metadata: Record<string, unknown> = {}
 	for (const [key, value] of Object.entries(payload)) {
-		if (!PGVECTOR_PAYLOAD_INTERNAL_KEYS.has(key)) metadata[key] = value
+		if (!MEM0_PAYLOAD_INTERNAL_KEYS.has(key)) metadata[key] = value
 	}
 	return metadata
 }
@@ -103,15 +103,6 @@ export function parsePgVector(value: unknown): Float32Array | null {
 	return new Float32Array(numbers)
 }
 
-export function lemmatizeForSearch(content: string): string {
-	return content
-		.toLowerCase()
-		.replace(/https?:\/\/\S+/g, " ")
-		.replace(/[^\p{L}\p{N}]+/gu, " ")
-		.replace(/\s+/g, " ")
-		.trim()
-}
-
 export function isMissingPgvectorStore(error: unknown): boolean {
 	return isRecord(error) && (error.code === "42P01" || error.code === "3D000")
 }
@@ -132,7 +123,7 @@ function normalizedSimilarity(value: unknown): number {
 	return clampNumber(parsed, 0, 1)
 }
 
-const PGVECTOR_PAYLOAD_INTERNAL_KEYS = new Set([
+const MEM0_PAYLOAD_INTERNAL_KEYS = new Set([
 	"user_id",
 	"agent_id",
 	"run_id",

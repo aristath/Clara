@@ -1,4 +1,3 @@
-import { createHash, randomUUID } from "node:crypto"
 import { buildMemoryProjection } from "../projection"
 import {
 	normalizedVectorStoreConfig,
@@ -7,7 +6,7 @@ import {
 } from "./config"
 import { embedText, embeddingConfigFromMemoryConfig } from "../../embeddings"
 import type {
-	NormalizedPgvectorConfig,
+	NormalizedMem0Config,
 	PgClientFactory,
 	PgProjectionRow,
 	PgProjectionStampRow,
@@ -21,7 +20,6 @@ import {
 	clampNumber,
 	isMissingPgvectorStore,
 	isRecord,
-	lemmatizeForSearch,
 	numberField,
 	parsePgVector,
 	pgIdentifier,
@@ -36,22 +34,20 @@ import {
 import type {
 	MemoryListResult,
 	MemoryProjection,
-	MemoryRecord,
 	MemorySearchMatch,
 	MemorySearchOptions,
 	MemoryStats,
-	MemoryStoreResult,
 } from "../store"
 
 const MAX_PROJECTION_ROWS = 2_000
 
 let projectionCache: MemoryProjection | null = null
 
-export class PgvectorTableStore {
+export class Mem0PgvectorInspector {
 	private readonly embeddingConfig: ReturnType<typeof embeddingConfigFromMemoryConfig>
 
 	constructor(
-		private readonly config: NormalizedPgvectorConfig,
+		private readonly config: NormalizedMem0Config,
 		private readonly pgClientFactory: PgClientFactory,
 		private readonly source: string,
 	) {
@@ -157,10 +153,9 @@ export class PgvectorTableStore {
 		}
 	}
 
-	async search(query: string, options: MemorySearchOptions, forDedup: boolean): Promise<MemorySearchMatch[]> {
-		// Query pgvector directly so app-level relevance and dedup similarity stay normalized.
+	async searchSimilar(query: string, options: MemorySearchOptions): Promise<MemorySearchMatch[]> {
 		const limit = clampInt(options.limit, 1, 20, 5)
-		const minSimilarity = forDedup ? options.minSimilarity ?? this.config.duplicateThreshold : undefined
+		const minSimilarity = options.minSimilarity ?? this.config.duplicateThreshold
 		const embedding = await embedText(query, this.embeddingConfig, options.timeoutMs)
 		const filters = this.filters(options)
 		const params: unknown[] = [pgVectorLiteral(embedding)]
@@ -189,58 +184,10 @@ export class PgvectorTableStore {
 			await client.connect()
 			const result = await client.query<PgSearchRow>(sql, params)
 			return result.rows
-				.map((row) => toPgvectorSearchMatch(row, forDedup))
+				.map((row) => toPgvectorSearchMatch(row, true))
 				.filter((match) => match.content.trim().length > 0)
 		} catch (error) {
 			if (isMissingPgvectorStore(error)) return []
-			throw error
-		} finally {
-			await client.end().catch(() => undefined)
-		}
-	}
-
-	async store(content: string, metadata: Record<string, unknown>, userId: string): Promise<MemoryStoreResult> {
-		const id = randomUUID()
-		const now = new Date().toISOString()
-		const payload = {
-			...metadata,
-			data: content,
-			hash: createHash("md5").update(content).digest("hex"),
-			textLemmatized: lemmatizeForSearch(content),
-			user_id: userId,
-			createdAt: now,
-			updatedAt: now,
-		}
-		const embedding = await embedText(content, this.embeddingConfig)
-		const client = this.client()
-		try {
-			await client.connect()
-			await client.query(`
-				INSERT INTO ${this.table()} (id, vector, payload)
-				VALUES ($1, $2::vector, $3::jsonb)
-			`, [id, pgVectorLiteral(embedding), payload])
-			return { id, content, user_id: userId }
-		} catch (error) {
-			if (isMissingPgvectorStore(error)) throw new Error(`pgvector collection is not available: ${this.config.collectionName}`)
-			throw error
-		} finally {
-			await client.end().catch(() => undefined)
-		}
-	}
-
-	async get(id: string): Promise<MemoryRecord | null> {
-		const client = this.client()
-		try {
-			await client.connect()
-			const result = await client.query<PgRecordRow>(`
-				SELECT id::text AS id, payload
-				FROM ${this.table()}
-				WHERE id = $1 AND payload->>'user_id' = $2
-			`, [id, this.config.userId])
-			const row = result.rows[0]
-			return row ? toPgvectorRecord(row) : null
-		} catch (error) {
-			if (isMissingPgvectorStore(error)) return null
 			throw error
 		} finally {
 			await client.end().catch(() => undefined)
@@ -272,21 +219,6 @@ export class PgvectorTableStore {
 				salience,
 				updatedAt: now,
 			}])
-		} catch (error) {
-			if (!isMissingPgvectorStore(error)) throw error
-		} finally {
-			await client.end().catch(() => undefined)
-		}
-	}
-
-	async delete(id: string): Promise<void> {
-		const client = this.client()
-		try {
-			await client.connect()
-			await client.query(`
-				DELETE FROM ${this.table()}
-				WHERE id = $1 AND payload->>'user_id' = $2
-			`, [id, this.config.userId])
 		} catch (error) {
 			if (!isMissingPgvectorStore(error)) throw error
 		} finally {

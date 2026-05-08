@@ -317,7 +317,7 @@ describe('Memory API routes', () => {
 		const route = await import('./projection/+server')
 		createMemoryStoreMock.mockReturnValueOnce({
 			...memoryStoreMock,
-			backend: 'pgvector',
+			backend: 'mem0',
 			projection: undefined,
 		})
 
@@ -327,7 +327,7 @@ describe('Memory API routes', () => {
 		expect(response.status).toBe(200)
 		expect(body).toMatchObject({
 			items: [],
-			source: 'pgvector',
+			source: 'mem0',
 			method: 'unsupported',
 			dimensions: 0,
 		})

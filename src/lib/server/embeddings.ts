@@ -15,7 +15,7 @@ export interface EmbeddingConfig {
 
 interface EmbeddingSettings {
 	memoryStore?: {
-		pgvector?: {
+		mem0?: {
 			embeddingBaseUrl?: string
 			embeddingApiKey?: string
 			embeddingModel?: string
@@ -46,19 +46,19 @@ export class EmbeddingBatchTooLargeError extends Error {
 }
 
 export function embeddingBaseUrl(config: Pick<EmbeddingConfig, "baseUrl">): string {
-	return (config.baseUrl?.trim() || process.env.PGVECTOR_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL).replace(/\/+$/, "")
+	return (config.baseUrl?.trim() || process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL).replace(/\/+$/, "")
 }
 
 export function embeddingConfigFromSettings(
 	settings: EmbeddingSettings,
 	options: { timeoutMs?: number } = {},
 ): EmbeddingConfig {
-	const raw = settings.memoryStore?.pgvector ?? {}
+	const raw = settings.memoryStore?.mem0 ?? {}
 	return {
-		baseUrl: raw.embeddingBaseUrl?.trim() || process.env.PGVECTOR_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL,
-		apiKey: raw.embeddingApiKey ?? process.env.PGVECTOR_EMBEDDING_API_KEY ?? process.env.OPENAI_API_KEY ?? "local",
-		model: raw.embeddingModel?.trim() || process.env.PGVECTOR_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL,
-		dimensions: raw.embeddingDims ?? intFromEnv(process.env.PGVECTOR_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS,
+		baseUrl: raw.embeddingBaseUrl?.trim() || process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL,
+		apiKey: raw.embeddingApiKey ?? process.env.MEM0_EMBEDDING_API_KEY ?? process.env.OPENAI_API_KEY ?? "local",
+		model: raw.embeddingModel?.trim() || process.env.MEM0_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL,
+		dimensions: raw.embeddingDims ?? intFromEnv(process.env.MEM0_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS,
 		timeoutMs: clampInt(options.timeoutMs ?? settings.memoryContext?.timeoutMs ?? DEFAULT_EMBEDDING_TIMEOUT_MS, 100, 120_000),
 	}
 }
@@ -68,8 +68,8 @@ export function embeddingConfigFromMemoryConfig(
 	timeoutMs?: number,
 ): EmbeddingConfig {
 	return {
-		baseUrl: config.embeddingBaseUrl?.trim() || process.env.PGVECTOR_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL,
-		apiKey: config.embeddingApiKey ?? process.env.PGVECTOR_EMBEDDING_API_KEY ?? process.env.OPENAI_API_KEY ?? "local",
+		baseUrl: config.embeddingBaseUrl?.trim() || process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL,
+		apiKey: config.embeddingApiKey ?? process.env.MEM0_EMBEDDING_API_KEY ?? process.env.OPENAI_API_KEY ?? "local",
 		model: config.embeddingModel,
 		dimensions: config.embeddingDims,
 		timeoutMs,

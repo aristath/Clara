@@ -12,14 +12,22 @@ export interface DeviceSettings {
 	mcpServers: MCPServerConfig[]
 	postRunHook?: { taskId: string }
 	memoryStore?: {
-		pgvector?: {
+		mem0?: {
 			userId?: string
 			collectionName?: string
+			vectorStoreProvider?: string
 			vectorStoreConfig?: Record<string, unknown>
+			embedderProvider?: string
 			embeddingModel?: string
 			embeddingBaseUrl?: string
 			embeddingApiKey?: string
 			embeddingDims?: number
+			llmProvider?: string
+			llmModel?: string
+			llmBaseUrl?: string
+			llmApiKey?: string
+			disableHistory?: boolean
+			infer?: boolean
 			duplicateThreshold?: number
 		}
 	}

@@ -17,10 +17,10 @@ const {
 	parseStoredContent,
 } = await loadChatContentModule()
 
-const DEFAULT_BASE_URL = process.env.PGVECTOR_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL
-const DEFAULT_API_KEY = process.env.PGVECTOR_EMBEDDING_API_KEY || process.env.OPENAI_API_KEY || "local"
-const DEFAULT_MODEL = process.env.PGVECTOR_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL
-const DEFAULT_DIMENSIONS = positiveInt(process.env.PGVECTOR_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS
+const DEFAULT_BASE_URL = process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL
+const DEFAULT_API_KEY = process.env.MEM0_EMBEDDING_API_KEY || process.env.OPENAI_API_KEY || "local"
+const DEFAULT_MODEL = process.env.MEM0_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL
+const DEFAULT_DIMENSIONS = positiveInt(process.env.MEM0_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS
 const ASSISTANT_DIR = process.env.ASSISTANT_DIR || join(homedir(), ".assistant")
 const USERS_DIR = join(ASSISTANT_DIR, "users")
 const MIN_TEXT_LENGTH = 12

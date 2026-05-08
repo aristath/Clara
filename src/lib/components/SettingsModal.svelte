@@ -36,14 +36,14 @@
 	let memoryContextMinScore = $state(0.35)
 	let memoryContextMaxChars = $state(1600)
 	let memoryContextTimeoutMs = $state(1800)
-	let pgvectorUserId = $state("assistant")
-	let pgvectorCollectionName = $state("assistant_memories")
-	let pgvectorVectorStoreConfig = $state("")
-	let pgvectorEmbeddingModel = $state("ibm-granite/granite-embedding-311m-multilingual-r2")
-	let pgvectorEmbeddingBaseUrl = $state("")
-	let pgvectorEmbeddingApiKey = $state("")
-	let pgvectorEmbeddingDims = $state("768")
-	let pgvectorDuplicateThreshold = $state(0.96)
+	let mem0UserId = $state("ari")
+	let mem0CollectionName = $state("assistant_memories")
+	let mem0VectorStoreConfig = $state("")
+	let mem0EmbeddingModel = $state("ibm-granite/granite-embedding-311m-multilingual-r2")
+	let mem0EmbeddingBaseUrl = $state("")
+	let mem0EmbeddingApiKey = $state("")
+	let mem0EmbeddingDims = $state("768")
+	let mem0DuplicateThreshold = $state(0.96)
 	let taskOptions = $state<Array<{ id: string; name: string }>>([])
 	let soul = $state("")
 	let user = $state("")
@@ -52,7 +52,7 @@
 	// Snapshot of values when the modal opens, used to detect unsaved edits.
 	let snapshot = $state("")
 	let modelOptions = $derived(defaultModel && !models.includes(defaultModel) ? [defaultModel, ...models] : models)
-	const pgvectorVectorStoreConfigPlaceholder = '{"host":"127.0.0.1","port":5432,"user":"assistant","dbname":"assistant_memories"}'
+	const mem0VectorStoreConfigPlaceholder = '{"host":"127.0.0.1","port":5432,"user":"assistant","dbname":"assistant_memories"}'
 
 	onMount(() => {
 		let cancelled = false
@@ -157,26 +157,26 @@
 
 	function applyMemoryStore(memoryStore: NonNullable<Settings["memoryStore"]>) {
 		const form = memoryStoreFormFromSettings({ ...initial, memoryStore })
-		pgvectorUserId = form.userId
-		pgvectorCollectionName = form.collectionName
-		pgvectorVectorStoreConfig = form.vectorStoreConfigText
-		pgvectorEmbeddingModel = form.embeddingModel
-		pgvectorEmbeddingBaseUrl = form.embeddingBaseUrl
-		pgvectorEmbeddingApiKey = form.embeddingApiKey
-		pgvectorEmbeddingDims = form.embeddingDimsText
-		pgvectorDuplicateThreshold = form.duplicateThreshold
+		mem0UserId = form.userId
+		mem0CollectionName = form.collectionName
+		mem0VectorStoreConfig = form.vectorStoreConfigText
+		mem0EmbeddingModel = form.embeddingModel
+		mem0EmbeddingBaseUrl = form.embeddingBaseUrl
+		mem0EmbeddingApiKey = form.embeddingApiKey
+		mem0EmbeddingDims = form.embeddingDimsText
+		mem0DuplicateThreshold = form.duplicateThreshold
 	}
 
 	function currentMemoryStoreForm(): MemoryStoreForm {
 		return {
-			userId: pgvectorUserId,
-			collectionName: pgvectorCollectionName,
-			vectorStoreConfigText: pgvectorVectorStoreConfig,
-			embeddingModel: pgvectorEmbeddingModel,
-			embeddingBaseUrl: pgvectorEmbeddingBaseUrl,
-			embeddingApiKey: pgvectorEmbeddingApiKey,
-			embeddingDimsText: pgvectorEmbeddingDims,
-			duplicateThreshold: pgvectorDuplicateThreshold,
+			userId: mem0UserId,
+			collectionName: mem0CollectionName,
+			vectorStoreConfigText: mem0VectorStoreConfig,
+			embeddingModel: mem0EmbeddingModel,
+			embeddingBaseUrl: mem0EmbeddingBaseUrl,
+			embeddingApiKey: mem0EmbeddingApiKey,
+			embeddingDimsText: mem0EmbeddingDims,
+			duplicateThreshold: mem0DuplicateThreshold,
 		}
 	}
 
@@ -380,39 +380,39 @@
 				</div>
 				<div class="grid-fields">
 					<label>
-						<span>pgvector user ID</span>
-						<input bind:value={pgvectorUserId} type="text" placeholder="assistant" />
+						<span>Mem0 user ID</span>
+						<input bind:value={mem0UserId} type="text" placeholder="ari" />
 					</label>
 					<label>
 						<span>Collection</span>
-						<input bind:value={pgvectorCollectionName} type="text" placeholder="assistant_memories" />
+						<input bind:value={mem0CollectionName} type="text" placeholder="assistant_memories" />
 					</label>
 					<label>
 						<span>Duplicate threshold</span>
-						<input bind:value={pgvectorDuplicateThreshold} type="number" min="0" max="1" step="0.01" />
+						<input bind:value={mem0DuplicateThreshold} type="number" min="0" max="1" step="0.01" />
 					</label>
 					<label>
 						<span>Embedding model</span>
-						<input bind:value={pgvectorEmbeddingModel} type="text" placeholder="ibm-granite/granite-embedding-311m-multilingual-r2" />
+						<input bind:value={mem0EmbeddingModel} type="text" placeholder="ibm-granite/granite-embedding-311m-multilingual-r2" />
 					</label>
 					<label>
 						<span>Embedding dimensions</span>
-						<input bind:value={pgvectorEmbeddingDims} type="number" min="1" step="1" placeholder="768" />
+						<input bind:value={mem0EmbeddingDims} type="number" min="1" step="1" placeholder="768" />
 					</label>
 					<label>
 						<span>Embedding base URL</span>
-						<input bind:value={pgvectorEmbeddingBaseUrl} type="text" placeholder="https://api.openai.com/v1" />
+						<input bind:value={mem0EmbeddingBaseUrl} type="text" placeholder="https://api.openai.com/v1" />
 					</label>
 					<label>
 						<span>Embedding API key</span>
-						<input bind:value={pgvectorEmbeddingApiKey} type="password" placeholder="OPENAI_API_KEY" />
+						<input bind:value={mem0EmbeddingApiKey} type="password" placeholder="OPENAI_API_KEY" />
 					</label>
 				</div>
 				<details class="add-server">
 					<summary>Advanced vector config</summary>
 					<label>
 						<span>Vector store config JSON</span>
-						<textarea bind:value={pgvectorVectorStoreConfig} rows="5" placeholder={pgvectorVectorStoreConfigPlaceholder}></textarea>
+						<textarea bind:value={mem0VectorStoreConfig} rows="5" placeholder={mem0VectorStoreConfigPlaceholder}></textarea>
 					</label>
 				</details>
 			</section>

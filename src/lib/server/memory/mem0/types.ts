@@ -50,13 +50,21 @@ export type PgProjectionRow = {
 	vector?: string | null
 }
 
-export interface NormalizedPgvectorConfig {
+export interface NormalizedMem0Config {
 	userId: string
 	collectionName: string
+	vectorStoreProvider: string
 	vectorStoreConfig: Record<string, unknown>
+	embedderProvider: string
 	embeddingModel: string
 	embeddingBaseUrl?: string
 	embeddingApiKey?: string
 	embeddingDims?: number
+	llmProvider: string
+	llmModel: string
+	llmBaseUrl?: string
+	llmApiKey?: string
+	disableHistory: boolean
+	infer: boolean
 	duplicateThreshold: number
 }
