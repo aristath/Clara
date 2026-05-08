@@ -42,7 +42,7 @@ export class ChatRequestError extends Error {
 export async function loadMessagesAndReactions(sessionId: string): Promise<LoadedChatState> {
 	const [loaded, reactionMap] = await Promise.all([
 		sessionStore.loadMessages(sessionId),
-		fetch(`/api/sessions/${sessionId}/reactions`).then((response) => response.ok ? response.json() : {}),
+		fetch(`/api/sessions/${encodeURIComponent(sessionId)}/reactions`).then((response) => response.ok ? response.json() : {}),
 	])
 	return {
 		messages: loaded.map((message) => ({
