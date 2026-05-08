@@ -1,6 +1,7 @@
 import { getAppHandle, type AppHandle, type ScheduledTask, type ScheduledTaskState, type WorkItem } from "../core/app-db"
 import { readAgentBusyState } from "../core/agent-busy"
 import { readSchedulerRuntimeState } from "./scheduler"
+import { isScheduleId } from "./scheduler-policy"
 
 export interface ObservableScheduledTask extends ScheduledTask {
 	state: ScheduledTaskState | null
@@ -29,6 +30,7 @@ export interface SchedulerSnapshot {
 }
 
 function isVisibleSchedule(task: ScheduledTask): boolean {
+	if (!isScheduleId(task.id)) return false
 	if (typeof task.trigger !== "object" || task.trigger === null || !("type" in task.trigger)) return false
 	const trigger = task.trigger as { type?: unknown }
 	return trigger.type === "cron" || trigger.type === "stale_after"
