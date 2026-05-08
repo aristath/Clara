@@ -74,14 +74,6 @@ describe('validateUserPreferences — workspace', () => {
 		expect(result.workspace).toBe(defaultWorkspace());
 	});
 
-	it('normalizes the old shared workspace default to the active user workspace', () => {
-		const result = validateUserPreferences({
-			contextSize: 0,
-			workspace: '~/.assistant',
-		});
-		expect(result.workspace).toBe(defaultWorkspace());
-	});
-
 	it('throws when user preferences are incomplete', () => {
 		expect(() =>
 			validateUserPreferences({

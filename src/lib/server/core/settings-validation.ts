@@ -1,6 +1,5 @@
 import type { DeviceSettings, MCPServerConfig, UserPreferences } from "$lib/types/settings"
 import { defaultWorkspace } from "./workspace"
-import { normalizeWorkspacePreference } from "./workspace-preference"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -75,7 +74,7 @@ export function validateUserPreferences(input: unknown): UserPreferences {
 	const rawWorkspace = asString(input.workspace, "workspace").trim()
 	const result: UserPreferences = {
 		contextSize: Math.max(0, Math.floor(input.contextSize)),
-		workspace: normalizeWorkspacePreference(rawWorkspace, defaultWorkspace()),
+		workspace: rawWorkspace || defaultWorkspace(),
 	}
 	if (isRecord(input.memoryContext)) {
 		const memoryContext: UserPreferences["memoryContext"] = {}

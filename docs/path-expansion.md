@@ -50,7 +50,7 @@ The workspace directory is configurable via the user-preference `workspace` fiel
 
 When set, `@/` resolves to `/custom/workspace/` instead of the active user's default workspace.
 
-The old shared workspace value `~/.assistant` is treated as a legacy default and normalized to the active user's workspace. Use an explicit different path when a custom workspace is intentional.
+The workspace setting is literal. Empty values use the active user's default workspace; any non-empty custom path is preserved.
 
 ## Implementation
 

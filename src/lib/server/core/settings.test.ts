@@ -137,7 +137,7 @@ describe("settings ownership", () => {
 		})
 	})
 
-	it("normalizes the old shared workspace default to the active user workspace", async () => {
+	it("preserves an explicitly configured shared workspace", async () => {
 		await writeFile(mockState.userSettingsPath, JSON.stringify({
 			contextSize: 0,
 			workspace: "~/.assistant",
@@ -146,7 +146,7 @@ describe("settings ownership", () => {
 		const { loadSettings } = await import("./settings")
 		const settings = await loadSettings()
 
-		expect(settings.workspace).toBe(mockState.userDir)
+		expect(settings.workspace).toBe("~/.assistant")
 	})
 
 	it("does not silently discard malformed user preferences", async () => {
