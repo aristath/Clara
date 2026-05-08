@@ -1,5 +1,6 @@
 import type OpenAI from "openai"
-import type { ToolContext } from "./types"
+import { normalizeTaskInputs } from "../tasks/input-values"
+import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type ToolContext } from "./types"
 
 export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
 	const result: OpenAI.Chat.ChatCompletionTool[] = []
@@ -102,23 +103,24 @@ export async function callContextualTool(
 ): Promise<string | null> {
 	if (name === "enqueue_task") {
 		if (!ctx?.taskEnqueuer) return "enqueue_task is not available in this context."
-		const task = String(args.task ?? "")
-		const title = args.title ? String(args.title) : undefined
-		const dedupeKey = args.dedupe_key ? String(args.dedupe_key) : undefined
-		const priority = typeof args.priority === "number" && Number.isFinite(args.priority) ? Math.floor(args.priority) : undefined
+		const task = requiredStringArg(args.task, "task")
+		const title = optionalStringArg(args.title, "title")
+		const dedupeKey = optionalStringArg(args.dedupe_key, "dedupe_key")
+		const rawPriority = optionalFiniteNumberArg(args.priority, "priority")
+		const priority = rawPriority === undefined ? undefined : Math.floor(rawPriority)
 		return ctx.taskEnqueuer(task, { inputs: normalizeInputs(args.inputs), title, dedupeKey, priority })
 	}
 
 	if (name === "spawn_agent") {
 		if (!ctx?.agentRunner) return "spawn_agent is not available in this context."
-		const prompt       = String(args.prompt ?? "")
-		const agent        = args.agent        ? String(args.agent)        : undefined
-		const systemPrompt = args.system_prompt ? String(args.system_prompt) : undefined
+		const prompt       = requiredStringArg(args.prompt, "prompt")
+		const agent        = optionalStringArg(args.agent, "agent")
+		const systemPrompt = optionalStringArg(args.system_prompt, "system_prompt")
 		return ctx.agentRunner(prompt, { agent, systemPrompt })
 	}
 
 	if (name === "use_skill") {
-		const skillName = String(args.name ?? "")
+		const skillName = requiredStringArg(args.name, "name")
 		const skill = ctx?.skills?.find((s) => s.name === skillName)
 		if (!skill) return `Skill '${skillName}' not found.`
 		return `# Skill: ${skill.name}\n\n${skill.content}`
@@ -128,6 +130,5 @@ export async function callContextualTool(
 }
 
 function normalizeInputs(rawInputs: unknown): Record<string, string> | undefined {
-	if (!rawInputs || typeof rawInputs !== "object" || Array.isArray(rawInputs)) return undefined
-	return Object.fromEntries(Object.entries(rawInputs as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
+	return normalizeTaskInputs(rawInputs)
 }

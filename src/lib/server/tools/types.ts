@@ -43,3 +43,32 @@ export function toolResultToText(result: string | ToolResult): string {
 	}
 	return details.filter(Boolean).join("\n")
 }
+
+export function requiredStringArg(value: unknown, field: string): string {
+	if (typeof value !== "string") throw new Error(`${field} must be a string`)
+	if (!value.trim()) throw new Error(`${field} is required`)
+	return value
+}
+
+export function stringArg(value: unknown, field: string): string {
+	if (typeof value !== "string") throw new Error(`${field} must be a string`)
+	return value
+}
+
+export function optionalStringArg(value: unknown, field: string): string | undefined {
+	if (value === undefined || value === null) return undefined
+	if (typeof value !== "string") throw new Error(`${field} must be a string`)
+	return value
+}
+
+export function optionalFiniteNumberArg(value: unknown, field: string): number | undefined {
+	if (value === undefined || value === null || value === "") return undefined
+	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${field} must be a finite number`)
+	return value
+}
+
+export function optionalBooleanArg(value: unknown, field: string): boolean | undefined {
+	if (value === undefined || value === null) return undefined
+	if (typeof value !== "boolean") throw new Error(`${field} must be a boolean`)
+	return value
+}

@@ -1,7 +1,7 @@
 import { appendFile, mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { userDataDir } from "../core/users"
-import type { BuiltinTool } from "./types"
+import { optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
 function researchNotesPath(): string {
 	return join(userDataDir(), "research-notes.jsonl")
@@ -40,23 +40,29 @@ export const researchTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ topic, summary, confidence, sources }) => {
-			const sourceList = Array.isArray(sources)
-				? sources.filter((source) => source && typeof source === "object").map((source) => {
-					const raw = source as Record<string, unknown>
-					return {
-						url: String(raw.url ?? ""),
-						title: raw.title ? String(raw.title) : undefined,
-						date: raw.date ? String(raw.date) : undefined,
-						snippet: raw.snippet ? String(raw.snippet) : undefined,
-					}
-				}).filter((source) => source.url)
-				: []
+			if (!Array.isArray(sources)) throw new Error("save_research_note requires sources to be an array")
+			const sourceList = sources.map((source, index) => {
+				if (!source || typeof source !== "object" || Array.isArray(source)) {
+					throw new Error(`sources[${index}] must be an object`)
+				}
+				const raw = source as Record<string, unknown>
+				return {
+					url: requiredStringArg(raw.url, `sources[${index}].url`),
+					title: optionalStringArg(raw.title, `sources[${index}].title`),
+					date: optionalStringArg(raw.date, `sources[${index}].date`),
+					snippet: optionalStringArg(raw.snippet, `sources[${index}].snippet`),
+				}
+			})
 			if (sourceList.length === 0) throw new Error("save_research_note requires at least one source URL")
+			const rawConfidence = optionalStringArg(confidence, "confidence") ?? "medium"
+			if (!["low", "medium", "high"].includes(rawConfidence)) {
+				throw new Error("confidence must be low, medium, or high")
+			}
 			const note = {
 				createdAt: new Date().toISOString(),
-				topic: String(topic ?? "").trim(),
-				summary: String(summary ?? "").trim(),
-				confidence: ["low", "medium", "high"].includes(String(confidence)) ? String(confidence) : "medium",
+				topic: requiredStringArg(topic, "topic").trim(),
+				summary: requiredStringArg(summary, "summary").trim(),
+				confidence: rawConfidence,
 				sources: sourceList,
 			}
 			const path = researchNotesPath()
