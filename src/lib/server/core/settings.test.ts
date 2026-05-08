@@ -107,7 +107,7 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
-			memoryStore: { pgvector: { collectionName: "assistant_memories" } },
+			memoryStore: { mem0: { collectionName: "assistant_memories" } },
 		}
 		const userPreferences: UserPreferences = {
 			contextSize: 4096,
@@ -124,7 +124,7 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
-			memoryStore: { pgvector: { collectionName: "assistant_memories" } },
+			memoryStore: { mem0: { collectionName: "assistant_memories" } },
 		})
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("contextSize")
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("workspace")

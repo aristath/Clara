@@ -14,7 +14,7 @@ const settings: Settings = {
 	workspace: "/tmp/assistant-test",
 	mcpServers: [],
 	memoryStore: {
-		pgvector: {
+		mem0: {
 			embeddingBaseUrl: "http://127.0.0.1:8091/v1",
 			embeddingApiKey: "local",
 			embeddingModel: "test-embedding",
@@ -68,7 +68,7 @@ describe("searchPreviousChats", () => {
 		expect(results).toEqual([])
 	})
 
-	it("uses the configured pgvector embedding endpoint for previous-chat search", async () => {
+	it("uses the configured Mem0 embedding endpoint for previous-chat search", async () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const now = Date.now()
 		const seenConfigs: unknown[] = []
@@ -150,8 +150,8 @@ describe("searchPreviousChats", () => {
 		const embeddingSettings: Settings = {
 			...settings,
 			memoryStore: {
-				pgvector: {
-					...settings.memoryStore?.pgvector,
+				mem0: {
+					...settings.memoryStore?.mem0,
 					embeddingDims: 2,
 				},
 			},
@@ -199,11 +199,11 @@ describe("searchPreviousChats", () => {
 		)
 		const oneDimensionalSettings: Settings = {
 			...settings,
-			memoryStore: { pgvector: { ...settings.memoryStore?.pgvector, embeddingDims: 1 } },
+			memoryStore: { mem0: { ...settings.memoryStore?.mem0, embeddingDims: 1 } },
 		}
 		const twoDimensionalSettings: Settings = {
 			...settings,
-			memoryStore: { pgvector: { ...settings.memoryStore?.pgvector, embeddingDims: 2 } },
+			memoryStore: { mem0: { ...settings.memoryStore?.mem0, embeddingDims: 2 } },
 		}
 
 		const first = await indexRecentMessages(oneDimensionalSettings, {

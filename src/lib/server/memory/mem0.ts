@@ -1,0 +1,206 @@
+import {
+	mem0MemoryConfig,
+	normalizeMem0Config,
+	normalizedVectorStoreConfig,
+	pgConnectionLabel,
+} from "./mem0/config"
+import { Mem0PgvectorInspector } from "./mem0/pgvector-inspector"
+import { createPgClient } from "./mem0/runtime"
+import { clampInt, clampNumber, isRecord, numberField, stringField, toMillis } from "./mem0/utils"
+import type {
+	NormalizedMem0Config,
+	PgClientFactory,
+} from "./mem0/types"
+import { normalizeMemoryStoreMetadata } from "./provenance"
+import type {
+	MemoryListOptions,
+	MemoryListResult,
+	MemoryProjection,
+	MemoryRecord,
+	MemorySearchMatch,
+	MemorySearchOptions,
+	MemoryStats,
+	MemoryStore,
+	MemoryStoreDiagnostics,
+	MemoryStoreInput,
+	MemoryStoreResult,
+} from "./store"
+import type { Settings } from "$lib/types/settings"
+import { Memory, type MemoryConfig, type MemoryItem, type SearchResult } from "mem0ai/oss"
+
+export interface Mem0Client {
+	add(messages: string, config: { userId: string; metadata?: Record<string, unknown>; infer?: boolean }): Promise<SearchResult>
+	get(memoryId: string): Promise<MemoryItem | null>
+	search(query: string, config: { topK?: number; threshold?: number; filters?: Record<string, unknown> }): Promise<SearchResult>
+	delete(memoryId: string): Promise<{ message: string }>
+}
+
+export type Mem0ClientFactory = (config: Partial<MemoryConfig>) => Mem0Client
+
+const DEFAULT_SEARCH_TIMEOUT_MS = 30_000
+
+export class Mem0MemoryStore implements MemoryStore {
+	readonly backend = "mem0"
+	private readonly normalized: NormalizedMem0Config
+	private readonly inspector: Mem0PgvectorInspector
+	private readonly mem0ClientFactory: Mem0ClientFactory
+	private client?: Mem0Client
+
+	constructor(
+		settings: Settings,
+		pgClientFactory: PgClientFactory = createPgClient,
+		mem0ClientFactory: Mem0ClientFactory = (config) => new Memory(config) as Mem0Client,
+	) {
+		this.normalized = normalizeMem0Config(settings)
+		this.inspector = new Mem0PgvectorInspector(this.normalized, pgClientFactory, this.backend)
+		this.mem0ClientFactory = mem0ClientFactory
+	}
+
+	async stats(): Promise<MemoryStats> {
+		return this.inspector.stats()
+	}
+
+	async list(options: MemoryListOptions): Promise<MemoryListResult> {
+		const limit = clampInt(options.limit, 1, 100, 25)
+		const offset = clampInt(options.offset, 0, Number.MAX_SAFE_INTEGER, 0)
+		if (!options.query?.trim()) return this.inspector.list({ limit, offset, sector: options.sector })
+		const matches = await this.search(options.query, { limit: limit + offset, sector: options.sector })
+		return { items: matches.slice(offset, offset + limit), total: matches.length, source: this.backend }
+	}
+
+	async search(query: string, options: MemorySearchOptions = {}): Promise<MemorySearchMatch[]> {
+		const text = query.trim()
+		if (!text) return []
+		const result = await withTimeout(
+			"Mem0 memory search",
+			options.timeoutMs,
+			this.mem0().search(text, {
+				topK: clampInt(options.limit, 1, 20, 5),
+				filters: this.filters(options),
+			}),
+		)
+		return result.results
+			.map((item) => toMemorySearchMatch(item, false))
+			.filter((match) => match.content.trim().length > 0)
+	}
+
+	async searchSimilar(query: string, options: MemorySearchOptions = {}): Promise<MemorySearchMatch[]> {
+		const text = query.trim()
+		if (!text) return []
+		return this.inspector.searchSimilar(text, options)
+	}
+
+	async store(input: MemoryStoreInput): Promise<MemoryStoreResult> {
+		const content = input.content.trim()
+		if (!content) throw new Error("Mem0 memory content is required")
+		const metadata = normalizeMemoryStoreMetadata(input) ?? {}
+		const result = await this.mem0().add(content, {
+			userId: this.config().userId,
+			metadata,
+			infer: this.config().infer,
+		})
+		const memory = result.results[0]
+		if (!memory?.id) throw new Error("Mem0 did not return a stored memory ID")
+		return {
+			id: memory.id,
+			content: memory.memory || content,
+			user_id: this.config().userId,
+		}
+	}
+
+	async get(id: string): Promise<MemoryRecord | null> {
+		const memory = await this.mem0().get(id)
+		if (!memory || memoryUserId(memory) !== this.config().userId) return null
+		return toMemoryRecord(memory)
+	}
+
+	async reinforce(id: string, boost?: number): Promise<void> {
+		return this.inspector.reinforce(id, boost)
+	}
+
+	async delete(id: string): Promise<void> {
+		const memory = await this.get(id)
+		if (!memory) return
+		await this.mem0().delete(id)
+	}
+
+	async projection(): Promise<MemoryProjection> {
+		return this.inspector.projection()
+	}
+
+	diagnostics(): MemoryStoreDiagnostics {
+		const config = this.config()
+		return {
+			backend: this.backend,
+			baseUrl: pgConnectionLabel(normalizedVectorStoreConfig(config)),
+			duplicateThreshold: config.duplicateThreshold,
+		}
+	}
+
+	private config(): NormalizedMem0Config {
+		return this.normalized
+	}
+
+	private mem0(): Mem0Client {
+		this.client ??= this.mem0ClientFactory(mem0MemoryConfig(this.config()))
+		return this.client
+	}
+
+	private filters(options: MemorySearchOptions = {}): Record<string, unknown> {
+		const filters: Record<string, unknown> = { user_id: this.config().userId }
+		if (options.sector?.trim()) filters.primary_sector = options.sector.trim()
+		return filters
+	}
+}
+
+function toMemoryRecord(item: MemoryItem): MemoryRecord {
+	const metadata = isRecord(item.metadata) ? item.metadata : {}
+	return {
+		id: item.id,
+		content: item.memory ?? "",
+		primary_sector: stringField(metadata.primary_sector ?? metadata.sector),
+		tags: metadata.tags ?? null,
+		metadata,
+		created_at: toMillis(item.createdAt),
+		updated_at: toMillis(item.updatedAt),
+		last_seen_at: toMillis(metadata.last_seen_at ?? metadata.lastSeenAt),
+		salience: numberField(metadata.salience),
+		decay_lambda: numberField(metadata.decay_lambda),
+		version: numberField(metadata.version),
+	}
+}
+
+function toMemorySearchMatch(item: MemoryItem, similarityEligible: boolean): MemorySearchMatch {
+	const score = clampOptionalScore(item.score)
+	return {
+		...toMemoryRecord(item),
+		relevance: score,
+		similarity: similarityEligible ? score : null,
+	}
+}
+
+function memoryUserId(item: MemoryItem): string {
+	const raw = item as MemoryItem & Record<string, unknown>
+	return typeof raw.user_id === "string" ? raw.user_id : ""
+}
+
+function clampOptionalScore(value: unknown): number | null {
+	if (typeof value !== "number" || !Number.isFinite(value)) return null
+	return clampNumber(value, 0, 1)
+}
+
+async function withTimeout<T>(label: string, timeoutMs: number | undefined, promise: Promise<T>): Promise<T> {
+	const timeout = timeoutMs ?? DEFAULT_SEARCH_TIMEOUT_MS
+	if (!Number.isFinite(timeout) || timeout <= 0) return promise
+	let timer: ReturnType<typeof setTimeout> | undefined
+	try {
+		return await Promise.race([
+			promise,
+			new Promise<never>((_resolve, reject) => {
+				timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeout}ms`)), timeout)
+			}),
+		])
+	} finally {
+		if (timer) clearTimeout(timer)
+	}
+}

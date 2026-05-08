@@ -87,8 +87,8 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 
 function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefined {
 	if (!isRecord(value)) return undefined
-	const pgvector = isRecord(value.pgvector) ? value.pgvector as NonNullable<DeviceSettings["memoryStore"]>["pgvector"] : undefined
-	return pgvector ? { pgvector } : undefined
+	const mem0 = isRecord(value.mem0) ? value.mem0 as NonNullable<DeviceSettings["memoryStore"]>["mem0"] : undefined
+	return mem0 ? { mem0 } : undefined
 }
 
 function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefined {

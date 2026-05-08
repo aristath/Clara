@@ -67,16 +67,19 @@ describe("memoryContextFromForm", () => {
 })
 
 describe("memoryStoreFromSettings", () => {
-	it("normalizes missing pgvector settings into the UI defaults", () => {
+	it("normalizes missing Mem0 settings into the UI defaults", () => {
 		expect(memoryStoreFromSettings(baseSettings)).toEqual({
-			pgvector: {
-				userId: "assistant",
+			mem0: {
+				userId: "user-1",
 				collectionName: "assistant_memories",
+				vectorStoreProvider: "pgvector",
 				vectorStoreConfig: {},
 				embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
 				embeddingBaseUrl: "",
 				embeddingApiKey: "",
 				embeddingDims: 768,
+				disableHistory: true,
+				infer: false,
 				duplicateThreshold: 0.96,
 			},
 		})
@@ -86,7 +89,7 @@ describe("memoryStoreFromSettings", () => {
 		const form = memoryStoreFormFromSettings({
 			...baseSettings,
 			memoryStore: {
-				pgvector: {
+				mem0: {
 					vectorStoreConfig: { region: "local" },
 					embeddingDims: 768,
 				},
@@ -98,7 +101,7 @@ describe("memoryStoreFromSettings", () => {
 })
 
 describe("memoryStoreFromForm", () => {
-	it("builds a pgvector store payload from editable form fields", () => {
+	it("builds a Mem0 store payload from editable form fields", () => {
 		expect(memoryStoreFromForm({
 			userId: " user-1 ",
 			collectionName: " memories ",
@@ -109,14 +112,17 @@ describe("memoryStoreFromForm", () => {
 			embeddingDimsText: "1536.9",
 			duplicateThreshold: 1.4,
 		})).toEqual({
-			pgvector: {
+			mem0: {
 				userId: "user-1",
 				collectionName: "memories",
+				vectorStoreProvider: "pgvector",
 				vectorStoreConfig: { path: "local" },
 				embeddingModel: "granite",
 				embeddingBaseUrl: "http://localhost:11434/v1",
 				embeddingApiKey: "local-key",
 				embeddingDims: 1536,
+				disableHistory: true,
+				infer: false,
 				duplicateThreshold: 1,
 			},
 		})
@@ -133,7 +139,7 @@ describe("memoryStoreFromForm", () => {
 			embeddingDimsText: "-3",
 			duplicateThreshold: 0.4,
 		})
-		expect(result.pgvector?.embeddingDims).toBeUndefined()
+		expect(result.mem0?.embeddingDims).toBeUndefined()
 	})
 
 	it("preserves an explicit duplicate threshold of zero", () => {
@@ -147,7 +153,7 @@ describe("memoryStoreFromForm", () => {
 			embeddingDimsText: "",
 			duplicateThreshold: 0,
 		})
-		expect(result.pgvector?.duplicateThreshold).toBe(0)
+		expect(result.mem0?.duplicateThreshold).toBe(0)
 	})
 
 	it("ignores invalid vector-store JSON unless strict mode is requested", () => {
@@ -160,7 +166,7 @@ describe("memoryStoreFromForm", () => {
 			embeddingApiKey: "",
 			embeddingDimsText: "",
 			duplicateThreshold: 0.96,
-		}).pgvector?.vectorStoreConfig).toEqual({})
+		}).mem0?.vectorStoreConfig).toEqual({})
 	})
 
 	it("throws invalid vector-store JSON in strict mode", () => {
@@ -173,6 +179,6 @@ describe("memoryStoreFromForm", () => {
 			embeddingApiKey: "",
 			embeddingDimsText: "",
 			duplicateThreshold: 0.96,
-		}, true)).toThrow("pgvector vector store config must be a JSON object")
+		}, true)).toThrow("Mem0 vector store config must be a JSON object")
 	})
 })

@@ -108,33 +108,39 @@ describe('validateUserPreferences — memoryContext', () => {
 });
 
 describe('validateDeviceSettings — memoryStore', () => {
-	it('preserves pgvector settings', () => {
+	it('preserves Mem0 settings', () => {
 		const result = validateDeviceSettings({
 			llmBaseUrl: '', llmApiKey: '', defaultModel: '',
 			mcpServers: [],
 			memoryStore: {
-				pgvector: {
-					userId: ' assistant ',
+				mem0: {
+					userId: ' user-1 ',
 					collectionName: ' memories ',
 					vectorStoreConfig: { host: 'localhost', port: 6333 },
+					vectorStoreProvider: 'pgvector',
 					embeddingModel: 'ibm-granite/granite-embedding-311m-multilingual-r2',
 					embeddingBaseUrl: 'http://localhost:8080/v1',
 					embeddingApiKey: 'embedding-key',
 					embeddingDims: 768.8,
+					disableHistory: true,
+					infer: false,
 					duplicateThreshold: 1.4,
 				},
 			},
 		});
 
 		expect(result.memoryStore).toEqual({
-			pgvector: {
-				userId: 'assistant',
+			mem0: {
+				userId: 'user-1',
 				collectionName: 'memories',
 				vectorStoreConfig: { host: 'localhost', port: 6333 },
+				vectorStoreProvider: 'pgvector',
 				embeddingModel: 'ibm-granite/granite-embedding-311m-multilingual-r2',
 				embeddingBaseUrl: 'http://localhost:8080/v1',
 				embeddingApiKey: 'embedding-key',
 				embeddingDims: 768,
+				disableHistory: true,
+				infer: false,
 				duplicateThreshold: 1,
 			},
 		});
