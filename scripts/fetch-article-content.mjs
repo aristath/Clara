@@ -11,16 +11,11 @@ const APP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const DEFAULT_TIMEOUT_SECONDS = 30
 const DEFAULT_RAW_HTML_CAP_BYTES = 2_000_000
 const DEFAULT_MAX_MARKDOWN_CHARS = 40_000
-const DEFAULT_ARTIFACT_TASK_ID = "fetch-article-content"
-const DEFAULT_USER_ID = sanitizeUserId(process.env.ASSISTANT_USER_ID || process.env.ASSISTANT_DEFAULT_USER || "ari")
+const ASSISTANT_DIR = process.env.ASSISTANT_DIR || join(homedir(), ".assistant")
 export const DEFAULT_ARTIFACT_ROOT = join(
-	homedir(),
-	".assistant",
-	"users",
-	DEFAULT_USER_ID,
-	"scratchpad",
-	"tasks",
-	DEFAULT_ARTIFACT_TASK_ID,
+	ASSISTANT_DIR,
+	"artifacts",
+	"url-cache",
 )
 
 /**
@@ -59,7 +54,7 @@ export const DEFAULT_ARTIFACT_ROOT = join(
  *   content: string;
  *   createdAt: number;
  *   lastAccessed: number;
- *   cacheStatus: "hit" | "miss" | "refreshed" | "refreshed-summary";
+ *   cacheStatus: "hit" | "miss" | "refreshed";
  * }} ReadUrlResult
  * @typedef {{
  *   timeoutSeconds?: number;
@@ -83,12 +78,6 @@ export const DEFAULT_ARTIFACT_ROOT = join(
 /** @param {unknown} value */
 function sha1(value) {
 	return createHash("sha1").update(String(value)).digest("hex")
-}
-
-/** @param {unknown} value */
-function sanitizeUserId(value) {
-	const cleaned = String(value || "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "")
-	return cleaned || "user"
 }
 
 /** @param {unknown} value */
