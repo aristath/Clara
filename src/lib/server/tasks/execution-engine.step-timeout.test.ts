@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { homedir } from 'node:os';
 import { executeExecutionTarget, type ExecutionTarget } from './execution-engine';
 import type { Settings } from '$lib/types/settings';
 
@@ -51,6 +52,60 @@ describe('execution target step timeout', () => {
 			output: 'cached result + resumed',
 		}));
 		expect(events.some((event) => event.type === 'node:error' && event.id === 'fetch')).toBe(false);
+	});
+
+	it('does not path-expand substituted shell output data', async () => {
+		const target: ExecutionTarget = {
+			id: 'shell-data-path-test',
+			name: 'Shell Data Path Test',
+			steps: [
+				{
+					type: 'shell',
+					id: 'data',
+					label: 'Data',
+					config: { command: 'printf "%s" "@""/literal-data"' },
+				},
+				{
+					type: 'shell',
+					id: 'echo',
+					label: 'Echo',
+					config: { command: 'printf "%s" "{{data.output}}"' },
+				},
+			],
+		};
+
+		const events = [];
+		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:complete',
+			id: 'echo',
+			output: '@/literal-data',
+		}));
+	});
+
+	it('exposes the shared assistant data directory to shell steps', async () => {
+		const target: ExecutionTarget = {
+			id: 'shell-env-test',
+			name: 'Shell Env Test',
+			steps: [
+				{
+					type: 'shell',
+					id: 'env',
+					label: 'Env',
+					config: { command: 'printf "%s" "$ASSISTANT_DATA_DIR"' },
+				},
+			],
+		};
+
+		const events = [];
+		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:complete',
+			id: 'env',
+			output: `${homedir()}/.assistant`,
+		}));
 	});
 
 	it('skips completed loop step instances during resume', async () => {

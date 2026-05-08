@@ -109,4 +109,20 @@ describe('fireHook', () => {
 
 		expect(enqueueTaskRunMock).not.toHaveBeenCalled()
 	})
+
+	it('logs non-missing log discovery errors instead of treating them as empty logs', async () => {
+		getTaskMock.mockReturnValue({ id: 'h', name: 'H', schedule: null, enabled: true, steps: [] })
+		const logRoot = mkdtempSync(join(tmpdir(), 'assistant-run-logs-'))
+		tempDirs.push(logRoot)
+		await writeFile(join(logRoot, 'parent-run-id'), 'not a directory', 'utf8')
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+		try {
+			await fireHook('h', 'parent-run-id', { logRoot })
+			expect(enqueueTaskRunMock).not.toHaveBeenCalled()
+			expect(errorSpy).toHaveBeenCalledWith('Post-run hook failed:', expect.stringMatching(/ENOTDIR|not a directory/i))
+		} finally {
+			errorSpy.mockRestore()
+		}
+	})
 })

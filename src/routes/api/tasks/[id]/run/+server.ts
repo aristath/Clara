@@ -5,18 +5,16 @@ import {
 	ManualTaskRunError,
 	startManualTaskRun,
 	streamManualTaskRun,
+	streamManualTaskRunById,
 } from "$lib/server/tasks/manual-runs"
+import { readOptionalJsonBody } from "$lib/server/http"
 
 function runAsUserId(event: RequestEvent): string {
 	return typeof event.locals?.userId === "string" && event.locals.userId ? event.locals.userId : DEFAULT_USER_ID
 }
 
 async function requestBody(request: Request): Promise<unknown> {
-	try {
-		return await request.json()
-	} catch {
-		return {}
-	}
+	return readOptionalJsonBody(request)
 }
 
 function handleManualRunError(err: unknown): never {
@@ -31,7 +29,7 @@ export async function POST(event: RequestEvent) {
 			runAsUserId: runAsUserId(event),
 			body: await requestBody(event.request),
 		})
-		return streamManualTaskRun(event.params.id!, { "X-Task-Run-Id": taskRunId })
+		return streamManualTaskRunById(taskRunId, { "X-Task-Run-Id": taskRunId })
 	} catch (err) {
 		handleManualRunError(err)
 	}

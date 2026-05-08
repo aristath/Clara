@@ -2,10 +2,9 @@ import type OpenAI from "openai"
 import { runModeInstruction, type RunMode } from "$lib/run-mode"
 import { callMCPTool, toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
 import { callBuiltinTool, getBuiltinToolDefinitions, type ToolContext } from "../tools/registry"
-import { expandPaths, WORKSPACE_DIR } from "../core/workspace"
+import { defaultWorkspace, expandPaths } from "../core/workspace"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
 import type { StepLogFn } from "./logs"
-import { isToolCacheable } from "./tool-cache"
 import { errorMessage } from "$lib/errors"
 
 export type LLMChunk =
@@ -35,7 +34,7 @@ export async function* streamWithTools(
 	opts?: StreamWithToolsOptions,
 ): AsyncGenerator<LLMChunk> {
 	const allTools = [...getBuiltinToolDefinitions(opts?.toolCtx), ...toOpenAITools(mcpHandles)]
-	const workspace = opts?.workspace ?? WORKSPACE_DIR
+	const workspace = opts?.workspace ?? defaultWorkspace()
 	const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
 	const workspaceNote = `Your workspace is ${workspace}. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.`
 	const baseSystem = `${datePrefix}\n${workspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}`
@@ -45,7 +44,6 @@ export async function* streamWithTools(
 		{ role: "user", content: userContent },
 	]
 
-	const toolResultCache = new Map<string, string>()
 	const maxToolRounds = Math.max(1, Math.min(100, Math.floor(opts?.maxToolRounds ?? DEFAULT_MAX_TOOL_ROUNDS)))
 	let toolRounds = 0
 
@@ -117,22 +115,13 @@ export async function* streamWithTools(
 			yield { kind: "tool-call", name: tc.name, args: rawArgs }
 			opts?.logFn?.("tool_call", tc.name, rawArgs)
 
-			const cacheable = isToolCacheable(tc.name)
-			const cacheKey = `${tc.name}\0${JSON.stringify(resolvedArgs)}`
 			let toolResult: string
-			const cached = cacheable ? toolResultCache.get(cacheKey) : undefined
-			if (cached !== undefined) {
-				toolResult = cached
-				yield { kind: "tool-result", name: tc.name, result: `[deduplicated]\n${toolResult}` }
-			} else {
-				try {
-					toolResult = (await callBuiltinTool(tc.name, resolvedArgs, opts?.toolCtx)) ?? (await callMCPTool(mcpHandles, tc.name, resolvedArgs))
-				} catch (err: unknown) {
-					toolResult = `Error running tool "${tc.name}": ${errorMessage(err)}`
-				}
-				if (cacheable) toolResultCache.set(cacheKey, toolResult)
-				yield { kind: "tool-result", name: tc.name, result: toolResult }
+			try {
+				toolResult = (await callBuiltinTool(tc.name, resolvedArgs, opts?.toolCtx)) ?? (await callMCPTool(mcpHandles, tc.name, resolvedArgs))
+			} catch (err: unknown) {
+				toolResult = `Error running tool "${tc.name}": ${errorMessage(err)}`
 			}
+			yield { kind: "tool-result", name: tc.name, result: toolResult }
 			opts?.logFn?.("tool_result", tc.name, toolResult)
 			messages.push({ role: "tool", tool_call_id: tc.id, content: toolResult })
 		}

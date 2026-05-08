@@ -5,7 +5,6 @@ import type { TaskDefinition } from "$lib/types/task"
 import {
 	cronTaskPolicy,
 	cronTaskTrigger,
-	isRetiredPipelineScheduleId,
 	isScheduleId,
 	scheduleId,
 	scheduleRunKey,
@@ -48,10 +47,6 @@ export function syncScheduledTaskDefinitions(
 	}
 
 	for (const task of app.listScheduledTasks()) {
-		if (isRetiredPipelineScheduleId(task.id)) {
-			app.setScheduledTaskEnabled(task.id, false)
-			continue
-		}
 		if (!isScheduleId(task.id) || activeTaskIds.has(task.id)) continue
 		app.setScheduledTaskEnabled(task.id, false)
 	}

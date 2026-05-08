@@ -12,6 +12,7 @@ export type ExecutionEvent =
 	| ({ type: "node:error";    id: string; label: string; error: string } & ExecutionEventScope)
 	| ({ type: "magi:output";   id: string; label: string; output: string } & ExecutionEventScope)
 	| { type: "done" }
+	| { type: "cancelled" }
 
 export interface PromptStepConfig {
 	prompt: string

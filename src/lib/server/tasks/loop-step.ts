@@ -1,0 +1,86 @@
+import { runParallelLoop } from "./loop-runner"
+import { formatLoopSummary, parseItems } from "./step-output"
+import type { StepControl } from "./step-control"
+import type { ExecutionEvent, ExecutionStep } from "./execution-types"
+
+type LoopStep = Extract<ExecutionStep, { type: "loop" }>
+
+export interface LoopStepResult {
+	summary: string
+	childErrored: boolean
+}
+
+export type LoopBodyRunner = (
+	body: ExecutionStep[],
+	outputs: Map<string, string>,
+	itemStack: string[],
+	loopPath: string,
+) => AsyncGenerator<ExecutionEvent, string>
+
+export async function* runLoopStep(
+	loopStep: LoopStep,
+	outputs: Map<string, string>,
+	itemStack: string[],
+	loopPath: string,
+	stepSignal: AbortSignal | undefined,
+	stepControl: StepControl,
+	runBody: LoopBodyRunner,
+): AsyncGenerator<ExecutionEvent, LoopStepResult> {
+	const sourceOutput = outputs.get(loopStep.config.stepId) ?? ""
+	const parsedItems = parseItems(sourceOutput, loopStep.config.parseAs)
+	const items = parsedItems.items
+	const concurrency = Math.max(1, loopStep.config.concurrency ?? 1)
+	let iterationOutputs: string[]
+	let childErrored = false
+
+	if (concurrency === 1) {
+		iterationOutputs = []
+		for (let idx = 0; idx < items.length; idx++) {
+			if (stepSignal?.aborted) break
+			const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
+			const iterOutputs = new Map(outputs)
+			const innerStack = [items[idx], ...itemStack]
+			const gen = runBody(loopStep.body, iterOutputs, innerStack, iterPath)
+			let r = await stepControl.wait(gen.next())
+			while (!r.done) {
+				if (isStepError(r.value)) childErrored = true
+				yield r.value
+				r = await stepControl.wait(gen.next())
+			}
+			iterationOutputs.push(r.value)
+			if (childErrored) break
+		}
+	} else {
+		const snapshotOutputs = new Map(outputs)
+		const parallelGen = runParallelLoop(
+			items,
+			concurrency,
+			(loopItem, idx) => {
+				const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
+				const innerStack = [loopItem, ...itemStack]
+				return runBody(loopStep.body, new Map(snapshotOutputs), innerStack, iterPath)
+			},
+			stepSignal,
+			(idx) => {
+				const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
+				return { id: loopStep.id, label: `${loopStep.label} [${idx}]`, loopPath: iterPath }
+			},
+		)
+		let r = await stepControl.wait(parallelGen.next())
+		while (!r.done) {
+			if (isStepError(r.value)) childErrored = true
+			yield r.value
+			r = await stepControl.wait(parallelGen.next())
+		}
+		iterationOutputs = r.value
+	}
+
+	return {
+		summary: formatLoopSummary(items.length, iterationOutputs),
+		childErrored,
+	}
+}
+
+function isStepError(event: ExecutionEvent): boolean {
+	return event.type === "node:error"
+}

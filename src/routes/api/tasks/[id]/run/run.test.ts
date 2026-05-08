@@ -124,6 +124,22 @@ describe('/api/tasks/[id]/run', () => {
 		}
 	})
 
+	it('rejects object-valued manual run inputs instead of stringifying them', async () => {
+		const { route, createTaskRun, enqueueManualTaskRun } = await loadRoute()
+
+		await expect(route.POST({
+			params: { id: 'daily-research' },
+			request: new Request('http://test/api/tasks/daily-research/run', {
+				method: 'POST',
+				body: JSON.stringify({ inputs: { payload: { nested: true } } }),
+				headers: { 'content-type': 'application/json' },
+			}),
+		} as Parameters<typeof route.POST>[0])).rejects.toMatchObject({ status: 400 })
+
+		expect(createTaskRun).not.toHaveBeenCalled()
+		expect(enqueueManualTaskRun).not.toHaveBeenCalled()
+	})
+
 	it('rejects a manual run when the same task already has queued work', async () => {
 		const { route, getActiveWorkItemForTask } = await loadRoute()
 		getActiveWorkItemForTask.mockReturnValue({

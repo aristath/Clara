@@ -81,6 +81,8 @@ export function emitTaskExecutionActivity(
 			label: event.label,
 			output: event.output,
 		})
+	} else if (event.type === "cancelled") {
+		emitTaskActivity(runId, task, "task.cancelled", source)
 	} else if (event.type === "error") {
 		emitTaskActivity(runId, task, "task.error", { ...source, error: event.error })
 	}

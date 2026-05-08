@@ -1,6 +1,6 @@
 import type { ExecutionEvent } from "$lib/types/task-execution"
 
-export type TaskRunStatus = "idle" | "running" | "done" | "error"
+export type TaskRunStatus = "idle" | "running" | "done" | "error" | "cancelled"
 
 export type TaskLiveStreamEvent =
 	| ExecutionEvent
@@ -96,6 +96,11 @@ export function applyTaskRunEvent(
 		case "done":
 			next.status = next.error ? "error" : "done"
 			append("-- done --")
+			break
+		case "cancelled":
+			next.status = "cancelled"
+			next.error = ""
+			append("-- cancelled --")
 			break
 		case "error":
 			next.status = "error"

@@ -1,5 +1,6 @@
 import { join } from "node:path"
 import { ASSISTANT_DIR } from "../core/paths"
+import { appRoot } from "../core/app-root"
 import {
 	deleteTaskMarkdownFile,
 	taskMarkdownPath,
@@ -19,7 +20,7 @@ import type {
 	TaskDefinition,
 } from "$lib/types/task"
 
-const CORE_TASK_DIR = join(process.cwd(), "data", "tasks")
+const CORE_TASK_DIR = join(appRoot(), "data", "tasks")
 const USER_TASK_DIR = join(ASSISTANT_DIR, "tasks")
 
 export interface DefinitionStoreOptions {

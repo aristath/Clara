@@ -6,6 +6,7 @@ import { enqueueManualTaskRun } from "../scheduling/queue"
 import { ensureSchedulerStarted, wakeScheduler } from "../scheduling/scheduler"
 import { getTask, lintTask } from "./definitions"
 import { taskContentHash } from "./hash"
+import { normalizeTaskInputs } from "./input-values"
 import {
 	abortLiveRunStream,
 	emitToLiveRunStream,
@@ -43,21 +44,18 @@ export interface ManualTaskRunStart {
 	taskRunId: string
 }
 
-function taskRunKey(id: string): string {
-	return `task:${id}`
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function parseInputs(value: unknown): Record<string, string> | undefined {
-	if (!isRecord(value)) return undefined
-	return Object.fromEntries(Object.entries(value).map(([key, raw]) => [key, String(raw)]))
+function activeStreamIdForTask(taskId: string): string | null {
+	const activeWork = getAppHandle().getActiveWorkItemForTask(taskId)
+	if (activeWork) return activeWork.id
+	const activeRun = getActiveTaskRun(taskId)
+	return activeRun?.runId ?? null
 }
 
 export async function startManualTaskRun(request: ManualTaskRunRequest): Promise<ManualTaskRunStart> {
-	await ensureSchedulerStarted()
 	const taskId = request.taskId
 	const runAsUserId = request.runAsUserId ?? DEFAULT_USER_ID
 	const [task, settings] = await Promise.all([
@@ -73,11 +71,13 @@ export async function startManualTaskRun(request: ManualTaskRunRequest): Promise
 
 	const body = isRecord(request.body) ? request.body : {}
 	const runMode = normalizeRunMode(body.mode)
-	const inputs = parseInputs(body.inputs)
+	let inputs: Record<string, string> | undefined
+	try {
+		inputs = normalizeTaskInputs(body.inputs)
+	} catch (err) {
+		throw new ManualTaskRunError(400, err instanceof Error ? err.message : "inputs must be an object")
+	}
 	const app = getAppHandle()
-	const runKey = taskRunKey(taskId)
-	const existing = getLiveRunStream(runKey)
-	if (existing?.status === "running") throw new ManualTaskRunError(409, "Already running")
 	const activeRun = getActiveTaskRun(taskId)
 	if (activeRun) throw new ManualTaskRunError(409, taskAlreadyRunningMessage(activeRun))
 	const activeWork = app.getActiveWorkItemForTask(taskId)
@@ -85,6 +85,7 @@ export async function startManualTaskRun(request: ManualTaskRunRequest): Promise
 		throw new ManualTaskRunError(409, `Task "${taskId}" already has active work item "${activeWork.id}" (${activeWork.status})`)
 	}
 
+	await ensureSchedulerStarted()
 	const taskRunId = crypto.randomUUID()
 	try {
 		const now = Date.now()
@@ -110,19 +111,19 @@ export async function startManualTaskRun(request: ManualTaskRunRequest): Promise
 				runMode,
 			}, now, app)
 		})()
-		startLiveRunStream(runKey)
-		emitToLiveRunStream(runKey, { type: "node:waiting", id: "queued", label: task.name, reason: "work_queue" })
+		startLiveRunStream(taskRunId)
+		emitToLiveRunStream(taskRunId, { type: "node:waiting", id: "queued", label: task.name, reason: "work_queue" })
 		wakeScheduler()
 		return { taskRunId }
 	} catch (err) {
-		finishLiveRunStream(runKey, "error")
+		finishLiveRunStream(taskRunId, "error")
 		throw err
 	}
 }
 
 export function cancelManualTaskRun(taskId: string): boolean {
-	const runKey = taskRunKey(taskId)
-	const entry = getLiveRunStream(runKey)
+	const streamId = activeStreamIdForTask(taskId)
+	const entry = streamId ? getLiveRunStream(streamId) : undefined
 	const abortedActive = abortActiveTaskRun(taskId)
 	const abortedLive = Boolean(entry && entry.status === "running")
 	const app = getAppHandle()
@@ -139,15 +140,24 @@ export function cancelManualTaskRun(taskId: string): boolean {
 	}
 	if (!abortedActive && !abortedLive && !cancelledQueued) return false
 	if (abortedLive) {
-		abortLiveRunStream(runKey)
-		emitToLiveRunStream(runKey, { type: "done" })
-		finishLiveRunStream(runKey, "cancelled")
+		abortLiveRunStream(streamId!)
+		emitToLiveRunStream(streamId!, { type: "cancelled" })
+		finishLiveRunStream(streamId!, "cancelled")
 	}
 	return true
 }
 
 export function streamManualTaskRun(taskId: string, headers: Record<string, string> = {}): Response {
-	const entry = getLiveRunStream(taskRunKey(taskId))
+	const streamId = activeStreamIdForTask(taskId)
+	return streamId ? streamLiveTaskRun(streamId, headers) : new Response(null, { status: 204 })
+}
+
+export function streamManualTaskRunById(taskRunId: string, headers: Record<string, string> = {}): Response {
+	return streamLiveTaskRun(taskRunId, headers)
+}
+
+function streamLiveTaskRun(streamId: string, headers: Record<string, string> = {}): Response {
+	const entry = streamId ? getLiveRunStream(streamId) : undefined
 	if (!entry) return new Response(null, { status: 204 })
 
 	const encoder = new TextEncoder()
@@ -164,7 +174,7 @@ export function streamManualTaskRun(taskId: string, headers: Record<string, stri
 				try { controller.enqueue(encoder.encode(line)) } catch {}
 				try {
 					const ev = JSON.parse(line.slice(6))
-					if (ev.type === "done" || ev.type === "error") isDone = true
+					if (ev.type === "done" || ev.type === "error" || ev.type === "cancelled") isDone = true
 				} catch {}
 			}
 			for (const [stepId, text] of entry.tokenBuffers) {
@@ -179,7 +189,7 @@ export function streamManualTaskRun(taskId: string, headers: Record<string, stri
 				try {
 					controller.enqueue(encoder.encode(line))
 					const ev = JSON.parse(line.slice(6))
-					if (ev.type === "done" || ev.type === "error") {
+					if (ev.type === "done" || ev.type === "error" || ev.type === "cancelled") {
 						if (listener) entry.listeners.delete(listener)
 						try { controller.close() } catch {}
 					}

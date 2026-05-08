@@ -185,7 +185,7 @@ Unknown step metadata keys are rejected. Put prose such as `Goal:` or `Output:` 
 
 ## Template References
 
-Task steps can reference prior outputs with `{{stepId.output}}`. Initial task inputs are also exposed as outputs, so an enqueued run with `{"symbol":"EXAMPLE.US"}` can reference `{{symbol.output}}`.
+Task steps can reference prior outputs with `{{stepId.output}}`. Initial task inputs are also exposed as outputs, so an enqueued run with `{"symbol":"EXAMPLE.US"}` can reference `{{symbol.output}}`. Missing template references fail the step. If a missing value is intentional, make it explicit with `?`, for example `{{previous-draft.output?}}`.
 
 ## Scratchpad Convention
 

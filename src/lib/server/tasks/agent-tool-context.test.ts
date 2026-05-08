@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest"
+import type OpenAI from "openai"
+import { getBuiltinToolDefinitions } from "../tools/registry"
+import { createAgentToolContext } from "./agent-tool-context"
+
+describe("createAgentToolContext", () => {
+	it("exposes skills to task LLM tool context", () => {
+		const context = createAgentToolContext({
+			client: {} as OpenAI,
+			model: "test-model",
+			mcpHandles: [],
+			workspace: "/tmp",
+			runMode: "balanced",
+			signal: () => undefined,
+			skills: [{
+				id: "create-skill",
+				name: "create-skill",
+				description: "Create or update a skill.",
+				content: "Use the skill folder.",
+			}],
+		})
+
+		const names = getBuiltinToolDefinitions(context)
+			.filter((tool) => tool.type === "function")
+			.map((tool) => tool.function.name)
+		expect(names).toContain("use_skill")
+		expect(context.skills?.map((skill) => skill.name)).toEqual(["create-skill"])
+	})
+})

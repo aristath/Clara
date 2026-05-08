@@ -7,13 +7,18 @@ describe('substitute — step output references', () => {
 		expect(substitute('Got: {{fetch.output}}', out)).toBe('Got: hello world');
 	});
 
-	it('leaves {{id.output}} untouched when missing', () => {
-		expect(substitute('{{missing.output}}', new Map())).toBe('{{missing.output}}');
+	it('throws when {{id.output}} is missing', () => {
+		expect(() => substitute('{{missing.output}}', new Map())).toThrow(/did not resolve/);
 	});
 
 	it('expands hyphenated step ids', () => {
 		const out = new Map([['my-step', 'X']]);
 		expect(substitute('{{my-step.output}}', out)).toBe('X');
+	});
+
+	it('expands dotted step ids', () => {
+		const out = new Map([['fetch.one', 'X']]);
+		expect(substitute('{{fetch.one.output}}', out)).toBe('X');
 	});
 
 	it('expands {{id.json}} as a JSON string literal', () => {
@@ -26,13 +31,31 @@ describe('substitute — step output references', () => {
 		expect(substitute('{{save-thesis.memory}} / {{save-thesis.count}}', out)).toBe('2026-05-05 | EXAMPLE.US | thesis | durable / 2');
 	});
 
+	it('expands JSON fields from dotted step ids', () => {
+		const out = new Map([['fetch.one', '{"title":"Example Company","count":2}']]);
+		expect(substitute('{{fetch.one.title}} / {{fetch.one.count.json}}', out)).toBe('Example Company / 2');
+	});
+
 	it('expands JSON fields from step output as JSON literals', () => {
 		const out = new Map([['save-thesis', '{"memory":"Example Company \\"moat\\"","tags":["a","b"]}']]);
 		expect(substitute('m = {{save-thesis.memory.json}}; t = {{save-thesis.tags.json}}', out)).toBe('m = "Example Company \\"moat\\""; t = ["a","b"]');
 	});
 
-	it('leaves {{id.json}} untouched when missing', () => {
-		expect(substitute('{{missing.json}}', new Map())).toBe('{{missing.json}}');
+	it('throws when {{id.json}} is missing', () => {
+		expect(() => substitute('{{missing.json}}', new Map())).toThrow(/did not resolve/);
+	});
+
+	it('supports explicit optional step refs', () => {
+		expect(substitute('a={{missing.output?}} b={{missing.json?}}', new Map())).toBe('a= b=""');
+	});
+
+	it('preserves literal template braces inside substituted output values', () => {
+		const out = new Map([['draft', 'Keep {{literal}} in this generated Markdown.']]);
+		expect(substitute('const content = {{draft.json}};', out)).toBe('const content = "Keep {{literal}} in this generated Markdown.";');
+	});
+
+	it('throws for unsupported tokens in the original template', () => {
+		expect(() => substitute('{{not-a-supported-token}}', new Map())).toThrow(/Unsupported or unresolved template token/);
 	});
 });
 
@@ -41,8 +64,8 @@ describe('substitute — innermost item', () => {
 		expect(substitute('{{item}}', new Map(), ['raw-string'])).toBe('raw-string');
 	});
 
-	it('leaves {{item}} untouched when stack is empty', () => {
-		expect(substitute('{{item}}', new Map(), [])).toBe('{{item}}');
+	it('throws when {{item}} is used outside a loop', () => {
+		expect(() => substitute('{{item}}', new Map(), [])).toThrow(/did not resolve/);
 	});
 
 	it('replaces {{item.field}} with parsed JSON value', () => {
@@ -67,14 +90,16 @@ describe('substitute — innermost item', () => {
 		expect(substitute('item = {{item.json}}', new Map(), ['{"symbol":"AAPL"}'])).toBe('item = "{\\"symbol\\":\\"AAPL\\"}"');
 	});
 
-	it('leaves {{item.field}} untouched when not JSON', () => {
-		expect(substitute('{{item.symbol}}', new Map(), ['plain'])).toBe('{{item.symbol}}');
+	it('throws when {{item.field}} is used on a non-JSON item', () => {
+		expect(() => substitute('{{item.symbol}}', new Map(), ['plain'])).toThrow(/did not resolve/);
 	});
 
-	it('leaves {{item.missing}} untouched when field absent', () => {
-		expect(
-			substitute('{{item.missing}}', new Map(), ['{"symbol":"AAPL"}']),
-		).toBe('{{item.missing}}');
+	it('throws when {{item.field}} references a missing field', () => {
+		expect(() => substitute('{{item.missing}}', new Map(), ['{"symbol":"AAPL"}'])).toThrow(/did not resolve/);
+	});
+
+	it('supports explicit optional item refs', () => {
+		expect(substitute('x={{item.missing?}} y={{item.missing.json?}}', new Map(), ['{"symbol":"AAPL"}'])).toBe('x= y=""');
 	});
 });
 
@@ -106,21 +131,16 @@ describe('substitute — outer items', () => {
 		expect(substitute('{{outer.item}}', new Map(), stack)).toBe(security);
 	});
 
-	it('leaves {{outer.item.field}} untouched when stack too shallow', () => {
-		expect(
-			substitute('{{outer.item.symbol}}', new Map(), [article]),
-		).toBe('{{outer.item.symbol}}');
+	it('throws when {{outer.item.field}} references a missing parent loop', () => {
+		expect(() => substitute('{{outer.item.symbol}}', new Map(), [article])).toThrow(/did not resolve/);
 	});
 });
 
 describe('substitute — coexistence with output references', () => {
-	it('does not mistakenly expand {{item.output}} as a step ref', () => {
-		// {{item.output}} is not a documented token; it should remain as-is
+	it('throws for unsupported item output tokens', () => {
 		const out = new Map([['item', 'should-not-be-used']]);
 		const tpl = '{{item.output}}';
-		// `id === "item"` is short-circuited; the {{item.field}} pass sees
-		// `field === "output"`. Neither matches, so the literal stays.
-		expect(substitute(tpl, out, [])).toBe('{{item.output}}');
+		expect(() => substitute(tpl, out, [])).toThrow(/did not resolve/);
 	});
 
 	it('handles outputs and items in the same template', () => {
