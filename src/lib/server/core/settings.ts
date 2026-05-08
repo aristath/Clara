@@ -4,6 +4,7 @@ import { dirname } from "node:path"
 import { deepMerge } from "./overlay.ts"
 import { userDataDir, userSettingsPath } from "./users.ts"
 import { getAppHandle } from "./app-db/index.ts"
+import { normalizeWorkspacePreference } from "./workspace-preference.ts"
 import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 
 const DEVICE_SETTINGS_KEY = "device_settings"
@@ -41,11 +42,11 @@ export async function loadUserPreferences(): Promise<UserPreferences> {
 	return userPreferencesFrom(userSettings)
 }
 
-export async function saveDeviceSettings(settings: Partial<DeviceSettings>): Promise<void> {
+export async function saveDeviceSettings(settings: DeviceSettings): Promise<void> {
 	getAppHandle().setAppSetting(DEVICE_SETTINGS_KEY, deviceSettingsFrom(settings))
 }
 
-export async function saveUserPreferences(preferences: Partial<UserPreferences>): Promise<void> {
+export async function saveUserPreferences(preferences: UserPreferences): Promise<void> {
 	const path = userSettingsPath()
 	mkdirSync(dirname(path), { recursive: true })
 	await writeFile(path, JSON.stringify(userPreferencesFrom(preferences), null, 2))
@@ -54,13 +55,21 @@ export async function saveUserPreferences(preferences: Partial<UserPreferences>)
 async function loadJson(path: string): Promise<Record<string, unknown>> {
 	try {
 		return JSON.parse(await readFile(path, "utf-8"))
-	} catch {
-		return {}
+	} catch (err) {
+		if (isMissingPathError(err)) return {}
+		throw err
 	}
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function isMissingPathError(err: unknown): boolean {
+	return typeof err === "object"
+		&& err !== null
+		&& "code" in err
+		&& (err as { code?: unknown }).code === "ENOENT"
 }
 
 function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>): Partial<DeviceSettings> {
@@ -79,8 +88,8 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 
 function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefined {
 	if (!isRecord(value)) return undefined
-	const mem0 = isRecord(value.mem0) ? value.mem0 as NonNullable<DeviceSettings["memoryStore"]>["mem0"] : undefined
-	return mem0 ? { mem0 } : undefined
+	const pgvector = isRecord(value.pgvector) ? value.pgvector as NonNullable<DeviceSettings["memoryStore"]>["pgvector"] : undefined
+	return pgvector ? { pgvector } : undefined
 }
 
 function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefined {
@@ -91,9 +100,12 @@ function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefi
 
 function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>): Partial<UserPreferences> {
 	const raw = input as Record<string, unknown>
+	const workspace = typeof raw.workspace === "string"
+		? normalizeWorkspacePreference(raw.workspace, userDataDir())
+		: userDataDir()
 	return {
 		...(typeof raw.contextSize === "number" ? { contextSize: raw.contextSize } : {}),
-		...(typeof raw.workspace === "string" ? { workspace: raw.workspace } : {}),
+		workspace,
 		...(isRecord(raw.memoryContext) ? { memoryContext: raw.memoryContext as UserPreferences["memoryContext"] } : {}),
 	}
 }

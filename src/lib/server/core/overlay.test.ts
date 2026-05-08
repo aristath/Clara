@@ -57,11 +57,6 @@ describe('getCachedMergeFileLists', () => {
 	it('rejection evicts the entry so the next caller retries', async () => {
 		const missing = join(coreDir, 'definitely-not-here');
 		await rm(coreDir, { recursive: true, force: true });
-		// Both dirs missing — collectFiles silently returns []. Force a real failure
-		// by exercising mergeFileLists with an unreadable path. Skip if env can't.
-		// As an alternative, assert the public API doesn't *cache* a rejected promise.
-		// To do that, mock mergeFileLists indirectly via concurrent reads of a slow operation.
-		// Simpler: invalidate cache, write file to create dir, ensure subsequent calls succeed.
 		await mkdir(missing, { recursive: true });
 		const list = await getCachedMergeFileLists(missing, overlayDir, '.json');
 		expect(Array.isArray(list)).toBe(true);
@@ -91,5 +86,14 @@ describe('mergeFileLists', () => {
 		await writeFile(join(coreDir, 'a.json'), '{}');
 		const list = await mergeFileLists(coreDir, overlayDir, '.json');
 		expect(list.map((f) => f.relPath)).toEqual(['a.json', 'b.json']);
+	});
+
+	it('ignores missing directories but surfaces invalid paths', async () => {
+		const missing = join(coreDir, 'missing');
+		const notDirectory = join(coreDir, 'not-a-directory');
+		await writeFile(notDirectory, '{}');
+
+		await expect(mergeFileLists(missing, overlayDir, '.json')).resolves.toEqual([]);
+		await expect(mergeFileLists(notDirectory, overlayDir, '.json')).rejects.toMatchObject({ code: 'ENOTDIR' });
 	});
 });

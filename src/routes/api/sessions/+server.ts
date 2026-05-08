@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types'
 import { stmts } from '$lib/server/core/user-db'
 import { displayText, parseStoredContent } from '$lib/types/chat'
 import { errorMessage } from '$lib/errors'
+import { readJsonObjectBody } from '$lib/server/http'
 
 export const GET: RequestHandler = ({ url }) => {
   try {
@@ -29,7 +30,7 @@ export const GET: RequestHandler = ({ url }) => {
 
 export const POST: RequestHandler = async ({ request }) => {
   try {
-    const body = await request.json()
+    const body = await readJsonObjectBody(request)
     const name = body?.name
     const id = crypto.randomUUID()
     const now = Date.now()

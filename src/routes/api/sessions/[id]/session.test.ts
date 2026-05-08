@@ -51,6 +51,10 @@ describe('session route', () => {
 		await expect(PUT(makeEvent({ agent_id: 123 }))).rejects.toMatchObject({ status: 400 });
 	});
 
+	it('rejects non-string name values with a 400', async () => {
+		await expect(PUT(makeEvent({ name: { bad: true } }))).rejects.toMatchObject({ status: 400 });
+	});
+
 	it('archives and unarchives a session', async () => {
 		await PUT(makeEvent({ archived: true }));
 		expect((stmts.getSession.get(SESSION_ID) as { archived_at: number | null }).archived_at).toBeGreaterThan(1000);

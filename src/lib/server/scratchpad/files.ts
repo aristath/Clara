@@ -1,3 +1,4 @@
+import type { Dirent } from "node:fs"
 import { appendFile, mkdir, open, readdir, stat } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
 import { errorCode } from "$lib/errors"
@@ -56,7 +57,13 @@ export async function listScratchpad(path = "", opts: { root?: string; recursive
 	const results: Array<{ type: "file" | "dir"; path: string; bytes?: number; updated_at?: string }> = []
 
 	async function visit(dir: string) {
-		const entries = await readdir(dir, { withFileTypes: true })
+		let entries: Dirent[]
+		try {
+			entries = await readdir(dir, { withFileTypes: true })
+		} catch (err: unknown) {
+			if (errorCode(err) === "ENOENT") return
+			throw err
+		}
 		for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
 			if (results.length >= limit) return
 			const fullPath = join(dir, entry.name)

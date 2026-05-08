@@ -8,6 +8,7 @@ import { listTasks } from "$lib/server/tasks/definitions"
 import { getOrCreatePool } from "$lib/server/integrations/mcp-pool"
 import { modelCapabilitiesFor, recommendedModels } from "$lib/model-capabilities"
 import { getSessionsHandle } from "$lib/server/core/user-db"
+import { appRoot } from "$lib/server/core/app-root"
 
 const execFileAsync = promisify(execFile)
 
@@ -53,7 +54,7 @@ export async function GET() {
 }
 
 async function readDisk(): Promise<{ ok: true; filesystem: string; used: string; available: string; capacity: string; mount: string }> {
-	const { stdout } = await execFileAsync("df", ["-h", process.cwd()])
+	const { stdout } = await execFileAsync("df", ["-h", appRoot()])
 	const [, line] = stdout.trim().split("\n")
 	const [filesystem, , used, available, capacity, mount] = line.trim().split(/\s+/)
 	return { ok: true, filesystem, used, available, capacity, mount }

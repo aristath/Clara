@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import type { SessionStmts } from '$lib/server/core/user-db';
+import { errorStatus } from '$lib/errors';
 
 vi.mock('$lib/server/core/user-db', async () => {
 	const real = await vi.importActual<typeof import('$lib/server/core/user-db')>('$lib/server/core/user-db');
@@ -59,3 +60,22 @@ describe('messages route — bumps session.updated_at', () => {
 	});
 });
 
+describe('messages route — validates replacement payloads', () => {
+	it('rejects invalid roles during PUT replacement', async () => {
+		try {
+			await PUT(makeEvent({ messages: [{ role: 'system', content: 'nope' }] }));
+			throw new Error('expected PUT to reject');
+		} catch (err) {
+			expect(errorStatus(err)).toBe(400);
+		}
+	});
+
+	it('rejects missing content during PUT replacement', async () => {
+		try {
+			await PUT(makeEvent({ messages: [{ role: 'user' }] }));
+			throw new Error('expected PUT to reject');
+		} catch (err) {
+			expect(errorStatus(err)).toBe(400);
+		}
+	});
+});

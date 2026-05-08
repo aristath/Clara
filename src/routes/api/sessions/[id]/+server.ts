@@ -2,6 +2,7 @@ import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
 import { stmts } from '$lib/server/core/user-db'
 import { errorMessage, errorStatus } from '$lib/errors'
+import { readJsonObjectBody } from '$lib/server/http'
 
 export const GET: RequestHandler = async ({ params }) => {
   try {
@@ -17,15 +18,17 @@ export const GET: RequestHandler = async ({ params }) => {
 
 export const PUT: RequestHandler = async ({ params, request }) => {
   try {
-    const body = await request.json()
+    const body = await readJsonObjectBody(request)
     const now = Date.now()
 
     const existing = stmts.getSession.get(params.id)
     if (!existing) error(404, 'Session not found')
 
     if (body?.name !== undefined) {
-      const name = typeof body.name === 'string' ? body.name : String(body.name)
-      stmts.updateSessionName.run(name, now, params.id)
+      if (typeof body.name !== 'string') {
+        error(400, 'name must be a string')
+      }
+      stmts.updateSessionName.run(body.name, now, params.id)
     }
     if (body?.agent_id !== undefined) {
       if (body.agent_id !== null && typeof body.agent_id !== 'string') {

@@ -5,13 +5,23 @@ import { join } from "node:path"
 import type { UserProfile } from "$lib/types/user"
 import { SHARED_DIR, USERS_DIR } from "./paths.ts"
 
-export const DEFAULT_USER_ID = sanitizeUserId(process.env.ASSISTANT_DEFAULT_USER || "ari")
+export const DEFAULT_USER_ID = sanitizeUserId(process.env.ASSISTANT_USER_ID || process.env.ASSISTANT_DEFAULT_USER || "ari")
 
 const storage = new AsyncLocalStorage<string>()
 
 export function sanitizeUserId(value: string): string {
-	const cleaned = value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "")
+	const cleaned = cleanUserId(value)
 	return cleaned || "user"
+}
+
+export function requireUserId(value: string, field = "user id"): string {
+	const cleaned = cleanUserId(value)
+	if (!cleaned) throw new Error(`${field} is required`)
+	return cleaned
+}
+
+function cleanUserId(value: string): string {
+	return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "")
 }
 
 export function currentUserId(): string {
@@ -58,17 +68,33 @@ export function labelFromUserId(userId: string): string {
 async function loadConfiguredProfiles(): Promise<UserProfile[]> {
 	try {
 		const raw = JSON.parse(await readFile(join(SHARED_DIR, "users.json"), "utf-8")) as Record<string, unknown>
-		const users = Array.isArray(raw.users) ? raw.users : []
-		return users
-			.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object")
-			.map((entry) => {
-				const id = sanitizeUserId(String(entry.id ?? ""))
-				const label = typeof entry.label === "string" && entry.label.trim() ? entry.label.trim() : labelFromUserId(id)
-				return { id, label }
-			})
-	} catch {
-		return []
+		if (raw.users === undefined) return []
+		if (!Array.isArray(raw.users)) throw new Error("users.json users must be an array")
+		return raw.users.map((entry, index) => {
+			if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+				throw new Error(`users.json users[${index}] must be an object`)
+			}
+			const rawEntry = entry as Record<string, unknown>
+			if (typeof rawEntry.id !== "string") throw new Error(`users.json users[${index}].id must be a string`)
+			const id = requireUserId(rawEntry.id, `users.json users[${index}].id`)
+			const rawLabel = rawEntry.label
+			if (rawLabel !== undefined && typeof rawLabel !== "string") {
+				throw new Error(`users.json users[${index}].label must be a string`)
+			}
+			const label = rawLabel?.trim() ? rawLabel.trim() : labelFromUserId(id)
+			return { id, label }
+		})
+	} catch (err) {
+		if (isMissingPathError(err)) return []
+		throw err
 	}
+}
+
+function isMissingPathError(err: unknown): boolean {
+	return typeof err === "object"
+		&& err !== null
+		&& "code" in err
+		&& (err as { code?: unknown }).code === "ENOENT"
 }
 
 async function discoverProfiles(): Promise<UserProfile[]> {
@@ -80,7 +106,8 @@ async function discoverProfiles(): Promise<UserProfile[]> {
 				const id = sanitizeUserId(entry.name)
 				return { id, label: labelFromUserId(id) }
 			})
-	} catch {
-		return []
+	} catch (err) {
+		if (isMissingPathError(err)) return []
+		throw err
 	}
 }

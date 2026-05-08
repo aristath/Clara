@@ -4,12 +4,10 @@ import { ASSISTANT_DIR } from "./paths.ts"
 import { userDataDir } from "./users.ts"
 
 /**
- * The user's data root. By default `~/.assistant` — which is also where
- * shared app files and profile overlays live. Definitions refer to paths under
- * it via the `@/` prefix, expanded by the helpers in this module before tool
- * execution.
+ * Shared device data root. This is where app-level state such as app.sqlite,
+ * shared integrations, user task definitions, and overlays live.
  */
-export const WORKSPACE_DIR = ASSISTANT_DIR
+export const ASSISTANT_DATA_DIR = ASSISTANT_DIR
 
 const HOME_DIR = homedir()
 
@@ -22,7 +20,7 @@ export function defaultWorkspace(): string {
  * Substitution is global per string — `find @/raw -name '*.md'` works
  * inside a shell command, not just at the start of a path arg.
  */
-export function expandPath(s: string, workspace: string = WORKSPACE_DIR): string {
+export function expandPath(s: string, workspace: string = defaultWorkspace()): string {
 	return s
 		.replace(/@\//g, `${workspace}/`)
 		.replace(/~\//g, `${HOME_DIR}/`)
@@ -35,7 +33,7 @@ export function expandPath(s: string, workspace: string = WORKSPACE_DIR): string
  * `command`, MCP-server-specific params — picks up the substitution
  * without per-tool schema knowledge.
  */
-export function expandPaths<T>(value: T, workspace: string = WORKSPACE_DIR): T {
+export function expandPaths<T>(value: T, workspace: string = defaultWorkspace()): T {
 	if (typeof value === "string") {
 		return expandPath(value, workspace) as T
 	}

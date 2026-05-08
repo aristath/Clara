@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import type { Database as DatabaseType } from 'better-sqlite3'
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
-import { currentUserId, ensureUserDir } from './users'
+import { currentUserId, ensureUserDir, sanitizeUserId } from './users.ts'
 
 interface SessionsHandle {
 	db: DatabaseType
@@ -79,9 +79,8 @@ function buildHandle(db: DatabaseType) {
 	  )
 	`)
 	db.exec(`
-	  CREATE TABLE IF NOT EXISTS run_records (
+	  CREATE TABLE IF NOT EXISTS chat_run_records (
 	    id         TEXT PRIMARY KEY,
-	    kind       TEXT NOT NULL CHECK(kind IN ('chat', 'task')),
 	    title      TEXT NOT NULL,
 	    ref_id     TEXT,
 	    status     TEXT NOT NULL CHECK(status IN ('running', 'done', 'error', 'cancelled', 'interrupted')),
@@ -91,17 +90,17 @@ function buildHandle(db: DatabaseType) {
 	    updated_at INTEGER NOT NULL
 	  )
 	`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_run_records_updated ON run_records(updated_at DESC)`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_run_records_updated ON chat_run_records(updated_at DESC)`)
 	db.exec(`
-	  CREATE TABLE IF NOT EXISTS run_events (
+	  CREATE TABLE IF NOT EXISTS chat_run_events (
 	    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-	    run_id     TEXT NOT NULL REFERENCES run_records(id) ON DELETE CASCADE,
+	    run_id     TEXT NOT NULL REFERENCES chat_run_records(id) ON DELETE CASCADE,
 	    event_type TEXT NOT NULL,
 	    payload    TEXT NOT NULL,
 	    created_at INTEGER NOT NULL
 	  )
 	`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_run_events_run_created ON run_events(run_id, created_at, id)`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_run_events_run_created ON chat_run_events(run_id, created_at, id)`)
 	db.pragma('foreign_keys = ON')
 
 	return {
@@ -156,13 +155,28 @@ function buildHandle(db: DatabaseType) {
 		`),
 		listRecentMessagesForEmbedding: db.prepare(`
 		  SELECT m.id, m.session_id, m.role, m.content, m.created_at,
+			         s.name AS session_name,
+			         e.content_hash AS embedding_hash,
+			         e.model AS model,
+			         e.dim AS dim
+			  FROM messages m
+		  JOIN sessions s ON s.id = m.session_id
+		  LEFT JOIN message_embeddings e ON e.message_id = m.id
+		  WHERE m.created_at < ?
+		  ORDER BY m.id DESC
+		  LIMIT ?
+		`),
+		listMessagesForEmbeddingPage: db.prepare(`
+		  SELECT m.id, m.session_id, m.role, m.content, m.created_at,
 		         s.name AS session_name,
 		         e.content_hash AS embedding_hash,
-		         e.model AS model
+		         e.model AS model,
+		         e.dim AS dim
 		  FROM messages m
 		  JOIN sessions s ON s.id = m.session_id
 		  LEFT JOIN message_embeddings e ON e.message_id = m.id
 		  WHERE m.created_at < ?
+		    AND m.id < ?
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
@@ -234,33 +248,32 @@ function buildHandle(db: DatabaseType) {
 		  WHERE m.session_id = ?
 		`),
 		insertRunRecord: db.prepare(
-			`INSERT INTO run_records (id, kind, title, ref_id, status, summary, error, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			`INSERT INTO chat_run_records (id, title, ref_id, status, summary, error, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 		),
 		updateRunRecord: db.prepare(
-			`UPDATE run_records SET status = ?, summary = ?, error = ?, updated_at = ? WHERE id = ?`
+			`UPDATE chat_run_records SET status = ?, summary = ?, error = ?, updated_at = ? WHERE id = ?`
 		),
-		touchRunRecord: db.prepare(`UPDATE run_records SET updated_at = ? WHERE id = ?`),
+		touchRunRecord: db.prepare(`UPDATE chat_run_records SET updated_at = ? WHERE id = ?`),
 		appendRunEvent: db.prepare(
-			`INSERT INTO run_events (run_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)`
+			`INSERT INTO chat_run_events (run_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)`
 		),
 		listRunRecords: db.prepare(`
-		  SELECT * FROM run_records
-		  WHERE kind = 'chat'
+		  SELECT * FROM chat_run_records
 		  ORDER BY updated_at DESC
 		  LIMIT ?
 		`),
-		getRunRecord: db.prepare(`SELECT * FROM run_records WHERE id = ? AND kind = 'chat'`),
+		getRunRecord: db.prepare(`SELECT * FROM chat_run_records WHERE id = ?`),
 		listRunEvents: db.prepare(`
-		  SELECT * FROM run_events
+		  SELECT * FROM chat_run_events
 		  WHERE run_id = ?
 		  ORDER BY created_at ASC, id ASC
 		  LIMIT ?
 		`),
 		markRunningRunsInterrupted: db.prepare(`
-		  UPDATE run_records
+		  UPDATE chat_run_records
 		  SET status = 'interrupted', error = COALESCE(error, 'Process restarted before this run finished'), updated_at = ?
-		  WHERE kind = 'chat' AND status = 'running'
+		  WHERE status = 'running'
 		`),
 		listAssets: db.prepare(`
 		  SELECT * FROM assets
@@ -285,12 +298,13 @@ export type SessionStmts = ReturnType<typeof buildHandle>
 const handles = new Map<string, SessionsHandle>()
 
 export function getSessionsHandle(userId = currentUserId()): SessionsHandle {
-	const existing = handles.get(userId)
+	const cleanUserId = sanitizeUserId(userId)
+	const existing = handles.get(cleanUserId)
 	if (existing) return existing
-	const dataDir = ensureUserDir(userId)
+	const dataDir = ensureUserDir(cleanUserId)
 	mkdirSync(dataDir, { recursive: true })
 	const handle = createSessionsDb(join(dataDir, '.sessions.sqlite'))
-	handles.set(userId, handle)
+	handles.set(cleanUserId, handle)
 	return handle
 }
 

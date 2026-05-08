@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const listTaskRunsMock = vi.hoisted(() => vi.fn())
 const listChatRunRecordsMock = vi.hoisted(() => vi.fn())
@@ -10,6 +10,11 @@ vi.mock('$lib/server/core/app-db', () => ({
 vi.mock('$lib/server/observability/chat-run-history', () => ({
 	listChatRunRecords: listChatRunRecordsMock,
 }))
+
+beforeEach(() => {
+	listTaskRunsMock.mockReset()
+	listChatRunRecordsMock.mockReset()
+})
 
 describe('/api/runs', () => {
 	it('lists app-level task runs plus chat runs', async () => {
@@ -46,5 +51,14 @@ describe('/api/runs', () => {
 			{ id: 'task-run', kind: 'task', refId: 'daily-research', status: 'done' },
 			{ id: 'chat-run', kind: 'chat', refId: 'session-1', status: 'done' },
 		])
+	})
+
+	it('rejects invalid limit parameters', async () => {
+		const route = await import('./+server')
+
+		expect(() => route.GET({
+			url: new URL('http://test/api/runs?limit=nope'),
+		} as Parameters<typeof route.GET>[0])).toThrow(expect.objectContaining({ status: 400 }))
+		expect(listTaskRunsMock).not.toHaveBeenCalled()
 	})
 })
