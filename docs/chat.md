@@ -238,7 +238,7 @@ This keeps raw previous chat snippets out of automatic context while still givin
 
 ## Memory Context Injection
 
-Before each chat request, the server builds a compact semantic query from the recent user messages and asks the configured memory store for matching curated memories. Only records with a relevance score above the configured threshold are injected into the system prompt. pgvector is behind the app's `MemoryStore` interface so app code owns retrieval, deduplication, and future backend changes through one contract.
+Before each chat request, the server builds a compact semantic query from the recent user messages and asks the configured memory store for matching curated memories. Only records with a relevance score above the configured threshold are injected into the system prompt. Mem0 is behind the app's `MemoryStore` interface, with Postgres/pgvector configured as Mem0's vector store.
 
 Defaults:
 

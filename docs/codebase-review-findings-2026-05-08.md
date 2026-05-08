@@ -11,7 +11,7 @@ Principle: every confirmed issue is fixed in code and covered by validation wher
 3. Removed hidden URL-summary fallback behavior; missing summaries remain missing.
 4. Moved deterministic side effects out of core prompt steps.
 5. Consolidated chat run history and task run state so task state lives in app SQLite task tables.
-6. Renamed the memory backend from misleading Mem0 wording to the direct Postgres/pgvector adapter actually used by the app.
+6. Replaced the accidental direct Postgres/pgvector memory backend with a Mem0 adapter backed by Postgres/pgvector.
 7. Centralized memory and chat embeddings in `src/lib/server/embeddings.ts`.
 8. Clarified `@/` workspace semantics and made app-owned scripts use `ASSISTANT_APP_ROOT`.
 9. Split shell-step execution, loop execution, and agent tool-context wiring out of the task execution engine.
@@ -38,7 +38,7 @@ Principle: every confirmed issue is fixed in code and covered by validation wher
 - Active source search finds no remaining workflow/pipeline runtime references outside documentation and rejection tests for old task-reference syntax.
 - Active source search finds no `request.json()` usage in API routes outside the shared HTTP helper.
 - Active source search finds no remaining object-to-string request coercions in API routes or built-in tool entry points.
-- Active source search finds no Mem0, `jsonrepair`, or `@vitest/ui` references in active source/config.
+- Active source search finds no `jsonrepair` or `@vitest/ui` references in active source/config.
 - `npm audit --omit=dev` reports zero vulnerabilities.
 - `npm run check:strict` and `npm test` pass after the latest fixes.
 
@@ -50,7 +50,7 @@ Principle: every confirmed issue is fixed in code and covered by validation wher
 - `npm test -- src/lib/server/instructions/agents.test.ts src/lib/server/instructions/skills.test.ts`
 - `npm test -- src/routes/api/skills/skills.test.ts`
 - `npm test -- src/routes/api/memory/memory.test.ts`
-- `npm test -- src/lib/server/memory/pgvector.test.ts`
+- `npm test -- src/lib/server/memory/mem0.test.ts`
 - `npm test -- src/lib/server/core/users.test.ts`
 - `npm test -- src/routes/api/users/users.test.ts`
 - `npm test -- src/routes/api/activity/test/activity-test.test.ts`
