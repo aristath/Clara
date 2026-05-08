@@ -9,7 +9,11 @@ Svelte UI
   -> src/routes/api/*              thin HTTP and SSE handlers
   -> src/lib/server/chat/runner.ts chat API facade
   -> src/lib/server/chat/run-state.ts chat streaming and persistence
-  -> src/lib/server/chat/execution.ts chat LLM loop and tool orchestration
+  -> src/lib/server/chat/execution.ts chat run orchestration
+  -> src/lib/server/chat/context.ts chat model/tool/system-prompt context
+  -> src/lib/server/chat/assistant-turn.ts one streamed assistant turn
+  -> src/lib/server/chat/tool-execution.ts chat tool execution
+  -> src/lib/server/chat/compaction.ts context-size compaction protocol
   -> src/lib/server/instructions/ agents, skills, and instruction Markdown loading
   -> src/lib/server/tasks/executor.ts task definition execution
   -> src/lib/server/core/agent-busy.ts central agent busy/idle state
@@ -22,7 +26,14 @@ API routes should stay small. They validate request shape, choose status codes, 
 
 ## Chat Flow
 
-`src/routes/api/chat/+server.ts` handles GET/POST/DELETE for chat run streams and cancellation. It imports the chat API facade from `src/lib/server/chat/runner.ts`. Run creation, streaming, and persistence throttling live in `src/lib/server/chat/run-state.ts`; the LLM/tool loop, context assembly, activity events, compaction, and agent-busy bookkeeping live in `src/lib/server/chat/execution.ts`. Shared LLM-output compatibility parsers, such as XML tool-call recovery for local models, live in `src/lib/server/llm/`.
+`src/routes/api/chat/+server.ts` handles GET/POST/DELETE for chat run streams and cancellation. It imports the chat API facade from `src/lib/server/chat/runner.ts`. Run creation, streaming, and persistence throttling live in `src/lib/server/chat/run-state.ts`. `src/lib/server/chat/execution.ts` is the run orchestrator: it owns agent-busy bookkeeping, cancellation, loop limits, final persistence, and scheduler wake-up.
+
+The chat runtime internals are split by responsibility:
+
+- `context.ts` builds settings, agent, memory, identity, tool, MCP, and system-prompt context for a run.
+- `assistant-turn.ts` performs one streamed LLM request, emits LLM activity, wraps reasoning tags, and recovers XML-style tool calls from local models.
+- `tool-execution.ts` expands workspace paths, calls built-in or MCP tools, and emits tool activity.
+- `compaction.ts` owns the context-size compaction estimate and stream sentinel protocol.
 
 Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle task work does not wait for the next timer tick.
 
