@@ -15,14 +15,6 @@ function urlCacheModule(module: UrlCacheModule): UrlCacheModule {
 	return module
 }
 
-function expectedDefaultUserId(): string {
-	return String(process.env.ASSISTANT_USER_ID || process.env.ASSISTANT_DEFAULT_USER || "user-1")
-		.trim()
-		.toLowerCase()
-		.replace(/[^a-z0-9_-]+/g, "-")
-		.replace(/^-+|-+$/g, "") || "user"
-}
-
 function runScriptWithInput(input: Record<string, unknown>): Promise<{ code: number | null; stdout: string; stderr: string }> {
 	const scriptPath = fileURLToPath(new URL("../../../../scripts/fetch-article-content.mjs", import.meta.url))
 	return new Promise((resolve, reject) => {
@@ -53,15 +45,12 @@ function runScriptWithInput(input: Record<string, unknown>): Promise<{ code: num
 }
 
 describe("fetch-article-content script", () => {
-	it("defaults artifacts under the active user's scratchpad", () => {
+	it("defaults artifacts under the global URL cache artifact directory", () => {
 		expect(DEFAULT_ARTIFACT_ROOT).toBe(join(
 			homedir(),
 			".assistant",
-			"users",
-			expectedDefaultUserId(),
-			"scratchpad",
-			"tasks",
-			"fetch-article-content",
+			"artifacts",
+			"url-cache",
 		))
 		expect(resolveArtifactRoot({})).toBe(DEFAULT_ARTIFACT_ROOT)
 	})
@@ -224,7 +213,7 @@ describe("fetch-article-content script", () => {
 			content: "# Fetched before summary failure",
 			createdAt: 1000,
 			lastAccessed: 1000,
-			cacheStatus: "refreshed-summary" as const,
+			cacheStatus: "hit" as const,
 		}
 
 		try {

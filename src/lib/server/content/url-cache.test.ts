@@ -34,10 +34,8 @@ function testArticleHtml(): string {
 }
 
 describe("url cache", () => {
-	it("keeps in-flight stale detection longer than the maximum fetch and summary window", () => {
-		expect(URL_CACHE_IN_FLIGHT_STALE_MS).toBeGreaterThanOrEqual(
-			URL_CACHE_SUMMARY_TIMEOUT_MS + 2 * 120_000,
-		)
+	it("uses a fixed in-flight stale window", () => {
+		expect(URL_CACHE_IN_FLIGHT_STALE_MS).toBe(15 * 60 * 1000)
 	})
 
 	it("fetches, summarizes, stores, and reuses URL content", async () => {
@@ -84,7 +82,7 @@ describe("url cache", () => {
 		expect(summarizeMarkdown).toHaveBeenCalledTimes(1)
 	})
 
-	it("refreshes a missing summary without refetching content", async () => {
+	it("uses cached content even when no summary exists", async () => {
 		const handle = createAppDb(":memory:")
 		handle.db.prepare(`
 			INSERT INTO url_cache (url, summary, content, created_at, last_accessed)
@@ -100,10 +98,11 @@ describe("url cache", () => {
 			summarizeMarkdown,
 		})
 
-		expect(result.cacheStatus).toBe("refreshed-summary")
-		expect(result.summary).toBe("## New summary")
+		expect(result.cacheStatus).toBe("hit")
+		expect(result.summary).toBe("")
 		expect(result.content).toBe("# Cached\n\nContent")
 		expect(fetchMarkdown).not.toHaveBeenCalled()
+		expect(summarizeMarkdown).not.toHaveBeenCalled()
 	})
 
 	it("keeps fetched content when summarization fails", async () => {
@@ -121,13 +120,18 @@ describe("url cache", () => {
 			throw new Error("llm unavailable")
 		})
 
-		await expect(readUrl("https://example.com/article", {
+		const result = await readUrl("https://example.com/article", {
 			db: handle.db,
 			now: 1000,
 			fetchMarkdown,
 			summarizeMarkdown: failingSummary,
-		})).rejects.toThrow("llm unavailable")
+		})
 
+		expect(result).toMatchObject({
+			cacheStatus: "miss",
+			summary: "",
+			content: "# Example\n\nFetched markdown stays cached.",
+		})
 		expect(getUrlCacheEntry("https://example.com/article", handle.db)).toMatchObject({
 			url: "https://example.com/article",
 			summary: "",
@@ -143,7 +147,8 @@ describe("url cache", () => {
 			fetchMarkdown,
 			summarizeMarkdown: vi.fn(async () => "## Recovered summary"),
 		})
-		expect(recovered.cacheStatus).toBe("refreshed-summary")
+		expect(recovered.cacheStatus).toBe("hit")
+		expect(recovered.summary).toBe("")
 		expect(fetchMarkdown).toHaveBeenCalledTimes(1)
 	})
 
@@ -166,10 +171,13 @@ describe("url cache", () => {
 			summarizeMarkdown: async () => new Promise<string>(() => {}),
 			summaryTimeoutMs: 10,
 		})
-		const assertion = expect(promise).rejects.toThrow(/URL summary timed out after 1s/)
 
 		await vi.advanceTimersByTimeAsync(10)
-		await assertion
+		await expect(promise).resolves.toMatchObject({
+			cacheStatus: "miss",
+			summary: "",
+			content: "# Example\n\nFetched markdown survives a stuck summary.",
+		})
 
 		expect(getUrlCacheEntry("https://example.com/slow-summary", handle.db)).toMatchObject({
 			summary: "",
@@ -199,14 +207,18 @@ describe("url cache", () => {
 			summarizeMarkdown: async () => new Promise<string>(() => {}),
 			summaryTimeoutMs: URL_CACHE_SUMMARY_TIMEOUT_MS * 2,
 		})
-		promise.catch(() => {
+		promise.finally(() => {
 			settled = true
 		})
 
 		await vi.advanceTimersByTimeAsync(URL_CACHE_SUMMARY_TIMEOUT_MS - 1)
 		expect(settled).toBe(false)
 		await vi.advanceTimersByTimeAsync(1)
-		await expect(promise).rejects.toThrow(/URL summary timed out after 300s/)
+		await expect(promise).resolves.toMatchObject({
+			cacheStatus: "miss",
+			summary: "",
+			content: "# Example\n\nFetched markdown with an over-large summary timeout.",
+		})
 	})
 
 	it("waits for an in-flight URL read instead of refetching the same URL", async () => {
@@ -253,7 +265,7 @@ describe("url cache", () => {
 		expect(summarizeMarkdown).toHaveBeenCalledTimes(1)
 	})
 
-	it("does not take over an active in-flight URL before the conservative stale window", async () => {
+	it("does not take over an active in-flight URL before the stale window", async () => {
 		const handle = createAppDb(":memory:")
 		const now = Date.now()
 		handle.db.prepare(`
@@ -262,7 +274,7 @@ describe("url cache", () => {
 		`).run(
 			"https://example.com/active-worker",
 			now - URL_CACHE_MAX_AGE_MS - 1,
-			now - (URL_CACHE_SUMMARY_TIMEOUT_MS + 2 * 60_000 + 1),
+			now - Math.floor(URL_CACHE_IN_FLIGHT_STALE_MS / 2),
 		)
 		const fetchMarkdown = vi.fn()
 

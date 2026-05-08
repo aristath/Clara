@@ -9,7 +9,6 @@ import {
 import {
 	normalizedSummaryTimeoutMs,
 	summarizeUrlMarkdown,
-	URL_CACHE_SUMMARY_TIMEOUT_MS,
 	type UrlMarkdownSummarizer,
 } from "./url-summary.ts"
 
@@ -22,13 +21,7 @@ export const URL_CACHE_MAX_IDLE_MS = 30 * 24 * 60 * 60 * 1000
 const DEFAULT_TIMEOUT_SECONDS = 30
 const DEFAULT_RAW_HTML_CAP_BYTES = 2_000_000
 const DEFAULT_IN_FLIGHT_POLL_MS = 250
-const MAX_FETCH_TIMEOUT_SECONDS = 120
-const FETCH_ATTEMPTS_PER_URL = 2
-const IN_FLIGHT_STALE_BUFFER_MS = 2 * 60 * 1000
-export const URL_CACHE_IN_FLIGHT_STALE_MS =
-	URL_CACHE_SUMMARY_TIMEOUT_MS +
-	FETCH_ATTEMPTS_PER_URL * MAX_FETCH_TIMEOUT_SECONDS * 1000 +
-	IN_FLIGHT_STALE_BUFFER_MS
+export const URL_CACHE_IN_FLIGHT_STALE_MS = 15 * 60 * 1000
 const DEFAULT_IN_FLIGHT_WAIT_MS = URL_CACHE_IN_FLIGHT_STALE_MS
 
 export interface UrlCacheEntry {
@@ -40,7 +33,7 @@ export interface UrlCacheEntry {
 }
 
 export interface UrlCacheResult extends UrlCacheEntry {
-	cacheStatus: "hit" | "miss" | "refreshed" | "refreshed-summary"
+	cacheStatus: "hit" | "miss" | "refreshed"
 }
 
 interface UrlCacheRecord extends UrlCacheEntry {
@@ -190,26 +183,6 @@ async function waitForUrlCacheWork(url: string, db: DatabaseType, options: ReadU
 	throw new Error(`Timed out waiting for in-flight URL cache work after ${Math.ceil(waitMs / 1000)}s: ${url}`)
 }
 
-async function summarizeStoredUrl(
-	url: string,
-	record: UrlCacheRecord,
-	db: DatabaseType,
-	now: number,
-	options: ReadUrlOptions,
-): Promise<UrlCacheResult> {
-	try {
-		const summary = await summarizeUrlMarkdown(
-			{ url, content: record.content },
-			options.summarizeMarkdown,
-			normalizedSummaryTimeoutMs(options.summaryTimeoutMs),
-		)
-		const stored = upsertUrlCacheEntry({ ...publicEntry(record), summary, lastAccessed: now }, db)
-		return { ...publicEntry(stored), cacheStatus: "refreshed-summary" }
-	} finally {
-		releaseUrlCacheWork(url, db)
-	}
-}
-
 async function fetchAndStoreUrl(
 	url: string,
 	db: DatabaseType,
@@ -231,12 +204,17 @@ async function fetchAndStoreUrl(
 			createdAt: now,
 			lastAccessed: now,
 		}, db, true)
-		const summary = await summarizeUrlMarkdown(
-			{ url, content: fetched.content, title: fetched.title },
-			options.summarizeMarkdown,
-			normalizedSummaryTimeoutMs(options.summaryTimeoutMs),
-		)
-		const stored = upsertUrlCacheEntry({ ...publicEntry(fetchedEntry), summary, lastAccessed: now }, db)
+		let stored = fetchedEntry
+		try {
+			const summary = await summarizeUrlMarkdown(
+				{ url, content: fetched.content, title: fetched.title },
+				options.summarizeMarkdown,
+				normalizedSummaryTimeoutMs(options.summaryTimeoutMs),
+			)
+			if (summary) stored = upsertUrlCacheEntry({ ...publicEntry(fetchedEntry), summary, lastAccessed: now }, db, true)
+		} catch (err) {
+			console.warn(`URL summary skipped for ${url}: ${err instanceof Error ? err.message : String(err)}`)
+		}
 		return { ...publicEntry(stored), cacheStatus: refresh ? "refreshed" : "miss" }
 	} finally {
 		releaseUrlCacheWork(url, db)
@@ -260,16 +238,10 @@ export async function readUrl(inputUrl: string, options: ReadUrlOptions = {}): P
 			continue
 		}
 
-		if (!refresh && record?.content && record.summary) {
+		if (!refresh && record?.content) {
 			const touched = touchUrlCacheEntry(url, now, db)
 			if (!touched) throw new Error(`Could not update URL cache access time for ${url}`)
 			return { ...publicEntry(touched), cacheStatus: "hit" }
-		}
-
-		if (!refresh && record?.content) {
-			if (tryAcquireUrlCacheWork(url, now, db)) return summarizeStoredUrl(url, record, db, now, options)
-			await waitForUrlCacheWork(url, db, options)
-			continue
 		}
 
 		if (tryAcquireUrlCacheWork(url, now, db)) return fetchAndStoreUrl(url, db, now, refresh, options)

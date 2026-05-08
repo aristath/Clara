@@ -14,12 +14,9 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `write_file` | Write or append a UTF-8 file |
 | `list_directory` | List files and directories |
 | `run_shell` | Run a shell command with a timeout |
-| `fetch_url` | Low-level uncached URL fetch that returns cleaned text |
-| `read_url` | Read a URL through the global markdown+summary cache |
+| `read_url` | Read a URL through the global markdown cache |
 | `notify_user` | Send a Telegram notification |
 | `search_previous_chats` | Semantic search over previous chats |
-| `list_chat_memory_review_candidates` | Return bounded windows for memory review |
-| `mark_chat_memory_reviewed` | Advance a memory-review cursor |
 | `edit_image` | Run a Pillow edit script and attach the result |
 | `attach_image` | Attach an image from a file path or data URL |
 
@@ -27,9 +24,9 @@ Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansio
 
 ### `read_url`
 
-`read_url` is the preferred URL-reading primitive for tasks and chats. It checks `~/.assistant/app.sqlite` before making a network request. On a cache miss it fetches the URL, extracts article-like markdown, generates a markdown summary, stores both, and returns the summary. Pass `include_content: true` when the caller needs the full extracted markdown.
+`read_url` is the URL-reading primitive for tasks and chats. It checks `~/.assistant/app.sqlite` before making a network request. On a cache miss it fetches the URL, extracts article-like markdown, and stores the content. If a summary exists, the tool returns the summary by default; pass `include_content: true` when the caller also needs the full extracted markdown. If no summary exists, the tool returns the extracted markdown content by default.
 
-The cache is global to the device, not user-private. Entries are pruned when they are older than 90 days or have not been accessed for 30 days. Summary generation has a 5 minute timeout, and in-flight URL reads are marked in SQLite so concurrent callers do not fetch and summarize the same URL at the same time.
+The cache is global to the device, not user-private. Entries are pruned when they are older than 90 days or have not been accessed for 30 days. If a caller provides an explicit summarizer, summary generation has a 5 minute timeout; otherwise the URL is cached with an empty summary. In-flight URL reads are marked in SQLite so concurrent callers do not fetch the same URL at the same time.
 
 ## Scratchpad Tools
 
@@ -128,4 +125,4 @@ interface ToolContext {
 }
 ```
 
-Chat always loads skills and an agent runner. Task prompt, MAGI, and condition steps can receive task enqueue and agent context. Shell steps do not call model tools directly.
+Chat always loads skills and an agent runner. Task prompt, MAGI, and condition steps receive skill context and can receive task enqueue and agent context. Shell steps do not call model tools directly.
