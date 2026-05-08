@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import { errorMessage } from "$lib/errors"
+	import MarkdownCodeEditor from "$lib/components/MarkdownCodeEditor.svelte"
 
 	interface SkillRecord {
 		id: string
@@ -44,6 +45,12 @@
 		draftDisabled = Boolean(selected.disabled)
 		message = ""
 	})
+
+	function selectSkill(id: string) {
+		if (id === selectedId) return
+		if (dirty && selected && !confirm(`Discard unsaved changes to "${selected.name}"?`)) return
+		selectedId = id
+	}
 
 	async function loadSkills(selectId = selectedId) {
 		loading = true
@@ -160,7 +167,7 @@
 					<button
 						class:selected={skill.id === selectedId}
 						class:disabled-skill={skill.disabled}
-						onclick={() => (selectedId = skill.id)}
+						onclick={() => selectSkill(skill.id)}
 						title={skill.description}
 					>
 						<span class="skill-name">{skill.name}</span>
@@ -204,7 +211,12 @@
 				</label>
 				<label class="content-field">
 					<span>Instructions</span>
-					<textarea bind:value={draftContent} spellcheck="false"></textarea>
+					<MarkdownCodeEditor
+						bind:value={draftContent}
+						documentId={selected.id}
+						ariaLabel="Skill Instructions"
+						minHeight="260px"
+					/>
 				</label>
 				{#if message}
 					<div class="message">{message}</div>
@@ -366,14 +378,18 @@
 		flex: 1;
 		min-height: 0;
 		border-bottom: 0;
+		grid-template-rows: auto minmax(260px, 1fr);
+		overflow: hidden;
 	}
 
-	.content-field textarea {
+	.content-field :global(.editor-shell) {
 		flex: 1;
-		min-height: 260px;
 		height: 100%;
-		resize: none;
-		line-height: 1.45;
+		min-height: 260px;
+	}
+
+	.content-field :global(.cm-editor) {
+		height: 100%;
 	}
 
 	.message,

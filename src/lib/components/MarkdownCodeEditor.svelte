@@ -1,0 +1,204 @@
+<script lang="ts">
+	import { onMount } from "svelte"
+	import type { EditorState as EditorStateType, Extension } from "@codemirror/state"
+	import type { EditorView as EditorViewType } from "@codemirror/view"
+
+	interface Props {
+		value?: string
+		documentId?: string
+		disabled?: boolean
+		ariaLabel?: string
+		minHeight?: string
+		onChange?: (value: string) => void
+	}
+
+	let {
+		value = $bindable(""),
+		documentId = "",
+		disabled = false,
+		ariaLabel = "Markdown editor",
+		minHeight = "360px",
+		onChange,
+	}: Props = $props()
+
+	let host = $state<HTMLDivElement | null>(null)
+	let view: EditorViewType | null = null
+	let codeMirrorReady = $state(false)
+	let lastDoc = ""
+	let activeDocumentId = ""
+	let buildState: ((doc: string) => EditorStateType) | null = null
+	let editableCompartment: import("@codemirror/state").Compartment | null = null
+	let readOnlyCompartment: import("@codemirror/state").Compartment | null = null
+	let editableExtension: ((isEditable: boolean) => Extension) | null = null
+	let readOnlyExtension: ((isReadOnly: boolean) => Extension) | null = null
+
+	onMount(() => {
+		let cancelled = false
+
+		void (async () => {
+			try {
+				const [
+					{ basicSetup, EditorView },
+					{ EditorState, Compartment },
+					{ markdown },
+					{ catppuccinMocha },
+				] = await Promise.all([
+					import("codemirror"),
+					import("@codemirror/state"),
+					import("@codemirror/lang-markdown"),
+					import("@catppuccin/codemirror"),
+				])
+
+				if (cancelled) return
+				const editable = new Compartment()
+				const readOnly = new Compartment()
+				const editableOf = (isEditable: boolean) => EditorView.editable.of(isEditable)
+				const readOnlyOf = (isReadOnly: boolean) => EditorState.readOnly.of(isReadOnly)
+				editableCompartment = editable
+				readOnlyCompartment = readOnly
+				editableExtension = editableOf
+				readOnlyExtension = readOnlyOf
+				lastDoc = value
+				activeDocumentId = documentId
+
+				const layoutTheme = EditorView.theme({
+					"&": {
+						height: "100%",
+						minHeight,
+						fontSize: "0.9rem",
+					},
+					".cm-scroller": {
+						height: "100%",
+						minHeight,
+						fontFamily: "ui-monospace, SFMono-Regular, Consolas, \"Liberation Mono\", monospace",
+						lineHeight: "1.45",
+						overflow: "auto",
+					},
+					".cm-content": {
+						padding: "0.6rem 0",
+					},
+					".cm-line": {
+						padding: "0 0.75rem",
+					},
+				}, { dark: true })
+
+				const extensions = () => [
+						basicSetup,
+						markdown(),
+						EditorView.lineWrapping,
+						EditorView.contentAttributes.of({ "aria-label": ariaLabel }),
+						catppuccinMocha,
+						layoutTheme,
+						editable.of(editableOf(!disabled)),
+						readOnly.of(readOnlyOf(disabled)),
+						EditorView.updateListener.of((update) => {
+							if (!update.docChanged) return
+							const next = update.state.doc.toString()
+							if (next === lastDoc) return
+							lastDoc = next
+							value = next
+							onChange?.(next)
+						}),
+					]
+
+				buildState = (doc) => EditorState.create({ doc, extensions: extensions() })
+				const state = buildState(value)
+
+				if (cancelled || !host) return
+				view = new EditorView({ state, parent: host })
+				codeMirrorReady = true
+			} catch (err) {
+				console.error("Failed to load markdown editor", err)
+			}
+		})()
+
+		return () => {
+			cancelled = true
+			view?.destroy()
+			view = null
+		}
+	})
+
+	$effect(() => {
+		if (!view) return
+		const next = value ?? ""
+		const nextDocumentId = documentId ?? ""
+		const documentChanged = nextDocumentId !== activeDocumentId
+		if (!documentChanged && next === lastDoc) return
+		lastDoc = next
+		activeDocumentId = nextDocumentId
+		if (documentChanged && buildState) {
+			view.setState(buildState(next))
+			return
+		}
+		const head = Math.min(view.state.selection.main.head, next.length)
+		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next }, selection: { anchor: head } })
+	})
+
+	$effect(() => {
+		if (!view || !editableCompartment || !readOnlyCompartment || !editableExtension || !readOnlyExtension) return
+		view.dispatch({
+			effects: [
+				editableCompartment.reconfigure(editableExtension(!disabled)),
+				readOnlyCompartment.reconfigure(readOnlyExtension(disabled)),
+			],
+		})
+	})
+
+	function handleFallbackInput(event: Event) {
+		const next = (event.currentTarget as HTMLTextAreaElement).value
+		value = next
+		onChange?.(next)
+	}
+</script>
+
+<div class="editor-shell" style:--editor-min-height={minHeight}>
+	<div class="editor-host" bind:this={host} aria-label={ariaLabel}></div>
+	{#if !codeMirrorReady}
+		<textarea
+			value={value}
+			spellcheck="false"
+			disabled={disabled}
+			aria-label={ariaLabel}
+			oninput={handleFallbackInput}
+		></textarea>
+	{/if}
+</div>
+
+<style>
+	.editor-shell {
+		display: flex;
+		flex-direction: column;
+		min-height: var(--editor-min-height);
+		overflow: hidden;
+		border: 1px solid #313244;
+		border-radius: 6px;
+		background: #1e1e2e;
+	}
+
+	.editor-host {
+		flex: 1;
+		min-height: var(--editor-min-height);
+		min-width: 0;
+		overflow: hidden;
+	}
+
+	.editor-shell :global(.cm-editor) {
+		height: 100%;
+		min-height: var(--editor-min-height);
+	}
+
+	textarea {
+		flex: 1;
+		width: 100%;
+		height: 100%;
+		min-height: var(--editor-min-height);
+		padding: 0.6rem 0.75rem;
+		border: 0;
+		background: #1e1e2e;
+		color: #cdd6f4;
+		font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+		line-height: 1.45;
+		resize: vertical;
+	}
+</style>
