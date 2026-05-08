@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
+	loadMessagesAndReactions,
 	readChatStream,
 	reconnectChatRun,
 	startChatRun,
 	toggleMessageReaction,
 	uploadImageFiles,
 } from "./chat-client"
+import { sessionStore } from "./store/session"
 
 function streamFrom(chunks: string[]): ReadableStream<Uint8Array> {
 	return new ReadableStream<Uint8Array>({
@@ -87,6 +89,16 @@ describe("chat API helpers", () => {
 		expect(run.runId).toBe("run-1")
 		expect(run.assistantMessageId).toBe(42)
 		expect(run.body).toBeTruthy()
+	})
+
+	it("encodes session ids when loading reactions", async () => {
+		vi.spyOn(sessionStore, "loadMessages").mockResolvedValueOnce([])
+		const fetchMock = vi.fn(async () => Response.json({}))
+		vi.stubGlobal("fetch", fetchMock)
+
+		await loadMessagesAndReactions("folder/session")
+
+		expect(fetchMock).toHaveBeenCalledWith("/api/sessions/folder%2Fsession/reactions")
 	})
 
 	it("returns null for reconnects without active streams", async () => {

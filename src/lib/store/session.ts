@@ -20,6 +20,10 @@ export interface SessionStore {
 
 const ACTIVE_KEY = 'assistant.activeSessionId'
 
+function sessionPath(id: string, suffix = ''): string {
+  return `/api/sessions/${encodeURIComponent(id)}${suffix}`
+}
+
 function createSessionStore() {
   const { subscribe, set, update } = writable<SessionStore>({ sessions: [], activeId: null, archived: false })
 
@@ -65,7 +69,7 @@ function createSessionStore() {
   }
 
   async function remove(id: string) {
-    const res = await fetch(`/api/sessions/${id}`, { method: 'DELETE' })
+    const res = await fetch(sessionPath(id), { method: 'DELETE' })
     if (!res.ok) return
     update((state) => {
       const remaining = state.sessions.filter((s) => s.id !== id)
@@ -80,7 +84,7 @@ function createSessionStore() {
   }
 
   async function archive(id: string, archived: boolean) {
-    const res = await fetch(`/api/sessions/${id}`, {
+    const res = await fetch(sessionPath(id), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ archived }),
@@ -99,7 +103,7 @@ function createSessionStore() {
   }
 
   async function rename(id: string, name: string) {
-    const res = await fetch(`/api/sessions/${id}`, {
+    const res = await fetch(sessionPath(id), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name }),
@@ -113,7 +117,7 @@ function createSessionStore() {
   }
 
   async function updateAgent(id: string, agent_id: string | null) {
-    const res = await fetch(`/api/sessions/${id}`, {
+    const res = await fetch(sessionPath(id), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ agent_id }),
@@ -127,13 +131,13 @@ function createSessionStore() {
   }
 
   async function loadMessages(id: string): Promise<Message[]> {
-    const res = await fetch(`/api/sessions/${id}/messages`)
+    const res = await fetch(sessionPath(id, '/messages'))
     if (!res.ok) return []
     return res.json()
   }
 
   async function appendMessage(id: string, role: string, content: MessageContent | string): Promise<{ id: number; created_at: number } | null> {
-    const res = await fetch(`/api/sessions/${id}/messages`, {
+    const res = await fetch(sessionPath(id, '/messages'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ role, content }),
@@ -146,7 +150,7 @@ function createSessionStore() {
   }
 
   async function replaceMessages(id: string, msgs: { role: string; content: MessageContent | string }[]) {
-    const res = await fetch(`/api/sessions/${id}/messages`, {
+    const res = await fetch(sessionPath(id, '/messages'), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ messages: msgs }),
