@@ -66,12 +66,14 @@ export const DEFAULT_ARTIFACT_ROOT = join(
  *   readUrl: (url: string, options: {
  *     timeoutSeconds: number;
  *     rawHtmlCapBytes: number;
+ *     summarizer: unknown;
  *     fetchMarkdown: (url: string, options: FetchMarkdownOptions) => Promise<FetchResult>;
  *   }) => Promise<ReadUrlResult>;
  *   getUrlCacheEntry?: (url: string) => ReadUrlResult | null;
  * }} UrlCacheModule
  * @typedef {{
  *   loadUrlCacheModule?: () => Promise<UrlCacheModule>;
+ *   loadDefaultSummarizerModule?: () => Promise<{ getDefaultContentSummarizer: () => unknown }>;
  * }} FetchArticleContentDeps
  */
 
@@ -168,6 +170,11 @@ async function loadUrlCacheModule() {
 	return import(pathToFileURL(join(APP_ROOT, "src/lib/server/content/url-cache.ts")).href)
 }
 
+/** @returns {Promise<{ getDefaultContentSummarizer: () => unknown }>} */
+async function loadDefaultSummarizerModule() {
+	return import(pathToFileURL(join(APP_ROOT, "src/lib/server/content/extractive-summarizer.ts")).href)
+}
+
 /**
  * @param {Record<string, unknown>} input
  * @param {FetchArticleContentDeps} deps
@@ -185,6 +192,7 @@ export async function fetchArticleContent(input, deps = {}) {
 	await mkdir(root, { recursive: true })
 
 	const cacheModule = await (deps.loadUrlCacheModule ?? loadUrlCacheModule)()
+	const summarizerModule = await (deps.loadDefaultSummarizerModule ?? loadDefaultSummarizerModule)()
 	/** @type {Map<string, string>} */
 	const rawHtmlPaths = new Map()
 	/** @type {FetchResult[]} */
@@ -195,6 +203,7 @@ export async function fetchArticleContent(input, deps = {}) {
 		result = await cacheModule.readUrl(url, {
 			timeoutSeconds,
 			rawHtmlCapBytes,
+			summarizer: summarizerModule.getDefaultContentSummarizer(),
 			fetchMarkdown: async (targetUrl, options) => {
 				const fetched = await cacheModule.fetchUrlMarkdown(targetUrl, {
 					...options,

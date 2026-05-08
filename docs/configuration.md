@@ -20,6 +20,8 @@ returned to the app. User preference files are not a source for device settings.
 |---|---|---|
 | `LLM_BASE_URL` | `http://localhost:8080/v1` | OpenAI-compatible API base URL |
 | `LLM_API_KEY` | `local` | API key sent as bearer auth |
+| `ASSISTANT_SUMMARIZER_MODEL` | `Xenova/multilingual-e5-small` | Local extractive summary embedding model |
+| `ASSISTANT_TRANSFORMERS_CACHE` | `~/.assistant/models/transformers` | Transformers.js model cache directory |
 
 ## Settings Shape
 
@@ -70,6 +72,8 @@ returned to the app. User preference files are not a source for device settings.
 | `mcpServers` | MCP server definitions |
 
 The memory adapter stores curated memories in a Postgres table with a pgvector column and queries Postgres directly. Configure the Postgres connection through `memoryStore.pgvector.vectorStoreConfig` or the `PGVECTOR_*` / `PG*` environment variables. The app owns curated-memory review and deterministic deduplication. Memory and previous-chat search share `src/lib/server/embeddings.ts`, which defaults to IBM Granite's multilingual R2 embedding model at 768 dimensions through a local OpenAI-compatible endpoint at `http://127.0.0.1:8091/v1`. The pgvector table dimension must match `embeddingDims`.
+
+URL summaries use the local extractive summarizer in `src/lib/server/content/extractive-summarizer.ts`. It embeds source sentences, ranks the most representative ones, and stores only source sentences as markdown. If the summarizer fails, URL content remains cached without a summary.
 
 ## MCP Server Example
 
