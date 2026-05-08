@@ -71,7 +71,8 @@ async function listStepLogDirs(root: string): Promise<string[]> {
 		let entries
 		try {
 			entries = await readdir(dir, { withFileTypes: true, encoding: "utf8" })
-		} catch {
+		} catch (err) {
+			if (!isMissingPathError(err)) throw err
 			return
 		}
 		if (entries.some((entry) => entry.isFile() && entry.name.endsWith(".log"))) {
@@ -98,7 +99,15 @@ async function readStepLogMeta(dir: string): Promise<{ stepId: string; stepLabel
 			stepId: content.match(/^step:\s*(.+)$/m)?.[1]?.trim() ?? "",
 			stepLabel: content.match(/^label:\s*(.+)$/m)?.[1]?.trim() ?? "",
 		}
-	} catch {
+	} catch (err) {
+		if (!isMissingPathError(err)) throw err
 		return { stepId: "", stepLabel: "" }
 	}
+}
+
+function isMissingPathError(err: unknown): boolean {
+	return typeof err === "object"
+		&& err !== null
+		&& "code" in err
+		&& (err as { code?: unknown }).code === "ENOENT"
 }

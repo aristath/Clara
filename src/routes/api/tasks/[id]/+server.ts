@@ -1,21 +1,7 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
 import { deleteTask, getTask, getTaskMarkdown, saveTaskMarkdown } from "$lib/server/tasks/definitions"
 import { ensureSchedulerStarted, syncScheduler } from "$lib/server/scheduling/scheduler"
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-async function readBody(request: Request): Promise<Record<string, unknown>> {
-	let body: unknown
-	try {
-		body = await request.json()
-	} catch {
-		error(400, "Invalid JSON")
-	}
-	if (!isRecord(body)) error(400, "JSON body must be an object")
-	return body
-}
+import { readJsonObjectBody } from "$lib/server/http"
 
 export function GET({ params }: RequestEvent) {
 	const id = params.id!
@@ -29,7 +15,7 @@ export async function PUT({ params, request }: RequestEvent) {
 	const id = params.id!
 	const existing = getTask(id)
 	if (!existing) error(404, "Task not found")
-	const body = await readBody(request)
+	const body = await readJsonObjectBody(request)
 	const markdown = typeof body.markdown === "string" ? body.markdown : ""
 	if (!markdown.trim()) error(400, "markdown must be a non-empty string")
 	try {

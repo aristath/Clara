@@ -2,21 +2,19 @@ import type { Settings } from "$lib/types/settings"
 import { createLLMClient } from "../integrations/llm"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { getOrCreatePool } from "../integrations/mcp-pool"
-import { type ToolContext, type AgentRunOpts, type TaskEnqueueOpts } from "../tools/registry"
-import { runShell } from "../integrations/shell"
-import { expandPath, expandSettings, WORKSPACE_DIR } from "../core/workspace"
+import { defaultWorkspace, expandSettings } from "../core/workspace"
 import { resolveAgent } from "../instructions/agents"
+import { listSkills, type Skill } from "../instructions/skills"
 import { substitute } from "./substitute"
 import { beginAgentWorkWhenIdle, isAgentBusy } from "../core/agent-busy"
-import { currentUserId } from "../core/users"
 import type { RunMode } from "$lib/run-mode"
 import type { RunLogger, StepLogFn } from "./logs"
-import { streamWithTools } from "./llm-loop"
 import { createStepControl } from "./step-control"
-import { formatLoopSummary, parseItems, parseYesNoAnswer, repairJson } from "./step-output"
-import { HR } from "./execution-format"
+import { normalizeJsonOutput, parseYesNoAnswer } from "./step-output"
 import { yieldTokens } from "./llm-tokens"
-import { runParallelLoop } from "./loop-runner"
+import { runLoopStep } from "./loop-step"
+import { assertShellStepSucceeded, prepareShellStep, runPreparedShellStep, shellCommandLog, shellResultText, shellStartText } from "./shell-step"
+import { createAgentToolContext } from "./agent-tool-context"
 import type {
 	ExecutionEvent,
 	ExecutionStep,
@@ -52,72 +50,58 @@ function isStepError(event: ExecutionEvent): boolean {
 	return event.type === "node:error"
 }
 
+interface StepExecutionState {
+	outputs: Map<string, string>
+	itemStack: string[]
+}
+
+interface ExecutionRuntime {
+	client: OpenAI
+	model: string
+	mcpHandles: MCPClientHandle[]
+	signal?: AbortSignal
+	logger?: RunLogger
+	workspace: string
+	runMode: RunMode
+	resolver?: TaskExecutionResolver
+	resume?: TaskExecutionResumeState
+	agentWorkOwned: boolean
+	skills: Skill[]
+}
+
 async function* executeSteps(
 	steps: ExecutionStep[],
-	outputs: Map<string, string>,
-	itemStack: string[],
-	client: OpenAI,
-	model: string,
-	mcpHandles: MCPClientHandle[],
-	signal?: AbortSignal,
+	state: StepExecutionState,
+	runtime: ExecutionRuntime,
 	loopPath = "",
-	logger?: RunLogger,
-	workspace: string = WORKSPACE_DIR,
-	runMode: RunMode = "balanced",
-	resolver?: TaskExecutionResolver,
-	resume?: TaskExecutionResumeState,
-	agentWorkOwned = false,
 ): AsyncGenerator<ExecutionEvent, string> {
+	const { outputs, itemStack } = state
+	const {
+		client,
+		model,
+		mcpHandles,
+		signal,
+		logger,
+		workspace,
+		runMode,
+		resolver,
+		resume,
+		agentWorkOwned,
+		skills,
+	} = runtime
 	let lastOutput = ""
 	let activeSignal = signal
 	let agentWorkDepth = 0
-
-	// Function declarations are hoisted within the scope so subagents and
-	// task calls can reference each other freely.
-
-	async function agentRunner(prompt: string, opts?: AgentRunOpts): Promise<string> {
-		let systemPrompt = opts?.systemPrompt
-		let temperature: number | undefined
-		if (opts?.agent) {
-			const resolved = await resolveAgent(opts.agent)
-			if (!resolved) throw new Error(`Agent "${opts.agent}" not found`)
-			systemPrompt = resolved.systemPrompt
-			temperature = resolved.temperature
-		}
-		const subCtx: ToolContext = { agentRunner, taskEnqueuer }
-		const runnerSignal = activeSignal ?? signal
-		let result = ""
-		const toolsSeen: string[] = []
-		for await (const chunk of streamWithTools(client, model, prompt, mcpHandles, {
-			systemPrompt,
-			temperature,
-			signal: runnerSignal,
-			toolCtx: subCtx,
-			workspace,
-			runMode,
-		})) {
-			if (chunk.kind === "tool-call") toolsSeen.push(chunk.name)
-			else if (chunk.kind === "done") result = chunk.result
-		}
-		if (toolsSeen.length > 0) {
-			const summary = [...new Set(toolsSeen)].join(", ")
-			return `[subagent: ${toolsSeen.length} tool call(s) — ${summary}]\n\n${result}`
-		}
-		return result
-	}
-
-	async function taskEnqueuer(nameOrSlug: string, opts?: TaskEnqueueOpts): Promise<string> {
-		if (!resolver) throw new Error("Task enqueue is not available in this context")
-		const item = await resolver.enqueueTask(nameOrSlug, opts)
-		return JSON.stringify({
-			id: item.id,
-			status: item.status,
-			taskId: item.taskId,
-			scheduleId: item.scheduleId,
-			title: item.title,
-			dedupeKey: item.dedupeKey,
-		})
-	}
+	const toolContext = createAgentToolContext({
+		client,
+		model,
+		mcpHandles,
+		workspace,
+		runMode,
+		resolver,
+		skills,
+		signal: () => activeSignal ?? signal,
+	})
 
 	for (const step of steps) {
 		if (signal?.aborted) return lastOutput
@@ -142,6 +126,7 @@ async function* executeSteps(
 		let stepErrored = false
 		const stepControl = createStepControl(step, signal)
 		const stepSignal = stepControl.signal
+		const childRuntime: ExecutionRuntime = { ...runtime, signal: stepSignal }
 		activeSignal = stepSignal
 
 		const acquireAgentWork = async () => {
@@ -177,14 +162,13 @@ async function* executeSteps(
 
 		try {
 			if (step.type === "prompt") {
-				const toolCtx: ToolContext = { agentRunner, taskEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
-				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx, logFn: stepLogFn, workspace, runMode }))
+				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx: toolContext, logFn: stepLogFn, workspace, runMode }))
 				let r = await stepControl.wait(gen.next())
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				let output = r.value
 				if (!output.trim()) throw new Error("Step produced no output")
-				if (step.config.outputType === "json") output = repairJson(output)
+				if (step.config.outputType === "json") output = normalizeJsonOutput(output)
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
@@ -197,7 +181,7 @@ async function* executeSteps(
 					const prompt = lastOutput
 						? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
 						: `Answer with a single word, yes or no: ${q}`
-					const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: { agentRunner, taskEnqueuer }, logFn: stepLogFn, workspace, runMode }))
+					const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, logFn: stepLogFn, workspace, runMode }))
 					let r = await stepControl.wait(gen.next())
 					while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 					const branch = parseYesNoAnswer(r.value)
@@ -213,7 +197,7 @@ async function* executeSteps(
 				const branch = parseYesNoAnswer(answer)
 
 				const branchSteps = branch === "true" ? step.yes : step.no
-				const branchGen = executeSteps(branchSteps, outputs, itemStack, client, model, mcpHandles, stepSignal, loopPath, logger, workspace, runMode, resolver, resume, agentWorkOwned)
+				const branchGen = executeSteps(branchSteps, { outputs, itemStack }, childRuntime, loopPath)
 				let br = await stepControl.wait(branchGen.next())
 				let branchErrored = false
 				while (!br.done) {
@@ -225,23 +209,14 @@ async function* executeSteps(
 				if (branchErrored) stepErrored = true
 
 			} else if (step.type === "shell") {
-				const command = expandPath(substitute(step.config.command, outputs, itemStack), workspace)
-				const cwd = step.config.cwd ? expandPath(substitute(step.config.cwd, outputs, itemStack), workspace) : undefined
-				yield scopeEvent({ type: "node:token", id: step.id, text: `${HR}\n[SHELL]\n$ ${command}\n${cwd ? `(cwd: ${cwd})\n` : ""}${HR}\n` }, loopPath)
-				stepLogFn("shell_command", undefined, command + (cwd ? `\n(cwd: ${cwd})` : ""))
-				const { stdout, stderr, exitCode } = await stepControl.wait(runShell(command, cwd, step.config.timeout, {
-					ASSISTANT_USER_ID: currentUserId(),
-				}))
-				const parts: string[] = []
-				if (stdout.trim()) parts.push(stdout.trim())
-				if (stderr.trim()) parts.push(`[stderr]\n${stderr.trim()}`)
-				if (exitCode !== null && exitCode !== 0) parts.push(`[exit ${exitCode}]`)
-				const output = parts.join("\n") || "(no output)"
-				yield scopeEvent({ type: "node:token", id: step.id, text: `${output}\n${HR}\n` }, loopPath)
+				const shellStep = prepareShellStep(step, outputs, itemStack, workspace)
+				yield scopeEvent({ type: "node:token", id: step.id, text: shellStartText(shellStep) }, loopPath)
+				stepLogFn("shell_command", undefined, shellCommandLog(shellStep))
+				const result = await stepControl.wait(runPreparedShellStep(shellStep))
+				const output = result.output
+				yield scopeEvent({ type: "node:token", id: step.id, text: shellResultText(output) }, loopPath)
 				stepLogFn("shell_result", undefined, output)
-				if (exitCode !== null && exitCode !== 0) {
-					throw new Error(`Shell command exited with code ${exitCode}`)
-				}
+				assertShellStepSucceeded(result)
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
@@ -250,13 +225,12 @@ async function* executeSteps(
 			} else if (step.type === "magi") {
 				const agent = await stepControl.wait(resolveAgent("magi"))
 				if (!agent) throw new Error("MAGI agent not found — check agents/magi.md")
-				const toolCtx: ToolContext = { agentRunner, taskEnqueuer }
 				const content = substitute(step.config.prompt, outputs, itemStack)
 				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, {
 					systemPrompt: agent.systemPrompt || undefined,
 					temperature: agent.temperature,
 					signal: stepSignal,
-					toolCtx,
+					toolCtx: toolContext,
 					logFn: stepLogFn,
 					workspace,
 					runMode,
@@ -265,7 +239,7 @@ async function* executeSteps(
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				let output = r.value
 				if (!output.trim()) throw new Error("Step produced no output")
-				if (step.config.outputType === "json") output = repairJson(output)
+				if (step.config.outputType === "json") output = normalizeJsonOutput(output)
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
@@ -282,7 +256,7 @@ async function* executeSteps(
 					if (stepSignal?.aborted) break
 					const iterPath = loopPath ? `${loopPath}/${step.id}[${iter}]` : `${step.id}[${iter}]`
 					const bodyOutputs = new Map(iterOutputs)
-					const gen = executeSteps(untilStep.body, bodyOutputs, itemStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, resume, agentWorkOwned)
+					const gen = executeSteps(untilStep.body, { outputs: bodyOutputs, itemStack }, childRuntime, iterPath)
 					let r = await stepControl.wait(gen.next())
 					let bodyErrored = false
 					while (!r.done) {
@@ -304,7 +278,7 @@ async function* executeSteps(
 					const condPrompt = lastBodyOutput
 						? `Context:\n---\n${lastBodyOutput}\n---\n\nAnswer with a single word, yes or no: ${untilStep.config.condition}`
 						: `Answer with a single word, yes or no: ${untilStep.config.condition}`
-					const condGen = consumeAgentTokens(() => yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal: stepSignal, logFn: stepLogFn, workspace, runMode }))
+					const condGen = consumeAgentTokens(() => yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, logFn: stepLogFn, workspace, runMode }))
 					let cr = await stepControl.wait(condGen.next())
 					while (!cr.done) { yield cr.value; cr = await stepControl.wait(condGen.next()) }
 					if (parseYesNoAnswer(cr.value) === "true") { approved = true; break }
@@ -328,61 +302,25 @@ async function* executeSteps(
 			} else {
 				// loop
 				const loopStep = step as Extract<ExecutionStep, { type: "loop" }>
-				const sourceOutput = outputs.get(loopStep.config.stepId) ?? ""
-				const parsedItems = parseItems(sourceOutput, loopStep.config.parseAs)
-				const items = parsedItems.items
-				if (parsedItems.warning) {
-					yield scopeEvent({ type: "node:warn", id: loopStep.id, label: loopStep.label, warning: parsedItems.warning }, loopPath)
+				const gen = runLoopStep(
+					loopStep,
+					outputs,
+					itemStack,
+					loopPath,
+					stepSignal,
+					stepControl,
+					(body, iterOutputs, innerStack, iterPath) =>
+						executeSteps(body, { outputs: iterOutputs, itemStack: innerStack }, childRuntime, iterPath),
+				)
+				let r = await stepControl.wait(gen.next())
+				while (!r.done) {
+					yield r.value
+					r = await stepControl.wait(gen.next())
 				}
-				const concurrency = Math.max(1, loopStep.config.concurrency ?? 1)
-				let iterationOutputs: string[]
-				let childErrored = false
-
-				if (concurrency === 1) {
-					iterationOutputs = []
-					for (let idx = 0; idx < items.length; idx++) {
-						if (stepSignal?.aborted) break
-						const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
-						const iterOutputs = new Map(outputs)
-						const innerStack = [items[idx], ...itemStack]
-						const gen = executeSteps(loopStep.body, iterOutputs, innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, resume, agentWorkOwned)
-						let r = await stepControl.wait(gen.next())
-						while (!r.done) {
-							if (isStepError(r.value)) childErrored = true
-							yield r.value
-							r = await stepControl.wait(gen.next())
-						}
-						iterationOutputs.push(r.value)
-						if (childErrored) break
-					}
-				} else {
-					const snapshotOutputs = new Map(outputs)
-					const parallelGen = runParallelLoop(
-						items,
-						concurrency,
-						(loopItem, idx) => {
-							const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
-							const innerStack = [loopItem, ...itemStack]
-							return executeSteps(loopStep.body, new Map(snapshotOutputs), innerStack, client, model, mcpHandles, stepSignal, iterPath, logger, workspace, runMode, resolver, resume, agentWorkOwned)
-						},
-						stepSignal,
-						(idx) => {
-							const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
-							return { id: loopStep.id, label: `${loopStep.label} [${idx}]`, loopPath: iterPath }
-						},
-					)
-					let r = await stepControl.wait(parallelGen.next())
-					while (!r.done) {
-						if (isStepError(r.value)) childErrored = true
-						yield r.value
-						r = await stepControl.wait(parallelGen.next())
-					}
-					iterationOutputs = r.value
-				}
+				const { summary, childErrored } = r.value
 
 				// Keep a bounded fan-in summary so downstream steps can reason about
 				// loop results without inheriting the full per-iteration context.
-				const summary = formatLoopSummary(items.length, iterationOutputs)
 				outputs.set(loopStep.id, summary)
 				lastOutput = summary
 				if (childErrored) {
@@ -431,11 +369,24 @@ export async function* executeExecutionTarget(
 	const client = createLLMClient(resolved.llmBaseUrl, resolved.llmApiKey)
 	const model = resolved.defaultModel
 	const mcpHandles = await getOrCreatePool(resolved.mcpServers ?? [])
-	const workspace = resolved.workspace || WORKSPACE_DIR
+	const workspace = resolved.workspace || defaultWorkspace()
+	const skills = await listSkills()
 
 	const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
-	const gen = executeSteps(target.steps, outputs, [], client, model, mcpHandles, signal, "", logger, workspace, runMode, resolver, resume)
+	const gen = executeSteps(target.steps, { outputs, itemStack: [] }, {
+		client,
+		model,
+		mcpHandles,
+		signal,
+		logger,
+		workspace,
+		runMode,
+		resolver,
+		resume,
+		agentWorkOwned: false,
+		skills,
+	})
 	let r = await gen.next()
 	while (!r.done) { yield r.value; r = await gen.next() }
-	yield { type: "done" }
+	yield signal?.aborted ? { type: "cancelled" } : { type: "done" }
 }

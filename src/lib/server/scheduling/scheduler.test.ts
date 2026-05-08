@@ -201,7 +201,7 @@ describe('task scheduler', () => {
 			workItemId: 'work-1',
 		}))
 		expect(pumpRunMock).toHaveBeenCalledWith(
-			'task:daily-research',
+			'work-1',
 			task,
 			expect.objectContaining({ defaultModel: 'test-model' }),
 			expect.objectContaining({ abort: expect.any(AbortController) }),
@@ -300,7 +300,7 @@ describe('task scheduler', () => {
 			workItemId: 'manual-run',
 		}))
 		expect(pumpRunMock).toHaveBeenCalledWith(
-			'task:daily-research',
+			'manual-run',
 			task,
 			expect.objectContaining({ defaultModel: 'test-model' }),
 			expect.any(Object),

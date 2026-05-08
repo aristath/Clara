@@ -30,7 +30,6 @@ import {
 import { syncScheduledTaskDefinitions, type CronTaskRegistry } from "./scheduler-sync"
 
 const cronTasks: CronTaskRegistry = new Map()
-const running = new Set<string>()
 let started = false
 let syncing: Promise<void> | null = null
 let pumping: Promise<void> | null = null
@@ -58,30 +57,8 @@ function workItemRunKey(item: Pick<WorkItem, "taskId">): string {
 	return scheduleRunKey(item.taskId)
 }
 
-function reconcileRunningWork() {
-	if (running.size === 0) return
-	const activeRunKeys = new Set(getAppHandle().listRunningWorkItems().map(workItemRunKey))
-	for (const runKey of running) {
-		if (!activeRunKeys.has(runKey)) {
-			console.warn(`Scheduler cleared stale running marker for ${runKey}`)
-			running.delete(runKey)
-		}
-	}
-}
-
-function resetStalePumpIfIdle() {
-	if (!pumping) return
-	reconcileRunningWork()
-	if (running.size > 0) return
-	if (getAppHandle().listRunningWorkItems().length > 0) return
-	console.warn("Scheduler cleared a stale queue pump")
-	pumping = null
-	pumpingStartedAt = null
-}
-
 function canRunQueuedWork() {
-	reconcileRunningWork()
-	return running.size === 0
+	return getAppHandle().listRunningWorkItems().length === 0
 }
 
 function canQueueIdleWork() {
@@ -89,8 +66,7 @@ function canQueueIdleWork() {
 }
 
 function isTaskAlreadyRunning(taskId: string): boolean {
-	return running.has(scheduleRunKey(taskId))
-		|| getActiveTaskRun(taskId) !== null
+	return getActiveTaskRun(taskId) !== null
 		|| getAppHandle().getActiveWorkItemForTask(taskId) !== null
 }
 
@@ -123,11 +99,6 @@ async function enqueueScheduledCron(id: string) {
 
 async function runScheduledTask(item: WorkItem) {
 	const runKey = workItemRunKey(item)
-	if (running.has(runKey)) {
-		console.warn(`Scheduled ${runKey} skipped because a run is already in progress`)
-		getAppHandle().finishWorkItem(item.id, "cancelled", "Scheduled target already running")
-		return
-	}
 	let releaseTaskRun: (() => void) | null = null
 	const abort = new AbortController()
 	try {
@@ -155,7 +126,6 @@ async function runScheduledTask(item: WorkItem) {
 		releaseTaskRun()
 		return
 	}
-	running.add(runKey)
 	getAppHandle().updateScheduledTaskState(item.scheduleId, {
 		status: "running",
 		lastStartedAt: Date.now(),
@@ -229,7 +199,7 @@ async function runScheduledTask(item: WorkItem) {
 					})
 				logger = startRunLog(runKey, task.name, item.id)
 				const runStatus = await pumpRun(
-					runKey,
+					item.id,
 					task,
 					settings,
 					{ abort },
@@ -270,14 +240,12 @@ async function runScheduledTask(item: WorkItem) {
 			markScheduleFinished(getAppHandle(), item.scheduleId, "error", msg)
 			console.error(`Scheduled ${runKey} crashed before execution started:`, msg)
 		} finally {
-			running.delete(runKey)
 			releaseTaskRun?.()
 		}
 	})
 }
 
 async function pumpScheduledWorkQueue() {
-	resetStalePumpIfIdle()
 	if (pumping) return pumping
 	pumpingStartedAt = Date.now()
 	const pump = (async () => {
@@ -384,7 +352,7 @@ export function readSchedulerRuntimeState() {
 		syncing: Boolean(syncing),
 		pumping: Boolean(pumping),
 		pumpingStartedAt,
-		runningTaskIds: [...running].sort(),
+		runningTaskIds: getAppHandle().listRunningWorkItems().map(workItemRunKey).sort(),
 		activeTaskRuns: listActiveTaskRuns(),
 		looseSchedulerTimer: Boolean(looseSchedulerTimer),
 	}

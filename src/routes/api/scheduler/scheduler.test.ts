@@ -112,4 +112,14 @@ describe('/api/scheduler', () => {
 			],
 		})
 	})
+
+	it('rejects object-valued task inputs instead of stringifying them', async () => {
+		await expect(postJson({
+			task: 'worker',
+			inputs: { payload: { nested: true } },
+		})).rejects.toMatchObject({ status: 400 })
+
+		expect(ensureSchedulerStartedMock).not.toHaveBeenCalled()
+		expect(enqueueTaskRunMock).not.toHaveBeenCalled()
+	})
 })

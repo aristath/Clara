@@ -231,7 +231,7 @@
 		if (!loadedTask) return
 		await fetch(`/api/tasks/${encodeURIComponent(loadedTask.id)}/run`, { method: "DELETE" })
 		appendRunLog("-- cancelled --")
-		runStatus = "done"
+		runStatus = "cancelled"
 	}
 
 	async function runTask() {

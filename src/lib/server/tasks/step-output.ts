@@ -1,24 +1,11 @@
-import { jsonrepair } from "jsonrepair"
-import { extractJsonBlock } from "./extract-json"
-
 const MAX_LOOP_SUMMARY_ITEMS = 20
 const MAX_LOOP_SUMMARY_CHARS = 240
 
-export function parseItems(raw: string, parseAs: "lines" | "json-array"): { items: string[]; warning?: string } {
+export function parseItems(raw: string, parseAs: "lines" | "json-array"): { items: string[] } {
 	if (parseAs === "json-array") {
-		try {
-			const parsed = JSON.parse(raw)
-			if (Array.isArray(parsed)) {
-				return { items: parsed.map((x) => (typeof x === "string" ? x : JSON.stringify(x))) }
-			}
-			const warning = `JSON array expected but got ${typeof parsed}; falling back to line split`
-			console.warn(`parseItems: ${warning}`)
-			return { items: lineItems(raw), warning }
-		} catch {
-			const warning = "JSON parse failed; falling back to line split"
-			console.warn(`parseItems: ${warning}`)
-			return { items: lineItems(raw), warning }
-		}
+		const parsed = JSON.parse(raw)
+		if (!Array.isArray(parsed)) throw new Error(`JSON array expected but got ${typeof parsed}`)
+		return { items: parsed.map((x) => (typeof x === "string" ? x : JSON.stringify(x))) }
 	}
 	return { items: lineItems(raw) }
 }
@@ -32,19 +19,11 @@ export function parseYesNoAnswer(raw: string): "true" | "false" {
 	throw new Error(`Condition answer must clearly start with yes or no. Received: ${raw.slice(0, 120)}`)
 }
 
-export function repairJson(raw: string): string {
-	const stripped = raw
-		.replace(/<think>[\s\S]*?<\/think>/gi, "")
-		.replace(/<think>[\s\S]*$/gi, "")
-		.trim()
-	if (stripped === "") throw new Error("Step produced no output")
-	// Extract the first balanced JSON block before jsonrepair. Without
-	// this, prose around the JSON gets wrapped into a synthetic outer array
-	// by jsonrepair, which breaks downstream loops expecting one JSON value.
-	const extracted = extractJsonBlock(stripped)
-	const repaired = jsonrepair(extracted)
-	JSON.parse(repaired)
-	return repaired
+export function normalizeJsonOutput(raw: string): string {
+	const trimmed = raw.trim()
+	if (trimmed === "") throw new Error("Step produced no output")
+	const parsed = JSON.parse(trimmed)
+	return JSON.stringify(parsed)
 }
 
 export function formatLoopSummary(count: number, iterationOutputs: string[] = []): string {

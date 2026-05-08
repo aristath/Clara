@@ -3,15 +3,17 @@ import { readSchedulerSnapshot } from "$lib/server/scheduling/observability"
 import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/scheduling/scheduler"
 import { enqueueTaskRun } from "$lib/server/scheduling/queue"
 import type { WorkItem } from "$lib/server/core/app-db"
+import { isRecord, readJsonBody } from "$lib/server/http"
+import { normalizeTaskInputs } from "$lib/server/tasks/input-values"
 
 export function GET() {
 	return json(readSchedulerSnapshot())
 }
 
 export async function POST({ request }: RequestEvent) {
-	await ensureSchedulerStarted()
-	const body = await request.json()
+	const body = await readJsonBody(request)
 	const requests = normalizeEnqueueRequests(body)
+	await ensureSchedulerStarted()
 	const items: WorkItem[] = []
 	for (const input of requests) {
 		items.push(await enqueueTaskRun(input))
@@ -56,9 +58,11 @@ function normalizeEnqueueRequest(raw: unknown): ApiEnqueueInput {
 }
 
 function normalizeInputs(raw: unknown): Record<string, string> | undefined {
-	if (raw === undefined || raw === null) return undefined
-	if (!isRecord(raw)) error(400, "inputs must be an object")
-	return Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, String(value)]))
+	try {
+		return normalizeTaskInputs(raw)
+	} catch (err) {
+		error(400, err instanceof Error ? err.message : "inputs must be an object")
+	}
 }
 
 function optionalString(raw: unknown): string | undefined {
@@ -86,8 +90,4 @@ function serializeWorkItem(item: WorkItem) {
 		status: item.status,
 		eligibleAt: item.eligibleAt,
 	}
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return Boolean(value) && typeof value === "object" && !Array.isArray(value)
 }

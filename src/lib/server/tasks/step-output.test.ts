@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest"
+import { normalizeJsonOutput, parseItems } from "./step-output"
+
+describe("normalizeJsonOutput", () => {
+	it("normalizes valid JSON", () => {
+		expect(normalizeJsonOutput('{ "a": 1 }')).toBe('{"a":1}')
+		expect(normalizeJsonOutput("[1, 2, 3]")).toBe("[1,2,3]")
+	})
+
+	it("rejects empty output", () => {
+		expect(() => normalizeJsonOutput("")).toThrow(/Step produced no output/)
+		expect(() => normalizeJsonOutput("   ")).toThrow(/Step produced no output/)
+	})
+
+	it("rejects repaired-json cases", () => {
+		expect(() => normalizeJsonOutput("{a: 1,}")).toThrow()
+		expect(() => normalizeJsonOutput('<think>plan</think>{"x":2}')).toThrow()
+		expect(() => normalizeJsonOutput('Here is JSON:\n{"x":2}')).toThrow()
+	})
+})
+
+describe("parseItems", () => {
+	it("parses line items when explicitly configured", () => {
+		expect(parseItems("alpha\n\n beta ", "lines")).toEqual({ items: ["alpha", "beta"] })
+	})
+
+	it("parses JSON arrays without fallback behavior", () => {
+		expect(parseItems('["a", {"b": 2}]', "json-array")).toEqual({ items: ["a", '{"b":2}'] })
+		expect(() => parseItems('{"a":1}', "json-array")).toThrow(/JSON array expected/)
+		expect(() => parseItems("a\nb", "json-array")).toThrow()
+	})
+})

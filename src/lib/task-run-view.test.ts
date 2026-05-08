@@ -8,6 +8,7 @@ import {
 describe("parseTaskRunStreamLine", () => {
 	it("parses SSE data lines", () => {
 		expect(parseTaskRunStreamLine('data: {"type":"done"}\r')).toEqual({ type: "done" })
+		expect(parseTaskRunStreamLine('data: {"type":"cancelled"}\r')).toEqual({ type: "cancelled" })
 	})
 
 	it("ignores non-data and malformed lines", () => {
@@ -48,6 +49,15 @@ describe("applyTaskRunEvent", () => {
 		expect(state.status).toBe("error")
 		expect(state.error).toBe("boom")
 		expect(state.log).toEqual(["✗ Read", "-- done --"])
+	})
+
+	it("marks cancelled runs distinctly from completed runs", () => {
+		let state = initialTaskRunViewState("running")
+		state = applyTaskRunEvent(state, { type: "cancelled" }).state
+
+		expect(state.status).toBe("cancelled")
+		expect(state.error).toBe("")
+		expect(state.log).toEqual(["-- cancelled --"])
 	})
 
 	it("returns MAGI output as an effect instead of mutating external stores", () => {
