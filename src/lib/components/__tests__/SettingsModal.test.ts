@@ -105,4 +105,40 @@ describe('SettingsModal — postRunHook round-trip', () => {
 			timeoutMs: 900,
 		});
 	});
+
+	it('adds MCP servers through the dedicated section', async () => {
+		const initial: Settings = {
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			contextSize: 0,
+			workspace: '',
+			mcpServers: []
+		};
+
+		const onsave = vi.fn();
+		const { getByText, getByPlaceholderText } = render(SettingsModal, {
+			props: { open: true, models: [], settings: initial, onsave }
+		});
+
+		await fireEvent.click(getByText('Add server'));
+		await fireEvent.input(getByPlaceholderText('filesystem'), { target: { value: 'search' } });
+		await fireEvent.input(getByPlaceholderText('npx @modelcontextprotocol/server-filesystem'), { target: { value: 'npx' } });
+		await fireEvent.input(getByPlaceholderText('/home/user/docs'), { target: { value: '-y mcp-search' } });
+		await fireEvent.input(getByPlaceholderText('API_KEY=abc123'), { target: { value: 'TOKEN=secret\n=ignored' } });
+		await fireEvent.click(getByText('Add'));
+		await fireEvent.click(getByText('Save'));
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const settingsCall = fetchMock.mock.calls.find(([url]) => url === '/api/settings/device');
+		expect(settingsCall, 'expected a fetch to /api/settings/device').toBeTruthy();
+		const body = JSON.parse(settingsCall![1].body as string);
+		expect(body.mcpServers).toEqual([{
+			name: 'search',
+			command: 'npx',
+			args: ['-y', 'mcp-search'],
+			env: { TOKEN: 'secret' },
+		}]);
+	});
 });
