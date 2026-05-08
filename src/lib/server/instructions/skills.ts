@@ -1,10 +1,10 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
-import { createHash } from "node:crypto"
 import { dirname, join } from "node:path"
 import { parseFrontmatter } from "./frontmatter"
 import { OVERLAY_DIR, getCachedMergeFileLists, invalidateFileCache, mergeFileLists } from "../core/overlay"
+import { appRoot } from "../core/app-root"
 
-const SKILLS_DIR = join(process.cwd(), "data", "skills")
+const SKILLS_DIR = join(appRoot(), "data", "skills")
 const OVERLAY_SKILLS_DIR = join(OVERLAY_DIR, "skills")
 
 export interface Skill {
@@ -12,7 +12,6 @@ export interface Skill {
 	name: string
 	description: string
 	content: string
-	version: string
 	source?: "core" | "overlay"
 	disabled?: boolean
 	hasCore?: boolean
@@ -26,44 +25,53 @@ export interface SkillInput {
 	disabled?: boolean
 }
 
-export async function loadSkill(skillName: string): Promise<Skill | null> {
-	// Try overlay first (override wins), then core
-	const overlayPath = join(OVERLAY_SKILLS_DIR, skillName, "SKILL.md")
-	const corePath = join(SKILLS_DIR, skillName, "SKILL.md")
+function isMissingPathError(err: unknown): boolean {
+	return typeof err === "object"
+		&& err !== null
+		&& "code" in err
+		&& (err as { code?: unknown }).code === "ENOENT"
+}
+
+async function readTextIfPresent(path: string): Promise<string | null> {
 	try {
-		const raw = await readFile(overlayPath, "utf-8")
-		const { meta, body } = parseFrontmatter(raw)
-		return {
-			id: skillName,
-			name: String(meta.name ?? skillName),
-			description: String(meta.description ?? ""),
-			content: body,
-			version: hashSkill(body),
-			source: "overlay",
-			disabled: meta.disabled === true,
-		}
-	} catch {
-		return readSkillFromPath(corePath)
+		return await readFile(path, "utf-8")
+	} catch (err) {
+		if (isMissingPathError(err)) return null
+		throw err
 	}
 }
 
-async function readSkillFromPath(fullPath: string, source?: "core" | "overlay"): Promise<Skill | null> {
-	try {
-		const raw = await readFile(fullPath, "utf-8")
-		const parts = fullPath.split("/").filter(Boolean)
-		const skillName = parts[parts.length - 2] ?? parts[parts.length - 1]
-		const { meta, body } = parseFrontmatter(raw)
+export async function loadSkill(skillName: string): Promise<Skill | null> {
+	const overlayPath = join(OVERLAY_SKILLS_DIR, skillName, "SKILL.md")
+	const corePath = join(SKILLS_DIR, skillName, "SKILL.md")
+	const overlayRaw = await readTextIfPresent(overlayPath)
+	if (overlayRaw !== null) {
+		const { meta, body } = parseFrontmatter(overlayRaw)
 		return {
 			id: skillName,
-			name: String(meta.name ?? skillName),
-			description: String(meta.description ?? ""),
+			name: frontmatterString(meta.name, "name", overlayPath, skillName),
+			description: frontmatterString(meta.description, "description", overlayPath, ""),
 			content: body,
-			version: hashSkill(body),
-			source,
+			source: "overlay",
 			disabled: meta.disabled === true,
 		}
-	} catch {
-		return null
+	}
+	return readSkillFromPath(corePath)
+}
+
+async function readSkillFromPath(fullPath: string, source?: "core" | "overlay"): Promise<Skill | null> {
+	const raw = await readTextIfPresent(fullPath)
+	if (raw === null) return null
+	const parts = fullPath.split("/").filter(Boolean)
+	const skillName = parts[parts.length - 2] ?? parts[parts.length - 1]
+	const { meta, body } = parseFrontmatter(raw)
+	return {
+		id: skillName,
+		name: frontmatterString(meta.name, "name", fullPath, skillName),
+		description: frontmatterString(meta.description, "description", fullPath, ""),
+		content: body,
+		source,
+		disabled: meta.disabled === true,
 	}
 }
 
@@ -150,16 +158,23 @@ export function uniqueSkillId(base: string, existingIds: string[]): string {
 	}
 }
 
-function hashSkill(content: string): string {
-	return createHash("sha256").update(content).digest("hex").slice(0, 12)
-}
-
 function normalizeSkillInput(id: string, input: SkillInput): SkillInput {
-	const name = String(input.name || id).trim() || id
-	const description = String(input.description || "").replace(/\s+/g, " ").trim()
-	const content = String(input.content || "").replace(/\r\n/g, "\n").trim()
+	const name = stringInput(input.name, "name").trim() || id
+	const description = stringInput(input.description, "description").replace(/\s+/g, " ").trim()
+	const content = stringInput(input.content, "content").replace(/\r\n/g, "\n").trim()
 	if (!content && input.disabled !== true) throw new Error("Skill content is required")
 	return { name, description, content, disabled: input.disabled === true }
+}
+
+function frontmatterString(value: unknown, field: string, file: string, defaultValue: string): string {
+	if (value === undefined || value === null) return defaultValue
+	if (typeof value !== "string") throw new Error(`${field} must be a string in ${file}`)
+	return value
+}
+
+function stringInput(value: unknown, field: string): string {
+	if (typeof value !== "string") throw new Error(`Skill ${field} must be a string`)
+	return value
 }
 
 function formatSkill(input: SkillInput): string {

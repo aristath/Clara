@@ -3,25 +3,39 @@ import { join, basename } from "node:path"
 import { parseFrontmatter } from "./frontmatter"
 import { loadSkill } from "./skills"
 import { OVERLAY_DIR, getCachedMergeFileLists } from "../core/overlay"
+import { appRoot } from "../core/app-root"
 import type { AgentConfig, ResolvedAgent } from "$lib/types/agents"
 
-const AGENTS_DIR = join(process.cwd(), "data", "agents")
+const AGENTS_DIR = join(appRoot(), "data", "agents")
 const OVERLAY_AGENTS_DIR = join(OVERLAY_DIR, "agents")
 
 async function loadAgentConfig(fullPath: string): Promise<AgentConfig | null> {
+	const raw = await readTextIfPresent(fullPath)
+	if (raw === null) return null
+	const id = basename(fullPath, ".md")
+	const { meta } = parseFrontmatter(raw)
+	return {
+		id,
+		name: frontmatterString(meta.name, "name", fullPath, id),
+		description: frontmatterString(meta.description, "description", fullPath, ""),
+		temperature: typeof meta.temperature === "number" ? meta.temperature : undefined,
+		skills: Array.isArray(meta.skills) ? meta.skills : [],
+	}
+}
+
+function isMissingPathError(err: unknown): boolean {
+	return typeof err === "object"
+		&& err !== null
+		&& "code" in err
+		&& (err as { code?: unknown }).code === "ENOENT"
+}
+
+async function readTextIfPresent(path: string): Promise<string | null> {
 	try {
-		const id = basename(fullPath, ".md")
-		const raw = await readFile(fullPath, "utf-8")
-		const { meta } = parseFrontmatter(raw)
-		return {
-			id,
-			name: String(meta.name ?? id),
-			description: String(meta.description ?? ""),
-			temperature: typeof meta.temperature === "number" ? meta.temperature : undefined,
-			skills: Array.isArray(meta.skills) ? meta.skills : [],
-		}
-	} catch {
-		return null
+		return await readFile(path, "utf-8")
+	} catch (err) {
+		if (isMissingPathError(err)) return null
+		throw err
 	}
 }
 
@@ -32,34 +46,35 @@ export async function listAgents(): Promise<AgentConfig[]> {
 }
 
 export async function resolveAgent(id: string): Promise<ResolvedAgent | null> {
-	// Try overlay first
 	const overlayPath = join(OVERLAY_AGENTS_DIR, `${id}.md`)
-	let raw: string
-	try {
-		raw = await readFile(overlayPath, "utf-8")
-	} catch {
-		// Fall back to core
-		const corePath = join(AGENTS_DIR, `${id}.md`)
-		try {
-			raw = await readFile(corePath, "utf-8")
-		} catch {
-			return null
-		}
+	const corePath = join(AGENTS_DIR, `${id}.md`)
+	let sourcePath = overlayPath
+	let raw = await readTextIfPresent(overlayPath)
+	if (raw === null) {
+		sourcePath = corePath
+		raw = await readTextIfPresent(corePath)
 	}
+	if (raw === null) return null
 
 	const { meta, body } = parseFrontmatter(raw)
 	const skillNames: string[] = Array.isArray(meta.skills) ? meta.skills : []
 	const loadedSkills = await Promise.all(skillNames.map(loadSkill))
 	const skillBlocks = loadedSkills
-		.filter((s): s is NonNullable<typeof s> => s !== null)
+		.filter((s): s is NonNullable<typeof s> => s !== null && s.disabled !== true)
 		.map((s) => `\n\n## Skill: ${s.name}\n\n${s.content}`)
 
 	return {
 		id,
-		name: String(meta.name ?? id),
-		description: String(meta.description ?? ""),
+		name: frontmatterString(meta.name, "name", sourcePath, id),
+		description: frontmatterString(meta.description, "description", sourcePath, ""),
 		temperature: typeof meta.temperature === "number" ? meta.temperature : undefined,
 		skills: skillNames,
 		systemPrompt: body + skillBlocks.join(""),
 	}
+}
+
+function frontmatterString(value: unknown, field: string, file: string, defaultValue: string): string {
+	if (value === undefined || value === null) return defaultValue
+	if (typeof value !== "string") throw new Error(`${field} must be a string in ${file}`)
+	return value
 }

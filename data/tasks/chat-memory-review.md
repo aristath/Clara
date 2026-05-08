@@ -8,13 +8,13 @@ description: "Review recent chat windows for durable memories and store useful c
 --- step
 id: "collect-review-windows"
 label: "Collect Review Windows"
-type: "prompt"
+type: "shell"
 timeout: 900
 ---
 
-Collect chat windows that need durable memory review.
-
-Make exactly one list_chat_memory_review_candidates tool call with limit 4, window_messages 16, and older_than_minutes 45. After the tool result, output the JSON array verbatim. Do not add prose.
+```bash
+node "$ASSISTANT_APP_ROOT/scripts/chat-memory-review.mjs" list --limit 4 --window-messages 16 --older-than-minutes 45
+```
 
 --- step
 id: "review-windows"
@@ -110,13 +110,12 @@ id: "mark-window-reviewed"
 label: "Mark Window Reviewed"
 parent: "review-windows"
 dependsOn: "store-memory-candidates"
-type: "prompt"
-timeout: 900
+type: "shell"
+timeout: 30
 ---
 
-Mark this chat review window as processed.
-
-Review window JSON:
-{{item}}
-
-Make exactly one mark_chat_memory_reviewed tool call. Use session_id from the review window JSON and through_message_id from the review window JSON. After the tool result, output it verbatim. Do not call any other tool.
+```bash
+node "$ASSISTANT_APP_ROOT/scripts/chat-memory-review.mjs" mark <<'JSON'
+{"session_id": {{item.session_id.json}}, "through_message_id": {{item.through_message_id.json}}}
+JSON
+```
