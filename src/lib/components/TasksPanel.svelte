@@ -6,13 +6,23 @@
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import { magiStore } from "$lib/store/magi"
 	import {
+		createTask as createTaskDefinition,
+		deleteTask as deleteTaskDefinition,
+		listTasks,
+		loadTask,
+		readTaskRunStream,
+		reconnectTaskRun,
+		saveTaskMarkdown,
+		startTaskRun,
+		stopTaskRun,
+		validateTask as validateTaskDefinition,
+		type TaskPayload,
+	} from "$lib/task-client"
+	import {
 		applyTaskRunEvent,
 		initialTaskRunViewState,
-		parseTaskRunStreamLine,
 		type TaskRunStatus,
 	} from "$lib/task-run-view"
-
-	type TaskPayload = TaskDefinition & { markdown: string }
 
 	let tasks = $state<TaskDefinition[]>([])
 	let selectedId = $state<string | null>(null)
@@ -61,15 +71,6 @@
 		void scrollRunOutput()
 	})
 
-	async function readError(res: Response): Promise<string> {
-		try {
-			const body = await res.json()
-			return typeof body.message === "string" ? body.message : res.statusText
-		} catch {
-			return res.statusText
-		}
-	}
-
 	function resetRunState() {
 		reconnectAbort?.abort()
 		reconnectAbort = null
@@ -82,9 +83,7 @@
 		loading = true
 		errorText = ""
 		try {
-			const taskRes = await fetch("/api/tasks")
-			if (!taskRes.ok) throw new Error(await readError(taskRes))
-			tasks = await taskRes.json()
+			tasks = await listTasks()
 			const selectedStillExists = selectedId ? tasks.some((task) => task.id === selectedId) : false
 			if (selectedId && !selectedStillExists) clearLoadedTask()
 			if (selectedStillExists && selectedId && loadedTask?.id !== selectedId) void selectTask(selectedId)
@@ -120,9 +119,7 @@
 		resetRunState()
 		loadingTask = true
 		try {
-			const res = await fetch(`/api/tasks/${encodeURIComponent(id)}`, { signal: controller.signal })
-			if (!res.ok) throw new Error(await readError(res))
-			const payload: TaskPayload = await res.json()
+			const payload = await loadTask(id, controller.signal)
 			if (controller.signal.aborted || selectedId !== id) return
 			loadedTask = payload
 			draftMarkdown = payload.markdown
@@ -142,13 +139,7 @@
 		creating = true
 		errorText = ""
 		try {
-			const res = await fetch("/api/tasks", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ name: "New Task" }),
-			})
-			if (!res.ok) throw new Error(await readError(res))
-			const task: TaskPayload = await res.json()
+			const task = await createTaskDefinition("New Task")
 			tasks = [...tasks, task].sort((a, b) => a.name.localeCompare(b.name))
 			taskLoadAbort?.abort()
 			taskLoadAbort = null
@@ -170,13 +161,7 @@
 		errorText = ""
 		lintText = ""
 		try {
-			const res = await fetch(`/api/tasks/${encodeURIComponent(loadedTask.id)}`, {
-				method: "PUT",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ markdown: draftMarkdown }),
-			})
-			if (!res.ok) throw new Error(await readError(res))
-			const saved: TaskPayload = await res.json()
+			const saved = await saveTaskMarkdown(loadedTask.id, draftMarkdown)
 			tasks = tasks.map((task) => task.id === saved.id ? saved : task).sort((a, b) => a.name.localeCompare(b.name))
 			selectedId = saved.id
 			loadedTask = saved
@@ -195,8 +180,7 @@
 		errorText = ""
 		try {
 			const deletedId = loadedTask.id
-			const res = await fetch(`/api/tasks/${encodeURIComponent(deletedId)}`, { method: "DELETE" })
-			if (!res.ok) throw new Error(await readError(res))
+			await deleteTaskDefinition(deletedId)
 			tasks = tasks.filter((task) => task.id !== deletedId)
 			clearLoadedTask()
 			if (tasks[0]) void selectTask(tasks[0].id)
@@ -216,9 +200,7 @@
 			return
 		}
 		try {
-			const res = await fetch(`/api/tasks/${encodeURIComponent(loadedTask.id)}/validate`)
-			if (!res.ok) throw new Error(await readError(res))
-			const result = await res.json() as { ok: boolean; errors: string[]; warnings: string[] }
+			const result = await validateTaskDefinition(loadedTask.id)
 			lintText = result.ok
 				? (result.warnings.length ? result.warnings.join("; ") : "ok")
 				: result.errors.join("; ")
@@ -229,7 +211,7 @@
 
 	async function stopTask() {
 		if (!loadedTask) return
-		await fetch(`/api/tasks/${encodeURIComponent(loadedTask.id)}/run`, { method: "DELETE" })
+		await stopTaskRun(loadedTask.id)
 		appendRunLog("-- cancelled --")
 		runStatus = "cancelled"
 	}
@@ -248,14 +230,8 @@
 		reconnectAbort = null
 		runStreamSeq++
 		try {
-			const res = await fetch(`/api/tasks/${encodeURIComponent(loadedTask.id)}/run`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ mode: runMode }),
-			})
-			if (!res.ok) throw new Error(await readError(res))
-			if (!res.body) throw new Error("Empty response")
-			await readRunStream(res.body)
+			const body = await startTaskRun(loadedTask.id, runMode)
+			await readTaskRunStream(body, handleRunEvent)
 		} catch (err: unknown) {
 			runStatus = "error"
 			runError = errorMessage(err)
@@ -268,16 +244,14 @@
 		const controller = new AbortController()
 		reconnectAbort = controller
 		try {
-			const res = await fetch(`/api/tasks/${encodeURIComponent(id)}/run`, { signal: controller.signal })
+			const body = await reconnectTaskRun(id, controller.signal)
 			if (seq !== runStreamSeq || selectedId !== id) return
-			if (res.status === 204) return
-			if (!res.ok) throw new Error(await readError(res))
-			if (!res.body) return
+			if (!body) return
 			runStatus = "running"
 			runError = ""
 			runLog = []
 			liveOutput = ""
-			await readRunStream(res.body)
+			await readTaskRunStream(body, handleRunEvent)
 		} catch (err: unknown) {
 			if (isAbortError(err)) return
 			if (seq !== runStreamSeq || selectedId !== id) return
@@ -286,28 +260,6 @@
 		} finally {
 			if (reconnectAbort === controller) reconnectAbort = null
 		}
-	}
-
-	async function readRunStream(body: ReadableStream<Uint8Array>) {
-		const reader = body.getReader()
-		const decoder = new TextDecoder()
-		let buffer = ""
-		while (true) {
-			const { done, value } = await reader.read()
-			if (done) break
-			buffer += decoder.decode(value, { stream: true })
-			const lines = buffer.split("\n")
-			buffer = lines.pop() ?? ""
-			for (const line of lines) {
-				handleRunStreamLine(line)
-			}
-		}
-		if (buffer.trim()) handleRunStreamLine(buffer)
-	}
-
-	function handleRunStreamLine(rawLine: string) {
-		const event = parseTaskRunStreamLine(rawLine)
-		if (event) handleRunEvent(event)
 	}
 
 	function appendRunLog(line: string) {
