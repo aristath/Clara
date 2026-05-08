@@ -9,7 +9,7 @@ import { loadIdentity } from "../core/identity"
 import { listSkills } from "../instructions/skills"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
 import { ThinkTagWrapper } from "./think-wrapper"
-import { expandPaths, expandSettings, WORKSPACE_DIR } from "../core/workspace"
+import { defaultWorkspace, expandPaths, expandSettings } from "../core/workspace"
 import { userDataDir } from "../core/users"
 import { messageParamText, toOpenAIMessage, type IncomingChatMessage } from "./messages"
 import { buildMemoryContext } from "../memory/context"
@@ -148,7 +148,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		const toolCtx: ToolContext = { skills: skills.length > 0 ? skills : undefined, agentRunner }
 		const tools = [...getBuiltinToolDefinitions(toolCtx), ...toOpenAITools(mcpHandles)]
 
-		const workspace = settings.workspace || WORKSPACE_DIR
+		const workspace = settings.workspace || defaultWorkspace()
 		const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
 		const workspaceNote = `Your workspace is ${workspace}. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.`
 		const imageNote = "When the user asks to edit an attached image, use the provided local_path for that image. Prefer edit_image for deterministic edits such as cropping, resizing, recoloring, compositing, annotation, cleanup, filters, and format conversion. Use attach_image for images created by other tools or scripts so the result is displayed in chat."
