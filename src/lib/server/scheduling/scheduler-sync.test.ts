@@ -106,4 +106,28 @@ describe("scheduler definition sync", () => {
 		expect(cronTasks.has("task:old")).toBe(false)
 		expect(app.setScheduledTaskEnabled).toHaveBeenCalledWith("task:old:stale", false)
 	})
+
+	it("disables retired pipeline schedule rows", () => {
+		const retiredPipeline: ScheduledTask = {
+			id: "pipeline:research:cron",
+			taskId: "research",
+			runAsUserId: "user-1",
+			trigger: { type: "cron", schedule: "0 9 * * *" },
+			policy: { runWhen: "immediate" },
+			enabled: true,
+			createdAt: 1000,
+			updatedAt: 1000,
+		}
+		const app = appMock([retiredPipeline])
+
+		syncScheduledTaskDefinitions([
+			task({ schedule: "0 9 * * *" }),
+		], app, new Map(), vi.fn())
+
+		expect(app.upsertScheduledTask).toHaveBeenCalledWith(expect.objectContaining({
+			id: "task:research:cron",
+			taskId: "research",
+		}))
+		expect(app.setScheduledTaskEnabled).toHaveBeenCalledWith("pipeline:research:cron", false)
+	})
 })

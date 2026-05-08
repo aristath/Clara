@@ -91,4 +91,20 @@ describe('readSchedulerSnapshot', () => {
 		expect(snapshot.summary.queuedWork).toBe(125)
 		expect(snapshot.summary.activeWork).toBe(125)
 	})
+
+	it('hides retired pipeline schedule rows from the scheduler snapshot', () => {
+		const handle = createAppDb(':memory:')
+		handle.db.exec(`
+			INSERT INTO scheduled_tasks (
+				id, task_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at
+			) VALUES (
+				'pipeline:demo:cron', 'demo', 'user-1', '{"type":"cron","schedule":"0 9 * * *"}', '{"runWhen":"immediate"}', 1, 1000, 1000
+			)
+		`)
+
+		const snapshot = readSchedulerSnapshot(handle, 3000)
+
+		expect(snapshot.tasks).toEqual([])
+		expect(snapshot.summary.tasks).toBe(0)
+	})
 })

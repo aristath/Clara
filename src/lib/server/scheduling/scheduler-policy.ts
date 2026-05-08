@@ -31,6 +31,10 @@ export function isScheduleId(scheduleId: string): boolean {
 	return parseScheduleId(scheduleId) !== null
 }
 
+export function isRetiredPipelineScheduleId(scheduleId: string): boolean {
+	return scheduleId.startsWith("pipeline:") && (scheduleId.endsWith(":cron") || scheduleId.endsWith(":stale"))
+}
+
 export function cronTaskPolicy() {
 	return { runWhen: "immediate", priority: 0, source: "task.schedule" }
 }
