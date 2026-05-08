@@ -1,11 +1,9 @@
 import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { db, stmts } from '$lib/server/core/user-db'
-import { normalizeContent, parseStoredContent, serializeContent } from '$lib/types/chat'
-import { queueChatEmbeddingIndex } from '$lib/server/chat/search'
 import { errorMessage, errorStatus } from '$lib/errors'
 import { readJsonObjectBody } from '$lib/server/http'
 import type { MessageRole } from '$lib/types/chat'
+import { appendChatMessage, loadChatMessages, replaceChatMessages } from '$lib/server/chat/sessions'
 
 const VALID_ROLES: MessageRole[] = ['user', 'assistant']
 
@@ -33,17 +31,7 @@ function validateReplacementMessages(value: unknown): Array<{ role: MessageRole;
 
 export const GET: RequestHandler = async ({ params }) => {
   try {
-    const messages = stmts.loadMessages.all(params.id) as Array<{
-      id: number
-      session_id: string
-      role: string
-      content: string
-      created_at: number
-    }>
-    return json(messages.map((m) => ({
-      ...m,
-      content: parseStoredContent(m.content),
-    })))
+    return json(loadChatMessages(params.id))
   } catch (err: unknown) {
     console.error('Failed to load messages:', errorMessage(err))
     throw err
@@ -56,18 +44,7 @@ export const PUT: RequestHandler = async ({ params, request }) => {
     const body = await readJsonObjectBody(request)
     const messages = validateReplacementMessages(body.messages)
 
-    const session = stmts.getSession.get(params.id)
-    if (!session) error(404, "Session not found")
-
-    const now = Date.now()
-    db.transaction(() => {
-      stmts.deleteMessages.run(params.id)
-      for (const m of messages) {
-        stmts.insertMessage.run(params.id, m.role, serializeContent(normalizeContent(m.content)), now)
-      }
-      stmts.bumpSession.run(now, params.id)
-    })()
-    queueChatEmbeddingIndex()
+    if (!replaceChatMessages(params.id, messages)) error(404, "Session not found")
 
     return json({ ok: true })
   } catch (err: unknown) {
@@ -89,18 +66,10 @@ export const POST: RequestHandler = async ({ params, request }) => {
 
     const messageRole = validateRole(role)
 
-    const existing = stmts.getSession.get(params.id)
-    if (!existing) error(404, 'Session not found')
+    const result = appendChatMessage(params.id, messageRole, content)
+    if (!result) error(404, 'Session not found')
 
-    const now = Date.now()
-    const result = db.transaction(() => {
-      const r = stmts.insertMessage.run(params.id, messageRole, serializeContent(normalizeContent(content)), now)
-      stmts.bumpSession.run(now, params.id)
-      return r
-    })()
-    queueChatEmbeddingIndex()
-
-    return json({ id: result.lastInsertRowid as number, created_at: now })
+    return json(result)
   } catch (err: unknown) {
     if (errorStatus(err)) throw err
     console.error('Failed to append message:', errorMessage(err))

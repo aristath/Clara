@@ -1,12 +1,12 @@
 import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { stmts } from '$lib/server/core/user-db'
 import { errorMessage, errorStatus } from '$lib/errors'
 import { readJsonObjectBody } from '$lib/server/http'
+import { deleteChatSession, getChatSession, updateChatSession } from '$lib/server/chat/sessions'
 
 export const GET: RequestHandler = async ({ params }) => {
   try {
-    const session = stmts.getSession.get(params.id)
+    const session = getChatSession(params.id)
     if (!session) error(404, 'Session not found')
     return json(session)
   } catch (err: unknown) {
@@ -19,31 +19,31 @@ export const GET: RequestHandler = async ({ params }) => {
 export const PUT: RequestHandler = async ({ params, request }) => {
   try {
     const body = await readJsonObjectBody(request)
-    const now = Date.now()
-
-    const existing = stmts.getSession.get(params.id)
+    const existing = getChatSession(params.id)
     if (!existing) error(404, 'Session not found')
 
+    const changes: { name?: string; agent_id?: string | null; archived?: boolean } = {}
     if (body?.name !== undefined) {
       if (typeof body.name !== 'string') {
         error(400, 'name must be a string')
       }
-      stmts.updateSessionName.run(body.name, now, params.id)
+      changes.name = body.name
     }
     if (body?.agent_id !== undefined) {
       if (body.agent_id !== null && typeof body.agent_id !== 'string') {
         error(400, 'agent_id must be a string or null')
       }
-      stmts.updateSessionAgent.run(body.agent_id, now, params.id)
+      changes.agent_id = body.agent_id
     }
     if (body?.archived !== undefined) {
       if (typeof body.archived !== 'boolean') {
         error(400, 'archived must be a boolean')
       }
-      stmts.updateSessionArchive.run(body.archived ? now : null, now, params.id)
+      changes.archived = body.archived
     }
 
-    const session = stmts.getSession.get(params.id) as { id: string; name: string; created_at: number; updated_at: number; agent_id: string | null; archived_at: number | null }
+    const session = updateChatSession(params.id, changes)
+    if (!session) error(404, 'Session not found')
     return json(session)
   } catch (err: unknown) {
     if (errorStatus(err)) throw err
@@ -54,10 +54,7 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 
 export const DELETE: RequestHandler = async ({ params }) => {
   try {
-    const existing = stmts.getSession.get(params.id)
-    if (!existing) error(404, 'Session not found')
-
-    stmts.deleteSession.run(params.id)
+    if (!deleteChatSession(params.id)) error(404, 'Session not found')
     return json({ ok: true })
   } catch (err: unknown) {
     if (errorStatus(err)) throw err

@@ -1,5 +1,4 @@
 import { error, type RequestEvent } from "@sveltejs/kit"
-import { stmts } from "$lib/server/core/user-db"
 import {
 	abortChatRun,
 	cleanupRecentChatRuns,
@@ -12,6 +11,7 @@ import {
 	type ChatRequestBody,
 } from "$lib/server/chat/runner"
 import { readJsonBody } from "$lib/server/http"
+import { getChatSession } from "$lib/server/chat/sessions"
 
 export async function GET({ url }: RequestEvent) {
 	cleanupRecentChatRuns()
@@ -38,7 +38,7 @@ export async function POST({ request }: RequestEvent) {
 		return streamChatRun(run)
 	}
 
-	if (!stmts.getSession.get(sessionId)) error(404, "Session not found")
+	if (!getChatSession(sessionId)) error(404, "Session not found")
 	if (hasRunningChatRun(sessionId)) error(409, "Chat run already in progress")
 
 	const run = createPersistentChatRun(sessionId)

@@ -1,7 +1,7 @@
 import { json, error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { stmts } from '$lib/server/core/user-db'
 import { readJsonObjectBody } from '$lib/server/http'
+import { deleteMessageReaction, getMessageReaction, setMessageReaction } from '$lib/server/chat/sessions'
 
 const VALID_TYPES = ['heart', 'thumbs_up', 'thumbs_down'] as const
 type ReactionType = (typeof VALID_TYPES)[number]
@@ -9,8 +9,7 @@ type ReactionType = (typeof VALID_TYPES)[number]
 export const GET: RequestHandler = async ({ params }) => {
 	const messageId = Number(params.id)
 	if (!Number.isInteger(messageId)) error(400, 'Invalid message id')
-	const reaction = stmts.getReaction.get(messageId) as { type: ReactionType } | undefined
-	return json(reaction ?? null)
+	return json(getMessageReaction(messageId))
 }
 
 export const PUT: RequestHandler = async ({ params, request }) => {
@@ -22,15 +21,13 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 		error(400, `type must be one of: ${VALID_TYPES.join(', ')}`)
 	}
 
-	if (!stmts.getMessage.get(messageId)) error(404, 'Message not found')
-
-	stmts.upsertReaction.run(messageId, type, Date.now())
+	if (!setMessageReaction(messageId, type as ReactionType)) error(404, 'Message not found')
 	return json({ ok: true })
 }
 
 export const DELETE: RequestHandler = async ({ params }) => {
 	const messageId = Number(params.id)
 	if (!Number.isInteger(messageId)) error(400, 'Invalid message id')
-	stmts.deleteReaction.run(messageId)
+	deleteMessageReaction(messageId)
 	return json({ ok: true })
 }
