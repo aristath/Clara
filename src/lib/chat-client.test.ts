@@ -1,0 +1,136 @@
+import { afterEach, describe, expect, it, vi } from "vitest"
+import {
+	readChatStream,
+	reconnectChatRun,
+	startChatRun,
+	toggleMessageReaction,
+	uploadImageFiles,
+} from "./chat-client"
+
+function streamFrom(chunks: string[]): ReadableStream<Uint8Array> {
+	return new ReadableStream<Uint8Array>({
+		start(controller) {
+			const encoder = new TextEncoder()
+			for (const chunk of chunks) controller.enqueue(encoder.encode(chunk))
+			controller.close()
+		},
+	})
+}
+
+describe("readChatStream", () => {
+	it("streams visible text while returning the final message", async () => {
+		const visible: string[] = []
+
+		const result = await readChatStream(streamFrom(["hel", "lo"]), {
+			onVisibleText: (text) => visible.push(text),
+		})
+
+		expect(visible).toEqual(["hel", "hello"])
+		expect(result).toEqual({ type: "message", text: "hello" })
+	})
+
+	it("detects compaction sentinels split across chunks", async () => {
+		const visible: string[] = []
+
+		const result = await readChatStream(streamFrom(["visible\n__COM", "PACT__:eyJvayI6dHJ1ZX0="]), {
+			onVisibleText: (text) => visible.push(text),
+		})
+
+		expect(visible.at(-1)).toBe("visible")
+		expect(result).toEqual({
+			type: "compact",
+			visibleText: "visible",
+			payload: "eyJvayI6dHJ1ZX0=",
+		})
+	})
+
+	it("separates streamed content from terminal errors", async () => {
+		const result = await readChatStream(streamFrom(["partial\n__ERROR__:tool failed"]))
+
+		expect(result).toEqual({
+			type: "error",
+			visibleText: "partial",
+			error: "tool failed",
+		})
+	})
+
+	it("returns empty when the stream has no content", async () => {
+		await expect(readChatStream(streamFrom([]))).resolves.toEqual({ type: "empty" })
+	})
+})
+
+describe("chat API helpers", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals()
+	})
+
+	it("extracts run headers from successful chat starts", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () =>
+				new Response("ok", {
+					headers: {
+						"X-Chat-Run-Id": "run-1",
+						"X-Assistant-Message-Id": "42",
+					},
+				}),
+			),
+		)
+
+		const run = await startChatRun({
+			messages: [],
+			sessionId: "s1",
+			temperature: 0.7,
+			mode: "balanced",
+		}, new AbortController().signal)
+
+		expect(run.runId).toBe("run-1")
+		expect(run.assistantMessageId).toBe(42)
+		expect(run.body).toBeTruthy()
+	})
+
+	it("returns null for reconnects without active streams", async () => {
+		vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })))
+
+		await expect(reconnectChatRun("s1", new AbortController().signal)).resolves.toBeNull()
+	})
+
+	it("uploads image files as chat image parts", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () =>
+				Response.json({
+					id: "asset-1",
+					mimeType: "image/png",
+					filename: "image.png",
+					url: "/api/assets/asset-1",
+					width: 10,
+					height: 20,
+					sizeBytes: 30,
+				}),
+			),
+		)
+		const files = [new File(["x"], "image.png", { type: "image/png" })] as unknown as FileList
+
+		await expect(uploadImageFiles(files)).resolves.toEqual([
+			{
+				type: "image",
+				assetId: "asset-1",
+				mimeType: "image/png",
+				filename: "image.png",
+				url: "/api/assets/asset-1",
+				width: 10,
+				height: 20,
+				sizeBytes: 30,
+				source: "upload",
+			},
+		])
+	})
+
+	it("returns the next reaction state after server writes", async () => {
+		vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })))
+
+		await expect(toggleMessageReaction(1, "thumbs_up", "thumbs_up")).resolves.toBeNull()
+		await expect(toggleMessageReaction(1, undefined, "thumbs_down")).resolves.toBe("thumbs_down")
+	})
+})
