@@ -70,6 +70,43 @@ describe("extractive content summarizer", () => {
 		expect(extractor).not.toHaveBeenCalled()
 	})
 
+	it("skips oversized source sentences instead of emitting huge bullets", async () => {
+		const extractor = vi.fn(async () => embeddingTensor([
+			[1, 0],
+			[0, 1],
+		]))
+		const summarizer = createExtractiveContentSummarizer({
+			maxSentenceChars: 80,
+			maxSummarySentences: 2,
+			minSentenceChars: 1,
+		}, {
+			loadTransformers: async () => ({
+				env: {},
+				pipeline: async () => extractor,
+			}),
+		})
+
+		const summary = await summarizer.summarize({
+			format: "text",
+			content: [
+				"Useful aircraft demand improved.",
+				`This sentence is intentionally too long to be useful as a summary bullet because it contains sprawling scraped page text ${"x".repeat(120)}.`,
+				"Execution risk remains important.",
+			].join(" "),
+		}, new AbortController().signal)
+
+		expect(summary).toBe([
+			"## Summary",
+			"",
+			"- Useful aircraft demand improved.",
+			"- Execution risk remains important.",
+		].join("\n"))
+		expect(extractor).toHaveBeenCalledWith([
+			"passage: Useful aircraft demand improved.",
+			"passage: Execution risk remains important.",
+		], { pooling: "mean", normalize: true })
+	})
+
 	it("surfaces unexpected embedding shapes instead of fabricating a summary", async () => {
 		const summarizer = createExtractiveContentSummarizer({}, {
 			loadTransformers: async () => ({

@@ -8,6 +8,7 @@ export const DEFAULT_EXTRACTIVE_SUMMARIZER_MODEL = "Xenova/multilingual-e5-small
 const DEFAULT_MAX_INPUT_SENTENCES = 96
 const DEFAULT_MAX_SUMMARY_SENTENCES = 6
 const DEFAULT_MIN_SENTENCE_CHARS = 24
+const DEFAULT_MAX_SENTENCE_CHARS = 800
 const DEFAULT_CACHE_DIR = join(homedir(), ".assistant", "models", "transformers")
 
 type FeatureExtractionOptions = {
@@ -42,6 +43,7 @@ export interface ExtractiveSummarizerOptions {
 	maxInputSentences?: number
 	maxSummarySentences?: number
 	minSentenceChars?: number
+	maxSentenceChars?: number
 }
 
 interface ExtractiveSummarizerDeps {
@@ -63,6 +65,7 @@ export function createExtractiveContentSummarizer(
 	const maxInputSentences = boundedInteger(options.maxInputSentences, DEFAULT_MAX_INPUT_SENTENCES, 1, 512)
 	const maxSummarySentences = boundedInteger(options.maxSummarySentences, DEFAULT_MAX_SUMMARY_SENTENCES, 1, 24)
 	const minSentenceChars = boundedInteger(options.minSentenceChars, DEFAULT_MIN_SENTENCE_CHARS, 1, 200)
+	const maxSentenceChars = boundedInteger(options.maxSentenceChars, DEFAULT_MAX_SENTENCE_CHARS, minSentenceChars, 4000)
 	let extractorPromise: Promise<FeatureExtractor> | undefined
 
 	async function getExtractor(): Promise<FeatureExtractor> {
@@ -75,7 +78,10 @@ export function createExtractiveContentSummarizer(
 		backend: "transformers.js",
 		async summarize(input: ContentSummaryInput, signal: AbortSignal): Promise<string> {
 			throwIfAborted(signal)
-			const sentences = splitSummarySentences(contentText(input), minSentenceChars).slice(0, maxInputSentences)
+			const sentences = splitSummarySentences(contentText(input), {
+				minChars: minSentenceChars,
+				maxChars: maxSentenceChars,
+			}).slice(0, maxInputSentences)
 			if (sentences.length === 0) return ""
 
 			const extractor = await getExtractor()
@@ -134,13 +140,13 @@ function contentText(input: ContentSummaryInput): string {
 	return normalizeWhitespace(blocks.length > 0 ? blocks.join(" ") : dom.window.document.body.textContent ?? "")
 }
 
-function splitSummarySentences(text: string, minSentenceChars: number): string[] {
+function splitSummarySentences(text: string, limits: { minChars: number; maxChars: number }): string[] {
 	const seen = new Set<string>()
 	const segmenter = new Intl.Segmenter(undefined, { granularity: "sentence" })
 	const sentences: string[] = []
 	for (const part of segmenter.segment(text)) {
 		const sentence = normalizeWhitespace(part.segment)
-		if (sentence.length < minSentenceChars) continue
+		if (sentence.length < limits.minChars || sentence.length > limits.maxChars) continue
 		const key = sentence.toLocaleLowerCase()
 		if (seen.has(key)) continue
 		seen.add(key)
