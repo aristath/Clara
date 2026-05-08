@@ -69,6 +69,101 @@ describe('createAppDb', () => {
 		}
 	})
 
+	it('migrates the intermediate pipeline scheduler schema to task scheduling', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'assistant-app-db-'))
+		const path = join(dir, 'app.sqlite')
+		try {
+			const db = new Database(path)
+			db.exec(`
+				CREATE TABLE scheduled_tasks (
+					id             TEXT PRIMARY KEY,
+					pipeline_id    TEXT NOT NULL,
+					run_as_user_id TEXT NOT NULL,
+					trigger_json   TEXT NOT NULL,
+					policy_json    TEXT NOT NULL,
+					enabled        INTEGER NOT NULL DEFAULT 1,
+					created_at     INTEGER NOT NULL,
+					updated_at     INTEGER NOT NULL
+				);
+				CREATE TABLE scheduled_task_state (
+					task_id              TEXT PRIMARY KEY,
+					status               TEXT NOT NULL,
+					last_started_at      INTEGER,
+					last_finished_at     INTEGER,
+					last_success_at      INTEGER,
+					next_eligible_at     INTEGER,
+					consecutive_failures INTEGER NOT NULL DEFAULT 0,
+					last_error           TEXT,
+					updated_at           INTEGER NOT NULL
+				);
+				CREATE TABLE work_queue (
+					id             TEXT PRIMARY KEY,
+					task_id        TEXT NOT NULL,
+					pipeline_id    TEXT NOT NULL,
+					run_as_user_id TEXT NOT NULL,
+					priority       INTEGER NOT NULL DEFAULT 0,
+					status         TEXT NOT NULL,
+					eligible_at    INTEGER NOT NULL,
+					claimed_at     INTEGER,
+					started_at     INTEGER,
+					finished_at    INTEGER,
+					error          TEXT,
+					created_at     INTEGER NOT NULL,
+					updated_at     INTEGER NOT NULL,
+					title          TEXT,
+					inputs_json    TEXT NOT NULL DEFAULT '{}',
+					dedupe_key     TEXT,
+					run_mode       TEXT NOT NULL DEFAULT 'balanced'
+				);
+				INSERT INTO scheduled_tasks (
+					id, pipeline_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at
+				) VALUES (
+					'pipeline:daily:cron', 'daily', 'user-1', '{"type":"cron","cron":"0 9 * * *"}', '{"runWhen":"idle"}', 1, 1000, 1000
+				);
+				INSERT INTO scheduled_task_state (task_id, status, updated_at)
+				VALUES ('pipeline:daily:cron', 'idle', 1000);
+				INSERT INTO work_queue (
+					id, task_id, pipeline_id, run_as_user_id, priority, status, eligible_at,
+					created_at, updated_at, title, inputs_json, dedupe_key, run_mode
+				) VALUES (
+					'work-1', 'pipeline:daily:cron', 'daily', 'user-1', 5, 'done', 1000,
+					1000, 1100, 'Daily', '{"symbol":"EXAMPLE.US"}', 'daily:EXAMPLE.US', 'deep'
+				);
+			`)
+			db.close()
+
+			const handle = createAppDb(path)
+			const scheduledColumns = handle.db.prepare(`PRAGMA table_info(scheduled_tasks)`).all() as Array<{ name: string }>
+			const stateColumns = handle.db.prepare(`PRAGMA table_info(scheduled_task_state)`).all() as Array<{ name: string }>
+			const queueColumns = handle.db.prepare(`PRAGMA table_info(work_queue)`).all() as Array<{ name: string }>
+
+			expect(scheduledColumns.map((column) => column.name)).toContain('task_id')
+			expect(scheduledColumns.map((column) => column.name)).not.toContain('pipeline_id')
+			expect(stateColumns.map((column) => column.name)).toContain('schedule_id')
+			expect(stateColumns.map((column) => column.name)).not.toContain('task_id')
+			expect(queueColumns.map((column) => column.name)).toContain('schedule_id')
+			expect(queueColumns.map((column) => column.name)).not.toContain('pipeline_id')
+			expect(handle.getScheduledTask('pipeline:daily:cron')).toMatchObject({
+				id: 'pipeline:daily:cron',
+				taskId: 'daily',
+			})
+			expect(handle.getScheduledTaskState('pipeline:daily:cron')).toMatchObject({
+				scheduleId: 'pipeline:daily:cron',
+				status: 'idle',
+			})
+			expect(handle.listWorkItems().find((item) => item.id === 'work-1')).toMatchObject({
+				id: 'work-1',
+				scheduleId: 'pipeline:daily:cron',
+				taskId: 'daily',
+				inputs: { symbol: 'EXAMPLE.US' },
+				runMode: 'deep',
+			})
+			handle.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
 	it('upserts scheduled tasks and creates scheduler state', () => {
 		const handle = createAppDb(':memory:')
 
