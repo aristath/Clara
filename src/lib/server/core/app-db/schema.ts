@@ -23,6 +23,7 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at     INTEGER NOT NULL
 	  )
 	`)
+	migrateLegacyScheduledTasks(db)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_scheduled_tasks_enabled ON scheduled_tasks(enabled, task_id)`)
 
 	db.exec(`
@@ -38,6 +39,7 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at           INTEGER NOT NULL
 	  )
 	`)
+	migrateLegacyScheduledTaskState(db)
 	db.exec(`DROP INDEX IF EXISTS idx_task_state_eligible`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_schedule_state_eligible ON scheduled_task_state(status, next_eligible_at)`)
 
@@ -62,6 +64,7 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at     INTEGER NOT NULL
 	  )
 	`)
+	migrateLegacyWorkQueue(db)
 	const workQueueColumns = tableColumns(db, 'work_queue')
 	if (!workQueueColumns.has('run_mode')) {
 		db.exec(`ALTER TABLE work_queue ADD COLUMN run_mode TEXT NOT NULL DEFAULT 'balanced' CHECK(run_mode IN ('fast', 'balanced', 'deep'))`)
@@ -153,4 +156,112 @@ export function initializeAppSchema(db: DatabaseType): void {
 function tableColumns(db: DatabaseType, table: string): Set<string> {
 	const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
 	return new Set(rows.map((row) => row.name))
+}
+
+function migrateLegacyScheduledTasks(db: DatabaseType): void {
+	const columns = tableColumns(db, 'scheduled_tasks')
+	if (columns.has('pipeline_id') && !columns.has('task_id')) {
+		db.exec(`ALTER TABLE scheduled_tasks RENAME COLUMN pipeline_id TO task_id`)
+	}
+}
+
+function migrateLegacyScheduledTaskState(db: DatabaseType): void {
+	const columns = tableColumns(db, 'scheduled_task_state')
+	if (columns.has('task_id') && !columns.has('schedule_id')) {
+		db.exec(`ALTER TABLE scheduled_task_state RENAME COLUMN task_id TO schedule_id`)
+	}
+}
+
+function migrateLegacyWorkQueue(db: DatabaseType): void {
+	const columns = tableColumns(db, 'work_queue')
+	if (!columns.has('pipeline_id') || columns.has('schedule_id')) return
+
+	const now = Math.floor(Date.now() / 1000)
+	const legacySchedules = db.prepare(`
+	  SELECT DISTINCT task_id AS schedule_id, pipeline_id AS task_id, run_as_user_id
+	  FROM work_queue
+	  WHERE task_id IS NOT NULL
+	    AND task_id <> ''
+	    AND pipeline_id IS NOT NULL
+	    AND pipeline_id <> ''
+	`).all() as Array<{ schedule_id: string; task_id: string; run_as_user_id: string }>
+	const insertSchedule = db.prepare(`
+	  INSERT OR IGNORE INTO scheduled_tasks (
+	    id, task_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at
+	  ) VALUES (
+	    @scheduleId, @taskId, @runAsUserId, @triggerJson, @policyJson, 0, @now, @now
+	  )
+	`)
+	const insertState = db.prepare(`
+	  INSERT OR IGNORE INTO scheduled_task_state (schedule_id, status, updated_at)
+	  VALUES (?, 'disabled', ?)
+	`)
+	for (const row of legacySchedules) {
+		insertSchedule.run({
+			scheduleId: row.schedule_id,
+			taskId: row.task_id,
+			runAsUserId: row.run_as_user_id || 'system',
+			triggerJson: JSON.stringify({ type: 'manual' }),
+			policyJson: JSON.stringify({ runWhen: 'idle' }),
+			now,
+		})
+		insertState.run(row.schedule_id, now)
+	}
+
+	db.exec(`
+	  CREATE TABLE work_queue_migrated (
+	    id             TEXT PRIMARY KEY,
+	    schedule_id    TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+	    task_id        TEXT NOT NULL,
+	    run_as_user_id TEXT NOT NULL,
+	    title          TEXT,
+	    inputs_json    TEXT NOT NULL DEFAULT '{}',
+	    dedupe_key     TEXT,
+	    priority       INTEGER NOT NULL DEFAULT 0,
+	    run_mode       TEXT NOT NULL DEFAULT 'balanced' CHECK(run_mode IN ('fast', 'balanced', 'deep')),
+	    status         TEXT NOT NULL CHECK(status IN ('queued', 'claimed', 'running', 'done', 'error', 'cancelled')),
+	    eligible_at    INTEGER NOT NULL,
+	    claimed_at     INTEGER,
+	    started_at     INTEGER,
+	    finished_at    INTEGER,
+	    error          TEXT,
+	    created_at     INTEGER NOT NULL,
+	    updated_at     INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`
+	  INSERT INTO work_queue_migrated (
+	    id, schedule_id, task_id, run_as_user_id, title, inputs_json, dedupe_key, priority, run_mode,
+	    status, eligible_at, claimed_at, started_at, finished_at, error, created_at, updated_at
+	  )
+	  SELECT
+	    id,
+	    task_id,
+	    pipeline_id,
+	    run_as_user_id,
+	    ${selectColumn(columns, 'title', 'NULL')},
+	    ${selectColumn(columns, 'inputs_json', "'{}'")},
+	    ${selectColumn(columns, 'dedupe_key', 'NULL')},
+	    ${selectColumn(columns, 'priority', '0')},
+	    ${selectColumn(columns, 'run_mode', "'balanced'")},
+	    status,
+	    eligible_at,
+	    claimed_at,
+	    started_at,
+	    finished_at,
+	    error,
+	    created_at,
+	    updated_at
+	  FROM work_queue
+	  WHERE task_id IS NOT NULL
+	    AND task_id <> ''
+	    AND pipeline_id IS NOT NULL
+	    AND pipeline_id <> ''
+	`)
+	db.exec(`DROP TABLE work_queue`)
+	db.exec(`ALTER TABLE work_queue_migrated RENAME TO work_queue`)
+}
+
+function selectColumn(columns: Set<string>, name: string, fallback: string): string {
+	return columns.has(name) ? name : fallback
 }
