@@ -60,5 +60,6 @@ export type ExecutionStep =
 export interface ExecutionTarget {
 	id: string
 	name: string
+	statePath?: string
 	steps: ExecutionStep[]
 }

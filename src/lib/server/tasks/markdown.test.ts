@@ -34,6 +34,7 @@ describe('task Markdown files', () => {
 			description: 'Research once per day.',
 			enabled: true,
 			schedule: '0 9 * * *',
+			statePath: '@/scratchpad/tasks/daily-research/state.json',
 			schedulePolicy: { staleAfterSeconds: 86400, runWhen: 'idle', priority: 1 },
 			steps: [{ id: 'research', type: 'prompt', timeout: 360, resumePolicy: 'idempotent', idempotencyKey: 'research:daily', label: 'Research', config: { prompt: 'Research.' } }],
 		})
@@ -45,6 +46,7 @@ describe('task Markdown files', () => {
 			description: 'Research once per day.',
 			enabled: true,
 			schedule: '0 9 * * *',
+			statePath: '@/scratchpad/tasks/daily-research/state.json',
 			schedulePolicy: { staleAfterSeconds: 86400, runWhen: 'idle', priority: 1 },
 			steps: [{ id: 'research', type: 'prompt', timeout: 360, resumePolicy: 'idempotent', idempotencyKey: 'research:daily', label: 'Research', config: { prompt: 'Research.' } }],
 		})

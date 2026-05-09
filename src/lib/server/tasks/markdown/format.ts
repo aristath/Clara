@@ -10,6 +10,7 @@ function taskFrontmatter(task: TaskDefinition): Frontmatter {
 		schedule: task.schedule,
 	}
 	if (task.description) data.description = task.description
+	if (task.statePath) data.statePath = task.statePath
 	if (task.schedulePolicy?.staleAfterSeconds !== undefined) data.staleAfterSeconds = task.schedulePolicy.staleAfterSeconds
 	if (task.schedulePolicy?.runWhen) data.runWhen = task.schedulePolicy.runWhen
 	if (task.schedulePolicy?.priority !== undefined) data.priority = task.schedulePolicy.priority

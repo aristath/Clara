@@ -9,6 +9,7 @@ const TASK_KEYS = new Set([
 	"description",
 	"enabled",
 	"schedule",
+	"statePath",
 	"staleAfterSeconds",
 	"runWhen",
 	"priority",
