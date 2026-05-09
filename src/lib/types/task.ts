@@ -35,7 +35,8 @@ export interface TaskConditionStep extends TaskStepBase {
 
 export interface TaskLoopStep extends TaskStepBase {
 	type: "loop"
-	stepId: string
+	stepId?: string
+	itemsFrom?: string
 	parseAs: "lines" | "json-array"
 	concurrency?: number
 	body: TaskStep[]

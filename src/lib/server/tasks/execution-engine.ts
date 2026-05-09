@@ -310,6 +310,7 @@ async function* executeSteps(
 					outputs,
 					itemStack,
 					loopPath,
+					workspace,
 					stepSignal,
 					stepControl,
 					(body, iterOutputs, innerStack, iterPath) =>

@@ -168,14 +168,15 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 	}
 
 	if (rawType === "loop") {
-		assertKnownKeys(props, allowedStepKeys("stepId", "parseAs", "concurrency"), file, `step "${base.id}"`)
+		assertKnownKeys(props, allowedStepKeys("stepId", "itemsFrom", "parseAs", "concurrency"), file, `step "${base.id}"`)
 		return {
 			parent,
 			branch: flatBranch,
 			step: compactStep({
 				...base,
 				type: "loop",
-				stepId: asString(props.stepId, "stepId", file),
+				stepId: optionalString(props.stepId, "stepId", file),
+				itemsFrom: optionalString(props.itemsFrom, "itemsFrom", file),
 				parseAs: optionalString(props.parseAs, "parseAs", file) ?? "json-array",
 				concurrency: optionalNumber(props.concurrency, "concurrency", file),
 				body: [],

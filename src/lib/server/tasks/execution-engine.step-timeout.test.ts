@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { homedir } from 'node:os';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { executeExecutionTarget, type ExecutionTarget } from './execution-engine';
 import type { Settings } from '$lib/types/settings';
 
@@ -229,6 +231,60 @@ describe('execution target step timeout', () => {
 			id: 'echo',
 			loopPath: 'each[1]',
 		}));
+	});
+
+	it('reads loop items from a file-backed source', async () => {
+		const workspace = mkdtempSync(join(tmpdir(), 'assistant-loop-source-'));
+		try {
+			mkdirSync(join(workspace, 'scratchpad/tasks/demo'), { recursive: true });
+			writeFileSync(
+				join(workspace, 'scratchpad/tasks/demo/items.json'),
+				JSON.stringify([{ symbol: 'AAA' }, { symbol: 'BBB' }]),
+				'utf-8',
+			);
+
+			const target: ExecutionTarget = {
+				id: 'file-loop-source-test',
+				name: 'File Loop Source Test',
+				steps: [
+					{
+						type: 'loop',
+						id: 'each',
+						label: 'Each',
+						config: {
+							itemsFrom: '@/scratchpad/tasks/demo/items.json',
+							parseAs: 'json-array',
+						},
+						body: [
+							{
+								type: 'shell',
+								id: 'echo',
+								label: 'Echo',
+								config: { command: 'printf "%s" "{{item.symbol}}"' },
+							},
+						],
+					},
+				],
+			};
+
+			const events = [];
+			for await (const event of executeExecutionTarget(target, { ...settings, workspace })) events.push(event);
+
+			expect(events).toContainEqual(expect.objectContaining({
+				type: 'node:complete',
+				id: 'echo',
+				loopPath: 'each[0]',
+				output: 'AAA',
+			}));
+			expect(events).toContainEqual(expect.objectContaining({
+				type: 'node:complete',
+				id: 'echo',
+				loopPath: 'each[1]',
+				output: 'BBB',
+			}));
+		} finally {
+			rmSync(workspace, { recursive: true, force: true });
+		}
 	});
 
 	it('stops downstream steps when a loop child step fails', async () => {

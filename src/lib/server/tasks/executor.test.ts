@@ -88,4 +88,29 @@ describe('taskToExecutionTarget', () => {
 			],
 		})
 	})
+
+	it('preserves file-backed loop sources', () => {
+		const target = taskToExecutionTarget(task({
+			steps: [
+				{ id: 'fetch', type: 'shell', config: { command: 'touch universe.json' } },
+				{
+					type: 'loop',
+					id: 'each',
+					dependsOn: ['fetch'],
+					itemsFrom: '@/scratchpad/tasks/demo/universe.json',
+					parseAs: 'json-array',
+					body: [{ id: 'run', type: 'shell', config: { command: 'echo {{item}}' } }],
+				},
+			],
+		}))
+
+		expect(target.steps[1]).toMatchObject({
+			type: 'loop',
+			id: 'each',
+			config: {
+				itemsFrom: '@/scratchpad/tasks/demo/universe.json',
+				parseAs: 'json-array',
+			},
+		})
+	})
 })

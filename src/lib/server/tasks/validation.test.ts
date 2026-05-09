@@ -142,6 +142,53 @@ describe('validateTaskDefinition', () => {
 		])
 	})
 
+	it('accepts file-backed loop sources without requiring a source step', () => {
+		const task = validateTaskDefinition({
+			id: 'file-loop',
+			name: 'File Loop',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{
+					type: 'loop',
+					id: 'review-each',
+					itemsFrom: '@/scratchpad/tasks/file-loop/items.json',
+					parseAs: 'json-array',
+					body: [{ id: 'extract', type: 'prompt', config: { prompt: 'Extract.' } }],
+				},
+			],
+		})
+
+		expect(task.steps[0]).toMatchObject({
+			type: 'loop',
+			id: 'review-each',
+			itemsFrom: '@/scratchpad/tasks/file-loop/items.json',
+		})
+		expect(lintTaskDefinition(task)).toMatchObject({ ok: true, errors: [] })
+	})
+
+	it('requires exactly one loop source', () => {
+		expect(() => validateTaskDefinition({
+			id: 'missing-loop-source',
+			name: 'Missing Loop Source',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ type: 'loop', id: 'each', parseAs: 'json-array', body: [] },
+			],
+		})).toThrow(/must set exactly one of stepId or itemsFrom/)
+
+		expect(() => validateTaskDefinition({
+			id: 'duplicate-loop-source',
+			name: 'Duplicate Loop Source',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ type: 'loop', id: 'each', stepId: 'items', itemsFrom: '@/items.json', parseAs: 'json-array', body: [] },
+			],
+		})).toThrow(/must set exactly one of stepId or itemsFrom/)
+	})
+
 	it('rejects unknown loop parse modes', () => {
 		expect(() => validateTaskDefinition({
 			id: 'bad-loop',

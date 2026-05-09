@@ -24,7 +24,8 @@ export interface ConditionStepConfig {
 }
 
 export interface LoopStepConfig {
-	stepId: string
+	stepId?: string
+	itemsFrom?: string
 	parseAs: "lines" | "json-array"
 	concurrency?: number
 }
