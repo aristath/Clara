@@ -1,5 +1,5 @@
 import { Readability } from "@mozilla/readability"
-import { JSDOM } from "jsdom"
+import { JSDOM, VirtualConsole } from "jsdom"
 import TurndownService from "turndown"
 
 const DEFAULT_MIN_TEXT_LENGTH = 800
@@ -119,6 +119,10 @@ function createTurndown(): TurndownService {
 	return turndown
 }
 
+function createQuietVirtualConsole(): VirtualConsole {
+	return new VirtualConsole()
+}
+
 function countUniqueWords(text: string): number {
 	const words = text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'-]{2,}/gu) ?? []
 	return new Set(words).size
@@ -141,7 +145,7 @@ function emptyMetrics(html: string): ArticleMarkdownMetrics {
 }
 
 function contentMetrics(content: string, html: string, title: string, textContent: string, markdown: string): ArticleMarkdownMetrics {
-	const dom = new JSDOM(content)
+	const dom = new JSDOM(content, { virtualConsole: createQuietVirtualConsole() })
 	const document = dom.window.document
 	const paragraphs = [...document.querySelectorAll("p")]
 		.map((node) => normalizeText(node.textContent ?? ""))
@@ -185,7 +189,7 @@ export function extractArticleMarkdownResult(
 	const thresholds = thresholdsFromOptions(options)
 	if (!html.trim()) return { ok: false, reason: "empty_html", metrics: emptyMetrics(html) }
 
-	const dom = new JSDOM(html, { url })
+	const dom = new JSDOM(html, { url, virtualConsole: createQuietVirtualConsole() })
 	const article = new Readability(dom.window.document, {
 		charThreshold: thresholds.readabilityCharThreshold,
 	}).parse()

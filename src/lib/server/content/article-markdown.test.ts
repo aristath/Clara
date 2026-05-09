@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { extractArticleMarkdown, extractArticleMarkdownResult } from "./article-markdown"
 
 describe("extractArticleMarkdown", () => {
@@ -145,6 +145,42 @@ describe("extractArticleMarkdown", () => {
 		if (result.ok) {
 			expect(result.metrics.extractionYield).toBeLessThan(0.005)
 			expect(result.article.markdown).toContain("Memory Supply Bottlenecks")
+		}
+	})
+
+	it("does not leak JSDOM parser warnings to stderr", () => {
+		const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+		try {
+			const result = extractArticleMarkdownResult(`
+				<!doctype html>
+				<html>
+					<head>
+						<title>Invalid CSS Article</title>
+						<style>@media { definitely invalid css }</style>
+					</head>
+					<body>
+						<main>
+							<article>
+								<h1>Invalid CSS Article</h1>
+								<p>This article has enough text to exercise Readability without letting parser diagnostics leak into task shell stderr.</p>
+								<p>The important behavior is that malformed page styles do not pollute deterministic JSON output consumed by downstream prompts.</p>
+								<p>Extraction quality should be decided by the returned metrics and failure reasons, not by library warnings written to the console.</p>
+							</article>
+						</main>
+					</body>
+				</html>
+			`, "https://example.com/research/invalid-css", {
+				minTextLength: 120,
+				minMarkdownLength: 120,
+				minParagraphCount: 2,
+				minUniqueWordCount: 20,
+				minExtractionYield: 0,
+			})
+
+			expect(result.ok).toBe(true)
+			expect(consoleError).not.toHaveBeenCalled()
+		} finally {
+			consoleError.mockRestore()
 		}
 	})
 })
