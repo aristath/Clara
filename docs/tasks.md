@@ -128,7 +128,7 @@ cwd: "@/"
 ```bash
 curl -fsS \
   -H 'content-type: application/json' \
-  --data '{"memory":"{{summary.output}}"}' \
+  --data '{"memory":"{{summary.output}}","tags":["chat-review"],"metadata":{"domain":"chat"}}' \
   http://127.0.0.1:3000/api/memory/dedup-store
 ```
 ````

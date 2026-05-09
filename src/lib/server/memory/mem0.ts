@@ -63,8 +63,15 @@ export class Mem0MemoryStore implements MemoryStore {
 	async list(options: MemoryListOptions): Promise<MemoryListResult> {
 		const limit = clampInt(options.limit, 1, 100, 25)
 		const offset = clampInt(options.offset, 0, Number.MAX_SAFE_INTEGER, 0)
-		if (!options.query?.trim()) return this.inspector.list({ limit, offset, sector: options.sector })
-		const matches = await this.search(options.query, { limit: limit + offset, sector: options.sector })
+		if (!options.query?.trim()) {
+			return this.inspector.list({ limit, offset, sector: options.sector, filters: options.filters })
+		}
+		const matches = await this.inspector.searchSimilar(options.query, {
+			limit: limit + offset,
+			sector: options.sector,
+			filters: options.filters,
+			minSimilarity: 0,
+		})
 		return { items: matches.slice(offset, offset + limit), total: matches.length, source: this.backend }
 	}
 
@@ -149,6 +156,10 @@ export class Mem0MemoryStore implements MemoryStore {
 	private filters(options: MemorySearchOptions = {}): Record<string, unknown> {
 		const filters: Record<string, unknown> = { user_id: this.config().userId }
 		if (options.sector?.trim()) filters.primary_sector = options.sector.trim()
+		for (const key of ["domain", "symbol", "kind", "theme"] as const) {
+			const value = options.filters?.[key]?.trim()
+			if (value) filters[key] = value
+		}
 		return filters
 	}
 }

@@ -85,6 +85,14 @@ export interface MemoryProvenance {
 
 export type MemoryMetadata = Record<string, unknown>
 
+export interface MemoryMetadataFilters {
+	domain?: string
+	symbol?: string
+	kind?: string
+	theme?: string
+	tags?: string[]
+}
+
 export interface MemoryStoreInput {
 	content: string
 	tags?: string[]
@@ -102,6 +110,7 @@ export interface MemoryStoreResult {
 export interface MemoryListOptions {
 	query?: string
 	sector?: string
+	filters?: MemoryMetadataFilters
 	limit?: number
 	offset?: number
 }
@@ -110,6 +119,7 @@ export interface MemorySearchOptions {
 	limit?: number
 	timeoutMs?: number
 	sector?: string
+	filters?: MemoryMetadataFilters
 	minSimilarity?: number
 }
 

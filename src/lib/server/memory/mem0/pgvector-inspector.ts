@@ -32,6 +32,7 @@ import {
 	toPgvectorSearchMatch,
 } from "./utils"
 import type {
+	MemoryMetadataFilters,
 	MemoryListResult,
 	MemoryProjection,
 	MemorySearchMatch,
@@ -114,14 +115,11 @@ export class Mem0PgvectorInspector {
 		}
 	}
 
-	async list(options: { limit: number; offset: number; sector?: string }): Promise<MemoryListResult> {
+	async list(options: { limit: number; offset: number; sector?: string; filters?: MemoryMetadataFilters }): Promise<MemoryListResult> {
 		const client = this.client()
 		const params: unknown[] = [this.config.userId]
 		const conditions = ["payload->>'user_id' = $1"]
-		if (options.sector?.trim()) {
-			params.push(options.sector.trim())
-			conditions.push(`payload->>'primary_sector' = $${params.length}`)
-		}
+		appendMetadataConditions(params, conditions, options)
 		const where = `WHERE ${conditions.join(" AND ")}`
 		params.push(options.limit, options.offset)
 		try {
@@ -164,6 +162,12 @@ export class Mem0PgvectorInspector {
 		for (const [key, value] of Object.entries(filters)) {
 			params.push(value)
 			conditions.push(`payload->>${pgJsonKey(key)} = $${params.length}`)
+		}
+		for (const tag of options.filters?.tags ?? []) {
+			const value = tag.trim()
+			if (!value) continue
+			params.push(value)
+			conditions.push(`payload->'tags' ? $${params.length}`)
 		}
 		if (minSimilarity !== undefined) {
 			params.push(minSimilarity)
@@ -307,10 +311,37 @@ export class Mem0PgvectorInspector {
 	private filters(options: MemorySearchOptions = {}): Record<string, string> {
 		const filters: Record<string, string> = { user_id: this.config.userId }
 		if (options.sector?.trim()) filters.primary_sector = options.sector.trim()
+		for (const key of ["domain", "symbol", "kind", "theme"] as const) {
+			const value = options.filters?.[key]?.trim()
+			if (value) filters[key] = value
+		}
 		return filters
 	}
 
 	private table(): string {
 		return pgIdentifier(this.config.collectionName)
+	}
+}
+
+function appendMetadataConditions(
+	params: unknown[],
+	conditions: string[],
+	options: { sector?: string; filters?: MemoryMetadataFilters },
+) {
+	if (options.sector?.trim()) {
+		params.push(options.sector.trim())
+		conditions.push(`payload->>'primary_sector' = $${params.length}`)
+	}
+	for (const key of ["domain", "symbol", "kind", "theme"] as const) {
+		const value = options.filters?.[key]?.trim()
+		if (!value) continue
+		params.push(value)
+		conditions.push(`payload->>${pgJsonKey(key)} = $${params.length}`)
+	}
+	for (const tag of options.filters?.tags ?? []) {
+		const value = tag.trim()
+		if (!value) continue
+		params.push(value)
+		conditions.push(`payload->'tags' ? $${params.length}`)
 	}
 }

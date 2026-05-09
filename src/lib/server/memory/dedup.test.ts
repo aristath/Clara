@@ -182,4 +182,47 @@ describe('Memory deterministic dedup helpers', () => {
 		expect(reinforce).not.toHaveBeenCalled()
 		expect(storeMemory).toHaveBeenCalled()
 	})
+
+	it('scopes duplicate searches to stable memory metadata when present', async () => {
+		const storeMemory = vi.fn(async () => ({ id: 'new-memory' }))
+		const searchSimilar = vi.fn(async () => [])
+		const store: MemoryStore = {
+			backend: 'test-memory',
+			stats: vi.fn(async () => ({ totalMemories: 1, recentMemories: 0, source: 'test' })),
+			list: vi.fn(async () => ({ items: [], total: 0, source: 'test' })),
+			search: vi.fn(async () => []),
+			searchSimilar,
+			store: storeMemory,
+			get: vi.fn(async () => null),
+			reinforce: vi.fn(async () => {}),
+			delete: vi.fn(async () => {}),
+			diagnostics: vi.fn(() => ({ backend: 'test-memory', duplicateThreshold: 0.96 })),
+		}
+
+		await dedupStoreMemoryRecord(store, 'Samsung faces opposing structural forces.', {
+			metadata: {
+				domain: 'securities',
+				symbol: 'SMSN.EU',
+				kind: 'thesis',
+				primary_sector: 'securities',
+			},
+		})
+
+		expect(searchSimilar).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+			filters: {
+				domain: 'securities',
+				symbol: 'SMSN.EU',
+			},
+		}))
+		expect(storeMemory).toHaveBeenCalledWith({
+			content: 'Samsung faces opposing structural forces.',
+			tags: undefined,
+			metadata: {
+				domain: 'securities',
+				symbol: 'SMSN.EU',
+				kind: 'thesis',
+				primary_sector: 'securities',
+			},
+		})
+	})
 })
