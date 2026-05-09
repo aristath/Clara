@@ -80,7 +80,7 @@ describe('Memory API routes', () => {
 		const route = await import('./memories/+server')
 
 		const response = await route.GET({
-			url: new URL('http://test?q=airbus&sector=semantic&limit=10&offset=5'),
+			url: new URL('http://test?q=airbus&sector=semantic&domain=securities&symbol=AIR.EU&kind=thesis&theme=airframes&tag=AIR.EU&tag=thesis,research&limit=10&offset=5'),
 		} as Parameters<typeof route.GET>[0])
 
 		expect(response.status).toBe(200)
@@ -89,6 +89,13 @@ describe('Memory API routes', () => {
 		expect(memoryStoreMock.list).toHaveBeenCalledWith({
 			query: 'airbus',
 			sector: 'semantic',
+			filters: {
+				domain: 'securities',
+				symbol: 'AIR.EU',
+				kind: 'thesis',
+				theme: 'airframes',
+				tags: ['AIR.EU', 'thesis', 'research'],
+			},
 			limit: 10,
 			offset: 5,
 		})
@@ -109,6 +116,36 @@ describe('Memory API routes', () => {
 			content: '2026-05-01 | AIR.EU | thesis | durable claim',
 			tags: undefined,
 			metadata: undefined,
+		})
+	})
+
+	it('passes memory tags and metadata through the app API', async () => {
+		memoryStoreMock.store.mockResolvedValueOnce({ id: 'stored-id' })
+		const route = await import('./memories/+server')
+
+		const response = await route.POST({
+			request: postRequest({
+				memory: 'Samsung faces opposing structural forces.',
+				tags: ['securities', 'SMSN.EU', 'thesis'],
+				metadata: {
+					domain: 'securities',
+					symbol: 'SMSN.EU',
+					kind: 'thesis',
+					primary_sector: 'securities',
+				},
+			}),
+		} as Parameters<typeof route.POST>[0])
+
+		expect(response.status).toBe(201)
+		expect(memoryStoreMock.store).toHaveBeenCalledWith({
+			content: 'Samsung faces opposing structural forces.',
+			tags: ['securities', 'SMSN.EU', 'thesis'],
+			metadata: {
+				domain: 'securities',
+				symbol: 'SMSN.EU',
+				kind: 'thesis',
+				primary_sector: 'securities',
+			},
 		})
 	})
 

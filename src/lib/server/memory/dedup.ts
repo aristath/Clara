@@ -1,4 +1,4 @@
-import type { MemorySearchMatch, MemoryStore, MemoryStoreResult } from "./store"
+import type { MemoryMetadataFilters, MemorySearchMatch, MemoryStore, MemoryStoreResult } from "./store"
 
 const DEFAULT_DUPLICATE_SIMILARITY = 0.96
 
@@ -124,6 +124,7 @@ export async function dedupStoreMemoryRecord(
 			limit: opts.limit ?? 5,
 			minSimilarity,
 			timeoutMs: 5_000,
+			filters: dedupMetadataFilters(opts.metadata),
 		})
 		candidates = formatMemoryDedupCandidates(records)
 	} catch (err) {
@@ -173,4 +174,25 @@ export async function dedupStoreMemoryRecord(
 		reason: "No high-confidence duplicate found.",
 		candidates,
 	}
+}
+
+function dedupMetadataFilters(metadata: Record<string, unknown> | undefined): MemoryMetadataFilters | undefined {
+	if (!metadata) return undefined
+	const filters: MemoryMetadataFilters = {}
+	const domain = trimmedString(metadata.domain)
+	const symbol = trimmedString(metadata.symbol)
+	const kind = trimmedString(metadata.kind)
+	const theme = trimmedString(metadata.theme)
+	if (domain) filters.domain = domain
+	if (symbol) {
+		filters.symbol = symbol
+	} else {
+		if (kind) filters.kind = kind
+		if (theme) filters.theme = theme
+	}
+	return Object.keys(filters).length > 0 ? filters : undefined
+}
+
+function trimmedString(value: unknown): string | undefined {
+	return typeof value === "string" && value.trim() ? value.trim() : undefined
 }

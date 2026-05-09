@@ -55,6 +55,7 @@ describe("Mem0MemoryStore", () => {
 			tags: ["semantic"],
 			metadata: {
 				source: "test",
+				tags: ["durable"],
 				provenance: {
 					source: "external",
 					sourceUrl: " https://example.com/fact ",
@@ -70,7 +71,7 @@ describe("Mem0MemoryStore", () => {
 			infer: false,
 			metadata: {
 				source: "test",
-				tags: ["semantic"],
+				tags: ["durable", "semantic"],
 				provenance: {
 					source: "external",
 					sourceUrl: "https://example.com/fact",
@@ -115,11 +116,27 @@ describe("Mem0MemoryStore", () => {
 		})
 		const store = new Mem0MemoryStore(settings, undefined, () => client)
 
-		const matches = await store.search("fact", { limit: 3, sector: "semantic" })
+		const matches = await store.search("fact", {
+			limit: 3,
+			sector: "semantic",
+			filters: {
+				domain: "securities",
+				symbol: "AIR.EU",
+				kind: "thesis",
+				theme: "airframes",
+			},
+		})
 
 		expect(client.search).toHaveBeenCalledWith("fact", {
 			topK: 3,
-			filters: { user_id: "ari", primary_sector: "semantic" },
+			filters: {
+				user_id: "ari",
+				primary_sector: "semantic",
+				domain: "securities",
+				symbol: "AIR.EU",
+				kind: "thesis",
+				theme: "airframes",
+			},
 		})
 		expect(matches).toEqual([{
 			id: "mem-1",
@@ -211,7 +228,17 @@ describe("Mem0MemoryStore", () => {
 		}
 		const store = new Mem0MemoryStore(mem0Settings, pgClientFactory as ConstructorParameters<typeof Mem0MemoryStore>[1])
 
-		const matches = await store.searchSimilar("fact", { limit: 3, minSimilarity: 0.9, sector: "semantic" })
+		const matches = await store.searchSimilar("fact", {
+			limit: 3,
+			minSimilarity: 0.9,
+			sector: "semantic",
+			filters: {
+				domain: "securities",
+				symbol: "AIR.EU",
+				kind: "thesis",
+				tags: ["AIR.EU", "thesis"],
+			},
+		})
 
 		expect(matches).toEqual([{
 			id: "mem-1",
@@ -246,8 +273,13 @@ describe("Mem0MemoryStore", () => {
 		expect(String(sql)).toContain('FROM "assistant_memories"')
 		expect(String(sql)).toContain("payload->>'user_id' = $2")
 		expect(String(sql)).toContain("payload->>'primary_sector' = $3")
-		expect(String(sql)).toContain("1 - (vector <=> $1::vector) >= $4")
-		expect(params).toEqual(["[0.1,0.2]", "ari", "semantic", 0.9, 3])
+		expect(String(sql)).toContain("payload->>'domain' = $4")
+		expect(String(sql)).toContain("payload->>'symbol' = $5")
+		expect(String(sql)).toContain("payload->>'kind' = $6")
+		expect(String(sql)).toContain("payload->'tags' ? $7")
+		expect(String(sql)).toContain("payload->'tags' ? $8")
+		expect(String(sql)).toContain("1 - (vector <=> $1::vector) >= $9")
+		expect(params).toEqual(["[0.1,0.2]", "ari", "semantic", "securities", "AIR.EU", "thesis", "AIR.EU", "thesis", 0.9, 3])
 		expect(client.end).toHaveBeenCalled()
 	})
 
@@ -353,7 +385,17 @@ describe("Mem0MemoryStore", () => {
 		}
 		const store = new Mem0MemoryStore(settings, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[1])
 
-		const result = await store.list({ limit: 5, offset: 10, sector: "semantic" })
+		const result = await store.list({
+			limit: 5,
+			offset: 10,
+			sector: "semantic",
+			filters: {
+				domain: "securities",
+				symbol: "AIR.EU",
+				kind: "thesis",
+				tags: ["AIR.EU"],
+			},
+		})
 
 		expect(result).toEqual({
 			items: [{
@@ -374,8 +416,12 @@ describe("Mem0MemoryStore", () => {
 		})
 		expect(client.query).toHaveBeenCalledTimes(2)
 		const [listSql, listParams] = client.query.mock.calls[0] as unknown as [string, unknown[]]
-		expect(String(listSql)).toContain("LIMIT $3 OFFSET $4")
-		expect(listParams).toEqual(["ari", "semantic", 5, 10])
+		expect(String(listSql)).toContain("payload->>'domain' = $3")
+		expect(String(listSql)).toContain("payload->>'symbol' = $4")
+		expect(String(listSql)).toContain("payload->>'kind' = $5")
+		expect(String(listSql)).toContain("payload->'tags' ? $6")
+		expect(String(listSql)).toContain("LIMIT $7 OFFSET $8")
+		expect(listParams).toEqual(["ari", "semantic", "securities", "AIR.EU", "thesis", "AIR.EU", 5, 10])
 		expect(client.end).toHaveBeenCalled()
 	})
 

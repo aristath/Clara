@@ -43,6 +43,20 @@ export function normalizeMemoryStoreMetadata(input: MemoryStoreInput): MemoryMet
 	const provenance = normalizeMemoryProvenance(metadata.provenance)
 	if (provenance) metadata.provenance = provenance
 	else delete metadata.provenance
-	if (input.tags?.length && metadata.tags === undefined) metadata.tags = input.tags
+	const tags = uniqueStrings([
+		...normalizeTags(metadata.tags),
+		...(input.tags ?? []),
+	])
+	if (tags.length > 0) metadata.tags = tags
+	else delete metadata.tags
 	return Object.keys(metadata).length > 0 ? metadata : undefined
+}
+
+function normalizeTags(value: unknown): string[] {
+	if (!Array.isArray(value)) return []
+	return value.flatMap((item) => optionalTrimmedString(item) ?? [])
+}
+
+function uniqueStrings(values: string[]): string[] {
+	return [...new Set(values.map((value) => value.trim()).filter(Boolean))]
 }

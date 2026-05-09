@@ -171,6 +171,10 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`
 | `GET` | `/api/memory/projection` | Projection data |
 | `GET` | `/api/memory/stats` | Memory stats |
 
+`GET /api/memory/memories` accepts `q`, `limit`, `offset`, `sector`, and exact metadata filters: `domain`, `symbol`, `kind`, `theme`, and repeated or comma-separated `tag` values.
+
+`POST /api/memory/memories` and `POST /api/memory/dedup-store` accept either `content` or `memory`, plus optional `tags: string[]` and `metadata: object`. Metadata is stored with the memory, not folded into the content text. Deduplication uses stable metadata such as `domain` and `symbol` to avoid reinforcing an unrelated memory with similar wording.
+
 ## Telegram And Browser
 
 | Method | Route | Purpose |
