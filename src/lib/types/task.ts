@@ -61,6 +61,7 @@ export interface TaskDefinition {
 	description?: string
 	enabled: boolean
 	schedule: string | null
+	statePath?: string
 	schedulePolicy?: TaskSchedulePolicy
 	steps: TaskStep[]
 }

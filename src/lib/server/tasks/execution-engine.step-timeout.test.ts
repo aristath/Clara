@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { executeExecutionTarget, type ExecutionTarget } from './execution-engine';
@@ -282,6 +282,100 @@ describe('execution target step timeout', () => {
 				loopPath: 'each[1]',
 				output: 'BBB',
 			}));
+		} finally {
+			rmSync(workspace, { recursive: true, force: true });
+		}
+	});
+
+	it('uses a single durable state file to resume a file-backed loop', async () => {
+		const workspace = mkdtempSync(join(tmpdir(), 'assistant-durable-state-'));
+		const statePath = '@/scratchpad/tasks/demo/state.json';
+		const itemsPath = join(workspace, 'scratchpad/tasks/demo/items.json');
+		const seenPath = join(workspace, 'scratchpad/tasks/demo/seen.txt');
+		try {
+			const initialTarget: ExecutionTarget = {
+				id: 'durable-state-test',
+				name: 'Durable State Test',
+				statePath,
+				steps: [
+					{
+						type: 'shell',
+						id: 'write-items',
+						label: 'Write Items',
+						config: {
+							command: 'mkdir -p @/scratchpad/tasks/demo && printf "%s" \'["A","B"]\' > @/scratchpad/tasks/demo/items.json && : > @/scratchpad/tasks/demo/seen.txt',
+						},
+					},
+					{
+						type: 'loop',
+						id: 'each',
+						label: 'Each',
+						config: {
+							itemsFrom: '@/scratchpad/tasks/demo/items.json',
+							parseAs: 'json-array',
+						},
+						body: [
+							{
+								type: 'shell',
+								id: 'record',
+								label: 'Record',
+								config: {
+									command: 'printf "%s\\n" "{{item}}" >> @/scratchpad/tasks/demo/seen.txt; [ "{{item}}" != "B" ]',
+								},
+							},
+						],
+					},
+				],
+			};
+
+			const firstEvents = [];
+			for await (const event of executeExecutionTarget(initialTarget, { ...settings, workspace })) firstEvents.push(event);
+
+			expect(firstEvents).toContainEqual(expect.objectContaining({
+				type: 'node:error',
+				id: 'record',
+				loopPath: 'each[1]',
+			}));
+			expect(readFileSync(seenPath, 'utf-8')).toBe('A\nB\n');
+			expect(JSON.parse(readFileSync(join(workspace, 'scratchpad/tasks/demo/state.json'), 'utf-8'))).toEqual({
+				'write-items': 'done',
+				each: 'B',
+				record: 'B',
+			});
+
+			const resumedTarget: ExecutionTarget = {
+				...initialTarget,
+				steps: [
+					initialTarget.steps[0],
+					{
+						...initialTarget.steps[1],
+						body: [
+							{
+								type: 'shell',
+								id: 'record',
+								label: 'Record',
+								config: {
+									command: 'printf "%s\\n" "{{item}}" >> @/scratchpad/tasks/demo/seen.txt',
+								},
+							},
+						],
+					} as Extract<ExecutionTarget['steps'][number], { type: 'loop' }>,
+				],
+			};
+
+			const secondEvents = [];
+			for await (const event of executeExecutionTarget(resumedTarget, { ...settings, workspace })) secondEvents.push(event);
+
+			expect(secondEvents.some((event) => event.type === 'node:start' && event.id === 'write-items')).toBe(false);
+			expect(secondEvents).toContainEqual(expect.objectContaining({
+				type: 'node:complete',
+				id: 'record',
+				loopPath: 'each[1]',
+				output: '(no output)',
+			}));
+			expect(readFileSync(seenPath, 'utf-8')).toBe('A\nB\nB\n');
+			expect(existsSync(join(workspace, 'scratchpad/tasks/demo/state.json'))).toBe(false);
+			expect(existsSync(itemsPath)).toBe(true);
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
 		}

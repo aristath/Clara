@@ -4,6 +4,7 @@ import { formatLoopSummary, parseItems } from "./step-output"
 import { expandPath } from "../core/workspace"
 import type { StepControl } from "./step-control"
 import type { ExecutionEvent, ExecutionStep } from "./execution-types"
+import type { DurableRunState } from "./durable-run-state"
 
 type LoopStep = Extract<ExecutionStep, { type: "loop" }>
 
@@ -25,6 +26,7 @@ export async function* runLoopStep(
 	itemStack: string[],
 	loopPath: string,
 	workspace: string,
+	durableState: DurableRunState | undefined,
 	stepSignal: AbortSignal | undefined,
 	stepControl: StepControl,
 	runBody: LoopBodyRunner,
@@ -33,13 +35,15 @@ export async function* runLoopStep(
 	const parsedItems = parseItems(sourceOutput, loopStep.config.parseAs)
 	const items = parsedItems.items
 	const concurrency = Math.max(1, loopStep.config.concurrency ?? 1)
+	const startIndex = loopStartIndex(loopStep, items, durableState)
 	let iterationOutputs: string[]
 	let childErrored = false
 
 	if (concurrency === 1) {
 		iterationOutputs = []
-		for (let idx = 0; idx < items.length; idx++) {
+		for (let idx = startIndex; idx < items.length; idx++) {
 			if (stepSignal?.aborted) break
+			await durableState?.set(loopStep.id, items[idx])
 			const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 			const iterOutputs = new Map(outputs)
 			const innerStack = [items[idx], ...itemStack]
@@ -52,8 +56,10 @@ export async function* runLoopStep(
 			}
 			iterationOutputs.push(r.value)
 			if (childErrored) break
+			await durableState?.set(loopStep.id, items[idx + 1] ?? "done")
 		}
 	} else {
+		if (durableState) throw new Error(`Loop "${loopStep.id}" cannot use concurrency with durable state`)
 		const snapshotOutputs = new Map(outputs)
 		const parallelGen = runParallelLoop(
 			items,
@@ -82,6 +88,21 @@ export async function* runLoopStep(
 		summary: formatLoopSummary(items.length, iterationOutputs),
 		childErrored,
 	}
+}
+
+function loopStartIndex(
+	loopStep: LoopStep,
+	items: string[],
+	durableState: DurableRunState | undefined,
+): number {
+	const current = durableState?.get(loopStep.id)
+	if (!current || current === "running") return 0
+	if (current === "done") return items.length
+	const index = items.indexOf(current)
+	if (index < 0) {
+		throw new Error(`Loop "${loopStep.id}" state points to an item that is not in the current item list`)
+	}
+	return index
 }
 
 async function readLoopSource(

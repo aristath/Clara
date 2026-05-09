@@ -11,6 +11,7 @@ describe('validateTaskDefinition', () => {
 			name: 'Inline',
 			enabled: false,
 			schedule: null,
+			statePath: '@/scratchpad/tasks/inline/state.json',
 			steps: [
 				{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
 				{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
@@ -18,6 +19,7 @@ describe('validateTaskDefinition', () => {
 			],
 		})
 
+		expect(task.statePath).toBe('@/scratchpad/tasks/inline/state.json')
 		expect(task.steps).toMatchObject([
 			{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
 			{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
@@ -31,6 +33,7 @@ describe('validateTaskDefinition', () => {
 			name: 'Bad Resume Policy',
 			enabled: false,
 			schedule: null,
+			statePath: '@/scratchpad/tasks/inline/state.json',
 			steps: [
 				{ id: 'store', type: 'shell', resumePolicy: 'sometimes', config: { command: 'echo nope' } },
 			],

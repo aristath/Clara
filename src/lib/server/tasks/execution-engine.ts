@@ -2,7 +2,7 @@ import type { Settings } from "$lib/types/settings"
 import { createLLMClient } from "../integrations/llm"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { getOrCreatePool } from "../integrations/mcp-pool"
-import { defaultWorkspace, expandSettings } from "../core/workspace"
+import { defaultWorkspace, expandPath, expandSettings } from "../core/workspace"
 import { resolveAgent } from "../instructions/agents"
 import { listSkills, type Skill } from "../instructions/skills"
 import { substitute } from "./substitute"
@@ -15,6 +15,7 @@ import { yieldTokens } from "./llm-tokens"
 import { runLoopStep } from "./loop-step"
 import { assertShellStepSucceeded, prepareShellStep, runPreparedShellStep, shellCommandLog, shellResultText, shellStartText } from "./shell-step"
 import { createAgentToolContext } from "./agent-tool-context"
+import { DurableRunState } from "./durable-run-state"
 import type {
 	ExecutionEvent,
 	ExecutionStep,
@@ -67,6 +68,11 @@ interface ExecutionRuntime {
 	resume?: TaskExecutionResumeState
 	agentWorkOwned: boolean
 	skills: Skill[]
+	durableState?: DurableRunState
+}
+
+function activeLoopItem(itemStack: string[]): string | undefined {
+	return itemStack[0]
 }
 
 async function* executeSteps(
@@ -88,6 +94,7 @@ async function* executeSteps(
 		resume,
 		agentWorkOwned,
 		skills,
+		durableState,
 	} = runtime
 	let lastOutput = ""
 	let activeSignal = signal
@@ -107,6 +114,9 @@ async function* executeSteps(
 		if (signal?.aborted) return lastOutput
 		const resumeKey = stepInstanceKey(step.id, loopPath)
 		const resumedOutput = resume?.completedOutputs.get(resumeKey)
+		if (!loopPath && durableState?.get(step.id) === "done" && step.type !== "condition") {
+			continue
+		}
 		if (resumedOutput !== undefined && step.type !== "condition") {
 			outputs.set(step.id, resumedOutput)
 			lastOutput = resumedOutput
@@ -116,6 +126,15 @@ async function* executeSteps(
 		const stepLog = logger?.log.bind(logger)
 
 		if (resumedOutput === undefined) {
+			const loopItem = activeLoopItem(itemStack)
+			if (durableState) {
+				const existing = durableState.get(step.id)
+				if (loopItem) {
+					await durableState.set(step.id, loopItem)
+				} else if (step.type !== "loop" || !existing || existing === "done") {
+					await durableState.set(step.id, "running")
+				}
+			}
 			yield scopeEvent({ type: "node:start", id: step.id, label: step.label }, loopPath)
 			stepLog?.({ eventType: "step_start", stepId: step.id, stepLabel: step.label, loopPath })
 		}
@@ -311,6 +330,7 @@ async function* executeSteps(
 					itemStack,
 					loopPath,
 					workspace,
+					durableState,
 					stepSignal,
 					stepControl,
 					(body, iterOutputs, innerStack, iterPath) =>
@@ -355,6 +375,13 @@ async function* executeSteps(
 		}
 
 		if (stepErrored) return lastOutput
+		if (durableState) {
+			if (activeLoopItem(itemStack)) {
+				await durableState.delete(step.id)
+			} else {
+				await durableState.set(step.id, "done")
+			}
+		}
 	}
 
 	return lastOutput
@@ -378,6 +405,9 @@ export async function* executeExecutionTarget(
 	const mcpHandles = await getOrCreatePool(resolved.mcpServers ?? [])
 	const workspace = resolved.workspace || defaultWorkspace()
 	const skills = await listSkills()
+	const durableState = target.statePath
+		? await DurableRunState.open(expandPath(target.statePath, workspace))
+		: undefined
 
 	const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
 	const gen = executeSteps(target.steps, { outputs, itemStack: [] }, {
@@ -392,8 +422,15 @@ export async function* executeExecutionTarget(
 		resume,
 		agentWorkOwned: false,
 		skills,
+		durableState,
 	})
 	let r = await gen.next()
-	while (!r.done) { yield r.value; r = await gen.next() }
+	let hadError = false
+	while (!r.done) {
+		if (r.value.type === "node:error") hadError = true
+		yield r.value
+		r = await gen.next()
+	}
+	if (!signal?.aborted && !hadError) await durableState?.removeFile()
 	yield signal?.aborted ? { type: "cancelled" } : { type: "done" }
 }
