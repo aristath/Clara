@@ -120,4 +120,31 @@ describe("extractArticleMarkdown", () => {
 			expect(result.article.markdown).toContain("# Quarterly Update")
 		}
 	})
+
+	it("accepts substantial article text even when page chrome makes extraction yield tiny", () => {
+		const paragraph = "Semiconductor manufacturers are expanding high bandwidth memory capacity, but long construction lead times and concentrated supply chains keep customers exposed to durable shortages across advanced AI infrastructure markets."
+		const article = Array.from({ length: 8 }, () => `<p>${paragraph}</p>`).join("")
+		const chrome = `<script>${"window.__payload__='x';".repeat(80_000)}</script>`
+		const result = extractArticleMarkdownResult(`
+			<!doctype html>
+			<html>
+				<head><title>Memory Supply Bottlenecks</title></head>
+				<body>
+					${chrome}
+					<main><article><h1>Memory Supply Bottlenecks</h1>${article}</article></main>
+				</body>
+			</html>
+		`, "https://example.com/research/memory-supply", {
+			minTextLength: 800,
+			minMarkdownLength: 800,
+			minParagraphCount: 3,
+			minUniqueWordCount: 18,
+		})
+
+		expect(result.ok).toBe(true)
+		if (result.ok) {
+			expect(result.metrics.extractionYield).toBeLessThan(0.005)
+			expect(result.article.markdown).toContain("Memory Supply Bottlenecks")
+		}
+	})
 })
