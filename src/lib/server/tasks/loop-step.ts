@@ -47,7 +47,7 @@ export async function* runLoopStep(
 			const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 			const iterOutputs = new Map(outputs)
 			const innerStack = [items[idx], ...itemStack]
-			const gen = runBody(loopStep.body, iterOutputs, innerStack, iterPath)
+			const gen = runBody(loopBodyForItem(loopStep, items[idx], durableState), iterOutputs, innerStack, iterPath)
 			let r = await stepControl.wait(gen.next())
 			while (!r.done) {
 				if (isStepError(r.value)) childErrored = true
@@ -88,6 +88,15 @@ export async function* runLoopStep(
 		summary: formatLoopSummary(items.length, iterationOutputs),
 		childErrored,
 	}
+}
+
+function loopBodyForItem(
+	loopStep: LoopStep,
+	item: string,
+	durableState: DurableRunState | undefined,
+): ExecutionStep[] {
+	const activeChildIndex = loopStep.body.findIndex((step) => durableState?.get(step.id) === item)
+	return activeChildIndex < 0 ? loopStep.body : loopStep.body.slice(activeChildIndex)
 }
 
 function loopStartIndex(
