@@ -73,7 +73,7 @@ export async function runSecuritiesMemoryMetadataMigration(args, deps = {}) {
 	const failed = []
 	for (const candidate of candidates) {
 		try {
-			const stored = await requestJson(fetcher, `${options.baseUrl}/api/memory/memories`, {
+			const stored = await requestJson(fetcher, `${options.baseUrl}/api/memory/dedup-store`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({
@@ -87,7 +87,11 @@ export async function runSecuritiesMemoryMetadataMigration(args, deps = {}) {
 				method: "DELETE",
 				signal: AbortSignal.timeout(30_000),
 			})
-			migrated.push({ from: candidate.memory.id, to: String(stored.id ?? "") })
+			migrated.push({
+				from: candidate.memory.id,
+				action: String(stored.action ?? ""),
+				to: String(stored.stored?.id ?? stored.duplicateId ?? ""),
+			})
 		} catch (err) {
 			failed.push({
 				id: candidate.memory.id,

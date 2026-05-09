@@ -57,7 +57,7 @@ describe("securities memory metadata migration script", () => {
 					}],
 				})
 			}
-			if (init?.method === "POST") return jsonResponse({ id: "new-1" }, { status: 201 })
+			if (init?.method === "POST") return jsonResponse({ action: "stored", stored: { id: "new-1" } })
 			if (init?.method === "DELETE") return jsonResponse({ ok: true })
 			return jsonResponse({ message: "unexpected" }, { status: 500 })
 		})
@@ -73,7 +73,7 @@ describe("securities memory metadata migration script", () => {
 			migrated: 1,
 			failed: [],
 		})
-		expect(fetchMock).toHaveBeenNthCalledWith(2, "http://app/api/memory/memories", expect.objectContaining({
+		expect(fetchMock).toHaveBeenNthCalledWith(2, "http://app/api/memory/dedup-store", expect.objectContaining({
 			method: "POST",
 			body: JSON.stringify({
 				memory: "Samsung faces opposing structural forces.",
