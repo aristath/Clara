@@ -114,12 +114,12 @@ async function* executeSteps(
 		if (signal?.aborted) return lastOutput
 		const resumeKey = stepInstanceKey(step.id, loopPath)
 		const resumedOutput = resume?.completedOutputs.get(resumeKey)
-		if (!loopPath && durableState?.get(step.id) === "done" && step.type !== "condition") {
-			continue
-		}
 		if (resumedOutput !== undefined && step.type !== "condition") {
 			outputs.set(step.id, resumedOutput)
 			lastOutput = resumedOutput
+			continue
+		}
+		if (!loopPath && durableState?.get(step.id) === "done" && step.type !== "condition") {
 			continue
 		}
 
