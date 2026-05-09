@@ -81,10 +81,10 @@ export class Mem0MemoryStore implements MemoryStore {
 		const result = await withTimeout(
 			"Mem0 memory search",
 			options.timeoutMs,
-			this.mem0().search(text, {
+			this.withMem0((client) => client.search(text, {
 				topK: clampInt(options.limit, 1, 20, 5),
 				filters: this.filters(options),
-			}),
+			})),
 		)
 		return result.results
 			.map((item) => toMemorySearchMatch(item, false))
@@ -101,11 +101,11 @@ export class Mem0MemoryStore implements MemoryStore {
 		const content = input.content.trim()
 		if (!content) throw new Error("Mem0 memory content is required")
 		const metadata = normalizeMemoryStoreMetadata(input) ?? {}
-		const result = await this.mem0().add(content, {
+		const result = await this.withMem0((client) => client.add(content, {
 			userId: this.config().userId,
 			metadata,
 			infer: this.config().infer,
-		})
+		}))
 		const memory = result.results[0]
 		if (!memory?.id) throw new Error("Mem0 did not return a stored memory ID")
 		return {
@@ -116,7 +116,7 @@ export class Mem0MemoryStore implements MemoryStore {
 	}
 
 	async get(id: string): Promise<MemoryRecord | null> {
-		const memory = await this.mem0().get(id)
+		const memory = await this.withMem0((client) => client.get(id))
 		if (!memory || memoryUserId(memory) !== this.config().userId) return null
 		return toMemoryRecord(memory)
 	}
@@ -128,7 +128,7 @@ export class Mem0MemoryStore implements MemoryStore {
 	async delete(id: string): Promise<void> {
 		const memory = await this.get(id)
 		if (!memory) return
-		await this.mem0().delete(id)
+		await this.withMem0((client) => client.delete(id))
 	}
 
 	async projection(): Promise<MemoryProjection> {
@@ -153,6 +153,16 @@ export class Mem0MemoryStore implements MemoryStore {
 		return this.client
 	}
 
+	private async withMem0<T>(callback: (client: Mem0Client) => Promise<T>): Promise<T> {
+		const client = this.mem0()
+		try {
+			return await callback(client)
+		} finally {
+			await closeMem0Client(client)
+			if (this.client === client) this.client = undefined
+		}
+	}
+
 	private filters(options: MemorySearchOptions = {}): Record<string, unknown> {
 		const filters: Record<string, unknown> = { user_id: this.config().userId }
 		if (options.sector?.trim()) filters.primary_sector = options.sector.trim()
@@ -161,6 +171,23 @@ export class Mem0MemoryStore implements MemoryStore {
 			if (value) filters[key] = value
 		}
 		return filters
+	}
+}
+
+async function closeMem0Client(client: Mem0Client): Promise<void> {
+	const raw = client as Mem0Client & Record<string, unknown>
+	await Promise.all([
+		closeVectorStore(raw.vectorStore),
+		closeVectorStore(raw._entityStore),
+	])
+}
+
+async function closeVectorStore(value: unknown): Promise<void> {
+	if (!isRecord(value) || typeof value.close !== "function") return
+	try {
+		await value.close()
+	} catch (error) {
+		console.warn(`Failed to close Mem0 vector store: ${error instanceof Error ? error.message : String(error)}`)
 	}
 }
 
