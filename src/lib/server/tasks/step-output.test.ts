@@ -7,6 +7,11 @@ describe("normalizeJsonOutput", () => {
 		expect(normalizeJsonOutput("[1, 2, 3]")).toBe("[1,2,3]")
 	})
 
+	it("normalizes a single fenced JSON block", () => {
+		expect(normalizeJsonOutput('```json\n[{ "a": 1 }]\n```')).toBe('[{"a":1}]')
+		expect(normalizeJsonOutput('```\n{ "ok": true }\n```')).toBe('{"ok":true}')
+	})
+
 	it("rejects empty output", () => {
 		expect(() => normalizeJsonOutput("")).toThrow(/Step produced no output/)
 		expect(() => normalizeJsonOutput("   ")).toThrow(/Step produced no output/)
@@ -16,6 +21,7 @@ describe("normalizeJsonOutput", () => {
 		expect(() => normalizeJsonOutput("{a: 1,}")).toThrow()
 		expect(() => normalizeJsonOutput('<think>plan</think>{"x":2}')).toThrow()
 		expect(() => normalizeJsonOutput('Here is JSON:\n{"x":2}')).toThrow()
+		expect(() => normalizeJsonOutput('```json\n{"x":2}\n```\nextra')).toThrow()
 	})
 })
 

@@ -20,7 +20,7 @@ export function parseYesNoAnswer(raw: string): "true" | "false" {
 }
 
 export function normalizeJsonOutput(raw: string): string {
-	const trimmed = raw.trim()
+	const trimmed = stripJsonFence(raw.trim())
 	if (trimmed === "") throw new Error("Step produced no output")
 	const parsed = JSON.parse(trimmed)
 	return JSON.stringify(parsed)
@@ -43,4 +43,9 @@ export function formatLoopSummary(count: number, iterationOutputs: string[] = []
 
 function lineItems(raw: string): string[] {
 	return raw.split("\n").map((s) => s.trim()).filter(Boolean)
+}
+
+function stripJsonFence(raw: string): string {
+	const match = raw.match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i)
+	return match ? match[1].trim() : raw
 }
