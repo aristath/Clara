@@ -271,6 +271,9 @@ async function* executeSteps(
 					if (bodyErrored) {
 						stepErrored = true
 						lastOutput = lastBodyOutput
+						const error = `Child step failed in iteration ${iter + 1}`
+						stepLog?.({ eventType: "step_error", stepId: step.id, stepLabel: step.label, loopPath, content: error })
+						yield scopeEvent({ type: "node:error", id: step.id, label: step.label, error }, loopPath)
 						break
 					}
 
@@ -325,6 +328,9 @@ async function* executeSteps(
 				lastOutput = summary
 				if (childErrored) {
 					stepErrored = true
+					const error = "Child step failed"
+					stepLog?.({ eventType: "step_error", stepId: loopStep.id, stepLabel: loopStep.label, loopPath, content: error })
+					yield scopeEvent({ type: "node:error", id: loopStep.id, label: loopStep.label, error }, loopPath)
 				} else {
 					stepLog?.({ eventType: "step_end", stepId: loopStep.id, stepLabel: loopStep.label, loopPath })
 					yield scopeEvent({

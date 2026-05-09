@@ -256,6 +256,11 @@ describe('execution target step timeout', () => {
 			id: 'fail',
 			loopPath: 'each[0]',
 		}));
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:error',
+			id: 'each',
+			error: 'Child step failed',
+		}));
 		expect(events.some((event) => event.type === 'node:start' && event.id === 'after')).toBe(false);
 		expect(events.some((event) => event.type === 'node:complete' && event.id === 'each')).toBe(false);
 	});
@@ -283,6 +288,11 @@ describe('execution target step timeout', () => {
 			type: 'node:error',
 			id: 'fail',
 			loopPath: 'retry[0]',
+		}));
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:error',
+			id: 'retry',
+			error: 'Child step failed in iteration 1',
 		}));
 		expect(events.some((event) => event.type === 'node:start' && event.id === 'after')).toBe(false);
 		expect(events.some((event) => event.type === 'node:complete' && event.id === 'retry')).toBe(false);
