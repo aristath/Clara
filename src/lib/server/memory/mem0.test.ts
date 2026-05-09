@@ -37,7 +37,8 @@ afterEach(() => {
 
 describe("Mem0MemoryStore", () => {
 	it("stores curated content through Mem0 without writing directly to pgvector", async () => {
-		const client = mockMem0Client()
+		const client = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client.vectorStore = { close: vi.fn(async () => undefined) }
 		const pgClient = {
 			connect: vi.fn(async () => undefined),
 			query: vi.fn(async () => ({ rows: [] })),
@@ -97,6 +98,7 @@ describe("Mem0MemoryStore", () => {
 			}),
 		}))
 		expect(pgClient.connect).not.toHaveBeenCalled()
+		expect(client.vectorStore.close).toHaveBeenCalledTimes(1)
 	})
 
 	it("searches memories through Mem0 and keeps Mem0 scores as relevance only", async () => {
