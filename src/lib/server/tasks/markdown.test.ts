@@ -110,6 +110,73 @@ echo '{{item}}'
 		])
 	})
 
+	it('parses file-backed loop sources', () => {
+		const task = taskMarkdownToDefinition(`---
+name: "File Loop"
+enabled: false
+schedule: null
+---
+
+--- step
+id: "fetch"
+type: "shell"
+---
+
+\`\`\`bash
+touch universe.json
+\`\`\`
+
+--- step
+id: "each-security"
+type: "loop"
+dependsOn: "fetch"
+itemsFrom: "@/scratchpad/tasks/file-loop/universe.json"
+parseAs: "json-array"
+---
+`, join(tempDir(), 'file-loop.md'))
+
+		expect(task.steps).toMatchObject([
+			{ id: 'fetch', type: 'shell' },
+			{
+				id: 'each-security',
+				type: 'loop',
+				dependsOn: ['fetch'],
+				itemsFrom: '@/scratchpad/tasks/file-loop/universe.json',
+				parseAs: 'json-array',
+			},
+		])
+	})
+
+	it('round-trips file-backed loop sources', () => {
+		const dir = tempDir()
+
+		writeTaskMarkdownFile(dir, {
+			id: 'file-loop',
+			name: 'File Loop',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ id: 'fetch', type: 'shell', config: { command: 'touch universe.json' } },
+				{
+					id: 'each-security',
+					type: 'loop',
+					dependsOn: ['fetch'],
+					itemsFrom: '@/scratchpad/tasks/file-loop/universe.json',
+					parseAs: 'json-array',
+					body: [],
+				},
+			],
+		})
+
+		expect(readTaskMarkdownFile(join(dir, 'file-loop.md')).steps[1]).toMatchObject({
+			id: 'each-security',
+			type: 'loop',
+			dependsOn: ['fetch'],
+			itemsFrom: '@/scratchpad/tasks/file-loop/universe.json',
+			parseAs: 'json-array',
+		})
+	})
+
 	it('parses inline prompt and shell steps', () => {
 		const task = taskMarkdownToDefinition(`---
 name: "Inline"

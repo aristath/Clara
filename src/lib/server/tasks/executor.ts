@@ -78,14 +78,16 @@ function taskStepToExecutionStep(step: TaskStep): ExecutionStep {
 	}
 
 	if (step.type === "loop") {
+		const config: Extract<ExecutionStep, { type: "loop" }>["config"] = {
+			parseAs: step.parseAs,
+			...(step.stepId ? { stepId: step.stepId } : {}),
+			...(step.itemsFrom ? { itemsFrom: step.itemsFrom } : {}),
+			...(step.concurrency ? { concurrency: step.concurrency } : {}),
+		}
 		return {
 			type: "loop",
 			...executionStepBase(step, step.label ?? step.id),
-			config: {
-				stepId: step.stepId,
-				parseAs: step.parseAs,
-				...(step.concurrency ? { concurrency: step.concurrency } : {}),
-			},
+			config,
 			body: taskStepsToExecutionSteps(step.body),
 		}
 	}

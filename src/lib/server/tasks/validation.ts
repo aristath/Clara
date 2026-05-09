@@ -175,11 +175,17 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 		}
 	}
 	if (rawType === "loop") {
-		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "stepId", "parseAs", "concurrency", "body"]), context)
+		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "stepId", "itemsFrom", "parseAs", "concurrency", "body"]), context)
+		const stepId = optionalString(value.stepId, `${context}.stepId`)
+		const itemsFrom = optionalString(value.itemsFrom, `${context}.itemsFrom`)?.trim()
+		if ((stepId ? 1 : 0) + (itemsFrom ? 1 : 0) !== 1) {
+			throw new Error(`${context} must set exactly one of stepId or itemsFrom`)
+		}
 		return {
 			...validateTaskStepBase(value, context),
 			type: "loop",
-			stepId: validateId(value.stepId, `${context}.stepId`),
+			...(stepId ? { stepId: validateId(stepId, `${context}.stepId`) } : {}),
+			...(itemsFrom ? { itemsFrom } : {}),
 			parseAs: validateLoopParseMode(value.parseAs, `${context}.parseAs`),
 			concurrency: optionalInt(value.concurrency, `${context}.concurrency`, 1, 100),
 			body: validateTaskSteps(value.body ?? [], `${context}.body`),
@@ -257,7 +263,7 @@ export function lintTaskDefinition(task: TaskDefinition): DefinitionLintResult {
 				errors.push(`Step "${step.id}" depends on missing step "${dependency}"`)
 			}
 		}
-		if (step.type === "loop" && !stepIds.has(step.stepId)) {
+		if (step.type === "loop" && step.stepId && !stepIds.has(step.stepId)) {
 			errors.push(`Loop "${step.id}" references missing source step "${step.stepId}"`)
 		}
 	}

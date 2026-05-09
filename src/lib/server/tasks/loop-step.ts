@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises"
 import { runParallelLoop } from "./loop-runner"
 import { formatLoopSummary, parseItems } from "./step-output"
+import { expandPath } from "../core/workspace"
 import type { StepControl } from "./step-control"
 import type { ExecutionEvent, ExecutionStep } from "./execution-types"
 
@@ -22,11 +24,12 @@ export async function* runLoopStep(
 	outputs: Map<string, string>,
 	itemStack: string[],
 	loopPath: string,
+	workspace: string,
 	stepSignal: AbortSignal | undefined,
 	stepControl: StepControl,
 	runBody: LoopBodyRunner,
 ): AsyncGenerator<ExecutionEvent, LoopStepResult> {
-	const sourceOutput = outputs.get(loopStep.config.stepId) ?? ""
+	const sourceOutput = await readLoopSource(loopStep, outputs, workspace)
 	const parsedItems = parseItems(sourceOutput, loopStep.config.parseAs)
 	const items = parsedItems.items
 	const concurrency = Math.max(1, loopStep.config.concurrency ?? 1)
@@ -79,6 +82,20 @@ export async function* runLoopStep(
 		summary: formatLoopSummary(items.length, iterationOutputs),
 		childErrored,
 	}
+}
+
+async function readLoopSource(
+	loopStep: LoopStep,
+	outputs: Map<string, string>,
+	workspace: string,
+): Promise<string> {
+	if (loopStep.config.itemsFrom) {
+		return readFile(expandPath(loopStep.config.itemsFrom, workspace), "utf-8")
+	}
+	if (loopStep.config.stepId) {
+		return outputs.get(loopStep.config.stepId) ?? ""
+	}
+	throw new Error(`Loop "${loopStep.id}" must define stepId or itemsFrom`)
 }
 
 function isStepError(event: ExecutionEvent): boolean {

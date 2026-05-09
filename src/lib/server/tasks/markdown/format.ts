@@ -37,7 +37,8 @@ function stepFrontmatter(step: TaskStep, parent?: string, branchValue?: "yes" | 
 	if (step.type === "condition") {
 		props.question = step.question
 	} else if (step.type === "loop") {
-		props.stepId = step.stepId
+		if (step.stepId) props.stepId = step.stepId
+		if (step.itemsFrom) props.itemsFrom = step.itemsFrom
 		props.parseAs = step.parseAs
 		if (step.concurrency !== undefined) props.concurrency = step.concurrency
 	} else if (step.type === "until") {
