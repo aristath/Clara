@@ -46,8 +46,8 @@ describe("Memory chat context", () => {
 
 	it("formats only high-relevance curated memory records", () => {
 		const context = formatMemoryContext([
-			record("m1", "Example User dislikes yellow decor in the living room.", 0.72),
-			record("m2", "Example User once mentioned rain.", 0.12),
+			record("m1", "John dislikes yellow decor in the living room.", 0.72),
+			record("m2", "John once mentioned rain.", 0.12),
 			record("m3", "No relevance should not be injected.", null),
 		], 0.35)
 
@@ -55,6 +55,18 @@ describe("Memory chat context", () => {
 		expect(context).toContain("yellow decor")
 		expect(context).not.toContain("rain")
 		expect(context).not.toContain("No relevance")
+	})
+
+	it("does not inject working memories through the long-term memory context", () => {
+		const working = record("m1", "John has an appointment tomorrow.", 0.9)
+		working.metadata = { memory_scope: "working", kind: "short_term" }
+		const context = formatMemoryContext([
+			working,
+			record("m2", "John prefers concise implementation notes.", 0.8),
+		], 0.35)
+
+		expect(context).toContain("concise implementation")
+		expect(context).not.toContain("appointment tomorrow")
 	})
 
 	it("skips lookup when memory context is disabled", async () => {
