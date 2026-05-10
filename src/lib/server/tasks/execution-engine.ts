@@ -15,7 +15,7 @@ import { yieldTokens } from "./llm-tokens"
 import { runLoopStep } from "./loop-step"
 import { assertShellStepSucceeded, prepareShellStep, runPreparedShellStep, shellCommandLog, shellResultText, shellStartText } from "./shell-step"
 import { createAgentToolContext } from "./agent-tool-context"
-import { DurableRunState } from "./durable-run-state"
+import { durableStateKey, DurableRunState } from "./durable-run-state"
 import type {
 	ExecutionEvent,
 	ExecutionStep,
@@ -119,7 +119,8 @@ async function* executeSteps(
 			lastOutput = resumedOutput
 			continue
 		}
-		if (!loopPath && durableState?.get(step.id) === "done" && step.type !== "condition") {
+		const stateKey = durableStateKey(step.id, loopPath)
+		if (durableState?.get(stateKey) === "done" && step.type !== "condition") {
 			continue
 		}
 
@@ -128,11 +129,11 @@ async function* executeSteps(
 		if (resumedOutput === undefined) {
 			const loopItem = activeLoopItem(itemStack)
 			if (durableState) {
-				const existing = durableState.get(step.id)
-				if (loopItem) {
-					await durableState.set(step.id, loopItem)
+				const existing = durableState.get(stateKey)
+				if (loopItem && step.type !== "loop") {
+					await durableState.set(stateKey, loopItem)
 				} else if (step.type !== "loop" || !existing || existing === "done") {
-					await durableState.set(step.id, "running")
+					await durableState.set(stateKey, "running")
 				}
 			}
 			yield scopeEvent({ type: "node:start", id: step.id, label: step.label }, loopPath)
@@ -377,9 +378,9 @@ async function* executeSteps(
 		if (stepErrored) return lastOutput
 		if (durableState) {
 			if (activeLoopItem(itemStack)) {
-				await durableState.delete(step.id)
+				await durableState.delete(stateKey)
 			} else {
-				await durableState.set(step.id, "done")
+				await durableState.set(stateKey, "done")
 			}
 		}
 	}

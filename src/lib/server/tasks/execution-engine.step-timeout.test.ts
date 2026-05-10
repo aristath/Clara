@@ -384,7 +384,7 @@ describe('execution target step timeout', () => {
 			expect(JSON.parse(readFileSync(join(workspace, 'scratchpad/tasks/demo/state.json'), 'utf-8'))).toEqual({
 				'write-items': 'done',
 				each: 'B',
-				record: 'B',
+				'each[1]/record': 'B',
 			});
 
 			const resumedTarget: ExecutionTarget = {
@@ -435,7 +435,7 @@ describe('execution target step timeout', () => {
 			writeFileSync(join(taskDir, 'state.json'), JSON.stringify({
 				'write-items': 'done',
 				each: 'B',
-				second: 'B',
+				'each[1]/second': 'B',
 			}), 'utf-8');
 
 			const target: ExecutionTarget = {
@@ -486,6 +486,199 @@ describe('execution target step timeout', () => {
 				loopPath: 'each[1]',
 			}));
 			expect(readFileSync(join(taskDir, 'seen.txt'), 'utf-8')).toBe('second:B\n');
+			expect(existsSync(join(taskDir, 'state.json'))).toBe(false);
+		} finally {
+			rmSync(workspace, { recursive: true, force: true });
+		}
+	});
+
+	it('keeps nested durable loop state scoped to the loop instance', async () => {
+		const workspace = mkdtempSync(join(tmpdir(), 'assistant-nested-state-'));
+		const taskDir = join(workspace, 'scratchpad/tasks/demo');
+		const seenPath = join(taskDir, 'seen.txt');
+		try {
+			const target: ExecutionTarget = {
+				id: 'nested-loop-state-test',
+				name: 'Nested Loop State Test',
+				statePath: '@/scratchpad/tasks/demo/state.json',
+				steps: [
+					{
+						type: 'shell',
+						id: 'write-outer',
+						label: 'Write Outer',
+						config: {
+							command: 'mkdir -p @/scratchpad/tasks/demo && printf "%s" \'["A"]\' > @/scratchpad/tasks/demo/outer.json && : > @/scratchpad/tasks/demo/seen.txt',
+						},
+					},
+					{
+						type: 'loop',
+						id: 'outer',
+						label: 'Outer',
+						config: {
+							itemsFrom: '@/scratchpad/tasks/demo/outer.json',
+							parseAs: 'json-array',
+						},
+						body: [
+							{
+								type: 'shell',
+								id: 'write-inner',
+								label: 'Write Inner',
+								config: {
+									command: 'printf "q1\\nq2\\n" > @/scratchpad/tasks/demo/queries.txt',
+								},
+							},
+							{
+								type: 'loop',
+								id: 'inner',
+								label: 'Inner',
+								config: {
+									itemsFrom: '@/scratchpad/tasks/demo/queries.txt',
+									parseAs: 'lines',
+								},
+								body: [
+									{
+										type: 'shell',
+										id: 'record',
+										label: 'Record',
+										config: {
+											command: 'printf "%s:%s\\n" "{{outer.item}}" "{{item}}" >> @/scratchpad/tasks/demo/seen.txt',
+										},
+									},
+								],
+							},
+						],
+					},
+				],
+			};
+
+			const events = [];
+			for await (const event of executeExecutionTarget(target, { ...settings, workspace })) events.push(event);
+
+			expect(events.some((event) => event.type === 'node:error')).toBe(false);
+			expect(readFileSync(seenPath, 'utf-8')).toBe('A:q1\nA:q2\n');
+			expect(existsSync(join(taskDir, 'state.json'))).toBe(false);
+		} finally {
+			rmSync(workspace, { recursive: true, force: true });
+		}
+	});
+
+	it('resumes a nested durable loop at the active inner loop', async () => {
+		const workspace = mkdtempSync(join(tmpdir(), 'assistant-nested-resume-'));
+		const taskDir = join(workspace, 'scratchpad/tasks/demo');
+		const seenPath = join(taskDir, 'seen.txt');
+		try {
+			const initialTarget: ExecutionTarget = {
+				id: 'nested-loop-resume-test',
+				name: 'Nested Loop Resume Test',
+				statePath: '@/scratchpad/tasks/demo/state.json',
+				steps: [
+					{
+						type: 'shell',
+						id: 'write-outer',
+						label: 'Write Outer',
+						config: {
+							command: 'mkdir -p @/scratchpad/tasks/demo && printf "%s" \'["A"]\' > @/scratchpad/tasks/demo/outer.json && : > @/scratchpad/tasks/demo/seen.txt',
+						},
+					},
+					{
+						type: 'loop',
+						id: 'outer',
+						label: 'Outer',
+						config: {
+							itemsFrom: '@/scratchpad/tasks/demo/outer.json',
+							parseAs: 'json-array',
+						},
+						body: [
+							{
+								type: 'shell',
+								id: 'write-inner',
+								label: 'Write Inner',
+								config: {
+									command: 'printf "write-inner\\n" >> @/scratchpad/tasks/demo/seen.txt && printf "q1\\nq2\\n" > @/scratchpad/tasks/demo/queries.txt',
+								},
+							},
+							{
+								type: 'loop',
+								id: 'inner',
+								label: 'Inner',
+								config: {
+									itemsFrom: '@/scratchpad/tasks/demo/queries.txt',
+									parseAs: 'lines',
+								},
+								body: [
+									{
+										type: 'shell',
+										id: 'record',
+										label: 'Record',
+										config: {
+											command: 'printf "%s:%s\\n" "{{outer.item}}" "{{item}}" >> @/scratchpad/tasks/demo/seen.txt; [ "{{item}}" != "q2" ]',
+										},
+									},
+								],
+							},
+						],
+					},
+				],
+			};
+
+			const firstEvents = [];
+			for await (const event of executeExecutionTarget(initialTarget, { ...settings, workspace })) firstEvents.push(event);
+
+			expect(firstEvents).toContainEqual(expect.objectContaining({
+				type: 'node:error',
+				id: 'record',
+				loopPath: 'outer[0]/inner[1]',
+			}));
+			expect(readFileSync(seenPath, 'utf-8')).toBe('write-inner\nA:q1\nA:q2\n');
+			expect(JSON.parse(readFileSync(join(taskDir, 'state.json'), 'utf-8'))).toEqual({
+				'write-outer': 'done',
+				outer: 'A',
+				'outer[0]/inner': 'q2',
+				'outer[0]/inner[1]/record': 'q2',
+			});
+
+			const resumedTarget: ExecutionTarget = {
+				...initialTarget,
+				steps: [
+					initialTarget.steps[0],
+					{
+						...initialTarget.steps[1],
+						body: [
+							{
+								type: 'shell',
+								id: 'write-inner',
+								label: 'Write Inner',
+								config: { command: 'echo should-not-run >&2; exit 99' },
+							},
+							{
+								...(initialTarget.steps[1] as Extract<ExecutionTarget['steps'][number], { type: 'loop' }>).body[1],
+								body: [
+									{
+										type: 'shell',
+										id: 'record',
+										label: 'Record',
+										config: {
+											command: 'printf "%s:%s\\n" "{{outer.item}}" "{{item}}" >> @/scratchpad/tasks/demo/seen.txt',
+										},
+									},
+								],
+							} as Extract<ExecutionTarget['steps'][number], { type: 'loop' }>,
+						],
+					} as Extract<ExecutionTarget['steps'][number], { type: 'loop' }>,
+				],
+			};
+
+			const secondEvents = [];
+			for await (const event of executeExecutionTarget(resumedTarget, { ...settings, workspace })) secondEvents.push(event);
+
+			expect(secondEvents.some((event) => event.type === 'node:start' && event.id === 'write-outer')).toBe(false);
+			expect(secondEvents.some((event) => event.type === 'node:start' && event.id === 'write-inner')).toBe(false);
+			expect(secondEvents).toContainEqual(expect.objectContaining({
+				type: 'node:complete',
+				id: 'record',
+				loopPath: 'outer[0]/inner[1]',
+			}));
+			expect(readFileSync(seenPath, 'utf-8')).toBe('write-inner\nA:q1\nA:q2\nA:q2\n');
 			expect(existsSync(join(taskDir, 'state.json'))).toBe(false);
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
