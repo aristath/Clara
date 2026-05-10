@@ -41,10 +41,25 @@ describe('chat context', () => {
 		})
 
 		expect(buildMemoryContext).toHaveBeenCalled()
-		expect(formatWorkingMemoryContext).toHaveBeenCalledWith('ari')
+		expect(formatWorkingMemoryContext).toHaveBeenCalledWith('ari', { settings })
 		expect(prompt).toContain('# Relevant Memory')
 		expect(prompt).toContain('Long-term fact.')
 		expect(prompt).toContain('# Working Memory')
 		expect(prompt).toContain('Short-term fact.')
+	})
+
+	it('continues chat context construction when working-memory lookup fails', async () => {
+		vi.mocked(formatWorkingMemoryContext).mockRejectedValueOnce(new Error('mem0 offline'))
+
+		const prompt = await buildSystemPrompt({
+			settings,
+			cleanMessages: [{ role: 'user', content: 'Hello there' }],
+			agent: null,
+			runMode: 'balanced',
+			workspace: settings.workspace,
+		})
+
+		expect(prompt).toContain('# Relevant Memory')
+		expect(prompt).not.toContain('# Working Memory')
 	})
 })

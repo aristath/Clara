@@ -32,12 +32,12 @@ export function buildWorkingMemoryStore(stmts: AppStatements) {
 		return row ? mapWorkingMemory(row) : null
 	}
 
-	function listActiveWorkingMemories(userId: string, now = Date.now(), limit = 12): WorkingMemory[] {
-		return (stmts.listActiveWorkingMemories.all(userId, now, clampLimit(limit)) as WorkingMemoryRow[]).map(mapWorkingMemory)
+	function listActiveWorkingMemories(userId: string, now = Date.now(), limit?: number): WorkingMemory[] {
+		return (stmts.listActiveWorkingMemories.all(userId, now, optionalSqlLimit(limit)) as WorkingMemoryRow[]).map(mapWorkingMemory)
 	}
 
 	function listExpiredWorkingMemories(now = Date.now(), limit = 25): WorkingMemory[] {
-		return (stmts.listExpiredWorkingMemories.all(now, clampLimit(limit)) as WorkingMemoryRow[]).map(mapWorkingMemory)
+		return (stmts.listExpiredWorkingMemories.all(now, positiveSqlLimit(limit, 25)) as WorkingMemoryRow[]).map(mapWorkingMemory)
 	}
 
 	function updateWorkingMemory(memoryId: string, patch: WorkingMemoryPatch, now = Date.now()): WorkingMemory | null {
@@ -119,7 +119,13 @@ export function buildWorkingMemoryStore(stmts: AppStatements) {
 	}
 }
 
-function clampLimit(limit: number): number {
-	if (!Number.isFinite(limit)) return 25
-	return Math.max(1, Math.min(100, Math.floor(limit)))
+function optionalSqlLimit(limit: number | undefined): number {
+	if (limit === undefined) return -1
+	if (!Number.isFinite(limit)) return -1
+	return Math.max(1, Math.floor(limit))
+}
+
+function positiveSqlLimit(limit: number, fallback: number): number {
+	if (!Number.isFinite(limit)) return fallback
+	return Math.max(1, Math.floor(limit))
 }

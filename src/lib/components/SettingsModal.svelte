@@ -9,6 +9,8 @@
 		memoryStoreFormFromSettings,
 		memoryStoreFromForm,
 		memoryStoreFromSettings,
+		workingMemoryContextFromForm,
+		workingMemoryContextFromSettings,
 		type MemoryStoreForm,
 	} from "$lib/settings-form"
 
@@ -36,6 +38,8 @@
 	let memoryContextMinScore = $state(0.35)
 	let memoryContextMaxChars = $state(1600)
 	let memoryContextTimeoutMs = $state(1800)
+	let workingMemoryPastDays = $state(7)
+	let workingMemoryFutureDays = $state(7)
 	let mem0UserId = $state("ari")
 	let mem0CollectionName = $state("assistant_memories")
 	let mem0VectorStoreConfig = $state("")
@@ -60,6 +64,7 @@
 		const initialServers = source.mcpServers ? [...source.mcpServers.map((s) => ({ ...s }))] : []
 		const initialPostRunHook = source.postRunHook ? { ...source.postRunHook } : undefined
 		const initialMemoryContext = memoryContextFromSettings(source)
+		const initialWorkingMemoryContext = workingMemoryContextFromSettings(source)
 		const initialMemoryStore = memoryStoreFromSettings(source)
 		llmBaseUrl = source.llmBaseUrl
 		llmApiKey = source.llmApiKey
@@ -73,6 +78,8 @@
 		memoryContextMinScore = initialMemoryContext.minScore
 		memoryContextMaxChars = initialMemoryContext.maxChars
 		memoryContextTimeoutMs = initialMemoryContext.timeoutMs
+		workingMemoryPastDays = initialWorkingMemoryContext.pastDays
+		workingMemoryFutureDays = initialWorkingMemoryContext.futureDays
 		applyMemoryStore(initialMemoryStore)
 		snapshot = serializeValues({
 			llmBaseUrl: source.llmBaseUrl,
@@ -82,6 +89,7 @@
 			workspace: source.workspace ?? "",
 			mcpServers: initialServers,
 			postRunHook: initialPostRunHook,
+			workingMemoryContext: initialWorkingMemoryContext,
 			memoryContext: initialMemoryContext,
 			memoryStore: initialMemoryStore,
 			soul: "",
@@ -100,6 +108,7 @@
 				workspace: source.workspace ?? "",
 				mcpServers: initialServers,
 				postRunHook: initialPostRunHook,
+				workingMemoryContext: initialWorkingMemoryContext,
 				memoryContext: initialMemoryContext,
 				memoryStore: initialMemoryStore,
 				soul: identity.soul,
@@ -122,6 +131,7 @@
 			workspace,
 			mcpServers,
 			postRunHook,
+			workingMemoryContext: currentWorkingMemoryContext(),
 			memoryContext: currentMemoryContext(),
 			memoryStore: currentMemoryStore(),
 			soul,
@@ -137,6 +147,7 @@
 		workspace: string
 		mcpServers: MCPServerConfig[]
 		postRunHook: { taskId: string } | undefined
+		workingMemoryContext: Required<NonNullable<Settings["workingMemoryContext"]>>
 		memoryContext: Required<NonNullable<Settings["memoryContext"]>>
 		memoryStore: NonNullable<Settings["memoryStore"]>
 		soul: string
@@ -152,6 +163,13 @@
 			minScore: memoryContextMinScore,
 			maxChars: memoryContextMaxChars,
 			timeoutMs: memoryContextTimeoutMs,
+		})
+	}
+
+	function currentWorkingMemoryContext(): Required<NonNullable<Settings["workingMemoryContext"]>> {
+		return workingMemoryContextFromForm({
+			pastDays: workingMemoryPastDays,
+			futureDays: workingMemoryFutureDays,
 		})
 	}
 
@@ -190,6 +208,7 @@
 			llmApiKey,
 			defaultModel,
 			mcpServers,
+			workingMemoryContext: currentWorkingMemoryContext(),
 			memoryStore: currentMemoryStore(true),
 		}
 		if (postRunHook) settings.postRunHook = postRunHook
@@ -378,6 +397,18 @@
 						<input bind:value={memoryContextTimeoutMs} type="number" min="100" max="8000" step="100" />
 					</label>
 				</div>
+				<h4>Working Memory</h4>
+				<div class="grid-fields">
+					<label>
+						<span>Past window (days)</span>
+						<input bind:value={workingMemoryPastDays} type="number" min="0" step="0.5" />
+					</label>
+					<label>
+						<span>Future window (days)</span>
+						<input bind:value={workingMemoryFutureDays} type="number" min="0" step="0.5" />
+					</label>
+				</div>
+				<h4>Store</h4>
 				<div class="grid-fields">
 					<label>
 						<span>Mem0 user ID</span>

@@ -7,6 +7,10 @@ import { getAppHandle } from "./app-db/index.ts"
 import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 
 const DEVICE_SETTINGS_KEY = "device_settings"
+const DEFAULT_WORKING_MEMORY_CONTEXT = {
+	pastDays: 7,
+	futureDays: 7,
+}
 
 function deviceDefaults(): DeviceSettings {
 	return {
@@ -14,6 +18,7 @@ function deviceDefaults(): DeviceSettings {
 		llmApiKey: process.env.LLM_API_KEY ?? "local",
 		defaultModel: "",
 		mcpServers: [],
+		workingMemoryContext: DEFAULT_WORKING_MEMORY_CONTEXT,
 	}
 }
 
@@ -75,14 +80,28 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 	const raw = input as Record<string, unknown>
 	const postRunHook = pickPostRunHook(raw.postRunHook)
 	const memoryStore = pickMemoryStore(raw.memoryStore)
+	const workingMemoryContext = pickWorkingMemoryContext(raw.workingMemoryContext)
 	return {
 		...(typeof raw.llmBaseUrl === "string" ? { llmBaseUrl: raw.llmBaseUrl } : {}),
 		...(typeof raw.llmApiKey === "string" ? { llmApiKey: raw.llmApiKey } : {}),
 		...(typeof raw.defaultModel === "string" ? { defaultModel: raw.defaultModel } : {}),
 		...(Array.isArray(raw.mcpServers) ? { mcpServers: raw.mcpServers as MCPServerConfig[] } : {}),
 		...(postRunHook ? { postRunHook } : {}),
+		...(workingMemoryContext ? { workingMemoryContext } : {}),
 		...(memoryStore ? { memoryStore } : {}),
 	}
+}
+
+function pickWorkingMemoryContext(value: unknown): DeviceSettings["workingMemoryContext"] | undefined {
+	if (!isRecord(value)) return undefined
+	const result: NonNullable<DeviceSettings["workingMemoryContext"]> = {}
+	result.pastDays = isFiniteNumber(value.pastDays) ? Math.max(0, value.pastDays) : DEFAULT_WORKING_MEMORY_CONTEXT.pastDays
+	result.futureDays = isFiniteNumber(value.futureDays) ? Math.max(0, value.futureDays) : DEFAULT_WORKING_MEMORY_CONTEXT.futureDays
+	return result
+}
+
+function isFiniteNumber(value: unknown): value is number {
+	return typeof value === "number" && Number.isFinite(value)
 }
 
 function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefined {

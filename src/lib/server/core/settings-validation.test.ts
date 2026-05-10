@@ -49,6 +49,53 @@ describe('validateDeviceSettings — required fields', () => {
 	});
 });
 
+describe('validateDeviceSettings — workingMemoryContext', () => {
+	it('preserves device-level working-memory context settings', () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			mcpServers: [],
+			workingMemoryContext: {
+				pastDays: 3,
+				futureDays: 8,
+			},
+		});
+
+		expect(result.workingMemoryContext).toEqual({ pastDays: 3, futureDays: 8 });
+	});
+
+	it('clamps negative working-memory context windows to zero', () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			mcpServers: [],
+			workingMemoryContext: {
+				pastDays: -3,
+				futureDays: -8,
+			},
+		});
+
+		expect(result.workingMemoryContext).toEqual({ pastDays: 0, futureDays: 0 });
+	});
+
+	it('ignores non-finite working-memory context windows', () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			mcpServers: [],
+			workingMemoryContext: {
+				pastDays: Number.NaN,
+				futureDays: Number.POSITIVE_INFINITY,
+			},
+		});
+
+		expect(result.workingMemoryContext).toEqual({});
+	});
+});
+
 describe('validateUserPreferences — workspace', () => {
 	it('defaults to the active user workspace when empty', () => {
 		const result = validateUserPreferences({
