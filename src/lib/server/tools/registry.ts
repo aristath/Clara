@@ -5,6 +5,7 @@ import { contentTools } from "./content"
 import { callContextualTool, getContextualToolDefinitions } from "./contextual"
 import { filesystemTools } from "./filesystem"
 import { imageTools } from "./images"
+import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
 import { researchTools } from "./research"
 import { scratchpadTools } from "./scratchpad"
@@ -21,6 +22,7 @@ const tools: BuiltinTool[] = [
 	...browserTools,
 	...researchTools,
 	...notificationTools,
+	...memoryTools,
 	...chatTools,
 	...imageTools,
 ]

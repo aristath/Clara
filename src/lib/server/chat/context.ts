@@ -3,7 +3,7 @@ import { normalizeRunMode, runModeInstruction, type RunMode } from "$lib/run-mod
 import { loadSettings } from "../core/settings"
 import { defaultWorkspace, expandSettings } from "../core/workspace"
 import { loadIdentity } from "../core/identity"
-import { userDataDir } from "../core/users"
+import { currentUserId, userDataDir } from "../core/users"
 import { resolveAgent } from "../instructions/agents"
 import { listSkills } from "../instructions/skills"
 import { createLLMClient } from "../integrations/llm"
@@ -13,6 +13,7 @@ import { getBuiltinToolDefinitions, type AgentRunOpts, type ToolContext } from "
 import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
 import { buildMemoryContext } from "../memory/context"
+import { formatWorkingMemoryContext } from "../memory/working-memory"
 import { toOpenAIMessage, type IncomingChatMessage } from "./messages"
 
 export interface ChatContextInput {
@@ -104,7 +105,7 @@ async function runSubAgent(input: {
 	return result.choices[0]?.message?.content?.trim() ?? ""
 }
 
-async function buildSystemPrompt(input: {
+export async function buildSystemPrompt(input: {
 	settings: Settings
 	cleanMessages: OpenAI.Chat.ChatCompletionMessageParam[]
 	agent: ResolvedAgent | null
@@ -121,6 +122,9 @@ async function buildSystemPrompt(input: {
 
 	const memoryContext = await buildMemoryContext(input.settings, input.cleanMessages)
 	if (memoryContext) parts.push(memoryContext)
+
+	const workingMemoryContext = await formatWorkingMemoryContext(currentUserId())
+	if (workingMemoryContext) parts.push(workingMemoryContext)
 
 	// Identity belongs to chat context. Task execution does not load SOUL/USER.
 	const identity = await loadIdentity()

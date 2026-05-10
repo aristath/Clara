@@ -57,6 +57,18 @@ describe("Memory chat context", () => {
 		expect(context).not.toContain("No relevance")
 	})
 
+	it("does not inject working memories through the long-term memory context", () => {
+		const working = record("m1", "Ari has an appointment tomorrow.", 0.9)
+		working.metadata = { memory_scope: "working", kind: "short_term" }
+		const context = formatMemoryContext([
+			working,
+			record("m2", "Ari prefers concise implementation notes.", 0.8),
+		], 0.35)
+
+		expect(context).toContain("concise implementation")
+		expect(context).not.toContain("appointment tomorrow")
+	})
+
 	it("skips lookup when memory context is disabled", async () => {
 		let calls = 0
 		const context = await buildMemoryContext(
