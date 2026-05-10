@@ -22,6 +22,7 @@ returned to the app. User preference files are not a source for device settings.
 | `LLM_API_KEY` | `local` | API key sent as bearer auth |
 | `ASSISTANT_SUMMARIZER_MODEL` | `Xenova/multilingual-e5-small` | Local extractive summary embedding model |
 | `ASSISTANT_TRANSFORMERS_CACHE` | `~/.assistant/models/transformers` | Transformers.js model cache directory |
+| `PROACTIVE_HEARTBEAT_MS` | `30000` | Proactive heartbeat polling interval in milliseconds |
 
 ## Settings Shape
 
