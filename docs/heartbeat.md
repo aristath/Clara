@@ -51,9 +51,10 @@ Working memories are stored in Mem0 with metadata:
 }
 ```
 
-The app uses `memory_scope: "working"` to keep these out of normal long-term
-memory context. Working memories inside the configured rolling window are
-injected into chat as a separate `# Working Memory` block.
+The app uses `memory_scope: "working"` to identify the short-term lifecycle.
+Working memories inside the configured rolling window are injected into chat as
+a separate `# Working Memory` block. They can also appear in `# Relevant Memory`
+when semantic retrieval finds them relevant.
 
 When `active_until` passes, the heartbeat marks the lifecycle row expired. It
 does not delete the Mem0 memory and does not cancel pending proactive actions;

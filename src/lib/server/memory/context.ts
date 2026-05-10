@@ -56,7 +56,6 @@ export function formatMemoryContext(records: MemorySearchMatch[], minScore = DEF
 	const seen = new Set<string>()
 	const selected = records
 		.filter((record) => {
-			if (isWorkingMemoryRecord(record)) return false
 			const relevance = typeof record.relevance === "number" ? record.relevance : null
 			if (relevance === null || relevance < minScore) return false
 			const content = cleanText(record.content)
@@ -70,7 +69,7 @@ export function formatMemoryContext(records: MemorySearchMatch[], minScore = DEF
 
 	const lines: string[] = [
 		"# Relevant Memory",
-		"These are curated long-term memories retrieved for this chat. Use them as helpful context; current user instructions and newer chat messages win.",
+		"These are relevant memories retrieved for this chat. Use them as helpful context; current user instructions and newer chat messages win.",
 		"",
 	]
 	let used = lines.join("\n").length
@@ -82,13 +81,6 @@ export function formatMemoryContext(records: MemorySearchMatch[], minScore = DEF
 		used += line.length + 1
 	}
 	return lines.length > 3 ? lines.join("\n") : null
-}
-
-function isWorkingMemoryRecord(record: MemorySearchMatch): boolean {
-	return typeof record.metadata === "object"
-		&& record.metadata !== null
-		&& !Array.isArray(record.metadata)
-		&& (record.metadata as Record<string, unknown>).memory_scope === "working"
 }
 
 function normalizeMemoryContextConfig(settings: Settings): { enabled: boolean; limit: number; minScore: number; maxChars: number; timeoutMs: number } {
