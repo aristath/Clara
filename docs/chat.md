@@ -252,11 +252,12 @@ Defaults:
 
 This injection uses only curated long-term memory records. Previous chat snippets remain available through `search_previous_chats`, but they are not automatically inserted.
 
-Active short-term working memories are injected separately as `# Working Memory`.
-Those records are created with the `remember_working_memory` tool, indexed by
-`working_memories` in `app.sqlite`, and removed from active context when their
-`active_until` time passes. Long-term memory context deliberately excludes
-records marked with `memory_scope: "working"`.
+Short-term working memories inside the configured rolling time window are
+injected separately as `# Working Memory`. Those records are created with the
+`remember_working_memory` tool, indexed by `working_memories` in `app.sqlite`,
+and removed from active context when their `active_until` time passes. Long-term
+memory context deliberately excludes records marked with
+`memory_scope: "working"`.
 
 ## Tool Call Annotations
 

@@ -1,11 +1,13 @@
 import { getAppHandle, type AppHandle, type ProactiveAction, type WorkingMemory } from "../core/app-db"
 import { loadSettings } from "../core/settings"
+import type { Settings } from "$lib/types/settings"
 import { createMemoryStore } from "./factory"
 import type { MemoryRecord, MemoryStore } from "./store"
 
 const WORKING_MEMORY_TAG = "working-memory"
-const DEFAULT_CONTEXT_LIMIT = 12
-const DEFAULT_CONTEXT_MAX_CHARS = 2400
+const DEFAULT_PAST_DAYS = 7
+const DEFAULT_FUTURE_DAYS = 7
+const DAY_MS = 24 * 60 * 60 * 1000
 
 export interface WorkingMemoryReminderInput {
 	dueAt: number
@@ -35,8 +37,7 @@ interface WorkingMemoryDeps {
 }
 
 interface WorkingMemoryContextOptions extends WorkingMemoryDeps {
-	limit?: number
-	maxChars?: number
+	settings?: Pick<Settings, "workingMemoryContext">
 }
 
 export async function createWorkingMemory(
@@ -88,7 +89,10 @@ export async function formatWorkingMemoryContext(
 	const app = options.app ?? getAppHandle()
 	const memoryStore = await resolveMemoryStore(options)
 	const now = options.now ?? Date.now()
-	const rows = app.listActiveWorkingMemories(requiredText(userId, "userId"), now, options.limit ?? DEFAULT_CONTEXT_LIMIT)
+	const window = workingMemoryContextWindow(options.settings, now)
+	const rows = app
+		.listActiveWorkingMemories(requiredText(userId, "userId"), now)
+		.filter((row) => workingMemoryOverlapsWindow(row, window))
 	const records = await loadWorkingMemoryRecords(memoryStore, rows)
 	if (!records.length) return null
 
@@ -97,8 +101,6 @@ export async function formatWorkingMemoryContext(
 		"These are current short-term memories. Use them when relevant; newer user messages win.",
 		"",
 	]
-	let used = lines.join("\n").length
-	const maxChars = clampInt(options.maxChars ?? DEFAULT_CONTEXT_MAX_CHARS, 400, 8000)
 	for (const { row, record } of records) {
 		const dates = [
 			row.eventAt ? `event_at=${new Date(row.eventAt).toISOString()}` : null,
@@ -106,9 +108,7 @@ export async function formatWorkingMemoryContext(
 		].filter(Boolean).join(" ")
 		const prefix = dates ? `- (${row.memoryId} ${dates}) ` : `- (${row.memoryId}) `
 		const line = `${prefix}${compactText(record.content)}`
-		if (used + line.length + 1 > maxChars) break
 		lines.push(line)
-		used += line.length + 1
 	}
 
 	return lines.length > 3 ? lines.join("\n") : null
@@ -187,7 +187,21 @@ function compactText(value: string): string {
 	return value.replace(/\s+/g, " ").trim()
 }
 
-function clampInt(value: number, min: number, max: number): number {
-	if (!Number.isFinite(value)) return min
-	return Math.max(min, Math.min(max, Math.floor(value)))
+function workingMemoryContextWindow(settings: Pick<Settings, "workingMemoryContext"> | undefined, now: number): { from: number; to: number } {
+	const pastDays = nonNegativeNumber(settings?.workingMemoryContext?.pastDays, DEFAULT_PAST_DAYS)
+	const futureDays = nonNegativeNumber(settings?.workingMemoryContext?.futureDays, DEFAULT_FUTURE_DAYS)
+	return {
+		from: now - pastDays * DAY_MS,
+		to: now + futureDays * DAY_MS,
+	}
+}
+
+function workingMemoryOverlapsWindow(memory: WorkingMemory, window: { from: number; to: number }): boolean {
+	const start = memory.eventAt ?? memory.createdAt
+	const end = memory.activeUntil ?? start
+	return start <= window.to && end >= window.from
+}
+
+function nonNegativeNumber(value: number | undefined, fallback: number): number {
+	return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : fallback
 }

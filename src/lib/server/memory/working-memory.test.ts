@@ -47,7 +47,7 @@ describe('working memory service', () => {
 		const { store } = fakeMemoryStore()
 
 		const result = await createWorkingMemory({
-			content: 'John has an project planning meeting on 2030-01-15 at 15:00 UTC.',
+			content: 'John has a project planning meeting on 2030-01-15 at 15:00 UTC.',
 			userId: 'user-1',
 			eventAt: 1894719600000,
 			activeUntil: 1894831200000,
@@ -68,7 +68,7 @@ describe('working memory service', () => {
 			activeUntil: 1894831200000,
 		})
 		expect(store.store).toHaveBeenCalledWith({
-			content: 'John has an project planning meeting on 2030-01-15 at 15:00 UTC.',
+			content: 'John has a project planning meeting on 2030-01-15 at 15:00 UTC.',
 			tags: ['projects', 'working-memory'],
 			metadata: {
 				domain: 'projects',
@@ -92,25 +92,49 @@ describe('working memory service', () => {
 		})
 	})
 
-	it('formats only active working memories for chat context', async () => {
+	it('formats only active working memories inside the configured rolling window', async () => {
 		const app = createAppDb(':memory:')
 		const { store, records } = fakeMemoryStore()
 		records.set('mem-active', {
 			id: 'mem-active',
-			content: 'John has an project planning meeting tomorrow at 15:00 UTC.',
+			content: 'John has a project planning meeting tomorrow at 15:00 UTC.',
 		})
 		records.set('mem-expired', {
 			id: 'mem-expired',
 			content: 'Expired thing',
 		})
-		app.upsertWorkingMemory({ memoryId: 'mem-active', userId: 'user-1', activeUntil: 3000 }, 1000)
-		app.upsertWorkingMemory({ memoryId: 'mem-expired', userId: 'user-1', activeUntil: 1500 }, 1000)
+		records.set('mem-too-old', {
+			id: 'mem-too-old',
+			content: 'Too old for the rolling window',
+		})
+		records.set('mem-active-span', {
+			id: 'mem-active-span',
+			content: 'Started before the past window but is still active.',
+		})
+		records.set('mem-too-far', {
+			id: 'mem-too-far',
+			content: 'Too far in the future',
+		})
+		const now = Date.parse('2030-01-14T12:00:00.000Z')
+		app.upsertWorkingMemory({ memoryId: 'mem-active', userId: 'user-1', eventAt: now + 24 * 60 * 60 * 1000, activeUntil: now + 3 * 24 * 60 * 60 * 1000 }, 1000)
+		app.upsertWorkingMemory({ memoryId: 'mem-expired', userId: 'user-1', activeUntil: now - 1000 }, 1000)
+		app.upsertWorkingMemory({ memoryId: 'mem-too-old', userId: 'user-1', eventAt: now - 4 * 24 * 60 * 60 * 1000 }, 1000)
+		app.upsertWorkingMemory({ memoryId: 'mem-active-span', userId: 'user-1', eventAt: now - 4 * 24 * 60 * 60 * 1000, activeUntil: now + 3 * 24 * 60 * 60 * 1000 }, 1000)
+		app.upsertWorkingMemory({ memoryId: 'mem-too-far', userId: 'user-1', eventAt: now + 9 * 24 * 60 * 60 * 1000, activeUntil: now + 10 * 24 * 60 * 60 * 1000 }, 1000)
 
-		const context = await formatWorkingMemoryContext('user-1', { app, memoryStore: store, now: 2000 })
+		const context = await formatWorkingMemoryContext('user-1', {
+			app,
+			memoryStore: store,
+			now,
+			settings: { workingMemoryContext: { pastDays: 3, futureDays: 8 } },
+		})
 
 		expect(context).toContain('# Working Memory')
-		expect(context).toContain('John has an project planning meeting tomorrow at 15:00 UTC.')
+		expect(context).toContain('John has a project planning meeting tomorrow at 15:00 UTC.')
+		expect(context).toContain('Started before the past window but is still active.')
 		expect(context).not.toContain('Expired thing')
+		expect(context).not.toContain('Too old')
+		expect(context).not.toContain('Too far')
 	})
 
 	it('requires activeUntil so service-created working memories expire deterministically', async () => {

@@ -11,6 +11,10 @@ export interface DeviceSettings {
 	defaultModel: string
 	mcpServers: MCPServerConfig[]
 	postRunHook?: { taskId: string }
+	workingMemoryContext?: {
+		pastDays?: number
+		futureDays?: number
+	}
 	memoryStore?: {
 		mem0?: {
 			userId?: string

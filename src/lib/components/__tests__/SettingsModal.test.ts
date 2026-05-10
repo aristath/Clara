@@ -106,6 +106,38 @@ describe('SettingsModal — postRunHook round-trip', () => {
 		});
 	});
 
+	it('saves working memory context controls as device settings', async () => {
+		const initial: Settings = {
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			contextSize: 0,
+			workspace: '',
+			mcpServers: [],
+			workingMemoryContext: {
+				pastDays: 3,
+				futureDays: 8,
+			},
+		};
+
+		const onsave = vi.fn();
+		const { getByText } = render(SettingsModal, {
+			props: { open: true, models: [], settings: initial, onsave }
+		});
+
+		await fireEvent.click(getByText('Save'));
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const settingsCall = fetchMock.mock.calls.find(([url]) => url === '/api/settings/device');
+		expect(settingsCall, 'expected a fetch to /api/settings/device').toBeTruthy();
+		const body = JSON.parse(settingsCall![1].body as string);
+		expect(body.workingMemoryContext).toEqual({
+			pastDays: 3,
+			futureDays: 8,
+		});
+	});
+
 	it('adds MCP servers through the dedicated section', async () => {
 		const initial: Settings = {
 			llmBaseUrl: '',

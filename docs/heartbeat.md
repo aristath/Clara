@@ -21,7 +21,7 @@ It does not own semantic memory. Short-term facts are stored through the
 ```text
 mem0
   semantic content:
-    "John has an project planning meeting on 2030-01-15 at 15:00 UTC."
+    "John has a project planning meeting on 2030-01-15 at 15:00 UTC."
 
 ~/.assistant/app.sqlite
   working_memories:
@@ -32,7 +32,8 @@ mem0
 ```
 
 `working_memories` is the lifecycle index for short-term memories. The content
-lives in Mem0.
+lives in Mem0. Chat context includes working memories whose active span overlaps
+the configured rolling window.
 
 `proactive_actions` is the clock and delivery state. It is SQLite because due
 times, claims, retries, and completion status need exact queries.
@@ -51,8 +52,8 @@ Working memories are stored in Mem0 with metadata:
 ```
 
 The app uses `memory_scope: "working"` to keep these out of normal long-term
-memory context. Active working memories are injected into chat as a separate
-`# Working Memory` block.
+memory context. Working memories inside the configured rolling window are
+injected into chat as a separate `# Working Memory` block.
 
 When `active_until` passes, the heartbeat deletes the Mem0 memory, cancels
 pending actions tied to it, and marks the lifecycle row expired.

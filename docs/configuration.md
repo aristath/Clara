@@ -34,6 +34,10 @@ returned to the app. User preference files are not a source for device settings.
   "contextSize": 0,
   "workspace": "~/.assistant/users/user-1",
   "postRunHook": { "taskId": "post-run-retrospective" },
+  "workingMemoryContext": {
+    "pastDays": 7,
+    "futureDays": 7
+  },
   "memoryContext": {
     "enabled": true,
     "limit": 5,
@@ -71,6 +75,7 @@ returned to the app. User preference files are not a source for device settings.
 | `contextSize` | Token threshold for chat compaction; `0` disables |
 | `workspace` | Base path for `@/` expansion; defaults to the active user's data directory |
 | `postRunHook.taskId` | Optional task to run after scheduled task completion |
+| `workingMemoryContext` | Rolling time window for short-term working-memory chat context |
 | `memoryContext` | Automatic curated memory context for chat |
 | `memoryStore.mem0` | Mem0 settings for long-term memory |
 | `mcpServers` | MCP server definitions |
