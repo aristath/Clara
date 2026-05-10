@@ -55,8 +55,9 @@ The app uses `memory_scope: "working"` to keep these out of normal long-term
 memory context. Working memories inside the configured rolling window are
 injected into chat as a separate `# Working Memory` block.
 
-When `active_until` passes, the heartbeat deletes the Mem0 memory, cancels
-pending actions tied to it, and marks the lifecycle row expired.
+When `active_until` passes, the heartbeat marks the lifecycle row expired. It
+does not delete the Mem0 memory and does not cancel pending proactive actions;
+those are separate lifecycles.
 
 ## Proactive Actions
 

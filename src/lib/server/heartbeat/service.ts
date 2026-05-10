@@ -1,9 +1,6 @@
 import { getAppHandle, type AppHandle, type ProactiveAction } from "../core/app-db"
 import { isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
-import { loadSettings } from "../core/settings"
 import { sendTelegramMessage } from "../integrations/telegram"
-import { createMemoryStore } from "../memory/factory"
-import type { MemoryStore } from "../memory/store"
 import { expireDueWorkingMemories } from "../memory/working-memory"
 
 const DEFAULT_HEARTBEAT_MS = 30_000
@@ -27,7 +24,6 @@ export interface HeartbeatTickResult {
 
 export interface HeartbeatTickOptions {
 	app?: AppHandle
-	memoryStore?: MemoryStore
 	now?: number
 	isAgentBusy?: () => boolean
 	notify?: (input: HeartbeatNotifyInput) => Promise<HeartbeatNotifyResult>
@@ -39,8 +35,7 @@ let tickInProgress: Promise<void> | null = null
 export async function runHeartbeatTick(options: HeartbeatTickOptions = {}): Promise<HeartbeatTickResult> {
 	const now = options.now ?? Date.now()
 	const app = options.app ?? getAppHandle()
-	const memoryStore = await resolveMemoryStore(options)
-	const expiredMemoryIds = await expireDueWorkingMemories({ app, memoryStore, now })
+	const expiredMemoryIds = await expireDueWorkingMemories({ app, now })
 
 	if ((options.isAgentBusy ?? defaultIsAgentBusy)()) {
 		return { expiredMemoryIds, action: null }
@@ -125,11 +120,6 @@ function shouldRetryAction(action: ProactiveAction, error: unknown): boolean {
 
 function retryDelayMs(attempts: number): number {
 	return Math.min(15 * 60_000, 60_000 * 2 ** Math.max(0, attempts - 1))
-}
-
-async function resolveMemoryStore(options: HeartbeatTickOptions): Promise<MemoryStore> {
-	if (options.memoryStore) return options.memoryStore
-	return createMemoryStore(await loadSettings())
 }
 
 function heartbeatIntervalMs(): number {

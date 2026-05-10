@@ -149,7 +149,7 @@ describe('working memory service', () => {
 		expect(store.store).not.toHaveBeenCalled()
 	})
 
-	it('expires due working memories by deleting their semantic memory and cancelling pending actions', async () => {
+	it('expires due working-memory lifecycle rows without deleting semantic memories or cancelling pending actions', async () => {
 		const app = createAppDb(':memory:')
 		const { store, records } = fakeMemoryStore()
 		records.set('mem-expired', { id: 'mem-expired', content: 'Temporary fact' })
@@ -162,11 +162,12 @@ describe('working memory service', () => {
 			dueAt: 2000,
 		}, 500)
 
-		const expired = await expireDueWorkingMemories({ app, memoryStore: store, now: 1500 })
+		const expired = await expireDueWorkingMemories({ app, now: 1500 })
 
 		expect(expired).toEqual(['mem-expired'])
-		expect(store.delete).toHaveBeenCalledWith('mem-expired')
+		expect(store.delete).not.toHaveBeenCalled()
+		expect(records.get('mem-expired')).toMatchObject({ content: 'Temporary fact' })
 		expect(app.getWorkingMemory('mem-expired')).toMatchObject({ status: 'expired' })
-		expect(app.listProactiveActionsForMemory('mem-expired')).toMatchObject([{ status: 'cancelled' }])
+		expect(app.listProactiveActionsForMemory('mem-expired')).toMatchObject([{ status: 'pending' }])
 	})
 })

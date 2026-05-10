@@ -1,22 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAppDb } from '../core/app-db'
-import type { MemoryStore } from '../memory/store'
 import { runHeartbeatTick } from './service'
-
-function fakeMemoryStore(): MemoryStore {
-	return {
-		backend: 'fake',
-		stats: vi.fn(),
-		list: vi.fn(),
-		search: vi.fn(),
-		searchSimilar: vi.fn(),
-		store: vi.fn(),
-		get: vi.fn(),
-		reinforce: vi.fn(),
-		delete: vi.fn(),
-		diagnostics: vi.fn(() => ({ backend: 'fake' })),
-	} as unknown as MemoryStore
-}
 
 describe('heartbeat service', () => {
 	it('does not claim or run due actions while the agent is busy', async () => {
@@ -32,7 +16,6 @@ describe('heartbeat service', () => {
 
 		const result = await runHeartbeatTick({
 			app,
-			memoryStore: fakeMemoryStore(),
 			now: 1500,
 			isAgentBusy: () => true,
 			notify,
@@ -57,7 +40,6 @@ describe('heartbeat service', () => {
 
 		const result = await runHeartbeatTick({
 			app,
-			memoryStore: fakeMemoryStore(),
 			now: 1500,
 			isAgentBusy: () => false,
 			notify,
@@ -89,7 +71,6 @@ describe('heartbeat service', () => {
 
 		const result = await runHeartbeatTick({
 			app,
-			memoryStore: fakeMemoryStore(),
 			now: 1500,
 			isAgentBusy: () => false,
 			notify,
@@ -114,7 +95,6 @@ describe('heartbeat service', () => {
 
 		const result = await runHeartbeatTick({
 			app,
-			memoryStore: fakeMemoryStore(),
 			now: 1500,
 			isAgentBusy: () => false,
 			notify: vi.fn(),
@@ -129,19 +109,25 @@ describe('heartbeat service', () => {
 
 	it('expires due working memories even when no action runs', async () => {
 		const app = createAppDb(':memory:')
-		const memoryStore = fakeMemoryStore()
 		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'ari', activeUntil: 1000 }, 500)
+		app.createProactiveAction({
+			id: 'action-1',
+			userId: 'ari',
+			memoryId: 'mem-1',
+			kind: 'notify',
+			dueAt: 2000,
+			payload: { message: 'Reminder' },
+		}, 500)
 
 		const result = await runHeartbeatTick({
 			app,
-			memoryStore,
 			now: 1500,
 			isAgentBusy: () => true,
 			notify: vi.fn(),
 		})
 
 		expect(result.expiredMemoryIds).toEqual(['mem-1'])
-		expect(memoryStore.delete).toHaveBeenCalledWith('mem-1')
 		expect(app.getWorkingMemory('mem-1')).toMatchObject({ status: 'expired' })
+		expect(app.getProactiveAction('action-1')).toMatchObject({ status: 'pending' })
 	})
 })

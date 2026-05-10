@@ -40,6 +40,12 @@ interface WorkingMemoryContextOptions extends WorkingMemoryDeps {
 	settings?: Pick<Settings, "workingMemoryContext">
 }
 
+interface WorkingMemoryExpiryOptions {
+	app?: AppHandle
+	now?: number
+	limit?: number
+}
+
 export async function createWorkingMemory(
 	input: CreateWorkingMemoryInput,
 	deps: WorkingMemoryDeps = {},
@@ -115,16 +121,13 @@ export async function formatWorkingMemoryContext(
 }
 
 export async function expireDueWorkingMemories(
-	options: WorkingMemoryDeps & { limit?: number } = {},
+	options: WorkingMemoryExpiryOptions = {},
 ): Promise<string[]> {
 	const app = options.app ?? getAppHandle()
-	const memoryStore = await resolveMemoryStore(options)
 	const now = options.now ?? Date.now()
 	const expired = app.listExpiredWorkingMemories(now, options.limit ?? 25)
 	const ids: string[] = []
 	for (const memory of expired) {
-		await memoryStore.delete(memory.memoryId)
-		app.cancelProactiveActionsForMemory(memory.memoryId, now)
 		app.updateWorkingMemory(memory.memoryId, { status: "expired" }, now)
 		ids.push(memory.memoryId)
 	}
