@@ -4,7 +4,7 @@ import { formatLoopSummary, parseItems } from "./step-output"
 import { expandPath } from "../core/workspace"
 import type { StepControl } from "./step-control"
 import type { ExecutionEvent, ExecutionStep } from "./execution-types"
-import type { DurableRunState } from "./durable-run-state"
+import { durableStateKey, type DurableRunState } from "./durable-run-state"
 
 type LoopStep = Extract<ExecutionStep, { type: "loop" }>
 
@@ -35,7 +35,8 @@ export async function* runLoopStep(
 	const parsedItems = parseItems(sourceOutput, loopStep.config.parseAs)
 	const items = parsedItems.items
 	const concurrency = Math.max(1, loopStep.config.concurrency ?? 1)
-	const startIndex = loopStartIndex(loopStep, items, durableState)
+	const loopKey = durableStateKey(loopStep.id, loopPath)
+	const startIndex = loopStartIndex(loopStep, loopKey, items, durableState)
 	let iterationOutputs: string[]
 	let childErrored = false
 
@@ -43,11 +44,11 @@ export async function* runLoopStep(
 		iterationOutputs = []
 		for (let idx = startIndex; idx < items.length; idx++) {
 			if (stepSignal?.aborted) break
-			await durableState?.set(loopStep.id, items[idx])
+			await durableState?.set(loopKey, items[idx])
 			const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 			const iterOutputs = new Map(outputs)
 			const innerStack = [items[idx], ...itemStack]
-			const gen = runBody(loopBodyForItem(loopStep, items[idx], durableState), iterOutputs, innerStack, iterPath)
+			const gen = runBody(loopBodyForItem(loopStep, items[idx], iterPath, durableState), iterOutputs, innerStack, iterPath)
 			let r = await stepControl.wait(gen.next())
 			while (!r.done) {
 				if (isStepError(r.value)) childErrored = true
@@ -56,7 +57,7 @@ export async function* runLoopStep(
 			}
 			iterationOutputs.push(r.value)
 			if (childErrored) break
-			await durableState?.set(loopStep.id, items[idx + 1] ?? "done")
+			await durableState?.set(loopKey, items[idx + 1] ?? "done")
 		}
 	} else {
 		if (durableState) throw new Error(`Loop "${loopStep.id}" cannot use concurrency with durable state`)
@@ -93,18 +94,23 @@ export async function* runLoopStep(
 function loopBodyForItem(
 	loopStep: LoopStep,
 	item: string,
+	iterPath: string,
 	durableState: DurableRunState | undefined,
 ): ExecutionStep[] {
-	const activeChildIndex = loopStep.body.findIndex((step) => durableState?.get(step.id) === item)
+	const activeChildIndex = loopStep.body.findIndex((step) => {
+		const value = durableState?.get(durableStateKey(step.id, iterPath))
+		return value === item || (step.type === "loop" && Boolean(value) && value !== "done")
+	})
 	return activeChildIndex < 0 ? loopStep.body : loopStep.body.slice(activeChildIndex)
 }
 
 function loopStartIndex(
 	loopStep: LoopStep,
+	loopKey: string,
 	items: string[],
 	durableState: DurableRunState | undefined,
 ): number {
-	const current = durableState?.get(loopStep.id)
+	const current = durableState?.get(loopKey)
 	if (!current || current === "running") return 0
 	if (current === "done") return items.length
 	const index = items.indexOf(current)

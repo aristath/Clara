@@ -1,6 +1,10 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 
+export function durableStateKey(stepId: string, loopPath: string): string {
+	return loopPath ? `${loopPath}/${stepId}` : stepId
+}
+
 export class DurableRunState {
 	private state: Record<string, string>
 
