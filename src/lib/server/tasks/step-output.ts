@@ -22,7 +22,7 @@ export function parseYesNoAnswer(raw: string): "true" | "false" {
 export function normalizeJsonOutput(raw: string): string {
 	const trimmed = stripJsonFence(raw.trim())
 	if (trimmed === "") throw new Error("Step produced no output")
-	const parsed = JSON.parse(trimmed)
+	const parsed = parseJsonOutput(trimmed)
 	return JSON.stringify(parsed)
 }
 
@@ -48,4 +48,27 @@ function lineItems(raw: string): string[] {
 function stripJsonFence(raw: string): string {
 	const match = raw.match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i)
 	return match ? match[1].trim() : raw
+}
+
+function parseJsonOutput(raw: string): unknown {
+	try {
+		return JSON.parse(raw)
+	} catch (originalError) {
+		const embedded = embeddedJson(raw)
+		if (!embedded || embedded === raw) throw originalError
+		return JSON.parse(embedded)
+	}
+}
+
+function embeddedJson(raw: string): string | null {
+	const objectStart = raw.indexOf("{")
+	const arrayStart = raw.indexOf("[")
+	const starts = [objectStart, arrayStart].filter((index) => index >= 0)
+	if (starts.length === 0) return null
+
+	const start = Math.min(...starts)
+	const end = Math.max(raw.lastIndexOf("}"), raw.lastIndexOf("]"))
+	if (end < start) return null
+
+	return raw.slice(start, end + 1).trim()
 }
