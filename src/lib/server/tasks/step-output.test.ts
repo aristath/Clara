@@ -17,11 +17,16 @@ describe("normalizeJsonOutput", () => {
 		expect(() => normalizeJsonOutput("   ")).toThrow(/Step produced no output/)
 	})
 
+	it("normalizes embedded JSON surrounded by prose", () => {
+		expect(normalizeJsonOutput('<think>plan</think>{"x":2}')).toBe('{"x":2}')
+		expect(normalizeJsonOutput('Here is JSON:\n{"x":2}')).toBe('{"x":2}')
+		expect(normalizeJsonOutput('Here are queries:\n```json\n["a","b"]\n```')).toBe('["a","b"]')
+	})
+
 	it("rejects repaired-json cases", () => {
 		expect(() => normalizeJsonOutput("{a: 1,}")).toThrow()
-		expect(() => normalizeJsonOutput('<think>plan</think>{"x":2}')).toThrow()
-		expect(() => normalizeJsonOutput('Here is JSON:\n{"x":2}')).toThrow()
-		expect(() => normalizeJsonOutput('```json\n{"x":2}\n```\nextra')).toThrow()
+		expect(() => normalizeJsonOutput("No JSON here")).toThrow()
+		expect(() => normalizeJsonOutput('```json\n{"x":2\n```\nextra')).toThrow()
 	})
 })
 
