@@ -238,7 +238,7 @@ This keeps raw previous chat snippets out of automatic context while still givin
 
 ## Memory Context Injection
 
-Before each chat request, the server builds a compact semantic query from the recent user messages and asks the configured memory store for matching curated memories. Only records with a relevance score above the configured threshold are injected into the system prompt. Mem0 is behind the app's `MemoryStore` interface, with Postgres/pgvector configured as Mem0's vector store.
+Before each chat request, the server builds a compact semantic query from the recent user messages and asks the configured memory store for matching memories. Only records with a relevance score above the configured threshold are injected into the system prompt. Mem0 is behind the app's `MemoryStore` interface, with Postgres/pgvector configured as Mem0's vector store.
 
 Defaults:
 
@@ -250,14 +250,14 @@ Defaults:
 | `memoryContext.maxChars` | `1600` | Maximum injected memory-context characters |
 | `memoryContext.timeoutMs` | `1800` | Lookup timeout; chat continues without memory context on timeout/error |
 
-This injection uses only curated long-term memory records. Previous chat snippets remain available through `search_previous_chats`, but they are not automatically inserted.
+This injection can include any semantically relevant memory. Previous chat snippets remain available through `search_previous_chats`, but they are not automatically inserted.
 
 Short-term working memories inside the configured rolling time window are
 injected separately as `# Working Memory`. Those records are created with the
 `remember_working_memory` tool, indexed by `working_memories` in `app.sqlite`,
-and removed from active context when their `active_until` time passes. Long-term
-memory context deliberately excludes records marked with
-`memory_scope: "working"`.
+and removed from active working-memory context when their `active_until` time
+passes. They can still appear in `# Relevant Memory` when semantic retrieval
+finds them relevant to the current chat.
 
 ## Tool Call Annotations
 

@@ -39,7 +39,7 @@ The chat runtime internals are split by responsibility:
 
 Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle task work does not wait for the next timer tick.
 
-Chat context has two memory surfaces. Long-term semantic memory is injected as `# Relevant Memory`. Short-term working memory inside the configured rolling time window is injected separately as `# Working Memory` so temporary reminders and near-future facts do not blur into durable personal facts.
+Chat context has two memory surfaces. Semantic memory search results are injected as `# Relevant Memory`. Short-term working memory inside the configured rolling time window is also injected separately as `# Working Memory` so temporary reminders and near-future facts can be surfaced deterministically.
 
 ## Instructions
 
@@ -113,7 +113,7 @@ Short-term working memory is a lifecycle layer over the memory store, not a sepa
 
 `src/lib/server/heartbeat/service.ts` owns proactive action execution. It expires due working memories, checks `isAgentBusy()`, claims one due action from `proactive_actions`, executes it, and records completion or failure. Claims have a lease so a restart cannot leave an action blocked forever. The first action kind is `notify`, backed by Telegram.
 
-Long-term memory context excludes `memory_scope: "working"` records. Working memories are loaded by id through `working_memories` and injected as their own chat context block only when their active span overlaps the configured `workingMemoryContext.pastDays` through `workingMemoryContext.futureDays` window.
+Working memories can appear in `# Relevant Memory` when semantic search finds them relevant. They are also loaded by id through `working_memories` and injected as their own chat context block when their active span overlaps the configured `workingMemoryContext.pastDays` through `workingMemoryContext.futureDays` window.
 
 ## Activity And Observability
 
