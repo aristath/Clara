@@ -4,7 +4,7 @@ Tools are model-call capabilities. The app exposes built-in tools, MCP tools, an
 
 Built-ins are grouped under `src/lib/server/tools/` and composed by `src/lib/server/tools/registry.ts`. MCP tools are discovered from configured MCP servers in `settings.mcpServers`. Context-only tools appear when the caller provides the matching `ToolContext` capability.
 
-The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `browser.ts`, `chat.ts`, `images.ts`, `research.ts`, and `notifications.ts`, then checks for duplicate tool names before exposing them.
+The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `browser.ts`, `chat.ts`, `images.ts`, `research.ts`, `memory.ts`, and `notifications.ts`, then checks for duplicate tool names before exposing them.
 
 ## Built-In Tools
 
@@ -15,6 +15,7 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `list_directory` | List files and directories |
 | `run_shell` | Run a shell command with a timeout |
 | `read_url` | Read a URL through the global markdown cache |
+| `remember_working_memory` | Store a short-term memory and optional reminder |
 | `notify_user` | Send a Telegram notification |
 | `search_previous_chats` | Semantic search over previous chats |
 | `edit_image` | Run a Pillow edit script and attach the result |
@@ -27,6 +28,10 @@ Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansio
 `read_url` is the URL-reading primitive for tasks and chats. It checks `~/.assistant/app.sqlite` before making a network request. On a cache miss it fetches the URL, extracts article-like markdown, and stores the content. If a summary exists, the tool returns the summary by default; pass `include_content: true` when the caller also needs the full extracted markdown. If no summary exists, the tool returns the extracted markdown content by default.
 
 The cache is global to the device, not user-private. Entries are pruned when they are older than 90 days or have not been accessed for 30 days. The built-in tool and article-fetch script use the local extractive `ContentSummarizer`; lower-level callers can omit a summarizer and cache content with an empty summary. Summary generation has a 5 minute timeout. In-flight URL reads are marked in SQLite so concurrent callers do not fetch the same URL at the same time. The summarizer contract is model-agnostic: it can be backed by ONNX, llama.cpp, or another local runtime without changing the cache or tool contract.
+
+### `remember_working_memory`
+
+`remember_working_memory` stores a temporary fact through Mem0 and records its lifecycle in `app.sqlite`. It requires an `active_until` ISO timestamp so the memory has a deterministic end to its active life. Optional `event_at`, `reminder_at`, `reminder_message`, and `silent` fields create a Telegram notification action handled by the proactive heartbeat.
 
 ## Scratchpad Tools
 

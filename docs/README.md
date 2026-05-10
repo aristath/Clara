@@ -14,6 +14,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 - [Skills](skills.md) - Skill format, loading, and overlay behavior
 - [Path Expansion](path-expansion.md) - `@/` and `~/` expansion rules
 - [Scheduler](scheduler.md) - Cron, interval-style stale checks, queueing, and idle awareness
+- [Heartbeat](heartbeat.md) - Proactive working-memory lifecycle and due actions
 - [Run Logging](run-logging.md) - Filesystem logs and live SSE run streams
 - [Unicorn HAT](unicorn-hat.md) - Raspberry Pi LED activity daemon
 - [API Reference](api.md) - Current API endpoints
@@ -25,6 +26,8 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 **Tasks** - Scheduled automation. A task is a self-contained Markdown file with metadata, schedule, inputs, and inline steps. There is no separate reusable step-task registry.
 
 **Tools** - Built-in tools and MCP tools exposed to the model as OpenAI-compatible function definitions. `read_url` provides a global cached URL markdown layer. Extra context tools such as `enqueue_task`, `spawn_agent`, and `use_skill` appear only when the execution context provides them.
+
+**Heartbeat** - Device-local proactive loop. It expires short-term working memories, claims due actions, waits for the agent to be idle, and runs one action per tick.
 
 **Storage** - `~/.assistant/app.sqlite` is shared by the device for scheduler, queue, URL cache, and app-level state. User tasks live in `~/.assistant/tasks`. User-private data is stored below `~/.assistant/users/<user-id>/`.
 
