@@ -9,6 +9,10 @@ import type {
 	TaskRunRow,
 	TaskRunStep,
 	TaskRunStepRow,
+	ProactiveAction,
+	ProactiveActionRow,
+	WorkingMemory,
+	WorkingMemoryRow,
 	WorkItem,
 	WorkItemRow,
 } from './types'
@@ -121,5 +125,35 @@ export function mapTaskRunEvent(row: TaskRunEventRow): TaskRunEvent {
 		eventType: row.event_type,
 		payload: decodeJson(row.payload_json),
 		createdAt: row.created_at,
+	}
+}
+
+export function mapWorkingMemory(row: WorkingMemoryRow): WorkingMemory {
+	return {
+		memoryId: row.memory_id,
+		userId: row.user_id,
+		status: row.status,
+		eventAt: row.event_at,
+		activeUntil: row.active_until,
+		createdAt: row.created_at,
+		updatedAt: row.updated_at,
+	}
+}
+
+export function mapProactiveAction(row: ProactiveActionRow): ProactiveAction {
+	return {
+		id: row.id,
+		userId: row.user_id,
+		memoryId: row.memory_id,
+		kind: row.kind,
+		dueAt: row.due_at,
+		status: row.status,
+		payload: decodeJson(row.payload_json || '{}'),
+		attempts: row.attempts,
+		claimedAt: row.claimed_at,
+		completedAt: row.completed_at,
+		lastError: row.last_error,
+		createdAt: row.created_at,
+		updatedAt: row.updated_at,
 	}
 }

@@ -156,6 +156,40 @@ export function initializeAppSchema(db: DatabaseType): void {
 	}
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_created_at ON url_cache(created_at)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_last_accessed ON url_cache(last_accessed)`)
+
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS working_memories (
+	    memory_id    TEXT PRIMARY KEY,
+	    user_id      TEXT NOT NULL,
+	    status       TEXT NOT NULL CHECK(status IN ('active', 'resolved', 'expired')),
+	    event_at     INTEGER,
+	    active_until INTEGER,
+	    created_at   INTEGER NOT NULL,
+	    updated_at   INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_working_memories_user_active ON working_memories(user_id, status, active_until)`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_working_memories_expiry ON working_memories(status, active_until)`)
+
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS proactive_actions (
+	    id           TEXT PRIMARY KEY,
+	    user_id      TEXT NOT NULL,
+	    memory_id    TEXT,
+	    kind         TEXT NOT NULL,
+	    due_at       INTEGER NOT NULL,
+	    status       TEXT NOT NULL CHECK(status IN ('pending', 'claimed', 'done', 'error', 'cancelled')),
+	    payload_json TEXT NOT NULL DEFAULT '{}',
+	    attempts     INTEGER NOT NULL DEFAULT 0,
+	    claimed_at   INTEGER,
+	    completed_at INTEGER,
+	    last_error   TEXT,
+	    created_at   INTEGER NOT NULL,
+	    updated_at   INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_proactive_actions_due ON proactive_actions(status, due_at, created_at)`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_proactive_actions_memory ON proactive_actions(memory_id) WHERE memory_id IS NOT NULL`)
 }
 
 function tableColumns(db: DatabaseType, table: string): Set<string> {
