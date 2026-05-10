@@ -60,6 +60,7 @@ export interface ReadUrlOptions {
 	inFlightWaitMs?: number
 	fetchMarkdown?: (url: string, options: FetchUrlMarkdownOptions) => Promise<UrlMarkdownFetchResult>
 	summarizer?: ContentSummarizer
+	summaryFallbackSummarizer?: ContentSummarizer
 }
 
 function mapRow(row: UrlCacheRow): UrlCacheRecord {
@@ -205,19 +206,33 @@ async function fetchAndStoreUrl(
 			lastAccessed: now,
 		}, db, true)
 		let stored = fetchedEntry
-		try {
-			const summary = await summarizeUrlMarkdown(
-				{ url, content: fetched.content, title: fetched.title },
-				options.summarizer,
-				normalizedSummaryTimeoutMs(options.summaryTimeoutMs),
-			)
-			if (summary) stored = upsertUrlCacheEntry({ ...publicEntry(fetchedEntry), summary, lastAccessed: now }, db, true)
-		} catch (err) {
-			console.warn(`URL summary skipped for ${url}: ${err instanceof Error ? err.message : String(err)}`)
-		}
+		const summary = await summarizeFetchedUrl(url, fetched.content, fetched.title, options)
+		if (summary) stored = upsertUrlCacheEntry({ ...publicEntry(fetchedEntry), summary, lastAccessed: now }, db, true)
 		return { ...publicEntry(stored), cacheStatus: refresh ? "refreshed" : "miss" }
 	} finally {
 		releaseUrlCacheWork(url, db)
+	}
+}
+
+async function summarizeFetchedUrl(
+	url: string,
+	content: string,
+	title: string,
+	options: ReadUrlOptions,
+): Promise<string> {
+	const timeoutMs = normalizedSummaryTimeoutMs(options.summaryTimeoutMs)
+	try {
+		const summary = await summarizeUrlMarkdown({ url, content, title }, options.summarizer, timeoutMs)
+		if (summary) return summary
+	} catch (err) {
+		console.warn(`URL summary skipped for ${url}: ${err instanceof Error ? err.message : String(err)}`)
+	}
+	if (!options.summaryFallbackSummarizer) return ""
+	try {
+		return await summarizeUrlMarkdown({ url, content, title }, options.summaryFallbackSummarizer, timeoutMs)
+	} catch (err) {
+		console.warn(`URL LLM summary fallback skipped for ${url}: ${err instanceof Error ? err.message : String(err)}`)
+		return ""
 	}
 }
 
