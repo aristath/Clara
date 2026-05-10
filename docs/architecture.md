@@ -17,7 +17,7 @@ Svelte UI
   -> src/lib/server/chat/compaction.ts context-size compaction protocol
   -> src/lib/server/instructions/ agents, skills, and instruction Markdown loading
   -> src/lib/server/tasks/executor.ts task definition execution
-  -> src/lib/server/heartbeat/service.ts proactive working-memory/action loop
+  -> src/lib/server/heartbeat/service.ts working-memory heartbeat loop
   -> src/lib/server/core/agent-busy.ts central agent busy/idle state
   -> src/lib/server/scheduling/scheduler.ts cron, stale checks, queue pump
   -> src/lib/server/core/app-db/   device-wide SQLite state
@@ -39,7 +39,7 @@ The chat runtime internals are split by responsibility:
 
 Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle task work does not wait for the next timer tick.
 
-Chat context has two memory surfaces. Semantic memory search results are injected as `# Relevant Memory`. Short-term working memory inside the configured rolling time window is also injected separately as `# Working Memory` so temporary reminders and near-future facts can be surfaced deterministically.
+Chat context has two memory surfaces. Semantic memory search results are injected as `# Relevant Memory`. Short-term working memory inside the configured rolling time window is also injected separately as `# Working Memory` so time-relevant facts can be surfaced deterministically.
 
 ## Instructions
 
@@ -74,7 +74,6 @@ The scheduler asks `agent-busy.ts` whether the agent is busy. The central busy c
   task_run_events
   url_cache
   working_memories
-  proactive_actions
 
 ~/.assistant/tasks/
   <task-id>.md
@@ -109,11 +108,11 @@ Task and chat LLM tool loops must also be bounded. `src/lib/server/tasks/llm-loo
 
 ## Working Memory And Heartbeat
 
-Short-term working memory is a lifecycle layer over the memory store, not a separate semantic backend. `src/lib/server/memory/working-memory.ts` stores the fact itself through `MemoryStore` with `memory_scope: "working"` and records lifecycle state in `working_memories`. Working memories require an `active_until` when created through the model-facing tool, because temporary memories need a deterministic end to their active life.
+Short-term working memory is a time-indexed layer over the memory store, not a separate semantic backend. `src/lib/server/memory/working-memory.ts` stores the fact itself through `MemoryStore` with `memory_scope: "working"` and records `event_at` plus notification state in `working_memories`.
 
-`src/lib/server/heartbeat/service.ts` owns proactive action execution. It expires due working memories, checks `isAgentBusy()`, claims one due action from `proactive_actions`, executes it, and records completion or failure. Claims have a lease so a restart cannot leave an action blocked forever. The first action kind is `notify`, backed by Telegram.
+`src/lib/server/heartbeat/service.ts` checks `isAgentBusy()`, finds one due working memory, sends its content as a notification, and records `notified_at`. Notification state belongs to the working-memory row; there is no separate delivery table.
 
-Working memories can appear in `# Relevant Memory` when semantic search finds them relevant. They are also loaded by id through `working_memories` and injected as their own chat context block when their active span overlaps the configured `workingMemoryContext.pastDays` through `workingMemoryContext.futureDays` window.
+Working memories can appear in `# Relevant Memory` when semantic search finds them relevant. They are also loaded by id through `working_memories` and injected as their own chat context block when `event_at` falls inside the configured `workingMemoryContext.pastDays` through `workingMemoryContext.futureDays` window.
 
 ## Activity And Observability
 

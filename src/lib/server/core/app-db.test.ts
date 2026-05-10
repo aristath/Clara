@@ -43,33 +43,17 @@ describe('createAppDb', () => {
 		])
 	})
 
-	it('creates working-memory and proactive-action tables', () => {
+	it('creates the working-memory schedule table', () => {
 		const handle = createAppDb(':memory:')
 
 		const workingColumns = handle.db.prepare(`PRAGMA table_info(working_memories)`).all() as Array<{ name: string; type: string }>
-		const actionColumns = handle.db.prepare(`PRAGMA table_info(proactive_actions)`).all() as Array<{ name: string; type: string }>
 
 		expect(workingColumns.map((column) => [column.name, column.type])).toEqual([
 			['memory_id', 'TEXT'],
 			['user_id', 'TEXT'],
 			['status', 'TEXT'],
 			['event_at', 'INTEGER'],
-			['active_until', 'INTEGER'],
-			['created_at', 'INTEGER'],
-			['updated_at', 'INTEGER'],
-		])
-		expect(actionColumns.map((column) => [column.name, column.type])).toEqual([
-			['id', 'TEXT'],
-			['user_id', 'TEXT'],
-			['memory_id', 'TEXT'],
-			['kind', 'TEXT'],
-			['due_at', 'INTEGER'],
-			['status', 'TEXT'],
-			['payload_json', 'TEXT'],
-			['attempts', 'INTEGER'],
-			['claimed_at', 'INTEGER'],
-			['completed_at', 'INTEGER'],
-			['last_error', 'TEXT'],
+			['notified_at', 'INTEGER'],
 			['created_at', 'INTEGER'],
 			['updated_at', 'INTEGER'],
 		])
@@ -101,12 +85,75 @@ describe('createAppDb', () => {
 		}
 	})
 
+	it('migrates old working memories without inventing event times', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'assistant-app-db-'))
+		const path = join(dir, 'app.sqlite')
+		try {
+			const db = new Database(path)
+			db.exec(`
+				CREATE TABLE working_memories (
+					memory_id    TEXT PRIMARY KEY,
+					user_id      TEXT NOT NULL,
+					status       TEXT NOT NULL CHECK(status IN ('active', 'expired', 'resolved')),
+					event_at     INTEGER,
+					active_until INTEGER NOT NULL,
+					created_at   INTEGER NOT NULL,
+					updated_at   INTEGER NOT NULL
+				);
+				INSERT INTO working_memories (memory_id, user_id, status, event_at, active_until, created_at, updated_at)
+				VALUES
+					('old-event', 'user-1', 'active', 1500, 2000, 1000, 1000),
+					('old-expired', 'user-1', 'expired', 900, 2000, 1000, 1000),
+					('old-no-event', 'user-1', 'active', NULL, 2000, 1000, 1000)
+			`)
+			db.close()
+
+			const handle = createAppDb(path)
+			const columns = handle.db.prepare(`PRAGMA table_info(working_memories)`).all() as Array<{ name: string; type: string }>
+			expect(columns.map((column) => [column.name, column.type])).toEqual([
+				['memory_id', 'TEXT'],
+				['user_id', 'TEXT'],
+				['status', 'TEXT'],
+				['event_at', 'INTEGER'],
+				['notified_at', 'INTEGER'],
+				['created_at', 'INTEGER'],
+				['updated_at', 'INTEGER'],
+			])
+			expect(handle.getWorkingMemory('old-event')).toMatchObject({
+				memoryId: 'old-event',
+				userId: 'user-1',
+				status: 'active',
+				eventAt: 1500,
+				notifiedAt: null,
+			})
+			expect(handle.getWorkingMemory('old-expired')).toMatchObject({ status: 'resolved' })
+			expect(handle.getWorkingMemory('old-no-event')).toBeNull()
+			expect(handle.listDueWorkingMemories(2500)).toMatchObject([
+				{ memoryId: 'old-event', eventAt: 1500, notifiedAt: null },
+			])
+			handle.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
 	it('adds durable task-run columns required by the current runtime to an existing app database', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'assistant-app-db-'))
 		const path = join(dir, 'app.sqlite')
 		try {
 			const db = new Database(path)
 			db.exec(`
+				CREATE TABLE proactive_actions (
+					id           TEXT PRIMARY KEY,
+					user_id      TEXT NOT NULL,
+					kind         TEXT NOT NULL,
+					due_at       INTEGER NOT NULL,
+					status       TEXT NOT NULL,
+					payload_json TEXT NOT NULL DEFAULT '{}',
+					attempts     INTEGER NOT NULL DEFAULT 0,
+					created_at   INTEGER NOT NULL,
+					updated_at   INTEGER NOT NULL
+				);
 				CREATE TABLE task_runs (
 					id                    TEXT PRIMARY KEY,
 					task_id               TEXT NOT NULL,
@@ -143,6 +190,7 @@ describe('createAppDb', () => {
 			const handle = createAppDb(path)
 			const taskRunColumns = handle.db.prepare(`PRAGMA table_info(task_runs)`).all() as Array<{ name: string }>
 			const stepColumns = handle.db.prepare(`PRAGMA table_info(task_run_steps)`).all() as Array<{ name: string }>
+			const retiredTable = handle.db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'proactive_actions'`).get()
 
 			expect(taskRunColumns.map((column) => column.name)).toEqual(expect.arrayContaining(['task_hash', 'work_item_id']))
 			expect(stepColumns.map((column) => column.name)).toEqual(expect.arrayContaining([
@@ -153,6 +201,7 @@ describe('createAppDb', () => {
 				'resume_policy',
 				'idempotency_key',
 			]))
+			expect(retiredTable).toBeUndefined()
 			handle.createTaskRun({
 				id: 'run-1',
 				taskId: 'task',
@@ -571,109 +620,39 @@ describe('createAppDb', () => {
 		expect(handle.listTaskRunEvents('run-1')).toEqual([])
 	})
 
-	it('stores active working memories and finds expired ones', () => {
+	it('stores active working memories and finds due ones', () => {
 		const handle = createAppDb(':memory:')
 
 		handle.upsertWorkingMemory({
 			memoryId: 'mem-1',
 			userId: 'user-1',
 			eventAt: 2000,
-			activeUntil: 3000,
 		}, 1000)
 		handle.upsertWorkingMemory({
 			memoryId: 'mem-2',
 			userId: 'user-1',
-			activeUntil: 900,
+			eventAt: 900,
 		}, 1000)
 		handle.upsertWorkingMemory({
 			memoryId: 'mem-other-user',
 			userId: 'user-2',
-			activeUntil: 3000,
+			eventAt: 3000,
 		}, 1000)
 
-		expect(handle.listActiveWorkingMemories('user-1', 1500)).toMatchObject([
-			{ memoryId: 'mem-1', status: 'active', eventAt: 2000, activeUntil: 3000 },
+		expect(handle.listActiveWorkingMemories('user-1')).toMatchObject([
+			{ memoryId: 'mem-2', status: 'active', eventAt: 900, notifiedAt: null },
+			{ memoryId: 'mem-1', status: 'active', eventAt: 2000, notifiedAt: null },
 		])
-		expect(handle.listExpiredWorkingMemories(1500)).toMatchObject([
-			{ memoryId: 'mem-2', status: 'active', activeUntil: 900 },
+		expect(handle.listDueWorkingMemories(1500)).toMatchObject([
+			{ memoryId: 'mem-2', status: 'active', eventAt: 900, notifiedAt: null },
 		])
-		expect(handle.updateWorkingMemory('mem-2', { status: 'expired' }, 1600)).toMatchObject({
+		expect(handle.markWorkingMemoryNotified('mem-2', 1600)).toMatchObject({
 			memoryId: 'mem-2',
-			status: 'expired',
+			status: 'active',
+			notifiedAt: 1600,
 			updatedAt: 1600,
 		})
-		expect(handle.listExpiredWorkingMemories(1700)).toEqual([])
-	})
-
-	it('claims due proactive actions and reclaims stale claims', () => {
-		const handle = createAppDb(':memory:')
-
-		handle.createProactiveAction({
-			id: 'future',
-			userId: 'user-1',
-			memoryId: 'mem-1',
-			kind: 'notify',
-			dueAt: 5000,
-			payload: { message: 'later' },
-		}, 1000)
-		handle.createProactiveAction({
-			id: 'due',
-			userId: 'user-1',
-			memoryId: 'mem-1',
-			kind: 'notify',
-			dueAt: 1500,
-			payload: { message: 'now' },
-		}, 1000)
-
-		expect(handle.claimDueProactiveAction(2000)).toMatchObject({
-			id: 'due',
-			status: 'claimed',
-			attempts: 1,
-			claimedAt: 2000,
-			payload: { message: 'now' },
-		})
-		expect(handle.claimDueProactiveAction(2100)).toBeNull()
-		expect(handle.claimDueProactiveAction(2000 + 5 * 60 * 1000 + 1)).toMatchObject({
-			id: 'due',
-			status: 'claimed',
-			attempts: 2,
-		})
-		expect(handle.completeProactiveAction('due', 4000)).toMatchObject({
-			id: 'due',
-			status: 'done',
-			completedAt: 4000,
-		})
-		expect(handle.claimDueProactiveAction(6000)).toMatchObject({
-			id: 'future',
-			status: 'claimed',
-			attempts: 1,
-		})
-	})
-
-	it('releases proactive actions for retry or permanent error', () => {
-		const handle = createAppDb(':memory:')
-		handle.createProactiveAction({
-			id: 'reminder',
-			userId: 'user-1',
-			kind: 'notify',
-			dueAt: 1000,
-		}, 1000)
-		handle.claimDueProactiveAction(1100)
-
-		expect(handle.failProactiveAction('reminder', 'network', 5000, 1200)).toMatchObject({
-			id: 'reminder',
-			status: 'pending',
-			dueAt: 5000,
-			claimedAt: null,
-			lastError: 'network',
-		})
-		handle.claimDueProactiveAction(5100)
-		expect(handle.failProactiveAction('reminder', 'still broken', null, 5200)).toMatchObject({
-			id: 'reminder',
-			status: 'error',
-			completedAt: 5200,
-			lastError: 'still broken',
-		})
+		expect(handle.listDueWorkingMemories(1700)).toEqual([])
 	})
 
 	it('recovers unfinished task runs and their unfinished steps left behind by a restart', () => {

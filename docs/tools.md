@@ -15,7 +15,7 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `list_directory` | List files and directories |
 | `run_shell` | Run a shell command with a timeout |
 | `read_url` | Read a URL through the global markdown cache |
-| `remember_working_memory` | Store a short-term memory and optional reminder |
+| `remember_working_memory` | Store a time-relevant short-term memory |
 | `notify_user` | Send a Telegram notification |
 | `search_previous_chats` | Semantic search over previous chats |
 | `edit_image` | Run a Pillow edit script and attach the result |
@@ -31,7 +31,7 @@ The cache is global to the device, not user-private. Entries are pruned when the
 
 ### `remember_working_memory`
 
-`remember_working_memory` stores a temporary fact through Mem0 and records its lifecycle in `app.sqlite`. It requires an `active_until` ISO timestamp so the memory has a deterministic end to its active life. Optional `event_at`, `reminder_at`, `reminder_message`, and `silent` fields create a Telegram notification action handled by the proactive heartbeat.
+`remember_working_memory` stores a time-relevant fact through Mem0 and records its `event_at` in `app.sqlite`. The rolling working-memory window decides when it appears in chat context. The heartbeat can notify the user when `event_at` becomes due.
 
 ## Scratchpad Tools
 

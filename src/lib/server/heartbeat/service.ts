@@ -1,10 +1,11 @@
-import { getAppHandle, type AppHandle, type ProactiveAction } from "../core/app-db"
+import { getAppHandle, type AppHandle, type WorkingMemory } from "../core/app-db"
 import { isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
+import { loadSettings } from "../core/settings"
 import { sendTelegramMessage } from "../integrations/telegram"
-import { expireDueWorkingMemories } from "../memory/working-memory"
+import { createMemoryStore } from "../memory/factory"
+import type { MemoryStore } from "../memory/store"
 
 const DEFAULT_HEARTBEAT_MS = 30_000
-const MAX_ACTION_ATTEMPTS = 3
 
 export interface HeartbeatNotifyInput {
 	userId: string
@@ -18,12 +19,12 @@ export interface HeartbeatNotifyResult {
 }
 
 export interface HeartbeatTickResult {
-	expiredMemoryIds: string[]
-	action: ProactiveAction | null
+	notifiedMemory: WorkingMemory | null
 }
 
 export interface HeartbeatTickOptions {
 	app?: AppHandle
+	memoryStore?: MemoryStore
 	now?: number
 	isAgentBusy?: () => boolean
 	notify?: (input: HeartbeatNotifyInput) => Promise<HeartbeatNotifyResult>
@@ -35,32 +36,33 @@ let tickInProgress: Promise<void> | null = null
 export async function runHeartbeatTick(options: HeartbeatTickOptions = {}): Promise<HeartbeatTickResult> {
 	const now = options.now ?? Date.now()
 	const app = options.app ?? getAppHandle()
-	const expiredMemoryIds = await expireDueWorkingMemories({ app, now })
 
 	if ((options.isAgentBusy ?? defaultIsAgentBusy)()) {
-		return { expiredMemoryIds, action: null }
+		return { notifiedMemory: null }
 	}
 
-	const action = app.claimDueProactiveAction(now)
-	if (!action) return { expiredMemoryIds, action: null }
+	const memory = app.listDueWorkingMemories(now, 1)[0]
+	if (!memory) return { notifiedMemory: null }
 
-	try {
-		await executeProactiveAction(action, options.notify ?? defaultNotify)
-		return {
-			expiredMemoryIds,
-			action: app.completeProactiveAction(action.id, now),
-		}
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error)
-		const retryAt = shouldRetryAction(action, error) ? now + retryDelayMs(action.attempts) : null
-		return {
-			expiredMemoryIds,
-			action: app.failProactiveAction(action.id, message, retryAt, now),
-		}
+	const memoryStore = await resolveMemoryStore(options)
+	const record = await memoryStore.get(memory.memoryId)
+	const message = record?.content?.trim()
+	if (!message) {
+		return { notifiedMemory: app.markWorkingMemoryNotified(memory.memoryId, now) }
 	}
+
+	const result = await (options.notify ?? defaultNotify)({
+		userId: memory.userId,
+		message,
+		silent: false,
+	})
+	if (!result.ok) {
+		throw new Error(result.message?.trim() || "Notification was not sent")
+	}
+	return { notifiedMemory: app.markWorkingMemoryNotified(memory.memoryId, now) }
 }
 
-export function startProactiveHeartbeat(): void {
+export function startHeartbeat(): void {
 	if (heartbeatTimer) return
 	const intervalMs = heartbeatIntervalMs()
 	const tick = () => {
@@ -68,7 +70,7 @@ export function startProactiveHeartbeat(): void {
 		tickInProgress = runHeartbeatTick()
 			.then(() => undefined)
 			.catch((error: unknown) => {
-				console.error("Proactive heartbeat failed:", error instanceof Error ? error.message : String(error))
+				console.error("Heartbeat failed:", error instanceof Error ? error.message : String(error))
 			})
 			.finally(() => {
 				tickInProgress = null
@@ -79,26 +81,10 @@ export function startProactiveHeartbeat(): void {
 	heartbeatTimer.unref?.()
 }
 
-export function stopProactiveHeartbeatForTests(): void {
+export function stopHeartbeatForTests(): void {
 	if (heartbeatTimer) clearInterval(heartbeatTimer)
 	heartbeatTimer = null
 	tickInProgress = null
-}
-
-async function executeProactiveAction(
-	action: ProactiveAction,
-	notify: (input: HeartbeatNotifyInput) => Promise<HeartbeatNotifyResult>,
-): Promise<void> {
-	if (action.kind !== "notify") throw new PermanentActionError(`Unsupported proactive action kind: ${action.kind}`)
-	const payload = actionPayload(action)
-	const message = typeof payload.message === "string" ? payload.message.trim() : ""
-	if (!message) throw new PermanentActionError("Notify action payload must include a non-empty message")
-	const result = await notify({
-		userId: action.userId,
-		message,
-		silent: payload.silent === true,
-	})
-	if (!result.ok) throw new Error(result.message?.trim() || "Notification was not sent")
 }
 
 async function defaultNotify(input: HeartbeatNotifyInput): Promise<HeartbeatNotifyResult> {
@@ -108,23 +94,12 @@ async function defaultNotify(input: HeartbeatNotifyInput): Promise<HeartbeatNoti
 	})
 }
 
-function actionPayload(action: ProactiveAction): Record<string, unknown> {
-	return typeof action.payload === "object" && action.payload !== null && !Array.isArray(action.payload)
-		? action.payload as Record<string, unknown>
-		: {}
-}
-
-function shouldRetryAction(action: ProactiveAction, error: unknown): boolean {
-	return !(error instanceof PermanentActionError) && action.attempts < MAX_ACTION_ATTEMPTS
-}
-
-function retryDelayMs(attempts: number): number {
-	return Math.min(15 * 60_000, 60_000 * 2 ** Math.max(0, attempts - 1))
+async function resolveMemoryStore(options: HeartbeatTickOptions): Promise<MemoryStore> {
+	if (options.memoryStore) return options.memoryStore
+	return createMemoryStore(await loadSettings())
 }
 
 function heartbeatIntervalMs(): number {
-	const raw = Number(process.env.PROACTIVE_HEARTBEAT_MS)
+	const raw = Number(process.env.ASSISTANT_HEARTBEAT_MS)
 	return Number.isFinite(raw) ? Math.max(1000, Math.floor(raw)) : DEFAULT_HEARTBEAT_MS
 }
-
-class PermanentActionError extends Error {}

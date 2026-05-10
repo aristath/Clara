@@ -5,8 +5,7 @@ export type TaskRunMode = 'manual' | 'scheduled' | 'queued'
 export type TaskRunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted'
 export type TaskRunStepStatus = 'pending' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'interrupted'
 export type TaskRunStepResumePolicy = 'auto' | 'idempotent' | 'non_resumable'
-export type WorkingMemoryStatus = 'active' | 'resolved' | 'expired'
-export type ProactiveActionStatus = 'pending' | 'claimed' | 'done' | 'error' | 'cancelled'
+export type WorkingMemoryStatus = 'active' | 'resolved'
 
 export interface ScheduledTaskInput {
 	id: string
@@ -182,14 +181,14 @@ export interface WorkingMemoryInput {
 	memoryId: string
 	userId: string
 	status?: WorkingMemoryStatus
-	eventAt?: number | null
-	activeUntil?: number | null
+	eventAt: number
+	notifiedAt?: number | null
 }
 
 export interface WorkingMemoryPatch {
 	status?: WorkingMemoryStatus
-	eventAt?: number | null
-	activeUntil?: number | null
+	eventAt?: number
+	notifiedAt?: number | null
 }
 
 export interface WorkingMemory {
@@ -197,32 +196,7 @@ export interface WorkingMemory {
 	userId: string
 	status: WorkingMemoryStatus
 	eventAt: number | null
-	activeUntil: number | null
-	createdAt: number
-	updatedAt: number
-}
-
-export interface ProactiveActionInput {
-	id?: string
-	userId: string
-	memoryId?: string | null
-	kind: string
-	dueAt: number
-	payload?: unknown
-}
-
-export interface ProactiveAction {
-	id: string
-	userId: string
-	memoryId: string | null
-	kind: string
-	dueAt: number
-	status: ProactiveActionStatus
-	payload: unknown
-	attempts: number
-	claimedAt: number | null
-	completedAt: number | null
-	lastError: string | null
+	notifiedAt: number | null
 	createdAt: number
 	updatedAt: number
 }
@@ -323,23 +297,7 @@ export interface WorkingMemoryRow {
 	user_id: string
 	status: WorkingMemoryStatus
 	event_at: number | null
-	active_until: number | null
-	created_at: number
-	updated_at: number
-}
-
-export interface ProactiveActionRow {
-	id: string
-	user_id: string
-	memory_id: string | null
-	kind: string
-	due_at: number
-	status: ProactiveActionStatus
-	payload_json: string
-	attempts: number
-	claimed_at: number | null
-	completed_at: number | null
-	last_error: string | null
+	notified_at: number | null
 	created_at: number
 	updated_at: number
 }
