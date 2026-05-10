@@ -255,9 +255,8 @@ This injection can include any semantically relevant memory. Previous chat snipp
 Short-term working memories inside the configured rolling time window are
 injected separately as `# Working Memory`. Those records are created with the
 `remember_working_memory` tool, indexed by `working_memories` in `app.sqlite`,
-and removed from active working-memory context when their `active_until` time
-passes. They can still appear in `# Relevant Memory` when semantic retrieval
-finds them relevant to the current chat.
+and selected by `event_at`. They can still appear in `# Relevant Memory` when
+semantic retrieval finds them relevant to the current chat.
 
 ## Tool Call Annotations
 

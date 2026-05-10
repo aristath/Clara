@@ -36,9 +36,6 @@ export type {
 	WorkingMemoryInput,
 	WorkingMemoryPatch,
 	WorkingMemoryStatus,
-	ProactiveAction,
-	ProactiveActionInput,
-	ProactiveActionStatus,
 } from './types'
 
 export const APP_DB_PATH = join(ASSISTANT_DIR, 'app.sqlite')

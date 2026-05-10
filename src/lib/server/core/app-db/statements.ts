@@ -236,13 +236,13 @@ export function prepareAppStatements(db: DatabaseType) {
 		  LIMIT ?
 		`),
 		upsertWorkingMemory: db.prepare(`
-		  INSERT INTO working_memories (memory_id, user_id, status, event_at, active_until, created_at, updated_at)
-		  VALUES (@memoryId, @userId, @status, @eventAt, @activeUntil, @now, @now)
+		  INSERT INTO working_memories (memory_id, user_id, status, event_at, notified_at, created_at, updated_at)
+		  VALUES (@memoryId, @userId, @status, @eventAt, @notifiedAt, @now, @now)
 		  ON CONFLICT(memory_id) DO UPDATE SET
 		    user_id = excluded.user_id,
 		    status = excluded.status,
 		    event_at = excluded.event_at,
-		    active_until = excluded.active_until,
+		    notified_at = excluded.notified_at,
 		    updated_at = excluded.updated_at
 		`),
 		getWorkingMemory: db.prepare(`SELECT * FROM working_memories WHERE memory_id = ?`),
@@ -250,88 +250,26 @@ export function prepareAppStatements(db: DatabaseType) {
 		  SELECT * FROM working_memories
 		  WHERE user_id = ?
 		    AND status = 'active'
-		    AND (active_until IS NULL OR active_until > ?)
-		  ORDER BY COALESCE(event_at, active_until, created_at) ASC, created_at ASC
+		    AND event_at IS NOT NULL
+		  ORDER BY event_at ASC, created_at ASC
 		  LIMIT ?
 		`),
-		listExpiredWorkingMemories: db.prepare(`
+		listDueWorkingMemories: db.prepare(`
 		  SELECT * FROM working_memories
 		  WHERE status = 'active'
-		    AND active_until IS NOT NULL
-		    AND active_until <= ?
-		  ORDER BY active_until ASC, created_at ASC
+		    AND event_at <= ?
+		    AND notified_at IS NULL
+		  ORDER BY event_at ASC, created_at ASC
 		  LIMIT ?
 		`),
 		updateWorkingMemory: db.prepare(`
 		  UPDATE working_memories
 		  SET status = COALESCE(@status, status),
 		      event_at = CASE WHEN @hasEventAt THEN @eventAt ELSE event_at END,
-		      active_until = CASE WHEN @hasActiveUntil THEN @activeUntil ELSE active_until END,
+		      notified_at = CASE WHEN @hasNotifiedAt THEN @notifiedAt ELSE notified_at END,
 		      updated_at = @now
 		  WHERE memory_id = @memoryId
 		  RETURNING *
-		`),
-		insertProactiveAction: db.prepare(`
-		  INSERT INTO proactive_actions (
-		    id, user_id, memory_id, kind, due_at, status, payload_json, attempts,
-		    claimed_at, completed_at, last_error, created_at, updated_at
-		  )
-		  VALUES (
-		    @id, @userId, @memoryId, @kind, @dueAt, 'pending', @payloadJson, 0,
-		    NULL, NULL, NULL, @now, @now
-		  )
-		`),
-		getProactiveAction: db.prepare(`SELECT * FROM proactive_actions WHERE id = ?`),
-		listProactiveActionsForMemory: db.prepare(`
-		  SELECT * FROM proactive_actions
-		  WHERE memory_id = ?
-		  ORDER BY due_at ASC, created_at ASC
-		`),
-		claimDueProactiveAction: db.prepare(`
-		  UPDATE proactive_actions
-		  SET status = 'claimed',
-		      attempts = attempts + 1,
-		      claimed_at = @now,
-		      last_error = NULL,
-		      updated_at = @now
-		  WHERE id = (
-		    SELECT id FROM proactive_actions
-		    WHERE due_at <= @now
-		      AND (
-		        status = 'pending'
-		        OR (status = 'claimed' AND claimed_at IS NOT NULL AND claimed_at <= @staleBefore)
-		      )
-		    ORDER BY due_at ASC, created_at ASC
-		    LIMIT 1
-		  )
-		  RETURNING *
-		`),
-		completeProactiveAction: db.prepare(`
-		  UPDATE proactive_actions
-		  SET status = 'done',
-		      completed_at = @now,
-		      last_error = NULL,
-		      updated_at = @now
-		  WHERE id = @id AND status = 'claimed'
-		  RETURNING *
-		`),
-		failProactiveAction: db.prepare(`
-		  UPDATE proactive_actions
-		  SET status = @status,
-		      due_at = CASE WHEN @status = 'pending' THEN @dueAt ELSE due_at END,
-		      claimed_at = CASE WHEN @status = 'pending' THEN NULL ELSE claimed_at END,
-		      completed_at = CASE WHEN @status = 'error' THEN @now ELSE completed_at END,
-		      last_error = @lastError,
-		      updated_at = @now
-		  WHERE id = @id AND status = 'claimed'
-		  RETURNING *
-		`),
-		cancelProactiveActionsForMemory: db.prepare(`
-		  UPDATE proactive_actions
-		  SET status = 'cancelled',
-		      completed_at = @now,
-		      updated_at = @now
-		  WHERE memory_id = @memoryId AND status IN ('pending', 'claimed')
 		`),
 	}
 }
