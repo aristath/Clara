@@ -193,7 +193,7 @@ export interface WorkingMemory {
 	memoryId: string
 	userId: string
 	status: WorkingMemoryStatus
-	eventAt: number | null
+	eventAt: number
 	createdAt: number
 	updatedAt: number
 }
@@ -293,7 +293,7 @@ export interface WorkingMemoryRow {
 	memory_id: string
 	user_id: string
 	status: WorkingMemoryStatus
-	event_at: number | null
+	event_at: number
 	created_at: number
 	updated_at: number
 }

@@ -77,11 +77,7 @@ export async function formatWorkingMemoryContext(
 		"",
 	]
 	for (const { row, record } of records) {
-		if (row.eventAt === null) continue
-		const dates = [
-			`event_at=${new Date(row.eventAt).toISOString()}`,
-		].filter(Boolean).join(" ")
-		const line = `- (${row.memoryId} ${dates}) ${compactText(record.content)}`
+		const line = `- (${row.memoryId} event_at=${new Date(row.eventAt).toISOString()}) ${compactText(record.content)}`
 		lines.push(line)
 	}
 
@@ -147,7 +143,6 @@ function workingMemoryContextWindow(settings: Pick<Settings, "workingMemoryConte
 }
 
 function workingMemoryOverlapsWindow(memory: WorkingMemory, window: { from: number; to: number }): boolean {
-	if (memory.eventAt === null) return false
 	return memory.eventAt >= window.from && memory.eventAt <= window.to
 }
 
