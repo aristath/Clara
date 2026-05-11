@@ -38,6 +38,7 @@ Common event types:
 | `step_start` | Step began |
 | `step_end` | Step completed |
 | `step_error` | Step failed |
+| `step_cancelled` | Step was cancelled |
 | `user_prompt` | Prompt sent to the model |
 | `llm_response` | Model response |
 | `tool_call` | Tool call arguments |

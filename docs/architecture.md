@@ -111,7 +111,7 @@ Model/tool loops must be bounded. Chat enforces its own turn limit in `src/lib/s
 
 Short-term working memory is a time-indexed layer over the memory store, not a separate semantic backend. `src/lib/server/memory/working-memory.ts` stores the fact itself through `MemoryStore` with `memory_scope: "working"` and records `event_at` in `working_memories`.
 
-`src/lib/server/autonomy/service.ts` checks `isAgentBusy()` and starts a model-backed autonomy turn when the device is idle. Working memories are context for that turn, not deterministic triggers. Clara may use normal tools such as `notify_user`, `remember_working_memory`, URL tools, or MCP tools, or she may do nothing.
+`src/lib/server/autonomy/service.ts` checks `isAgentBusy()` and starts a model-backed autonomy turn when the device is idle. Working memories are context for that turn, not deterministic triggers. Clara may use normal tools such as `notify_user`, `remember_working_memory`, URL tools, or MCP tools, or she may do nothing. Foreground chat interrupts an active autonomy turn through `interruptAutonomy`; autonomy is idle work and must yield to the user.
 
 Working memories can appear in `# Relevant Memory` when semantic search finds them relevant. They are also loaded by id through `working_memories` and injected as their own chat context block when `event_at` falls inside the configured `workingMemoryContext.pastDays` through `workingMemoryContext.futureDays` window.
 

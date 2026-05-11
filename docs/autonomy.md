@@ -13,11 +13,17 @@ Autonomy owns this lifecycle:
 - wake Clara when the device is idle, even when no specific memory is due
 - provide current working-memory and identity context to the model
 - let Clara decide whether to use tools, notify the user, remember something, or do nothing
+- yield when the user starts a foreground chat
 
 It does not treat working memories as a deterministic notification queue.
 Short-term facts are stored through the `MemoryStore` abstraction, currently
 Mem0 backed by Postgres/pgvector, and are only context for Clara's autonomous
 turn.
+
+Foreground chat has priority over autonomy. When a chat run starts,
+`src/lib/server/chat/execution.ts` calls `interruptAutonomy`, aborting the active
+autonomy model/tool turn if one is running. That cancellation is normal control
+flow, not a failure.
 
 ## Working Memory
 
@@ -44,8 +50,8 @@ Each autonomy turn is auditable. The run log is written under:
 ~/.assistant/run-logs/<run-id>/turn/
 ```
 
-Activity events use `autonomy.started`, `autonomy.finished`, or
-`autonomy.error`.
+Activity events use `autonomy.started`, `autonomy.finished`,
+`autonomy.cancelled`, or `autonomy.error`.
 
 ## Tool
 

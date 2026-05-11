@@ -4,6 +4,7 @@ import { loadIdentity, type Identity } from "../core/identity"
 import { loadSettings } from "../core/settings"
 import { DEFAULT_USER_ID, runWithUserContext, userDataDir } from "../core/users"
 import { expandSettings } from "../core/workspace"
+import { errorMessage, isAbortError } from "$lib/errors"
 import { createLLMClient } from "../integrations/llm"
 import { getOrCreatePool } from "../integrations/mcp-pool"
 import { listSkills } from "../instructions/skills"
@@ -35,6 +36,7 @@ export interface AutonomyTickOptions {
 
 let autonomyTimer: ReturnType<typeof setInterval> | null = null
 let tickInProgress: Promise<void> | null = null
+let activeAutonomy: { controller: AbortController; reason: string | null } | null = null
 
 export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promise<AutonomyTickResult> {
 	const now = options.now ?? Date.now()
@@ -46,7 +48,9 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 	const userId = options.userId ?? DEFAULT_USER_ID
 	const logger = options.logger === undefined ? startRunLog("autonomy", "Autonomy") : options.logger
 	const finishWork = beginAgentWork("autonomy", `autonomy:${userId}`, now)
-	let status: "done" | "error" = "done"
+	const controller = new AbortController()
+	activeAutonomy = { controller, reason: null }
+	let status: "done" | "error" | "cancelled" = "done"
 	try {
 		emitActivity({ type: "autonomy.started", scope: "autonomy", userId, runId: logger?.runId })
 		const response = await runWithUserContext(userId, async () => {
@@ -58,21 +62,48 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 				userId,
 				prompt,
 				now,
+				signal: controller.signal,
 				logFn: autonomyLogFn(logger),
 			})
 		})
+		if (controller.signal.aborted) {
+			status = "cancelled"
+			const reason = autonomyInterruptReason()
+			logAutonomy(logger, "step_cancelled", reason)
+			emitActivity({ type: "autonomy.cancelled", scope: "autonomy", userId, runId: logger?.runId, reason })
+			return { ran: true, response: null }
+		}
 		emitActivity({ type: "autonomy.finished", scope: "autonomy", userId, runId: logger?.runId })
 		return { ran: true, response }
 	} catch (err) {
+		if (controller.signal.aborted || isAbortError(err)) {
+			status = "cancelled"
+			const reason = autonomyInterruptReason(err)
+			logAutonomy(logger, "step_cancelled", reason)
+			emitActivity({ type: "autonomy.cancelled", scope: "autonomy", userId, runId: logger?.runId, reason })
+			return { ran: true, response: null }
+		}
 		status = "error"
-		const message = err instanceof Error ? err.message : String(err)
+		const message = errorMessage(err)
 		logAutonomy(logger, "step_error", message)
 		emitActivity({ type: "autonomy.error", scope: "autonomy", userId, runId: logger?.runId, error: message })
 		throw err
 	} finally {
+		if (activeAutonomy?.controller === controller) activeAutonomy = null
 		finishWork()
 		await finishAutonomyLog(logger, status)
 	}
+}
+
+export function interruptAutonomy(reason = "Autonomy interrupted"): boolean {
+	if (!activeAutonomy || activeAutonomy.controller.signal.aborted) return false
+	activeAutonomy.reason = reason
+	activeAutonomy.controller.abort()
+	return true
+}
+
+function autonomyInterruptReason(err?: unknown): string {
+	return activeAutonomy?.reason ?? (err === undefined ? "Autonomy interrupted" : errorMessage(err, "Autonomy interrupted"))
 }
 
 export function startAutonomy(): void {
@@ -109,6 +140,7 @@ export interface AutonomyTurnInput {
 	userId: string
 	prompt: string
 	now: number
+	signal: AbortSignal
 	logFn?: StepLogFn
 }
 
@@ -156,6 +188,7 @@ async function runModelAutonomyTurn(input: AutonomyTurnInput): Promise<string> {
 		runMode: "fast",
 		maxToolRounds: AUTONOMY_MAX_TOOL_ROUNDS,
 		logFn: input.logFn,
+		signal: input.signal,
 		systemPrompt: "You are Clara Oswald, a proactive local assistant. An autonomy moment is a quiet background moment to notice whether anything useful should happen.",
 	})) {
 		if (chunk.kind === "done") response = chunk.result
@@ -199,7 +232,7 @@ function writeAutonomyLog(logger: RunLogger | null, fields: StepLogFields): void
 	}
 }
 
-async function finishAutonomyLog(logger: RunLogger | null, status: "done" | "error"): Promise<void> {
+async function finishAutonomyLog(logger: RunLogger | null, status: "done" | "error" | "cancelled"): Promise<void> {
 	if (!logger) return
 	try {
 		await logger.finish(status)
