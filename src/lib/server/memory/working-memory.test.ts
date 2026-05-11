@@ -41,7 +41,7 @@ function fakeMemoryStore() {
 }
 
 describe('working memory service', () => {
-	it('stores semantic content in memory and lifecycle/action state in app.sqlite', async () => {
+	it('stores semantic content in memory and the time index in app.sqlite', async () => {
 		const app = createAppDb(':memory:')
 		const { store } = fakeMemoryStore()
 
@@ -120,7 +120,7 @@ describe('working memory service', () => {
 		const app = createAppDb(':memory:')
 		const { store } = fakeMemoryStore()
 		const missingEventAt = {
-			content: 'Temporary fact',
+			content: 'Time-relevant fact',
 			userId: 'user-1',
 		} as Parameters<typeof createWorkingMemory>[0]
 

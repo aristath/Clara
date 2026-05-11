@@ -43,7 +43,7 @@ describe('createAppDb', () => {
 		])
 	})
 
-	it('creates the working-memory schedule table', () => {
+	it('creates the working-memory time index table', () => {
 		const handle = createAppDb(':memory:')
 
 		const workingColumns = handle.db.prepare(`PRAGMA table_info(working_memories)`).all() as Array<{ name: string; type: string }>
