@@ -153,4 +153,10 @@ export interface MemoryStore {
 	delete(id: string): Promise<void>
 	projection?(): MemoryProjection | Promise<MemoryProjection>
 	diagnostics(): MemoryStoreDiagnostics
+	/**
+	 * Release any persistent resources held by this store (e.g. cached
+	 * connections). Called when the store is being orphaned from a cache or
+	 * during explicit shutdown. Implementations must be idempotent.
+	 */
+	dispose?(): Promise<void>
 }

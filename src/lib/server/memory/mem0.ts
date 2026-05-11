@@ -157,10 +157,25 @@ export class Mem0MemoryStore implements MemoryStore {
 		const client = this.mem0()
 		try {
 			return await callback(client)
-		} finally {
-			await closeMem0Client(client)
+		} catch (err) {
+			// Errors may leave Mem0's internal pg clients in a bad state.
+			// Close and clear so the next call starts fresh. On success we
+			// intentionally keep the client alive — this store is cached by
+			// the factory and a single Mem0 client serves the process lifetime
+			// (see `42dfce1` for the historical connection-leak that motivated
+			// the previous close-per-call behavior; the leak was per-instance,
+			// not per-call, and the factory-level cache now prevents it).
+			await closeMem0Client(client).catch(() => undefined)
 			if (this.client === client) this.client = undefined
+			throw err
 		}
+	}
+
+	async dispose(): Promise<void> {
+		if (!this.client) return
+		const client = this.client
+		this.client = undefined
+		await closeMem0Client(client).catch(() => undefined)
 	}
 
 	private filters(options: MemorySearchOptions = {}): Record<string, unknown> {

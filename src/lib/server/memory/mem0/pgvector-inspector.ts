@@ -204,25 +204,21 @@ export class Mem0PgvectorInspector {
 		const client = this.client()
 		try {
 			await client.connect()
-			const result = await client.query<PgRecordRow>(`
-				SELECT id::text AS id, payload
-				FROM ${this.table()}
-				WHERE id = $1 AND payload->>'user_id' = $2
-			`, [id, this.config.userId])
-			const row = result.rows[0]
-			if (!row) return
-			const payload = isRecord(row.payload) ? row.payload : {}
-			const salience = clampNumber((numberField(payload.salience) ?? 0) + normalizedBoost, 0, 1)
 			await client.query(`
 				UPDATE ${this.table()}
-				SET payload = $3::jsonb
+				SET payload = jsonb_set(
+					jsonb_set(
+						jsonb_set(
+							payload,
+							'{salience}',
+							to_jsonb(LEAST(1.0, GREATEST(0.0, COALESCE((payload->>'salience')::numeric, 0) + $3::numeric)))
+						),
+						'{last_seen_at}', to_jsonb($4::text)
+					),
+					'{updatedAt}', to_jsonb($4::text)
+				)
 				WHERE id = $1 AND payload->>'user_id' = $2
-			`, [id, this.config.userId, {
-				...payload,
-				last_seen_at: now,
-				salience,
-				updatedAt: now,
-			}])
+			`, [id, this.config.userId, normalizedBoost, now])
 		} catch (error) {
 			if (!isMissingPgvectorStore(error)) throw error
 		} finally {
