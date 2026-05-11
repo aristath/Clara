@@ -1,6 +1,5 @@
 import { readUrl } from "../content/url-cache"
 import { getDefaultContentSummarizer } from "../content/extractive-summarizer"
-import { getDefaultLlmContentSummarizer } from "../content/llm-summarizer"
 import { optionalBooleanArg, requiredStringArg, type BuiltinTool } from "./types"
 
 export const contentTools: BuiltinTool[] = [
@@ -26,7 +25,6 @@ export const contentTools: BuiltinTool[] = [
 			const result = await readUrl(requiredStringArg(url, "url"), {
 				refresh: optionalBooleanArg(refresh, "refresh") === true,
 				summarizer: getDefaultContentSummarizer(),
-				summaryFallbackSummarizer: getDefaultLlmContentSummarizer(),
 			})
 			const includeContent = optionalBooleanArg(include_content, "include_content") === true || !result.summary.trim()
 			const text = [

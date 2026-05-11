@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { getDefaultContentSummarizer } from "../content/extractive-summarizer"
-import { getDefaultLlmContentSummarizer } from "../content/llm-summarizer"
 import { readUrl } from "../content/url-cache"
 import { contentTools } from "./content"
 import type { ToolResult } from "./types"
@@ -9,16 +8,11 @@ vi.mock("../content/extractive-summarizer", () => ({
 	getDefaultContentSummarizer: vi.fn(() => ({ id: "test", backend: "test", summarize: vi.fn() })),
 }))
 
-vi.mock("../content/llm-summarizer", () => ({
-	getDefaultLlmContentSummarizer: vi.fn(() => ({ id: "llm", backend: "test", summarize: vi.fn() })),
-}))
-
 vi.mock("../content/url-cache", () => ({
 	readUrl: vi.fn(),
 }))
 
 const mockGetDefaultContentSummarizer = vi.mocked(getDefaultContentSummarizer)
-const mockGetDefaultLlmContentSummarizer = vi.mocked(getDefaultLlmContentSummarizer)
 const mockReadUrl = vi.mocked(readUrl)
 const readUrlTool = contentTools.find((tool) => tool.name === "read_url")
 
@@ -34,9 +28,7 @@ describe("read_url tool output", () => {
 
 	it("returns extracted content by default when no summary is available", async () => {
 		const summarizer = { id: "test", backend: "test", summarize: vi.fn() }
-		const fallback = { id: "llm", backend: "test", summarize: vi.fn() }
 		mockGetDefaultContentSummarizer.mockReturnValueOnce(summarizer)
-		mockGetDefaultLlmContentSummarizer.mockReturnValueOnce(fallback)
 		mockReadUrl.mockResolvedValueOnce({
 			url: "https://example.com/article",
 			cacheStatus: "hit",
@@ -51,7 +43,6 @@ describe("read_url tool output", () => {
 		expect(mockReadUrl).toHaveBeenCalledWith("https://example.com/article", {
 			refresh: false,
 			summarizer,
-			summaryFallbackSummarizer: fallback,
 		})
 		expect(result.text).toContain("## Content")
 		expect(result.text).toContain("Useful content.")

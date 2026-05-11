@@ -58,7 +58,6 @@ const DEFAULT_RAW_HTML_CAP_BYTES = 2_000_000
  *     timeoutSeconds: number;
  *     rawHtmlCapBytes: number;
  *     summarizer: unknown;
- *     summaryFallbackSummarizer: unknown;
  *     fetchMarkdown: (url: string, options: FetchMarkdownOptions) => Promise<FetchResult>;
  *   }) => Promise<ReadUrlResult>;
  *   getUrlCacheEntry?: (url: string) => UrlCacheEntry | null;
@@ -66,7 +65,6 @@ const DEFAULT_RAW_HTML_CAP_BYTES = 2_000_000
  * @typedef {{
  *   loadUrlCacheModule?: () => Promise<UrlCacheModule>;
  *   loadDefaultSummarizerModule?: () => Promise<{ getDefaultContentSummarizer: () => unknown }>;
- *   loadLlmSummarizerModule?: () => Promise<{ getDefaultLlmContentSummarizer: () => unknown }>;
  * }} FetchArticleContentDeps
  */
 
@@ -140,11 +138,6 @@ async function loadDefaultSummarizerModule() {
 	return import(pathToFileURL(join(APP_ROOT, "src/lib/server/content/extractive-summarizer.ts")).href)
 }
 
-/** @returns {Promise<{ getDefaultLlmContentSummarizer: () => unknown }>} */
-async function loadLlmSummarizerModule() {
-	return import(pathToFileURL(join(APP_ROOT, "src/lib/server/content/llm-summarizer.ts")).href)
-}
-
 /**
  * @param {Record<string, unknown>} input
  * @param {FetchArticleContentDeps} deps
@@ -158,7 +151,6 @@ export async function fetchArticleContent(input, deps = {}) {
 
 	const cacheModule = await (deps.loadUrlCacheModule ?? loadUrlCacheModule)()
 	const summarizerModule = await (deps.loadDefaultSummarizerModule ?? loadDefaultSummarizerModule)()
-	const fallbackSummarizerModule = await (deps.loadLlmSummarizerModule ?? loadLlmSummarizerModule)()
 	/** @type {FetchResult[]} */
 	const fetchResults = []
 	/** @type {ReadUrlResult} */
@@ -168,7 +160,6 @@ export async function fetchArticleContent(input, deps = {}) {
 			timeoutSeconds,
 			rawHtmlCapBytes,
 			summarizer: summarizerModule.getDefaultContentSummarizer(),
-			summaryFallbackSummarizer: fallbackSummarizerModule.getDefaultLlmContentSummarizer(),
 			fetchMarkdown: async (targetUrl, options) => {
 				const fetched = await cacheModule.fetchUrlMarkdown(targetUrl, options)
 				fetchResults.push(fetched)
