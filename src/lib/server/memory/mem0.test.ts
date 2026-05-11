@@ -98,7 +98,223 @@ describe("Mem0MemoryStore", () => {
 			}),
 		}))
 		expect(pgClient.connect).not.toHaveBeenCalled()
+		// The Mem0 client is kept alive across operations (see `withMem0`);
+		// it is closed only on error or via `dispose()`.
+		expect(client.vectorStore.close).not.toHaveBeenCalled()
+	})
+
+	it("disposes the Mem0 client when dispose() is called", async () => {
+		const client = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client.vectorStore = { close: vi.fn(async () => undefined) }
+		const pgClient = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [] })),
+			end: vi.fn(async () => undefined),
+		}
+		const store = new Mem0MemoryStore(
+			settings,
+			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			vi.fn(() => client),
+		)
+		await store.store({ content: "Durable fact." })
+		await store.dispose()
 		expect(client.vectorStore.close).toHaveBeenCalledTimes(1)
+		// Dispose is idempotent.
+		await store.dispose()
+		expect(client.vectorStore.close).toHaveBeenCalledTimes(1)
+	})
+
+	it("closes and clears the Mem0 client when an operation throws", async () => {
+		const client = mockMem0Client({
+			add: vi.fn(async () => { throw new Error("mem0 boom") }),
+		}) as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client.vectorStore = { close: vi.fn(async () => undefined) }
+		const pgClient = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [] })),
+			end: vi.fn(async () => undefined),
+		}
+		const factory = vi.fn(() => client)
+		const store = new Mem0MemoryStore(
+			settings,
+			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			factory,
+		)
+		await expect(store.store({ content: "boom" })).rejects.toThrow(/mem0 boom/)
+		expect(client.vectorStore.close).toHaveBeenCalledTimes(1)
+		// Next call should rebuild the client from the factory.
+		const client2 = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client2.vectorStore = { close: vi.fn(async () => undefined) }
+		factory.mockReturnValueOnce(client2)
+		await store.store({ content: "Durable fact." })
+		expect(factory).toHaveBeenCalledTimes(2)
+	})
+
+	it("constructs the Mem0 client exactly once across many successful operations", async () => {
+		const client = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client.vectorStore = { close: vi.fn(async () => undefined) }
+		const pgClient = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [] })),
+			end: vi.fn(async () => undefined),
+		}
+		const factory = vi.fn(() => client)
+		const store = new Mem0MemoryStore(
+			settings,
+			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			factory,
+		)
+		await store.store({ content: "Fact one." })
+		await store.store({ content: "Fact two." })
+		await store.search("query", { limit: 3 })
+		await store.search("another query", { limit: 3 })
+		await store.get("mem-1")
+		expect(factory).toHaveBeenCalledTimes(1)
+		expect(client.vectorStore.close).not.toHaveBeenCalled()
+	})
+
+	it("does not construct a Mem0 client for inspector-only operations", async () => {
+		const pgClient = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [] })),
+			end: vi.fn(async () => undefined),
+		}
+		const factory = vi.fn(() => mockMem0Client())
+		const store = new Mem0MemoryStore(
+			settings,
+			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			factory,
+		)
+		// stats / list-without-query / reinforce go through Mem0PgvectorInspector
+		// (raw pg queries), not through the Mem0 client. They must not trigger
+		// Mem0 client construction. searchSimilar is excluded because it
+		// embeds the query via the embedding service (separate concern).
+		await store.stats()
+		await store.list({})
+		await store.reinforce("mem-1", 0.1)
+		expect(factory).not.toHaveBeenCalled()
+	})
+
+	it("rebuilds the Mem0 client cleanly after dispose() and continues operating", async () => {
+		const client1 = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client1.vectorStore = { close: vi.fn(async () => undefined) }
+		const client2 = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client2.vectorStore = { close: vi.fn(async () => undefined) }
+		const pgClient = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [] })),
+			end: vi.fn(async () => undefined),
+		}
+		const factory = vi.fn().mockReturnValueOnce(client1).mockReturnValueOnce(client2)
+		const store = new Mem0MemoryStore(
+			settings,
+			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			factory as ConstructorParameters<typeof Mem0MemoryStore>[2],
+		)
+		await store.store({ content: "First." })
+		await store.dispose()
+		await store.store({ content: "Second." })
+		expect(factory).toHaveBeenCalledTimes(2)
+		expect(client1.vectorStore.close).toHaveBeenCalledTimes(1)
+		expect(client2.vectorStore.close).not.toHaveBeenCalled()
+	})
+
+	it("rebuilds the Mem0 client on every consecutive error", async () => {
+		const pgClient = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [] })),
+			end: vi.fn(async () => undefined),
+		}
+		const makeFailClient = () => {
+			const c = mockMem0Client({
+				add: vi.fn(async () => { throw new Error("transient") }),
+			}) as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+			c.vectorStore = { close: vi.fn(async () => undefined) }
+			return c
+		}
+		const c1 = makeFailClient()
+		const c2 = makeFailClient()
+		const c3 = makeFailClient()
+		const factory = vi.fn()
+			.mockReturnValueOnce(c1)
+			.mockReturnValueOnce(c2)
+			.mockReturnValueOnce(c3)
+		const store = new Mem0MemoryStore(
+			settings,
+			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			factory as ConstructorParameters<typeof Mem0MemoryStore>[2],
+		)
+		await expect(store.store({ content: "a" })).rejects.toThrow(/transient/)
+		await expect(store.store({ content: "b" })).rejects.toThrow(/transient/)
+		await expect(store.store({ content: "c" })).rejects.toThrow(/transient/)
+		expect(factory).toHaveBeenCalledTimes(3)
+		expect(c1.vectorStore.close).toHaveBeenCalledTimes(1)
+		expect(c2.vectorStore.close).toHaveBeenCalledTimes(1)
+		expect(c3.vectorStore.close).toHaveBeenCalledTimes(1)
+	})
+
+	it("recovers when an error is followed by a success (no further rebuild)", async () => {
+		const pgClient = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [] })),
+			end: vi.fn(async () => undefined),
+		}
+		const c1 = mockMem0Client({
+			add: vi.fn(async () => { throw new Error("transient") }),
+		}) as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		c1.vectorStore = { close: vi.fn(async () => undefined) }
+		const c2 = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		c2.vectorStore = { close: vi.fn(async () => undefined) }
+		const factory = vi.fn().mockReturnValueOnce(c1).mockReturnValueOnce(c2)
+		const store = new Mem0MemoryStore(
+			settings,
+			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			factory as ConstructorParameters<typeof Mem0MemoryStore>[2],
+		)
+		await expect(store.store({ content: "fails" })).rejects.toThrow(/transient/)
+		await store.store({ content: "ok-1" })
+		await store.store({ content: "ok-2" })
+		await store.store({ content: "ok-3" })
+		// After the error rebuilt to c2, c2 stays alive across the three successes.
+		expect(factory).toHaveBeenCalledTimes(2)
+		expect(c1.vectorStore.close).toHaveBeenCalledTimes(1)
+		expect(c2.vectorStore.close).not.toHaveBeenCalled()
+	})
+
+	it("dispose() on a store that never made a Mem0 call is a safe no-op", async () => {
+		const pgClient = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [] })),
+			end: vi.fn(async () => undefined),
+		}
+		const factory = vi.fn(() => mockMem0Client())
+		const store = new Mem0MemoryStore(
+			settings,
+			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			factory,
+		)
+		await expect(store.dispose()).resolves.toBeUndefined()
+		expect(factory).not.toHaveBeenCalled()
+	})
+
+	it("propagates close failures during dispose() without crashing", async () => {
+		const client = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client.vectorStore = { close: vi.fn(async () => { throw new Error("close failed") }) }
+		const pgClient = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({ rows: [] })),
+			end: vi.fn(async () => undefined),
+		}
+		const store = new Mem0MemoryStore(
+			settings,
+			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			vi.fn(() => client),
+		)
+		await store.store({ content: "Fact." })
+		// Even if vectorStore.close throws, dispose() should swallow the error
+		// (idempotent cleanup) and leave the store in a re-usable state.
+		await expect(store.dispose()).resolves.toBeUndefined()
+		await expect(store.dispose()).resolves.toBeUndefined()
 	})
 
 	it("searches memories through Mem0 and keeps Mem0 scores as relevance only", async () => {
@@ -323,46 +539,28 @@ describe("Mem0MemoryStore", () => {
 		expect(client.end).not.toHaveBeenCalled()
 	})
 
-	it("reinforces duplicate memories in Mem0 pgvector storage", async () => {
+	it("reinforces duplicate memories with an atomic UPDATE in Mem0 pgvector storage", async () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(new Date("2026-05-07T12:00:00.000Z"))
 		const client = {
 			connect: vi.fn(async () => undefined),
-			query: vi.fn()
-				.mockResolvedValueOnce({
-					rows: [{
-						id: "mem-1",
-						payload: {
-							data: "Durable fact.",
-							user_id: "user-1",
-							salience: 0.4,
-							createdAt: "2026-05-01T00:00:00.000Z",
-						},
-					}],
-				})
-				.mockResolvedValueOnce({ rows: [] }),
+			query: vi.fn().mockResolvedValueOnce({ rows: [] }),
 			end: vi.fn(async () => undefined),
 		}
 		const store = new Mem0MemoryStore(settings, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[1])
 
 		await store.reinforce("mem-1", 0.2)
 
-		expect(client.query).toHaveBeenCalledTimes(2)
-		const [selectSql, selectParams] = client.query.mock.calls[0] as unknown as [string, unknown[]]
-		expect(String(selectSql)).toContain("SELECT id::text AS id, payload")
-		expect(selectParams).toEqual(["mem-1", "user-1"])
-		const [updateSql, updateParams] = client.query.mock.calls[1] as unknown as [string, unknown[]]
-		expect(String(updateSql)).toContain("UPDATE \"assistant_memories\"")
-		expect(updateParams.slice(0, 2)).toEqual(["mem-1", "user-1"])
-		const payload = updateParams[2] as Record<string, unknown>
-		expect(payload).toMatchObject({
-			data: "Durable fact.",
-			user_id: "user-1",
-			createdAt: "2026-05-01T00:00:00.000Z",
-			last_seen_at: "2026-05-07T12:00:00.000Z",
-			updatedAt: "2026-05-07T12:00:00.000Z",
-		})
-		expect(payload.salience).toBeCloseTo(0.6)
+		expect(client.query).toHaveBeenCalledTimes(1)
+		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
+		expect(String(sql)).toContain("UPDATE \"assistant_memories\"")
+		expect(String(sql)).toContain("jsonb_set")
+		expect(String(sql)).toContain("'{salience}'")
+		expect(String(sql)).toContain("'{last_seen_at}'")
+		expect(String(sql)).toContain("'{updatedAt}'")
+		expect(String(sql)).toContain("LEAST(1.0")
+		expect(String(sql)).toContain("GREATEST(0.0")
+		expect(params).toEqual(["mem-1", "user-1", 0.2, "2026-05-07T12:00:00.000Z"])
 		expect(client.end).toHaveBeenCalled()
 	})
 
