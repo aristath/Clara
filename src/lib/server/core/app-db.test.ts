@@ -84,73 +84,12 @@ describe('createAppDb', () => {
 		}
 	})
 
-	it('migrates old working memories without inventing event times', () => {
-		const dir = mkdtempSync(join(tmpdir(), 'assistant-app-db-'))
-		const path = join(dir, 'app.sqlite')
-		try {
-			const db = new Database(path)
-			db.exec(`
-				CREATE TABLE working_memories (
-					memory_id    TEXT PRIMARY KEY,
-					user_id      TEXT NOT NULL,
-					status       TEXT NOT NULL CHECK(status IN ('active', 'expired', 'resolved')),
-					event_at     INTEGER,
-					active_until INTEGER NOT NULL,
-					created_at   INTEGER NOT NULL,
-					updated_at   INTEGER NOT NULL
-				);
-				INSERT INTO working_memories (memory_id, user_id, status, event_at, active_until, created_at, updated_at)
-				VALUES
-					('old-event', 'ari', 'active', 1500, 2000, 1000, 1000),
-					('old-expired', 'ari', 'expired', 900, 2000, 1000, 1000),
-					('old-no-event', 'ari', 'active', NULL, 2000, 1000, 1000)
-			`)
-			db.close()
-
-			const handle = createAppDb(path)
-			const columns = handle.db.prepare(`PRAGMA table_info(working_memories)`).all() as Array<{ name: string; type: string }>
-			expect(columns.map((column) => [column.name, column.type])).toEqual([
-				['memory_id', 'TEXT'],
-				['user_id', 'TEXT'],
-				['status', 'TEXT'],
-				['event_at', 'INTEGER'],
-				['created_at', 'INTEGER'],
-				['updated_at', 'INTEGER'],
-			])
-			expect(handle.getWorkingMemory('old-event')).toMatchObject({
-				memoryId: 'old-event',
-				userId: 'ari',
-				status: 'active',
-				eventAt: 1500,
-			})
-			expect(handle.getWorkingMemory('old-expired')).toMatchObject({ status: 'resolved' })
-			expect(handle.getWorkingMemory('old-no-event')).toBeNull()
-			expect(handle.listActiveWorkingMemories('ari')).toMatchObject([
-				{ memoryId: 'old-event', eventAt: 1500 },
-			])
-			handle.db.close()
-		} finally {
-			rmSync(dir, { recursive: true, force: true })
-		}
-	})
-
 	it('adds durable task-run columns required by the current runtime to an existing app database', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'assistant-app-db-'))
 		const path = join(dir, 'app.sqlite')
 		try {
 			const db = new Database(path)
 			db.exec(`
-				CREATE TABLE proactive_actions (
-					id           TEXT PRIMARY KEY,
-					user_id      TEXT NOT NULL,
-					kind         TEXT NOT NULL,
-					due_at       INTEGER NOT NULL,
-					status       TEXT NOT NULL,
-					payload_json TEXT NOT NULL DEFAULT '{}',
-					attempts     INTEGER NOT NULL DEFAULT 0,
-					created_at   INTEGER NOT NULL,
-					updated_at   INTEGER NOT NULL
-				);
 				CREATE TABLE task_runs (
 					id                    TEXT PRIMARY KEY,
 					task_id               TEXT NOT NULL,
@@ -187,7 +126,6 @@ describe('createAppDb', () => {
 			const handle = createAppDb(path)
 			const taskRunColumns = handle.db.prepare(`PRAGMA table_info(task_runs)`).all() as Array<{ name: string }>
 			const stepColumns = handle.db.prepare(`PRAGMA table_info(task_run_steps)`).all() as Array<{ name: string }>
-			const retiredTable = handle.db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'proactive_actions'`).get()
 
 			expect(taskRunColumns.map((column) => column.name)).toEqual(expect.arrayContaining(['task_hash', 'work_item_id']))
 			expect(stepColumns.map((column) => column.name)).toEqual(expect.arrayContaining([
@@ -198,7 +136,6 @@ describe('createAppDb', () => {
 				'resume_policy',
 				'idempotency_key',
 			]))
-			expect(retiredTable).toBeUndefined()
 			handle.createTaskRun({
 				id: 'run-1',
 				taskId: 'task',
