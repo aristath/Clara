@@ -58,7 +58,6 @@ describe('working memory service', () => {
 			userId: 'user-1',
 			status: 'active',
 			eventAt: 1894719600000,
-			notifiedAt: null,
 		})
 		expect(store.store).toHaveBeenCalledWith({
 			content: 'John has a project planning meeting on 2030-01-15 at 15:00 UTC.',

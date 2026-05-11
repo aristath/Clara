@@ -250,7 +250,6 @@ src/lib/server/tasks/
   runner.ts
   executor.ts
   execution-engine.ts
-  llm-loop.ts
   step-control.ts
   step-output.ts
   substitute.ts
@@ -258,6 +257,10 @@ src/lib/server/tasks/
   logs.ts
   live-run-streams.ts
   activity.ts
+
+src/lib/server/llm/
+  tool-loop.ts
+  xml-tool-calls.ts
   post-run-hook.ts
 
 src/lib/server/scheduling/

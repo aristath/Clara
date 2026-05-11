@@ -5,15 +5,17 @@ It is separate from the activity heartbeat used by observability and LEDs.
 
 ## Responsibilities
 
-The heartbeat owns only operational lifecycle:
+The heartbeat owns only the idle pulse lifecycle:
 
-- find working memories whose `event_at` is due
-- check the central `isAgentBusy` gate before sending due notifications
-- notify the user for one due working memory per tick
-- mark successfully handled working memories with `notified_at`
+- check the central `isAgentBusy` gate before using the model
+- wake Clara when the device is idle, even when no specific memory is due
+- provide current working-memory context to the model
+- let Clara decide whether to use tools, notify the user, remember something, or do nothing
 
-It does not own semantic memory. Short-term facts are stored through the
-`MemoryStore` abstraction, currently Mem0 backed by Postgres/pgvector.
+It does not own semantic memory and it does not treat working memories as a
+deterministic notification queue. Short-term facts are stored through the
+`MemoryStore` abstraction, currently Mem0 backed by Postgres/pgvector, and are
+only context for Clara's heartbeat turn.
 
 ## Storage
 
@@ -24,7 +26,7 @@ mem0
 
 ~/.assistant/app.sqlite
   working_memories:
-    memory_id, user_id, status, event_at, notified_at
+    memory_id, user_id, status, event_at
 ```
 
 `working_memories` is the time index for short-term memories. The content lives
@@ -48,9 +50,9 @@ Working memories inside the configured rolling window are injected into chat as
 a separate `# Working Memory` block. They can also appear in `# Relevant Memory`
 when semantic retrieval finds them relevant.
 
-When `event_at` becomes due and Clara is idle, the heartbeat sends the memory
-content as a notification and writes `notified_at`. The Mem0 memory is never
-deleted by this lifecycle.
+When Clara is idle, the heartbeat starts a model turn with the current working
+memory context and the normal built-in/MCP tools. A notification happens only if
+Clara chooses to call `notify_user`.
 
 ## Tool
 

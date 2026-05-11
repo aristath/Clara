@@ -162,7 +162,6 @@ export function initializeAppSchema(db: DatabaseType): void {
 	db.exec(`DROP INDEX IF EXISTS idx_proactive_actions_memory`)
 	db.exec(`DROP TABLE IF EXISTS proactive_actions`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_working_memories_user_event ON working_memories(user_id, status, event_at)`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_working_memories_due ON working_memories(status, event_at, notified_at)`)
 }
 
 function normalizeWorkingMemoriesTable(db: DatabaseType): void {
@@ -175,19 +174,17 @@ function normalizeWorkingMemoriesTable(db: DatabaseType): void {
 	if (isCanonicalWorkingMemoriesTable(columns)) return
 
 	const eventAt = columns.has('event_at') ? 'event_at' : 'NULL'
-	const notifiedAt = columns.has('notified_at') ? 'notified_at' : 'NULL'
 	db.exec(`DROP TABLE IF EXISTS working_memories_next`)
 	createWorkingMemoriesTable(db, 'working_memories_next')
 	db.exec(`
 	  INSERT INTO working_memories_next (
-	    memory_id, user_id, status, event_at, notified_at, created_at, updated_at
+	    memory_id, user_id, status, event_at, created_at, updated_at
 	  )
 	  SELECT
 	    memory_id,
 	    user_id,
 	    CASE WHEN status = 'active' THEN 'active' ELSE 'resolved' END,
 	    ${eventAt},
-	    ${notifiedAt},
 	    created_at,
 	    updated_at
 	  FROM working_memories
@@ -204,7 +201,6 @@ function createWorkingMemoriesTable(db: DatabaseType, name: string): void {
 	    user_id      TEXT NOT NULL,
 	    status       TEXT NOT NULL CHECK(status IN ('active', 'resolved')),
 	    event_at     INTEGER NOT NULL,
-	    notified_at  INTEGER,
 	    created_at   INTEGER NOT NULL,
 	    updated_at   INTEGER NOT NULL
 	  )
@@ -212,7 +208,7 @@ function createWorkingMemoriesTable(db: DatabaseType, name: string): void {
 }
 
 function isCanonicalWorkingMemoriesTable(columns: Set<string>): boolean {
-	const expected = ['memory_id', 'user_id', 'status', 'event_at', 'notified_at', 'created_at', 'updated_at']
+	const expected = ['memory_id', 'user_id', 'status', 'event_at', 'created_at', 'updated_at']
 	return columns.size === expected.length && expected.every((column) => columns.has(column))
 }
 

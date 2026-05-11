@@ -15,7 +15,6 @@ export function buildWorkingMemoryStore(stmts: AppStatements) {
 			userId: input.userId,
 			status: input.status ?? 'active',
 			eventAt,
-			notifiedAt: input.notifiedAt ?? null,
 			now,
 		})
 		const row = stmts.getWorkingMemory.get(input.memoryId) as WorkingMemoryRow
@@ -31,10 +30,6 @@ export function buildWorkingMemoryStore(stmts: AppStatements) {
 		return (stmts.listActiveWorkingMemories.all(userId, optionalSqlLimit(limit)) as WorkingMemoryRow[]).map(mapWorkingMemory)
 	}
 
-	function listDueWorkingMemories(now = Date.now(), limit = 25): WorkingMemory[] {
-		return (stmts.listDueWorkingMemories.all(now, positiveSqlLimit(limit, 25)) as WorkingMemoryRow[]).map(mapWorkingMemory)
-	}
-
 	function updateWorkingMemory(memoryId: string, patch: WorkingMemoryPatch, now = Date.now()): WorkingMemory | null {
 		const hasEventAt = Object.hasOwn(patch, 'eventAt')
 		const row = stmts.updateWorkingMemory.get({
@@ -42,35 +37,22 @@ export function buildWorkingMemoryStore(stmts: AppStatements) {
 			status: patch.status ?? null,
 			hasEventAt: hasEventAt ? 1 : 0,
 			eventAt: hasEventAt ? requiredTimestamp(patch.eventAt, 'eventAt') : null,
-			hasNotifiedAt: Object.hasOwn(patch, 'notifiedAt') ? 1 : 0,
-			notifiedAt: patch.notifiedAt ?? null,
 			now,
 		}) as WorkingMemoryRow | undefined
 		return row ? mapWorkingMemory(row) : null
-	}
-
-	function markWorkingMemoryNotified(memoryId: string, now = Date.now()): WorkingMemory | null {
-		return updateWorkingMemory(memoryId, { notifiedAt: now }, now)
 	}
 
 	return {
 		upsertWorkingMemory,
 		getWorkingMemory,
 		listActiveWorkingMemories,
-		listDueWorkingMemories,
 		updateWorkingMemory,
-		markWorkingMemoryNotified,
 	}
 }
 
 function optionalSqlLimit(limit: number | undefined): number {
 	if (limit === undefined) return -1
 	if (!Number.isFinite(limit)) return -1
-	return Math.max(1, Math.floor(limit))
-}
-
-function positiveSqlLimit(limit: number, fallback: number): number {
-	if (!Number.isFinite(limit)) return fallback
 	return Math.max(1, Math.floor(limit))
 }
 

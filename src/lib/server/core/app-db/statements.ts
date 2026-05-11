@@ -236,13 +236,12 @@ export function prepareAppStatements(db: DatabaseType) {
 		  LIMIT ?
 		`),
 		upsertWorkingMemory: db.prepare(`
-		  INSERT INTO working_memories (memory_id, user_id, status, event_at, notified_at, created_at, updated_at)
-		  VALUES (@memoryId, @userId, @status, @eventAt, @notifiedAt, @now, @now)
+		  INSERT INTO working_memories (memory_id, user_id, status, event_at, created_at, updated_at)
+		  VALUES (@memoryId, @userId, @status, @eventAt, @now, @now)
 		  ON CONFLICT(memory_id) DO UPDATE SET
 		    user_id = excluded.user_id,
 		    status = excluded.status,
 		    event_at = excluded.event_at,
-		    notified_at = excluded.notified_at,
 		    updated_at = excluded.updated_at
 		`),
 		getWorkingMemory: db.prepare(`SELECT * FROM working_memories WHERE memory_id = ?`),
@@ -254,19 +253,10 @@ export function prepareAppStatements(db: DatabaseType) {
 		  ORDER BY event_at ASC, created_at ASC
 		  LIMIT ?
 		`),
-		listDueWorkingMemories: db.prepare(`
-		  SELECT * FROM working_memories
-		  WHERE status = 'active'
-		    AND event_at <= ?
-		    AND notified_at IS NULL
-		  ORDER BY event_at ASC, created_at ASC
-		  LIMIT ?
-		`),
 		updateWorkingMemory: db.prepare(`
 		  UPDATE working_memories
 		  SET status = COALESCE(@status, status),
 		      event_at = CASE WHEN @hasEventAt THEN @eventAt ELSE event_at END,
-		      notified_at = CASE WHEN @hasNotifiedAt THEN @notifiedAt ELSE notified_at END,
 		      updated_at = @now
 		  WHERE memory_id = @memoryId
 		  RETURNING *

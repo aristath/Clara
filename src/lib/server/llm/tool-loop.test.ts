@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
-import { streamWithTools } from "./llm-loop"
+import { streamWithTools } from "./tool-loop"
 
 function chunkStream(chunks: unknown[]) {
 	return {

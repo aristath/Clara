@@ -54,7 +54,7 @@ Chat context has two memory surfaces. Semantic memory search results are injecte
 
 Core definitions win when ids collide and cannot be edited or deleted through the UI. User task definitions are validated before save.
 
-`src/lib/server/tasks/executor.ts` maps task definitions onto the execution engine. `src/lib/server/tasks/execution-engine.ts` applies template substitution, enforces step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs. On resumed durable runs, the execution engine receives completed step outputs from `src/lib/server/tasks/runner.ts` and skips only those exact step instances. Manual run queuing, cancellation, and live SSE replay are owned by `src/lib/server/tasks/manual-runs.ts`, leaving the HTTP route as transport. Shared execution event and target shapes live in `src/lib/types/task-execution.ts`; the server-only resolver contract lives in `src/lib/server/tasks/execution-types.ts`; LLM transcript formatting lives in `src/lib/server/tasks/llm-tokens.ts`; parallel loop fan-out lives in `src/lib/server/tasks/loop-runner.ts`. LLM streaming and tool dispatch for task steps live in `src/lib/server/tasks/llm-loop.ts`.
+`src/lib/server/tasks/executor.ts` maps task definitions onto the execution engine. `src/lib/server/tasks/execution-engine.ts` applies template substitution, enforces step timeouts, waits for agent-idle before LLM-backed steps, emits SSE events, and writes run logs. On resumed durable runs, the execution engine receives completed step outputs from `src/lib/server/tasks/runner.ts` and skips only those exact step instances. Manual run queuing, cancellation, and live SSE replay are owned by `src/lib/server/tasks/manual-runs.ts`, leaving the HTTP route as transport. Shared execution event and target shapes live in `src/lib/types/task-execution.ts`; the server-only resolver contract lives in `src/lib/server/tasks/execution-types.ts`; LLM transcript formatting lives in `src/lib/server/tasks/llm-tokens.ts`; parallel loop fan-out lives in `src/lib/server/tasks/loop-runner.ts`. Shared LLM streaming and tool dispatch live in `src/lib/server/llm/tool-loop.ts`.
 
 ## Scheduling
 
@@ -104,13 +104,13 @@ Memory content should contain the durable fact itself. Dates, symbols, categorie
 
 Memory adapters must honor caller timeouts for search and context paths. The Mem0 adapter bounds context search and duplicate-similarity embedding requests so memory lookup cannot indefinitely block chat or task execution.
 
-Task and chat LLM tool loops must also be bounded. `src/lib/server/tasks/llm-loop.ts` enforces a maximum number of tool-call rounds so a model cannot keep a run alive forever by repeatedly calling tools without producing a final answer.
+Model/tool loops must be bounded. Chat enforces its own turn limit in `src/lib/server/chat/execution.ts`; task and heartbeat model turns share the bounded loop in `src/lib/server/llm/tool-loop.ts`.
 
 ## Working Memory And Heartbeat
 
-Short-term working memory is a time-indexed layer over the memory store, not a separate semantic backend. `src/lib/server/memory/working-memory.ts` stores the fact itself through `MemoryStore` with `memory_scope: "working"` and records `event_at` plus notification state in `working_memories`.
+Short-term working memory is a time-indexed layer over the memory store, not a separate semantic backend. `src/lib/server/memory/working-memory.ts` stores the fact itself through `MemoryStore` with `memory_scope: "working"` and records `event_at` in `working_memories`.
 
-`src/lib/server/heartbeat/service.ts` checks `isAgentBusy()`, finds one due working memory, sends its content as a notification, and records `notified_at`. Notification state belongs to the working-memory row; there is no separate delivery table.
+`src/lib/server/heartbeat/service.ts` checks `isAgentBusy()` and starts a model-backed heartbeat turn when the device is idle. Working memories are context for that turn, not deterministic triggers. Clara may use normal tools such as `notify_user`, `remember_working_memory`, URL tools, or MCP tools, or she may do nothing.
 
 Working memories can appear in `# Relevant Memory` when semantic search finds them relevant. They are also loaded by id through `working_memories` and injected as their own chat context block when `event_at` falls inside the configured `workingMemoryContext.pastDays` through `workingMemoryContext.futureDays` window.
 

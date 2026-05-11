@@ -80,7 +80,6 @@ export async function formatWorkingMemoryContext(
 		if (row.eventAt === null) continue
 		const dates = [
 			`event_at=${new Date(row.eventAt).toISOString()}`,
-			row.notifiedAt ? `notified_at=${new Date(row.notifiedAt).toISOString()}` : null,
 		].filter(Boolean).join(" ")
 		const line = `- (${row.memoryId} ${dates}) ${compactText(record.content)}`
 		lines.push(line)
