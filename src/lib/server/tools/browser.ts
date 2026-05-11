@@ -123,7 +123,7 @@ export const browserTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						...browserTargetSchema(),
-						path: { type: "string", description: "Local path to upload. Supports ~/." },
+						path: { type: "string", description: "Local path to upload. Supports ~/ (home) and @/ (workspace)." },
 					},
 					required: ["path"],
 				},
