@@ -157,46 +157,13 @@ export function initializeAppSchema(db: DatabaseType): void {
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_created_at ON url_cache(created_at)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_url_cache_last_accessed ON url_cache(last_accessed)`)
 
-	normalizeWorkingMemoriesTable(db)
-	db.exec(`DROP INDEX IF EXISTS idx_proactive_actions_due`)
-	db.exec(`DROP INDEX IF EXISTS idx_proactive_actions_memory`)
-	db.exec(`DROP TABLE IF EXISTS proactive_actions`)
+	createWorkingMemoriesTable(db)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_working_memories_user_event ON working_memories(user_id, status, event_at)`)
 }
 
-function normalizeWorkingMemoriesTable(db: DatabaseType): void {
-	if (!tableExists(db, 'working_memories')) {
-		createWorkingMemoriesTable(db, 'working_memories')
-		return
-	}
-
-	const columns = tableColumns(db, 'working_memories')
-	if (isCanonicalWorkingMemoriesTable(columns)) return
-
-	const eventAt = columns.has('event_at') ? 'event_at' : 'NULL'
-	db.exec(`DROP TABLE IF EXISTS working_memories_next`)
-	createWorkingMemoriesTable(db, 'working_memories_next')
+function createWorkingMemoriesTable(db: DatabaseType): void {
 	db.exec(`
-	  INSERT INTO working_memories_next (
-	    memory_id, user_id, status, event_at, created_at, updated_at
-	  )
-	  SELECT
-	    memory_id,
-	    user_id,
-	    CASE WHEN status = 'active' THEN 'active' ELSE 'resolved' END,
-	    ${eventAt},
-	    created_at,
-	    updated_at
-	  FROM working_memories
-	  WHERE ${eventAt} IS NOT NULL
-	`)
-	db.exec(`DROP TABLE working_memories`)
-	db.exec(`ALTER TABLE working_memories_next RENAME TO working_memories`)
-}
-
-function createWorkingMemoriesTable(db: DatabaseType, name: string): void {
-	db.exec(`
-	  CREATE TABLE ${name} (
+	  CREATE TABLE IF NOT EXISTS working_memories (
 	    memory_id    TEXT PRIMARY KEY,
 	    user_id      TEXT NOT NULL,
 	    status       TEXT NOT NULL CHECK(status IN ('active', 'resolved')),
@@ -207,23 +174,9 @@ function createWorkingMemoriesTable(db: DatabaseType, name: string): void {
 	`)
 }
 
-function isCanonicalWorkingMemoriesTable(columns: Set<string>): boolean {
-	const expected = ['memory_id', 'user_id', 'status', 'event_at', 'created_at', 'updated_at']
-	return columns.size === expected.length && expected.every((column) => columns.has(column))
-}
-
 function tableColumns(db: DatabaseType, table: string): Set<string> {
 	const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
 	return new Set(rows.map((row) => row.name))
-}
-
-function tableExists(db: DatabaseType, table: string): boolean {
-	const row = db.prepare(`
-	  SELECT 1 AS present
-	  FROM sqlite_master
-	  WHERE type = 'table' AND name = ?
-	`).get(table) as { present: number } | undefined
-	return row?.present === 1
 }
 
 function ensureColumn(db: DatabaseType, table: string, column: string, definition: string): void {
