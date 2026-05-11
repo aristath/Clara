@@ -4,6 +4,7 @@ import { mkdir, readFile, rm } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { userDataDir } from "../core/users"
+import { expandPath } from "../core/workspace"
 
 const DEFAULT_VIEWPORT = { width: 1280, height: 900 }
 const OBSERVE_TEXT_LIMIT = 6000
@@ -99,7 +100,7 @@ export async function browserPress(userId: string, key: string): Promise<Browser
 
 export async function browserUploadFile(userId: string, target: BrowserTarget, path: string): Promise<BrowserObservation> {
 	const session = await ensureSession(userId)
-	const filePath = resolve(path.replace(/^~(?=\/|$)/, process.env.HOME ?? ""))
+	const filePath = resolve(expandPath(path))
 	if (!existsSync(filePath)) throw new Error(`Upload file does not exist: ${filePath}`)
 	const handle = await session.page.send<RuntimeEvaluationHandle>("Runtime.evaluate", {
 		expression: targetElementScript(target, "element"),
