@@ -1,10 +1,10 @@
 # Run Logging
 
-Task execution writes filesystem logs for debugging and auditing. Task summary state lives in app SQLite; chat stream summaries live in the active user's chat history database.
+Task and heartbeat execution write filesystem logs for debugging and auditing. Task summary state lives in app SQLite; chat stream summaries live in the active user's chat history database.
 
 ## Filesystem Logs
 
-Task logs are stored under:
+Run logs are stored under:
 
 ```text
 ~/.assistant/run-logs/<run-id>/
@@ -44,6 +44,10 @@ Common event types:
 | `tool_result` | Tool result |
 | `shell_command` | Shell command |
 | `shell_result` | Shell output |
+
+Task steps use their task step id as the log directory. Heartbeat turns use a
+single `pulse` step and record the prompt, model response, tool calls, tool
+results, and errors for that idle turn.
 
 ## Live Run Streams
 

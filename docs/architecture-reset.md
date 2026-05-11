@@ -81,7 +81,7 @@ views, or logs.
 | Chat message assets | User `assets/` plus user DB metadata | File content lives on disk; metadata lives with chat. |
 | Tasks | `data/tasks/<task-id>.md` and `~/.assistant/tasks/<task-id>.md` | Human-editable automation definitions. |
 | Task runs | `~/.assistant/app.sqlite` | Manual and scheduled runs use the same durable model. |
-| Task run logs | Filesystem log directory | Debug/audit artifact, not the primary run state. |
+| Run logs | Filesystem log directory | Debug/audit artifact for task and heartbeat execution, not primary run state. |
 | Schedules and queue | `~/.assistant/app.sqlite` | Device-wide because one LLM/GPU runtime is shared. |
 | URL/article cache | `~/.assistant/app.sqlite` | Global cache because article contents are not user-private. |
 | Scratchpad artifacts | Filesystem | Durable task artifacts, referenced by path. |
@@ -254,14 +254,18 @@ src/lib/server/tasks/
   step-output.ts
   substitute.ts
   extract-json.ts
-  logs.ts
   live-run-streams.ts
   activity.ts
 
 src/lib/server/llm/
   tool-loop.ts
   xml-tool-calls.ts
-  post-run-hook.ts
+
+src/lib/server/observability/
+  activity.ts
+  chat-run-history.ts
+  run-logs.ts
+  runs-view.ts
 
 src/lib/server/scheduling/
   scheduler.ts
@@ -292,14 +296,6 @@ src/lib/server/content/
   url-summary.ts
   url-markdown.ts
   article-markdown.ts
-
-src/lib/server/llm/
-  xml-tool-calls.ts
-
-src/lib/server/observability/
-  activity.ts
-  chat-run-history.ts
-  runs-view.ts
 
 src/lib/server/domains/
   finance/

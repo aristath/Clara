@@ -54,6 +54,10 @@ When Clara is idle, the heartbeat starts a model turn with the current working
 memory context and the normal built-in/MCP tools. A notification happens only if
 Clara chooses to call `notify_user`.
 
+Each heartbeat turn is auditable. The run log is written under
+`~/.assistant/run-logs/<run-id>/pulse/`, and activity events use
+`heartbeat.started`, `heartbeat.finished`, or `heartbeat.error`.
+
 ## Tool
 
 The model-facing `remember_working_memory` tool creates this state. It requires:
