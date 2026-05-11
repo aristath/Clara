@@ -15,6 +15,9 @@ Autonomy owns this lifecycle:
 - let Clara decide whether to use tools, notify the user, remember something, or do nothing
 - yield when the user starts a foreground chat
 
+If no default model is configured, autonomy stays inert. That is not logged as a
+failure because there is no model-backed loop to run yet.
+
 It does not treat working memories as a deterministic notification queue.
 Short-term facts are stored through the `MemoryStore` abstraction, currently
 Mem0 backed by Postgres/pgvector, and are only context for Clara's autonomous
