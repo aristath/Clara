@@ -17,7 +17,8 @@ Svelte UI
   -> src/lib/server/chat/compaction.ts context-size compaction protocol
   -> src/lib/server/instructions/ agents, skills, and instruction Markdown loading
   -> src/lib/server/tasks/executor.ts task definition execution
-  -> src/lib/server/heartbeat/service.ts working-memory heartbeat loop
+  -> src/lib/server/autonomy/service.ts Clara's idle autonomous loop
+  -> src/lib/server/observability/activity.ts liveness heartbeat and activity stream
   -> src/lib/server/core/agent-busy.ts central agent busy/idle state
   -> src/lib/server/scheduling/scheduler.ts cron, stale checks, queue pump
   -> src/lib/server/core/app-db/   device-wide SQLite state
@@ -104,28 +105,30 @@ Memory content should contain the durable fact itself. Dates, symbols, categorie
 
 Memory adapters must honor caller timeouts for search and context paths. The Mem0 adapter bounds context search and duplicate-similarity embedding requests so memory lookup cannot indefinitely block chat or task execution.
 
-Model/tool loops must be bounded. Chat enforces its own turn limit in `src/lib/server/chat/execution.ts`; task and heartbeat model turns share the bounded loop in `src/lib/server/llm/tool-loop.ts`.
+Model/tool loops must be bounded. Chat enforces its own turn limit in `src/lib/server/chat/execution.ts`; task and autonomy model turns share the bounded loop in `src/lib/server/llm/tool-loop.ts`.
 
-## Working Memory And Heartbeat
+## Working Memory And Autonomy
 
 Short-term working memory is a time-indexed layer over the memory store, not a separate semantic backend. `src/lib/server/memory/working-memory.ts` stores the fact itself through `MemoryStore` with `memory_scope: "working"` and records `event_at` in `working_memories`.
 
-`src/lib/server/heartbeat/service.ts` checks `isAgentBusy()` and starts a model-backed heartbeat turn when the device is idle. Working memories are context for that turn, not deterministic triggers. Clara may use normal tools such as `notify_user`, `remember_working_memory`, URL tools, or MCP tools, or she may do nothing.
+`src/lib/server/autonomy/service.ts` checks `isAgentBusy()` and starts a model-backed autonomy turn when the device is idle. Working memories are context for that turn, not deterministic triggers. Clara may use normal tools such as `notify_user`, `remember_working_memory`, URL tools, or MCP tools, or she may do nothing.
 
 Working memories can appear in `# Relevant Memory` when semantic search finds them relevant. They are also loaded by id through `working_memories` and injected as their own chat context block when `event_at` falls inside the configured `workingMemoryContext.pastDays` through `workingMemoryContext.futureDays` window.
 
+The heartbeat itself is only the `system.heartbeat` liveness event emitted by `src/lib/server/observability/activity.ts`.
+
 ## Activity And Observability
 
-`activity.ts` broadcasts chat, tool, LLM, task, heartbeat, and system events. The browser activity panel and `hardware/unicorn_status_daemon.py` consume the same event vocabulary:
+`activity.ts` broadcasts autonomy, chat, tool, LLM, task, and system events. The browser activity panel and `hardware/unicorn_status_daemon.py` consume the same event vocabulary:
 
+- `autonomy.*`
 - `chat.*`
-- `heartbeat.*`
 - `llm.*`
 - `tool.*`
 - `task.*`
 - `system.*`
 
-Task and heartbeat run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. Task live streams are in-memory SSE replay buffers for active or recently completed manual task runs; durable task run state lives in app SQLite.
+Task and autonomy run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. Task live streams are in-memory SSE replay buffers for active or recently completed manual task runs; durable task run state lives in app SQLite.
 
 ## Code Organization Rules
 

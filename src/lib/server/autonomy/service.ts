@@ -14,15 +14,15 @@ import { streamWithTools } from "../llm/tool-loop"
 import { emitActivity } from "../observability/activity"
 import { startRunLog, type RunLogger, type StepLogFields, type StepLogFn } from "../observability/run-logs"
 
-const DEFAULT_HEARTBEAT_MS = 5 * 60_000
-const HEARTBEAT_MAX_TOOL_ROUNDS = 8
+const DEFAULT_AUTONOMY_INTERVAL_MS = 5 * 60_000
+const AUTONOMY_MAX_TOOL_ROUNDS = 8
 
-export interface HeartbeatTickResult {
+export interface AutonomyTickResult {
 	ran: boolean
 	response: string | null
 }
 
-export interface HeartbeatTickOptions {
+export interface AutonomyTickOptions {
 	app?: AppHandle
 	memoryStore?: MemoryStore
 	now?: number
@@ -30,13 +30,13 @@ export interface HeartbeatTickOptions {
 	identity?: Identity
 	logger?: RunLogger | null
 	isAgentBusy?: () => boolean
-	runTurn?: (input: HeartbeatTurnInput) => Promise<string>
+	runTurn?: (input: AutonomyTurnInput) => Promise<string>
 }
 
-let heartbeatTimer: ReturnType<typeof setInterval> | null = null
+let autonomyTimer: ReturnType<typeof setInterval> | null = null
 let tickInProgress: Promise<void> | null = null
 
-export async function runHeartbeatTick(options: HeartbeatTickOptions = {}): Promise<HeartbeatTickResult> {
+export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promise<AutonomyTickResult> {
 	const now = options.now ?? Date.now()
 
 	if ((options.isAgentBusy ?? defaultIsAgentBusy)()) {
@@ -44,75 +44,75 @@ export async function runHeartbeatTick(options: HeartbeatTickOptions = {}): Prom
 	}
 
 	const userId = options.userId ?? DEFAULT_USER_ID
-	const logger = options.logger === undefined ? startRunLog("heartbeat", "Heartbeat") : options.logger
-	const finishWork = beginAgentWork("heartbeat", `heartbeat:${userId}`, now)
+	const logger = options.logger === undefined ? startRunLog("autonomy", "Autonomy") : options.logger
+	const finishWork = beginAgentWork("autonomy", `autonomy:${userId}`, now)
 	let status: "done" | "error" = "done"
 	try {
-		emitActivity({ type: "heartbeat.started", scope: "heartbeat", userId, runId: logger?.runId })
+		emitActivity({ type: "autonomy.started", scope: "autonomy", userId, runId: logger?.runId })
 		const response = await runWithUserContext(userId, async () => {
 			const memoryStore = await resolveMemoryStore(options)
 			const identity = options.identity ?? (await loadIdentity())
-			const prompt = await buildHeartbeatPrompt({ app: options.app, userId, memoryStore, now, identity })
-			logHeartbeat(logger, "user_prompt", prompt)
-			return (options.runTurn ?? runModelHeartbeatTurn)({
+			const prompt = await buildAutonomyPrompt({ app: options.app, userId, memoryStore, now, identity })
+			logAutonomy(logger, "user_prompt", prompt)
+			return (options.runTurn ?? runModelAutonomyTurn)({
 				userId,
 				prompt,
 				now,
-				logFn: heartbeatLogFn(logger),
+				logFn: autonomyLogFn(logger),
 			})
 		})
-		emitActivity({ type: "heartbeat.finished", scope: "heartbeat", userId, runId: logger?.runId })
+		emitActivity({ type: "autonomy.finished", scope: "autonomy", userId, runId: logger?.runId })
 		return { ran: true, response }
 	} catch (err) {
 		status = "error"
 		const message = err instanceof Error ? err.message : String(err)
-		logHeartbeat(logger, "step_error", message)
-		emitActivity({ type: "heartbeat.error", scope: "heartbeat", userId, runId: logger?.runId, error: message })
+		logAutonomy(logger, "step_error", message)
+		emitActivity({ type: "autonomy.error", scope: "autonomy", userId, runId: logger?.runId, error: message })
 		throw err
 	} finally {
 		finishWork()
-		await finishHeartbeatLog(logger, status)
+		await finishAutonomyLog(logger, status)
 	}
 }
 
-export function startHeartbeat(): void {
-	if (heartbeatTimer) return
-	const intervalMs = heartbeatIntervalMs()
+export function startAutonomy(): void {
+	if (autonomyTimer) return
+	const intervalMs = autonomyIntervalMs()
 	const tick = () => {
 		if (tickInProgress) return
-		tickInProgress = runHeartbeatTick()
+		tickInProgress = runAutonomyTick()
 			.then(() => undefined)
 			.catch((error: unknown) => {
-				console.error("Heartbeat failed:", error instanceof Error ? error.message : String(error))
+				console.error("Autonomy tick failed:", error instanceof Error ? error.message : String(error))
 			})
 			.finally(() => {
 				tickInProgress = null
 			})
 	}
 	tick()
-	heartbeatTimer = setInterval(tick, intervalMs)
-	heartbeatTimer.unref?.()
+	autonomyTimer = setInterval(tick, intervalMs)
+	autonomyTimer.unref?.()
 }
 
-export function stopHeartbeatForTests(): void {
-	if (heartbeatTimer) clearInterval(heartbeatTimer)
-	heartbeatTimer = null
+export function stopAutonomyForTests(): void {
+	if (autonomyTimer) clearInterval(autonomyTimer)
+	autonomyTimer = null
 	tickInProgress = null
 }
 
-async function resolveMemoryStore(options: HeartbeatTickOptions): Promise<MemoryStore> {
+async function resolveMemoryStore(options: AutonomyTickOptions): Promise<MemoryStore> {
 	if (options.memoryStore) return options.memoryStore
 	return createMemoryStore(await loadSettings())
 }
 
-export interface HeartbeatTurnInput {
+export interface AutonomyTurnInput {
 	userId: string
 	prompt: string
 	now: number
 	logFn?: StepLogFn
 }
 
-async function buildHeartbeatPrompt(input: {
+async function buildAutonomyPrompt(input: {
 	app?: AppHandle
 	userId: string
 	memoryStore: MemoryStore
@@ -128,8 +128,8 @@ async function buildHeartbeatPrompt(input: {
 	})
 
 	const parts = [
-		"# Heartbeat",
-		"This is Clara's periodic idle heartbeat. It is not a user request and it may require no action.",
+		"# Autonomy",
+		"This is Clara's periodic idle autonomy moment. It is not a user request and it may require no action.",
 		`Current time: ${new Date(input.now).toISOString()}`,
 		`Current user: ${input.userId}`,
 		"",
@@ -143,7 +143,7 @@ async function buildHeartbeatPrompt(input: {
 	return parts.join("\n")
 }
 
-async function runModelHeartbeatTurn(input: HeartbeatTurnInput): Promise<string> {
+async function runModelAutonomyTurn(input: AutonomyTurnInput): Promise<string> {
 	const settings = expandSettings(await loadSettings())
 	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
@@ -154,57 +154,57 @@ async function runModelHeartbeatTurn(input: HeartbeatTurnInput): Promise<string>
 		workspace: settings.workspace,
 		toolCtx: { skills: skills.length > 0 ? skills : undefined },
 		runMode: "fast",
-		maxToolRounds: HEARTBEAT_MAX_TOOL_ROUNDS,
+		maxToolRounds: AUTONOMY_MAX_TOOL_ROUNDS,
 		logFn: input.logFn,
-		systemPrompt: "You are Clara Oswald, a proactive local assistant. A heartbeat is a quiet background moment to notice whether anything useful should happen.",
+		systemPrompt: "You are Clara Oswald, a proactive local assistant. An autonomy moment is a quiet background moment to notice whether anything useful should happen.",
 	})) {
 		if (chunk.kind === "done") response = chunk.result
 	}
 	return response.trim()
 }
 
-function heartbeatIntervalMs(): number {
-	const raw = Number(process.env.ASSISTANT_HEARTBEAT_MS)
-	return Number.isFinite(raw) ? Math.max(1000, Math.floor(raw)) : DEFAULT_HEARTBEAT_MS
+function autonomyIntervalMs(): number {
+	const raw = Number(process.env.ASSISTANT_AUTONOMY_INTERVAL_MS)
+	return Number.isFinite(raw) ? Math.max(1000, Math.floor(raw)) : DEFAULT_AUTONOMY_INTERVAL_MS
 }
 
-function heartbeatLogFn(logger: RunLogger | null): StepLogFn | undefined {
+function autonomyLogFn(logger: RunLogger | null): StepLogFn | undefined {
 	if (!logger) return undefined
 	return (eventType, toolName, content) => {
-		writeHeartbeatLog(logger, {
+		writeAutonomyLog(logger, {
 			eventType,
-			stepId: "pulse",
-			stepLabel: "Heartbeat",
+			stepId: "turn",
+			stepLabel: "Autonomy",
 			toolName,
 			content,
 		})
 	}
 }
 
-function logHeartbeat(logger: RunLogger | null, eventType: string, content: string): void {
-	writeHeartbeatLog(logger, {
+function logAutonomy(logger: RunLogger | null, eventType: string, content: string): void {
+	writeAutonomyLog(logger, {
 		eventType,
-		stepId: "pulse",
-		stepLabel: "Heartbeat",
+		stepId: "turn",
+		stepLabel: "Autonomy",
 		content,
 	})
 }
 
-function writeHeartbeatLog(logger: RunLogger | null, fields: StepLogFields): void {
+function writeAutonomyLog(logger: RunLogger | null, fields: StepLogFields): void {
 	if (!logger) return
 	try {
 		logger.log(fields)
 	} catch (err) {
-		console.error("Heartbeat log write failed:", err instanceof Error ? err.message : String(err))
+		console.error("Autonomy log write failed:", err instanceof Error ? err.message : String(err))
 	}
 }
 
-async function finishHeartbeatLog(logger: RunLogger | null, status: "done" | "error"): Promise<void> {
+async function finishAutonomyLog(logger: RunLogger | null, status: "done" | "error"): Promise<void> {
 	if (!logger) return
 	try {
 		await logger.finish(status)
 	} catch (err) {
-		console.error("Heartbeat log finalization failed:", err instanceof Error ? err.message : String(err))
+		console.error("Autonomy log finalization failed:", err instanceof Error ? err.message : String(err))
 	}
 }
 

@@ -41,7 +41,7 @@ interface StepState {
  * find-articles`). The runDir and any step subdirs are created lazily on
  * first write.
  */
-export function startRunLog(taskId: string, taskName: string, runId: string = randomUUID()): RunLogger {
+export function startRunLog(sourceId: string, sourceName: string, runId: string = randomUUID()): RunLogger {
 	const runDir = join(LOG_DIR, runId)
 	const started = Date.now()
 
@@ -65,8 +65,8 @@ export function startRunLog(taskId: string, taskName: string, runId: string = ra
 			JSON.stringify(
 				{
 					runId,
-					taskId,
-					taskName,
+					sourceId,
+					sourceName,
 					startedAt: new Date(started).toISOString(),
 					...extras,
 				},
