@@ -182,7 +182,6 @@
 	<div class="diag-head">
 		<span>diagnostics</span>
 		<div class="diag-actions">
-			<a href="/api/backup">backup</a>
 			<button onclick={refresh} disabled={loading}>{loading ? "…" : "refresh"}</button>
 		</div>
 	</div>
@@ -354,14 +353,12 @@
 		gap: 0.4rem;
 		align-items: center;
 	}
-	.diag-head button,
-	.diag-head a {
+	.diag-head button {
 		background: transparent;
 		border: 1px solid #33402a;
 		color: var(--text);
 		padding: 0.2rem 0.45rem;
 		cursor: pointer;
-		text-decoration: none;
 		text-transform: none;
 		letter-spacing: 0;
 	}

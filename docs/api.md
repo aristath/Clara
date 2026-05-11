@@ -156,7 +156,6 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`
 | `POST` | `/api/identity` | Save active identity files |
 | `GET` | `/api/health` | Check LLM connectivity |
 | `GET` | `/api/diagnostics` | Runtime diagnostics |
-| `POST` | `/api/backup` | Create a local backup |
 
 ## Memory And Activity
 
