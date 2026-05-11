@@ -122,6 +122,37 @@ describe('autonomy service', () => {
 		}))
 	})
 
+	it('keeps autonomy running when working memory context is unavailable', async () => {
+		const app = createAppDb(':memory:')
+		const logger = fakeLogger()
+		const memoryStore = fakeMemoryStore()
+		const runTurn = vi.fn(async () => 'continued')
+		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'user-1', eventAt: 1500 }, 500)
+		vi.mocked(memoryStore.get).mockRejectedValue(new Error('mem0 offline'))
+
+		const result = await runAutonomyTick({
+			settings: fakeSettings(),
+			app,
+			memoryStore,
+			identity: { soul: '', user: '' },
+			now: 1500,
+			isAgentBusy: () => false,
+			runTurn,
+			logger,
+		})
+
+		expect(result).toEqual({ ran: true, response: 'continued' })
+		expect(logger.log).toHaveBeenCalledWith(expect.objectContaining({
+			eventType: 'context_error',
+			stepId: 'turn',
+			content: 'Working memory context unavailable: mem0 offline',
+		}))
+		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
+			prompt: expect.stringContaining('Working memory context is currently unavailable.'),
+		}))
+		expect(logger.finish).toHaveBeenCalledWith('done')
+	})
+
 	it('includes Clara identity and user context in the autonomy turn', async () => {
 		const runTurn = vi.fn(async () => 'identity-aware')
 
