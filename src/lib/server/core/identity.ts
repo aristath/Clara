@@ -1,10 +1,10 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { errorCode } from "$lib/errors"
-import { userDataDir } from "./users"
+import { currentUserId, userDataDir } from "./users"
 
-function identityDir(): string {
-	return join(userDataDir(), "identity")
+function identityDir(userId: string = currentUserId()): string {
+	return join(userDataDir(userId), "identity")
 }
 
 export interface Identity {
@@ -21,14 +21,14 @@ async function readOrEmpty(path: string): Promise<string> {
 	}
 }
 
-export async function loadIdentity(): Promise<Identity> {
-	const dir = identityDir()
+export async function loadIdentity(userId: string = currentUserId()): Promise<Identity> {
+	const dir = identityDir(userId)
 	const [soul, user] = await Promise.all([readOrEmpty(join(dir, "SOUL.md")), readOrEmpty(join(dir, "USER.md"))])
 	return { soul, user }
 }
 
-export async function saveIdentity(identity: Identity): Promise<void> {
-	const dir = identityDir()
+export async function saveIdentity(identity: Identity, userId: string = currentUserId()): Promise<void> {
+	const dir = identityDir(userId)
 	await mkdir(dir, { recursive: true })
 	await Promise.all([
 		writeFile(join(dir, "SOUL.md"), identity.soul, "utf-8"),

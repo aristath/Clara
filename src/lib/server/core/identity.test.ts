@@ -69,4 +69,30 @@ describe('identity', () => {
 		const id = await loadIdentity();
 		expect(id).toEqual({ soul: '', user: 'just user' });
 	});
+
+	it('explicit userId argument targets that user, not the async-context user', async () => {
+		const { loadIdentity, saveIdentity } = await freshIdentity();
+		await saveIdentity({ soul: 'alpha-soul', user: 'alpha-user' }, 'alpha');
+		await saveIdentity({ soul: 'beta-soul', user: 'beta-user' }, 'beta');
+		const alpha = await loadIdentity('alpha');
+		const beta = await loadIdentity('beta');
+		expect(alpha).toEqual({ soul: 'alpha-soul', user: 'alpha-user' });
+		expect(beta).toEqual({ soul: 'beta-soul', user: 'beta-user' });
+		// And the files actually live under the right user directories.
+		const alphaDir = join(TMP_HOME, '.assistant', 'users', 'alpha', 'identity');
+		const betaDir = join(TMP_HOME, '.assistant', 'users', 'beta', 'identity');
+		expect(readFileSync(join(alphaDir, 'SOUL.md'), 'utf-8')).toBe('alpha-soul');
+		expect(readFileSync(join(betaDir, 'SOUL.md'), 'utf-8')).toBe('beta-soul');
+	});
+
+	it('omitting userId falls back to currentUserId (default user)', async () => {
+		const { loadIdentity, saveIdentity } = await freshIdentity();
+		// No explicit userId → default user (ari) per users.ts module.
+		await saveIdentity({ soul: 'default-soul', user: 'default-user' });
+		const id = await loadIdentity();
+		expect(id).toEqual({ soul: 'default-soul', user: 'default-user' });
+		// And the explicit fetch for the default user matches.
+		const explicit = await loadIdentity('ari');
+		expect(explicit).toEqual({ soul: 'default-soul', user: 'default-user' });
+	});
 });
