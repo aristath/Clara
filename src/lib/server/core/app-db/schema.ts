@@ -38,7 +38,6 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at           INTEGER NOT NULL
 	  )
 	`)
-	db.exec(`DROP INDEX IF EXISTS idx_task_state_eligible`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_schedule_state_eligible ON scheduled_task_state(status, next_eligible_at)`)
 
 	db.exec(`
@@ -67,7 +66,6 @@ export function initializeAppSchema(db: DatabaseType): void {
 		db.exec(`ALTER TABLE work_queue ADD COLUMN run_mode TEXT NOT NULL DEFAULT 'balanced' CHECK(run_mode IN ('fast', 'balanced', 'deep'))`)
 	}
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
-	db.exec(`DROP INDEX IF EXISTS idx_work_queue_task_status`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_schedule_status ON work_queue(schedule_id, status)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_task_active ON work_queue(task_id, status, created_at)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`)
