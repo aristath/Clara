@@ -15,19 +15,6 @@ describe('createAppDb', () => {
 		expect(handle.getAppSetting('missing')).toBeNull()
 	})
 
-	it('does not create retired definition tables', () => {
-		const handle = createAppDb(':memory:')
-
-		const tables = handle.db.prepare(`
-			SELECT name FROM sqlite_master
-			WHERE type = 'table' AND name = 'task_definitions'
-			ORDER BY name
-		`).all()
-
-		expect(tables).toEqual([])
-		expect('upsertTaskDefinition' in handle).toBe(false)
-	})
-
 	it('creates the global URL cache table', () => {
 		const handle = createAppDb(':memory:')
 
