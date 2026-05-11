@@ -32,7 +32,6 @@ label: "Extract Memory Candidates"
 parent: "review-windows"
 type: "prompt"
 timeout: 900
-output: "json"
 ---
 
 Extract durable memory candidates from this one chat window.
@@ -41,7 +40,7 @@ Review window JSON:
 {{item}}
 
 Task:
-Return ONLY a JSON array of strings.
+Write each durable memory candidate as one plain sentence on its own line.
 
 Include a memory only when it is likely useful weeks or months later, such as:
 - a stable user preference, constraint, habit, goal, project, relationship, health/finance context, or recurring instruction
@@ -53,7 +52,7 @@ Do not include:
 - raw chat excerpts
 - guesses not directly supported by the transcript
 
-Each memory string must be self-contained, third-person, and under 45 words. If nothing should be saved, return []. Do not call tools.
+Each memory sentence must be self-contained, third-person, and under 45 words. If nothing should be saved, write nothing.
 
 --- step
 id: "store-memory-candidates"
@@ -62,7 +61,7 @@ parent: "review-windows"
 dependsOn: "extract-memory-candidates"
 type: "loop"
 stepId: "extract-memory-candidates"
-parseAs: "json-array"
+parseAs: "lines"
 concurrency: 1
 ---
 
