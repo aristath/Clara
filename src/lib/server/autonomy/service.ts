@@ -14,6 +14,7 @@ import type { MemoryStore } from "../memory/store"
 import { streamWithTools } from "../llm/tool-loop"
 import { emitActivity } from "../observability/activity"
 import { startRunLog, type RunLogger, type StepLogFields, type StepLogFn } from "../observability/run-logs"
+import type { Settings } from "$lib/types/settings"
 
 const DEFAULT_AUTONOMY_INTERVAL_MS = 5 * 60_000
 const AUTONOMY_MAX_TOOL_ROUNDS = 8
@@ -29,6 +30,7 @@ export interface AutonomyTickOptions {
 	now?: number
 	userId?: string
 	identity?: Identity
+	settings?: Settings
 	logger?: RunLogger | null
 	isAgentBusy?: () => boolean
 	runTurn?: (input: AutonomyTurnInput) => Promise<string>
@@ -46,6 +48,11 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 	}
 
 	const userId = options.userId ?? DEFAULT_USER_ID
+	const settings = expandSettings(options.settings ?? (await loadSettings()))
+	if (!options.runTurn && !settings.defaultModel) {
+		return { ran: false, response: null }
+	}
+
 	const logger = options.logger === undefined ? startRunLog("autonomy", "Autonomy") : options.logger
 	const finishWork = beginAgentWork("autonomy", `autonomy:${userId}`, now)
 	const controller = new AbortController()
@@ -54,11 +61,12 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 	try {
 		emitActivity({ type: "autonomy.started", scope: "autonomy", userId, runId: logger?.runId })
 		const response = await runWithUserContext(userId, async () => {
-			const memoryStore = await resolveMemoryStore(options)
+			const memoryStore = await resolveMemoryStore(options, settings)
 			const identity = options.identity ?? (await loadIdentity())
-			const prompt = await buildAutonomyPrompt({ app: options.app, userId, memoryStore, now, identity })
+			const prompt = await buildAutonomyPrompt({ app: options.app, userId, memoryStore, now, identity, settings })
 			logAutonomy(logger, "user_prompt", prompt)
-			return (options.runTurn ?? runModelAutonomyTurn)({
+			const runTurn = options.runTurn ?? ((input: AutonomyTurnInput) => runModelAutonomyTurn(input, settings))
+			return runTurn({
 				userId,
 				prompt,
 				now,
@@ -131,9 +139,9 @@ export function stopAutonomyForTests(): void {
 	tickInProgress = null
 }
 
-async function resolveMemoryStore(options: AutonomyTickOptions): Promise<MemoryStore> {
+async function resolveMemoryStore(options: AutonomyTickOptions, settings: Settings): Promise<MemoryStore> {
 	if (options.memoryStore) return options.memoryStore
-	return createMemoryStore(await loadSettings())
+	return createMemoryStore(settings)
 }
 
 export interface AutonomyTurnInput {
@@ -150,13 +158,13 @@ async function buildAutonomyPrompt(input: {
 	memoryStore: MemoryStore
 	identity: Identity
 	now: number
+	settings: Settings
 }): Promise<string> {
-	const settings = expandSettings(await loadSettings())
 	const workingMemory = await formatWorkingMemoryContext(input.userId, {
 		app: input.app,
 		memoryStore: input.memoryStore,
 		now: input.now,
-		settings,
+		settings: input.settings,
 	})
 
 	const parts = [
@@ -175,8 +183,7 @@ async function buildAutonomyPrompt(input: {
 	return parts.join("\n")
 }
 
-async function runModelAutonomyTurn(input: AutonomyTurnInput): Promise<string> {
-	const settings = expandSettings(await loadSettings())
+async function runModelAutonomyTurn(input: AutonomyTurnInput, settings: Settings): Promise<string> {
 	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])

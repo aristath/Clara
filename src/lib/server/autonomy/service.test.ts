@@ -3,6 +3,7 @@ import { createAppDb } from '../core/app-db'
 import type { MemoryStore } from '../memory/store'
 import { interruptAutonomy, runAutonomyTick } from './service'
 import type { RunLogger } from '../observability/run-logs'
+import type { Settings } from '$lib/types/settings'
 
 function fakeMemoryStore(records: Record<string, string> = {}): MemoryStore {
 	return {
@@ -30,6 +31,18 @@ function fakeLogger(): RunLogger {
 	}
 }
 
+function fakeSettings(overrides: Partial<Settings> = {}): Settings {
+	return {
+		llmBaseUrl: 'http://localhost:8080/v1',
+		llmApiKey: 'local',
+		defaultModel: 'model',
+		mcpServers: [],
+		contextSize: 0,
+		workspace: '/tmp',
+		...overrides,
+	}
+}
+
 describe('autonomy service', () => {
 	it('reports no interruption when no autonomy turn is active', () => {
 		expect(interruptAutonomy('chat started')).toBe(false)
@@ -39,6 +52,7 @@ describe('autonomy service', () => {
 		const runTurn = vi.fn()
 
 		const result = await runAutonomyTick({
+			settings: fakeSettings(),
 			now: 1500,
 			isAgentBusy: () => true,
 			runTurn,
@@ -52,6 +66,7 @@ describe('autonomy service', () => {
 		const runTurn = vi.fn(async () => 'no action')
 
 		const result = await runAutonomyTick({
+			settings: fakeSettings(),
 			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
@@ -68,12 +83,30 @@ describe('autonomy service', () => {
 		}))
 	})
 
+	it('skips default autonomy when no model is configured', async () => {
+		const logger = fakeLogger()
+
+		const result = await runAutonomyTick({
+			settings: fakeSettings({ defaultModel: '' }),
+			memoryStore: fakeMemoryStore(),
+			identity: { soul: '', user: '' },
+			now: 1500,
+			isAgentBusy: () => false,
+			logger,
+		})
+
+		expect(result).toEqual({ ran: false, response: null })
+		expect(logger.log).not.toHaveBeenCalled()
+		expect(logger.finish).not.toHaveBeenCalled()
+	})
+
 	it('includes active working memories as autonomy context without deterministic notification state', async () => {
 		const app = createAppDb(':memory:')
 		const runTurn = vi.fn(async () => 'noticed')
 		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'ari', eventAt: 1500 }, 500)
 
 		const result = await runAutonomyTick({
+			settings: fakeSettings(),
 			app,
 			memoryStore: fakeMemoryStore({ 'mem-1': 'Ari has an ophthalmologist appointment today at 17:00.' }),
 			identity: { soul: '', user: '' },
@@ -93,6 +126,7 @@ describe('autonomy service', () => {
 		const runTurn = vi.fn(async () => 'identity-aware')
 
 		await runAutonomyTick({
+			settings: fakeSettings(),
 			memoryStore: fakeMemoryStore(),
 			identity: {
 				soul: 'Clara is warm, curious, and proactive.',
@@ -123,6 +157,7 @@ describe('autonomy service', () => {
 		})
 
 		const result = await runAutonomyTick({
+			settings: fakeSettings(),
 			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
@@ -167,6 +202,7 @@ describe('autonomy service', () => {
 		})
 
 		const tick = runAutonomyTick({
+			settings: fakeSettings(),
 			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
@@ -201,6 +237,7 @@ describe('autonomy service', () => {
 		})
 
 		const tick = runAutonomyTick({
+			settings: fakeSettings(),
 			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
@@ -226,6 +263,7 @@ describe('autonomy service', () => {
 		vi.mocked(logger.finish).mockRejectedValue(new Error('log filesystem failed'))
 
 		await expect(runAutonomyTick({
+			settings: fakeSettings(),
 			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
