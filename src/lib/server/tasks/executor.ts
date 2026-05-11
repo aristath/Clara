@@ -7,7 +7,7 @@ import {
 	type TaskExecutionResolver,
 } from "./execution-engine"
 import type { Settings } from "$lib/types/settings"
-import type { RunLogger } from "./logs"
+import type { RunLogger } from "../observability/run-logs"
 import { enqueueTaskRun } from "../scheduling/queue"
 import type {
 	TaskDefinition,

@@ -1,6 +1,6 @@
 import { getTask, listTasks } from "../tasks/definitions"
 import { loadSettings } from "../core/settings"
-import { startRunLog } from "../tasks/logs"
+import { startRunLog } from "../observability/run-logs"
 import { fireHook } from "../tasks/post-run-hook"
 import { taskContentHash } from "../tasks/hash"
 import { getAppHandle, type WorkItem } from "../core/app-db"

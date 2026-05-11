@@ -53,7 +53,7 @@ vi.mock('../core/agent-busy', () => ({
 	isAgentBusy: isAgentBusyMock,
 }))
 
-vi.mock('../tasks/logs', () => ({
+vi.mock('../observability/run-logs', () => ({
 	startRunLog: startRunLogMock,
 }))
 

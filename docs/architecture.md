@@ -39,7 +39,7 @@ The chat runtime internals are split by responsibility:
 
 Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle task work does not wait for the next timer tick.
 
-Chat context has two memory surfaces. Semantic memory search results are injected as `# Relevant Memory`. Short-term working memory inside the configured rolling time window is also injected separately as `# Working Memory` so time-relevant facts can be surfaced deterministically.
+Chat context has two memory surfaces. Semantic memory search results are injected as `# Relevant Memory`. Short-term working memory inside the configured rolling time window is also injected separately as `# Working Memory` so Clara can see time-relevant facts without treating them as deterministic commands.
 
 ## Instructions
 
@@ -116,15 +116,16 @@ Working memories can appear in `# Relevant Memory` when semantic search finds th
 
 ## Activity And Observability
 
-`activity.ts` broadcasts chat, tool, LLM, and task events. The browser activity panel and `hardware/unicorn_status_daemon.py` consume the same event vocabulary:
+`activity.ts` broadcasts chat, tool, LLM, task, heartbeat, and system events. The browser activity panel and `hardware/unicorn_status_daemon.py` consume the same event vocabulary:
 
 - `chat.*`
+- `heartbeat.*`
 - `llm.*`
 - `tool.*`
 - `task.*`
 - `system.*`
 
-Task run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. Task live streams are in-memory SSE replay buffers for active or recently completed manual task runs; durable task run state lives in app SQLite.
+Task and heartbeat run logs are filesystem logs under `~/.assistant/run-logs/<run-id>/`. Task live streams are in-memory SSE replay buffers for active or recently completed manual task runs; durable task run state lives in app SQLite.
 
 ## Code Organization Rules
 
