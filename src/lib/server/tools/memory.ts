@@ -13,8 +13,8 @@ export const memoryTools: BuiltinTool[] = [
 				parameters: {
 					type: "object",
 					properties: {
-						content: { type: "string", description: "Self-contained fact to remember temporarily." },
-						event_at: { type: "string", description: "ISO 8601 time when this memory becomes relevant." },
+						content: { type: "string", description: "Self-contained time-relevant fact to remember." },
+						event_at: { type: "string", description: "ISO 8601 time the memory is about." },
 					},
 					required: ["content", "event_at"],
 				},

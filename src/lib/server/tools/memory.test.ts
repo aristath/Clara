@@ -40,7 +40,7 @@ describe('memory tools', () => {
 
 	it('requires event_at so working memories are time-relevant', async () => {
 		await expect(tool().execute({
-			content: 'A temporary fact',
+			content: 'A time-relevant fact',
 		})).rejects.toThrow('event_at is required')
 	})
 })
