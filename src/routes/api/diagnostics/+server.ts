@@ -9,6 +9,7 @@ import { getOrCreatePool } from "$lib/server/integrations/mcp-pool"
 import { modelCapabilitiesFor, recommendedModels } from "$lib/model-capabilities"
 import { readChatEmbeddingStats } from "$lib/server/chat/search"
 import { appRoot } from "$lib/server/core/app-root"
+import { readSchedulerRuntimeState } from "$lib/server/scheduling/scheduler"
 
 const execFileAsync = promisify(execFile)
 
@@ -39,6 +40,7 @@ export async function GET() {
 		defaultModelCapabilities: modelCapabilitiesFor(model),
 		recommendedModels: recommendedModels(llm.models),
 		tasks: tasks.status === "fulfilled" ? { ok: true, count: taskList.length } : { ok: false, error: tasks.reason?.message ?? String(tasks.reason) },
+		scheduler: schedulerHealth(),
 		memory: {
 			context: settings.memoryContext ?? { enabled: true, limit: 5, minScore: 0.35, maxChars: 1600, timeoutMs: 1800 },
 			chatEmbeddings: readChatEmbeddingStats(),
@@ -51,6 +53,17 @@ export async function GET() {
 			: { ok: false, configured: settings.mcpServers.length, error: mcpResult.reason?.message ?? String(mcpResult.reason) },
 		disk: disk.status === "fulfilled" ? disk.value : { ok: false, error: disk.reason?.message ?? String(disk.reason) },
 	})
+}
+
+function schedulerHealth(): { ok: boolean; started: boolean; starting: boolean; lastStartError: string | null; runningCount: number } {
+	const state = readSchedulerRuntimeState()
+	return {
+		ok: state.started && !state.lastStartError,
+		started: state.started,
+		starting: state.starting,
+		lastStartError: state.lastStartError,
+		runningCount: state.runningTaskIds.length,
+	}
 }
 
 async function readDisk(): Promise<{ ok: true; filesystem: string; used: string; available: string; capacity: string; mount: string }> {
