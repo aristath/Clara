@@ -60,7 +60,6 @@ export interface ReadUrlOptions {
 	inFlightWaitMs?: number
 	fetchMarkdown?: (url: string, options: FetchUrlMarkdownOptions) => Promise<UrlMarkdownFetchResult>
 	summarizer?: ContentSummarizer
-	summaryFallbackSummarizer?: ContentSummarizer
 }
 
 function mapRow(row: UrlCacheRow): UrlCacheRecord {
@@ -227,13 +226,7 @@ async function summarizeFetchedUrl(
 	} catch (err) {
 		console.warn(`URL summary skipped for ${url}: ${err instanceof Error ? err.message : String(err)}`)
 	}
-	if (!options.summaryFallbackSummarizer) return ""
-	try {
-		return await summarizeUrlMarkdown({ url, content, title }, options.summaryFallbackSummarizer, timeoutMs)
-	} catch (err) {
-		console.warn(`URL LLM summary fallback skipped for ${url}: ${err instanceof Error ? err.message : String(err)}`)
-		return ""
-	}
+	return ""
 }
 
 export async function readUrl(inputUrl: string, options: ReadUrlOptions = {}): Promise<UrlCacheResult> {
