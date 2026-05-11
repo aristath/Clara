@@ -19,77 +19,53 @@ function fakeMemoryStore(records: Record<string, string> = {}): MemoryStore {
 }
 
 describe('heartbeat service', () => {
-	it('does not notify due working memories while the agent is busy', async () => {
-		const app = createAppDb(':memory:')
-		const notify = vi.fn()
-		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'ari', eventAt: 1000 }, 500)
+	it('does not run a heartbeat turn while the agent is busy', async () => {
+		const runTurn = vi.fn()
 
 		const result = await runHeartbeatTick({
-			app,
-			memoryStore: fakeMemoryStore({ 'mem-1': 'Reminder' }),
 			now: 1500,
 			isAgentBusy: () => true,
-			notify,
+			runTurn,
 		})
 
-		expect(result.notifiedMemory).toBeNull()
-		expect(notify).not.toHaveBeenCalled()
-		expect(app.getWorkingMemory('mem-1')).toMatchObject({ notifiedAt: null })
+		expect(result).toEqual({ ran: false, response: null })
+		expect(runTurn).not.toHaveBeenCalled()
 	})
 
-	it('notifies one due working memory when idle and marks it notified', async () => {
-		const app = createAppDb(':memory:')
-		const notify = vi.fn(async () => ({ ok: true }))
-		app.upsertWorkingMemory({ memoryId: 'future', userId: 'ari', eventAt: 5000 }, 500)
-		app.upsertWorkingMemory({ memoryId: 'due', userId: 'ari', eventAt: 1000 }, 500)
+	it('runs a heartbeat turn when idle even without due working memories', async () => {
+		const runTurn = vi.fn(async () => 'no action')
 
 		const result = await runHeartbeatTick({
-			app,
-			memoryStore: fakeMemoryStore({ due: 'Take out the trash tonight.' }),
-			now: 1500,
-			isAgentBusy: () => false,
-			notify,
-		})
-
-		expect(result.notifiedMemory).toMatchObject({ memoryId: 'due', notifiedAt: 1500 })
-		expect(notify).toHaveBeenCalledWith({
-			userId: 'ari',
-			message: 'Take out the trash tonight.',
-			silent: false,
-		})
-		expect(app.getWorkingMemory('future')).toMatchObject({ notifiedAt: null })
-	})
-
-	it('leaves due working memories unnotified when notification delivery fails', async () => {
-		const app = createAppDb(':memory:')
-		const notify = vi.fn(async () => ({ ok: false, message: 'Telegram unavailable' }))
-		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'ari', eventAt: 1000 }, 500)
-
-		await expect(runHeartbeatTick({
-			app,
-			memoryStore: fakeMemoryStore({ 'mem-1': 'Reminder' }),
-			now: 1500,
-			isAgentBusy: () => false,
-			notify,
-		})).rejects.toThrow('Telegram unavailable')
-
-		expect(app.getWorkingMemory('mem-1')).toMatchObject({ notifiedAt: null })
-	})
-
-	it('marks due working memories notified when their semantic memory is unavailable', async () => {
-		const app = createAppDb(':memory:')
-		const notify = vi.fn()
-		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'ari', eventAt: 1000 }, 500)
-
-		const result = await runHeartbeatTick({
-			app,
 			memoryStore: fakeMemoryStore(),
 			now: 1500,
 			isAgentBusy: () => false,
-			notify,
+			runTurn,
 		})
 
-		expect(result.notifiedMemory).toMatchObject({ memoryId: 'mem-1', notifiedAt: 1500 })
-		expect(notify).not.toHaveBeenCalled()
+		expect(result).toEqual({ ran: true, response: 'no action' })
+		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
+			userId: 'ari',
+			now: 1500,
+			prompt: expect.stringContaining("periodic idle heartbeat"),
+		}))
+	})
+
+	it('includes active working memories as heartbeat context without deterministic notification state', async () => {
+		const app = createAppDb(':memory:')
+		const runTurn = vi.fn(async () => 'noticed')
+		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'ari', eventAt: 1500 }, 500)
+
+		const result = await runHeartbeatTick({
+			app,
+			memoryStore: fakeMemoryStore({ 'mem-1': 'Ari has an ophthalmologist appointment today at 17:00.' }),
+			now: 1500,
+			isAgentBusy: () => false,
+			runTurn,
+		})
+
+		expect(result).toEqual({ ran: true, response: 'noticed' })
+		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
+			prompt: expect.stringContaining('Ari has an ophthalmologist appointment today at 17:00.'),
+		}))
 	})
 })

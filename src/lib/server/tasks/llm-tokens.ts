@@ -3,7 +3,7 @@ import type { RunMode } from "$lib/run-mode"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { ToolContext } from "../tools/registry"
 import type { StepLogFn } from "./logs"
-import { streamWithTools } from "./llm-loop"
+import { streamWithTools } from "../llm/tool-loop"
 import { HR } from "./execution-format"
 import type { ExecutionEvent } from "./execution-types"
 

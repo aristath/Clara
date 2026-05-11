@@ -1,24 +1,25 @@
 import type OpenAI from "openai"
-import { runModeInstruction, type RunMode } from "$lib/run-mode"
-import { callMCPTool, toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
-import { callBuiltinTool, getBuiltinToolDefinitions, type ToolContext } from "../tools/registry"
-import { defaultWorkspace, expandPaths } from "../core/workspace"
-import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
-import type { StepLogFn } from "./logs"
 import { errorMessage } from "$lib/errors"
+import { runModeInstruction, type RunMode } from "$lib/run-mode"
+import { defaultWorkspace, expandPaths } from "../core/workspace"
+import { callMCPTool, toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
+import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
+import { callBuiltinTool, getBuiltinToolDefinitions, type ToolContext } from "../tools/registry"
 
-export type LLMChunk =
+export type ToolLoopChunk =
 	| { kind: "token";       text: string }
 	| { kind: "tool-call";   name: string; args: string }
 	| { kind: "tool-result"; name: string; result: string }
 	| { kind: "done";        result: string }
+
+export type ToolLoopLogFn = (type: string, label: string | undefined, payload: string) => void
 
 export interface StreamWithToolsOptions {
 	systemPrompt?: string
 	temperature?: number
 	signal?: AbortSignal
 	toolCtx?: ToolContext
-	logFn?: StepLogFn
+	logFn?: ToolLoopLogFn
 	workspace?: string
 	runMode?: RunMode
 	maxToolRounds?: number
@@ -32,7 +33,7 @@ export async function* streamWithTools(
 	userContent: string,
 	mcpHandles: MCPClientHandle[],
 	opts?: StreamWithToolsOptions,
-): AsyncGenerator<LLMChunk> {
+): AsyncGenerator<ToolLoopChunk> {
 	const allTools = [...getBuiltinToolDefinitions(opts?.toolCtx), ...toOpenAITools(mcpHandles)]
 	const workspace = opts?.workspace ?? defaultWorkspace()
 	const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
@@ -69,9 +70,9 @@ export async function* streamWithTools(
 			if (delta.tool_calls) {
 				for (const tc of delta.tool_calls) {
 					if (!toolCalls[tc.index]) toolCalls[tc.index] = { id: "", name: "", arguments: "" }
-					if (tc.id)                    toolCalls[tc.index].id        = tc.id
-					if (tc.function?.name)        toolCalls[tc.index].name     += tc.function.name
-					if (tc.function?.arguments)   toolCalls[tc.index].arguments += tc.function.arguments
+					if (tc.id) toolCalls[tc.index].id = tc.id
+					if (tc.function?.name) toolCalls[tc.index].name += tc.function.name
+					if (tc.function?.arguments) toolCalls[tc.index].arguments += tc.function.arguments
 				}
 			}
 		}

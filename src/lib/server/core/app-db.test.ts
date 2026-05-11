@@ -53,7 +53,6 @@ describe('createAppDb', () => {
 			['user_id', 'TEXT'],
 			['status', 'TEXT'],
 			['event_at', 'INTEGER'],
-			['notified_at', 'INTEGER'],
 			['created_at', 'INTEGER'],
 			['updated_at', 'INTEGER'],
 		])
@@ -115,7 +114,6 @@ describe('createAppDb', () => {
 				['user_id', 'TEXT'],
 				['status', 'TEXT'],
 				['event_at', 'INTEGER'],
-				['notified_at', 'INTEGER'],
 				['created_at', 'INTEGER'],
 				['updated_at', 'INTEGER'],
 			])
@@ -124,12 +122,11 @@ describe('createAppDb', () => {
 				userId: 'ari',
 				status: 'active',
 				eventAt: 1500,
-				notifiedAt: null,
 			})
 			expect(handle.getWorkingMemory('old-expired')).toMatchObject({ status: 'resolved' })
 			expect(handle.getWorkingMemory('old-no-event')).toBeNull()
-			expect(handle.listDueWorkingMemories(2500)).toMatchObject([
-				{ memoryId: 'old-event', eventAt: 1500, notifiedAt: null },
+			expect(handle.listActiveWorkingMemories('ari')).toMatchObject([
+				{ memoryId: 'old-event', eventAt: 1500 },
 			])
 			handle.db.close()
 		} finally {
@@ -620,7 +617,7 @@ describe('createAppDb', () => {
 		expect(handle.listTaskRunEvents('run-1')).toEqual([])
 	})
 
-	it('stores active working memories and finds due ones', () => {
+	it('stores active working memories by event time', () => {
 		const handle = createAppDb(':memory:')
 
 		handle.upsertWorkingMemory({
@@ -640,19 +637,17 @@ describe('createAppDb', () => {
 		}, 1000)
 
 		expect(handle.listActiveWorkingMemories('ari')).toMatchObject([
-			{ memoryId: 'mem-2', status: 'active', eventAt: 900, notifiedAt: null },
-			{ memoryId: 'mem-1', status: 'active', eventAt: 2000, notifiedAt: null },
+			{ memoryId: 'mem-2', status: 'active', eventAt: 900 },
+			{ memoryId: 'mem-1', status: 'active', eventAt: 2000 },
 		])
-		expect(handle.listDueWorkingMemories(1500)).toMatchObject([
-			{ memoryId: 'mem-2', status: 'active', eventAt: 900, notifiedAt: null },
-		])
-		expect(handle.markWorkingMemoryNotified('mem-2', 1600)).toMatchObject({
+		expect(handle.updateWorkingMemory('mem-2', { status: 'resolved' }, 1600)).toMatchObject({
 			memoryId: 'mem-2',
-			status: 'active',
-			notifiedAt: 1600,
+			status: 'resolved',
 			updatedAt: 1600,
 		})
-		expect(handle.listDueWorkingMemories(1700)).toEqual([])
+		expect(handle.listActiveWorkingMemories('ari')).toMatchObject([
+			{ memoryId: 'mem-1', status: 'active', eventAt: 2000 },
+		])
 	})
 
 	it('recovers unfinished task runs and their unfinished steps left behind by a restart', () => {

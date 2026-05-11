@@ -182,13 +182,11 @@ export interface WorkingMemoryInput {
 	userId: string
 	status?: WorkingMemoryStatus
 	eventAt: number
-	notifiedAt?: number | null
 }
 
 export interface WorkingMemoryPatch {
 	status?: WorkingMemoryStatus
 	eventAt?: number
-	notifiedAt?: number | null
 }
 
 export interface WorkingMemory {
@@ -196,7 +194,6 @@ export interface WorkingMemory {
 	userId: string
 	status: WorkingMemoryStatus
 	eventAt: number | null
-	notifiedAt: number | null
 	createdAt: number
 	updatedAt: number
 }
@@ -297,7 +294,6 @@ export interface WorkingMemoryRow {
 	user_id: string
 	status: WorkingMemoryStatus
 	event_at: number | null
-	notified_at: number | null
 	created_at: number
 	updated_at: number
 }

@@ -27,7 +27,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 
 **Tools** - Built-in tools and MCP tools exposed to the model as OpenAI-compatible function definitions. `read_url` provides a global cached URL markdown layer. Extra context tools such as `enqueue_task`, `spawn_agent`, and `use_skill` appear only when the execution context provides them.
 
-**Heartbeat** - Device-local loop. It waits for the agent to be idle, finds due working memories, notifies the user, and records `notified_at`.
+**Heartbeat** - Device-local idle pulse. It wakes Clara with current context and tools so she can decide whether to act or do nothing.
 
 **Storage** - `~/.assistant/app.sqlite` is shared by the device for scheduler, queue, URL cache, and app-level state. User tasks live in `~/.assistant/tasks`. User-private data is stored below `~/.assistant/users/<user-id>/`.
 

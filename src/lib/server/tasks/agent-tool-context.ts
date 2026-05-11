@@ -4,7 +4,7 @@ import type { MCPClientHandle } from "../integrations/mcp"
 import { resolveAgent } from "../instructions/agents"
 import type { Skill } from "../instructions/skills"
 import { type AgentRunOpts, type TaskEnqueueOpts, type ToolContext } from "../tools/registry"
-import { streamWithTools } from "./llm-loop"
+import { streamWithTools } from "../llm/tool-loop"
 import type { TaskExecutionResolver } from "./execution-types"
 
 export interface AgentToolContextOptions {
