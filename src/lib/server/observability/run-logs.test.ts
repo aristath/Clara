@@ -121,8 +121,8 @@ describe('run-log per-step subdirs', () => {
 		await logger.flush();
 		const metaPath = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'meta.json');
 		const before = JSON.parse(readFileSync(metaPath, 'utf-8'));
-		expect(before.taskId).toBe('task');
-		expect(before.taskName).toBe('My Task');
+		expect(before.sourceId).toBe('task');
+		expect(before.sourceName).toBe('My Task');
 		expect(before.runId).toBe(logger.runId);
 		expect(before.status).toBeUndefined();
 		await logger.finish('done');

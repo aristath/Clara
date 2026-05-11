@@ -1,6 +1,6 @@
 import { building } from "$app/environment"
+import { startAutonomy } from "$lib/server/autonomy/service"
 import { startActivityHeartbeat } from "$lib/server/observability/activity"
-import { startHeartbeat } from "$lib/server/heartbeat/service"
 import { startTelegramBridge } from "$lib/server/integrations/telegram-bridge"
 import { currentUserId, runWithUserContext, sanitizeUserId } from "$lib/server/core/users"
 import { ensureSchedulerStarted } from "$lib/server/scheduling/scheduler"
@@ -8,7 +8,7 @@ import type { Handle } from "@sveltejs/kit"
 
 if (!building) {
 	startActivityHeartbeat()
-	startHeartbeat()
+	startAutonomy()
 	startTelegramBridge()
 	void ensureSchedulerStarted().catch((err: unknown) => {
 		console.error("Failed to start scheduler:", err instanceof Error ? err.message : String(err))

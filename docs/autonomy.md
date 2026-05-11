@@ -1,0 +1,63 @@
+# Autonomy
+
+Autonomy is Clara's model-backed idle loop. It is separate from the heartbeat.
+
+Heartbeat says the app is alive. Autonomy gives Clara an idle moment with
+context and tools, then lets her decide whether to act or do nothing.
+
+## Responsibilities
+
+Autonomy owns this lifecycle:
+
+- check the central `isAgentBusy` gate before using the model
+- wake Clara when the device is idle, even when no specific memory is due
+- provide current working-memory and identity context to the model
+- let Clara decide whether to use tools, notify the user, remember something, or do nothing
+
+It does not treat working memories as a deterministic notification queue.
+Short-term facts are stored through the `MemoryStore` abstraction, currently
+Mem0 backed by Postgres/pgvector, and are only context for Clara's autonomous
+turn.
+
+## Working Memory
+
+Working memories are stored in Mem0 with metadata:
+
+```json
+{
+  "kind": "short_term",
+  "memory_scope": "working",
+  "event_at": "2030-01-15T15:00:00.000Z"
+}
+```
+
+The app uses `memory_scope: "working"` to identify the short-term lifecycle.
+Working memories inside the configured rolling window are injected into chat and
+autonomy as a separate `# Working Memory` block. They can also appear in
+`# Relevant Memory` when semantic retrieval finds them relevant.
+
+## Audit
+
+Each autonomy turn is auditable. The run log is written under:
+
+```text
+~/.assistant/run-logs/<run-id>/turn/
+```
+
+Activity events use `autonomy.started`, `autonomy.finished`, or
+`autonomy.error`.
+
+## Tool
+
+The model-facing `remember_working_memory` tool creates short-term memory state.
+It requires:
+
+- `content`
+- `event_at`
+
+The tool accepts ISO 8601 timestamps and stores epoch milliseconds in SQLite.
+
+## Startup
+
+`src/hooks.server.ts` starts autonomy beside the scheduler, Telegram bridge, and
+activity heartbeat. It does not deploy or run outside the app process.

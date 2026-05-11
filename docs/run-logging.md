@@ -1,6 +1,6 @@
 # Run Logging
 
-Task and heartbeat execution write filesystem logs for debugging and auditing. Task summary state lives in app SQLite; chat stream summaries live in the active user's chat history database.
+Task and autonomy execution write filesystem logs for debugging and auditing. Task summary state lives in app SQLite; chat stream summaries live in the active user's chat history database.
 
 ## Filesystem Logs
 
@@ -45,9 +45,10 @@ Common event types:
 | `shell_command` | Shell command |
 | `shell_result` | Shell output |
 
-Task steps use their task step id as the log directory. Heartbeat turns use a
-single `pulse` step and record the prompt, model response, tool calls, tool
-results, and errors for that idle turn.
+Task steps use their task step id as the log directory. Autonomy turns use a
+single `turn` step and record the prompt, model response, tool calls, tool
+results, and errors for that idle turn. The `system.heartbeat` liveness signal
+does not create run logs.
 
 ## Live Run Streams
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAppDb } from '../core/app-db'
 import type { MemoryStore } from '../memory/store'
-import { runHeartbeatTick } from './service'
+import { runAutonomyTick } from './service'
 import type { RunLogger } from '../observability/run-logs'
 
 function fakeMemoryStore(records: Record<string, string> = {}): MemoryStore {
@@ -21,20 +21,20 @@ function fakeMemoryStore(records: Record<string, string> = {}): MemoryStore {
 
 function fakeLogger(): RunLogger {
 	return {
-		runId: 'heartbeat-run',
-		runDir: '/tmp/heartbeat-run',
+		runId: 'autonomy-run',
+		runDir: '/tmp/autonomy-run',
 		log: vi.fn(),
-		stepLogPath: vi.fn(() => '/tmp/heartbeat-run/pulse'),
+		stepLogPath: vi.fn(() => '/tmp/autonomy-run/turn'),
 		flush: vi.fn(async () => undefined),
 		finish: vi.fn(async () => undefined),
 	}
 }
 
-describe('heartbeat service', () => {
-	it('does not run a heartbeat turn while the agent is busy', async () => {
+describe('autonomy service', () => {
+	it('does not run an autonomy turn while the agent is busy', async () => {
 		const runTurn = vi.fn()
 
-		const result = await runHeartbeatTick({
+		const result = await runAutonomyTick({
 			now: 1500,
 			isAgentBusy: () => true,
 			runTurn,
@@ -44,10 +44,10 @@ describe('heartbeat service', () => {
 		expect(runTurn).not.toHaveBeenCalled()
 	})
 
-	it('runs a heartbeat turn when idle even without active working memories', async () => {
+	it('runs an autonomy turn when idle even without active working memories', async () => {
 		const runTurn = vi.fn(async () => 'no action')
 
-		const result = await runHeartbeatTick({
+		const result = await runAutonomyTick({
 			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
@@ -60,16 +60,16 @@ describe('heartbeat service', () => {
 		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
 			userId: 'user-1',
 			now: 1500,
-			prompt: expect.stringContaining("periodic idle heartbeat"),
+			prompt: expect.stringContaining("periodic idle autonomy moment"),
 		}))
 	})
 
-	it('includes active working memories as heartbeat context without deterministic notification state', async () => {
+	it('includes active working memories as autonomy context without deterministic notification state', async () => {
 		const app = createAppDb(':memory:')
 		const runTurn = vi.fn(async () => 'noticed')
 		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'user-1', eventAt: 1500 }, 500)
 
-		const result = await runHeartbeatTick({
+		const result = await runAutonomyTick({
 			app,
 			memoryStore: fakeMemoryStore({ 'mem-1': 'John has a project planning meeting today at 15:00 UTC.' }),
 			identity: { soul: '', user: '' },
@@ -85,10 +85,10 @@ describe('heartbeat service', () => {
 		}))
 	})
 
-	it('includes Clara identity and user context in the heartbeat turn', async () => {
+	it('includes Clara identity and user context in the autonomy turn', async () => {
 		const runTurn = vi.fn(async () => 'identity-aware')
 
-		await runHeartbeatTick({
+		await runAutonomyTick({
 			memoryStore: fakeMemoryStore(),
 			identity: {
 				soul: 'Clara is warm, curious, and proactive.',
@@ -111,14 +111,14 @@ describe('heartbeat service', () => {
 		}))
 	})
 
-	it('logs heartbeat prompt and model turn events for auditability', async () => {
+	it('logs autonomy prompt and model turn events for auditability', async () => {
 		const logger = fakeLogger()
 		const runTurn = vi.fn(async ({ logFn }) => {
 			logFn?.('llm_response', undefined, 'I will do nothing.')
 			return 'I will do nothing.'
 		})
 
-		const result = await runHeartbeatTick({
+		const result = await runAutonomyTick({
 			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
@@ -130,25 +130,25 @@ describe('heartbeat service', () => {
 		expect(result).toEqual({ ran: true, response: 'I will do nothing.' })
 		expect(logger.log).toHaveBeenCalledWith(expect.objectContaining({
 			eventType: 'user_prompt',
-			stepId: 'pulse',
-			stepLabel: 'Heartbeat',
-			content: expect.stringContaining('# Heartbeat'),
+			stepId: 'turn',
+			stepLabel: 'Autonomy',
+			content: expect.stringContaining('# Autonomy'),
 		}))
 		expect(logger.log).toHaveBeenCalledWith(expect.objectContaining({
 			eventType: 'llm_response',
-			stepId: 'pulse',
-			stepLabel: 'Heartbeat',
+			stepId: 'turn',
+			stepLabel: 'Autonomy',
 			content: 'I will do nothing.',
 		}))
 		expect(logger.finish).toHaveBeenCalledWith('done')
 	})
 
-	it('does not let log finalization mask a heartbeat turn failure', async () => {
+	it('does not let log finalization mask an autonomy turn failure', async () => {
 		const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
 		const logger = fakeLogger()
 		vi.mocked(logger.finish).mockRejectedValue(new Error('log filesystem failed'))
 
-		await expect(runHeartbeatTick({
+		await expect(runAutonomyTick({
 			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
@@ -161,7 +161,7 @@ describe('heartbeat service', () => {
 
 		expect(logger.log).toHaveBeenCalledWith(expect.objectContaining({
 			eventType: 'step_error',
-			stepId: 'pulse',
+			stepId: 'turn',
 			content: 'model turn failed',
 		}))
 		expect(logger.finish).toHaveBeenCalledWith('error')

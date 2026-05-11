@@ -31,7 +31,7 @@ The cache is global to the device, not user-private. Entries are pruned when the
 
 ### `remember_working_memory`
 
-`remember_working_memory` stores a time-relevant fact through Mem0 and records its `event_at` in `app.sqlite`. The rolling working-memory window decides when it appears in chat and heartbeat context. A heartbeat notification happens only if Clara chooses to call `notify_user`.
+`remember_working_memory` stores a time-relevant fact through Mem0 and records its `event_at` in `app.sqlite`. The rolling working-memory window decides when it appears in chat and autonomy context. A notification happens only if Clara chooses to call `notify_user`.
 
 ## Scratchpad Tools
 

@@ -9,7 +9,7 @@ export const memoryTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "remember_working_memory",
-				description: "Store a time-relevant short-term memory for Clara to consider in chat and heartbeat context.",
+				description: "Store a time-relevant short-term memory for Clara to consider in chat and autonomy context.",
 				parameters: {
 					type: "object",
 					properties: {

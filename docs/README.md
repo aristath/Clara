@@ -14,7 +14,8 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 - [Skills](skills.md) - Skill format, loading, and overlay behavior
 - [Path Expansion](path-expansion.md) - `@/` and `~/` expansion rules
 - [Scheduler](scheduler.md) - Cron, interval-style stale checks, queueing, and idle awareness
-- [Heartbeat](heartbeat.md) - Clara's idle pulse and working-memory context
+- [Heartbeat](heartbeat.md) - App liveness signal
+- [Autonomy](autonomy.md) - Clara's idle model-backed loop
 - [Run Logging](run-logging.md) - Filesystem logs and live SSE run streams
 - [Unicorn HAT](unicorn-hat.md) - Raspberry Pi LED activity daemon
 - [API Reference](api.md) - Current API endpoints
@@ -27,7 +28,9 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 
 **Tools** - Built-in tools and MCP tools exposed to the model as OpenAI-compatible function definitions. `read_url` provides a global cached URL markdown layer. Extra context tools such as `enqueue_task`, `spawn_agent`, and `use_skill` appear only when the execution context provides them.
 
-**Heartbeat** - Device-local idle pulse. It wakes Clara with current context and tools so she can decide whether to act or do nothing.
+**Heartbeat** - App liveness signal. It says the process is alive and does not run Clara.
+
+**Autonomy** - Device-local idle loop. It wakes Clara with current context and tools so she can decide whether to act or do nothing.
 
 **Storage** - `~/.assistant/app.sqlite` is shared by the device for scheduler, queue, URL cache, and app-level state. User tasks live in `~/.assistant/tasks`. User-private data is stored below `~/.assistant/users/<user-id>/`.
 
