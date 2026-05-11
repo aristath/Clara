@@ -1,5 +1,6 @@
 import type { IncomingChatMessage } from "./messages"
 import { queueChatEmbeddingIndex } from "./search"
+import { interruptAutonomy } from "../autonomy/service"
 import { beginAgentWork } from "../core/agent-busy"
 import { wakeScheduler } from "../scheduling/scheduler"
 import { normalizeRunMode, type RunMode } from "$lib/run-mode"
@@ -28,6 +29,7 @@ export interface ChatRequestBody {
 }
 
 export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void> {
+	interruptAutonomy("User chat started")
 	const finishAgentWork = beginAgentWork("chat", run.id)
 	const { messages, agentId, temperature } = body
 	const runMode = normalizeRunMode(body.mode)

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAppDb } from '../core/app-db'
 import type { MemoryStore } from '../memory/store'
-import { runAutonomyTick } from './service'
+import { interruptAutonomy, runAutonomyTick } from './service'
 import type { RunLogger } from '../observability/run-logs'
 
 function fakeMemoryStore(records: Record<string, string> = {}): MemoryStore {
@@ -31,6 +31,10 @@ function fakeLogger(): RunLogger {
 }
 
 describe('autonomy service', () => {
+	it('reports no interruption when no autonomy turn is active', () => {
+		expect(interruptAutonomy('chat started')).toBe(false)
+	})
+
 	it('does not run an autonomy turn while the agent is busy', async () => {
 		const runTurn = vi.fn()
 
@@ -141,6 +145,79 @@ describe('autonomy service', () => {
 			content: 'I will do nothing.',
 		}))
 		expect(logger.finish).toHaveBeenCalledWith('done')
+	})
+
+	it('lets foreground chat interrupt an active autonomy turn', async () => {
+		const logger = fakeLogger()
+		const signal = { current: null as AbortSignal | null }
+		let markStarted: (() => void) | null = null
+		const started = new Promise<void>((resolve) => {
+			markStarted = resolve
+		})
+		const runTurn = vi.fn(({ signal: inputSignal }) => {
+			signal.current = inputSignal
+			markStarted?.()
+			return new Promise<string>((_, reject) => {
+				inputSignal.addEventListener('abort', () => {
+					const err = new Error('aborted')
+					err.name = 'AbortError'
+					reject(err)
+				}, { once: true })
+			})
+		})
+
+		const tick = runAutonomyTick({
+			memoryStore: fakeMemoryStore(),
+			identity: { soul: '', user: '' },
+			now: 1500,
+			isAgentBusy: () => false,
+			runTurn,
+			logger,
+		})
+		await started
+
+		expect(interruptAutonomy('User chat started')).toBe(true)
+		await expect(tick).resolves.toEqual({ ran: true, response: null })
+		expect(signal.current?.aborted).toBe(true)
+		expect(logger.log).toHaveBeenCalledWith(expect.objectContaining({
+			eventType: 'step_cancelled',
+			stepId: 'turn',
+			content: 'User chat started',
+		}))
+		expect(logger.finish).toHaveBeenCalledWith('cancelled')
+	})
+
+	it('treats an aborted autonomy turn as cancelled even if the turn resolves', async () => {
+		const logger = fakeLogger()
+		let markStarted: (() => void) | null = null
+		const started = new Promise<void>((resolve) => {
+			markStarted = resolve
+		})
+		const runTurn = vi.fn(({ signal }) => {
+			markStarted?.()
+			return new Promise<string>((resolve) => {
+				signal.addEventListener('abort', () => resolve('late response'), { once: true })
+			})
+		})
+
+		const tick = runAutonomyTick({
+			memoryStore: fakeMemoryStore(),
+			identity: { soul: '', user: '' },
+			now: 1500,
+			isAgentBusy: () => false,
+			runTurn,
+			logger,
+		})
+		await started
+
+		expect(interruptAutonomy('User chat started')).toBe(true)
+		await expect(tick).resolves.toEqual({ ran: true, response: null })
+		expect(logger.log).toHaveBeenCalledWith(expect.objectContaining({
+			eventType: 'step_cancelled',
+			stepId: 'turn',
+			content: 'User chat started',
+		}))
+		expect(logger.finish).toHaveBeenCalledWith('cancelled')
 	})
 
 	it('does not let log finalization mask an autonomy turn failure', async () => {
