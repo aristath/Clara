@@ -45,6 +45,10 @@ Working memories inside the configured rolling window are injected into chat and
 autonomy as a separate `# Working Memory` block. They can also appear in
 `# Relevant Memory` when semantic retrieval finds them relevant.
 
+Working memory context is optional for an autonomy turn. If the memory backend
+or SQLite index is temporarily unavailable, the turn still runs with an explicit
+`# Working Memory` unavailable note and the run log records a `context_error`.
+
 ## Audit
 
 Each autonomy turn is auditable. The run log is written under:

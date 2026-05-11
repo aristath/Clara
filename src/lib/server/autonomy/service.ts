@@ -61,9 +61,9 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 	try {
 		emitActivity({ type: "autonomy.started", scope: "autonomy", userId, runId: logger?.runId })
 		const response = await runWithUserContext(userId, async () => {
-			const memoryStore = await resolveMemoryStore(options, settings)
 			const identity = options.identity ?? (await loadIdentity())
-			const prompt = await buildAutonomyPrompt({ app: options.app, userId, memoryStore, now, identity, settings })
+			const workingMemory = await loadAutonomyWorkingMemory({ app: options.app, userId, settings, now, logger, options })
+			const prompt = buildAutonomyPrompt({ userId, workingMemory, now, identity })
 			logAutonomy(logger, "user_prompt", prompt)
 			const runTurn = options.runTurn ?? ((input: AutonomyTurnInput) => runModelAutonomyTurn(input, settings))
 			return runTurn({
@@ -152,21 +152,35 @@ export interface AutonomyTurnInput {
 	logFn?: StepLogFn
 }
 
-async function buildAutonomyPrompt(input: {
+async function loadAutonomyWorkingMemory(input: {
 	app?: AppHandle
 	userId: string
-	memoryStore: MemoryStore
+	settings: Settings
+	now: number
+	logger: RunLogger | null
+	options: AutonomyTickOptions
+}): Promise<string> {
+	try {
+		const memoryStore = await resolveMemoryStore(input.options, input.settings)
+		return await formatWorkingMemoryContext(input.userId, {
+			app: input.app,
+			memoryStore,
+			now: input.now,
+			settings: input.settings,
+		}) ?? "# Working Memory\nNo active working memories in the configured rolling window."
+	} catch (err) {
+		const message = errorMessage(err)
+		logAutonomy(input.logger, "context_error", `Working memory context unavailable: ${message}`)
+		return "# Working Memory\nWorking memory context is currently unavailable."
+	}
+}
+
+function buildAutonomyPrompt(input: {
+	userId: string
+	workingMemory: string
 	identity: Identity
 	now: number
-	settings: Settings
-}): Promise<string> {
-	const workingMemory = await formatWorkingMemoryContext(input.userId, {
-		app: input.app,
-		memoryStore: input.memoryStore,
-		now: input.now,
-		settings: input.settings,
-	})
-
+}): string {
 	const parts = [
 		"# Autonomy",
 		"This is Clara's periodic idle autonomy moment. It is not a user request and it may require no action.",
@@ -176,7 +190,7 @@ async function buildAutonomyPrompt(input: {
 		"Use your judgment and the available tools. You may notify the user, remember something, inspect local context, or simply do nothing.",
 		"Contact the user only when the timing or context makes it genuinely useful.",
 		"",
-		workingMemory ?? "# Working Memory\nNo active working memories in the configured rolling window.",
+		input.workingMemory,
 	]
 	const identityContext = formatIdentityContext(input.identity)
 	if (identityContext) parts.push("", identityContext)
