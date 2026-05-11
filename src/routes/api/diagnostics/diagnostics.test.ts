@@ -9,6 +9,7 @@ const execFileMock = vi.hoisted(() => vi.fn())
 
 vi.mock('node:child_process', () => ({
 	execFile: execFileMock,
+	exec: vi.fn(),
 }))
 
 vi.mock('$lib/server/integrations/llm', () => ({

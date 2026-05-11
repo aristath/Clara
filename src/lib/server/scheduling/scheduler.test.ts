@@ -178,6 +178,39 @@ describe('task scheduler', () => {
 		expect(appHandle.recoverInterruptedTaskRuns).toHaveBeenCalledTimes(1)
 	})
 
+	it('propagates init errors, leaves runtime state honest, and allows retry', async () => {
+		appHandle.recoverInterruptedWorkItems.mockImplementationOnce(() => {
+			throw new Error("disk full")
+		})
+		const { ensureSchedulerStarted, readSchedulerRuntimeState } = await loadScheduler()
+
+		await expect(ensureSchedulerStarted()).rejects.toThrow(/disk full/)
+		expect(readSchedulerRuntimeState()).toMatchObject({
+			started: false,
+			starting: false,
+			lastStartError: 'disk full',
+		})
+
+		// Subsequent call should retry (not short-circuit) and succeed cleanly.
+		await ensureSchedulerStarted()
+		await settleScheduler()
+		expect(readSchedulerRuntimeState()).toMatchObject({
+			started: true,
+			lastStartError: null,
+		})
+		expect(appHandle.recoverInterruptedWorkItems).toHaveBeenCalledTimes(2)
+	})
+
+	it('single-flights concurrent ensureSchedulerStarted calls during init', async () => {
+		const { ensureSchedulerStarted } = await loadScheduler()
+		// Two concurrent calls during bootstrap — both should resolve and only
+		// trigger one round of recovery work.
+		await Promise.all([ensureSchedulerStarted(), ensureSchedulerStarted()])
+		await settleScheduler()
+		expect(appHandle.recoverInterruptedWorkItems).toHaveBeenCalledTimes(1)
+		expect(appHandle.recoverInterruptedTaskRuns).toHaveBeenCalledTimes(1)
+	})
+
 	it('creates a durable queued task run for queued work items', async () => {
 		const item = workItem()
 		getTaskMock.mockReturnValue(task)

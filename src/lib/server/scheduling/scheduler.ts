@@ -35,8 +35,11 @@ let syncing: Promise<void> | null = null
 let pumping: Promise<void> | null = null
 let pumpingStartedAt: number | null = null
 let looseSchedulerTimer: NodeJS.Timeout | null = null
+let startPromise: Promise<void> | null = null
+let lastStartError: string | null = null
 
 const LOOSE_SCHEDULER_INTERVAL_MS = 60_000
+const PUMP_RETRY_DELAY_MS = 5_000
 
 function loadScheduledRunnable(id: string): ScheduledRunnable | null {
 	const task = getTask(id)
@@ -252,7 +255,11 @@ async function pumpScheduledWorkQueue() {
 		while (canRunQueuedWork()) {
 			const item = getAppHandle().claimNextWorkItem()
 			if (!item) return
-			await runScheduledTask(item)
+			try {
+				await runScheduledTask(item)
+			} catch (err) {
+				console.error(`Scheduled task pump: item ${item.id} crashed unexpectedly:`, err)
+			}
 		}
 	})()
 	pumping = pump
@@ -265,6 +272,7 @@ async function pumpScheduledWorkQueue() {
 	pump.then(clearPump, (err: unknown) => {
 		clearPump()
 		console.error("Scheduled task queue pump failed:", err)
+		setTimeout(() => { void pumpScheduledWorkQueue() }, PUMP_RETRY_DELAY_MS).unref?.()
 	})
 	return pumping
 }
@@ -333,12 +341,27 @@ export async function syncScheduler() {
 
 export async function ensureSchedulerStarted() {
 	if (started) return
-	started = true
-	recoverInterruptedRuntimeWork(getAppHandle())
-	await syncScheduler()
-	ensureLooseSchedulerTimer()
-	void evaluateLooseSchedules()
-	void pumpScheduledWorkQueue()
+	if (startPromise) return startPromise
+	const p = (async () => {
+		try {
+			recoverInterruptedRuntimeWork(getAppHandle())
+			await syncScheduler()
+			ensureLooseSchedulerTimer()
+			void evaluateLooseSchedules()
+			void pumpScheduledWorkQueue()
+			started = true
+			lastStartError = null
+		} catch (err) {
+			lastStartError = err instanceof Error ? err.message : String(err)
+			throw err
+		}
+	})()
+	startPromise = p
+	try {
+		await p
+	} finally {
+		if (startPromise === p) startPromise = null
+	}
 }
 
 export function wakeScheduler() {
@@ -349,6 +372,8 @@ export function wakeScheduler() {
 export function readSchedulerRuntimeState() {
 	return {
 		started,
+		starting: Boolean(startPromise),
+		lastStartError,
 		syncing: Boolean(syncing),
 		pumping: Boolean(pumping),
 		pumpingStartedAt,
