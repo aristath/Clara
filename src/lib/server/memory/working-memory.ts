@@ -1,4 +1,5 @@
 import { getAppHandle, type AppHandle, type WorkingMemory } from "../core/app-db"
+import { normalizeEpochTimestampMs } from "../core/time"
 import { loadSettings } from "../core/settings"
 import type { Settings } from "$lib/types/settings"
 import { createMemoryStore } from "./factory"
@@ -121,8 +122,7 @@ function requiredText(value: string, field: string): string {
 
 function requiredTimestamp(value: number | null | undefined, field: string): number {
 	if (value === undefined || value === null) throw new Error(`${field} is required`)
-	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${field} must be a finite epoch millisecond timestamp`)
-	return Math.floor(value)
+	return normalizeEpochTimestampMs(value, field)
 }
 
 function uniqueStrings(values: string[]): string[] {

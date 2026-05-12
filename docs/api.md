@@ -135,6 +135,7 @@ Batch form:
 ```
 
 The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`, `runAsUserId`, `inputs`, `dedupeKey`, `priority`, `status`, and `eligibleAt`.
+`eligible_at` and `eligibleAt` are stored and returned as epoch milliseconds. Epoch seconds are accepted at the API boundary and normalized to milliseconds.
 
 ## Configuration And Metadata
 

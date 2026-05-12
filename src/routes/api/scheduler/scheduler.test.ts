@@ -113,6 +113,29 @@ describe('/api/scheduler', () => {
 		})
 	})
 
+	it('normalizes eligibleAt from epoch seconds to epoch milliseconds', async () => {
+		const res = await postJson({
+			task: 'worker',
+			eligibleAt: 1714464000,
+		})
+
+		expect(res.status).toBe(201)
+		expect(enqueueTaskRunMock).toHaveBeenCalledWith({
+			task: 'worker',
+			inputs: undefined,
+			title: undefined,
+			dedupeKey: undefined,
+			priority: undefined,
+			eligibleAt: 1714464000000,
+		})
+		expect(await res.json()).toMatchObject({
+			ok: true,
+			item: {
+				eligibleAt: 1714464000000,
+			},
+		})
+	})
+
 	it('rejects object-valued task inputs instead of stringifying them', async () => {
 		await expect(postJson({
 			task: 'worker',

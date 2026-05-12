@@ -103,14 +103,15 @@ describe('autonomy service', () => {
 	it('includes active working memories as autonomy context without deterministic notification state', async () => {
 		const app = createAppDb(':memory:')
 		const runTurn = vi.fn(async () => 'noticed')
-		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'ari', eventAt: 1500 }, 500)
+		const now = new Date(2026, 4, 10, 12, 0, 0).getTime()
+		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'ari', eventAt: now }, 500)
 
 		const result = await runAutonomyTick({
 			settings: fakeSettings(),
 			app,
 			memoryStore: fakeMemoryStore({ 'mem-1': 'Ari has an ophthalmologist appointment today at 17:00.' }),
 			identity: { soul: '', user: '' },
-			now: 1500,
+			now,
 			isAgentBusy: () => false,
 			runTurn,
 			logger: null,
@@ -127,7 +128,8 @@ describe('autonomy service', () => {
 		const logger = fakeLogger()
 		const memoryStore = fakeMemoryStore()
 		const runTurn = vi.fn(async () => 'continued')
-		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'ari', eventAt: 1500 }, 500)
+		const now = new Date(2026, 4, 10, 12, 0, 0).getTime()
+		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'ari', eventAt: now }, 500)
 		vi.mocked(memoryStore.get).mockRejectedValue(new Error('mem0 offline'))
 
 		const result = await runAutonomyTick({
@@ -135,7 +137,7 @@ describe('autonomy service', () => {
 			app,
 			memoryStore,
 			identity: { soul: '', user: '' },
-			now: 1500,
+			now,
 			isAgentBusy: () => false,
 			runTurn,
 			logger,

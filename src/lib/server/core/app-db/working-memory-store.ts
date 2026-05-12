@@ -1,4 +1,5 @@
 import { mapWorkingMemory } from './mappers.ts'
+import { normalizeEpochTimestampMs } from '../time.ts'
 import type { AppStatements } from './statements'
 import type {
 	WorkingMemory,
@@ -57,6 +58,6 @@ function optionalSqlLimit(limit: number | undefined): number {
 }
 
 function requiredTimestamp(value: number | null | undefined, field: string): number {
-	if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${field} must be a finite epoch millisecond timestamp`)
-	return Math.floor(value)
+	if (value === undefined || value === null) throw new Error(`${field} is required`)
+	return normalizeEpochTimestampMs(value, field)
 }

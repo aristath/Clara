@@ -3,6 +3,7 @@ import { readSchedulerSnapshot } from "$lib/server/scheduling/observability"
 import { ensureSchedulerStarted, wakeScheduler } from "$lib/server/scheduling/scheduler"
 import { enqueueTaskRun } from "$lib/server/scheduling/queue"
 import type { WorkItem } from "$lib/server/core/app-db"
+import { normalizeEpochTimestampMs } from "$lib/server/core/time"
 import { isRecord, readJsonBody } from "$lib/server/http"
 import { normalizeTaskInputs } from "$lib/server/tasks/input-values"
 
@@ -53,7 +54,7 @@ function normalizeEnqueueRequest(raw: unknown): ApiEnqueueInput {
 		title: optionalString(raw.title),
 		dedupeKey: optionalString(raw.dedupeKey ?? raw.dedupe_key),
 		priority: optionalInteger(raw.priority, "priority"),
-		eligibleAt: optionalInteger(raw.eligibleAt ?? raw.eligible_at, "eligibleAt"),
+		eligibleAt: optionalEpochTimestampMs(raw.eligibleAt ?? raw.eligible_at, "eligibleAt"),
 	}
 }
 
@@ -74,6 +75,16 @@ function optionalInteger(raw: unknown, field: string): number | undefined {
 	const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN
 	if (!Number.isFinite(value)) error(400, `${field} must be a finite number`)
 	return Math.floor(value)
+}
+
+function optionalEpochTimestampMs(raw: unknown, field: string): number | undefined {
+	if (raw === undefined || raw === null || raw === "") return undefined
+	const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN
+	try {
+		return normalizeEpochTimestampMs(value, field)
+	} catch (err) {
+		error(400, err instanceof Error ? err.message : `${field} must be an epoch timestamp in seconds or milliseconds`)
+	}
 }
 
 function serializeWorkItem(item: WorkItem) {
