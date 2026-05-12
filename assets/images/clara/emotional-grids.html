@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Clara Emotional Grids Editor</title>
+    <style>
+      :root {
+        font-family: Arial, Helvetica, sans-serif;
+        --bg: #f5f6f8;
+        --panel: #ffffff;
+        --border: #dadde2;
+        --text: #1f2937;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+      }
+
+      .app {
+        display: grid;
+        grid-template-columns: 400px 1fr;
+        gap: 16px;
+        padding: 16px;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px;
+      }
+
+      .top {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+
+      .grow {
+        flex: 1;
+      }
+
+      .preview-wrap {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px dashed var(--border);
+        background: #fff;
+        padding: 8px;
+        border-radius: 8px;
+      }
+
+      .preview {
+        width: 480px;
+        max-width: 100%;
+        aspect-ratio: 1 / 1;
+        border: 1px solid var(--border);
+        image-rendering: pixelated;
+        background: #fff;
+        display: block;
+      }
+
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      .toolbar {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      label {
+        display: block;
+        font-size: 12px;
+        margin-bottom: 4px;
+        color: #4b5563;
+      }
+
+      select,
+      input,
+      button,
+      textarea {
+        width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px;
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .status {
+        margin-left: auto;
+        color: #4b5563;
+        font-size: 12px;
+      }
+
+      textarea {
+        width: 100%;
+        height: calc(100vh - 130px);
+        resize: vertical;
+        font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .small {
+        color: #4b5563;
+        font-size: 12px;
+        margin-top: 8px;
+      }
+
+      .muted {
+        color: #4b5563;
+        font-size: 12px;
+      }
+
+      .cards {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+
+      .card {
+        width: 380px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+
+      .card-header {
+        padding: 10px 14px;
+        font-weight: 700;
+        font-size: 14px;
+        border-bottom: 1px solid var(--border);
+        background: var(--bg);
+      }
+
+      .card-canvas {
+        width: 380px;
+        height: 380px;
+        display: block;
+        image-rendering: pixelated;
+      }
+
+      .right-controls {
+        margin-bottom: 16px;
+      }
+
+      .interval-control {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      .interval-control label {
+        white-space: nowrap;
+        margin-bottom: 0;
+      }
+
+      .interval-control input[type="range"] {
+        flex: 1;
+        max-width: 200px;
+      }
+
+      .card-toggles {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .card-toggles label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        margin-bottom: 0;
+      }
+
+      .card-toggles input[type="checkbox"] {
+        width: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <section class="panel">
+        <h3>Frame Editor</h3>
+
+        <div class="top">
+          <select id="stateSelect" class="grow"></select>
+          <span class="status" id="stateInfo">0/0</span>
+        </div>
+
+        <div class="preview-wrap">
+          <canvas id="preview" class="preview" width="480" height="480"></canvas>
+        </div>
+
+        <div class="top" style="margin-top: 8px;">
+          <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 0; cursor: pointer;">
+            <input id="idleOverlay" type="checkbox" style="width: auto;" />
+            Overlay idle reference
+          </label>
+        </div>
+
+        <div class="top" style="margin-top: 4px;">
+          <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 0; cursor: pointer;">
+            <input id="prevFrameOverlay" type="checkbox" style="width: auto;" />
+            Overlay previous frame
+          </label>
+        </div>
+
+        <div class="top" style="margin-top: 10px;">
+          <button id="prevVariant">◀</button>
+          <div id="entryName" class="grow" style="text-align: center; font-weight: 700;">item-0</div>
+          <button id="nextVariant">▶</button>
+        </div>
+
+        <div class="toolbar" id="seedLoadControls" style="margin-top: 8px; display: none; gap: 8px; align-items: center;">
+          <label for="seedFileInput" style="margin-right: 8px; white-space: nowrap;">Load local JSON:</label>
+          <input id="seedFileInput" type="file" accept="application/json,.json" />
+        </div>
+
+        <div class="controls">
+          <div>
+            <label for="x1Input">x-start</label>
+            <input id="x1Input" type="number" min="-100" max="1254" step="1" />
+          </div>
+          <div>
+            <label for="wInput">width</label>
+            <input id="wInput" type="number" min="1" max="1254" step="1" />
+          </div>
+          <div>
+            <label for="y1Input">y-start</label>
+            <input id="y1Input" type="number" min="-100" max="1254" step="1" />
+          </div>
+          <div>
+            <label for="hInput">height</label>
+            <input id="hInput" type="number" min="1" max="1254" step="1" />
+          </div>
+          <div>
+            <label for="valueInput">value %</label>
+            <input id="valueInput" type="number" min="0" max="100" step="1" />
+          </div>
+        </div>
+
+        <div class="controls" style="margin-top: 8px;">
+          <div>
+            <label for="offsetXInput">offset-x: <span id="offsetXValue">0</span></label>
+            <input id="offsetXInput" type="range" min="-50" max="50" step="1" value="0" />
+          </div>
+          <div>
+            <label for="offsetYInput">offset-y: <span id="offsetYValue">0</span></label>
+            <input id="offsetYInput" type="range" min="-50" max="50" step="1" value="0" />
+          </div>
+        </div>
+
+        <div class="toolbar" style="margin-top: 8px;">
+          <button id="saveBtn">Save</button>
+          <button id="copyJsonBtn">Copy JSON</button>
+          <button id="downloadBtn">Download JSON</button>
+        </div>
+
+        <p class="small">Use the arrows to move through <code>happy-0</code>, <code>happy-1</code>, etc. inside the selected state.</p>
+
+        <h3 style="margin-top: 16px;">Generated JSON</h3>
+        <textarea id="jsonOutput" spellcheck="false"></textarea>
+      </section>
+
+      <section class="panel">
+        <div class="right-controls">
+          <div class="interval-control">
+            <label for="intervalSlider">Interval: <span id="intervalValue">100</span>ms</label>
+            <input id="intervalSlider" type="range" min="50" max="1500" step="50" value="100" />
+          </div>
+          <div class="card-toggles" id="cardToggles"></div>
+        </div>
+        <div class="cards" id="cardsContainer"></div>
+      </section>
+    </div>
+
+    <!-- Seed data is loaded from emotional-grids.json -->
+
+    <script>
+      const seedFallback = {
+        version: 1,
+        canvas: { width: 1254, height: 1254 },
+        items: [],
+      };
+      const FRAME_SIZE = 380;
+
+      function readSeedFromDom() {
+        const seedScript = document.getElementById('seed-data');
+        if (!seedScript || !seedScript.textContent.trim()) {
+          return null;
+        }
+
+        try {
+          return JSON.parse(seedScript.textContent);
+        } catch (_err) {
+          return null;
+        }
+      }
+
+      async function readSeedData() {
+        const base = new URL('.', window.location.href);
+        const candidates = [...new Set([
+          new URL('emotional-grids.json', base).href,
+          new URL('/assets/images/clara/emotional-grids.json', window.location.href).href,
+        ])];
+
+        for (const candidate of candidates) {
+          try {
+            const response = await fetch(candidate);
+            if (!response.ok) {
+              continue;
+            }
+            return await response.json();
+          } catch (_err) {
+            continue;
+          }
+        }
+
+        throw new Error('No available emotional-grids.json source was loadable from the expected paths.');
+      }
+
+      function clamp(value, min, max) {
+        const n = Number(value);
+        if (!Number.isFinite(n)) return min;
+        const rounded = Math.round(n);
+        return Math.max(min, Math.min(max, rounded));
+      }
+
+      function safePercent(value) {
+        return clamp(value, 0, 100);
+      }
+
+      function normalizeBand(rawBand) {
+        if (rawBand == null) return null;
+
+        if (Array.isArray(rawBand)) {
+          const [x, y, w, h] = rawBand;
+          return { value: Number(rawBand.value ?? 0), x, y, w, h };
+        }
+
+        if (typeof rawBand === 'object') {
+          // New format: x1, y1, x2, y2
+          if (rawBand.x1 != null && rawBand.x2 != null) {
+            return {
+              value: Number(rawBand.value ?? 0),
+              x1: rawBand.x1,
+              y1: rawBand.y1,
+              x2: rawBand.x2,
+              y2: rawBand.y2,
+              offset_x: rawBand.offset_x ?? 0,
+              offset_y: rawBand.offset_y ?? 0,
+            };
+          }
+          // New UI format: x1, w, y1, h
+          if (rawBand.x1 != null && rawBand.w != null) {
+            return {
+              value: Number(rawBand.value ?? 0),
+              x1: rawBand.x1,
+              y1: rawBand.y1,
+              x2: rawBand.x1 + rawBand.w,
+              y2: rawBand.y1 + rawBand.h,
+              offset_x: rawBand.offset_x ?? 0,
+              offset_y: rawBand.offset_y ?? 0,
+            };
+          }
+          // Old format: x, y, w, h
+          if (typeof rawBand.value === 'number') {
+            return {
+              value: rawBand.value,
+              x: rawBand.x,
+              y: rawBand.y,
+              w: rawBand.w,
+              h: rawBand.h,
+            };
+          }
+          const firstKey = Object.keys(rawBand).find((k) => !Number.isNaN(Number(k)));
+          if (firstKey && Array.isArray(rawBand[firstKey])) {
+            const [x, y, w, h] = rawBand[firstKey];
+            return {
+              value: Number(firstKey),
+              x,
+              y,
+              w,
+              h,
+            };
+          }
+        }
+
+        return null;
+      }
+
+      function normalizeBands(rawBands, canvasW, canvasH) {
+        if (!Array.isArray(rawBands)) {
+          if (rawBands && typeof rawBands === 'object') {
+            const mapped = [];
+            for (const key of Object.keys(rawBands)) {
+              if (Number.isNaN(Number(key))) continue;
+              mapped.push({
+                value: Number(key),
+                x: rawBands[key]?.[0],
+                y: rawBands[key]?.[1],
+                w: rawBands[key]?.[2],
+                h: rawBands[key]?.[3],
+              });
+            }
+            rawBands = mapped;
+          } else {
+            rawBands = [];
+          }
+        }
+
+        const cleaned = rawBands
+          .map((rawBand) => normalizeBand(rawBand))
+          .filter(Boolean)
+          .map((band) => {
+            // Migrate old {x, y, w, h} to {x1, y1, w, h, offset_x, offset_y}
+            let x1, y1, w, h, offset_x, offset_y;
+            if (band.x1 != null && band.x2 != null) {
+              x1 = band.x1; y1 = band.y1;
+              w = band.x2 - band.x1; h = band.y2 - band.y1;
+              offset_x = band.offset_x ?? 0; offset_y = band.offset_y ?? 0;
+            } else if (band.x1 != null && band.w != null) {
+              x1 = band.x1; y1 = band.y1;
+              w = band.w; h = band.h;
+              offset_x = band.offset_x ?? 0; offset_y = band.offset_y ?? 0;
+            } else {
+              w = Number(band.w) || FRAME_SIZE;
+              h = Number(band.h) || FRAME_SIZE;
+              x1 = Number(band.x) || 0;
+              y1 = Number(band.y) || 0;
+              offset_x = 0; offset_y = 0;
+            }
+            return {
+              value: safePercent(band.value),
+              x1: clamp(x1, -100, canvasW),
+              y1: clamp(y1, -100, canvasH),
+              x2: clamp(x1 + w, -100, canvasW),
+              y2: clamp(y1 + h, -100, canvasH),
+              offset_x: clamp(offset_x, -50, 50),
+              offset_y: clamp(offset_y, -50, 50),
+            };
+          })
+          .sort((a, b) => a.value - b.value);
+
+        const deduped = [];
+        const seen = new Set();
+        cleaned.forEach((band) => {
+          if (!seen.has(band.value)) {
+            seen.add(band.value);
+            deduped.push(band);
+          }
+        });
+
+        if (deduped.length === 0) {
+          return [{ value: 0, x1: 0, y1: 0, w: FRAME_SIZE, h: FRAME_SIZE, offset_x: 0, offset_y: 0 }];
+        }
+
+        return deduped;
+      }
+
+      let seedData = seedFallback;
+      const stateSelect = document.getElementById('stateSelect');
+      const stateInfo = document.getElementById('stateInfo');
+      const entryName = document.getElementById('entryName');
+     const preview = document.getElementById('preview');
+      const idleOverlay = document.getElementById('idleOverlay');
+      const prevFrameOverlay = document.getElementById('prevFrameOverlay');
+      const valueInput = document.getElementById('valueInput');
+     const x1Input = document.getElementById('x1Input');
+      const y1Input = document.getElementById('y1Input');
+      const wInput = document.getElementById('wInput');
+      const hInput = document.getElementById('hInput');
+      const offsetXInput = document.getElementById('offsetXInput');
+      const offsetYInput = document.getElementById('offsetYInput');
+      const offsetXValue = document.getElementById('offsetXValue');
+      const offsetYValue = document.getElementById('offsetYValue');
+      const prevVariant = document.getElementById('prevVariant');
+      const nextVariant = document.getElementById('nextVariant');
+     const saveBtn = document.getElementById('saveBtn');
+      const copyJsonBtn = document.getElementById('copyJsonBtn');
+      const downloadBtn = document.getElementById('downloadBtn');
+      const jsonOutput = document.getElementById('jsonOutput');
+      const seedFileInput = document.getElementById('seedFileInput');
+      const seedLoadControls = document.getElementById('seedLoadControls');
+      const cardsContainer = document.getElementById('cardsContainer');
+      const cardToggles = document.getElementById('cardToggles');
+      const intervalSlider = document.getElementById('intervalSlider');
+      const intervalValue = document.getElementById('intervalValue');
+
+      const imageCache = new Map();
+      const cardAnimations = new Map();
+      let animationInterval = 100;
+      let idleImage = null;
+      let idleState = null;
+
+      function getCachedImage(file) {
+        if (imageCache.has(file)) return imageCache.get(file);
+        const img = new Image();
+        const src = imageSrc(file);
+        img.src = src;
+        imageCache.set(file, img);
+        return img;
+      }
+
+      function pingPongIndex(current, max) {
+        if (max <= 0) return 0;
+        const cycleLen = 2 * max;
+        const pos = current % cycleLen;
+        return pos <= max ? pos : cycleLen - pos;
+      }
+
+   function restartAnimations() {
+        cardAnimations.forEach((id, file) => {
+          clearTimeout(id);
+          const state = getStateByFile(file);
+          if (!state || state.values.length <= 1) return;
+          const card = cardsContainer.querySelector(`.card[data-file="${file}"]`);
+          if (!card || card.style.display === 'none') return;
+          const canvas = card.querySelector('.card-canvas');
+          if (!canvas) return;
+          const ctx = canvas.getContext('2d');
+          const img = getCachedImage(file);
+          const maxIdx = state.values.length - 1;
+
+          function drawFrame() {
+            if (!img.complete || !img.naturalWidth) {
+              ctx.clearRect(0, 0, 380, 380);
+              return;
+            }
+            const step = Number(canvas.dataset.step || 0);
+            const idx = pingPongIndex(step, maxIdx);
+            const band = state.values[idx];
+            if (!band) return;
+            const sx = clamp(band.x1, -img.naturalWidth, img.naturalWidth);
+            const sy = clamp(band.y1, -img.naturalHeight, img.naturalHeight);
+            const sw = Math.max(1, band.w || (band.x2 - band.x1));
+            const sh = Math.max(1, band.h || (band.y2 - band.y1));
+            const scale = Math.min(380 / sw, 380 / sh);
+            const drawW = Math.max(1, Math.round(sw * scale));
+            const drawH = Math.max(1, Math.round(sh * scale));
+            const ox = band.offset_x || 0;
+            const oy = band.offset_y || 0;
+            const dx = Math.floor((380 - drawW) / 2) + ox;
+            const dy = Math.floor((380 - drawH) / 2) + oy;
+            ctx.clearRect(0, 0, 380, 380);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, 380, 380);
+            ctx.drawImage(img, sx, sy, sw, sh, dx, dy, drawW, drawH);
+          }
+
+          function tick() {
+            drawFrame();
+            canvas.dataset.step = String(Number(canvas.dataset.step || 0) + 1);
+            const tid = setTimeout(tick, animationInterval);
+            cardAnimations.set(file, tid);
+          }
+
+          drawFrame();
+          const tid = setTimeout(tick, animationInterval);
+          cardAnimations.set(file, tid);
+        });
+      }
+
+      function buildCards() {
+        cardsContainer.innerHTML = '';
+        cardToggles.innerHTML = '';
+        cardAnimations.forEach((id) => clearTimeout(id));
+        cardAnimations.clear();
+        imageCache.clear();
+
+        const sorted = stateItems.slice().sort((a, b) => a.file.localeCompare(b.file));
+
+        sorted.forEach((state) => {
+          const label = state.file.replace(/\.png$/i, '');
+          const file = state.file;
+
+          const toggle = document.createElement('label');
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = false;
+          cb.addEventListener('change', () => {
+            const card = cardsContainer.querySelector(`.card[data-file="${file}"]`);
+            if (!card) return;
+            card.style.display = cb.checked ? '' : 'none';
+            if (cb.checked && state.values.length > 1) {
+              const canvas = card.querySelector('.card-canvas');
+              if (canvas) {
+                const ctx = canvas.getContext('2d');
+                const img = getCachedImage(file);
+                const maxIdx = state.values.length - 1;
+                function drawFrame() {
+                  if (!img.complete || !img.naturalWidth) { ctx.clearRect(0, 0, 380, 380); return; }
+                  const step = Number(canvas.dataset.step || 0);
+                  const idx = pingPongIndex(step, maxIdx);
+                  const band = state.values[idx];
+                  if (!band) return;
+                  const sx = clamp(band.x1, -img.naturalWidth, img.naturalWidth);
+                  const sy = clamp(band.y1, -img.naturalHeight, img.naturalHeight);
+                  const sw = Math.max(1, band.w || (band.x2 - band.x1));
+                  const sh = Math.max(1, band.h || (band.y2 - band.y1));
+                  const scale = Math.min(380 / sw, 380 / sh);
+                  const drawW = Math.max(1, Math.round(sw * scale));
+                  const drawH = Math.max(1, Math.round(sh * scale));
+                  const ox = band.offset_x || 0;
+                  const oy = band.offset_y || 0;
+                  const dx = Math.floor((380 - drawW) / 2) + ox;
+                  const dy = Math.floor((380 - drawH) / 2) + oy;
+                  ctx.clearRect(0, 0, 380, 380);
+                  ctx.fillStyle = '#ffffff';
+                  ctx.fillRect(0, 0, 380, 380);
+                  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, drawW, drawH);
+                }
+                function tick() {
+                  drawFrame();
+                  canvas.dataset.step = String(Number(canvas.dataset.step || 0) + 1);
+                  cardAnimations.set(file, setTimeout(tick, animationInterval));
+                }
+                drawFrame();
+                cardAnimations.set(file, setTimeout(tick, animationInterval));
+              }
+            } else {
+              clearTimeout(cardAnimations.get(file));
+              cardAnimations.delete(file);
+            }
+          });
+          toggle.appendChild(cb);
+          toggle.appendChild(document.createTextNode(label));
+          cardToggles.appendChild(toggle);
+
+          const card = document.createElement('div');
+          card.className = 'card';
+          card.dataset.file = file;
+          card.style.display = 'none';
+
+          const header = document.createElement('div');
+          header.className = 'card-header';
+          header.textContent = label;
+          card.appendChild(header);
+
+          const canvas = document.createElement('canvas');
+          canvas.className = 'card-canvas';
+          canvas.width = 380;
+          canvas.height = 380;
+          canvas.dataset.step = '0';
+          card.appendChild(canvas);
+
+          cardsContainer.appendChild(card);
+
+          const img = getCachedImage(file);
+          const ctx = canvas.getContext('2d');
+          const maxIdx = state.values.length - 1;
+
+          function drawFrame() {
+            if (!img.complete || !img.naturalWidth) {
+              ctx.clearRect(0, 0, 380, 380);
+              return;
+            }
+            const step = Number(canvas.dataset.step || 0);
+            const idx = pingPongIndex(step, maxIdx);
+            const band = state.values[idx];
+            if (!band) return;
+            const sx = clamp(band.x1, -img.naturalWidth, img.naturalWidth);
+            const sy = clamp(band.y1, -img.naturalHeight, img.naturalHeight);
+            const sw = Math.max(1, band.w || (band.x2 - band.x1));
+            const sh = Math.max(1, band.h || (band.y2 - band.y1));
+            const scale = Math.min(380 / sw, 380 / sh);
+            const drawW = Math.max(1, Math.round(sw * scale));
+            const drawH = Math.max(1, Math.round(sh * scale));
+            const ox = band.offset_x || 0;
+            const oy = band.offset_y || 0;
+            const dx = Math.floor((380 - drawW) / 2) + ox;
+            const dy = Math.floor((380 - drawH) / 2) + oy;
+            ctx.clearRect(0, 0, 380, 380);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, 380, 380);
+            ctx.drawImage(img, sx, sy, sw, sh, dx, dy, drawW, drawH);
+          }
+
+          img.onload = () => drawFrame();
+          drawFrame();
+        });
+      }
+
+      let canvasW = Number(seedData.canvas?.width) || 1254;
+      let canvasH = Number(seedData.canvas?.height) || 1254;
+      let imageBase = 'emotional-grids/';
+      let previewRequest = 0;
+      let currentStateFile = null;
+      let currentVariant = 0;
+      const stateItems = [];
+
+      function setSeedControlsVisible(visible) {
+        seedLoadControls.style.display = visible ? 'flex' : 'none';
+      }
+
+      function applySeedData(rawSeed) {
+        seedData = rawSeed && typeof rawSeed === 'object' ? rawSeed : seedFallback;
+        canvasW = Number(seedData.canvas?.width) || 1254;
+        canvasH = Number(seedData.canvas?.height) || 1254;
+
+        stateItems.length = 0;
+        syncInputLimits();
+        parseSource(seedData);
+      }
+
+      function parseSource(raw) {
+        const payload = raw || {};
+        const items = Array.isArray(payload.items)
+          ? payload.items
+          : [];
+
+        items.forEach((item) => {
+          if (!item || typeof item !== 'object') return;
+          const file = String(item.file || '').trim();
+          if (!file) return;
+
+          stateItems.push({
+            file,
+            values: normalizeBands(item.values, canvasW, canvasH),
+          });
+        });
+      }
+
+      function getStateByFile(file) {
+        return stateItems.find((item) => item.file === file) || null;
+      }
+
+      function getCurrentState() {
+        return getStateByFile(currentStateFile);
+      }
+
+      function getCurrentBand() {
+        const state = getCurrentState();
+        if (!state) return null;
+        const safeIndex = Math.max(0, Math.min(currentVariant, state.values.length - 1));
+        if (safeIndex !== currentVariant) {
+          currentVariant = safeIndex;
+        }
+        return state.values[currentVariant] || state.values[0];
+      }
+
+      function imageSrc(file) {
+        if (!file) return '';
+        if (file.includes('/')) return file;
+        return `${imageBase}${file}`;
+      }
+
+      function ensureIdleImage() {
+        if (idleImage) return;
+        idleState = stateItems.find((item) => item.file.replace(/\.png$/i, '').toLowerCase() === 'idle');
+        if (!idleState || !idleState.values.length) return;
+        idleImage = getCachedImage(idleState.file);
+      }
+
+      function drawIdleOverlay() {
+        if (!idleOverlay.checked || !idleImage || !idleState) return;
+        const ctx = preview.getContext('2d');
+        if (!ctx) return;
+        const band = idleState.values[0];
+        if (!band) return;
+        const sourceW = idleImage.naturalWidth || idleImage.width;
+        const sourceH = idleImage.naturalHeight || idleImage.height;
+        if (!sourceW || !sourceH) return;
+
+        const sx = clamp(band.x1, -sourceW, sourceW);
+        const sy = clamp(band.y1, -sourceH, sourceH);
+        const sw = Math.max(1, band.w || (band.x2 - band.x1));
+        const sh = Math.max(1, band.h || (band.y2 - band.y1));
+
+        const scale = Math.min(preview.width / sw, preview.height / sh);
+        const drawW = Math.max(1, Math.round(sw * scale));
+        const drawH = Math.max(1, Math.round(sh * scale));
+        const dx = Math.floor((preview.width - drawW) / 2);
+        const dy = Math.floor((preview.height - drawH) / 2);
+
+        ctx.globalAlpha = 0.4;
+        ctx.drawImage(idleImage, sx, sy, sw, sh, dx, dy, drawW, drawH);
+        ctx.globalAlpha = 1.0;
+      }
+
+      function drawPrevFrameOverlay() {
+        if (!prevFrameOverlay.checked) return;
+        const state = getCurrentState();
+        if (!state || !state.values.length) return;
+        const prevIdx = (currentVariant - 1 + state.values.length) % state.values.length;
+        const band = state.values[prevIdx];
+        if (!band) return;
+
+        const img = getCachedImage(state.file);
+        const sourceW = img.naturalWidth || img.width;
+        const sourceH = img.naturalHeight || img.height;
+        if (!sourceW || !sourceH) return;
+
+        const ctx = preview.getContext('2d');
+        if (!ctx) return;
+
+        const sx = clamp(band.x1, -sourceW, sourceW);
+        const sy = clamp(band.y1, -sourceH, sourceH);
+        const sw = Math.max(1, band.w || (band.x2 - band.x1));
+        const sh = Math.max(1, band.h || (band.y2 - band.y1));
+
+        const scale = Math.min(preview.width / sw, preview.height / sh);
+        const drawW = Math.max(1, Math.round(sw * scale));
+        const drawH = Math.max(1, Math.round(sh * scale));
+        const dx = Math.floor((preview.width - drawW) / 2);
+        const dy = Math.floor((preview.height - drawH) / 2);
+
+        ctx.globalAlpha = 0.4;
+        ctx.drawImage(img, sx, sy, sw, sh, dx, dy, drawW, drawH);
+        ctx.globalAlpha = 1.0;
+      }
+
+      function clearPreview() {
+        const ctx = preview.getContext('2d');
+        if (!ctx) return;
+        ctx.clearRect(0, 0, preview.width, preview.height);
+      }
+
+      function drawBandToPreview(image, band) {
+        const ctx = preview.getContext('2d');
+        if (!ctx || !image || !band) return;
+        const sourceW = image.naturalWidth || image.width;
+        const sourceH = image.naturalHeight || image.height;
+        if (!sourceW || !sourceH) {
+          clearPreview();
+          return;
+        }
+
+        const sx = clamp(band.x1, -sourceW, sourceW);
+        const sy = clamp(band.y1, -sourceH, sourceH);
+        const sw = Math.max(1, band.w || (band.x2 - band.x1));
+        const sh = Math.max(1, band.h || (band.y2 - band.y1));
+
+        ctx.clearRect(0, 0, preview.width, preview.height);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, preview.width, preview.height);
+
+        const scale = Math.min(preview.width / sw, preview.height / sh);
+        const drawW = Math.max(1, Math.round(sw * scale));
+        const drawH = Math.max(1, Math.round(sh * scale));
+        const ox = band.offset_x || 0;
+        const oy = band.offset_y || 0;
+        const dx = Math.floor((preview.width - drawW) / 2) + ox;
+        const dy = Math.floor((preview.height - drawH) / 2) + oy;
+
+        ctx.drawImage(image, sx, sy, sw, sh, dx, dy, drawW, drawH);
+      }
+
+      function renderCurrentPreview(state, band) {
+        if (!state || !band) {
+          clearPreview();
+          return;
+        }
+
+        const requestId = ++previewRequest;
+        const img = getCachedImage(state.file);
+
+        const onReady = () => {
+          if (requestId !== previewRequest) return;
+          drawBandToPreview(img, band);
+          drawIdleOverlay();
+          drawPrevFrameOverlay();
+        };
+
+        if (img.complete && img.naturalWidth) {
+          onReady();
+        } else {
+          img.onload = onReady;
+          img.onerror = () => {
+            if (requestId !== previewRequest) return;
+            clearPreview();
+          };
+        }
+      }
+
+      function writeOutput() {
+        const output = {
+          version: 2,
+          canvas: { width: canvasW, height: canvasH },
+          items: stateItems
+            .slice()
+            .sort((a, b) => a.file.localeCompare(b.file))
+            .map((item) => ({
+              file: item.file,
+              values: item.values
+                .slice()
+                .sort((a, b) => a.value - b.value)
+                .map((band) => ({
+                  value: safePercent(band.value),
+                  x1: clamp(band.x1, -100, canvasW),
+                  y1: clamp(band.y1, -100, canvasH),
+                  w: Math.max(1, band.x2 - band.x1),
+                  h: Math.max(1, band.y2 - band.y1),
+                  offset_x: clamp(band.offset_x || 0, -50, 50),
+                  offset_y: clamp(band.offset_y || 0, -50, 50),
+                })),
+            })),
+        };
+        jsonOutput.value = JSON.stringify(output, null, 2);
+      }
+
+      function renderStateSelect() {
+        stateSelect.innerHTML = '';
+        stateItems
+          .sort((a, b) => a.file.localeCompare(b.file))
+          .forEach((state) => {
+            const option = document.createElement('option');
+            option.value = state.file;
+            option.textContent = state.file.replace(/\.png$/i, '');
+            stateSelect.append(option);
+          });
+      }
+
+      function renderCurrent() {
+        const state = getCurrentState();
+        if (!state) return;
+
+        const band = getCurrentBand();
+        if (!band) return;
+
+        renderCurrentPreview(state, band);
+
+        const baseName = state.file.replace(/\.png$/i, '');
+        entryName.textContent = `${baseName}-${currentVariant}`;
+        stateInfo.textContent = `${state.file} (${currentVariant + 1}/${state.values.length})`;
+
+        valueInput.value = band.value;
+        x1Input.value = band.x1;
+        y1Input.value = band.y1;
+        wInput.value = Math.max(1, band.x2 - band.x1);
+        hInput.value = Math.max(1, band.y2 - band.y1);
+        offsetXInput.value = band.offset_x || 0;
+        offsetYInput.value = band.offset_y || 0;
+        offsetXValue.textContent = band.offset_x || 0;
+        offsetYValue.textContent = band.offset_y || 0;
+
+        prevVariant.disabled = currentVariant <= 0;
+        nextVariant.disabled = currentVariant >= state.values.length - 1;
+
+        writeOutput();
+      }
+
+      function syncInputLimits() {
+        x1Input.min = '-100';
+        y1Input.min = '-100';
+        wInput.min = '1';
+        hInput.min = '1';
+        x1Input.max = String(canvasW);
+        y1Input.max = String(canvasH);
+        wInput.max = String(canvasW);
+        hInput.max = String(canvasH);
+      }
+
+      function syncInputsFromUi() {
+        const state = getCurrentState();
+        const band = getCurrentBand();
+        if (!state || !band) return;
+
+        band.value = safePercent(valueInput.value);
+        valueInput.value = band.value;
+
+        band.x1 = clamp(x1Input.value, -100, canvasW);
+        band.y1 = clamp(y1Input.value, -100, canvasH);
+        band.w = Math.max(1, Number(wInput.value) || 1);
+        band.h = Math.max(1, Number(hInput.value) || 1);
+        band.offset_x = clamp(offsetXInput.value, -50, 50);
+        band.offset_y = clamp(offsetYInput.value, -50, 50);
+
+        x1Input.value = band.x1;
+        y1Input.value = band.y1;
+        wInput.value = band.w;
+        hInput.value = band.h;
+        offsetXInput.value = band.offset_x;
+        offsetYInput.value = band.offset_y;
+        offsetXValue.textContent = band.offset_x;
+        offsetYValue.textContent = band.offset_y;
+
+        renderCurrentPreview(state, band);
+
+        writeOutput();
+      }
+
+      function setEditorEnabled(enabled) {
+        stateSelect.disabled = !enabled;
+        prevVariant.disabled = !enabled || currentVariant <= 0;
+        nextVariant.disabled = !enabled || !currentStateFile || !(getCurrentState()?.values?.length > 1);
+        valueInput.disabled = !enabled;
+        x1Input.disabled = !enabled;
+        y1Input.disabled = !enabled;
+        wInput.disabled = !enabled;
+        hInput.disabled = !enabled;
+        offsetXInput.disabled = !enabled;
+        offsetYInput.disabled = !enabled;
+        saveBtn.disabled = !enabled;
+        copyJsonBtn.disabled = !enabled;
+        downloadBtn.disabled = !enabled;
+      }
+
+      function stepVariant(delta) {
+        const state = getCurrentState();
+        if (!state) return;
+        const next = currentVariant + delta;
+        if (next < 0 || next >= state.values.length) return;
+        currentVariant = next;
+        renderCurrent();
+      }
+
+      function bindEvents() {
+        seedFileInput.addEventListener('change', async (event) => {
+          const file = event.target.files && event.target.files[0];
+          if (!file) return;
+
+          try {
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+            applySeedData(parsed);
+
+            if (!stateItems.length) {
+              stateInfo.textContent = 'Loaded JSON has no valid states';
+              setEditorEnabled(false);
+              renderCurrent();
+              writeOutput();
+              return;
+            }
+
+            renderStateSelect();
+            setEditorEnabled(true);
+            setSeedControlsVisible(false);
+            currentStateFile = stateSelect.options[0].value;
+            stateSelect.value = currentStateFile;
+            currentVariant = 0;
+            ensureIdleImage();
+            renderCurrent();
+            buildCards();
+            stateInfo.textContent = 'Loaded emotional-grids.json';
+          } catch (error) {
+            stateInfo.textContent = `Invalid JSON: ${error.message}`;
+            setEditorEnabled(false);
+          }
+        });
+
+        stateSelect.addEventListener('change', () => {
+          currentStateFile = stateSelect.value;
+          currentVariant = 0;
+          renderCurrent();
+        });
+
+        prevVariant.addEventListener('click', () => stepVariant(-1));
+        nextVariant.addEventListener('click', () => stepVariant(1));
+
+        valueInput.addEventListener('input', () => {
+          const state = getCurrentState();
+          const band = getCurrentBand();
+          if (!state || !band) return;
+          band.value = safePercent(valueInput.value);
+          valueInput.value = band.value;
+          renderCurrentPreview(state, band);
+        });
+        valueInput.addEventListener('change', syncInputsFromUi);
+
+        [x1Input, y1Input, wInput, hInput].forEach((el) => {
+          el.addEventListener('input', () => {
+            const state = getCurrentState();
+            const band = getCurrentBand();
+            if (!state || !band) return;
+            band.x1 = clamp(x1Input.value, -100, canvasW);
+            band.y1 = clamp(y1Input.value, -100, canvasH);
+            band.w = Math.max(1, Number(wInput.value) || 1);
+            band.h = Math.max(1, Number(hInput.value) || 1);
+            x1Input.value = band.x1;
+            y1Input.value = band.y1;
+            wInput.value = band.w;
+            hInput.value = band.h;
+            renderCurrentPreview(state, band);
+          });
+          el.addEventListener('change', syncInputsFromUi);
+        });
+
+        offsetXInput.addEventListener('input', () => {
+          const state = getCurrentState();
+          const band = getCurrentBand();
+          if (!state || !band) return;
+          band.offset_x = clamp(offsetXInput.value, -50, 50);
+          offsetXValue.textContent = band.offset_x;
+          renderCurrentPreview(state, band);
+        });
+        offsetXInput.addEventListener('change', syncInputsFromUi);
+
+        offsetYInput.addEventListener('input', () => {
+          const state = getCurrentState();
+          const band = getCurrentBand();
+          if (!state || !band) return;
+          band.offset_y = clamp(offsetYInput.value, -50, 50);
+          offsetYValue.textContent = band.offset_y;
+          renderCurrentPreview(state, band);
+        });
+        offsetYInput.addEventListener('change', syncInputsFromUi);
+
+        saveBtn.addEventListener('click', async () => {
+          try {
+            const resp = await fetch('emotional-grids.json', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: jsonOutput.value,
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            stateInfo.textContent = 'Saved';
+          } catch (error) {
+            stateInfo.textContent = `Save failed: ${error.message}`;
+          }
+        });
+
+        copyJsonBtn.addEventListener('click', async () => {
+          try {
+            if (!navigator.clipboard?.writeText) {
+              throw new Error('Clipboard API unavailable');
+            }
+            await navigator.clipboard.writeText(jsonOutput.value);
+            stateInfo.textContent = 'Copied JSON';
+          } catch (_error) {
+            jsonOutput.focus();
+            jsonOutput.select();
+            const copied = document.execCommand && document.execCommand('copy');
+            stateInfo.textContent = copied ? 'Copied JSON' : 'Copy failed';
+          }
+        });
+
+        downloadBtn.addEventListener('click', () => {
+          const blob = new Blob([jsonOutput.value], { type: 'application/json' });
+          const href = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = href;
+          a.download = 'emotional-grids.json';
+          a.click();
+          URL.revokeObjectURL(href);
+        });
+
+       intervalSlider.addEventListener('input', () => {
+          animationInterval = Number(intervalSlider.value);
+          intervalValue.textContent = animationInterval;
+          restartAnimations();
+        });
+
+        idleOverlay.addEventListener('change', () => {
+          const state = getCurrentState();
+          const band = getCurrentBand();
+          if (state && band) renderCurrentPreview(state, band);
+        });
+
+        prevFrameOverlay.addEventListener('change', () => {
+          const state = getCurrentState();
+          const band = getCurrentBand();
+          if (state && band) renderCurrentPreview(state, band);
+        });
+
+      }
+
+      async function init() {
+        stateItems.length = 0;
+        let loadedSeed = null;
+        let loadError = null;
+        let fallbackSeed = null;
+
+        try {
+          loadedSeed = await readSeedData();
+        } catch (error) {
+          loadError = error;
+          fallbackSeed = readSeedFromDom();
+        }
+
+        if (fallbackSeed && typeof fallbackSeed === 'object') {
+          seedData = fallbackSeed;
+          loadError = null;
+        } else {
+          seedData = loadedSeed && typeof loadedSeed === 'object' ? loadedSeed : seedFallback;
+        }
+        applySeedData(seedData);
+
+        if (!stateItems.length) {
+          if (loadError) {
+            const protocol = window.location.protocol;
+            stateInfo.textContent = `Could not load emotional-grids.json (${protocol}). Open this page over http(s) or load local emotional-grids.json using the file control above.`;
+            setSeedControlsVisible(true);
+          } else {
+            stateInfo.textContent = 'No states found in emotional-grids.json';
+            setSeedControlsVisible(false);
+          }
+          setEditorEnabled(false);
+          renderCurrent();
+          writeOutput();
+          return;
+        }
+
+       setSeedControlsVisible(false);
+        renderStateSelect();
+        setEditorEnabled(true);
+        currentStateFile = stateSelect.options[0].value;
+        stateSelect.value = currentStateFile;
+        currentVariant = 0;
+        ensureIdleImage();
+        renderCurrent();
+        buildCards();
+      }
+
+      bindEvents();
+      init();
+    </script>
+  </body>
+</html>
