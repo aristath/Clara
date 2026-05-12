@@ -543,26 +543,29 @@ describe('createAppDb', () => {
 
 	it('stores active working memories by event time', () => {
 		const handle = createAppDb(':memory:')
+		const base = Date.parse('2030-01-14T12:00:00.000Z')
+		const earlier = base + 900
+		const later = base + 2000
 
 		handle.upsertWorkingMemory({
 			memoryId: 'mem-1',
 			userId: 'user-1',
-			eventAt: 2000,
+			eventAt: later,
 		}, 1000)
 		handle.upsertWorkingMemory({
 			memoryId: 'mem-2',
 			userId: 'user-1',
-			eventAt: 900,
+			eventAt: earlier,
 		}, 1000)
 		handle.upsertWorkingMemory({
 			memoryId: 'mem-other-user',
 			userId: 'user-2',
-			eventAt: 3000,
+			eventAt: base + 3000,
 		}, 1000)
 
 		expect(handle.listActiveWorkingMemories('user-1')).toMatchObject([
-			{ memoryId: 'mem-2', status: 'active', eventAt: 900 },
-			{ memoryId: 'mem-1', status: 'active', eventAt: 2000 },
+			{ memoryId: 'mem-2', status: 'active', eventAt: earlier },
+			{ memoryId: 'mem-1', status: 'active', eventAt: later },
 		])
 		expect(handle.updateWorkingMemory('mem-2', { status: 'resolved' }, 1600)).toMatchObject({
 			memoryId: 'mem-2',
@@ -570,8 +573,26 @@ describe('createAppDb', () => {
 			updatedAt: 1600,
 		})
 		expect(handle.listActiveWorkingMemories('user-1')).toMatchObject([
-			{ memoryId: 'mem-1', status: 'active', eventAt: 2000 },
+			{ memoryId: 'mem-1', status: 'active', eventAt: later },
 		])
+	})
+
+	it('normalizes working memory event times from epoch seconds', () => {
+		const handle = createAppDb(':memory:')
+
+		expect(handle.upsertWorkingMemory({
+			memoryId: 'mem-seconds',
+			userId: 'user-1',
+			eventAt: 1894719600,
+		}, 1000)).toMatchObject({
+			memoryId: 'mem-seconds',
+			eventAt: 1894719600000,
+		})
+
+		expect(handle.updateWorkingMemory('mem-seconds', { eventAt: 1894806000 }, 2000)).toMatchObject({
+			memoryId: 'mem-seconds',
+			eventAt: 1894806000000,
+		})
 	})
 
 	it('recovers unfinished task runs and their unfinished steps left behind by a restart', () => {

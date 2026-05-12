@@ -71,6 +71,24 @@ describe('working memory service', () => {
 		})
 	})
 
+	it('normalizes eventAt from epoch seconds before storing working memory', async () => {
+		const app = createAppDb(':memory:')
+		const { store } = fakeMemoryStore()
+
+		const result = await createWorkingMemory({
+			content: 'John has a project planning meeting on 2030-01-15 at 15:00 UTC.',
+			userId: 'user-1',
+			eventAt: 1894719600,
+		}, { app, memoryStore: store, now: 1000 })
+
+		expect(result.memory.eventAt).toBe(1894719600000)
+		expect(store.store).toHaveBeenCalledWith(expect.objectContaining({
+			metadata: expect.objectContaining({
+				event_at: '2030-01-15T15:00:00.000Z',
+			}),
+		}))
+	})
+
 	it('formats only active working memories inside the configured rolling window', async () => {
 		const app = createAppDb(':memory:')
 		const { store, records } = fakeMemoryStore()
