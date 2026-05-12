@@ -29,3 +29,5 @@ Thumbs.db
 .opencode/sessions.json
 .opencode/.restart-pending
 tmp.py
+
+hardware/__pycache__/
