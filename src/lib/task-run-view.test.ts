@@ -64,14 +64,14 @@ describe("applyTaskRunEvent", () => {
 		const result = applyTaskRunEvent(
 			initialTaskRunViewState("running"),
 			{ type: "magi:output", id: "review", label: "Review", output: "ok" },
-			"2026-05-07T10:00:00.000Z",
+			"2026-05-07 10:00:00",
 		)
 
 		expect(result.effect?.magiOutput).toEqual({
 			stepId: "review",
 			label: "Review",
 			output: "ok",
-			timestamp: "2026-05-07T10:00:00.000Z",
+			timestamp: "2026-05-07 10:00:00",
 		})
 	})
 })

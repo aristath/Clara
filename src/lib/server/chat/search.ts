@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import type { SessionStmts } from "../core/user-db"
 import { db, stmts } from "../core/user-db"
 import type { Settings } from "$lib/types/settings"
+import { formatLocalDateTime } from "$lib/local-datetime"
 import { embedTextBatch, embeddingConfigFromSettings, embedTexts as embedWithOpenAICompatibleApi, type EmbeddingConfig } from "../embeddings"
 import { loadSettings } from "../core/settings"
 import { currentUserId, runWithUserContext } from "../core/users"
@@ -234,7 +235,7 @@ async function indexQueuedMessages(limit: number): Promise<void> {
 export function formatPreviousChatResults(results: PreviousChatSearchResult[]): string {
 	if (!results.length) return "No relevant previous chat snippets found."
 	const parts = results.map((result, index) => {
-		const date = new Date(result.createdAt).toISOString()
+		const date = formatLocalDateTime(result.createdAt)
 		return [
 			`[${index + 1}] ${date} — session "${result.sessionName}" — similarity ${result.score.toFixed(3)}`,
 			result.snippet,

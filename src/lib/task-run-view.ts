@@ -1,4 +1,5 @@
 import type { ExecutionEvent } from "$lib/types/task-execution"
+import { formatLocalDateTime } from "$lib/local-datetime"
 
 export type TaskRunStatus = "idle" | "running" | "done" | "error" | "cancelled"
 
@@ -45,7 +46,7 @@ export function parseTaskRunStreamLine(rawLine: string): TaskLiveStreamEvent | n
 export function applyTaskRunEvent(
 	state: TaskRunViewState,
 	event: TaskLiveStreamEvent,
-	nowIso = new Date().toISOString(),
+	nowText = formatLocalDateTime(),
 ): { state: TaskRunViewState; effect?: TaskRunViewEffect } {
 	const next: TaskRunViewState = {
 		status: state.status,
@@ -89,7 +90,7 @@ export function applyTaskRunEvent(
 						stepId: event.id,
 						label: event.label,
 						output: event.output,
-						timestamp: nowIso,
+						timestamp: nowText,
 					},
 				},
 			}

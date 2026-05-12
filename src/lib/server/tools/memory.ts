@@ -1,4 +1,5 @@
 import { currentUserId } from "../core/users"
+import { LOCAL_DATETIME_FORMAT, parseLocalDateTimeOrLegacyIso } from "$lib/local-datetime"
 import { createWorkingMemory } from "../memory/working-memory"
 import { requiredStringArg, type BuiltinTool } from "./types"
 
@@ -14,7 +15,7 @@ export const memoryTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						content: { type: "string", description: "Self-contained time-relevant fact to remember." },
-						event_at: { type: "string", description: "ISO 8601 time the memory is about." },
+						event_at: { type: "string", description: `Local datetime the memory is about, formatted as ${LOCAL_DATETIME_FORMAT}.` },
 					},
 					required: ["content", "event_at"],
 				},
@@ -27,7 +28,7 @@ export const memoryTools: BuiltinTool[] = [
 			const result = await createWorkingMemory({
 				content: requiredStringArg(content, "content"),
 				userId: currentUserId(),
-				eventAt: parseIsoTimestamp(requiredStringArg(event_at, "event_at"), "event_at"),
+				eventAt: parseLocalDateTimeOrLegacyIso(requiredStringArg(event_at, "event_at"), "event_at"),
 			})
 			return {
 				ok: true,
@@ -39,9 +40,3 @@ export const memoryTools: BuiltinTool[] = [
 		},
 	},
 ]
-
-function parseIsoTimestamp(value: string, field: string): number {
-	const timestamp = Date.parse(value.trim())
-	if (!Number.isFinite(timestamp)) throw new Error(`${field} must be a valid ISO 8601 timestamp`)
-	return timestamp
-}

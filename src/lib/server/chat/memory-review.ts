@@ -1,5 +1,6 @@
 import type { SessionStmts } from "../core/user-db.ts"
 import { stmts } from "../core/user-db.ts"
+import { formatLocalDateTime } from "../../local-datetime.ts"
 import { displayText, parseStoredContent } from "../../types/chat.ts"
 
 const DEFAULT_LIMIT = 4
@@ -97,7 +98,7 @@ function formatTranscript(messages: ReviewMessageRow[], maxChars: number): strin
 	for (const message of messages) {
 		const text = normalizeText(displayText(parseStoredContent(message.content)))
 		if (!text) continue
-		const prefix = `[${message.id} ${new Date(message.created_at).toISOString()} ${message.role}] `
+		const prefix = `[${message.id} ${formatLocalDateTime(message.created_at)} ${message.role}] `
 		const remaining = maxChars - used - prefix.length
 		if (remaining <= 0) break
 		const clipped = truncate(text, remaining)

@@ -1,3 +1,5 @@
+import { formatLocalDateTime } from "$lib/local-datetime"
+
 export interface MemoryRecord {
 	id: string
 	content: string
@@ -92,7 +94,7 @@ function stableColorIndex(value: string): number {
 
 export function formatMemoryTime(value: number | null): string {
 	if (!value) return "unknown"
-	return new Date(value).toLocaleString()
+	return formatLocalDateTime(value)
 }
 
 export function shortMemoryId(id: string): string {

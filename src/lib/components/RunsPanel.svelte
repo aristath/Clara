@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import { errorMessage } from "$lib/errors"
+	import { formatLocalDateTime } from "$lib/local-datetime"
 
 	interface RunRecord {
 		id: string
@@ -137,7 +138,7 @@
 				<button class="run-row" class:selected={run.id === selectedId} onclick={() => loadEvents(run.id)}>
 					<span class="run-status {run.status}">{run.status}</span>
 					<span class="run-title">{run.title}</span>
-					<span class="run-meta">{run.kind}{run.refId ? ` · ${run.refId}` : ""} · {new Date(run.updatedAt).toLocaleTimeString()}</span>
+					<span class="run-meta">{run.kind}{run.refId ? ` · ${run.refId}` : ""} · {formatLocalDateTime(run.updatedAt)}</span>
 				</button>
 			{/each}
 			{#if runs.length === 0}

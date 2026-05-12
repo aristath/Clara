@@ -20,17 +20,18 @@ function tool() {
 }
 
 describe('memory tools', () => {
-	it('creates working memory from an ISO event timestamp', async () => {
+	it('creates working memory from a local event timestamp', async () => {
+		const eventAt = new Date(2026, 4, 11, 17, 0, 0).getTime()
 		const result = await tool().execute({
 			content: 'Ari has an ophthalmologist appointment on 2026-05-11 at 17:00.',
-			event_at: '2026-05-11T15:00:00.000Z',
+			event_at: '2026-05-11 17:00:00',
 		})
 
 		expect(currentUserId).toHaveBeenCalled()
 		expect(createWorkingMemory).toHaveBeenCalledWith({
 			content: 'Ari has an ophthalmologist appointment on 2026-05-11 at 17:00.',
 			userId: 'ari',
-			eventAt: Date.parse('2026-05-11T15:00:00.000Z'),
+			eventAt,
 		})
 		expect(result).toMatchObject({
 			ok: true,

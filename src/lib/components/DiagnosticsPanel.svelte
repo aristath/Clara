@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import { errorMessage } from "$lib/errors"
+	import { formatLocalDateTime } from "$lib/local-datetime"
 
 	interface DiagnosticsResponse {
 		now: number
@@ -265,14 +266,14 @@
 			<div>
 				<span class="label">Service</span>
 				<strong>{Math.floor(data.uptimeSeconds / 60)}m</strong>
-				<small>{new Date(data.now).toLocaleString()}</small>
+				<small>{formatLocalDateTime(data.now)}</small>
 			</div>
 		</div>
 		{#if scheduler}
 			<div class="scheduler-panel">
 				<div class="scheduler-head">
 					<span>scheduler tasks</span>
-					<small>{new Date(scheduler.now).toLocaleTimeString()}</small>
+					<small>{formatLocalDateTime(scheduler.now)}</small>
 				</div>
 				<div class="scheduler-table">
 					{#each (scheduler.tasks ?? []).slice(0, 10) as task}

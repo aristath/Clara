@@ -1,5 +1,6 @@
 import { getAppHandle, type AppHandle, type WorkingMemory } from "../core/app-db"
 import { normalizeEpochTimestampMs } from "../core/time"
+import { formatLocalDateTime } from "$lib/local-datetime"
 import { loadSettings } from "../core/settings"
 import type { Settings } from "$lib/types/settings"
 import { createMemoryStore } from "./factory"
@@ -78,7 +79,7 @@ export async function formatWorkingMemoryContext(
 		"",
 	]
 	for (const { row, record } of records) {
-		const line = `- (${row.memoryId} event_at=${new Date(row.eventAt).toISOString()}) ${compactText(record.content)}`
+		const line = `- (${row.memoryId} event_at=${formatLocalDateTime(row.eventAt)}) ${compactText(record.content)}`
 		lines.push(line)
 	}
 
