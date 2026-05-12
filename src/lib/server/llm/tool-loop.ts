@@ -1,5 +1,6 @@
 import type OpenAI from "openai"
 import { errorMessage } from "$lib/errors"
+import { formatLocalDateTime } from "$lib/local-datetime"
 import { runModeInstruction, type RunMode } from "$lib/run-mode"
 import { defaultWorkspace, expandPaths } from "../core/workspace"
 import { callMCPTool, toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
@@ -36,7 +37,7 @@ export async function* streamWithTools(
 ): AsyncGenerator<ToolLoopChunk> {
 	const allTools = [...getBuiltinToolDefinitions(opts?.toolCtx), ...toOpenAITools(mcpHandles)]
 	const workspace = opts?.workspace ?? defaultWorkspace()
-	const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
+	const datePrefix = `Today's date and time is ${formatLocalDateTime()}.`
 	const workspaceNote = `Your workspace is ${workspace}. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.`
 	const baseSystem = `${datePrefix}\n${workspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}`
 	const systemPrompt = opts?.systemPrompt ? `${baseSystem}\n\n${opts.systemPrompt}` : baseSystem

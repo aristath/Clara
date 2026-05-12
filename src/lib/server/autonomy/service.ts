@@ -5,6 +5,7 @@ import { loadSettings } from "../core/settings"
 import { DEFAULT_USER_ID, runWithUserContext, userDataDir } from "../core/users"
 import { expandSettings } from "../core/workspace"
 import { errorMessage, isAbortError } from "$lib/errors"
+import { formatLocalDateTime } from "$lib/local-datetime"
 import { createLLMClient } from "../integrations/llm"
 import { getOrCreatePool } from "../integrations/mcp-pool"
 import { listSkills } from "../instructions/skills"
@@ -184,7 +185,7 @@ function buildAutonomyPrompt(input: {
 	const parts = [
 		"# Autonomy",
 		"This is Clara's periodic idle autonomy moment. It is not a user request and it may require no action.",
-		`Current time: ${new Date(input.now).toISOString()}`,
+		`Current time: ${formatLocalDateTime(input.now)}`,
 		`Current user: ${input.userId}`,
 		"",
 		"Use your judgment and the available tools. You may notify the user, remember something, inspect local context, or simply do nothing.",

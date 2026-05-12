@@ -12,7 +12,7 @@
 	<button class="magi-header" onclick={() => (open = !open)}>
 		<span class="magi-title">MAGI▲</span>
 		{#if $magiStore}
-			<span class="magi-meta">{$magiStore.label} - {new Date($magiStore.timestamp).toLocaleTimeString()}</span>
+			<span class="magi-meta">{$magiStore.label} - {$magiStore.timestamp}</span>
 		{/if}
 		<span class="magi-toggle">{open ? '▼' : '▲'}</span>
 	</button>

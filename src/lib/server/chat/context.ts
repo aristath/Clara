@@ -12,6 +12,7 @@ import { toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
 import { getBuiltinToolDefinitions, type AgentRunOpts, type ToolContext } from "../tools/registry"
 import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
+import { formatLocalDateTime } from "$lib/local-datetime"
 import { buildMemoryContext } from "../memory/context"
 import { formatWorkingMemoryContext } from "../memory/working-memory"
 import { toOpenAIMessage, type IncomingChatMessage } from "./messages"
@@ -112,7 +113,7 @@ export async function buildSystemPrompt(input: {
 	runMode: RunMode
 	workspace: string
 }): Promise<string> {
-	const datePrefix = `Today's date and time is ${new Date().toISOString()}.`
+	const datePrefix = `Today's date and time is ${formatLocalDateTime()}.`
 	const workspaceNote = `Your workspace is ${input.workspace}. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.`
 	const imageNote = "When the user asks to edit an attached image, use the provided local_path for that image. Prefer edit_image for deterministic edits such as cropping, resizing, recoloring, compositing, annotation, cleanup, filters, and format conversion. Use attach_image for images created by other tools or scripts so the result is displayed in chat."
 	const parts = [

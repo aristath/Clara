@@ -101,7 +101,7 @@ POST /api/chat
 The agent's system prompt is prepended to the date prefix:
 
 ```
-Today's date and time is 2026-04-30T12:00:00.000Z.
+Today's date and time is 2026-04-30 15:00:00.
 
 <agent system prompt>
 ```

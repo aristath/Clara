@@ -68,7 +68,15 @@ It requires:
 - `content`
 - `event_at`
 
-The tool accepts ISO 8601 timestamps and stores epoch milliseconds in SQLite.
+The tool asks Clara for `event_at` in local datetime format:
+
+```text
+YYYY-MM-DD HH:mm:ss
+```
+
+The app stores the time index as epoch milliseconds in SQLite. Legacy ISO
+timestamps are still accepted at the code boundary for compatibility, but Clara
+should use the local datetime format.
 
 ## Startup
 
