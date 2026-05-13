@@ -47,7 +47,10 @@ Examples:
 - `*/15 * * * *` - every 15 minutes
 - `0 0 * * 0` - every Sunday at midnight
 
-Cron expressions are validated when task definitions are saved.
+Cron expressions are validated when task definitions are saved. The runtime
+registers them with `node-cron` without a timezone option, so they are
+interpreted in the app process's local timezone. Queue eligibility and run
+history use epoch milliseconds.
 
 ## Stale-After Policies
 
