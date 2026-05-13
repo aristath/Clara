@@ -4,8 +4,7 @@ const LOCAL_DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/
 const LOCAL_DATETIME_MINUTE_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/
 const LOCAL_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const LOCAL_TIME_RE = /^(\d{2}):(\d{2})(?::(\d{2}))?$/
-const LEGACY_ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/
-const ISO_WALL_CLOCK_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/
+const LEGACY_ISO_DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/
 
 export interface RecoveredLocalDateTime {
 	timestamp: number
@@ -60,10 +59,8 @@ export function parseLocalDateTimeOrLegacyIso(value: string, field = 'datetime')
 	const trimmed = value.trim()
 	if (!trimmed) throw new Error(`${field} is required`)
 	if (LOCAL_DATETIME_RE.test(trimmed)) return parseLocalDateTime(trimmed, field)
-	if (LEGACY_ISO_DATETIME_RE.test(trimmed)) {
-		const timestamp = Date.parse(trimmed)
-		if (Number.isFinite(timestamp)) return timestamp
-	}
+	const timestamp = parseIsoDateTime(trimmed)
+	if (timestamp !== null) return timestamp
 	throw new Error(`${field} must use local datetime format ${LOCAL_DATETIME_FORMAT}`)
 }
 
@@ -92,15 +89,18 @@ export function recoverLocalDateTimeInput(
 		)
 	}
 
-	const iso = ISO_WALL_CLOCK_RE.exec(trimmed)
-	if (iso) {
-		return recoveredDateFromParts(
-			iso.slice(1, 7).map(Number),
-			field,
-			fallback,
-			`${field} was ISO-like; treated its wall-clock as local time instead of applying the timezone offset.`,
-			`${field} looked ISO-like but was not a real local datetime; using the current local time.`,
-		)
+	if (LEGACY_ISO_DATETIME_RE.test(trimmed)) {
+		const timestamp = parseIsoDateTime(trimmed)
+		if (timestamp !== null) {
+			return {
+				timestamp,
+				warning: `${field} was ISO-like; applied its timezone offset and converted it to local ${LOCAL_DATETIME_FORMAT}.`,
+			}
+		}
+		return {
+			timestamp: fallback,
+			warning: `${field} looked ISO-like but was not a real datetime; using the current local time.`,
+		}
 	}
 
 	const localMinute = LOCAL_DATETIME_MINUTE_RE.exec(trimmed)
@@ -164,6 +164,23 @@ function recoveredDateFromParts(
 	} catch {
 		return { timestamp: fallback, warning: invalidWarning }
 	}
+}
+
+function parseIsoDateTime(value: string): number | null {
+	const match = LEGACY_ISO_DATETIME_RE.exec(value)
+	if (!match) return null
+	if (!validIsoDateTimeParts(match.slice(1, 7).map(Number))) return null
+	const timestamp = Date.parse(value)
+	return Number.isFinite(timestamp) ? timestamp : null
+}
+
+function validIsoDateTimeParts(parts: number[]): boolean {
+	const [year, month, day, hour, minute, second] = parts
+	if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false
+	if (!Number.isInteger(hour) || !Number.isInteger(minute) || !Number.isInteger(second)) return false
+	if (month < 1 || month > 12) return false
+	if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) return false
+	return day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate()
 }
 
 function dateFromParts(parts: number[], field: string): number {

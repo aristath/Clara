@@ -70,8 +70,8 @@ export const memoryTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						status: { type: "string", enum: ["active", "resolved", "all"], description: "Which memories to list. Defaults to active." },
-						from: { type: "string", description: `Optional local lower bound, formatted as ${LOCAL_DATETIME_FORMAT}. ISO-like input is recovered as local wall-clock time.` },
-						to: { type: "string", description: `Optional local upper bound, formatted as ${LOCAL_DATETIME_FORMAT}. ISO-like input is recovered as local wall-clock time.` },
+						from: { type: "string", description: `Optional local lower bound, formatted as ${LOCAL_DATETIME_FORMAT}. ISO-like input is recovered with timezone offsets respected.` },
+						to: { type: "string", description: `Optional local upper bound, formatted as ${LOCAL_DATETIME_FORMAT}. ISO-like input is recovered with timezone offsets respected.` },
 						limit: { type: "number", description: "Maximum memories to return, 1-100. Defaults to 25." },
 					},
 				},
@@ -110,8 +110,8 @@ export const memoryTools: BuiltinTool[] = [
 					properties: {
 						memory_id: { type: "string", description: "Working memory ID from list_working_memories or remember_working_memory." },
 						content: { type: "string", description: "Replacement content. Optional if only changing status or event_at." },
-						event_at: { type: "string", description: `Replacement local datetime, formatted as ${LOCAL_DATETIME_FORMAT}. ISO-like input is recovered as local wall-clock time.` },
-							status: { type: "string", description: "Optional replacement status. active/open/unresolved keeps it active; resolved/done/completed/cancelled/deleted closes it." },
+						event_at: { type: "string", description: `Replacement local datetime, formatted as ${LOCAL_DATETIME_FORMAT}. ISO-like input is recovered with timezone offsets respected.` },
+						status: { type: "string", description: "Optional replacement status. active/open/unresolved keeps it active; resolved/done/completed/cancelled/deleted closes it." },
 					},
 					required: ["memory_id"],
 				},

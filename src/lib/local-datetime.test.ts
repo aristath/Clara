@@ -32,11 +32,19 @@ describe('local datetime format', () => {
 		)
 	})
 
-	it('recovers ISO-like model input as local wall-clock time', () => {
+	it('recovers ISO-like model input with timezone semantics intact', () => {
 		const recovered = recoverLocalDateTimeInput('2026-05-12T09:08:07.000Z', 'event_at')
 
-		expect(recovered.timestamp).toBe(new Date(2026, 4, 12, 9, 8, 7).getTime())
-		expect(recovered.warning).toMatch(/wall-clock as local time/)
+		expect(recovered.timestamp).toBe(Date.parse('2026-05-12T09:08:07.000Z'))
+		expect(recovered.warning).toMatch(/timezone offset/)
+	})
+
+	it('validates ISO-like model input without using local DST rules', () => {
+		const value = '2026-03-29T03:30:00+02:00'
+		const recovered = recoverLocalDateTimeInput(value, 'event_at')
+
+		expect(recovered.timestamp).toBe(Date.parse(value))
+		expect(recovered.warning).toMatch(/timezone offset/)
 	})
 
 	it('recovers malformed or missing datetimes without throwing', () => {
@@ -46,6 +54,9 @@ describe('local datetime format', () => {
 			timestamp: fallback,
 		})
 		expect(recoverLocalDateTimeInput('2026-02-31 09:08:07', 'event_at', fallback)).toMatchObject({
+			timestamp: fallback,
+		})
+		expect(recoverLocalDateTimeInput('2026-02-31T09:08:07.000Z', 'event_at', fallback)).toMatchObject({
 			timestamp: fallback,
 		})
 		expect(recoverLocalDateTimeInput(undefined, 'event_at', fallback)).toMatchObject({

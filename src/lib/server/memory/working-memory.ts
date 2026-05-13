@@ -153,7 +153,7 @@ export async function updateWorkingMemory(
 	const app = deps.app ?? getAppHandle()
 	const memoryStore = await resolveMemoryStore(deps)
 	const now = deps.now ?? Date.now()
-	const existing = requireOwnedWorkingMemory(app, memoryId, userId)
+	requireOwnedWorkingMemory(app, memoryId, userId)
 	const existingRecord = await tryGetMemoryRecord(memoryStore, memoryId)
 
 	if (!hasContent) {
