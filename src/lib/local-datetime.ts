@@ -1,7 +1,16 @@
 export const LOCAL_DATETIME_FORMAT = 'YYYY-MM-DD HH:mm:ss'
 
 const LOCAL_DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/
+const LOCAL_DATETIME_MINUTE_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/
+const LOCAL_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+const LOCAL_TIME_RE = /^(\d{2}):(\d{2})(?::(\d{2}))?$/
 const LEGACY_ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/
+const ISO_WALL_CLOCK_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/
+
+export interface RecoveredLocalDateTime {
+	timestamp: number
+	warning?: string
+}
 
 export function formatLocalDateTime(value: number | Date = Date.now()): string {
 	const date = value instanceof Date ? value : new Date(value)
@@ -56,6 +65,121 @@ export function parseLocalDateTimeOrLegacyIso(value: string, field = 'datetime')
 		if (Number.isFinite(timestamp)) return timestamp
 	}
 	throw new Error(`${field} must use local datetime format ${LOCAL_DATETIME_FORMAT}`)
+}
+
+export function recoverLocalDateTimeInput(
+	value: unknown,
+	field = 'datetime',
+	now: number | Date = Date.now(),
+): RecoveredLocalDateTime {
+	const fallback = now instanceof Date ? now.getTime() : now
+	if (typeof value === 'number' && Number.isFinite(value)) {
+		return { timestamp: value, warning: `${field} was numeric; treating it as an epoch timestamp.` }
+	}
+	if (typeof value !== 'string' || !value.trim()) {
+		return { timestamp: fallback, warning: `${field} was missing; using the current local time.` }
+	}
+
+	const trimmed = value.trim()
+	const localDateTime = LOCAL_DATETIME_RE.exec(trimmed)
+	if (localDateTime) {
+		return recoveredDateFromParts(
+			localDateTime.slice(1, 7).map(Number),
+			field,
+			fallback,
+			undefined,
+			`${field} looked like a local datetime but was not real; using the current local time.`,
+		)
+	}
+
+	const iso = ISO_WALL_CLOCK_RE.exec(trimmed)
+	if (iso) {
+		return recoveredDateFromParts(
+			iso.slice(1, 7).map(Number),
+			field,
+			fallback,
+			`${field} was ISO-like; treated its wall-clock as local time instead of applying the timezone offset.`,
+			`${field} looked ISO-like but was not a real local datetime; using the current local time.`,
+		)
+	}
+
+	const localMinute = LOCAL_DATETIME_MINUTE_RE.exec(trimmed)
+	if (localMinute) {
+		return recoveredDateFromParts(
+			[...localMinute.slice(1, 6).map(Number), 0],
+			field,
+			fallback,
+			`${field} omitted seconds; normalized to ${LOCAL_DATETIME_FORMAT}.`,
+			`${field} looked like a local datetime but was not real; using the current local time.`,
+		)
+	}
+
+	const localDate = LOCAL_DATE_RE.exec(trimmed)
+	if (localDate) {
+		return recoveredDateFromParts(
+			[...localDate.slice(1, 4).map(Number), 0, 0, 0],
+			field,
+			fallback,
+			`${field} was date-only; using local midnight.`,
+			`${field} looked like a date but was not real; using the current local time.`,
+		)
+	}
+
+	const localTime = LOCAL_TIME_RE.exec(trimmed)
+	if (localTime) {
+		const base = new Date(fallback)
+		const hour = Number(localTime[1])
+		const minute = Number(localTime[2])
+		const second = Number(localTime[3] ?? 0)
+		return recoveredDateFromParts([
+				base.getFullYear(),
+				base.getMonth() + 1,
+				base.getDate(),
+				hour,
+				minute,
+				second,
+			],
+			field,
+			fallback,
+			`${field} was time-only; using today's local date.`,
+			`${field} looked like a time but was not real; using the current local time.`,
+		)
+	}
+
+	return {
+		timestamp: fallback,
+		warning: `${field} could not be parsed; using the current local time and preserving the memory content.`,
+	}
+}
+
+function recoveredDateFromParts(
+	parts: number[],
+	field: string,
+	fallback: number,
+	warning: string | undefined,
+	invalidWarning: string,
+): RecoveredLocalDateTime {
+	try {
+		return { timestamp: dateFromParts(parts, field), warning }
+	} catch {
+		return { timestamp: fallback, warning: invalidWarning }
+	}
+}
+
+function dateFromParts(parts: number[], field: string): number {
+	const [year, month, day, hour, minute, second] = parts
+	const date = new Date(year, month - 1, day, hour, minute, second, 0)
+	if (
+		date.getFullYear() !== year
+		|| date.getMonth() !== month - 1
+		|| date.getDate() !== day
+		|| date.getHours() !== hour
+		|| date.getMinutes() !== minute
+		|| date.getSeconds() !== second
+	) {
+		throw new Error(`${field} must be a real local datetime (${LOCAL_DATETIME_FORMAT})`)
+	}
+	return date.getTime()
 }
 
 function pad(value: number, size = 2): string {

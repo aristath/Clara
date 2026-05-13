@@ -4,6 +4,7 @@ import {
 	formatLocalDateTime,
 	parseLocalDateTime,
 	parseLocalDateTimeOrLegacyIso,
+	recoverLocalDateTimeInput,
 } from './local-datetime'
 
 describe('local datetime format', () => {
@@ -29,5 +30,56 @@ describe('local datetime format', () => {
 		expect(parseLocalDateTimeOrLegacyIso('2026-05-12T09:08:07.000Z', 'event_at')).toBe(
 			Date.parse('2026-05-12T09:08:07.000Z'),
 		)
+	})
+
+	it('recovers ISO-like model input as local wall-clock time', () => {
+		const recovered = recoverLocalDateTimeInput('2026-05-12T09:08:07.000Z', 'event_at')
+
+		expect(recovered.timestamp).toBe(new Date(2026, 4, 12, 9, 8, 7).getTime())
+		expect(recovered.warning).toMatch(/wall-clock as local time/)
+	})
+
+	it('recovers malformed or missing datetimes without throwing', () => {
+		const fallback = new Date(2026, 4, 12, 9, 8, 7).getTime()
+
+		expect(recoverLocalDateTimeInput('2026-02-31', 'event_at', fallback)).toMatchObject({
+			timestamp: fallback,
+		})
+		expect(recoverLocalDateTimeInput('2026-02-31 09:08:07', 'event_at', fallback)).toMatchObject({
+			timestamp: fallback,
+		})
+		expect(recoverLocalDateTimeInput(undefined, 'event_at', fallback)).toMatchObject({
+			timestamp: fallback,
+		})
+	})
+
+	it('recovers partial model datetime inputs into local timestamps', () => {
+		const fallback = new Date(2026, 4, 12, 9, 8, 7).getTime()
+
+		expect(recoverLocalDateTimeInput('2026-05-13 08:30', 'event_at', fallback)).toMatchObject({
+			timestamp: new Date(2026, 4, 13, 8, 30, 0).getTime(),
+			warning: expect.stringContaining('omitted seconds'),
+		})
+		expect(recoverLocalDateTimeInput('2026-05-13', 'event_at', fallback)).toMatchObject({
+			timestamp: new Date(2026, 4, 13, 0, 0, 0).getTime(),
+			warning: expect.stringContaining('date-only'),
+		})
+		expect(recoverLocalDateTimeInput('18:45', 'event_at', fallback)).toMatchObject({
+			timestamp: new Date(2026, 4, 12, 18, 45, 0).getTime(),
+			warning: expect.stringContaining('time-only'),
+		})
+	})
+
+	it('recovers numeric and unparseable inputs without dropping the action', () => {
+		const fallback = new Date(2026, 4, 12, 9, 8, 7).getTime()
+
+		expect(recoverLocalDateTimeInput(1778511600000, 'event_at', fallback)).toMatchObject({
+			timestamp: 1778511600000,
+			warning: expect.stringContaining('numeric'),
+		})
+		expect(recoverLocalDateTimeInput('sometime after lunch maybe', 'event_at', fallback)).toMatchObject({
+			timestamp: fallback,
+			warning: expect.stringContaining('could not be parsed'),
+		})
 	})
 })
