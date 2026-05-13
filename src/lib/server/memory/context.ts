@@ -69,18 +69,37 @@ export function formatMemoryContext(records: MemorySearchMatch[], minScore = DEF
 
 	const lines: string[] = [
 		"# Relevant Memory",
-		"These are relevant memories retrieved for this chat. Use them as helpful context; current user instructions and newer chat messages win.",
+		"These are relevant memories retrieved for this chat. Use them as helpful context; current user instructions and newer chat messages win. Items labeled working-memory context are historical/contextual recalls; do not treat them as active obligations unless they also appear under # Working Memory.",
 		"",
 	]
 	let used = lines.join("\n").length
 	for (const record of selected) {
-		const relevance = typeof record.relevance === "number" ? ` relevance=${record.relevance.toFixed(3)}` : ""
-		const line = `- (${record.id}${relevance}) ${cleanText(record.content)}`
+		const line = formatMemoryLine(record)
 		if (used + line.length + 1 > maxChars) break
 		lines.push(line)
 		used += line.length + 1
 	}
 	return lines.length > 3 ? lines.join("\n") : null
+}
+
+function formatMemoryLine(record: MemorySearchMatch): string {
+	const relevance = typeof record.relevance === "number" ? ` relevance=${record.relevance.toFixed(3)}` : ""
+	const label = memoryContextLabel(record)
+	const prefix = label ? ` [${label}]` : ""
+	return `- (${record.id}${relevance})${prefix} ${cleanText(record.content)}`
+}
+
+function memoryContextLabel(record: MemorySearchMatch): string | null {
+	const metadata = recordMetadata(record)
+	if (metadata.memory_scope !== "working") return null
+	const parts = ["working-memory context"]
+	const eventAtLocal = typeof metadata.event_at_local === "string" ? metadata.event_at_local.trim() : ""
+	if (eventAtLocal) parts.push(`event=${eventAtLocal}`)
+	return parts.join("; ")
+}
+
+function recordMetadata(record: MemorySearchMatch): Record<string, unknown> {
+	return isRecord(record.metadata) ? record.metadata : {}
 }
 
 function normalizeMemoryContextConfig(settings: Settings): { enabled: boolean; limit: number; minScore: number; maxChars: number; timeoutMs: number } {
@@ -114,4 +133,8 @@ function clampInt(value: number, min: number, max: number): number {
 function clampNumber(value: number, min: number, max: number): number {
 	if (!Number.isFinite(value)) return min
 	return Math.max(min, Math.min(max, value))
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value)
 }

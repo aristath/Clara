@@ -59,12 +59,14 @@ describe("Memory chat context", () => {
 
 	it("includes relevant working memories in relevant memory context", () => {
 		const working = record("m1", "John has an appointment tomorrow.", 0.9)
-		working.metadata = { memory_scope: "working", kind: "short_term" }
+		working.metadata = { memory_scope: "working", kind: "short_term", event_at_local: "2026-05-14 09:30:00" }
 		const context = formatMemoryContext([
 			working,
 			record("m2", "John prefers concise implementation notes.", 0.8),
 		], 0.35)
 
+		expect(context).toContain("do not treat them as active obligations unless they also appear under # Working Memory")
+		expect(context).toContain("[working-memory context; event=2026-05-14 09:30:00]")
 		expect(context).toContain("appointment tomorrow")
 		expect(context).toContain("concise implementation")
 	})
