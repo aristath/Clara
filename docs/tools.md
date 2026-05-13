@@ -31,21 +31,28 @@ Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansio
 
 `read_url` is the URL-reading primitive for tasks and chats. It checks `~/.clara/app.sqlite` before making a network request. On a cache miss it fetches the URL, extracts article-like markdown, and stores the content. If a summary exists, the tool returns the summary by default; pass `include_content: true` when the caller also needs the full extracted markdown. If no summary exists, the tool returns the extracted markdown content by default.
 
+Scratchpad files live under:
+
+```text
 ~/.clara/users/<user-id>/scratchpad
 ```
 
 Use `tasks/<task-id>/...` for task artifacts.
 
+The scratchpad is a temporary workspace for drafts, intermediate artifacts, and
+task work queues. It must not become a substitute store for memories, reminders,
+scheduled tasks, identity, or settings.
+
 | Tool | Purpose |
 |---|---|
-| `scratchpad_read` | Read a UTF-8 scratchpad file |
-| `scratchpad_write` | Write or append a UTF-8 scratchpad file |
-| `scratchpad_list` | List scratchpad files |
-| `scratchpad_json_read` | Read and parse JSON, returning `null` when missing |
-| `scratchpad_json_write` | Atomically write pretty JSON |
-| `scratchpad_queue_push` | Append items to a managed JSONL queue |
-| `scratchpad_queue_claim` | Claim pending or expired queue entries |
-| `scratchpad_queue_complete` | Mark claimed entries `done`, `failed`, or `pending` |
+| `scratchpad_read` | Read a temporary workspace file |
+| `scratchpad_write` | Write or append a temporary draft or artifact |
+| `scratchpad_list` | List temporary workspace files |
+| `scratchpad_json_read` | Read temporary structured JSON, returning `null` when missing |
+| `scratchpad_json_write` | Atomically write temporary structured JSON |
+| `scratchpad_queue_push` | Append items to a temporary managed JSONL work queue |
+| `scratchpad_queue_claim` | Claim pending or expired temporary work queue entries |
+| `scratchpad_queue_complete` | Mark claimed temporary work entries `done`, `failed`, or `pending` |
 
 Managed queue operations use a hidden per-file lock beside the queue file, such as `.pending.jsonl.lock`. The lock is created with exclusive file creation and is treated as stale after 30 minutes based on file mtime.
 
