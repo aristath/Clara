@@ -99,6 +99,10 @@ export interface MemoryStoreInput {
 	metadata?: MemoryMetadata
 }
 
+export interface MemoryStoreUpdateInput {
+	content: string
+}
+
 export interface MemoryStoreResult {
 	id: string
 	content?: string
@@ -148,6 +152,7 @@ export interface MemoryStore {
 	 */
 	searchSimilar(query: string, options?: MemorySearchOptions): Promise<MemorySearchMatch[]>
 	store(input: MemoryStoreInput): Promise<MemoryStoreResult>
+	update(id: string, input: MemoryStoreUpdateInput): Promise<MemoryRecord | null>
 	get(id: string): Promise<MemoryRecord | null>
 	reinforce(id: string, boost?: number): Promise<void>
 	delete(id: string): Promise<void>
