@@ -43,7 +43,6 @@ describe('execution target step timeout', () => {
 			undefined,
 			undefined,
 			'balanced',
-			undefined,
 			{ completedOutputs: new Map([['fetch', 'cached result']]) },
 		)) events.push(event);
 
@@ -84,7 +83,6 @@ describe('execution target step timeout', () => {
 				undefined,
 				undefined,
 				'balanced',
-				undefined,
 				{ completedOutputs: new Map([['fetch', 'cached result']]) },
 			)) events.push(event);
 
@@ -178,7 +176,6 @@ describe('execution target step timeout', () => {
 			undefined,
 			undefined,
 			'balanced',
-			undefined,
 			{ completedOutputs: new Map([['each[0]/read', 'cached one']]) },
 		)) events.push(event);
 
@@ -221,7 +218,6 @@ describe('execution target step timeout', () => {
 			undefined,
 			undefined,
 			'balanced',
-			undefined,
 			{ completedOutputs: new Map([['gate', 'yes']]) },
 		)) events.push(event);
 

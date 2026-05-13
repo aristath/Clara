@@ -75,25 +75,11 @@ Browser tools expose the profile-local persistent browser session owned by `src/
 
 These tools are injected only when the caller provides the matching context.
 
-### `enqueue_task`
-
-Available when `ToolContext.taskEnqueuer` is present. Queues a task through the device-wide scheduler without blocking the current run.
-
-```json
-{
-  "task": "research-security",
-  "inputs": { "symbol": "AIR.EU" },
-  "title": "Research AIR.EU",
-  "dedupe_key": "research-security:AIR.EU",
-  "priority": 0
-}
-```
-
 ### `spawn_agent`
 
 Available when `ToolContext.agentRunner` is present. Runs a focused subagent call with either a named agent or a custom system prompt.
 
-### `use_skill`
+### `load_skill`
 
 Available when skills are loaded into the context. Returns the selected skill's instructions so the model can follow them.
 
@@ -126,8 +112,7 @@ The MCP pool keeps connections alive for a stable configuration and reconnects w
 interface ToolContext {
   skills?: Skill[]
   agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
-  taskEnqueuer?: (nameOrSlug: string, opts?: TaskEnqueueOpts) => Promise<string>
 }
 ```
 
-Chat always loads skills and an agent runner. Task prompt, MAGI, and condition steps receive skill context and can receive task enqueue and agent context. Shell steps do not call model tools directly.
+Chat always loads skills and an agent runner. Task prompt, MAGI, and condition steps receive skill context and agent context. Shell steps do not call model tools directly.

@@ -4,11 +4,9 @@ import {
 	type ExecutionStep,
 	type ExecutionTarget,
 	type TaskExecutionResumeState,
-	type TaskExecutionResolver,
 } from "./execution-engine"
 import type { Settings } from "$lib/types/settings"
 import type { RunLogger } from "../observability/run-logs"
-import { enqueueTaskRun } from "../scheduling/queue"
 import type {
 	TaskDefinition,
 	TaskStep,
@@ -120,28 +118,6 @@ export function taskToExecutionTarget(task: TaskDefinition): ExecutionTarget {
 	}
 }
 
-function createTaskResolver(): TaskExecutionResolver {
-	return {
-		async enqueueTask(nameOrSlug, opts) {
-			const item = await enqueueTaskRun({
-				task: nameOrSlug,
-				inputs: opts?.inputs,
-				title: opts?.title,
-				dedupeKey: opts?.dedupeKey,
-				priority: opts?.priority,
-			})
-			return {
-				id: item.id,
-				status: item.status,
-				taskId: item.taskId,
-				scheduleId: item.scheduleId,
-				title: item.title,
-				dedupeKey: item.dedupeKey,
-			}
-		},
-	}
-}
-
 export async function* executeTask(
 	task: TaskDefinition,
 	settings: Settings,
@@ -151,7 +127,6 @@ export async function* executeTask(
 	runMode: RunMode = "balanced",
 	resume?: TaskExecutionResumeState,
 ): AsyncGenerator<ExecutionEvent> {
-	const resolver = createTaskResolver()
 	yield* executeExecutionTarget(
 		taskToExecutionTarget(task),
 		settings,
@@ -159,7 +134,6 @@ export async function* executeTask(
 		logger,
 		initialOutputs,
 		runMode,
-		resolver,
 		resume,
 	)
 }

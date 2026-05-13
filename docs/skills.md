@@ -1,6 +1,6 @@
 # Skills
 
-Skills are Markdown files that provide specialized instructions to the LLM. They're loaded on-demand via the `use_skill` tool, which injects the skill's content into the conversation.
+Skills are Markdown files that provide specialized instructions to the LLM. They're loaded on-demand via the `load_skill` tool, which injects the skill's content into the conversation.
 
 ## Skill Directory Structure
 

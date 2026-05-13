@@ -1,47 +1,9 @@
 import type OpenAI from "openai"
 import { llmString } from "../llm/strings"
-import { normalizeTaskInputs } from "../tasks/input-values"
-import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type ToolContext } from "./types"
+import { optionalStringArg, requiredStringArg, type ToolContext } from "./types"
 
 export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
 	const result: OpenAI.Chat.ChatCompletionTool[] = []
-
-	if (ctx?.taskEnqueuer) {
-		result.push({
-			type: "function",
-			function: {
-				name: "enqueue_task",
-				description: "",
-				parameters: {
-					type: "object",
-					properties: {
-						task: {
-							type: "string",
-							description: "",
-						},
-						inputs: {
-							type: "object",
-							additionalProperties: { type: "string" },
-							description: "",
-						},
-						title: {
-							type: "string",
-							description: "",
-						},
-						dedupe_key: {
-							type: "string",
-							description: "",
-						},
-						priority: {
-							type: "number",
-							description: "",
-						},
-					},
-					required: ["task"],
-				},
-			},
-		})
-	}
 
 	if (ctx?.agentRunner) {
 		result.push({
@@ -76,7 +38,7 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 		result.push({
 			type: "function",
 			function: {
-				name: "use_skill",
+				name: "load_skill",
 				description: "",
 				parameters: {
 					type: "object",
@@ -101,16 +63,6 @@ export async function callContextualTool(
 	args: Record<string, unknown>,
 	ctx?: ToolContext
 ): Promise<string | null> {
-	if (name === "enqueue_task") {
-		if (!ctx?.taskEnqueuer) return llmString("tool_results.contextual.enqueue_unavailable")
-		const task = requiredStringArg(args.task, "task")
-		const title = optionalStringArg(args.title, "title")
-		const dedupeKey = optionalStringArg(args.dedupe_key, "dedupe_key")
-		const rawPriority = optionalFiniteNumberArg(args.priority, "priority")
-		const priority = rawPriority === undefined ? undefined : Math.floor(rawPriority)
-		return ctx.taskEnqueuer(task, { inputs: normalizeInputs(args.inputs), title, dedupeKey, priority })
-	}
-
 	if (name === "spawn_agent") {
 		if (!ctx?.agentRunner) return llmString("tool_results.contextual.agent_unavailable")
 		const prompt       = requiredStringArg(args.prompt, "prompt")
@@ -119,7 +71,7 @@ export async function callContextualTool(
 		return ctx.agentRunner(prompt, { agent, systemPrompt })
 	}
 
-	if (name === "use_skill") {
+	if (name === "load_skill") {
 		const skillName = requiredStringArg(args.name, "name")
 		const skill = ctx?.skills?.find((s) => s.name === skillName)
 		if (!skill) return llmString("tool_results.contextual.skill_not_found", { skill_name: skillName })
@@ -130,8 +82,4 @@ export async function callContextualTool(
 	}
 
 	return null
-}
-
-function normalizeInputs(rawInputs: unknown): Record<string, string> | undefined {
-	return normalizeTaskInputs(rawInputs)
 }

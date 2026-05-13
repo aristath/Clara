@@ -23,7 +23,7 @@ describe("createAgentToolContext", () => {
 		const names = getBuiltinToolDefinitions(context)
 			.filter((tool) => tool.type === "function")
 			.map((tool) => tool.function.name)
-		expect(names).toContain("use_skill")
+		expect(names).toContain("load_skill")
 		expect(context.skills?.map((skill) => skill.name)).toEqual(["create-skill"])
 	})
 })

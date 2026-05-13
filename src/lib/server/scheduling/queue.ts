@@ -81,7 +81,7 @@ export async function enqueueTaskRun(
 		taskId: task.id,
 		runAsUserId,
 		trigger: { type: "queued_task" },
-		policy: { runWhen: "idle", priority: input.priority ?? 0, source: "enqueue_task" },
+		policy: { runWhen: "idle", priority: input.priority ?? 0, source: "queued_task" },
 		enabled: true,
 	}, now)
 	const item = app.enqueueWorkItem({
