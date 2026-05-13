@@ -93,7 +93,7 @@ describe("Mem0MemoryStore", () => {
 			vectorStore: expect.objectContaining({
 				provider: "pgvector",
 				config: expect.objectContaining({
-					collectionName: "assistant_memories",
+						collectionName: "clara_memories",
 					embeddingModelDims: 768,
 				}),
 			}),
@@ -546,13 +546,13 @@ describe("Mem0MemoryStore", () => {
 			body: JSON.stringify({ model: "test-embedding", input: "fact", dimensions: 2 }),
 		}))
 		expect(pgClientFactory).toHaveBeenCalledWith(expect.objectContaining({
-			database: "assistant_memories",
-			user: "assistant",
+				database: "clara_memories",
+				user: "clara",
 			host: "127.0.0.1",
 			port: 5432,
 		}))
 		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
-		expect(String(sql)).toContain('FROM "assistant_memories"')
+		expect(String(sql)).toContain('FROM "clara_memories"')
 		expect(String(sql)).toContain("payload->>'user_id' = $2")
 		expect(String(sql)).toContain("payload->>'primary_sector' = $3")
 		expect(String(sql)).toContain("payload->>'domain' = $4")
@@ -617,7 +617,7 @@ describe("Mem0MemoryStore", () => {
 
 		expect(client.query).toHaveBeenCalledTimes(1)
 		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
-		expect(String(sql)).toContain("UPDATE \"assistant_memories\"")
+		expect(String(sql)).toContain("UPDATE \"clara_memories\"")
 		expect(String(sql)).toContain("jsonb_set")
 		expect(String(sql)).toContain("'{salience}'")
 		expect(String(sql)).toContain("'{last_seen_at}'")
@@ -746,7 +746,7 @@ describe("Mem0MemoryStore", () => {
 			source: "mem0",
 		})
 		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
-		expect(String(sql)).toContain('FROM "assistant_memories"')
+		expect(String(sql)).toContain('FROM "clara_memories"')
 		expect(String(sql)).toContain("payload->>'user_id' = $1")
 		expect(params[0]).toBe("user-1")
 		const [sectorSql, sectorParams] = client.query.mock.calls[1] as unknown as [string, unknown[]]
@@ -826,7 +826,7 @@ describe("Mem0MemoryStore", () => {
 			source: "mem0",
 			method: "pca",
 			dimensions: 3,
-			cacheKey: "mem0:postgresql://assistant@127.0.0.1:5432/assistant_memories:assistant_memories:user-1:3:2026-05-01T00:00:00.000Z::3:3:21:mem-3",
+				cacheKey: "mem0:postgresql://clara@127.0.0.1:5432/clara_memories:clara_memories:user-1:3:2026-05-01T00:00:00.000Z::3:3:21:mem-3",
 		})
 		expect(projection.items).toHaveLength(3)
 		expect(projection.items[0]).toMatchObject({
@@ -847,7 +847,7 @@ describe("Mem0MemoryStore", () => {
 		}
 		const [stampSql, stampParams] = client.query.mock.calls[0] as unknown as [string, unknown[]]
 		const [rowsSql, rowsParams] = client.query.mock.calls[1] as unknown as [string, unknown[]]
-		expect(String(stampSql)).toContain('FROM "assistant_memories"')
+		expect(String(stampSql)).toContain('FROM "clara_memories"')
 		expect(String(stampSql)).toContain("payload->>'user_id' = $1")
 		expect(stampParams).toEqual(["user-1"])
 		expect(String(rowsSql)).toContain("vector::text AS vector")

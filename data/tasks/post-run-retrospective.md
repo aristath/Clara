@@ -209,7 +209,7 @@ const rawName = frontmatter.match(/^name:\s*["']?([^"'\n]+)["']?\s*$/m)?.[1]?.tr
 if (!rawName) throw new Error("Skill draft frontmatter must include a name field");
 const slug = rawName.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
 if (!slug) throw new Error("Skill name does not produce a usable directory name");
-const assistantDataDir = process.env.ASSISTANT_DATA_DIR || join(homedir(), ".assistant");
+const assistantDataDir = process.env.CLARA_DATA_DIR || join(homedir(), ".clara");
 const path = join(assistantDataDir, "skills", slug, "SKILL.md");
 await mkdir(dirname(path), { recursive: true });
 await writeFile(path, content, "utf8");

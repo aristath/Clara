@@ -21,14 +21,14 @@ const DEFAULT_BASE_URL = process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBEDDIN
 const DEFAULT_API_KEY = process.env.MEM0_EMBEDDING_API_KEY || process.env.OPENAI_API_KEY || "local"
 const DEFAULT_MODEL = process.env.MEM0_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL
 const DEFAULT_DIMENSIONS = positiveInt(process.env.MEM0_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS
-const ASSISTANT_DIR = process.env.ASSISTANT_DIR || join(homedir(), ".assistant")
-const USERS_DIR = join(ASSISTANT_DIR, "users")
+const CLARA_DIR = process.env.CLARA_DIR || join(homedir(), ".clara")
+const USERS_DIR = join(CLARA_DIR, "users")
 const MIN_TEXT_LENGTH = 12
 const DEFAULT_MAX_TEXT_CHARS = 1200
 const DEFAULT_SCAN_PAGE = 500
 
 const args = parseArgs(process.argv.slice(2))
-const users = args.allUsers ? listUsers() : [args.user || process.env.ASSISTANT_USER_ID || process.env.ASSISTANT_USER || "user-1"]
+const users = args.allUsers ? listUsers() : [args.user || process.env.CLARA_USER_ID || process.env.CLARA_USER || "user-1"]
 const limit = Number.isFinite(args.limit) ? args.limit : 0
 const batchSize = Number.isFinite(args.batch) ? Math.max(1, Math.min(128, args.batch)) : 16
 const maxTextChars = Number.isFinite(args.maxTextChars) ? Math.max(200, args.maxTextChars) : DEFAULT_MAX_TEXT_CHARS

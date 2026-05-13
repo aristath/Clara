@@ -24,27 +24,27 @@ function currentUserFromFreshProcess(env: Record<string, string>): string {
 }
 
 describe("currentUserId defaults", () => {
-	it("honors ASSISTANT_USER_ID in standalone Node processes", () => {
-		expect(currentUserFromFreshProcess({ ASSISTANT_USER_ID: "User-2" })).toBe("user-2")
+	it("honors CLARA_USER_ID in standalone Node processes", () => {
+		expect(currentUserFromFreshProcess({ CLARA_USER_ID: "User-2" })).toBe("user-2")
 	})
 
-	it("falls back to ASSISTANT_DEFAULT_USER when no active shell user is supplied", () => {
+	it("falls back to CLARA_DEFAULT_USER when no active shell user is supplied", () => {
 		expect(currentUserFromFreshProcess({
-			ASSISTANT_USER_ID: "",
-			ASSISTANT_DEFAULT_USER: "User-2",
+			CLARA_USER_ID: "",
+			CLARA_DEFAULT_USER: "User-2",
 		})).toBe("user-2")
 	})
 })
 
 describe("loadProfiles", () => {
 	it("rejects malformed configured user ids instead of inventing a fallback user", async () => {
-		const root = mkdtempSync(join(tmpdir(), "assistant-users-"))
+		const root = mkdtempSync(join(tmpdir(), "clara-users-"))
 		tempDirs.push(root)
 		const sharedDir = join(root, "shared")
 		mkdirSync(sharedDir, { recursive: true })
 		writeFileSync(join(sharedDir, "users.json"), JSON.stringify({ users: [{ id: "", label: "Empty" }] }))
 		vi.doMock("./paths.ts", () => ({
-			ASSISTANT_DIR: root,
+			CLARA_DIR: root,
 			SHARED_DIR: sharedDir,
 			USERS_DIR: join(root, "users"),
 		}))
@@ -55,13 +55,13 @@ describe("loadProfiles", () => {
 	})
 
 	it("rejects malformed configured user labels", async () => {
-		const root = mkdtempSync(join(tmpdir(), "assistant-users-"))
+		const root = mkdtempSync(join(tmpdir(), "clara-users-"))
 		tempDirs.push(root)
 		const sharedDir = join(root, "shared")
 		mkdirSync(sharedDir, { recursive: true })
 		writeFileSync(join(sharedDir, "users.json"), JSON.stringify({ users: [{ id: "user-1", label: 42 }] }))
 		vi.doMock("./paths.ts", () => ({
-			ASSISTANT_DIR: root,
+			CLARA_DIR: root,
 			SHARED_DIR: sharedDir,
 			USERS_DIR: join(root, "users"),
 		}))

@@ -18,7 +18,7 @@ export const scratchpadTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "scratchpad_read",
-				description: "Read a UTF-8 file from this profile's scratchpad. Paths are relative to ~/.assistant/users/<user>/scratchpad; use tasks/<task-id>/... for task artifacts.",
+				description: "Read a UTF-8 file from this profile's scratchpad. Paths are relative to ~/.clara/users/<user>/scratchpad; use tasks/<task-id>/... for task artifacts.",
 				parameters: {
 					type: "object",
 					properties: {

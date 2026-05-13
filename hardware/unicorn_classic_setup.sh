@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VENDOR_DIR="/home/aristath/.assistant/vendor/rpi_ws281x"
+VENDOR_DIR="/home/aristath/.clara/vendor/rpi_ws281x"
 DRIVER_DIR="$VENDOR_DIR/rp1_ws281x_pwm"
 
 if [[ ! -d "$VENDOR_DIR/.git" ]]; then

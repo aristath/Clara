@@ -20,8 +20,8 @@ afterEach(() => {
 })
 
 describe("index-chat-embeddings script", () => {
-	it("defaults to ASSISTANT_USER_ID for single-user indexing", async () => {
-		const root = mkdtempSync(join(tmpdir(), "assistant-chat-index-"))
+	it("defaults to CLARA_USER_ID for single-user indexing", async () => {
+		const root = mkdtempSync(join(tmpdir(), "clara-chat-index-"))
 		tempDirs.push(root)
 		mkdirSync(join(root, "users", "user-2"), { recursive: true })
 
@@ -33,9 +33,9 @@ describe("index-chat-embeddings script", () => {
 			cwd: process.cwd(),
 			env: {
 				...process.env,
-				ASSISTANT_DIR: root,
-				ASSISTANT_USER_ID: "user-2",
-				ASSISTANT_USER: "",
+				CLARA_DIR: root,
+				CLARA_USER_ID: "user-2",
+				CLARA_USER: "",
 			},
 		})
 
@@ -45,7 +45,7 @@ describe("index-chat-embeddings script", () => {
 	})
 
 	it("reindexes existing rows when the configured dimensions change", async () => {
-		const root = mkdtempSync(join(tmpdir(), "assistant-chat-index-"))
+		const root = mkdtempSync(join(tmpdir(), "clara-chat-index-"))
 		tempDirs.push(root)
 		const userDir = join(root, "users", "user-2")
 		mkdirSync(userDir, { recursive: true })
@@ -87,7 +87,7 @@ describe("index-chat-embeddings script", () => {
 			cwd: process.cwd(),
 			env: {
 				...process.env,
-				ASSISTANT_DIR: root,
+				CLARA_DIR: root,
 			},
 		})
 		const verified = createSessionsDb(dbPath)
@@ -99,7 +99,7 @@ describe("index-chat-embeddings script", () => {
 	})
 
 	it("keeps scanning past already-indexed recent rows to fill the requested limit", async () => {
-		const root = mkdtempSync(join(tmpdir(), "assistant-chat-index-"))
+		const root = mkdtempSync(join(tmpdir(), "clara-chat-index-"))
 		tempDirs.push(root)
 		const userDir = join(root, "users", "user-2")
 		mkdirSync(userDir, { recursive: true })
@@ -148,7 +148,7 @@ describe("index-chat-embeddings script", () => {
 			cwd: process.cwd(),
 			env: {
 				...process.env,
-				ASSISTANT_DIR: root,
+				CLARA_DIR: root,
 			},
 		})
 		const verified = createSessionsDb(dbPath)

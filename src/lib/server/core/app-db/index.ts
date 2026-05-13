@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import type { Database as DatabaseType } from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { ASSISTANT_DIR } from '../paths.ts'
+import { CLARA_DIR } from '../paths.ts'
 import { initializeAppSchema } from './schema.ts'
 import { buildScheduledTasksStore } from './scheduled-tasks-store.ts'
 import { buildSettingsStore } from './settings-store.ts'
@@ -39,7 +39,7 @@ export type {
 	WorkingMemoryStatus,
 } from './types'
 
-export const APP_DB_PATH = join(ASSISTANT_DIR, 'app.sqlite')
+export const APP_DB_PATH = join(CLARA_DIR, 'app.sqlite')
 
 function buildAppHandle(db: DatabaseType) {
 	initializeAppSchema(db)

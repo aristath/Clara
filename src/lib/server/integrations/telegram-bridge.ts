@@ -100,10 +100,10 @@ async function stopAssistantReply(config: TelegramConfig, sessionId: string, cha
 		method: "DELETE",
 	})
 	if (res.status === 204) {
-		await sendTelegramMessage("Stopped the active assistant run.", { config, chatId })
+		await sendTelegramMessage("Stopped the active Clara run.", { config, chatId })
 		return
 	}
-	await sendTelegramMessage("No active assistant run is attached to the Remote chat.", { config, chatId })
+	await sendTelegramMessage("No active Clara run is attached to the Remote chat.", { config, chatId })
 }
 
 async function handleCommand(config: TelegramConfig, text: string, chatId: string): Promise<boolean> {
@@ -112,7 +112,7 @@ async function handleCommand(config: TelegramConfig, text: string, chatId: strin
 	const sessionId = getOrCreateRemoteSession(config)
 	if (command === "/start" || command === "/help") {
 		await sendTelegramMessage([
-			"Remote assistant bridge is connected.",
+			"Remote Clara bridge is connected.",
 			"",
 			"Commands:",
 			"/status - show bridge status",
@@ -126,7 +126,7 @@ async function handleCommand(config: TelegramConfig, text: string, chatId: strin
 	if (command === "/status") {
 		const status = telegramStatus(config)
 		await sendTelegramMessage([
-			"Assistant bridge status:",
+			"Clara bridge status:",
 			`enabled: ${status.enabled}`,
 			`configured: ${status.configured}`,
 			`autoRespond: ${status.autoRespond}`,

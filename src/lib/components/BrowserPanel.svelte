@@ -120,12 +120,12 @@
 	<div class="browser-main">
 		<section class="vnc-frame">
 			{#if vncUrl}
-				{#key frameKey}
-					<iframe
-						title="Assistant browser VNC"
-						src={vncUrl}
-						allow="clipboard-read; clipboard-write"
-					></iframe>
+					{#key frameKey}
+						<iframe
+							title="Clara browser VNC"
+							src={vncUrl}
+							allow="clipboard-read; clipboard-write"
+						></iframe>
 				{/key}
 			{:else}
 				<div class="empty">VNC bridge is not configured.</div>

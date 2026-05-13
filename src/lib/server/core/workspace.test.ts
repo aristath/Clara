@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { homedir } from 'node:os';
-import { ASSISTANT_DATA_DIR, defaultWorkspace, expandPath, expandPaths, expandSettings } from './workspace';
+import { CLARA_DATA_DIR, defaultWorkspace, expandPath, expandPaths, expandSettings } from './workspace';
 import type { Settings } from '$lib/types/settings';
 
 const WS = '/tmp/ws';
@@ -84,8 +84,8 @@ describe('expandPaths', () => {
 
 describe('workspace roots', () => {
 	it('keeps the shared app data root separate from the default user workspace', () => {
-		expect(ASSISTANT_DATA_DIR).toBe(`${HOME}/.assistant`);
-		expect(defaultWorkspace()).toBe(`${HOME}/.assistant/users/user-1`);
+		expect(CLARA_DATA_DIR).toBe(`${HOME}/.clara`);
+		expect(defaultWorkspace()).toBe(`${HOME}/.clara/users/user-1`);
 	});
 });
 

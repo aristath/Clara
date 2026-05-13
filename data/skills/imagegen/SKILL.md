@@ -11,12 +11,12 @@ Do not use this skill for exact pixel operations: crop, resize, rotate, annotate
 
 ## Commands
 
-The backend lives at `~/assistant/scripts/imagegen.py` and runs through `~/assistant/.venv-openjourney/bin/python`. Every command prints JSON with an `output_path`; call `attach_image` with that path so the result appears in chat.
+The backend lives at `~/clara/scripts/imagegen.py` and runs through `~/clara/.venv-openjourney/bin/python`. Every command prints JSON with an `output_path`; call `attach_image` with that path so the result appears in chat.
 
 ### txt2img - generate a new image from text
 
 ```bash
-~/assistant/.venv-openjourney/bin/python ~/assistant/scripts/imagegen.py txt2img --prompt "<specific visual description>"
+~/clara/.venv-openjourney/bin/python ~/clara/scripts/imagegen.py txt2img --prompt "<specific visual description>"
 ```
 
 Use concrete visual nouns, composition, lighting, medium, and mood. Avoid vague prompt-only goals such as "make it better".
@@ -24,7 +24,7 @@ Use concrete visual nouns, composition, lighting, medium, and mood. Avoid vague 
 ### img2img - broad variant from an existing image
 
 ```bash
-~/assistant/.venv-openjourney/bin/python ~/assistant/scripts/imagegen.py img2img --prompt "<new style or description>" --init-image "/path/to/image.png" --strength 0.5
+~/clara/.venv-openjourney/bin/python ~/clara/scripts/imagegen.py img2img --prompt "<new style or description>" --init-image "/path/to/image.png" --strength 0.5
 ```
 
 Use `img2img` when the source image can drift toward new content or style. Use the uploaded image's `local_path` from chat context as `--init-image`.
@@ -32,7 +32,7 @@ Use `img2img` when the source image can drift toward new content or style. Use t
 ### edit - instruction-based semantic editing
 
 ```bash
-~/assistant/.venv-openjourney/bin/python ~/assistant/scripts/imagegen.py edit --prompt "<instruction>" --init-image "/path/to/image.png"
+~/clara/.venv-openjourney/bin/python ~/clara/scripts/imagegen.py edit --prompt "<instruction>" --init-image "/path/to/image.png"
 ```
 
 Use `edit` for semantic changes like "remove the couch pillows", "add a green curtain", or "make the wall blue". It is not masked inpainting; check the result and iterate if the composition changes too much.

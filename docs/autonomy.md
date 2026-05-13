@@ -54,7 +54,7 @@ or SQLite index is temporarily unavailable, the turn still runs with an explicit
 Each autonomy turn is auditable. The run log is written under:
 
 ```text
-~/.assistant/run-logs/<run-id>/turn/
+~/.clara/run-logs/<run-id>/turn/
 ```
 
 Activity events use `autonomy.started`, `autonomy.finished`,

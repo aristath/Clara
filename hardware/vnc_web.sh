@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-listen_host="${ASSISTANT_VNC_NOVNC_HOST:-0.0.0.0}"
-listen_port="${ASSISTANT_VNC_NOVNC_PORT:-6080}"
-display_num="${ASSISTANT_VNC_DISPLAY_NUM:-99}"
-vnc_port="${ASSISTANT_VNC_PORT:-$((5900 + display_num))}"
-web_root="${ASSISTANT_VNC_NOVNC_WEB:-/usr/share/novnc}"
+listen_host="${CLARA_VNC_NOVNC_HOST:-0.0.0.0}"
+listen_port="${CLARA_VNC_NOVNC_PORT:-6080}"
+display_num="${CLARA_VNC_DISPLAY_NUM:-99}"
+vnc_port="${CLARA_VNC_PORT:-$((5900 + display_num))}"
+web_root="${CLARA_VNC_NOVNC_WEB:-/usr/share/novnc}"
 
 if ! command -v websockify >/dev/null 2>&1; then
 	echo "websockify is required. Install novnc or websockify." >&2

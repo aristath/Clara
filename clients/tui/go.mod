@@ -1,4 +1,4 @@
-module assistant-tui
+module clara-tui
 
 go 1.24
 

@@ -114,19 +114,19 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore({
 			...baseSettings,
 			memoryStore: {
-				mem0: {
-					...baseSettings.memoryStore?.mem0,
-					vectorStoreConfig: { host: "127.0.0.1", port: 5432, dbname: "assistant_memories" },
-				},
+					mem0: {
+						...baseSettings.memoryStore?.mem0,
+						vectorStoreConfig: { host: "127.0.0.1", port: 5432, dbname: "clara_memories" },
+					},
 			},
 		})
 		const b = createMemoryStore({
 			...baseSettings,
 			memoryStore: {
-				mem0: {
-					...baseSettings.memoryStore?.mem0,
-					vectorStoreConfig: { host: "127.0.0.1", port: 5433, dbname: "assistant_memories" },
-				},
+					mem0: {
+						...baseSettings.memoryStore?.mem0,
+						vectorStoreConfig: { host: "127.0.0.1", port: 5433, dbname: "clara_memories" },
+					},
 			},
 		})
 		expect(a).not.toBe(b)

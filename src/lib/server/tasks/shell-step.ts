@@ -1,7 +1,7 @@
 import { currentUserId } from "../core/users"
 import { expandPath } from "../core/workspace"
 import { appRoot } from "../core/app-root"
-import { ASSISTANT_DIR } from "../core/paths"
+import { CLARA_DIR } from "../core/paths"
 import { runShell } from "../integrations/shell"
 import { HR } from "./execution-format"
 import type { ExecutionStep } from "./execution-types"
@@ -37,9 +37,9 @@ export function prepareShellStep(
 
 export async function runPreparedShellStep(step: PreparedShellStep): Promise<ShellStepResult> {
 	const { stdout, stderr, exitCode } = await runShell(step.command, step.cwd, step.timeout, {
-		ASSISTANT_USER_ID: currentUserId(),
-		ASSISTANT_DATA_DIR: ASSISTANT_DIR,
-		ASSISTANT_APP_ROOT: appRoot(),
+		CLARA_USER_ID: currentUserId(),
+		CLARA_DATA_DIR: CLARA_DIR,
+		CLARA_APP_ROOT: appRoot(),
 	})
 	const output = formatShellOutput(stdout, stderr, exitCode)
 	return { output, exitCode }

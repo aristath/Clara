@@ -4,7 +4,7 @@ import { join, relative, sep } from "node:path"
 import { getTask } from "./definitions"
 import { enqueueTaskRun } from "../scheduling/queue"
 
-const DEFAULT_RUN_LOG_ROOT = join(homedir(), ".assistant", "run-logs")
+const DEFAULT_RUN_LOG_ROOT = join(homedir(), ".clara", "run-logs")
 
 interface PostRunHookOptions {
 	logRoot?: string

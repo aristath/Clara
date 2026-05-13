@@ -1,4 +1,4 @@
-BIN ?= assistant-tui
+BIN ?= clara-tui
 
 .PHONY: test build build-linux-arm64
 

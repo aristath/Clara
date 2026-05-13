@@ -17,17 +17,18 @@ if (!building) {
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const requested = event.url.searchParams.get("user")
-		|| event.request.headers.get("x-assistant-user")
-		|| event.cookies.get("assistant_user")
+		|| event.request.headers.get("x-clara-user")
+		|| event.cookies.get("clara_user")
 	const userId = sanitizeUserId(requested || currentUserId())
 	return runWithUserContext(userId, async () => {
 		event.locals.userId = userId
-		event.cookies.set("assistant_user", userId, {
+		const cookieOptions = {
 			path: "/",
 			sameSite: "lax",
 			secure: false,
 			maxAge: 60 * 60 * 24 * 365,
-		})
+		} as const
+		event.cookies.set("clara_user", userId, cookieOptions)
 		return resolve(event)
 	})
 }

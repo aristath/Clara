@@ -13,7 +13,7 @@ afterEach(() => {
 
 describe("chat-memory-review script command", () => {
 	it("runs under plain node without SvelteKit alias resolution", () => {
-		const home = mkdtempSync(join(tmpdir(), "assistant-memory-review-home-"))
+		const home = mkdtempSync(join(tmpdir(), "clara-memory-review-home-"))
 		tempRoots.push(home)
 		const output = execFileSync(process.execPath, [
 			resolve("scripts/chat-memory-review.mjs"),
@@ -22,7 +22,7 @@ describe("chat-memory-review script command", () => {
 			"1",
 		], {
 			cwd: resolve("."),
-			env: { ...process.env, HOME: home, ASSISTANT_DEFAULT_USER: "user-1" },
+			env: { ...process.env, HOME: home, CLARA_DEFAULT_USER: "user-1" },
 			encoding: "utf8",
 		})
 

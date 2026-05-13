@@ -6,7 +6,7 @@ Before=multi-user.target
 
 [Service]
 Type=oneshot
-ExecStart=/home/aristath/assistant/hardware/unicorn_classic_setup.sh
+ExecStart=/home/aristath/clara/hardware/unicorn_classic_setup.sh
 RemainAfterExit=yes
 
 [Install]

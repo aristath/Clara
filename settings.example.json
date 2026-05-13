@@ -3,6 +3,6 @@
   "llmApiKey": "local",
   "defaultModel": "",
   "contextSize": 0,
-  "workspace": "~/.assistant",
+  "workspace": "~/.clara",
   "mcpServers": []
 }

@@ -24,7 +24,7 @@ describe('skills', () => {
 
 	it('teaches checked-in skill creation to write to the shared skill overlay', async () => {
 		const content = await readFile('data/skills/create-skill/SKILL.md', 'utf8');
-		expect(content).toContain('~/.assistant/skills/<skill-name>/SKILL.md');
+		expect(content).toContain('~/.clara/skills/<skill-name>/SKILL.md');
 		expect(content).not.toContain('@/skills/<skill-name>');
 	});
 

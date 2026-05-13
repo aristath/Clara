@@ -1,6 +1,6 @@
-# Assistant
+# Clara
 
-A local-first SvelteKit assistant for chat, tool use, scheduled tasks, and profile-local memory. It is designed for a single device running a shared local LLM/GPU runtime, with per-user chat data and device-wide scheduling state.
+A local-first SvelteKit runtime for Clara: chat, tool use, scheduled tasks, and profile-local memory. It is designed for a single device running a shared local LLM/GPU runtime, with per-user chat data and device-wide scheduling state.
 
 ## Development
 
@@ -26,8 +26,10 @@ python3 -m unittest hardware/unicorn_status_daemon_test.py
 ## Runtime Shape
 
 - Chat runs through `src/routes/api/chat/+server.ts`, with execution state in `src/lib/server/chat-runner.ts`.
-- Scheduled automation is stored as self-contained task Markdown in `data/tasks`; user-defined tasks live in `~/.assistant/tasks`.
-- Scheduler state and queued task work live in `~/.assistant/app.sqlite`, because the device has one shared LLM/GPU execution budget.
-- User-private chat history, assets, identity, scratchpad files, and settings live under `~/.assistant/users/<user-id>/`.
+- Scheduled automation is stored as self-contained task Markdown in `data/tasks`; user-defined tasks live in `~/.clara/tasks`.
+
+- Scheduler state and queued task work live in `~/.clara/app.sqlite`, because the device has one shared LLM/GPU execution budget.
+
+- User-private chat history, assets, identity, scratchpad files, and settings live under `~/.clara/users/<user-id>/`.
 
 Start with [docs/README.md](docs/README.md) for the full map.

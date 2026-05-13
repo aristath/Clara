@@ -22,7 +22,7 @@ This audit lists every date/time/duration family I found in the live checkout, e
 
 ## Durable Storage
 
-### User profile SQLite: `~/.assistant/users/<user-id>/.sessions.sqlite`
+### User profile SQLite: `~/.clara/users/<user-id>/.sessions.sqlite`
 
 Defined in `src/lib/server/core/user-db.ts`.
 
@@ -39,7 +39,7 @@ All timestamp columns here are `INTEGER` epoch milliseconds from `Date.now()` un
 | `chat_run_records` | `created_at`, `updated_at` | `chat-run-history.ts` | API converts to camelCase `createdAt`/`updatedAt`. |
 | `chat_run_events` | `created_at` | `appendChatRunEvent` | API converts to camelCase `createdAt`. |
 
-### Device SQLite: `~/.assistant/app.sqlite`
+### Device SQLite: `~/.clara/app.sqlite`
 
 Defined in `src/lib/server/core/app-db/schema.ts`.
 
@@ -120,7 +120,7 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | In-flight URL stale/wait | milliseconds, default `15 * 60 * 1000` | `content/url-cache.ts` | Wait error reports seconds. |
 | Agent recent-chat busy window | milliseconds, `10 * 60 * 1000` | `core/agent-busy.ts` | Based on latest message `created_at`. |
 | Activity heartbeat | milliseconds, default `5000`, minimum `1000` | `observability/activity.ts`, `docs/configuration.md` | Structured event includes `heartbeatMs`. |
-| Autonomy interval | milliseconds, default `5 * 60_000`, env `ASSISTANT_AUTONOMY_INTERVAL_MS` | `autonomy/service.ts` | Minimum `1000`. |
+| Autonomy interval | milliseconds, default `5 * 60_000`, env `CLARA_AUTONOMY_INTERVAL_MS` | `autonomy/service.ts` | Minimum `1000`. |
 | Scratchpad queue lease | seconds input, default `3600`, max `86400` | `scratchpad/constants.ts`, `tools/scratchpad.ts`, `scratchpad/queue.ts` | Stored as ISO UTC `lease_until`. |
 | Hardware token/status TTL | monotonic seconds floats | `hardware/unicorn_status_daemon.py` | Not wall-clock time; only for rendering/freshness. |
 | TUI retry and HTTP timeout | Go `time.Duration`, seconds | `clients/tui/main.go`, `clients/tui/api.go` | Does not format date/time values. |
@@ -158,7 +158,7 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | `docs/run-logging.md` | Run log entries record ISO timestamps. |
 | `docs/scheduler.md` | Tasks use five-field cron expressions; queue stores eligibility timestamp. |
 | `docs/tasks.md` | `schedule` is five-field cron; `staleAfterSeconds` and `timeout` are seconds. |
-| `docs/configuration.md` | `ASSISTANT_AUTONOMY_INTERVAL_MS`, `ACTIVITY_HEARTBEAT_MS`, and `memoryContext.timeoutMs` are milliseconds; working-memory windows are days. |
+| `docs/configuration.md` | `CLARA_AUTONOMY_INTERVAL_MS`, `ACTIVITY_HEARTBEAT_MS`, and `memoryContext.timeoutMs` are milliseconds; working-memory windows are days. |
 | `docs/tools.md` | `remember_working_memory` records `event_at`; shell/content tool docs describe timeout/cache durations. |
 
 ## Likely Problem Areas

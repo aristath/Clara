@@ -9,7 +9,7 @@ const DEFAULT_MAX_INPUT_SENTENCES = 96
 const DEFAULT_MAX_SUMMARY_SENTENCES = 6
 const DEFAULT_MIN_SENTENCE_CHARS = 24
 const DEFAULT_MAX_SENTENCE_CHARS = 800
-const DEFAULT_CACHE_DIR = join(homedir(), ".assistant", "models", "transformers")
+const DEFAULT_CACHE_DIR = join(homedir(), ".clara", "models", "transformers")
 
 type FeatureExtractionOptions = {
 	pooling: "mean"
@@ -60,8 +60,8 @@ export function createExtractiveContentSummarizer(
 	options: ExtractiveSummarizerOptions = {},
 	deps: ExtractiveSummarizerDeps = {},
 ): ContentSummarizer {
-	const model = options.model?.trim() || process.env.ASSISTANT_SUMMARIZER_MODEL?.trim() || DEFAULT_EXTRACTIVE_SUMMARIZER_MODEL
-	const cacheDir = options.cacheDir?.trim() || process.env.ASSISTANT_TRANSFORMERS_CACHE?.trim() || DEFAULT_CACHE_DIR
+	const model = options.model?.trim() || process.env.CLARA_SUMMARIZER_MODEL?.trim() || DEFAULT_EXTRACTIVE_SUMMARIZER_MODEL
+	const cacheDir = options.cacheDir?.trim() || process.env.CLARA_TRANSFORMERS_CACHE?.trim() || DEFAULT_CACHE_DIR
 	const maxInputSentences = boundedInteger(options.maxInputSentences, DEFAULT_MAX_INPUT_SENTENCES, 1, 512)
 	const maxSummarySentences = boundedInteger(options.maxSummarySentences, DEFAULT_MAX_SUMMARY_SENTENCES, 1, 24)
 	const minSentenceChars = boundedInteger(options.minSentenceChars, DEFAULT_MIN_SENTENCE_CHARS, 1, 200)

@@ -110,7 +110,7 @@ describe("settings ownership", () => {
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
 			workingMemoryContext: { pastDays: 2, futureDays: 9 },
-			memoryStore: { mem0: { collectionName: "assistant_memories" } },
+				memoryStore: { mem0: { collectionName: "clara_memories" } },
 		}
 		const userPreferences: UserPreferences = {
 			contextSize: 4096,
@@ -128,7 +128,7 @@ describe("settings ownership", () => {
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
 			workingMemoryContext: { pastDays: 2, futureDays: 9 },
-			memoryStore: { mem0: { collectionName: "assistant_memories" } },
+				memoryStore: { mem0: { collectionName: "clara_memories" } },
 		})
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("contextSize")
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("workspace")
@@ -159,13 +159,13 @@ describe("settings ownership", () => {
 	it("preserves an explicitly configured shared workspace", async () => {
 		await writeFile(mockState.userSettingsPath, JSON.stringify({
 			contextSize: 0,
-			workspace: "~/.assistant",
+			workspace: "~/.clara",
 		}), "utf8")
 
 		const { loadSettings } = await import("./settings")
 		const settings = await loadSettings()
 
-		expect(settings.workspace).toBe("~/.assistant")
+		expect(settings.workspace).toBe("~/.clara")
 	})
 
 	it("does not silently discard malformed user preferences", async () => {

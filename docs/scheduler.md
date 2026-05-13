@@ -4,7 +4,7 @@ The scheduler runs tasks through a device-wide queue. It supports exact cron sch
 
 Implementation: `src/lib/server/scheduling/scheduler.ts`
 
-State database: `~/.assistant/app.sqlite` through `src/lib/server/core/app-db/`
+State database: `~/.clara/app.sqlite` through `src/lib/server/core/app-db/`
 
 ## Why Device-Wide
 

@@ -61,7 +61,7 @@
 	<div class="brand-block">
 		<span class="brand-mark">A</span>
 		<div>
-			<span class="brand">Assistant</span>
+			<span class="brand">Clara</span>
 			<span class="brand-sub">local</span>
 		</div>
 	</div>

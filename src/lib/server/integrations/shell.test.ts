@@ -35,10 +35,10 @@ describe('runShell', () => {
 
 	it('passes explicit environment variables to the child process', async () => {
 		const { stdout } = await runShell(
-			`${process.execPath} -e "console.log(process.env.ASSISTANT_USER_ID)"`,
+			`${process.execPath} -e "console.log(process.env.CLARA_USER_ID)"`,
 			undefined,
 			0,
-			{ ASSISTANT_USER_ID: 'user-2' },
+			{ CLARA_USER_ID: 'user-2' },
 		);
 		expect(stdout.trim()).toBe('user-2');
 	});

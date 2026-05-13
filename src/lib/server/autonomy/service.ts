@@ -221,7 +221,7 @@ async function runModelAutonomyTurn(input: AutonomyTurnInput, settings: Settings
 }
 
 function autonomyIntervalMs(): number {
-	const raw = Number(process.env.ASSISTANT_AUTONOMY_INTERVAL_MS)
+	const raw = Number(process.env.CLARA_AUTONOMY_INTERVAL_MS)
 	return Number.isFinite(raw) ? Math.max(1000, Math.floor(raw)) : DEFAULT_AUTONOMY_INTERVAL_MS
 }
 

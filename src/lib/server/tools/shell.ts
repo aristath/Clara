@@ -1,7 +1,7 @@
 import { runCommand } from "../integrations/shell-exec"
 import { currentUserId } from "../core/users"
 import { appRoot } from "../core/app-root"
-import { ASSISTANT_DIR } from "../core/paths"
+import { CLARA_DIR } from "../core/paths"
 import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
 export async function runExec(command: string, opts: { cwd?: string; timeout?: number }): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
@@ -9,9 +9,9 @@ export async function runExec(command: string, opts: { cwd?: string; timeout?: n
 		cwd: opts.cwd,
 		timeoutMs: opts.timeout,
 		env: {
-			ASSISTANT_USER_ID: currentUserId(),
-			ASSISTANT_DATA_DIR: ASSISTANT_DIR,
-			ASSISTANT_APP_ROOT: appRoot(),
+			CLARA_USER_ID: currentUserId(),
+			CLARA_DATA_DIR: CLARA_DIR,
+			CLARA_APP_ROOT: appRoot(),
 		},
 	})
 	return { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode }

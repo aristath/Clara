@@ -13,7 +13,7 @@ Principle: every confirmed issue is fixed in code and covered by validation wher
 5. Consolidated chat run history and task run state so task state lives in app SQLite task tables.
 6. Replaced the accidental direct Postgres/pgvector memory backend with a Mem0 adapter backed by Postgres/pgvector.
 7. Centralized memory and chat embeddings in `src/lib/server/embeddings.ts`.
-8. Clarified `@/` workspace semantics and made app-owned scripts use `ASSISTANT_APP_ROOT`.
+8. Clarified `@/` workspace semantics and made app-owned scripts use `CLARA_APP_ROOT`.
 9. Split shell-step execution, loop execution, and agent tool-context wiring out of the task execution engine.
 10. Fixed task cancellation status propagation so cancelled runs emit and render as cancelled.
 11. Made overlay, skills, agents, settings, and user-profile reads ignore only missing files; malformed or unreadable files now fail visibly.

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs"
 import { afterAll, describe, expect, it } from "vitest"
 import { browserClick, browserClose, browserObserve, browserOpen, browserType } from "./browser"
 
-const hasChromium = Boolean(process.env.ASSISTANT_BROWSER_EXECUTABLE) ||
+const hasChromium = Boolean(process.env.CLARA_BROWSER_EXECUTABLE) ||
 	["/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"].some((path) => existsSync(path))
 
 const run = hasChromium ? describe : describe.skip

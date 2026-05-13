@@ -43,7 +43,7 @@
 	let taskLoadAbort: AbortController | null = null
 	let reconnectAbort: AbortController | null = null
 	let runStreamSeq = 0
-	const RUN_MODE_KEY = "assistant.taskRunMode"
+	const RUN_MODE_KEY = "clara.taskRunMode"
 	let runMode = $state<RunMode>(
 		typeof localStorage !== "undefined"
 			? normalizeRunMode(localStorage.getItem(RUN_MODE_KEY))

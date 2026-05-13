@@ -30,7 +30,7 @@ describe('run-log per-step subdirs', () => {
 		const { startRunLog } = await freshRunLog();
 		const logger = startRunLog('research-task', 'Research Task');
 		await logger.finish('done');
-		const expected = join(TMP_HOME, '.assistant', 'run-logs', logger.runId);
+		const expected = join(TMP_HOME, '.clara', 'run-logs', logger.runId);
 		expect(existsSync(expected)).toBe(false);
 	});
 
@@ -40,7 +40,7 @@ describe('run-log per-step subdirs', () => {
 		logger.log({ eventType: 'step_start', stepId: 'a', stepLabel: 'A' });
 		logger.log({ eventType: 'step_end', stepId: 'a', stepLabel: 'A', content: 'done' });
 		await logger.flush();
-		const expectedDir = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'a');
+		const expectedDir = join(TMP_HOME, '.clara', 'run-logs', logger.runId, 'a');
 		expect(readdirSync(expectedDir)).toEqual(['001.log']);
 		const text = readFileSync(join(expectedDir, '001.log'), 'utf-8');
 		expect(text).toContain('step_start');
@@ -53,7 +53,7 @@ describe('run-log per-step subdirs', () => {
 		logger.log({ eventType: 'step_start', stepId: 'a' });
 		await logger.flush();
 		expect(logger.runId).toBe('durable-run-1');
-		expect(existsSync(join(TMP_HOME, '.assistant', 'run-logs', 'durable-run-1', 'a', '001.log'))).toBe(true);
+		expect(existsSync(join(TMP_HOME, '.clara', 'run-logs', 'durable-run-1', 'a', '001.log'))).toBe(true);
 	});
 
 	it('separates steps into different subdirs', async () => {
@@ -62,8 +62,8 @@ describe('run-log per-step subdirs', () => {
 		logger.log({ eventType: 'step_start', stepId: 'a' });
 		logger.log({ eventType: 'step_start', stepId: 'b' });
 		await logger.flush();
-		const aDir = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'a');
-		const bDir = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'b');
+		const aDir = join(TMP_HOME, '.clara', 'run-logs', logger.runId, 'a');
+		const bDir = join(TMP_HOME, '.clara', 'run-logs', logger.runId, 'b');
 		expect(readdirSync(aDir)).toEqual(['001.log']);
 		expect(readdirSync(bDir)).toEqual(['001.log']);
 	});
@@ -73,7 +73,7 @@ describe('run-log per-step subdirs', () => {
 		const logger = startRunLog('research-task', 'Research Task');
 		logger.log({ eventType: 'step_start', stepId: 'inner', loopPath: 'outer[0]' });
 		await logger.flush();
-		const dir = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'outer[0]', 'inner');
+		const dir = join(TMP_HOME, '.clara', 'run-logs', logger.runId, 'outer[0]', 'inner');
 		expect(existsSync(join(dir, '001.log'))).toBe(true);
 	});
 
@@ -83,8 +83,8 @@ describe('run-log per-step subdirs', () => {
 		logger.log({ eventType: 'step_start', stepId: 's', loopPath: 'lp[0]' });
 		logger.log({ eventType: 'step_start', stepId: 's', loopPath: 'lp[1]' });
 		await logger.flush();
-		const dir0 = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'lp[0]', 's');
-		const dir1 = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'lp[1]', 's');
+		const dir0 = join(TMP_HOME, '.clara', 'run-logs', logger.runId, 'lp[0]', 's');
+		const dir1 = join(TMP_HOME, '.clara', 'run-logs', logger.runId, 'lp[1]', 's');
 		expect(readdirSync(dir0)).toEqual(['001.log']);
 		expect(readdirSync(dir1)).toEqual(['001.log']);
 	});
@@ -97,7 +97,7 @@ describe('run-log per-step subdirs', () => {
 		logger.log({ eventType: 'token', stepId: 'a', content: big });
 		logger.log({ eventType: 'token', stepId: 'a', content: big });
 		await logger.flush();
-		const dir = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'a');
+		const dir = join(TMP_HOME, '.clara', 'run-logs', logger.runId, 'a');
 		const files = readdirSync(dir).sort();
 		expect(files.length).toBeGreaterThanOrEqual(2);
 		expect(files).toContain('001.log');
@@ -110,7 +110,7 @@ describe('run-log per-step subdirs', () => {
 		// run-start without stepId — must not create runDir
 		logger.log({ eventType: 'run_start', content: 'hi' });
 		await logger.flush();
-		const runDir = join(TMP_HOME, '.assistant', 'run-logs', logger.runId);
+		const runDir = join(TMP_HOME, '.clara', 'run-logs', logger.runId);
 		expect(existsSync(runDir)).toBe(false);
 	});
 
@@ -119,7 +119,7 @@ describe('run-log per-step subdirs', () => {
 		const logger = startRunLog('task', 'My Task');
 		logger.log({ eventType: 'step_start', stepId: 'a' });
 		await logger.flush();
-		const metaPath = join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'meta.json');
+		const metaPath = join(TMP_HOME, '.clara', 'run-logs', logger.runId, 'meta.json');
 		const before = JSON.parse(readFileSync(metaPath, 'utf-8'));
 		expect(before.sourceId).toBe('task');
 		expect(before.sourceName).toBe('My Task');
@@ -135,10 +135,10 @@ describe('run-log per-step subdirs', () => {
 		const { startRunLog } = await freshRunLog();
 		const logger = startRunLog('research-task', 'Research Task');
 		const top = logger.stepLogPath('a');
-		expect(top).toBe(join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'a'));
+		expect(top).toBe(join(TMP_HOME, '.clara', 'run-logs', logger.runId, 'a'));
 		const nested = logger.stepLogPath('inner', 'lp[0]');
 		expect(nested).toBe(
-			join(TMP_HOME, '.assistant', 'run-logs', logger.runId, 'lp[0]', 'inner'),
+			join(TMP_HOME, '.clara', 'run-logs', logger.runId, 'lp[0]', 'inner'),
 		);
 	});
 });

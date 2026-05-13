@@ -66,11 +66,11 @@ Install the user service on the Pi:
 # Unicorn HAT HD needs the normal SPI0 device at /dev/spidev0.0.
 # Enable SPI through raspi-config or by setting dtparam=spi=on in
 # /boot/firmware/config.txt, then reboot if /dev/spidev0.0 is absent.
-python3 -m venv ~/.assistant/venvs/unicorn
-~/.assistant/venvs/unicorn/bin/python -m pip install --upgrade pip setuptools wheel
-~/.assistant/venvs/unicorn/bin/python -m pip install unicornhathd unicornhat numpy
+python3 -m venv ~/.clara/venvs/unicorn
+~/.clara/venvs/unicorn/bin/python -m pip install --upgrade pip setuptools wheel
+~/.clara/venvs/unicorn/bin/python -m pip install unicornhathd unicornhat numpy
 mkdir -p ~/.config/systemd/user
-cp ~/assistant/systemd/unicorn-status.service ~/.config/systemd/user/
+cp ~/clara/systemd/unicorn-status.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now unicorn-status.service
 ```
@@ -79,7 +79,7 @@ On Raspberry Pi 5, the classic Unicorn HAT also needs the experimental
 `rpi_ws281x` Pi 5 kernel module. Install the root setup service:
 
 ```sh
-sudo cp ~/assistant/systemd/unicorn-classic-setup.service /etc/systemd/system/
+sudo cp ~/clara/systemd/unicorn-classic-setup.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now unicorn-classic-setup.service
 ```
