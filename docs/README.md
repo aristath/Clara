@@ -35,7 +35,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 
 **Storage** - `~/.clara/app.sqlite` is shared by the device for scheduler, queue, URL cache, and app-level state. User tasks live in `~/.clara/tasks`. User-private data is stored below `~/.clara/users/<user-id>/`.
 
-**Scratchpad** - Profile-local durable files under `~/.clara/users/<user-id>/scratchpad`. Tasks use `tasks/<task-id>/...` paths for artifacts and queue files.
+**Scratchpad** - Profile-local temporary workspace files under `~/.clara/users/<user-id>/scratchpad`. Use it for drafts, intermediate artifacts, and task work queues, not for memories, reminders, scheduled tasks, identity, or settings.
 
 ## Directory Map
 
