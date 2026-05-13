@@ -168,11 +168,11 @@ async function loadAutonomyWorkingMemory(input: {
 			memoryStore,
 			now: input.now,
 			settings: input.settings,
-		}) ?? "# Working Memory\nNo active working memories in the configured rolling window."
+		}) ?? "# Memory\nNo time-relevant memories in the configured rolling window."
 	} catch (err) {
 		const message = errorMessage(err)
-		logAutonomy(input.logger, "context_error", `Working memory context unavailable: ${message}`)
-		return "# Working Memory\nWorking memory context is currently unavailable."
+		logAutonomy(input.logger, "context_error", `Memory context unavailable: ${message}`)
+		return "# Memory\nMemory context is currently unavailable."
 	}
 }
 
@@ -190,8 +190,8 @@ function buildAutonomyPrompt(input: {
 		"",
 		"Use your judgment and the available tools. You may notify the user, remember something, inspect local context, or simply do nothing.",
 		"Contact the user only when the timing or context makes it genuinely useful.",
-		"Do not store a working memory merely to record that this autonomy check happened, that no action was needed, or that you did not notify the user.",
-		"Working memories are for meaningful future-relevant state: intentions, decisions, discoveries, promises, open loops, projects, or user-relevant context.",
+		"Do not store a memory merely to record that this autonomy check happened, that no action was needed, or that you did not notify the user.",
+		"Memories are for meaningful future-relevant state: intentions, decisions, discoveries, promises, open loops, projects, or user-relevant context.",
 		"",
 		input.workingMemory,
 	]

@@ -9,7 +9,7 @@ vi.mock('../memory/context', () => ({
 }))
 
 vi.mock('../memory/working-memory', () => ({
-	formatWorkingMemoryContext: vi.fn(async () => '# Working Memory\nShort-term fact.'),
+	formatWorkingMemoryContext: vi.fn(async () => '# Memory\nShort-term fact.'),
 }))
 
 vi.mock('../core/identity', () => ({
@@ -31,7 +31,7 @@ const settings: Settings = {
 }
 
 describe('chat context', () => {
-	it('injects long-term memory and active working memory as separate context blocks', async () => {
+	it('injects relevant memory and time-relevant memory as separate context blocks', async () => {
 		const prompt = await buildSystemPrompt({
 			settings,
 			cleanMessages: [{ role: 'user', content: 'What is happening today?' }],
@@ -44,11 +44,11 @@ describe('chat context', () => {
 		expect(formatWorkingMemoryContext).toHaveBeenCalledWith('ari', { settings })
 		expect(prompt).toContain('# Relevant Memory')
 		expect(prompt).toContain('Long-term fact.')
-		expect(prompt).toContain('# Working Memory')
+		expect(prompt).toContain('# Memory')
 		expect(prompt).toContain('Short-term fact.')
 	})
 
-	it('continues chat context construction when working-memory lookup fails', async () => {
+	it('continues chat context construction when memory lookup fails', async () => {
 		vi.mocked(formatWorkingMemoryContext).mockRejectedValueOnce(new Error('mem0 offline'))
 
 		const prompt = await buildSystemPrompt({
@@ -60,6 +60,6 @@ describe('chat context', () => {
 		})
 
 		expect(prompt).toContain('# Relevant Memory')
-		expect(prompt).not.toContain('# Working Memory')
+		expect(prompt).not.toContain('# Memory')
 	})
 })

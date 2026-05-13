@@ -19,11 +19,13 @@ describe('image tools', () => {
 		expect(names).not.toContain('mark_chat_memory_reviewed');
 		expect(names).toContain('scratchpad_read');
 		expect(names).toContain('scratchpad_queue_claim');
-		expect(names).toContain('remember_working_memory');
-		expect(names).toContain('list_working_memories');
-		expect(names).toContain('update_working_memory');
-		expect(names).toContain('resolve_working_memory');
-		expect(names).toContain('delete_working_memory');
+		expect(names).toContain('remember_memory');
+		expect(names).toContain('search_memories');
+		expect(names).toContain('list_memories');
+		expect(names).toContain('update_memory');
+		expect(names).toContain('delete_memory');
+		expect(names).not.toContain('remember_working_memory');
+		expect(names).not.toContain('resolve_memory');
 		expect(names).not.toContain('recolor_image');
 	});
 

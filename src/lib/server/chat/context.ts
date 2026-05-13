@@ -129,7 +129,7 @@ export async function buildSystemPrompt(input: {
 		if (workingMemoryContext) parts.push(workingMemoryContext)
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err)
-		console.warn(`working memory context lookup skipped: ${message}`)
+		console.warn(`memory context lookup skipped: ${message}`)
 	}
 
 	// Identity belongs to chat context. Task execution does not load SOUL/USER.

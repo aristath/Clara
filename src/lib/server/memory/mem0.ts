@@ -124,12 +124,13 @@ export class Mem0MemoryStore implements MemoryStore {
 	}
 
 	async update(id: string, input: MemoryStoreUpdateInput): Promise<MemoryRecord | null> {
-		const content = input.content.trim()
-		if (!content) throw new Error("Mem0 memory content is required")
 		const existing = await this.get(id)
 		if (!existing) return null
-		await this.withMem0((client) => updateMem0Memory(client, id, content, recordMetadata(existing)))
-		return await this.get(id) ?? { ...existing, content }
+		const content = input.content === undefined ? existing.content : input.content.trim()
+		if (!content) throw new Error("Mem0 memory content is required")
+		const metadata = updatedRecordMetadata(existing, input)
+		await this.withMem0((client) => updateMem0Memory(client, id, content, metadata))
+		return await this.get(id) ?? { ...existing, content, metadata, tags: metadata.tags ?? existing.tags }
 	}
 
 	async reinforce(id: string, boost?: number): Promise<void> {
@@ -261,6 +262,16 @@ async function updateMem0Memory(
 
 function recordMetadata(record: MemoryRecord): Record<string, unknown> {
 	return isRecord(record.metadata) ? record.metadata : {}
+}
+
+function updatedRecordMetadata(record: MemoryRecord, input: MemoryStoreUpdateInput): Record<string, unknown> {
+	const metadata = { ...recordMetadata(record), ...(input.metadata ?? {}) }
+	if (input.tags !== undefined) metadata.tags = input.tags
+	return normalizeMemoryStoreMetadata({
+		content: input.content ?? record.content,
+		tags: input.tags,
+		metadata,
+	}) ?? {}
 }
 
 function toMemorySearchMatch(item: MemoryItem, similarityEligible: boolean): MemorySearchMatch {

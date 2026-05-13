@@ -40,7 +40,7 @@ The chat runtime internals are split by responsibility:
 
 Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle task work does not wait for the next timer tick.
 
-Chat context has two memory surfaces. Semantic memory search results are injected as `# Relevant Memory`. Short-term working memory inside the configured rolling time window is also injected separately as `# Working Memory` so Clara can see time-relevant facts without treating them as deterministic commands.
+Chat context has two memory surfaces. Semantic memory search results are injected as `# Relevant Memory`. Time-relevant memory inside the configured rolling time window is also injected separately as `# Memory` so Clara can see current facts without treating them as deterministic commands.
 
 ## Instructions
 

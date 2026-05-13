@@ -100,7 +100,9 @@ export interface MemoryStoreInput {
 }
 
 export interface MemoryStoreUpdateInput {
-	content: string
+	content?: string
+	tags?: string[]
+	metadata?: MemoryMetadata
 }
 
 export interface MemoryStoreResult {

@@ -168,7 +168,7 @@ describe('working memory service', () => {
 			settings: { workingMemoryContext: { pastDays: 3, futureDays: 8 } },
 		})
 
-		expect(context).toContain('# Working Memory')
+		expect(context).toContain('# Memory')
 		expect(context).toContain('Ari has an ophthalmologist appointment tomorrow at 17:00.')
 		expect(context).toContain('Recent working memory inside the past window.')
 		expect(context).not.toContain('Resolved thing')

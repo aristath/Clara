@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { currentUserId } from '../core/users'
+import { dedupStoreMemoryRecord } from '../memory/dedup'
+import { createMemoryStore } from '../memory/factory'
 import {
 	createWorkingMemory,
 	deleteWorkingMemory,
 	listWorkingMemories,
-	resolveWorkingMemory,
 	updateWorkingMemory,
 } from '../memory/working-memory'
 import { formatLocalDateTime } from '$lib/local-datetime'
@@ -12,6 +13,56 @@ import { memoryTools } from './memory'
 
 vi.mock('../core/users', () => ({
 	currentUserId: vi.fn(() => 'ari'),
+}))
+
+const workingRows = vi.hoisted(() => new Set<string>(['mem-1']))
+const memoryStoreMock = vi.hoisted(() => ({
+	list: vi.fn(async () => ({ items: [], total: 0, source: 'mem0' })),
+	searchSimilar: vi.fn(async () => []),
+	store: vi.fn(async () => ({ id: 'mem-generic', content: 'Stored durable memory' })),
+	update: vi.fn(async (id: string, input: { content?: string; tags?: string[]; metadata?: Record<string, unknown> }) => ({
+		id,
+		content: input.content ?? 'Updated memory',
+		tags: input.tags,
+		metadata: input.metadata,
+	})),
+	delete: vi.fn(async () => undefined),
+}))
+
+vi.mock('../core/app-db', () => ({
+	getAppHandle: vi.fn(() => ({
+		getWorkingMemory: (id: string) => workingRows.has(id) ? { memoryId: id, userId: 'ari' } : null,
+		upsertWorkingMemory: (input: { memoryId: string; userId: string; status?: 'active' | 'resolved'; eventAt: number; content?: string }) => ({
+			memoryId: input.memoryId,
+			userId: input.userId,
+			status: input.status ?? 'active',
+			eventAt: input.eventAt,
+			eventAtLocal: formatLocalDateTime(input.eventAt),
+			content: input.content ?? '',
+			createdAt: 1000,
+			updatedAt: 2000,
+		}),
+	})),
+}))
+
+vi.mock('../core/settings', () => ({
+	loadSettings: vi.fn(async () => ({ model: 'test' })),
+}))
+
+vi.mock('../memory/factory', () => ({
+	createMemoryStore: vi.fn(() => memoryStoreMock),
+}))
+
+vi.mock('../memory/dedup', () => ({
+	dedupStoreMemoryRecord: vi.fn(async () => ({
+		action: 'stored',
+		status: 'stored',
+		query: 'durable memory',
+		candidateCount: 0,
+		stored: { id: 'mem-generic' },
+		reason: 'No high-confidence duplicate found.',
+		candidates: [],
+	})),
 }))
 
 vi.mock('../memory/working-memory', () => ({
@@ -23,7 +74,6 @@ vi.mock('../memory/working-memory', () => ({
 	updateWorkingMemory: vi.fn(async () => ({
 		memory: { memoryId: 'mem-1', status: 'active', eventAtLocal: '2026-05-11 18:00:00', content: 'Updated', createdAt: 1000, updatedAt: 2000 },
 	})),
-	resolveWorkingMemory: vi.fn(async () => ({ memoryId: 'mem-1', status: 'resolved', eventAtLocal: '2026-05-11 18:00:00', content: 'Done', createdAt: 1000, updatedAt: 2000 })),
 	deleteWorkingMemory: vi.fn(async () => ({
 		memory: { memoryId: 'mem-1', status: 'active', eventAtLocal: '2026-05-11 18:00:00', content: 'Done', createdAt: 1000, updatedAt: 2000 },
 		backendDeleted: true,
@@ -31,7 +81,7 @@ vi.mock('../memory/working-memory', () => ({
 	})),
 }))
 
-function tool(name = 'remember_working_memory') {
+function tool(name = 'remember_memory') {
 	const found = memoryTools.find((candidate) => candidate.name === name)
 	if (!found) throw new Error(`${name} tool not registered`)
 	return found
@@ -40,9 +90,12 @@ function tool(name = 'remember_working_memory') {
 describe('memory tools', () => {
 	afterEach(() => {
 		vi.useRealTimers()
+		vi.clearAllMocks()
+		workingRows.clear()
+		workingRows.add('mem-1')
 	})
 
-	it('creates working memory from a local event timestamp', async () => {
+	it('creates memory with a local event timestamp', async () => {
 		const eventAt = new Date(2026, 4, 11, 17, 0, 0).getTime()
 		vi.mocked(createWorkingMemory).mockResolvedValueOnce({
 			action: 'stored',
@@ -65,29 +118,36 @@ describe('memory tools', () => {
 		})
 	})
 
-	it('recovers missing event_at instead of rejecting the memory', async () => {
-		vi.useFakeTimers()
-		vi.setSystemTime(new Date(2026, 4, 11, 12, 0, 0))
-		const eventAt = new Date(2026, 4, 11, 12, 0, 0).getTime()
-		vi.mocked(createWorkingMemory).mockResolvedValueOnce({
-			action: 'stored',
-			memory: { memoryId: 'mem-1', userId: 'ari', status: 'active', eventAt, content: 'A time-relevant fact', createdAt: 1000, updatedAt: 1000 },
-		})
-
+	it('stores durable memory without an event timestamp', async () => {
 		const result = await tool().execute({
-			content: 'A time-relevant fact',
+			content: 'Ari prefers concise answers.',
+			tags: ['preference'],
 		})
 
-		expect(createWorkingMemory).toHaveBeenCalledWith({
-			content: 'A time-relevant fact',
-			userId: 'ari',
-			eventAt,
+		expect(createMemoryStore).toHaveBeenCalled()
+		expect(dedupStoreMemoryRecord).toHaveBeenCalledWith(memoryStoreMock, 'Ari prefers concise answers.', {
+			tags: ['preference'],
+			metadata: undefined,
 		})
 		expect(result).toMatchObject({
 			ok: true,
-			data: {
-				warning: expect.stringContaining('missing'),
-			},
+			data: { action: 'stored', memory_id: 'mem-generic' },
+		})
+	})
+
+	it('stores memory without event_at as durable memory', async () => {
+		vi.useFakeTimers()
+		vi.setSystemTime(new Date(2026, 4, 11, 12, 0, 0))
+
+		const result = await tool().execute({
+			content: 'A durable fact',
+		})
+
+		expect(createWorkingMemory).not.toHaveBeenCalled()
+		expect(dedupStoreMemoryRecord).toHaveBeenCalled()
+		expect(result).toMatchObject({
+			ok: true,
+			data: { action: 'stored', memory_id: 'mem-generic' },
 		})
 		vi.useRealTimers()
 	})
@@ -118,7 +178,7 @@ describe('memory tools', () => {
 		vi.mocked(createWorkingMemory).mockResolvedValueOnce({
 			action: 'ignored',
 			memory: null,
-			reason: 'ignored no-op autonomy status instead of storing it as working memory',
+			reason: 'ignored no-op autonomy status instead of storing it as memory',
 		})
 
 		const result = await tool().execute({
@@ -132,7 +192,7 @@ describe('memory tools', () => {
 		})
 	})
 
-	it('lists working memories for verification', async () => {
+	it('lists memories with event times for verification', async () => {
 		vi.mocked(listWorkingMemories).mockResolvedValueOnce({
 			memories: [{
 				memoryId: 'mem-1',
@@ -146,13 +206,13 @@ describe('memory tools', () => {
 			}],
 		})
 
-		const result = await tool('list_working_memories').execute({ status: 'all', limit: 10 })
+		const result = await tool('list_memories').execute({ from: '2026-05-11 00:00:00', to: '2026-05-12 00:00:00', limit: 10 })
 
 		expect(listWorkingMemories).toHaveBeenCalledWith({
 			userId: 'ari',
 			status: 'all',
-			from: undefined,
-			to: undefined,
+			from: new Date(2026, 4, 11, 0, 0, 0).getTime(),
+			to: new Date(2026, 4, 12, 0, 0, 0).getTime(),
 			limit: 10,
 		})
 		expect(result).toMatchObject({
@@ -161,12 +221,11 @@ describe('memory tools', () => {
 		})
 	})
 
-	it('recovers list bounds and falls back from unknown list status', async () => {
+	it('recovers memory list bounds', async () => {
 		const from = Date.parse('2026-05-11T08:00:00.000Z')
 		const to = new Date(2026, 4, 11, 9, 30, 0).getTime()
 
-		const result = await tool('list_working_memories').execute({
-			status: 'nonsense',
+		const result = await tool('list_memories').execute({
 			from: '2026-05-11T08:00:00.000Z',
 			to: '2026-05-11 09:30',
 			limit: 5,
@@ -174,7 +233,7 @@ describe('memory tools', () => {
 
 		expect(listWorkingMemories).toHaveBeenCalledWith({
 			userId: 'ari',
-			status: 'active',
+			status: 'all',
 			from,
 			to,
 			limit: 5,
@@ -190,8 +249,8 @@ describe('memory tools', () => {
 		})
 	})
 
-	it('updates working memories by id', async () => {
-		await tool('update_working_memory').execute({
+	it('updates memories by id', async () => {
+		await tool('update_memory').execute({
 			memory_id: 'mem-1',
 			content: 'Updated',
 			event_at: '2026-05-11 18:00:00',
@@ -205,29 +264,49 @@ describe('memory tools', () => {
 		})
 	})
 
-	it('updates working-memory status without requiring content or time', async () => {
-		await tool('update_working_memory').execute({
-			memory_id: 'mem-1',
-			status: 'done',
+	it('can mark a durable memory active by adding event_at', async () => {
+		workingRows.clear()
+		vi.mocked(memoryStoreMock.update).mockResolvedValueOnce({
+			id: 'mem-durable',
+			content: 'Durable memory with a time now',
+			tags: undefined,
+			metadata: undefined,
 		})
 
-		expect(updateWorkingMemory).toHaveBeenCalledWith({
-			memoryId: 'mem-1',
-			userId: 'ari',
-			status: 'resolved',
+		const result = await tool('update_memory').execute({
+			memory_id: 'mem-durable',
+			content: 'Durable memory with a time now',
+			event_at: '2026-05-11 18:00:00',
+		})
+
+		expect(updateWorkingMemory).not.toHaveBeenCalled()
+		expect(memoryStoreMock.update).toHaveBeenCalledWith('mem-durable', { content: 'Durable memory with a time now' })
+		expect(result).toMatchObject({
+			ok: true,
+			data: { memory: expect.objectContaining({ memory_id: 'mem-durable', event_at: '2026-05-11 18:00:00' }) },
 		})
 	})
 
-	it('maps active status synonyms for working-memory updates', async () => {
-		await tool('update_working_memory').execute({
-			memory_id: 'mem-1',
-			status: 'open',
+	it('updates memory metadata without inventing a separate resolve action', async () => {
+		workingRows.clear()
+		vi.mocked(memoryStoreMock.update).mockResolvedValueOnce({
+			id: 'mem-durable',
+			content: 'Doctor appointment happened last week.',
+			tags: undefined,
+			metadata: { state: 'completed' },
 		})
 
-		expect(updateWorkingMemory).toHaveBeenCalledWith({
-			memoryId: 'mem-1',
-			userId: 'ari',
-			status: 'active',
+		const result = await tool('update_memory').execute({
+			memory_id: 'mem-durable',
+			metadata: { state: 'completed' },
+		})
+
+		expect(memoryStoreMock.update).toHaveBeenCalledWith('mem-durable', {
+			metadata: { state: 'completed' },
+		})
+		expect(result).toMatchObject({
+			ok: true,
+			data: { memory: expect.objectContaining({ metadata: { state: 'completed' } }) },
 		})
 	})
 
@@ -250,11 +329,9 @@ describe('memory tools', () => {
 		})
 	})
 
-	it('resolves and deletes working memories by id', async () => {
-		await tool('resolve_working_memory').execute({ memory_id: 'mem-1' })
-		await tool('delete_working_memory').execute({ memory_id: 'mem-1' })
+	it('deletes memories by id', async () => {
+		await tool('delete_memory').execute({ memory_id: 'mem-1' })
 
-		expect(resolveWorkingMemory).toHaveBeenCalledWith({ memoryId: 'mem-1', userId: 'ari' })
 		expect(deleteWorkingMemory).toHaveBeenCalledWith({ memoryId: 'mem-1', userId: 'ari' })
 	})
 
@@ -266,7 +343,7 @@ describe('memory tools', () => {
 			warning: 'Semantic memory mem-1 could not be deleted; deleted local working-memory row only: mem0 offline',
 		})
 
-		const result = await tool('delete_working_memory').execute({ memory_id: 'mem-1' })
+		const result = await tool('delete_memory').execute({ memory_id: 'mem-1' })
 
 		expect(result).toMatchObject({
 			ok: true,

@@ -4,7 +4,7 @@ Tools are model-call capabilities. The app exposes built-in tools, MCP tools, an
 
 Built-ins are grouped under `src/lib/server/tools/` and composed by `src/lib/server/tools/registry.ts`. MCP tools are discovered from configured MCP servers in `settings.mcpServers`. Context-only tools appear when the caller provides the matching `ToolContext` capability.
 
-The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `browser.ts`, `chat.ts`, `images.ts`, `research.ts`, `memory.ts`, and `notifications.ts`, then checks for duplicate tool names before exposing them.
+The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `browser.ts`, `chat.ts`, `images.ts`, `memory.ts`, and `notifications.ts`, then checks for duplicate tool names before exposing them.
 
 ## Built-In Tools
 
@@ -15,7 +15,11 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `list_directory` | List files and directories |
 | `run_shell` | Run a shell command with a timeout |
 | `read_url` | Read a URL through the global markdown cache |
-| `remember_working_memory` | Store a time-relevant short-term memory |
+| `remember_memory` | Store a memory; `event_at` records when it is about |
+| `search_memories` | Search stored memories by meaning and optional filters |
+| `list_memories` | List memories, optionally by event-time bounds |
+| `update_memory` | Update memory content or event time |
+| `delete_memory` | Delete a memory |
 | `notify_user` | Send a Telegram notification |
 | `search_previous_chats` | Semantic search over previous chats |
 | `edit_image` | Run a Pillow edit script and attach the result |

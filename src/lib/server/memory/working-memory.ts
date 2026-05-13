@@ -86,7 +86,7 @@ export async function createWorkingMemory(
 ): Promise<CreateWorkingMemoryResult> {
 	const content = optionalText(input.content)
 	if (!content) {
-		return { action: "ignored", memory: null, reason: "empty working memory content" }
+		return { action: "ignored", memory: null, reason: "empty memory content" }
 	}
 	const noopReason = noopAutonomyStatusReason(content)
 	if (noopReason) {
@@ -109,7 +109,7 @@ export async function createWorkingMemory(
 		memoryId = stored.id
 	} catch (err) {
 		memoryId = `wm-${randomUUID()}`
-		warning = `Semantic memory store failed; kept working memory in the local time index only: ${err instanceof Error ? err.message : String(err)}`
+		warning = `Semantic memory store failed; kept memory in the local time index only: ${err instanceof Error ? err.message : String(err)}`
 	}
 
 	const memory = app.upsertWorkingMemory({
@@ -257,8 +257,8 @@ export async function formatWorkingMemoryContext(
 	if (!records.length) return null
 
 	const lines = [
-		"# Working Memory",
-		"These are current short-term memories. Use them when relevant; newer user messages win.",
+		"# Memory",
+		"These are time-relevant memories. Use them when relevant; newer user messages win.",
 		"",
 	]
 	for (const { row, record } of records) {
@@ -393,7 +393,7 @@ function noopAutonomyStatusReason(content: string): string | null {
 			|| normalized.includes("no message")
 		)
 	) {
-		return "ignored no-op autonomy status instead of storing it as working memory"
+		return "ignored no-op autonomy status instead of storing it as memory"
 	}
 	return null
 }
