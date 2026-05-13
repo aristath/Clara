@@ -27,7 +27,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 
 **Tasks** - Scheduled automation. A task is a self-contained Markdown file with metadata, schedule, inputs, and inline steps. There is no separate reusable step-task registry.
 
-**Tools** - Built-in tools and MCP tools exposed to the model as OpenAI-compatible function definitions. `read_url` provides a global cached URL markdown layer. Extra context tools such as `enqueue_task`, `spawn_agent`, and `use_skill` appear only when the execution context provides them.
+**Tools** - Built-in tools and MCP tools exposed to the model as OpenAI-compatible function definitions. `read_url` provides a global cached URL markdown layer. Extra context tools such as `spawn_agent` and `load_skill` appear only when the execution context provides them.
 
 **Heartbeat** - App liveness signal. It says the process is alive and does not run Clara.
 

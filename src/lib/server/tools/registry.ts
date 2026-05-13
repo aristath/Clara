@@ -13,7 +13,7 @@ import { toolResultToText, type BuiltinTool, type ToolContext } from "./types"
 import { LOCAL_DATETIME_FORMAT } from "$lib/local-datetime"
 import { applyLlmStringsToToolDefinition } from "../llm/strings"
 
-export type { AgentRunOpts, BuiltinTool, TaskEnqueueOpts, ToolContext, ToolResult } from "./types"
+export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types"
 
 const tools: BuiltinTool[] = [
 	...filesystemTools,

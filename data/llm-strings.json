@@ -96,7 +96,6 @@
     "tool_results.previous_chats.item": "[{{index}}] {{date}} - session \"{{session_name}}\" - similarity {{score}}\n{{snippet}}",
     "tool_results.previous_chats.role.user": "User",
     "tool_results.previous_chats.role.assistant": "Assistant",
-    "tool_results.contextual.enqueue_unavailable": "enqueue_task is not available in this context.",
     "tool_results.contextual.agent_unavailable": "spawn_agent is not available in this context.",
     "tool_results.contextual.skill_not_found": "Skill '{{skill_name}}' not found.",
     "tool_results.contextual.skill_header": "# Skill: {{skill_name}}\n\n{{content}}",
@@ -112,7 +111,6 @@
     "tool_errors.tool_loop.max_rounds": "LLM tool loop exceeded {{max_rounds}} rounds without producing a final answer",
     "tool_errors.tool_loop.raw_json_parse_failed": "[raw - JSON parse failed: {{error}}]\n{{arguments}}",
     "tool_errors.agent.not_found": "Agent \"{{agent}}\" not found",
-    "tool_errors.task_enqueue_unavailable": "Task enqueue is not available in this context",
     "tool_errors.browser.open_absolute_url": "browser_open requires an absolute http(s) URL",
     "tool_errors.browser.target_required": "Browser action requires one of ref, selector, or text. Call browser_observe first when unsure.",
     "tool_errors.browser.upload_missing": "Upload file does not exist: {{path}}",
@@ -254,17 +252,11 @@
     "tools.scratchpad_queue_complete.parameters.status.description": "Final queue status.",
     "tools.scratchpad_queue_complete.parameters.result.description": "Optional result payload.",
     "tools.scratchpad_queue_complete.parameters.error.description": "Optional error text.",
-    "tools.enqueue_task.description": "Queue a task to run later through the scheduler.",
-    "tools.enqueue_task.parameters.task.description": "Name or slug of the task to queue.",
-    "tools.enqueue_task.parameters.inputs.description": "Optional key-value inputs.",
-    "tools.enqueue_task.parameters.title.description": "Optional queue title.",
-    "tools.enqueue_task.parameters.dedupe_key.description": "Optional dedupe key.",
-    "tools.enqueue_task.parameters.priority.description": "Optional queue priority.",
     "tools.spawn_agent.description": "Spawn an independent subagent with its own context window.",
     "tools.spawn_agent.parameters.prompt.description": "The subagent task.",
     "tools.spawn_agent.parameters.agent.description": "Configured agent name.",
     "tools.spawn_agent.parameters.system_prompt.description": "Custom system prompt for the subagent.",
-    "tools.use_skill.description": "Load a skill for the current task.\n\nAvailable skills:\n{{available_skills}}",
-    "tools.use_skill.parameters.name.description": "Skill name to load."
+    "tools.load_skill.description": "Load a skill for the current task.\n\nAvailable skills:\n{{available_skills}}",
+    "tools.load_skill.parameters.name.description": "Skill name to load."
   }
 }

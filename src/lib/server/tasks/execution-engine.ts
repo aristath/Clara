@@ -22,7 +22,6 @@ import type {
 	ExecutionStep,
 	ExecutionTarget,
 	TaskExecutionResumeState,
-	TaskExecutionResolver,
 } from "./execution-types"
 import type OpenAI from "openai"
 import { errorMessage } from "$lib/errors"
@@ -32,7 +31,6 @@ export type {
 	ExecutionStep,
 	ExecutionTarget,
 	TaskExecutionResumeState,
-	TaskExecutionResolver,
 } from "./execution-types"
 
 function agentWorkId(step: ExecutionStep, loopPath: string): string {
@@ -65,7 +63,6 @@ interface ExecutionRuntime {
 	logger?: RunLogger
 	workspace: string
 	runMode: RunMode
-	resolver?: TaskExecutionResolver
 	resume?: TaskExecutionResumeState
 	agentWorkOwned: boolean
 	skills: Skill[]
@@ -91,7 +88,6 @@ async function* executeSteps(
 		logger,
 		workspace,
 		runMode,
-		resolver,
 		resume,
 		agentWorkOwned,
 		skills,
@@ -106,7 +102,6 @@ async function* executeSteps(
 		mcpHandles,
 		workspace,
 		runMode,
-		resolver,
 		skills,
 		signal: () => activeSignal ?? signal,
 	})
@@ -398,7 +393,6 @@ export async function* executeExecutionTarget(
 	logger?: RunLogger,
 	initialOutputs?: Record<string, string>,
 	runMode: RunMode = "balanced",
-	resolver?: TaskExecutionResolver,
 	resume?: TaskExecutionResumeState,
 ): AsyncGenerator<ExecutionEvent> {
 	const resolved = expandSettings(settings)
@@ -420,7 +414,6 @@ export async function* executeExecutionTarget(
 		logger,
 		workspace,
 		runMode,
-		resolver,
 		resume,
 		agentWorkOwned: false,
 		skills,

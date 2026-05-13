@@ -5,7 +5,7 @@ description: Create or update a reusable skill: a compact, self-contained instru
 
 # Skill Creator
 
-Skills are reusable instruction sets loaded on demand with `use_skill`. They should teach a repeatable procedure, not restate general knowledge.
+Skills are reusable instruction sets loaded on demand with `load_skill`. They should teach a repeatable procedure, not restate general knowledge.
 
 ## Core principles
 

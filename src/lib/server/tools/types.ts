@@ -14,17 +14,9 @@ export interface AgentRunOpts {
 	systemPrompt?: string
 }
 
-export interface TaskEnqueueOpts {
-	inputs?: Record<string, string>
-	title?: string
-	dedupeKey?: string
-	priority?: number
-}
-
 export interface ToolContext {
 	skills?: Skill[]
 	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
-	taskEnqueuer?: (nameOrSlug: string, opts?: TaskEnqueueOpts) => Promise<string>
 }
 
 export interface BuiltinTool {

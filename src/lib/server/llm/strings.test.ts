@@ -27,7 +27,6 @@ describe("LLM strings", () => {
 
 	it("requires central text for contextual and built-in tool definitions", () => {
 		expect(() => getBuiltinToolDefinitions({
-			taskEnqueuer: async () => "{}",
 			agentRunner: async () => "",
 			skills: [{ name: "imagegen", description: "Images", content: "# Skill" }],
 		})).not.toThrow()

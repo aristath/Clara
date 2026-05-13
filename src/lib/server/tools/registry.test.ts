@@ -38,48 +38,39 @@ describe('image tools', () => {
 	});
 });
 
-describe('task queue tool', () => {
-	it('is exposed only when a task enqueuer is available', () => {
+describe('contextual tools', () => {
+	it('exposes load_skill when skills are available', () => {
 		const withoutContext = getBuiltinToolDefinitions()
 			.filter((tool) => tool.type === 'function')
 			.map((tool) => tool.function.name);
-		expect(withoutContext).not.toContain('enqueue_task');
+		expect(withoutContext).not.toContain('load_skill');
 
-		const withContext = getBuiltinToolDefinitions({ taskEnqueuer: async () => '{}' })
+		const withContext = getBuiltinToolDefinitions({
+			skills: [{ name: 'manage-skills', description: 'Manage skills.', content: 'Skill body.' }],
+		})
 			.filter((tool) => tool.type === 'function')
 			.map((tool) => tool.function.name);
-		expect(withContext).not.toContain('run_task');
-		expect(withContext).toContain('enqueue_task');
+		expect(withContext).toContain('load_skill');
 	});
 
-	it('normalizes enqueue_task arguments before delegating', async () => {
-		const taskEnqueuer = vi.fn(async () => '{"id":"queued"}');
-
-		const out = await callBuiltinTool('enqueue_task', {
-			task: 'worker',
-			inputs: { symbol: 'EXAMPLE.US', rank: 7 },
-			title: 'Generate queries for EXAMPLE.US',
-			dedupe_key: 'worker:EXAMPLE.US',
-			priority: 3.8,
-		}, { taskEnqueuer });
-
-		expect(out).toBe('{"id":"queued"}');
-		expect(taskEnqueuer).toHaveBeenCalledWith('worker', {
-			inputs: { symbol: 'EXAMPLE.US', rank: '7' },
-			title: 'Generate queries for EXAMPLE.US',
-			dedupeKey: 'worker:EXAMPLE.US',
-			priority: 3,
+	it('loads skill content by name', async () => {
+		const out = await callBuiltinTool('load_skill', {
+			name: 'manage-skills',
+		}, {
+			skills: [{ name: 'manage-skills', description: 'Manage skills.', content: 'Skill body.' }],
 		});
+
+		expect(out).toContain('# Skill: manage-skills');
+		expect(out).toContain('Skill body.');
 	});
 
-	it('rejects malformed enqueue_task inputs before delegating', async () => {
-		const taskEnqueuer = vi.fn(async () => '{"id":"queued"}');
-
-		await expect(callBuiltinTool('enqueue_task', {
-			task: 'worker',
-			inputs: { payload: { nested: true } },
-		}, { taskEnqueuer })).rejects.toThrow(/inputs\.payload/)
-
-		expect(taskEnqueuer).not.toHaveBeenCalled();
+	it('does not expose enqueue_task as an LLM tool', () => {
+		const names = getBuiltinToolDefinitions({
+			agentRunner: async () => '',
+			skills: [{ name: 'manage-skills', description: 'Manage skills.', content: 'Skill body.' }],
+		})
+			.filter((tool) => tool.type === 'function')
+			.map((tool) => tool.function.name);
+		expect(names).not.toContain('enqueue_task');
 	});
 });

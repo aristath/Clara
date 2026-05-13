@@ -3,10 +3,9 @@ import type { RunMode } from "$lib/run-mode"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { resolveAgent } from "../instructions/agents"
 import type { Skill } from "../instructions/skills"
-import { type AgentRunOpts, type TaskEnqueueOpts, type ToolContext } from "../tools/registry"
+import { type AgentRunOpts, type ToolContext } from "../tools/registry"
 import { streamWithTools } from "../llm/tool-loop"
 import { llmString } from "../llm/strings"
-import type { TaskExecutionResolver } from "./execution-types"
 
 export interface AgentToolContextOptions {
 	client: OpenAI
@@ -14,7 +13,6 @@ export interface AgentToolContextOptions {
 	mcpHandles: MCPClientHandle[]
 	workspace: string
 	runMode: RunMode
-	resolver?: TaskExecutionResolver
 	skills?: Skill[]
 	signal: () => AbortSignal | undefined
 }
@@ -22,7 +20,6 @@ export interface AgentToolContextOptions {
 export function createAgentToolContext(options: AgentToolContextOptions): ToolContext {
 	const context: ToolContext = {
 		agentRunner,
-		taskEnqueuer,
 		...(options.skills?.length ? { skills: options.skills } : {}),
 	}
 
@@ -57,19 +54,6 @@ export function createAgentToolContext(options: AgentToolContextOptions): ToolCo
 			})
 		}
 		return result
-	}
-
-	async function taskEnqueuer(nameOrSlug: string, opts?: TaskEnqueueOpts): Promise<string> {
-		if (!options.resolver) throw new Error(llmString("tool_errors.task_enqueue_unavailable"))
-		const item = await options.resolver.enqueueTask(nameOrSlug, opts)
-		return JSON.stringify({
-			id: item.id,
-			status: item.status,
-			taskId: item.taskId,
-			scheduleId: item.scheduleId,
-			title: item.title,
-			dedupeKey: item.dedupeKey,
-		})
 	}
 
 	return context
