@@ -182,18 +182,23 @@ export interface WorkingMemoryInput {
 	userId: string
 	status?: WorkingMemoryStatus
 	eventAt: number
+	content?: string
 }
 
 export interface WorkingMemoryPatch {
 	status?: WorkingMemoryStatus
 	eventAt?: number
+	content?: string
 }
+
+export type WorkingMemoryListStatus = WorkingMemoryStatus | 'all'
 
 export interface WorkingMemory {
 	memoryId: string
 	userId: string
 	status: WorkingMemoryStatus
 	eventAt: number
+	content: string
 	createdAt: number
 	updatedAt: number
 }
@@ -294,6 +299,7 @@ export interface WorkingMemoryRow {
 	user_id: string
 	status: WorkingMemoryStatus
 	event_at: number
+	content: string
 	created_at: number
 	updated_at: number
 }

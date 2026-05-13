@@ -166,10 +166,12 @@ function createWorkingMemoriesTable(db: DatabaseType): void {
 	    user_id      TEXT NOT NULL,
 	    status       TEXT NOT NULL CHECK(status IN ('active', 'resolved')),
 	    event_at     INTEGER NOT NULL,
+	    content      TEXT NOT NULL DEFAULT '',
 	    created_at   INTEGER NOT NULL,
 	    updated_at   INTEGER NOT NULL
 	  )
 	`)
+	ensureColumn(db, 'working_memories', 'content', `TEXT NOT NULL DEFAULT ''`)
 }
 
 function tableColumns(db: DatabaseType, table: string): Set<string> {
