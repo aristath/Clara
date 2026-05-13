@@ -1,4 +1,5 @@
 import { readFile, readdir, writeFile } from "node:fs/promises"
+import { llmString } from "../llm/strings"
 import { optionalBooleanArg, requiredStringArg, stringArg, type BuiltinTool } from "./types"
 
 export const filesystemTools: BuiltinTool[] = [
@@ -8,11 +9,11 @@ export const filesystemTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "read_file",
-				description: "Read the contents of a file at the given path. Use @/ as a prefix to refer to the workspace root and ~/ for the home directory.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						path: { type: "string", description: "Path to the file. Supports @/ (workspace) and ~/ (home) prefixes." },
+						path: { type: "string", description: "" },
 					},
 					required: ["path"],
 				},
@@ -27,13 +28,13 @@ export const filesystemTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "write_file",
-				description: "Write content to a file. Creates the file if it doesn't exist. Use @/ as a prefix to refer to the workspace root and ~/ for the home directory.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						path:    { type: "string",  description: "Path to the file. Supports @/ (workspace) and ~/ (home) prefixes." },
-						content: { type: "string",  description: "Content to write." },
-						append:  { type: "boolean", description: "Append to the file instead of overwriting it." },
+						path:    { type: "string",  description: "" },
+						content: { type: "string",  description: "" },
+						append:  { type: "boolean", description: "" },
 					},
 					required: ["path", "content"],
 				},
@@ -46,7 +47,7 @@ export const filesystemTools: BuiltinTool[] = [
 				encoding: "utf-8",
 				flag: optionalBooleanArg(append, "append") === true ? "a" : "w",
 			})
-			return `OK - wrote ${text.length} bytes to ${targetPath}`
+			return llmString("tool_results.write_file.ok", { bytes: text.length, path: targetPath })
 		},
 	},
 
@@ -56,11 +57,11 @@ export const filesystemTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "list_directory",
-				description: "List files and subdirectories at a path. Use @/ as a prefix to refer to the workspace root and ~/ for the home directory.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						path: { type: "string", description: "Directory path. Supports @/ (workspace) and ~/ (home) prefixes." },
+						path: { type: "string", description: "" },
 					},
 					required: ["path"],
 				},
@@ -69,7 +70,7 @@ export const filesystemTools: BuiltinTool[] = [
 		execute: async ({ path }) => {
 			const entries = await readdir(requiredStringArg(path, "path"), { withFileTypes: true })
 			return entries
-				.map((e) => `${e.isDirectory() ? "dir " : "file"} ${e.name}`)
+				.map((e) => `${e.isDirectory() ? llmString("tool_results.list_directory.directory") : llmString("tool_results.list_directory.file")} ${e.name}`)
 				.join("\n")
 		},
 	},

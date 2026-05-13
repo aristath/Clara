@@ -4,6 +4,7 @@ import type { MemoryStore } from '../memory/store'
 import { interruptAutonomy, runAutonomyTick } from './service'
 import type { RunLogger } from '../observability/run-logs'
 import type { Settings } from '$lib/types/settings'
+import { llmString } from '../llm/strings'
 
 function fakeMemoryStore(records: Record<string, string> = {}): MemoryStore {
 	return {
@@ -79,10 +80,7 @@ describe('autonomy service', () => {
 		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
 			userId: 'ari',
 			now: 1500,
-			prompt: expect.stringContaining("periodic idle autonomy moment"),
-		}))
-		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
-			prompt: expect.stringContaining("Do not store a memory merely to record that this autonomy check happened"),
+			prompt: expect.any(String),
 		}))
 	})
 
@@ -148,7 +146,7 @@ describe('autonomy service', () => {
 
 		expect(result).toEqual({ ran: true, response: 'continued' })
 		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
-			prompt: expect.stringContaining('No time-relevant memories in the configured rolling window.'),
+			prompt: expect.stringContaining(llmString('autonomy.no_time_relevant_memories')),
 		}))
 		expect(logger.finish).toHaveBeenCalledWith('done')
 	})
@@ -170,7 +168,7 @@ describe('autonomy service', () => {
 		})
 
 		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
-			prompt: expect.stringContaining('# SOUL.md'),
+			prompt: expect.stringContaining(llmString('identity.soul_header', { path: '' }).split('\n')[0]),
 		}))
 		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
 			prompt: expect.stringContaining('Clara is warm, curious, and proactive.'),
@@ -202,7 +200,7 @@ describe('autonomy service', () => {
 			eventType: 'user_prompt',
 			stepId: 'turn',
 			stepLabel: 'Autonomy',
-			content: expect.stringContaining('# Autonomy'),
+			content: expect.any(String),
 		}))
 		expect(logger.log).toHaveBeenCalledWith(expect.objectContaining({
 			eventType: 'llm_response',

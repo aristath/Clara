@@ -1,5 +1,6 @@
 import { readUrl } from "../content/url-cache"
 import { getDefaultContentSummarizer } from "../content/extractive-summarizer"
+import { llmString } from "../llm/strings"
 import { optionalBooleanArg, requiredStringArg, type BuiltinTool } from "./types"
 
 export const contentTools: BuiltinTool[] = [
@@ -9,13 +10,13 @@ export const contentTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "read_url",
-				description: "Read a URL through the global cached URL store. On cache miss it fetches, extracts article-like markdown, and stores the content in app.sqlite.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						url: { type: "string", description: "Absolute http(s) URL to read." },
-						include_content: { type: "boolean", description: "When true, include the full extracted markdown content even when a summary is available. If no summary is available, content is returned by default." },
-						refresh: { type: "boolean", description: "When true, bypass the cache and refresh the stored content." },
+						url: { type: "string", description: "" },
+						include_content: { type: "boolean", description: "" },
+						refresh: { type: "boolean", description: "" },
 					},
 					required: ["url"],
 				},
@@ -28,13 +29,13 @@ export const contentTools: BuiltinTool[] = [
 			})
 			const includeContent = optionalBooleanArg(include_content, "include_content") === true || !result.summary.trim()
 			const text = [
-				`URL: ${result.url}`,
-				`Cache: ${result.cacheStatus}`,
+				llmString("tool_results.read_url.url_label", { url: result.url }),
+				llmString("tool_results.read_url.cache_label", { cache_status: result.cacheStatus }),
 				"",
-				result.summary ? "## Summary" : undefined,
+				result.summary ? llmString("tool_results.read_url.summary_heading") : undefined,
 				result.summary || undefined,
 				includeContent ? "" : undefined,
-				includeContent ? "## Content" : undefined,
+				includeContent ? llmString("tool_results.read_url.content_heading") : undefined,
 				includeContent ? result.content : undefined,
 			].filter((part): part is string => typeof part === "string").join("\n")
 			return {

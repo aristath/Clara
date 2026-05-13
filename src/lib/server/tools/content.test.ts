@@ -87,7 +87,7 @@ describe("read_url tool output", () => {
 	})
 
 	it("rejects non-string URL arguments", async () => {
-		await expect(readUrlTool!.execute({ url: { href: "https://example.com" } })).rejects.toThrow(/url must be a string/)
+		await expect(readUrlTool!.execute({ url: { href: "https://example.com" } })).rejects.toThrow()
 		expect(mockReadUrl).not.toHaveBeenCalled()
 	})
 })

@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import { normalizeRunMode, runModeInstruction, type RunMode } from "$lib/run-mode"
+import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 import { loadSettings } from "../core/settings"
 import { defaultWorkspace, expandSettings } from "../core/workspace"
 import { loadIdentity } from "../core/identity"
@@ -13,6 +13,8 @@ import { getBuiltinToolDefinitions, type AgentRunOpts, type ToolContext } from "
 import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
 import { formatLocalDateTime } from "$lib/local-datetime"
+import { runModeInstruction } from "../llm/run-mode"
+import { llmString } from "../llm/strings"
 import { buildMemoryContext } from "../memory/context"
 import { formatWorkingMemoryContext } from "../memory/working-memory"
 import { toOpenAIMessage, type IncomingChatMessage } from "./messages"
@@ -113,9 +115,9 @@ export async function buildSystemPrompt(input: {
 	runMode: RunMode
 	workspace: string
 }): Promise<string> {
-	const datePrefix = `Today's date and time is ${formatLocalDateTime()}.`
-	const workspaceNote = `Your workspace is ${input.workspace}. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.`
-	const imageNote = "When the user asks to edit an attached image, use the provided local_path for that image. Prefer edit_image for deterministic edits such as cropping, resizing, recoloring, compositing, annotation, cleanup, filters, and format conversion. Use attach_image for images created by other tools or scripts so the result is displayed in chat."
+	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTime() })
+	const workspaceNote = llmString("system.workspace_note", { workspace: input.workspace })
+	const imageNote = llmString("chat.image_note")
 	const parts = [
 		`${datePrefix}\n${workspaceNote}\n${imageNote}\n${runModeInstruction(input.runMode)}`,
 	]
@@ -135,10 +137,10 @@ export async function buildSystemPrompt(input: {
 	// Identity belongs to chat context. Task execution does not load SOUL/USER.
 	const identity = await loadIdentity()
 	if (identity.soul.trim()) {
-		parts.push(`# SOUL.md — your identity (stored at ${userDataDir()}/identity/SOUL.md; use this exact path to read or edit it)\n\n${identity.soul}`)
+		parts.push(`${llmString("identity.soul_header", { path: `${userDataDir()}/identity/SOUL.md` })}\n\n${identity.soul}`)
 	}
 	if (identity.user.trim()) {
-		parts.push(`# USER.md — what you know about the user (stored at ${userDataDir()}/identity/USER.md; use this exact path to read or edit it)\n\n${identity.user}`)
+		parts.push(`${llmString("identity.user_header", { path: `${userDataDir()}/identity/USER.md` })}\n\n${identity.user}`)
 	}
 
 	return parts.join("\n\n")

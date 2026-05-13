@@ -6,6 +6,7 @@ import { formatLocalDateTime } from "$lib/local-datetime"
 import { embedTextBatch, embeddingConfigFromSettings, embedTexts as embedWithOpenAICompatibleApi, type EmbeddingConfig } from "../embeddings"
 import { loadSettings } from "../core/settings"
 import { currentUserId, runWithUserContext } from "../core/users"
+import { llmString } from "../llm/strings"
 import { displayText, parseStoredContent } from "$lib/types/chat"
 
 const DEFAULT_EMBED_TIMEOUT_MS = 8_000
@@ -233,16 +234,19 @@ async function indexQueuedMessages(limit: number): Promise<void> {
 }
 
 export function formatPreviousChatResults(results: PreviousChatSearchResult[]): string {
-	if (!results.length) return "No relevant previous chat snippets found."
+	if (!results.length) return llmString("tool_results.previous_chats.none")
 	const parts = results.map((result, index) => {
 		const date = formatLocalDateTime(result.createdAt)
-		return [
-			`[${index + 1}] ${date} — session "${result.sessionName}" — similarity ${result.score.toFixed(3)}`,
-			result.snippet,
-		].join("\n")
+		return llmString("tool_results.previous_chats.item", {
+			index: index + 1,
+			date,
+			session_name: result.sessionName,
+			score: result.score.toFixed(3),
+			snippet: result.snippet,
+		})
 	})
 	return [
-		"Previous chat snippets for this profile only. These are prior conversation excerpts, not curated long-term memories.",
+		llmString("tool_results.previous_chats.heading"),
 		"",
 		...parts,
 	].join("\n\n")
@@ -258,7 +262,10 @@ function buildContextSnippet(handle: SessionStmts, row: MessageRow): string {
 	const context = handle.listMessageContextWindow.all(row.session_id, Math.max(0, row.id - 2), row.id + 2) as MessageRow[]
 	const lines = context.map((message) => {
 		const text = truncate(normalizeText(messageText(message)), 500)
-		return `${message.role === "user" ? "User" : "Assistant"}: ${text}`
+		const role = message.role === "user"
+			? llmString("tool_results.previous_chats.role.user")
+			: llmString("tool_results.previous_chats.role.assistant")
+		return `${role}: ${text}`
 	}).filter((line) => line.trim().length > 0)
 	return lines.join("\n")
 }

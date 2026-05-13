@@ -12,6 +12,7 @@ import {
 	type BrowserTarget,
 } from "../integrations/browser"
 import { currentUserId } from "../core/users"
+import { llmString } from "../llm/strings"
 import { optionalBooleanArg, optionalStringArg, requiredStringArg, stringArg, type BuiltinTool } from "./types"
 
 export const browserTools: BuiltinTool[] = [
@@ -21,11 +22,11 @@ export const browserTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "browser_open",
-				description: "Open a URL in this profile's persistent Chromium browser and return the visible page state. Use for websites that need JavaScript, logins, forms, or browser-only tasks.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						url: { type: "string", description: "Absolute URL to open, including http:// or https://." },
+						url: { type: "string", description: "" },
 					},
 					required: ["url"],
 				},
@@ -33,7 +34,7 @@ export const browserTools: BuiltinTool[] = [
 		},
 		execute: async ({ url }) => {
 			const targetUrl = requiredStringArg(url, "url").trim()
-			if (!/^https?:\/\//i.test(targetUrl)) throw new Error("browser_open requires an absolute http(s) URL")
+			if (!/^https?:\/\//i.test(targetUrl)) throw new Error(llmString("tool_errors.browser.open_absolute_url"))
 			return formatBrowserObservation(await browserOpen(currentUserId(), targetUrl))
 		},
 	},
@@ -44,7 +45,7 @@ export const browserTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "browser_observe",
-				description: "Return the current browser page URL, title, visible text, and numbered interactive elements. Use before clicking, typing, uploading, or when page state changed.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {},
@@ -60,7 +61,7 @@ export const browserTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "browser_click",
-				description: "Click an element in the current browser page. Prefer a ref from browser_observe; selector and text matching are fallbacks.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: browserTargetSchema(),
@@ -76,13 +77,13 @@ export const browserTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "browser_type",
-				description: "Type text into an input, textarea, or contenteditable element in the current browser page. Prefer a ref from browser_observe.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
 						...browserTargetSchema(),
-						value: { type: "string", description: "Text to put into the target element." },
-						clear: { type: "boolean", description: "Clear the existing value first. Defaults to true." },
+						value: { type: "string", description: "" },
+						clear: { type: "boolean", description: "" },
 					},
 					required: ["value"],
 				},
@@ -100,11 +101,11 @@ export const browserTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "browser_press",
-				description: "Press a keyboard key in the current browser page, such as Enter, Escape, Tab, Backspace, ArrowDown, or a single letter.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						key: { type: "string", description: "Key to press. Defaults to Enter." },
+						key: { type: "string", description: "" },
 					},
 				},
 			},
@@ -118,12 +119,12 @@ export const browserTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "browser_upload_file",
-				description: "Attach a local file to a file input in the current browser page. Prefer a ref from browser_observe that points to an input type=file.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
 						...browserTargetSchema(),
-						path: { type: "string", description: "Local path to upload. Supports ~/ (home) and @/ (workspace)." },
+						path: { type: "string", description: "" },
 					},
 					required: ["path"],
 				},
@@ -141,7 +142,7 @@ export const browserTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "browser_screenshot",
-				description: "Capture the current browser viewport as an image and attach it to the chat.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {},
@@ -151,7 +152,11 @@ export const browserTools: BuiltinTool[] = [
 		execute: async () => {
 			const screenshot = await browserScreenshot(currentUserId())
 			const asset = await saveAssetBuffer(screenshot.buffer, { filename: screenshot.filename, mimeType: "image/png", source: "tool" })
-			return `Captured browser screenshot. Use this markdown in your response to display it:\n\n![Browser screenshot](${asset.url})\n\nAsset ID: ${asset.id}`
+			return llmString("tool_results.browser.screenshot", {
+				alt: llmString("tool_results.browser.screenshot_alt"),
+				url: asset.url,
+				asset_id: asset.id,
+			})
 		},
 	},
 
@@ -161,7 +166,7 @@ export const browserTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "browser_close",
-				description: "Close this profile's persistent browser session. Use when a browser task is complete or the page is stuck.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {},
@@ -170,16 +175,16 @@ export const browserTools: BuiltinTool[] = [
 		},
 		execute: async () => {
 			await browserClose(currentUserId())
-			return "Closed browser session."
+			return llmString("tool_results.browser.close")
 		},
 	},
 ]
 
 function browserTargetSchema(): Record<string, unknown> {
 	return {
-		ref: { type: "string", description: "Numbered element ref from browser_observe." },
-		selector: { type: "string", description: "CSS selector fallback, used when no ref is available." },
-		text: { type: "string", description: "Visible element text fallback, used when no ref or selector is available." },
+		ref: { type: "string", description: "" },
+		selector: { type: "string", description: "" },
+		text: { type: "string", description: "" },
 	}
 }
 
@@ -192,7 +197,7 @@ function browserTargetFromArgs(args: Record<string, unknown>): BrowserTarget {
 	if (selector) target.selector = selector
 	if (text) target.text = text
 	if (!target.ref && !target.selector && !target.text) {
-		throw new Error("Browser action requires one of ref, selector, or text. Call browser_observe first when unsure.")
+		throw new Error(llmString("tool_errors.browser.target_required"))
 	}
 	return target
 }

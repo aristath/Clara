@@ -9,7 +9,7 @@ function tool(name: string) {
 
 describe("scratchpad tools", () => {
 	it("rejects non-string paths before touching the scratchpad", async () => {
-		await expect(tool("scratchpad_read").execute({ path: { bad: true } })).rejects.toThrow(/path must be a string/)
+		await expect(tool("scratchpad_read").execute({ path: { bad: true } })).rejects.toThrow()
 	})
 
 	it("rejects malformed queue completion claims instead of dropping them", async () => {

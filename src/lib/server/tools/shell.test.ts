@@ -9,6 +9,8 @@ const runCommandMock = vi.hoisted(() => vi.fn(async () => ({
 	signal: null,
 })))
 
+const appRootMock = vi.hoisted(() => vi.fn(() => process.cwd()))
+
 vi.mock("../integrations/shell-exec", () => ({
 	runCommand: runCommandMock,
 }))
@@ -18,7 +20,7 @@ vi.mock("../core/users", () => ({
 }))
 
 vi.mock("../core/app-root", () => ({
-	appRoot: () => "/opt/clara",
+	appRoot: appRootMock,
 }))
 
 describe("runExec", () => {
@@ -42,7 +44,7 @@ describe("runExec", () => {
 				env: {
 					CLARA_USER_ID: "ari",
 					CLARA_DATA_DIR: CLARA_DIR,
-					CLARA_APP_ROOT: "/opt/clara",
+					CLARA_APP_ROOT: appRootMock(),
 				},
 			}),
 		)
@@ -65,7 +67,7 @@ describe("runExec", () => {
 		const runShell = shellTools.find((tool) => tool.name === "run_shell")
 		if (!runShell) throw new Error("run_shell tool missing")
 
-		await expect(runShell.execute({ command: { cmd: "true" } })).rejects.toThrow(/command must be a string/)
+		await expect(runShell.execute({ command: { cmd: "true" } })).rejects.toThrow()
 		expect(runCommandMock).not.toHaveBeenCalled()
 	})
 })

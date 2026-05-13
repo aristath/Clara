@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { saveAssetBuffer } from "../chat/assets"
+import { llmString } from "../llm/strings"
 import { formatExecResult, runExec, shellQuote } from "./shell"
 import { optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
@@ -12,25 +13,25 @@ export const imageTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "edit_image",
-				description: "Edit an image by running a Pillow Python snippet against a local input image and attaching the output to chat. Use this for general deterministic image edits such as recoloring, cropping, resizing, rotating, compositing, annotating, background cleanup, transparency changes, filters, and format conversion. For edits requiring new hallucinated content, explain the limitation or use another available generation backend.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
 						input_path: {
 							type: "string",
-							description: "Local path to the source image. Use the local_path shown for attached images. Supports @/ and ~/ prefixes.",
+							description: "",
 						},
 						python: {
 							type: "string",
-							description: "Python code to perform the edit. The tool predefines input_path, output_path, math, colorsys, Image, ImageOps, ImageEnhance, ImageFilter, ImageDraw, ImageChops, ImageColor, ImageStat, and image = Image.open(input_path).convert('RGBA'). Save to output_path, or assign a PIL Image to result/image.",
+							description: "",
 						},
 						filename: {
 							type: "string",
-							description: "Optional filename for the edited output. Defaults to edited.png.",
+							description: "",
 						},
 						alt: {
 							type: "string",
-							description: "Optional alt text or caption for the edited image.",
+							description: "",
 						},
 					},
 					required: ["input_path", "python"],
@@ -46,7 +47,7 @@ export const imageTools: BuiltinTool[] = [
 				await writeFile(scriptPath, script, "utf-8")
 				const { stdout, stderr, exitCode } = await runExec(`python3 ${shellQuote(scriptPath)}`, { timeout: 60_000 })
 				if (exitCode !== 0) {
-					return `edit_image failed.\n${formatExecResult(stdout, stderr, exitCode)}`
+					return llmString("tool_results.image.edit_failed", { details: formatExecResult(stdout, stderr, exitCode) })
 				}
 				const buffer = await readFile(outputPath)
 				const asset = await saveAssetBuffer(buffer, {
@@ -55,8 +56,13 @@ export const imageTools: BuiltinTool[] = [
 					source: "tool",
 				})
 				const label = optionalStringArg(alt, "alt") || asset.filename
-				const warnings = stderr.trim() ? `\n\nWarnings:\n${stderr.trim()}` : ""
-				return `Edited image. Use this markdown in your response to display it:\n\n![${label}](${asset.url})\n\nAsset ID: ${asset.id}${warnings}`
+				const warnings = stderr.trim() ? llmString("tool_results.image.warnings", { warnings: stderr.trim() }) : ""
+				return llmString("tool_results.image.edited", {
+					alt: label,
+					url: asset.url,
+					asset_id: asset.id,
+					warnings,
+				})
 			} finally {
 				await rm(workdir, { recursive: true, force: true }).catch(() => {})
 			}
@@ -69,14 +75,14 @@ export const imageTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "attach_image",
-				description: "Attach an image to the chat from a local path or a data URL. Use this after creating or locating an image so it can be shown in the final answer.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						path: { type: "string", description: "Local path to an image file. Supports @/ and ~/ prefixes." },
-						data_url: { type: "string", description: "Image data URL, such as data:image/png;base64,..." },
-						filename: { type: "string", description: "Display filename for the image." },
-						alt: { type: "string", description: "Short alt text or caption." },
+						path: { type: "string", description: "" },
+						data_url: { type: "string", description: "" },
+						filename: { type: "string", description: "" },
+						alt: { type: "string", description: "" },
 					},
 				},
 			},
@@ -95,19 +101,23 @@ export const imageTools: BuiltinTool[] = [
 				buffer = await readFile(sourcePath)
 				mimeType = mimeFromFilename(sourcePath) ?? mimeType
 			} else {
-				throw new Error("attach_image requires either path or data_url")
+				throw new Error(llmString("tool_errors.image.attach_source_required"))
 			}
 
 			const asset = await saveAssetBuffer(buffer, { filename: sourceName, mimeType, source: "tool" })
 			const label = optionalStringArg(alt, "alt") || asset.filename
-			return `Attached image. Use this markdown in your response to display it:\n\n![${label}](${asset.url})\n\nAsset ID: ${asset.id}`
+			return llmString("tool_results.image.attached", {
+				alt: label,
+				url: asset.url,
+				asset_id: asset.id,
+			})
 		},
 	},
 ]
 
 function parseDataUrl(value: string): { mimeType: string; buffer: Buffer } {
 	const match = value.match(/^data:([^;,]+);base64,(.+)$/s)
-	if (!match) throw new Error("data_url must be a base64 data URL")
+	if (!match) throw new Error(llmString("tool_errors.image.data_url_base64"))
 	return {
 		mimeType: match[1],
 		buffer: Buffer.from(match[2], "base64"),

@@ -1,9 +1,10 @@
 import { currentUserId } from "../core/users"
-import { formatLocalDateTime, LOCAL_DATETIME_FORMAT, recoverLocalDateTimeInput } from "$lib/local-datetime"
+import { formatLocalDateTime, recoverLocalDateTimeInput } from "$lib/local-datetime"
 import { getAppHandle } from "../core/app-db"
 import { loadSettings } from "../core/settings"
 import { dedupStoreMemoryRecord } from "../memory/dedup"
 import { createMemoryStore } from "../memory/factory"
+import { llmString } from "../llm/strings"
 import type { MemoryRecord, MemorySearchMatch, MemoryStore } from "../memory/store"
 import {
 	createWorkingMemory,
@@ -21,14 +22,14 @@ export const memoryTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "remember_memory",
-				description: "Store a memory for Clara. Add event_at when the memory is about a specific time.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						content: { type: "string", description: "Self-contained fact, preference, plan, decision, or useful context to remember." },
-						event_at: { type: "string", description: `Optional local datetime the memory is about, formatted as ${LOCAL_DATETIME_FORMAT}. ISO-like input is recovered with timezone offsets respected.` },
-						tags: { type: "array", items: { type: "string" }, description: "Optional tags for filtering." },
-						metadata: { type: "object", description: "Optional structured metadata such as domain, symbol, kind, theme, or source." },
+						content: { type: "string", description: "" },
+						event_at: { type: "string", description: "" },
+						tags: { type: "array", items: { type: "string" }, description: "" },
+						metadata: { type: "object", description: "" },
 					},
 					required: ["content"],
 				},
@@ -50,7 +51,7 @@ export const memoryTools: BuiltinTool[] = [
 				if (result.action === "ignored") {
 					return {
 						ok: true,
-						text: `No memory was stored: ${result.reason}.`,
+						text: llmString("tool_results.memory.ignored", { reason: result.reason }),
 						data: {
 							action: "ignored",
 							reason: result.reason,
@@ -61,7 +62,11 @@ export const memoryTools: BuiltinTool[] = [
 				const memory = requireMemory(result.memory)
 				return {
 					ok: true,
-					text: `Stored memory ${memory.memoryId} for ${formatLocalDateTime(memory.eventAt)}.${joinWarnings(recovered.warning, result.warning)}`,
+					text: llmString("tool_results.memory.stored_for_event", {
+						memory_id: memory.memoryId,
+						event_at: formatLocalDateTime(memory.eventAt),
+						warnings: joinWarnings(recovered.warning, result.warning),
+					}),
 					data: {
 						action: "stored",
 						memory_id: memory.memoryId,
@@ -79,7 +84,10 @@ export const memoryTools: BuiltinTool[] = [
 				const stored = await store.store({ content: text, tags: parsedTags, metadata: parsedMetadata })
 				return {
 					ok: true,
-					text: `Stored memory ${stored.id}. Duplicate search failed first, so the memory was saved directly.${joinWarnings(result.error)}`,
+					text: llmString("tool_results.memory.stored_after_search_failed", {
+						memory_id: stored.id,
+						warnings: joinWarnings(result.error),
+					}),
 					data: {
 						action: "stored",
 						memory_id: stored.id,
@@ -91,7 +99,10 @@ export const memoryTools: BuiltinTool[] = [
 			if (result.action === "reinforced") {
 				return {
 					ok: true,
-					text: `Reinforced existing memory ${result.duplicateId}: ${result.reason}.`,
+					text: llmString("tool_results.memory.reinforced", {
+						memory_id: result.duplicateId,
+						reason: result.reason,
+					}),
 					data: {
 						action: "reinforced",
 						memory_id: result.duplicateId,
@@ -102,7 +113,7 @@ export const memoryTools: BuiltinTool[] = [
 			}
 			return {
 				ok: true,
-				text: `Stored memory ${result.stored?.id}.`,
+				text: llmString("tool_results.memory.stored", { memory_id: result.stored?.id }),
 				data: {
 					action: "stored",
 					memory_id: result.stored?.id,
@@ -117,17 +128,17 @@ export const memoryTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "search_memories",
-				description: "Search Clara's stored memories by meaning and optional metadata filters.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						query: { type: "string", description: "What to search for." },
-						limit: { type: "number", description: "Maximum memories to return, 1-20. Defaults to 10." },
-						domain: { type: "string", description: "Optional exact metadata domain filter." },
-						symbol: { type: "string", description: "Optional exact metadata symbol filter." },
-						kind: { type: "string", description: "Optional exact metadata kind filter." },
-						theme: { type: "string", description: "Optional exact metadata theme filter." },
-						tags: { type: "array", items: { type: "string" }, description: "Optional tag filters." },
+						query: { type: "string", description: "" },
+						limit: { type: "number", description: "" },
+						domain: { type: "string", description: "" },
+						symbol: { type: "string", description: "" },
+						kind: { type: "string", description: "" },
+						theme: { type: "string", description: "" },
+						tags: { type: "array", items: { type: "string" }, description: "" },
 					},
 					required: ["query"],
 				},
@@ -141,7 +152,7 @@ export const memoryTools: BuiltinTool[] = [
 			})
 			return {
 				ok: true,
-				text: `Found ${memories.length} memor${memories.length === 1 ? "y" : "ies"}.`,
+				text: llmString("tool_results.memory.found_count", { count: memories.length, warnings: "" }),
 				data: { memories: memories.map(publicSemanticMemory) },
 			}
 		},
@@ -152,18 +163,18 @@ export const memoryTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "list_memories",
-				description: "List memories. Use from/to to list memories with event times; otherwise this lists durable memories.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						from: { type: "string", description: `Optional local lower bound, formatted as ${LOCAL_DATETIME_FORMAT}. ISO-like input is recovered with timezone offsets respected.` },
-						to: { type: "string", description: `Optional local upper bound, formatted as ${LOCAL_DATETIME_FORMAT}. ISO-like input is recovered with timezone offsets respected.` },
-						limit: { type: "number", description: "Maximum memories to return, 1-100. Defaults to 25." },
-						domain: { type: "string", description: "Optional exact metadata domain filter for durable memories." },
-						symbol: { type: "string", description: "Optional exact metadata symbol filter for durable memories." },
-						kind: { type: "string", description: "Optional exact metadata kind filter for durable memories." },
-						theme: { type: "string", description: "Optional exact metadata theme filter for durable memories." },
-						tags: { type: "array", items: { type: "string" }, description: "Optional tag filters for durable memories." },
+						from: { type: "string", description: "" },
+						to: { type: "string", description: "" },
+						limit: { type: "number", description: "" },
+						domain: { type: "string", description: "" },
+						symbol: { type: "string", description: "" },
+						kind: { type: "string", description: "" },
+						theme: { type: "string", description: "" },
+						tags: { type: "array", items: { type: "string" }, description: "" },
 					},
 				},
 			},
@@ -182,7 +193,10 @@ export const memoryTools: BuiltinTool[] = [
 				})
 				return {
 					ok: true,
-					text: `Found ${result.memories.length} memor${result.memories.length === 1 ? "y" : "ies"}.${warnings.length ? ` ${warnings.join(" ")}` : ""}`,
+					text: llmString("tool_results.memory.found_count", {
+						count: result.memories.length,
+						warnings: warnings.length ? ` ${warnings.join(" ")}` : "",
+					}),
 					data: {
 						memories: result.memories.map(publicMemoryItem),
 						...(warnings.length ? { warnings } : {}),
@@ -196,7 +210,7 @@ export const memoryTools: BuiltinTool[] = [
 			})
 			return {
 				ok: true,
-				text: `Found ${result.items.length} memor${result.items.length === 1 ? "y" : "ies"}.`,
+				text: llmString("tool_results.memory.found_count", { count: result.items.length, warnings: "" }),
 				data: {
 					memories: result.items.map(publicSemanticMemory),
 					total: result.total,
@@ -210,15 +224,15 @@ export const memoryTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "update_memory",
-				description: "Update a memory by ID. Supplying event_at attaches or changes the memory's event time.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						memory_id: { type: "string", description: "Memory ID from remember_memory, search_memories, or list_memories." },
-						content: { type: "string", description: "Replacement content. Optional if only changing event_at." },
-						event_at: { type: "string", description: `Replacement local datetime, formatted as ${LOCAL_DATETIME_FORMAT}. ISO-like input is recovered with timezone offsets respected.` },
-						tags: { type: "array", items: { type: "string" }, description: "Optional replacement tags." },
-						metadata: { type: "object", description: "Optional metadata fields to merge into the memory." },
+						memory_id: { type: "string", description: "" },
+						content: { type: "string", description: "" },
+						event_at: { type: "string", description: "" },
+						tags: { type: "array", items: { type: "string" }, description: "" },
+						metadata: { type: "object", description: "" },
 					},
 					required: ["memory_id"],
 				},
@@ -245,7 +259,7 @@ export const memoryTools: BuiltinTool[] = [
 					if (!metadataUpdate) {
 						return {
 							ok: true,
-							text: `Memory ${memoryId} was not found.`,
+							text: llmString("tool_results.memory.not_found", { memory_id: memoryId }),
 							data: { action: "not_found", memory_id: memoryId },
 						}
 					}
@@ -253,7 +267,7 @@ export const memoryTools: BuiltinTool[] = [
 				if (!hasValue(content) && !recovered) {
 					return {
 						ok: true,
-						text: `Updated memory ${memoryId}.`,
+						text: llmString("tool_results.memory.updated", { memory_id: memoryId, warnings: "" }),
 						data: { memory: publicSemanticMemory(requireMemory(metadataUpdate)) },
 					}
 				}
@@ -266,7 +280,10 @@ export const memoryTools: BuiltinTool[] = [
 				const result = await updateWorkingMemory(input)
 				return {
 					ok: true,
-					text: `Updated memory ${result.memory.memoryId}.${joinWarnings(recovered?.warning, result.warning)}`,
+					text: llmString("tool_results.memory.updated", {
+						memory_id: result.memory.memoryId,
+						warnings: joinWarnings(recovered?.warning, result.warning),
+					}),
 					data: {
 						memory: publicMemoryItem(result.memory),
 						...dataWarnings(recovered?.warning, result.warning),
@@ -285,7 +302,7 @@ export const memoryTools: BuiltinTool[] = [
 				if (!memory) {
 					return {
 						ok: true,
-						text: `Memory ${memoryId} was not found.`,
+						text: llmString("tool_results.memory.not_found", { memory_id: memoryId }),
 						data: { action: "not_found", memory_id: memoryId },
 					}
 				}
@@ -297,7 +314,11 @@ export const memoryTools: BuiltinTool[] = [
 				})
 				return {
 					ok: true,
-					text: `Updated memory ${memoryId} for ${formatLocalDateTime(row.eventAt)}.${joinWarnings(recovered.warning)}`,
+					text: llmString("tool_results.memory.updated_for_event", {
+						memory_id: memoryId,
+						event_at: formatLocalDateTime(row.eventAt),
+						warnings: joinWarnings(recovered.warning),
+					}),
 					data: {
 						memory: publicMemoryItem({
 							memoryId: row.memoryId,
@@ -316,7 +337,7 @@ export const memoryTools: BuiltinTool[] = [
 			if (!hasValue(content) && !parsedTags && !parsedMetadata) {
 				return {
 					ok: true,
-					text: `No update was requested for memory ${memoryId}.`,
+					text: llmString("tool_results.memory.no_update", { memory_id: memoryId }),
 					data: { action: "ignored", memory_id: memoryId },
 				}
 			}
@@ -329,13 +350,13 @@ export const memoryTools: BuiltinTool[] = [
 			if (!memory) {
 				return {
 					ok: true,
-					text: `Memory ${memoryId} was not found.`,
+					text: llmString("tool_results.memory.not_found", { memory_id: memoryId }),
 					data: { action: "not_found", memory_id: memoryId },
 				}
 			}
 			return {
 				ok: true,
-				text: `Updated memory ${memory.id}.`,
+				text: llmString("tool_results.memory.updated", { memory_id: memory.id, warnings: "" }),
 				data: { memory: publicSemanticMemory(memory) },
 			}
 		},
@@ -346,11 +367,11 @@ export const memoryTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "delete_memory",
-				description: "Delete a memory.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						memory_id: { type: "string", description: "Memory ID to delete." },
+						memory_id: { type: "string", description: "" },
 					},
 					required: ["memory_id"],
 				},
@@ -363,7 +384,7 @@ export const memoryTools: BuiltinTool[] = [
 				await store.delete(memoryId)
 				return {
 					ok: true,
-					text: `Deleted memory ${memoryId}.`,
+					text: llmString("tool_results.memory.deleted", { memory_id: memoryId }),
 					data: { action: "deleted", memory_id: memoryId, backend_deleted: true },
 				}
 			}
@@ -371,8 +392,11 @@ export const memoryTools: BuiltinTool[] = [
 			return {
 				ok: true,
 				text: memory.backendDeleted
-					? `Deleted memory ${memory.memory.memoryId}.`
-					: `Deleted memory ${memory.memory.memoryId} locally, but semantic backend deletion did not complete.${joinWarnings(memory.warning)}`,
+					? llmString("tool_results.memory.deleted", { memory_id: memory.memory.memoryId })
+					: llmString("tool_results.memory.deleted_local", {
+						memory_id: memory.memory.memoryId,
+						warnings: joinWarnings(memory.warning),
+					}),
 				data: {
 					action: memory.backendDeleted ? "deleted" : "deleted_locally",
 					memory: publicMemoryItem(memory.memory),
@@ -386,7 +410,7 @@ export const memoryTools: BuiltinTool[] = [
 ]
 
 function requireMemory<T>(memory: T | null): T {
-	if (!memory) throw new Error("Memory was not stored")
+	if (!memory) throw new Error(llmString("tool_errors.memory.not_stored"))
 	return memory
 }
 
@@ -455,9 +479,9 @@ function metadataFilters(input: {
 
 function optionalStringArray(value: unknown, field: string): string[] | undefined {
 	if (value === undefined || value === null) return undefined
-	if (!Array.isArray(value)) throw new Error(`${field} must be an array of strings`)
+	if (!Array.isArray(value)) throw new Error(llmString("tool_errors.array_of_strings_required", { field }))
 	const items = value.map((item, index) => {
-		if (typeof item !== "string") throw new Error(`${field}[${index}] must be a string`)
+		if (typeof item !== "string") throw new Error(llmString("tool_errors.array_item_string_required", { field, index }))
 		return item.trim()
 	}).filter(Boolean)
 	return items.length ? [...new Set(items)] : undefined
@@ -465,7 +489,7 @@ function optionalStringArray(value: unknown, field: string): string[] | undefine
 
 function optionalRecord(value: unknown, field: string): Record<string, unknown> | undefined {
 	if (value === undefined || value === null) return undefined
-	if (typeof value !== "object" || Array.isArray(value)) throw new Error(`${field} must be an object`)
+	if (typeof value !== "object" || Array.isArray(value)) throw new Error(llmString("tool_errors.object_required", { field }))
 	return value as Record<string, unknown>
 }
 
