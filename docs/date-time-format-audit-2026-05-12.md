@@ -8,7 +8,7 @@ This audit lists every date/time/duration family I found in the live checkout, e
 |---|---:|---|---|
 | Epoch milliseconds | `1714464000000` | Absolute Unix time, no display timezone until formatted | SQLite columns, JSON APIs, scheduler, chat/session state, URL cache, memory projection |
 | Local canonical date-time | `2026-05-12 11:30:00` | Assistant-local time by app contract | LLM system prompts, autonomy prompt, working-memory text, previous-chat snippets, memory-review transcripts, memory panel, diagnostics, runs panel, MAGI panel |
-| ISO 8601 UTC string | `2026-05-12T08:30:00.000Z` | UTC because `Date.prototype.toISOString()` always emits `Z` | Dependency/storage boundaries such as Mem0 payload fields, run logs, activity event `ts`, scratchpad queues, research notes |
+| ISO 8601 UTC string | `2026-05-12T08:30:00.000Z` | UTC because `Date.prototype.toISOString()` always emits `Z` | Dependency/storage boundaries such as Mem0 payload fields, run logs, activity event `ts`, scratchpad queues |
 | Browser locale date-time | `new Date(ms).toLocaleString()` | Browser/user locale and browser timezone, format not pinned | Replaced in the main app UI by local canonical date-time. |
 | Browser locale time only | `new Date(ms).toLocaleTimeString()` | Browser/user locale and browser timezone, date omitted | Replaced in the main app UI by local canonical date-time. |
 | Five-field cron | `"17 */3 * * *"` | Interpreted by `node-cron`; no timezone option is passed, so this is process local time | Task metadata, scheduler registrations, schedule editor |
@@ -74,7 +74,6 @@ All timestamp columns are `INTEGER` epoch milliseconds from `Date.now()`:
 | Activity event JSON | envelope `ts`: ISO UTC; event may include epoch ms fields | `src/lib/server/observability/activity.ts` | `system.heartbeat` event includes numeric `startedAt`, `now`, `heartbeatMs`. |
 | `remember_working_memory` tool | input `event_at`: local `YYYY-MM-DD HH:mm:ss`; stored as epoch ms; context emits local canonical date-time | `src/lib/server/tools/memory.ts`, `working-memory.ts` | Legacy ISO is accepted at the code boundary for compatibility, but not advertised to Clara. |
 | `read_url` tool | data `created_at`, `last_accessed`: epoch ms | `src/lib/server/tools/content.ts` | The text output does not print those times. |
-| `save_research_note` tool | `createdAt`: ISO UTC string | `src/lib/server/tools/research.ts` | Source `date` fields are free strings supplied by caller. |
 | Scratchpad queue tools | `created_at`, `updated_at`, `claimed_at`, `lease_until`, `completed_at`: ISO UTC strings | `src/lib/server/scratchpad/queue.ts` | Lease expiry is parsed with `Date.parse`. |
 | Scratchpad list | `updated_at`: ISO UTC string from file mtime | `src/lib/server/scratchpad/files.ts` | Uses `info.mtime.toISOString()`. |
 
