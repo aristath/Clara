@@ -24,6 +24,7 @@ import type {
 	MemoryStoreDiagnostics,
 	MemoryStoreInput,
 	MemoryStoreResult,
+	MemoryStoreUpdateInput,
 } from "./store"
 import type { Settings } from "$lib/types/settings"
 import { Memory, type MemoryConfig, type MemoryItem, type SearchResult } from "mem0ai/oss"
@@ -32,6 +33,7 @@ export interface Mem0Client {
 	add(messages: string, config: { userId: string; metadata?: Record<string, unknown>; infer?: boolean }): Promise<SearchResult>
 	get(memoryId: string): Promise<MemoryItem | null>
 	search(query: string, config: { topK?: number; threshold?: number; filters?: Record<string, unknown> }): Promise<SearchResult>
+	update(memoryId: string, data: string): Promise<{ message: string }>
 	delete(memoryId: string): Promise<{ message: string }>
 }
 
@@ -119,6 +121,15 @@ export class Mem0MemoryStore implements MemoryStore {
 		const memory = await this.withMem0((client) => client.get(id))
 		if (!memory || memoryUserId(memory) !== this.config().userId) return null
 		return toMemoryRecord(memory)
+	}
+
+	async update(id: string, input: MemoryStoreUpdateInput): Promise<MemoryRecord | null> {
+		const content = input.content.trim()
+		if (!content) throw new Error("Mem0 memory content is required")
+		const existing = await this.get(id)
+		if (!existing) return null
+		await this.withMem0((client) => updateMem0Memory(client, id, content, recordMetadata(existing)))
+		return await this.get(id) ?? { ...existing, content }
 	}
 
 	async reinforce(id: string, boost?: number): Promise<void> {
@@ -230,6 +241,26 @@ function publicMemoryMetadata(value: unknown): Record<string, unknown> {
 		if (!MEM0_INTERNAL_METADATA_KEYS.has(key)) metadata[key] = child
 	}
 	return metadata
+}
+
+async function updateMem0Memory(
+	client: Mem0Client,
+	id: string,
+	content: string,
+	metadata: Record<string, unknown>,
+): Promise<void> {
+	const internal = client as Mem0Client & {
+		updateMemory?: (memoryId: string, data: string, existingEmbeddings: Record<string, number[]>, metadata?: Record<string, unknown>) => Promise<unknown>
+	}
+	if (typeof internal.updateMemory === "function") {
+		await internal.updateMemory(id, content, {}, metadata)
+		return
+	}
+	await client.update(id, content)
+}
+
+function recordMetadata(record: MemoryRecord): Record<string, unknown> {
+	return isRecord(record.metadata) ? record.metadata : {}
 }
 
 function toMemorySearchMatch(item: MemoryItem, similarityEligible: boolean): MemorySearchMatch {

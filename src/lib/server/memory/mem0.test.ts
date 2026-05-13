@@ -25,6 +25,7 @@ function mockMem0Client(overrides: Partial<Mem0Client> = {}): Mem0Client {
 		add: vi.fn(async () => ({ results: [{ id: "mem-1", memory: "Durable fact." }] })),
 		get: vi.fn(async () => null),
 		search: vi.fn(async () => ({ results: [] })),
+		update: vi.fn(async () => ({ message: "updated" })),
 		delete: vi.fn(async () => ({ message: "deleted" })),
 		...overrides,
 	}
@@ -405,6 +406,69 @@ describe("Mem0MemoryStore", () => {
 			decay_lambda: null,
 			version: null,
 		})
+	})
+
+	it("updates memories through Mem0 after checking the current user owns them", async () => {
+		const get = vi.fn()
+			.mockResolvedValueOnce({
+				id: "mem-1",
+				memory: "Old fact.",
+				createdAt: "2026-05-01T00:00:00.000Z",
+				user_id: "user-1",
+			} as MemoryItem & { user_id: string })
+			.mockResolvedValueOnce({
+				id: "mem-1",
+				memory: "Updated fact.",
+				createdAt: "2026-05-01T00:00:00.000Z",
+				updatedAt: "2026-05-02T00:00:00.000Z",
+				user_id: "user-1",
+			} as MemoryItem & { user_id: string })
+		const client = mockMem0Client({ get })
+		const store = new Mem0MemoryStore(settings, undefined, () => client)
+
+		await expect(store.update("mem-1", { content: " Updated fact. " })).resolves.toMatchObject({
+			id: "mem-1",
+			content: "Updated fact.",
+			updated_at: Date.parse("2026-05-02T00:00:00.000Z"),
+		})
+		expect(client.update).toHaveBeenCalledWith("mem-1", "Updated fact.")
+	})
+
+	it("preserves metadata when the OSS internal update path is available", async () => {
+		const get = vi.fn()
+			.mockResolvedValueOnce({
+				id: "mem-1",
+				memory: "Old fact.",
+				user_id: "user-1",
+				metadata: {
+					user_id: "user-1",
+					memory_scope: "working",
+					event_at_local: "2026-05-13 09:00:00",
+				},
+			} as MemoryItem & { user_id: string })
+			.mockResolvedValueOnce({
+				id: "mem-1",
+				memory: "Updated fact.",
+				user_id: "user-1",
+				metadata: {
+					memory_scope: "working",
+					event_at_local: "2026-05-13 09:00:00",
+				},
+			} as MemoryItem & { user_id: string })
+		const updateMemory = vi.fn(async () => "mem-1")
+		const client = {
+			...mockMem0Client({ get }),
+			updateMemory,
+		}
+		const store = new Mem0MemoryStore(settings, undefined, () => client)
+
+		await store.update("mem-1", { content: "Updated fact." })
+
+		expect(updateMemory).toHaveBeenCalledWith("mem-1", "Updated fact.", {}, {
+			memory_scope: "working",
+			event_at_local: "2026-05-13 09:00:00",
+		})
+		expect(client.update).not.toHaveBeenCalled()
 	})
 
 	it("checks Mem0 pgvector storage for normalized semantic similarity", async () => {
