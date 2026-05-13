@@ -133,7 +133,7 @@ async function fetchHtml(url: string, timeoutSeconds: number, capBytes: number):
 async function findObscuraBinary(): Promise<string | null> {
 	const candidates = [
 		process.env.OBSCURA_BIN,
-		join(homedir(), ".assistant", "bin", "obscura"),
+		join(homedir(), ".clara", "bin", "obscura"),
 		"obscura",
 	].filter(Boolean) as string[]
 

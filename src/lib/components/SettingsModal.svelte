@@ -41,7 +41,7 @@
 	let workingMemoryPastDays = $state(7)
 	let workingMemoryFutureDays = $state(7)
 	let mem0UserId = $state("ari")
-	let mem0CollectionName = $state("assistant_memories")
+	let mem0CollectionName = $state("clara_memories")
 	let mem0VectorStoreConfig = $state("")
 	let mem0EmbeddingModel = $state("ibm-granite/granite-embedding-311m-multilingual-r2")
 	let mem0EmbeddingBaseUrl = $state("")
@@ -56,7 +56,7 @@
 	// Snapshot of values when the modal opens, used to detect unsaved edits.
 	let snapshot = $state("")
 	let modelOptions = $derived(defaultModel && !models.includes(defaultModel) ? [defaultModel, ...models] : models)
-	const mem0VectorStoreConfigPlaceholder = '{"host":"127.0.0.1","port":5432,"user":"assistant","dbname":"assistant_memories"}'
+	const mem0VectorStoreConfigPlaceholder = '{"host":"127.0.0.1","port":5432,"user":"clara","dbname":"clara_memories"}'
 
 	onMount(() => {
 		let cancelled = false
@@ -334,7 +334,7 @@
 				</label>
 				<label>
 					<span>Workspace — path the LLM treats as @/ (defaults to this user profile)</span>
-					<input bind:value={workspace} type="text" placeholder="~/.assistant/users/ari" />
+					<input bind:value={workspace} type="text" placeholder="~/.clara/users/ari" />
 				</label>
 			</section>
 
@@ -416,7 +416,7 @@
 					</label>
 					<label>
 						<span>Collection</span>
-						<input bind:value={mem0CollectionName} type="text" placeholder="assistant_memories" />
+						<input bind:value={mem0CollectionName} type="text" placeholder="clara_memories" />
 					</label>
 					<label>
 						<span>Duplicate threshold</span>

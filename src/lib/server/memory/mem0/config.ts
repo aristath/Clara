@@ -7,14 +7,14 @@ import type { NormalizedMem0Config } from "./types"
 import { DEFAULT_EMBEDDING_BASE_URL, DEFAULT_EMBEDDING_DIMS, DEFAULT_EMBEDDING_MODEL } from "../../embeddings"
 import { clampNumber, compactUndefined, intFromEnv, isRecord, numberField, stringField } from "./utils"
 
-const DEFAULT_COLLECTION = "assistant_memories"
+const DEFAULT_COLLECTION = "clara_memories"
 const DEFAULT_VECTOR_STORE_PROVIDER = "pgvector"
 const DEFAULT_EMBEDDER_PROVIDER = "openai"
 const DEFAULT_LLM_PROVIDER = "openai"
 const DEFAULT_PG_HOST = "127.0.0.1"
 const DEFAULT_PG_PORT = 5432
-const DEFAULT_PG_DATABASE = "assistant_memories"
-const DEFAULT_PG_USER = "assistant"
+const DEFAULT_PG_DATABASE = "clara_memories"
+const DEFAULT_PG_USER = "clara"
 
 export function normalizeMem0Config(settings: Settings): NormalizedMem0Config {
 	const raw = settings.memoryStore?.mem0 ?? {}

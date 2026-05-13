@@ -211,66 +211,9 @@ Messages are stored in SQLite with:
 - `content`: serialized multipart JSON; malformed stored rows are preserved as text-only messages
 - `created_at`: unix timestamp (`Date.now()`)
 
-Images and other binary assets are stored separately under `~/.assistant/assets` and tracked in the `assets` table.
+Images and other binary assets are stored separately under `~/.clara/assets` and tracked in the `assets` table.
 
-Previous chat search is indexed separately in `message_embeddings`. This powers the `search_previous_chats` tool only; previous chats are not automatically injected into model context.
-
-To backfill existing chats with CPU embeddings:
-
-```bash
-npm run chat:embed -- --all-users
-```
-
-The backfill script embeds both active and archived sessions. It truncates each message to 1200 characters for embedding so long transcripts do not exceed the local embedding server's batch limits. Deleted chats are not indexed.
-
-## Memory Review
-
-Chat messages can also be reviewed later for durable memory candidates. The review cursor is stored in `chat_memory_reviews`, per profile and per session, so each processed window is only reviewed once.
-
-The `chat-memory-review` task is scheduled for every three hours but ships disabled by default. When enabled, it:
-
-1. Runs the deterministic chat memory review collector for a small batch of old chat windows.
-2. Extracts self-contained durable memory candidates from each window.
-3. Stores each candidate through the `/api/memory/dedup-store` service.
-4. Runs the deterministic chat memory review marker after the window is processed.
-
-This keeps raw previous chat snippets out of automatic context while still giving the assistant a path to promote stable facts, preferences, and decisions into curated long-term memory.
-
-## Memory Context Injection
-
-Before each chat request, the server builds a compact semantic query from the recent user messages and asks the configured memory store for matching memories. Only records with a relevance score above the configured threshold are injected into the system prompt. Mem0 is behind the app's `MemoryStore` interface, with Postgres/pgvector configured as Mem0's vector store.
-
-Defaults:
-
-| Setting | Default | Description |
-|---|---:|---|
-| `memoryContext.enabled` | `true` | Set to `false` to disable automatic memory context |
-| `memoryContext.limit` | `5` | Maximum memories to retrieve |
-| `memoryContext.minScore` | `0.35` | Minimum memory relevance score for injection; relevance is backend-specific and may be above `1` |
-| `memoryContext.maxChars` | `1600` | Maximum injected memory-context characters |
-| `memoryContext.timeoutMs` | `1800` | Lookup timeout; chat continues without memory context on timeout/error |
-
-This injection can include any semantically relevant memory. Previous chat snippets remain available through `search_previous_chats`, but they are not automatically inserted.
-
-Short-term working memories inside the configured rolling time window are
-injected separately as `# Working Memory`. Those records are created with the
-`remember_working_memory` tool, indexed by `working_memories` in `app.sqlite`,
-and selected by `event_at`. They can still appear in `# Relevant Memory` when
-semantic retrieval finds them relevant to the current chat.
-
-## Tool Call Annotations
-
-Before sending message history to the LLM, tool-call annotations are stripped:
-
-```
-[calling tools: read_file, read_url]
-```
-
-These annotations are client-side UI artifacts and would confuse the LLM if included in the conversation history.
-
-## Session Database
-
-Sessions are stored in SQLite at `~/.assistant/users/<user-id>/.sessions.sqlite`:
+Sessions are stored in SQLite at `~/.clara/users/<user-id>/.sessions.sqlite`:
 
 ```sql
 CREATE TABLE sessions (

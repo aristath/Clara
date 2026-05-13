@@ -225,7 +225,7 @@ func (c *APIClient) newRequest(ctx context.Context, method, path string, body io
 		return nil, err
 	}
 	if c.UserID != "" {
-		req.Header.Set("X-Assistant-User", c.UserID)
+		req.Header.Set("X-Clara-User", c.UserID)
 	}
 	return req, nil
 }

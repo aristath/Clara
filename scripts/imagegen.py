@@ -21,7 +21,7 @@ from diffusers import AutoPipelineForImage2Image, AutoPipelineForText2Image, Sta
 
 MODEL_ID = os.environ.get("IMAGEGEN_MODEL_ID", "stabilityai/sd-turbo")
 EDIT_MODEL_ID = os.environ.get("IMAGEGEN_EDIT_MODEL_ID", "timbrooks/instruct-pix2pix")
-DEFAULT_OUTPUT_DIR = Path(os.environ.get("IMAGEGEN_OUTPUT_DIR", str(Path.home() / ".assistant" / "generated-images")))
+DEFAULT_OUTPUT_DIR = Path(os.environ.get("IMAGEGEN_OUTPUT_DIR", str(Path.home() / ".clara" / "generated-images")))
 DEFAULT_WIDTH = int(os.environ.get("IMAGEGEN_WIDTH", "512"))
 DEFAULT_HEIGHT = int(os.environ.get("IMAGEGEN_HEIGHT", "512"))
 # sd-turbo works best at 1-4 steps with guidance_scale=0

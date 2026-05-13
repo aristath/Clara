@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { ASSISTANT_DIR } from "../core/paths"
+import { CLARA_DIR } from "../core/paths"
 
 const runCommandMock = vi.hoisted(() => vi.fn(async () => ({
 	stdout: "ok\n",
@@ -18,7 +18,7 @@ vi.mock("../core/users", () => ({
 }))
 
 vi.mock("../core/app-root", () => ({
-	appRoot: () => "/opt/assistant",
+	appRoot: () => "/opt/clara",
 }))
 
 describe("runExec", () => {
@@ -26,23 +26,23 @@ describe("runExec", () => {
 		runCommandMock.mockClear()
 	})
 
-	it("passes the assistant runtime environment to shell tools", async () => {
+	it("passes the Clara runtime environment to shell tools", async () => {
 		const { runExec } = await import("./shell")
 
-		await runExec("node -e 'console.log(process.env.ASSISTANT_DATA_DIR)'", {
+		await runExec("node -e 'console.log(process.env.CLARA_DATA_DIR)'", {
 			cwd: "/tmp",
 			timeout: 1234,
 		})
 
 		expect(runCommandMock).toHaveBeenCalledWith(
-			"node -e 'console.log(process.env.ASSISTANT_DATA_DIR)'",
+			"node -e 'console.log(process.env.CLARA_DATA_DIR)'",
 			expect.objectContaining({
 				cwd: "/tmp",
 				timeoutMs: 1234,
 				env: {
-					ASSISTANT_USER_ID: "ari",
-					ASSISTANT_DATA_DIR: ASSISTANT_DIR,
-					ASSISTANT_APP_ROOT: "/opt/assistant",
+					CLARA_USER_ID: "ari",
+					CLARA_DATA_DIR: CLARA_DIR,
+					CLARA_APP_ROOT: "/opt/clara",
 				},
 			}),
 		)

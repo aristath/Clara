@@ -25,20 +25,9 @@ Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansio
 
 ### `read_url`
 
-`read_url` is the URL-reading primitive for tasks and chats. It checks `~/.assistant/app.sqlite` before making a network request. On a cache miss it fetches the URL, extracts article-like markdown, and stores the content. If a summary exists, the tool returns the summary by default; pass `include_content: true` when the caller also needs the full extracted markdown. If no summary exists, the tool returns the extracted markdown content by default.
+`read_url` is the URL-reading primitive for tasks and chats. It checks `~/.clara/app.sqlite` before making a network request. On a cache miss it fetches the URL, extracts article-like markdown, and stores the content. If a summary exists, the tool returns the summary by default; pass `include_content: true` when the caller also needs the full extracted markdown. If no summary exists, the tool returns the extracted markdown content by default.
 
-The cache is global to the device, not user-private. Entries are pruned when they are older than 90 days or have not been accessed for 30 days. The built-in tool and article-fetch script use the local extractive `ContentSummarizer`; lower-level callers can omit a summarizer and cache content with an empty summary. Summary generation has a 5 minute timeout. In-flight URL reads are marked in SQLite so concurrent callers do not fetch the same URL at the same time. The summarizer contract is model-agnostic: it can be backed by ONNX, llama.cpp, or another local runtime without changing the cache or tool contract.
-
-### `remember_working_memory`
-
-`remember_working_memory` stores a time-relevant fact through Mem0 and records its `event_at` in `app.sqlite`. The rolling working-memory window decides when it appears in chat and autonomy context. A notification happens only if Clara chooses to call `notify_user`.
-
-## Scratchpad Tools
-
-Scratchpad tools provide profile-local durable files under:
-
-```text
-~/.assistant/users/<user-id>/scratchpad
+~/.clara/users/<user-id>/scratchpad
 ```
 
 Use `tasks/<task-id>/...` for task artifacts.

@@ -84,11 +84,11 @@ var (
 )
 
 func main() {
-	baseURL := os.Getenv("ASSISTANT_BASE_URL")
+	baseURL := os.Getenv("CLARA_BASE_URL")
 	if baseURL == "" {
 		baseURL = "http://127.0.0.1:3000"
 	}
-	userID := os.Getenv("ASSISTANT_USER")
+	userID := os.Getenv("CLARA_USER")
 	client := NewAPIClient(baseURL, userID)
 	if len(os.Args) > 1 && os.Args[1] == "--smoke" {
 		if err := smoke(client); err != nil {
@@ -331,7 +331,7 @@ func (m model) View() string {
 }
 
 func (m model) renderSessions(width, height int) string {
-	lines := []string{activeStyle.Render("Assistant TUI"), mutedStyle.Render("sessions")}
+	lines := []string{activeStyle.Render("Clara TUI"), mutedStyle.Render("sessions")}
 	limit := max(1, height-4)
 	for i, session := range m.sessions {
 		prefix := "  "

@@ -27,8 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
-ASSISTANT_ACTIVITY_URL = os.environ.get(
-    "UNICORN_ASSISTANT_URL",
+CLARA_ACTIVITY_URL = os.environ.get(
+    "UNICORN_CLARA_URL",
     "http://127.0.0.1:3000/api/activity/stream",
 )
 DRIVER_MODE = os.environ.get("UNICORN_DRIVER", "auto").strip().lower()
@@ -497,7 +497,7 @@ def main() -> int:
     events: "queue.Queue[dict[str, Any]]" = queue.Queue()
     driver = load_driver()
     renderer = Renderer(driver)
-    client = ActivityClient(ASSISTANT_ACTIVITY_URL, events, stop)
+    client = ActivityClient(CLARA_ACTIVITY_URL, events, stop)
 
     def request_stop(_signum: int, _frame: Any) -> None:
         stop.set()

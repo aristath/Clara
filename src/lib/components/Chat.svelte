@@ -51,8 +51,8 @@
 	let abortController: AbortController | null = null
 	let currentRunId: string | null = null
 
-	const TEMPERATURE_KEY = "assistant.chatTemperature"
-	const RUN_MODE_KEY = "assistant.chatRunMode"
+	const TEMPERATURE_KEY = "clara.chatTemperature"
+	const RUN_MODE_KEY = "clara.chatRunMode"
 	const DEFAULT_TEMPERATURE = 0.7
 	let temperature = $state(
 		typeof localStorage !== "undefined" && localStorage.getItem(TEMPERATURE_KEY) !== null
@@ -255,7 +255,7 @@
 				messages = messages.slice(0, assistantIdx)
 			}
 			if (streamResult.error) console.error("Chat stream error:", streamResult.error)
-			if (streamResult.error) notify("Assistant failed", streamResult.error)
+			if (streamResult.error) notify("Clara failed", streamResult.error)
 		} else if (streamResult.type === "message") {
 			const displayContent = await assistantContentFromText(streamResult.text)
 			if (serverAssistantId === null) {
@@ -264,7 +264,7 @@
 			} else if (messages[assistantIdx]) {
 				replaceMessageAt(assistantIdx, { ...messages[assistantIdx], content: displayContent, id: serverAssistantId })
 			}
-			notify("Assistant finished", contentText(displayContent).slice(0, 120) || "Reply completed")
+			notify("Clara finished", contentText(displayContent).slice(0, 120) || "Reply completed")
 		} else if (serverAssistantId === null) {
 			// Empty stream; drop the placeholder.
 			messages = messages.slice(0, assistantIdx)

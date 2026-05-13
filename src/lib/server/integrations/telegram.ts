@@ -72,7 +72,7 @@ function asPositiveNumber(value: unknown, fallback: number): number {
 }
 
 function assistantBaseUrlFromEnv(): string {
-	if (process.env.ASSISTANT_BASE_URL?.trim()) return process.env.ASSISTANT_BASE_URL.trim().replace(/\/+$/, "")
+	if (process.env.CLARA_BASE_URL?.trim()) return process.env.CLARA_BASE_URL.trim().replace(/\/+$/, "")
 	if (process.env.ORIGIN?.trim()) return process.env.ORIGIN.trim().replace(/\/+$/, "")
 	return `http://127.0.0.1:${process.env.PORT?.trim() || "3000"}`
 }

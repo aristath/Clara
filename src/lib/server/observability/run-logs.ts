@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { homedir } from "node:os"
 import { randomUUID } from "node:crypto"
 
-const LOG_DIR = join(homedir(), ".assistant", "run-logs")
+const LOG_DIR = join(homedir(), ".clara", "run-logs")
 const MAX_FILE_CHARS = 128_000  // ≈ 32k tokens
 
 const SEP = "=".repeat(80)

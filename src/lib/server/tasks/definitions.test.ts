@@ -16,7 +16,7 @@ import type { TaskDefinition, TaskStep } from '$lib/types/task'
 const tempDirs: string[] = []
 
 function coreFixture() {
-	const root = mkdtempSync(join(tmpdir(), 'assistant-tasks-'))
+	const root = mkdtempSync(join(tmpdir(), 'clara-tasks-'))
 	tempDirs.push(root)
 	const coreTaskDir = join(root, 'tasks')
 	const userTaskDir = join(root, 'user-tasks')
@@ -94,7 +94,7 @@ describe('task definition storage guards', () => {
 
 	it('loads checked-in core task Markdown even when the process cwd changes', () => {
 		const original = cwd()
-		const other = mkdtempSync(join(tmpdir(), 'assistant-other-cwd-'))
+		const other = mkdtempSync(join(tmpdir(), 'clara-other-cwd-'))
 		tempDirs.push(other)
 		try {
 			chdir(other)
@@ -144,7 +144,7 @@ describe('task definition storage guards', () => {
 			? createSkillFile.config.command
 			: ''
 
-		expect(command).toContain('ASSISTANT_DATA_DIR')
+		expect(command).toContain('CLARA_DATA_DIR')
 		expect(command).toContain('"skills", slug, "SKILL.md"')
 		expect(command).not.toContain('@/skills')
 	})

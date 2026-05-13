@@ -2,7 +2,7 @@
 name: "Soul Update"
 enabled: true
 schedule: "0 3 * * *"
-description: "Use accumulated chat reactions to conservatively update the assistant identity file when warranted."
+description: "Use accumulated chat reactions to conservatively update Clara's identity file when warranted."
 ---
 
 --- step
@@ -94,7 +94,7 @@ type: "prompt"
 timeout: 900
 ---
 
-You have summarized patterns from user reactions to an AI assistant. Now you must determine whether those patterns indicate that the assistant's identity file (SOUL.md) needs updating.
+You have summarized patterns from user reactions to an AI assistant. Now you must determine whether those patterns indicate that Clara's identity file (SOUL.md) needs updating.
 
 Reaction summaries:
 {{summarize.output}}
@@ -143,7 +143,7 @@ type: "magi"
 timeout: 900
 ---
 
-A user's reaction patterns have been analyzed and the following change brief has been written for the AI assistant's SOUL.md identity file.
+A user's reaction patterns have been analyzed and the following change brief has been written for Clara's SOUL.md identity file.
 
 Reaction summaries:
 {{summarize.output}}
@@ -155,7 +155,7 @@ Current SOUL.md (for reference):
 {{read-soul.output}}
 
 Do you agree that this change is warranted? Consider:
-- Is the evidence from the reaction patterns genuinely strong enough to justify modifying the assistant's core identity?
+- Is the evidence from the reaction patterns genuinely strong enough to justify modifying Clara's core identity?
 - Is the brief specific and well-reasoned, or is it vague or overfitted to a few interactions?
 - Would implementing this brief meaningfully improve the assistant's alignment with the user's preferences without compromising its coherence or integrity?
 
@@ -231,7 +231,7 @@ type: "magi"
 timeout: 900
 ---
 
-You are reviewing a proposed revision to an AI assistant's SOUL.md identity file. This is a significant change — SOUL.md shapes how the assistant thinks, communicates, and behaves across all conversations.
+You are reviewing a proposed revision to Clara's SOUL.md identity file. This is a significant change — SOUL.md shapes how Clara thinks, communicates, and behaves across all conversations.
 
 The stakes: SOUL.md is the canonical record of who the assistant is. A bad change degrades every future conversation. The standard for approval is therefore high — UNANIMOUS approval is required. If any single perspective has a meaningful concern, do not approve.
 

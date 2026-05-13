@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import { ASSISTANT_DIR } from "../core/paths"
+import { CLARA_DIR } from "../core/paths"
 import { appRoot } from "../core/app-root"
 import {
 	deleteTaskMarkdownFile,
@@ -21,7 +21,7 @@ import type {
 } from "$lib/types/task"
 
 const CORE_TASK_DIR = join(appRoot(), "data", "tasks")
-const USER_TASK_DIR = join(ASSISTANT_DIR, "tasks")
+const USER_TASK_DIR = join(CLARA_DIR, "tasks")
 
 export interface DefinitionStoreOptions {
 	coreTaskDir?: string

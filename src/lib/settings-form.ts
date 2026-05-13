@@ -43,7 +43,7 @@ const DEFAULT_WORKING_MEMORY_CONTEXT: WorkingMemoryContextSettings = {
 
 const DEFAULT_MEM0 = {
 	userId: "ari",
-	collectionName: "assistant_memories",
+	collectionName: "clara_memories",
 	vectorStoreProvider: "pgvector",
 	embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
 	embeddingDims: 768,

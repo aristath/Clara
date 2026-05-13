@@ -202,16 +202,16 @@ async function ensureSession(userId: string): Promise<BrowserSession> {
 }
 
 function browserExecutable(): string {
-	const configured = process.env.ASSISTANT_BROWSER_EXECUTABLE
+	const configured = process.env.CLARA_BROWSER_EXECUTABLE
 	if (configured && existsSync(configured)) return configured
 	const candidates = ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
 	const found = candidates.find((path) => existsSync(path))
-	if (!found) throw new Error("No Chromium executable found. Set ASSISTANT_BROWSER_EXECUTABLE.")
+	if (!found) throw new Error("No Chromium executable found. Set CLARA_BROWSER_EXECUTABLE.")
 	return found
 }
 
 function chromiumArgs(profileDir: string): string[] {
-	const headless = process.env.ASSISTANT_BROWSER_HEADLESS !== "false"
+	const headless = process.env.CLARA_BROWSER_HEADLESS !== "false"
 	const args = [
 		`--user-data-dir=${profileDir}`,
 		"--remote-debugging-address=127.0.0.1",

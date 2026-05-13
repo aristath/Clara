@@ -161,7 +161,9 @@
 		})
 		if (!res.ok) return
 		activeUserId = userId
-		if (typeof localStorage !== 'undefined') localStorage.removeItem('assistant.activeSessionId')
+		if (typeof localStorage !== 'undefined') {
+			localStorage.removeItem('clara.activeSessionId')
+		}
 		location.reload()
 	}
 </script>
@@ -178,7 +180,7 @@
 			<span></span>
 			<span></span>
 		</button>
-		<span class="mobile-title">Assistant</span>
+		<span class="mobile-title">Clara</span>
 	</header>
 
 	<AppSidebar

@@ -1,13 +1,13 @@
 import { homedir } from "node:os"
 import type { Settings } from "$lib/types/settings"
-import { ASSISTANT_DIR } from "./paths.ts"
+import { CLARA_DIR } from "./paths.ts"
 import { userDataDir } from "./users.ts"
 
 /**
  * Shared device data root. This is where app-level state such as app.sqlite,
  * shared integrations, user task definitions, and overlays live.
  */
-export const ASSISTANT_DATA_DIR = ASSISTANT_DIR
+export const CLARA_DATA_DIR = CLARA_DIR
 
 const HOME_DIR = homedir()
 

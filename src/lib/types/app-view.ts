@@ -10,7 +10,7 @@ export const APP_VIEWS = [
 	'diagnostics',
 ] as const
 
-export const ACTIVE_VIEW_KEY = 'assistant.activeView'
+export const ACTIVE_VIEW_KEY = 'clara.activeView'
 
 export type AppView = typeof APP_VIEWS[number]
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const baseUrl = process.env.ASSISTANT_BASE_URL || process.argv[3] || "http://localhost:3000"
+const baseUrl = process.env.CLARA_BASE_URL || process.argv[3] || "http://localhost:3000"
 const taskId = process.argv[2]
 
 async function main() {

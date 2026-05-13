@@ -1,10 +1,10 @@
 [Unit]
-Description=Assistant RPi virtual desktop
+Description=Clara RPi virtual desktop
 After=network.target
 
 [Service]
 Type=simple
-ExecStart=/home/aristath/assistant/hardware/vnc_desktop.sh
+ExecStart=/home/aristath/clara/hardware/vnc_desktop.sh
 Restart=on-failure
 RestartSec=2
 

@@ -14,19 +14,19 @@ afterEach(() => {
 
 describe("app root resolution", () => {
 	it("finds the nearest app root containing package.json and scripts", () => {
-		const root = mkdtempSync(join(tmpdir(), "assistant-app-root-"))
+		const root = mkdtempSync(join(tmpdir(), "clara-app-root-"))
 		tempRoots.push(root)
 		mkdirSync(join(root, "scripts"), { recursive: true })
 		mkdirSync(join(root, "src", "lib", "server"), { recursive: true })
-		writeFileSync(join(root, "package.json"), '{"name":"assistant"}')
+		writeFileSync(join(root, "package.json"), '{"name":"clara"}')
 
 		expect(findAppRoot(join(root, "src", "lib", "server"))).toBe(root)
 	})
 
-	it("honors an explicit ASSISTANT_APP_ROOT override", () => {
-		const root = mkdtempSync(join(tmpdir(), "assistant-app-root-override-"))
+	it("honors an explicit CLARA_APP_ROOT override", () => {
+		const root = mkdtempSync(join(tmpdir(), "clara-app-root-override-"))
 		tempRoots.push(root)
-		vi.stubEnv("ASSISTANT_APP_ROOT", root)
+		vi.stubEnv("CLARA_APP_ROOT", root)
 
 		expect(appRoot()).toBe(root)
 	})

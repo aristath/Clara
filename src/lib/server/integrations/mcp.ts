@@ -18,7 +18,7 @@ export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClie
 		env: config.env ? { ...process.env, ...config.env } as Record<string, string> : undefined,
 	})
 
-	const client = new Client({ name: "assistant", version: "0.1.0" })
+	const client = new Client({ name: "clara", version: "0.1.0" })
 	await client.connect(transport)
 
 	const { tools } = await client.listTools()

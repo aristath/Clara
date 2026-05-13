@@ -74,42 +74,19 @@ views, or logs.
 
 | Concept | Source of truth | Notes |
 |---|---|---|
-| Device settings | `~/.assistant/app.sqlite` | LLM endpoint, MCP config, memory backend, scheduler settings, shared integrations. |
-| User preferences | `~/.assistant/users/<user-id>/settings.json` | UI preferences and user-specific behavior only. If these ever move to user SQLite, migrate them fully and update this row. |
-| User identity | `~/.assistant/users/<user-id>/identity/` | Human-editable profile/context prose. |
-| Chat sessions | User `.sessions.sqlite` | Messages, reactions, archived state, chat assets metadata. |
-| Chat message assets | User `assets/` plus user DB metadata | File content lives on disk; metadata lives with chat. |
-| Tasks | `data/tasks/<task-id>.md` and `~/.assistant/tasks/<task-id>.md` | Human-editable automation definitions. |
-| Task runs | `~/.assistant/app.sqlite` | Manual and scheduled runs use the same durable model. |
-| Run logs | Filesystem log directory | Debug/audit artifact for task and autonomy execution, not primary run state. |
-| Schedules and queue | `~/.assistant/app.sqlite` | Device-wide because one LLM/GPU runtime is shared. |
-| URL/article cache | `~/.assistant/app.sqlite` | Global cache because article contents are not user-private. |
-| Scratchpad artifacts | Filesystem | Durable task artifacts, referenced by path. |
-| Long-term memories | Memory backend via `MemoryStore` | Currently Mem0 with Postgres/pgvector storage. |
-| Memory provenance | App-owned memory metadata contract | Stored with memory records or app-side metadata; provider adapters must not invent incompatible provenance semantics. |
-| Memory dedup policy | App code | Provider-independent deterministic policy. |
-| Runtime activity stream | In memory | Live observability only; not a source of truth. |
-| Browser sessions | In memory and browser process state | Live tool state only; must not be required for recovery. |
-| Telegram bridge state | Shared integration storage | Device-level integration with per-sender routing. |
+| Device settings | `~/.clara/app.sqlite` | LLM endpoint, MCP config, memory backend, scheduler settings, shared integrations. |
+| User preferences | `~/.clara/users/<user-id>/settings.json` | UI preferences and user-specific behavior only. If these ever move to user SQLite, migrate them fully and update this row. |
+| User identity | `~/.clara/users/<user-id>/identity/` | Human-editable profile/context prose. |
 
-## Current Over-Engineering To Remove
+| Tasks | `data/tasks/<task-id>.md` and `~/.clara/tasks/<task-id>.md` | Human-editable automation definitions. |
+| Task runs | `~/.clara/app.sqlite` | Manual and scheduled runs use the same durable model. |
 
-These are the main sources of accidental complexity in the current codebase.
+| Schedules and queue | `~/.clara/app.sqlite` | Device-wide because one LLM/GPU runtime is shared. |
+| URL/article cache | `~/.clara/app.sqlite` | Global cache because article contents are not user-private. |
 
-### Legacy Automation Names
+~/.clara/tasks/<task-id>.md
 
-The app previously had workflows, then pipelines, plus a separate reusable
-step-level task registry. Those concepts created multiple places to understand a
-single automation. The target model has one automation concept: task.
-
-The reusable step-level task registry has been folded into self-contained task
-Markdown and removed. Do not reintroduce it.
-
-Task definition paths:
-
-```text
-data/tasks/<task-id>.md
-~/.assistant/tasks/<task-id>.md
+~/.clara/tasks/<task-id>.md
 ```
 
 Do not keep workflow, pipeline, and task as parallel automation concepts. There
@@ -363,7 +340,7 @@ Target storage:
 
 ```text
 data/tasks/<task-id>.md
-~/.assistant/tasks/<task-id>.md
+~/.clara/tasks/<task-id>.md
 ```
 
 Do not create additional task definition stores unless ownership explicitly

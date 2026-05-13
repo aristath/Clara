@@ -111,7 +111,7 @@ describe("memoryStoreFromSettings", () => {
 		expect(memoryStoreFromSettings(baseSettings)).toEqual({
 			mem0: {
 				userId: "ari",
-				collectionName: "assistant_memories",
+					collectionName: "clara_memories",
 				vectorStoreProvider: "pgvector",
 				vectorStoreConfig: {},
 				embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",

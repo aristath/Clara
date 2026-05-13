@@ -7,7 +7,7 @@ const MODULE_DIR = dirname(fileURLToPath(import.meta.url))
 let cachedAppRoot: string | null = null
 
 export function appRoot(): string {
-	const override = process.env.ASSISTANT_APP_ROOT?.trim()
+	const override = process.env.CLARA_APP_ROOT?.trim()
 	if (override) return resolve(override)
 	cachedAppRoot ??= findAppRoot(MODULE_DIR) ?? findAppRoot(process.cwd()) ?? process.cwd()
 	return cachedAppRoot

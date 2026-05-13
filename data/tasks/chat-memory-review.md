@@ -13,7 +13,7 @@ timeout: 900
 ---
 
 ```bash
-node "$ASSISTANT_APP_ROOT/scripts/chat-memory-review.mjs" list --limit 4 --window-messages 16 --older-than-minutes 45
+node "$CLARA_APP_ROOT/scripts/chat-memory-review.mjs" list --limit 4 --window-messages 16 --older-than-minutes 45
 ```
 
 --- step
@@ -74,15 +74,15 @@ timeout: 30
 ---
 
 ```bash
-ASSISTANT_MEMORY=$(cat <<'ASSISTANT_MEMORY_EOF'
+CLARA_MEMORY=$(cat <<'CLARA_MEMORY_EOF'
 {{item}}
-ASSISTANT_MEMORY_EOF
+CLARA_MEMORY_EOF
 )
-export ASSISTANT_MEMORY
+export CLARA_MEMORY
 
 node <<'NODE'
-const base = (process.env.ASSISTANT_BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
-const memory = process.env.ASSISTANT_MEMORY || "";
+const base = (process.env.CLARA_BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
+const memory = process.env.CLARA_MEMORY || "";
 
 if (!memory || !String(memory).trim()) {
 	throw new Error("memory input is required");
@@ -114,7 +114,7 @@ timeout: 30
 ---
 
 ```bash
-node "$ASSISTANT_APP_ROOT/scripts/chat-memory-review.mjs" mark <<'JSON'
+node "$CLARA_APP_ROOT/scripts/chat-memory-review.mjs" mark <<'JSON'
 {"session_id": {{item.session_id.json}}, "through_message_id": {{item.through_message_id.json}}}
 JSON
 ```

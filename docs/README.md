@@ -1,4 +1,4 @@
-# Assistant Documentation
+# Clara Documentation
 
 This app is a local personal-infrastructure runtime with chat, scheduled automation, MCP tools, and profile-local storage.
 
@@ -32,14 +32,14 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 
 **Autonomy** - Device-local idle loop. It wakes Clara with current context and tools so she can decide whether to act or do nothing.
 
-**Storage** - `~/.assistant/app.sqlite` is shared by the device for scheduler, queue, URL cache, and app-level state. User tasks live in `~/.assistant/tasks`. User-private data is stored below `~/.assistant/users/<user-id>/`.
+**Storage** - `~/.clara/app.sqlite` is shared by the device for scheduler, queue, URL cache, and app-level state. User tasks live in `~/.clara/tasks`. User-private data is stored below `~/.clara/users/<user-id>/`.
 
-**Scratchpad** - Profile-local durable files under `~/.assistant/users/<user-id>/scratchpad`. Tasks use `tasks/<task-id>/...` paths for artifacts and queue files.
+**Scratchpad** - Profile-local durable files under `~/.clara/users/<user-id>/scratchpad`. Tasks use `tasks/<task-id>/...` paths for artifacts and queue files.
 
 ## Directory Map
 
 ```text
-assistant/
+clara/
   data/
     agents/       core agents
     skills/       core skills

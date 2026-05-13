@@ -1,36 +1,16 @@
 # User Profiles
 
-The assistant supports local profiles under `~/.assistant/users/<user-id>/`.
+Clara supports local profiles under `~/.clara/users/<user-id>/`.
 
-Shared profile registry and integration state live under `~/.assistant/shared/`;
-profile data lives under each user directory:
+Shared profile registry and integration state live under `~/.clara/shared/`;
 
-```text
-~/.assistant/
-  app.sqlite
-  shared/
-    users.json
-    telegram.json
-  users/
-    ari/
-      settings.json
-      .sessions.sqlite
-      assets/
-      identity/
-    dafni/
-      settings.json
-      .sessions.sqlite
-      assets/
-      identity/
-```
+~/.clara/
 
-`app.sqlite` is shared by the whole device. It is intended for app-level coordination such as scheduling, global queues, task run history, and settings that need awareness of the single local GPU/LLM runtime. Device-wide user tasks live in `~/.assistant/tasks`. User-private chat history, chat stream history, settings, and scratchpad data remain under `~/.assistant/users/<user-id>/`; long-term memory is owned by the configured memory backend.
+`app.sqlite` is shared by the whole device. It is intended for app-level coordination such as scheduling, global queues, task run history, and settings that need awareness of the single local GPU/LLM runtime. Device-wide user tasks live in `~/.clara/tasks`. User-private chat history, chat stream history, settings, and scratchpad data remain under `~/.clara/users/<user-id>/`; long-term memory is owned by the configured memory backend.
 
-Settings have two sources of truth:
+Device settings:  ~/.clara/app.sqlite
 
-```text
-Device settings:  ~/.assistant/app.sqlite
-User preferences: ~/.assistant/users/<active-user>/settings.json
+User preferences: ~/.clara/users/<active-user>/settings.json
 ```
 
 The Settings UI saves each half separately. LLM endpoint, MCP servers, memory

@@ -2,7 +2,7 @@ import { readdir } from "node:fs/promises"
 import { join, relative } from "node:path"
 import { homedir } from "node:os"
 
-export const OVERLAY_DIR = join(homedir(), ".assistant")
+export const OVERLAY_DIR = join(homedir(), ".clara")
 
 type FileEntry = { relPath: string; fullPath: string; source: "core" | "overlay" }
 type NamedRecord = Record<string, unknown> & { name: string }

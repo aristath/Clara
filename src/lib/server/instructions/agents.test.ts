@@ -14,11 +14,11 @@ afterEach(() => {
 
 describe("resolveAgent", () => {
 	it("does not inject disabled skills into agent prompts", async () => {
-		const root = mkdtempSync(join(tmpdir(), "assistant-agent-root-"))
+		const root = mkdtempSync(join(tmpdir(), "clara-agent-root-"))
 		roots.push(root)
 		mkdirSync(join(root, "scripts"), { recursive: true })
 		mkdirSync(join(root, "data", "agents"), { recursive: true })
-		writeFileSync(join(root, "package.json"), '{"name":"assistant"}')
+		writeFileSync(join(root, "package.json"), '{"name":"clara"}')
 		writeFileSync(join(root, "data", "agents", "tester.md"), `---
 name: "Tester"
 skills:
@@ -27,7 +27,7 @@ skills:
 ---
 Base prompt.
 `)
-		vi.stubEnv("ASSISTANT_APP_ROOT", root)
+		vi.stubEnv("CLARA_APP_ROOT", root)
 		vi.doMock("./skills", () => ({
 			loadSkill: vi.fn(async (id: string) => id === "disabled"
 				? {
@@ -53,17 +53,17 @@ Base prompt.
 	})
 
 	it("rejects non-string agent frontmatter fields", async () => {
-		const root = mkdtempSync(join(tmpdir(), "assistant-agent-root-"))
+		const root = mkdtempSync(join(tmpdir(), "clara-agent-root-"))
 		roots.push(root)
 		mkdirSync(join(root, "scripts"), { recursive: true })
 		mkdirSync(join(root, "data", "agents"), { recursive: true })
-		writeFileSync(join(root, "package.json"), '{"name":"assistant"}')
+		writeFileSync(join(root, "package.json"), '{"name":"clara"}')
 		writeFileSync(join(root, "data", "agents", "bad.md"), `---
 name: 42
 ---
 Base prompt.
 `)
-		vi.stubEnv("ASSISTANT_APP_ROOT", root)
+		vi.stubEnv("CLARA_APP_ROOT", root)
 
 		const { resolveAgent } = await import("./agents")
 
@@ -71,18 +71,18 @@ Base prompt.
 	})
 
 	it("rejects non-string skill frontmatter fields", async () => {
-		const root = mkdtempSync(join(tmpdir(), "assistant-agent-root-"))
+		const root = mkdtempSync(join(tmpdir(), "clara-agent-root-"))
 		roots.push(root)
 		mkdirSync(join(root, "scripts"), { recursive: true })
 		mkdirSync(join(root, "data", "skills", "bad"), { recursive: true })
-		writeFileSync(join(root, "package.json"), '{"name":"assistant"}')
+		writeFileSync(join(root, "package.json"), '{"name":"clara"}')
 		writeFileSync(join(root, "data", "skills", "bad", "SKILL.md"), `---
 name: 42
 description: broken
 ---
 Skill body.
 `)
-		vi.stubEnv("ASSISTANT_APP_ROOT", root)
+		vi.stubEnv("CLARA_APP_ROOT", root)
 
 		const { loadSkill } = await import("./skills")
 

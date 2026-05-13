@@ -18,7 +18,7 @@ export interface SessionStore {
   archived: boolean
 }
 
-const ACTIVE_KEY = 'assistant.activeSessionId'
+const ACTIVE_KEY = 'clara.activeSessionId'
 
 function sessionPath(id: string, suffix = ''): string {
   return `/api/sessions/${encodeURIComponent(id)}${suffix}`

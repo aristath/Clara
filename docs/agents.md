@@ -4,81 +4,9 @@ Agents are Markdown files with YAML frontmatter that define a system prompt, tem
 
 ## Agent File Format
 
-Agents live in `data/agents/<id>.md` (core) or `~/.assistant/agents/<id>.md` (overlay).
+Agents live in `data/agents/<id>.md` (core) or `~/.clara/agents/<id>.md` (overlay).
 
-```yaml
----
-name: Researcher
-description: Specialized in research and analysis
-temperature: 0.7
-skills:
-  - graphify
-  - summarizer
----
-
-You are a research assistant. You excel at:
-- Gathering information from multiple sources
-- Analyzing data and identifying patterns
-- Producing well-structured reports
-```
-
-### Frontmatter Fields
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `name` | string | No | Display name (defaults to filename without extension) |
-| `description` | string | No | Brief description of the agent's purpose |
-| `temperature` | number | No | LLM temperature for this agent (0-2) |
-| `skills` | string[] | No | List of skill names to load and inject into the system prompt |
-
-### Body
-
-The body of the file becomes the agent's system prompt. It's sent to the LLM as the `system` message, prefixed with the current date/time.
-
-## Resolved Agent
-
-When an agent is resolved (via `resolveAgent()`), the following happens:
-
-1. The agent file is loaded (overlay first, then core)
-2. Frontmatter is parsed for metadata
-3. Each listed skill is loaded and its content is appended to the system prompt
-4. The result is a `ResolvedAgent` with a complete system prompt
-
-```typescript
-interface AgentConfig {
-  id: string
-  name: string
-  description: string
-  temperature?: number
-  skills: string[]
-}
-
-interface ResolvedAgent extends AgentConfig {
-  systemPrompt: string   // body + skill blocks
-}
-```
-
-### System Prompt Assembly
-
-The resolved system prompt is constructed as:
-
-```
-<body content>
-
-## Skill: <skill1-name>
-
-<skill1-content>
-
-## Skill: <skill2-name>
-
-<skill2-content>
-```
-
-Each skill is appended as a section with its name as a heading.
-
-## Agent Resolution Order
-
-1. **Overlay first:** Check `~/.assistant/agents/<id>.md`
+1. **Overlay first:** Check `~/.clara/agents/<id>.md`
 2. **Core fallback:** If not in overlay, check `data/agents/<id>.md`
 3. **Not found:** Return `null`
 

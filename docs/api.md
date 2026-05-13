@@ -73,37 +73,9 @@ Assets are stored under the active user's `assets/` directory and referenced fro
 | `GET` | `/api/tasks/<id>/run` | Reconnect to an active or recently completed manual live stream |
 | `DELETE` | `/api/tasks/<id>/run` | Cancel active work for this task id |
 
-Core tasks from `data/tasks/*.md` are read-only through the API. User tasks are stored as Markdown files in `~/.assistant/tasks/*.md`.
+Core tasks from `data/tasks/*.md` are read-only through the API. User tasks are stored as Markdown files in `~/.clara/tasks/*.md`.
 
-Manual run request body:
-
-```json
-{
-  "mode": "balanced",
-  "inputs": {
-    "symbol": "AIR.EU"
-  }
-}
-```
-
-Manual run events are `text/event-stream` frames. A queued run emits a waiting event with `reason: "work_queue"` before the scheduler claims it:
-
-```text
-data: {"type":"node:waiting","id":"queued","label":"Research","reason":"work_queue"}
-data: {"type":"node:start","id":"research","label":"Research"}
-data: {"type":"node:waiting","id":"research","label":"Research","reason":"agent_idle"}
-data: {"type":"node:token","id":"research","text":"Researching..."}
-data: {"type":"node:complete","id":"research","label":"Research","output":"..."}
-data: {"type":"node:error","id":"research","label":"Research","error":"..."}
-data: {"type":"magi:output","id":"decision","label":"Decision","output":"..."}
-data: {"type":"done"}
-```
-
-## Scheduler
-
-### `GET /api/scheduler`
-
-Return scheduler state from `~/.assistant/app.sqlite` plus the central agent busy state.
+Return scheduler state from `~/.clara/app.sqlite` plus the central agent busy state.
 
 ### `POST /api/scheduler`
 

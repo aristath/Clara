@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-display_num="${ASSISTANT_VNC_DISPLAY_NUM:-99}"
-geometry="${ASSISTANT_VNC_GEOMETRY:-1280x900}"
-depth="${ASSISTANT_VNC_DEPTH:-24}"
-vnc_port="${ASSISTANT_VNC_PORT:-$((5900 + display_num))}"
+display_num="${CLARA_VNC_DISPLAY_NUM:-99}"
+geometry="${CLARA_VNC_GEOMETRY:-1280x900}"
+depth="${CLARA_VNC_DEPTH:-24}"
+vnc_port="${CLARA_VNC_PORT:-$((5900 + display_num))}"
 display=":${display_num}"
-runtime_dir="${HOME}/.assistant/vnc"
+runtime_dir="${HOME}/.clara/vnc"
 
 mkdir -p "${runtime_dir}"
 
@@ -65,11 +65,11 @@ wait_for_backend() {
 	if ! command -v curl >/dev/null 2>&1; then
 		return
 	fi
-	if [[ "${ASSISTANT_TUI_WAIT_FOR_APP:-true}" == "false" ]]; then
+	if [[ "${CLARA_TUI_WAIT_FOR_APP:-true}" == "false" ]]; then
 		return
 	fi
-	for _ in $(seq 1 "${ASSISTANT_TUI_WAIT_SECONDS:-20}"); do
-		if curl -fsS "${ASSISTANT_BASE_URL:-http://127.0.0.1:3000}/api/vnc" >/dev/null 2>&1; then
+	for _ in $(seq 1 "${CLARA_TUI_WAIT_SECONDS:-20}"); do
+		if curl -fsS "${CLARA_BASE_URL:-http://127.0.0.1:3000}/api/vnc" >/dev/null 2>&1; then
 			return
 		fi
 		sleep 1
@@ -81,41 +81,41 @@ fullscreen_tui_window() {
 		return
 	fi
 	for _ in $(seq 1 40); do
-		if wmctrl -r "Assistant TUI" -b add,fullscreen >/dev/null 2>&1; then
+		if wmctrl -r "Clara TUI" -b add,fullscreen >/dev/null 2>&1; then
 			return
 		fi
 		sleep 0.25
 	done
 }
 
-if [[ "${ASSISTANT_TUI_AUTOSTART:-true}" != "false" && -x "${HOME}/.assistant/bin/assistant-tui" ]]; then
+if [[ "${CLARA_TUI_AUTOSTART:-true}" != "false" && -x "${HOME}/.clara/bin/clara-tui" ]]; then
 	wait_for_backend &
 	wait_pid="$!"
 	wait "${wait_pid}" || true
 
 	if command -v xterm >/dev/null 2>&1; then
-		ASSISTANT_BASE_URL="${ASSISTANT_BASE_URL:-http://127.0.0.1:3000}" \
-		ASSISTANT_USER="${ASSISTANT_USER:-ari}" \
+		CLARA_BASE_URL="${CLARA_BASE_URL:-http://127.0.0.1:3000}" \
+		CLARA_USER="${CLARA_USER:-ari}" \
 		xterm \
-			-title "Assistant TUI" \
-			-name "assistant-tui" \
-			-geometry "${ASSISTANT_TUI_GEOMETRY:-160x52}+0+0" \
+				-title "Clara TUI" \
+				-name "clara-tui" \
+			-geometry "${CLARA_TUI_GEOMETRY:-160x52}+0+0" \
 			-bg black \
 			-fg "#dff6df" \
 			-fa Monospace \
-			-fs "${ASSISTANT_TUI_FONT_SIZE:-11}" \
-			-e "${HOME}/.assistant/bin/assistant-tui" \
-			> "${runtime_dir}/assistant-tui-terminal.log" 2>&1 &
+			-fs "${CLARA_TUI_FONT_SIZE:-11}" \
+				-e "${HOME}/.clara/bin/clara-tui" \
+				> "${runtime_dir}/clara-tui-terminal.log" 2>&1 &
 		desktop_pids+=("$!")
 		fullscreen_tui_window &
 	elif command -v lxterminal >/dev/null 2>&1; then
-		ASSISTANT_BASE_URL="${ASSISTANT_BASE_URL:-http://127.0.0.1:3000}" \
-		ASSISTANT_USER="${ASSISTANT_USER:-ari}" \
+		CLARA_BASE_URL="${CLARA_BASE_URL:-http://127.0.0.1:3000}" \
+		CLARA_USER="${CLARA_USER:-ari}" \
 		lxterminal \
-			--title="Assistant TUI" \
-			--geometry="${ASSISTANT_TUI_GEOMETRY:-132x42}" \
-			--command="${HOME}/.assistant/bin/assistant-tui" \
-			> "${runtime_dir}/assistant-tui-terminal.log" 2>&1 &
+				--title="Clara TUI" \
+			--geometry="${CLARA_TUI_GEOMETRY:-132x42}" \
+				--command="${HOME}/.clara/bin/clara-tui" \
+				> "${runtime_dir}/clara-tui-terminal.log" 2>&1 &
 		desktop_pids+=("$!")
 		fullscreen_tui_window &
 	fi

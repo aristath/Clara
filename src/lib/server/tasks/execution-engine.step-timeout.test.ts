@@ -10,7 +10,7 @@ const settings: Settings = {
 	llmApiKey: 'local',
 	defaultModel: 'test-model',
 	contextSize: 0,
-	workspace: '~/.assistant',
+	workspace: '~/.clara',
 	mcpServers: [],
 };
 
@@ -139,7 +139,7 @@ describe('execution target step timeout', () => {
 					type: 'shell',
 					id: 'env',
 					label: 'Env',
-					config: { command: 'printf "%s" "$ASSISTANT_DATA_DIR"' },
+					config: { command: 'printf "%s" "$CLARA_DATA_DIR"' },
 				},
 			],
 		};
@@ -150,7 +150,7 @@ describe('execution target step timeout', () => {
 		expect(events).toContainEqual(expect.objectContaining({
 			type: 'node:complete',
 			id: 'env',
-			output: `${homedir()}/.assistant`,
+			output: `${homedir()}/.clara`,
 		}));
 	});
 

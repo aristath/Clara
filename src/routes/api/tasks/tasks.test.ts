@@ -5,21 +5,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const tempDirs: string[] = []
 
-function tempAssistantDir() {
-	const dir = mkdtempSync(join(tmpdir(), 'assistant-task-api-'))
+function tempClaraDir() {
+	const dir = mkdtempSync(join(tmpdir(), 'clara-task-api-'))
 	tempDirs.push(dir)
 	return dir
 }
 
-async function loadTaskRoutes(assistantDir = tempAssistantDir()) {
+async function loadTaskRoutes(claraDir = tempClaraDir()) {
 	vi.resetModules()
-	vi.doMock('$lib/server/core/paths', () => ({ ASSISTANT_DIR: assistantDir }))
+	vi.doMock('$lib/server/core/paths', () => ({ CLARA_DIR: claraDir }))
 	vi.doMock('$lib/server/scheduling/scheduler', () => ({
 		ensureSchedulerStarted: vi.fn(async () => {}),
 		syncScheduler: vi.fn(async () => {}),
 	}))
 	return {
-		assistantDir,
+		claraDir,
 		tasksRoute: await import('./+server'),
 		taskRoute: await import('./[id]/+server'),
 	}
@@ -60,7 +60,7 @@ describe('/api/tasks', () => {
 	})
 
 	it('creates, updates, and deletes user task Markdown files', async () => {
-		const { assistantDir, tasksRoute, taskRoute } = await loadTaskRoutes()
+		const { claraDir, tasksRoute, taskRoute } = await loadTaskRoutes()
 
 		const createdResponse = await tasksRoute.POST({
 			request: jsonRequest('http://test/api/tasks', { name: 'Markdown Task' }),
@@ -69,7 +69,7 @@ describe('/api/tasks', () => {
 		const created = await createdResponse.json()
 		expect(created).toMatchObject({ id: 'markdown-task', name: 'Markdown Task' })
 		expect(created.markdown).toContain('name: "Markdown Task"')
-		const taskFile = join(assistantDir, 'tasks', 'markdown-task.md')
+		const taskFile = join(claraDir, 'tasks', 'markdown-task.md')
 		expect(existsSync(taskFile)).toBe(true)
 
 		const updatedResponse = await taskRoute.PUT({

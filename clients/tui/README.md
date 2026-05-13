@@ -1,18 +1,18 @@
-# Assistant TUI
+# Clara TUI
 
-Keyboard-first local client for the assistant backend, built with Bubble Tea.
+Keyboard-first local client for Clara, built with Bubble Tea.
 
 Run from the Pi:
 
 ```sh
-cd /home/aristath/assistant/clients/tui
+cd /home/aristath/clara/clients/tui
 go run .
 ```
 
 Build a standalone binary:
 
 ```sh
-go build -o assistant-tui .
+go build -o clara-tui .
 ```
 
 Non-interactive connectivity smoke test:
@@ -23,8 +23,8 @@ go run . --smoke
 
 Useful environment variables:
 
-- `ASSISTANT_BASE_URL`: backend URL, defaults to `http://127.0.0.1:3000`.
-- `ASSISTANT_USER`: optional profile id sent as `X-Assistant-User`.
+- `CLARA_BASE_URL`: backend URL, defaults to `http://127.0.0.1:3000`.
+- `CLARA_USER`: optional profile id sent as `X-Clara-User`.
 
 Keys:
 
