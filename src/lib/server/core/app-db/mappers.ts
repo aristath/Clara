@@ -132,6 +132,7 @@ export function mapWorkingMemory(row: WorkingMemoryRow): WorkingMemory {
 		userId: row.user_id,
 		status: row.status,
 		eventAt: row.event_at,
+		content: row.content,
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
 	}

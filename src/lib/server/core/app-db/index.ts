@@ -34,6 +34,7 @@ export type {
 	WorkQueueStatus,
 	WorkingMemory,
 	WorkingMemoryInput,
+	WorkingMemoryListStatus,
 	WorkingMemoryPatch,
 	WorkingMemoryStatus,
 } from './types'

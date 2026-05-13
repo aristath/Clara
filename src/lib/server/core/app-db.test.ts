@@ -40,6 +40,7 @@ describe('createAppDb', () => {
 			['user_id', 'TEXT'],
 			['status', 'TEXT'],
 			['event_at', 'INTEGER'],
+			['content', 'TEXT'],
 			['created_at', 'INTEGER'],
 			['updated_at', 'INTEGER'],
 		])
@@ -65,6 +66,33 @@ describe('createAppDb', () => {
 			const columns = handle.db.prepare(`PRAGMA table_info(url_cache)`).all() as Array<{ name: string; type: string }>
 
 			expect(columns.map((column) => [column.name, column.type])).toContainEqual(['in_flight', 'INTEGER'])
+			handle.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
+	it('adds the working-memory content snapshot column to an existing app database', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'assistant-app-db-'))
+		const path = join(dir, 'app.sqlite')
+		try {
+			const db = new Database(path)
+			db.exec(`
+				CREATE TABLE working_memories (
+					memory_id    TEXT PRIMARY KEY,
+					user_id      TEXT NOT NULL,
+					status       TEXT NOT NULL CHECK(status IN ('active', 'resolved')),
+					event_at     INTEGER NOT NULL,
+					created_at   INTEGER NOT NULL,
+					updated_at   INTEGER NOT NULL
+				)
+			`)
+			db.close()
+
+			const handle = createAppDb(path)
+			const columns = handle.db.prepare(`PRAGMA table_info(working_memories)`).all() as Array<{ name: string; type: string }>
+
+			expect(columns.map((column) => [column.name, column.type])).toContainEqual(['content', 'TEXT'])
 			handle.db.close()
 		} finally {
 			rmSync(dir, { recursive: true, force: true })
@@ -575,6 +603,10 @@ describe('createAppDb', () => {
 		expect(handle.listActiveWorkingMemories('ari')).toMatchObject([
 			{ memoryId: 'mem-1', status: 'active', eventAt: later },
 		])
+		expect(handle.listWorkingMemories('ari', 'all')).toMatchObject([
+			{ memoryId: 'mem-2', status: 'resolved', eventAt: earlier },
+			{ memoryId: 'mem-1', status: 'active', eventAt: later },
+		])
 	})
 
 	it('normalizes working memory event times from epoch seconds', () => {
@@ -593,6 +625,43 @@ describe('createAppDb', () => {
 			memoryId: 'mem-seconds',
 			eventAt: 1778598000000,
 		})
+	})
+
+	it('updates working memory content snapshots independently of status and time', () => {
+		const handle = createAppDb(':memory:')
+		handle.upsertWorkingMemory({
+			memoryId: 'mem-content',
+			userId: 'ari',
+			eventAt: 1778511600000,
+			content: 'Original',
+		}, 1000)
+
+		expect(handle.updateWorkingMemory('mem-content', { content: 'Updated' }, 2000)).toMatchObject({
+			memoryId: 'mem-content',
+			status: 'active',
+			eventAt: 1778511600000,
+			content: 'Updated',
+			updatedAt: 2000,
+		})
+		expect(handle.updateWorkingMemory('mem-content', { status: 'resolved' }, 3000)).toMatchObject({
+			content: 'Updated',
+			status: 'resolved',
+			updatedAt: 3000,
+		})
+	})
+
+	it('deletes working memory rows', () => {
+		const handle = createAppDb(':memory:')
+		handle.upsertWorkingMemory({
+			memoryId: 'mem-delete',
+			userId: 'ari',
+			eventAt: 1778511600000,
+			content: 'Delete me',
+		}, 1000)
+
+		expect(handle.deleteWorkingMemory('mem-delete')).toBe(true)
+		expect(handle.getWorkingMemory('mem-delete')).toBeNull()
+		expect(handle.deleteWorkingMemory('mem-delete')).toBe(false)
 	})
 
 	it('recovers unfinished task runs and their unfinished steps left behind by a restart', () => {
