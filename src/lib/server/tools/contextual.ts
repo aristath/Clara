@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import { llmString } from "../llm/strings"
 import { normalizeTaskInputs } from "../tasks/input-values"
 import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type ToolContext } from "./types"
 
@@ -10,30 +11,30 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 			type: "function",
 			function: {
 				name: "enqueue_task",
-				description: "Queue a task to run later through the device-wide scheduler. Use this to fan out independent task jobs without blocking the current task.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
 						task: {
 							type: "string",
-							description: "Name or slug of the task to queue.",
+							description: "",
 						},
 						inputs: {
 							type: "object",
 							additionalProperties: { type: "string" },
-							description: "Optional key-value inputs. The queued task can reference them as {{key.output}}.",
+							description: "",
 						},
 						title: {
 							type: "string",
-							description: "Optional human-readable queue title, such as Generate queries for EXAMPLE.US.",
+							description: "",
 						},
 						dedupe_key: {
 							type: "string",
-							description: "Optional key used to avoid duplicate queued/claimed/running work, such as task-id:EXAMPLE.US.",
+							description: "",
 						},
 						priority: {
 							type: "number",
-							description: "Optional queue priority. Higher priority runs first.",
+							description: "",
 						},
 					},
 					required: ["task"],
@@ -47,21 +48,21 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 			type: "function",
 			function: {
 				name: "spawn_agent",
-				description: "Spawn an independent subagent with its own context window to handle a focused task. The subagent runs in isolation and returns its final output. Use this to delegate research, analysis, or any task that would otherwise pollute the current context.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
 						prompt: {
 							type: "string",
-							description: "The task for the subagent. Be self-contained - include all context it needs since it shares no history with the current conversation.",
+							description: "",
 						},
 						agent: {
 							type: "string",
-							description: "Name of a configured agent to use (provides its system prompt and temperature). If omitted, uses the default model with no system prompt.",
+							description: "",
 						},
 						system_prompt: {
 							type: "string",
-							description: "Custom system prompt for the subagent. Ignored when agent is specified.",
+							description: "",
 						},
 					},
 					required: ["prompt"],
@@ -72,19 +73,18 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 
 	const skills = ctx?.skills ?? []
 	if (skills.length > 0) {
-		const listing = skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")
 		result.push({
 			type: "function",
 			function: {
 				name: "use_skill",
-				description: `Load a skill to gain specialised capabilities for the current task. Call this when a user's request matches a skill's purpose - the skill's instructions will be returned for you to follow.\n\nAvailable skills:\n${listing}`,
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
 						name: {
 							type: "string",
 							enum: skills.map((s) => s.name),
-							description: "Name of the skill to load.",
+							description: "",
 						},
 					},
 					required: ["name"],
@@ -102,7 +102,7 @@ export async function callContextualTool(
 	ctx?: ToolContext
 ): Promise<string | null> {
 	if (name === "enqueue_task") {
-		if (!ctx?.taskEnqueuer) return "enqueue_task is not available in this context."
+		if (!ctx?.taskEnqueuer) return llmString("tool_results.contextual.enqueue_unavailable")
 		const task = requiredStringArg(args.task, "task")
 		const title = optionalStringArg(args.title, "title")
 		const dedupeKey = optionalStringArg(args.dedupe_key, "dedupe_key")
@@ -112,7 +112,7 @@ export async function callContextualTool(
 	}
 
 	if (name === "spawn_agent") {
-		if (!ctx?.agentRunner) return "spawn_agent is not available in this context."
+		if (!ctx?.agentRunner) return llmString("tool_results.contextual.agent_unavailable")
 		const prompt       = requiredStringArg(args.prompt, "prompt")
 		const agent        = optionalStringArg(args.agent, "agent")
 		const systemPrompt = optionalStringArg(args.system_prompt, "system_prompt")
@@ -122,8 +122,11 @@ export async function callContextualTool(
 	if (name === "use_skill") {
 		const skillName = requiredStringArg(args.name, "name")
 		const skill = ctx?.skills?.find((s) => s.name === skillName)
-		if (!skill) return `Skill '${skillName}' not found.`
-		return `# Skill: ${skill.name}\n\n${skill.content}`
+		if (!skill) return llmString("tool_results.contextual.skill_not_found", { skill_name: skillName })
+		return llmString("tool_results.contextual.skill_header", {
+			skill_name: skill.name,
+			content: skill.content,
+		})
 	}
 
 	return null

@@ -4,6 +4,7 @@ import { parseFrontmatter } from "./frontmatter"
 import { loadSkill } from "./skills"
 import { OVERLAY_DIR, getCachedMergeFileLists } from "../core/overlay"
 import { appRoot } from "../core/app-root"
+import { llmString } from "../llm/strings"
 import type { AgentConfig, ResolvedAgent } from "$lib/types/agents"
 
 const AGENTS_DIR = join(appRoot(), "data", "agents")
@@ -61,7 +62,7 @@ export async function resolveAgent(id: string): Promise<ResolvedAgent | null> {
 	const loadedSkills = await Promise.all(skillNames.map(loadSkill))
 	const skillBlocks = loadedSkills
 		.filter((s): s is NonNullable<typeof s> => s !== null && s.disabled !== true)
-		.map((s) => `\n\n## Skill: ${s.name}\n\n${s.content}`)
+		.map((s) => llmString("agents.skill_block", { skill_name: s.name, content: s.content }))
 
 	return {
 		id,

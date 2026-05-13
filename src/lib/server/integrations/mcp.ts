@@ -2,13 +2,14 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type OpenAI from "openai"
+import { llmString, maybeLlmString } from "../llm/strings"
 
 const MCP_TOOL_TIMEOUT_MS = 60_000
 
 export interface MCPClientHandle {
 	name: string
 	client: Client
-	tools: Array<{ name: string; description?: string; inputSchema: unknown }>
+	tools: Array<{ name: string; inputSchema: unknown }>
 }
 
 export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
@@ -26,11 +27,10 @@ export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClie
 	return {
 		name: config.name,
 		client,
-		tools: tools.map((t) => ({
-			name: t.name,
-			description: t.description,
-			inputSchema: t.inputSchema,
-		})),
+			tools: tools.map((t) => ({
+				name: t.name,
+				inputSchema: t.inputSchema,
+			})),
 	}
 }
 
@@ -64,14 +64,93 @@ export function toOpenAITools(handles: MCPClientHandle[]): OpenAI.Chat.ChatCompl
 					type: "function" as const,
 					function: {
 						name: t.name,
-						description: t.description,
-						parameters: (t.inputSchema ?? { type: "object", properties: {} }) as Record<string, unknown>,
+						description: mcpToolDescription(h.name, t.name),
+						parameters: centralizeMcpInputSchema(h.name, t.name, t.inputSchema),
 					},
 				},
 			})
 		}
 	}
 	return Array.from(seen.values()).map((v) => v.tool)
+}
+
+function mcpToolDescription(serverName: string, toolName: string): string {
+	return maybeLlmString(`mcp_tools.${serverName}.${toolName}.description`, {
+		server_name: serverName,
+		tool_name: toolName,
+	}) ?? llmString("mcp_tools.default.description", {
+		server_name: serverName,
+		tool_name: toolName,
+	})
+}
+
+function centralizeMcpInputSchema(serverName: string, toolName: string, inputSchema: unknown): Record<string, unknown> {
+	const schema = cloneRecord(inputSchema) ?? { type: "object", properties: {} }
+	centralizeSchemaDescriptions(schema, {
+		serverName,
+		toolName,
+		path: [],
+	})
+	return schema
+}
+
+function centralizeSchemaDescriptions(schema: unknown, context: { serverName: string; toolName: string; path: string[] }): void {
+	if (!isRecord(schema)) return
+	if (typeof schema.description === "string") {
+		const override = maybeLlmString(mcpSchemaDescriptionKey(context), {
+			server_name: context.serverName,
+			tool_name: context.toolName,
+			parameter: context.path.join("."),
+		})
+		if (override) schema.description = override
+		else delete schema.description
+	}
+
+	const properties = schema.properties
+	if (isRecord(properties)) {
+		for (const [name, propertySchema] of Object.entries(properties)) {
+			centralizeSchemaDescriptions(propertySchema, {
+				...context,
+				path: [...context.path, name],
+			})
+		}
+	}
+
+	const items = schema.items
+	if (Array.isArray(items)) {
+		items.forEach((item, index) => centralizeSchemaDescriptions(item, {
+			...context,
+			path: [...context.path, String(index)],
+		}))
+	} else if (isRecord(items)) {
+		centralizeSchemaDescriptions(items, {
+			...context,
+			path: [...context.path, "items"],
+		})
+	}
+
+	for (const keyword of ["anyOf", "oneOf", "allOf"] as const) {
+		const variants = schema[keyword]
+		if (!Array.isArray(variants)) continue
+		variants.forEach((variant, index) => centralizeSchemaDescriptions(variant, {
+			...context,
+			path: [...context.path, keyword, String(index)],
+		}))
+	}
+}
+
+function mcpSchemaDescriptionKey(context: { serverName: string; toolName: string; path: string[] }): string {
+	const target = context.path.length ? `parameters.${context.path.join(".")}` : "input_schema"
+	return `mcp_tools.${context.serverName}.${context.toolName}.${target}.description`
+}
+
+function cloneRecord(value: unknown): Record<string, unknown> | null {
+	if (!isRecord(value)) return null
+	return structuredClone(value) as Record<string, unknown>
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 export async function callMCPTool(
@@ -85,17 +164,20 @@ export async function callMCPTool(
 		const result = await withTimeout(
 			handle.client.callTool({ name: toolName, arguments: args }),
 			MCP_TOOL_TIMEOUT_MS,
-			`MCP tool "${toolName}" timed out after ${MCP_TOOL_TIMEOUT_MS / 1000}s`,
+			llmString("tool_results.mcp.timeout", {
+				tool_name: toolName,
+				seconds: MCP_TOOL_TIMEOUT_MS / 1000,
+			}),
 		)
 		const content = Array.isArray(result.content) ? result.content as Array<{ type: string; text?: string }> : []
 		const text = content
 			.filter((c) => c.type === "text" && c.text)
 			.map((c) => c.text!)
 			.join("\n")
-		if (result.isError) throw new Error(text || `Tool "${toolName}" returned an error`)
+		if (result.isError) throw new Error(text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }))
 		return text
 	}
-	return `Tool "${toolName}" not found in any connected MCP server`
+	return llmString("tool_results.mcp.not_found", { tool_name: toolName })
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {

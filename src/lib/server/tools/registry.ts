@@ -10,6 +10,8 @@ import { notificationTools } from "./notifications"
 import { scratchpadTools } from "./scratchpad"
 import { shellTools } from "./shell"
 import { toolResultToText, type BuiltinTool, type ToolContext } from "./types"
+import { LOCAL_DATETIME_FORMAT } from "$lib/local-datetime"
+import { applyLlmStringsToToolDefinition } from "../llm/strings"
 
 export type { AgentRunOpts, BuiltinTool, TaskEnqueueOpts, ToolContext, ToolResult } from "./types"
 
@@ -28,9 +30,13 @@ const tools: BuiltinTool[] = [
 const toolByName = buildToolIndex(tools)
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
+	const vars = {
+		local_datetime_format: LOCAL_DATETIME_FORMAT,
+		available_skills: (ctx?.skills ?? []).map((s) => `- ${s.name}: ${s.description}`).join("\n"),
+	}
 	return [
-		...tools.map((tool) => tool.definition),
-		...getContextualToolDefinitions(ctx),
+		...tools.map((tool) => applyLlmStringsToToolDefinition(tool.definition, vars)),
+		...getContextualToolDefinitions(ctx).map((tool) => applyLlmStringsToToolDefinition(tool, vars)),
 	]
 }
 

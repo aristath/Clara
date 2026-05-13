@@ -1,6 +1,7 @@
 import type OpenAI from "openai"
 import type { Settings } from "$lib/types/settings"
 import { messageParamText, stripToolAnnotations } from "../chat/messages"
+import { llmString } from "../llm/strings"
 import { createMemoryStore } from "./factory"
 import type { MemorySearchMatch } from "./store"
 
@@ -68,8 +69,8 @@ export function formatMemoryContext(records: MemorySearchMatch[], minScore = DEF
 	if (!selected.length) return null
 
 	const lines: string[] = [
-		"# Relevant Memory",
-		"These are relevant memories retrieved for this chat. Use them as helpful context; current user instructions and newer chat messages win. Items labeled time-relevant memory are historical/contextual recalls; do not treat them as current obligations unless they also appear under # Memory.",
+		llmString("memory.relevant.heading"),
+		llmString("memory.relevant.instructions"),
 		"",
 	]
 	let used = lines.join("\n").length
@@ -83,18 +84,25 @@ export function formatMemoryContext(records: MemorySearchMatch[], minScore = DEF
 }
 
 function formatMemoryLine(record: MemorySearchMatch): string {
-	const relevance = typeof record.relevance === "number" ? ` relevance=${record.relevance.toFixed(3)}` : ""
+	const relevance = typeof record.relevance === "number"
+		? llmString("memory.relevant.relevance_label", { relevance: record.relevance.toFixed(3) })
+		: ""
 	const label = memoryContextLabel(record)
 	const prefix = label ? ` [${label}]` : ""
-	return `- (${record.id}${relevance})${prefix} ${cleanText(record.content)}`
+	return llmString("memory.relevant.line", {
+		memory_id: record.id,
+		relevance,
+		label: prefix,
+		content: cleanText(record.content),
+	})
 }
 
 function memoryContextLabel(record: MemorySearchMatch): string | null {
 	const metadata = recordMetadata(record)
 	if (metadata.memory_scope !== "working") return null
-	const parts = ["time-relevant memory"]
+	const parts = [llmString("memory.time_relevant.label")]
 	const eventAtLocal = typeof metadata.event_at_local === "string" ? metadata.event_at_local.trim() : ""
-	if (eventAtLocal) parts.push(`event=${eventAtLocal}`)
+	if (eventAtLocal) parts.push(llmString("memory.time_relevant.event_label", { event_at: eventAtLocal }))
 	return parts.join("; ")
 }
 

@@ -2,6 +2,7 @@ import { getAppHandle, type AppHandle, type WorkingMemory, type WorkingMemoryLis
 import { normalizeEpochTimestampMs } from "../core/time"
 import { formatLocalDateTime } from "$lib/local-datetime"
 import { loadSettings } from "../core/settings"
+import { llmString } from "../llm/strings"
 import type { Settings } from "$lib/types/settings"
 import { createMemoryStore } from "./factory"
 import type { MemoryRecord, MemoryStore } from "./store"
@@ -257,12 +258,16 @@ export async function formatWorkingMemoryContext(
 	if (!records.length) return null
 
 	const lines = [
-		"# Memory",
-		"These are time-relevant memories. Use them when relevant; newer user messages win.",
+		llmString("memory.time_relevant.heading"),
+		llmString("memory.time_relevant.instructions"),
 		"",
 	]
 	for (const { row, record } of records) {
-		const line = `- (${row.memoryId} event_at=${formatLocalDateTime(row.eventAt)}) ${compactText(record.content)}`
+		const line = llmString("memory.time_relevant.line", {
+			memory_id: row.memoryId,
+			event_at: formatLocalDateTime(row.eventAt),
+			content: compactText(record.content),
+		})
 		lines.push(line)
 	}
 
@@ -393,7 +398,7 @@ function noopAutonomyStatusReason(content: string): string | null {
 			|| normalized.includes("no message")
 		)
 	) {
-		return "ignored no-op autonomy status instead of storing it as memory"
+		return llmString("tool_results.memory.ignored_noop_autonomy")
 	}
 	return null
 }

@@ -19,6 +19,11 @@ describe("resolveAgent", () => {
 		mkdirSync(join(root, "scripts"), { recursive: true })
 		mkdirSync(join(root, "data", "agents"), { recursive: true })
 		writeFileSync(join(root, "package.json"), '{"name":"clara"}')
+		writeFileSync(join(root, "data", "llm-strings.json"), JSON.stringify({
+			strings: {
+				"agents.skill_block": "\n\n## Skill: {{skill_name}}\n\n{{content}}",
+			},
+		}))
 		writeFileSync(join(root, "data", "agents", "tester.md"), `---
 name: "Tester"
 skills:

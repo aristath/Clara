@@ -9,17 +9,17 @@ export const chatTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "search_previous_chats",
-				description: "Search this profile's previous chat history by meaning. Results are prior conversation snippets, not curated long-term memories. Use when the user asks about something previously discussed or when checking past context would help.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
 						query: {
 							type: "string",
-							description: "Semantic search query for prior chats. Use a concise phrase with the relevant topic, entity, preference, or project.",
+							description: "",
 						},
 						limit: {
 							type: "number",
-							description: "Maximum snippets to return. Defaults to 5 and is capped at 20.",
+							description: "",
 						},
 					},
 					required: ["query"],

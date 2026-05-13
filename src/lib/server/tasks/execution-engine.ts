@@ -13,6 +13,7 @@ import { createStepControl } from "./step-control"
 import { normalizeJsonOutput, parseYesNoAnswer } from "./step-output"
 import { yieldTokens } from "./llm-tokens"
 import { runLoopStep } from "./loop-step"
+import { llmString } from "../llm/strings"
 import { assertShellStepSucceeded, prepareShellStep, runPreparedShellStep, shellCommandLog, shellResultText, shellStartText } from "./shell-step"
 import { createAgentToolContext } from "./agent-tool-context"
 import { durableStateKey, DurableRunState } from "./durable-run-state"
@@ -199,8 +200,8 @@ async function* executeSteps(
 				if (answer === undefined) {
 					const q = substitute(step.config.question, outputs, itemStack)
 					const prompt = lastOutput
-						? `Context:\n---\n${lastOutput}\n---\n\nAnswer with a single word, yes or no: ${q}`
-						: `Answer with a single word, yes or no: ${q}`
+						? llmString("tasks.condition_prompt_with_context", { context: lastOutput, question: q })
+						: llmString("tasks.condition_prompt", { question: q })
 					const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, logFn: stepLogFn, workspace, runMode }))
 					let r = await stepControl.wait(gen.next())
 					while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
@@ -299,8 +300,8 @@ async function* executeSteps(
 
 					// Evaluate exit condition against last body output
 					const condPrompt = lastBodyOutput
-						? `Context:\n---\n${lastBodyOutput}\n---\n\nAnswer with a single word, yes or no: ${untilStep.config.condition}`
-						: `Answer with a single word, yes or no: ${untilStep.config.condition}`
+						? llmString("tasks.condition_prompt_with_context", { context: lastBodyOutput, question: untilStep.config.condition })
+						: llmString("tasks.condition_prompt", { question: untilStep.config.condition })
 					const condGen = consumeAgentTokens(() => yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, logFn: stepLogFn, workspace, runMode }))
 					let cr = await stepControl.wait(condGen.next())
 					while (!cr.done) { yield cr.value; cr = await stepControl.wait(condGen.next()) }

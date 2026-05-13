@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createAppDb } from '../core/app-db'
 import { formatLocalDateTime } from '$lib/local-datetime'
 import type { MemoryRecord, MemoryStore, MemoryStoreInput, MemoryStoreResult } from './store'
+import { llmString } from '../llm/strings'
 import {
 	createWorkingMemory,
 	deleteWorkingMemory,
@@ -168,7 +169,7 @@ describe('working memory service', () => {
 			settings: { workingMemoryContext: { pastDays: 3, futureDays: 8 } },
 		})
 
-		expect(context).toContain('# Memory')
+		expect(context).toContain(llmString('memory.time_relevant.heading'))
 		expect(context).toContain('John has a project planning meeting tomorrow at 15:00 UTC.')
 		expect(context).toContain('Recent working memory inside the past window.')
 		expect(context).not.toContain('Resolved thing')

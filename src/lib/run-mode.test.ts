@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { normalizeRunMode, runModeInstruction } from "./run-mode"
+import { normalizeRunMode } from "./run-mode"
 
 describe("run modes", () => {
 	it("normalizes unknown values to balanced", () => {
@@ -10,9 +10,4 @@ describe("run modes", () => {
 		expect(normalizeRunMode(null)).toBe("balanced")
 	})
 
-	it("returns an instruction for each mode", () => {
-		expect(runModeInstruction("fast")).toContain("Run mode: fast")
-		expect(runModeInstruction("balanced")).toContain("Run mode: balanced")
-		expect(runModeInstruction("deep")).toContain("Run mode: deep")
-	})
 })

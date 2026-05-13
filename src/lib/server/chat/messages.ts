@@ -1,6 +1,7 @@
 import { contentText, normalizeContent } from "$lib/types/chat"
 import { getAssetDataUrl, getAssetLocalPath } from "./assets"
 import { modelSupportsMultimodalInput } from "$lib/model-capabilities"
+import { llmString } from "../llm/strings"
 import type OpenAI from "openai"
 
 export type IncomingChatMessage = { role: "user" | "assistant"; content: unknown }
@@ -21,7 +22,7 @@ export function messageParamText(message: OpenAI.Chat.ChatCompletionMessageParam
 	if (Array.isArray(content)) {
 		return content.map((part) => {
 			if (part.type === "text") return part.text
-			if (part.type === "image_url") return "[Image attachment]"
+			if (part.type === "image_url") return llmString("chat.image_attachment_placeholder")
 			return ""
 		}).filter(Boolean).join("\n")
 	}
@@ -55,19 +56,27 @@ export async function toOpenAIMessage(message: IncomingChatMessage, options: ToO
 		}
 		if (part.type === "image" && dataUrl) {
 			const path = getAssetLocalPath(part.assetId)
-			imageNotes.push(`- ${part.filename}: assetId=${part.assetId}, local_path=${path}, url=${part.url ?? `/api/assets/${part.assetId}`}`)
+			imageNotes.push(llmString("chat.image_note_item", {
+				filename: part.filename,
+				asset_id: part.assetId,
+				local_path: path,
+				url: part.url ?? `/api/assets/${part.assetId}`,
+			}))
 			parts.push({ type: "image_url", image_url: { url: dataUrl } })
 		}
 	}
 	if (imageNotes.length > 0) {
 		const nativeImageNote = modelSupportsMultimodalInput(options.model)
-			? "The selected model is configured for native image input; inspect the attached image directly when relevant.\n"
+			? llmString("chat.native_image_note")
 			: ""
 		parts.unshift({
 			type: "text",
-			text: `Attached image files are available to your tools at these paths:\n${imageNotes.join("\n")}\n${nativeImageNote}Use these paths when editing images. Prefer edit_image for deterministic edits; use attach_image for images created by other tools or scripts.\n\n`,
+			text: llmString("chat.attached_image_note", {
+				image_notes: imageNotes.join("\n"),
+				native_image_note: nativeImageNote,
+			}),
 		})
 	}
-	if (parts.length === 0) parts.push({ type: "text", text: "Please inspect the attached image." })
+	if (parts.length === 0) parts.push({ type: "text", text: llmString("chat.inspect_attached_image") })
 	return { role: "user", content: parts }
 }

@@ -1,10 +1,12 @@
 import type OpenAI from "openai"
 import { errorMessage } from "$lib/errors"
 import { formatLocalDateTime } from "$lib/local-datetime"
-import { runModeInstruction, type RunMode } from "$lib/run-mode"
+import type { RunMode } from "$lib/run-mode"
 import { defaultWorkspace, expandPaths } from "../core/workspace"
 import { callMCPTool, toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
 import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
+import { runModeInstruction } from "./run-mode"
+import { llmString } from "./strings"
 import { callBuiltinTool, getBuiltinToolDefinitions, type ToolContext } from "../tools/registry"
 
 export type ToolLoopChunk =
@@ -37,8 +39,8 @@ export async function* streamWithTools(
 ): AsyncGenerator<ToolLoopChunk> {
 	const allTools = [...getBuiltinToolDefinitions(opts?.toolCtx), ...toOpenAITools(mcpHandles)]
 	const workspace = opts?.workspace ?? defaultWorkspace()
-	const datePrefix = `Today's date and time is ${formatLocalDateTime()}.`
-	const workspaceNote = `Your workspace is ${workspace}. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.`
+	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTime() })
+	const workspaceNote = llmString("system.workspace_note", { workspace })
 	const baseSystem = `${datePrefix}\n${workspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}`
 	const systemPrompt = opts?.systemPrompt ? `${baseSystem}\n\n${opts.systemPrompt}` : baseSystem
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
@@ -93,7 +95,7 @@ export async function* streamWithTools(
 		}
 		toolRounds++
 		if (toolRounds > maxToolRounds) {
-			throw new Error(`LLM tool loop exceeded ${maxToolRounds} rounds without producing a final answer`)
+			throw new Error(llmString("tool_errors.tool_loop.max_rounds", { max_rounds: maxToolRounds }))
 		}
 
 		messages.push({
@@ -112,7 +114,7 @@ export async function* streamWithTools(
 			try { args = JSON.parse(tc.arguments || "{}") } catch (err: unknown) { argParseError = errorMessage(err) }
 			const resolvedArgs = expandPaths(args, workspace)
 			const rawArgs = argParseError
-				? `[raw - JSON parse failed: ${argParseError}]\n${tc.arguments}`
+				? llmString("tool_errors.tool_loop.raw_json_parse_failed", { error: argParseError, arguments: tc.arguments })
 				: JSON.stringify(resolvedArgs, null, 2)
 			yield { kind: "tool-call", name: tc.name, args: rawArgs }
 			opts?.logFn?.("tool_call", tc.name, rawArgs)
@@ -121,7 +123,7 @@ export async function* streamWithTools(
 			try {
 				toolResult = (await callBuiltinTool(tc.name, resolvedArgs, opts?.toolCtx)) ?? (await callMCPTool(mcpHandles, tc.name, resolvedArgs))
 			} catch (err: unknown) {
-				toolResult = `Error running tool "${tc.name}": ${errorMessage(err)}`
+				toolResult = llmString("tool_results.execution_error", { tool_name: tc.name, error: errorMessage(err) })
 			}
 			yield { kind: "tool-result", name: tc.name, result: toolResult }
 			opts?.logFn?.("tool_result", tc.name, toolResult)

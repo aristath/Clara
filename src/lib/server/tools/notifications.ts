@@ -1,4 +1,5 @@
 import { sendTelegramMessage } from "../integrations/telegram"
+import { llmString } from "../llm/strings"
 import { optionalBooleanArg, requiredStringArg, type BuiltinTool } from "./types"
 
 export const notificationTools: BuiltinTool[] = [
@@ -8,12 +9,12 @@ export const notificationTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "notify_user",
-				description: "Send the user a short Telegram message. Use this for important completion notices, blockers, or updates that should reach the user away from the browser.",
+				description: "",
 				parameters: {
 					type: "object",
 					properties: {
-						message: { type: "string", description: "The notification text to send." },
-						silent: { type: "boolean", description: "If true, send without a phone notification sound." },
+						message: { type: "string", description: "" },
+						silent: { type: "boolean", description: "" },
 					},
 					required: ["message"],
 				},
@@ -25,8 +26,8 @@ export const notificationTools: BuiltinTool[] = [
 			return {
 				ok: result.ok,
 				text: result.ok
-					? `Sent Telegram notification in ${result.chunks} message${result.chunks === 1 ? "" : "s"}.`
-					: result.message ?? "Telegram notification was not sent.",
+					? llmString("tool_results.notification.sent", { chunks: result.chunks })
+					: result.message ?? llmString("tool_results.notification.not_sent"),
 				data: { skipped: result.skipped === true, chunks: result.chunks },
 			}
 		},

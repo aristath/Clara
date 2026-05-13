@@ -5,6 +5,7 @@ import { resolveAgent } from "../instructions/agents"
 import type { Skill } from "../instructions/skills"
 import { type AgentRunOpts, type TaskEnqueueOpts, type ToolContext } from "../tools/registry"
 import { streamWithTools } from "../llm/tool-loop"
+import { llmString } from "../llm/strings"
 import type { TaskExecutionResolver } from "./execution-types"
 
 export interface AgentToolContextOptions {
@@ -30,7 +31,7 @@ export function createAgentToolContext(options: AgentToolContextOptions): ToolCo
 		let temperature: number | undefined
 		if (opts?.agent) {
 			const resolved = await resolveAgent(opts.agent)
-			if (!resolved) throw new Error(`Agent "${opts.agent}" not found`)
+			if (!resolved) throw new Error(llmString("tool_errors.agent.not_found", { agent: opts.agent }))
 			systemPrompt = resolved.systemPrompt
 			temperature = resolved.temperature
 		}
@@ -49,13 +50,17 @@ export function createAgentToolContext(options: AgentToolContextOptions): ToolCo
 		}
 		if (toolsSeen.length > 0) {
 			const summary = [...new Set(toolsSeen)].join(", ")
-			return `[subagent: ${toolsSeen.length} tool call(s) — ${summary}]\n\n${result}`
+			return llmString("tool_results.subagent.summary", {
+				count: toolsSeen.length,
+				tools: summary,
+				result,
+			})
 		}
 		return result
 	}
 
 	async function taskEnqueuer(nameOrSlug: string, opts?: TaskEnqueueOpts): Promise<string> {
-		if (!options.resolver) throw new Error("Task enqueue is not available in this context")
+		if (!options.resolver) throw new Error(llmString("tool_errors.task_enqueue_unavailable"))
 		const item = await options.resolver.enqueueTask(nameOrSlug, opts)
 		return JSON.stringify({
 			id: item.id,

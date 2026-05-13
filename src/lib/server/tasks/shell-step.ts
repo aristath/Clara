@@ -3,6 +3,7 @@ import { expandPath } from "../core/workspace"
 import { appRoot } from "../core/app-root"
 import { CLARA_DIR } from "../core/paths"
 import { runShell } from "../integrations/shell"
+import { llmString } from "../llm/strings"
 import { HR } from "./execution-format"
 import type { ExecutionStep } from "./execution-types"
 import { substitute } from "./substitute"
@@ -67,7 +68,7 @@ export function shellResultText(output: string): string {
 function formatShellOutput(stdout: string, stderr: string, exitCode: number | null): string {
 	const parts: string[] = []
 	if (stdout.trim()) parts.push(stdout.trim())
-	if (stderr.trim()) parts.push(`[stderr]\n${stderr.trim()}`)
-	if (exitCode !== null && exitCode !== 0) parts.push(`[exit ${exitCode}]`)
-	return parts.join("\n") || "(no output)"
+	if (stderr.trim()) parts.push(`${llmString("tool_results.stderr_header")}\n${stderr.trim()}`)
+	if (exitCode !== null && exitCode !== 0) parts.push(llmString("tool_results.exit_header", { exit_code: exitCode }))
+	return parts.join("\n") || llmString("tool_results.empty")
 }

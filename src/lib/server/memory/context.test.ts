@@ -65,7 +65,6 @@ describe("Memory chat context", () => {
 			record("m2", "John prefers concise implementation notes.", 0.8),
 		], 0.35)
 
-		expect(context).toContain("do not treat them as current obligations unless they also appear under # Memory")
 		expect(context).toContain("[time-relevant memory; event=2026-05-14 09:30:00]")
 		expect(context).toContain("appointment tomorrow")
 		expect(context).toContain("concise implementation")

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { compactConversation, estimateTokens } from "./compaction"
+import { llmString } from "../llm/strings"
 
 describe("estimateTokens", () => {
 	it("counts text across plain and multipart chat messages", () => {
@@ -27,8 +28,8 @@ describe("compactConversation", () => {
 		], "final")
 
 		expect(compacted).toEqual([
-			{ role: "user", content: "[Previous conversation has been summarized to free up context.]" },
-			{ role: "assistant", content: "Summary of our conversation so far:\n\nsummary" },
+			{ role: "user", content: llmString("compaction.continuation_user") },
+			{ role: "assistant", content: llmString("compaction.continuation_assistant", { summary: "summary" }) },
 		])
 		const calls = create.mock.calls as unknown as Array<[OpenAI.Chat.ChatCompletionCreateParamsNonStreaming]>
 		const request = calls[0][0]

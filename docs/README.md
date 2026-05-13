@@ -10,6 +10,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 - [Tasks](tasks.md) - Current scheduled automation Markdown format and execution rules
 - [Chat System](chat.md) - Sessions, streaming, tools, context compaction, and memory context
 - [Tools](tools.md) - Built-in tools, MCP tools, and context-only tools
+- [LLM Strings](llm-strings.md) - Editable model-facing text owned by the codebase
 - [Agents](agents.md) - Agent markdown format and subagent execution
 - [Skills](skills.md) - Skill format, loading, and overlay behavior
 - [Path Expansion](path-expansion.md) - `@/` and `~/` expansion rules

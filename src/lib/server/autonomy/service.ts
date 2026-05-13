@@ -9,6 +9,7 @@ import { formatLocalDateTime } from "$lib/local-datetime"
 import { createLLMClient } from "../integrations/llm"
 import { getOrCreatePool } from "../integrations/mcp-pool"
 import { listSkills } from "../instructions/skills"
+import { llmString } from "../llm/strings"
 import { createMemoryStore } from "../memory/factory"
 import { formatWorkingMemoryContext } from "../memory/working-memory"
 import type { MemoryStore } from "../memory/store"
@@ -168,11 +169,11 @@ async function loadAutonomyWorkingMemory(input: {
 			memoryStore,
 			now: input.now,
 			settings: input.settings,
-		}) ?? "# Memory\nNo time-relevant memories in the configured rolling window."
+		}) ?? llmString("autonomy.no_time_relevant_memories")
 	} catch (err) {
 		const message = errorMessage(err)
 		logAutonomy(input.logger, "context_error", `Memory context unavailable: ${message}`)
-		return "# Memory\nMemory context is currently unavailable."
+		return llmString("autonomy.memory_unavailable")
 	}
 }
 
@@ -182,19 +183,11 @@ function buildAutonomyPrompt(input: {
 	identity: Identity
 	now: number
 }): string {
-	const parts = [
-		"# Autonomy",
-		"This is Clara's periodic idle autonomy moment. It is not a user request and it may require no action.",
-		`Current time: ${formatLocalDateTime(input.now)}`,
-		`Current user: ${input.userId}`,
-		"",
-		"Use your judgment and the available tools. You may notify the user, remember something, inspect local context, or simply do nothing.",
-		"Contact the user only when the timing or context makes it genuinely useful.",
-		"Do not store a memory merely to record that this autonomy check happened, that no action was needed, or that you did not notify the user.",
-		"Memories are for meaningful future-relevant state: intentions, decisions, discoveries, promises, open loops, projects, or user-relevant context.",
-		"",
-		input.workingMemory,
-	]
+	const parts = [llmString("autonomy.prompt", {
+		current_time: formatLocalDateTime(input.now),
+		user_id: input.userId,
+		memory: input.workingMemory,
+	})]
 	const identityContext = formatIdentityContext(input.identity)
 	if (identityContext) parts.push("", identityContext)
 	return parts.join("\n")
@@ -213,7 +206,7 @@ async function runModelAutonomyTurn(input: AutonomyTurnInput, settings: Settings
 		maxToolRounds: AUTONOMY_MAX_TOOL_ROUNDS,
 		logFn: input.logFn,
 		signal: input.signal,
-		systemPrompt: "You are Clara Oswald, a proactive local assistant. An autonomy moment is a quiet background moment to notice whether anything useful should happen.",
+		systemPrompt: llmString("autonomy.system_prompt"),
 	})) {
 		if (chunk.kind === "done") response = chunk.result
 	}
@@ -268,10 +261,10 @@ async function finishAutonomyLog(logger: RunLogger | null, status: "done" | "err
 function formatIdentityContext(identity: Identity): string | null {
 	const parts: string[] = []
 	if (identity.soul.trim()) {
-		parts.push(`# SOUL.md - your identity (stored at ${userDataDir()}/identity/SOUL.md; use this exact path to read or edit it)\n\n${identity.soul.trim()}`)
+		parts.push(`${llmString("identity.soul_header", { path: `${userDataDir()}/identity/SOUL.md` })}\n\n${identity.soul.trim()}`)
 	}
 	if (identity.user.trim()) {
-		parts.push(`# USER.md - what you know about the user (stored at ${userDataDir()}/identity/USER.md; use this exact path to read or edit it)\n\n${identity.user.trim()}`)
+		parts.push(`${llmString("identity.user_header", { path: `${userDataDir()}/identity/USER.md` })}\n\n${identity.user.trim()}`)
 	}
 	return parts.length > 0 ? parts.join("\n\n") : null
 }
