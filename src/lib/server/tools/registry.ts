@@ -7,7 +7,6 @@ import { filesystemTools } from "./filesystem"
 import { imageTools } from "./images"
 import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
-import { researchTools } from "./research"
 import { scratchpadTools } from "./scratchpad"
 import { shellTools } from "./shell"
 import { toolResultToText, type BuiltinTool, type ToolContext } from "./types"
@@ -20,7 +19,6 @@ const tools: BuiltinTool[] = [
 	...shellTools,
 	...contentTools,
 	...browserTools,
-	...researchTools,
 	...notificationTools,
 	...memoryTools,
 	...chatTools,
