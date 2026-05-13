@@ -7,6 +7,7 @@ import {
 	resolveWorkingMemory,
 	updateWorkingMemory,
 } from '../memory/working-memory'
+import { formatLocalDateTime } from '$lib/local-datetime'
 import { memoryTools } from './memory'
 
 vi.mock('../core/users', () => ({
@@ -91,8 +92,8 @@ describe('memory tools', () => {
 		vi.useRealTimers()
 	})
 
-	it('recovers ISO event_at as local wall-clock time', async () => {
-		const eventAt = new Date(2030, 0, 15, 15, 0, 0).getTime()
+	it('recovers ISO event_at with timezone semantics intact', async () => {
+		const eventAt = Date.parse('2030-01-15T15:00:00.000Z')
 		vi.mocked(createWorkingMemory).mockResolvedValueOnce({
 			action: 'stored',
 			memory: { memoryId: 'mem-1', userId: 'user-2', status: 'active', eventAt, content: 'Mary has a project planning meeting on 2030-01-15 at 15:00.', createdAt: 1000, updatedAt: 1000 },
@@ -107,8 +108,8 @@ describe('memory tools', () => {
 		expect(result).toMatchObject({
 			ok: true,
 			data: {
-				event_at: '2030-01-15 15:00:00',
-				warning: expect.stringContaining('wall-clock as local'),
+				event_at: formatLocalDateTime(eventAt),
+				warning: expect.stringContaining('timezone offset'),
 			},
 		})
 	})
@@ -161,7 +162,7 @@ describe('memory tools', () => {
 	})
 
 	it('recovers list bounds and falls back from unknown list status', async () => {
-		const from = new Date(2030, 0, 15, 8, 0, 0).getTime()
+		const from = Date.parse('2030-01-15T08:00:00.000Z')
 		const to = new Date(2030, 0, 15, 9, 30, 0).getTime()
 
 		const result = await tool('list_working_memories').execute({
@@ -182,7 +183,7 @@ describe('memory tools', () => {
 			ok: true,
 			data: {
 				warnings: [
-					expect.stringContaining('wall-clock as local'),
+					expect.stringContaining('timezone offset'),
 					expect.stringContaining('omitted seconds'),
 				],
 			},
