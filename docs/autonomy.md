@@ -11,14 +11,14 @@ Autonomy owns this lifecycle:
 
 - check the central `isAgentBusy` gate before using the model
 - wake Clara when the device is idle, even when no specific memory is due
-- provide current working-memory and identity context to the model
+- provide memory and identity context to the model
 - let Clara decide whether to use tools, notify the user, remember something, or do nothing
 - yield when the user starts a foreground chat
 
 If no default model is configured, autonomy stays inert. That is not logged as a
 failure because there is no model-backed loop to run yet.
 
-It does not treat working memories as a deterministic notification queue.
+It does not treat memories as a deterministic notification queue.
 Short-term facts are stored through the `MemoryStore` abstraction, currently
 Mem0 backed by Postgres/pgvector, and are only context for Clara's autonomous
 turn.
@@ -28,9 +28,9 @@ Foreground chat has priority over autonomy. When a chat run starts,
 autonomy model/tool turn if one is running. That cancellation is normal control
 flow, not a failure.
 
-## Working Memory
+## Memory
 
-Working memories are stored in Mem0 with metadata:
+Time-relevant memories are stored in Mem0 with metadata:
 
 ```json
 {
@@ -41,13 +41,13 @@ Working memories are stored in Mem0 with metadata:
 ```
 
 The app uses `memory_scope: "working"` to identify the short-term lifecycle.
-Working memories inside the configured rolling window are injected into chat and
-autonomy as a separate `# Working Memory` block. They can also appear in
+Memories inside the configured rolling window are injected into chat and
+autonomy as a separate `# Memory` block. They can also appear in
 `# Relevant Memory` when semantic retrieval finds them relevant.
 
-Working memory context is optional for an autonomy turn. If the memory backend
+Memory context is optional for an autonomy turn. If the memory backend
 or SQLite index is temporarily unavailable, the turn still runs with an explicit
-`# Working Memory` unavailable note and the run log records a `context_error`.
+`# Memory` unavailable note and the run log records a `context_error`.
 
 ## Audit
 
@@ -62,19 +62,18 @@ Activity events use `autonomy.started`, `autonomy.finished`,
 
 ## Tool
 
-The model-facing `remember_working_memory` tool creates short-term memory state.
-It requires:
+The model-facing `remember_memory` tool stores memory. It requires:
 
 - `content`
-- `event_at`
 
-The tool asks Clara for `event_at` in local datetime format:
+When the memory is time-relevant,
+Clara should include `event_at` in local datetime format:
 
 ```text
 YYYY-MM-DD HH:mm:ss
 ```
 
-The app stores the time index as epoch milliseconds in SQLite. Legacy ISO
+The app stores the memory time index as epoch milliseconds in SQLite. Legacy ISO
 timestamps are still accepted at the code boundary for compatibility, but Clara
 should use the local datetime format.
 

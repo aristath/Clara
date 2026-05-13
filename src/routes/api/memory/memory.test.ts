@@ -76,7 +76,7 @@ describe('Memory API routes', () => {
 		})
 	})
 
-	it('lists memories through the active memory store', async () => {
+	it('lists memories through the configured memory store', async () => {
 		const route = await import('./memories/+server')
 
 		const response = await route.GET({
@@ -266,7 +266,7 @@ describe('Memory API routes', () => {
 		})
 	})
 
-	it('gets a single memory through the active memory store', async () => {
+	it('gets a single memory through the configured memory store', async () => {
 		const route = await import('./memories/[id]/+server')
 
 		const response = await route.GET({
@@ -279,7 +279,7 @@ describe('Memory API routes', () => {
 		expect(memoryStoreMock.get).toHaveBeenCalledWith('memory-id')
 	})
 
-	it('deletes a memory through the active memory store', async () => {
+	it('deletes a memory through the configured memory store', async () => {
 		const route = await import('./memories/[id]/+server')
 
 		const response = await route.DELETE({
@@ -292,7 +292,7 @@ describe('Memory API routes', () => {
 		expect(memoryStoreMock.delete).toHaveBeenCalledWith('memory-id')
 	})
 
-	it('reinforces a memory through the active memory store', async () => {
+	it('reinforces a memory through the configured memory store', async () => {
 		const route = await import('./memories/[id]/reinforce/+server')
 
 		const response = await route.POST({

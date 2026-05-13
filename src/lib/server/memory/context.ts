@@ -69,7 +69,7 @@ export function formatMemoryContext(records: MemorySearchMatch[], minScore = DEF
 
 	const lines: string[] = [
 		"# Relevant Memory",
-		"These are relevant memories retrieved for this chat. Use them as helpful context; current user instructions and newer chat messages win. Items labeled working-memory context are historical/contextual recalls; do not treat them as active obligations unless they also appear under # Working Memory.",
+		"These are relevant memories retrieved for this chat. Use them as helpful context; current user instructions and newer chat messages win. Items labeled time-relevant memory are historical/contextual recalls; do not treat them as current obligations unless they also appear under # Memory.",
 		"",
 	]
 	let used = lines.join("\n").length
@@ -92,7 +92,7 @@ function formatMemoryLine(record: MemorySearchMatch): string {
 function memoryContextLabel(record: MemorySearchMatch): string | null {
 	const metadata = recordMetadata(record)
 	if (metadata.memory_scope !== "working") return null
-	const parts = ["working-memory context"]
+	const parts = ["time-relevant memory"]
 	const eventAtLocal = typeof metadata.event_at_local === "string" ? metadata.event_at_local.trim() : ""
 	if (eventAtLocal) parts.push(`event=${eventAtLocal}`)
 	return parts.join("; ")

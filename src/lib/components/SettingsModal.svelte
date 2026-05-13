@@ -397,7 +397,7 @@
 						<input bind:value={memoryContextTimeoutMs} type="number" min="100" max="8000" step="100" />
 					</label>
 				</div>
-				<h4>Working Memory</h4>
+				<h4>Memory</h4>
 				<div class="grid-fields">
 					<label>
 						<span>Past window (days)</span>

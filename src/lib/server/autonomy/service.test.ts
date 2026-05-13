@@ -82,7 +82,7 @@ describe('autonomy service', () => {
 			prompt: expect.stringContaining("periodic idle autonomy moment"),
 		}))
 		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
-			prompt: expect.stringContaining("Do not store a working memory merely to record that this autonomy check happened"),
+			prompt: expect.stringContaining("Do not store a memory merely to record that this autonomy check happened"),
 		}))
 	})
 
@@ -126,7 +126,7 @@ describe('autonomy service', () => {
 		}))
 	})
 
-	it('keeps autonomy running when semantic working-memory lookup is unavailable', async () => {
+	it('keeps autonomy running when semantic memory lookup is unavailable', async () => {
 		const app = createAppDb(':memory:')
 		const logger = fakeLogger()
 		const memoryStore = fakeMemoryStore()
@@ -148,7 +148,7 @@ describe('autonomy service', () => {
 
 		expect(result).toEqual({ ran: true, response: 'continued' })
 		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
-			prompt: expect.stringContaining('No active working memories in the configured rolling window.'),
+			prompt: expect.stringContaining('No time-relevant memories in the configured rolling window.'),
 		}))
 		expect(logger.finish).toHaveBeenCalledWith('done')
 	})

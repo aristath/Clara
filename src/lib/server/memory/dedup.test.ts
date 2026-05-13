@@ -152,7 +152,7 @@ describe('Memory deterministic dedup helpers', () => {
 		})
 	})
 
-	it('uses the active memory backend duplicate threshold for semantic deduplication', async () => {
+	it('uses the memory backend duplicate threshold for semantic deduplication', async () => {
 		const storeMemory = vi.fn(async () => ({ id: 'new-memory' }))
 		const reinforce = vi.fn(async () => {})
 		const searchSimilar = vi.fn(async () => [
