@@ -190,6 +190,8 @@ function buildAutonomyPrompt(input: {
 		"",
 		"Use your judgment and the available tools. You may notify the user, remember something, inspect local context, or simply do nothing.",
 		"Contact the user only when the timing or context makes it genuinely useful.",
+		"Do not store a working memory merely to record that this autonomy check happened, that no action was needed, or that you did not notify the user.",
+		"Working memories are for meaningful future-relevant state: intentions, decisions, discoveries, promises, open loops, projects, or user-relevant context.",
 		"",
 		input.workingMemory,
 	]

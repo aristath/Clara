@@ -81,6 +81,9 @@ describe('autonomy service', () => {
 			now: 1500,
 			prompt: expect.stringContaining("periodic idle autonomy moment"),
 		}))
+		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
+			prompt: expect.stringContaining("Do not store a working memory merely to record that this autonomy check happened"),
+		}))
 	})
 
 	it('skips default autonomy when no model is configured', async () => {
@@ -123,7 +126,7 @@ describe('autonomy service', () => {
 		}))
 	})
 
-	it('keeps autonomy running when working memory context is unavailable', async () => {
+	it('keeps autonomy running when semantic working-memory lookup is unavailable', async () => {
 		const app = createAppDb(':memory:')
 		const logger = fakeLogger()
 		const memoryStore = fakeMemoryStore()
@@ -144,13 +147,8 @@ describe('autonomy service', () => {
 		})
 
 		expect(result).toEqual({ ran: true, response: 'continued' })
-		expect(logger.log).toHaveBeenCalledWith(expect.objectContaining({
-			eventType: 'context_error',
-			stepId: 'turn',
-			content: 'Working memory context unavailable: mem0 offline',
-		}))
 		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
-			prompt: expect.stringContaining('Working memory context is currently unavailable.'),
+			prompt: expect.stringContaining('No active working memories in the configured rolling window.'),
 		}))
 		expect(logger.finish).toHaveBeenCalledWith('done')
 	})
