@@ -209,7 +209,7 @@ Messages are stored in SQLite with:
 - `session_id`: UUID referencing the session
 - `role`: `"user"` or `"assistant"`
 - `content`: serialized multipart JSON; malformed stored rows are preserved as text-only messages
-- `created_at`: unix timestamp (`Date.now()`)
+- `created_at`: Unix epoch milliseconds (`Date.now()`)
 
 Images and other binary assets are stored separately under `~/.clara/assets` and tracked in the `assets` table.
 

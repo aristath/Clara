@@ -8,10 +8,10 @@ This audit lists every date/time/duration family I found in the live checkout, e
 |---|---:|---|---|
 | Epoch milliseconds | `1714464000000` | Absolute Unix time, no display timezone until formatted | SQLite columns, JSON APIs, scheduler, chat/session state, URL cache, memory projection |
 | Local canonical date-time | `2026-05-12 11:30:00` | Assistant-local time by app contract | LLM system prompts, autonomy prompt, memory text, previous-chat snippets, memory-review transcripts, memory panel, diagnostics, runs panel, MAGI panel |
-| ISO 8601 UTC string | `2026-05-12T08:30:00.000Z` | UTC because `Date.prototype.toISOString()` always emits `Z` | Dependency/storage boundaries such as Mem0 payload fields, run logs, activity event `ts`, scratchpad queues |
+| ISO 8601 UTC string | `2026-05-12T08:30:00.000Z` | UTC because `Date.prototype.toISOString()` always emits `Z` | Dependency/storage boundaries such as Mem0 payload fields, run logs, activity event `ts`, scratchpad queues; not the Clara-facing timestamp style |
 | Browser locale date-time | `new Date(ms).toLocaleString()` | Browser/user locale and browser timezone, format not pinned | Replaced in the main app UI by local canonical date-time. |
 | Browser locale time only | `new Date(ms).toLocaleTimeString()` | Browser/user locale and browser timezone, date omitted | Replaced in the main app UI by local canonical date-time. |
-| Five-field cron | `"17 */3 * * *"` | Interpreted by `node-cron`; no timezone option is passed, so this is process local time | Task metadata, scheduler registrations, schedule editor |
+| Five-field cron | `"17 */3 * * *"` | Interpreted by `node-cron` in the app process's local timezone because no timezone option is passed | Task metadata, scheduler registrations, schedule editor |
 | Duration in milliseconds | `timeoutMs`, `heartbeatMs`, `*_MS` constants | Relative duration, no timezone | memory lookup timeout, URL cache timeouts, heartbeats, debounce/polling, process timers |
 | Duration in seconds | `timeout: 900`, `staleAfterSeconds: 43200`, `lease_seconds` | Relative duration, no timezone | task steps, shell tool, stale schedules, scratchpad leases |
 | Duration in days | `pastDays: 7`, `futureDays: 7` | Relative day windows converted to `24 * 60 * 60 * 1000` | memory context window |
@@ -55,7 +55,7 @@ All timestamp columns are `INTEGER` epoch milliseconds from `Date.now()`:
 | `task_run_steps` | `started_at`, `completed_at`, `updated_at` | task runner step state | Step timeout itself is stored separately as `timeout_seconds`. |
 | `task_run_events` | `created_at` | task runner events | Event payload usually has no timestamp inside; the row timestamp is authoritative. |
 | `url_cache` | `created_at`, `last_accessed` | `url-cache.ts`, `read_url` tool | Epoch ms. Cache age/idle pruning is based on ms constants. |
-| `working_memories` | `event_at`, `created_at`, `updated_at` | `working-memory-store.ts` | `event_at` is normalized to epoch ms. The tool path asks for local canonical datetime and accepts legacy ISO at the boundary. |
+| `working_memories` | `event_at`, `created_at`, `updated_at` | `working-memory-store.ts` | `event_at` is normalized to epoch ms. The tool path asks for local canonical datetime and accepts legacy ISO/recoverable variants at the boundary. |
 
 ## API Contracts
 
@@ -72,7 +72,7 @@ All timestamp columns are `INTEGER` epoch milliseconds from `Date.now()`:
 | `GET /api/diagnostics` | `now`: epoch ms, `uptimeSeconds`: seconds | `src/routes/api/diagnostics/+server.ts` | UI formats `now` locally. |
 | `/api/activity/stream` SSE comments | `: connected <epoch-ms>`, `: heartbeat <epoch-ms>` | `src/routes/api/activity/stream/+server.ts` | Comments only; structured activity events are separate JSON payloads. |
 | Activity event JSON | envelope `ts`: ISO UTC; event may include epoch ms fields | `src/lib/server/observability/activity.ts` | `system.heartbeat` event includes numeric `startedAt`, `now`, `heartbeatMs`. |
-| `remember_memory` tool | optional input `event_at`: local `YYYY-MM-DD HH:mm:ss`; stored as epoch ms for time-relevant memories; context emits local canonical date-time | `src/lib/server/tools/memory.ts`, `working-memory.ts` | Legacy ISO is accepted at the code boundary for compatibility, but not advertised to Clara. |
+| `remember_memory` tool | optional input `event_at`: local `YYYY-MM-DD HH:mm:ss`; stored as epoch ms for time-relevant memories; context emits local canonical date-time | `src/lib/server/tools/memory.ts`, `working-memory.ts` | Legacy ISO is accepted at the code boundary for compatibility, with timezone offsets respected, but not advertised to Clara. |
 | `read_url` tool | data `created_at`, `last_accessed`: epoch ms | `src/lib/server/tools/content.ts` | The text output does not print those times. |
 | Scratchpad queue tools | `created_at`, `updated_at`, `claimed_at`, `lease_until`, `completed_at`: ISO UTC strings | `src/lib/server/scratchpad/queue.ts` | Lease expiry is parsed with `Date.parse`. |
 | Scratchpad list | `updated_at`: ISO UTC string from file mtime | `src/lib/server/scratchpad/files.ts` | Uses `info.mtime.toISOString()`. |
@@ -87,7 +87,7 @@ All timestamp columns are `INTEGER` epoch milliseconds from `Date.now()`:
 | Previous-chat search context | `YYYY-MM-DD HH:mm:ss` | `src/lib/server/chat/search.ts` | Prior snippets are labeled with local canonical date-time. |
 | Chat memory review transcript | `[message_id YYYY-MM-DD HH:mm:ss role] text` | `src/lib/server/chat/memory-review.ts` | Local canonical date-time in transcript passed to review task. |
 | Memory context | `event_at=YYYY-MM-DD HH:mm:ss` | `src/lib/server/memory/working-memory.ts` | `event_at` is stored as epoch ms but shown to the model as local canonical date-time. |
-| Memory metadata | `event_at`: ISO UTC string | `src/lib/server/memory/working-memory.ts` | Metadata and app DB use different representations for the same event time. |
+| Memory metadata | `event_at`: ISO UTC string; `event_at_local`: `YYYY-MM-DD HH:mm:ss` | `src/lib/server/memory/working-memory.ts` | Metadata keeps both the backend absolute value and the assistant-facing local value; the app DB keeps epoch ms. |
 
 ## UI Display Formats
 
@@ -145,14 +145,14 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | Mem0 returned records | `createdAt`, `updatedAt` strings parsed with `Date.parse` -> epoch ms | `src/lib/server/memory/mem0.ts`, `mem0/utils.ts` | If Mem0 returns non-ISO parseable strings, JS may still accept them. |
 | Pgvector inspector stats | cutoff ISO UTC string | `src/lib/server/memory/mem0/pgvector-inspector.ts` | Compares `payload->>'createdAt'` lexically against ISO text. This is safe only if stored values are consistently ISO-like. |
 | Pgvector reinforce | `last_seen_at` and `updatedAt` ISO UTC string | `pgvector-inspector.ts` | Stored in JSONB payload as strings. |
-| Memory API/UI | `created_at`, `updated_at`, `last_seen_at` epoch ms or null | `src/lib/memory-view.ts`, memory routes | Displayed via browser-local `toLocaleString`. |
+| Memory API/UI | `created_at`, `updated_at`, `last_seen_at` epoch ms or null | `src/lib/memory-view.ts`, memory routes | Rendered through the shared local canonical formatter. |
 | Working memory app table | `event_at` epoch ms | `working_memories` table | Model context converts it back to local canonical date-time. |
 
 ## Docs and Declared Contracts
 
 | Document | Contract stated |
 |---|---|
-| `docs/chat.md` | `created_at` is described as unix timestamp using `Date.now()`. Strictly, this is Unix epoch milliseconds, not Unix seconds. |
+| `docs/chat.md` | `created_at` is documented as Unix epoch milliseconds using `Date.now()`. |
 | `docs/autonomy.md` | `remember_memory` uses optional `event_at` for time-relevant memories and stores the time index as epoch milliseconds in SQLite. |
 | `docs/run-logging.md` | Run log entries record ISO timestamps. |
 | `docs/scheduler.md` | Tasks use five-field cron expressions; queue stores eligibility timestamp. |
@@ -160,15 +160,14 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | `docs/configuration.md` | `CLARA_AUTONOMY_INTERVAL_MS`, `ACTIVITY_HEARTBEAT_MS`, and `memoryContext.timeoutMs` are milliseconds; memory windows are days. |
 | `docs/tools.md` | `remember_memory` can record `event_at`; shell/content tool docs describe timeout/cache durations. |
 
-## Likely Problem Areas
+## Remaining Watch Items
 
 1. The model-facing current-time prompts now use local canonical date-time. The remaining timezone assumption lives in app context/identity rather than each timestamp value.
-2. Cron schedules are process-local by default, while prompt context is UTC and UI schedule descriptions do not name timezone. A user can see "9 AM" in the UI while the model thinks in UTC unless explicitly told otherwise.
+2. Cron schedules are process-local by default and UI schedule descriptions do not name timezone. If the app process runs under an unexpected timezone, a user can see "9 AM" while the scheduler fires at that process-local 9 AM.
 3. The main UI timestamp renderers now use the shared local canonical formatter. Any remaining browser locale formatting should be treated as drift.
 4. The codebase has both epoch-ms numeric fields and ISO string fields with the same semantic names (`createdAt`, `updatedAt`, `event_at`) depending on subsystem. Crossing app DB, Mem0, scratchpad, and model context requires care.
-5. `Date.parse` still appears at dependency/storage boundaries such as Mem0 conversion and scratchpad lease parsing. The model-facing memory tool now uses a strict local parser for `event_at`, with legacy ISO accepted only as compatibility input.
-6. `docs/chat.md` says "unix timestamp (`Date.now()`)" for `created_at`. That wording is ambiguous because many people read "Unix timestamp" as seconds, but this app stores milliseconds.
-7. Compact filename timestamps (`YYYYMMDD-HHMMSS`) are local time with no timezone. They are okay for filenames, but not safe as interoperable timestamps.
+5. `Date.parse` still appears at dependency/storage boundaries such as Mem0 conversion and scratchpad lease parsing. The model-facing memory tool prefers local canonical `event_at`, while legacy ISO/recoverable inputs are accepted as compatibility input and ISO offsets are honored.
+6. Compact filename timestamps (`YYYYMMDD-HHMMSS`) are local time with no timezone. They are okay for filenames, but not safe as interoperable timestamps.
 
 ## Short Version
 

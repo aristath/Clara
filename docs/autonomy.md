@@ -30,17 +30,21 @@ flow, not a failure.
 
 ## Memory
 
-Time-relevant memories are stored in Mem0 with metadata:
+Time-relevant memories are indexed in SQLite as epoch milliseconds and mirrored
+to Mem0 with metadata for semantic retrieval/backend interop:
 
 ```json
 {
   "kind": "short_term",
   "memory_scope": "working",
-  "event_at": "2026-05-11T15:00:00.000Z"
+  "event_at": "2026-05-11T12:00:00.000Z",
+  "event_at_local": "2026-05-11 15:00:00"
 }
 ```
 
-The app uses `memory_scope: "working"` to identify the short-term lifecycle.
+`event_at` is the absolute backend value; `event_at_local` is the app's
+assistant-facing local datetime. The app uses `memory_scope: "working"` to
+identify the short-term lifecycle.
 Memories inside the configured rolling window are injected into chat and
 autonomy as a separate `# Memory` block. They can also appear in
 `# Relevant Memory` when semantic retrieval finds them relevant.
