@@ -488,6 +488,78 @@ describe('execution target step timeout', () => {
 		}
 	});
 
+	it('rewinds an active loop child to local steps that produce required template outputs', async () => {
+		const workspace = mkdtempSync(join(tmpdir(), 'assistant-child-output-state-'));
+		const taskDir = join(workspace, 'scratchpad/tasks/demo');
+		try {
+			mkdirSync(taskDir, { recursive: true });
+			writeFileSync(join(taskDir, 'items.json'), JSON.stringify(['A', 'B']), 'utf-8');
+			writeFileSync(join(taskDir, 'seen.txt'), '', 'utf-8');
+			writeFileSync(join(taskDir, 'state.json'), JSON.stringify({
+				'write-items': 'done',
+				each: 'B',
+				'each[1]/second': 'B',
+			}), 'utf-8');
+
+			const target: ExecutionTarget = {
+				id: 'child-output-state-test',
+				name: 'Child Output State Test',
+				statePath: '@/scratchpad/tasks/demo/state.json',
+				steps: [
+					{
+						type: 'shell',
+						id: 'write-items',
+						label: 'Write Items',
+						config: { command: 'echo should-not-run >&2; exit 99' },
+					},
+					{
+						type: 'loop',
+						id: 'each',
+						label: 'Each',
+						config: {
+							itemsFrom: '@/scratchpad/tasks/demo/items.json',
+							parseAs: 'json-array',
+						},
+						body: [
+							{
+								type: 'shell',
+								id: 'first',
+								label: 'First',
+								config: { command: 'printf "first:%s" "{{item}}"' },
+							},
+							{
+								type: 'shell',
+								id: 'second',
+								label: 'Second',
+								config: { command: 'printf "%s\\n" "{{first.output}} -> {{item}}" >> @/scratchpad/tasks/demo/seen.txt' },
+							},
+						],
+					},
+				],
+			};
+
+			const events = [];
+			for await (const event of executeExecutionTarget(target, { ...settings, workspace })) events.push(event);
+
+			expect(events.some((event) => event.type === 'node:start' && event.id === 'write-items')).toBe(false);
+			expect(events).toContainEqual(expect.objectContaining({
+				type: 'node:complete',
+				id: 'first',
+				loopPath: 'each[1]',
+				output: 'first:B',
+			}));
+			expect(events).toContainEqual(expect.objectContaining({
+				type: 'node:complete',
+				id: 'second',
+				loopPath: 'each[1]',
+			}));
+			expect(readFileSync(join(taskDir, 'seen.txt'), 'utf-8')).toBe('first:B -> B\n');
+			expect(existsSync(join(taskDir, 'state.json'))).toBe(false);
+		} finally {
+			rmSync(workspace, { recursive: true, force: true });
+		}
+	});
+
 	it('keeps nested durable loop state scoped to the loop instance', async () => {
 		const workspace = mkdtempSync(join(tmpdir(), 'assistant-nested-state-'));
 		const taskDir = join(workspace, 'scratchpad/tasks/demo');
