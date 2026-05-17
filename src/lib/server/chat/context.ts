@@ -15,6 +15,7 @@ import type { ResolvedAgent } from "$lib/types/agents"
 import { formatLocalDateTime } from "$lib/local-datetime"
 import { runModeInstruction } from "../llm/run-mode"
 import { llmString } from "../llm/strings"
+import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { buildMemoryContext } from "../memory/context"
 import { formatWorkingMemoryContext } from "../memory/working-memory"
 import { toOpenAIMessage, type IncomingChatMessage } from "./messages"
@@ -100,7 +101,7 @@ async function runSubAgent(input: {
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = []
 	if (systemPrompt?.trim()) messages.push({ role: "system", content: systemPrompt })
 	messages.push({ role: "user", content: input.prompt })
-	const result = await input.client.chat.completions.create({
+	const result = await createLoopProtectedChatCompletion(input.client, {
 		model: input.model,
 		messages,
 		temperature: effectiveTemperature,

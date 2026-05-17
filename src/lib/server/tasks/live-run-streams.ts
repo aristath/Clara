@@ -55,6 +55,9 @@ export function emitToLiveRunStream(id: string, event: object) {
 			const previous = stream.tokenBuffers.get(key) ?? ''
 			stream.tokenBuffers.set(key, (previous + shaped.text).slice(-MAX_TOKEN_BUFFER_CHARS))
 		}
+	} else if (shaped.type === 'node:reset') {
+		const key = eventKey(shaped)
+		if (key) stream.tokenBuffers.delete(key)
 	} else {
 		stream.events.push(line)
 		if (stream.events.length > MAX_EVENTS) {

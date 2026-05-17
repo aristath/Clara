@@ -1,7 +1,8 @@
 import type OpenAI from "openai"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
-import { emitChatActivity, emitRun, maybePersistAssistant, type ChatRun } from "./run-state"
+import { emitChatActivity, emitRun, resetRun, type ChatRun } from "./run-state"
 import { ThinkTagWrapper } from "./think-wrapper"
+import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 
 interface ChatChunkUsage {
 	total_tokens?: unknown
@@ -42,19 +43,10 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		requestIndex: input.requestIndex,
 		phase: "prefill",
 	})
-	const response = await input.client.chat.completions.create({
-		model: input.model,
-		messages: input.messages,
-		tools: input.tools.length > 0 ? input.tools : undefined,
-		stream: true as const,
-		stream_options: { include_usage: true },
-		temperature: input.temperature,
-	}, { signal: input.signal })
-
 	let assistantContent = ""
 	let emittedContent = ""
 	let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
-	const thinkWrapper = new ThinkTagWrapper()
+	let thinkWrapper = new ThinkTagWrapper()
 	let sawFirstToken = false
 	let lastUsageTokens = 0
 	let tokenSeq = input.tokenSeq
@@ -82,8 +74,25 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		assistantContent += text
 		emittedContent += text
 		emitRun(input.run, text)
-		if (input.run.sessionId) maybePersistAssistant(input.run, input.contentPrefix + emittedContent)
 	}
+
+	const response = streamLoopProtectedChatCompletion(input.client, {
+		model: input.model,
+		messages: input.messages,
+		tools: input.tools.length > 0 ? input.tools : undefined,
+		stream: true as const,
+		stream_options: { include_usage: true },
+		temperature: input.temperature,
+	}, {
+		signal: input.signal,
+		onLoopDetected: () => {
+			assistantContent = ""
+			emittedContent = ""
+			toolCalls = []
+			thinkWrapper = new ThinkTagWrapper()
+			resetRun(input.run, input.contentPrefix)
+		},
+	})
 
 	for await (const chunk of response) {
 		const usage = (chunk as ChatChunkWithUsage).usage

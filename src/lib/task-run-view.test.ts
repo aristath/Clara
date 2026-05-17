@@ -41,6 +41,15 @@ describe("applyTaskRunEvent", () => {
 		expect(state.log).toEqual([])
 	})
 
+	it("clears live token output when a step attempt is reset", () => {
+		let state = initialTaskRunViewState("running")
+		state = applyTaskRunEvent(state, { type: "node:token", id: "prompt", text: "bad loop" }).state
+		state = applyTaskRunEvent(state, { type: "node:reset", id: "prompt" }).state
+
+		expect(state.liveOutput).toBe("")
+		expect(state.log).toEqual([])
+	})
+
 	it("marks done runs with node errors as failed", () => {
 		let state = initialTaskRunViewState("running")
 		state = applyTaskRunEvent(state, { type: "node:error", id: "read", label: "Read", error: "boom" }).state

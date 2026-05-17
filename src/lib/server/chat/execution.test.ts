@@ -15,7 +15,6 @@ const mocks = vi.hoisted(() => ({
 	emitChatActivity: vi.fn(),
 	emitRun: vi.fn(),
 	finishRun: vi.fn(),
-	maybePersistAssistant: vi.fn(),
 	persistAssistant: vi.fn(),
 }))
 
@@ -58,7 +57,6 @@ vi.mock('./run-state', () => ({
 	emitChatActivity: mocks.emitChatActivity,
 	emitRun: mocks.emitRun,
 	finishRun: mocks.finishRun,
-	maybePersistAssistant: mocks.maybePersistAssistant,
 	persistAssistant: mocks.persistAssistant,
 }))
 

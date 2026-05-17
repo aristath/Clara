@@ -9,7 +9,6 @@ import {
 	emitChatActivity,
 	emitRun,
 	finishRun,
-	maybePersistAssistant,
 	persistAssistant,
 	type ChatRun,
 } from "./run-state"
@@ -98,6 +97,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			fullAssistantContent += turn.emittedContent
 			tokenSeq = turn.tokenSeq
 			if (turn.lastUsageTokens > 0) lastUsageTokens = turn.lastUsageTokens
+			if (run.sessionId) persistAssistant(run, fullAssistantContent)
 
 			if (turn.toolCalls.length === 0) {
 				lastAssistantContent = turn.assistantContent
@@ -108,7 +108,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			const toolChunk = `\n[calling tools: ${toolNames}]\n`
 			emitRun(run, toolChunk)
 			fullAssistantContent += toolChunk
-			if (run.sessionId) maybePersistAssistant(run, fullAssistantContent)
+			if (run.sessionId) persistAssistant(run, fullAssistantContent)
 
 			currentMessages.push({
 				role: "assistant",
