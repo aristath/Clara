@@ -83,6 +83,10 @@ function publicEntry(record: UrlCacheRecord): UrlCacheEntry {
 	}
 }
 
+function hasInlineBase64ImageMarkdown(content: string): boolean {
+	return /!\[[^\]]*]\(data:image\/[^,;\s)]+(?:;[^,\s)]*)*;base64,/i.test(content)
+}
+
 export function normalizeCacheUrl(value: string): string {
 	return normalizeHttpUrl(value)
 }
@@ -244,6 +248,10 @@ export async function readUrl(inputUrl: string, options: ReadUrlOptions = {}): P
 			await waitForUrlCacheWork(url, db, options)
 			refresh = false
 			continue
+		}
+
+		if (!refresh && record?.content && hasInlineBase64ImageMarkdown(record.content)) {
+			refresh = true
 		}
 
 		if (!refresh && record?.content) {

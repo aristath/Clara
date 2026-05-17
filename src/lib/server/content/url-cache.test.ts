@@ -114,6 +114,46 @@ describe("url cache", () => {
 		expect(summarizer.summarize).not.toHaveBeenCalled()
 	})
 
+	it("refreshes cached markdown that contains inline base64 images", async () => {
+		const handle = createAppDb(":memory:")
+		handle.db.prepare(`
+			INSERT INTO url_cache (url, summary, content, created_at, last_accessed)
+			VALUES (?, ?, ?, ?, ?)
+		`).run(
+			"https://example.com/a",
+			"old summary",
+			"# Cached\n\n![huge](data:image/png;base64,AAAA)",
+			1000,
+			1000,
+		)
+		const fetchMarkdown = vi.fn(async (url: string) => ({
+			ok: true as const,
+			url,
+			finalUrl: url,
+			title: "Example",
+			content: "# Fresh\n\nContent without embedded image.",
+			method: "http" as const,
+			attempts: [],
+		}))
+		const summarizer = testSummarizer("## Fresh summary")
+
+		const result = await readUrl("https://example.com/a", {
+			db: handle.db,
+			now: 2000,
+			fetchMarkdown,
+			summarizer,
+		})
+
+		expect(result.cacheStatus).toBe("refreshed")
+		expect(result.summary).toBe("## Fresh summary")
+		expect(result.content).toBe("# Fresh\n\nContent without embedded image.")
+		expect(fetchMarkdown).toHaveBeenCalledTimes(1)
+		expect(getUrlCacheEntry("https://example.com/a", handle.db)).toMatchObject({
+			summary: "## Fresh summary",
+			content: "# Fresh\n\nContent without embedded image.",
+		})
+	})
+
 	it("keeps fetched content when summarization fails", async () => {
 		const handle = createAppDb(":memory:")
 		const fetchMarkdown = vi.fn(async (url: string) => ({
