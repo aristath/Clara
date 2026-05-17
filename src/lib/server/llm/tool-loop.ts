@@ -8,6 +8,7 @@ import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
 import { runModeInstruction } from "./run-mode"
 import { llmString } from "./strings"
 import { callBuiltinTool, getBuiltinToolDefinitions, type ToolContext } from "../tools/registry"
+import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from "./loop-protected-chat"
 
 export type ToolLoopChunk =
 	| { kind: "token";       text: string }
@@ -26,6 +27,8 @@ export interface StreamWithToolsOptions {
 	workspace?: string
 	runMode?: RunMode
 	maxToolRounds?: number
+	loopGuard?: LoopProtectedChatOptions["loopGuard"]
+	loopProtection?: Omit<LoopProtectedChatOptions, "signal" | "loopGuard">
 }
 
 const DEFAULT_MAX_TOOL_ROUNDS = 40
@@ -52,16 +55,25 @@ export async function* streamWithTools(
 	let toolRounds = 0
 
 	while (true) {
-		const stream = await client.chat.completions.create({
+		let content = ""
+		const toolCalls: Record<number, { id: string; name: string; arguments: string }> = {}
+
+		const stream = streamLoopProtectedChatCompletion(client, {
 			model,
 			messages,
 			tools: allTools.length > 0 ? allTools : undefined,
 			temperature: opts?.temperature,
-			stream: true,
-		}, { signal: opts?.signal })
-
-		let content = ""
-		const toolCalls: Record<number, { id: string; name: string; arguments: string }> = {}
+			stream: true as const,
+		}, {
+			signal: opts?.signal,
+			loopGuard: opts?.loopGuard,
+			...opts?.loopProtection,
+			onLoopDetected: async (error, attempt) => {
+				content = ""
+				for (const key of Object.keys(toolCalls)) delete toolCalls[Number(key)]
+				await opts?.loopProtection?.onLoopDetected?.(error, attempt)
+			},
+		})
 
 		for await (const chunk of stream) {
 			const delta = chunk.choices[0]?.delta

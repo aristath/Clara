@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { llmString } from "../llm/strings"
 import { messageParamText } from "./messages"
 
@@ -32,7 +33,7 @@ export async function compactConversation(
 		.filter((line): line is string => Boolean(line))
 		.join("\n\n")
 
-	const result = await client.chat.completions.create({
+	const result = await createLoopProtectedChatCompletion(client, {
 		model,
 		messages: [{
 			role: "user",

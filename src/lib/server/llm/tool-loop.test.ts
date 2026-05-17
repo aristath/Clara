@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { streamWithTools } from "./tool-loop"
+import { LLMOutputLoopError } from "./repetition-guard"
 
 function chunkStream(chunks: unknown[]) {
 	return {
@@ -78,6 +79,54 @@ describe("streamWithTools", () => {
 		}
 
 		expect(chunks.at(-1)).toEqual({ kind: "done", result: "Done." })
+		expect(client.chat.completions.create).toHaveBeenCalledTimes(2)
+	})
+
+	it("heals exact repeated content loops by reissuing", async () => {
+		let call = 0
+		const client = {
+			chat: {
+				completions: {
+					create: vi.fn(async () => {
+						call++
+						return call === 1
+							? chunkStream([{ choices: [{ delta: { content: "abcabcabc" } }] }])
+							: chunkStream([{ choices: [{ delta: { content: "Recovered." } }] }])
+					}),
+				},
+			},
+		} as unknown as OpenAI
+
+		const chunks = []
+		for await (const chunk of streamWithTools(client, "model", "loop", [], {
+			loopGuard: { repeats: 3, checkIntervalMs: 0 },
+		})) {
+			chunks.push(chunk)
+		}
+
+		expect(chunks.at(-1)).toEqual({ kind: "done", result: "Recovered." })
+		expect(client.chat.completions.create).toHaveBeenCalledTimes(2)
+	})
+
+	it("reports exact repeated reasoning loops even when reasoning is not emitted as task output", async () => {
+		const client = {
+			chat: {
+				completions: {
+					create: vi.fn(async () => chunkStream([
+						{ choices: [{ delta: { reasoning_content: "think-think-think-" } }] },
+					])),
+				},
+			},
+		} as unknown as OpenAI
+
+		await expect(async () => {
+			for await (const _chunk of streamWithTools(client, "model", "loop", [], {
+				loopGuard: { repeats: 3, checkIntervalMs: 0 },
+				loopProtection: { maxRetries: 1 },
+			})) {
+				// Drain the generator.
+			}
+		}).rejects.toBeInstanceOf(LLMOutputLoopError)
 		expect(client.chat.completions.create).toHaveBeenCalledTimes(2)
 	})
 })

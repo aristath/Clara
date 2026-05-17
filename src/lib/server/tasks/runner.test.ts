@@ -75,6 +75,8 @@ describe("pumpRun durable task run persistence", () => {
 		appMock.getTaskRun.mockReturnValue({ id: "history-1" })
 		executeTaskMock.mockImplementation(async function* () {
 			yield { type: "node:start", id: "fetch", label: "Fetch" }
+			yield { type: "node:token", id: "fetch", text: "live scratch" }
+			yield { type: "node:reset", id: "fetch" }
 			yield { type: "node:complete", id: "fetch", label: "Fetch", output: "ok" }
 		})
 
@@ -108,6 +110,8 @@ describe("pumpRun durable task run persistence", () => {
 		expect(appMock.appendTaskRunEvent).toHaveBeenCalledWith("history-1", "node:start", expect.objectContaining({
 			id: "fetch",
 		}), "fetch")
+		expect(appMock.appendTaskRunEvent).not.toHaveBeenCalledWith("history-1", "node:token", expect.anything(), "fetch")
+		expect(appMock.appendTaskRunEvent).not.toHaveBeenCalledWith("history-1", "node:reset", expect.anything(), "fetch")
 		expect(appMock.appendTaskRunEvent).toHaveBeenCalledWith("history-1", "run_end", expect.objectContaining({
 			status: "done",
 		}), null)

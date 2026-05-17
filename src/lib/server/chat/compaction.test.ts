@@ -15,7 +15,9 @@ describe("estimateTokens", () => {
 describe("compactConversation", () => {
 	it("summarizes user-visible turns without think blocks", async () => {
 		const create = vi.fn(async () => ({
-			choices: [{ message: { content: "summary" } }],
+			async *[Symbol.asyncIterator]() {
+				yield { choices: [{ delta: { content: "summary" } }] }
+			},
 		}))
 		const client = {
 			chat: { completions: { create } },
@@ -31,8 +33,9 @@ describe("compactConversation", () => {
 			{ role: "user", content: llmString("compaction.continuation_user") },
 			{ role: "assistant", content: llmString("compaction.continuation_assistant", { summary: "summary" }) },
 		])
-		const calls = create.mock.calls as unknown as Array<[OpenAI.Chat.ChatCompletionCreateParamsNonStreaming]>
+		const calls = create.mock.calls as unknown as Array<[OpenAI.Chat.ChatCompletionCreateParamsStreaming]>
 		const request = calls[0][0]
+		expect(request.stream).toBe(true)
 		expect(request.messages[0]?.content).toContain("User: question")
 		expect(request.messages[0]?.content).toContain("Assistant: answer")
 		expect(request.messages[0]?.content).toContain("Assistant: final")

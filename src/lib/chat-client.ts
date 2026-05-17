@@ -5,7 +5,8 @@ import type { LocalChatMessage, ReactionType } from "$lib/chat-view"
 
 const COMPACT_SENTINEL = "\n__COMPACT__:"
 const ERROR_SENTINEL = "\n__ERROR__:"
-const SENTINEL_OVERLAP = Math.max(COMPACT_SENTINEL.length, ERROR_SENTINEL.length)
+const RESET_SENTINEL = "\n__RESET__:"
+const SENTINEL_OVERLAP = Math.max(COMPACT_SENTINEL.length, ERROR_SENTINEL.length, RESET_SENTINEL.length)
 
 export interface LoadedChatState {
 	messages: LocalChatMessage[]
@@ -134,8 +135,14 @@ export async function readChatStream(
 		if (options.isActive && !options.isActive()) break
 		const previousLength = content.length
 		content += decoder.decode(value, { stream: true })
+		const reset = applyCompleteResets(content)
+		if (reset.didReset) {
+			content = reset.content
+			sentinelKind = null
+			sentinelIdx = -1
+		}
 		if (sentinelIdx === -1) {
-			const scanFrom = Math.max(0, previousLength - SENTINEL_OVERLAP)
+			const scanFrom = reset.didReset ? 0 : Math.max(0, previousLength - SENTINEL_OVERLAP)
 			const compactAt = content.indexOf(COMPACT_SENTINEL, scanFrom)
 			const errorAt = content.indexOf(ERROR_SENTINEL, scanFrom)
 			if (compactAt !== -1 && (errorAt === -1 || compactAt < errorAt)) {
@@ -151,6 +158,12 @@ export async function readChatStream(
 	}
 
 	content += decoder.decode()
+	const reset = applyCompleteResets(content)
+	if (reset.didReset) {
+		content = reset.content
+		sentinelKind = null
+		sentinelIdx = -1
+	}
 	if (!content) return { type: "empty" }
 	if (sentinelKind === "compact") {
 		return {
@@ -167,6 +180,33 @@ export async function readChatStream(
 		}
 	}
 	return { type: "message", text: content }
+}
+
+function applyCompleteResets(content: string): { content: string; didReset: boolean } {
+	let next = content
+	let didReset = false
+	while (true) {
+		const resetAt = next.indexOf(RESET_SENTINEL)
+		if (resetAt === -1) return { content: next, didReset }
+		const payloadStart = resetAt + RESET_SENTINEL.length
+		const payloadEnd = next.indexOf("\n", payloadStart)
+		if (payloadEnd === -1) return { content: next, didReset }
+		const decoded = decodeResetPayload(next.slice(payloadStart, payloadEnd).trim())
+		if (decoded === null) return { content: next, didReset }
+		next = decoded + next.slice(payloadEnd + 1)
+		didReset = true
+	}
+}
+
+function decodeResetPayload(payload: string): string | null {
+	try {
+		const raw = atob(payload)
+		const bytes = Uint8Array.from(raw, (ch) => ch.charCodeAt(0))
+		const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { text?: unknown }
+		return typeof parsed.text === "string" ? parsed.text : null
+	} catch {
+		return null
+	}
 }
 
 async function expectChatStream(response: Response): Promise<ChatRunStream> {
