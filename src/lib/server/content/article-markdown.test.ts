@@ -148,6 +148,42 @@ describe("extractArticleMarkdown", () => {
 		}
 	})
 
+	it("strips inline base64 images from extracted markdown", () => {
+		const paragraph = "Samsung's semiconductor cycle remains important for investors because memory pricing, capital intensity, and mobile margin pressure can change long-term earnings expectations across several business lines."
+		const result = extractArticleMarkdownResult(`
+			<!doctype html>
+			<html>
+				<head><title>Samsung Memory Cycle</title></head>
+				<body>
+					<main>
+						<article>
+							<h1>Samsung Memory Cycle</h1>
+							<p>${paragraph}</p>
+							<img alt="large embedded chart" src="data:image/png;base64,${"A".repeat(900_000)}">
+							<p>${paragraph}</p>
+							<img alt="second embedded chart" src="data:image/svg+xml;base64,${"B".repeat(300_000)}">
+							<p>${paragraph}</p>
+						</article>
+					</main>
+				</body>
+			</html>
+		`, "https://example.com/research/samsung-memory-cycle", {
+			minTextLength: 300,
+			minMarkdownLength: 300,
+			minParagraphCount: 3,
+			minUniqueWordCount: 20,
+			minExtractionYield: 0,
+		})
+
+		expect(result.ok).toBe(true)
+		if (result.ok) {
+			expect(result.article.markdown).toContain("# Samsung Memory Cycle")
+			expect(result.article.markdown).not.toContain("data:image/")
+			expect(result.article.markdown).not.toContain("base64")
+			expect(result.article.markdown.length).toBeLessThan(2_000)
+		}
+	})
+
 	it("does not leak JSDOM parser warnings to stderr", () => {
 		const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
 		try {
