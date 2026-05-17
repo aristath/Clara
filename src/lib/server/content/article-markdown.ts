@@ -116,6 +116,12 @@ function createTurndown(): TurndownService {
 	})
 
 	turndown.remove((node) => ["script", "style", "noscript", "template", "svg", "iframe", "form", "button"].includes(node.nodeName.toLowerCase()))
+	turndown.addRule("inlineBase64Images", {
+		filter: (node) =>
+			node.nodeName.toLowerCase() === "img"
+			&& /^data:image\/[^,;]+(?:;[^,]+)*;base64,/i.test((node as HTMLElement).getAttribute("src") ?? ""),
+		replacement: () => "",
+	})
 	return turndown
 }
 
