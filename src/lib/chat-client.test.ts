@@ -19,10 +19,6 @@ function streamFrom(chunks: string[]): ReadableStream<Uint8Array> {
 	})
 }
 
-function resetMarker(text: string): string {
-	return `\n__RESET__:${Buffer.from(JSON.stringify({ text }), "utf-8").toString("base64")}\n`
-}
-
 describe("readChatStream", () => {
 	it("streams visible text while returning the final message", async () => {
 		const visible: string[] = []
@@ -58,23 +54,6 @@ describe("readChatStream", () => {
 			visibleText: "partial",
 			error: "tool failed",
 		})
-	})
-
-	it("applies server-owned reset markers when an attempt is discarded", async () => {
-		const visible: string[] = []
-
-		const result = await readChatStream(streamFrom(["safe bad loop", resetMarker("safe "), "recovered"]), {
-			onVisibleText: (text) => visible.push(text),
-		})
-
-		expect(visible).toEqual(["safe bad loop", "safe ", "safe recovered"])
-		expect(result).toEqual({ type: "message", text: "safe recovered" })
-	})
-
-	it("ignores invalid reset markers as plain text", async () => {
-		const result = await readChatStream(streamFrom(["safe\n__RESET__:not-valid\nstill safe"]))
-
-		expect(result).toEqual({ type: "message", text: "safe\n__RESET__:not-valid\nstill safe" })
 	})
 
 	it("returns empty when the stream has no content", async () => {

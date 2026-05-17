@@ -33,18 +33,6 @@ describe("live-run-streams", () => {
 		expect(entry.tokenBuffers.has("a")).toBe(false)
 	})
 
-	it("clears buffered token output when a step attempt resets", () => {
-		const entry = startLiveRunStream("r-token-reset")
-		const seen: string[] = []
-		entry.listeners.add((line) => seen.push(line))
-		emitToLiveRunStream("r-token-reset", { type: "node:token", id: "a", text: "bad loop" })
-		emitToLiveRunStream("r-token-reset", { type: "node:reset", id: "a" })
-
-		expect(entry.tokenBuffers.has("a")).toBe(false)
-		expect(entry.events.length).toBe(0)
-		expect(seen.at(-1)).toContain('"node:reset"')
-	})
-
 	it("keeps loop iteration token buffers separate", () => {
 		const entry = startLiveRunStream("r-loop-token")
 		emitToLiveRunStream("r-loop-token", { type: "node:token", id: "read", loopPath: "articles[0]", text: "first" })

@@ -1,8 +1,9 @@
 import type OpenAI from "openai"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
-import { emitChatActivity, emitRun, resetRun, type ChatRun } from "./run-state"
+import { emitChatActivity, emitRun, maybePersistAssistant, type ChatRun } from "./run-state"
 import { ThinkTagWrapper } from "./think-wrapper"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
+import { reasoningDelta } from "../llm/chat-deltas"
 
 interface ChatChunkUsage {
 	total_tokens?: unknown
@@ -12,9 +13,8 @@ interface ChatChunkWithUsage {
 	usage?: ChatChunkUsage
 }
 
-interface DeltaWithReasoning {
-	reasoning_content?: unknown
-}
+const LOOP_RETRY_MARKER = "\n\n[loop detected; retrying response]\n\n"
+const LOOP_STOP_MARKER = "\n\n[loop detected; response stopped]\n\n"
 
 export interface AssistantTurnInput {
 	run: ChatRun
@@ -74,6 +74,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		assistantContent += text
 		emittedContent += text
 		emitRun(input.run, text)
+		if (input.run.sessionId) maybePersistAssistant(input.run, input.contentPrefix + emittedContent)
 	}
 
 	const response = streamLoopProtectedChatCompletion(input.client, {
@@ -85,12 +86,12 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		temperature: input.temperature,
 	}, {
 		signal: input.signal,
-		onLoopDetected: () => {
-			assistantContent = ""
-			emittedContent = ""
+		onLoopDetected: (_error, _attempt, context) => {
 			toolCalls = []
+			const tail = thinkWrapper.finalize()
+			if (tail) emitAssistantChunk(tail)
+			emitAssistantChunk(context.willRetry ? LOOP_RETRY_MARKER : LOOP_STOP_MARKER)
 			thinkWrapper = new ThinkTagWrapper()
-			resetRun(input.run, input.contentPrefix)
 		},
 	})
 
@@ -99,8 +100,8 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		if (typeof usage?.total_tokens === "number" && usage.total_tokens > 0) lastUsageTokens = usage.total_tokens
 
 		const delta = chunk.choices[0]?.delta
-		const reasoning = delta ? (delta as DeltaWithReasoning).reasoning_content : undefined
-		if (typeof reasoning === "string" && reasoning) {
+		const reasoning = reasoningDelta(delta)
+		if (reasoning) {
 			emitToken("reasoning", reasoning)
 			emitAssistantChunk(thinkWrapper.push("reasoning", reasoning))
 		}

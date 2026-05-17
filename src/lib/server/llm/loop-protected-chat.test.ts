@@ -40,7 +40,7 @@ describe("streamLoopProtectedChatCompletion", () => {
 		expect(client.chat.completions.create).toHaveBeenCalledTimes(1)
 	})
 
-	it("reissues with a corrective user message and truncated partial assistant output", async () => {
+	it("reissues with a corrective user message without replaying partial output", async () => {
 		let call = 0
 		const client = {
 			chat: {
@@ -72,9 +72,8 @@ describe("streamLoopProtectedChatCompletion", () => {
 		expect(onLoopDetected.mock.calls[0]?.[0]).toBeInstanceOf(LLMOutputLoopError)
 		expect(onLoopDetected.mock.calls[0]?.[1]).toBe(0)
 		const second = vi.mocked(client.chat.completions.create).mock.calls[1]?.[0] as OpenAI.Chat.ChatCompletionCreateParamsStreaming
-		expect(second.messages).toHaveLength(3)
-		expect(second.messages[1]).toMatchObject({ role: "assistant", content: "prefix " })
-		expect(second.messages[2]).toMatchObject({
+		expect(second.messages).toHaveLength(2)
+		expect(second.messages[1]).toMatchObject({
 			role: "user",
 			content: expect.stringContaining("INTERRUPT"),
 		})

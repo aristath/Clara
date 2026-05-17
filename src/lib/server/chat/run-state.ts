@@ -5,7 +5,6 @@ import { currentUserId } from "../core/users"
 import { serializeContent, textContent } from "$lib/types/chat"
 
 const RECENT_RUN_TTL_MS = 10 * 60 * 1000
-export const RESET_SENTINEL = "__RESET__:"
 
 export type ChatRunStatus = "running" | "done" | "error" | "cancelled"
 
@@ -62,17 +61,6 @@ export function emitRun(run: ChatRun, chunk: string) {
 	}
 }
 
-export function resetRun(run: ChatRun, content: string) {
-	run.chunks = content ? [content] : []
-	run.assistantContent = content
-	run.updatedAt = Date.now()
-	appendChatRunEvent(run.id, "reset", { text: content })
-	const marker = `\n${RESET_SENTINEL}${Buffer.from(JSON.stringify({ text: content }), "utf-8").toString("base64")}\n`
-	for (const listener of run.listeners) {
-		try { listener(marker) } catch { run.listeners.delete(listener) }
-	}
-}
-
 export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: string) {
 	run.status = status
 	run.error = errorMessage
@@ -106,6 +94,12 @@ export function persistAssistant(run: ChatRun, content: string) {
 		stmts.updateMessageContent.run(serializeContent(textContent(content)), run.assistantMessageId)
 		stmts.bumpSession.run(now, run.sessionId)
 	})()
+}
+
+export function maybePersistAssistant(run: ChatRun, content: string) {
+	run.assistantContent = content
+	if (content.length - run.persistedLength < 512 && Date.now() - run.persistedAt < 1000) return
+	persistAssistant(run, content)
 }
 
 export function streamChatRun(run: ChatRun): Response {

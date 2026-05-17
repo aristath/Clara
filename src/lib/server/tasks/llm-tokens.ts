@@ -8,6 +8,9 @@ import type { LoopProtectedChatOptions } from "../llm/loop-protected-chat"
 import { HR } from "./execution-format"
 import type { ExecutionEvent } from "./execution-types"
 
+const LOOP_RETRY_MARKER = "\n[loop detected; retrying response]\n"
+const LOOP_STOP_MARKER = "\n[loop detected; response stopped]\n"
+
 export interface YieldTokensOptions {
 	systemPrompt?: string
 	temperature?: number
@@ -29,7 +32,7 @@ export async function* yieldTokens(
 	opts?: YieldTokensOptions,
 ): AsyncGenerator<ExecutionEvent, string> {
 	const tok = (text: string) => ({ type: "node:token" as const, id, text })
-	let resetPending = false
+	let loopMarkerPending: string | null = null
 
 	if (opts?.systemPrompt) {
 		yield tok(`${HR}\n[SYSTEM]\n${opts.systemPrompt}\n`)
@@ -45,15 +48,15 @@ export async function* yieldTokens(
 			...opts,
 			loopProtection: {
 				...opts?.loopProtection,
-				onLoopDetected: async (...args) => {
-					resetPending = true
-					await opts?.loopProtection?.onLoopDetected?.(...args)
+				onLoopDetected: async (error, attempt, context) => {
+					loopMarkerPending = context.willRetry ? LOOP_RETRY_MARKER : LOOP_STOP_MARKER
+					await opts?.loopProtection?.onLoopDetected?.(error, attempt, context)
 				},
 			},
 		})) {
-			if (resetPending) {
-				resetPending = false
-				yield { type: "node:reset", id }
+			if (loopMarkerPending) {
+				yield tok(loopMarkerPending)
+				loopMarkerPending = null
 			}
 			if (chunk.kind === "token") {
 				yield tok(chunk.text)
@@ -68,7 +71,7 @@ export async function* yieldTokens(
 			}
 		}
 	} catch (err) {
-		if (resetPending) yield { type: "node:reset", id }
+		if (loopMarkerPending) yield tok(loopMarkerPending)
 		throw err
 	}
 	yield tok(`\n${HR}\n`)
