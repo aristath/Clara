@@ -6,7 +6,6 @@ export type ExecutionEvent =
 	| ({ type: "node:start";    id: string; label: string } & ExecutionEventScope)
 	| ({ type: "node:waiting";  id: string; label: string; reason: string } & ExecutionEventScope)
 	| ({ type: "node:token";    id: string; text: string } & ExecutionEventScope)
-	| ({ type: "node:reset";    id: string } & ExecutionEventScope)
 	| ({ type: "node:complete"; id: string; label: string; output: string } & ExecutionEventScope)
 	| ({ type: "node:skip";     id: string; label: string } & ExecutionEventScope)
 	| ({ type: "node:warn";     id: string; label: string; warning: string } & ExecutionEventScope)

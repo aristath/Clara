@@ -11,7 +11,7 @@ function chunkStream(chunks: unknown[]) {
 }
 
 describe("yieldTokens", () => {
-	it("emits a reset when a looped LLM attempt is discarded", async () => {
+	it("appends a retry marker when a looped LLM attempt is retried", async () => {
 		let call = 0
 		const client = {
 			chat: {
@@ -36,8 +36,8 @@ describe("yieldTokens", () => {
 			events.push(event)
 		}
 
-		const resetIndex = events.findIndex((event) => event.type === "node:reset")
-		expect(resetIndex).toBeGreaterThan(-1)
-		expect(events[resetIndex + 1]).toEqual({ type: "node:token", id: "step", text: "Recovered." })
+		const markerIndex = events.findIndex((event) => event.type === "node:token" && event.text.includes("loop detected"))
+		expect(markerIndex).toBeGreaterThan(-1)
+		expect(events[markerIndex + 1]).toEqual({ type: "node:token", id: "step", text: "Recovered." })
 	})
 })

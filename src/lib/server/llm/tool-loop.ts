@@ -68,10 +68,9 @@ export async function* streamWithTools(
 			signal: opts?.signal,
 			loopGuard: opts?.loopGuard,
 			...opts?.loopProtection,
-			onLoopDetected: async (error, attempt) => {
-				content = ""
+			onLoopDetected: async (error, attempt, context) => {
 				for (const key of Object.keys(toolCalls)) delete toolCalls[Number(key)]
-				await opts?.loopProtection?.onLoopDetected?.(error, attempt)
+				await opts?.loopProtection?.onLoopDetected?.(error, attempt, context)
 			},
 		})
 

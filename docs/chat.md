@@ -49,7 +49,7 @@ Streaming text content is sent as-is.
 
 ### Reasoning Content
 
-The chat endpoint receives `reasoning_content` as a separate delta field from the LLM. A `ThinkTagWrapper` state machine handles interleaving of reasoning and content chunks (reasoning-only, content-only, reasoning→content, content→reasoning, alternating) and wraps them in `<think>`…`</think>` tags.
+The chat endpoint receives reasoning as separate provider delta fields such as `reasoning_content` or `thinking`. A `ThinkTagWrapper` state machine handles interleaving of reasoning and content chunks (reasoning-only, content-only, reasoning→content, content→reasoning, alternating) and wraps them in `<think>`…`</think>` tags.
 
 ```
 <think>
@@ -102,6 +102,16 @@ Sent when context compaction is triggered. The payload is a base64-encoded JSON 
 
 [error: <error message>]
 ```
+
+### Loop Retry
+
+If the loop guard detects repeated LLM output, the current provider request is aborted, any open `<think>` block is closed, and a visible retry marker is appended before Clara retries with a corrective prompt.
+
+```
+[loop detected; retrying response]
+```
+
+The stream is append-only. Already streamed text is not rewound or removed.
 
 ## Streaming Loop
 

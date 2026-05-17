@@ -206,7 +206,7 @@ export async function pumpRun(
 			emitToLiveRunStream(id, event)
 			emitTaskExecutionActivity(activityRunId, task, event)
 			const stepKey = "id" in event ? eventStepKey(event) : null
-			if (event.type !== "node:token" && event.type !== "node:reset") appendTaskRunEvent(event.type, event, stepKey)
+			if (event.type !== "node:token") appendTaskRunEvent(event.type, event, stepKey)
 			if (event.type === "node:start") {
 				updateTaskRun({ status: "running", currentStepId: stepKey })
 				if (stepKey) upsertTaskRunStep(stepKey, event.id, "running", { startedAt: Date.now(), completedAt: null, error: null })

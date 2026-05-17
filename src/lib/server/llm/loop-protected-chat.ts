@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import { reasoningDelta } from "./chat-deltas"
 import { createLLMOutputLoopGuard, LLMOutputLoopError, type LoopGuardConfig } from "./repetition-guard"
 
 type ChatChunk = OpenAI.Chat.ChatCompletionChunk
@@ -10,28 +11,11 @@ export interface LoopProtectedChatOptions {
 	loopGuard?: Partial<LoopGuardConfig> | false
 	maxRetries?: number
 	action?: LoopGuardAction
-	replayPartial?: boolean
-	onLoopDetected?: (error: LLMOutputLoopError, attempt: number) => void | Promise<void>
-}
-
-interface ChoiceSnapshot {
-	index: number
-	content: string
-	reasoningContent: string
-}
-
-type FieldKind = "reasoning" | "content"
-
-interface Segment {
-	detStart: number
-	detEnd: number
-	field: FieldKind
-	fieldStart: number
+	onLoopDetected?: (error: LLMOutputLoopError, attempt: number, context: { willRetry: boolean }) => void | Promise<void>
 }
 
 const DEFAULT_MAX_RETRIES = envInt("CLARA_LOOP_GUARD_MAX_RETRIES", 3)
 const DEFAULT_ACTION = envAction(process.env.CLARA_LOOP_GUARD_ACTION)
-const DEFAULT_REPLAY_PARTIAL = process.env.CLARA_LOOP_GUARD_REPLAY_PARTIAL !== "false"
 
 function envInt(name: string, fallback: number): number {
 	const raw = process.env[name]
@@ -51,7 +35,6 @@ export async function* streamLoopProtectedChatCompletion(
 ): AsyncGenerator<ChatChunk> {
 	const action = options.action ?? DEFAULT_ACTION
 	const maxRetries = Math.max(0, Math.floor(options.maxRetries ?? DEFAULT_MAX_RETRIES))
-	const replayPartial = options.replayPartial ?? DEFAULT_REPLAY_PARTIAL
 	const request = cloneRequest(params)
 
 	for (let attempt = 0; ; attempt++) {
@@ -63,17 +46,11 @@ export async function* streamLoopProtectedChatCompletion(
 
 		const choices = new Map<number, ChoiceState>()
 		let loopError: LLMOutputLoopError | null = null
-		let loopChoice = 0
-		let loopPeriod = 0
-		let loopRepeats = 0
 
 		const detect = () => {
 			if (loopError) return
 			const hit = scanChoices(choices)
 			if (!hit) return
-			loopChoice = hit.index
-			loopPeriod = hit.period
-			loopRepeats = hit.repeats
 			loopError = new LLMOutputLoopError({
 				period: hit.period,
 				repeats: hit.repeats,
@@ -103,9 +80,10 @@ export async function* streamLoopProtectedChatCompletion(
 		} catch (err) {
 			if (!loopError) throw err
 			if (action === "log") throw err
-			await options.onLoopDetected?.(loopError, attempt)
-			if (attempt >= maxRetries) throw loopError
-			injectCorrective(request, attempt, replayPartial ? buildPartials(choices, loopChoice, loopPeriod, loopRepeats) : [])
+			const willRetry = attempt < maxRetries
+			await options.onLoopDetected?.(loopError, attempt, { willRetry })
+			if (!willRetry) throw loopError
+			injectCorrective(request, attempt)
 			continue
 		} finally {
 			if (timer) clearInterval(timer)
@@ -126,10 +104,10 @@ export async function createLoopProtectedChatCompletion(
 		stream: true,
 	}, {
 		...options,
-		onLoopDetected: async (error, attempt) => {
+		onLoopDetected: async (error, attempt, context) => {
 			content = ""
 			reasoning = ""
-			await options.onLoopDetected?.(error, attempt)
+			await options.onLoopDetected?.(error, attempt, context)
 		},
 	})) {
 		for (const choice of chunk.choices) {
@@ -160,26 +138,14 @@ export async function createLoopProtectedChatCompletion(
 class ChoiceState {
 	private readonly guard
 	private detTotal = 0
-	private content = ""
-	private reasoning = ""
-	private segments: Segment[] = []
 
 	constructor(config: Partial<LoopGuardConfig> | false | undefined) {
 		this.guard = createLLMOutputLoopGuard(config)
 	}
 
-	appendTracked(field: FieldKind, text: string) {
+	appendTracked(text: string) {
 		if (!text || !this.guard) return
 		const bytes = Buffer.from(text)
-		const segment: Segment = {
-			detStart: this.detTotal,
-			detEnd: this.detTotal + bytes.length,
-			field,
-			fieldStart: Buffer.byteLength(field === "reasoning" ? this.reasoning : this.content),
-		}
-		if (field === "reasoning") this.reasoning += text
-		else this.content += text
-		this.segments.push(segment)
 		this.guard.append(text)
 		this.detTotal += bytes.length
 	}
@@ -192,26 +158,6 @@ class ChoiceState {
 
 	scan() {
 		return this.guard?.scan() ?? null
-	}
-
-	snapshot(index: number, period: number, repeats: number): ChoiceSnapshot {
-		if (!this.guard || period <= 0) return { index, content: this.content, reasoningContent: this.reasoning }
-		const extent = Math.max(repeats, this.guard.loopExtent(period))
-		const truncPoint = Math.max(0, this.detTotal - extent * period)
-		let content = ""
-		let reasoningContent = ""
-		for (const segment of this.segments) {
-			if (segment.detStart >= truncPoint) break
-			let keep = segment.detEnd - segment.detStart
-			if (segment.detEnd > truncPoint) keep = truncPoint - segment.detStart
-			if (keep <= 0) continue
-			if (segment.field === "reasoning") {
-				reasoningContent += sliceByBytes(this.reasoning, segment.fieldStart, keep)
-			} else {
-				content += sliceByBytes(this.content, segment.fieldStart, keep)
-			}
-		}
-		return { index, content, reasoningContent }
 	}
 }
 
@@ -237,8 +183,8 @@ function feedChoices(
 		}
 		const delta = choice.delta
 		const reasoning = reasoningDelta(delta)
-		if (reasoning) state.appendTracked("reasoning", reasoning)
-		if (delta?.content) state.appendTracked("content", delta.content)
+		if (reasoning) state.appendTracked(reasoning)
+		if (delta?.content) state.appendTracked(delta.content)
 		if (delta?.tool_calls) state.appendUntracked(JSON.stringify(delta.tool_calls))
 	}
 }
@@ -252,41 +198,13 @@ function scanChoices(choices: Map<number, ChoiceState>) {
 	return null
 }
 
-function buildPartials(choices: Map<number, ChoiceState>, loopChoice: number, period: number, repeats: number): ChoiceSnapshot[] {
-	const out: ChoiceSnapshot[] = []
-	const indices = [...choices.keys()].sort((a, b) => a - b)
-	for (const index of indices) {
-		const state = choices.get(index)
-		if (!state) continue
-		const snap = state.snapshot(index, index === loopChoice ? period : 0, repeats)
-		if (snap.content || snap.reasoningContent) out.push(snap)
-	}
-	return out
-}
-
 function injectCorrective(
 	request: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
 	attempt: number,
-	partials: ChoiceSnapshot[],
 ) {
 	const messages = [...request.messages]
-	const snap = pickPartial(partials)
-	if (snap) {
-		const body = assistantBody(snap)
-		if (body) messages.push({ role: "assistant", content: body })
-	}
 	messages.push({ role: "user", content: correctiveText(attempt) })
 	request.messages = messages
-}
-
-function pickPartial(partials: ChoiceSnapshot[]): ChoiceSnapshot | null {
-	return partials
-		.filter((snap) => snap.content || snap.reasoningContent)
-		.sort((a, b) => a.index - b.index)[0] ?? null
-}
-
-function assistantBody(snap: ChoiceSnapshot): string {
-	return `${snap.reasoningContent ? `<think>${snap.reasoningContent}</think>` : ""}${snap.content}`
 }
 
 function correctiveText(attempt: number): string {
@@ -297,14 +215,4 @@ function correctiveText(attempt: number): string {
 		return "[INTERRUPT - automated Clara notice] Two attempts have looped. Skip all deliberation and produce the next tool call or concrete output directly."
 	}
 	return "[INTERRUPT - automated Clara notice] The loop repeated again. Use the shortest non-repetitive path forward: one concrete tool call or one concrete answer, no thinking, no commentary."
-}
-
-function reasoningDelta(delta: ChatChunk["choices"][number]["delta"] | undefined): string {
-	if (!delta) return ""
-	const raw = delta as { reasoning_content?: unknown; thinking?: unknown }
-	return `${typeof raw.reasoning_content === "string" ? raw.reasoning_content : ""}${typeof raw.thinking === "string" ? raw.thinking : ""}`
-}
-
-function sliceByBytes(text: string, start: number, bytes: number): string {
-	return Buffer.from(text).subarray(start, start + bytes).toString("utf-8")
 }

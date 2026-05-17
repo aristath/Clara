@@ -69,15 +69,12 @@ export function applyTaskRunEvent(
 		case "node:waiting":
 			append(`... ${event.label}: ${event.reason === "work_queue" ? "queued" : "waiting for agent idle"}`)
 			break
-			case "node:token":
-				next.liveOutput += event.text
-				break
-			case "node:reset":
-				next.liveOutput = ""
-				break
-			case "node:complete":
-				append(`✓ ${event.label}`)
-				break
+		case "node:token":
+			next.liveOutput += event.text
+			break
+		case "node:complete":
+			append(`✓ ${event.label}`)
+			break
 		case "node:warn":
 			append(`! ${event.label}: ${event.warning}`)
 			break
