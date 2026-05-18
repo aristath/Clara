@@ -15,6 +15,7 @@ import { normalizeMemoryStoreMetadata } from "./provenance"
 import type {
 	MemoryListOptions,
 	MemoryListResult,
+	MemoryIdQueryOptions,
 	MemoryProjection,
 	MemoryRecord,
 	MemorySearchMatch,
@@ -97,6 +98,10 @@ export class Mem0MemoryStore implements MemoryStore {
 		const text = query.trim()
 		if (!text) return []
 		return this.inspector.searchSimilar(text, options)
+	}
+
+	async queryIds(options: MemoryIdQueryOptions = {}): Promise<string[]> {
+		return this.inspector.queryIds(options)
 	}
 
 	async store(input: MemoryStoreInput): Promise<MemoryStoreResult> {

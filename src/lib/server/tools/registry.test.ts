@@ -22,6 +22,7 @@ describe('image tools', () => {
 		expect(names).toContain('remember_memory');
 		expect(names).toContain('search_memories');
 		expect(names).toContain('list_memories');
+		expect(names).toContain('query_memory_ids');
 		expect(names).toContain('update_memory');
 			expect(names).toContain('delete_memory');
 			expect(names).not.toContain('remember_working_memory');

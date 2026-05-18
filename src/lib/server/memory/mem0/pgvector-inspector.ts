@@ -33,6 +33,9 @@ import {
 } from "./utils"
 import type {
 	MemoryMetadataFilters,
+	MemoryIdQueryOptions,
+	MemoryIdQuerySort,
+	MemoryIdQueryWhere,
 	MemoryListResult,
 	MemoryProjection,
 	MemorySearchMatch,
@@ -145,6 +148,43 @@ export class Mem0PgvectorInspector {
 			}
 		} catch (error) {
 			if (isMissingPgvectorStore(error)) return { items: [], total: 0, source: this.source }
+			throw error
+		} finally {
+			await client.end().catch(() => undefined)
+		}
+	}
+
+	async queryIds(options: MemoryIdQueryOptions): Promise<string[]> {
+		const client = this.client()
+		const params: unknown[] = [this.config.userId]
+		const conditions = ["payload->>'user_id' = $1"]
+		appendIdQueryConditions(params, conditions, options)
+		const orderBy = idQueryOrderBy(options.sort)
+		const limit = optionalInteger(options.limit)
+		const offset = optionalInteger(options.offset)
+		let pagination = ""
+		if (limit !== undefined) {
+			params.push(Math.max(0, limit))
+			pagination += `\n\t\t\t\tLIMIT $${params.length}`
+		}
+		if (offset !== undefined && offset > 0) {
+			params.push(offset)
+			pagination += `\n\t\t\t\tOFFSET $${params.length}`
+		}
+		try {
+			await client.connect()
+			const result = await client.query<{ id?: string }>(`
+				SELECT id::text AS id
+				FROM ${this.table()}
+				WHERE ${conditions.join(" AND ")}
+				ORDER BY ${orderBy}
+				${pagination}
+			`, params)
+			return result.rows
+				.map((row) => stringField(row.id))
+				.filter(Boolean)
+		} catch (error) {
+			if (isMissingPgvectorStore(error)) return []
 			throw error
 		} finally {
 			await client.end().catch(() => undefined)
@@ -340,4 +380,182 @@ function appendMetadataConditions(
 		params.push(value)
 		conditions.push(`payload->'tags' ? $${params.length}`)
 	}
+}
+
+function appendIdQueryConditions(
+	params: unknown[],
+	conditions: string[],
+	options: MemoryIdQueryOptions,
+) {
+	const text = options.text?.trim()
+	if (text) {
+		const pattern = `%${escapeLike(text)}%`
+		const fields = normalizedFields(options.textFields, ["data", "textLemmatized"])
+		const textConditions: string[] = []
+		for (const field of fields) {
+			params.push(pattern)
+			textConditions.push(`${payloadTextExpression(field)} ILIKE $${params.length} ESCAPE '\\'`)
+		}
+		if (textConditions.length > 0) conditions.push(`(${textConditions.join(" OR ")})`)
+	}
+
+	for (const tag of normalizedStrings(options.tagsAll)) {
+		params.push(tag)
+		conditions.push(`COALESCE(payload->'tags' ? $${params.length}, false)`)
+	}
+
+	const tagsAny = normalizedStrings(options.tagsAny)
+	if (tagsAny.length > 0) {
+		params.push(tagsAny)
+		conditions.push(`COALESCE(payload->'tags' ?| $${params.length}::text[], false)`)
+	}
+
+	const tagsNone = normalizedStrings(options.tagsNone)
+	if (tagsNone.length > 0) {
+		params.push(tagsNone)
+		conditions.push(`NOT COALESCE(payload->'tags' ?| $${params.length}::text[], false)`)
+	}
+
+	for (const filter of options.where ?? []) {
+		appendWhereCondition(params, conditions, filter)
+	}
+
+	const dateField = options.dateField?.trim()
+	if (options.dateFrom?.trim()) {
+		params.push(options.dateFrom.trim())
+		conditions.push(`${payloadTextExpression(dateField || "as_of")} >= $${params.length}`)
+	}
+	if (options.dateTo?.trim()) {
+		params.push(options.dateTo.trim())
+		conditions.push(`${payloadTextExpression(dateField || "as_of")} <= $${params.length}`)
+	}
+}
+
+function appendWhereCondition(
+	params: unknown[],
+	conditions: string[],
+	filter: MemoryIdQueryWhere,
+) {
+	const field = filter.field?.trim()
+	if (!field) throw new Error("Memory ID query filter field is required")
+	const expression = payloadTextExpression(field)
+	switch (filter.op) {
+		case "eq":
+			params.push(scalarQueryValue(filter))
+			conditions.push(`${expression} = $${params.length}`)
+			break
+		case "ne":
+			params.push(scalarQueryValue(filter))
+			conditions.push(`${expression} IS DISTINCT FROM $${params.length}`)
+			break
+		case "contains":
+			params.push(`%${escapeLike(scalarQueryValue(filter))}%`)
+			conditions.push(`${expression} ILIKE $${params.length} ESCAPE '\\'`)
+			break
+		case "starts_with":
+			params.push(`${escapeLike(scalarQueryValue(filter))}%`)
+			conditions.push(`${expression} ILIKE $${params.length} ESCAPE '\\'`)
+			break
+		case "ends_with":
+			params.push(`%${escapeLike(scalarQueryValue(filter))}`)
+			conditions.push(`${expression} ILIKE $${params.length} ESCAPE '\\'`)
+			break
+		case "gt":
+			params.push(scalarQueryValue(filter))
+			conditions.push(`${expression} > $${params.length}`)
+			break
+		case "gte":
+			params.push(scalarQueryValue(filter))
+			conditions.push(`${expression} >= $${params.length}`)
+			break
+		case "lt":
+			params.push(scalarQueryValue(filter))
+			conditions.push(`${expression} < $${params.length}`)
+			break
+		case "lte":
+			params.push(scalarQueryValue(filter))
+			conditions.push(`${expression} <= $${params.length}`)
+			break
+		case "exists":
+			conditions.push(`payload ? ${pgJsonKey(normalizedPayloadField(field))}`)
+			break
+		case "not_exists":
+			conditions.push(`NOT (payload ? ${pgJsonKey(normalizedPayloadField(field))})`)
+			break
+		case "in": {
+			const values = listQueryValues(filter)
+			params.push(values)
+			conditions.push(`${expression} = ANY($${params.length}::text[])`)
+			break
+		}
+		case "not_in": {
+			const values = listQueryValues(filter)
+			params.push(values)
+			conditions.push(`NOT (${expression} = ANY($${params.length}::text[]))`)
+			break
+		}
+		default:
+			throw new Error(`Unsupported memory ID query operator: ${String(filter.op)}`)
+	}
+}
+
+function idQueryOrderBy(sort: MemoryIdQuerySort[] | undefined): string {
+	const parts = (sort ?? [])
+		.map((entry) => {
+			const field = entry.field?.trim()
+			if (!field) return null
+			const direction = entry.direction === "asc" ? "ASC" : "DESC"
+			return `${sortExpression(field)} ${direction}`
+		})
+		.filter((value): value is string => Boolean(value))
+	if (!parts.length) parts.push("COALESCE(payload->>'updatedAt', payload->>'createdAt', '') DESC")
+	parts.push("id::text ASC")
+	return parts.join(", ")
+}
+
+function sortExpression(field: string): string {
+	if (field.trim() === "id") return "id::text"
+	return `COALESCE(${payloadTextExpression(field)}, '')`
+}
+
+function payloadTextExpression(field: string): string {
+	return `payload->>${pgJsonKey(normalizedPayloadField(field))}`
+}
+
+function normalizedFields(input: string[] | undefined, fallback: string[]): string[] {
+	const fields = normalizedStrings(input)
+	return fields.length ? fields : fallback
+}
+
+function normalizedStrings(input: string[] | undefined): string[] {
+	return [...new Set((input ?? []).map((value) => value.trim()).filter(Boolean))]
+}
+
+function normalizedPayloadField(field: string): string {
+	const normalized = field.trim()
+	if (normalized === "content" || normalized === "memory") return "data"
+	return normalized
+}
+
+function scalarQueryValue(filter: MemoryIdQueryWhere): string {
+	if (filter.value === undefined || filter.value === null || Array.isArray(filter.value)) {
+		throw new Error(`Memory ID query operator ${filter.op} requires a scalar value`)
+	}
+	return String(filter.value)
+}
+
+function listQueryValues(filter: MemoryIdQueryWhere): string[] {
+	const raw = Array.isArray(filter.value) ? filter.value : filter.value === undefined || filter.value === null ? [] : [filter.value]
+	const values = raw.map((value) => String(value).trim()).filter(Boolean)
+	if (!values.length) throw new Error(`Memory ID query operator ${filter.op} requires at least one value`)
+	return [...new Set(values)]
+}
+
+function escapeLike(value: string): string {
+	return value.replace(/[\\%_]/g, (char) => `\\${char}`)
+}
+
+function optionalInteger(value: number | undefined): number | undefined {
+	if (typeof value !== "number" || !Number.isFinite(value)) return undefined
+	return Math.trunc(value)
 }

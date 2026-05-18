@@ -19,6 +19,7 @@ const workingRows = vi.hoisted(() => new Set<string>(['mem-1']))
 const memoryStoreMock = vi.hoisted(() => ({
 	list: vi.fn(async () => ({ items: [], total: 0, source: 'mem0' })),
 	searchSimilar: vi.fn(async () => []),
+	queryIds: vi.fn(async (): Promise<string[]> => []),
 	store: vi.fn(async () => ({ id: 'mem-generic', content: 'Stored durable memory' })),
 	update: vi.fn(async (id: string, input: { content?: string; tags?: string[]; metadata?: Record<string, unknown> }) => ({
 		id,
@@ -246,6 +247,42 @@ describe('memory tools', () => {
 					expect.stringContaining('omitted seconds'),
 				],
 			},
+		})
+	})
+
+	it('queries memory IDs only with structured filters', async () => {
+		memoryStoreMock.queryIds.mockResolvedValueOnce([
+			'2abdcd7a-ef2e-483a-938d-5d3718332dfc',
+			'7dbdc4f0-0bdf-4a84-890c-c48d050bdeb4',
+		])
+
+		const result = await tool('query_memory_ids').execute({
+			text: 'Dassault',
+			text_fields: ['data', 'textLemmatized'],
+			tags_all: ['CAT.3750.AS'],
+			tags_none: ['stale'],
+			where: [{ field: 'kind', op: 'eq', value: 'research-summary' }],
+			date_field: 'as_of',
+			date_from: '2026-05-01',
+			sort: [{ field: 'as_of', direction: 'desc' }, { field: 'updatedAt', direction: 'desc' }],
+			limit: 500,
+			offset: 100,
+		})
+
+		expect(result).toBe('["2abdcd7a-ef2e-483a-938d-5d3718332dfc","7dbdc4f0-0bdf-4a84-890c-c48d050bdeb4"]')
+		expect(memoryStoreMock.queryIds).toHaveBeenCalledWith({
+			text: 'Dassault',
+			textFields: ['data', 'textLemmatized'],
+			tagsAll: ['CAT.3750.AS'],
+			tagsAny: undefined,
+			tagsNone: ['stale'],
+			where: [{ field: 'kind', op: 'eq', value: 'research-summary' }],
+			dateField: 'as_of',
+			dateFrom: '2026-05-01',
+			dateTo: undefined,
+			sort: [{ field: 'as_of', direction: 'desc' }, { field: 'updatedAt', direction: 'desc' }],
+			limit: 500,
+			offset: 100,
 		})
 	})
 

@@ -18,6 +18,7 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `remember_memory` | Store a memory; `event_at` records when it is about |
 | `search_memories` | Search stored memories by meaning and optional filters |
 | `list_memories` | List memories, optionally by event-time bounds |
+| `query_memory_ids` | Query the memory database with deterministic filters and return only matching IDs |
 | `update_memory` | Update memory content or event time |
 | `delete_memory` | Delete a memory |
 | `notify_user` | Send a Telegram notification |
@@ -28,6 +29,58 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `avatar_set_expression` | Set the live Clara avatar expression |
 
 Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansion](path-expansion.md).
+
+## Memory Tools
+
+`remember_memory`, `search_memories`, `list_memories`, `update_memory`, and
+`delete_memory` operate through the configured memory backend.
+
+`query_memory_ids` is the deterministic memory-index lookup tool. It queries the
+Mem0 pgvector/Postgres store directly with parameterized JSONB filters and
+returns only a raw JSON array of memory IDs. It does not return content, counts,
+metadata, tags, or any wrapper text, because the result is meant to stay small
+enough for follow-up recall steps.
+
+Supported query knobs:
+
+| Parameter | Meaning |
+|---|---|
+| `text` | Optional case-insensitive text match |
+| `text_fields` | Top-level payload fields searched by `text`; defaults to `data` and `textLemmatized` |
+| `tags_all` | Every listed tag must be present |
+| `tags_any` | At least one listed tag must be present |
+| `tags_none` | None of the listed tags may be present |
+| `where` | Structured top-level payload filters |
+| `date_field` | Field used by `date_from` and `date_to`; defaults to `as_of` |
+| `date_from` | Inclusive lower bound for the date field |
+| `date_to` | Inclusive upper bound for the date field |
+| `sort` | Ordered list of payload fields and directions |
+| `limit` | Optional maximum number of IDs; omit to return all matches |
+| `offset` | Optional number of matches to skip |
+
+`where` filters support `eq`, `ne`, `contains`, `starts_with`, `ends_with`,
+`gt`, `gte`, `lt`, `lte`, `exists`, `not_exists`, `in`, and `not_in`.
+
+Example:
+
+```json
+{
+  "tags_all": ["CAT.3750.AS"],
+  "where": [
+    { "field": "kind", "op": "eq", "value": "research-summary" }
+  ],
+  "sort": [
+    { "field": "as_of", "direction": "desc" },
+    { "field": "updatedAt", "direction": "desc" }
+  ]
+}
+```
+
+Example result:
+
+```json
+["2abdcd7a-ef2e-483a-938d-5d3718332dfc","7dbdc4f0-0bdf-4a84-890c-c48d050bdeb4"]
+```
 
 ### `read_url`
 
