@@ -141,6 +141,27 @@ function unfenceShellBody(body: string): string {
 	return match ? match[1] : body
 }
 
+function unfenceJsonBody(body: string): string {
+	const match = body.match(/^```(?:json)?\r?\n([\s\S]*?)\r?\n```$/)
+	return match ? match[1] : body
+}
+
+function parseToolArgs(body: string, file: string, stepId: string): Record<string, unknown> | undefined {
+	const raw = unfenceJsonBody(body).trim()
+	if (!raw) return undefined
+	let parsed: unknown
+	try {
+		parsed = JSON.parse(raw)
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err)
+		throw new Error(`Tool step "${stepId}" args must be valid JSON in ${file}: ${message}`)
+	}
+	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+		throw new Error(`Tool step "${stepId}" args must be a JSON object in ${file}`)
+	}
+	return parsed as Record<string, unknown>
+}
+
 function allowedStepKeys(...keys: string[]): Set<string> {
 	return new Set([...COMMON_STEP_KEYS, ...keys])
 }
@@ -216,6 +237,21 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 				}) as TaskStep,
 			}
 		}
+		if (inlineType === "tool") {
+			assertKnownKeys(props, allowedStepKeys("tool"), file, `step "${base.id}"`)
+			return {
+				parent,
+				branch: flatBranch,
+				step: compactStep({
+					...base,
+					type: inlineType,
+					config: {
+						tool: asString(props.tool, "tool", file),
+						args: parseToolArgs(body, file, base.id),
+					},
+				}) as TaskStep,
+			}
+		}
 		assertKnownKeys(props, allowedStepKeys("output", "outputType"), file, `step "${base.id}"`)
 		return {
 			parent,
@@ -231,7 +267,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 		}
 	}
 
-	throw new Error(`Step "${base.id}" must set type to "prompt", "magi", "shell", "condition", "loop", or "until" in ${file}`)
+	throw new Error(`Step "${base.id}" must set type to "prompt", "magi", "shell", "tool", "condition", "loop", or "until" in ${file}`)
 }
 
 function assertNoParentCycle(item: FlatStep, byId: Map<string, FlatStep>, file: string): void {

@@ -41,6 +41,11 @@ export interface ShellStepConfig {
 	timeout?: number
 }
 
+export interface ToolStepConfig {
+	tool: string
+	args?: Record<string, unknown>
+}
+
 export interface ExecutionStepBase {
 	id: string
 	label: string
@@ -56,6 +61,7 @@ export type ExecutionStep =
 	| (ExecutionStepBase & { type: "until";     config: UntilStepConfig;     body: ExecutionStep[] })
 	| (ExecutionStepBase & { type: "magi";      config: PromptStepConfig })
 	| (ExecutionStepBase & { type: "shell";     config: ShellStepConfig })
+	| (ExecutionStepBase & { type: "tool";      config: ToolStepConfig })
 
 export interface ExecutionTarget {
 	id: string

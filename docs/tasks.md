@@ -10,9 +10,41 @@ data/tasks/<task-id>.md
 
 User-created tasks live in `~/.clara/tasks/<task-id>.md`. Core definitions are read-only from the app UI; edit them in the repo.
 
+```text
 sqlite3 ~/.clara/app.sqlite 'SELECT id FROM work_queue WHERE status = "queued" LIMIT 5'
 
 ~/.clara/users/<user-id>/scratchpad/tasks/<task-id>/
 ```
 
 Use scratchpad queue tools for JSONL queues. They create a simple per-file lock next to the queue file and expire stale locks by file mtime.
+
+## Tool Steps
+
+Tasks can call Clara tools deterministically with `type: "tool"`. This does not
+ask the LLM to choose or call a tool; the task engine calls the named built-in or
+MCP tool directly, logs the call/result, and stores the text result as the step
+output.
+
+````md
+--- step
+id: "research-ids"
+type: "tool"
+tool: "query_memory_ids"
+---
+
+```json
+{
+  "tags_all": ["CAT.3750.AS"],
+  "where": [
+    { "field": "kind", "op": "eq", "value": "research-summary" }
+  ],
+  "sort": [
+    { "field": "as_of", "direction": "desc" }
+  ]
+}
+```
+````
+
+Tool args support the same task templates as prompts and shell commands, so a
+later step can use values such as `{{fetch-symbol.output}}`, `{{item}}`, or
+`{{item.symbol}}`.

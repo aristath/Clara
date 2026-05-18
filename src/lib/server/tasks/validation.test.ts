@@ -5,7 +5,7 @@ import {
 } from './validation'
 
 describe('validateTaskDefinition', () => {
-	it('validates inline prompt, MAGI, and shell steps', () => {
+	it('validates inline prompt, MAGI, shell, and tool steps', () => {
 		const task = validateTaskDefinition({
 			id: 'inline',
 			name: 'Inline',
@@ -16,6 +16,7 @@ describe('validateTaskDefinition', () => {
 				{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
 				{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
 				{ id: 'fetch', type: 'shell', timeout: 30, resumePolicy: 'idempotent', idempotencyKey: 'fetch:daily', config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
+				{ id: 'query', type: 'tool', config: { tool: 'query_memory_ids', args: { tags_all: ['CAT.3750.AS'] } } },
 			],
 		})
 
@@ -24,7 +25,20 @@ describe('validateTaskDefinition', () => {
 			{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
 			{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
 			{ id: 'fetch', type: 'shell', resumePolicy: 'idempotent', idempotencyKey: 'fetch:daily', config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
+			{ id: 'query', type: 'tool', config: { tool: 'query_memory_ids', args: { tags_all: ['CAT.3750.AS'] } } },
 		])
+	})
+
+	it('rejects tool steps with non-object args', () => {
+		expect(() => validateTaskDefinition({
+			id: 'bad-tool-args',
+			name: 'Bad Tool Args',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ id: 'query', type: 'tool', config: { tool: 'query_memory_ids', args: ['CAT.3750.AS'] } },
+			],
+		})).toThrow(/config\.args must be an object/)
 	})
 
 	it('rejects unknown step resume policies', () => {
@@ -100,7 +114,7 @@ describe('validateTaskDefinition', () => {
 			steps: [
 				{ id: 'one', type: 'task', task: 'legacy-task' },
 			],
-		})).toThrow(/steps\[0\]\.type must be/)
+	})).toThrow(/steps\[0\]\.type must be/)
 	})
 
 	it('rejects present steps values that are not arrays', () => {

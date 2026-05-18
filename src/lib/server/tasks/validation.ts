@@ -75,6 +75,12 @@ function validateLoopParseMode(value: unknown, field: string): "lines" | "json-a
 	throw new Error(`${field} must be "lines" or "json-array"`)
 }
 
+function validateToolArgs(value: unknown, field: string): Record<string, unknown> | undefined {
+	if (value === undefined || value === null) return undefined
+	if (!isRecord(value)) throw new Error(`${field} must be an object`)
+	return value
+}
+
 function validateStepConfig(type: StepType, value: unknown): StepConfig {
 	if (!isRecord(value)) throw new Error("config must be an object")
 	if (type === "prompt" || type === "magi") {
@@ -83,6 +89,14 @@ function validateStepConfig(type: StepType, value: unknown): StepConfig {
 		}
 		const outputType = validateOutputType(value.outputType, "config.outputType")
 		if (outputType) config.outputType = outputType
+		return config
+	}
+	if (type === "tool") {
+		const config: StepConfig = {
+			tool: asString(value.tool ?? "", "config.tool"),
+		}
+		const args = validateToolArgs(value.args, "config.args")
+		if (args) config.args = args
 		return config
 	}
 	const config: StepConfig = {
@@ -156,7 +170,7 @@ function validateTaskStepBase(value: Record<string, unknown>, context: string): 
 function validateTaskStep(value: unknown, context: string): TaskStep {
 	if (!isRecord(value)) throw new Error(`${context} must be an object`)
 	const rawType = value.type
-	if (rawType === "prompt" || rawType === "magi" || rawType === "shell") {
+	if (rawType === "prompt" || rawType === "magi" || rawType === "shell" || rawType === "tool") {
 		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "config"]), context)
 		return {
 			...validateTaskStepBase(value, context),
@@ -201,7 +215,7 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 			body: validateTaskSteps(value.body ?? [], `${context}.body`),
 		}
 	}
-	throw new Error(`${context}.type must be "prompt", "magi", "shell", "condition", "loop", or "until"`)
+	throw new Error(`${context}.type must be "prompt", "magi", "shell", "tool", "condition", "loop", or "until"`)
 }
 
 function validateTaskSteps(value: unknown, context: string): TaskStep[] {

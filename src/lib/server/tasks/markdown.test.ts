@@ -149,6 +149,46 @@ parseAs: "json-array"
 		])
 	})
 
+	it('parses tool steps with JSON args', () => {
+		const task = taskMarkdownToDefinition(`---
+name: "Tool Task"
+enabled: false
+schedule: null
+---
+
+--- step
+id: "query"
+type: "tool"
+tool: "query_memory_ids"
+---
+
+\`\`\`json
+{
+  "tags_all": ["CAT.3750.AS"],
+  "where": [
+    { "field": "kind", "op": "eq", "value": "research-summary" }
+  ]
+}
+\`\`\`
+`, join(tempDir(), 'tool-task.md'))
+
+		expect(task.steps).toEqual([
+			{
+				id: 'query',
+				type: 'tool',
+				config: {
+					tool: 'query_memory_ids',
+					args: {
+						tags_all: ['CAT.3750.AS'],
+						where: [
+							{ field: 'kind', op: 'eq', value: 'research-summary' },
+						],
+					},
+				},
+			},
+		])
+	})
+
 	it('round-trips file-backed loop sources', () => {
 		const dir = tempDir()
 
@@ -304,7 +344,7 @@ id: "run"
 type: "task"
 task: "run-command"
 ---
-`, join(tempDir(), 'legacy-task-ref.md'))).toThrow(/type must be "prompt", "magi", or "shell"/)
+`, join(tempDir(), 'legacy-task-ref.md'))).toThrow(/type must be "prompt", "magi", "shell", or "tool"/)
 	})
 
 	it('rejects unknown loop parse modes', () => {

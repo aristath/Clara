@@ -105,8 +105,8 @@ export function outputType(value: FrontmatterValue | undefined, file: string): S
 export function stepType(value: FrontmatterValue | undefined, file: string): StepType | undefined {
 	if (value === undefined || value === null || value === "") return undefined
 	const type = asString(value, "type", file)
-	if (type === "prompt" || type === "magi" || type === "shell") return type
-	throw new Error(`type must be "prompt", "magi", or "shell" in ${file}`)
+	if (type === "prompt" || type === "magi" || type === "shell" || type === "tool") return type
+	throw new Error(`type must be "prompt", "magi", "shell", or "tool" in ${file}`)
 }
 
 export function formatScalar(value: FrontmatterValue): string {

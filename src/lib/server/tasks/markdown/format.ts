@@ -27,10 +27,11 @@ function stepFrontmatter(step: TaskStep, parent?: string, branchValue?: "yes" | 
 	if (step.resumePolicy) props.resumePolicy = step.resumePolicy
 	if (step.idempotencyKey) props.idempotencyKey = step.idempotencyKey
 
-	if (step.type === "prompt" || step.type === "magi" || step.type === "shell") {
+	if (step.type === "prompt" || step.type === "magi" || step.type === "shell" || step.type === "tool") {
 		props.type = step.type
 		if ("prompt" in step.config && step.config.outputType) props.output = step.config.outputType
 		if ("command" in step.config && step.config.cwd) props.cwd = step.config.cwd
+		if ("tool" in step.config) props.tool = step.config.tool
 		return props
 	}
 
@@ -56,6 +57,11 @@ function inlineStepBody(step: TaskStep): string[] {
 	if (step.type === "shell") {
 		return "command" in step.config && step.config.command
 			? ["", "```bash", step.config.command, "```"]
+			: []
+	}
+	if (step.type === "tool") {
+		return "tool" in step.config && step.config.args
+			? ["", "```json", JSON.stringify(step.config.args, null, 2), "```"]
 			: []
 	}
 	return []
