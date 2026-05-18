@@ -32,6 +32,7 @@
 
 	const expressionNames = $derived(Object.keys(expressions).sort())
 	const selectedTrigger = $derived(options.triggers.find((trigger) => trigger.eventType === draft?.eventType) ?? null)
+	const selectedToolDescription = $derived(options.tools.find((tool) => tool.name === draft?.filter.toolName)?.description ?? "")
 	const expressionNote = $derived(draft ? expressions[draft.expression] ?? "" : "")
 
 	onMount(() => {
@@ -322,6 +323,10 @@
 		if (rule.filter.errorOnly) return "error only"
 		return "all"
 	}
+
+	function toolNameInOptions(name: string): boolean {
+		return options.tools.some((tool) => tool.name === name)
+	}
 </script>
 
 <section class="avatar-panel">
@@ -391,17 +396,18 @@
 					{#if selectedTrigger?.filterKind === "tool"}
 						<label>
 							<span>Tool action</span>
-							<input
-								list="avatar-tool-options"
-								value={draft.filter.toolName ?? ""}
-								oninput={(event) => updateFilter("toolName", event.currentTarget.value)}
-								placeholder="Any tool"
-							/>
-							<datalist id="avatar-tool-options">
+							<select value={draft.filter.toolName ?? ""} onchange={(event) => updateFilter("toolName", event.currentTarget.value)}>
+								<option value="">Any tool</option>
+								{#if draft.filter.toolName && !toolNameInOptions(draft.filter.toolName)}
+									<option value={draft.filter.toolName}>{draft.filter.toolName}</option>
+								{/if}
 								{#each options.tools as tool}
-									<option value={tool.name}>{tool.description}</option>
+									<option value={tool.name}>{tool.name}</option>
 								{/each}
-							</datalist>
+							</select>
+							{#if selectedToolDescription}
+								<small class="field-hint">{selectedToolDescription}</small>
+							{/if}
 						</label>
 					{:else if selectedTrigger?.filterKind === "task"}
 						<label>
@@ -753,6 +759,13 @@
 		width: 16px;
 		min-height: 16px;
 		accent-color: #78d381;
+	}
+
+	.field-hint {
+		color: var(--muted);
+		font-size: 0.72rem;
+		line-height: 1.35;
+		text-transform: none;
 	}
 
 	.expression-note {
