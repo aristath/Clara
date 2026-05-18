@@ -1,9 +1,10 @@
 import { getAvatarStatus, setAvatarExpression } from "./client"
 import { loadAvatarRules } from "./rules"
 import { subscribeActivity, type ActivityEnvelope } from "../observability/activity"
+import { AVATAR_RAMP_TICK_MS, avatarRuleValueAt } from "$lib/avatar-rule-value"
 import type { AvatarExpressionRule, AvatarStatus, AvatarValue } from "$lib/types/avatar"
 
-const RAMP_TICK_MS = 2000
+export { avatarRuleValueAt } from "$lib/avatar-rule-value"
 
 interface ActiveAvatarRule {
 	key: string
@@ -98,7 +99,7 @@ async function activateRule(rule: AvatarExpressionRule, event: Record<string, un
 			void applyIfTopRule(active).catch((err: unknown) => {
 				console.warn("avatar ramp update failed:", err instanceof Error ? err.message : String(err))
 			})
-		}, RAMP_TICK_MS)
+		}, AVATAR_RAMP_TICK_MS)
 		active.timer.unref?.()
 		return
 	}
@@ -181,24 +182,6 @@ async function safeAvatarStatus(): Promise<AvatarStatus | null> {
 
 function valueForRule(rule: AvatarExpressionRule, elapsedMs: number): AvatarValue {
 	return avatarRuleValueAt(rule, elapsedMs)
-}
-
-export function avatarRuleValueAt(rule: AvatarExpressionRule, elapsedMs: number): AvatarValue {
-	const durationMs = Math.max(0, rule.rampTimeSeconds * 1000)
-	const progress = durationMs <= 0 ? 1 : Math.min(1, elapsedMs / durationMs)
-	const min = interpolate(rule.rangeMin, rule.finalRangeMin, progress)
-	const max = interpolate(rule.rangeMax, rule.finalRangeMax, progress)
-	const low = roundIntensity(Math.min(min, max))
-	const high = roundIntensity(Math.max(min, max))
-	return low === high ? low : [low, high]
-}
-
-function interpolate(from: number, to: number, progress: number): number {
-	return from + (to - from) * progress
-}
-
-function roundIntensity(value: number): number {
-	return Math.max(0, Math.min(1, Math.round(value * 1000) / 1000))
 }
 
 function topActiveRule(): ActiveAvatarRule | null {
