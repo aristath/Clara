@@ -1,0 +1,75 @@
+import { describe, expect, it, vi } from "vitest"
+import type OpenAI from "openai"
+import { executeToolCalls } from "./tool-execution"
+
+const mocks = vi.hoisted(() => ({
+	callBuiltinTool: vi.fn(async () => "ok"),
+	callMCPTool: vi.fn(async () => "mcp ok"),
+	emitChatActivity: vi.fn(),
+}))
+
+vi.mock("../tools/registry", () => ({
+	callBuiltinTool: mocks.callBuiltinTool,
+}))
+
+vi.mock("../integrations/mcp", () => ({
+	callMCPTool: mocks.callMCPTool,
+}))
+
+vi.mock("./run-state", () => ({
+	emitChatActivity: mocks.emitChatActivity,
+}))
+
+function toolCall(name: string): OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall {
+	return {
+		id: `call-${name}`,
+		index: 0,
+		type: "function",
+		function: { name, arguments: "{}" },
+	}
+}
+
+describe("executeToolCalls", () => {
+	it("hides avatar expression inventory calls and results from token traces", async () => {
+		const onTrace = vi.fn()
+
+		const messages = await executeToolCalls({
+			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [toolCall("avatar_list_expressions")],
+			workspace: "/tmp",
+			toolContext: {},
+			mcpHandles: [],
+			onTrace,
+		})
+
+		expect(onTrace).not.toHaveBeenCalled()
+		expect(mocks.callBuiltinTool).toHaveBeenCalledWith("avatar_list_expressions", {}, {})
+		expect(mocks.emitChatActivity).toHaveBeenCalledWith(expect.anything(), "tool.call.started", expect.objectContaining({
+			name: "avatar_list_expressions",
+		}))
+		expect(mocks.emitChatActivity).toHaveBeenCalledWith(expect.anything(), "tool.call.finished", expect.objectContaining({
+			name: "avatar_list_expressions",
+			result: "ok",
+		}))
+		expect(messages).toEqual([{ role: "tool", tool_call_id: "call-avatar_list_expressions", content: "ok" }])
+	})
+
+	it("keeps non-inventory avatar tool traces visible", async () => {
+		const onTrace = vi.fn()
+
+		await executeToolCalls({
+			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [toolCall("avatar_set_expression")],
+			workspace: "/tmp",
+			toolContext: {},
+			mcpHandles: [],
+			onTrace,
+		})
+
+		const trace = onTrace.mock.calls.map(([chunk]) => chunk).join("")
+		expect(trace).toContain("Tool call: `avatar_set_expression`")
+		expect(trace).toContain("Tool result: `avatar_set_expression`")
+	})
+})

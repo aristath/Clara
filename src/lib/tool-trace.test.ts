@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formatToolCallTrace, formatToolResultTrace, stripToolTraceBlocks } from "./tool-trace"
+import { formatToolCallTrace, formatToolResultTrace, shouldShowToolStreamTrace, stripToolTraceBlocks } from "./tool-trace"
 
 describe("tool traces", () => {
 	it("formats call arguments and results as visible trace blocks", () => {
@@ -23,5 +23,11 @@ describe("tool traces", () => {
 		].join("\n")
 
 		expect(stripToolTraceBlocks(text)).toBe("before\n\nafter")
+	})
+
+	it("hides avatar expression inventory traces only", () => {
+		expect(shouldShowToolStreamTrace("avatar_list_expressions")).toBe(false)
+		expect(shouldShowToolStreamTrace("avatar_set_expression")).toBe(true)
+		expect(shouldShowToolStreamTrace("run_shell")).toBe(true)
 	})
 })
