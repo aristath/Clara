@@ -23,6 +23,8 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `delete_memory` | Delete a memory |
 | `notify_user` | Send a Telegram notification |
 | `search_previous_chats` | Semantic search over previous chats |
+| `list_tasks` | List configured Clara tasks |
+| `run_task` | Start a configured Clara task and return the durable run ID |
 | `edit_image` | Run a Pillow edit script and attach the result |
 | `attach_image` | Attach an image from a file path or data URL |
 | `avatar_list_expressions` | List live Clara avatar expressions and usage notes |
@@ -125,6 +127,25 @@ Browser tools expose the profile-local persistent browser session owned by `src/
 | `browser_upload_file` | Attach a local file to a file input |
 | `browser_screenshot` | Capture and attach the current viewport |
 | `browser_close` | Close the persistent browser session |
+
+## Task Tools
+
+`list_tasks` returns a compact list of configured task IDs, names, enabled
+state, and descriptions. `run_task` starts one task asynchronously through the
+same durable manual-run path used by the Tasks UI. It returns the run ID and
+queued status; it does not wait for the task to finish.
+
+Example:
+
+```json
+{
+  "task_id": "rate-security",
+  "inputs": {
+    "symbol": "EXAMPLE.US"
+  },
+  "mode": "deep"
+}
+```
 
 ## Avatar Tools
 

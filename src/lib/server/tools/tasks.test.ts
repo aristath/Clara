@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+const startManualTaskRunMock = vi.hoisted(() => vi.fn(async () => ({ taskRunId: "run-123" })))
+const listTasksMock = vi.hoisted(() => vi.fn(() => [
+	{
+		id: "rate-security",
+		name: "Rate Security",
+		description: "Produce a security rating.",
+		enabled: true,
+		schedule: null,
+		steps: [],
+	},
+	{
+		id: "draft-wiki",
+		name: "Draft Wiki",
+		enabled: false,
+		schedule: null,
+		steps: [],
+	},
+]))
+const getTaskByNameMock = vi.hoisted(() => vi.fn((nameOrId: string) => (
+	listTasksMock().find((task) =>
+		task.id.toLowerCase() === nameOrId.trim().toLowerCase()
+		|| task.name.toLowerCase() === nameOrId.trim().toLowerCase()
+	) ?? null
+)))
+
+vi.mock("../tasks/manual-runs", () => ({
+	startManualTaskRun: startManualTaskRunMock,
+}))
+
+vi.mock("../tasks/definitions", () => ({
+	getTaskByName: getTaskByNameMock,
+	listTasks: listTasksMock,
+}))
+
+vi.mock("../core/users", () => ({
+	currentUserId: () => "user-1",
+}))
+
+function taskTool(name: string) {
+	return import("./tasks").then(({ taskTools }) => {
+		const tool = taskTools.find((candidate) => candidate.name === name)
+		if (!tool) throw new Error(`Missing task tool ${name}`)
+		return tool
+	})
+}
+
+describe("task tools", () => {
+	beforeEach(() => {
+		startManualTaskRunMock.mockClear()
+		listTasksMock.mockClear()
+		getTaskByNameMock.mockClear()
+	})
+
+	it("lists configured tasks", async () => {
+		const tool = await taskTool("list_tasks")
+		const result = await tool.execute({})
+
+		expect(result).toMatchObject({ ok: true })
+		expect(typeof result === "string" ? result : result.text).toContain("rate-security")
+		expect(typeof result === "string" ? result : result.text).toContain("draft-wiki")
+	})
+
+	it("filters listed tasks to enabled tasks", async () => {
+		const tool = await taskTool("list_tasks")
+		const result = await tool.execute({ enabled_only: true })
+		const text = typeof result === "string" ? result : result.text
+
+		expect(text).toContain("rate-security")
+		expect(text).not.toContain("draft-wiki")
+	})
+
+	it("starts a durable manual task run by id or exact name", async () => {
+		const tool = await taskTool("run_task")
+		const result = await tool.execute({
+			task_id: "Rate Security",
+			inputs: { symbol: "EXAMPLE.US", refresh: true, limit: 3 },
+			mode: "deep",
+		})
+
+		expect(getTaskByNameMock).toHaveBeenCalledWith("Rate Security")
+		expect(startManualTaskRunMock).toHaveBeenCalledWith({
+			taskId: "rate-security",
+			runAsUserId: "user-1",
+			body: {
+				inputs: { symbol: "EXAMPLE.US", refresh: "true", limit: "3" },
+				mode: "deep",
+			},
+		})
+		expect(result).toMatchObject({
+			ok: true,
+			data: expect.objectContaining({
+				runId: "run-123",
+				taskId: "rate-security",
+				status: "queued",
+			}),
+		})
+	})
+})
