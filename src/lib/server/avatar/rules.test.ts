@@ -60,6 +60,16 @@ describe("avatar expression rules", () => {
 		})
 	})
 
+	it("preserves negative-one as the indefinite hold sentinel", () => {
+		const [indefinite, malformed] = avatarRulesFrom([
+			{ holdSeconds: -1 },
+			{ holdSeconds: -2 },
+		])
+
+		expect(indefinite.holdSeconds).toBe(-1)
+		expect(malformed.holdSeconds).toBe(0)
+	})
+
 	it("maps the task failure option to task.finished errors", () => {
 		expect(AVATAR_TRIGGER_OPTIONS).toContainEqual(expect.objectContaining({
 			eventType: "task.finished",
