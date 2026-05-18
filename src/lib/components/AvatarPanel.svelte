@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
+	import { clientId } from "$lib/client-id"
 	import { errorMessage } from "$lib/errors"
 	import type {
 		AvatarExpressionRule,
@@ -81,7 +82,7 @@
 			?? options.triggers[0]
 		const expression = preset?.expression ?? expressionNames[0] ?? "thinking"
 		const next: AvatarExpressionRule = {
-			id: crypto.randomUUID(),
+			id: clientId("avatar-rule"),
 			enabled: true,
 			name: preset?.name ?? trigger?.label ?? "Avatar rule",
 			eventType: trigger?.eventType ?? "llm.request.started",
@@ -140,7 +141,7 @@
 			},
 		]
 		const added = presets.map((preset) => ({
-			id: crypto.randomUUID(),
+			id: clientId("avatar-rule"),
 			enabled: true,
 			filter: {},
 			restore: "previous" as const,
