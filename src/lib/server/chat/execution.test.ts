@@ -145,4 +145,45 @@ describe('chat execution', () => {
 		const activityTypes = mocks.emitChatActivity.mock.calls.map(([, type]) => type)
 		expect(activityTypes.indexOf('chat.user.message')).toBeLessThan(activityTypes.indexOf('chat.started'))
 	})
+
+	it('streams detailed tool traces instead of a name-only marker', async () => {
+		const { executeChatRun } = await import('./execution')
+		const run = fakeRun()
+		const toolCall = {
+			id: 'tool-1',
+			function: { name: 'run_shell', arguments: '{"cmd":"date"}' },
+		}
+		mocks.streamAssistantTurn
+			.mockResolvedValueOnce({
+				emittedContent: '',
+				assistantContent: '',
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [toolCall],
+			})
+			.mockResolvedValueOnce({
+				emittedContent: 'done',
+				assistantContent: 'done',
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [],
+			})
+		mocks.executeToolCalls.mockImplementationOnce(async (input) => {
+			input.onTrace?.('\nTool call: `run_shell`\n')
+			input.onTrace?.('\nTool result: `run_shell`\n')
+			return [{ role: 'tool', tool_call_id: 'tool-1', content: 'ok' }]
+		})
+
+		await executeChatRun(run, {
+			messages: [{ role: 'user', content: 'hello' }],
+		})
+
+		const chunks = mocks.emitRun.mock.calls.map(([, chunk]) => chunk).join('')
+		expect(chunks).toContain('Tool call: `run_shell`')
+		expect(chunks).toContain('Tool result: `run_shell`')
+		expect(chunks).not.toContain('[calling tools:')
+		expect(mocks.executeToolCalls).toHaveBeenCalledWith(expect.objectContaining({
+			onTrace: expect.any(Function),
+		}))
+	})
 })
