@@ -23,6 +23,9 @@
 		type MessageContent,
 	} from "$lib/types/chat"
 
+	let { active = true } = $props<{ active?: boolean }>()
+	let wasActive = false
+
 	// Clear cache when switching sessions to avoid stale entries
 	$effect(() => {
 		clearChatSegmentCache()
@@ -50,6 +53,7 @@
 	let fileInputEl: HTMLInputElement
 	let abortController: AbortController | null = null
 	let currentRunId: string | null = null
+	let scrollRequest = 0
 
 	const TEMPERATURE_KEY = "clara.chatTemperature"
 	const RUN_MODE_KEY = "clara.chatRunMode"
@@ -84,11 +88,13 @@
 		new Notification(title, { body })
 	}
 
-	async function reloadSessionMessages(id: string, reconnect = true) {
+	async function reloadSessionMessages(id: string, reconnect = true, scrollAfterLoad: boolean | undefined = undefined) {
 		const loaded = await loadMessagesAndReactions(id)
 		if (id !== activeId) return
+		const shouldScroll = scrollAfterLoad ?? hasNewVisibleMessages(loaded.messages)
 		messages = loaded.messages
 		reactions = loaded.reactions
+		if (shouldScroll) await scrollToBottomAfterRender()
 		if (reconnect) void reconnectActiveRun(id)
 	}
 
@@ -97,10 +103,15 @@
 		let cancelled = false
 		async function load() {
 			if (sessionId === null) return
-			await reloadSessionMessages(sessionId, !cancelled)
+			await reloadSessionMessages(sessionId, !cancelled, true)
 		}
 		load()
 		return () => { cancelled = true }
+	})
+
+	$effect(() => {
+		if (active && !wasActive) void scrollToBottomAfterRender()
+		wasActive = active
 	})
 
 	$effect(() => {
@@ -140,12 +151,10 @@
 		const assistantIdx = messages.length - 1
 		streaming = true
 		streamingIdx = assistantIdx
+		void scrollToBottomAfterRender()
 
 		// Persist user message
 		await sessionStore.appendMessage(sessionId, "user", userContent)
-
-		await tick()
-		scrollToBottom()
 
 		abortController = new AbortController()
 		try {
@@ -198,6 +207,7 @@
 			}
 			streaming = true
 			streamingIdx = assistantIdx
+			await scrollToBottomAfterRender()
 			await consumeChatResponse(run.body, assistantIdx, serverAssistantId)
 		} catch (err: unknown) {
 			if (!isAbortError(err)) console.error("Chat reconnect failed:", err)
@@ -217,7 +227,6 @@
 			isActive: () => sessionId === activeId,
 			onVisibleText: (text) => {
 				setTextPartAt(assistantIdx, text)
-				scrollToBottom()
 			},
 		})
 		if (sessionId !== activeId) return
@@ -231,8 +240,7 @@
 				const loaded = await loadMessagesAndReactions(sessionId)
 				messages = loaded.messages
 				reactions = loaded.reactions
-				await tick()
-				scrollToBottom()
+				await scrollToBottomAfterRender()
 			} catch (e) {
 				console.error("Context compaction parse error:", e)
 				const displayContent = await assistantContentFromText(streamResult.visibleText)
@@ -298,10 +306,41 @@
 	function replaceMessageAt(index: number, message: LocalChatMessage) {
 		if (index < 0 || index >= messages.length) return
 		messages = messages.map((existing, i) => i === index ? message : existing)
+		void scrollToBottomAfterRender()
 	}
 
 	function scrollToBottom() {
 		if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight
+	}
+
+	async function scrollToBottomAfterRender() {
+		const request = ++scrollRequest
+		await tick()
+		if (request !== scrollRequest) return
+		scrollToBottom()
+		await afterNextFrame()
+		if (request === scrollRequest) scrollToBottom()
+	}
+
+	function afterNextFrame(): Promise<void> {
+		return new Promise((resolve) => {
+			if (typeof requestAnimationFrame === "function") {
+				requestAnimationFrame(() => resolve())
+			} else {
+				setTimeout(resolve, 0)
+			}
+		})
+	}
+
+	function hasNewVisibleMessages(loadedMessages: LocalChatMessage[]): boolean {
+		if (loadedMessages.length !== messages.length) return true
+		return latestMessageSignature(loadedMessages) !== latestMessageSignature(messages)
+	}
+
+	function latestMessageSignature(items: LocalChatMessage[]): string {
+		const latest = items.at(-1)
+		if (!latest) return ""
+		return `${latest.id ?? ""}:${latest.role}:${contentText(latest.content)}`
 	}
 
 	function startEdit(idx: number) {

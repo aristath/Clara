@@ -4,6 +4,7 @@ import { cleanup, render, fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import Chat from '../Chat.svelte';
 import { sessionStore } from '$lib/store/session';
+import { textContent } from '$lib/types/chat';
 
 vi.mock('$lib/store/session', () => {
 	const sessions = [{ id: 's1', name: 'S', created_at: 0, updated_at: 0, agent_id: null }];
@@ -52,6 +53,32 @@ async function typeMessage(container: HTMLElement, value: string) {
 }
 
 describe('Chat — history sending', () => {
+	it('scrolls loaded chats to the latest message on open', async () => {
+		const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+		Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+			configurable: true,
+			get: () => 2048,
+		});
+		vi.mocked(sessionStore.loadMessages).mockResolvedValueOnce([
+			{ id: 1, session_id: 's1', role: 'user', content: textContent('older'), created_at: 1 },
+			{ id: 2, session_id: 's1', role: 'assistant', content: textContent('latest'), created_at: 2 },
+		]);
+
+		try {
+			const { container } = render(Chat);
+			await waitFor(() => expect(container.textContent).toContain('latest'));
+
+			const messagesEl = container.querySelector('.messages') as HTMLElement;
+			expect(messagesEl.scrollTop).toBe(2048);
+		} finally {
+			if (descriptor) {
+				Object.defineProperty(HTMLElement.prototype, 'scrollHeight', descriptor);
+			} else {
+				delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+			}
+		}
+	});
+
 	it('sends the full conversation history without a hard slice cap', async () => {
 		const { container } = render(Chat);
 		await tick();
@@ -77,6 +104,35 @@ describe('Chat — history sending', () => {
 			role: 'user',
 			content: { version: 1, parts: [{ type: 'text', text: 'hello' }] },
 		});
+	});
+
+	it('keeps scrolling down as user and assistant messages are posted', async () => {
+		const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+		Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+			configurable: true,
+			get(this: HTMLElement) {
+				if (!this.classList?.contains('messages')) return 0;
+				return this.textContent?.includes('hi') ? 4096 : 1024;
+			},
+		});
+
+		try {
+			const { container } = render(Chat);
+			await tick();
+			await typeMessage(container, 'hello');
+			const sendBtn = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Send')!;
+			await waitFor(() => expect(sendBtn.disabled).toBe(false));
+			await fireEvent.click(sendBtn);
+
+			const messagesEl = container.querySelector('.messages') as HTMLElement;
+			await waitFor(() => expect(messagesEl.scrollTop).toBe(4096));
+		} finally {
+			if (descriptor) {
+				Object.defineProperty(HTMLElement.prototype, 'scrollHeight', descriptor);
+			} else {
+				delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+			}
+		}
 	});
 
 	it('converts assistant asset markdown into image parts before persisting', async () => {
