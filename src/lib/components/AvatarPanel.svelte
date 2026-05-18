@@ -520,7 +520,6 @@
 
 				<div class="actions">
 					<button class="secondary" onclick={testDraft} disabled={testing || expressionNames.length === 0}>{testing ? "Testing..." : "Test"}</button>
-					<button class="secondary" onclick={applyDraft}>Apply Rule</button>
 					<button onclick={saveRules} disabled={saving}>{saving ? "Saving..." : "Save Rules"}</button>
 				</div>
 			{:else}
