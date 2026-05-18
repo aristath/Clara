@@ -116,4 +116,33 @@ describe('chat execution', () => {
 			mocks.beginAgentWork.mock.invocationCallOrder[0],
 		)
 	})
+
+	it('emits the latest user message to the activity stream', async () => {
+		const { executeChatRun } = await import('./execution')
+		const run = fakeRun()
+
+		await executeChatRun(run, {
+			messages: [
+				{ role: 'user', content: 'old question' },
+				{ role: 'assistant', content: 'old answer' },
+				{
+					role: 'user',
+					content: {
+						version: 1,
+						parts: [
+							{ type: 'text', text: 'what do you see?' },
+							{ type: 'image', assetId: 'asset-1', mimeType: 'image/png', filename: 'screen.png' },
+						],
+					},
+				},
+			],
+		})
+
+		expect(mocks.emitChatActivity).toHaveBeenCalledWith(run, 'chat.user.message', {
+			text: 'what do you see?\n[Image: screen.png]',
+			messageCount: 3,
+		})
+		const activityTypes = mocks.emitChatActivity.mock.calls.map(([, type]) => type)
+		expect(activityTypes.indexOf('chat.user.message')).toBeLessThan(activityTypes.indexOf('chat.started'))
+	})
 })

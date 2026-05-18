@@ -16,6 +16,7 @@ import { COMPACT_SENTINEL, ERROR_SENTINEL, compactConversation, estimateTokens }
 import { prepareChatExecutionContext } from "./context"
 import { streamAssistantTurn } from "./assistant-turn"
 import { executeToolCalls } from "./tool-execution"
+import { displayText, normalizeContent } from "$lib/types/chat"
 
 const MAX_TOOL_ITERATIONS = 25
 
@@ -53,6 +54,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			workspace,
 			systemMessages,
 		} = context
+		const userMessageText = latestUserMessageText(messages)
+		if (userMessageText) {
+			emitChatActivity(run, "chat.user.message", {
+				text: userMessageText,
+				messageCount: messages.length,
+			})
+		}
 		emitChatActivity(run, "chat.started", {
 			agentId,
 			mode: runMode,
@@ -174,4 +182,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		finishAgentWork()
 		wakeScheduler()
 	}
+}
+
+function latestUserMessageText(messages: IncomingChatMessage[]): string {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const message = messages[i]
+		if (message.role !== "user") continue
+		return displayText(normalizeContent(message.content))
+	}
+	return ""
 }
