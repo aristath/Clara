@@ -10,6 +10,7 @@ import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
 import { scratchpadTools } from "./scratchpad"
 import { shellTools } from "./shell"
+import { taskTools } from "./tasks"
 import { toolResultToText, type BuiltinTool, type ToolContext } from "./types"
 import { LOCAL_DATETIME_FORMAT } from "$lib/local-datetime"
 import { applyLlmStringsToToolDefinition } from "../llm/strings"
@@ -26,6 +27,7 @@ const tools: BuiltinTool[] = [
 	...notificationTools,
 	...memoryTools,
 	...chatTools,
+	...taskTools,
 	...imageTools,
 ]
 
