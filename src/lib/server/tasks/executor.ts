@@ -65,6 +65,15 @@ function taskStepToExecutionStep(step: TaskStep): ExecutionStep {
 		return { type: "shell", ...executionStepBase(step, step.label ?? step.id), config }
 	}
 
+	if (step.type === "tool") {
+		if (!("tool" in step.config)) throw new Error(`Task step "${step.id}" has invalid tool config`)
+		const config: Extract<ExecutionStep, { type: "tool" }>["config"] = {
+			tool: step.config.tool,
+		}
+		if (step.config.args) config.args = step.config.args
+		return { type: "tool", ...executionStepBase(step, step.label ?? step.id), config }
+	}
+
 	if (step.type === "condition") {
 		return {
 			type: "condition",

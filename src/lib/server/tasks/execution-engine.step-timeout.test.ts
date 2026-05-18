@@ -152,6 +152,45 @@ describe('execution target step timeout', () => {
 		}));
 	});
 
+	it('runs deterministic tool steps without an LLM turn', async () => {
+		const workspace = mkdtempSync(join(tmpdir(), 'assistant-tool-step-'));
+		try {
+			writeFileSync(join(workspace, 'sample.txt'), 'hello from tool step', 'utf-8');
+			const target: ExecutionTarget = {
+				id: 'tool-step-test',
+				name: 'Tool Step Test',
+				steps: [
+					{
+						type: 'tool',
+						id: 'read',
+						label: 'Read',
+						config: {
+							tool: 'read_file',
+							args: { path: '{{source.output}}' },
+						},
+					},
+				],
+			};
+
+			const events = [];
+			for await (const event of executeExecutionTarget(
+				target,
+				{ ...settings, workspace },
+				undefined,
+				undefined,
+				{ source: '@/sample.txt' },
+			)) events.push(event);
+
+			expect(events).toContainEqual(expect.objectContaining({
+				type: 'node:complete',
+				id: 'read',
+				output: 'hello from tool step',
+			}));
+		} finally {
+			rmSync(workspace, { recursive: true, force: true });
+		}
+	});
+
 	it('skips completed loop step instances during resume', async () => {
 		const target: ExecutionTarget = {
 			id: 'loop-resume-test',

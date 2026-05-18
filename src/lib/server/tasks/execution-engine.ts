@@ -15,6 +15,7 @@ import { yieldTokens } from "./llm-tokens"
 import { runLoopStep } from "./loop-step"
 import { llmString } from "../llm/strings"
 import { assertShellStepSucceeded, prepareShellStep, runPreparedShellStep, shellCommandLog, shellResultText, shellStartText } from "./shell-step"
+import { prepareToolStep, runPreparedToolStep, toolResultText, toolStartText } from "./tool-step"
 import { createAgentToolContext } from "./agent-tool-context"
 import { durableStateKey, DurableRunState } from "./durable-run-state"
 import type {
@@ -233,6 +234,18 @@ async function* executeSteps(
 				yield scopeEvent({ type: "node:token", id: step.id, text: shellResultText(output) }, loopPath)
 				stepLogFn("shell_result", undefined, output)
 				assertShellStepSucceeded(result)
+				outputs.set(step.id, output)
+				lastOutput = output
+				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
+				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
+
+			} else if (step.type === "tool") {
+				const toolStep = prepareToolStep(step, outputs, itemStack, workspace)
+				yield scopeEvent({ type: "node:token", id: step.id, text: toolStartText(toolStep) }, loopPath)
+				stepLogFn("tool_call", toolStep.toolName, JSON.stringify(toolStep.args, null, 2))
+				const output = await stepControl.wait(runPreparedToolStep(toolStep, mcpHandles, toolContext))
+				yield scopeEvent({ type: "node:token", id: step.id, text: toolResultText(toolStep, output) }, loopPath)
+				stepLogFn("tool_result", toolStep.toolName, output)
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })

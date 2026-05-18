@@ -14,12 +14,13 @@ function task(overrides: Partial<TaskDefinition> = {}): TaskDefinition {
 }
 
 describe('taskToExecutionTarget', () => {
-	it('executes inline prompt and shell steps directly', () => {
+	it('executes inline prompt, shell, and tool steps directly', () => {
 		const target = taskToExecutionTarget(task({
 			statePath: '@/scratchpad/tasks/demo/state.json',
 			steps: [
 				{ id: 'pick', type: 'prompt', label: 'Pick', config: { prompt: 'Pick one.', outputType: 'json' } },
 				{ id: 'fetch', type: 'shell', timeout: 45, config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
+				{ id: 'query', type: 'tool', config: { tool: 'query_memory_ids', args: { tags_all: ['EXAMPLE.US'] } } },
 			],
 		}))
 
@@ -36,6 +37,12 @@ describe('taskToExecutionTarget', () => {
 				label: 'fetch',
 				timeout: 45,
 				config: { command: 'node scripts/fetch.mjs', cwd: '@/', timeout: 45 },
+			},
+			{
+				type: 'tool',
+				id: 'query',
+				label: 'query',
+				config: { tool: 'query_memory_ids', args: { tags_all: ['EXAMPLE.US'] } },
 			},
 		])
 		expect(target.statePath).toBe('@/scratchpad/tasks/demo/state.json')

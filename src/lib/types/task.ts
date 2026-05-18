@@ -1,10 +1,11 @@
 export type StepOutputType = "text" | "json"
-export type StepType = "prompt" | "magi" | "shell"
+export type StepType = "prompt" | "magi" | "shell" | "tool"
 export type StepResumePolicy = "auto" | "idempotent" | "non_resumable"
 
 export type StepConfig =
 	| { prompt: string; outputType?: StepOutputType }
 	| { command: string; cwd?: string }
+	| { tool: string; args?: Record<string, unknown> }
 
 export interface TaskSchedulePolicy {
 	staleAfterSeconds?: number
@@ -22,7 +23,7 @@ export interface TaskStepBase {
 }
 
 export interface TaskInlineStep extends TaskStepBase {
-	type: "prompt" | "magi" | "shell"
+	type: "prompt" | "magi" | "shell" | "tool"
 	config: StepConfig
 }
 
