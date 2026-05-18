@@ -9,6 +9,7 @@ import { runModeInstruction } from "./run-mode"
 import { llmString } from "./strings"
 import { callBuiltinTool, getBuiltinToolDefinitions, type ToolContext } from "../tools/registry"
 import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from "./loop-protected-chat"
+import { shouldShowToolStreamTrace } from "$lib/tool-trace"
 
 export type ToolLoopChunk =
 	| { kind: "token";       text: string }
@@ -119,25 +120,26 @@ export async function* streamWithTools(
 			})),
 		} as OpenAI.Chat.ChatCompletionMessageParam)
 
-		for (const tc of callList) {
-			let args: Record<string, unknown> = {}
-			let argParseError: string | null = null
+			for (const tc of callList) {
+				const showTrace = shouldShowToolStreamTrace(tc.name)
+				let args: Record<string, unknown> = {}
+				let argParseError: string | null = null
 			try { args = JSON.parse(tc.arguments || "{}") } catch (err: unknown) { argParseError = errorMessage(err) }
 			const resolvedArgs = expandPaths(args, workspace)
-			const rawArgs = argParseError
-				? llmString("tool_errors.tool_loop.raw_json_parse_failed", { error: argParseError, arguments: tc.arguments })
-				: JSON.stringify(resolvedArgs, null, 2)
-			yield { kind: "tool-call", name: tc.name, args: rawArgs }
-			opts?.logFn?.("tool_call", tc.name, rawArgs)
+				const rawArgs = argParseError
+					? llmString("tool_errors.tool_loop.raw_json_parse_failed", { error: argParseError, arguments: tc.arguments })
+					: JSON.stringify(resolvedArgs, null, 2)
+				if (showTrace) yield { kind: "tool-call", name: tc.name, args: rawArgs }
+				opts?.logFn?.("tool_call", tc.name, rawArgs)
 
 			let toolResult: string
 			try {
 				toolResult = (await callBuiltinTool(tc.name, resolvedArgs, opts?.toolCtx)) ?? (await callMCPTool(mcpHandles, tc.name, resolvedArgs))
 			} catch (err: unknown) {
-				toolResult = llmString("tool_results.execution_error", { tool_name: tc.name, error: errorMessage(err) })
-			}
-			yield { kind: "tool-result", name: tc.name, result: toolResult }
-			opts?.logFn?.("tool_result", tc.name, toolResult)
+					toolResult = llmString("tool_results.execution_error", { tool_name: tc.name, error: errorMessage(err) })
+				}
+				if (showTrace) yield { kind: "tool-result", name: tc.name, result: toolResult }
+				opts?.logFn?.("tool_result", tc.name, toolResult)
 			messages.push({ role: "tool", tool_call_id: tc.id, content: toolResult })
 		}
 	}
