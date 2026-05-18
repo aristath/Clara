@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount } from "svelte"
+	import { onDestroy, onMount } from "svelte"
+	import { AVATAR_RAMP_TICK_MS, avatarRuleValueAt } from "$lib/avatar-rule-value"
 	import { clientId } from "$lib/client-id"
 	import { errorMessage } from "$lib/errors"
 	import type {
@@ -29,6 +30,7 @@
 	let testing = $state(false)
 	let error = $state("")
 	let notice = $state("")
+	let testAbortController: AbortController | null = null
 
 	const expressionNames = $derived(Object.keys(expressions).sort())
 	const selectedTrigger = $derived(options.triggers.find((trigger) => trigger.eventType === draft?.eventType) ?? null)
@@ -37,6 +39,10 @@
 
 	onMount(() => {
 		void refresh()
+	})
+
+	onDestroy(() => {
+		testAbortController?.abort()
 	})
 
 	async function refresh() {
@@ -202,24 +208,92 @@
 
 	async function testDraft() {
 		if (!draft) return
+		if (testing) {
+			cancelTest()
+			return
+		}
+		const rule = normalizeDraft(draft)
+		draft = cloneRule(rule)
+		const controller = new AbortController()
+		testAbortController = controller
 		testing = true
 		error = ""
 		notice = ""
 		try {
-			const res = await fetch("/api/avatar/test", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ expression: draft.expression, value: initialValue(draft) }),
-			})
-			if (!res.ok) throw new Error(await res.text())
-			const data = await res.json()
-			status = data.status ?? null
-			notice = "Preview sent."
+			const sampleTimes = rampSampleTimes(rule)
+			for (let index = 0; index < sampleTimes.length; index += 1) {
+				const elapsedMs = sampleTimes[index]
+				const value = avatarRuleValueAt(rule, elapsedMs)
+				status = await sendTestExpression(rule.expression, value, controller.signal)
+				notice = rampPreviewNotice(rule, elapsedMs, value)
+				const nextElapsedMs = sampleTimes[index + 1]
+				if (nextElapsedMs !== undefined) {
+					await sleep(nextElapsedMs - elapsedMs, controller.signal)
+				}
+			}
+			notice = rule.rampTimeSeconds > 0 ? "Ramp preview complete." : "Preview sent."
 		} catch (err: unknown) {
+			if (isAbortError(err)) return
 			error = errorMessage(err)
 		} finally {
-			testing = false
+			if (testAbortController === controller) {
+				testAbortController = null
+				testing = false
+			}
 		}
+	}
+
+	function cancelTest() {
+		testAbortController?.abort()
+		testAbortController = null
+		testing = false
+		notice = "Ramp preview stopped."
+	}
+
+	async function sendTestExpression(expression: string, value: AvatarValue, signal: AbortSignal): Promise<AvatarStatus | null> {
+		const res = await fetch("/api/avatar/test", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ expression, value }),
+			signal,
+		})
+		if (!res.ok) throw new Error(await res.text())
+		const data = await res.json()
+		return data.status ?? null
+	}
+
+	function rampSampleTimes(rule: AvatarExpressionRule): number[] {
+		const durationMs = Math.max(0, rule.rampTimeSeconds * 1000)
+		if (durationMs <= 0) return [0]
+		const times = []
+		for (let elapsedMs = 0; elapsedMs < durationMs; elapsedMs += AVATAR_RAMP_TICK_MS) {
+			times.push(elapsedMs)
+		}
+		if (times[times.length - 1] !== durationMs) times.push(durationMs)
+		return times
+	}
+
+	function rampPreviewNotice(rule: AvatarExpressionRule, elapsedMs: number, value: AvatarValue): string {
+		if (rule.rampTimeSeconds <= 0) return `Preview sent: ${avatarValueSummary(value)}.`
+		return `Previewing ramp ${Math.round(elapsedMs / 1000)}s/${rule.rampTimeSeconds}s: ${avatarValueSummary(value)}.`
+	}
+
+	function avatarValueSummary(value: AvatarValue): string {
+		return Array.isArray(value) ? `${fixed(value[0])}-${fixed(value[1])}` : fixed(value)
+	}
+
+	function sleep(ms: number, signal: AbortSignal): Promise<void> {
+		return new Promise((resolve, reject) => {
+			const timeout = window.setTimeout(resolve, Math.max(0, ms))
+			signal.addEventListener("abort", () => {
+				window.clearTimeout(timeout)
+				reject(new DOMException("Ramp preview stopped.", "AbortError"))
+			}, { once: true })
+		})
+	}
+
+	function isAbortError(err: unknown): boolean {
+		return err instanceof DOMException && err.name === "AbortError"
 	}
 
 	function onTriggerChange(event: Event) {
@@ -277,12 +351,6 @@
 			priority: Math.floor(Number(rule.priority) || 0),
 			updatedAt: Date.now(),
 		}
-	}
-
-	function initialValue(rule: AvatarExpressionRule): AvatarValue {
-		const min = clamp01(rule.rangeMin)
-		const max = clamp01(rule.rangeMax)
-		return min === max ? min : [Math.min(min, max), Math.max(min, max)]
 	}
 
 	function cloneRule(rule: AvatarExpressionRule): AvatarExpressionRule {
@@ -519,7 +587,7 @@
 				</div>
 
 				<div class="actions">
-					<button class="secondary" onclick={testDraft} disabled={testing || expressionNames.length === 0}>{testing ? "Testing..." : "Test"}</button>
+					<button class="secondary" onclick={testDraft} disabled={expressionNames.length === 0}>{testing ? "Stop Test" : "Test"}</button>
 					<button onclick={saveRules} disabled={saving}>{saving ? "Saving..." : "Save Rules"}</button>
 				</div>
 			{:else}
