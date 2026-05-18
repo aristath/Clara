@@ -4,6 +4,7 @@ import { callMCPTool, type MCPClientHandle } from "../integrations/mcp"
 import { expandPaths } from "../core/workspace"
 import { callBuiltinTool, type ToolContext } from "../tools/registry"
 import { emitChatActivity, type ChatRun } from "./run-state"
+import { formatToolCallTrace, formatToolResultTrace } from "$lib/tool-trace"
 
 export interface ExecuteToolCallsInput {
 	run: ChatRun
@@ -12,6 +13,7 @@ export interface ExecuteToolCallsInput {
 	workspace: string
 	toolContext: ToolContext
 	mcpHandles: MCPClientHandle[]
+	onTrace?: (chunk: string) => void
 }
 
 export async function executeToolCalls(
@@ -33,6 +35,7 @@ export async function executeToolCalls(
 				rawArguments,
 				arguments: expandedArgs,
 			})
+			input.onTrace?.(formatToolCallTrace(name, expandedArgs))
 			startedEmitted = true
 			result = (await callBuiltinTool(name, expandedArgs, input.toolContext))
 				?? (await callMCPTool(input.mcpHandles, name, expandedArgs))
@@ -48,6 +51,7 @@ export async function executeToolCalls(
 					arguments: expandedArgs,
 					error: message,
 				})
+				input.onTrace?.(formatToolCallTrace(name, { rawArguments, error: message }))
 			}
 		}
 
@@ -58,6 +62,7 @@ export async function executeToolCalls(
 			result,
 			error: result.startsWith("Error: ") ? result.slice("Error: ".length) : undefined,
 		})
+		input.onTrace?.(formatToolResultTrace(name, result))
 		messages.push({ role: "tool", tool_call_id: toolCall.id!, content: result })
 	}
 	return messages

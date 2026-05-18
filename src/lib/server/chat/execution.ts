@@ -112,12 +112,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				break
 			}
 
-			const toolNames = turn.toolCalls.map((toolCall) => toolCall.function?.name).filter(Boolean).join(", ")
-			const toolChunk = `\n[calling tools: ${toolNames}]\n`
-			emitRun(run, toolChunk)
-			fullAssistantContent += toolChunk
-			if (run.sessionId) persistAssistant(run, fullAssistantContent)
-
 			currentMessages.push({
 				role: "assistant",
 				content: turn.assistantContent || null,
@@ -134,6 +128,11 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				workspace,
 				toolContext,
 				mcpHandles,
+				onTrace: (chunk) => {
+					emitRun(run, chunk)
+					fullAssistantContent += chunk
+					if (run.sessionId) persistAssistant(run, fullAssistantContent)
+				},
 			}))
 		}
 

@@ -20,6 +20,7 @@ import { parseStoredContent, serializeContent, textContent, type ChatMessage } f
 import { ensureUserDir, labelFromUserId, loadProfiles, runWithUserContext, sanitizeUserId, saveProfiles } from "../core/users"
 import { queueChatEmbeddingIndex } from "../chat/search"
 import { errorMessage } from "$lib/errors"
+import { stripToolTraceBlocks } from "$lib/tool-trace"
 
 let started = false
 let stopping = false
@@ -55,11 +56,11 @@ function loadChatMessages(sessionId: string): ChatMessage[] {
 }
 
 function visibleTelegramReply(text: string): string {
-	const cleaned = text
+	const cleaned = stripToolTraceBlocks(text
 		.replace(/<think>[\s\S]*?<\/think>/g, "")
 		.replace(/<think>[\s\S]*/g, "")
 		.replace(/\n?__COMPACT__:[A-Za-z0-9+/=]+\n?/g, "")
-		.replace(/\n?\[calling tools:[^\]]+\]\n?/g, "\n")
+	)
 		.trim()
 	const error = cleaned.match(/__ERROR__:(.+)$/s)
 	return (error ? `Assistant error: ${error[1].trim()}` : cleaned).trim()

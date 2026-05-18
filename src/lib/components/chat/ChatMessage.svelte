@@ -82,7 +82,7 @@
 								<div class="think">{@html renderMarkdown(segment.text)}</div>
 							</details>
 						{:else if segment.type === "tool"}
-							<div class="tool">calling tools: {segment.text}</div>
+							<div class="tool">{@html renderMarkdown(segment.text)}</div>
 						{:else}
 							<div class={segment.type}>{@html renderMarkdown(segment.text)}</div>
 						{/if}
@@ -187,7 +187,14 @@
 		word-break: break-word;
 	}
 	.content .think { color: var(--muted); margin-bottom: 0.5rem; font-size: 0.85rem; }
-	.content .tool  { color: var(--muted); margin: 0.25rem 0; font-size: 0.85rem; font-style: italic; }
+	.content .tool  {
+		color: var(--muted);
+		margin: 0.35rem 0;
+		padding: 0.45rem 0.6rem;
+		border-left: 2px solid var(--border);
+		background: var(--surface);
+		font-size: 0.85rem;
+	}
 	.content .text  { color: var(--text); }
 	.image-part {
 		max-width: min(420px, 100%);

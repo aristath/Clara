@@ -20,6 +20,24 @@ describe('parseSegments', () => {
 		]);
 	});
 
+	it('parses legacy tool markers as tool segments', () => {
+		expect(parseSegments('a\n[calling tools: read_file]\nb')).toEqual([
+			{ type: 'text', text: 'a\n' },
+			{ type: 'tool', text: 'Tool call: `read_file`' },
+			{ type: 'text', text: '\nb' },
+		]);
+	});
+
+	it('parses detailed tool traces as tool segments', () => {
+		const trace = '<!-- clara-tool-trace:start -->\nTool call: `run_shell`\n\n```json\n{"cmd":"date"}\n```\n<!-- clara-tool-trace:end -->';
+
+		expect(parseSegments(`a${trace}b`)).toEqual([
+			{ type: 'text', text: 'a' },
+			{ type: 'tool', text: trace },
+			{ type: 'text', text: 'b' },
+		]);
+	});
+
 	it('an unclosed <think> is preserved as a trailing think segment', () => {
 		expect(parseSegments('intro<think>still streaming')).toEqual([
 			{ type: 'text', text: 'intro' },

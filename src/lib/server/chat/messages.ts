@@ -3,6 +3,7 @@ import { getAssetDataUrl, getAssetLocalPath } from "./assets"
 import { modelSupportsMultimodalInput } from "$lib/model-capabilities"
 import { llmString } from "../llm/strings"
 import type OpenAI from "openai"
+import { stripToolTraceBlocks } from "$lib/tool-trace"
 
 export type IncomingChatMessage = { role: "user" | "assistant"; content: unknown }
 
@@ -13,7 +14,7 @@ interface ToOpenAIMessageOptions {
 }
 
 export function stripToolAnnotations(text: string): string {
-	return text.replace(/\n?\[calling tools:[^\]]+\]\n?/g, "").trim()
+	return stripToolTraceBlocks(text)
 }
 
 export function messageParamText(message: OpenAI.Chat.ChatCompletionMessageParam): string {
