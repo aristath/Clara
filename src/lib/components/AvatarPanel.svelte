@@ -347,10 +347,16 @@
 			finalRangeMin: Math.min(finalRangeMin, finalRangeMax),
 			finalRangeMax: Math.max(finalRangeMin, finalRangeMax),
 			rampTimeSeconds: Math.max(0, Number(rule.rampTimeSeconds) || 0),
-			holdSeconds: Math.max(0, Number(rule.holdSeconds) || 0),
+			holdSeconds: normalizedHoldSeconds(rule.holdSeconds),
 			priority: Math.floor(Number(rule.priority) || 0),
 			updatedAt: Date.now(),
 		}
+	}
+
+	function normalizedHoldSeconds(value: number): number {
+		const parsed = Number(value)
+		if (!Number.isFinite(parsed)) return 0
+		return parsed === -1 ? -1 : Math.max(0, parsed)
 	}
 
 	function cloneRule(rule: AvatarExpressionRule): AvatarExpressionRule {
@@ -570,7 +576,7 @@
 					</label>
 					<label>
 						<span>Hold seconds</span>
-						<input type="number" min="0" step="1" value={draft.holdSeconds} oninput={(event) => setNumeric("holdSeconds", event.currentTarget.value)} />
+						<input type="number" min="-1" step="1" value={draft.holdSeconds} title="-1 holds indefinitely. 0 restores immediately." oninput={(event) => setNumeric("holdSeconds", event.currentTarget.value)} />
 					</label>
 					<label>
 						<span>Restore</span>

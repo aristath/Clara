@@ -104,18 +104,18 @@ async function activateRule(rule: AvatarExpressionRule, event: Record<string, un
 		return
 	}
 
-	const holdMs = Math.max(0, rule.holdSeconds * 1000)
-	if (holdMs > 0) {
-		active.holdTimer = setTimeout(() => {
-			void finishActiveRule(key).catch((err: unknown) => {
-				console.warn("avatar hold restore failed:", err instanceof Error ? err.message : String(err))
-			})
-		}, holdMs)
-		active.holdTimer.unref?.()
-	} else {
-		activeRules.delete(key)
-		if (activeRules.size === 0) baseAvatar = null
+	if (rule.holdSeconds < 0) return
+	if (rule.holdSeconds === 0) {
+		await finishActiveRule(key)
+		return
 	}
+
+	active.holdTimer = setTimeout(() => {
+		void finishActiveRule(key).catch((err: unknown) => {
+			console.warn("avatar hold restore failed:", err instanceof Error ? err.message : String(err))
+		})
+	}, rule.holdSeconds * 1000)
+	active.holdTimer.unref?.()
 }
 
 async function finishActiveRule(key: string): Promise<void> {

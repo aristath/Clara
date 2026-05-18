@@ -133,7 +133,7 @@ function avatarRuleFrom(value: unknown, index: number): AvatarExpressionRule {
 		finalRangeMax: Math.max(finalRangeMin, finalRangeMax),
 		rampTimeSeconds: nonNegativeNumber(raw.rampTimeSeconds, 0),
 		restore: restoreTarget(raw.restore),
-		holdSeconds: nonNegativeNumber(raw.holdSeconds, 0),
+		holdSeconds: holdSecondsValue(raw.holdSeconds, 0),
 		priority: integerValue(raw.priority, index),
 		updatedAt: integerValue(raw.updatedAt, Date.now()),
 	}
@@ -185,6 +185,11 @@ function intensityValue(value: unknown, fallback: number): number {
 function nonNegativeNumber(value: unknown, fallback: number): number {
 	if (typeof value !== "number" || !Number.isFinite(value)) return fallback
 	return Math.max(0, value)
+}
+
+function holdSecondsValue(value: unknown, fallback: number): number {
+	if (typeof value !== "number" || !Number.isFinite(value)) return fallback
+	return value === -1 ? -1 : Math.max(0, value)
 }
 
 function integerValue(value: unknown, fallback: number): number {

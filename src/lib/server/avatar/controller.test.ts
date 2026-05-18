@@ -124,6 +124,45 @@ describe("avatar expression controller", () => {
 		expect(mockState.setAvatarExpression).toHaveBeenCalledTimes(1)
 		expect(mockState.liveStatus).toEqual({ expression: "happy", value: 0.9, revision: 100 })
 	})
+
+	it("restores immediately for one-shot rules with zero hold seconds", async () => {
+		mockState.liveStatus = { expression: "warm", value: 0.2, revision: 1 }
+		mockState.rules = [
+			ruleWith({
+				id: "tool-error",
+				eventType: "tool.call.finished",
+				filter: { errorOnly: true },
+				expression: "concerned",
+				holdSeconds: 0,
+			}),
+		]
+
+		emitActivity({ type: "tool.call.finished", runId: "r1", requestIndex: 1, toolCallId: "t1", status: "error" })
+
+		await vi.waitFor(() => expect(mockState.setAvatarExpression).toHaveBeenCalledTimes(2))
+		expect(mockState.setAvatarExpression).toHaveBeenNthCalledWith(1, "concerned", 0.4)
+		expect(mockState.setAvatarExpression).toHaveBeenNthCalledWith(2, "warm", 0.2)
+	})
+
+	it("holds one-shot rules indefinitely with negative-one hold seconds", async () => {
+		mockState.liveStatus = { expression: "warm", value: 0.2, revision: 1 }
+		mockState.rules = [
+			ruleWith({
+				id: "tool-error",
+				eventType: "tool.call.finished",
+				filter: { errorOnly: true },
+				expression: "concerned",
+				holdSeconds: -1,
+			}),
+		]
+
+		emitActivity({ type: "tool.call.finished", runId: "r1", requestIndex: 1, toolCallId: "t1", status: "error" })
+		await vi.waitFor(() => expect(mockState.setAvatarExpression).toHaveBeenCalledTimes(1))
+		await waitForMicrotasks()
+
+		expect(mockState.setAvatarExpression).toHaveBeenLastCalledWith("concerned", 0.4)
+		expect(mockState.liveStatus).toEqual({ expression: "concerned", value: 0.4, revision: 2 })
+	})
 })
 
 function ruleWith(overrides: Partial<AvatarExpressionRule>): AvatarExpressionRule {
