@@ -126,6 +126,11 @@
 			<span>Tasks</span>
 		</button>
 
+		<button class:active={activeView === 'avatar'} onclick={() => setView('avatar')}>
+			<span class="nav-icon">A</span>
+			<span>Avatar</span>
+		</button>
+
 		<button class:active={activeView === 'memory'} onclick={() => setView('memory')}>
 			<span class="nav-icon">◉</span>
 			<span>Memory</span>
