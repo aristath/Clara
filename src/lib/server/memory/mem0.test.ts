@@ -705,6 +705,61 @@ describe("Mem0MemoryStore", () => {
 		expect(listParams).toEqual(["user-1", 25, 0])
 	})
 
+	it("queries Mem0 memory IDs directly from pgvector JSONB fields", async () => {
+		const client = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn(async () => ({
+				rows: [
+					{ id: "00000000-0000-4000-8000-000000000001" },
+					{ id: "00000000-0000-4000-8000-000000000002" },
+				],
+			})),
+			end: vi.fn(async () => undefined),
+		}
+		const store = new Mem0MemoryStore(settings, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[1])
+
+		const ids = await store.queryIds({
+			text: "Example Company",
+			tagsAll: ["EXAMPLE.US"],
+			tagsNone: ["stale"],
+			where: [{ field: "kind", op: "eq", value: "research-summary" }],
+			dateField: "as_of",
+			dateFrom: "2026-05-01",
+			sort: [{ field: "as_of", direction: "desc" }, { field: "updatedAt", direction: "desc" }],
+			limit: 500,
+			offset: 100,
+		})
+
+		expect(ids).toEqual([
+			"00000000-0000-4000-8000-000000000001",
+			"00000000-0000-4000-8000-000000000002",
+		])
+		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
+		expect(String(sql)).toContain("SELECT id::text AS id")
+		expect(String(sql)).toContain("payload->>'user_id' = $1")
+		expect(String(sql)).toContain("payload->>'data' ILIKE $2")
+		expect(String(sql)).toContain("payload->>'textLemmatized' ILIKE $3")
+		expect(String(sql)).toContain("COALESCE(payload->'tags' ? $4, false)")
+		expect(String(sql)).toContain("NOT COALESCE(payload->'tags' ?| $5::text[], false)")
+		expect(String(sql)).toContain("payload->>'kind' = $6")
+		expect(String(sql)).toContain("payload->>'as_of' >= $7")
+		expect(String(sql)).toContain("ORDER BY COALESCE(payload->>'as_of', '') DESC, COALESCE(payload->>'updatedAt', '') DESC, id::text ASC")
+		expect(String(sql)).toContain("LIMIT $8")
+		expect(String(sql)).toContain("OFFSET $9")
+		expect(params).toEqual([
+			"user-1",
+			"%Example Company%",
+			"%Example Company%",
+			"EXAMPLE.US",
+			["stale"],
+			"research-summary",
+			"2026-05-01",
+			500,
+			100,
+		])
+		expect(client.end).toHaveBeenCalled()
+	})
+
 	it("reads Mem0 pgvector stats with scoped clients", async () => {
 		const client = {
 			connect: vi.fn(async () => undefined),
