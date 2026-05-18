@@ -24,6 +24,8 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `search_previous_chats` | Semantic search over previous chats |
 | `edit_image` | Run a Pillow edit script and attach the result |
 | `attach_image` | Attach an image from a file path or data URL |
+| `avatar_list_expressions` | List live Clara avatar expressions and usage notes |
+| `avatar_set_expression` | Set the live Clara avatar expression |
 
 Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansion](path-expansion.md).
 
@@ -70,6 +72,17 @@ Browser tools expose the profile-local persistent browser session owned by `src/
 | `browser_upload_file` | Attach a local file to a file input |
 | `browser_screenshot` | Capture and attach the current viewport |
 | `browser_close` | Close the persistent browser session |
+
+## Avatar Tools
+
+Avatar tools talk to the local Clara Avatar Kiosk. The default base URL is
+`http://127.0.0.1:2747`; set `CLARA_AVATAR_BASE_URL` to override it. If the
+kiosk has a control token configured, set `CLARA_AVATAR_TOKEN`.
+
+`avatar_list_expressions` calls `GET /expressions` and returns the live
+expression names plus Clara-facing usage notes. `avatar_set_expression` calls
+`POST /expression` with `{ expression, value }`, where `value` is either a
+scalar from `0` to `1` or a two-number range `[min,max]`.
 
 ## Context Tools
 

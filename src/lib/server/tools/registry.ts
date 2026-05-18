@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import { avatarTools } from "./avatar"
 import { browserTools } from "./browser"
 import { chatTools } from "./chat"
 import { contentTools } from "./content"
@@ -21,6 +22,7 @@ const tools: BuiltinTool[] = [
 	...shellTools,
 	...contentTools,
 	...browserTools,
+	...avatarTools,
 	...notificationTools,
 	...memoryTools,
 	...chatTools,

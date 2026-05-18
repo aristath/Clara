@@ -23,11 +23,13 @@ describe('image tools', () => {
 		expect(names).toContain('search_memories');
 		expect(names).toContain('list_memories');
 		expect(names).toContain('update_memory');
-		expect(names).toContain('delete_memory');
-		expect(names).not.toContain('remember_working_memory');
-		expect(names).not.toContain('resolve_memory');
-		expect(names).not.toContain('recolor_image');
-	});
+			expect(names).toContain('delete_memory');
+			expect(names).not.toContain('remember_working_memory');
+			expect(names).not.toContain('resolve_memory');
+			expect(names).not.toContain('recolor_image');
+			expect(names).toContain('avatar_list_expressions');
+			expect(names).toContain('avatar_set_expression');
+		});
 
 	it('exposes read_url as the only built-in URL reader', () => {
 		const byName = new Map(getBuiltinToolDefinitions()
