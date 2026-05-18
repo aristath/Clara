@@ -207,7 +207,7 @@
 
 	<main>
 		<section class="view chat-view" class:active={activeView === 'chat'}>
-			<Chat />
+			<Chat active={activeView === 'chat'} />
 		</section>
 
 		{#if activeView === 'runs'}
