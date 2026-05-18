@@ -1,4 +1,5 @@
 import { building } from "$app/environment"
+import { startAvatarExpressionController } from "$lib/server/avatar/controller"
 import { startAutonomy } from "$lib/server/autonomy/service"
 import { startActivityHeartbeat } from "$lib/server/observability/activity"
 import { startTelegramBridge } from "$lib/server/integrations/telegram-bridge"
@@ -8,6 +9,7 @@ import type { Handle } from "@sveltejs/kit"
 
 if (!building) {
 	startActivityHeartbeat()
+	startAvatarExpressionController()
 	startAutonomy()
 	startTelegramBridge()
 	void ensureSchedulerStarted().catch((err: unknown) => {

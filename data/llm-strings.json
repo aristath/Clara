@@ -144,6 +144,7 @@
     "tool_errors.avatar.timeout": "Avatar service request timed out after {{timeout_ms}}ms",
     "tool_errors.avatar.invalid_json": "Avatar service returned invalid JSON from {{path}}",
     "tool_errors.avatar.expressions_shape": "Avatar service /expressions response must be an object of expression descriptions",
+    "tool_errors.avatar.status_shape": "Avatar service /status response is missing expression or value",
     "tool_errors.avatar.value": "{{field}} must be a number from 0 to 1 or a two-number range [min,max] from 0 to 1",
     "tool_errors.avatar.set_shape": "Avatar service /expression response is missing expression or revision",
     "tool_errors.memory.not_stored": "Memory was not stored",
