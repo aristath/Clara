@@ -13,23 +13,27 @@ timeout: 900
 ---
 
 ```bash
-sqlite3 @/.sessions.sqlite "SELECT COUNT(*) FROM reactions WHERE processed = 0"
+count=$(sqlite3 @/.sessions.sqlite "SELECT COUNT(*) FROM reactions WHERE processed = 0")
+if [ "$count" -ge 100 ]; then
+  printf '[{"count":%s}]\n' "$count"
+else
+  printf '[]\n'
+fi
 ```
 
 --- step
-id: "has-enough"
-label: "Enough Signals? (≥30)"
+id: "enough-signals"
+label: "Enough Signals? (≥100)"
 dependsOn: "count-reactions"
-type: "condition"
-timeout: 900
-question: "Is the number in the following output at least 30? Output yes or no only. {{count-reactions.output}}"
+type: "loop"
+stepId: "count-reactions"
+parseAs: "json-array"
 ---
 
 --- step
 id: "fetch-reactions"
 label: "Fetch Up To 200 Most Recent Pending Reactions"
-parent: "has-enough"
-branch: "yes"
+parent: "enough-signals"
 type: "shell"
 timeout: 900
 ---
@@ -41,8 +45,7 @@ sqlite3 @/.sessions.sqlite -json "SELECT r.type, m.content AS message_content, (
 --- step
 id: "read-soul"
 label: "Read Current SOUL.md"
-parent: "has-enough"
-branch: "yes"
+parent: "enough-signals"
 dependsOn: "fetch-reactions"
 type: "shell"
 timeout: 900
@@ -55,8 +58,7 @@ cat @/identity/SOUL.md
 --- step
 id: "summarize"
 label: "Summarize Reactions"
-parent: "has-enough"
-branch: "yes"
+parent: "enough-signals"
 dependsOn: "read-soul"
 type: "prompt"
 timeout: 900
@@ -87,8 +89,7 @@ Do not editorialize. Stick to what the data shows.
 --- step
 id: "judge"
 label: "Judge Whether SOUL.md Change Is Warranted"
-parent: "has-enough"
-branch: "yes"
+parent: "enough-signals"
 dependsOn: "summarize"
 type: "prompt"
 timeout: 900
@@ -113,8 +114,7 @@ If no change is warranted, start your response with NO_CHANGE_WARRANTED: and giv
 --- step
 id: "change-warranted"
 label: "Change Warranted?"
-parent: "has-enough"
-branch: "yes"
+parent: "enough-signals"
 dependsOn: "judge"
 type: "condition"
 timeout: 900
