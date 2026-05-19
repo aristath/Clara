@@ -129,10 +129,46 @@ describe('memory tools', () => {
 		expect(dedupStoreMemoryRecord).toHaveBeenCalledWith(memoryStoreMock, 'Mary prefers concise answers.', {
 			tags: ['preference'],
 			metadata: undefined,
+			dedupFilters: undefined,
 		})
 		expect(result).toMatchObject({
 			ok: true,
 			data: { action: 'stored', memory_id: 'mem-generic' },
+		})
+	})
+
+	it('passes explicit durable-memory dedup filters through remember_memory', async () => {
+		await tool().execute({
+			content: 'Example Company synthesized research summary.',
+			tags: ['securities', 'EXAMPLE.US', 'research-summary'],
+			metadata: {
+				domain: 'securities',
+				symbol: 'EXAMPLE.US',
+				kind: 'research-summary',
+				primary_sector: 'securities',
+			},
+			dedup_filters: {
+				domain: 'securities',
+				symbol: 'EXAMPLE.US',
+				kind: 'research-summary',
+				source_task: 'analyze-universe',
+			},
+		})
+
+		expect(dedupStoreMemoryRecord).toHaveBeenCalledWith(memoryStoreMock, 'Example Company synthesized research summary.', {
+			tags: ['securities', 'EXAMPLE.US', 'research-summary'],
+			metadata: {
+				domain: 'securities',
+				symbol: 'EXAMPLE.US',
+				kind: 'research-summary',
+				primary_sector: 'securities',
+			},
+			dedupFilters: {
+				domain: 'securities',
+				symbol: 'EXAMPLE.US',
+				kind: 'research-summary',
+				source_task: 'analyze-universe',
+			},
 		})
 	})
 

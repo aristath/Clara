@@ -347,9 +347,8 @@ export class Mem0PgvectorInspector {
 	private filters(options: MemorySearchOptions = {}): Record<string, string> {
 		const filters: Record<string, string> = { user_id: this.config.userId }
 		if (options.sector?.trim()) filters.primary_sector = options.sector.trim()
-		for (const key of ["domain", "symbol", "kind", "theme"] as const) {
-			const value = options.filters?.[key]?.trim()
-			if (value) filters[key] = value
+		for (const [key, value] of metadataFilterEntries(options.filters)) {
+			if (key !== "user_id") filters[key] = value
 		}
 		return filters
 	}
@@ -368,9 +367,7 @@ function appendMetadataConditions(
 		params.push(options.sector.trim())
 		conditions.push(`payload->>'primary_sector' = $${params.length}`)
 	}
-	for (const key of ["domain", "symbol", "kind", "theme"] as const) {
-		const value = options.filters?.[key]?.trim()
-		if (!value) continue
+	for (const [key, value] of metadataFilterEntries(options.filters)) {
 		params.push(value)
 		conditions.push(`payload->>${pgJsonKey(key)} = $${params.length}`)
 	}
@@ -380,6 +377,17 @@ function appendMetadataConditions(
 		params.push(value)
 		conditions.push(`payload->'tags' ? $${params.length}`)
 	}
+}
+
+function metadataFilterEntries(filters: MemoryMetadataFilters | undefined): Array<[string, string]> {
+	const entries: Array<[string, string]> = []
+	for (const [key, raw] of Object.entries(filters ?? {})) {
+		if (key === "tags" || key === "user_id") continue
+		if (typeof raw !== "string") continue
+		const value = raw.trim()
+		if (value) entries.push([key, value])
+	}
+	return entries
 }
 
 function appendIdQueryConditions(

@@ -228,4 +228,44 @@ describe('Memory deterministic dedup helpers', () => {
 			},
 		})
 	})
+
+	it('uses explicit dedup filters when provided', async () => {
+		const storeMemory = vi.fn(async () => ({ id: 'new-memory' }))
+		const searchSimilar = vi.fn(async () => [])
+		const store: MemoryStore = {
+			backend: 'test-memory',
+			stats: vi.fn(async () => ({ totalMemories: 1, recentMemories: 0, source: 'test' })),
+			list: vi.fn(async () => ({ items: [], total: 0, source: 'test' })),
+			search: vi.fn(async () => []),
+			searchSimilar,
+			store: storeMemory,
+			update: vi.fn(async () => null),
+			get: vi.fn(async () => null),
+			reinforce: vi.fn(async () => {}),
+			delete: vi.fn(async () => {}),
+			diagnostics: vi.fn(() => ({ backend: 'test-memory', duplicateThreshold: 0.96 })),
+		}
+
+		await dedupStoreMemoryRecord(store, 'Samsung synthesized research summary.', {
+			metadata: {
+				domain: 'securities',
+				symbol: 'SMSN.EU',
+				kind: 'research-summary',
+				primary_sector: 'securities',
+			},
+			dedupFilters: {
+				domain: 'securities',
+				symbol: 'SMSN.EU',
+				kind: 'research-summary',
+			},
+		})
+
+		expect(searchSimilar).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+			filters: {
+				domain: 'securities',
+				symbol: 'SMSN.EU',
+				kind: 'research-summary',
+			},
+		}))
+	})
 })

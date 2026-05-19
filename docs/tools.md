@@ -37,6 +37,11 @@ Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansio
 `remember_memory`, `search_memories`, `list_memories`, `update_memory`, and
 `delete_memory` operate through the configured memory backend.
 
+`remember_memory` accepts optional `dedup_filters` for durable memories. These
+filters scope duplicate detection independently from the metadata that will be
+stored with the memory. Use metadata field names with string values for exact
+matches; `tags` may be a string array.
+
 `query_memory_ids` is the deterministic memory-index lookup tool. It queries the
 Mem0 pgvector/Postgres store directly with parameterized JSONB filters and
 returns only a raw JSON array of memory IDs. It does not return content, counts,

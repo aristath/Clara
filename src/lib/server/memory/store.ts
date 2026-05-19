@@ -85,13 +85,7 @@ export interface MemoryProvenance {
 
 export type MemoryMetadata = Record<string, unknown>
 
-export interface MemoryMetadataFilters {
-	domain?: string
-	symbol?: string
-	kind?: string
-	theme?: string
-	tags?: string[]
-}
+export type MemoryMetadataFilters = Record<string, string | string[] | undefined>
 
 export interface MemoryStoreInput {
 	content: string
