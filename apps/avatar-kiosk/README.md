@@ -121,7 +121,7 @@ Clara can use this endpoint to discover the available expression names and decid
 POST /text
 Content-Type: application/json
 
-{ "mode": "append", "kind": "chat", "text": "Hello", "title": "ASSISTANT STREAM" }
+{ "mode": "append", "kind": "chat", "text": "Hello" }
 ```
 
 - `mode`: `"replace"`, `"append"`, or `"clear"`. If omitted, text is replaced.
@@ -141,7 +141,6 @@ Replace with structured segments:
 
 ```json
 {
-  "title": "ASSISTANT STREAM",
   "segments": [
     { "kind": "user", "text": "Question\n" },
     { "kind": "chat", "text": "Answer" }
@@ -163,7 +162,7 @@ GET /text
 
 The browser receives live token updates from `GET /text/events` and falls back to polling `GET /text` if events disconnect.
 
-When `activityBridgeEnabled` is true, Clara activity events from `assistantActivityUrl` are appended automatically. `chat.user.message` renders as `user`; `llm.token` renders as `chat` or `reasoning` based on its channel; tool and task events render as `tool`, `task`, or `status`.
+When `activityBridgeEnabled` is true, Clara activity events from `claraActivityUrl` are appended automatically. `chat.user.message` renders as `user`; `llm.token` renders as `chat` or `reasoning` based on its channel; tool and task events render as `tool`, `task`, or `status`.
 
 ## Config
 
@@ -204,8 +203,8 @@ When `activityBridgeEnabled` is true, Clara activity events from `assistantActiv
 | `horizontalDriftDurationMs` | `[min,max]` | `[20,70]` | Time to move to the next horizontal offset |
 | `horizontalDriftTimingFunction` | string | `"cubic-bezier(.2, 0, 0, 1)"` | CSS timing function for horizontal drift |
 | `textPollIntervalMs` | number | `500` | Browser fallback polling interval for the token stream |
-| `activityBridgeEnabled` | boolean | `true` | Append assistant activity SSE events into the token stream |
-| `assistantActivityUrl` | string | `"http://127.0.0.1:3000/api/activity/stream"` | Assistant activity SSE URL used when the bridge is enabled |
+| `activityBridgeEnabled` | boolean | `true` | Append Clara activity SSE events into the token stream |
+| `claraActivityUrl` | string | `"http://127.0.0.1:3000/api/activity/stream"` | Clara activity SSE URL used when the bridge is enabled |
 
 If `host` is not loopback, `controlToken` is required.
 

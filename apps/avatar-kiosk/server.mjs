@@ -14,43 +14,7 @@ import { fileURLToPath } from 'node:url';
 const DIR = fileURLToPath(new URL('.', import.meta.url));
 const CONFIG_PATH = join(DIR, 'config.json');
 
-const DEFAULT_CONFIG = {
-  port: 2747,
-  host: '127.0.0.1',
-  theme: 'dark',
-  maskColor: '#000000',
-  switchMs: 400,
-  switchTimingFunction: 'ease-in-out',
-  switchSplicePixels: [8, 32],
-  snapScrollMs: 50,
-  snapTimingFunction: 'ease-in-out',
-  snapHoldMs: 120,
-  pollIntervalMs: 500,
-  glitchIntervalMs: [20, 60],
-  glitchDurationMs: [20, 50],
-  glitchForceHorizontal: true,
-  glitchForceVertical: false,
-  glitchDiff: [20, 100],
-  glitchRandomEmotion: false,
-  driftEnabled: true,
-  driftIntervalMs: [3500, 12000],
-  driftPixels: [1, 4],
-  driftDurationMs: [80, 180],
-  driftTimingFunction: 'cubic-bezier(.16, 1, .3, 1)',
-  driftHoldMs: [40, 160],
-  driftReturnMs: [120, 280],
-  driftReturnTimingFunction: 'cubic-bezier(.45, 0, .2, 1)',
-  horizontalDriftEnabled: true,
-  horizontalDriftIntervalMs: [45, 220],
-  horizontalDriftPixels: [1, 4],
-  horizontalDriftDurationMs: [20, 70],
-  horizontalDriftTimingFunction: 'cubic-bezier(.2, 0, 0, 1)',
-  textPollIntervalMs: 500,
-  activityBridgeEnabled: true,
-  assistantActivityUrl: 'http://127.0.0.1:3000/api/activity/stream',
-  maxBodyBytes: 65536,
-  controlToken: '',
-};
+
 
 function failConfig(message) {
   console.error(`Invalid config.json: ${message}`);
@@ -97,47 +61,55 @@ function requireNumberRange(name, value) {
   return value;
 }
 
-function validateConfig(rawConfig) {
-  const config = { ...DEFAULT_CONFIG, ...rawConfig };
+function requireField(name, value) {
+  if (value === undefined || value === null) {
+    failConfig(`Missing required field: ${name}`);
+  }
+  return value;
+}
 
-  config.port = requirePort('port', config.port);
-  config.host = requireString('host', config.host);
-  config.theme = requireString('theme', config.theme);
+function validateConfig(rawConfig) {
+  const config = {};
+
+  config.port = requirePort('port', requireField('port', rawConfig.port));
+  config.host = requireString('host', requireField('host', rawConfig.host));
+  config.theme = requireString('theme', requireField('theme', rawConfig.theme));
   if (!/^[a-zA-Z0-9_-]+$/.test(config.theme)) {
     failConfig('theme must be a safe path segment');
   }
-  config.maskColor = requireString('maskColor', config.maskColor);
+  config.maskColor = requireString('maskColor', requireField('maskColor', rawConfig.maskColor));
 
-  config.switchMs = requireNumber('switchMs', config.switchMs);
-  config.switchTimingFunction = String(config.switchTimingFunction);
-  config.switchSplicePixels = requireNumberRange('switchSplicePixels', config.switchSplicePixels);
-  config.snapScrollMs = requireNumber('snapScrollMs', config.snapScrollMs);
-  config.snapTimingFunction = String(config.snapTimingFunction);
-  config.snapHoldMs = requireNumber('snapHoldMs', config.snapHoldMs);
-  config.pollIntervalMs = requireNumber('pollIntervalMs', config.pollIntervalMs);
-  config.glitchIntervalMs = requireNumberRange('glitchIntervalMs', config.glitchIntervalMs);
-  config.glitchDurationMs = requireNumberRange('glitchDurationMs', config.glitchDurationMs);
-  config.glitchForceHorizontal = requireBoolean('glitchForceHorizontal', config.glitchForceHorizontal);
-  config.glitchForceVertical = requireBoolean('glitchForceVertical', config.glitchForceVertical);
-  config.glitchRandomEmotion = requireBoolean('glitchRandomEmotion', config.glitchRandomEmotion);
-  config.glitchDiff = requireNumberRange('glitchDiff', config.glitchDiff);
-  config.driftEnabled = requireBoolean('driftEnabled', config.driftEnabled);
-  config.driftIntervalMs = requireNumberRange('driftIntervalMs', config.driftIntervalMs);
-  config.driftPixels = requireNumberRange('driftPixels', config.driftPixels);
-  config.driftDurationMs = requireNumberRange('driftDurationMs', config.driftDurationMs);
-  config.driftTimingFunction = String(config.driftTimingFunction);
-  config.driftHoldMs = requireNumberRange('driftHoldMs', config.driftHoldMs);
-  config.driftReturnMs = requireNumberRange('driftReturnMs', config.driftReturnMs);
-  config.driftReturnTimingFunction = String(config.driftReturnTimingFunction);
-  config.horizontalDriftEnabled = requireBoolean('horizontalDriftEnabled', config.horizontalDriftEnabled);
-  config.horizontalDriftIntervalMs = requireNumberRange('horizontalDriftIntervalMs', config.horizontalDriftIntervalMs);
-  config.horizontalDriftPixels = requireNumberRange('horizontalDriftPixels', config.horizontalDriftPixels);
-  config.horizontalDriftDurationMs = requireNumberRange('horizontalDriftDurationMs', config.horizontalDriftDurationMs);
-  config.horizontalDriftTimingFunction = String(config.horizontalDriftTimingFunction);
-  config.textPollIntervalMs = requireNumber('textPollIntervalMs', config.textPollIntervalMs);
-  config.activityBridgeEnabled = requireBoolean('activityBridgeEnabled', config.activityBridgeEnabled);
-  config.assistantActivityUrl = String(config.assistantActivityUrl);
-  config.maxBodyBytes = requireNumber('maxBodyBytes', config.maxBodyBytes);
+  config.switchMs = requireNumber('switchMs', requireField('switchMs', rawConfig.switchMs));
+  config.switchTimingFunction = String(requireField('switchTimingFunction', rawConfig.switchTimingFunction));
+  config.switchSplicePixels = requireNumberRange('switchSplicePixels', requireField('switchSplicePixels', rawConfig.switchSplicePixels));
+  config.snapScrollMs = requireNumber('snapScrollMs', requireField('snapScrollMs', rawConfig.snapScrollMs));
+  config.snapTimingFunction = String(requireField('snapTimingFunction', rawConfig.snapTimingFunction));
+  config.snapHoldMs = requireNumber('snapHoldMs', requireField('snapHoldMs', rawConfig.snapHoldMs));
+  config.pollIntervalMs = requireNumber('pollIntervalMs', requireField('pollIntervalMs', rawConfig.pollIntervalMs));
+  config.glitchIntervalMs = requireNumberRange('glitchIntervalMs', requireField('glitchIntervalMs', rawConfig.glitchIntervalMs));
+  config.glitchDurationMs = requireNumberRange('glitchDurationMs', requireField('glitchDurationMs', rawConfig.glitchDurationMs));
+  config.glitchForceHorizontal = requireBoolean('glitchForceHorizontal', requireField('glitchForceHorizontal', rawConfig.glitchForceHorizontal));
+  config.glitchForceVertical = requireBoolean('glitchForceVertical', requireField('glitchForceVertical', rawConfig.glitchForceVertical));
+  config.glitchRandomEmotion = requireBoolean('glitchRandomEmotion', requireField('glitchRandomEmotion', rawConfig.glitchRandomEmotion));
+  config.glitchDiff = requireNumberRange('glitchDiff', requireField('glitchDiff', rawConfig.glitchDiff));
+  config.driftEnabled = requireBoolean('driftEnabled', requireField('driftEnabled', rawConfig.driftEnabled));
+  config.driftIntervalMs = requireNumberRange('driftIntervalMs', requireField('driftIntervalMs', rawConfig.driftIntervalMs));
+  config.driftPixels = requireNumberRange('driftPixels', requireField('driftPixels', rawConfig.driftPixels));
+  config.driftDurationMs = requireNumberRange('driftDurationMs', requireField('driftDurationMs', rawConfig.driftDurationMs));
+  config.driftTimingFunction = String(requireField('driftTimingFunction', rawConfig.driftTimingFunction));
+  config.driftHoldMs = requireNumberRange('driftHoldMs', requireField('driftHoldMs', rawConfig.driftHoldMs));
+  config.driftReturnMs = requireNumberRange('driftReturnMs', requireField('driftReturnMs', rawConfig.driftReturnMs));
+  config.driftReturnTimingFunction = String(requireField('driftReturnTimingFunction', rawConfig.driftReturnTimingFunction));
+  config.horizontalDriftEnabled = requireBoolean('horizontalDriftEnabled', requireField('horizontalDriftEnabled', rawConfig.horizontalDriftEnabled));
+  config.horizontalDriftIntervalMs = requireNumberRange('horizontalDriftIntervalMs', requireField('horizontalDriftIntervalMs', rawConfig.horizontalDriftIntervalMs));
+  config.horizontalDriftPixels = requireNumberRange('horizontalDriftPixels', requireField('horizontalDriftPixels', rawConfig.horizontalDriftPixels));
+  config.horizontalDriftDurationMs = requireNumberRange('horizontalDriftDurationMs', requireField('horizontalDriftDurationMs', rawConfig.horizontalDriftDurationMs));
+  config.horizontalDriftTimingFunction = String(requireField('horizontalDriftTimingFunction', rawConfig.horizontalDriftTimingFunction));
+  config.textPollIntervalMs = requireNumber('textPollIntervalMs', requireField('textPollIntervalMs', rawConfig.textPollIntervalMs));
+  config.activityBridgeEnabled = requireBoolean('activityBridgeEnabled', requireField('activityBridgeEnabled', rawConfig.activityBridgeEnabled));
+  config.claraActivityUrl = String(requireField('claraActivityUrl', rawConfig.claraActivityUrl));
+  config.maxBodyBytes = requireNumber('maxBodyBytes', requireField('maxBodyBytes', rawConfig.maxBodyBytes));
+  config.controlToken = requireField('controlToken', rawConfig.controlToken);
   if (typeof config.controlToken !== 'string') failConfig('controlToken must be a string');
 
   return config;
@@ -696,8 +668,8 @@ function textFromActivityValue(value) {
 function handleActivityEnvelope(envelope) {
   const patch = textPatchFromActivity(envelope);
   if (!patch?.text) return;
-  patchText({ mode: 'append', title: 'ASSISTANT STREAM', ...patch });
-  publishText({ source: 'assistant-activity', activitySeq: envelope.seq });
+  patchText({ mode: 'append', ...patch });
+  publishText({ source: 'clara-activity', activitySeq: envelope.seq });
 }
 
 function parseSseEvents(buffer, onEnvelope) {
@@ -715,7 +687,7 @@ function parseSseEvents(buffer, onEnvelope) {
       try {
         onEnvelope(JSON.parse(data));
       } catch (error) {
-        console.warn('Ignoring malformed assistant activity event:', error);
+        console.warn('Ignoring malformed Clara activity event:', error);
       }
     }
     boundary = rest.indexOf('\n\n');
@@ -728,12 +700,12 @@ async function runAssistantActivityBridge() {
   let lastErrorMessage = '';
   for (;;) {
     try {
-      const response = await fetch(`${bootConfig.assistantActivityUrl}?since=${lastSeq}`);
+      const response = await fetch(`${bootConfig.claraActivityUrl}?since=${lastSeq}`);
       if (!response.ok || !response.body) {
-        throw new Error(`assistant activity stream returned ${response.status}`);
+        throw new Error(`Clara activity stream returned ${response.status}`);
       }
       if (lastErrorMessage) {
-        console.log('Assistant activity bridge connected');
+        console.log('Clara activity bridge connected');
         lastErrorMessage = '';
       }
 
@@ -757,7 +729,7 @@ async function runAssistantActivityBridge() {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (message !== lastErrorMessage) {
-        console.warn(`Assistant activity bridge disconnected: ${message}`);
+        console.warn(`Clara activity bridge disconnected: ${message}`);
         lastErrorMessage = message;
       }
       await new Promise(resolve => setTimeout(resolve, 3000));
@@ -771,5 +743,5 @@ if (bootConfig.activityBridgeEnabled) {
 
 server.listen(PORT, HOST, () => {
   console.log(`Clara Avatar Kiosk → http://${HOST}:${PORT}`);
-  if (bootConfig.activityBridgeEnabled) console.log(`Assistant activity bridge → ${bootConfig.assistantActivityUrl}`);
+  if (bootConfig.activityBridgeEnabled) console.log(`Clara activity bridge → ${bootConfig.claraActivityUrl}`);
 });

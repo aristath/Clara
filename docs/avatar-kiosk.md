@@ -48,7 +48,7 @@ The kiosk reads `apps/avatar-kiosk/config.json` at boot. Important values:
 - `port`: kiosk HTTP port, default `2747`
 - `host`: bind host, default `127.0.0.1`
 - `theme`: expression directory under `images/expressions`
-- `assistantActivityUrl`: Clara activity SSE endpoint for token-stream mirroring
+- `claraActivityUrl`: Clara activity SSE endpoint for token-stream mirroring
 - `controlToken`: optional write token for non-loopback hosts
 
 Clara reads these environment variables for the client side of the boundary:
