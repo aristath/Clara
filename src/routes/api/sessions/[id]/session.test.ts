@@ -19,6 +19,7 @@ beforeAll(async () => {
 });
 
 const { PUT } = await import('./+server');
+const { formatDefaultChatSessionName } = await import('$lib/server/chat/sessions');
 
 const SESSION_ID = 'sess-1';
 
@@ -53,6 +54,25 @@ describe('session route', () => {
 
 	it('rejects non-string name values with a 400', async () => {
 		await expect(PUT(makeEvent({ name: { bad: true } }))).rejects.toMatchObject({ status: 400 });
+	});
+
+	it('trims renamed sessions before saving', async () => {
+		const response = await PUT(makeEvent({ name: '  Portfolio review  ' }));
+		const session = await response.json();
+
+		expect(session.name).toBe('Portfolio review');
+		expect((stmts.getSession.get(SESSION_ID) as { name: string }).name).toBe('Portfolio review');
+	});
+
+	it('resets blank session names to the first message timestamp', async () => {
+		const firstMessageAt = new Date(2026, 4, 19, 8, 23).getTime();
+		stmts.insertMessage.run(SESSION_ID, 'user', 'Hello', firstMessageAt);
+
+		const response = await PUT(makeEvent({ name: '   ' }));
+		const session = await response.json();
+
+		expect(session.name).toBe('260519-0823');
+		expect((stmts.getSession.get(SESSION_ID) as { name: string }).name).toBe(formatDefaultChatSessionName(firstMessageAt));
 	});
 
 	it('archives and unarchives a session', async () => {

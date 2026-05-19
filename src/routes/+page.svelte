@@ -115,8 +115,10 @@
 
 	async function renameSession(session: { id: string; name: string }, event: MouseEvent) {
 		event.stopPropagation()
-		const nextName = prompt('Rename chat', session.name)?.trim()
-		if (!nextName || nextName === session.name) return
+		const input = prompt('Rename chat', session.name)
+		if (input === null) return
+		const nextName = input.trim()
+		if (nextName === session.name.trim()) return
 		await sessionStore.rename(session.id, nextName)
 	}
 

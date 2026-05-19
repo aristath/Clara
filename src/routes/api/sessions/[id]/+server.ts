@@ -27,7 +27,7 @@ export const PUT: RequestHandler = async ({ params, request }) => {
       if (typeof body.name !== 'string') {
         error(400, 'name must be a string')
       }
-      changes.name = body.name
+      changes.name = body.name.trim()
     }
     if (body?.agent_id !== undefined) {
       if (body.agent_id !== null && typeof body.agent_id !== 'string') {
