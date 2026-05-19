@@ -58,16 +58,15 @@ function activeStreamIdForTask(taskId: string): string | null {
 export async function startManualTaskRun(request: ManualTaskRunRequest): Promise<ManualTaskRunStart> {
 	const taskId = request.taskId
 	const runAsUserId = request.runAsUserId ?? DEFAULT_USER_ID
-	const [task, settings] = await Promise.all([
+	const [task, lint, settings] = await Promise.all([
 		Promise.resolve(getTask(taskId)),
+		Promise.resolve(lintTask(taskId)),
 		runWithUserContext(runAsUserId, () => loadSettings()),
 	])
-	if (!task) throw new ManualTaskRunError(404, "Task not found")
-	if (!settings.defaultModel) throw new ManualTaskRunError(400, "No model selected — configure one in settings")
-
-	const lint = lintTask(taskId)
 	if (!lint) throw new ManualTaskRunError(404, "Task not found")
 	if (!lint.ok) throw new ManualTaskRunError(400, lint.errors.join("; "))
+	if (!task) throw new ManualTaskRunError(404, "Task not found")
+	if (!settings.defaultModel) throw new ManualTaskRunError(400, "No model selected — configure one in settings")
 
 	const body = isRecord(request.body) ? request.body : {}
 	const runMode = normalizeRunMode(body.mode)

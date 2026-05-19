@@ -4,27 +4,34 @@ import { json } from "@sveltejs/kit"
 import { checkLLMHealth } from "$lib/server/integrations/llm"
 import { loadSettings } from "$lib/server/core/settings"
 import { expandSettings } from "$lib/server/core/workspace"
-import { listTasks } from "$lib/server/tasks/definitions"
+import { listTaskEntries } from "$lib/server/tasks/definitions"
 import { getOrCreatePool } from "$lib/server/integrations/mcp-pool"
 import { modelCapabilitiesFor, recommendedModels } from "$lib/model-capabilities"
 import { readChatEmbeddingStats } from "$lib/server/chat/search"
 import { appRoot } from "$lib/server/core/app-root"
 import { readSchedulerRuntimeState } from "$lib/server/scheduling/scheduler"
+import type { InvalidTaskDefinition, TaskDefinitionEntry } from "$lib/types/task"
 
 const execFileAsync = promisify(execFile)
+
+function isInvalidTaskEntry(task: TaskDefinitionEntry): task is InvalidTaskDefinition {
+	return task.invalid === true
+}
 
 export async function GET() {
 	const settings = expandSettings(await loadSettings())
 	const [health, tasks, disk, mcpResult] = await Promise.allSettled([
 		checkLLMHealth(settings.llmBaseUrl, settings.llmApiKey),
-		Promise.resolve(listTasks()),
+		Promise.resolve(listTaskEntries()),
 		readDisk(),
 		getOrCreatePool(settings.mcpServers ?? []),
 	])
 	const llm = health.status === "fulfilled" ? health.value : { ok: false, models: [], error: health.reason?.message ?? String(health.reason) }
 	const model = settings.defaultModel
 	const taskList = tasks.status === "fulfilled" ? tasks.value : []
-	const chatMemoryTask = taskList.find((task) => task.id === "chat-memory-review")
+	const invalidTasks = taskList.filter(isInvalidTaskEntry)
+	const validTasks = taskList.filter((task) => !isInvalidTaskEntry(task))
+	const chatMemoryTask = validTasks.find((task) => task.id === "chat-memory-review")
 	return json({
 		now: Date.now(),
 		uptimeSeconds: Math.round(process.uptime()),
@@ -39,7 +46,14 @@ export async function GET() {
 		llm,
 		defaultModelCapabilities: modelCapabilitiesFor(model),
 		recommendedModels: recommendedModels(llm.models),
-		tasks: tasks.status === "fulfilled" ? { ok: true, count: taskList.length } : { ok: false, error: tasks.reason?.message ?? String(tasks.reason) },
+		tasks: tasks.status === "fulfilled"
+			? {
+				ok: invalidTasks.length === 0,
+				count: validTasks.length,
+				invalid: invalidTasks.length,
+				errors: invalidTasks.map((task) => ({ id: task.id, error: task.error })),
+			}
+			: { ok: false, error: tasks.reason?.message ?? String(tasks.reason) },
 		scheduler: schedulerHealth(),
 		memory: {
 			context: settings.memoryContext ?? { enabled: true, limit: 5, minScore: 0.35, maxChars: 1600, timeoutMs: 1800 },

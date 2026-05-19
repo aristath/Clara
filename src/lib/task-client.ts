@@ -1,8 +1,9 @@
 import type { RunMode } from "$lib/run-mode"
 import { parseTaskRunStreamLine, type TaskLiveStreamEvent } from "$lib/task-run-view"
-import type { TaskDefinition } from "$lib/types/task"
+import type { TaskDefinitionEntry } from "$lib/types/task"
 
-export type TaskPayload = TaskDefinition & { markdown: string }
+export type TaskListItem = TaskDefinitionEntry
+export type TaskPayload = TaskDefinitionEntry & { markdown: string }
 
 export interface TaskValidationResult {
 	ok: boolean
@@ -24,7 +25,7 @@ async function expectOk(response: Response): Promise<Response> {
 	return response
 }
 
-export async function listTasks(): Promise<TaskDefinition[]> {
+export async function listTasks(): Promise<TaskListItem[]> {
 	const response = await expectOk(await fetch("/api/tasks"))
 	return await response.json()
 }

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -100,5 +100,49 @@ qmd update
 		} as Parameters<typeof taskRoute.DELETE>[0])
 		expect(deleteResponse.status).toBe(200)
 		expect(existsSync(taskFile)).toBe(false)
+	})
+
+	it('keeps malformed task files editable without crashing the task API', async () => {
+		const { claraDir, tasksRoute, taskRoute } = await loadTaskRoutes()
+		const tasksDir = join(claraDir, 'tasks')
+		const brokenFile = join(tasksDir, 'broken.md')
+		mkdirSync(tasksDir, { recursive: true })
+		writeFileSync(brokenFile, 'not frontmatter\n', 'utf8')
+
+		const listResponse = await tasksRoute.GET()
+		const rows = await listResponse.json()
+		expect(rows).toContainEqual(
+			expect.objectContaining({
+				id: 'broken',
+				name: 'broken',
+				invalid: true,
+				error: expect.stringMatching(/must start with frontmatter/),
+			}),
+		)
+
+		const getResponse = await taskRoute.GET({
+			params: { id: 'broken' },
+		} as Parameters<typeof taskRoute.GET>[0])
+		const broken = await getResponse.json()
+		expect(broken).toMatchObject({
+			id: 'broken',
+			invalid: true,
+			markdown: 'not frontmatter\n',
+		})
+
+		const fixedResponse = await taskRoute.PUT({
+			params: { id: 'broken' },
+			request: jsonRequest('http://test/api/tasks/broken', {
+				markdown: `---
+name: "Recovered"
+enabled: false
+schedule: null
+---
+`,
+			}, 'PUT'),
+		} as Parameters<typeof taskRoute.PUT>[0])
+		const fixed = await fixedResponse.json()
+		expect(fixed).toMatchObject({ id: 'broken', name: 'Recovered' })
+		expect(readFileSync(brokenFile, 'utf8')).toContain('name: "Recovered"')
 	})
 })

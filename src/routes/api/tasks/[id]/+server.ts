@@ -1,11 +1,17 @@
 import { error, json, type RequestEvent } from "@sveltejs/kit"
-import { deleteTask, getTask, getTaskMarkdown, saveTaskMarkdown } from "$lib/server/tasks/definitions"
+import {
+	deleteTask,
+	getTaskEntry,
+	getTaskMarkdown,
+	saveTaskMarkdown,
+	taskDefinitionExists,
+} from "$lib/server/tasks/definitions"
 import { ensureSchedulerStarted, syncScheduler } from "$lib/server/scheduling/scheduler"
 import { readJsonObjectBody } from "$lib/server/http"
 
 export function GET({ params }: RequestEvent) {
 	const id = params.id!
-	const task = getTask(id)
+	const task = getTaskEntry(id)
 	if (!task) error(404, "Task not found")
 	return json({ ...task, markdown: getTaskMarkdown(id) ?? "" })
 }
@@ -13,7 +19,7 @@ export function GET({ params }: RequestEvent) {
 export async function PUT({ params, request }: RequestEvent) {
 	await ensureSchedulerStarted()
 	const id = params.id!
-	const existing = getTask(id)
+	const existing = getTaskEntry(id)
 	if (!existing) error(404, "Task not found")
 	const body = await readJsonObjectBody(request)
 	const markdown = typeof body.markdown === "string" ? body.markdown : ""
@@ -30,7 +36,7 @@ export async function PUT({ params, request }: RequestEvent) {
 export async function DELETE({ params }: RequestEvent) {
 	await ensureSchedulerStarted()
 	const id = params.id!
-	if (!getTask(id)) error(404, "Task not found")
+	if (!taskDefinitionExists(id)) error(404, "Task not found")
 	try {
 		deleteTask(id)
 		await syncScheduler()

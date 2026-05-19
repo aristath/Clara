@@ -7,6 +7,13 @@ import { taskMarkdownToDefinition } from "./parse"
 import { TASK_EXT, TASK_ID_RE } from "./types"
 import type { TaskDefinition } from "$lib/types/task"
 
+export interface TaskMarkdownReadResult {
+	id: string
+	file: string
+	task?: TaskDefinition
+	error?: string
+}
+
 export function readTaskMarkdownFile(file: string): TaskDefinition {
 	return taskMarkdownToDefinition(readFileSync(file, "utf8"), file)
 }
@@ -18,17 +25,37 @@ export function readTaskMarkdownSource(dir: string, id: string): string | null {
 }
 
 export function readTaskMarkdownDir(dir: string): TaskDefinition[] {
+	return readTaskMarkdownDirSafe(dir).flatMap((result) => result.task ? [result.task] : [])
+}
+
+export function readTaskMarkdownDirSafe(dir: string): TaskMarkdownReadResult[] {
 	if (!existsSync(dir)) return []
 	return readdirSync(dir, { withFileTypes: true })
 		.filter((entry) => entry.isFile() && entry.name.endsWith(TASK_EXT))
 		.map((entry) => entry.name)
 		.sort((a, b) => a.localeCompare(b))
-		.map((filename) => readTaskMarkdownFile(join(dir, filename)))
+		.map((filename) => {
+			const file = join(dir, filename)
+			try {
+				const task = readTaskMarkdownFile(file)
+				return { id: task.id, file, task }
+			} catch (err: unknown) {
+				return {
+					id: basename(filename, TASK_EXT),
+					file,
+					error: err instanceof Error ? err.message : String(err),
+				}
+			}
+		})
 }
 
 export function taskMarkdownPath(dir: string, id: string): string {
 	if (!TASK_ID_RE.test(id)) throw new Error(`Invalid task id "${id}"`)
 	return join(dir, `${id}${TASK_EXT}`)
+}
+
+export function taskMarkdownFileExists(dir: string, id: string): boolean {
+	return existsSync(taskMarkdownPath(dir, id))
 }
 
 export function writeTaskMarkdownFile(dir: string, task: TaskDefinition): TaskDefinition {
