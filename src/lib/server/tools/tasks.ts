@@ -1,10 +1,92 @@
+import { errorMessage } from "$lib/errors"
 import { currentUserId } from "../core/users"
+import { getAppHandle, type TaskRun, type TaskRunStatus } from "../core/app-db"
 import { llmString } from "../llm/strings"
 import { startManualTaskRun } from "../tasks/manual-runs"
 import { getTaskByName, listTasks } from "../tasks/definitions"
 import { normalizeTaskInputs } from "../tasks/input-values"
 import { normalizeRunMode } from "$lib/run-mode"
-import { optionalBooleanArg, requiredStringArg, type BuiltinTool } from "./types"
+import { optionalBooleanArg, optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
+
+const TASK_RUN_TERMINAL_STATUSES = new Set<TaskRunStatus>(["succeeded", "failed", "cancelled", "interrupted"])
+const TASK_RUN_WAIT_POLL_MS = 1000
+const TASK_RUN_MAX_WAIT_SECONDS = 300
+
+interface TaskRunOutput {
+	stepId: string | null
+	label: string | null
+	output: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function sleep(ms: number): Promise<void> {
+	return new Promise((resolve) => {
+		const timer = setTimeout(resolve, ms)
+		timer.unref?.()
+	})
+}
+
+function normalizeWaitSeconds(value: unknown): number {
+	const seconds = optionalFiniteNumberArg(value, "wait_seconds")
+	if (seconds === undefined) return 0
+	if (seconds < 0) throw new Error("wait_seconds must be greater than or equal to 0")
+	return Math.min(TASK_RUN_MAX_WAIT_SECONDS, Math.floor(seconds))
+}
+
+function latestTaskRunOutput(runId: string): TaskRunOutput | null {
+	const events = getAppHandle().listTaskRunEvents(runId, 10_000)
+	for (let index = events.length - 1; index >= 0; index--) {
+		const event = events[index]
+		if (event.eventType !== "node:complete") continue
+		if (!isRecord(event.payload)) continue
+		if (typeof event.payload.output !== "string") continue
+		return {
+			stepId: event.stepId,
+			label: typeof event.payload.label === "string" ? event.payload.label : event.stepId,
+			output: event.payload.output,
+		}
+	}
+	return null
+}
+
+async function readTaskRun(runId: string, waitSeconds: number): Promise<{ run: TaskRun; output: TaskRunOutput | null; waitedMs: number }> {
+	const startedAt = Date.now()
+	const deadline = startedAt + waitSeconds * 1000
+	let run = getAppHandle().getTaskRun(runId)
+	while (run && !TASK_RUN_TERMINAL_STATUSES.has(run.status) && Date.now() < deadline) {
+		await sleep(Math.min(TASK_RUN_WAIT_POLL_MS, Math.max(1, deadline - Date.now())))
+		run = getAppHandle().getTaskRun(runId)
+	}
+	if (!run) throw new Error(`Task run "${runId}" not found`)
+	return {
+		run,
+		output: latestTaskRunOutput(runId),
+		waitedMs: Date.now() - startedAt,
+	}
+}
+
+function formatTaskRunResult(run: TaskRun, output: TaskRunOutput | null, waitedMs: number): string {
+	const waited = waitedMs >= 500 ? ` Waited ${Math.round(waitedMs / 1000)}s.` : ""
+	const title = run.title ? ` "${run.title}"` : ""
+	if (run.status === "succeeded") {
+		return output
+			? `Task run${title} (${run.id}) succeeded.${waited}\nFinal output from ${output.label ?? output.stepId ?? "last completed step"}:\n${output.output}`
+			: `Task run${title} (${run.id}) succeeded.${waited}\nNo final step output was recorded.`
+	}
+	if (run.status === "failed") {
+		const parts = [`Task run${title} (${run.id}) failed: ${run.error ?? "unknown error"}.${waited}`]
+		if (output) parts.push(`Last completed output from ${output.label ?? output.stepId ?? "last completed step"}:\n${output.output}`)
+		return parts.join("\n")
+	}
+	if (run.status === "cancelled" || run.status === "interrupted") {
+		return `Task run${title} (${run.id}) is ${run.status}.${run.error ? ` ${run.error}` : ""}${waited}`
+	}
+	const currentStep = run.currentStepId ? ` Current step: ${run.currentStepId}.` : ""
+	return `Task run${title} (${run.id}) is ${run.status}.${currentStep}${waited}`
+}
 
 export const taskTools: BuiltinTool[] = [
 	{
@@ -105,6 +187,50 @@ export const taskTools: BuiltinTool[] = [
 					status: "queued",
 					inputs: inputs ?? {},
 				},
+			}
+		},
+	},
+	{
+		name: "read_task_run",
+		definition: {
+			type: "function",
+			function: {
+				name: "read_task_run",
+				description: "",
+				parameters: {
+					type: "object",
+					properties: {
+						run_id: { type: "string", description: "" },
+						wait_seconds: { type: "number", description: "" },
+					},
+					required: ["run_id"],
+				},
+			},
+		},
+		execute: async (args) => {
+			const runId = requiredStringArg(args.run_id ?? args.runId, "run_id").trim()
+			const waitSeconds = normalizeWaitSeconds(args.wait_seconds ?? args.waitSeconds)
+			try {
+				const { run, output, waitedMs } = await readTaskRun(runId, waitSeconds)
+				return {
+					ok: run.status === "succeeded",
+					text: formatTaskRunResult(run, output, waitedMs),
+					data: {
+						runId: run.id,
+						taskId: run.taskId,
+						status: run.status,
+						final: TASK_RUN_TERMINAL_STATUSES.has(run.status),
+						currentStepId: run.currentStepId,
+						outputStepId: output?.stepId ?? null,
+						waitedSeconds: Math.round(waitedMs / 1000),
+					},
+				}
+			} catch (err: unknown) {
+				return {
+					ok: false,
+					text: `Could not read task run "${runId}": ${errorMessage(err)}`,
+					data: { runId, status: "not_found" },
+				}
 			}
 		},
 	},

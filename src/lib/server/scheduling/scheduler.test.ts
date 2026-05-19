@@ -244,6 +244,7 @@ describe('task scheduler', () => {
 				runMode: 'balanced',
 				initialOutputs: { symbol: 'AIR.EU' },
 				durableTaskRunId: 'work-1',
+				ignoreAgentIdle: false,
 			}),
 		)
 		expect(appHandle.finishWorkItem).toHaveBeenCalledWith('work-1', 'done', null)
@@ -339,7 +340,7 @@ describe('task scheduler', () => {
 			expect.any(Object),
 			expect.any(Object),
 			expect.any(Function),
-			expect.objectContaining({ runMode: 'deep' }),
+			expect.objectContaining({ runMode: 'deep', ignoreAgentIdle: true }),
 		)
 		expect(fireHookMock).not.toHaveBeenCalled()
 	})

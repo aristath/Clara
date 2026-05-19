@@ -212,6 +212,7 @@ async function runScheduledTask(item: WorkItem) {
 						runMode: item.runMode,
 						initialOutputs: item.inputs,
 						durableTaskRunId: taskRun.id,
+						ignoreAgentIdle: isManualTaskScheduleId(item.scheduleId),
 					},
 				)
 				status = runStatus === "done" ? "done" : runStatus === "cancelled" ? "cancelled" : "error"

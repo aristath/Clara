@@ -13,6 +13,8 @@ export interface PumpRunOptions {
 	runMode?: RunMode
 	initialOutputs?: Record<string, string>
 	durableTaskRunId: string
+	agentWorkOwned?: boolean
+	ignoreAgentIdle?: boolean
 	onFinished?: () => void
 }
 
@@ -112,6 +114,8 @@ export async function pumpRun(
 		runMode = "balanced",
 		initialOutputs,
 		durableTaskRunId,
+		agentWorkOwned = false,
+		ignoreAgentIdle = false,
 		onFinished,
 	} = options
 	let status: "done" | "error" | "cancelled" = "done"
@@ -201,7 +205,7 @@ export async function pumpRun(
 			resumed: Boolean(resume),
 			resumeStepCount: resume?.completedOutputs.size ?? 0,
 		})
-		for await (const event of executeTask(task, settings, entry.abort.signal, logger, initialOutputs, runMode, resume)) {
+		for await (const event of executeTask(task, settings, entry.abort.signal, logger, initialOutputs, runMode, resume, { agentWorkOwned, ignoreAgentIdle })) {
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToLiveRunStream(id, event)
 			emitTaskExecutionActivity(activityRunId, task, event)

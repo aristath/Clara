@@ -24,6 +24,10 @@ const getTaskByNameMock = vi.hoisted(() => vi.fn((nameOrId: string) => (
 		|| task.name.toLowerCase() === nameOrId.trim().toLowerCase()
 	) ?? null
 )))
+const appMock = vi.hoisted(() => ({
+	getTaskRun: vi.fn(),
+	listTaskRunEvents: vi.fn(),
+}))
 
 vi.mock("../tasks/manual-runs", () => ({
 	startManualTaskRun: startManualTaskRunMock,
@@ -36,6 +40,10 @@ vi.mock("../tasks/definitions", () => ({
 
 vi.mock("../core/users", () => ({
 	currentUserId: () => "ari",
+}))
+
+vi.mock("../core/app-db", () => ({
+	getAppHandle: () => appMock,
 }))
 
 function taskTool(name: string) {
@@ -51,6 +59,8 @@ describe("task tools", () => {
 		startManualTaskRunMock.mockClear()
 		listTasksMock.mockClear()
 		getTaskByNameMock.mockClear()
+		appMock.getTaskRun.mockReset()
+		appMock.listTaskRunEvents.mockReset()
 	})
 
 	it("lists configured tasks", async () => {
@@ -94,6 +104,42 @@ describe("task tools", () => {
 				runId: "run-123",
 				taskId: "rate-security",
 				status: "queued",
+			}),
+		})
+	})
+
+	it("reads a durable task run status and final output", async () => {
+		appMock.getTaskRun.mockReturnValue({
+			id: "run-123",
+			taskId: "rate-security",
+			title: "Rate Security",
+			status: "succeeded",
+			currentStepId: null,
+			error: null,
+		})
+		appMock.listTaskRunEvents.mockReturnValue([
+			{
+				eventType: "node:complete",
+				stepId: "rate-security",
+				payload: {
+					label: "Rate Security",
+					output: '{"symbol":"CAT.3750.AS","rating":0.72,"rationale":"Solid."}',
+				},
+			},
+		])
+
+		const tool = await taskTool("read_task_run")
+		const result = await tool.execute({ run_id: "run-123" })
+
+		expect(result).toMatchObject({
+			ok: true,
+			text: expect.stringContaining('"rating":0.72'),
+			data: expect.objectContaining({
+				runId: "run-123",
+				taskId: "rate-security",
+				status: "succeeded",
+				final: true,
+				outputStepId: "rate-security",
 			}),
 		})
 	})

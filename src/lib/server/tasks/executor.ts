@@ -1,6 +1,7 @@
 import {
 	executeExecutionTarget,
 	type ExecutionEvent,
+	type ExecutionOptions,
 	type ExecutionStep,
 	type ExecutionTarget,
 	type TaskExecutionResumeState,
@@ -135,6 +136,7 @@ export async function* executeTask(
 	initialOutputs?: Record<string, string>,
 	runMode: RunMode = "balanced",
 	resume?: TaskExecutionResumeState,
+	options?: ExecutionOptions,
 ): AsyncGenerator<ExecutionEvent> {
 	yield* executeExecutionTarget(
 		taskToExecutionTarget(task),
@@ -144,5 +146,6 @@ export async function* executeTask(
 		initialOutputs,
 		runMode,
 		resume,
+		options,
 	)
 }

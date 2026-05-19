@@ -259,6 +259,7 @@ describe("pumpRun durable task run persistence", () => {
 			undefined,
 			"balanced",
 			{ completedOutputs: new Map([["fetch", "cached article list"]]) },
+			{ agentWorkOwned: false, ignoreAgentIdle: false },
 		)
 		expect(appMock.updateTaskRun).toHaveBeenCalledWith("run-resume", expect.objectContaining({
 			status: "running",
