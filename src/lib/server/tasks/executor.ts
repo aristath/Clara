@@ -107,7 +107,10 @@ function taskStepToExecutionStep(step: TaskStep): ExecutionStep {
 			type: "until",
 			...executionStepBase(step, step.label ?? step.id),
 			config: {
-				condition: step.condition,
+				...(step.condition !== undefined ? { condition: step.condition } : {}),
+				...(step.stopStepId !== undefined ? { stopStepId: step.stopStepId } : {}),
+				...(step.stopPath !== undefined ? { stopPath: step.stopPath } : {}),
+				...(step.stopEquals !== undefined ? { stopEquals: step.stopEquals } : {}),
 				maxIterations: step.maxIterations,
 			},
 			body: taskStepsToExecutionSteps(step.body),

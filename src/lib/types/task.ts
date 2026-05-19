@@ -45,7 +45,10 @@ export interface TaskLoopStep extends TaskStepBase {
 
 export interface TaskUntilStep extends TaskStepBase {
 	type: "until"
-	condition: string
+	condition?: string
+	stopStepId?: string
+	stopPath?: string
+	stopEquals?: string | number | boolean | null
 	maxIterations: number
 	body: TaskStep[]
 }

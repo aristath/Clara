@@ -224,6 +224,84 @@ describe('validateTaskDefinition', () => {
 		})).toThrow(/parseAs must be "lines" or "json-array"/)
 	})
 
+	it('accepts deterministic until stop conditions', () => {
+		const task = validateTaskDefinition({
+			id: 'retry-json',
+			name: 'Retry JSON',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{
+					type: 'until',
+					id: 'retry',
+					maxIterations: 5,
+					stopStepId: 'validate',
+					stopPath: 'valid',
+					stopEquals: true,
+					body: [
+						{ type: 'shell', id: 'validate', config: { command: 'printf true', outputType: 'json' } },
+					],
+				},
+			],
+		})
+
+		expect(task.steps[0]).toMatchObject({
+			type: 'until',
+			id: 'retry',
+			stopStepId: 'validate',
+			stopPath: 'valid',
+			stopEquals: true,
+		})
+	})
+
+	it('requires a prompt condition or deterministic stop condition for until steps', () => {
+		expect(() => validateTaskDefinition({
+			id: 'bad-until',
+			name: 'Bad Until',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ type: 'until', id: 'retry', maxIterations: 5, body: [] },
+			],
+		})).toThrow(/must set condition or stopStepId/)
+
+		expect(() => validateTaskDefinition({
+			id: 'bad-until-stop',
+			name: 'Bad Until Stop',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{ type: 'until', id: 'retry', maxIterations: 5, stopStepId: 'validate', body: [] },
+			],
+		})).toThrow(/stopEquals is required/)
+	})
+
+	it('lints deterministic until stop steps outside the until body', () => {
+		const task = validateTaskDefinition({
+			id: 'bad-until-stop-scope',
+			name: 'Bad Until Stop Scope',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{
+					type: 'until',
+					id: 'retry',
+					maxIterations: 5,
+					stopStepId: 'validate',
+					stopPath: 'valid',
+					stopEquals: true,
+					body: [{ type: 'shell', id: 'write', config: { command: 'printf done' } }],
+				},
+				{ type: 'shell', id: 'validate', config: { command: 'printf true', outputType: 'json' } },
+			],
+		})
+
+		expect(lintTaskDefinition(task)).toMatchObject({
+			ok: false,
+			errors: ['Until "retry" references missing body stop step "validate"'],
+		})
+	})
+
 	it('rejects old snake_case structured task aliases', () => {
 		expect(() => validateTaskDefinition({
 			id: 'old-loop',
