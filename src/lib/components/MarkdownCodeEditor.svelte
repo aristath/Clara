@@ -9,6 +9,7 @@
 		disabled?: boolean
 		ariaLabel?: string
 		minHeight?: string
+		fillHeight?: boolean
 		onChange?: (value: string) => void
 	}
 
@@ -17,10 +18,12 @@
 		documentId = "",
 		disabled = false,
 		ariaLabel = "Markdown editor",
-		minHeight = "360px",
+		minHeight,
+		fillHeight = false,
 		onChange,
 	}: Props = $props()
 
+	const resolvedMinHeight = $derived(minHeight ?? (fillHeight ? "0px" : "360px"))
 	let host = $state<HTMLDivElement | null>(null)
 	let view: EditorViewType | null = null
 	let codeMirrorReady = $state(false)
@@ -66,12 +69,12 @@
 				const layoutTheme = EditorView.theme({
 					"&": {
 						height: "100%",
-						minHeight,
+						minHeight: resolvedMinHeight,
 						fontSize: "0.9rem",
 					},
 					".cm-scroller": {
 						height: "100%",
-						minHeight,
+						minHeight: resolvedMinHeight,
 						fontFamily: "ui-monospace, SFMono-Regular, Consolas, \"Liberation Mono\", monospace",
 						lineHeight: "1.45",
 						overflow: "auto",
@@ -154,7 +157,7 @@
 	}
 </script>
 
-<div class="editor-shell" style:--editor-min-height={minHeight}>
+<div class="editor-shell" class:fillHeight style:--editor-min-height={resolvedMinHeight}>
 	<div class="editor-host" bind:this={host} aria-label={ariaLabel}></div>
 	{#if !codeMirrorReady}
 		<textarea
@@ -178,6 +181,11 @@
 		background: #1e1e2e;
 	}
 
+	.editor-shell.fillHeight {
+		height: 100%;
+		min-height: 0;
+	}
+
 	.editor-host {
 		flex: 1;
 		min-height: var(--editor-min-height);
@@ -185,9 +193,17 @@
 		overflow: hidden;
 	}
 
+	.editor-shell.fillHeight .editor-host {
+		min-height: 0;
+	}
+
 	.editor-shell :global(.cm-editor) {
 		height: 100%;
 		min-height: var(--editor-min-height);
+	}
+
+	.editor-shell.fillHeight :global(.cm-editor) {
+		min-height: 0;
 	}
 
 	textarea {
@@ -202,5 +218,10 @@
 		font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
 		line-height: 1.45;
 		resize: vertical;
+	}
+
+	.editor-shell.fillHeight textarea {
+		min-height: 0;
+		resize: none;
 	}
 </style>

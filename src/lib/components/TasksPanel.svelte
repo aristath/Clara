@@ -375,6 +375,7 @@
 						documentId={loadedTask.id}
 						disabled={loadingTask}
 						ariaLabel="Task Markdown"
+						fillHeight
 						onChange={() => { lintText = "" }}
 					/>
 				</label>
@@ -534,7 +535,7 @@
 		gap: 0.75rem;
 		min-width: 0;
 		min-height: 0;
-		overflow-y: auto;
+		overflow: hidden;
 		padding: 0.75rem;
 	}
 
@@ -546,6 +547,18 @@
 	label {
 		display: grid;
 		gap: 0.35rem;
+	}
+
+	.textarea-label {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		min-height: 0;
+	}
+
+	.textarea-label :global(.editor-shell) {
+		flex: 1 1 auto;
+		min-height: 0;
 	}
 
 	select {
