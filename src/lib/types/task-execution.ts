@@ -31,7 +31,10 @@ export interface LoopStepConfig {
 }
 
 export interface UntilStepConfig {
-	condition: string
+	condition?: string
+	stopStepId?: string
+	stopPath?: string
+	stopEquals?: string | number | boolean | null
 	maxIterations: number
 }
 

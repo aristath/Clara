@@ -162,7 +162,7 @@ function stepTemplates(step: ExecutionStep): string[] {
 	if (step.type === "condition") return [step.config.question]
 	if (step.type === "shell") return [step.config.command, step.config.cwd ?? ""]
 	if (step.type === "loop") return []
-	if (step.type === "until") return [step.config.condition]
+	if (step.type === "until") return [step.config.condition ?? ""]
 	return []
 }
 

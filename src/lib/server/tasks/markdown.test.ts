@@ -149,6 +149,45 @@ parseAs: "json-array"
 		])
 	})
 
+	it('parses deterministic until stop metadata', () => {
+		const task = taskMarkdownToDefinition(`---
+name: "Retry JSON"
+enabled: false
+schedule: null
+---
+
+--- step
+id: "retry"
+type: "until"
+maxIterations: 5
+stopStepId: "validate"
+stopPath: "valid"
+stopEquals: true
+---
+
+--- step
+id: "validate"
+parent: "retry"
+type: "shell"
+output: "json"
+---
+
+\`\`\`bash
+printf '{"valid":true}'
+\`\`\`
+`, join(tempDir(), 'retry-json.md'))
+
+		expect(task.steps[0]).toMatchObject({
+			id: 'retry',
+			type: 'until',
+			maxIterations: 5,
+			stopStepId: 'validate',
+			stopPath: 'valid',
+			stopEquals: true,
+			body: [{ id: 'validate', type: 'shell', config: { outputType: 'json' } }],
+		})
+	})
+
 	it('parses tool steps with JSON args', () => {
 		const task = taskMarkdownToDefinition(`---
 name: "Tool Task"
@@ -218,6 +257,39 @@ output: "json"
 			dependsOn: ['fetch'],
 			itemsFrom: '@/scratchpad/tasks/file-loop/universe.json',
 			parseAs: 'json-array',
+		})
+	})
+
+	it('round-trips deterministic until stop metadata', () => {
+		const dir = tempDir()
+
+		writeTaskMarkdownFile(dir, {
+			id: 'retry-json',
+			name: 'Retry JSON',
+			enabled: false,
+			schedule: null,
+			steps: [
+				{
+					id: 'retry',
+					type: 'until',
+					maxIterations: 5,
+					stopStepId: 'validate',
+					stopPath: 'valid',
+					stopEquals: true,
+					body: [
+						{ id: 'validate', type: 'shell', config: { command: 'printf \'{"valid":true}\'', outputType: 'json' } },
+					],
+				},
+			],
+		})
+
+		expect(readTaskMarkdownFile(join(dir, 'retry-json.md')).steps[0]).toMatchObject({
+			id: 'retry',
+			type: 'until',
+			maxIterations: 5,
+			stopStepId: 'validate',
+			stopPath: 'valid',
+			stopEquals: true,
 		})
 	})
 

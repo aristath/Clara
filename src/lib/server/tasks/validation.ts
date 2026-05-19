@@ -27,6 +27,12 @@ function optionalString(value: unknown, field: string): string | undefined {
 	return asString(value, field)
 }
 
+function optionalScalar(value: unknown, field: string): string | number | boolean | null | undefined {
+	if (value === undefined) return undefined
+	if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value
+	throw new Error(`${field} must be a string, number, boolean, or null`)
+}
+
 function asBoolean(value: unknown, field: string): boolean {
 	if (typeof value !== "boolean") throw new Error(`${field} must be a boolean`)
 	return value
@@ -210,11 +216,23 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 		}
 	}
 	if (rawType === "until") {
-		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "condition", "maxIterations", "body"]), context)
+		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "condition", "stopStepId", "stopPath", "stopEquals", "maxIterations", "body"]), context)
+		const condition = optionalString(value.condition, `${context}.condition`)
+		const stopStepId = optionalString(value.stopStepId, `${context}.stopStepId`)
+		if (condition && stopStepId) throw new Error(`${context} must set condition or stopStepId, not both`)
+		if (!condition && !stopStepId) throw new Error(`${context} must set condition or stopStepId`)
+		const stopEquals = optionalScalar(value.stopEquals, `${context}.stopEquals`)
+		if (stopStepId && stopEquals === undefined) throw new Error(`${context}.stopEquals is required when stopStepId is set`)
+		if (!stopStepId && (value.stopPath !== undefined || value.stopEquals !== undefined)) {
+			throw new Error(`${context}.stopPath and ${context}.stopEquals require stopStepId`)
+		}
 		return {
 			...validateTaskStepBase(value, context),
 			type: "until",
-			condition: asString(value.condition ?? "", `${context}.condition`),
+			...(condition ? { condition } : {}),
+			...(stopStepId ? { stopStepId: validateId(stopStepId, `${context}.stopStepId`) } : {}),
+			...(stopStepId && value.stopPath !== undefined ? { stopPath: optionalString(value.stopPath, `${context}.stopPath`) ?? "" } : {}),
+			...(stopStepId ? { stopEquals: stopEquals as string | number | boolean | null } : {}),
 			maxIterations: optionalInt(value.maxIterations, `${context}.maxIterations`, 1, 100) ?? 10,
 			body: validateTaskSteps(value.body ?? [], `${context}.body`),
 		}
@@ -262,6 +280,12 @@ function walkTaskSteps(steps: TaskStep[], visit: (step: TaskStep) => void): void
 	}
 }
 
+function nestedStepIds(steps: TaskStep[]): Set<string> {
+	const ids = new Set<string>()
+	walkTaskSteps(steps, (step) => ids.add(step.id))
+	return ids
+}
+
 export function lintTaskDefinition(task: TaskDefinition): DefinitionLintResult {
 	const errors: string[] = []
 	const warnings: string[] = []
@@ -285,6 +309,9 @@ export function lintTaskDefinition(task: TaskDefinition): DefinitionLintResult {
 		}
 		if (step.type === "loop" && step.stepId && !stepIds.has(step.stepId)) {
 			errors.push(`Loop "${step.id}" references missing source step "${step.stepId}"`)
+		}
+		if (step.type === "until" && step.stopStepId && !nestedStepIds(step.body).has(step.stopStepId)) {
+			errors.push(`Until "${step.id}" references missing body stop step "${step.stopStepId}"`)
 		}
 	}
 

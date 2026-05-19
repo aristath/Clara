@@ -44,7 +44,10 @@ function stepFrontmatter(step: TaskStep, parent?: string, branchValue?: "yes" | 
 		props.parseAs = step.parseAs
 		if (step.concurrency !== undefined) props.concurrency = step.concurrency
 	} else if (step.type === "until") {
-		props.condition = step.condition
+		if (step.condition !== undefined) props.condition = step.condition
+		if (step.stopStepId !== undefined) props.stopStepId = step.stopStepId
+		if (step.stopPath !== undefined) props.stopPath = step.stopPath
+		if (step.stopEquals !== undefined) props.stopEquals = step.stopEquals
 		props.maxIterations = step.maxIterations
 	}
 	return props

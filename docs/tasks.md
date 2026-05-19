@@ -70,3 +70,40 @@ output: "json"
 node scripts/read-rating.mjs
 ```
 ````
+
+## Deterministic Retry Loops
+
+Use `type: "until"` with `stopStepId` for retry loops that should stop when a
+child step emits a specific JSON value. This avoids using an LLM to answer
+simple validator questions.
+
+````md
+--- step
+id: "retry-rating"
+type: "until"
+maxIterations: 5
+stopStepId: "validate-rating"
+stopPath: "valid"
+stopEquals: true
+---
+
+--- step
+id: "write-rating"
+parent: "retry-rating"
+type: "prompt"
+---
+
+Write the replacement JSON file. Previous validator output:
+{{validate-rating.output?}}
+
+--- step
+id: "validate-rating"
+parent: "retry-rating"
+type: "shell"
+output: "json"
+---
+
+```bash
+node scripts/validate-rating.mjs
+```
+````

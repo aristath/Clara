@@ -206,14 +206,18 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 	}
 
 	if (rawType === "until") {
-		assertKnownKeys(props, allowedStepKeys("condition", "maxIterations"), file, `step "${base.id}"`)
+		assertKnownKeys(props, allowedStepKeys("condition", "stopStepId", "stopPath", "stopEquals", "maxIterations"), file, `step "${base.id}"`)
+		const condition = optionalString(props.condition, "condition", file) ?? (body.trim() ? body : undefined)
 		return {
 			parent,
 			branch: flatBranch,
 			step: compactStep({
 				...base,
 				type: "until",
-				condition: optionalString(props.condition, "condition", file) ?? body,
+				condition,
+				stopStepId: optionalString(props.stopStepId, "stopStepId", file),
+				stopPath: optionalString(props.stopPath, "stopPath", file),
+				stopEquals: props.stopEquals,
 				maxIterations: optionalNumber(props.maxIterations, "maxIterations", file) ?? 10,
 				body: [],
 			}) as TaskUntilStep,

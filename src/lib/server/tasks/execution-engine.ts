@@ -57,6 +57,35 @@ function normalizeOutputForStep(step: ExecutionStep, output: string): string {
 		: output
 }
 
+function untilStopConditionMet(step: Extract<ExecutionStep, { type: "until" }>, outputs: Map<string, string>): boolean {
+	const { stopStepId } = step.config
+	if (!stopStepId) return false
+	const raw = outputs.get(stopStepId)
+	if (raw === undefined) throw new Error(`Until step "${step.id}" could not read stop step "${stopStepId}"`)
+	const parsed = JSON.parse(normalizeJsonOutput(raw))
+	const value = step.config.stopPath ? selectJsonPath(parsed, step.config.stopPath) : parsed
+	return sameScalar(value, step.config.stopEquals)
+}
+
+function selectJsonPath(value: unknown, path: string): unknown {
+	let current = value
+	for (const segment of path.split(".").filter(Boolean)) {
+		if (typeof current !== "object" || current === null || Array.isArray(current)) return undefined
+		current = (current as Record<string, unknown>)[segment]
+	}
+	return current
+}
+
+function sameScalar(value: unknown, expected: string | number | boolean | null | undefined): boolean {
+	if (expected === undefined) return value === true
+	return (
+		value === null
+		|| typeof value === "string"
+		|| typeof value === "number"
+		|| typeof value === "boolean"
+	) && Object.is(value, expected)
+}
+
 interface StepExecutionState {
 	outputs: Map<string, string>
 	itemStack: string[]
@@ -326,14 +355,18 @@ async function* executeSteps(
 						break
 					}
 
-					// Evaluate exit condition against last body output
-					const condPrompt = lastBodyOutput
-						? llmString("tasks.condition_prompt_with_context", { context: lastBodyOutput, question: untilStep.config.condition })
-						: llmString("tasks.condition_prompt", { question: untilStep.config.condition })
-					const condGen = consumeAgentTokens(() => yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, logFn: stepLogFn, workspace, runMode }))
-					let cr = await stepControl.wait(condGen.next())
-					while (!cr.done) { yield cr.value; cr = await stepControl.wait(condGen.next()) }
-					if (parseYesNoAnswer(cr.value) === "true") { approved = true; break }
+					if (untilStep.config.stopStepId) {
+						if (untilStopConditionMet(untilStep, iterOutputs)) { approved = true; break }
+					} else {
+						const condition = untilStep.config.condition ?? ""
+						const condPrompt = lastBodyOutput
+							? llmString("tasks.condition_prompt_with_context", { context: lastBodyOutput, question: condition })
+							: llmString("tasks.condition_prompt", { question: condition })
+						const condGen = consumeAgentTokens(() => yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, logFn: stepLogFn, workspace, runMode }))
+						let cr = await stepControl.wait(condGen.next())
+						while (!cr.done) { yield cr.value; cr = await stepControl.wait(condGen.next()) }
+						if (parseYesNoAnswer(cr.value) === "true") { approved = true; break }
+					}
 				}
 
 				// Merge final iteration outputs into parent so subsequent steps can reference them
