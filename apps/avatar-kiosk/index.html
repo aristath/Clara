@@ -62,8 +62,59 @@
 
     #avatar-panel {
       display: flex;
-      align-items: flex-end;
-      justify-content: center;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    #status-area {
+      width: 100%;
+      padding: 8px 16px 12px;
+      font-family: "Doto", monospace;
+      text-rendering: geometricPrecision;
+      flex: 0 0 auto;
+    }
+
+    #status-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 20px;
+    }
+
+    #status-heart {
+      color: #cc0000;
+      font-size: 20px;
+      line-height: 1;
+      flex: 0 0 auto;
+    }
+
+    #status-status,
+    #status-task {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+      padding: 0.2rem 0.5rem;
+      display: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 200px;
+    }
+
+    #status-status.visible,
+    #status-task.visible {
+      display: inline;
+    }
+
+    #status-grid {
+      font-size: 14px;
+      line-height: 10px;
+      letter-spacing: 1px;
+      color: #ffb000;
+      margin: 4px 0 0;
+      white-space: pre;
+      overflow: hidden;
     }
 
     #avatar-container {
@@ -267,6 +318,14 @@
 <body>
   <main id="app-shell">
     <section id="avatar-panel">
+      <div id="status-area">
+        <div id="status-bar">
+          <span id="status-heart">♥</span>
+          <span id="status-status"></span>
+          <span id="status-task"></span>
+        </div>
+        <pre id="status-grid"></pre>
+      </div>
       <div id="avatar-container">
         <div class="frame-div" id="div-a"></div>
         <div class="frame-div" id="div-b"></div>

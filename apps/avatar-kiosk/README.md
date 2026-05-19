@@ -164,6 +164,41 @@ The browser receives live token updates from `GET /text/events` and falls back t
 
 When `activityBridgeEnabled` is true, Clara activity events from `claraActivityUrl` are appended automatically. `chat.user.message` renders as `user`; `llm.token` renders as `chat` or `reasoning` based on its channel; tool and task events render as `tool`, `task`, or `status`.
 
+### Dashboard Status
+
+```http
+GET /dashboard
+```
+
+Returns the current dashboard state — status bar and token grid above Clara's avatar.
+
+```json
+{
+  "status": "thinking",
+  "tool": "",
+  "taskName": "soul-update",
+  "stepLabel": "analyze-reactions",
+  "grid": [{"index": 42, "char": "█", "expiresAt": 1716000002000}],
+  "lastHeartbeatAt": 1716000000000,
+  "revision": 5
+}
+```
+
+- `status`: `"idle"`, `"thinking"`, `"tool"`, `"task"`, `"success"`, `"error"`
+- `tool`: current tool name (when status is `"tool"`)
+- `taskName`: current task name (when a task is running)
+- `stepLabel`: current step label (when a task step is running)
+- `grid`: array of lit cells, each with `index` (0 to 99), `char` (█▓▒░), and `expiresAt` (ms)
+- `lastHeartbeatAt`: timestamp of last heartbeat event (0 if none received)
+
+```http
+GET /dashboard/events
+```
+
+SSE stream pushing dashboard state updates. The browser subscribes and falls back to polling `GET /dashboard` if events disconnect.
+
+The dashboard renders above Clara's avatar: a status bar with a lub-dub heartbeat (♥/❤ at 60bpm) and colored status spans, and a token grid of Unicode block characters (█ for content, ▓ for reasoning, ▒ for task, ░ for prefill). When heartbeats go stale (>12s), the heart switches to a slow blink.
+
 ## Config
 
 `config.json`:

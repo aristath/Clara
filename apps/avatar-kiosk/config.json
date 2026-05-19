@@ -32,5 +32,6 @@
   "horizontalDriftTimingFunction": "cubic-bezier(.2, 0, 0, 1)",
   "textPollIntervalMs": 500,
   "activityBridgeEnabled": true,
-  "claraActivityUrl": "http://127.0.0.1:3000/api/activity/stream"
+  "claraActivityUrl": "http://127.0.0.1:3000/api/activity/stream",
+  "controlToken": ""
 }

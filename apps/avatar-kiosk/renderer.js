@@ -894,3 +894,235 @@ function startPolling() {
 }
 
 init();
+
+// --- Dashboard (status bar + token grid) ---
+
+const HEARTBEAT_STALE_MS = 12000;
+const GRID_COLS = 25;
+const GRID_ROWS = 4;
+
+const statusHeartEl = document.getElementById('status-heart');
+const statusStatusEl = document.getElementById('status-status');
+const statusTaskEl = document.getElementById('status-task');
+const statusGridEl = document.getElementById('status-grid');
+
+const STATUS_COLORS = {
+  thinking: { bg: '#0000cc', fg: '#ffffff' },
+  tool: { bg: '#ffffff', fg: '#000000' },
+  task: { bg: '#cccc00', fg: '#000000' },
+  success: { bg: '#00cc00', fg: '#000000' },
+  error: { bg: '#cc0000', fg: '#ffffff' },
+};
+
+let latestDashboard = null;
+let dashboardPollInFlight = false;
+let dashboardPollTimer = null;
+let dashboardReconnectTimer = null;
+let dashboardEventSource = null;
+let gridExpiryTimer = null;
+let heartTimer = null;
+let heartTimeout = null;
+
+function connectDashboardEvents() {
+  if (!('EventSource' in window)) {
+    startDashboardPolling();
+    return;
+  }
+
+  clearTimeout(dashboardReconnectTimer);
+  if (dashboardEventSource) dashboardEventSource.close();
+
+  dashboardEventSource = new EventSource('/dashboard/events');
+  dashboardEventSource.addEventListener('dashboard', (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      handleDashboardState(data);
+      stopDashboardPolling();
+    } catch (err) {
+      console.warn('Dashboard event error:', err.message);
+    }
+  });
+  dashboardEventSource.onerror = () => {
+    if (dashboardEventSource) dashboardEventSource.close();
+    dashboardEventSource = null;
+    startDashboardPolling();
+    dashboardReconnectTimer = setTimeout(connectDashboardEvents, 2000);
+  };
+}
+
+function startDashboardPolling() {
+  if (dashboardPollTimer) return;
+  pollDashboard();
+  dashboardPollTimer = setInterval(pollDashboard, 500);
+}
+
+function stopDashboardPolling() {
+  if (!dashboardPollTimer) return;
+  clearInterval(dashboardPollTimer);
+  dashboardPollTimer = null;
+}
+
+async function pollDashboard() {
+  if (dashboardPollInFlight) return;
+  dashboardPollInFlight = true;
+  try {
+    const res = await fetch('/dashboard', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    handleDashboardState(await res.json());
+  } catch (err) {
+    console.warn('Dashboard poll error:', err.message);
+  } finally {
+    dashboardPollInFlight = false;
+  }
+}
+
+function handleDashboardState(state) {
+  if (!state || typeof state !== 'object') return;
+  latestDashboard = state;
+  renderDashboard();
+}
+
+function renderDashboard() {
+  if (!latestDashboard) return;
+  renderHeart();
+  renderStatusBar();
+  renderGrid();
+}
+
+function renderHeart() {
+  if (!latestDashboard) return;
+  const now = Date.now();
+  const stale = !latestDashboard.lastHeartbeatAt ||
+    (now - latestDashboard.lastHeartbeatAt) > HEARTBEAT_STALE_MS;
+
+  clearInterval(heartTimer);
+  heartTimer = null;
+  clearTimeout(heartTimeout);
+  heartTimeout = null;
+
+  if (stale) {
+    // Slow blink: 1s on, 1s off
+    statusHeartEl.textContent = '♥';
+    statusHeartEl.style.opacity = '1';
+    heartTimer = setInterval(() => {
+      statusHeartEl.style.opacity = statusHeartEl.style.opacity === '1' ? '0' : '1';
+    }, 1000);
+  } else {
+    // Lub-dub at 60bpm: ♥(100ms) → pause(100ms) → ❤(100ms) → pause(700ms)
+    statusHeartEl.style.opacity = '1';
+    let phase = 0;
+    const phases = [
+      { char: '♥', duration: 100 },
+      { char: '♥', duration: 100 },
+      { char: '❤', duration: 100 },
+      { char: '❤', duration: 700 },
+    ];
+    function tick() {
+      if (!latestDashboard) return;
+      const now2 = Date.now();
+      const stale2 = !latestDashboard.lastHeartbeatAt ||
+        (now2 - latestDashboard.lastHeartbeatAt) > HEARTBEAT_STALE_MS;
+      if (stale2) {
+        renderHeart();
+        return;
+      }
+      const p = phases[phase];
+      statusHeartEl.textContent = p.char;
+      statusHeartEl.style.opacity = '1';
+      phase = (phase + 1) % phases.length;
+      heartTimeout = setTimeout(tick, p.duration);
+    }
+    tick();
+  }
+}
+
+function renderStatusBar() {
+  if (!latestDashboard) return;
+  const { status, tool, taskName, stepLabel } = latestDashboard;
+
+  if (status === 'idle') {
+    statusStatusEl.classList.remove('visible');
+    statusTaskEl.classList.remove('visible');
+    return;
+  }
+
+  const colors = STATUS_COLORS[status] || STATUS_COLORS.thinking;
+
+  if (status === 'tool' && tool) {
+    statusStatusEl.textContent = tool;
+    statusStatusEl.style.background = colors.bg;
+    statusStatusEl.style.color = colors.fg;
+    statusStatusEl.classList.add('visible');
+  } else if (status === 'thinking') {
+    statusStatusEl.textContent = 'thinking';
+    statusStatusEl.style.background = colors.bg;
+    statusStatusEl.style.color = colors.fg;
+    statusStatusEl.classList.add('visible');
+  } else if (status === 'task') {
+    statusStatusEl.textContent = 'task';
+    statusStatusEl.style.background = colors.bg;
+    statusStatusEl.style.color = colors.fg;
+    statusStatusEl.classList.add('visible');
+  } else if (status === 'success') {
+    statusStatusEl.textContent = '✓';
+    statusStatusEl.style.background = colors.bg;
+    statusStatusEl.style.color = colors.fg;
+    statusStatusEl.classList.add('visible');
+  } else if (status === 'error') {
+    statusStatusEl.textContent = '✗';
+    statusStatusEl.style.background = colors.bg;
+    statusStatusEl.style.color = colors.fg;
+    statusStatusEl.classList.add('visible');
+  }
+
+  if (taskName && stepLabel) {
+    statusTaskEl.textContent = `${taskName}/${stepLabel}`;
+    statusTaskEl.style.background = '#cccc00';
+    statusTaskEl.style.color = '#000000';
+    statusTaskEl.classList.add('visible');
+  } else if (taskName) {
+    statusTaskEl.textContent = taskName;
+    statusTaskEl.style.background = '#cccc00';
+    statusTaskEl.style.color = '#000000';
+    statusTaskEl.classList.add('visible');
+  } else {
+    statusTaskEl.classList.remove('visible');
+  }
+}
+
+function renderGrid() {
+  if (!latestDashboard) return;
+  const now = Date.now();
+  const grid = latestDashboard.grid;
+  let nextExpiry = Infinity;
+
+  clearTimeout(gridExpiryTimer);
+  gridExpiryTimer = null;
+
+  // Build grid buffer
+  const buffer = new Array(GRID_COLS * GRID_ROWS).fill(' ');
+
+  // Place lit cells
+  for (const cell of grid) {
+    if (cell.expiresAt > now && cell.index >= 0 && cell.index < buffer.length) {
+      buffer[cell.index] = cell.char;
+      nextExpiry = Math.min(nextExpiry, cell.expiresAt);
+    }
+  }
+
+  // Build string with newlines
+  let text = '';
+  for (let row = 0; row < GRID_ROWS; row++) {
+    if (row > 0) text += '\n';
+    const start = row * GRID_COLS;
+    text += buffer.slice(start, start + GRID_COLS).join('');
+  }
+
+  statusGridEl.textContent = text;
+
+  if (Number.isFinite(nextExpiry)) {
+    gridExpiryTimer = setTimeout(renderGrid, Math.max(0, nextExpiry - now) + 20);
+  }
+}
+
+connectDashboardEvents();

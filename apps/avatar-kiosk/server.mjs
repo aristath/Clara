@@ -218,6 +218,79 @@ const currentTextState = {
   updatedAt: new Date().toISOString(),
 };
 
+// Dashboard status state — status bar + token grid above avatar.
+const GRID_COLS = 25;
+const GRID_ROWS = 4;
+const GRID_TOTAL = GRID_COLS * GRID_ROWS;
+const GRID_TTL_MS = 2000;
+const STATUS_SUCCESS_MS = 1500;
+const STATUS_ERROR_MS = 2000;
+let dashboardRevision = 0;
+const dashboardState = {
+  status: 'idle',
+  tool: '',
+  taskName: '',
+  stepLabel: '',
+  grid: [],
+  lastHeartbeatAt: 0,
+  revision: dashboardRevision,
+};
+
+function touchDashboard() {
+  dashboardRevision += 1;
+  dashboardState.revision = dashboardRevision;
+}
+
+function cleanupGrid(now) {
+  dashboardState.grid = dashboardState.grid.filter(cell => cell.expiresAt > now);
+}
+
+function allocateGridCell(char) {
+  const now = Date.now();
+  cleanupGrid(now);
+  const occupied = new Set(dashboardState.grid.map(c => c.index));
+  const available = [];
+  for (let i = 0; i < GRID_TOTAL; i++) {
+    if (!occupied.has(i)) available.push(i);
+  }
+  if (available.length === 0) return;
+  const index = available[Math.floor(Math.random() * available.length)];
+  dashboardState.grid.push({ index, char, expiresAt: now + GRID_TTL_MS });
+  touchDashboard();
+}
+
+function publishDashboard() {
+  for (const res of dashboardClients) {
+    try {
+      res.write(`event: dashboard\ndata: ${JSON.stringify(dashboardState)}\n\n`);
+    } catch {
+      dashboardClients.delete(res);
+    }
+  }
+}
+
+const dashboardClients = new Set();
+
+function setStatus(status, duration) {
+  dashboardState.status = status;
+  touchDashboard();
+  if (duration > 0) {
+    setTimeout(() => {
+      if (dashboardState.status === status) {
+        dashboardState.status = 'idle';
+        touchDashboard();
+        publishDashboard();
+      }
+    }, duration);
+  }
+}
+
+function clearTaskInfo() {
+  dashboardState.taskName = '';
+  dashboardState.stepLabel = '';
+  touchDashboard();
+}
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
@@ -335,7 +408,11 @@ function writeTextEvent(res, payload = {}) {
 
 function publishText(payload = {}) {
   for (const res of textClients) {
-    writeTextEvent(res, payload);
+    try {
+      writeTextEvent(res, payload);
+    } catch {
+      textClients.delete(res);
+    }
   }
 }
 
@@ -495,6 +572,25 @@ const server = createServer(async (req, res) => {
       writeTextEvent(res, { source: 'initial' });
       textClients.add(res);
       req.on('close', () => textClients.delete(res));
+      return;
+    }
+
+    // GET /dashboard — return current status area state
+    if (req.method === 'GET' && pathname === '/dashboard') {
+      return sendJson(res, 200, dashboardState);
+    }
+
+    // GET /dashboard/events — push status area state updates to the browser
+    if (req.method === 'GET' && pathname === '/dashboard/events') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        Connection: 'keep-alive',
+      });
+      res.write(': connected\n\n');
+      res.write(`event: dashboard\ndata: ${JSON.stringify(dashboardState)}\n\n`);
+      dashboardClients.add(res);
+      req.on('close', () => dashboardClients.delete(res));
       return;
     }
 
@@ -667,9 +763,80 @@ function textFromActivityValue(value) {
 
 function handleActivityEnvelope(envelope) {
   const patch = textPatchFromActivity(envelope);
-  if (!patch?.text) return;
-  patchText({ mode: 'append', ...patch });
-  publishText({ source: 'clara-activity', activitySeq: envelope.seq });
+  if (patch?.text) {
+    patchText({ mode: 'append', ...patch });
+    publishText({ source: 'clara-activity', activitySeq: envelope.seq });
+  }
+  handleDashboardActivity(envelope);
+}
+
+function handleDashboardActivity(envelope) {
+  const event = envelope.event && typeof envelope.event === 'object' ? envelope.event : {};
+  const type = envelope.type;
+  let changed = false;
+
+  if (type === 'system.heartbeat') {
+    dashboardState.lastHeartbeatAt = Date.now();
+    touchDashboard();
+    changed = true;
+  } else if (type === 'chat.started' || type === 'llm.request.started') {
+    setStatus('thinking');
+    allocateGridCell('\u2591');
+    changed = true;
+  } else if (type === 'llm.first_token') {
+    setStatus('idle');
+    changed = true;
+  } else if (type === 'tool.call.started') {
+    dashboardState.tool = typeof event.name === 'string' ? event.name : 'tool';
+    setStatus('tool');
+    changed = true;
+  } else if (type === 'task.finished') {
+    setStatus('success', STATUS_SUCCESS_MS);
+    clearTaskInfo();
+    changed = true;
+  } else if (type === 'chat.finished') {
+    setStatus('success', STATUS_SUCCESS_MS);
+    changed = true;
+  } else if (type === 'task.failed' || type === 'task.error') {
+    setStatus('error', STATUS_ERROR_MS);
+    clearTaskInfo();
+    changed = true;
+  } else if (type === 'chat.failed') {
+    setStatus('error', STATUS_ERROR_MS);
+    changed = true;
+  } else if (type === 'task.started') {
+    clearTaskInfo();
+    dashboardState.taskName = typeof event.taskName === 'string' ? event.taskName : '';
+    setStatus('task');
+    changed = true;
+  } else if (type === 'task.step.started') {
+    dashboardState.stepLabel = typeof event.label === 'string' ? event.label : '';
+    touchDashboard();
+    changed = true;
+  } else if (type === 'task.cancelled') {
+    clearTaskInfo();
+    dashboardState.tool = '';
+    setStatus('idle');
+    changed = true;
+  } else if (type === 'chat.cancelled') {
+    dashboardState.tool = '';
+    clearTaskInfo();
+    setStatus('idle');
+    changed = true;
+  } else if (type === 'llm.token') {
+    const channel = event.channel === 'reasoning' ? 'reasoning' : 'content';
+    if (channel === 'content') {
+      allocateGridCell('\u2588');
+    } else {
+      allocateGridCell('\u2593');
+    }
+    changed = true;
+  } else if (type === 'task.step.token') {
+    allocateGridCell('\u2592');
+    changed = true;
+  }
+
+  if (changed) publishDashboard();
 }
 
 function parseSseEvents(buffer, onEnvelope) {
