@@ -62,6 +62,7 @@ function taskStepToExecutionStep(step: TaskStep): ExecutionStep {
 			command: step.config.command,
 		}
 		if (step.config.cwd) config.cwd = step.config.cwd
+		if (step.config.outputType) config.outputType = step.config.outputType
 		if ((step.timeout ?? 0) > 0) config.timeout = step.timeout
 		return { type: "shell", ...executionStepBase(step, step.label ?? step.id), config }
 	}
@@ -72,6 +73,7 @@ function taskStepToExecutionStep(step: TaskStep): ExecutionStep {
 			tool: step.config.tool,
 		}
 		if (step.config.args) config.args = step.config.args
+		if (step.config.outputType) config.outputType = step.config.outputType
 		return { type: "tool", ...executionStepBase(step, step.label ?? step.id), config }
 	}
 

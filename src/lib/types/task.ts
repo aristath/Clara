@@ -4,8 +4,8 @@ export type StepResumePolicy = "auto" | "idempotent" | "non_resumable"
 
 export type StepConfig =
 	| { prompt: string; outputType?: StepOutputType }
-	| { command: string; cwd?: string }
-	| { tool: string; args?: Record<string, unknown> }
+	| { command: string; cwd?: string; outputType?: StepOutputType }
+	| { tool: string; args?: Record<string, unknown>; outputType?: StepOutputType }
 
 export interface TaskSchedulePolicy {
 	staleAfterSeconds?: number

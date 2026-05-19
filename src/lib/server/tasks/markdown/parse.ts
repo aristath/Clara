@@ -223,7 +223,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 	const inlineType = rawType ? stepType(props.type, file) : undefined
 	if (inlineType) {
 		if (inlineType === "shell") {
-			assertKnownKeys(props, allowedStepKeys("cwd"), file, `step "${base.id}"`)
+			assertKnownKeys(props, allowedStepKeys("cwd", "output", "outputType"), file, `step "${base.id}"`)
 			return {
 				parent,
 				branch: flatBranch,
@@ -233,12 +233,13 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 					config: {
 						command: unfenceShellBody(body),
 						cwd: optionalString(props.cwd, "cwd", file),
+						outputType: outputType(props.output ?? props.outputType, file),
 					},
 				}) as TaskStep,
 			}
 		}
 		if (inlineType === "tool") {
-			assertKnownKeys(props, allowedStepKeys("tool"), file, `step "${base.id}"`)
+			assertKnownKeys(props, allowedStepKeys("tool", "output", "outputType"), file, `step "${base.id}"`)
 			return {
 				parent,
 				branch: flatBranch,
@@ -248,6 +249,7 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 					config: {
 						tool: asString(props.tool, "tool", file),
 						args: parseToolArgs(body, file, base.id),
+						outputType: outputType(props.output ?? props.outputType, file),
 					},
 				}) as TaskStep,
 			}

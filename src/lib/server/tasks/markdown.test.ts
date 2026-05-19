@@ -160,6 +160,7 @@ schedule: null
 id: "query"
 type: "tool"
 tool: "query_memory_ids"
+output: "json"
 ---
 
 \`\`\`json
@@ -178,6 +179,7 @@ tool: "query_memory_ids"
 				type: 'tool',
 				config: {
 					tool: 'query_memory_ids',
+					outputType: 'json',
 					args: {
 						tags_all: ['EXAMPLE.US'],
 						where: [
@@ -243,6 +245,7 @@ Return JSON.
 id: "fetch"
 type: "shell"
 cwd: "@/"
+output: "json"
 ---
 
 \`\`\`bash
@@ -260,7 +263,7 @@ node scripts/fetch.mjs
 			{
 				id: 'fetch',
 				type: 'shell',
-				config: { command: 'node scripts/fetch.mjs', cwd: '@/' },
+				config: { command: 'node scripts/fetch.mjs', cwd: '@/', outputType: 'json' },
 			},
 		])
 	})

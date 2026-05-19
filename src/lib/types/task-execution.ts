@@ -39,11 +39,13 @@ export interface ShellStepConfig {
 	command: string
 	cwd?: string
 	timeout?: number
+	outputType?: "text" | "json"
 }
 
 export interface ToolStepConfig {
 	tool: string
 	args?: Record<string, unknown>
+	outputType?: "text" | "json"
 }
 
 export interface ExecutionStepBase {

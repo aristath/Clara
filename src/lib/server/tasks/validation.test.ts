@@ -15,8 +15,8 @@ describe('validateTaskDefinition', () => {
 			steps: [
 				{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
 				{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
-				{ id: 'fetch', type: 'shell', timeout: 30, resumePolicy: 'idempotent', idempotencyKey: 'fetch:daily', config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
-				{ id: 'query', type: 'tool', config: { tool: 'query_memory_ids', args: { tags_all: ['EXAMPLE.US'] } } },
+				{ id: 'fetch', type: 'shell', timeout: 30, resumePolicy: 'idempotent', idempotencyKey: 'fetch:daily', config: { command: 'node scripts/fetch.mjs', cwd: '@/', outputType: 'json' } },
+				{ id: 'query', type: 'tool', config: { tool: 'query_memory_ids', args: { tags_all: ['EXAMPLE.US'] }, outputType: 'json' } },
 			],
 		})
 
@@ -24,8 +24,8 @@ describe('validateTaskDefinition', () => {
 		expect(task.steps).toMatchObject([
 			{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
 			{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
-			{ id: 'fetch', type: 'shell', resumePolicy: 'idempotent', idempotencyKey: 'fetch:daily', config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
-			{ id: 'query', type: 'tool', config: { tool: 'query_memory_ids', args: { tags_all: ['EXAMPLE.US'] } } },
+			{ id: 'fetch', type: 'shell', resumePolicy: 'idempotent', idempotencyKey: 'fetch:daily', config: { command: 'node scripts/fetch.mjs', cwd: '@/', outputType: 'json' } },
+			{ id: 'query', type: 'tool', config: { tool: 'query_memory_ids', args: { tags_all: ['EXAMPLE.US'] }, outputType: 'json' } },
 		])
 	})
 

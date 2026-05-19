@@ -48,3 +48,25 @@ tool: "query_memory_ids"
 Tool args support the same task templates as prompts and shell commands, so a
 later step can use values such as `{{fetch-symbol.output}}`, `{{item}}`, or
 `{{item.symbol}}`.
+
+## JSON Outputs
+
+Inline prompt, MAGI, shell, and tool steps may set `output: "json"` in their
+step metadata. The task engine stores the step output as canonical JSON and runs
+the same JSON normalization/repair path used for LLM responses before later
+steps can reference it.
+
+Use this for deterministic shell or tool steps that must hand structured data to
+later steps:
+
+````md
+--- step
+id: "read-rating"
+type: "shell"
+output: "json"
+---
+
+```bash
+node scripts/read-rating.mjs
+```
+````

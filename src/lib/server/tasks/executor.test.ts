@@ -19,8 +19,8 @@ describe('taskToExecutionTarget', () => {
 			statePath: '@/scratchpad/tasks/demo/state.json',
 			steps: [
 				{ id: 'pick', type: 'prompt', label: 'Pick', config: { prompt: 'Pick one.', outputType: 'json' } },
-				{ id: 'fetch', type: 'shell', timeout: 45, config: { command: 'node scripts/fetch.mjs', cwd: '@/' } },
-				{ id: 'query', type: 'tool', config: { tool: 'query_memory_ids', args: { tags_all: ['EXAMPLE.US'] } } },
+				{ id: 'fetch', type: 'shell', timeout: 45, config: { command: 'node scripts/fetch.mjs', cwd: '@/', outputType: 'json' } },
+				{ id: 'query', type: 'tool', config: { tool: 'query_memory_ids', args: { tags_all: ['EXAMPLE.US'] }, outputType: 'json' } },
 			],
 		}))
 
@@ -36,13 +36,13 @@ describe('taskToExecutionTarget', () => {
 				id: 'fetch',
 				label: 'fetch',
 				timeout: 45,
-				config: { command: 'node scripts/fetch.mjs', cwd: '@/', timeout: 45 },
+				config: { command: 'node scripts/fetch.mjs', cwd: '@/', outputType: 'json', timeout: 45 },
 			},
 			{
 				type: 'tool',
 				id: 'query',
 				label: 'query',
-				config: { tool: 'query_memory_ids', args: { tags_all: ['EXAMPLE.US'] } },
+				config: { tool: 'query_memory_ids', args: { tags_all: ['EXAMPLE.US'] }, outputType: 'json' },
 			},
 		])
 		expect(target.statePath).toBe('@/scratchpad/tasks/demo/state.json')
