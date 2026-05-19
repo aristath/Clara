@@ -80,7 +80,7 @@ describe('Memory API routes', () => {
 		const route = await import('./memories/+server')
 
 		const response = await route.GET({
-			url: new URL('http://test?q=airbus&sector=semantic&domain=securities&symbol=AIR.EU&kind=thesis&theme=airframes&tag=AIR.EU&tag=thesis,research&limit=10&offset=5'),
+			url: new URL('http://test?q=airbus&sector=semantic&domain=securities&symbol=AIR.EU&kind=thesis&theme=airframes&source_task=analyze-universe&tag=AIR.EU&tag=thesis,research&limit=10&offset=5'),
 		} as Parameters<typeof route.GET>[0])
 
 		expect(response.status).toBe(200)
@@ -94,6 +94,7 @@ describe('Memory API routes', () => {
 				symbol: 'AIR.EU',
 				kind: 'thesis',
 				theme: 'airframes',
+				source_task: 'analyze-universe',
 				tags: ['AIR.EU', 'thesis', 'research'],
 			},
 			limit: 10,
@@ -209,6 +210,47 @@ describe('Memory API routes', () => {
 		expect(dedupStoreMemoryRecordMock).toHaveBeenCalledWith(memoryStoreMock, '2026-05-01 | AIR.EU | thesis | durable claim', {
 			tags: undefined,
 			metadata: undefined,
+			dedupFilters: undefined,
+			limit: undefined,
+			boost: undefined,
+		})
+	})
+
+	it('passes explicit dedup filters through the fast route', async () => {
+		const route = await import('./dedup-store/+server')
+
+		const response = await route.POST({
+			request: postRequest({
+				memory: 'Samsung synthesized research summary.',
+				tags: ['securities', 'SMSN.EU', 'research-summary'],
+				metadata: {
+					domain: 'securities',
+					symbol: 'SMSN.EU',
+					kind: 'research-summary',
+				},
+				dedupFilters: {
+					domain: 'securities',
+					symbol: 'SMSN.EU',
+					kind: 'research-summary',
+					source_task: 'analyze-universe',
+				},
+			}),
+		} as Parameters<typeof route.POST>[0])
+
+		expect(response.status).toBe(200)
+		expect(dedupStoreMemoryRecordMock).toHaveBeenCalledWith(memoryStoreMock, 'Samsung synthesized research summary.', {
+			tags: ['securities', 'SMSN.EU', 'research-summary'],
+			metadata: {
+				domain: 'securities',
+				symbol: 'SMSN.EU',
+				kind: 'research-summary',
+			},
+			dedupFilters: {
+				domain: 'securities',
+				symbol: 'SMSN.EU',
+				kind: 'research-summary',
+				source_task: 'analyze-universe',
+			},
 			limit: undefined,
 			boost: undefined,
 		})
@@ -261,6 +303,7 @@ describe('Memory API routes', () => {
 		expect(dedupStoreMemoryRecordMock).toHaveBeenCalledWith(memoryStoreMock, '2026-05-01 | AIR.EU | thesis | durable claim', {
 			tags: undefined,
 			metadata: undefined,
+			dedupFilters: undefined,
 			limit: undefined,
 			boost: undefined,
 		})

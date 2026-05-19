@@ -198,8 +198,10 @@ export class Mem0MemoryStore implements MemoryStore {
 	private filters(options: MemorySearchOptions = {}): Record<string, unknown> {
 		const filters: Record<string, unknown> = { user_id: this.config().userId }
 		if (options.sector?.trim()) filters.primary_sector = options.sector.trim()
-		for (const key of ["domain", "symbol", "kind", "theme"] as const) {
-			const value = options.filters?.[key]?.trim()
+		for (const [key, raw] of Object.entries(options.filters ?? {})) {
+			if (key === "tags" || key === "user_id") continue
+			if (typeof raw !== "string") continue
+			const value = raw.trim()
 			if (value) filters[key] = value
 		}
 		return filters

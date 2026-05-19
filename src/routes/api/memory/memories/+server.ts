@@ -30,8 +30,9 @@ export async function POST({ request }: RequestEvent) {
 
 function memoryMetadataFilters(params: URLSearchParams): MemoryMetadataFilters | undefined {
 	const filters: MemoryMetadataFilters = {}
-	for (const key of ["domain", "symbol", "kind", "theme"] as const) {
-		const value = params.get(key)?.trim()
+	for (const [key, raw] of params) {
+		if (MEMORY_QUERY_PARAMS.has(key)) continue
+		const value = raw.trim()
 		if (value) filters[key] = value
 	}
 	const tags = params.getAll("tag")
@@ -41,3 +42,5 @@ function memoryMetadataFilters(params: URLSearchParams): MemoryMetadataFilters |
 	if (tags.length > 0) filters.tags = [...new Set(tags)]
 	return Object.keys(filters).length > 0 ? filters : undefined
 }
+
+const MEMORY_QUERY_PARAMS = new Set(["q", "limit", "offset", "sector", "tag"])

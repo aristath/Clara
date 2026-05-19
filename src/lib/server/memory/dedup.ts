@@ -111,7 +111,14 @@ export function findDeterministicMemoryDuplicate(
 export async function dedupStoreMemoryRecord(
 	store: MemoryStore,
 	content: string,
-	opts: { limit?: number; boost?: number; tags?: string[]; metadata?: Record<string, unknown>; minSimilarity?: number } = {},
+	opts: {
+		limit?: number
+		boost?: number
+		tags?: string[]
+		metadata?: Record<string, unknown>
+		minSimilarity?: number
+		dedupFilters?: MemoryMetadataFilters
+	} = {},
 ): Promise<MemoryDedupResult> {
 	const memory = compactWhitespace(content)
 	if (!memory) throw new Error("Memory content is required")
@@ -124,7 +131,7 @@ export async function dedupStoreMemoryRecord(
 			limit: opts.limit ?? 5,
 			minSimilarity,
 			timeoutMs: 5_000,
-			filters: dedupMetadataFilters(opts.metadata),
+			filters: opts.dedupFilters ?? dedupMetadataFilters(opts.metadata),
 		})
 		candidates = formatMemoryDedupCandidates(records)
 	} catch (err) {

@@ -201,6 +201,7 @@
     "tools.remember_memory.parameters.event_at.description": "Optional local datetime the memory is about, formatted as {{local_datetime_format}}.",
     "tools.remember_memory.parameters.tags.description": "Optional tags.",
     "tools.remember_memory.parameters.metadata.description": "Optional structured metadata.",
+    "tools.remember_memory.parameters.dedup_filters.description": "Optional duplicate-search filters. Use metadata field names with string values for exact matches, plus optional tags.",
     "tools.search_memories.description": "Search stored memories by meaning and optional filters.",
     "tools.search_memories.parameters.query.description": "What to search for.",
     "tools.search_memories.parameters.limit.description": "Maximum memories to return.",

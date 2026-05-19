@@ -9,6 +9,7 @@ import type {
 	MemoryIdQueryOperator,
 	MemoryIdQuerySort,
 	MemoryIdQueryWhere,
+	MemoryMetadataFilters,
 	MemoryRecord,
 	MemorySearchMatch,
 	MemoryStore,
@@ -37,12 +38,20 @@ export const memoryTools: BuiltinTool[] = [
 						event_at: { type: "string", description: "" },
 						tags: { type: "array", items: { type: "string" }, description: "" },
 						metadata: { type: "object", description: "" },
+						dedup_filters: {
+							type: "object",
+							description: "",
+							additionalProperties: { type: "string" },
+							properties: {
+								tags: { type: "array", items: { type: "string" } },
+							},
+						},
 					},
 					required: ["content"],
 				},
 			},
 		},
-		execute: async ({ content, event_at, tags, metadata }) => {
+		execute: async ({ content, event_at, tags, metadata, dedup_filters }) => {
 			const text = coerceTextArg(content)
 			const parsedTags = optionalStringArray(tags, "tags")
 			const parsedMetadata = optionalRecord(metadata, "metadata")
@@ -86,6 +95,7 @@ export const memoryTools: BuiltinTool[] = [
 			const result = await dedupStoreMemoryRecord(store, text, {
 				tags: parsedTags,
 				metadata: parsedMetadata,
+				dedupFilters: optionalDedupFiltersArg(dedup_filters),
 			})
 			if (result.status === "search_failed") {
 				const stored = await store.store({ content: text, tags: parsedTags, metadata: parsedMetadata })
@@ -549,20 +559,24 @@ function publicSemanticMemory(memory: MemoryRecord | MemorySearchMatch): Record<
 }
 
 function metadataFilters(input: {
-	domain?: unknown
-	symbol?: unknown
-	kind?: unknown
-	theme?: unknown
 	tags?: unknown
-}): Record<string, string | string[]> | undefined {
-	const filters: Record<string, string | string[]> = {}
-	for (const key of ["domain", "symbol", "kind", "theme"] as const) {
-		const value = optionalStringArg(input[key], key)
+	[key: string]: unknown
+}): MemoryMetadataFilters | undefined {
+	const filters: MemoryMetadataFilters = {}
+	for (const [key, raw] of Object.entries(input)) {
+		if (key === "tags") continue
+		const value = optionalStringArg(raw, key)
 		if (value?.trim()) filters[key] = value.trim()
 	}
 	const tags = optionalStringArray(input.tags, "tags")
 	if (tags?.length) filters.tags = tags
 	return Object.keys(filters).length ? filters : undefined
+}
+
+function optionalDedupFiltersArg(value: unknown): MemoryMetadataFilters | undefined {
+	const input = optionalRecord(value, "dedup_filters")
+	if (!input) return undefined
+	return metadataFilters(input)
 }
 
 function optionalStringArray(value: unknown, field: string): string[] | undefined {

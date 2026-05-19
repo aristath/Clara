@@ -143,9 +143,28 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`
 | `GET` | `/api/memory/projection` | Projection data |
 | `GET` | `/api/memory/stats` | Memory stats |
 
-`GET /api/memory/memories` accepts `q`, `limit`, `offset`, `sector`, and exact metadata filters: `domain`, `symbol`, `kind`, `theme`, and repeated or comma-separated `tag` values.
+`GET /api/memory/memories` accepts `q`, `limit`, `offset`, `sector`, any additional query parameter as an exact metadata filter, and repeated or comma-separated `tag` values.
 
 `POST /api/memory/memories` and `POST /api/memory/dedup-store` accept either `content` or `memory`, plus optional `tags: string[]` and `metadata: object`. Metadata is stored with the memory, not folded into the content text. Deduplication uses stable metadata such as `domain` and `symbol` to avoid reinforcing an unrelated memory with similar wording.
+
+`POST /api/memory/dedup-store` also accepts optional `dedupFilters: object` when the caller needs to scope duplicate detection differently from the stored metadata. Use metadata field names with string values for exact matches; `tags` may be a string array. For example, a task that stores synthesized summaries can store full metadata while deduplicating only against prior summaries from the same source:
+
+```json
+{
+  "memory": "Synthesized research summary...",
+  "tags": ["research", "summary"],
+  "metadata": {
+    "subject": "CAT.3750.AS",
+    "artifact_type": "summary",
+    "source_task": "analyze-universe"
+  },
+  "dedupFilters": {
+    "subject": "CAT.3750.AS",
+    "artifact_type": "summary",
+    "source_task": "analyze-universe"
+  }
+}
+```
 
 ## Telegram And Browser
 

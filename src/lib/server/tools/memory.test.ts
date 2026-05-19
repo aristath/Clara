@@ -129,10 +129,46 @@ describe('memory tools', () => {
 		expect(dedupStoreMemoryRecord).toHaveBeenCalledWith(memoryStoreMock, 'Ari prefers concise answers.', {
 			tags: ['preference'],
 			metadata: undefined,
+			dedupFilters: undefined,
 		})
 		expect(result).toMatchObject({
 			ok: true,
 			data: { action: 'stored', memory_id: 'mem-generic' },
+		})
+	})
+
+	it('passes explicit durable-memory dedup filters through remember_memory', async () => {
+		await tool().execute({
+			content: 'CATL synthesized research summary.',
+			tags: ['securities', 'CAT.3750.AS', 'research-summary'],
+			metadata: {
+				domain: 'securities',
+				symbol: 'CAT.3750.AS',
+				kind: 'research-summary',
+				primary_sector: 'securities',
+			},
+			dedup_filters: {
+				domain: 'securities',
+				symbol: 'CAT.3750.AS',
+				kind: 'research-summary',
+				source_task: 'analyze-universe',
+			},
+		})
+
+		expect(dedupStoreMemoryRecord).toHaveBeenCalledWith(memoryStoreMock, 'CATL synthesized research summary.', {
+			tags: ['securities', 'CAT.3750.AS', 'research-summary'],
+			metadata: {
+				domain: 'securities',
+				symbol: 'CAT.3750.AS',
+				kind: 'research-summary',
+				primary_sector: 'securities',
+			},
+			dedupFilters: {
+				domain: 'securities',
+				symbol: 'CAT.3750.AS',
+				kind: 'research-summary',
+				source_task: 'analyze-universe',
+			},
 		})
 	})
 

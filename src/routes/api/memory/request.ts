@@ -1,5 +1,6 @@
 import { error } from "@sveltejs/kit"
 import { isRecord } from "$lib/server/http"
+import type { MemoryMetadataFilters } from "$lib/server/memory/store"
 
 export function memoryContent(body: Record<string, unknown>): string {
 	const value = body.content ?? body.memory
@@ -24,6 +25,24 @@ export function optionalMemoryMetadata(value: unknown): Record<string, unknown> 
 	if (value === undefined || value === null) return undefined
 	if (!isRecord(value)) error(400, "metadata must be an object")
 	return value
+}
+
+export function optionalMemoryDedupFilters(value: unknown): MemoryMetadataFilters | undefined {
+	if (value === undefined || value === null) return undefined
+	if (!isRecord(value)) error(400, "dedupFilters must be an object")
+	const filters: MemoryMetadataFilters = {}
+	for (const [key, raw] of Object.entries(value)) {
+		if (key === "tags") {
+			const tags = optionalMemoryTags(raw)
+			if (tags) filters.tags = tags
+			continue
+		}
+		if (raw === undefined || raw === null || raw === "") continue
+		if (typeof raw !== "string") error(400, `dedupFilters.${key} must be a string`)
+		const text = raw.trim()
+		if (text) filters[key] = text
+	}
+	return Object.keys(filters).length ? filters : undefined
 }
 
 export { boundedQueryInteger, optionalBodyNumber } from "$lib/server/http"

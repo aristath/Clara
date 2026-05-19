@@ -518,6 +518,7 @@ describe("Mem0MemoryStore", () => {
 				domain: "securities",
 				symbol: "AIR.EU",
 				kind: "thesis",
+				source_task: "analyze-universe",
 				tags: ["AIR.EU", "thesis"],
 			},
 		})
@@ -558,10 +559,11 @@ describe("Mem0MemoryStore", () => {
 		expect(String(sql)).toContain("payload->>'domain' = $4")
 		expect(String(sql)).toContain("payload->>'symbol' = $5")
 		expect(String(sql)).toContain("payload->>'kind' = $6")
-		expect(String(sql)).toContain("payload->'tags' ? $7")
+		expect(String(sql)).toContain("payload->>'source_task' = $7")
 		expect(String(sql)).toContain("payload->'tags' ? $8")
-		expect(String(sql)).toContain("1 - (vector <=> $1::vector) >= $9")
-		expect(params).toEqual(["[0.1,0.2]", "ari", "semantic", "securities", "AIR.EU", "thesis", "AIR.EU", "thesis", 0.9, 3])
+		expect(String(sql)).toContain("payload->'tags' ? $9")
+		expect(String(sql)).toContain("1 - (vector <=> $1::vector) >= $10")
+		expect(params).toEqual(["[0.1,0.2]", "ari", "semantic", "securities", "AIR.EU", "thesis", "analyze-universe", "AIR.EU", "thesis", 0.9, 3])
 		expect(client.end).toHaveBeenCalled()
 	})
 
@@ -657,6 +659,7 @@ describe("Mem0MemoryStore", () => {
 				domain: "securities",
 				symbol: "AIR.EU",
 				kind: "thesis",
+				source_task: "analyze-universe",
 				tags: ["AIR.EU"],
 			},
 		})
@@ -683,9 +686,10 @@ describe("Mem0MemoryStore", () => {
 		expect(String(listSql)).toContain("payload->>'domain' = $3")
 		expect(String(listSql)).toContain("payload->>'symbol' = $4")
 		expect(String(listSql)).toContain("payload->>'kind' = $5")
-		expect(String(listSql)).toContain("payload->'tags' ? $6")
-		expect(String(listSql)).toContain("LIMIT $7 OFFSET $8")
-		expect(listParams).toEqual(["ari", "semantic", "securities", "AIR.EU", "thesis", "AIR.EU", 5, 10])
+		expect(String(listSql)).toContain("payload->>'source_task' = $6")
+		expect(String(listSql)).toContain("payload->'tags' ? $7")
+		expect(String(listSql)).toContain("LIMIT $8 OFFSET $9")
+		expect(listParams).toEqual(["ari", "semantic", "securities", "AIR.EU", "thesis", "analyze-universe", "AIR.EU", 5, 10])
 		expect(client.end).toHaveBeenCalled()
 	})
 
