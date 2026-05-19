@@ -27,6 +27,17 @@ export interface StoredChatMessage {
 	created_at: number
 }
 
+export function formatDefaultChatSessionName(timestamp: number): string {
+	const date = new Date(timestamp)
+	const two = (part: number) => String(part).padStart(2, "0")
+	return `${two(date.getFullYear() % 100)}${two(date.getMonth() + 1)}${two(date.getDate())}-${two(date.getHours())}${two(date.getMinutes())}`
+}
+
+function firstMessageCreatedAt(sessionId: string): number | null {
+	const row = stmts.loadMessages.get(sessionId) as { created_at: number } | undefined
+	return typeof row?.created_at === "number" ? row.created_at : null
+}
+
 export function listChatSessions(archived: boolean): SessionRow[] {
 	const rows = (archived ? stmts.listArchivedSessions : stmts.listSessions).all() as Array<SessionRow & {
 		latest_message: string | null
@@ -40,7 +51,9 @@ export function listChatSessions(archived: boolean): SessionRow[] {
 export function createChatSession(name: unknown): SessionRow {
 	const id = crypto.randomUUID()
 	const now = Date.now()
-	const displayName = (typeof name === "string" && name.trim().length > 0) ? name.trim() : "New chat"
+	const displayName = (typeof name === "string" && name.trim().length > 0)
+		? name.trim()
+		: formatDefaultChatSessionName(now)
 
 	stmts.insertSession.run(id, displayName, now, now, null)
 	return stmts.getSession.get(id) as SessionRow
@@ -58,7 +71,11 @@ export function updateChatSession(
 	if (!existing) return null
 
 	const now = Date.now()
-	if (changes.name !== undefined) stmts.updateSessionName.run(changes.name, now, id)
+	if (changes.name !== undefined) {
+		const nextName = changes.name.trim()
+			|| formatDefaultChatSessionName(firstMessageCreatedAt(id) ?? existing.created_at)
+		stmts.updateSessionName.run(nextName, now, id)
+	}
 	if (changes.agent_id !== undefined) stmts.updateSessionAgent.run(changes.agent_id, now, id)
 	if (changes.archived !== undefined) stmts.updateSessionArchive.run(changes.archived ? now : null, now, id)
 	return getChatSession(id)

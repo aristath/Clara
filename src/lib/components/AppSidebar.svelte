@@ -85,10 +85,6 @@
 				<span class="submenu-mark">+</span>
 				<span>{creatingSession ? 'creating…' : 'new chat'}</span>
 			</button>
-			<button class="submenu-action muted" onclick={toggleArchivedSessions}>
-				<span class="submenu-mark">{showingArchivedSessions ? '←' : '□'}</span>
-				<span>{showingArchivedSessions ? 'active chats' : 'archived chats'}</span>
-			</button>
 			{#each sessions as session (session.id)}
 				<div
 					class="submenu-item"
@@ -119,6 +115,10 @@
 					{showingArchivedSessions ? 'no archived chats' : 'no chats'}
 				</div>
 			{/if}
+			<button class="submenu-action muted" onclick={toggleArchivedSessions}>
+				<span class="submenu-mark">{showingArchivedSessions ? '←' : '□'}</span>
+				<span>{showingArchivedSessions ? 'active chats' : 'archived chats'}</span>
+			</button>
 		</div>
 
 		<button class:active={activeView === 'tasks'} onclick={() => setView('tasks')}>
@@ -350,7 +350,8 @@
 	}
 
 	.session-select {
-		display: block;
+		display: grid;
+		gap: 0.12rem;
 		min-width: 0;
 		padding: 0;
 	}
@@ -419,7 +420,12 @@
 	}
 
 	.submenu-name {
-		font-size: 0.82rem;
+		color: #aec4ae;
+		font-size: 0.84rem;
+	}
+
+	.submenu-item.active .submenu-name {
+		color: #e7f6e7;
 	}
 
 	.submenu-meta {

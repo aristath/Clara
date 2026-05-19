@@ -112,7 +112,7 @@ function createSessionStore() {
     const session: SessionRow = await res.json()
     update((state) => ({
       ...state,
-      sessions: state.sessions.map((s) => s.id === id ? { ...s, name, updated_at: session.updated_at } : s),
+      sessions: state.sessions.map((s) => s.id === id ? { ...s, ...session } : s),
     }))
   }
 

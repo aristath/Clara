@@ -1,12 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { textContent } from "$lib/types/chat"
-import { sessionStore } from "./session"
+import { sessionStore, type SessionStore } from "./session"
 
 describe("sessionStore", () => {
 	afterEach(() => {
+		sessionStore.update(() => ({ sessions: [], activeId: null, archived: false }))
 		vi.unstubAllGlobals()
 		vi.restoreAllMocks()
 	})
+
+	function getSnapshot(): SessionStore {
+		let snapshot: SessionStore | undefined
+		const unsubscribe = sessionStore.subscribe((state) => {
+			snapshot = state
+		})
+		unsubscribe()
+		if (!snapshot) throw new Error("session store did not publish a snapshot")
+		return snapshot
+	}
 
 	it("encodes session ids in path segments", async () => {
 		const fetchMock = vi.fn(async () => Response.json({ id: 1, created_at: 2 }))
@@ -30,5 +41,39 @@ describe("sessionStore", () => {
 			"/api/sessions/folder%2Fsession",
 			"/api/sessions/folder%2Fsession",
 		])
+	})
+
+	it("uses the saved session returned by the rename endpoint", async () => {
+		sessionStore.update(() => ({
+			sessions: [{
+				id: "session-1",
+				name: "Old name",
+				created_at: 1000,
+				updated_at: 1000,
+				agent_id: null,
+				latest_message: null,
+			}],
+			activeId: "session-1",
+			archived: false,
+		}))
+
+		vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+			id: "session-1",
+			name: "Saved name",
+			created_at: 1000,
+			updated_at: 2000,
+			agent_id: "magi",
+			latest_message: "latest",
+		})))
+
+		await sessionStore.rename("session-1", "Unsaved local name")
+
+		expect(getSnapshot().sessions[0]).toMatchObject({
+			id: "session-1",
+			name: "Saved name",
+			updated_at: 2000,
+			agent_id: "magi",
+			latest_message: "latest",
+		})
 	})
 })

@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionStmts } from '$lib/server/core/user-db';
 
 vi.mock('$lib/server/core/user-db', async () => {
@@ -18,7 +18,7 @@ beforeAll(async () => {
 	stmts = mod.stmts;
 });
 
-const { GET } = await import('./+server');
+const { GET, POST } = await import('./+server');
 
 beforeEach(() => {
 	stmts.deleteSession.run('active-1');
@@ -28,10 +28,24 @@ beforeEach(() => {
 	stmts.updateSessionArchive.run(3000, 3000, 'archived-1');
 });
 
+afterEach(() => {
+	vi.useRealTimers();
+});
+
 function makeEvent(url: string) {
 	return {
 		url: new URL(url),
 	} as Parameters<typeof GET>[0];
+}
+
+function makeCreateEvent(body: unknown) {
+	return {
+		request: new Request('http://test/api/sessions', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(body),
+		}),
+	} as Parameters<typeof POST>[0];
 }
 
 describe('sessions list route', () => {
@@ -45,5 +59,16 @@ describe('sessions list route', () => {
 		const res = await GET(makeEvent('http://test/api/sessions?archived=1'));
 		const rows = await res.json();
 		expect(rows.map((row: { id: string }) => row.id)).toEqual(['archived-1']);
+	});
+
+	it('creates unnamed sessions with a timestamp default name', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(2026, 4, 19, 8, 23));
+
+		const res = await POST(makeCreateEvent({}));
+		const session = await res.json();
+
+		expect(session.name).toBe('260519-0823');
+		stmts.deleteSession.run(session.id);
 	});
 });
