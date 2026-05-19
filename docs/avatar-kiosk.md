@@ -27,7 +27,7 @@ npm run avatar:check
 npm run avatar:start
 ```
 
-`avatar:check` validates the kiosk JavaScript and expression asset manifests. `avatar:start` runs the kiosk directly from `apps/avatar-kiosk/server.mjs`.
+`avatar:check` validates the kiosk JavaScript and expression asset manifests. `avatar:start` runs the kiosk HTTP server directly from `apps/avatar-kiosk/server.mjs`.
 
 ## Service
 
@@ -36,10 +36,10 @@ The user service template is `systemd/clara-avatar.service`.
 It runs:
 
 ```sh
-/usr/bin/node /home/aristath/clara/apps/avatar-kiosk/server.mjs
+/home/aristath/clara/apps/avatar-kiosk/kiosk.sh
 ```
 
-The unit uses `PartOf=clara.service`, so restarting Clara also restarts the kiosk and lets it pick up repo updates after Clara's deploy step.
+The launcher starts `server.mjs`, waits for `/health`, then opens Chromium against `http://127.0.0.1:2747` with the configured display position and window size. The unit uses `PartOf=clara.service`, so restarting Clara also restarts the kiosk and lets it pick up repo updates after Clara's deploy step.
 
 ## Configuration
 
