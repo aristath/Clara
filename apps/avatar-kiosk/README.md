@@ -12,6 +12,8 @@ node server.mjs
 
 By default the server listens on `127.0.0.1:2747`. Open `http://127.0.0.1:2747` in the kiosk browser.
 
+For the Raspberry Pi user service, `kiosk.sh` starts the server, waits for `/health`, and opens Chromium against the local kiosk URL.
+
 ## API
 
 ### Set Expression

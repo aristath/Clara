@@ -12,7 +12,7 @@
 		"check:strict": "svelte-kit sync && tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"avatar:start": "node apps/avatar-kiosk/server.mjs",
-		"avatar:check": "node --check apps/avatar-kiosk/server.mjs && node --check apps/avatar-kiosk/renderer.js && node scripts/check-avatar-kiosk.mjs",
+		"avatar:check": "node --check apps/avatar-kiosk/server.mjs && node --check apps/avatar-kiosk/renderer.js && bash -n apps/avatar-kiosk/kiosk.sh && node scripts/check-avatar-kiosk.mjs",
 		"eval:task": "node scripts/eval-task.mjs",
 		"chat:embed": "node scripts/index-chat-embeddings.mjs",
 		"test": "vitest run",

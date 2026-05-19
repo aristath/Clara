@@ -1,16 +1,25 @@
 [Unit]
 Description=Clara avatar kiosk
-After=network.target clara.service
+After=network.target graphical-session.target clara.service
 Wants=clara.service
 PartOf=clara.service
 
 [Service]
 Type=simple
 WorkingDirectory=/home/aristath/clara/apps/avatar-kiosk
-ExecStart=/usr/bin/node /home/aristath/clara/apps/avatar-kiosk/server.mjs
+Environment=DISPLAY=:0
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=AVATAR_APP_DIR=/home/aristath/clara/apps/avatar-kiosk
+Environment=AVATAR_X=0
+Environment=AVATAR_Y=0
+Environment=AVATAR_W=1024
+Environment=AVATAR_H=600
+Environment=AVATAR_OUTPUT=HDMI-A-2
+Environment=AVATAR_MODE=1024x600@43.066002Hz
+ExecStart=/home/aristath/clara/apps/avatar-kiosk/kiosk.sh
 TimeoutStopSec=10
 KillMode=mixed
-Restart=on-failure
+Restart=always
 RestartSec=5
 StandardOutput=append:/tmp/clara-avatar.log
 StandardError=append:/tmp/clara-avatar.log
