@@ -2,6 +2,8 @@
 
 A local-first SvelteKit runtime for Clara: chat, tool use, scheduled tasks, and profile-local memory. It is designed for a single device running a shared local LLM/GPU runtime, with per-user chat data and device-wide scheduling state.
 
+Clara also owns the avatar kiosk app under `apps/avatar-kiosk`. It remains a separate runtime service and display peripheral, but is versioned, validated, and deployed from this repo.
+
 ## Development
 
 ```sh
@@ -15,6 +17,7 @@ Open the dev server printed by Vite, usually `http://localhost:5173`.
 
 ```sh
 npm run check
+npm run avatar:check
 npm run check:strict
 npm test
 npm run build
@@ -31,5 +34,6 @@ python3 -m unittest hardware/unicorn_status_daemon_test.py
 - Scheduler state and queued task work live in `~/.clara/app.sqlite`, because the device has one shared LLM/GPU execution budget.
 
 - User-private chat history, assets, identity, scratchpad files, and settings live under `~/.clara/users/<user-id>/`.
+- The avatar kiosk service lives in `apps/avatar-kiosk` and listens on `127.0.0.1:2747` by default.
 
 Start with [docs/README.md](docs/README.md) for the full map.

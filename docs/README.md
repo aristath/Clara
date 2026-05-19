@@ -17,6 +17,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 - [Scheduler](scheduler.md) - Cron, interval-style stale checks, queueing, and idle awareness
 - [Heartbeat](heartbeat.md) - App liveness signal
 - [Autonomy](autonomy.md) - Clara's idle model-backed loop
+- [Avatar Kiosk](avatar-kiosk.md) - Separate display service owned and deployed from this repo
 - [Run Logging](run-logging.md) - Filesystem logs and live SSE run streams
 - [Unicorn HAT](unicorn-hat.md) - Raspberry Pi LED activity daemon
 - [API Reference](api.md) - Current API endpoints
@@ -41,6 +42,8 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 
 ```text
 clara/
+  apps/
+    avatar-kiosk/ kiosk renderer and expression assets
   data/
     agents/       core agents
     skills/       core skills
