@@ -6,7 +6,7 @@ import { defaultWorkspace, expandPath, expandSettings } from "../core/workspace"
 import { resolveAgent } from "../instructions/agents"
 import { listSkills, type Skill } from "../instructions/skills"
 import { substitute } from "./substitute"
-import { beginAgentWorkWhenIdle, isAgentBusy } from "../core/agent-busy"
+import { beginAgentWork, beginAgentWorkWhenIdle, isAgentBusy } from "../core/agent-busy"
 import type { RunMode } from "$lib/run-mode"
 import type { RunLogger, StepLogFn } from "../observability/run-logs"
 import { createStepControl } from "./step-control"
@@ -66,8 +66,14 @@ interface ExecutionRuntime {
 	runMode: RunMode
 	resume?: TaskExecutionResumeState
 	agentWorkOwned: boolean
+	ignoreAgentIdle: boolean
 	skills: Skill[]
 	durableState?: DurableRunState
+}
+
+export interface ExecutionOptions {
+	agentWorkOwned?: boolean
+	ignoreAgentIdle?: boolean
 }
 
 function activeLoopItem(itemStack: string[]): string | undefined {
@@ -91,6 +97,7 @@ async function* executeSteps(
 		runMode,
 		resume,
 		agentWorkOwned,
+		ignoreAgentIdle,
 		skills,
 		durableState,
 	} = runtime
@@ -148,7 +155,12 @@ async function* executeSteps(
 
 		const acquireAgentWork = async () => {
 			if (agentWorkOwned || agentWorkDepth > 0) return () => {}
-			const release = await stepControl.suspend(beginAgentWorkWhenIdle("task", agentWorkId(step, loopPath), { signal: stepSignal }))
+			const id = agentWorkId(step, loopPath)
+			const release = await stepControl.suspend(
+				ignoreAgentIdle
+					? Promise.resolve(beginAgentWork("task", id))
+					: beginAgentWorkWhenIdle("task", id, { signal: stepSignal }),
+			)
 			agentWorkDepth++
 			let released = false
 			return () => {
@@ -162,7 +174,7 @@ async function* executeSteps(
 		const consumeAgentTokens = async function* (
 			create: () => AsyncGenerator<ExecutionEvent, string>,
 		): AsyncGenerator<ExecutionEvent, string> {
-			if (!agentWorkOwned && agentWorkDepth <= 0 && isAgentBusy()) {
+			if (!agentWorkOwned && !ignoreAgentIdle && agentWorkDepth <= 0 && isAgentBusy()) {
 				yield scopeEvent({ type: "node:waiting", id: step.id, label: step.label, reason: "agent_idle" }, loopPath)
 				stepLog?.({ eventType: "agent_wait", stepId: step.id, stepLabel: step.label, loopPath, content: "Waiting for agent idle before LLM work." })
 			}
@@ -407,6 +419,7 @@ export async function* executeExecutionTarget(
 	initialOutputs?: Record<string, string>,
 	runMode: RunMode = "balanced",
 	resume?: TaskExecutionResumeState,
+	options: ExecutionOptions = {},
 ): AsyncGenerator<ExecutionEvent> {
 	const resolved = expandSettings(settings)
 	const client = createLLMClient(resolved.llmBaseUrl, resolved.llmApiKey)
@@ -428,7 +441,8 @@ export async function* executeExecutionTarget(
 		workspace,
 		runMode,
 		resume,
-		agentWorkOwned: false,
+		agentWorkOwned: options.agentWorkOwned === true,
+		ignoreAgentIdle: options.ignoreAgentIdle === true,
 		skills,
 		durableState,
 	})
