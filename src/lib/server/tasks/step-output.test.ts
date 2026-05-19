@@ -23,8 +23,15 @@ describe("normalizeJsonOutput", () => {
 		expect(normalizeJsonOutput('Here are queries:\n```json\n["a","b"]\n```')).toBe('["a","b"]')
 	})
 
-	it("rejects repaired-json cases", () => {
-		expect(() => normalizeJsonOutput("{a: 1,}")).toThrow()
+	it("repairs JSON syntax errors after extracting the JSON candidate", () => {
+		expect(normalizeJsonOutput("{a: 1,}")).toBe('{"a":1}')
+		expect(normalizeJsonOutput("[1, 2,]")).toBe("[1,2]")
+		expect(normalizeJsonOutput("Here is JSON:\n{rating: 0.75, rationale: 'Strong moat',}")).toBe(
+			'{"rating":0.75,"rationale":"Strong moat"}',
+		)
+	})
+
+	it("rejects output without a JSON candidate", () => {
 		expect(() => normalizeJsonOutput("No JSON here")).toThrow()
 		expect(() => normalizeJsonOutput('```json\n{"x":2\n```\nextra')).toThrow()
 	})
