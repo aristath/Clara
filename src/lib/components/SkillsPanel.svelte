@@ -215,7 +215,7 @@
 							bind:value={draftContent}
 							documentId={selected.id}
 							ariaLabel="Skill Instructions"
-							minHeight="260px"
+							fillHeight
 						/>
 					{/key}
 				</label>
@@ -379,14 +379,14 @@
 		flex: 1;
 		min-height: 0;
 		border-bottom: 0;
-		grid-template-rows: auto minmax(260px, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
 		overflow: hidden;
 	}
 
 	.content-field :global(.editor-shell) {
 		flex: 1;
 		height: 100%;
-		min-height: 260px;
+		min-height: 0;
 	}
 
 	.content-field :global(.cm-editor) {
