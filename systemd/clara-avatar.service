@@ -1,0 +1,19 @@
+[Unit]
+Description=Clara avatar kiosk
+After=network.target clara.service
+Wants=clara.service
+PartOf=clara.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/aristath/clara/apps/avatar-kiosk
+ExecStart=/usr/bin/node /home/aristath/clara/apps/avatar-kiosk/server.mjs
+TimeoutStopSec=10
+KillMode=mixed
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/tmp/clara-avatar.log
+StandardError=append:/tmp/clara-avatar.log
+
+[Install]
+WantedBy=default.target

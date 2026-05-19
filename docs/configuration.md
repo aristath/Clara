@@ -2,6 +2,8 @@
 
 Settings control the LLM endpoint, MCP servers, workspace path, memory injection, and post-run hooks.
 
+Avatar integration is split across the same boundary as the runtime services. Clara stores avatar rules in `~/.clara/app.sqlite`; the kiosk reads renderer configuration from `apps/avatar-kiosk/config.json`. Clara connects to the kiosk with `CLARA_AVATAR_BASE_URL`, `CLARA_AVATAR_TOKEN`, and `CLARA_AVATAR_TIMEOUT_MS`.
+
 ## Ownership
 
 Settings are split by ownership.
