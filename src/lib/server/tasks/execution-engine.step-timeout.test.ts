@@ -15,6 +15,37 @@ const settings: Settings = {
 };
 
 describe('execution target step timeout', () => {
+	it('normalizes JSON output from shell steps', async () => {
+		const target: ExecutionTarget = {
+			id: 'shell-json-output-test',
+			name: 'Shell JSON Output Test',
+			steps: [
+				{
+					type: 'shell',
+					id: 'read',
+					label: 'Read',
+					config: { command: 'printf "%s" "{a: 1,}"', outputType: 'json' },
+				},
+			],
+		};
+
+		const events = [];
+		for await (const event of executeExecutionTarget(
+			target,
+			settings,
+			undefined,
+			undefined,
+			undefined,
+			'balanced',
+		)) events.push(event);
+
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:complete',
+			id: 'read',
+			output: '{"a":1}',
+		}));
+	});
+
 	it('skips a completed step during resume and reuses its output downstream', async () => {
 		const target: ExecutionTarget = {
 			id: 'resume-test',

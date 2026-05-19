@@ -97,6 +97,8 @@ function validateStepConfig(type: StepType, value: unknown): StepConfig {
 		}
 		const args = validateToolArgs(value.args, "config.args")
 		if (args) config.args = args
+		const outputType = validateOutputType(value.outputType, "config.outputType")
+		if (outputType) config.outputType = outputType
 		return config
 	}
 	const config: StepConfig = {
@@ -104,6 +106,8 @@ function validateStepConfig(type: StepType, value: unknown): StepConfig {
 	}
 	const cwd = optionalString(value.cwd, "config.cwd")
 	if (cwd) config.cwd = cwd
+	const outputType = validateOutputType(value.outputType, "config.outputType")
+	if (outputType) config.outputType = outputType
 	return config
 }
 

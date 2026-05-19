@@ -51,6 +51,12 @@ function isStepError(event: ExecutionEvent): boolean {
 	return event.type === "node:error"
 }
 
+function normalizeOutputForStep(step: ExecutionStep, output: string): string {
+	return "outputType" in step.config && step.config.outputType === "json"
+		? normalizeJsonOutput(output)
+		: output
+}
+
 interface StepExecutionState {
 	outputs: Map<string, string>
 	itemStack: string[]
@@ -197,7 +203,7 @@ async function* executeSteps(
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				let output = r.value
 				if (!output.trim()) throw new Error("Step produced no output")
-				if (step.config.outputType === "json") output = normalizeJsonOutput(output)
+				output = normalizeOutputForStep(step, output)
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
@@ -242,10 +248,11 @@ async function* executeSteps(
 				yield scopeEvent({ type: "node:token", id: step.id, text: shellStartText(shellStep) }, loopPath)
 				stepLogFn("shell_command", undefined, shellCommandLog(shellStep))
 				const result = await stepControl.wait(runPreparedShellStep(shellStep))
-				const output = result.output
+				let output = result.output
 				yield scopeEvent({ type: "node:token", id: step.id, text: shellResultText(output) }, loopPath)
 				stepLogFn("shell_result", undefined, output)
 				assertShellStepSucceeded(result)
+				output = normalizeOutputForStep(step, output)
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
@@ -255,9 +262,10 @@ async function* executeSteps(
 				const toolStep = prepareToolStep(step, outputs, itemStack, workspace)
 				yield scopeEvent({ type: "node:token", id: step.id, text: toolStartText(toolStep) }, loopPath)
 				stepLogFn("tool_call", toolStep.toolName, JSON.stringify(toolStep.args, null, 2))
-				const output = await stepControl.wait(runPreparedToolStep(toolStep, mcpHandles, toolContext))
+				let output = await stepControl.wait(runPreparedToolStep(toolStep, mcpHandles, toolContext))
 				yield scopeEvent({ type: "node:token", id: step.id, text: toolResultText(toolStep, output) }, loopPath)
 				stepLogFn("tool_result", toolStep.toolName, output)
+				output = normalizeOutputForStep(step, output)
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
@@ -280,7 +288,7 @@ async function* executeSteps(
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				let output = r.value
 				if (!output.trim()) throw new Error("Step produced no output")
-				if (step.config.outputType === "json") output = normalizeJsonOutput(output)
+				output = normalizeOutputForStep(step, output)
 				outputs.set(step.id, output)
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
