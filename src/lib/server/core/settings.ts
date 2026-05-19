@@ -4,6 +4,7 @@ import { dirname } from "node:path"
 import { deepMerge } from "./overlay.ts"
 import { userDataDir, userSettingsPath } from "./users.ts"
 import { getAppHandle } from "./app-db/index.ts"
+import { defaultToolPermissions, normalizeToolPermissions } from "$lib/tool-permissions"
 import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 
 const DEVICE_SETTINGS_KEY = "device_settings"
@@ -18,6 +19,7 @@ function deviceDefaults(): DeviceSettings {
 		llmApiKey: process.env.LLM_API_KEY ?? "local",
 		defaultModel: "",
 		mcpServers: [],
+		toolPermissions: defaultToolPermissions(),
 		workingMemoryContext: DEFAULT_WORKING_MEMORY_CONTEXT,
 	}
 }
@@ -86,6 +88,7 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 		...(typeof raw.llmApiKey === "string" ? { llmApiKey: raw.llmApiKey } : {}),
 		...(typeof raw.defaultModel === "string" ? { defaultModel: raw.defaultModel } : {}),
 		...(Array.isArray(raw.mcpServers) ? { mcpServers: raw.mcpServers as MCPServerConfig[] } : {}),
+		...(raw.toolPermissions !== undefined ? { toolPermissions: normalizeToolPermissions(raw.toolPermissions) } : {}),
 		...(postRunHook ? { postRunHook } : {}),
 		...(workingMemoryContext ? { workingMemoryContext } : {}),
 		...(memoryStore ? { memoryStore } : {}),

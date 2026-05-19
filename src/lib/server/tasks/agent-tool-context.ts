@@ -4,6 +4,7 @@ import type { MCPClientHandle } from "../integrations/mcp"
 import { resolveAgent } from "../instructions/agents"
 import type { Skill } from "../instructions/skills"
 import { type AgentRunOpts, type ToolContext } from "../tools/registry"
+import type { ToolPermissionScope } from "../tools/permissions"
 import { streamWithTools } from "../llm/tool-loop"
 import { llmString } from "../llm/strings"
 
@@ -13,6 +14,7 @@ export interface AgentToolContextOptions {
 	mcpHandles: MCPClientHandle[]
 	workspace: string
 	runMode: RunMode
+	toolPermissionScope: ToolPermissionScope
 	skills?: Skill[]
 	signal: () => AbortSignal | undefined
 }
@@ -39,6 +41,7 @@ export function createAgentToolContext(options: AgentToolContextOptions): ToolCo
 			temperature,
 			signal: options.signal(),
 			toolCtx: context,
+			toolPermissionScope: options.toolPermissionScope,
 			workspace: options.workspace,
 			runMode: options.runMode,
 		})) {

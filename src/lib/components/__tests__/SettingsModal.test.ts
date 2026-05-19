@@ -68,6 +68,44 @@ describe('SettingsModal — postRunHook round-trip', () => {
 		expect(body.postRunHook).toBeUndefined();
 	});
 
+	it('saves tool permission profiles as device settings', async () => {
+		const initial: Settings = {
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			contextSize: 0,
+			workspace: '',
+			mcpServers: [],
+			toolPermissions: {
+				profiles: {
+					chat: { default: 'allow', tools: { run_shell: 'deny' } },
+					autonomy: { default: 'deny', tools: { avatar_set_expression: 'allow' } },
+				},
+			},
+		};
+
+		const onsave = vi.fn();
+		const { getByText } = render(SettingsModal, {
+			props: { open: true, models: [], settings: initial, onsave }
+		});
+
+		await fireEvent.click(getByText('Save'));
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const settingsCall = fetchMock.mock.calls.find(([url]) => url === '/api/settings/device');
+		expect(settingsCall, 'expected a fetch to /api/settings/device').toBeTruthy();
+		const body = JSON.parse(settingsCall![1].body as string);
+		expect(body.toolPermissions.profiles.chat).toMatchObject({
+			default: 'allow',
+			tools: { run_shell: 'deny' },
+		});
+		expect(body.toolPermissions.profiles.autonomy).toMatchObject({
+			default: 'deny',
+			tools: { avatar_set_expression: 'allow' },
+		});
+	});
+
 	it('saves memory context controls', async () => {
 		const initial: Settings = {
 			llmBaseUrl: '',

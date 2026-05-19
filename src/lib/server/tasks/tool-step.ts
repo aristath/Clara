@@ -2,6 +2,7 @@ import type { MCPClientHandle } from "../integrations/mcp"
 import { callMCPTool } from "../integrations/mcp"
 import { expandPaths } from "../core/workspace"
 import { callBuiltinTool, type ToolContext } from "../tools/registry"
+import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
 import { substitute } from "./substitute"
 import { HR } from "./execution-format"
 import type { ExecutionStep } from "./execution-types"
@@ -48,7 +49,9 @@ export async function runPreparedToolStep(
 	step: PreparedToolStep,
 	mcpHandles: MCPClientHandle[],
 	toolContext: ToolContext,
+	toolPermissionScope?: ToolPermissionScope,
 ): Promise<string> {
+	assertToolAllowed(toolPermissionScope, step.toolName)
 	const builtinResult = await callBuiltinTool(step.toolName, step.args, toolContext)
 	if (builtinResult !== null) return builtinResult
 

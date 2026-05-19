@@ -2,6 +2,7 @@ import type OpenAI from "openai"
 import type { RunMode } from "$lib/run-mode"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { ToolContext } from "../tools/registry"
+import type { ToolPermissionScope } from "../tools/permissions"
 import type { StepLogFn } from "../observability/run-logs"
 import { streamWithTools } from "../llm/tool-loop"
 import type { LoopProtectedChatOptions } from "../llm/loop-protected-chat"
@@ -16,6 +17,7 @@ export interface YieldTokensOptions {
 	temperature?: number
 	signal?: AbortSignal
 	toolCtx?: ToolContext
+	toolPermissionScope?: ToolPermissionScope
 	logFn?: StepLogFn
 	workspace?: string
 	runMode?: RunMode

@@ -9,6 +9,7 @@ import { substitute } from "./substitute"
 import { beginAgentWork, beginAgentWorkWhenIdle, isAgentBusy } from "../core/agent-busy"
 import type { RunMode } from "$lib/run-mode"
 import type { RunLogger, StepLogFn } from "../observability/run-logs"
+import type { ToolPermissionScope } from "../tools/permissions"
 import { createStepControl } from "./step-control"
 import { normalizeJsonOutput, parseYesNoAnswer } from "./step-output"
 import { yieldTokens } from "./llm-tokens"
@@ -99,6 +100,7 @@ interface ExecutionRuntime {
 	logger?: RunLogger
 	workspace: string
 	runMode: RunMode
+	toolPermissionScope: ToolPermissionScope
 	resume?: TaskExecutionResumeState
 	agentWorkOwned: boolean
 	ignoreAgentIdle: boolean
@@ -130,6 +132,7 @@ async function* executeSteps(
 		logger,
 		workspace,
 		runMode,
+		toolPermissionScope,
 		resume,
 		agentWorkOwned,
 		ignoreAgentIdle,
@@ -145,6 +148,7 @@ async function* executeSteps(
 		mcpHandles,
 		workspace,
 		runMode,
+		toolPermissionScope,
 		skills,
 		signal: () => activeSignal ?? signal,
 	})
@@ -227,7 +231,7 @@ async function* executeSteps(
 		try {
 			if (step.type === "prompt") {
 				const content = substitute(step.config.prompt, outputs, itemStack)
-				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx: toolContext, logFn: stepLogFn, workspace, runMode }))
+				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx: toolContext, toolPermissionScope, logFn: stepLogFn, workspace, runMode }))
 				let r = await stepControl.wait(gen.next())
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				let output = r.value
@@ -245,7 +249,7 @@ async function* executeSteps(
 					const prompt = lastOutput
 						? llmString("tasks.condition_prompt_with_context", { context: lastOutput, question: q })
 						: llmString("tasks.condition_prompt", { question: q })
-					const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, logFn: stepLogFn, workspace, runMode }))
+					const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, toolPermissionScope, logFn: stepLogFn, workspace, runMode }))
 					let r = await stepControl.wait(gen.next())
 					while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 					const branch = parseYesNoAnswer(r.value)
@@ -291,7 +295,7 @@ async function* executeSteps(
 				const toolStep = prepareToolStep(step, outputs, itemStack, workspace)
 				yield scopeEvent({ type: "node:token", id: step.id, text: toolStartText(toolStep) }, loopPath)
 				stepLogFn("tool_call", toolStep.toolName, JSON.stringify(toolStep.args, null, 2))
-				let output = await stepControl.wait(runPreparedToolStep(toolStep, mcpHandles, toolContext))
+				let output = await stepControl.wait(runPreparedToolStep(toolStep, mcpHandles, toolContext, toolPermissionScope))
 				yield scopeEvent({ type: "node:token", id: step.id, text: toolResultText(toolStep, output) }, loopPath)
 				stepLogFn("tool_result", toolStep.toolName, output)
 				output = normalizeOutputForStep(step, output)
@@ -309,6 +313,7 @@ async function* executeSteps(
 					temperature: agent.temperature,
 					signal: stepSignal,
 					toolCtx: toolContext,
+					toolPermissionScope,
 					logFn: stepLogFn,
 					workspace,
 					runMode,
@@ -362,7 +367,7 @@ async function* executeSteps(
 						const condPrompt = lastBodyOutput
 							? llmString("tasks.condition_prompt_with_context", { context: lastBodyOutput, question: condition })
 							: llmString("tasks.condition_prompt", { question: condition })
-						const condGen = consumeAgentTokens(() => yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, logFn: stepLogFn, workspace, runMode }))
+						const condGen = consumeAgentTokens(() => yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, toolPermissionScope, logFn: stepLogFn, workspace, runMode }))
 						let cr = await stepControl.wait(condGen.next())
 						while (!cr.done) { yield cr.value; cr = await stepControl.wait(condGen.next()) }
 						if (parseYesNoAnswer(cr.value) === "true") { approved = true; break }
@@ -468,6 +473,7 @@ export async function* executeExecutionTarget(
 	const mcpHandles = await getOrCreatePool(resolved.mcpServers ?? [])
 	const workspace = resolved.workspace || defaultWorkspace()
 	const skills = await listSkills()
+	const toolPermissionScope: ToolPermissionScope = { profile: "chat", settings: resolved }
 	const durableState = target.statePath
 		? await DurableRunState.open(expandPath(target.statePath, workspace))
 		: undefined
@@ -481,6 +487,7 @@ export async function* executeExecutionTarget(
 		logger,
 		workspace,
 		runMode,
+		toolPermissionScope,
 		resume,
 		agentWorkOwned: options.agentWorkOwned === true,
 		ignoreAgentIdle: options.ignoreAgentIdle === true,

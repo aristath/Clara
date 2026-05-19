@@ -50,6 +50,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			client,
 			mcpHandles,
 			toolContext,
+			toolPermissionScope,
 			tools,
 			workspace,
 			systemMessages,
@@ -127,6 +128,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				toolCalls: turn.toolCalls,
 				workspace,
 				toolContext,
+				toolPermissionScope,
 				mcpHandles,
 				onTrace: (chunk) => {
 					emitRun(run, chunk)

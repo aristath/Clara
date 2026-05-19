@@ -39,6 +39,7 @@ describe("executeToolCalls", () => {
 			toolCalls: [toolCall("avatar_list_expressions")],
 			workspace: "/tmp",
 			toolContext: {},
+			toolPermissionScope: { profile: "chat", settings: {} },
 			mcpHandles: [],
 			onTrace,
 		})
@@ -64,6 +65,7 @@ describe("executeToolCalls", () => {
 			toolCalls: [toolCall("avatar_set_expression")],
 			workspace: "/tmp",
 			toolContext: {},
+			toolPermissionScope: { profile: "chat", settings: {} },
 			mcpHandles: [],
 			onTrace,
 		})
@@ -71,5 +73,26 @@ describe("executeToolCalls", () => {
 		const trace = onTrace.mock.calls.map(([chunk]) => chunk).join("")
 		expect(trace).toContain("Tool call: `avatar_set_expression`")
 		expect(trace).toContain("Tool result: `avatar_set_expression`")
+	})
+
+	it("refuses tools denied by the active permission profile", async () => {
+		const onTrace = vi.fn()
+
+		const messages = await executeToolCalls({
+			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [toolCall("run_shell")],
+			workspace: "/tmp",
+			toolContext: {},
+			toolPermissionScope: {
+				profile: "autonomy",
+				settings: {},
+			},
+			mcpHandles: [],
+			onTrace,
+		})
+
+		expect(mocks.callBuiltinTool).not.toHaveBeenCalledWith("run_shell", expect.anything(), expect.anything())
+		expect(messages[0].content).toContain('Tool "run_shell" is denied for Autonomy')
 	})
 })

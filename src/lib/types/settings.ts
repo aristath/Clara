@@ -5,11 +5,24 @@ export interface MCPServerConfig {
 	env?: Record<string, string>
 }
 
+export type ToolPermissionProfileId = "chat" | "autonomy"
+export type ToolPermissionValue = "allow" | "deny"
+
+export interface ToolPermissionProfileSettings {
+	default: ToolPermissionValue
+	tools: Record<string, ToolPermissionValue>
+}
+
+export interface ToolPermissionsSettings {
+	profiles: Partial<Record<ToolPermissionProfileId, ToolPermissionProfileSettings>>
+}
+
 export interface DeviceSettings {
 	llmBaseUrl: string
 	llmApiKey: string
 	defaultModel: string
 	mcpServers: MCPServerConfig[]
+	toolPermissions?: ToolPermissionsSettings
 	postRunHook?: { taskId: string }
 	workingMemoryContext?: {
 		pastDays?: number
