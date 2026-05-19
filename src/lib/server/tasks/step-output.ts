@@ -1,3 +1,5 @@
+import { jsonrepair } from "jsonrepair"
+
 const MAX_LOOP_SUMMARY_ITEMS = 20
 const MAX_LOOP_SUMMARY_CHARS = 240
 
@@ -55,8 +57,14 @@ function parseJsonOutput(raw: string): unknown {
 		return JSON.parse(raw)
 	} catch (originalError) {
 		const embedded = embeddedJson(raw)
-		if (!embedded || embedded === raw) throw originalError
-		return JSON.parse(embedded)
+		const candidate = embedded ?? raw
+		const candidateStart = candidate.trimStart()[0]
+		if (!embedded && candidateStart !== "{" && candidateStart !== "[") throw originalError
+		try {
+			return JSON.parse(jsonrepair(candidate))
+		} catch {
+			throw originalError
+		}
 	}
 }
 
