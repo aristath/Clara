@@ -4,9 +4,10 @@ import { appRoot } from "../core/app-root"
 import {
 	deleteTaskMarkdownFile,
 	taskMarkdownPath,
+	taskMarkdownFileExists,
 	taskMarkdownToDefinition,
 	taskToMarkdown,
-	readTaskMarkdownDir,
+	readTaskMarkdownDirSafe,
 	readTaskMarkdownSource,
 	writeTaskMarkdownFile,
 	writeTaskMarkdownSource,
@@ -18,6 +19,7 @@ import {
 import type {
 	DefinitionLintResult,
 	TaskDefinition,
+	TaskDefinitionEntry,
 } from "$lib/types/task"
 
 const CORE_TASK_DIR = join(appRoot(), "data", "tasks")
@@ -70,12 +72,54 @@ function userTaskDir(options: DefinitionStoreOptions): string {
 	return options.userTaskDir ?? USER_TASK_DIR
 }
 
+function parseErrorMessage(err: unknown): string {
+	return err instanceof Error ? err.message : String(err)
+}
+
+function invalidTaskEntry(
+	id: string,
+	error: string,
+	source: "core" | "user",
+): TaskDefinitionEntry {
+	return {
+		id,
+		name: id,
+		enabled: false,
+		schedule: null,
+		steps: [],
+		invalid: true,
+		error,
+		source,
+	}
+}
+
+function isValidTaskEntry(task: TaskDefinitionEntry): task is TaskDefinition {
+	return !("invalid" in task && task.invalid)
+}
+
+function listTaskEntriesFromDir(
+	dir: string,
+	source: "core" | "user",
+): TaskDefinitionEntry[] {
+	return readTaskMarkdownDirSafe(dir).map((result) => (
+		result.task ?? invalidTaskEntry(result.id, result.error ?? "Invalid task definition", source)
+	))
+}
+
 function listCoreTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
-	return readTaskMarkdownDir(coreTaskDir(options))
+	return listCoreTaskEntries(options).filter(isValidTaskEntry)
 }
 
 function listUserTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
-	return readTaskMarkdownDir(userTaskDir(options))
+	return listUserTaskEntries(options).filter(isValidTaskEntry)
+}
+
+function listCoreTaskEntries(options: DefinitionStoreOptions = {}): TaskDefinitionEntry[] {
+	return listTaskEntriesFromDir(coreTaskDir(options), "core")
+}
+
+function listUserTaskEntries(options: DefinitionStoreOptions = {}): TaskDefinitionEntry[] {
+	return listTaskEntriesFromDir(userTaskDir(options), "user")
 }
 
 function sortDefinitions<T extends NamedDefinition>(items: T[]): T[] {
@@ -90,12 +134,20 @@ function mergeDefinitions<T extends NamedDefinition>(core: T[], user: T[]): T[] 
 }
 
 export function isCoreTask(id: string, options: DefinitionStoreOptions = {}): boolean {
-	return listCoreTasks(options).some((task) => task.id === id)
+	try {
+		return taskMarkdownFileExists(coreTaskDir(options), id)
+	} catch {
+		return false
+	}
 }
 
 export function listTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
-	const core = listCoreTasks(options)
-	const user = listUserTasks(options)
+	return listTaskEntries(options).filter(isValidTaskEntry)
+}
+
+export function listTaskEntries(options: DefinitionStoreOptions = {}): TaskDefinitionEntry[] {
+	const core = listCoreTaskEntries(options)
+	const user = listUserTaskEntries(options)
 	return mergeDefinitions(core, user)
 }
 
@@ -103,9 +155,15 @@ export function getTask(
 	id: string,
 	options: DefinitionStoreOptions = {},
 ): TaskDefinition | null {
-	const core = listCoreTasks(options).find((task) => task.id === id)
-	if (core) return core
-	return listUserTasks(options).find((task) => task.id === id) ?? null
+	const task = getTaskEntry(id, options)
+	return task && isValidTaskEntry(task) ? task : null
+}
+
+export function getTaskEntry(
+	id: string,
+	options: DefinitionStoreOptions = {},
+): TaskDefinitionEntry | null {
+	return listTaskEntries(options).find((task) => task.id === id) ?? null
 }
 
 export function getTaskByName(
@@ -174,7 +232,21 @@ export function lintTask(
 	id: string,
 	options: DefinitionStoreOptions = {},
 ): DefinitionLintResult | null {
-	const task = getTask(id, options)
+	const task = getTaskEntry(id, options)
 	if (!task) return null
+	if (!isValidTaskEntry(task)) return { ok: false, errors: [task.error], warnings: [] }
 	return lintTaskDefinition(task)
+}
+
+export function taskDefinitionExists(
+	id: string,
+	options: DefinitionStoreOptions = {},
+): boolean {
+	if (getTaskEntry(id, options)) return true
+	try {
+		return taskMarkdownFileExists(userTaskDir(options), id) || taskMarkdownFileExists(coreTaskDir(options), id)
+	} catch (err: unknown) {
+		console.warn(`Could not check task definition "${id}":`, parseErrorMessage(err))
+		return false
+	}
 }

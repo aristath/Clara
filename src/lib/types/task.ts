@@ -65,7 +65,16 @@ export interface TaskDefinition {
 	statePath?: string
 	schedulePolicy?: TaskSchedulePolicy
 	steps: TaskStep[]
+	invalid?: false
 }
+
+export type InvalidTaskDefinition = Omit<TaskDefinition, "invalid"> & {
+	invalid: true
+	error: string
+	source: "core" | "user"
+}
+
+export type TaskDefinitionEntry = TaskDefinition | InvalidTaskDefinition
 
 export interface DefinitionLintResult {
 	ok: boolean

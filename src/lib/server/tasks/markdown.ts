@@ -2,8 +2,10 @@ export { taskToMarkdown } from "./markdown/format"
 export {
 	deleteTaskMarkdownFile,
 	readTaskMarkdownDir,
+	readTaskMarkdownDirSafe,
 	readTaskMarkdownFile,
 	readTaskMarkdownSource,
+	taskMarkdownFileExists,
 	taskMarkdownPath,
 	writeTaskMarkdownFile,
 	writeTaskMarkdownSource,

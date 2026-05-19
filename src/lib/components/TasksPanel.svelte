@@ -2,7 +2,6 @@
 	import { onMount, tick } from "svelte"
 	import { errorMessage, isAbortError } from "$lib/errors"
 	import MarkdownCodeEditor from "$lib/components/MarkdownCodeEditor.svelte"
-	import type { TaskDefinition } from "$lib/types/task"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import { magiStore } from "$lib/store/magi"
 	import {
@@ -17,6 +16,7 @@
 		stopTaskRun,
 		validateTask as validateTaskDefinition,
 		type TaskPayload,
+		type TaskListItem,
 	} from "$lib/task-client"
 	import {
 		applyTaskRunEvent,
@@ -24,7 +24,7 @@
 		type TaskRunStatus,
 	} from "$lib/task-run-view"
 
-	let tasks = $state<TaskDefinition[]>([])
+	let tasks = $state<TaskListItem[]>([])
 	let selectedId = $state<string | null>(null)
 	let loadedTask = $state<TaskPayload | null>(null)
 	let draftMarkdown = $state("")
@@ -51,6 +51,7 @@
 	)
 
 	const dirty = $derived(Boolean(loadedTask && draftMarkdown !== loadedTask.markdown))
+	const loadedTaskInvalid = $derived(Boolean(loadedTask && "invalid" in loadedTask && loadedTask.invalid))
 
 	onMount(() => {
 		void loadAll()
@@ -218,6 +219,10 @@
 
 	async function runTask() {
 		if (!loadedTask) return
+		if (loadedTaskInvalid) {
+			errorText = "Fix the task Markdown before running."
+			return
+		}
 		if (dirty) {
 			errorText = "Save before running."
 			return
@@ -324,9 +329,13 @@
 	<div class="definitions-grid">
 		<aside class="definition-list" aria-label="Tasks">
 			{#each tasks as task (task.id)}
-				<button class:selected={task.id === selectedId} onclick={() => void selectTask(task.id)}>
+				<button
+					class:selected={task.id === selectedId}
+					class:invalid={"invalid" in task && task.invalid}
+					onclick={() => void selectTask(task.id)}
+				>
 					<span>{task.name}</span>
-					<small>{task.id} · {task.enabled ? "enabled" : "disabled"}</small>
+					<small>{task.id} · {"invalid" in task && task.invalid ? "invalid" : task.enabled ? "enabled" : "disabled"}</small>
 				</button>
 			{/each}
 			{#if !loading && tasks.length === 0}
@@ -351,7 +360,7 @@
 								</select>
 							</label>
 							<button onclick={validateTask} disabled={saving || loadingTask}>check</button>
-							<button onclick={runTask} disabled={saving || loadingTask}>run</button>
+							<button onclick={runTask} disabled={saving || loadingTask || loadedTaskInvalid}>run</button>
 						{/if}
 						<button onclick={resetDraft} disabled={!dirty || saving}>reset</button>
 						<button class="danger" onclick={deleteTask} disabled={saving || loadingTask}>delete</button>
@@ -366,6 +375,9 @@
 				{/if}
 				{#if loadingTask}
 					<div class="lint-banner">loading task source</div>
+				{/if}
+				{#if loadedTaskInvalid && "error" in loadedTask}
+					<div class="error-banner">parse error: {loadedTask.error}</div>
 				{/if}
 
 				<label class="textarea-label">
@@ -521,6 +533,11 @@
 	.definition-list button.selected {
 		border-color: #78d381;
 		background: #17251b;
+	}
+
+	.definition-list button.invalid {
+		border-color: #5a2525;
+		color: #ffb0b0;
 	}
 
 	.definition-list span {

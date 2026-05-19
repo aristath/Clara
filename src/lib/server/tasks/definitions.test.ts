@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { chdir, cwd } from 'node:process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
 	deleteTask,
 	getTask,
+	getTaskEntry,
 	lintTask,
+	listTaskEntries,
 	listTasks,
 	saveTask,
 } from './definitions'
@@ -84,6 +86,31 @@ describe('task definition storage guards', () => {
 
 		expect(listTasks(options).map((item) => item.id)).toEqual(['core-task', 'securities-research'])
 		expect(lintTask('core-task', options)).toMatchObject({ ok: true })
+	})
+
+	it('isolates malformed task files from valid task loading', () => {
+		const options = coreFixture()
+		writeTaskMarkdownFile(options.coreTaskDir, {
+			id: 'core-task',
+			name: 'Core task',
+			enabled: true,
+			schedule: null,
+			steps: [{ id: 'run', type: 'prompt', config: { prompt: 'Run core behavior.' } }],
+		})
+		saveTask(task(), options)
+		writeFileSync(join(options.userTaskDir, 'broken.md'), 'not frontmatter\n', 'utf8')
+
+		expect(listTasks(options).map((item) => item.id)).toEqual(['core-task', 'securities-research'])
+		expect(getTask('broken', options)).toBeNull()
+		expect(getTaskEntry('broken', options)).toMatchObject({
+			id: 'broken',
+			name: 'broken',
+			invalid: true,
+			source: 'user',
+		})
+		const lint = lintTask('broken', options)
+		expect(lint?.ok).toBe(false)
+		expect(lint?.errors[0]).toMatch(/must start with frontmatter/)
 	})
 
 	it('keeps checked-in core task Markdown lint-clean', () => {
