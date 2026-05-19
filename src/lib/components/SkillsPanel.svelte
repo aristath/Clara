@@ -210,12 +210,14 @@
 				</label>
 				<label class="content-field">
 					<span>Instructions</span>
-					<MarkdownCodeEditor
-						bind:value={draftContent}
-						documentId={selected.id}
-						ariaLabel="Skill Instructions"
-						minHeight="260px"
-					/>
+					{#key selected.id}
+						<MarkdownCodeEditor
+							bind:value={draftContent}
+							documentId={selected.id}
+							ariaLabel="Skill Instructions"
+							minHeight="260px"
+						/>
+					{/key}
 				</label>
 				{#if message}
 					<div class="message">{message}</div>
