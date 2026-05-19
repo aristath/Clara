@@ -202,6 +202,7 @@ async function runModelAutonomyTurn(input: AutonomyTurnInput, settings: Settings
 	for await (const chunk of streamWithTools(client, settings.defaultModel, input.prompt, mcpHandles, {
 		workspace: settings.workspace,
 		toolCtx: { skills: skills.length > 0 ? skills : undefined },
+		toolPermissionScope: { profile: "autonomy", settings },
 		runMode: "fast",
 		maxToolRounds: AUTONOMY_MAX_TOOL_ROUNDS,
 		logFn: input.logFn,

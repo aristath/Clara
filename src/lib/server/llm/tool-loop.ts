@@ -8,6 +8,7 @@ import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
 import { runModeInstruction } from "./run-mode"
 import { llmString } from "./strings"
 import { callBuiltinTool, getBuiltinToolDefinitions, type ToolContext } from "../tools/registry"
+import { assertToolAllowed, filterToolsForProfile, type ToolPermissionScope } from "../tools/permissions"
 import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from "./loop-protected-chat"
 import { shouldShowToolStreamTrace } from "$lib/tool-trace"
 
@@ -28,6 +29,7 @@ export interface StreamWithToolsOptions {
 	workspace?: string
 	runMode?: RunMode
 	maxToolRounds?: number
+	toolPermissionScope?: ToolPermissionScope
 	loopGuard?: LoopProtectedChatOptions["loopGuard"]
 	loopProtection?: Omit<LoopProtectedChatOptions, "signal" | "loopGuard">
 }
@@ -41,7 +43,10 @@ export async function* streamWithTools(
 	mcpHandles: MCPClientHandle[],
 	opts?: StreamWithToolsOptions,
 ): AsyncGenerator<ToolLoopChunk> {
-	const allTools = [...getBuiltinToolDefinitions(opts?.toolCtx), ...toOpenAITools(mcpHandles)]
+	const allTools = filterToolsForProfile(
+		[...getBuiltinToolDefinitions(opts?.toolCtx), ...toOpenAITools(mcpHandles)],
+		opts?.toolPermissionScope,
+	)
 	const workspace = opts?.workspace ?? defaultWorkspace()
 	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTime() })
 	const workspaceNote = llmString("system.workspace_note", { workspace })
@@ -134,6 +139,7 @@ export async function* streamWithTools(
 
 			let toolResult: string
 			try {
+				assertToolAllowed(opts?.toolPermissionScope, tc.name)
 				toolResult = (await callBuiltinTool(tc.name, resolvedArgs, opts?.toolCtx)) ?? (await callMCPTool(mcpHandles, tc.name, resolvedArgs))
 			} catch (err: unknown) {
 					toolResult = llmString("tool_results.execution_error", { tool_name: tc.name, error: errorMessage(err) })

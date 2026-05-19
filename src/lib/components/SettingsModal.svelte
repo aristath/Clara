@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import McpServersSection from "$lib/components/settings/McpServersSection.svelte"
+	import ToolPermissionsSection from "$lib/components/settings/ToolPermissionsSection.svelte"
 	import { errorMessage } from "$lib/errors"
 	import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
+	import type { ToolCatalogItem } from "$lib/types/tools"
 	import {
 		memoryContextFromForm,
 		memoryContextFromSettings,
@@ -13,6 +15,7 @@
 		workingMemoryContextFromSettings,
 		type MemoryStoreForm,
 	} from "$lib/settings-form"
+	import { normalizeToolPermissions } from "$lib/tool-permissions"
 
 	let {
 		open = $bindable(false),
@@ -32,6 +35,9 @@
 	let contextSize = $state(0)
 	let workspace = $state("")
 	let mcpServers = $state<MCPServerConfig[]>([])
+	let toolPermissions = $state(normalizeToolPermissions(undefined))
+	let toolOptions = $state<ToolCatalogItem[]>([])
+	let toolOptionsError = $state("")
 	let postRunHook = $state<{ taskId: string } | undefined>(undefined)
 	let memoryContextEnabled = $state(true)
 	let memoryContextLimit = $state(5)
@@ -62,6 +68,7 @@
 		let cancelled = false
 		const source = initial
 		const initialServers = source.mcpServers ? [...source.mcpServers.map((s) => ({ ...s }))] : []
+		const initialToolPermissions = normalizeToolPermissions(source.toolPermissions)
 		const initialPostRunHook = source.postRunHook ? { ...source.postRunHook } : undefined
 		const initialMemoryContext = memoryContextFromSettings(source)
 		const initialWorkingMemoryContext = workingMemoryContextFromSettings(source)
@@ -72,6 +79,7 @@
 		contextSize = source.contextSize ?? 0
 		workspace = source.workspace ?? ""
 		mcpServers = initialServers
+		toolPermissions = initialToolPermissions
 		postRunHook = initialPostRunHook
 		memoryContextEnabled = initialMemoryContext.enabled
 		memoryContextLimit = initialMemoryContext.limit
@@ -88,6 +96,7 @@
 			contextSize: source.contextSize ?? 0,
 			workspace: source.workspace ?? "",
 			mcpServers: initialServers,
+			toolPermissions: initialToolPermissions,
 			postRunHook: initialPostRunHook,
 			workingMemoryContext: initialWorkingMemoryContext,
 			memoryContext: initialMemoryContext,
@@ -107,6 +116,7 @@
 				contextSize: source.contextSize ?? 0,
 				workspace: source.workspace ?? "",
 				mcpServers: initialServers,
+				toolPermissions: initialToolPermissions,
 				postRunHook: initialPostRunHook,
 				workingMemoryContext: initialWorkingMemoryContext,
 				memoryContext: initialMemoryContext,
@@ -119,6 +129,11 @@
 			if (cancelled) return
 			taskOptions = tasks
 		})
+		void fetchToolOptions().then((result) => {
+			if (cancelled) return
+			toolOptions = result.tools
+			toolOptionsError = result.error
+		})
 		return () => { cancelled = true }
 	})
 
@@ -130,6 +145,7 @@
 			contextSize,
 			workspace,
 			mcpServers,
+			toolPermissions,
 			postRunHook,
 			workingMemoryContext: currentWorkingMemoryContext(),
 			memoryContext: currentMemoryContext(),
@@ -146,6 +162,7 @@
 		contextSize: number
 		workspace: string
 		mcpServers: MCPServerConfig[]
+		toolPermissions: Settings["toolPermissions"]
 		postRunHook: { taskId: string } | undefined
 		workingMemoryContext: Required<NonNullable<Settings["workingMemoryContext"]>>
 		memoryContext: Required<NonNullable<Settings["memoryContext"]>>
@@ -208,6 +225,7 @@
 			llmApiKey,
 			defaultModel,
 			mcpServers,
+			toolPermissions,
 			workingMemoryContext: currentWorkingMemoryContext(),
 			memoryStore: currentMemoryStore(true),
 		}
@@ -251,6 +269,30 @@
 		} catch {
 			return []
 		}
+	}
+
+	async function fetchToolOptions(): Promise<{ tools: ToolCatalogItem[]; error: string }> {
+		try {
+			const res = await fetch("/api/tools")
+			if (!res.ok) return { tools: [], error: "Could not load tool permissions." }
+			const data = await res.json()
+			return {
+				tools: Array.isArray(data.tools) ? data.tools.filter(isToolCatalogItem) : [],
+				error: data.mcp?.ok === false && typeof data.mcp.error === "string"
+					? `MCP tools unavailable: ${data.mcp.error}`
+					: "",
+			}
+		} catch (err: unknown) {
+			return { tools: [], error: errorMessage(err) }
+		}
+	}
+
+	function isToolCatalogItem(value: unknown): value is ToolCatalogItem {
+		return typeof value === "object"
+			&& value !== null
+			&& typeof (value as ToolCatalogItem).name === "string"
+			&& typeof (value as ToolCatalogItem).category === "string"
+			&& ((value as ToolCatalogItem).source === "builtin" || (value as ToolCatalogItem).source === "mcp")
 	}
 
 	async function save() {
@@ -371,6 +413,12 @@
 					</select>
 				</label>
 			</section>
+
+			<ToolPermissionsSection
+				bind:permissions={toolPermissions}
+				tools={toolOptions}
+				error={toolOptionsError}
+			/>
 
 			<section>
 				<h3>Memory</h3>

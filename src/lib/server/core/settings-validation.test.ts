@@ -49,6 +49,32 @@ describe('validateDeviceSettings — required fields', () => {
 	});
 });
 
+describe('validateDeviceSettings — toolPermissions', () => {
+	it('preserves Chat and Autonomy tool permission settings', () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			mcpServers: [],
+			toolPermissions: {
+				profiles: {
+					chat: { default: 'allow', tools: { run_shell: 'deny' } },
+					autonomy: { default: 'deny', tools: { avatar_set_expression: 'allow' } },
+				},
+			},
+		});
+
+		expect(result.toolPermissions?.profiles.chat).toMatchObject({
+			default: 'allow',
+			tools: { run_shell: 'deny' },
+		});
+		expect(result.toolPermissions?.profiles.autonomy).toMatchObject({
+			default: 'deny',
+			tools: { avatar_set_expression: 'allow' },
+		});
+	});
+});
+
 describe('validateDeviceSettings — workingMemoryContext', () => {
 	it('preserves device-level working-memory context settings', () => {
 		const result = validateDeviceSettings({

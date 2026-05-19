@@ -1,4 +1,5 @@
 import type { DeviceSettings, MCPServerConfig, UserPreferences } from "$lib/types/settings"
+import { normalizeToolPermissions } from "$lib/tool-permissions"
 import { defaultWorkspace } from "./workspace"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -44,6 +45,9 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		llmApiKey: asString(input.llmApiKey, "llmApiKey"),
 		defaultModel: asString(input.defaultModel, "defaultModel"),
 		mcpServers: input.mcpServers.map(validateMCPServerConfig),
+	}
+	if (input.toolPermissions !== undefined) {
+		result.toolPermissions = normalizeToolPermissions(input.toolPermissions)
 	}
 	if (isRecord(input.postRunHook)) {
 		result.postRunHook = { taskId: asString(input.postRunHook.taskId, "postRunHook.taskId") }

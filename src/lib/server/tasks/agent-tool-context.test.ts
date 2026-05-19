@@ -11,6 +11,7 @@ describe("createAgentToolContext", () => {
 			mcpHandles: [],
 			workspace: "/tmp",
 			runMode: "balanced",
+			toolPermissionScope: { profile: "chat", settings: {} },
 			signal: () => undefined,
 			skills: [{
 				id: "create-skill",

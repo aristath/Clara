@@ -3,6 +3,7 @@ import { errorMessage } from "$lib/errors"
 import { callMCPTool, type MCPClientHandle } from "../integrations/mcp"
 import { expandPaths } from "../core/workspace"
 import { callBuiltinTool, type ToolContext } from "../tools/registry"
+import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
 import { emitChatActivity, type ChatRun } from "./run-state"
 import { formatToolCallTrace, formatToolResultTrace, shouldShowToolStreamTrace } from "$lib/tool-trace"
 
@@ -12,6 +13,7 @@ export interface ExecuteToolCallsInput {
 	toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[]
 	workspace: string
 	toolContext: ToolContext
+	toolPermissionScope: ToolPermissionScope
 	mcpHandles: MCPClientHandle[]
 	onTrace?: (chunk: string) => void
 }
@@ -29,6 +31,7 @@ export async function executeToolCalls(
 		let startedEmitted = false
 		try {
 			expandedArgs = expandPaths(JSON.parse(rawArguments), input.workspace) as Record<string, unknown>
+			assertToolAllowed(input.toolPermissionScope, name)
 			emitChatActivity(input.run, "tool.call.started", {
 				requestIndex: input.requestIndex,
 				toolCallId: toolCall.id,

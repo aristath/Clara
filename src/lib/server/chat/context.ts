@@ -10,6 +10,7 @@ import { createLLMClient } from "../integrations/llm"
 import { getOrCreatePool } from "../integrations/mcp-pool"
 import { toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
 import { getBuiltinToolDefinitions, type AgentRunOpts, type ToolContext } from "../tools/registry"
+import { filterToolsForProfile, type ToolPermissionScope } from "../tools/permissions"
 import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
 import { formatLocalDateTime } from "$lib/local-datetime"
@@ -35,6 +36,7 @@ export interface ChatExecutionContext {
 	client: OpenAI
 	mcpHandles: MCPClientHandle[]
 	toolContext: ToolContext
+	toolPermissionScope: ToolPermissionScope
 	tools: OpenAI.Chat.ChatCompletionTool[]
 	workspace: string
 	systemMessages: OpenAI.Chat.ChatCompletionMessageParam[]
@@ -56,7 +58,11 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		skills: skills.length > 0 ? skills : undefined,
 		agentRunner: async (prompt, opts) => runSubAgent({ client, model: settings.defaultModel, prompt, opts, signal: input.signal }),
 	}
-	const tools = [...getBuiltinToolDefinitions(toolContext), ...toOpenAITools(mcpHandles)]
+	const toolPermissionScope: ToolPermissionScope = { profile: "chat", settings }
+	const tools = filterToolsForProfile(
+		[...getBuiltinToolDefinitions(toolContext), ...toOpenAITools(mcpHandles)],
+		toolPermissionScope,
+	)
 	const workspace = settings.workspace || defaultWorkspace()
 	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [{
 		role: "system",
@@ -76,6 +82,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		client,
 		mcpHandles,
 		toolContext,
+		toolPermissionScope,
 		tools,
 		workspace,
 		systemMessages,
