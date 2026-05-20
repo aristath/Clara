@@ -15,6 +15,7 @@ export async function load(event?: { locals?: { userId?: string } }) {
 	return {
 		settings,
 		models: health.models ?? [],
+		modelContexts: health.modelContexts ?? {},
 		agents,
 		users,
 		activeUserId: event?.locals?.userId ?? "ari",

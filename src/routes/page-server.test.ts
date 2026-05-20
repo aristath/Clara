@@ -24,7 +24,7 @@ vi.mock('$lib/server/core/settings', () => ({
 
 beforeEach(() => {
 	checkLLMHealthMock.mockReset();
-	checkLLMHealthMock.mockResolvedValue({ ok: true, models: ['qwen'] });
+	checkLLMHealthMock.mockResolvedValue({ ok: true, models: ['qwen'], modelContexts: { qwen: 262144 } });
 });
 
 describe('+page.server.ts load()', () => {
@@ -35,5 +35,12 @@ describe('+page.server.ts load()', () => {
 			'http://192.168.1.11:8080/v1',
 			'topsecret',
 		);
+	});
+
+	it('returns model context windows from the configured endpoint', async () => {
+		const { load } = await import('./+page.server');
+		await expect(load()).resolves.toMatchObject({
+			modelContexts: { qwen: 262144 },
+		});
 	});
 });

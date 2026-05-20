@@ -45,6 +45,7 @@
 		},
 	})
 	let models = $state<string[]>([])
+	let modelContexts = $state<Record<string, number>>({})
 	let agents = $state<AgentConfig[]>([])
 	let users = $state<UserProfile[]>([])
 	let activeUserId = $state("")
@@ -57,26 +58,33 @@
 	let lastSeen: {
 		settings: typeof data.settings | null
 		models: typeof data.models | null
+		modelContexts: typeof data.modelContexts | null
 		agents: typeof data.agents | null
 		users: typeof data.users | null
 		activeUserId: string | null
-	} = { settings: null, models: null, agents: null, users: null, activeUserId: null }
+	} = { settings: null, models: null, modelContexts: null, agents: null, users: null, activeUserId: null }
 
 	$effect(() => {
 		if (
 			data.settings === lastSeen.settings &&
 			data.models === lastSeen.models &&
+			data.modelContexts === lastSeen.modelContexts &&
 			data.agents === lastSeen.agents &&
 			data.users === lastSeen.users &&
 			data.activeUserId === lastSeen.activeUserId
 		) return
-		lastSeen = { settings: data.settings, models: data.models, agents: data.agents, users: data.users, activeUserId: data.activeUserId }
+		lastSeen = { settings: data.settings, models: data.models, modelContexts: data.modelContexts, agents: data.agents, users: data.users, activeUserId: data.activeUserId }
 		settings = { ...data.settings }
 		models = [...data.models]
+		modelContexts = { ...data.modelContexts }
 		agents = [...data.agents]
 		users = [...data.users]
 		activeUserId = data.activeUserId
 	})
+
+	const activeContextWindow = $derived(
+		modelContexts[settings.defaultModel] ?? (settings.contextSize > 0 ? settings.contextSize : null),
+	)
 
 	// Load sessions from DB on mount
 	$effect(() => {
@@ -211,7 +219,7 @@
 
 	<main>
 		<section class="view chat-view" class:active={activeView === 'chat'}>
-			<Chat active={activeView === 'chat'} />
+			<Chat active={activeView === 'chat'} contextWindow={activeContextWindow} />
 		</section>
 
 		{#if activeView === 'runs'}
