@@ -7,6 +7,7 @@ const TASK_KEYS = new Set([
 	"id",
 	"name",
 	"description",
+	"tags",
 	"enabled",
 	"schedule",
 	"statePath",

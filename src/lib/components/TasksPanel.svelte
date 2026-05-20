@@ -349,6 +349,13 @@
 				>
 					<span>{task.name}</span>
 					<small>{task.id} · {"invalid" in task && task.invalid ? "invalid" : task.enabled ? "enabled" : "disabled"}</small>
+					{#if task.tags?.length}
+						<div class="task-tags" aria-label="Task tags">
+							{#each task.tags as tag}
+								<span>{tag}</span>
+							{/each}
+						</div>
+					{/if}
 				</button>
 			{/each}
 			{#if !loading && tasks.length === 0}
@@ -569,8 +576,30 @@
 		color: #ffb0b0;
 	}
 
-	.definition-list span {
+	.definition-list button > span,
+	.definition-list small {
 		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.task-tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		min-width: 0;
+	}
+
+	.task-tags span {
+		max-width: 100%;
+		overflow: hidden;
+		padding: 0.08rem 0.28rem;
+		border: 1px solid #244b2a;
+		border-radius: 4px;
+		background: #0e1a10;
+		color: #b6f5b6;
+		font-size: 0.68rem;
+		line-height: 1.2;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}

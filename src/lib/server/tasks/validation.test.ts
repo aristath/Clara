@@ -9,6 +9,7 @@ describe('validateTaskDefinition', () => {
 		const task = validateTaskDefinition({
 			id: 'inline',
 			name: 'Inline',
+			tags: ['research', 'scheduled', '  '],
 			enabled: false,
 			schedule: null,
 			statePath: '@/scratchpad/tasks/inline/state.json',
@@ -20,6 +21,7 @@ describe('validateTaskDefinition', () => {
 			],
 		})
 
+		expect(task.tags).toEqual(['research', 'scheduled'])
 		expect(task.statePath).toBe('@/scratchpad/tasks/inline/state.json')
 		expect(task.steps).toMatchObject([
 			{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
