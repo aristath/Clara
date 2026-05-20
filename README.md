@@ -2,7 +2,7 @@
 
 A local-first SvelteKit runtime for Clara: chat, tool use, scheduled tasks, and profile-local memory. It is designed for a single device running a shared local LLM/GPU runtime, with per-user chat data and device-wide scheduling state.
 
-Clara also owns the avatar kiosk app under `apps/avatar-kiosk`. It remains a separate runtime service and display peripheral, but is versioned, validated, and deployed from this repo.
+Clara also owns local microservices under `apps/`, such as the avatar kiosk and e-paper adapters. They remain separate runtime services and display peripherals, but are versioned, validated, and deployed from this repo.
 
 ## Development
 
@@ -21,7 +21,9 @@ npm run avatar:check
 npm run check:strict
 npm test
 npm run build
-python3 -m unittest hardware/unicorn_status_daemon_test.py
+npm run epaper:renderer:check
+python3 apps/unicorn-status/server_test.py
+python3 apps/epaper-framebuffer/server_test.py
 ```
 
 `check:strict` runs TypeScript with unused local and unused parameter checks before `svelte-check`.

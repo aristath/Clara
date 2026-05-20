@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/home/aristath/clara/hardware/vnc_desktop.sh
+ExecStart=/home/aristath/clara/apps/vnc/desktop.sh
 Restart=on-failure
 RestartSec=2
 

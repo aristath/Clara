@@ -4,7 +4,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from unicorn_status_daemon import (
+from server import (
     COLORS,
     attached_hat_product,
     center_pixels,
@@ -136,13 +136,13 @@ class RendererTest(unittest.TestCase):
 
 
 def time_monotonic_patch(value: float):
-    import unicorn_status_daemon
+    import server
 
-    original = unicorn_status_daemon.time.monotonic
-    unicorn_status_daemon.time.monotonic = lambda: value
+    original = server.time.monotonic
+    server.time.monotonic = lambda: value
 
     def restore():
-        unicorn_status_daemon.time.monotonic = original
+        server.time.monotonic = original
 
     return restore
 

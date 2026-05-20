@@ -1,6 +1,6 @@
 # Unicorn HAT Activity Display
 
-`hardware/unicorn_status_daemon.py` is a local hardware microservice for the
+`apps/unicorn-status/server.py` is a local hardware microservice for the
 Pimoroni Unicorn HAT or Unicorn HAT HD. It subscribes to the assistant activity
 stream at `/api/activity/stream` and renders events without adding any hardware
 logic to the assistant core.
