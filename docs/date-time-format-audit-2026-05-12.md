@@ -118,7 +118,7 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | URL cache max age/idle | milliseconds, `90d` and `30d` constants | `content/url-cache.ts` | Stored times are epoch ms. |
 | In-flight URL stale/wait | milliseconds, default `15 * 60 * 1000` | `content/url-cache.ts` | Wait error reports seconds. |
 | Agent recent-chat busy window | milliseconds, `10 * 60 * 1000` | `core/agent-busy.ts` | Based on latest message `created_at`. |
-| Activity heartbeat | milliseconds, default `5000`, minimum `1000` | `observability/activity.ts`, `docs/configuration.md` | Structured event includes `heartbeatMs`. |
+| Activity heartbeat | milliseconds, default `1500`, minimum `100` | `observability/activity.ts`, Settings -> Device Runtime | Structured event includes `heartbeatMs`. |
 | Autonomy interval | milliseconds, default `5 * 60_000`, env `CLARA_AUTONOMY_INTERVAL_MS` | `autonomy/service.ts` | Minimum `1000`. |
 | Scratchpad queue lease | seconds input, default `3600`, max `86400` | `scratchpad/constants.ts`, `tools/scratchpad.ts`, `scratchpad/queue.ts` | Stored as ISO UTC `lease_until`. |
 | Hardware token/status TTL | monotonic seconds floats | `apps/unicorn-status/server.py` | Not wall-clock time; only for rendering/freshness. |

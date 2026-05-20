@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from "vitest"
-import { encodeActivitySse, emitActivity, heartbeatEvent, recentActivity, resetActivityForTests, startActivityHeartbeat, subscribeActivity } from "./activity"
+import { configureActivityHeartbeat, encodeActivitySse, emitActivity, heartbeatEvent, recentActivity, resetActivityForTests, startActivityHeartbeat, subscribeActivity } from "./activity"
 
 beforeEach(() => resetActivityForTests())
 
@@ -55,6 +55,7 @@ describe("activity bus", () => {
 			scope: "system",
 			status: "ok",
 			now: 1234,
+			heartbeatMs: 1500,
 		})
 		expect(heartbeatEvent().memory).toMatchObject({
 			rss: expect.any(Number),
@@ -66,5 +67,21 @@ describe("activity bus", () => {
 		startActivityHeartbeat()
 		startActivityHeartbeat()
 		expect(recentActivity().map((event) => event.type)).toEqual(["system.started", "system.heartbeat"])
+	})
+
+	it("can configure heartbeat interval before startup", () => {
+		startActivityHeartbeat(1750)
+
+		expect(recentActivity()[0].event.heartbeatMs).toBe(1750)
+		expect(heartbeatEvent().heartbeatMs).toBe(1750)
+	})
+
+	it("emits a heartbeat when a running interval is reconfigured", () => {
+		startActivityHeartbeat()
+		configureActivityHeartbeat(2200)
+
+		const events = recentActivity()
+		expect(events.map((event) => event.type)).toEqual(["system.started", "system.heartbeat", "system.heartbeat"])
+		expect(events[2].event.heartbeatMs).toBe(2200)
 	})
 })

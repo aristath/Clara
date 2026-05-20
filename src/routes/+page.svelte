@@ -13,6 +13,7 @@
 	import MagiPanel from "$lib/components/MagiPanel.svelte"
 	import AvatarPanel from "$lib/components/AvatarPanel.svelte"
 	import AppSidebar from "$lib/components/AppSidebar.svelte"
+	import { DEFAULT_ACTIVITY_HEARTBEAT_MS } from "$lib/activity-heartbeat"
 	import type { AgentConfig } from "$lib/types/agents"
 	import type { Settings } from "$lib/types/settings"
 	import type { UserProfile } from "$lib/types/user"
@@ -31,6 +32,7 @@
 		llmBaseUrl: "",
 		llmApiKey: "",
 		defaultModel: "",
+		activityHeartbeatMs: DEFAULT_ACTIVITY_HEARTBEAT_MS,
 		contextSize: 0,
 		mcpServers: [],
 		workspace: "",

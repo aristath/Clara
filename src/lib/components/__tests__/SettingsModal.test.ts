@@ -106,6 +106,33 @@ describe('SettingsModal — postRunHook round-trip', () => {
 		});
 	});
 
+	it('saves activity heartbeat interval as a device setting', async () => {
+		const initial: Settings = {
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			activityHeartbeatMs: 1750,
+			contextSize: 0,
+			workspace: '',
+			mcpServers: [],
+		};
+
+		const onsave = vi.fn();
+		const { getByText, getByLabelText } = render(SettingsModal, {
+			props: { open: true, models: [], settings: initial, onsave }
+		});
+
+		await fireEvent.input(getByLabelText('Activity heartbeat interval (ms)'), { target: { value: '2300' } });
+		await fireEvent.click(getByText('Save'));
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const settingsCall = fetchMock.mock.calls.find(([url]) => url === '/api/settings/device');
+		expect(settingsCall, 'expected a fetch to /api/settings/device').toBeTruthy();
+		const body = JSON.parse(settingsCall![1].body as string);
+		expect(body.activityHeartbeatMs).toBe(2300);
+	});
+
 	it('saves memory context controls', async () => {
 		const initial: Settings = {
 			llmBaseUrl: '',

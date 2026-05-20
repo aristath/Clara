@@ -921,8 +921,9 @@ let dashboardPollTimer = null;
 let dashboardReconnectTimer = null;
 let dashboardEventSource = null;
 let gridExpiryTimer = null;
-let heartTimer = null;
-let heartTimeout = null;
+let heartAnimationTimer = null;
+let heartStaleTimer = null;
+let lastRenderedHeartbeatAt = 0;
 const gridCellSlots = new Map();
 
 function measureCharWidth() {
@@ -1025,49 +1026,70 @@ function renderDashboard() {
 function renderHeart() {
   if (!latestDashboard) return;
   const now = Date.now();
-  const stale = !latestDashboard.lastHeartbeatAt ||
-    (now - latestDashboard.lastHeartbeatAt) > HEARTBEAT_STALE_MS;
+  const heartbeatAt = Number(latestDashboard.lastHeartbeatAt) || 0;
+  const stale = !heartbeatAt || (now - heartbeatAt) > HEARTBEAT_STALE_MS;
 
-  clearInterval(heartTimer);
-  heartTimer = null;
-  clearTimeout(heartTimeout);
-  heartTimeout = null;
+  scheduleHeartStaleCheck(heartbeatAt);
 
   if (stale) {
-    // Slow blink: 1s on, 1s off
-    statusHeartEl.textContent = '♥';
-    statusHeartEl.style.opacity = '1';
-    statusHeartEl.style.transform = 'scale(1)';
-    heartTimer = setInterval(() => {
-      statusHeartEl.style.opacity = statusHeartEl.style.opacity === '1' ? '0' : '1';
-    }, 1000);
-  } else {
-    // Calm lub-dub at 30bpm: strong S1, softer S2, then the long pause.
-    let phase = 0;
-    const phases = [
-      { char: '♥', duration: 200, opacity: '1', transform: 'scale(1.08)' },
-      { char: ' ', duration: 360, opacity: '0', transform: 'scale(1)' },
-      { char: '❤', duration: 160, opacity: '0.58', transform: 'scale(0.86)' },
-      { char: ' ', duration: 1280, opacity: '0', transform: 'scale(1)' },
-    ];
-    function tick() {
-      if (!latestDashboard) return;
-      const now2 = Date.now();
-      const stale2 = !latestDashboard.lastHeartbeatAt ||
-        (now2 - latestDashboard.lastHeartbeatAt) > HEARTBEAT_STALE_MS;
-      if (stale2) {
-        renderHeart();
-        return;
-      }
-      const p = phases[phase];
-      statusHeartEl.textContent = p.char;
-      statusHeartEl.style.opacity = p.opacity;
-      statusHeartEl.style.transform = p.transform;
-      phase = (phase + 1) % phases.length;
-      heartTimeout = setTimeout(tick, p.duration);
-    }
-    tick();
+    clearHeartAnimation();
+    hideHeart();
+    return;
   }
+
+  if (heartbeatAt !== lastRenderedHeartbeatAt) {
+    lastRenderedHeartbeatAt = heartbeatAt;
+    playHeartbeat();
+  }
+}
+
+function scheduleHeartStaleCheck(heartbeatAt) {
+  clearTimeout(heartStaleTimer);
+  heartStaleTimer = null;
+  if (!heartbeatAt) return;
+
+  const delay = Math.max(0, HEARTBEAT_STALE_MS - (Date.now() - heartbeatAt) + 20);
+  heartStaleTimer = setTimeout(renderHeart, delay);
+}
+
+function clearHeartAnimation() {
+  clearTimeout(heartAnimationTimer);
+  heartAnimationTimer = null;
+}
+
+function setHeartFrame(char, opacity, transform, fadeMs = 0) {
+  statusHeartEl.textContent = char;
+  statusHeartEl.style.transition = fadeMs > 0
+    ? `opacity ${fadeMs}ms linear, transform ${fadeMs}ms ease-out`
+    : 'none';
+  statusHeartEl.style.opacity = opacity;
+  statusHeartEl.style.transform = transform;
+}
+
+function hideHeart() {
+  setHeartFrame(' ', '0', 'scale(1)', 0);
+}
+
+function playHeartbeat() {
+  clearHeartAnimation();
+  let phase = 0;
+  const phases = [
+    { char: '♥', duration: 150, opacity: '1', transform: 'scale(1.08)', fadeMs: 0 },
+    { char: '♥', duration: 150, opacity: '0', transform: 'scale(1)', fadeMs: 150 },
+    { char: '❤', duration: 250, opacity: '0.58', transform: 'scale(0.86)', fadeMs: 0 },
+    { char: '❤', duration: 450, opacity: '0', transform: 'scale(1)', fadeMs: 450 },
+  ];
+  function tick() {
+    const p = phases[phase];
+    if (!p) {
+      hideHeart();
+      return;
+    }
+    setHeartFrame(p.char, p.opacity, p.transform, p.fadeMs);
+    phase += 1;
+    heartAnimationTimer = setTimeout(tick, p.duration);
+  }
+  tick();
 }
 
 function renderStatusBar() {

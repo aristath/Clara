@@ -1,3 +1,5 @@
+import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
+
 export interface ActivityEnvelope {
 	seq: number
 	ts: string
@@ -8,15 +10,15 @@ export interface ActivityEnvelope {
 export type ActivityListener = (event: ActivityEnvelope) => void
 
 const DEFAULT_BUFFER_SIZE = 5000
-const DEFAULT_HEARTBEAT_MS = 5000
 const bufferSize = Math.max(100, Number(process.env.ACTIVITY_BUFFER_SIZE || DEFAULT_BUFFER_SIZE))
-const heartbeatMs = Math.max(1000, Number(process.env.ACTIVITY_HEARTBEAT_MS || DEFAULT_HEARTBEAT_MS))
+const initialHeartbeatMs = normalizeActivityHeartbeatMs(process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS)
 
 let nextSeq = 1
 const startedAt = Date.now()
 const events: ActivityEnvelope[] = []
 const listeners = new Set<ActivityListener>()
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null
+let heartbeatMs = initialHeartbeatMs
 
 export function emitActivity(event: Record<string, unknown>): ActivityEnvelope {
 	const type = typeof event.type === "string" && event.type.trim() ? event.type : "activity"
@@ -60,6 +62,7 @@ export function encodeActivitySse(envelope: ActivityEnvelope): string {
 export function resetActivityForTests() {
 	if (heartbeatTimer) clearInterval(heartbeatTimer)
 	heartbeatTimer = null
+	heartbeatMs = initialHeartbeatMs
 	nextSeq = 1
 	events.length = 0
 	listeners.clear()
@@ -85,7 +88,12 @@ export function heartbeatEvent(now = Date.now()): Record<string, unknown> {
 	}
 }
 
-export function startActivityHeartbeat(): void {
+export function startActivityHeartbeat(intervalMs?: unknown): void {
+	if (intervalMs !== undefined && heartbeatTimer) {
+		configureActivityHeartbeat(intervalMs)
+		return
+	}
+	if (intervalMs !== undefined) heartbeatMs = normalizeActivityHeartbeatMs(intervalMs)
 	if (heartbeatTimer) return
 	emitActivity({
 		type: "system.started",
@@ -95,6 +103,17 @@ export function startActivityHeartbeat(): void {
 		startedAt,
 		heartbeatMs,
 	})
+	emitActivity(heartbeatEvent())
+	heartbeatTimer = setInterval(() => emitActivity(heartbeatEvent()), heartbeatMs)
+	heartbeatTimer.unref?.()
+}
+
+export function configureActivityHeartbeat(intervalMs: unknown): void {
+	const nextHeartbeatMs = normalizeActivityHeartbeatMs(intervalMs)
+	if (nextHeartbeatMs === heartbeatMs) return
+	heartbeatMs = nextHeartbeatMs
+	if (!heartbeatTimer) return
+	clearInterval(heartbeatTimer)
 	emitActivity(heartbeatEvent())
 	heartbeatTimer = setInterval(() => emitActivity(heartbeatEvent()), heartbeatMs)
 	heartbeatTimer.unref?.()
