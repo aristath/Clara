@@ -12,6 +12,9 @@ export type ChatStreamEvent =
 	| { type: "compact"; payload: string }
 	| { type: "error"; error: string }
 
+export const STRUCTURED_CHAT_STREAM_HEADER = "X-Clara-Chat-Stream"
+export const STRUCTURED_CHAT_STREAM_VALUE = "structured"
+
 export function encodeChatStreamEvent(event: ChatStreamEvent): string {
 	return `${JSON.stringify(event)}\n`
 }

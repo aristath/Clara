@@ -6,6 +6,9 @@ import { serializeContent, textContent } from "$lib/types/chat"
 import { encodeChatStreamEvent, type ChatContextUsage, type ChatStreamEvent } from "$lib/chat-stream"
 
 const RECENT_RUN_TTL_MS = 10 * 60 * 1000
+const COMPACT_SENTINEL = "\n__COMPACT__:"
+const ERROR_SENTINEL = "\n__ERROR__:"
+const CONTEXT_USAGE_SENTINEL = "\n__CONTEXT__:"
 
 export type ChatRunStatus = "running" | "done" | "error" | "cancelled"
 
@@ -119,7 +122,7 @@ export function maybePersistAssistant(run: ChatRun, content: string) {
 	persistAssistant(run, content)
 }
 
-export function streamChatRun(run: ChatRun): Response {
+export function streamChatRun(run: ChatRun, structured = false): Response {
 	const encoder = new TextEncoder()
 	let listener: ((event: ChatStreamEvent | null) => void) | null = null
 	const stream = new ReadableStream({
@@ -133,7 +136,9 @@ export function streamChatRun(run: ChatRun): Response {
 					return
 				}
 				if (!event) return
-				try { controller.enqueue(encoder.encode(encodeChatStreamEvent(event))) } catch { closed = true }
+				const payload = structured ? encodeChatStreamEvent(event) : encodeLegacyChatStreamEvent(event)
+				if (!payload) return
+				try { controller.enqueue(encoder.encode(payload)) } catch { closed = true }
 			}
 			for (const event of run.streamEvents) write(event)
 			if (run.status !== "running") {
@@ -150,13 +155,24 @@ export function streamChatRun(run: ChatRun): Response {
 
 	return new Response(stream, {
 		headers: {
-			"Content-Type": "application/x-ndjson; charset=utf-8",
+			"Content-Type": structured
+				? "application/x-ndjson; charset=utf-8"
+				: "text/plain; charset=utf-8",
 			"Cache-Control": "no-cache",
 			"X-Accel-Buffering": "no",
 			"X-Chat-Run-Id": run.id,
 			"X-Assistant-Message-Id": String(run.assistantMessageId),
 		},
 	})
+}
+
+function encodeLegacyChatStreamEvent(event: ChatStreamEvent): string {
+	if (event.type === "text") return event.text
+	if (event.type === "context") {
+		return `${CONTEXT_USAGE_SENTINEL}${Buffer.from(JSON.stringify(event.usage)).toString("base64")}\n`
+	}
+	if (event.type === "compact") return `${COMPACT_SENTINEL}${event.payload}`
+	return `${ERROR_SENTINEL}${event.error}`
 }
 
 export function createEphemeralChatRun(): ChatRun {

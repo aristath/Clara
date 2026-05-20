@@ -290,4 +290,63 @@ describe('chat execution', () => {
 		})
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, 'done')
 	})
+
+	it('does not force a corrective continuation after a tool has already run', async () => {
+		const { executeChatRun } = await import('./execution')
+		const run = fakeRun()
+		const toolCall = {
+			id: 'tool-1',
+			function: { name: 'read_file', arguments: '{"path":"notes.md"}' },
+		}
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: {
+				defaultModel: 'model',
+				contextSize: 0,
+				toolIntentGuard: {
+					enabled: true,
+					preTurnPhrases: [],
+					postTurnPhrases: ['I found'],
+				},
+			},
+			effectiveTemperature: undefined,
+			cleanMessages: [{ role: 'user', content: 'read notes' }],
+			client: {},
+			mcpHandles: [],
+			toolContext: {},
+			toolPermissionScope: { profile: 'chat', settings: {} },
+			tools: [],
+			workspace: '/tmp',
+			systemMessages: [],
+		})
+		mocks.streamAssistantTurn
+			.mockResolvedValueOnce({
+				emittedContent: '',
+				assistantContent: '',
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [toolCall],
+			})
+			.mockResolvedValueOnce({
+				emittedContent: 'I found the notes.',
+				assistantContent: 'I found the notes.',
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [],
+			})
+		mocks.executeToolCalls.mockResolvedValueOnce([
+			{ role: 'tool', tool_call_id: 'tool-1', content: 'notes' },
+		])
+
+		await executeChatRun(run, {
+			messages: [{ role: 'user', content: 'read notes' }],
+		})
+
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		expect(mocks.emitChatActivity).not.toHaveBeenCalledWith(
+			run,
+			'tool_intent_guard.post_turn',
+			expect.anything(),
+		)
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, 'done')
+	})
 })
