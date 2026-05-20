@@ -3,6 +3,7 @@ name: "Re-index Wikis"
 enabled: true
 schedule: "0 * * * *"
 description: "Refresh and embed the local QMD wiki index on a fixed schedule."
+tags: CORE
 ---
 
 --- step
