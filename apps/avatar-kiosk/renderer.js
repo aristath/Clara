@@ -1042,13 +1042,13 @@ function renderHeart() {
       statusHeartEl.style.opacity = statusHeartEl.style.opacity === '1' ? '0' : '1';
     }, 1000);
   } else {
-    // Calm lub-dub at 60bpm: strong S1, softer S2, then the long pause.
+    // Calm lub-dub at 30bpm: strong S1, softer S2, then the long pause.
     let phase = 0;
     const phases = [
-      { char: '♥', duration: 100, opacity: '1', transform: 'scale(1.08)' },
-      { char: ' ', duration: 180, opacity: '0', transform: 'scale(1)' },
-      { char: '❤', duration: 80, opacity: '0.58', transform: 'scale(0.86)' },
-      { char: ' ', duration: 640, opacity: '0', transform: 'scale(1)' },
+      { char: '♥', duration: 200, opacity: '1', transform: 'scale(1.08)' },
+      { char: ' ', duration: 360, opacity: '0', transform: 'scale(1)' },
+      { char: '❤', duration: 160, opacity: '0.58', transform: 'scale(0.86)' },
+      { char: ' ', duration: 1280, opacity: '0', transform: 'scale(1)' },
     ];
     function tick() {
       if (!latestDashboard) return;
