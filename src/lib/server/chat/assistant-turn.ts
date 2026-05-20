@@ -1,6 +1,6 @@
 import type OpenAI from "openai"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
-import { emitChatActivity, emitRun, maybePersistAssistant, type ChatRun } from "./run-state"
+import { emitChatActivity, emitRunContextUsage, emitRunText, maybePersistAssistant, type ChatRun } from "./run-state"
 import { ThinkTagWrapper } from "./think-wrapper"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { reasoningDelta } from "../llm/chat-deltas"
@@ -23,7 +23,6 @@ interface ChatUsageSnapshot {
 
 const LOOP_RETRY_MARKER = "\n\n[loop detected; retrying response]\n\n"
 const LOOP_STOP_MARKER = "\n\n[loop detected; response stopped]\n\n"
-const CONTEXT_USAGE_SENTINEL = "\n__CONTEXT__:"
 
 export interface AssistantTurnInput {
 	run: ChatRun
@@ -82,7 +81,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	const emitAssistantChunk = (text: string) => {
 		assistantContent += text
 		emittedContent += text
-		emitRun(input.run, text)
+		emitRunText(input.run, text)
 		if (input.run.sessionId) maybePersistAssistant(input.run, input.contentPrefix + emittedContent)
 	}
 
@@ -182,6 +181,5 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 }
 
 function emitContextUsage(run: ChatRun, usage: { model: string; requestIndex: number } & ChatUsageSnapshot) {
-	const payload = Buffer.from(JSON.stringify(usage)).toString("base64")
-	emitRun(run, `${CONTEXT_USAGE_SENTINEL}${payload}\n`)
+	emitRunContextUsage(run, usage)
 }

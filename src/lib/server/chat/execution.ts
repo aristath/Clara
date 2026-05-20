@@ -7,12 +7,14 @@ import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 import { errorMessage, isAbortError } from "$lib/errors"
 import {
 	emitChatActivity,
-	emitRun,
+	emitRunCompact,
+	emitRunError,
+	emitRunText,
 	finishRun,
 	persistAssistant,
 	type ChatRun,
 } from "./run-state"
-import { COMPACT_SENTINEL, ERROR_SENTINEL, compactConversation, estimateTokens } from "./compaction"
+import { compactConversation, estimateTokens } from "./compaction"
 import { prepareChatExecutionContext } from "./context"
 import { streamAssistantTurn } from "./assistant-turn"
 import { executeToolCalls } from "./tool-execution"
@@ -85,9 +87,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			}
 			if (iterations++ >= MAX_TOOL_ITERATIONS) {
 				terminalError = `tool-call loop exceeded ${MAX_TOOL_ITERATIONS} iterations`
-				const chunk = `\n${ERROR_SENTINEL}${terminalError}`
-				emitRun(run, chunk)
-				fullAssistantContent += chunk
+				emitRunError(run, terminalError)
 				break
 			}
 			const requestIndex = iterations
@@ -131,7 +131,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				toolPermissionScope,
 				mcpHandles,
 				onTrace: (chunk) => {
-					emitRun(run, chunk)
+					emitRunText(run, chunk)
 					fullAssistantContent += chunk
 					if (run.sessionId) persistAssistant(run, fullAssistantContent)
 				},
@@ -153,7 +153,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				try {
 					const compacted = await compactConversation(client, settings.defaultModel, currentMessages, lastAssistantContent, signal)
 					const payload = Buffer.from(JSON.stringify(compacted)).toString("base64")
-					emitRun(run, `\n${COMPACT_SENTINEL}${payload}\n`)
+					emitRunCompact(run, payload)
 				} catch (err: unknown) {
 					console.error("Context compaction failed:", errorMessage(err))
 				}
@@ -173,10 +173,9 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			return
 		}
 		const message = errorMessage(err)
-		const errorChunk = `\n${ERROR_SENTINEL}${message}`
-		emitRun(run, errorChunk)
 		if (run.sessionId) persistAssistant(run, run.assistantContent)
 		if (run.sessionId) queueChatEmbeddingIndex()
+		emitRunError(run, message)
 		emitChatActivity(run, "chat.failed", { error: message })
 		finishRun(run, "error", message)
 	} finally {

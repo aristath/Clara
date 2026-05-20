@@ -5,6 +5,7 @@ import { tick } from 'svelte';
 import Chat from '../Chat.svelte';
 import { sessionStore } from '$lib/store/session';
 import { textContent } from '$lib/types/chat';
+import { encodeChatStreamEvent } from '$lib/chat-stream';
 
 vi.mock('$lib/store/session', () => {
 	const sessions = [{ id: 's1', name: 'S', created_at: 0, updated_at: 0, agent_id: null }];
@@ -35,7 +36,7 @@ beforeEach(() => {
 	fetchMock = vi.fn(async (input: RequestInfo | URL) => {
 		const url = String(input);
 		if (url.endsWith('/reactions')) return new Response('{}');
-		return new Response('hi');
+			return new Response(encodeChatStreamEvent({ type: 'text', text: 'hi' }));
 	});
 	vi.stubGlobal('fetch', fetchMock);
 });
@@ -151,8 +152,8 @@ describe('Chat — history sending', () => {
 					source: 'tool',
 				}));
 			}
-			return new Response('![edited flower](/api/assets/asset-2)');
-		});
+				return new Response(encodeChatStreamEvent({ type: 'text', text: '![edited flower](/api/assets/asset-2)' }));
+			});
 
 		const { container } = render(Chat);
 		await tick();

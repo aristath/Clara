@@ -90,17 +90,16 @@ The `[RESPONSE N]` header indicates this is the Nth LLM turn after tool executio
 
 ### Context Compaction
 
-```
-__COMPACT__:base64-encoded-compacted-messages
+```json
+{ "type": "compact", "payload": "base64-encoded-compacted-messages" }
 ```
 
-Sent when context compaction is triggered. The payload is a base64-encoded JSON array of compacted messages that the client should use to replace the conversation history.
+Sent as a chat stream event when context compaction is triggered. The payload is a base64-encoded JSON array of compacted messages that the client should use to replace the conversation history.
 
 ### Error
 
-```
-
-[error: <error message>]
+```json
+{ "type": "error", "error": "<error message>" }
 ```
 
 ### Loop Retry
@@ -172,7 +171,7 @@ When enabled (`contextSize > 0` in settings), the system monitors token usage an
 4. The result is a two-message replacement:
    - System message: `[Previous conversation has been summarized to free up context.]`
    - Assistant message: `Summary of our conversation so far:\n<summary>`
-5. The compacted messages are base64-encoded and sent to the client via the `__COMPACT__:` sentinel
+5. The compacted messages are base64-encoded and sent to the client as a `compact` chat stream event
 
 ### Token Estimation
 

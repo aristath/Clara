@@ -6,7 +6,7 @@ All endpoints live under `/api`. Route handlers are intentionally thin; the runt
 
 ### `POST /api/chat`
 
-Start a chat run and stream plain text chunks. With a `sessionId`, the assistant message is persisted while streaming. Without a `sessionId`, the run is ephemeral.
+Start a chat run and stream JSON-lines events. With a `sessionId`, the assistant message is persisted while streaming. Without a `sessionId`, the run is ephemeral.
 
 ```json
 {
@@ -25,7 +25,14 @@ Start a chat run and stream plain text chunks. With a `sessionId`, the assistant
 }
 ```
 
-The response is `text/plain` with raw model text, `<think>...</think>` reasoning blocks, tool-call notices, and `__COMPACT__:<base64-json>` compaction signals.
+The response is `application/x-ndjson`. Each line is one JSON event:
+
+```json
+{ "type": "text", "text": "raw model text, including <think> blocks and tool-call traces" }
+{ "type": "context", "usage": { "model": "qwen", "requestIndex": 1, "totalTokens": 12345 } }
+{ "type": "compact", "payload": "base64-json" }
+{ "type": "error", "error": "message" }
+```
 
 ### `GET /api/chat`
 
