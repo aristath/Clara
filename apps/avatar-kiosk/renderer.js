@@ -898,7 +898,7 @@ init();
 // --- Dashboard (status bar + token grid) ---
 
 const HEARTBEAT_STALE_MS = 12000;
-const GRID_ROWS = 3;
+const GRID_ROWS = 6;
 let gridCols = 25;
 let charWidth = 14;
 
