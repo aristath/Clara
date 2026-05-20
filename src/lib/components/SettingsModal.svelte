@@ -4,6 +4,11 @@
 	import ToolPermissionsSection from "$lib/components/settings/ToolPermissionsSection.svelte"
 	import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
 	import { errorMessage } from "$lib/errors"
+	import {
+		normalizeToolIntentGuard,
+		phrasesFromText,
+		phrasesToText,
+	} from "$lib/tool-intent-guard"
 	import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 	import type { ToolCatalogItem } from "$lib/types/tools"
 	import {
@@ -38,6 +43,9 @@
 	let workspace = $state("")
 	let mcpServers = $state<MCPServerConfig[]>([])
 	let toolPermissions = $state(normalizeToolPermissions(undefined))
+	let toolIntentGuardEnabled = $state(true)
+	let toolIntentPreTurnPhrases = $state("")
+	let toolIntentPostTurnPhrases = $state("")
 	let toolOptions = $state<ToolCatalogItem[]>([])
 	let toolOptionsError = $state("")
 	let postRunHook = $state<{ taskId: string } | undefined>(undefined)
@@ -71,6 +79,7 @@
 		const source = initial
 		const initialServers = source.mcpServers ? [...source.mcpServers.map((s) => ({ ...s }))] : []
 		const initialToolPermissions = normalizeToolPermissions(source.toolPermissions)
+		const initialToolIntentGuard = normalizeToolIntentGuard(source.toolIntentGuard)
 		const initialPostRunHook = source.postRunHook ? { ...source.postRunHook } : undefined
 		const initialMemoryContext = memoryContextFromSettings(source)
 		const initialWorkingMemoryContext = workingMemoryContextFromSettings(source)
@@ -83,6 +92,9 @@
 		workspace = source.workspace ?? ""
 		mcpServers = initialServers
 		toolPermissions = initialToolPermissions
+		toolIntentGuardEnabled = initialToolIntentGuard.enabled
+		toolIntentPreTurnPhrases = phrasesToText(initialToolIntentGuard.preTurnPhrases)
+		toolIntentPostTurnPhrases = phrasesToText(initialToolIntentGuard.postTurnPhrases)
 		postRunHook = initialPostRunHook
 		memoryContextEnabled = initialMemoryContext.enabled
 		memoryContextLimit = initialMemoryContext.limit
@@ -101,6 +113,7 @@
 			workspace: source.workspace ?? "",
 			mcpServers: initialServers,
 			toolPermissions: initialToolPermissions,
+			toolIntentGuard: initialToolIntentGuard,
 			postRunHook: initialPostRunHook,
 			workingMemoryContext: initialWorkingMemoryContext,
 			memoryContext: initialMemoryContext,
@@ -122,6 +135,7 @@
 				workspace: source.workspace ?? "",
 				mcpServers: initialServers,
 				toolPermissions: initialToolPermissions,
+				toolIntentGuard: initialToolIntentGuard,
 				postRunHook: initialPostRunHook,
 				workingMemoryContext: initialWorkingMemoryContext,
 				memoryContext: initialMemoryContext,
@@ -152,6 +166,7 @@
 			workspace,
 			mcpServers,
 			toolPermissions,
+			toolIntentGuard: currentToolIntentGuard(),
 			postRunHook,
 			workingMemoryContext: currentWorkingMemoryContext(),
 			memoryContext: currentMemoryContext(),
@@ -170,6 +185,7 @@
 		workspace: string
 		mcpServers: MCPServerConfig[]
 		toolPermissions: Settings["toolPermissions"]
+		toolIntentGuard: NonNullable<Settings["toolIntentGuard"]>
 		postRunHook: { taskId: string } | undefined
 		workingMemoryContext: Required<NonNullable<Settings["workingMemoryContext"]>>
 		memoryContext: Required<NonNullable<Settings["memoryContext"]>>
@@ -194,6 +210,14 @@
 		return workingMemoryContextFromForm({
 			pastDays: workingMemoryPastDays,
 			futureDays: workingMemoryFutureDays,
+		})
+	}
+
+	function currentToolIntentGuard(): NonNullable<Settings["toolIntentGuard"]> {
+		return normalizeToolIntentGuard({
+			enabled: toolIntentGuardEnabled,
+			preTurnPhrases: phrasesFromText(toolIntentPreTurnPhrases),
+			postTurnPhrases: phrasesFromText(toolIntentPostTurnPhrases),
 		})
 	}
 
@@ -234,6 +258,7 @@
 			activityHeartbeatMs: normalizeActivityHeartbeatMs(activityHeartbeatMs),
 			mcpServers,
 			toolPermissions,
+			toolIntentGuard: currentToolIntentGuard(),
 			workingMemoryContext: currentWorkingMemoryContext(),
 			memoryStore: currentMemoryStore(true),
 		}
@@ -431,6 +456,30 @@
 				tools={toolOptions}
 				error={toolOptionsError}
 			/>
+
+			<section>
+				<h3>Tool Intent Guard</h3>
+				<label class="checkbox-row">
+					<input bind:checked={toolIntentGuardEnabled} type="checkbox" />
+					<span>Enable deterministic tool-intent guard</span>
+				</label>
+				<label>
+					<span>User request trigger phrases</span>
+					<textarea
+						bind:value={toolIntentPreTurnPhrases}
+						rows="8"
+						placeholder={"check\nread\ncommit\npush\ndeploy"}
+					></textarea>
+				</label>
+				<label>
+					<span>Assistant action-claim phrases</span>
+					<textarea
+						bind:value={toolIntentPostTurnPhrases}
+						rows="8"
+						placeholder={"I'll check\nI saved\nI will remember\nI queued"}
+					></textarea>
+				</label>
+			</section>
 
 			<section>
 				<h3>Memory</h3>

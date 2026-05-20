@@ -17,6 +17,12 @@ export interface ToolPermissionsSettings {
 	profiles: Partial<Record<ToolPermissionProfileId, ToolPermissionProfileSettings>>
 }
 
+export interface ToolIntentGuardSettings {
+	enabled: boolean
+	preTurnPhrases: string[]
+	postTurnPhrases: string[]
+}
+
 export interface DeviceSettings {
 	llmBaseUrl: string
 	llmApiKey: string
@@ -24,6 +30,7 @@ export interface DeviceSettings {
 	activityHeartbeatMs?: number
 	mcpServers: MCPServerConfig[]
 	toolPermissions?: ToolPermissionsSettings
+	toolIntentGuard?: ToolIntentGuardSettings
 	postRunHook?: { taskId: string }
 	workingMemoryContext?: {
 		pastDays?: number

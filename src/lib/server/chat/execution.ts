@@ -4,6 +4,7 @@ import { interruptAutonomy } from "../autonomy/service"
 import { beginAgentWork } from "../core/agent-busy"
 import { wakeScheduler } from "../scheduling/scheduler"
 import { normalizeRunMode, type RunMode } from "$lib/run-mode"
+import { classifyToolIntent, normalizeToolIntentGuard } from "$lib/tool-intent-guard"
 import { errorMessage, isAbortError } from "$lib/errors"
 import {
 	emitChatActivity,
@@ -21,6 +22,7 @@ import { executeToolCalls } from "./tool-execution"
 import { displayText, normalizeContent } from "$lib/types/chat"
 
 const MAX_TOOL_ITERATIONS = 25
+const MAX_TOOL_INTENT_CORRECTIONS = 2
 
 export interface ChatRequestBody {
 	messages: IncomingChatMessage[]
@@ -77,6 +79,20 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let lastUsageTokens = 0
 		let terminalError: string | null = null
 		let tokenSeq = 0
+		let toolIntentCorrections = 0
+		const toolIntentGuard = normalizeToolIntentGuard(settings.toolIntentGuard)
+		if (toolIntentGuard.enabled && userMessageText) {
+			const preTurnIntent = classifyToolIntent(userMessageText, toolIntentGuard.preTurnPhrases)
+			if (preTurnIntent.matched) {
+				currentMessages.push({
+					role: "user",
+					content: preTurnNotice(preTurnIntent.matches),
+				})
+				emitChatActivity(run, "tool_intent_guard.pre_turn", {
+					matches: preTurnIntent.matches,
+				})
+			}
+		}
 
 		let iterations = 0
 		while (true) {
@@ -109,6 +125,31 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			if (run.sessionId) persistAssistant(run, fullAssistantContent)
 
 			if (turn.toolCalls.length === 0) {
+				if (toolIntentGuard.enabled) {
+					const postTurnIntent = classifyToolIntent(turn.assistantContent, toolIntentGuard.postTurnPhrases)
+					if (postTurnIntent.matched) {
+						if (toolIntentCorrections >= MAX_TOOL_INTENT_CORRECTIONS) {
+							terminalError = `tool-intent guard could not resolve missing tool call after ${MAX_TOOL_INTENT_CORRECTIONS} correction attempts`
+							emitRunError(run, terminalError)
+							break
+						}
+						toolIntentCorrections++
+						currentMessages.push({
+							role: "assistant",
+							content: turn.assistantContent || null,
+						})
+						currentMessages.push({
+							role: "user",
+							content: postTurnNotice(postTurnIntent.matches),
+						})
+						emitChatActivity(run, "tool_intent_guard.post_turn", {
+							requestIndex,
+							matches: postTurnIntent.matches,
+							correction: toolIntentCorrections,
+						})
+						continue
+					}
+				}
 				lastAssistantContent = turn.assistantContent
 				break
 			}
@@ -191,4 +232,22 @@ function latestUserMessageText(messages: IncomingChatMessage[]): string {
 		return displayText(normalizeContent(message.content))
 	}
 	return ""
+}
+
+function preTurnNotice(matches: string[]): string {
+	return [
+		"[AUTOMATED CLARA NOTICE] The latest user message appears to require external action or current external state.",
+		`Matched trigger phrase(s): ${matches.join(", ")}`,
+		"If answering truthfully requires reading, writing, searching, running, saving, remembering, queuing, or calling any tool, call the relevant tool before saying the work is done.",
+		"If no tool is appropriate or available, say that plainly.",
+	].join("\n")
+}
+
+function postTurnNotice(matches: string[]): string {
+	return [
+		"[AUTOMATED CLARA NOTICE] Your previous assistant message claimed or implied an external action, but no tool call was emitted.",
+		`Matched action phrase(s): ${matches.join(", ")}`,
+		"Call the matching tool now, or state plainly that you cannot perform the action.",
+		"Do not repeat the promise without a tool call.",
+	].join("\n")
 }

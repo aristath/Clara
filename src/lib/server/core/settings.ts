@@ -5,6 +5,7 @@ import { deepMerge } from "./overlay.ts"
 import { userDataDir, userSettingsPath } from "./users.ts"
 import { getAppHandle } from "./app-db/index.ts"
 import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
+import { defaultToolIntentGuard, normalizeToolIntentGuard } from "$lib/tool-intent-guard"
 import { defaultToolPermissions, normalizeToolPermissions } from "$lib/tool-permissions"
 import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 
@@ -22,6 +23,7 @@ function deviceDefaults(): DeviceSettings {
 		activityHeartbeatMs: normalizeActivityHeartbeatMs(process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS),
 		mcpServers: [],
 		toolPermissions: defaultToolPermissions(),
+		toolIntentGuard: defaultToolIntentGuard(),
 		workingMemoryContext: DEFAULT_WORKING_MEMORY_CONTEXT,
 	}
 }
@@ -92,6 +94,7 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 		...(raw.activityHeartbeatMs !== undefined ? { activityHeartbeatMs: normalizeActivityHeartbeatMs(raw.activityHeartbeatMs) } : {}),
 		...(Array.isArray(raw.mcpServers) ? { mcpServers: raw.mcpServers as MCPServerConfig[] } : {}),
 		...(raw.toolPermissions !== undefined ? { toolPermissions: normalizeToolPermissions(raw.toolPermissions) } : {}),
+		...(raw.toolIntentGuard !== undefined ? { toolIntentGuard: normalizeToolIntentGuard(raw.toolIntentGuard) } : {}),
 		...(postRunHook ? { postRunHook } : {}),
 		...(workingMemoryContext ? { workingMemoryContext } : {}),
 		...(memoryStore ? { memoryStore } : {}),
