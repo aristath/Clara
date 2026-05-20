@@ -898,8 +898,9 @@ init();
 // --- Dashboard (status bar + token grid) ---
 
 const HEARTBEAT_STALE_MS = 12000;
-const GRID_COLS = 25;
-const GRID_ROWS = 4;
+const GRID_ROWS = 3;
+let gridCols = 25;
+let charWidth = 14;
 
 const statusHeartEl = document.getElementById('status-heart');
 const statusStatusEl = document.getElementById('status-status');
@@ -922,6 +923,38 @@ let dashboardEventSource = null;
 let gridExpiryTimer = null;
 let heartTimer = null;
 let heartTimeout = null;
+const gridCellSlots = new Map();
+
+function measureCharWidth() {
+  if (!statusGridEl) return;
+  const style = getComputedStyle(statusGridEl);
+  const el = document.createElement('span');
+  el.style.font = style.font;
+  el.style.letterSpacing = style.letterSpacing;
+  el.style.visibility = 'hidden';
+  el.style.position = 'absolute';
+  el.textContent = 'AAAAAAAAAA';
+  document.body.appendChild(el);
+  charWidth = (el.getBoundingClientRect().width || el.offsetWidth || 140) / 10;
+  document.body.removeChild(el);
+}
+
+function calculateGridCols() {
+  measureCharWidth();
+  const areaEl = document.getElementById('status-area');
+  const availableWidth = statusGridEl?.clientWidth || (areaEl ? areaEl.clientWidth : 500);
+  const nextGridCols = Math.max(10, Math.floor(availableWidth / Math.max(1, charWidth)));
+  if (nextGridCols !== gridCols) {
+    gridCols = nextGridCols;
+    gridCellSlots.clear();
+  }
+}
+
+function updateGridLayout() {
+  const previousGridCols = gridCols;
+  calculateGridCols();
+  if (previousGridCols !== gridCols) renderGrid();
+}
 
 function connectDashboardEvents() {
   if (!('EventSource' in window)) {
@@ -1093,29 +1126,36 @@ function renderStatusBar() {
 function renderGrid() {
   if (!latestDashboard) return;
   const now = Date.now();
-  const grid = latestDashboard.grid;
+  const grid = Array.isArray(latestDashboard.grid) ? latestDashboard.grid : [];
   let nextExpiry = Infinity;
 
   clearTimeout(gridExpiryTimer);
   gridExpiryTimer = null;
 
   // Build grid buffer
-  const buffer = new Array(GRID_COLS * GRID_ROWS).fill(' ');
+  const totalCells = gridCols * GRID_ROWS;
+  const buffer = new Array(totalCells).fill(' ');
+  const activeCells = grid.filter((cell) => cell.expiresAt > now && Number.isInteger(cell.id));
+  const activeIds = new Set(activeCells.map((cell) => cell.id));
+  for (const id of gridCellSlots.keys()) {
+    if (!activeIds.has(id)) gridCellSlots.delete(id);
+  }
+  const occupied = new Set();
 
   // Place lit cells
-  for (const cell of grid) {
-    if (cell.expiresAt > now && cell.index >= 0 && cell.index < buffer.length) {
-      buffer[cell.index] = cell.char;
-      nextExpiry = Math.min(nextExpiry, cell.expiresAt);
-    }
+  for (const cell of activeCells) {
+    const index = gridSlotForCell(cell.id, occupied, totalCells);
+    if (index < 0) continue;
+    buffer[index] = cell.char;
+    nextExpiry = Math.min(nextExpiry, cell.expiresAt);
   }
 
-  // Build string with newlines
+  // Build string with newlines and padding
   let text = '';
   for (let row = 0; row < GRID_ROWS; row++) {
     if (row > 0) text += '\n';
-    const start = row * GRID_COLS;
-    text += buffer.slice(start, start + GRID_COLS).join('');
+    const start = row * gridCols;
+    text += buffer.slice(start, start + gridCols).join('');
   }
 
   statusGridEl.textContent = text;
@@ -1125,4 +1165,27 @@ function renderGrid() {
   }
 }
 
+function gridSlotForCell(id, occupied, totalCells) {
+  const existing = gridCellSlots.get(id);
+  if (existing >= 0 && existing < totalCells && !occupied.has(existing)) {
+    occupied.add(existing);
+    return existing;
+  }
+
+  const available = [];
+  for (let index = 0; index < totalCells; index++) {
+    if (!occupied.has(index)) available.push(index);
+  }
+  if (available.length === 0) return -1;
+  const index = available[Math.floor(Math.random() * available.length)];
+  gridCellSlots.set(id, index);
+  occupied.add(index);
+  return index;
+}
+
+calculateGridCols();
+window.addEventListener('resize', updateGridLayout);
+if (document.fonts?.ready) {
+  document.fonts.ready.then(updateGridLayout).catch(() => {});
+}
 connectDashboardEvents();

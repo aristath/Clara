@@ -178,7 +178,7 @@ Returns the current dashboard state — status bar and token grid above Clara's 
   "tool": "",
   "taskName": "soul-update",
   "stepLabel": "analyze-reactions",
-  "grid": [{"index": 42, "char": "█", "expiresAt": 1716000002000}],
+  "grid": [{"id": 42, "char": "█", "expiresAt": 1716000002000}],
   "lastHeartbeatAt": 1716000000000,
   "revision": 5
 }
@@ -188,7 +188,7 @@ Returns the current dashboard state — status bar and token grid above Clara's 
 - `tool`: current tool name (when status is `"tool"`)
 - `taskName`: current task name (when a task is running)
 - `stepLabel`: current step label (when a task step is running)
-- `grid`: array of lit cells, each with `index` (0 to 99), `char` (█▓▒░), and `expiresAt` (ms)
+- `grid`: array of lit cells, each with `id`, `char` (█▓▒░), and `expiresAt` (ms). The browser maps each active `id` into its local grid width.
 - `lastHeartbeatAt`: timestamp of last heartbeat event (0 if none received)
 
 ```http

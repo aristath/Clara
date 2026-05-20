@@ -219,13 +219,11 @@ const currentTextState = {
 };
 
 // Dashboard status state — status bar + token grid above avatar.
-const GRID_COLS = 25;
-const GRID_ROWS = 4;
-const GRID_TOTAL = GRID_COLS * GRID_ROWS;
 const GRID_TTL_MS = 2000;
 const STATUS_SUCCESS_MS = 1500;
 const STATUS_ERROR_MS = 2000;
 let dashboardRevision = 0;
+let dashboardGridCellId = 0;
 const dashboardState = {
   status: 'idle',
   tool: '',
@@ -248,14 +246,8 @@ function cleanupGrid(now) {
 function allocateGridCell(char) {
   const now = Date.now();
   cleanupGrid(now);
-  const occupied = new Set(dashboardState.grid.map(c => c.index));
-  const available = [];
-  for (let i = 0; i < GRID_TOTAL; i++) {
-    if (!occupied.has(i)) available.push(i);
-  }
-  if (available.length === 0) return;
-  const index = available[Math.floor(Math.random() * available.length)];
-  dashboardState.grid.push({ index, char, expiresAt: now + GRID_TTL_MS });
+  dashboardGridCellId += 1;
+  dashboardState.grid.push({ id: dashboardGridCellId, char, expiresAt: now + GRID_TTL_MS });
   touchDashboard();
 }
 
