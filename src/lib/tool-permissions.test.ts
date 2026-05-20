@@ -8,6 +8,7 @@ describe("tool permissions", () => {
 		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "run_shell")).toBe(false)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "avatar_set_expression")).toBe(true)
+		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "display_surface")).toBe(true)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "query_memory_ids")).toBe(true)
 	})
 

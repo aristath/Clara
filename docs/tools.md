@@ -29,6 +29,7 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `attach_image` | Attach an image from a file path or data URL |
 | `avatar_list_expressions` | List live Clara avatar expressions and usage notes |
 | `avatar_set_expression` | Set the live Clara avatar expression |
+| `display_surface` | Display HTML on Clara's physical display surface |
 
 Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansion](path-expansion.md).
 
@@ -162,6 +163,12 @@ kiosk has a control token configured, set `CLARA_AVATAR_TOKEN`.
 expression names plus Clara-facing usage notes. `avatar_set_expression` calls
 `POST /expression` with `{ expression, value }`, where `value` is either a
 scalar from `0` to `1` or a two-number range `[min,max]`.
+
+## Surface Tool
+
+`display_surface` displays an HTML string on Clara's 400x600 vertical physical
+display surface. The default renderer URL is `http://127.0.0.1:2749/display`;
+set `CLARA_SURFACE_URL` to override it.
 
 ## Context Tools
 
