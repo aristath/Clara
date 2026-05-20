@@ -48,4 +48,20 @@ describe("tool intent guard", () => {
 		expect(guard.postTurnPhrases.length).toBeGreaterThan(0)
 		expect(guard).toEqual(defaultToolIntentGuard())
 	})
+
+	it("keeps default assistant phrases conservative", () => {
+		const guard = defaultToolIntentGuard()
+		expect(classifyToolIntent("I found this in the docs.", guard.postTurnPhrases)).toEqual({
+			matched: false,
+			matches: [],
+		})
+		expect(classifyToolIntent("Let me check my wording.", guard.postTurnPhrases)).toEqual({
+			matched: false,
+			matches: [],
+		})
+		expect(classifyToolIntent("I'll save this to memory.", guard.postTurnPhrases)).toEqual({
+			matched: true,
+			matches: ["I'll save"],
+		})
+	})
 })

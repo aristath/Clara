@@ -147,6 +147,8 @@ describe("chat API helpers", () => {
 		expect(run.runId).toBe("run-1")
 		expect(run.assistantMessageId).toBe(42)
 		expect(run.body).toBeTruthy()
+		const [, init] = vi.mocked(fetch).mock.calls[0]
+		expect((init?.headers as Record<string, string>)["X-Clara-Chat-Stream"]).toBe("structured")
 	})
 
 	it("encodes session ids when loading reactions", async () => {
@@ -160,9 +162,12 @@ describe("chat API helpers", () => {
 	})
 
 	it("returns null for reconnects without active streams", async () => {
-		vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })))
+		const fetchMock = vi.fn(async () => new Response(null, { status: 204 }))
+		vi.stubGlobal("fetch", fetchMock)
 
 		await expect(reconnectChatRun("s1", new AbortController().signal)).resolves.toBeNull()
+		const [, init] = (fetchMock.mock.calls as unknown as Array<[RequestInfo | URL, RequestInit | undefined]>)[0]
+		expect((init?.headers as Record<string, string>)["X-Clara-Chat-Stream"]).toBe("structured")
 	})
 
 	it("uploads image files as chat image parts", async () => {

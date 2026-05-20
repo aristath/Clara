@@ -2,7 +2,12 @@ import { sessionStore } from "$lib/store/session"
 import type { RunMode } from "$lib/run-mode"
 import { normalizeContent, type Asset, type ImagePart } from "$lib/types/chat"
 import type { LocalChatMessage, ReactionType } from "$lib/chat-view"
-import { parseChatStreamLine, type ChatContextUsage } from "$lib/chat-stream"
+import {
+	parseChatStreamLine,
+	STRUCTURED_CHAT_STREAM_HEADER,
+	STRUCTURED_CHAT_STREAM_VALUE,
+	type ChatContextUsage,
+} from "$lib/chat-stream"
 
 export type { ChatContextUsage } from "$lib/chat-stream"
 
@@ -56,7 +61,10 @@ export async function loadMessagesAndReactions(sessionId: string): Promise<Loade
 export async function startChatRun(request: ChatRunRequest, signal: AbortSignal): Promise<ChatRunStream> {
 	const response = await fetch("/api/chat", {
 		method: "POST",
-		headers: { "Content-Type": "application/json" },
+		headers: {
+			"Content-Type": "application/json",
+			[STRUCTURED_CHAT_STREAM_HEADER]: STRUCTURED_CHAT_STREAM_VALUE,
+		},
 		body: JSON.stringify({
 			messages: request.messages,
 			sessionId: request.sessionId,
@@ -70,7 +78,10 @@ export async function startChatRun(request: ChatRunRequest, signal: AbortSignal)
 }
 
 export async function reconnectChatRun(sessionId: string, signal: AbortSignal): Promise<ChatRunStream | null> {
-	const response = await fetch(`/api/chat?sessionId=${encodeURIComponent(sessionId)}`, { signal })
+	const response = await fetch(`/api/chat?sessionId=${encodeURIComponent(sessionId)}`, {
+		signal,
+		headers: { [STRUCTURED_CHAT_STREAM_HEADER]: STRUCTURED_CHAT_STREAM_VALUE },
+	})
 	if (response.status === 204) return null
 	if (!response.ok || !response.body) return null
 	return readChatStreamHeaders(response)

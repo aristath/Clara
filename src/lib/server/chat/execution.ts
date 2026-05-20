@@ -80,6 +80,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let terminalError: string | null = null
 		let tokenSeq = 0
 		let toolIntentCorrections = 0
+		let executedToolCalls = false
 		const toolIntentGuard = normalizeToolIntentGuard(settings.toolIntentGuard)
 		if (toolIntentGuard.enabled && userMessageText) {
 			const preTurnIntent = classifyToolIntent(userMessageText, toolIntentGuard.preTurnPhrases)
@@ -125,7 +126,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			if (run.sessionId) persistAssistant(run, fullAssistantContent)
 
 			if (turn.toolCalls.length === 0) {
-				if (toolIntentGuard.enabled) {
+				if (toolIntentGuard.enabled && !executedToolCalls) {
 					const postTurnIntent = classifyToolIntent(turn.assistantContent, toolIntentGuard.postTurnPhrases)
 					if (postTurnIntent.matched) {
 						if (toolIntentCorrections >= MAX_TOOL_INTENT_CORRECTIONS) {
@@ -154,6 +155,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				break
 			}
 
+			executedToolCalls = true
 			currentMessages.push({
 				role: "assistant",
 				content: turn.assistantContent || null,
