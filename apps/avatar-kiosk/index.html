@@ -85,9 +85,16 @@
 
     #status-heart {
       color: #cc0000;
-      font-size: 20px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      font-size: inherit;
       line-height: 1;
       flex: 0 0 auto;
+      transform-origin: center;
+      transition: opacity 60ms linear, transform 60ms ease-out;
     }
 
     #status-status,
@@ -321,7 +328,9 @@
     <section id="avatar-panel">
       <div id="status-area">
         <div id="status-bar">
-          <span id="status-heart">♥</span>
+          <span style="width:2rem;height:2rem;font-size:1.3rem;">
+            <span id="status-heart">♥</span>
+          </span>
           <span id="status-status"></span>
           <span id="status-task"></span>
         </div>

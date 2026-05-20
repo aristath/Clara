@@ -1037,18 +1037,18 @@ function renderHeart() {
     // Slow blink: 1s on, 1s off
     statusHeartEl.textContent = '♥';
     statusHeartEl.style.opacity = '1';
+    statusHeartEl.style.transform = 'scale(1)';
     heartTimer = setInterval(() => {
       statusHeartEl.style.opacity = statusHeartEl.style.opacity === '1' ? '0' : '1';
     }, 1000);
   } else {
-    // Lub-dub at 60bpm: ♥(100ms) → pause(100ms) → ❤(100ms) → pause(700ms)
-    statusHeartEl.style.opacity = '1';
+    // Calm lub-dub at 60bpm: strong S1, softer S2, then the long pause.
     let phase = 0;
     const phases = [
-      { char: '♥', duration: 100 },
-      { char: '♥', duration: 100 },
-      { char: '❤', duration: 100 },
-      { char: '❤', duration: 700 },
+      { char: '♥', duration: 100, opacity: '1', transform: 'scale(1.08)' },
+      { char: ' ', duration: 180, opacity: '0', transform: 'scale(1)' },
+      { char: '❤', duration: 80, opacity: '0.58', transform: 'scale(0.86)' },
+      { char: ' ', duration: 640, opacity: '0', transform: 'scale(1)' },
     ];
     function tick() {
       if (!latestDashboard) return;
@@ -1061,7 +1061,8 @@ function renderHeart() {
       }
       const p = phases[phase];
       statusHeartEl.textContent = p.char;
-      statusHeartEl.style.opacity = '1';
+      statusHeartEl.style.opacity = p.opacity;
+      statusHeartEl.style.transform = p.transform;
       phase = (phase + 1) % phases.length;
       heartTimeout = setTimeout(tick, p.duration);
     }
