@@ -10,6 +10,7 @@ import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
 import { scratchpadTools } from "./scratchpad"
 import { shellTools } from "./shell"
+import { surfaceTools } from "./surface"
 import { taskTools } from "./tasks"
 import { toolResultToText, type BuiltinTool, type ToolContext } from "./types"
 import { LOCAL_DATETIME_FORMAT } from "$lib/local-datetime"
@@ -25,6 +26,7 @@ const tools: BuiltinTool[] = [
 	...contentTools,
 	...browserTools,
 	...avatarTools,
+	...surfaceTools,
 	...notificationTools,
 	...memoryTools,
 	...chatTools,
@@ -58,6 +60,7 @@ const toolCategories: Record<string, string> = {
 	browser_close: "Browser",
 	avatar_list_expressions: "Avatar",
 	avatar_set_expression: "Avatar",
+	display_surface: "Surface",
 	notify_user: "Notifications",
 	remember_memory: "Memory",
 	search_memories: "Memory",

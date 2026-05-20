@@ -29,6 +29,7 @@ export const TOOL_PERMISSION_PROFILE_IDS = TOOL_PERMISSION_PROFILES.map((profile
 const AUTONOMY_ALLOWED_TOOLS = [
 	"avatar_list_expressions",
 	"avatar_set_expression",
+	"display_surface",
 	"list_memories",
 	"query_memory_ids",
 	"read_task_run",
