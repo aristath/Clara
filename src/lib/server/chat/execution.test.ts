@@ -188,4 +188,106 @@ describe('chat execution', () => {
 			onTrace: expect.any(Function),
 		}))
 	})
+
+	it('adds a pre-turn tool-intent notice when the user request matches configured phrases', async () => {
+		const { executeChatRun } = await import('./execution')
+		const run = fakeRun()
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: {
+				defaultModel: 'model',
+				contextSize: 0,
+				toolIntentGuard: {
+					enabled: true,
+					preTurnPhrases: ['check', 'logs'],
+					postTurnPhrases: [],
+				},
+			},
+			effectiveTemperature: undefined,
+			cleanMessages: [{ role: 'user', content: 'please check the logs' }],
+			client: {},
+			mcpHandles: [],
+			toolContext: {},
+			toolPermissionScope: { profile: 'chat', settings: {} },
+			tools: [],
+			workspace: '/tmp',
+			systemMessages: [],
+		})
+		mocks.streamAssistantTurn.mockResolvedValueOnce({
+			emittedContent: 'I need a tool for that.',
+			assistantContent: 'I need a tool for that.',
+			lastUsageTokens: 0,
+			tokenSeq: 0,
+			toolCalls: [],
+		})
+
+		await executeChatRun(run, {
+			messages: [{ role: 'user', content: 'please check the logs' }],
+		})
+
+			const firstCall = mocks.streamAssistantTurn.mock.calls[0][0]
+			expect(firstCall.messages).toContainEqual(expect.objectContaining({
+				role: 'user',
+				content: expect.stringContaining('Matched trigger phrase(s): check, logs'),
+			}))
+		expect(mocks.emitChatActivity).toHaveBeenCalledWith(run, 'tool_intent_guard.pre_turn', {
+			matches: ['check', 'logs'],
+		})
+	})
+
+	it('forces a corrective continuation when the assistant claims an action without tool calls', async () => {
+		const { executeChatRun } = await import('./execution')
+		const run = fakeRun()
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: {
+				defaultModel: 'model',
+				contextSize: 0,
+				toolIntentGuard: {
+					enabled: true,
+					preTurnPhrases: [],
+					postTurnPhrases: ["I'll check"],
+				},
+			},
+			effectiveTemperature: undefined,
+			cleanMessages: [{ role: 'user', content: 'hello' }],
+			client: {},
+			mcpHandles: [],
+			toolContext: {},
+			toolPermissionScope: { profile: 'chat', settings: {} },
+			tools: [],
+			workspace: '/tmp',
+			systemMessages: [],
+		})
+		mocks.streamAssistantTurn
+			.mockResolvedValueOnce({
+				emittedContent: "I'll check that now.",
+				assistantContent: "I'll check that now.",
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [],
+			})
+			.mockResolvedValueOnce({
+				emittedContent: 'I cannot check it without a tool.',
+				assistantContent: 'I cannot check it without a tool.',
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [],
+			})
+
+		await executeChatRun(run, {
+			messages: [{ role: 'user', content: 'hello' }],
+		})
+
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		const secondCall = mocks.streamAssistantTurn.mock.calls[1][0]
+		expect(secondCall.messages).toContainEqual(expect.objectContaining({
+			role: 'user',
+			content: expect.stringContaining('no tool call was emitted'),
+		}))
+		expect(mocks.emitChatActivity).toHaveBeenCalledWith(run, 'tool_intent_guard.post_turn', {
+			requestIndex: 1,
+			matches: ["I'll check"],
+			correction: 1,
+		})
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, 'done')
+	})
 })

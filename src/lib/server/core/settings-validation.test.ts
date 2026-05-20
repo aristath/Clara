@@ -100,6 +100,28 @@ describe('validateDeviceSettings — toolPermissions', () => {
 	});
 });
 
+describe('validateDeviceSettings — toolIntentGuard', () => {
+	it('preserves editable tool-intent guard settings', () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			mcpServers: [],
+			toolIntentGuard: {
+				enabled: false,
+				preTurnPhrases: ['check', 'deploy'],
+				postTurnPhrases: ["I'll check"],
+			},
+		});
+
+		expect(result.toolIntentGuard).toEqual({
+			enabled: false,
+			preTurnPhrases: ['check', 'deploy'],
+			postTurnPhrases: ["I'll check"],
+		});
+	});
+});
+
 describe('validateDeviceSettings — workingMemoryContext', () => {
 	it('preserves device-level working-memory context settings', () => {
 		const result = validateDeviceSettings({
