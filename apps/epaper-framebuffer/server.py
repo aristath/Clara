@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+from io import BytesIO
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -54,6 +55,26 @@ def framebuffer_to_image(framebuffer: bytes) -> Image.Image:
     return image.convert("RGB")
 
 
+def image_bytes_to_image(data: bytes) -> Image.Image:
+    try:
+        with Image.open(BytesIO(data)) as image:
+            image.load()
+            converted = image.convert("RGB")
+    except Exception as exc:
+        raise ValueError(f"invalid image: {exc}") from exc
+
+    if converted.size not in (
+        (FRAMEBUFFER_WIDTH, FRAMEBUFFER_HEIGHT),
+        (FRAMEBUFFER_HEIGHT, FRAMEBUFFER_WIDTH),
+    ):
+        raise ValueError(
+            "image dimensions must be "
+            f"{FRAMEBUFFER_WIDTH}x{FRAMEBUFFER_HEIGHT} or "
+            f"{FRAMEBUFFER_HEIGHT}x{FRAMEBUFFER_WIDTH}"
+        )
+    return converted.copy()
+
+
 class EPaperDisplay:
     def __init__(self) -> None:
         from waveshare_epd import epd4in0e
@@ -63,6 +84,9 @@ class EPaperDisplay:
 
     def show_framebuffer(self, framebuffer: bytes) -> None:
         image = framebuffer_to_image(framebuffer)
+        self.show_image(image)
+
+    def show_image(self, image: Image.Image) -> None:
         with self.lock:
             epd = self.driver_module.EPD()
             epd.init()
@@ -107,6 +131,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/framebuffer":
             self.handle_framebuffer()
             return
+        if self.path == "/image":
+            self.handle_image()
+            return
         if self.path == "/clear":
             self.handle_clear()
             return
@@ -134,6 +161,30 @@ class Handler(BaseHTTPRequestHandler):
         framebuffer = self.rfile.read(FRAMEBUFFER_BYTES)
         try:
             get_display().show_framebuffer(framebuffer)
+        except ValueError as exc:
+            self.write_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+            return
+        except Exception as exc:
+            self.write_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
+            return
+        self.write_json(HTTPStatus.OK, {"ok": True})
+
+    def handle_image(self) -> None:
+        content_length = self.headers.get("Content-Length")
+        if content_length is None:
+            self.write_json(HTTPStatus.LENGTH_REQUIRED, {"ok": False, "error": "Content-Length is required"})
+            return
+
+        try:
+            length = int(content_length)
+        except ValueError:
+            self.write_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Content-Length must be an integer"})
+            return
+
+        data = self.rfile.read(length)
+        try:
+            image = image_bytes_to_image(data)
+            get_display().show_image(image)
         except ValueError as exc:
             self.write_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
             return

@@ -1,5 +1,6 @@
 import unittest
 from pathlib import Path
+from io import BytesIO
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -32,6 +33,24 @@ class FramebufferTest(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "invalid palette"):
             epaper.framebuffer_to_image(bytes(framebuffer))
+
+    def test_decodes_display_sized_image_bytes(self):
+        source = epaper.Image.new("RGBA", (400, 600), (255, 0, 0, 128))
+        payload = BytesIO()
+        source.save(payload, format="PNG")
+
+        image = epaper.image_bytes_to_image(payload.getvalue())
+
+        self.assertEqual(image.size, (400, 600))
+        self.assertEqual(image.mode, "RGB")
+
+    def test_rejects_wrong_image_dimensions(self):
+        source = epaper.Image.new("RGB", (10, 10), (255, 255, 255))
+        payload = BytesIO()
+        source.save(payload, format="PNG")
+
+        with self.assertRaisesRegex(ValueError, "image dimensions"):
+            epaper.image_bytes_to_image(payload.getvalue())
 
 
 if __name__ == "__main__":

@@ -20,13 +20,27 @@ export const PALETTE = [
 
 const HOST = process.env.CLARA_EPAPER_RENDERER_HOST || '127.0.0.1';
 const PORT = Number(process.env.CLARA_EPAPER_RENDERER_PORT || 2749);
-const EPAPER_URL = process.env.CLARA_EPAPER_URL || 'http://127.0.0.1:2748/framebuffer';
+const EPAPER_FRAMEBUFFER_URL = process.env.CLARA_EPAPER_FRAMEBUFFER_URL || process.env.CLARA_EPAPER_URL || 'http://127.0.0.1:2748/framebuffer';
+const EPAPER_IMAGE_URL = process.env.CLARA_EPAPER_IMAGE_URL || imageUrlFromFramebufferUrl(EPAPER_FRAMEBUFFER_URL);
 const CHROMIUM_CANDIDATES = [
   process.env.CLARA_EPAPER_CHROMIUM,
   '/usr/bin/chromium',
   '/usr/bin/chromium-browser',
   '/usr/bin/google-chrome',
 ].filter(Boolean);
+
+function imageUrlFromFramebufferUrl(value) {
+  try {
+    const url = new URL(value);
+    if (url.pathname.endsWith('/framebuffer')) {
+      url.pathname = url.pathname.slice(0, -'/framebuffer'.length) + '/image';
+      return url.toString();
+    }
+  } catch {
+    // Fall through to the default local adapter URL.
+  }
+  return 'http://127.0.0.1:2748/image';
+}
 
 export function chromiumExecutable() {
   const found = CHROMIUM_CANDIDATES.find((candidate) => existsSync(candidate));
@@ -167,7 +181,7 @@ export async function renderToFramebuffer(input) {
 }
 
 export async function displayFramebuffer(framebuffer) {
-  const response = await fetch(EPAPER_URL, {
+  const response = await fetch(EPAPER_FRAMEBUFFER_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
     body: framebuffer,
@@ -175,6 +189,19 @@ export async function displayFramebuffer(framebuffer) {
   if (!response.ok) {
     const detail = await response.text();
     throw new Error(`e-paper framebuffer POST failed: HTTP ${response.status}: ${detail}`);
+  }
+  return await response.json();
+}
+
+export async function displayPng(png) {
+  const response = await fetch(EPAPER_IMAGE_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/png' },
+    body: png,
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`e-paper image POST failed: HTTP ${response.status}: ${detail}`);
   }
   return await response.json();
 }
@@ -221,7 +248,8 @@ async function handle(request, response) {
         height: HEIGHT,
         framebufferBytes: FRAMEBUFFER_BYTES,
         chromium: chromiumExecutable(),
-        epaperUrl: EPAPER_URL,
+        epaperFramebufferUrl: EPAPER_FRAMEBUFFER_URL,
+        epaperImageUrl: EPAPER_IMAGE_URL,
         palette: Object.fromEntries(PALETTE.map((color) => [color.index, color.name])),
       });
       return;
@@ -243,8 +271,8 @@ async function handle(request, response) {
     }
 
     if (url.pathname === '/display') {
-      const framebuffer = await renderToFramebuffer(await readJson(request));
-      writeJson(response, 200, { ok: true, epaper: await displayFramebuffer(framebuffer) });
+      const png = await renderHtmlToPng(await readJson(request));
+      writeJson(response, 200, { ok: true, epaper: await displayPng(png) });
       return;
     }
 
