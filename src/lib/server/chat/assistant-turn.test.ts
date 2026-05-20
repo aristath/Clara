@@ -119,4 +119,38 @@ describe("streamAssistantTurn", () => {
 
 		expect(mocks.maybePersistAssistant).toHaveBeenCalledWith(run, "prefix hello")
 	})
+
+	it("emits context usage metadata without adding it to assistant content", async () => {
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue(chunkStream([
+			{ choices: [{ index: 0, delta: { content: "ok" } }] },
+			{ choices: [], usage: { prompt_tokens: 17, completion_tokens: 2, total_tokens: 19 } },
+		]))
+		const { streamAssistantTurn } = await import("./assistant-turn")
+		const run = fakeRun()
+
+		const result = await streamAssistantTurn({
+			run,
+			client: {} as OpenAI,
+			model: "qwen",
+			messages: [{ role: "user", content: "hi" }],
+			tools: [],
+			requestIndex: 1,
+			signal: new AbortController().signal,
+			tokenSeq: 0,
+			contentPrefix: "",
+		})
+
+		expect(result.emittedContent).toBe("ok")
+		expect(result.lastUsageTokens).toBe(19)
+		const marker = mocks.emitRun.mock.calls.map((call) => String(call[1])).find((chunk) => chunk.includes("__CONTEXT__:"))
+		expect(marker).toBeTruthy()
+		const payload = marker!.slice(marker!.indexOf("__CONTEXT__:") + "__CONTEXT__:".length).trim()
+		expect(JSON.parse(Buffer.from(payload, "base64").toString("utf8"))).toEqual({
+			model: "qwen",
+			requestIndex: 1,
+			promptTokens: 17,
+			completionTokens: 2,
+			totalTokens: 19,
+		})
+	})
 })

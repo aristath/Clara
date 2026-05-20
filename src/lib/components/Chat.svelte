@@ -11,6 +11,7 @@
 		stopChatRun,
 		toggleMessageReaction,
 		uploadImageFiles,
+		type ChatContextUsage,
 	} from "$lib/chat-client"
 	import { errorMessage, isAbortError } from "$lib/errors"
 	import { sessionStore, type SessionRow } from "$lib/store/session"
@@ -23,7 +24,7 @@
 		type MessageContent,
 	} from "$lib/types/chat"
 
-	let { active = true } = $props<{ active?: boolean }>()
+	let { active = true, contextWindow = null } = $props<{ active?: boolean; contextWindow?: number | null }>()
 	let wasActive = false
 
 	// Clear cache when switching sessions to avoid stale entries
@@ -54,6 +55,20 @@
 	let abortController: AbortController | null = null
 	let currentRunId: string | null = null
 	let scrollRequest = 0
+	let contextUsageBySession = $state<Record<string, number>>(loadContextUsageCache())
+	const contextUsedTokens = $derived(sessionId ? contextUsageBySession[sessionId] ?? null : null)
+	const contextPercent = $derived(
+		contextWindow && contextWindow > 0 && contextUsedTokens !== null
+			? Math.round((contextUsedTokens / contextWindow) * 100)
+			: null,
+	)
+	const contextTitle = $derived(
+		contextWindow && contextWindow > 0
+			? contextUsedTokens !== null
+				? `${formatTokenCount(contextUsedTokens)} / ${formatTokenCount(contextWindow)} tokens`
+				: `${formatTokenCount(contextWindow)} token context`
+			: "",
+	)
 
 	const TEMPERATURE_KEY = "clara.chatTemperature"
 	const RUN_MODE_KEY = "clara.chatRunMode"
@@ -227,6 +242,9 @@
 			isActive: () => sessionId === activeId,
 			onVisibleText: (text) => {
 				setTextPartAt(assistantIdx, text)
+			},
+			onContextUsage: (usage) => {
+				rememberContextUsage(usage)
 			},
 		})
 		if (sessionId !== activeId) return
@@ -412,6 +430,36 @@
 			send()
 		}
 	}
+
+	function rememberContextUsage(usage: ChatContextUsage) {
+		if (!sessionId) return
+		contextUsageBySession = { ...contextUsageBySession, [sessionId]: usage.totalTokens }
+		saveContextUsageCache(contextUsageBySession)
+	}
+
+	function loadContextUsageCache(): Record<string, number> {
+		if (typeof localStorage === "undefined") return {}
+		try {
+			const parsed = JSON.parse(localStorage.getItem("clara.chatContextUsage") ?? "{}") as Record<string, unknown>
+			return Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, number] => (
+				typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] >= 0
+			)))
+		} catch {
+			return {}
+		}
+	}
+
+	function saveContextUsageCache(cache: Record<string, number>) {
+		if (typeof localStorage === "undefined") return
+		localStorage.setItem("clara.chatContextUsage", JSON.stringify(cache))
+	}
+
+	function formatTokenCount(value: number): string {
+		if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
+		if (value >= 10_000) return `${Math.round(value / 1000)}k`
+		if (value >= 1000) return `${(value / 1000).toFixed(1)}k`
+		return String(value)
+	}
 </script>
 
 <div class="chat">
@@ -435,6 +483,18 @@
 			/>
 			<span class="temp-value">{temperature.toFixed(2)}</span>
 		</label>
+		{#if contextWindow && contextWindow > 0}
+			<div
+				class:warn={contextPercent !== null && contextPercent >= 80}
+				class:hot={contextPercent !== null && contextPercent >= 95}
+				class="context-meter"
+				title={contextTitle}
+				aria-label={contextTitle || "Context usage"}
+			>
+				<span class="context-percent">{contextPercent === null ? "--" : `${contextPercent}%`}</span>
+				<span>context</span>
+			</div>
+		{/if}
 	</div>
 
 	<div class="messages" bind:this={messagesEl}>
@@ -573,6 +633,31 @@
 		color: var(--text);
 		min-width: 2.5em;
 		text-align: right;
+	}
+
+	.context-meter {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.28rem;
+		min-width: 6.5rem;
+		justify-content: flex-end;
+		color: var(--muted);
+		font-size: 0.78rem;
+		white-space: nowrap;
+	}
+
+	.context-percent {
+		color: var(--text);
+		font-family: monospace;
+		font-size: 0.85rem;
+	}
+
+	.context-meter.warn .context-percent {
+		color: #ffd166;
+	}
+
+	.context-meter.hot .context-percent {
+		color: #ff7b7b;
 	}
 
 	.messages {

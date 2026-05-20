@@ -56,6 +56,44 @@ describe("readChatStream", () => {
 		})
 	})
 
+	it("strips context-usage sentinels and reports token usage", async () => {
+		const usage = Buffer.from(JSON.stringify({
+			model: "qwen",
+			requestIndex: 1,
+			promptTokens: 17,
+			completionTokens: 2,
+			totalTokens: 19,
+		})).toString("base64")
+		const visible: string[] = []
+		const usages: unknown[] = []
+
+		const result = await readChatStream(streamFrom(["hel", `\n__CONTEXT__:${usage}\n`, "lo"]), {
+			onVisibleText: (text) => visible.push(text),
+			onContextUsage: (value) => usages.push(value),
+		})
+
+		expect(visible.at(-1)).toBe("hello")
+		expect(usages).toEqual([{
+			model: "qwen",
+			requestIndex: 1,
+			promptTokens: 17,
+			completionTokens: 2,
+			totalTokens: 19,
+		}])
+		expect(result).toEqual({ type: "message", text: "hello" })
+	})
+
+	it("does not expose split context-usage sentinels as visible text", async () => {
+		const usage = Buffer.from(JSON.stringify({ totalTokens: 19 })).toString("base64")
+		const visible: string[] = []
+
+		await readChatStream(streamFrom(["hello\n__CON", `TEXT__:${usage}\n`]), {
+			onVisibleText: (text) => visible.push(text),
+		})
+
+		expect(visible).toEqual(["hello", "hello"])
+	})
+
 	it("returns empty when the stream has no content", async () => {
 		await expect(readChatStream(streamFrom([]))).resolves.toEqual({ type: "empty" })
 	})

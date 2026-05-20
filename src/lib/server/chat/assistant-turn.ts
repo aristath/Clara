@@ -6,6 +6,8 @@ import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { reasoningDelta } from "../llm/chat-deltas"
 
 interface ChatChunkUsage {
+	prompt_tokens?: unknown
+	completion_tokens?: unknown
 	total_tokens?: unknown
 }
 
@@ -13,8 +15,15 @@ interface ChatChunkWithUsage {
 	usage?: ChatChunkUsage
 }
 
+interface ChatUsageSnapshot {
+	promptTokens?: number
+	completionTokens?: number
+	totalTokens: number
+}
+
 const LOOP_RETRY_MARKER = "\n\n[loop detected; retrying response]\n\n"
 const LOOP_STOP_MARKER = "\n\n[loop detected; response stopped]\n\n"
+const CONTEXT_USAGE_SENTINEL = "\n__CONTEXT__:"
 
 export interface AssistantTurnInput {
 	run: ChatRun
@@ -48,7 +57,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
 	let thinkWrapper = new ThinkTagWrapper()
 	let sawFirstToken = false
-	let lastUsageTokens = 0
+	let lastUsage: ChatUsageSnapshot | null = null
 	let tokenSeq = input.tokenSeq
 
 	const emitToken = (channel: "reasoning" | "content", text: string) => {
@@ -97,7 +106,13 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 
 	for await (const chunk of response) {
 		const usage = (chunk as ChatChunkWithUsage).usage
-		if (typeof usage?.total_tokens === "number" && usage.total_tokens > 0) lastUsageTokens = usage.total_tokens
+		if (typeof usage?.total_tokens === "number" && usage.total_tokens > 0) {
+			lastUsage = {
+				...(typeof usage.prompt_tokens === "number" ? { promptTokens: usage.prompt_tokens } : {}),
+				...(typeof usage.completion_tokens === "number" ? { completionTokens: usage.completion_tokens } : {}),
+				totalTokens: usage.total_tokens,
+			}
+		}
 
 		const delta = chunk.choices[0]?.delta
 		const reasoning = reasoningDelta(delta)
@@ -136,7 +151,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		model: input.model,
 		requestIndex: input.requestIndex,
 		sawFirstToken,
-		totalTokens: lastUsageTokens || undefined,
+		totalTokens: lastUsage?.totalTokens || undefined,
 	})
 
 	const tail = thinkWrapper.finalize()
@@ -157,5 +172,16 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		}
 	}
 
-	return { assistantContent, emittedContent, toolCalls, lastUsageTokens, tokenSeq }
+	if (lastUsage) emitContextUsage(input.run, {
+		model: input.model,
+		requestIndex: input.requestIndex,
+		...lastUsage,
+	})
+
+	return { assistantContent, emittedContent, toolCalls, lastUsageTokens: lastUsage?.totalTokens ?? 0, tokenSeq }
+}
+
+function emitContextUsage(run: ChatRun, usage: { model: string; requestIndex: number } & ChatUsageSnapshot) {
+	const payload = Buffer.from(JSON.stringify(usage)).toString("base64")
+	emitRun(run, `${CONTEXT_USAGE_SENTINEL}${payload}\n`)
 }
