@@ -11,7 +11,7 @@ Environment=UNICORN_CLARA_URL=http://127.0.0.1:3000/api/activity/stream
 Environment=UNICORN_DRIVER=auto
 # Debug-only. Remove or set to 0.00392156862745098 after hardware visibility is confirmed.
 Environment=UNICORN_DEBUG_BRIGHTNESS=0.2
-ExecStart=/home/aristath/.clara/venvs/unicorn/bin/python /home/aristath/clara/hardware/unicorn_status_daemon.py
+ExecStart=/home/aristath/.clara/venvs/unicorn/bin/python /home/aristath/clara/apps/unicorn-status/server.py
 Restart=always
 RestartSec=3
 

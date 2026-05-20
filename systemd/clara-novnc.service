@@ -5,7 +5,7 @@ Wants=clara-vnc.service
 
 [Service]
 Type=simple
-ExecStart=/home/aristath/clara/hardware/vnc_web.sh
+ExecStart=/home/aristath/clara/apps/vnc/web.sh
 Restart=on-failure
 RestartSec=2
 

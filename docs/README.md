@@ -43,13 +43,16 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 ```text
 clara/
   apps/
-    avatar-kiosk/ kiosk renderer and expression assets
+    avatar-kiosk/        kiosk renderer and expression assets
+    epaper-framebuffer/  Waveshare e-paper framebuffer adapter
+    epaper-renderer/     HTML-to-e-paper renderer
+    unicorn-status/      Unicorn HAT activity display
+    vnc/                 Raspberry Pi VNC/noVNC helpers
   data/
     agents/       core agents
     skills/       core skills
     tasks/        core automation Markdown
   docs/           project documentation
-  hardware/       optional Raspberry Pi LED daemon
   scripts/        maintenance and validation helpers
   src/
     lib/components/   Svelte UI components

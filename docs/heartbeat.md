@@ -11,7 +11,7 @@ do, own working-memory behavior, or bound autonomous work.
 seconds while the app process is alive. The event carries process metadata such
 as pid, uptime, memory usage, and the configured activity heartbeat interval.
 
-The browser activity stream and `hardware/unicorn_status_daemon.py` consume the
+The browser activity stream and `apps/unicorn-status/server.py` consume the
 same `system.heartbeat` event. The LED daemon uses it only as freshness/liveness
 evidence.
 

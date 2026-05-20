@@ -121,7 +121,7 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | Activity heartbeat | milliseconds, default `5000`, minimum `1000` | `observability/activity.ts`, `docs/configuration.md` | Structured event includes `heartbeatMs`. |
 | Autonomy interval | milliseconds, default `5 * 60_000`, env `CLARA_AUTONOMY_INTERVAL_MS` | `autonomy/service.ts` | Minimum `1000`. |
 | Scratchpad queue lease | seconds input, default `3600`, max `86400` | `scratchpad/constants.ts`, `tools/scratchpad.ts`, `scratchpad/queue.ts` | Stored as ISO UTC `lease_until`. |
-| Hardware token/status TTL | monotonic seconds floats | `hardware/unicorn_status_daemon.py` | Not wall-clock time; only for rendering/freshness. |
+| Hardware token/status TTL | monotonic seconds floats | `apps/unicorn-status/server.py` | Not wall-clock time; only for rendering/freshness. |
 | TUI retry and HTTP timeout | Go `time.Duration`, seconds | `clients/tui/main.go`, `clients/tui/api.go` | Does not format date/time values. |
 
 ## Scripts, Filenames, and Shell Snippets
