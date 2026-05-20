@@ -335,6 +335,7 @@ export function taskMarkdownToDefinition(raw: string, file: string): TaskDefinit
 	}
 	const { description: bodyDescription, blocks } = splitStepBlocks(body, file)
 	const description = optionalString(data.description, "description", file) ?? bodyDescription
+	const tags = stringList(data.tags, "tags", file)
 	const statePath = optionalString(data.statePath, "statePath", file)
 	const staleAfterSeconds = optionalNumber(data.staleAfterSeconds, "staleAfterSeconds", file)
 	const runWhen = optionalString(data.runWhen, "runWhen", file)
@@ -349,6 +350,7 @@ export function taskMarkdownToDefinition(raw: string, file: string): TaskDefinit
 		id,
 		name: asString(data.name, "name", file).trim() || "Untitled task",
 		description: description || undefined,
+		tags,
 		enabled: asBoolean(data.enabled, "enabled", file),
 		schedule: scheduleValue(data.schedule, file),
 		statePath,

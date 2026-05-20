@@ -63,6 +63,7 @@ export interface TaskDefinition {
 	id: string
 	name: string
 	description?: string
+	tags?: string[]
 	enabled: boolean
 	schedule: string | null
 	statePath?: string
