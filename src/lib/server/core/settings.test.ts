@@ -52,6 +52,7 @@ describe("settings ownership", () => {
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
+			activityHeartbeatMs: 2200,
 			mcpServers: [{ name: "wiki", command: "node" }],
 			workingMemoryContext: { pastDays: 3, futureDays: 8 },
 		})
@@ -68,6 +69,7 @@ describe("settings ownership", () => {
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
+			activityHeartbeatMs: 2200,
 			workingMemoryContext: { pastDays: 3, futureDays: 8 },
 			contextSize: 8192,
 			workspace: "~/workspace",
@@ -94,6 +96,7 @@ describe("settings ownership", () => {
 			llmBaseUrl: "http://localhost:8080/v1",
 			llmApiKey: "local",
 			defaultModel: "",
+			activityHeartbeatMs: 1500,
 			mcpServers: [],
 			contextSize: 8192,
 			workspace: "~/workspace",
@@ -107,10 +110,11 @@ describe("settings ownership", () => {
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
+			activityHeartbeatMs: 1800,
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
 			workingMemoryContext: { pastDays: 2, futureDays: 9 },
-				memoryStore: { mem0: { collectionName: "clara_memories" } },
+			memoryStore: { mem0: { collectionName: "clara_memories" } },
 		}
 		const userPreferences: UserPreferences = {
 			contextSize: 4096,
@@ -125,10 +129,11 @@ describe("settings ownership", () => {
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
+			activityHeartbeatMs: 1800,
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
 			workingMemoryContext: { pastDays: 2, futureDays: 9 },
-				memoryStore: { mem0: { collectionName: "clara_memories" } },
+			memoryStore: { mem0: { collectionName: "clara_memories" } },
 		})
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("contextSize")
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("workspace")
@@ -154,6 +159,21 @@ describe("settings ownership", () => {
 		const settings = await loadDeviceSettings()
 
 		expect(settings.workingMemoryContext).toEqual({ pastDays: 7, futureDays: 7 })
+	})
+
+	it("normalizes invalid persisted activity heartbeat interval settings", async () => {
+		mockState.appSettings.set("device_settings", {
+			llmBaseUrl: "http://device.example/v1",
+			llmApiKey: "device-key",
+			defaultModel: "device-model",
+			mcpServers: [],
+			activityHeartbeatMs: Number.NaN,
+		})
+
+		const { loadDeviceSettings } = await import("./settings")
+		const settings = await loadDeviceSettings()
+
+		expect(settings.activityHeartbeatMs).toBe(1500)
 	})
 
 	it("preserves an explicitly configured shared workspace", async () => {

@@ -31,12 +31,13 @@ not stolen before their two-second lease expires.
 
 ## Heartbeat
 
-The assistant emits a structured `system.heartbeat` activity event every five
-seconds while the app process is alive. The event includes app health metadata
-such as status, pid, uptime, and memory usage. The Unicorn daemon maps each
-heartbeat to a tiny center dot on the classic 8x8 HAT. While fresh heartbeats
-keep arriving, that dot breathes continuously. On larger HAT HD displays it uses
-a single center pixel.
+The assistant emits a structured `system.heartbeat` activity event on the
+configured activity heartbeat interval while the app process is alive. The
+default interval is `1500ms`. The event includes app health metadata such as
+status, pid, uptime, and memory usage. The Unicorn daemon maps each heartbeat
+to a tiny center dot on the classic 8x8 HAT. While fresh heartbeats keep
+arriving, that dot breathes continuously. On larger HAT HD displays it uses a
+single center pixel.
 
 At the forced brightness of `1/255`, Unicorn HAT HD truncates
 `channel * brightness` to an integer. For a pixel to be visible at the minimum

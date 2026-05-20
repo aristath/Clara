@@ -2,6 +2,7 @@
 	import { onMount } from "svelte"
 	import McpServersSection from "$lib/components/settings/McpServersSection.svelte"
 	import ToolPermissionsSection from "$lib/components/settings/ToolPermissionsSection.svelte"
+	import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
 	import { errorMessage } from "$lib/errors"
 	import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
 	import type { ToolCatalogItem } from "$lib/types/tools"
@@ -32,6 +33,7 @@
 	let llmBaseUrl = $state("")
 	let llmApiKey = $state("")
 	let defaultModel = $state("")
+	let activityHeartbeatMs = $state(DEFAULT_ACTIVITY_HEARTBEAT_MS)
 	let contextSize = $state(0)
 	let workspace = $state("")
 	let mcpServers = $state<MCPServerConfig[]>([])
@@ -76,6 +78,7 @@
 		llmBaseUrl = source.llmBaseUrl
 		llmApiKey = source.llmApiKey
 		defaultModel = source.defaultModel
+		activityHeartbeatMs = source.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS
 		contextSize = source.contextSize ?? 0
 		workspace = source.workspace ?? ""
 		mcpServers = initialServers
@@ -93,6 +96,7 @@
 			llmBaseUrl: source.llmBaseUrl,
 			llmApiKey: source.llmApiKey,
 			defaultModel: source.defaultModel,
+			activityHeartbeatMs: source.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 			contextSize: source.contextSize ?? 0,
 			workspace: source.workspace ?? "",
 			mcpServers: initialServers,
@@ -113,6 +117,7 @@
 				llmBaseUrl: source.llmBaseUrl,
 				llmApiKey: source.llmApiKey,
 				defaultModel: source.defaultModel,
+				activityHeartbeatMs: source.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 				contextSize: source.contextSize ?? 0,
 				workspace: source.workspace ?? "",
 				mcpServers: initialServers,
@@ -142,6 +147,7 @@
 			llmBaseUrl,
 			llmApiKey,
 			defaultModel,
+			activityHeartbeatMs,
 			contextSize,
 			workspace,
 			mcpServers,
@@ -159,6 +165,7 @@
 		llmBaseUrl: string
 		llmApiKey: string
 		defaultModel: string
+		activityHeartbeatMs: number
 		contextSize: number
 		workspace: string
 		mcpServers: MCPServerConfig[]
@@ -224,6 +231,7 @@
 			llmBaseUrl,
 			llmApiKey,
 			defaultModel,
+			activityHeartbeatMs: normalizeActivityHeartbeatMs(activityHeartbeatMs),
 			mcpServers,
 			toolPermissions,
 			workingMemoryContext: currentWorkingMemoryContext(),
@@ -365,6 +373,10 @@
 							<option value={m}>{m}{models.includes(m) ? "" : " (unavailable)"}</option>
 						{/each}
 					</select>
+				</label>
+				<label>
+					<span>Activity heartbeat interval (ms)</span>
+					<input bind:value={activityHeartbeatMs} type="number" min="100" step="100" placeholder="1500" />
 				</label>
 			</section>
 

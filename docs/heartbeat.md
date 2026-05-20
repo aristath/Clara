@@ -7,9 +7,11 @@ do, own working-memory behavior, or bound autonomous work.
 
 ## Runtime Signal
 
-`src/lib/server/observability/activity.ts` emits `system.heartbeat` every few
-seconds while the app process is alive. The event carries process metadata such
-as pid, uptime, memory usage, and the configured activity heartbeat interval.
+`src/lib/server/observability/activity.ts` emits `system.heartbeat` on the
+configured activity heartbeat interval while the app process is alive. The
+default interval is `1500ms`; it can be edited from Settings -> Device Runtime.
+The event carries process metadata such as pid, uptime, memory usage, and the
+configured activity heartbeat interval.
 
 The browser activity stream and `apps/unicorn-status/server.py` consume the
 same `system.heartbeat` event. The LED daemon uses it only as freshness/liveness

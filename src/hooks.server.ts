@@ -3,12 +3,18 @@ import { startAvatarExpressionController } from "$lib/server/avatar/controller"
 import { startAutonomy } from "$lib/server/autonomy/service"
 import { startActivityHeartbeat } from "$lib/server/observability/activity"
 import { startTelegramBridge } from "$lib/server/integrations/telegram-bridge"
+import { loadDeviceSettings } from "$lib/server/core/settings"
 import { currentUserId, runWithUserContext, sanitizeUserId } from "$lib/server/core/users"
 import { ensureSchedulerStarted } from "$lib/server/scheduling/scheduler"
 import type { Handle } from "@sveltejs/kit"
 
 if (!building) {
-	startActivityHeartbeat()
+	void loadDeviceSettings()
+		.then((settings) => startActivityHeartbeat(settings.activityHeartbeatMs))
+		.catch((err: unknown) => {
+			console.error("Failed to load activity heartbeat settings:", err instanceof Error ? err.message : String(err))
+			startActivityHeartbeat()
+		})
 	startAvatarExpressionController()
 	startAutonomy()
 	startTelegramBridge()

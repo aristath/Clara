@@ -1,4 +1,5 @@
 import type { DeviceSettings, MCPServerConfig, UserPreferences } from "$lib/types/settings"
+import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
 import { normalizeToolPermissions } from "$lib/tool-permissions"
 import { defaultWorkspace } from "./workspace"
 
@@ -44,6 +45,7 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		llmBaseUrl: asString(input.llmBaseUrl, "llmBaseUrl"),
 		llmApiKey: asString(input.llmApiKey, "llmApiKey"),
 		defaultModel: asString(input.defaultModel, "defaultModel"),
+		activityHeartbeatMs: normalizeActivityHeartbeatMs(input.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS),
 		mcpServers: input.mcpServers.map(validateMCPServerConfig),
 	}
 	if (input.toolPermissions !== undefined) {

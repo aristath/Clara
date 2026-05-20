@@ -197,7 +197,7 @@ GET /dashboard/events
 
 SSE stream pushing dashboard state updates. The browser subscribes and falls back to polling `GET /dashboard` if events disconnect.
 
-The dashboard renders above Clara's avatar: a status bar with a lub-dub heartbeat (♥/❤ at 60bpm) and colored status spans, and a token grid of Unicode block characters (█ for content, ▓ for reasoning, ▒ for task, ░ for prefill). When heartbeats go stale (>12s), the heart switches to a slow blink.
+The dashboard renders above Clara's avatar: a status bar with a heartbeat indicator and colored status spans, and a token grid of Unicode block characters (█ for content, ▓ for reasoning, ▒ for task, ░ for prefill). The heart animates one lub-dub sequence only when a real `system.heartbeat` activity event arrives; if heartbeats go stale (>12s), the indicator is hidden.
 
 ## Config
 

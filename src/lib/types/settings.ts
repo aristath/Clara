@@ -21,6 +21,7 @@ export interface DeviceSettings {
 	llmBaseUrl: string
 	llmApiKey: string
 	defaultModel: string
+	activityHeartbeatMs?: number
 	mcpServers: MCPServerConfig[]
 	toolPermissions?: ToolPermissionsSettings
 	postRunHook?: { taskId: string }

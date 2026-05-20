@@ -49,6 +49,31 @@ describe('validateDeviceSettings — required fields', () => {
 	});
 });
 
+describe('validateDeviceSettings — activityHeartbeatMs', () => {
+	it('preserves a configured heartbeat interval', () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			activityHeartbeatMs: 1750,
+			mcpServers: [],
+		});
+
+		expect(result.activityHeartbeatMs).toBe(1750);
+	});
+
+	it('defaults the heartbeat interval when omitted', () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			mcpServers: [],
+		});
+
+		expect(result.activityHeartbeatMs).toBe(1500);
+	});
+});
+
 describe('validateDeviceSettings — toolPermissions', () => {
 	it('preserves Chat and Autonomy tool permission settings', () => {
 		const result = validateDeviceSettings({
