@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
 	compactConversation: vi.fn(),
 	estimateTokens: vi.fn(),
 	emitChatActivity: vi.fn(),
-	emitRun: vi.fn(),
+	emitRunCompact: vi.fn(),
+	emitRunError: vi.fn(),
+	emitRunText: vi.fn(),
 	finishRun: vi.fn(),
 	persistAssistant: vi.fn(),
 }))
@@ -47,15 +49,15 @@ vi.mock('./tool-execution', () => ({
 }))
 
 vi.mock('./compaction', () => ({
-	COMPACT_SENTINEL: '__COMPACT__:',
-	ERROR_SENTINEL: '__ERROR__:',
 	compactConversation: mocks.compactConversation,
 	estimateTokens: mocks.estimateTokens,
 }))
 
 vi.mock('./run-state', () => ({
 	emitChatActivity: mocks.emitChatActivity,
-	emitRun: mocks.emitRun,
+	emitRunCompact: mocks.emitRunCompact,
+	emitRunError: mocks.emitRunError,
+	emitRunText: mocks.emitRunText,
 	finishRun: mocks.finishRun,
 	persistAssistant: mocks.persistAssistant,
 }))
@@ -63,11 +65,11 @@ vi.mock('./run-state', () => ({
 function fakeRun(): ChatRun {
 	return {
 		id: 'chat-run-1',
-		sessionId: '',
-		assistantMessageId: 0,
-		abort: new AbortController(),
-		chunks: [],
-		listeners: new Set(),
+			sessionId: '',
+			assistantMessageId: 0,
+			abort: new AbortController(),
+			streamEvents: [],
+			listeners: new Set(),
 		status: 'running',
 		createdAt: 1000,
 		updatedAt: 1000,
@@ -178,7 +180,7 @@ describe('chat execution', () => {
 			messages: [{ role: 'user', content: 'hello' }],
 		})
 
-		const chunks = mocks.emitRun.mock.calls.map(([, chunk]) => chunk).join('')
+		const chunks = mocks.emitRunText.mock.calls.map(([, chunk]) => chunk).join('')
 		expect(chunks).toContain('Tool call: `run_shell`')
 		expect(chunks).toContain('Tool result: `run_shell`')
 		expect(chunks).not.toContain('[calling tools:')

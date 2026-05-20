@@ -2,20 +2,9 @@ import { sessionStore } from "$lib/store/session"
 import type { RunMode } from "$lib/run-mode"
 import { normalizeContent, type Asset, type ImagePart } from "$lib/types/chat"
 import type { LocalChatMessage, ReactionType } from "$lib/chat-view"
+import { parseChatStreamLine, type ChatContextUsage } from "$lib/chat-stream"
 
-const COMPACT_SENTINEL = "\n__COMPACT__:"
-const ERROR_SENTINEL = "\n__ERROR__:"
-const CONTEXT_USAGE_SENTINEL = "\n__CONTEXT__:"
-const STREAM_SENTINELS = [COMPACT_SENTINEL, ERROR_SENTINEL, CONTEXT_USAGE_SENTINEL]
-const SENTINEL_OVERLAP = Math.max(...STREAM_SENTINELS.map((sentinel) => sentinel.length))
-
-export interface ChatContextUsage {
-	model?: string
-	requestIndex?: number
-	promptTokens?: number
-	completionTokens?: number
-	totalTokens: number
-}
+export type { ChatContextUsage } from "$lib/chat-stream"
 
 export interface LoadedChatState {
 	messages: LocalChatMessage[]
@@ -134,106 +123,44 @@ export async function readChatStream(
 ): Promise<ChatStreamResult> {
 	const reader = body.getReader()
 	const decoder = new TextDecoder()
-	let content = ""
-	let sentinelKind: "compact" | "error" | null = null
-	let sentinelIdx = -1
-	let visibleEnd = 0
+	let buffer = ""
+	let visibleText = ""
+	let terminal: ChatStreamResult | null = null
+	let sawEvent = false
+
+	const consumeLine = (line: string) => {
+		const event = parseChatStreamLine(line)
+		if (!event) return
+		sawEvent = true
+		if (event.type === "text") {
+			visibleText += event.text
+			options.onVisibleText?.(visibleText)
+		} else if (event.type === "context") {
+			options.onContextUsage?.(event.usage)
+		} else if (event.type === "compact") {
+			terminal = { type: "compact", visibleText, payload: event.payload }
+		} else if (event.type === "error") {
+			terminal = { type: "error", visibleText, error: event.error }
+		}
+	}
 
 	while (true) {
 		const { done, value } = await reader.read()
 		if (done) break
 		if (options.isActive && !options.isActive()) break
-		const previousLength = content.length
-		content += decoder.decode(value, { stream: true })
-		content = consumeContextUsageSentinels(content, options.onContextUsage)
-		if (sentinelIdx === -1) {
-			const scanFrom = Math.max(0, Math.min(previousLength, content.length) - SENTINEL_OVERLAP)
-			const compactAt = content.indexOf(COMPACT_SENTINEL, scanFrom)
-			const errorAt = content.indexOf(ERROR_SENTINEL, scanFrom)
-			if (compactAt !== -1 && (errorAt === -1 || compactAt < errorAt)) {
-				sentinelKind = "compact"
-				sentinelIdx = compactAt
-			} else if (errorAt !== -1) {
-				sentinelKind = "error"
-				sentinelIdx = errorAt
-			}
-			visibleEnd = sentinelIdx === -1 ? content.length : sentinelIdx
-		}
-		options.onVisibleText?.(content.slice(0, safeVisibleEnd(content, visibleEnd)))
-	}
-
-	content += decoder.decode()
-	content = consumeContextUsageSentinels(content, options.onContextUsage)
-	if (!content) return { type: "empty" }
-	if (sentinelKind === "compact") {
-		return {
-			type: "compact",
-			visibleText: content.slice(0, sentinelIdx),
-			payload: content.slice(sentinelIdx + COMPACT_SENTINEL.length).trim(),
+		buffer += decoder.decode(value, { stream: true })
+		const lines = buffer.split("\n")
+		buffer = lines.pop() ?? ""
+		for (const line of lines) {
+			consumeLine(line)
 		}
 	}
-	if (sentinelKind === "error") {
-		return {
-			type: "error",
-			visibleText: content.slice(0, sentinelIdx),
-			error: content.slice(sentinelIdx + ERROR_SENTINEL.length).trim(),
-		}
-	}
-	return { type: "message", text: content }
-}
 
-function consumeContextUsageSentinels(
-	content: string,
-	onContextUsage?: (usage: ChatContextUsage) => void,
-): string {
-	let output = ""
-	let cursor = 0
-	while (true) {
-		const at = content.indexOf(CONTEXT_USAGE_SENTINEL, cursor)
-		if (at === -1) break
-		const payloadStart = at + CONTEXT_USAGE_SENTINEL.length
-		const payloadEnd = content.indexOf("\n", payloadStart)
-		if (payloadEnd === -1) break
-		output += content.slice(cursor, at)
-		const usage = decodeContextUsage(content.slice(payloadStart, payloadEnd))
-		if (usage) onContextUsage?.(usage)
-		cursor = payloadEnd + 1
-	}
-	return output + content.slice(cursor)
-}
-
-function safeVisibleEnd(content: string, visibleEnd: number): number {
-	let end = visibleEnd
-	const visible = content.slice(0, end)
-	for (const sentinel of STREAM_SENTINELS) {
-		for (let length = 2; length < sentinel.length; length++) {
-			if (visible.endsWith(sentinel.slice(0, length))) {
-				end = Math.min(end, visible.length - length)
-			}
-		}
-	}
-	return end
-}
-
-function decodeContextUsage(payload: string): ChatContextUsage | null {
-	try {
-		const parsed = JSON.parse(atob(payload)) as Record<string, unknown>
-		const totalTokens = numericTokenCount(parsed.totalTokens)
-		if (totalTokens === null) return null
-		return {
-			...(typeof parsed.model === "string" ? { model: parsed.model } : {}),
-			...(numericTokenCount(parsed.requestIndex) !== null ? { requestIndex: numericTokenCount(parsed.requestIndex)! } : {}),
-			...(numericTokenCount(parsed.promptTokens) !== null ? { promptTokens: numericTokenCount(parsed.promptTokens)! } : {}),
-			...(numericTokenCount(parsed.completionTokens) !== null ? { completionTokens: numericTokenCount(parsed.completionTokens)! } : {}),
-			totalTokens,
-		}
-	} catch {
-		return null
-	}
-}
-
-function numericTokenCount(value: unknown): number | null {
-	return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null
+	buffer += decoder.decode()
+	if (buffer.trim()) consumeLine(buffer)
+	if (terminal) return terminal
+	if (!sawEvent && !visibleText) return { type: "empty" }
+	return { type: "message", text: visibleText }
 }
 
 async function expectChatStream(response: Response): Promise<ChatRunStream> {

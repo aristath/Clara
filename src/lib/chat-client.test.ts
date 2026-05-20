@@ -7,6 +7,7 @@ import {
 	toggleMessageReaction,
 	uploadImageFiles,
 } from "./chat-client"
+import { encodeChatStreamEvent } from "./chat-stream"
 import { sessionStore } from "./store/session"
 
 function streamFrom(chunks: string[]): ReadableStream<Uint8Array> {
@@ -20,23 +21,31 @@ function streamFrom(chunks: string[]): ReadableStream<Uint8Array> {
 }
 
 describe("readChatStream", () => {
-	it("streams visible text while returning the final message", async () => {
-		const visible: string[] = []
+		it("streams visible text while returning the final message", async () => {
+			const visible: string[] = []
 
-		const result = await readChatStream(streamFrom(["hel", "lo"]), {
-			onVisibleText: (text) => visible.push(text),
-		})
+			const result = await readChatStream(streamFrom([
+				encodeChatStreamEvent({ type: "text", text: "hel" }),
+				encodeChatStreamEvent({ type: "text", text: "lo" }),
+			]), {
+				onVisibleText: (text) => visible.push(text),
+			})
 
 		expect(visible).toEqual(["hel", "hello"])
 		expect(result).toEqual({ type: "message", text: "hello" })
 	})
 
-	it("detects compaction sentinels split across chunks", async () => {
-		const visible: string[] = []
+		it("detects compaction events split across chunks", async () => {
+			const visible: string[] = []
+			const event = encodeChatStreamEvent({ type: "compact", payload: "eyJvayI6dHJ1ZX0=" })
 
-		const result = await readChatStream(streamFrom(["visible\n__COM", "PACT__:eyJvayI6dHJ1ZX0="]), {
-			onVisibleText: (text) => visible.push(text),
-		})
+			const result = await readChatStream(streamFrom([
+				encodeChatStreamEvent({ type: "text", text: "visible" }),
+				event.slice(0, 10),
+				event.slice(10),
+			]), {
+				onVisibleText: (text) => visible.push(text),
+			})
 
 		expect(visible.at(-1)).toBe("visible")
 		expect(result).toEqual({
@@ -46,8 +55,11 @@ describe("readChatStream", () => {
 		})
 	})
 
-	it("separates streamed content from terminal errors", async () => {
-		const result = await readChatStream(streamFrom(["partial\n__ERROR__:tool failed"]))
+		it("separates streamed content from terminal errors", async () => {
+			const result = await readChatStream(streamFrom([
+				encodeChatStreamEvent({ type: "text", text: "partial" }),
+				encodeChatStreamEvent({ type: "error", error: "tool failed" }),
+			]))
 
 		expect(result).toEqual({
 			type: "error",
@@ -56,21 +68,25 @@ describe("readChatStream", () => {
 		})
 	})
 
-	it("strips context-usage sentinels and reports token usage", async () => {
-		const usage = Buffer.from(JSON.stringify({
-			model: "qwen",
-			requestIndex: 1,
-			promptTokens: 17,
-			completionTokens: 2,
-			totalTokens: 19,
-		})).toString("base64")
-		const visible: string[] = []
-		const usages: unknown[] = []
+		it("handles context-usage events without adding them to visible text", async () => {
+			const usage = {
+				model: "qwen",
+				requestIndex: 1,
+				promptTokens: 17,
+				completionTokens: 2,
+				totalTokens: 19,
+			}
+			const visible: string[] = []
+			const usages: unknown[] = []
 
-		const result = await readChatStream(streamFrom(["hel", `\n__CONTEXT__:${usage}\n`, "lo"]), {
-			onVisibleText: (text) => visible.push(text),
-			onContextUsage: (value) => usages.push(value),
-		})
+			const result = await readChatStream(streamFrom([
+				encodeChatStreamEvent({ type: "text", text: "hel" }),
+				encodeChatStreamEvent({ type: "context", usage }),
+				encodeChatStreamEvent({ type: "text", text: "lo" }),
+			]), {
+				onVisibleText: (text) => visible.push(text),
+				onContextUsage: (value) => usages.push(value),
+			})
 
 		expect(visible.at(-1)).toBe("hello")
 		expect(usages).toEqual([{
@@ -83,16 +99,20 @@ describe("readChatStream", () => {
 		expect(result).toEqual({ type: "message", text: "hello" })
 	})
 
-	it("does not expose split context-usage sentinels as visible text", async () => {
-		const usage = Buffer.from(JSON.stringify({ totalTokens: 19 })).toString("base64")
-		const visible: string[] = []
+		it("does not expose split context-usage events as visible text", async () => {
+			const event = encodeChatStreamEvent({ type: "context", usage: { totalTokens: 19 } })
+			const visible: string[] = []
 
-		await readChatStream(streamFrom(["hello\n__CON", `TEXT__:${usage}\n`]), {
-			onVisibleText: (text) => visible.push(text),
+			await readChatStream(streamFrom([
+				encodeChatStreamEvent({ type: "text", text: "hello" }),
+				event.slice(0, 12),
+				event.slice(12),
+			]), {
+				onVisibleText: (text) => visible.push(text),
+			})
+
+			expect(visible).toEqual(["hello"])
 		})
-
-		expect(visible).toEqual(["hello", "hello"])
-	})
 
 	it("returns empty when the stream has no content", async () => {
 		await expect(readChatStream(streamFrom([]))).resolves.toEqual({ type: "empty" })

@@ -3,6 +3,7 @@ import { appendChatRunEvent, createChatRunRecord, finishChatRunRecord } from "..
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
 import { serializeContent, textContent } from "$lib/types/chat"
+import { encodeChatStreamEvent, type ChatContextUsage, type ChatStreamEvent } from "$lib/chat-stream"
 
 const RECENT_RUN_TTL_MS = 10 * 60 * 1000
 
@@ -13,8 +14,8 @@ export interface ChatRun {
 	sessionId: string
 	assistantMessageId: number
 	abort: AbortController
-	chunks: string[]
-	listeners: Set<(chunk: string) => void>
+	streamEvents: ChatStreamEvent[]
+	listeners: Set<(event: ChatStreamEvent | null) => void>
 	status: ChatRunStatus
 	error?: string
 	createdAt: number
@@ -52,12 +53,28 @@ export function abortChatRun(run: ChatRun): boolean {
 	return true
 }
 
-export function emitRun(run: ChatRun, chunk: string) {
-	run.chunks.push(chunk)
+export function emitRunText(run: ChatRun, text: string) {
+	emitRunEvent(run, { type: "text", text }, "chunk", { text })
+}
+
+export function emitRunContextUsage(run: ChatRun, usage: ChatContextUsage) {
+	emitRunEvent(run, { type: "context", usage }, "context_usage", usage)
+}
+
+export function emitRunCompact(run: ChatRun, payload: string) {
+	emitRunEvent(run, { type: "compact", payload }, "compact", { payload })
+}
+
+export function emitRunError(run: ChatRun, error: string) {
+	emitRunEvent(run, { type: "error", error }, "error", { error })
+}
+
+function emitRunEvent(run: ChatRun, event: ChatStreamEvent, historyType: string, historyPayload: unknown) {
+	run.streamEvents.push(event)
 	run.updatedAt = Date.now()
-	appendChatRunEvent(run.id, "chunk", { text: chunk })
+	appendChatRunEvent(run.id, historyType, historyPayload)
 	for (const listener of run.listeners) {
-		try { listener(chunk) } catch { run.listeners.delete(listener) }
+		try { listener(event) } catch { run.listeners.delete(listener) }
 	}
 }
 
@@ -68,7 +85,7 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 	finishChatRunRecord(run.id, status, run.assistantContent.slice(0, 500) || null, errorMessage ?? null)
 	activeRunBySession.delete(run.sessionId)
 	for (const listener of run.listeners) {
-		try { listener("") } catch {}
+		try { listener(null) } catch {}
 	}
 	run.listeners.clear()
 }
@@ -104,23 +121,23 @@ export function maybePersistAssistant(run: ChatRun, content: string) {
 
 export function streamChatRun(run: ChatRun): Response {
 	const encoder = new TextEncoder()
-	let listener: ((chunk: string) => void) | null = null
+	let listener: ((event: ChatStreamEvent | null) => void) | null = null
 	const stream = new ReadableStream({
 		start(controller) {
 			let closed = false
-			const write = (chunk: string) => {
+			const write = (event: ChatStreamEvent | null) => {
 				if (closed) return
-				if (!chunk && run.status !== "running") {
+				if (!event && run.status !== "running") {
 					closed = true
 					try { controller.close() } catch {}
 					return
 				}
-				if (!chunk) return
-				try { controller.enqueue(encoder.encode(chunk)) } catch { closed = true }
+				if (!event) return
+				try { controller.enqueue(encoder.encode(encodeChatStreamEvent(event))) } catch { closed = true }
 			}
-			for (const chunk of run.chunks) write(chunk)
+			for (const event of run.streamEvents) write(event)
 			if (run.status !== "running") {
-				write("")
+				write(null)
 				return
 			}
 			listener = write
@@ -133,7 +150,7 @@ export function streamChatRun(run: ChatRun): Response {
 
 	return new Response(stream, {
 		headers: {
-			"Content-Type": "text/plain; charset=utf-8",
+			"Content-Type": "application/x-ndjson; charset=utf-8",
 			"Cache-Control": "no-cache",
 			"X-Accel-Buffering": "no",
 			"X-Chat-Run-Id": run.id,
@@ -165,7 +182,7 @@ function createChatRun(sessionId: string, assistantMessageId: number): ChatRun {
 		sessionId,
 		assistantMessageId,
 		abort: new AbortController(),
-		chunks: [],
+		streamEvents: [],
 		listeners: new Set(),
 		status: "running",
 		createdAt: now,

@@ -21,6 +21,7 @@ import { ensureUserDir, labelFromUserId, loadProfiles, runWithUserContext, sanit
 import { queueChatEmbeddingIndex } from "../chat/search"
 import { errorMessage } from "$lib/errors"
 import { stripToolTraceBlocks } from "$lib/tool-trace"
+import { parseChatStreamLine } from "$lib/chat-stream"
 
 let started = false
 let stopping = false
@@ -59,11 +60,9 @@ function visibleTelegramReply(text: string): string {
 	const cleaned = stripToolTraceBlocks(text
 		.replace(/<think>[\s\S]*?<\/think>/g, "")
 		.replace(/<think>[\s\S]*/g, "")
-		.replace(/\n?__COMPACT__:[A-Za-z0-9+/=]+\n?/g, "")
 	)
 		.trim()
-	const error = cleaned.match(/__ERROR__:(.+)$/s)
-	return (error ? `Assistant error: ${error[1].trim()}` : cleaned).trim()
+	return cleaned
 }
 
 async function requestAssistantReply(config: TelegramConfig, sessionId: string, chatId: string): Promise<void> {
@@ -87,13 +86,27 @@ async function requestAssistantReply(config: TelegramConfig, sessionId: string, 
 		return
 	}
 
-	let body = ""
+	let reply = ""
+	let terminalError = ""
+	let buffer = ""
 	const decoder = new TextDecoder()
-	for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-		body += decoder.decode(chunk, { stream: true })
+	const consumeLine = (line: string) => {
+		const event = parseChatStreamLine(line)
+		if (!event) return
+		if (event.type === "text") reply += event.text
+		else if (event.type === "error") terminalError = event.error
 	}
-	body += decoder.decode()
-	await sendTelegramMessage(visibleTelegramReply(body) || "Done.", { config, chatId })
+
+	for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+		buffer += decoder.decode(chunk, { stream: true })
+		const lines = buffer.split("\n")
+		buffer = lines.pop() ?? ""
+		for (const line of lines) consumeLine(line)
+	}
+	buffer += decoder.decode()
+	if (buffer.trim()) consumeLine(buffer)
+	const visible = terminalError ? `Assistant error: ${terminalError}` : visibleTelegramReply(reply)
+	await sendTelegramMessage(visible || "Done.", { config, chatId })
 }
 
 async function stopAssistantReply(config: TelegramConfig, sessionId: string, chatId: string): Promise<void> {

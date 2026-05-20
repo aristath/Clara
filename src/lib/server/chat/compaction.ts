@@ -3,9 +3,6 @@ import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { llmString } from "../llm/strings"
 import { messageParamText } from "./messages"
 
-export const COMPACT_SENTINEL = "__COMPACT__:"
-export const ERROR_SENTINEL = "__ERROR__:"
-
 export function estimateTokens(messages: OpenAI.Chat.ChatCompletionMessageParam[]): number {
 	let chars = 0
 	for (const message of messages) {
