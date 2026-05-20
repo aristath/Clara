@@ -288,7 +288,6 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.png': 'image/png',
-  '.ttf': 'font/ttf',
 };
 
 // Cache-Control per extension: HTML/JS no-store, PNGs long-lived.
@@ -297,7 +296,6 @@ const CACHE = {
   '.json': 'no-store, no-cache, must-revalidate',
   '.js': 'no-store, no-cache, must-revalidate',
   '.png': 'public, max-age=31536000, immutable',
-  '.ttf': 'public, max-age=31536000, immutable',
 };
 
 function sendJson(res, status, payload) {
@@ -463,13 +461,6 @@ function getStaticFilePath(pathname) {
   }
   if (decodedPath === '/vendor/dompurify/purify.min.js') {
     return { filePath: join(DIR, 'vendor', 'dompurify', 'purify.min.js'), servePath: decodedPath };
-  }
-
-  const fontPrefix = '/fonts/doto/';
-  if (decodedPath.startsWith(fontPrefix)) {
-    const fontName = decodedPath.slice(fontPrefix.length);
-    if (!/^Doto-(Regular|SemiBold|Bold)\.ttf$/.test(fontName)) return { status: 404, message: 'Not found' };
-    return { filePath: join(DIR, 'fonts', 'doto', fontName), servePath: decodedPath };
   }
 
   const imagePrefix = `/images/expressions/${THEME}/`;
