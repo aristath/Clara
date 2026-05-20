@@ -2,8 +2,10 @@
 	import { onMount, tick } from "svelte"
 	import { errorMessage, isAbortError } from "$lib/errors"
 	import MarkdownCodeEditor from "$lib/components/MarkdownCodeEditor.svelte"
+	import ScheduleEditor from "$lib/components/ScheduleEditor.svelte"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import { magiStore } from "$lib/store/magi"
+	import { readTaskScheduleFromMarkdown, updateTaskScheduleMarkdown } from "$lib/task-frontmatter"
 	import {
 		createTask as createTaskDefinition,
 		deleteTask as deleteTaskDefinition,
@@ -52,6 +54,7 @@
 
 	const dirty = $derived(Boolean(loadedTask && draftMarkdown !== loadedTask.markdown))
 	const loadedTaskInvalid = $derived(Boolean(loadedTask && "invalid" in loadedTask && loadedTask.invalid))
+	const draftSchedule = $derived(readTaskScheduleFromMarkdown(draftMarkdown))
 
 	onMount(() => {
 		void loadAll()
@@ -305,6 +308,16 @@
 		errorText = ""
 		lintText = ""
 	}
+
+	function updateDraftSchedule(next: Parameters<typeof updateTaskScheduleMarkdown>[1]) {
+		try {
+			draftMarkdown = updateTaskScheduleMarkdown(draftMarkdown, next)
+			lintText = ""
+			errorText = ""
+		} catch (err: unknown) {
+			errorText = errorMessage(err)
+		}
+	}
 </script>
 
 <section class="definitions-panel">
@@ -379,6 +392,22 @@
 				{#if loadedTaskInvalid && "error" in loadedTask}
 					<div class="error-banner">parse error: {loadedTask.error}</div>
 				{/if}
+
+				<div class="schedule-panel">
+					<div class="schedule-panel-head">
+						<span>Schedule</span>
+						<small>{draftSchedule.error ? draftSchedule.error : dirty ? "unsaved" : "saved"}</small>
+					</div>
+					{#if draftSchedule.error}
+						<div class="schedule-unavailable">schedule controls unavailable until frontmatter is valid</div>
+					{:else}
+						<ScheduleEditor
+							schedule={draftSchedule.schedule}
+							schedulePolicy={draftSchedule.schedulePolicy}
+							onUpdate={updateDraftSchedule}
+						/>
+					{/if}
+				</div>
 
 				<label class="textarea-label">
 					<span>Task Markdown</span>
@@ -576,6 +605,36 @@
 	.textarea-label :global(.editor-shell) {
 		flex: 1 1 auto;
 		min-height: 0;
+	}
+
+	.schedule-panel {
+		display: grid;
+		gap: 0.55rem;
+		padding: 0.65rem;
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		background: #0d140d;
+	}
+
+	.schedule-panel-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		font-family: monospace;
+	}
+
+	.schedule-panel-head span {
+		color: var(--text);
+		font-size: 0.78rem;
+		font-weight: bold;
+		text-transform: uppercase;
+	}
+
+	.schedule-unavailable {
+		color: #ff9a9a;
+		font-family: monospace;
+		font-size: 0.78rem;
 	}
 
 	select {

@@ -102,6 +102,7 @@
 		{ label: "1h", seconds: 60 * 60 },
 		{ label: "3h", seconds: 3 * 60 * 60 },
 		{ label: "6h", seconds: 6 * 60 * 60 },
+		{ label: "8h", seconds: 8 * 60 * 60 },
 		{ label: "12h", seconds: 12 * 60 * 60 },
 		{ label: "24h", seconds: 24 * 60 * 60 },
 	]
