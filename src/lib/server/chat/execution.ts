@@ -27,6 +27,7 @@ const MAX_TOOL_INTENT_CORRECTIONS = 2
 export interface ChatRequestBody {
 	messages: IncomingChatMessage[]
 	agentId?: string
+	skillId?: string
 	temperature?: number
 	sessionId?: string
 	mode?: RunMode
@@ -43,6 +44,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		const context = await prepareChatExecutionContext({
 			messages,
 			agentId,
+			skillId: body.skillId,
 			temperature,
 			runMode,
 			signal,
@@ -68,6 +70,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		}
 		emitChatActivity(run, "chat.started", {
 			agentId,
+			skillId: body.skillId,
 			mode: runMode,
 			model: settings.defaultModel,
 			messageCount: messages.length,

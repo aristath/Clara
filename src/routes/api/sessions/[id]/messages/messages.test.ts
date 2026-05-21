@@ -19,7 +19,7 @@ beforeAll(async () => {
 	stmts = mod.stmts;
 });
 
-const { GET, POST, PUT } = await import('./+server');
+const { DELETE, GET, POST, PUT } = await import('./+server');
 
 const SESSION_ID = 'sess-1';
 
@@ -49,6 +49,15 @@ describe('messages route — bumps session.updated_at', () => {
 
 	it('PUT /messages (compact) bumps updated_at on the session', async () => {
 		await PUT(makeEvent({ messages: [{ role: 'user', content: 'a' }] }));
+		const row = stmts.getSession.get(SESSION_ID) as { updated_at: number };
+		expect(row.updated_at).toBeGreaterThan(1000);
+	});
+
+	it('DELETE /messages deletes all messages and bumps updated_at on the session', async () => {
+		await POST(makeEvent({ role: 'user', content: 'hi' }));
+		await DELETE(makeEvent());
+
+		expect(stmts.loadMessages.all(SESSION_ID)).toEqual([]);
 		const row = stmts.getSession.get(SESSION_ID) as { updated_at: number };
 		expect(row.updated_at).toBeGreaterThan(1000);
 	});

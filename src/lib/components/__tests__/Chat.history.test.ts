@@ -23,6 +23,7 @@ vi.mock('$lib/store/session', () => {
 		loadMessages: vi.fn(async () => []),
 		appendMessage: vi.fn(async () => {}),
 		replaceMessages: vi.fn(async () => {}),
+		clearMessages: vi.fn(async () => {}),
 	};
 	return { sessionStore: store };
 });
@@ -104,6 +105,44 @@ describe('Chat — history sending', () => {
 		expect(body.messages[0]).toMatchObject({
 			role: 'user',
 			content: { version: 1, parts: [{ type: 'text', text: 'hello' }] },
+		});
+	});
+
+	it('persists skill slash invocations visibly while passing the skill id to the run', async () => {
+		fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+			const url = String(input);
+			if (url === '/api/skills') {
+				return Response.json([{ id: 'research', name: 'Research', description: 'Research things' }]);
+			}
+			if (url.endsWith('/reactions')) return new Response('{}');
+			return new Response(encodeChatStreamEvent({ type: 'text', text: 'ok' }));
+		});
+
+		const { container } = render(Chat);
+		await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/skills')).toBe(true));
+		await typeMessage(container, '/research check this');
+		await waitFor(() => expect(container.textContent).toContain('/research <request>'));
+
+		const sendBtn = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Send')!;
+		await waitFor(() => expect(sendBtn.disabled).toBe(false));
+		await fireEvent.click(sendBtn);
+
+		await waitFor(() => {
+			const userCall = vi.mocked(sessionStore.appendMessage).mock.calls.find(([, role]) => role === 'user');
+			expect(userCall?.[2]).toMatchObject({
+				version: 1,
+				parts: [{ type: 'text', text: '/research check this' }],
+			});
+		});
+
+		const chatCall = fetchMock.mock.calls.find(([url]) => String(url) === '/api/chat');
+		expect(chatCall).toBeDefined();
+		const [, init] = chatCall!;
+		const body = JSON.parse(init.body as string);
+		expect(body.skillId).toBe('research');
+		expect(body.messages[0]).toMatchObject({
+			role: 'user',
+			content: { version: 1, parts: [{ type: 'text', text: '/research check this' }] },
 		});
 	});
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Settings } from '$lib/types/settings'
-import { buildSystemPrompt } from './context'
+import { textContent } from '$lib/types/chat'
+import { buildSystemPrompt, slashSkillIdFromLatestUserMessage } from './context'
 import { buildMemoryContext } from '../memory/context'
 import { formatWorkingMemoryContext } from '../memory/working-memory'
 
@@ -61,5 +62,46 @@ describe('chat context', () => {
 
 		expect(prompt).toContain('# Relevant Memory')
 		expect(prompt).not.toContain('# Memory')
+	})
+
+	it('injects a forced slash-command skill into the system prompt', async () => {
+		const prompt = await buildSystemPrompt({
+			settings,
+			cleanMessages: [{ role: 'user', content: 'Use this capability' }],
+			agent: null,
+			forcedSkill: {
+				id: 'research',
+				name: 'Research',
+				description: 'Research things',
+				content: 'Follow the research procedure.',
+			},
+			runMode: 'balanced',
+			workspace: settings.workspace,
+		})
+
+		expect(prompt).toContain('## Skill: Research')
+		expect(prompt).toContain('Follow the research procedure.')
+	})
+
+	it('infers a slash skill from the latest user message only', () => {
+		expect(slashSkillIdFromLatestUserMessage([
+			{ role: 'user', content: textContent('/research old request') },
+			{ role: 'assistant', content: textContent('done') },
+			{ role: 'user', content: textContent('/critic new request') },
+		])).toBe('critic')
+
+		expect(slashSkillIdFromLatestUserMessage([
+			{ role: 'user', content: textContent('/research old request') },
+			{ role: 'assistant', content: textContent('done') },
+			{ role: 'user', content: textContent('normal follow-up') },
+		])).toBeNull()
+
+		expect(slashSkillIdFromLatestUserMessage([
+			{ role: 'user', content: textContent('/clear') },
+		])).toBeNull()
+
+		expect(slashSkillIdFromLatestUserMessage([
+			{ role: 'user', content: textContent('/foo.bar normal text') },
+		])).toBeNull()
 	})
 })

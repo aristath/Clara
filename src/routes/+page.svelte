@@ -15,7 +15,7 @@
 	import AppSidebar from "$lib/components/AppSidebar.svelte"
 	import { DEFAULT_ACTIVITY_HEARTBEAT_MS } from "$lib/activity-heartbeat"
 	import type { AgentConfig } from "$lib/types/agents"
-	import type { Settings } from "$lib/types/settings"
+	import type { DeviceSettings, Settings } from "$lib/types/settings"
 	import type { UserProfile } from "$lib/types/user"
 	import { ACTIVE_VIEW_KEY, normalizeAppView, type AppView } from "$lib/types/app-view"
 	import { sessionStore } from "$lib/store/session"
@@ -93,6 +93,33 @@
 
 	function onSettingsSave(updated: Settings) {
 		settings = updated
+	}
+
+	async function setDefaultModel(model: string) {
+		const nextSettings = { ...settings, defaultModel: model }
+		const response = await fetch('/api/settings/device', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(deviceSettingsFrom(nextSettings)),
+		})
+		if (!response.ok) throw new Error(await response.text())
+		settings = nextSettings
+	}
+
+	function deviceSettingsFrom(source: Settings): DeviceSettings {
+		const deviceSettings: DeviceSettings = {
+			llmBaseUrl: source.llmBaseUrl,
+			llmApiKey: source.llmApiKey,
+			defaultModel: source.defaultModel,
+			activityHeartbeatMs: source.activityHeartbeatMs,
+			mcpServers: source.mcpServers,
+			toolPermissions: source.toolPermissions,
+			toolIntentGuard: source.toolIntentGuard,
+			workingMemoryContext: source.workingMemoryContext,
+			memoryStore: source.memoryStore,
+		}
+		if (source.postRunHook) deviceSettings.postRunHook = source.postRunHook
+		return deviceSettings
 	}
 
 	let creatingSession = $state(false)
@@ -219,7 +246,13 @@
 
 	<main>
 		<section class="view chat-view" class:active={activeView === 'chat'}>
-			<Chat active={activeView === 'chat'} contextWindow={activeContextWindow} />
+			<Chat
+				active={activeView === 'chat'}
+				contextWindow={activeContextWindow}
+				{models}
+				defaultModel={settings.defaultModel}
+				onModelChange={setDefaultModel}
+			/>
 		</section>
 
 		{#if activeView === 'runs'}

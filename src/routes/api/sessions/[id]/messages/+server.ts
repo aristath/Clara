@@ -3,7 +3,7 @@ import type { RequestHandler } from './$types'
 import { errorMessage, errorStatus } from '$lib/errors'
 import { readJsonObjectBody } from '$lib/server/http'
 import type { MessageRole } from '$lib/types/chat'
-import { appendChatMessage, loadChatMessages, replaceChatMessages } from '$lib/server/chat/sessions'
+import { appendChatMessage, deleteChatMessages, loadChatMessages, replaceChatMessages } from '$lib/server/chat/sessions'
 
 const VALID_ROLES: MessageRole[] = ['user', 'assistant']
 
@@ -52,6 +52,18 @@ export const PUT: RequestHandler = async ({ params, request }) => {
     console.error("Failed to replace messages:", errorMessage(err))
     throw err
   }
+}
+
+export const DELETE: RequestHandler = async ({ params }) => {
+	try {
+		if (!deleteChatMessages(params.id)) error(404, "Session not found")
+
+		return json({ ok: true })
+	} catch (err: unknown) {
+		if (errorStatus(err)) throw err
+		console.error("Failed to delete messages:", errorMessage(err))
+		throw err
+	}
 }
 
 export const POST: RequestHandler = async ({ params, request }) => {

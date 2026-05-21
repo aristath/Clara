@@ -22,6 +22,7 @@ export interface ChatRunRequest {
 	temperature: number
 	mode: RunMode
 	agentId?: string | null
+	skillId?: string
 }
 
 export interface ChatRunStream {
@@ -71,6 +72,7 @@ export async function startChatRun(request: ChatRunRequest, signal: AbortSignal)
 			temperature: request.temperature,
 			mode: request.mode,
 			...(request.agentId ? { agentId: request.agentId } : {}),
+			...(request.skillId ? { skillId: request.skillId } : {}),
 		}),
 		signal,
 	})

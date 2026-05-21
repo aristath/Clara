@@ -120,6 +120,18 @@ export function replaceChatMessages(
 	return true
 }
 
+export function deleteChatMessages(sessionId: string): boolean {
+	if (!getChatSession(sessionId)) return false
+
+	const now = Date.now()
+	db.transaction(() => {
+		stmts.deleteMessages.run(sessionId)
+		stmts.bumpSession.run(now, sessionId)
+	})()
+	queueChatEmbeddingIndex()
+	return true
+}
+
 export function appendChatMessage(
 	sessionId: string,
 	role: MessageRole,

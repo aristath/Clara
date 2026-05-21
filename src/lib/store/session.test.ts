@@ -26,6 +26,7 @@ describe("sessionStore", () => {
 		await sessionStore.loadMessages("folder/session")
 		await sessionStore.appendMessage("folder/session", "user", textContent("hello"))
 		await sessionStore.replaceMessages("folder/session", [{ role: "user", content: textContent("hello") }])
+		await sessionStore.clearMessages("folder/session")
 		await sessionStore.rename("folder/session", "renamed")
 		await sessionStore.updateAgent("folder/session", null)
 		await sessionStore.archive("folder/session", true)
@@ -36,11 +37,28 @@ describe("sessionStore", () => {
 			"/api/sessions/folder%2Fsession/messages",
 			"/api/sessions/folder%2Fsession/messages",
 			"/api/sessions/folder%2Fsession/messages",
+			"/api/sessions/folder%2Fsession/messages",
 			"/api/sessions/folder%2Fsession",
 			"/api/sessions/folder%2Fsession",
 			"/api/sessions/folder%2Fsession",
 			"/api/sessions/folder%2Fsession",
 		])
+	})
+
+	it("throws when replacing messages fails", async () => {
+		vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 500 })))
+
+		await expect(sessionStore.replaceMessages("session-1", [])).rejects.toThrow(
+			"Failed to replace messages for session session-1: nope",
+		)
+	})
+
+	it("throws when deleting messages fails", async () => {
+		vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 500 })))
+
+		await expect(sessionStore.clearMessages("session-1")).rejects.toThrow(
+			"Failed to delete messages for session session-1: nope",
+		)
 	})
 
 	it("uses the saved session returned by the rename endpoint", async () => {
