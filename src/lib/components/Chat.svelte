@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from "svelte"
+	import { onMount, tick } from "svelte"
 	import ChatMessage from "$lib/components/chat/ChatMessage.svelte"
 	import { assistantContentFromText, setTextPart } from "$lib/chat-content"
 	import { clearChatSegmentCache, type LocalChatMessage, type ReactionType } from "$lib/chat-view"
@@ -18,13 +18,31 @@
 	import { clientId } from "$lib/client-id"
 	import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 	import {
+		SLASH_COMMANDS,
+		isSlashCommandName,
+		parseSlashCommand,
+		type SlashCommandDefinition,
+	} from "$lib/slash-commands"
+	import {
 		contentText,
 		textContent,
 		type ImagePart,
 		type MessageContent,
 	} from "$lib/types/chat"
 
-	let { active = true, contextWindow = null } = $props<{ active?: boolean; contextWindow?: number | null }>()
+	let {
+		active = true,
+		contextWindow = null,
+		models = [],
+		defaultModel = "",
+		onModelChange,
+	} = $props<{
+		active?: boolean
+		contextWindow?: number | null
+		models?: string[]
+		defaultModel?: string
+		onModelChange?: (model: string) => void | Promise<void>
+	}>()
 	let wasActive = false
 
 	// Clear cache when switching sessions to avoid stale entries
@@ -49,6 +67,10 @@
 	let pendingImages: ImagePart[] = $state([])
 	let uploading = $state(false)
 	let uploadError = $state("")
+	let commandPanel = $state<"help" | "sessions" | "models" | null>(null)
+	let commandBusy = $state(false)
+	let commandStatus = $state<{ kind: "info" | "error"; text: string } | null>(null)
+	let skills = $state<SlashSkill[]>([])
 	let messagesEl: HTMLElement
 	let textareaEl: HTMLTextAreaElement
 	let fileInputEl: HTMLInputElement
@@ -69,6 +91,35 @@
 				: `${formatTokenCount(contextWindow)} token context`
 			: "",
 	)
+	const slashInput = $derived(input.trimStart().startsWith("/") ? input.trimStart() : "")
+	const slashQuery = $derived(slashInput ? slashInput.slice(1).split(/\s+/, 1)[0].toLowerCase() : "")
+	const slashItems = $derived([
+		...SLASH_COMMANDS.map((command) => ({ kind: "command" as const, name: command.name, usage: command.usage, description: command.description, command })),
+		...skills.map((skill) => ({
+			kind: "skill" as const,
+			name: skill.id,
+			usage: `/${skill.id} <request>`,
+			description: skill.description || skill.name,
+			skill,
+		})),
+	])
+	const commandSuggestions = $derived(
+		slashInput && !commandPanel
+			? slashItems.filter((item) => item.name.startsWith(slashQuery))
+			: [],
+	)
+	const modelOptions = $derived(defaultModel && !models.includes(defaultModel) ? [defaultModel, ...models] : models)
+
+	interface SlashSkill {
+		id: string
+		name: string
+		description: string
+		disabled?: boolean
+	}
+
+	type SlashListItem =
+		| { kind: "command"; name: string; usage: string; description: string; command: SlashCommandDefinition }
+		| { kind: "skill"; name: string; usage: string; description: string; skill: SlashSkill }
 
 	const TEMPERATURE_KEY = "clara.chatTemperature"
 	const RUN_MODE_KEY = "clara.chatRunMode"
@@ -89,6 +140,29 @@
 			localStorage.setItem(RUN_MODE_KEY, runMode)
 		}
 	})
+
+	onMount(() => {
+		void loadSkills()
+	})
+
+	async function loadSkills() {
+		try {
+			const response = await fetch("/api/skills")
+			if (!response.ok) return
+			const data = await response.json()
+			if (!Array.isArray(data)) return
+			skills = data
+				.filter((skill): skill is SlashSkill => (
+					typeof skill?.id === "string"
+					&& typeof skill.name === "string"
+					&& typeof skill.description === "string"
+					&& skill.disabled !== true
+				))
+				.sort((a, b) => a.id.localeCompare(b.id))
+		} catch {
+			skills = []
+		}
+	}
 
 	function stop() {
 		if (sessionId) {
@@ -147,8 +221,20 @@
 	async function send() {
 		const text = input.trim()
 		if ((!text && pendingImages.length === 0) || !sessionId || sessionId !== activeId || uploading) return
+		if (isKnownSlashCommand(text)) {
+			await runSlashCommand(text)
+			return
+		}
+
+		await sendChatMessage(text)
+	}
+
+	async function sendChatMessage(text: string, skillId?: string) {
+		if ((!text && pendingImages.length === 0) || !sessionId || sessionId !== activeId || uploading) return
 
 		input = ""
+		commandPanel = null
+		commandStatus = null
 		uploadError = ""
 		const userContent: MessageContent = {
 			version: 1,
@@ -179,6 +265,7 @@
 				temperature,
 				mode: runMode,
 				agentId,
+				skillId,
 			}, abortController.signal)
 			currentRunId = run.runId
 
@@ -200,6 +287,163 @@
 				textareaEl?.focus()
 			}
 		}
+	}
+
+	async function runSlashCommand(text: string) {
+		if (streaming || commandBusy || !sessionId) return
+		if (pendingImages.length > 0) {
+			setCommandStatus("Slash commands cannot include attached images.", "error")
+			return
+		}
+
+		const parsed = parseSlashCommand(text)
+		if (!parsed || !parsed.name) {
+			await sendChatMessage(text)
+			return
+		}
+		if (!isSlashCommandName(parsed.name)) {
+			const skill = skillByCommand(parsed.name)
+			if (!skill) {
+				await sendChatMessage(text)
+				return
+			}
+			const skillPrompt = parsed.args.join(" ").trim()
+			if (!skillPrompt) {
+				setCommandStatus(`Add a request after /${skill.id}.`, "error")
+				return
+			}
+			input = ""
+			commandPanel = null
+			commandStatus = null
+			commandBusy = true
+			try {
+				setCommandStatus(`Using skill: ${skill.name}`)
+				await sendChatMessage(text, skill.id)
+			} catch (err: unknown) {
+				setCommandStatus(errorMessage(err), "error")
+			} finally {
+				commandBusy = false
+				await tick()
+				textareaEl?.focus()
+			}
+			return
+		}
+
+		input = ""
+		commandPanel = null
+		commandStatus = null
+		commandBusy = true
+		try {
+			switch (parsed.name) {
+				case "new":
+					pendingImages = []
+					if (!await sessionStore.create()) throw new Error("Failed to create chat.")
+					setCommandStatus("New chat created.")
+					break
+				case "sessions":
+					commandPanel = "sessions"
+					break
+				case "model":
+					if (parsed.args.length === 0) {
+						commandPanel = "models"
+						break
+					}
+					await selectModel(parsed.args.join(" "))
+					break
+				case "clear":
+					await clearCurrentChat()
+					break
+				case "compact":
+					await compactCurrentChat()
+					break
+				case "help":
+					commandPanel = "help"
+					break
+			}
+		} catch (err: unknown) {
+			setCommandStatus(errorMessage(err), "error")
+		} finally {
+			commandBusy = false
+			await tick()
+			textareaEl?.focus()
+		}
+	}
+
+	async function clearCurrentChat() {
+		if (!sessionId) return
+		await sessionStore.clearMessages(sessionId)
+		messages = []
+		reactions = {}
+		pendingImages = []
+		clearContextUsageForSession(sessionId)
+		setCommandStatus("Chat cleared.")
+		await scrollToBottomAfterRender()
+	}
+
+	async function compactCurrentChat() {
+		if (!sessionId) return
+		if (messages.length === 0) {
+			setCommandStatus("Nothing to compact.")
+			return
+		}
+		setCommandStatus("Compacting chat...")
+		const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/compact`, { method: "POST" })
+		if (!response.ok) throw new Error(await response.text())
+		clearContextUsageForSession(sessionId)
+		const loaded = await loadMessagesAndReactions(sessionId)
+		if (sessionId !== activeId) return
+		messages = loaded.messages
+		reactions = loaded.reactions
+		setCommandStatus("Chat compacted.")
+		await scrollToBottomAfterRender()
+	}
+
+	async function selectModel(model: string) {
+		const next = modelMatch(model)
+		if (!next) throw new Error(`Model not found: ${model}`)
+		if (next !== defaultModel) await onModelChange?.(next)
+		commandPanel = null
+		setCommandStatus(`Model: ${next}`)
+	}
+
+	function modelMatch(model: string): string | null {
+		const wanted = model.trim()
+		if (!wanted) return null
+		return modelOptions.find((item: string) => item === wanted)
+			?? modelOptions.find((item: string) => item.toLowerCase() === wanted.toLowerCase())
+			?? null
+	}
+
+	function selectSession(id: string) {
+		sessionStore.update((state) => ({ ...state, activeId: id }))
+		commandPanel = null
+		input = ""
+		setCommandStatus("Session selected.")
+		void scrollToBottomAfterRender()
+	}
+
+	function skillByCommand(name: string): SlashSkill | null {
+		return skills.find((skill) => skill.id === name) ?? null
+	}
+
+	function isKnownSlashCommand(text: string): boolean {
+		const parsed = parseSlashCommand(text)
+		if (!parsed?.name) return false
+		return isSlashCommandName(parsed.name) || skillByCommand(parsed.name) !== null
+	}
+
+	function fillSlashCommand(item: SlashListItem) {
+		commandPanel = null
+		if (item.kind === "skill") {
+			input = `/${item.skill.id} `
+		} else {
+			input = item.command.name === "model" ? "/model " : `/${item.command.name}`
+		}
+		void tick().then(() => textareaEl?.focus())
+	}
+
+	function setCommandStatus(text: string, kind: "info" | "error" = "info") {
+		commandStatus = { kind, text }
 	}
 
 	async function reconnectActiveRun(id: string) {
@@ -260,7 +504,7 @@
 				reactions = loaded.reactions
 				await scrollToBottomAfterRender()
 			} catch (e) {
-				console.error("Context compaction parse error:", e)
+				console.error("Context compaction failed:", e)
 				const displayContent = await assistantContentFromText(streamResult.visibleText)
 				const current = messages[assistantIdx]
 				if (current) replaceMessageAt(assistantIdx, { ...current, content: displayContent, id: serverAssistantId ?? current.id })
@@ -425,6 +669,13 @@
 	}
 
 	function onkeydown(e: KeyboardEvent) {
+		if (e.key === "Escape" && (commandPanel || commandSuggestions.length > 0 || commandStatus)) {
+			e.preventDefault()
+			commandPanel = null
+			commandStatus = null
+			if (input.trimStart().startsWith("/")) input = ""
+			return
+		}
 		if (e.key === "Enter" && !e.shiftKey) {
 			e.preventDefault()
 			send()
@@ -452,6 +703,13 @@
 	function saveContextUsageCache(cache: Record<string, number>) {
 		if (typeof localStorage === "undefined") return
 		localStorage.setItem("clara.chatContextUsage", JSON.stringify(cache))
+	}
+
+	function clearContextUsageForSession(id: string) {
+		const next = { ...contextUsageBySession }
+		delete next[id]
+		contextUsageBySession = next
+		saveContextUsageCache(next)
 	}
 
 	function formatTokenCount(value: number): string {
@@ -521,6 +779,75 @@
 		{/if}
 	</div>
 
+	{#if commandPanel || commandSuggestions.length > 0}
+		<div class="slash-panel">
+			{#if commandPanel === "sessions"}
+				<div class="slash-panel-head">
+					<span>sessions</span>
+					<button type="button" class="panel-close" onclick={() => (commandPanel = null)} aria-label="Close sessions">x</button>
+				</div>
+				<div class="slash-list">
+					{#each sessions as session}
+						<button
+							type="button"
+							class:selected={session.id === sessionId}
+							class="slash-row"
+							onclick={() => selectSession(session.id)}
+						>
+							<span class="slash-name">{session.name}</span>
+							{#if session.latest_message}
+								<span class="slash-detail">{session.latest_message}</span>
+							{/if}
+						</button>
+					{/each}
+				</div>
+			{:else if commandPanel === "models"}
+				<div class="slash-panel-head">
+					<span>models</span>
+					<button type="button" class="panel-close" onclick={() => (commandPanel = null)} aria-label="Close models">x</button>
+				</div>
+				<div class="slash-list">
+					{#if modelOptions.length === 0}
+						<div class="slash-empty">No models reported by the configured endpoint.</div>
+					{:else}
+						{#each modelOptions as model}
+							<button
+								type="button"
+								class:selected={model === defaultModel}
+								class="slash-row"
+								onclick={() => selectModel(model)}
+							>
+								<span class="slash-name">{model}</span>
+								{#if model === defaultModel}
+									<span class="slash-detail">active</span>
+								{/if}
+							</button>
+						{/each}
+					{/if}
+				</div>
+			{:else}
+				<div class="slash-panel-head">
+					<span>{commandPanel === "help" ? "slash commands" : "commands"}</span>
+					<button type="button" class="panel-close" onclick={() => (commandPanel = null)} aria-label="Close commands">x</button>
+				</div>
+				<div class="slash-list">
+					{#each (commandSuggestions.length > 0 ? commandSuggestions : slashItems) as command}
+						<button type="button" class="slash-row" onclick={() => fillSlashCommand(command)}>
+							<span class="slash-name">{command.usage}</span>
+							<span class="slash-detail">{command.description}</span>
+						</button>
+					{/each}
+				</div>
+			{/if}
+		</div>
+	{/if}
+
+	{#if commandStatus || commandBusy}
+		<div class:error={commandStatus?.kind === "error"} class="command-status">
+			{commandBusy ? "Working..." : commandStatus?.text}
+		</div>
+	{/if}
+
 	{#if pendingImages.length > 0 || uploadError}
 		<div class="pending-row">
 			{#each pendingImages as image, i}
@@ -544,13 +871,13 @@
 			capture="environment"
 			multiple
 			onchange={(e) => uploadFiles(e.currentTarget.files)}
-			disabled={streaming || uploading}
+			disabled={streaming || uploading || commandBusy}
 		/>
 		<button
 			class="attach"
 			type="button"
 			onclick={() => fileInputEl?.click()}
-			disabled={streaming || uploading}
+			disabled={streaming || uploading || commandBusy}
 			title="Attach image"
 			aria-label="Attach image"
 		>
@@ -560,14 +887,14 @@
 			bind:this={textareaEl}
 			bind:value={input}
 			{onkeydown}
-			placeholder="Message… (Enter to send, Shift+Enter for newline)"
+			placeholder="Message… or /help"
 			rows="3"
-			disabled={streaming}
+			disabled={streaming || commandBusy}
 		></textarea>
 		{#if streaming}
 			<button class="stop" onclick={stop}>Stop</button>
 		{:else}
-			<button onclick={send} disabled={(!input.trim() && pendingImages.length === 0) || uploading}>Send</button>
+			<button onclick={send} disabled={(!input.trim() && pendingImages.length === 0) || uploading || commandBusy}>Send</button>
 		{/if}
 	</div>
 </div>
@@ -691,6 +1018,105 @@
 		flex-wrap: wrap;
 		padding: 0.6rem 0.75rem 0;
 		border-top: 1px solid var(--border);
+	}
+
+	.slash-panel {
+		margin: 0.6rem 0.75rem 0;
+		border: 1px solid var(--border);
+		border-radius: 7px;
+		background: color-mix(in srgb, var(--surface) 92%, #000 8%);
+		box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+		overflow: hidden;
+		flex-shrink: 0;
+	}
+
+	.slash-panel-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.45rem 0.6rem;
+		border-bottom: 1px solid var(--border);
+		color: var(--muted);
+		font-size: 0.75rem;
+		text-transform: uppercase;
+	}
+
+	.slash-list {
+		display: flex;
+		flex-direction: column;
+		max-height: 16rem;
+		overflow-y: auto;
+	}
+
+	.slash-row {
+		display: grid;
+		grid-template-columns: minmax(7rem, 0.35fr) minmax(0, 1fr);
+		align-items: baseline;
+		gap: 0.7rem;
+		width: 100%;
+		padding: 0.5rem 0.65rem;
+		border: 0;
+		border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+		border-radius: 0;
+		background: transparent;
+		color: var(--text);
+		text-align: left;
+		align-self: stretch;
+	}
+
+	.slash-row:hover,
+	.slash-row.selected {
+		background: color-mix(in srgb, var(--primary) 12%, transparent);
+	}
+
+	.slash-row:last-child {
+		border-bottom: 0;
+	}
+
+	.slash-name {
+		font-family: monospace;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.slash-detail {
+		min-width: 0;
+		color: var(--muted);
+		font-size: 0.82rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.slash-empty {
+		padding: 0.75rem;
+		color: var(--muted);
+		font-size: 0.85rem;
+	}
+
+	.panel-close {
+		width: 1.6rem;
+		height: 1.6rem;
+		padding: 0;
+		border: 1px solid var(--border);
+		background: var(--bg);
+		color: var(--muted);
+		font-size: 0.8rem;
+		line-height: 1;
+		align-self: center;
+	}
+
+	.command-status {
+		margin: 0.5rem 0.75rem 0;
+		color: var(--muted);
+		font-size: 0.84rem;
+		flex-shrink: 0;
+	}
+
+	.command-status.error {
+		color: #ff7b7b;
 	}
 
 	.pending-image {

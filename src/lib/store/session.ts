@@ -149,15 +149,24 @@ function createSessionStore() {
     return res.json()
   }
 
-  async function replaceMessages(id: string, msgs: { role: string; content: MessageContent | string }[]) {
+  async function replaceMessages(id: string, msgs: { role: string; content: MessageContent | string }[]): Promise<boolean> {
     const res = await fetch(sessionPath(id, '/messages'), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ messages: msgs }),
     })
     if (!res.ok) {
-      console.error(`Failed to replace messages for session ${id}:`, await res.text())
+      throw new Error(`Failed to replace messages for session ${id}: ${await res.text()}`)
     }
+    return true
+  }
+
+  async function clearMessages(id: string): Promise<boolean> {
+    const res = await fetch(sessionPath(id, '/messages'), { method: 'DELETE' })
+    if (!res.ok) {
+      throw new Error(`Failed to delete messages for session ${id}: ${await res.text()}`)
+    }
+    return true
   }
 
   return {
@@ -172,6 +181,7 @@ function createSessionStore() {
     loadMessages,
     appendMessage,
     replaceMessages,
+    clearMessages,
   }
 }
 

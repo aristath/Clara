@@ -5,7 +5,7 @@ import { defaultWorkspace, expandSettings } from "../core/workspace"
 import { loadIdentity } from "../core/identity"
 import { currentUserId, userDataDir } from "../core/users"
 import { resolveAgent } from "../instructions/agents"
-import { listSkills } from "../instructions/skills"
+import { listSkills, loadSkill, sanitizeSkillId, type Skill } from "../instructions/skills"
 import { createLLMClient } from "../integrations/llm"
 import { getOrCreatePool } from "../integrations/mcp-pool"
 import { toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
@@ -20,10 +20,13 @@ import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { buildMemoryContext } from "../memory/context"
 import { formatWorkingMemoryContext } from "../memory/working-memory"
 import { toOpenAIMessage, type IncomingChatMessage } from "./messages"
+import { contentText, normalizeContent } from "$lib/types/chat"
+import { isSlashCommandName, parseSlashCommand } from "$lib/slash-commands"
 
 export interface ChatContextInput {
 	messages: IncomingChatMessage[]
 	agentId?: string
+	skillId?: string
 	temperature?: number
 	runMode: RunMode
 	signal: AbortSignal
@@ -48,6 +51,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 
 	const agent = input.agentId ? await resolveAgent(input.agentId) : null
 	if (input.agentId && !agent) throw new Error(`Agent '${input.agentId}' not found`)
+	const forcedSkill = await resolveForcedSkill(input)
 
 	const effectiveTemperature = typeof input.temperature === "number" ? input.temperature : agent?.temperature
 	const cleanMessages = await Promise.all(input.messages.map((message) => toOpenAIMessage(message, { model: settings.defaultModel })))
@@ -70,6 +74,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			settings,
 			cleanMessages,
 			agent,
+			forcedSkill,
 			runMode: normalizeRunMode(input.runMode),
 			workspace,
 		}),
@@ -120,6 +125,7 @@ export async function buildSystemPrompt(input: {
 	settings: Settings
 	cleanMessages: OpenAI.Chat.ChatCompletionMessageParam[]
 	agent: ResolvedAgent | null
+	forcedSkill?: Skill | null
 	runMode: RunMode
 	workspace: string
 }): Promise<string> {
@@ -130,6 +136,12 @@ export async function buildSystemPrompt(input: {
 		`${datePrefix}\n${workspaceNote}\n${imageNote}\n${runModeInstruction(input.runMode)}`,
 	]
 	if (input.agent?.systemPrompt) parts.push(input.agent.systemPrompt)
+	if (input.forcedSkill) {
+		parts.push(llmString("agents.skill_block", {
+			skill_name: input.forcedSkill.name,
+			content: input.forcedSkill.content,
+		}))
+	}
 
 	const memoryContext = await buildMemoryContext(input.settings, input.cleanMessages)
 	if (memoryContext) parts.push(memoryContext)
@@ -152,4 +164,35 @@ export async function buildSystemPrompt(input: {
 	}
 
 	return parts.join("\n\n")
+}
+
+async function loadForcedSkill(skillId: string): Promise<Skill> {
+	const normalized = sanitizeSkillId(skillId)
+	const skill = await loadSkill(normalized)
+	if (!skill || skill.disabled === true) throw new Error(`Skill '${normalized}' not found`)
+	return { ...skill, id: normalized }
+}
+
+async function resolveForcedSkill(input: ChatContextInput): Promise<Skill | null> {
+	if (input.skillId) return loadForcedSkill(input.skillId)
+
+	const skillId = slashSkillIdFromLatestUserMessage(input.messages)
+	if (!skillId) return null
+
+	const normalized = sanitizeSkillId(skillId)
+	const skill = await loadSkill(normalized)
+	if (!skill || skill.disabled === true) return null
+	return { ...skill, id: normalized }
+}
+
+export function slashSkillIdFromLatestUserMessage(messages: IncomingChatMessage[]): string | null {
+	for (let index = messages.length - 1; index >= 0; index -= 1) {
+		const message = messages[index]
+		if (message.role !== "user") continue
+		const parsed = parseSlashCommand(contentText(normalizeContent(message.content)))
+		if (!parsed?.name || isSlashCommandName(parsed.name) || parsed.args.length === 0) return null
+		const normalized = sanitizeSkillId(parsed.name)
+		return normalized === parsed.name ? normalized : null
+	}
+	return null
 }
