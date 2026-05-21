@@ -54,6 +54,10 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			activityHeartbeatMs: 2200,
 			mcpServers: [{ name: "wiki", command: "node" }],
+			autonomy: {
+				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
+				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
+			},
 			workingMemoryContext: { pastDays: 3, futureDays: 8 },
 		})
 		await writeFile(mockState.userSettingsPath, JSON.stringify({
@@ -70,6 +74,10 @@ describe("settings ownership", () => {
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
 			activityHeartbeatMs: 2200,
+			autonomy: {
+				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
+				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
+			},
 			workingMemoryContext: { pastDays: 3, futureDays: 8 },
 			contextSize: 8192,
 			workspace: "~/workspace",
@@ -113,6 +121,10 @@ describe("settings ownership", () => {
 			activityHeartbeatMs: 1800,
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
+			autonomy: {
+				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
+				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
+			},
 			workingMemoryContext: { pastDays: 2, futureDays: 9 },
 			memoryStore: { mem0: { collectionName: "clara_memories" } },
 		}
@@ -132,6 +144,10 @@ describe("settings ownership", () => {
 			activityHeartbeatMs: 1800,
 			mcpServers: [{ name: "wiki", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
+			autonomy: {
+				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
+				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
+			},
 			workingMemoryContext: { pastDays: 2, futureDays: 9 },
 			memoryStore: { mem0: { collectionName: "clara_memories" } },
 		})

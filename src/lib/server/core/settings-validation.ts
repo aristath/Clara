@@ -1,5 +1,6 @@
 import type { DeviceSettings, MCPServerConfig, UserPreferences } from "$lib/types/settings"
 import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
+import { normalizeAutonomySettings } from "$lib/autonomy-settings"
 import { normalizeToolIntentGuard } from "$lib/tool-intent-guard"
 import { normalizeToolPermissions } from "$lib/tool-permissions"
 import { defaultWorkspace } from "./workspace"
@@ -54,6 +55,9 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	}
 	if (input.toolIntentGuard !== undefined) {
 		result.toolIntentGuard = normalizeToolIntentGuard(input.toolIntentGuard)
+	}
+	if (input.autonomy !== undefined) {
+		result.autonomy = normalizeAutonomySettings(input.autonomy)
 	}
 	if (isRecord(input.postRunHook)) {
 		result.postRunHook = { taskId: asString(input.postRunHook.taskId, "postRunHook.taskId") }

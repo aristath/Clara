@@ -3,6 +3,7 @@
 	import McpServersSection from "$lib/components/settings/McpServersSection.svelte"
 	import ToolPermissionsSection from "$lib/components/settings/ToolPermissionsSection.svelte"
 	import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
+	import { DEFAULT_AUTONOMY_SETTINGS, normalizeAutonomySettings } from "$lib/autonomy-settings"
 	import { errorMessage } from "$lib/errors"
 	import {
 		normalizeToolIntentGuard,
@@ -49,6 +50,12 @@
 	let toolOptions = $state<ToolCatalogItem[]>([])
 	let toolOptionsError = $state("")
 	let postRunHook = $state<{ taskId: string } | undefined>(undefined)
+	let genericAutonomyEnabled = $state(DEFAULT_AUTONOMY_SETTINGS.generic.enabled)
+	let genericAutonomyIntervalMs = $state(DEFAULT_AUTONOMY_SETTINGS.generic.intervalMs)
+	let genericAutonomyMinIdleMs = $state(DEFAULT_AUTONOMY_SETTINGS.generic.minIdleMs)
+	let userAutonomyEnabled = $state(DEFAULT_AUTONOMY_SETTINGS.user.enabled)
+	let userAutonomyIntervalMs = $state(DEFAULT_AUTONOMY_SETTINGS.user.intervalMs)
+	let userAutonomyMinIdleMs = $state(DEFAULT_AUTONOMY_SETTINGS.user.minIdleMs)
 	let memoryContextEnabled = $state(true)
 	let memoryContextLimit = $state(5)
 	let memoryContextMinScore = $state(0.35)
@@ -81,6 +88,7 @@
 		const initialToolPermissions = normalizeToolPermissions(source.toolPermissions)
 		const initialToolIntentGuard = normalizeToolIntentGuard(source.toolIntentGuard)
 		const initialPostRunHook = source.postRunHook ? { ...source.postRunHook } : undefined
+		const initialAutonomy = normalizeAutonomySettings(source.autonomy)
 		const initialMemoryContext = memoryContextFromSettings(source)
 		const initialWorkingMemoryContext = workingMemoryContextFromSettings(source)
 		const initialMemoryStore = memoryStoreFromSettings(source)
@@ -96,6 +104,12 @@
 		toolIntentPreTurnPhrases = phrasesToText(initialToolIntentGuard.preTurnPhrases)
 		toolIntentPostTurnPhrases = phrasesToText(initialToolIntentGuard.postTurnPhrases)
 		postRunHook = initialPostRunHook
+		genericAutonomyEnabled = initialAutonomy.generic.enabled
+		genericAutonomyIntervalMs = initialAutonomy.generic.intervalMs
+		genericAutonomyMinIdleMs = initialAutonomy.generic.minIdleMs
+		userAutonomyEnabled = initialAutonomy.user.enabled
+		userAutonomyIntervalMs = initialAutonomy.user.intervalMs
+		userAutonomyMinIdleMs = initialAutonomy.user.minIdleMs
 		memoryContextEnabled = initialMemoryContext.enabled
 		memoryContextLimit = initialMemoryContext.limit
 		memoryContextMinScore = initialMemoryContext.minScore
@@ -115,6 +129,7 @@
 			toolPermissions: initialToolPermissions,
 			toolIntentGuard: initialToolIntentGuard,
 			postRunHook: initialPostRunHook,
+			autonomy: initialAutonomy,
 			workingMemoryContext: initialWorkingMemoryContext,
 			memoryContext: initialMemoryContext,
 			memoryStore: initialMemoryStore,
@@ -137,6 +152,7 @@
 				toolPermissions: initialToolPermissions,
 				toolIntentGuard: initialToolIntentGuard,
 				postRunHook: initialPostRunHook,
+				autonomy: initialAutonomy,
 				workingMemoryContext: initialWorkingMemoryContext,
 				memoryContext: initialMemoryContext,
 				memoryStore: initialMemoryStore,
@@ -168,6 +184,7 @@
 			toolPermissions,
 			toolIntentGuard: currentToolIntentGuard(),
 			postRunHook,
+			autonomy: currentAutonomySettings(),
 			workingMemoryContext: currentWorkingMemoryContext(),
 			memoryContext: currentMemoryContext(),
 			memoryStore: currentMemoryStore(),
@@ -187,6 +204,7 @@
 		toolPermissions: Settings["toolPermissions"]
 		toolIntentGuard: NonNullable<Settings["toolIntentGuard"]>
 		postRunHook: { taskId: string } | undefined
+		autonomy: NonNullable<Settings["autonomy"]>
 		workingMemoryContext: Required<NonNullable<Settings["workingMemoryContext"]>>
 		memoryContext: Required<NonNullable<Settings["memoryContext"]>>
 		memoryStore: NonNullable<Settings["memoryStore"]>
@@ -218,6 +236,21 @@
 			enabled: toolIntentGuardEnabled,
 			preTurnPhrases: phrasesFromText(toolIntentPreTurnPhrases),
 			postTurnPhrases: phrasesFromText(toolIntentPostTurnPhrases),
+		})
+	}
+
+	function currentAutonomySettings(): NonNullable<Settings["autonomy"]> {
+		return normalizeAutonomySettings({
+			generic: {
+				enabled: genericAutonomyEnabled,
+				intervalMs: genericAutonomyIntervalMs,
+				minIdleMs: genericAutonomyMinIdleMs,
+			},
+			user: {
+				enabled: userAutonomyEnabled,
+				intervalMs: userAutonomyIntervalMs,
+				minIdleMs: userAutonomyMinIdleMs,
+			},
 		})
 	}
 
@@ -259,6 +292,7 @@
 			mcpServers,
 			toolPermissions,
 			toolIntentGuard: currentToolIntentGuard(),
+			autonomy: currentAutonomySettings(),
 			workingMemoryContext: currentWorkingMemoryContext(),
 			memoryStore: currentMemoryStore(true),
 		}
@@ -449,6 +483,36 @@
 						{/each}
 					</select>
 				</label>
+				<div class="automation-grid">
+					<div class="automation-lane">
+						<label class="checkbox-row">
+							<input bind:checked={genericAutonomyEnabled} type="checkbox" />
+							<span>Generic autonomy</span>
+						</label>
+						<label>
+							<span>Generic interval (ms)</span>
+							<input bind:value={genericAutonomyIntervalMs} type="number" min="1000" step="1000" />
+						</label>
+						<label>
+							<span>Generic minimum idle time (ms)</span>
+							<input bind:value={genericAutonomyMinIdleMs} type="number" min="0" step="1000" />
+						</label>
+					</div>
+					<div class="automation-lane">
+						<label class="checkbox-row">
+							<input bind:checked={userAutonomyEnabled} type="checkbox" />
+							<span>User autonomy</span>
+						</label>
+						<label>
+							<span>User interval (ms)</span>
+							<input bind:value={userAutonomyIntervalMs} type="number" min="1000" step="1000" />
+						</label>
+						<label>
+							<span>User minimum idle time (ms)</span>
+							<input bind:value={userAutonomyMinIdleMs} type="number" min="0" step="1000" />
+						</label>
+					</div>
+				</div>
 			</section>
 
 			<ToolPermissionsSection
@@ -670,8 +734,24 @@
 		gap: 0.75rem;
 	}
 
+	.automation-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem;
+	}
+
+	.automation-lane {
+		display: flex;
+		flex-direction: column;
+		gap: 0.65rem;
+		border: 1px solid var(--border);
+		border-radius: 4px;
+		padding: 0.75rem;
+	}
+
 	@media (max-width: 560px) {
-		.grid-fields {
+		.grid-fields,
+		.automation-grid {
 			grid-template-columns: 1fr;
 		}
 	}
