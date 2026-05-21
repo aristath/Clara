@@ -1,3 +1,5 @@
+import type { AutonomySettings } from "$lib/autonomy-settings"
+
 export interface MCPServerConfig {
 	name: string
 	command: string
@@ -5,7 +7,7 @@ export interface MCPServerConfig {
 	env?: Record<string, string>
 }
 
-export type ToolPermissionProfileId = "chat" | "autonomy"
+export type ToolPermissionProfileId = "chat" | "generic_autonomy" | "user_autonomy"
 export type ToolPermissionValue = "allow" | "deny"
 
 export interface ToolPermissionProfileSettings {
@@ -31,6 +33,7 @@ export interface DeviceSettings {
 	mcpServers: MCPServerConfig[]
 	toolPermissions?: ToolPermissionsSettings
 	toolIntentGuard?: ToolIntentGuardSettings
+	autonomy?: AutonomySettings
 	postRunHook?: { taskId: string }
 	workingMemoryContext?: {
 		pastDays?: number

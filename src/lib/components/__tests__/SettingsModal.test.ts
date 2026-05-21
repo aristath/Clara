@@ -79,7 +79,8 @@ describe('SettingsModal — postRunHook round-trip', () => {
 			toolPermissions: {
 				profiles: {
 					chat: { default: 'allow', tools: { run_shell: 'deny' } },
-					autonomy: { default: 'deny', tools: { avatar_set_expression: 'allow' } },
+					generic_autonomy: { default: 'deny', tools: { avatar_set_expression: 'allow' } },
+					user_autonomy: { default: 'deny', tools: { notify_user: 'allow' } },
 				},
 			},
 		};
@@ -100,9 +101,47 @@ describe('SettingsModal — postRunHook round-trip', () => {
 			default: 'allow',
 			tools: { run_shell: 'deny' },
 		});
-		expect(body.toolPermissions.profiles.autonomy).toMatchObject({
+		expect(body.toolPermissions.profiles.generic_autonomy).toMatchObject({
 			default: 'deny',
 			tools: { avatar_set_expression: 'allow' },
+		});
+		expect(body.toolPermissions.profiles.user_autonomy).toMatchObject({
+			default: 'deny',
+			tools: { notify_user: 'allow' },
+		});
+	});
+
+	it('saves autonomy settings as device settings', async () => {
+		const initial: Settings = {
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			contextSize: 0,
+			workspace: '',
+			mcpServers: [],
+			autonomy: {
+				generic: { enabled: true, intervalMs: 1800000, minIdleMs: 600000 },
+				user: { enabled: true, intervalMs: 300000, minIdleMs: 60000 },
+			},
+		};
+
+		const onsave = vi.fn();
+		const { getByText, getByLabelText } = render(SettingsModal, {
+			props: { open: true, models: [], settings: initial, onsave }
+		});
+
+		await fireEvent.input(getByLabelText('Generic interval (ms)'), { target: { value: '900000' } });
+		await fireEvent.input(getByLabelText('User minimum idle time (ms)'), { target: { value: '0' } });
+		await fireEvent.click(getByText('Save'));
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const settingsCall = fetchMock.mock.calls.find(([url]) => url === '/api/settings/device');
+		expect(settingsCall, 'expected a fetch to /api/settings/device').toBeTruthy();
+		const body = JSON.parse(settingsCall![1].body as string);
+		expect(body.autonomy).toEqual({
+			generic: { enabled: true, intervalMs: 900000, minIdleMs: 600000 },
+			user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
 		});
 	});
 

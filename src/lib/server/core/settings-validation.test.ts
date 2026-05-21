@@ -84,7 +84,8 @@ describe('validateDeviceSettings — toolPermissions', () => {
 			toolPermissions: {
 				profiles: {
 					chat: { default: 'allow', tools: { run_shell: 'deny' } },
-					autonomy: { default: 'deny', tools: { avatar_set_expression: 'allow' } },
+					generic_autonomy: { default: 'deny', tools: { avatar_set_expression: 'allow' } },
+					user_autonomy: { default: 'deny', tools: { notify_user: 'allow' } },
 				},
 			},
 		});
@@ -93,9 +94,33 @@ describe('validateDeviceSettings — toolPermissions', () => {
 			default: 'allow',
 			tools: { run_shell: 'deny' },
 		});
-		expect(result.toolPermissions?.profiles.autonomy).toMatchObject({
+		expect(result.toolPermissions?.profiles.generic_autonomy).toMatchObject({
 			default: 'deny',
 			tools: { avatar_set_expression: 'allow' },
+		});
+		expect(result.toolPermissions?.profiles.user_autonomy).toMatchObject({
+			default: 'deny',
+			tools: { notify_user: 'allow' },
+		});
+	});
+});
+
+describe('validateDeviceSettings — autonomy', () => {
+	it('preserves editable autonomy scheduling settings', () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			mcpServers: [],
+			autonomy: {
+				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
+				user: { enabled: true, intervalMs: 60000, minIdleMs: 0 },
+			},
+		});
+
+		expect(result.autonomy).toEqual({
+			generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
+			user: { enabled: true, intervalMs: 60000, minIdleMs: 0 },
 		});
 	});
 });

@@ -5,6 +5,7 @@ import { deepMerge } from "./overlay.ts"
 import { userDataDir, userSettingsPath } from "./users.ts"
 import { getAppHandle } from "./app-db/index.ts"
 import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
+import { normalizeAutonomySettings } from "$lib/autonomy-settings"
 import { defaultToolIntentGuard, normalizeToolIntentGuard } from "$lib/tool-intent-guard"
 import { defaultToolPermissions, normalizeToolPermissions } from "$lib/tool-permissions"
 import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
@@ -24,6 +25,7 @@ function deviceDefaults(): DeviceSettings {
 		mcpServers: [],
 		toolPermissions: defaultToolPermissions(),
 		toolIntentGuard: defaultToolIntentGuard(),
+		autonomy: normalizeAutonomySettings(undefined),
 		workingMemoryContext: DEFAULT_WORKING_MEMORY_CONTEXT,
 	}
 }
@@ -87,6 +89,7 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 	const postRunHook = pickPostRunHook(raw.postRunHook)
 	const memoryStore = pickMemoryStore(raw.memoryStore)
 	const workingMemoryContext = pickWorkingMemoryContext(raw.workingMemoryContext)
+	const autonomy = pickAutonomySettings(raw.autonomy)
 	return {
 		...(typeof raw.llmBaseUrl === "string" ? { llmBaseUrl: raw.llmBaseUrl } : {}),
 		...(typeof raw.llmApiKey === "string" ? { llmApiKey: raw.llmApiKey } : {}),
@@ -95,10 +98,16 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 		...(Array.isArray(raw.mcpServers) ? { mcpServers: raw.mcpServers as MCPServerConfig[] } : {}),
 		...(raw.toolPermissions !== undefined ? { toolPermissions: normalizeToolPermissions(raw.toolPermissions) } : {}),
 		...(raw.toolIntentGuard !== undefined ? { toolIntentGuard: normalizeToolIntentGuard(raw.toolIntentGuard) } : {}),
+		...(autonomy ? { autonomy } : {}),
 		...(postRunHook ? { postRunHook } : {}),
 		...(workingMemoryContext ? { workingMemoryContext } : {}),
 		...(memoryStore ? { memoryStore } : {}),
 	}
+}
+
+function pickAutonomySettings(value: unknown): DeviceSettings["autonomy"] | undefined {
+	if (!isRecord(value)) return undefined
+	return normalizeAutonomySettings(value)
 }
 
 function pickWorkingMemoryContext(value: unknown): DeviceSettings["workingMemoryContext"] | undefined {

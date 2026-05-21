@@ -110,7 +110,7 @@
 						<span>{group.category}</span>
 						<span>{group.tools.length}</span>
 					</summary>
-					<div class="tool-grid">
+					<div class="tool-grid" style={`--permission-profile-count: ${TOOL_PERMISSION_PROFILES.length}`}>
 						<div class="grid-head tool-name-head">Tool</div>
 						{#each TOOL_PERMISSION_PROFILES as profile}
 							<div class="grid-head profile-head">{profile.label}</div>
@@ -161,7 +161,7 @@
 
 	.defaults {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 		gap: 0.6rem;
 	}
 
@@ -224,7 +224,7 @@
 
 	.tool-grid {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 88px 88px;
+		grid-template-columns: minmax(0, 1fr) repeat(var(--permission-profile-count), 88px);
 		border-top: 1px solid var(--border);
 	}
 
@@ -304,7 +304,7 @@
 		}
 
 		.tool-grid {
-			grid-template-columns: minmax(0, 1fr) 72px 72px;
+			grid-template-columns: minmax(0, 1fr) repeat(var(--permission-profile-count), 52px);
 		}
 
 		.toggle span {

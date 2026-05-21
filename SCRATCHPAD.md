@@ -1,120 +1,55 @@
-# Chat Loop Guard Direction
+# Autonomy Plan
 
-## Context
+## Goal
 
-Recent commit under investigation:
+Autonomy should give Clara quiet self-directed moments, not a robotic maintenance loop.
 
-- `7854486 Add loop guard for LLM output`
+There are two autonomy moment types:
 
-The loop guard is important and should remain part of the app's reliability strategy. The issue is the current integration, especially the attempt to rewind/reset already-streamed output.
+- `generic`: Clara alone in her house. Peaceful, self-directed, creative, curious.
+- `user`: Clara checking whether John needs something. Focused on active working memories such as reminders and commitments.
 
-## Reported Symptoms
+## Shape
 
-- Thinking tokens no longer appear in chat.
-- The app seems unstable or crash-like when switching from the browser to another app.
+- Two prompts: generic autonomy and user autonomy.
+- Two settings groups: enabled, interval in milliseconds, minimum idle time in milliseconds.
+- Two tool permission profiles: `generic_autonomy` and `user_autonomy`.
+- One activity event namespace: `autonomy.started`, `autonomy.finished`, `autonomy.cancelled`, `autonomy.error`, with a `kind` field.
+- One active autonomy turn at a time.
+- Foreground chat can interrupt either autonomy type.
 
-## Root Issue
+## Generic Autonomy
 
-The commit introduced loop healing as if it could be hidden inside a normal streaming response.
+Generic autonomy is Clara's quiet house moment.
 
-That is the wrong abstraction.
+It gets:
 
-Once text has been streamed to the UI, written to logs, or persisted to SQLite, trying to pretend it never happened creates fragile reset/rewind machinery:
+- current local time
+- SOUL.md
+- USER.md
+- active working-memory context when available
 
-- chat uses a `__RESET__:` text sentinel
-- tasks use `node:reset`
-- server state has `resetRun(...)`
-- streaming persistence was weakened to avoid saving discarded loop output
+It may use allowed tools when they serve the moment. It should not notify the user by default.
 
-This is too complicated for the value it provides.
+## User Autonomy
 
-## Agreed Product/Architecture Decision
+User autonomy checks active working memories.
 
-We prefer a simple, append-only transcript over a complex rewind system.
+If there is no active working-memory context, no model call runs.
 
-It is acceptable if the DB contains some loop garbage. That is better than an internally fragile app.
+It gets:
 
-The loop guard should stop runaway output, but it should not try to edit history.
+- current local time
+- SOUL.md
+- USER.md
+- active working-memory context
 
-## Desired Behavior
+It may notify John only when the active context is timely, overdue, actionable, or useful now.
 
-When a loop is detected:
+## Deliberate Non-Goals
 
-1. Abort/kill the current model request.
-2. Finalize the currently open stream formatting.
-3. Append a visible marker explaining that a loop was detected and the response is being retried.
-4. Retry with a corrective prompt.
-5. Continue streaming append-only output.
-
-No rewind.
-
-No `__RESET__:` chat protocol.
-
-No durable-state rollback.
-
-No special DB cleanup for bad partial output.
-
-## Thinking Blocks
-
-If the loop happens while the chat renderer is inside a `<think>` block, the chat layer must close it before appending the retry marker or recovered output.
-
-Example:
-
-```text
-<think>
-bad repeated reasoning...
-</think>
-
-[loop detected; retrying response]
-
-recovered answer...
-```
-
-The loop guard itself should not know about `<think>`. It should only report loop detection. The chat layer owns `ThinkTagWrapper` and should call `finalize()` before continuing.
-
-## Reasoning Delta Bug
-
-The new loop guard recognizes both provider reasoning fields:
-
-- `reasoning_content`
-- `thinking`
-
-But `src/lib/server/chat/assistant-turn.ts` only reads `reasoning_content`.
-
-That can make thinking tokens disappear from chat for providers/models that emit `thinking`.
-
-Fix direction:
-
-- centralize provider reasoning delta extraction
-- use the same helper in both the loop guard and chat rendering path
-- keep provider delta normalization separate from literal `<think>` tag parsing
-
-## Persistence Direction
-
-Restore the app's existing durable streaming behavior.
-
-The architecture says chat writes assistant text into SQLite while streaming. That should remain true.
-
-The system should use throttled persistence during streaming, accepting that partial loop output may be persisted.
-
-The DB is not required to be pristine. It is required to be useful for reconnect, cancellation, and crash recovery.
-
-## What To Remove Or Avoid
-
-Avoid building more around reset/rewind semantics.
-
-Likely simplifications:
-
-- remove chat `__RESET__:` protocol if append-only healing replaces it
-- avoid making `resetRun(...)` central to loop recovery
-- avoid task `node:reset` unless tasks still have a separate clear need for it
-- avoid speculative unrelated fixes, such as notification try/catch, unless directly proven relevant
-
-## Open Design Questions
-
-- Should `streamLoopProtectedChatCompletion(...)` keep a healing mode that yields raw OpenAI chunks, or should healing emit structured events such as `loop-detected`?
-- What marker text should chat append when a retry happens?
-- Should tasks append a retry marker instead of clearing live output?
-- What is the simplest way to restore throttled streaming persistence without introducing a new writer abstraction?
-- What focused tests prove the append-only behavior across loop detection, thinking-block finalization, retry, and reconnect?
-
+- No migration from the old `autonomy` permission profile.
+- No task-failure scanner as an autonomy trigger.
+- No broad phrase-map blocker for autonomy memory text.
+- No duplicate lane-specific activity events.
+- No separate compatibility layer.

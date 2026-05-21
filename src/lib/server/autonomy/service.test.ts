@@ -78,9 +78,55 @@ describe('autonomy service', () => {
 
 		expect(result).toEqual({ ran: true, response: 'no action' })
 		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
+			kind: 'generic',
 			userId: 'user-1',
 			now: 1500,
 			prompt: expect.any(String),
+		}))
+	})
+
+	it('skips user autonomy when nothing user-relevant needs attention', async () => {
+		const app = createAppDb(':memory:')
+		const runTurn = vi.fn()
+
+		const result = await runAutonomyTick({
+			kind: 'user',
+			settings: fakeSettings(),
+			app,
+			memoryStore: fakeMemoryStore(),
+			identity: { soul: '', user: '' },
+			now: 1500,
+			isAgentBusy: () => false,
+			runTurn,
+			logger: null,
+		})
+
+		expect(result).toEqual({ ran: false, response: null })
+		expect(runTurn).not.toHaveBeenCalled()
+	})
+
+	it('runs user autonomy when active working memories need attention', async () => {
+		const app = createAppDb(':memory:')
+		const runTurn = vi.fn(async () => 'notified')
+		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
+		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'user-1', eventAt: now }, 500)
+
+		const result = await runAutonomyTick({
+			kind: 'user',
+			settings: fakeSettings(),
+			app,
+			memoryStore: fakeMemoryStore({ 'mem-1': 'John has a project planning meeting today at 15:00 UTC.' }),
+			identity: { soul: '', user: '' },
+			now,
+			isAgentBusy: () => false,
+			runTurn,
+			logger: null,
+		})
+
+		expect(result).toEqual({ ran: true, response: 'notified' })
+		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
+			kind: 'user',
+			prompt: expect.stringContaining('John has a project planning meeting today at 15:00 UTC.'),
 		}))
 	})
 
