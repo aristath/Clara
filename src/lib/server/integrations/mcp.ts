@@ -103,6 +103,7 @@ function centralizeSchemaDescriptions(schema: unknown, context: { serverName: st
 			parameter: context.path.join("."),
 		})
 		if (override) schema.description = override
+		else delete schema.description
 	}
 
 	const properties = schema.properties
