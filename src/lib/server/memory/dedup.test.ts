@@ -14,7 +14,6 @@ function record(overrides: Partial<MemorySearchMatch>): MemorySearchMatch {
 		content: '',
 		relevance: null,
 		similarity: null,
-		primary_sector: 'semantic',
 		tags: null,
 		metadata: null,
 		created_at: null,
@@ -53,7 +52,6 @@ describe('Memory deterministic dedup helpers', () => {
 				content: '2026-05-02 | EXAMPLE.US | Analyst Guidance | Example Company target lowered!',
 				relevance: 0.7,
 				similarity: 0.7,
-				primary_sector: 'semantic',
 			},
 		])
 
@@ -67,7 +65,6 @@ describe('Memory deterministic dedup helpers', () => {
 				content: '2026-05-02 | ΕΤΕ.AT | Θέμα | Η τράπεζα αύξησε τα κέρδη!',
 				relevance: 0.7,
 				similarity: null,
-				primary_sector: 'semantic',
 			},
 		])
 
@@ -81,7 +78,6 @@ describe('Memory deterministic dedup helpers', () => {
 				content: '2026-05-01 | EXAMPLE.US | Production | Example Company opened a new assembly line.',
 				relevance: 0.91,
 				similarity: null,
-				primary_sector: 'semantic',
 			},
 		])
 
@@ -95,7 +91,6 @@ describe('Memory deterministic dedup helpers', () => {
 				content: 'Example Company analyst guidance was lowered after delivery guidance changed.',
 				relevance: 12.5,
 				similarity: 0.97,
-				primary_sector: 'semantic',
 			},
 		])
 
@@ -110,7 +105,6 @@ describe('Memory deterministic dedup helpers', () => {
 				content: `2026-05-01 | EXAMPLE.US | ${'durable memory detail '.repeat(80)}`,
 				relevance: 0.8,
 				similarity: 0.8,
-				primary_sector: 'semantic',
 			}),
 		])
 
@@ -207,7 +201,6 @@ describe('Memory deterministic dedup helpers', () => {
 				domain: 'securities',
 				symbol: 'SMSN.EU',
 				kind: 'thesis',
-				primary_sector: 'securities',
 			},
 		})
 
@@ -224,7 +217,6 @@ describe('Memory deterministic dedup helpers', () => {
 				domain: 'securities',
 				symbol: 'SMSN.EU',
 				kind: 'thesis',
-				primary_sector: 'securities',
 			},
 		})
 	})
@@ -251,7 +243,6 @@ describe('Memory deterministic dedup helpers', () => {
 				domain: 'securities',
 				symbol: 'SMSN.EU',
 				kind: 'research-summary',
-				primary_sector: 'securities',
 			},
 			dedupFilters: {
 				domain: 'securities',

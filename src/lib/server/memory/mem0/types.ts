@@ -29,27 +29,6 @@ export type PgStatsRow = {
 	salience_count?: number | string
 }
 
-export type PgSectorCountRow = {
-	sector?: string | null
-	count?: number | string
-}
-
-export type PgProjectionStampRow = {
-	count?: number | string
-	created?: string | null
-	updated?: string | null
-	min_dim?: number | string | null
-	max_dim?: number | string | null
-	vector_bytes?: number | string | null
-	max_id?: string | null
-}
-
-export type PgProjectionRow = {
-	id?: string
-	payload?: unknown
-	vector?: string | null
-}
-
 export interface NormalizedMem0Config {
 	userId: string
 	collectionName: string

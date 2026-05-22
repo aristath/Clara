@@ -54,7 +54,7 @@ export const memoryTools: BuiltinTool[] = [
 		execute: async ({ content, event_at, tags, metadata, dedup_filters }) => {
 			const text = coerceTextArg(content)
 			const parsedTags = optionalStringArray(tags, "tags")
-			const parsedMetadata = optionalRecord(metadata, "metadata")
+			const parsedMetadata = memoryMetadataArg(metadata)
 			if (hasValue(event_at)) {
 				const recovered = recoverLocalDateTimeInput(event_at, "event_at")
 				const result = await createWorkingMemory({
@@ -550,7 +550,6 @@ function publicSemanticMemory(memory: MemoryRecord | MemorySearchMatch): Record<
 	}
 	if (memory.tags !== undefined && memory.tags !== null) record.tags = memory.tags
 	if (memory.metadata !== undefined && memory.metadata !== null) record.metadata = memory.metadata
-	if (memory.primary_sector) record.primary_sector = memory.primary_sector
 	if (typeof memory.created_at === "number") record.created_at = formatLocalDateTime(memory.created_at)
 	if (typeof memory.updated_at === "number") record.updated_at = formatLocalDateTime(memory.updated_at)
 	if ("relevance" in memory && typeof memory.relevance === "number") record.relevance = memory.relevance
@@ -571,6 +570,15 @@ function metadataFilters(input: {
 	const tags = optionalStringArray(input.tags, "tags")
 	if (tags?.length) filters.tags = tags
 	return Object.keys(filters).length ? filters : undefined
+}
+
+function memoryMetadataArg(value: unknown): Record<string, unknown> | undefined {
+	const metadata = optionalRecord(value, "metadata")
+	if (!metadata) return undefined
+	const cleaned = { ...metadata }
+	delete cleaned.primary_sector
+	delete cleaned.sector
+	return Object.keys(cleaned).length > 0 ? cleaned : undefined
 }
 
 function optionalDedupFiltersArg(value: unknown): MemoryMetadataFilters | undefined {

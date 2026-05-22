@@ -141,11 +141,11 @@ describe('memory tools', () => {
 		await tool().execute({
 			content: 'Example Company synthesized research summary.',
 			tags: ['securities', 'EXAMPLE.US', 'research-summary'],
-			metadata: {
-				domain: 'securities',
-				symbol: 'EXAMPLE.US',
-				kind: 'research-summary',
-				primary_sector: 'securities',
+				metadata: {
+					domain: 'securities',
+					symbol: 'EXAMPLE.US',
+					kind: 'research-summary',
+					primary_sector: 'securities',
 			},
 			dedup_filters: {
 				domain: 'securities',
@@ -157,12 +157,11 @@ describe('memory tools', () => {
 
 		expect(dedupStoreMemoryRecord).toHaveBeenCalledWith(memoryStoreMock, 'Example Company synthesized research summary.', {
 			tags: ['securities', 'EXAMPLE.US', 'research-summary'],
-			metadata: {
-				domain: 'securities',
-				symbol: 'EXAMPLE.US',
-				kind: 'research-summary',
-				primary_sector: 'securities',
-			},
+				metadata: {
+					domain: 'securities',
+					symbol: 'EXAMPLE.US',
+					kind: 'research-summary',
+				},
 			dedupFilters: {
 				domain: 'securities',
 				symbol: 'EXAMPLE.US',

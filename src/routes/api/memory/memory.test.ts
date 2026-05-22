@@ -5,11 +5,11 @@ const memoryStoreMock = vi.hoisted(() => ({
 	backend: 'test-memory',
 	list: vi.fn(),
 	store: vi.fn(),
+	update: vi.fn(),
 	get: vi.fn(),
 	reinforce: vi.fn(),
 	delete: vi.fn(),
 	stats: vi.fn(),
-	projection: vi.fn(),
 	diagnostics: vi.fn(),
 }))
 const createMemoryStoreMock = vi.hoisted(() => vi.fn((): unknown => memoryStoreMock))
@@ -36,15 +36,15 @@ describe('Memory API routes', () => {
 		vi.clearAllMocks()
 		loadSettingsMock.mockResolvedValue({ model: 'test' })
 		createMemoryStoreMock.mockReturnValue(memoryStoreMock)
-		memoryStoreMock.list.mockResolvedValue({ items: [], total: 0, source: 'test' })
-		memoryStoreMock.store.mockResolvedValue({ id: 'stored-id' })
-		memoryStoreMock.get.mockResolvedValue({ id: 'memory-id', content: 'stored memory' })
+			memoryStoreMock.list.mockResolvedValue({ items: [], total: 0, source: 'test' })
+			memoryStoreMock.store.mockResolvedValue({ id: 'stored-id' })
+			memoryStoreMock.update.mockResolvedValue({ id: 'memory-id', content: 'updated memory' })
+			memoryStoreMock.get.mockResolvedValue({ id: 'memory-id', content: 'stored memory' })
 		memoryStoreMock.reinforce.mockResolvedValue(undefined)
 		memoryStoreMock.delete.mockResolvedValue(undefined)
 		memoryStoreMock.stats.mockResolvedValue({
 			totalMemories: 1,
 			recentMemories: 0,
-			sectorCounts: {},
 			avgSalience: '0.000',
 			decayStats: {
 				total: 1,
@@ -54,17 +54,9 @@ describe('Memory API routes', () => {
 			},
 			source: 'test',
 		})
-		memoryStoreMock.projection.mockReturnValue({
-			items: [],
-			source: 'test',
-			method: 'none',
-			dimensions: 0,
-			generatedAt: 1,
-			cacheKey: 'test',
-		})
-		memoryStoreMock.diagnostics.mockReturnValue({
-			backend: 'test-memory',
-			baseUrl: 'memory://test',
+			memoryStoreMock.diagnostics.mockReturnValue({
+				backend: 'test-memory',
+				baseUrl: 'memory://test',
 		})
 		dedupStoreMemoryRecordMock.mockResolvedValue({
 			action: 'stored',
@@ -80,7 +72,7 @@ describe('Memory API routes', () => {
 		const route = await import('./memories/+server')
 
 		const response = await route.GET({
-			url: new URL('http://test?q=example-company&sector=semantic&domain=securities&symbol=EXAMPLE.US&kind=thesis&theme=airframes&source_task=analyze-universe&tag=EXAMPLE.US&tag=thesis,research&limit=10&offset=5'),
+			url: new URL('http://test?q=example-company&domain=securities&symbol=EXAMPLE.US&kind=thesis&theme=airframes&source_task=analyze-universe&tag=EXAMPLE.US&tag=thesis,research&limit=10&offset=5'),
 		} as Parameters<typeof route.GET>[0])
 
 		expect(response.status).toBe(200)
@@ -88,7 +80,6 @@ describe('Memory API routes', () => {
 		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: 'test' })
 		expect(memoryStoreMock.list).toHaveBeenCalledWith({
 			query: 'example-company',
-			sector: 'semantic',
 			filters: {
 				domain: 'securities',
 				symbol: 'EXAMPLE.US',
@@ -132,7 +123,6 @@ describe('Memory API routes', () => {
 					domain: 'securities',
 					symbol: 'SMSN.EU',
 					kind: 'thesis',
-					primary_sector: 'securities',
 				},
 			}),
 		} as Parameters<typeof route.POST>[0])
@@ -145,7 +135,6 @@ describe('Memory API routes', () => {
 				domain: 'securities',
 				symbol: 'SMSN.EU',
 				kind: 'thesis',
-				primary_sector: 'securities',
 			},
 		})
 	})
@@ -309,7 +298,7 @@ describe('Memory API routes', () => {
 		})
 	})
 
-	it('gets a single memory through the configured memory store', async () => {
+		it('gets a single memory through the configured memory store', async () => {
 		const route = await import('./memories/[id]/+server')
 
 		const response = await route.GET({
@@ -320,9 +309,51 @@ describe('Memory API routes', () => {
 		expect(await response.json()).toEqual({ id: 'memory-id', content: 'stored memory' })
 		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: 'test' })
 		expect(memoryStoreMock.get).toHaveBeenCalledWith('memory-id')
-	})
+		})
 
-	it('deletes a memory through the configured memory store', async () => {
+		it('updates a memory through the configured memory store', async () => {
+			const route = await import('./memories/[id]/+server')
+
+			const response = await route.PATCH({
+				params: { id: 'memory-id' },
+				request: new Request('http://test/api/memory/memories/memory-id', {
+					method: 'PATCH',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({
+						content: 'Updated memory.',
+						tags: [],
+						metadata: { domain: 'life' },
+					}),
+				}),
+			} as Parameters<typeof route.PATCH>[0])
+
+			expect(response.status).toBe(200)
+			expect(await response.json()).toEqual({ id: 'memory-id', content: 'updated memory' })
+			expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: 'test' })
+			expect(memoryStoreMock.update).toHaveBeenCalledWith('memory-id', {
+				content: 'Updated memory.',
+				tags: [],
+				metadata: { domain: 'life' },
+				replaceMetadata: true,
+			})
+		})
+
+		it('rejects empty memory updates before querying the store', async () => {
+			const route = await import('./memories/[id]/+server')
+
+			await expect(route.PATCH({
+				params: { id: 'memory-id' },
+				request: new Request('http://test/api/memory/memories/memory-id', {
+					method: 'PATCH',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({}),
+				}),
+			} as Parameters<typeof route.PATCH>[0])).rejects.toMatchObject({ status: 400 })
+
+			expect(memoryStoreMock.update).not.toHaveBeenCalled()
+		})
+
+		it('deletes a memory through the configured memory store', async () => {
 		const route = await import('./memories/[id]/+server')
 
 		const response = await route.DELETE({
@@ -358,7 +389,6 @@ describe('Memory API routes', () => {
 		expect(await response.json()).toEqual({
 			totalMemories: 1,
 			recentMemories: 0,
-			sectorCounts: {},
 			avgSalience: '0.000',
 			decayStats: {
 				total: 1,
@@ -375,42 +405,4 @@ describe('Memory API routes', () => {
 		expect(memoryStoreMock.diagnostics).toHaveBeenCalledTimes(1)
 	})
 
-	it('returns memory projections when the active store supports them', async () => {
-		const route = await import('./projection/+server')
-
-		const response = await route.GET()
-
-		expect(response.status).toBe(200)
-		expect(await response.json()).toEqual({
-			items: [],
-			source: 'test',
-			method: 'none',
-			dimensions: 0,
-			generatedAt: 1,
-			cacheKey: 'test',
-		})
-		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: 'test' })
-		expect(memoryStoreMock.projection).toHaveBeenCalledTimes(1)
 	})
-
-	it('returns an empty unsupported projection for stores without projection support', async () => {
-		const route = await import('./projection/+server')
-		createMemoryStoreMock.mockReturnValueOnce({
-			...memoryStoreMock,
-			backend: 'mem0',
-			projection: undefined,
-		})
-
-		const response = await route.GET()
-		const body = await response.json()
-
-		expect(response.status).toBe(200)
-		expect(body).toMatchObject({
-			items: [],
-			source: 'mem0',
-			method: 'unsupported',
-			dimensions: 0,
-		})
-		expect(memoryStoreMock.projection).not.toHaveBeenCalled()
-	})
-})

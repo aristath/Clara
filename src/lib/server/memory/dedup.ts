@@ -7,7 +7,6 @@ export interface MemoryDedupCandidate {
 	content: string
 	relevance: number | null
 	similarity: number | null
-	primary_sector?: string
 }
 
 export interface MemoryDedupResult {
@@ -81,7 +80,6 @@ export function formatMemoryDedupCandidates(records: MemorySearchMatch[]): Memor
 		content: truncateContent(record.content),
 		relevance: typeof record.relevance === "number" ? record.relevance : null,
 		similarity: typeof record.similarity === "number" ? record.similarity : null,
-		primary_sector: record.primary_sector,
 	}))
 }
 
@@ -152,7 +150,6 @@ export async function dedupStoreMemoryRecord(
 		content: record.content,
 		relevance: typeof record.relevance === "number" ? record.relevance : null,
 		similarity: typeof record.similarity === "number" ? record.similarity : null,
-		primary_sector: record.primary_sector,
 	})), minSimilarity)
 	if (duplicate) {
 		await store.reinforce(duplicate.id, opts.boost ?? 0.05)

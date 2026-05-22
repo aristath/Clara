@@ -18,7 +18,6 @@ function record(id: string, content: string, relevance: number | null): MemorySe
 		content,
 		relevance,
 		similarity: relevance,
-		primary_sector: "contextual",
 		tags: null,
 		metadata: null,
 		created_at: null,

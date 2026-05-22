@@ -8,12 +8,11 @@ import type { MemoryMetadataFilters } from "$lib/server/memory/store"
 export async function GET({ url }: RequestEvent) {
 	const limit = boundedQueryInteger(url.searchParams.get("limit"), "limit", 25, 1, 100)
 	const offset = boundedQueryInteger(url.searchParams.get("offset"), "offset", 0, 0, Number.MAX_SAFE_INTEGER)
-	const sector = url.searchParams.get("sector") ?? undefined
 	const query = url.searchParams.get("q") ?? undefined
 	const filters = memoryMetadataFilters(url.searchParams)
 	const settings = await loadSettings()
 	const memoryStore = createMemoryStore(settings)
-	const result = await memoryStore.list({ query, sector, filters, limit, offset })
+	const result = await memoryStore.list({ query, filters, limit, offset })
 	return json(result)
 }
 
@@ -43,4 +42,4 @@ function memoryMetadataFilters(params: URLSearchParams): MemoryMetadataFilters |
 	return Object.keys(filters).length > 0 ? filters : undefined
 }
 
-const MEMORY_QUERY_PARAMS = new Set(["q", "limit", "offset", "sector", "tag"])
+const MEMORY_QUERY_PARAMS = new Set(["q", "limit", "offset", "tag"])

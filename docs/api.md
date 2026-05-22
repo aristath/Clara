@@ -148,12 +148,12 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`
 | `GET` | `/api/memory/memories` | List memories |
 | `POST` | `/api/memory/memories` | Create a memory |
 | `POST` | `/api/memory/dedup-store` | Deduplicate and store or reinforce a memory |
+| `PATCH` | `/api/memory/memories/<id>` | Update memory content, tags, or metadata |
 | `DELETE` | `/api/memory/memories/<id>` | Delete a memory |
 | `POST` | `/api/memory/memories/<id>/reinforce` | Reinforce a memory |
-| `GET` | `/api/memory/projection` | Projection data |
 | `GET` | `/api/memory/stats` | Memory stats |
 
-`GET /api/memory/memories` accepts `q`, `limit`, `offset`, `sector`, any additional query parameter as an exact metadata filter, and repeated or comma-separated `tag` values.
+`GET /api/memory/memories` accepts `q`, `limit`, `offset`, any additional query parameter as an exact metadata filter, and repeated or comma-separated `tag` values.
 
 `POST /api/memory/memories` and `POST /api/memory/dedup-store` accept either `content` or `memory`, plus optional `tags: string[]` and `metadata: object`. Metadata is stored with the memory, not folded into the content text. Deduplication uses stable metadata such as `domain` and `symbol` to avoid reinforcing an unrelated memory with similar wording.
 

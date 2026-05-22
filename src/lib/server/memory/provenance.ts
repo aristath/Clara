@@ -40,6 +40,8 @@ export function normalizeMemoryProvenance(value: unknown): MemoryProvenance | un
 
 export function normalizeMemoryStoreMetadata(input: MemoryStoreInput): MemoryMetadata | undefined {
 	const metadata: MemoryMetadata = { ...(input.metadata ?? {}) }
+	delete metadata.primary_sector
+	delete metadata.sector
 	const provenance = normalizeMemoryProvenance(metadata.provenance)
 	if (provenance) metadata.provenance = provenance
 	else delete metadata.provenance

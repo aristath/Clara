@@ -326,10 +326,10 @@ describe("Mem0MemoryStore", () => {
 					memory: "Durable fact.",
 					score: 0.42,
 					createdAt: "2026-05-01T00:00:00.000Z",
-					metadata: {
-						primary_sector: "semantic",
-						tags: ["fact"],
-					},
+				metadata: {
+					primary_sector: "semantic",
+					tags: ["fact"],
+				},
 				}],
 			})),
 		})
@@ -337,7 +337,6 @@ describe("Mem0MemoryStore", () => {
 
 		const matches = await store.search("fact", {
 			limit: 3,
-			sector: "semantic",
 			filters: {
 				domain: "securities",
 				symbol: "EXAMPLE.US",
@@ -350,7 +349,6 @@ describe("Mem0MemoryStore", () => {
 			topK: 3,
 			filters: {
 				user_id: "user-1",
-				primary_sector: "semantic",
 				domain: "securities",
 				symbol: "EXAMPLE.US",
 				kind: "thesis",
@@ -360,9 +358,8 @@ describe("Mem0MemoryStore", () => {
 		expect(matches).toEqual([{
 			id: "mem-1",
 			content: "Durable fact.",
-			primary_sector: "semantic",
 			tags: ["fact"],
-			metadata: { primary_sector: "semantic", tags: ["fact"] },
+			metadata: { tags: ["fact"] },
 			created_at: Date.parse("2026-05-01T00:00:00.000Z"),
 			updated_at: null,
 			last_seen_at: null,
@@ -393,11 +390,9 @@ describe("Mem0MemoryStore", () => {
 		await expect(store.get("mem-1")).resolves.toEqual({
 			id: "mem-1",
 			content: "Durable fact.",
-			primary_sector: "semantic",
 			tags: null,
 			metadata: {
 				source: "test",
-				primary_sector: "semantic",
 			},
 			created_at: Date.parse("2026-05-01T00:00:00.000Z"),
 			updated_at: null,
@@ -434,7 +429,7 @@ describe("Mem0MemoryStore", () => {
 		expect(client.update).toHaveBeenCalledWith("mem-1", "Updated fact.")
 	})
 
-	it("preserves metadata when the OSS internal update path is available", async () => {
+		it("preserves metadata when the OSS internal update path is available", async () => {
 		const get = vi.fn()
 			.mockResolvedValueOnce({
 				id: "mem-1",
@@ -468,10 +463,52 @@ describe("Mem0MemoryStore", () => {
 			memory_scope: "working",
 			event_at_local: "2026-05-13 09:00:00",
 		})
-		expect(client.update).not.toHaveBeenCalled()
-	})
+			expect(client.update).not.toHaveBeenCalled()
+		})
 
-	it("checks Mem0 pgvector storage for normalized semantic similarity", async () => {
+		it("can replace metadata for direct memory editing", async () => {
+			const get = vi.fn()
+				.mockResolvedValueOnce({
+					id: "mem-1",
+					memory: "Old fact.",
+					user_id: "user-1",
+					metadata: {
+						user_id: "user-1",
+						primary_sector: "unknown",
+						domain: "space",
+						tags: ["old"],
+					},
+				} as MemoryItem & { user_id: string })
+				.mockResolvedValueOnce({
+					id: "mem-1",
+					memory: "Updated fact.",
+					user_id: "user-1",
+					metadata: {
+						domain: "life",
+						tags: ["new"],
+					},
+				} as MemoryItem & { user_id: string })
+			const updateMemory = vi.fn(async () => "mem-1")
+			const client = {
+				...mockMem0Client({ get }),
+				updateMemory,
+			}
+			const store = new Mem0MemoryStore(settings, undefined, () => client)
+
+			await store.update("mem-1", {
+				content: "Updated fact.",
+				tags: ["new"],
+				metadata: { domain: "life" },
+				replaceMetadata: true,
+			})
+
+			expect(updateMemory).toHaveBeenCalledWith("mem-1", "Updated fact.", {}, {
+				domain: "life",
+				tags: ["new"],
+			})
+		})
+
+		it("checks Mem0 pgvector storage for normalized semantic similarity", async () => {
 		const fetchMock = vi.fn(async () => new Response(JSON.stringify({
 			data: [{ embedding: [0.1, 0.2] }],
 		}), { status: 200 }))
@@ -513,7 +550,6 @@ describe("Mem0MemoryStore", () => {
 		const matches = await store.searchSimilar("fact", {
 			limit: 3,
 			minSimilarity: 0.9,
-			sector: "semantic",
 			filters: {
 				domain: "securities",
 				symbol: "EXAMPLE.US",
@@ -526,9 +562,8 @@ describe("Mem0MemoryStore", () => {
 		expect(matches).toEqual([{
 			id: "mem-1",
 			content: "Durable fact.",
-			primary_sector: "semantic",
 			tags: ["fact"],
-			metadata: { primary_sector: "semantic", tags: ["fact"] },
+			metadata: { tags: ["fact"] },
 			created_at: Date.parse("2026-05-01T00:00:00.000Z"),
 			updated_at: null,
 			last_seen_at: null,
@@ -555,15 +590,14 @@ describe("Mem0MemoryStore", () => {
 		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
 		expect(String(sql)).toContain('FROM "clara_memories"')
 		expect(String(sql)).toContain("payload->>'user_id' = $2")
-		expect(String(sql)).toContain("payload->>'primary_sector' = $3")
-		expect(String(sql)).toContain("payload->>'domain' = $4")
-		expect(String(sql)).toContain("payload->>'symbol' = $5")
-		expect(String(sql)).toContain("payload->>'kind' = $6")
-		expect(String(sql)).toContain("payload->>'source_task' = $7")
+		expect(String(sql)).toContain("payload->>'domain' = $3")
+		expect(String(sql)).toContain("payload->>'symbol' = $4")
+		expect(String(sql)).toContain("payload->>'kind' = $5")
+		expect(String(sql)).toContain("payload->>'source_task' = $6")
+		expect(String(sql)).toContain("payload->'tags' ? $7")
 		expect(String(sql)).toContain("payload->'tags' ? $8")
-		expect(String(sql)).toContain("payload->'tags' ? $9")
-		expect(String(sql)).toContain("1 - (vector <=> $1::vector) >= $10")
-		expect(params).toEqual(["[0.1,0.2]", "user-1", "semantic", "securities", "EXAMPLE.US", "thesis", "analyze-universe", "EXAMPLE.US", "thesis", 0.9, 3])
+		expect(String(sql)).toContain("1 - (vector <=> $1::vector) >= $9")
+		expect(params).toEqual(["[0.1,0.2]", "user-1", "securities", "EXAMPLE.US", "thesis", "analyze-universe", "EXAMPLE.US", "thesis", 0.9, 3])
 		expect(client.end).toHaveBeenCalled()
 	})
 
@@ -654,7 +688,6 @@ describe("Mem0MemoryStore", () => {
 		const result = await store.list({
 			limit: 5,
 			offset: 10,
-			sector: "semantic",
 			filters: {
 				domain: "securities",
 				symbol: "EXAMPLE.US",
@@ -668,9 +701,8 @@ describe("Mem0MemoryStore", () => {
 			items: [{
 				id: "mem-1",
 				content: "Durable fact.",
-				primary_sector: "semantic",
 				tags: ["fact"],
-				metadata: { primary_sector: "semantic", tags: ["fact"] },
+				metadata: { tags: ["fact"] },
 				created_at: Date.parse("2026-05-01T00:00:00.000Z"),
 				updated_at: null,
 				last_seen_at: null,
@@ -683,13 +715,13 @@ describe("Mem0MemoryStore", () => {
 		})
 		expect(client.query).toHaveBeenCalledTimes(2)
 		const [listSql, listParams] = client.query.mock.calls[0] as unknown as [string, unknown[]]
-		expect(String(listSql)).toContain("payload->>'domain' = $3")
-		expect(String(listSql)).toContain("payload->>'symbol' = $4")
-		expect(String(listSql)).toContain("payload->>'kind' = $5")
-		expect(String(listSql)).toContain("payload->>'source_task' = $6")
-		expect(String(listSql)).toContain("payload->'tags' ? $7")
-		expect(String(listSql)).toContain("LIMIT $8 OFFSET $9")
-		expect(listParams).toEqual(["user-1", "semantic", "securities", "EXAMPLE.US", "thesis", "analyze-universe", "EXAMPLE.US", 5, 10])
+		expect(String(listSql)).toContain("payload->>'domain' = $2")
+		expect(String(listSql)).toContain("payload->>'symbol' = $3")
+		expect(String(listSql)).toContain("payload->>'kind' = $4")
+		expect(String(listSql)).toContain("payload->>'source_task' = $5")
+		expect(String(listSql)).toContain("payload->'tags' ? $6")
+		expect(String(listSql)).toContain("LIMIT $7 OFFSET $8")
+		expect(listParams).toEqual(["user-1", "securities", "EXAMPLE.US", "thesis", "analyze-universe", "EXAMPLE.US", 5, 10])
 		expect(client.end).toHaveBeenCalled()
 	})
 
@@ -778,12 +810,6 @@ describe("Mem0MemoryStore", () => {
 						max_salience: "1",
 						avg_lambda: "0.03",
 					}],
-				})
-				.mockResolvedValueOnce({
-					rows: [
-						{ sector: "macro", count: "30" },
-						{ sector: "semantic", count: "12" },
-					],
 				}),
 			end: vi.fn(async () => undefined),
 		}
@@ -794,7 +820,6 @@ describe("Mem0MemoryStore", () => {
 		expect(stats).toEqual({
 			totalMemories: 42,
 			recentMemories: 7,
-			sectorCounts: { macro: 30, semantic: 12 },
 			avgSalience: "0.750",
 			decayStats: {
 				total: 2,
@@ -808,110 +833,7 @@ describe("Mem0MemoryStore", () => {
 		expect(String(sql)).toContain('FROM "clara_memories"')
 		expect(String(sql)).toContain("payload->>'user_id' = $1")
 		expect(params[0]).toBe("user-1")
-		const [sectorSql, sectorParams] = client.query.mock.calls[1] as unknown as [string, unknown[]]
-		expect(String(sectorSql)).toContain("GROUP BY sector")
-		expect(sectorParams).toEqual(["user-1"])
 		expect(client.end).toHaveBeenCalled()
 	})
 
-	it("projects Mem0 memories for the visual map", async () => {
-		const client = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn()
-				.mockResolvedValueOnce({
-					rows: [{
-						count: "3",
-						created: "2026-05-01T00:00:00.000Z",
-						updated: "",
-						min_dim: "3",
-						max_dim: "3",
-						vector_bytes: "21",
-						max_id: "mem-3",
-					}],
-				})
-				.mockResolvedValueOnce({
-					rows: [
-						{
-							id: "mem-1",
-							vector: "[1,0,0]",
-							payload: {
-								data: "Example Company backlog is a durable moat.",
-								primary_sector: "moat",
-								tags: ["example-company"],
-								user_id: "user-1",
-								hash: "internal",
-								createdAt: "2026-05-01T00:00:00.000Z",
-							},
-						},
-						{
-							id: "mem-2",
-							vector: "[0,1,0]",
-							payload: {
-								data: "Example Company production constraints shape deliveries.",
-								primary_sector: "operations",
-								user_id: "user-1",
-								createdAt: "2026-05-02T00:00:00.000Z",
-							},
-						},
-						{
-							id: "mem-3",
-							vector: "[0,0,1]",
-							payload: {
-								data: "Semiconductor cycles can affect industrial demand.",
-								primary_sector: "macro",
-								user_id: "user-1",
-								createdAt: "2026-05-03T00:00:00.000Z",
-							},
-						},
-					],
-				}),
-			end: vi.fn(async () => undefined),
-		}
-		const pgClientFactory = vi.fn(() => client)
-		const mem0Settings: Settings = {
-			...settings,
-			memoryStore: {
-				mem0: {
-					...settings.memoryStore?.mem0,
-					embeddingDims: 3,
-				},
-			},
-		}
-		const store = new Mem0MemoryStore(mem0Settings, pgClientFactory as ConstructorParameters<typeof Mem0MemoryStore>[1])
-
-		const projection = await store.projection()
-
-		expect(projection).toMatchObject({
-			source: "mem0",
-			method: "pca",
-			dimensions: 3,
-				cacheKey: "mem0:postgresql://clara@127.0.0.1:5432/clara_memories:clara_memories:user-1:3:2026-05-01T00:00:00.000Z::3:3:21:mem-3",
-		})
-		expect(projection.items).toHaveLength(3)
-		expect(projection.items[0]).toMatchObject({
-			id: "mem-1",
-			content: "Example Company backlog is a durable moat.",
-			primary_sector: "moat",
-			tags: ["example-company"],
-			created_at: Date.parse("2026-05-01T00:00:00.000Z"),
-		})
-		for (const item of projection.items) {
-			expect(Number.isFinite(item.x)).toBe(true)
-			expect(Number.isFinite(item.y)).toBe(true)
-			expect(item.x).toBeGreaterThanOrEqual(-1)
-			expect(item.x).toBeLessThanOrEqual(1)
-			expect(item.y).toBeGreaterThanOrEqual(-1)
-			expect(item.y).toBeLessThanOrEqual(1)
-			expect(item.neighbors.length).toBeGreaterThan(0)
-		}
-		const [stampSql, stampParams] = client.query.mock.calls[0] as unknown as [string, unknown[]]
-		const [rowsSql, rowsParams] = client.query.mock.calls[1] as unknown as [string, unknown[]]
-		expect(String(stampSql)).toContain('FROM "clara_memories"')
-		expect(String(stampSql)).toContain("payload->>'user_id' = $1")
-		expect(stampParams).toEqual(["user-1"])
-		expect(String(rowsSql)).toContain("vector::text AS vector")
-		expect(String(rowsSql)).toContain("LIMIT $2")
-		expect(rowsParams).toEqual(["user-1", 2000])
-		expect(client.end).toHaveBeenCalled()
 	})
-})

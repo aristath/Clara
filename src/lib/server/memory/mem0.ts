@@ -6,7 +6,7 @@ import {
 } from "./mem0/config"
 import { Mem0PgvectorInspector } from "./mem0/pgvector-inspector"
 import { createPgClient } from "./mem0/runtime"
-import { clampInt, clampNumber, isRecord, numberField, stringField, toMillis } from "./mem0/utils"
+import { clampInt, clampNumber, isRecord, numberField, toMillis } from "./mem0/utils"
 import type {
 	NormalizedMem0Config,
 	PgClientFactory,
@@ -16,7 +16,6 @@ import type {
 	MemoryListOptions,
 	MemoryListResult,
 	MemoryIdQueryOptions,
-	MemoryProjection,
 	MemoryRecord,
 	MemorySearchMatch,
 	MemorySearchOptions,
@@ -67,11 +66,10 @@ export class Mem0MemoryStore implements MemoryStore {
 		const limit = clampInt(options.limit, 1, 100, 25)
 		const offset = clampInt(options.offset, 0, Number.MAX_SAFE_INTEGER, 0)
 		if (!options.query?.trim()) {
-			return this.inspector.list({ limit, offset, sector: options.sector, filters: options.filters })
+			return this.inspector.list({ limit, offset, filters: options.filters })
 		}
 		const matches = await this.inspector.searchSimilar(options.query, {
 			limit: limit + offset,
-			sector: options.sector,
 			filters: options.filters,
 			minSimilarity: 0,
 		})
@@ -148,10 +146,6 @@ export class Mem0MemoryStore implements MemoryStore {
 		await this.withMem0((client) => client.delete(id))
 	}
 
-	async projection(): Promise<MemoryProjection> {
-		return this.inspector.projection()
-	}
-
 	diagnostics(): MemoryStoreDiagnostics {
 		const config = this.config()
 		return {
@@ -197,7 +191,6 @@ export class Mem0MemoryStore implements MemoryStore {
 
 	private filters(options: MemorySearchOptions = {}): Record<string, unknown> {
 		const filters: Record<string, unknown> = { user_id: this.config().userId }
-		if (options.sector?.trim()) filters.primary_sector = options.sector.trim()
 		for (const [key, raw] of Object.entries(options.filters ?? {})) {
 			if (key === "tags" || key === "user_id") continue
 			if (typeof raw !== "string") continue
@@ -230,7 +223,6 @@ function toMemoryRecord(item: MemoryItem): MemoryRecord {
 	return {
 		id: item.id,
 		content: item.memory ?? "",
-		primary_sector: stringField(metadata.primary_sector ?? metadata.sector),
 		tags: metadata.tags ?? null,
 		metadata,
 		created_at: toMillis(item.createdAt),
@@ -272,7 +264,7 @@ function recordMetadata(record: MemoryRecord): Record<string, unknown> {
 }
 
 function updatedRecordMetadata(record: MemoryRecord, input: MemoryStoreUpdateInput): Record<string, unknown> {
-	const metadata = { ...recordMetadata(record), ...(input.metadata ?? {}) }
+	const metadata = input.replaceMetadata ? { ...(input.metadata ?? {}) } : { ...recordMetadata(record), ...(input.metadata ?? {}) }
 	if (input.tags !== undefined) metadata.tags = input.tags
 	return normalizeMemoryStoreMetadata({
 		content: input.content ?? record.content,
@@ -300,7 +292,7 @@ function clampOptionalScore(value: unknown): number | null {
 	return clampNumber(value, 0, 1)
 }
 
-const MEM0_INTERNAL_METADATA_KEYS = new Set(["user_id", "agent_id", "run_id"])
+const MEM0_INTERNAL_METADATA_KEYS = new Set(["user_id", "agent_id", "run_id", "primary_sector", "sector"])
 
 async function withTimeout<T>(label: string, timeoutMs: number | undefined, promise: Promise<T>): Promise<T> {
 	const timeout = timeoutMs ?? DEFAULT_SEARCH_TIMEOUT_MS

@@ -7,7 +7,6 @@ export function toPgvectorRecord(row: PgRecordRow): MemoryRecord {
 	return {
 		id: String(row.id ?? ""),
 		content: stringField(payload.data),
-		primary_sector: stringField(metadata.primary_sector ?? metadata.sector),
 		tags: metadata.tags ?? null,
 		metadata,
 		created_at: toMillis(payload.createdAt),
@@ -92,17 +91,6 @@ export function pgVectorLiteral(vector: number[]): string {
 	return `[${vector.join(",")}]`
 }
 
-export function parsePgVector(value: unknown): Float32Array | null {
-	if (typeof value !== "string") return null
-	const trimmed = value.trim()
-	if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return null
-	const body = trimmed.slice(1, -1).trim()
-	if (!body) return null
-	const numbers = body.split(",").map((part) => Number(part.trim()))
-	if (numbers.some((number) => !Number.isFinite(number))) return null
-	return new Float32Array(numbers)
-}
-
 export function isMissingPgvectorStore(error: unknown): boolean {
 	return isRecord(error) && (error.code === "42P01" || error.code === "3D000")
 }
@@ -133,4 +121,6 @@ const MEM0_PAYLOAD_INTERNAL_KEYS = new Set([
 	"updatedAt",
 	"textLemmatized",
 	"attributedTo",
+	"primary_sector",
+	"sector",
 ])
