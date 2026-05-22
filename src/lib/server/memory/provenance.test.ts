@@ -7,7 +7,7 @@ describe("memory provenance metadata", () => {
 			content: "Durable fact",
 			tags: ["research"],
 			metadata: {
-				primary_sector: "macro",
+				sector: "macro",
 				provenance: {
 					source: "external",
 					sourceUrl: " https://example.com/article ",
@@ -17,7 +17,6 @@ describe("memory provenance metadata", () => {
 				},
 			},
 		})).toEqual({
-			primary_sector: "macro",
 			tags: ["research"],
 			provenance: {
 				source: "external",

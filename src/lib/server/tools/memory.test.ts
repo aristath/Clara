@@ -141,11 +141,11 @@ describe('memory tools', () => {
 		await tool().execute({
 			content: 'CATL synthesized research summary.',
 			tags: ['securities', 'CAT.3750.AS', 'research-summary'],
-			metadata: {
-				domain: 'securities',
-				symbol: 'CAT.3750.AS',
-				kind: 'research-summary',
-				primary_sector: 'securities',
+				metadata: {
+					domain: 'securities',
+					symbol: 'CAT.3750.AS',
+					kind: 'research-summary',
+					primary_sector: 'securities',
 			},
 			dedup_filters: {
 				domain: 'securities',
@@ -157,12 +157,11 @@ describe('memory tools', () => {
 
 		expect(dedupStoreMemoryRecord).toHaveBeenCalledWith(memoryStoreMock, 'CATL synthesized research summary.', {
 			tags: ['securities', 'CAT.3750.AS', 'research-summary'],
-			metadata: {
-				domain: 'securities',
-				symbol: 'CAT.3750.AS',
-				kind: 'research-summary',
-				primary_sector: 'securities',
-			},
+				metadata: {
+					domain: 'securities',
+					symbol: 'CAT.3750.AS',
+					kind: 'research-summary',
+				},
 			dedupFilters: {
 				domain: 'securities',
 				symbol: 'CAT.3750.AS',

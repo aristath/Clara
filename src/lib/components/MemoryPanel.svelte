@@ -2,54 +2,43 @@
 	import { onMount } from "svelte"
 	import { errorMessage } from "$lib/errors"
 	import MemoryDetail from "$lib/components/memory/MemoryDetail.svelte"
-	import MemoryMap from "$lib/components/memory/MemoryMap.svelte"
 	import {
 		formatMemoryTime as formatTime,
 		memoryPercent as percent,
-		memorySectors as sectors,
-		projectionPointMap,
-		projectionRecord,
 		shortMemoryId as shortId,
 		type MemoryRecord,
 		type MemoryStats,
-		type ProjectionData,
 	} from "$lib/memory-view"
 
 	let stats = $state<MemoryStats | null>(null)
 	let memories = $state<MemoryRecord[]>([])
-	let projection = $state<ProjectionData | null>(null)
 	let selected = $state<MemoryRecord | null>(null)
 	let total = $state(0)
 	let source = $state("memory")
 	let query = $state("")
-	let sector = $state("")
+	let domain = $state("")
+	let symbol = $state("")
+	let kind = $state("")
+	let tag = $state("")
+	let metadataField = $state("")
+	let metadataValue = $state("")
 	let offset = $state(0)
 	let limit = $state(25)
 	let loading = $state(false)
 	let statsLoading = $state(false)
-	let projectionLoading = $state(false)
 	let error = $state("")
 	let actionError = $state("")
 	let actionBusy = $state("")
 
 	const page = $derived(Math.floor(offset / limit) + 1)
 	const maxPage = $derived(Math.max(1, Math.ceil(total / limit)))
-	const topSector = $derived(Object.entries(stats?.sectorCounts ?? {}).sort((a, b) => b[1] - a[1])[0] ?? null)
-	const pointsById = $derived(projectionPointMap(projection))
-	const sectorOptions = $derived([
-		"",
-		...new Set([
-			...Object.keys(stats?.sectorCounts ?? {}),
-			...sectors.slice(1),
-		]),
-	])
 
 	onMount(() => {
 		void refresh()
 	})
 
 	async function refresh() {
-		await Promise.all([loadStats(), loadMemories(), loadProjection()])
+		await Promise.all([loadStats(), loadMemories()])
 	}
 
 	async function loadStats() {
@@ -74,7 +63,11 @@
 				offset: String(nextOffset),
 			})
 			if (query.trim()) params.set("q", query.trim())
-			if (sector) params.set("sector", sector)
+			if (domain.trim()) params.set("domain", domain.trim())
+			if (symbol.trim()) params.set("symbol", symbol.trim())
+			if (kind.trim()) params.set("kind", kind.trim())
+			if (tag.trim()) params.set("tag", tag.trim())
+			if (metadataField.trim() && metadataValue.trim()) params.set(metadataField.trim(), metadataValue.trim())
 			const res = await fetch(`/api/memory/memories?${params}`)
 			if (!res.ok) throw new Error(await res.text())
 			const data = await res.json()
@@ -91,19 +84,6 @@
 		}
 	}
 
-	async function loadProjection() {
-		projectionLoading = true
-		try {
-			const res = await fetch("/api/memory/projection")
-			if (!res.ok) throw new Error(await res.text())
-			projection = await res.json()
-		} catch (err: unknown) {
-			error = errorMessage(err)
-		} finally {
-			projectionLoading = false
-		}
-	}
-
 	function submitSearch() {
 		offset = 0
 		selected = null
@@ -112,7 +92,12 @@
 
 	function clearSearch() {
 		query = ""
-		sector = ""
+		domain = ""
+		symbol = ""
+		kind = ""
+		tag = ""
+		metadataField = ""
+		metadataValue = ""
 		offset = 0
 		selected = null
 		void loadMemories(0)
@@ -142,9 +127,7 @@
 			if (!res.ok) throw new Error(await res.text())
 			await refresh()
 			const refreshed = memories.find((memory) => memory.id === selectedId)
-			const projected = pointsById.get(selectedId)
 			if (refreshed) await selectMemory(refreshed)
-			else if (projected) await selectMemory(projectionRecord(projected))
 		} catch (err: unknown) {
 			actionError = errorMessage(err)
 		} finally {
@@ -162,23 +145,51 @@
 			const res = await fetch(`/api/memory/memories/${encodeURIComponent(id)}`, { method: "DELETE" })
 			if (!res.ok) throw new Error(await res.text())
 			selected = null
-			projection = projection
-				? {
-					...projection,
-					items: projection.items
-						.filter((point) => point.id !== id)
-						.map((point) => ({
-							...point,
-							neighbors: point.neighbors.filter((neighbor) => neighbor.id !== id),
-						})),
-				}
-				: null
 			await refresh()
 		} catch (err: unknown) {
 			actionError = errorMessage(err)
 		} finally {
 			actionBusy = ""
 		}
+	}
+
+	async function saveSelected(input: { content: string; tags: string[] | undefined; metadata: Record<string, unknown> | undefined }) {
+		if (!selected) return
+		const selectedId = selected.id
+		actionBusy = "save"
+		actionError = ""
+		try {
+			const res = await fetch(`/api/memory/memories/${encodeURIComponent(selectedId)}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					content: input.content,
+					tags: input.tags ?? [],
+					metadata: input.metadata ?? {},
+				}),
+			})
+			if (!res.ok) throw new Error(await res.text())
+			selected = await res.json()
+			memories = memories.map((memory) => memory.id === selectedId ? selected! : memory)
+			void loadStats()
+		} catch (err: unknown) {
+			actionError = errorMessage(err)
+		} finally {
+			actionBusy = ""
+		}
+	}
+
+	function memoryMetadata(memory: MemoryRecord): Record<string, unknown> {
+		return typeof memory.metadata === "object" && memory.metadata !== null && !Array.isArray(memory.metadata)
+			? memory.metadata as Record<string, unknown>
+			: {}
+	}
+
+	function metadataLabel(memory: MemoryRecord, key: string): string {
+		const value = memoryMetadata(memory)[key]
+		if (typeof value === "string" && value.trim()) return value.trim()
+		if (typeof value === "number" || typeof value === "boolean") return String(value)
+		return ""
 	}
 </script>
 
@@ -188,7 +199,7 @@
 			<span>memory</span>
 			<small>{stats?.baseUrl ?? stats?.dbPath ?? "loading memory store"}</small>
 		</div>
-		<button onclick={refresh} disabled={loading || statsLoading}>{loading || statsLoading ? "…" : "refresh"}</button>
+		<button onclick={refresh} disabled={loading || statsLoading}>{loading || statsLoading ? "..." : "refresh"}</button>
 	</div>
 
 	{#if error}
@@ -198,17 +209,17 @@
 	<div class="stats-grid">
 		<div>
 			<span class="label">Memories</span>
-			<strong>{stats?.totalMemories ?? "…"}</strong>
+			<strong>{stats?.totalMemories ?? "..."}</strong>
 			<small>{stats?.recentMemories ?? 0} added in 24h</small>
 		</div>
 		<div>
-			<span class="label">Dominant Sector</span>
-			<strong>{topSector?.[0] ?? "none"}</strong>
-			<small>{topSector?.[1] ?? 0} records</small>
+			<span class="label">Results</span>
+			<strong>{total}</strong>
+			<small>page {page}/{maxPage}</small>
 		</div>
 		<div>
 			<span class="label">Salience</span>
-			<strong>{stats?.avgSalience ?? "…"}</strong>
+			<strong>{stats?.avgSalience ?? "..."}</strong>
 			<small>{stats?.decayStats?.minSalience ?? "?"} min · {stats?.decayStats?.maxSalience ?? "?"} max</small>
 		</div>
 		<div>
@@ -218,33 +229,15 @@
 		</div>
 	</div>
 
-	<div class="sector-strip">
-		{#each Object.entries(stats?.sectorCounts ?? {}) as [name, count]}
-			<button class:active={sector === name} onclick={() => { sector = name; submitSearch() }}>
-				<span>{name}</span>
-				<strong>{count}</strong>
-			</button>
-		{/each}
-	</div>
-
-	<MemoryMap
-		{projection}
-		{query}
-		{sector}
-		{selected}
-		{stats}
-		{projectionLoading}
-		onSelect={(memory) => void selectMemory(memory)}
-	/>
-
 	<form class="memory-toolbar" onsubmit={(event) => { event.preventDefault(); submitSearch() }}>
-		<input bind:value={query} placeholder="Search memories" />
-		<select bind:value={sector} onchange={submitSearch}>
-			{#each sectorOptions as option}
-				<option value={option}>{option || "all sectors"}</option>
-			{/each}
-		</select>
-		<button type="submit" disabled={loading}>{loading ? "…" : "search"}</button>
+		<input bind:value={query} placeholder="Search text" />
+		<input bind:value={domain} placeholder="domain" />
+		<input bind:value={symbol} placeholder="symbol" />
+		<input bind:value={kind} placeholder="kind" />
+		<input bind:value={tag} placeholder="tag or tag,tag" />
+		<input bind:value={metadataField} placeholder="metadata field" />
+		<input bind:value={metadataValue} placeholder="metadata value" />
+		<button type="submit" disabled={loading}>{loading ? "..." : "search"}</button>
 		<button type="button" onclick={clearSearch}>clear</button>
 	</form>
 
@@ -255,10 +248,15 @@
 				<span>page {page}/{maxPage}</span>
 			</div>
 			{#each memories as memory}
-				<button class="memory-row" class:selected={selected?.id === memory.id} onclick={() => selectMemory(memory)}>
-					<span class="sector {memory.primary_sector}">{memory.primary_sector || "unknown"}</span>
+				<button class="memory-row" class:selected={selected?.id === memory.id} onclick={() => void selectMemory(memory)}>
+					<span class="memory-domain">{metadataLabel(memory, "domain") || "no domain"}</span>
 					<span class="memory-content">{memory.content}</span>
-					<span class="memory-meta">{shortId(memory.id)} · {percent(memory.salience)} salience · {formatTime(memory.updated_at ?? memory.created_at)}</span>
+					<span class="memory-meta">
+						{shortId(memory.id)}
+						· {metadataLabel(memory, "symbol") || metadataLabel(memory, "kind") || "memory"}
+						· {percent(memory.salience)} salience
+						· {formatTime(memory.updated_at ?? memory.created_at)}
+					</span>
 				</button>
 			{/each}
 			{#if memories.length === 0}
@@ -266,18 +264,17 @@
 			{/if}
 			<div class="pager">
 				<button onclick={() => loadMemories(Math.max(0, offset - limit))} disabled={offset === 0 || loading}>prev</button>
-				<button onclick={() => loadMemories(offset + limit)} disabled={offset + limit >= total || loading || query.trim() !== ""}>next</button>
+				<button onclick={() => loadMemories(offset + limit)} disabled={offset + limit >= total || loading}>next</button>
 			</div>
 		</div>
 
 		<MemoryDetail
 			{selected}
-			{projection}
 			{actionBusy}
 			{actionError}
 			onReinforce={() => void reinforceSelected()}
 			onDelete={() => void deleteSelected()}
-			onSelect={(memory) => void selectMemory(memory)}
+			onSave={(input) => void saveSelected(input)}
 		/>
 	</div>
 </section>
@@ -314,8 +311,7 @@
 		white-space: nowrap;
 	}
 	button,
-	input,
-	select {
+	input {
 		font: inherit;
 	}
 	button {
@@ -374,36 +370,14 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.sector-strip {
-		display: flex;
-		gap: 0.45rem;
-		padding: 0 0.75rem 0.75rem;
-		overflow-x: auto;
-	}
-	.sector-strip button {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.35rem 0.55rem;
-		white-space: nowrap;
-	}
-	.sector-strip button.active {
-		background: #203024;
-		border-color: #78d381;
-	}
-	.sector-strip strong {
-		color: #9ab89a;
-	}
 	.memory-toolbar {
 		display: grid;
-		grid-template-columns: minmax(120px, 1fr) minmax(130px, 180px) auto auto;
+		grid-template-columns: minmax(180px, 1.4fr) repeat(6, minmax(100px, 1fr)) auto auto;
 		gap: 0.45rem;
 		padding: 0.75rem;
-		border-top: 1px solid #1d291d;
 		border-bottom: 1px solid #1d291d;
 	}
-	input,
-	select {
+	input {
 		min-width: 0;
 		background: #101510;
 		border: 1px solid #2c3a2c;
@@ -413,15 +387,13 @@
 	}
 	.memory-grid {
 		display: grid;
-		grid-template-columns: minmax(280px, 0.42fr) minmax(0, 0.58fr);
+		grid-template-columns: minmax(320px, 0.42fr) minmax(0, 0.58fr);
 		flex: 1;
 		min-height: 0;
 	}
 	.memory-list {
 		min-height: 0;
 		overflow: auto;
-	}
-	.memory-list {
 		border-right: 1px solid #1d291d;
 	}
 	.list-meta,
@@ -448,7 +420,7 @@
 	.memory-row.selected {
 		background: #17251b;
 	}
-	.sector {
+	.memory-domain {
 		align-self: start;
 		padding: 0.1rem 0.35rem;
 		border: 1px solid #314731;
@@ -481,6 +453,11 @@
 		bottom: 0;
 		background: var(--surface);
 		border-top: 1px solid #172317;
+	}
+	@media (max-width: 1100px) {
+		.memory-toolbar {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
 	}
 	@media (max-width: 900px) {
 		.stats-grid,

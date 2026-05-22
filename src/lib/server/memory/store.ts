@@ -6,7 +6,6 @@ export interface MemoryRecord {
 	created_at?: number | null
 	updated_at?: number | null
 	last_seen_at?: number | null
-	primary_sector?: string
 	salience?: number | null
 	decay_lambda?: number | null
 	version?: number | null
@@ -28,7 +27,6 @@ export interface MemorySearchMatch extends MemoryRecord {
 export interface MemoryStats {
 	totalMemories: number
 	recentMemories: number
-	sectorCounts?: Record<string, number>
 	avgSalience?: string
 	decayStats?: {
 		total: number
@@ -44,29 +42,6 @@ export interface MemoryStats {
 	}
 	config?: Record<string, unknown>
 	source: string
-}
-
-export interface MemoryProjectionPoint {
-	id: string
-	content: string
-	primary_sector: string
-	tags: unknown
-	created_at: number | null
-	updated_at: number | null
-	last_seen_at: number | null
-	salience: number | null
-	x: number
-	y: number
-	neighbors: Array<{ id: string; score: number }>
-}
-
-export interface MemoryProjection {
-	items: MemoryProjectionPoint[]
-	source: string
-	method: string
-	dimensions: number
-	generatedAt: number
-	cacheKey: string
 }
 
 export interface MemoryProvenance {
@@ -97,19 +72,17 @@ export interface MemoryStoreUpdateInput {
 	content?: string
 	tags?: string[]
 	metadata?: MemoryMetadata
+	replaceMetadata?: boolean
 }
 
 export interface MemoryStoreResult {
 	id: string
 	content?: string
-	primary_sector?: string
-	sectors?: string[]
 	user_id?: string | null
 }
 
 export interface MemoryListOptions {
 	query?: string
-	sector?: string
 	filters?: MemoryMetadataFilters
 	limit?: number
 	offset?: number
@@ -159,7 +132,6 @@ export interface MemoryIdQueryOptions {
 export interface MemorySearchOptions {
 	limit?: number
 	timeoutMs?: number
-	sector?: string
 	filters?: MemoryMetadataFilters
 	minSimilarity?: number
 }
@@ -194,7 +166,6 @@ export interface MemoryStore {
 	get(id: string): Promise<MemoryRecord | null>
 	reinforce(id: string, boost?: number): Promise<void>
 	delete(id: string): Promise<void>
-	projection?(): MemoryProjection | Promise<MemoryProjection>
 	diagnostics(): MemoryStoreDiagnostics
 	/**
 	 * Release any persistent resources held by this store (e.g. cached

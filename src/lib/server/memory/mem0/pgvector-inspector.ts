@@ -1,18 +1,13 @@
-import { buildMemoryProjection } from "../projection"
 import {
 	normalizedVectorStoreConfig,
-	pgConnectionLabel,
 	pgClientConfig,
 } from "./config"
 import { embedText, embeddingConfigFromMemoryConfig } from "../../embeddings"
 import type {
 	NormalizedMem0Config,
 	PgClientFactory,
-	PgProjectionRow,
-	PgProjectionStampRow,
 	PgRecordRow,
 	PgSearchRow,
-	PgSectorCountRow,
 	PgStatsRow,
 } from "./types"
 import {
@@ -21,13 +16,10 @@ import {
 	isMissingPgvectorStore,
 	isRecord,
 	numberField,
-	parsePgVector,
 	pgIdentifier,
 	pgJsonKey,
 	pgVectorLiteral,
-	publicPayloadMetadata,
 	stringField,
-	toMillis,
 	toPgvectorRecord,
 	toPgvectorSearchMatch,
 } from "./utils"
@@ -37,15 +29,10 @@ import type {
 	MemoryIdQuerySort,
 	MemoryIdQueryWhere,
 	MemoryListResult,
-	MemoryProjection,
 	MemorySearchMatch,
 	MemorySearchOptions,
 	MemoryStats,
 } from "../store"
-
-const MAX_PROJECTION_ROWS = 2_000
-
-let projectionCache: MemoryProjection | null = null
 
 export class Mem0PgvectorInspector {
 	private readonly embeddingConfig: ReturnType<typeof embeddingConfigFromMemoryConfig>
@@ -63,29 +50,18 @@ export class Mem0PgvectorInspector {
 		try {
 			await client.connect()
 			const cutoff = new Date(Date.now() - 86_400_000).toISOString()
-			const [result, sectors] = await Promise.all([
-				client.query<PgStatsRow>(`
-					SELECT
-						COUNT(*)::int AS total,
-						COUNT(*) FILTER (WHERE COALESCE(payload->>'createdAt', '') > $2)::int AS recent,
-						COUNT(*) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$')::int AS salience_count,
-						AVG((payload->>'salience')::double precision) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS avg_salience,
-						MIN((payload->>'salience')::double precision) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS min_salience,
-						MAX((payload->>'salience')::double precision) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS max_salience,
-						AVG((payload->>'decay_lambda')::double precision) FILTER (WHERE payload->>'decay_lambda' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS avg_lambda
-					FROM ${this.table()}
-					WHERE payload->>'user_id' = $1
-				`, [this.config.userId, cutoff]),
-				client.query<PgSectorCountRow>(`
-					SELECT
-						COALESCE(NULLIF(payload->>'primary_sector', ''), NULLIF(payload->>'sector', ''), 'unknown') AS sector,
-						COUNT(*)::int AS count
-					FROM ${this.table()}
-					WHERE payload->>'user_id' = $1
-					GROUP BY sector
-					ORDER BY count DESC, sector ASC
-				`, [this.config.userId]),
-			])
+			const result = await client.query<PgStatsRow>(`
+				SELECT
+					COUNT(*)::int AS total,
+					COUNT(*) FILTER (WHERE COALESCE(payload->>'createdAt', '') > $2)::int AS recent,
+					COUNT(*) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$')::int AS salience_count,
+					AVG((payload->>'salience')::double precision) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS avg_salience,
+					MIN((payload->>'salience')::double precision) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS min_salience,
+					MAX((payload->>'salience')::double precision) FILTER (WHERE payload->>'salience' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS max_salience,
+					AVG((payload->>'decay_lambda')::double precision) FILTER (WHERE payload->>'decay_lambda' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS avg_lambda
+				FROM ${this.table()}
+				WHERE payload->>'user_id' = $1
+			`, [this.config.userId, cutoff])
 			const row = result.rows[0] ?? {}
 			const salienceTotal = numberField(row.salience_count) ?? 0
 			const avgSalience = numberField(row.avg_salience)
@@ -95,10 +71,6 @@ export class Mem0PgvectorInspector {
 			return {
 				totalMemories: numberField(row.total) ?? 0,
 				recentMemories: numberField(row.recent) ?? 0,
-				sectorCounts: Object.fromEntries(sectors.rows.map((sector) => [
-					stringField(sector.sector) || "unknown",
-					numberField(sector.count) ?? 0,
-				])),
 				avgSalience: avgSalience === null ? undefined : avgSalience.toFixed(3),
 				decayStats: salienceTotal > 0
 					? {
@@ -118,7 +90,7 @@ export class Mem0PgvectorInspector {
 		}
 	}
 
-	async list(options: { limit: number; offset: number; sector?: string; filters?: MemoryMetadataFilters }): Promise<MemoryListResult> {
+	async list(options: { limit: number; offset: number; filters?: MemoryMetadataFilters }): Promise<MemoryListResult> {
 		const client = this.client()
 		const params: unknown[] = [this.config.userId]
 		const conditions = ["payload->>'user_id' = $1"]
@@ -266,87 +238,12 @@ export class Mem0PgvectorInspector {
 		}
 	}
 
-	async projection(): Promise<MemoryProjection> {
-		const table = this.table()
-		const userId = this.config.userId
-		const client = this.client()
-		try {
-			await client.connect()
-			const stamp = (await client.query<PgProjectionStampRow>(`
-				SELECT
-					COUNT(*)::int AS count,
-					COALESCE(MAX(payload->>'createdAt'), '') AS created,
-					COALESCE(MAX(payload->>'updatedAt'), '') AS updated,
-					COALESCE(MIN(vector_dims(vector)), 0)::int AS min_dim,
-					COALESCE(MAX(vector_dims(vector)), 0)::int AS max_dim,
-					COALESCE(SUM(octet_length(vector::text)), 0)::bigint AS vector_bytes,
-					COALESCE(MAX(id::text), '') AS max_id
-				FROM ${table}
-				WHERE vector IS NOT NULL AND payload->>'user_id' = $1
-			`, [userId])).rows[0]
-			const cacheKey = [
-				this.source,
-				pgConnectionLabel(normalizedVectorStoreConfig(this.config)),
-				this.config.collectionName,
-				userId,
-				numberField(stamp?.count) ?? 0,
-				stringField(stamp?.created),
-				stringField(stamp?.updated),
-				numberField(stamp?.min_dim) ?? 0,
-				numberField(stamp?.max_dim) ?? 0,
-				numberField(stamp?.vector_bytes) ?? 0,
-				stringField(stamp?.max_id),
-			].join(":")
-			if (projectionCache?.cacheKey === cacheKey) return projectionCache
-
-			const rows = (await client.query<PgProjectionRow>(`
-				SELECT id::text AS id, payload, vector::text AS vector
-				FROM ${table}
-				WHERE vector IS NOT NULL AND payload->>'user_id' = $1
-				ORDER BY COALESCE(payload->>'updatedAt', payload->>'createdAt', '') DESC, id::text ASC
-				LIMIT $2
-			`, [userId, MAX_PROJECTION_ROWS])).rows
-			projectionCache = buildMemoryProjection(
-				rows.flatMap((row) => {
-					const vector = parsePgVector(row.vector)
-					if (!vector) return []
-					const payload = isRecord(row.payload) ? row.payload : {}
-					const metadata = publicPayloadMetadata(payload)
-					return [{
-						id: String(row.id ?? ""),
-						content: stringField(payload.data),
-						primary_sector: stringField(metadata.primary_sector ?? metadata.sector),
-						tags: metadata.tags ?? null,
-						created_at: toMillis(payload.createdAt),
-						updated_at: toMillis(payload.updatedAt),
-						last_seen_at: toMillis(metadata.last_seen_at ?? metadata.lastSeenAt),
-						salience: numberField(metadata.salience),
-						vector,
-					}]
-				}),
-				{ source: this.source, cacheKey },
-			)
-			return projectionCache
-		} catch (error) {
-			if (isMissingPgvectorStore(error)) {
-				return buildMemoryProjection([], {
-					source: this.source,
-					cacheKey: `${this.source}:${this.config.collectionName}:${userId}:missing`,
-				})
-			}
-			throw error
-		} finally {
-			await client.end().catch(() => undefined)
-		}
-	}
-
 	private client() {
 		return this.pgClientFactory(pgClientConfig(normalizedVectorStoreConfig(this.config)))
 	}
 
 	private filters(options: MemorySearchOptions = {}): Record<string, string> {
 		const filters: Record<string, string> = { user_id: this.config.userId }
-		if (options.sector?.trim()) filters.primary_sector = options.sector.trim()
 		for (const [key, value] of metadataFilterEntries(options.filters)) {
 			if (key !== "user_id") filters[key] = value
 		}
@@ -361,12 +258,8 @@ export class Mem0PgvectorInspector {
 function appendMetadataConditions(
 	params: unknown[],
 	conditions: string[],
-	options: { sector?: string; filters?: MemoryMetadataFilters },
+	options: { filters?: MemoryMetadataFilters },
 ) {
-	if (options.sector?.trim()) {
-		params.push(options.sector.trim())
-		conditions.push(`payload->>'primary_sector' = $${params.length}`)
-	}
 	for (const [key, value] of metadataFilterEntries(options.filters)) {
 		params.push(value)
 		conditions.push(`payload->>${pgJsonKey(key)} = $${params.length}`)

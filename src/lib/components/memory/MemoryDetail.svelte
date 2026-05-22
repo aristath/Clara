@@ -2,84 +2,150 @@
 	import {
 		formatMemoryTime as formatTime,
 		jsonPreview,
-		memoryPointColor as pointColor,
-		memoryScore as score,
-		projectionPointMap,
-		projectionRecord,
-		selectedProjectionNeighbors,
 		type MemoryRecord,
-		type ProjectionData,
 	} from "$lib/memory-view"
 
 	let {
 		selected,
-		projection,
 		actionBusy,
 		actionError,
 		onReinforce,
 		onDelete,
-		onSelect,
+		onSave,
 	} = $props<{
 		selected: MemoryRecord | null
-		projection: ProjectionData | null
 		actionBusy: string
 		actionError: string
 		onReinforce: () => void | Promise<void>
 		onDelete: () => void | Promise<void>
-		onSelect: (memory: MemoryRecord) => void | Promise<void>
+		onSave: (input: { content: string; tags: string[] | undefined; metadata: Record<string, unknown> | undefined }) => void | Promise<void>
 	}>()
 
-	const pointsById = $derived(projectionPointMap(projection))
-	const selectedPoint = $derived(selected ? pointsById.get(selected.id) ?? null : null)
-	const selectedNeighbors = $derived(selectedProjectionNeighbors(selectedPoint, pointsById))
+	let contentDraft = $state("")
+	let tagsDraft = $state("[]")
+	let metadataDraft = $state("{}")
+	let editError = $state("")
+
+	$effect(() => {
+		if (!selected) {
+			contentDraft = ""
+			tagsDraft = "[]"
+			metadataDraft = "{}"
+			editError = ""
+			return
+		}
+		contentDraft = selected.content
+		tagsDraft = formatJsonDraft(selected.tags, [])
+		metadataDraft = formatJsonDraft(selected.metadata, {})
+		editError = ""
+	})
+
+	function formatJsonDraft(value: unknown, fallback: unknown): string {
+		if (value === null || value === undefined || value === "") return JSON.stringify(fallback, null, 2)
+		return JSON.stringify(value, null, 2)
+	}
+
+	function parseTags(): string[] | undefined {
+		const value = parseJsonDraft(tagsDraft, "tags")
+		if (value === undefined) return undefined
+		if (!Array.isArray(value)) throw new Error("tags must be a JSON array")
+		const tags = value.map((item, index) => {
+			if (typeof item !== "string") throw new Error(`tags[${index}] must be a string`)
+			return item.trim()
+		}).filter(Boolean)
+		return tags.length ? [...new Set(tags)] : undefined
+	}
+
+	function parseMetadata(): Record<string, unknown> | undefined {
+		const value = parseJsonDraft(metadataDraft, "metadata")
+		if (value === undefined) return undefined
+		if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("metadata must be a JSON object")
+		return Object.keys(value).length ? value as Record<string, unknown> : undefined
+	}
+
+	function parseJsonDraft(text: string, field: string): unknown {
+		const trimmed = text.trim()
+		if (!trimmed) return undefined
+		try {
+			return JSON.parse(trimmed)
+		} catch (err) {
+			throw new Error(`${field} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`)
+		}
+	}
+
+	function saveSelected() {
+		if (!selected) return
+		editError = ""
+		try {
+			const content = contentDraft.trim()
+			if (!content) throw new Error("content is required")
+			void onSave({
+				content,
+				tags: parseTags(),
+				metadata: parseMetadata(),
+			})
+		} catch (err) {
+			editError = err instanceof Error ? err.message : String(err)
+		}
+	}
+
+	function selectedMetadata(): Record<string, unknown> {
+		return typeof selected?.metadata === "object" && selected.metadata !== null && !Array.isArray(selected.metadata)
+			? selected.metadata as Record<string, unknown>
+			: {}
+	}
+
+	function selectedLabel(): string {
+		const metadata = selectedMetadata()
+		for (const key of ["domain", "symbol", "kind"]) {
+			const value = metadata[key]
+			if (typeof value === "string" && value.trim()) return value.trim()
+		}
+		return "memory"
+	}
 </script>
 
 <aside class="memory-detail">
 	{#if selected}
-		<div class="detail-top">
-			<div>
-				<span class="detail-id">{selected.id}</span>
-				<strong>{selected.primary_sector || "unknown sector"}</strong>
+			<div class="detail-top">
+				<div>
+					<span class="detail-id">{selected.id}</span>
+					<strong>{selectedLabel()}</strong>
+				</div>
+				<div class="detail-actions">
+					<button onclick={saveSelected} disabled={actionBusy !== ""}>{actionBusy === "save" ? "..." : "save"}</button>
+					<button onclick={() => void onReinforce()} disabled={actionBusy !== ""}>{actionBusy === "reinforce" ? "..." : "reinforce"}</button>
+					<button class="danger" onclick={() => void onDelete()} disabled={actionBusy !== ""}>{actionBusy === "delete" ? "..." : "delete"}</button>
+				</div>
 			</div>
-			<div class="detail-actions">
-				<button onclick={() => void onReinforce()} disabled={actionBusy !== ""}>{actionBusy === "reinforce" ? "..." : "reinforce"}</button>
-				<button class="danger" onclick={() => void onDelete()} disabled={actionBusy !== ""}>{actionBusy === "delete" ? "..." : "delete"}</button>
-			</div>
-		</div>
-		{#if actionError}<div class="memory-error">{actionError}</div>{/if}
-		<pre class="memory-full">{selected.content}</pre>
-		<div class="detail-grid">
-			<div><span>created</span><strong>{formatTime(selected.created_at)}</strong></div>
+			{#if actionError}<div class="memory-error">{actionError}</div>{/if}
+			{#if editError}<div class="memory-error">{editError}</div>{/if}
+			<label class="editor-block">
+				<span>content</span>
+				<textarea bind:value={contentDraft} rows="8" spellcheck="false"></textarea>
+			</label>
+			<div class="detail-grid">
+				<div><span>created</span><strong>{formatTime(selected.created_at)}</strong></div>
 			<div><span>updated</span><strong>{formatTime(selected.updated_at)}</strong></div>
 			<div><span>last seen</span><strong>{formatTime(selected.last_seen_at)}</strong></div>
 			<div><span>salience</span><strong>{selected.salience?.toFixed(4) ?? "unknown"}</strong></div>
 			<div><span>decay</span><strong>{selected.decay_lambda?.toFixed(4) ?? "unknown"}</strong></div>
 			<div><span>version</span><strong>{selected.version ?? "unknown"}</strong></div>
-		</div>
-		<div class="json-block">
-			<span>tags</span>
-			<pre>{jsonPreview(selected.tags)}</pre>
-		</div>
-		<div class="json-block">
-			<span>metadata</span>
-			<pre>{jsonPreview(selected.metadata)}</pre>
-		</div>
-		{#if selectedNeighbors.length}
-			<div class="json-block">
-				<span>nearest memories</span>
-				<div class="neighbor-list">
-					{#each selectedNeighbors as neighbor}
-						<button type="button" onclick={() => void onSelect(projectionRecord(neighbor.point))}>
-							<i style={`background: ${pointColor(neighbor.point)}`}></i>
-							<span>{score(neighbor.score)}</span>
-							<strong>{neighbor.point.content}</strong>
-						</button>
-					{/each}
-				</div>
 			</div>
-		{/if}
-	{:else}
-		<div class="memory-empty">select a memory</div>
+			<label class="json-block editor-block">
+				<span>tags</span>
+				<textarea bind:value={tagsDraft} rows="6" spellcheck="false"></textarea>
+			</label>
+			<label class="json-block editor-block">
+				<span>metadata</span>
+				<textarea bind:value={metadataDraft} rows="12" spellcheck="false"></textarea>
+			</label>
+			<div class="json-block readonly-block">
+				<span>raw tags</span>
+				<pre>{jsonPreview(selected.tags)}</pre>
+			</div>
+		{:else}
+			<div class="memory-empty">select a memory</div>
 	{/if}
 </aside>
 
@@ -107,11 +173,12 @@
 	.detail-actions button {
 		padding: 0.35rem 0.6rem;
 	}
-	.memory-error {
-		padding: 0.6rem 0.75rem;
-		color: #ff7b7b;
-		border-bottom: 1px solid #3a2424;
-	}
+		.memory-error {
+			padding: 0.6rem 0.75rem;
+			margin-bottom: 0.55rem;
+			color: #ff7b7b;
+			border: 1px solid #3a2424;
+		}
 	.detail-top {
 		display: flex;
 		justify-content: space-between;
@@ -135,15 +202,23 @@
 		border-color: #5a2a2a;
 		color: #ff9a9a;
 	}
-	.memory-full {
-		margin: 0 0 0.75rem;
-		padding: 0.75rem;
-		border: 1px solid #203020;
-		background: #0d120d;
-		color: var(--text);
-		white-space: pre-wrap;
-		word-break: break-word;
-	}
+		.editor-block {
+			display: block;
+			margin-bottom: 0.75rem;
+		}
+		.editor-block textarea {
+			width: 100%;
+			min-width: 0;
+			box-sizing: border-box;
+			border: 1px solid #203020;
+			border-radius: 6px;
+			background: #0d120d;
+			color: var(--text);
+			font: inherit;
+			line-height: 1.45;
+			padding: 0.75rem;
+			resize: vertical;
+		}
 	.detail-grid {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -156,10 +231,11 @@
 		border: 1px solid #203020;
 		padding: 0.55rem;
 	}
-	.detail-grid span,
-	.json-block span {
-		display: block;
-		margin-bottom: 0.25rem;
+		.detail-grid span,
+		.json-block span,
+		.editor-block > span {
+			display: block;
+			margin-bottom: 0.25rem;
 		color: var(--muted);
 		font-size: 0.72rem;
 		overflow: hidden;
@@ -175,43 +251,17 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.json-block {
-		margin-bottom: 0.55rem;
-	}
-	.json-block pre {
-		margin: 0;
-		max-height: 180px;
+		.json-block {
+			margin-bottom: 0.55rem;
+		}
+		.json-block pre {
+			margin: 0;
+			max-height: 180px;
 		overflow: auto;
 		color: #d7e6d7;
-		white-space: pre-wrap;
-		word-break: break-word;
-	}
-	.neighbor-list {
-		display: grid;
-		gap: 0.35rem;
-	}
-	.neighbor-list button {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		width: 100%;
-		min-width: 0;
-		padding: 0.4rem;
-		text-align: left;
-	}
-	.neighbor-list i {
-		width: 0.65rem;
-		height: 0.65rem;
-		border-radius: 50%;
-		box-shadow: 0 0 0 1px #0a0f0a;
-	}
-	.neighbor-list span {
-		flex: 0 0 auto;
-		color: var(--muted);
-	}
-	.neighbor-list strong {
-		color: var(--text);
-	}
+			white-space: pre-wrap;
+			word-break: break-word;
+		}
 	.memory-empty {
 		padding: 1.2rem;
 		color: var(--muted);
