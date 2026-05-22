@@ -3,7 +3,7 @@ import { llmString } from "../llm/strings"
 import { toOpenAITools, type MCPClientHandle } from "./mcp"
 
 describe("MCP OpenAI tool conversion", () => {
-	it("uses central editable text instead of exposing external MCP descriptions", () => {
+	it("falls back to central tool description and preserves external schema descriptions", () => {
 		const tools = toOpenAITools([{
 			name: "demo",
 			client: {} as MCPClientHandle["client"],
@@ -29,6 +29,10 @@ describe("MCP OpenAI tool conversion", () => {
 			server_name: "demo",
 			tool_name: "external_search",
 		}))
-		expect(JSON.stringify(tool?.parameters)).not.toContain("External")
+		// Parameter-level descriptions from the external MCP server pass through
+		// unchanged when no llmString override exists. Function-level description
+		// still uses the central fallback above.
+		expect(JSON.stringify(tool?.parameters)).toContain("External parameter prose.")
+		expect(JSON.stringify(tool?.parameters)).toContain("External schema prose.")
 	})
 })
