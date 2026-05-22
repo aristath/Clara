@@ -34,17 +34,15 @@ export const TOOL_PERMISSION_PROFILE_IDS = TOOL_PERMISSION_PROFILES.map((profile
 const GENERIC_AUTONOMY_ALLOWED_TOOLS = [
 	"avatar_list_expressions",
 	"avatar_set_expression",
-	"click_by_uid",
-	"close",
+	"browser_close",
+	"browser_observe",
+	"browser_open",
 	"display_surface",
-	"fill_by_uid",
 	"load_skill",
 	"list_memories",
-	"navigate_page",
 	"query_memory_ids",
 	"read_url",
 	"remember_memory",
-	"screenshot_page",
 	"scratchpad_json_read",
 	"scratchpad_json_write",
 	"scratchpad_list",
@@ -52,7 +50,6 @@ const GENERIC_AUTONOMY_ALLOWED_TOOLS = [
 	"scratchpad_write",
 	"search_memories",
 	"search_previous_chats",
-	"take_snapshot",
 ]
 
 const USER_AUTONOMY_ALLOWED_TOOLS = [

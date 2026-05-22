@@ -1,5 +1,6 @@
 import type OpenAI from "openai"
 import { avatarTools } from "./avatar"
+import { browserTools } from "./browser"
 import { chatTools } from "./chat"
 import { contentTools } from "./content"
 import { callContextualTool, getContextualToolDefinitions } from "./contextual"
@@ -23,6 +24,7 @@ const tools: BuiltinTool[] = [
 	...scratchpadTools,
 	...shellTools,
 	...contentTools,
+	...browserTools,
 	...avatarTools,
 	...surfaceTools,
 	...notificationTools,
@@ -48,6 +50,14 @@ const toolCategories: Record<string, string> = {
 	scratchpad_queue_complete: "Scratchpad",
 	run_shell: "Shell",
 	read_url: "Web",
+	browser_open: "Browser",
+	browser_observe: "Browser",
+	browser_click: "Browser",
+	browser_type: "Browser",
+	browser_press: "Browser",
+	browser_upload_file: "Browser",
+	browser_screenshot: "Browser",
+	browser_close: "Browser",
 	avatar_list_expressions: "Avatar",
 	avatar_set_expression: "Avatar",
 	display_surface: "Surface",
