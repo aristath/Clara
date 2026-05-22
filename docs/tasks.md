@@ -8,7 +8,10 @@ Core definitions live in repo files:
 data/tasks/<task-id>.md
 ```
 
-User-created tasks live in `~/.clara/tasks/<task-id>.md`. Core definitions are read-only from the app UI; edit them in the repo.
+Local task files live in `~/.clara/tasks/<task-id>.md`. When a local file has
+the same id as a Core task, the local file replaces the Core definition at
+runtime. Editing a Core task from the UI writes that local override instead of
+changing the repo file.
 
 ```text
 sqlite3 ~/.clara/app.sqlite 'SELECT id FROM work_queue WHERE status = "queued" LIMIT 5'

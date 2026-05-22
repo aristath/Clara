@@ -185,9 +185,9 @@
 		try {
 			const deletedId = loadedTask.id
 			await deleteTaskDefinition(deletedId)
-			tasks = tasks.filter((task) => task.id !== deletedId)
 			clearLoadedTask()
-			if (tasks[0]) void selectTask(tasks[0].id)
+			selectedId = deletedId
+			await loadAll()
 		} catch (err: unknown) {
 			errorText = errorMessage(err)
 		} finally {

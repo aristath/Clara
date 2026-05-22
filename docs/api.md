@@ -73,14 +73,17 @@ Assets are stored under the active user's `assets/` directory and referenced fro
 | `GET` | `/api/tasks` | List core and user task definitions |
 | `POST` | `/api/tasks` | Create a disabled user task from `{ "name": "..." }` |
 | `GET` | `/api/tasks/<id>` | Read one task, including its Markdown source |
-| `PUT` | `/api/tasks/<id>` | Save `{ "markdown": "..." }` for a user task and resync scheduling |
-| `DELETE` | `/api/tasks/<id>` | Delete a user task and resync scheduling |
+| `PUT` | `/api/tasks/<id>` | Save `{ "markdown": "..." }` to `~/.clara/tasks` and resync scheduling |
+| `DELETE` | `/api/tasks/<id>` | Delete a local task file or local Core override and resync scheduling |
 | `GET` | `/api/tasks/<id>/validate` | Lint a task's step structure, references, and schedule |
 | `POST` | `/api/tasks/<id>/run` | Queue a manual run and stream live SSE events |
 | `GET` | `/api/tasks/<id>/run` | Reconnect to an active or recently completed manual live stream |
 | `DELETE` | `/api/tasks/<id>/run` | Cancel active work for this task id |
 
-Core tasks from `data/tasks/*.md` are read-only through the API. User tasks are stored as Markdown files in `~/.clara/tasks/*.md`.
+Tasks load from `data/tasks/*.md` first and `~/.clara/tasks/*.md` second. A
+local file with the same id as a Core task replaces the Core task at runtime.
+Saving a Core task through the API writes that local file; it does not modify
+the repo file.
 
 Return scheduler state from `~/.clara/app.sqlite` plus the central agent busy state.
 
