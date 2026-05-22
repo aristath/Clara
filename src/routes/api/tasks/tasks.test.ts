@@ -145,4 +145,27 @@ schedule: null
 		expect(fixed).toMatchObject({ id: 'broken', name: 'Recovered' })
 		expect(readFileSync(brokenFile, 'utf8')).toContain('name: "Recovered"')
 	})
+
+	it('saves edits to core tasks as user task overrides', async () => {
+		const { claraDir, taskRoute } = await loadTaskRoutes()
+
+		const getResponse = await taskRoute.GET({
+			params: { id: 'log' },
+		} as Parameters<typeof taskRoute.GET>[0])
+		const coreTask = await getResponse.json()
+		expect(coreTask).toMatchObject({ id: 'log' })
+		const updatedMarkdown = coreTask.markdown.replace('enabled: true', 'enabled: true\nschedule: "17 */8 * * *"')
+
+		const updatedResponse = await taskRoute.PUT({
+			params: { id: 'log' },
+			request: jsonRequest('http://test/api/tasks/log', { markdown: updatedMarkdown }, 'PUT'),
+		} as Parameters<typeof taskRoute.PUT>[0])
+		expect(updatedResponse.status).toBe(200)
+		const saved = await updatedResponse.json()
+		expect(saved).toMatchObject({ id: 'log', schedule: '17 */8 * * *' })
+
+		const overrideFile = join(claraDir, 'tasks', 'log.md')
+		expect(existsSync(overrideFile)).toBe(true)
+		expect(readFileSync(overrideFile, 'utf8')).toContain('schedule: "17 */8 * * *"')
+	})
 })

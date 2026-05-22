@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { chdir, cwd } from 'node:process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,10 +7,12 @@ import {
 	deleteTask,
 	getTask,
 	getTaskEntry,
+	getTaskMarkdown,
 	lintTask,
 	listTaskEntries,
 	listTasks,
 	saveTask,
+	saveTaskMarkdown,
 } from './definitions'
 import { writeTaskMarkdownFile } from './markdown'
 import type { TaskDefinition, TaskStep } from '$lib/types/task'
@@ -131,7 +133,7 @@ describe('task definition storage guards', () => {
 		}
 	})
 
-	it('keeps core task definitions read-only from app APIs', () => {
+	it('saves edits to core tasks as user task overrides', () => {
 		const options = coreFixture()
 		writeTaskMarkdownFile(options.coreTaskDir, {
 			id: 'core-task',
@@ -141,7 +143,59 @@ describe('task definition storage guards', () => {
 			steps: [{ id: 'run', type: 'prompt', config: { prompt: 'Run core behavior.' } }],
 		})
 
-		expect(() => saveTask({ ...task({ id: 'core-task' }), name: 'Edited core task' }, options)).toThrow(/core/)
+		const saved = saveTask({ ...task({ id: 'core-task' }), name: 'Edited core task' }, options)
+		expect(saved).toMatchObject({ id: 'core-task', name: 'Edited core task' })
+		expect(readFileSync(join(options.userTaskDir, 'core-task.md'), 'utf8')).toContain('name: "Edited core task"')
+		expect(getTask('core-task', options)).toMatchObject({ id: 'core-task', name: 'Edited core task' })
+		expect(listTasks(options).find((item) => item.id === 'core-task')).toMatchObject({ name: 'Edited core task' })
+	})
+
+	it('reads user task Markdown before core Markdown when both exist', () => {
+		const options = coreFixture()
+		writeTaskMarkdownFile(options.coreTaskDir, {
+			id: 'core-task',
+			name: 'Core task',
+			enabled: false,
+			schedule: null,
+			steps: [{ id: 'run', type: 'prompt', config: { prompt: 'Run core behavior.' } }],
+		})
+
+		saveTaskMarkdown('core-task', `---
+name: "Local core task"
+enabled: false
+schedule: "17 */8 * * *"
+---
+
+--- step
+id: "run"
+type: "prompt"
+---
+
+Local overlay behavior.
+`, options)
+
+		expect(getTaskMarkdown('core-task', options)).toContain('name: "Local core task"')
+		expect(getTask('core-task', options)).toMatchObject({
+			id: 'core-task',
+			name: 'Local core task',
+			schedule: '17 */8 * * *',
+		})
+	})
+
+	it('deletes only local task overrides for core tasks', () => {
+		const options = coreFixture()
+		writeTaskMarkdownFile(options.coreTaskDir, {
+			id: 'core-task',
+			name: 'Core task',
+			enabled: false,
+			schedule: null,
+			steps: [{ id: 'run', type: 'prompt', config: { prompt: 'Run core behavior.' } }],
+		})
+
+		saveTask({ ...task({ id: 'core-task' }), name: 'Edited core task' }, options)
+		expect(deleteTask('core-task', options)).toBe(true)
+		expect(existsSync(join(options.userTaskDir, 'core-task.md'))).toBe(false)
+		expect(getTask('core-task', options)).toMatchObject({ id: 'core-task', name: 'Core task' })
 		expect(() => deleteTask('core-task', options)).toThrow(/core/)
 	})
 

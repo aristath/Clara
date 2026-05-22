@@ -9,5 +9,5 @@ Skills live in directories under `data/skills/<name>/SKILL.md` (core) or `~/.cla
 1. Check overlay: `~/.clara/skills/<name>/SKILL.md`
 
 - Overlay skills at `~/.clara/skills/<name>/SKILL.md` replace core skills
-- New skills can be added only in the overlay
+- New skills and UI edits to core skills are saved in the overlay
 - Core skills that aren't overridden remain available

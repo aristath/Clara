@@ -128,8 +128,8 @@ function sortDefinitions<T extends NamedDefinition>(items: T[]): T[] {
 
 function mergeDefinitions<T extends NamedDefinition>(core: T[], user: T[]): T[] {
 	const byId = new Map<string, T>()
-	for (const item of user) byId.set(item.id, item)
 	for (const item of core) byId.set(item.id, item)
+	for (const item of user) byId.set(item.id, item)
 	return sortDefinitions([...byId.values()])
 }
 
@@ -182,9 +182,6 @@ export function saveTask(
 	options: DefinitionStoreOptions = {},
 ): TaskDefinition {
 	const normalized = validateTaskDefinition(task)
-	if (isCoreTask(normalized.id, options)) {
-		throw new Error(`Task "${normalized.id}" is core and must be edited in repo Markdown`)
-	}
 	if (normalized.enabled) {
 		const result = lintTaskDefinition(normalized)
 		if (!result.ok) throw new Error(result.errors.join("; "))
@@ -197,9 +194,6 @@ export function saveTaskMarkdown(
 	markdown: string,
 	options: DefinitionStoreOptions = {},
 ): TaskDefinition {
-	if (isCoreTask(id, options)) {
-		throw new Error(`Task "${id}" is core and must be edited in repo Markdown`)
-	}
 	const normalized = taskMarkdownToDefinition(markdown, taskMarkdownPath(userTaskDir(options), id))
 	if (normalized.enabled) {
 		const result = lintTaskDefinition(normalized)
@@ -212,10 +206,10 @@ export function getTaskMarkdown(
 	id: string,
 	options: DefinitionStoreOptions = {},
 ): string | null {
-	const coreSource = readTaskMarkdownSource(coreTaskDir(options), id)
-	if (coreSource !== null) return coreSource
 	const userSource = readTaskMarkdownSource(userTaskDir(options), id)
 	if (userSource !== null) return userSource
+	const coreSource = readTaskMarkdownSource(coreTaskDir(options), id)
+	if (coreSource !== null) return coreSource
 	const task = getTask(id, options)
 	return task ? taskToMarkdown(task) : null
 }
@@ -224,8 +218,10 @@ export function deleteTask(
 	id: string,
 	options: DefinitionStoreOptions = {},
 ): boolean {
+	const deleted = deleteTaskMarkdownFile(userTaskDir(options), id)
+	if (deleted) return true
 	if (isCoreTask(id, options)) throw new Error(`Task "${id}" is core and cannot be deleted from the app`)
-	return deleteTaskMarkdownFile(userTaskDir(options), id)
+	return false
 }
 
 export function lintTask(

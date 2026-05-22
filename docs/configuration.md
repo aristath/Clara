@@ -31,6 +31,9 @@ The tool-intent guard is a device setting edited in Settings. It has two newline
 
 ~/.clara/
 
-User agents and skills use shared overlay files under `~/.clara/agents` and `~/.clara/skills`. User tasks are Markdown files in `~/.clara/tasks`.
+User agents and skills use shared overlay files under `~/.clara/agents` and
+`~/.clara/skills`. Local tasks live in `~/.clara/tasks`.
 
-Core task definitions are read-only in the UI. Edit them in the repo so assistant-owned behavior remains version-controlled.
+Tasks and skills load from Core first, then from `~/.clara`. If the same id
+exists in both places, the `~/.clara` file is the active customized version. UI
+edits to Core tasks and skills write those local overlay files.
