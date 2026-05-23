@@ -6,6 +6,8 @@
   "maxConcurrentFetches": 3,
   "fetchTimeoutSeconds": 30,
   "rawHtmlCapBytes": 2000000,
+  "obscuraBinary": "~/.clara-url-summarizer/bin/obscura",
+  "obscuraWaitUntil": "networkidle0",
   "maxInputSentences": 96,
   "maxSummarySentences": 6
 }

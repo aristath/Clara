@@ -1,9 +1,10 @@
 use crate::{
-    ArticleResponse, ArticleStatus, BatchReadRequest, CacheStatus, FetchMethod, ReadArticleRequest,
+    ArticleAttempt, ArticleResponse, ArticleStatus, BatchReadRequest, CacheStatus, FetchMethod,
+    ReadArticleRequest,
     config::Config,
     db::{CacheStats, Store},
-    extract::extract_article,
-    fetch::{fetch_html, normalize_url},
+    extract::{ExtractedArticle, extract_article},
+    fetch::{FetchedHtml, fetch_html, fetch_html_with_obscura, normalize_url},
     summarize::summarize,
 };
 use anyhow::{Context, Result};
@@ -139,19 +140,17 @@ async fn read_article_inner(
     }
 
     let _permit = state.fetches.acquire().await?;
-    let fetched = match fetch_html(
-        &url,
-        state.config.fetch_timeout_seconds,
-        state.config.raw_html_cap_bytes,
-    )
-    .await
-    {
-        Ok(fetched) => fetched,
-        Err(error) => {
+    let FetchExtraction {
+        fetched,
+        extracted,
+        attempts,
+    } = match fetch_and_extract(state, &url).await {
+        Ok(success) => success,
+        Err(failure) => {
             let response = ArticleResponse {
                 ok: false,
                 url,
-                final_url: String::new(),
+                final_url: failure.final_url,
                 title: request.title.unwrap_or_default(),
                 summary: String::new(),
                 content: None,
@@ -162,37 +161,11 @@ async fn read_article_inner(
                 } else {
                     CacheStatus::Miss
                 },
-                status: ArticleStatus::FetchFailed,
-                method: FetchMethod::Http,
-                error: Some(error.to_string()),
+                status: failure.status,
+                method: failure.method,
+                error: Some(failure.error),
                 metrics: Default::default(),
-            };
-            state.store.upsert(&response)?;
-            return Ok(response);
-        }
-    };
-
-    let extracted = match extract_article(&fetched.html) {
-        Ok(extracted) => extracted,
-        Err(error) => {
-            let response = ArticleResponse {
-                ok: false,
-                url: fetched.url,
-                final_url: fetched.final_url,
-                title: request.title.unwrap_or_default(),
-                summary: String::new(),
-                content: None,
-                content_chars: 0,
-                summary_chars: 0,
-                cache_status: if request.refresh {
-                    CacheStatus::Refreshed
-                } else {
-                    CacheStatus::Miss
-                },
-                status: ArticleStatus::ExtractionFailed,
-                method: FetchMethod::Http,
-                error: Some(error),
-                metrics: Default::default(),
+                attempts: failure.attempts,
             };
             state.store.upsert(&response)?;
             return Ok(response);
@@ -237,15 +210,187 @@ async fn read_article_inner(
             CacheStatus::Miss
         },
         status,
-        method: FetchMethod::Http,
+        method: fetched.method,
         error: (status == ArticleStatus::SummaryFailed).then(|| "empty summary".to_string()),
         metrics,
+        attempts,
     };
 
     let mut stored = response.clone();
     stored.content = Some(extracted.markdown);
     state.store.upsert(&stored)?;
     Ok(response)
+}
+
+struct FetchExtraction {
+    fetched: FetchedHtml,
+    extracted: ExtractedArticle,
+    attempts: Vec<ArticleAttempt>,
+}
+
+struct FetchExtractionFailure {
+    status: ArticleStatus,
+    method: FetchMethod,
+    final_url: String,
+    error: String,
+    attempts: Vec<ArticleAttempt>,
+}
+
+async fn fetch_and_extract(
+    state: &AppState,
+    url: &str,
+) -> Result<FetchExtraction, FetchExtractionFailure> {
+    let mut attempts = Vec::new();
+    let mut last_final_url = String::new();
+
+    match fetch_html(
+        url,
+        state.config.fetch_timeout_seconds,
+        state.config.raw_html_cap_bytes,
+    )
+    .await
+    {
+        Ok(fetched) => match extracted_attempt(fetched) {
+            Ok(success) => {
+                attempts.push(success_attempt(&success.fetched, &success.extracted));
+                return Ok(FetchExtraction {
+                    attempts,
+                    ..success
+                });
+            }
+            Err((fetched, error)) => {
+                last_final_url = fetched.final_url.clone();
+                attempts.push(failed_attempt(
+                    fetched.method,
+                    "extraction_failed",
+                    Some(fetched.final_url),
+                    Some(fetched.html_bytes),
+                    Some(fetched.truncated),
+                    Some(error),
+                ));
+            }
+        },
+        Err(error) => attempts.push(failed_attempt(
+            FetchMethod::Http,
+            "fetch_error",
+            None,
+            None,
+            None,
+            Some(error.to_string()),
+        )),
+    }
+
+    let obscura_binary = state.config.obscura_binary_path();
+    match fetch_html_with_obscura(
+        url,
+        state.config.fetch_timeout_seconds,
+        state.config.raw_html_cap_bytes,
+        &obscura_binary,
+        &state.config.obscura_wait_until,
+    )
+    .await
+    {
+        Ok(fetched) => match extracted_attempt(fetched) {
+            Ok(success) => {
+                attempts.push(success_attempt(&success.fetched, &success.extracted));
+                return Ok(FetchExtraction {
+                    attempts,
+                    ..success
+                });
+            }
+            Err((fetched, error)) => {
+                last_final_url = fetched.final_url.clone();
+                attempts.push(failed_attempt(
+                    fetched.method,
+                    "extraction_failed",
+                    Some(fetched.final_url),
+                    Some(fetched.html_bytes),
+                    Some(fetched.truncated),
+                    Some(error),
+                ));
+            }
+        },
+        Err(error) => attempts.push(failed_attempt(
+            FetchMethod::Obscura,
+            "fetch_error",
+            None,
+            None,
+            None,
+            Some(error.to_string()),
+        )),
+    }
+
+    let has_extraction_failure = attempts
+        .iter()
+        .any(|attempt| attempt.reason == "extraction_failed");
+    let status = if has_extraction_failure {
+        ArticleStatus::ExtractionFailed
+    } else {
+        ArticleStatus::FetchFailed
+    };
+    let method = attempts
+        .last()
+        .map(|attempt| attempt.method)
+        .unwrap_or(FetchMethod::Http);
+    let error = attempts
+        .iter()
+        .map(|attempt| {
+            let error = attempt.error.as_deref().unwrap_or(attempt.reason.as_str());
+            format!("{}: {error}", attempt.method.as_str())
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    Err(FetchExtractionFailure {
+        status,
+        method,
+        final_url: last_final_url,
+        error,
+        attempts,
+    })
+}
+
+fn extracted_attempt(fetched: FetchedHtml) -> Result<FetchExtraction, (FetchedHtml, String)> {
+    match extract_article(&fetched.html) {
+        Ok(extracted) => Ok(FetchExtraction {
+            fetched,
+            extracted,
+            attempts: Vec::new(),
+        }),
+        Err(error) => Err((fetched, error)),
+    }
+}
+
+fn success_attempt(fetched: &FetchedHtml, extracted: &ExtractedArticle) -> ArticleAttempt {
+    ArticleAttempt {
+        method: fetched.method,
+        ok: true,
+        reason: "ok".into(),
+        final_url: Some(fetched.final_url.clone()),
+        html_bytes: Some(fetched.html_bytes),
+        truncated: Some(fetched.truncated),
+        error: None,
+        metrics: Some(extracted.metrics.clone()),
+    }
+}
+
+fn failed_attempt(
+    method: FetchMethod,
+    reason: &str,
+    final_url: Option<String>,
+    html_bytes: Option<usize>,
+    truncated: Option<bool>,
+    error: Option<String>,
+) -> ArticleAttempt {
+    ArticleAttempt {
+        method,
+        ok: false,
+        reason: reason.into(),
+        final_url,
+        html_bytes,
+        truncated,
+        error,
+        metrics: None,
+    }
 }
 
 async fn shutdown_signal() {

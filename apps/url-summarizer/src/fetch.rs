@@ -1,9 +1,12 @@
+use crate::FetchMethod;
 use anyhow::{Context, Result};
 use reqwest::{Client, Url};
-use std::time::Duration;
+use std::{path::Path, time::Duration};
+use tokio::{process::Command, time::timeout};
 
 #[derive(Debug, Clone)]
 pub struct FetchedHtml {
+    pub method: FetchMethod,
     pub url: String,
     pub final_url: String,
     pub html: String,
@@ -52,8 +55,58 @@ pub async fn fetch_html(url: &str, timeout_seconds: u64, cap_bytes: usize) -> Re
     };
     let html = String::from_utf8_lossy(kept).into_owned();
     Ok(FetchedHtml {
+        method: FetchMethod::Http,
         url: normalized,
         final_url,
+        html,
+        html_bytes,
+        truncated,
+    })
+}
+
+pub async fn fetch_html_with_obscura(
+    url: &str,
+    timeout_seconds: u64,
+    cap_bytes: usize,
+    binary: &Path,
+    wait_until: &str,
+) -> Result<FetchedHtml> {
+    let normalized = normalize_url(url)?;
+    let output = timeout(
+        Duration::from_secs(timeout_seconds),
+        Command::new(binary)
+            .args([
+                "fetch",
+                &normalized,
+                "--dump",
+                "html",
+                "--wait-until",
+                wait_until,
+                "--quiet",
+            ])
+            .output(),
+    )
+    .await
+    .with_context(|| format!("obscura timed out after {timeout_seconds}s"))?
+    .with_context(|| format!("run obscura {}", binary.display()))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        anyhow::bail!("obscura failed: {}", stderr.trim());
+    }
+
+    let html_bytes = output.stdout.len();
+    let truncated = html_bytes > cap_bytes;
+    let kept = if truncated {
+        &output.stdout[..cap_bytes]
+    } else {
+        output.stdout.as_slice()
+    };
+    let html = String::from_utf8_lossy(kept).into_owned();
+    Ok(FetchedHtml {
+        method: FetchMethod::Obscura,
+        url: normalized.clone(),
+        final_url: normalized,
         html,
         html_bytes,
         truncated,
@@ -75,5 +128,47 @@ mod tests {
     #[test]
     fn rejects_non_http_urls() {
         assert!(normalize_url("file:///tmp/a").is_err());
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn fetches_html_with_obscura_command() {
+        use std::{
+            fs,
+            os::unix::fs::PermissionsExt,
+            path::PathBuf,
+            time::{SystemTime, UNIX_EPOCH},
+        };
+
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("clara-obscura-test-{unique}"));
+        fs::create_dir_all(&dir).unwrap();
+        let binary: PathBuf = dir.join("obscura");
+        fs::write(
+            &binary,
+            "#!/bin/sh\nprintf '<html><body><article><h1>Rendered</h1><p>Rendered body.</p></article></body></html>'\n",
+        )
+        .unwrap();
+        let mut permissions = fs::metadata(&binary).unwrap().permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&binary, permissions).unwrap();
+
+        let fetched = fetch_html_with_obscura(
+            "https://example.com/page#fragment",
+            5,
+            1_000,
+            &binary,
+            "networkidle0",
+        )
+        .await
+        .unwrap();
+        assert_eq!(fetched.method, FetchMethod::Obscura);
+        assert_eq!(fetched.url, "https://example.com/page");
+        assert!(fetched.html.contains("Rendered"));
+
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

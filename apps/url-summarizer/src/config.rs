@@ -15,6 +15,10 @@ pub struct Config {
     pub max_concurrent_fetches: usize,
     pub fetch_timeout_seconds: u64,
     pub raw_html_cap_bytes: usize,
+    #[serde(default = "default_obscura_binary_string")]
+    pub obscura_binary: String,
+    #[serde(default = "default_obscura_wait_until")]
+    pub obscura_wait_until: String,
     pub max_input_sentences: usize,
     pub max_summary_sentences: usize,
 }
@@ -52,6 +56,10 @@ impl Config {
         }
     }
 
+    pub fn obscura_binary_path(&self) -> PathBuf {
+        expand_home(&self.obscura_binary)
+    }
+
     pub fn service_url(&self) -> String {
         let host = match self.host.as_str() {
             "0.0.0.0" | "::" => "127.0.0.1",
@@ -79,6 +87,12 @@ impl Config {
         if self.raw_html_cap_bytes == 0 {
             anyhow::bail!("rawHtmlCapBytes must be greater than zero");
         }
+        if self.obscura_binary.trim().is_empty() {
+            anyhow::bail!("obscuraBinary must not be empty");
+        }
+        if self.obscura_wait_until.trim().is_empty() {
+            anyhow::bail!("obscuraWaitUntil must not be empty");
+        }
         if self.max_input_sentences == 0 {
             anyhow::bail!("maxInputSentences must be greater than zero");
         }
@@ -101,6 +115,14 @@ pub fn default_config_path() -> PathBuf {
 
 fn default_config_json() -> &'static str {
     include_str!("../config.default.json")
+}
+
+fn default_obscura_binary_string() -> String {
+    "~/.clara-url-summarizer/bin/obscura".into()
+}
+
+fn default_obscura_wait_until() -> String {
+    "networkidle0".into()
 }
 
 fn expand_home(value: &str) -> PathBuf {
@@ -135,6 +157,8 @@ mod tests {
             max_concurrent_fetches: 3,
             fetch_timeout_seconds: 30,
             raw_html_cap_bytes: 2_000_000,
+            obscura_binary: "~/.clara-url-summarizer/bin/obscura".into(),
+            obscura_wait_until: "networkidle0".into(),
             max_input_sentences: 96,
             max_summary_sentences: 6,
         };
@@ -142,5 +166,23 @@ mod tests {
             config.database_path(),
             PathBuf::from("/tmp/example-url-summarizer/content.sqlite")
         );
+    }
+
+    #[test]
+    fn resolves_obscura_binary_home_path() {
+        let config = Config {
+            host: "127.0.0.1".into(),
+            port: 8890,
+            data_dir: "/tmp/example-url-summarizer".into(),
+            database: "content.sqlite".into(),
+            max_concurrent_fetches: 3,
+            fetch_timeout_seconds: 30,
+            raw_html_cap_bytes: 2_000_000,
+            obscura_binary: "~/.clara-url-summarizer/bin/obscura".into(),
+            obscura_wait_until: "networkidle0".into(),
+            max_input_sentences: 96,
+            max_summary_sentences: 6,
+        };
+        assert!(config.obscura_binary_path().ends_with("bin/obscura"));
     }
 }
