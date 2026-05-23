@@ -1,5 +1,6 @@
 export const APP_VIEWS = [
 	'chat',
+	'files',
 	'tasks',
 	'avatar',
 	'skills',

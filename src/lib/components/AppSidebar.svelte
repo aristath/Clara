@@ -121,6 +121,11 @@
 			</button>
 		</div>
 
+		<button class:active={activeView === 'files'} onclick={() => setView('files')}>
+			<span class="nav-icon">F</span>
+			<span>Files</span>
+		</button>
+
 		<button class:active={activeView === 'tasks'} onclick={() => setView('tasks')}>
 			<span class="nav-icon">P</span>
 			<span>Tasks</span>

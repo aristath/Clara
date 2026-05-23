@@ -1,0 +1,89 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { readFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+const tempDirs: string[] = []
+
+afterEach(() => {
+	vi.resetModules()
+	vi.doUnmock("../core/users")
+	for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+async function loadWorkspaceFiles(root: string) {
+	vi.doMock("../core/users", () => ({
+		userDataDir: () => root,
+	}))
+	return import("./workspace")
+}
+
+function tempRoot(): string {
+	const root = mkdtempSync(join(tmpdir(), "clara-files-"))
+	tempDirs.push(root)
+	return root
+}
+
+describe("workspace file manager", () => {
+	it("lists, reads, and writes files inside the active @/ root", async () => {
+		const root = tempRoot()
+		mkdirSync(join(root, "notes"), { recursive: true })
+		writeFileSync(join(root, "notes", "one.md"), "# One\n", "utf-8")
+		const files = await loadWorkspaceFiles(root)
+
+		const listing = await files.listWorkspaceFiles("notes")
+		expect(listing.entries.map((entry) => entry.path)).toEqual(["notes/one.md"])
+
+		const read = await files.readWorkspaceFile("@/notes/one.md")
+		expect(read.content).toBe("# One\n")
+
+		await files.writeWorkspaceTextFile("notes/two.txt", "two")
+		await expect(readFile(join(root, "notes", "two.txt"), "utf-8")).resolves.toBe("two")
+	})
+
+	it("keeps explicit create operations from overwriting existing files", async () => {
+		const root = tempRoot()
+		writeFileSync(join(root, "note.txt"), "old", "utf-8")
+		writeFileSync(join(root, "target.txt"), "target", "utf-8")
+		const files = await loadWorkspaceFiles(root)
+
+		await expect(files.createWorkspaceTextFile("note.txt", "new")).rejects.toMatchObject({ code: "EEXIST" })
+		await expect(files.createWorkspaceBinaryFile("note.txt", Buffer.from("new"))).rejects.toMatchObject({ code: "EEXIST" })
+		await expect(files.renameWorkspacePath("note.txt", "target.txt")).rejects.toThrow(/Destination already exists/)
+		await files.writeWorkspaceTextFile("note.txt", "new")
+		await expect(readFile(join(root, "note.txt"), "utf-8")).resolves.toBe("new")
+	})
+
+	it("rejects traversal and symlink escapes", async () => {
+		const root = tempRoot()
+		const outside = tempRoot()
+		writeFileSync(join(outside, "secret.txt"), "nope", "utf-8")
+		symlinkSync(join(outside, "secret.txt"), join(root, "link.txt"))
+		const files = await loadWorkspaceFiles(root)
+
+		expect(() => files.cleanWorkspaceRelativePath("../secret.txt")).toThrow(/may not contain/)
+		await expect(files.readWorkspaceFile("link.txt")).rejects.toThrow(/escapes/)
+		await expect(files.writeWorkspaceTextFile("../secret.txt", "nope")).rejects.toThrow(/may not contain/)
+	})
+
+	it("does not allow deleting the workspace root", async () => {
+		const root = tempRoot()
+		const files = await loadWorkspaceFiles(root)
+
+		await expect(files.deleteWorkspacePath("")).rejects.toThrow(/workspace root/)
+	})
+
+	it("hides and protects profile files managed by Clara", async () => {
+		const root = tempRoot()
+		writeFileSync(join(root, ".sessions.sqlite"), "db", "utf-8")
+		writeFileSync(join(root, "settings.json"), "{}", "utf-8")
+		writeFileSync(join(root, "notes.txt"), "ok", "utf-8")
+		const files = await loadWorkspaceFiles(root)
+
+		const listing = await files.listWorkspaceFiles("")
+		expect(listing.entries.map((entry) => entry.path)).toEqual(["notes.txt"])
+		await expect(files.readWorkspaceFile(".sessions.sqlite")).rejects.toThrow(/managed by Clara/)
+		await expect(files.writeWorkspaceTextFile("settings.json", "{}")).rejects.toThrow(/managed by Clara/)
+	})
+})
