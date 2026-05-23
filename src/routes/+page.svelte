@@ -8,8 +8,6 @@
 	import MemoryPanel from "$lib/components/MemoryPanel.svelte"
 	import SkillsPanel from "$lib/components/SkillsPanel.svelte"
 	import TasksPanel from "$lib/components/TasksPanel.svelte"
-	import BrowserPanel from "$lib/components/BrowserPanel.svelte"
-	import VncPanel from "$lib/components/VncPanel.svelte"
 	import MagiPanel from "$lib/components/MagiPanel.svelte"
 	import AvatarPanel from "$lib/components/AvatarPanel.svelte"
 	import AppSidebar from "$lib/components/AppSidebar.svelte"
@@ -267,18 +265,6 @@
 			</section>
 		{/if}
 
-		{#if activeView === 'browser'}
-			<section class="view active">
-				<BrowserPanel />
-			</section>
-		{/if}
-
-		{#if activeView === 'vnc'}
-			<section class="view active">
-				<VncPanel />
-			</section>
-		{/if}
-
 		{#if activeView === 'diagnostics'}
 			<section class="view active">
 				<DiagnosticsPanel />
@@ -426,8 +412,6 @@
 	.view.active > :global(.artifacts),
 	.view.active > :global(.diagnostics),
 	.view.active > :global(.memory-panel),
-	.view.active > :global(.browser-panel),
-	.view.active > :global(.vnc-panel),
 	.view.active > :global(.avatar-panel),
 	.view.active > :global(.definitions-panel) {
 		display: flex;

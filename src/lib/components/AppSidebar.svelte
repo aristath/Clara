@@ -135,14 +135,6 @@
 			<span class="nav-icon">◉</span>
 			<span>Memory</span>
 		</button>
-		<button class:active={activeView === 'browser'} onclick={() => setView('browser')}>
-			<span class="nav-icon">▣</span>
-			<span>Browser</span>
-		</button>
-		<button class:active={activeView === 'vnc'} onclick={() => setView('vnc')}>
-			<span class="nav-icon">▤</span>
-			<span>VNC</span>
-		</button>
 		<button class:active={activeView === 'skills'} onclick={() => setView('skills')}>
 			<span class="nav-icon">✦</span>
 			<span>Skills</span>
