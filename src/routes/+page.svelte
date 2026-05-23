@@ -8,6 +8,7 @@
 	import MemoryPanel from "$lib/components/MemoryPanel.svelte"
 	import SkillsPanel from "$lib/components/SkillsPanel.svelte"
 	import TasksPanel from "$lib/components/TasksPanel.svelte"
+	import FileManagerPanel from "$lib/components/FileManagerPanel.svelte"
 	import MagiPanel from "$lib/components/MagiPanel.svelte"
 	import AvatarPanel from "$lib/components/AvatarPanel.svelte"
 	import AppSidebar from "$lib/components/AppSidebar.svelte"
@@ -253,6 +254,12 @@
 			/>
 		</section>
 
+		{#if activeView === 'files'}
+			<section class="view active">
+				<FileManagerPanel />
+			</section>
+		{/if}
+
 		{#if activeView === 'runs'}
 			<section class="view active">
 				<RunsPanel />
@@ -411,6 +418,7 @@
 	.view.active > :global(.runs-panel),
 	.view.active > :global(.artifacts),
 	.view.active > :global(.diagnostics),
+	.view.active > :global(.files-panel),
 	.view.active > :global(.memory-panel),
 	.view.active > :global(.avatar-panel),
 	.view.active > :global(.definitions-panel) {
