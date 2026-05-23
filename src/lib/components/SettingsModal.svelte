@@ -122,6 +122,7 @@
 			llmBaseUrl: source.llmBaseUrl,
 			llmApiKey: source.llmApiKey,
 			defaultModel: source.defaultModel,
+			urlSummarizerBaseUrl: source.urlSummarizerBaseUrl,
 			activityHeartbeatMs: source.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 			contextSize: source.contextSize ?? 0,
 			workspace: source.workspace ?? "",
@@ -145,6 +146,7 @@
 				llmBaseUrl: source.llmBaseUrl,
 				llmApiKey: source.llmApiKey,
 				defaultModel: source.defaultModel,
+				urlSummarizerBaseUrl: source.urlSummarizerBaseUrl,
 				activityHeartbeatMs: source.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 				contextSize: source.contextSize ?? 0,
 				workspace: source.workspace ?? "",
@@ -177,6 +179,7 @@
 			llmBaseUrl,
 			llmApiKey,
 			defaultModel,
+			urlSummarizerBaseUrl: initial.urlSummarizerBaseUrl,
 			activityHeartbeatMs,
 			contextSize,
 			workspace,
@@ -197,6 +200,7 @@
 		llmBaseUrl: string
 		llmApiKey: string
 		defaultModel: string
+		urlSummarizerBaseUrl: string | undefined
 		activityHeartbeatMs: number
 		contextSize: number
 		workspace: string
@@ -288,6 +292,7 @@
 			llmBaseUrl,
 			llmApiKey,
 			defaultModel,
+			urlSummarizerBaseUrl: initial.urlSummarizerBaseUrl,
 			activityHeartbeatMs: normalizeActivityHeartbeatMs(activityHeartbeatMs),
 			mcpServers,
 			toolPermissions,

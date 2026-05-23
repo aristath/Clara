@@ -54,7 +54,6 @@ All timestamp columns are `INTEGER` epoch milliseconds from `Date.now()`:
 | `task_runs` | `created_at`, `started_at`, `completed_at`, `updated_at` | `task-runs-store.ts`, task runner, manual run API | API converts to camelCase in runs view. |
 | `task_run_steps` | `started_at`, `completed_at`, `updated_at` | task runner step state | Step timeout itself is stored separately as `timeout_seconds`. |
 | `task_run_events` | `created_at` | task runner events | Event payload usually has no timestamp inside; the row timestamp is authoritative. |
-| `url_cache` | `created_at`, `last_accessed` | `url-cache.ts`, `read_url` tool | Epoch ms. Cache age/idle pruning is based on ms constants. |
 | `working_memories` | `event_at`, `created_at`, `updated_at` | `working-memory-store.ts` | `event_at` is normalized to epoch ms. The tool path asks for local canonical datetime and accepts legacy ISO/recoverable variants at the boundary. |
 
 ## API Contracts
@@ -73,7 +72,7 @@ All timestamp columns are `INTEGER` epoch milliseconds from `Date.now()`:
 | `/api/activity/stream` SSE comments | `: connected <epoch-ms>`, `: heartbeat <epoch-ms>` | `src/routes/api/activity/stream/+server.ts` | Comments only; structured activity events are separate JSON payloads. |
 | Activity event JSON | envelope `ts`: ISO UTC; event may include epoch ms fields | `src/lib/server/observability/activity.ts` | `system.heartbeat` event includes numeric `startedAt`, `now`, `heartbeatMs`. |
 | `remember_memory` tool | optional input `event_at`: local `YYYY-MM-DD HH:mm:ss`; stored as epoch ms for time-relevant memories; context emits local canonical date-time | `src/lib/server/tools/memory.ts`, `working-memory.ts` | Legacy ISO is accepted at the code boundary for compatibility, with timezone offsets respected, but not advertised to Clara. |
-| `read_url` tool | data `created_at`, `last_accessed`: epoch ms | `src/lib/server/tools/content.ts` | The text output does not print those times. |
+| `read_url` tool | no timestamp fields in tool data | `src/lib/server/tools/content.ts`, `apps/url-summarizer` | Article cache timestamps belong to the URL summarizer service database. |
 | Scratchpad queue tools | `created_at`, `updated_at`, `claimed_at`, `lease_until`, `completed_at`: ISO UTC strings | `src/lib/server/scratchpad/queue.ts` | Lease expiry is parsed with `Date.parse`. |
 | Scratchpad list | `updated_at`: ISO UTC string from file mtime | `src/lib/server/scratchpad/files.ts` | Uses `info.mtime.toISOString()`. |
 
@@ -114,9 +113,6 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | Shell tool timeout | seconds in tool API, default `30` | `src/lib/server/tools/shell.ts` | Converted to ms for Node `exec` timeout. |
 | Shell step timeout | seconds from task step config | `src/lib/server/integrations/shell.ts` | Converted to ms; error says `timed out after Ns`. |
 | Memory context timeout | milliseconds, default `1800` | `settings-form.ts`, `memory/context.ts`, `embeddings.ts` | UI label/value is `timeoutMs`; clamped in multiple places. |
-| URL summary timeout | milliseconds, default `5 * 60 * 1000` | `content/summarizer.ts`, `url-summary.ts` | Error message reports seconds. |
-| URL cache max age/idle | milliseconds, `90d` and `30d` constants | `content/url-cache.ts` | Stored times are epoch ms. |
-| In-flight URL stale/wait | milliseconds, default `15 * 60 * 1000` | `content/url-cache.ts` | Wait error reports seconds. |
 | Agent recent-chat busy window | milliseconds, `10 * 60 * 1000` | `core/agent-busy.ts` | Based on latest message `created_at`. |
 | Activity heartbeat | milliseconds, default `1500`, minimum `100` | `observability/activity.ts`, Settings -> Device Runtime | Structured event includes `heartbeatMs`. |
 | Autonomy interval | milliseconds, default `5 * 60_000`, env `CLARA_AUTONOMY_INTERVAL_MS` | `autonomy/service.ts` | Minimum `1000`. |

@@ -50,6 +50,9 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		activityHeartbeatMs: normalizeActivityHeartbeatMs(input.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS),
 		mcpServers: input.mcpServers.map(validateMCPServerConfig),
 	}
+	if (input.urlSummarizerBaseUrl !== undefined) {
+		result.urlSummarizerBaseUrl = asString(input.urlSummarizerBaseUrl, "urlSummarizerBaseUrl").trim()
+	}
 	if (input.toolPermissions !== undefined) {
 		result.toolPermissions = normalizeToolPermissions(input.toolPermissions)
 	}

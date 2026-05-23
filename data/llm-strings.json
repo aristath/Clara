@@ -136,7 +136,7 @@
     "tools.run_shell.parameters.command.description": "Shell command to execute. Supports @/ and ~/ prefixes.",
     "tools.run_shell.parameters.cwd.description": "Working directory. Supports @/ and ~/ prefixes.",
     "tools.run_shell.parameters.timeout.description": "Timeout in seconds.",
-    "tools.read_url.description": "Read a URL through your cached URL store.",
+    "tools.read_url.description": "Read a URL through the URL summarizer service.",
     "tools.read_url.parameters.url.description": "Absolute http(s) URL.",
     "tools.read_url.parameters.include_content.description": "Include the extracted markdown content when available.",
     "tools.read_url.parameters.refresh.description": "Bypass the cache and fetch the URL again.",
