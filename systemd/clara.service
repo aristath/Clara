@@ -1,0 +1,36 @@
+[Unit]
+Description=Clara web app
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/aristath/clara
+Environment=BODY_SIZE_LIMIT=50M
+Environment=CLARA_APP_ROOT=/home/aristath/clara
+Environment=CLARA_DATA_DIR=/home/aristath/.clara
+Environment=CLARA_DEFAULT_USER=user-1
+EnvironmentFile=/home/aristath/.clara/mem0-pg.env
+Environment=MEM0_USER_ID=user-1
+Environment=MEM0_COLLECTION=clara_memories
+Environment=MEM0_VECTOR_STORE_PROVIDER=pgvector
+Environment=MEM0_EMBEDDER_PROVIDER=openai
+Environment=MEM0_EMBEDDING_BASE_URL=http://127.0.0.1:8091/v1
+Environment=MEM0_EMBEDDING_API_KEY=local
+Environment=MEM0_EMBEDDING_MODEL=ibm-granite/granite-embedding-311m-multilingual-r2
+Environment=MEM0_EMBEDDING_DIMS=768
+Environment=MEM0_DISABLE_HISTORY=true
+Environment=MEM0_INFER=false
+ExecStartPre=/usr/bin/git -C /home/aristath/clara fetch origin
+ExecStartPre=/usr/bin/git -C /home/aristath/clara reset --hard origin/main
+ExecStartPre=/usr/bin/npm --prefix /home/aristath/clara ci
+ExecStartPre=/usr/bin/npm --prefix /home/aristath/clara run build
+ExecStart=/usr/bin/node /home/aristath/clara/build/index.js
+TimeoutStopSec=10
+KillMode=mixed
+Restart=on-failure
+RestartSec=10
+StandardOutput=append:/tmp/clara.log
+StandardError=append:/tmp/clara.log
+
+[Install]
+WantedBy=default.target
