@@ -6,6 +6,8 @@ node_modules
 .wrangler
 /.svelte-kit
 /build
+target
+apps/*/target
 
 # Vite
 vite.config.js.timestamp-*
