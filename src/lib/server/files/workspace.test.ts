@@ -74,7 +74,17 @@ describe("workspace file manager", () => {
 		await expect(files.deleteWorkspacePath("")).rejects.toThrow(/workspace root/)
 	})
 
-	it("hides and protects profile files managed by Clara", async () => {
+	it("deletes folders recursively", async () => {
+		const root = tempRoot()
+		mkdirSync(join(root, "notes", "nested"), { recursive: true })
+		writeFileSync(join(root, "notes", "nested", "one.md"), "# One\n", "utf-8")
+		const files = await loadWorkspaceFiles(root)
+
+		await expect(files.deleteWorkspacePath("notes")).resolves.toEqual({ path: "notes" })
+		await expect(files.listWorkspaceFiles("notes")).rejects.toMatchObject({ code: "ENOENT" })
+	})
+
+	it("shows every file while protecting session database files managed by Clara", async () => {
 		const root = tempRoot()
 		writeFileSync(join(root, ".sessions.sqlite"), "db", "utf-8")
 		writeFileSync(join(root, "settings.json"), "{}", "utf-8")
@@ -82,8 +92,20 @@ describe("workspace file manager", () => {
 		const files = await loadWorkspaceFiles(root)
 
 		const listing = await files.listWorkspaceFiles("")
-		expect(listing.entries.map((entry) => entry.path)).toEqual(["notes.txt"])
+		expect(listing.entries.map((entry) => entry.path)).toEqual([".sessions.sqlite", "notes.txt", "settings.json"])
 		await expect(files.readWorkspaceFile(".sessions.sqlite")).rejects.toThrow(/managed by Clara/)
-		await expect(files.writeWorkspaceTextFile("settings.json", "{}")).rejects.toThrow(/managed by Clara/)
+
+		await files.writeWorkspaceTextFile("settings.json", "{\"contextSize\":1000}\n")
+		await expect(readFile(join(root, "settings.json"), "utf-8")).resolves.toBe("{\"contextSize\":1000}\n")
+	})
+
+	it("shows ordinary hidden files", async () => {
+		const root = tempRoot()
+		writeFileSync(join(root, ".env"), "KEY=value\n", "utf-8")
+		writeFileSync(join(root, ".notes.md"), "hidden note\n", "utf-8")
+		const files = await loadWorkspaceFiles(root)
+
+		const listing = await files.listWorkspaceFiles("")
+		expect(listing.entries.map((entry) => entry.path)).toEqual([".env", ".notes.md"])
 	})
 })

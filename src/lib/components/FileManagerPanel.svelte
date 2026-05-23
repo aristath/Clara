@@ -98,6 +98,20 @@
 		await selectFile(entry)
 	}
 
+	async function selectEntry(entry: FileEntry) {
+		if (entry.type === "dir") {
+			previewRequestId += 1
+			selected = entry
+			preview = null
+			editorContent = ""
+			dirty = false
+			previewLoading = false
+			error = ""
+			return
+		}
+		await selectFile(entry)
+	}
+
 	async function selectFile(entry: FileEntry) {
 		const requestId = ++previewRequestId
 		selected = entry
@@ -146,7 +160,8 @@
 
 	async function deleteSelected() {
 		if (!selected) return
-		if (!confirm(`Delete @/${selected.path}?`)) return
+		const description = selected.type === "dir" ? "folder and everything inside" : "file"
+		if (!confirm(`Delete ${description} @/${selected.path}?`)) return
 		if (!await runFileAction({ action: "delete", path: selected.path })) return
 		previewRequestId += 1
 		previewLoading = false
@@ -154,6 +169,11 @@
 		preview = null
 		editorContent = ""
 		dirty = false
+	}
+
+	async function openSelectedDirectory() {
+		if (!selected || selected.type !== "dir") return
+		await openEntry(selected)
 	}
 
 	async function runFileAction(body: Record<string, unknown>): Promise<boolean> {
@@ -322,7 +342,7 @@
 						class="file-row"
 						class:selected={selected?.path === entry.path}
 						ondblclick={() => openEntry(entry)}
-						onclick={() => entry.type === "dir" ? refresh(entry.path) : selectFile(entry)}
+						onclick={() => selectEntry(entry)}
 					>
 						<span class="file-name" class:dir={entry.type === "dir"}>
 							<span class="kind">{entry.type === "dir" ? "/" : "."}</span>
@@ -351,7 +371,17 @@
 			{#if previewLoading}
 				<div class="preview-empty">loading</div>
 			{:else if !selected}
-				<div class="preview-empty">select a file</div>
+				<div class="preview-empty">select a file or folder</div>
+			{:else if selected.type === "dir"}
+				<div class="directory-preview">
+					<div class="directory-mark">/</div>
+					<dl>
+						<div><dt>Type</dt><dd>folder</dd></div>
+						<div><dt>Updated</dt><dd>{formatDate(selected.updatedAt)}</dd></div>
+						<div><dt>Path</dt><dd>@/{selected.path}</dd></div>
+					</dl>
+					<button onclick={openSelectedDirectory}>open</button>
+				</div>
 			{:else if preview?.image}
 				<div class="image-preview">
 					<img src={rawUrl} alt={selected.name} />
@@ -634,6 +664,27 @@
 		display: grid;
 		gap: 0.8rem;
 		padding: 0.8rem;
+	}
+
+	.directory-preview {
+		display: grid;
+		align-content: start;
+		justify-items: start;
+		gap: 0.8rem;
+		padding: 0.9rem;
+		color: #bfd0ca;
+	}
+
+	.directory-mark {
+		display: grid;
+		place-items: center;
+		width: 3rem;
+		height: 3rem;
+		border: 1px solid #2d4339;
+		border-radius: 6px;
+		background: #132018;
+		color: #88dfa2;
+		font-size: 1.6rem;
 	}
 
 	.image-preview img {
