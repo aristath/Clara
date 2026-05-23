@@ -59,7 +59,7 @@ Principle: every confirmed issue is fixed in code and covered by validation wher
 - `npm test -- src/routes/api/tasks/[id]/run/run.test.ts`
 - `npm test -- src/lib/server/tools/content.test.ts src/lib/server/tools/shell.test.ts src/lib/server/tools/scratchpad-tools.test.ts`
 - `npm test -- src/lib/server/tools/registry.test.ts src/lib/server/tools/tool-argument-validation.test.ts`
-- `npm test -- src/routes/api/runs/runs.test.ts src/routes/api/runs/[id]/runs-id.test.ts src/routes/api/assets/assets.test.ts src/routes/api/chat-embeddings/index/chat-embeddings-index.test.ts src/routes/api/browser/open/browser-open.test.ts`
+- `npm test -- src/routes/api/runs/runs.test.ts src/routes/api/runs/[id]/runs-id.test.ts src/routes/api/assets/assets.test.ts src/routes/api/chat-embeddings/index/chat-embeddings-index.test.ts`
 - `npm test -- src/routes/api/activity/stream/activity-stream.test.ts src/routes/api/chat-embeddings/index/chat-embeddings-index.test.ts`
 - `npm audit --omit=dev`
 - `npm run check:strict`

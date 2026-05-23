@@ -78,10 +78,7 @@ Device settings include per-lane autonomy controls:
 
 The settings UI exposes these controls beside the post-run hook.
 
-Tool permissions are also split:
-
-- `generic_autonomy`
-- `user_autonomy`
+Autonomy tool permissions use the single `autonomy` permission profile.
 
 ## Logs
 

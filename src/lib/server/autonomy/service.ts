@@ -290,14 +290,13 @@ async function runModelAutonomyTurn(input: AutonomyTurnInput, settings: Settings
 	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
 	const skills = await listSkills()
 	let response = ""
-	const profile = input.kind === "user" ? "user_autonomy" : "generic_autonomy"
 	const systemPrompt = input.kind === "user"
 		? llmString("autonomy.user.system_prompt")
 		: llmString("autonomy.generic.system_prompt")
 	for await (const chunk of streamWithTools(client, settings.defaultModel, input.prompt, mcpHandles, {
 		workspace: settings.workspace,
 		toolCtx: { skills: skills.length > 0 ? skills : undefined },
-		toolPermissionScope: { profile, settings },
+		toolPermissionScope: { profile: "autonomy", settings },
 		runMode: "fast",
 		maxToolRounds: AUTONOMY_MAX_TOOL_ROUNDS,
 		logFn: input.logFn,
