@@ -6,6 +6,8 @@
 	interface Props {
 		value?: string
 		documentId?: string
+		filename?: string
+		language?: string
 		disabled?: boolean
 		ariaLabel?: string
 		minHeight?: string
@@ -16,6 +18,8 @@
 	let {
 		value = $bindable(""),
 		documentId = "",
+		filename = "",
+		language = "markdown",
 		disabled = false,
 		ariaLabel = "Markdown editor",
 		minHeight,
@@ -30,10 +34,16 @@
 	let lastDoc = ""
 	let activeDocumentId = ""
 	let buildState: ((doc: string) => EditorStateType) | null = null
+	let languageCompartment: import("@codemirror/state").Compartment | null = null
 	let editableCompartment: import("@codemirror/state").Compartment | null = null
 	let readOnlyCompartment: import("@codemirror/state").Compartment | null = null
+	let languageExtension: Extension = []
+	let languageLoadKey = ""
+	let languageLoadVersion = 0
+	let loadLanguageExtension: ((languageName: string, fileName: string) => Promise<Extension>) | null = null
 	let editableExtension: ((isEditable: boolean) => Extension) | null = null
 	let readOnlyExtension: ((isReadOnly: boolean) => Extension) | null = null
+	const resolvedLanguage = $derived((language || "plaintext").trim().toLowerCase())
 
 	onMount(() => {
 		let cancelled = false
@@ -45,20 +55,36 @@
 					{ EditorState, Compartment },
 					{ markdown },
 					{ languages },
+					{ LanguageDescription },
 					{ catppuccinMocha },
 				] = await Promise.all([
 					import("codemirror"),
 					import("@codemirror/state"),
 					import("@codemirror/lang-markdown"),
 					import("@codemirror/language-data"),
+					import("@codemirror/language"),
 					import("@catppuccin/codemirror"),
 				])
 
 				if (cancelled) return
+				const languageSlot = new Compartment()
 				const editable = new Compartment()
 				const readOnly = new Compartment()
 				const editableOf = (isEditable: boolean) => EditorView.editable.of(isEditable)
 				const readOnlyOf = (isReadOnly: boolean) => EditorState.readOnly.of(isReadOnly)
+				const loadExtension = async (languageName: string, fileName: string): Promise<Extension> => {
+					const normalized = languageName.trim().toLowerCase()
+					if (!normalized || normalized === "plaintext" || normalized === "text") return []
+					if (normalized === "markdown") return markdown({ codeLanguages: languages })
+					const description =
+						LanguageDescription.matchLanguageName(languages, normalized, true)
+						?? (fileName ? LanguageDescription.matchFilename(languages, fileName) : null)
+					return description ? (await description.load()).extension : []
+				}
+				languageExtension = await loadExtension(resolvedLanguage, filename)
+				languageLoadKey = languageKey(resolvedLanguage, filename)
+				loadLanguageExtension = loadExtension
+				languageCompartment = languageSlot
 				editableCompartment = editable
 				readOnlyCompartment = readOnly
 				editableExtension = editableOf
@@ -89,7 +115,7 @@
 
 				const extensions = () => [
 						basicSetup,
-						markdown({ codeLanguages: languages }),
+						languageSlot.of(languageExtension),
 						EditorView.lineWrapping,
 						EditorView.contentAttributes.of({ "aria-label": ariaLabel }),
 						catppuccinMocha,
@@ -125,6 +151,10 @@
 	})
 
 	$effect(() => {
+		void applyLanguage(resolvedLanguage, filename)
+	})
+
+	$effect(() => {
 		if (!view) return
 		const next = value ?? ""
 		const nextDocumentId = documentId ?? ""
@@ -154,6 +184,22 @@
 		const next = (event.currentTarget as HTMLTextAreaElement).value
 		value = next
 		onChange?.(next)
+	}
+
+	async function applyLanguage(languageName: string, fileName: string) {
+		if (!view || !languageCompartment || !loadLanguageExtension) return
+		const nextKey = languageKey(languageName, fileName)
+		if (nextKey === languageLoadKey) return
+		const version = ++languageLoadVersion
+		const nextExtension = await loadLanguageExtension(languageName, fileName)
+		if (version !== languageLoadVersion || !view || !languageCompartment) return
+		languageExtension = nextExtension
+		languageLoadKey = nextKey
+		view.dispatch({ effects: languageCompartment.reconfigure(nextExtension) })
+	}
+
+	function languageKey(languageName: string, fileName: string): string {
+		return `${languageName}\n${fileName}`
 	}
 </script>
 
