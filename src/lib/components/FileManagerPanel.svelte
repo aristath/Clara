@@ -2,6 +2,8 @@
 	import { onMount } from "svelte"
 	import { errorMessage } from "$lib/errors"
 	import { formatLocalDateTime } from "$lib/local-datetime"
+	import { editorLanguageForPath, editorLanguageLabel } from "$lib/code-editor-language"
+	import MarkdownCodeEditor from "$lib/components/MarkdownCodeEditor.svelte"
 
 	interface FileEntry {
 		name: string
@@ -25,6 +27,7 @@
 		name: string
 		sizeBytes: number
 		updatedAt: string
+		extension: string
 		mimeType: string
 		textLike: boolean
 		image: boolean
@@ -51,6 +54,8 @@
 	const files = $derived(entries.filter((entry) => entry.type === "file"))
 	const crumbs = $derived(pathCrumbs(currentPath))
 	const rawUrl = $derived(selected ? `/api/files/raw?path=${encodeURIComponent(selected.path)}` : "")
+	const editorLanguage = $derived(selected ? editorLanguageForPath(selected.path) : "plaintext")
+	const editorLanguageName = $derived(editorLanguageLabel(editorLanguage))
 
 	onMount(() => {
 		void refresh("")
@@ -64,14 +69,14 @@
 			if (!res.ok) throw new Error(await res.text())
 			const nextListing: FileListResponse = await res.json()
 			listing = nextListing
-				if (selected && !nextListing.entries.some((entry) => entry.path === selected?.path)) {
-					previewRequestId += 1
-					selected = null
-					preview = null
-					editorContent = ""
-					dirty = false
-					previewLoading = false
-				}
+			if (selected && !nextListing.entries.some((entry) => entry.path === selected?.path)) {
+				previewRequestId += 1
+				selected = null
+				preview = null
+				editorContent = ""
+				dirty = false
+				previewLoading = false
+			}
 		} catch (err: unknown) {
 			error = errorMessage(err)
 		} finally {
@@ -358,19 +363,26 @@
 				</div>
 			{:else if preview?.textLike}
 				<div class="editor-bar">
-					<span>{formatSize(preview.sizeBytes)}{preview.truncated ? " · truncated preview only" : ""}</span>
+					<span>{editorLanguageName} · {formatSize(preview.sizeBytes)}{preview.truncated ? " · truncated preview only" : ""}</span>
 					<button onclick={saveSelected} disabled={!dirty || saving || preview.truncated}>{saving ? "saving" : dirty ? "save" : "saved"}</button>
 				</div>
 				{#if preview.truncated}
 					<div class="readonly-note">Large files are preview-only here.</div>
 				{/if}
-				<textarea
-					bind:value={editorContent}
-					oninput={markDirty}
-					readonly={preview.truncated}
-					spellcheck="false"
-					aria-label="File content"
-				></textarea>
+				<div class="file-editor">
+					{#key selected.path}
+						<MarkdownCodeEditor
+							bind:value={editorContent}
+							documentId={selected.path}
+							filename={selected.name}
+							language={editorLanguage}
+							disabled={preview.truncated}
+							ariaLabel={`File content for ${selected.name}`}
+							fillHeight
+							onChange={markDirty}
+						/>
+					{/key}
+				</div>
 			{:else}
 				<div class="preview-empty">
 					<a href={rawUrl} target="_blank" rel="noreferrer">open</a>
@@ -606,19 +618,16 @@
 		font-size: 0.78rem;
 	}
 
-	textarea {
+	.file-editor {
 		flex: 1;
 		min-height: 0;
-		width: 100%;
-		resize: none;
-		border: 0;
+		padding: 0.55rem;
 		background: #090d0c;
-		color: #dcebe6;
-		font: inherit;
-		line-height: 1.55;
-		padding: 0.8rem;
-		tab-size: 2;
-		outline: none;
+		overflow: hidden;
+	}
+
+	.file-editor :global(.editor-shell) {
+		border-color: #26332f;
 	}
 
 	.image-preview {
