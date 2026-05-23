@@ -1,0 +1,11 @@
+{
+  "host": "0.0.0.0",
+  "port": 8890,
+  "dataDir": "~/.clara-url-summarizer",
+  "database": "content.sqlite",
+  "maxConcurrentFetches": 3,
+  "fetchTimeoutSeconds": 30,
+  "rawHtmlCapBytes": 2000000,
+  "maxInputSentences": 96,
+  "maxSummarySentences": 6
+}

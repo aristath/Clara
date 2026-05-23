@@ -1,0 +1,204 @@
+use crate::{ArticleMetrics, ArticleResponse, ArticleStatus, CacheStatus, FetchMethod};
+use anyhow::{Context, Result};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
+use std::{
+    fs,
+    path::Path,
+    sync::{Arc, Mutex},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+#[derive(Clone)]
+pub struct Store {
+    connection: Arc<Mutex<Connection>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheStats {
+    pub rows: i64,
+    pub ok_rows: i64,
+    pub fetch_failed_rows: i64,
+    pub extraction_failed_rows: i64,
+    pub summary_failed_rows: i64,
+    pub content_rows: i64,
+    pub summary_rows: i64,
+    pub avg_content_chars: f64,
+    pub avg_summary_chars: f64,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .with_context(|| format!("create database directory {}", parent.display()))?;
+        }
+        let connection =
+            Connection::open(path).with_context(|| format!("open database {}", path.display()))?;
+        initialize(&connection)?;
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+        })
+    }
+
+    pub fn get_ok(&self, url: &str) -> Result<Option<ArticleResponse>> {
+        let connection = self.connection.lock().expect("database lock poisoned");
+        let row = connection
+            .query_row(
+                r#"
+                SELECT url, final_url, title, summary, content, status, method, error, metrics_json
+                FROM article_cache
+                WHERE url = ?1 AND status = 'ok' AND length(content) > 0
+                "#,
+                [url],
+                response_from_row,
+            )
+            .optional()?;
+        if row.is_some() {
+            connection.execute(
+                "UPDATE article_cache SET last_accessed = ?1 WHERE url = ?2",
+                params![now_ms(), url],
+            )?;
+        }
+        Ok(row)
+    }
+
+    pub fn upsert(&self, response: &ArticleResponse) -> Result<()> {
+        let connection = self.connection.lock().expect("database lock poisoned");
+        let now = now_ms();
+        let metrics_json = serde_json::to_string(&response.metrics)?;
+        connection.execute(
+            r#"
+            INSERT INTO article_cache (
+                url, final_url, title, summary, content, status, method, error,
+                metrics_json, created_at, updated_at, last_accessed
+            )
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?10)
+            ON CONFLICT(url) DO UPDATE SET
+                final_url = excluded.final_url,
+                title = excluded.title,
+                summary = excluded.summary,
+                content = excluded.content,
+                status = excluded.status,
+                method = excluded.method,
+                error = excluded.error,
+                metrics_json = excluded.metrics_json,
+                updated_at = excluded.updated_at,
+                last_accessed = excluded.last_accessed
+            "#,
+            params![
+                response.url,
+                response.final_url,
+                response.title,
+                response.summary,
+                response.content.clone().unwrap_or_default(),
+                response.status.as_str(),
+                response.method.as_str(),
+                response.error,
+                metrics_json,
+                now,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn stats(&self) -> Result<CacheStats> {
+        let connection = self.connection.lock().expect("database lock poisoned");
+        connection
+            .query_row(
+                r#"
+                SELECT
+                    COUNT(*),
+					COALESCE(SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END), 0),
+					COALESCE(SUM(CASE WHEN status = 'fetch_failed' THEN 1 ELSE 0 END), 0),
+					COALESCE(SUM(CASE WHEN status = 'extraction_failed' THEN 1 ELSE 0 END), 0),
+					COALESCE(SUM(CASE WHEN status = 'summary_failed' THEN 1 ELSE 0 END), 0),
+					COALESCE(SUM(CASE WHEN length(content) > 0 THEN 1 ELSE 0 END), 0),
+					COALESCE(SUM(CASE WHEN length(summary) > 0 THEN 1 ELSE 0 END), 0),
+                    COALESCE(AVG(NULLIF(length(content), 0)), 0),
+                    COALESCE(AVG(NULLIF(length(summary), 0)), 0)
+                FROM article_cache
+                "#,
+                [],
+                |row| {
+                    Ok(CacheStats {
+                        rows: row.get(0)?,
+                        ok_rows: row.get(1)?,
+                        fetch_failed_rows: row.get(2)?,
+                        extraction_failed_rows: row.get(3)?,
+                        summary_failed_rows: row.get(4)?,
+                        content_rows: row.get(5)?,
+                        summary_rows: row.get(6)?,
+                        avg_content_chars: row.get(7)?,
+                        avg_summary_chars: row.get(8)?,
+                    })
+                },
+            )
+            .context("read cache stats")
+    }
+}
+
+fn initialize(connection: &Connection) -> Result<()> {
+    connection.pragma_update(None, "journal_mode", "WAL")?;
+    connection.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS article_cache (
+            url           TEXT PRIMARY KEY,
+            final_url     TEXT NOT NULL DEFAULT '',
+            title         TEXT NOT NULL DEFAULT '',
+            summary       TEXT NOT NULL DEFAULT '',
+            content       TEXT NOT NULL DEFAULT '',
+            status        TEXT NOT NULL,
+            method        TEXT NOT NULL,
+            error         TEXT,
+            attempts_json TEXT NOT NULL DEFAULT '[]',
+            metrics_json  TEXT NOT NULL DEFAULT '{}',
+            created_at    INTEGER NOT NULL,
+            updated_at    INTEGER NOT NULL,
+            last_accessed INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_article_cache_status ON article_cache(status);
+        CREATE INDEX IF NOT EXISTS idx_article_cache_last_accessed ON article_cache(last_accessed);
+        "#,
+    )?;
+    Ok(())
+}
+
+fn response_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArticleResponse> {
+    let url: String = row.get(0)?;
+    let final_url: String = row.get(1)?;
+    let title: String = row.get(2)?;
+    let summary: String = row.get(3)?;
+    let content: String = row.get(4)?;
+    let status: String = row.get(5)?;
+    let method: String = row.get(6)?;
+    let error: Option<String> = row.get(7)?;
+    let metrics_json: String = row.get(8)?;
+    let metrics = serde_json::from_str(&metrics_json).unwrap_or_else(|_| ArticleMetrics::default());
+    Ok(ArticleResponse {
+        ok: true,
+        url,
+        final_url,
+        title,
+        summary_chars: summary.chars().count(),
+        summary,
+        content_chars: content.chars().count(),
+        content: Some(content),
+        cache_status: CacheStatus::Hit,
+        status: ArticleStatus::from_str(&status),
+        method: FetchMethod::from_str(&method),
+        error,
+        metrics,
+    })
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+        .try_into()
+        .unwrap_or(i64::MAX)
+}
