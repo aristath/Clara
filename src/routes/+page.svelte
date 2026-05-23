@@ -110,6 +110,7 @@
 			llmBaseUrl: source.llmBaseUrl,
 			llmApiKey: source.llmApiKey,
 			defaultModel: source.defaultModel,
+			urlSummarizerBaseUrl: source.urlSummarizerBaseUrl,
 			activityHeartbeatMs: source.activityHeartbeatMs,
 			mcpServers: source.mcpServers,
 			toolPermissions: source.toolPermissions,

@@ -74,6 +74,20 @@ describe('validateDeviceSettings — activityHeartbeatMs', () => {
 	});
 });
 
+describe('validateDeviceSettings — urlSummarizerBaseUrl', () => {
+	it('preserves the configured URL summarizer service', () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: '',
+			llmApiKey: '',
+			defaultModel: '',
+			urlSummarizerBaseUrl: ' http://192.168.1.22:8890/ ',
+			mcpServers: [],
+		});
+
+		expect(result.urlSummarizerBaseUrl).toBe('http://192.168.1.22:8890/');
+	});
+});
+
 describe('validateDeviceSettings — toolPermissions', () => {
 	it('preserves Chat and Autonomy tool permission settings', () => {
 		const result = validateDeviceSettings({

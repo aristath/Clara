@@ -8,7 +8,7 @@ import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$li
 import { normalizeAutonomySettings } from "$lib/autonomy-settings"
 import { defaultToolIntentGuard, normalizeToolIntentGuard } from "$lib/tool-intent-guard"
 import { defaultToolPermissions, normalizeToolPermissions } from "$lib/tool-permissions"
-import type { DeviceSettings, MCPServerConfig, Settings, UserPreferences } from "$lib/types/settings"
+import { DEFAULT_URL_SUMMARIZER_BASE_URL, type DeviceSettings, type MCPServerConfig, type Settings, type UserPreferences } from "$lib/types/settings"
 
 const DEVICE_SETTINGS_KEY = "device_settings"
 const DEFAULT_WORKING_MEMORY_CONTEXT = {
@@ -21,6 +21,7 @@ function deviceDefaults(): DeviceSettings {
 		llmBaseUrl: process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
 		llmApiKey: process.env.LLM_API_KEY ?? "local",
 		defaultModel: "",
+		urlSummarizerBaseUrl: DEFAULT_URL_SUMMARIZER_BASE_URL,
 		activityHeartbeatMs: normalizeActivityHeartbeatMs(process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS),
 		mcpServers: [],
 		toolPermissions: defaultToolPermissions(),
@@ -94,6 +95,7 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 		...(typeof raw.llmBaseUrl === "string" ? { llmBaseUrl: raw.llmBaseUrl } : {}),
 		...(typeof raw.llmApiKey === "string" ? { llmApiKey: raw.llmApiKey } : {}),
 		...(typeof raw.defaultModel === "string" ? { defaultModel: raw.defaultModel } : {}),
+		...(typeof raw.urlSummarizerBaseUrl === "string" ? { urlSummarizerBaseUrl: raw.urlSummarizerBaseUrl.trim() || DEFAULT_URL_SUMMARIZER_BASE_URL } : {}),
 		...(raw.activityHeartbeatMs !== undefined ? { activityHeartbeatMs: normalizeActivityHeartbeatMs(raw.activityHeartbeatMs) } : {}),
 		...(Array.isArray(raw.mcpServers) ? { mcpServers: raw.mcpServers as MCPServerConfig[] } : {}),
 		...(raw.toolPermissions !== undefined ? { toolPermissions: normalizeToolPermissions(raw.toolPermissions) } : {}),

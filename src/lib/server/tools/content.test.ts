@@ -1,19 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { getDefaultContentSummarizer } from "../content/extractive-summarizer"
-import { readUrl } from "../content/url-cache"
+import { readArticle } from "../content/url-summarizer-client"
 import { contentTools } from "./content"
 import type { ToolResult } from "./types"
 
-vi.mock("../content/extractive-summarizer", () => ({
-	getDefaultContentSummarizer: vi.fn(() => ({ id: "test", backend: "test", summarize: vi.fn() })),
+vi.mock("../core/settings", () => ({
+	loadSettings: vi.fn(async () => ({ urlSummarizerBaseUrl: "http://summarizer.test" })),
 }))
 
-vi.mock("../content/url-cache", () => ({
-	readUrl: vi.fn(),
+vi.mock("../content/url-summarizer-client", () => ({
+	readArticle: vi.fn(),
 }))
 
-const mockGetDefaultContentSummarizer = vi.mocked(getDefaultContentSummarizer)
-const mockReadUrl = vi.mocked(readUrl)
+const mockReadArticle = vi.mocked(readArticle)
 const readUrlTool = contentTools.find((tool) => tool.name === "read_url")
 
 function expectToolResult(value: string | ToolResult): ToolResult {
@@ -23,39 +21,50 @@ function expectToolResult(value: string | ToolResult): ToolResult {
 
 describe("read_url tool output", () => {
 	beforeEach(() => {
-		mockReadUrl.mockReset()
+		mockReadArticle.mockReset()
 	})
 
 	it("returns extracted content by default when no summary is available", async () => {
-		const summarizer = { id: "test", backend: "test", summarize: vi.fn() }
-		mockGetDefaultContentSummarizer.mockReturnValueOnce(summarizer)
-		mockReadUrl.mockResolvedValueOnce({
+		mockReadArticle.mockResolvedValueOnce({
+			ok: true,
 			url: "https://example.com/article",
+			finalUrl: "https://example.com/article",
+			title: "Article",
 			cacheStatus: "hit",
+			status: "ok",
+			method: "cache",
 			summary: "",
 			content: "# Article\n\nUseful content.",
-			createdAt: 1,
-			lastAccessed: 2,
+			contentChars: 27,
+			summaryChars: 0,
+			attempts: [],
 		})
 
 		const result = expectToolResult(await readUrlTool!.execute({ url: "https://example.com/article" }))
 
-		expect(mockReadUrl).toHaveBeenCalledWith("https://example.com/article", {
+		expect(mockReadArticle).toHaveBeenCalledWith({ urlSummarizerBaseUrl: "http://summarizer.test" }, {
+			url: "https://example.com/article",
 			refresh: false,
-			summarizer,
+			includeContent: true,
 		})
 		expect(result.text).toContain("## Content")
 		expect(result.text).toContain("Useful content.")
 	})
 
 	it("keeps full content out of the default response when a summary is available", async () => {
-		mockReadUrl.mockResolvedValueOnce({
+		mockReadArticle.mockResolvedValueOnce({
+			ok: true,
 			url: "https://example.com/article",
+			finalUrl: "https://example.com/article",
+			title: "Article",
 			cacheStatus: "hit",
+			status: "ok",
+			method: "cache",
 			summary: "Concise summary.",
 			content: "# Article\n\nFull content.",
-			createdAt: 1,
-			lastAccessed: 2,
+			contentChars: 23,
+			summaryChars: 16,
+			attempts: [],
 		})
 
 		const result = expectToolResult(await readUrlTool!.execute({ url: "https://example.com/article" }))
@@ -67,13 +76,19 @@ describe("read_url tool output", () => {
 	})
 
 	it("includes full content on request even when a summary is available", async () => {
-		mockReadUrl.mockResolvedValueOnce({
+		mockReadArticle.mockResolvedValueOnce({
+			ok: true,
 			url: "https://example.com/article",
+			finalUrl: "https://example.com/article",
+			title: "Article",
 			cacheStatus: "hit",
+			status: "ok",
+			method: "cache",
 			summary: "Concise summary.",
 			content: "# Article\n\nFull content.",
-			createdAt: 1,
-			lastAccessed: 2,
+			contentChars: 23,
+			summaryChars: 16,
+			attempts: [],
 		})
 
 		const result = expectToolResult(await readUrlTool!.execute({
@@ -88,6 +103,6 @@ describe("read_url tool output", () => {
 
 	it("rejects non-string URL arguments", async () => {
 		await expect(readUrlTool!.execute({ url: { href: "https://example.com" } })).rejects.toThrow()
-		expect(mockReadUrl).not.toHaveBeenCalled()
+		expect(mockReadArticle).not.toHaveBeenCalled()
 	})
 })

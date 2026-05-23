@@ -14,7 +14,7 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `write_file` | Write or append a UTF-8 file |
 | `list_directory` | List files and directories |
 | `run_shell` | Run a shell command with a timeout |
-| `read_url` | Read a URL through the global markdown cache |
+| `read_url` | Read a URL through the URL summarizer service |
 | `remember_memory` | Store a memory; `event_at` records when it is about |
 | `search_memories` | Search stored memories by meaning and optional filters |
 | `list_memories` | List memories, optionally by event-time bounds |
@@ -92,7 +92,7 @@ Example result:
 
 ### `read_url`
 
-`read_url` is the URL-reading primitive for tasks and chats. It checks `~/.clara/app.sqlite` before making a network request. On a cache miss it fetches the URL, extracts article-like markdown, and stores the content. If a summary exists, the tool returns the summary by default; pass `include_content: true` when the caller also needs the full extracted markdown. If no summary exists, the tool returns the extracted markdown content by default.
+`read_url` is the URL-reading primitive for tasks and chats. Clara Core calls the Rust URL summarizer service configured by `urlSummarizerBaseUrl`; that service owns fetching, article extraction, summarization, and its article cache. If a summary exists, the tool returns the summary by default; pass `include_content: true` when the caller also needs the full extracted markdown. If no summary exists, the tool returns the extracted markdown content by default.
 
 Scratchpad files live under:
 

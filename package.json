@@ -32,7 +32,6 @@
 		"@types/node": "^25.6.0",
 		"@types/node-cron": "^3.0.11",
 		"@types/pg": "^8.11.0",
-		"@types/turndown": "^5.0.6",
 		"svelte": "^5.55.2",
 		"svelte-check": "^4.4.6",
 		"typescript": "^6.0.2",
@@ -45,9 +44,7 @@
 		"@codemirror/language-data": "^6.5.2",
 		"@codemirror/state": "^6.6.0",
 		"@codemirror/view": "^6.42.1",
-		"@huggingface/transformers": "^4.2.0",
 		"@modelcontextprotocol/sdk": "^1.29.0",
-		"@mozilla/readability": "^0.6.0",
 		"@sveltejs/adapter-node": "^5.5.4",
 		"better-sqlite3": "^12.9.0",
 		"codemirror": "^6.0.2",
@@ -59,8 +56,7 @@
 		"openai": "^6.34.0",
 		"pg": "^8.11.3",
 		"playwright-core": "^1.60.0",
-		"sharp": "^0.34.5",
-		"turndown": "^7.2.4"
+		"sharp": "^0.34.5"
 	},
 	"overrides": {
 		"@qdrant/js-client-rest": {
