@@ -53,7 +53,7 @@ describe("settings ownership", () => {
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
 			activityHeartbeatMs: 2200,
-			mcpServers: [{ name: "wiki", command: "node" }],
+			mcpServers: [{ name: "search", command: "node" }],
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
@@ -119,7 +119,7 @@ describe("settings ownership", () => {
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
 			activityHeartbeatMs: 1800,
-			mcpServers: [{ name: "wiki", command: "node" }],
+			mcpServers: [{ name: "search", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
@@ -142,7 +142,7 @@ describe("settings ownership", () => {
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
 			activityHeartbeatMs: 1800,
-			mcpServers: [{ name: "wiki", command: "node" }],
+			mcpServers: [{ name: "search", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },

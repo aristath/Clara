@@ -87,7 +87,7 @@ type: "shell"
 ---
 
 \`\`\`bash
-qmd update
+printf "ok\n"
 \`\`\`
 `,
 			}, 'PUT'),
