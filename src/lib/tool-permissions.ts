@@ -83,13 +83,18 @@ function normalizeToolMap(rawTools: unknown, fallback: Record<string, ToolPermis
 	for (const [name, value] of Object.entries(rawTools)) {
 		const trimmed = name.trim()
 		if (!trimmed) continue
-		tools[trimmed] = permissionValue(value, tools[trimmed] ?? "deny")
+		const permission = maybePermissionValue(value)
+		if (permission) tools[trimmed] = permission
 	}
 	return tools
 }
 
 function permissionValue(value: unknown, fallback: ToolPermissionValue): ToolPermissionValue {
-	return value === "allow" || value === "deny" ? value : fallback
+	return maybePermissionValue(value) ?? fallback
+}
+
+function maybePermissionValue(value: unknown): ToolPermissionValue | null {
+	return value === "allow" || value === "deny" ? value : null
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -32,4 +32,17 @@ describe("tool permissions", () => {
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "avatar_set_expression")).toBe(false)
 	})
 
+	it("ignores malformed tool overrides instead of disabling tools", () => {
+		const permissions = normalizeToolPermissions({
+			profiles: {
+				chat: {
+					default: "allow",
+					tools: { run_shell: "nope" },
+				},
+			},
+		})
+
+		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
+	})
+
 })
