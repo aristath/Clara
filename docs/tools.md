@@ -4,7 +4,7 @@ Tools are model-call capabilities. The app exposes built-in tools, MCP tools, an
 
 Built-ins are grouped under `src/lib/server/tools/` and composed by `src/lib/server/tools/registry.ts`. MCP tools are discovered from configured MCP servers in `settings.mcpServers`. Context-only tools appear when the caller provides the matching `ToolContext` capability.
 
-The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `browser.ts`, `chat.ts`, `images.ts`, `memory.ts`, and `notifications.ts`, then checks for duplicate tool names before exposing them.
+The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `chat.ts`, `images.ts`, `memory.ts`, and `notifications.ts`, then checks for duplicate tool names before exposing them.
 
 ## Built-In Tools
 

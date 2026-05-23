@@ -289,7 +289,6 @@ src/lib/server/tools/
   shell.ts
   scratchpad.ts
   content.ts
-  browser.ts
   chat.ts
   contextual.ts
   images.ts
@@ -301,7 +300,6 @@ src/lib/server/integrations/
   llm.ts
   mcp.ts
   telegram.ts
-  browser.ts
   shell.ts
   shell-exec.ts
 ```
