@@ -190,10 +190,9 @@ MCP servers are configured in settings:
 {
   "mcpServers": [
     {
-      "name": "searxng",
+      "name": "local-tools",
       "command": "npx",
-      "args": ["-y", "mcp-searxng"],
-      "env": { "SEARXNG_URL": "http://localhost:8888" }
+      "args": ["-y", "example-mcp-server"]
     }
   ]
 }
