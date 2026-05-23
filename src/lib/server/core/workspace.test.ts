@@ -18,7 +18,7 @@ describe('expandPath', () => {
 	});
 
 	it('substitutes multiple occurrences', () => {
-		expect(expandPath('cp @/raw/a.md @/wiki/a.md', WS)).toBe('cp /tmp/ws/raw/a.md /tmp/ws/wiki/a.md');
+		expect(expandPath('cp @/raw/a.md @/compiled/a.md', WS)).toBe('cp /tmp/ws/raw/a.md /tmp/ws/compiled/a.md');
 	});
 
 	it('substitutes ~/ to the home directory', () => {

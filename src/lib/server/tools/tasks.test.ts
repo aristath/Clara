@@ -11,8 +11,8 @@ const listTasksMock = vi.hoisted(() => vi.fn(() => [
 		steps: [],
 	},
 	{
-		id: "draft-wiki",
-		name: "Draft Wiki",
+		id: "draft-note",
+		name: "Draft Note",
 		enabled: false,
 		schedule: null,
 		steps: [],
@@ -69,7 +69,7 @@ describe("task tools", () => {
 
 		expect(result).toMatchObject({ ok: true })
 		expect(typeof result === "string" ? result : result.text).toContain("rate-security")
-		expect(typeof result === "string" ? result : result.text).toContain("draft-wiki")
+		expect(typeof result === "string" ? result : result.text).toContain("draft-note")
 	})
 
 	it("filters listed tasks to enabled tasks", async () => {
@@ -78,7 +78,7 @@ describe("task tools", () => {
 		const text = typeof result === "string" ? result : result.text
 
 		expect(text).toContain("rate-security")
-		expect(text).not.toContain("draft-wiki")
+		expect(text).not.toContain("draft-note")
 	})
 
 	it("starts a durable manual task run by id or exact name", async () => {
