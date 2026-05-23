@@ -43,7 +43,6 @@ const IMAGE_TYPES: Record<string, string> = {
 
 const PROTECTED_PATHS = [
 	/^\.sessions\.sqlite(?:-.+)?$/,
-	/^settings\.json$/,
 ]
 
 export interface WorkspaceFileEntry {
@@ -91,7 +90,6 @@ export async function listWorkspaceFiles(path = "", userId?: string): Promise<{
 	})) {
 		if (!entry.isDirectory() && !entry.isFile()) continue
 		const childRelative = joinRelative(target.relative, entry.name)
-		if (isProtectedWorkspacePath(childRelative)) continue
 		const childAbsolute = join(target.absolute, entry.name)
 		const childStat = await stat(childAbsolute)
 		const extension = entry.isFile() ? extname(entry.name).toLowerCase() : ""
