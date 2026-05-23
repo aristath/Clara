@@ -56,6 +56,25 @@ pub struct ArticleResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub metrics: ArticleMetrics,
+    pub attempts: Vec<ArticleAttempt>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArticleAttempt {
+    pub method: FetchMethod,
+    pub ok: bool,
+    pub reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub final_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub html_bytes: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub truncated: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metrics: Option<ArticleMetrics>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +118,7 @@ impl ArticleStatus {
 #[serde(rename_all = "snake_case")]
 pub enum FetchMethod {
     Http,
+    Obscura,
     Cache,
 }
 
@@ -106,12 +126,14 @@ impl FetchMethod {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Http => "http",
+            Self::Obscura => "obscura",
             Self::Cache => "cache",
         }
     }
 
     pub fn from_str(value: &str) -> Self {
         match value {
+            "obscura" => Self::Obscura,
             "cache" => Self::Cache,
             _ => Self::Http,
         }

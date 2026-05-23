@@ -1,4 +1,6 @@
-use crate::{ArticleMetrics, ArticleResponse, ArticleStatus, CacheStatus, FetchMethod};
+use crate::{
+    ArticleAttempt, ArticleMetrics, ArticleResponse, ArticleStatus, CacheStatus, FetchMethod,
+};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -47,7 +49,7 @@ impl Store {
         let row = connection
             .query_row(
                 r#"
-                SELECT url, final_url, title, summary, content, status, method, error, metrics_json
+                SELECT url, final_url, title, summary, content, status, method, error, metrics_json, attempts_json
                 FROM article_cache
                 WHERE url = ?1 AND status = 'ok' AND length(content) > 0
                 "#,
@@ -68,13 +70,14 @@ impl Store {
         let connection = self.connection.lock().expect("database lock poisoned");
         let now = now_ms();
         let metrics_json = serde_json::to_string(&response.metrics)?;
+        let attempts_json = serde_json::to_string(&response.attempts)?;
         connection.execute(
             r#"
             INSERT INTO article_cache (
                 url, final_url, title, summary, content, status, method, error,
-                metrics_json, created_at, updated_at, last_accessed
+                attempts_json, metrics_json, created_at, updated_at, last_accessed
             )
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?10)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?11)
             ON CONFLICT(url) DO UPDATE SET
                 final_url = excluded.final_url,
                 title = excluded.title,
@@ -83,6 +86,7 @@ impl Store {
                 status = excluded.status,
                 method = excluded.method,
                 error = excluded.error,
+                attempts_json = excluded.attempts_json,
                 metrics_json = excluded.metrics_json,
                 updated_at = excluded.updated_at,
                 last_accessed = excluded.last_accessed
@@ -96,6 +100,7 @@ impl Store {
                 response.status.as_str(),
                 response.method.as_str(),
                 response.error,
+                attempts_json,
                 metrics_json,
                 now,
             ],
@@ -176,7 +181,10 @@ fn response_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArticleRespons
     let method: String = row.get(6)?;
     let error: Option<String> = row.get(7)?;
     let metrics_json: String = row.get(8)?;
+    let attempts_json: String = row.get(9)?;
     let metrics = serde_json::from_str(&metrics_json).unwrap_or_else(|_| ArticleMetrics::default());
+    let attempts =
+        serde_json::from_str(&attempts_json).unwrap_or_else(|_| Vec::<ArticleAttempt>::new());
     Ok(ArticleResponse {
         ok: true,
         url,
@@ -191,6 +199,7 @@ fn response_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArticleRespons
         method: FetchMethod::from_str(&method),
         error,
         metrics,
+        attempts,
     })
 }
 

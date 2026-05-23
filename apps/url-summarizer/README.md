@@ -8,6 +8,9 @@ The source lives in the Clara repo, but runtime data belongs to this app only.
 ~/.clara-url-summarizer/
   config.json
   content.sqlite
+  bin/
+    clara-url-summarizer
+    obscura
 ```
 
 No Clara Core working directory is used.
@@ -28,6 +31,12 @@ GET /v1/cache/stats
 POST /v1/articles/read
 POST /v1/articles/batch-read
 ```
+
+The app tries normal HTTP first. If that fetch extracts too little article
+content, it falls back to Obscura-rendered HTML through the configured
+`obscuraBinary` path, then runs the same extractor and summarizer. Responses
+include `attempts` so the caller can see whether the result came from `http`,
+`obscura`, or cache.
 
 Read one URL:
 
