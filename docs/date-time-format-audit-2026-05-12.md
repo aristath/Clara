@@ -130,7 +130,6 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | `scripts/imagegen.py` | `datetime.now().strftime("%Y%m%d-%H%M%S")` | Local time filename prefix, no timezone. |
 | `data/tasks/soul-update.md` backup | `date +%Y%m%d-%H%M%S` | Shell local time filename suffix, no timezone. |
 | `data/tasks/soul-update.md` mtime check | `date +%s` and `stat -c %Y` | Unix epoch seconds, compares age under 120 seconds. |
-| `src/lib/server/integrations/browser.ts` screenshots | `browser-${Date.now()}.png` | Filename contains epoch ms. |
 | `src/lib/server/tasks/durable-run-state.ts` temp files | `.tmp.<pid>.<Date.now()>` | Filename contains epoch ms. |
 | `src/lib/server/scratchpad/utils.ts` temp files | `.<pid>.<Date.now()>.<uuid>.tmp` | Filename contains epoch ms. |
 | `src/lib/client-id.ts` fallback ids | `${Date.now().toString(36)}` | Timestamp is base36 epoch ms, only used when UUID APIs are unavailable. |

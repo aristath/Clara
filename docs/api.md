@@ -176,15 +176,12 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`
 }
 ```
 
-## Telegram And Browser
+## Telegram
 
 | Method | Route | Purpose |
 |---|---|---|
 | `POST` | `/api/telegram/send` | Send a Telegram message |
 | `GET` | `/api/telegram/status` | Read Telegram bridge status |
-| `POST` | `/api/browser/open` | Open persistent browser page |
-| `POST` | `/api/browser/observe` | Observe browser state |
-| `POST` | `/api/browser/close` | Close browser |
 
 ## Error Format
 

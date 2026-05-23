@@ -7,7 +7,7 @@ export interface MCPServerConfig {
 	env?: Record<string, string>
 }
 
-export type ToolPermissionProfileId = "chat" | "generic_autonomy" | "user_autonomy"
+export type ToolPermissionProfileId = "chat" | "autonomy"
 export type ToolPermissionValue = "allow" | "deny"
 
 export interface ToolPermissionProfileSettings {

@@ -79,8 +79,7 @@ describe('SettingsModal — postRunHook round-trip', () => {
 			toolPermissions: {
 				profiles: {
 					chat: { default: 'allow', tools: { run_shell: 'deny' } },
-					generic_autonomy: { default: 'deny', tools: { avatar_set_expression: 'allow' } },
-					user_autonomy: { default: 'deny', tools: { notify_user: 'allow' } },
+					autonomy: { default: 'deny', tools: { avatar_set_expression: 'allow', notify_user: 'allow' } },
 				},
 			},
 		};
@@ -101,13 +100,9 @@ describe('SettingsModal — postRunHook round-trip', () => {
 			default: 'allow',
 			tools: { run_shell: 'deny' },
 		});
-		expect(body.toolPermissions.profiles.generic_autonomy).toMatchObject({
+		expect(body.toolPermissions.profiles.autonomy).toMatchObject({
 			default: 'deny',
-			tools: { avatar_set_expression: 'allow' },
-		});
-		expect(body.toolPermissions.profiles.user_autonomy).toMatchObject({
-			default: 'deny',
-			tools: { notify_user: 'allow' },
+			tools: { avatar_set_expression: 'allow', notify_user: 'allow' },
 		});
 	});
 

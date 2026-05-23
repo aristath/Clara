@@ -85,7 +85,7 @@ describe("executeToolCalls", () => {
 			workspace: "/tmp",
 			toolContext: {},
 			toolPermissionScope: {
-				profile: "generic_autonomy",
+				profile: "autonomy",
 				settings: {},
 			},
 			mcpHandles: [],
@@ -93,6 +93,6 @@ describe("executeToolCalls", () => {
 		})
 
 		expect(mocks.callBuiltinTool).not.toHaveBeenCalledWith("run_shell", expect.anything(), expect.anything())
-		expect(messages[0].content).toContain('Tool "run_shell" is denied for Generic Autonomy')
+		expect(messages[0].content).toContain('Tool "run_shell" is denied for Autonomy')
 	})
 })

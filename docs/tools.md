@@ -119,21 +119,6 @@ scheduled tasks, identity, or settings.
 
 Managed queue operations use a hidden per-file lock beside the queue file, such as `.pending.jsonl.lock`. The lock is created with exclusive file creation and is treated as stale after 30 minutes based on file mtime.
 
-## Browser Tools
-
-Browser tools expose the profile-local persistent browser session owned by `src/lib/server/integrations/browser.ts`.
-
-| Tool | Purpose |
-|---|---|
-| `browser_open` | Open an absolute URL |
-| `browser_observe` | Return current page URL, title, visible text, and refs |
-| `browser_click` | Click a visible element |
-| `browser_type` | Type into an input-like element |
-| `browser_press` | Press a key |
-| `browser_upload_file` | Attach a local file to a file input |
-| `browser_screenshot` | Capture and attach the current viewport |
-| `browser_close` | Close the persistent browser session |
-
 ## Task Tools
 
 `list_tasks` returns a compact list of configured task IDs, names, enabled
@@ -197,6 +182,11 @@ MCP servers are configured in settings:
   ]
 }
 ```
+
+Browser automation is provided through the configured Firefox MCP server rather
+than built-in browser tools. Its discovered tool names include `new_page`,
+`take_snapshot`, `click_by_uid`, `fill_by_uid`, `screenshot_page`,
+`list_console_messages`, and `list_network_requests`.
 
 The MCP pool keeps connections alive for a stable configuration and reconnects when settings change. Tool resolution order is:
 

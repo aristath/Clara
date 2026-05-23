@@ -18,67 +18,19 @@ export const TOOL_PERMISSION_PROFILES: ToolPermissionProfileOption[] = [
 		description: "Foreground Clara conversations and normal user-driven tool use.",
 	},
 	{
-		id: "generic_autonomy",
-		label: "Generic Autonomy",
-		description: "Quiet self-directed Clara moments.",
-	},
-	{
-		id: "user_autonomy",
-		label: "User Autonomy",
-		description: "Idle turns for reminders, pending tasks, and user-relevant notifications.",
+		id: "autonomy",
+		label: "Autonomy",
+		description: "Self-directed Clara turns, including idle reflection and user-relevant follow-up.",
 	},
 ]
 
 export const TOOL_PERMISSION_PROFILE_IDS = TOOL_PERMISSION_PROFILES.map((profile) => profile.id)
 
-const GENERIC_AUTONOMY_ALLOWED_TOOLS = [
-	"avatar_list_expressions",
-	"avatar_set_expression",
-	"browser_close",
-	"browser_observe",
-	"browser_open",
-	"display_surface",
-	"load_skill",
-	"list_memories",
-	"query_memory_ids",
-	"read_url",
-	"remember_memory",
-	"scratchpad_json_read",
-	"scratchpad_json_write",
-	"scratchpad_list",
-	"scratchpad_read",
-	"scratchpad_write",
-	"search_memories",
-	"search_previous_chats",
-]
-
-const USER_AUTONOMY_ALLOWED_TOOLS = [
-	"avatar_list_expressions",
-	"avatar_set_expression",
-	"list_memories",
-	"list_tasks",
-	"notify_user",
-	"query_memory_ids",
-	"read_task_run",
-	"scratchpad_json_read",
-	"scratchpad_list",
-	"scratchpad_read",
-	"search_memories",
-	"search_previous_chats",
-	"update_memory",
-]
-
 export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): ToolPermissionProfileSettings {
-	if (profile === "generic_autonomy") {
+	if (profile === "autonomy") {
 		return {
 			default: "deny",
-			tools: Object.fromEntries(GENERIC_AUTONOMY_ALLOWED_TOOLS.map((tool) => [tool, "allow" as const])),
-		}
-	}
-	if (profile === "user_autonomy") {
-		return {
-			default: "deny",
-			tools: Object.fromEntries(USER_AUTONOMY_ALLOWED_TOOLS.map((tool) => [tool, "allow" as const])),
+			tools: {},
 		}
 	}
 	return {
