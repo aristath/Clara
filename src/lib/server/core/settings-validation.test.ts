@@ -84,7 +84,7 @@ describe('validateDeviceSettings — toolPermissions', () => {
 			toolPermissions: {
 				profiles: {
 					chat: { default: 'allow', tools: { run_shell: 'deny' } },
-					autonomy: { default: 'deny', tools: { avatar_set_expression: 'allow', notify_user: 'allow' } },
+					autonomy: { default: 'allow', tools: { run_shell: 'deny', notify_user: 'deny' } },
 				},
 			},
 		});
@@ -94,8 +94,8 @@ describe('validateDeviceSettings — toolPermissions', () => {
 			tools: { run_shell: 'deny' },
 		});
 		expect(result.toolPermissions?.profiles.autonomy).toMatchObject({
-			default: 'deny',
-			tools: { avatar_set_expression: 'allow', notify_user: 'allow' },
+			default: 'allow',
+			tools: { run_shell: 'deny', notify_user: 'deny' },
 		});
 	});
 });

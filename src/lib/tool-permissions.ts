@@ -27,12 +27,6 @@ export const TOOL_PERMISSION_PROFILES: ToolPermissionProfileOption[] = [
 export const TOOL_PERMISSION_PROFILE_IDS = TOOL_PERMISSION_PROFILES.map((profile) => profile.id)
 
 export function defaultToolPermissionProfile(profile: ToolPermissionProfileId): ToolPermissionProfileSettings {
-	if (profile === "autonomy") {
-		return {
-			default: "deny",
-			tools: {},
-		}
-	}
 	return {
 		default: "allow",
 		tools: {},
