@@ -62,7 +62,7 @@ All timestamp columns are `INTEGER` epoch milliseconds from `Date.now()`:
 | Endpoint/tool | Field format | Location | Notes |
 |---|---|---|---|
 | `GET /api/sessions` | `created_at`, `updated_at`, `archived_at`: epoch ms | `src/routes/api/sessions/+server.ts`, `sessions.ts` | Snake_case DB fields are returned as-is. |
-| `GET /api/sessions/<id>/messages` | `created_at`: epoch ms | `src/routes/api/sessions/[id]/messages/+server.ts` | TUI expects `int64 created_at`. |
+| `GET /api/sessions/<id>/messages` | `created_at`: epoch ms | `src/routes/api/sessions/[id]/messages/+server.ts` | Chat clients receive numeric epoch milliseconds. |
 | `POST /api/sessions/<id>/messages` | response `{ id, created_at }` epoch ms | `appendChatMessage` | The client does not currently display it. |
 | `GET /api/assets?limit=...` | `createdAt`: epoch ms | `src/lib/server/chat/assets.ts` | CamelCase conversion from DB. |
 | `GET /api/runs` | `createdAt`, `updatedAt`: epoch ms | `src/routes/api/runs/+server.ts`, `runs-view.ts` | Used for sorting and display. |
@@ -122,7 +122,6 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | Autonomy interval | milliseconds, default `5 * 60_000`, env `CLARA_AUTONOMY_INTERVAL_MS` | `autonomy/service.ts` | Minimum `1000`. |
 | Scratchpad queue lease | seconds input, default `3600`, max `86400` | `scratchpad/constants.ts`, `tools/scratchpad.ts`, `scratchpad/queue.ts` | Stored as ISO UTC `lease_until`. |
 | Hardware token/status TTL | monotonic seconds floats | `apps/unicorn-status/server.py` | Not wall-clock time; only for rendering/freshness. |
-| TUI retry and HTTP timeout | Go `time.Duration`, seconds | `clients/tui/main.go`, `clients/tui/api.go` | Does not format date/time values. |
 
 ## Scripts, Filenames, and Shell Snippets
 

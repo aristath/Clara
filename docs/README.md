@@ -47,7 +47,6 @@ clara/
     epaper-framebuffer/  Waveshare e-paper framebuffer adapter
     epaper-renderer/     HTML-to-e-paper renderer
     unicorn-status/      Unicorn HAT activity display
-    vnc/                 Raspberry Pi VNC/noVNC helpers
   data/
     agents/       core agents
     skills/       core skills

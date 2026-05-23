@@ -6,7 +6,6 @@ This checklist covers the one-time live-device rename from Assistant to Clara.
 
 - Repo: `/home/aristath/assistant` -> `/home/aristath/clara`
 - Data root: `~/.assistant` -> `~/.clara`
-- TUI binary: `~/.assistant/bin/assistant-tui` -> `~/.clara/bin/clara-tui`
 - Unicorn venv/vendor root: `~/.assistant/venvs` and `~/.assistant/vendor` -> `~/.clara/venvs` and `~/.clara/vendor`
 
 Use `rsync -a` or `mv` after stopping the app. Preserve:
@@ -26,9 +25,6 @@ Use `rsync -a` or `mv` after stopping the app. Preserve:
 Install/rename the user services together so dependencies stay aligned:
 
 - `assistant.service` -> `clara.service`
-- `assistant-tui@.service` -> `clara-tui@.service`
-- `assistant-vnc.service` -> `clara-vnc.service`
-- `assistant-novnc.service` -> `clara-novnc.service`
 
 System services that reference the repo path also need reinstalling or editing:
 
