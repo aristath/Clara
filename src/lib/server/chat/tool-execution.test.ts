@@ -86,7 +86,13 @@ describe("executeToolCalls", () => {
 			toolContext: {},
 			toolPermissionScope: {
 				profile: "autonomy",
-				settings: {},
+				settings: {
+					toolPermissions: {
+						profiles: {
+							autonomy: { default: "allow", tools: { run_shell: "deny" } },
+						},
+					},
+				},
 			},
 			mcpHandles: [],
 			onTrace,
