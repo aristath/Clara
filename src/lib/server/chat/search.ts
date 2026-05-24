@@ -254,7 +254,7 @@ export function formatPreviousChatResults(results: PreviousChatSearchResult[]): 
 
 function chatEmbeddingConfig(settings: Settings): EmbeddingConfig {
 	return embeddingConfigFromSettings(settings, {
-		timeoutMs: clampInt(settings.memoryContext?.timeoutMs ?? DEFAULT_EMBED_TIMEOUT_MS, 100, 30_000),
+		timeoutMs: DEFAULT_EMBED_TIMEOUT_MS,
 	})
 }
 
