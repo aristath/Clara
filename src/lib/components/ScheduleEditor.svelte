@@ -97,15 +97,10 @@
 		{ v: "6", d: "Saturday" },
 	]
 
-	const PRESETS = [
-		{ label: "15m", seconds: 15 * 60 },
-		{ label: "1h", seconds: 60 * 60 },
-		{ label: "3h", seconds: 3 * 60 * 60 },
-		{ label: "6h", seconds: 6 * 60 * 60 },
-		{ label: "8h", seconds: 8 * 60 * 60 },
-		{ label: "12h", seconds: 12 * 60 * 60 },
-		{ label: "24h", seconds: 24 * 60 * 60 },
-	]
+	let intervalSeconds = $derived(schedulePolicy?.staleAfterSeconds ?? DEFAULT_INTERVAL_SECONDS)
+	let intervalDays = $derived(Math.floor(intervalSeconds / 86400))
+	let intervalHours = $derived(Math.floor((intervalSeconds % 86400) / 3600))
+	let intervalMinutes = $derived(Math.floor((intervalSeconds % 3600) / 60))
 
 	let mode = $derived<ScheduleMode>(
 		schedule?.trim()
@@ -172,6 +167,15 @@
 	function setIntervalSeconds(value: number) {
 		const seconds = Math.max(1, Math.floor(Number.isFinite(value) ? value : DEFAULT_INTERVAL_SECONDS))
 		emit(null, { ...(schedulePolicy ?? {}), staleAfterSeconds: seconds, runWhen: schedulePolicy?.runWhen ?? "idle" })
+	}
+
+	function setIntervalParts(parts: { days?: number; hours?: number; minutes?: number }) {
+		const pick = (v: number | undefined, fallback: number) =>
+			v !== undefined && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : fallback
+		const days = pick(parts.days, intervalDays)
+		const hours = pick(parts.hours, intervalHours)
+		const minutes = pick(parts.minutes, intervalMinutes)
+		setIntervalSeconds(days * 86400 + hours * 3600 + minutes * 60)
 	}
 
 	function setRunWhen(value: string) {
@@ -290,13 +294,35 @@
 	{:else if mode === "interval"}
 		<div class="interval-grid">
 			<label>
-				<span>seconds</span>
+				<span>days</span>
 				<input
 					type="number"
-					min="1"
+					min="0"
 					step="1"
-					value={schedulePolicy?.staleAfterSeconds ?? DEFAULT_INTERVAL_SECONDS}
-					oninput={(event) => setIntervalSeconds(Number(event.currentTarget.value))}
+					value={intervalDays}
+					oninput={(event) => setIntervalParts({ days: Number(event.currentTarget.value) })}
+				/>
+			</label>
+			<label>
+				<span>hours</span>
+				<input
+					type="number"
+					min="0"
+					max="23"
+					step="1"
+					value={intervalHours}
+					oninput={(event) => setIntervalParts({ hours: Number(event.currentTarget.value) })}
+				/>
+			</label>
+			<label>
+				<span>minutes</span>
+				<input
+					type="number"
+					min="0"
+					max="59"
+					step="1"
+					value={intervalMinutes}
+					oninput={(event) => setIntervalParts({ minutes: Number(event.currentTarget.value) })}
 				/>
 			</label>
 			<label>
@@ -316,11 +342,6 @@
 				/>
 			</label>
 		</div>
-		<div class="preset-row" aria-label="Interval presets">
-			{#each PRESETS as preset}
-				<button type="button" class:active={schedulePolicy?.staleAfterSeconds === preset.seconds} onclick={() => setIntervalSeconds(preset.seconds)}>{preset.label}</button>
-			{/each}
-		</div>
 	{/if}
 </div>
 
@@ -331,8 +352,7 @@
 		min-width: 0;
 	}
 
-	.schedule-mode,
-	.preset-row {
+	.schedule-mode {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.35rem;
