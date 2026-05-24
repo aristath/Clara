@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs"
 import { mkdir, open, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, extname, join, resolve, sep } from "node:path"
 import { errorCode } from "$lib/errors"
-import { userDataDir } from "../core/users"
+import { CLARA_DIR } from "../core/paths.ts"
 
 const TEXT_EXTENSIONS = new Set([
 	".c",
@@ -69,8 +69,8 @@ export interface WorkspaceFileContent {
 	truncated: boolean
 }
 
-export function workspaceFileRoot(userId?: string): string {
-	return userDataDir(userId)
+export function workspaceFileRoot(_userId?: string): string {
+	return CLARA_DIR
 }
 
 export async function listWorkspaceFiles(path = "", userId?: string): Promise<{
