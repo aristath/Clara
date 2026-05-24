@@ -144,6 +144,38 @@ describe("searchPreviousChats", () => {
 		expect(calls).toBeGreaterThan(2)
 	})
 
+	it("indexes recent chat embeddings in bounded batches", async () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		const embeddingSettings: Settings = {
+			...settings,
+			memoryStore: {
+				mem0: {
+					...settings.memoryStore?.mem0,
+					embeddingDims: 2,
+				},
+			},
+		}
+		stmts.insertSession.run("s1", "Bounded batches", now, now, null)
+		for (let index = 0; index < 20; index++) {
+			stmts.insertMessage.run("s1", "user", serializeContent(textContent(`yellow curtains batch item ${index}`)), now + index)
+		}
+		const batchSizes: number[] = []
+
+		const result = await indexRecentMessages(embeddingSettings, {
+			stmts,
+			limit: 20,
+			before: now + 10_000,
+			embedTexts: async (texts) => {
+				batchSizes.push(texts.length)
+				return fakeEmbed(texts)
+			},
+		})
+
+		expect(result).toEqual({ indexed: 20, skipped: 0 })
+		expect(batchSizes).toEqual([8, 8, 4])
+	})
+
 	it("keeps scanning until it finds older messages that need embeddings", async () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const now = Date.now()
