@@ -1,8 +1,8 @@
 {
   "port": 2747,
   "host": "0.0.0.0",
-  "theme": "light",
-  "maskColor": "#ffffff",
+  "theme": "dark",
+  "maskColor": "#000000",
   "maxBodyBytes": 65536,
   "switchMs": 100,
   "switchTimingFunction": "cubic-bezier(.2, 0, 0, 1)",
@@ -33,7 +33,9 @@
   "horizontalDriftTimingFunction": "cubic-bezier(.2, 0, 0, 1)",
   "textPollIntervalMs": 500,
   "activityBridgeEnabled": true,
-  "claraActivityUrl": "http://127.0.0.1:3000/api/activity/stream",
+  "claraActivityUrl": "http://192.168.1.229:3000/api/activity/stream",
+  "avatarStatusBridgeEnabled": true,
+  "claraAvatarStatusUrl": "http://192.168.1.229:3000/api/avatar/status",
   "controlToken": "",
   "epaper": {
     "captureIntervalMs": 5000,

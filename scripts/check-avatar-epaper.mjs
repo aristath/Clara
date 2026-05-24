@@ -45,7 +45,17 @@ if (typeof config.port !== 'number' || !Number.isInteger(config.port)) {
 	fail('config.port must be an integer')
 }
 if (config.port !== 2747) fail('config.port must remain 2747 for avatar API parity')
+if (config.theme !== 'dark') fail('config.theme must match the LCD avatar theme')
+if (config.maskColor !== '#000000') fail('config.maskColor must match the LCD avatar mask')
 if (config.glitchEnabled !== false) fail('glitchEnabled must be false for e-paper')
+if (config.activityBridgeEnabled !== true) fail('activityBridgeEnabled must be true')
+if (config.claraActivityUrl !== 'http://192.168.1.229:3000/api/activity/stream') {
+	fail('claraActivityUrl must point at Clara Core on 192.168.1.229')
+}
+if (config.avatarStatusBridgeEnabled !== true) fail('avatarStatusBridgeEnabled must be true')
+if (config.claraAvatarStatusUrl !== 'http://192.168.1.229:3000/api/avatar/status') {
+	fail('claraAvatarStatusUrl must point at Clara Core on 192.168.1.229')
+}
 if (config.epaper?.captureIntervalMs !== 5000) fail('epaper.captureIntervalMs must be 5000')
 if (config.epaper?.captureTimeoutMs !== 4000) fail('epaper.captureTimeoutMs must be 4000')
 if (config.epaper?.displayUpdateTimeoutMs !== 20000) fail('epaper.displayUpdateTimeoutMs must be 20000')

@@ -1,4 +1,5 @@
 import { llmString } from "../llm/strings"
+import { emitActivity } from "../observability/activity"
 import type { AvatarStatus, AvatarValue } from "$lib/types/avatar"
 
 const DEFAULT_AVATAR_BASE_URL = "http://127.0.0.1:2747"
@@ -35,7 +36,14 @@ export async function getAvatarStatus(): Promise<AvatarStatus> {
 
 export async function setAvatarExpression(expression: string, value: AvatarValue): Promise<AvatarStatus> {
 	const result = await postAvatarJson("/expression", { expression, value })
-	return avatarSetResultFrom(result)
+	const status = avatarSetResultFrom(result)
+	emitActivity({
+		type: "avatar.expression.changed",
+		expression: status.expression,
+		value: status.value,
+		revision: status.revision,
+	})
+	return status
 }
 
 async function getAvatarJson(path: string): Promise<unknown> {

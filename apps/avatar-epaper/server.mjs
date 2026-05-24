@@ -110,6 +110,8 @@ function validateConfig(rawConfig) {
   config.textPollIntervalMs = requireNumber('textPollIntervalMs', requireField('textPollIntervalMs', rawConfig.textPollIntervalMs));
   config.activityBridgeEnabled = requireBoolean('activityBridgeEnabled', requireField('activityBridgeEnabled', rawConfig.activityBridgeEnabled));
   config.claraActivityUrl = String(requireField('claraActivityUrl', rawConfig.claraActivityUrl));
+  config.avatarStatusBridgeEnabled = requireBoolean('avatarStatusBridgeEnabled', requireField('avatarStatusBridgeEnabled', rawConfig.avatarStatusBridgeEnabled));
+  config.claraAvatarStatusUrl = String(requireField('claraAvatarStatusUrl', rawConfig.claraAvatarStatusUrl));
   config.maxBodyBytes = requireNumber('maxBodyBytes', requireField('maxBodyBytes', rawConfig.maxBodyBytes));
   config.controlToken = requireField('controlToken', rawConfig.controlToken);
   if (typeof config.controlToken !== 'string') failConfig('controlToken must be a string');
@@ -227,6 +229,7 @@ const configScript = `<script>window.__CONFIG__=${JSON.stringify(injectedConfig)
 // Current expression state — initialized to idle.
 let currentRevision = 0;
 let currentState = { expression: 'idle', value: 0, revision: currentRevision };
+let lastAvatarStatusErrorMessage = '';
 let textRevision = 0;
 const textClients = new Set();
 const TEXT_STATE_MAX_CHARS = 12000;
@@ -463,6 +466,33 @@ function normalizeExpressionValue(value) {
   }
 
   return null;
+}
+
+function recordFrom(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+}
+
+function sameAvatarValue(left, right) {
+  if (typeof left === 'number' && typeof right === 'number') return left === right;
+  return Array.isArray(left)
+    && Array.isArray(right)
+    && left.length === right.length
+    && left.every((value, index) => value === right[index]);
+}
+
+function applyRemoteAvatarStatus(value, source) {
+  const payload = recordFrom(value);
+  if (!payload) return false;
+  const status = recordFrom(payload.status) ?? payload;
+  const expression = typeof status.expression === 'string' ? status.expression : '';
+  const normalizedValue = normalizeExpressionValue(status.value);
+  if (!expression || normalizedValue === null || !validExpressions.has(expression)) return false;
+  if (currentState.expression === expression && sameAvatarValue(currentState.value, normalizedValue)) return false;
+
+  currentRevision += 1;
+  currentState = { expression, value: normalizedValue, revision: currentRevision };
+  console.log(`Avatar status bridge applied ${expression} from ${source}`);
+  return true;
 }
 
 function getStaticFilePath(pathname) {
@@ -767,6 +797,10 @@ function textFromActivityValue(value) {
 }
 
 function handleActivityEnvelope(envelope) {
+  if (envelope?.type === 'avatar.expression.changed') {
+    applyRemoteAvatarStatus(envelope.event, 'clara-activity');
+  }
+
   const patch = textPatchFromActivity(envelope);
   if (patch?.text) {
     patchText({ mode: 'append', ...patch });
@@ -844,6 +878,25 @@ function handleDashboardActivity(envelope) {
   if (changed) publishDashboard();
 }
 
+async function refreshAvatarStatusBridge() {
+  if (!bootConfig.avatarStatusBridgeEnabled) return;
+  try {
+    const response = await fetch(bootConfig.claraAvatarStatusUrl);
+    if (!response.ok) throw new Error(`avatar status returned ${response.status}`);
+    applyRemoteAvatarStatus(await response.json(), 'clara-status');
+    if (lastAvatarStatusErrorMessage) {
+      console.log('Avatar status bridge connected');
+      lastAvatarStatusErrorMessage = '';
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message !== lastAvatarStatusErrorMessage) {
+      console.warn(`Avatar status bridge disconnected: ${message}`);
+      lastAvatarStatusErrorMessage = message;
+    }
+  }
+}
+
 function parseSseEvents(buffer, onEnvelope) {
   let rest = buffer;
   let boundary = rest.indexOf('\n\n');
@@ -872,6 +925,7 @@ async function runAssistantActivityBridge() {
   let lastErrorMessage = '';
   for (;;) {
     try {
+      await refreshAvatarStatusBridge();
       const response = await fetch(`${bootConfig.claraActivityUrl}?since=${lastSeq}`);
       if (!response.ok || !response.body) {
         throw new Error(`Clara activity stream returned ${response.status}`);
@@ -911,6 +965,8 @@ async function runAssistantActivityBridge() {
 
 if (bootConfig.activityBridgeEnabled) {
   runAssistantActivityBridge();
+} else if (bootConfig.avatarStatusBridgeEnabled) {
+  void refreshAvatarStatusBridge();
 }
 
 server.listen(PORT, HOST, () => {
@@ -922,6 +978,7 @@ server.listen(PORT, HOST, () => {
   console.log(`Clara Avatar e-paper → http://${HOST}:${PORT}`);
   console.log(`Clara Avatar e-paper capture → ${localUrl}`);
   if (bootConfig.activityBridgeEnabled) console.log(`Clara activity bridge → ${bootConfig.claraActivityUrl}`);
+  if (bootConfig.avatarStatusBridgeEnabled) console.log(`Avatar status bridge → ${bootConfig.claraAvatarStatusUrl}`);
 });
 
 let shuttingDown = false;
