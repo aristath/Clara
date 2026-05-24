@@ -120,6 +120,12 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
     if (displayBusy || !latestFrame) return;
 
     const targetFrame = Buffer.from(latestFrame);
+    if (!displayedFrame) {
+      displayedFrame = targetFrame;
+      status.changedPixels = 0;
+      status.lastRects = [];
+      return;
+    }
     if (displayedFrame && targetFrame.equals(displayedFrame)) return;
 
     const rects = dirtyRects(displayedFrame, targetFrame);

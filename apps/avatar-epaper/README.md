@@ -35,9 +35,9 @@ Default config:
 - display worker: `python3 apps/avatar-epaper/epd4in26-worker.py`
 - panel: Waveshare `epd4in26`, `800x480`, 4-gray
 
-The first frame has no previous framebuffer, so the dirty rectangle is the full
-screen. It is still sent through the partial-window path; the app does not call
-the driver's full-refresh display helpers.
+The first screenshot establishes the comparison baseline and is not sent to the
+panel. After that, updates are calculated only from actual screenshot
+differences. The app does not call the driver's full-refresh display helpers.
 
 ## Dependencies On The Pi
 
