@@ -29,11 +29,13 @@
 
 
 import logging
+import time
 from . import epdconfig
 
 # Display resolution
 EPD_WIDTH       = 800
 EPD_HEIGHT      = 480
+BUSY_TIMEOUT_MS = 15000
 
 GRAY1  = 0xff #white
 GRAY2  = 0xC0
@@ -104,8 +106,12 @@ class EPD:
 
     def ReadBusy(self):
         logger.debug("e-Paper busy")
+        started = time.monotonic()
         busy = epdconfig.digital_read(self.busy_pin)
         while(busy == 1):
+            elapsed_ms = (time.monotonic() - started) * 1000
+            if elapsed_ms > BUSY_TIMEOUT_MS:
+                raise RuntimeError("e-Paper busy timeout")
             busy = epdconfig.digital_read(self.busy_pin)
             epdconfig.delay_ms(20)
         epdconfig.delay_ms(20)

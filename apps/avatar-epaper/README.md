@@ -19,7 +19,9 @@ headlessly at `800x480`, captures a screenshot every `5s`, quantizes it to
 4-gray pixels, compares it with the framebuffer last sent to the panel, and
 sends only changed rectangles to the e-paper worker.
 Chromium capture is bounded to `4s`, so a stuck screenshot attempt cannot pin
-the loop indefinitely.
+the loop indefinitely. Panel updates are also bounded: the Node worker call
+times out after `20s`, and the vendored Waveshare busy wait times out after
+`15s`.
 
 There are no manually defined display zones. Dirty rectangles are derived from
 actual framebuffer differences and aligned to the panel byte layout.

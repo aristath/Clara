@@ -16,6 +16,7 @@ import {
 const DIR = fileURLToPath(new URL('.', import.meta.url));
 const WORKER_PATH = join(DIR, 'epd4in26-worker.py');
 const DEFAULT_CAPTURE_TIMEOUT_MS = 4000;
+const DEFAULT_DISPLAY_UPDATE_TIMEOUT_MS = 20000;
 const WORKER_STOP_TIMEOUT_MS = 1500;
 
 export function createEpaperCaptureLoop(config, { appUrl }) {
@@ -29,6 +30,7 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
     captureIntervalMs: captureConfig.captureIntervalMs,
     displayMode: captureConfig.displayMode,
     captureTimeoutMs: captureConfig.captureTimeoutMs,
+    displayUpdateTimeoutMs: captureConfig.displayUpdateTimeoutMs,
     framesCaptured: 0,
     updatesSent: 0,
     rectsSent: 0,
@@ -199,7 +201,11 @@ function normalizeCaptureConfig(config) {
   const captureTimeoutMs = Number.isFinite(configuredCaptureTimeoutMs) && configuredCaptureTimeoutMs > 0
     ? configuredCaptureTimeoutMs
     : Math.max(1000, Math.min(DEFAULT_CAPTURE_TIMEOUT_MS, captureIntervalMs - 500));
-  return { captureIntervalMs, captureTimeoutMs, displayMode, browserPath, pythonPath };
+  const configuredDisplayUpdateTimeoutMs = Number(config.displayUpdateTimeoutMs);
+  const displayUpdateTimeoutMs = Number.isFinite(configuredDisplayUpdateTimeoutMs) && configuredDisplayUpdateTimeoutMs > 0
+    ? configuredDisplayUpdateTimeoutMs
+    : DEFAULT_DISPLAY_UPDATE_TIMEOUT_MS;
+  return { captureIntervalMs, captureTimeoutMs, displayUpdateTimeoutMs, displayMode, browserPath, pythonPath };
 }
 
 async function settleWithin(promise, timeoutMs) {
@@ -302,10 +308,20 @@ class DisplayWorker {
     const command = { id, type: 'update', width: WIDTH, height: HEIGHT, rects };
     const line = `${JSON.stringify(command)}\n`;
     return await new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timeout = setTimeout(() => {
+        this.pending.delete(id);
+        if (this.child) this.child.kill('SIGTERM');
+        reject(new Error(`display worker update timed out after ${this.config.displayUpdateTimeoutMs}ms`));
+      }, this.config.displayUpdateTimeoutMs);
+      const settle = (callback) => (value) => {
+        clearTimeout(timeout);
+        callback(value);
+      };
+      this.pending.set(id, { resolve: settle(resolve), reject: settle(reject) });
       this.child.stdin.write(line, (error) => {
         if (!error) return;
         this.pending.delete(id);
+        clearTimeout(timeout);
         reject(error);
       });
     });
