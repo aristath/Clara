@@ -6,11 +6,13 @@ import json
 import sys
 import threading
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 WIDTH = 800
 HEIGHT = 480
 X_ALIGNMENT = 8
+VENDOR_DIR = Path(__file__).resolve().parent / "vendor"
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,7 @@ class Rect:
 
 class Display:
     def __init__(self) -> None:
+        sys.path.insert(0, str(VENDOR_DIR))
         from waveshare_epd import epd4in26
 
         self.epd = epd4in26.EPD()

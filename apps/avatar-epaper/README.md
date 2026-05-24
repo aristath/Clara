@@ -45,6 +45,6 @@ The Pi needs:
 
 - Chromium at `/usr/bin/chromium` or configured in `config.json`
 - Python `Pillow`, `spidev`, and GPIO support
-- Waveshare's `waveshare_epd.epd4in26` Python module
 
 The current `config.json` keeps all runtime settings local to the app.
+The Waveshare `epd4in26` driver is vendored under `vendor/waveshare_epd`.
