@@ -45,9 +45,11 @@ if (typeof config.port !== 'number' || !Number.isInteger(config.port)) {
 	fail('config.port must be an integer')
 }
 if (config.port !== 2747) fail('config.port must remain 2747 for avatar API parity')
+if (config.glitchEnabled !== false) fail('glitchEnabled must be false for e-paper')
 if (config.epaper?.captureIntervalMs !== 5000) fail('epaper.captureIntervalMs must be 5000')
 if (config.epaper?.captureTimeoutMs !== 4000) fail('epaper.captureTimeoutMs must be 4000')
 if (config.epaper?.displayUpdateTimeoutMs !== 20000) fail('epaper.displayUpdateTimeoutMs must be 20000')
+if (config.epaper?.establishPanelOnStart !== true) fail('epaper.establishPanelOnStart must be true')
 if (config.epaper?.displayMode !== 'hardware') fail('epaper.displayMode must be hardware')
 for (const file of ['__init__.py', 'epd4in26.py', 'epdconfig.py']) {
 	try {

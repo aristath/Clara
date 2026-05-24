@@ -12,6 +12,7 @@ const {
   switchTimingFunction: SWITCH_TIMING_FUNCTION,
   switchSplicePixels: SWITCH_SPLICE_PIXELS = [8, 32],
   pollIntervalMs: POLL_INTERVAL_MS,
+  glitchEnabled: GLITCH_ENABLED = true,
   glitchIntervalMs: GLITCH_INTERVAL_MS,
   glitchDurationMs: GLITCH_DURATION_MS,
   glitchForceHorizontal: GLITCH_FORCE_HORIZONTAL,
@@ -638,6 +639,7 @@ function resetDrift() {
 }
 
 function scheduleGlitch() {
+  if (!GLITCH_ENABLED) return;
   const delay = randomInt(GLITCH_INTERVAL_MS[0], GLITCH_INTERVAL_MS[1]);
   setTimeout(triggerGlitch, delay);
 }

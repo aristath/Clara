@@ -88,6 +88,7 @@ function validateConfig(rawConfig) {
   config.snapHoldMs = requireNumber('snapHoldMs', requireField('snapHoldMs', rawConfig.snapHoldMs));
   config.pollIntervalMs = requireNumber('pollIntervalMs', requireField('pollIntervalMs', rawConfig.pollIntervalMs));
   config.glitchIntervalMs = requireNumberRange('glitchIntervalMs', requireField('glitchIntervalMs', rawConfig.glitchIntervalMs));
+  config.glitchEnabled = requireBoolean('glitchEnabled', requireField('glitchEnabled', rawConfig.glitchEnabled));
   config.glitchDurationMs = requireNumberRange('glitchDurationMs', requireField('glitchDurationMs', rawConfig.glitchDurationMs));
   config.glitchForceHorizontal = requireBoolean('glitchForceHorizontal', requireField('glitchForceHorizontal', rawConfig.glitchForceHorizontal));
   config.glitchForceVertical = requireBoolean('glitchForceVertical', requireField('glitchForceVertical', rawConfig.glitchForceVertical));
@@ -129,6 +130,9 @@ function requireEpaperConfig(value) {
   epaper.displayUpdateTimeoutMs = value.displayUpdateTimeoutMs === undefined
     ? undefined
     : requireNumber('epaper.displayUpdateTimeoutMs', value.displayUpdateTimeoutMs);
+  epaper.establishPanelOnStart = value.establishPanelOnStart === undefined
+    ? undefined
+    : requireBoolean('epaper.establishPanelOnStart', value.establishPanelOnStart);
   epaper.displayMode = String(requireField('epaper.displayMode', value.displayMode));
   if (epaper.displayMode !== 'hardware' && epaper.displayMode !== 'log') {
     failConfig('epaper.displayMode must be hardware or log');
@@ -196,6 +200,7 @@ const injectedConfig = {
   snapTimingFunction: bootConfig.snapTimingFunction,
   snapHoldMs: bootConfig.snapHoldMs,
   pollIntervalMs: bootConfig.pollIntervalMs,
+  glitchEnabled: bootConfig.glitchEnabled,
   glitchIntervalMs: bootConfig.glitchIntervalMs,
   glitchDurationMs: bootConfig.glitchDurationMs,
   glitchForceHorizontal: bootConfig.glitchForceHorizontal,
