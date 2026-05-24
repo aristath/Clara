@@ -21,7 +21,7 @@
 
     #app-shell {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-columns: 400px 400px;
       width: 100vw;
       height: 100vh;
       background: #ffffff;
@@ -40,71 +40,14 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: space-between;
-      width: 100%;
-    }
-
-    #status-area {
-      width: 100%;
-      padding: 8px 16px 12px;
-      font-family: monospace;
-      text-rendering: geometricPrecision;
-      flex: 0 0 auto;
-    }
-
-    #status-bar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-height: 20px;
-    }
-
-    #status-heart {
-      color: #000000;
-      display: inline-flex;
-      align-items: center;
       justify-content: center;
       width: 100%;
-      height: 100%;
-      font-size: inherit;
-      line-height: 1;
-      flex: 0 0 auto;
-      transform-origin: center;
-      transition: opacity 60ms linear, transform 60ms ease-out;
-    }
-
-    #status-status,
-    #status-task {
-      font-size: 13px;
-      font-weight: 600;
-      line-height: 1;
-      padding: 0.2rem 0.5rem;
-      display: none;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 200px;
-    }
-
-    #status-status.visible,
-    #status-task.visible {
-      display: inline;
-    }
-
-    #status-grid {
-      font-size: 14px;
-      line-height: 10px;
-      letter-spacing: 1px;
-      color: #000000;
-      margin: 4px 0 0;
-      white-space: pre;
-      overflow: hidden;
     }
 
     #avatar-container {
       position: relative;
-      width: 420px;
-      height: 420px;
+      width: 400px;
+      height: 400px;
       overflow: hidden;
       flex: 0 0 auto;
     }
@@ -113,31 +56,17 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 420px;
-      height: 420px;
-      background-size: auto;
+      width: 400px;
+      height: 400px;
+      background-size: 400px auto;
       background-repeat: no-repeat;
       background-position: center 0px;
-    }
-
-    #div-glitch {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 420px;
-      height: 420px;
-      background-size: auto;
-      background-repeat: no-repeat;
-      background-position: center 0px;
-      opacity: 0;
-      pointer-events: none;
-      z-index: 10;
     }
 
     #stream-panel {
       display: flex;
       flex-direction: column;
-      padding: 20px 22px;
+      padding: 22px 24px;
       color: #000000;
       font-family: monospace;
       text-rendering: geometricPrecision;
@@ -302,20 +231,9 @@
 <body>
   <main id="app-shell">
     <section id="avatar-panel">
-      <div id="status-area">
-        <div id="status-bar">
-          <span style="width:2rem;height:2rem;font-size:1.3rem;">
-            <span id="status-heart">♥</span>
-          </span>
-          <span id="status-status"></span>
-          <span id="status-task"></span>
-        </div>
-        <pre id="status-grid"></pre>
-      </div>
       <div id="avatar-container">
         <div class="frame-div" id="div-a"></div>
         <div class="frame-div" id="div-b"></div>
-        <div id="div-glitch"></div>
       </div>
     </section>
     <section id="stream-panel" aria-live="polite">

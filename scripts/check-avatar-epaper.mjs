@@ -47,7 +47,37 @@ if (typeof config.port !== 'number' || !Number.isInteger(config.port)) {
 if (config.port !== 2747) fail('config.port must remain 2747 for avatar API parity')
 if (config.theme !== 'light') fail('config.theme must stay light for the e-paper surface')
 if (config.maskColor !== '#ffffff') fail('config.maskColor must stay white for the e-paper surface')
-if (config.glitchEnabled !== false) fail('glitchEnabled must be false for e-paper')
+const animationConfigKeys = [
+	'switchMs',
+	'switchTimingFunction',
+	'switchSplicePixels',
+	'snapScrollMs',
+	'snapTimingFunction',
+	'snapHoldMs',
+	'glitchEnabled',
+	'glitchIntervalMs',
+	'glitchDurationMs',
+	'glitchForceHorizontal',
+	'glitchForceVertical',
+	'glitchDiff',
+	'glitchRandomEmotion',
+	'driftEnabled',
+	'driftIntervalMs',
+	'driftPixels',
+	'driftDurationMs',
+	'driftTimingFunction',
+	'driftHoldMs',
+	'driftReturnMs',
+	'driftReturnTimingFunction',
+	'horizontalDriftEnabled',
+	'horizontalDriftIntervalMs',
+	'horizontalDriftPixels',
+	'horizontalDriftDurationMs',
+	'horizontalDriftTimingFunction',
+]
+for (const key of animationConfigKeys) {
+	if (Object.hasOwn(config, key)) fail(`${key} must not exist in e-paper config`)
+}
 if (config.activityBridgeEnabled !== true) fail('activityBridgeEnabled must be true')
 if (config.claraActivityUrl !== 'http://192.168.1.229:3000/api/activity/stream') {
 	fail('claraActivityUrl must point at Clara Core on 192.168.1.229')
