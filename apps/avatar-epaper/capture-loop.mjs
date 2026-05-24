@@ -49,6 +49,7 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
   let latestFrame = null;
   let displayedFrame = null;
   let lastFailedFrame = null;
+  let displayError = '';
 
   async function start() {
     if (status.running) return;
@@ -82,8 +83,8 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
       }
       latestFrame = rgbToGray4(data);
       status.framesCaptured += 1;
-      status.ok = true;
-      status.lastError = '';
+      status.ok = displayError === '';
+      status.lastError = displayError;
       void flushDisplay();
     } catch (error) {
       status.ok = false;
@@ -151,6 +152,7 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
       await display.update(rectPayloads(targetFrame, rects));
       displayedFrame = targetFrame;
       lastFailedFrame = null;
+      displayError = '';
       status.updatesSent += 1;
       status.rectsSent += rects.length;
       status.changedPixels = changedPixels;
@@ -158,8 +160,9 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
       status.ok = true;
       status.lastError = '';
     } catch (error) {
+      displayError = error instanceof Error ? error.message : String(error);
       status.ok = false;
-      status.lastError = error instanceof Error ? error.message : String(error);
+      status.lastError = displayError;
       status.changedPixels = changedPixels;
       status.lastRects = rects;
       lastFailedFrame = targetFrame;
