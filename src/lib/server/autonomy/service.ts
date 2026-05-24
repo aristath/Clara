@@ -1,3 +1,4 @@
+import pg from "pg"
 import { beginAgentWork, isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
 import type { AppHandle } from "../core/app-db"
 import { loadIdentity, type Identity } from "../core/identity"
@@ -12,6 +13,7 @@ import { getOrCreatePool } from "../integrations/mcp-pool"
 import { listSkills } from "../instructions/skills"
 import { llmString } from "../llm/strings"
 import { createMemoryStore } from "../memory/factory"
+import { normalizeMem0Config, normalizedVectorStoreConfig, pgClientConfig } from "../memory/mem0/config"
 import { formatWorkingMemoryContext } from "../memory/working-memory"
 import type { MemoryStore } from "../memory/store"
 import { streamWithTools } from "../llm/tool-loop"
@@ -227,20 +229,122 @@ async function loadAutonomyContext(input: {
 	options: AutonomyTickOptions
 	kind: AutonomyKind
 }): Promise<AutonomyContext> {
+	if (input.kind === "generic") {
+		const seedText = await pickAutonomySeed(input.settings).catch(() => "")
+		return {
+			text: seedText ? `From your memory:\n\n${seedText}` : "",
+			hasUserRelevantContext: false,
+		}
+	}
 	const workingMemory = await loadAutonomyWorkingMemory(input)
 	const sections = [
 		workingMemory,
 	].filter((section): section is string => Boolean(section?.trim()))
-	if (input.kind === "user") {
-		return {
-			text: sections.join("\n\n") || llmString("autonomy.user.no_relevant_context"),
-			hasUserRelevantContext: sections.length > 0,
-		}
-	}
 	return {
-		text: sections.join("\n\n") || llmString("autonomy.no_time_relevant_memories"),
-		hasUserRelevantContext: false,
+		text: sections.join("\n\n") || llmString("autonomy.user.no_relevant_context"),
+		hasUserRelevantContext: sections.length > 0,
 	}
+}
+
+interface SeedRow {
+	id: string
+	payload: Record<string, unknown>
+}
+
+const SEED_SAMPLE_SIZE = 200
+const SEED_SALIENCE_FLOOR = 0.05
+const SEED_NEIGHBOR_PROBABILITY = 0.3
+const SEED_SECOND_NEIGHBOR_PROBABILITY = 0.1
+
+async function pickAutonomySeed(settings: Settings): Promise<string> {
+	const mem0Config = normalizeMem0Config(settings)
+	const vectorConfig = normalizedVectorStoreConfig(mem0Config)
+	const clientConfig = pgClientConfig(vectorConfig)
+	const tableName = pgSeedIdentifier(mem0Config.collectionName)
+	const client = new pg.Client(clientConfig)
+	try {
+		await client.connect()
+		const result = await client.query<SeedRow>(`
+			SELECT id::text AS id, payload
+			FROM ${tableName}
+			WHERE payload->>'user_id' = $1
+			ORDER BY random()
+			LIMIT ${SEED_SAMPLE_SIZE}
+		`, [mem0Config.userId])
+		if (result.rows.length === 0) return ""
+		const primary = weightedPick(result.rows)
+		if (!primary) return ""
+		const seeds: string[] = []
+		const used = new Set<string>([primary.id])
+		const primaryContent = seedContentOf(primary)
+		if (primaryContent) seeds.push(primaryContent)
+		if (Math.random() < SEED_NEIGHBOR_PROBABILITY) {
+			const neighbor = pickSeedNeighbor(result.rows, primary, used)
+			if (neighbor) {
+				used.add(neighbor.id)
+				const text = seedContentOf(neighbor)
+				if (text) seeds.push(text)
+				if (Math.random() < SEED_SECOND_NEIGHBOR_PROBABILITY / SEED_NEIGHBOR_PROBABILITY) {
+					const second = pickSeedNeighbor(result.rows, primary, used)
+					if (second) {
+						used.add(second.id)
+						const more = seedContentOf(second)
+						if (more) seeds.push(more)
+					}
+				}
+			}
+		}
+		return seeds.join("\n\n")
+	} finally {
+		await client.end().catch(() => undefined)
+	}
+}
+
+function pgSeedIdentifier(name: string): string {
+	if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error(`Invalid pgvector collection name: ${name}`)
+	return `"${name.toLowerCase()}"`
+}
+
+function weightedPick(rows: SeedRow[]): SeedRow | null {
+	if (rows.length === 0) return null
+	const weights = rows.map(seedWeightOf)
+	const total = weights.reduce((sum, w) => sum + w, 0)
+	if (total <= 0) return null
+	let r = Math.random() * total
+	for (let i = 0; i < rows.length; i++) {
+		r -= weights[i]
+		if (r <= 0) return rows[i]
+	}
+	return rows[rows.length - 1]
+}
+
+function pickSeedNeighbor(rows: SeedRow[], primary: SeedRow, exclude: Set<string>): SeedRow | null {
+	const primaryTags = new Set(seedTagsOf(primary))
+	if (primaryTags.size === 0) return null
+	const candidates = rows.filter(row => {
+		if (exclude.has(row.id)) return false
+		const tags = seedTagsOf(row)
+		return tags.some(tag => primaryTags.has(tag))
+	})
+	return weightedPick(candidates)
+}
+
+function seedWeightOf(row: SeedRow): number {
+	const raw = row.payload?.salience
+	const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : NaN
+	const salience = Number.isFinite(value) && value >= 0 ? value : 0.1
+	return salience + SEED_SALIENCE_FLOOR
+}
+
+function seedContentOf(row: SeedRow): string {
+	const data = row.payload?.data
+	return typeof data === "string" ? data.trim() : ""
+}
+
+function seedTagsOf(row: SeedRow): string[] {
+	const tags = row.payload?.tags
+	if (!Array.isArray(tags)) return []
+	return tags.filter((tag): tag is string => typeof tag === "string")
 }
 
 async function loadAutonomyWorkingMemory(input: {
