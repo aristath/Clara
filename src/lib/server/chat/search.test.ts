@@ -94,7 +94,7 @@ describe("searchPreviousChats", () => {
 		})
 	})
 
-	it("times out previous-chat embedding requests", async () => {
+	it("uses the previous-chat embedding timeout independently of memory-context lookups", async () => {
 		vi.useFakeTimers()
 		const { stmts } = createSessionsDb(":memory:")
 		const fetchMock = vi.fn((_url: string, init?: RequestInit) => new Promise<never>((_resolve, reject) => {
@@ -112,8 +112,8 @@ describe("searchPreviousChats", () => {
 			stmts,
 			indexBatch: 0,
 		})
-		const assertion = expect(promise).rejects.toThrow("Embedding request timed out after 100ms")
-		await vi.advanceTimersByTimeAsync(100)
+		const assertion = expect(promise).rejects.toThrow("Embedding request timed out after 8000ms")
+		await vi.advanceTimersByTimeAsync(8000)
 
 		await assertion
 		const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
