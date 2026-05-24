@@ -45,7 +45,7 @@ if (typeof config.port !== 'number' || !Number.isInteger(config.port)) {
 	fail('config.port must be an integer')
 }
 if (config.port !== 2747) fail('config.port must remain 2747 for avatar API parity')
-if (config.epaper?.captureIntervalMs !== 500) fail('epaper.captureIntervalMs must be 500')
+if (config.epaper?.captureIntervalMs !== 5000) fail('epaper.captureIntervalMs must be 5000')
 if (config.epaper?.displayMode !== 'hardware') fail('epaper.displayMode must be hardware')
 for (const file of ['__init__.py', 'epd4in26.py', 'epdconfig.py']) {
 	try {

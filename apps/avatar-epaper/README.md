@@ -15,7 +15,7 @@ The HTTP API intentionally matches the LCD avatar service:
 - `GET /dashboard`
 
 The rendering model is different. The app renders its own browser view
-headlessly at `800x480`, captures a screenshot every `500ms`, quantizes it to
+headlessly at `800x480`, captures a screenshot every `5s`, quantizes it to
 4-gray pixels, compares it with the framebuffer last sent to the panel, and
 sends only changed rectangles to the e-paper worker.
 
