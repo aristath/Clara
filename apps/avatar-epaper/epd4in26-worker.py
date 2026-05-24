@@ -42,12 +42,15 @@ class Display:
         self.initialized = True
 
     def update(self, rects: list[Rect]) -> None:
+        if not rects:
+            return
         with self.lock:
             self.ensure_initialized()
             for rect in rects:
-                self.display_rect(rect)
+                self.write_rect(rect)
+            self.epd.TurnOnDisplay_4GRAY()
 
-    def display_rect(self, rect: Rect) -> None:
+    def write_rect(self, rect: Rect) -> None:
         plane_black, plane_gray = gray4_to_planes(rect.pixels, rect.width, rect.height)
 
         self.epd.SetWindow(rect.x, rect.y + rect.height - 1, rect.x + rect.width - 1, rect.y)
@@ -58,8 +61,6 @@ class Display:
 
         self.epd.send_command(0x26)
         self.epd.send_data2(list(plane_gray))
-
-        self.epd.TurnOnDisplay_4GRAY()
 
 
 display: Display | None = None
