@@ -11,8 +11,9 @@ import { displayText, parseStoredContent } from "$lib/types/chat"
 
 const DEFAULT_EMBED_TIMEOUT_MS = 8_000
 const DEFAULT_SEARCH_LIMIT = 5
+const DEFAULT_SEARCH_INDEX_BATCH = 4
 const DEFAULT_INDEX_BATCH = 32
-const DEFAULT_INDEX_EMBED_BATCH = 8
+const DEFAULT_INDEX_EMBED_BATCH = 4
 const DEFAULT_INDEX_SCAN_PAGE = 500
 const DEFAULT_SEARCH_POOL = 5000
 const MIN_TEXT_LENGTH = 12
@@ -71,7 +72,7 @@ export async function searchPreviousChats(
 	const handle = options.stmts ?? stmts
 	const config = chatEmbeddingConfig(settings)
 	const embedTexts = options.embedTexts ?? embedWithOpenAICompatibleApi
-	const indexBatch = clampInt(options.indexBatch ?? DEFAULT_INDEX_BATCH, 0, 1000)
+	const indexBatch = clampInt(options.indexBatch ?? DEFAULT_SEARCH_INDEX_BATCH, 0, 1000)
 	if (indexBatch > 0) {
 		await indexRecentMessages(settings, { stmts: handle, limit: indexBatch, embedTexts, before: options.indexBefore })
 	}
