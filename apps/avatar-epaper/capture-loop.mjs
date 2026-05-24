@@ -48,6 +48,7 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
   let displayBusy = false;
   let latestFrame = null;
   let displayedFrame = null;
+  let lastFailedFrame = null;
 
   async function start() {
     if (status.running) return;
@@ -128,11 +129,13 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
     const targetFrame = Buffer.from(latestFrame);
     if (!displayedFrame) {
       displayedFrame = targetFrame;
+      lastFailedFrame = null;
       status.changedPixels = 0;
       status.lastRects = [];
       return;
     }
     if (displayedFrame && targetFrame.equals(displayedFrame)) return;
+    if (lastFailedFrame && targetFrame.equals(lastFailedFrame)) return;
 
     const rects = dirtyRects(displayedFrame, targetFrame);
     const changedPixels = countChangedPixels(displayedFrame, targetFrame);
@@ -147,6 +150,7 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
     try {
       await display.update(rectPayloads(targetFrame, rects));
       displayedFrame = targetFrame;
+      lastFailedFrame = null;
       status.updatesSent += 1;
       status.rectsSent += rects.length;
       status.changedPixels = changedPixels;
@@ -156,7 +160,10 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
     } catch (error) {
       status.ok = false;
       status.lastError = error instanceof Error ? error.message : String(error);
-      await display.restart();
+      status.changedPixels = changedPixels;
+      status.lastRects = rects;
+      lastFailedFrame = targetFrame;
+      await display.stop();
     } finally {
       displayBusy = false;
       if (latestFrame && latestFrame !== targetFrame) void flushDisplay();
