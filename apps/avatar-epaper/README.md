@@ -14,6 +14,11 @@ The HTTP API intentionally matches the LCD avatar service:
 - `POST /text/clear`
 - `GET /dashboard`
 
+The app also listens to Clara Core on `clara.example:3000`: the activity stream
+feeds the token/status panels, and `avatar.expression.changed` events keep the
+e-paper expression in sync with the LCD avatar. On stream reconnect, it refreshes
+the current expression through `GET /api/avatar/status`.
+
 The rendering model is different. The app renders its own browser view
 headlessly at `800x480`, captures a screenshot every `5s`, quantizes it to
 4-gray pixels, compares it with the framebuffer last sent to the panel, and
@@ -35,6 +40,8 @@ node server.mjs
 Default config:
 
 - HTTP bind: `0.0.0.0:2747`
+- Clara activity: `http://clara.example:3000/api/activity/stream`
+- Clara avatar status: `http://clara.example:3000/api/avatar/status`
 - local headless browser URL: `http://127.0.0.1:2747/`
 - display worker: `python3 apps/avatar-epaper/epd4in26-worker.py`
 - panel: Waveshare `epd4in26`, `800x480`, 4-gray
