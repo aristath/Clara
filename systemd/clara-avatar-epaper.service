@@ -1,0 +1,15 @@
+[Unit]
+Description=Clara avatar e-paper
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/aristath/clara/apps/avatar-epaper
+ExecStart=/usr/bin/node /home/aristath/clara/apps/avatar-epaper/server.mjs
+Restart=always
+RestartSec=5
+StandardOutput=append:/tmp/clara-avatar-epaper.log
+StandardError=append:/tmp/clara-avatar-epaper.log
+
+[Install]
+WantedBy=default.target

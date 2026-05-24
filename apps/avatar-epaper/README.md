@@ -1,0 +1,50 @@
+# Clara Avatar E-Paper
+
+Clone of `apps/avatar-kiosk` for the Waveshare 4.26-inch e-Paper HAT on the
+RPi at `192.168.1.21`.
+
+The HTTP API intentionally matches the LCD avatar service:
+
+- `GET /health`
+- `GET /expressions`
+- `GET /status`
+- `POST /expression`
+- `GET /text`
+- `POST /text`
+- `POST /text/clear`
+- `GET /dashboard`
+
+The rendering model is different. The app renders its own browser view
+headlessly at `800x480`, captures a screenshot every `500ms`, quantizes it to
+4-gray pixels, compares it with the framebuffer last sent to the panel, and
+sends only changed rectangles to the e-paper worker.
+
+There are no manually defined display zones. Dirty rectangles are derived from
+actual framebuffer differences and aligned to the panel byte layout.
+
+## Run
+
+```bash
+node server.mjs
+```
+
+Default config:
+
+- HTTP bind: `0.0.0.0:2747`
+- local headless browser URL: `http://127.0.0.1:2747/`
+- display worker: `python3 apps/avatar-epaper/epd4in26-worker.py`
+- panel: Waveshare `epd4in26`, `800x480`, 4-gray
+
+The first frame has no previous framebuffer, so the dirty rectangle is the full
+screen. It is still sent through the partial-window path; the app does not call
+the driver's full-refresh display helpers.
+
+## Dependencies On The Pi
+
+The Pi needs:
+
+- Chromium at `/usr/bin/chromium` or configured in `config.json`
+- Python `Pillow`, `spidev`, and GPIO support
+- Waveshare's `waveshare_epd.epd4in26` Python module
+
+The current `config.json` keeps all runtime settings local to the app.

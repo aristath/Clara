@@ -1,0 +1,302 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import sharp from 'sharp';
+import {
+  HEIGHT,
+  WIDTH,
+  countChangedPixels,
+  dirtyRects,
+  rectPayloads,
+  rgbToGray4,
+} from './epaper-diff.mjs';
+
+const DIR = fileURLToPath(new URL('.', import.meta.url));
+const WORKER_PATH = join(DIR, 'epd4in26-worker.py');
+
+export function createEpaperCaptureLoop(config, { appUrl }) {
+  const captureConfig = normalizeCaptureConfig(config);
+  const display = new DisplayWorker(captureConfig);
+  const status = {
+    ok: true,
+    running: false,
+    width: WIDTH,
+    height: HEIGHT,
+    captureIntervalMs: captureConfig.captureIntervalMs,
+    displayMode: captureConfig.displayMode,
+    framesCaptured: 0,
+    updatesSent: 0,
+    rectsSent: 0,
+    changedPixels: 0,
+    lastRects: [],
+    lastError: '',
+    browser: '',
+    worker: display.status,
+  };
+
+  let browser = null;
+  let page = null;
+  let timer = null;
+  let captureBusy = false;
+  let displayBusy = false;
+  let latestFrame = null;
+  let displayedFrame = null;
+
+  async function start() {
+    if (status.running) return;
+    status.running = true;
+    await display.start();
+    timer = setInterval(() => {
+      void captureTick();
+    }, captureConfig.captureIntervalMs);
+    void captureTick();
+  }
+
+  async function stop() {
+    status.running = false;
+    if (timer) clearInterval(timer);
+    timer = null;
+    await closeBrowser();
+    await display.stop();
+  }
+
+  async function captureTick() {
+    if (!status.running || captureBusy) return;
+    captureBusy = true;
+    try {
+      const screenshot = await captureScreenshot(appUrl);
+      const { data, info } = await sharp(screenshot)
+        .resize(WIDTH, HEIGHT, { fit: 'fill' })
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      if (info.width !== WIDTH || info.height !== HEIGHT || info.channels !== 3) {
+        throw new Error(`unexpected screenshot shape ${info.width}x${info.height}x${info.channels}`);
+      }
+      latestFrame = rgbToGray4(data);
+      status.framesCaptured += 1;
+      status.ok = true;
+      status.lastError = '';
+      void flushDisplay();
+    } catch (error) {
+      status.ok = false;
+      status.lastError = error instanceof Error ? error.message : String(error);
+      await closeBrowser();
+    } finally {
+      captureBusy = false;
+    }
+  }
+
+  async function captureScreenshot(url) {
+    if (!browser || !page) {
+      const executablePath = chromiumExecutable(captureConfig.browserPath);
+      status.browser = executablePath;
+      browser = await chromium.launch({
+        executablePath,
+        headless: true,
+        timeout: 0,
+        args: ['--disable-dev-shm-usage', '--no-sandbox'],
+      });
+      page = await browser.newPage({
+        viewport: { width: WIDTH, height: HEIGHT },
+        deviceScaleFactor: 1,
+        colorScheme: 'light',
+      });
+      page.setDefaultTimeout(0);
+      page.setDefaultNavigationTimeout(0);
+      await page.goto(url, { waitUntil: 'load', timeout: 0 });
+    }
+    return await page.screenshot({
+      type: 'png',
+      clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT },
+      animations: 'disabled',
+      scale: 'css',
+    });
+  }
+
+  async function flushDisplay() {
+    if (displayBusy || !latestFrame) return;
+
+    const targetFrame = Buffer.from(latestFrame);
+    if (displayedFrame && targetFrame.equals(displayedFrame)) return;
+
+    const rects = dirtyRects(displayedFrame, targetFrame);
+    const changedPixels = countChangedPixels(displayedFrame, targetFrame);
+    if (rects.length === 0) {
+      displayedFrame = targetFrame;
+      status.changedPixels = 0;
+      status.lastRects = [];
+      return;
+    }
+
+    displayBusy = true;
+    try {
+      await display.update(rectPayloads(targetFrame, rects));
+      displayedFrame = targetFrame;
+      status.updatesSent += 1;
+      status.rectsSent += rects.length;
+      status.changedPixels = changedPixels;
+      status.lastRects = rects;
+      status.ok = true;
+      status.lastError = '';
+    } catch (error) {
+      status.ok = false;
+      status.lastError = error instanceof Error ? error.message : String(error);
+      await display.restart();
+    } finally {
+      displayBusy = false;
+      if (latestFrame && latestFrame !== targetFrame) void flushDisplay();
+    }
+  }
+
+  async function closeBrowser() {
+    page = null;
+    if (browser) {
+      const current = browser;
+      browser = null;
+      await current.close().catch(() => {});
+    }
+  }
+
+  return { start, stop, status };
+}
+
+export function chromiumExecutable(configuredPath = '') {
+  const candidates = [
+    configuredPath,
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+  ].filter(Boolean);
+  const found = candidates.find((candidate) => existsSync(candidate));
+  if (!found) throw new Error('Chromium executable not found');
+  return found;
+}
+
+function normalizeCaptureConfig(config) {
+  const captureIntervalMs = Number(config.captureIntervalMs);
+  if (!Number.isFinite(captureIntervalMs) || captureIntervalMs <= 0) {
+    throw new Error('epaper.captureIntervalMs must be a positive number');
+  }
+  const displayMode = String(config.displayMode || 'hardware');
+  if (displayMode !== 'hardware' && displayMode !== 'log') {
+    throw new Error('epaper.displayMode must be hardware or log');
+  }
+  const browserPath = typeof config.browserPath === 'string' ? config.browserPath : '';
+  const pythonPath = typeof config.pythonPath === 'string' && config.pythonPath ? config.pythonPath : 'python3';
+  return { captureIntervalMs, displayMode, browserPath, pythonPath };
+}
+
+class DisplayWorker {
+  constructor(config) {
+    this.config = config;
+    this.child = null;
+    this.pending = new Map();
+    this.nextId = 1;
+    this.stdout = '';
+    this.status = {
+      running: false,
+      mode: config.displayMode,
+      lastError: '',
+      lastResponse: null,
+    };
+  }
+
+  async start() {
+    if (this.config.displayMode === 'log' || this.child) {
+      this.status.running = this.config.displayMode === 'log';
+      return;
+    }
+
+    this.child = spawn(this.config.pythonPath, ['-u', WORKER_PATH], {
+      cwd: DIR,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    this.status.running = true;
+    this.status.lastError = '';
+
+    this.child.stdout.setEncoding('utf8');
+    this.child.stdout.on('data', (chunk) => this.handleStdout(chunk));
+    this.child.stderr.setEncoding('utf8');
+    this.child.stderr.on('data', (chunk) => {
+      const message = chunk.trim();
+      if (message) this.status.lastError = message;
+    });
+    this.child.on('exit', (code, signal) => {
+      const message = `display worker exited: ${signal || code}`;
+      this.status.running = false;
+      this.status.lastError = message;
+      this.child = null;
+      for (const { reject } of this.pending.values()) reject(new Error(message));
+      this.pending.clear();
+    });
+  }
+
+  async restart() {
+    await this.stop();
+    await this.start();
+  }
+
+  async stop() {
+    if (!this.child) {
+      this.status.running = false;
+      return;
+    }
+    const child = this.child;
+    this.child = null;
+    child.kill('SIGTERM');
+    await new Promise((resolve) => child.once('exit', resolve));
+    this.status.running = false;
+  }
+
+  async update(rects) {
+    if (this.config.displayMode === 'log') {
+      this.status.lastResponse = { ok: true, rects: rects.length, mode: 'log' };
+      return this.status.lastResponse;
+    }
+    await this.start();
+    if (!this.child?.stdin?.writable) throw new Error('display worker is not writable');
+
+    const id = this.nextId;
+    this.nextId += 1;
+    const command = { id, type: 'update', width: WIDTH, height: HEIGHT, rects };
+    const line = `${JSON.stringify(command)}\n`;
+    return await new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.child.stdin.write(line, (error) => {
+        if (!error) return;
+        this.pending.delete(id);
+        reject(error);
+      });
+    });
+  }
+
+  handleStdout(chunk) {
+    this.stdout += chunk;
+    let newline = this.stdout.indexOf('\n');
+    while (newline !== -1) {
+      const line = this.stdout.slice(0, newline).trim();
+      this.stdout = this.stdout.slice(newline + 1);
+      if (line) this.handleLine(line);
+      newline = this.stdout.indexOf('\n');
+    }
+  }
+
+  handleLine(line) {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      this.status.lastError = line;
+      return;
+    }
+    this.status.lastResponse = message;
+    const pending = this.pending.get(message.id);
+    if (!pending) return;
+    this.pending.delete(message.id);
+    if (message.ok) pending.resolve(message);
+    else pending.reject(new Error(message.error || 'display worker failed'));
+  }
+}
