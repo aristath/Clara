@@ -126,6 +126,9 @@ function requireEpaperConfig(value) {
   epaper.captureTimeoutMs = value.captureTimeoutMs === undefined
     ? undefined
     : requireNumber('epaper.captureTimeoutMs', value.captureTimeoutMs);
+  epaper.displayUpdateTimeoutMs = value.displayUpdateTimeoutMs === undefined
+    ? undefined
+    : requireNumber('epaper.displayUpdateTimeoutMs', value.displayUpdateTimeoutMs);
   epaper.displayMode = String(requireField('epaper.displayMode', value.displayMode));
   if (epaper.displayMode !== 'hardware' && epaper.displayMode !== 'log') {
     failConfig('epaper.displayMode must be hardware or log');
