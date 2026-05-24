@@ -35,7 +35,7 @@
   "claraActivityUrl": "http://127.0.0.1:3000/api/activity/stream",
   "controlToken": "",
   "epaper": {
-    "captureIntervalMs": 500,
+    "captureIntervalMs": 5000,
     "displayMode": "hardware",
     "browserPath": "",
     "pythonPath": "python3"
