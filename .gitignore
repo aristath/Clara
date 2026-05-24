@@ -8,6 +8,7 @@ node_modules
 /build
 target
 apps/*/target
+__pycache__/
 
 # Vite
 vite.config.js.timestamp-*
