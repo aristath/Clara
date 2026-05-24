@@ -41,14 +41,19 @@ class Display:
             raise RuntimeError("epd4in26 init_4GRAY failed")
         self.initialized = True
 
-    def update(self, rects: list[Rect]) -> None:
+    def update(self, rects: list[Rect], activation: str) -> None:
         if not rects:
             return
         with self.lock:
             self.ensure_initialized()
             for rect in rects:
                 self.write_rect(rect)
-            self.epd.TurnOnDisplay_4GRAY()
+            if activation == "partial":
+                self.epd.TurnOnDisplay_Part()
+            elif activation == "gray4":
+                self.epd.TurnOnDisplay_4GRAY()
+            else:
+                raise ValueError(f"unsupported display activation: {activation}")
 
     def write_rect(self, rect: Rect) -> None:
         plane_black, plane_gray = gray4_to_planes(rect.pixels, rect.width, rect.height)
@@ -137,9 +142,12 @@ def handle(command: dict[str, Any]) -> dict[str, Any]:
     rect_values = command.get("rects")
     if not isinstance(rect_values, list):
         raise ValueError("rects must be a list")
+    activation = str(command.get("activation", "partial"))
+    if activation not in ("partial", "gray4"):
+        raise ValueError("activation must be partial or gray4")
     rects = [parse_rect(item) for item in rect_values]
-    get_display().update(rects)
-    return {"ok": True, "rects": len(rects)}
+    get_display().update(rects, activation)
+    return {"ok": True, "rects": len(rects), "activation": activation}
 
 
 def main() -> int:

@@ -1,8 +1,8 @@
 {
   "port": 2747,
   "host": "0.0.0.0",
-  "theme": "dark",
-  "maskColor": "#000000",
+  "theme": "light",
+  "maskColor": "#ffffff",
   "maxBodyBytes": 65536,
   "switchMs": 100,
   "switchTimingFunction": "cubic-bezier(.2, 0, 0, 1)",

@@ -37,6 +37,7 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
     rectsSent: 0,
     changedPixels: 0,
     lastRects: [],
+    lastActivation: '',
     lastError: '',
     browser: '',
     worker: display.status,
@@ -157,8 +158,9 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
 
   async function sendDisplayUpdate(targetFrame, rects, changedPixels) {
     displayBusy = true;
+    const activation = 'partial';
     try {
-      await display.update(rectPayloads(targetFrame, rects));
+      await display.update(rectPayloads(targetFrame, rects), activation);
       displayedFrame = targetFrame;
       lastFailedFrame = null;
       displayError = '';
@@ -166,6 +168,7 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
       status.rectsSent += rects.length;
       status.changedPixels = changedPixels;
       status.lastRects = rects;
+      status.lastActivation = activation;
       status.ok = true;
       status.lastError = '';
     } catch (error) {
@@ -334,9 +337,9 @@ class DisplayWorker {
     this.status.running = false;
   }
 
-  async update(rects) {
+  async update(rects, activation = 'partial') {
     if (this.config.displayMode === 'log') {
-      this.status.lastResponse = { ok: true, rects: rects.length, mode: 'log' };
+      this.status.lastResponse = { ok: true, rects: rects.length, activation, mode: 'log' };
       return this.status.lastResponse;
     }
     await this.start();
@@ -344,7 +347,7 @@ class DisplayWorker {
 
     const id = this.nextId;
     this.nextId += 1;
-    const command = { id, type: 'update', width: WIDTH, height: HEIGHT, rects };
+    const command = { id, type: 'update', width: WIDTH, height: HEIGHT, activation, rects };
     const line = `${JSON.stringify(command)}\n`;
     return await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {

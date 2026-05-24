@@ -45,8 +45,8 @@ if (typeof config.port !== 'number' || !Number.isInteger(config.port)) {
 	fail('config.port must be an integer')
 }
 if (config.port !== 2747) fail('config.port must remain 2747 for avatar API parity')
-if (config.theme !== 'dark') fail('config.theme must match the LCD avatar theme')
-if (config.maskColor !== '#000000') fail('config.maskColor must match the LCD avatar mask')
+if (config.theme !== 'light') fail('config.theme must stay light for the e-paper surface')
+if (config.maskColor !== '#ffffff') fail('config.maskColor must stay white for the e-paper surface')
 if (config.glitchEnabled !== false) fail('glitchEnabled must be false for e-paper')
 if (config.activityBridgeEnabled !== true) fail('activityBridgeEnabled must be true')
 if (config.claraActivityUrl !== 'http://clara.example:3000/api/activity/stream') {
