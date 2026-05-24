@@ -32,30 +32,35 @@ class Display:
         self.epd = epd4in26.EPD()
         self.lock = threading.Lock()
         self.initialized = False
+        self.mode = ""
 
-    def ensure_initialized(self) -> None:
-        if self.initialized:
+    def ensure_initialized(self, activation: str) -> None:
+        if self.initialized and self.mode == activation:
             return
-        result = self.epd.init_4GRAY()
+        result = self.epd.init_4GRAY() if activation == "gray4" else self.epd.init()
         if result == -1:
-            raise RuntimeError("epd4in26 init_4GRAY failed")
+            raise RuntimeError(f"epd4in26 init failed for {activation}")
         self.initialized = True
+        self.mode = activation
 
     def update(self, rects: list[Rect], activation: str) -> None:
         if not rects:
             return
         with self.lock:
-            self.ensure_initialized()
+            self.ensure_initialized(activation)
             for rect in rects:
-                self.write_rect(rect)
+                if activation == "partial":
+                    self.write_rect_partial_bw(rect)
+                elif activation == "gray4":
+                    self.write_rect_gray4(rect)
+                else:
+                    raise ValueError(f"unsupported display activation: {activation}")
             if activation == "partial":
                 self.epd.TurnOnDisplay_Part()
             elif activation == "gray4":
                 self.epd.TurnOnDisplay_4GRAY()
-            else:
-                raise ValueError(f"unsupported display activation: {activation}")
 
-    def write_rect(self, rect: Rect) -> None:
+    def write_rect_gray4(self, rect: Rect) -> None:
         plane_black, plane_gray = gray4_to_planes(rect.pixels, rect.width, rect.height)
 
         self.epd.SetWindow(rect.x, rect.y + rect.height - 1, rect.x + rect.width - 1, rect.y)
@@ -66,6 +71,15 @@ class Display:
 
         self.epd.send_command(0x26)
         self.epd.send_data2(list(plane_gray))
+
+    def write_rect_partial_bw(self, rect: Rect) -> None:
+        plane = gray4_to_bw_plane(rect.pixels, rect.width, rect.height)
+
+        self.epd.SetWindow(rect.x, rect.y + rect.height - 1, rect.x + rect.width - 1, rect.y)
+        self.epd.SetCursor(rect.x, rect.y)
+
+        self.epd.send_command(0x24)
+        self.epd.send_data2(list(plane))
 
 
 display: Display | None = None
@@ -111,6 +125,39 @@ def gray4_to_planes(pixels: bytes, width: int, height: int) -> tuple[bytearray, 
             plane_gray[target] = gray_byte
 
     return plane_black, plane_gray
+
+
+def gray4_to_bw_plane(pixels: bytes, width: int, height: int) -> bytearray:
+    if width % X_ALIGNMENT != 0:
+        raise ValueError(f"rect width must be aligned to {X_ALIGNMENT} pixels")
+    if len(pixels) != width * height:
+        raise ValueError("gray4 payload size does not match rect dimensions")
+
+    bayer_4x4 = (
+        0, 8, 2, 10,
+        12, 4, 14, 6,
+        3, 11, 1, 9,
+        15, 7, 13, 5,
+    )
+    white_counts = (16, 11, 5, 0)
+    row_bytes = width // 8
+    plane = bytearray(row_bytes * height)
+
+    for y in range(height):
+        for byte_x in range(row_bytes):
+            out = 0
+            for bit in range(8):
+                x = byte_x * 8 + bit
+                level = pixels[y * width + x]
+                if level > 3:
+                    raise ValueError("gray4 pixels must use levels 0..3")
+                threshold = bayer_4x4[(y % 4) * 4 + (x % 4)]
+                white = 1 if threshold < white_counts[level] else 0
+                out = (out << 1) | white
+
+            plane[y * row_bytes + byte_x] = out
+
+    return plane
 
 
 def parse_rect(value: dict[str, Any]) -> Rect:

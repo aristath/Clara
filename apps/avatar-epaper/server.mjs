@@ -48,20 +48,6 @@ function requireString(name, value) {
   return value;
 }
 
-function requireNumberRange(name, value) {
-  if (
-    !Array.isArray(value) ||
-    value.length !== 2 ||
-    typeof value[0] !== 'number' ||
-    typeof value[1] !== 'number' ||
-    !Number.isFinite(value[0]) ||
-    !Number.isFinite(value[1])
-  ) {
-    failConfig(`${name} must be a two-number array`);
-  }
-  return value;
-}
-
 function requireField(name, value) {
   if (value === undefined || value === null) {
     failConfig(`Missing required field: ${name}`);
@@ -80,33 +66,7 @@ function validateConfig(rawConfig) {
   }
   config.maskColor = requireString('maskColor', requireField('maskColor', rawConfig.maskColor));
 
-  config.switchMs = requireNumber('switchMs', requireField('switchMs', rawConfig.switchMs));
-  config.switchTimingFunction = String(requireField('switchTimingFunction', rawConfig.switchTimingFunction));
-  config.switchSplicePixels = requireNumberRange('switchSplicePixels', requireField('switchSplicePixels', rawConfig.switchSplicePixels));
-  config.snapScrollMs = requireNumber('snapScrollMs', requireField('snapScrollMs', rawConfig.snapScrollMs));
-  config.snapTimingFunction = String(requireField('snapTimingFunction', rawConfig.snapTimingFunction));
-  config.snapHoldMs = requireNumber('snapHoldMs', requireField('snapHoldMs', rawConfig.snapHoldMs));
   config.pollIntervalMs = requireNumber('pollIntervalMs', requireField('pollIntervalMs', rawConfig.pollIntervalMs));
-  config.glitchIntervalMs = requireNumberRange('glitchIntervalMs', requireField('glitchIntervalMs', rawConfig.glitchIntervalMs));
-  config.glitchEnabled = requireBoolean('glitchEnabled', requireField('glitchEnabled', rawConfig.glitchEnabled));
-  config.glitchDurationMs = requireNumberRange('glitchDurationMs', requireField('glitchDurationMs', rawConfig.glitchDurationMs));
-  config.glitchForceHorizontal = requireBoolean('glitchForceHorizontal', requireField('glitchForceHorizontal', rawConfig.glitchForceHorizontal));
-  config.glitchForceVertical = requireBoolean('glitchForceVertical', requireField('glitchForceVertical', rawConfig.glitchForceVertical));
-  config.glitchRandomEmotion = requireBoolean('glitchRandomEmotion', requireField('glitchRandomEmotion', rawConfig.glitchRandomEmotion));
-  config.glitchDiff = requireNumberRange('glitchDiff', requireField('glitchDiff', rawConfig.glitchDiff));
-  config.driftEnabled = requireBoolean('driftEnabled', requireField('driftEnabled', rawConfig.driftEnabled));
-  config.driftIntervalMs = requireNumberRange('driftIntervalMs', requireField('driftIntervalMs', rawConfig.driftIntervalMs));
-  config.driftPixels = requireNumberRange('driftPixels', requireField('driftPixels', rawConfig.driftPixels));
-  config.driftDurationMs = requireNumberRange('driftDurationMs', requireField('driftDurationMs', rawConfig.driftDurationMs));
-  config.driftTimingFunction = String(requireField('driftTimingFunction', rawConfig.driftTimingFunction));
-  config.driftHoldMs = requireNumberRange('driftHoldMs', requireField('driftHoldMs', rawConfig.driftHoldMs));
-  config.driftReturnMs = requireNumberRange('driftReturnMs', requireField('driftReturnMs', rawConfig.driftReturnMs));
-  config.driftReturnTimingFunction = String(requireField('driftReturnTimingFunction', rawConfig.driftReturnTimingFunction));
-  config.horizontalDriftEnabled = requireBoolean('horizontalDriftEnabled', requireField('horizontalDriftEnabled', rawConfig.horizontalDriftEnabled));
-  config.horizontalDriftIntervalMs = requireNumberRange('horizontalDriftIntervalMs', requireField('horizontalDriftIntervalMs', rawConfig.horizontalDriftIntervalMs));
-  config.horizontalDriftPixels = requireNumberRange('horizontalDriftPixels', requireField('horizontalDriftPixels', rawConfig.horizontalDriftPixels));
-  config.horizontalDriftDurationMs = requireNumberRange('horizontalDriftDurationMs', requireField('horizontalDriftDurationMs', rawConfig.horizontalDriftDurationMs));
-  config.horizontalDriftTimingFunction = String(requireField('horizontalDriftTimingFunction', rawConfig.horizontalDriftTimingFunction));
   config.textPollIntervalMs = requireNumber('textPollIntervalMs', requireField('textPollIntervalMs', rawConfig.textPollIntervalMs));
   config.activityBridgeEnabled = requireBoolean('activityBridgeEnabled', requireField('activityBridgeEnabled', rawConfig.activityBridgeEnabled));
   config.claraActivityUrl = String(requireField('claraActivityUrl', rawConfig.claraActivityUrl));
@@ -195,33 +155,7 @@ try {
 const injectedConfig = {
   maskColor: bootConfig.maskColor,
   expressionsUrl: `/images/expressions/${THEME}/`,
-  switchMs: bootConfig.switchMs,
-  switchTimingFunction: bootConfig.switchTimingFunction,
-  switchSplicePixels: bootConfig.switchSplicePixels,
-  snapScrollMs: bootConfig.snapScrollMs,
-  snapTimingFunction: bootConfig.snapTimingFunction,
-  snapHoldMs: bootConfig.snapHoldMs,
   pollIntervalMs: bootConfig.pollIntervalMs,
-  glitchEnabled: bootConfig.glitchEnabled,
-  glitchIntervalMs: bootConfig.glitchIntervalMs,
-  glitchDurationMs: bootConfig.glitchDurationMs,
-  glitchForceHorizontal: bootConfig.glitchForceHorizontal,
-  glitchForceVertical: bootConfig.glitchForceVertical,
-  glitchDiff: bootConfig.glitchDiff,
-  glitchRandomEmotion: bootConfig.glitchRandomEmotion,
-  driftEnabled: bootConfig.driftEnabled,
-  driftIntervalMs: bootConfig.driftIntervalMs,
-  driftPixels: bootConfig.driftPixels,
-  driftDurationMs: bootConfig.driftDurationMs,
-  driftTimingFunction: bootConfig.driftTimingFunction,
-  driftHoldMs: bootConfig.driftHoldMs,
-  driftReturnMs: bootConfig.driftReturnMs,
-  driftReturnTimingFunction: bootConfig.driftReturnTimingFunction,
-  horizontalDriftEnabled: bootConfig.horizontalDriftEnabled,
-  horizontalDriftIntervalMs: bootConfig.horizontalDriftIntervalMs,
-  horizontalDriftPixels: bootConfig.horizontalDriftPixels,
-  horizontalDriftDurationMs: bootConfig.horizontalDriftDurationMs,
-  horizontalDriftTimingFunction: bootConfig.horizontalDriftTimingFunction,
   textPollIntervalMs: bootConfig.textPollIntervalMs,
 };
 const configScript = `<script>window.__CONFIG__=${JSON.stringify(injectedConfig)}</script>`;
@@ -241,71 +175,7 @@ const currentTextState = {
   updatedAt: new Date().toISOString(),
 };
 
-// Dashboard status state — status bar + token grid above avatar.
-const GRID_TTL_MS = 2000;
-const STATUS_SUCCESS_MS = 1500;
-const STATUS_ERROR_MS = 2000;
-let dashboardRevision = 0;
-let dashboardGridCellId = 0;
-const dashboardState = {
-  status: 'idle',
-  tool: '',
-  taskName: '',
-  stepLabel: '',
-  grid: [],
-  lastHeartbeatAt: 0,
-  revision: dashboardRevision,
-};
-
-function touchDashboard() {
-  dashboardRevision += 1;
-  dashboardState.revision = dashboardRevision;
-}
-
-function cleanupGrid(now) {
-  dashboardState.grid = dashboardState.grid.filter(cell => cell.expiresAt > now);
-}
-
-function allocateGridCell(char) {
-  const now = Date.now();
-  cleanupGrid(now);
-  dashboardGridCellId += 1;
-  dashboardState.grid.push({ id: dashboardGridCellId, char, expiresAt: now + GRID_TTL_MS });
-  touchDashboard();
-}
-
-function publishDashboard() {
-  for (const res of dashboardClients) {
-    try {
-      res.write(`event: dashboard\ndata: ${JSON.stringify(dashboardState)}\n\n`);
-    } catch {
-      dashboardClients.delete(res);
-    }
-  }
-}
-
-const dashboardClients = new Set();
 let epaperCapture = null;
-
-function setStatus(status, duration) {
-  dashboardState.status = status;
-  touchDashboard();
-  if (duration > 0) {
-    setTimeout(() => {
-      if (dashboardState.status === status) {
-        dashboardState.status = 'idle';
-        touchDashboard();
-        publishDashboard();
-      }
-    }, duration);
-  }
-}
-
-function clearTaskInfo() {
-  dashboardState.taskName = '';
-  dashboardState.stepLabel = '';
-  touchDashboard();
-}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -610,25 +480,6 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    // GET /dashboard — return current status area state
-    if (req.method === 'GET' && pathname === '/dashboard') {
-      return sendJson(res, 200, dashboardState);
-    }
-
-    // GET /dashboard/events — push status area state updates to the browser
-    if (req.method === 'GET' && pathname === '/dashboard/events') {
-      res.writeHead(200, {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
-        Connection: 'keep-alive',
-      });
-      res.write(': connected\n\n');
-      res.write(`event: dashboard\ndata: ${JSON.stringify(dashboardState)}\n\n`);
-      dashboardClients.add(res);
-      req.on('close', () => dashboardClients.delete(res));
-      return;
-    }
-
     // POST /text — replace or append token stream text
     if (req.method === 'POST' && pathname === '/text') {
       if (!isAuthorized(req)) {
@@ -806,74 +657,6 @@ function handleActivityEnvelope(envelope) {
     patchText({ mode: 'append', ...patch });
     publishText({ source: 'clara-activity', activitySeq: envelope.seq });
   }
-  handleDashboardActivity(envelope);
-}
-
-function handleDashboardActivity(envelope) {
-  const event = envelope.event && typeof envelope.event === 'object' ? envelope.event : {};
-  const type = envelope.type;
-  let changed = false;
-
-  if (type === 'system.heartbeat') {
-    dashboardState.lastHeartbeatAt = Date.now();
-  } else if (type === 'chat.started' || type === 'llm.request.started') {
-    setStatus('thinking');
-    allocateGridCell('\u2591');
-    changed = true;
-  } else if (type === 'llm.first_token') {
-    setStatus('idle');
-    changed = true;
-  } else if (type === 'tool.call.started') {
-    dashboardState.tool = typeof event.name === 'string' ? event.name : 'tool';
-    setStatus('tool');
-    changed = true;
-  } else if (type === 'task.finished') {
-    setStatus('success', STATUS_SUCCESS_MS);
-    clearTaskInfo();
-    changed = true;
-  } else if (type === 'chat.finished') {
-    setStatus('success', STATUS_SUCCESS_MS);
-    changed = true;
-  } else if (type === 'task.failed' || type === 'task.error') {
-    setStatus('error', STATUS_ERROR_MS);
-    clearTaskInfo();
-    changed = true;
-  } else if (type === 'chat.failed') {
-    setStatus('error', STATUS_ERROR_MS);
-    changed = true;
-  } else if (type === 'task.started') {
-    clearTaskInfo();
-    dashboardState.taskName = typeof event.taskName === 'string' ? event.taskName : '';
-    setStatus('task');
-    changed = true;
-  } else if (type === 'task.step.started') {
-    dashboardState.stepLabel = typeof event.label === 'string' ? event.label : '';
-    touchDashboard();
-    changed = true;
-  } else if (type === 'task.cancelled') {
-    clearTaskInfo();
-    dashboardState.tool = '';
-    setStatus('idle');
-    changed = true;
-  } else if (type === 'chat.cancelled') {
-    dashboardState.tool = '';
-    clearTaskInfo();
-    setStatus('idle');
-    changed = true;
-  } else if (type === 'llm.token') {
-    const channel = event.channel === 'reasoning' ? 'reasoning' : 'content';
-    if (channel === 'content') {
-      allocateGridCell('\u2588');
-    } else {
-      allocateGridCell('\u2593');
-    }
-    changed = true;
-  } else if (type === 'task.step.token') {
-    allocateGridCell('\u2592');
-    changed = true;
-  }
-
-  if (changed) publishDashboard();
 }
 
 async function refreshAvatarStatusBridge() {

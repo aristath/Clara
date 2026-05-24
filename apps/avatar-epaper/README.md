@@ -12,19 +12,18 @@ The HTTP API intentionally matches the LCD avatar service:
 - `GET /text`
 - `POST /text`
 - `POST /text/clear`
-- `GET /dashboard`
 
 The app also listens to Clara Core on `clara.example:3000`: the activity stream
-feeds the token/status panels, and `avatar.expression.changed` events keep the
+feeds the token stream panel, and `avatar.expression.changed` events keep the
 e-paper expression in sync with the LCD avatar. On stream reconnect, it refreshes
 the current expression through `GET /api/avatar/status`.
 
 The rendering model is different. The app renders its own browser view
 headlessly at `800x480`, captures a screenshot every `5s`, quantizes it to
 4-gray pixels, compares it with the framebuffer last sent to the panel, and
-sends changed rectangles to the e-paper worker. The worker writes only those
-dirty rectangles into panel RAM and uses the panel partial activation path for
-the update.
+sends changed rectangles to the e-paper worker. The worker dithers those rects
+to the panel's partial black/white path, writes only the dirty rectangles into
+panel RAM, and uses the panel partial activation path for the update.
 Chromium capture is bounded to `4s`, so a stuck screenshot attempt cannot pin
 the loop indefinitely. Panel updates are also bounded: the Node worker call
 times out after `20s`, and the vendored Waveshare busy wait times out after
@@ -46,14 +45,16 @@ Default config:
 - Clara avatar status: `http://clara.example:3000/api/avatar/status`
 - local headless browser URL: `http://127.0.0.1:2747/`
 - display worker: `python3 apps/avatar-epaper/epd4in26-worker.py`
-- panel: Waveshare `epd4in26`, `800x480`, 4-gray
+- panel: Waveshare `epd4in26`, `800x480`, partial black/white updates
 
 On startup, the first screenshot is sent once as the panel baseline because the
 physical panel state is otherwise unknown. After that, updates are calculated
 only from actual screenshot differences. The Python display worker starts only
-when a dirty update must be sent. LCD-style glitch effects and heartbeat pulses
-are disabled for this app because transient animation frames accumulate badly on
-e-paper. The app does not call the driver's full-refresh display helpers.
+when a dirty update must be sent. The e-paper browser renders only Clara's
+avatar and the token stream. LCD-style expression transitions, drift, glitch
+effects, heartbeat pulses, status labels, and token-grid animation are disabled
+by removing those paths from the renderer and config. The app does not call the
+driver's full-refresh display helpers.
 
 ## Dependencies On The Pi
 
