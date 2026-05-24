@@ -8,13 +8,15 @@ const tempDirs: string[] = []
 
 afterEach(() => {
 	vi.resetModules()
-	vi.doUnmock("../core/users")
+	vi.doUnmock("../core/paths.ts")
 	for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
 async function loadWorkspaceFiles(root: string) {
-	vi.doMock("../core/users", () => ({
-		userDataDir: () => root,
+	vi.doMock("../core/paths.ts", () => ({
+		CLARA_DIR: root,
+		USERS_DIR: join(root, "users"),
+		SHARED_DIR: join(root, "shared"),
 	}))
 	return import("./workspace")
 }
