@@ -816,8 +816,6 @@ function handleDashboardActivity(envelope) {
 
   if (type === 'system.heartbeat') {
     dashboardState.lastHeartbeatAt = Date.now();
-    touchDashboard();
-    changed = true;
   } else if (type === 'chat.started' || type === 'llm.request.started') {
     setStatus('thinking');
     allocateGridCell('\u2591');
