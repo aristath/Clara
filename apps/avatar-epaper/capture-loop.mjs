@@ -112,6 +112,7 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
       page.setDefaultNavigationTimeout(captureConfig.captureTimeoutMs);
       await page.goto(url, { waitUntil: 'load', timeout: captureConfig.captureTimeoutMs });
     }
+    await refreshPageState(page, captureConfig.captureTimeoutMs);
     return await page.screenshot({
       type: 'png',
       clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT },
@@ -220,6 +221,16 @@ async function settleWithin(promise, timeoutMs) {
   } finally {
     if (timeout) clearTimeout(timeout);
   }
+}
+
+async function refreshPageState(page, timeoutMs) {
+  await page.evaluate(async () => {
+    const tasks = [];
+    if (typeof window.pollStatus === 'function') tasks.push(window.pollStatus());
+    if (typeof window.pollText === 'function') tasks.push(window.pollText());
+    await Promise.all(tasks);
+  });
+  await page.waitForTimeout(Math.min(250, timeoutMs));
 }
 
 class DisplayWorker {
