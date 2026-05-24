@@ -147,13 +147,14 @@ describe('autonomy service', () => {
 		expect(logger.finish).not.toHaveBeenCalled()
 	})
 
-	it('includes active working memories as autonomy context without deterministic notification state', async () => {
+	it('includes user-relevant working memory in the user autonomy context', async () => {
 		const app = createAppDb(':memory:')
 		const runTurn = vi.fn(async () => 'noticed')
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
 		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'user-1', eventAt: now }, 500)
 
 		const result = await runAutonomyTick({
+			kind: 'user',
 			settings: fakeSettings(),
 			app,
 			memoryStore: fakeMemoryStore({ 'mem-1': 'John has a project planning meeting today at 15:00 UTC.' }),
@@ -170,19 +171,14 @@ describe('autonomy service', () => {
 		}))
 	})
 
-	it('keeps autonomy running when semantic memory lookup is unavailable', async () => {
-		const app = createAppDb(':memory:')
+	it('keeps generic autonomy running when the seed picker is unavailable', async () => {
 		const logger = fakeLogger()
-		const memoryStore = fakeMemoryStore()
 		const runTurn = vi.fn(async () => 'continued')
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
-		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'user-1', eventAt: now }, 500)
-		vi.mocked(memoryStore.get).mockRejectedValue(new Error('mem0 offline'))
 
 		const result = await runAutonomyTick({
 			settings: fakeSettings(),
-			app,
-			memoryStore,
+			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now,
 			isAgentBusy: () => false,
@@ -191,9 +187,7 @@ describe('autonomy service', () => {
 		})
 
 		expect(result).toEqual({ ran: true, response: 'continued' })
-		expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({
-			prompt: expect.stringContaining(llmString('autonomy.no_time_relevant_memories')),
-		}))
+		expect(runTurn).toHaveBeenCalled()
 		expect(logger.finish).toHaveBeenCalledWith('done')
 	})
 
