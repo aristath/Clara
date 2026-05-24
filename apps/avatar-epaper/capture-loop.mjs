@@ -15,6 +15,8 @@ import {
 
 const DIR = fileURLToPath(new URL('.', import.meta.url));
 const WORKER_PATH = join(DIR, 'epd4in26-worker.py');
+const DEFAULT_CAPTURE_TIMEOUT_MS = 4000;
+const WORKER_STOP_TIMEOUT_MS = 1500;
 
 export function createEpaperCaptureLoop(config, { appUrl }) {
   const captureConfig = normalizeCaptureConfig(config);
@@ -26,6 +28,7 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
     height: HEIGHT,
     captureIntervalMs: captureConfig.captureIntervalMs,
     displayMode: captureConfig.displayMode,
+    captureTimeoutMs: captureConfig.captureTimeoutMs,
     framesCaptured: 0,
     updatesSent: 0,
     rectsSent: 0,
@@ -47,7 +50,6 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
   async function start() {
     if (status.running) return;
     status.running = true;
-    await display.start();
     timer = setInterval(() => {
       void captureTick();
     }, captureConfig.captureIntervalMs);
@@ -96,23 +98,24 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
       browser = await chromium.launch({
         executablePath,
         headless: true,
-        timeout: 0,
-        args: ['--disable-dev-shm-usage', '--no-sandbox'],
+        timeout: captureConfig.captureTimeoutMs,
+        args: ['--disable-dev-shm-usage', '--disable-gpu', '--no-sandbox'],
       });
       page = await browser.newPage({
         viewport: { width: WIDTH, height: HEIGHT },
         deviceScaleFactor: 1,
         colorScheme: 'light',
       });
-      page.setDefaultTimeout(0);
-      page.setDefaultNavigationTimeout(0);
-      await page.goto(url, { waitUntil: 'load', timeout: 0 });
+      page.setDefaultTimeout(captureConfig.captureTimeoutMs);
+      page.setDefaultNavigationTimeout(captureConfig.captureTimeoutMs);
+      await page.goto(url, { waitUntil: 'load', timeout: captureConfig.captureTimeoutMs });
     }
     return await page.screenshot({
       type: 'png',
       clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT },
       animations: 'disabled',
       scale: 'css',
+      timeout: captureConfig.captureTimeoutMs,
     });
   }
 
@@ -162,7 +165,7 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
     if (browser) {
       const current = browser;
       browser = null;
-      await current.close().catch(() => {});
+      await settleWithin(current.close().catch(() => {}), captureConfig.captureTimeoutMs);
     }
   }
 
@@ -192,7 +195,25 @@ function normalizeCaptureConfig(config) {
   }
   const browserPath = typeof config.browserPath === 'string' ? config.browserPath : '';
   const pythonPath = typeof config.pythonPath === 'string' && config.pythonPath ? config.pythonPath : 'python3';
-  return { captureIntervalMs, displayMode, browserPath, pythonPath };
+  const configuredCaptureTimeoutMs = Number(config.captureTimeoutMs);
+  const captureTimeoutMs = Number.isFinite(configuredCaptureTimeoutMs) && configuredCaptureTimeoutMs > 0
+    ? configuredCaptureTimeoutMs
+    : Math.max(1000, Math.min(DEFAULT_CAPTURE_TIMEOUT_MS, captureIntervalMs - 500));
+  return { captureIntervalMs, captureTimeoutMs, displayMode, browserPath, pythonPath };
+}
+
+async function settleWithin(promise, timeoutMs) {
+  let timeout = null;
+  try {
+    await Promise.race([
+      promise,
+      new Promise((resolve) => {
+        timeout = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
 }
 
 class DisplayWorker {
@@ -202,6 +223,7 @@ class DisplayWorker {
     this.pending = new Map();
     this.nextId = 1;
     this.stdout = '';
+    this.stopping = false;
     this.status = {
       running: false,
       mode: config.displayMode,
@@ -231,9 +253,11 @@ class DisplayWorker {
       if (message) this.status.lastError = message;
     });
     this.child.on('exit', (code, signal) => {
+      const expected = this.stopping;
+      this.stopping = false;
       const message = `display worker exited: ${signal || code}`;
       this.status.running = false;
-      this.status.lastError = message;
+      this.status.lastError = expected ? '' : message;
       this.child = null;
       for (const { reject } of this.pending.values()) reject(new Error(message));
       this.pending.clear();
@@ -252,8 +276,16 @@ class DisplayWorker {
     }
     const child = this.child;
     this.child = null;
+    this.stopping = true;
     child.kill('SIGTERM');
-    await new Promise((resolve) => child.once('exit', resolve));
+    let exited = false;
+    await settleWithin(new Promise((resolve) => {
+      child.once('exit', () => {
+        exited = true;
+        resolve();
+      });
+    }), WORKER_STOP_TIMEOUT_MS);
+    if (!exited) child.kill('SIGKILL');
     this.status.running = false;
   }
 

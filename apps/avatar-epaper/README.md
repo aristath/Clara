@@ -18,6 +18,8 @@ The rendering model is different. The app renders its own browser view
 headlessly at `800x480`, captures a screenshot every `5s`, quantizes it to
 4-gray pixels, compares it with the framebuffer last sent to the panel, and
 sends only changed rectangles to the e-paper worker.
+Chromium capture is bounded to `4s`, so a stuck screenshot attempt cannot pin
+the loop indefinitely.
 
 There are no manually defined display zones. Dirty rectangles are derived from
 actual framebuffer differences and aligned to the panel byte layout.
@@ -37,7 +39,8 @@ Default config:
 
 The first screenshot establishes the comparison baseline and is not sent to the
 panel. After that, updates are calculated only from actual screenshot
-differences. The app does not call the driver's full-refresh display helpers.
+differences. The Python display worker starts only when an actual dirty update
+must be sent. The app does not call the driver's full-refresh display helpers.
 
 ## Dependencies On The Pi
 

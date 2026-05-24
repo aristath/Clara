@@ -36,6 +36,7 @@
   "controlToken": "",
   "epaper": {
     "captureIntervalMs": 5000,
+    "captureTimeoutMs": 4000,
     "displayMode": "hardware",
     "browserPath": "",
     "pythonPath": "python3"

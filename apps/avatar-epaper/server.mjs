@@ -123,6 +123,9 @@ function requireEpaperConfig(value) {
   }
   const epaper = {};
   epaper.captureIntervalMs = requireNumber('epaper.captureIntervalMs', requireField('epaper.captureIntervalMs', value.captureIntervalMs));
+  epaper.captureTimeoutMs = value.captureTimeoutMs === undefined
+    ? undefined
+    : requireNumber('epaper.captureTimeoutMs', value.captureTimeoutMs);
   epaper.displayMode = String(requireField('epaper.displayMode', value.displayMode));
   if (epaper.displayMode !== 'hardware' && epaper.displayMode !== 'log') {
     failConfig('epaper.displayMode must be hardware or log');
@@ -912,3 +915,22 @@ server.listen(PORT, HOST, () => {
   console.log(`Clara Avatar e-paper capture → ${localUrl}`);
   if (bootConfig.activityBridgeEnabled) console.log(`Clara activity bridge → ${bootConfig.claraActivityUrl}`);
 });
+
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const forceExit = setTimeout(() => process.exit(0), 2500);
+  forceExit.unref();
+
+  try {
+    await epaperCapture?.stop();
+  } catch (error) {
+    console.error(`Failed to stop e-paper capture after ${signal}:`, error);
+  }
+
+  server.close(() => process.exit(0));
+}
+
+process.once('SIGINT', () => void shutdown('SIGINT'));
+process.once('SIGTERM', () => void shutdown('SIGTERM'));
