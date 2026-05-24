@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { normalizeJsonOutput, parseItems } from "./step-output"
+import { formatLoopSummary, normalizeJsonOutput, parseItems } from "./step-output"
 
 describe("normalizeJsonOutput", () => {
 	it("normalizes valid JSON", () => {
@@ -46,5 +46,36 @@ describe("parseItems", () => {
 		expect(parseItems('["a", {"b": 2}]', "json-array")).toEqual({ items: ["a", '{"b":2}'] })
 		expect(() => parseItems('{"a":1}', "json-array")).toThrow(/JSON array expected/)
 		expect(() => parseItems("a\nb", "json-array")).toThrow()
+	})
+})
+
+describe("formatLoopSummary", () => {
+	it("singularizes for 1 iteration", () => {
+		expect(formatLoopSummary(1)).toBe("Completed 1 iteration")
+	})
+
+	it("pluralizes for 0", () => {
+		expect(formatLoopSummary(0)).toBe("Completed 0 iterations")
+	})
+
+	it("pluralizes for many", () => {
+		expect(formatLoopSummary(17)).toBe("Completed 17 iterations")
+	})
+
+	it("output stays small even for very large counts", () => {
+		expect(formatLoopSummary(1_000_000).length).toBeLessThan(40)
+	})
+
+	it("includes bounded per-iteration output summaries", () => {
+		const summary = formatLoopSummary(2, ["first result", "second\nresult"])
+		expect(summary).toContain("Completed 2 iterations:")
+		expect(summary).toContain("- 0: first result")
+		expect(summary).toContain("- 1: second result")
+	})
+
+	it("clips long iteration outputs", () => {
+		const summary = formatLoopSummary(1, ["x".repeat(1000)])
+		expect(summary.length).toBeLessThan(320)
+		expect(summary).toContain("...")
 	})
 })
