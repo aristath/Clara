@@ -31,6 +31,7 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
     displayMode: captureConfig.displayMode,
     captureTimeoutMs: captureConfig.captureTimeoutMs,
     displayUpdateTimeoutMs: captureConfig.displayUpdateTimeoutMs,
+    establishPanelOnStart: captureConfig.establishPanelOnStart,
     framesCaptured: 0,
     updatesSent: 0,
     rectsSent: 0,
@@ -129,10 +130,14 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
 
     const targetFrame = Buffer.from(latestFrame);
     if (!displayedFrame) {
-      displayedFrame = targetFrame;
-      lastFailedFrame = null;
-      status.changedPixels = 0;
-      status.lastRects = [];
+      if (!captureConfig.establishPanelOnStart) {
+        displayedFrame = targetFrame;
+        lastFailedFrame = null;
+        status.changedPixels = 0;
+        status.lastRects = [];
+        return;
+      }
+      await sendDisplayUpdate(targetFrame, dirtyRects(null, targetFrame), countChangedPixels(null, targetFrame));
       return;
     }
     if (displayedFrame && targetFrame.equals(displayedFrame)) return;
@@ -147,6 +152,10 @@ export function createEpaperCaptureLoop(config, { appUrl }) {
       return;
     }
 
+    await sendDisplayUpdate(targetFrame, rects, changedPixels);
+  }
+
+  async function sendDisplayUpdate(targetFrame, rects, changedPixels) {
     displayBusy = true;
     try {
       await display.update(rectPayloads(targetFrame, rects));
@@ -216,7 +225,16 @@ function normalizeCaptureConfig(config) {
   const displayUpdateTimeoutMs = Number.isFinite(configuredDisplayUpdateTimeoutMs) && configuredDisplayUpdateTimeoutMs > 0
     ? configuredDisplayUpdateTimeoutMs
     : DEFAULT_DISPLAY_UPDATE_TIMEOUT_MS;
-  return { captureIntervalMs, captureTimeoutMs, displayUpdateTimeoutMs, displayMode, browserPath, pythonPath };
+  const establishPanelOnStart = config.establishPanelOnStart !== false;
+  return {
+    captureIntervalMs,
+    captureTimeoutMs,
+    displayUpdateTimeoutMs,
+    establishPanelOnStart,
+    displayMode,
+    browserPath,
+    pythonPath,
+  };
 }
 
 async function settleWithin(promise, timeoutMs) {

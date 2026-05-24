@@ -17,7 +17,7 @@ The HTTP API intentionally matches the LCD avatar service:
 The rendering model is different. The app renders its own browser view
 headlessly at `800x480`, captures a screenshot every `5s`, quantizes it to
 4-gray pixels, compares it with the framebuffer last sent to the panel, and
-sends only changed rectangles to the e-paper worker.
+sends changed rectangles to the e-paper worker.
 Chromium capture is bounded to `4s`, so a stuck screenshot attempt cannot pin
 the loop indefinitely. Panel updates are also bounded: the Node worker call
 times out after `20s`, and the vendored Waveshare busy wait times out after
@@ -39,10 +39,12 @@ Default config:
 - display worker: `python3 apps/avatar-epaper/epd4in26-worker.py`
 - panel: Waveshare `epd4in26`, `800x480`, 4-gray
 
-The first screenshot establishes the comparison baseline and is not sent to the
-panel. After that, updates are calculated only from actual screenshot
-differences. The Python display worker starts only when an actual dirty update
-must be sent. The app does not call the driver's full-refresh display helpers.
+On startup, the first screenshot is sent once as the panel baseline because the
+physical panel state is otherwise unknown. After that, updates are calculated
+only from actual screenshot differences. The Python display worker starts only
+when a dirty update must be sent. LCD-style glitch effects are disabled for this
+app because transient animation frames accumulate badly on e-paper. The app does
+not call the driver's full-refresh display helpers.
 
 ## Dependencies On The Pi
 

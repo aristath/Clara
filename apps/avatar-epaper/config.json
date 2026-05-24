@@ -11,6 +11,7 @@
   "snapTimingFunction": "steps(1, end)",
   "snapHoldMs": 100,
   "pollIntervalMs": 500,
+  "glitchEnabled": false,
   "glitchIntervalMs": [20000, 30000],
   "glitchDurationMs": [20, 250],
   "glitchForceHorizontal": true,
@@ -38,6 +39,7 @@
     "captureIntervalMs": 5000,
     "captureTimeoutMs": 4000,
     "displayUpdateTimeoutMs": 20000,
+    "establishPanelOnStart": true,
     "displayMode": "hardware",
     "browserPath": "",
     "pythonPath": "python3"
