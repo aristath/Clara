@@ -1,0 +1,17 @@
+[Unit]
+Description=Clara embeddings server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/aristath/clara
+ExecStart=/home/aristath/.clara-embeddings/venvs/ov/bin/python -u /home/aristath/clara/apps/embeddings/server.py --host 0.0.0.0 --port 8091 --device GPU
+StandardOutput=append:/tmp/embeddings.log
+StandardError=append:/tmp/embeddings.log
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+
+[Install]
+WantedBy=default.target
