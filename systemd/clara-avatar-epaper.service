@@ -5,7 +5,7 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=/home/aristath/clara/apps/avatar-epaper
-ExecStart=/usr/bin/node /home/aristath/clara/apps/avatar-epaper/server.mjs
+ExecStart=/usr/local/bin/node /home/aristath/clara/apps/avatar-epaper/server.mjs
 Restart=always
 RestartSec=5
 StandardOutput=append:/tmp/clara-avatar-epaper.log
