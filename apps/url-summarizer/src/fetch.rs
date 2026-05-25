@@ -72,23 +72,29 @@ pub async fn fetch_html_with_obscura(
     wait_until: &str,
 ) -> Result<FetchedHtml> {
     let normalized = normalize_url(url)?;
-    let output = timeout(
-        Duration::from_secs(timeout_seconds),
-        Command::new(binary)
-            .args([
-                "fetch",
-                &normalized,
-                "--dump",
-                "html",
-                "--wait-until",
-                wait_until,
-                "--quiet",
-            ])
-            .output(),
-    )
-    .await
-    .with_context(|| format!("obscura timed out after {timeout_seconds}s"))?
-    .with_context(|| format!("run obscura {}", binary.display()))?;
+    let obscura_timeout = timeout_seconds.to_string();
+    let mut command = Command::new(binary);
+    command
+        .args([
+            "fetch",
+            &normalized,
+            "--dump",
+            "html",
+            "--wait-until",
+            wait_until,
+            "--timeout",
+            &obscura_timeout,
+            "--quiet",
+        ])
+        // Without kill_on_drop, the outer timeout below merely drops the future
+        // and leaves obscura running orphaned — a headless browser stuck on a
+        // page that never reaches its wait condition will pin a core forever.
+        // kill_on_drop guarantees the child dies with the timed-out future.
+        .kill_on_drop(true);
+    let output = timeout(Duration::from_secs(timeout_seconds), command.output())
+        .await
+        .with_context(|| format!("obscura timed out after {timeout_seconds}s"))?
+        .with_context(|| format!("run obscura {}", binary.display()))?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
