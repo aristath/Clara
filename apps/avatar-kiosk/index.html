@@ -113,6 +113,41 @@
       overflow: visible;
     }
 
+    #vitals-panel {
+      width: 100%;
+      padding: 4px 16px 10px;
+      font-family: monospace;
+      text-rendering: geometricPrecision;
+      font-size: 12px;
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .vitals-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .vitals-name {
+      color: #ffb000;
+      font-weight: 600;
+    }
+
+    .vitals-metrics {
+      display: flex;
+      gap: 10px;
+      color: #bbbbbb;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .vitals-row.offline .vitals-name,
+    .vitals-row.offline .vitals-metrics {
+      color: #555555;
+    }
+
     #avatar-container {
       position: relative;
       aspect-ratio: 1 / 1;
@@ -324,6 +359,7 @@
         <div class="frame-div" id="div-b"></div>
         <div id="div-glitch"></div>
       </div>
+      <div id="vitals-panel"></div>
     </section>
     <section id="stream-panel" aria-live="polite">
       <div id="stream-title"></div>

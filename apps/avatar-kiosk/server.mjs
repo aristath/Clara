@@ -111,8 +111,21 @@ function validateConfig(rawConfig) {
   config.maxBodyBytes = requireNumber('maxBodyBytes', requireField('maxBodyBytes', rawConfig.maxBodyBytes));
   config.controlToken = requireField('controlToken', rawConfig.controlToken);
   if (typeof config.controlToken !== 'string') failConfig('controlToken must be a string');
+  config.vitalsPollMs = requireNumber('vitalsPollMs', requireField('vitalsPollMs', rawConfig.vitalsPollMs));
+  config.vitalsTargets = requireVitalsTargets('vitalsTargets', requireField('vitalsTargets', rawConfig.vitalsTargets));
 
   return config;
+}
+
+function requireVitalsTargets(name, value) {
+  if (!Array.isArray(value)) failConfig(`${name} must be an array`);
+  return value.map((target, i) => {
+    if (!target || typeof target !== 'object') failConfig(`${name}[${i}] must be an object`);
+    return {
+      name: requireString(`${name}[${i}].name`, target.name),
+      url: requireString(`${name}[${i}].url`, target.url),
+    };
+  });
 }
 
 function isLoopbackHost(host) {
@@ -568,6 +581,11 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, dashboardState);
     }
 
+    // GET /vitals — latest cluster vitals, aggregated from device-metrics exposers
+    if (req.method === 'GET' && pathname === '/vitals') {
+      return sendJson(res, 200, vitalsState);
+    }
+
     // GET /dashboard/events — push status area state updates to the browser
     if (req.method === 'GET' && pathname === '/dashboard/events') {
       res.writeHead(200, {
@@ -853,6 +871,42 @@ function parseSseEvents(buffer, onEnvelope) {
   return rest;
 }
 
+// Cluster vitals — polled from each device's device-metrics exposer and cached
+// for the kiosk browser to read via GET /vitals. Unreachable devices keep their
+// last shape but flip ok=false.
+const vitalsState = bootConfig.vitalsTargets.map(target => ({
+  name: target.name, cpu: null, mem: null, temp: null, ok: false, updatedAt: 0,
+}));
+
+async function pollVitalsTarget(index) {
+  const target = bootConfig.vitalsTargets[index];
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const response = await fetch(target.url, { signal: controller.signal, cache: 'no-store' });
+    clearTimeout(timer);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    vitalsState[index] = {
+      name: target.name,
+      cpu: typeof data.cpu === 'number' ? data.cpu : null,
+      mem: typeof data.mem === 'number' ? data.mem : null,
+      temp: typeof data.temp === 'number' ? data.temp : null,
+      ok: true,
+      updatedAt: Date.now(),
+    };
+  } catch {
+    vitalsState[index] = { ...vitalsState[index], ok: false };
+  }
+}
+
+async function runVitalsPoller() {
+  for (;;) {
+    await Promise.all(bootConfig.vitalsTargets.map((_, i) => pollVitalsTarget(i)));
+    await new Promise(resolve => setTimeout(resolve, bootConfig.vitalsPollMs));
+  }
+}
+
 async function runAssistantActivityBridge() {
   let lastSeq = Number.MAX_SAFE_INTEGER;
   let lastErrorMessage = '';
@@ -897,6 +951,10 @@ async function runAssistantActivityBridge() {
 
 if (bootConfig.activityBridgeEnabled) {
   runAssistantActivityBridge();
+}
+
+if (bootConfig.vitalsTargets.length > 0) {
+  runVitalsPoller();
 }
 
 server.listen(PORT, HOST, () => {

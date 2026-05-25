@@ -17,6 +17,8 @@
 		"url-summarizer:check": "cargo test --manifest-path apps/url-summarizer/Cargo.toml",
 		"embeddings:start": "/home/aristath/.clara-embeddings/venvs/ov/bin/python -u apps/embeddings/server.py --host 0.0.0.0 --port 8091 --device GPU",
 		"embeddings:check": "python3 -m unittest apps.embeddings.server_test",
+		"device-metrics:start": "python3 apps/device-metrics/server.py",
+		"device-metrics:check": "python3 apps/device-metrics/server_test.py",
 		"eval:task": "node scripts/eval-task.mjs",
 		"chat:embed": "node scripts/index-chat-embeddings.mjs",
 		"test": "vitest run",
