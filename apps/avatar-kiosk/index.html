@@ -103,32 +103,26 @@
 
     #avatar-container {
       position: relative;
-      width: 420px;
-      height: 420px;
+      aspect-ratio: 1 / 1;
+      width: 100%;
       overflow: hidden;
       flex: 0 0 auto;
     }
 
     .frame-div {
       position: absolute;
-      top: 0;
-      left: 0;
-      width: 420px;
-      height: 420px;
-      background-size: auto;
+      inset: 0;
+      background-size: 100% auto;
       background-repeat: no-repeat;
-      background-position: center 0px;
+      background-position: 0 0;
     }
 
     #div-glitch {
       position: absolute;
-      top: 0;
-      left: 0;
-      width: 420px;
-      height: 420px;
-      background-size: auto;
+      inset: 0;
+      background-size: 100% auto;
       background-repeat: no-repeat;
-      background-position: center 0px;
+      background-position: 0 0;
       opacity: 0;
       pointer-events: none;
       z-index: 10;

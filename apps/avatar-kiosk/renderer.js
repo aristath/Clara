@@ -10,17 +10,17 @@ const {
   expressionsUrl: EXPRESSIONS_URL,
   switchMs: SWITCH_MS,
   switchTimingFunction: SWITCH_TIMING_FUNCTION,
-  switchSplicePixels: SWITCH_SPLICE_PIXELS = [8, 32],
+  switchSplicePercent: SWITCH_SPLICE_PERCENT = [1.9, 7.6],
   pollIntervalMs: POLL_INTERVAL_MS,
   glitchIntervalMs: GLITCH_INTERVAL_MS,
   glitchDurationMs: GLITCH_DURATION_MS,
   glitchForceHorizontal: GLITCH_FORCE_HORIZONTAL,
   glitchForceVertical: GLITCH_FORCE_VERTICAL,
-  glitchDiff: GLITCH_DIFF,
+  glitchDiffPercent: GLITCH_DIFF_PERCENT,
   glitchRandomEmotion: GLITCH_RANDOM_EMOTION,
   driftEnabled: DRIFT_ENABLED,
   driftIntervalMs: DRIFT_INTERVAL_MS,
-  driftPixels: DRIFT_PIXELS,
+  driftPercent: DRIFT_PERCENT,
   driftDurationMs: DRIFT_DURATION_MS,
   driftTimingFunction: DRIFT_TIMING_FUNCTION,
   driftHoldMs: DRIFT_HOLD_MS,
@@ -28,7 +28,7 @@ const {
   driftReturnTimingFunction: DRIFT_RETURN_TIMING_FUNCTION,
   horizontalDriftEnabled: HORIZONTAL_DRIFT_ENABLED = false,
   horizontalDriftIntervalMs: HORIZONTAL_DRIFT_INTERVAL_MS = [0, 0],
-  horizontalDriftPixels: HORIZONTAL_DRIFT_PIXELS = [0, 0],
+  horizontalDriftPercent: HORIZONTAL_DRIFT_PERCENT = [0, 0],
   horizontalDriftDurationMs: HORIZONTAL_DRIFT_DURATION_MS = [0, 0],
   horizontalDriftTimingFunction: HORIZONTAL_DRIFT_TIMING_FUNCTION = 'linear',
   textPollIntervalMs: TEXT_POLL_INTERVAL_MS = 500,
@@ -38,7 +38,7 @@ const {
 } = window.__CONFIG__;
 
 const FRAME_COUNT = 9;
-const FRAME_HEIGHT = 420;
+const FRAMES = FRAME_COUNT - 1;
 
 // DOM refs
 const divA = document.getElementById('div-a');
@@ -87,12 +87,15 @@ let phaseHandler = null;
 let phaseTarget = null;
 
 // Helpers
+// yForFrame returns the background-position-y percentage (0..100) that places
+// the given frame fully in view. Frame N maps to (N / 8) × 100%, since the
+// sprite is a 9-cell vertical sheet rendered at background-size: 100% auto.
 function yForFrame(frame) {
-  return -(frame * FRAME_HEIGHT);
+  return (frame / FRAMES) * 100;
 }
 
 function frameForValue(value) {
-  return Math.round(value * (FRAME_COUNT - 1));
+  return Math.round(value * FRAMES);
 }
 
 function valueSpecFor(value) {
@@ -129,26 +132,28 @@ function isStaleRevision(revision) {
   return Number.isInteger(revision) && revision < latestRevision;
 }
 
-function xPosition(offset) {
-  return `calc(50% + ${offset}px)`;
-}
-
+// All position/drift values are in CSS percentage units.
+// • backgroundY (and verticalDriftY) are in background-position-y percent
+//   (0..100 maps to top..bottom of the 9-cell sprite). One frame = 12.5%.
+// • horizontalDriftX is in container-width percent, applied via transform
+//   translateX. We use transform because background-size: 100% auto leaves no
+//   horizontal slack for background-position-x to play in.
 function setBackgroundX(div, baseX) {
   backgroundX.set(div, baseX);
-  div.style.backgroundPositionX = xPosition(baseX + horizontalDriftX);
+  div.style.transform = `translateX(${baseX + horizontalDriftX}%)`;
 }
 
 function setBackgroundY(div, baseY) {
   backgroundY.set(div, baseY);
-  div.style.backgroundPositionY = `${baseY + verticalDriftY}px`;
+  div.style.backgroundPositionY = `${baseY + verticalDriftY}%`;
 }
 
 function applyDriftOffset() {
   for (const [div, baseX] of backgroundX) {
-    div.style.backgroundPositionX = xPosition(baseX + horizontalDriftX);
+    div.style.transform = `translateX(${baseX + horizontalDriftX}%)`;
   }
   for (const [div, baseY] of backgroundY) {
-    div.style.backgroundPositionY = `${baseY + verticalDriftY}px`;
+    div.style.backgroundPositionY = `${baseY + verticalDriftY}%`;
   }
 }
 
@@ -327,7 +332,9 @@ function startRampDown(expression, fromFrame, toFrame, targetFrame) {
 function startSwitch(expression, _toFrame, targetFrame) {
   const otherDiv = activeDiv === divA ? divB : divA;
   const oldDiv = activeDiv;
-  const spliceY = pickAxisDrift(SWITCH_SPLICE_PIXELS);
+  // SWITCH_SPLICE_PERCENT is expressed as % of one frame's visible height; one
+  // frame is FRAMES⁻¹ of the background-position-y range, so divide to convert.
+  const spliceY = pickAxisDrift(SWITCH_SPLICE_PERCENT) / FRAMES;
 
   // Clean up old handlers before starting new phase.
   cleanupPhase();
@@ -337,8 +344,6 @@ function startSwitch(expression, _toFrame, targetFrame) {
   clearTransition(otherDiv);
   forceReflow(oldDiv);
   forceReflow(otherDiv);
-  oldDiv.style.transform = 'translateX(0px)';
-  otherDiv.style.transform = 'translateX(0px)';
   oldDiv.style.zIndex = '1';
   otherDiv.style.zIndex = '2';
   oldDiv.style.opacity = '1';
@@ -528,7 +533,7 @@ function applyDriftTransitions() {
 
 function setHorizontalDrift(x, duration, easing) {
   horizontalDriftTransition = duration > 0
-    ? `background-position-x ${duration}ms ${easing}`
+    ? `transform ${duration}ms ${easing}`
     : null;
   applyDriftTransitions();
   horizontalDriftX = x;
@@ -560,7 +565,7 @@ function scheduleDrift() {
 }
 
 function scheduleVerticalDrift() {
-  if (!DRIFT_ENABLED || !rangeHasDrift(DRIFT_PIXELS)) return;
+  if (!DRIFT_ENABLED || !rangeHasDrift(DRIFT_PERCENT)) return;
   if (verticalDriftTimer || verticalDriftReturnTimer || verticalDriftRescheduleTimer) return;
   const delay = randomRange(DRIFT_INTERVAL_MS[0], DRIFT_INTERVAL_MS[1]);
   verticalDriftTimer = setTimeout(() => {
@@ -575,7 +580,9 @@ function triggerVerticalDrift() {
     return;
   }
 
-  const offset = pickAxisDrift(DRIFT_PIXELS);
+  // DRIFT_PERCENT is in "% of one frame visible height"; divide by FRAMES to
+  // express the same offset in background-position-y % (one frame = 12.5%).
+  const offset = pickAxisDrift(DRIFT_PERCENT) / FRAMES;
   const driftDuration = randomRange(DRIFT_DURATION_MS[0], DRIFT_DURATION_MS[1]);
   const driftHold = randomRange(DRIFT_HOLD_MS[0], DRIFT_HOLD_MS[1]);
   const returnDuration = randomRange(DRIFT_RETURN_MS[0], DRIFT_RETURN_MS[1]);
@@ -592,7 +599,7 @@ function triggerVerticalDrift() {
 }
 
 function scheduleHorizontalDrift() {
-  if (!HORIZONTAL_DRIFT_ENABLED || !rangeHasDrift(HORIZONTAL_DRIFT_PIXELS)) return;
+  if (!HORIZONTAL_DRIFT_ENABLED || !rangeHasDrift(HORIZONTAL_DRIFT_PERCENT)) return;
   if (horizontalDriftTimer) return;
   const delay = randomRange(HORIZONTAL_DRIFT_INTERVAL_MS[0], HORIZONTAL_DRIFT_INTERVAL_MS[1]);
   horizontalDriftTimer = setTimeout(() => {
@@ -607,7 +614,9 @@ function triggerHorizontalDrift() {
     return;
   }
 
-  const offset = pickAxisDrift(HORIZONTAL_DRIFT_PIXELS);
+  // HORIZONTAL_DRIFT_PERCENT is in % of container width — applied directly
+  // via transform translateX, so no unit conversion is needed.
+  const offset = pickAxisDrift(HORIZONTAL_DRIFT_PERCENT);
   const duration = randomRange(HORIZONTAL_DRIFT_DURATION_MS[0], HORIZONTAL_DRIFT_DURATION_MS[1]);
 
   setHorizontalDrift(offset, duration, HORIZONTAL_DRIFT_TIMING_FUNCTION);
@@ -655,29 +664,29 @@ function triggerGlitch() {
   const frame = randomInt(0, FRAME_COUNT - 1);
   const url = imageCache.get(name);
 
-  // Random rectangle. Forced horizontal/vertical strips if configured.
-  // glitchDiff constrains the distance between start and end coordinates.
+  // Random rectangle in percent coordinates (0..100 across container).
+  // glitchDiffPercent constrains the distance between start and end coordinates.
   let x1, y1, x2, y2;
 
-  const diff = GLITCH_DIFF
-    ? randomInt(GLITCH_DIFF[0], GLITCH_DIFF[1])
+  const diff = GLITCH_DIFF_PERCENT
+    ? randomRange(GLITCH_DIFF_PERCENT[0], GLITCH_DIFF_PERCENT[1])
     : null;
 
   if (GLITCH_FORCE_HORIZONTAL) {
     x1 = 0;
-    x2 = 420;
-    y1 = randomInt(0, 419);
-    y2 = diff ? pickWithDiff(y1, diff, 0, 420) : randomInt(0, 419);
+    x2 = 100;
+    y1 = randomRange(0, 100);
+    y2 = diff ? pickWithDiff(y1, diff, 0, 100) : randomRange(0, 100);
   } else if (GLITCH_FORCE_VERTICAL) {
     y1 = 0;
-    y2 = 420;
-    x1 = randomInt(0, 419);
-    x2 = diff ? pickWithDiff(x1, diff, 0, 420) : randomInt(0, 419);
+    y2 = 100;
+    x1 = randomRange(0, 100);
+    x2 = diff ? pickWithDiff(x1, diff, 0, 100) : randomRange(0, 100);
   } else {
-    x1 = randomInt(0, 419);
-    x2 = diff ? pickWithDiff(x1, diff, 0, 420) : randomInt(0, 419);
-    y1 = randomInt(0, 419);
-    y2 = diff ? pickWithDiff(y1, diff, 0, 420) : randomInt(0, 419);
+    x1 = randomRange(0, 100);
+    x2 = diff ? pickWithDiff(x1, diff, 0, 100) : randomRange(0, 100);
+    y1 = randomRange(0, 100);
+    y2 = diff ? pickWithDiff(y1, diff, 0, 100) : randomRange(0, 100);
   }
 
   // Ensure x1 < x2 and y1 < y2 (swap if needed).
@@ -687,8 +696,8 @@ function triggerGlitch() {
   // Position overlay background so the random frame shows, clipped to the rectangle.
   glitchDiv.style.backgroundImage = `url('${url}')`;
   glitchDiv.style.transition = 'none';
-  glitchDiv.style.backgroundPositionY = yForFrame(frame) + 'px';
-  glitchDiv.style.clipPath = `inset(${y1}px ${420 - x2}px ${420 - y2}px ${x1}px)`;
+  glitchDiv.style.backgroundPositionY = `${yForFrame(frame)}%`;
+  glitchDiv.style.clipPath = `inset(${y1}% ${100 - x2}% ${100 - y2}% ${x1}%)`;
   glitchDiv.style.opacity = '1';
 
   setTimeout(() => {
@@ -832,9 +841,7 @@ async function init() {
 
   const idleUrl = imageCache.get('idle');
   divA.style.backgroundImage = `url('${idleUrl}')`;
-  // Keep the inactive black buffer transparent over the initial idle frame.
-  divA.style.transform = 'translateX(0px)';
-  divB.style.transform = 'translateX(0px)';
+  // setBackgroundX writes the transform; no need to seed translateX manually.
   divA.style.opacity = '1';
   divB.style.opacity = '0';
   divA.style.zIndex = '1';
@@ -843,8 +850,7 @@ async function init() {
   setBackgroundX(divB, 0);
   setBackgroundY(divA, 0);
   setBackgroundY(divB, 0);
-  glitchDiv.style.backgroundPositionX = 'center';
-  glitchDiv.style.backgroundPositionY = '0px';
+  glitchDiv.style.backgroundPositionY = '0%';
   activeDiv = divA;
   currentExpression = 'idle';
   currentFrame = 0;
