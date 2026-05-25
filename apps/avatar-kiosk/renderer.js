@@ -939,6 +939,14 @@ const STATUS_COLORS = {
   error: { bg: '#cc0000', fg: '#ffffff' },
 };
 
+const STATUS_GLYPHS = {
+  thinking: '⋯',
+  tool: '⚙',
+  task: '▶',
+  success: '✓',
+  error: '✗',
+};
+
 let latestDashboard = null;
 let dashboardPollInFlight = false;
 let dashboardPollTimer = null;
@@ -1099,41 +1107,14 @@ function renderStatusBar() {
   }
 
   const colors = STATUS_COLORS[status] || STATUS_COLORS.thinking;
+  const glyph = STATUS_GLYPHS[status] || STATUS_GLYPHS.thinking;
+  statusStatusEl.textContent = status === 'tool' && tool ? `${glyph} ${tool}` : glyph;
+  statusStatusEl.style.background = colors.bg;
+  statusStatusEl.style.color = colors.fg;
+  statusStatusEl.classList.add('visible');
 
-  if (status === 'tool' && tool) {
-    statusStatusEl.textContent = tool;
-    statusStatusEl.style.background = colors.bg;
-    statusStatusEl.style.color = colors.fg;
-    statusStatusEl.classList.add('visible');
-  } else if (status === 'thinking') {
-    statusStatusEl.textContent = 'thinking';
-    statusStatusEl.style.background = colors.bg;
-    statusStatusEl.style.color = colors.fg;
-    statusStatusEl.classList.add('visible');
-  } else if (status === 'task') {
-    statusStatusEl.textContent = 'task';
-    statusStatusEl.style.background = colors.bg;
-    statusStatusEl.style.color = colors.fg;
-    statusStatusEl.classList.add('visible');
-  } else if (status === 'success') {
-    statusStatusEl.textContent = '✓';
-    statusStatusEl.style.background = colors.bg;
-    statusStatusEl.style.color = colors.fg;
-    statusStatusEl.classList.add('visible');
-  } else if (status === 'error') {
-    statusStatusEl.textContent = '✗';
-    statusStatusEl.style.background = colors.bg;
-    statusStatusEl.style.color = colors.fg;
-    statusStatusEl.classList.add('visible');
-  }
-
-  if (taskName && stepLabel) {
-    statusTaskEl.textContent = `${taskName}/${stepLabel}`;
-    statusTaskEl.style.background = '#cccc00';
-    statusTaskEl.style.color = '#000000';
-    statusTaskEl.classList.add('visible');
-  } else if (taskName) {
-    statusTaskEl.textContent = taskName;
+  if (taskName) {
+    statusTaskEl.textContent = stepLabel ? `${taskName}/${stepLabel}` : taskName;
     statusTaskEl.style.background = '#cccc00';
     statusTaskEl.style.color = '#000000';
     statusTaskEl.classList.add('visible');
