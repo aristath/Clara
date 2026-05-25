@@ -929,6 +929,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const statusHeartEl = document.getElementById('status-heart');
 const statusStatusEl = document.getElementById('status-status');
 const statusTaskEl = document.getElementById('status-task');
+const statusParamsEl = document.getElementById('status-params');
 const neuronPanelEl = document.getElementById('neuron-panel');
 
 const STATUS_COLORS = {
@@ -1103,6 +1104,7 @@ function renderStatusBar() {
   if (status === 'idle') {
     statusStatusEl.classList.remove('visible');
     statusTaskEl.classList.remove('visible');
+    if (statusParamsEl) statusParamsEl.textContent = '';
     return;
   }
 
@@ -1121,6 +1123,8 @@ function renderStatusBar() {
   } else {
     statusTaskEl.classList.remove('visible');
   }
+
+  if (statusParamsEl) statusParamsEl.textContent = latestDashboard.stepParams || '';
 }
 
 // --- Pulse engine ---

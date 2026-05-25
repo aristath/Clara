@@ -232,6 +232,7 @@ const dashboardState = {
   tool: '',
   taskName: '',
   stepLabel: '',
+  stepParams: '',
   pulses: [],
   lastHeartbeatAt: 0,
   revision: dashboardRevision,
@@ -283,6 +284,7 @@ function setStatus(status, duration) {
 function clearTaskInfo() {
   dashboardState.taskName = '';
   dashboardState.stepLabel = '';
+  dashboardState.stepParams = '';
   touchDashboard();
 }
 
@@ -803,6 +805,7 @@ function handleDashboardActivity(envelope) {
     changed = true;
   } else if (type === 'task.step.started') {
     dashboardState.stepLabel = typeof event.label === 'string' ? event.label : '';
+    dashboardState.stepParams = typeof event.paramsSummary === 'string' ? event.paramsSummary : '';
     touchDashboard();
     changed = true;
   } else if (type === 'task.cancelled') {

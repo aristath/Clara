@@ -3,7 +3,7 @@ interface ExecutionEventScope {
 }
 
 export type ExecutionEvent =
-	| ({ type: "node:start";    id: string; label: string } & ExecutionEventScope)
+	| ({ type: "node:start";    id: string; label: string; summary?: string } & ExecutionEventScope)
 	| ({ type: "node:waiting";  id: string; label: string; reason: string } & ExecutionEventScope)
 	| ({ type: "node:token";    id: string; text: string } & ExecutionEventScope)
 	| ({ type: "node:complete"; id: string; label: string; output: string } & ExecutionEventScope)
