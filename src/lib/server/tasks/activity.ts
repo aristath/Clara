@@ -39,6 +39,7 @@ export function emitTaskExecutionActivity(
 			...source,
 			stepId: eventStepKey(event),
 			label: event.label,
+			paramsSummary: event.summary,
 		})
 	} else if (event.type === "node:waiting") {
 		emitTaskActivity(runId, task, "task.step.waiting", {

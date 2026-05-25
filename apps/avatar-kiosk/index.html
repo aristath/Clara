@@ -91,6 +91,20 @@
       display: inline;
     }
 
+    #status-params {
+      font-size: 11px;
+      line-height: 1.3;
+      color: #888888;
+      margin: 4px 0 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #status-params:empty {
+      margin: 0;
+    }
+
     #neuron-panel {
       display: block;
       width: 100%;
@@ -302,6 +316,7 @@
           <span id="status-status"></span>
           <span id="status-task"></span>
         </div>
+        <div id="status-params"></div>
         <svg id="neuron-panel" xmlns="http://www.w3.org/2000/svg"></svg>
       </div>
       <div id="avatar-container">

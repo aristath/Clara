@@ -39,6 +39,28 @@ function agentWorkId(step: ExecutionStep, loopPath: string): string {
 	return loopPath ? `${loopPath}/${step.id}` : step.id
 }
 
+// One-line, human-readable summary of what a step does — surfaced in the
+// avatar kiosk's task panel. Capped so a long command/prompt stays compact.
+function summarizeStep(step: ExecutionStep): string | undefined {
+	let raw: string | undefined
+	switch (step.type) {
+		case "shell": raw = step.config.command; break
+		case "tool": {
+			const args = step.config.args ? Object.keys(step.config.args).join(", ") : ""
+			raw = args ? `${step.config.tool}(${args})` : step.config.tool
+			break
+		}
+		case "prompt":
+		case "magi": raw = step.config.prompt; break
+		case "condition": raw = step.config.question; break
+		case "loop": raw = step.config.itemsFrom ? `loop ${step.config.itemsFrom}` : "loop"; break
+		case "until": raw = step.config.condition ? `until ${step.config.condition}` : "until"; break
+	}
+	const oneLine = raw?.replace(/\s+/g, " ").trim()
+	if (!oneLine) return undefined
+	return oneLine.length > 80 ? `${oneLine.slice(0, 79)}…` : oneLine
+}
+
 function scopeEvent<T extends ExecutionEvent>(event: T, loopPath: string): T {
 	if (event.type === "done") return event
 	return loopPath ? { ...event, loopPath } : event
@@ -179,7 +201,7 @@ async function* executeSteps(
 					await durableState.set(stateKey, "running")
 				}
 			}
-			yield scopeEvent({ type: "node:start", id: step.id, label: step.label }, loopPath)
+			yield scopeEvent({ type: "node:start", id: step.id, label: step.label, summary: summarizeStep(step) }, loopPath)
 			stepLog?.({ eventType: "step_start", stepId: step.id, stepLabel: step.label, loopPath })
 		}
 
