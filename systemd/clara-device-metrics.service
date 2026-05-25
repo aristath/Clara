@@ -1,0 +1,15 @@
+[Unit]
+Description=Clara device metrics exposer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/aristath/clara
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/aristath/clara/apps/device-metrics/server.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

@@ -33,5 +33,10 @@
   "textPollIntervalMs": 500,
   "activityBridgeEnabled": true,
   "claraActivityUrl": "http://127.0.0.1:3000/api/activity/stream",
-  "controlToken": ""
+  "controlToken": "",
+  "vitalsPollMs": 4000,
+  "vitalsTargets": [
+    { "name": "pi", "url": "http://127.0.0.1:9300/metrics" },
+    { "name": "iota", "url": "http://192.168.1.22:9300/metrics" }
+  ]
 }

@@ -1254,3 +1254,69 @@ if (neuronPanelEl && 'ResizeObserver' in window) {
 measurePanel();
 scheduleIdleSpark();
 connectDashboardEvents();
+
+// --- Cluster vitals ---
+// Per-device readout (temp · cpu% · mem%) polled from the kiosk's /vitals
+// aggregate. Numbers change continuously, so the panel is never truly static.
+
+const VITALS_POLL_MS = 4000;
+const vitalsPanelEl = document.getElementById('vitals-panel');
+
+function tempColor(temp) {
+  if (temp == null) return '#888888';
+  if (temp >= 75) return '#e54848';
+  if (temp >= 60) return '#ffb000';
+  return '#39d353';
+}
+
+function metricText(value, suffix) {
+  return value == null ? '—' : `${Math.round(value)}${suffix}`;
+}
+
+function renderVitals(devices) {
+  if (!vitalsPanelEl || !Array.isArray(devices)) return;
+  vitalsPanelEl.replaceChildren();
+  for (const device of devices) {
+    const row = document.createElement('div');
+    row.className = device.ok ? 'vitals-row' : 'vitals-row offline';
+
+    const name = document.createElement('span');
+    name.className = 'vitals-name';
+    name.textContent = device.name;
+
+    const metrics = document.createElement('span');
+    metrics.className = 'vitals-metrics';
+    if (device.ok) {
+      const temp = document.createElement('span');
+      temp.textContent = metricText(device.temp, '°');
+      temp.style.color = tempColor(device.temp);
+      const cpu = document.createElement('span');
+      cpu.textContent = metricText(device.cpu, '%');
+      const mem = document.createElement('span');
+      mem.textContent = metricText(device.mem, '%');
+      metrics.append(temp, cpu, mem);
+    } else {
+      const off = document.createElement('span');
+      off.textContent = 'offline';
+      metrics.append(off);
+    }
+
+    row.append(name, metrics);
+    vitalsPanelEl.append(row);
+  }
+}
+
+async function pollVitals() {
+  try {
+    const res = await fetch('/vitals', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    renderVitals(await res.json());
+  } catch (err) {
+    console.warn('Vitals poll error:', err.message);
+  }
+}
+
+if (vitalsPanelEl) {
+  pollVitals();
+  setInterval(pollVitals, VITALS_POLL_MS);
+}

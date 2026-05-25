@@ -197,6 +197,18 @@ GET /dashboard/events
 
 SSE stream pushing dashboard state updates. The browser subscribes and falls back to polling `GET /dashboard` if events disconnect.
 
+```http
+GET /vitals
+```
+
+Latest cluster vitals, aggregated by the kiosk server from each `vitalsTargets` device's `device-metrics` exposer.
+
+```json
+[{ "name": "pi", "cpu": 12.4, "mem": 38.1, "temp": 47.8, "ok": true, "updatedAt": 1716000000000 }]
+```
+
+Unreachable devices keep their last shape with `ok: false`. The browser polls this every `vitalsPollMs` and renders a per-device readout (temp · cpu% · mem%) below the avatar, with temperature colour-coded (green < 60°, amber < 75°, red ≥ 75°).
+
 The dashboard renders above Clara's avatar: a status bar with a heartbeat indicator and colored status spans, and a neuron panel where each incoming pulse fires a coloured edge between two nearby nodes (white for chat/user, amber for reasoning, green for tool, red for task/status). Nothing is permanently drawn — nodes only become visible when they fire and fade within ~600ms, both to keep the panel feeling alive and as deliberate burn-in protection. The heart animates one lub-dub sequence only when a real `system.heartbeat` activity event arrives; if heartbeats go stale (>12s), the indicator is hidden.
 
 ## Config
@@ -240,6 +252,8 @@ The dashboard renders above Clara's avatar: a status bar with a heartbeat indica
 | `textPollIntervalMs` | number | `500` | Browser fallback polling interval for the token stream |
 | `activityBridgeEnabled` | boolean | `true` | Append Clara activity SSE events into the token stream |
 | `claraActivityUrl` | string | `"http://127.0.0.1:3000/api/activity/stream"` | Clara activity SSE URL used when the bridge is enabled |
+| `vitalsPollMs` | number | `4000` | Interval for polling each device-metrics exposer |
+| `vitalsTargets` | array | — | `[{name, url}]` cluster devices whose `/metrics` are aggregated into `/vitals` |
 
 If `host` is not loopback, `controlToken` is required.
 
