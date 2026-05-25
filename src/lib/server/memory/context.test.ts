@@ -81,6 +81,17 @@ describe("Memory chat context", () => {
 		expect(calls).toBe(0)
 	})
 
+	it("allows memory context lookups up to ten seconds", async () => {
+		let timeoutMs = 0
+		await buildMemoryContext(
+			{ ...settings, memoryContext: { timeoutMs: 10_000 } },
+			[{ role: "user", content: "This is long enough to search memories." }],
+			{ queryRecords: async (_query, opts) => { timeoutMs = opts.timeoutMs; return [] } },
+		)
+
+		expect(timeoutMs).toBe(10_000)
+	})
+
 	it("returns null when the lookup fails", async () => {
 		const context = await buildMemoryContext(
 			settings,
