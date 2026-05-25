@@ -11,8 +11,7 @@ import { displayText, parseStoredContent } from "$lib/types/chat"
 
 const DEFAULT_EMBED_TIMEOUT_MS = 8_000
 const DEFAULT_SEARCH_LIMIT = 5
-const DEFAULT_INDEX_BATCH = 32
-const DEFAULT_INDEX_EMBED_BATCH = 8
+const DEFAULT_INDEX_BATCH = 120
 const DEFAULT_INDEX_SCAN_PAGE = 500
 const DEFAULT_SEARCH_POOL = 5000
 const MIN_TEXT_LENGTH = 12
@@ -118,7 +117,7 @@ export async function indexRecentMessages(
 	if (!candidates.length) return { indexed: 0, skipped: scanned }
 
 	const embedTexts = options.embedTexts ?? embedWithOpenAICompatibleApi
-	const embeddings = await embedCandidates(candidates, config, embedTexts)
+	const embeddings = await embedTextBatch(candidates.map((candidate) => candidate.text), config, embedTexts)
 	const now = Date.now()
 	let indexed = 0
 	for (let i = 0; i < candidates.length; i++) {
@@ -135,19 +134,6 @@ export async function indexRecentMessages(
 		indexed++
 	}
 	return { indexed, skipped: scanned - indexed }
-}
-
-async function embedCandidates(
-	candidates: Array<{ text: string }>,
-	config: EmbeddingConfig,
-	embedder: (texts: string[], config: EmbeddingConfig) => Promise<number[][]>,
-): Promise<number[][]> {
-	const embeddings: number[][] = []
-	for (let offset = 0; offset < candidates.length; offset += DEFAULT_INDEX_EMBED_BATCH) {
-		const batch = candidates.slice(offset, offset + DEFAULT_INDEX_EMBED_BATCH)
-		embeddings.push(...await embedTextBatch(batch.map((candidate) => candidate.text), config, embedder))
-	}
-	return embeddings
 }
 
 function collectEmbeddingCandidates(
