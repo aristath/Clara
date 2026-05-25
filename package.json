@@ -15,8 +15,6 @@
 		"avatar:check": "node --check apps/avatar-kiosk/server.mjs && node --check apps/avatar-kiosk/renderer.js && bash -n apps/avatar-kiosk/kiosk.sh && node scripts/check-avatar-kiosk.mjs",
 		"url-summarizer:start": "cargo run --manifest-path apps/url-summarizer/Cargo.toml -- serve",
 		"url-summarizer:check": "cargo test --manifest-path apps/url-summarizer/Cargo.toml",
-		"embeddings:start": "/home/aristath/.clara-embeddings/venvs/ov/bin/python -u apps/embeddings/server.py --host 0.0.0.0 --port 8091 --device GPU",
-		"embeddings:check": "python3 -m unittest apps.embeddings.server_test",
 		"device-metrics:start": "python3 apps/device-metrics/server.py",
 		"device-metrics:check": "python3 apps/device-metrics/server_test.py",
 		"eval:task": "node scripts/eval-task.mjs",
