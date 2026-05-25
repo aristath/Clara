@@ -13,8 +13,6 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"avatar:start": "node apps/avatar-kiosk/server.mjs",
 		"avatar:check": "node --check apps/avatar-kiosk/server.mjs && node --check apps/avatar-kiosk/renderer.js && bash -n apps/avatar-kiosk/kiosk.sh && node scripts/check-avatar-kiosk.mjs",
-		"avatar-epaper:start": "node apps/avatar-epaper/server.mjs",
-		"avatar-epaper:check": "node --check apps/avatar-epaper/server.mjs && node --check apps/avatar-epaper/renderer.js && node --check apps/avatar-epaper/capture-loop.mjs && node --check apps/avatar-epaper/epaper-diff.mjs && node --test apps/avatar-epaper/epaper-diff.test.mjs && python3 -m py_compile apps/avatar-epaper/epd4in26-worker.py && node scripts/check-avatar-epaper.mjs",
 		"url-summarizer:start": "cargo run --manifest-path apps/url-summarizer/Cargo.toml -- serve",
 		"url-summarizer:check": "cargo test --manifest-path apps/url-summarizer/Cargo.toml",
 		"embeddings:start": "/home/aristath/.clara-embeddings/venvs/ov/bin/python -u apps/embeddings/server.py --host 0.0.0.0 --port 8091 --device GPU",
