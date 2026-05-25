@@ -901,17 +901,37 @@ function startPolling() {
 
 init();
 
-// --- Dashboard (status bar + token grid) ---
+// --- Dashboard (status bar + neuron pulse panel) ---
 
 const HEARTBEAT_STALE_MS = 12000;
-const GRID_ROWS = 6;
-let gridCols = 25;
-let charWidth = 14;
+
+// Neuron panel — nothing is permanently drawn. Nodes have fixed (random per
+// boot) positions but stay invisible until a pulse fires. Pulses fade fully
+// in < 600ms, so no pixel stays lit; that's deliberate burn-in protection.
+const NEURON_COUNT = 30;
+const NEURON_MARGIN = 8;
+const EDGES_PER_NODE = 3;
+const PULSE_TRAVEL_MS = 300;
+const NODE_FLASH_MS = 220;
+const EDGE_FADE_MS = 350;
+const CASCADE_PROBABILITY = 0.3;
+const IDLE_SPARK_INTERVAL_MS = [2500, 9000];
+
+const KIND_COLORS = {
+  chat: '#ffffff',
+  user: '#ffffff',
+  reasoning: '#ffb000',
+  tool: '#39d353',
+  task: '#e54848',
+  status: '#e54848',
+};
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const statusHeartEl = document.getElementById('status-heart');
 const statusStatusEl = document.getElementById('status-status');
 const statusTaskEl = document.getElementById('status-task');
-const statusGridEl = document.getElementById('status-grid');
+const neuronPanelEl = document.getElementById('neuron-panel');
 
 const STATUS_COLORS = {
   thinking: { bg: '#0000cc', fg: '#ffffff' },
@@ -926,42 +946,15 @@ let dashboardPollInFlight = false;
 let dashboardPollTimer = null;
 let dashboardReconnectTimer = null;
 let dashboardEventSource = null;
-let gridExpiryTimer = null;
 let heartAnimationTimer = null;
 let heartStaleTimer = null;
 let lastRenderedHeartbeatAt = 0;
-const gridCellSlots = new Map();
 
-function measureCharWidth() {
-  if (!statusGridEl) return;
-  const style = getComputedStyle(statusGridEl);
-  const el = document.createElement('span');
-  el.style.font = style.font;
-  el.style.letterSpacing = style.letterSpacing;
-  el.style.visibility = 'hidden';
-  el.style.position = 'absolute';
-  el.textContent = 'AAAAAAAAAA';
-  document.body.appendChild(el);
-  charWidth = (el.getBoundingClientRect().width || el.offsetWidth || 140) / 10;
-  document.body.removeChild(el);
-}
-
-function calculateGridCols() {
-  measureCharWidth();
-  const areaEl = document.getElementById('status-area');
-  const availableWidth = statusGridEl?.clientWidth || (areaEl ? areaEl.clientWidth : 500);
-  const nextGridCols = Math.max(10, Math.floor(availableWidth / Math.max(1, charWidth)));
-  if (nextGridCols !== gridCols) {
-    gridCols = nextGridCols;
-    gridCellSlots.clear();
-  }
-}
-
-function updateGridLayout() {
-  const previousGridCols = gridCols;
-  calculateGridCols();
-  if (previousGridCols !== gridCols) renderGrid();
-}
+let neuronNodes = [];       // [{x, y}]
+let neuronAdjacency = [];   // [[neighborIdx, ...], ...] — k-nearest
+let neuronSized = false;
+let lastSeenPulseId = 0;
+let idleSparkTimer = null;
 
 function connectDashboardEvents() {
   if (!('EventSource' in window)) {
@@ -1026,7 +1019,7 @@ function renderDashboard() {
   if (!latestDashboard) return;
   renderHeart();
   renderStatusBar();
-  renderGrid();
+  renderPulses();
 }
 
 function renderHeart() {
@@ -1152,69 +1145,138 @@ function renderStatusBar() {
   }
 }
 
-function renderGrid() {
+// --- Neuron graph + pulse engine ---
+
+function buildNeuronGraph() {
+  if (!neuronPanelEl) return false;
+  const rect = neuronPanelEl.getBoundingClientRect();
+  const w = rect.width;
+  const h = rect.height;
+  if (w <= 0 || h <= 0) return false;
+
+  neuronNodes = [];
+  for (let i = 0; i < NEURON_COUNT; i++) {
+    neuronNodes.push({
+      x: NEURON_MARGIN + Math.random() * (w - 2 * NEURON_MARGIN),
+      y: NEURON_MARGIN + Math.random() * (h - 2 * NEURON_MARGIN),
+    });
+  }
+
+  neuronAdjacency = neuronNodes.map((node, i) => {
+    return neuronNodes
+      .map((other, j) => ({ j, d: Math.hypot(other.x - node.x, other.y - node.y) }))
+      .filter(({ j }) => j !== i)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, EDGES_PER_NODE)
+      .map(({ j }) => j);
+  });
+
+  neuronSized = true;
+  return true;
+}
+
+function createSvgEl(name, attrs) {
+  const el = document.createElementNS(SVG_NS, name);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+}
+
+function ephemeralAdd(el, animation) {
+  neuronPanelEl.appendChild(el);
+  animation.finished.then(() => el.remove()).catch(() => el.remove());
+}
+
+function flashNode(pos, color) {
+  const node = createSvgEl('circle', {
+    cx: pos.x, cy: pos.y, r: 3, fill: color, opacity: 1,
+  });
+  const anim = node.animate(
+    [{ opacity: 1, r: 3 }, { opacity: 0, r: 7 }],
+    { duration: NODE_FLASH_MS, easing: 'ease-out' },
+  );
+  ephemeralAdd(node, anim);
+}
+
+function fireEdge(source, target, color) {
+  const edge = createSvgEl('line', {
+    x1: source.x, y1: source.y, x2: target.x, y2: target.y,
+    stroke: color, 'stroke-width': 1, opacity: 0,
+  });
+  const edgeAnim = edge.animate(
+    [{ opacity: 0 }, { opacity: 0.55, offset: 0.3 }, { opacity: 0 }],
+    { duration: EDGE_FADE_MS, easing: 'linear' },
+  );
+  ephemeralAdd(edge, edgeAnim);
+
+  const traveler = createSvgEl('circle', {
+    cx: source.x, cy: source.y, r: 2, fill: color,
+  });
+  const travelAnim = traveler.animate(
+    [{ cx: source.x, cy: source.y }, { cx: target.x, cy: target.y }],
+    { duration: PULSE_TRAVEL_MS, easing: 'ease-in-out', fill: 'forwards' },
+  );
+  ephemeralAdd(traveler, travelAnim);
+}
+
+function firePulse(kind, sourceIdx = null, excludeIdx = -1) {
+  if (!neuronSized && !buildNeuronGraph()) return;
+  if (neuronNodes.length === 0) return;
+
+  const color = KIND_COLORS[kind] || KIND_COLORS.chat;
+  const sIdx = sourceIdx !== null
+    ? sourceIdx
+    : Math.floor(Math.random() * neuronNodes.length);
+
+  const candidates = neuronAdjacency[sIdx].filter((j) => j !== excludeIdx);
+  if (candidates.length === 0) return;
+  const tIdx = candidates[Math.floor(Math.random() * candidates.length)];
+
+  const source = neuronNodes[sIdx];
+  const target = neuronNodes[tIdx];
+
+  flashNode(source, color);
+  fireEdge(source, target, color);
+
+  setTimeout(() => {
+    flashNode(target, color);
+    if (Math.random() < CASCADE_PROBABILITY) {
+      firePulse(kind, tIdx, sIdx);
+    }
+  }, PULSE_TRAVEL_MS);
+}
+
+function renderPulses() {
   if (!latestDashboard) return;
   const now = Date.now();
-  const grid = Array.isArray(latestDashboard.grid) ? latestDashboard.grid : [];
-  let nextExpiry = Infinity;
-
-  clearTimeout(gridExpiryTimer);
-  gridExpiryTimer = null;
-
-  // Build grid buffer
-  const totalCells = gridCols * GRID_ROWS;
-  const buffer = new Array(totalCells).fill(' ');
-  const activeCells = grid.filter((cell) => cell.expiresAt > now && Number.isInteger(cell.id));
-  const activeIds = new Set(activeCells.map((cell) => cell.id));
-  for (const id of gridCellSlots.keys()) {
-    if (!activeIds.has(id)) gridCellSlots.delete(id);
-  }
-  const occupied = new Set();
-
-  // Place lit cells
-  for (const cell of activeCells) {
-    const index = gridSlotForCell(cell.id, occupied, totalCells);
-    if (index < 0) continue;
-    buffer[index] = cell.char;
-    nextExpiry = Math.min(nextExpiry, cell.expiresAt);
-  }
-
-  // Build string with newlines and padding
-  let text = '';
-  for (let row = 0; row < GRID_ROWS; row++) {
-    if (row > 0) text += '\n';
-    const start = row * gridCols;
-    text += buffer.slice(start, start + gridCols).join('');
-  }
-
-  statusGridEl.textContent = text;
-
-  if (Number.isFinite(nextExpiry)) {
-    gridExpiryTimer = setTimeout(renderGrid, Math.max(0, nextExpiry - now) + 20);
+  const pulses = Array.isArray(latestDashboard.pulses) ? latestDashboard.pulses : [];
+  for (const pulse of pulses) {
+    if (pulse.id > lastSeenPulseId && pulse.expiresAt > now) {
+      firePulse(pulse.kind);
+      lastSeenPulseId = pulse.id;
+    }
   }
 }
 
-function gridSlotForCell(id, occupied, totalCells) {
-  const existing = gridCellSlots.get(id);
-  if (existing >= 0 && existing < totalCells && !occupied.has(existing)) {
-    occupied.add(existing);
-    return existing;
-  }
-
-  const available = [];
-  for (let index = 0; index < totalCells; index++) {
-    if (!occupied.has(index)) available.push(index);
-  }
-  if (available.length === 0) return -1;
-  const index = available[Math.floor(Math.random() * available.length)];
-  gridCellSlots.set(id, index);
-  occupied.add(index);
-  return index;
+function scheduleIdleSpark() {
+  clearTimeout(idleSparkTimer);
+  const delay = randomRange(IDLE_SPARK_INTERVAL_MS[0], IDLE_SPARK_INTERVAL_MS[1]);
+  idleSparkTimer = setTimeout(() => {
+    firePulse('chat');
+    scheduleIdleSpark();
+  }, delay);
 }
 
-calculateGridCols();
-window.addEventListener('resize', updateGridLayout);
-if (document.fonts?.ready) {
-  document.fonts.ready.then(updateGridLayout).catch(() => {});
+function rebuildNeuronGraph() {
+  neuronSized = false;
+  buildNeuronGraph();
 }
+
+if (neuronPanelEl && 'ResizeObserver' in window) {
+  new ResizeObserver(rebuildNeuronGraph).observe(neuronPanelEl);
+} else {
+  window.addEventListener('resize', rebuildNeuronGraph);
+}
+
+buildNeuronGraph();
+scheduleIdleSpark();
 connectDashboardEvents();
