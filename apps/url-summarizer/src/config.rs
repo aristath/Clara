@@ -19,6 +19,8 @@ pub struct Config {
     pub obscura_binary: String,
     #[serde(default = "default_obscura_wait_until")]
     pub obscura_wait_until: String,
+    #[serde(default = "default_failure_cooldown_seconds")]
+    pub failure_cooldown_seconds: u64,
     pub max_input_sentences: usize,
     pub max_summary_sentences: usize,
 }
@@ -58,6 +60,13 @@ impl Config {
 
     pub fn obscura_binary_path(&self) -> PathBuf {
         expand_home(&self.obscura_binary)
+    }
+
+    pub fn failure_cooldown_ms(&self) -> i64 {
+        self.failure_cooldown_seconds
+            .saturating_mul(1000)
+            .try_into()
+            .unwrap_or(i64::MAX)
     }
 
     pub fn service_url(&self) -> String {
@@ -122,7 +131,11 @@ fn default_obscura_binary_string() -> String {
 }
 
 fn default_obscura_wait_until() -> String {
-    "networkidle0".into()
+    "load".into()
+}
+
+fn default_failure_cooldown_seconds() -> u64 {
+    21_600 // 6 hours — a URL that just failed isn't re-fetched until this elapses
 }
 
 fn expand_home(value: &str) -> PathBuf {
@@ -159,6 +172,7 @@ mod tests {
             raw_html_cap_bytes: 2_000_000,
             obscura_binary: "~/.clara-url-summarizer/bin/obscura".into(),
             obscura_wait_until: "networkidle0".into(),
+            failure_cooldown_seconds: 21_600,
             max_input_sentences: 96,
             max_summary_sentences: 6,
         };
@@ -180,6 +194,7 @@ mod tests {
             raw_html_cap_bytes: 2_000_000,
             obscura_binary: "~/.clara-url-summarizer/bin/obscura".into(),
             obscura_wait_until: "networkidle0".into(),
+            failure_cooldown_seconds: 21_600,
             max_input_sentences: 96,
             max_summary_sentences: 6,
         };

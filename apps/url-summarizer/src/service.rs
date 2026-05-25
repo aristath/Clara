@@ -137,6 +137,20 @@ async fn read_article_inner(
             }
             return Ok(cached);
         }
+        // A URL that failed recently returns its stored failure instead of
+        // being re-fetched, so a poison URL can't drive a fetch-fail-refetch
+        // loop that pins obscura and OOMs the box.
+        if let Some(mut cached) = state
+            .store
+            .get_recent_failure(&url, state.config.failure_cooldown_ms())?
+        {
+            cached.cache_status = CacheStatus::Hit;
+            cached.method = FetchMethod::Cache;
+            if !request.include_content {
+                cached.content = None;
+            }
+            return Ok(cached);
+        }
     }
 
     let _permit = state.fetches.acquire().await?;

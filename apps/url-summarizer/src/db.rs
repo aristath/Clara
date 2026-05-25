@@ -66,6 +66,29 @@ impl Store {
         Ok(row)
     }
 
+    /// Return a cached non-ok result for `url` if it was last updated within
+    /// `cooldown_ms`. Lets the caller skip re-fetching a URL that just failed,
+    /// so a poison URL can't drive a tight fetch-fail-refetch loop.
+    pub fn get_recent_failure(&self, url: &str, cooldown_ms: i64) -> Result<Option<ArticleResponse>> {
+        if cooldown_ms <= 0 {
+            return Ok(None);
+        }
+        let connection = self.connection.lock().expect("database lock poisoned");
+        let cutoff = now_ms().saturating_sub(cooldown_ms);
+        let row = connection
+            .query_row(
+                r#"
+                SELECT url, final_url, title, summary, content, status, method, error, metrics_json, attempts_json
+                FROM article_cache
+                WHERE url = ?1 AND status != 'ok' AND updated_at >= ?2
+                "#,
+                params![url, cutoff],
+                response_from_row,
+            )
+            .optional()?;
+        Ok(row)
+    }
+
     pub fn upsert(&self, response: &ArticleResponse) -> Result<()> {
         let connection = self.connection.lock().expect("database lock poisoned");
         let now = now_ms();
@@ -185,8 +208,9 @@ fn response_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArticleRespons
     let metrics = serde_json::from_str(&metrics_json).unwrap_or_else(|_| ArticleMetrics::default());
     let attempts =
         serde_json::from_str(&attempts_json).unwrap_or_else(|_| Vec::<ArticleAttempt>::new());
+    let status = ArticleStatus::from_str(&status);
     Ok(ArticleResponse {
-        ok: true,
+        ok: status == ArticleStatus::Ok,
         url,
         final_url,
         title,
@@ -195,7 +219,7 @@ fn response_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArticleRespons
         content_chars: content.chars().count(),
         content: Some(content),
         cache_status: CacheStatus::Hit,
-        status: ArticleStatus::from_str(&status),
+        status,
         method: FetchMethod::from_str(&method),
         error,
         metrics,
@@ -210,4 +234,61 @@ fn now_ms() -> i64 {
         .as_millis()
         .try_into()
         .unwrap_or(i64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failed_response(url: &str) -> ArticleResponse {
+        ArticleResponse {
+            ok: false,
+            url: url.into(),
+            final_url: url.into(),
+            title: String::new(),
+            summary: String::new(),
+            content: Some(String::new()),
+            content_chars: 0,
+            summary_chars: 0,
+            cache_status: CacheStatus::Miss,
+            status: ArticleStatus::FetchFailed,
+            method: FetchMethod::Obscura,
+            error: Some("obscura timed out".into()),
+            metrics: ArticleMetrics::default(),
+            attempts: Vec::new(),
+        }
+    }
+
+    fn temp_store() -> Store {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("clara-urlsum-test-{unique}.sqlite"));
+        Store::open(&path).unwrap()
+    }
+
+    #[test]
+    fn recent_failure_returned_within_cooldown() {
+        let store = temp_store();
+        let url = "https://example.com/poison";
+        store.upsert(&failed_response(url)).unwrap();
+
+        let hit = store.get_recent_failure(url, 60_000).unwrap();
+        assert!(hit.is_some());
+        let hit = hit.unwrap();
+        assert!(!hit.ok);
+        assert_eq!(hit.status, ArticleStatus::FetchFailed);
+
+        // ok-cache must not surface a failed row
+        assert!(store.get_ok(url).unwrap().is_none());
+    }
+
+    #[test]
+    fn recent_failure_skipped_when_cooldown_disabled() {
+        let store = temp_store();
+        let url = "https://example.com/poison";
+        store.upsert(&failed_response(url)).unwrap();
+        assert!(store.get_recent_failure(url, 0).unwrap().is_none());
+    }
 }
