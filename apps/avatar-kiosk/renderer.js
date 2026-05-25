@@ -908,22 +908,12 @@ const HEARTBEAT_STALE_MS = 12000;
 // Neuron panel — nothing is permanently drawn. Nodes have fixed (random per
 // boot) positions but stay invisible until a pulse fires. Pulses fade fully
 // in < 600ms, so no pixel stays lit; that's deliberate burn-in protection.
-const NEURON_COUNT = 30;
 const NEURON_MARGIN = 16;
-const EDGES_PER_NODE = 3;
 const PULSE_TRAVEL_MS = 300;
 const NODE_FLASH_MS = 220;
 const EDGE_FADE_MS = 350;
 const CASCADE_PROBABILITY = 0.3;
 const IDLE_SPARK_INTERVAL_MS = [2500, 9000];
-
-// Each node oscillates around its base position with two slow, independent
-// sine waves (one per axis, randomised phase and frequency). Drift is small
-// and slow enough that during a 300ms pulse the target moves < 0.3px — yet
-// over minutes the firing positions sweep across the panel.
-const NODE_DRIFT_AMPLITUDE = 8;
-const NODE_DRIFT_FREQ_RANGE = [0.00008, 0.00018];
-const NODE_DRIFT_TICK_MS = 33;
 
 const KIND_COLORS = {
   chat: '#ffffff',
@@ -958,12 +948,10 @@ let heartAnimationTimer = null;
 let heartStaleTimer = null;
 let lastRenderedHeartbeatAt = 0;
 
-let neuronNodes = [];       // [{baseX, baseY, x, y, driftPhaseX/Y, driftFreqX/Y}]
-let neuronAdjacency = [];   // [[neighborIdx, ...], ...] — k-nearest, fixed at build
-let neuronSized = false;
+let panelWidth = 0;
+let panelHeight = 0;
 let lastSeenPulseId = 0;
 let idleSparkTimer = null;
-let nodeDriftTimer = null;
 
 function connectDashboardEvents() {
   if (!('EventSource' in window)) {
@@ -1154,57 +1142,24 @@ function renderStatusBar() {
   }
 }
 
-// --- Neuron graph + pulse engine ---
+// --- Pulse engine ---
+// No graph, no adjacency. Each pulse picks two random points in the panel
+// and fires between them. Cascades continue from the previous target to a
+// fresh random point until probability runs out. Pure chaos by design —
+// the lack of repeated geometry is also the burn-in protection.
 
-function buildNeuronGraph() {
-  if (!neuronPanelEl) return false;
+function measurePanel() {
+  if (!neuronPanelEl) return;
   const rect = neuronPanelEl.getBoundingClientRect();
-  const w = rect.width;
-  const h = rect.height;
-  if (w <= 0 || h <= 0) return false;
-
-  const [freqLo, freqHi] = NODE_DRIFT_FREQ_RANGE;
-  neuronNodes = [];
-  for (let i = 0; i < NEURON_COUNT; i++) {
-    const baseX = NEURON_MARGIN + Math.random() * (w - 2 * NEURON_MARGIN);
-    const baseY = NEURON_MARGIN + Math.random() * (h - 2 * NEURON_MARGIN);
-    neuronNodes.push({
-      baseX, baseY,
-      x: baseX, y: baseY,
-      driftPhaseX: Math.random() * Math.PI * 2,
-      driftPhaseY: Math.random() * Math.PI * 2,
-      driftFreqX: freqLo + Math.random() * (freqHi - freqLo),
-      driftFreqY: freqLo + Math.random() * (freqHi - freqLo),
-    });
-  }
-
-  // Adjacency uses base positions and is fixed for the session; pulses always
-  // fire on the same topology even as positions drift.
-  neuronAdjacency = neuronNodes.map((node, i) => {
-    return neuronNodes
-      .map((other, j) => ({ j, d: Math.hypot(other.baseX - node.baseX, other.baseY - node.baseY) }))
-      .filter(({ j }) => j !== i)
-      .sort((a, b) => a.d - b.d)
-      .slice(0, EDGES_PER_NODE)
-      .map(({ j }) => j);
-  });
-
-  neuronSized = true;
-  startNodeDrift();
-  return true;
+  panelWidth = rect.width;
+  panelHeight = rect.height;
 }
 
-function tickNodePositions() {
-  const now = performance.now();
-  for (const node of neuronNodes) {
-    node.x = node.baseX + Math.sin(now * node.driftFreqX + node.driftPhaseX) * NODE_DRIFT_AMPLITUDE;
-    node.y = node.baseY + Math.sin(now * node.driftFreqY + node.driftPhaseY) * NODE_DRIFT_AMPLITUDE;
-  }
-}
-
-function startNodeDrift() {
-  if (nodeDriftTimer) return;
-  nodeDriftTimer = setInterval(tickNodePositions, NODE_DRIFT_TICK_MS);
+function randomPoint() {
+  return {
+    x: NEURON_MARGIN + Math.random() * Math.max(0, panelWidth - 2 * NEURON_MARGIN),
+    y: NEURON_MARGIN + Math.random() * Math.max(0, panelHeight - 2 * NEURON_MARGIN),
+  };
 }
 
 function createSvgEl(name, attrs) {
@@ -1263,21 +1218,15 @@ function fireEdge(source, target, color) {
   ephemeralAdd(traveler, travelAnim);
 }
 
-function firePulse(kind, sourceIdx = null, excludeIdx = -1) {
-  if (!neuronSized && !buildNeuronGraph()) return;
-  if (neuronNodes.length === 0) return;
+function firePulse(kind, sourcePos = null) {
+  if (panelWidth <= 0 || panelHeight <= 0) {
+    measurePanel();
+    if (panelWidth <= 0 || panelHeight <= 0) return;
+  }
 
   const color = KIND_COLORS[kind] || KIND_COLORS.chat;
-  const sIdx = sourceIdx !== null
-    ? sourceIdx
-    : Math.floor(Math.random() * neuronNodes.length);
-
-  const candidates = neuronAdjacency[sIdx].filter((j) => j !== excludeIdx);
-  if (candidates.length === 0) return;
-  const tIdx = candidates[Math.floor(Math.random() * candidates.length)];
-
-  const source = neuronNodes[sIdx];
-  const target = neuronNodes[tIdx];
+  const source = sourcePos || randomPoint();
+  const target = randomPoint();
 
   flashNode(source, color);
   fireEdge(source, target, color);
@@ -1285,7 +1234,7 @@ function firePulse(kind, sourceIdx = null, excludeIdx = -1) {
   setTimeout(() => {
     flashNode(target, color);
     if (Math.random() < CASCADE_PROBABILITY) {
-      firePulse(kind, tIdx, sIdx);
+      firePulse(kind, target);
     }
   }, PULSE_TRAVEL_MS);
 }
@@ -1311,17 +1260,12 @@ function scheduleIdleSpark() {
   }, delay);
 }
 
-function rebuildNeuronGraph() {
-  neuronSized = false;
-  buildNeuronGraph();
-}
-
 if (neuronPanelEl && 'ResizeObserver' in window) {
-  new ResizeObserver(rebuildNeuronGraph).observe(neuronPanelEl);
+  new ResizeObserver(measurePanel).observe(neuronPanelEl);
 } else {
-  window.addEventListener('resize', rebuildNeuronGraph);
+  window.addEventListener('resize', measurePanel);
 }
 
-buildNeuronGraph();
+measurePanel();
 scheduleIdleSpark();
 connectDashboardEvents();
