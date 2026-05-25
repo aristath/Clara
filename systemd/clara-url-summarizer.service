@@ -1,0 +1,20 @@
+[Unit]
+Description=Clara URL Summarizer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/aristath/clara
+ExecStart=/home/aristath/.clara-url-summarizer/bin/clara-url-summarizer serve
+Restart=on-failure
+RestartSec=3
+# Guardrails: obscura (headless browser) fetches can balloon. The service-side
+# kill_on_drop + fetch timeout bound a single fetch; these cap the blast radius
+# of any future runaway so it can never eat the whole box (14G) or all cores.
+MemoryMax=4G
+MemorySwapMax=512M
+CPUQuota=200%
+
+[Install]
+WantedBy=default.target
