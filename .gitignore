@@ -33,3 +33,4 @@ Thumbs.db
 tmp.py
 
 hardware/__pycache__/
+__pycache__/
