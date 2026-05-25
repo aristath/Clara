@@ -170,7 +170,7 @@ When `activityBridgeEnabled` is true, Clara activity events from `claraActivityU
 GET /dashboard
 ```
 
-Returns the current dashboard state — status bar and token grid above Clara's avatar.
+Returns the current dashboard state — status bar and pulse stream feeding the neuron panel above Clara's avatar.
 
 ```json
 {
@@ -178,7 +178,7 @@ Returns the current dashboard state — status bar and token grid above Clara's 
   "tool": "",
   "taskName": "soul-update",
   "stepLabel": "analyze-reactions",
-  "grid": [{"id": 42, "char": "█", "expiresAt": 1716000002000}],
+  "pulses": [{"id": 42, "kind": "reasoning", "expiresAt": 1716000002000}],
   "lastHeartbeatAt": 1716000000000,
   "revision": 5
 }
@@ -188,7 +188,7 @@ Returns the current dashboard state — status bar and token grid above Clara's 
 - `tool`: current tool name (when status is `"tool"`)
 - `taskName`: current task name (when a task is running)
 - `stepLabel`: current step label (when a task step is running)
-- `grid`: array of lit cells, each with `id`, `char` (█▓▒░), and `expiresAt` (ms). The browser maps each active `id` into its local grid width.
+- `pulses`: array of recent token-activity pulses, each with `id` (monotonic), `kind` (`"chat"` | `"user"` | `"reasoning"` | `"tool"` | `"task"` | `"status"`), and `expiresAt` (ms). The browser fires each new pulse exactly once into the neuron panel.
 - `lastHeartbeatAt`: timestamp of last heartbeat event (0 if none received)
 
 ```http
@@ -197,7 +197,7 @@ GET /dashboard/events
 
 SSE stream pushing dashboard state updates. The browser subscribes and falls back to polling `GET /dashboard` if events disconnect.
 
-The dashboard renders above Clara's avatar: a status bar with a heartbeat indicator and colored status spans, and a token grid of Unicode block characters (█ for content, ▓ for reasoning, ▒ for task, ░ for prefill). The heart animates one lub-dub sequence only when a real `system.heartbeat` activity event arrives; if heartbeats go stale (>12s), the indicator is hidden.
+The dashboard renders above Clara's avatar: a status bar with a heartbeat indicator and colored status spans, and a neuron panel where each incoming pulse fires a coloured edge between two nearby nodes (white for chat/user, amber for reasoning, green for tool, red for task/status). Nothing is permanently drawn — nodes only become visible when they fire and fade within ~600ms, both to keep the panel feeling alive and as deliberate burn-in protection. The heart animates one lub-dub sequence only when a real `system.heartbeat` activity event arrives; if heartbeats go stale (>12s), the indicator is hidden.
 
 ## Config
 

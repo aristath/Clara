@@ -218,18 +218,21 @@ const currentTextState = {
   updatedAt: new Date().toISOString(),
 };
 
-// Dashboard status state — status bar + token grid above avatar.
-const GRID_TTL_MS = 2000;
+// Dashboard status state — status bar + token-activity pulse stream.
+// Pulses feed the neuron panel: each entry carries the semantic kind of the
+// triggering token (chat | user | reasoning | tool | task | status), so the
+// renderer can colour the pulse accordingly.
+const PULSE_TTL_MS = 2000;
 const STATUS_SUCCESS_MS = 1500;
 const STATUS_ERROR_MS = 2000;
 let dashboardRevision = 0;
-let dashboardGridCellId = 0;
+let dashboardPulseId = 0;
 const dashboardState = {
   status: 'idle',
   tool: '',
   taskName: '',
   stepLabel: '',
-  grid: [],
+  pulses: [],
   lastHeartbeatAt: 0,
   revision: dashboardRevision,
 };
@@ -239,15 +242,15 @@ function touchDashboard() {
   dashboardState.revision = dashboardRevision;
 }
 
-function cleanupGrid(now) {
-  dashboardState.grid = dashboardState.grid.filter(cell => cell.expiresAt > now);
+function cleanupPulses(now) {
+  dashboardState.pulses = dashboardState.pulses.filter(p => p.expiresAt > now);
 }
 
-function allocateGridCell(char) {
+function allocatePulse(kind) {
   const now = Date.now();
-  cleanupGrid(now);
-  dashboardGridCellId += 1;
-  dashboardState.grid.push({ id: dashboardGridCellId, char, expiresAt: now + GRID_TTL_MS });
+  cleanupPulses(now);
+  dashboardPulseId += 1;
+  dashboardState.pulses.push({ id: dashboardPulseId, kind, expiresAt: now + PULSE_TTL_MS });
   touchDashboard();
 }
 
@@ -764,7 +767,7 @@ function handleDashboardActivity(envelope) {
     changed = true;
   } else if (type === 'chat.started' || type === 'llm.request.started') {
     setStatus('thinking');
-    allocateGridCell('\u2591');
+    allocatePulse('chat');
     changed = true;
   } else if (type === 'llm.first_token') {
     setStatus('idle');
@@ -772,25 +775,31 @@ function handleDashboardActivity(envelope) {
   } else if (type === 'tool.call.started') {
     dashboardState.tool = typeof event.name === 'string' ? event.name : 'tool';
     setStatus('tool');
+    allocatePulse('tool');
     changed = true;
   } else if (type === 'task.finished') {
     setStatus('success', STATUS_SUCCESS_MS);
     clearTaskInfo();
+    allocatePulse('status');
     changed = true;
   } else if (type === 'chat.finished') {
     setStatus('success', STATUS_SUCCESS_MS);
+    allocatePulse('status');
     changed = true;
   } else if (type === 'task.failed' || type === 'task.error') {
     setStatus('error', STATUS_ERROR_MS);
     clearTaskInfo();
+    allocatePulse('status');
     changed = true;
   } else if (type === 'chat.failed') {
     setStatus('error', STATUS_ERROR_MS);
+    allocatePulse('status');
     changed = true;
   } else if (type === 'task.started') {
     clearTaskInfo();
     dashboardState.taskName = typeof event.taskName === 'string' ? event.taskName : '';
     setStatus('task');
+    allocatePulse('status');
     changed = true;
   } else if (type === 'task.step.started') {
     dashboardState.stepLabel = typeof event.label === 'string' ? event.label : '';
@@ -807,15 +816,11 @@ function handleDashboardActivity(envelope) {
     setStatus('idle');
     changed = true;
   } else if (type === 'llm.token') {
-    const channel = event.channel === 'reasoning' ? 'reasoning' : 'content';
-    if (channel === 'content') {
-      allocateGridCell('\u2588');
-    } else {
-      allocateGridCell('\u2593');
-    }
+    const kind = event.channel === 'reasoning' ? 'reasoning' : 'chat';
+    allocatePulse(kind);
     changed = true;
   } else if (type === 'task.step.token') {
-    allocateGridCell('\u2592');
+    allocatePulse('task');
     changed = true;
   }
 
