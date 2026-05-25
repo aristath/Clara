@@ -210,23 +210,6 @@ describe('working memory service', () => {
 		expect(store.store).not.toHaveBeenCalled()
 	})
 
-	it('ignores no-op autonomy status memories without failing', async () => {
-		const app = createAppDb(':memory:')
-		const { store } = fakeMemoryStore()
-
-		const result = await createWorkingMemory({
-			content: 'Autonomy check at 05:44. No action needed and no user notification.',
-			userId: 'ari',
-			eventAt: 1778511600000,
-		}, { app, memoryStore: store, now: 1000 })
-
-		expect(result).toMatchObject({
-			action: 'ignored',
-			memory: null,
-		})
-		expect(store.store).not.toHaveBeenCalled()
-	})
-
 	it('lists working memories with content and local event times', async () => {
 		const app = createAppDb(':memory:')
 		const { store, records } = fakeMemoryStore()

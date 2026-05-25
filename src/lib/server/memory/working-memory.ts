@@ -89,10 +89,6 @@ export async function createWorkingMemory(
 	if (!content) {
 		return { action: "ignored", memory: null, reason: "empty memory content" }
 	}
-	const noopReason = noopAutonomyStatusReason(content)
-	if (noopReason) {
-		return { action: "ignored", memory: null, reason: noopReason }
-	}
 	const userId = requiredText(input.userId, "userId")
 	const eventAt = requiredTimestamp(input.eventAt, "eventAt")
 	const now = deps.now ?? Date.now()
@@ -385,22 +381,6 @@ function rowOverlapsBounds(row: WorkingMemory, input: Pick<ListWorkingMemoriesIn
 	if (input.from !== undefined && row.eventAt < requiredTimestamp(input.from, "from")) return false
 	if (input.to !== undefined && row.eventAt > requiredTimestamp(input.to, "to")) return false
 	return true
-}
-
-function noopAutonomyStatusReason(content: string): string | null {
-	const normalized = compactText(content).toLowerCase()
-	if (
-		normalized.includes("autonomy check")
-		&& (
-			normalized.includes("no action")
-			|| normalized.includes("nothing to do")
-			|| normalized.includes("no user notification")
-			|| normalized.includes("no message")
-		)
-	) {
-		return llmString("tool_results.memory.ignored_noop_autonomy")
-	}
-	return null
 }
 
 function workingMemoryContextWindow(settings: Pick<Settings, "workingMemoryContext"> | undefined, now: number): { from: number; to: number } {
