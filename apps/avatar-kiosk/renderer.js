@@ -1186,12 +1186,20 @@ function ephemeralAdd(el, animation) {
   animation.finished.then(() => el.remove()).catch(() => el.remove());
 }
 
+// All movement/scale uses transform — animating SVG geometry attributes
+// (cx/cy/r) via WAAPI works in Chromium but jitters under load. Transform
+// is the reliable WAAPI path, so pulses always finish their journey even
+// when many are in flight on the same edge.
 function flashNode(pos, color) {
   const node = createSvgEl('circle', {
     cx: pos.x, cy: pos.y, r: 3, fill: color, opacity: 1,
   });
+  node.style.transformOrigin = `${pos.x}px ${pos.y}px`;
   const anim = node.animate(
-    [{ opacity: 1, r: 3 }, { opacity: 0, r: 7 }],
+    [
+      { opacity: 1, transform: 'scale(1)' },
+      { opacity: 0, transform: 'scale(2.4)' },
+    ],
     { duration: NODE_FLASH_MS, easing: 'ease-out' },
   );
   ephemeralAdd(node, anim);
@@ -1209,11 +1217,16 @@ function fireEdge(source, target, color) {
   ephemeralAdd(edge, edgeAnim);
 
   const traveler = createSvgEl('circle', {
-    cx: source.x, cy: source.y, r: 2, fill: color,
+    cx: source.x, cy: source.y, r: 2.5, fill: color,
   });
+  const dx = target.x - source.x;
+  const dy = target.y - source.y;
   const travelAnim = traveler.animate(
-    [{ cx: source.x, cy: source.y }, { cx: target.x, cy: target.y }],
-    { duration: PULSE_TRAVEL_MS, easing: 'ease-in-out', fill: 'forwards' },
+    [
+      { transform: 'translate(0px, 0px)' },
+      { transform: `translate(${dx}px, ${dy}px)` },
+    ],
+    { duration: PULSE_TRAVEL_MS, easing: 'linear', fill: 'forwards' },
   );
   ephemeralAdd(traveler, travelAnim);
 }
