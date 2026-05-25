@@ -81,7 +81,7 @@ function validateConfig(rawConfig) {
 
   config.switchMs = requireNumber('switchMs', requireField('switchMs', rawConfig.switchMs));
   config.switchTimingFunction = String(requireField('switchTimingFunction', rawConfig.switchTimingFunction));
-  config.switchSplicePixels = requireNumberRange('switchSplicePixels', requireField('switchSplicePixels', rawConfig.switchSplicePixels));
+  config.switchSplicePercent = requireNumberRange('switchSplicePercent', requireField('switchSplicePercent', rawConfig.switchSplicePercent));
   config.snapScrollMs = requireNumber('snapScrollMs', requireField('snapScrollMs', rawConfig.snapScrollMs));
   config.snapTimingFunction = String(requireField('snapTimingFunction', rawConfig.snapTimingFunction));
   config.snapHoldMs = requireNumber('snapHoldMs', requireField('snapHoldMs', rawConfig.snapHoldMs));
@@ -91,10 +91,10 @@ function validateConfig(rawConfig) {
   config.glitchForceHorizontal = requireBoolean('glitchForceHorizontal', requireField('glitchForceHorizontal', rawConfig.glitchForceHorizontal));
   config.glitchForceVertical = requireBoolean('glitchForceVertical', requireField('glitchForceVertical', rawConfig.glitchForceVertical));
   config.glitchRandomEmotion = requireBoolean('glitchRandomEmotion', requireField('glitchRandomEmotion', rawConfig.glitchRandomEmotion));
-  config.glitchDiff = requireNumberRange('glitchDiff', requireField('glitchDiff', rawConfig.glitchDiff));
+  config.glitchDiffPercent = requireNumberRange('glitchDiffPercent', requireField('glitchDiffPercent', rawConfig.glitchDiffPercent));
   config.driftEnabled = requireBoolean('driftEnabled', requireField('driftEnabled', rawConfig.driftEnabled));
   config.driftIntervalMs = requireNumberRange('driftIntervalMs', requireField('driftIntervalMs', rawConfig.driftIntervalMs));
-  config.driftPixels = requireNumberRange('driftPixels', requireField('driftPixels', rawConfig.driftPixels));
+  config.driftPercent = requireNumberRange('driftPercent', requireField('driftPercent', rawConfig.driftPercent));
   config.driftDurationMs = requireNumberRange('driftDurationMs', requireField('driftDurationMs', rawConfig.driftDurationMs));
   config.driftTimingFunction = String(requireField('driftTimingFunction', rawConfig.driftTimingFunction));
   config.driftHoldMs = requireNumberRange('driftHoldMs', requireField('driftHoldMs', rawConfig.driftHoldMs));
@@ -102,7 +102,7 @@ function validateConfig(rawConfig) {
   config.driftReturnTimingFunction = String(requireField('driftReturnTimingFunction', rawConfig.driftReturnTimingFunction));
   config.horizontalDriftEnabled = requireBoolean('horizontalDriftEnabled', requireField('horizontalDriftEnabled', rawConfig.horizontalDriftEnabled));
   config.horizontalDriftIntervalMs = requireNumberRange('horizontalDriftIntervalMs', requireField('horizontalDriftIntervalMs', rawConfig.horizontalDriftIntervalMs));
-  config.horizontalDriftPixels = requireNumberRange('horizontalDriftPixels', requireField('horizontalDriftPixels', rawConfig.horizontalDriftPixels));
+  config.horizontalDriftPercent = requireNumberRange('horizontalDriftPercent', requireField('horizontalDriftPercent', rawConfig.horizontalDriftPercent));
   config.horizontalDriftDurationMs = requireNumberRange('horizontalDriftDurationMs', requireField('horizontalDriftDurationMs', rawConfig.horizontalDriftDurationMs));
   config.horizontalDriftTimingFunction = String(requireField('horizontalDriftTimingFunction', rawConfig.horizontalDriftTimingFunction));
   config.textPollIntervalMs = requireNumber('textPollIntervalMs', requireField('textPollIntervalMs', rawConfig.textPollIntervalMs));
@@ -176,7 +176,7 @@ const injectedConfig = {
   expressionsUrl: `/images/expressions/${THEME}/`,
   switchMs: bootConfig.switchMs,
   switchTimingFunction: bootConfig.switchTimingFunction,
-  switchSplicePixels: bootConfig.switchSplicePixels,
+  switchSplicePercent: bootConfig.switchSplicePercent,
   snapScrollMs: bootConfig.snapScrollMs,
   snapTimingFunction: bootConfig.snapTimingFunction,
   snapHoldMs: bootConfig.snapHoldMs,
@@ -185,11 +185,11 @@ const injectedConfig = {
   glitchDurationMs: bootConfig.glitchDurationMs,
   glitchForceHorizontal: bootConfig.glitchForceHorizontal,
   glitchForceVertical: bootConfig.glitchForceVertical,
-  glitchDiff: bootConfig.glitchDiff,
+  glitchDiffPercent: bootConfig.glitchDiffPercent,
   glitchRandomEmotion: bootConfig.glitchRandomEmotion,
   driftEnabled: bootConfig.driftEnabled,
   driftIntervalMs: bootConfig.driftIntervalMs,
-  driftPixels: bootConfig.driftPixels,
+  driftPercent: bootConfig.driftPercent,
   driftDurationMs: bootConfig.driftDurationMs,
   driftTimingFunction: bootConfig.driftTimingFunction,
   driftHoldMs: bootConfig.driftHoldMs,
@@ -197,7 +197,7 @@ const injectedConfig = {
   driftReturnTimingFunction: bootConfig.driftReturnTimingFunction,
   horizontalDriftEnabled: bootConfig.horizontalDriftEnabled,
   horizontalDriftIntervalMs: bootConfig.horizontalDriftIntervalMs,
-  horizontalDriftPixels: bootConfig.horizontalDriftPixels,
+  horizontalDriftPercent: bootConfig.horizontalDriftPercent,
   horizontalDriftDurationMs: bootConfig.horizontalDriftDurationMs,
   horizontalDriftTimingFunction: bootConfig.horizontalDriftTimingFunction,
   textPollIntervalMs: bootConfig.textPollIntervalMs,

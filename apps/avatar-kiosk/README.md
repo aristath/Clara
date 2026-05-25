@@ -213,7 +213,7 @@ The dashboard renders above Clara's avatar: a status bar with a heartbeat indica
 | `controlToken` | string | `""` | Optional bearer or `X-Clara-Avatar-Token` token for `POST /expression` |
 | `switchMs` | number | `400` | In-place film-splice expression switch duration |
 | `switchTimingFunction` | string | `"ease-in-out"` | CSS timing function for expression switches |
-| `switchSplicePixels` | `[min,max]` | `[8,32]` | Vertical misregistration range for in-place expression switches |
+| `switchSplicePercent` | `[min,max]` | `[1.9,7.6]` | Vertical misregistration range for in-place expression switches, as % of one frame's visible height |
 | `snapScrollMs` | number | `50` | Per-frame vertical snap duration |
 | `snapTimingFunction` | string | `"ease-in-out"` | CSS timing function for frame snaps |
 | `snapHoldMs` | number | `120` | Hold between vertical frame snaps |
@@ -222,11 +222,11 @@ The dashboard renders above Clara's avatar: a status bar with a heartbeat indica
 | `glitchDurationMs` | `[min,max]` | `[20,50]` | Glitch flash duration |
 | `glitchForceHorizontal` | boolean | `true` | Use horizontal glitch strips |
 | `glitchForceVertical` | boolean | `false` | Use vertical glitch strips |
-| `glitchDiff` | `[min,max]` | `[20,100]` | Random strip thickness range |
+| `glitchDiffPercent` | `[min,max]` | `[4.8,28.6]` | Random strip thickness range, as % of container dimension |
 | `glitchRandomEmotion` | boolean | `false` | Pick glitches from any cached expression |
 | `driftEnabled` | boolean | `true` | Enable occasional vertical film slip |
 | `driftIntervalMs` | `[min,max]` | `[3500,12000]` | Delay between vertical slip events |
-| `driftPixels` | `[min,max]` | `[1,4]` | Vertical slip intensity in pixels |
+| `driftPercent` | `[min,max]` | `[0.24,71.4]` | Vertical slip intensity as % of one frame's visible height |
 | `driftDurationMs` | `[min,max]` | `[80,180]` | Time to slip vertically out of alignment |
 | `driftTimingFunction` | string | `"cubic-bezier(.16, 1, .3, 1)"` | CSS timing function for vertical slip |
 | `driftHoldMs` | `[min,max]` | `[40,160]` | Time to hold the vertical offset before returning |
@@ -234,7 +234,7 @@ The dashboard renders above Clara's avatar: a status bar with a heartbeat indica
 | `driftReturnTimingFunction` | string | `"cubic-bezier(.45, 0, .2, 1)"` | CSS timing function for vertical settling |
 | `horizontalDriftEnabled` | boolean | `true` | Enable constant random horizontal film wander |
 | `horizontalDriftIntervalMs` | `[min,max]` | `[45,220]` | Delay before picking the next horizontal offset |
-| `horizontalDriftPixels` | `[min,max]` | `[1,4]` | Horizontal drift intensity in pixels |
+| `horizontalDriftPercent` | `[min,max]` | `[0.24,1.2]` | Horizontal drift intensity as % of container width |
 | `horizontalDriftDurationMs` | `[min,max]` | `[20,70]` | Time to move to the next horizontal offset |
 | `horizontalDriftTimingFunction` | string | `"cubic-bezier(.2, 0, 0, 1)"` | CSS timing function for horizontal drift |
 | `textPollIntervalMs` | number | `500` | Browser fallback polling interval for the token stream |
@@ -253,5 +253,5 @@ Numeric timing and intensity values are used directly. Setting a transition dura
 - The token stream renders sanitized Markdown using vendored `marked` and `DOMPurify` browser builds.
 - Expression changes snap frame-by-frame, then switch in place with a short film-splice opacity/background-position transition. Range values continue snapping back and forth inside the requested frame band, with the range endpoints held for `10x` to `40x` the normal snap hold time.
 - A third overlay div renders short clipped glitch flashes from cached images.
-- Vertical film drift occasionally offsets the main image divs' `background-position-y`, then returns to center.
-- Horizontal film drift independently and repeatedly offsets the main image divs' `background-position-x` to random nearby positions.
+- Vertical film drift occasionally offsets the main image divs' `background-position-y` (in %), then returns to center.
+- Horizontal film drift independently and repeatedly translates the main image divs (`transform: translateX(<percent>)`) to random nearby positions.
