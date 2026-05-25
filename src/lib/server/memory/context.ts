@@ -9,6 +9,7 @@ const DEFAULT_LIMIT = 5
 const DEFAULT_MIN_SCORE = 0.35
 const DEFAULT_MAX_CHARS = 1600
 const DEFAULT_TIMEOUT_MS = 1800
+const MAX_TIMEOUT_MS = 10_000
 const MIN_QUERY_CHARS = 24
 
 interface MemoryContextOptions {
@@ -117,7 +118,7 @@ function normalizeMemoryContextConfig(settings: Settings): { enabled: boolean; l
 		limit: clampInt(raw.limit ?? DEFAULT_LIMIT, 1, 12),
 		minScore: clampNumber(raw.minScore ?? DEFAULT_MIN_SCORE, -10, 10),
 		maxChars: clampInt(raw.maxChars ?? DEFAULT_MAX_CHARS, 400, 6000),
-		timeoutMs: clampInt(raw.timeoutMs ?? DEFAULT_TIMEOUT_MS, 100, 8000),
+		timeoutMs: clampInt(raw.timeoutMs ?? DEFAULT_TIMEOUT_MS, 100, MAX_TIMEOUT_MS),
 	}
 }
 

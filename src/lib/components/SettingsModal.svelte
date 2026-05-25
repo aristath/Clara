@@ -572,7 +572,7 @@
 					</label>
 					<label>
 						<span>Timeout (ms)</span>
-						<input bind:value={memoryContextTimeoutMs} type="number" min="100" max="8000" step="100" />
+						<input bind:value={memoryContextTimeoutMs} type="number" min="100" max="10000" step="100" />
 					</label>
 				</div>
 				<h4>Memory</h4>
