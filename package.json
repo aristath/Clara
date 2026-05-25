@@ -11,8 +11,6 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:strict": "svelte-kit sync && tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"epaper:renderer:start": "node apps/epaper-renderer/server.mjs",
-		"epaper:renderer:check": "node --check apps/epaper-renderer/server.mjs && node --test apps/epaper-renderer/server.test.mjs",
 		"avatar:start": "node apps/avatar-kiosk/server.mjs",
 		"avatar:check": "node --check apps/avatar-kiosk/server.mjs && node --check apps/avatar-kiosk/renderer.js && bash -n apps/avatar-kiosk/kiosk.sh && node scripts/check-avatar-kiosk.mjs",
 		"avatar-epaper:start": "node apps/avatar-epaper/server.mjs",

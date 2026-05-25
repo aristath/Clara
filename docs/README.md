@@ -44,8 +44,6 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 clara/
   apps/
     avatar-kiosk/        kiosk renderer and expression assets
-    epaper-framebuffer/  Waveshare e-paper framebuffer adapter
-    epaper-renderer/     HTML-to-e-paper renderer
     unicorn-status/      Unicorn HAT activity display
   data/
     agents/       core agents

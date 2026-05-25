@@ -21,9 +21,7 @@ npm run avatar:check
 npm run check:strict
 npm test
 npm run build
-npm run epaper:renderer:check
 python3 apps/unicorn-status/server_test.py
-python3 apps/epaper-framebuffer/server_test.py
 ```
 
 `check:strict` runs TypeScript with unused local and unused parameter checks before `svelte-check`.
