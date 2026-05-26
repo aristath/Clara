@@ -103,4 +103,21 @@ describe("SearXNG browser-search fallback", () => {
 			body: JSON.stringify({ query: "BYD long term strategy", limit: 3 }),
 		}))
 	})
+
+	it("falls back when SearXNG reports no results for a normal query", async () => {
+		const fallbackText = "Title: Result\nDescription: ok\nURL: https://example.com\nRelevance Score: 1.000"
+		const fetchMock = vi.fn(async () => new Response(fallbackText))
+		vi.stubGlobal("fetch", fetchMock)
+
+		const result = await callMCPTool([mcpHandle('No results found for "Example Company strategy". Try different search terms.')], "searxng_web_search", {
+			query: "Example Company strategy",
+			limit: 5,
+		})
+
+		expect(result).toBe(fallbackText)
+		expect(fetchMock).toHaveBeenCalledWith(new URL("http://device.example:8891/search"), expect.objectContaining({
+			method: "POST",
+			body: JSON.stringify({ query: "Example Company strategy", limit: 5 }),
+		}))
+	})
 })
