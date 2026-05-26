@@ -358,6 +358,7 @@ fn parse_page_idx(text: &str) -> Option<u64> {
 
 struct McpClient {
     child: Child,
+    child_pid: Option<u32>,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
     next_id: u64,
@@ -365,12 +366,18 @@ struct McpClient {
 
 impl McpClient {
     async fn start(command: &str) -> Result<Self> {
-        let mut child = Command::new(command)
+        let mut process = Command::new(command);
+        process
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
+            .kill_on_drop(true);
+        #[cfg(unix)]
+        process.process_group(0);
+        let mut child = process
             .spawn()
             .with_context(|| format!("start {command}"))?;
+        let child_pid = child.id();
         let stdin = child
             .stdin
             .take()
@@ -381,6 +388,7 @@ impl McpClient {
             .ok_or_else(|| anyhow!("missing MCP stdout"))?;
         Ok(Self {
             child,
+            child_pid,
             stdin,
             stdout: BufReader::new(stdout),
             next_id: 1,
@@ -479,10 +487,37 @@ impl McpClient {
     }
 
     async fn shutdown(&mut self) -> Result<()> {
-        self.child.kill().await?;
+        terminate_process_group(self.child_pid);
+        let _ = tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await;
+        terminate_process_group_force(self.child_pid);
+        let _ = self.child.wait().await;
         Ok(())
     }
 }
+
+#[cfg(unix)]
+fn terminate_process_group(pid: Option<u32>) {
+    if let Some(pid) = pid.and_then(|value| i32::try_from(value).ok()) {
+        unsafe {
+            libc::kill(-pid, libc::SIGTERM);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn terminate_process_group_force(pid: Option<u32>) {
+    if let Some(pid) = pid.and_then(|value| i32::try_from(value).ok()) {
+        unsafe {
+            libc::kill(-pid, libc::SIGKILL);
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn terminate_process_group(_pid: Option<u32>) {}
+
+#[cfg(not(unix))]
+fn terminate_process_group_force(_pid: Option<u32>) {}
 
 fn tool_text(result: &Value) -> Option<String> {
     let parts = result
