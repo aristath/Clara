@@ -62,7 +62,7 @@ describe("SearXNG browser-search fallback", () => {
 		})
 
 		expect(result).toBe(fallbackText)
-		expect(fetchMock).toHaveBeenCalledWith(new URL("http://192.168.1.22:8890/search"), expect.objectContaining({
+		expect(fetchMock).toHaveBeenCalledWith(new URL("http://192.168.1.22:8891/search"), expect.objectContaining({
 			method: "POST",
 			body: JSON.stringify({ query: "raspberry pi embeddings", limit: 3 }),
 		}))
