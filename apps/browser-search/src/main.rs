@@ -12,16 +12,14 @@ use std::{net::SocketAddr, path::PathBuf, process::Stdio, sync::Arc, time::Durat
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
-    sync::Semaphore,
+    sync::Mutex,
 };
 
 const DEFAULT_CONFIG_PATH: &str = "apps/browser-search/config.json";
 const MAX_RESULTS: usize = 20;
 
-const SEARCH_ENGINES: &[(&str, &str)] = &[
-    ("Brave", "https://search.brave.com/search?q="),
-    ("DuckDuckGo", "https://duckduckgo.com/?q="),
-];
+const BRAVE_SEARCH_URL: &str = "https://search.brave.com/search?q=";
+const DUCKDUCKGO_SEARCH_URL: &str = "https://duckduckgo.com/?q=";
 
 const EXTRACTOR: &str = r#"() => {
     const clean = (value) => String(value || "").replace(/\s+/g, " ").trim()
@@ -122,7 +120,7 @@ struct Config {
 #[derive(Clone)]
 struct AppState {
     config: Arc<Config>,
-    search_lock: Arc<Semaphore>,
+    browser: Arc<Mutex<BrowserSession>>,
 }
 
 #[derive(Deserialize)]
@@ -157,7 +155,7 @@ async fn main() -> Result<()> {
         .context("parse listen address")?;
     let state = AppState {
         config: Arc::new(config),
-        search_lock: Arc::new(Semaphore::new(1)),
+        browser: Arc::new(Mutex::new(BrowserSession::default())),
     };
     let app = Router::new()
         .route("/health", get(health))
@@ -214,30 +212,12 @@ async fn search_inner(state: &AppState, request: SearchRequest) -> Result<String
         bail!("query is required");
     }
     let limit = request.limit.unwrap_or(10).clamp(1, MAX_RESULTS);
-    let _permit = state.search_lock.acquire().await?;
-
-    let mut client = McpClient::start(&state.config.mcp_command).await?;
-    let result = async {
-        client.initialize(state.config.timeout()).await?;
-        let mut groups = Vec::new();
-        for (source, prefix) in SEARCH_ENGINES {
-            match search_engine(&mut client, &state.config, query, source, prefix).await {
-                Ok(results) => groups.push(results),
-                Err(err) => tracing::warn!("{source} search failed: {err:#}"),
-            }
-        }
-        let results = interleave(groups)
-            .into_iter()
-            .take(limit)
-            .collect::<Vec<_>>();
-        if results.is_empty() {
-            bail!("no browser search results");
-        }
-        Ok(format_results(&results))
-    }
-    .await;
-    let _ = client.shutdown().await;
-    result
+    state
+        .browser
+        .lock()
+        .await
+        .search(&state.config, query, limit)
+        .await
 }
 
 async fn search_engine(
@@ -312,23 +292,6 @@ fn extract_json_payload(raw: &str) -> &str {
     raw.trim()
 }
 
-fn interleave(groups: Vec<Vec<SearchResult>>) -> Vec<SearchResult> {
-    let mut out = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    let max_len = groups.iter().map(Vec::len).max().unwrap_or(0);
-    for index in 0..max_len {
-        for group in &groups {
-            let Some(result) = group.get(index) else {
-                continue;
-            };
-            if seen.insert(result.url.clone()) {
-                out.push(result.clone());
-            }
-        }
-    }
-    out
-}
-
 fn format_results(results: &[SearchResult]) -> String {
     results
         .iter()
@@ -348,6 +311,64 @@ fn format_results(results: &[SearchResult]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+#[derive(Default)]
+struct BrowserSession {
+    client: Option<McpClient>,
+}
+
+impl BrowserSession {
+    async fn search(&mut self, config: &Config, query: &str, limit: usize) -> Result<String> {
+        let brave = {
+            let client = self.client(config).await?;
+            search_engine(client, config, query, "Brave", BRAVE_SEARCH_URL).await
+        };
+
+        let mut results = match brave {
+            Ok(results) if !results.is_empty() => results,
+            Ok(_) => {
+                let client = self.client(config).await?;
+                search_engine(client, config, query, "DuckDuckGo", DUCKDUCKGO_SEARCH_URL).await?
+            }
+            Err(err) => {
+                tracing::warn!("Brave search failed: {err:#}");
+                let client = self.client(config).await?;
+                match search_engine(client, config, query, "DuckDuckGo", DUCKDUCKGO_SEARCH_URL)
+                    .await
+                {
+                    Ok(results) => results,
+                    Err(duck_err) => {
+                        self.reset().await;
+                        return Err(duck_err.context(format!("Brave also failed: {err:#}")));
+                    }
+                }
+            }
+        };
+
+        if results.is_empty() {
+            bail!("no browser search results");
+        }
+        results.truncate(limit);
+        Ok(format_results(&results))
+    }
+
+    async fn client(&mut self, config: &Config) -> Result<&mut McpClient> {
+        if self.client.is_none() {
+            let mut client = McpClient::start(&config.mcp_command).await?;
+            client.initialize(config.timeout()).await?;
+            self.client = Some(client);
+        }
+        self.client
+            .as_mut()
+            .ok_or_else(|| anyhow!("browser session missing"))
+    }
+
+    async fn reset(&mut self) {
+        if let Some(mut client) = self.client.take() {
+            let _ = client.shutdown().await;
+        }
+    }
 }
 
 fn parse_page_idx(text: &str) -> Option<u64> {
