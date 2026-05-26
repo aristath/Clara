@@ -13,11 +13,16 @@ const SEARCH_FALLBACK_CONFIG_PATH = join(process.cwd(), "apps/browser-search/con
 
 export interface MCPClientHandle {
 	name: string
-	client: Client
+	transport?: "stdio" | "http"
+	client?: Client
+	url?: string
 	tools: Array<{ name: string; inputSchema: unknown }>
 }
 
 export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
+	if (config.transport === "http") return connectHttpMCPServer(config)
+	if (!config.command) throw new Error(`MCP server "${config.name}" has no command`)
+
 	const transport = new StdioClientTransport({
 		command: config.command,
 		args: config.args ?? [],
@@ -31,11 +36,33 @@ export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClie
 
 	return {
 		name: config.name,
+		transport: "stdio",
 		client,
 			tools: tools.map((t) => ({
 				name: t.name,
 				inputSchema: t.inputSchema,
 			})),
+	}
+}
+
+async function connectHttpMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
+	if (!config.url) throw new Error(`HTTP MCP server "${config.name}" has no URL`)
+	const response = await fetch(new URL("/tools", normalizedHttpMcpUrl(config.url)), {
+		signal: AbortSignal.timeout(MCP_TOOL_TIMEOUT_MS),
+	})
+	if (!response.ok) throw new Error(`HTTP MCP server "${config.name}" returned ${response.status} from /tools`)
+	const payload = await response.json() as unknown
+	const tools = isRecord(payload) && Array.isArray(payload.tools)
+		? payload.tools.filter(isRecord).map((tool) => ({
+			name: typeof tool.name === "string" ? tool.name : "",
+			inputSchema: tool.inputSchema ?? {},
+		})).filter((tool) => tool.name)
+		: []
+	return {
+		name: config.name,
+		transport: "http",
+		url: normalizedHttpMcpUrl(config.url),
+		tools,
 	}
 }
 
@@ -47,7 +74,7 @@ export async function connectAllMCPServers(configs: MCPServerConfig[]): Promise<
 }
 
 export async function disconnectAllMCPServers(handles: MCPClientHandle[]): Promise<void> {
-	await Promise.allSettled(handles.map((h) => h.client.close()))
+	await Promise.allSettled(handles.map((h) => h.client?.close()))
 }
 
 export function toOpenAITools(handles: MCPClientHandle[]): OpenAI.Chat.ChatCompletionTool[] {
@@ -166,6 +193,19 @@ export async function callMCPTool(
 	for (const handle of handles) {
 		const tool = handle.tools.find((t) => t.name === toolName)
 		if (!tool) continue
+		if (handle.transport === "http") {
+			const result = await callHttpMCPTool(handle, toolName, args)
+			if (result.isError) {
+				const err = new Error(result.text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }))
+				if (toolName === SEARXNG_SEARCH_TOOL) return callSearchFallback(args, err)
+				throw err
+			}
+			if (toolName === SEARXNG_SEARCH_TOOL && looksLikeSearchFailure(result.text)) {
+				return callSearchFallback(args, new Error(result.text))
+			}
+			return result.text
+		}
+		if (!handle.client) continue
 		const result = await withTimeout(
 			handle.client.callTool({ name: toolName, arguments: args }),
 			MCP_TOOL_TIMEOUT_MS,
@@ -174,11 +214,7 @@ export async function callMCPTool(
 				seconds: MCP_TOOL_TIMEOUT_MS / 1000,
 			}),
 		)
-		const content = Array.isArray(result.content) ? result.content as Array<{ type: string; text?: string }> : []
-		const text = content
-			.filter((c) => c.type === "text" && c.text)
-			.map((c) => c.text!)
-			.join("\n")
+		const text = contentText(result)
 		if (result.isError) {
 			const err = new Error(text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }))
 			if (toolName === SEARXNG_SEARCH_TOOL) return callSearchFallback(args, err)
@@ -190,6 +226,32 @@ export async function callMCPTool(
 		return text
 	}
 	return llmString("tool_results.mcp.not_found", { tool_name: toolName })
+}
+
+async function callHttpMCPTool(
+	handle: MCPClientHandle,
+	toolName: string,
+	args: Record<string, unknown>,
+): Promise<{ text: string; isError: boolean }> {
+	if (!handle.url) throw new Error(`HTTP MCP server "${handle.name}" has no URL`)
+	const response = await fetch(new URL("/call", handle.url), {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ name: toolName, arguments: args }),
+		signal: AbortSignal.timeout(MCP_TOOL_TIMEOUT_MS),
+	})
+	const text = await response.text()
+	if (!response.ok) return { text, isError: true }
+	let payload: unknown
+	try {
+		payload = JSON.parse(text)
+	} catch {
+		return { text, isError: false }
+	}
+	return {
+		text: contentText(payload),
+		isError: isRecord(payload) && payload.isError === true,
+	}
 }
 
 async function callSearchFallback(args: Record<string, unknown>, originalError: Error): Promise<string> {
@@ -259,6 +321,23 @@ function messageFromError(err: unknown): string {
 	if (err instanceof Error) return err.message
 	if (typeof err === "string") return err
 	return String(err)
+}
+
+function contentText(result: unknown): string {
+	if (!isRecord(result)) return ""
+	const content = Array.isArray(result.content) ? result.content as Array<{ type: string; text?: string }> : []
+	return content
+		.filter((c) => c.type === "text" && c.text)
+		.map((c) => c.text!)
+		.join("\n")
+}
+
+function normalizedHttpMcpUrl(raw: string): string {
+	const parsed = new URL(raw)
+	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+		throw new Error("HTTP MCP URL must use http(s)")
+	}
+	return parsed.toString().replace(/\/$/, "")
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {

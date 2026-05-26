@@ -23,6 +23,15 @@ function asStringArray(value: unknown, field: string): string[] {
 
 function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig {
 	if (!isRecord(value)) throw new Error(`mcpServers[${index}] must be an object`)
+	const name = asString(value.name, `mcpServers[${index}].name`).trim()
+	const transport = typeof value.transport === "string" ? value.transport.trim() : undefined
+	if (transport === "http" || value.url !== undefined) {
+		return {
+			name,
+			transport: "http",
+			url: asString(value.url, `mcpServers[${index}].url`).trim(),
+		}
+	}
 	let env: Record<string, string> | undefined
 	if (value.env !== undefined) {
 		if (!isRecord(value.env)) throw new Error(`mcpServers[${index}].env must be an object`)
@@ -33,7 +42,7 @@ function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig
 		}
 	}
 	return {
-		name: asString(value.name, `mcpServers[${index}].name`).trim(),
+		name,
 		command: asString(value.command, `mcpServers[${index}].command`).trim(),
 		args: value.args === undefined ? undefined : asStringArray(value.args, `mcpServers[${index}].args`),
 		env,

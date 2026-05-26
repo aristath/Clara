@@ -5,6 +5,7 @@ import { callMCPTool, toOpenAITools, type MCPClientHandle } from "./mcp"
 function mcpHandle(toolResult: string, isError = false): MCPClientHandle {
 	return {
 		name: "searxng",
+		transport: "stdio",
 		client: {
 			callTool: vi.fn(async () => ({
 				content: [{ type: "text", text: toolResult }],
@@ -23,6 +24,7 @@ describe("MCP OpenAI tool conversion", () => {
 	it("uses central editable text instead of exposing external MCP descriptions", () => {
 		const tools = toOpenAITools([{
 			name: "demo",
+			transport: "stdio",
 			client: {} as MCPClientHandle["client"],
 			tools: [{
 				name: "external_search",
