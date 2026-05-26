@@ -1,7 +1,7 @@
 {
   "host": "0.0.0.0",
-  "port": 8890,
-  "publicUrl": "http://device.example:8890",
+  "port": 8891,
+  "publicUrl": "http://device.example:8891",
   "mcpCommand": "iota-firefox-mcp",
   "timeoutMs": 45000
 }
