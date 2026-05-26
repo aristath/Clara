@@ -2,6 +2,6 @@
   "host": "0.0.0.0",
   "port": 8891,
   "publicUrl": "http://device.example:8891",
-  "mcpCommand": "iota-firefox-mcp",
+  "mcpCommand": "/home/aristath/clara/apps/browser-search/iota-browser-search-mcp",
   "timeoutMs": 45000
 }
