@@ -58,6 +58,21 @@ describe('mcp-pool', () => {
 		expect(connectMock).toHaveBeenCalledTimes(2);
 	});
 
+	it('drops the cached pool when a handle is marked unhealthy', async () => {
+		connectMock
+			.mockResolvedValueOnce(fakeHandles('a'))
+			.mockResolvedValueOnce(fakeHandles('b'));
+		const h1 = await getOrCreatePool([{ name: 's', command: 'x' }]);
+		h1[0]?.markUnhealthy?.(new Error('stuck'));
+		await new Promise((r) => setTimeout(r, 0));
+
+		const h2 = await getOrCreatePool([{ name: 's', command: 'x' }]);
+
+		expect(connectMock).toHaveBeenCalledTimes(2);
+		expect(disconnectMock).toHaveBeenCalledTimes(1);
+		expect(h2[0]?.name).toBe('b');
+	});
+
 	it('treats undefined and [] as the same config', async () => {
 		connectMock.mockResolvedValue([]);
 		await getOrCreatePool([]);
