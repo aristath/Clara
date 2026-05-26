@@ -55,8 +55,23 @@ export async function getOrCreatePool(config: MCPServerConfig[]): Promise<MCPCli
 	const promise = connectAllMCPServers(config ?? [])
 	current = { key, handles: promise }
 	const handles = await promise
+	attachHealthCallbacks(key, handles)
 	if (current && current.key === key) current = { key, handles }
 	return handles
+}
+
+function attachHealthCallbacks(key: string, handles: MCPClientHandle[]) {
+	for (const handle of handles) {
+		handle.markUnhealthy = (reason: unknown) => {
+			if (!current || current.key !== key) return
+			const prev = current
+			current = null
+			void Promise.resolve(prev.handles)
+				.then((h) => disconnectAllMCPServers(h))
+				.catch((err) => console.error("MCP pool reset error:", err))
+			console.warn(`MCP pool reset after ${handle.name} failure:`, reason)
+		}
+	}
 }
 
 export async function shutdownPool(): Promise<void> {

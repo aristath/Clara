@@ -16,6 +16,7 @@ export interface MCPClientHandle {
 	transport?: "stdio" | "http"
 	client?: Client
 	url?: string
+	markUnhealthy?: (reason: unknown) => void
 	tools: Array<{ name: string; inputSchema: unknown }>
 }
 
@@ -194,7 +195,12 @@ export async function callMCPTool(
 		const tool = handle.tools.find((t) => t.name === toolName)
 		if (!tool) continue
 		if (handle.transport === "http") {
-			const result = await callHttpMCPTool(handle, toolName, args)
+			const result = await callMcpWithFallback(
+				handle,
+				toolName,
+				args,
+				() => callHttpMCPTool(handle, toolName, args),
+			)
 			if (result.isError) {
 				const err = new Error(result.text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }))
 				if (toolName === SEARXNG_SEARCH_TOOL) return callSearchFallback(args, err)
@@ -206,26 +212,56 @@ export async function callMCPTool(
 			return result.text
 		}
 		if (!handle.client) continue
-		const result = await withTimeout(
-			handle.client.callTool({ name: toolName, arguments: args }),
-			MCP_TOOL_TIMEOUT_MS,
-			llmString("tool_results.mcp.timeout", {
-				tool_name: toolName,
-				seconds: MCP_TOOL_TIMEOUT_MS / 1000,
-			}),
+		const result = await callMcpWithFallback(
+			handle,
+			toolName,
+			args,
+			async () => {
+				const raw = await withTimeout(
+					handle.client!.callTool({ name: toolName, arguments: args }),
+					MCP_TOOL_TIMEOUT_MS,
+					llmString("tool_results.mcp.timeout", {
+						tool_name: toolName,
+						seconds: MCP_TOOL_TIMEOUT_MS / 1000,
+					}),
+				)
+				return {
+					text: contentText(raw),
+					isError: isRecord(raw) && raw.isError === true,
+				}
+			},
 		)
-		const text = contentText(result)
 		if (result.isError) {
-			const err = new Error(text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }))
+			const err = new Error(result.text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }))
 			if (toolName === SEARXNG_SEARCH_TOOL) return callSearchFallback(args, err)
 			throw err
 		}
-		if (toolName === SEARXNG_SEARCH_TOOL && looksLikeSearchFailure(text)) {
-			return callSearchFallback(args, new Error(text))
+		if (toolName === SEARXNG_SEARCH_TOOL && looksLikeSearchFailure(result.text)) {
+			return callSearchFallback(args, new Error(result.text))
 		}
-		return text
+		return result.text
 	}
 	return llmString("tool_results.mcp.not_found", { tool_name: toolName })
+}
+
+async function callMcpWithFallback(
+	handle: MCPClientHandle,
+	toolName: string,
+	args: Record<string, unknown>,
+	call: () => Promise<{ text: string; isError: boolean }>,
+): Promise<{ text: string; isError: boolean }> {
+	try {
+		return await call()
+	} catch (err: unknown) {
+		handle.markUnhealthy?.(err)
+		if (toolName === SEARXNG_SEARCH_TOOL) {
+			return {
+				text: await callSearchFallback(args, asError(err)),
+				isError: false,
+			}
+		}
+		throw err
+	}
 }
 
 async function callHttpMCPTool(
@@ -321,6 +357,11 @@ function messageFromError(err: unknown): string {
 	if (err instanceof Error) return err.message
 	if (typeof err === "string") return err
 	return String(err)
+}
+
+function asError(err: unknown): Error {
+	if (err instanceof Error) return err
+	return new Error(messageFromError(err))
 }
 
 function contentText(result: unknown): string {

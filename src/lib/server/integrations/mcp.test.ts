@@ -16,6 +16,20 @@ function mcpHandle(toolResult: string, isError = false): MCPClientHandle {
 	}
 }
 
+function throwingMcpHandle(error: Error, markUnhealthy = vi.fn()): MCPClientHandle {
+	return {
+		name: "searxng",
+		transport: "stdio",
+		client: {
+			callTool: vi.fn(async () => {
+				throw error
+			}),
+		} as unknown as MCPClientHandle["client"],
+		markUnhealthy,
+		tools: [{ name: "searxng_web_search", inputSchema: {} }],
+	}
+}
+
 afterEach(() => {
 	vi.unstubAllGlobals()
 })
@@ -67,6 +81,26 @@ describe("SearXNG browser-search fallback", () => {
 		expect(fetchMock).toHaveBeenCalledWith(new URL("http://device.example:8891/search"), expect.objectContaining({
 			method: "POST",
 			body: JSON.stringify({ query: "raspberry pi embeddings", limit: 3 }),
+		}))
+	})
+
+	it("falls back and marks the MCP handle unhealthy when SearXNG throws", async () => {
+		const fallbackText = "Title: Result\nDescription: ok\nURL: https://example.com\nRelevance Score: 1.000"
+		const fetchMock = vi.fn(async () => new Response(fallbackText))
+		const error = new Error("MCP error -32001: Request timed out")
+		const markUnhealthy = vi.fn()
+		vi.stubGlobal("fetch", fetchMock)
+
+		const result = await callMCPTool([throwingMcpHandle(error, markUnhealthy)], "searxng_web_search", {
+			query: "BYD long term strategy",
+			limit: 3,
+		})
+
+		expect(result).toBe(fallbackText)
+		expect(markUnhealthy).toHaveBeenCalledWith(error)
+		expect(fetchMock).toHaveBeenCalledWith(new URL("http://device.example:8891/search"), expect.objectContaining({
+			method: "POST",
+			body: JSON.stringify({ query: "BYD long term strategy", limit: 3 }),
 		}))
 	})
 })
