@@ -1,0 +1,14 @@
+[Unit]
+Description=Clara Firefox MCP HTTP bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/aristath/clara
+ExecStart=/home/aristath/clara/apps/firefox-mcp-http/target/release/clara-firefox-mcp-http /home/aristath/clara/apps/firefox-mcp-http/config.json
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

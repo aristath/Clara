@@ -4,9 +4,11 @@ export const DEFAULT_URL_SUMMARIZER_BASE_URL = "http://127.0.0.1:8890"
 
 export interface MCPServerConfig {
 	name: string
-	command: string
+	transport?: "stdio" | "http"
+	command?: string
 	args?: string[]
 	env?: Record<string, string>
+	url?: string
 }
 
 export type ToolPermissionProfileId = "chat" | "autonomy"

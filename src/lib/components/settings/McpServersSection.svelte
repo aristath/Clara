@@ -35,6 +35,11 @@
 	function removeServer(index: number) {
 		servers = servers.filter((_, idx) => idx !== index)
 	}
+
+	function serverLabel(server: MCPServerConfig): string {
+		if (server.transport === "http") return server.url ?? ""
+		return `${server.command ?? ""}${server.args?.length ? " " + server.args.join(" ") : ""}`
+	}
 </script>
 
 <section>
@@ -46,7 +51,7 @@
 				<li>
 					<div class="srv-info">
 						<span class="srv-name">{srv.name}</span>
-						<span class="srv-cmd">{srv.command}{srv.args?.length ? " " + srv.args.join(" ") : ""}</span>
+						<span class="srv-cmd">{serverLabel(srv)}</span>
 					</div>
 					<button class="remove-btn" onclick={() => removeServer(i)}>x</button>
 				</li>
