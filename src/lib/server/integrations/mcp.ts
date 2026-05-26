@@ -343,7 +343,7 @@ function searchLimit(args: Record<string, unknown>): number {
 function looksLikeSearchFailure(text: string): boolean {
 	if (/\bURL:\s*https?:\/\//i.test(text)) return false
 	if (text.length > 1000) return false
-	return /\b429\b|rate\s*limit|too many requests|blocked|captcha|forbidden|timed out|unavailable/i.test(text)
+	return /\b429\b|rate\s*limit|too many requests|blocked|captcha|forbidden|timed out|unavailable|no results found/i.test(text)
 }
 
 function isMissingPathError(err: unknown): boolean {
