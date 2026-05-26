@@ -1,6 +1,23 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { llmString } from "../llm/strings"
-import { toOpenAITools, type MCPClientHandle } from "./mcp"
+import { callMCPTool, toOpenAITools, type MCPClientHandle } from "./mcp"
+
+function mcpHandle(toolResult: string, isError = false): MCPClientHandle {
+	return {
+		name: "searxng",
+		client: {
+			callTool: vi.fn(async () => ({
+				content: [{ type: "text", text: toolResult }],
+				isError,
+			})),
+		} as unknown as MCPClientHandle["client"],
+		tools: [{ name: "searxng_web_search", inputSchema: {} }],
+	}
+}
+
+afterEach(() => {
+	vi.unstubAllGlobals()
+})
 
 describe("MCP OpenAI tool conversion", () => {
 	it("uses central editable text instead of exposing external MCP descriptions", () => {
@@ -30,5 +47,24 @@ describe("MCP OpenAI tool conversion", () => {
 			tool_name: "external_search",
 		}))
 		expect(JSON.stringify(tool?.parameters)).not.toContain("External")
+	})
+})
+
+describe("SearXNG browser-search fallback", () => {
+	it("calls the configured fallback service when SearXNG is blocked", async () => {
+		const fallbackText = "Title: Result\nDescription: ok\nURL: https://example.com\nRelevance Score: 1.000"
+		const fetchMock = vi.fn(async () => new Response(fallbackText))
+		vi.stubGlobal("fetch", fetchMock)
+
+		const result = await callMCPTool([mcpHandle("429 Too Many Requests", true)], "searxng_web_search", {
+			query: "raspberry pi embeddings",
+			limit: 3,
+		})
+
+		expect(result).toBe(fallbackText)
+		expect(fetchMock).toHaveBeenCalledWith(new URL("http://device.example:8890/search"), expect.objectContaining({
+			method: "POST",
+			body: JSON.stringify({ query: "raspberry pi embeddings", limit: 3 }),
+		}))
 	})
 })

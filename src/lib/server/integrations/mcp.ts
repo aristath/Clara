@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import type { MCPServerConfig } from "$lib/types/settings"
@@ -5,6 +7,9 @@ import type OpenAI from "openai"
 import { llmString, maybeLlmString } from "../llm/strings"
 
 const MCP_TOOL_TIMEOUT_MS = 60_000
+const SEARXNG_SEARCH_TOOL = "searxng_web_search"
+const SEARCH_FALLBACK_TIMEOUT_MS = 60_000
+const SEARCH_FALLBACK_CONFIG_PATH = join(process.cwd(), "apps/browser-search/config.json")
 
 export interface MCPClientHandle {
 	name: string
@@ -174,10 +179,86 @@ export async function callMCPTool(
 			.filter((c) => c.type === "text" && c.text)
 			.map((c) => c.text!)
 			.join("\n")
-		if (result.isError) throw new Error(text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }))
+		if (result.isError) {
+			const err = new Error(text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }))
+			if (toolName === SEARXNG_SEARCH_TOOL) return callSearchFallback(args, err)
+			throw err
+		}
+		if (toolName === SEARXNG_SEARCH_TOOL && looksLikeSearchFailure(text)) {
+			return callSearchFallback(args, new Error(text))
+		}
 		return text
 	}
 	return llmString("tool_results.mcp.not_found", { tool_name: toolName })
+}
+
+async function callSearchFallback(args: Record<string, unknown>, originalError: Error): Promise<string> {
+	let baseUrl: string | null
+	try {
+		baseUrl = await searchFallbackBaseUrl()
+	} catch (err: unknown) {
+		throw new Error(`SearXNG failed (${originalError.message}); browser-search config failed (${messageFromError(err)})`)
+	}
+	if (!baseUrl) throw originalError
+	const query = searchQuery(args)
+	const limit = searchLimit(args)
+	const response = await fetch(new URL("/search", baseUrl), {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ query, limit }),
+		signal: AbortSignal.timeout(SEARCH_FALLBACK_TIMEOUT_MS),
+	})
+	const text = await response.text()
+	if (!response.ok) {
+		throw new Error(`SearXNG failed (${originalError.message}); browser-search fallback failed (${text || response.statusText})`)
+	}
+	if (!text.trim()) {
+		throw new Error(`SearXNG failed (${originalError.message}); browser-search fallback returned no results`)
+	}
+	return text
+}
+
+async function searchFallbackBaseUrl(): Promise<string | null> {
+	try {
+		const raw = JSON.parse(await readFile(SEARCH_FALLBACK_CONFIG_PATH, "utf8")) as unknown
+		if (!isRecord(raw)) return null
+		const baseUrl = typeof raw.publicUrl === "string" ? raw.publicUrl.trim() : ""
+		return baseUrl || null
+	} catch (err: unknown) {
+		if (isMissingPathError(err)) return null
+		throw err
+	}
+}
+
+function searchQuery(args: Record<string, unknown>): string {
+	const value = args.query ?? args.q
+	if (typeof value === "string" && value.trim()) return value.trim()
+	throw new Error("searxng_web_search requires a query for browser-search fallback")
+}
+
+function searchLimit(args: Record<string, unknown>): number {
+	const value = args.limit ?? args.count ?? args.num_results
+	const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : 10
+	return Math.max(1, Math.min(20, Number.isFinite(parsed) ? Math.floor(parsed) : 10))
+}
+
+function looksLikeSearchFailure(text: string): boolean {
+	if (/\bURL:\s*https?:\/\//i.test(text)) return false
+	if (text.length > 1000) return false
+	return /\b429\b|rate\s*limit|too many requests|blocked|captcha|forbidden|timed out|unavailable/i.test(text)
+}
+
+function isMissingPathError(err: unknown): boolean {
+	return typeof err === "object"
+		&& err !== null
+		&& "code" in err
+		&& (err as { code?: unknown }).code === "ENOENT"
+}
+
+function messageFromError(err: unknown): string {
+	if (err instanceof Error) return err.message
+	if (typeof err === "string") return err
+	return String(err)
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {

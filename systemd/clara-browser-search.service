@@ -1,0 +1,14 @@
+[Unit]
+Description=Clara browser search fallback
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/aristath/clara
+ExecStart=/home/aristath/clara/apps/browser-search/target/release/clara-browser-search /home/aristath/clara/apps/browser-search/config.json
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
