@@ -6,7 +6,6 @@ This checklist covers the one-time live-device rename from Assistant to Clara.
 
 - Repo: `/home/aristath/assistant` -> `/home/aristath/clara`
 - Data root: `~/.assistant` -> `~/.clara`
-- Unicorn venv/vendor root: `~/.assistant/venvs` and `~/.assistant/vendor` -> `~/.clara/venvs` and `~/.clara/vendor`
 
 Use `rsync -a` or `mv` after stopping the app. Preserve:
 
@@ -26,25 +25,7 @@ Install/rename the user services together so dependencies stay aligned:
 
 - `assistant.service` -> `clara.service`
 
-System services that reference the repo path also need reinstalling or editing:
-
-- `unicorn-status.service`
-- `unicorn-classic-setup.service`
-
-After copying units, run daemon reloads for the relevant systemd scope and restart Clara plus the display services.
-
-## Environment
-
-Prefer the new names:
-
-- `CLARA_BASE_URL`
-- `CLARA_USER`
-- `CLARA_USER_ID`
-- `CLARA_DEFAULT_USER`
-- `CLARA_APP_ROOT`
-- `CLARA_DATA_DIR`
-
-Live units and task definitions should be migrated to `CLARA_*` as part of the one-time live-device rename.
+After copying units, run daemon reloads for the relevant systemd scope and restart Clara plus current peripheral services.
 
 ## Memory Backend
 

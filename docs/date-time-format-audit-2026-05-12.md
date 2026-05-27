@@ -17,8 +17,7 @@ This audit lists every date/time/duration family I found in the live checkout, e
 | Duration in days | `pastDays: 7`, `futureDays: 7` | Relative day windows converted to `24 * 60 * 60 * 1000` | memory context window |
 | Unix seconds | `date +%s`, `stat -c %Y` | Shell-local epoch seconds | `data/tasks/soul-update.md` verification step |
 | Compact local filename stamp | `YYYYMMDD-HHMMSS` | Local clock, no timezone in the string | `scripts/imagegen.py`, `data/tasks/soul-update.md` backup filename |
-| Monotonic seconds | `time.monotonic()` float | Process monotonic clock, not wall time | Unicorn HAT status/TTL rendering |
-| Activity sequence | `since=42` | Not a timestamp; monotonically increasing sequence id | activity SSE reconnect and Unicorn client |
+| Activity sequence | `since=42` | Not a timestamp; monotonically increasing sequence id | activity SSE reconnect |
 
 ## Durable Storage
 
@@ -117,7 +116,6 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | Activity heartbeat | milliseconds, default `1500`, minimum `100` | `observability/activity.ts`, Settings -> Device Runtime | Structured event includes `heartbeatMs`. |
 | Autonomy interval | milliseconds, default `5 * 60_000`, env `CLARA_AUTONOMY_INTERVAL_MS` | `autonomy/service.ts` | Minimum `1000`. |
 | Scratchpad queue lease | seconds input, default `3600`, max `86400` | `scratchpad/constants.ts`, `tools/scratchpad.ts`, `scratchpad/queue.ts` | Stored as ISO UTC `lease_until`. |
-| Hardware token/status TTL | monotonic seconds floats | `apps/unicorn-status/server.py` | Not wall-clock time; only for rendering/freshness. |
 
 ## Scripts, Filenames, and Shell Snippets
 

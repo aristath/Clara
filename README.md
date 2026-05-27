@@ -21,7 +21,6 @@ npm run avatar:check
 npm run check:strict
 npm test
 npm run build
-python3 apps/unicorn-status/server_test.py
 ```
 
 `check:strict` runs TypeScript with unused local and unused parameter checks enabled.

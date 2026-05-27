@@ -13,9 +13,8 @@ default interval is `1500ms`; it can be edited from Settings -> Device Runtime.
 The event carries process metadata such as pid, uptime, memory usage, and the
 configured activity heartbeat interval.
 
-The browser activity stream and `apps/unicorn-status/server.py` consume the
-same `system.heartbeat` event. The LED daemon uses it only as freshness/liveness
-evidence.
+The browser activity stream consumes the same `system.heartbeat` event as
+freshness/liveness evidence.
 
 ## Boundary
 

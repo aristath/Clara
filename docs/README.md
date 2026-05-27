@@ -19,7 +19,6 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 - [Autonomy](autonomy.md) - Clara's idle model-backed loop
 - [Avatar Kiosk](avatar-kiosk.md) - Separate display service owned and deployed from this repo
 - [Run Logging](run-logging.md) - Filesystem logs and live SSE run streams
-- [Unicorn HAT](unicorn-hat.md) - Raspberry Pi LED activity daemon
 - [API Reference](api.md) - Current API endpoints
 
 ## Key Concepts
@@ -44,7 +43,6 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 clara/
   apps/
     avatar-kiosk/        kiosk renderer and expression assets
-    unicorn-status/      Unicorn HAT activity display
   data/
     agents/       core agents
     skills/       core skills
