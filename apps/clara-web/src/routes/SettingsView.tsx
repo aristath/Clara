@@ -811,10 +811,10 @@ function normalizeAutonomy(value: Settings["autonomy"]): AutonomySettings {
 }
 
 function cloneServer(server: MCPServerConfig): MCPServerConfig {
-	const { env: _discardedEnv, args, ...rest } = server
 	return {
-		...rest,
-		args: args ? [...args] : undefined,
+		...server,
+		args: server.args ? [...server.args] : undefined,
+		env: server.env ? { ...server.env } : undefined,
 	}
 }
 
