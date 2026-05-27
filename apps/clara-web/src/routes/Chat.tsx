@@ -8,7 +8,6 @@ import {
 	Modal,
 	ScrollArea,
 	SegmentedControl,
-	Select,
 	Slider,
 	Stack,
 	Text,
@@ -22,7 +21,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
 	Archive,
 	ArchiveRestore,
-	Bot,
 	Check,
 	CircleStop,
 	Heart,
@@ -51,14 +49,12 @@ import {
 	parseSlashCommand,
 	SLASH_COMMANDS,
 	textContent,
-	type AgentConfig,
 	type ChatContextUsage,
 	type ChatRunStream,
 	type ImagePart,
 	type LocalChatMessage,
 	type Message,
 	type ReactionType,
-	type RunMode,
 	type SessionRow,
 	type SkillRecord,
 	type SlashCommandDefinition,
@@ -70,14 +66,7 @@ import { readStoredActiveSessionId, writeStoredActiveSessionId } from "../sessio
 
 marked.setOptions({ breaks: true })
 
-const runModes: Array<{ label: string; value: RunMode }> = [
-	{ label: "Fast", value: "fast" },
-	{ label: "Balanced", value: "balanced" },
-	{ label: "Deep", value: "deep" },
-]
-
 const TEMPERATURE_KEY = "clara.chatTemperature"
-const RUN_MODE_KEY = "clara.chatRunMode"
 const CONTEXT_USAGE_KEY = "clara.chatContextUsage"
 const DEFAULT_TEMPERATURE = 0.7
 
@@ -102,9 +91,7 @@ export function Chat() {
 	const [deleteTarget, setDeleteTarget] = useState<SessionRow | null>(null)
 	const [editingIndex, setEditingIndex] = useState<number | null>(null)
 	const [editContent, setEditContent] = useState("")
-	const [runMode, setRunMode] = useState<RunMode>(() => readStoredRunMode())
 	const [temperature, setTemperature] = useState(() => readStoredTemperature())
-	const [selectedAgentId, setSelectedAgentId] = useState("")
 	const [runningSessionId, setRunningSessionId] = useState<string | null>(null)
 	const [runId, setRunId] = useState<string | null>(null)
 	const [streamError, setStreamError] = useState("")
@@ -126,10 +113,6 @@ export function Chat() {
 		queryKey: queryKeys.sessions.list(sessionScope === "archived"),
 		queryFn: () => clara.sessions.list(sessionScope === "archived"),
 		refetchInterval: runningSessionId ? false : 15_000,
-	})
-	const agentsQuery = useQuery({
-		queryKey: queryKeys.agents,
-		queryFn: () => clara.agents.list(),
 	})
 	const settingsQuery = useQuery({
 		queryKey: queryKeys.settings,
@@ -172,21 +155,6 @@ export function Chat() {
 			setStreamError("")
 			setContextUsage(null)
 		},
-	})
-	const updateSessionAgent = useMutation({
-		mutationFn: ({ id, agentId }: { id: string; agentId: string }) =>
-			clara.sessions.update(id, { agent_id: agentId || null }),
-		onSuccess: (session) => {
-			queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(sessionScope === "archived"), (current = []) =>
-				current.map((item) => item.id === session.id ? session : item),
-			)
-			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
-		},
-		onError: (error) => notifications.show({
-			color: "red",
-			title: "Agent update failed",
-			message: errorMessage(error),
-		}),
 	})
 	const updateSession = useMutation({
 		mutationFn: ({ id, patch }: { id: string; patch: SessionPatch }) => clara.sessions.update(id, patch),
@@ -301,10 +269,6 @@ export function Chat() {
 	}, [temperature])
 
 	useEffect(() => {
-		window.localStorage.setItem(RUN_MODE_KEY, runMode)
-	}, [runMode])
-
-	useEffect(() => {
 		if (!activeId) {
 			setMessages([])
 			setReactions({})
@@ -339,10 +303,6 @@ export function Chat() {
 	}, [queryClient])
 
 	useEffect(() => {
-		setSelectedAgentId(activeSession?.agent_id ?? "")
-	}, [activeSession?.agent_id, activeSession?.id])
-
-	useEffect(() => {
 		const viewport = viewportRef.current
 		if (!viewport) return
 		viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" })
@@ -352,32 +312,17 @@ export function Chat() {
 		return () => abortRef.current?.abort()
 	}, [])
 
-	const activeAgent = useMemo(
-		() => (agentsQuery.data ?? []).find((agent) => agent.id === selectedAgentId) ?? null,
-		[agentsQuery.data, selectedAgentId],
-	)
 	const defaultModel = settingsQuery.data?.defaultModel ?? ""
 	const modelOptions = useMemo(() => {
 		const models = healthQuery.data?.llm?.models ?? []
 		const byName = new Set([defaultModel, ...models].filter(Boolean))
 		return [...byName]
 	}, [defaultModel, healthQuery.data?.llm?.models])
-	const modelSelectOptions = useMemo(
-		() => modelOptions.map((model) => ({ value: model, label: model })),
-		[modelOptions],
-	)
 	const modelContextWindow = useMemo(() => {
 		if (!defaultModel) return settingsQuery.data?.contextSize && settingsQuery.data.contextSize > 0 ? settingsQuery.data.contextSize : null
 		const modelContext = healthQuery.data?.llm?.modelContexts?.[defaultModel]
 		return modelContext ?? (settingsQuery.data?.contextSize && settingsQuery.data.contextSize > 0 ? settingsQuery.data.contextSize : null)
 	}, [defaultModel, healthQuery.data?.llm?.modelContexts, settingsQuery.data?.contextSize])
-	const agentOptions = useMemo(() => {
-		const agents = agentsQuery.data ?? []
-		return [
-			{ value: "", label: "Default agent" },
-			...agents.map((agent) => ({ value: agent.id, label: agentLabel(agent) })),
-		]
-	}, [agentsQuery.data])
 	const enabledSkills = useMemo(
 		() => (skillsQuery.data ?? []).filter((skill) => skill.disabled !== true).sort((a, b) => a.id.localeCompare(b.id)),
 		[skillsQuery.data],
@@ -402,6 +347,21 @@ export function Chat() {
 		const contextPercent = contextUsedTokens !== null && modelContextWindow
 			? Math.round((contextUsedTokens / modelContextWindow) * 100)
 			: null
+		const contextColor = contextPercent !== null && contextPercent >= 95
+			? "red"
+			: contextPercent !== null && contextPercent >= 80
+				? "yellow"
+				: "gray"
+		const contextLabel = contextPercent !== null
+			? `${contextPercent}%`
+			: contextUsedTokens !== null
+				? contextUsedTokens.toLocaleString()
+				: "--"
+		const contextDetail = contextUsedTokens === null
+			? "No context usage reported yet"
+			: modelContextWindow
+				? `${contextUsedTokens.toLocaleString()} of ${modelContextWindow.toLocaleString()} tokens`
+				: `${contextUsedTokens.toLocaleString()} tokens`
 		const renderedMessages = messages
 			.map((message, index) => ({ message, index }))
 			.filter(({ message, index }) => {
@@ -413,24 +373,9 @@ export function Chat() {
 		if (sessionsQuery.isError) return <ErrorPane error={sessionsQuery.error} onRetry={() => void sessionsQuery.refetch()} />
 
 	async function ensureSession(): Promise<string> {
-		if (activeId) {
-			const agentId = selectedAgentId
-			if ((activeSession?.agent_id ?? "") !== agentId) {
-				await updateSessionAgent.mutateAsync({ id: activeId, agentId })
-			}
-			return activeId
-		}
+		if (activeId) return activeId
 		const session = await createSession.mutateAsync()
-		if (selectedAgentId) {
-			await updateSessionAgent.mutateAsync({ id: session.id, agentId: selectedAgentId })
-		}
 		return session.id
-	}
-
-	function selectAgent(value: string | null) {
-		const agentId = value ?? ""
-		setSelectedAgentId(agentId)
-		if (activeId) updateSessionAgent.mutate({ id: activeId, agentId })
 	}
 
 	async function sendMessage() {
@@ -487,8 +432,7 @@ export function Chat() {
 				messages: [...existingMessages, persistedUserMessage],
 				sessionId: targetSessionId,
 				temperature,
-				mode: runMode,
-				agentId: selectedAgentId || null,
+				agentId: activeSession?.agent_id || null,
 				skillId,
 			}, controller.signal)
 			setRunId(run.runId)
@@ -1021,39 +965,9 @@ export function Chat() {
 							<Badge color={runningSessionId ? "orange" : "teal"} variant="light">
 								{runningSessionId ? "running" : "ready"}
 							</Badge>
-							{contextUsedTokens !== null ? (
-								<Badge
-									variant="outline"
-									color={contextPercent !== null && contextPercent >= 95 ? "red" : contextPercent !== null && contextPercent >= 80 ? "yellow" : "gray"}
-								>
-									{contextPercent === null ? contextUsedTokens.toLocaleString() : `${contextPercent}%`} context
-								</Badge>
-							) : null}
 							{messagesQuery.isFetching && !isRunning ? <Loader size={14} /> : null}
 						</Group>
 						<Group gap="xs">
-							<Select
-								aria-label="Default model"
-								data={modelSelectOptions}
-								value={defaultModel || null}
-								onChange={(value) => {
-									if (value) selectModelFromUi(value)
-								}}
-								size="xs"
-								w={250}
-								searchable
-								disabled={chatInputDisabled || settingsQuery.isLoading || healthQuery.isLoading || saveDefaultModel.isPending}
-							/>
-								<Select
-									aria-label="Agent"
-									data={agentOptions}
-									value={selectedAgentId}
-									onChange={selectAgent}
-									leftSection={<Bot size={14} />}
-									size="xs"
-									w={210}
-									disabled={chatInputDisabled || agentsQuery.isLoading || updateSessionAgent.isPending}
-								/>
 							<Group gap={6} wrap="nowrap" className="temperature-control">
 								<Text size="xs" c="dimmed">Temp</Text>
 								<Slider
@@ -1069,13 +983,14 @@ export function Chat() {
 								/>
 								<Text size="xs" className="mono-value">{temperature.toFixed(2)}</Text>
 							</Group>
-							<SegmentedControl
-								data={runModes}
-								value={runMode}
-								onChange={(value) => setRunMode(value as RunMode)}
-								size="xs"
-								disabled={chatInputDisabled}
-							/>
+							<Group gap={6} wrap="nowrap" className="context-control">
+								<Text size="xs" c="dimmed">Context</Text>
+								<Tooltip label={contextDetail}>
+									<Badge variant="outline" color={contextColor} className="context-badge">
+										{contextLabel}
+									</Badge>
+								</Tooltip>
+							</Group>
 						</Group>
 					</Group>
 
@@ -1182,9 +1097,6 @@ export function Chat() {
 										<Paperclip size={15} />
 									</ActionIcon>
 								</Tooltip>
-								<Text size="xs" c="dimmed">
-									{activeAgent ? activeAgent.name : "Default runtime agent"}
-								</Text>
 							</Group>
 							{isRunning ? (
 								<Button color="red" variant="light" leftSection={<CircleStop size={15} />} onClick={() => void stopMessage()}>
@@ -1605,12 +1517,6 @@ function readStoredTemperature(): number {
 	return Number.isFinite(stored) && stored >= 0 && stored <= 2 ? stored : DEFAULT_TEMPERATURE
 }
 
-function readStoredRunMode(): RunMode {
-	if (typeof window === "undefined") return "balanced"
-	const stored = window.localStorage.getItem(RUN_MODE_KEY)
-	return stored === "fast" || stored === "deep" ? stored : "balanced"
-}
-
 function loadContextUsageCache(): Record<string, number> {
 	if (typeof window === "undefined") return {}
 	try {
@@ -1626,10 +1532,6 @@ function loadContextUsageCache(): Record<string, number> {
 function saveContextUsageCache(cache: Record<string, number>) {
 	if (typeof window === "undefined") return
 	window.localStorage.setItem(CONTEXT_USAGE_KEY, JSON.stringify(cache))
-}
-
-function agentLabel(agent: AgentConfig): string {
-	return agent.name === agent.id ? agent.name : `${agent.name} (${agent.id})`
 }
 
 function addOrReplaceSession(sessions: SessionRow[], session: SessionRow): SessionRow[] {
