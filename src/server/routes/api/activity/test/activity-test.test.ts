@@ -38,7 +38,7 @@ describe("activity test endpoint", () => {
 
 		expect(recentActivity()[0].event).toMatchObject({
 			scope: "debug",
-			runId: "debug-unicorn",
+			runId: "debug-activity",
 			debug: true,
 		})
 	})

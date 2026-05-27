@@ -14,7 +14,7 @@ export async function POST({ request }: RequestEvent) {
 		emitted.push(emitActivity({
 			...body,
 			scope: "debug",
-			runId: "debug-unicorn",
+			runId: "debug-activity",
 			channel,
 			text,
 			type,
