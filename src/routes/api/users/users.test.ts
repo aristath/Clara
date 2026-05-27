@@ -4,12 +4,19 @@ const ensureUserDirMock = vi.hoisted(() => vi.fn())
 const loadProfilesMock = vi.hoisted(() => vi.fn())
 const requireUserIdMock = vi.hoisted(() => vi.fn((value: string) => value.trim().toLowerCase()))
 const saveProfilesMock = vi.hoisted(() => vi.fn())
+const loginWithPinMock = vi.hoisted(() => vi.fn())
+const setAuthCookiesMock = vi.hoisted(() => vi.fn())
 
 vi.mock("$lib/server/core/users", () => ({
 	ensureUserDir: ensureUserDirMock,
 	loadProfiles: loadProfilesMock,
 	requireUserId: requireUserIdMock,
 	saveProfiles: saveProfilesMock,
+}))
+
+vi.mock("$lib/server/core/auth", () => ({
+	loginWithPin: loginWithPinMock,
+	setAuthCookies: setAuthCookiesMock,
 }))
 
 const usersRoute = await import("./+server")
@@ -20,8 +27,11 @@ beforeEach(() => {
 	loadProfilesMock.mockReset()
 	requireUserIdMock.mockReset()
 	saveProfilesMock.mockReset()
+	loginWithPinMock.mockReset()
+	setAuthCookiesMock.mockReset()
 
 	loadProfilesMock.mockResolvedValue([{ id: "user-1", label: "User-1" }])
+	loginWithPinMock.mockResolvedValue({ ok: true, userId: "user-1" })
 	requireUserIdMock.mockImplementation((value: string) => {
 		const id = value.trim().toLowerCase()
 		if (!id) throw new Error("user id is required")
@@ -56,7 +66,9 @@ describe("users API", () => {
 		expect(ensureUserDirMock).not.toHaveBeenCalled()
 	})
 
-	it("rejects empty active-user requests before profile lookup", async () => {
+	it("rejects empty active-user requests before setting cookies", async () => {
+		loginWithPinMock.mockRejectedValueOnce(new Error("userId is required"))
+
 		await expect(activeRoute.POST({
 			request: request({ userId: "" }),
 			cookies: { set: vi.fn() },
@@ -64,5 +76,6 @@ describe("users API", () => {
 
 		expect(loadProfilesMock).not.toHaveBeenCalled()
 		expect(ensureUserDirMock).not.toHaveBeenCalled()
+		expect(setAuthCookiesMock).not.toHaveBeenCalled()
 	})
 })
