@@ -1420,12 +1420,22 @@ function MarkdownSegments({ text, streaming }: { text: string; streaming: boolea
 					)
 				}
 				if (segment.type === "tool") {
-					return <div key={index} className="tool" dangerouslySetInnerHTML={{ __html: html }} />
+					return (
+						<details key={index} className="tool-details">
+							<summary>{toolSegmentSummary(segment.text)}</summary>
+							<div className="tool" dangerouslySetInnerHTML={{ __html: html }} />
+						</details>
+					)
 				}
 				return <div key={index} className="text" dangerouslySetInnerHTML={{ __html: html }} />
 			})}
 		</div>
 	)
+}
+
+function toolSegmentSummary(text: string): string {
+	const toolName = text.match(/Tool call:\s*`([^`]+)`/)?.[1]?.trim()
+	return toolName ? `Tool call: ${toolName}` : "Tool call"
 }
 
 function MessageImages({ images }: { images: ImagePart[] }) {

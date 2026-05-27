@@ -406,11 +406,21 @@ select {
 	font-size: 0.88rem;
 }
 
-.markdown-content .tool {
-	margin: 0.45rem 0;
-	padding: 0.5rem 0.65rem;
+.markdown-content .tool-details {
 	border-left: 2px solid light-dark(rgba(18, 24, 22, 0.2), rgba(229, 222, 205, 0.16));
-	background: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.045));
+	background: light-dark(rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.04));
+}
+
+.markdown-content .tool-details summary {
+	padding: 0.42rem 0.65rem;
+	font-family: var(--mantine-font-family-monospace);
+	font-size: 0.78rem;
+	font-weight: 700;
+}
+
+.markdown-content .tool {
+	margin: 0;
+	padding: 0.1rem 0.65rem 0.65rem;
 	color: var(--mantine-color-dimmed);
 	font-size: 0.86rem;
 }
