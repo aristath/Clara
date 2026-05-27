@@ -37,6 +37,25 @@ describe("currentUserId defaults", () => {
 })
 
 describe("loadProfiles", () => {
+	it("keeps configured labels when a matching user directory exists", async () => {
+		const root = mkdtempSync(join(tmpdir(), "clara-users-"))
+		tempDirs.push(root)
+		const sharedDir = join(root, "shared")
+		const usersDir = join(root, "users")
+		mkdirSync(sharedDir, { recursive: true })
+		mkdirSync(join(usersDir, "user-1"), { recursive: true })
+		writeFileSync(join(sharedDir, "users.json"), JSON.stringify({ users: [{ id: "user-1", label: "John Custom" }] }))
+		vi.doMock("./paths.ts", () => ({
+			CLARA_DIR: root,
+			SHARED_DIR: sharedDir,
+			USERS_DIR: usersDir,
+		}))
+
+		const { loadProfiles } = await import("./users")
+
+		await expect(loadProfiles()).resolves.toContainEqual({ id: "user-1", label: "John Custom" })
+	})
+
 	it("rejects malformed configured user ids instead of inventing a fallback user", async () => {
 		const root = mkdtempSync(join(tmpdir(), "clara-users-"))
 		tempDirs.push(root)
