@@ -1,23 +1,14 @@
 import { Readable } from "node:stream"
 import { describe, expect, it } from "vitest"
 import {
-	bodySizeLimitFromEnv,
 	cacheIncomingBodyWithLimit,
 	DEFAULT_BODY_SIZE_LIMIT_BYTES,
 	PayloadTooLargeError,
 } from "./body-limit"
 
 describe("body size limits", () => {
-	it("keeps the previous 50M default", () => {
-		expect(bodySizeLimitFromEnv(undefined)).toBe(DEFAULT_BODY_SIZE_LIMIT_BYTES)
-	})
-
-	it("parses byte units", () => {
-		expect(bodySizeLimitFromEnv("512")).toBe(512)
-		expect(bodySizeLimitFromEnv("2K")).toBe(2 * 1024)
-		expect(bodySizeLimitFromEnv("1.5M")).toBe(1.5 * 1024 * 1024)
-		expect(bodySizeLimitFromEnv("1G")).toBe(1024 * 1024 * 1024)
-		expect(bodySizeLimitFromEnv("Infinity")).toBe(Number.POSITIVE_INFINITY)
+	it("uses a fixed 50MB limit", () => {
+		expect(DEFAULT_BODY_SIZE_LIMIT_BYTES).toBe(50 * 1024 * 1024)
 	})
 
 	it("caches request bodies for the Hono adapter fast path", async () => {
