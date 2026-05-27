@@ -5,6 +5,7 @@ import {
 	Card,
 	Group,
 	Loader,
+	Modal,
 	ScrollArea,
 	SegmentedControl,
 	Select,
@@ -12,12 +13,15 @@ import {
 	Stack,
 	Text,
 	Textarea,
+	TextInput,
 	Title,
 	Tooltip,
 } from "@mantine/core"
 import { notifications } from "@mantine/notifications"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
+	Archive,
+	ArchiveRestore,
 	Bot,
 	Check,
 	CircleStop,
@@ -29,6 +33,7 @@ import {
 	SendHorizontal,
 	ThumbsDown,
 	ThumbsUp,
+	Trash2,
 	Undo2,
 	X,
 } from "lucide-react"
@@ -82,12 +87,19 @@ type StreamTarget = {
 	removeOnEmpty: boolean
 }
 
+type SessionScope = "active" | "archived"
+type SessionPatch = Parameters<typeof clara.sessions.update>[1]
+
 export function Chat() {
 	const queryClient = useQueryClient()
 	const [selectedId, setSelectedId] = useState<string | null>(() => readStoredActiveSessionId())
+	const [sessionScope, setSessionScope] = useState<SessionScope>("active")
 	const [draft, setDraft] = useState("")
 	const [messages, setMessages] = useState<LocalChatMessage[]>([])
 	const [reactions, setReactions] = useState<Record<number, ReactionType>>({})
+	const [renameTarget, setRenameTarget] = useState<SessionRow | null>(null)
+	const [renameValue, setRenameValue] = useState("")
+	const [deleteTarget, setDeleteTarget] = useState<SessionRow | null>(null)
 	const [editingIndex, setEditingIndex] = useState<number | null>(null)
 	const [editContent, setEditContent] = useState("")
 	const [runMode, setRunMode] = useState<RunMode>(() => readStoredRunMode())
@@ -111,8 +123,8 @@ export function Chat() {
 	const reconnectSessionRef = useRef<string | null>(null)
 
 	const sessionsQuery = useQuery({
-		queryKey: queryKeys.sessions.list(false),
-		queryFn: () => clara.sessions.list(),
+		queryKey: queryKeys.sessions.list(sessionScope === "archived"),
+		queryFn: () => clara.sessions.list(sessionScope === "archived"),
 		refetchInterval: runningSessionId ? false : 15_000,
 	})
 	const agentsQuery = useQuery({
@@ -138,6 +150,7 @@ export function Chat() {
 		? selectedId
 		: sessions[0]?.id ?? null
 	const activeSession = sessions.find((session) => session.id === activeId) ?? null
+	const archivedMode = sessionScope === "archived"
 	const isRunning = Boolean(runningSessionId)
 
 	const messagesQuery = useQuery({
@@ -151,6 +164,7 @@ export function Chat() {
 		mutationFn: () => clara.sessions.create(),
 		onSuccess: (session) => {
 			queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(false), (current = []) => [session, ...current])
+			setSessionScope("active")
 			setSelectedId(session.id)
 			setMessages([])
 			setReactions({})
@@ -163,14 +177,76 @@ export function Chat() {
 		mutationFn: ({ id, agentId }: { id: string; agentId: string }) =>
 			clara.sessions.update(id, { agent_id: agentId || null }),
 		onSuccess: (session) => {
-			queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(false), (current = []) =>
+			queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(sessionScope === "archived"), (current = []) =>
 				current.map((item) => item.id === session.id ? session : item),
 			)
-			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.list(false) })
+			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
 		},
 		onError: (error) => notifications.show({
 			color: "red",
 			title: "Agent update failed",
+			message: errorMessage(error),
+		}),
+	})
+	const updateSession = useMutation({
+		mutationFn: ({ id, patch }: { id: string; patch: SessionPatch }) => clara.sessions.update(id, patch),
+		onSuccess: async (session, variables) => {
+			if ("archived" in variables.patch) {
+				queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(false), (current = []) => (
+					variables.patch.archived ? current.filter((item) => item.id !== session.id) : addOrReplaceSession(current, session)
+				))
+				queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(true), (current = []) => (
+					variables.patch.archived ? addOrReplaceSession(current, session) : current.filter((item) => item.id !== session.id)
+				))
+			} else {
+				for (const archived of [false, true]) {
+					queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(archived), (current = []) =>
+						current.map((item) => item.id === session.id ? session : item),
+					)
+				}
+			}
+			if ("archived" in variables.patch && variables.id === activeId) {
+				if (variables.patch.archived) {
+					setSelectedId(null)
+					setMessages([])
+					setReactions({})
+					setEditingIndex(null)
+					setContextUsage(null)
+				} else {
+					setSessionScope("active")
+					setSelectedId(session.id)
+				}
+			}
+			await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
+		},
+		onError: (error) => notifications.show({
+			color: "red",
+			title: "Session update failed",
+			message: errorMessage(error),
+		}),
+	})
+	const deleteSession = useMutation({
+		mutationFn: (id: string) => clara.sessions.delete(id),
+		onSuccess: async (_result, id) => {
+			for (const archived of [false, true]) {
+				queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(archived), (current = []) =>
+					current.filter((session) => session.id !== id),
+				)
+			}
+			if (id === activeId) {
+				setSelectedId(null)
+				setMessages([])
+				setReactions({})
+				setEditingIndex(null)
+				setContextUsage(null)
+			}
+			setDeleteTarget(null)
+			queryClient.removeQueries({ queryKey: queryKeys.sessions.messages(id) })
+			await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
+		},
+		onError: (error) => notifications.show({
+			color: "red",
+			title: "Delete failed",
 			message: errorMessage(error),
 		}),
 	})
@@ -208,11 +284,13 @@ export function Chat() {
 		}),
 	})
 	const isInputBusy = isRunning || commandBusy || uploadMutation.isPending
+	const chatInputDisabled = archivedMode || isInputBusy
+	const sessionBusy = updateSession.isPending || deleteSession.isPending || createSession.isPending
 
 	useEffect(() => {
 		activeIdRef.current = activeId
-		writeStoredActiveSessionId(activeId)
-	}, [activeId])
+		if (!archivedMode) writeStoredActiveSessionId(activeId)
+	}, [activeId, archivedMode])
 
 	useEffect(() => {
 		runningSessionIdRef.current = runningSessionId
@@ -239,15 +317,15 @@ export function Chat() {
 		setEditingIndex(null)
 		setStreamError("")
 		setContextUsage(null)
-		if (!runningSessionId) void reconnectActiveRun(activeId)
-	}, [activeId, messagesQuery.data, runningSessionId])
+		if (!archivedMode && !runningSessionId) void reconnectActiveRun(activeId)
+	}, [activeId, archivedMode, messagesQuery.data, runningSessionId])
 
 	useEffect(() => {
 		const refresh = () => {
 			if (document.visibilityState !== "visible") return
 			const sessionId = activeIdRef.current
 			if (!sessionId || runningSessionIdRef.current) return
-			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.list(false) })
+			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
 			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(sessionId) })
 			void reconnectActiveRun(sessionId)
 		}
@@ -357,7 +435,7 @@ export function Chat() {
 
 	async function sendMessage() {
 		const text = draft.trim()
-		if ((!text && pendingImages.length === 0) || isInputBusy) return
+		if (archivedMode || (!text && pendingImages.length === 0) || isInputBusy) return
 		if (text.startsWith("/") && pendingImages.length === 0) {
 			const handled = await runSlashCommand(text)
 			if (handled) return
@@ -373,7 +451,7 @@ export function Chat() {
 		existingOverride?: LocalChatMessage[],
 	) {
 		const images = imageOverride ?? pendingImages
-		if ((!text && images.length === 0) || isInputBusy) return
+		if (archivedMode || (!text && images.length === 0) || isInputBusy) return
 
 		const targetSessionId = await ensureSession()
 		const existingMessages = existingOverride ?? (activeIdRef.current === targetSessionId ? messages : [])
@@ -435,7 +513,7 @@ export function Chat() {
 			setRunningSessionId(null)
 			setRunId(null)
 			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.list(false) }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(targetSessionId) }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.runs.all }),
 			])
@@ -515,7 +593,7 @@ export function Chat() {
 		setCommandStatus({ kind: "info", text: "Chat cleared." })
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(activeId) }),
-			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.list(false) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all }),
 		])
 	}
 
@@ -555,10 +633,38 @@ export function Chat() {
 
 	function selectSession(id: string) {
 		setSelectedId(id)
-		writeStoredActiveSessionId(id)
+		if (!archivedMode) writeStoredActiveSessionId(id)
 		setDraft("")
 		setCommandPanel(null)
 		setCommandStatus({ kind: "info", text: "Session selected." })
+	}
+
+	function openRename(session: SessionRow) {
+		setRenameTarget(session)
+		setRenameValue(session.name)
+	}
+
+	function submitRename(event: FormEvent) {
+		event.preventDefault()
+		const target = renameTarget
+		const name = renameValue.trim()
+		if (!target || !name) return
+		if (name === target.name) {
+			setRenameTarget(null)
+			return
+		}
+		updateSession.mutate(
+			{ id: target.id, patch: { name } },
+			{ onSuccess: () => setRenameTarget(null) },
+		)
+	}
+
+	function toggleArchive(session: SessionRow) {
+		updateSession.mutate({ id: session.id, patch: { archived: !archivedMode } })
+	}
+
+	function confirmDelete() {
+		if (deleteTarget) deleteSession.mutate(deleteTarget.id)
 	}
 
 	function selectModelFromUi(model: string) {
@@ -606,7 +712,7 @@ export function Chat() {
 		setMessages(nextMessages)
 		setReactions(loaded.reactions)
 		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(activeId) })
-		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.list(false) })
+		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
 		return nextMessages
 	}
 
@@ -685,7 +791,7 @@ export function Chat() {
 				setRunId(null)
 			}
 			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.list(false) }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(sessionId) }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.runs.all }),
 			])
@@ -841,7 +947,7 @@ export function Chat() {
 				<div>
 					<Title order={1}>Chat</Title>
 					<Text c="dimmed" size="sm">
-						{activeSession ? activeSession.name : "No active session"}
+						{activeSession ? activeSession.name : archivedMode ? "Archived sessions" : "No active session"}
 					</Text>
 				</div>
 				<Group gap="xs">
@@ -867,24 +973,46 @@ export function Chat() {
 
 			<div className="chat-layout">
 				<Card className="panel chat-session-panel">
-					<Group justify="space-between" mb="sm">
-						<Text size="xs" tt="uppercase" fw={800} c="dimmed">Sessions</Text>
-						<Badge variant="light">{sessions.length}</Badge>
-					</Group>
-					<ScrollArea h="100%">
+					<Stack gap="sm" h="100%">
+						<Group justify="space-between">
+							<Text size="xs" tt="uppercase" fw={800} c="dimmed">Sessions</Text>
+							<Badge variant="light">{sessions.length}</Badge>
+						</Group>
+						<SegmentedControl
+							data={[
+								{ label: "Active", value: "active" },
+								{ label: "Archived", value: "archived" },
+							]}
+							value={sessionScope}
+							onChange={(value) => {
+								setSessionScope(value as SessionScope)
+								setSelectedId(value === "active" ? readStoredActiveSessionId() : null)
+								setCommandPanel(null)
+								setCommandStatus(null)
+							}}
+							size="xs"
+							fullWidth
+							disabled={isRunning}
+						/>
+					<ScrollArea className="session-scroll">
 						<Stack gap="xs">
 							{sessions.map((session) => (
 								<SessionButton
 									key={session.id}
 									session={session}
 									active={session.id === activeId}
-									disabled={isRunning}
-									onClick={() => setSelectedId(session.id)}
+									archived={archivedMode}
+									disabled={sessionBusy || isRunning}
+									onClick={() => selectSession(session.id)}
+									onRename={() => openRename(session)}
+									onArchiveToggle={() => toggleArchive(session)}
+									onDelete={() => setDeleteTarget(session)}
 								/>
 							))}
-							{sessions.length === 0 ? <EmptySessions /> : null}
+							{sessions.length === 0 ? <EmptySessions archived={archivedMode} /> : null}
 						</Stack>
 					</ScrollArea>
+					</Stack>
 				</Card>
 
 				<Card className="panel chat-main-panel">
@@ -914,7 +1042,7 @@ export function Chat() {
 								size="xs"
 								w={250}
 								searchable
-								disabled={isInputBusy || settingsQuery.isLoading || healthQuery.isLoading || saveDefaultModel.isPending}
+								disabled={chatInputDisabled || settingsQuery.isLoading || healthQuery.isLoading || saveDefaultModel.isPending}
 							/>
 								<Select
 									aria-label="Agent"
@@ -924,7 +1052,7 @@ export function Chat() {
 									leftSection={<Bot size={14} />}
 									size="xs"
 									w={210}
-									disabled={isInputBusy || agentsQuery.isLoading || updateSessionAgent.isPending}
+									disabled={chatInputDisabled || agentsQuery.isLoading || updateSessionAgent.isPending}
 								/>
 							<Group gap={6} wrap="nowrap" className="temperature-control">
 								<Text size="xs" c="dimmed">Temp</Text>
@@ -937,7 +1065,7 @@ export function Chat() {
 									step={0.05}
 									w={110}
 									size="xs"
-									disabled={isInputBusy}
+									disabled={chatInputDisabled}
 								/>
 								<Text size="xs" className="mono-value">{temperature.toFixed(2)}</Text>
 							</Group>
@@ -946,7 +1074,7 @@ export function Chat() {
 								value={runMode}
 								onChange={(value) => setRunMode(value as RunMode)}
 								size="xs"
-								disabled={isInputBusy}
+								disabled={chatInputDisabled}
 							/>
 						</Group>
 					</Group>
@@ -1020,26 +1148,26 @@ export function Chat() {
 					) : null}
 
 					<form className="chat-composer" onSubmit={handleSubmit}>
-						<input
-							ref={fileInputRef}
-							className="hidden-input"
+							<input
+								ref={fileInputRef}
+								className="hidden-input"
 								type="file"
 								accept="image/*"
 								capture="environment"
 								multiple
 								onChange={uploadFiles}
-							disabled={isInputBusy}
-						/>
+								disabled={chatInputDisabled}
+							/>
 						<Textarea
 							aria-label="Message"
-							placeholder={activeSession ? "Message Clara or /help" : "Create a session to start"}
+							placeholder={archivedMode ? "Unarchive this session to continue" : activeSession ? "Message Clara or /help" : "Create a session to start"}
 							value={draft}
 							onChange={(event) => setDraft(event.currentTarget.value)}
 							onKeyDown={handleKeyDown}
 							autosize
 							minRows={2}
 							maxRows={8}
-							disabled={commandBusy || uploadMutation.isPending || createSession.isPending}
+								disabled={archivedMode || commandBusy || uploadMutation.isPending || createSession.isPending}
 						/>
 						<Group justify="space-between" mt="xs">
 							<Group gap="xs">
@@ -1048,7 +1176,7 @@ export function Chat() {
 										aria-label="Attach image"
 										variant="light"
 										onClick={() => fileInputRef.current?.click()}
-										disabled={isInputBusy}
+										disabled={chatInputDisabled}
 										loading={uploadMutation.isPending}
 									>
 										<Paperclip size={15} />
@@ -1063,14 +1191,47 @@ export function Chat() {
 									Stop
 								</Button>
 							) : (
-								<Button type="submit" leftSection={<SendHorizontal size={15} />} disabled={!draft.trim() && pendingImages.length === 0}>
+								<Button type="submit" leftSection={<SendHorizontal size={15} />} disabled={archivedMode || (!draft.trim() && pendingImages.length === 0)}>
 									Send
 								</Button>
 							)}
 						</Group>
 					</form>
-				</Card>
-			</div>
+					</Card>
+				</div>
+
+			<Modal opened={Boolean(renameTarget)} onClose={() => setRenameTarget(null)} title="Rename session">
+				<form onSubmit={submitRename}>
+					<Stack gap="sm">
+						<TextInput
+							aria-label="Session name"
+							value={renameValue}
+							onChange={(event) => setRenameValue(event.currentTarget.value)}
+							autoFocus
+						/>
+						<Group justify="flex-end">
+							<Button variant="subtle" onClick={() => setRenameTarget(null)}>Cancel</Button>
+							<Button type="submit" loading={updateSession.isPending} disabled={!renameValue.trim()}>
+								Save
+							</Button>
+						</Group>
+					</Stack>
+				</form>
+			</Modal>
+
+			<Modal opened={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title="Delete session">
+				<Stack gap="md">
+					<Text size="sm">
+						Delete <strong>{deleteTarget?.name}</strong>? This removes the session and its messages.
+					</Text>
+					<Group justify="flex-end">
+						<Button variant="subtle" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+						<Button color="red" leftSection={<Trash2 size={15} />} loading={deleteSession.isPending} onClick={confirmDelete}>
+							Delete
+						</Button>
+					</Group>
+				</Stack>
+			</Modal>
 		</Stack>
 	)
 }
@@ -1174,24 +1335,64 @@ function SlashPanelHeader({ title, onClose }: { title: string; onClose: () => vo
 function SessionButton({
 	session,
 	active,
+	archived,
 	disabled,
 	onClick,
+	onRename,
+	onArchiveToggle,
+	onDelete,
 }: {
 	session: SessionRow
 	active: boolean
+	archived: boolean
 	disabled: boolean
 	onClick: () => void
+	onRename: () => void
+	onArchiveToggle: () => void
+	onDelete: () => void
 }) {
 	return (
-		<button className={active ? "list-row active" : "list-row"} onClick={onClick} type="button" disabled={disabled}>
+		<div
+			className={active ? "list-row active" : "list-row"}
+			onClick={disabled ? undefined : onClick}
+			onKeyDown={(event) => {
+				if (!disabled && (event.key === "Enter" || event.key === " ")) onClick()
+			}}
+			role="button"
+			tabIndex={disabled ? -1 : 0}
+			aria-disabled={disabled}
+		>
 			<Group justify="space-between" wrap="nowrap">
-				<div>
+				<div className="session-row-main">
 					<Text size="sm" fw={700} lineClamp={1}>{session.name}</Text>
 					<Text size="xs" c="dimmed" lineClamp={1}>{session.latest_message ?? "empty"}</Text>
 				</div>
-				<Badge variant="light" color={session.agent_id ? "teal" : "gray"}>{session.agent_id ?? "base"}</Badge>
+				<Group gap={5} wrap="nowrap" className="session-actions" onClick={(event) => event.stopPropagation()}>
+					<Badge variant="light" color={session.agent_id ? "teal" : "gray"}>{session.agent_id ?? "base"}</Badge>
+					<Tooltip label="Rename">
+						<ActionIcon aria-label="Rename session" size="sm" variant="subtle" disabled={disabled} onClick={onRename}>
+							<Pencil size={14} />
+						</ActionIcon>
+					</Tooltip>
+					<Tooltip label={archived ? "Unarchive" : "Archive"}>
+						<ActionIcon
+							aria-label={archived ? "Unarchive session" : "Archive session"}
+							size="sm"
+							variant="subtle"
+							disabled={disabled}
+							onClick={onArchiveToggle}
+						>
+							{archived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
+						</ActionIcon>
+					</Tooltip>
+					<Tooltip label="Delete">
+						<ActionIcon aria-label="Delete session" size="sm" variant="subtle" color="red" disabled={disabled} onClick={onDelete}>
+							<Trash2 size={14} />
+						</ActionIcon>
+					</Tooltip>
+				</Group>
 			</Group>
-		</button>
+		</div>
 	)
 }
 
@@ -1352,11 +1553,11 @@ function EmptyChat() {
 	)
 }
 
-function EmptySessions() {
+function EmptySessions({ archived }: { archived: boolean }) {
 	return (
 		<div className="empty-state compact">
-			<Text fw={800}>No sessions</Text>
-			<Text c="dimmed" size="sm">Create one to begin chatting.</Text>
+			<Text fw={800}>{archived ? "Archive is empty" : "No sessions"}</Text>
+			<Text c="dimmed" size="sm">{archived ? "Archived chats will appear here." : "Create one to begin chatting."}</Text>
 		</div>
 	)
 }
@@ -1429,4 +1630,9 @@ function saveContextUsageCache(cache: Record<string, number>) {
 
 function agentLabel(agent: AgentConfig): string {
 	return agent.name === agent.id ? agent.name : `${agent.name} (${agent.id})`
+}
+
+function addOrReplaceSession(sessions: SessionRow[], session: SessionRow): SessionRow[] {
+	const without = sessions.filter((item) => item.id !== session.id)
+	return [session, ...without]
 }

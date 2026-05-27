@@ -51,12 +51,42 @@ select {
 }
 
 .navbar {
+	display: flex;
+	flex-direction: column;
 	background: light-dark(rgba(249, 246, 238, 0.92), rgba(14, 18, 17, 0.92));
 	border-right: 1px solid light-dark(rgba(20, 24, 23, 0.12), rgba(232, 225, 210, 0.08));
 }
 
+.navbar-scroll {
+	flex: 1;
+	min-height: 0;
+}
+
 .nav-item {
 	border-radius: 7px;
+}
+
+.advanced-nav {
+	flex-shrink: 0;
+	margin-top: 0.75rem;
+	padding-top: 0.75rem;
+	border-top: 1px solid light-dark(rgba(20, 24, 23, 0.1), rgba(232, 225, 210, 0.08));
+}
+
+.advanced-nav-children {
+	padding-left: 0.65rem;
+}
+
+.advanced-nav-item {
+	font-size: 0.86rem;
+}
+
+.advanced-chevron {
+	transition: transform 140ms ease;
+}
+
+.advanced-chevron.open {
+	transform: rotate(180deg);
 }
 
 .main {
@@ -200,6 +230,16 @@ select {
 .chat-main-panel {
 	min-height: 0;
 	overflow: hidden;
+}
+
+.chat-session-panel {
+	display: flex;
+	flex-direction: column;
+}
+
+.session-scroll {
+	flex: 1;
+	min-height: 0;
 }
 
 .chat-main-panel {
