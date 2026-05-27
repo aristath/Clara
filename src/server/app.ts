@@ -4,6 +4,7 @@ import { currentUserId, runWithUserContext } from "$lib/server/core/users"
 import { isServiceRequestAuthenticated, resolveRequestUserId } from "$lib/server/core/service-auth"
 import { serveReactAppPath, serveRootStaticPath } from "$lib/server/web/react-app"
 import { createRequestCookies } from "./cookies"
+import { isLocalServiceRequest } from "./local-service-request"
 import {
 	dispatchRoute,
 	responseFromThrown,
@@ -27,7 +28,10 @@ export function createApp(): Hono<AppBindings> {
 
 		const authenticatedUserId = await authenticatedUserIdFromCookies(cookies)
 		const needsApiAuth = c.req.path.startsWith("/api/") && !isPublicApiRoute(c.req.path)
-		const serviceAuthenticated = needsApiAuth && isServiceRequestAuthenticated(c.req.raw)
+		const serviceAuthenticated = needsApiAuth && (
+			isServiceRequestAuthenticated(c.req.raw)
+			|| (isLocalInternalApiRoute(c.req.path) && isLocalServiceRequest(c.req.raw))
+		)
 		if (needsApiAuth && !authenticatedUserId && !serviceAuthenticated) {
 			return responseFromThrown({ status: 401, body: "Login required" }, true)
 		}
@@ -108,4 +112,9 @@ function isPublicApiRoute(pathname: string): boolean {
 		|| pathname === "/api/auth/login"
 		|| pathname === "/api/auth/logout"
 		|| pathname === "/api/users/active"
+}
+
+export function isLocalInternalApiRoute(pathname: string): boolean {
+	return pathname === "/api/scheduler"
+		|| pathname.startsWith("/api/memory/")
 }
