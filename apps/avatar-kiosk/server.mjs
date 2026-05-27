@@ -9,10 +9,13 @@
 import { createServer } from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const DIR = fileURLToPath(new URL('.', import.meta.url));
 const CONFIG_PATH = join(DIR, 'config.json');
+const SERVICE_TOKEN_HEADER = 'x-clara-service-token';
+const SERVICE_AUTH_PATH = join(homedir(), '.clara', 'shared', 'service-auth.json');
 
 
 
@@ -130,6 +133,22 @@ function requireVitalsTargets(name, value) {
 
 function isLoopbackHost(host) {
   return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+}
+
+async function serviceAuthToken() {
+  try {
+    const parsed = JSON.parse(await readFile(SERVICE_AUTH_PATH, 'utf8'));
+    const token = typeof parsed.token === 'string' ? parsed.token.trim() : '';
+    if (token) return token;
+  } catch {
+  }
+  throw new Error(`Missing service auth token at ${SERVICE_AUTH_PATH}`);
+}
+
+function activityStreamUrl(since) {
+  const url = new URL(bootConfig.claraActivityUrl);
+  url.searchParams.set('since', String(since));
+  return url.toString();
 }
 
 // Load config with graceful error handling.
@@ -912,7 +931,9 @@ async function runAssistantActivityBridge() {
   let lastErrorMessage = '';
   for (;;) {
     try {
-      const response = await fetch(`${bootConfig.claraActivityUrl}?since=${lastSeq}`);
+      const response = await fetch(activityStreamUrl(lastSeq), {
+        headers: { [SERVICE_TOKEN_HEADER]: await serviceAuthToken() },
+      });
       if (!response.ok || !response.body) {
         throw new Error(`Clara activity stream returned ${response.status}`);
       }

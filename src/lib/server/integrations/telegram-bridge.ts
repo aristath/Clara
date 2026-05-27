@@ -22,6 +22,7 @@ import { queueChatEmbeddingIndex } from "../chat/search"
 import { errorMessage } from "$lib/errors"
 import { stripToolTraceBlocks } from "$lib/tool-trace"
 import { parseChatStreamLine } from "$lib/chat-stream"
+import { serviceAuthHeaders } from "../core/service-auth"
 
 let started = false
 let stopping = false
@@ -65,11 +66,11 @@ function visibleTelegramReply(text: string): string {
 	return cleaned
 }
 
-async function requestAssistantReply(config: TelegramConfig, sessionId: string, chatId: string): Promise<void> {
+async function requestAssistantReply(config: TelegramConfig, sessionId: string, chatId: string, userId: string): Promise<void> {
 	const messages = loadChatMessages(sessionId)
 	const res = await fetch(`${config.assistantBaseUrl}/api/chat`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json" },
+		headers: { "Content-Type": "application/json", ...serviceAuthHeaders(userId) },
 		body: JSON.stringify({ sessionId, messages }),
 	})
 
@@ -109,9 +110,10 @@ async function requestAssistantReply(config: TelegramConfig, sessionId: string, 
 	await sendTelegramMessage(visible || "Done.", { config, chatId })
 }
 
-async function stopAssistantReply(config: TelegramConfig, sessionId: string, chatId: string): Promise<void> {
+async function stopAssistantReply(config: TelegramConfig, sessionId: string, chatId: string, userId: string): Promise<void> {
 	const res = await fetch(`${config.assistantBaseUrl}/api/chat?sessionId=${encodeURIComponent(sessionId)}`, {
 		method: "DELETE",
+		headers: serviceAuthHeaders(userId),
 	})
 	if (res.status === 204) {
 		await sendTelegramMessage("Stopped the active Clara run.", { config, chatId })
@@ -120,7 +122,7 @@ async function stopAssistantReply(config: TelegramConfig, sessionId: string, cha
 	await sendTelegramMessage("No active Clara run is attached to the Remote chat.", { config, chatId })
 }
 
-async function handleCommand(config: TelegramConfig, text: string, chatId: string): Promise<boolean> {
+async function handleCommand(config: TelegramConfig, text: string, chatId: string, userId: string): Promise<boolean> {
 	const command = text.trim().split(/\s+/, 1)[0]?.toLowerCase()
 	if (!command?.startsWith("/")) return false
 	const sessionId = getOrCreateRemoteSession(config)
@@ -150,7 +152,7 @@ async function handleCommand(config: TelegramConfig, text: string, chatId: strin
 		return true
 	}
 	if (command === "/stop") {
-		await stopAssistantReply(config, sessionId, chatId)
+		await stopAssistantReply(config, sessionId, chatId, userId)
 		return true
 	}
 	await sendTelegramMessage("Unknown command. Send /help for available commands.", { config, chatId })
@@ -169,7 +171,7 @@ export async function handleTelegramUpdate(update: TelegramUpdate, config: Teleg
 	if (!text) return
 
 	await runWithUserContext(route.userId, async () => {
-		if (await handleCommand(config, text, chatId)) return
+		if (await handleCommand(config, text, chatId, route.userId)) return
 
 		const sessionId = getOrCreateRemoteSession(config)
 		appendUserMessage(sessionId, text)
@@ -178,7 +180,7 @@ export async function handleTelegramUpdate(update: TelegramUpdate, config: Teleg
 			await sendTelegramMessage("Saved to the Remote chat. Auto-response is disabled.", { config, chatId })
 			return
 		}
-		await requestAssistantReply(config, sessionId, chatId)
+		await requestAssistantReply(config, sessionId, chatId, route.userId)
 	})
 }
 

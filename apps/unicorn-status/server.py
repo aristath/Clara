@@ -31,6 +31,8 @@ CLARA_ACTIVITY_URL = os.environ.get(
     "UNICORN_CLARA_URL",
     "http://127.0.0.1:3000/api/activity/stream",
 )
+SERVICE_AUTH_PATH = Path.home() / ".clara" / "shared" / "service-auth.json"
+SERVICE_TOKEN_HEADER = "x-clara-service-token"
 DRIVER_MODE = os.environ.get("UNICORN_DRIVER", "auto").strip().lower()
 FRAME_RATE = 20.0
 TOKEN_TTL_SECONDS = 2.0
@@ -317,6 +319,17 @@ def stream_url(base_url: str, last_seq: int) -> str:
     return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
 
 
+def service_auth_token() -> str:
+    try:
+        parsed = json.loads(SERVICE_AUTH_PATH.read_text())
+        token = parsed.get("token", "")
+        if isinstance(token, str) and token.strip():
+            return token.strip()
+    except Exception:
+        pass
+    raise RuntimeError(f"Missing service auth token at {SERVICE_AUTH_PATH}")
+
+
 def parse_sse(lines: Iterable[str]) -> Iterable[dict[str, Any]]:
     data_lines: list[str] = []
     event_id = ""
@@ -355,9 +368,15 @@ class ActivityClient(threading.Thread):
 
     def run(self) -> None:
         while not self.stop.is_set():
-            url = stream_url(self.url, self.last_seq)
-            request = urllib.request.Request(url, headers={"Accept": "text/event-stream"})
             try:
+                url = stream_url(self.url, self.last_seq)
+                request = urllib.request.Request(
+                    url,
+                    headers={
+                        "Accept": "text/event-stream",
+                        SERVICE_TOKEN_HEADER: service_auth_token(),
+                    },
+                )
                 with urllib.request.urlopen(request, timeout=30) as response:
                     for payload in parse_sse(line.decode("utf-8", "replace") for line in response):
                         if self.stop.is_set():
@@ -366,7 +385,7 @@ class ActivityClient(threading.Thread):
                         if isinstance(seq, int):
                             self.last_seq = max(self.last_seq, seq)
                         self.output.put(payload)
-            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            except (urllib.error.URLError, TimeoutError, OSError, RuntimeError) as exc:
                 if not self.stop.is_set():
                     print(f"Activity stream disconnected: {exc}; reconnecting", file=sys.stderr)
                     self.stop.wait(RECONNECT_SECONDS)
