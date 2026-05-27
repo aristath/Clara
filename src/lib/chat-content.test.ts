@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest"
-import { assistantContentFromText, imagePartFromAssetMarkdown, setTextPart } from "./chat-content"
+import {
+	assistantContentFromText,
+	imagePartFromAsset,
+	imagePartFromAssetMarkdown,
+	messageContentFromTextAndImages,
+	setTextPart,
+} from "./chat-content"
 import { textContent, type Asset } from "./types/chat"
 
 describe("setTextPart", () => {
@@ -25,6 +31,56 @@ describe("setTextPart", () => {
 		}, "caption")
 
 		expect(next.parts[0]).toEqual({ type: "text", text: "caption" })
+	})
+})
+
+describe("messageContentFromTextAndImages", () => {
+	it("builds ordered text and image content", () => {
+		const image = { type: "image" as const, assetId: "img", mimeType: "image/png", filename: "a.png" }
+
+		expect(messageContentFromTextAndImages("caption", [image])).toEqual({
+			version: 1,
+			parts: [
+				{ type: "text", text: "caption" },
+				image,
+			],
+		})
+	})
+})
+
+describe("imagePartFromAsset", () => {
+	it("normalizes uploaded asset metadata into a message image part", () => {
+		expect(imagePartFromAsset({
+			id: "asset-1",
+			mimeType: "image/png",
+			filename: "chart.png",
+			sizeBytes: 2048,
+			url: "",
+			width: undefined,
+			height: 200,
+			source: "camera",
+		}, { urlForAsset: (id) => `/api/assets/${id}` })).toEqual({
+			type: "image",
+			assetId: "asset-1",
+			mimeType: "image/png",
+			filename: "chart.png",
+			url: "/api/assets/asset-1",
+			width: null,
+			height: 200,
+			sizeBytes: 2048,
+			source: "camera",
+		})
+	})
+
+	it("defaults unknown image sources to upload", () => {
+		expect(imagePartFromAsset({
+			id: "asset-1",
+			mimeType: "image/png",
+			filename: "chart.png",
+			sizeBytes: 2048,
+			url: "/api/assets/asset-1",
+			source: "legacy",
+		}).source).toBe("upload")
 	})
 })
 
