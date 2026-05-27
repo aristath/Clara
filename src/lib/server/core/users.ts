@@ -9,6 +9,11 @@ export const DEFAULT_USER_ID = sanitizeUserId(process.env.CLARA_USER_ID || proce
 
 const storage = new AsyncLocalStorage<string>()
 
+export interface StoredUserProfile extends UserProfile {
+	pinHash?: string
+	pinSalt?: string
+}
+
 export function sanitizeUserId(value: string): string {
 	const cleaned = cleanUserId(value)
 	return cleaned || "user"
@@ -47,16 +52,33 @@ export function ensureUserDir(userId = currentUserId()): string {
 }
 
 export async function loadProfiles(): Promise<UserProfile[]> {
+	return (await loadProfileRecords()).map(publicProfile)
+}
+
+export async function loadProfileRecords(): Promise<StoredUserProfile[]> {
 	const configured = await loadConfiguredProfiles()
 	const discovered = await discoverProfiles()
-	const byId = new Map<string, UserProfile>()
-	for (const profile of [...configured, ...discovered, { id: DEFAULT_USER_ID, label: labelFromUserId(DEFAULT_USER_ID) }]) {
+	const byId = new Map<string, StoredUserProfile>()
+	for (const profile of [{ id: DEFAULT_USER_ID, label: labelFromUserId(DEFAULT_USER_ID) }, ...discovered, ...configured]) {
 		byId.set(profile.id, profile)
 	}
 	return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label))
 }
 
 export async function saveProfiles(profiles: UserProfile[]): Promise<void> {
+	const existing = new Map((await loadProfileRecords()).map((profile) => [profile.id, profile]))
+	const next = profiles.map((profile) => {
+		const current = existing.get(profile.id)
+		return {
+			...current,
+			id: profile.id,
+			label: profile.label,
+		}
+	})
+	await saveProfileRecords(next)
+}
+
+export async function saveProfileRecords(profiles: StoredUserProfile[]): Promise<void> {
 	mkdirSync(SHARED_DIR, { recursive: true })
 	await writeFile(join(SHARED_DIR, "users.json"), JSON.stringify({ users: profiles }, null, 2), "utf-8")
 }
@@ -65,7 +87,11 @@ export function labelFromUserId(userId: string): string {
 	return userId.split(/[-_]/).filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join(" ") || userId
 }
 
-async function loadConfiguredProfiles(): Promise<UserProfile[]> {
+function publicProfile(profile: StoredUserProfile): UserProfile {
+	return { id: profile.id, label: profile.label }
+}
+
+async function loadConfiguredProfiles(): Promise<StoredUserProfile[]> {
 	try {
 		const raw = JSON.parse(await readFile(join(SHARED_DIR, "users.json"), "utf-8")) as Record<string, unknown>
 		if (raw.users === undefined) return []
@@ -81,13 +107,26 @@ async function loadConfiguredProfiles(): Promise<UserProfile[]> {
 			if (rawLabel !== undefined && typeof rawLabel !== "string") {
 				throw new Error(`users.json users[${index}].label must be a string`)
 			}
+			const pinHash = optionalString(rawEntry.pinHash, `users.json users[${index}].pinHash`)
+			const pinSalt = optionalString(rawEntry.pinSalt, `users.json users[${index}].pinSalt`)
 			const label = rawLabel?.trim() ? rawLabel.trim() : labelFromUserId(id)
-			return { id, label }
+			return {
+				id,
+				label,
+				...(pinHash ? { pinHash } : {}),
+				...(pinSalt ? { pinSalt } : {}),
+			}
 		})
 	} catch (err) {
 		if (isMissingPathError(err)) return []
 		throw err
 	}
+}
+
+function optionalString(value: unknown, field: string): string | undefined {
+	if (value === undefined) return undefined
+	if (typeof value !== "string") throw new Error(`${field} must be a string`)
+	return value
 }
 
 function isMissingPathError(err: unknown): boolean {
@@ -97,7 +136,7 @@ function isMissingPathError(err: unknown): boolean {
 		&& (err as { code?: unknown }).code === "ENOENT"
 }
 
-async function discoverProfiles(): Promise<UserProfile[]> {
+async function discoverProfiles(): Promise<StoredUserProfile[]> {
 	try {
 		const entries = await readdir(USERS_DIR, { withFileTypes: true })
 		return entries
