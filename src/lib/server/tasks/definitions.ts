@@ -106,14 +106,6 @@ function listTaskEntriesFromDir(
 	))
 }
 
-function listCoreTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
-	return listCoreTaskEntries(options).filter(isValidTaskEntry)
-}
-
-function listUserTasks(options: DefinitionStoreOptions = {}): TaskDefinition[] {
-	return listUserTaskEntries(options).filter(isValidTaskEntry)
-}
-
 function listCoreTaskEntries(options: DefinitionStoreOptions = {}): TaskDefinitionEntry[] {
 	return listTaskEntriesFromDir(coreTaskDir(options), "core")
 }

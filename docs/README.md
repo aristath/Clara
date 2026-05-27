@@ -52,9 +52,9 @@ clara/
   docs/           project documentation
   scripts/        maintenance and validation helpers
   src/
-    lib/components/   Svelte UI components
+    server/           Hono server entry and HTTP route adapter
     lib/server/       server runtime modules
     lib/types/        shared TypeScript data shapes
-    routes/api/       thin HTTP/SSE API handlers
+    server/routes/api/ thin HTTP/SSE API handlers
   systemd/        user service templates
 ```

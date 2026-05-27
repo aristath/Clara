@@ -37,7 +37,6 @@ describe('chat context', () => {
 			settings,
 			cleanMessages: [{ role: 'user', content: 'What is happening today?' }],
 			agent: null,
-			runMode: 'balanced',
 			workspace: settings.workspace,
 		})
 
@@ -56,7 +55,6 @@ describe('chat context', () => {
 			settings,
 			cleanMessages: [{ role: 'user', content: 'Hello there' }],
 			agent: null,
-			runMode: 'balanced',
 			workspace: settings.workspace,
 		})
 
@@ -75,7 +73,6 @@ describe('chat context', () => {
 				description: 'Research things',
 				content: 'Follow the research procedure.',
 			},
-			runMode: 'balanced',
 			workspace: settings.workspace,
 		})
 

@@ -6,7 +6,7 @@ export default mergeConfig(
 	defineConfig({
 		test: {
 			setupFiles: ['./vitest.setup.ts'],
-			include: ['src/**/*.{test,spec}.ts'],
+			include: ['src/**/*.{test,spec}.ts', 'apps/clara-web/src/**/*.{test,spec}.{ts,tsx}'],
 			environment: 'node',
 		},
 	}),

@@ -132,11 +132,15 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`
 | `GET` | `/api/skills/<id>` | Read one skill |
 | `PUT` | `/api/skills/<id>` | Update a user skill |
 | `DELETE` | `/api/skills/<id>` | Delete or disable a skill |
+| `GET` | `/api/auth/status` | Read login state and public profile list |
+| `POST` | `/api/auth/login` | Login with username and PIN |
+| `POST` | `/api/auth/logout` | Clear the login cookie |
 | `GET` | `/api/users` | List local profiles |
-| `GET` | `/api/users/active` | Read active profile |
-| `POST` | `/api/users/active` | Switch active profile |
+| `GET` | `/api/users/me` | Read active profile details |
+| `PUT` | `/api/users/me` | Update active profile name or PIN |
+| `POST` | `/api/users/active` | Login-compatible active profile switch with PIN |
 | `GET` | `/api/identity` | Read active identity files |
-| `POST` | `/api/identity` | Save active identity files |
+| `PUT` | `/api/identity` | Save active identity files |
 | `GET` | `/api/health` | Check LLM connectivity |
 | `GET` | `/api/diagnostics` | Runtime diagnostics |
 
@@ -185,7 +189,7 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`
 
 ## Error Format
 
-SvelteKit errors are JSON objects:
+API errors are JSON objects:
 
 ```json
 {
