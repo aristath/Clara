@@ -1,7 +1,7 @@
 import { serve } from "@hono/node-server"
 import { app } from "./app"
 import {
-	bodySizeLimitFromEnv,
+	DEFAULT_BODY_SIZE_LIMIT_BYTES,
 	enforceRequestBodyLimit,
 	payloadTooLargeResponse,
 	PayloadTooLargeError,
@@ -10,7 +10,7 @@ import { startBackgroundServices } from "./startup"
 
 const port = 3000
 const hostname = "0.0.0.0"
-const bodySizeLimit = bodySizeLimitFromEnv()
+const bodySizeLimit = DEFAULT_BODY_SIZE_LIMIT_BYTES
 
 startBackgroundServices()
 

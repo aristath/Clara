@@ -19,19 +19,6 @@ export class PayloadTooLargeError extends Error {
 	}
 }
 
-export function bodySizeLimitFromEnv(value = process.env.BODY_SIZE_LIMIT): number {
-	if (value === undefined || value.trim() === "") return DEFAULT_BODY_SIZE_LIMIT_BYTES
-	const trimmed = value.trim()
-	if (/^(infinity|unlimited)$/i.test(trimmed)) return Number.POSITIVE_INFINITY
-
-	const match = trimmed.match(/^(\d+(?:\.\d+)?)\s*(b|k|kb|m|mb|g|gb)?$/i)
-	if (!match) throw new Error(`Invalid BODY_SIZE_LIMIT value: ${value}`)
-
-	const amount = Number(match[1])
-	if (!Number.isFinite(amount) || amount < 0) throw new Error(`Invalid BODY_SIZE_LIMIT value: ${value}`)
-	return Math.floor(amount * unitMultiplier(match[2]))
-}
-
 export async function enforceRequestBodyLimit(
 	request: Request,
 	env: HttpBindings | Http2Bindings,
@@ -67,24 +54,4 @@ export function payloadTooLargeResponse(): Response {
 		status: 413,
 		headers: { "Content-Type": "application/json" },
 	})
-}
-
-function unitMultiplier(unit: string | undefined): number {
-	switch (unit?.toLowerCase()) {
-		case undefined:
-		case "":
-		case "b":
-			return 1
-		case "k":
-		case "kb":
-			return 1024
-		case "m":
-		case "mb":
-			return 1024 * 1024
-		case "g":
-		case "gb":
-			return 1024 * 1024 * 1024
-		default:
-			throw new Error(`Unsupported BODY_SIZE_LIMIT unit: ${unit}`)
-	}
 }
