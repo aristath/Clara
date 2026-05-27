@@ -5,8 +5,8 @@ The app is intentionally split around runtime responsibilities rather than aroun
 ## Runtime Boundaries
 
 ```text
-Svelte UI
-  -> src/routes/api/*              thin HTTP and SSE handlers
+React UI
+  -> src/server/routes/api/*       thin HTTP and SSE handlers
   -> src/lib/server/chat/runner.ts chat API facade
   -> src/lib/server/chat/sessions.ts chat session/message/reaction persistence
   -> src/lib/server/chat/run-state.ts chat streaming and persistence
@@ -29,7 +29,7 @@ API routes should stay small. They validate request shape, choose status codes, 
 
 ## Chat Flow
 
-`src/routes/api/chat/+server.ts` handles GET/POST/DELETE for chat run streams and cancellation. It imports the chat API facade from `src/lib/server/chat/runner.ts`. Chat session, message, and reaction persistence lives in `src/lib/server/chat/sessions.ts`; session API routes validate HTTP input and delegate there instead of owning SQL statements. Run creation, streaming, and persistence throttling live in `src/lib/server/chat/run-state.ts`. `src/lib/server/chat/execution.ts` is the run orchestrator: it owns agent-busy bookkeeping, cancellation, loop limits, final persistence, and scheduler wake-up.
+`src/server/routes/api/chat/route.ts` handles GET/POST/DELETE for chat run streams and cancellation. It imports the chat API facade from `src/lib/server/chat/runner.ts`. Chat session, message, and reaction persistence lives in `src/lib/server/chat/sessions.ts`; session API routes validate HTTP input and delegate there instead of owning SQL statements. Run creation, streaming, and persistence throttling live in `src/lib/server/chat/run-state.ts`. `src/lib/server/chat/execution.ts` is the run orchestrator: it owns agent-busy bookkeeping, cancellation, loop limits, final persistence, and scheduler wake-up.
 
 The chat runtime internals are split by responsibility:
 

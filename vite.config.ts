@@ -1,15 +1,29 @@
-import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import { defineConfig } from "vite"
+
+const root = dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
-	plugins: [sveltekit()],
-	ssr: {
-		// jsdom's dependency tree includes package-relative JSON requires
-		// (notably css-tree/data/patch.json). Leaving jsdom external lets Node
-		// resolve those assets from node_modules in the adapter-node build.
-		external: ['jsdom']
+	build: {
+		ssr: "src/server/index.ts",
+		target: "es2023",
+		outDir: "build",
+		emptyOutDir: true,
+		sourcemap: true,
+		rollupOptions: {
+			output: {
+				entryFileNames: "index.js",
+				chunkFileNames: "chunks/[name]-[hash].js",
+			},
+		},
 	},
-	resolve: process.env.VITEST
-		? { conditions: ['browser'] }
-		: undefined,
-});
+	resolve: {
+		alias: {
+			$lib: resolve(root, "src/lib"),
+		},
+	},
+	ssr: {
+		external: ["jsdom"],
+	},
+})

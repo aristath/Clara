@@ -2,7 +2,7 @@
  * Wraps assistant streaming chunks in <think>…</think> tags so reasoning
  * content can be visually distinguished from regular content.
  *
- * The previous in-line implementation in api/chat/+server.ts checked
+ * The previous in-line implementation in the chat API route checked
  * `assistantContent.includes("<think>")` to decide whether to open or
  * close, which broke when reasoning chunks arrived after content began
  * streaming. This explicit state machine handles every interleaving

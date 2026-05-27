@@ -19,6 +19,8 @@ describe("serveReactAppPath", () => {
 		await mkdir(join(dist, "assets"), { recursive: true })
 		await writeFile(join(dist, "index.html"), '<div id="root"></div>', "utf-8")
 		await writeFile(join(dist, "assets", "app.js"), "console.log('ok')", "utf-8")
+		await mkdir(join(root, "static"), { recursive: true })
+		await writeFile(join(root, "static", "robots.txt"), "User-agent: *", "utf-8")
 	})
 
 	afterEach(async () => {
@@ -69,6 +71,14 @@ describe("serveReactAppPath", () => {
 		expect(response.headers.get("Content-Type")).toBe("application/json; charset=utf-8")
 		expect(response.headers.get("Cache-Control")).toBe("no-store")
 		await expect(response.json()).resolves.toMatchObject({ apiBaseUrl: "", routerBasePath: "/app" })
+	})
+
+	it("serves root static files", async () => {
+		const { serveRootStaticPath } = await import("./react-app")
+		const response = await serveRootStaticPath("robots.txt")
+
+		expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8")
+		await expect(response.text()).resolves.toContain("User-agent")
 	})
 
 	it("does not turn missing assets into the app shell", async () => {

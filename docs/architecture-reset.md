@@ -50,7 +50,7 @@ transient stream, or implicit convention.
 
 The target shape is a TypeScript modular monolith.
 
-Keep TypeScript and SvelteKit as the main application runtime. The current
+Keep TypeScript as the main application runtime. The current
 problems are ownership, boundaries, and duplicated concepts, not the language
 choice. Rewriting in Rust or Go would not make the concepts clearer by itself,
 and would slow down iteration on a UI-heavy, LLM-heavy, markdown-heavy app.
@@ -111,7 +111,7 @@ preferences.
 
 Large modules that mix unrelated domains should be split. The biggest examples
 are tool registration/implementation, automation execution, scheduling, chat
-running, memory adapters, and large Svelte panels.
+running, memory adapters, and large UI panels.
 
 Splitting is valuable only when it creates ownership boundaries. Do not split
 files mechanically if the same concepts remain tangled.
@@ -186,7 +186,7 @@ recovery, audit, and postmortems.
 
 ## Module Layout
 
-The app should remain one deployable SvelteKit application, organized as internal
+The app should remain one deployable TypeScript application, organized as internal
 modules with clear public boundaries.
 
 Target server layout:

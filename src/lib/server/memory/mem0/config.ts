@@ -1,4 +1,3 @@
-import { env } from "$env/dynamic/private"
 import type { ClientConfig } from "pg"
 import type { Settings } from "$lib/types/settings"
 import type { MemoryConfig } from "mem0ai/oss"
@@ -6,6 +5,8 @@ import { DEFAULT_USER_ID } from "../../core/users"
 import type { NormalizedMem0Config } from "./types"
 import { DEFAULT_EMBEDDING_BASE_URL, DEFAULT_EMBEDDING_DIMS, DEFAULT_EMBEDDING_MODEL } from "../../embeddings"
 import { clampNumber, compactUndefined, intFromEnv, isRecord, numberField, stringField } from "./utils"
+
+const env = process.env
 
 const DEFAULT_COLLECTION = "clara_memories"
 const DEFAULT_VECTOR_STORE_PROVIDER = "pgvector"
