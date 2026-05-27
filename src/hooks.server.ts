@@ -3,10 +3,11 @@ import { startAvatarExpressionController } from "$lib/server/avatar/controller"
 import { startAutonomy } from "$lib/server/autonomy/service"
 import { startActivityHeartbeat } from "$lib/server/observability/activity"
 import { startTelegramBridge } from "$lib/server/integrations/telegram-bridge"
+import { authenticatedUserIdFromCookies, USER_COOKIE_NAME } from "$lib/server/core/auth"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { currentUserId, runWithUserContext, sanitizeUserId } from "$lib/server/core/users"
 import { ensureSchedulerStarted } from "$lib/server/scheduling/scheduler"
-import type { Handle } from "@sveltejs/kit"
+import { error, type Handle } from "@sveltejs/kit"
 
 if (!building) {
 	void loadDeviceSettings()
@@ -24,19 +25,29 @@ if (!building) {
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
-	const requested = event.url.searchParams.get("user")
-		|| event.request.headers.get("x-clara-user")
-		|| event.cookies.get("clara_user")
-	const userId = sanitizeUserId(requested || currentUserId())
+	const authenticatedUserId = await authenticatedUserIdFromCookies(event.cookies)
+	if (event.url.pathname.startsWith("/api/") && !isPublicApiRoute(event.url.pathname) && !authenticatedUserId) {
+		error(401, "Login required")
+	}
+	const userId = sanitizeUserId(authenticatedUserId || currentUserId())
 	return runWithUserContext(userId, async () => {
 		event.locals.userId = userId
-		const cookieOptions = {
-			path: "/",
-			sameSite: "lax",
-			secure: false,
-			maxAge: 60 * 60 * 24 * 365,
-		} as const
-		event.cookies.set("clara_user", userId, cookieOptions)
+		if (authenticatedUserId) {
+			event.cookies.set(USER_COOKIE_NAME, userId, {
+				path: "/",
+				sameSite: "lax",
+				secure: false,
+				httpOnly: true,
+				maxAge: 60 * 60 * 24 * 365,
+			})
+		}
 		return resolve(event)
 	})
+}
+
+function isPublicApiRoute(pathname: string): boolean {
+	return pathname === "/api/auth/status"
+		|| pathname === "/api/auth/login"
+		|| pathname === "/api/auth/logout"
+		|| pathname === "/api/users/active"
 }
