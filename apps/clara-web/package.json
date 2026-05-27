@@ -1,0 +1,38 @@
+{
+	"name": "@clara/web",
+	"private": true,
+	"version": "0.0.1",
+	"type": "module",
+	"scripts": {
+		"dev": "vite --host 0.0.0.0 --port 5174",
+		"build": "tsc -p tsconfig.json --noEmit && vite build",
+		"check": "tsc -p tsconfig.json --noEmit",
+		"preview": "vite preview --host 0.0.0.0 --port 4174"
+	},
+	"dependencies": {
+		"@catppuccin/codemirror": "^1.0.3",
+		"@clara/shared": "*",
+		"@codemirror/lang-markdown": "^6.5.0",
+		"@codemirror/language": "^6.11.3",
+		"@codemirror/language-data": "^6.5.2",
+		"@codemirror/state": "^6.6.0",
+		"@codemirror/view": "^6.42.1",
+		"@mantine/core": "^9.2.1",
+		"@mantine/hooks": "^9.2.1",
+		"@mantine/notifications": "^9.2.1",
+		"@tanstack/react-query": "^5.100.14",
+		"codemirror": "^6.0.2",
+		"lucide-react": "^1.16.0",
+		"marked": "^18.0.4",
+		"react": "^19.2.6",
+		"react-dom": "^19.2.6",
+		"react-router": "^7.15.1"
+	},
+	"devDependencies": {
+		"@types/react": "^19.2.15",
+		"@types/react-dom": "^19.2.3",
+		"@vitejs/plugin-react": "^6.0.2",
+		"typescript": "^6.0.3",
+		"vite": "^8.0.14"
+	}
+}

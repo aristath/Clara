@@ -1,0 +1,35 @@
+{
+	"name": "@clara/shared",
+	"private": true,
+	"version": "0.0.1",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./activity-heartbeat": "./src/activity-heartbeat.ts",
+		"./app-view": "./src/app-view.ts",
+		"./avatar-rule-value": "./src/avatar-rule-value.ts",
+		"./autonomy-settings": "./src/autonomy-settings.ts",
+		"./client": "./src/client.ts",
+		"./client-id": "./src/client-id.ts",
+		"./chat-content": "./src/chat-content.ts",
+		"./code-editor-language": "./src/code-editor-language.ts",
+		"./errors": "./src/errors.ts",
+		"./format": "./src/format.ts",
+		"./local-datetime": "./src/local-datetime.ts",
+		"./memory-view": "./src/memory-view.ts",
+		"./model-capabilities": "./src/model-capabilities.ts",
+		"./run-mode": "./src/run-mode.ts",
+		"./segments": "./src/segments.ts",
+		"./settings-form": "./src/settings-form.ts",
+		"./slash-commands": "./src/slash-commands.ts",
+		"./streams": "./src/streams.ts",
+		"./task-frontmatter": "./src/task-frontmatter.ts",
+		"./tool-intent-guard": "./src/tool-intent-guard.ts",
+		"./tool-permissions": "./src/tool-permissions.ts",
+		"./tool-trace": "./src/tool-trace.ts",
+		"./types": "./src/types.ts"
+	},
+	"scripts": {
+		"check": "tsc -p tsconfig.json --noEmit"
+	}
+}
