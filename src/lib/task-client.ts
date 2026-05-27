@@ -1,6 +1,6 @@
 import type { RunMode } from "$lib/run-mode"
-import { parseTaskRunStreamLine, type TaskLiveStreamEvent } from "$lib/task-run-view"
 import type { TaskDefinitionEntry } from "$lib/types/task"
+export { readTaskRunStream } from "$lib/task-run-view"
 
 export type TaskListItem = TaskDefinitionEntry
 export type TaskPayload = TaskDefinitionEntry & { markdown: string }
@@ -90,30 +90,4 @@ export async function reconnectTaskRun(
 
 export async function stopTaskRun(id: string): Promise<void> {
 	await expectOk(await fetch(`/api/tasks/${encodeURIComponent(id)}/run`, { method: "DELETE" }))
-}
-
-export async function readTaskRunStream(
-	body: ReadableStream<Uint8Array>,
-	onEvent: (event: TaskLiveStreamEvent) => void,
-): Promise<void> {
-	const reader = body.getReader()
-	const decoder = new TextDecoder()
-	let buffer = ""
-	while (true) {
-		const { done, value } = await reader.read()
-		if (done) break
-		buffer += decoder.decode(value, { stream: true })
-		const lines = buffer.split("\n")
-		buffer = lines.pop() ?? ""
-		for (const line of lines) {
-			const event = parseTaskRunStreamLine(line)
-			if (event) onEvent(event)
-		}
-	}
-
-	buffer += decoder.decode()
-	if (buffer.trim()) {
-		const event = parseTaskRunStreamLine(buffer)
-		if (event) onEvent(event)
-	}
 }
