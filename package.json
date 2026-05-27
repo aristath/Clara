@@ -3,9 +3,13 @@
 	"private": true,
 	"version": "0.0.1",
 	"type": "module",
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
 	"scripts": {
 		"dev": "vite dev",
-		"build": "vite build",
+		"build": "npm run web:build && vite build && node scripts/copy-react-dist.mjs",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -19,6 +23,11 @@
 		"device-metrics:check": "python3 apps/device-metrics/server_test.py",
 		"eval:task": "node scripts/eval-task.mjs",
 		"chat:embed": "node scripts/index-chat-embeddings.mjs",
+		"web:dev": "npm run dev -w @clara/web",
+		"web:build": "npm run build -w @clara/web",
+		"web:check": "npm run check -w @clara/web",
+		"web:preview": "npm run preview -w @clara/web",
+		"shared:check": "npm run check -w @clara/shared",
 		"test": "vitest run",
 		"test:watch": "vitest"
 	},
@@ -26,7 +35,6 @@
 		"@sveltejs/kit": "^2.57.0",
 		"@sveltejs/vite-plugin-svelte": "^7.0.0",
 		"@testing-library/jest-dom": "^6.9.1",
-		"@testing-library/svelte": "^5.3.1",
 		"@types/better-sqlite3": "^7.6.13",
 		"@types/jsdom": "^28.0.1",
 		"@types/node": "^25.6.0",
