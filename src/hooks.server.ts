@@ -4,8 +4,9 @@ import { startAutonomy } from "$lib/server/autonomy/service"
 import { startActivityHeartbeat } from "$lib/server/observability/activity"
 import { startTelegramBridge } from "$lib/server/integrations/telegram-bridge"
 import { authenticatedUserIdFromCookies, USER_COOKIE_NAME } from "$lib/server/core/auth"
+import { isServiceRequestAuthenticated, resolveRequestUserId } from "$lib/server/core/service-auth"
 import { loadDeviceSettings } from "$lib/server/core/settings"
-import { currentUserId, runWithUserContext, sanitizeUserId } from "$lib/server/core/users"
+import { currentUserId, runWithUserContext } from "$lib/server/core/users"
 import { ensureSchedulerStarted } from "$lib/server/scheduling/scheduler"
 import { error, type Handle } from "@sveltejs/kit"
 
@@ -26,10 +27,17 @@ if (!building) {
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const authenticatedUserId = await authenticatedUserIdFromCookies(event.cookies)
-	if (event.url.pathname.startsWith("/api/") && !isPublicApiRoute(event.url.pathname) && !authenticatedUserId) {
+	const needsApiAuth = event.url.pathname.startsWith("/api/") && !isPublicApiRoute(event.url.pathname)
+	const serviceAuthenticated = needsApiAuth && isServiceRequestAuthenticated(event.request)
+	if (needsApiAuth && !authenticatedUserId && !serviceAuthenticated) {
 		error(401, "Login required")
 	}
-	const userId = sanitizeUserId(authenticatedUserId || currentUserId())
+	const userId = resolveRequestUserId({
+		authenticatedUserId,
+		fallbackUserId: currentUserId(),
+		request: event.request,
+		serviceAuthenticated,
+	})
 	return runWithUserContext(userId, async () => {
 		event.locals.userId = userId
 		if (authenticatedUserId) {
