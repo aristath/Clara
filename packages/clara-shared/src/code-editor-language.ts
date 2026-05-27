@@ -26,7 +26,6 @@ const EXTENSION_LANGUAGES: Record<string, string> = {
 	".rs": "rust",
 	".sh": "shell",
 	".svg": "xml",
-	".svelte": "html",
 	".toml": "toml",
 	".ts": "typescript",
 	".tsx": "typescript",

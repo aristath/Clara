@@ -1,10 +1,12 @@
 import { existsSync } from "node:fs"
 import { readFile, stat } from "node:fs/promises"
 import { extname, resolve, sep } from "node:path"
-import { error } from "@sveltejs/kit"
+import { error, isHttpError } from "$lib/server/http-kit"
 import { appRoot } from "$lib/server/core/app-root"
 
 const reactDistRelativePath = ["apps", "clara-web", "dist"]
+const staticRelativePath = ["static"]
+const rootStaticFiles = new Set(["favicon.ico", "favicon.svg", "robots.txt"])
 
 export async function serveReactAppPath(path = ""): Promise<Response> {
 	const routePath = normalizeRoutePath(path)
@@ -15,6 +17,12 @@ export async function serveReactAppPath(path = ""): Promise<Response> {
 		return serveDistFile(routePath, routePath.startsWith("assets/"))
 	}
 	return serveIndex()
+}
+
+export async function serveRootStaticPath(path: string): Promise<Response> {
+	const routePath = normalizeRoutePath(path)
+	if (!rootStaticFiles.has(routePath)) error(404, "Not found")
+	return serveFile(staticRoot(), routePath, false)
 }
 
 function serveRuntimeConfig(): Response {
@@ -31,7 +39,11 @@ async function serveIndex(): Promise<Response> {
 }
 
 async function serveDistFile(path: string, immutable: boolean): Promise<Response> {
-	const file = safeDistPath(path)
+	return serveFile(reactDistRoot(), path, immutable, path === "index.html")
+}
+
+async function serveFile(root: string, path: string, immutable: boolean, required = false): Promise<Response> {
+	const file = safePath(root, path)
 	try {
 		const info = await stat(file)
 		if (!info.isFile()) error(404, "Not found")
@@ -43,13 +55,12 @@ async function serveDistFile(path: string, immutable: boolean): Promise<Response
 			},
 		})
 	} catch (err) {
-		if (isSvelteKitError(err)) throw err
-		error(path === "index.html" ? 503 : 404, path === "index.html" ? "React app is not built" : "Not found")
+		if (isHttpError(err)) throw err
+		error(required ? 503 : 404, required ? "React app is not built" : "Not found")
 	}
 }
 
-function safeDistPath(path: string): string {
-	const root = reactDistRoot()
+function safePath(root: string, path: string): string {
 	const target = resolve(root, normalizeRoutePath(path))
 	if (target !== root && !target.startsWith(`${root}${sep}`)) error(400, "Invalid path")
 	return target
@@ -60,6 +71,15 @@ function reactDistRoot(): string {
 		resolve(appRoot(), ...reactDistRelativePath),
 		resolve(process.cwd(), ...reactDistRelativePath),
 		resolve(process.cwd(), "build", ...reactDistRelativePath),
+	]
+	return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0]
+}
+
+function staticRoot(): string {
+	const candidates = [
+		resolve(appRoot(), ...staticRelativePath),
+		resolve(process.cwd(), ...staticRelativePath),
+		resolve(process.cwd(), "build", ...staticRelativePath),
 	]
 	return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0]
 }
@@ -79,6 +99,8 @@ function contentTypeFor(path: string): string {
 			return "text/css; charset=utf-8"
 		case ".json":
 			return "application/json; charset=utf-8"
+		case ".txt":
+			return "text/plain; charset=utf-8"
 		case ".svg":
 			return "image/svg+xml"
 		case ".ico":
@@ -95,8 +117,4 @@ function contentTypeFor(path: string): string {
 		default:
 			return "application/octet-stream"
 	}
-}
-
-function isSvelteKitError(err: unknown): boolean {
-	return Boolean(err && typeof err === "object" && "status" in err && "body" in err)
 }

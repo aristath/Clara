@@ -20,7 +20,7 @@ describe("error helpers", () => {
 		expect(errorCode(null)).toBe("")
 	})
 
-	it("extracts SvelteKit-style HTTP status values", () => {
+	it("extracts HTTP status values", () => {
 		expect(errorStatus({ status: 404 })).toBe(404)
 		expect(errorStatus({ status: "404" })).toBeNull()
 		expect(errorStatus(null)).toBeNull()

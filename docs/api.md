@@ -189,7 +189,7 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`
 
 ## Error Format
 
-SvelteKit errors are JSON objects:
+API errors are JSON objects:
 
 ```json
 {

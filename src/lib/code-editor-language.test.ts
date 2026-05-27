@@ -7,7 +7,6 @@ describe("code editor language helpers", () => {
 		expect(editorLanguageForPath("events.jsonl")).toBe("json")
 		expect(editorLanguageForPath("tasks/daily.md")).toBe("markdown")
 		expect(editorLanguageForPath("scripts/run.sh")).toBe("shell")
-		expect(editorLanguageForPath("src/routes/+page.svelte")).toBe("html")
 		expect(editorLanguageForPath("src/lib/component.ts")).toBe("typescript")
 		expect(editorLanguageForPath("config.toml")).toBe("toml")
 		expect(editorLanguageForPath("notes.txt")).toBe("plaintext")

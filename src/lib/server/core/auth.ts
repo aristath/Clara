@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto"
-import type { Cookies } from "@sveltejs/kit"
+import type { Cookies } from "$lib/server/http-kit"
 import type { UserProfileDetails } from "$lib/types/user"
 import { getAppHandle } from "./app-db"
 import {
