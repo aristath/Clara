@@ -70,7 +70,7 @@ async function requestAssistantReply(config: TelegramConfig, sessionId: string, 
 	const res = await fetch(`${config.assistantBaseUrl}/api/chat`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ sessionId, messages, mode: "balanced" }),
+		body: JSON.stringify({ sessionId, messages }),
 	})
 
 	if (res.status === 409) {

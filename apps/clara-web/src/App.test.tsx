@@ -47,6 +47,17 @@ async function renderApp(container: HTMLDivElement, initialEntry: string) {
 	return root
 }
 
+async function openNavigation(container: HTMLElement) {
+	const button = container.querySelector('button[aria-label="Open navigation"]')
+	expect(button).toBeTruthy()
+	await act(async () => {
+		;(button as HTMLButtonElement).click()
+	})
+	await act(async () => {
+		await Promise.resolve()
+	})
+}
+
 describe("App navigation", () => {
 	let root: Root | null = null
 	let container: HTMLDivElement | null = null
@@ -90,8 +101,9 @@ describe("App navigation", () => {
 		container = document.createElement("div")
 		document.body.append(container)
 		root = await renderApp(container, "/settings")
+		await openNavigation(container)
 
-		const chatButton = [...container.querySelectorAll("a,button,[role='button']")]
+		const chatButton = [...document.body.querySelectorAll("a,button,[role='button']")]
 			.find((button) => button.textContent?.includes("Chat"))
 		expect(chatButton).toBeTruthy()
 
@@ -103,23 +115,18 @@ describe("App navigation", () => {
 		expect(container.querySelector("[data-testid='location']")?.textContent).toBe("/settings")
 	})
 
-	it("keeps advanced routes behind the advanced sidebar group", async () => {
+	it("navigates advanced routes from the hamburger menu", async () => {
 		container = document.createElement("div")
 		document.body.append(container)
 		root = await renderApp(container, "/overview")
 
-		expect(container.textContent).toContain("Advanced")
-		expect(container.textContent).not.toContain("Tasks")
+		expect(document.body.textContent).not.toContain("Tasks")
+		await openNavigation(container)
 
-		const advancedButton = [...container.querySelectorAll("a,button,[role='button']")]
-			.find((button) => button.textContent?.includes("Advanced"))
-		expect(advancedButton).toBeTruthy()
+		expect(document.body.textContent).toContain("Advanced")
+		expect(document.body.textContent).toContain("Tasks")
 
-		await act(async () => {
-			advancedButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }))
-		})
-
-		const tasksButton = [...container.querySelectorAll("a,button,[role='button']")]
+		const tasksButton = [...document.body.querySelectorAll("a,button,[role='button']")]
 			.find((button) => button.textContent?.includes("Tasks"))
 		expect(tasksButton).toBeTruthy()
 

@@ -109,7 +109,6 @@ describe('chat execution', () => {
 
 		await executeChatRun(run, {
 			messages: [{ role: 'user', content: 'hello' }],
-			mode: 'fast',
 		})
 
 		expect(mocks.interruptAutonomy).toHaveBeenCalledWith('User chat started')

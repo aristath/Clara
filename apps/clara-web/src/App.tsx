@@ -2,6 +2,7 @@ import {
 	ActionIcon,
 	AppShell,
 	Burger,
+	Divider,
 	Group,
 	NavLink,
 	ScrollArea,
@@ -15,7 +16,6 @@ import { useDisclosure } from "@mantine/hooks"
 import {
 	Activity,
 	Brain,
-	ChevronDown,
 	MessageSquareText,
 	Files,
 	Gauge,
@@ -25,13 +25,12 @@ import {
 	PlaySquare,
 	Settings,
 	SmilePlus,
-	SlidersHorizontal,
 	Sparkles,
 	Sun,
 	TerminalSquare,
 	UserCog,
 } from "lucide-react"
-import { lazy, Suspense, useEffect, useState } from "react"
+import { lazy, Suspense } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router"
 import { LoadingPane } from "./components/DataState"
 import { confirmDiscardSettingsChanges } from "./dirty-state"
@@ -81,12 +80,6 @@ export function App() {
 	const navigate = useNavigate()
 	const { colorScheme, setColorScheme } = useMantineColorScheme()
 	const dark = colorScheme === "dark"
-	const advancedActive = advancedNavItems.some((item) => location.pathname === item.to)
-	const [advancedOpen, setAdvancedOpen] = useState(advancedActive)
-
-	useEffect(() => {
-		setAdvancedOpen(advancedActive)
-	}, [advancedActive, location.pathname])
 
 	function navigateTo(to: string) {
 		if (location.pathname === to) {
@@ -98,16 +91,37 @@ export function App() {
 		close()
 	}
 
+	function renderNavItems(items: readonly NavItem[]) {
+		return items.map((item) => {
+			const Icon = item.icon
+			const active = location.pathname === item.to || (location.pathname === "/" && item.to === "/overview")
+			return (
+				<NavLink
+					key={item.to}
+					label={item.label}
+					leftSection={<Icon size={17} strokeWidth={1.8} />}
+					active={active}
+					disabled={item.disabled}
+					onClick={() => {
+						if (!item.disabled) {
+							navigateTo(item.to)
+						}
+					}}
+					className="nav-item"
+				/>
+			)
+		})
+	}
+
 	return (
 		<AppShell
 			header={{ height: 56 }}
-			navbar={{ width: 236, breakpoint: "sm", collapsed: { mobile: !opened } }}
 			padding="md"
 		>
 			<AppShell.Header className="topbar">
 				<Group h="100%" px="md" justify="space-between" wrap="nowrap">
 					<Group gap="sm" wrap="nowrap">
-						<Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
+						<Burger aria-label="Open navigation" opened={opened} onClick={toggle} size="sm" />
 						<Group gap="xs" wrap="nowrap">
 							<TerminalSquare size={22} strokeWidth={1.8} />
 							<div>
@@ -132,69 +146,21 @@ export function App() {
 				</Group>
 			</AppShell.Header>
 
-			<AppShell.Navbar p="sm" className="navbar">
-				<ScrollArea className="navbar-scroll">
-					<Stack gap={4}>
-						{primaryNavItems.map((item) => {
-							const Icon = item.icon
-							const active = location.pathname === item.to || (location.pathname === "/" && item.to === "/overview")
-							return (
-								<NavLink
-									key={item.to}
-									label={item.label}
-									leftSection={<Icon size={17} strokeWidth={1.8} />}
-									active={active}
-									disabled={item.disabled}
-									onClick={() => {
-										if (!item.disabled) {
-											navigateTo(item.to)
-										}
-									}}
-									className="nav-item"
-								/>
-							)
-						})}
-					</Stack>
-				</ScrollArea>
-				<div className="advanced-nav">
-					<NavLink
-						label="Advanced"
-						leftSection={<SlidersHorizontal size={17} strokeWidth={1.8} />}
-						rightSection={
-							<ChevronDown
-								size={15}
-								strokeWidth={1.8}
-								className={advancedOpen ? "advanced-chevron open" : "advanced-chevron"}
-							/>
-						}
-						active={advancedActive}
-						onClick={() => setAdvancedOpen((open) => !open)}
-						className="nav-item"
-					/>
-					{advancedOpen ? (
-						<Stack gap={2} mt={4} className="advanced-nav-children">
-							{advancedNavItems.map((item) => {
-								const Icon = item.icon
-								return (
-									<NavLink
-										key={item.to}
-										label={item.label}
-										leftSection={<Icon size={16} strokeWidth={1.8} />}
-										active={location.pathname === item.to}
-										disabled={item.disabled}
-										onClick={() => {
-											if (!item.disabled) {
-												navigateTo(item.to)
-											}
-										}}
-										className="nav-item advanced-nav-item"
-									/>
-								)
-							})}
-						</Stack>
-					) : null}
-				</div>
-			</AppShell.Navbar>
+			{opened ? (
+				<>
+					<button className="nav-scrim" type="button" aria-label="Close navigation" onClick={close} />
+					<nav className="nav-popover" aria-label="Navigation">
+						<ScrollArea h="100%">
+							<Stack gap="xs">
+								<Stack gap={4}>{renderNavItems(primaryNavItems)}</Stack>
+								<Divider my="xs" />
+								<Text className="nav-section-label">Advanced</Text>
+								<Stack gap={4}>{renderNavItems(advancedNavItems)}</Stack>
+							</Stack>
+						</ScrollArea>
+					</nav>
+				</>
+			) : null}
 
 			<AppShell.Main className="main">
 				<Suspense fallback={<LoadingPane label="Loading view" />}>

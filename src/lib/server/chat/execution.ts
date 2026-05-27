@@ -3,7 +3,6 @@ import { queueChatEmbeddingIndex } from "./search"
 import { interruptAutonomy } from "../autonomy/service"
 import { beginAgentWork } from "../core/agent-busy"
 import { wakeScheduler } from "../scheduling/scheduler"
-import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 import { classifyToolIntent, normalizeToolIntentGuard } from "$lib/tool-intent-guard"
 import { errorMessage, isAbortError } from "$lib/errors"
 import {
@@ -30,14 +29,12 @@ export interface ChatRequestBody {
 	skillId?: string
 	temperature?: number
 	sessionId?: string
-	mode?: RunMode
 }
 
 export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void> {
 	interruptAutonomy("User chat started")
 	const finishAgentWork = beginAgentWork("chat", run.id)
 	const { messages, agentId, temperature } = body
-	const runMode = normalizeRunMode(body.mode)
 	const signal = run.abort.signal
 
 	try {
@@ -46,7 +43,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			agentId,
 			skillId: body.skillId,
 			temperature,
-			runMode,
 			signal,
 		})
 		const {
@@ -71,7 +67,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		emitChatActivity(run, "chat.started", {
 			agentId,
 			skillId: body.skillId,
-			mode: runMode,
 			model: settings.defaultModel,
 			messageCount: messages.length,
 		})

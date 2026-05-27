@@ -1,5 +1,4 @@
 import type OpenAI from "openai"
-import { normalizeRunMode, type RunMode } from "$lib/run-mode"
 import { loadSettings } from "../core/settings"
 import { defaultWorkspace, expandSettings } from "../core/workspace"
 import { loadIdentity } from "../core/identity"
@@ -14,7 +13,6 @@ import { filterToolsForProfile, type ToolPermissionScope } from "../tools/permis
 import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
 import { formatLocalDateTime } from "$lib/local-datetime"
-import { runModeInstruction } from "../llm/run-mode"
 import { llmString } from "../llm/strings"
 import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { buildMemoryContext } from "../memory/context"
@@ -28,7 +26,6 @@ export interface ChatContextInput {
 	agentId?: string
 	skillId?: string
 	temperature?: number
-	runMode: RunMode
 	signal: AbortSignal
 }
 
@@ -75,7 +72,6 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			cleanMessages,
 			agent,
 			forcedSkill,
-			runMode: normalizeRunMode(input.runMode),
 			workspace,
 		}),
 	}]
@@ -126,14 +122,13 @@ export async function buildSystemPrompt(input: {
 	cleanMessages: OpenAI.Chat.ChatCompletionMessageParam[]
 	agent: ResolvedAgent | null
 	forcedSkill?: Skill | null
-	runMode: RunMode
 	workspace: string
 }): Promise<string> {
 	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTime() })
 	const workspaceNote = llmString("system.workspace_note", { workspace: input.workspace })
 	const imageNote = llmString("chat.image_note")
 	const parts = [
-		`${datePrefix}\n${workspaceNote}\n${imageNote}\n${runModeInstruction(input.runMode)}`,
+		`${datePrefix}\n${workspaceNote}\n${imageNote}`,
 	]
 	if (input.agent?.systemPrompt) parts.push(input.agent.systemPrompt)
 	if (input.forcedSkill) {
