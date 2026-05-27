@@ -13,10 +13,9 @@ import {
 } from "@mantine/core"
 import { useDisclosure } from "@mantine/hooks"
 import {
-	Archive,
 	Activity,
-	Bot,
 	Brain,
+	ChevronDown,
 	MessageSquareText,
 	Files,
 	Gauge,
@@ -26,12 +25,13 @@ import {
 	PlaySquare,
 	Settings,
 	SmilePlus,
+	SlidersHorizontal,
 	Sparkles,
 	Sun,
 	TerminalSquare,
 	UserCog,
 } from "lucide-react"
-import { lazy, Suspense } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router"
 import { LoadingPane } from "./components/DataState"
 import { confirmDiscardSettingsChanges } from "./dirty-state"
@@ -41,8 +41,6 @@ const Artifacts = lazy(() => import("./routes/Artifacts").then((module) => ({ de
 const Avatar = lazy(() => import("./routes/Avatar").then((module) => ({ default: module.Avatar })))
 const Diagnostics = lazy(() => import("./routes/Diagnostics").then((module) => ({ default: module.Diagnostics })))
 const Overview = lazy(() => import("./routes/Overview").then((module) => ({ default: module.Overview })))
-const Sessions = lazy(() => import("./routes/Sessions").then((module) => ({ default: module.Sessions })))
-const ArchiveSessions = lazy(() => import("./routes/Sessions").then((module) => ({ default: module.ArchiveSessions })))
 const Tasks = lazy(() => import("./routes/Tasks").then((module) => ({ default: module.Tasks })))
 const Runs = lazy(() => import("./routes/Runs").then((module) => ({ default: module.Runs })))
 const SettingsView = lazy(() => import("./routes/SettingsView").then((module) => ({ default: module.SettingsView })))
@@ -59,21 +57,22 @@ type NavItem = {
 	disabled?: boolean
 }
 
-const navItems: NavItem[] = [
+const primaryNavItems: NavItem[] = [
 	{ to: "/chat", label: "Chat", icon: MessageSquareText },
 	{ to: "/overview", label: "Overview", icon: Gauge },
-	{ to: "/sessions", label: "Sessions", icon: Bot },
+	{ to: "/profile", label: "Profile", icon: UserCog },
+] as const
+
+const advancedNavItems: NavItem[] = [
 	{ to: "/tasks", label: "Tasks", icon: ListChecks },
 	{ to: "/runs", label: "Runs", icon: PlaySquare },
 	{ to: "/files", label: "Files", icon: Files },
 	{ to: "/artifacts", label: "Artifacts", icon: Images },
 	{ to: "/avatar", label: "Avatar", icon: SmilePlus },
-	{ to: "/profile", label: "Profile", icon: UserCog },
 	{ to: "/settings", label: "Settings", icon: Settings },
 	{ to: "/memory", label: "Memory", icon: Brain },
 	{ to: "/skills", label: "Skills", icon: Sparkles },
 	{ to: "/diagnostics", label: "Diagnostics", icon: Activity },
-	{ to: "/archive", label: "Archive", icon: Archive },
 ] as const
 
 export function App() {
@@ -82,6 +81,12 @@ export function App() {
 	const navigate = useNavigate()
 	const { colorScheme, setColorScheme } = useMantineColorScheme()
 	const dark = colorScheme === "dark"
+	const advancedActive = advancedNavItems.some((item) => location.pathname === item.to)
+	const [advancedOpen, setAdvancedOpen] = useState(advancedActive)
+
+	useEffect(() => {
+		setAdvancedOpen(advancedActive)
+	}, [advancedActive, location.pathname])
 
 	function navigateTo(to: string) {
 		if (location.pathname === to) {
@@ -128,9 +133,9 @@ export function App() {
 			</AppShell.Header>
 
 			<AppShell.Navbar p="sm" className="navbar">
-				<ScrollArea>
+				<ScrollArea className="navbar-scroll">
 					<Stack gap={4}>
-						{navItems.map((item) => {
+						{primaryNavItems.map((item) => {
 							const Icon = item.icon
 							const active = location.pathname === item.to || (location.pathname === "/" && item.to === "/overview")
 							return (
@@ -151,6 +156,44 @@ export function App() {
 						})}
 					</Stack>
 				</ScrollArea>
+				<div className="advanced-nav">
+					<NavLink
+						label="Advanced"
+						leftSection={<SlidersHorizontal size={17} strokeWidth={1.8} />}
+						rightSection={
+							<ChevronDown
+								size={15}
+								strokeWidth={1.8}
+								className={advancedOpen ? "advanced-chevron open" : "advanced-chevron"}
+							/>
+						}
+						active={advancedActive}
+						onClick={() => setAdvancedOpen((open) => !open)}
+						className="nav-item"
+					/>
+					{advancedOpen ? (
+						<Stack gap={2} mt={4} className="advanced-nav-children">
+							{advancedNavItems.map((item) => {
+								const Icon = item.icon
+								return (
+									<NavLink
+										key={item.to}
+										label={item.label}
+										leftSection={<Icon size={16} strokeWidth={1.8} />}
+										active={location.pathname === item.to}
+										disabled={item.disabled}
+										onClick={() => {
+											if (!item.disabled) {
+												navigateTo(item.to)
+											}
+										}}
+										className="nav-item advanced-nav-item"
+									/>
+								)
+							})}
+						</Stack>
+					) : null}
+				</div>
 			</AppShell.Navbar>
 
 			<AppShell.Main className="main">
@@ -159,8 +202,8 @@ export function App() {
 						<Route path="/" element={<Navigate to="/chat" replace />} />
 						<Route path="/chat" element={<Chat />} />
 						<Route path="/overview" element={<Overview />} />
-						<Route path="/sessions" element={<Sessions />} />
-						<Route path="/archive" element={<ArchiveSessions />} />
+						<Route path="/sessions" element={<Navigate to="/chat" replace />} />
+						<Route path="/archive" element={<Navigate to="/chat" replace />} />
 						<Route path="/tasks" element={<Tasks />} />
 						<Route path="/runs" element={<Runs />} />
 						<Route path="/files" element={<FilesView />} />
