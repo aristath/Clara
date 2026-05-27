@@ -1,4 +1,1 @@
-export interface UserProfile {
-	id: string
-	label: string
-}
+export type { AuthStatus, UserProfile, UserProfileDetails } from "@clara/shared"

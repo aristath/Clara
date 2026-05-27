@@ -1,4 +1,4 @@
-import { error } from "@sveltejs/kit"
+import { error } from "$lib/server/http-kit"
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)

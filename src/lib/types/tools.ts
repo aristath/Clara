@@ -1,7 +1,1 @@
-export interface ToolCatalogItem {
-	name: string
-	description: string
-	category: string
-	source: "builtin" | "mcp"
-	serverName?: string
-}
+export type { ToolCatalogItem } from "@clara/shared"

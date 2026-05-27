@@ -9,7 +9,6 @@ import {
 	getTaskEntry,
 	getTaskMarkdown,
 	lintTask,
-	listTaskEntries,
 	listTasks,
 	saveTask,
 	saveTaskMarkdown,

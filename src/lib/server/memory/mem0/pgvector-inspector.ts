@@ -14,7 +14,6 @@ import {
 	clampInt,
 	clampNumber,
 	isMissingPgvectorStore,
-	isRecord,
 	numberField,
 	pgIdentifier,
 	pgJsonKey,

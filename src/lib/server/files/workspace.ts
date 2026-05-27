@@ -22,7 +22,6 @@ const TEXT_EXTENSIONS = new Set([
 	".py",
 	".rs",
 	".sh",
-	".svelte",
 	".toml",
 	".ts",
 	".txt",

@@ -60,16 +60,16 @@ All timestamp columns are `INTEGER` epoch milliseconds from `Date.now()`:
 
 | Endpoint/tool | Field format | Location | Notes |
 |---|---|---|---|
-| `GET /api/sessions` | `created_at`, `updated_at`, `archived_at`: epoch ms | `src/routes/api/sessions/+server.ts`, `sessions.ts` | Snake_case DB fields are returned as-is. |
-| `GET /api/sessions/<id>/messages` | `created_at`: epoch ms | `src/routes/api/sessions/[id]/messages/+server.ts` | Chat clients receive numeric epoch milliseconds. |
+| `GET /api/sessions` | `created_at`, `updated_at`, `archived_at`: epoch ms | `src/server/routes/api/sessions/route.ts`, `sessions.ts` | Snake_case DB fields are returned as-is. |
+| `GET /api/sessions/<id>/messages` | `created_at`: epoch ms | `src/server/routes/api/sessions/[id]/messages/route.ts` | Chat clients receive numeric epoch milliseconds. |
 | `POST /api/sessions/<id>/messages` | response `{ id, created_at }` epoch ms | `appendChatMessage` | The client does not currently display it. |
 | `GET /api/assets?limit=...` | `createdAt`: epoch ms | `src/lib/server/chat/assets.ts` | CamelCase conversion from DB. |
-| `GET /api/runs` | `createdAt`, `updatedAt`: epoch ms | `src/routes/api/runs/+server.ts`, `runs-view.ts` | Used for sorting and display. |
-| `GET /api/runs/<id>` | run/event `createdAt`, `updatedAt`: epoch ms | `src/routes/api/runs/[id]/+server.ts` | Task steps include `startedAt`, `completedAt`, `updatedAt` epoch ms. |
+| `GET /api/runs` | `createdAt`, `updatedAt`: epoch ms | `src/server/routes/api/runs/route.ts`, `runs-view.ts` | Used for sorting and display. |
+| `GET /api/runs/<id>` | run/event `createdAt`, `updatedAt`: epoch ms | `src/server/routes/api/runs/[id]/route.ts` | Task steps include `startedAt`, `completedAt`, `updatedAt` epoch ms. |
 | `GET /api/scheduler` | `now`, task fields, queue fields: epoch ms plus relative ms | `src/lib/server/scheduling/observability.ts` | Adds `ageMs`, `eligibleInMs`, `nextEligibleInMs` as relative milliseconds. |
-| `POST /api/scheduler` | accepts `eligibleAt`/`eligible_at`: numeric epoch seconds or ms | `src/routes/api/scheduler/+server.ts` | Strings are coerced with `Number(...)`, normalized to epoch ms, then stored. |
-| `GET /api/diagnostics` | `now`: epoch ms, `uptimeSeconds`: seconds | `src/routes/api/diagnostics/+server.ts` | UI formats `now` locally. |
-| `/api/activity/stream` SSE comments | `: connected <epoch-ms>`, `: heartbeat <epoch-ms>` | `src/routes/api/activity/stream/+server.ts` | Comments only; structured activity events are separate JSON payloads. |
+| `POST /api/scheduler` | accepts `eligibleAt`/`eligible_at`: numeric epoch seconds or ms | `src/server/routes/api/scheduler/route.ts` | Strings are coerced with `Number(...)`, normalized to epoch ms, then stored. |
+| `GET /api/diagnostics` | `now`: epoch ms, `uptimeSeconds`: seconds | `src/server/routes/api/diagnostics/route.ts` | UI formats `now` locally. |
+| `/api/activity/stream` SSE comments | `: connected <epoch-ms>`, `: heartbeat <epoch-ms>` | `src/server/routes/api/activity/stream/route.ts` | Comments only; structured activity events are separate JSON payloads. |
 | Activity event JSON | envelope `ts`: ISO UTC; event may include epoch ms fields | `src/lib/server/observability/activity.ts` | `system.heartbeat` event includes numeric `startedAt`, `now`, `heartbeatMs`. |
 | `remember_memory` tool | optional input `event_at`: local `YYYY-MM-DD HH:mm:ss`; stored as epoch ms for time-relevant memories; context emits local canonical date-time | `src/lib/server/tools/memory.ts`, `working-memory.ts` | Legacy ISO is accepted at the code boundary for compatibility, with timezone offsets respected, but not advertised to Clara. |
 | `read_url` tool | no timestamp fields in tool data | `src/lib/server/tools/content.ts`, `apps/url-summarizer` | Article cache timestamps belong to the URL summarizer service database. |
@@ -94,13 +94,13 @@ These are app-rendered with the shared local canonical formatter unless marked o
 
 | UI place | Format call | Location | Notes |
 |---|---|---|---|
-| Memory list and detail timestamps | `YYYY-MM-DD HH:mm:ss` | `src/lib/memory-view.ts`, used by `MemoryPanel.svelte` and `MemoryDetail.svelte` | Shared local canonical formatter. |
-| Diagnostics service timestamp | `YYYY-MM-DD HH:mm:ss` | `src/lib/components/DiagnosticsPanel.svelte` | Shared local canonical formatter. |
-| Diagnostics scheduler timestamp | `YYYY-MM-DD HH:mm:ss` | `src/lib/components/DiagnosticsPanel.svelte` | Date included. |
-| Runs list updated time | `YYYY-MM-DD HH:mm:ss` | `src/lib/components/RunsPanel.svelte` | Date included. |
-| MAGI output timestamp | `YYYY-MM-DD HH:mm:ss` | `src/lib/components/MagiPanel.svelte`, `task-run-view.ts` | Source timestamp is generated client-side in local canonical format. |
-| Schedule editor cron description | custom AM/PM text such as `at 9:00 AM` | `src/lib/components/ScheduleEditor.svelte` | Human label assumes local interpretation but does not name timezone. |
-| Diagnostics relative age | custom `s/m/h` strings | `src/lib/components/DiagnosticsPanel.svelte` | `nextEligibleInMs`, `eligibleInMs`, and `ageMs` are relative ms converted to rounded seconds/minutes/hours. |
+| Memory list and detail timestamps | `YYYY-MM-DD HH:mm:ss` | `src/lib/memory-view.ts`, used by `apps/clara-web/src/routes/MemoryView.tsx` | Shared local canonical formatter. |
+| Diagnostics service timestamp | `YYYY-MM-DD HH:mm:ss` | `apps/clara-web/src/routes/Diagnostics.tsx` | Shared local canonical formatter. |
+| Diagnostics scheduler timestamp | `YYYY-MM-DD HH:mm:ss` | `apps/clara-web/src/routes/Diagnostics.tsx` | Date included. |
+| Runs list updated time | `YYYY-MM-DD HH:mm:ss` | `apps/clara-web/src/routes/Runs.tsx` | Date included. |
+| MAGI output timestamp | `YYYY-MM-DD HH:mm:ss` | `apps/clara-web/src/routes/Tasks.tsx`, `task-run-view.ts` | Source timestamp is generated client-side in local canonical format. |
+| Schedule editor cron description | custom AM/PM text such as `at 9:00 AM` | `apps/clara-web/src/components/ScheduleEditor.tsx` | Human label assumes local interpretation but does not name timezone. |
+| Diagnostics relative age | custom `s/m/h` strings | `apps/clara-web/src/routes/Diagnostics.tsx` | `nextEligibleInMs`, `eligibleInMs`, and `ageMs` are relative ms converted to rounded seconds/minutes/hours. |
 
 ## Scheduling, Tasks, and Durations
 
@@ -108,7 +108,7 @@ These are app-rendered with the shared local canonical formatter unless marked o
 |---|---|---|---|
 | Task cron schedule | five-field cron string | `data/tasks/*.md`, `tasks/validation.ts`, `scheduler-sync.ts` | Validated with `cron.validate`, registered with `cron.schedule(schedule, onTick)` without timezone options. |
 | Saved schedules | examples: `0 3 * * *`, `17 */3 * * *`, `0 * * * *`, `null` | `data/tasks/*.md` | `null` disables cron. |
-| Stale/interval policy | integer seconds, `staleAfterSeconds` | `tasks.md`, `ScheduleEditor.svelte`, `scheduler-state.ts` | Converted to milliseconds for eligibility. |
+| Stale/interval policy | integer seconds, `staleAfterSeconds` | `tasks.md`, `ScheduleEditor.tsx`, `scheduler-state.ts` | Converted to milliseconds for eligibility. |
 | Step timeout | integer seconds, `timeout` | task Markdown, `tasks/validation.ts`, `step-control.ts` | Clamped to `0..3600`; `0` means no timeout. |
 | Shell tool timeout | seconds in tool API, default `30` | `src/lib/server/tools/shell.ts` | Converted to ms for Node `exec` timeout. |
 | Shell step timeout | seconds from task step config | `src/lib/server/integrations/shell.ts` | Converted to ms; error says `timed out after Ns`. |

@@ -1,13 +1,31 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
+
+const SERVICE_TOKEN_HEADER = "x-clara-service-token"
 const baseUrl = process.env.CLARA_BASE_URL || process.argv[3] || "http://localhost:3000"
 const taskId = process.argv[2]
+const serviceAuthPath = join(homedir(), ".clara", "shared", "service-auth.json")
+
+function serviceAuthToken() {
+	try {
+		const parsed = JSON.parse(readFileSync(serviceAuthPath, "utf8"))
+		const token = typeof parsed.token === "string" ? parsed.token.trim() : ""
+		if (token) return token
+	} catch {
+	}
+	throw new Error(`Missing service auth token at ${serviceAuthPath}`)
+}
 
 async function main() {
 	if (!taskId) {
 		console.error("Usage: npm run eval:task -- <task-id> [base-url]")
 		process.exit(2)
 	}
-	const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/tasks/${encodeURIComponent(taskId)}/validate`)
+	const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/tasks/${encodeURIComponent(taskId)}/validate`, {
+		headers: { [SERVICE_TOKEN_HEADER]: serviceAuthToken() },
+	})
 	if (!res.ok) {
 		console.error(await res.text())
 		process.exit(1)

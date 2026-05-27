@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { Settings } from "$lib/types/settings"
 import {
+	deviceSettingsFromSettings,
 	memoryContextFromForm,
 	memoryContextFromSettings,
 	memoryStoreFormFromSettings,
@@ -18,6 +19,55 @@ const baseSettings: Settings = {
 	workspace: "",
 	mcpServers: [],
 }
+
+describe("deviceSettingsFromSettings", () => {
+	it("keeps device settings when overriding the default model", () => {
+		const settings: Settings = {
+			...baseSettings,
+			defaultModel: "old-model",
+			urlSummarizerBaseUrl: "http://summarizer.local",
+			activityHeartbeatMs: 2500,
+			toolPermissions: {
+				profiles: {
+					chat: {
+						default: "deny",
+						tools: { web_url_read: "deny" },
+					},
+				},
+			},
+			toolIntentGuard: {
+				enabled: false,
+				preTurnPhrases: ["pause"],
+				postTurnPhrases: ["done"],
+			},
+			autonomy: {
+				generic: { enabled: false, intervalMs: 1000, minIdleMs: 2000 },
+				user: { enabled: true, intervalMs: 3000, minIdleMs: 4000 },
+			},
+			postRunHook: { taskId: "after-run" },
+			workingMemoryContext: { pastDays: 2, futureDays: 3 },
+			memoryStore: { mem0: { userId: "ari" } },
+			contextSize: 8192,
+			workspace: "/tmp/clara-workspace",
+			memoryContext: { enabled: false, limit: 3 },
+		}
+
+		expect(deviceSettingsFromSettings(settings, { defaultModel: "new-model" })).toEqual({
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "new-model",
+			urlSummarizerBaseUrl: "http://summarizer.local",
+			activityHeartbeatMs: 2500,
+			mcpServers: [],
+			toolPermissions: settings.toolPermissions,
+			toolIntentGuard: settings.toolIntentGuard,
+			autonomy: settings.autonomy,
+			postRunHook: settings.postRunHook,
+			workingMemoryContext: settings.workingMemoryContext,
+			memoryStore: settings.memoryStore,
+		})
+	})
+})
 
 describe("memoryContextFromSettings", () => {
 	it("fills missing memory-context settings with app defaults", () => {

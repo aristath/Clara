@@ -1,0 +1,81 @@
+import { describe, expect, it, vi, beforeEach } from "vitest"
+
+const ensureUserDirMock = vi.hoisted(() => vi.fn())
+const loadProfilesMock = vi.hoisted(() => vi.fn())
+const requireUserIdMock = vi.hoisted(() => vi.fn((value: string) => value.trim().toLowerCase()))
+const saveProfilesMock = vi.hoisted(() => vi.fn())
+const loginWithPinMock = vi.hoisted(() => vi.fn())
+const setAuthCookiesMock = vi.hoisted(() => vi.fn())
+
+vi.mock("$lib/server/core/users", () => ({
+	ensureUserDir: ensureUserDirMock,
+	loadProfiles: loadProfilesMock,
+	requireUserId: requireUserIdMock,
+	saveProfiles: saveProfilesMock,
+}))
+
+vi.mock("$lib/server/core/auth", () => ({
+	loginWithPin: loginWithPinMock,
+	setAuthCookies: setAuthCookiesMock,
+}))
+
+const usersRoute = await import("./route")
+const activeRoute = await import("./active/route")
+
+beforeEach(() => {
+	ensureUserDirMock.mockReset()
+	loadProfilesMock.mockReset()
+	requireUserIdMock.mockReset()
+	saveProfilesMock.mockReset()
+	loginWithPinMock.mockReset()
+	setAuthCookiesMock.mockReset()
+
+	loadProfilesMock.mockResolvedValue([{ id: "ari", label: "Ari" }])
+	loginWithPinMock.mockResolvedValue({ ok: true, userId: "ari" })
+	requireUserIdMock.mockImplementation((value: string) => {
+		const id = value.trim().toLowerCase()
+		if (!id) throw new Error("user id is required")
+		return id
+	})
+})
+
+function request(body: unknown): Request {
+	return new Request("http://test/api/users", {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(body),
+	})
+}
+
+describe("users API", () => {
+	it("rejects empty create requests instead of creating a fallback user", async () => {
+		await expect(usersRoute.POST({
+			request: request({}),
+		} as unknown as Parameters<typeof usersRoute.POST>[0])).rejects.toMatchObject({ status: 400 })
+
+		expect(saveProfilesMock).not.toHaveBeenCalled()
+		expect(ensureUserDirMock).not.toHaveBeenCalled()
+	})
+
+	it("rejects non-string create ids", async () => {
+		await expect(usersRoute.POST({
+			request: request({ id: 42 }),
+		} as unknown as Parameters<typeof usersRoute.POST>[0])).rejects.toMatchObject({ status: 400 })
+
+		expect(saveProfilesMock).not.toHaveBeenCalled()
+		expect(ensureUserDirMock).not.toHaveBeenCalled()
+	})
+
+	it("rejects empty active-user requests before setting cookies", async () => {
+		loginWithPinMock.mockRejectedValueOnce(new Error("userId is required"))
+
+		await expect(activeRoute.POST({
+			request: request({ userId: "" }),
+			cookies: { set: vi.fn() },
+		} as unknown as Parameters<typeof activeRoute.POST>[0])).rejects.toMatchObject({ status: 400 })
+
+		expect(loadProfilesMock).not.toHaveBeenCalled()
+		expect(ensureUserDirMock).not.toHaveBeenCalled()
+		expect(setAuthCookiesMock).not.toHaveBeenCalled()
+	})
+})
