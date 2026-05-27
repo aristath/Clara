@@ -6,6 +6,7 @@ import {
 	payloadTooLargeResponse,
 	PayloadTooLargeError,
 } from "./body-limit"
+import { withLocalServiceRequestMarker } from "./local-service-request"
 import { startBackgroundServices } from "./startup"
 
 const port = 3000
@@ -16,13 +17,14 @@ startBackgroundServices()
 
 serve({
 	fetch: async (request, env) => {
+		const appRequest = withLocalServiceRequestMarker(request, env)
 		try {
-			await enforceRequestBodyLimit(request, env, bodySizeLimit)
+			await enforceRequestBodyLimit(appRequest, env, bodySizeLimit)
 		} catch (err) {
 			if (err instanceof PayloadTooLargeError) return payloadTooLargeResponse()
 			throw err
 		}
-		return app.fetch(request)
+		return app.fetch(appRequest)
 	},
 	port,
 	hostname,
