@@ -168,6 +168,11 @@ export interface MemoryStore {
 	delete(id: string): Promise<void>
 	diagnostics(): MemoryStoreDiagnostics
 	/**
+	 * Pick a set of random memory records for use in autonomy context.
+	 * Backends should return records suitable for seed content selection.
+	 */
+	pickRandomSeeds?(limit: number, options?: { userId?: string }): Promise<MemoryRecord[]>
+	/**
 	 * Release any persistent resources held by this store (e.g. cached
 	 * connections). Called when the store is being orphaned from a cache or
 	 * during explicit shutdown. Implementations must be idempotent.

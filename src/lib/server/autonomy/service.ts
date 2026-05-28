@@ -1,4 +1,3 @@
-import pg from "pg"
 import { beginAgentWork, isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
 import { identityPaths, loadIdentity, type Identity } from "../core/identity"
 import { loadSettings } from "../core/settings"
@@ -11,8 +10,9 @@ import { createLLMClient } from "../integrations/llm"
 import { getOrCreatePool } from "../integrations/mcp-pool"
 import { listSkills } from "../instructions/skills"
 import { llmString } from "../llm/strings"
-import { normalizeMem0Config, normalizedVectorStoreConfig, pgClientConfig } from "../memory/mem0/config"
+import { createMemoryStore } from "../memory/factory"
 import { formatEventContext } from "../events/context"
+import type { MemoryRecord } from "../memory/store"
 import type { EventHandle } from "../events/store"
 import { streamWithTools } from "../llm/tool-loop"
 import { emitActivity } from "../observability/activity"
@@ -238,105 +238,77 @@ async function loadAutonomyContext(input: {
 	}
 }
 
-interface SeedRow {
-	id: string
-	payload: Record<string, unknown>
-}
-
 const SEED_SAMPLE_SIZE = 200
 const SEED_SALIENCE_FLOOR = 0.05
 const SEED_NEIGHBOR_PROBABILITY = 0.3
 const SEED_SECOND_NEIGHBOR_PROBABILITY = 0.1
 
 async function pickAutonomySeed(settings: Settings): Promise<string> {
-	const mem0Config = normalizeMem0Config(settings)
-	const vectorConfig = normalizedVectorStoreConfig(mem0Config)
-	const clientConfig = pgClientConfig(vectorConfig)
-	const tableName = pgSeedIdentifier(mem0Config.collectionName)
-	const client = new pg.Client(clientConfig)
-	try {
-		await client.connect()
-		const result = await client.query<SeedRow>(`
-			SELECT id::text AS id, payload
-			FROM ${tableName}
-			WHERE payload->>'user_id' = $1
-			ORDER BY random()
-			LIMIT ${SEED_SAMPLE_SIZE}
-		`, [mem0Config.userId])
-		if (result.rows.length === 0) return ""
-		const primary = weightedPick(result.rows)
-		if (!primary) return ""
-		const seeds: string[] = []
-		const used = new Set<string>([primary.id])
-		const primaryContent = seedContentOf(primary)
-		if (primaryContent) seeds.push(primaryContent)
-		if (Math.random() < SEED_NEIGHBOR_PROBABILITY) {
-			const neighbor = pickSeedNeighbor(result.rows, primary, used)
-			if (neighbor) {
-				used.add(neighbor.id)
-				const text = seedContentOf(neighbor)
-				if (text) seeds.push(text)
-				if (Math.random() < SEED_SECOND_NEIGHBOR_PROBABILITY / SEED_NEIGHBOR_PROBABILITY) {
-					const second = pickSeedNeighbor(result.rows, primary, used)
-					if (second) {
-						used.add(second.id)
-						const more = seedContentOf(second)
-						if (more) seeds.push(more)
-					}
+	const store = createMemoryStore(settings)
+	if (!store.pickRandomSeeds) return ""
+	const records = await store.pickRandomSeeds(SEED_SAMPLE_SIZE, { userId: undefined })
+	if (records.length === 0) return ""
+	const primary = weightedPickRecords(records)
+	if (!primary) return ""
+	const seeds: string[] = []
+	const used = new Set<string>([primary.id])
+	const primaryContent = primary.content.trim()
+	if (primaryContent) seeds.push(primaryContent)
+	if (Math.random() < SEED_NEIGHBOR_PROBABILITY) {
+		const neighbor = pickRecordNeighbor(records, primary, used)
+		if (neighbor) {
+			used.add(neighbor.id)
+			const text = neighbor.content.trim()
+			if (text) seeds.push(text)
+			if (Math.random() < SEED_SECOND_NEIGHBOR_PROBABILITY / SEED_NEIGHBOR_PROBABILITY) {
+				const second = pickRecordNeighbor(records, primary, used)
+				if (second) {
+					used.add(second.id)
+					const more = second.content.trim()
+					if (more) seeds.push(more)
 				}
 			}
 		}
-		return seeds.join("\n\n")
-	} finally {
-		await client.end().catch(() => undefined)
 	}
+	return seeds.join("\n\n")
 }
 
-function pgSeedIdentifier(name: string): string {
-	if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error(`Invalid pgvector collection name: ${name}`)
-	return `"${name.toLowerCase()}"`
-}
-
-function weightedPick(rows: SeedRow[]): SeedRow | null {
-	if (rows.length === 0) return null
-	const weights = rows.map(seedWeightOf)
+function weightedPickRecords(records: MemoryRecord[]): MemoryRecord | null {
+	if (records.length === 0) return null
+	const weights = records.map(recordWeightOf)
 	const total = weights.reduce((sum, w) => sum + w, 0)
 	if (total <= 0) return null
 	let r = Math.random() * total
-	for (let i = 0; i < rows.length; i++) {
+	for (let i = 0; i < records.length; i++) {
 		r -= weights[i]
-		if (r <= 0) return rows[i]
+		if (r <= 0) return records[i]
 	}
-	return rows[rows.length - 1]
+	return records[records.length - 1]
 }
 
-function pickSeedNeighbor(rows: SeedRow[], primary: SeedRow, exclude: Set<string>): SeedRow | null {
-	const primaryTags = new Set(seedTagsOf(primary))
-	if (primaryTags.size === 0) return null
-	const candidates = rows.filter(row => {
-		if (exclude.has(row.id)) return false
-		const tags = seedTagsOf(row)
-		return tags.some(tag => primaryTags.has(tag))
+function pickRecordNeighbor(records: MemoryRecord[], primary: MemoryRecord, exclude: Set<string>): MemoryRecord | null {
+	const primaryTags = recordTagsOf(primary)
+	if (primaryTags.length === 0) return null
+	const primaryTagSet = new Set(primaryTags)
+	const candidates = records.filter(record => {
+		if (exclude.has(record.id)) return false
+		const tags = recordTagsOf(record)
+		return tags.some(tag => primaryTagSet.has(tag))
 	})
-	return weightedPick(candidates)
+	return weightedPickRecords(candidates)
 }
 
-function seedWeightOf(row: SeedRow): number {
-	const raw = row.payload?.salience
-	const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : NaN
+function recordWeightOf(record: MemoryRecord): number {
+	const raw = record.salience
+	const value = typeof raw === "number" ? raw : NaN
 	const salience = Number.isFinite(value) && value >= 0 ? value : 0.1
 	return salience + SEED_SALIENCE_FLOOR
 }
 
-function seedContentOf(row: SeedRow): string {
-	const data = row.payload?.data
-	return typeof data === "string" ? data.trim() : ""
-}
-
-function seedTagsOf(row: SeedRow): string[] {
-	const tags = row.payload?.tags
-	if (!Array.isArray(tags)) return []
-	return tags.filter((tag): tag is string => typeof tag === "string")
+function recordTagsOf(record: MemoryRecord): string[] {
+	const raw = record.tags
+	if (!Array.isArray(raw)) return []
+	return raw.filter((tag): tag is string => typeof tag === "string")
 }
 
 function loadAutonomyEvents(input: {

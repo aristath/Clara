@@ -2,14 +2,16 @@ import {
 	mem0MemoryConfig,
 	normalizeMem0Config,
 	normalizedVectorStoreConfig,
+	pgClientConfig,
 	pgConnectionLabel,
 } from "./mem0/config"
 import { Mem0PgvectorInspector } from "./mem0/pgvector-inspector"
 import { createPgClient } from "./mem0/runtime"
-import { clampInt, clampNumber, isRecord, numberField, toMillis } from "./mem0/utils"
+import { clampInt, clampNumber, isRecord, numberField, pgIdentifier, toMillis, toPgvectorRecord } from "./mem0/utils"
 import type {
 	NormalizedMem0Config,
 	PgClientFactory,
+	PgRecordRow,
 } from "./mem0/types"
 import { normalizeMemoryStoreMetadata } from "./provenance"
 import type {
@@ -46,6 +48,7 @@ export class Mem0MemoryStore implements MemoryStore {
 	private readonly normalized: NormalizedMem0Config
 	private readonly inspector: Mem0PgvectorInspector
 	private readonly mem0ClientFactory: Mem0ClientFactory
+	private readonly pgClientFactory: PgClientFactory
 	private client?: Mem0Client
 
 	constructor(
@@ -54,6 +57,7 @@ export class Mem0MemoryStore implements MemoryStore {
 		mem0ClientFactory: Mem0ClientFactory = (config) => new Memory(config) as Mem0Client,
 	) {
 		this.normalized = normalizeMem0Config(settings)
+		this.pgClientFactory = pgClientFactory
 		this.inspector = new Mem0PgvectorInspector(this.normalized, pgClientFactory, this.backend)
 		this.mem0ClientFactory = mem0ClientFactory
 	}
@@ -187,6 +191,29 @@ export class Mem0MemoryStore implements MemoryStore {
 		const client = this.client
 		this.client = undefined
 		await closeMem0Client(client).catch(() => undefined)
+	}
+
+	async pickRandomSeeds(limit: number, options?: { userId?: string }): Promise<MemoryRecord[]> {
+		const client = this.pgClientFactory(pgClientConfig(normalizedVectorStoreConfig(this.config())))
+		const userId = options?.userId ?? this.config().userId
+		const tableName = pgIdentifier(this.config().collectionName)
+		try {
+			await client.connect()
+			const result = await client.query<PgRecordRow>(`
+				SELECT id::text AS id, payload
+				FROM ${tableName}
+				WHERE payload->>'user_id' = $1
+				ORDER BY random()
+				LIMIT $2
+			`, [userId, limit])
+			return result.rows
+				.filter((row): row is PgRecordRow & { id: string; payload: Record<string, unknown> } => {
+					return typeof row.id === "string" && typeof row.payload === "object" && row.payload !== null && !Array.isArray(row.payload)
+				})
+				.map(toPgvectorRecord)
+		} finally {
+			await client.end().catch(() => undefined)
+		}
 	}
 
 	private filters(options: MemorySearchOptions = {}): Record<string, unknown> {
