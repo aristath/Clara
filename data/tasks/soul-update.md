@@ -35,7 +35,7 @@ timeout: 900
 ---
 
 ```bash
-node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" list --limit 200
+node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" list
 ```
 
 --- step
@@ -127,7 +127,9 @@ timeout: 900
 ---
 
 ```bash
-node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark
+node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark <<'JSON'
+{{fetch-reactions.output}}
+JSON
 ```
 
 --- step
@@ -176,7 +178,9 @@ timeout: 900
 ---
 
 ```bash
-node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark
+node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark <<'JSON'
+{{fetch-reactions.output}}
+JSON
 ```
 
 --- step
@@ -273,7 +277,9 @@ timeout: 900
 ---
 
 ```bash
-node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark
+node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark <<'JSON'
+{{fetch-reactions.output}}
+JSON
 ```
 
 --- step
@@ -336,5 +342,7 @@ timeout: 900
 ---
 
 ```bash
-node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark
+node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark <<'JSON'
+{{fetch-reactions.output}}
+JSON
 ```

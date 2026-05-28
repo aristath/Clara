@@ -1,7 +1,7 @@
 import type { ClientConfig } from "pg"
 import type { Settings } from "$lib/types/settings"
 import type { MemoryConfig } from "mem0ai/oss"
-import { DEFAULT_USER_ID } from "../../core/users"
+import { SHARED_MEMORY_USER_ID } from "../../core/paths"
 import type { NormalizedMem0Config } from "./types"
 import { DEFAULT_EMBEDDING_BASE_URL, DEFAULT_EMBEDDING_DIMS, DEFAULT_EMBEDDING_MODEL } from "../../embeddings"
 import { clampNumber, compactUndefined, intFromEnv, isRecord, numberField, stringField } from "./utils"
@@ -22,7 +22,7 @@ export function normalizeMem0Config(settings: Settings): NormalizedMem0Config {
 	const vectorStoreConfig = isRecord(raw.vectorStoreConfig) ? raw.vectorStoreConfig : {}
 	const embeddingDims = raw.embeddingDims ?? intFromEnv(env.MEM0_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS
 	return {
-		userId: raw.userId?.trim() || env.MEM0_USER_ID || DEFAULT_USER_ID,
+		userId: raw.userId?.trim() || env.MEM0_USER_ID || SHARED_MEMORY_USER_ID,
 		collectionName: raw.collectionName?.trim() || env.MEM0_COLLECTION || DEFAULT_COLLECTION,
 		vectorStoreProvider: raw.vectorStoreProvider?.trim() || env.MEM0_VECTOR_STORE_PROVIDER || DEFAULT_VECTOR_STORE_PROVIDER,
 		vectorStoreConfig,

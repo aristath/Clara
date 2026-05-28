@@ -1,29 +1,9 @@
 #!/usr/bin/env node
 import Database from "better-sqlite3"
-import { existsSync, readdirSync } from "node:fs"
-import { homedir } from "node:os"
-import { join } from "node:path"
+import { readFileSync } from "node:fs"
+import { listConfiguredUserIdsWithSessionDb, sessionDbPath } from "./configured-users.mjs"
 
 const DEFAULT_THRESHOLD = 100
-const DEFAULT_LIMIT = 200
-
-function usersRoot() {
-	return join(homedir(), ".clara", "users")
-}
-
-function sessionDbPath(userId) {
-	return join(usersRoot(), userId, ".sessions.sqlite")
-}
-
-function listUserIds() {
-	const root = usersRoot()
-	if (!existsSync(root)) return []
-	return readdirSync(root, { withFileTypes: true })
-		.filter((entry) => entry.isDirectory())
-		.map((entry) => entry.name)
-		.filter((name) => /^[a-z0-9_-]+$/i.test(name) && existsSync(sessionDbPath(name)))
-		.sort((a, b) => a.localeCompare(b))
-}
 
 function parseFlags(args) {
 	const flags = new Map()
@@ -38,7 +18,7 @@ function parseFlags(args) {
 	return flags
 }
 
-function optionalInt(value, fallback) {
+function optionalInt(value, fallback = undefined) {
 	if (value === undefined) return fallback
 	const number = Number(value)
 	return Number.isFinite(number) ? Math.max(0, Math.floor(number)) : fallback
@@ -55,7 +35,7 @@ function withSessionDb(userId, options, fn) {
 
 function countPending() {
 	let total = 0
-	for (const userId of listUserIds()) {
+	for (const userId of listConfiguredUserIdsWithSessionDb()) {
 		total += withSessionDb(userId, { readonly: true, fileMustExist: true }, (db) => (
 			db.prepare("SELECT COUNT(*) AS count FROM reactions WHERE processed = 0").get().count
 		))
@@ -65,9 +45,9 @@ function countPending() {
 
 function listPending(limit) {
 	const rows = []
-	for (const userId of listUserIds()) {
+	for (const userId of listConfiguredUserIdsWithSessionDb()) {
 		const userRows = withSessionDb(userId, { readonly: true, fileMustExist: true }, (db) => {
-			const reactions = db.prepare(`
+			const query = `
 				SELECT r.type,
 				       r.created_at AS reaction_created_at,
 				       m.id AS message_id,
@@ -77,8 +57,11 @@ function listPending(limit) {
 				JOIN messages m ON m.id = r.message_id
 				WHERE r.processed = 0
 				ORDER BY r.created_at DESC
-				LIMIT ?
-			`).all(limit)
+				${limit === undefined ? "" : "LIMIT ?"}
+			`
+			const reactions = limit === undefined
+				? db.prepare(query).all()
+				: db.prepare(query).all(limit)
 			const contextStmt = db.prepare(`
 				SELECT role, content
 				FROM messages
@@ -87,6 +70,7 @@ function listPending(limit) {
 			`)
 			return reactions.map((reaction) => ({
 				user_id: userId,
+				message_id: reaction.message_id,
 				type: reaction.type,
 				message_content: reaction.message_content,
 				context_window: contextStmt.all(reaction.session_id, reaction.message_id - 5, reaction.message_id + 5),
@@ -97,18 +81,38 @@ function listPending(limit) {
 	}
 	return rows
 		.sort((a, b) => b.created_at - a.created_at)
-		.slice(0, limit)
+		.slice(0, limit ?? rows.length)
 		.map(({ created_at: _createdAt, ...row }) => row)
 }
 
-function markPendingProcessed() {
+function markPendingProcessed(stdinText) {
+	const payload = JSON.parse(stdinText)
+	if (!Array.isArray(payload)) throw new Error("mark expects the fetched reactions JSON array on stdin")
+	const byUser = new Map()
+	for (const item of payload) {
+		if (!item || typeof item !== "object" || Array.isArray(item)) continue
+		const userId = typeof item.user_id === "string" ? item.user_id.trim() : ""
+		const messageId = Number(item.message_id)
+		if (!userId || !Number.isInteger(messageId)) continue
+		const ids = byUser.get(userId) ?? []
+		ids.push(messageId)
+		byUser.set(userId, ids)
+	}
 	let updated = 0
-	for (const userId of listUserIds()) {
-		updated += withSessionDb(userId, { fileMustExist: true }, (db) => (
-			db.prepare("UPDATE reactions SET processed = 1 WHERE processed = 0").run().changes
-		))
+	for (const userId of listConfiguredUserIdsWithSessionDb()) {
+		const ids = [...new Set(byUser.get(userId) ?? [])]
+		if (!ids.length) continue
+		updated += withSessionDb(userId, { fileMustExist: true }, (db) => {
+			const placeholders = ids.map(() => "?").join(",")
+			return db.prepare(`UPDATE reactions SET processed = 1 WHERE processed = 0 AND message_id IN (${placeholders})`).run(...ids).changes
+		})
 	}
 	return updated
+}
+
+function readStdinText() {
+	if (process.stdin.isTTY) return ""
+	return readFileSync(0, "utf8").trim()
 }
 
 function main(argv) {
@@ -120,10 +124,10 @@ function main(argv) {
 		return JSON.stringify(count >= threshold ? [{ count }] : [])
 	}
 	if (command === "list") {
-		return JSON.stringify(listPending(optionalInt(flags.get("limit"), DEFAULT_LIMIT)), null, 2)
+		return JSON.stringify(listPending(optionalInt(flags.get("limit"))), null, 2)
 	}
 	if (command === "mark") {
-		return JSON.stringify({ ok: true, updated: markPendingProcessed() })
+		return JSON.stringify({ ok: true, updated: markPendingProcessed(readStdinText()) })
 	}
 	throw new Error("Usage: soul-reactions.mjs count|list|mark [--threshold N] [--limit N]")
 }

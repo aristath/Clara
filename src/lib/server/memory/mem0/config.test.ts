@@ -22,7 +22,7 @@ describe("normalizeMem0Config", () => {
 
 		const config = normalizeMem0Config(settings)
 
-		expect(config.userId).toBe("ari")
+		expect(config.userId).toBe("clara")
 		expect(config.vectorStoreProvider).toBe("pgvector")
 		expect(config.embedderProvider).toBe("openai")
 		expect(config.embeddingModel).toBe("ibm-granite/granite-embedding-311m-multilingual-r2")
