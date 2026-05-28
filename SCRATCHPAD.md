@@ -332,7 +332,8 @@ Live overlay task changes made:
   `@/scratchpad/tasks`
 - finance task paths now use `~/.clara/task-data`
 - finance task safety guards now check `~/.clara/task-data`
-- live overlay `soul-update.md` is disabled
+- live overlay `soul-update.md` was replaced with the multi-user core task
+  after backup
 
 Follow-up fix:
 
@@ -340,6 +341,13 @@ Follow-up fix:
   per-user session DBs via `scripts/soul-reactions.mjs`
 - the task now reads/writes shared `~/.clara/identity/SOUL.md`
 - the core task is enabled again after the multi-user reaction fix
+- live manual verification run:
+  `e3abddce-8ff5-4710-9a66-4f016bd8481d`
+  - triggering user: `ari`
+  - run-as user: `clara`
+  - status: `succeeded`
+  - pending reaction count was below threshold, so no SOUL write or reaction
+    marking occurred
 
 ### Task Files That Need Path Restructure
 
@@ -605,6 +613,12 @@ Migration performed:
   `~/.clara/users/dafni/settings.json.bak-remove-stale-device-settings-20260528T062817Z`
 - removed stale per-user device settings from Dafni's settings file
 - kept only `contextSize`, `workspace`, and `memoryContext`
+
+### Login Verification Performed
+
+- Ari login with default PIN succeeded
+- Dafni login with default PIN succeeded
+- each authenticated session returned its own `activeUserId`
 
 ### Identity Migration Performed
 
