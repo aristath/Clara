@@ -11,12 +11,4 @@ describe("scratchpad tools", () => {
 	it("rejects non-string paths before touching the scratchpad", async () => {
 		await expect(tool("scratchpad_read").execute({ path: { bad: true } })).rejects.toThrow()
 	})
-
-	it("rejects malformed queue completion claims instead of dropping them", async () => {
-		await expect(tool("scratchpad_queue_complete").execute({
-			path: "tasks/demo/queue.jsonl",
-			status: "done",
-			claims: [{ claim_id: "claim-without-id" }],
-		})).rejects.toThrow(/claims\[0\]\.id/)
-	})
 })

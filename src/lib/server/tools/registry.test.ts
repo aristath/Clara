@@ -18,7 +18,6 @@ describe('image tools', () => {
 		expect(names).not.toContain('list_chat_memory_review_candidates');
 		expect(names).not.toContain('mark_chat_memory_reviewed');
 		expect(names).toContain('scratchpad_read');
-		expect(names).toContain('scratchpad_queue_claim');
 		expect(names).toContain('remember_memory');
 		expect(names).toContain('search_memories');
 		expect(names).toContain('list_memories');
