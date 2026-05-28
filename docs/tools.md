@@ -15,6 +15,11 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `list_directory` | List files and directories |
 | `run_shell` | Run a shell command with a timeout |
 | `read_url` | Read a URL through the URL summarizer service |
+| `calendar_item_add` | Add a local Clara calendar item |
+| `calendar_item_change` | Change a local Clara calendar item |
+| `calendar_item_remove` | Remove a local Clara calendar item |
+| `calendar_item_show` | Show one local Clara calendar item |
+| `calendar_query` | Query local calendar items by text and/or concrete occurrences by time range |
 | `remember_memory` | Store a memory; `event_at` records when it is about |
 | `search_memories` | Search stored memories by meaning and optional filters |
 | `list_memories` | List memories, optionally by event-time bounds |
