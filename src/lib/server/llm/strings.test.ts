@@ -16,9 +16,10 @@ describe("LLM strings", () => {
 			.map((tool) => [tool.function.name, tool]))
 		expect(byName.get("remember_memory")?.function.description).toBe(llmString("tools.remember_memory.description"))
 		const properties = byName.get("remember_memory")?.function.parameters?.properties as Record<string, unknown>
-		expect(properties.event_at).toMatchObject({
-			description: expect.stringContaining("YYYY-MM-DD HH:mm:ss"),
+		expect(properties.content).toMatchObject({
+			description: llmString("tools.remember_memory.parameters.content.description"),
 		})
+		expect(properties.event_at).toBeUndefined()
 	})
 
 	it("rejects missing template variables instead of silently blanking model-facing text", () => {

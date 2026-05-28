@@ -9,8 +9,6 @@ import type {
 	TaskRunRow,
 	TaskRunStep,
 	TaskRunStepRow,
-	WorkingMemory,
-	WorkingMemoryRow,
 	WorkItem,
 	WorkItemRow,
 } from './types'
@@ -123,17 +121,5 @@ export function mapTaskRunEvent(row: TaskRunEventRow): TaskRunEvent {
 		eventType: row.event_type,
 		payload: decodeJson(row.payload_json),
 		createdAt: row.created_at,
-	}
-}
-
-export function mapWorkingMemory(row: WorkingMemoryRow): WorkingMemory {
-	return {
-		memoryId: row.memory_id,
-		userId: row.user_id,
-		status: row.status,
-		eventAt: row.event_at,
-		content: row.content,
-		createdAt: row.created_at,
-		updatedAt: row.updated_at,
 	}
 }

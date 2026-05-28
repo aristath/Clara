@@ -1,25 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAppDb } from '../core/app-db'
-import type { MemoryStore } from '../memory/store'
 import { interruptAutonomy, runAutonomyTick } from './service'
 import type { RunLogger } from '../observability/run-logs'
 import type { Settings } from '$lib/types/settings'
+import { createEventDb } from '../events/store'
 import { llmString } from '../llm/strings'
-
-function fakeMemoryStore(records: Record<string, string> = {}): MemoryStore {
-	return {
-		backend: 'fake',
-		stats: vi.fn(),
-		list: vi.fn(),
-		search: vi.fn(),
-		searchSimilar: vi.fn(),
-		store: vi.fn(),
-		get: vi.fn(async (id: string) => records[id] ? { id, content: records[id] } : null),
-		reinforce: vi.fn(),
-		delete: vi.fn(),
-		diagnostics: vi.fn(() => ({ backend: 'fake' })),
-	} as unknown as MemoryStore
-}
 
 function fakeLogger(): RunLogger {
 	return {
@@ -63,12 +47,11 @@ describe('autonomy service', () => {
 		expect(runTurn).not.toHaveBeenCalled()
 	})
 
-	it('runs an autonomy turn when idle even without active working memories', async () => {
+	it('runs an autonomy turn when idle even without active events', async () => {
 		const runTurn = vi.fn(async () => 'no action')
 
 		const result = await runAutonomyTick({
 			settings: fakeSettings(),
-			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
 			isAgentBusy: () => false,
@@ -86,14 +69,13 @@ describe('autonomy service', () => {
 	})
 
 	it('skips user autonomy when nothing user-relevant needs attention', async () => {
-		const app = createAppDb(':memory:')
+		const eventHandle = createEventDb(':memory:')
 		const runTurn = vi.fn()
 
 		const result = await runAutonomyTick({
 			kind: 'user',
 			settings: fakeSettings(),
-			app,
-			memoryStore: fakeMemoryStore(),
+			eventHandle,
 			identity: { soul: '', user: '' },
 			now: 1500,
 			isAgentBusy: () => false,
@@ -105,17 +87,20 @@ describe('autonomy service', () => {
 		expect(runTurn).not.toHaveBeenCalled()
 	})
 
-	it('runs user autonomy when active working memories need attention', async () => {
-		const app = createAppDb(':memory:')
+	it('runs user autonomy when events need attention', async () => {
+		const eventHandle = createEventDb(':memory:')
 		const runTurn = vi.fn(async () => 'notified')
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
-		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'clara', eventAt: now }, 500)
+		eventHandle.createItem({
+			title: 'Project planning meeting',
+			description: 'John has a project planning meeting today at 15:00 UTC.',
+			at: { year: 2030, month: 1, day: 14, hour: 15 },
+		})
 
 		const result = await runAutonomyTick({
 			kind: 'user',
 			settings: fakeSettings(),
-			app,
-			memoryStore: fakeMemoryStore({ 'mem-1': 'John has a project planning meeting today at 15:00 UTC.' }),
+			eventHandle,
 			identity: { soul: '', user: '' },
 			now,
 			isAgentBusy: () => false,
@@ -135,7 +120,6 @@ describe('autonomy service', () => {
 
 		const result = await runAutonomyTick({
 			settings: fakeSettings({ defaultModel: '' }),
-			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
 			isAgentBusy: () => false,
@@ -147,17 +131,20 @@ describe('autonomy service', () => {
 		expect(logger.finish).not.toHaveBeenCalled()
 	})
 
-	it('includes user-relevant working memory in the user autonomy context', async () => {
-		const app = createAppDb(':memory:')
+	it('includes user-relevant events in the user autonomy context', async () => {
+		const eventHandle = createEventDb(':memory:')
 		const runTurn = vi.fn(async () => 'noticed')
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
-		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'clara', eventAt: now }, 500)
+		eventHandle.createItem({
+			title: 'Project planning meeting',
+			description: 'John has a project planning meeting today at 15:00 UTC.',
+			at: { year: 2030, month: 1, day: 14, hour: 15 },
+		})
 
 		const result = await runAutonomyTick({
 			kind: 'user',
 			settings: fakeSettings(),
-			app,
-			memoryStore: fakeMemoryStore({ 'mem-1': 'John has a project planning meeting today at 15:00 UTC.' }),
+			eventHandle,
 			identity: { soul: '', user: '' },
 			now,
 			isAgentBusy: () => false,
@@ -178,7 +165,6 @@ describe('autonomy service', () => {
 
 		const result = await runAutonomyTick({
 			settings: fakeSettings(),
-			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now,
 			isAgentBusy: () => false,
@@ -196,7 +182,6 @@ describe('autonomy service', () => {
 
 		await runAutonomyTick({
 			settings: fakeSettings(),
-			memoryStore: fakeMemoryStore(),
 			identity: {
 				soul: 'Clara is warm, curious, and proactive.',
 				user: 'John prefers clean architecture over bandaids.',
@@ -227,7 +212,6 @@ describe('autonomy service', () => {
 
 		const result = await runAutonomyTick({
 			settings: fakeSettings(),
-			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
 			isAgentBusy: () => false,
@@ -272,7 +256,6 @@ describe('autonomy service', () => {
 
 		const tick = runAutonomyTick({
 			settings: fakeSettings(),
-			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
 			isAgentBusy: () => false,
@@ -307,7 +290,6 @@ describe('autonomy service', () => {
 
 		const tick = runAutonomyTick({
 			settings: fakeSettings(),
-			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
 			isAgentBusy: () => false,
@@ -333,7 +315,6 @@ describe('autonomy service', () => {
 
 		await expect(runAutonomyTick({
 			settings: fakeSettings(),
-			memoryStore: fakeMemoryStore(),
 			identity: { soul: '', user: '' },
 			now: 1500,
 			isAgentBusy: () => false,

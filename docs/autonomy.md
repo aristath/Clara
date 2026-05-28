@@ -30,38 +30,27 @@ Mem0 backed by Postgres/pgvector, and are only context for Clara's autonomous
 turn.
 
 User autonomy does not call the model when there is no user-relevant context.
-At the moment that context comes from active working memories.
+At the moment that context comes from the nearest past and upcoming events within
+two weeks.
 
 Foreground chat has priority over autonomy. When a chat run starts,
 `src/lib/server/chat/execution.ts` calls `interruptAutonomy`, aborting the active
 autonomy model/tool turn if one is running. That cancellation is normal control
 flow, not a failure.
 
-## Memory
+## Events And Memory
 
-Time-relevant memories are indexed in SQLite as epoch milliseconds and mirrored
-to Mem0 with metadata for semantic retrieval/backend interop:
+Reminders, logs, birthdays, medication schedules, and other time-based records
+live in the local event store. Chat and user autonomy receive matching
+occurrences as a separate `# Events` block: up to 10 past and 10 upcoming
+occurrences, bounded to two weeks in either direction.
 
-```json
-{
-  "kind": "short_term",
-  "memory_scope": "working",
-  "event_at": "2030-01-15T12:00:00.000Z",
-  "event_at_local": "2030-01-15 15:00:00"
-}
-```
+Mem0 remains the semantic memory backend. Memories can appear in `# Relevant
+Memory` when semantic retrieval finds them relevant, but memory tools are not the
+path for reminders, dated logs, recurring schedules, or date-range questions.
 
-`event_at` is the absolute backend value; `event_at_local` is the app's
-assistant-facing local datetime. The app uses `memory_scope: "working"` to
-identify the short-term lifecycle.
-Memories inside the configured rolling window are injected into chat and
-autonomy as a separate `# Memory` block. Memories can also appear in `# Relevant
-Memory` when semantic retrieval finds them relevant.
-
-Memory context is optional for generic autonomy. If the memory backend or SQLite
-index is temporarily unavailable, the generic turn still runs with an explicit
-`# Memory` unavailable note. User autonomy skips the model unless it has active
-user-relevant context.
+Memory context is optional for generic autonomy. User autonomy skips the model
+unless it has user-relevant event context.
 
 ## Settings
 
@@ -98,16 +87,9 @@ The model-facing `remember_memory` tool stores memory. It requires:
 
 - `content`
 
-When the memory is time-relevant,
-Clara should include `event_at` in local datetime format:
-
-```text
-YYYY-MM-DD HH:mm:ss
-```
-
-The app stores the memory time index as epoch milliseconds in SQLite. Legacy ISO
-timestamps are still accepted at the code boundary for compatibility, but Clara
-should use the local datetime format.
+For time-based facts, Clara should use the event tools instead:
+`event_item_add`, `event_item_change`, `event_item_remove`, `event_item_show`,
+and `event_query`.
 
 ## Startup
 

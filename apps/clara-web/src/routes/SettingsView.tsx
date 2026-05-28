@@ -321,7 +321,7 @@ export function SettingsView() {
 				</Tabs.Panel>
 
 				<Tabs.Panel value="memory" pt="md">
-					<SimpleGrid cols={{ base: 1, xl: 3 }} spacing="md">
+					<SimpleGrid cols={{ base: 1, xl: 2 }} spacing="md">
 						<Card className="panel settings-card">
 							<Stack gap="sm">
 								<Title order={2}>Context Injection</Title>
@@ -330,13 +330,6 @@ export function SettingsView() {
 								<NumberInput label="Minimum score" value={draft.memoryContextMinScore} min={-10} max={10} step={0.05} onChange={(value) => patch({ memoryContextMinScore: numeric(value, 0.35) })} />
 								<NumberInput label="Max characters" value={draft.memoryContextMaxChars} min={400} max={6000} step={100} onChange={(value) => patch({ memoryContextMaxChars: numeric(value, 1600) })} />
 								<NumberInput label="Timeout (ms)" value={draft.memoryContextTimeoutMs} min={100} max={10000} step={100} onChange={(value) => patch({ memoryContextTimeoutMs: numeric(value, 1800) })} />
-							</Stack>
-						</Card>
-						<Card className="panel settings-card">
-							<Stack gap="sm">
-								<Title order={2}>Working Memory</Title>
-								<NumberInput label="Past window (days)" value={draft.workingMemoryPastDays} min={0} step={0.5} onChange={(value) => patch({ workingMemoryPastDays: numeric(value, 7) })} />
-								<NumberInput label="Future window (days)" value={draft.workingMemoryFutureDays} min={0} step={0.5} onChange={(value) => patch({ workingMemoryFutureDays: numeric(value, 7) })} />
 							</Stack>
 						</Card>
 						<Card className="panel settings-card">
@@ -684,7 +677,6 @@ function StatusLine({ text, error = false }: { text: string; error?: boolean }) 
 function draftFromSettings(settings: Settings, identity: Identity) {
 	const autonomy = normalizeAutonomy(settings.autonomy)
 	const memoryContext = settings.memoryContext ?? {}
-	const workingMemory = settings.workingMemoryContext ?? {}
 	const mem0 = settings.memoryStore?.mem0 ?? {}
 	const mem0VectorStoreConfig = vectorStoreDraftFromConfig(mem0.vectorStoreConfig)
 	const toolIntentGuard = settings.toolIntentGuard ?? { enabled: true, preTurnPhrases: [], postTurnPhrases: [] }
@@ -710,8 +702,6 @@ function draftFromSettings(settings: Settings, identity: Identity) {
 		memoryContextMinScore: memoryContext.minScore ?? 0.35,
 		memoryContextMaxChars: memoryContext.maxChars ?? 1600,
 		memoryContextTimeoutMs: memoryContext.timeoutMs ?? 1800,
-		workingMemoryPastDays: workingMemory.pastDays ?? 7,
-		workingMemoryFutureDays: workingMemory.futureDays ?? 7,
 		mem0UserId: mem0.userId ?? "user-1",
 		mem0CollectionName: mem0.collectionName ?? "clara_memories",
 		mem0VectorStoreConfig,
@@ -758,10 +748,6 @@ function payloadFromDraft(draft: SettingsDraft, source: Settings): {
 				intervalMs: Math.max(1000, Math.floor(draft.userAutonomyIntervalMs)),
 				minIdleMs: Math.max(0, Math.floor(draft.userAutonomyMinIdleMs)),
 			},
-		},
-		workingMemoryContext: {
-			pastDays: Math.max(0, draft.workingMemoryPastDays),
-			futureDays: Math.max(0, draft.workingMemoryFutureDays),
 		},
 		memoryStore: {
 			mem0: {

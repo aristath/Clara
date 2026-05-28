@@ -1,8 +1,6 @@
 import pg from "pg"
 import { beginAgentWork, isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
-import type { AppHandle } from "../core/app-db"
 import { identityPaths, loadIdentity, type Identity } from "../core/identity"
-import { SHARED_MEMORY_USER_ID } from "../core/paths"
 import { loadSettings } from "../core/settings"
 import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { expandSettings } from "../core/workspace"
@@ -13,10 +11,9 @@ import { createLLMClient } from "../integrations/llm"
 import { getOrCreatePool } from "../integrations/mcp-pool"
 import { listSkills } from "../instructions/skills"
 import { llmString } from "../llm/strings"
-import { createMemoryStore } from "../memory/factory"
 import { normalizeMem0Config, normalizedVectorStoreConfig, pgClientConfig } from "../memory/mem0/config"
-import { formatWorkingMemoryContext } from "../memory/working-memory"
-import type { MemoryStore } from "../memory/store"
+import { formatEventContext } from "../events/context"
+import type { EventHandle } from "../events/store"
 import { streamWithTools } from "../llm/tool-loop"
 import { emitActivity } from "../observability/activity"
 import { startRunLog, type RunLogger, type StepLogFields, type StepLogFn } from "../observability/run-logs"
@@ -31,8 +28,7 @@ export interface AutonomyTickResult {
 
 export interface AutonomyTickOptions {
 	kind?: AutonomyKind
-	app?: AppHandle
-	memoryStore?: MemoryStore
+	eventHandle?: EventHandle
 	now?: number
 	userId?: string
 	identity?: Identity
@@ -69,7 +65,7 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 		return { ran: false, response: null }
 	}
 
-	const context = await loadAutonomyContext({ app: options.app, userId, settings, now, options, kind })
+	const context = await loadAutonomyContext({ eventHandle: options.eventHandle, userId, settings, now, options, kind })
 	if (kind === "user" && !context.hasUserRelevantContext) {
 		return { ran: false, response: null }
 	}
@@ -203,11 +199,6 @@ export function stopAutonomyForTests(): void {
 	activeAutonomy = null
 }
 
-async function resolveMemoryStore(options: AutonomyTickOptions, settings: Settings): Promise<MemoryStore> {
-	if (options.memoryStore) return options.memoryStore
-	return createMemoryStore(settings)
-}
-
 export interface AutonomyTurnInput {
 	kind: AutonomyKind
 	userId: string
@@ -223,7 +214,7 @@ interface AutonomyContext {
 }
 
 async function loadAutonomyContext(input: {
-	app?: AppHandle
+	eventHandle?: EventHandle
 	userId: string
 	settings: Settings
 	now: number
@@ -237,9 +228,9 @@ async function loadAutonomyContext(input: {
 			hasUserRelevantContext: false,
 		}
 	}
-	const workingMemory = await loadAutonomyWorkingMemory(input)
+	const events = loadAutonomyEvents(input)
 	const sections = [
-		workingMemory,
+		events,
 	].filter((section): section is string => Boolean(section?.trim()))
 	return {
 		text: sections.join("\n\n") || llmString("autonomy.user.no_relevant_context"),
@@ -348,26 +339,22 @@ function seedTagsOf(row: SeedRow): string[] {
 	return tags.filter((tag): tag is string => typeof tag === "string")
 }
 
-async function loadAutonomyWorkingMemory(input: {
-	app?: AppHandle
+function loadAutonomyEvents(input: {
+	eventHandle?: EventHandle
 	userId: string
 	settings: Settings
 	now: number
 	options: AutonomyTickOptions
 	kind: AutonomyKind
-}): Promise<string | null> {
+}): string | null {
 	try {
-		const memoryStore = await resolveMemoryStore(input.options, input.settings)
-		return await formatWorkingMemoryContext(SHARED_MEMORY_USER_ID, {
-			app: input.app,
-			memoryStore,
+		return formatEventContext({
+			eventHandle: input.eventHandle,
 			now: input.now,
-			settings: input.settings,
 		})
 	} catch {
-		if (input.kind === "generic") return llmString("autonomy.memory_unavailable")
 		if (input.kind === "user") return null
-		return llmString("autonomy.memory_unavailable")
+		return null
 	}
 }
 

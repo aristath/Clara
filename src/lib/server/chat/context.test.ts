@@ -3,14 +3,14 @@ import type { Settings } from '$lib/types/settings'
 import { textContent } from '$lib/types/chat'
 import { buildSystemPrompt, slashSkillIdFromLatestUserMessage } from './context'
 import { buildMemoryContext } from '../memory/context'
-import { formatWorkingMemoryContext } from '../memory/working-memory'
+import { formatEventContext } from '../events/context'
 
 vi.mock('../memory/context', () => ({
 	buildMemoryContext: vi.fn(async () => '# Relevant Memory\nLong-term fact.'),
 }))
 
-vi.mock('../memory/working-memory', () => ({
-	formatWorkingMemoryContext: vi.fn(async () => '# Memory\nShort-term fact.'),
+vi.mock('../events/context', () => ({
+	formatEventContext: vi.fn(() => '# Events\nNear-now event.'),
 }))
 
 vi.mock('../core/identity', () => ({
@@ -33,7 +33,7 @@ const settings: Settings = {
 }
 
 describe('chat context', () => {
-	it('injects relevant memory and time-relevant memory as separate context blocks', async () => {
+	it('injects relevant memory and event context as separate context blocks', async () => {
 		const prompt = await buildSystemPrompt({
 			settings,
 			cleanMessages: [{ role: 'user', content: 'What is happening today?' }],
@@ -42,15 +42,17 @@ describe('chat context', () => {
 		})
 
 		expect(buildMemoryContext).toHaveBeenCalled()
-		expect(formatWorkingMemoryContext).toHaveBeenCalledWith('clara', { settings })
+		expect(formatEventContext).toHaveBeenCalledWith()
 		expect(prompt).toContain('# Relevant Memory')
 		expect(prompt).toContain('Long-term fact.')
-		expect(prompt).toContain('# Memory')
-		expect(prompt).toContain('Short-term fact.')
+		expect(prompt).toContain('# Events')
+		expect(prompt).toContain('Near-now event.')
 	})
 
 	it('continues chat context construction when memory lookup fails', async () => {
-		vi.mocked(formatWorkingMemoryContext).mockRejectedValueOnce(new Error('mem0 offline'))
+		vi.mocked(formatEventContext).mockImplementationOnce(() => {
+			throw new Error('events unavailable')
+		})
 
 		const prompt = await buildSystemPrompt({
 			settings,
@@ -60,7 +62,7 @@ describe('chat context', () => {
 		})
 
 		expect(prompt).toContain('# Relevant Memory')
-		expect(prompt).not.toContain('# Memory')
+		expect(prompt).not.toContain('# Events')
 	})
 
 	it('injects a forced slash-command skill into the system prompt', async () => {

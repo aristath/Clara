@@ -2,7 +2,6 @@ import type OpenAI from "openai"
 import { loadSettings } from "../core/settings"
 import { defaultWorkspace, expandSettings } from "../core/workspace"
 import { identityPaths, loadIdentity } from "../core/identity"
-import { SHARED_MEMORY_USER_ID } from "../core/paths"
 import { resolveAgent } from "../instructions/agents"
 import { listSkills, loadSkill, sanitizeSkillId, type Skill } from "../instructions/skills"
 import { createLLMClient } from "../integrations/llm"
@@ -16,7 +15,7 @@ import { formatLocalDateTime } from "$lib/local-datetime"
 import { llmString } from "../llm/strings"
 import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { buildMemoryContext } from "../memory/context"
-import { formatWorkingMemoryContext } from "../memory/working-memory"
+import { formatEventContext } from "../events/context"
 import { toOpenAIMessage, type IncomingChatMessage } from "./messages"
 import { contentText, normalizeContent } from "$lib/types/chat"
 import { isSlashCommandName, parseSlashCommand } from "$lib/slash-commands"
@@ -142,11 +141,11 @@ export async function buildSystemPrompt(input: {
 	if (memoryContext) parts.push(memoryContext)
 
 	try {
-		const workingMemoryContext = await formatWorkingMemoryContext(SHARED_MEMORY_USER_ID, { settings: input.settings })
-		if (workingMemoryContext) parts.push(workingMemoryContext)
+		const eventContext = formatEventContext()
+		if (eventContext) parts.push(eventContext)
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err)
-		console.warn(`memory context lookup skipped: ${message}`)
+		console.warn(`event context lookup skipped: ${message}`)
 	}
 
 	// Identity belongs to chat context. Task execution does not load SOUL/USER.

@@ -63,7 +63,6 @@ describe("settings ownership", () => {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
 			},
-			workingMemoryContext: { pastDays: 3, futureDays: 8 },
 		})
 		await writeFile(mockState.userSettingsPath, JSON.stringify({
 			contextSize: 8192,
@@ -84,7 +83,6 @@ describe("settings ownership", () => {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
 			},
-			workingMemoryContext: { pastDays: 3, futureDays: 8 },
 			contextSize: 8192,
 			workspace: "~/workspace",
 			memoryContext: { enabled: true, limit: 7 },
@@ -133,7 +131,6 @@ describe("settings ownership", () => {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
 			},
-			workingMemoryContext: { pastDays: 2, futureDays: 9 },
 			memoryStore: { mem0: { collectionName: "clara_memories" } },
 		}
 		const userPreferences: UserPreferences = {
@@ -157,7 +154,6 @@ describe("settings ownership", () => {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
 			},
-			workingMemoryContext: { pastDays: 2, futureDays: 9 },
 			memoryStore: { mem0: { collectionName: "clara_memories" } },
 		})
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("contextSize")
@@ -169,21 +165,6 @@ describe("settings ownership", () => {
 			workspace: "~/workspace",
 			memoryContext: { enabled: false, limit: 3 },
 		})
-	})
-
-	it("normalizes invalid persisted working-memory context settings", async () => {
-		mockState.appSettings.set("device_settings", {
-			llmBaseUrl: "http://device.example/v1",
-			llmApiKey: "device-key",
-			defaultModel: "device-model",
-			mcpServers: [],
-			workingMemoryContext: { pastDays: Number.NaN, futureDays: Number.NEGATIVE_INFINITY },
-		})
-
-		const { loadDeviceSettings } = await import("./settings")
-		const settings = await loadDeviceSettings()
-
-		expect(settings.workingMemoryContext).toEqual({ pastDays: 7, futureDays: 7 })
 	})
 
 	it("normalizes invalid persisted activity heartbeat interval settings", async () => {

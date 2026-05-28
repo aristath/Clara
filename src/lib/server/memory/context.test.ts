@@ -56,15 +56,15 @@ describe("Memory chat context", () => {
 		expect(context).not.toContain("No relevance")
 	})
 
-	it("includes time-relevant memories in relevant memory context", () => {
-		const working = record("m1", "John has an appointment tomorrow.", 0.9)
-		working.metadata = { memory_scope: "working", kind: "short_term", event_at_local: "2026-05-14 09:30:00" }
+	it("keeps relevant memory context semantic even when old time metadata exists", () => {
+		const oldTimedMemory = record("m1", "John has an appointment tomorrow.", 0.9)
+		oldTimedMemory.metadata = { memory_scope: "working", kind: "short_term" }
 		const context = formatMemoryContext([
-			working,
+			oldTimedMemory,
 			record("m2", "John prefers concise implementation notes.", 0.8),
 		], 0.35)
 
-		expect(context).toContain("[time-relevant memory; event=2026-05-14 09:30:00]")
+		expect(context).not.toContain("time-relevant")
 		expect(context).toContain("appointment tomorrow")
 		expect(context).toContain("concise implementation")
 	})

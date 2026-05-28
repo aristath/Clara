@@ -3,7 +3,7 @@
 The heartbeat is the app's liveness signal: "I'm here."
 
 It is intentionally small. It does not run the model, decide what Clara should
-do, own working-memory behavior, or bound autonomous work.
+do, own event context behavior, or bound autonomous work.
 
 ## Runtime Signal
 

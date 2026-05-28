@@ -5,12 +5,8 @@ export {
 	memoryStoreFormFromSettings,
 	memoryStoreFromForm,
 	memoryStoreFromSettings,
-	workingMemoryContextFromForm,
-	workingMemoryContextFromSettings,
 	type MemoryContextForm,
 	type MemoryContextSettings,
 	type MemoryStoreForm,
 	type MemoryStoreSettings,
-	type WorkingMemoryContextForm,
-	type WorkingMemoryContextSettings,
 } from "@clara/shared/settings-form"

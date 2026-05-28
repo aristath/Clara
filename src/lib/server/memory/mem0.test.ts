@@ -429,7 +429,7 @@ describe("Mem0MemoryStore", () => {
 		expect(client.update).toHaveBeenCalledWith("mem-1", "Updated fact.")
 	})
 
-		it("preserves metadata when the OSS internal update path is available", async () => {
+	it("preserves metadata when the OSS internal update path is available", async () => {
 		const get = vi.fn()
 			.mockResolvedValueOnce({
 				id: "mem-1",
@@ -437,8 +437,8 @@ describe("Mem0MemoryStore", () => {
 				user_id: "user-1",
 				metadata: {
 					user_id: "user-1",
-					memory_scope: "working",
-					event_at_local: "2026-05-13 09:00:00",
+					kind: "preference",
+					source: "chat",
 				},
 			} as MemoryItem & { user_id: string })
 			.mockResolvedValueOnce({
@@ -446,8 +446,8 @@ describe("Mem0MemoryStore", () => {
 				memory: "Updated fact.",
 				user_id: "user-1",
 				metadata: {
-					memory_scope: "working",
-					event_at_local: "2026-05-13 09:00:00",
+					kind: "preference",
+					source: "chat",
 				},
 			} as MemoryItem & { user_id: string })
 		const updateMemory = vi.fn(async () => "mem-1")
@@ -460,53 +460,53 @@ describe("Mem0MemoryStore", () => {
 		await store.update("mem-1", { content: "Updated fact." })
 
 		expect(updateMemory).toHaveBeenCalledWith("mem-1", "Updated fact.", {}, {
-			memory_scope: "working",
-			event_at_local: "2026-05-13 09:00:00",
+			kind: "preference",
+			source: "chat",
 		})
-			expect(client.update).not.toHaveBeenCalled()
-		})
+		expect(client.update).not.toHaveBeenCalled()
+	})
 
-		it("can replace metadata for direct memory editing", async () => {
-			const get = vi.fn()
-				.mockResolvedValueOnce({
-					id: "mem-1",
-					memory: "Old fact.",
+	it("can replace metadata for direct memory editing", async () => {
+		const get = vi.fn()
+			.mockResolvedValueOnce({
+				id: "mem-1",
+				memory: "Old fact.",
+				user_id: "user-1",
+				metadata: {
 					user_id: "user-1",
-					metadata: {
-						user_id: "user-1",
-						primary_sector: "unknown",
-						domain: "space",
-						tags: ["old"],
-					},
-				} as MemoryItem & { user_id: string })
-				.mockResolvedValueOnce({
-					id: "mem-1",
-					memory: "Updated fact.",
-					user_id: "user-1",
-					metadata: {
-						domain: "life",
-						tags: ["new"],
-					},
-				} as MemoryItem & { user_id: string })
-			const updateMemory = vi.fn(async () => "mem-1")
-			const client = {
-				...mockMem0Client({ get }),
-				updateMemory,
-			}
-			const store = new Mem0MemoryStore(settings, undefined, () => client)
+					primary_sector: "unknown",
+					domain: "space",
+					tags: ["old"],
+				},
+			} as MemoryItem & { user_id: string })
+			.mockResolvedValueOnce({
+				id: "mem-1",
+				memory: "Updated fact.",
+				user_id: "user-1",
+				metadata: {
+					domain: "life",
+					tags: ["new"],
+				},
+			} as MemoryItem & { user_id: string })
+		const updateMemory = vi.fn(async () => "mem-1")
+		const client = {
+			...mockMem0Client({ get }),
+			updateMemory,
+		}
+		const store = new Mem0MemoryStore(settings, undefined, () => client)
 
-			await store.update("mem-1", {
-				content: "Updated fact.",
-				tags: ["new"],
-				metadata: { domain: "life" },
-				replaceMetadata: true,
-			})
-
-			expect(updateMemory).toHaveBeenCalledWith("mem-1", "Updated fact.", {}, {
-				domain: "life",
-				tags: ["new"],
-			})
+		await store.update("mem-1", {
+			content: "Updated fact.",
+			tags: ["new"],
+			metadata: { domain: "life" },
+			replaceMetadata: true,
 		})
+
+		expect(updateMemory).toHaveBeenCalledWith("mem-1", "Updated fact.", {}, {
+			domain: "life",
+			tags: ["new"],
+		})
+	})
 
 		it("checks Mem0 pgvector storage for normalized semantic similarity", async () => {
 		const fetchMock = vi.fn(async () => new Response(JSON.stringify({
