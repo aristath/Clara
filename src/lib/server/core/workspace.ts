@@ -1,7 +1,7 @@
 import { homedir } from "node:os"
 import type { Settings } from "$lib/types/settings"
-import { CLARA_DIR } from "./paths.ts"
-import { userDataDir } from "./users.ts"
+import { CLARA_DIR, GLOBAL_TASK_USER_ID, TASK_DATA_DIR } from "./paths.ts"
+import { currentUserId, userDataDir } from "./users.ts"
 
 /**
  * Shared device data root. This is where app-level state such as app.sqlite,
@@ -11,8 +11,12 @@ export const CLARA_DATA_DIR = CLARA_DIR
 
 const HOME_DIR = homedir()
 
+export function defaultWorkspaceForUser(userId: string = currentUserId()): string {
+	return userId === GLOBAL_TASK_USER_ID ? TASK_DATA_DIR : userDataDir(userId)
+}
+
 export function defaultWorkspace(): string {
-	return userDataDir()
+	return defaultWorkspaceForUser()
 }
 
 /**

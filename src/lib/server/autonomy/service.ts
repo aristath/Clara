@@ -1,9 +1,10 @@
 import pg from "pg"
 import { beginAgentWork, isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
 import type { AppHandle } from "../core/app-db"
-import { loadIdentity, type Identity } from "../core/identity"
+import { identityPaths, loadIdentity, type Identity } from "../core/identity"
+import { SHARED_MEMORY_USER_ID } from "../core/paths"
 import { loadSettings } from "../core/settings"
-import { DEFAULT_USER_ID, runWithUserContext, userDataDir } from "../core/users"
+import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { expandSettings } from "../core/workspace"
 import { normalizeAutonomySettings, type AutonomyKind } from "$lib/autonomy-settings"
 import { errorMessage, isAbortError } from "$lib/errors"
@@ -357,7 +358,7 @@ async function loadAutonomyWorkingMemory(input: {
 }): Promise<string | null> {
 	try {
 		const memoryStore = await resolveMemoryStore(input.options, input.settings)
-		return await formatWorkingMemoryContext(input.userId, {
+		return await formatWorkingMemoryContext(SHARED_MEMORY_USER_ID, {
 			app: input.app,
 			memoryStore,
 			now: input.now,
@@ -466,11 +467,12 @@ async function finishAutonomyLog(logger: RunLogger | null, status: "done" | "err
 
 function formatIdentityContext(identity: Identity): string | null {
 	const parts: string[] = []
+	const paths = identityPaths()
 	if (identity.soul.trim()) {
-		parts.push(`${llmString("identity.soul_header", { path: `${userDataDir()}/identity/SOUL.md` })}\n\n${identity.soul.trim()}`)
+		parts.push(`${llmString("identity.soul_header", { path: paths.soul })}\n\n${identity.soul.trim()}`)
 	}
 	if (identity.user.trim()) {
-		parts.push(`${llmString("identity.user_header", { path: `${userDataDir()}/identity/USER.md` })}\n\n${identity.user.trim()}`)
+		parts.push(`${llmString("identity.user_header", { path: paths.user })}\n\n${identity.user.trim()}`)
 	}
 	return parts.length > 0 ? parts.join("\n\n") : null
 }

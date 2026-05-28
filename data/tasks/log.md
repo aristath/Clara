@@ -27,7 +27,7 @@ Rules:
 - `content` is the readable memory text.
 - `metadata` is optional and must be a JSON object when present.
 
-Aliases are stored per domain in `~/.clara/users/<user>/log/taxonomy.json`.
+Aliases are stored per domain in `~/.clara/log/taxonomy.json`.
 
 To add or correct an alias:
 
@@ -120,8 +120,7 @@ const normalizeTaxonomy = (value) => {
 	}
 	return taxonomy;
 };
-const taxonomyPath = process.env.LOG_TAXONOMY_PATH
-	|| join(process.env.CLARA_DATA_DIR || join(homedir(), ".clara"), "users", process.env.CLARA_USER_ID || "ari", "log", "taxonomy.json");
+const taxonomyPath = join(homedir(), ".clara", "log", "taxonomy.json");
 const loadTaxonomy = async () => {
 	try {
 		return normalizeTaxonomy(JSON.parse(await readFile(taxonomyPath, "utf8")));
@@ -146,10 +145,10 @@ const entryMetadata = (value) => {
 	return value;
 };
 const storeMemory = async (memory, tags, metadata) => {
-	const base = (process.env.CLARA_BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
+	const base = "http://127.0.0.1:3000";
 	const response = await fetch(`${base}/api/memory/memories`, {
 		method: "POST",
-		headers: { "content-type": "application/json", "x-clara-user": process.env.CLARA_USER_ID || "ari" },
+		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ memory, tags, metadata }),
 	});
 	const text = await response.text();

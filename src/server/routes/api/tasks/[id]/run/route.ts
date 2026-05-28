@@ -9,7 +9,7 @@ import {
 } from "$lib/server/tasks/manual-runs"
 import { readOptionalJsonBody } from "$lib/server/http"
 
-function runAsUserId(event: RequestEvent): string {
+function requestUserId(event: RequestEvent): string {
 	return typeof event.locals?.userId === "string" && event.locals.userId ? event.locals.userId : DEFAULT_USER_ID
 }
 
@@ -26,7 +26,7 @@ export async function POST(event: RequestEvent) {
 	try {
 		const { taskRunId } = await startManualTaskRun({
 			taskId: event.params.id!,
-			runAsUserId: runAsUserId(event),
+			triggeringUserId: requestUserId(event),
 			body: await requestBody(event.request),
 		})
 		return streamManualTaskRunById(taskRunId, { "X-Task-Run-Id": taskRunId })

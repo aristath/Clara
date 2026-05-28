@@ -37,19 +37,22 @@ describe('identity', () => {
 		expect(id).toEqual({ soul: 'I am the agent.', user: 'You are the user.' });
 	});
 
-	it('writes files at ~/.clara/users/ari/identity/{SOUL,USER}.md', async () => {
+	it('writes shared SOUL.md and per-user USER.md', async () => {
 		const { saveIdentity } = await freshIdentity();
 		await saveIdentity({ soul: 'soul body', user: 'user body' });
-		const dir = join(TMP_HOME, '.clara', 'users', 'ari', 'identity');
-		expect(readFileSync(join(dir, 'SOUL.md'), 'utf-8')).toBe('soul body');
-		expect(readFileSync(join(dir, 'USER.md'), 'utf-8')).toBe('user body');
+		const sharedDir = join(TMP_HOME, '.clara', 'identity');
+		const userDir = join(TMP_HOME, '.clara', 'users', 'ari', 'identity');
+		expect(readFileSync(join(sharedDir, 'SOUL.md'), 'utf-8')).toBe('soul body');
+		expect(readFileSync(join(userDir, 'USER.md'), 'utf-8')).toBe('user body');
 	});
 
 	it('reads pre-existing files written by hand', async () => {
-const dir = join(TMP_HOME, '.clara', 'users', 'ari', 'identity');
-		mkdirSync(dir, { recursive: true });
-		writeFileSync(join(dir, 'SOUL.md'), 'pre-soul', 'utf-8');
-		writeFileSync(join(dir, 'USER.md'), 'pre-user', 'utf-8');
+		const sharedDir = join(TMP_HOME, '.clara', 'identity');
+		const userDir = join(TMP_HOME, '.clara', 'users', 'ari', 'identity');
+		mkdirSync(sharedDir, { recursive: true });
+		mkdirSync(userDir, { recursive: true });
+		writeFileSync(join(sharedDir, 'SOUL.md'), 'pre-soul', 'utf-8');
+		writeFileSync(join(userDir, 'USER.md'), 'pre-user', 'utf-8');
 		const { loadIdentity } = await freshIdentity();
 		const id = await loadIdentity();
 		expect(id).toEqual({ soul: 'pre-soul', user: 'pre-user' });
@@ -76,13 +79,15 @@ const dir = join(TMP_HOME, '.clara', 'users', 'ari', 'identity');
 		await saveIdentity({ soul: 'beta-soul', user: 'beta-user' }, 'beta');
 		const alpha = await loadIdentity('alpha');
 		const beta = await loadIdentity('beta');
-		expect(alpha).toEqual({ soul: 'alpha-soul', user: 'alpha-user' });
+		expect(alpha).toEqual({ soul: 'beta-soul', user: 'alpha-user' });
 		expect(beta).toEqual({ soul: 'beta-soul', user: 'beta-user' });
-		// And the files actually live under the right user directories.
+		// SOUL is shared; USER remains per-user.
+		const sharedDir = join(TMP_HOME, '.clara', 'identity');
 		const alphaDir = join(TMP_HOME, '.clara', 'users', 'alpha', 'identity');
 		const betaDir = join(TMP_HOME, '.clara', 'users', 'beta', 'identity');
-		expect(readFileSync(join(alphaDir, 'SOUL.md'), 'utf-8')).toBe('alpha-soul');
-		expect(readFileSync(join(betaDir, 'SOUL.md'), 'utf-8')).toBe('beta-soul');
+		expect(readFileSync(join(sharedDir, 'SOUL.md'), 'utf-8')).toBe('beta-soul');
+		expect(readFileSync(join(alphaDir, 'USER.md'), 'utf-8')).toBe('alpha-user');
+		expect(readFileSync(join(betaDir, 'USER.md'), 'utf-8')).toBe('beta-user');
 	});
 
 	it('omitting userId falls back to currentUserId (default user)', async () => {

@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { currentUserId } from '../core/users'
 import { dedupStoreMemoryRecord } from '../memory/dedup'
 import { createMemoryStore } from '../memory/factory'
 import {
@@ -10,10 +9,6 @@ import {
 } from '../memory/working-memory'
 import { formatLocalDateTime } from '$lib/local-datetime'
 import { memoryTools } from './memory'
-
-vi.mock('../core/users', () => ({
-	currentUserId: vi.fn(() => 'ari'),
-}))
 
 const workingRows = vi.hoisted(() => new Set<string>(['mem-1']))
 const memoryStoreMock = vi.hoisted(() => ({
@@ -32,7 +27,7 @@ const memoryStoreMock = vi.hoisted(() => ({
 
 vi.mock('../core/app-db', () => ({
 	getAppHandle: vi.fn(() => ({
-		getWorkingMemory: (id: string) => workingRows.has(id) ? { memoryId: id, userId: 'ari' } : null,
+		getWorkingMemory: (id: string) => workingRows.has(id) ? { memoryId: id, userId: 'clara' } : null,
 		upsertWorkingMemory: (input: { memoryId: string; userId: string; status?: 'active' | 'resolved'; eventAt: number; content?: string }) => ({
 			memoryId: input.memoryId,
 			userId: input.userId,
@@ -100,18 +95,19 @@ describe('memory tools', () => {
 		const eventAt = new Date(2026, 4, 11, 17, 0, 0).getTime()
 		vi.mocked(createWorkingMemory).mockResolvedValueOnce({
 			action: 'stored',
-			memory: { memoryId: 'mem-1', userId: 'ari', status: 'active', eventAt, content: 'Ari has an ophthalmologist appointment on 2026-05-11 at 17:00.', createdAt: 1000, updatedAt: 1000 },
+			memory: { memoryId: 'mem-1', userId: 'clara', status: 'active', eventAt, content: 'Ari has an ophthalmologist appointment on 2026-05-11 at 17:00.', createdAt: 1000, updatedAt: 1000 },
 		})
 		const result = await tool().execute({
 			content: 'Ari has an ophthalmologist appointment on 2026-05-11 at 17:00.',
 			event_at: '2026-05-11 17:00:00',
 		})
 
-		expect(currentUserId).toHaveBeenCalled()
 		expect(createWorkingMemory).toHaveBeenCalledWith({
 			content: 'Ari has an ophthalmologist appointment on 2026-05-11 at 17:00.',
-			userId: 'ari',
+			userId: 'clara',
 			eventAt,
+			tags: undefined,
+			metadata: undefined,
 		})
 		expect(result).toMatchObject({
 			ok: true,
@@ -192,7 +188,7 @@ describe('memory tools', () => {
 		const eventAt = Date.parse('2026-05-11T17:00:00.000Z')
 		vi.mocked(createWorkingMemory).mockResolvedValueOnce({
 			action: 'stored',
-			memory: { memoryId: 'mem-1', userId: 'ari', status: 'active', eventAt, content: 'Ari has an ophthalmologist appointment on 2026-05-11 at 17:00.', createdAt: 1000, updatedAt: 1000 },
+			memory: { memoryId: 'mem-1', userId: 'clara', status: 'active', eventAt, content: 'Ari has an ophthalmologist appointment on 2026-05-11 at 17:00.', createdAt: 1000, updatedAt: 1000 },
 		})
 
 		const result = await tool().execute({
@@ -232,7 +228,7 @@ describe('memory tools', () => {
 		vi.mocked(listWorkingMemories).mockResolvedValueOnce({
 			memories: [{
 				memoryId: 'mem-1',
-				userId: 'ari',
+				userId: 'clara',
 				status: 'active',
 				eventAt: new Date(2026, 4, 11, 17, 0, 0).getTime(),
 				eventAtLocal: '2026-05-11 17:00:00',
@@ -245,7 +241,7 @@ describe('memory tools', () => {
 		const result = await tool('list_memories').execute({ from: '2026-05-11 00:00:00', to: '2026-05-12 00:00:00', limit: 10 })
 
 		expect(listWorkingMemories).toHaveBeenCalledWith({
-			userId: 'ari',
+			userId: 'clara',
 			status: 'all',
 			from: new Date(2026, 4, 11, 0, 0, 0).getTime(),
 			to: new Date(2026, 4, 12, 0, 0, 0).getTime(),
@@ -268,7 +264,7 @@ describe('memory tools', () => {
 		})
 
 		expect(listWorkingMemories).toHaveBeenCalledWith({
-			userId: 'ari',
+			userId: 'clara',
 			status: 'all',
 			from,
 			to,
@@ -330,7 +326,7 @@ describe('memory tools', () => {
 
 		expect(updateWorkingMemory).toHaveBeenCalledWith({
 			memoryId: 'mem-1',
-			userId: 'ari',
+			userId: 'clara',
 			content: 'Updated',
 			eventAt: new Date(2026, 4, 11, 18, 0, 0).getTime(),
 		})
@@ -386,7 +382,7 @@ describe('memory tools', () => {
 		const eventAt = new Date(2026, 4, 11, 17, 0, 0).getTime()
 		vi.mocked(createWorkingMemory).mockResolvedValueOnce({
 			action: 'stored',
-			memory: { memoryId: 'mem-1', userId: 'ari', status: 'active', eventAt, content: '{"task":"coffee"}', createdAt: 1000, updatedAt: 1000 },
+			memory: { memoryId: 'mem-1', userId: 'clara', status: 'active', eventAt, content: '{"task":"coffee"}', createdAt: 1000, updatedAt: 1000 },
 		})
 
 		await tool().execute({
@@ -396,20 +392,22 @@ describe('memory tools', () => {
 
 		expect(createWorkingMemory).toHaveBeenCalledWith({
 			content: '{"task":"coffee"}',
-			userId: 'ari',
+			userId: 'clara',
 			eventAt,
+			tags: undefined,
+			metadata: undefined,
 		})
 	})
 
 	it('deletes memories by id', async () => {
 		await tool('delete_memory').execute({ memory_id: 'mem-1' })
 
-		expect(deleteWorkingMemory).toHaveBeenCalledWith({ memoryId: 'mem-1', userId: 'ari' })
+		expect(deleteWorkingMemory).toHaveBeenCalledWith({ memoryId: 'mem-1', userId: 'clara' })
 	})
 
 	it('reports partial delete truthfully when only local deletion succeeded', async () => {
 		vi.mocked(deleteWorkingMemory).mockResolvedValueOnce({
-			memory: { memoryId: 'mem-1', userId: 'ari', status: 'active', eventAt: 1778511600000, eventAtLocal: '2026-05-11 18:00:00', content: 'Done', createdAt: 1000, updatedAt: 2000 },
+			memory: { memoryId: 'mem-1', userId: 'clara', status: 'active', eventAt: 1778511600000, eventAtLocal: '2026-05-11 18:00:00', content: 'Done', createdAt: 1000, updatedAt: 2000 },
 			backendDeleted: false,
 			localDeleted: true,
 			warning: 'Semantic memory mem-1 could not be deleted; deleted local working-memory row only: mem0 offline',

@@ -1,8 +1,8 @@
 import type OpenAI from "openai"
 import { loadSettings } from "../core/settings"
 import { defaultWorkspace, expandSettings } from "../core/workspace"
-import { loadIdentity } from "../core/identity"
-import { currentUserId, userDataDir } from "../core/users"
+import { identityPaths, loadIdentity } from "../core/identity"
+import { SHARED_MEMORY_USER_ID } from "../core/paths"
 import { resolveAgent } from "../instructions/agents"
 import { listSkills, loadSkill, sanitizeSkillId, type Skill } from "../instructions/skills"
 import { createLLMClient } from "../integrations/llm"
@@ -142,7 +142,7 @@ export async function buildSystemPrompt(input: {
 	if (memoryContext) parts.push(memoryContext)
 
 	try {
-		const workingMemoryContext = await formatWorkingMemoryContext(currentUserId(), { settings: input.settings })
+		const workingMemoryContext = await formatWorkingMemoryContext(SHARED_MEMORY_USER_ID, { settings: input.settings })
 		if (workingMemoryContext) parts.push(workingMemoryContext)
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err)
@@ -151,11 +151,12 @@ export async function buildSystemPrompt(input: {
 
 	// Identity belongs to chat context. Task execution does not load SOUL/USER.
 	const identity = await loadIdentity()
+	const paths = identityPaths()
 	if (identity.soul.trim()) {
-		parts.push(`${llmString("identity.soul_header", { path: `${userDataDir()}/identity/SOUL.md` })}\n\n${identity.soul}`)
+		parts.push(`${llmString("identity.soul_header", { path: paths.soul })}\n\n${identity.soul}`)
 	}
 	if (identity.user.trim()) {
-		parts.push(`${llmString("identity.user_header", { path: `${userDataDir()}/identity/USER.md` })}\n\n${identity.user}`)
+		parts.push(`${llmString("identity.user_header", { path: paths.user })}\n\n${identity.user}`)
 	}
 
 	return parts.join("\n\n")

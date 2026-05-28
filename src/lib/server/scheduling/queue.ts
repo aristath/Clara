@@ -1,5 +1,5 @@
 import { getAppHandle, type AppHandle, type WorkItem, type WorkItemRunMode } from "../core/app-db"
-import { currentUserId } from "../core/users"
+import { GLOBAL_TASK_USER_ID } from "../core/paths"
 import { getTaskByName } from "../tasks/definitions"
 
 export function taskQueueScheduleId(taskId: string): string {
@@ -74,7 +74,7 @@ export async function enqueueTaskRun(
 ): Promise<WorkItem> {
 	const task = getTaskByName(input.task)
 	if (!task) throw new Error(`Task "${input.task}" not found`)
-	const runAsUserId = input.runAsUserId ?? currentUserId()
+	const runAsUserId = input.runAsUserId ?? GLOBAL_TASK_USER_ID
 	const scheduleId = taskQueueScheduleId(task.id)
 	app.upsertScheduledTask({
 		id: scheduleId,

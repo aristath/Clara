@@ -2,7 +2,8 @@ import { readFile, writeFile } from "node:fs/promises"
 import { mkdirSync } from "node:fs"
 import { dirname } from "node:path"
 import { deepMerge } from "./overlay.ts"
-import { userDataDir, userSettingsPath } from "./users.ts"
+import { userSettingsPath } from "./users.ts"
+import { defaultWorkspace } from "./workspace.ts"
 import { getAppHandle } from "./app-db/index.ts"
 import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
 import { normalizeAutonomySettings } from "$lib/autonomy-settings"
@@ -34,7 +35,7 @@ function deviceDefaults(): DeviceSettings {
 function userPreferenceDefaults(): UserPreferences {
 	return {
 		contextSize: 0,
-		workspace: userDataDir(),
+		workspace: defaultWorkspace(),
 	}
 }
 
@@ -139,8 +140,8 @@ function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefi
 function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>): Partial<UserPreferences> {
 	const raw = input as Record<string, unknown>
 	const workspace = typeof raw.workspace === "string"
-		? (raw.workspace.trim() || userDataDir())
-		: userDataDir()
+		? (raw.workspace.trim() || defaultWorkspace())
+		: defaultWorkspace()
 	return {
 		...(typeof raw.contextSize === "number" ? { contextSize: raw.contextSize } : {}),
 		workspace,
