@@ -2,8 +2,11 @@ import Database from "better-sqlite3"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { RRule, type Options, type Weekday } from "rrule"
+import rrule from "rrule"
+import type { Options, RRule as RRuleType, Weekday } from "rrule"
 import { CLARA_DIR } from "../core/paths"
+
+const { RRule } = rrule as typeof import("rrule")
 
 export const EVENT_DB_PATH = join(CLARA_DIR, "events.sqlite")
 
@@ -425,7 +428,7 @@ function effectiveDuration(allDay: boolean, duration: string): string {
 	return allDay && duration === "PT0S" ? "P1D" : duration
 }
 
-function recurrenceRuleForItem(rule: RecurrenceRule, dtstart: Date): RRule {
+function recurrenceRuleForItem(rule: RecurrenceRule, dtstart: Date): RRuleType {
 	const options: Partial<Options> = {
 		freq: frequencyToRRule(rule.frequency),
 		dtstart,
