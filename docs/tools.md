@@ -122,11 +122,6 @@ scheduled tasks, identity, or settings.
 | `scratchpad_list` | List temporary workspace files |
 | `scratchpad_json_read` | Read temporary structured JSON, returning `null` when missing |
 | `scratchpad_json_write` | Atomically write temporary structured JSON |
-| `scratchpad_queue_push` | Append items to a temporary managed JSONL work queue |
-| `scratchpad_queue_claim` | Claim pending or expired temporary work queue entries |
-| `scratchpad_queue_complete` | Mark claimed temporary work entries `done`, `failed`, or `pending` |
-
-Managed queue operations use a hidden per-file lock beside the queue file, such as `.pending.jsonl.lock`. The lock is created with exclusive file creation and is treated as stale after 30 minutes based on file mtime.
 
 ## Task Tools
 
