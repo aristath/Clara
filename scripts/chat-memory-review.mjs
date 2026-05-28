@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 import { stdin as input } from "node:process"
-import { existsSync, readdirSync } from "node:fs"
-import { homedir } from "node:os"
-import { join } from "node:path"
 import { pathToFileURL } from "node:url"
+import { listConfiguredUserIdsWithSessionDb } from "./configured-users.mjs"
 import {
 	listChatMemoryReviewCandidates,
 	markChatMemoryReviewed,
@@ -44,25 +42,6 @@ function optionalNumber(value) {
 	return Number.isFinite(number) ? number : undefined
 }
 
-function usersRoot() {
-	return join(homedir(), ".clara", "users")
-}
-
-/** @param {string} userId */
-function sessionDbPath(userId) {
-	return join(usersRoot(), userId, ".sessions.sqlite")
-}
-
-function listUserIds() {
-	const root = usersRoot()
-	if (!existsSync(root)) return []
-	return readdirSync(root, { withFileTypes: true })
-		.filter((entry) => entry.isDirectory())
-		.map((entry) => entry.name)
-		.filter((name) => /^[a-z0-9_-]+$/i.test(name) && existsSync(sessionDbPath(name)))
-		.sort((a, b) => a.localeCompare(b))
-}
-
 async function readStdin() {
 	const chunks = []
 	for await (const chunk of input) chunks.push(chunk)
@@ -82,7 +61,7 @@ export function runChatMemoryReviewCommand(command, args, stdinText = "", deps =
 
 	if (command === "list") {
 		const limit = optionalNumber(flags.get("limit"))
-		const userIds = deps.listUserIds?.() ?? listUserIds()
+		const userIds = deps.listUserIds?.() ?? listConfiguredUserIdsWithSessionDb()
 		const candidates = userIds.flatMap((userId) => {
 			/** @type {Record<string, unknown>} */
 			const options = {
