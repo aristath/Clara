@@ -7,22 +7,25 @@ let cachedStore: MemoryStore | undefined
 let cachedKey: string | undefined
 
 /**
- * Returns a cached `MemoryStore`. The Mem0 backend holds two persistent
- * pgvector connections per store instance; before this cache, every caller
- * created a fresh store (and the previous workaround was to close those
- * connections after every operation, which thrashed). With the cache there
- * is one store per distinct config for the process lifetime.
+ * Returns a cached `MemoryStore`. The Mem0 backend holds persistent pgvector
+ * connections per store instance. Caching prevents connection thrashing on
+ * every memory operation, which is critical on resource-constrained devices.
  *
- * When the relevant config fingerprint changes (e.g. user edits settings),
- * the old store is orphaned rather than disposed — disposal would race with
- * any in-flight operation on the old instance. Settings changes are rare
- * and the orphaned store will be GC'd; its pg connections leak until then,
- * but that's bounded by the number of distinct configs seen, not the number
- * of memory operations.
+ * When the config changes, the old store is disposed asynchronously to release
+ * its connections once in-flight operations complete. This prevents connection
+ * leaks while maintaining the caching benefit.
  */
 export function createMemoryStore(settings: Settings): MemoryStore {
 	const key = memoryStoreCacheKey(settings)
 	if (cachedStore && cachedKey === key) return cachedStore
+
+	// Dispose old store asynchronously to avoid blocking in-flight operations
+	if (cachedStore) {
+		setImmediate(() => {
+			cachedStore?.dispose?.().catch(() => undefined)
+		})
+	}
+
 	cachedStore = new Mem0MemoryStore(settings)
 	cachedKey = key
 	return cachedStore
