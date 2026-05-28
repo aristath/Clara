@@ -4,7 +4,8 @@ import { startRunLog } from "../observability/run-logs"
 import { fireHook } from "../tasks/post-run-hook"
 import { taskContentHash } from "../tasks/hash"
 import { getAppHandle, type WorkItem } from "../core/app-db"
-import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
+import { GLOBAL_TASK_USER_ID } from "../core/paths"
+import { runWithUserContext } from "../core/users"
 import { isAgentBusy } from "../core/agent-busy"
 import { isManualTaskScheduleId, isTaskQueueScheduleId } from "./queue"
 import { pumpRun } from "../tasks/runner"
@@ -94,7 +95,7 @@ async function enqueueScheduledCron(id: string) {
 		return
 	}
 
-	const item = app.enqueueWorkItem({ scheduleId: cronScheduleId, taskId: id, runAsUserId: DEFAULT_USER_ID, priority: 0 })
+	const item = app.enqueueWorkItem({ scheduleId: cronScheduleId, taskId: id, runAsUserId: GLOBAL_TASK_USER_ID, priority: 0 })
 	app.updateScheduledTaskState(cronScheduleId, { status: "queued", lastError: null })
 	console.info(`Scheduled task queued: ${runnable.name} (${item.id})`)
 	void pumpScheduledWorkQueue()

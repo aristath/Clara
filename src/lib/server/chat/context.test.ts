@@ -14,6 +14,7 @@ vi.mock('../memory/working-memory', () => ({
 }))
 
 vi.mock('../core/identity', () => ({
+	identityPaths: vi.fn(() => ({ soul: '/tmp/assistant/identity/SOUL.md', user: '/tmp/assistant/users/user-1/identity/USER.md' })),
 	loadIdentity: vi.fn(async () => ({ soul: '', user: '' })),
 }))
 
@@ -41,7 +42,7 @@ describe('chat context', () => {
 		})
 
 		expect(buildMemoryContext).toHaveBeenCalled()
-		expect(formatWorkingMemoryContext).toHaveBeenCalledWith('user-1', { settings })
+		expect(formatWorkingMemoryContext).toHaveBeenCalledWith('clara', { settings })
 		expect(prompt).toContain('# Relevant Memory')
 		expect(prompt).toContain('Long-term fact.')
 		expect(prompt).toContain('# Memory')

@@ -1,6 +1,6 @@
 import cron from "node-cron"
 import type { AppHandle } from "../core/app-db"
-import { DEFAULT_USER_ID } from "../core/users"
+import { GLOBAL_TASK_USER_ID } from "../core/paths"
 import type { TaskDefinition } from "$lib/types/task"
 import {
 	cronTaskPolicy,
@@ -74,7 +74,7 @@ function syncDefinition(
 		app.upsertScheduledTask({
 			id: cronScheduleId,
 			taskId: definition.id,
-			runAsUserId: DEFAULT_USER_ID,
+			runAsUserId: GLOBAL_TASK_USER_ID,
 			trigger: cronTaskTrigger(definition.schedule),
 			policy: cronTaskPolicy(),
 			enabled: true,
@@ -91,7 +91,7 @@ function syncDefinition(
 		app.upsertScheduledTask({
 			id: staleScheduleId,
 			taskId: definition.id,
-			runAsUserId: DEFAULT_USER_ID,
+			runAsUserId: GLOBAL_TASK_USER_ID,
 			trigger: staleTaskTrigger(definition.schedulePolicy ?? {}),
 			policy: staleTaskPolicy(definition.schedulePolicy ?? {}),
 			enabled: true,

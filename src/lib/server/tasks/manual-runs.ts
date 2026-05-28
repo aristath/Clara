@@ -1,5 +1,6 @@
 import { getAppHandle } from "../core/app-db"
 import { loadSettings } from "../core/settings"
+import { GLOBAL_TASK_USER_ID } from "../core/paths"
 import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { getActiveTaskRun, abortActiveTaskRun, taskAlreadyRunningMessage } from "../scheduling/run-guard"
 import { enqueueManualTaskRun } from "../scheduling/queue"
@@ -36,6 +37,7 @@ export class ManualTaskRunError extends Error {
 
 export interface ManualTaskRunRequest {
 	taskId: string
+	triggeringUserId?: string
 	runAsUserId?: string
 	body?: unknown
 }
@@ -57,7 +59,8 @@ function activeStreamIdForTask(taskId: string): string | null {
 
 export async function startManualTaskRun(request: ManualTaskRunRequest): Promise<ManualTaskRunStart> {
 	const taskId = request.taskId
-	const runAsUserId = request.runAsUserId ?? DEFAULT_USER_ID
+	const triggeringUserId = request.triggeringUserId ?? request.runAsUserId ?? DEFAULT_USER_ID
+	const runAsUserId = request.runAsUserId ?? GLOBAL_TASK_USER_ID
 	const [task, lint, settings] = await Promise.all([
 		Promise.resolve(getTask(taskId)),
 		Promise.resolve(lintTask(taskId)),
@@ -94,7 +97,7 @@ export async function startManualTaskRun(request: ManualTaskRunRequest): Promise
 				taskId,
 				taskHash: taskContentHash(task),
 				mode: "manual",
-				triggeringUserId: runAsUserId,
+				triggeringUserId,
 				runAsUserId,
 				title: task.name,
 				status: "queued",

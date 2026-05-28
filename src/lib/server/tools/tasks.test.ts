@@ -92,7 +92,7 @@ describe("task tools", () => {
 		expect(getTaskByNameMock).toHaveBeenCalledWith("Rate Security")
 		expect(startManualTaskRunMock).toHaveBeenCalledWith({
 			taskId: "rate-security",
-			runAsUserId: "user-1",
+			triggeringUserId: "user-1",
 			body: {
 				inputs: { symbol: "EXAMPLE.US", refresh: "true", limit: "3" },
 				mode: "deep",

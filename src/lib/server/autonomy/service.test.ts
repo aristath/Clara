@@ -109,7 +109,7 @@ describe('autonomy service', () => {
 		const app = createAppDb(':memory:')
 		const runTurn = vi.fn(async () => 'notified')
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
-		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'user-1', eventAt: now }, 500)
+		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'clara', eventAt: now }, 500)
 
 		const result = await runAutonomyTick({
 			kind: 'user',
@@ -151,7 +151,7 @@ describe('autonomy service', () => {
 		const app = createAppDb(':memory:')
 		const runTurn = vi.fn(async () => 'noticed')
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
-		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'user-1', eventAt: now }, 500)
+		app.upsertWorkingMemory({ memoryId: 'mem-1', userId: 'clara', eventAt: now }, 500)
 
 		const result = await runAutonomyTick({
 			kind: 'user',

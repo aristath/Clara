@@ -23,10 +23,14 @@ vi.mock("./app-db", () => ({
 }))
 
 vi.mock("./paths.ts", () => ({
+	get CLARA_DIR() { return mockState.root },
 	get SHARED_DIR() { return mockState.sharedDir },
+	get GLOBAL_TASK_USER_ID() { return "clara" },
+	get TASK_DATA_DIR() { return join(mockState.root, "task-data") },
 }))
 
 vi.mock("./users.ts", () => ({
+	currentUserId: () => "user-1",
 	userDataDir: () => mockState.userDir,
 	userSettingsPath: () => mockState.userSettingsPath,
 }))

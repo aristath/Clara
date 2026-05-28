@@ -82,7 +82,7 @@ describe('/api/tasks/[id]/run', () => {
 			taskHash: expect.stringMatching(/^sha256:/),
 			mode: 'manual',
 			triggeringUserId: 'user-2',
-			runAsUserId: 'user-2',
+			runAsUserId: 'clara',
 			title: 'Daily Research',
 			status: 'queued',
 			inputs: { symbol: 'EXAMPLE.US' },
@@ -92,11 +92,11 @@ describe('/api/tasks/[id]/run', () => {
 			id: expect.any(String),
 			taskId: 'daily-research',
 			taskName: 'Daily Research',
-			runAsUserId: 'user-2',
+			runAsUserId: 'clara',
 			inputs: { symbol: 'EXAMPLE.US' },
 			runMode: 'deep',
 		}), expect.any(Number), expect.any(Object))
-		expect(runWithUserContext).toHaveBeenCalledWith('user-2', expect.any(Function))
+		expect(runWithUserContext).toHaveBeenCalledWith('clara', expect.any(Function))
 	})
 
 	it('rejects a manual run when the same task is already active', async () => {

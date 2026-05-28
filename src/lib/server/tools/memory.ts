@@ -1,4 +1,4 @@
-import { currentUserId } from "../core/users"
+import { SHARED_MEMORY_USER_ID } from "../core/paths"
 import { formatLocalDateTime, recoverLocalDateTimeInput } from "$lib/local-datetime"
 import { getAppHandle } from "../core/app-db"
 import { loadSettings } from "../core/settings"
@@ -59,7 +59,7 @@ export const memoryTools: BuiltinTool[] = [
 				const recovered = recoverLocalDateTimeInput(event_at, "event_at")
 				const result = await createWorkingMemory({
 					content: text,
-					userId: currentUserId(),
+					userId: SHARED_MEMORY_USER_ID,
 					eventAt: recovered.timestamp,
 					tags: parsedTags,
 					metadata: parsedMetadata,
@@ -202,7 +202,7 @@ export const memoryTools: BuiltinTool[] = [
 			const parsedTo = parseOptionalToolDateTime(to, "to", warnings)
 			if (parsedFrom !== undefined || parsedTo !== undefined) {
 				const result = await listWorkingMemories({
-					userId: currentUserId(),
+					userId: SHARED_MEMORY_USER_ID,
 					status: "all",
 					from: parsedFrom,
 					to: parsedTo,
@@ -371,7 +371,7 @@ export const memoryTools: BuiltinTool[] = [
 				}
 				const input: Parameters<typeof updateWorkingMemory>[0] = {
 					memoryId,
-					userId: currentUserId(),
+					userId: SHARED_MEMORY_USER_ID,
 				}
 				if (content !== undefined && content !== null) input.content = optionalStringArg(content, "content")
 				if (recovered) input.eventAt = recovered.timestamp
@@ -406,7 +406,7 @@ export const memoryTools: BuiltinTool[] = [
 				}
 				const row = app.upsertWorkingMemory({
 					memoryId,
-					userId: currentUserId(),
+					userId: SHARED_MEMORY_USER_ID,
 					eventAt: recovered.timestamp,
 					content: memory.content,
 				})
@@ -486,7 +486,7 @@ export const memoryTools: BuiltinTool[] = [
 					data: { action: "deleted", memory_id: memoryId, backend_deleted: true },
 				}
 			}
-			const memory = await deleteWorkingMemory({ memoryId, userId: currentUserId() })
+			const memory = await deleteWorkingMemory({ memoryId, userId: SHARED_MEMORY_USER_ID })
 			return {
 				ok: true,
 				text: memory.backendDeleted

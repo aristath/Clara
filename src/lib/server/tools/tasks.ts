@@ -167,7 +167,7 @@ export const taskTools: BuiltinTool[] = [
 			const mode = normalizeRunMode(args.mode)
 			const { taskRunId } = await startManualTaskRun({
 				taskId: task.id,
-				runAsUserId: currentUserId(),
+				triggeringUserId: currentUserId(),
 				body: { inputs, mode },
 			})
 
