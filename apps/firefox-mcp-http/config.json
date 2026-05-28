@@ -8,5 +8,5 @@
   "maxPages": 3,
   "idleTtlSeconds": 600,
   "maxSessionSeconds": 3600,
-  "maxFirefoxRssMb": 1200
+  "maxFirefoxMemoryMb": 1200
 }
