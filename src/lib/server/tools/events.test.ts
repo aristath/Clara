@@ -36,6 +36,7 @@ describe("event tools", () => {
 					id: 1,
 					title: "Take medication",
 					at: { year: 2026, month: 5, day: 28, hour: 9, minute: 0 },
+					duration: "PT0S",
 					recurrence: { "@type": "RecurrenceRule", frequency: "daily", interval: 2 },
 				}),
 			},
@@ -106,7 +107,7 @@ describe("event tools", () => {
 			id: 1,
 			title: "Moved appointment",
 			description: "Bring papers",
-			until: { year: 2026, month: 5, day: 28, hour: 11 },
+			duration: "PT1H",
 		})
 		expect(updated).toMatchObject({
 			ok: true,
@@ -115,12 +116,39 @@ describe("event tools", () => {
 					id: 1,
 					title: "Moved appointment",
 					description: "Bring papers",
-					until: { year: 2026, month: 5, day: 28, hour: 11 },
+					duration: "PT1H",
 				}),
 			},
 		})
 
 		const deleted = await tool("event_item_remove").execute({ id: 1 })
 		expect(deleted).toMatchObject({ ok: true, data: { id: 1, deleted: true } })
+	})
+
+	it("exposes structured date and recurrence parameter schemas", () => {
+		const definition = tool("event_item_add").definition
+		if (definition.type !== "function") throw new Error("event_item_add must be a function tool")
+		const addTool = definition.function.parameters
+		const properties = addTool?.properties as Record<string, unknown>
+		const at = properties.at as { properties: Record<string, unknown> }
+		const recurrence = properties.recurrence as {
+			anyOf: Array<{ properties?: Record<string, unknown> }>
+		}
+		const rule = recurrence.anyOf[0]
+
+		expect(at.properties.year).toMatchObject({ type: "integer", minimum: 1, maximum: 9999 })
+		expect(at.properties.month).toMatchObject({ type: "integer", minimum: 1, maximum: 12 })
+		expect(rule.properties?.frequency).toMatchObject({
+			type: "string",
+			enum: ["yearly", "monthly", "weekly", "daily", "hourly", "minutely", "secondly"],
+		})
+		expect(rule.properties?.byDay).toMatchObject({
+			type: "array",
+			items: expect.objectContaining({
+				properties: expect.objectContaining({
+					nthOfPeriod: expect.objectContaining({ type: "integer" }),
+				}),
+			}),
+		})
 	})
 })

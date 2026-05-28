@@ -1,6 +1,58 @@
 import { llmString } from "../llm/strings"
 import { getEventHandle, type EventItem, type EventItemPatch, type EventOccurrence, type JsonObject } from "../events/store"
-import { optionalBooleanArg, optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
+import { optionalBooleanArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
+
+const dateObjectSchema = {
+	type: "object",
+	additionalProperties: false,
+	properties: {
+		year: { type: "integer", minimum: 1, maximum: 9999, description: "Gregorian year. Required for non-recurring range queries and most recurring items." },
+		month: { type: "integer", minimum: 1, maximum: 12, description: "Month number from 1 to 12." },
+		day: { type: "integer", minimum: 1, maximum: 31, description: "Day of month." },
+		hour: { type: "integer", minimum: 0, maximum: 23, description: "Hour from 0 to 23." },
+		minute: { type: "integer", minimum: 0, maximum: 59, description: "Minute from 0 to 59." },
+		second: { type: "integer", minimum: 0, maximum: 59, description: "Second from 0 to 59." },
+		millisecond: { type: "integer", minimum: 0, maximum: 999, description: "Millisecond from 0 to 999." },
+	},
+} as const
+
+const nDaySchema = {
+	type: "object",
+	additionalProperties: false,
+	properties: {
+		"@type": { type: "string", enum: ["NDay"], description: "Must be NDay." },
+		day: { type: "string", enum: ["mo", "tu", "we", "th", "fr", "sa", "su"], description: "Weekday code." },
+		nthOfPeriod: { type: "integer", minimum: -53, maximum: 53, description: "Nth weekday in the period. Use 2 for second Wednesday, -1 for last Wednesday. Do not use 0." },
+	},
+	required: ["@type", "day"],
+} as const
+
+const recurrenceRuleSchema = {
+	type: "object",
+	additionalProperties: false,
+	properties: {
+		"@type": { type: "string", enum: ["RecurrenceRule"], description: "Must be RecurrenceRule." },
+		frequency: { type: "string", enum: ["yearly", "monthly", "weekly", "daily", "hourly", "minutely", "secondly"], description: "Repeat frequency." },
+		interval: { type: "integer", minimum: 1, description: "Repeat every N frequency periods." },
+		firstDayOfWeek: { type: "string", enum: ["mo", "tu", "we", "th", "fr", "sa", "su"], description: "Week start for weekly rules." },
+		byDay: { type: "array", minItems: 1, items: nDaySchema, description: "Weekday filters. Supports nthOfPeriod for patterns such as the second Wednesday of each month." },
+		byMonth: { type: "array", minItems: 1, items: { type: "string", enum: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"] }, description: "Month filters as JSCalendar month strings." },
+		byMonthDay: { type: "array", minItems: 1, items: { type: "integer", minimum: -31, maximum: 31 }, description: "Day-of-month filters. Do not use 0." },
+		byYearDay: { type: "array", minItems: 1, items: { type: "integer", minimum: -366, maximum: 366 }, description: "Day-of-year filters. Do not use 0." },
+		byWeekNo: { type: "array", minItems: 1, items: { type: "integer", minimum: -53, maximum: 53 }, description: "ISO week-number filters. Do not use 0." },
+		byHour: { type: "array", minItems: 1, items: { type: "integer", minimum: 0, maximum: 23 }, description: "Hour filters." },
+		byMinute: { type: "array", minItems: 1, items: { type: "integer", minimum: 0, maximum: 59 }, description: "Minute filters." },
+		bySecond: { type: "array", minItems: 1, items: { type: "integer", minimum: 0, maximum: 60 }, description: "Second filters." },
+		bySetPosition: { type: "array", minItems: 1, items: { type: "integer", minimum: -366, maximum: 366 }, description: "Position filter within the generated candidate set. Do not use 0." },
+		count: { type: "integer", minimum: 1, description: "Maximum number of recurrence instances. Do not combine with until." },
+		until: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$", description: "Local recurrence end, formatted YYYY-MM-DDTHH:mm or YYYY-MM-DDTHH:mm:ss. Do not combine with count." },
+		rscale: { type: "string", enum: ["gregorian"], description: "Only gregorian is supported." },
+		skip: { type: "string", enum: ["omit"], description: "Only omit is supported; invalid generated dates are skipped." },
+	},
+	required: ["@type", "frequency"],
+} as const
+
+const nullableRecurrenceRuleSchema = { anyOf: [recurrenceRuleSchema, { type: "null" }] } as const
 
 export const eventTools: BuiltinTool[] = [
 	{
@@ -17,9 +69,9 @@ export const eventTools: BuiltinTool[] = [
 						description: { type: "string", description: "" },
 						all_day: { type: "boolean", description: "" },
 						metadata: { type: "object", description: "" },
-						at: { type: "object", description: "" },
-						until: { anyOf: [{ type: "object" }, { type: "null" }], description: "" },
-						recurrence: { anyOf: [{ type: "object" }, { type: "null" }], description: "" },
+						at: { ...dateObjectSchema, description: "" },
+						duration: { anyOf: [{ type: "string", pattern: "^P(?:(\\d+)Y)?(?:(\\d+)M)?(?:(\\d+)W)?(?:(\\d+)D)?(?:T(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?)?$" }, { type: "null" }], description: "" },
+						recurrence: { ...nullableRecurrenceRuleSchema, description: "" },
 					},
 					required: ["title", "at"],
 				},
@@ -32,7 +84,7 @@ export const eventTools: BuiltinTool[] = [
 				allDay: optionalBooleanArg(args.all_day, "all_day"),
 				metadata: jsonObjectArg(args.metadata, "metadata"),
 				at: requiredJsonObjectArg(args.at, "at"),
-				until: optionalNullableJsonObjectArg(args.until, "until"),
+				duration: optionalNullableStringArg(args.duration, "duration"),
 				recurrence: optionalNullableJsonObjectArg(args.recurrence, "recurrence"),
 			})
 			return {
@@ -57,9 +109,9 @@ export const eventTools: BuiltinTool[] = [
 						description: { type: "string", description: "" },
 						all_day: { type: "boolean", description: "" },
 						metadata: { type: "object", description: "" },
-						at: { type: "object", description: "" },
-						until: { anyOf: [{ type: "object" }, { type: "null" }], description: "" },
-						recurrence: { anyOf: [{ type: "object" }, { type: "null" }], description: "" },
+						at: { ...dateObjectSchema, description: "" },
+						duration: { anyOf: [{ type: "string", pattern: "^P(?:(\\d+)Y)?(?:(\\d+)M)?(?:(\\d+)W)?(?:(\\d+)D)?(?:T(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?)?$" }, { type: "null" }], description: "" },
+						recurrence: { ...nullableRecurrenceRuleSchema, description: "" },
 					},
 					required: ["id"],
 				},
@@ -73,7 +125,7 @@ export const eventTools: BuiltinTool[] = [
 			if (Object.hasOwn(args, "all_day")) patch.allDay = optionalBooleanArg(args.all_day, "all_day")
 			if (Object.hasOwn(args, "metadata")) patch.metadata = jsonObjectArg(args.metadata, "metadata") ?? {}
 			if (Object.hasOwn(args, "at")) patch.at = requiredJsonObjectArg(args.at, "at")
-			if (Object.hasOwn(args, "until")) patch.until = optionalNullableJsonObjectArg(args.until, "until")
+			if (Object.hasOwn(args, "duration")) patch.duration = optionalNullableStringArg(args.duration, "duration")
 			if (Object.hasOwn(args, "recurrence")) patch.recurrence = optionalNullableJsonObjectArg(args.recurrence, "recurrence")
 			const item = getEventHandle().updateItem(id, patch)
 			if (!item) {
@@ -162,9 +214,8 @@ export const eventTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						query: { type: "string", description: "" },
-						from: { type: "object", description: "" },
-						to: { type: "object", description: "" },
-						limit: { type: "number", description: "" },
+						from: { ...dateObjectSchema, description: "" },
+						to: { ...dateObjectSchema, description: "" },
 					},
 				},
 			},
@@ -173,18 +224,16 @@ export const eventTools: BuiltinTool[] = [
 			const query = optionalStringArg(args.query, "query")?.trim()
 			const hasFrom = Object.hasOwn(args, "from")
 			const hasTo = Object.hasOwn(args, "to")
-			const limit = optionalFiniteNumberArg(args.limit, "limit")
 			if ((hasFrom || hasTo) && !(hasFrom && hasTo)) throw new Error("event_query requires both from and to for range queries")
 			if (!query && !hasFrom) throw new Error("event_query requires query or a from/to range")
 
 			const event = getEventHandle()
-			const items = hasFrom ? [] : event.queryItems({ query: query ?? "", limit })
+			const items = hasFrom ? [] : event.queryItems({ query: query ?? "" })
 			const occurrences = hasFrom
 				? event.listOccurrences({
 					query: query ?? "",
 					from: requiredJsonObjectArg(args.from, "from"),
 					to: requiredJsonObjectArg(args.to, "to"),
-					limit,
 				})
 				: []
 			return {
@@ -208,14 +257,14 @@ export const eventTools: BuiltinTool[] = [
 
 function formatItem(item: EventItem): string {
 	const recurrence = item.recurrence ? " recurring" : ""
-	const end = item.until === null ? "" : ` - ${formatJson(item.until)}`
-	return `- [${item.id}] ${formatJson(item.at)}${end}: ${item.title}${recurrence}`
+	const duration = item.duration === "PT0S" ? "" : ` + ${item.duration}`
+	return `- [${item.id}] ${formatJson(item.at)}${duration}: ${item.title}${recurrence}`
 }
 
 function formatOccurrence(occurrence: EventOccurrence): string {
 	const recurrence = occurrence.recurring ? " recurring" : ""
-	const end = occurrence.until === null ? "" : ` - ${formatJson(occurrence.until)}`
-	return `- [${occurrence.itemId}] ${formatJson(occurrence.at)}${end}: ${occurrence.title}${recurrence}`
+	const duration = occurrence.duration === "PT0S" ? "" : ` + ${occurrence.duration}`
+	return `- [${occurrence.itemId}] ${formatJson(occurrence.at)}${duration}: ${occurrence.title}${recurrence}`
 }
 
 function publicItem(item: {
@@ -225,7 +274,7 @@ function publicItem(item: {
 	allDay: boolean
 	metadata: JsonObject
 	at: JsonObject
-	until: JsonObject | null
+	duration: string
 	recurrence: JsonObject | null
 }) {
 	return {
@@ -235,7 +284,7 @@ function publicItem(item: {
 		all_day: item.allDay,
 		metadata: item.metadata,
 		at: item.at,
-		until: item.until,
+		duration: item.duration,
 		recurrence: item.recurrence,
 	}
 }
@@ -247,7 +296,7 @@ function publicOccurrence(occurrence: {
 	allDay: boolean
 	metadata: JsonObject
 	at: JsonObject
-	until: JsonObject | null
+	duration: string
 	recurrence: JsonObject | null
 	recurring: boolean
 }) {
@@ -258,7 +307,7 @@ function publicOccurrence(occurrence: {
 		all_day: occurrence.allDay,
 		metadata: occurrence.metadata,
 		at: occurrence.at,
-		until: occurrence.until,
+		duration: occurrence.duration,
 		recurrence: occurrence.recurrence,
 		recurring: occurrence.recurring,
 	}
@@ -289,6 +338,12 @@ function optionalNullableJsonObjectArg(value: unknown, field: string): JsonObjec
 	if (value === undefined) return undefined
 	if (value === null) return null
 	return requiredJsonObjectArg(value, field)
+}
+
+function optionalNullableStringArg(value: unknown, field: string): string | null | undefined {
+	if (value === undefined) return undefined
+	if (value === null) return null
+	return optionalStringArg(value, field)
 }
 
 function formatJson(value: JsonObject): string {

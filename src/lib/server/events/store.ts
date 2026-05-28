@@ -44,7 +44,7 @@ export interface EventItem {
 	allDay: boolean
 	metadata: JsonObject
 	at: JsonObject
-	until: JsonObject | null
+	duration: string
 	recurrence: RecurrenceRule | null
 }
 
@@ -54,7 +54,7 @@ export interface EventItemInput {
 	allDay?: boolean
 	metadata?: JsonObject
 	at: JsonObject
-	until?: JsonObject | null
+	duration?: string | null
 	recurrence?: JsonObject | null
 }
 
@@ -64,7 +64,7 @@ export interface EventItemPatch {
 	allDay?: boolean
 	metadata?: JsonObject
 	at?: JsonObject
-	until?: JsonObject | null
+	duration?: string | null
 	recurrence?: JsonObject | null
 }
 
@@ -75,7 +75,7 @@ export interface EventOccurrence {
 	allDay: boolean
 	metadata: JsonObject
 	at: JsonObject
-	until: JsonObject | null
+	duration: string
 	recurrence: RecurrenceRule | null
 	recurring: boolean
 }
@@ -87,7 +87,7 @@ interface EventItemRow {
 	all_day: number
 	metadata: string
 	at: string
-	until: string | null
+	duration: string
 	recurrence: string | null
 }
 
@@ -97,8 +97,8 @@ export interface EventHandle {
 	updateItem(id: number, patch: EventItemPatch): EventItem | null
 	deleteItem(id: number): boolean
 	getItem(id: number): EventItem | null
-	queryItems(input: { query?: string; limit?: number }): EventItem[]
-	listOccurrences(input: { query?: string; from: JsonObject; to: JsonObject; limit?: number }): EventOccurrence[]
+	queryItems(input: { query?: string }): EventItem[]
+	listOccurrences(input: { query?: string; from: JsonObject; to: JsonObject }): EventOccurrence[]
 }
 
 export function createEventDb(path = EVENT_DB_PATH): EventHandle {
@@ -130,7 +130,7 @@ function initializeEventSchema(db: DatabaseType): void {
 	    all_day INTEGER NOT NULL DEFAULT 0 CHECK (all_day IN (0, 1)),
 	    metadata JSON NOT NULL DEFAULT '{}' CHECK (json_valid(metadata)),
 	    at JSON NOT NULL CHECK (json_valid(at)),
-	    until JSON CHECK (until IS NULL OR json_valid(until)),
+	    duration TEXT NOT NULL DEFAULT 'PT0S',
 	    recurrence JSON CHECK (recurrence IS NULL OR json_valid(recurrence))
 	  )
 	`)
@@ -138,8 +138,8 @@ function initializeEventSchema(db: DatabaseType): void {
 
 function buildEventHandle(db: DatabaseType): EventHandle {
 	const insertItem = db.prepare(`
-	  INSERT INTO event_items (title, description, all_day, metadata, at, until, recurrence)
-	  VALUES (@title, @description, @allDay, @metadata, @at, @until, @recurrence)
+	  INSERT INTO event_items (title, description, all_day, metadata, at, duration, recurrence)
+	  VALUES (@title, @description, @allDay, @metadata, @at, @duration, @recurrence)
 	  RETURNING *
 	`)
 	const getItem = db.prepare(`SELECT * FROM event_items WHERE id = ?`)
@@ -150,7 +150,7 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 	      all_day = @allDay,
 	      metadata = @metadata,
 	      at = @at,
-	      until = @until,
+	      duration = @duration,
 	      recurrence = @recurrence
 	  WHERE id = @id
 	  RETURNING *
@@ -179,7 +179,7 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 				allDay: Object.hasOwn(patch, "allDay") ? patch.allDay : current.allDay,
 				metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
 				at: Object.hasOwn(patch, "at") ? patch.at as JsonObject : current.at,
-				until: Object.hasOwn(patch, "until") ? patch.until : current.until,
+				duration: Object.hasOwn(patch, "duration") ? patch.duration : current.duration,
 				recurrence: Object.hasOwn(patch, "recurrence") ? patch.recurrence : current.recurrence,
 			})
 			const row = updateItem.get({ id, ...stored }) as EventItemRow
@@ -194,22 +194,18 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 		},
 		queryItems(input) {
 			const query = typeof input.query === "string" ? input.query.trim() : ""
-			const limit = boundedLimit(input.limit)
 			return (listItems.all() as EventItemRow[])
 				.map(mapEventItem)
 				.filter((item) => !query || itemMatchesQuery(item, query))
-				.slice(0, limit)
 		},
 		listOccurrences(input) {
 			const query = typeof input.query === "string" ? input.query.trim() : ""
 			const range = normalizedQueryRange(input.from, input.to)
-			const limit = boundedLimit(input.limit)
 			return (listItems.all() as EventItemRow[])
 				.map(mapEventItem)
 				.filter((item) => !query || itemMatchesQuery(item, query))
-				.flatMap((item) => expandOccurrences(item, range, limit))
+				.flatMap((item) => expandOccurrences(item, range))
 				.sort((a, b) => compareDateObjects(a.at, b.at) || a.itemId - b.itemId)
-				.slice(0, limit)
 		},
 	}
 }
@@ -219,15 +215,13 @@ function storedItem(input: EventItemInput) {
 	const description = typeof input.description === "string" ? input.description : ""
 	const allDay = input.allDay === true ? 1 : 0
 	validateDateObject(input.at, "at")
-	if (input.until !== undefined && input.until !== null) validateDateObject(input.until, "until")
+	const duration = normalizeDuration(input.duration)
 	const recurrenceRule = input.recurrence === undefined || input.recurrence === null
 		? null
 		: normalizeRecurrenceRule(input.recurrence)
-	validateUntilRelation(input.at, input.until ?? null)
 	validateRecurrenceAnchor(input.at, recurrenceRule)
 	const metadata = encodeJsonObject(input.metadata ?? {}, "metadata")
 	const at = encodeJsonObject(input.at, "at")
-	const until = input.until === undefined || input.until === null ? null : encodeJsonObject(input.until, "until")
 	const recurrence = recurrenceRule === null ? null : encodeRecurrence(recurrenceRule)
 	return {
 		title,
@@ -235,36 +229,34 @@ function storedItem(input: EventItemInput) {
 		allDay,
 		metadata,
 		at,
-		until,
+		duration,
 		recurrence,
 	}
 }
 
-function expandOccurrences(item: EventItem, range: { fromMs: number; toMs: number }, limit: number): EventOccurrence[] {
+function expandOccurrences(item: EventItem, range: { fromMs: number; toMs: number }): EventOccurrence[] {
 	if (!item.recurrence) {
-		return itemOverlapsRange(item, range) ? [occurrenceFromItem(item, item.at, item.until, false)] : []
+		return itemOverlapsRange(item, range) ? [occurrenceFromItem(item, item.at, false)] : []
 	}
 
 	const dtstart = recurrenceStartDate(item.at, range.fromMs)
-	const durationMs = occurrenceDurationMs(item, dtstart.getTime())
-	const searchFrom = new Date(range.fromMs - durationMs)
+	const duration = effectiveDuration(item.allDay, item.duration)
+	const searchFrom = new Date(range.fromMs - durationSearchPaddingMs(duration))
 	const searchTo = new Date(range.toMs)
-	const dates = recurrenceRuleForItem(item.recurrence, dtstart).between(searchFrom, searchTo, true, (_date, index) => index < limit)
+	const dates = recurrenceRuleForItem(item.recurrence, dtstart).between(searchFrom, searchTo, true)
 
 	return dates
 		.map((date) => {
 			const at = dateToObject(date.getTime(), item.at)
-			const until = item.until === null ? null : dateToObject(date.getTime() + durationMs, item.until)
-			return occurrenceFromItem(item, at, until, true)
+			return occurrenceFromItem(item, at, true)
 		})
 		.filter((occurrence) => {
 			const atMs = dateObjectToMs(occurrence.at, "at", "start")
-			const untilMs = occurrence.until === null ? atMs : dateObjectToMs(occurrence.until, "until", "end")
-			return atMs <= range.toMs && untilMs >= range.fromMs
+			return occurrenceOverlapsRange(atMs, occurrence.allDay, occurrence.duration, range)
 		})
 }
 
-function occurrenceFromItem(item: EventItem, at: JsonObject, until: JsonObject | null, recurring: boolean): EventOccurrence {
+function occurrenceFromItem(item: EventItem, at: JsonObject, recurring: boolean): EventOccurrence {
 	return {
 		itemId: item.id,
 		title: item.title,
@@ -272,7 +264,7 @@ function occurrenceFromItem(item: EventItem, at: JsonObject, until: JsonObject |
 		allDay: item.allDay,
 		metadata: item.metadata,
 		at,
-		until,
+		duration: item.duration,
 		recurrence: item.recurrence,
 		recurring,
 	}
@@ -286,7 +278,7 @@ export function itemMatchesQuery(item: EventItem, query: string): boolean {
 		item.description,
 		JSON.stringify(item.metadata),
 		JSON.stringify(item.at),
-		JSON.stringify(item.until),
+		item.duration,
 		JSON.stringify(item.recurrence),
 	].join(" ").toLocaleLowerCase()
 	return needles.every((needle) => haystack.includes(needle))
@@ -304,7 +296,7 @@ function mapEventItem(row: EventItemRow): EventItem {
 		allDay: row.all_day === 1,
 		metadata: JSON.parse(row.metadata) as JsonObject,
 		at: JSON.parse(row.at) as JsonObject,
-		until: row.until === null ? null : JSON.parse(row.until) as JsonObject,
+		duration: normalizeDuration(row.duration),
 		recurrence: row.recurrence === null ? null : normalizeRecurrenceRule(JSON.parse(row.recurrence)),
 	}
 }
@@ -390,32 +382,47 @@ function normalizedQueryRange(from: JsonObject, to: JsonObject): { fromMs: numbe
 function itemOverlapsRange(item: EventItem, range: { fromMs: number; toMs: number }): boolean {
 	const atMs = dateObjectToMs(item.at, "at", "start", { allowPartial: true })
 	if (atMs === null) return false
-	const untilMs = item.until === null ? atMs : dateObjectToMs(item.until, "until", "end", { allowPartial: true })
-	if (untilMs === null) return false
-	return atMs <= range.toMs && untilMs >= range.fromMs
+	return occurrenceOverlapsRange(atMs, item.allDay, item.duration, range)
 }
 
 function recurrenceStartDate(at: JsonObject, rangeFromMs: number): Date {
 	const rangeFrom = new Date(rangeFromMs)
+	const month = integerPart(at.month)
+	const day = integerPart(at.day)
+	const year = month === null || day === null
+		? rangeFrom.getUTCFullYear()
+		: validYearForMonthDayOnOrBefore(rangeFrom.getUTCFullYear(), month, day)
 	const defaults = {
-		year: rangeFrom.getUTCFullYear(),
+		year,
 		month: rangeFrom.getUTCMonth() + 1,
 		day: rangeFrom.getUTCDate(),
 	}
 	return new Date(dateObjectToMs(at, "at", "start", { defaults }))
 }
 
-function occurrenceDurationMs(item: EventItem, atMs: number): number {
-	if (item.until === null) return 0
-	const atDate = new Date(atMs)
-	const defaults = {
-		year: atDate.getUTCFullYear(),
-		month: atDate.getUTCMonth() + 1,
-		day: atDate.getUTCDate(),
+function validYearForMonthDayOnOrBefore(year: number, month: number, day: number): number {
+	for (let candidate = year; candidate >= 1; candidate -= 1) {
+		if (day <= maxMonthDay(month, candidate)) return candidate
 	}
-	const untilMs = dateObjectToMs(item.until, "until", "end", { defaults })
-	if (untilMs < atMs) throw new Error("until must be greater than or equal to at")
-	return untilMs - atMs
+	for (let candidate = year + 1; candidate <= 9999; candidate += 1) {
+		if (day <= maxMonthDay(month, candidate)) return candidate
+	}
+	return year
+}
+
+function occurrenceOverlapsRange(
+	atMs: number,
+	allDay: boolean,
+	duration: string,
+	range: { fromMs: number; toMs: number },
+): boolean {
+	const effective = effectiveDuration(allDay, duration)
+	const endMs = durationEndMs(atMs, effective)
+	return atMs <= range.toMs && (effective === "PT0S" ? atMs >= range.fromMs : endMs > range.fromMs)
+}
+
+function effectiveDuration(allDay: boolean, duration: string): string {
+	return allDay && duration === "PT0S" ? "P1D" : duration
 }
 
 function recurrenceRuleForItem(rule: RecurrenceRule, dtstart: Date): RRule {
@@ -464,6 +471,87 @@ function hasTimeParts(value: JsonObject): boolean {
 
 function compareDateObjects(a: JsonObject, b: JsonObject): number {
 	return dateObjectToMs(a, "at", "start") - dateObjectToMs(b, "at", "start")
+}
+
+interface DurationParts {
+	years: number
+	months: number
+	weeks: number
+	days: number
+	hours: number
+	minutes: number
+	seconds: number
+}
+
+function normalizeDuration(value: string | null | undefined): string {
+	if (value === undefined || value === null || value === "") return "PT0S"
+	if (typeof value !== "string") throw new Error("duration must be an ISO 8601 duration string")
+	return canonicalDuration(parseDuration(value))
+}
+
+function parseDuration(value: string): DurationParts {
+	const match = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(value.trim())
+	if (!match) throw new Error("duration must be an ISO 8601 duration string")
+	const [, years, months, weeks, days, hours, minutes, seconds] = match
+	const duration: DurationParts = {
+		years: numberPart(years),
+		months: numberPart(months),
+		weeks: numberPart(weeks),
+		days: numberPart(days),
+		hours: numberPart(hours),
+		minutes: numberPart(minutes),
+		seconds: numberPart(seconds),
+	}
+	const hasWeeks = duration.weeks > 0
+	const hasOtherDateParts = duration.years > 0 || duration.months > 0 || duration.days > 0
+	const hasTimeParts = duration.hours > 0 || duration.minutes > 0 || duration.seconds > 0
+	if (hasWeeks && (hasOtherDateParts || hasTimeParts)) throw new Error("duration weeks cannot be combined with other duration fields")
+	if (!hasWeeks && !hasOtherDateParts && !hasTimeParts && !/0/.test(value)) throw new Error("duration must include at least one duration field")
+	return duration
+}
+
+function canonicalDuration(duration: DurationParts): string {
+	const dateParts = [
+		duration.years ? `${duration.years}Y` : "",
+		duration.months ? `${duration.months}M` : "",
+		duration.weeks ? `${duration.weeks}W` : "",
+		duration.days ? `${duration.days}D` : "",
+	].join("")
+	const timeParts = [
+		duration.hours ? `${duration.hours}H` : "",
+		duration.minutes ? `${duration.minutes}M` : "",
+		duration.seconds ? `${duration.seconds}S` : "",
+	].join("")
+	if (!dateParts && !timeParts) return "PT0S"
+	return `P${dateParts}${timeParts ? `T${timeParts}` : ""}`
+}
+
+function durationEndMs(atMs: number, duration: string): number {
+	const date = addDuration(new Date(atMs), parseDuration(duration))
+	return date.getTime()
+}
+
+function durationSearchPaddingMs(duration: string): number {
+	const parts = parseDuration(duration)
+	return (((parts.years * 366) + (parts.months * 31) + (parts.weeks * 7) + parts.days) * 24 * 60 * 60 * 1000) +
+		(parts.hours * 60 * 60 * 1000) +
+		(parts.minutes * 60 * 1000) +
+		(parts.seconds * 1000)
+}
+
+function addDuration(date: Date, duration: DurationParts): Date {
+	const result = new Date(date.getTime())
+	result.setUTCFullYear(result.getUTCFullYear() + duration.years)
+	result.setUTCMonth(result.getUTCMonth() + duration.months)
+	result.setUTCDate(result.getUTCDate() + duration.weeks * 7 + duration.days)
+	result.setUTCHours(result.getUTCHours() + duration.hours)
+	result.setUTCMinutes(result.getUTCMinutes() + duration.minutes)
+	result.setUTCSeconds(result.getUTCSeconds() + duration.seconds)
+	return result
+}
+
+function numberPart(value: string | undefined): number {
+	return value === undefined ? 0 : Number(value)
 }
 
 function dateObjectToMs(
@@ -532,21 +620,6 @@ function validateDateObject(value: JsonObject, field: string): void {
 	if (year !== null && month !== null && day !== null) {
 		dateObjectToMs(value, field, "start")
 	}
-}
-
-function validateUntilRelation(at: JsonObject, until: JsonObject | null): void {
-	if (until === null) return
-	const atMs = dateObjectToMs(at, "at", "start", { allowPartial: true })
-	if (atMs === null) return
-	const atDate = new Date(atMs)
-	const untilMs = dateObjectToMs(until, "until", "start", {
-		defaults: {
-			year: atDate.getUTCFullYear(),
-			month: atDate.getUTCMonth() + 1,
-			day: atDate.getUTCDate(),
-		},
-	})
-	if (untilMs < atMs) throw new Error("until must be greater than or equal to at")
 }
 
 function validateRecurrenceAnchor(at: JsonObject, recurrence: RecurrenceRule | null): void {
@@ -693,7 +766,7 @@ function optionalIntegerPart(value: unknown, field: string, min: number, max: nu
 }
 
 function maxMonthDay(month: number, year: number | null): number {
-	if (month === 2) return year !== null && isLeapYear(year) ? 29 : 29
+	if (month === 2) return year === null || isLeapYear(year) ? 29 : 28
 	return [4, 6, 9, 11].includes(month) ? 30 : 31
 }
 
@@ -711,9 +784,4 @@ function requiredText(value: unknown, field: string): string {
 function requiredId(value: number): number {
 	if (!Number.isInteger(value) || value < 1) throw new Error("id must be a positive integer")
 	return value
-}
-
-function boundedLimit(value: number | undefined): number {
-	if (value === undefined || !Number.isFinite(value)) return 100
-	return Math.max(1, Math.min(500, Math.floor(value)))
 }
