@@ -60,6 +60,7 @@
 		"openai": "^6.34.0",
 		"pg": "^8.11.3",
 		"playwright-core": "^1.60.0",
+		"rrule": "^2.8.1",
 		"sharp": "^0.34.5"
 	},
 	"overrides": {
