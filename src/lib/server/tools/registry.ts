@@ -1,6 +1,6 @@
 import type OpenAI from "openai"
 import { avatarTools } from "./avatar"
-import { calendarTools } from "./calendar"
+import { eventTools } from "./events"
 import { chatTools } from "./chat"
 import { contentTools } from "./content"
 import { callContextualTool, getContextualToolDefinitions } from "./contextual"
@@ -23,7 +23,7 @@ const tools: BuiltinTool[] = [
 	...scratchpadTools,
 	...shellTools,
 	...contentTools,
-	...calendarTools,
+	...eventTools,
 	...avatarTools,
 	...notificationTools,
 	...memoryTools,
@@ -48,11 +48,11 @@ const toolCategories: Record<string, string> = {
 	scratchpad_queue_complete: "Scratchpad",
 	run_shell: "Shell",
 	read_url: "Web",
-	calendar_item_add: "Calendar",
-	calendar_item_change: "Calendar",
-	calendar_item_remove: "Calendar",
-	calendar_item_show: "Calendar",
-	calendar_query: "Calendar",
+	event_item_add: "Events",
+	event_item_change: "Events",
+	event_item_remove: "Events",
+	event_item_show: "Events",
+	event_query: "Events",
 	avatar_list_expressions: "Avatar",
 	avatar_set_expression: "Avatar",
 	notify_user: "Notifications",
