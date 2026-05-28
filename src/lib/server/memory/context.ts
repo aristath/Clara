@@ -88,27 +88,12 @@ function formatMemoryLine(record: MemorySearchMatch): string {
 	const relevance = typeof record.relevance === "number"
 		? llmString("memory.relevant.relevance_label", { relevance: record.relevance.toFixed(3) })
 		: ""
-	const label = memoryContextLabel(record)
-	const prefix = label ? ` [${label}]` : ""
 	return llmString("memory.relevant.line", {
 		memory_id: record.id,
 		relevance,
-		label: prefix,
+		label: "",
 		content: cleanText(record.content),
 	})
-}
-
-function memoryContextLabel(record: MemorySearchMatch): string | null {
-	const metadata = recordMetadata(record)
-	if (metadata.memory_scope !== "working") return null
-	const parts = [llmString("memory.time_relevant.label")]
-	const eventAtLocal = typeof metadata.event_at_local === "string" ? metadata.event_at_local.trim() : ""
-	if (eventAtLocal) parts.push(llmString("memory.time_relevant.event_label", { event_at: eventAtLocal }))
-	return parts.join("; ")
-}
-
-function recordMetadata(record: MemorySearchMatch): Record<string, unknown> {
-	return isRecord(record.metadata) ? record.metadata : {}
 }
 
 function normalizeMemoryContextConfig(settings: Settings): { enabled: boolean; limit: number; minScore: number; maxChars: number; timeoutMs: number } {
@@ -142,8 +127,4 @@ function clampInt(value: number, min: number, max: number): number {
 function clampNumber(value: number, min: number, max: number): number {
 	if (!Number.isFinite(value)) return min
 	return Math.max(min, Math.min(max, value))
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
 }

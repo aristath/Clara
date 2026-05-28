@@ -137,24 +137,6 @@ export function initializeAppSchema(db: DatabaseType): void {
 	  )
 	`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_run_events_run_created ON task_run_events(run_id, created_at, id)`)
-
-	createWorkingMemoriesTable(db)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_working_memories_user_event ON working_memories(user_id, status, event_at)`)
-}
-
-function createWorkingMemoriesTable(db: DatabaseType): void {
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS working_memories (
-	    memory_id    TEXT PRIMARY KEY,
-	    user_id      TEXT NOT NULL,
-	    status       TEXT NOT NULL CHECK(status IN ('active', 'resolved')),
-	    event_at     INTEGER NOT NULL,
-	    content      TEXT NOT NULL DEFAULT '',
-	    created_at   INTEGER NOT NULL,
-	    updated_at   INTEGER NOT NULL
-	  )
-	`)
-	ensureColumn(db, 'working_memories', 'content', `TEXT NOT NULL DEFAULT ''`)
 }
 
 function tableColumns(db: DatabaseType, table: string): Set<string> {

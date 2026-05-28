@@ -1,6 +1,4 @@
-import { SHARED_MEMORY_USER_ID } from "../core/paths"
-import { formatLocalDateTime, recoverLocalDateTimeInput } from "$lib/local-datetime"
-import { getAppHandle } from "../core/app-db"
+import { formatLocalDateTime } from "$lib/local-datetime"
 import { loadSettings } from "../core/settings"
 import { dedupStoreMemoryRecord } from "../memory/dedup"
 import { createMemoryStore } from "../memory/factory"
@@ -13,14 +11,8 @@ import type {
 	MemoryRecord,
 	MemorySearchMatch,
 	MemoryStore,
+	MemoryStoreUpdateInput,
 } from "../memory/store"
-import {
-	createWorkingMemory,
-	deleteWorkingMemory,
-	listWorkingMemories,
-	updateWorkingMemory,
-	type WorkingMemoryItem,
-} from "../memory/working-memory"
 import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
 export const memoryTools: BuiltinTool[] = [
@@ -35,7 +27,6 @@ export const memoryTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						content: { type: "string", description: "" },
-						event_at: { type: "string", description: "" },
 						tags: { type: "array", items: { type: "string" }, description: "" },
 						metadata: { type: "object", description: "" },
 						dedup_filters: {
@@ -51,46 +42,10 @@ export const memoryTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ content, event_at, tags, metadata, dedup_filters }) => {
+		execute: async ({ content, tags, metadata, dedup_filters }) => {
 			const text = coerceTextArg(content)
 			const parsedTags = optionalStringArray(tags, "tags")
 			const parsedMetadata = memoryMetadataArg(metadata)
-			if (hasValue(event_at)) {
-				const recovered = recoverLocalDateTimeInput(event_at, "event_at")
-				const result = await createWorkingMemory({
-					content: text,
-					userId: SHARED_MEMORY_USER_ID,
-					eventAt: recovered.timestamp,
-					tags: parsedTags,
-					metadata: parsedMetadata,
-				})
-				if (result.action === "ignored") {
-					return {
-						ok: true,
-						text: llmString("tool_results.memory.ignored", { reason: result.reason }),
-						data: {
-							action: "ignored",
-							reason: result.reason,
-							...(recovered.warning ? { warning: recovered.warning } : {}),
-						},
-					}
-				}
-				const memory = requireMemory(result.memory)
-				return {
-					ok: true,
-					text: llmString("tool_results.memory.stored_for_event", {
-						memory_id: memory.memoryId,
-						event_at: formatLocalDateTime(memory.eventAt),
-						warnings: joinWarnings(recovered.warning, result.warning),
-					}),
-					data: {
-						action: "stored",
-						memory_id: memory.memoryId,
-						event_at: formatLocalDateTime(memory.eventAt),
-						...dataWarnings(recovered.warning, result.warning),
-					},
-				}
-			}
 			const store = await loadMemoryStore()
 			const result = await dedupStoreMemoryRecord(store, text, {
 				tags: parsedTags,
@@ -184,8 +139,6 @@ export const memoryTools: BuiltinTool[] = [
 				parameters: {
 					type: "object",
 					properties: {
-						from: { type: "string", description: "" },
-						to: { type: "string", description: "" },
 						limit: { type: "number", description: "" },
 						domain: { type: "string", description: "" },
 						symbol: { type: "string", description: "" },
@@ -196,30 +149,7 @@ export const memoryTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ from, to, limit, domain, symbol, kind, theme, tags }) => {
-			const warnings: string[] = []
-			const parsedFrom = parseOptionalToolDateTime(from, "from", warnings)
-			const parsedTo = parseOptionalToolDateTime(to, "to", warnings)
-			if (parsedFrom !== undefined || parsedTo !== undefined) {
-				const result = await listWorkingMemories({
-					userId: SHARED_MEMORY_USER_ID,
-					status: "all",
-					from: parsedFrom,
-					to: parsedTo,
-					limit: optionalFiniteNumberArg(limit, "limit"),
-				})
-				return {
-					ok: true,
-					text: llmString("tool_results.memory.found_count", {
-						count: result.memories.length,
-						warnings: warnings.length ? ` ${warnings.join(" ")}` : "",
-					}),
-					data: {
-						memories: result.memories.map(publicMemoryItem),
-						...(warnings.length ? { warnings } : {}),
-					},
-				}
-			}
+		execute: async ({ limit, domain, symbol, kind, theme, tags }) => {
 			const store = await loadMemoryStore()
 			const result = await store.list({
 				limit: boundedToolLimit(limit, 25, 1, 100),
@@ -328,7 +258,6 @@ export const memoryTools: BuiltinTool[] = [
 					properties: {
 						memory_id: { type: "string", description: "" },
 						content: { type: "string", description: "" },
-						event_at: { type: "string", description: "" },
 						tags: { type: "array", items: { type: "string" }, description: "" },
 						metadata: { type: "object", description: "" },
 					},
@@ -336,102 +265,10 @@ export const memoryTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ memory_id, content, event_at, tags, metadata }) => {
+		execute: async ({ memory_id, content, tags, metadata }) => {
 			const memoryId = requiredStringArg(memory_id, "memory_id")
-			const recovered = event_at === undefined || event_at === null || event_at === ""
-				? null
-				: recoverLocalDateTimeInput(event_at, "event_at")
 			const parsedTags = optionalStringArray(tags, "tags")
 			const parsedMetadata = optionalRecord(metadata, "metadata")
-			const app = getAppHandle()
-			const hasEventIndex = Boolean(app.getWorkingMemory(memoryId))
-			if (hasEventIndex) {
-				let metadataUpdate: MemoryRecord | null = null
-				if (parsedTags || parsedMetadata) {
-					const store = await loadMemoryStore()
-					metadataUpdate = await store.update(memoryId, {
-						...(hasValue(content) ? { content: optionalStringArg(content, "content") ?? "" } : {}),
-						...(parsedTags ? { tags: parsedTags } : {}),
-						...(parsedMetadata ? { metadata: parsedMetadata } : {}),
-					})
-					if (!metadataUpdate) {
-						return {
-							ok: true,
-							text: llmString("tool_results.memory.not_found", { memory_id: memoryId }),
-							data: { action: "not_found", memory_id: memoryId },
-						}
-					}
-				}
-				if (!hasValue(content) && !recovered) {
-					return {
-						ok: true,
-						text: llmString("tool_results.memory.updated", { memory_id: memoryId, warnings: "" }),
-						data: { memory: publicSemanticMemory(requireMemory(metadataUpdate)) },
-					}
-				}
-				const input: Parameters<typeof updateWorkingMemory>[0] = {
-					memoryId,
-					userId: SHARED_MEMORY_USER_ID,
-				}
-				if (content !== undefined && content !== null) input.content = optionalStringArg(content, "content")
-				if (recovered) input.eventAt = recovered.timestamp
-				const result = await updateWorkingMemory(input)
-				return {
-					ok: true,
-					text: llmString("tool_results.memory.updated", {
-						memory_id: result.memory.memoryId,
-						warnings: joinWarnings(recovered?.warning, result.warning),
-					}),
-					data: {
-						memory: publicMemoryItem(result.memory),
-						...dataWarnings(recovered?.warning, result.warning),
-					},
-				}
-			}
-			if (recovered) {
-				const store = await loadMemoryStore()
-				const memory = hasValue(content) || parsedTags || parsedMetadata
-					? await store.update(memoryId, {
-						...(hasValue(content) ? { content: optionalStringArg(content, "content") ?? "" } : {}),
-						...(parsedTags ? { tags: parsedTags } : {}),
-						...(parsedMetadata ? { metadata: parsedMetadata } : {}),
-					})
-					: await store.get(memoryId)
-				if (!memory) {
-					return {
-						ok: true,
-						text: llmString("tool_results.memory.not_found", { memory_id: memoryId }),
-						data: { action: "not_found", memory_id: memoryId },
-					}
-				}
-				const row = app.upsertWorkingMemory({
-					memoryId,
-					userId: SHARED_MEMORY_USER_ID,
-					eventAt: recovered.timestamp,
-					content: memory.content,
-				})
-				return {
-					ok: true,
-					text: llmString("tool_results.memory.updated_for_event", {
-						memory_id: memoryId,
-						event_at: formatLocalDateTime(row.eventAt),
-						warnings: joinWarnings(recovered.warning),
-					}),
-					data: {
-						memory: publicMemoryItem({
-							memoryId: row.memoryId,
-							userId: row.userId,
-							status: row.status,
-							eventAt: row.eventAt,
-							eventAtLocal: formatLocalDateTime(row.eventAt),
-							content: memory.content,
-							createdAt: row.createdAt,
-							updatedAt: row.updatedAt,
-						}),
-						...dataWarnings(recovered.warning),
-					},
-				}
-			}
 			if (!hasValue(content) && !parsedTags && !parsedMetadata) {
 				return {
 					ok: true,
@@ -440,11 +277,11 @@ export const memoryTools: BuiltinTool[] = [
 				}
 			}
 			const store = await loadMemoryStore()
-			const memory = await store.update(memoryId, {
-				...(hasValue(content) ? { content: optionalStringArg(content, "content") ?? "" } : {}),
-				...(parsedTags ? { tags: parsedTags } : {}),
-				...(parsedMetadata ? { metadata: parsedMetadata } : {}),
-			})
+			const input: MemoryStoreUpdateInput = {}
+			if (hasValue(content)) input.content = optionalStringArg(content, "content") ?? ""
+			if (parsedTags) input.tags = parsedTags
+			if (parsedMetadata) input.metadata = parsedMetadata
+			const memory = await store.update(memoryId, input)
 			if (!memory) {
 				return {
 					ok: true,
@@ -477,47 +314,16 @@ export const memoryTools: BuiltinTool[] = [
 		},
 		execute: async ({ memory_id }) => {
 			const memoryId = requiredStringArg(memory_id, "memory_id")
-			if (!getAppHandle().getWorkingMemory(memoryId)) {
-				const store = await loadMemoryStore()
-				await store.delete(memoryId)
-				return {
-					ok: true,
-					text: llmString("tool_results.memory.deleted", { memory_id: memoryId }),
-					data: { action: "deleted", memory_id: memoryId, backend_deleted: true },
-				}
-			}
-			const memory = await deleteWorkingMemory({ memoryId, userId: SHARED_MEMORY_USER_ID })
+			const store = await loadMemoryStore()
+			await store.delete(memoryId)
 			return {
 				ok: true,
-				text: memory.backendDeleted
-					? llmString("tool_results.memory.deleted", { memory_id: memory.memory.memoryId })
-					: llmString("tool_results.memory.deleted_local", {
-						memory_id: memory.memory.memoryId,
-						warnings: joinWarnings(memory.warning),
-					}),
-				data: {
-					action: memory.backendDeleted ? "deleted" : "deleted_locally",
-					memory: publicMemoryItem(memory.memory),
-					backend_deleted: memory.backendDeleted,
-					local_deleted: memory.localDeleted,
-					...dataWarnings(memory.warning),
-				},
+				text: llmString("tool_results.memory.deleted", { memory_id: memoryId }),
+				data: { action: "deleted", memory_id: memoryId, backend_deleted: true },
 			}
 		},
 	},
 ]
-
-function requireMemory<T>(memory: T | null): T {
-	if (!memory) throw new Error(llmString("tool_errors.memory.not_stored"))
-	return memory
-}
-
-function parseOptionalToolDateTime(value: unknown, field: string, warnings: string[]): number | undefined {
-	if (value === undefined || value === null || value === "") return undefined
-	const recovered = recoverLocalDateTimeInput(value, field)
-	if (recovered.warning) warnings.push(recovered.warning)
-	return recovered.timestamp
-}
 
 function coerceTextArg(value: unknown): string {
 	if (typeof value === "string") return value
@@ -526,16 +332,6 @@ function coerceTextArg(value: unknown): string {
 		return JSON.stringify(value)
 	} catch {
 		return String(value)
-	}
-}
-
-function publicMemoryItem(memory: WorkingMemoryItem): Record<string, unknown> {
-	return {
-		memory_id: memory.memoryId,
-		event_at: memory.eventAtLocal,
-		content: memory.content,
-		created_at: formatLocalDateTime(memory.createdAt),
-		updated_at: formatLocalDateTime(memory.updatedAt),
 	}
 }
 
@@ -671,13 +467,6 @@ function hasValue(value: unknown): boolean {
 function joinWarnings(...warnings: Array<string | undefined>): string {
 	const kept = warnings.filter((warning): warning is string => Boolean(warning))
 	return kept.length ? ` ${kept.join(" ")}` : ""
-}
-
-function dataWarnings(...warnings: Array<string | undefined>): Record<string, unknown> {
-	const kept = warnings.filter((warning): warning is string => Boolean(warning))
-	if (!kept.length) return {}
-	if (kept.length === 1) return { warning: kept[0] }
-	return { warnings: kept }
 }
 
 const MEMORY_ID_QUERY_OPERATORS = new Set<MemoryIdQueryOperator>([

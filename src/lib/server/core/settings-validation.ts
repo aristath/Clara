@@ -74,16 +74,6 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (isRecord(input.postRunHook)) {
 		result.postRunHook = { taskId: asString(input.postRunHook.taskId, "postRunHook.taskId") }
 	}
-	if (isRecord(input.workingMemoryContext)) {
-		const workingMemoryContext: DeviceSettings["workingMemoryContext"] = {}
-		if (isFiniteNumber(input.workingMemoryContext.pastDays)) {
-			workingMemoryContext.pastDays = Math.max(0, input.workingMemoryContext.pastDays)
-		}
-		if (isFiniteNumber(input.workingMemoryContext.futureDays)) {
-			workingMemoryContext.futureDays = Math.max(0, input.workingMemoryContext.futureDays)
-		}
-		result.workingMemoryContext = workingMemoryContext
-	}
 	if (isRecord(input.memoryStore)) {
 		const raw: Record<string, unknown> = isRecord(input.memoryStore.mem0) ? input.memoryStore.mem0 : {}
 		const mem0: NonNullable<DeviceSettings["memoryStore"]>["mem0"] = {}
@@ -110,10 +100,6 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		result.memoryStore = { mem0 }
 	}
 	return result
-}
-
-function isFiniteNumber(value: unknown): value is number {
-	return typeof value === "number" && Number.isFinite(value)
 }
 
 export function validateUserPreferences(input: unknown): UserPreferences {

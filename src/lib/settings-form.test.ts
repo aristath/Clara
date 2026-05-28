@@ -7,8 +7,6 @@ import {
 	memoryStoreFormFromSettings,
 	memoryStoreFromForm,
 	memoryStoreFromSettings,
-	workingMemoryContextFromForm,
-	workingMemoryContextFromSettings,
 } from "./settings-form"
 
 const baseSettings: Settings = {
@@ -45,7 +43,6 @@ describe("deviceSettingsFromSettings", () => {
 				user: { enabled: true, intervalMs: 3000, minIdleMs: 4000 },
 			},
 			postRunHook: { taskId: "after-run" },
-			workingMemoryContext: { pastDays: 2, futureDays: 3 },
 			memoryStore: { mem0: { userId: "ari" } },
 			contextSize: 8192,
 			workspace: "/tmp/clara-workspace",
@@ -63,7 +60,6 @@ describe("deviceSettingsFromSettings", () => {
 			toolIntentGuard: settings.toolIntentGuard,
 			autonomy: settings.autonomy,
 			postRunHook: settings.postRunHook,
-			workingMemoryContext: settings.workingMemoryContext,
 			memoryStore: settings.memoryStore,
 		})
 	})
@@ -114,44 +110,6 @@ describe("memoryContextFromForm", () => {
 			minScore: -4,
 			maxChars: 200,
 			timeoutMs: 100,
-		})
-	})
-})
-
-describe("workingMemoryContextFromSettings", () => {
-	it("fills missing working-memory context settings with app defaults", () => {
-		expect(workingMemoryContextFromSettings(baseSettings)).toEqual({
-			pastDays: 7,
-			futureDays: 7,
-		})
-	})
-
-	it("preserves explicit working-memory context window values", () => {
-		expect(workingMemoryContextFromSettings({
-			...baseSettings,
-			workingMemoryContext: { pastDays: 3, futureDays: 8 },
-		})).toEqual({
-			pastDays: 3,
-			futureDays: 8,
-		})
-	})
-
-	it("normalizes invalid stored working-memory context values", () => {
-		expect(workingMemoryContextFromSettings({
-			...baseSettings,
-			workingMemoryContext: { pastDays: Number.NaN, futureDays: -4 },
-		})).toEqual({
-			pastDays: 7,
-			futureDays: 0,
-		})
-	})
-})
-
-describe("workingMemoryContextFromForm", () => {
-	it("clamps negative window values to zero", () => {
-		expect(workingMemoryContextFromForm({ pastDays: -2, futureDays: -1 })).toEqual({
-			pastDays: 0,
-			futureDays: 0,
 		})
 	})
 })

@@ -20,11 +20,11 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `event_item_remove` | Remove a local Clara event item |
 | `event_item_show` | Show one local Clara event item |
 | `event_query` | Query local event items by text and/or RecurrenceRule-expanded JSON date range |
-| `remember_memory` | Store a memory; `event_at` records when it is about |
+| `remember_memory` | Store a semantic memory |
 | `search_memories` | Search stored memories by meaning and optional filters |
-| `list_memories` | List memories, optionally by event-time bounds |
+| `list_memories` | List stored memories with optional semantic metadata filters |
 | `query_memory_ids` | Query the memory database with deterministic filters and return only matching IDs |
-| `update_memory` | Update memory content or event time |
+| `update_memory` | Update memory content, tags, or metadata |
 | `delete_memory` | Delete a memory |
 | `notify_user` | Send a Telegram notification |
 | `search_previous_chats` | Semantic search over previous chats |
@@ -46,6 +46,11 @@ Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansio
 filters scope duplicate detection independently from the metadata that will be
 stored with the memory. Use metadata field names with string values for exact
 matches; `tags` may be a string array.
+
+Time-based facts do not belong in memory tools. Reminders, dated logs,
+birthdays, medication schedules, and date-range questions should use
+`event_item_add`, `event_item_change`, `event_item_remove`, `event_item_show`,
+and `event_query`.
 
 `query_memory_ids` is the deterministic memory-index lookup tool. It queries the
 Mem0 pgvector/Postgres store directly with parameterized JSONB filters and

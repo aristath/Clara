@@ -9,7 +9,6 @@ import { buildSettingsStore } from './settings-store.ts'
 import { prepareAppStatements } from './statements.ts'
 import { buildTaskRunsStore } from './task-runs-store.ts'
 import { buildWorkQueueStore } from './work-queue-store.ts'
-import { buildWorkingMemoryStore } from './working-memory-store.ts'
 
 export type {
 	ScheduledTask,
@@ -32,11 +31,6 @@ export type {
 	WorkItemInput,
 	WorkItemRunMode,
 	WorkQueueStatus,
-	WorkingMemory,
-	WorkingMemoryInput,
-	WorkingMemoryListStatus,
-	WorkingMemoryPatch,
-	WorkingMemoryStatus,
 } from './types'
 
 export const APP_DB_PATH = join(CLARA_DIR, 'app.sqlite')
@@ -51,7 +45,6 @@ function buildAppHandle(db: DatabaseType) {
 		...buildScheduledTasksStore(db, stmts),
 		...buildWorkQueueStore(db, stmts),
 		...buildTaskRunsStore(stmts),
-		...buildWorkingMemoryStore(stmts),
 	}
 }
 

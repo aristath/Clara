@@ -12,10 +12,6 @@ import { defaultToolPermissions, normalizeToolPermissions } from "$lib/tool-perm
 import { DEFAULT_URL_SUMMARIZER_BASE_URL, type DeviceSettings, type MCPServerConfig, type Settings, type UserPreferences } from "$lib/types/settings"
 
 const DEVICE_SETTINGS_KEY = "device_settings"
-const DEFAULT_WORKING_MEMORY_CONTEXT = {
-	pastDays: 7,
-	futureDays: 7,
-}
 
 function deviceDefaults(): DeviceSettings {
 	return {
@@ -28,7 +24,6 @@ function deviceDefaults(): DeviceSettings {
 		toolPermissions: defaultToolPermissions(),
 		toolIntentGuard: defaultToolIntentGuard(),
 		autonomy: normalizeAutonomySettings(undefined),
-		workingMemoryContext: DEFAULT_WORKING_MEMORY_CONTEXT,
 	}
 }
 
@@ -90,7 +85,6 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 	const raw = input as Record<string, unknown>
 	const postRunHook = pickPostRunHook(raw.postRunHook)
 	const memoryStore = pickMemoryStore(raw.memoryStore)
-	const workingMemoryContext = pickWorkingMemoryContext(raw.workingMemoryContext)
 	const autonomy = pickAutonomySettings(raw.autonomy)
 	return {
 		...(typeof raw.llmBaseUrl === "string" ? { llmBaseUrl: raw.llmBaseUrl } : {}),
@@ -103,7 +97,6 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 		...(raw.toolIntentGuard !== undefined ? { toolIntentGuard: normalizeToolIntentGuard(raw.toolIntentGuard) } : {}),
 		...(autonomy ? { autonomy } : {}),
 		...(postRunHook ? { postRunHook } : {}),
-		...(workingMemoryContext ? { workingMemoryContext } : {}),
 		...(memoryStore ? { memoryStore } : {}),
 	}
 }
@@ -111,18 +104,6 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 function pickAutonomySettings(value: unknown): DeviceSettings["autonomy"] | undefined {
 	if (!isRecord(value)) return undefined
 	return normalizeAutonomySettings(value)
-}
-
-function pickWorkingMemoryContext(value: unknown): DeviceSettings["workingMemoryContext"] | undefined {
-	if (!isRecord(value)) return undefined
-	const result: NonNullable<DeviceSettings["workingMemoryContext"]> = {}
-	result.pastDays = isFiniteNumber(value.pastDays) ? Math.max(0, value.pastDays) : DEFAULT_WORKING_MEMORY_CONTEXT.pastDays
-	result.futureDays = isFiniteNumber(value.futureDays) ? Math.max(0, value.futureDays) : DEFAULT_WORKING_MEMORY_CONTEXT.futureDays
-	return result
-}
-
-function isFiniteNumber(value: unknown): value is number {
-	return typeof value === "number" && Number.isFinite(value)
 }
 
 function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefined {

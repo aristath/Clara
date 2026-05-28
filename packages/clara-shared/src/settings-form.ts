@@ -1,7 +1,6 @@
 import type { DeviceSettings, Settings } from "./types.ts"
 
 export type MemoryContextSettings = Required<NonNullable<Settings["memoryContext"]>>
-export type WorkingMemoryContextSettings = Required<NonNullable<Settings["workingMemoryContext"]>>
 export type MemoryStoreSettings = NonNullable<Settings["memoryStore"]>
 
 export interface MemoryContextForm {
@@ -23,22 +22,12 @@ export interface MemoryStoreForm {
 	duplicateThreshold: number
 }
 
-export interface WorkingMemoryContextForm {
-	pastDays: number
-	futureDays: number
-}
-
 const DEFAULT_MEMORY_CONTEXT: MemoryContextSettings = {
 	enabled: true,
 	limit: 5,
 	minScore: 0.35,
 	maxChars: 1600,
 	timeoutMs: 1800,
-}
-
-const DEFAULT_WORKING_MEMORY_CONTEXT: WorkingMemoryContextSettings = {
-	pastDays: 7,
-	futureDays: 7,
 }
 
 const DEFAULT_MEM0 = {
@@ -70,21 +59,6 @@ export function memoryContextFromForm(form: MemoryContextForm): MemoryContextSet
 		minScore: Number(form.minScore) || 0,
 		maxChars: Math.max(200, Math.floor(Number(form.maxChars) || DEFAULT_MEMORY_CONTEXT.maxChars)),
 		timeoutMs: Math.max(100, Math.floor(Number(form.timeoutMs) || DEFAULT_MEMORY_CONTEXT.timeoutMs)),
-	}
-}
-
-export function workingMemoryContextFromSettings(settings: Settings): WorkingMemoryContextSettings {
-	const source = settings.workingMemoryContext ?? {}
-	return {
-		pastDays: Math.max(0, finiteNumber(source.pastDays, DEFAULT_WORKING_MEMORY_CONTEXT.pastDays)),
-		futureDays: Math.max(0, finiteNumber(source.futureDays, DEFAULT_WORKING_MEMORY_CONTEXT.futureDays)),
-	}
-}
-
-export function workingMemoryContextFromForm(form: WorkingMemoryContextForm): WorkingMemoryContextSettings {
-	return {
-		pastDays: Math.max(0, finiteNumber(form.pastDays, DEFAULT_WORKING_MEMORY_CONTEXT.pastDays)),
-		futureDays: Math.max(0, finiteNumber(form.futureDays, DEFAULT_WORKING_MEMORY_CONTEXT.futureDays)),
 	}
 }
 
@@ -169,9 +143,6 @@ export function deviceSettingsFromSettings(
 	}
 	if (settings.postRunHook !== undefined) {
 		deviceSettings.postRunHook = settings.postRunHook
-	}
-	if (settings.workingMemoryContext !== undefined) {
-		deviceSettings.workingMemoryContext = settings.workingMemoryContext
 	}
 	if (settings.memoryStore !== undefined) {
 		deviceSettings.memoryStore = settings.memoryStore

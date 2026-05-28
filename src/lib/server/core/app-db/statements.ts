@@ -235,43 +235,6 @@ export function prepareAppStatements(db: DatabaseType) {
 		  ORDER BY created_at ASC, id ASC
 		  LIMIT ?
 		`),
-		upsertWorkingMemory: db.prepare(`
-		  INSERT INTO working_memories (memory_id, user_id, status, event_at, content, created_at, updated_at)
-		  VALUES (@memoryId, @userId, @status, @eventAt, @content, @now, @now)
-		  ON CONFLICT(memory_id) DO UPDATE SET
-		    user_id = excluded.user_id,
-		    status = excluded.status,
-		    event_at = excluded.event_at,
-		    content = excluded.content,
-		    updated_at = excluded.updated_at
-		`),
-		getWorkingMemory: db.prepare(`SELECT * FROM working_memories WHERE memory_id = ?`),
-		listActiveWorkingMemories: db.prepare(`
-		  SELECT * FROM working_memories
-		  WHERE user_id = ?
-		    AND status = 'active'
-		    AND event_at IS NOT NULL
-		  ORDER BY event_at ASC, created_at ASC
-		  LIMIT ?
-		`),
-		listWorkingMemories: db.prepare(`
-		  SELECT * FROM working_memories
-		  WHERE user_id = @userId
-		    AND (@status = 'all' OR status = @status)
-		    AND event_at IS NOT NULL
-		  ORDER BY event_at ASC, created_at ASC
-		  LIMIT @limit
-		`),
-		updateWorkingMemory: db.prepare(`
-		  UPDATE working_memories
-		  SET status = COALESCE(@status, status),
-		      event_at = CASE WHEN @hasEventAt THEN @eventAt ELSE event_at END,
-		      content = CASE WHEN @hasContent THEN @content ELSE content END,
-		      updated_at = @now
-		  WHERE memory_id = @memoryId
-		  RETURNING *
-		`),
-		deleteWorkingMemory: db.prepare(`DELETE FROM working_memories WHERE memory_id = ?`),
 	}
 }
 

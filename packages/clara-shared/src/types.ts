@@ -266,10 +266,6 @@ export interface DeviceSettings {
 	toolIntentGuard?: ToolIntentGuardSettings
 	autonomy?: AutonomySettings
 	postRunHook?: { taskId: string }
-	workingMemoryContext?: {
-		pastDays?: number
-		futureDays?: number
-	}
 	memoryStore?: {
 		mem0?: {
 			userId?: string
