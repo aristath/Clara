@@ -41,8 +41,8 @@ struct Config {
     idle_ttl_seconds: u64,
     #[serde(default = "default_max_session_seconds")]
     max_session_seconds: u64,
-    #[serde(default = "default_max_firefox_rss_mb")]
-    max_firefox_rss_mb: u64,
+    #[serde(default = "default_max_firefox_memory_mb", alias = "maxFirefoxRssMb")]
+    max_firefox_memory_mb: u64,
 }
 
 #[derive(Clone)]
@@ -145,7 +145,7 @@ fn default_max_session_seconds() -> u64 {
     3600
 }
 
-fn default_max_firefox_rss_mb() -> u64 {
+fn default_max_firefox_memory_mb() -> u64 {
     1200
 }
 
@@ -339,8 +339,8 @@ impl ManagedSession {
             return Ok(());
         }
 
-        if let Err(err) = self.reset_if_rss_exceeded(config).await {
-            tracing::debug!("RSS check failed: {err:#}");
+        if let Err(err) = self.reset_if_memory_exceeded(config).await {
+            tracing::debug!("memory check failed: {err:#}");
         }
         Ok(())
     }
@@ -351,8 +351,8 @@ impl ManagedSession {
             self.reset().await;
             return;
         }
-        if let Err(err) = self.reset_if_rss_exceeded(config).await {
-            tracing::debug!("RSS check failed: {err:#}");
+        if let Err(err) = self.reset_if_memory_exceeded(config).await {
+            tracing::debug!("memory check failed: {err:#}");
         }
     }
 
@@ -381,18 +381,18 @@ impl ManagedSession {
         Ok(false)
     }
 
-    async fn reset_if_rss_exceeded(&mut self, config: &Config) -> Result<bool> {
-        if config.max_firefox_rss_mb == 0 {
+    async fn reset_if_memory_exceeded(&mut self, config: &Config) -> Result<bool> {
+        if config.max_firefox_memory_mb == 0 {
             return Ok(false);
         }
         let Some(pid) = self.client.as_ref().and_then(McpClient::child_pid) else {
             return Ok(false);
         };
-        let rss_mb = process_group_rss_mb(pid).await?;
-        if rss_mb > config.max_firefox_rss_mb {
+        let memory_mb = session_memory_mb(pid).await?;
+        if memory_mb > config.max_firefox_memory_mb {
             tracing::warn!(
-                "resetting Firefox MCP session after RSS exceeded: {rss_mb}MB > {}MB",
-                config.max_firefox_rss_mb
+                "resetting Firefox MCP session after memory exceeded: {memory_mb}MB > {}MB",
+                config.max_firefox_memory_mb
             );
             self.reset().await;
             return Ok(true);
@@ -725,6 +725,43 @@ fn parse_page_idx(line: &str) -> Option<u64> {
     rest[..end].parse().ok()
 }
 
+async fn session_memory_mb(pid: u32) -> Result<u64> {
+    match cgroup_memory_mb(pid).await {
+        Ok(Some(value)) => Ok(value),
+        Ok(None) => process_group_rss_mb(pid).await,
+        Err(err) => {
+            tracing::debug!("cgroup memory check failed: {err:#}");
+            process_group_rss_mb(pid).await
+        }
+    }
+}
+
+async fn cgroup_memory_mb(pid: u32) -> Result<Option<u64>> {
+    let cgroup = tokio::fs::read_to_string(format!("/proc/{pid}/cgroup"))
+        .await
+        .with_context(|| format!("read /proc/{pid}/cgroup"))?;
+    let Some(path) = parse_unified_cgroup_path(&cgroup) else {
+        return Ok(None);
+    };
+    let memory_path = Path::new("/sys/fs/cgroup")
+        .join(path.trim_start_matches('/'))
+        .join("memory.current");
+    let text = tokio::fs::read_to_string(&memory_path)
+        .await
+        .with_context(|| format!("read {}", memory_path.display()))?;
+    let bytes = text
+        .trim()
+        .parse::<u64>()
+        .with_context(|| format!("parse {}", memory_path.display()))?;
+    Ok(Some((bytes + 1024 * 1024 - 1) / (1024 * 1024)))
+}
+
+fn parse_unified_cgroup_path(text: &str) -> Option<&str> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("0::"))
+        .filter(|path| !path.is_empty())
+}
+
 async fn process_group_rss_mb(pgid: u32) -> Result<u64> {
     let output = Command::new("ps")
         .args(["-eo", "pgid=,rss="])
@@ -790,7 +827,7 @@ mod tests {
             max_pages: 3,
             idle_ttl_seconds: 600,
             max_session_seconds: 3600,
-            max_firefox_rss_mb: 1200,
+            max_firefox_memory_mb: 1200,
         }
     }
 
@@ -830,5 +867,14 @@ mod tests {
             parse_page_count("[0] New Tab\n[1] Example\nnot a page\n  [2] Other"),
             3
         );
+    }
+
+    #[test]
+    fn parses_unified_cgroup_path() {
+        assert_eq!(
+            parse_unified_cgroup_path("0::/user.slice/user-1000.slice/app.slice/foo.service\n"),
+            Some("/user.slice/user-1000.slice/app.slice/foo.service")
+        );
+        assert_eq!(parse_unified_cgroup_path("12:cpu:/legacy\n"), None);
     }
 }
