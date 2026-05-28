@@ -21,19 +21,19 @@ describe("event store", () => {
 				allDay: true,
 				metadata: { birth_year: 1986 },
 				at: { month: 5, day: 24 },
-				until: null,
+				duration: "PT0S",
 				recurrence: { "@type": "RecurrenceRule", frequency: "yearly" },
 			})
 
-			const row = event.db.prepare("SELECT metadata, at, until, recurrence FROM event_items WHERE id = 1").get() as {
+			const row = event.db.prepare("SELECT metadata, at, duration, recurrence FROM event_items WHERE id = 1").get() as {
 				metadata: string
 				at: string
-				until: string | null
+				duration: string
 				recurrence: string
 			}
 			expect(JSON.parse(row.metadata)).toEqual({ birth_year: 1986 })
 			expect(JSON.parse(row.at)).toEqual({ month: 5, day: 24 })
-			expect(row.until).toBeNull()
+			expect(row.duration).toBe("PT0S")
 			expect(JSON.parse(row.recurrence)).toEqual({ "@type": "RecurrenceRule", frequency: "yearly" })
 		} finally {
 			event.db.close()
@@ -65,6 +65,59 @@ describe("event store", () => {
 		}
 	})
 
+	it("lists items whose duration overlaps the requested range", () => {
+		const event = createEventDb(":memory:")
+		try {
+			event.createItem({
+				title: "Migraine",
+				at: { year: 2026, month: 5, day: 27, hour: 23 },
+				duration: "PT3H",
+			})
+
+			const occurrences = event.listOccurrences({
+				from: { year: 2026, month: 5, day: 28 },
+				to: { year: 2026, month: 5, day: 28 },
+			})
+
+			expect(occurrences).toMatchObject([
+				{
+					itemId: 1,
+					title: "Migraine",
+					at: { year: 2026, month: 5, day: 27, hour: 23 },
+					duration: "PT3H",
+					recurring: false,
+				},
+			])
+		} finally {
+			event.db.close()
+		}
+	})
+
+	it("treats all-day items as covering the whole day when no duration is set", () => {
+		const event = createEventDb(":memory:")
+		try {
+			event.createItem({
+				title: "John's birthday",
+				allDay: true,
+				at: { year: 2026, month: 5, day: 24 },
+			})
+
+			const midday = event.listOccurrences({
+				from: { year: 2026, month: 5, day: 24, hour: 12 },
+				to: { year: 2026, month: 5, day: 24, hour: 18 },
+			})
+			const nextDay = event.listOccurrences({
+				from: { year: 2026, month: 5, day: 25 },
+				to: { year: 2026, month: 5, day: 25 },
+			})
+
+			expect(midday.map((occurrence) => occurrence.title)).toEqual(["John's birthday"])
+			expect(nextDay).toEqual([])
+		} finally {
+			event.db.close()
+		}
+	})
+
 	it("expands yearly partial-date occurrences", () => {
 		const event = createEventDb(":memory:")
 		try {
@@ -85,6 +138,39 @@ describe("event store", () => {
 					itemId: 1,
 					title: "John's birthday",
 					at: { year: 2026, month: 5, day: 24 },
+					recurring: true,
+				},
+			])
+		} finally {
+			event.db.close()
+		}
+	})
+
+	it("lets rrule omit invalid leap-day recurrence instances", () => {
+		const event = createEventDb(":memory:")
+		try {
+			event.createItem({
+				title: "Leap birthday",
+				allDay: true,
+				at: { month: 2, day: 29 },
+				recurrence: { "@type": "RecurrenceRule", frequency: "yearly" },
+			})
+
+			const nonLeapYear = event.listOccurrences({
+				from: { year: 2025, month: 2, day: 1 },
+				to: { year: 2025, month: 3, day: 1 },
+			})
+			const leapYear = event.listOccurrences({
+				from: { year: 2028, month: 2, day: 1 },
+				to: { year: 2028, month: 3, day: 1 },
+			})
+
+			expect(nonLeapYear).toEqual([])
+			expect(leapYear).toMatchObject([
+				{
+					itemId: 1,
+					title: "Leap birthday",
+					at: { year: 2028, month: 2, day: 29 },
 					recurring: true,
 				},
 			])
@@ -161,10 +247,16 @@ describe("event store", () => {
 			})).toThrow("at has invalid date parts")
 
 			expect(() => event.createItem({
-				title: "Backwards",
+				title: "Bad duration",
 				at: { year: 2026, month: 5, day: 28, hour: 10 },
-				until: { hour: 9 },
-			})).toThrow("until must be greater than or equal to at")
+				duration: "1 hour",
+			})).toThrow("duration must be an ISO 8601 duration string")
+
+			expect(() => event.createItem({
+				title: "Bad duration",
+				at: { year: 2026, month: 5, day: 28, hour: 10 },
+				duration: "P1WT1H",
+			})).toThrow("duration weeks cannot be combined")
 		} finally {
 			event.db.close()
 		}
@@ -240,18 +332,19 @@ describe("event store", () => {
 			const item = event.createItem({
 				title: "Appointment",
 				at: { year: 2026, month: 5, day: 28, hour: 10 },
-				until: { year: 2026, month: 5, day: 28, hour: 11 },
+				duration: "pt1h",
 			})
+			expect(item.duration).toBe("PT1H")
 
 			const updated = event.updateItem(item.id, {
 				title: "Moved appointment",
-				until: null,
+				duration: null,
 				recurrence: { "@type": "RecurrenceRule", frequency: "weekly", count: 2 },
 			})
 			expect(updated).toMatchObject({
 				id: item.id,
 				title: "Moved appointment",
-				until: null,
+				duration: "PT0S",
 				recurrence: { "@type": "RecurrenceRule", frequency: "weekly", count: 2 },
 			})
 
