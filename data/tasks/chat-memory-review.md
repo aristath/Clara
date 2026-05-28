@@ -82,7 +82,7 @@ CLARA_MEMORY_EOF
 export CLARA_MEMORY
 
 node <<'NODE'
-const base = (process.env.CLARA_BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
+const base = "http://127.0.0.1:3000";
 const memory = process.env.CLARA_MEMORY || "";
 
 if (!memory || !String(memory).trim()) {
@@ -116,6 +116,6 @@ timeout: 30
 
 ```bash
 node "$CLARA_APP_ROOT/scripts/chat-memory-review.mjs" mark <<'JSON'
-{"session_id": {{item.session_id.json}}, "through_message_id": {{item.through_message_id.json}}}
+{"user_id": {{item.user_id.json}}, "session_id": {{item.session_id.json}}, "through_message_id": {{item.through_message_id.json}}}
 JSON
 ```

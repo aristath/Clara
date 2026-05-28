@@ -1,7 +1,6 @@
 # Clara Shared-State Investigation
 
-Status: live migration completed while Clara services were stopped. Code changes
-are tested locally and pending deployment/restart on the live Pi.
+Status: live migration completed. Clara services are running on the live Pi.
 
 ## User-Approved Direction
 
@@ -335,6 +334,13 @@ Live overlay task changes made:
 - finance task safety guards now check `~/.clara/task-data`
 - live overlay `soul-update.md` is disabled
 
+Follow-up fix:
+
+- `soul-update` was redesigned to read and mark pending reactions across all
+  per-user session DBs via `scripts/soul-reactions.mjs`
+- the task now reads/writes shared `~/.clara/identity/SOUL.md`
+- the core task is enabled again after the multi-user reaction fix
+
 ### Task Files That Need Path Restructure
 
 Finance/security task chain:
@@ -405,10 +411,9 @@ the reaction DB access must not accidentally switch to the legacy root
 `chat-memory-review.md` uses `scripts/chat-memory-review.mjs`:
 
 - The script uses current user context through the sessions DB helpers.
-- If memory becomes shared but sessions remain per-user, this task also needs an
-  explicit policy:
-  - review one user's chats, or
-  - iterate all users' session DBs and store durable memories into shared Mem0.
+- Follow-up fix: the script now iterates all per-user session DBs and includes
+  `user_id` in each review item so the cursor is marked in the correct user DB.
+- Stored durable memories go through the shared Clara memory API.
 
 `log.md` currently stores taxonomy aliases under:
 
@@ -429,9 +434,9 @@ If logs should feed shared Clara memory, this task needs cleanup:
 
 - `~/.clara/users/*/scratchpad`
 
-If task scratchpads become shared, this task should include the new shared task
-scratch/data path too. If old per-user scratchpads remain only for chat/user
-temporary work, it can keep cleaning those as a separate concern.
+Follow-up fix: `cleanup-scratchpads` still cleans per-user scratchpads, and now
+also cleans stale files under shared task `.work` directories in
+`~/.clara/task-data`. It does not delete final task artifacts directly.
 
 ### Implementation Implications
 
@@ -593,6 +598,13 @@ Migration performed:
 - PostgreSQL `clara_memories`: updated `21939`; final `clara=21939`
 - PostgreSQL `clara_memories_entities`: updated `967`; final `clara=967`
 - historical `work_queue` and `task_runs` rows remain historical under `ari`
+
+### User Settings Cleanup Performed
+
+- backed up Dafni settings to:
+  `~/.clara/users/dafni/settings.json.bak-remove-stale-device-settings-20260528T062817Z`
+- removed stale per-user device settings from Dafni's settings file
+- kept only `contextSize`, `workspace`, and `memoryContext`
 
 ### Identity Migration Performed
 

@@ -1,6 +1,6 @@
 ---
 name: "Soul Update"
-enabled: false
+enabled: true
 schedule: "0 3 * * *"
 description: "Use accumulated chat reactions to conservatively update Clara's identity file when warranted."
 tags: CORE
@@ -14,12 +14,7 @@ timeout: 900
 ---
 
 ```bash
-count=$(sqlite3 @/.sessions.sqlite "SELECT COUNT(*) FROM reactions WHERE processed = 0")
-if [ "$count" -ge 100 ]; then
-  printf '[{"count":%s}]\n' "$count"
-else
-  printf '[]\n'
-fi
+node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" count --threshold 100
 ```
 
 --- step
@@ -40,7 +35,7 @@ timeout: 900
 ---
 
 ```bash
-sqlite3 @/.sessions.sqlite -json "SELECT r.type, m.content AS message_content, (SELECT json_group_array(json_object('role', c.role, 'content', c.content)) FROM messages c WHERE c.session_id = m.session_id AND c.id BETWEEN m.id - 5 AND m.id + 5 ORDER BY c.created_at ASC) AS context_window FROM reactions r JOIN messages m ON m.id = r.message_id WHERE r.processed = 0 ORDER BY r.created_at DESC LIMIT 200"
+node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" list --limit 200
 ```
 
 --- step
@@ -53,7 +48,7 @@ timeout: 900
 ---
 
 ```bash
-cat @/identity/SOUL.md
+cat ~/.clara/identity/SOUL.md
 ```
 
 --- step
@@ -132,7 +127,7 @@ timeout: 900
 ---
 
 ```bash
-sqlite3 @/.sessions.sqlite "UPDATE reactions SET processed = 1 WHERE processed = 0"
+node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark
 ```
 
 --- step
@@ -181,7 +176,7 @@ timeout: 900
 ---
 
 ```bash
-sqlite3 @/.sessions.sqlite "UPDATE reactions SET processed = 1 WHERE processed = 0"
+node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark
 ```
 
 --- step
@@ -278,7 +273,7 @@ timeout: 900
 ---
 
 ```bash
-sqlite3 @/.sessions.sqlite "UPDATE reactions SET processed = 1 WHERE processed = 0"
+node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark
 ```
 
 --- step
@@ -291,7 +286,7 @@ timeout: 900
 ---
 
 ```bash
-cp @/identity/SOUL.md @/identity/SOUL.md.$(date +%Y%m%d-%H%M%S).bak
+cp ~/.clara/identity/SOUL.md ~/.clara/identity/SOUL.md.$(date +%Y%m%d-%H%M%S).bak
 ```
 
 --- step
@@ -307,10 +302,12 @@ timeout: 30
 ```bash
 node <<'NODE'
 import { writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 const content = {{current-draft.json}};
-await writeFile("@/identity/SOUL.md", content, "utf8");
-console.log(JSON.stringify({ ok: true, path: "@/identity/SOUL.md", bytes: Buffer.byteLength(content, "utf8") }));
+await writeFile(join(homedir(), ".clara", "identity", "SOUL.md"), content, "utf8");
+console.log(JSON.stringify({ ok: true, path: "~/.clara/identity/SOUL.md", bytes: Buffer.byteLength(content, "utf8") }));
 NODE
 ```
 
@@ -325,7 +322,7 @@ timeout: 900
 ---
 
 ```bash
-test $(( $(date +%s) - $(stat -c %Y @/identity/SOUL.md) )) -lt 120 && echo 'verified' || (echo 'SOUL.md mtime unchanged — write_file was not called' && exit 1)
+test $(( $(date +%s) - $(stat -c %Y ~/.clara/identity/SOUL.md) )) -lt 120 && echo 'verified' || (echo 'SOUL.md mtime unchanged — write_file was not called' && exit 1)
 ```
 
 --- step
@@ -339,5 +336,5 @@ timeout: 900
 ---
 
 ```bash
-sqlite3 @/.sessions.sqlite "UPDATE reactions SET processed = 1 WHERE processed = 0"
+node "$CLARA_APP_ROOT/scripts/soul-reactions.mjs" mark
 ```
