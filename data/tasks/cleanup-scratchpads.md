@@ -2,7 +2,7 @@
 name: "Cleanup Scratchpads"
 enabled: true
 schedule: "0 4 * * *"
-description: "Delete scratchpad files older than ten days across all local users."
+description: "Delete stale scratchpad files and task work folders older than ten days."
 tags: CORE
 ---
 
@@ -17,10 +17,19 @@ timeout: 900
 set -euo pipefail
 
 users_root="$HOME/.clara/users"
-[ -d "$users_root" ] || exit 0
+task_data_root="$HOME/.clara/task-data"
 
-while IFS= read -r -d '' scratchpad; do
-	find "$scratchpad" -type f -mmin +14400 -delete
-	find "$scratchpad" -mindepth 1 -depth -type d -empty -delete
-done < <(find "$users_root" -type d -name scratchpad -print0)
+if [ -d "$users_root" ]; then
+	while IFS= read -r -d '' scratchpad; do
+		find "$scratchpad" -type f -mmin +14400 -delete
+		find "$scratchpad" -mindepth 1 -depth -type d -empty -delete
+	done < <(find "$users_root" -type d -name scratchpad -print0)
+fi
+
+if [ -d "$task_data_root" ]; then
+	while IFS= read -r -d '' workdir; do
+		find "$workdir" -type f -mmin +14400 -delete
+		find "$workdir" -mindepth 1 -depth -type d -empty -delete
+	done < <(find "$task_data_root" -type d -name .work -print0)
+fi
 ```

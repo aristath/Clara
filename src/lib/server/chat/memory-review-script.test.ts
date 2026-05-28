@@ -43,9 +43,10 @@ describe("chat-memory-review script command", () => {
 			"--limit", "4",
 			"--window-messages", "16",
 			"--older-than-minutes", "45",
-		], "", { listChatMemoryReviewCandidates })
+		], "", { listChatMemoryReviewCandidates, listUserIds: () => ["user-1"] })
 
 		expect(JSON.parse(output)).toEqual([{
+			user_id: "user-1",
 			session_id: "s1",
 			session_name: "Session",
 			from_message_id: 1,
@@ -63,12 +64,13 @@ describe("chat-memory-review script command", () => {
 	it("marks a review window from JSON stdin", () => {
 		const markChatMemoryReviewed = vi.fn()
 
-		const output = runChatMemoryReviewCommand("mark", [], '{"session_id":"s1","through_message_id":42}', {
+		const output = runChatMemoryReviewCommand("mark", [], '{"user_id":"user-1","session_id":"s1","through_message_id":42}', {
 			markChatMemoryReviewed,
 		})
 
 		expect(JSON.parse(output)).toEqual({
 			ok: true,
+			user_id: "user-1",
 			session_id: "s1",
 			through_message_id: 42,
 		})

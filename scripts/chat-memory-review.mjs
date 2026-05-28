@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 import { stdin as input } from "node:process"
+import { existsSync, readdirSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import {
 	listChatMemoryReviewCandidates,
 	markChatMemoryReviewed,
 } from "../src/lib/server/chat/memory-review.ts"
+import { getSessionsHandle } from "../src/lib/server/core/user-db.ts"
 
 /**
  * @typedef {{
@@ -14,6 +18,7 @@ import {
  *     olderThanMinutes?: number;
  *   }) => unknown[];
  *   markChatMemoryReviewed?: (sessionId: string, throughMessageId: number) => void;
+ *   listUserIds?: () => string[];
  * }} ChatMemoryReviewDeps
  */
 
@@ -39,6 +44,25 @@ function optionalNumber(value) {
 	return Number.isFinite(number) ? number : undefined
 }
 
+function usersRoot() {
+	return join(homedir(), ".clara", "users")
+}
+
+/** @param {string} userId */
+function sessionDbPath(userId) {
+	return join(usersRoot(), userId, ".sessions.sqlite")
+}
+
+function listUserIds() {
+	const root = usersRoot()
+	if (!existsSync(root)) return []
+	return readdirSync(root, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory())
+		.map((entry) => entry.name)
+		.filter((name) => /^[a-z0-9_-]+$/i.test(name) && existsSync(sessionDbPath(name)))
+		.sort((a, b) => a.localeCompare(b))
+}
+
 async function readStdin() {
 	const chunks = []
 	for await (const chunk of input) chunks.push(chunk)
@@ -57,11 +81,19 @@ export function runChatMemoryReviewCommand(command, args, stdinText = "", deps =
 	const flags = parseFlags(args)
 
 	if (command === "list") {
-		return JSON.stringify(list({
-			limit: optionalNumber(flags.get("limit")),
-			windowMessages: optionalNumber(flags.get("window-messages")),
-			olderThanMinutes: optionalNumber(flags.get("older-than-minutes")),
-		}), null, 2)
+		const limit = optionalNumber(flags.get("limit"))
+		const userIds = deps.listUserIds?.() ?? listUserIds()
+		const candidates = userIds.flatMap((userId) => {
+			/** @type {Record<string, unknown>} */
+			const options = {
+				limit,
+				windowMessages: optionalNumber(flags.get("window-messages")),
+				olderThanMinutes: optionalNumber(flags.get("older-than-minutes")),
+			}
+			if (!deps.listChatMemoryReviewCandidates) options.stmts = getSessionsHandle(userId).stmts
+			return list(options).map((candidate) => Object.assign({ user_id: userId }, candidate))
+		})
+		return JSON.stringify(candidates.slice(0, limit ?? candidates.length), null, 2)
 	}
 
 	if (command === "mark") {
@@ -72,10 +104,17 @@ export function runChatMemoryReviewCommand(command, args, stdinText = "", deps =
 				through_message_id: optionalNumber(flags.get("through-message-id")),
 			}
 		const sessionId = String(payload.session_id ?? "").trim()
+		const userId = String(payload.user_id ?? "").trim()
 		const throughMessageId = Number(payload.through_message_id)
-		mark(sessionId, throughMessageId)
+		if (!userId) throw new Error("user_id is required")
+		if (deps.markChatMemoryReviewed) {
+			mark(sessionId, throughMessageId)
+		} else {
+			mark(sessionId, throughMessageId, { stmts: getSessionsHandle(userId).stmts })
+		}
 		return JSON.stringify({
 			ok: true,
+			user_id: userId,
 			session_id: sessionId,
 			through_message_id: Math.floor(throughMessageId),
 		})
