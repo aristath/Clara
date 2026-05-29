@@ -32,6 +32,15 @@ memory-context display settings.
 | `CLARA_AUTONOMY_INTERVAL_MS` | `300000` | Idle autonomy interval in milliseconds |
 | `ACTIVITY_HEARTBEAT_MS` | `1500` | Default activity heartbeat interval in milliseconds; editable in Settings -> Device Runtime |
 
+## Tool Permissions
+
+Tool permissions are device settings edited in Settings. They have separate
+profiles for chat, tasks, and autonomy, so a tool can be available in normal
+conversation without being exposed to scheduled or manual task runs.
+
+Task prompt, MAGI, condition, and deterministic tool steps use the `tasks`
+profile. Chat runs use `chat`; autonomy turns use `autonomy`.
+
 ## Tool Intent Guard
 
 The tool-intent guard is a device setting edited in Settings. It has two

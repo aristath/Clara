@@ -602,7 +602,7 @@ function ToolPermissionsEditor({
 
 	return (
 		<Stack gap="sm">
-			<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+			<SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
 				{TOOL_PERMISSION_PROFILES.map((profile) => (
 					<Select
 						key={profile.id}
@@ -628,7 +628,7 @@ function ToolPermissionsEditor({
 							<Text span size="sm" fw={800}>{group.category}</Text>
 							<Badge variant="light">{group.tools.length}</Badge>
 						</summary>
-						<Table.ScrollContainer minWidth={520}>
+						<Table.ScrollContainer minWidth={680}>
 							<Table className="tool-permission-table">
 								<Table.Thead>
 									<Table.Tr>

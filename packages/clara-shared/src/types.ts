@@ -212,7 +212,7 @@ export interface MCPServerConfig {
 	url?: string
 }
 
-export type ToolPermissionProfileId = "chat" | "autonomy"
+export type ToolPermissionProfileId = "chat" | "tasks" | "autonomy"
 export type ToolPermissionValue = "allow" | "deny"
 
 export interface ToolPermissionProfileOption {
