@@ -16,7 +16,8 @@ function task(overrides: Partial<TaskDefinition> = {}): TaskDefinition {
 describe('taskToExecutionTarget', () => {
 	it('executes inline prompt, shell, and tool steps directly', () => {
 		const target = taskToExecutionTarget(task({
-			statePath: '@/scratchpad/tasks/demo/state.json',
+			cwd: '@/tasks/artifacts/{{task-id}}',
+			statePath: '@/tasks/artifacts/demo/state.json',
 			steps: [
 				{ id: 'pick', type: 'prompt', label: 'Pick', config: { prompt: 'Pick one.', outputType: 'json' } },
 				{ id: 'fetch', type: 'shell', timeout: 45, config: { command: 'node scripts/fetch.mjs', cwd: '@/', outputType: 'json' } },
@@ -45,7 +46,8 @@ describe('taskToExecutionTarget', () => {
 				config: { tool: 'query_memory_ids', args: { tags_all: ['EXAMPLE.US'] }, outputType: 'json' },
 			},
 		])
-		expect(target.statePath).toBe('@/scratchpad/tasks/demo/state.json')
+		expect(target.cwd).toBe('@/tasks/artifacts/{{task-id}}')
+		expect(target.statePath).toBe('@/tasks/artifacts/demo/state.json')
 	})
 
 	it('orders sibling steps by local dependencies', () => {
@@ -106,7 +108,7 @@ describe('taskToExecutionTarget', () => {
 					type: 'loop',
 					id: 'each',
 					dependsOn: ['fetch'],
-					itemsFrom: '@/scratchpad/tasks/demo/universe.json',
+					itemsFrom: '@/tasks/artifacts/demo/universe.json',
 					parseAs: 'json-array',
 					body: [{ id: 'run', type: 'shell', config: { command: 'echo {{item}}' } }],
 				},
@@ -117,7 +119,7 @@ describe('taskToExecutionTarget', () => {
 			type: 'loop',
 			id: 'each',
 			config: {
-				itemsFrom: '@/scratchpad/tasks/demo/universe.json',
+				itemsFrom: '@/tasks/artifacts/demo/universe.json',
 				parseAs: 'json-array',
 			},
 		})

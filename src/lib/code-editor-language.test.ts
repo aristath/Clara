@@ -3,7 +3,7 @@ import { editorLanguageForPath, editorLanguageLabel } from "./code-editor-langua
 
 describe("code editor language helpers", () => {
 	it("maps common file extensions to editor languages", () => {
-		expect(editorLanguageForPath("scratchpad/tasks/demo/state.json")).toBe("json")
+		expect(editorLanguageForPath("tasks/artifacts/demo/state.json")).toBe("json")
 		expect(editorLanguageForPath("events.jsonl")).toBe("json")
 		expect(editorLanguageForPath("tasks/daily.md")).toBe("markdown")
 		expect(editorLanguageForPath("scripts/run.sh")).toBe("shell")

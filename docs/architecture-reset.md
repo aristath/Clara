@@ -76,7 +76,8 @@ views, or logs.
 |---|---|---|
 | Device settings | `~/.clara/app.sqlite` | LLM endpoint, MCP config, memory backend, scheduler settings, shared integrations. |
 | User preferences | `~/.clara/users/<user-id>/settings.json` | UI preferences and user-specific behavior only. If these ever move to user SQLite, migrate them fully and update this row. |
-| User identity | `~/.clara/users/<user-id>/identity/` | Human-editable profile/context prose. |
+| Shared identity | `~/.clara/identity/SOUL.md` | Clara's shared identity prose. |
+| User identity | `~/.clara/users/<user-id>/identity/USER.md` | Per-human profile/context prose. |
 
 | Tasks | `data/tasks/<task-id>.md` and `~/.clara/tasks/<task-id>.md` | Human-editable automation definitions. |
 | Task runs | `~/.clara/app.sqlite` | Manual and scheduled runs use the same durable model. |
@@ -471,7 +472,7 @@ Scope is defined by:
 - workspace roots and path expansion rules
 - user identity files
 - memories and their provenance
-- scratchpad and task artifacts
+- scratchpad notes and task artifacts
 
 This is not a permission prompt system. It is a configuration and observability
 model. If something is inside the configured app environment, the app may use it

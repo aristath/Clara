@@ -10,6 +10,7 @@ const TASK_KEYS = new Set([
 	"tags",
 	"enabled",
 	"schedule",
+	"cwd",
 	"statePath",
 	"staleAfterSeconds",
 	"runWhen",

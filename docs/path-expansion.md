@@ -1,20 +1,34 @@
-# Path Expansion (`@/` and `~/` Prefixes)
+# Path Expansion (`@/`, `~/`, `TASK_CWD`, and `Task_CWD`)
 
-The assistant expands `@/` and `~/` prefixes in path arguments across tools, shell commands, and task steps. This lets agents and tasks refer to files using paths that resolve to the active user's workspace or the host home directory.
+Clara expands path shorthands after tool JSON parsing and inside task step
+configuration.
 
-## How It Works
+| Shorthand | Resolves to |
+|---|---|
+| `@/` | Clara data root, `~/.clara/` |
+| `~/` | Host home directory |
+| `TASK_CWD` | Current task working directory, only during task execution |
+| `Task_CWD()` | Current task working directory, only during task execution |
+| `Task_CWD("task-id")` | Canonical working directory for another task id |
 
-Two prefix patterns are recognized:
+`@/` is not the active user's profile workspace. It is always the shared Clara
+data root.
 
-| Prefix | Resolves To | Default Value |
-|---|---|---|
-| `@/` | Active user's workspace directory | `~/.clara/users/<user-id>` (configurable via the user's `workspace` setting) |
+Examples:
 
-Shell tasks expand `@/` and `~/` in both `command` and `cwd` config fields before template substitution. Shell commands also receive `CLARA_USER_ID` and `CLARA_APP_ROOT` in their environment. `CLARA_APP_ROOT` is resolved from the app install root and can be overridden with the environment variable of the same name; use it for app-owned scripts rather than pointing `@/` at the shared app directory.
-
-Your workspace is ~/.clara/users/user-1. Use the prefix @/ in path arguments to refer to it (e.g. @/raw/notes.md). Use ~/ for the home directory.
-
-@/raw/notes.md        →  /home/user/.clara/users/user-1/raw/notes.md
-
-@/identity/SOUL.md    →  /home/user/.clara/users/user-1/identity/SOUL.md
+```text
+@/identity/SOUL.md        -> ~/.clara/identity/SOUL.md
+@/skills/example/SKILL.md -> ~/.clara/skills/example/SKILL.md
+TASK_CWD/latest.json      -> current task cwd/latest.json
+Task_CWD()/latest.json    -> current task cwd/latest.json
+Task_CWD("other")/out.md  -> ~/.clara/tasks/artifacts/other/out.md
 ```
+
+Shell task steps expand `@/` and `~/` before template substitution, then expand
+`TASK_CWD` and `Task_CWD(...)` after template substitution. `TASK_CWD` and
+`Task_CWD()` require a current task run. `Task_CWD("task-id")` only validates
+the id shape, so it may point at a task you plan to create later.
+
+Shell commands also receive `CLARA_USER_ID`, `CLARA_DATA_DIR`, and
+`CLARA_APP_ROOT` in their environment. Use `CLARA_APP_ROOT` for app-owned
+scripts such as files under `scripts/`.

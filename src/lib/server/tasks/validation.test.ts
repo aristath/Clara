@@ -12,7 +12,8 @@ describe('validateTaskDefinition', () => {
 			tags: ['research', 'scheduled', '  '],
 			enabled: false,
 			schedule: null,
-			statePath: '@/scratchpad/tasks/inline/state.json',
+			cwd: '@/tasks/artifacts/{{task-id}}',
+			statePath: '@/tasks/artifacts/inline/state.json',
 			steps: [
 				{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
 				{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
@@ -22,7 +23,8 @@ describe('validateTaskDefinition', () => {
 		})
 
 		expect(task.tags).toEqual(['research', 'scheduled'])
-		expect(task.statePath).toBe('@/scratchpad/tasks/inline/state.json')
+		expect(task.cwd).toBe('@/tasks/artifacts/{{task-id}}')
+		expect(task.statePath).toBe('@/tasks/artifacts/inline/state.json')
 		expect(task.steps).toMatchObject([
 			{ id: 'pick', type: 'prompt', config: { prompt: 'Pick one.', outputType: 'json' } },
 			{ id: 'review', type: 'magi', config: { prompt: 'Review it.' } },
@@ -49,7 +51,7 @@ describe('validateTaskDefinition', () => {
 			name: 'Bad Resume Policy',
 			enabled: false,
 			schedule: null,
-			statePath: '@/scratchpad/tasks/inline/state.json',
+			statePath: '@/tasks/artifacts/inline/state.json',
 			steps: [
 				{ id: 'store', type: 'shell', resumePolicy: 'sometimes', config: { command: 'echo nope' } },
 			],
@@ -171,7 +173,7 @@ describe('validateTaskDefinition', () => {
 				{
 					type: 'loop',
 					id: 'review-each',
-					itemsFrom: '@/scratchpad/tasks/file-loop/items.json',
+					itemsFrom: '@/tasks/artifacts/file-loop/items.json',
 					parseAs: 'json-array',
 					body: [{ id: 'extract', type: 'prompt', config: { prompt: 'Extract.' } }],
 				},
@@ -181,7 +183,7 @@ describe('validateTaskDefinition', () => {
 		expect(task.steps[0]).toMatchObject({
 			type: 'loop',
 			id: 'review-each',
-			itemsFrom: '@/scratchpad/tasks/file-loop/items.json',
+			itemsFrom: '@/tasks/artifacts/file-loop/items.json',
 		})
 		expect(lintTaskDefinition(task)).toMatchObject({ ok: true, errors: [] })
 	})

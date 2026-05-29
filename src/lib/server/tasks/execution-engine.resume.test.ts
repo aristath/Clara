@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,16 @@ const settings: Settings = {
 	workspace: '~/.clara',
 	mcpServers: [],
 };
+
+const taskCwdRoot = mkdtempSync(join(tmpdir(), 'clara-resume-task-cwd-'));
+
+afterAll(() => {
+	rmSync(taskCwdRoot, { recursive: true, force: true });
+});
+
+function withTestTaskCwd<T extends ExecutionTarget>(target: T): T & { cwd: string } {
+	return { ...target, cwd: target.cwd ?? join(taskCwdRoot, target.id) };
+}
 
 describe('execution engine — resume', () => {
 	it('skips a completed step during resume and reuses its output downstream', async () => {
@@ -37,7 +47,7 @@ describe('execution engine — resume', () => {
 
 		const events = [];
 		for await (const event of executeExecutionTarget(
-			target,
+			withTestTaskCwd(target),
 			settings,
 			undefined,
 			undefined,
@@ -57,10 +67,12 @@ describe('execution engine — resume', () => {
 
 	it('prefers restored completed output over top-level durable state', async () => {
 		const workspace = mkdtempSync(join(tmpdir(), 'assistant-state-output-'));
+		const taskDir = join(workspace, 'tasks/artifacts/demo');
+		const statePath = join(taskDir, 'state.json');
 		try {
-			mkdirSync(join(workspace, 'scratchpad/tasks/demo'), { recursive: true });
+			mkdirSync(taskDir, { recursive: true });
 			writeFileSync(
-				join(workspace, 'scratchpad/tasks/demo/state.json'),
+				statePath,
 				JSON.stringify({ fetch: 'done' }),
 				'utf-8',
 			);
@@ -68,7 +80,7 @@ describe('execution engine — resume', () => {
 			const target: ExecutionTarget = {
 				id: 'state-output-test',
 				name: 'State Output Test',
-				statePath: '@/scratchpad/tasks/demo/state.json',
+				statePath,
 				steps: [
 					{ type: 'shell', id: 'fetch', label: 'Fetch', config: { command: 'exit 99' } },
 					{ type: 'shell', id: 'read', label: 'Read', config: { command: 'printf "%s" "{{fetch.output}} + resumed"' } },
@@ -77,7 +89,7 @@ describe('execution engine — resume', () => {
 
 			const events = [];
 			for await (const event of executeExecutionTarget(
-				target,
+				withTestTaskCwd(target),
 				{ ...settings, workspace },
 				undefined,
 				undefined,
@@ -92,7 +104,7 @@ describe('execution engine — resume', () => {
 				id: 'read',
 				output: 'cached result + resumed',
 			}));
-			expect(existsSync(join(workspace, 'scratchpad/tasks/demo/state.json'))).toBe(false);
+			expect(existsSync(statePath)).toBe(false);
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
 		}
@@ -116,7 +128,7 @@ describe('execution engine — resume', () => {
 
 		const events = [];
 		for await (const event of executeExecutionTarget(
-			target,
+			withTestTaskCwd(target),
 			settings,
 			undefined,
 			undefined,

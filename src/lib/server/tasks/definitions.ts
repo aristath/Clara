@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import { CLARA_DIR } from "../core/paths"
+import { TASKS_DIR } from "../core/paths"
 import { appRoot } from "../core/app-root"
 import {
 	deleteTaskMarkdownFile,
@@ -23,7 +23,7 @@ import type {
 } from "$lib/types/task"
 
 const CORE_TASK_DIR = join(appRoot(), "data", "tasks")
-const USER_TASK_DIR = join(CLARA_DIR, "tasks")
+const USER_TASK_DIR = TASKS_DIR
 
 export interface DefinitionStoreOptions {
 	coreTaskDir?: string
@@ -55,11 +55,13 @@ export function uniqueDefinitionId(name: string, existingIds: Iterable<string>, 
 }
 
 export function createDefaultTaskDefinition(name: string, existingIds: Iterable<string>): TaskDefinition {
+	const id = uniqueDefinitionId(name, existingIds, "task")
 	return validateTaskDefinition({
-		id: uniqueDefinitionId(name, existingIds, "task"),
+		id,
 		name,
 		enabled: false,
 		schedule: null,
+		cwd: "@/tasks/artifacts/{{task-id}}",
 		steps: [],
 	})
 }

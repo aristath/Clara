@@ -6,6 +6,7 @@ export function taskContentHash(task: TaskDefinition): string {
 	const normalized = validateTaskDefinition(task)
 	const executionContent = {
 		id: normalized.id,
+		cwd: normalized.cwd,
 		steps: normalized.steps,
 	}
 	const digest = createHash("sha256")

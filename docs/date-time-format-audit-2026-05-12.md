@@ -8,12 +8,12 @@ This audit lists every date/time/duration family I found in the live checkout, e
 |---|---:|---|---|
 | Epoch milliseconds | `1714464000000` | Absolute Unix time, no display timezone until formatted | SQLite columns, JSON APIs, scheduler, chat/session state, URL cache, memory projection |
 | Local canonical date-time | `2026-05-12 11:30:00` | Assistant-local time by app contract | LLM system prompts, autonomy prompt, memory text, previous-chat snippets, memory-review transcripts, memory panel, diagnostics, runs panel, MAGI panel |
-| ISO 8601 UTC string | `2026-05-12T08:30:00.000Z` | UTC because `Date.prototype.toISOString()` always emits `Z` | Dependency/storage boundaries such as Mem0 payload fields, run logs, activity event `ts`, scratchpad queues; not the Clara-facing timestamp style |
+| ISO 8601 UTC string | `2026-05-12T08:30:00.000Z` | UTC because `Date.prototype.toISOString()` always emits `Z` | Dependency/storage boundaries such as Mem0 payload fields, run logs, activity event `ts`; not the Clara-facing timestamp style |
 | Browser locale date-time | `new Date(ms).toLocaleString()` | Browser/user locale and browser timezone, format not pinned | Replaced in the main app UI by local canonical date-time. |
 | Browser locale time only | `new Date(ms).toLocaleTimeString()` | Browser/user locale and browser timezone, date omitted | Replaced in the main app UI by local canonical date-time. |
 | Five-field cron | `"17 */3 * * *"` | Interpreted by `node-cron` in the app process's local timezone because no timezone option is passed | Task metadata, scheduler registrations, schedule editor |
 | Duration in milliseconds | `timeoutMs`, `heartbeatMs`, `*_MS` constants | Relative duration, no timezone | memory lookup timeout, URL cache timeouts, heartbeats, debounce/polling, process timers |
-| Duration in seconds | `timeout: 900`, `staleAfterSeconds: 43200`, `lease_seconds` | Relative duration, no timezone | task steps, shell tool, stale schedules, scratchpad leases |
+| Duration in seconds | `timeout: 900`, `staleAfterSeconds: 43200` | Relative duration, no timezone | task steps, shell tool, stale schedules |
 | Duration in days | two-week event context bound | Relative day windows converted to `24 * 60 * 60 * 1000` | event context selection |
 | Unix seconds | `date +%s`, `stat -c %Y` | Shell-local epoch seconds | `data/tasks/soul-update.md` verification step |
 | Compact local filename stamp | `YYYYMMDD-HHMMSS` | Local clock, no timezone in the string | `scripts/imagegen.py`, `data/tasks/soul-update.md` backup filename |
@@ -79,7 +79,6 @@ Defined in `src/lib/server/events/store.ts`.
 | Activity event JSON | envelope `ts`: ISO UTC; event may include epoch ms fields | `src/lib/server/observability/activity.ts` | `system.heartbeat` event includes numeric `startedAt`, `now`, `heartbeatMs`. |
 | Event tools | `at`, `from`, `to`: JSON date objects; `duration`: ISO 8601 duration; `recurrence`: JSCalendar RecurrenceRule JSON | `src/lib/server/tools/events.ts`, `src/lib/server/events/store.ts` | The event store owns reminders, logs, birthdays, medication schedules, recurrence, and date-range queries. |
 | `read_url` tool | no timestamp fields in tool data | `src/lib/server/tools/content.ts`, `apps/url-summarizer` | Article cache timestamps belong to the URL summarizer service database. |
-| Scratchpad queue tools | `created_at`, `updated_at`, `claimed_at`, `lease_until`, `completed_at`: ISO UTC strings | `src/lib/server/scratchpad/queue.ts` | Lease expiry is parsed with `Date.parse`. |
 | Scratchpad list | `updated_at`: ISO UTC string from file mtime | `src/lib/server/scratchpad/files.ts` | Uses `info.mtime.toISOString()`. |
 
 ## Prompts and LLM Context
@@ -122,7 +121,6 @@ These are app-rendered with the shared local canonical formatter unless marked o
 | Agent recent-chat busy window | milliseconds, `10 * 60 * 1000` | `core/agent-busy.ts` | Based on latest message `created_at`. |
 | Activity heartbeat | milliseconds, default `1500`, minimum `100` | `observability/activity.ts`, Settings -> Device Runtime | Structured event includes `heartbeatMs`. |
 | Autonomy interval | milliseconds, default `5 * 60_000`, env `CLARA_AUTONOMY_INTERVAL_MS` | `autonomy/service.ts` | Minimum `1000`. |
-| Scratchpad queue lease | seconds input, default `3600`, max `86400` | `scratchpad/constants.ts`, `tools/scratchpad.ts`, `scratchpad/queue.ts` | Stored as ISO UTC `lease_until`. |
 
 ## Scripts, Filenames, and Shell Snippets
 

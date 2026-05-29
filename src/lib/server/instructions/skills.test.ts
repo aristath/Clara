@@ -24,8 +24,7 @@ describe('skills', () => {
 
 	it('teaches checked-in skill creation to write to the shared skill overlay', async () => {
 		const content = await readFile('data/skills/create-skill/SKILL.md', 'utf8');
-		expect(content).toContain('~/.clara/skills/<skill-name>/SKILL.md');
-		expect(content).not.toContain('@/skills/<skill-name>');
+		expect(content).toContain('@/skills/<skill-name>/SKILL.md');
 	});
 
 	it('loads checked-in skills and agents even when the process cwd changes', async () => {

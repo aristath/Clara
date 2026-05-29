@@ -35,7 +35,8 @@ describe('task Markdown files', () => {
 			tags: ['research', 'scheduled'],
 			enabled: true,
 			schedule: '0 9 * * *',
-			statePath: '@/scratchpad/tasks/daily-research/state.json',
+			cwd: '@/tasks/artifacts/{{task-id}}',
+			statePath: '@/tasks/artifacts/daily-research/state.json',
 			schedulePolicy: { staleAfterSeconds: 86400, runWhen: 'idle', priority: 1 },
 			steps: [{ id: 'research', type: 'prompt', timeout: 360, resumePolicy: 'idempotent', idempotencyKey: 'research:daily', label: 'Research', config: { prompt: 'Research.' } }],
 		})
@@ -48,7 +49,8 @@ describe('task Markdown files', () => {
 			tags: ['research', 'scheduled'],
 			enabled: true,
 			schedule: '0 9 * * *',
-			statePath: '@/scratchpad/tasks/daily-research/state.json',
+			cwd: '@/tasks/artifacts/{{task-id}}',
+			statePath: '@/tasks/artifacts/daily-research/state.json',
 			schedulePolicy: { staleAfterSeconds: 86400, runWhen: 'idle', priority: 1 },
 			steps: [{ id: 'research', type: 'prompt', timeout: 360, resumePolicy: 'idempotent', idempotencyKey: 'research:daily', label: 'Research', config: { prompt: 'Research.' } }],
 		})
@@ -134,7 +136,7 @@ touch universe.json
 id: "each-security"
 type: "loop"
 dependsOn: "fetch"
-itemsFrom: "@/scratchpad/tasks/file-loop/universe.json"
+itemsFrom: "@/tasks/artifacts/file-loop/universe.json"
 parseAs: "json-array"
 ---
 `, join(tempDir(), 'file-loop.md'))
@@ -145,7 +147,7 @@ parseAs: "json-array"
 				id: 'each-security',
 				type: 'loop',
 				dependsOn: ['fetch'],
-				itemsFrom: '@/scratchpad/tasks/file-loop/universe.json',
+				itemsFrom: '@/tasks/artifacts/file-loop/universe.json',
 				parseAs: 'json-array',
 			},
 		])
@@ -246,7 +248,7 @@ output: "json"
 					id: 'each-security',
 					type: 'loop',
 					dependsOn: ['fetch'],
-					itemsFrom: '@/scratchpad/tasks/file-loop/universe.json',
+					itemsFrom: '@/tasks/artifacts/file-loop/universe.json',
 					parseAs: 'json-array',
 					body: [],
 				},
@@ -257,7 +259,7 @@ output: "json"
 			id: 'each-security',
 			type: 'loop',
 			dependsOn: ['fetch'],
-			itemsFrom: '@/scratchpad/tasks/file-loop/universe.json',
+			itemsFrom: '@/tasks/artifacts/file-loop/universe.json',
 			parseAs: 'json-array',
 		})
 	})

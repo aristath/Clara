@@ -128,6 +128,7 @@ export function taskToExecutionTarget(task: TaskDefinition): ExecutionTarget {
 	return {
 		id: task.id,
 		name: task.name,
+		...(task.cwd ? { cwd: task.cwd } : {}),
 		...(task.statePath ? { statePath: task.statePath } : {}),
 		steps: taskStepsToExecutionSteps(task.steps),
 	}

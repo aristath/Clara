@@ -13,6 +13,9 @@ export interface AgentToolContextOptions {
 	model: string
 	mcpHandles: MCPClientHandle[]
 	workspace: string
+	taskId: string
+	taskCwd: string
+	taskCwdResolver: (taskId: string) => string
 	runMode: RunMode
 	toolPermissionScope: ToolPermissionScope
 	skills?: Skill[]
@@ -43,6 +46,9 @@ export function createAgentToolContext(options: AgentToolContextOptions): ToolCo
 			toolCtx: context,
 			toolPermissionScope: options.toolPermissionScope,
 			workspace: options.workspace,
+			taskId: options.taskId,
+			taskCwd: options.taskCwd,
+			taskCwdResolver: options.taskCwdResolver,
 			runMode: options.runMode,
 		})) {
 			if (chunk.kind === "tool-call") toolsSeen.push(chunk.name)

@@ -2,7 +2,7 @@ import type OpenAI from "openai"
 import { errorMessage } from "$lib/errors"
 import { formatLocalDateTime } from "$lib/local-datetime"
 import type { RunMode } from "$lib/run-mode"
-import { defaultWorkspace, expandPaths } from "../core/workspace"
+import { defaultWorkspace, ensureTaskWorkspace, expandPaths, resolveTaskCwd, valueUsesTaskCwd } from "../core/workspace"
 import { callMCPTool, toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
 import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
 import { runModeInstruction } from "./run-mode"
@@ -27,6 +27,9 @@ export interface StreamWithToolsOptions {
 	toolCtx?: ToolContext
 	logFn?: ToolLoopLogFn
 	workspace?: string
+	taskId?: string
+	taskCwd?: string
+	taskCwdResolver?: (taskId: string) => string
 	runMode?: RunMode
 	maxToolRounds?: number
 	toolPermissionScope?: ToolPermissionScope
@@ -48,9 +51,15 @@ export async function* streamWithTools(
 		opts?.toolPermissionScope,
 	)
 	const workspace = opts?.workspace ?? defaultWorkspace()
+	const taskId = opts?.taskId
+	const taskCwdResolver = opts?.taskCwdResolver
+	const taskCwd = taskId ? (opts?.taskCwd ?? taskCwdResolver?.(taskId) ?? resolveTaskCwd(taskId)) : undefined
 	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTime() })
 	const workspaceNote = llmString("system.workspace_note", { workspace })
-	const baseSystem = `${datePrefix}\n${workspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}`
+	const taskWorkspaceNote = taskId
+		? `\n${llmString("system.task_workspace_note", { task_id: taskId, task_cwd: taskCwd })}`
+		: ""
+	const baseSystem = `${datePrefix}\n${workspaceNote}${taskWorkspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}`
 	const systemPrompt = opts?.systemPrompt ? `${baseSystem}\n\n${opts.systemPrompt}` : baseSystem
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system" as const, content: systemPrompt },
@@ -125,27 +134,43 @@ export async function* streamWithTools(
 			})),
 		} as OpenAI.Chat.ChatCompletionMessageParam)
 
-			for (const tc of callList) {
-				const showTrace = shouldShowToolStreamTrace(tc.name)
-				let args: Record<string, unknown> = {}
-				let argParseError: string | null = null
-			try { args = JSON.parse(tc.arguments || "{}") } catch (err: unknown) { argParseError = errorMessage(err) }
-			const resolvedArgs = expandPaths(args, workspace)
-				const rawArgs = argParseError
-					? llmString("tool_errors.tool_loop.raw_json_parse_failed", { error: argParseError, arguments: tc.arguments })
-					: JSON.stringify(resolvedArgs, null, 2)
-				if (showTrace) yield { kind: "tool-call", name: tc.name, args: rawArgs }
-				opts?.logFn?.("tool_call", tc.name, rawArgs)
+		for (const tc of callList) {
+			const showTrace = shouldShowToolStreamTrace(tc.name)
+			let resolvedArgs: Record<string, unknown> = {}
+			let argError: string | null = null
+			let argParseError = false
+			try {
+				const args = JSON.parse(tc.arguments || "{}")
+				try {
+					if (taskCwd && valueUsesTaskCwd(args)) await ensureTaskWorkspace(taskCwd)
+					resolvedArgs = expandPaths(args, { workspace, taskId, taskCwd, taskCwdResolver }) as Record<string, unknown>
+				} catch (err: unknown) {
+					argError = errorMessage(err)
+				}
+			} catch (err: unknown) {
+				argError = errorMessage(err)
+				argParseError = true
+			}
+			const rawArgs = argError
+				? (
+					argParseError
+						? llmString("tool_errors.tool_loop.raw_json_parse_failed", { error: argError, arguments: tc.arguments })
+						: JSON.stringify({ rawArguments: tc.arguments, error: argError }, null, 2)
+				)
+				: JSON.stringify(resolvedArgs, null, 2)
+			if (showTrace) yield { kind: "tool-call", name: tc.name, args: rawArgs }
+			opts?.logFn?.("tool_call", tc.name, rawArgs)
 
 			let toolResult: string
 			try {
+				if (argError) throw new Error(argError)
 				assertToolAllowed(opts?.toolPermissionScope, tc.name)
 				toolResult = (await callBuiltinTool(tc.name, resolvedArgs, opts?.toolCtx)) ?? (await callMCPTool(mcpHandles, tc.name, resolvedArgs))
 			} catch (err: unknown) {
-					toolResult = llmString("tool_results.execution_error", { tool_name: tc.name, error: errorMessage(err) })
-				}
-				if (showTrace) yield { kind: "tool-result", name: tc.name, result: toolResult }
-				opts?.logFn?.("tool_result", tc.name, toolResult)
+				toolResult = llmString("tool_results.execution_error", { tool_name: tc.name, error: errorMessage(err) })
+			}
+			if (showTrace) yield { kind: "tool-result", name: tc.name, result: toolResult }
+			opts?.logFn?.("tool_result", tc.name, toolResult)
 			messages.push({ role: "tool", tool_call_id: tc.id, content: toolResult })
 		}
 	}

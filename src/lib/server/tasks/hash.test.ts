@@ -31,6 +31,13 @@ describe("taskContentHash", () => {
 		}))
 	})
 
+	it("changes when the task cwd changes", () => {
+		expect(taskContentHash(task)).not.toBe(taskContentHash({
+			...task,
+			cwd: "@/tasks/other",
+		}))
+	})
+
 	it("does not change for scheduling or display metadata edits", () => {
 		expect(taskContentHash(task)).toBe(taskContentHash({
 			...task,

@@ -4,6 +4,7 @@ enabled: true
 schedule: "0 3 * * *"
 description: "Use accumulated chat reactions to conservatively update Clara's identity file when warranted."
 tags: CORE
+cwd: "@/tasks/artifacts/{{task-id}}"
 ---
 
 --- step
