@@ -13,7 +13,10 @@ function tempClaraDir() {
 
 async function loadTaskRoutes(claraDir = tempClaraDir()) {
 	vi.resetModules()
-	vi.doMock('$lib/server/core/paths', () => ({ CLARA_DIR: claraDir }))
+	vi.doMock('$lib/server/core/paths', () => ({
+		CLARA_DIR: claraDir,
+		TASKS_DIR: join(claraDir, 'tasks'),
+	}))
 	vi.doMock('$lib/server/scheduling/scheduler', () => ({
 		ensureSchedulerStarted: vi.fn(async () => {}),
 		syncScheduler: vi.fn(async () => {}),
@@ -150,21 +153,21 @@ schedule: null
 		const { claraDir, taskRoute } = await loadTaskRoutes()
 
 		const getResponse = await taskRoute.GET({
-			params: { id: 'log' },
+			params: { id: 'post-run-retrospective' },
 		} as unknown as Parameters<typeof taskRoute.GET>[0])
 		const coreTask = await getResponse.json()
-		expect(coreTask).toMatchObject({ id: 'log' })
-		const updatedMarkdown = coreTask.markdown.replace('enabled: true', 'enabled: true\nschedule: "17 */8 * * *"')
+		expect(coreTask).toMatchObject({ id: 'post-run-retrospective' })
+		const updatedMarkdown = coreTask.markdown.replace('schedule: null', 'schedule: "17 */8 * * *"')
 
 		const updatedResponse = await taskRoute.PUT({
-			params: { id: 'log' },
-			request: jsonRequest('http://test/api/tasks/log', { markdown: updatedMarkdown }, 'PUT'),
+			params: { id: 'post-run-retrospective' },
+			request: jsonRequest('http://test/api/tasks/post-run-retrospective', { markdown: updatedMarkdown }, 'PUT'),
 		} as unknown as Parameters<typeof taskRoute.PUT>[0])
 		expect(updatedResponse.status).toBe(200)
 		const saved = await updatedResponse.json()
-		expect(saved).toMatchObject({ id: 'log', schedule: '17 */8 * * *' })
+		expect(saved).toMatchObject({ id: 'post-run-retrospective', schedule: '17 */8 * * *' })
 
-		const overrideFile = join(claraDir, 'tasks', 'log.md')
+		const overrideFile = join(claraDir, 'tasks', 'post-run-retrospective.md')
 		expect(existsSync(overrideFile)).toBe(true)
 		expect(readFileSync(overrideFile, 'utf8')).toContain('schedule: "17 */8 * * *"')
 	})

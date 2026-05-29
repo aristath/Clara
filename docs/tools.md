@@ -4,7 +4,7 @@ Tools are model-call capabilities. The app exposes built-in tools, MCP tools, an
 
 Built-ins are grouped under `src/lib/server/tools/` and composed by `src/lib/server/tools/registry.ts`. MCP tools are discovered from configured MCP servers in `settings.mcpServers`. Context-only tools appear when the caller provides the matching `ToolContext` capability.
 
-The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `chat.ts`, `images.ts`, `memory.ts`, and `notifications.ts`, then checks for duplicate tool names before exposing them.
+The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `events.ts`, `chat.ts`, `tasks.ts`, `images.ts`, `memory.ts`, and `notifications.ts`, then checks for duplicate tool names before exposing them.
 
 ## Built-In Tools
 
@@ -106,19 +106,23 @@ Example result:
 Scratchpad files live under:
 
 ```text
-~/.clara/users/<user-id>/scratchpad
+~/.clara/scratchpad/<user-id>
 ```
 
-Use `tasks/<task-id>/...` for task artifacts.
+Use the task `cwd` for task work files. By default that is:
 
-The scratchpad is a temporary workspace for drafts, intermediate artifacts, and
-task work queues. It must not become a substitute store for memories, reminders,
+```text
+~/.clara/tasks/artifacts/<task-id>/
+```
+
+The scratchpad is a temporary workspace for drafts and conversational notes. It
+must not become a substitute store for memories, events, task work files,
 scheduled tasks, identity, or settings.
 
 | Tool | Purpose |
 |---|---|
 | `scratchpad_read` | Read a temporary workspace file |
-| `scratchpad_write` | Write or append a temporary draft or artifact |
+| `scratchpad_write` | Write or append a temporary draft or note |
 | `scratchpad_list` | List temporary workspace files |
 | `scratchpad_json_read` | Read temporary structured JSON, returning `null` when missing |
 | `scratchpad_json_write` | Atomically write temporary structured JSON |

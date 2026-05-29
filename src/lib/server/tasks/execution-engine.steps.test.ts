@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,16 @@ const settings: Settings = {
 	workspace: '~/.clara',
 	mcpServers: [],
 };
+
+const taskCwdRoot = mkdtempSync(join(tmpdir(), 'clara-task-cwd-'));
+
+afterAll(() => {
+	rmSync(taskCwdRoot, { recursive: true, force: true });
+});
+
+function withTestTaskCwd<T extends ExecutionTarget>(target: T): T & { cwd: string } {
+	return { ...target, cwd: target.cwd ?? join(taskCwdRoot, target.id) };
+}
 
 describe('execution engine — step types', () => {
 	it('normalizes JSON output from shell steps', async () => {
@@ -31,7 +41,7 @@ describe('execution engine — step types', () => {
 
 		const events = [];
 		for await (const event of executeExecutionTarget(
-			target,
+			withTestTaskCwd(target),
 			settings,
 			undefined,
 			undefined,
@@ -67,7 +77,7 @@ describe('execution engine — step types', () => {
 		};
 
 		const events = [];
-		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+		for await (const event of executeExecutionTarget(withTestTaskCwd(target), settings)) events.push(event);
 
 		expect(events).toContainEqual(expect.objectContaining({
 			type: 'node:complete',
@@ -91,7 +101,7 @@ describe('execution engine — step types', () => {
 		};
 
 		const events = [];
-		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+		for await (const event of executeExecutionTarget(withTestTaskCwd(target), settings)) events.push(event);
 
 		expect(events).toContainEqual(expect.objectContaining({
 			type: 'node:complete',
@@ -102,8 +112,9 @@ describe('execution engine — step types', () => {
 
 	it('runs deterministic tool steps without an LLM turn', async () => {
 		const workspace = mkdtempSync(join(tmpdir(), 'assistant-tool-step-'));
+		const samplePath = join(workspace, 'sample.txt');
 		try {
-			writeFileSync(join(workspace, 'sample.txt'), 'hello from tool step', 'utf-8');
+			writeFileSync(samplePath, 'hello from tool step', 'utf-8');
 			const target: ExecutionTarget = {
 				id: 'tool-step-test',
 				name: 'Tool Step Test',
@@ -122,11 +133,11 @@ describe('execution engine — step types', () => {
 
 			const events = [];
 			for await (const event of executeExecutionTarget(
-				target,
+				withTestTaskCwd(target),
 				{ ...settings, workspace },
 				undefined,
 				undefined,
-				{ source: '@/sample.txt' },
+				{ source: samplePath },
 			)) events.push(event);
 
 			expect(events).toContainEqual(expect.objectContaining({
@@ -137,6 +148,90 @@ describe('execution engine — step types', () => {
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
 		}
+	});
+
+	it('expands task working-directory shorthands in shell steps', async () => {
+		const target = withTestTaskCwd({
+			id: 'task-cwd-test',
+			name: 'Task CWD Test',
+			steps: [
+				{
+					type: 'shell',
+					id: 'paths',
+					label: 'Paths',
+					config: {
+						command: 'printf "%s" "TASK_CWD/latest.json|Task_CWD()/state.json|Task_CWD(\'other-task\')/data.json|@/identity/SOUL.md"',
+					},
+				},
+			],
+		} satisfies ExecutionTarget);
+
+		const events = [];
+		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:complete',
+			id: 'paths',
+			output: `${target.cwd}/latest.json|${target.cwd}/state.json|${homedir()}/.clara/tasks/artifacts/other-task/data.json|${homedir()}/.clara/identity/SOUL.md`,
+		}));
+	});
+
+	it('substitutes shell templates before expanding Task_CWD()', async () => {
+		const target = withTestTaskCwd({
+			id: 'task-cwd-template-test',
+			name: 'Task CWD Template Test',
+			steps: [
+				{
+					type: 'shell',
+					id: 'other',
+					label: 'Other',
+					config: { command: 'printf "%s" "other-task"' },
+				},
+				{
+					type: 'shell',
+					id: 'path',
+					label: 'Path',
+					config: {
+						command: 'printf "%s" "Task_CWD(\'{{other.output}}\')/data.json"',
+					},
+				},
+			],
+		} satisfies ExecutionTarget);
+
+		const events = [];
+		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:complete',
+			id: 'path',
+			output: `${homedir()}/.clara/tasks/artifacts/other-task/data.json`,
+		}));
+	});
+
+	it('creates and uses the task cwd when a shell step has no cwd', async () => {
+		const target = withTestTaskCwd({
+			id: 'task-cwd-dir-test',
+			name: 'Task CWD Dir Test',
+			steps: [
+				{
+					type: 'shell',
+					id: 'cwd',
+					label: 'CWD',
+					config: {
+						command: 'printf "%s|%s" "$PWD" "$(test -d .work && printf yes)"',
+					},
+				},
+			],
+		} satisfies ExecutionTarget);
+
+		const events = [];
+		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+
+		expect(events).toContainEqual(expect.objectContaining({
+			type: 'node:complete',
+			id: 'cwd',
+			output: `${target.cwd}|yes`,
+		}));
 	});
 
 	it('emits a step error when a whole step exceeds its timeout', async () => {
@@ -161,7 +256,7 @@ describe('execution engine — step types', () => {
 		};
 
 		const events = [];
-		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+		for await (const event of executeExecutionTarget(withTestTaskCwd(target), settings)) events.push(event);
 
 		expect(events).toContainEqual({
 			type: 'node:error',
@@ -194,7 +289,7 @@ describe('execution engine — step types', () => {
 		};
 
 		const events = [];
-		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+		for await (const event of executeExecutionTarget(withTestTaskCwd(target), settings)) events.push(event);
 
 		expect(events).toContainEqual({
 			type: 'node:error',

@@ -4,6 +4,7 @@ enabled: false
 schedule: "17 */3 * * *"
 description: "Review recent chat windows for durable memories and store useful candidates after deduplication."
 tags: CORE
+cwd: "@/tasks/artifacts/{{task-id}}"
 ---
 
 --- step

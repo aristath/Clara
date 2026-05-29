@@ -13,13 +13,19 @@ the same id as a Core task, the local file replaces the Core definition at
 runtime. Editing a Core task from the UI writes that local override instead of
 changing the repo file.
 
-```text
-sqlite3 ~/.clara/app.sqlite 'SELECT id FROM work_queue WHERE status = "queued" LIMIT 5'
+Each task may set `cwd` in its frontmatter. If omitted, Clara uses
+`@/tasks/artifacts/{{task-id}}`, which resolves to:
 
-~/.clara/users/<user-id>/scratchpad/tasks/<task-id>/
+```text
+~/.clara/tasks/artifacts/<task-id>/
 ```
 
-Use scratchpad queue tools for JSONL queues. They create a simple per-file lock next to the queue file and expire stale locks by file mtime.
+Inside task runtime strings, `TASK_CWD` and `Task_CWD()` expand to the current
+task cwd. `Task_CWD("other-task")` expands to another task id's canonical cwd.
+
+```text
+sqlite3 ~/.clara/app.sqlite 'SELECT id FROM work_queue WHERE status = "queued" LIMIT 5'
+```
 
 ## Tool Steps
 
@@ -50,7 +56,9 @@ tool: "query_memory_ids"
 
 Tool args support the same task templates as prompts and shell commands, so a
 later step can use values such as `{{fetch-symbol.output}}`, `{{item}}`, or
-`{{item.symbol}}`.
+`{{item.symbol}}`. If an argument value is exactly a `.json` template such as
+`"{{item.at.json}}"`, the task engine passes the parsed JSON value instead of a
+string.
 
 ## JSON Outputs
 

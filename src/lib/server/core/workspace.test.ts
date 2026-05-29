@@ -1,24 +1,25 @@
 import { describe, it, expect } from 'vitest';
 import { homedir } from 'node:os';
-import { CLARA_DATA_DIR, defaultWorkspace, expandPath, expandPaths, expandSettings } from './workspace';
+import { CLARA_DATA_DIR, defaultTaskCwd, defaultWorkspace, expandPath, expandPaths, expandSettings, resolveTaskCwd } from './workspace';
 import type { Settings } from '$lib/types/settings';
 
 const WS = '/tmp/ws';
 const HOME = homedir();
+const CLARA = `${HOME}/.clara`;
 
 describe('expandPath', () => {
 	it('substitutes @/ globally', () => {
-		expect(expandPath('@/raw/sentinel/index.md', WS)).toBe('/tmp/ws/raw/sentinel/index.md');
+		expect(expandPath('@/raw/sentinel/index.md', WS)).toBe(`${CLARA}/raw/sentinel/index.md`);
 	});
 
 	it('substitutes @/ in the middle of a string (e.g. shell command)', () => {
 		expect(expandPath("find @/raw -name '*.md'", WS)).toBe(
-			"find /tmp/ws/raw -name '*.md'",
+			`find ${CLARA}/raw -name '*.md'`,
 		);
 	});
 
 	it('substitutes multiple occurrences', () => {
-		expect(expandPath('cp @/raw/a.md @/compiled/a.md', WS)).toBe('cp /tmp/ws/raw/a.md /tmp/ws/compiled/a.md');
+		expect(expandPath('cp @/raw/a.md @/compiled/a.md', WS)).toBe(`cp ${CLARA}/raw/a.md ${CLARA}/compiled/a.md`);
 	});
 
 	it('substitutes ~/ to the home directory', () => {
@@ -32,12 +33,12 @@ describe('expandPath', () => {
 
 	it('handles both @/ and ~/ in the same string', () => {
 		expect(expandPath('cp ~/notes.md @/raw/imported.md', WS)).toBe(
-			`cp ${HOME}/notes.md /tmp/ws/raw/imported.md`,
+			`cp ${HOME}/notes.md ${CLARA}/raw/imported.md`,
 		);
 	});
 
-	it('defaults to the active user workspace when no workspace passed', () => {
-		expect(expandPath('@/foo')).toBe(`${defaultWorkspace()}/foo`);
+	it('defaults @/ to the Clara data root when no workspace passed', () => {
+		expect(expandPath('@/foo')).toBe(`${CLARA}/foo`);
 	});
 
 	it('returns empty string unchanged', () => {
@@ -48,14 +49,14 @@ describe('expandPath', () => {
 describe('expandPaths', () => {
 	it('expands strings inside an object', () => {
 		expect(expandPaths({ path: '@/raw/a.md', other: 7 }, WS)).toEqual({
-			path: '/tmp/ws/raw/a.md',
+			path: `${CLARA}/raw/a.md`,
 			other: 7,
 		});
 	});
 
 	it('expands strings inside arrays', () => {
 		expect(expandPaths(['@/a', '~/b', 'plain'], WS)).toEqual([
-			'/tmp/ws/a',
+			`${CLARA}/a`,
 			`${HOME}/b`,
 			'plain',
 		]);
@@ -64,7 +65,7 @@ describe('expandPaths', () => {
 	it('recurses into nested structures', () => {
 		const input = { args: { path: '@/foo', meta: { cwd: '~/bar' } } };
 		expect(expandPaths(input, WS)).toEqual({
-			args: { path: '/tmp/ws/foo', meta: { cwd: `${HOME}/bar` } },
+			args: { path: `${CLARA}/foo`, meta: { cwd: `${HOME}/bar` } },
 		});
 	});
 
@@ -78,7 +79,76 @@ describe('expandPaths', () => {
 	});
 
 	it('handles top-level string', () => {
-		expect(expandPaths('@/foo', WS)).toBe('/tmp/ws/foo');
+		expect(expandPaths('@/foo', WS)).toBe(`${CLARA}/foo`);
+	});
+});
+
+describe('Task_CWD path expansion', () => {
+	it('expands TASK_CWD to the current task working directory', () => {
+		expect(expandPath('cp TASK_CWD/latest.json TASK_CWD/.work/input.json', { taskId: 'rate-portfolio' })).toBe(
+			`cp ${CLARA}/tasks/artifacts/rate-portfolio/latest.json ${CLARA}/tasks/artifacts/rate-portfolio/.work/input.json`,
+		);
+	});
+
+	it('expands Task_CWD() to the current task working directory', () => {
+		expect(expandPath('Task_CWD()/latest.json', { taskId: 'rate-portfolio' })).toBe(
+			`${CLARA}/tasks/artifacts/rate-portfolio/latest.json`,
+		);
+	});
+
+	it('expands Task_CWD("task-id") to a named task working directory', () => {
+		expect(expandPath("cp Task_CWD('analyze-security')/AAPL.md Task_CWD()/input.md", {
+			taskId: 'rate-portfolio',
+		})).toBe(
+			`cp ${CLARA}/tasks/artifacts/analyze-security/AAPL.md ${CLARA}/tasks/artifacts/rate-portfolio/input.md`,
+		);
+	});
+
+	it('expands a named future task cwd without requiring the task to exist', () => {
+		expect(expandPath('Task_CWD("build-shopping-list")/state.json')).toBe(
+			`${CLARA}/tasks/artifacts/build-shopping-list/state.json`,
+		);
+	});
+
+	it('uses the resolved current task cwd when provided', () => {
+		expect(expandPath('Task_CWD()/latest.json', {
+			taskId: 'rate-portfolio',
+			taskCwd: '/tmp/rate-work',
+		})).toBe('/tmp/rate-work/latest.json');
+	});
+
+	it('uses a task cwd resolver for named task directories', () => {
+		expect(expandPath('Task_CWD("analyze-security")/AAPL.md', {
+			taskId: 'rate-portfolio',
+			taskCwd: '/tmp/rate-work',
+			taskCwdResolver: (taskId) => `/tmp/tasks/${taskId}`,
+		})).toBe('/tmp/tasks/analyze-security/AAPL.md');
+	});
+
+	it('requires a current task for Task_CWD() without an explicit id', () => {
+		expect(() => expandPath('Task_CWD()/latest.json')).toThrow(/require a task execution context/);
+		expect(() => expandPath('TASK_CWD/latest.json')).toThrow(/require a task execution context/);
+	});
+
+	it('rejects task ids that could escape the task root', () => {
+		expect(() => defaultTaskCwd('../bad')).toThrow(/Task_CWD task id/);
+	});
+
+	it('rejects malformed Task_CWD calls instead of leaving them literal', () => {
+		expect(() => expandPath('Task_CWD(other-task)/data.json', { taskId: 'daily-research' })).toThrow(/Malformed task cwd/);
+		expect(() => expandPath('Task_CWD("other-task", "extra")/data.json', { taskId: 'daily-research' })).toThrow(/Malformed task cwd/);
+		expect(() => expandPath('TASK_CWD()/data.json', { taskId: 'daily-research' })).toThrow(/Malformed task cwd/);
+	});
+
+	it('does not rewrite shell environment variables named TASK_CWD', () => {
+		expect(expandPath('printf "%s %s" "$TASK_CWD" "${TASK_CWD}" && cp TASK_CWD/file .', { taskId: 'daily-research' })).toBe(
+			`printf "%s %s" "$TASK_CWD" "\${TASK_CWD}" && cp ${CLARA}/tasks/artifacts/daily-research/file .`,
+		);
+	});
+
+	it('resolves the task cwd fallback and task-id placeholder', () => {
+		expect(defaultTaskCwd('daily-research')).toBe(`${CLARA}/tasks/artifacts/daily-research`);
+		expect(resolveTaskCwd('daily-research', '@/tasks/artifacts/{{task-id}}')).toBe(`${CLARA}/tasks/artifacts/daily-research`);
 	});
 });
 
@@ -104,13 +174,13 @@ describe('expandSettings', () => {
 		expect(out.workspace).toBe(`${HOME}/my-data`);
 	});
 
-	it('expands @/ in mcpServers args using the resolved workspace', () => {
+	it('expands @/ in mcpServers args using the Clara data root', () => {
 		const out = expandSettings({
 			...base,
 			workspace: '~/my-data',
 			mcpServers: [{ name: 'fs', command: 'npx', args: ['-y', 'fs-mcp', '@/raw'] }],
 		});
-		expect(out.mcpServers[0].args).toEqual(['-y', 'fs-mcp', `${HOME}/my-data/raw`]);
+		expect(out.mcpServers[0].args).toEqual(['-y', 'fs-mcp', `${CLARA}/raw`]);
 	});
 
 	it('expands ~/ in mcpServers env values', () => {
@@ -134,7 +204,7 @@ describe('expandSettings', () => {
 			workspace: '/data/ws',
 			mcpServers: [{ name: 'custom', command: '@/bin/run', args: [] }],
 		});
-		expect(out.mcpServers[0].command).toBe('/data/ws/bin/run');
+		expect(out.mcpServers[0].command).toBe(`${CLARA}/bin/run`);
 	});
 
 	it('passes through settings without any @/ or ~/ tokens unchanged', () => {

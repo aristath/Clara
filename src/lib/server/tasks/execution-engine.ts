@@ -2,7 +2,7 @@ import type { Settings } from "$lib/types/settings"
 import { createLLMClient } from "../integrations/llm"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { getOrCreatePool } from "../integrations/mcp-pool"
-import { defaultWorkspace, expandPath, expandSettings } from "../core/workspace"
+import { defaultWorkspace, ensureTaskWorkspace, expandPath, expandSettings, resolveTaskCwd } from "../core/workspace"
 import { resolveAgent } from "../instructions/agents"
 import { listSkills, type Skill } from "../instructions/skills"
 import { substitute } from "./substitute"
@@ -19,6 +19,7 @@ import { assertShellStepSucceeded, prepareShellStep, runPreparedShellStep, shell
 import { prepareToolStep, runPreparedToolStep, toolResultText, toolStartText } from "./tool-step"
 import { createAgentToolContext } from "./agent-tool-context"
 import { durableStateKey, DurableRunState } from "./durable-run-state"
+import { getTask } from "./definitions"
 import type {
 	ExecutionEvent,
 	ExecutionStep,
@@ -121,6 +122,9 @@ interface ExecutionRuntime {
 	signal?: AbortSignal
 	logger?: RunLogger
 	workspace: string
+	taskId: string
+	taskCwd: string
+	taskCwdResolver: (taskId: string) => string
 	runMode: RunMode
 	toolPermissionScope: ToolPermissionScope
 	resume?: TaskExecutionResumeState
@@ -153,6 +157,9 @@ async function* executeSteps(
 		signal,
 		logger,
 		workspace,
+		taskId,
+		taskCwd,
+		taskCwdResolver,
 		runMode,
 		toolPermissionScope,
 		resume,
@@ -169,6 +176,9 @@ async function* executeSteps(
 		model,
 		mcpHandles,
 		workspace,
+		taskId,
+		taskCwd,
+		taskCwdResolver,
 		runMode,
 		toolPermissionScope,
 		skills,
@@ -253,7 +263,7 @@ async function* executeSteps(
 		try {
 			if (step.type === "prompt") {
 				const content = substitute(step.config.prompt, outputs, itemStack)
-				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx: toolContext, toolPermissionScope, logFn: stepLogFn, workspace, runMode }))
+				const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, content, mcpHandles, { signal: stepSignal, toolCtx: toolContext, toolPermissionScope, logFn: stepLogFn, workspace, taskId, taskCwd, taskCwdResolver, runMode }))
 				let r = await stepControl.wait(gen.next())
 				while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 				let output = r.value
@@ -271,7 +281,7 @@ async function* executeSteps(
 					const prompt = lastOutput
 						? llmString("tasks.condition_prompt_with_context", { context: lastOutput, question: q })
 						: llmString("tasks.condition_prompt", { question: q })
-					const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, toolPermissionScope, logFn: stepLogFn, workspace, runMode }))
+					const gen = consumeAgentTokens(() => yieldTokens(step.id, client, model, prompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, toolPermissionScope, logFn: stepLogFn, workspace, taskId, taskCwd, taskCwdResolver, runMode }))
 					let r = await stepControl.wait(gen.next())
 					while (!r.done) { yield r.value; r = await stepControl.wait(gen.next()) }
 					const branch = parseYesNoAnswer(r.value)
@@ -299,7 +309,7 @@ async function* executeSteps(
 				if (branchErrored) stepErrored = true
 
 			} else if (step.type === "shell") {
-				const shellStep = prepareShellStep(step, outputs, itemStack, workspace)
+				const shellStep = prepareShellStep(step, outputs, itemStack, workspace, taskId, taskCwd, taskCwdResolver)
 				yield scopeEvent({ type: "node:token", id: step.id, text: shellStartText(shellStep) }, loopPath)
 				stepLogFn("shell_command", undefined, shellCommandLog(shellStep))
 				const result = await stepControl.wait(runPreparedShellStep(shellStep))
@@ -314,7 +324,7 @@ async function* executeSteps(
 				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
 
 			} else if (step.type === "tool") {
-				const toolStep = prepareToolStep(step, outputs, itemStack, workspace)
+				const toolStep = prepareToolStep(step, outputs, itemStack, workspace, taskId, taskCwd, taskCwdResolver)
 				yield scopeEvent({ type: "node:token", id: step.id, text: toolStartText(toolStep) }, loopPath)
 				stepLogFn("tool_call", toolStep.toolName, JSON.stringify(toolStep.args, null, 2))
 				let output = await stepControl.wait(runPreparedToolStep(toolStep, mcpHandles, toolContext, toolPermissionScope))
@@ -338,6 +348,9 @@ async function* executeSteps(
 					toolPermissionScope,
 					logFn: stepLogFn,
 					workspace,
+					taskId,
+					taskCwd,
+					taskCwdResolver,
 					runMode,
 				}))
 				let r = await stepControl.wait(gen.next())
@@ -389,7 +402,7 @@ async function* executeSteps(
 						const condPrompt = lastBodyOutput
 							? llmString("tasks.condition_prompt_with_context", { context: lastBodyOutput, question: condition })
 							: llmString("tasks.condition_prompt", { question: condition })
-						const condGen = consumeAgentTokens(() => yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, toolPermissionScope, logFn: stepLogFn, workspace, runMode }))
+						const condGen = consumeAgentTokens(() => yieldTokens(step.id, client, model, condPrompt, mcpHandles, { signal: stepSignal, toolCtx: toolContext, toolPermissionScope, logFn: stepLogFn, workspace, taskId, taskCwd, taskCwdResolver, runMode }))
 						let cr = await stepControl.wait(condGen.next())
 						while (!cr.done) { yield cr.value; cr = await stepControl.wait(condGen.next()) }
 						if (parseYesNoAnswer(cr.value) === "true") { approved = true; break }
@@ -420,6 +433,9 @@ async function* executeSteps(
 					itemStack,
 					loopPath,
 					workspace,
+					taskId,
+					taskCwd,
+					taskCwdResolver,
 					durableState,
 					stepSignal,
 					stepControl,
@@ -494,10 +510,15 @@ export async function* executeExecutionTarget(
 	const model = resolved.defaultModel
 	const mcpHandles = await getOrCreatePool(resolved.mcpServers ?? [])
 	const workspace = resolved.workspace || defaultWorkspace()
+	const taskId = target.id
+	const taskCwdResolver = (id: string) =>
+		resolveTaskCwd(id, id === taskId ? target.cwd : getTask(id)?.cwd)
+	const taskCwd = taskCwdResolver(taskId)
+	await ensureTaskWorkspace(taskCwd)
 	const skills = await listSkills()
 	const toolPermissionScope: ToolPermissionScope = { profile: "chat", settings: resolved }
 	const durableState = target.statePath
-		? await DurableRunState.open(expandPath(target.statePath, workspace))
+		? await DurableRunState.open(expandPath(target.statePath, { workspace, taskId, taskCwd, taskCwdResolver }))
 		: undefined
 
 	const outputs = new Map<string, string>(Object.entries(initialOutputs ?? {}))
@@ -508,6 +529,9 @@ export async function* executeExecutionTarget(
 		signal,
 		logger,
 		workspace,
+		taskId,
+		taskCwd,
+		taskCwdResolver,
 		runMode,
 		toolPermissionScope,
 		resume,

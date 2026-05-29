@@ -457,7 +457,12 @@ export function Tasks() {
 
 							<div className="task-editor-body">
 								<div className="task-markdown-pane">
-									<Text size="xs" fw={800} c="dimmed" tt="uppercase">Task Markdown</Text>
+									<Group justify="space-between" align="flex-start" mb={4}>
+										<Text size="xs" fw={800} c="dimmed" tt="uppercase">Task Markdown</Text>
+										<Text size="xs" c="dimmed" ta="right" className="task-markdown-help">
+											<Code>TASK_CWD</Code> / <Code>Task_CWD()</Code> current cwd · <Code>Task_CWD("task-id")</Code> another cwd · default <Code>{"@/tasks/artifacts/{{task-id}}"}</Code>
+										</Text>
+									</Group>
 									{taskQuery.isLoading ? <LoadingPane label="Loading definition" /> : null}
 									<div className="task-editor-textarea">
 										<CodeEditor

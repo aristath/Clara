@@ -1,6 +1,6 @@
 import type { MCPClientHandle } from "../integrations/mcp"
 import { callMCPTool } from "../integrations/mcp"
-import { expandPaths } from "../core/workspace"
+import { ensureTaskWorkspace, expandPaths, valueUsesTaskCwd } from "../core/workspace"
 import { callBuiltinTool, type ToolContext } from "../tools/registry"
 import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
 import { substitute } from "./substitute"
@@ -8,10 +8,13 @@ import { HR } from "./execution-format"
 import type { ExecutionStep } from "./execution-types"
 
 type ToolStep = Extract<ExecutionStep, { type: "tool" }>
+const EXACT_JSON_TEMPLATE_RE = /^\{\{[^}]+\.json\??\}\}$/
 
 export interface PreparedToolStep {
 	toolName: string
 	args: Record<string, unknown>
+	taskCwd: string
+	usesTaskCwd?: boolean
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -19,7 +22,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function substituteArgValue(value: unknown, outputs: Map<string, string>, itemStack: string[]): unknown {
-	if (typeof value === "string") return substitute(value, outputs, itemStack)
+	if (typeof value === "string") {
+		const substituted = substitute(value, outputs, itemStack)
+		return EXACT_JSON_TEMPLATE_RE.test(value) ? JSON.parse(substituted) : substituted
+	}
 	if (Array.isArray(value)) return value.map((item) => substituteArgValue(item, outputs, itemStack))
 	if (isRecord(value)) {
 		return Object.fromEntries(
@@ -34,6 +40,9 @@ export function prepareToolStep(
 	outputs: Map<string, string>,
 	itemStack: string[],
 	workspace: string,
+	taskId: string,
+	taskCwd: string,
+	taskCwdResolver: (taskId: string) => string,
 ): PreparedToolStep {
 	const toolName = substitute(step.config.tool, outputs, itemStack).trim()
 	if (!toolName) throw new Error(`Task step "${step.id}" must specify a tool`)
@@ -41,7 +50,9 @@ export function prepareToolStep(
 	if (!isRecord(substitutedArgs)) throw new Error(`Task step "${step.id}" tool args must be an object`)
 	return {
 		toolName,
-		args: expandPaths(substitutedArgs, workspace) as Record<string, unknown>,
+		args: expandPaths(substitutedArgs, { workspace, taskId, taskCwd, taskCwdResolver }) as Record<string, unknown>,
+		taskCwd,
+		usesTaskCwd: valueUsesTaskCwd(substitutedArgs),
 	}
 }
 
@@ -52,6 +63,7 @@ export async function runPreparedToolStep(
 	toolPermissionScope?: ToolPermissionScope,
 ): Promise<string> {
 	assertToolAllowed(toolPermissionScope, step.toolName)
+	if (step.usesTaskCwd) await ensureTaskWorkspace(step.taskCwd)
 	const builtinResult = await callBuiltinTool(step.toolName, step.args, toolContext)
 	if (builtinResult !== null) return builtinResult
 

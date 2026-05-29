@@ -370,6 +370,7 @@ export interface TaskDefinition {
 	tags?: string[]
 	enabled: boolean
 	schedule: string | null
+	cwd?: string
 	statePath?: string
 	schedulePolicy?: TaskSchedulePolicy
 	steps: TaskStep[]
@@ -465,6 +466,7 @@ export type ExecutionStep =
 export interface ExecutionTarget {
 	id: string
 	name: string
+	cwd?: string
 	statePath?: string
 	steps: ExecutionStep[]
 }

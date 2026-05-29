@@ -11,6 +11,7 @@ function taskFrontmatter(task: TaskDefinition): Frontmatter {
 	}
 	if (task.description) data.description = task.description
 	if (task.tags?.length) data.tags = task.tags.join(", ")
+	if (task.cwd) data.cwd = task.cwd
 	if (task.statePath) data.statePath = task.statePath
 	if (task.schedulePolicy?.staleAfterSeconds !== undefined) data.staleAfterSeconds = task.schedulePolicy.staleAfterSeconds
 	if (task.schedulePolicy?.runWhen) data.runWhen = task.schedulePolicy.runWhen

@@ -28,7 +28,7 @@ The `description` field is always in context — it's what the LLM uses to decid
 ## Skill anatomy
 
 ```
-~/.clara/skills/<skill-name>/SKILL.md
+@/skills/<skill-name>/SKILL.md
 ```
 
 **Frontmatter:**
@@ -54,7 +54,7 @@ description: One or two sentences — what capability this enables and when to i
 
 ```
 run_shell command="mkdir -p ~/.clara/skills/<skill-name>"
-write_file path="~/.clara/skills/<skill-name>/SKILL.md" content="..."
+write_file path="@/skills/<skill-name>/SKILL.md" content="..."
 ```
 
 5. Confirm the skill name, its description, and where it was written.

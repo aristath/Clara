@@ -20,6 +20,9 @@ export interface YieldTokensOptions {
 	toolPermissionScope?: ToolPermissionScope
 	logFn?: StepLogFn
 	workspace?: string
+	taskId?: string
+	taskCwd?: string
+	taskCwdResolver?: (taskId: string) => string
 	runMode?: RunMode
 	loopGuard?: LoopProtectedChatOptions["loopGuard"]
 	loopProtection?: Omit<LoopProtectedChatOptions, "signal" | "loopGuard">

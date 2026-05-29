@@ -6,7 +6,7 @@ Shared profile registry and integration state live under `~/.clara/shared/`;
 
 ~/.clara/
 
-`app.sqlite` is shared by the whole device. It is intended for app-level coordination such as scheduling, global queues, task run history, and settings that need awareness of the single local GPU/LLM runtime. Device-wide user tasks live in `~/.clara/tasks`. User-private chat history, chat stream history, settings, and scratchpad data remain under `~/.clara/users/<user-id>/`; long-term memory is owned by the configured memory backend.
+`app.sqlite` is shared by the whole device. It is intended for app-level coordination such as scheduling, global queues, task run history, events, and settings that need awareness of the single local GPU/LLM runtime. Device-wide user tasks live in `~/.clara/tasks`. User-private chat history, chat stream history, settings, and `USER.md` remain under `~/.clara/users/<user-id>/`; user scratchpads live under `~/.clara/scratchpad/<user-id>`. Shared identity lives in `~/.clara/identity`, and long-term memory is owned by the configured memory backend.
 
 Device settings:  ~/.clara/app.sqlite
 

@@ -635,6 +635,11 @@ select {
 	min-height: 0;
 }
 
+.task-markdown-help {
+	max-width: min(100%, 42rem);
+	overflow-wrap: anywhere;
+}
+
 .task-editor-textarea {
 	flex: 1;
 	min-height: 0;

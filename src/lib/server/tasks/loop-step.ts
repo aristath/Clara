@@ -26,12 +26,15 @@ export async function* runLoopStep(
 	itemStack: string[],
 	loopPath: string,
 	workspace: string,
+	taskId: string,
+	taskCwd: string,
+	taskCwdResolver: (taskId: string) => string,
 	durableState: DurableRunState | undefined,
 	stepSignal: AbortSignal | undefined,
 	stepControl: StepControl,
 	runBody: LoopBodyRunner,
 ): AsyncGenerator<ExecutionEvent, LoopStepResult> {
-	const sourceOutput = await readLoopSource(loopStep, outputs, workspace)
+	const sourceOutput = await readLoopSource(loopStep, outputs, workspace, taskId, taskCwd, taskCwdResolver)
 	const parsedItems = parseItems(sourceOutput, loopStep.config.parseAs)
 	const items = parsedItems.items
 	const concurrency = Math.max(1, loopStep.config.concurrency ?? 1)
@@ -178,9 +181,12 @@ async function readLoopSource(
 	loopStep: LoopStep,
 	outputs: Map<string, string>,
 	workspace: string,
+	taskId: string,
+	taskCwd: string,
+	taskCwdResolver: (taskId: string) => string,
 ): Promise<string> {
 	if (loopStep.config.itemsFrom) {
-		return readFile(expandPath(loopStep.config.itemsFrom, workspace), "utf-8")
+		return readFile(expandPath(loopStep.config.itemsFrom, { workspace, taskId, taskCwd, taskCwdResolver }), "utf-8")
 	}
 	if (loopStep.config.stepId) {
 		return outputs.get(loopStep.config.stepId) ?? ""

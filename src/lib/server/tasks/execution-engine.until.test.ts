@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,16 @@ const settings: Settings = {
 	workspace: '~/.clara',
 	mcpServers: [],
 };
+
+const taskCwdRoot = mkdtempSync(join(tmpdir(), 'clara-until-task-cwd-'));
+
+afterAll(() => {
+	rmSync(taskCwdRoot, { recursive: true, force: true });
+});
+
+function withTestTaskCwd<T extends ExecutionTarget>(target: T): T & { cwd: string } {
+	return { ...target, cwd: target.cwd ?? join(taskCwdRoot, target.id) };
+}
 
 describe('execution engine — until steps', () => {
 	it('stops an until step on a deterministic JSON condition', async () => {
@@ -40,7 +50,7 @@ describe('execution engine — until steps', () => {
 			};
 
 			const events = [];
-			for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+			for await (const event of executeExecutionTarget(withTestTaskCwd(target), settings)) events.push(event);
 
 			expect(events.filter((event) => event.type === 'node:start' && event.id === 'bump')).toHaveLength(2);
 			expect(events).toContainEqual(expect.objectContaining({
@@ -75,7 +85,7 @@ describe('execution engine — until steps', () => {
 		};
 
 		const events = [];
-		for await (const event of executeExecutionTarget(target, settings)) events.push(event);
+		for await (const event of executeExecutionTarget(withTestTaskCwd(target), settings)) events.push(event);
 
 		expect(events).toContainEqual(expect.objectContaining({
 			type: 'node:error',

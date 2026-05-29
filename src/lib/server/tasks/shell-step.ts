@@ -1,5 +1,5 @@
 import { currentUserId } from "../core/users"
-import { expandPath } from "../core/workspace"
+import { ensureTaskWorkspace, expandBasePath, expandTaskCwdPath } from "../core/workspace"
 import { appRoot } from "../core/app-root"
 import { CLARA_DIR } from "../core/paths"
 import { runShell } from "../integrations/shell"
@@ -14,6 +14,7 @@ export interface PreparedShellStep {
 	command: string
 	cwd?: string
 	timeout: number
+	taskCwd: string
 }
 
 export interface ShellStepResult {
@@ -26,17 +27,24 @@ export function prepareShellStep(
 	outputs: Map<string, string>,
 	itemStack: string[],
 	workspace: string,
+	taskId: string,
+	taskCwd: string,
+	taskCwdResolver: (taskId: string) => string,
 ): PreparedShellStep {
-	const command = substitute(expandPath(step.config.command, workspace), outputs, itemStack)
-	const cwd = step.config.cwd ? substitute(expandPath(step.config.cwd, workspace), outputs, itemStack) : undefined
+	const context = { workspace, taskId, taskCwd, taskCwdResolver }
+	const command = expandTaskCwdPath(substitute(expandBasePath(step.config.command), outputs, itemStack), context)
+	const rawCwd = step.config.cwd ?? "TASK_CWD"
+	const cwd = expandTaskCwdPath(substitute(expandBasePath(rawCwd), outputs, itemStack), context)
 	return {
 		command,
 		cwd,
 		timeout: step.config.timeout ?? 0,
+		taskCwd,
 	}
 }
 
 export async function runPreparedShellStep(step: PreparedShellStep): Promise<ShellStepResult> {
+	await ensureTaskWorkspace(step.taskCwd)
 	const { stdout, stderr, exitCode } = await runShell(step.command, step.cwd, step.timeout, {
 		CLARA_USER_ID: currentUserId(),
 		CLARA_DATA_DIR: CLARA_DIR,

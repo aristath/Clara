@@ -33,9 +33,9 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 
 **Autonomy** - Device-local idle loop. It wakes Clara with current context and tools so she can decide whether to act or do nothing.
 
-**Storage** - `~/.clara/app.sqlite` is shared by the device for scheduler, queue, URL cache, and app-level state. User tasks live in `~/.clara/tasks`. User-private data is stored below `~/.clara/users/<user-id>/`.
+**Storage** - `~/.clara/app.sqlite` is shared by the device for scheduler, queue, URL cache, events, and app-level state. User tasks live in `~/.clara/tasks`. User-private chat/settings/profile data is stored below `~/.clara/users/<user-id>/`.
 
-**Scratchpad** - Profile-local temporary workspace files under `~/.clara/users/<user-id>/scratchpad`. Use it for drafts, intermediate artifacts, and task work queues, not for memories, reminders, scheduled tasks, identity, or settings.
+**Scratchpad** - Profile-local temporary workspace files under `~/.clara/scratchpad/<user-id>`. Use it for drafts and conversational notes, not for memories, events, task work files, scheduled tasks, identity, or settings.
 
 ## Directory Map
 

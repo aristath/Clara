@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { homedir } from 'node:os'
 
 const checkLLMHealthMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
@@ -38,6 +39,7 @@ vi.mock('$lib/server/core/user-db', () => ({
 }))
 
 const { GET } = await import('./route')
+const CLARA = `${homedir()}/.clara`
 
 beforeEach(() => {
 	checkLLMHealthMock.mockReset()
@@ -92,8 +94,8 @@ describe('/api/diagnostics', () => {
 		expect(getOrCreatePoolMock).toHaveBeenCalledWith([{
 			name: 'local-toolbox',
 			command: 'npx',
-			args: ['-y', '/tmp/profile/bin/toolbox'],
-			env: { TOOLBOX_PATH: '/tmp/profile/toolbox.sqlite' },
+			args: ['-y', `${CLARA}/bin/toolbox`],
+			env: { TOOLBOX_PATH: `${CLARA}/toolbox.sqlite` },
 		}])
 	})
 })

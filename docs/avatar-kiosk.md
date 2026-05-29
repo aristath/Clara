@@ -36,7 +36,7 @@ The user service template is `systemd/clara-avatar.service`.
 It runs:
 
 ```sh
-/home/aristath/clara/apps/avatar-kiosk/kiosk.sh
+$CLARA_APP_ROOT/apps/avatar-kiosk/kiosk.sh
 ```
 
 The launcher starts `server.mjs`, waits for `/health`, then opens Chromium against `http://127.0.0.1:2747` with the configured display position and window size. The unit uses `PartOf=clara.service`, so restarting Clara also restarts the kiosk and lets it pick up repo updates after Clara's deploy step.

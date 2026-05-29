@@ -4,6 +4,7 @@ enabled: false
 schedule: null
 description: "Analyze task step logs and create a skill only when repeated behavior justifies it."
 tags: CORE
+cwd: "@/tasks/artifacts/{{task-id}}"
 ---
 
 --- step

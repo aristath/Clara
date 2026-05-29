@@ -1,5 +1,5 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import {
@@ -9,6 +9,7 @@ import {
 	resolveScratchpadPath,
 	writeScratchpadFile,
 	writeScratchpadJson,
+	scratchpadRoot,
 } from "./scratchpad"
 
 let roots: string[] = []
@@ -25,6 +26,10 @@ afterEach(async () => {
 })
 
 describe("scratchpad files", () => {
+	it("uses the shared scratchpad root with the user id as the final segment", () => {
+		expect(scratchpadRoot("Dafni User")).toBe(join(homedir(), ".clara", "scratchpad", "dafni-user"))
+	})
+
 	it("keeps paths inside the scratchpad root", async () => {
 		const root = await tempRoot()
 		expect(resolveScratchpadPath("tasks/demo/latest.json", root)).toBe(join(root, "tasks/demo/latest.json"))
