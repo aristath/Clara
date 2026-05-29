@@ -13,15 +13,17 @@ type: "shell"
 timeout: 900
 ---
 
-```bash
-set -euo pipefail
+```sh
+set -eu
 
 task_data_root="$HOME/.clara/task-data"
 
 if [ -d "$task_data_root" ]; then
-	while IFS= read -r -d '' workdir; do
+	find "$task_data_root" -type d -name .work -exec sh -c '
+	for workdir do
 		find "$workdir" -type f -mmin +14400 -delete
 		find "$workdir" -mindepth 1 -depth -type d -empty -delete
-	done < <(find "$task_data_root" -type d -name .work -print0)
+	done
+	' sh {} +
 fi
 ```
