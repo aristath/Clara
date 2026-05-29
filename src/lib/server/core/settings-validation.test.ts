@@ -89,7 +89,7 @@ describe('validateDeviceSettings — urlSummarizerBaseUrl', () => {
 });
 
 describe('validateDeviceSettings — toolPermissions', () => {
-	it('preserves Chat and Autonomy tool permission settings', () => {
+	it('preserves Chat, Tasks, and Autonomy tool permission settings', () => {
 		const result = validateDeviceSettings({
 			llmBaseUrl: '',
 			llmApiKey: '',
@@ -98,6 +98,7 @@ describe('validateDeviceSettings — toolPermissions', () => {
 			toolPermissions: {
 				profiles: {
 					chat: { default: 'allow', tools: { run_shell: 'deny' } },
+					tasks: { default: 'allow', tools: { event_item_add: 'deny', event_item_change: 'deny' } },
 					autonomy: { default: 'allow', tools: { run_shell: 'deny', notify_user: 'deny' } },
 				},
 			},
@@ -106,6 +107,10 @@ describe('validateDeviceSettings — toolPermissions', () => {
 		expect(result.toolPermissions?.profiles.chat).toMatchObject({
 			default: 'allow',
 			tools: { run_shell: 'deny' },
+		});
+		expect(result.toolPermissions?.profiles.tasks).toMatchObject({
+			default: 'allow',
+			tools: { event_item_add: 'deny', event_item_change: 'deny' },
 		});
 		expect(result.toolPermissions?.profiles.autonomy).toMatchObject({
 			default: 'allow',

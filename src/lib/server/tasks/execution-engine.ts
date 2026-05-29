@@ -516,7 +516,7 @@ export async function* executeExecutionTarget(
 	const taskCwd = taskCwdResolver(taskId)
 	await ensureTaskWorkspace(taskCwd)
 	const skills = await listSkills()
-	const toolPermissionScope: ToolPermissionScope = { profile: "chat", settings: resolved }
+	const toolPermissionScope: ToolPermissionScope = { profile: "tasks", settings: resolved }
 	const durableState = target.statePath
 		? await DurableRunState.open(expandPath(target.statePath, { workspace, taskId, taskCwd, taskCwdResolver }))
 		: undefined
