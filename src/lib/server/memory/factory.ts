@@ -12,22 +12,28 @@ let cachedKey: string | undefined
  * every memory operation, which is critical on resource-constrained devices.
  *
  * When the config changes, the old store is disposed asynchronously to release
- * its connections once in-flight operations complete. This prevents connection
- * leaks while maintaining the caching benefit.
+ * its connections without blocking the caller. This prevents connection leaks
+ * while maintaining the caching benefit.
  */
 export function createMemoryStore(settings: Settings): MemoryStore {
 	const key = memoryStoreCacheKey(settings)
 	if (cachedStore && cachedKey === key) return cachedStore
 
-	// Dispose old store asynchronously to avoid blocking in-flight operations
-	if (cachedStore) {
-		setImmediate(() => {
-			cachedStore?.dispose?.().catch(() => undefined)
-		})
-	}
+	const oldStore = cachedStore
 
 	cachedStore = new Mem0MemoryStore(settings)
 	cachedKey = key
+
+	// Dispose old store asynchronously to avoid blocking the config-change path.
+	// Capture the old instance by identity so the deferred callback cannot close
+	// the newly cached store.
+	if (oldStore) {
+		setImmediate(() => {
+			if (cachedStore === oldStore) return
+			oldStore.dispose?.().catch(() => undefined)
+		})
+	}
+
 	return cachedStore
 }
 
