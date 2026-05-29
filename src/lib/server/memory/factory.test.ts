@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { __resetMemoryStoreCacheForTests, createMemoryStore } from "./factory"
 import type { Settings } from "$lib/types/settings"
 
@@ -43,6 +43,28 @@ describe("createMemoryStore", () => {
 			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" } },
 		})
 		expect(a).not.toBe(b)
+	})
+
+	it("disposes the replaced instance, not the new cached instance, when config changes", async () => {
+		const a = createMemoryStore(baseSettings)
+		const disposeA = vi.fn().mockResolvedValue(undefined)
+		a.dispose = disposeA
+
+		const b = createMemoryStore({
+			...baseSettings,
+			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" } },
+		})
+		const disposeB = vi.fn().mockResolvedValue(undefined)
+		b.dispose = disposeB
+
+		await new Promise<void>((resolve) => setImmediate(resolve))
+
+		expect(disposeA).toHaveBeenCalledTimes(1)
+		expect(disposeB).not.toHaveBeenCalled()
+		expect(createMemoryStore({
+			...baseSettings,
+			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" } },
+		})).toBe(b)
 	})
 
 	it("returns a new instance when the embedding model changes", () => {
