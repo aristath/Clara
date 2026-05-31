@@ -203,6 +203,37 @@ export interface IdentityVersion {
 	updatedAt: number
 }
 
+/** Structured wall-clock date for a calendar event. Month is 1-based. */
+export interface EventDateParts {
+	year: number
+	month: number
+	day: number
+	hour?: number
+	minute?: number
+	second?: number
+}
+
+export interface CalendarEvent {
+	id: number
+	title: string
+	description: string
+	allDay: boolean
+	at: EventDateParts
+	duration: string
+	metadata: Record<string, unknown>
+	recurrence: Record<string, unknown> | null
+}
+
+export interface CalendarEventInput {
+	title: string
+	description?: string
+	allDay?: boolean
+	at: EventDateParts
+	duration?: string | null
+	metadata?: Record<string, unknown>
+	recurrence?: Record<string, unknown> | null
+}
+
 export interface AutonomyMomentSettings {
 	enabled: boolean
 	intervalMs: number

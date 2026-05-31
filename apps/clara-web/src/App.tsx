@@ -16,6 +16,7 @@ import { useDisclosure } from "@mantine/hooks"
 import {
 	Activity,
 	Brain,
+	CalendarDays,
 	MessageSquareText,
 	Files,
 	Gauge,
@@ -46,6 +47,7 @@ const SettingsView = lazy(() => import("./routes/SettingsView").then((module) =>
 const Profile = lazy(() => import("./routes/Profile").then((module) => ({ default: module.Profile })))
 const FilesView = lazy(() => import("./routes/FilesView").then((module) => ({ default: module.FilesView })))
 const MemoryView = lazy(() => import("./routes/MemoryView").then((module) => ({ default: module.MemoryView })))
+const CalendarView = lazy(() => import("./routes/CalendarView").then((module) => ({ default: module.CalendarView })))
 const Skills = lazy(() => import("./routes/Skills").then((module) => ({ default: module.Skills })))
 const ProfileSwitcher = lazy(() => import("./components/ProfileSwitcher").then((module) => ({ default: module.ProfileSwitcher })))
 
@@ -70,6 +72,7 @@ const advancedNavItems: NavItem[] = [
 	{ to: "/avatar", label: "Avatar", icon: SmilePlus },
 	{ to: "/settings", label: "Settings", icon: Settings },
 	{ to: "/memory", label: "Memory", icon: Brain },
+	{ to: "/calendar", label: "Calendar", icon: CalendarDays },
 	{ to: "/skills", label: "Skills", icon: Sparkles },
 	{ to: "/diagnostics", label: "Diagnostics", icon: Activity },
 ] as const
@@ -178,6 +181,7 @@ export function App() {
 						<Route path="/profile" element={<Profile />} />
 						<Route path="/settings" element={<SettingsView />} />
 						<Route path="/memory" element={<MemoryView />} />
+						<Route path="/calendar" element={<CalendarView />} />
 						<Route path="/skills" element={<Skills />} />
 						<Route path="/diagnostics" element={<Diagnostics />} />
 						<Route path="*" element={<Navigate to="/overview" replace />} />
