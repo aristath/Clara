@@ -12,6 +12,16 @@ export function initializeAppSchema(db: DatabaseType): void {
 	  )
 	`)
 	db.exec(`
+	  CREATE TABLE IF NOT EXISTS identity (
+	    key        TEXT NOT NULL,
+	    version    INTEGER NOT NULL,
+	    content    TEXT NOT NULL,
+	    updated_at INTEGER NOT NULL,
+	    PRIMARY KEY(key, version)
+	  )
+	`)
+
+	db.exec(`
 	  CREATE TABLE IF NOT EXISTS scheduled_tasks (
 	    id             TEXT PRIMARY KEY,
 	    task_id        TEXT NOT NULL,

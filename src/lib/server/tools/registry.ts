@@ -67,6 +67,7 @@ const toolCategories: Record<string, string> = {
 	attach_image: "Images",
 	spawn_agent: "Context",
 	load_skill: "Context",
+	propose_identity_edit: "Identity",
 }
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {

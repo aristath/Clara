@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -19,85 +19,60 @@ beforeEach(() => {
 
 async function freshIdentity() {
 	vi.resetModules();
-	const mod = await import('./identity');
-	return mod;
+	return import('./identity');
 }
 
 describe('identity', () => {
-	it('returns empty strings when files do not exist', async () => {
-		const { loadIdentity } = await freshIdentity();
-		const id = await loadIdentity();
-		expect(id).toEqual({ soul: '', user: '' });
+	it('returns empty string for a key with no row', async () => {
+		const { getIdentity } = await freshIdentity();
+		expect(getIdentity('clara')).toBe('');
 	});
 
-	it('saves and reloads round-trip', async () => {
+	it('saves and reloads a keyed round-trip', async () => {
+		const { getIdentity, saveIdentity } = await freshIdentity();
+		saveIdentity('clara', 'I am Clara.');
+		expect(getIdentity('clara')).toBe('I am Clara.');
+	});
+
+	it('keeps history: latest wins, all versions listed newest-first', async () => {
+		const { getIdentity, saveIdentity, listIdentityVersions } = await freshIdentity();
+		saveIdentity('clara', 'original');
+		saveIdentity('clara', 'rewrite');
+		expect(getIdentity('clara')).toBe('rewrite');
+		expect(listIdentityVersions('clara').map((v) => [v.version, v.content])).toEqual([
+			[2, 'rewrite'],
+			[1, 'original'],
+		]);
+	});
+
+	it('restoreIdentity re-saves an old version as the newest', async () => {
+		const { getIdentity, saveIdentity, restoreIdentity, listIdentityVersions } = await freshIdentity();
+		saveIdentity('clara', 'original');
+		saveIdentity('clara', 'hallucinated rewrite');
+		restoreIdentity('clara', 1);
+		expect(getIdentity('clara')).toBe('original');
+		// History is preserved, not rewritten — restore appends version 3.
+		expect(listIdentityVersions('clara').map((v) => v.version)).toEqual([3, 2, 1]);
+	});
+
+	it('restoreIdentity throws on an unknown version', async () => {
+		const { saveIdentity, restoreIdentity } = await freshIdentity();
+		saveIdentity('clara', 'only');
+		expect(() => restoreIdentity('clara', 9)).toThrow();
+	});
+
+	it('loadIdentity composes clara + active user; saveIdentityPair writes both', async () => {
+		const { loadIdentity, saveIdentityPair } = await freshIdentity();
+		saveIdentityPair({ soul: 'soul body', user: 'user body' });
+		expect(loadIdentity()).toEqual({ soul: 'soul body', user: 'user body' });
+	});
+
+	it('explicit userId targets that user; soul stays shared', async () => {
 		const { loadIdentity, saveIdentity } = await freshIdentity();
-		await saveIdentity({ soul: 'I am the agent.', user: 'You are the user.' });
-		const id = await loadIdentity();
-		expect(id).toEqual({ soul: 'I am the agent.', user: 'You are the user.' });
-	});
-
-	it('writes shared SOUL.md and per-user USER.md', async () => {
-		const { saveIdentity } = await freshIdentity();
-		await saveIdentity({ soul: 'soul body', user: 'user body' });
-		const sharedDir = join(TMP_HOME, '.clara', 'identity');
-		const userDir = join(TMP_HOME, '.clara', 'users', 'ari', 'identity');
-		expect(readFileSync(join(sharedDir, 'SOUL.md'), 'utf-8')).toBe('soul body');
-		expect(readFileSync(join(userDir, 'USER.md'), 'utf-8')).toBe('user body');
-	});
-
-	it('reads pre-existing files written by hand', async () => {
-		const sharedDir = join(TMP_HOME, '.clara', 'identity');
-		const userDir = join(TMP_HOME, '.clara', 'users', 'ari', 'identity');
-		mkdirSync(sharedDir, { recursive: true });
-		mkdirSync(userDir, { recursive: true });
-		writeFileSync(join(sharedDir, 'SOUL.md'), 'pre-soul', 'utf-8');
-		writeFileSync(join(userDir, 'USER.md'), 'pre-user', 'utf-8');
-		const { loadIdentity } = await freshIdentity();
-		const id = await loadIdentity();
-		expect(id).toEqual({ soul: 'pre-soul', user: 'pre-user' });
-	})
-
-	it('saveIdentity creates the directory if missing', async () => {
-		const dir = join(TMP_HOME, '.clara', 'users', 'ari', 'identity');
-		expect(existsSync(dir)).toBe(false);
-		const { saveIdentity } = await freshIdentity();
-		await saveIdentity({ soul: 'a', user: 'b' });
-		expect(existsSync(dir)).toBe(true);
-	});
-
-	it('partial: empty soul still persists alongside user', async () => {
-		const { loadIdentity, saveIdentity } = await freshIdentity();
-		await saveIdentity({ soul: '', user: 'just user' });
-		const id = await loadIdentity();
-		expect(id).toEqual({ soul: '', user: 'just user' });
-	});
-
-	it('explicit userId argument targets that user, not the async-context user', async () => {
-		const { loadIdentity, saveIdentity } = await freshIdentity();
-		await saveIdentity({ soul: 'alpha-soul', user: 'alpha-user' }, 'alpha');
-		await saveIdentity({ soul: 'beta-soul', user: 'beta-user' }, 'beta');
-		const alpha = await loadIdentity('alpha');
-		const beta = await loadIdentity('beta');
-		expect(alpha).toEqual({ soul: 'beta-soul', user: 'alpha-user' });
-		expect(beta).toEqual({ soul: 'beta-soul', user: 'beta-user' });
-		// SOUL is shared; USER remains per-user.
-		const sharedDir = join(TMP_HOME, '.clara', 'identity');
-		const alphaDir = join(TMP_HOME, '.clara', 'users', 'alpha', 'identity');
-		const betaDir = join(TMP_HOME, '.clara', 'users', 'beta', 'identity');
-		expect(readFileSync(join(sharedDir, 'SOUL.md'), 'utf-8')).toBe('beta-soul');
-		expect(readFileSync(join(alphaDir, 'USER.md'), 'utf-8')).toBe('alpha-user');
-		expect(readFileSync(join(betaDir, 'USER.md'), 'utf-8')).toBe('beta-user');
-	});
-
-	it('omitting userId falls back to currentUserId (default user)', async () => {
-		const { loadIdentity, saveIdentity } = await freshIdentity();
-		// No explicit userId → default user (ari) per users.ts module.
-		await saveIdentity({ soul: 'default-soul', user: 'default-user' });
-		const id = await loadIdentity();
-		expect(id).toEqual({ soul: 'default-soul', user: 'default-user' });
-		// And the explicit fetch for the default user matches.
-		const explicit = await loadIdentity('ari');
-		expect(explicit).toEqual({ soul: 'default-soul', user: 'default-user' });
+		saveIdentity('clara', 'shared-soul');
+		saveIdentity('alpha', 'alpha-user');
+		saveIdentity('beta', 'beta-user');
+		expect(loadIdentity('alpha')).toEqual({ soul: 'shared-soul', user: 'alpha-user' });
+		expect(loadIdentity('beta')).toEqual({ soul: 'shared-soul', user: 'beta-user' });
 	});
 });

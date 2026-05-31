@@ -195,6 +195,14 @@ export interface Identity {
 	user: string
 }
 
+export type IdentityTarget = "soul" | "user"
+
+export interface IdentityVersion {
+	version: number
+	content: string
+	updatedAt: number
+}
+
 export interface AutonomyMomentSettings {
 	enabled: boolean
 	intervalMs: number

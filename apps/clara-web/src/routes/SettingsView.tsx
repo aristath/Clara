@@ -34,6 +34,7 @@ import {
 	type AutonomySettings,
 	type DeviceSettings,
 	type Identity,
+	type IdentityTarget,
 	type MCPServerConfig,
 	type Settings,
 	type ToolCatalogItem,
@@ -148,6 +149,7 @@ export function SettingsView() {
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.identity }),
+				queryClient.invalidateQueries({ queryKey: ["identity-versions"] }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.health }),
 			])
 		},
@@ -280,6 +282,7 @@ export function SettingsView() {
 									ariaLabel="SOUL.md"
 									minHeight="520px"
 								/>
+								<IdentityHistory target="soul" label="SOUL" />
 							</Stack>
 						</Card>
 						<Card className="panel settings-card">
@@ -294,6 +297,7 @@ export function SettingsView() {
 									ariaLabel="USER.md"
 									minHeight="520px"
 								/>
+								<IdentityHistory target="user" label="USER" />
 							</Stack>
 						</Card>
 					</SimpleGrid>
@@ -671,6 +675,55 @@ function StatusLine({ text, error = false }: { text: string; error?: boolean }) 
 		<div className={error ? "status-banner error" : "status-banner"}>
 			<Text size="sm">{text}</Text>
 		</div>
+	)
+}
+
+function IdentityHistory({ target, label }: { target: IdentityTarget; label: string }) {
+	const queryClient = useQueryClient()
+	const versionsQuery = useQuery({
+		queryKey: ["identity-versions", target],
+		queryFn: () => clara.identity.versions(target),
+	})
+	const restoreMutation = useMutation({
+		mutationFn: (version: number) => clara.identity.restore(target, version),
+		onSuccess: () =>
+			Promise.all([
+				queryClient.invalidateQueries({ queryKey: queryKeys.identity }),
+				queryClient.invalidateQueries({ queryKey: ["identity-versions", target] }),
+			]),
+	})
+
+	const versions = versionsQuery.data?.versions ?? []
+	if (versions.length <= 1) return null
+
+	return (
+		<Stack gap={4} pt="xs">
+			<Text size="xs" c="dimmed">{label} history · {versions.length} versions</Text>
+			<ScrollArea.Autosize mah={140}>
+				<Stack gap={2}>
+					{versions.map((v, index) => (
+						<Group key={v.version} justify="space-between" gap="xs" wrap="nowrap">
+							<Text size="xs" c={index === 0 ? undefined : "dimmed"}>
+								v{v.version}{index === 0 ? " (current)" : ""} · {new Date(v.updatedAt).toLocaleString()}
+							</Text>
+							{index > 0 && (
+								<Tooltip label={`Restore v${v.version} as the newest version`}>
+									<ActionIcon
+										size="sm"
+										variant="subtle"
+										aria-label={`Restore ${label} version ${v.version}`}
+										loading={restoreMutation.isPending}
+										onClick={() => restoreMutation.mutate(v.version)}
+									>
+										<RotateCcw size={14} />
+									</ActionIcon>
+								</Tooltip>
+							)}
+						</Group>
+					))}
+				</Stack>
+			</ScrollArea.Autosize>
+		</Stack>
 	)
 }
 

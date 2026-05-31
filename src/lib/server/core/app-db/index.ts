@@ -3,6 +3,7 @@ import type { Database as DatabaseType } from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { CLARA_DIR } from '../paths.ts'
+import { buildIdentityStore } from './identity-store.ts'
 import { initializeAppSchema } from './schema.ts'
 import { buildScheduledTasksStore } from './scheduled-tasks-store.ts'
 import { buildSettingsStore } from './settings-store.ts'
@@ -42,6 +43,7 @@ function buildAppHandle(db: DatabaseType) {
 		db,
 		stmts,
 		...buildSettingsStore(stmts),
+		...buildIdentityStore(stmts),
 		...buildScheduledTasksStore(db, stmts),
 		...buildWorkQueueStore(db, stmts),
 		...buildTaskRunsStore(stmts),

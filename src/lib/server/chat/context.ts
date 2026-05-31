@@ -1,7 +1,7 @@
 import type OpenAI from "openai"
 import { loadSettings } from "../core/settings"
 import { defaultWorkspace, expandSettings } from "../core/workspace"
-import { identityPaths, loadIdentity } from "../core/identity"
+import { loadIdentity } from "../core/identity"
 import { resolveAgent } from "../instructions/agents"
 import { listSkills, loadSkill, sanitizeSkillId, type Skill } from "../instructions/skills"
 import { createLLMClient } from "../integrations/llm"
@@ -149,13 +149,12 @@ export async function buildSystemPrompt(input: {
 	}
 
 	// Identity belongs to chat context. Task execution does not load SOUL/USER.
-	const identity = await loadIdentity()
-	const paths = identityPaths()
+	const identity = loadIdentity()
 	if (identity.soul.trim()) {
-		parts.push(`${llmString("identity.soul_header", { path: paths.soul })}\n\n${identity.soul}`)
+		parts.push(`${llmString("identity.soul_header")}\n\n${identity.soul}`)
 	}
 	if (identity.user.trim()) {
-		parts.push(`${llmString("identity.user_header", { path: paths.user })}\n\n${identity.user}`)
+		parts.push(`${llmString("identity.user_header")}\n\n${identity.user}`)
 	}
 
 	return parts.join("\n\n")
