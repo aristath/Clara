@@ -1,5 +1,5 @@
 import { beginAgentWork, isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
-import { identityPaths, loadIdentity, type Identity } from "../core/identity"
+import { loadIdentity, type Identity } from "../core/identity"
 import { loadSettings } from "../core/settings"
 import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { expandSettings } from "../core/workspace"
@@ -69,7 +69,7 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 	if (kind === "user" && !context.hasUserRelevantContext) {
 		return { ran: false, response: null }
 	}
-	const identity = options.identity ?? (await loadIdentity())
+	const identity = options.identity ?? loadIdentity()
 
 	const logger = options.logger === undefined
 		? startRunLog(`autonomy:${kind}`, `Autonomy: ${autonomyKindLabel(kind)}`)
@@ -426,12 +426,11 @@ async function finishAutonomyLog(logger: RunLogger | null, status: "done" | "err
 
 function formatIdentityContext(identity: Identity): string | null {
 	const parts: string[] = []
-	const paths = identityPaths()
 	if (identity.soul.trim()) {
-		parts.push(`${llmString("identity.soul_header", { path: paths.soul })}\n\n${identity.soul.trim()}`)
+		parts.push(`${llmString("identity.soul_header")}\n\n${identity.soul.trim()}`)
 	}
 	if (identity.user.trim()) {
-		parts.push(`${llmString("identity.user_header", { path: paths.user })}\n\n${identity.user.trim()}`)
+		parts.push(`${llmString("identity.user_header")}\n\n${identity.user.trim()}`)
 	}
 	return parts.length > 0 ? parts.join("\n\n") : null
 }

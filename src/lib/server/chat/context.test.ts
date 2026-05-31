@@ -14,8 +14,7 @@ vi.mock('../events/context', () => ({
 }))
 
 vi.mock('../core/identity', () => ({
-	identityPaths: vi.fn(() => ({ soul: '/tmp/assistant/identity/SOUL.md', user: '/tmp/assistant/users/user-1/identity/USER.md' })),
-	loadIdentity: vi.fn(async () => ({ soul: '', user: '' })),
+	loadIdentity: vi.fn(() => ({ soul: '', user: '' })),
 }))
 
 vi.mock('../core/users', () => ({

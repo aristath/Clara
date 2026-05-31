@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import { getIdentity, saveIdentity } from "../core/identity"
 import { llmString } from "../llm/strings"
 import { optionalStringArg, requiredStringArg, type ToolContext } from "./types"
 
@@ -28,6 +29,22 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 						},
 					},
 					required: ["prompt"],
+				},
+			},
+		})
+		result.push({
+			type: "function",
+			function: {
+				name: "propose_identity_edit",
+				description: "",
+				parameters: {
+					type: "object",
+					properties: {
+						key:       { type: "string", description: "" },
+						content:   { type: "string", description: "" },
+						rationale: { type: "string", description: "" },
+					},
+					required: ["key", "content", "rationale"],
 				},
 			},
 		})
@@ -79,6 +96,26 @@ export async function callContextualTool(
 			skill_name: skill.name,
 			content: skill.content,
 		})
+	}
+
+	if (name === "propose_identity_edit") {
+		if (!ctx?.agentRunner) return llmString("tool_results.identity.review_unavailable")
+		const key       = requiredStringArg(args.key, "key")
+		const content   = requiredStringArg(args.content, "content")
+		const rationale = requiredStringArg(args.rationale, "rationale")
+		const proposal = llmString("identity.magi_proposal", {
+			key,
+			rationale,
+			current: getIdentity(key) || "(empty — no identity set yet)",
+			proposed: content,
+		})
+		const verdict = await ctx.agentRunner(proposal, { agent: "magi" })
+		const decision = [...verdict.matchAll(/CONSENSUS:\s*(approve|reject|error)/gi)].at(-1)?.[1]?.toLowerCase()
+		if (decision === "approve") {
+			saveIdentity(key, content)
+			return llmString("tool_results.identity.approved", { key, verdict })
+		}
+		return llmString("tool_results.identity.rejected", { verdict })
 	}
 
 	return null

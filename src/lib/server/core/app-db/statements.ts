@@ -10,6 +10,22 @@ export function prepareAppStatements(db: DatabaseType) {
 		    updated_at = excluded.updated_at
 		`),
 		getAppSetting: db.prepare(`SELECT value_json FROM app_settings WHERE key = ?`),
+		getIdentityContent: db.prepare(`
+		  SELECT content FROM identity WHERE key = ?
+		  ORDER BY version DESC LIMIT 1
+		`),
+		listIdentityVersions: db.prepare(`
+		  SELECT version, content, updated_at AS updatedAt
+		  FROM identity WHERE key = ?
+		  ORDER BY version DESC
+		`),
+		getIdentityVersionContent: db.prepare(`
+		  SELECT content FROM identity WHERE key = ? AND version = ?
+		`),
+		insertIdentityVersion: db.prepare(`
+		  INSERT INTO identity (key, version, content, updated_at)
+		  VALUES (@key, (SELECT COALESCE(MAX(version), 0) + 1 FROM identity WHERE key = @key), @content, @updatedAt)
+		`),
 		upsertScheduledTask: db.prepare(`
 		  INSERT INTO scheduled_tasks (id, task_id, run_as_user_id, trigger_json, policy_json, enabled, created_at, updated_at)
 		  VALUES (?, ?, ?, ?, ?, ?, ?, ?)

@@ -1,10 +1,9 @@
 import { json, error, type RequestEvent } from "$lib/server/http-kit"
-import { loadIdentity, saveIdentity, type Identity } from "$lib/server/core/identity"
+import { loadIdentity, saveIdentityPair, type Identity } from "$lib/server/core/identity"
 import { readJsonObjectBody } from "$lib/server/http"
 
 export async function GET() {
-	const identity = await loadIdentity()
-	return json(identity)
+	return json(loadIdentity())
 }
 
 export async function PUT({ request }: RequestEvent) {
@@ -13,6 +12,6 @@ export async function PUT({ request }: RequestEvent) {
 		error(400, "soul and user must be strings")
 	}
 	const identity: Identity = { soul: body.soul, user: body.user }
-	await saveIdentity(identity)
+	saveIdentityPair(identity)
 	return json({ ok: true })
 }
