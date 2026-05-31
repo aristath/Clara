@@ -166,20 +166,12 @@ export class Mem0PgvectorInspector {
 		const limit = clampInt(options.limit, 1, 20, 5)
 		const minSimilarity = options.minSimilarity ?? this.config.duplicateThreshold
 		const embedding = await embedText(query, this.embeddingConfig, options.timeoutMs)
-		const filters = this.filters(options)
 		const params: unknown[] = [pgVectorLiteral(embedding)]
 		const conditions: string[] = []
 
-		for (const [key, value] of Object.entries(filters)) {
-			params.push(value)
-			conditions.push(`payload->>${pgJsonKey(key)} = $${params.length}`)
-		}
-		for (const tag of options.filters?.tags ?? []) {
-			const value = tag.trim()
-			if (!value) continue
-			params.push(value)
-			conditions.push(`payload->'tags' ? $${params.length}`)
-		}
+		params.push(this.config.userId)
+		conditions.push(`payload->>'user_id' = $${params.length}`)
+		appendMetadataConditions(params, conditions, options)
 		if (minSimilarity !== undefined) {
 			params.push(minSimilarity)
 			conditions.push(`1 - (vector <=> $1::vector) >= $${params.length}`)
@@ -241,14 +233,6 @@ export class Mem0PgvectorInspector {
 		return this.pgClientFactory(pgClientConfig(normalizedVectorStoreConfig(this.config)))
 	}
 
-	private filters(options: MemorySearchOptions = {}): Record<string, string> {
-		const filters: Record<string, string> = { user_id: this.config.userId }
-		for (const [key, value] of metadataFilterEntries(options.filters)) {
-			if (key !== "user_id") filters[key] = value
-		}
-		return filters
-	}
-
 	private table(): string {
 		return pgIdentifier(this.config.collectionName)
 	}
@@ -259,9 +243,15 @@ function appendMetadataConditions(
 	conditions: string[],
 	options: { filters?: MemoryMetadataFilters },
 ) {
-	for (const [key, value] of metadataFilterEntries(options.filters)) {
-		params.push(value)
-		conditions.push(`payload->>${pgJsonKey(key)} = $${params.length}`)
+	for (const [key, raw] of metadataFilterEntries(options.filters)) {
+		const { includes, excludes } = parseFilterTerms(raw)
+		const column = `payload->>${pgJsonKey(key)}`
+		if (includes.length) {
+			conditions.push(`${column} IN (${includes.map((value) => bindParam(params, value)).join(", ")})`)
+		}
+		if (excludes.length) {
+			conditions.push(`(${column} IS NULL OR ${column} NOT IN (${excludes.map((value) => bindParam(params, value)).join(", ")}))`)
+		}
 	}
 	for (const tag of options.filters?.tags ?? []) {
 		const value = tag.trim()
@@ -269,6 +259,31 @@ function appendMetadataConditions(
 		params.push(value)
 		conditions.push(`payload->'tags' ? $${params.length}`)
 	}
+}
+
+function bindParam(params: unknown[], value: string): string {
+	params.push(value)
+	return `$${params.length}`
+}
+
+/**
+ * Parse a filter value into include/exclude term sets. Comma-separated; a leading "!" excludes.
+ * e.g. "securities, archaeology" → include either; "!securities, !archaeology" → exclude both.
+ */
+function parseFilterTerms(raw: string): { includes: string[]; excludes: string[] } {
+	const includes: string[] = []
+	const excludes: string[] = []
+	for (const part of raw.split(",")) {
+		const term = part.trim()
+		if (!term) continue
+		if (term.startsWith("!")) {
+			const value = term.slice(1).trim()
+			if (value) excludes.push(value)
+		} else {
+			includes.push(term)
+		}
+	}
+	return { includes, excludes }
 }
 
 function metadataFilterEntries(filters: MemoryMetadataFilters | undefined): Array<[string, string]> {

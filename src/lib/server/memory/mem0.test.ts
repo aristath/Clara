@@ -590,10 +590,10 @@ describe("Mem0MemoryStore", () => {
 		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
 		expect(String(sql)).toContain('FROM "clara_memories"')
 		expect(String(sql)).toContain("payload->>'user_id' = $2")
-		expect(String(sql)).toContain("payload->>'domain' = $3")
-		expect(String(sql)).toContain("payload->>'symbol' = $4")
-		expect(String(sql)).toContain("payload->>'kind' = $5")
-		expect(String(sql)).toContain("payload->>'source_task' = $6")
+		expect(String(sql)).toContain("payload->>'domain' IN ($3)")
+		expect(String(sql)).toContain("payload->>'symbol' IN ($4)")
+		expect(String(sql)).toContain("payload->>'kind' IN ($5)")
+		expect(String(sql)).toContain("payload->>'source_task' IN ($6)")
 		expect(String(sql)).toContain("payload->'tags' ? $7")
 		expect(String(sql)).toContain("payload->'tags' ? $8")
 		expect(String(sql)).toContain("1 - (vector <=> $1::vector) >= $9")
@@ -715,14 +715,33 @@ describe("Mem0MemoryStore", () => {
 		})
 		expect(client.query).toHaveBeenCalledTimes(2)
 		const [listSql, listParams] = client.query.mock.calls[0] as unknown as [string, unknown[]]
-		expect(String(listSql)).toContain("payload->>'domain' = $2")
-		expect(String(listSql)).toContain("payload->>'symbol' = $3")
-		expect(String(listSql)).toContain("payload->>'kind' = $4")
-		expect(String(listSql)).toContain("payload->>'source_task' = $5")
+		expect(String(listSql)).toContain("payload->>'domain' IN ($2)")
+		expect(String(listSql)).toContain("payload->>'symbol' IN ($3)")
+		expect(String(listSql)).toContain("payload->>'kind' IN ($4)")
+		expect(String(listSql)).toContain("payload->>'source_task' IN ($5)")
 		expect(String(listSql)).toContain("payload->'tags' ? $6")
 		expect(String(listSql)).toContain("LIMIT $7 OFFSET $8")
 		expect(listParams).toEqual(["ari", "securities", "AIR.EU", "thesis", "analyze-universe", "AIR.EU", 5, 10])
 		expect(client.end).toHaveBeenCalled()
+	})
+
+	it("supports comma-list and negated (!) filter terms", async () => {
+		const client = {
+			connect: vi.fn(async () => undefined),
+			query: vi.fn()
+				.mockResolvedValueOnce({ rows: [] })
+				.mockResolvedValueOnce({ rows: [{ count: "0" }] }),
+			end: vi.fn(async () => undefined),
+		}
+		const store = new Mem0MemoryStore(settings, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[1])
+
+		await store.list({ limit: 5, offset: 0, filters: { domain: "!securities, archaeology" } })
+
+		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
+		// Positive term → IN; negated term → IS NULL OR NOT IN (so untagged memories still match).
+		expect(String(sql)).toContain("payload->>'domain' IN ($2)")
+		expect(String(sql)).toContain("(payload->>'domain' IS NULL OR payload->>'domain' NOT IN ($3))")
+		expect(params).toEqual(["ari", "archaeology", "securities", 5, 0])
 	})
 
 	it("uses safe defaults for non-finite list pagination", async () => {
