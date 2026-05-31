@@ -28,7 +28,6 @@ const pageSize = 25
 const emptyMemorySearch: MemorySearchState = {
 	query: "",
 	domain: "",
-	symbol: "",
 	kind: "",
 	tag: "",
 	metadataField: "",
@@ -38,7 +37,6 @@ const emptyMemorySearch: MemorySearchState = {
 type MemorySearchState = {
 	query: string
 	domain: string
-	symbol: string
 	kind: string
 	tag: string
 	metadataField: string
@@ -50,7 +48,6 @@ export function MemoryView() {
 	const [selectedId, setSelectedId] = useState<string | null>(null)
 	const [query, setQuery] = useState("")
 	const [domain, setDomain] = useState("")
-	const [symbol, setSymbol] = useState("")
 	const [kind, setKind] = useState("")
 	const [tag, setTag] = useState("")
 	const [metadataField, setMetadataField] = useState("")
@@ -161,7 +158,6 @@ export function MemoryView() {
 		const nextSearch = {
 			query,
 			domain,
-			symbol,
 			kind,
 			tag,
 			metadataField,
@@ -176,7 +172,6 @@ export function MemoryView() {
 	function clearSearch() {
 		setQuery("")
 		setDomain("")
-		setSymbol("")
 		setKind("")
 		setTag("")
 		setMetadataField("")
@@ -224,7 +219,6 @@ export function MemoryView() {
 			<form className="memory-filter-bar" onSubmit={submitSearch}>
 				<TextInput value={query} onChange={(event) => setQuery(event.currentTarget.value)} placeholder="Search text" leftSection={<Search size={14} />} />
 				<TextInput value={domain} onChange={(event) => setDomain(event.currentTarget.value)} placeholder="domain" />
-				<TextInput value={symbol} onChange={(event) => setSymbol(event.currentTarget.value)} placeholder="symbol" />
 				<TextInput value={kind} onChange={(event) => setKind(event.currentTarget.value)} placeholder="kind" />
 				<TextInput value={tag} onChange={(event) => setTag(event.currentTarget.value)} placeholder="tag" />
 				<TextInput value={metadataField} onChange={(event) => setMetadataField(event.currentTarget.value)} placeholder="metadata field" />
@@ -455,7 +449,6 @@ function MemoryFact({ label, value }: { label: string; value: string }) {
 
 function buildFilters(input: {
 	domain: string
-	symbol: string
 	kind: string
 	tag: string
 	metadataField: string
@@ -463,7 +456,6 @@ function buildFilters(input: {
 }) {
 	const filters: Record<string, string | string[]> = {}
 	if (input.domain.trim()) filters.domain = input.domain.trim()
-	if (input.symbol.trim()) filters.symbol = input.symbol.trim()
 	if (input.kind.trim()) filters.kind = input.kind.trim()
 	const tags = input.tag.split(",").map((item) => item.trim()).filter(Boolean)
 	if (tags.length > 0) filters.tag = tags
@@ -476,7 +468,6 @@ function buildFilters(input: {
 function sameSearch(left: MemorySearchState, right: MemorySearchState): boolean {
 	return left.query === right.query
 		&& left.domain === right.domain
-		&& left.symbol === right.symbol
 		&& left.kind === right.kind
 		&& left.tag === right.tag
 		&& left.metadataField === right.metadataField
