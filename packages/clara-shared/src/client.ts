@@ -10,6 +10,8 @@ import type {
 	ChatEmbeddingIndexResult,
 	DefinitionLintResult,
 	DiagnosticsResponse,
+	CalendarEvent,
+	CalendarEventInput,
 	HealthResponse,
 	Identity,
 	IdentityTarget,
@@ -149,6 +151,13 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			setActive: (userId: string, pin: string) => request<{ ok: true; userId: string }>("/api/users/active", jsonInit("POST", { userId, pin })),
 			me: () => request<UserProfileDetails>("/api/users/me"),
 			updateMe: (input: { label: string; pin?: string }) => request<UserProfileDetails>("/api/users/me", jsonInit("PUT", input)),
+		},
+
+		events: {
+			list: () => request<{ events: CalendarEvent[] }>("/api/events"),
+			create: (input: CalendarEventInput) => request<CalendarEvent>("/api/events", jsonInit("POST", input)),
+			update: (id: number, patch: Partial<CalendarEventInput>) => request<CalendarEvent>(`/api/events/${id}`, jsonInit("PATCH", patch)),
+			remove: (id: number) => request<{ ok: true }>(`/api/events/${id}`, { method: "DELETE" }),
 		},
 
 		identity: {
