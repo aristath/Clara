@@ -33,11 +33,22 @@ function pad(value: number): string {
 	return String(value).padStart(2, "0")
 }
 
-function atToInput(at: EventDateParts): string {
-	return `${at.year}-${pad(at.month)}-${pad(at.day)}T${pad(at.hour ?? 0)}:${pad(at.minute ?? 0)}`
+function atToDateInput(at: EventDateParts): string {
+	return `${at.year}-${pad(at.month)}-${pad(at.day)}`
 }
 
-function inputToAt(value: string): EventDateParts | null {
+function atToInput(at: EventDateParts, allDay = false): string {
+	const date = atToDateInput(at)
+	return allDay ? date : `${date}T${pad(at.hour ?? 0)}:${pad(at.minute ?? 0)}`
+}
+
+function inputToAt(value: string, allDay: boolean): EventDateParts | null {
+	if (allDay) {
+		const match = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2})?$/)
+		if (!match) return null
+		return { year: +match[1], month: +match[2], day: +match[3] }
+	}
+
 	const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/)
 	if (!match) return null
 	return { year: +match[1], month: +match[2], day: +match[3], hour: +match[4], minute: +match[5] }
@@ -178,9 +189,9 @@ export function CalendarView() {
 
 	const saveMutation = useMutation({
 		mutationFn: async () => {
-			const at = inputToAt(atInput)
+			const at = inputToAt(atInput, allDay)
 			if (!title.trim()) throw new Error("Title is required")
-			if (!at) throw new Error("Pick a valid date and time")
+			if (!at) throw new Error(allDay ? "Pick a valid date" : "Pick a valid date and time")
 			const input: CalendarEventInput = { title: title.trim(), description: description.trim(), allDay, at }
 			return editingId === null ? clara.events.create(input) : clara.events.update(editingId, input)
 		},
@@ -206,10 +217,19 @@ export function CalendarView() {
 		setEditingId(event.id)
 		setTitle(event.title)
 		setDescription(event.description)
-		setAtInput(atToInput(event.at))
+		setAtInput(atToInput(event.at, event.allDay))
 		setAllDay(event.allDay)
 		setCursorDate(dateFromAt(event.at))
 		setNotice("")
+	}
+
+	function updateAllDay(checked: boolean) {
+		setAllDay(checked)
+		setAtInput((current) => {
+			if (!current) return current
+			if (checked) return current.slice(0, 10)
+			return current.includes("T") ? current : `${current}T09:00`
+		})
 	}
 
 	function submit(event: FormEvent) {
@@ -473,8 +493,14 @@ export function CalendarView() {
 						<TextInput label="Title" value={title} onChange={(event) => setTitle(event.currentTarget.value)} placeholder="Event title" required />
 						<Textarea label="Description" value={description} onChange={(event) => setDescription(event.currentTarget.value)} autosize minRows={3} />
 						<div className="calendar-when-row">
-							<TextInput label="When" type="datetime-local" value={atInput} onChange={(event) => setAtInput(event.currentTarget.value)} required />
-							<Checkbox label="All day" checked={allDay} onChange={(event) => setAllDay(event.currentTarget.checked)} />
+							<TextInput
+								label={allDay ? "Date" : "When"}
+								type={allDay ? "date" : "datetime-local"}
+								value={atInput}
+								onChange={(event) => setAtInput(event.currentTarget.value)}
+								required
+							/>
+							<Checkbox label="All day" checked={allDay} onChange={(event) => updateAllDay(event.currentTarget.checked)} />
 						</div>
 						<Group justify="space-between">
 							<Button type="submit" leftSection={editingId === null ? <Plus size={15} /> : <Pencil size={15} />} loading={saveMutation.isPending}>
