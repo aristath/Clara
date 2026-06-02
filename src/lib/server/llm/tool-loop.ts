@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import { errorMessage } from "$lib/errors"
+import { errorMessage, isAbortError } from "$lib/errors"
 import { formatLocalDateTime } from "$lib/local-datetime"
 import type { RunMode } from "$lib/run-mode"
 import { defaultWorkspace, ensureTaskWorkspace, expandPaths, resolveTaskCwd, valueUsesTaskCwd } from "../core/workspace"
@@ -89,31 +89,46 @@ export async function* streamWithTools(
 			},
 		})
 
-		for await (const chunk of stream) {
-			const delta = chunk.choices[0]?.delta
-			if (!delta) continue
-			if (delta.content) {
-				content += delta.content
-				yield { kind: "token", text: delta.content }
-			}
-			if (delta.tool_calls) {
-				for (const tc of delta.tool_calls) {
-					if (!toolCalls[tc.index]) toolCalls[tc.index] = { id: "", name: "", arguments: "" }
-					if (tc.id) toolCalls[tc.index].id = tc.id
-					if (tc.function?.name) toolCalls[tc.index].name += tc.function.name
-					if (tc.function?.arguments) toolCalls[tc.index].arguments += tc.function.arguments
+		let streamError: unknown = null
+		try {
+			for await (const chunk of stream) {
+				const delta = chunk.choices[0]?.delta
+				if (!delta) continue
+				if (delta.content) {
+					content += delta.content
+					yield { kind: "token", text: delta.content }
+				}
+				if (delta.tool_calls) {
+					for (const tc of delta.tool_calls) {
+						if (!toolCalls[tc.index]) toolCalls[tc.index] = { id: "", name: "", arguments: "" }
+						if (tc.id) toolCalls[tc.index].id = tc.id
+						if (tc.function?.name) toolCalls[tc.index].name += tc.function.name
+						if (tc.function?.arguments) toolCalls[tc.index].arguments += tc.function.arguments
+					}
 				}
 			}
+		} catch (err: unknown) {
+			if (isAbortError(err)) throw err
+			streamError = err
 		}
 
 		const callList = Object.values(toolCalls)
-		if (callList.length === 0 && content.includes("<tool_call>")) {
-			const xmlCalls = extractXmlToolCalls(content)
-			if (xmlCalls.length > 0) {
-				content = stripXmlToolCalls(content)
-				callList.push(...xmlCalls)
+		// Recover XML-dialect tool calls the backend could not parse natively —
+		// from streamed content, or from a backend parse error whose message
+		// carries the raw <tool_call> text.
+		if (callList.length === 0) {
+			const recoverySource = content.includes("<tool_call>")
+				? content
+				: streamError ? errorMessage(streamError) : ""
+			if (recoverySource.includes("<tool_call>")) {
+				const xmlCalls = extractXmlToolCalls(recoverySource)
+				if (xmlCalls.length > 0) {
+					if (content.includes("<tool_call>")) content = stripXmlToolCalls(content)
+					callList.push(...xmlCalls)
+				}
 			}
 		}
+		if (streamError && callList.length === 0) throw streamError
 		if (callList.length === 0) {
 			opts?.logFn?.("llm_response", undefined, content)
 			yield { kind: "done", result: content }
