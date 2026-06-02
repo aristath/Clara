@@ -22,6 +22,7 @@ import {
 	Gauge,
 	Images,
 	ListChecks,
+	ListTodo,
 	Moon,
 	PlaySquare,
 	Settings,
@@ -48,6 +49,7 @@ const Profile = lazy(() => import("./routes/Profile").then((module) => ({ defaul
 const FilesView = lazy(() => import("./routes/FilesView").then((module) => ({ default: module.FilesView })))
 const MemoryView = lazy(() => import("./routes/MemoryView").then((module) => ({ default: module.MemoryView })))
 const CalendarView = lazy(() => import("./routes/CalendarView").then((module) => ({ default: module.CalendarView })))
+const TodosView = lazy(() => import("./routes/TodosView").then((module) => ({ default: module.TodosView })))
 const Skills = lazy(() => import("./routes/Skills").then((module) => ({ default: module.Skills })))
 const ProfileSwitcher = lazy(() => import("./components/ProfileSwitcher").then((module) => ({ default: module.ProfileSwitcher })))
 
@@ -65,6 +67,7 @@ const primaryNavItems: NavItem[] = [
 ] as const
 
 const advancedNavItems: NavItem[] = [
+	{ to: "/todos", label: "Todos", icon: ListTodo },
 	{ to: "/tasks", label: "Tasks", icon: ListChecks },
 	{ to: "/runs", label: "Runs", icon: PlaySquare },
 	{ to: "/files", label: "Files", icon: Files },
@@ -182,6 +185,7 @@ export function App() {
 						<Route path="/settings" element={<SettingsView />} />
 						<Route path="/memory" element={<MemoryView />} />
 						<Route path="/calendar" element={<CalendarView />} />
+					<Route path="/todos" element={<TodosView />} />
 						<Route path="/skills" element={<Skills />} />
 						<Route path="/diagnostics" element={<Diagnostics />} />
 						<Route path="*" element={<Navigate to="/overview" replace />} />
