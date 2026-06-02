@@ -45,6 +45,60 @@ describe('extractXmlToolCalls', () => {
 		const calls = extractXmlToolCalls('<tool_call><function=run-foo>{}</function></tool_call>');
 		expect(calls[0].name).toBe('run-foo');
 	});
+
+	it('parses the <parameter=> dialect into JSON arguments', () => {
+		const calls = extractXmlToolCalls(
+			'<tool_call><function=todo_add>' +
+				'<parameter=title>Buy milk</parameter>' +
+				'<parameter=priority>high</parameter>' +
+				'</function></tool_call>',
+		);
+		expect(calls).toHaveLength(1);
+		expect(calls[0].name).toBe('todo_add');
+		expect(JSON.parse(calls[0].arguments)).toEqual({ title: 'Buy milk', priority: 'high' });
+	});
+
+	it('coerces JSON-shaped parameter values (arrays, numbers, booleans) but keeps free text as strings', () => {
+		const calls = extractXmlToolCalls(
+			'<tool_call><function=todo_add>' +
+				'<parameter=tags>["house", "civil-engineer"]</parameter>' +
+				'<parameter=count>3</parameter>' +
+				'<parameter=done>true</parameter>' +
+				'<parameter=title>Call the engineer</parameter>' +
+				'</function></tool_call>',
+		);
+		expect(JSON.parse(calls[0].arguments)).toEqual({
+			tags: ['house', 'civil-engineer'],
+			count: 3,
+			done: true,
+			title: 'Call the engineer',
+		});
+	});
+
+	it('recovers the real-world multi-line call that broke the backend parser', () => {
+		const calls = extractXmlToolCalls(
+			'<tool_call>\n<function=todo_add>\n' +
+				'<parameter=description>\n Civil engineer for the house. Address: Αγ. Νικολάου 12-14, Κόρινθος. Phones: 2741029301, 6972030117 </parameter>\n' +
+				'<parameter=priority>\n normal </parameter>\n' +
+				'<parameter=tags>\n ["house", "civil-engineer"] </parameter>\n' +
+				'<parameter=title>\n Call and visit Γεώργιος Κωστήρης at his office </parameter>\n' +
+				'</function>\n</tool_call>',
+		);
+		expect(calls).toHaveLength(1);
+		expect(calls[0].name).toBe('todo_add');
+		const args = JSON.parse(calls[0].arguments);
+		expect(args.title).toBe('Call and visit Γεώργιος Κωστήρης at his office');
+		expect(args.priority).toBe('normal');
+		expect(args.tags).toEqual(['house', 'civil-engineer']);
+		expect(args.description).toContain('Αγ. Νικολάου 12-14');
+	});
+
+	it('tolerates a missing final </parameter> closer', () => {
+		const calls = extractXmlToolCalls(
+			'<tool_call><function=search_memories><parameter=query>retirement plan</function></tool_call>',
+		);
+		expect(JSON.parse(calls[0].arguments)).toEqual({ query: 'retirement plan' });
+	});
 });
 
 describe('stripXmlToolCalls', () => {

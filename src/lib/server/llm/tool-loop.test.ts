@@ -168,4 +168,54 @@ describe("streamWithTools", () => {
 		}).rejects.toBeInstanceOf(LLMOutputLoopError)
 		expect(client.chat.completions.create).toHaveBeenCalledTimes(2)
 	})
+
+	it("recovers an XML tool call from a backend parse error and continues", async () => {
+		let call = 0
+		const client = {
+			chat: {
+				completions: {
+					create: vi.fn(async () => {
+						call++
+						if (call === 1) {
+							return {
+								async *[Symbol.asyncIterator]() {
+									// Mirror llama.cpp throwing a tool-call parse error whose
+									// message carries the raw <tool_call> text.
+									throw new Error('Failed to parse input at pos 12: <tool_call><function=missing_tool>{"x":1}</function></tool_call>')
+								},
+							}
+						}
+						return chunkStream([{ choices: [{ delta: { content: "Done." } }] }])
+					}),
+				},
+			},
+		} as unknown as OpenAI
+
+		const chunks = []
+		for await (const chunk of streamWithTools(client, "model", "prompt", [])) chunks.push(chunk)
+
+		// Recovered the tool call instead of failing, so it ran a second round.
+		expect(client.chat.completions.create).toHaveBeenCalledTimes(2)
+		expect(chunks.find((c) => c.kind === "done")?.result).toBe("Done.")
+	})
+
+	it("rethrows a backend error that carries no recoverable tool call", async () => {
+		const client = {
+			chat: {
+				completions: {
+					create: vi.fn(async () => ({
+						async *[Symbol.asyncIterator]() {
+							throw new Error("Failed to parse input at pos 3: garbage")
+						},
+					})),
+				},
+			},
+		} as unknown as OpenAI
+
+		await expect(async () => {
+			for await (const _chunk of streamWithTools(client, "model", "prompt", [])) {
+				// Drain the generator.
+			}
+		}).rejects.toThrow("Failed to parse input")
+	})
 })

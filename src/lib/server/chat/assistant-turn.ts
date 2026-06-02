@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import { errorMessage, isAbortError } from "$lib/errors"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
 import { emitChatActivity, emitRunContextUsage, emitRunText, maybePersistAssistant, type ChatRun } from "./run-state"
 import { ThinkTagWrapper } from "./think-wrapper"
@@ -103,6 +104,8 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		},
 	})
 
+	let streamError: unknown = null
+	try {
 	for await (const chunk of response) {
 		const usage = (chunk as ChatChunkWithUsage).usage
 		if (typeof usage?.total_tokens === "number" && usage.total_tokens > 0) {
@@ -145,6 +148,10 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			}
 		}
 	}
+	} catch (err: unknown) {
+		if (isAbortError(err)) throw err
+		streamError = err
+	}
 
 	emitChatActivity(input.run, "llm.request.finished", {
 		model: input.model,
@@ -156,20 +163,29 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	const tail = thinkWrapper.finalize()
 	if (tail) emitAssistantChunk(tail)
 
-	if (toolCalls.length === 0 && assistantContent.includes("<tool_call>")) {
-		const xmlCalls = extractXmlToolCalls(assistantContent)
-		if (xmlCalls.length > 0) {
-			assistantContent = stripXmlToolCalls(assistantContent)
-			for (let i = 0; i < xmlCalls.length; i++) {
-				toolCalls[i] = {
-					index: i,
-					id: xmlCalls[i].id,
-					type: "function",
-					function: { name: xmlCalls[i].name, arguments: xmlCalls[i].arguments },
+	// Recover XML-dialect tool calls the backend could not parse natively — from
+	// streamed content, or from a backend parse error whose message carries the
+	// raw <tool_call> text.
+	if (toolCalls.length === 0) {
+		const recoverySource = assistantContent.includes("<tool_call>")
+			? assistantContent
+			: streamError ? errorMessage(streamError) : ""
+		if (recoverySource.includes("<tool_call>")) {
+			const xmlCalls = extractXmlToolCalls(recoverySource)
+			if (xmlCalls.length > 0) {
+				if (assistantContent.includes("<tool_call>")) assistantContent = stripXmlToolCalls(assistantContent)
+				for (let i = 0; i < xmlCalls.length; i++) {
+					toolCalls[i] = {
+						index: i,
+						id: xmlCalls[i].id,
+						type: "function",
+						function: { name: xmlCalls[i].name, arguments: xmlCalls[i].arguments },
+					}
 				}
 			}
 		}
 	}
+	if (streamError && toolCalls.length === 0) throw streamError
 
 	if (lastUsage) emitContextUsage(input.run, {
 		model: input.model,
