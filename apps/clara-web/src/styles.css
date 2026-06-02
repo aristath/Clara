@@ -26,6 +26,14 @@ body,
 	min-height: 100%;
 }
 
+html,
+body {
+	/* Guard against page-level horizontal scroll on mobile. Genuinely wide
+	   content (tables, code blocks) carries its own internal scroller. */
+	max-width: 100%;
+	overflow-x: hidden;
+}
+
 body {
 	margin: 0;
 	background: var(--clara-app-bg);
