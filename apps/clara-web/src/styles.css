@@ -51,6 +51,8 @@ select {
 	border-bottom: 1px solid light-dark(rgba(20, 24, 23, 0.12), rgba(232, 225, 210, 0.08));
 	background: light-dark(rgba(247, 244, 235, 0.82), rgba(17, 21, 20, 0.86));
 	backdrop-filter: blur(14px);
+	/* Let the oversized avatar spill below the bar without clipping. */
+	overflow: visible;
 }
 
 .brand-title {
@@ -63,8 +65,11 @@ select {
 }
 
 .header-avatar {
-	width: 30px;
-	height: 30px;
+	width: 80px;
+	height: 80px;
+	/* Keep the layout footprint at header height so the bar doesn't grow;
+	   the extra height hangs downward (never clipped off the top of the viewport). */
+	margin-bottom: -24px;
 	flex: none;
 	border: 1px solid light-dark(rgba(18, 24, 22, 0.16), rgba(229, 222, 205, 0.16));
 	border-radius: 50%;
