@@ -35,6 +35,12 @@ const {
   snapScrollMs: SNAP_SCROLL_MS,
   snapTimingFunction: SNAP_TIMING_FUNCTION,
   snapHoldMs: SNAP_HOLD_MS,
+  // apiBase prefixes the kiosk's data endpoints so the renderer can run when
+  // re-hosted under another origin/path (e.g. proxied by the web app).
+  apiBase: API_BASE = '',
+  // avatarOnly runs just the face — skips the text/dashboard/vitals pollers for
+  // a lightweight embed (e.g. the web-UI header badge).
+  avatarOnly: AVATAR_ONLY = false,
 } = window.__CONFIG__;
 
 const FRAME_COUNT = 9;
@@ -781,7 +787,7 @@ async function pollText() {
   if (textPollInFlight) return;
   textPollInFlight = true;
   try {
-    const res = await fetch('/text', { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/text`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     handleTextState(await res.json());
   } catch (err) {
@@ -812,7 +818,7 @@ function connectTextEvents() {
   clearTimeout(textReconnectTimer);
   if (textEventSource) textEventSource.close();
 
-  textEventSource = new EventSource('/text/events');
+  textEventSource = new EventSource(`${API_BASE}/text/events`);
   textEventSource.addEventListener('text', (event) => {
     try {
       const data = JSON.parse(event.data);
@@ -860,7 +866,7 @@ async function init() {
   latestRevision = 0;
 
   startPolling();
-  connectTextEvents();
+  if (!AVATAR_ONLY) connectTextEvents();
   scheduleGlitch();
   scheduleDrift();
 }
@@ -869,7 +875,7 @@ async function pollStatus() {
   if (pollInFlight) return;
   pollInFlight = true;
   try {
-    const res = await fetch('/status', { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/status`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
     const data = await res.json();
@@ -971,7 +977,7 @@ function connectDashboardEvents() {
   clearTimeout(dashboardReconnectTimer);
   if (dashboardEventSource) dashboardEventSource.close();
 
-  dashboardEventSource = new EventSource('/dashboard/events');
+  dashboardEventSource = new EventSource(`${API_BASE}/dashboard/events`);
   dashboardEventSource.addEventListener('dashboard', (event) => {
     try {
       const data = JSON.parse(event.data);
@@ -1005,7 +1011,7 @@ async function pollDashboard() {
   if (dashboardPollInFlight) return;
   dashboardPollInFlight = true;
   try {
-    const res = await fetch('/dashboard', { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/dashboard`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     handleDashboardState(await res.json());
   } catch (err) {
@@ -1245,15 +1251,17 @@ function scheduleIdleSpark() {
   }, delay);
 }
 
-if (neuronPanelEl && 'ResizeObserver' in window) {
-  new ResizeObserver(measurePanel).observe(neuronPanelEl);
-} else {
-  window.addEventListener('resize', measurePanel);
-}
+if (!AVATAR_ONLY) {
+  if (neuronPanelEl && 'ResizeObserver' in window) {
+    new ResizeObserver(measurePanel).observe(neuronPanelEl);
+  } else {
+    window.addEventListener('resize', measurePanel);
+  }
 
-measurePanel();
-scheduleIdleSpark();
-connectDashboardEvents();
+  measurePanel();
+  scheduleIdleSpark();
+  connectDashboardEvents();
+}
 
 // --- Cluster vitals ---
 // Per-device readout (temp · cpu% · mem%) polled from the kiosk's /vitals
@@ -1308,7 +1316,7 @@ function renderVitals(devices) {
 
 async function pollVitals() {
   try {
-    const res = await fetch('/vitals', { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/vitals`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     renderVitals(await res.json());
   } catch (err) {
@@ -1316,7 +1324,7 @@ async function pollVitals() {
   }
 }
 
-if (vitalsPanelEl) {
+if (!AVATAR_ONLY && vitalsPanelEl) {
   pollVitals();
   setInterval(pollVitals, VITALS_POLL_MS);
 }

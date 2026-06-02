@@ -29,7 +29,6 @@ import {
 	SmilePlus,
 	Sparkles,
 	Sun,
-	TerminalSquare,
 	UserCog,
 } from "lucide-react"
 import { lazy, Suspense } from "react"
@@ -129,7 +128,15 @@ export function App() {
 					<Group gap="sm" wrap="nowrap">
 						<Burger aria-label="Open navigation" opened={opened} onClick={toggle} size="sm" />
 						<Group gap="xs" wrap="nowrap">
-							<TerminalSquare size={22} strokeWidth={1.8} />
+							<iframe
+								key={dark ? "dark" : "light"}
+								className="header-avatar"
+								src={`/api/avatar/embed?theme=${dark ? "dark" : "light"}`}
+								title="Clara"
+								aria-hidden="true"
+								tabIndex={-1}
+								scrolling="no"
+							/>
 							<div>
 								<Title order={1} className="brand-title">Clara</Title>
 								<Text size="xs" c="dimmed" visibleFrom="xs">runtime console</Text>

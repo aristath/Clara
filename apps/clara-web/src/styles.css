@@ -62,6 +62,18 @@ select {
 	border-radius: 7px;
 }
 
+.header-avatar {
+	width: 30px;
+	height: 30px;
+	flex: none;
+	border: 1px solid light-dark(rgba(18, 24, 22, 0.16), rgba(229, 222, 205, 0.16));
+	border-radius: 50%;
+	overflow: hidden;
+	background: light-dark(rgba(18, 24, 22, 0.05), rgba(229, 222, 205, 0.05));
+	/* Clara's live avatar is rendered by the avatar app inside this frame. */
+	pointer-events: none;
+}
+
 .nav-scrim {
 	position: fixed;
 	inset: 56px 0 0;
