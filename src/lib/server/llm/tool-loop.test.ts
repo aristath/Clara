@@ -199,6 +199,31 @@ describe("streamWithTools", () => {
 		expect(chunks.find((c) => c.kind === "done")?.result).toBe("Done.")
 	})
 
+	it("does not inject a malformed (un-parseable) recovered tool call; rethrows instead", async () => {
+		// Regression: a backend error carrying a truncated tool call ("{") must
+		// not be turned into an assistant message with invalid arguments, which
+		// the backend would then 500 on. The turn should fail cleanly.
+		const client = {
+			chat: {
+				completions: {
+					create: vi.fn(async () => ({
+						async *[Symbol.asyncIterator]() {
+							throw new Error("Failed to parse input at pos 2: <tool_call><function=todo_add>{</function></tool_call>")
+						},
+					})),
+				},
+			},
+		} as unknown as OpenAI
+
+		await expect(async () => {
+			for await (const _chunk of streamWithTools(client, "model", "prompt", [])) {
+				// Drain the generator.
+			}
+		}).rejects.toThrow("Failed to parse input")
+		// Only the failing round ran — no second round with a poisoned message.
+		expect(client.chat.completions.create).toHaveBeenCalledTimes(1)
+	})
+
 	it("rethrows a backend error that carries no recoverable tool call", async () => {
 		const client = {
 			chat: {
