@@ -41,13 +41,29 @@ export function extractXmlToolCalls(content: string): XmlToolCall[] {
 	TOOL_CALL_RE.lastIndex = 0
 	while ((match = TOOL_CALL_RE.exec(content)) !== null) {
 		const body = match[2].trim()
+		const args = /<parameter=/i.test(body) ? parametersToJson(body) : body
+		// Only surface a recovered call when its arguments are a valid JSON
+		// object. A truncated or malformed body (e.g. a bare "{") would
+		// otherwise be injected into the conversation and re-sent to the
+		// backend, whose JSON parser then rejects the whole request. Dropping it
+		// here keeps the failure clean instead of poisoning the next round.
+		if (!isJsonObject(args)) continue
 		results.push({
 			id: `xml-${Date.now()}-${counter++}`,
 			name: match[1],
-			arguments: /<parameter=/i.test(body) ? parametersToJson(body) : body,
+			arguments: args,
 		})
 	}
 	return results
+}
+
+function isJsonObject(text: string): boolean {
+	try {
+		const value = JSON.parse(text)
+		return typeof value === "object" && value !== null && !Array.isArray(value)
+	} catch {
+		return false
+	}
 }
 
 export function stripXmlToolCalls(content: string): string {

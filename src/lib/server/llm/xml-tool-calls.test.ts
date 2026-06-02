@@ -99,6 +99,26 @@ describe('extractXmlToolCalls', () => {
 		);
 		expect(JSON.parse(calls[0].arguments)).toEqual({ query: 'retirement plan' });
 	});
+
+	it('drops a call whose JSON body is truncated to a bare "{"', () => {
+		// Regression guard: a malformed body must never be surfaced — re-sending
+		// it to the backend caused a 500 (nlohmann parse_error.101 at column 2).
+		expect(extractXmlToolCalls('<tool_call><function=todo_add>{</function></tool_call>')).toHaveLength(0);
+	});
+
+	it('drops a call with a non-object JSON body', () => {
+		expect(extractXmlToolCalls('<tool_call><function=todo_add>"oops"</function></tool_call>')).toHaveLength(0);
+		expect(extractXmlToolCalls('<tool_call><function=todo_add>[1,2]</function></tool_call>')).toHaveLength(0);
+	});
+
+	it('drops a truncated parse-error payload but keeps a sibling valid call', () => {
+		const calls = extractXmlToolCalls(
+			'Failed to parse input at pos 2: <tool_call><function=todo_add>{</tool_call>' +
+				'<tool_call><function=todo_add><parameter=title>Buy milk</parameter></function></tool_call>',
+		);
+		expect(calls).toHaveLength(1);
+		expect(JSON.parse(calls[0].arguments)).toEqual({ title: 'Buy milk' });
+	});
 });
 
 describe('stripXmlToolCalls', () => {
