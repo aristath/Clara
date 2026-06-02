@@ -35,6 +35,8 @@ import type {
 	SkillInput,
 	SkillRecord,
 	TaskDefinitionEntry,
+	TodoItem,
+	TodoItemInput,
 	TaskPayload,
 	ToolCatalogResponse,
 	UserProfile,
@@ -158,6 +160,16 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			create: (input: CalendarEventInput) => request<CalendarEvent>("/api/events", jsonInit("POST", input)),
 			update: (id: number, patch: Partial<CalendarEventInput>) => request<CalendarEvent>(`/api/events/${id}`, jsonInit("PATCH", patch)),
 			remove: (id: number) => request<{ ok: true }>(`/api/events/${id}`, { method: "DELETE" }),
+		},
+
+		todos: {
+			list: (opts?: { done?: boolean }) => {
+				const query = opts?.done === undefined ? "" : `?done=${opts.done}`
+				return request<{ todos: TodoItem[] }>(`/api/todos${query}`)
+			},
+			create: (input: TodoItemInput) => request<TodoItem>("/api/todos", jsonInit("POST", input)),
+			update: (id: number, patch: Partial<TodoItemInput>) => request<TodoItem>(`/api/todos/${id}`, jsonInit("PATCH", patch)),
+			remove: (id: number) => request<{ ok: true }>(`/api/todos/${id}`, { method: "DELETE" }),
 		},
 
 		identity: {

@@ -234,6 +234,34 @@ export interface CalendarEventInput {
 	recurrence?: Record<string, unknown> | null
 }
 
+export type TodoPriority = "low" | "normal" | "high" | "urgent"
+
+export interface TodoItem {
+	id: number
+	title: string
+	description: string
+	done: boolean
+	priority: TodoPriority
+	tags: string[]
+	dueAt: EventDateParts | null
+	metadata: Record<string, unknown>
+	sortOrder: number
+	createdAt: number
+	updatedAt: number
+	completedAt: number | null
+}
+
+export interface TodoItemInput {
+	title: string
+	description?: string
+	done?: boolean
+	priority?: TodoPriority
+	tags?: string[]
+	dueAt?: EventDateParts | null
+	metadata?: Record<string, unknown>
+	sortOrder?: number | null
+}
+
 export interface AutonomyMomentSettings {
 	enabled: boolean
 	intervalMs: number

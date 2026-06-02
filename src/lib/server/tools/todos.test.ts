@@ -1,0 +1,95 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { __setTodoHandleForTests, createTodoDb, type TodoHandle } from "../todos/store"
+import { todoTools } from "./todos"
+
+let todo: TodoHandle
+
+function tool(name: string) {
+	const found = todoTools.find((entry) => entry.name === name)
+	if (!found) throw new Error(`${name} tool missing`)
+	return found
+}
+
+describe("todo tools", () => {
+	beforeEach(() => {
+		todo = createTodoDb(":memory:")
+		__setTodoHandleForTests(todo)
+	})
+
+	afterEach(() => {
+		__setTodoHandleForTests(null)
+		todo.db.close()
+	})
+
+	it("adds a todo with priority, tags, and a due date", async () => {
+		const created = await tool("todo_add").execute({
+			title: "File taxes",
+			description: "Gather receipts first",
+			priority: "high",
+			tags: ["finance", "finance", "deadline"],
+			due_at: { year: 2026, month: 6, day: 30 },
+		})
+
+		expect(created).toMatchObject({
+			ok: true,
+			data: {
+				item: expect.objectContaining({
+					id: 1,
+					title: "File taxes",
+					done: false,
+					priority: "high",
+					tags: ["finance", "deadline"],
+					due_at: { year: 2026, month: 6, day: 30 },
+				}),
+			},
+		})
+	})
+
+	it("completes and reopens a todo, tracking completed_at", async () => {
+		await tool("todo_add").execute({ title: "Walk the dog" })
+
+		const done = await tool("todo_complete").execute({ id: 1 })
+		expect(done).toMatchObject({ ok: true, data: { item: expect.objectContaining({ done: true }) } })
+		const doneItem = (done as unknown as { data: { item: { completed_at: number | null } } }).data.item
+		expect(doneItem.completed_at).toBeTypeOf("number")
+
+		const reopened = await tool("todo_complete").execute({ id: 1, done: false })
+		expect(reopened).toMatchObject({ ok: true, data: { item: expect.objectContaining({ done: false, completed_at: null }) } })
+	})
+
+	it("queries todos by text and by done state", async () => {
+		await tool("todo_add").execute({ title: "Buy milk", tags: ["groceries"] })
+		await tool("todo_add").execute({ title: "Buy bread", tags: ["groceries"] })
+		await tool("todo_complete").execute({ id: 1 })
+
+		const open = await tool("todo_query").execute({ done: false })
+		expect(open).toMatchObject({ ok: true, data: { items: [expect.objectContaining({ id: 2, title: "Buy bread" })] } })
+
+		const byText = await tool("todo_query").execute({ query: "milk" })
+		expect(byText).toMatchObject({ ok: true, data: { items: [expect.objectContaining({ id: 1, title: "Buy milk" })] } })
+	})
+
+	it("shows, changes, and removes todos", async () => {
+		await tool("todo_add").execute({ title: "Draft report" })
+
+		const shown = await tool("todo_show").execute({ id: 1 })
+		expect(shown).toMatchObject({ ok: true, data: { item: expect.objectContaining({ id: 1, title: "Draft report" }) } })
+
+		const changed = await tool("todo_change").execute({ id: 1, title: "Finish report", priority: "urgent", due_at: null })
+		expect(changed).toMatchObject({
+			ok: true,
+			data: { item: expect.objectContaining({ id: 1, title: "Finish report", priority: "urgent", due_at: null }) },
+		})
+
+		const removed = await tool("todo_remove").execute({ id: 1 })
+		expect(removed).toMatchObject({ ok: true, data: { id: 1, deleted: true } })
+
+		const missing = await tool("todo_show").execute({ id: 1 })
+		expect(missing).toMatchObject({ ok: false, data: { id: 1, found: false } })
+	})
+
+	it("rejects invalid priorities and due dates", async () => {
+		await expect(tool("todo_add").execute({ title: "Bad priority", priority: "huge" })).rejects.toThrow()
+		await expect(tool("todo_add").execute({ title: "Bad date", due_at: { year: 2026, month: 2, day: 30 } })).rejects.toThrow()
+	})
+})

@@ -11,6 +11,7 @@ import { notificationTools } from "./notifications"
 import { scratchpadTools } from "./scratchpad"
 import { shellTools } from "./shell"
 import { taskTools } from "./tasks"
+import { todoTools } from "./todos"
 import { toolResultToText, type BuiltinTool, type ToolContext } from "./types"
 import { LOCAL_DATETIME_FORMAT } from "$lib/local-datetime"
 import { applyLlmStringsToToolDefinition } from "../llm/strings"
@@ -24,6 +25,7 @@ const tools: BuiltinTool[] = [
 	...shellTools,
 	...contentTools,
 	...eventTools,
+	...todoTools,
 	...avatarTools,
 	...notificationTools,
 	...memoryTools,
@@ -50,6 +52,12 @@ const toolCategories: Record<string, string> = {
 	event_item_remove: "Events",
 	event_item_show: "Events",
 	event_query: "Events",
+	todo_add: "Todos",
+	todo_change: "Todos",
+	todo_complete: "Todos",
+	todo_remove: "Todos",
+	todo_show: "Todos",
+	todo_query: "Todos",
 	avatar_list_expressions: "Avatar",
 	avatar_set_expression: "Avatar",
 	notify_user: "Notifications",
