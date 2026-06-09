@@ -118,7 +118,7 @@ Settings can define a best-effort hook:
 
 ```json
 {
-  "postRunHook": { "taskId": "post-run-retrospective" }
+  "postRunHook": { "taskId": "soul-update" }
 }
 ```
 

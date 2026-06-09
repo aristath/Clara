@@ -152,23 +152,36 @@ schedule: null
 	it('saves edits to core tasks as user task overrides', async () => {
 		const { claraDir, taskRoute } = await loadTaskRoutes()
 
+		// Core tasks are now folder-based; verify the API returns folder-based task content
 		const getResponse = await taskRoute.GET({
-			params: { id: 'post-run-retrospective' },
+			params: { id: 'soul-update' },
 		} as unknown as Parameters<typeof taskRoute.GET>[0])
 		const coreTask = await getResponse.json()
-		expect(coreTask).toMatchObject({ id: 'post-run-retrospective' })
-		const updatedMarkdown = coreTask.markdown.replace('schedule: null', 'schedule: "17 */8 * * *"')
+		expect(coreTask).toMatchObject({ id: 'soul-update' })
+		// Folder-based tasks return task.js content as markdown
+		expect(coreTask.markdown).toContain('Soul Update')
+	})
 
+	it('saves edits to folder-based tasks as orchestrator overrides, preserving metadata', async () => {
+		const { claraDir, taskRoute } = await loadTaskRoutes()
+
+		const editedScript = '// edited orchestrator\nconsole.log("edited");\n'
 		const updatedResponse = await taskRoute.PUT({
-			params: { id: 'post-run-retrospective' },
-			request: jsonRequest('http://test/api/tasks/post-run-retrospective', { markdown: updatedMarkdown }, 'PUT'),
+			params: { id: 'soul-update' },
+			request: jsonRequest('http://test/api/tasks/soul-update', { markdown: editedScript }, 'PUT'),
 		} as unknown as Parameters<typeof taskRoute.PUT>[0])
 		expect(updatedResponse.status).toBe(200)
 		const saved = await updatedResponse.json()
-		expect(saved).toMatchObject({ id: 'post-run-retrospective', schedule: '17 */8 * * *' })
+		// Metadata (name/schedule) is preserved from the core task.json, not reset to defaults.
+		expect(saved).toMatchObject({ id: 'soul-update', name: 'Soul Update' })
+		expect(saved.schedule).toBe('0 3 * * *')
 
-		const overrideFile = join(claraDir, 'tasks', 'post-run-retrospective.md')
-		expect(existsSync(overrideFile)).toBe(true)
-		expect(readFileSync(overrideFile, 'utf8')).toContain('schedule: "17 */8 * * *"')
+		// The override is written as a folder (task.js + preserved task.json), not a markdown file.
+		const overrideJs = join(claraDir, 'tasks', 'soul-update', 'task.js')
+		const overrideJson = join(claraDir, 'tasks', 'soul-update', 'task.json')
+		expect(existsSync(overrideJs)).toBe(true)
+		expect(readFileSync(overrideJs, 'utf8')).toContain('edited orchestrator')
+		expect(existsSync(overrideJson)).toBe(true)
+		expect(JSON.parse(readFileSync(overrideJson, 'utf8'))).toMatchObject({ name: 'Soul Update' })
 	})
 })

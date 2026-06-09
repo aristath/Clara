@@ -1,8 +1,10 @@
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
+import type { TaskDefinition } from "$lib/types/task"
 import {
 	deleteTask,
 	getTaskEntry,
 	getTaskMarkdown,
+	saveOrchestrator,
 	saveTaskMarkdown,
 	taskDefinitionExists,
 } from "$lib/server/tasks/definitions"
@@ -25,7 +27,12 @@ export async function PUT({ params, request }: RequestEvent) {
 	const markdown = typeof body.markdown === "string" ? body.markdown : ""
 	if (!markdown.trim()) error(400, "markdown must be a non-empty string")
 	try {
-		const saved = saveTaskMarkdown(id, markdown)
+		// Folder-based (orchestrator) tasks expose their task.js as "markdown"; save it back
+		// as the orchestrator script. Plain markdown tasks save as a markdown override.
+		const isOrchestrator = Boolean(existing.taskDir)
+		const saved: TaskDefinition = isOrchestrator
+			? saveOrchestrator(id, markdown)
+			: saveTaskMarkdown(id, markdown)
 		await syncScheduler()
 		return json({ ...saved, markdown: getTaskMarkdown(id) ?? "" })
 	} catch (err: unknown) {

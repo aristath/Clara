@@ -370,7 +370,7 @@ export interface UserPreferences {
 export interface Settings extends DeviceSettings, UserPreferences {}
 
 export type StepOutputType = "text" | "json"
-export type StepType = "prompt" | "magi" | "shell" | "tool"
+export type StepType = "prompt" | "magi" | "shell" | "tool" | "orchestrator"
 export type StepResumePolicy = "auto" | "idempotent" | "non_resumable"
 
 export type StepConfig =
@@ -429,6 +429,12 @@ export type TaskStep =
 	| TaskConditionStep
 	| TaskLoopStep
 	| TaskUntilStep
+	| TaskOrchestratorStep
+
+export interface TaskOrchestratorStep extends TaskStepBase {
+	type: "orchestrator"
+	file: string
+}
 
 export interface TaskDefinition {
 	id: string
@@ -441,6 +447,7 @@ export interface TaskDefinition {
 	statePath?: string
 	schedulePolicy?: TaskSchedulePolicy
 	steps: TaskStep[]
+	taskDir?: string
 	invalid?: false
 }
 
@@ -521,6 +528,10 @@ export interface ExecutionStepBase {
 	idempotencyKey?: string
 }
 
+export interface OrchestratorStepConfig {
+	file: string
+}
+
 export type ExecutionStep =
 	| (ExecutionStepBase & { type: "prompt"; config: PromptStepConfig })
 	| (ExecutionStepBase & { type: "condition"; config: ConditionStepConfig; yes: ExecutionStep[]; no: ExecutionStep[] })
@@ -529,12 +540,14 @@ export type ExecutionStep =
 	| (ExecutionStepBase & { type: "magi"; config: PromptStepConfig })
 	| (ExecutionStepBase & { type: "shell"; config: ShellStepConfig })
 	| (ExecutionStepBase & { type: "tool"; config: ToolStepConfig })
+	| (ExecutionStepBase & { type: "orchestrator"; config: OrchestratorStepConfig })
 
 export interface ExecutionTarget {
 	id: string
 	name: string
 	cwd?: string
 	statePath?: string
+	taskDir?: string
 	steps: ExecutionStep[]
 }
 

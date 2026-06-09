@@ -20,6 +20,7 @@ import { prepareToolStep, runPreparedToolStep, toolResultText, toolStartText } f
 import { createAgentToolContext } from "./agent-tool-context"
 import { durableStateKey, DurableRunState } from "./durable-run-state"
 import { getTask } from "./definitions"
+import { join } from "node:path"
 import type {
 	ExecutionEvent,
 	ExecutionStep,
@@ -46,6 +47,7 @@ function summarizeStep(step: ExecutionStep): string | undefined {
 	let raw: string | undefined
 	switch (step.type) {
 		case "shell": raw = step.config.command; break
+		case "orchestrator": raw = "orchestrator"; break
 		case "tool": {
 			const args = step.config.args ? Object.keys(step.config.args).join(", ") : ""
 			raw = args ? `${step.config.tool}(${args})` : step.config.tool
@@ -125,6 +127,8 @@ interface ExecutionRuntime {
 	taskId: string
 	taskCwd: string
 	taskCwdResolver: (taskId: string) => string
+	taskDir?: string
+	runId?: string
 	runMode: RunMode
 	toolPermissionScope: ToolPermissionScope
 	resume?: TaskExecutionResumeState
@@ -137,6 +141,8 @@ interface ExecutionRuntime {
 export interface ExecutionOptions {
 	agentWorkOwned?: boolean
 	ignoreAgentIdle?: boolean
+	/** Durable run id — enables per-run orchestrator checkpointing/resume when set. */
+	runId?: string
 }
 
 function activeLoopItem(itemStack: string[]): string | undefined {
@@ -160,6 +166,8 @@ async function* executeSteps(
 		taskId,
 		taskCwd,
 		taskCwdResolver,
+		taskDir,
+		runId,
 		runMode,
 		toolPermissionScope,
 		resume,
@@ -322,6 +330,64 @@ async function* executeSteps(
 				lastOutput = output
 				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: output })
 				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output }, loopPath)
+
+			} else if (step.type === "orchestrator") {
+				const { runOrchestrator, pruneOrchestratorCheckpoints } = await import("./orchestrator-runner")
+				const orchestratorConfig = step.config as { file: string }
+				// Orchestrator scripts and their step files live in the task definition
+				// directory (taskDir), while taskCwd is the runtime working/artifacts dir.
+				const definitionDir = taskDir ?? taskCwd
+				const orchestratorPath = orchestratorConfig.file.startsWith("/")
+					? orchestratorConfig.file
+					: join(definitionDir, orchestratorConfig.file)
+				const runLogger = logger?.log.bind(logger)
+				// Per-run checkpoint: keyed by runId so a fresh run never replays a prior
+				// run's cached calls — only a genuine resume of the same run does. Cleared
+				// on success; left in place on failure so the resumed run can replay.
+				let checkpointStore: DurableRunState | undefined
+				let checkpoint: { get: (k: string) => string | undefined; set: (k: string, v: string) => Promise<void> } | undefined
+				if (runId) {
+					const workDir = join(taskCwd, ".work")
+					pruneOrchestratorCheckpoints(workDir, runId) // sweep checkpoints from crashed, never-resumed runs
+					const store = await DurableRunState.open(join(workDir, `orchestrator.${runId}.json`))
+					checkpointStore = store
+					checkpoint = { get: (k) => store.get(k), set: (k, v) => store.set(k, v) }
+				}
+				// Run through consumeAgentTokens so the orchestrator waits for the agent to
+				// be idle before doing LLM work, like every other LLM-bearing step type.
+				const gen = consumeAgentTokens(() => runOrchestrator(orchestratorPath, {
+					taskDir: definitionDir,
+					workDir: taskCwd,
+					workspace,
+					taskId,
+					runMode,
+					toolPermissionScope,
+					toolContext,
+					mcpHandles,
+					client,
+					model,
+					signal: stepSignal,
+					stepControl,
+					stepId: step.id,
+					stepLabel: step.label,
+					loopPath,
+					logFn: (eventType, toolName, content) => runLogger?.({ eventType, stepId: step.id, stepLabel: step.label, loopPath, toolName, content }),
+					initialOutputs: Object.fromEntries(outputs),
+					checkpoint,
+				}))
+				let or = await stepControl.wait(gen.next())
+				let orchestratorOutput = ""
+				while (!or.done) {
+					yield or.value
+					or = await stepControl.wait(gen.next())
+				}
+				orchestratorOutput = or.value
+				// Completed cleanly — discard the checkpoint so the next run starts fresh.
+				await checkpointStore?.removeFile()
+				outputs.set(step.id, orchestratorOutput)
+				lastOutput = orchestratorOutput
+				stepLog?.({ eventType: "step_end", stepId: step.id, stepLabel: step.label, loopPath, content: orchestratorOutput })
+				yield scopeEvent({ type: "node:complete", id: step.id, label: step.label, output: orchestratorOutput }, loopPath)
 
 			} else if (step.type === "tool") {
 				const toolStep = prepareToolStep(step, outputs, itemStack, workspace, taskId, taskCwd, taskCwdResolver)
@@ -532,6 +598,8 @@ export async function* executeExecutionTarget(
 		taskId,
 		taskCwd,
 		taskCwdResolver,
+		taskDir: target.taskDir,
+		runId: options.runId,
 		runMode,
 		toolPermissionScope,
 		resume,

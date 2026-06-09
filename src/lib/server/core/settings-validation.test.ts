@@ -9,9 +9,9 @@ describe('validateDeviceSettings — postRunHook round-trip', () => {
 			llmApiKey: 'local',
 			defaultModel: 'qwen',
 			mcpServers: [],
-			postRunHook: { taskId: 'post-run-retrospective' }
+			postRunHook: { taskId: 'soul-update' }
 		});
-		expect(result.postRunHook).toEqual({ taskId: 'post-run-retrospective' });
+		expect(result.postRunHook).toEqual({ taskId: 'soul-update' });
 	});
 
 	it('omits postRunHook when not present in input', () => {

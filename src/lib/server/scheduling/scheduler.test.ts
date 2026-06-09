@@ -315,7 +315,7 @@ describe('task scheduler', () => {
 	it('runs manually queued work items as manual durable task runs', async () => {
 		const item = workItem({ id: 'manual-run', scheduleId: 'task:daily-research:manual', title: 'Daily Research', runMode: 'deep' })
 		getTaskMock.mockReturnValue(task)
-		loadSettingsMock.mockResolvedValue({ defaultModel: 'test-model', postRunHook: { taskId: 'post-run-retrospective' } })
+		loadSettingsMock.mockResolvedValue({ defaultModel: 'test-model', postRunHook: { taskId: 'soul-update' } })
 		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
 		appHandle.markWorkItemRunning.mockReturnValue(item)
 		appHandle.getTaskRun.mockReturnValueOnce(null).mockReturnValue({ id: 'manual-run', error: null })
@@ -348,7 +348,7 @@ describe('task scheduler', () => {
 	it('queues the post-run hook after scheduled work finishes', async () => {
 		const item = workItem({ id: 'scheduled-run', scheduleId: 'task:daily-research:cron' })
 		getTaskMock.mockReturnValue({ ...task, schedule: '0 * * * *' })
-		loadSettingsMock.mockResolvedValue({ defaultModel: 'test-model', postRunHook: { taskId: 'post-run-retrospective' } })
+		loadSettingsMock.mockResolvedValue({ defaultModel: 'test-model', postRunHook: { taskId: 'soul-update' } })
 		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
 		appHandle.markWorkItemRunning.mockReturnValue(item)
 		appHandle.getTaskRun.mockReturnValueOnce(null).mockReturnValue({ id: 'scheduled-run', error: null })
@@ -357,7 +357,7 @@ describe('task scheduler', () => {
 		await ensureSchedulerStarted()
 		await settleScheduler()
 
-		expect(fireHookMock).toHaveBeenCalledWith('post-run-retrospective', 'scheduled-run')
+		expect(fireHookMock).toHaveBeenCalledWith('soul-update', 'scheduled-run')
 		expect(appHandle.finishWorkItem).toHaveBeenCalledWith('scheduled-run', 'done', null)
 	})
 

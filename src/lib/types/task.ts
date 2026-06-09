@@ -10,6 +10,7 @@ export type {
 	TaskDefinitionEntry,
 	TaskInlineStep,
 	TaskLoopStep,
+	TaskOrchestratorStep,
 	TaskPayload,
 	TaskSchedulePolicy,
 	TaskStep,
