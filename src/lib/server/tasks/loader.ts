@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import type { TaskDefinition, TaskStep } from "$lib/types/task"
+import type { TaskDefinition, TaskSchedulePolicy, TaskStep } from "$lib/types/task"
 
 interface TaskJsonMeta {
 	name?: string
@@ -12,6 +12,20 @@ interface TaskJsonMeta {
 	statePath?: string
 	/** Wall-clock budget (seconds) for the orchestrator step; 0/undefined = unbounded. */
 	timeout?: number
+	/** Idle/stale-based scheduling, mirroring markdown frontmatter staleAfterSeconds/runWhen/priority. */
+	schedulePolicy?: TaskSchedulePolicy
+}
+
+/** Coerce a task.json schedulePolicy into a clean TaskSchedulePolicy (drops unknown/invalid fields). */
+function normalizeSchedulePolicy(value: TaskSchedulePolicy | undefined): TaskSchedulePolicy | undefined {
+	if (!value || typeof value !== "object") return undefined
+	const policy: TaskSchedulePolicy = {}
+	if (typeof value.staleAfterSeconds === "number" && Number.isFinite(value.staleAfterSeconds)) {
+		policy.staleAfterSeconds = Math.max(0, Math.floor(value.staleAfterSeconds))
+	}
+	if (value.runWhen === "idle" || value.runWhen === "immediate") policy.runWhen = value.runWhen
+	if (typeof value.priority === "number" && Number.isFinite(value.priority)) policy.priority = Math.trunc(value.priority)
+	return Object.keys(policy).length > 0 ? policy : undefined
 }
 
 /** Check if a directory contains a task.js orchestrator file. */
@@ -56,6 +70,7 @@ export function folderToTaskDefinition(taskDir: string, taskId: string): TaskDef
 	const meta = readTaskJson(taskDir) ?? {}
 	const enabled = meta.enabled ?? false
 	const schedule = meta.schedule ?? null
+	const schedulePolicy = normalizeSchedulePolicy(meta.schedulePolicy)
 
 	return {
 		id: taskId,
@@ -66,6 +81,7 @@ export function folderToTaskDefinition(taskDir: string, taskId: string): TaskDef
 		schedule,
 		cwd: meta.cwd ?? taskDir,
 		statePath: meta.statePath ?? undefined,
+		...(schedulePolicy ? { schedulePolicy } : {}),
 		taskDir,
 		steps: [
 			{
