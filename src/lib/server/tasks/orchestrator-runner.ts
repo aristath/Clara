@@ -57,7 +57,7 @@ interface PromptOptions { outputType?: "text" | "json"; context?: Record<string,
 
 export interface OrchestratorContext {
 	prompt: (file: string, options?: PromptOptions) => Promise<string>
-	run: (file: string, options?: { env?: Record<string, string>; timeoutSeconds?: number }) => Promise<string>
+	run: (file: string, options?: { env?: Record<string, string>; timeoutSeconds?: number; cwd?: string }) => Promise<string>
 	tool: (name: string, args?: Record<string, unknown>, options?: { timeoutSeconds?: number }) => Promise<string>
 	magi: (file: string, options?: { context?: Record<string, unknown>; timeoutSeconds?: number }) => Promise<string>
 	task: { id: string; dir: string }
@@ -214,7 +214,7 @@ export async function* runOrchestrator(
 		}
 	}
 
-	async function executeRun(file: string, options?: { env?: Record<string, string>; timeoutSeconds?: number }): Promise<string> {
+	async function executeRun(file: string, options?: { env?: Record<string, string>; timeoutSeconds?: number; cwd?: string }): Promise<string> {
 		const scriptFile = file.startsWith("/") ? file : join(taskDir, file)
 		const ext = file.split(".").pop()?.toLowerCase()
 		const interp = ext === "js" || ext === "mjs" ? "node" : ext === "py" ? "python" : ext === "sh" ? "sh" : "node"
@@ -229,7 +229,9 @@ export async function* runOrchestrator(
 			CLARA_APP_ROOT: appRoot(),
 			...(options?.env ?? {}),
 		}
-		const result = await stepControl.wait(runShell(cmd, workDir, options?.timeoutSeconds, env))
+		// cwd defaults to the working/artifacts dir; a script can opt into another (e.g. repo root).
+		const cwd = options?.cwd ? (options.cwd.startsWith("/") ? options.cwd : join(taskDir, options.cwd)) : workDir
+		const result = await stepControl.wait(runShell(cmd, cwd, options?.timeoutSeconds, env))
 		if (result.exitCode !== 0) {
 			throw new Error(`Script "${file}" exited with code ${result.exitCode}: ${result.stderr}`)
 		}

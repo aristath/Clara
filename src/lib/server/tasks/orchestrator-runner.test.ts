@@ -104,6 +104,12 @@ describe("runOrchestrator", () => {
 		expect(output).not.toContain("approot=[]")
 	})
 
+	it("runs a script in a caller-specified cwd", async () => {
+		const { taskDir, workDir } = setup(`await run("pwd.sh", { cwd: "/tmp" });`, { "pwd.sh": "#!/bin/sh\npwd\n" })
+		const output = await drive(taskDir, workDir)
+		expect(output.trim()).toBe("/tmp") // script resolved from taskDir, executed with cwd=/tmp
+	})
+
 	it("propagates process.env edits to run() subprocesses", async () => {
 		const { taskDir, workDir } = setup(
 			`process.env.PROPAGATED = "yes"; const out = await run("echo-env.sh"); console.log(out);`,
