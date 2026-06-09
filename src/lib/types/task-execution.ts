@@ -5,6 +5,7 @@ export type {
 	ExecutionStepBase,
 	ExecutionTarget,
 	LoopStepConfig,
+	OrchestratorStepConfig,
 	PromptStepConfig,
 	ShellStepConfig,
 	ToolStepConfig,

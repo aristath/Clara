@@ -205,7 +205,7 @@ export async function pumpRun(
 			resumed: Boolean(resume),
 			resumeStepCount: resume?.completedOutputs.size ?? 0,
 		})
-		for await (const event of executeTask(task, settings, entry.abort.signal, logger, initialOutputs, runMode, resume, { agentWorkOwned, ignoreAgentIdle })) {
+		for await (const event of executeTask(task, settings, entry.abort.signal, logger, initialOutputs, runMode, resume, { agentWorkOwned, ignoreAgentIdle, runId: durableTaskRunId })) {
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToLiveRunStream(id, event)
 			emitTaskExecutionActivity(activityRunId, task, event)

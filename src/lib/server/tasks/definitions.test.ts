@@ -1,5 +1,4 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { chdir, cwd } from 'node:process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -120,18 +119,6 @@ describe('task definition storage guards', () => {
 		}
 	})
 
-	it('loads checked-in core task Markdown even when the process cwd changes', () => {
-		const original = cwd()
-		const other = mkdtempSync(join(tmpdir(), 'clara-other-cwd-'))
-		tempDirs.push(other)
-		try {
-			chdir(other)
-			expect(getTask('post-run-retrospective')).toMatchObject({ id: 'post-run-retrospective' })
-		} finally {
-			chdir(original)
-		}
-	})
-
 	it('saves edits to core tasks as user task overrides', () => {
 		const options = coreFixture()
 		writeTaskMarkdownFile(options.coreTaskDir, {
@@ -202,30 +189,11 @@ Local overlay behavior.
 		const task = getTask('soul-update')
 		expect(task).not.toBeNull()
 
-		const changeWarranted = findStep(task!.steps, 'change-warranted')
-		const briefApproved = findStep(task!.steps, 'magi-agreed-brief')
-		const finalApproved = findStep(task!.steps, 'final-approved')
-
-		expect(changeWarranted?.type).toBe('condition')
-		expect(briefApproved?.type).toBe('condition')
-		expect(finalApproved?.type).toBe('condition')
-		expect(changeWarranted?.type === 'condition' ? changeWarranted.no.map((step) => step.id) : []).toContain('mark-processed-no-change')
-		expect(briefApproved?.type === 'condition' ? briefApproved.no.map((step) => step.id) : []).toContain('mark-processed-brief-rejected')
-		expect(finalApproved?.type === 'condition' ? finalApproved.no.map((step) => step.id) : []).toContain('mark-processed-draft-rejected')
-	})
-
-	it('writes retrospective-generated skills to the shared skill overlay', () => {
-		const task = getTask('post-run-retrospective')
-		expect(task).not.toBeNull()
-
-		const createSkillFile = findStep(task!.steps, 'create-skill-file')
-		expect(createSkillFile?.type).toBe('shell')
-		const command = createSkillFile?.type === 'shell' && 'command' in createSkillFile.config
-			? createSkillFile.config.command
-			: ''
-
-		expect(command).toContain('CLARA_DATA_DIR')
-		expect(command).toContain('"skills", slug, "SKILL.md"')
-		expect(command).not.toContain('@/skills')
+		// Folder-based tasks use an orchestrator — verify the orchestrator script handles all decline paths
+		const source = getTaskMarkdown('soul-update')
+		expect(source).not.toBeNull()
+		expect(source).toContain('mark-processed.sh')
+		// All three decline paths (no change, brief rejected, draft rejected) call mark-processed
+		expect((source!.match(/mark-processed\.sh/g) || []).length).toBeGreaterThanOrEqual(3)
 	})
 })

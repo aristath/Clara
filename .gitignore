@@ -32,6 +32,8 @@ Thumbs.db
 .opencode/sessions.json
 .opencode/.restart-pending
 tmp.py
+.ergon.studio/
+.claude/settings.local.json
 
 hardware/__pycache__/
 __pycache__/

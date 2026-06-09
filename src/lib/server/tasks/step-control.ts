@@ -1,4 +1,5 @@
-const MAX_STEP_TIMEOUT_SECONDS = 3600
+/** Sanity ceiling on a step's timeout — well beyond any real task, bounds absurd values. */
+const MAX_STEP_TIMEOUT_SECONDS = 24 * 60 * 60
 
 export class StepTimeoutError extends Error {
 	constructor(readonly seconds: number) {
@@ -15,6 +16,8 @@ export interface StepControl {
 }
 
 export function createStepControl(step: { timeout?: number }, parentSignal?: AbortSignal): StepControl {
+	// A configured timeout is honored as-is (0/undefined = no timeout), clamped only by
+	// a 24h sanity ceiling so a typo can't pin a step open for a month.
 	const seconds = Math.max(0, Math.min(MAX_STEP_TIMEOUT_SECONDS, Math.floor(step.timeout ?? 0)))
 	if (seconds <= 0) {
 		return {

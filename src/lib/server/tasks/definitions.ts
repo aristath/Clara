@@ -1,4 +1,5 @@
 import { join } from "node:path"
+import { mkdirSync, writeFileSync, rmSync, existsSync, readdirSync, readFileSync } from "node:fs"
 import { TASKS_DIR } from "../core/paths"
 import { appRoot } from "../core/app-root"
 import {
@@ -16,6 +17,13 @@ import {
 	lintTaskDefinition,
 	validateTaskDefinition,
 } from "./validation"
+import {
+	taskDirHasOrchestrator,
+	getOrchestratorPath,
+	readOrchestratorSource,
+	readTaskJson,
+	folderToTaskDefinition,
+} from "./loader"
 import type {
 	DefinitionLintResult,
 	TaskDefinition,
@@ -103,9 +111,33 @@ function listTaskEntriesFromDir(
 	dir: string,
 	source: "core" | "user",
 ): TaskDefinitionEntry[] {
-	return readTaskMarkdownDirSafe(dir).map((result) => (
+	const mdEntries = readTaskMarkdownDirSafe(dir).map((result) => (
 		result.task ?? invalidTaskEntry(result.id, result.error ?? "Invalid task definition", source)
 	))
+
+	const folderEntries: TaskDefinitionEntry[] = []
+	try {
+		if (existsSync(dir)) {
+			const entries = readdirSync(dir, { withFileTypes: true })
+			for (const entry of entries) {
+				if (!entry.isDirectory()) continue
+				const taskDir = join(dir, entry.name)
+				if (!taskDirHasOrchestrator(taskDir)) continue
+				try {
+					const task = folderToTaskDefinition(taskDir, entry.name)
+					folderEntries.push(task)
+				} catch (err: unknown) {
+					folderEntries.push(
+						invalidTaskEntry(entry.name, err instanceof Error ? err.message : String(err), source),
+					)
+				}
+			}
+		}
+	} catch {
+		// Directory scan failed — fall back to markdown-only
+	}
+
+	return [...mdEntries, ...folderEntries]
 }
 
 function listCoreTaskEntries(options: DefinitionStoreOptions = {}): TaskDefinitionEntry[] {
@@ -129,7 +161,9 @@ function mergeDefinitions<T extends NamedDefinition>(core: T[], user: T[]): T[] 
 
 export function isCoreTask(id: string, options: DefinitionStoreOptions = {}): boolean {
 	try {
-		return taskMarkdownFileExists(coreTaskDir(options), id)
+		if (taskMarkdownFileExists(coreTaskDir(options), id)) return true
+		const taskDir = join(coreTaskDir(options), id)
+		return taskDirHasOrchestrator(taskDir)
 	} catch {
 		return false
 	}
@@ -196,6 +230,43 @@ export function saveTaskMarkdown(
 	return writeTaskMarkdownSource(userTaskDir(options), id, markdown)
 }
 
+export function saveOrchestrator(
+	id: string,
+	content: string,
+	jsonContent?: string,
+	options: DefinitionStoreOptions = {},
+): TaskDefinition {
+	if (jsonContent) {
+		try {
+			JSON.parse(jsonContent)
+		} catch (err: unknown) {
+			throw new Error(`task.json contains invalid JSON: ${err instanceof Error ? err.message : String(err)}`)
+		}
+	}
+	const taskFolder = join(userTaskDir(options), id)
+	// When no metadata is supplied (e.g. editing the script via the API), preserve the
+	// existing task.json from the user override or core folder so name/schedule survive.
+	const preservedJson = jsonContent
+		?? readRawTaskJson(join(userTaskDir(options), id))
+		?? readRawTaskJson(join(coreTaskDir(options), id))
+	mkdirSync(taskFolder, { recursive: true })
+	writeFileSync(join(taskFolder, "task.js"), content)
+	if (preservedJson) {
+		writeFileSync(join(taskFolder, "task.json"), preservedJson)
+	}
+	return folderToTaskDefinition(taskFolder, id)
+}
+
+function readRawTaskJson(taskFolder: string): string | undefined {
+	const jsonPath = join(taskFolder, "task.json")
+	if (!existsSync(jsonPath)) return undefined
+	try {
+		return readFileSync(jsonPath, "utf8")
+	} catch {
+		return undefined
+	}
+}
+
 export function getTaskMarkdown(
 	id: string,
 	options: DefinitionStoreOptions = {},
@@ -204,6 +275,15 @@ export function getTaskMarkdown(
 	if (userSource !== null) return userSource
 	const coreSource = readTaskMarkdownSource(coreTaskDir(options), id)
 	if (coreSource !== null) return coreSource
+
+	// Check folder-based tasks
+	const userTaskFolder = join(userTaskDir(options), id)
+	const coreTaskFolder = join(coreTaskDir(options), id)
+	const userOrch = readOrchestratorSource(userTaskFolder)
+	if (userOrch) return userOrch
+	const coreOrch = readOrchestratorSource(coreTaskFolder)
+	if (coreOrch) return coreOrch
+
 	const task = getTask(id, options)
 	return task ? taskToMarkdown(task) : null
 }
@@ -214,6 +294,14 @@ export function deleteTask(
 ): boolean {
 	const deleted = deleteTaskMarkdownFile(userTaskDir(options), id)
 	if (deleted) return true
+
+	// Try deleting folder-based task
+	const taskFolder = join(userTaskDir(options), id)
+	if (existsSync(taskFolder) && taskDirHasOrchestrator(taskFolder)) {
+		rmSync(taskFolder, { recursive: true, force: true })
+		return true
+	}
+
 	if (isCoreTask(id, options)) throw new Error(`Task "${id}" is core and cannot be deleted from the app`)
 	return false
 }
@@ -234,7 +322,12 @@ export function taskDefinitionExists(
 ): boolean {
 	if (getTaskEntry(id, options)) return true
 	try {
-		return taskMarkdownFileExists(userTaskDir(options), id) || taskMarkdownFileExists(coreTaskDir(options), id)
+		if (taskMarkdownFileExists(userTaskDir(options), id) || taskMarkdownFileExists(coreTaskDir(options), id)) return true
+		const userDir = join(userTaskDir(options), id)
+		const coreDir = join(coreTaskDir(options), id)
+		if (taskDirHasOrchestrator(userDir)) return true
+		if (taskDirHasOrchestrator(coreDir)) return true
+		return false
 	} catch (err: unknown) {
 		console.warn(`Could not check task definition "${id}":`, parseErrorMessage(err))
 		return false

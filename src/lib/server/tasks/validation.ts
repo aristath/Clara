@@ -2,6 +2,7 @@ import cron from "node-cron"
 import type {
 	DefinitionLintResult,
 	TaskDefinition,
+	TaskOrchestratorStep,
 	TaskSchedulePolicy,
 	TaskStep,
 	TaskStepBase,
@@ -188,6 +189,15 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 			config: validateStepConfig(rawType, value.config ?? {}),
 		}
 	}
+	if (rawType === "orchestrator") {
+		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "file"]), context)
+		const step: TaskOrchestratorStep = {
+			...validateTaskStepBase(value, context),
+			type: "orchestrator",
+			file: asString(value.file ?? "", `${context}.file`),
+		}
+		return step
+	}
 	if (rawType === "condition") {
 		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "question", "yes", "no"]), context)
 		return {
@@ -237,7 +247,7 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 			body: validateTaskSteps(value.body ?? [], `${context}.body`),
 		}
 	}
-	throw new Error(`${context}.type must be "prompt", "magi", "shell", "tool", "condition", "loop", or "until"`)
+	throw new Error(`${context}.type must be "prompt", "magi", "shell", "tool", "orchestrator", "condition", "loop", or "until"`)
 }
 
 function validateTaskSteps(value: unknown, context: string): TaskStep[] {
@@ -247,7 +257,7 @@ function validateTaskSteps(value: unknown, context: string): TaskStep[] {
 
 export function validateTaskDefinition(input: unknown): TaskDefinition {
 	if (!isRecord(input)) throw new Error("Task payload must be an object")
-	assertKnownKeys(input, new Set(["id", "name", "description", "tags", "enabled", "schedule", "cwd", "statePath", "schedulePolicy", "steps"]), "task")
+	assertKnownKeys(input, new Set(["id", "name", "description", "tags", "enabled", "schedule", "cwd", "statePath", "schedulePolicy", "steps", "taskDir"]), "task")
 	let steps: TaskStep[] = []
 	if (Object.hasOwn(input, "steps")) {
 		steps = validateTaskSteps(input.steps, "steps")
@@ -269,6 +279,8 @@ export function validateTaskDefinition(input: unknown): TaskDefinition {
 	if (statePath) task.statePath = statePath
 	const schedulePolicy = validateSchedulePolicy(input.schedulePolicy)
 	if (schedulePolicy) task.schedulePolicy = schedulePolicy
+	const taskDir = optionalString(input.taskDir, "taskDir")?.trim()
+	if (taskDir) task.taskDir = taskDir
 	return task
 }
 

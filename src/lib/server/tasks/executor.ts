@@ -77,6 +77,13 @@ function taskStepToExecutionStep(step: TaskStep): ExecutionStep {
 		return { type: "tool", ...executionStepBase(step, step.label ?? step.id), config }
 	}
 
+	if (step.type === "orchestrator") {
+		const config: Extract<ExecutionStep, { type: "orchestrator" }>["config"] = {
+			file: step.file,
+		}
+		return { type: "orchestrator", ...executionStepBase(step, step.label ?? step.id), config }
+	}
+
 	if (step.type === "condition") {
 		return {
 			type: "condition",
@@ -130,6 +137,7 @@ export function taskToExecutionTarget(task: TaskDefinition): ExecutionTarget {
 		name: task.name,
 		...(task.cwd ? { cwd: task.cwd } : {}),
 		...(task.statePath ? { statePath: task.statePath } : {}),
+		...(task.taskDir ? { taskDir: task.taskDir } : {}),
 		steps: taskStepsToExecutionSteps(task.steps),
 	}
 }
