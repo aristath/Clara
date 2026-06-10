@@ -14,7 +14,7 @@ import {
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { FilePlus, Save, Trash2 } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { errorMessage, type TaskSchedulePolicy } from "@clara/shared"
 import { clara } from "../client"
 import { queryKeys } from "../query-keys"
@@ -170,7 +170,8 @@ export function FolderFilesPane({ taskId, disabled, onDirtyChange, onNotice }: F
 							</div>
 						)
 					})}
-					{files.length === 0 ? <Text c="dimmed" size="sm">No files.</Text> : null}
+					{filesQuery.isError ? <Text c="red" size="sm">{errorMessage(filesQuery.error)}</Text> : null}
+					{!filesQuery.isError && files.length === 0 && !filesQuery.isLoading ? <Text c="dimmed" size="sm">No files.</Text> : null}
 				</Stack>
 			</div>
 
@@ -191,6 +192,7 @@ export function FolderFilesPane({ taskId, disabled, onDirtyChange, onNotice }: F
 						Save
 					</Button>
 				</Group>
+				{fileQuery.isError ? <Text c="red" size="sm" mb={4}>{errorMessage(fileQuery.error)}</Text> : null}
 				<div className="task-editor-textarea">
 					<CodeEditor
 						value={activeDraft}
@@ -255,6 +257,12 @@ export function FolderMetaForm({ taskId, disabled, onDirtyChange, onNotice }: Fo
 
 	const [draft, setDraft] = useState<MetaDraft | null>(null)
 	const [baseline, setBaseline] = useState<string>("")
+	// Mirror the latest state into refs so the seed effect can read current values
+	// without listing them as deps (which would re-seed on every keystroke).
+	const draftRef = useRef(draft)
+	draftRef.current = draft
+	const baselineRef = useRef(baseline)
+	baselineRef.current = baseline
 
 	// Reset when the task changes so a stale draft can't leak across tasks.
 	useEffect(() => {
@@ -265,11 +273,12 @@ export function FolderMetaForm({ taskId, disabled, onDirtyChange, onNotice }: Fo
 	useEffect(() => {
 		if (!metaQuery.data) return
 		const parsed = parseMeta(metaQuery.data.content)
-		const serialized = JSON.stringify(parsed)
-		// Seed on first load; refresh from the server only when there are no local edits.
-		setDraft((prev) => (prev === null || JSON.stringify(prev) === baseline ? parsed : prev))
-		setBaseline((prev) => (draft === null || JSON.stringify(draft) === prev ? serialized : prev))
-		// eslint-disable-next-line react-hooks/exhaustive-deps
+		// Seed on first load, or refresh from the server ONLY when there are no local
+		// edits — so a background refetch (e.g. window refocus) can't wipe your typing.
+		if (draftRef.current === null || JSON.stringify(draftRef.current) === baselineRef.current) {
+			setDraft(parsed)
+			setBaseline(JSON.stringify(parsed))
+		}
 	}, [metaQuery.data])
 
 	const dirty = draft !== null && JSON.stringify(draft) !== baseline
@@ -293,11 +302,8 @@ export function FolderMetaForm({ taskId, disabled, onDirtyChange, onNotice }: Fo
 			})
 		},
 		onSuccess: (task) => {
-			// Clear dirty immediately; the refetch reconciles to normalized values.
-			setDraft((prev) => {
-				if (prev) setBaseline(JSON.stringify(prev))
-				return prev
-			})
+			// Mark clean immediately; the refetch reconciles to normalized values.
+			if (draftRef.current) setBaseline(JSON.stringify(draftRef.current))
 			onNotice("Saved")
 			void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
 			void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.file(taskId, "task.json") })
@@ -310,6 +316,7 @@ export function FolderMetaForm({ taskId, disabled, onDirtyChange, onNotice }: Fo
 		setDraft((prev) => (prev ? { ...prev, ...next } : prev))
 	}
 
+	if (metaQuery.isError) return <Text c="red" size="sm">Could not load task.json: {errorMessage(metaQuery.error)}</Text>
 	if (!draft) return <Text c="dimmed" size="sm">Loading metadata…</Text>
 
 	return (

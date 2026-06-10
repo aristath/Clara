@@ -1,4 +1,5 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs"
+import { randomUUID } from "node:crypto"
 import { basename, extname, join, resolve, sep } from "node:path"
 import { TASKS_DIR } from "../core/paths"
 import { appRoot } from "../core/app-root"
@@ -22,6 +23,15 @@ const USER_TASK_DIR = TASKS_DIR
 
 /** Files that define the task itself and may never be renamed or deleted. */
 const PROTECTED_FILES = new Set(["task.js", "task.json"])
+
+/**
+ * Whether a name targets a protected file. Compared case-insensitively because a
+ * case-insensitive filesystem (e.g. macOS) maps "task.JS" onto "task.js" — without
+ * this, deleting "task.JS" would remove the real orchestrator.
+ */
+function isProtectedFile(name: string): boolean {
+	return PROTECTED_FILES.has(name.toLowerCase())
+}
 
 /** Step-file extensions a user may create/edit. task.js/task.json are allowed via PROTECTED_FILES. */
 const EDITABLE_EXTENSIONS = new Set([".sh", ".md", ".py", ".mjs", ".js", ".json", ".txt"])
@@ -59,7 +69,7 @@ function assertSafeStepFilename(name: string): void {
 	if (name === "." || name === "..") throw new Error(`Invalid filename "${name}"`)
 	if (name.includes("/") || name.includes("\\") || name.includes("\0")) throw new Error(`Invalid filename "${name}"`)
 	if (!SAFE_FILENAME_RE.test(name)) throw new Error(`Invalid filename "${name}"`)
-	if (PROTECTED_FILES.has(name)) return
+	if (isProtectedFile(name)) return
 	const ext = extname(name).toLowerCase()
 	if (!EDITABLE_EXTENSIONS.has(ext)) throw new Error(`Unsupported file type "${ext || name}"`)
 }
@@ -103,9 +113,21 @@ export function ensureUserFolderCopy(id: string, options: DefinitionStoreOptions
 	const userDir = join(userTaskDir(options), id)
 	if (existsSync(userDir)) return userDir
 	const coreDir = join(coreTaskDir(options), id)
+	mkdirSync(userTaskDir(options), { recursive: true })
 	if (taskDirHasOrchestrator(coreDir)) {
-		mkdirSync(userTaskDir(options), { recursive: true })
-		cpSync(coreDir, userDir, { recursive: true })
+		// Copy into a sibling temp dir, then atomically rename into place. A crash
+		// mid-copy leaves only the temp dir (cleaned below) — never a half-populated
+		// override that would break the task at runtime.
+		const tmpDir = `${userDir}.tmp-${process.pid}-${randomUUID()}`
+		try {
+			cpSync(coreDir, tmpDir, { recursive: true })
+			renameSync(tmpDir, userDir)
+		} catch (err) {
+			rmSync(tmpDir, { recursive: true, force: true })
+			// Lost a race: another writer materialized the override first — use it.
+			if (existsSync(userDir)) return userDir
+			throw err
+		}
 		return userDir
 	}
 	mkdirSync(userDir, { recursive: true })
@@ -120,7 +142,7 @@ export function listFolderTaskFiles(id: string, options: DefinitionStoreOptions 
 	for (const entry of readdirSync(folder.dir, { withFileTypes: true })) {
 		if (!entry.isFile()) continue
 		const name = entry.name
-		const isProtected = PROTECTED_FILES.has(name)
+		const isProtected = isProtectedFile(name)
 		if (!isProtected && !EDITABLE_EXTENSIONS.has(extname(name).toLowerCase())) continue
 		let size = 0
 		try {
@@ -161,7 +183,7 @@ function fileInfoFor(dir: string, name: string): TaskFileInfo {
 	} catch {
 		// ignore — caller just wrote it
 	}
-	return { name, language: languageFor(name), protected: PROTECTED_FILES.has(name), source: "user", size }
+	return { name, language: languageFor(name), protected: isProtectedFile(name), source: "user", size }
 }
 
 /** Write (overwrite) a folder-task file, copying the core folder on first edit. */
@@ -172,7 +194,7 @@ export function writeFolderTaskFile(
 	options: DefinitionStoreOptions = {},
 ): TaskFileInfo {
 	assertSafeStepFilename(name)
-	if (name === "task.json") assertValidJson(content)
+	if (name.toLowerCase() === "task.json") assertValidJson(content)
 	const userDir = ensureUserFolderCopy(id, options)
 	writeFileAtomic(safeJoin(userDir, name), content)
 	return fileInfoFor(userDir, name)
@@ -186,7 +208,7 @@ export function createFolderTaskFile(
 	options: DefinitionStoreOptions = {},
 ): TaskFileInfo {
 	assertSafeStepFilename(name)
-	if (PROTECTED_FILES.has(name)) throw new Error(`"${name}" already exists`)
+	if (isProtectedFile(name)) throw new Error(`"${name}" already exists`)
 	const folder = resolveTaskFolder(id, options)
 	if (folder && existsSync(join(folder.dir, name))) throw new Error(`"${name}" already exists`)
 	return writeFolderTaskFile(id, name, content, options)
@@ -195,7 +217,7 @@ export function createFolderTaskFile(
 /** Delete a step file (copy-on-write first). task.js/task.json cannot be deleted. */
 export function deleteFolderTaskFile(id: string, name: string, options: DefinitionStoreOptions = {}): void {
 	assertSafeStepFilename(name)
-	if (PROTECTED_FILES.has(name)) throw new Error(`"${name}" cannot be deleted`)
+	if (isProtectedFile(name)) throw new Error(`"${name}" cannot be deleted`)
 	const folder = resolveTaskFolder(id, options)
 	if (!folder || !existsSync(join(folder.dir, name))) {
 		throw new Error(`File "${name}" not found in task "${id}"`)
@@ -219,12 +241,18 @@ export function readFolderTaskMeta(id: string, options: DefinitionStoreOptions =
 	if (!folder) throw new Error(`Task "${id}" is not a folder-based task`)
 	const jsonPath = join(folder.dir, "task.json")
 	if (!existsSync(jsonPath)) return {}
+	let parsed: unknown
 	try {
-		const parsed = JSON.parse(readFileSync(jsonPath, "utf8"))
-		return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {}
+		parsed = JSON.parse(readFileSync(jsonPath, "utf8"))
 	} catch (err: unknown) {
-		throw new Error(`task.json contains invalid JSON: ${err instanceof Error ? err.message : String(err)}`)
+		throw new Error(
+			`task.json is not valid JSON (${err instanceof Error ? err.message : String(err)}). Fix it in the Files tab before editing metadata.`,
+		)
 	}
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+		throw new Error("task.json must contain a JSON object. Fix it in the Files tab before editing metadata.")
+	}
+	return parsed as Record<string, unknown>
 }
 
 /**

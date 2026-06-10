@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -21,6 +22,7 @@ let browser: Browser
 let context: BrowserContext
 let page: Page
 let coreTaskDir: string
+let coreHashBefore: string
 
 const syncScheduler = vi.fn(async () => {})
 
@@ -32,6 +34,12 @@ function coreSnapshot(): Record<string, string> {
 	const snap: Record<string, string> = {}
 	for (const name of readdirSync(coreTaskDir)) snap[name] = readFileSync(join(coreTaskDir, name), "utf8")
 	return snap
+}
+
+function coreHash(): string {
+	const h = createHash("sha256")
+	for (const name of readdirSync(coreTaskDir).sort()) h.update(name).update("\0").update(readFileSync(join(coreTaskDir, name)))
+	return h.digest("hex")
 }
 
 async function waitForFile(path: string, predicate: (content: string) => boolean = () => true, timeoutMs = 15_000) {
@@ -82,6 +90,7 @@ beforeAll(async () => {
 	const { appRoot } = await import("$lib/server/core/app-root")
 	coreTaskDir = join(appRoot(), "data", "tasks", CORE_TASK_ID)
 	expect(existsSync(coreTaskDir)).toBe(true)
+	coreHashBefore = coreHash()
 
 	const app = createApp()
 	const { serve } = await import("@hono/node-server")
@@ -159,5 +168,24 @@ describe("folder-task editing (browser e2e)", () => {
 		await page.locator(".folder-file-editor").getByRole("button", { name: "Save" }).click()
 
 		await waitForFile(userTaskFile("summarize.md"), (c) => c.includes("E2E edited summary prompt."))
+	})
+
+	it("rejects traversal and protected-file deletes over the real authenticated API", async () => {
+		const base = `${baseURL}/api/tasks/${CORE_TASK_ID}`
+		// A traversal filename must be refused, and must not write outside the task dir.
+		const create = await context.request.post(`${base}/files`, { data: { name: "../../escaped.sh", content: "x" } })
+		expect(create.status()).toBe(400)
+		expect(existsSync(join(claraDir, "tasks", "escaped.sh"))).toBe(false)
+		expect(existsSync(join(claraDir, "escaped.sh"))).toBe(false)
+
+		// The orchestrator file cannot be deleted, in any case.
+		expect((await context.request.delete(`${base}/files/task.js`)).status()).toBe(409)
+		expect((await context.request.delete(`${base}/files/task.JS`)).status()).toBe(409)
+	})
+
+	it("leaves the read-only core task byte-identical after every edit", () => {
+		// Despite all the edits above, the override lives under the temp data dir and
+		// the shipped core task is never mutated.
+		expect(coreHash()).toBe(coreHashBefore)
 	})
 })
