@@ -7,6 +7,7 @@ export {
 	readTaskMarkdownSource,
 	taskMarkdownFileExists,
 	taskMarkdownPath,
+	writeFileAtomic,
 	writeTaskMarkdownFile,
 	writeTaskMarkdownSource,
 } from "./markdown/files"

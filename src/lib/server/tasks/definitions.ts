@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import { mkdirSync, writeFileSync, rmSync, existsSync, readdirSync, readFileSync } from "node:fs"
+import { rmSync, existsSync, readdirSync } from "node:fs"
 import { TASKS_DIR } from "../core/paths"
 import { appRoot } from "../core/app-root"
 import {
@@ -24,6 +24,8 @@ import {
 	readTaskJson,
 	folderToTaskDefinition,
 } from "./loader"
+import { ensureUserFolderCopy } from "./folder-files"
+import { writeFileAtomic } from "./markdown"
 import type {
 	DefinitionLintResult,
 	TaskDefinition,
@@ -205,6 +207,16 @@ export function getTaskByName(
 	) ?? null
 }
 
+/**
+ * Prepare a task for sending to the client: add the `format` discriminator
+ * (derived from `taskDir`) and strip `taskDir` itself, which is an absolute
+ * server path the frontend must not see. The frontend branches on `format`.
+ */
+export function serializeTask<T extends TaskDefinitionEntry>(task: T): T {
+	const { taskDir, ...rest } = task
+	return { ...rest, format: taskDir ? "folder" : "markdown" } as T
+}
+
 export function saveTask(
 	task: TaskDefinition,
 	options: DefinitionStoreOptions = {},
@@ -243,28 +255,15 @@ export function saveOrchestrator(
 			throw new Error(`task.json contains invalid JSON: ${err instanceof Error ? err.message : String(err)}`)
 		}
 	}
-	const taskFolder = join(userTaskDir(options), id)
-	// When no metadata is supplied (e.g. editing the script via the API), preserve the
-	// existing task.json from the user override or core folder so name/schedule survive.
-	const preservedJson = jsonContent
-		?? readRawTaskJson(join(userTaskDir(options), id))
-		?? readRawTaskJson(join(coreTaskDir(options), id))
-	mkdirSync(taskFolder, { recursive: true })
-	writeFileSync(join(taskFolder, "task.js"), content)
-	if (preservedJson) {
-		writeFileSync(join(taskFolder, "task.json"), preservedJson)
+	// Copy-on-write: on first edit of a core task this copies the WHOLE folder
+	// (all step files) into the user dir, so the override stays self-contained and
+	// runnable. Then write task.js (and task.json if supplied) atomically.
+	const taskFolder = ensureUserFolderCopy(id, options)
+	writeFileAtomic(join(taskFolder, "task.js"), content)
+	if (jsonContent) {
+		writeFileAtomic(join(taskFolder, "task.json"), jsonContent)
 	}
 	return folderToTaskDefinition(taskFolder, id)
-}
-
-function readRawTaskJson(taskFolder: string): string | undefined {
-	const jsonPath = join(taskFolder, "task.json")
-	if (!existsSync(jsonPath)) return undefined
-	try {
-		return readFileSync(jsonPath, "utf8")
-	} catch {
-		return undefined
-	}
 }
 
 export function getTaskMarkdown(

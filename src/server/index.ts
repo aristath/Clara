@@ -9,8 +9,8 @@ import {
 import { withLocalServiceRequestMarker } from "./local-service-request"
 import { startBackgroundServices } from "./startup"
 
-const port = 3000
-const hostname = "0.0.0.0"
+const port = Number(process.env.PORT) || 3000
+const hostname = process.env.HOST || "0.0.0.0"
 const bodySizeLimit = DEFAULT_BODY_SIZE_LIMIT_BYTES
 
 startBackgroundServices()

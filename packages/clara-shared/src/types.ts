@@ -447,8 +447,52 @@ export interface TaskDefinition {
 	statePath?: string
 	schedulePolicy?: TaskSchedulePolicy
 	steps: TaskStep[]
+	/** Server-internal absolute path to the task folder; stripped before serialization. */
 	taskDir?: string
+	/**
+	 * How the task is stored: a single markdown file or a multi-file folder
+	 * (orchestrator). Derived from `taskDir` at serialization time; the frontend
+	 * branches on this instead of the (now-stripped) `taskDir`.
+	 */
+	format?: "markdown" | "folder"
 	invalid?: false
+}
+
+/** One editable file inside a folder-based task. */
+export interface TaskFileInfo {
+	/** Basename, e.g. "extract.md". */
+	name: string
+	/** Editor language hint, e.g. "shell" | "markdown" | "python" | "javascript" | "json" | "plaintext". */
+	language: string
+	/** task.js / task.json — cannot be renamed or deleted. */
+	protected: boolean
+	/** Whether the effective copy currently lives in the user override or core folder. */
+	source: "user" | "core"
+	size: number
+}
+
+/** Contents of a single folder-task file. */
+export interface TaskFileContent {
+	name: string
+	content: string
+	language: string
+	source: "user" | "core"
+}
+
+/**
+ * Partial update to a folder task's task.json metadata. Only provided fields are
+ * changed; a `null` value deletes the key (unknown keys are preserved).
+ */
+export interface TaskMetaPatch {
+	name?: string
+	description?: string | null
+	tags?: string[] | null
+	enabled?: boolean
+	schedule?: string | null
+	cwd?: string | null
+	statePath?: string | null
+	timeout?: number | null
+	schedulePolicy?: TaskSchedulePolicy | null
 }
 
 export type InvalidTaskDefinition = Omit<TaskDefinition, "invalid"> & {

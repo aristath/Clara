@@ -667,6 +667,65 @@ select {
 	overflow-wrap: anywhere;
 }
 
+.folder-files-pane {
+	display: grid;
+	grid-template-columns: minmax(8rem, 11rem) minmax(0, 1fr);
+	gap: 0.7rem;
+	min-height: 0;
+}
+
+.folder-file-list {
+	min-width: 0;
+	overflow: auto;
+	border-right: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	padding-right: 0.5rem;
+}
+
+.folder-file-row {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	border-radius: 0.4rem;
+	padding-right: 0.15rem;
+}
+
+.folder-file-row.active {
+	background: light-dark(rgba(18, 24, 22, 0.06), rgba(229, 222, 205, 0.08));
+}
+
+.folder-file-name {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+	background: none;
+	border: none;
+	cursor: pointer;
+	text-align: left;
+	padding: 0.3rem 0.4rem;
+	color: inherit;
+}
+
+.folder-file-name:disabled {
+	cursor: default;
+}
+
+.folder-file-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--mantine-color-orange-5);
+	flex: none;
+}
+
+.folder-file-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	min-height: 0;
+}
+
 .task-editor-textarea {
 	flex: 1;
 	min-height: 0;

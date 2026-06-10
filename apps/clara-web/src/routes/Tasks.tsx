@@ -32,6 +32,7 @@ import {
 import { clara } from "../client"
 import { CodeEditor } from "../components/CodeEditor"
 import { ErrorPane, LoadingPane } from "../components/DataState"
+import { FolderFilesPane, FolderMetaForm } from "../components/FolderTaskEditor"
 import { ScheduleEditor } from "../components/ScheduleEditor"
 import { queryKeys } from "../query-keys"
 
@@ -50,6 +51,8 @@ export function Tasks() {
 	const [draftMarkdown, setDraftMarkdown] = useState("")
 	const [lintResult, setLintResult] = useState<DefinitionLintResult | null>(null)
 	const [notice, setNotice] = useState("")
+	const [folderFilesDirty, setFolderFilesDirty] = useState(false)
+	const [folderMetaDirty, setFolderMetaDirty] = useState(false)
 	const [runMode, setRunMode] = useState<RunMode>(() => readStoredRunMode())
 	const [runView, setRunViewState] = useState<TaskRunViewState>(() => initialTaskRunViewState())
 	const runViewRef = useRef(runView)
@@ -75,7 +78,9 @@ export function Tasks() {
 		enabled: Boolean(activeId),
 	})
 
-	const dirty = Boolean(loadedTask && draftMarkdown !== loadedTask.markdown)
+	const isFolder = loadedTask?.format === "folder"
+	const dirty = Boolean(loadedTask && !isFolder && draftMarkdown !== loadedTask.markdown)
+	const effectiveDirty = isFolder ? folderFilesDirty || folderMetaDirty : dirty
 	const loadedTaskInvalid = Boolean(loadedTask && "invalid" in loadedTask && loadedTask.invalid)
 	const running = runView.status === "running"
 	const draftSchedule = useMemo(() => readTaskScheduleFromMarkdown(draftMarkdown), [draftMarkdown])
@@ -136,7 +141,7 @@ export function Tasks() {
 	const validateMutation = useMutation({
 		mutationFn: async () => {
 			if (!loadedTask) throw new Error("No task selected")
-			if (dirty) throw new Error("Save before checking references.")
+			if (effectiveDirty) throw new Error("Save before checking references.")
 			return await clara.tasks.validate(loadedTask.id)
 		},
 		onSuccess: (result) => {
@@ -152,12 +157,16 @@ export function Tasks() {
 			setDraftMarkdown(taskQuery.data.markdown)
 			setLintResult(null)
 			setNotice("")
+			setFolderFilesDirty(false)
+			setFolderMetaDirty(false)
 			resetRunView()
 		} else if (!activeId) {
 			setLoadedTask(null)
 			setDraftMarkdown("")
 			setLintResult(null)
 			setNotice("")
+			setFolderFilesDirty(false)
+			setFolderMetaDirty(false)
 			resetRunView()
 		}
 	}, [activeId, taskQuery.data])
@@ -236,7 +245,7 @@ export function Tasks() {
 			setNotice("Fix the task Markdown before running.")
 			return
 		}
-		if (dirty) {
+		if (effectiveDirty) {
 			setNotice("Save before running.")
 			return
 		}
@@ -279,7 +288,7 @@ export function Tasks() {
 
 	function selectTask(id: string) {
 		if (id === activeId) return
-		if (dirty && loadedTask && !confirm(`Discard unsaved changes to "${loadedTask.name}"?`)) return
+		if (effectiveDirty && loadedTask && !confirm(`Discard unsaved changes to "${loadedTask.name}"?`)) return
 		setSelectedId(id)
 	}
 
@@ -369,7 +378,7 @@ export function Tasks() {
 										{loadedTask?.enabled ?? activeListEntry?.enabled ? "enabled" : "disabled"}
 									</Badge>
 									{loadedTaskInvalid ? <Badge color="red" variant="light">invalid</Badge> : null}
-									{dirty ? <Badge color="orange" variant="light">unsaved</Badge> : null}
+									{effectiveDirty ? <Badge color="orange" variant="light">unsaved</Badge> : null}
 								</Group>
 							</Group>
 
@@ -390,7 +399,7 @@ export function Tasks() {
 											<Button
 												leftSection={<Play size={15} />}
 												onClick={() => void runTask()}
-												disabled={!loadedTask || loadedTaskInvalid || dirty || taskQuery.isLoading}
+												disabled={!loadedTask || loadedTaskInvalid || effectiveDirty || taskQuery.isLoading}
 												variant="light"
 											>
 												Run
@@ -401,16 +410,28 @@ export function Tasks() {
 										leftSection={<Check size={15} />}
 										onClick={() => validateMutation.mutate()}
 										loading={validateMutation.isPending}
-										disabled={!loadedTask || dirty || taskQuery.isLoading}
+										disabled={!loadedTask || effectiveDirty || taskQuery.isLoading}
 										variant="light"
 									>
 										Check
 									</Button>
 								</Group>
 								<Group gap="xs">
-									<Button leftSection={<RotateCcw size={15} />} onClick={resetDraft} disabled={!dirty || saveMutation.isPending} variant="subtle">
-										Reset
-									</Button>
+									{!isFolder ? (
+										<>
+											<Button leftSection={<RotateCcw size={15} />} onClick={resetDraft} disabled={!dirty || saveMutation.isPending} variant="subtle">
+												Reset
+											</Button>
+											<Button
+												leftSection={<Save size={15} />}
+												onClick={() => saveMutation.mutate()}
+												loading={saveMutation.isPending}
+												disabled={!dirty || taskQuery.isLoading}
+											>
+												Save
+											</Button>
+										</>
+									) : null}
 									<Button
 										color="red"
 										leftSection={<Trash2 size={15} />}
@@ -421,14 +442,6 @@ export function Tasks() {
 									>
 										Delete
 									</Button>
-									<Button
-										leftSection={<Save size={15} />}
-										onClick={() => saveMutation.mutate()}
-										loading={saveMutation.isPending}
-										disabled={!dirty || taskQuery.isLoading}
-									>
-										Save
-									</Button>
 								</Group>
 							</Group>
 
@@ -437,25 +450,44 @@ export function Tasks() {
 							{runView.status === "error" && runView.error ? <StatusBanner text={runView.error} tone="error" /> : null}
 							{loadedTaskInvalid && loadedTask && "error" in loadedTask ? <StatusBanner text={loadedTask.error} tone="error" /> : null}
 
-							<div className="schedule-panel">
-								<Group justify="space-between" mb="xs">
-									<Text size="xs" fw={800} c="dimmed" tt="uppercase">Schedule</Text>
-									<Badge variant="light" color={draftSchedule.error ? "red" : dirty ? "orange" : "gray"}>
-										{draftSchedule.error ? "invalid" : dirty ? "unsaved" : "saved"}
-									</Badge>
-								</Group>
-								{draftSchedule.error ? (
-									<StatusBanner text={draftSchedule.error} tone="error" />
-								) : (
-									<ScheduleEditor
-										schedule={draftSchedule.schedule}
-										schedulePolicy={draftSchedule.schedulePolicy}
-										onUpdate={updateDraftSchedule}
+							{isFolder && loadedTask ? (
+								<div className="schedule-panel">
+									<FolderMetaForm
+										taskId={loadedTask.id}
+										disabled={running}
+										onDirtyChange={setFolderMetaDirty}
+										onNotice={setNotice}
 									/>
-								)}
-							</div>
+								</div>
+							) : (
+								<div className="schedule-panel">
+									<Group justify="space-between" mb="xs">
+										<Text size="xs" fw={800} c="dimmed" tt="uppercase">Schedule</Text>
+										<Badge variant="light" color={draftSchedule.error ? "red" : dirty ? "orange" : "gray"}>
+											{draftSchedule.error ? "invalid" : dirty ? "unsaved" : "saved"}
+										</Badge>
+									</Group>
+									{draftSchedule.error ? (
+										<StatusBanner text={draftSchedule.error} tone="error" />
+									) : (
+										<ScheduleEditor
+											schedule={draftSchedule.schedule}
+											schedulePolicy={draftSchedule.schedulePolicy}
+											onUpdate={updateDraftSchedule}
+										/>
+									)}
+								</div>
+							)}
 
 							<div className="task-editor-body">
+								{isFolder && loadedTask ? (
+									<FolderFilesPane
+										taskId={loadedTask.id}
+										disabled={running}
+										onDirtyChange={setFolderFilesDirty}
+										onNotice={setNotice}
+									/>
+								) : (
 								<div className="task-markdown-pane">
 									<Group justify="space-between" align="flex-start" mb={4}>
 										<Text size="xs" fw={800} c="dimmed" tt="uppercase">Task Markdown</Text>
@@ -481,6 +513,7 @@ export function Tasks() {
 										/>
 									</div>
 								</div>
+								)}
 								<div className="task-run-pane">
 									<Group justify="space-between" mb="xs">
 										<Text size="xs" fw={800} c="dimmed" tt="uppercase">Run</Text>
