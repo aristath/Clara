@@ -28,7 +28,8 @@
 		"web:preview": "npm run preview -w @clara/web",
 		"shared:check": "npm run check -w @clara/shared",
 		"test": "vitest run",
-		"test:watch": "vitest"
+		"test:watch": "vitest",
+		"test:e2e": "npm run web:build && vitest run --config vitest.e2e.config.ts"
 	},
 	"devDependencies": {
 		"@testing-library/jest-dom": "^6.9.1",

@@ -80,7 +80,7 @@ export function deleteTaskMarkdownFile(dir: string, id: string): boolean {
 	return true
 }
 
-function writeFileAtomic(file: string, content: string): void {
+export function writeFileAtomic(file: string, content: string): void {
 	const temp = join(dirname(file), `.${basename(file)}.${process.pid}.${randomUUID()}.tmp`)
 	try {
 		writeFileSync(temp, content, "utf8")

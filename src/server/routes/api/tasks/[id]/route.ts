@@ -6,6 +6,7 @@ import {
 	getTaskMarkdown,
 	saveOrchestrator,
 	saveTaskMarkdown,
+	serializeTask,
 	taskDefinitionExists,
 } from "$lib/server/tasks/definitions"
 import { ensureSchedulerStarted, syncScheduler } from "$lib/server/scheduling/scheduler"
@@ -15,7 +16,7 @@ export function GET({ params }: RequestEvent) {
 	const id = params.id!
 	const task = getTaskEntry(id)
 	if (!task) error(404, "Task not found")
-	return json({ ...task, markdown: getTaskMarkdown(id) ?? "" })
+	return json({ ...serializeTask(task), markdown: getTaskMarkdown(id) ?? "" })
 }
 
 export async function PUT({ params, request }: RequestEvent) {
@@ -34,7 +35,7 @@ export async function PUT({ params, request }: RequestEvent) {
 			? saveOrchestrator(id, markdown)
 			: saveTaskMarkdown(id, markdown)
 		await syncScheduler()
-		return json({ ...saved, markdown: getTaskMarkdown(id) ?? "" })
+		return json({ ...serializeTask(saved), markdown: getTaskMarkdown(id) ?? "" })
 	} catch (err: unknown) {
 		error(400, err instanceof Error ? err.message : String(err))
 	}

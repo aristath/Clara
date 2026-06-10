@@ -35,6 +35,9 @@ import type {
 	SkillInput,
 	SkillRecord,
 	TaskDefinitionEntry,
+	TaskFileContent,
+	TaskFileInfo,
+	TaskMetaPatch,
 	TodoItem,
 	TodoItemInput,
 	TaskPayload,
@@ -264,6 +267,17 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			save: (id: string, markdown: string) => request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}`, jsonInit("PUT", { markdown })),
 			delete: (id: string) => request<{ ok: true }>(`/api/tasks/${encodeURIComponent(id)}`, { method: "DELETE" }),
 			validate: (id: string) => request<DefinitionLintResult>(`/api/tasks/${encodeURIComponent(id)}/validate`),
+			listFiles: (id: string) => request<TaskFileInfo[]>(`/api/tasks/${encodeURIComponent(id)}/files`),
+			getFile: (id: string, name: string) =>
+				request<TaskFileContent>(`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`),
+			saveFile: (id: string, name: string, content: string) =>
+				request<TaskFileInfo>(`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`, jsonInit("PUT", { content })),
+			createFile: (id: string, name: string, content = "") =>
+				request<TaskFileInfo>(`/api/tasks/${encodeURIComponent(id)}/files`, jsonInit("POST", { name, content })),
+			deleteFile: (id: string, name: string) =>
+				request<{ ok: true }>(`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`, { method: "DELETE" }),
+			saveMeta: (id: string, patch: TaskMetaPatch) =>
+				request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}/meta`, jsonInit("PUT", patch)),
 			startRun: async (
 				id: string,
 				mode: RunMode,

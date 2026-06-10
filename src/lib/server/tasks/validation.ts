@@ -257,7 +257,7 @@ function validateTaskSteps(value: unknown, context: string): TaskStep[] {
 
 export function validateTaskDefinition(input: unknown): TaskDefinition {
 	if (!isRecord(input)) throw new Error("Task payload must be an object")
-	assertKnownKeys(input, new Set(["id", "name", "description", "tags", "enabled", "schedule", "cwd", "statePath", "schedulePolicy", "steps", "taskDir"]), "task")
+	assertKnownKeys(input, new Set(["id", "name", "description", "tags", "enabled", "schedule", "cwd", "statePath", "schedulePolicy", "steps", "taskDir", "format"]), "task")
 	let steps: TaskStep[] = []
 	if (Object.hasOwn(input, "steps")) {
 		steps = validateTaskSteps(input.steps, "steps")

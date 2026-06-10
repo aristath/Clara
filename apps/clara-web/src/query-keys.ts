@@ -50,5 +50,7 @@ export const queryKeys = {
 	tasks: {
 		all: ["tasks"] as const,
 		detail: (id: string | null) => ["task", id] as const,
+		files: (id: string | null) => ["task-files", id] as const,
+		file: (id: string | null, name: string | null) => ["task-file", id, name] as const,
 	},
 }
