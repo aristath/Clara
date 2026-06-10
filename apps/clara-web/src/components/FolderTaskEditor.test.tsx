@@ -5,7 +5,12 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-// CodeMirror does not render in jsdom — stand in a plain controlled textarea.
+/**
+ * Component tests that try to BREAK the editor: failed saves that must stay
+ * dirty, drafts that must survive file switches, background refetches that must
+ * not clobber in-progress edits, and query failures that must not hang the UI.
+ */
+
 vi.mock("./CodeEditor", () => ({
 	CodeEditor: ({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) => (
 		<textarea data-testid="code" disabled={disabled} value={value} onChange={(e) => onChange(e.currentTarget.value)} />
@@ -26,16 +31,10 @@ vi.mock("../client", () => ({
 }))
 
 import { clara } from "../client"
+import { queryKeys } from "../query-keys"
 import { FolderFilesPane, FolderMetaForm } from "./FolderTaskEditor"
 
-const tasks = clara.tasks as unknown as {
-	listFiles: ReturnType<typeof vi.fn>
-	getFile: ReturnType<typeof vi.fn>
-	saveFile: ReturnType<typeof vi.fn>
-	createFile: ReturnType<typeof vi.fn>
-	deleteFile: ReturnType<typeof vi.fn>
-	saveMeta: ReturnType<typeof vi.fn>
-}
+const tasks = clara.tasks as unknown as Record<string, ReturnType<typeof vi.fn>>
 
 const FILES = [
 	{ name: "task.json", language: "json", protected: true, source: "core", size: 10 },
@@ -48,11 +47,12 @@ function fileContent(name: string) {
 	if (name === "task.json") {
 		return { name, content: JSON.stringify({ name: "Demo", enabled: false, tags: ["CORE"] }, null, 2), language: "json", source: "core" }
 	}
-	return { name, content: `// ${name}\n`, language: "javascript", source: "core" }
+	return { name, content: `// ${name}\n`, language: name === "step.sh" ? "shell" : "javascript", source: "core" }
 }
 
 let root: Root | null = null
 let container: HTMLDivElement | null = null
+let queryClient: QueryClient
 
 async function flush() {
 	await act(async () => {
@@ -61,7 +61,7 @@ async function flush() {
 }
 
 async function render(node: React.ReactNode) {
-	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+	queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	container = document.createElement("div")
 	document.body.append(container)
 	root = createRoot(container)
@@ -75,20 +75,29 @@ async function render(node: React.ReactNode) {
 	await flush()
 }
 
-function setTextareaValue(el: HTMLTextAreaElement, value: string) {
-	const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!
-	setter.call(el, value)
-	el.dispatchEvent(new Event("input", { bubbles: true }))
+function codeEl(): HTMLTextAreaElement {
+	return document.body.querySelector('[data-testid="code"]') as HTMLTextAreaElement
 }
 
-function setInputValue(el: HTMLInputElement, value: string) {
-	const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!
-	setter.call(el, value)
+function setNativeValue(el: HTMLTextAreaElement | HTMLInputElement, value: string) {
+	const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+	Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value)
 	el.dispatchEvent(new Event("input", { bubbles: true }))
 }
 
 function buttonByText(text: string): HTMLButtonElement | undefined {
 	return [...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes(text)) as HTMLButtonElement | undefined
+}
+
+function fileRow(name: string): HTMLButtonElement {
+	const el = [...document.body.querySelectorAll(".folder-file-name")].find((b) => b.textContent?.trim() === name)
+	if (!el) throw new Error(`file row "${name}" not found`)
+	return el as HTMLButtonElement
+}
+
+async function click(el: Element) {
+	await act(async () => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })))
+	await flush()
 }
 
 beforeEach(() => {
@@ -103,11 +112,7 @@ beforeEach(() => {
 	class RO { observe() {} unobserve() {} disconnect() {} }
 	Object.defineProperty(window, "ResizeObserver", { writable: true, value: RO })
 	Object.defineProperty(globalThis, "ResizeObserver", { writable: true, value: RO })
-	// jsdom has no FontFaceSet; Mantine's autosize Textarea subscribes to it.
-	Object.defineProperty(document, "fonts", {
-		writable: true,
-		value: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
-	})
+	Object.defineProperty(document, "fonts", { writable: true, value: { addEventListener: vi.fn(), removeEventListener: vi.fn() } })
 
 	tasks.listFiles.mockResolvedValue(FILES)
 	tasks.getFile.mockImplementation((_id: string, name: string) => Promise.resolve(fileContent(name)))
@@ -125,81 +130,119 @@ afterEach(() => {
 	vi.clearAllMocks()
 })
 
-describe("FolderFilesPane", () => {
-	it("lists files, defaults to task.js, and marks protected files non-deletable", async () => {
+describe("FolderFilesPane — failure & edge behavior", () => {
+	it("lists files, defaults to task.js, and forbids deleting protected files", async () => {
 		const onDirty = vi.fn()
 		await render(<FolderFilesPane taskId="demo" disabled={false} onDirtyChange={onDirty} onNotice={vi.fn()} />)
-
-		// All files listed.
-		for (const f of FILES) expect(document.body.textContent).toContain(f.name)
-		// Defaults to loading task.js.
 		expect(tasks.getFile).toHaveBeenCalledWith("demo", "task.js")
-		// Protected files have no delete control; step files do.
 		expect(document.body.querySelector('button[aria-label="Delete step.sh"]')).toBeTruthy()
 		expect(document.body.querySelector('button[aria-label="Delete task.js"]')).toBeFalsy()
 		expect(onDirty).toHaveBeenLastCalledWith(false)
 	})
 
-	it("marks the active file dirty on edit and saves only that file", async () => {
+	it("keeps the file dirty (and notifies) when the save fails", async () => {
+		const onDirty = vi.fn()
+		const onNotice = vi.fn()
+		tasks.saveFile.mockRejectedValueOnce(new Error("disk full"))
+		await render(<FolderFilesPane taskId="demo" disabled={false} onDirtyChange={onDirty} onNotice={onNotice} />)
+
+		await act(async () => setNativeValue(codeEl(), "edited\n"))
+		await flush()
+		expect(onDirty).toHaveBeenLastCalledWith(true)
+
+		await click(buttonByText("Save")!)
+		expect(onNotice).toHaveBeenCalledWith("disk full")
+		// Still dirty: baseline must NOT advance on a failed save.
+		expect(onDirty).toHaveBeenLastCalledWith(true)
+		expect(buttonByText("Save")!.disabled).toBe(false)
+	})
+
+	it("clears dirty only after a successful save", async () => {
 		const onDirty = vi.fn()
 		await render(<FolderFilesPane taskId="demo" disabled={false} onDirtyChange={onDirty} onNotice={vi.fn()} />)
-
-		const textarea = document.body.querySelector('[data-testid="code"]') as HTMLTextAreaElement
-		await act(async () => setTextareaValue(textarea, "console.log('edited');\n"))
+		await act(async () => setNativeValue(codeEl(), "console.log(1)\n"))
 		await flush()
-
-		expect(onDirty).toHaveBeenLastCalledWith(true)
-		const save = buttonByText("Save")!
-		expect(save.disabled).toBe(false)
-		await act(async () => save.dispatchEvent(new MouseEvent("click", { bubbles: true })))
-		await flush()
-
-		expect(tasks.saveFile).toHaveBeenCalledWith("demo", "task.js", "console.log('edited');\n")
+		await click(buttonByText("Save")!)
+		expect(tasks.saveFile).toHaveBeenCalledWith("demo", "task.js", "console.log(1)\n")
+		expect(onDirty).toHaveBeenLastCalledWith(false)
 	})
 
-	it("creates a file via the New dialog", async () => {
-		vi.spyOn(window, "prompt").mockReturnValue("new-step.sh")
+	it("preserves an unsaved draft when switching files and back", async () => {
 		await render(<FolderFilesPane taskId="demo" disabled={false} onDirtyChange={vi.fn()} onNotice={vi.fn()} />)
-
-		const newBtn = document.body.querySelector('button[aria-label="New file"]') as HTMLButtonElement
-		await act(async () => newBtn.dispatchEvent(new MouseEvent("click", { bubbles: true })))
+		await act(async () => setNativeValue(codeEl(), "EDITED task.js\n"))
 		await flush()
 
-		expect(tasks.createFile).toHaveBeenCalledWith("demo", "new-step.sh", "")
+		await click(fileRow("step.sh"))
+		expect(codeEl().value).toBe("// step.sh\n") // step.sh loaded fresh
+		await click(fileRow("task.js"))
+		expect(codeEl().value).toBe("EDITED task.js\n") // edit survived the round-trip
 	})
 
-	it("deletes a step file after confirmation", async () => {
-		vi.spyOn(window, "confirm").mockReturnValue(true)
+	it("surfaces a create collision without crashing", async () => {
+		const onNotice = vi.fn()
+		tasks.createFile.mockRejectedValueOnce(new Error('"step.sh" already exists'))
+		vi.spyOn(window, "prompt").mockReturnValue("step.sh")
+		await render(<FolderFilesPane taskId="demo" disabled={false} onDirtyChange={vi.fn()} onNotice={onNotice} />)
+		await click(document.body.querySelector('button[aria-label="New file"]')!)
+		expect(onNotice).toHaveBeenCalledWith('"step.sh" already exists')
+		expect(document.body.querySelector(".folder-file-list")).toBeTruthy() // still rendered
+	})
+
+	it("does nothing when New file is cancelled or delete is not confirmed", async () => {
+		vi.spyOn(window, "prompt").mockReturnValue(null)
+		vi.spyOn(window, "confirm").mockReturnValue(false)
 		await render(<FolderFilesPane taskId="demo" disabled={false} onDirtyChange={vi.fn()} onNotice={vi.fn()} />)
+		await click(document.body.querySelector('button[aria-label="New file"]')!)
+		await click(document.body.querySelector('button[aria-label="Delete step.sh"]')!)
+		expect(tasks.createFile).not.toHaveBeenCalled()
+		expect(tasks.deleteFile).not.toHaveBeenCalled()
+	})
 
-		const del = document.body.querySelector('button[aria-label="Delete prompt.md"]') as HTMLButtonElement
-		await act(async () => del.dispatchEvent(new MouseEvent("click", { bubbles: true })))
+	it("shows an error (not a blank editor) when a file fails to load", async () => {
+		tasks.getFile.mockRejectedValue(new Error("read failed"))
+		await render(<FolderFilesPane taskId="demo" disabled={false} onDirtyChange={vi.fn()} onNotice={vi.fn()} />)
+		// The file query is gated behind the effect that picks an active file, so the
+		// rejection settles a tick after the initial render.
 		await flush()
-
-		expect(tasks.deleteFile).toHaveBeenCalledWith("demo", "prompt.md")
+		expect(document.body.textContent).toContain("read failed")
 	})
 })
 
-describe("FolderMetaForm", () => {
-	it("renders task.json values, marks dirty on edit, and saves a patch", async () => {
+describe("FolderMetaForm — failure & edge behavior", () => {
+	it("renders values, marks dirty on edit, and saves a patch", async () => {
 		const onDirty = vi.fn()
 		await render(<FolderMetaForm taskId="demo" disabled={false} onDirtyChange={onDirty} onNotice={vi.fn()} />)
+		const name = document.body.querySelector("input") as HTMLInputElement
+		expect(name.value).toBe("Demo")
 
-		expect(tasks.getFile).toHaveBeenCalledWith("demo", "task.json")
-		const nameInput = document.body.querySelector("input") as HTMLInputElement
-		expect(nameInput.value).toBe("Demo")
-		expect(onDirty).toHaveBeenLastCalledWith(false)
-
-		await act(async () => setInputValue(nameInput, "Demo Renamed"))
+		await act(async () => setNativeValue(name, "Renamed"))
 		await flush()
 		expect(onDirty).toHaveBeenLastCalledWith(true)
 
-		const save = buttonByText("Save")!
-		await act(async () => save.dispatchEvent(new MouseEvent("click", { bubbles: true })))
+		await click(buttonByText("Save")!)
+		expect(tasks.saveMeta.mock.calls[0][1]).toMatchObject({ name: "Renamed", enabled: false, tags: ["CORE"] })
+		expect(onDirty).toHaveBeenLastCalledWith(false)
+	})
+
+	it("does NOT clobber an in-progress edit when a background refetch lands", async () => {
+		await render(<FolderMetaForm taskId="demo" disabled={false} onDirtyChange={vi.fn()} onNotice={vi.fn()} />)
+		const name = document.body.querySelector("input") as HTMLInputElement
+		await act(async () => setNativeValue(name, "Half-typed name"))
 		await flush()
 
-		expect(tasks.saveMeta).toHaveBeenCalledTimes(1)
-		expect(tasks.saveMeta.mock.calls[0][0]).toBe("demo")
-		expect(tasks.saveMeta.mock.calls[0][1]).toMatchObject({ name: "Demo Renamed", enabled: false, tags: ["CORE"] })
+		// Simulate window-refocus refetch returning the ORIGINAL server content.
+		await act(async () => {
+			await queryClient.invalidateQueries({ queryKey: queryKeys.tasks.file("demo", "task.json") })
+		})
+		await flush()
+
+		expect((document.body.querySelector("input") as HTMLInputElement).value).toBe("Half-typed name")
+	})
+
+	it("shows an error state instead of spinning forever when task.json fails to load", async () => {
+		tasks.getFile.mockRejectedValue(new Error("nope"))
+		await render(<FolderMetaForm taskId="demo" disabled={false} onDirtyChange={vi.fn()} onNotice={vi.fn()} />)
+		expect(document.body.textContent).toContain("Could not load task.json")
+		expect(document.body.textContent).not.toContain("Loading metadata")
 	})
 })

@@ -92,6 +92,7 @@ function invalidTaskEntry(
 	id: string,
 	error: string,
 	source: "core" | "user",
+	taskDir?: string,
 ): TaskDefinitionEntry {
 	return {
 		id,
@@ -102,6 +103,9 @@ function invalidTaskEntry(
 		invalid: true,
 		error,
 		source,
+		// Carry taskDir for folder tasks so they still serialize as format:"folder"
+		// (and so the path is stripped on the way out), even when parsing failed.
+		...(taskDir ? { taskDir } : {}),
 	}
 }
 
@@ -130,7 +134,7 @@ function listTaskEntriesFromDir(
 					folderEntries.push(task)
 				} catch (err: unknown) {
 					folderEntries.push(
-						invalidTaskEntry(entry.name, err instanceof Error ? err.message : String(err), source),
+						invalidTaskEntry(entry.name, err instanceof Error ? err.message : String(err), source, taskDir),
 					)
 				}
 			}
@@ -214,6 +218,10 @@ export function getTaskByName(
  */
 export function serializeTask<T extends TaskDefinitionEntry>(task: T): T {
 	const { taskDir, ...rest } = task
+	// `cwd` defaults to the absolute taskDir when task.json omits it (loader.ts);
+	// that's the same server-path leak we strip for taskDir, so drop it too. An
+	// explicit cwd (e.g. "@/tasks/artifacts/{{task-id}}") is preserved.
+	if (taskDir && rest.cwd === taskDir) delete rest.cwd
 	return { ...rest, format: taskDir ? "folder" : "markdown" } as T
 }
 

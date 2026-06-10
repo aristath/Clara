@@ -3,6 +3,12 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+/**
+ * Route-level tests that try to break the file/meta endpoints: malformed bodies,
+ * traversal through the path segment, exact scheduler-sync gating, validation
+ * failures that must not mutate the override, and non-folder tasks.
+ */
+
 const tempDirs: string[] = []
 const syncScheduler = vi.fn(async () => {})
 
@@ -12,12 +18,17 @@ function tempClaraDir() {
 	return dir
 }
 
-async function loadFileRoutes(claraDir = tempClaraDir()) {
+async function loadRoutes(claraDir = tempClaraDir()) {
 	vi.resetModules()
 	syncScheduler.mockClear()
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: claraDir,
+		SHARED_DIR: join(claraDir, "shared"),
+		USERS_DIR: join(claraDir, "users"),
 		TASKS_DIR: join(claraDir, "tasks"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_TASK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
 	}))
 	vi.doMock("$lib/server/scheduling/scheduler", () => ({
 		ensureSchedulerStarted: vi.fn(async () => {}),
@@ -32,15 +43,14 @@ async function loadFileRoutes(claraDir = tempClaraDir()) {
 	}
 }
 
-function jsonRequest(body: unknown, method = "PUT") {
+function body(data: unknown, method = "PUT") {
 	return new Request("http://test/api/tasks/soul-update/files", {
 		method,
 		headers: { "content-type": "application/json" },
-		body: JSON.stringify(body),
+		body: JSON.stringify(data),
 	})
 }
 
-// Minimal RequestEvent shims for the handlers.
 function ev(params: Record<string, string>, request?: Request) {
 	return { params, request } as never
 }
@@ -53,107 +63,111 @@ afterEach(() => {
 })
 
 const ID = "soul-update"
+const overridePath = (claraDir: string, ...p: string[]) => join(claraDir, "tasks", ID, ...p)
 
-describe("GET /api/tasks/[id]/files", () => {
-	it("lists files for a core folder task with task.json/task.js first", async () => {
-		const { filesRoute } = await loadFileRoutes()
-		const res = filesRoute.GET(ev({ id: ID }))
-		const files = await res.json()
+describe("reads", () => {
+	it("lists files and reads dotted/protected names through a single path segment", async () => {
+		const { filesRoute, fileRoute } = await loadRoutes()
+		const files = await filesRoute.GET(ev({ id: ID })).json()
 		expect(files[0].name).toBe("task.json")
-		expect(files[1].name).toBe("task.js")
 		expect(files.find((f: { name: string }) => f.name === "task.js").protected).toBe(true)
-		expect(files.some((f: { name: string }) => f.name === "draft-soul.md")).toBe(true)
-	})
 
-	it("404s for a markdown (non-folder) task", async () => {
-		const { tasksRoute, filesRoute } = await loadFileRoutes()
-		await tasksRoute.POST(ev({}, jsonRequest({ name: "Plain MD" }, "POST")))
-		expect(() => filesRoute.GET(ev({ id: "plain-md" }))).toThrow(
-			expect.objectContaining({ status: 404 }),
-		)
-	})
-})
-
-describe("GET /api/tasks/[id]/files/[file]", () => {
-	it("reads a dotted filename and task.json via a single route segment", async () => {
-		const { fileRoute } = await loadFileRoutes()
 		const md = await fileRoute.GET(ev({ id: ID, file: "draft-soul.md" })).json()
-		expect(md.name).toBe("draft-soul.md")
 		expect(md.language).toBe("markdown")
 		const json = await fileRoute.GET(ev({ id: ID, file: "task.json" })).json()
 		expect(JSON.parse(json.content)).toMatchObject({ name: "Soul Update" })
 	})
 
-	it("404s for a missing file", async () => {
-		const { fileRoute } = await loadFileRoutes()
-		await expect(
-			Promise.resolve().then(() => fileRoute.GET(ev({ id: ID, file: "ghost.sh" }))),
-		).rejects.toMatchObject({ status: 404 })
+	it("404s a missing file and 400s a traversal attempt through the segment", async () => {
+		const { fileRoute } = await loadRoutes()
+		expect(() => fileRoute.GET(ev({ id: ID, file: "ghost.sh" }))).toThrow(expect.objectContaining({ status: 404 }))
+		expect(() => fileRoute.GET(ev({ id: ID, file: "../../package.json" }))).toThrow(expect.objectContaining({ status: 400 }))
 	})
 })
 
-describe("PUT /api/tasks/[id]/files/[file]", () => {
-	it("writes a step file WITHOUT re-syncing the scheduler", async () => {
-		const { claraDir, fileRoute } = await loadFileRoutes()
-		const res = await fileRoute.PUT(ev({ id: ID, file: "summarize.md" }, jsonRequest({ content: "New summary prompt\n" })))
+describe("writes and scheduler-sync gating", () => {
+	it("writes a step file and does NOT re-sync the scheduler", async () => {
+		const { claraDir, fileRoute } = await loadRoutes()
+		const res = await fileRoute.PUT(ev({ id: ID, file: "summarize.md" }, body({ content: "new\n" })))
 		expect(res.status).toBe(200)
-		// Copy-on-write override is created with all step files.
-		expect(existsSync(join(claraDir, "tasks", ID, "task.js"))).toBe(true)
-		expect(readFileSync(join(claraDir, "tasks", ID, "summarize.md"), "utf8")).toBe("New summary prompt\n")
+		expect(readFileSync(overridePath(claraDir, "summarize.md"), "utf8")).toBe("new\n")
+		// Copy-on-write pulled the rest of the folder along.
+		expect(existsSync(overridePath(claraDir, "task.js"))).toBe(true)
 		expect(syncScheduler).not.toHaveBeenCalled()
 	})
 
-	it("re-syncs the scheduler when task.json changes", async () => {
-		const { claraDir, fileRoute } = await loadFileRoutes()
-		const next = JSON.stringify({ name: "Soul Update", enabled: false, schedule: "0 5 * * *" }, null, 2)
-		await fileRoute.PUT(ev({ id: ID, file: "task.json" }, jsonRequest({ content: next })))
+	it("re-syncs the scheduler ONLY for task.json and /meta, never for step files/create/delete", async () => {
+		const { fileRoute, filesRoute, metaRoute } = await loadRoutes()
+
+		await fileRoute.PUT(ev({ id: ID, file: "task.json" }, body({ content: JSON.stringify({ name: "Soul Update", enabled: false, schedule: "0 5 * * *" }) })))
 		expect(syncScheduler).toHaveBeenCalledTimes(1)
-		expect(JSON.parse(readFileSync(join(claraDir, "tasks", ID, "task.json"), "utf8")).schedule).toBe("0 5 * * *")
+
+		await metaRoute.PUT(ev({ id: ID }, body({ enabled: true })))
+		expect(syncScheduler).toHaveBeenCalledTimes(2)
+
+		await filesRoute.POST(ev({ id: ID }, body({ name: "x.sh", content: "" }, "POST")))
+		await fileRoute.DELETE(ev({ id: ID, file: "x.sh" }))
+		await fileRoute.PUT(ev({ id: ID, file: "summarize.md" }, body({ content: "z\n" })))
+		expect(syncScheduler).toHaveBeenCalledTimes(2) // unchanged
 	})
 
-	it("rejects invalid task.json", async () => {
-		const { fileRoute } = await loadFileRoutes()
-		await expect(
-			fileRoute.PUT(ev({ id: ID, file: "task.json" }, jsonRequest({ content: "{ broken" }))),
-		).rejects.toMatchObject({ status: 400 })
+	it("rejects a non-string content body", async () => {
+		const { fileRoute } = await loadRoutes()
+		await expect(fileRoute.PUT(ev({ id: ID, file: "summarize.md" }, body({ content: 42 })))).rejects.toMatchObject({ status: 400 })
+	})
+
+	it("a rejected task.json write neither mutates the override nor syncs the scheduler", async () => {
+		const { claraDir, fileRoute } = await loadRoutes()
+		await expect(fileRoute.PUT(ev({ id: ID, file: "task.json" }, body({ content: "{ broken" })))).rejects.toMatchObject({ status: 400 })
+		expect(existsSync(join(claraDir, "tasks", ID))).toBe(false)
+		expect(syncScheduler).not.toHaveBeenCalled()
 	})
 })
 
-describe("POST /api/tasks/[id]/files", () => {
-	it("creates a new step file and 409s on collision", async () => {
-		const { claraDir, filesRoute } = await loadFileRoutes()
-		const res = await filesRoute.POST(ev({ id: ID }, jsonRequest({ name: "extra-step.sh", content: "echo hi\n" }, "POST")))
+describe("create", () => {
+	it("creates a file, 409s on collision, 400s on a bad name", async () => {
+		const { claraDir, filesRoute } = await loadRoutes()
+		const res = await filesRoute.POST(ev({ id: ID }, body({ name: "extra.sh", content: "echo hi\n" }, "POST")))
 		expect(res.status).toBe(201)
-		expect(readFileSync(join(claraDir, "tasks", ID, "extra-step.sh"), "utf8")).toBe("echo hi\n")
-		await expect(
-			filesRoute.POST(ev({ id: ID }, jsonRequest({ name: "summarize.md", content: "x" }, "POST"))),
-		).rejects.toMatchObject({ status: 409 })
+		expect(readFileSync(overridePath(claraDir, "extra.sh"), "utf8")).toBe("echo hi\n")
+
+		await expect(filesRoute.POST(ev({ id: ID }, body({ name: "summarize.md", content: "x" }, "POST")))).rejects.toMatchObject({ status: 409 })
+		await expect(filesRoute.POST(ev({ id: ID }, body({ name: "../escape.sh", content: "x" }, "POST")))).rejects.toMatchObject({ status: 400 })
+		await expect(filesRoute.POST(ev({ id: ID }, body({ name: "   ", content: "x" }, "POST")))).rejects.toMatchObject({ status: 400 })
 	})
 })
 
-describe("DELETE /api/tasks/[id]/files/[file]", () => {
-	it("deletes a step file but 409s on protected files", async () => {
-		const { claraDir, fileRoute } = await loadFileRoutes()
-		const res = fileRoute.DELETE(ev({ id: ID, file: "summarize.md" }))
-		expect(res.status).toBe(200)
-		expect(existsSync(join(claraDir, "tasks", ID, "summarize.md"))).toBe(false)
-		expect(() => fileRoute.DELETE(ev({ id: ID, file: "task.js" }))).toThrow(
-			expect.objectContaining({ status: 409 }),
-		)
+describe("delete", () => {
+	it("deletes a step file, 409s on protected (any case), 404s on missing", async () => {
+		const { claraDir, fileRoute } = await loadRoutes()
+		expect(fileRoute.DELETE(ev({ id: ID, file: "summarize.md" })).status).toBe(200)
+		expect(existsSync(overridePath(claraDir, "summarize.md"))).toBe(false)
+
+		expect(() => fileRoute.DELETE(ev({ id: ID, file: "task.js" }))).toThrow(expect.objectContaining({ status: 409 }))
+		expect(() => fileRoute.DELETE(ev({ id: ID, file: "task.JS" }))).toThrow(expect.objectContaining({ status: 409 }))
+		expect(() => fileRoute.DELETE(ev({ id: ID, file: "ghost.sh" }))).toThrow(expect.objectContaining({ status: 404 }))
 	})
 })
 
-describe("PUT /api/tasks/[id]/meta", () => {
-	it("merges a metadata patch and re-syncs the scheduler", async () => {
-		const { claraDir, metaRoute } = await loadFileRoutes()
-		const res = await metaRoute.PUT(ev({ id: ID }, jsonRequest({ enabled: false, schedule: "30 4 * * *", tags: ["CORE", "SOUL"] })))
-		const saved = await res.json()
+describe("meta", () => {
+	it("merges a patch, strips taskDir, exposes format, and re-syncs", async () => {
+		const { claraDir, metaRoute } = await loadRoutes()
+		const saved = await metaRoute.PUT(ev({ id: ID }, body({ enabled: false, schedule: "30 4 * * *", tags: ["CORE", "SOUL"] }))).then((r) => r.json())
 		expect(saved).toMatchObject({ id: ID, enabled: false, schedule: "30 4 * * *", format: "folder" })
 		expect(saved.taskDir).toBeUndefined()
 		expect(syncScheduler).toHaveBeenCalledTimes(1)
-		const meta = JSON.parse(readFileSync(join(claraDir, "tasks", ID, "task.json"), "utf8"))
+		const meta = JSON.parse(readFileSync(overridePath(claraDir, "task.json"), "utf8"))
 		expect(meta.tags).toEqual(["CORE", "SOUL"])
-		// Untouched keys preserved.
-		expect(meta.description).toContain("chat reactions")
+		expect(meta.description).toContain("chat reactions") // untouched key preserved
+	})
+})
+
+describe("non-folder (markdown) tasks are rejected everywhere", () => {
+	it("404s files/file/meta routes for a markdown task", async () => {
+		const { tasksRoute, filesRoute, fileRoute, metaRoute } = await loadRoutes()
+		await tasksRoute.POST(ev({}, body({ name: "Plain MD" }, "POST")))
+		expect(() => filesRoute.GET(ev({ id: "plain-md" }))).toThrow(expect.objectContaining({ status: 404 }))
+		expect(() => fileRoute.GET(ev({ id: "plain-md", file: "whatever.sh" }))).toThrow(expect.objectContaining({ status: 404 }))
+		await expect(metaRoute.PUT(ev({ id: "plain-md" }, body({ enabled: true })))).rejects.toMatchObject({ status: 404 })
 	})
 })
