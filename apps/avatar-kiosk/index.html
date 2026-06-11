@@ -208,6 +208,7 @@
 
     .agenda-block {
       min-height: 0;
+      flex: 0 0 auto;
       display: flex;
       flex-direction: column;
     }
@@ -288,17 +289,15 @@
 
     .todo-row.urgent .todo-box { color: #e54848; }
 
-    /* Activity / token stream (fills the remaining space, scrolls) */
+    /* Activity / token stream — short, pinned to the bottom, scrolls internally */
     .stream-block {
-      flex: 1 1 auto;
-      min-height: 0;
+      margin-top: auto;
     }
 
     #stream-text {
-      flex: 1 1 auto;
-      min-height: 0;
+      max-height: 112px;
       overflow: auto;
-      font: 14px/1.4 monospace;
+      font: 12px/1.35 monospace;
       font-weight: 600;
       overflow-wrap: anywhere;
     }
