@@ -883,11 +883,7 @@ function handleDashboardActivity(envelope) {
     changed = true;
   }
 
-  if (changed) {
-    publishDashboard();
-    // Task lifecycle/step changes drive the agenda's live "running" row.
-    if (typeof type === 'string' && type.startsWith('task.')) publishAgenda();
-  }
+  if (changed) publishDashboard();
 }
 
 function parseSseEvents(buffer, onEnvelope) {
@@ -949,17 +945,14 @@ async function runVitalsPoller() {
   }
 }
 
-// Agenda — the right-panel dashboard: the running task + its current step (live
-// from the activity bridge), upcoming scheduled tasks, today's calendar events,
-// and open todos. The slow parts (scheduler/events/todos) are polled from the
-// Clara server; the running task/step is composed live from dashboardState.
+// Agenda — the right-panel dashboard: today's + tomorrow's calendar events and
+// open todos, polled from the Clara server and pushed to the browser via SSE.
 const CLARA_BASE = new URL(bootConfig.claraActivityUrl).origin;
 const AGENDA_POLL_MS = 15000;
-const AGENDA_MAX_UPCOMING = 6;
 const AGENDA_MAX_EVENTS = 8;
 const AGENDA_MAX_TODOS = 8;
 let agendaRevision = 0;
-const agendaState = { revision: 0, updatedAt: 0, date: agendaDate(), upcoming: [], events: [], todos: [] };
+const agendaState = { revision: 0, updatedAt: 0, date: agendaDate(), events: [], todos: [] };
 const agendaClients = new Set();
 
 function agendaDate() {
@@ -1018,24 +1011,11 @@ function agendaEvents(events) {
     .slice(0, AGENDA_MAX_EVENTS);
 }
 
-// The running task/step is whatever the activity bridge last saw — more live
-// than the scheduler snapshot.
-function composeRunning() {
-  if (dashboardState.status !== 'task' && !dashboardState.taskName) return null;
-  return {
-    name: dashboardState.taskName || 'Task',
-    step: dashboardState.stepLabel || '',
-    params: dashboardState.stepParams || '',
-  };
-}
-
 function composeAgenda() {
   return {
     revision: agendaState.revision,
     updatedAt: agendaState.updatedAt,
     date: agendaState.date,
-    running: composeRunning(),
-    upcoming: agendaState.upcoming,
     events: agendaState.events,
     todos: agendaState.todos,
   };
@@ -1056,25 +1036,13 @@ function publishAgenda() {
 
 async function refreshAgenda() {
   agendaState.date = agendaDate();
-  const [scheduler, taskList, eventList, todoList] = await Promise.all([
-    fetchClaraJson('/api/scheduler'),
-    fetchClaraJson('/api/tasks'),
+  const [eventList, todoList] = await Promise.all([
     fetchClaraJson('/api/events'),
     fetchClaraJson('/api/todos?done=false'),
   ]);
 
   // Each section updates only if its fetch succeeded — a transient Clara hiccup
   // keeps the last good values rather than blanking the panel.
-  if (scheduler && Array.isArray(scheduler.tasks)) {
-    const nameById = new Map();
-    if (Array.isArray(taskList)) for (const t of taskList) nameById.set(t.id, t.name || t.id);
-    const running = new Set(scheduler.scheduler?.runningTaskIds ?? []);
-    agendaState.upcoming = scheduler.tasks
-      .filter(t => t.enabled && typeof t.nextEligibleInMs === 'number' && t.nextEligibleInMs > 0 && !running.has(t.taskId))
-      .sort((a, b) => a.nextEligibleInMs - b.nextEligibleInMs)
-      .slice(0, AGENDA_MAX_UPCOMING)
-      .map(t => ({ name: nameById.get(t.taskId) || t.taskId, inMs: t.nextEligibleInMs }));
-  }
   if (eventList && Array.isArray(eventList.events)) {
     agendaState.events = agendaEvents(eventList.events);
   }

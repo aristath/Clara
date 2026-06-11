@@ -260,46 +260,6 @@
       font-weight: 600;
     }
 
-    /* Tasks timeline */
-    .task-running .t-dot { color: #39d353; flex: 0 0 auto; }
-
-    .task-running .t-name {
-      color: #39d353;
-      font-weight: 700;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .task-step {
-      margin: 6px 0 10px 18px;
-      font-size: 15px;
-      font-weight: 600;
-      color: #000000;
-      background: #ffbf4d;
-      padding: 1px 8px;
-      align-self: flex-start;
-      max-width: calc(100% - 18px);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .task-upcoming { color: #d8d8d8; }
-
-    .task-upcoming .t-when {
-      color: #888888;
-      font-variant-numeric: tabular-nums;
-      flex: 0 0 auto;
-      min-width: 76px;
-    }
-
-    .task-upcoming .t-name {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
     /* Today's events */
     .event-time {
       color: #f2e36b;
@@ -327,6 +287,92 @@
     .todo-row.urgent .todo-title { color: #ffbf4d; }
 
     .todo-row.urgent .todo-box { color: #e54848; }
+
+    /* Activity / token stream (fills the remaining space, scrolls) */
+    .stream-block {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
+    #stream-text {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      font: 14px/1.4 monospace;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    #stream-text p,
+    #stream-text ul,
+    #stream-text ol,
+    #stream-text blockquote,
+    #stream-text pre,
+    #stream-text table {
+      margin: 0 0 0.6em;
+    }
+
+    #stream-text p:last-child,
+    #stream-text ul:last-child,
+    #stream-text ol:last-child,
+    #stream-text blockquote:last-child,
+    #stream-text pre:last-child,
+    #stream-text table:last-child {
+      margin-bottom: 0;
+    }
+
+    #stream-text ul,
+    #stream-text ol {
+      padding-left: 1.3em;
+    }
+
+    #stream-text blockquote {
+      padding-left: 0.8em;
+      border-left: 2px solid currentColor;
+      opacity: 0.76;
+    }
+
+    #stream-text code,
+    #stream-text pre {
+      font-family: monospace;
+      font-weight: 700;
+    }
+
+    #stream-text code {
+      color: #ffffff;
+    }
+
+    #stream-text pre {
+      padding: 0.48em 0.62em;
+      overflow: auto;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    #stream-text a {
+      color: inherit;
+      text-decoration: underline;
+    }
+
+    .token + .token {
+      margin-top: 0.6em;
+    }
+
+    .token-chat { color: #f4f4f4; }
+
+    .token-user {
+      padding: 0.38em 0.54em;
+      background: #ffbf4d;
+      color: #000000;
+    }
+
+    .token-user code { color: #000000; }
+
+    .token-reasoning { color: #8a8a8a; }
+
+    .token-task { color: #ffbf4d; }
+
+    .token-tool,
+    .token-status { color: #f2e36b; }
 
     @media (max-width: 760px) {
       #app-shell {
@@ -369,10 +415,6 @@
     <section id="stream-panel" aria-live="polite">
       <div id="agenda-date" class="agenda-date">—</div>
       <div class="agenda-block">
-        <div class="agenda-heading">Tasks Timeline</div>
-        <div id="agenda-tasks"></div>
-      </div>
-      <div class="agenda-block">
         <div class="agenda-heading">Events</div>
         <div id="agenda-events"></div>
       </div>
@@ -380,8 +422,14 @@
         <div class="agenda-heading">Todos</div>
         <div id="agenda-todos"></div>
       </div>
+      <div class="agenda-block stream-block">
+        <div class="agenda-heading">Activity</div>
+        <div id="stream-text"></div>
+      </div>
     </section>
   </main>
+  <script src="/vendor/marked/marked.umd.js"></script>
+  <script src="/vendor/dompurify/purify.min.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
