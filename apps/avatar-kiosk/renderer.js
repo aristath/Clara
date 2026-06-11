@@ -757,12 +757,18 @@ function renderAgenda(state = {}) {
 
   if (agendaEventsEl) {
     agendaEventsEl.replaceChildren();
-    for (const event of state.events || []) {
+    const events = state.events || [];
+    let lastDay = null;
+    for (const event of events) {
+      if (event.day !== lastDay) {
+        lastDay = event.day;
+        agendaEventsEl.append(agendaEl('div', 'agenda-subhead', event.day === 'tomorrow' ? 'Tomorrow' : 'Today'));
+      }
       const row = agendaEl('div', 'agenda-row event-row');
       row.append(agendaEl('span', 'event-time', event.time), agendaEl('span', 'event-title', event.title));
       agendaEventsEl.append(row);
     }
-    if (!(state.events || []).length) agendaEventsEl.append(agendaEl('div', 'agenda-empty', 'Nothing today.'));
+    if (!events.length) agendaEventsEl.append(agendaEl('div', 'agenda-empty', 'Nothing today or tomorrow.'));
   }
 
   if (agendaTodosEl) {
