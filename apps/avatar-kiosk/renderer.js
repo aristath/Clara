@@ -1279,35 +1279,40 @@ function metricText(value, suffix) {
   return value == null ? '—' : `${Math.round(value)}${suffix}`;
 }
 
-function renderVitals(devices) {
-  if (!vitalsPanelEl || !Array.isArray(devices)) return;
+function vitalsCell(label, metric, offline) {
+  const cell = document.createElement('div');
+  cell.className = 'vitals-cell';
+
+  const name = document.createElement('span');
+  name.className = 'vitals-name';
+  name.textContent = label;
+
+  const metrics = document.createElement('span');
+  metrics.className = 'vitals-metrics';
+  const pct = document.createElement('span');
+  pct.textContent = metricText(metric?.pct, '%');
+  const temp = document.createElement('span');
+  temp.textContent = metricText(metric?.temp, '°');
+  if (!offline) temp.style.color = tempColor(metric?.temp ?? null);
+  metrics.append(pct, temp);
+
+  cell.append(name, metrics);
+  return cell;
+}
+
+// Two rows: CPU · RAM on top, GPU · VRAM below — each cell shows % and °C.
+function renderVitals(state) {
+  if (!vitalsPanelEl || !state || typeof state !== 'object') return;
   vitalsPanelEl.replaceChildren();
-  for (const device of devices) {
+  const offline = !state.ok;
+  const rows = [
+    [['CPU', state.cpu], ['RAM', state.ram]],
+    [['GPU', state.gpu], ['VRAM', state.vram]],
+  ];
+  for (const cells of rows) {
     const row = document.createElement('div');
-    row.className = device.ok ? 'vitals-row' : 'vitals-row offline';
-
-    const name = document.createElement('span');
-    name.className = 'vitals-name';
-    name.textContent = device.name;
-
-    const metrics = document.createElement('span');
-    metrics.className = 'vitals-metrics';
-    if (device.ok) {
-      const temp = document.createElement('span');
-      temp.textContent = metricText(device.temp, '°');
-      temp.style.color = tempColor(device.temp);
-      const cpu = document.createElement('span');
-      cpu.textContent = metricText(device.cpu, '%');
-      const mem = document.createElement('span');
-      mem.textContent = metricText(device.mem, '%');
-      metrics.append(temp, cpu, mem);
-    } else {
-      const off = document.createElement('span');
-      off.textContent = 'offline';
-      metrics.append(off);
-    }
-
-    row.append(name, metrics);
+    row.className = offline ? 'vitals-row offline' : 'vitals-row';
+    for (const [label, metric] of cells) row.append(vitalsCell(label, metric, offline));
     vitalsPanelEl.append(row);
   }
 }

@@ -913,15 +913,15 @@ function parseSseEvents(buffer, onEnvelope) {
   return rest;
 }
 
-// Cluster vitals — polled from each device's device-metrics exposer and cached
-// for the kiosk browser to read via GET /vitals. Unreachable devices keep their
-// last shape but flip ok=false.
-const vitalsState = bootConfig.vitalsTargets.map(target => ({
-  name: target.name, cpu: null, mem: null, temp: null, ok: false, updatedAt: 0,
-}));
+// Host vitals — polled from the device-metrics exposer and cached for the kiosk
+// browser to read via GET /vitals. The exposer returns a structured snapshot
+// {cpu, ram, gpu, vram}, each {pct, temp}; an unreachable host keeps its last
+// shape but flips ok=false.
+let vitalsState = { ok: false, updatedAt: 0, cpu: null, ram: null, gpu: null, vram: null };
 
-async function pollVitalsTarget(index) {
-  const target = bootConfig.vitalsTargets[index];
+async function pollVitals() {
+  const target = bootConfig.vitalsTargets[0];
+  if (!target) return;
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
@@ -929,22 +929,22 @@ async function pollVitalsTarget(index) {
     clearTimeout(timer);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    vitalsState[index] = {
-      name: target.name,
-      cpu: typeof data.cpu === 'number' ? data.cpu : null,
-      mem: typeof data.mem === 'number' ? data.mem : null,
-      temp: typeof data.temp === 'number' ? data.temp : null,
+    vitalsState = {
       ok: true,
       updatedAt: Date.now(),
+      cpu: data.cpu ?? null,
+      ram: data.ram ?? null,
+      gpu: data.gpu ?? null,
+      vram: data.vram ?? null,
     };
   } catch {
-    vitalsState[index] = { ...vitalsState[index], ok: false };
+    vitalsState = { ...vitalsState, ok: false };
   }
 }
 
 async function runVitalsPoller() {
   for (;;) {
-    await Promise.all(bootConfig.vitalsTargets.map((_, i) => pollVitalsTarget(i)));
+    await pollVitals();
     await new Promise(resolve => setTimeout(resolve, bootConfig.vitalsPollMs));
   }
 }

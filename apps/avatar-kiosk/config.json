@@ -36,7 +36,6 @@
   "controlToken": "",
   "vitalsPollMs": 4000,
   "vitalsTargets": [
-    { "name": "pi", "url": "http://127.0.0.1:9300/metrics" },
-    { "name": "iota", "url": "http://device.example:9300/metrics" }
+    { "name": "host", "url": "http://127.0.0.1:9300/metrics" }
   ]
 }
