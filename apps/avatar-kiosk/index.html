@@ -126,9 +126,17 @@
     }
 
     .vitals-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 14px;
+    }
+
+    .vitals-cell {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
+      gap: 8px;
+      min-width: 0;
     }
 
     .vitals-name {
@@ -138,7 +146,7 @@
 
     .vitals-metrics {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       color: #bbbbbb;
       font-variant-numeric: tabular-nums;
     }
