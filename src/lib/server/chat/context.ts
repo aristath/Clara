@@ -123,11 +123,14 @@ export async function buildSystemPrompt(input: {
 	forcedSkill?: Skill | null
 	workspace: string
 }): Promise<string> {
-	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTime() })
 	const workspaceNote = llmString("system.workspace_note", { workspace: input.workspace })
 	const imageNote = llmString("chat.image_note")
+	// Static, session-stable content leads so llama.cpp can reuse the cached prompt
+	// prefix across turns. Volatile content (timestamp, memory, events) goes last:
+	// placing any of it earlier changes the prefix on every message and forces a
+	// full re-prefill of the entire context each turn.
 	const parts = [
-		`${datePrefix}\n${workspaceNote}\n${imageNote}`,
+		`${workspaceNote}\n${imageNote}`,
 	]
 	if (input.agent?.systemPrompt) parts.push(input.agent.systemPrompt)
 	if (input.forcedSkill) {
@@ -136,6 +139,18 @@ export async function buildSystemPrompt(input: {
 			content: input.forcedSkill.content,
 		}))
 	}
+
+	// Identity belongs to chat context. Task execution does not load SOUL/USER.
+	const identity = loadIdentity()
+	if (identity.soul.trim()) {
+		parts.push(`${llmString("identity.soul_header")}\n\n${identity.soul}`)
+	}
+	if (identity.user.trim()) {
+		parts.push(`${llmString("identity.user_header")}\n\n${identity.user}`)
+	}
+
+	// --- Volatile tail: changes between turns; kept last to preserve the cache prefix.
+	parts.push(llmString("system.date_prefix", { datetime: formatLocalDateTime() }))
 
 	const memoryContext = await buildMemoryContext(input.settings, input.cleanMessages)
 	if (memoryContext) parts.push(memoryContext)
@@ -146,15 +161,6 @@ export async function buildSystemPrompt(input: {
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err)
 		console.warn(`event context lookup skipped: ${message}`)
-	}
-
-	// Identity belongs to chat context. Task execution does not load SOUL/USER.
-	const identity = loadIdentity()
-	if (identity.soul.trim()) {
-		parts.push(`${llmString("identity.soul_header")}\n\n${identity.soul}`)
-	}
-	if (identity.user.trim()) {
-		parts.push(`${llmString("identity.user_header")}\n\n${identity.user}`)
 	}
 
 	return parts.join("\n\n")
