@@ -619,6 +619,25 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // GET /agenda — right-panel dashboard snapshot (tasks, events, todos)
+    if (req.method === 'GET' && pathname === '/agenda') {
+      return sendJson(res, 200, composeAgenda());
+    }
+
+    // GET /agenda/events — push agenda updates to the browser
+    if (req.method === 'GET' && pathname === '/agenda/events') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        Connection: 'keep-alive',
+      });
+      res.write(': connected\n\n');
+      res.write(`event: agenda\ndata: ${JSON.stringify(composeAgenda())}\n\n`);
+      agendaClients.add(res);
+      req.on('close', () => agendaClients.delete(res));
+      return;
+    }
+
     // POST /text — replace or append token stream text
     if (req.method === 'POST' && pathname === '/text') {
       if (!isAuthorized(req)) {
@@ -864,7 +883,11 @@ function handleDashboardActivity(envelope) {
     changed = true;
   }
 
-  if (changed) publishDashboard();
+  if (changed) {
+    publishDashboard();
+    // Task lifecycle/step changes drive the agenda's live "running" row.
+    if (typeof type === 'string' && type.startsWith('task.')) publishAgenda();
+  }
 }
 
 function parseSseEvents(buffer, onEnvelope) {
@@ -926,6 +949,146 @@ async function runVitalsPoller() {
   }
 }
 
+// Agenda — the right-panel dashboard: the running task + its current step (live
+// from the activity bridge), upcoming scheduled tasks, today's calendar events,
+// and open todos. The slow parts (scheduler/events/todos) are polled from the
+// Clara server; the running task/step is composed live from dashboardState.
+const CLARA_BASE = new URL(bootConfig.claraActivityUrl).origin;
+const AGENDA_POLL_MS = 15000;
+const AGENDA_MAX_UPCOMING = 6;
+const AGENDA_MAX_EVENTS = 6;
+const AGENDA_MAX_TODOS = 8;
+let agendaRevision = 0;
+const agendaState = { revision: 0, updatedAt: 0, date: agendaDate(), upcoming: [], events: [], todos: [] };
+const agendaClients = new Set();
+
+function agendaDate() {
+  const now = new Date();
+  const weekday = now.toLocaleDateString('en-GB', { weekday: 'long' }).toUpperCase();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  return { weekday, label: `${dd}/${mm}/${now.getFullYear()}` };
+}
+
+async function fetchClaraJson(path) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const res = await fetch(`${CLARA_BASE}${path}`, {
+      headers: { [SERVICE_TOKEN_HEADER]: await serviceAuthToken() },
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function todaysEvents(events) {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth() + 1, d = now.getDate();
+  return events
+    .filter(e => e?.at && e.at.year === y && e.at.month === m && e.at.day === d)
+    .map(e => {
+      const allDay = !!e.allDay;
+      const hour = Number(e.at.hour) || 0;
+      const minute = Number(e.at.minute) || 0;
+      return {
+        title: typeof e.title === 'string' && e.title.trim() ? e.title : '(untitled)',
+        allDay,
+        minutes: allDay ? -1 : hour * 60 + minute,
+        time: allDay ? 'all day' : `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+      };
+    })
+    .sort((a, b) => a.minutes - b.minutes)
+    .slice(0, AGENDA_MAX_EVENTS);
+}
+
+// The running task/step is whatever the activity bridge last saw — more live
+// than the scheduler snapshot.
+function composeRunning() {
+  if (dashboardState.status !== 'task' && !dashboardState.taskName) return null;
+  return {
+    name: dashboardState.taskName || 'Task',
+    step: dashboardState.stepLabel || '',
+    params: dashboardState.stepParams || '',
+  };
+}
+
+function composeAgenda() {
+  return {
+    revision: agendaState.revision,
+    updatedAt: agendaState.updatedAt,
+    date: agendaState.date,
+    running: composeRunning(),
+    upcoming: agendaState.upcoming,
+    events: agendaState.events,
+    todos: agendaState.todos,
+  };
+}
+
+function publishAgenda() {
+  agendaRevision += 1;
+  agendaState.revision = agendaRevision;
+  const payload = JSON.stringify(composeAgenda());
+  for (const res of agendaClients) {
+    try {
+      res.write(`event: agenda\ndata: ${payload}\n\n`);
+    } catch {
+      agendaClients.delete(res);
+    }
+  }
+}
+
+async function refreshAgenda() {
+  agendaState.date = agendaDate();
+  const [scheduler, taskList, eventList, todoList] = await Promise.all([
+    fetchClaraJson('/api/scheduler'),
+    fetchClaraJson('/api/tasks'),
+    fetchClaraJson('/api/events'),
+    fetchClaraJson('/api/todos?done=false'),
+  ]);
+
+  // Each section updates only if its fetch succeeded — a transient Clara hiccup
+  // keeps the last good values rather than blanking the panel.
+  if (scheduler && Array.isArray(scheduler.tasks)) {
+    const nameById = new Map();
+    if (Array.isArray(taskList)) for (const t of taskList) nameById.set(t.id, t.name || t.id);
+    const running = new Set(scheduler.scheduler?.runningTaskIds ?? []);
+    agendaState.upcoming = scheduler.tasks
+      .filter(t => t.enabled && typeof t.nextEligibleInMs === 'number' && t.nextEligibleInMs > 0 && !running.has(t.taskId))
+      .sort((a, b) => a.nextEligibleInMs - b.nextEligibleInMs)
+      .slice(0, AGENDA_MAX_UPCOMING)
+      .map(t => ({ name: nameById.get(t.taskId) || t.taskId, inMs: t.nextEligibleInMs }));
+  }
+  if (eventList && Array.isArray(eventList.events)) {
+    agendaState.events = todaysEvents(eventList.events);
+  }
+  if (todoList && Array.isArray(todoList.todos)) {
+    agendaState.todos = todoList.todos
+      .slice(0, AGENDA_MAX_TODOS)
+      .map(t => ({ title: typeof t.title === 'string' ? t.title : '', priority: t.priority || 'normal' }));
+  }
+
+  agendaState.updatedAt = Date.now();
+  publishAgenda();
+}
+
+async function runAgendaPoller() {
+  for (;;) {
+    try {
+      await refreshAgenda();
+    } catch (error) {
+      console.warn('Agenda refresh failed:', error instanceof Error ? error.message : String(error));
+    }
+    await new Promise(resolve => setTimeout(resolve, AGENDA_POLL_MS));
+  }
+}
+
 async function runAssistantActivityBridge() {
   let lastSeq = Number.MAX_SAFE_INTEGER;
   let lastErrorMessage = '';
@@ -972,6 +1135,7 @@ async function runAssistantActivityBridge() {
 
 if (bootConfig.activityBridgeEnabled) {
   runAssistantActivityBridge();
+  runAgendaPoller();
 }
 
 if (bootConfig.vitalsTargets.length > 0) {

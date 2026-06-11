@@ -178,150 +178,122 @@
     #stream-panel {
       display: flex;
       flex-direction: column;
-      padding: 20px 22px;
+      gap: 22px;
+      padding: 22px 24px;
       color: #f0f0f0;
       font-family: monospace;
       text-rendering: geometricPrecision;
+      overflow: hidden;
     }
 
-    #stream-title {
+    .agenda-block {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .agenda-heading {
       flex: 0 0 auto;
-      min-height: 18px;
-      margin-bottom: 12px;
-      color: #bdbdbd;
-      font-size: 14px;
-      font-weight: 600;
-      line-height: 18px;
+      color: #ffb000;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding-bottom: 7px;
+      margin-bottom: 11px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
-    #stream-title:empty {
-      margin-bottom: 0;
-    }
-
-    #stream-text {
-      flex: 1 1 auto;
-      min-height: 0;
-      margin: 0;
-      max-height: none;
-      overflow: hidden;
-      font: 18px/1.38 monospace;
+    .agenda-row {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      font-size: 17px;
+      line-height: 1.5;
       font-weight: 600;
-      letter-spacing: 0;
-      overflow-wrap: anywhere;
+      min-width: 0;
     }
 
-    #stream-text p,
-    #stream-text ul,
-    #stream-text ol,
-    #stream-text blockquote,
-    #stream-text pre,
-    #stream-text table {
-      margin: 0 0 0.72em;
+    .agenda-row + .agenda-row {
+      margin-top: 5px;
     }
 
-    #stream-text p:last-child,
-    #stream-text ul:last-child,
-    #stream-text ol:last-child,
-    #stream-text blockquote:last-child,
-    #stream-text pre:last-child,
-    #stream-text table:last-child {
-      margin-bottom: 0;
+    .agenda-empty {
+      color: #666666;
+      font-size: 14px;
+      font-weight: 600;
     }
 
-    #stream-text ul,
-    #stream-text ol {
-      padding-left: 1.3em;
-    }
+    /* Tasks timeline */
+    .task-running .t-dot { color: #39d353; flex: 0 0 auto; }
 
-    #stream-text li + li {
-      margin-top: 0.16em;
-    }
-
-    #stream-text blockquote {
-      padding-left: 0.8em;
-      border-left: 2px solid currentColor;
-      opacity: 0.76;
-    }
-
-    #stream-text code,
-    #stream-text pre {
-      font-family: monospace;
+    .task-running .t-name {
+      color: #39d353;
       font-weight: 700;
-    }
-
-    #stream-text code {
-      color: #ffffff;
-    }
-
-    #stream-text pre {
-      padding: 0.48em 0.62em;
       overflow: hidden;
-      background: rgba(255, 255, 255, 0.06);
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
-    #stream-text a {
-      color: inherit;
-      text-decoration: underline;
-      text-decoration-thickness: 1px;
-      text-underline-offset: 0.16em;
-    }
-
-    #stream-text table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.92em;
-    }
-
-    #stream-text th,
-    #stream-text td {
-      padding: 0.16em 0.4em 0.16em 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.18);
-      text-align: left;
-      vertical-align: top;
-    }
-
-    .token-chat {
-      color: #f4f4f4;
-    }
-
-    .token + .token {
-      margin-top: 0.72em;
-    }
-
-    .token-user {
-      padding: 0.38em 0.54em;
+    .task-step {
+      margin: 6px 0 10px 18px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #000000;
       background: #ffbf4d;
-      color: #000000;
+      padding: 1px 8px;
+      align-self: flex-start;
+      max-width: calc(100% - 18px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
-    .token-user code {
-      color: #000000;
+    .task-upcoming { color: #d8d8d8; }
+
+    .task-upcoming .t-when {
+      color: #888888;
+      font-variant-numeric: tabular-nums;
+      flex: 0 0 auto;
+      min-width: 76px;
     }
 
-    .token-user pre {
-      background: rgba(0, 0, 0, 0.08);
+    .task-upcoming .t-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
-    .token-user th,
-    .token-user td {
-      border-bottom-color: rgba(0, 0, 0, 0.28);
-    }
-
-    .token-reasoning {
-      color: #8a8a8a;
-    }
-
-    .token-task {
-      color: #ffbf4d;
-    }
-
-    .token-tool,
-    .token-status {
+    /* Today's events */
+    .event-time {
       color: #f2e36b;
+      font-variant-numeric: tabular-nums;
+      flex: 0 0 auto;
+      min-width: 76px;
     }
+
+    .event-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Todos */
+    .todo-row .todo-box { color: #888888; flex: 0 0 auto; }
+
+    .todo-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .todo-row.high .todo-title,
+    .todo-row.urgent .todo-title { color: #ffbf4d; }
+
+    .todo-row.urgent .todo-box { color: #e54848; }
 
     @media (max-width: 760px) {
       #app-shell {
@@ -331,11 +303,11 @@
 
       #stream-panel {
         padding: 14px 16px;
+        gap: 14px;
       }
 
-      #stream-text {
-        font-size: 16px;
-        line-height: 1.32;
+      .agenda-row {
+        font-size: 15px;
       }
     }
   </style>
@@ -362,12 +334,20 @@
       <div id="vitals-panel"></div>
     </section>
     <section id="stream-panel" aria-live="polite">
-      <div id="stream-title"></div>
-      <div id="stream-text"></div>
+      <div class="agenda-block">
+        <div class="agenda-heading">Tasks Timeline</div>
+        <div id="agenda-tasks"></div>
+      </div>
+      <div class="agenda-block">
+        <div class="agenda-heading" id="agenda-date">—</div>
+        <div id="agenda-events"></div>
+      </div>
+      <div class="agenda-block">
+        <div class="agenda-heading">Todos</div>
+        <div id="agenda-todos"></div>
+      </div>
     </section>
   </main>
-  <script src="/vendor/marked/marked.umd.js"></script>
-  <script src="/vendor/dompurify/purify.min.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
