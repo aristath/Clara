@@ -31,7 +31,6 @@ const {
   horizontalDriftPercent: HORIZONTAL_DRIFT_PERCENT = [0, 0],
   horizontalDriftDurationMs: HORIZONTAL_DRIFT_DURATION_MS = [0, 0],
   horizontalDriftTimingFunction: HORIZONTAL_DRIFT_TIMING_FUNCTION = 'linear',
-  textPollIntervalMs: TEXT_POLL_INTERVAL_MS = 500,
   snapScrollMs: SNAP_SCROLL_MS,
   snapTimingFunction: SNAP_TIMING_FUNCTION,
   snapHoldMs: SNAP_HOLD_MS,
@@ -50,8 +49,10 @@ const FRAMES = FRAME_COUNT - 1;
 const divA = document.getElementById('div-a');
 const divB = document.getElementById('div-b');
 const glitchDiv = document.getElementById('div-glitch');
-const streamTitleEl = document.getElementById('stream-title');
-const streamTextEl = document.getElementById('stream-text');
+const agendaTasksEl = document.getElementById('agenda-tasks');
+const agendaEventsEl = document.getElementById('agenda-events');
+const agendaTodosEl = document.getElementById('agenda-todos');
+const agendaDateEl = document.getElementById('agenda-date');
 divA.style.backgroundColor = MASK_COLOR;
 divB.style.backgroundColor = MASK_COLOR;
 document.documentElement.style.backgroundColor = MASK_COLOR;
@@ -69,11 +70,10 @@ let lastExpression = null;
 let lastValueKey = '';
 let latestRevision = -1;
 let pollInFlight = false;
-let latestTextRevision = -1;
-let textPollInFlight = false;
-let textPollTimer = null;
-let textReconnectTimer = null;
-let textEventSource = null;
+let agendaPollInFlight = false;
+let agendaPollTimer = null;
+let agendaReconnectTimer = null;
+let agendaEventSource = null;
 let activeValueSpec = null;
 let rangeTimer = null;
 let rangeDirection = 1;
@@ -712,127 +712,119 @@ function triggerGlitch() {
   }, randomInt(GLITCH_DURATION_MS[0], GLITCH_DURATION_MS[1]));
 }
 
-function normalizeSegmentKind(kind) {
-  return ['chat', 'user', 'reasoning', 'task', 'tool', 'status'].includes(kind) ? kind : 'chat';
+function agendaEl(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
 }
 
-const MARKDOWN_ALLOWED_TAGS = [
-  'a', 'blockquote', 'br', 'code', 'del', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-  'hr', 'li', 'ol', 'p', 'pre', 'strong', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'ul',
-];
-const MARKDOWN_ALLOWED_ATTR = ['href', 'title'];
+function relativeTime(ms) {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 90) return `in ${seconds}s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 90) return `in ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 36) return `in ${hours}h`;
+  return `in ${Math.round(hours / 24)}d`;
+}
 
-function renderMarkdown(target, text) {
-  const parser = window.marked;
-  const sanitizer = window.DOMPurify;
-  if (!parser || !sanitizer) {
-    target.textContent = text;
-    return;
+function renderAgenda(state = {}) {
+  if (agendaDateEl) {
+    agendaDateEl.textContent = state.date ? `${state.date.weekday} ${state.date.label}` : '—';
   }
 
-  try {
-    const html = typeof parser.parse === 'function'
-      ? parser.parse(text, { gfm: true, breaks: true, silent: true })
-      : parser(text, { gfm: true, breaks: true, silent: true });
-    target.innerHTML = sanitizer.sanitize(html, {
-      ALLOWED_TAGS: MARKDOWN_ALLOWED_TAGS,
-      ALLOWED_ATTR: MARKDOWN_ALLOWED_ATTR,
-    });
-    for (const link of target.querySelectorAll('a[href]')) {
-      link.rel = 'noreferrer noopener';
-      link.target = '_blank';
+  if (agendaTasksEl) {
+    agendaTasksEl.replaceChildren();
+    if (state.running) {
+      const row = agendaEl('div', 'agenda-row task-running');
+      row.append(agendaEl('span', 't-dot', '▸'), agendaEl('span', 't-name', state.running.name));
+      agendaTasksEl.append(row);
+      if (state.running.step) {
+        const detail = state.running.params ? `${state.running.step} · ${state.running.params}` : state.running.step;
+        agendaTasksEl.append(agendaEl('div', 'task-step', detail));
+      }
     }
-  } catch (err) {
-    console.warn('Markdown render error:', err.message);
-    target.textContent = text;
+    for (const task of state.upcoming || []) {
+      const row = agendaEl('div', 'agenda-row task-upcoming');
+      row.append(agendaEl('span', 't-when', relativeTime(task.inMs)), agendaEl('span', 't-name', task.name));
+      agendaTasksEl.append(row);
+    }
+    if (!state.running && !(state.upcoming || []).length) {
+      agendaTasksEl.append(agendaEl('div', 'agenda-empty', 'No tasks scheduled.'));
+    }
+  }
+
+  if (agendaEventsEl) {
+    agendaEventsEl.replaceChildren();
+    for (const event of state.events || []) {
+      const row = agendaEl('div', 'agenda-row event-row');
+      row.append(agendaEl('span', 'event-time', event.time), agendaEl('span', 'event-title', event.title));
+      agendaEventsEl.append(row);
+    }
+    if (!(state.events || []).length) agendaEventsEl.append(agendaEl('div', 'agenda-empty', 'Nothing today.'));
+  }
+
+  if (agendaTodosEl) {
+    agendaTodosEl.replaceChildren();
+    for (const todo of state.todos || []) {
+      const row = agendaEl('div', `agenda-row todo-row ${todo.priority || ''}`.trim());
+      row.append(agendaEl('span', 'todo-box', '☐'), agendaEl('span', 'todo-title', todo.title || '(untitled)'));
+      agendaTodosEl.append(row);
+    }
+    if (!(state.todos || []).length) agendaTodosEl.append(agendaEl('div', 'agenda-empty', 'All clear.'));
   }
 }
 
-function scrollTextStreamToEnd() {
-  if (!streamTextEl) return;
-  requestAnimationFrame(() => {
-    streamTextEl.scrollTop = streamTextEl.scrollHeight;
-  });
-}
-
-function renderTextStream(textState = {}) {
-  if (!streamTitleEl || !streamTextEl) return;
-  streamTitleEl.textContent = textState.title || '';
-  streamTextEl.replaceChildren();
-  const segments = Array.isArray(textState.segments) && textState.segments.length > 0
-    ? textState.segments
-    : [{ kind: 'chat', text: textState.text || '' }];
-
-  for (const segment of segments) {
-    if (!segment?.text) continue;
-    const block = document.createElement('div');
-    block.className = `token token-${normalizeSegmentKind(segment.kind)}`;
-    renderMarkdown(block, segment.text);
-    streamTextEl.append(block);
-  }
-  scrollTextStreamToEnd();
-}
-
-function handleTextState(textState) {
-  if (!textState || typeof textState !== 'object') return;
-  const revision = Number.isInteger(textState.revision) ? textState.revision : null;
-  if (revision !== null) {
-    if (revision <= latestTextRevision) return;
-    latestTextRevision = revision;
-  }
-  renderTextStream(textState);
-}
-
-async function pollText() {
-  if (textPollInFlight) return;
-  textPollInFlight = true;
+async function pollAgenda() {
+  if (agendaPollInFlight) return;
+  agendaPollInFlight = true;
   try {
-    const res = await fetch(`${API_BASE}/text`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/agenda`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    handleTextState(await res.json());
+    renderAgenda(await res.json());
   } catch (err) {
-    console.warn('Text poll error:', err.message);
+    console.warn('Agenda poll error:', err.message);
   } finally {
-    textPollInFlight = false;
+    agendaPollInFlight = false;
   }
 }
 
-function startTextPolling() {
-  if (textPollTimer) return;
-  pollText();
-  textPollTimer = setInterval(pollText, TEXT_POLL_INTERVAL_MS);
+function startAgendaPolling() {
+  if (agendaPollTimer) return;
+  pollAgenda();
+  agendaPollTimer = setInterval(pollAgenda, AGENDA_POLL_INTERVAL_MS);
 }
 
-function stopTextPolling() {
-  if (!textPollTimer) return;
-  clearInterval(textPollTimer);
-  textPollTimer = null;
+function stopAgendaPolling() {
+  if (!agendaPollTimer) return;
+  clearInterval(agendaPollTimer);
+  agendaPollTimer = null;
 }
 
-function connectTextEvents() {
+function connectAgendaEvents() {
   if (!('EventSource' in window)) {
-    startTextPolling();
+    startAgendaPolling();
     return;
   }
 
-  clearTimeout(textReconnectTimer);
-  if (textEventSource) textEventSource.close();
+  clearTimeout(agendaReconnectTimer);
+  if (agendaEventSource) agendaEventSource.close();
 
-  textEventSource = new EventSource(`${API_BASE}/text/events`);
-  textEventSource.addEventListener('text', (event) => {
+  agendaEventSource = new EventSource(`${API_BASE}/agenda/events`);
+  agendaEventSource.addEventListener('agenda', (event) => {
     try {
-      const data = JSON.parse(event.data);
-      handleTextState(data.text);
-      stopTextPolling();
+      renderAgenda(JSON.parse(event.data));
+      stopAgendaPolling();
     } catch (err) {
-      console.warn('Text event error:', err.message);
+      console.warn('Agenda event error:', err.message);
     }
   });
-  textEventSource.onerror = () => {
-    if (textEventSource) textEventSource.close();
-    textEventSource = null;
-    startTextPolling();
-    textReconnectTimer = setTimeout(connectTextEvents, 2000);
+  agendaEventSource.onerror = () => {
+    if (agendaEventSource) agendaEventSource.close();
+    agendaEventSource = null;
+    startAgendaPolling();
+    agendaReconnectTimer = setTimeout(connectAgendaEvents, 2000);
   };
 }
 
@@ -866,7 +858,7 @@ async function init() {
   latestRevision = 0;
 
   startPolling();
-  if (!AVATAR_ONLY) connectTextEvents();
+  if (!AVATAR_ONLY) connectAgendaEvents();
   scheduleGlitch();
   scheduleDrift();
 }
