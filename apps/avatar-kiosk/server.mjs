@@ -956,7 +956,7 @@ async function runVitalsPoller() {
 const CLARA_BASE = new URL(bootConfig.claraActivityUrl).origin;
 const AGENDA_POLL_MS = 15000;
 const AGENDA_MAX_UPCOMING = 6;
-const AGENDA_MAX_EVENTS = 6;
+const AGENDA_MAX_EVENTS = 8;
 const AGENDA_MAX_TODOS = 8;
 let agendaRevision = 0;
 const agendaState = { revision: 0, updatedAt: 0, date: agendaDate(), upcoming: [], events: [], todos: [] };
@@ -988,23 +988,33 @@ async function fetchClaraJson(path) {
   }
 }
 
-function todaysEvents(events) {
+// Events for today and tomorrow, tagged with `day` so the panel can group them.
+function agendaEvents(events) {
   const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth() + 1, d = now.getDate();
+  const today = { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
+  const tmrw = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const tomorrow = { y: tmrw.getFullYear(), m: tmrw.getMonth() + 1, d: tmrw.getDate() };
+  const dayOf = (at) => {
+    if (at.year === today.y && at.month === today.m && at.day === today.d) return 'today';
+    if (at.year === tomorrow.y && at.month === tomorrow.m && at.day === tomorrow.d) return 'tomorrow';
+    return null;
+  };
+
   return events
-    .filter(e => e?.at && e.at.year === y && e.at.month === m && e.at.day === d)
+    .filter(e => e?.at && dayOf(e.at))
     .map(e => {
       const allDay = !!e.allDay;
       const hour = Number(e.at.hour) || 0;
       const minute = Number(e.at.minute) || 0;
       return {
+        day: dayOf(e.at),
         title: typeof e.title === 'string' && e.title.trim() ? e.title : '(untitled)',
         allDay,
         minutes: allDay ? -1 : hour * 60 + minute,
         time: allDay ? 'all day' : `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
       };
     })
-    .sort((a, b) => a.minutes - b.minutes)
+    .sort((a, b) => (a.day !== b.day ? (a.day === 'today' ? -1 : 1) : a.minutes - b.minutes))
     .slice(0, AGENDA_MAX_EVENTS);
 }
 
@@ -1066,7 +1076,7 @@ async function refreshAgenda() {
       .map(t => ({ name: nameById.get(t.taskId) || t.taskId, inMs: t.nextEligibleInMs }));
   }
   if (eventList && Array.isArray(eventList.events)) {
-    agendaState.events = todaysEvents(eventList.events);
+    agendaState.events = agendaEvents(eventList.events);
   }
   if (todoList && Array.isArray(todoList.todos)) {
     agendaState.todos = todoList.todos
