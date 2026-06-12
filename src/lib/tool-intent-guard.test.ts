@@ -5,7 +5,7 @@ import {
 	normalizeToolIntentGuard,
 	phrasesFromText,
 	phrasesToText,
-} from "./tool-intent-guard"
+} from "@clara/shared"
 
 describe("tool intent guard", () => {
 	it("matches configured words and phrases case-insensitively", () => {

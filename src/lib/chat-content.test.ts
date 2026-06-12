@@ -5,7 +5,7 @@ import {
 	imagePartFromAssetMarkdown,
 	messageContentFromTextAndImages,
 	setTextPart,
-} from "./chat-content"
+} from "@clara/shared"
 import { textContent, type Asset } from "./types/chat"
 
 describe("setTextPart", () => {
@@ -14,7 +14,17 @@ describe("setTextPart", () => {
 			version: 1 as const,
 			parts: [
 				{ type: "text" as const, text: "old" },
-				{ type: "image" as const, assetId: "img", mimeType: "image/png", filename: "a.png", url: "/api/assets/img", width: null, height: null, sizeBytes: 1, source: "upload" as const },
+				{
+					type: "image" as const,
+					assetId: "img",
+					mimeType: "image/png",
+					filename: "a.png",
+					url: "/api/assets/img",
+					width: null,
+					height: null,
+					sizeBytes: 1,
+					source: "upload" as const,
+				},
 			],
 		}
 
@@ -25,10 +35,25 @@ describe("setTextPart", () => {
 	})
 
 	it("adds a text part when the message only has images", () => {
-		const next = setTextPart({
-			version: 1,
-			parts: [{ type: "image", assetId: "img", mimeType: "image/png", filename: "a.png", url: "/api/assets/img", width: null, height: null, sizeBytes: 1, source: "upload" }],
-		}, "caption")
+		const next = setTextPart(
+			{
+				version: 1,
+				parts: [
+					{
+						type: "image",
+						assetId: "img",
+						mimeType: "image/png",
+						filename: "a.png",
+						url: "/api/assets/img",
+						width: null,
+						height: null,
+						sizeBytes: 1,
+						source: "upload",
+					},
+				],
+			},
+			"caption",
+		)
 
 		expect(next.parts[0]).toEqual({ type: "text", text: "caption" })
 	})
@@ -40,26 +65,28 @@ describe("messageContentFromTextAndImages", () => {
 
 		expect(messageContentFromTextAndImages("caption", [image])).toEqual({
 			version: 1,
-			parts: [
-				{ type: "text", text: "caption" },
-				image,
-			],
+			parts: [{ type: "text", text: "caption" }, image],
 		})
 	})
 })
 
 describe("imagePartFromAsset", () => {
 	it("normalizes uploaded asset metadata into a message image part", () => {
-		expect(imagePartFromAsset({
-			id: "asset-1",
-			mimeType: "image/png",
-			filename: "chart.png",
-			sizeBytes: 2048,
-			url: "",
-			width: undefined,
-			height: 200,
-			source: "camera",
-		}, { urlForAsset: (id) => `/api/assets/${id}` })).toEqual({
+		expect(
+			imagePartFromAsset(
+				{
+					id: "asset-1",
+					mimeType: "image/png",
+					filename: "chart.png",
+					sizeBytes: 2048,
+					url: "",
+					width: undefined,
+					height: 200,
+					source: "camera",
+				},
+				{ urlForAsset: (id) => `/api/assets/${id}` },
+			),
+		).toEqual({
 			type: "image",
 			assetId: "asset-1",
 			mimeType: "image/png",
@@ -73,14 +100,16 @@ describe("imagePartFromAsset", () => {
 	})
 
 	it("defaults unknown image sources to upload", () => {
-		expect(imagePartFromAsset({
-			id: "asset-1",
-			mimeType: "image/png",
-			filename: "chart.png",
-			sizeBytes: 2048,
-			url: "/api/assets/asset-1",
-			source: "legacy",
-		}).source).toBe("upload")
+		expect(
+			imagePartFromAsset({
+				id: "asset-1",
+				mimeType: "image/png",
+				filename: "chart.png",
+				sizeBytes: 2048,
+				url: "/api/assets/asset-1",
+				source: "legacy",
+			}).source,
+		).toBe("upload")
 	})
 })
 
@@ -90,9 +119,8 @@ describe("assistantContentFromText", () => {
 	})
 
 	it("turns asset markdown into image parts while preserving surrounding text", async () => {
-		const content = await assistantContentFromText(
-			"before ![chart](/api/assets/asset-1) after",
-			async () => ({
+		const content = await assistantContentFromText("before ![chart](/api/assets/asset-1) after", () =>
+			Promise.resolve({
 				type: "image",
 				assetId: "asset-1",
 				mimeType: "image/png",
@@ -114,7 +142,7 @@ describe("assistantContentFromText", () => {
 	})
 
 	it("keeps unresolved asset markdown as text", async () => {
-		const content = await assistantContentFromText("![missing](/api/assets/nope)", async () => null)
+		const content = await assistantContentFromText("![missing](/api/assets/nope)", () => Promise.resolve(null))
 
 		expect(content).toEqual(textContent("![missing](/api/assets/nope)"))
 	})
@@ -132,24 +160,26 @@ describe("imagePartFromAssetMarkdown", () => {
 			sizeBytes: 2048,
 			source: "tool",
 		}
-		const fetcher = vi.fn(async () => new Response(JSON.stringify(asset), {
-			status: 200,
-			headers: { "Content-Type": "application/json" },
-		})) as unknown as typeof fetch
+		const fetcher = vi.fn(
+			() =>
+				new Response(JSON.stringify(asset), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				}),
+		) as unknown as typeof fetch
 
-		await expect(imagePartFromAssetMarkdown("asset-1", "/api/assets/asset-1", "", fetcher))
-			.resolves.toEqual({
-				type: "image",
-				assetId: "asset-1",
-				mimeType: "image/png",
-				filename: "chart.png",
-				url: "/api/assets/asset-1",
-				alt: "chart.png",
-				width: 320,
-				height: 200,
-				sizeBytes: 2048,
-				source: "tool",
-			})
+		await expect(imagePartFromAssetMarkdown("asset-1", "/api/assets/asset-1", "", fetcher)).resolves.toEqual({
+			type: "image",
+			assetId: "asset-1",
+			mimeType: "image/png",
+			filename: "chart.png",
+			url: "/api/assets/asset-1",
+			alt: "chart.png",
+			width: 320,
+			height: 200,
+			sizeBytes: 2048,
+			source: "tool",
+		})
 		expect(fetcher).toHaveBeenCalledWith("/api/assets/asset-1?meta=1")
 	})
 })

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-	applyTaskRunEvent,
-	initialTaskRunViewState,
-	parseTaskRunStreamLine,
-} from "./task-run-view"
+import { applyTaskRunEvent, initialTaskRunViewState, parseTaskRunStreamLine } from "./task-run-view"
 
 describe("parseTaskRunStreamLine", () => {
 	it("parses SSE data lines", () => {
@@ -21,7 +17,12 @@ describe("applyTaskRunEvent", () => {
 	it("builds structural task run logs", () => {
 		let state = initialTaskRunViewState("running")
 		state = applyTaskRunEvent(state, { type: "node:start", id: "fetch", label: "Fetch" }).state
-		state = applyTaskRunEvent(state, { type: "node:waiting", id: "fetch", label: "Fetch", reason: "agent_idle" }).state
+		state = applyTaskRunEvent(state, {
+			type: "node:waiting",
+			id: "fetch",
+			label: "Fetch",
+			reason: "agent_idle",
+		}).state
 		state = applyTaskRunEvent(state, { type: "node:complete", id: "fetch", label: "Fetch", output: "ok" }).state
 		state = applyTaskRunEvent(state, { type: "done" }).state
 

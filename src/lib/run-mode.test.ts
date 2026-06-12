@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { normalizeRunMode } from "./run-mode"
+import { normalizeRunMode } from "@clara/shared"
 
 describe("run modes", () => {
 	it("normalizes unknown values to balanced", () => {
@@ -9,5 +9,4 @@ describe("run modes", () => {
 		expect(normalizeRunMode("slow")).toBe("balanced")
 		expect(normalizeRunMode(null)).toBe("balanced")
 	})
-
 })

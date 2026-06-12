@@ -1,4 +1,4 @@
-import type { RunMode } from "$lib/run-mode"
+import type { RunMode } from "@clara/shared"
 import type { TaskDefinitionEntry } from "$lib/types/task"
 export { readTaskRunStream } from "$lib/task-run-view"
 
@@ -13,7 +13,7 @@ export interface TaskValidationResult {
 
 async function readError(response: Response): Promise<string> {
 	try {
-		const body = await response.json()
+		const body = (await response.json()) as { message?: unknown }
 		return typeof body.message === "string" ? body.message : response.statusText
 	} catch {
 		return response.statusText
@@ -27,12 +27,12 @@ async function expectOk(response: Response): Promise<Response> {
 
 export async function listTasks(): Promise<TaskListItem[]> {
 	const response = await expectOk(await fetch("/api/tasks"))
-	return await response.json()
+	return (await response.json()) as TaskListItem[]
 }
 
 export async function loadTask(id: string, signal?: AbortSignal): Promise<TaskPayload> {
 	const response = await expectOk(await fetch(`/api/tasks/${encodeURIComponent(id)}`, { signal }))
-	return await response.json()
+	return (await response.json()) as TaskPayload
 }
 
 export async function createTask(name: string): Promise<TaskPayload> {
@@ -43,7 +43,7 @@ export async function createTask(name: string): Promise<TaskPayload> {
 			body: JSON.stringify({ name }),
 		}),
 	)
-	return await response.json()
+	return (await response.json()) as TaskPayload
 }
 
 export async function saveTaskMarkdown(id: string, markdown: string): Promise<TaskPayload> {
@@ -54,7 +54,7 @@ export async function saveTaskMarkdown(id: string, markdown: string): Promise<Ta
 			body: JSON.stringify({ markdown }),
 		}),
 	)
-	return await response.json()
+	return (await response.json()) as TaskPayload
 }
 
 export async function deleteTask(id: string): Promise<void> {
@@ -63,7 +63,7 @@ export async function deleteTask(id: string): Promise<void> {
 
 export async function validateTask(id: string): Promise<TaskValidationResult> {
 	const response = await expectOk(await fetch(`/api/tasks/${encodeURIComponent(id)}/validate`))
-	return await response.json()
+	return (await response.json()) as TaskValidationResult
 }
 
 export async function startTaskRun(id: string, mode: RunMode): Promise<ReadableStream<Uint8Array>> {
@@ -78,10 +78,7 @@ export async function startTaskRun(id: string, mode: RunMode): Promise<ReadableS
 	return response.body
 }
 
-export async function reconnectTaskRun(
-	id: string,
-	signal?: AbortSignal,
-): Promise<ReadableStream<Uint8Array> | null> {
+export async function reconnectTaskRun(id: string, signal?: AbortSignal): Promise<ReadableStream<Uint8Array> | null> {
 	const response = await fetch(`/api/tasks/${encodeURIComponent(id)}/run`, { signal })
 	if (response.status === 204) return null
 	await expectOk(response)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { defaultToolPermissions, isToolAllowed, normalizeToolPermissions } from "./tool-permissions"
+import { defaultToolPermissions, isToolAllowed, normalizeToolPermissions } from "@clara/shared"
 
 describe("tool permissions", () => {
 	it("allows tools by default and treats denies as explicit exceptions", () => {
@@ -54,5 +54,4 @@ describe("tool permissions", () => {
 		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
 		expect(isToolAllowed({ toolPermissions: permissions }, "tasks", "run_shell")).toBe(true)
 	})
-
 })

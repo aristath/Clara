@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { formatToolCallTrace, formatToolResultTrace, shouldShowToolStreamTrace, stripToolTraceBlocks } from "./tool-trace"
+import {
+	formatToolCallTrace,
+	formatToolResultTrace,
+	shouldShowToolStreamTrace,
+	stripToolTraceBlocks,
+} from "@clara/shared"
 
 describe("tool traces", () => {
 	it("formats call arguments and results as visible trace blocks", () => {
