@@ -1,6 +1,6 @@
 import type { TaskRun, TaskRunEvent, TaskRunStatus } from "../core/app-db"
 
-export type RunViewKind = "chat" | "task"
+type RunViewKind = "chat" | "task"
 export type RunViewStatus = "running" | "done" | "error" | "cancelled" | "interrupted"
 
 export interface RunViewRecord {
@@ -23,7 +23,7 @@ export interface RunViewEvent {
 	createdAt: number
 }
 
-export function taskRunStatusToRunStatus(status: TaskRunStatus): RunViewStatus {
+function taskRunStatusToRunStatus(status: TaskRunStatus): RunViewStatus {
 	if (status === "succeeded") return "done"
 	if (status === "failed") return "error"
 	if (status === "cancelled") return "cancelled"

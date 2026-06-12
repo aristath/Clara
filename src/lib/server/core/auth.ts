@@ -10,7 +10,7 @@ import {
 	type StoredUserProfile,
 } from "./users.ts"
 
-export const AUTH_COOKIE_NAME = "clara_auth"
+const AUTH_COOKIE_NAME = "clara_auth"
 export const USER_COOKIE_NAME = "clara_user"
 
 const AUTH_SECRET_SETTING_KEY = "auth_secret"
@@ -30,21 +30,21 @@ interface AuthAttemptRecord {
 
 type AuthAttemptState = Record<string, AuthAttemptRecord>
 
-export interface LoginFailure {
+interface LoginFailure {
 	ok: false
 	status: "invalid" | "locked"
 	remainingAttempts: number
 	lockedUntil: number | null
 }
 
-export interface LoginSuccess {
+interface LoginSuccess {
 	ok: true
 	userId: string
 }
 
 export type LoginResult = LoginSuccess | LoginFailure
 
-export function validatePin(value: unknown): string {
+function validatePin(value: unknown): string {
 	if (typeof value !== "string" || !PIN_PATTERN.test(value)) throw new Error("PIN must be 4 digits")
 	return value
 }

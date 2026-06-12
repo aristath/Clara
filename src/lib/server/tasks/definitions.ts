@@ -32,7 +32,7 @@ interface NamedDefinition {
 	name: string
 }
 
-export function toDefinitionId(name: string, fallback: string): string {
+function toDefinitionId(name: string, fallback: string): string {
 	return (
 		name
 			.toLowerCase()
@@ -41,7 +41,7 @@ export function toDefinitionId(name: string, fallback: string): string {
 	)
 }
 
-export function uniqueDefinitionId(name: string, existingIds: Iterable<string>, fallback: string): string {
+function uniqueDefinitionId(name: string, existingIds: Iterable<string>, fallback: string): string {
 	const taken = new Set(existingIds)
 	const base = toDefinitionId(name, fallback)
 	if (!taken.has(base)) return base
@@ -144,7 +144,7 @@ function mergeDefinitions<T extends NamedDefinition>(core: T[], user: T[]): T[] 
 	return sortDefinitions([...byId.values()])
 }
 
-export function isCoreTask(id: string, options: DefinitionStoreOptions = {}): boolean {
+function isCoreTask(id: string, options: DefinitionStoreOptions = {}): boolean {
 	try {
 		if (taskMarkdownFileExists(coreTaskDir(options), id)) return true
 		const taskDir = join(coreTaskDir(options), id)

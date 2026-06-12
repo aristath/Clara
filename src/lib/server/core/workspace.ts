@@ -26,7 +26,7 @@ export interface PathExpansionContext {
 	taskCwdResolver?: (taskId: string) => string
 }
 
-export function defaultWorkspaceForUser(userId: string = currentUserId()): string {
+function defaultWorkspaceForUser(userId: string = currentUserId()): string {
 	return userDataDir(userId)
 }
 

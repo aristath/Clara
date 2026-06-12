@@ -2,7 +2,7 @@ import type { RunMode } from "@clara/shared"
 import type { TaskDefinitionEntry } from "$lib/types/task"
 export { readTaskRunStream } from "$lib/task-run-view"
 
-export type TaskListItem = TaskDefinitionEntry
+type TaskListItem = TaskDefinitionEntry
 export type TaskPayload = TaskDefinitionEntry & { markdown: string }
 
 async function readError(response: Response): Promise<string> {

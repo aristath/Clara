@@ -1,4 +1,4 @@
-export const ACTIVE_SESSION_KEY = "clara.activeSessionId"
+const ACTIVE_SESSION_KEY = "clara.activeSessionId"
 
 export function readStoredActiveSessionId(): string | null {
 	if (typeof window === "undefined") return null

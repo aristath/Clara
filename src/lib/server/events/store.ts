@@ -8,7 +8,7 @@ import { CLARA_DIR } from "../core/paths"
 
 const { RRule } = rrule
 
-export const EVENT_DB_PATH = join(CLARA_DIR, "events.sqlite")
+const EVENT_DB_PATH = join(CLARA_DIR, "events.sqlite")
 
 export type JsonObject = Record<string, unknown>
 type WeekdayCode = "mo" | "tu" | "we" | "th" | "fr" | "sa" | "su"
@@ -51,7 +51,7 @@ export interface EventItem {
 	recurrence: RecurrenceRule | null
 }
 
-export interface EventItemInput {
+interface EventItemInput {
 	title: string
 	description?: string
 	allDay?: boolean

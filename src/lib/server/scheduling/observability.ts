@@ -9,12 +9,12 @@ import { readAgentBusyState } from "../core/agent-busy"
 import { readSchedulerRuntimeState } from "./scheduler"
 import { isScheduleId } from "./scheduler-policy"
 
-export interface ObservableScheduledTask extends ScheduledTask {
+interface ObservableScheduledTask extends ScheduledTask {
 	state: ScheduledTaskState | null
 	nextEligibleInMs: number | null
 }
 
-export interface ObservableWorkItem extends WorkItem {
+interface ObservableWorkItem extends WorkItem {
 	ageMs: number
 	eligibleInMs: number
 }

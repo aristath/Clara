@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-export function usersRoot() {
+function usersRoot() {
 	return join(homedir(), ".clara", "users")
 }
 

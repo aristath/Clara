@@ -20,7 +20,7 @@ export interface MCPClientHandle {
 	tools: { name: string; inputSchema: unknown }[]
 }
 
-export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
+async function connectMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
 	if (config.transport === "http") return connectHttpMCPServer(config)
 	if (!config.command) throw new Error(`MCP server "${config.name}" has no command`)
 

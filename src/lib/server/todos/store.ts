@@ -4,14 +4,14 @@ import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { CLARA_DIR } from "../core/paths"
 
-export const TODO_DB_PATH = join(CLARA_DIR, "todos.sqlite")
+const TODO_DB_PATH = join(CLARA_DIR, "todos.sqlite")
 
 export type JsonObject = Record<string, unknown>
 
 export type TodoPriority = "low" | "normal" | "high" | "urgent"
 export const TODO_PRIORITIES: TodoPriority[] = ["low", "normal", "high", "urgent"]
 
-export interface TodoDateParts extends JsonObject {
+interface TodoDateParts extends JsonObject {
 	year: number
 	month: number
 	day: number
@@ -57,7 +57,7 @@ export interface TodoItemPatch {
 	sortOrder?: number | null
 }
 
-export interface TodoQuery {
+interface TodoQuery {
 	query?: string
 	done?: boolean
 }

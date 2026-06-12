@@ -13,7 +13,7 @@ export interface ReadArticleInput {
 	includeContent?: boolean
 }
 
-export interface ArticleAttempt {
+interface ArticleAttempt {
 	method: string
 	ok: boolean
 	reason: string

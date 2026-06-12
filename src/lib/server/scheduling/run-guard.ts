@@ -1,6 +1,6 @@
 import { omit } from "@clara/shared"
 
-export type TaskRunSource = "manual" | "scheduled" | "hook"
+type TaskRunSource = "manual" | "scheduled" | "hook"
 
 export interface ActiveTaskRun {
 	taskId: string

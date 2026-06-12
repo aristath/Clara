@@ -2,11 +2,11 @@ import { getAppHandle, type AppHandle, type WorkItem, type WorkItemRunMode } fro
 import { GLOBAL_TASK_USER_ID } from "../core/paths"
 import { getTaskByName } from "../tasks/definitions"
 
-export function taskQueueScheduleId(taskId: string): string {
+function taskQueueScheduleId(taskId: string): string {
 	return `task:${taskId}:queue`
 }
 
-export function manualTaskScheduleId(taskId: string): string {
+function manualTaskScheduleId(taskId: string): string {
 	return `task:${taskId}:manual`
 }
 
