@@ -40,7 +40,6 @@
 		"@eslint/js": "^10.0.1",
 		"@testing-library/jest-dom": "^6.9.1",
 		"@types/better-sqlite3": "^7.6.13",
-		"@types/jsdom": "^28.0.1",
 		"@types/node": "^25.6.0",
 		"@types/node-cron": "^3.0.11",
 		"@types/pg": "^8.11.0",
@@ -56,26 +55,18 @@
 		"vitest": "^4.1.5"
 	},
 	"dependencies": {
-		"@catppuccin/codemirror": "^1.0.3",
-		"@codemirror/lang-markdown": "^6.5.0",
-		"@codemirror/language-data": "^6.5.2",
-		"@codemirror/state": "^6.6.0",
-		"@codemirror/view": "^6.42.1",
 		"@hono/node-server": "^2.0.4",
 		"@modelcontextprotocol/sdk": "^1.29.0",
 		"better-sqlite3": "^12.9.0",
-		"codemirror": "^6.0.2",
 		"hono": "^4.12.23",
 		"jsdom": "^29.1.1",
 		"jsonrepair": "^3.14.0",
-		"marked": "^18.0.2",
 		"mem0ai": "^3.0.3",
 		"node-cron": "^4.2.1",
 		"openai": "^6.34.0",
 		"pg": "^8.11.3",
 		"playwright-core": "^1.60.0",
-		"rrule": "^2.8.1",
-		"sharp": "^0.34.5"
+		"rrule": "^2.8.1"
 	},
 	"overrides": {
 		"@qdrant/js-client-rest": {
