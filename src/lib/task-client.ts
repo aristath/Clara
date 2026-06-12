@@ -5,12 +5,6 @@ export { readTaskRunStream } from "$lib/task-run-view"
 export type TaskListItem = TaskDefinitionEntry
 export type TaskPayload = TaskDefinitionEntry & { markdown: string }
 
-export interface TaskValidationResult {
-	ok: boolean
-	errors: string[]
-	warnings: string[]
-}
-
 async function readError(response: Response): Promise<string> {
 	try {
 		const body = (await response.json()) as { message?: unknown }
@@ -30,22 +24,6 @@ export async function listTasks(): Promise<TaskListItem[]> {
 	return (await response.json()) as TaskListItem[]
 }
 
-export async function loadTask(id: string, signal?: AbortSignal): Promise<TaskPayload> {
-	const response = await expectOk(await fetch(`/api/tasks/${encodeURIComponent(id)}`, { signal }))
-	return (await response.json()) as TaskPayload
-}
-
-export async function createTask(name: string): Promise<TaskPayload> {
-	const response = await expectOk(
-		await fetch("/api/tasks", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ name }),
-		}),
-	)
-	return (await response.json()) as TaskPayload
-}
-
 export async function saveTaskMarkdown(id: string, markdown: string): Promise<TaskPayload> {
 	const response = await expectOk(
 		await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
@@ -59,11 +37,6 @@ export async function saveTaskMarkdown(id: string, markdown: string): Promise<Ta
 
 export async function deleteTask(id: string): Promise<void> {
 	await expectOk(await fetch(`/api/tasks/${encodeURIComponent(id)}`, { method: "DELETE" }))
-}
-
-export async function validateTask(id: string): Promise<TaskValidationResult> {
-	const response = await expectOk(await fetch(`/api/tasks/${encodeURIComponent(id)}/validate`))
-	return (await response.json()) as TaskValidationResult
 }
 
 export async function startTaskRun(id: string, mode: RunMode): Promise<ReadableStream<Uint8Array>> {
@@ -83,8 +56,4 @@ export async function reconnectTaskRun(id: string, signal?: AbortSignal): Promis
 	if (response.status === 204) return null
 	await expectOk(response)
 	return response.body
-}
-
-export async function stopTaskRun(id: string): Promise<void> {
-	await expectOk(await fetch(`/api/tasks/${encodeURIComponent(id)}/run`, { method: "DELETE" }))
 }

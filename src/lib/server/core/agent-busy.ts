@@ -158,12 +158,6 @@ function waitForAgentStateChange(options: AgentWaitOptions): Promise<void> {
 	})
 }
 
-export async function waitForAgentIdle(options: AgentWaitOptions = {}): Promise<void> {
-	while (isAgentBusy(waitOptionsToBusyOptions(options))) {
-		await waitForAgentStateChange(options)
-	}
-}
-
 export async function beginAgentWorkWhenIdle(
 	kind: AgentWorkKind,
 	id: string,

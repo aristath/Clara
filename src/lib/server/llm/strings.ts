@@ -17,10 +17,6 @@ export function llmStringsPath(): string {
 	return join(appRoot(), "data", "llm-strings.json")
 }
 
-export function clearLlmStringsCacheForTests(): void {
-	cache = null
-}
-
 export function llmString(key: string, vars: LlmStringVars = {}): string {
 	const template = loadLlmStrings()[key]
 	if (typeof template !== "string") {

@@ -42,8 +42,8 @@ export interface AutonomyTickOptions {
 	runTurn?: (input: AutonomyTurnInput) => Promise<string>
 }
 
-let autonomyTimers: Partial<Record<AutonomyKind, ReturnType<typeof setInterval>>> = {}
-let autonomyTimerIntervals: Partial<Record<AutonomyKind, number>> = {}
+const autonomyTimers: Partial<Record<AutonomyKind, ReturnType<typeof setInterval>>> = {}
+const autonomyTimerIntervals: Partial<Record<AutonomyKind, number>> = {}
 let autonomyStarted = false
 let tickInProgress: Promise<void> | null = null
 let activeAutonomy: { controller: AbortController; reason: string | null; kind: AutonomyKind } | null = null
@@ -205,17 +205,6 @@ function stopAutonomyTimer(kind: AutonomyKind): void {
 	if (timer) clearInterval(timer)
 	delete autonomyTimers[kind]
 	delete autonomyTimerIntervals[kind]
-}
-
-export function stopAutonomyForTests(): void {
-	for (const kind of ["generic", "user"] as const) {
-		stopAutonomyTimer(kind)
-	}
-	autonomyTimers = {}
-	autonomyTimerIntervals = {}
-	autonomyStarted = false
-	tickInProgress = null
-	activeAutonomy = null
 }
 
 export interface AutonomyTurnInput {
