@@ -1,3 +1,4 @@
+import { omit } from "@clara/shared"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { loadTelegramConfig, sendTelegramMessage } from "$lib/server/integrations/telegram"
 import { readOptionalJsonObjectBody } from "$lib/server/http"
@@ -11,6 +12,6 @@ export async function POST({ request }: RequestEvent) {
 		config,
 		silent: body.silent === true,
 	})
-	const { chatId: _chatId, ...safeResult } = result
-	return json(safeResult)
+	// chatId is the user's private Telegram id — never echo it back in the API response.
+	return json(omit(result, "chatId"))
 }

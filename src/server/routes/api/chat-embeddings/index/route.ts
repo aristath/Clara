@@ -3,7 +3,7 @@ import type { RequestHandler } from "$lib/server/http-kit"
 import { indexRecentMessages } from "$lib/server/chat/search"
 import { loadSettings } from "$lib/server/core/settings"
 import { optionalBodyNumber, readOptionalJsonObjectBody } from "$lib/server/http"
-import { errorMessage, errorStatus } from "$lib/errors"
+import { errorMessage, errorStatus } from "@clara/shared"
 
 export const POST: RequestHandler = async ({ request }) => {
 	let limit = 500

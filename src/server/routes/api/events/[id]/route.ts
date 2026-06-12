@@ -1,7 +1,7 @@
 import { json, error, type RequestEvent } from "$lib/server/http-kit"
-import { getEventHandle, type EventItemPatch, type JsonObject } from "$lib/server/events/store"
+import { getEventHandle, type EventItemPatch } from "$lib/server/events/store"
 import { readJsonObjectBody } from "$lib/server/http"
-import { errorMessage } from "$lib/errors"
+import { errorMessage } from "@clara/shared"
 
 function eventId(params: Record<string, string>): number {
 	const id = Number(params.id)
@@ -16,10 +16,10 @@ export async function PATCH({ params, request }: RequestEvent) {
 	if (typeof body.title === "string") patch.title = body.title
 	if (typeof body.description === "string") patch.description = body.description
 	if (typeof body.allDay === "boolean") patch.allDay = body.allDay
-	if (isObject(body.at)) patch.at = body.at as JsonObject
+	if (isObject(body.at)) patch.at = body.at
 	if (typeof body.duration === "string" || body.duration === null) patch.duration = body.duration
-	if (isObject(body.metadata)) patch.metadata = body.metadata as JsonObject
-	if (isObject(body.recurrence) || body.recurrence === null) patch.recurrence = body.recurrence as JsonObject | null
+	if (isObject(body.metadata)) patch.metadata = body.metadata
+	if (isObject(body.recurrence) || body.recurrence === null) patch.recurrence = body.recurrence
 	let item
 	try {
 		item = getEventHandle().updateItem(id, patch)
@@ -30,7 +30,7 @@ export async function PATCH({ params, request }: RequestEvent) {
 	return json(item)
 }
 
-export async function DELETE({ params }: RequestEvent) {
+export function DELETE({ params }: RequestEvent) {
 	const id = eventId(params)
 	if (!getEventHandle().deleteItem(id)) error(404, "event not found")
 	return json({ ok: true })

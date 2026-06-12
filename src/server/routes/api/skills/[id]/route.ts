@@ -1,28 +1,35 @@
+import { firstNonEmpty } from "@clara/shared"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
-import { deleteSkill, listSkillRecords, resetSkillOverlay, sanitizeSkillId, saveSkill } from "$lib/server/instructions/skills"
+import {
+	deleteSkill,
+	listSkillRecords,
+	resetSkillOverlay,
+	sanitizeSkillId,
+	saveSkill,
+} from "$lib/server/instructions/skills"
 import { readJsonObjectBody } from "$lib/server/http"
 
 export async function GET({ params }: RequestEvent) {
-	const id = sanitizeSkillId(params.id!)
+	const id = sanitizeSkillId(params.id)
 	const skill = (await listSkillRecords()).find((entry) => entry.id === id)
 	if (!skill) error(404, "Skill not found")
 	return json(skill)
 }
 
 export async function PUT({ params, request }: RequestEvent) {
-	const id = sanitizeSkillId(params.id!)
+	const id = sanitizeSkillId(params.id)
 	const body = await readJsonObjectBody(request)
 	const skill = await saveSkill(id, {
-		name: optionalString(body.name, "name") || id,
-		description: optionalString(body.description, "description") || "",
-		content: optionalString(body.content, "content") || "",
+		name: firstNonEmpty(optionalString(body.name, "name")) ?? id,
+		description: firstNonEmpty(optionalString(body.description, "description")) ?? "",
+		content: firstNonEmpty(optionalString(body.content, "content")) ?? "",
 		disabled: optionalBoolean(body.disabled, "disabled") === true,
 	})
 	return json(skill)
 }
 
 export async function DELETE({ params, url }: RequestEvent) {
-	const id = sanitizeSkillId(params.id!)
+	const id = sanitizeSkillId(params.id)
 	if (url.searchParams.get("reset") === "1") return json(await resetSkillOverlay(id))
 	return json(await deleteSkill(id))
 }

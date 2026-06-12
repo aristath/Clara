@@ -42,18 +42,22 @@ function request(body: unknown): Request {
 
 describe("skills API", () => {
 	it("rejects non-string create fields instead of stringifying them", async () => {
-		await expect(createRoute.POST({
-			request: request({ name: { bad: true } }),
-		} as unknown as Parameters<typeof createRoute.POST>[0])).rejects.toMatchObject({ status: 400 })
+		await expect(
+			createRoute.POST({
+				request: request({ name: { bad: true } }),
+			} as unknown as Parameters<typeof createRoute.POST>[0]),
+		).rejects.toMatchObject({ status: 400 })
 
 		expect(saveSkillMock).not.toHaveBeenCalled()
 	})
 
 	it("rejects non-boolean disabled values on update", async () => {
-		await expect(itemRoute.PUT({
-			params: { id: "skill" },
-			request: request({ name: "Skill", description: "", content: "Body", disabled: "yes" }),
-		} as unknown as Parameters<typeof itemRoute.PUT>[0])).rejects.toMatchObject({ status: 400 })
+		await expect(
+			itemRoute.PUT({
+				params: { id: "skill" },
+				request: request({ name: "Skill", description: "", content: "Body", disabled: "yes" }),
+			} as unknown as Parameters<typeof itemRoute.PUT>[0]),
+		).rejects.toMatchObject({ status: 400 })
 
 		expect(saveSkillMock).not.toHaveBeenCalled()
 	})

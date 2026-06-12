@@ -19,12 +19,14 @@ describe("activity test endpoint", () => {
 	})
 
 	it("rejects invalid count values", async () => {
-		await expect(POST({
-			request: new Request("http://localhost/api/activity/test", {
-				method: "POST",
-				body: JSON.stringify({ count: "many" }),
-			}),
-		} as unknown as Parameters<typeof POST>[0])).rejects.toMatchObject({ status: 400 })
+		await expect(
+			POST({
+				request: new Request("http://localhost/api/activity/test", {
+					method: "POST",
+					body: JSON.stringify({ count: "many" }),
+				}),
+			} as unknown as Parameters<typeof POST>[0]),
+		).rejects.toMatchObject({ status: 400 })
 		expect(recentActivity()).toHaveLength(0)
 	})
 

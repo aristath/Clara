@@ -19,9 +19,11 @@ beforeEach(() => {
 
 describe("assets API", () => {
 	it("rejects invalid list limits before listing assets", async () => {
-		await expect(route.GET({
-			url: new URL("http://test/api/assets?limit=nope"),
-		} as unknown as Parameters<typeof route.GET>[0])).rejects.toMatchObject({ status: 400 })
+		await expect(
+			route.GET({
+				url: new URL("http://test/api/assets?limit=nope"),
+			} as unknown as Parameters<typeof route.GET>[0]),
+		).rejects.toMatchObject({ status: 400 })
 
 		expect(listAssetsMock).not.toHaveBeenCalled()
 	})

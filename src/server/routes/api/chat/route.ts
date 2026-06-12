@@ -14,14 +14,14 @@ import { STRUCTURED_CHAT_STREAM_HEADER, STRUCTURED_CHAT_STREAM_VALUE } from "$li
 import { readJsonBody } from "$lib/server/http"
 import { getChatSession } from "$lib/server/chat/sessions"
 
-export async function GET({ request, url }: RequestEvent) {
+export function GET({ request, url }: RequestEvent) {
 	cleanupRecentChatRuns()
 	const run = getChatRun(url.searchParams.get("runId"), url.searchParams.get("sessionId"))
 	if (!run) return new Response(null, { status: 204 })
 	return streamChatRun(run, wantsStructuredChatStream(request))
 }
 
-export async function DELETE({ url }: RequestEvent) {
+export function DELETE({ url }: RequestEvent) {
 	const run = getChatRun(url.searchParams.get("runId"), url.searchParams.get("sessionId"))
 	if (!run || !abortChatRun(run)) return new Response(null, { status: 404 })
 	return new Response(null, { status: 204 })
@@ -30,7 +30,7 @@ export async function DELETE({ url }: RequestEvent) {
 export async function POST({ request }: RequestEvent) {
 	cleanupRecentChatRuns()
 	const structured = wantsStructuredChatStream(request)
-	const body = await readJsonBody(request) as ChatRequestBody
+	const body = (await readJsonBody(request)) as ChatRequestBody
 	const { messages, sessionId } = body
 	if (!Array.isArray(messages)) error(400, "messages must be an array")
 

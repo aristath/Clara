@@ -1,9 +1,9 @@
 import { json, error, type RequestEvent } from "$lib/server/http-kit"
-import { getTodoHandle, type JsonObject, type TodoPriority } from "$lib/server/todos/store"
+import { getTodoHandle, type TodoPriority } from "$lib/server/todos/store"
 import { readJsonObjectBody } from "$lib/server/http"
-import { errorMessage } from "$lib/errors"
+import { errorMessage } from "@clara/shared"
 
-export async function GET({ url }: RequestEvent) {
+export function GET({ url }: RequestEvent) {
 	const query = url.searchParams.get("q") ?? undefined
 	const doneParam = url.searchParams.get("done")
 	const done = doneParam === null ? undefined : doneParam === "true"
@@ -20,8 +20,8 @@ export async function POST({ request }: RequestEvent) {
 			done: body.done === true,
 			priority: typeof body.priority === "string" ? (body.priority as TodoPriority) : undefined,
 			tags: Array.isArray(body.tags) ? (body.tags as string[]) : undefined,
-			dueAt: isObject(body.dueAt) ? (body.dueAt as JsonObject) : body.dueAt === null ? null : undefined,
-			metadata: isObject(body.metadata) ? (body.metadata as JsonObject) : undefined,
+			dueAt: isObject(body.dueAt) ? body.dueAt : body.dueAt === null ? null : undefined,
+			metadata: isObject(body.metadata) ? body.metadata : undefined,
 			sortOrder: typeof body.sortOrder === "number" ? body.sortOrder : undefined,
 		})
 		return json(item, { status: 201 })

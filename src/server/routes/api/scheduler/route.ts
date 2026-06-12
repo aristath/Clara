@@ -34,11 +34,7 @@ interface ApiEnqueueInput {
 }
 
 function normalizeEnqueueRequests(body: unknown): ApiEnqueueInput[] {
-	const rawItems = Array.isArray(body)
-		? body
-		: isRecord(body) && Array.isArray(body.items)
-			? body.items
-			: [body]
+	const rawItems = Array.isArray(body) ? body : isRecord(body) && Array.isArray(body.items) ? body.items : [body]
 	if (rawItems.length === 0) error(400, "At least one task enqueue request is required")
 	if (rawItems.length > 500) error(400, "At most 500 task enqueue requests are allowed")
 	return rawItems.map(normalizeEnqueueRequest)
@@ -83,7 +79,10 @@ function optionalEpochTimestampMs(raw: unknown, field: string): number | undefin
 	try {
 		return normalizeEpochTimestampMs(value, field)
 	} catch (err) {
-		error(400, err instanceof Error ? err.message : `${field} must be an epoch timestamp in seconds or milliseconds`)
+		error(
+			400,
+			err instanceof Error ? err.message : `${field} must be an epoch timestamp in seconds or milliseconds`,
+		)
 	}
 }
 

@@ -1,26 +1,29 @@
+import { firstNonEmpty } from "@clara/shared"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { emitActivity } from "$lib/server/observability/activity"
 import { readOptionalJsonObjectBody } from "$lib/server/http"
 
 export async function POST({ request }: RequestEvent) {
 	const body = await readOptionalJsonObjectBody(request)
-	const type = optionalString(body.type, "type")?.trim() || "llm.token"
+	const type = firstNonEmpty(optionalString(body.type, "type")) ?? "llm.token"
 	const count = boundedCount(body.count)
 	const channel = optionalString(body.channel, "channel") ?? "content"
 	const text = optionalString(body.text, "text") ?? "debug"
 	const emitted = []
 
 	for (let i = 0; i < count; i++) {
-		emitted.push(emitActivity({
-			...body,
-			scope: "debug",
-			runId: "debug-activity",
-			channel,
-			text,
-			type,
-			count: undefined,
-			debug: true,
-		}).seq)
+		emitted.push(
+			emitActivity({
+				...body,
+				scope: "debug",
+				runId: "debug-activity",
+				channel,
+				text,
+				type,
+				count: undefined,
+				debug: true,
+			}).seq,
+		)
 	}
 
 	return json({ ok: true, emitted: emitted.length, seq: emitted })

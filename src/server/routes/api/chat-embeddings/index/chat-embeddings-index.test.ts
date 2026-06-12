@@ -30,9 +30,11 @@ function request(body: unknown): Request {
 
 describe("chat embedding index API", () => {
 	it("rejects invalid limits before loading settings", async () => {
-		await expect(route.POST({
-			request: request({ limit: "many" }),
-		} as unknown as Parameters<typeof route.POST>[0])).rejects.toMatchObject({ status: 400 })
+		await expect(
+			route.POST({
+				request: request({ limit: "many" }),
+			} as unknown as Parameters<typeof route.POST>[0]),
+		).rejects.toMatchObject({ status: 400 })
 
 		expect(loadSettingsMock).not.toHaveBeenCalled()
 		expect(indexRecentMessagesMock).not.toHaveBeenCalled()

@@ -9,7 +9,7 @@ import { reloadAutonomyTimers } from "$lib/server/autonomy/service"
 export async function POST({ request }: RequestEvent) {
 	await ensureSchedulerStarted()
 	const body = validateDeviceSettings(await readJsonBody(request))
-	await saveDeviceSettings(body)
+	saveDeviceSettings(body)
 	configureActivityHeartbeat(body.activityHeartbeatMs)
 	await reloadAutonomyTimers()
 	return json({ ok: true })

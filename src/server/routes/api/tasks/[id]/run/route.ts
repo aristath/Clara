@@ -25,7 +25,7 @@ function handleManualRunError(err: unknown): never {
 export async function POST(event: RequestEvent) {
 	try {
 		const { taskRunId } = await startManualTaskRun({
-			taskId: event.params.id!,
+			taskId: event.params.id,
 			triggeringUserId: requestUserId(event),
 			body: await requestBody(event.request),
 		})
@@ -36,9 +36,9 @@ export async function POST(event: RequestEvent) {
 }
 
 export function DELETE({ params }: RequestEvent) {
-	return new Response(null, { status: cancelManualTaskRun(params.id!) ? 204 : 404 })
+	return new Response(null, { status: cancelManualTaskRun(params.id) ? 204 : 404 })
 }
 
 export function GET({ params }: RequestEvent) {
-	return streamManualTaskRun(params.id!)
+	return streamManualTaskRun(params.id)
 }

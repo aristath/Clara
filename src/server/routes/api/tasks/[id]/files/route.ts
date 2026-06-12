@@ -3,13 +3,13 @@ import { createFolderTaskFile, isFolderTask, listFolderTaskFiles } from "$lib/se
 import { readJsonObjectBody } from "$lib/server/http"
 
 export function GET({ params }: RequestEvent) {
-	const id = params.id!
+	const id = params.id
 	if (!isFolderTask(id)) error(404, "Task is not a folder-based task")
 	return json(listFolderTaskFiles(id))
 }
 
 export async function POST({ params, request }: RequestEvent) {
-	const id = params.id!
+	const id = params.id
 	if (!isFolderTask(id)) error(404, "Task is not a folder-based task")
 	const body = await readJsonObjectBody(request)
 	const name = typeof body.name === "string" ? body.name.trim() : ""

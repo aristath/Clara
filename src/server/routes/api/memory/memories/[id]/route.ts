@@ -5,14 +5,14 @@ import { isRecord, readJsonObjectBody } from "$lib/server/http"
 
 export async function GET({ params }: RequestEvent) {
 	const settings = await loadSettings()
-	const memory = await createMemoryStore(settings).get(params.id!)
+	const memory = await createMemoryStore(settings).get(params.id)
 	if (!memory) error(404, "Memory not found")
 	return json(memory)
 }
 
 export async function DELETE({ params }: RequestEvent) {
 	const settings = await loadSettings()
-	await createMemoryStore(settings).delete(params.id!)
+	await createMemoryStore(settings).delete(params.id)
 	return json({ ok: true })
 }
 
@@ -45,17 +45,19 @@ export async function PATCH({ params, request }: RequestEvent) {
 	}
 
 	const settings = await loadSettings()
-	const memory = await createMemoryStore(settings).update(params.id!, input)
+	const memory = await createMemoryStore(settings).update(params.id, input)
 	if (!memory) error(404, "Memory not found")
 	return json(memory)
 }
 
 function memoryTags(value: unknown): string[] {
 	if (!Array.isArray(value)) error(400, "tags must be an array of strings")
-	return value.map((item, index) => {
-		if (typeof item !== "string") error(400, `tags[${index}] must be a string`)
-		return item.trim()
-	}).filter(Boolean)
+	return value
+		.map((item, index) => {
+			if (typeof item !== "string") error(400, `tags[${index}] must be a string`)
+			return item.trim()
+		})
+		.filter(Boolean)
 }
 
 function has<T extends object>(value: T, key: PropertyKey): boolean {

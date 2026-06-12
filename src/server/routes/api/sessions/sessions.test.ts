@@ -1,74 +1,74 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionStmts } from '$lib/server/core/user-db';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import type { SessionStmts } from "$lib/server/core/user-db"
 
-vi.mock('$lib/server/core/user-db', async () => {
-	const real = await vi.importActual<typeof import('$lib/server/core/user-db')>('$lib/server/core/user-db');
-	const handle = real.createSessionsDb(':memory:');
+vi.mock("$lib/server/core/user-db", async () => {
+	const real = await vi.importActual<typeof import("$lib/server/core/user-db")>("$lib/server/core/user-db")
+	const handle = real.createSessionsDb(":memory:")
 	return {
 		createSessionsDb: real.createSessionsDb,
 		db: handle.db,
 		stmts: handle.stmts,
-	};
-});
+	}
+})
 
-let stmts: SessionStmts;
+let stmts: SessionStmts
 
 beforeAll(async () => {
-	const mod = await import('$lib/server/core/user-db');
-	stmts = mod.stmts;
-});
+	const mod = await import("$lib/server/core/user-db")
+	stmts = mod.stmts
+})
 
-const { GET, POST } = await import('./route');
+const { GET, POST } = await import("./route")
 
 beforeEach(() => {
-	stmts.deleteSession.run('active-1');
-	stmts.deleteSession.run('archived-1');
-	stmts.insertSession.run('active-1', 'Active', 1000, 1000, null);
-	stmts.insertSession.run('archived-1', 'Archived', 1000, 2000, null);
-	stmts.updateSessionArchive.run(3000, 3000, 'archived-1');
-});
+	stmts.deleteSession.run("active-1")
+	stmts.deleteSession.run("archived-1")
+	stmts.insertSession.run("active-1", "Active", 1000, 1000, null)
+	stmts.insertSession.run("archived-1", "Archived", 1000, 2000, null)
+	stmts.updateSessionArchive.run(3000, 3000, "archived-1")
+})
 
 afterEach(() => {
-	vi.useRealTimers();
-});
+	vi.useRealTimers()
+})
 
 function makeEvent(url: string) {
 	return {
 		url: new URL(url),
-	} as unknown as Parameters<typeof GET>[0];
+	} as unknown as Parameters<typeof GET>[0]
 }
 
 function makeCreateEvent(body: unknown) {
 	return {
-		request: new Request('http://test/api/sessions', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+		request: new Request("http://test/api/sessions", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(body),
 		}),
-	} as unknown as Parameters<typeof POST>[0];
+	} as unknown as Parameters<typeof POST>[0]
 }
 
-describe('sessions list route', () => {
-	it('lists active sessions by default', async () => {
-		const res = await GET(makeEvent('http://test/api/sessions'));
-		const rows = await res.json();
-		expect(rows.map((row: { id: string }) => row.id)).toEqual(['active-1']);
-	});
+describe("sessions list route", () => {
+	it("lists active sessions by default", async () => {
+		const res = await GET(makeEvent("http://test/api/sessions"))
+		const rows = (await res.json()) as { id: string }[]
+		expect(rows.map((row) => row.id)).toEqual(["active-1"])
+	})
 
-	it('lists archived sessions when requested', async () => {
-		const res = await GET(makeEvent('http://test/api/sessions?archived=1'));
-		const rows = await res.json();
-		expect(rows.map((row: { id: string }) => row.id)).toEqual(['archived-1']);
-	});
+	it("lists archived sessions when requested", async () => {
+		const res = await GET(makeEvent("http://test/api/sessions?archived=1"))
+		const rows = (await res.json()) as { id: string }[]
+		expect(rows.map((row) => row.id)).toEqual(["archived-1"])
+	})
 
-	it('creates unnamed sessions with a timestamp default name', async () => {
-		vi.useFakeTimers();
-		vi.setSystemTime(new Date(2026, 4, 19, 8, 23));
+	it("creates unnamed sessions with a timestamp default name", async () => {
+		vi.useFakeTimers()
+		vi.setSystemTime(new Date(2026, 4, 19, 8, 23))
 
-		const res = await POST(makeCreateEvent({}));
-		const session = await res.json();
+		const res = await POST(makeCreateEvent({}))
+		const session = (await res.json()) as { id: string; name: string }
 
-		expect(session.name).toBe('260519-0823');
-		stmts.deleteSession.run(session.id);
-	});
-});
+		expect(session.name).toBe("260519-0823")
+		stmts.deleteSession.run(session.id)
+	})
+})

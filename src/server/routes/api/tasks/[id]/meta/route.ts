@@ -6,7 +6,7 @@ import { readJsonObjectBody } from "$lib/server/http"
 import type { TaskMetaPatch } from "$lib/types/task"
 
 export async function PUT({ params, request }: RequestEvent) {
-	const id = params.id!
+	const id = params.id
 	if (!isFolderTask(id)) error(404, "Task is not a folder-based task")
 	await ensureSchedulerStarted()
 	const patch = (await readJsonObjectBody(request)) as TaskMetaPatch

@@ -1,81 +1,84 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from "vitest"
 
-vi.mock('$lib/server/core/user-db', () => ({
+vi.mock("$lib/server/core/user-db", () => ({
 	stmts: {
 		getAsset: {
 			get: vi.fn(() => ({
-				id: 'asset-1',
-				storage_key: 'asset-1.png',
-				filename: 'flower.png',
-				mime_type: 'image/png',
+				id: "asset-1",
+				storage_key: "asset-1.png",
+				filename: "flower.png",
+				mime_type: "image/png",
 				size_bytes: 1,
-				sha256: 'x',
+				sha256: "x",
 				width: 1,
 				height: 1,
-				source: 'upload',
+				source: "upload",
 				created_at: 1,
 			})),
 		},
 	},
 }))
 
-vi.mock('node:fs/promises', async () => {
-	const real = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+vi.mock("node:fs/promises", async () => {
+	const real = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises")
 	return {
 		...real,
-		readFile: vi.fn(async () => Buffer.from('png')),
+		readFile: vi.fn(() => Promise.resolve(Buffer.from("png"))),
 	}
 })
 
-const { modelSupportsMultimodalInput, toOpenAIMessage } = await import('$lib/server/chat/messages')
+const { modelSupportsMultimodalInput, toOpenAIMessage } = await import("$lib/server/chat/messages")
 
-describe('chat multimodal conversion', () => {
-	it('recognizes qwen multimodal model aliases', () => {
-		expect(modelSupportsMultimodalInput('qwen35-35b-a3b-q8')).toBe(true)
-		expect(modelSupportsMultimodalInput('qwen3.5-35b-a3b-q8')).toBe(true)
-		expect(modelSupportsMultimodalInput('qwen36-35b-a3b-q8')).toBe(true)
-		expect(modelSupportsMultimodalInput('qwen3.6-35b-a3b-q8')).toBe(true)
-		expect(modelSupportsMultimodalInput('qwen36-27b-q4')).toBe(true)
-		expect(modelSupportsMultimodalInput('qwen3.6-27b-q8-nonthink')).toBe(true)
-		expect(modelSupportsMultimodalInput('qwen36-14b-q8')).toBe(false)
+describe("chat multimodal conversion", () => {
+	it("recognizes qwen multimodal model aliases", () => {
+		expect(modelSupportsMultimodalInput("qwen35-35b-a3b-q8")).toBe(true)
+		expect(modelSupportsMultimodalInput("qwen3.5-35b-a3b-q8")).toBe(true)
+		expect(modelSupportsMultimodalInput("qwen36-35b-a3b-q8")).toBe(true)
+		expect(modelSupportsMultimodalInput("qwen3.6-35b-a3b-q8")).toBe(true)
+		expect(modelSupportsMultimodalInput("qwen36-27b-q4")).toBe(true)
+		expect(modelSupportsMultimodalInput("qwen3.6-27b-q8-nonthink")).toBe(true)
+		expect(modelSupportsMultimodalInput("qwen36-14b-q8")).toBe(false)
 	})
 
-	it('includes local asset paths for image editing tools', async () => {
+	it("includes local asset paths for image editing tools", async () => {
 		const msg = await toOpenAIMessage({
-			role: 'user',
+			role: "user",
 			content: {
 				version: 1,
 				parts: [
-					{ type: 'text', text: 'Make it purple' },
-					{ type: 'image', assetId: 'asset-1', filename: 'flower.png', mimeType: 'image/png' },
+					{ type: "text", text: "Make it purple" },
+					{ type: "image", assetId: "asset-1", filename: "flower.png", mimeType: "image/png" },
 				],
 			},
 		})
 
-		expect(msg.role).toBe('user')
+		expect(msg.role).toBe("user")
 		expect(Array.isArray(msg.content)).toBe(true)
-		const parts = msg.content as Array<{ type: string; text?: string }>
-		expect(parts[0].text).toContain('local_path=')
-		expect(parts[0].text).toContain('edit_image')
-		expect(parts[0].text).toContain('flower.png')
-		expect(parts.some((part) => part.type === 'image_url')).toBe(true)
+		const parts = msg.content as { type: string; text?: string }[]
+		expect(parts[0].text).toContain("local_path=")
+		expect(parts[0].text).toContain("edit_image")
+		expect(parts[0].text).toContain("flower.png")
+		expect(parts.some((part) => part.type === "image_url")).toBe(true)
 	})
 
-	it('adds native image guidance for qwen3.6-27b models', async () => {
-		const msg = await toOpenAIMessage({
-			role: 'user',
-			content: {
-				version: 1,
-				parts: [
-					{ type: 'text', text: 'What is in this image?' },
-					{ type: 'image', assetId: 'asset-1', filename: 'flower.png', mimeType: 'image/png' },
-				],
+	it("adds native image guidance for qwen3.6-27b models", async () => {
+		const msg = await toOpenAIMessage(
+			{
+				role: "user",
+				content: {
+					version: 1,
+					parts: [
+						{ type: "text", text: "What is in this image?" },
+						{ type: "image", assetId: "asset-1", filename: "flower.png", mimeType: "image/png" },
+					],
+				},
 			},
-		}, { model: 'qwen36-27b-q8' })
+			{ model: "qwen36-27b-q8" },
+		)
 
 		expect(Array.isArray(msg.content)).toBe(true)
-		const parts = msg.content as Array<{ type: string; text?: string }>
-		expect(parts[0].text).toContain('native image input')
-		expect(parts.some((part) => part.type === 'image_url')).toBe(true)
+		const parts = msg.content as { type: string; text?: string }[]
+		expect(parts[0].text).toContain("native image input")
+		expect(parts.some((part) => part.type === "image_url")).toBe(true)
 	})
 })

@@ -1,7 +1,7 @@
 import { json, error, type RequestEvent } from "$lib/server/http-kit"
-import { getTodoHandle, type JsonObject, type TodoItemPatch, type TodoPriority } from "$lib/server/todos/store"
+import { getTodoHandle, type TodoItemPatch, type TodoPriority } from "$lib/server/todos/store"
 import { readJsonObjectBody } from "$lib/server/http"
-import { errorMessage } from "$lib/errors"
+import { errorMessage } from "@clara/shared"
 
 function todoId(params: Record<string, string>): number {
 	const id = Number(params.id)
@@ -18,8 +18,8 @@ export async function PATCH({ params, request }: RequestEvent) {
 	if (typeof body.done === "boolean") patch.done = body.done
 	if (typeof body.priority === "string") patch.priority = body.priority as TodoPriority
 	if (Array.isArray(body.tags)) patch.tags = body.tags as string[]
-	if (isObject(body.dueAt) || body.dueAt === null) patch.dueAt = body.dueAt as JsonObject | null
-	if (isObject(body.metadata)) patch.metadata = body.metadata as JsonObject
+	if (isObject(body.dueAt) || body.dueAt === null) patch.dueAt = body.dueAt
+	if (isObject(body.metadata)) patch.metadata = body.metadata
 	if (typeof body.sortOrder === "number" || body.sortOrder === null) patch.sortOrder = body.sortOrder
 	let item
 	try {
@@ -31,7 +31,7 @@ export async function PATCH({ params, request }: RequestEvent) {
 	return json(item)
 }
 
-export async function DELETE({ params }: RequestEvent) {
+export function DELETE({ params }: RequestEvent) {
 	const id = todoId(params)
 	if (!getTodoHandle().deleteItem(id)) error(404, "todo not found")
 	return json({ ok: true })

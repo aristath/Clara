@@ -1,3 +1,4 @@
+import { firstNonEmpty } from "@clara/shared"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { listSkillRecords, saveSkill, uniqueSkillId } from "$lib/server/instructions/skills"
 import { readJsonObjectBody } from "$lib/server/http"
@@ -11,11 +12,16 @@ export async function POST({ request }: RequestEvent) {
 	const existing = await listSkillRecords()
 	const requestedId = optionalString(body.id, "id")
 	const requestedName = optionalString(body.name, "name")
-	const id = uniqueSkillId(requestedId || requestedName || "skill", existing.map((skill) => skill.id ?? skill.name))
+	const id = uniqueSkillId(
+		firstNonEmpty(requestedId, requestedName) ?? "skill",
+		existing.map((skill) => skill.id ?? skill.name),
+	)
 	const skill = await saveSkill(id, {
-		name: requestedName || id,
-		description: optionalString(body.description, "description") || "",
-		content: optionalString(body.content, "content") || "# New Skill\n\nDescribe when and how to use this skill.",
+		name: firstNonEmpty(requestedName) ?? id,
+		description: firstNonEmpty(optionalString(body.description, "description")) ?? "",
+		content:
+			firstNonEmpty(optionalString(body.content, "content")) ??
+			"# New Skill\n\nDescribe when and how to use this skill.",
 		disabled: optionalBoolean(body.disabled, "disabled") === true,
 	})
 	return json(skill, { status: 201 })

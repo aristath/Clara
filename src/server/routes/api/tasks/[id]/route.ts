@@ -13,7 +13,7 @@ import { ensureSchedulerStarted, syncScheduler } from "$lib/server/scheduling/sc
 import { readJsonObjectBody } from "$lib/server/http"
 
 export function GET({ params }: RequestEvent) {
-	const id = params.id!
+	const id = params.id
 	const task = getTaskEntry(id)
 	if (!task) error(404, "Task not found")
 	return json({ ...serializeTask(task), markdown: getTaskMarkdown(id) ?? "" })
@@ -21,7 +21,7 @@ export function GET({ params }: RequestEvent) {
 
 export async function PUT({ params, request }: RequestEvent) {
 	await ensureSchedulerStarted()
-	const id = params.id!
+	const id = params.id
 	const existing = getTaskEntry(id)
 	if (!existing) error(404, "Task not found")
 	const body = await readJsonObjectBody(request)
@@ -31,9 +31,7 @@ export async function PUT({ params, request }: RequestEvent) {
 		// Folder-based (orchestrator) tasks expose their task.js as "markdown"; save it back
 		// as the orchestrator script. Plain markdown tasks save as a markdown override.
 		const isOrchestrator = Boolean(existing.taskDir)
-		const saved: TaskDefinition = isOrchestrator
-			? saveOrchestrator(id, markdown)
-			: saveTaskMarkdown(id, markdown)
+		const saved: TaskDefinition = isOrchestrator ? saveOrchestrator(id, markdown) : saveTaskMarkdown(id, markdown)
 		await syncScheduler()
 		return json({ ...serializeTask(saved), markdown: getTaskMarkdown(id) ?? "" })
 	} catch (err: unknown) {
@@ -43,7 +41,7 @@ export async function PUT({ params, request }: RequestEvent) {
 
 export async function DELETE({ params }: RequestEvent) {
 	await ensureSchedulerStarted()
-	const id = params.id!
+	const id = params.id
 	if (!taskDefinitionExists(id)) error(404, "Task not found")
 	try {
 		deleteTask(id)

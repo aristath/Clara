@@ -1,7 +1,7 @@
 import { error, json } from "$lib/server/http-kit"
 import type OpenAI from "openai"
 import type { RequestHandler } from "$lib/server/http-kit"
-import { errorMessage, errorStatus } from "$lib/errors"
+import { errorMessage, errorStatus } from "@clara/shared"
 import { compactConversation } from "$lib/server/chat/compaction"
 import { getChatSession, loadChatMessages, replaceChatMessages } from "$lib/server/chat/sessions"
 import { loadSettings } from "$lib/server/core/settings"
@@ -22,15 +22,16 @@ export const POST: RequestHandler = async ({ params, request }) => {
 				content: displayText(message.content),
 			})) satisfies OpenAI.Chat.ChatCompletionMessageParam[]
 
-		const compacted = messages.length === 0
-			? []
-			: await compactConversation(
-				createLLMClient(settings.llmBaseUrl, settings.llmApiKey),
-				settings.defaultModel,
-				messages,
-				"",
-				request.signal,
-			)
+		const compacted =
+			messages.length === 0
+				? []
+				: await compactConversation(
+						createLLMClient(settings.llmBaseUrl, settings.llmApiKey),
+						settings.defaultModel,
+						messages,
+						"",
+						request.signal,
+					)
 
 		if (!replaceChatMessages(params.id, compacted)) error(404, "Session not found")
 		return json({ messages: compacted })
@@ -40,4 +41,3 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		throw err
 	}
 }
-

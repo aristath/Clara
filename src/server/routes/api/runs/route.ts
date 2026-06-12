@@ -8,8 +8,6 @@ export function GET({ url }: RequestEvent) {
 	const limit = boundedQueryInteger(url.searchParams.get("limit"), "limit", 50, 1, 200)
 	const taskRuns = getAppHandle().listTaskRuns(limit).map(taskRunToRunRecord)
 	const chatRuns = listChatRunRecords(limit)
-	const runs = [...taskRuns, ...chatRuns]
-		.sort((a, b) => b.updatedAt - a.updatedAt)
-		.slice(0, limit)
+	const runs = [...taskRuns, ...chatRuns].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit)
 	return json(runs)
 }

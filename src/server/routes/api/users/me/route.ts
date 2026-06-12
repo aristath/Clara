@@ -11,10 +11,12 @@ export async function GET({ locals }: RequestEvent) {
 export async function PUT({ locals, request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
 	try {
-		return json(await updateCurrentUserProfile(locals.userId, {
-			label: body.label,
-			pin: body.pin,
-		}))
+		return json(
+			await updateCurrentUserProfile(locals.userId, {
+				label: body.label,
+				pin: body.pin,
+			}),
+		)
 	} catch (err) {
 		const message = err instanceof Error ? err.message : "Invalid profile"
 		error(message === "Unknown user" ? 404 : 400, message)
