@@ -1,4 +1,4 @@
-import type { Database as DatabaseType } from 'better-sqlite3'
+import type { Database as DatabaseType } from "better-sqlite3"
 
 export function prepareAppStatements(db: DatabaseType) {
 	return {
@@ -240,7 +240,9 @@ export function prepareAppStatements(db: DatabaseType) {
 		    updated_at = excluded.updated_at
 		`),
 		getTaskRunStep: db.prepare(`SELECT * FROM task_run_steps WHERE run_id = ? AND step_id = ?`),
-		listTaskRunSteps: db.prepare(`SELECT * FROM task_run_steps WHERE run_id = ? ORDER BY updated_at ASC, step_id ASC`),
+		listTaskRunSteps: db.prepare(
+			`SELECT * FROM task_run_steps WHERE run_id = ? ORDER BY updated_at ASC, step_id ASC`,
+		),
 		appendTaskRunEvent: db.prepare(`
 		  INSERT INTO task_run_events (run_id, step_id, event_type, payload_json, created_at)
 		  VALUES (?, ?, ?, ?, ?)

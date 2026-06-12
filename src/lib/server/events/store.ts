@@ -6,7 +6,7 @@ import rrule from "rrule"
 import type { Options, RRule as RRuleType, Weekday } from "rrule"
 import { CLARA_DIR } from "../core/paths"
 
-const { RRule } = rrule as typeof import("rrule")
+const { RRule } = rrule
 
 export const EVENT_DB_PATH = join(CLARA_DIR, "events.sqlite")
 
@@ -114,7 +114,7 @@ export function createEventDb(path = EVENT_DB_PATH): EventHandle {
 let eventHandle: EventHandle | null = null
 
 export function getEventHandle(): EventHandle {
-	if (!eventHandle) eventHandle = createEventDb()
+	eventHandle ??= createEventDb()
 	return eventHandle
 }
 
@@ -177,11 +177,11 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 			if (!currentRow) return null
 			const current = mapEventItem(currentRow)
 			const stored = storedItem({
-				title: Object.hasOwn(patch, "title") ? patch.title ?? "" : current.title,
-				description: Object.hasOwn(patch, "description") ? patch.description ?? "" : current.description,
+				title: Object.hasOwn(patch, "title") ? (patch.title ?? "") : current.title,
+				description: Object.hasOwn(patch, "description") ? (patch.description ?? "") : current.description,
 				allDay: Object.hasOwn(patch, "allDay") ? patch.allDay : current.allDay,
 				metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
-				at: Object.hasOwn(patch, "at") ? patch.at as JsonObject : current.at,
+				at: Object.hasOwn(patch, "at") ? patch.at! : current.at,
 				duration: Object.hasOwn(patch, "duration") ? patch.duration : current.duration,
 				recurrence: Object.hasOwn(patch, "recurrence") ? patch.recurrence : current.recurrence,
 			})
@@ -219,9 +219,8 @@ function storedItem(input: EventItemInput) {
 	const allDay = input.allDay === true ? 1 : 0
 	validateDateObject(input.at, "at")
 	const duration = normalizeDuration(input.duration)
-	const recurrenceRule = input.recurrence === undefined || input.recurrence === null
-		? null
-		: normalizeRecurrenceRule(input.recurrence)
+	const recurrenceRule =
+		input.recurrence === undefined || input.recurrence === null ? null : normalizeRecurrenceRule(input.recurrence)
 	validateRecurrenceAnchor(input.at, recurrenceRule)
 	const metadata = encodeJsonObject(input.metadata ?? {}, "metadata")
 	const at = encodeJsonObject(input.at, "at")
@@ -283,7 +282,9 @@ export function itemMatchesQuery(item: EventItem, query: string): boolean {
 		JSON.stringify(item.at),
 		item.duration,
 		JSON.stringify(item.recurrence),
-	].join(" ").toLocaleLowerCase()
+	]
+		.join(" ")
+		.toLocaleLowerCase()
 	return needles.every((needle) => haystack.includes(needle))
 }
 
@@ -350,17 +351,25 @@ function normalizeRecurrenceRule(value: unknown): RecurrenceRule {
 	}
 
 	if (rule.interval !== undefined) normalized.interval = positiveInteger(rule.interval, "recurrence.interval")
-	if (rule.firstDayOfWeek !== undefined) normalized.firstDayOfWeek = weekdayCode(rule.firstDayOfWeek, "recurrence.firstDayOfWeek")
+	if (rule.firstDayOfWeek !== undefined)
+		normalized.firstDayOfWeek = weekdayCode(rule.firstDayOfWeek, "recurrence.firstDayOfWeek")
 	if (rule.byDay !== undefined) normalized.byDay = nDayList(rule.byDay)
-	if (rule.count !== undefined && rule.until !== undefined) throw new Error("recurrence must not include both count and until")
+	if (rule.count !== undefined && rule.until !== undefined)
+		throw new Error("recurrence must not include both count and until")
 	if (rule.byMonth !== undefined) normalized.byMonth = monthList(rule.byMonth)
-	if (rule.byMonthDay !== undefined) normalized.byMonthDay = integerList(rule.byMonthDay, "recurrence.byMonthDay", -31, 31, { disallowZero: true })
-	if (rule.byYearDay !== undefined) normalized.byYearDay = integerList(rule.byYearDay, "recurrence.byYearDay", -366, 366, { disallowZero: true })
-	if (rule.byWeekNo !== undefined) normalized.byWeekNo = integerList(rule.byWeekNo, "recurrence.byWeekNo", -53, 53, { disallowZero: true })
+	if (rule.byMonthDay !== undefined)
+		normalized.byMonthDay = integerList(rule.byMonthDay, "recurrence.byMonthDay", -31, 31, { disallowZero: true })
+	if (rule.byYearDay !== undefined)
+		normalized.byYearDay = integerList(rule.byYearDay, "recurrence.byYearDay", -366, 366, { disallowZero: true })
+	if (rule.byWeekNo !== undefined)
+		normalized.byWeekNo = integerList(rule.byWeekNo, "recurrence.byWeekNo", -53, 53, { disallowZero: true })
 	if (rule.byHour !== undefined) normalized.byHour = integerList(rule.byHour, "recurrence.byHour", 0, 23)
 	if (rule.byMinute !== undefined) normalized.byMinute = integerList(rule.byMinute, "recurrence.byMinute", 0, 59)
 	if (rule.bySecond !== undefined) normalized.bySecond = integerList(rule.bySecond, "recurrence.bySecond", 0, 60)
-	if (rule.bySetPosition !== undefined) normalized.bySetPosition = integerList(rule.bySetPosition, "recurrence.bySetPosition", -366, 366, { disallowZero: true })
+	if (rule.bySetPosition !== undefined)
+		normalized.bySetPosition = integerList(rule.bySetPosition, "recurrence.bySetPosition", -366, 366, {
+			disallowZero: true,
+		})
 	if (rule.count !== undefined) normalized.count = positiveInteger(rule.count, "recurrence.count")
 	if (rule.until !== undefined) normalized.until = localDateTimeString(rule.until, "recurrence.until")
 	if (rule.rscale !== undefined) {
@@ -392,9 +401,10 @@ function recurrenceStartDate(at: JsonObject, rangeFromMs: number): Date {
 	const rangeFrom = new Date(rangeFromMs)
 	const month = integerPart(at.month)
 	const day = integerPart(at.day)
-	const year = month === null || day === null
-		? rangeFrom.getUTCFullYear()
-		: validYearForMonthDayOnOrBefore(rangeFrom.getUTCFullYear(), month, day)
+	const year =
+		month === null || day === null
+			? rangeFrom.getUTCFullYear()
+			: validYearForMonthDayOnOrBefore(rangeFrom.getUTCFullYear(), month, day)
 	const defaults = {
 		year,
 		month: rangeFrom.getUTCMonth() + 1,
@@ -435,10 +445,11 @@ function recurrenceRuleForItem(rule: RecurrenceRule, dtstart: Date): RRuleType {
 		interval: rule.interval ?? 1,
 	}
 	if (rule.firstDayOfWeek) options.wkst = dayToRRule(rule.firstDayOfWeek)
-	if (rule.byDay) options.byweekday = rule.byDay.map((day) => {
-		const weekday = dayToRRule(day.day)
-		return day.nthOfPeriod === undefined ? weekday : weekday.nth(day.nthOfPeriod)
-	})
+	if (rule.byDay)
+		options.byweekday = rule.byDay.map((day) => {
+			const weekday = dayToRRule(day.day)
+			return day.nthOfPeriod === undefined ? weekday : weekday.nth(day.nthOfPeriod)
+		})
 	if (rule.byMonth) options.bymonth = rule.byMonth.map(Number)
 	if (rule.byMonthDay) options.bymonthday = rule.byMonthDay
 	if (rule.byYearDay) options.byyearday = rule.byYearDay
@@ -463,7 +474,8 @@ function dateToObject(ms: number, template: JsonObject): JsonObject {
 		value.hour = date.getUTCHours()
 		if (Object.hasOwn(template, "minute") || date.getUTCMinutes() !== 0) value.minute = date.getUTCMinutes()
 		if (Object.hasOwn(template, "second") || date.getUTCSeconds() !== 0) value.second = date.getUTCSeconds()
-		if (Object.hasOwn(template, "millisecond") || date.getUTCMilliseconds() !== 0) value.millisecond = date.getUTCMilliseconds()
+		if (Object.hasOwn(template, "millisecond") || date.getUTCMilliseconds() !== 0)
+			value.millisecond = date.getUTCMilliseconds()
 	}
 	return value
 }
@@ -493,7 +505,9 @@ function normalizeDuration(value: string | null | undefined): string {
 }
 
 function parseDuration(value: string): DurationParts {
-	const match = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(value.trim())
+	const match = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(
+		value.trim(),
+	)
 	if (!match) throw new Error("duration must be an ISO 8601 duration string")
 	const [, years, months, weeks, days, hours, minutes, seconds] = match
 	const duration: DurationParts = {
@@ -508,8 +522,10 @@ function parseDuration(value: string): DurationParts {
 	const hasWeeks = duration.weeks > 0
 	const hasOtherDateParts = duration.years > 0 || duration.months > 0 || duration.days > 0
 	const hasTimeParts = duration.hours > 0 || duration.minutes > 0 || duration.seconds > 0
-	if (hasWeeks && (hasOtherDateParts || hasTimeParts)) throw new Error("duration weeks cannot be combined with other duration fields")
-	if (!hasWeeks && !hasOtherDateParts && !hasTimeParts && !/0/.test(value)) throw new Error("duration must include at least one duration field")
+	if (hasWeeks && (hasOtherDateParts || hasTimeParts))
+		throw new Error("duration weeks cannot be combined with other duration fields")
+	if (!hasWeeks && !hasOtherDateParts && !hasTimeParts && !value.includes("0"))
+		throw new Error("duration must include at least one duration field")
 	return duration
 }
 
@@ -536,10 +552,12 @@ function durationEndMs(atMs: number, duration: string): number {
 
 function durationSearchPaddingMs(duration: string): number {
 	const parts = parseDuration(duration)
-	return (((parts.years * 366) + (parts.months * 31) + (parts.weeks * 7) + parts.days) * 24 * 60 * 60 * 1000) +
-		(parts.hours * 60 * 60 * 1000) +
-		(parts.minutes * 60 * 1000) +
-		(parts.seconds * 1000)
+	return (
+		(parts.years * 366 + parts.months * 31 + parts.weeks * 7 + parts.days) * 24 * 60 * 60 * 1000 +
+		parts.hours * 60 * 60 * 1000 +
+		parts.minutes * 60 * 1000 +
+		parts.seconds * 1000
+	)
 }
 
 function addDuration(date: Date, duration: DurationParts): Date {
@@ -557,11 +575,7 @@ function numberPart(value: string | undefined): number {
 	return value === undefined ? 0 : Number(value)
 }
 
-function dateObjectToMs(
-	value: JsonObject,
-	field: string,
-	boundary: "start" | "end",
-): number
+function dateObjectToMs(value: JsonObject, field: string, boundary: "start" | "end"): number
 function dateObjectToMs(
 	value: JsonObject,
 	field: string,
@@ -608,7 +622,8 @@ function dateObjectToMs(
 }
 
 function validateDateObject(value: JsonObject, field: string): void {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`${field} must be an object`)
+	if (typeof value !== "object" || value === null || Array.isArray(value))
+		throw new Error(`${field} must be an object`)
 	const year = optionalIntegerPart(value.year, `${field}.year`, 1, 9999)
 	const month = optionalIntegerPart(value.month, `${field}.month`, 1, 12)
 	const day = optionalIntegerPart(value.day, `${field}.day`, 1, 31)
@@ -632,7 +647,8 @@ function validateRecurrenceAnchor(at: JsonObject, recurrence: RecurrenceRule | n
 }
 
 function isSimpleYearlyPartialDateRule(at: JsonObject, recurrence: RecurrenceRule): boolean {
-	return integerPart(at.month) !== null &&
+	return (
+		integerPart(at.month) !== null &&
 		integerPart(at.day) !== null &&
 		recurrence.frequency === "yearly" &&
 		(recurrence.interval === undefined || recurrence.interval === 1) &&
@@ -644,6 +660,7 @@ function isSimpleYearlyPartialDateRule(at: JsonObject, recurrence: RecurrenceRul
 		recurrence.byYearDay === undefined &&
 		recurrence.byWeekNo === undefined &&
 		recurrence.bySetPosition === undefined
+	)
 }
 
 function hasFullDate(value: JsonObject): boolean {
@@ -684,7 +701,9 @@ function nDayList(value: unknown): NDay[] {
 			day: weekdayCode(day.day, "recurrence.byDay.day"),
 		}
 		if (day.nthOfPeriod !== undefined) {
-			normalized.nthOfPeriod = integerInRange(day.nthOfPeriod, "recurrence.byDay.nthOfPeriod", -53, 53, { disallowZero: true })
+			normalized.nthOfPeriod = integerInRange(day.nthOfPeriod, "recurrence.byDay.nthOfPeriod", -53, 53, {
+				disallowZero: true,
+			})
 		}
 		return normalized
 	})
@@ -700,26 +719,48 @@ function monthList(value: unknown): string[] {
 	})
 }
 
-function integerList(value: unknown, field: string, min: number, max: number, options: { disallowZero?: boolean } = {}): number[] {
+function integerList(
+	value: unknown,
+	field: string,
+	min: number,
+	max: number,
+	options: { disallowZero?: boolean } = {},
+): number[] {
 	if (!Array.isArray(value) || value.length === 0) throw new Error(`${field} must be a non-empty array`)
 	return value.map((entry) => integerInRange(entry, field, min, max, options))
 }
 
-function integerInRange(value: unknown, field: string, min: number, max: number, options: { disallowZero?: boolean } = {}): number {
-	if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max || (options.disallowZero && value === 0)) {
-		throw new Error(`${field} must contain integers from ${min} to ${max}${options.disallowZero ? ", excluding 0" : ""}`)
+function integerInRange(
+	value: unknown,
+	field: string,
+	min: number,
+	max: number,
+	options: { disallowZero?: boolean } = {},
+): number {
+	if (
+		typeof value !== "number" ||
+		!Number.isInteger(value) ||
+		value < min ||
+		value > max ||
+		(options.disallowZero && value === 0)
+	) {
+		throw new Error(
+			`${field} must contain integers from ${min} to ${max}${options.disallowZero ? ", excluding 0" : ""}`,
+		)
 	}
 	return value
 }
 
 function positiveInteger(value: unknown, field: string): number {
-	if (typeof value !== "number" || !Number.isInteger(value) || value < 1) throw new Error(`${field} must be a positive integer`)
+	if (typeof value !== "number" || !Number.isInteger(value) || value < 1)
+		throw new Error(`${field} must be a positive integer`)
 	return value
 }
 
 function weekdayCode(value: unknown, field: string): WeekdayCode {
 	const days: WeekdayCode[] = ["mo", "tu", "we", "th", "fr", "sa", "su"]
-	if (typeof value !== "string" || !days.includes(value as WeekdayCode)) throw new Error(`${field} must be a weekday code`)
+	if (typeof value !== "string" || !days.includes(value as WeekdayCode))
+		throw new Error(`${field} must be a weekday code`)
 	return value as WeekdayCode
 }
 
@@ -746,18 +787,22 @@ function localDateTimeStringToMs(value: string): number {
 	const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value)
 	if (!match) throw new Error("recurrence.until must use YYYY-MM-DDTHH:mm[:ss]")
 	const [, year, month, day, hour, minute, second] = match
-	return dateObjectToMs({
-		year: Number(year),
-		month: Number(month),
-		day: Number(day),
-		hour: Number(hour),
-		minute: Number(minute),
-		second: second === undefined ? 0 : Number(second),
-	}, "recurrence.until", "start")
+	return dateObjectToMs(
+		{
+			year: Number(year),
+			month: Number(month),
+			day: Number(day),
+			hour: Number(hour),
+			minute: Number(minute),
+			second: second === undefined ? 0 : Number(second),
+		},
+		"recurrence.until",
+		"start",
+	)
 }
 
 function integerPart(value: unknown): number | null {
-	return Number.isInteger(value) ? value as number : null
+	return Number.isInteger(value) ? (value as number) : null
 }
 
 function optionalIntegerPart(value: unknown, field: string, min: number, max: number): number | null {

@@ -1,8 +1,8 @@
-import Database from 'better-sqlite3'
-import type { Database as DatabaseType } from 'better-sqlite3'
-import { join } from 'node:path'
-import { mkdirSync } from 'node:fs'
-import { currentUserId, ensureUserDir, sanitizeUserId } from './users.ts'
+import Database from "better-sqlite3"
+import type { Database as DatabaseType } from "better-sqlite3"
+import { join } from "node:path"
+import { mkdirSync } from "node:fs"
+import { currentUserId, ensureUserDir, sanitizeUserId } from "./users.ts"
 
 interface SessionsHandle {
 	db: DatabaseType
@@ -10,8 +10,8 @@ interface SessionsHandle {
 }
 
 function buildHandle(db: DatabaseType) {
-	db.pragma('journal_mode = WAL')
-	db.pragma('foreign_keys = OFF')
+	db.pragma("journal_mode = WAL")
+	db.pragma("foreign_keys = OFF")
 
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS sessions (
@@ -23,8 +23,8 @@ function buildHandle(db: DatabaseType) {
 	    archived_at INTEGER
 	  )
 	`)
-	const sessionCols = db.prepare(`PRAGMA table_info(sessions)`).all() as Array<{ name: string }>
-	if (!sessionCols.some((col) => col.name === 'archived_at')) {
+	const sessionCols = db.prepare(`PRAGMA table_info(sessions)`).all() as { name: string }[]
+	if (!sessionCols.some((col) => col.name === "archived_at")) {
 		db.exec(`ALTER TABLE sessions ADD COLUMN archived_at INTEGER`)
 	}
 	db.exec(`
@@ -101,11 +101,11 @@ function buildHandle(db: DatabaseType) {
 	  )
 	`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_run_events_run_created ON chat_run_events(run_id, created_at, id)`)
-	db.pragma('foreign_keys = ON')
+	db.pragma("foreign_keys = ON")
 
 	return {
 		insertSession: db.prepare(
-			`INSERT INTO sessions (id, name, created_at, updated_at, agent_id) VALUES (?, ?, ?, ?, ?)`
+			`INSERT INTO sessions (id, name, created_at, updated_at, agent_id) VALUES (?, ?, ?, ?, ?)`,
 		),
 		updateSessionName: db.prepare(`UPDATE sessions SET name = ?, updated_at = ? WHERE id = ?`),
 		updateSessionAgent: db.prepare(`UPDATE sessions SET agent_id = ?, updated_at = ? WHERE id = ?`),
@@ -133,12 +133,8 @@ function buildHandle(db: DatabaseType) {
 		  ORDER BY updated_at DESC
 		  LIMIT 1
 		`),
-		insertMessage: db.prepare(
-			`INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)`
-		),
-		updateMessageContent: db.prepare(
-			`UPDATE messages SET content = ? WHERE id = ?`
-		),
+		insertMessage: db.prepare(`INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)`),
+		updateMessageContent: db.prepare(`UPDATE messages SET content = ? WHERE id = ?`),
 		getMessage: db.prepare(`SELECT id FROM messages WHERE id = ?`),
 		loadMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY created_at ASC`),
 		getLatestMessageActivity: db.prepare(`SELECT MAX(created_at) AS latest FROM messages`),
@@ -232,13 +228,13 @@ function buildHandle(db: DatabaseType) {
 		`),
 		insertAsset: db.prepare(
 			`INSERT INTO assets (id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		),
 		getAsset: db.prepare(`SELECT * FROM assets WHERE id = ?`),
 		upsertReaction: db.prepare(
 			`INSERT INTO reactions (message_id, type, created_at, processed)
 			 VALUES (?, ?, ?, 0)
-			 ON CONFLICT(message_id) DO UPDATE SET type = excluded.type, created_at = excluded.created_at, processed = 0`
+			 ON CONFLICT(message_id) DO UPDATE SET type = excluded.type, created_at = excluded.created_at, processed = 0`,
 		),
 		deleteReaction: db.prepare(`DELETE FROM reactions WHERE message_id = ?`),
 		getReaction: db.prepare(`SELECT * FROM reactions WHERE message_id = ?`),
@@ -249,14 +245,14 @@ function buildHandle(db: DatabaseType) {
 		`),
 		insertRunRecord: db.prepare(
 			`INSERT INTO chat_run_records (id, title, ref_id, status, summary, error, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		),
 		updateRunRecord: db.prepare(
-			`UPDATE chat_run_records SET status = ?, summary = ?, error = ?, updated_at = ? WHERE id = ?`
+			`UPDATE chat_run_records SET status = ?, summary = ?, error = ?, updated_at = ? WHERE id = ?`,
 		),
 		touchRunRecord: db.prepare(`UPDATE chat_run_records SET updated_at = ? WHERE id = ?`),
 		appendRunEvent: db.prepare(
-			`INSERT INTO chat_run_events (run_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)`
+			`INSERT INTO chat_run_events (run_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)`,
 		),
 		listRunRecords: db.prepare(`
 		  SELECT * FROM chat_run_records
@@ -303,7 +299,7 @@ export function getSessionsHandle(userId = currentUserId()): SessionsHandle {
 	if (existing) return existing
 	const dataDir = ensureUserDir(cleanUserId)
 	mkdirSync(dataDir, { recursive: true })
-	const handle = createSessionsDb(join(dataDir, '.sessions.sqlite'))
+	const handle = createSessionsDb(join(dataDir, ".sessions.sqlite"))
 	handles.set(cleanUserId, handle)
 	return handle
 }
@@ -311,14 +307,15 @@ export function getSessionsHandle(userId = currentUserId()): SessionsHandle {
 export const db = new Proxy({} as DatabaseType, {
 	get(_target, prop) {
 		const handle = getSessionsHandle().db
-		const value = Reflect.get(handle, prop, handle)
-		return typeof value === 'function' ? value.bind(handle) : value
+		const value: unknown = Reflect.get(handle, prop, handle)
+		if (typeof value === "function") return (value as (...args: unknown[]) => unknown).bind(handle)
+		return value
 	},
-}) as DatabaseType
+})
 
 export const stmts = new Proxy({} as SessionStmts, {
 	get(_target, prop) {
 		const handle = getSessionsHandle().stmts
-		return Reflect.get(handle, prop, handle)
+		return Reflect.get(handle, prop, handle) as unknown
 	},
-}) as SessionStmts
+})

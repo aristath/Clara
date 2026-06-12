@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
+import type { LoopProtectedChatOptions } from "../llm/loop-protected-chat"
+import type { LLMOutputLoopError } from "../llm/repetition-guard"
 import type { ChatRun } from "./run-state"
 
 const mocks = vi.hoisted(() => ({
@@ -21,14 +23,14 @@ vi.mock("../llm/loop-protected-chat", () => ({
 	streamLoopProtectedChatCompletion: mocks.streamLoopProtectedChatCompletion,
 }))
 
-	function fakeRun(sessionId = ""): ChatRun {
-		return {
-			id: "run-1",
-			sessionId,
-			assistantMessageId: sessionId ? 1 : 0,
-			abort: new AbortController(),
-			streamEvents: [],
-			listeners: new Set(),
+function fakeRun(sessionId = ""): ChatRun {
+	return {
+		id: "run-1",
+		sessionId,
+		assistantMessageId: sessionId ? 1 : 0,
+		abort: new AbortController(),
+		streamEvents: [],
+		listeners: new Set(),
 		status: "running",
 		createdAt: 1000,
 		updatedAt: 1000,
@@ -41,6 +43,7 @@ vi.mock("../llm/loop-protected-chat", () => ({
 function chunkStream(chunks: unknown[]) {
 	return {
 		async *[Symbol.asyncIterator]() {
+			await Promise.resolve()
 			for (const chunk of chunks) yield chunk
 		},
 	}
@@ -52,10 +55,12 @@ describe("streamAssistantTurn", () => {
 	})
 
 	it("renders provider thinking deltas as think blocks", async () => {
-		mocks.streamLoopProtectedChatCompletion.mockReturnValue(chunkStream([
-			{ choices: [{ index: 0, delta: { thinking: "ponder" } }] },
-			{ choices: [{ index: 0, delta: { content: "answer" } }] },
-		]))
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
+			chunkStream([
+				{ choices: [{ index: 0, delta: { thinking: "ponder" } }] },
+				{ choices: [{ index: 0, delta: { content: "answer" } }] },
+			]),
+		)
 		const { streamAssistantTurn } = await import("./assistant-turn")
 
 		const result = await streamAssistantTurn({
@@ -71,19 +76,27 @@ describe("streamAssistantTurn", () => {
 		})
 
 		expect(result.emittedContent).toBe("<think>ponder</think>answer")
-		expect(mocks.emitRunText.mock.calls.map((call) => call[1]).join("")).toBe("<think>ponder</think>answer")
+		expect(mocks.emitRunText.mock.calls.map((call: unknown[]) => call[1] as string).join("")).toBe(
+			"<think>ponder</think>answer",
+		)
 	})
 
 	it("closes an open think block before appending the loop retry marker", async () => {
-		mocks.streamLoopProtectedChatCompletion.mockImplementation((_client, _params, options) => {
-			return {
-				async *[Symbol.asyncIterator]() {
-					yield { choices: [{ index: 0, delta: { reasoning_content: "looping" } }] }
-					await options.onLoopDetected?.(new Error("loop"), 0, { willRetry: true })
-					yield { choices: [{ index: 0, delta: { content: "recovered" } }] }
-				},
-			}
-		})
+		mocks.streamLoopProtectedChatCompletion.mockImplementation(
+			(_client: unknown, _params: unknown, options: LoopProtectedChatOptions) => {
+				return {
+					async *[Symbol.asyncIterator]() {
+						yield { choices: [{ index: 0, delta: { reasoning_content: "looping" } }] }
+						await options.onLoopDetected?.({
+							error: new Error("loop") as unknown as LLMOutputLoopError,
+							attempt: 0,
+							willRetry: true,
+						})
+						yield { choices: [{ index: 0, delta: { content: "recovered" } }] }
+					},
+				}
+			},
+		)
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		const result = await streamAssistantTurn({
 			run: fakeRun(),
@@ -101,9 +114,9 @@ describe("streamAssistantTurn", () => {
 	})
 
 	it("updates persistent assistant content while streaming", async () => {
-		mocks.streamLoopProtectedChatCompletion.mockReturnValue(chunkStream([
-			{ choices: [{ index: 0, delta: { content: "hello" } }] },
-		]))
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
+			chunkStream([{ choices: [{ index: 0, delta: { content: "hello" } }] }]),
+		)
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		const run = fakeRun("session-1")
 
@@ -123,10 +136,12 @@ describe("streamAssistantTurn", () => {
 	})
 
 	it("emits context usage metadata without adding it to assistant content", async () => {
-		mocks.streamLoopProtectedChatCompletion.mockReturnValue(chunkStream([
-			{ choices: [{ index: 0, delta: { content: "ok" } }] },
-			{ choices: [], usage: { prompt_tokens: 17, completion_tokens: 2, total_tokens: 19 } },
-		]))
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
+			chunkStream([
+				{ choices: [{ index: 0, delta: { content: "ok" } }] },
+				{ choices: [], usage: { prompt_tokens: 17, completion_tokens: 2, total_tokens: 19 } },
+			]),
+		)
 		const { streamAssistantTurn } = await import("./assistant-turn")
 		const run = fakeRun()
 
@@ -144,7 +159,7 @@ describe("streamAssistantTurn", () => {
 
 		expect(result.emittedContent).toBe("ok")
 		expect(result.lastUsageTokens).toBe(19)
-		expect(mocks.emitRunText.mock.calls.map((call) => call[1]).join("")).toBe("ok")
+		expect(mocks.emitRunText.mock.calls.map((call: unknown[]) => call[1] as string).join("")).toBe("ok")
 		expect(mocks.emitRunContextUsage).toHaveBeenCalledWith(run, {
 			model: "qwen",
 			requestIndex: 1,

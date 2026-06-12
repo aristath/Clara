@@ -19,7 +19,9 @@ function taskFolder(json?: string): string {
 
 describe("folderToTaskDefinition", () => {
 	it("maps schedulePolicy (staleAfterSeconds/runWhen/priority) from task.json", () => {
-		const dir = taskFolder(JSON.stringify({ name: "X", schedulePolicy: { staleAfterSeconds: 3900, runWhen: "idle", priority: 2 } }))
+		const dir = taskFolder(
+			JSON.stringify({ name: "X", schedulePolicy: { staleAfterSeconds: 3900, runWhen: "idle", priority: 2 } }),
+		)
 		const def = folderToTaskDefinition(dir, "x")
 		expect(def.schedulePolicy).toEqual({ staleAfterSeconds: 3900, runWhen: "idle", priority: 2 })
 	})

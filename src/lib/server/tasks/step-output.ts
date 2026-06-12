@@ -5,9 +5,9 @@ const MAX_LOOP_SUMMARY_CHARS = 240
 
 export function parseItems(raw: string, parseAs: "lines" | "json-array"): { items: string[] } {
 	if (parseAs === "json-array") {
-		const parsed = JSON.parse(raw)
+		const parsed: unknown = JSON.parse(raw)
 		if (!Array.isArray(parsed)) throw new Error(`JSON array expected but got ${typeof parsed}`)
-		return { items: parsed.map((x) => (typeof x === "string" ? x : JSON.stringify(x))) }
+		return { items: parsed.map((x: unknown) => (typeof x === "string" ? x : JSON.stringify(x))) }
 	}
 	return { items: lineItems(raw) }
 }
@@ -38,17 +38,22 @@ export function formatLoopSummary(count: number, iterationOutputs: string[] = []
 		return `- ${idx}: ${clipped}`
 	})
 	if (iterationOutputs.length > MAX_LOOP_SUMMARY_ITEMS) {
-		lines.push(`- ... ${iterationOutputs.length - MAX_LOOP_SUMMARY_ITEMS} more iteration output${iterationOutputs.length - MAX_LOOP_SUMMARY_ITEMS === 1 ? "" : "s"} omitted`)
+		lines.push(
+			`- ... ${iterationOutputs.length - MAX_LOOP_SUMMARY_ITEMS} more iteration output${iterationOutputs.length - MAX_LOOP_SUMMARY_ITEMS === 1 ? "" : "s"} omitted`,
+		)
 	}
 	return `${header}:\n${lines.join("\n")}`
 }
 
 function lineItems(raw: string): string[] {
-	return raw.split("\n").map((s) => s.trim()).filter(Boolean)
+	return raw
+		.split("\n")
+		.map((s) => s.trim())
+		.filter(Boolean)
 }
 
 function stripJsonFence(raw: string): string {
-	const match = raw.match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i)
+	const match = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(raw)
 	return match ? match[1].trim() : raw
 }
 

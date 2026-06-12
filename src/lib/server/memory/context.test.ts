@@ -44,11 +44,14 @@ describe("Memory chat context", () => {
 	})
 
 	it("formats only high-relevance memory records", () => {
-		const context = formatMemoryContext([
-			record("m1", "John dislikes yellow decor in the living room.", 0.72),
-			record("m2", "John once mentioned rain.", 0.12),
-			record("m3", "No relevance should not be injected.", null),
-		], 0.35)
+		const context = formatMemoryContext(
+			[
+				record("m1", "John dislikes yellow decor in the living room.", 0.72),
+				record("m2", "John once mentioned rain.", 0.12),
+				record("m3", "No relevance should not be injected.", null),
+			],
+			0.35,
+		)
 
 		expect(context).toContain("Relevant Memory")
 		expect(context).toContain("yellow decor")
@@ -59,10 +62,10 @@ describe("Memory chat context", () => {
 	it("keeps relevant memory context semantic even when old time metadata exists", () => {
 		const oldTimedMemory = record("m1", "John has an appointment tomorrow.", 0.9)
 		oldTimedMemory.metadata = { memory_scope: "working", kind: "short_term" }
-		const context = formatMemoryContext([
-			oldTimedMemory,
-			record("m2", "John prefers concise implementation notes.", 0.8),
-		], 0.35)
+		const context = formatMemoryContext(
+			[oldTimedMemory, record("m2", "John prefers concise implementation notes.", 0.8)],
+			0.35,
+		)
 
 		expect(context).not.toContain("time-relevant")
 		expect(context).toContain("appointment tomorrow")
@@ -74,7 +77,12 @@ describe("Memory chat context", () => {
 		const context = await buildMemoryContext(
 			{ ...settings, memoryContext: { enabled: false } },
 			[{ role: "user", content: "This is long enough to search memories." }],
-			{ queryRecords: async () => { calls++; return [] } },
+			{
+				queryRecords: () => {
+					calls++
+					return Promise.resolve([])
+				},
+			},
 		)
 
 		expect(context).toBeNull()
@@ -86,7 +94,12 @@ describe("Memory chat context", () => {
 		await buildMemoryContext(
 			{ ...settings, memoryContext: { timeoutMs: 10_000 } },
 			[{ role: "user", content: "This is long enough to search memories." }],
-			{ queryRecords: async (_query, opts) => { timeoutMs = opts.timeoutMs; return [] } },
+			{
+				queryRecords: (_query, opts) => {
+					timeoutMs = opts.timeoutMs
+					return Promise.resolve([])
+				},
+			},
 		)
 
 		expect(timeoutMs).toBe(10_000)
@@ -96,7 +109,11 @@ describe("Memory chat context", () => {
 		const context = await buildMemoryContext(
 			settings,
 			[{ role: "user", content: "This is long enough to search memories." }],
-			{ queryRecords: async () => { throw new Error("offline") } },
+			{
+				queryRecords: () => {
+					throw new Error("offline")
+				},
+			},
 		)
 
 		expect(context).toBeNull()

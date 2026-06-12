@@ -1,7 +1,5 @@
 import type OpenAI from "openai"
-import { errorMessage, isAbortError } from "$lib/errors"
-import { formatLocalDateTime } from "$lib/local-datetime"
-import type { RunMode } from "$lib/run-mode"
+import { errorMessage, formatLocalDateTime, isAbortError, shouldShowToolStreamTrace, type RunMode } from "@clara/shared"
 import { defaultWorkspace, ensureTaskWorkspace, expandPaths, resolveTaskCwd, valueUsesTaskCwd } from "../core/workspace"
 import { callMCPTool, toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
 import { extractXmlToolCalls, stripXmlToolCalls } from "./xml-tool-calls"
@@ -10,13 +8,12 @@ import { llmString } from "./strings"
 import { callBuiltinTool, getBuiltinToolDefinitions, type ToolContext } from "../tools/registry"
 import { assertToolAllowed, filterToolsForProfile, type ToolPermissionScope } from "../tools/permissions"
 import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from "./loop-protected-chat"
-import { shouldShowToolStreamTrace } from "$lib/tool-trace"
 
 export type ToolLoopChunk =
-	| { kind: "token";       text: string }
-	| { kind: "tool-call";   name: string; args: string }
+	| { kind: "token"; text: string }
+	| { kind: "tool-call"; name: string; args: string }
 	| { kind: "tool-result"; name: string; result: string }
-	| { kind: "done";        result: string }
+	| { kind: "done"; result: string }
 
 export type ToolLoopLogFn = (type: string, label: string | undefined, payload: string) => void
 
@@ -73,21 +70,25 @@ export async function* streamWithTools(
 		let content = ""
 		const toolCalls: Record<number, { id: string; name: string; arguments: string }> = {}
 
-		const stream = streamLoopProtectedChatCompletion(client, {
-			model,
-			messages,
-			tools: allTools.length > 0 ? allTools : undefined,
-			temperature: opts?.temperature,
-			stream: true as const,
-		}, {
-			signal: opts?.signal,
-			loopGuard: opts?.loopGuard,
-			...opts?.loopProtection,
-			onLoopDetected: async (error, attempt, context) => {
-				for (const key of Object.keys(toolCalls)) delete toolCalls[Number(key)]
-				await opts?.loopProtection?.onLoopDetected?.(error, attempt, context)
+		const stream = streamLoopProtectedChatCompletion(
+			client,
+			{
+				model,
+				messages,
+				tools: allTools.length > 0 ? allTools : undefined,
+				temperature: opts?.temperature,
+				stream: true as const,
 			},
-		})
+			{
+				signal: opts?.signal,
+				loopGuard: opts?.loopGuard,
+				...opts?.loopProtection,
+				onLoopDetected: async (event) => {
+					for (const key of Object.keys(toolCalls)) delete toolCalls[Number(key)]
+					await opts?.loopProtection?.onLoopDetected?.(event)
+				},
+			},
+		)
 
 		let streamError: unknown = null
 		try {
@@ -119,7 +120,9 @@ export async function* streamWithTools(
 		if (callList.length === 0) {
 			const recoverySource = content.includes("<tool_call>")
 				? content
-				: streamError ? errorMessage(streamError) : ""
+				: streamError
+					? errorMessage(streamError)
+					: ""
 			if (recoverySource.includes("<tool_call>")) {
 				const xmlCalls = extractXmlToolCalls(recoverySource)
 				if (xmlCalls.length > 0) {
@@ -128,6 +131,7 @@ export async function* streamWithTools(
 				}
 			}
 		}
+		// eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows the exact value caught from the stream (typed unknown); wrapping it would change the error identity callers depend on
 		if (streamError && callList.length === 0) throw streamError
 		if (callList.length === 0) {
 			opts?.logFn?.("llm_response", undefined, content)
@@ -147,7 +151,7 @@ export async function* streamWithTools(
 				type: "function" as const,
 				function: { name: tc.name, arguments: tc.arguments },
 			})),
-		} as OpenAI.Chat.ChatCompletionMessageParam)
+		})
 
 		for (const tc of callList) {
 			const showTrace = shouldShowToolStreamTrace(tc.name)
@@ -155,10 +159,13 @@ export async function* streamWithTools(
 			let argError: string | null = null
 			let argParseError = false
 			try {
-				const args = JSON.parse(tc.arguments || "{}")
+				const args: unknown = JSON.parse(tc.arguments || "{}")
 				try {
 					if (taskCwd && valueUsesTaskCwd(args)) await ensureTaskWorkspace(taskCwd)
-					resolvedArgs = expandPaths(args, { workspace, taskId, taskCwd, taskCwdResolver }) as Record<string, unknown>
+					resolvedArgs = expandPaths(args, { workspace, taskId, taskCwd, taskCwdResolver }) as Record<
+						string,
+						unknown
+					>
 				} catch (err: unknown) {
 					argError = errorMessage(err)
 				}
@@ -167,11 +174,12 @@ export async function* streamWithTools(
 				argParseError = true
 			}
 			const rawArgs = argError
-				? (
-					argParseError
-						? llmString("tool_errors.tool_loop.raw_json_parse_failed", { error: argError, arguments: tc.arguments })
-						: JSON.stringify({ rawArguments: tc.arguments, error: argError }, null, 2)
-				)
+				? argParseError
+					? llmString("tool_errors.tool_loop.raw_json_parse_failed", {
+							error: argError,
+							arguments: tc.arguments,
+						})
+					: JSON.stringify({ rawArguments: tc.arguments, error: argError }, null, 2)
 				: JSON.stringify(resolvedArgs, null, 2)
 			if (showTrace) yield { kind: "tool-call", name: tc.name, args: rawArgs }
 			opts?.logFn?.("tool_call", tc.name, rawArgs)
@@ -180,7 +188,9 @@ export async function* streamWithTools(
 			try {
 				if (argError) throw new Error(argError)
 				assertToolAllowed(opts?.toolPermissionScope, tc.name)
-				toolResult = (await callBuiltinTool(tc.name, resolvedArgs, opts?.toolCtx)) ?? (await callMCPTool(mcpHandles, tc.name, resolvedArgs))
+				toolResult =
+					(await callBuiltinTool(tc.name, resolvedArgs, opts?.toolCtx)) ??
+					(await callMCPTool(mcpHandles, tc.name, resolvedArgs))
 			} catch (err: unknown) {
 				toolResult = llmString("tool_results.execution_error", { tool_name: tc.name, error: errorMessage(err) })
 			}

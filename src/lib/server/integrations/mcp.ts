@@ -17,7 +17,7 @@ export interface MCPClientHandle {
 	client?: Client
 	url?: string
 	markUnhealthy?: (reason: unknown) => void
-	tools: Array<{ name: string; inputSchema: unknown }>
+	tools: { name: string; inputSchema: unknown }[]
 }
 
 export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
@@ -27,7 +27,7 @@ export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClie
 	const transport = new StdioClientTransport({
 		command: config.command,
 		args: config.args ?? [],
-		env: config.env ? { ...process.env, ...config.env } as Record<string, string> : undefined,
+		env: config.env ? ({ ...process.env, ...config.env } as Record<string, string>) : undefined,
 	})
 
 	const client = new Client({ name: "clara", version: "0.1.0" })
@@ -39,10 +39,10 @@ export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClie
 		name: config.name,
 		transport: "stdio",
 		client,
-			tools: tools.map((t) => ({
-				name: t.name,
-				inputSchema: t.inputSchema,
-			})),
+		tools: tools.map((t) => ({
+			name: t.name,
+			inputSchema: t.inputSchema,
+		})),
 	}
 }
 
@@ -52,13 +52,17 @@ async function connectHttpMCPServer(config: MCPServerConfig): Promise<MCPClientH
 		signal: AbortSignal.timeout(MCP_TOOL_TIMEOUT_MS),
 	})
 	if (!response.ok) throw new Error(`HTTP MCP server "${config.name}" returned ${response.status} from /tools`)
-	const payload = await response.json() as unknown
-	const tools = isRecord(payload) && Array.isArray(payload.tools)
-		? payload.tools.filter(isRecord).map((tool) => ({
-			name: typeof tool.name === "string" ? tool.name : "",
-			inputSchema: tool.inputSchema ?? {},
-		})).filter((tool) => tool.name)
-		: []
+	const payload = (await response.json()) as unknown
+	const tools =
+		isRecord(payload) && Array.isArray(payload.tools)
+			? payload.tools
+					.filter(isRecord)
+					.map((tool) => ({
+						name: typeof tool.name === "string" ? tool.name : "",
+						inputSchema: tool.inputSchema ?? {},
+					}))
+					.filter((tool) => tool.name)
+			: []
 	return {
 		name: config.name,
 		transport: "http",
@@ -75,7 +79,7 @@ export async function connectAllMCPServers(configs: MCPServerConfig[]): Promise<
 }
 
 export async function disconnectAllMCPServers(handles: MCPClientHandle[]): Promise<void> {
-	await Promise.allSettled(handles.map((h) => h.client?.close()))
+	await Promise.allSettled(handles.map((h) => (h.client ? h.client.close() : Promise.resolve())))
 }
 
 export function toOpenAITools(handles: MCPClientHandle[]): OpenAI.Chat.ChatCompletionTool[] {
@@ -108,13 +112,16 @@ export function toOpenAITools(handles: MCPClientHandle[]): OpenAI.Chat.ChatCompl
 }
 
 function mcpToolDescription(serverName: string, toolName: string): string {
-	return maybeLlmString(`mcp_tools.${serverName}.${toolName}.description`, {
-		server_name: serverName,
-		tool_name: toolName,
-	}) ?? llmString("mcp_tools.default.description", {
-		server_name: serverName,
-		tool_name: toolName,
-	})
+	return (
+		maybeLlmString(`mcp_tools.${serverName}.${toolName}.description`, {
+			server_name: serverName,
+			tool_name: toolName,
+		}) ??
+		llmString("mcp_tools.default.description", {
+			server_name: serverName,
+			tool_name: toolName,
+		})
+	)
 }
 
 function centralizeMcpInputSchema(serverName: string, toolName: string, inputSchema: unknown): Record<string, unknown> {
@@ -127,7 +134,10 @@ function centralizeMcpInputSchema(serverName: string, toolName: string, inputSch
 	return schema
 }
 
-function centralizeSchemaDescriptions(schema: unknown, context: { serverName: string; toolName: string; path: string[] }): void {
+function centralizeSchemaDescriptions(
+	schema: unknown,
+	context: { serverName: string; toolName: string; path: string[] },
+): void {
 	if (!isRecord(schema)) return
 	if (typeof schema.description === "string") {
 		const override = maybeLlmString(mcpSchemaDescriptionKey(context), {
@@ -151,10 +161,12 @@ function centralizeSchemaDescriptions(schema: unknown, context: { serverName: st
 
 	const items = schema.items
 	if (Array.isArray(items)) {
-		items.forEach((item, index) => centralizeSchemaDescriptions(item, {
-			...context,
-			path: [...context.path, String(index)],
-		}))
+		items.forEach((item, index) =>
+			centralizeSchemaDescriptions(item, {
+				...context,
+				path: [...context.path, String(index)],
+			}),
+		)
 	} else if (isRecord(items)) {
 		centralizeSchemaDescriptions(items, {
 			...context,
@@ -165,10 +177,12 @@ function centralizeSchemaDescriptions(schema: unknown, context: { serverName: st
 	for (const keyword of ["anyOf", "oneOf", "allOf"] as const) {
 		const variants = schema[keyword]
 		if (!Array.isArray(variants)) continue
-		variants.forEach((variant, index) => centralizeSchemaDescriptions(variant, {
-			...context,
-			path: [...context.path, keyword, String(index)],
-		}))
+		variants.forEach((variant, index) =>
+			centralizeSchemaDescriptions(variant, {
+				...context,
+				path: [...context.path, keyword, String(index)],
+			}),
+		)
 	}
 }
 
@@ -179,7 +193,7 @@ function mcpSchemaDescriptionKey(context: { serverName: string; toolName: string
 
 function cloneRecord(value: unknown): Record<string, unknown> | null {
 	if (!isRecord(value)) return null
-	return structuredClone(value) as Record<string, unknown>
+	return structuredClone(value)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -189,20 +203,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function callMCPTool(
 	handles: MCPClientHandle[],
 	toolName: string,
-	args: Record<string, unknown>
+	args: Record<string, unknown>,
 ): Promise<string> {
 	for (const handle of handles) {
 		const tool = handle.tools.find((t) => t.name === toolName)
 		if (!tool) continue
 		if (handle.transport === "http") {
-			const result = await callMcpWithFallback(
-				handle,
-				toolName,
-				args,
-				() => callHttpMCPTool(handle, toolName, args),
+			const result = await callMcpWithFallback(handle, toolName, args, () =>
+				callHttpMCPTool(handle, toolName, args),
 			)
 			if (result.isError) {
-				const err = new Error(result.text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }))
+				const err = new Error(
+					result.text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }),
+				)
 				if (toolName === SEARXNG_SEARCH_TOOL) return callSearchFallback(args, err)
 				throw err
 			}
@@ -212,25 +225,20 @@ export async function callMCPTool(
 			return result.text
 		}
 		if (!handle.client) continue
-		const result = await callMcpWithFallback(
-			handle,
-			toolName,
-			args,
-			async () => {
-				const raw = await withTimeout(
-					handle.client!.callTool({ name: toolName, arguments: args }),
-					MCP_TOOL_TIMEOUT_MS,
-					llmString("tool_results.mcp.timeout", {
-						tool_name: toolName,
-						seconds: MCP_TOOL_TIMEOUT_MS / 1000,
-					}),
-				)
-				return {
-					text: contentText(raw),
-					isError: isRecord(raw) && raw.isError === true,
-				}
-			},
-		)
+		const result = await callMcpWithFallback(handle, toolName, args, async () => {
+			const raw = await withTimeout(
+				handle.client!.callTool({ name: toolName, arguments: args }),
+				MCP_TOOL_TIMEOUT_MS,
+				llmString("tool_results.mcp.timeout", {
+					tool_name: toolName,
+					seconds: MCP_TOOL_TIMEOUT_MS / 1000,
+				}),
+			)
+			return {
+				text: contentText(raw),
+				isError: isRecord(raw) && raw.isError === true,
+			}
+		})
 		if (result.isError) {
 			const err = new Error(result.text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }))
 			if (toolName === SEARXNG_SEARCH_TOOL) return callSearchFallback(args, err)
@@ -295,7 +303,10 @@ async function callSearchFallback(args: Record<string, unknown>, originalError: 
 	try {
 		baseUrl = await searchFallbackBaseUrl()
 	} catch (err: unknown) {
-		throw new Error(`SearXNG failed (${originalError.message}); browser-search config failed (${messageFromError(err)})`)
+		throw new Error(
+			`SearXNG failed (${originalError.message}); browser-search config failed (${messageFromError(err)})`,
+			{ cause: err },
+		)
 	}
 	if (!baseUrl) throw originalError
 	const query = searchQuery(args)
@@ -308,7 +319,9 @@ async function callSearchFallback(args: Record<string, unknown>, originalError: 
 	})
 	const text = await response.text()
 	if (!response.ok) {
-		throw new Error(`SearXNG failed (${originalError.message}); browser-search fallback failed (${text || response.statusText})`)
+		throw new Error(
+			`SearXNG failed (${originalError.message}); browser-search fallback failed (${text || response.statusText})`,
+		)
 	}
 	if (!text.trim()) {
 		throw new Error(`SearXNG failed (${originalError.message}); browser-search fallback returned no results`)
@@ -343,14 +356,13 @@ function searchLimit(args: Record<string, unknown>): number {
 function looksLikeSearchFailure(text: string): boolean {
 	if (/\bURL:\s*https?:\/\//i.test(text)) return false
 	if (text.length > 1000) return false
-	return /\b429\b|rate\s*limit|too many requests|blocked|captcha|forbidden|timed out|unavailable|no results found/i.test(text)
+	return /\b429\b|rate\s*limit|too many requests|blocked|captcha|forbidden|timed out|unavailable|no results found/i.test(
+		text,
+	)
 }
 
 function isMissingPathError(err: unknown): boolean {
-	return typeof err === "object"
-		&& err !== null
-		&& "code" in err
-		&& (err as { code?: unknown }).code === "ENOENT"
+	return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "ENOENT"
 }
 
 function messageFromError(err: unknown): string {
@@ -366,7 +378,7 @@ function asError(err: unknown): Error {
 
 function contentText(result: unknown): string {
 	if (!isRecord(result)) return ""
-	const content = Array.isArray(result.content) ? result.content as Array<{ type: string; text?: string }> : []
+	const content = Array.isArray(result.content) ? (result.content as { type: string; text?: string }[]) : []
 	return content
 		.filter((c) => c.type === "text" && c.text)
 		.map((c) => c.text!)

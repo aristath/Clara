@@ -30,13 +30,19 @@ export async function compactConversation(
 		.filter((line): line is string => Boolean(line))
 		.join("\n\n")
 
-	const result = await createLoopProtectedChatCompletion(client, {
-		model,
-		messages: [{
-			role: "user",
-			content: llmString("compaction.prompt", { turns }),
-		}],
-	}, { signal })
+	const result = await createLoopProtectedChatCompletion(
+		client,
+		{
+			model,
+			messages: [
+				{
+					role: "user",
+					content: llmString("compaction.prompt", { turns }),
+				},
+			],
+		},
+		{ signal },
+	)
 
 	const summary = result.choices[0]?.message?.content ?? ""
 	return [
@@ -47,7 +53,10 @@ export async function compactConversation(
 
 function compactableLine(message: OpenAI.Chat.ChatCompletionMessageParam): string | null {
 	if (message.role !== "user" && message.role !== "assistant") return null
-	const text = messageParamText(message).replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<think>[\s\S]*/g, "").trim()
+	const text = messageParamText(message)
+		.replace(/<think>[\s\S]*?<\/think>/g, "")
+		.replace(/<think>[\s\S]*/g, "")
+		.trim()
 	if (!text) return null
 	const role = message.role === "user" ? llmString("compaction.role.user") : llmString("compaction.role.assistant")
 	return `${role}: ${text}`

@@ -32,9 +32,9 @@ export const filesystemTools: BuiltinTool[] = [
 				parameters: {
 					type: "object",
 					properties: {
-						path:    { type: "string",  description: "" },
-						content: { type: "string",  description: "" },
-						append:  { type: "boolean", description: "" },
+						path: { type: "string", description: "" },
+						content: { type: "string", description: "" },
+						append: { type: "boolean", description: "" },
 					},
 					required: ["path", "content"],
 				},
@@ -70,7 +70,10 @@ export const filesystemTools: BuiltinTool[] = [
 		execute: async ({ path }) => {
 			const entries = await readdir(requiredStringArg(path, "path"), { withFileTypes: true })
 			return entries
-				.map((e) => `${e.isDirectory() ? llmString("tool_results.list_directory.directory") : llmString("tool_results.list_directory.file")} ${e.name}`)
+				.map(
+					(e) =>
+						`${e.isDirectory() ? llmString("tool_results.list_directory.directory") : llmString("tool_results.list_directory.file")} ${e.name}`,
+				)
 				.join("\n")
 		},
 	},

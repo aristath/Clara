@@ -97,12 +97,12 @@ export function saveAvatarRules(rules: unknown): AvatarExpressionRule[] {
 	return normalized
 }
 
-export async function avatarRuleOptions(): Promise<AvatarRuleOptions> {
-	return {
+export function avatarRuleOptions(): Promise<AvatarRuleOptions> {
+	return Promise.resolve({
 		triggers: AVATAR_TRIGGER_OPTIONS,
-		tools: await avatarToolOptions(),
+		tools: avatarToolOptions(),
 		tasks: avatarTaskOptions(),
-	}
+	})
 }
 
 export function avatarRulesFrom(value: unknown): AvatarExpressionRule[] {
@@ -112,9 +112,8 @@ export function avatarRulesFrom(value: unknown): AvatarExpressionRule[] {
 
 function avatarRuleFrom(value: unknown, index: number): AvatarExpressionRule {
 	const raw = isRecord(value) ? value : {}
-	const trigger = typeof raw.eventType === "string" && raw.eventType.trim()
-		? raw.eventType.trim()
-		: "llm.request.started"
+	const trigger =
+		typeof raw.eventType === "string" && raw.eventType.trim() ? raw.eventType.trim() : "llm.request.started"
 	const filter = avatarRuleFilterFrom(raw.filter)
 	const rangeMin = intensityValue(raw.rangeMin, 0.4)
 	const rangeMax = intensityValue(raw.rangeMax, rangeMin)
@@ -154,7 +153,7 @@ function defaultRuleName(eventType: string): string {
 	return AVATAR_TRIGGER_OPTIONS.find((option) => option.eventType === eventType)?.label ?? "Avatar rule"
 }
 
-async function avatarToolOptions(): Promise<AvatarToolOption[]> {
+function avatarToolOptions(): AvatarToolOption[] {
 	const builtinTools = getBuiltinToolDefinitions()
 		.filter((tool) => tool.type === "function")
 		.map((tool) => ({

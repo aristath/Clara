@@ -7,11 +7,13 @@ const task: TaskDefinition = {
 	name: "Daily Research",
 	enabled: true,
 	schedule: null,
-	steps: [{
-		id: "summarize",
-		type: "prompt",
-		config: { prompt: "Summarize this." },
-	}],
+	steps: [
+		{
+			id: "summarize",
+			type: "prompt",
+			config: { prompt: "Summarize this." },
+		},
+	],
 }
 
 describe("taskContentHash", () => {
@@ -21,31 +23,39 @@ describe("taskContentHash", () => {
 	})
 
 	it("changes when task behavior changes", () => {
-		expect(taskContentHash(task)).not.toBe(taskContentHash({
-			...task,
-			steps: [{
-				id: "summarize",
-				type: "prompt",
-				config: { prompt: "Summarize this differently." },
-			}],
-		}))
+		expect(taskContentHash(task)).not.toBe(
+			taskContentHash({
+				...task,
+				steps: [
+					{
+						id: "summarize",
+						type: "prompt",
+						config: { prompt: "Summarize this differently." },
+					},
+				],
+			}),
+		)
 	})
 
 	it("changes when the task cwd changes", () => {
-		expect(taskContentHash(task)).not.toBe(taskContentHash({
-			...task,
-			cwd: "@/tasks/other",
-		}))
+		expect(taskContentHash(task)).not.toBe(
+			taskContentHash({
+				...task,
+				cwd: "@/tasks/other",
+			}),
+		)
 	})
 
 	it("does not change for scheduling or display metadata edits", () => {
-		expect(taskContentHash(task)).toBe(taskContentHash({
-			...task,
-			name: "Renamed",
-			description: "Different description",
-			enabled: false,
-			schedule: "0 9 * * *",
-			schedulePolicy: { staleAfterSeconds: 3600, runWhen: "idle", priority: 5 },
-		}))
+		expect(taskContentHash(task)).toBe(
+			taskContentHash({
+				...task,
+				name: "Renamed",
+				description: "Different description",
+				enabled: false,
+				schedule: "0 9 * * *",
+				schedulePolicy: { staleAfterSeconds: 3600, runWhen: "idle", priority: 5 },
+			}),
+		)
 	})
 })

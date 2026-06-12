@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import type { RunMode } from "$lib/run-mode"
+import type { RunMode } from "@clara/shared"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { resolveAgent } from "../instructions/agents"
 import type { Skill } from "../instructions/skills"

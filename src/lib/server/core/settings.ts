@@ -5,11 +5,22 @@ import { deepMerge } from "./overlay.ts"
 import { userSettingsPath } from "./users.ts"
 import { defaultWorkspace } from "./workspace.ts"
 import { getAppHandle } from "./app-db/index.ts"
-import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
-import { normalizeAutonomySettings } from "$lib/autonomy-settings"
-import { defaultToolIntentGuard, normalizeToolIntentGuard } from "$lib/tool-intent-guard"
-import { defaultToolPermissions, normalizeToolPermissions } from "$lib/tool-permissions"
-import { DEFAULT_URL_SUMMARIZER_BASE_URL, type DeviceSettings, type MCPServerConfig, type Settings, type UserPreferences } from "$lib/types/settings"
+import {
+	DEFAULT_ACTIVITY_HEARTBEAT_MS,
+	defaultToolIntentGuard,
+	defaultToolPermissions,
+	normalizeActivityHeartbeatMs,
+	normalizeAutonomySettings,
+	normalizeToolIntentGuard,
+	normalizeToolPermissions,
+} from "@clara/shared"
+import {
+	DEFAULT_URL_SUMMARIZER_BASE_URL,
+	type DeviceSettings,
+	type MCPServerConfig,
+	type Settings,
+	type UserPreferences,
+} from "$lib/types/settings"
 
 const DEVICE_SETTINGS_KEY = "device_settings"
 
@@ -19,7 +30,9 @@ function deviceDefaults(): DeviceSettings {
 		llmApiKey: process.env.LLM_API_KEY ?? "local",
 		defaultModel: "",
 		urlSummarizerBaseUrl: DEFAULT_URL_SUMMARIZER_BASE_URL,
-		activityHeartbeatMs: normalizeActivityHeartbeatMs(process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS),
+		activityHeartbeatMs: normalizeActivityHeartbeatMs(
+			process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
+		),
 		mcpServers: [],
 		toolPermissions: defaultToolPermissions(),
 		toolIntentGuard: defaultToolIntentGuard(),
@@ -36,12 +49,12 @@ function userPreferenceDefaults(): UserPreferences {
 
 export async function loadSettings(): Promise<Settings> {
 	return {
-		...(await loadDeviceSettings()),
+		...loadDeviceSettings(),
 		...(await loadUserPreferences()),
 	}
 }
 
-export async function loadDeviceSettings(): Promise<DeviceSettings> {
+export function loadDeviceSettings(): DeviceSettings {
 	const stored = getAppHandle().getAppSetting<Record<string, unknown>>(DEVICE_SETTINGS_KEY)
 	return deviceSettingsFrom(stored ?? {})
 }
@@ -51,7 +64,7 @@ export async function loadUserPreferences(): Promise<UserPreferences> {
 	return userPreferencesFrom(userSettings)
 }
 
-export async function saveDeviceSettings(settings: DeviceSettings): Promise<void> {
+export function saveDeviceSettings(settings: DeviceSettings): void {
 	getAppHandle().setAppSetting(DEVICE_SETTINGS_KEY, deviceSettingsFrom(settings))
 }
 
@@ -63,7 +76,7 @@ export async function saveUserPreferences(preferences: UserPreferences): Promise
 
 async function loadJson(path: string): Promise<Record<string, unknown>> {
 	try {
-		return JSON.parse(await readFile(path, "utf-8"))
+		return JSON.parse(await readFile(path, "utf-8")) as Record<string, unknown>
 	} catch (err) {
 		if (isMissingPathError(err)) return {}
 		throw err
@@ -75,10 +88,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isMissingPathError(err: unknown): boolean {
-	return typeof err === "object"
-		&& err !== null
-		&& "code" in err
-		&& (err as { code?: unknown }).code === "ENOENT"
+	return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "ENOENT"
 }
 
 function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>): Partial<DeviceSettings> {
@@ -90,11 +100,19 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 		...(typeof raw.llmBaseUrl === "string" ? { llmBaseUrl: raw.llmBaseUrl } : {}),
 		...(typeof raw.llmApiKey === "string" ? { llmApiKey: raw.llmApiKey } : {}),
 		...(typeof raw.defaultModel === "string" ? { defaultModel: raw.defaultModel } : {}),
-		...(typeof raw.urlSummarizerBaseUrl === "string" ? { urlSummarizerBaseUrl: raw.urlSummarizerBaseUrl.trim() || DEFAULT_URL_SUMMARIZER_BASE_URL } : {}),
-		...(raw.activityHeartbeatMs !== undefined ? { activityHeartbeatMs: normalizeActivityHeartbeatMs(raw.activityHeartbeatMs) } : {}),
+		...(typeof raw.urlSummarizerBaseUrl === "string"
+			? { urlSummarizerBaseUrl: raw.urlSummarizerBaseUrl.trim() || DEFAULT_URL_SUMMARIZER_BASE_URL }
+			: {}),
+		...(raw.activityHeartbeatMs !== undefined
+			? { activityHeartbeatMs: normalizeActivityHeartbeatMs(raw.activityHeartbeatMs) }
+			: {}),
 		...(Array.isArray(raw.mcpServers) ? { mcpServers: raw.mcpServers as MCPServerConfig[] } : {}),
-		...(raw.toolPermissions !== undefined ? { toolPermissions: normalizeToolPermissions(raw.toolPermissions) } : {}),
-		...(raw.toolIntentGuard !== undefined ? { toolIntentGuard: normalizeToolIntentGuard(raw.toolIntentGuard) } : {}),
+		...(raw.toolPermissions !== undefined
+			? { toolPermissions: normalizeToolPermissions(raw.toolPermissions) }
+			: {}),
+		...(raw.toolIntentGuard !== undefined
+			? { toolIntentGuard: normalizeToolIntentGuard(raw.toolIntentGuard) }
+			: {}),
 		...(autonomy ? { autonomy } : {}),
 		...(postRunHook ? { postRunHook } : {}),
 		...(memoryStore ? { memoryStore } : {}),
@@ -108,7 +126,7 @@ function pickAutonomySettings(value: unknown): DeviceSettings["autonomy"] | unde
 
 function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefined {
 	if (!isRecord(value)) return undefined
-	const mem0 = isRecord(value.mem0) ? value.mem0 as NonNullable<DeviceSettings["memoryStore"]>["mem0"] : undefined
+	const mem0 = isRecord(value.mem0) ? (value.mem0 as NonNullable<DeviceSettings["memoryStore"]>["mem0"]) : undefined
 	return mem0 ? { mem0 } : undefined
 }
 
@@ -120,22 +138,21 @@ function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefi
 
 function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>): Partial<UserPreferences> {
 	const raw = input as Record<string, unknown>
-	const workspace = typeof raw.workspace === "string"
-		? (raw.workspace.trim() || defaultWorkspace())
-		: defaultWorkspace()
+	const workspace =
+		typeof raw.workspace === "string" ? raw.workspace.trim() || defaultWorkspace() : defaultWorkspace()
 	return {
 		...(typeof raw.contextSize === "number" ? { contextSize: raw.contextSize } : {}),
 		workspace,
-		...(isRecord(raw.memoryContext) ? { memoryContext: raw.memoryContext as UserPreferences["memoryContext"] } : {}),
+		...(isRecord(raw.memoryContext) ? { memoryContext: raw.memoryContext } : {}),
 	}
 }
 
 function deviceSettingsFrom(input: Record<string, unknown> | Partial<DeviceSettings>): DeviceSettings {
-	const merged = deepMerge(deviceDefaults() as unknown as Record<string, unknown>, input as Record<string, unknown>)
-	return pickDeviceSettings(merged as Record<string, unknown>) as DeviceSettings
+	const merged = deepMerge(deviceDefaults() as unknown as Record<string, unknown>, input)
+	return pickDeviceSettings(merged) as DeviceSettings
 }
 
 function userPreferencesFrom(input: Record<string, unknown> | Partial<UserPreferences>): UserPreferences {
-	const merged = deepMerge(userPreferenceDefaults() as unknown as Record<string, unknown>, input as Record<string, unknown>)
-	return pickUserPreferences(merged as Record<string, unknown>) as UserPreferences
+	const merged = deepMerge(userPreferenceDefaults() as unknown as Record<string, unknown>, input)
+	return pickUserPreferences(merged) as UserPreferences
 }

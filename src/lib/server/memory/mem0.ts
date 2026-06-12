@@ -8,11 +8,7 @@ import {
 import { Mem0PgvectorInspector } from "./mem0/pgvector-inspector"
 import { createPgClient } from "./mem0/runtime"
 import { clampInt, clampNumber, isRecord, numberField, pgIdentifier, toMillis, toPgvectorRecord } from "./mem0/utils"
-import type {
-	NormalizedMem0Config,
-	PgClientFactory,
-	PgRecordRow,
-} from "./mem0/types"
+import type { NormalizedMem0Config, PgClientFactory, PgRecordRow } from "./mem0/types"
 import { normalizeMemoryStoreMetadata } from "./provenance"
 import type {
 	MemoryListOptions,
@@ -32,9 +28,15 @@ import type { Settings } from "$lib/types/settings"
 import { Memory, type MemoryConfig, type MemoryItem, type SearchResult } from "mem0ai/oss"
 
 export interface Mem0Client {
-	add(messages: string, config: { userId: string; metadata?: Record<string, unknown>; infer?: boolean }): Promise<SearchResult>
+	add(
+		messages: string,
+		config: { userId: string; metadata?: Record<string, unknown>; infer?: boolean },
+	): Promise<SearchResult>
 	get(memoryId: string): Promise<MemoryItem | null>
-	search(query: string, config: { topK?: number; threshold?: number; filters?: Record<string, unknown> }): Promise<SearchResult>
+	search(
+		query: string,
+		config: { topK?: number; threshold?: number; filters?: Record<string, unknown> },
+	): Promise<SearchResult>
 	update(memoryId: string, data: string): Promise<{ message: string }>
 	delete(memoryId: string): Promise<{ message: string }>
 }
@@ -54,7 +56,7 @@ export class Mem0MemoryStore implements MemoryStore {
 	constructor(
 		settings: Settings,
 		pgClientFactory: PgClientFactory = createPgClient,
-		mem0ClientFactory: Mem0ClientFactory = (config) => new Memory(config) as Mem0Client,
+		mem0ClientFactory: Mem0ClientFactory = (config) => new Memory(config),
 	) {
 		this.normalized = normalizeMem0Config(settings)
 		this.pgClientFactory = pgClientFactory
@@ -86,10 +88,12 @@ export class Mem0MemoryStore implements MemoryStore {
 		const result = await withTimeout(
 			"Mem0 memory search",
 			options.timeoutMs,
-			this.withMem0((client) => client.search(text, {
-				topK: clampInt(options.limit, 1, 20, 5),
-				filters: this.filters(options),
-			})),
+			this.withMem0((client) =>
+				client.search(text, {
+					topK: clampInt(options.limit, 1, 20, 5),
+					filters: this.filters(options),
+				}),
+			),
 		)
 		return result.results
 			.map((item) => toMemorySearchMatch(item, false))
@@ -110,11 +114,13 @@ export class Mem0MemoryStore implements MemoryStore {
 		const content = input.content.trim()
 		if (!content) throw new Error("Mem0 memory content is required")
 		const metadata = normalizeMemoryStoreMetadata(input) ?? {}
-		const result = await this.withMem0((client) => client.add(content, {
-			userId: this.config().userId,
-			metadata,
-			infer: this.config().infer,
-		}))
+		const result = await this.withMem0((client) =>
+			client.add(content, {
+				userId: this.config().userId,
+				metadata,
+				infer: this.config().infer,
+			}),
+		)
 		const memory = result.results[0]
 		if (!memory?.id) throw new Error("Mem0 did not return a stored memory ID")
 		return {
@@ -137,7 +143,7 @@ export class Mem0MemoryStore implements MemoryStore {
 		if (!content) throw new Error("Mem0 memory content is required")
 		const metadata = updatedRecordMetadata(existing, input)
 		await this.withMem0((client) => updateMem0Memory(client, id, content, metadata))
-		return await this.get(id) ?? { ...existing, content, metadata, tags: metadata.tags ?? existing.tags }
+		return (await this.get(id)) ?? { ...existing, content, metadata, tags: metadata.tags ?? existing.tags }
 	}
 
 	async reinforce(id: string, boost?: number): Promise<void> {
@@ -199,16 +205,24 @@ export class Mem0MemoryStore implements MemoryStore {
 		const tableName = pgIdentifier(this.config().collectionName)
 		try {
 			await client.connect()
-			const result = await client.query<PgRecordRow>(`
+			const result = await client.query<PgRecordRow>(
+				`
 				SELECT id::text AS id, payload
 				FROM ${tableName}
 				WHERE payload->>'user_id' = $1
 				ORDER BY random()
 				LIMIT $2
-			`, [userId, limit])
+			`,
+				[userId, limit],
+			)
 			return result.rows
 				.filter((row): row is PgRecordRow & { id: string; payload: Record<string, unknown> } => {
-					return typeof row.id === "string" && typeof row.payload === "object" && row.payload !== null && !Array.isArray(row.payload)
+					return (
+						typeof row.id === "string" &&
+						typeof row.payload === "object" &&
+						row.payload !== null &&
+						!Array.isArray(row.payload)
+					)
 				})
 				.map(toPgvectorRecord)
 		} finally {
@@ -230,16 +244,13 @@ export class Mem0MemoryStore implements MemoryStore {
 
 async function closeMem0Client(client: Mem0Client): Promise<void> {
 	const raw = client as Mem0Client & Record<string, unknown>
-	await Promise.all([
-		closeVectorStore(raw.vectorStore),
-		closeVectorStore(raw._entityStore),
-	])
+	await Promise.all([closeVectorStore(raw.vectorStore), closeVectorStore(raw._entityStore)])
 }
 
 async function closeVectorStore(value: unknown): Promise<void> {
 	if (!isRecord(value) || typeof value.close !== "function") return
 	try {
-		await value.close()
+		await (value.close as () => unknown)()
 	} catch (error) {
 		console.warn(`Failed to close Mem0 vector store: ${error instanceof Error ? error.message : String(error)}`)
 	}
@@ -277,7 +288,12 @@ async function updateMem0Memory(
 	metadata: Record<string, unknown>,
 ): Promise<void> {
 	const internal = client as Mem0Client & {
-		updateMemory?: (memoryId: string, data: string, existingEmbeddings: Record<string, number[]>, metadata?: Record<string, unknown>) => Promise<unknown>
+		updateMemory?: (
+			memoryId: string,
+			data: string,
+			existingEmbeddings: Record<string, number[]>,
+			metadata?: Record<string, unknown>,
+		) => Promise<unknown>
 	}
 	if (typeof internal.updateMemory === "function") {
 		await internal.updateMemory(id, content, {}, metadata)
@@ -291,13 +307,17 @@ function recordMetadata(record: MemoryRecord): Record<string, unknown> {
 }
 
 function updatedRecordMetadata(record: MemoryRecord, input: MemoryStoreUpdateInput): Record<string, unknown> {
-	const metadata = input.replaceMetadata ? { ...(input.metadata ?? {}) } : { ...recordMetadata(record), ...(input.metadata ?? {}) }
+	const metadata = input.replaceMetadata
+		? { ...(input.metadata ?? {}) }
+		: { ...recordMetadata(record), ...(input.metadata ?? {}) }
 	if (input.tags !== undefined) metadata.tags = input.tags
-	return normalizeMemoryStoreMetadata({
-		content: input.content ?? record.content,
-		tags: input.tags,
-		metadata,
-	}) ?? {}
+	return (
+		normalizeMemoryStoreMetadata({
+			content: input.content ?? record.content,
+			tags: input.tags,
+			metadata,
+		}) ?? {}
+	)
 }
 
 function toMemorySearchMatch(item: MemoryItem, similarityEligible: boolean): MemorySearchMatch {

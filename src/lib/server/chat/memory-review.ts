@@ -1,6 +1,6 @@
 import type { SessionStmts } from "../core/user-db.ts"
 import { stmts } from "../core/user-db.ts"
-import { formatLocalDateTime } from "../../local-datetime.ts"
+import { formatLocalDateTime } from "@clara/shared"
 import { displayText, parseStoredContent } from "../../types/chat.ts"
 
 const DEFAULT_LIMIT = 4

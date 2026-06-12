@@ -2,8 +2,13 @@ import { createHash } from "node:crypto"
 import type { SessionStmts } from "../core/user-db"
 import { db, stmts } from "../core/user-db"
 import type { Settings } from "$lib/types/settings"
-import { formatLocalDateTime } from "$lib/local-datetime"
-import { embedTextBatch, embeddingConfigFromSettings, embedTexts as embedWithOpenAICompatibleApi, type EmbeddingConfig } from "../embeddings"
+import { formatLocalDateTime } from "@clara/shared"
+import {
+	embedTextBatch,
+	embeddingConfigFromSettings,
+	embedTexts as embedWithOpenAICompatibleApi,
+	type EmbeddingConfig,
+} from "../embeddings"
 import { loadSettings } from "../core/settings"
 import { currentUserId, runWithUserContext } from "../core/users"
 import { llmString } from "../llm/strings"
@@ -72,7 +77,12 @@ export async function searchPreviousChats(
 	const embedTexts = options.embedTexts ?? embedWithOpenAICompatibleApi
 	const indexBatch = clampInt(options.indexBatch ?? DEFAULT_INDEX_BATCH, 0, 1000)
 	if (indexBatch > 0) {
-		await indexRecentMessages(settings, { stmts: handle, limit: indexBatch, embedTexts, before: options.indexBefore })
+		await indexRecentMessages(settings, {
+			stmts: handle,
+			limit: indexBatch,
+			embedTexts,
+			before: options.indexBefore,
+		})
 	}
 
 	const [queryVector] = await embedTexts([truncate(normalizedQuery, MAX_EMBED_TEXT_CHARS)], config)
@@ -84,7 +94,7 @@ export async function searchPreviousChats(
 	const ranked = rows
 		.map((row) => {
 			const vector = bufferToVector(row.embedding!, row.dim!)
-			if (!vector || vector.length !== queryVector.length) return null
+			if (vector?.length !== queryVector.length) return null
 			const score = cosineSimilarity(queryVector, vector)
 			return { row, score }
 		})
@@ -104,7 +114,12 @@ export async function searchPreviousChats(
 
 export async function indexRecentMessages(
 	settings: Settings,
-	options: { stmts?: SessionStmts; limit?: number; before?: number; embedTexts?: (texts: string[], config: EmbeddingConfig) => Promise<number[][]> } = {},
+	options: {
+		stmts?: SessionStmts
+		limit?: number
+		before?: number
+		embedTexts?: (texts: string[], config: EmbeddingConfig) => Promise<number[][]>
+	} = {},
 ): Promise<{ indexed: number; skipped: number }> {
 	const handle = options.stmts ?? stmts
 	const config = chatEmbeddingConfig(settings)
@@ -117,7 +132,11 @@ export async function indexRecentMessages(
 	if (!candidates.length) return { indexed: 0, skipped: scanned }
 
 	const embedTexts = options.embedTexts ?? embedWithOpenAICompatibleApi
-	const embeddings = await embedTextBatch(candidates.map((candidate) => candidate.text), config, embedTexts)
+	const embeddings = await embedTextBatch(
+		candidates.map((candidate) => candidate.text),
+		config,
+		embedTexts,
+	)
 	const now = Date.now()
 	let indexed = 0
 	for (let i = 0; i < candidates.length; i++) {
@@ -140,9 +159,9 @@ function collectEmbeddingCandidates(
 	handle: SessionStmts,
 	config: EmbeddingConfig,
 	options: { before: number; target: number },
-): { candidates: Array<{ row: MessageRow; text: string; hash: string }>; scanned: number } {
+): { candidates: { row: MessageRow; text: string; hash: string }[]; scanned: number } {
 	const pageSize = clampInt(Math.max(options.target * 4, DEFAULT_INDEX_SCAN_PAGE), 1, 5000)
-	const candidates: Array<{ row: MessageRow; text: string; hash: string }> = []
+	const candidates: { row: MessageRow; text: string; hash: string }[] = []
 	let cursor = Number.MAX_SAFE_INTEGER
 	let scanned = 0
 
@@ -155,12 +174,10 @@ function collectEmbeddingCandidates(
 			const text = embeddingText(row)
 			const hash = messageHash(row)
 			if (
-				text.length >= MIN_TEXT_LENGTH
-				&& (
-					row.embedding_hash !== hash
-					|| row.model !== config.model
-					|| (config.dimensions !== undefined && row.dim !== config.dimensions)
-				)
+				text.length >= MIN_TEXT_LENGTH &&
+				(row.embedding_hash !== hash ||
+					row.model !== config.model ||
+					(config.dimensions !== undefined && row.dim !== config.dimensions))
 			) {
 				candidates.push({ row, text, hash })
 				if (candidates.length >= options.target) break
@@ -177,22 +194,27 @@ export function queueChatEmbeddingIndex(options: { userId?: string; delayMs?: nu
 	const existing = queuedIndexTimers.get(userId)
 	if (existing) clearTimeout(existing)
 
-	const timer = setTimeout(() => {
-		queuedIndexTimers.delete(userId)
-		runWithUserContext(userId, () => {
-			void indexQueuedMessages(options.limit ?? 32).catch((err) => {
-				const message = err instanceof Error ? err.message : String(err)
-				console.warn(`Queued chat embedding index failed for ${userId}: ${message}`)
+	const timer = setTimeout(
+		() => {
+			queuedIndexTimers.delete(userId)
+			runWithUserContext(userId, () => {
+				void indexQueuedMessages(options.limit ?? 32).catch((err) => {
+					const message = err instanceof Error ? err.message : String(err)
+					console.warn(`Queued chat embedding index failed for ${userId}: ${message}`)
+				})
 			})
-		})
-	}, Math.max(0, options.delayMs ?? DEFAULT_QUEUE_DELAY_MS))
+		},
+		Math.max(0, options.delayMs ?? DEFAULT_QUEUE_DELAY_MS),
+	)
 	timer.unref?.()
 	queuedIndexTimers.set(userId, timer)
 }
 
 export function readChatEmbeddingStats(): ChatEmbeddingStats {
 	try {
-		const row = db.prepare(`
+		const row = db
+			.prepare(
+				`
 			select
 				(select count(*) from messages where content <> '') as messages,
 				(select count(*) from message_embeddings) as embeddings,
@@ -205,7 +227,9 @@ export function readChatEmbeddingStats(): ChatEmbeddingStats {
 					  and m.created_at < ?
 					  and m.id > coalesce(r.reviewed_through_id, 0)
 				) as pendingReviewMessages
-		`).get(Date.now() - 45 * 60_000) as {
+		`,
+			)
+			.get(Date.now() - 45 * 60_000) as {
 			messages: number
 			embeddings: number
 			reviewCursors: number
@@ -245,11 +269,7 @@ export function formatPreviousChatResults(results: PreviousChatSearchResult[]): 
 			snippet: result.snippet,
 		})
 	})
-	return [
-		llmString("tool_results.previous_chats.heading"),
-		"",
-		...parts,
-	].join("\n\n")
+	return [llmString("tool_results.previous_chats.heading"), "", ...parts].join("\n\n")
 }
 
 function chatEmbeddingConfig(settings: Settings): EmbeddingConfig {
@@ -259,14 +279,21 @@ function chatEmbeddingConfig(settings: Settings): EmbeddingConfig {
 }
 
 function buildContextSnippet(handle: SessionStmts, row: MessageRow): string {
-	const context = handle.listMessageContextWindow.all(row.session_id, Math.max(0, row.id - 2), row.id + 2) as MessageRow[]
-	const lines = context.map((message) => {
-		const text = truncate(normalizeText(messageText(message)), 500)
-		const role = message.role === "user"
-			? llmString("tool_results.previous_chats.role.user")
-			: llmString("tool_results.previous_chats.role.assistant")
-		return `${role}: ${text}`
-	}).filter((line) => line.trim().length > 0)
+	const context = handle.listMessageContextWindow.all(
+		row.session_id,
+		Math.max(0, row.id - 2),
+		row.id + 2,
+	) as MessageRow[]
+	const lines = context
+		.map((message) => {
+			const text = truncate(normalizeText(messageText(message)), 500)
+			const role =
+				message.role === "user"
+					? llmString("tool_results.previous_chats.role.user")
+					: llmString("tool_results.previous_chats.role.assistant")
+			return `${role}: ${text}`
+		})
+		.filter((line) => line.trim().length > 0)
 	return lines.join("\n")
 }
 

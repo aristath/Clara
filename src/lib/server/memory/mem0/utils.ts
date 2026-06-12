@@ -87,7 +87,8 @@ export function pgJsonKey(key: string): string {
 
 export function pgVectorLiteral(vector: number[]): string {
 	if (!vector.length) throw new Error("Cannot query pgvector with an empty embedding")
-	if (vector.some((value) => !Number.isFinite(value))) throw new Error("Cannot query pgvector with non-finite embedding values")
+	if (vector.some((value) => !Number.isFinite(value)))
+		throw new Error("Cannot query pgvector with non-finite embedding values")
 	return `[${vector.join(",")}]`
 }
 
@@ -96,7 +97,7 @@ export function isMissingPgvectorStore(error: unknown): boolean {
 }
 
 export function compactUndefined<T>(value: T): T {
-	if (Array.isArray(value)) return value.map((item) => compactUndefined(item)) as T
+	if (Array.isArray(value)) return value.map((item: unknown) => compactUndefined(item)) as T
 	if (!isRecord(value)) return value
 	const cleaned: Record<string, unknown> = {}
 	for (const [key, child] of Object.entries(value)) {

@@ -11,7 +11,9 @@ export interface LoopProtectedChatOptions {
 	loopGuard?: Partial<LoopGuardConfig> | false
 	maxRetries?: number
 	action?: LoopGuardAction
-	onLoopDetected?: (error: LLMOutputLoopError, attempt: number, context: { willRetry: boolean }) => void | Promise<void>
+	// Single event object (not positional args) so each consumer destructures only the
+	// fields it needs — e.g. a handler that only cares about `willRetry` need not name `error`.
+	onLoopDetected?: (event: { error: LLMOutputLoopError; attempt: number; willRetry: boolean }) => void | Promise<void>
 }
 
 const DEFAULT_MAX_RETRIES = envInt("CLARA_LOOP_GUARD_MAX_RETRIES", 3)
@@ -45,22 +47,25 @@ export async function* streamLoopProtectedChatCompletion(
 		else parentSignal?.addEventListener("abort", abortFromParent, { once: true })
 
 		const choices = new Map<number, ChoiceState>()
-		let loopError: LLMOutputLoopError | null = null
+		// Held in an object so the `detect` closure mutates a property rather than
+		// an outer `let`; the latter defeats TypeScript's control-flow narrowing of
+		// the variable at the throw sites below.
+		const loop: { error: LLMOutputLoopError | null } = { error: null }
 
 		const detect = () => {
-			if (loopError) return
+			if (loop.error) return
 			const hit = scanChoices(choices)
 			if (!hit) return
-			loopError = new LLMOutputLoopError({
+			loop.error = new LLMOutputLoopError({
 				period: hit.period,
 				repeats: hit.repeats,
 				snippet: hit.snippet,
 			})
 			if (action === "log") {
-				console.warn(loopError.message)
+				console.warn(loop.error.message)
 				return
 			}
-			requestAbort.abort(loopError)
+			requestAbort.abort(loop.error)
 		}
 
 		const firstGuard = createLLMOutputLoopGuard(options.loopGuard)
@@ -72,17 +77,17 @@ export async function* streamLoopProtectedChatCompletion(
 			for await (const chunk of stream) {
 				feedChoices(choices, chunk, options.loopGuard)
 				if (intervalMs === 0) detect()
-				if (loopError && action !== "log") throw loopError
+				if (loop.error && action !== "log") throw loop.error
 				yield chunk
 			}
-			if (loopError && action !== "log") throw loopError
+			if (loop.error && action !== "log") throw loop.error
 			return
 		} catch (err) {
-			if (!loopError) throw err
+			if (!loop.error) throw err
 			if (action === "log") throw err
 			const willRetry = attempt < maxRetries
-			await options.onLoopDetected?.(loopError, attempt, { willRetry })
-			if (!willRetry) throw loopError
+			await options.onLoopDetected?.({ error: loop.error, attempt, willRetry })
+			if (!willRetry) throw loop.error
 			injectCorrective(request, attempt)
 			continue
 		} finally {
@@ -98,23 +103,23 @@ export async function createLoopProtectedChatCompletion(
 	options: LoopProtectedChatOptions = {},
 ): Promise<OpenAI.Chat.ChatCompletion> {
 	let content = ""
-	let reasoning = ""
-	for await (const chunk of streamLoopProtectedChatCompletion(client, {
-		...params,
-		stream: true,
-	}, {
-		...options,
-		onLoopDetected: async (error, attempt, context) => {
-			content = ""
-			reasoning = ""
-			await options.onLoopDetected?.(error, attempt, context)
+	for await (const chunk of streamLoopProtectedChatCompletion(
+		client,
+		{
+			...params,
+			stream: true,
 		},
-	})) {
+		{
+			...options,
+			onLoopDetected: async (event) => {
+				content = ""
+				await options.onLoopDetected?.(event)
+			},
+		},
+	)) {
 		for (const choice of chunk.choices) {
 			const delta = choice.delta
 			if (delta?.content) content += delta.content
-			const r = reasoningDelta(delta)
-			if (r) reasoning += r
 		}
 	}
 	return {
@@ -122,17 +127,19 @@ export async function createLoopProtectedChatCompletion(
 		object: "chat.completion",
 		created: Math.floor(Date.now() / 1000),
 		model: params.model,
-		choices: [{
-			index: 0,
+		choices: [
+			{
+				index: 0,
 				message: {
 					role: "assistant",
 					content,
 					refusal: null,
 				},
-			finish_reason: "stop",
-			logprobs: null,
-		}],
-	} as OpenAI.Chat.ChatCompletion
+				finish_reason: "stop",
+				logprobs: null,
+			},
+		],
+	}
 }
 
 class ChoiceState {
@@ -161,7 +168,9 @@ class ChoiceState {
 	}
 }
 
-function cloneRequest(params: OpenAI.Chat.ChatCompletionCreateParamsStreaming): OpenAI.Chat.ChatCompletionCreateParamsStreaming {
+function cloneRequest(
+	params: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
+): OpenAI.Chat.ChatCompletionCreateParamsStreaming {
 	return {
 		...params,
 		messages: params.messages.map((message) => structuredClone(message)),
@@ -198,10 +207,7 @@ function scanChoices(choices: Map<number, ChoiceState>) {
 	return null
 }
 
-function injectCorrective(
-	request: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
-	attempt: number,
-) {
+function injectCorrective(request: OpenAI.Chat.ChatCompletionCreateParamsStreaming, attempt: number) {
 	const messages = [...request.messages]
 	messages.push({ role: "user", content: correctiveText(attempt) })
 	request.messages = messages

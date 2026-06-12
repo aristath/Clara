@@ -1,22 +1,22 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs"
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	statSync,
+	unlinkSync,
+} from "node:fs"
 import { randomUUID } from "node:crypto"
 import { basename, extname, join, resolve, sep } from "node:path"
 import { TASKS_DIR } from "../core/paths"
 import { appRoot } from "../core/app-root"
 import { writeFileAtomic } from "./markdown"
-import {
-	folderToTaskDefinition,
-	readTaskJson,
-	taskDirHasOrchestrator,
-} from "./loader"
+import { folderToTaskDefinition, taskDirHasOrchestrator } from "./loader"
 import type { DefinitionStoreOptions } from "./definitions"
-import type {
-	TaskDefinition,
-	TaskFileContent,
-	TaskFileInfo,
-	TaskMetaPatch,
-	TaskSchedulePolicy,
-} from "$lib/types/task"
+import type { TaskDefinition, TaskFileContent, TaskFileInfo, TaskMetaPatch, TaskSchedulePolicy } from "$lib/types/task"
 
 const CORE_TASK_DIR = join(appRoot(), "data", "tasks")
 const USER_TASK_DIR = TASKS_DIR
@@ -231,7 +231,9 @@ function assertValidJson(content: string): void {
 	try {
 		JSON.parse(content)
 	} catch (err: unknown) {
-		throw new Error(`task.json contains invalid JSON: ${err instanceof Error ? err.message : String(err)}`)
+		throw new Error(`task.json contains invalid JSON: ${err instanceof Error ? err.message : String(err)}`, {
+			cause: err,
+		})
 	}
 }
 
@@ -247,6 +249,7 @@ export function readFolderTaskMeta(id: string, options: DefinitionStoreOptions =
 	} catch (err: unknown) {
 		throw new Error(
 			`task.json is not valid JSON (${err instanceof Error ? err.message : String(err)}). Fix it in the Files tab before editing metadata.`,
+			{ cause: err },
 		)
 	}
 	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -334,6 +337,7 @@ function normalizeSchedulePolicy(value: TaskSchedulePolicy | null | undefined): 
 		if (stale !== undefined) policy.staleAfterSeconds = stale
 	}
 	if (value.runWhen === "idle" || value.runWhen === "immediate") policy.runWhen = value.runWhen
-	if (typeof value.priority === "number" && Number.isFinite(value.priority)) policy.priority = Math.trunc(value.priority)
+	if (typeof value.priority === "number" && Number.isFinite(value.priority))
+		policy.priority = Math.trunc(value.priority)
 	return Object.keys(policy).length > 0 ? policy : undefined
 }

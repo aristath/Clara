@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { imageTools } from "./images"
 
-function tool(tools: Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<unknown> }>, name: string) {
+function tool(tools: { name: string; execute: (args: Record<string, unknown>) => unknown }[], name: string) {
 	const found = tools.find((entry) => entry.name === name)
 	if (!found) throw new Error(`${name} tool missing`)
 	return found

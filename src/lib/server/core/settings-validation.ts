@@ -1,8 +1,11 @@
 import type { DeviceSettings, MCPServerConfig, UserPreferences } from "$lib/types/settings"
-import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
-import { normalizeAutonomySettings } from "$lib/autonomy-settings"
-import { normalizeToolIntentGuard } from "$lib/tool-intent-guard"
-import { normalizeToolPermissions } from "$lib/tool-permissions"
+import {
+	DEFAULT_ACTIVITY_HEARTBEAT_MS,
+	normalizeActivityHeartbeatMs,
+	normalizeAutonomySettings,
+	normalizeToolIntentGuard,
+	normalizeToolPermissions,
+} from "@clara/shared"
 import { defaultWorkspace } from "./workspace"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -18,7 +21,7 @@ function asStringArray(value: unknown, field: string): string[] {
 	if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
 		throw new Error(`${field} must be an array of strings`)
 	}
-	return value
+	return value as string[]
 }
 
 function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig {
@@ -96,7 +99,8 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		if (typeof raw.embeddingDims === "number") mem0.embeddingDims = Math.max(1, Math.floor(raw.embeddingDims))
 		if (typeof raw.disableHistory === "boolean") mem0.disableHistory = raw.disableHistory
 		if (typeof raw.infer === "boolean") mem0.infer = raw.infer
-		if (typeof raw.duplicateThreshold === "number") mem0.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
+		if (typeof raw.duplicateThreshold === "number")
+			mem0.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
 		result.memoryStore = { mem0 }
 	}
 	return result
@@ -113,10 +117,13 @@ export function validateUserPreferences(input: unknown): UserPreferences {
 	if (isRecord(input.memoryContext)) {
 		const memoryContext: UserPreferences["memoryContext"] = {}
 		if (typeof input.memoryContext.enabled === "boolean") memoryContext.enabled = input.memoryContext.enabled
-		if (typeof input.memoryContext.limit === "number") memoryContext.limit = Math.max(1, Math.floor(input.memoryContext.limit))
+		if (typeof input.memoryContext.limit === "number")
+			memoryContext.limit = Math.max(1, Math.floor(input.memoryContext.limit))
 		if (typeof input.memoryContext.minScore === "number") memoryContext.minScore = input.memoryContext.minScore
-		if (typeof input.memoryContext.maxChars === "number") memoryContext.maxChars = Math.max(200, Math.floor(input.memoryContext.maxChars))
-		if (typeof input.memoryContext.timeoutMs === "number") memoryContext.timeoutMs = Math.max(100, Math.floor(input.memoryContext.timeoutMs))
+		if (typeof input.memoryContext.maxChars === "number")
+			memoryContext.maxChars = Math.max(200, Math.floor(input.memoryContext.maxChars))
+		if (typeof input.memoryContext.timeoutMs === "number")
+			memoryContext.timeoutMs = Math.max(100, Math.floor(input.memoryContext.timeoutMs))
 		result.memoryContext = memoryContext
 	}
 	return result

@@ -7,7 +7,7 @@ export async function* runParallelLoop(
 	signal?: AbortSignal,
 	describeError?: (index: number) => { id: string; label: string; loopPath?: string },
 ): AsyncGenerator<ExecutionEvent, string[]> {
-	const results: string[] = new Array(items.length).fill("")
+	const results: string[] = new Array<string>(items.length).fill("")
 	const pending: ExecutionEvent[] = []
 	let notify: (() => void) | null = null
 	let active = 0
@@ -15,7 +15,10 @@ export async function* runParallelLoop(
 	let nextIdx = 0
 	let failed = false
 
-	const wake = () => { notify?.(); notify = null }
+	const wake = () => {
+		notify?.()
+		notify = null
+	}
 
 	const worker = async () => {
 		try {
@@ -67,7 +70,10 @@ export async function* runParallelLoop(
 
 	while (workersDone < workerCount || active > 0 || pending.length > 0) {
 		while (pending.length > 0) yield pending.shift()!
-		if (workersDone < workerCount || active > 0) await new Promise<void>(res => { notify = res })
+		if (workersDone < workerCount || active > 0)
+			await new Promise<void>((res) => {
+				notify = res
+			})
 	}
 	while (pending.length > 0) yield pending.shift()!
 

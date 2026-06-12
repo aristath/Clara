@@ -37,7 +37,7 @@ export function parseProperties(lines: string[], file: string): Frontmatter {
 	const data: Frontmatter = {}
 	for (const [index, line] of lines.entries()) {
 		if (!line.trim()) continue
-		const parts = line.match(/^([A-Za-z0-9_.-]+):(?:\s*(.*))?$/)
+		const parts = /^([A-Za-z0-9_.-]+):(?:\s*(.*))?$/.exec(line)
 		if (!parts) throw new Error(`Invalid metadata line ${index + 1} in ${file}`)
 		if (Object.hasOwn(data, parts[1])) throw new Error(`Duplicate metadata key "${parts[1]}" in ${file}`)
 		data[parts[1]] = parseScalar(parts[2] ?? "")
@@ -45,12 +45,7 @@ export function parseProperties(lines: string[], file: string): Frontmatter {
 	return data
 }
 
-export function assertKnownKeys(
-	props: Frontmatter,
-	allowed: Set<string>,
-	file: string,
-	context: string,
-): void {
+export function assertKnownKeys(props: Frontmatter, allowed: Set<string>, file: string, context: string): void {
 	for (const key of Object.keys(props)) {
 		if (allowed.has(key)) continue
 		throw new Error(`Unknown ${context} key "${key}" in ${file}`)
@@ -58,7 +53,7 @@ export function assertKnownKeys(
 }
 
 export function parseFrontmatter(raw: string, file: string): { data: Frontmatter; body: string } {
-	const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
+	const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw)
 	if (!match) throw new Error(`Task markdown ${file} must start with frontmatter`)
 
 	const data = parseProperties(match[1].split(/\r?\n/), file)
@@ -121,7 +116,7 @@ function parseScalar(value: string): FrontmatterValue {
 	if (!trimmed) return ""
 	if (/^"|-?\d|true$|false$|null$/.test(trimmed)) {
 		try {
-			const parsed = JSON.parse(trimmed)
+			const parsed: unknown = JSON.parse(trimmed)
 			if (
 				typeof parsed === "string" ||
 				typeof parsed === "number" ||

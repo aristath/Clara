@@ -11,9 +11,11 @@ describe("LLM strings", () => {
 	})
 
 	it("applies central text to exposed tool definitions", () => {
-		const byName = new Map(getBuiltinToolDefinitions()
-			.filter((tool) => tool.type === "function")
-			.map((tool) => [tool.function.name, tool]))
+		const byName = new Map(
+			getBuiltinToolDefinitions()
+				.filter((tool) => tool.type === "function")
+				.map((tool) => [tool.function.name, tool]),
+		)
 		expect(byName.get("remember_memory")?.function.description).toBe(llmString("tools.remember_memory.description"))
 		const properties = byName.get("remember_memory")?.function.parameters?.properties as Record<string, unknown>
 		expect(properties.content).toMatchObject({
@@ -27,20 +29,24 @@ describe("LLM strings", () => {
 	})
 
 	it("requires central text for contextual and built-in tool definitions", () => {
-		expect(() => getBuiltinToolDefinitions({
-			agentRunner: async () => "",
-			skills: [{ name: "imagegen", description: "Images", content: "# Skill" }],
-		})).not.toThrow()
+		expect(() =>
+			getBuiltinToolDefinitions({
+				agentRunner: () => Promise.resolve(""),
+				skills: [{ name: "imagegen", description: "Images", content: "# Skill" }],
+			}),
+		).not.toThrow()
 	})
 
 	it("does not silently fall back to TypeScript tool descriptions", () => {
-		expect(() => applyLlmStringsToToolDefinition({
-			type: "function",
-			function: {
-				name: "missing_test_tool",
-				description: "Hardcoded fallback",
-				parameters: { type: "object", properties: {} },
-			},
-		})).toThrow(/Missing LLM string "tools\.missing_test_tool\.description"/)
+		expect(() =>
+			applyLlmStringsToToolDefinition({
+				type: "function",
+				function: {
+					name: "missing_test_tool",
+					description: "Hardcoded fallback",
+					parameters: { type: "object", properties: {} },
+				},
+			}),
+		).toThrow(/Missing LLM string "tools\.missing_test_tool\.description"/)
 	})
 })

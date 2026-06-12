@@ -96,7 +96,7 @@ export function createTodoDb(path = TODO_DB_PATH): TodoHandle {
 let todoHandle: TodoHandle | null = null
 
 export function getTodoHandle(): TodoHandle {
-	if (!todoHandle) todoHandle = createTodoDb()
+	todoHandle ??= createTodoDb()
 	return todoHandle
 }
 
@@ -180,16 +180,15 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 			const now = Date.now()
 			const done = Object.hasOwn(patch, "done") ? patch.done === true : current.done
 			const stored = storedFields({
-				title: Object.hasOwn(patch, "title") ? patch.title ?? "" : current.title,
-				description: Object.hasOwn(patch, "description") ? patch.description ?? "" : current.description,
+				title: Object.hasOwn(patch, "title") ? (patch.title ?? "") : current.title,
+				description: Object.hasOwn(patch, "description") ? (patch.description ?? "") : current.description,
 				priority: Object.hasOwn(patch, "priority") ? patch.priority : current.priority,
 				tags: Object.hasOwn(patch, "tags") ? patch.tags : current.tags,
 				dueAt: Object.hasOwn(patch, "dueAt") ? patch.dueAt : current.dueAt,
 				metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
 			})
-			const sortOrder = Object.hasOwn(patch, "sortOrder") && patch.sortOrder != null
-				? patch.sortOrder
-				: current.sortOrder
+			const sortOrder =
+				Object.hasOwn(patch, "sortOrder") && patch.sortOrder != null ? patch.sortOrder : current.sortOrder
 			const completedAt = done ? (current.completedAt ?? now) : null
 			const row = updateItem.get({
 				id,
@@ -251,7 +250,9 @@ export function itemMatchesQuery(item: TodoItem, query: string): boolean {
 		item.tags.join(" "),
 		JSON.stringify(item.metadata),
 		JSON.stringify(item.dueAt),
-	].join(" ").toLocaleLowerCase()
+	]
+		.join(" ")
+		.toLocaleLowerCase()
 	return needles.every((needle) => haystack.includes(needle))
 }
 

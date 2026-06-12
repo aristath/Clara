@@ -28,9 +28,8 @@ export async function getAvatarStatus(): Promise<AvatarStatus> {
 	if (!isRecord(status)) throw new Error(llmString("tool_errors.avatar.status_shape"))
 	if (typeof status.expression !== "string") throw new Error(llmString("tool_errors.avatar.status_shape"))
 	const value = avatarValueFrom(status.value)
-	const revision = typeof status.revision === "number" && Number.isInteger(status.revision)
-		? status.revision
-		: undefined
+	const revision =
+		typeof status.revision === "number" && Number.isInteger(status.revision) ? status.revision : undefined
 	return { expression: status.expression, value, revision }
 }
 
@@ -76,15 +75,17 @@ async function requestAvatarJson(path: string, init: RequestInit): Promise<unkno
 		const text = await response.text()
 		const parsed = text.trim() ? parseJson(text, path) : null
 		if (!response.ok) {
-			throw new Error(llmString("tool_errors.avatar.http", {
-				status: response.status,
-				detail: avatarErrorDetail(parsed, text),
-			}))
+			throw new Error(
+				llmString("tool_errors.avatar.http", {
+					status: response.status,
+					detail: avatarErrorDetail(parsed, text),
+				}),
+			)
 		}
 		return parsed
 	} catch (err) {
 		if (isAbortError(err)) {
-			throw new Error(llmString("tool_errors.avatar.timeout", { timeout_ms: timeoutMs }))
+			throw new Error(llmString("tool_errors.avatar.timeout", { timeout_ms: timeoutMs }), { cause: err })
 		}
 		throw err
 	} finally {

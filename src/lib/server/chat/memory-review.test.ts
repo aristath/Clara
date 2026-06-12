@@ -9,9 +9,24 @@ describe("chat memory review candidates", () => {
 		const now = 10_000_000
 		stmts.insertSession.run("s1", "Living Room", now - 10_000, now - 10_000, null)
 		stmts.updateSessionArchive.run(now - 5_000, now - 5_000, "s1")
-		stmts.insertMessage.run("s1", "user", serializeContent(textContent("I like the glow of yellow curtains but not for my living room.")), now - 3_600_000)
-		stmts.insertMessage.run("s1", "assistant", serializeContent(textContent("Warm indirect lighting may preserve the mood without yellow fabric.")), now - 3_599_000)
-		stmts.insertMessage.run("s1", "user", serializeContent(textContent("This new message is too recent to review.")), now - 60_000)
+		stmts.insertMessage.run(
+			"s1",
+			"user",
+			serializeContent(textContent("I like the glow of yellow curtains but not for my living room.")),
+			now - 3_600_000,
+		)
+		stmts.insertMessage.run(
+			"s1",
+			"assistant",
+			serializeContent(textContent("Warm indirect lighting may preserve the mood without yellow fabric.")),
+			now - 3_599_000,
+		)
+		stmts.insertMessage.run(
+			"s1",
+			"user",
+			serializeContent(textContent("This new message is too recent to review.")),
+			now - 60_000,
+		)
 
 		const candidates = listChatMemoryReviewCandidates({
 			stmts,

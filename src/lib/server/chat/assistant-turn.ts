@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import { errorMessage, isAbortError } from "$lib/errors"
+import { errorMessage, isAbortError } from "@clara/shared"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
 import { emitChatActivity, emitRunContextUsage, emitRunText, maybePersistAssistant, type ChatRun } from "./run-state"
 import { ThinkTagWrapper } from "./think-wrapper"
@@ -86,68 +86,75 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		if (input.run.sessionId) maybePersistAssistant(input.run, input.contentPrefix + emittedContent)
 	}
 
-	const response = streamLoopProtectedChatCompletion(input.client, {
-		model: input.model,
-		messages: input.messages,
-		tools: input.tools.length > 0 ? input.tools : undefined,
-		stream: true as const,
-		stream_options: { include_usage: true },
-		temperature: input.temperature,
-	}, {
-		signal: input.signal,
-		onLoopDetected: (_error, _attempt, context) => {
-			toolCalls = []
-			const tail = thinkWrapper.finalize()
-			if (tail) emitAssistantChunk(tail)
-			emitAssistantChunk(context.willRetry ? LOOP_RETRY_MARKER : LOOP_STOP_MARKER)
-			thinkWrapper = new ThinkTagWrapper()
+	const response = streamLoopProtectedChatCompletion(
+		input.client,
+		{
+			model: input.model,
+			messages: input.messages,
+			tools: input.tools.length > 0 ? input.tools : undefined,
+			stream: true as const,
+			stream_options: { include_usage: true },
+			temperature: input.temperature,
 		},
-	})
+		{
+			signal: input.signal,
+			onLoopDetected: ({ willRetry }) => {
+				toolCalls = []
+				const tail = thinkWrapper.finalize()
+				if (tail) emitAssistantChunk(tail)
+				emitAssistantChunk(willRetry ? LOOP_RETRY_MARKER : LOOP_STOP_MARKER)
+				thinkWrapper = new ThinkTagWrapper()
+			},
+		},
+	)
 
 	let streamError: unknown = null
 	try {
-	for await (const chunk of response) {
-		const usage = (chunk as ChatChunkWithUsage).usage
-		if (typeof usage?.total_tokens === "number" && usage.total_tokens > 0) {
-			lastUsage = {
-				...(typeof usage.prompt_tokens === "number" ? { promptTokens: usage.prompt_tokens } : {}),
-				...(typeof usage.completion_tokens === "number" ? { completionTokens: usage.completion_tokens } : {}),
-				totalTokens: usage.total_tokens,
+		for await (const chunk of response) {
+			const usage = (chunk as ChatChunkWithUsage).usage
+			if (typeof usage?.total_tokens === "number" && usage.total_tokens > 0) {
+				lastUsage = {
+					...(typeof usage.prompt_tokens === "number" ? { promptTokens: usage.prompt_tokens } : {}),
+					...(typeof usage.completion_tokens === "number"
+						? { completionTokens: usage.completion_tokens }
+						: {}),
+					totalTokens: usage.total_tokens,
+				}
 			}
-		}
 
-		const delta = chunk.choices[0]?.delta
-		const reasoning = reasoningDelta(delta)
-		if (reasoning) {
-			emitToken("reasoning", reasoning)
-			emitAssistantChunk(thinkWrapper.push("reasoning", reasoning))
-		}
+			const delta = chunk.choices[0]?.delta
+			const reasoning = reasoningDelta(delta)
+			if (reasoning) {
+				emitToken("reasoning", reasoning)
+				emitAssistantChunk(thinkWrapper.push("reasoning", reasoning))
+			}
 
-		if (delta?.content) {
-			emitToken("content", delta.content)
-			emitAssistantChunk(thinkWrapper.push("content", delta.content))
-		}
+			if (delta?.content) {
+				emitToken("content", delta.content)
+				emitAssistantChunk(thinkWrapper.push("content", delta.content))
+			}
 
-		if (delta?.tool_calls) {
-			for (const toolCall of delta.tool_calls) {
-				emitChatActivity(input.run, "tool.call.delta", {
-					requestIndex: input.requestIndex,
-					callIndex: toolCall.index,
-					toolCallId: toolCall.id,
-					nameDelta: toolCall.function?.name,
-					argumentsDelta: toolCall.function?.arguments,
-				})
-				const existing = toolCalls[toolCall.index]
-				if (!existing) {
-					toolCalls[toolCall.index] = { ...toolCall }
-				} else {
-					existing.function = existing.function ?? {}
-					existing.function.arguments = (existing.function.arguments ?? "") + (toolCall.function?.arguments ?? "")
-					existing.function.name = existing.function.name ?? toolCall.function?.name
+			if (delta?.tool_calls) {
+				for (const toolCall of delta.tool_calls) {
+					emitChatActivity(input.run, "tool.call.delta", {
+						requestIndex: input.requestIndex,
+						callIndex: toolCall.index,
+						toolCallId: toolCall.id,
+						nameDelta: toolCall.function?.name,
+						argumentsDelta: toolCall.function?.arguments,
+					})
+					const existing = toolCalls[toolCall.index]
+					if (!existing) {
+						toolCalls[toolCall.index] = { ...toolCall }
+					} else {
+						existing.function = existing.function ?? {}
+						existing.function.arguments =
+							(existing.function.arguments ?? "") + (toolCall.function?.arguments ?? "")
+						existing.function.name = existing.function.name ?? toolCall.function?.name
+					}
 				}
 			}
 		}
-	}
 	} catch (err: unknown) {
 		if (isAbortError(err)) throw err
 		streamError = err
@@ -157,6 +164,8 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		model: input.model,
 		requestIndex: input.requestIndex,
 		sawFirstToken,
+		// `||` is intentional: a 0 token count must map to undefined (omit), which `??` would keep as 0.
+		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- 0 must fall through to undefined; `??` would preserve it
 		totalTokens: lastUsage?.totalTokens || undefined,
 	})
 
@@ -169,7 +178,9 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	if (toolCalls.length === 0) {
 		const recoverySource = assistantContent.includes("<tool_call>")
 			? assistantContent
-			: streamError ? errorMessage(streamError) : ""
+			: streamError
+				? errorMessage(streamError)
+				: ""
 		if (recoverySource.includes("<tool_call>")) {
 			const xmlCalls = extractXmlToolCalls(recoverySource)
 			if (xmlCalls.length > 0) {
@@ -185,13 +196,15 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			}
 		}
 	}
+	// eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows the exact value caught from the stream (typed unknown); wrapping it would change the error identity callers depend on
 	if (streamError && toolCalls.length === 0) throw streamError
 
-	if (lastUsage) emitContextUsage(input.run, {
-		model: input.model,
-		requestIndex: input.requestIndex,
-		...lastUsage,
-	})
+	if (lastUsage)
+		emitContextUsage(input.run, {
+			model: input.model,
+			requestIndex: input.requestIndex,
+			...lastUsage,
+		})
 
 	return { assistantContent, emittedContent, toolCalls, lastUsageTokens: lastUsage?.totalTokens ?? 0, tokenSeq }
 }

@@ -36,7 +36,7 @@ export async function withAbortTimeout<T>(
 	try {
 		return await operation(controller.signal)
 	} catch (error) {
-		if (controller.signal.aborted) throw new Error(`${label} timed out after ${ms}ms`)
+		if (controller.signal.aborted) throw new Error(`${label} timed out after ${ms}ms`, { cause: error })
 		throw error
 	} finally {
 		clearTimeout(timeout)

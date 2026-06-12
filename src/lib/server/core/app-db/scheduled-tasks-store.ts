@@ -1,6 +1,6 @@
-import type { Database as DatabaseType } from 'better-sqlite3'
-import { encodeJson, mapScheduledTask, mapScheduledTaskState } from './mappers.ts'
-import type { AppStatements } from './statements'
+import type { Database as DatabaseType } from "better-sqlite3"
+import { encodeJson, mapScheduledTask, mapScheduledTaskState } from "./mappers.ts"
+import type { AppStatements } from "./statements"
 import type {
 	ScheduledTask,
 	ScheduledTaskInput,
@@ -8,7 +8,7 @@ import type {
 	ScheduledTaskState,
 	ScheduledTaskStatePatch,
 	ScheduledTaskStateRow,
-} from './types'
+} from "./types"
 
 export function buildScheduledTasksStore(db: DatabaseType, stmts: AppStatements) {
 	const upsertScheduledTaskTx = db.transaction((task: ScheduledTaskInput, now: number) => {
@@ -23,7 +23,7 @@ export function buildScheduledTasksStore(db: DatabaseType, stmts: AppStatements)
 			now,
 			now,
 		)
-		stmts.insertScheduledTaskState.run(task.id, enabled ? 'idle' : 'disabled', now)
+		stmts.insertScheduledTaskState.run(task.id, enabled ? "idle" : "disabled", now)
 		stmts.syncScheduledTaskEnabledState.run({ scheduleId: task.id, enabled, updatedAt: now })
 	})
 
@@ -47,7 +47,7 @@ export function buildScheduledTasksStore(db: DatabaseType, stmts: AppStatements)
 	}
 
 	function ensureScheduledTaskState(scheduleId: string, now = Date.now()): ScheduledTaskState {
-		stmts.insertScheduledTaskState.run(scheduleId, 'idle', now)
+		stmts.insertScheduledTaskState.run(scheduleId, "idle", now)
 		const row = stmts.getScheduledTaskState.get(scheduleId) as ScheduledTaskStateRow | undefined
 		if (!row) throw new Error(`Scheduled task state could not be created for "${scheduleId}"`)
 		return mapScheduledTaskState(row)
@@ -58,20 +58,24 @@ export function buildScheduledTasksStore(db: DatabaseType, stmts: AppStatements)
 		return row ? mapScheduledTaskState(row) : null
 	}
 
-	function updateScheduledTaskState(scheduleId: string, patch: ScheduledTaskStatePatch, now = Date.now()): ScheduledTaskState | null {
+	function updateScheduledTaskState(
+		scheduleId: string,
+		patch: ScheduledTaskStatePatch,
+		now = Date.now(),
+	): ScheduledTaskState | null {
 		stmts.updateScheduledTaskState.run({
 			scheduleId,
 			status: patch.status ?? null,
-			hasLastStartedAt: Object.hasOwn(patch, 'lastStartedAt') ? 1 : 0,
+			hasLastStartedAt: Object.hasOwn(patch, "lastStartedAt") ? 1 : 0,
 			lastStartedAt: patch.lastStartedAt ?? null,
-			hasLastFinishedAt: Object.hasOwn(patch, 'lastFinishedAt') ? 1 : 0,
+			hasLastFinishedAt: Object.hasOwn(patch, "lastFinishedAt") ? 1 : 0,
 			lastFinishedAt: patch.lastFinishedAt ?? null,
-			hasLastSuccessAt: Object.hasOwn(patch, 'lastSuccessAt') ? 1 : 0,
+			hasLastSuccessAt: Object.hasOwn(patch, "lastSuccessAt") ? 1 : 0,
 			lastSuccessAt: patch.lastSuccessAt ?? null,
-			hasNextEligibleAt: Object.hasOwn(patch, 'nextEligibleAt') ? 1 : 0,
+			hasNextEligibleAt: Object.hasOwn(patch, "nextEligibleAt") ? 1 : 0,
 			nextEligibleAt: patch.nextEligibleAt ?? null,
 			consecutiveFailures: patch.consecutiveFailures ?? null,
-			hasLastError: Object.hasOwn(patch, 'lastError') ? 1 : 0,
+			hasLastError: Object.hasOwn(patch, "lastError") ? 1 : 0,
 			lastError: patch.lastError ?? null,
 			updatedAt: now,
 		})

@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import type { TaskDefinition, TaskSchedulePolicy, TaskStep } from "$lib/types/task"
 
 interface TaskJsonMeta {
@@ -24,7 +24,8 @@ function normalizeSchedulePolicy(value: TaskSchedulePolicy | undefined): TaskSch
 		policy.staleAfterSeconds = Math.max(0, Math.floor(value.staleAfterSeconds))
 	}
 	if (value.runWhen === "idle" || value.runWhen === "immediate") policy.runWhen = value.runWhen
-	if (typeof value.priority === "number" && Number.isFinite(value.priority)) policy.priority = Math.trunc(value.priority)
+	if (typeof value.priority === "number" && Number.isFinite(value.priority))
+		policy.priority = Math.trunc(value.priority)
 	return Object.keys(policy).length > 0 ? policy : undefined
 }
 

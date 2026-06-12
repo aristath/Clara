@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { firstNonEmpty } from "@clara/shared"
 import { SHARED_DIR } from "./paths"
 import { sanitizeUserId } from "./users"
 
@@ -32,7 +33,7 @@ export function serviceAuthHeaders(userId?: string): Record<string, string> {
 }
 
 export function serviceUserIdFromRequest(request: Request): string | null {
-	return request.headers.get(SERVICE_USER_HEADER)?.trim() || null
+	return firstNonEmpty(request.headers.get(SERVICE_USER_HEADER)) ?? null
 }
 
 export function resolveRequestUserId(input: {
@@ -42,19 +43,22 @@ export function resolveRequestUserId(input: {
 	serviceAuthenticated: boolean
 }): string {
 	const serviceUserId = input.serviceAuthenticated ? serviceUserIdFromRequest(input.request) : null
+	// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- `||` here intentionally lets an empty/whitespace-only authenticatedUserId fall through to the next source; `??` would keep "" and firstNonEmpty would trim, both altering the value handed to sanitizeUserId
 	return sanitizeUserId(input.authenticatedUserId || serviceUserId || input.fallbackUserId)
 }
 
 export function isServiceRequestAuthenticated(request: Request, expectedToken = serviceAuthToken()): boolean {
 	if (!expectedToken) return false
-	return tokenMatches(request.headers.get(SERVICE_TOKEN_HEADER), expectedToken)
-		|| tokenMatches(bearerToken(request.headers.get("authorization")), expectedToken)
+	return (
+		tokenMatches(request.headers.get(SERVICE_TOKEN_HEADER), expectedToken) ||
+		tokenMatches(bearerToken(request.headers.get("authorization")), expectedToken)
+	)
 }
 
 function bearerToken(value: string | null): string | null {
 	if (!value) return null
 	const [scheme, token] = value.trim().split(/\s+/, 2)
-	return scheme?.toLowerCase() === "bearer" ? token ?? null : null
+	return scheme?.toLowerCase() === "bearer" ? (token ?? null) : null
 }
 
 function tokenMatches(candidate: string | null, expectedToken: string): boolean {

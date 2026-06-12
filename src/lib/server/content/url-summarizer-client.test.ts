@@ -7,8 +7,9 @@ describe("normalizeUrlSummarizerBaseUrl", () => {
 	})
 
 	it("trims a configured service URL", () => {
-		expect(normalizeUrlSummarizerBaseUrl({ urlSummarizerBaseUrl: " http://192.168.1.22:8890/ " }))
-			.toBe("http://192.168.1.22:8890")
+		expect(normalizeUrlSummarizerBaseUrl({ urlSummarizerBaseUrl: " http://192.168.1.22:8890/ " })).toBe(
+			"http://192.168.1.22:8890",
+		)
 	})
 
 	it("rejects non-http service URLs", () => {
@@ -18,35 +19,45 @@ describe("normalizeUrlSummarizerBaseUrl", () => {
 
 describe("readArticle", () => {
 	it("posts to the service and returns the normalized article response", async () => {
-		const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
-			ok: true,
-			url: "https://example.com/a",
-			finalUrl: "https://example.com/a",
-			title: "Example",
-			summary: "Summary",
-			content: "Content",
-			contentChars: 7,
-			summaryChars: 7,
-			cacheStatus: "miss",
-			status: "ok",
-			method: "http",
-			attempts: [{ method: "http", ok: true, reason: "ok" }],
-		}), { status: 200, headers: { "Content-Type": "application/json" } }))
+		const fetchImpl = vi.fn(() =>
+			Promise.resolve(
+				new Response(
+					JSON.stringify({
+						ok: true,
+						url: "https://example.com/a",
+						finalUrl: "https://example.com/a",
+						title: "Example",
+						summary: "Summary",
+						content: "Content",
+						contentChars: 7,
+						summaryChars: 7,
+						cacheStatus: "miss",
+						status: "ok",
+						method: "http",
+						attempts: [{ method: "http", ok: true, reason: "ok" }],
+					}),
+					{ status: 200, headers: { "Content-Type": "application/json" } },
+				),
+			),
+		)
 
 		const result = await readArticle(
 			{ urlSummarizerBaseUrl: "http://summarizer.test/" },
 			{ url: "https://example.com/a", refresh: true, includeContent: true },
-			fetchImpl as unknown as typeof fetch,
+			fetchImpl,
 		)
 
-		expect(fetchImpl).toHaveBeenCalledWith("http://summarizer.test/v1/articles/read", expect.objectContaining({
-			method: "POST",
-			body: JSON.stringify({
-				url: "https://example.com/a",
-				refresh: true,
-				includeContent: true,
+		expect(fetchImpl).toHaveBeenCalledWith(
+			"http://summarizer.test/v1/articles/read",
+			expect.objectContaining({
+				method: "POST",
+				body: JSON.stringify({
+					url: "https://example.com/a",
+					refresh: true,
+					includeContent: true,
+				}),
 			}),
-		}))
+		)
 		expect(result).toMatchObject({
 			ok: true,
 			title: "Example",
@@ -57,25 +68,34 @@ describe("readArticle", () => {
 	})
 
 	it("throws when the service returns an article failure", async () => {
-		const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
-			ok: false,
-			url: "https://example.com/a",
-			finalUrl: "",
-			title: "",
-			summary: "",
-			contentChars: 0,
-			summaryChars: 0,
-			cacheStatus: "miss",
-			status: "extraction_failed",
-			method: "obscura",
-			error: "http: insufficient paragraphs; obscura: insufficient paragraphs",
-			attempts: [],
-		}), { status: 200, headers: { "Content-Type": "application/json" } }))
+		const fetchImpl = vi.fn(() =>
+			Promise.resolve(
+				new Response(
+					JSON.stringify({
+						ok: false,
+						url: "https://example.com/a",
+						finalUrl: "",
+						title: "",
+						summary: "",
+						contentChars: 0,
+						summaryChars: 0,
+						cacheStatus: "miss",
+						status: "extraction_failed",
+						method: "obscura",
+						error: "http: insufficient paragraphs; obscura: insufficient paragraphs",
+						attempts: [],
+					}),
+					{ status: 200, headers: { "Content-Type": "application/json" } },
+				),
+			),
+		)
 
-		await expect(readArticle(
-			{ urlSummarizerBaseUrl: "http://summarizer.test" },
-			{ url: "https://example.com/a" },
-			fetchImpl as unknown as typeof fetch,
-		)).rejects.toThrow(/insufficient paragraphs/)
+		await expect(
+			readArticle(
+				{ urlSummarizerBaseUrl: "http://summarizer.test" },
+				{ url: "https://example.com/a" },
+				fetchImpl as unknown as typeof fetch,
+			),
+		).rejects.toThrow(/insufficient paragraphs/)
 	})
 })

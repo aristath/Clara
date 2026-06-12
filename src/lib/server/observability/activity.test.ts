@@ -1,5 +1,14 @@
 import { describe, expect, it, beforeEach, vi } from "vitest"
-import { configureActivityHeartbeat, encodeActivitySse, emitActivity, heartbeatEvent, recentActivity, resetActivityForTests, startActivityHeartbeat, subscribeActivity } from "./activity"
+import {
+	configureActivityHeartbeat,
+	encodeActivitySse,
+	emitActivity,
+	heartbeatEvent,
+	recentActivity,
+	resetActivityForTests,
+	startActivityHeartbeat,
+	subscribeActivity,
+} from "./activity"
 
 beforeEach(() => resetActivityForTests())
 
@@ -36,7 +45,7 @@ describe("activity bus", () => {
 		emitActivity({ type: "two" })
 
 		expect(listener).toHaveBeenCalledTimes(1)
-		expect(listener.mock.calls[0][0].type).toBe("one")
+		expect((listener.mock.calls[0][0] as { type: string }).type).toBe("one")
 	})
 
 	it("encodes SSE with id, named event, and JSON data", () => {
@@ -57,9 +66,10 @@ describe("activity bus", () => {
 			now: 1234,
 			heartbeatMs: 1500,
 		})
+		const numberMatcher = expect.any(Number) as unknown
 		expect(heartbeatEvent().memory).toMatchObject({
-			rss: expect.any(Number),
-			heapUsed: expect.any(Number),
+			rss: numberMatcher,
+			heapUsed: numberMatcher,
 		})
 	})
 

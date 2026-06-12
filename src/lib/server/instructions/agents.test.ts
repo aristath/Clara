@@ -19,35 +19,45 @@ describe("resolveAgent", () => {
 		mkdirSync(join(root, "scripts"), { recursive: true })
 		mkdirSync(join(root, "data", "agents"), { recursive: true })
 		writeFileSync(join(root, "package.json"), '{"name":"clara"}')
-		writeFileSync(join(root, "data", "llm-strings.json"), JSON.stringify({
-			strings: {
-				"agents.skill_block": "\n\n## Skill: {{skill_name}}\n\n{{content}}",
-			},
-		}))
-		writeFileSync(join(root, "data", "agents", "tester.md"), `---
+		writeFileSync(
+			join(root, "data", "llm-strings.json"),
+			JSON.stringify({
+				strings: {
+					"agents.skill_block": "\n\n## Skill: {{skill_name}}\n\n{{content}}",
+				},
+			}),
+		)
+		writeFileSync(
+			join(root, "data", "agents", "tester.md"),
+			`---
 name: "Tester"
 skills:
   - active
   - disabled
 ---
 Base prompt.
-`)
+`,
+		)
 		vi.stubEnv("CLARA_APP_ROOT", root)
 		vi.doMock("./skills", () => ({
-			loadSkill: vi.fn(async (id: string) => id === "disabled"
-				? {
-					id,
-					name: "Disabled",
-					description: "disabled",
-					content: "DISABLED CONTENT",
-					disabled: true,
-				}
-				: {
-					id,
-					name: "Active",
-					description: "active",
-					content: "ACTIVE CONTENT",
-				}),
+			loadSkill: vi.fn((id: string) =>
+				Promise.resolve(
+					id === "disabled"
+						? {
+								id,
+								name: "Disabled",
+								description: "disabled",
+								content: "DISABLED CONTENT",
+								disabled: true,
+							}
+						: {
+								id,
+								name: "Active",
+								description: "active",
+								content: "ACTIVE CONTENT",
+							},
+				),
+			),
 		}))
 
 		const { resolveAgent } = await import("./agents")
@@ -63,11 +73,14 @@ Base prompt.
 		mkdirSync(join(root, "scripts"), { recursive: true })
 		mkdirSync(join(root, "data", "agents"), { recursive: true })
 		writeFileSync(join(root, "package.json"), '{"name":"clara"}')
-		writeFileSync(join(root, "data", "agents", "bad.md"), `---
+		writeFileSync(
+			join(root, "data", "agents", "bad.md"),
+			`---
 name: 42
 ---
 Base prompt.
-`)
+`,
+		)
 		vi.stubEnv("CLARA_APP_ROOT", root)
 
 		const { resolveAgent } = await import("./agents")
@@ -81,12 +94,15 @@ Base prompt.
 		mkdirSync(join(root, "scripts"), { recursive: true })
 		mkdirSync(join(root, "data", "skills", "bad"), { recursive: true })
 		writeFileSync(join(root, "package.json"), '{"name":"clara"}')
-		writeFileSync(join(root, "data", "skills", "bad", "SKILL.md"), `---
+		writeFileSync(
+			join(root, "data", "skills", "bad", "SKILL.md"),
+			`---
 name: 42
 description: broken
 ---
 Skill body.
-`)
+`,
+		)
 		vi.stubEnv("CLARA_APP_ROOT", root)
 
 		const { loadSkill } = await import("./skills")

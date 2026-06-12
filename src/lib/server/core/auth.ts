@@ -113,9 +113,7 @@ export async function updateCurrentUserProfile(
 	if (index < 0) throw new Error("Unknown user")
 
 	const current = records[index]
-	const label = input.label === undefined
-		? current.label
-		: normalizeLabel(input.label)
+	const label = input.label === undefined ? current.label : normalizeLabel(input.label)
 	const pin = input.pin === undefined || input.pin === "" ? null : validatePin(input.pin)
 	const updated: StoredUserProfile = {
 		...current,
@@ -168,9 +166,7 @@ function profileDetails(profile: StoredUserProfile): UserProfileDetails {
 function recordFailedLogin(userId: string, now: number): LoginFailure {
 	const attempts = readAuthAttempts()
 	const current = attempts[userId]
-	const failures = current?.lockedUntil && current.lockedUntil <= now
-		? 1
-		: (current?.failures ?? 0) + 1
+	const failures = current?.lockedUntil && current.lockedUntil <= now ? 1 : (current?.failures ?? 0) + 1
 	const lockedUntil = failures >= MAX_FAILED_ATTEMPTS ? now + LOCKOUT_MS : null
 	attempts[userId] = {
 		failures,
@@ -235,9 +231,7 @@ function verifySessionSignature(session: ParsedSessionCookie): boolean {
 }
 
 function signSession(userId: string, expiresAt: number, nonce: string): string {
-	return createHmac("sha256", authSecret())
-		.update(`${userId}.${expiresAt}.${nonce}`)
-		.digest("base64url")
+	return createHmac("sha256", authSecret()).update(`${userId}.${expiresAt}.${nonce}`).digest("base64url")
 }
 
 function authSecret(): string {

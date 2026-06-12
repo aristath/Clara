@@ -5,35 +5,45 @@ import { llmString } from "../llm/strings"
 
 describe("estimateTokens", () => {
 	it("counts text across plain and multipart chat messages", () => {
-		expect(estimateTokens([
-			{ role: "user", content: "hello" },
-			{ role: "assistant", content: [{ type: "text", text: "world!" }] },
-		])).toBe(Math.ceil(11 / 3.5))
+		expect(
+			estimateTokens([
+				{ role: "user", content: "hello" },
+				{ role: "assistant", content: [{ type: "text", text: "world!" }] },
+			]),
+		).toBe(Math.ceil(11 / 3.5))
 	})
 })
 
 describe("compactConversation", () => {
 	it("summarizes user-visible turns without think blocks", async () => {
-		const create = vi.fn(async () => ({
-			async *[Symbol.asyncIterator]() {
-				yield { choices: [{ delta: { content: "summary" } }] }
-			},
-		}))
+		const create = vi.fn(() =>
+			Promise.resolve({
+				async *[Symbol.asyncIterator]() {
+					await Promise.resolve()
+					yield { choices: [{ delta: { content: "summary" } }] }
+				},
+			}),
+		)
 		const client = {
 			chat: { completions: { create } },
 		} as unknown as OpenAI
 
-		const compacted = await compactConversation(client, "model", [
-			{ role: "system", content: "system prompt" },
-			{ role: "user", content: "question" },
-			{ role: "assistant", content: "<think>hidden</think>answer" },
-		], "final")
+		const compacted = await compactConversation(
+			client,
+			"model",
+			[
+				{ role: "system", content: "system prompt" },
+				{ role: "user", content: "question" },
+				{ role: "assistant", content: "<think>hidden</think>answer" },
+			],
+			"final",
+		)
 
 		expect(compacted).toEqual([
 			{ role: "user", content: llmString("compaction.continuation_user") },
 			{ role: "assistant", content: llmString("compaction.continuation_assistant", { summary: "summary" }) },
 		])
-		const calls = create.mock.calls as unknown as Array<[OpenAI.Chat.ChatCompletionCreateParamsStreaming]>
+		const calls = create.mock.calls as unknown as [OpenAI.Chat.ChatCompletionCreateParamsStreaming][]
 		const request = calls[0][0]
 		expect(request.stream).toBe(true)
 		expect(request.messages[0]?.content).toContain("User: question")

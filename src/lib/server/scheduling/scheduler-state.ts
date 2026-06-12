@@ -1,4 +1,4 @@
-import type { AppHandle, ScheduledTaskState, ScheduledTaskStatePatch } from "../core/app-db"
+import type { AppHandle, ScheduledTaskStatePatch } from "../core/app-db"
 import { taskStaleAfterSeconds } from "./scheduler-policy"
 
 function nextStaleEligibility(
@@ -17,7 +17,7 @@ function nextStaleEligibility(
 }
 
 function consecutiveFailures(app: AppHandle, scheduleId: string): number {
-	const state = app.getScheduledTaskState(scheduleId) as ScheduledTaskState | null
+	const state = app.getScheduledTaskState(scheduleId)
 	return state?.consecutiveFailures ?? 0
 }
 
@@ -28,7 +28,12 @@ export function markScheduleFinished(
 	error: string | null,
 	now = Date.now(),
 ) {
-	const failures = status === "error" ? consecutiveFailures(app, scheduleId) + 1 : status === "done" ? 0 : consecutiveFailures(app, scheduleId)
+	const failures =
+		status === "error"
+			? consecutiveFailures(app, scheduleId) + 1
+			: status === "done"
+				? 0
+				: consecutiveFailures(app, scheduleId)
 	const patch: ScheduledTaskStatePatch = {
 		lastFinishedAt: now,
 		consecutiveFailures: failures,
@@ -46,10 +51,14 @@ export function recoverInterruptedRuntimeWork(app: AppHandle) {
 	const recovered = app.recoverInterruptedWorkItems()
 	const now = Date.now()
 	for (const item of recovered) {
-		app.updateScheduledTaskState(item.scheduleId, {
-			status: "queued",
-			lastError: "Process restarted before this task work finished; queued to resume",
-		}, now)
+		app.updateScheduledTaskState(
+			item.scheduleId,
+			{
+				status: "queued",
+				lastError: "Process restarted before this task work finished; queued to resume",
+			},
+			now,
+		)
 	}
 	app.recoverInterruptedTaskRuns(now)
 }

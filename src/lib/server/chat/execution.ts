@@ -3,8 +3,7 @@ import { queueChatEmbeddingIndex } from "./search"
 import { interruptAutonomy } from "../autonomy/service"
 import { beginAgentWork } from "../core/agent-busy"
 import { wakeScheduler } from "../scheduling/scheduler"
-import { classifyToolIntent, normalizeToolIntentGuard } from "$lib/tool-intent-guard"
-import { errorMessage, isAbortError } from "$lib/errors"
+import { classifyToolIntent, errorMessage, isAbortError, normalizeToolIntentGuard } from "@clara/shared"
 import {
 	emitChatActivity,
 	emitRunCompact,
@@ -71,7 +70,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			messageCount: messages.length,
 		})
 
-		let currentMessages = [...systemMessages, ...cleanMessages]
+		const currentMessages = [...systemMessages, ...cleanMessages]
 		let lastAssistantContent = ""
 		let fullAssistantContent = ""
 		let lastUsageTokens = 0
@@ -163,20 +162,22 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					function: { name: toolCall.function!.name!, arguments: toolCall.function!.arguments ?? "{}" },
 				})),
 			})
-			currentMessages.push(...await executeToolCalls({
-				run,
-				requestIndex,
-				toolCalls: turn.toolCalls,
-				workspace,
-				toolContext,
-				toolPermissionScope,
-				mcpHandles,
-				onTrace: (chunk) => {
-					emitRunText(run, chunk)
-					fullAssistantContent += chunk
-					if (run.sessionId) persistAssistant(run, fullAssistantContent)
-				},
-			}))
+			currentMessages.push(
+				...(await executeToolCalls({
+					run,
+					requestIndex,
+					toolCalls: turn.toolCalls,
+					workspace,
+					toolContext,
+					toolPermissionScope,
+					mcpHandles,
+					onTrace: (chunk) => {
+						emitRunText(run, chunk)
+						fullAssistantContent += chunk
+						if (run.sessionId) persistAssistant(run, fullAssistantContent)
+					},
+				})),
+			)
 		}
 
 		if (terminalError) {
@@ -188,11 +189,20 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 
 		const contextSize = settings.contextSize ?? 0
 		if (contextSize > 0) {
-			const messagesWithFinal = [...currentMessages, { role: "assistant" as const, content: lastAssistantContent }]
+			const messagesWithFinal = [
+				...currentMessages,
+				{ role: "assistant" as const, content: lastAssistantContent },
+			]
 			const tokenCount = lastUsageTokens || estimateTokens(messagesWithFinal)
 			if (tokenCount >= contextSize * 0.8) {
 				try {
-					const compacted = await compactConversation(client, settings.defaultModel, currentMessages, lastAssistantContent, signal)
+					const compacted = await compactConversation(
+						client,
+						settings.defaultModel,
+						currentMessages,
+						lastAssistantContent,
+						signal,
+					)
 					const payload = Buffer.from(JSON.stringify(compacted)).toString("base64")
 					emitRunCompact(run, payload)
 				} catch (err: unknown) {

@@ -3,22 +3,24 @@ import { AVATAR_TRIGGER_OPTIONS, avatarRulesFrom } from "./rules"
 
 describe("avatar expression rules", () => {
 	it("normalizes the unified intensity range", () => {
-		const [rule] = avatarRulesFrom([{
-			id: "thinking",
-			name: "  Thinking ramps  ",
-			eventType: "llm.request.started",
-			filter: { channel: "content", errorOnly: "no" },
-			expression: "thinking",
-			rangeMin: 0.9,
-			rangeMax: 0.2,
-			finalRangeMin: 2,
-			finalRangeMax: 0.6,
-			rampTimeSeconds: -20,
-			restore: "idle",
-			holdSeconds: 4,
-			priority: 2.8,
-			updatedAt: 99.9,
-		}])
+		const [rule] = avatarRulesFrom([
+			{
+				id: "thinking",
+				name: "  Thinking ramps  ",
+				eventType: "llm.request.started",
+				filter: { channel: "content", errorOnly: "no" },
+				expression: "thinking",
+				rangeMin: 0.9,
+				rangeMax: 0.2,
+				finalRangeMin: 2,
+				finalRangeMax: 0.6,
+				rampTimeSeconds: -20,
+				restore: "idle",
+				holdSeconds: 4,
+				priority: 2.8,
+				updatedAt: 99.9,
+			},
+		])
 
 		expect(rule).toMatchObject({
 			id: "thinking",
@@ -61,20 +63,19 @@ describe("avatar expression rules", () => {
 	})
 
 	it("preserves negative-one as the indefinite hold sentinel", () => {
-		const [indefinite, malformed] = avatarRulesFrom([
-			{ holdSeconds: -1 },
-			{ holdSeconds: -2 },
-		])
+		const [indefinite, malformed] = avatarRulesFrom([{ holdSeconds: -1 }, { holdSeconds: -2 }])
 
 		expect(indefinite.holdSeconds).toBe(-1)
 		expect(malformed.holdSeconds).toBe(0)
 	})
 
 	it("maps the task failure option to task.finished errors", () => {
-		expect(AVATAR_TRIGGER_OPTIONS).toContainEqual(expect.objectContaining({
-			eventType: "task.finished",
-			label: "Task fails",
-			defaultFilter: { errorOnly: true },
-		}))
+		expect(AVATAR_TRIGGER_OPTIONS).toContainEqual(
+			expect.objectContaining({
+				eventType: "task.finished",
+				label: "Task fails",
+				defaultFilter: { errorOnly: true },
+			}),
+		)
 	})
 })

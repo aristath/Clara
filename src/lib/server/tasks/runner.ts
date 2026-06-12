@@ -5,9 +5,15 @@ import type { Settings } from "$lib/types/settings"
 import type { RunLogger } from "../observability/run-logs"
 import { emitToLiveRunStream, finishLiveRunStream } from "./live-run-streams"
 import { emitTaskActivity, emitTaskExecutionActivity } from "./activity"
-import { getAppHandle, type AppHandle, type TaskRun, type TaskRunStatus, type TaskRunStepInput, type TaskRunStepStatus } from "../core/app-db"
-import type { RunMode } from "$lib/run-mode"
-import { errorMessage } from "$lib/errors"
+import {
+	getAppHandle,
+	type AppHandle,
+	type TaskRun,
+	type TaskRunStatus,
+	type TaskRunStepInput,
+	type TaskRunStepStatus,
+} from "../core/app-db"
+import { errorMessage, type RunMode } from "@clara/shared"
 
 export interface PumpRunOptions {
 	runMode?: RunMode
@@ -68,14 +74,17 @@ function assertInterruptedStepsCanResume(app: AppHandle, runId: string, metadata
 		if (step.status !== "interrupted") continue
 		const policy = metadata.get(baseStepId(step.stepId))?.resumePolicy ?? step.resumePolicy
 		if (policy === "non_resumable") {
-			throw new Error(`Cannot resume task run ${runId}: interrupted step "${step.stepId}" is marked non_resumable`)
+			throw new Error(
+				`Cannot resume task run ${runId}: interrupted step "${step.stepId}" is marked non_resumable`,
+			)
 		}
 	}
 }
 
 function collectResumeOutputs(app: AppHandle, runId: string): TaskExecutionResumeState | undefined {
 	const completedStepIds = new Set(
-		app.listTaskRunSteps(runId)
+		app
+			.listTaskRunSteps(runId)
 			.filter((step) => step.status === "succeeded")
 			.map((step) => step.stepId),
 	)
@@ -133,7 +142,11 @@ export async function pumpRun(
 	}
 	const safeWrite = (line: string) => {
 		if (writeFailed) return
-		try { write(line) } catch { writeFailed = true }
+		try {
+			write(line)
+		} catch {
+			writeFailed = true
+		}
 	}
 	const updateTaskRun = (patch: Parameters<ReturnType<typeof getAppHandle>["updateTaskRun"]>[1]) => {
 		if (taskRunId) app.updateTaskRun(taskRunId, patch)
@@ -190,7 +203,9 @@ export async function pumpRun(
 		finishLiveRunStream(id, "error")
 		emitTaskActivity(activityRunId, task, "task.failed", { error: message })
 		await logger.finish(status)
-		try { onFinished?.() } catch (err) {
+		try {
+			onFinished?.()
+		} catch (err) {
 			console.error("Run completion callback failed:", err)
 		}
 		return status
@@ -205,7 +220,16 @@ export async function pumpRun(
 			resumed: Boolean(resume),
 			resumeStepCount: resume?.completedOutputs.size ?? 0,
 		})
-		for await (const event of executeTask(task, settings, entry.abort.signal, logger, initialOutputs, runMode, resume, { agentWorkOwned, ignoreAgentIdle, runId: durableTaskRunId })) {
+		for await (const event of executeTask(
+			task,
+			settings,
+			entry.abort.signal,
+			logger,
+			initialOutputs,
+			runMode,
+			resume,
+			{ agentWorkOwned, ignoreAgentIdle, runId: durableTaskRunId },
+		)) {
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToLiveRunStream(id, event)
 			emitTaskExecutionActivity(activityRunId, task, event)
@@ -213,7 +237,12 @@ export async function pumpRun(
 			if (event.type !== "node:token") appendTaskRunEvent(event.type, event, stepKey)
 			if (event.type === "node:start") {
 				updateTaskRun({ status: "running", currentStepId: stepKey })
-				if (stepKey) upsertTaskRunStep(stepKey, event.id, "running", { startedAt: Date.now(), completedAt: null, error: null })
+				if (stepKey)
+					upsertTaskRunStep(stepKey, event.id, "running", {
+						startedAt: Date.now(),
+						completedAt: null,
+						error: null,
+					})
 			}
 			if (event.type === "node:waiting") {
 				updateTaskRun({ status: "waiting", currentStepId: stepKey })
@@ -227,8 +256,9 @@ export async function pumpRun(
 				if (stepKey) upsertTaskRunStep(stepKey, event.id, "skipped", { completedAt: Date.now(), error: null })
 			}
 			if (event.type === "node:error") {
-				if (!firstNodeError) firstNodeError = `Step "${event.label}" failed: ${event.error}`
-				if (stepKey) upsertTaskRunStep(stepKey, event.id, "failed", { completedAt: Date.now(), error: event.error })
+				firstNodeError ??= `Step "${event.label}" failed: ${event.error}`
+				if (stepKey)
+					upsertTaskRunStep(stepKey, event.id, "failed", { completedAt: Date.now(), error: event.error })
 			}
 		}
 		status = entry.abort.signal.aborted ? "cancelled" : firstNodeError ? "error" : "done"
@@ -249,7 +279,9 @@ export async function pumpRun(
 		emitTaskActivity(activityRunId, task, "task.failed", { error: message })
 	} finally {
 		await logger.finish(status)
-		try { onFinished?.() } catch (err) {
+		try {
+			onFinished?.()
+		} catch (err) {
 			console.error("Run completion callback failed:", err)
 		}
 	}

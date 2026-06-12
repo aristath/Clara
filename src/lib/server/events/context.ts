@@ -21,12 +21,7 @@ export function formatEventContext(options: EventContextOptions = {}): string | 
 	const sections = contextOccurrenceSections(occurrences, now)
 	if (!sections.length) return null
 
-	return [
-		"# Events",
-		"Nearest past and upcoming events within two weeks.",
-		"",
-		...sections,
-	].join("\n")
+	return ["# Events", "Nearest past and upcoming events within two weeks.", "", ...sections].join("\n")
 }
 
 function eventContextWindow(now: number): { from: number; to: number } {
@@ -53,10 +48,7 @@ function contextOccurrenceSections(occurrences: EventOccurrence[], now: number):
 }
 
 function formatOccurrenceLine(occurrence: EventOccurrence): string {
-	const parts = [
-		`event_id=${occurrence.itemId}`,
-		`at=${JSON.stringify(occurrence.at)}`,
-	]
+	const parts = [`event_id=${occurrence.itemId}`, `at=${JSON.stringify(occurrence.at)}`]
 	if (occurrence.duration !== "PT0S") parts.push(`duration=${occurrence.duration}`)
 	if (occurrence.allDay) parts.push("all_day=true")
 	if (occurrence.recurring) parts.push("recurring=true")

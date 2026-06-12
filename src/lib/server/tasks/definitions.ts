@@ -13,24 +13,11 @@ import {
 	writeTaskMarkdownFile,
 	writeTaskMarkdownSource,
 } from "./markdown"
-import {
-	lintTaskDefinition,
-	validateTaskDefinition,
-} from "./validation"
-import {
-	taskDirHasOrchestrator,
-	getOrchestratorPath,
-	readOrchestratorSource,
-	readTaskJson,
-	folderToTaskDefinition,
-} from "./loader"
+import { lintTaskDefinition, validateTaskDefinition } from "./validation"
+import { taskDirHasOrchestrator, readOrchestratorSource, folderToTaskDefinition } from "./loader"
 import { ensureUserFolderCopy } from "./folder-files"
 import { writeFileAtomic } from "./markdown"
-import type {
-	DefinitionLintResult,
-	TaskDefinition,
-	TaskDefinitionEntry,
-} from "$lib/types/task"
+import type { DefinitionLintResult, TaskDefinition, TaskDefinitionEntry } from "$lib/types/task"
 
 const CORE_TASK_DIR = join(appRoot(), "data", "tasks")
 const USER_TASK_DIR = TASKS_DIR
@@ -88,12 +75,7 @@ function parseErrorMessage(err: unknown): string {
 	return err instanceof Error ? err.message : String(err)
 }
 
-function invalidTaskEntry(
-	id: string,
-	error: string,
-	source: "core" | "user",
-	taskDir?: string,
-): TaskDefinitionEntry {
+function invalidTaskEntry(id: string, error: string, source: "core" | "user", taskDir?: string): TaskDefinitionEntry {
 	return {
 		id,
 		name: id,
@@ -113,13 +95,10 @@ function isValidTaskEntry(task: TaskDefinitionEntry): task is TaskDefinition {
 	return !("invalid" in task && task.invalid)
 }
 
-function listTaskEntriesFromDir(
-	dir: string,
-	source: "core" | "user",
-): TaskDefinitionEntry[] {
-	const mdEntries = readTaskMarkdownDirSafe(dir).map((result) => (
-		result.task ?? invalidTaskEntry(result.id, result.error ?? "Invalid task definition", source)
-	))
+function listTaskEntriesFromDir(dir: string, source: "core" | "user"): TaskDefinitionEntry[] {
+	const mdEntries = readTaskMarkdownDirSafe(dir).map(
+		(result) => result.task ?? invalidTaskEntry(result.id, result.error ?? "Invalid task definition", source),
+	)
 
 	const folderEntries: TaskDefinitionEntry[] = []
 	try {
@@ -185,30 +164,22 @@ export function listTaskEntries(options: DefinitionStoreOptions = {}): TaskDefin
 	return mergeDefinitions(core, user)
 }
 
-export function getTask(
-	id: string,
-	options: DefinitionStoreOptions = {},
-): TaskDefinition | null {
+export function getTask(id: string, options: DefinitionStoreOptions = {}): TaskDefinition | null {
 	const task = getTaskEntry(id, options)
 	return task && isValidTaskEntry(task) ? task : null
 }
 
-export function getTaskEntry(
-	id: string,
-	options: DefinitionStoreOptions = {},
-): TaskDefinitionEntry | null {
+export function getTaskEntry(id: string, options: DefinitionStoreOptions = {}): TaskDefinitionEntry | null {
 	return listTaskEntries(options).find((task) => task.id === id) ?? null
 }
 
-export function getTaskByName(
-	nameOrId: string,
-	options: DefinitionStoreOptions = {},
-): TaskDefinition | null {
+export function getTaskByName(nameOrId: string, options: DefinitionStoreOptions = {}): TaskDefinition | null {
 	const needle = nameOrId.trim().toLowerCase()
 	if (!needle) return null
-	return listTasks(options).find((task) =>
-		task.id.toLowerCase() === needle || task.name.toLowerCase() === needle
-	) ?? null
+	return (
+		listTasks(options).find((task) => task.id.toLowerCase() === needle || task.name.toLowerCase() === needle) ??
+		null
+	)
 }
 
 /**
@@ -225,10 +196,7 @@ export function serializeTask<T extends TaskDefinitionEntry>(task: T): T {
 	return { ...rest, format: taskDir ? "folder" : "markdown" } as T
 }
 
-export function saveTask(
-	task: TaskDefinition,
-	options: DefinitionStoreOptions = {},
-): TaskDefinition {
+export function saveTask(task: TaskDefinition, options: DefinitionStoreOptions = {}): TaskDefinition {
 	const normalized = validateTaskDefinition(task)
 	if (normalized.enabled) {
 		const result = lintTaskDefinition(normalized)
@@ -237,11 +205,7 @@ export function saveTask(
 	return writeTaskMarkdownFile(userTaskDir(options), normalized)
 }
 
-export function saveTaskMarkdown(
-	id: string,
-	markdown: string,
-	options: DefinitionStoreOptions = {},
-): TaskDefinition {
+export function saveTaskMarkdown(id: string, markdown: string, options: DefinitionStoreOptions = {}): TaskDefinition {
 	const normalized = taskMarkdownToDefinition(markdown, taskMarkdownPath(userTaskDir(options), id))
 	if (normalized.enabled) {
 		const result = lintTaskDefinition(normalized)
@@ -260,7 +224,9 @@ export function saveOrchestrator(
 		try {
 			JSON.parse(jsonContent)
 		} catch (err: unknown) {
-			throw new Error(`task.json contains invalid JSON: ${err instanceof Error ? err.message : String(err)}`)
+			throw new Error(`task.json contains invalid JSON: ${err instanceof Error ? err.message : String(err)}`, {
+				cause: err,
+			})
 		}
 	}
 	// Copy-on-write: on first edit of a core task this copies the WHOLE folder
@@ -274,10 +240,7 @@ export function saveOrchestrator(
 	return folderToTaskDefinition(taskFolder, id)
 }
 
-export function getTaskMarkdown(
-	id: string,
-	options: DefinitionStoreOptions = {},
-): string | null {
+export function getTaskMarkdown(id: string, options: DefinitionStoreOptions = {}): string | null {
 	const userSource = readTaskMarkdownSource(userTaskDir(options), id)
 	if (userSource !== null) return userSource
 	const coreSource = readTaskMarkdownSource(coreTaskDir(options), id)
@@ -295,10 +258,7 @@ export function getTaskMarkdown(
 	return task ? taskToMarkdown(task) : null
 }
 
-export function deleteTask(
-	id: string,
-	options: DefinitionStoreOptions = {},
-): boolean {
+export function deleteTask(id: string, options: DefinitionStoreOptions = {}): boolean {
 	const deleted = deleteTaskMarkdownFile(userTaskDir(options), id)
 	if (deleted) return true
 
@@ -313,23 +273,18 @@ export function deleteTask(
 	return false
 }
 
-export function lintTask(
-	id: string,
-	options: DefinitionStoreOptions = {},
-): DefinitionLintResult | null {
+export function lintTask(id: string, options: DefinitionStoreOptions = {}): DefinitionLintResult | null {
 	const task = getTaskEntry(id, options)
 	if (!task) return null
 	if (!isValidTaskEntry(task)) return { ok: false, errors: [task.error], warnings: [] }
 	return lintTaskDefinition(task)
 }
 
-export function taskDefinitionExists(
-	id: string,
-	options: DefinitionStoreOptions = {},
-): boolean {
+export function taskDefinitionExists(id: string, options: DefinitionStoreOptions = {}): boolean {
 	if (getTaskEntry(id, options)) return true
 	try {
-		if (taskMarkdownFileExists(userTaskDir(options), id) || taskMarkdownFileExists(coreTaskDir(options), id)) return true
+		if (taskMarkdownFileExists(userTaskDir(options), id) || taskMarkdownFileExists(coreTaskDir(options), id))
+			return true
 		const userDir = join(userTaskDir(options), id)
 		const coreDir = join(coreTaskDir(options), id)
 		if (taskDirHasOrchestrator(userDir)) return true

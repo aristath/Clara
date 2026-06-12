@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import type { RunMode } from "$lib/run-mode"
+import type { RunMode } from "@clara/shared"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { ToolContext } from "../tools/registry"
 import type { ToolPermissionScope } from "../tools/permissions"
@@ -53,9 +53,9 @@ export async function* yieldTokens(
 			...opts,
 			loopProtection: {
 				...opts?.loopProtection,
-				onLoopDetected: async (error, attempt, context) => {
-					loopMarkerPending = context.willRetry ? LOOP_RETRY_MARKER : LOOP_STOP_MARKER
-					await opts?.loopProtection?.onLoopDetected?.(error, attempt, context)
+				onLoopDetected: async (event) => {
+					loopMarkerPending = event.willRetry ? LOOP_RETRY_MARKER : LOOP_STOP_MARKER
+					await opts?.loopProtection?.onLoopDetected?.(event)
 				},
 			},
 		})) {

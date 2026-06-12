@@ -4,7 +4,11 @@ import { homedir } from "node:os"
 
 export const OVERLAY_DIR = join(homedir(), ".clara")
 
-type FileEntry = { relPath: string; fullPath: string; source: "core" | "overlay" }
+interface FileEntry {
+	relPath: string
+	fullPath: string
+	source: "core" | "overlay"
+}
 type NamedRecord = Record<string, unknown> & { name: string }
 
 interface CacheEntry {
@@ -16,17 +20,15 @@ const FILE_LIST_CACHE = new Map<string, CacheEntry>()
 const FILE_LIST_CACHE_TTL = 5_000 // 5 seconds
 
 function isNamedRecord(value: unknown): value is NamedRecord {
-	return typeof value === "object"
-		&& value !== null
-		&& !Array.isArray(value)
-		&& typeof (value as { name?: unknown }).name === "string"
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		!Array.isArray(value) &&
+		typeof (value as { name?: unknown }).name === "string"
+	)
 }
 
-export function getCachedMergeFileLists(
-	coreDir: string,
-	overlayDir: string,
-	ext?: string,
-): Promise<FileEntry[]> {
+export function getCachedMergeFileLists(coreDir: string, overlayDir: string, ext?: string): Promise<FileEntry[]> {
 	const key = `${coreDir}|${overlayDir}|${ext ?? ""}`
 	const entry = FILE_LIST_CACHE.get(key)
 	if (entry && Date.now() - entry.timestamp < FILE_LIST_CACHE_TTL) {
@@ -60,12 +62,12 @@ export function deepMerge(base: Record<string, unknown>, override: Record<string
 
 		// Special case: mcpServers — merge by name
 		if (key === "mcpServers" && Array.isArray(overrideVal) && Array.isArray(baseVal)) {
-			const merged = [...baseVal]
-			for (const server of overrideVal) {
+			const merged: unknown[] = [...(baseVal as unknown[])]
+			for (const server of overrideVal as unknown[]) {
 				if (!isNamedRecord(server)) continue
 				const idx = merged.findIndex((item) => isNamedRecord(item) && item.name === server.name)
 				if (idx >= 0) {
-					merged[idx] = { ...merged[idx], ...server }
+					merged[idx] = { ...(merged[idx] as NamedRecord), ...server }
 				} else {
 					merged.push(server)
 				}
@@ -101,7 +103,7 @@ export async function mergeFileLists(
 	coreDir: string,
 	overlayDir: string,
 	ext?: string,
-): Promise<Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }>> {
+): Promise<{ relPath: string; fullPath: string; source: "core" | "overlay" }[]> {
 	const coreFiles = await collectFiles(coreDir, ext, "core")
 	const overlayFiles = await collectFiles(overlayDir, ext, "overlay")
 
@@ -118,11 +120,16 @@ export async function mergeFileLists(
 	return Array.from(map.values()).sort((a, b) => a.relPath.localeCompare(b.relPath))
 }
 
-async function collectFiles(dir: string, ext?: string, source: "core" | "overlay" = "overlay", rootDir?: string): Promise<Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }>> {
+async function collectFiles(
+	dir: string,
+	ext?: string,
+	source: "core" | "overlay" = "overlay",
+	rootDir?: string,
+): Promise<{ relPath: string; fullPath: string; source: "core" | "overlay" }[]> {
 	const root = rootDir ?? dir
 	try {
 		const entries = await readdir(dir, { withFileTypes: true })
-		const results: Array<{ relPath: string; fullPath: string; source: "core" | "overlay" }> = []
+		const results: { relPath: string; fullPath: string; source: "core" | "overlay" }[] = []
 
 		for (const entry of entries) {
 			if (entry.isDirectory()) {
@@ -145,8 +152,5 @@ async function collectFiles(dir: string, ext?: string, source: "core" | "overlay
 }
 
 function isMissingPathError(err: unknown): boolean {
-	return typeof err === "object"
-		&& err !== null
-		&& "code" in err
-		&& (err as { code?: unknown }).code === "ENOENT"
+	return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "ENOENT"
 }

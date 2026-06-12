@@ -5,7 +5,7 @@ import { homedir } from "node:os"
 import { randomUUID } from "node:crypto"
 
 const LOG_DIR = join(homedir(), ".clara", "run-logs")
-const MAX_FILE_CHARS = 128_000  // ≈ 32k tokens
+const MAX_FILE_CHARS = 128_000 // ≈ 32k tokens
 
 const SEP = "=".repeat(80)
 
@@ -111,9 +111,11 @@ export function startRunLog(sourceId: string, sourceName: string, runId: string 
 		// runs. Per-key chain preserves write order since multiple appendFile
 		// calls to the same path can interleave at the OS level for large writes.
 		const prev = writeChains.get(key) ?? Promise.resolve()
-		const next = prev.then(() => appendFile(path, text, "utf-8")).catch((err) => {
-			console.error(`run-log: append to ${path} failed:`, err)
-		})
+		const next = prev
+			.then(() => appendFile(path, text, "utf-8"))
+			.catch((err) => {
+				console.error(`run-log: append to ${path} failed:`, err)
+			})
 		writeChains.set(key, next)
 	}
 
@@ -126,12 +128,12 @@ export function startRunLog(sourceId: string, sourceName: string, runId: string 
 		const ts = new Date().toISOString()
 
 		let entry = `${SEP}\n${ts} | ${eventType}`
-		if (toolName)  entry += ` | tool: ${toolName}`
+		if (toolName) entry += ` | tool: ${toolName}`
 		entry += "\n"
 		entry += `step:  ${stepId}\n`
 		if (stepLabel) entry += `label: ${stepLabel}\n`
-		if (loopPath)  entry += `loop:  ${loopPath}\n`
-		if (content)   entry += `---\n${content}\n`
+		if (loopPath) entry += `loop:  ${loopPath}\n`
+		if (content) entry += `---\n${content}\n`
 		entry += `${SEP}\n\n`
 
 		write(key, entry)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { errorStatus } from "$lib/errors"
+import { errorStatus } from "@clara/shared"
 import { readJsonObjectBody, readOptionalJsonObjectBody } from "./http"
 
 function jsonRequest(body: string): Request {

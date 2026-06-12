@@ -50,7 +50,7 @@ export function prepareToolStep(
 	if (!isRecord(substitutedArgs)) throw new Error(`Task step "${step.id}" tool args must be an object`)
 	return {
 		toolName,
-		args: expandPaths(substitutedArgs, { workspace, taskId, taskCwd, taskCwdResolver }) as Record<string, unknown>,
+		args: expandPaths(substitutedArgs, { workspace, taskId, taskCwd, taskCwdResolver }),
 		taskCwd,
 		usesTaskCwd: valueUsesTaskCwd(substitutedArgs),
 	}

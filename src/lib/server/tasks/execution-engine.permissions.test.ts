@@ -36,21 +36,25 @@ describe("execution engine — tool permissions", () => {
 		const target: ExecutionTarget = {
 			id: "tool-permission-test",
 			name: "Tool Permission Test",
-			steps: [{
-				type: "tool",
-				id: "shell",
-				label: "Shell",
-				config: { tool: "run_shell", args: { cmd: "printf should-not-run" } },
-			}],
+			steps: [
+				{
+					type: "tool",
+					id: "shell",
+					label: "Shell",
+					config: { tool: "run_shell", args: { cmd: "printf should-not-run" } },
+				},
+			],
 		}
 
 		const events = []
 		for await (const event of executeExecutionTarget(withTestTaskCwd(target), settings)) events.push(event)
 
-		expect(events).toContainEqual(expect.objectContaining({
-			type: "node:error",
-			id: "shell",
-			error: 'Tool "run_shell" is denied for Tasks.',
-		}))
+		expect(events).toContainEqual(
+			expect.objectContaining({
+				type: "node:error",
+				id: "shell",
+				error: 'Tool "run_shell" is denied for Tasks.',
+			}),
+		)
 	})
 })

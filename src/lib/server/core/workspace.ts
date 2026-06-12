@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import type { Settings } from "$lib/types/settings"
+import { firstNonEmpty } from "@clara/shared"
 import { CLARA_DIR, TASKS_DIR } from "./paths.ts"
 import { currentUserId, userDataDir } from "./users.ts"
 
@@ -43,21 +44,17 @@ export function defaultWorkspace(): string {
  */
 export function expandPath(s: string, context: string | PathExpansionContext = defaultWorkspace()): string {
 	const resolved = normalizePathContext(context)
-	return expandBasePath(
-		expandTaskCwdPath(s, resolved),
-	)
+	return expandBasePath(expandTaskCwdPath(s, resolved))
 }
 
 export function expandBasePath(s: string): string {
-	return s
-		.replace(/@\//g, `${CLARA_DIR}/`)
-		.replace(/~\//g, `${HOME_DIR}/`)
+	return s.replace(/@\//g, `${CLARA_DIR}/`).replace(/~\//g, `${HOME_DIR}/`)
 }
 
 export function expandTaskCwdPath(s: string, context: string | PathExpansionContext): string {
 	const resolved = normalizePathContext(context)
 	let expanded = s.replace(TASK_CWD_RE, (_match, _quote: string | undefined, explicitTaskId: string | undefined) =>
-		taskCwdDir(explicitTaskId ?? requireTaskContext(resolved.taskId), resolved)
+		taskCwdDir(explicitTaskId ?? requireTaskContext(resolved.taskId), resolved),
 	)
 	expanded = expanded.replace(TASK_CWD_PLACEHOLDER_RE, (match: string, offset: number, input: string) => {
 		if (isShellEnvTaskCwd(input, offset)) return match
@@ -82,7 +79,7 @@ export function expandPaths<T>(value: T, context: string | PathExpansionContext 
 		return expandPath(value, context) as T
 	}
 	if (Array.isArray(value)) {
-		return value.map((v) => expandPaths(v, context)) as T
+		return (value as unknown[]).map((v) => expandPaths(v, context)) as T
 	}
 	if (value !== null && typeof value === "object") {
 		const out: Record<string, unknown> = {}
@@ -116,7 +113,7 @@ export function defaultTaskCwd(taskId: string): string {
 
 export function resolveTaskCwd(taskId: string, cwd?: string): string {
 	const id = validateTaskId(taskId)
-	const raw = (cwd?.trim() || "@/tasks/artifacts/{{task-id}}").replace(/\{\{\s*task-id\s*\}\}/g, id)
+	const raw = (firstNonEmpty(cwd) ?? "@/tasks/artifacts/{{task-id}}").replace(/\{\{\s*task-id\s*\}\}/g, id)
 	return expandPath(raw, { taskId: id, taskCwd: defaultTaskCwd(id) })
 }
 
@@ -150,7 +147,10 @@ function normalizePathContext(context: string | PathExpansionContext): PathExpan
 }
 
 function requireTaskContext(taskId: string | undefined): string {
-	if (!taskId) throw new Error('TASK_CWD and Task_CWD() require a task execution context; use Task_CWD("task-id") for a named task cwd')
+	if (!taskId)
+		throw new Error(
+			'TASK_CWD and Task_CWD() require a task execution context; use Task_CWD("task-id") for a named task cwd',
+		)
 	return taskId
 }
 

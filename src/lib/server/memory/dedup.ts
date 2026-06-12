@@ -50,9 +50,9 @@ function clampSimilarity(value: unknown): number | null {
 
 function duplicateSimilarityThreshold(store: MemoryStore, explicit?: number): number {
 	return (
-		clampSimilarity(explicit)
-		?? clampSimilarity(store.diagnostics().duplicateThreshold)
-		?? DEFAULT_DUPLICATE_SIMILARITY
+		clampSimilarity(explicit) ??
+		clampSimilarity(store.diagnostics().duplicateThreshold) ??
+		DEFAULT_DUPLICATE_SIMILARITY
 	)
 }
 
@@ -67,7 +67,10 @@ export function normalizeMemoryContent(content: string): string {
 
 export function deriveMemoryDedupQuery(content: string): string {
 	const withoutDate = stripLeadingDate(content)
-	const parts = withoutDate.split("|").map((part) => compactWhitespace(part)).filter(Boolean)
+	const parts = withoutDate
+		.split("|")
+		.map((part) => compactWhitespace(part))
+		.filter(Boolean)
 	if (parts.length >= 3) {
 		return firstWords([parts[0], parts[1], parts.slice(2).join(" ")].join(" "), 24)
 	}
@@ -145,12 +148,16 @@ export async function dedupStoreMemoryRecord(
 		}
 	}
 
-	const duplicate = findDeterministicMemoryDuplicate(memory, records.map((record) => ({
-		id: record.id,
-		content: record.content,
-		relevance: typeof record.relevance === "number" ? record.relevance : null,
-		similarity: typeof record.similarity === "number" ? record.similarity : null,
-	})), minSimilarity)
+	const duplicate = findDeterministicMemoryDuplicate(
+		memory,
+		records.map((record) => ({
+			id: record.id,
+			content: record.content,
+			relevance: typeof record.relevance === "number" ? record.relevance : null,
+			similarity: typeof record.similarity === "number" ? record.similarity : null,
+		})),
+		minSimilarity,
+	)
 	if (duplicate) {
 		await store.reinforce(duplicate.id, opts.boost ?? 0.05)
 		return {

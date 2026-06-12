@@ -34,7 +34,13 @@ export async function readOptionalJsonObjectBody(request: Request): Promise<Reco
 	return body
 }
 
-export function boundedQueryInteger(value: string | null, field: string, fallback: number, min: number, max: number): number {
+export function boundedQueryInteger(
+	value: string | null,
+	field: string,
+	fallback: number,
+	min: number,
+	max: number,
+): number {
 	if (value === null || value.trim() === "") return fallback
 	const parsed = Number(value)
 	if (!Number.isFinite(parsed)) error(400, `${field} must be a finite number`)

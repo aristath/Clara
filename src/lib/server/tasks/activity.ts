@@ -10,12 +10,7 @@ function eventStepKey(event: { id: string; loopPath?: string }): string {
 	return event.loopPath ? `${event.loopPath}/${event.id}` : event.id
 }
 
-export function emitTaskActivity(
-	runId: string,
-	task: TaskDefinition,
-	type: string,
-	event: TaskActivitySource = {},
-) {
+export function emitTaskActivity(runId: string, task: TaskDefinition, type: string, event: TaskActivitySource = {}) {
 	emitActivity({
 		type,
 		scope: "task",

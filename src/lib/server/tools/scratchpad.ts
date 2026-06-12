@@ -7,7 +7,14 @@ import {
 	writeScratchpadJson,
 } from "../scratchpad"
 import { llmString } from "../llm/strings"
-import { optionalBooleanArg, optionalFiniteNumberArg, optionalStringArg, requiredStringArg, stringArg, type BuiltinTool } from "./types"
+import {
+	optionalBooleanArg,
+	optionalFiniteNumberArg,
+	optionalStringArg,
+	requiredStringArg,
+	stringArg,
+	type BuiltinTool,
+} from "./types"
 
 export const scratchpadTools: BuiltinTool[] = [
 	{
@@ -32,7 +39,9 @@ export const scratchpadTools: BuiltinTool[] = [
 				maxBytes: optionalFiniteNumberArg(max_bytes, "max_bytes"),
 			})
 			const suffix = result.truncated
-				? llmString("tool_results.scratchpad.truncated_suffix", { bytes: result.bytes - Buffer.byteLength(result.content) })
+				? llmString("tool_results.scratchpad.truncated_suffix", {
+						bytes: result.bytes - Buffer.byteLength(result.content),
+					})
 				: ""
 			return {
 				ok: true,
@@ -63,7 +72,8 @@ export const scratchpadTools: BuiltinTool[] = [
 		execute: async ({ path, content, mode }) => {
 			const targetPath = requiredStringArg(path, "path")
 			const writeMode = optionalStringArg(mode, "mode") ?? "overwrite"
-			if (writeMode !== "overwrite" && writeMode !== "append") throw new Error(llmString("tool_errors.scratchpad.mode"))
+			if (writeMode !== "overwrite" && writeMode !== "append")
+				throw new Error(llmString("tool_errors.scratchpad.mode"))
 			const result = await writeScratchpadFile(targetPath, stringArg(content, "content"), {
 				mode: writeMode,
 			})
@@ -100,7 +110,12 @@ export const scratchpadTools: BuiltinTool[] = [
 			return {
 				ok: true,
 				text: entries.length
-					? entries.map((entry) => `${entry.type} ${entry.path}${entry.bytes !== undefined ? ` ${entry.bytes} bytes` : ""}`).join("\n")
+					? entries
+							.map(
+								(entry) =>
+									`${entry.type} ${entry.path}${entry.bytes !== undefined ? ` ${entry.bytes} bytes` : ""}`,
+							)
+							.join("\n")
 					: llmString("tool_results.scratchpad.empty"),
 				data: { root: scratchpadRoot(), entries },
 			}
@@ -125,7 +140,7 @@ export const scratchpadTools: BuiltinTool[] = [
 		},
 		execute: async ({ path }) => {
 			const targetPath = requiredStringArg(path, "path")
-			const value = await readScratchpadJson(targetPath)
+			const value: unknown = await readScratchpadJson(targetPath)
 			return {
 				ok: true,
 				text: value === null ? llmString("tool_results.scratchpad.null") : JSON.stringify(value, null, 2),

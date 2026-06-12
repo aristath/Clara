@@ -5,7 +5,10 @@ import { CLARA_DIR } from "../core/paths"
 import { llmString } from "../llm/strings"
 import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
-export async function runExec(command: string, opts: { cwd?: string; timeout?: number }): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
+export async function runExec(
+	command: string,
+	opts: { cwd?: string; timeout?: number },
+): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
 	const result = await runCommand(command, {
 		cwd: opts.cwd,
 		timeoutMs: opts.timeout,
@@ -32,9 +35,7 @@ export function shellQuote(value: string): string {
 
 function shellToolTimeoutMs(value: unknown): number | undefined {
 	const raw = optionalFiniteNumberArg(value, "timeout")
-	const seconds = raw !== undefined
-		? Math.max(0, Math.min(3600, Math.floor(raw)))
-		: 30
+	const seconds = raw !== undefined ? Math.max(0, Math.min(3600, Math.floor(raw))) : 30
 	return seconds > 0 ? seconds * 1000 : undefined
 }
 
@@ -50,7 +51,7 @@ export const shellTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						command: { type: "string", description: "" },
-						cwd:     { type: "string", description: "" },
+						cwd: { type: "string", description: "" },
 						timeout: { type: "number", description: "" },
 					},
 					required: ["command"],

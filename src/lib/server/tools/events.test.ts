@@ -38,7 +38,7 @@ describe("event tools", () => {
 					at: { year: 2026, month: 5, day: 28, hour: 9, minute: 0 },
 					duration: "PT0S",
 					recurrence: { "@type": "RecurrenceRule", frequency: "daily", interval: 2 },
-				}),
+				}) as unknown,
 			},
 		})
 
@@ -51,9 +51,24 @@ describe("event tools", () => {
 			ok: true,
 			data: {
 				occurrences: [
-					expect.objectContaining({ item_id: 1, title: "Take medication", recurring: true, at: { year: 2026, month: 5, day: 28, hour: 9, minute: 0 } }),
-					expect.objectContaining({ item_id: 1, title: "Take medication", recurring: true, at: { year: 2026, month: 5, day: 30, hour: 9, minute: 0 } }),
-					expect.objectContaining({ item_id: 1, title: "Take medication", recurring: true, at: { year: 2026, month: 6, day: 1, hour: 9, minute: 0 } }),
+					expect.objectContaining({
+						item_id: 1,
+						title: "Take medication",
+						recurring: true,
+						at: { year: 2026, month: 5, day: 28, hour: 9, minute: 0 },
+					}),
+					expect.objectContaining({
+						item_id: 1,
+						title: "Take medication",
+						recurring: true,
+						at: { year: 2026, month: 5, day: 30, hour: 9, minute: 0 },
+					}),
+					expect.objectContaining({
+						item_id: 1,
+						title: "Take medication",
+						recurring: true,
+						at: { year: 2026, month: 6, day: 1, hour: 9, minute: 0 },
+					}),
 				],
 			},
 		})
@@ -99,7 +114,7 @@ describe("event tools", () => {
 				item: expect.objectContaining({
 					id: 1,
 					title: "Appointment",
-				}),
+				}) as unknown,
 			},
 		})
 
@@ -117,7 +132,7 @@ describe("event tools", () => {
 					title: "Moved appointment",
 					description: "Bring papers",
 					duration: "PT1H",
-				}),
+				}) as unknown,
 			},
 		})
 
@@ -132,7 +147,7 @@ describe("event tools", () => {
 		const properties = addTool?.properties as Record<string, unknown>
 		const at = properties.at as { properties: Record<string, unknown> }
 		const recurrence = properties.recurrence as {
-			anyOf: Array<{ properties?: Record<string, unknown> }>
+			anyOf: { properties?: Record<string, unknown> }[]
 		}
 		const rule = recurrence.anyOf[0]
 
@@ -146,9 +161,9 @@ describe("event tools", () => {
 			type: "array",
 			items: expect.objectContaining({
 				properties: expect.objectContaining({
-					nthOfPeriod: expect.objectContaining({ type: "integer" }),
-				}),
-			}),
+					nthOfPeriod: expect.objectContaining({ type: "integer" }) as unknown,
+				}) as unknown,
+			}) as unknown,
 		})
 	})
 })

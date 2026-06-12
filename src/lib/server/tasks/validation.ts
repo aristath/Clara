@@ -30,7 +30,8 @@ function optionalString(value: unknown, field: string): string | undefined {
 
 function optionalScalar(value: unknown, field: string): string | number | boolean | null | undefined {
 	if (value === undefined) return undefined
-	if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value
+	if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+		return value
 	throw new Error(`${field} must be a string, number, boolean, or null`)
 }
 
@@ -123,7 +124,7 @@ function validateStringArray(value: unknown, field: string): string[] | undefine
 	if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
 		throw new Error(`${field} must be an array of strings`)
 	}
-	return value.map((item) => item.trim()).filter(Boolean)
+	return (value as string[]).map((item) => item.trim()).filter(Boolean)
 }
 
 function optionalInt(value: unknown, field: string, min: number, max: number): number | undefined {
@@ -182,7 +183,11 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 	if (!isRecord(value)) throw new Error(`${context} must be an object`)
 	const rawType = value.type
 	if (rawType === "prompt" || rawType === "magi" || rawType === "shell" || rawType === "tool") {
-		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "config"]), context)
+		assertKnownKeys(
+			value,
+			new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "config"]),
+			context,
+		)
 		return {
 			...validateTaskStepBase(value, context),
 			type: rawType,
@@ -190,7 +195,11 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 		}
 	}
 	if (rawType === "orchestrator") {
-		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "file"]), context)
+		assertKnownKeys(
+			value,
+			new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "file"]),
+			context,
+		)
 		const step: TaskOrchestratorStep = {
 			...validateTaskStepBase(value, context),
 			type: "orchestrator",
@@ -199,7 +208,22 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 		return step
 	}
 	if (rawType === "condition") {
-		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "question", "yes", "no"]), context)
+		assertKnownKeys(
+			value,
+			new Set([
+				"id",
+				"label",
+				"dependsOn",
+				"timeout",
+				"resumePolicy",
+				"idempotencyKey",
+				"type",
+				"question",
+				"yes",
+				"no",
+			]),
+			context,
+		)
 		return {
 			...validateTaskStepBase(value, context),
 			type: "condition",
@@ -209,7 +233,24 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 		}
 	}
 	if (rawType === "loop") {
-		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "stepId", "itemsFrom", "parseAs", "concurrency", "body"]), context)
+		assertKnownKeys(
+			value,
+			new Set([
+				"id",
+				"label",
+				"dependsOn",
+				"timeout",
+				"resumePolicy",
+				"idempotencyKey",
+				"type",
+				"stepId",
+				"itemsFrom",
+				"parseAs",
+				"concurrency",
+				"body",
+			]),
+			context,
+		)
 		const stepId = optionalString(value.stepId, `${context}.stepId`)
 		const itemsFrom = optionalString(value.itemsFrom, `${context}.itemsFrom`)?.trim()
 		if ((stepId ? 1 : 0) + (itemsFrom ? 1 : 0) !== 1) {
@@ -226,13 +267,32 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 		}
 	}
 	if (rawType === "until") {
-		assertKnownKeys(value, new Set(["id", "label", "dependsOn", "timeout", "resumePolicy", "idempotencyKey", "type", "condition", "stopStepId", "stopPath", "stopEquals", "maxIterations", "body"]), context)
+		assertKnownKeys(
+			value,
+			new Set([
+				"id",
+				"label",
+				"dependsOn",
+				"timeout",
+				"resumePolicy",
+				"idempotencyKey",
+				"type",
+				"condition",
+				"stopStepId",
+				"stopPath",
+				"stopEquals",
+				"maxIterations",
+				"body",
+			]),
+			context,
+		)
 		const condition = optionalString(value.condition, `${context}.condition`)
 		const stopStepId = optionalString(value.stopStepId, `${context}.stopStepId`)
 		if (condition && stopStepId) throw new Error(`${context} must set condition or stopStepId, not both`)
 		if (!condition && !stopStepId) throw new Error(`${context} must set condition or stopStepId`)
 		const stopEquals = optionalScalar(value.stopEquals, `${context}.stopEquals`)
-		if (stopStepId && stopEquals === undefined) throw new Error(`${context}.stopEquals is required when stopStepId is set`)
+		if (stopStepId && stopEquals === undefined)
+			throw new Error(`${context}.stopEquals is required when stopStepId is set`)
 		if (!stopStepId && (value.stopPath !== undefined || value.stopEquals !== undefined)) {
 			throw new Error(`${context}.stopPath and ${context}.stopEquals require stopStepId`)
 		}
@@ -241,13 +301,17 @@ function validateTaskStep(value: unknown, context: string): TaskStep {
 			type: "until",
 			...(condition ? { condition } : {}),
 			...(stopStepId ? { stopStepId: validateId(stopStepId, `${context}.stopStepId`) } : {}),
-			...(stopStepId && value.stopPath !== undefined ? { stopPath: optionalString(value.stopPath, `${context}.stopPath`) ?? "" } : {}),
+			...(stopStepId && value.stopPath !== undefined
+				? { stopPath: optionalString(value.stopPath, `${context}.stopPath`) ?? "" }
+				: {}),
 			...(stopStepId ? { stopEquals: stopEquals as string | number | boolean | null } : {}),
 			maxIterations: optionalInt(value.maxIterations, `${context}.maxIterations`, 1, 100) ?? 10,
 			body: validateTaskSteps(value.body ?? [], `${context}.body`),
 		}
 	}
-	throw new Error(`${context}.type must be "prompt", "magi", "shell", "tool", "orchestrator", "condition", "loop", or "until"`)
+	throw new Error(
+		`${context}.type must be "prompt", "magi", "shell", "tool", "orchestrator", "condition", "loop", or "until"`,
+	)
 }
 
 function validateTaskSteps(value: unknown, context: string): TaskStep[] {
@@ -257,7 +321,24 @@ function validateTaskSteps(value: unknown, context: string): TaskStep[] {
 
 export function validateTaskDefinition(input: unknown): TaskDefinition {
 	if (!isRecord(input)) throw new Error("Task payload must be an object")
-	assertKnownKeys(input, new Set(["id", "name", "description", "tags", "enabled", "schedule", "cwd", "statePath", "schedulePolicy", "steps", "taskDir", "format"]), "task")
+	assertKnownKeys(
+		input,
+		new Set([
+			"id",
+			"name",
+			"description",
+			"tags",
+			"enabled",
+			"schedule",
+			"cwd",
+			"statePath",
+			"schedulePolicy",
+			"steps",
+			"taskDir",
+			"format",
+		]),
+		"task",
+	)
 	let steps: TaskStep[] = []
 	if (Object.hasOwn(input, "steps")) {
 		steps = validateTaskSteps(input.steps, "steps")

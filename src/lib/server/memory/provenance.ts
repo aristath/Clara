@@ -45,10 +45,7 @@ export function normalizeMemoryStoreMetadata(input: MemoryStoreInput): MemoryMet
 	const provenance = normalizeMemoryProvenance(metadata.provenance)
 	if (provenance) metadata.provenance = provenance
 	else delete metadata.provenance
-	const tags = uniqueStrings([
-		...normalizeTags(metadata.tags),
-		...(input.tags ?? []),
-	])
+	const tags = uniqueStrings([...normalizeTags(metadata.tags), ...(input.tags ?? [])])
 	if (tags.length > 0) metadata.tags = tags
 	else delete metadata.tags
 	return Object.keys(metadata).length > 0 ? metadata : undefined

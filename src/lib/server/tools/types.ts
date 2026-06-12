@@ -6,7 +6,7 @@ export interface ToolResult {
 	ok: boolean
 	text: string
 	data?: Record<string, unknown>
-	artifacts?: Array<{ type: string; id?: string; path?: string; url?: string }>
+	artifacts?: { type: string; id?: string; path?: string; url?: string }[]
 }
 
 export interface AgentRunOpts {
@@ -22,7 +22,9 @@ export interface ToolContext {
 export interface BuiltinTool {
 	name: string
 	definition: OpenAI.Chat.ChatCompletionTool
-	execute: (args: Record<string, unknown>, ctx?: ToolContext) => Promise<string | ToolResult>
+	// Handlers may be synchronous: many tools just read/write local state with nothing
+	// to await. The registry always awaits the result, so a plain value is fine.
+	execute: (args: Record<string, unknown>, ctx?: ToolContext) => Promise<string | ToolResult> | string | ToolResult
 }
 
 export function toolResultToText(result: string | ToolResult): string {
@@ -54,9 +56,18 @@ export function optionalStringArg(value: unknown, field: string): string | undef
 	return value
 }
 
+// Optional string arg, falling back to `fallback` when the arg is absent or blank.
+// (A blank string must fall through to the fallback, which `??` would not do.)
+export function stringArgOr(value: unknown, field: string, fallback: string): string {
+	const arg = optionalStringArg(value, field)?.trim()
+	if (arg) return arg
+	return fallback
+}
+
 export function optionalFiniteNumberArg(value: unknown, field: string): number | undefined {
 	if (value === undefined || value === null || value === "") return undefined
-	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(llmString("tool_errors.finite_number_required", { field }))
+	if (typeof value !== "number" || !Number.isFinite(value))
+		throw new Error(llmString("tool_errors.finite_number_required", { field }))
 	return value
 }
 

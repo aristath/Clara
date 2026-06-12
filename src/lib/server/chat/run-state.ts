@@ -39,11 +39,7 @@ export function cleanupRecentChatRuns() {
 }
 
 export function getChatRun(runId: string | null, sessionId: string | null): ChatRun | null {
-	return runId
-		? runsById.get(runId) ?? null
-		: sessionId
-			? activeRunBySession.get(sessionId) ?? null
-			: null
+	return runId ? (runsById.get(runId) ?? null) : sessionId ? (activeRunBySession.get(sessionId) ?? null) : null
 }
 
 export function hasRunningChatRun(sessionId: string): boolean {
@@ -77,7 +73,11 @@ function emitRunEvent(run: ChatRun, event: ChatStreamEvent, historyType: string,
 	run.updatedAt = Date.now()
 	appendChatRunEvent(run.id, historyType, historyPayload)
 	for (const listener of run.listeners) {
-		try { listener(event) } catch { run.listeners.delete(listener) }
+		try {
+			listener(event)
+		} catch {
+			run.listeners.delete(listener)
+		}
 	}
 }
 
@@ -88,7 +88,11 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 	finishChatRunRecord(run.id, status, run.assistantContent.slice(0, 500) || null, errorMessage ?? null)
 	activeRunBySession.delete(run.sessionId)
 	for (const listener of run.listeners) {
-		try { listener(null) } catch {}
+		try {
+			listener(null)
+		} catch {
+			// A failing listener must not prevent the remaining listeners from being notified.
+		}
 	}
 	run.listeners.clear()
 }
@@ -132,13 +136,21 @@ export function streamChatRun(run: ChatRun, structured = false): Response {
 				if (closed) return
 				if (!event && run.status !== "running") {
 					closed = true
-					try { controller.close() } catch {}
+					try {
+						controller.close()
+					} catch {
+						// Stream may already be closed (client disconnected); closing again is a no-op we can ignore.
+					}
 					return
 				}
 				if (!event) return
 				const payload = structured ? encodeChatStreamEvent(event) : encodeLegacyChatStreamEvent(event)
 				if (!payload) return
-				try { controller.enqueue(encoder.encode(payload)) } catch { closed = true }
+				try {
+					controller.enqueue(encoder.encode(payload))
+				} catch {
+					closed = true
+				}
 			}
 			for (const event of run.streamEvents) write(event)
 			if (run.status !== "running") {
@@ -155,9 +167,7 @@ export function streamChatRun(run: ChatRun, structured = false): Response {
 
 	return new Response(stream, {
 		headers: {
-			"Content-Type": structured
-				? "application/x-ndjson; charset=utf-8"
-				: "text/plain; charset=utf-8",
+			"Content-Type": structured ? "application/x-ndjson; charset=utf-8" : "text/plain; charset=utf-8",
 			"Cache-Control": "no-cache",
 			"X-Accel-Buffering": "no",
 			"X-Chat-Run-Id": run.id,

@@ -2,12 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const appSettings = vi.hoisted(() => new Map<string, unknown>())
 const recordsState = vi.hoisted(() => ({
-	records: [{ id: "user-1", label: "John" }] as Array<{ id: string; label: string; pinHash?: string; pinSalt?: string }>,
+	records: [{ id: "user-1", label: "John" }] as { id: string; label: string; pinHash?: string; pinSalt?: string }[],
 }))
 const ensureUserDirMock = vi.hoisted(() => vi.fn())
-const saveProfileRecordsMock = vi.hoisted(() => vi.fn(async (records: typeof recordsState.records) => {
-	recordsState.records = records
-}))
+const saveProfileRecordsMock = vi.hoisted(() =>
+	vi.fn((records: typeof recordsState.records) => {
+		recordsState.records = records
+		return Promise.resolve()
+	}),
+)
 
 vi.mock("./app-db", () => ({
 	getAppHandle: () => ({
@@ -20,7 +23,7 @@ vi.mock("./app-db", () => ({
 
 vi.mock("./users.ts", () => ({
 	ensureUserDir: ensureUserDirMock,
-	loadProfileRecords: async () => recordsState.records,
+	loadProfileRecords: () => recordsState.records,
 	requireUserId: (value: string, field = "userId") => {
 		const cleaned = value.trim().toLowerCase()
 		if (!cleaned) throw new Error(`${field} is required`)

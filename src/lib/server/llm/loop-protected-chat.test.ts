@@ -5,7 +5,7 @@ import { LLMOutputLoopError } from "./repetition-guard"
 
 function chunkStream(chunks: unknown[]) {
 	return {
-		async *[Symbol.asyncIterator]() {
+		*[Symbol.asyncIterator]() {
 			for (const chunk of chunks) yield chunk
 		},
 	}
@@ -19,111 +19,135 @@ async function drain(stream: AsyncGenerator<OpenAI.Chat.ChatCompletionChunk>) {
 
 describe("streamLoopProtectedChatCompletion", () => {
 	it("passes clean streams through unchanged", async () => {
+		const create = vi.fn(() =>
+			Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "hello" } }] }])),
+		)
 		const client = {
-			chat: {
-				completions: {
-					create: vi.fn(async () => chunkStream([
-						{ choices: [{ index: 0, delta: { content: "hello" } }] },
-					])),
-				},
-			},
+			chat: { completions: { create } },
 		} as unknown as OpenAI
 
-		const chunks = await drain(streamLoopProtectedChatCompletion(client, {
-			model: "model",
-			messages: [{ role: "user", content: "hi" }],
-			stream: true,
-		}, { loopGuard: { repeats: 3, checkIntervalMs: 0 } }))
+		const chunks = await drain(
+			streamLoopProtectedChatCompletion(
+				client,
+				{
+					model: "model",
+					messages: [{ role: "user", content: "hi" }],
+					stream: true,
+				},
+				{ loopGuard: { repeats: 3, checkIntervalMs: 0 } },
+			),
+		)
 
 		expect(chunks).toHaveLength(1)
 		expect(chunks[0].choices[0]?.delta.content).toBe("hello")
-		expect(client.chat.completions.create).toHaveBeenCalledTimes(1)
+		expect(create).toHaveBeenCalledTimes(1)
 	})
 
 	it("reissues with a corrective user message without replaying partial output", async () => {
 		let call = 0
+		const create = vi.fn(() => {
+			call++
+			if (call === 1) {
+				return Promise.resolve(
+					chunkStream([
+						{ choices: [{ index: 0, delta: { content: "prefix " } }] },
+						{ choices: [{ index: 0, delta: { content: "abcabcabc" } }] },
+					]),
+				)
+			}
+			return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "recovered" } }] }]))
+		})
 		const client = {
-			chat: {
-				completions: {
-					create: vi.fn(async () => {
-						call++
-						if (call === 1) {
-							return chunkStream([
-								{ choices: [{ index: 0, delta: { content: "prefix " } }] },
-								{ choices: [{ index: 0, delta: { content: "abcabcabc" } }] },
-							])
-						}
-						return chunkStream([{ choices: [{ index: 0, delta: { content: "recovered" } }] }])
-					}),
-				},
-			},
+			chat: { completions: { create } },
 		} as unknown as OpenAI
 		const onLoopDetected = vi.fn()
 
-		const chunks = await drain(streamLoopProtectedChatCompletion(client, {
-			model: "model",
-			messages: [{ role: "user", content: "hi" }],
-			stream: true,
-		}, { loopGuard: { repeats: 3, checkIntervalMs: 0 }, onLoopDetected }))
+		const chunks = await drain(
+			streamLoopProtectedChatCompletion(
+				client,
+				{
+					model: "model",
+					messages: [{ role: "user", content: "hi" }],
+					stream: true,
+				},
+				{ loopGuard: { repeats: 3, checkIntervalMs: 0 }, onLoopDetected },
+			),
+		)
 
 		expect(chunks.map((chunk) => chunk.choices[0]?.delta.content).join("")).toBe("prefix recovered")
-		expect(client.chat.completions.create).toHaveBeenCalledTimes(2)
+		expect(create).toHaveBeenCalledTimes(2)
 		expect(onLoopDetected).toHaveBeenCalledTimes(1)
-		expect(onLoopDetected.mock.calls[0]?.[0]).toBeInstanceOf(LLMOutputLoopError)
-		expect(onLoopDetected.mock.calls[0]?.[1]).toBe(0)
-		const second = vi.mocked(client.chat.completions.create).mock.calls[1]?.[0] as OpenAI.Chat.ChatCompletionCreateParamsStreaming
+		const event = onLoopDetected.mock.calls[0]?.[0] as { error: unknown; attempt: number } | undefined
+		expect(event?.error).toBeInstanceOf(LLMOutputLoopError)
+		expect(event?.attempt).toBe(0)
+		const second = (create.mock.calls[1] as unknown[])?.[0] as OpenAI.Chat.ChatCompletionCreateParamsStreaming
 		expect(second.messages).toHaveLength(2)
+		const interruptMatcher: unknown = expect.stringContaining("INTERRUPT")
 		expect(second.messages[1]).toMatchObject({
 			role: "user",
-			content: expect.stringContaining("INTERRUPT"),
+			content: interruptMatcher,
 		})
 	})
 
 	it("reports an unrecovered loop as an infrastructure error", async () => {
+		const create = vi.fn(() =>
+			Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "abcabcabc" } }] }])),
+		)
 		const client = {
-			chat: {
-				completions: {
-					create: vi.fn(async () => chunkStream([
-						{ choices: [{ index: 0, delta: { content: "abcabcabc" } }] },
-					])),
-				},
-			},
+			chat: { completions: { create } },
 		} as unknown as OpenAI
 
-		await expect(drain(streamLoopProtectedChatCompletion(client, {
-			model: "model",
-			messages: [{ role: "user", content: "hi" }],
-			stream: true,
-		}, { loopGuard: { repeats: 3, checkIntervalMs: 0 }, maxRetries: 1 }))).rejects.toBeInstanceOf(LLMOutputLoopError)
+		await expect(
+			drain(
+				streamLoopProtectedChatCompletion(
+					client,
+					{
+						model: "model",
+						messages: [{ role: "user", content: "hi" }],
+						stream: true,
+					},
+					{ loopGuard: { repeats: 3, checkIntervalMs: 0 }, maxRetries: 1 },
+				),
+			),
+		).rejects.toBeInstanceOf(LLMOutputLoopError)
 
-		expect(client.chat.completions.create).toHaveBeenCalledTimes(2)
+		expect(create).toHaveBeenCalledTimes(2)
 	})
 
 	it("detects loops in non-primary choices", async () => {
 		let call = 0
+		const create = vi.fn(() => {
+			call++
+			return Promise.resolve(
+				call === 1
+					? chunkStream([
+							{
+								choices: [
+									{ index: 0, delta: { content: "clean" } },
+									{ index: 1, delta: { content: "xyzxyzxyz" } },
+								],
+							},
+						])
+					: chunkStream([{ choices: [{ index: 0, delta: { content: "done" } }] }]),
+			)
+		})
 		const client = {
-			chat: {
-				completions: {
-					create: vi.fn(async () => {
-						call++
-						return call === 1
-							? chunkStream([{ choices: [
-								{ index: 0, delta: { content: "clean" } },
-								{ index: 1, delta: { content: "xyzxyzxyz" } },
-							] }])
-							: chunkStream([{ choices: [{ index: 0, delta: { content: "done" } }] }])
-					}),
-				},
-			},
+			chat: { completions: { create } },
 		} as unknown as OpenAI
 
-		const chunks = await drain(streamLoopProtectedChatCompletion(client, {
-			model: "model",
-			messages: [{ role: "user", content: "hi" }],
-			stream: true,
-		}, { loopGuard: { repeats: 3, checkIntervalMs: 0 } }))
+		const chunks = await drain(
+			streamLoopProtectedChatCompletion(
+				client,
+				{
+					model: "model",
+					messages: [{ role: "user", content: "hi" }],
+					stream: true,
+				},
+				{ loopGuard: { repeats: 3, checkIntervalMs: 0 } },
+			),
+		)
 
-		expect(client.chat.completions.create).toHaveBeenCalledTimes(2)
+		expect(create).toHaveBeenCalledTimes(2)
 		expect(chunks.map((chunk) => chunk.choices[0]?.delta.content).join("")).toBe("done")
 	})
 
@@ -131,17 +155,23 @@ describe("streamLoopProtectedChatCompletion", () => {
 		const client = {
 			chat: {
 				completions: {
-					create: vi.fn(async () => chunkStream([
-						{ choices: [{ index: 0, delta: { reasoning_content: "private thought" } }] },
-					])),
+					create: vi.fn(() =>
+						Promise.resolve(
+							chunkStream([{ choices: [{ index: 0, delta: { reasoning_content: "private thought" } }] }]),
+						),
+					),
 				},
 			},
 		} as unknown as OpenAI
 
-		const result = await createLoopProtectedChatCompletion(client, {
-			model: "model",
-			messages: [{ role: "user", content: "hi" }],
-		}, { loopGuard: false })
+		const result = await createLoopProtectedChatCompletion(
+			client,
+			{
+				model: "model",
+				messages: [{ role: "user", content: "hi" }],
+			},
+			{ loopGuard: false },
+		)
 
 		expect(result.choices[0]?.message.content).toBe("")
 	})
@@ -151,23 +181,29 @@ describe("streamLoopProtectedChatCompletion", () => {
 		const client = {
 			chat: {
 				completions: {
-					create: vi.fn(async () => {
+					create: vi.fn(() => {
 						call++
-						return call === 1
-							? chunkStream([
-								{ choices: [{ index: 0, delta: { content: "partial " } }] },
-								{ choices: [{ index: 0, delta: { content: "abcabcabc" } }] },
-							])
-							: chunkStream([{ choices: [{ index: 0, delta: { content: "recovered" } }] }])
+						return Promise.resolve(
+							call === 1
+								? chunkStream([
+										{ choices: [{ index: 0, delta: { content: "partial " } }] },
+										{ choices: [{ index: 0, delta: { content: "abcabcabc" } }] },
+									])
+								: chunkStream([{ choices: [{ index: 0, delta: { content: "recovered" } }] }]),
+						)
 					}),
 				},
 			},
 		} as unknown as OpenAI
 
-		const result = await createLoopProtectedChatCompletion(client, {
-			model: "model",
-			messages: [{ role: "user", content: "hi" }],
-		}, { loopGuard: { repeats: 3, checkIntervalMs: 0 } })
+		const result = await createLoopProtectedChatCompletion(
+			client,
+			{
+				model: "model",
+				messages: [{ role: "user", content: "hi" }],
+			},
+			{ loopGuard: { repeats: 3, checkIntervalMs: 0 } },
+		)
 
 		expect(result.choices[0]?.message.content).toBe("recovered")
 	})

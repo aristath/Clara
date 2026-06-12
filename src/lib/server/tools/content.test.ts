@@ -4,7 +4,7 @@ import { contentTools } from "./content"
 import type { ToolResult } from "./types"
 
 vi.mock("../core/settings", () => ({
-	loadSettings: vi.fn(async () => ({ urlSummarizerBaseUrl: "http://summarizer.test" })),
+	loadSettings: vi.fn(() => Promise.resolve({ urlSummarizerBaseUrl: "http://summarizer.test" })),
 }))
 
 vi.mock("../content/url-summarizer-client", () => ({
@@ -42,11 +42,14 @@ describe("read_url tool output", () => {
 
 		const result = expectToolResult(await readUrlTool!.execute({ url: "https://example.com/article" }))
 
-		expect(mockReadArticle).toHaveBeenCalledWith({ urlSummarizerBaseUrl: "http://summarizer.test" }, {
-			url: "https://example.com/article",
-			refresh: false,
-			includeContent: true,
-		})
+		expect(mockReadArticle).toHaveBeenCalledWith(
+			{ urlSummarizerBaseUrl: "http://summarizer.test" },
+			{
+				url: "https://example.com/article",
+				refresh: false,
+				includeContent: true,
+			},
+		)
 		expect(result.text).toContain("## Content")
 		expect(result.text).toContain("Useful content.")
 	})
@@ -91,10 +94,12 @@ describe("read_url tool output", () => {
 			attempts: [],
 		})
 
-		const result = expectToolResult(await readUrlTool!.execute({
-			url: "https://example.com/article",
-			include_content: true,
-		}))
+		const result = expectToolResult(
+			await readUrlTool!.execute({
+				url: "https://example.com/article",
+				include_content: true,
+			}),
+		)
 
 		expect(result.text).toContain("## Summary")
 		expect(result.text).toContain("## Content")

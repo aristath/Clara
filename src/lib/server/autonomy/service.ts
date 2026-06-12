@@ -3,9 +3,13 @@ import { loadIdentity, type Identity } from "../core/identity"
 import { loadSettings } from "../core/settings"
 import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { expandSettings } from "../core/workspace"
-import { normalizeAutonomySettings, type AutonomyKind } from "$lib/autonomy-settings"
-import { errorMessage, isAbortError } from "$lib/errors"
-import { formatLocalDateTime } from "$lib/local-datetime"
+import {
+	errorMessage,
+	formatLocalDateTime,
+	isAbortError,
+	normalizeAutonomySettings,
+	type AutonomyKind,
+} from "@clara/shared"
 import { createLLMClient } from "../integrations/llm"
 import { getOrCreatePool } from "../integrations/mcp-pool"
 import { listSkills } from "../instructions/skills"
@@ -56,7 +60,8 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 		return { ran: false, response: null }
 	}
 
-	const isBusy = options.isAgentBusy ?? (() => defaultIsAgentBusy({ now, recentChatBusyMs: momentSettings.minIdleMs }))
+	const isBusy =
+		options.isAgentBusy ?? (() => defaultIsAgentBusy({ now, recentChatBusyMs: momentSettings.minIdleMs }))
 	if (isBusy()) {
 		return { ran: false, response: null }
 	}
@@ -65,15 +70,23 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 		return { ran: false, response: null }
 	}
 
-	const context = await loadAutonomyContext({ eventHandle: options.eventHandle, userId, settings, now, options, kind })
+	const context = await loadAutonomyContext({
+		eventHandle: options.eventHandle,
+		userId,
+		settings,
+		now,
+		options,
+		kind,
+	})
 	if (kind === "user" && !context.hasUserRelevantContext) {
 		return { ran: false, response: null }
 	}
 	const identity = options.identity ?? loadIdentity()
 
-	const logger = options.logger === undefined
-		? startRunLog(`autonomy:${kind}`, `Autonomy: ${autonomyKindLabel(kind)}`)
-		: options.logger
+	const logger =
+		options.logger === undefined
+			? startRunLog(`autonomy:${kind}`, `Autonomy: ${autonomyKindLabel(kind)}`)
+			: options.logger
 	const finishWork = beginAgentWork("autonomy", `autonomy:${kind}:${userId}`, now)
 	const controller = new AbortController()
 	activeAutonomy = { controller, reason: null, kind }
@@ -130,7 +143,10 @@ export function interruptAutonomy(reason = "Autonomy interrupted"): boolean {
 }
 
 function autonomyInterruptReason(err?: unknown): string {
-	return activeAutonomy?.reason ?? (err === undefined ? "Autonomy interrupted" : errorMessage(err, "Autonomy interrupted"))
+	return (
+		activeAutonomy?.reason ??
+		(err === undefined ? "Autonomy interrupted" : errorMessage(err, "Autonomy interrupted"))
+	)
 }
 
 export function startAutonomy(): void {
@@ -170,7 +186,10 @@ function startAutonomyTimer(kind: AutonomyKind, intervalMs: number): void {
 		tickInProgress = runAutonomyTick({ kind })
 			.then(() => undefined)
 			.catch((error: unknown) => {
-				console.error(`${autonomyKindLabel(kind)} autonomy tick failed:`, error instanceof Error ? error.message : String(error))
+				console.error(
+					`${autonomyKindLabel(kind)} autonomy tick failed:`,
+					error instanceof Error ? error.message : String(error),
+				)
 			})
 			.finally(() => {
 				tickInProgress = null
@@ -229,9 +248,7 @@ async function loadAutonomyContext(input: {
 		}
 	}
 	const events = loadAutonomyEvents(input)
-	const sections = [
-		events,
-	].filter((section): section is string => Boolean(section?.trim()))
+	const sections = [events].filter((section): section is string => Boolean(section?.trim()))
 	return {
 		text: sections.join("\n\n") || llmString("autonomy.user.no_relevant_context"),
 		hasUserRelevantContext: sections.length > 0,
@@ -290,10 +307,10 @@ function pickRecordNeighbor(records: MemoryRecord[], primary: MemoryRecord, excl
 	const primaryTags = recordTagsOf(primary)
 	if (primaryTags.length === 0) return null
 	const primaryTagSet = new Set(primaryTags)
-	const candidates = records.filter(record => {
+	const candidates = records.filter((record) => {
 		if (exclude.has(record.id)) return false
 		const tags = recordTagsOf(record)
-		return tags.some(tag => primaryTagSet.has(tag))
+		return tags.some((tag) => primaryTagSet.has(tag))
 	})
 	return weightedPickRecords(candidates)
 }
@@ -338,11 +355,13 @@ function buildAutonomyPrompt(input: {
 	kind: AutonomyKind
 }): string {
 	const promptKey = input.kind === "user" ? "autonomy.user.prompt" : "autonomy.generic.prompt"
-	const parts = [llmString(promptKey, {
-		current_time: formatLocalDateTime(input.now),
-		user_id: input.userId,
-		context: input.context,
-	})]
+	const parts = [
+		llmString(promptKey, {
+			current_time: formatLocalDateTime(input.now),
+			user_id: input.userId,
+			context: input.context,
+		}),
+	]
 	const identityContext = formatIdentityContext(input.identity)
 	if (identityContext) parts.push("", identityContext)
 	return parts.join("\n")
@@ -354,9 +373,8 @@ async function runModelAutonomyTurn(input: AutonomyTurnInput, settings: Settings
 	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
 	const skills = await listSkills()
 	let response = ""
-	const systemPrompt = input.kind === "user"
-		? llmString("autonomy.user.system_prompt")
-		: llmString("autonomy.generic.system_prompt")
+	const systemPrompt =
+		input.kind === "user" ? llmString("autonomy.user.system_prompt") : llmString("autonomy.generic.system_prompt")
 	for await (const chunk of streamWithTools(client, settings.defaultModel, input.prompt, mcpHandles, {
 		workspace: settings.workspace,
 		toolCtx: { skills: skills.length > 0 ? skills : undefined },

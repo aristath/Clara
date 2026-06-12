@@ -25,19 +25,19 @@ describe("index-chat-embeddings script", () => {
 		tempDirs.push(root)
 		mkdirSync(join(root, "users", "user-2"), { recursive: true })
 
-		const { stdout, stderr } = await execFileAsync(process.execPath, [
-			resolve("scripts/index-chat-embeddings.mjs"),
-			"--limit",
-			"1",
-		], {
-			cwd: process.cwd(),
-			env: {
-				...process.env,
-				CLARA_DIR: root,
-				CLARA_USER_ID: "user-2",
-				CLARA_USER: "",
+		const { stdout, stderr } = await execFileAsync(
+			process.execPath,
+			[resolve("scripts/index-chat-embeddings.mjs"), "--limit", "1"],
+			{
+				cwd: process.cwd(),
+				env: {
+					...process.env,
+					CLARA_DIR: root,
+					CLARA_USER_ID: "user-2",
+					CLARA_USER: "",
+				},
 			},
-		})
+		)
 
 		expect(stderr).toContain("[user-2] skipped:")
 		expect(stderr).not.toContain("[user-1] skipped:")
@@ -69,29 +69,33 @@ describe("index-chat-embeddings script", () => {
 		const { server, baseUrl } = await startEmbeddingServer()
 		servers.push(server)
 
-		const { stdout } = await execFileAsync(process.execPath, [
-			resolve("scripts/index-chat-embeddings.mjs"),
-			"--user",
-			"user-2",
-			"--limit",
-			"1",
-			"--base-url",
-			baseUrl,
-			"--api-key",
-			"local",
-			"--model",
-			"test-model",
-			"--dimensions",
-			"2",
-		], {
-			cwd: process.cwd(),
-			env: {
-				...process.env,
-				CLARA_DIR: root,
+		const { stdout } = await execFileAsync(
+			process.execPath,
+			[
+				resolve("scripts/index-chat-embeddings.mjs"),
+				"--user",
+				"user-2",
+				"--limit",
+				"1",
+				"--base-url",
+				baseUrl,
+				"--api-key",
+				"local",
+				"--model",
+				"test-model",
+				"--dimensions",
+				"2",
+			],
+			{
+				cwd: process.cwd(),
+				env: {
+					...process.env,
+					CLARA_DIR: root,
+				},
 			},
-		})
+		)
 		const verified = createSessionsDb(dbPath)
-		const rows = verified.stmts.listSearchableMessageEmbeddings.all(10) as Array<{ dim: number }>
+		const rows = verified.stmts.listSearchableMessageEmbeddings.all(10) as { dim: number }[]
 		verified.db.close()
 
 		expect(stdout).toContain("[user-2] indexed 1/1")
@@ -130,29 +134,33 @@ describe("index-chat-embeddings script", () => {
 		const { server, baseUrl } = await startEmbeddingServer()
 		servers.push(server)
 
-		const { stdout } = await execFileAsync(process.execPath, [
-			resolve("scripts/index-chat-embeddings.mjs"),
-			"--user",
-			"user-2",
-			"--limit",
-			"1",
-			"--base-url",
-			baseUrl,
-			"--api-key",
-			"local",
-			"--model",
-			"test-model",
-			"--dimensions",
-			"2",
-		], {
-			cwd: process.cwd(),
-			env: {
-				...process.env,
-				CLARA_DIR: root,
+		const { stdout } = await execFileAsync(
+			process.execPath,
+			[
+				resolve("scripts/index-chat-embeddings.mjs"),
+				"--user",
+				"user-2",
+				"--limit",
+				"1",
+				"--base-url",
+				baseUrl,
+				"--api-key",
+				"local",
+				"--model",
+				"test-model",
+				"--dimensions",
+				"2",
+			],
+			{
+				cwd: process.cwd(),
+				env: {
+					...process.env,
+					CLARA_DIR: root,
+				},
 			},
-		})
+		)
 		const verified = createSessionsDb(dbPath)
-		const rows = verified.stmts.listSearchableMessageEmbeddings.all(10) as Array<{ id: number }>
+		const rows = verified.stmts.listSearchableMessageEmbeddings.all(10) as { id: number }[]
 		verified.db.close()
 
 		expect(stdout).toContain("[user-2] indexed 1/1")
@@ -172,11 +180,13 @@ async function startEmbeddingServer(): Promise<{ server: Server; baseUrl: string
 			const inputs = Array.isArray(body.input) ? body.input : [body.input ?? ""]
 			const dimensions = body.dimensions ?? 2
 			response.setHeader("content-type", "application/json")
-			response.end(JSON.stringify({
-				data: inputs.map(() => ({
-					embedding: Array.from({ length: dimensions }, (_value, index) => index + 1),
-				})),
-			}))
+			response.end(
+				JSON.stringify({
+					data: inputs.map(() => ({
+						embedding: Array.from({ length: dimensions }, (_value, index) => index + 1),
+					})),
+				}),
+			)
 		})
 	})
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))

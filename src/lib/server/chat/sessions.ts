@@ -39,9 +39,9 @@ function firstMessageCreatedAt(sessionId: string): number | null {
 }
 
 export function listChatSessions(archived: boolean): SessionRow[] {
-	const rows = (archived ? stmts.listArchivedSessions : stmts.listSessions).all() as Array<SessionRow & {
+	const rows = (archived ? stmts.listArchivedSessions : stmts.listSessions).all() as (SessionRow & {
 		latest_message: string | null
-	}>
+	})[]
 	return rows.map((session) => ({
 		...session,
 		latest_message: session.latest_message ? displayText(parseStoredContent(session.latest_message)) : null,
@@ -51,9 +51,8 @@ export function listChatSessions(archived: boolean): SessionRow[] {
 export function createChatSession(name: unknown): SessionRow {
 	const id = crypto.randomUUID()
 	const now = Date.now()
-	const displayName = (typeof name === "string" && name.trim().length > 0)
-		? name.trim()
-		: formatDefaultChatSessionName(now)
+	const displayName =
+		typeof name === "string" && name.trim().length > 0 ? name.trim() : formatDefaultChatSessionName(now)
 
 	stmts.insertSession.run(id, displayName, now, now, null)
 	return stmts.getSession.get(id) as SessionRow
@@ -72,8 +71,8 @@ export function updateChatSession(
 
 	const now = Date.now()
 	if (changes.name !== undefined) {
-		const nextName = changes.name.trim()
-			|| formatDefaultChatSessionName(firstMessageCreatedAt(id) ?? existing.created_at)
+		const nextName =
+			changes.name.trim() || formatDefaultChatSessionName(firstMessageCreatedAt(id) ?? existing.created_at)
 		stmts.updateSessionName.run(nextName, now, id)
 	}
 	if (changes.agent_id !== undefined) stmts.updateSessionAgent.run(changes.agent_id, now, id)
@@ -89,23 +88,20 @@ export function deleteChatSession(id: string): boolean {
 }
 
 export function loadChatMessages(sessionId: string): StoredChatMessage[] {
-	const rows = stmts.loadMessages.all(sessionId) as Array<{
+	const rows = stmts.loadMessages.all(sessionId) as {
 		id: number
 		session_id: string
 		role: string
 		content: string
 		created_at: number
-	}>
+	}[]
 	return rows.map((message) => ({
 		...message,
 		content: parseStoredContent(message.content),
 	}))
 }
 
-export function replaceChatMessages(
-	sessionId: string,
-	messages: Array<{ role: MessageRole; content: unknown }>,
-): boolean {
+export function replaceChatMessages(sessionId: string, messages: { role: MessageRole; content: unknown }[]): boolean {
 	if (!getChatSession(sessionId)) return false
 
 	const now = Date.now()
@@ -152,7 +148,7 @@ export function appendChatMessage(
 
 export function getSessionReactions(sessionId: string): Record<number, string> | null {
 	if (!getChatSession(sessionId)) return null
-	const rows = stmts.getSessionReactions.all(sessionId) as Array<{ message_id: number; type: string }>
+	const rows = stmts.getSessionReactions.all(sessionId) as { message_id: number; type: string }[]
 	const result: Record<number, string> = {}
 	for (const row of rows) result[row.message_id] = row.type
 	return result

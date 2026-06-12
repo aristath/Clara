@@ -16,12 +16,14 @@ describe("createAgentToolContext", () => {
 			runMode: "balanced",
 			toolPermissionScope: { profile: "chat", settings: {} },
 			signal: () => undefined,
-			skills: [{
-				id: "create-skill",
-				name: "create-skill",
-				description: "Create or update a skill.",
-				content: "Use the skill folder.",
-			}],
+			skills: [
+				{
+					id: "create-skill",
+					name: "create-skill",
+					description: "Create or update a skill.",
+					content: "Use the skill folder.",
+				},
+			],
 		})
 
 		const names = getBuiltinToolDefinitions(context)

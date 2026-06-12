@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-	emitToLiveRunStream,
-	finishLiveRunStream,
-	getLiveRunStream,
-	startLiveRunStream,
-} from "./live-run-streams"
+import { emitToLiveRunStream, finishLiveRunStream, getLiveRunStream, startLiveRunStream } from "./live-run-streams"
 
 describe("live-run-streams", () => {
 	it("appends non-token events and notifies listeners", () => {
@@ -37,7 +32,13 @@ describe("live-run-streams", () => {
 		const entry = startLiveRunStream("r-loop-token")
 		emitToLiveRunStream("r-loop-token", { type: "node:token", id: "read", loopPath: "articles[0]", text: "first" })
 		emitToLiveRunStream("r-loop-token", { type: "node:token", id: "read", loopPath: "articles[1]", text: "second" })
-		emitToLiveRunStream("r-loop-token", { type: "node:complete", id: "read", loopPath: "articles[0]", label: "Read", output: "done" })
+		emitToLiveRunStream("r-loop-token", {
+			type: "node:complete",
+			id: "read",
+			loopPath: "articles[0]",
+			label: "Read",
+			output: "done",
+		})
 		expect(entry.tokenBuffers.has("articles[0]/read")).toBe(false)
 		expect(entry.tokenBuffers.get("articles[1]/read")).toBe("second")
 	})

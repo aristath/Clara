@@ -1,23 +1,17 @@
-import { describe, expect, it } from 'vitest'
-import {
-	beginAgentWork,
-	beginAgentWorkWhenIdle,
-	isAgentBusy,
-	listAgentWork,
-	readAgentBusyState,
-} from './agent-busy'
+import { describe, expect, it } from "vitest"
+import { beginAgentWork, beginAgentWorkWhenIdle, isAgentBusy, listAgentWork, readAgentBusyState } from "./agent-busy"
 
-describe('agent-busy', () => {
-	it('tracks active local LLM work', () => {
+describe("agent-busy", () => {
+	it("tracks active local LLM work", () => {
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(false)
 
-		const finishChat = beginAgentWork('chat', 'c1', 1000)
-		const finishTask = beginAgentWork('task', 'p1', 2000)
+		const finishChat = beginAgentWork("chat", "c1", 1000)
+		const finishTask = beginAgentWork("task", "p1", 2000)
 
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(true)
 		expect(listAgentWork()).toEqual([
-			{ kind: 'chat', id: 'c1', startedAt: 1000 },
-			{ kind: 'task', id: 'p1', startedAt: 2000 },
+			{ kind: "chat", id: "c1", startedAt: 1000 },
+			{ kind: "task", id: "p1", startedAt: 2000 },
 		])
 
 		finishChat()
@@ -28,12 +22,14 @@ describe('agent-busy', () => {
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(false)
 	})
 
-	it('treats recent chat messages as busy', () => {
-		expect(readAgentBusyState({
-			now: 10_000,
-			recentChatBusyMs: 1_000,
-			latestChatMessageAt: 9_500,
-		})).toMatchObject({
+	it("treats recent chat messages as busy", () => {
+		expect(
+			readAgentBusyState({
+				now: 10_000,
+				recentChatBusyMs: 1_000,
+				latestChatMessageAt: 9_500,
+			}),
+		).toMatchObject({
 			busy: true,
 			recentChat: {
 				latestMessageAt: 9_500,
@@ -42,17 +38,19 @@ describe('agent-busy', () => {
 			},
 		})
 
-		expect(isAgentBusy({
-			now: 10_501,
-			recentChatBusyMs: 1_000,
-			latestChatMessageAt: 9_500,
-		})).toBe(false)
+		expect(
+			isAgentBusy({
+				now: 10_501,
+				recentChatBusyMs: 1_000,
+				latestChatMessageAt: 9_500,
+			}),
+		).toBe(false)
 	})
 
-	it('waits for active work before acquiring task work', async () => {
-		const finishChat = beginAgentWork('chat', 'c1', 1000)
+	it("waits for active work before acquiring task work", async () => {
+		const finishChat = beginAgentWork("chat", "c1", 1000)
 		let acquired = false
-		const pending = beginAgentWorkWhenIdle('task', 'p1', {
+		const pending = beginAgentWorkWhenIdle("task", "p1", {
 			pollMs: 5,
 			latestChatMessageAt: () => null,
 		}).then((finish) => {
@@ -72,15 +70,15 @@ describe('agent-busy', () => {
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(false)
 	})
 
-	it('only lets one waiter acquire work when the agent becomes idle', async () => {
-		const finishChat = beginAgentWork('chat', 'c1', 1000)
-		const releases: Array<() => void> = []
+	it("only lets one waiter acquire work when the agent becomes idle", async () => {
+		const finishChat = beginAgentWork("chat", "c1", 1000)
+		const releases: (() => void)[] = []
 		const waitOptions = { pollMs: 1, latestChatMessageAt: () => null }
-		const first = beginAgentWorkWhenIdle('task', 'p1', waitOptions).then((release) => {
+		const first = beginAgentWorkWhenIdle("task", "p1", waitOptions).then((release) => {
 			releases.push(release)
 			return release
 		})
-		const second = beginAgentWorkWhenIdle('task', 'p2', waitOptions).then((release) => {
+		const second = beginAgentWorkWhenIdle("task", "p2", waitOptions).then((release) => {
 			releases.push(release)
 			return release
 		})
@@ -102,10 +100,10 @@ describe('agent-busy', () => {
 		expect(isAgentBusy({ latestChatMessageAt: null })).toBe(false)
 	})
 
-	it('waits for the recent chat quiet period before acquiring work', async () => {
+	it("waits for the recent chat quiet period before acquiring work", async () => {
 		let now = 10_000
 		let acquired = false
-		const pending = beginAgentWorkWhenIdle('task', 'p1', {
+		const pending = beginAgentWorkWhenIdle("task", "p1", {
 			now: () => now,
 			recentChatBusyMs: 100,
 			latestChatMessageAt: () => 9_950,
@@ -124,17 +122,17 @@ describe('agent-busy', () => {
 		finishTask()
 	})
 
-	it('aborts while waiting for the agent to become idle', async () => {
-		const finishChat = beginAgentWork('chat', 'c1', 1000)
+	it("aborts while waiting for the agent to become idle", async () => {
+		const finishChat = beginAgentWork("chat", "c1", 1000)
 		const controller = new AbortController()
-		const pending = beginAgentWorkWhenIdle('task', 'p1', {
+		const pending = beginAgentWorkWhenIdle("task", "p1", {
 			signal: controller.signal,
 			pollMs: 5,
 			latestChatMessageAt: () => null,
 		})
 
 		controller.abort()
-		await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+		await expect(pending).rejects.toMatchObject({ name: "AbortError" })
 		finishChat()
 	})
 })

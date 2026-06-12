@@ -47,11 +47,14 @@ function loadScheduledRunnable(id: string): ScheduledRunnable | null {
 	return task ? taskToScheduledRunnable(task) : null
 }
 
-async function loadRunnableForWorkItem(item: WorkItem): Promise<ScheduledRunnable | null> {
+function loadRunnableForWorkItem(item: WorkItem): ScheduledRunnable | null {
 	return loadScheduledRunnable(item.taskId)
 }
 
-function isRunnableWorkItemRunnable(runnable: ScheduledRunnable | null, scheduleId: string): runnable is ScheduledRunnable {
+function isRunnableWorkItemRunnable(
+	runnable: ScheduledRunnable | null,
+	scheduleId: string,
+): runnable is ScheduledRunnable {
 	if (!runnable) return false
 	if (isTaskQueueScheduleId(scheduleId) || isManualTaskScheduleId(scheduleId)) return true
 	return isScheduledRunnableScheduleStillEnabled(runnable, scheduleId)
@@ -70,8 +73,7 @@ function canQueueIdleWork() {
 }
 
 function isTaskAlreadyRunning(taskId: string): boolean {
-	return getActiveTaskRun(taskId) !== null
-		|| getAppHandle().getActiveWorkItemForTask(taskId) !== null
+	return getActiveTaskRun(taskId) !== null || getAppHandle().getActiveWorkItemForTask(taskId) !== null
 }
 
 function workItemRunMode(item: WorkItem): "manual" | "scheduled" | "queued" {
@@ -80,7 +82,7 @@ function workItemRunMode(item: WorkItem): "manual" | "scheduled" | "queued" {
 	return "scheduled"
 }
 
-async function enqueueScheduledCron(id: string) {
+function enqueueScheduledCron(id: string): void {
 	const runnable = loadScheduledRunnable(id)
 	if (!runnable || !runnable.enabled || !runnable.schedule) return
 	if (isTaskAlreadyRunning(id)) {
@@ -95,7 +97,12 @@ async function enqueueScheduledCron(id: string) {
 		return
 	}
 
-	const item = app.enqueueWorkItem({ scheduleId: cronScheduleId, taskId: id, runAsUserId: GLOBAL_TASK_USER_ID, priority: 0 })
+	const item = app.enqueueWorkItem({
+		scheduleId: cronScheduleId,
+		taskId: id,
+		runAsUserId: GLOBAL_TASK_USER_ID,
+		priority: 0,
+	})
 	app.updateScheduledTaskState(cronScheduleId, { status: "queued", lastError: null })
 	console.info(`Scheduled task queued: ${runnable.name} (${item.id})`)
 	void pumpScheduledWorkQueue()
@@ -138,7 +145,8 @@ async function runScheduledTask(item: WorkItem) {
 
 	await runWithUserContext(item.runAsUserId, async () => {
 		try {
-			const [runnable, settings] = await Promise.all([loadRunnableForWorkItem(item), loadSettings()])
+			const runnable = loadRunnableForWorkItem(item)
+			const settings = await loadSettings()
 			if (!isRunnableWorkItemRunnable(runnable, item.scheduleId)) {
 				getAppHandle().finishWorkItem(item.id, "cancelled", "Task is no longer runnable")
 				getAppHandle().updateScheduledTaskState(item.scheduleId, {
@@ -163,13 +171,10 @@ async function runScheduledTask(item: WorkItem) {
 			try {
 				const taskHash = taskContentHash(task)
 				const existingTaskRun = getAppHandle().getTaskRun(item.id)
-				const hasExecutionHistory = Boolean(existingTaskRun?.startedAt)
-					|| (existingTaskRun ? getAppHandle().listTaskRunSteps(existingTaskRun.id).length > 0 : false)
-				if (
-					existingTaskRun
-					&& hasExecutionHistory
-					&& existingTaskRun.taskHash !== taskHash
-				) {
+				const hasExecutionHistory =
+					Boolean(existingTaskRun?.startedAt) ||
+					(existingTaskRun ? getAppHandle().listTaskRunSteps(existingTaskRun.id).length > 0 : false)
+				if (existingTaskRun && hasExecutionHistory && existingTaskRun.taskHash !== taskHash) {
 					error = existingTaskRun.taskHash
 						? "Task definition changed since this run started; cannot resume automatically"
 						: "Task definition hash was not recorded before this run started; cannot resume automatically"
@@ -185,22 +190,22 @@ async function runScheduledTask(item: WorkItem) {
 				}
 
 				const taskRun = existingTaskRun
-					? getAppHandle().updateTaskRun(item.id, {
-						...(hasExecutionHistory ? {} : { taskHash }),
-						title: item.title ?? task.name,
-						error: null,
-					}) ?? existingTaskRun
+					? (getAppHandle().updateTaskRun(item.id, {
+							...(hasExecutionHistory ? {} : { taskHash }),
+							title: item.title ?? task.name,
+							error: null,
+						}) ?? existingTaskRun)
 					: getAppHandle().createTaskRun({
-						id: item.id,
-						taskId: task.id,
-						taskHash,
-						mode: workItemRunMode(item),
-						triggeringUserId: isManualTaskScheduleId(item.scheduleId) ? item.runAsUserId : null,
-						runAsUserId: item.runAsUserId,
-						title: item.title ?? task.name,
-						inputs: item.inputs,
-						workItemId: item.id,
-					})
+							id: item.id,
+							taskId: task.id,
+							taskHash,
+							mode: workItemRunMode(item),
+							triggeringUserId: isManualTaskScheduleId(item.scheduleId) ? item.runAsUserId : null,
+							runAsUserId: item.runAsUserId,
+							title: item.title ?? task.name,
+							inputs: item.inputs,
+							workItemId: item.id,
+						})
 				logger = startRunLog(runKey, task.name, item.id)
 				const runStatus = await pumpRun(
 					item.id,
@@ -208,7 +213,9 @@ async function runScheduledTask(item: WorkItem) {
 					settings,
 					{ abort },
 					logger,
-					() => {},
+					() => {
+						/* no per-token side effect needed for scheduled runs */
+					},
 					{
 						runMode: item.runMode,
 						initialOutputs: item.inputs,
@@ -217,8 +224,13 @@ async function runScheduledTask(item: WorkItem) {
 					},
 				)
 				status = runStatus === "done" ? "done" : runStatus === "cancelled" ? "cancelled" : "error"
-				error = getAppHandle().getTaskRun(taskRun.id)?.error
-					?? (runStatus === "cancelled" ? "Scheduled run cancelled" : runStatus === "error" ? "Scheduled run failed" : null)
+				error =
+					getAppHandle().getTaskRun(taskRun.id)?.error ??
+					(runStatus === "cancelled"
+						? "Scheduled run cancelled"
+						: runStatus === "error"
+							? "Scheduled run failed"
+							: null)
 				if (status === "done") {
 					console.info(`Scheduled task completed: ${task.name}`)
 				} else if (status === "cancelled") {
@@ -274,7 +286,9 @@ async function pumpScheduledWorkQueue() {
 	pump.then(clearPump, (err: unknown) => {
 		clearPump()
 		console.error("Scheduled task queue pump failed:", err)
-		setTimeout(() => { void pumpScheduledWorkQueue() }, PUMP_RETRY_DELAY_MS).unref?.()
+		setTimeout(() => {
+			void pumpScheduledWorkQueue()
+		}, PUMP_RETRY_DELAY_MS).unref?.()
 	})
 	return pumping
 }
@@ -292,9 +306,10 @@ async function evaluateLooseSchedules() {
 
 		const state = app.ensureScheduledTaskState(task.id, now)
 		if (state.status === "disabled" || state.status === "queued" || state.status === "running") continue
-		const nextEligibleAt = state.consecutiveFailures > 0 && state.nextEligibleAt
-			? state.nextEligibleAt
-			: (state.lastSuccessAt ?? 0) + taskStaleAfterSeconds(task) * 1000
+		const nextEligibleAt =
+			state.consecutiveFailures > 0 && state.nextEligibleAt
+				? state.nextEligibleAt
+				: (state.lastSuccessAt ?? 0) + taskStaleAfterSeconds(task) * 1000
 		if (nextEligibleAt > now) continue
 
 		const runnable = parseScheduleId(task.id) ? loadScheduledRunnable(task.taskId) : null
@@ -303,13 +318,16 @@ async function evaluateLooseSchedules() {
 			continue
 		}
 
-		const item = app.enqueueWorkItem({
-			scheduleId: task.id,
-			taskId: task.taskId,
-			runAsUserId: task.runAsUserId,
-			priority: taskPriority(task),
-			eligibleAt: now,
-		}, now)
+		const item = app.enqueueWorkItem(
+			{
+				scheduleId: task.id,
+				taskId: task.taskId,
+				runAsUserId: task.runAsUserId,
+				priority: taskPriority(task),
+				eligibleAt: now,
+			},
+			now,
+		)
 		app.updateScheduledTaskState(task.id, { status: "queued", lastError: null }, now)
 		console.info(`Loose scheduled task queued: ${runnable.name} (${item.id})`)
 		void pumpScheduledWorkQueue()
@@ -326,18 +344,17 @@ function ensureLooseSchedulerTimer() {
 	looseSchedulerTimer.unref?.()
 }
 
-async function syncTasks() {
+function syncTasks(): Promise<void> {
 	syncScheduledTaskDefinitions(listTasks(), getAppHandle(), cronTasks, (id) => {
-		void enqueueScheduledCron(id)
+		enqueueScheduledCron(id)
 	})
+	return Promise.resolve()
 }
 
 export async function syncScheduler() {
-	if (!syncing) {
-		syncing = syncTasks().finally(() => {
-			syncing = null
-		})
-	}
+	syncing ??= syncTasks().finally(() => {
+		syncing = null
+	})
 	return syncing
 }
 

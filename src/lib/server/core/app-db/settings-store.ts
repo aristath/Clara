@@ -1,5 +1,5 @@
-import { decodeJson, encodeJson } from './mappers.ts'
-import type { AppStatements } from './statements'
+import { decodeJson, encodeJson } from "./mappers.ts"
+import type { AppStatements } from "./statements"
 
 export function buildSettingsStore(stmts: AppStatements) {
 	function setAppSetting(key: string, value: unknown, now = Date.now()): void {

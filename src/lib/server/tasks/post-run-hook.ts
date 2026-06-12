@@ -96,8 +96,8 @@ async function readStepLogMeta(dir: string): Promise<{ stepId: string; stepLabel
 		if (!firstLog) return { stepId: "", stepLabel: "" }
 		const content = await readFile(join(dir, firstLog), "utf-8")
 		return {
-			stepId: content.match(/^step:\s*(.+)$/m)?.[1]?.trim() ?? "",
-			stepLabel: content.match(/^label:\s*(.+)$/m)?.[1]?.trim() ?? "",
+			stepId: /^step:\s*(.+)$/m.exec(content)?.[1]?.trim() ?? "",
+			stepLabel: /^label:\s*(.+)$/m.exec(content)?.[1]?.trim() ?? "",
 		}
 	} catch (err) {
 		if (!isMissingPathError(err)) throw err
@@ -106,8 +106,5 @@ async function readStepLogMeta(dir: string): Promise<{ stepId: string; stepLabel
 }
 
 function isMissingPathError(err: unknown): boolean {
-	return typeof err === "object"
-		&& err !== null
-		&& "code" in err
-		&& (err as { code?: unknown }).code === "ENOENT"
+	return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "ENOENT"
 }

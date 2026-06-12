@@ -4,6 +4,7 @@ import type { MemoryConfig } from "mem0ai/oss"
 import { SHARED_MEMORY_USER_ID } from "../../core/paths"
 import type { NormalizedMem0Config } from "./types"
 import { DEFAULT_EMBEDDING_BASE_URL, DEFAULT_EMBEDDING_DIMS, DEFAULT_EMBEDDING_MODEL } from "../../embeddings"
+import { firstNonEmpty } from "@clara/shared"
 import { clampNumber, compactUndefined, intFromEnv, isRecord, numberField, stringField } from "./utils"
 
 const env = process.env
@@ -22,19 +23,22 @@ export function normalizeMem0Config(settings: Settings): NormalizedMem0Config {
 	const vectorStoreConfig = isRecord(raw.vectorStoreConfig) ? raw.vectorStoreConfig : {}
 	const embeddingDims = raw.embeddingDims ?? intFromEnv(env.MEM0_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS
 	return {
-		userId: raw.userId?.trim() || env.MEM0_USER_ID || SHARED_MEMORY_USER_ID,
-		collectionName: raw.collectionName?.trim() || env.MEM0_COLLECTION || DEFAULT_COLLECTION,
-		vectorStoreProvider: raw.vectorStoreProvider?.trim() || env.MEM0_VECTOR_STORE_PROVIDER || DEFAULT_VECTOR_STORE_PROVIDER,
+		userId: firstNonEmpty(raw.userId, env.MEM0_USER_ID) ?? SHARED_MEMORY_USER_ID,
+		collectionName: firstNonEmpty(raw.collectionName, env.MEM0_COLLECTION) ?? DEFAULT_COLLECTION,
+		vectorStoreProvider:
+			firstNonEmpty(raw.vectorStoreProvider, env.MEM0_VECTOR_STORE_PROVIDER) ?? DEFAULT_VECTOR_STORE_PROVIDER,
 		vectorStoreConfig,
-		embedderProvider: raw.embedderProvider?.trim() || env.MEM0_EMBEDDER_PROVIDER || DEFAULT_EMBEDDER_PROVIDER,
-		embeddingModel: raw.embeddingModel?.trim() || env.MEM0_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL,
-		embeddingBaseUrl: raw.embeddingBaseUrl?.trim() || env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL,
-		embeddingApiKey: raw.embeddingApiKey?.trim() || env.MEM0_EMBEDDING_API_KEY || env.OPENAI_API_KEY || "local",
+		embedderProvider: firstNonEmpty(raw.embedderProvider, env.MEM0_EMBEDDER_PROVIDER) ?? DEFAULT_EMBEDDER_PROVIDER,
+		embeddingModel: firstNonEmpty(raw.embeddingModel, env.MEM0_EMBEDDING_MODEL) ?? DEFAULT_EMBEDDING_MODEL,
+		embeddingBaseUrl:
+			firstNonEmpty(raw.embeddingBaseUrl, env.MEM0_EMBEDDING_BASE_URL) ?? DEFAULT_EMBEDDING_BASE_URL,
+		embeddingApiKey: firstNonEmpty(raw.embeddingApiKey, env.MEM0_EMBEDDING_API_KEY, env.OPENAI_API_KEY) ?? "local",
 		embeddingDims,
-		llmProvider: raw.llmProvider?.trim() || env.MEM0_LLM_PROVIDER || DEFAULT_LLM_PROVIDER,
-		llmModel: raw.llmModel?.trim() || env.MEM0_LLM_MODEL || settings.defaultModel || "local",
-		llmBaseUrl: raw.llmBaseUrl?.trim() || env.MEM0_LLM_BASE_URL || settings.llmBaseUrl || undefined,
-		llmApiKey: raw.llmApiKey?.trim() || env.MEM0_LLM_API_KEY || settings.llmApiKey || env.OPENAI_API_KEY || "local",
+		llmProvider: firstNonEmpty(raw.llmProvider, env.MEM0_LLM_PROVIDER) ?? DEFAULT_LLM_PROVIDER,
+		llmModel: firstNonEmpty(raw.llmModel, env.MEM0_LLM_MODEL, settings.defaultModel) ?? "local",
+		llmBaseUrl: firstNonEmpty(raw.llmBaseUrl, env.MEM0_LLM_BASE_URL, settings.llmBaseUrl),
+		llmApiKey:
+			firstNonEmpty(raw.llmApiKey, env.MEM0_LLM_API_KEY, settings.llmApiKey, env.OPENAI_API_KEY) ?? "local",
 		disableHistory: raw.disableHistory ?? booleanFromEnv(env.MEM0_DISABLE_HISTORY) ?? true,
 		infer: raw.infer ?? booleanFromEnv(env.MEM0_INFER) ?? false,
 		duplicateThreshold: clampNumber(raw.duplicateThreshold ?? 0.96, 0, 1),
@@ -72,11 +76,13 @@ export function normalizedVectorStoreConfig(config: NormalizedMem0Config): Recor
 	const raw = config.vectorStoreConfig
 	return {
 		...raw,
-		host: stringField(raw.host) || env.MEM0_PGVECTOR_HOST || DEFAULT_PG_HOST,
+		host: firstNonEmpty(stringField(raw.host), env.MEM0_PGVECTOR_HOST) ?? DEFAULT_PG_HOST,
 		port: numberField(raw.port) ?? intFromEnv(env.MEM0_PGVECTOR_PORT) ?? DEFAULT_PG_PORT,
-		dbname: stringField(raw.dbname) || stringField(raw.database) || env.MEM0_PGVECTOR_DATABASE || DEFAULT_PG_DATABASE,
-		user: stringField(raw.user) || env.MEM0_PGVECTOR_USER || DEFAULT_PG_USER,
-		password: stringField(raw.password) || env.MEM0_PGVECTOR_PASSWORD || "",
+		dbname:
+			firstNonEmpty(stringField(raw.dbname), stringField(raw.database), env.MEM0_PGVECTOR_DATABASE) ??
+			DEFAULT_PG_DATABASE,
+		user: firstNonEmpty(stringField(raw.user), env.MEM0_PGVECTOR_USER) ?? DEFAULT_PG_USER,
+		password: firstNonEmpty(stringField(raw.password), env.MEM0_PGVECTOR_PASSWORD) ?? "",
 		collectionName: config.collectionName,
 		dimension: config.embeddingDims,
 		embeddingModelDims: config.embeddingDims,

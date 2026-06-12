@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto'
-import type { Database as DatabaseType } from 'better-sqlite3'
-import { encodeJson, mapWorkItem } from './mappers.ts'
-import type { AppStatements } from './statements'
+import { randomUUID } from "node:crypto"
+import { firstNonEmpty } from "@clara/shared"
+import type { Database as DatabaseType } from "better-sqlite3"
+import { encodeJson, mapWorkItem } from "./mappers.ts"
+import type { AppStatements } from "./statements"
 import type {
 	WorkItem,
 	WorkItemCompletion,
@@ -9,15 +10,15 @@ import type {
 	WorkItemRow,
 	WorkItemRunMode,
 	WorkQueueStatus,
-} from './types'
+} from "./types"
 
-function normalizeWorkItemRunMode(value: WorkItemInput['runMode']): WorkItemRunMode {
-	return value === 'fast' || value === 'deep' ? value : 'balanced'
+function normalizeWorkItemRunMode(value: WorkItemInput["runMode"]): WorkItemRunMode {
+	return value === "fast" || value === "deep" ? value : "balanced"
 }
 
 export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 	const enqueueWorkItemTx = db.transaction((item: WorkItemInput, now: number): WorkItem => {
-		const dedupeKey = item.dedupeKey?.trim() || null
+		const dedupeKey = firstNonEmpty(item.dedupeKey) ?? null
 		if (dedupeKey) {
 			const existing = stmts.getActiveWorkItemByDedupeKey.get(dedupeKey) as WorkItemRow | undefined
 			if (existing) return mapWorkItem(existing)
@@ -29,7 +30,7 @@ export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 			item.scheduleId,
 			item.taskId,
 			item.runAsUserId,
-			item.title?.trim() || null,
+			firstNonEmpty(item.title) ?? null,
 			encodeJson(inputs),
 			dedupeKey,
 			item.priority ?? 0,
@@ -75,7 +76,12 @@ export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 		return row ? mapWorkItem(row) : null
 	}
 
-	function finishWorkItem(id: string, status: Extract<WorkQueueStatus, 'done' | 'error' | 'cancelled'>, error: string | null = null, now = Date.now()): WorkItem | null {
+	function finishWorkItem(
+		id: string,
+		status: Extract<WorkQueueStatus, "done" | "error" | "cancelled">,
+		error: string | null = null,
+		now = Date.now(),
+	): WorkItem | null {
 		const row = stmts.finishWorkItem.get({ id, status, error, now }) as WorkItemRow | undefined
 		return row ? mapWorkItem(row) : null
 	}

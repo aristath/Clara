@@ -1,13 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { CLARA_DIR } from "../core/paths"
 
-const runCommandMock = vi.hoisted(() => vi.fn(async () => ({
-	stdout: "ok\n",
-	stderr: "",
-	exitCode: 0,
-	timedOut: false,
-	signal: null,
-})))
+const runCommandMock = vi.hoisted(() =>
+	vi.fn(() =>
+		Promise.resolve({
+			stdout: "ok\n",
+			stderr: "",
+			exitCode: 0,
+			timedOut: false,
+			signal: null,
+		}),
+	),
+)
 
 const appRootMock = vi.hoisted(() => vi.fn(() => process.cwd()))
 

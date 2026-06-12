@@ -3,8 +3,8 @@ const MAX_EPOCH_SECONDS_EXCLUSIVE = 100_000_000_000
 const MIN_EPOCH_MILLISECONDS = 1_000_000_000_000
 const MAX_EPOCH_MILLISECONDS_EXCLUSIVE = 100_000_000_000_000
 
-export function normalizeEpochTimestampMs(value: number, field = 'timestamp'): number {
-	if (typeof value !== 'number' || !Number.isFinite(value)) {
+export function normalizeEpochTimestampMs(value: number, field = "timestamp"): number {
+	if (typeof value !== "number" || !Number.isFinite(value)) {
 		throw new Error(`${field} must be a finite epoch timestamp`)
 	}
 

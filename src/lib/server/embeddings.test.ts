@@ -8,9 +8,7 @@ const config: EmbeddingConfig = {
 
 describe("embedTextBatch", () => {
 	it("returns an empty result without calling the embedding service", async () => {
-		const embedder = vi.fn(async () => {
-			throw new Error("embedder should not be called")
-		})
+		const embedder = vi.fn(() => Promise.reject(new Error("embedder should not be called")))
 
 		await expect(embedTextBatch([], config, embedder)).resolves.toEqual([])
 		expect(embedder).not.toHaveBeenCalled()
@@ -19,12 +17,12 @@ describe("embedTextBatch", () => {
 	it("splits batch-size failures sequentially", async () => {
 		const activeBatchSizes: number[] = []
 		let active = 0
-		const embedder = vi.fn(async (texts: string[]) => {
+		const embedder = vi.fn((texts: string[]) => {
 			active++
 			activeBatchSizes.push(active)
 			try {
 				if (texts.length > 1) throw new EmbeddingBatchTooLargeError()
-				return texts.map(() => [1, 0])
+				return Promise.resolve(texts.map(() => [1, 0]))
 			} finally {
 				active--
 			}
@@ -32,17 +30,20 @@ describe("embedTextBatch", () => {
 
 		const vectors = await embedTextBatch(["a", "b"], config, embedder)
 
-		expect(vectors).toEqual([[1, 0], [1, 0]])
+		expect(vectors).toEqual([
+			[1, 0],
+			[1, 0],
+		])
 		expect(embedder).toHaveBeenCalledTimes(3)
 		expect(Math.max(...activeBatchSizes)).toBe(1)
 	})
 
 	it("does not split permanent embedding failures", async () => {
-		const embedder = vi.fn(async () => {
-			throw new Error("embedding service offline")
-		})
+		const embedder = vi.fn(() => Promise.reject(new Error("embedding service offline")))
 
-		await expect(embedTextBatch(["a", "b", "c", "d"], config, embedder)).rejects.toThrow("embedding service offline")
+		await expect(embedTextBatch(["a", "b", "c", "d"], config, embedder)).rejects.toThrow(
+			"embedding service offline",
+		)
 		expect(embedder).toHaveBeenCalledTimes(1)
 	})
 })

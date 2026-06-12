@@ -38,9 +38,7 @@ async function rendererSource(): Promise<string> {
 
 let configCache: Record<string, unknown> | null = null
 async function kioskConfig(): Promise<Record<string, unknown>> {
-	if (!configCache) {
-		configCache = JSON.parse(await readFile(resolve(kioskRoot(), "config.json"), "utf8")) as Record<string, unknown>
-	}
+	configCache ??= JSON.parse(await readFile(resolve(kioskRoot(), "config.json"), "utf8")) as Record<string, unknown>
 	return configCache
 }
 

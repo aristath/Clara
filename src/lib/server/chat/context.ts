@@ -11,14 +11,13 @@ import { getBuiltinToolDefinitions, type AgentRunOpts, type ToolContext } from "
 import { filterToolsForProfile, type ToolPermissionScope } from "../tools/permissions"
 import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
-import { formatLocalDateTime } from "$lib/local-datetime"
+import { formatLocalDateTime, isSlashCommandName, parseSlashCommand } from "@clara/shared"
 import { llmString } from "../llm/strings"
 import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { buildMemoryContext } from "../memory/context"
 import { formatEventContext } from "../events/context"
 import { toOpenAIMessage, type IncomingChatMessage } from "./messages"
 import { contentText, normalizeContent } from "$lib/types/chat"
-import { isSlashCommandName, parseSlashCommand } from "$lib/slash-commands"
 
 export interface ChatContextInput {
 	messages: IncomingChatMessage[]
@@ -50,13 +49,16 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const forcedSkill = await resolveForcedSkill(input)
 
 	const effectiveTemperature = typeof input.temperature === "number" ? input.temperature : agent?.temperature
-	const cleanMessages = await Promise.all(input.messages.map((message) => toOpenAIMessage(message, { model: settings.defaultModel })))
+	const cleanMessages = await Promise.all(
+		input.messages.map((message) => toOpenAIMessage(message, { model: settings.defaultModel })),
+	)
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
 	const skills = await listSkills()
 	const toolContext: ToolContext = {
 		skills: skills.length > 0 ? skills : undefined,
-		agentRunner: async (prompt, opts) => runSubAgent({ client, model: settings.defaultModel, prompt, opts, signal: input.signal }),
+		agentRunner: async (prompt, opts) =>
+			runSubAgent({ client, model: settings.defaultModel, prompt, opts, signal: input.signal }),
 	}
 	const toolPermissionScope: ToolPermissionScope = { profile: "chat", settings }
 	const tools = filterToolsForProfile(
@@ -64,16 +66,18 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		toolPermissionScope,
 	)
 	const workspace = settings.workspace || defaultWorkspace()
-	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [{
-		role: "system",
-		content: await buildSystemPrompt({
-			settings,
-			cleanMessages,
-			agent,
-			forcedSkill,
-			workspace,
-		}),
-	}]
+	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+		{
+			role: "system",
+			content: await buildSystemPrompt({
+				settings,
+				cleanMessages,
+				agent,
+				forcedSkill,
+				workspace,
+			}),
+		},
+	]
 
 	return {
 		settings,
@@ -108,11 +112,15 @@ async function runSubAgent(input: {
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = []
 	if (systemPrompt?.trim()) messages.push({ role: "system", content: systemPrompt })
 	messages.push({ role: "user", content: input.prompt })
-	const result = await createLoopProtectedChatCompletion(input.client, {
-		model: input.model,
-		messages,
-		temperature: effectiveTemperature,
-	}, { signal: input.signal })
+	const result = await createLoopProtectedChatCompletion(
+		input.client,
+		{
+			model: input.model,
+			messages,
+			temperature: effectiveTemperature,
+		},
+		{ signal: input.signal },
+	)
 	return result.choices[0]?.message?.content?.trim() ?? ""
 }
 
@@ -129,15 +137,15 @@ export async function buildSystemPrompt(input: {
 	// prefix across turns. Volatile content (timestamp, memory, events) goes last:
 	// placing any of it earlier changes the prefix on every message and forces a
 	// full re-prefill of the entire context each turn.
-	const parts = [
-		`${workspaceNote}\n${imageNote}`,
-	]
+	const parts = [`${workspaceNote}\n${imageNote}`]
 	if (input.agent?.systemPrompt) parts.push(input.agent.systemPrompt)
 	if (input.forcedSkill) {
-		parts.push(llmString("agents.skill_block", {
-			skill_name: input.forcedSkill.name,
-			content: input.forcedSkill.content,
-		}))
+		parts.push(
+			llmString("agents.skill_block", {
+				skill_name: input.forcedSkill.name,
+				content: input.forcedSkill.content,
+			}),
+		)
 	}
 
 	// Identity belongs to chat context. Task execution does not load SOUL/USER.

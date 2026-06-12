@@ -1,8 +1,8 @@
-import type { Database as DatabaseType } from 'better-sqlite3'
+import type { Database as DatabaseType } from "better-sqlite3"
 
 export function initializeAppSchema(db: DatabaseType): void {
-	db.pragma('journal_mode = WAL')
-	db.pragma('foreign_keys = ON')
+	db.pragma("journal_mode = WAL")
+	db.pragma("foreign_keys = ON")
 
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS app_settings (
@@ -71,14 +71,20 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at     INTEGER NOT NULL
 	  )
 	`)
-	const workQueueColumns = tableColumns(db, 'work_queue')
-	if (!workQueueColumns.has('run_mode')) {
-		db.exec(`ALTER TABLE work_queue ADD COLUMN run_mode TEXT NOT NULL DEFAULT 'balanced' CHECK(run_mode IN ('fast', 'balanced', 'deep'))`)
+	const workQueueColumns = tableColumns(db, "work_queue")
+	if (!workQueueColumns.has("run_mode")) {
+		db.exec(
+			`ALTER TABLE work_queue ADD COLUMN run_mode TEXT NOT NULL DEFAULT 'balanced' CHECK(run_mode IN ('fast', 'balanced', 'deep'))`,
+		)
 	}
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`,
+	)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_schedule_status ON work_queue(schedule_id, status)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_task_active ON work_queue(task_id, status, created_at)`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`,
+	)
 
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS task_runs (
@@ -101,11 +107,13 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at            INTEGER NOT NULL
 	  )
 	`)
-	ensureColumn(db, 'task_runs', 'task_hash', 'TEXT')
-	ensureColumn(db, 'task_runs', 'work_item_id', 'TEXT')
+	ensureColumn(db, "task_runs", "task_hash", "TEXT")
+	ensureColumn(db, "task_runs", "work_item_id", "TEXT")
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_runs_status_updated ON task_runs(status, updated_at DESC)`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_runs_task_updated ON task_runs(task_id, updated_at DESC)`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_runs_work_item ON task_runs(work_item_id) WHERE work_item_id IS NOT NULL`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_task_runs_work_item ON task_runs(work_item_id) WHERE work_item_id IS NOT NULL`,
+	)
 
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS task_run_steps (
@@ -128,12 +136,17 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    PRIMARY KEY(run_id, step_id)
 	  )
 	`)
-	ensureColumn(db, 'task_run_steps', 'timeout_seconds', 'INTEGER')
-	ensureColumn(db, 'task_run_steps', 'retry_count', 'INTEGER NOT NULL DEFAULT 0')
-	ensureColumn(db, 'task_run_steps', 'requires_llm', 'INTEGER NOT NULL DEFAULT 0 CHECK(requires_llm IN (0, 1))')
-	ensureColumn(db, 'task_run_steps', 'waited_for_idle', 'INTEGER NOT NULL DEFAULT 0 CHECK(waited_for_idle IN (0, 1))')
-	ensureColumn(db, 'task_run_steps', 'resume_policy', `TEXT NOT NULL DEFAULT 'auto' CHECK(resume_policy IN ('auto', 'idempotent', 'non_resumable'))`)
-	ensureColumn(db, 'task_run_steps', 'idempotency_key', 'TEXT')
+	ensureColumn(db, "task_run_steps", "timeout_seconds", "INTEGER")
+	ensureColumn(db, "task_run_steps", "retry_count", "INTEGER NOT NULL DEFAULT 0")
+	ensureColumn(db, "task_run_steps", "requires_llm", "INTEGER NOT NULL DEFAULT 0 CHECK(requires_llm IN (0, 1))")
+	ensureColumn(db, "task_run_steps", "waited_for_idle", "INTEGER NOT NULL DEFAULT 0 CHECK(waited_for_idle IN (0, 1))")
+	ensureColumn(
+		db,
+		"task_run_steps",
+		"resume_policy",
+		`TEXT NOT NULL DEFAULT 'auto' CHECK(resume_policy IN ('auto', 'idempotent', 'non_resumable'))`,
+	)
+	ensureColumn(db, "task_run_steps", "idempotency_key", "TEXT")
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_run_steps_status ON task_run_steps(run_id, status)`)
 
 	db.exec(`
@@ -150,7 +163,7 @@ export function initializeAppSchema(db: DatabaseType): void {
 }
 
 function tableColumns(db: DatabaseType, table: string): Set<string> {
-	const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+	const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
 	return new Set(rows.map((row) => row.name))
 }
 

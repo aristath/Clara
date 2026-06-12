@@ -61,10 +61,12 @@ describe("createMemoryStore", () => {
 
 		expect(disposeA).toHaveBeenCalledTimes(1)
 		expect(disposeB).not.toHaveBeenCalled()
-		expect(createMemoryStore({
-			...baseSettings,
-			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" } },
-		})).toBe(b)
+		expect(
+			createMemoryStore({
+				...baseSettings,
+				memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" } },
+			}),
+		).toBe(b)
 	})
 
 	it("returns a new instance when the embedding model changes", () => {
@@ -136,19 +138,19 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore({
 			...baseSettings,
 			memoryStore: {
-					mem0: {
-						...baseSettings.memoryStore?.mem0,
-						vectorStoreConfig: { host: "127.0.0.1", port: 5432, dbname: "clara_memories" },
-					},
+				mem0: {
+					...baseSettings.memoryStore?.mem0,
+					vectorStoreConfig: { host: "127.0.0.1", port: 5432, dbname: "clara_memories" },
+				},
 			},
 		})
 		const b = createMemoryStore({
 			...baseSettings,
 			memoryStore: {
-					mem0: {
-						...baseSettings.memoryStore?.mem0,
-						vectorStoreConfig: { host: "127.0.0.1", port: 5433, dbname: "clara_memories" },
-					},
+				mem0: {
+					...baseSettings.memoryStore?.mem0,
+					vectorStoreConfig: { host: "127.0.0.1", port: 5433, dbname: "clara_memories" },
+				},
 			},
 		})
 		expect(a).not.toBe(b)
