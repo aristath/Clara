@@ -18,11 +18,13 @@ export function createRequestCookies(cookieHeader: string | null): RequestCookie
 		},
 		delete(name: string, options: Pick<CookieOptions, "path"> = {}) {
 			values.delete(name)
-			responseCookies.push(serializeCookie(name, "", {
-				path: options.path ?? "/",
-				expires: new Date(0),
-				maxAge: 0,
-			}))
+			responseCookies.push(
+				serializeCookie(name, "", {
+					path: options.path ?? "/",
+					expires: new Date(0),
+					maxAge: 0,
+				}),
+			)
 		},
 		responseHeaders() {
 			return [...responseCookies]

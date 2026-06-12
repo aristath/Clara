@@ -6,7 +6,7 @@ import { loadSettings } from "$lib/server/core/settings"
 import { expandSettings } from "$lib/server/core/workspace"
 import { listTaskEntries } from "$lib/server/tasks/definitions"
 import { getOrCreatePool } from "$lib/server/integrations/mcp-pool"
-import { modelCapabilitiesFor, recommendedModels } from "$lib/model-capabilities"
+import { errorMessage, modelCapabilitiesFor, recommendedModels } from "@clara/shared"
 import { readChatEmbeddingStats } from "$lib/server/chat/search"
 import { appRoot } from "$lib/server/core/app-root"
 import { readSchedulerRuntimeState } from "$lib/server/scheduling/scheduler"
@@ -26,7 +26,8 @@ export async function GET() {
 		readDisk(),
 		getOrCreatePool(settings.mcpServers ?? []),
 	])
-	const llm = health.status === "fulfilled" ? health.value : { ok: false, models: [], error: health.reason?.message ?? String(health.reason) }
+	const llm =
+		health.status === "fulfilled" ? health.value : { ok: false, models: [], error: errorMessage(health.reason) }
 	const model = settings.defaultModel
 	const taskList = tasks.status === "fulfilled" ? tasks.value : []
 	const invalidTasks = taskList.filter(isInvalidTaskEntry)
@@ -46,30 +47,52 @@ export async function GET() {
 		llm,
 		defaultModelCapabilities: modelCapabilitiesFor(model),
 		recommendedModels: recommendedModels(llm.models),
-		tasks: tasks.status === "fulfilled"
-			? {
-				ok: invalidTasks.length === 0,
-				count: validTasks.length,
-				invalid: invalidTasks.length,
-				errors: invalidTasks.map((task) => ({ id: task.id, error: task.error })),
-			}
-			: { ok: false, error: tasks.reason?.message ?? String(tasks.reason) },
+		tasks:
+			tasks.status === "fulfilled"
+				? {
+						ok: invalidTasks.length === 0,
+						count: validTasks.length,
+						invalid: invalidTasks.length,
+						errors: invalidTasks.map((task) => ({ id: task.id, error: task.error })),
+					}
+				: { ok: false, error: errorMessage(tasks.reason) },
 		scheduler: schedulerHealth(),
 		memory: {
-			context: settings.memoryContext ?? { enabled: true, limit: 5, minScore: 0.35, maxChars: 1600, timeoutMs: 1800 },
+			context: settings.memoryContext ?? {
+				enabled: true,
+				limit: 5,
+				minScore: 0.35,
+				maxChars: 1600,
+				timeoutMs: 1800,
+			},
 			chatEmbeddings: readChatEmbeddingStats(),
 			reviewTask: chatMemoryTask
 				? { id: chatMemoryTask.id, enabled: chatMemoryTask.enabled, schedule: chatMemoryTask.schedule }
 				: null,
 		},
-		mcp: mcpResult.status === "fulfilled"
-			? { ok: true, configured: settings.mcpServers.length, connected: mcpResult.value.map((handle) => ({ name: handle.name, tools: handle.tools.length })) }
-			: { ok: false, configured: settings.mcpServers.length, error: mcpResult.reason?.message ?? String(mcpResult.reason) },
-		disk: disk.status === "fulfilled" ? disk.value : { ok: false, error: disk.reason?.message ?? String(disk.reason) },
+		mcp:
+			mcpResult.status === "fulfilled"
+				? {
+						ok: true,
+						configured: settings.mcpServers.length,
+						connected: mcpResult.value.map((handle) => ({ name: handle.name, tools: handle.tools.length })),
+					}
+				: {
+						ok: false,
+						configured: settings.mcpServers.length,
+						error: errorMessage(mcpResult.reason),
+					},
+		disk: disk.status === "fulfilled" ? disk.value : { ok: false, error: errorMessage(disk.reason) },
 	})
 }
 
-function schedulerHealth(): { ok: boolean; started: boolean; starting: boolean; lastStartError: string | null; runningCount: number } {
+function schedulerHealth(): {
+	ok: boolean
+	started: boolean
+	starting: boolean
+	lastStartError: string | null
+	runningCount: number
+} {
 	const state = readSchedulerRuntimeState()
 	return {
 		ok: state.started && !state.lastStartError,
@@ -80,7 +103,14 @@ function schedulerHealth(): { ok: boolean; started: boolean; starting: boolean; 
 	}
 }
 
-async function readDisk(): Promise<{ ok: true; filesystem: string; used: string; available: string; capacity: string; mount: string }> {
+async function readDisk(): Promise<{
+	ok: true
+	filesystem: string
+	used: string
+	available: string
+	capacity: string
+	mount: string
+}> {
 	const { stdout } = await execFileAsync("df", ["-h", appRoot()])
 	const [, line] = stdout.trim().split("\n")
 	const [filesystem, , used, available, capacity, mount] = line.trim().split(/\s+/)

@@ -1,10 +1,6 @@
 import { Readable } from "node:stream"
 import { describe, expect, it } from "vitest"
-import {
-	cacheIncomingBodyWithLimit,
-	DEFAULT_BODY_SIZE_LIMIT_BYTES,
-	PayloadTooLargeError,
-} from "./body-limit"
+import { cacheIncomingBodyWithLimit, DEFAULT_BODY_SIZE_LIMIT_BYTES, PayloadTooLargeError } from "./body-limit"
 
 describe("body size limits", () => {
 	it("uses a fixed 50MB limit", () => {

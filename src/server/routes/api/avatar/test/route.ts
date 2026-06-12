@@ -15,9 +15,9 @@ export async function POST({ request }: RequestEvent) {
 function avatarValue(value: unknown): AvatarValue {
 	if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1) return value
 	if (
-		Array.isArray(value)
-		&& value.length === 2
-		&& value.every((item) => typeof item === "number" && Number.isFinite(item) && item >= 0 && item <= 1)
+		Array.isArray(value) &&
+		value.length === 2 &&
+		value.every((item) => typeof item === "number" && Number.isFinite(item) && item >= 0 && item <= 1)
 	) {
 		return value[0] <= value[1] ? [value[0], value[1]] : [value[1], value[0]]
 	}

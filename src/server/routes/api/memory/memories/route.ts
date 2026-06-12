@@ -34,7 +34,8 @@ function memoryMetadataFilters(params: URLSearchParams): MemoryMetadataFilters |
 		const value = raw.trim()
 		if (value) filters[key] = value
 	}
-	const tags = params.getAll("tag")
+	const tags = params
+		.getAll("tag")
 		.flatMap((value) => value.split(","))
 		.map((value) => value.trim())
 		.filter(Boolean)

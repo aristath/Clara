@@ -17,7 +17,10 @@ export async function POST({ request }: RequestEvent) {
 	const rawName = typeof body.name === "string" ? body.name.trim() : ""
 	const name = rawName || "Untitled task"
 	try {
-		const task = createDefaultTaskDefinition(name, listTaskEntries().map((item) => item.id))
+		const task = createDefaultTaskDefinition(
+			name,
+			listTaskEntries().map((item) => item.id),
+		)
 		const saved = saveTask(task)
 		return json({ ...serializeTask(saved), markdown: getTaskMarkdown(saved.id) ?? "" }, { status: 201 })
 	} catch (err: unknown) {

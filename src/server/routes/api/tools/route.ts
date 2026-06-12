@@ -1,5 +1,5 @@
 import { json } from "$lib/server/http-kit"
-import { TOOL_PERMISSION_PROFILES } from "$lib/tool-permissions"
+import { TOOL_PERMISSION_PROFILES } from "@clara/shared"
 import { loadSettings } from "$lib/server/core/settings"
 import { expandSettings } from "$lib/server/core/workspace"
 import { listSkills } from "$lib/server/instructions/skills"
@@ -12,30 +12,35 @@ export async function GET() {
 	const skills = await listSkills()
 	const builtinTools = getBuiltinToolCatalog({
 		skills: skills.length > 0 ? skills : undefined,
-		agentRunner: async () => "",
+		agentRunner: () => Promise.resolve(""),
 	})
 	const mcpResult = await Promise.allSettled([getOrCreatePool(settings.mcpServers ?? [])]).then(([result]) => result)
-	const mcpTools: ToolCatalogItem[] = mcpResult.status === "fulfilled"
-		? mcpResult.value.flatMap((handle) =>
-			handle.tools.map((tool) => ({
-				name: tool.name,
-				description: "",
-				category: "MCP",
-				source: "mcp" as const,
-				serverName: handle.name,
-			})),
-		)
-		: []
+	const mcpTools: ToolCatalogItem[] =
+		mcpResult.status === "fulfilled"
+			? mcpResult.value.flatMap((handle) =>
+					handle.tools.map((tool) => ({
+						name: tool.name,
+						description: "",
+						category: "MCP",
+						source: "mcp" as const,
+						serverName: handle.name,
+					})),
+				)
+			: []
 
 	return json({
 		profiles: TOOL_PERMISSION_PROFILES,
-		tools: [...builtinTools, ...mcpTools].sort((a, b) =>
-			a.category.localeCompare(b.category)
-			|| (a.serverName ?? "").localeCompare(b.serverName ?? "")
-			|| a.name.localeCompare(b.name),
+		tools: [...builtinTools, ...mcpTools].sort(
+			(a, b) =>
+				a.category.localeCompare(b.category) ||
+				(a.serverName ?? "").localeCompare(b.serverName ?? "") ||
+				a.name.localeCompare(b.name),
 		),
-		mcp: mcpResult.status === "fulfilled"
-			? { ok: true }
-			: { ok: false, error: mcpResult.reason?.message ?? String(mcpResult.reason) },
+		mcp: mcpResult.status === "fulfilled" ? { ok: true } : { ok: false, error: mcpReason(mcpResult.reason) },
 	})
+}
+
+function mcpReason(reason: unknown): string {
+	const message = (reason as { message?: unknown } | null | undefined)?.message
+	return (message ?? String(reason)) as string
 }

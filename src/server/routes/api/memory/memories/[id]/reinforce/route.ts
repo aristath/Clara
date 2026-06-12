@@ -8,6 +8,6 @@ export async function POST({ params, request }: RequestEvent) {
 	let boost = 0.05
 	const body = await readOptionalJsonObjectBody(request)
 	if (typeof body.boost === "number") boost = body.boost
-	await createMemoryStore(settings).reinforce(params.id!, boost)
+	await createMemoryStore(settings).reinforce(params.id, boost)
 	return json({ ok: true })
 }

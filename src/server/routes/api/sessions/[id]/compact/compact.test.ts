@@ -2,15 +2,23 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SessionStmts } from "$lib/server/core/user-db"
 import { textContent } from "$lib/types/chat"
 
-const compactConversationMock = vi.hoisted(() => vi.fn(async () => [
-	{ role: "user" as const, content: "[Previous conversation has been summarized to free up context.]" },
-	{ role: "assistant" as const, content: "Summary of our conversation so far:\n\nsummary" },
-]))
-const loadSettingsMock = vi.hoisted(() => vi.fn(async () => ({
-	llmBaseUrl: "http://localhost:8080/v1",
-	llmApiKey: "local",
-	defaultModel: "model",
-})))
+const compactConversationMock = vi.hoisted(() =>
+	vi.fn(() =>
+		Promise.resolve([
+			{ role: "user" as const, content: "[Previous conversation has been summarized to free up context.]" },
+			{ role: "assistant" as const, content: "Summary of our conversation so far:\n\nsummary" },
+		]),
+	),
+)
+const loadSettingsMock = vi.hoisted(() =>
+	vi.fn(() =>
+		Promise.resolve({
+			llmBaseUrl: "http://localhost:8080/v1",
+			llmApiKey: "local",
+			defaultModel: "model",
+		}),
+	),
+)
 const createLLMClientMock = vi.hoisted(() => vi.fn(() => ({ client: true })))
 
 vi.mock("$lib/server/core/user-db", async () => {
@@ -77,7 +85,7 @@ describe("session compact route", () => {
 			"",
 			expect.any(AbortSignal),
 		)
-		const rows = stmts.loadMessages.all(SESSION_ID) as Array<{ role: string; content: string }>
+		const rows = stmts.loadMessages.all(SESSION_ID) as { role: string; content: string }[]
 		expect(rows.map((row) => row.role)).toEqual(["user", "assistant"])
 		expect(rows[1].content).toContain("summary")
 	})
@@ -89,4 +97,3 @@ describe("session compact route", () => {
 		expect(rows).toEqual([])
 	})
 })
-

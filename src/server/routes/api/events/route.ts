@@ -1,9 +1,9 @@
 import { json, error, type RequestEvent } from "$lib/server/http-kit"
 import { getEventHandle, type JsonObject } from "$lib/server/events/store"
 import { readJsonObjectBody } from "$lib/server/http"
-import { errorMessage } from "$lib/errors"
+import { errorMessage } from "@clara/shared"
 
-export async function GET({ url }: RequestEvent) {
+export function GET({ url }: RequestEvent) {
 	const query = url.searchParams.get("q") ?? undefined
 	return json({ events: getEventHandle().queryItems({ query }) })
 }
@@ -19,8 +19,8 @@ export async function POST({ request }: RequestEvent) {
 			allDay: body.allDay === true,
 			at: body.at as JsonObject,
 			duration: typeof body.duration === "string" ? body.duration : undefined,
-			metadata: isObject(body.metadata) ? (body.metadata as JsonObject) : undefined,
-			recurrence: isObject(body.recurrence) ? (body.recurrence as JsonObject) : undefined,
+			metadata: isObject(body.metadata) ? body.metadata : undefined,
+			recurrence: isObject(body.recurrence) ? body.recurrence : undefined,
 		})
 		return json(item, { status: 201 })
 	} catch (err) {

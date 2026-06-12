@@ -2,7 +2,7 @@ import { json, error, type RequestEvent } from "$lib/server/http-kit"
 import { loadIdentity, saveIdentityPair, type Identity } from "$lib/server/core/identity"
 import { readJsonObjectBody } from "$lib/server/http"
 
-export async function GET() {
+export function GET() {
 	return json(loadIdentity())
 }
 

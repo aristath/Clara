@@ -24,7 +24,9 @@ let page: Page
 let coreTaskDir: string
 let coreHashBefore: string
 
-const syncScheduler = vi.fn(async () => {})
+const syncScheduler = vi.fn(async () => {
+	/* mock: resolves immediately, asserted via call count */
+})
 
 function userTaskFile(...parts: string[]): string {
 	return join(claraDir, "tasks", CORE_TASK_ID, ...parts)
@@ -38,7 +40,10 @@ function coreSnapshot(): Record<string, string> {
 
 function coreHash(): string {
 	const h = createHash("sha256")
-	for (const name of readdirSync(coreTaskDir).sort()) h.update(name).update("\0").update(readFileSync(join(coreTaskDir, name)))
+	for (const name of readdirSync(coreTaskDir).sort())
+		h.update(name)
+			.update("\0")
+			.update(readFileSync(join(coreTaskDir, name)))
 	return h.digest("hex")
 }
 
@@ -82,7 +87,9 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
 	vi.doMock("$lib/server/scheduling/scheduler", () => ({
-		ensureSchedulerStarted: vi.fn(async () => {}),
+		ensureSchedulerStarted: vi.fn(async () => {
+			/* mock: resolves immediately, no scheduler side effects in this test */
+		}),
 		syncScheduler,
 	}))
 
@@ -124,7 +131,10 @@ describe("folder-task editing (browser e2e)", () => {
 		await page.locator(".list-row", { hasText: "Soul Update" }).first().click()
 		// Files sidebar renders with the orchestrator + step files.
 		await page.locator(".folder-file-list").waitFor({ state: "visible" })
-		await page.locator(".folder-file-list").getByRole("button", { name: "task.js", exact: true }).waitFor({ state: "visible" })
+		await page
+			.locator(".folder-file-list")
+			.getByRole("button", { name: "task.js", exact: true })
+			.waitFor({ state: "visible" })
 		await page.locator(".folder-file-name", { hasText: "summarize.md" }).waitFor({ state: "visible" })
 		// Metadata form renders (the old frontmatter Schedule crash is gone).
 		expect(await page.locator(".schedule-panel").getByLabel("Name").inputValue()).toBe("Soul Update")
@@ -136,7 +146,10 @@ describe("folder-task editing (browser e2e)", () => {
 		await meta.getByLabel("Name").fill("Soul Update (e2e)")
 		await meta.getByRole("button", { name: "Save" }).click()
 
-		await waitForFile(userTaskFile("task.json"), (c) => JSON.parse(c).name === "Soul Update (e2e)")
+		await waitForFile(
+			userTaskFile("task.json"),
+			(c) => (JSON.parse(c) as { name?: string }).name === "Soul Update (e2e)",
+		)
 
 		// Copy-on-write brought ALL step files into the override (so it still runs).
 		expect(existsSync(userTaskFile("task.js"))).toBe(true)

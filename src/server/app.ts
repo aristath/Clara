@@ -14,7 +14,7 @@ import {
 	type RouteModule,
 } from "./route-adapter"
 
-const routeModules = import.meta.glob("./routes/api/**/route.ts", { eager: true }) as Record<string, RouteModule>
+const routeModules = import.meta.glob("./routes/api/**/route.ts", { eager: true })
 const methods: HttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE"]
 
 export const app = createApp()
@@ -28,10 +28,10 @@ export function createApp(): Hono<AppBindings> {
 
 		const authenticatedUserId = await authenticatedUserIdFromCookies(cookies)
 		const needsApiAuth = c.req.path.startsWith("/api/") && !isPublicApiRoute(c.req.path)
-		const serviceAuthenticated = needsApiAuth && (
-			isServiceRequestAuthenticated(c.req.raw)
-			|| (isLocalInternalApiRoute(c.req.path) && isLocalServiceRequest(c.req.raw))
-		)
+		const serviceAuthenticated =
+			needsApiAuth &&
+			(isServiceRequestAuthenticated(c.req.raw) ||
+				(isLocalInternalApiRoute(c.req.path) && isLocalServiceRequest(c.req.raw)))
 		if (needsApiAuth && !authenticatedUserId && !serviceAuthenticated) {
 			return responseFromThrown({ status: 401, body: "Login required" }, true)
 		}
@@ -71,10 +71,7 @@ export function createApp(): Hono<AppBindings> {
 
 	hono.onError((err, c) => {
 		console.error("Unhandled request error:", err instanceof Error ? err.message : String(err))
-		return responseFromThrown(
-			{ status: 500, body: "Internal Server Error" },
-			c.req.path.startsWith("/api/"),
-		)
+		return responseFromThrown({ status: 500, body: "Internal Server Error" }, c.req.path.startsWith("/api/"))
 	})
 	hono.notFound((c) => {
 		if (c.req.path.startsWith("/api/")) return c.json({ message: "Not found" }, 404)
@@ -85,7 +82,8 @@ export function createApp(): Hono<AppBindings> {
 }
 
 function registerApiRoutes(hono: Hono<AppBindings>): void {
-	for (const [modulePath, route] of Object.entries(routeModules)) {
+	for (const [modulePath, module] of Object.entries(routeModules)) {
+		const route = module as RouteModule
 		const path = apiRoutePath(modulePath)
 		for (const method of methods) {
 			const handler = route[method]
@@ -95,26 +93,28 @@ function registerApiRoutes(hono: Hono<AppBindings>): void {
 }
 
 function apiRoutePath(modulePath: string): string {
-	const relative = modulePath
-		.replace(/^\.\/routes\/api\//, "")
-		.replace(/\/route\.ts$/, "")
-	const parts = relative.split("/").filter(Boolean).map((part) => {
-		const rest = part.match(/^\[\.\.\.(.+)]$/)
-		if (rest?.[1]) return `*`
-		const dynamic = part.match(/^\[(.+)]$/)
-		return dynamic?.[1] ? `:${dynamic[1]}` : part
-	})
+	const relative = modulePath.replace(/^\.\/routes\/api\//, "").replace(/\/route\.ts$/, "")
+	const parts = relative
+		.split("/")
+		.filter(Boolean)
+		.map((part) => {
+			const rest = /^\[\.\.\.(.+)]$/.exec(part)
+			if (rest?.[1]) return `*`
+			const dynamic = /^\[(.+)]$/.exec(part)
+			return dynamic?.[1] ? `:${dynamic[1]}` : part
+		})
 	return `/api/${parts.join("/")}`
 }
 
 function isPublicApiRoute(pathname: string): boolean {
-	return pathname === "/api/auth/status"
-		|| pathname === "/api/auth/login"
-		|| pathname === "/api/auth/logout"
-		|| pathname === "/api/users/active"
+	return (
+		pathname === "/api/auth/status" ||
+		pathname === "/api/auth/login" ||
+		pathname === "/api/auth/logout" ||
+		pathname === "/api/users/active"
+	)
 }
 
 export function isLocalInternalApiRoute(pathname: string): boolean {
-	return pathname === "/api/scheduler"
-		|| pathname.startsWith("/api/memory/")
+	return pathname === "/api/scheduler" || pathname.startsWith("/api/memory/")
 }

@@ -9,8 +9,8 @@ import { ensureSchedulerStarted, syncScheduler } from "$lib/server/scheduling/sc
 import { readJsonObjectBody } from "$lib/server/http"
 
 export function GET({ params }: RequestEvent) {
-	const id = params.id!
-	const file = params.file!
+	const id = params.id
+	const file = params.file
 	if (!isFolderTask(id)) error(404, "Task is not a folder-based task")
 	try {
 		return json(readFolderTaskFile(id, file))
@@ -21,8 +21,8 @@ export function GET({ params }: RequestEvent) {
 }
 
 export async function PUT({ params, request }: RequestEvent) {
-	const id = params.id!
-	const file = params.file!
+	const id = params.id
+	const file = params.file
 	if (!isFolderTask(id)) error(404, "Task is not a folder-based task")
 	const body = await readJsonObjectBody(request)
 	const content = typeof body.content === "string" ? body.content : null
@@ -41,8 +41,8 @@ export async function PUT({ params, request }: RequestEvent) {
 }
 
 export function DELETE({ params }: RequestEvent) {
-	const id = params.id!
-	const file = params.file!
+	const id = params.id
+	const file = params.file
 	if (!isFolderTask(id)) error(404, "Task is not a folder-based task")
 	try {
 		deleteFolderTaskFile(id, file)

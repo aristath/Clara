@@ -2,10 +2,7 @@ import type { Http2Bindings, HttpBindings } from "@hono/node-server"
 
 export const LOCAL_SERVICE_REQUEST_HEADER = "x-clara-local-service-request"
 
-export function withLocalServiceRequestMarker(
-	request: Request,
-	env: HttpBindings | Http2Bindings,
-): Request {
+export function withLocalServiceRequestMarker(request: Request, env: HttpBindings | Http2Bindings): Request {
 	const headers = new Headers(request.headers)
 	headers.delete(LOCAL_SERVICE_REQUEST_HEADER)
 	if (isLoopbackAddress(env.incoming.socket.remoteAddress)) {

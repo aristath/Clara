@@ -3,6 +3,7 @@ import type { RequestHandler } from "$lib/server/http-kit"
 import { listAssets, saveUploadedAsset, UnsupportedImageFormatError } from "$lib/server/chat/assets"
 import { boundedQueryInteger } from "$lib/server/http"
 
+// eslint-disable-next-line @typescript-eslint/require-await -- kept async so a thrown validation error (boundedQueryInteger) surfaces as a rejected Promise rather than a synchronous throw, preserving the direct-call contract asserted by the route tests
 export const GET: RequestHandler = async ({ url }) => {
 	const limit = boundedQueryInteger(url.searchParams.get("limit"), "limit", 100, 1, 200)
 	return json(listAssets(limit))

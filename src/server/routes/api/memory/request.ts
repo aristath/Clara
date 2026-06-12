@@ -14,10 +14,12 @@ export function memoryContent(body: Record<string, unknown>): string {
 export function optionalMemoryTags(value: unknown): string[] | undefined {
 	if (value === undefined || value === null) return undefined
 	if (!Array.isArray(value)) error(400, "tags must be an array of strings")
-	const tags = value.map((item, index) => {
-		if (typeof item !== "string") error(400, `tags[${index}] must be a string`)
-		return item.trim()
-	}).filter(Boolean)
+	const tags = value
+		.map((item, index) => {
+			if (typeof item !== "string") error(400, `tags[${index}] must be a string`)
+			return item.trim()
+		})
+		.filter(Boolean)
 	return tags.length ? tags : undefined
 }
 

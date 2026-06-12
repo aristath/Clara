@@ -8,37 +8,39 @@ import {
 	renameWorkspacePath,
 } from "$lib/server/files/workspace"
 
-export async function GET({ locals, url }: RequestEvent) {
+export async function GET({ url }: RequestEvent) {
 	try {
-		return json(await listWorkspaceFiles(url.searchParams.get("path") ?? "", locals.userId))
+		return json(await listWorkspaceFiles(url.searchParams.get("path") ?? ""))
 	} catch (err: unknown) {
 		error(400, err instanceof Error ? err.message : String(err))
 	}
 }
 
-export async function POST({ locals, request }: RequestEvent) {
+export async function POST({ request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
 	const action = requiredString(body.action, "action")
 	try {
 		if (action === "mkdir") {
-			return json(await createWorkspaceDirectory(requiredString(body.path, "path"), locals.userId), { status: 201 })
+			return json(await createWorkspaceDirectory(requiredString(body.path, "path")), {
+				status: 201,
+			})
 		}
 		if (action === "file") {
-			return json(await createWorkspaceTextFile(
-				requiredString(body.path, "path"),
-				typeof body.content === "string" ? body.content : "",
-				locals.userId,
-			), { status: 201 })
+			return json(
+				await createWorkspaceTextFile(
+					requiredString(body.path, "path"),
+					typeof body.content === "string" ? body.content : "",
+				),
+				{ status: 201 },
+			)
 		}
 		if (action === "rename") {
-			return json(await renameWorkspacePath(
-				requiredString(body.path, "path"),
-				requiredString(body.nextPath, "nextPath"),
-				locals.userId,
-			))
+			return json(
+				await renameWorkspacePath(requiredString(body.path, "path"), requiredString(body.nextPath, "nextPath")),
+			)
 		}
 		if (action === "delete") {
-			return json(await deleteWorkspacePath(requiredString(body.path, "path"), locals.userId))
+			return json(await deleteWorkspacePath(requiredString(body.path, "path")))
 		}
 		error(400, "Unsupported file action")
 	} catch (err: unknown) {

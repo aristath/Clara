@@ -9,12 +9,15 @@ export async function POST({ request, cookies }: RequestEvent) {
 		const result = await loginWithPin(body.userId, body.pin)
 		if (!result.ok) {
 			const status = result.status === "locked" ? 423 : 401
-			return json({
-				ok: false,
-				status: result.status,
-				remainingAttempts: result.remainingAttempts,
-				lockedUntil: result.lockedUntil,
-			}, { status })
+			return json(
+				{
+					ok: false,
+					status: result.status,
+					remainingAttempts: result.remainingAttempts,
+					lockedUntil: result.lockedUntil,
+				},
+				{ status },
+			)
 		}
 		setAuthCookies(cookies, result.userId)
 		return json({ ok: true, userId: result.userId })

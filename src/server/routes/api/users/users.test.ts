@@ -49,18 +49,22 @@ function request(body: unknown): Request {
 
 describe("users API", () => {
 	it("rejects empty create requests instead of creating a fallback user", async () => {
-		await expect(usersRoute.POST({
-			request: request({}),
-		} as unknown as Parameters<typeof usersRoute.POST>[0])).rejects.toMatchObject({ status: 400 })
+		await expect(
+			usersRoute.POST({
+				request: request({}),
+			} as unknown as Parameters<typeof usersRoute.POST>[0]),
+		).rejects.toMatchObject({ status: 400 })
 
 		expect(saveProfilesMock).not.toHaveBeenCalled()
 		expect(ensureUserDirMock).not.toHaveBeenCalled()
 	})
 
 	it("rejects non-string create ids", async () => {
-		await expect(usersRoute.POST({
-			request: request({ id: 42 }),
-		} as unknown as Parameters<typeof usersRoute.POST>[0])).rejects.toMatchObject({ status: 400 })
+		await expect(
+			usersRoute.POST({
+				request: request({ id: 42 }),
+			} as unknown as Parameters<typeof usersRoute.POST>[0]),
+		).rejects.toMatchObject({ status: 400 })
 
 		expect(saveProfilesMock).not.toHaveBeenCalled()
 		expect(ensureUserDirMock).not.toHaveBeenCalled()
@@ -69,10 +73,12 @@ describe("users API", () => {
 	it("rejects empty active-user requests before setting cookies", async () => {
 		loginWithPinMock.mockRejectedValueOnce(new Error("userId is required"))
 
-		await expect(activeRoute.POST({
-			request: request({ userId: "" }),
-			cookies: { set: vi.fn() },
-		} as unknown as Parameters<typeof activeRoute.POST>[0])).rejects.toMatchObject({ status: 400 })
+		await expect(
+			activeRoute.POST({
+				request: request({ userId: "" }),
+				cookies: { set: vi.fn() },
+			} as unknown as Parameters<typeof activeRoute.POST>[0]),
+		).rejects.toMatchObject({ status: 400 })
 
 		expect(loadProfilesMock).not.toHaveBeenCalled()
 		expect(ensureUserDirMock).not.toHaveBeenCalled()

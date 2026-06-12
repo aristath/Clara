@@ -17,9 +17,11 @@ describe("activity stream endpoint", () => {
 	})
 
 	it("rejects invalid since values", () => {
-		expect(() => GET({
-			request: new Request("http://localhost/api/activity/stream"),
-			url: new URL("http://localhost/api/activity/stream?since=nope"),
-		} as unknown as Parameters<typeof GET>[0])).toThrow(expect.objectContaining({ status: 400 }))
+		expect(() =>
+			GET({
+				request: new Request("http://localhost/api/activity/stream"),
+				url: new URL("http://localhost/api/activity/stream?since=nope"),
+			} as unknown as Parameters<typeof GET>[0]),
+		).toThrow(expect.objectContaining({ status: 400 }))
 	})
 })

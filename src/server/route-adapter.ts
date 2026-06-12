@@ -41,7 +41,7 @@ function requestEvent(c: Context<AppBindings>, cookies: RequestCookies): Request
 	return {
 		request: c.req.raw,
 		url: new URL(c.req.raw.url),
-		params: c.req.param() as Record<string, string>,
+		params: c.req.param(),
 		locals: { userId: c.get("userId") },
 		cookies,
 	}
