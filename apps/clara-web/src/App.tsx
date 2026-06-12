@@ -50,9 +50,11 @@ const MemoryView = lazy(() => import("./routes/MemoryView").then((module) => ({ 
 const CalendarView = lazy(() => import("./routes/CalendarView").then((module) => ({ default: module.CalendarView })))
 const TodosView = lazy(() => import("./routes/TodosView").then((module) => ({ default: module.TodosView })))
 const Skills = lazy(() => import("./routes/Skills").then((module) => ({ default: module.Skills })))
-const ProfileSwitcher = lazy(() => import("./components/ProfileSwitcher").then((module) => ({ default: module.ProfileSwitcher })))
+const ProfileSwitcher = lazy(() =>
+	import("./components/ProfileSwitcher").then((module) => ({ default: module.ProfileSwitcher })),
+)
 
-type NavItem = {
+interface NavItem {
 	to: string
 	label: string
 	icon: typeof Gauge
@@ -92,7 +94,7 @@ export function App() {
 			return
 		}
 		if (location.pathname === "/settings" && !confirmDiscardSettingsChanges()) return
-		navigate(to)
+		void navigate(to)
 		close()
 	}
 
@@ -119,10 +121,7 @@ export function App() {
 	}
 
 	return (
-		<AppShell
-			header={{ height: 56 }}
-			padding="md"
-		>
+		<AppShell header={{ height: 56 }} padding="md">
 			<AppShell.Header className="topbar">
 				<Group h="100%" px="md" justify="space-between" wrap="nowrap">
 					<Group gap="sm" wrap="nowrap">
@@ -138,8 +137,12 @@ export function App() {
 								scrolling="no"
 							/>
 							<div>
-								<Title order={1} className="brand-title">Clara</Title>
-								<Text size="xs" c="dimmed" visibleFrom="xs">runtime console</Text>
+								<Title order={1} className="brand-title">
+									Clara
+								</Title>
+								<Text size="xs" c="dimmed" visibleFrom="xs">
+									runtime console
+								</Text>
 							</div>
 						</Group>
 					</Group>
@@ -192,7 +195,7 @@ export function App() {
 						<Route path="/settings" element={<SettingsView />} />
 						<Route path="/memory" element={<MemoryView />} />
 						<Route path="/calendar" element={<CalendarView />} />
-					<Route path="/todos" element={<TodosView />} />
+						<Route path="/todos" element={<TodosView />} />
 						<Route path="/skills" element={<Skills />} />
 						<Route path="/diagnostics" element={<Diagnostics />} />
 						<Route path="*" element={<Navigate to="/overview" replace />} />

@@ -52,9 +52,7 @@ Batch read:
 
 ```json
 {
-  "sources": [
-    { "url": "https://example.com/a", "title": "Optional search title" }
-  ],
+  "sources": [{ "url": "https://example.com/a", "title": "Optional search title" }],
   "refresh": false,
   "includeContent": false
 }

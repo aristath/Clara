@@ -38,7 +38,6 @@ import {
 	type MCPServerConfig,
 	type Settings,
 	type ToolCatalogItem,
-	type ToolIntentGuardSettings,
 	type ToolPermissionProfileId,
 	type ToolPermissionProfileSettings,
 	type ToolPermissionValue,
@@ -126,7 +125,9 @@ export function SettingsView() {
 	}, [draft?.defaultModel, healthQuery.data?.llm?.models])
 	const taskOptions = useMemo(() => {
 		const tasks = tasksQuery.data ?? []
-		const current = draft?.postRunHookTaskId ? [{ value: draft.postRunHookTaskId, label: `${draft.postRunHookTaskId} (current)` }] : []
+		const current = draft?.postRunHookTaskId
+			? [{ value: draft.postRunHookTaskId, label: `${draft.postRunHookTaskId} (current)` }]
+			: []
 		const options = tasks.map((task) => ({ value: task.id, label: task.name }))
 		const byValue = new Map([...current, ...options].map((option) => [option.value, option]))
 		return [{ value: "", label: "None" }, ...byValue.values()]
@@ -157,19 +158,25 @@ export function SettingsView() {
 	})
 
 	if (settingsQuery.isLoading || identityQuery.isLoading || !draft) return <LoadingPane label="Loading settings" />
-	if (settingsQuery.isError) return <ErrorPane error={settingsQuery.error} onRetry={() => void settingsQuery.refetch()} />
-	if (identityQuery.isError) return <ErrorPane error={identityQuery.error} onRetry={() => void identityQuery.refetch()} />
+	if (settingsQuery.isError)
+		return <ErrorPane error={settingsQuery.error} onRetry={() => void settingsQuery.refetch()} />
+	if (identityQuery.isError)
+		return <ErrorPane error={identityQuery.error} onRetry={() => void identityQuery.refetch()} />
 
 	function patch(patch: Partial<SettingsDraft>) {
-		setDraft((current) => current ? { ...current, ...patch } : current)
+		setDraft((current) => (current ? { ...current, ...patch } : current))
 		setNotice("")
 	}
 
 	function patchVectorStore(patch: Partial<SettingsDraft["mem0VectorStoreConfig"]>) {
-		setDraft((current) => current ? {
-			...current,
-			mem0VectorStoreConfig: { ...current.mem0VectorStoreConfig, ...patch },
-		} : current)
+		setDraft((current) =>
+			current
+				? {
+						...current,
+						mem0VectorStoreConfig: { ...current.mem0VectorStoreConfig, ...patch },
+					}
+				: current,
+		)
 		setNotice("")
 	}
 
@@ -205,17 +212,41 @@ export function SettingsView() {
 			<Group justify="space-between" align="flex-start">
 				<div>
 					<Title order={1}>Settings</Title>
-					<Text c="dimmed" size="sm">Runtime, identity, memory, and tool contract.</Text>
+					<Text c="dimmed" size="sm">
+						Runtime, identity, memory, and tool contract.
+					</Text>
 				</div>
 				<Group gap="xs">
-					{dirty ? <Badge color="orange" variant="light">unsaved</Badge> : <Badge color="teal" variant="light">saved</Badge>}
-					<Button leftSection={<RefreshCw size={15} />} variant="light" onClick={() => void refreshSettings()}>
+					{dirty ? (
+						<Badge color="orange" variant="light">
+							unsaved
+						</Badge>
+					) : (
+						<Badge color="teal" variant="light">
+							saved
+						</Badge>
+					)}
+					<Button
+						leftSection={<RefreshCw size={15} />}
+						variant="light"
+						onClick={() => void refreshSettings()}
+					>
 						Refresh
 					</Button>
-					<Button leftSection={<RotateCcw size={15} />} variant="subtle" disabled={!dirty} onClick={resetDraft}>
+					<Button
+						leftSection={<RotateCcw size={15} />}
+						variant="subtle"
+						disabled={!dirty}
+						onClick={resetDraft}
+					>
 						Reset
 					</Button>
-					<Button leftSection={<Save size={15} />} loading={saveMutation.isPending} disabled={!dirty} onClick={() => saveMutation.mutate(draft)}>
+					<Button
+						leftSection={<Save size={15} />}
+						loading={saveMutation.isPending}
+						disabled={!dirty}
+						onClick={() => saveMutation.mutate(draft)}
+					>
 						Save
 					</Button>
 				</Group>
@@ -238,8 +269,16 @@ export function SettingsView() {
 						<Card className="panel settings-card">
 							<Stack gap="sm">
 								<Title order={2}>LLM</Title>
-								<TextInput label="Base URL" value={draft.llmBaseUrl} onChange={(event) => patch({ llmBaseUrl: event.currentTarget.value })} />
-								<PasswordInput label="API key" value={draft.llmApiKey} onChange={(event) => patch({ llmApiKey: event.currentTarget.value })} />
+								<TextInput
+									label="Base URL"
+									value={draft.llmBaseUrl}
+									onChange={(event) => patch({ llmBaseUrl: event.currentTarget.value })}
+								/>
+								<PasswordInput
+									label="API key"
+									value={draft.llmApiKey}
+									onChange={(event) => patch({ llmApiKey: event.currentTarget.value })}
+								/>
 								<Select
 									label="Default model"
 									searchable
@@ -247,15 +286,37 @@ export function SettingsView() {
 									value={draft.defaultModel}
 									onChange={(value) => patch({ defaultModel: value ?? "" })}
 								/>
-								<TextInput label="URL summarizer base URL" value={draft.urlSummarizerBaseUrl} onChange={(event) => patch({ urlSummarizerBaseUrl: event.currentTarget.value })} />
-								<NumberInput label="Activity heartbeat interval (ms)" value={draft.activityHeartbeatMs} min={100} step={100} onChange={(value) => patch({ activityHeartbeatMs: numeric(value, DEFAULT_ACTIVITY_HEARTBEAT_MS) })} />
+								<TextInput
+									label="URL summarizer base URL"
+									value={draft.urlSummarizerBaseUrl}
+									onChange={(event) => patch({ urlSummarizerBaseUrl: event.currentTarget.value })}
+								/>
+								<NumberInput
+									label="Activity heartbeat interval (ms)"
+									value={draft.activityHeartbeatMs}
+									min={100}
+									step={100}
+									onChange={(value) =>
+										patch({ activityHeartbeatMs: numeric(value, DEFAULT_ACTIVITY_HEARTBEAT_MS) })
+									}
+								/>
 							</Stack>
 						</Card>
 						<Card className="panel settings-card">
 							<Stack gap="sm">
 								<Title order={2}>User Preferences</Title>
-								<NumberInput label="Context size (tokens)" value={draft.contextSize} min={0} step={1024} onChange={(value) => patch({ contextSize: numeric(value, 0) })} />
-								<TextInput label="Workspace" value={draft.workspace} onChange={(event) => patch({ workspace: event.currentTarget.value })} />
+								<NumberInput
+									label="Context size (tokens)"
+									value={draft.contextSize}
+									min={0}
+									step={1024}
+									onChange={(value) => patch({ contextSize: numeric(value, 0) })}
+								/>
+								<TextInput
+									label="Workspace"
+									value={draft.workspace}
+									onChange={(event) => patch({ workspace: event.currentTarget.value })}
+								/>
 								<Select
 									label="Post-run hook task"
 									searchable
@@ -272,7 +333,9 @@ export function SettingsView() {
 					<SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
 						<Card className="panel settings-card">
 							<Stack gap={4} className="settings-markdown-editor">
-								<Text size="sm" fw={500}>SOUL.md</Text>
+								<Text size="sm" fw={500}>
+									SOUL.md
+								</Text>
 								<CodeEditor
 									value={draft.soul}
 									onChange={(soul) => patch({ soul })}
@@ -287,7 +350,9 @@ export function SettingsView() {
 						</Card>
 						<Card className="panel settings-card">
 							<Stack gap={4} className="settings-markdown-editor">
-								<Text size="sm" fw={500}>USER.md</Text>
+								<Text size="sm" fw={500}>
+									USER.md
+								</Text>
 								<CodeEditor
 									value={draft.user}
 									onChange={(user) => patch({ user })}
@@ -329,24 +394,92 @@ export function SettingsView() {
 						<Card className="panel settings-card">
 							<Stack gap="sm">
 								<Title order={2}>Context Injection</Title>
-								<Checkbox label="Inject relevant memory context" checked={draft.memoryContextEnabled} onChange={(event) => patch({ memoryContextEnabled: event.currentTarget.checked })} />
-								<NumberInput label="Memory limit" value={draft.memoryContextLimit} min={1} max={12} step={1} onChange={(value) => patch({ memoryContextLimit: numeric(value, 5) })} />
-								<NumberInput label="Minimum score" value={draft.memoryContextMinScore} min={-10} max={10} step={0.05} onChange={(value) => patch({ memoryContextMinScore: numeric(value, 0.35) })} />
-								<NumberInput label="Max characters" value={draft.memoryContextMaxChars} min={400} max={6000} step={100} onChange={(value) => patch({ memoryContextMaxChars: numeric(value, 1600) })} />
-								<NumberInput label="Timeout (ms)" value={draft.memoryContextTimeoutMs} min={100} max={10000} step={100} onChange={(value) => patch({ memoryContextTimeoutMs: numeric(value, 1800) })} />
+								<Checkbox
+									label="Inject relevant memory context"
+									checked={draft.memoryContextEnabled}
+									onChange={(event) => patch({ memoryContextEnabled: event.currentTarget.checked })}
+								/>
+								<NumberInput
+									label="Memory limit"
+									value={draft.memoryContextLimit}
+									min={1}
+									max={12}
+									step={1}
+									onChange={(value) => patch({ memoryContextLimit: numeric(value, 5) })}
+								/>
+								<NumberInput
+									label="Minimum score"
+									value={draft.memoryContextMinScore}
+									min={-10}
+									max={10}
+									step={0.05}
+									onChange={(value) => patch({ memoryContextMinScore: numeric(value, 0.35) })}
+								/>
+								<NumberInput
+									label="Max characters"
+									value={draft.memoryContextMaxChars}
+									min={400}
+									max={6000}
+									step={100}
+									onChange={(value) => patch({ memoryContextMaxChars: numeric(value, 1600) })}
+								/>
+								<NumberInput
+									label="Timeout (ms)"
+									value={draft.memoryContextTimeoutMs}
+									min={100}
+									max={10000}
+									step={100}
+									onChange={(value) => patch({ memoryContextTimeoutMs: numeric(value, 1800) })}
+								/>
 							</Stack>
 						</Card>
 						<Card className="panel settings-card">
 							<Stack gap="sm">
 								<Title order={2}>Store</Title>
-								<TextInput label="Mem0 user ID" value={draft.mem0UserId} onChange={(event) => patch({ mem0UserId: event.currentTarget.value })} />
-								<TextInput label="Collection" value={draft.mem0CollectionName} onChange={(event) => patch({ mem0CollectionName: event.currentTarget.value })} />
-								<NumberInput label="Duplicate threshold" value={draft.mem0DuplicateThreshold} min={0} max={1} step={0.01} onChange={(value) => patch({ mem0DuplicateThreshold: numeric(value, 0.96) })} />
-								<TextInput label="Embedding model" value={draft.mem0EmbeddingModel} onChange={(event) => patch({ mem0EmbeddingModel: event.currentTarget.value })} />
-								<NumberInput label="Embedding dimensions" value={draft.mem0EmbeddingDims} min={1} step={1} onChange={(value) => patch({ mem0EmbeddingDims: numeric(value, 768) })} />
-								<TextInput label="Embedding base URL" value={draft.mem0EmbeddingBaseUrl} onChange={(event) => patch({ mem0EmbeddingBaseUrl: event.currentTarget.value })} />
-								<PasswordInput label="Embedding API key" value={draft.mem0EmbeddingApiKey} onChange={(event) => patch({ mem0EmbeddingApiKey: event.currentTarget.value })} />
-								<Mem0VectorStoreEditor config={draft.mem0VectorStoreConfig} onChange={patchVectorStore} />
+								<TextInput
+									label="Mem0 user ID"
+									value={draft.mem0UserId}
+									onChange={(event) => patch({ mem0UserId: event.currentTarget.value })}
+								/>
+								<TextInput
+									label="Collection"
+									value={draft.mem0CollectionName}
+									onChange={(event) => patch({ mem0CollectionName: event.currentTarget.value })}
+								/>
+								<NumberInput
+									label="Duplicate threshold"
+									value={draft.mem0DuplicateThreshold}
+									min={0}
+									max={1}
+									step={0.01}
+									onChange={(value) => patch({ mem0DuplicateThreshold: numeric(value, 0.96) })}
+								/>
+								<TextInput
+									label="Embedding model"
+									value={draft.mem0EmbeddingModel}
+									onChange={(event) => patch({ mem0EmbeddingModel: event.currentTarget.value })}
+								/>
+								<NumberInput
+									label="Embedding dimensions"
+									value={draft.mem0EmbeddingDims}
+									min={1}
+									step={1}
+									onChange={(value) => patch({ mem0EmbeddingDims: numeric(value, 768) })}
+								/>
+								<TextInput
+									label="Embedding base URL"
+									value={draft.mem0EmbeddingBaseUrl}
+									onChange={(event) => patch({ mem0EmbeddingBaseUrl: event.currentTarget.value })}
+								/>
+								<PasswordInput
+									label="Embedding API key"
+									value={draft.mem0EmbeddingApiKey}
+									onChange={(event) => patch({ mem0EmbeddingApiKey: event.currentTarget.value })}
+								/>
+								<Mem0VectorStoreEditor
+									config={draft.mem0VectorStoreConfig}
+									onChange={patchVectorStore}
+								/>
 							</Stack>
 						</Card>
 					</SimpleGrid>
@@ -369,13 +502,34 @@ export function SettingsView() {
 								<ToolPermissionsEditor
 									permissions={draft.toolPermissions}
 									tools={toolsQuery.data?.tools ?? []}
-									error={toolsQuery.data?.mcp?.error ?? (toolsQuery.isError ? errorMessage(toolsQuery.error) : "")}
+									error={
+										toolsQuery.data?.mcp?.error ??
+										(toolsQuery.isError ? errorMessage(toolsQuery.error) : "")
+									}
 									loading={toolsQuery.isLoading}
 									onChange={(toolPermissions) => patch({ toolPermissions })}
 								/>
-								<Checkbox label="Enable deterministic tool-intent guard" checked={draft.toolIntentGuardEnabled} onChange={(event) => patch({ toolIntentGuardEnabled: event.currentTarget.checked })} />
-								<Textarea label="User request trigger phrases" value={draft.toolIntentPreTurnPhrases} onChange={(event) => patch({ toolIntentPreTurnPhrases: event.currentTarget.value })} minRows={6} autosize />
-								<Textarea label="Assistant action-claim phrases" value={draft.toolIntentPostTurnPhrases} onChange={(event) => patch({ toolIntentPostTurnPhrases: event.currentTarget.value })} minRows={6} autosize />
+								<Checkbox
+									label="Enable deterministic tool-intent guard"
+									checked={draft.toolIntentGuardEnabled}
+									onChange={(event) => patch({ toolIntentGuardEnabled: event.currentTarget.checked })}
+								/>
+								<Textarea
+									label="User request trigger phrases"
+									value={draft.toolIntentPreTurnPhrases}
+									onChange={(event) => patch({ toolIntentPreTurnPhrases: event.currentTarget.value })}
+									minRows={6}
+									autosize
+								/>
+								<Textarea
+									label="Assistant action-claim phrases"
+									value={draft.toolIntentPostTurnPhrases}
+									onChange={(event) =>
+										patch({ toolIntentPostTurnPhrases: event.currentTarget.value })
+									}
+									minRows={6}
+									autosize
+								/>
 							</Stack>
 						</Card>
 					</SimpleGrid>
@@ -404,14 +558,39 @@ function Mem0VectorStoreEditor({
 		<Stack gap="sm" className="mem0-vector-store-editor">
 			<Title order={3}>PGVector</Title>
 			<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-				<TextInput label="Host" value={config.host} onChange={(event) => onChange({ host: event.currentTarget.value })} />
-				<NumberInput label="Port" value={config.port} min={1} max={65535} step={1} onChange={(value) => onChange({ port: numeric(value, DEFAULT_MEM0_PG_PORT) })} />
-				<TextInput label="Database" value={config.dbname} onChange={(event) => onChange({ dbname: event.currentTarget.value })} />
-				<TextInput label="User" value={config.user} onChange={(event) => onChange({ user: event.currentTarget.value })} />
-				<PasswordInput label="Password" value={config.password} onChange={(event) => onChange({ password: event.currentTarget.value })} />
+				<TextInput
+					label="Host"
+					value={config.host}
+					onChange={(event) => onChange({ host: event.currentTarget.value })}
+				/>
+				<NumberInput
+					label="Port"
+					value={config.port}
+					min={1}
+					max={65535}
+					step={1}
+					onChange={(value) => onChange({ port: numeric(value, DEFAULT_MEM0_PG_PORT) })}
+				/>
+				<TextInput
+					label="Database"
+					value={config.dbname}
+					onChange={(event) => onChange({ dbname: event.currentTarget.value })}
+				/>
+				<TextInput
+					label="User"
+					value={config.user}
+					onChange={(event) => onChange({ user: event.currentTarget.value })}
+				/>
+				<PasswordInput
+					label="Password"
+					value={config.password}
+					onChange={(event) => onChange({ password: event.currentTarget.value })}
+				/>
 			</SimpleGrid>
 			<Stack gap={4} className="memory-json-editor">
-				<Text size="sm" fw={500}>Advanced vector config JSON</Text>
+				<Text size="sm" fw={500}>
+					Advanced vector config JSON
+				</Text>
 				<CodeEditor
 					value={config.rawJson}
 					onChange={(rawJson) => onChange({ rawJson })}
@@ -441,24 +620,41 @@ function AutonomyCard({
 	onChange: (patch: Partial<SettingsDraft>) => void
 	prefix: "generic" | "user"
 }) {
-	const keys = prefix === "generic"
-		? {
-			enabled: "genericAutonomyEnabled" as const,
-			intervalMs: "genericAutonomyIntervalMs" as const,
-			minIdleMs: "genericAutonomyMinIdleMs" as const,
-		}
-		: {
-			enabled: "userAutonomyEnabled" as const,
-			intervalMs: "userAutonomyIntervalMs" as const,
-			minIdleMs: "userAutonomyMinIdleMs" as const,
-		}
+	const keys =
+		prefix === "generic"
+			? {
+					enabled: "genericAutonomyEnabled" as const,
+					intervalMs: "genericAutonomyIntervalMs" as const,
+					minIdleMs: "genericAutonomyMinIdleMs" as const,
+				}
+			: {
+					enabled: "userAutonomyEnabled" as const,
+					intervalMs: "userAutonomyIntervalMs" as const,
+					minIdleMs: "userAutonomyMinIdleMs" as const,
+				}
 	return (
 		<Card className="panel settings-card">
 			<Stack gap="sm">
 				<Title order={2}>{title}</Title>
-				<Checkbox label="Enabled" checked={enabled} onChange={(event) => onChange({ [keys.enabled]: event.currentTarget.checked })} />
-				<NumberInput label="Interval (ms)" value={intervalMs} min={1000} step={1000} onChange={(value) => onChange({ [keys.intervalMs]: numeric(value, intervalMs) })} />
-				<NumberInput label="Minimum idle time (ms)" value={minIdleMs} min={0} step={1000} onChange={(value) => onChange({ [keys.minIdleMs]: numeric(value, minIdleMs) })} />
+				<Checkbox
+					label="Enabled"
+					checked={enabled}
+					onChange={(event) => onChange({ [keys.enabled]: event.currentTarget.checked })}
+				/>
+				<NumberInput
+					label="Interval (ms)"
+					value={intervalMs}
+					min={1000}
+					step={1000}
+					onChange={(value) => onChange({ [keys.intervalMs]: numeric(value, intervalMs) })}
+				/>
+				<NumberInput
+					label="Minimum idle time (ms)"
+					value={minIdleMs}
+					min={0}
+					step={1000}
+					onChange={(value) => onChange({ [keys.minIdleMs]: numeric(value, minIdleMs) })}
+				/>
 			</Stack>
 		</Card>
 	)
@@ -480,13 +676,14 @@ function McpServersEditor({
 
 	function addServer() {
 		if (!canAdd) return
-		const next: MCPServerConfig = transport === "http"
-			? { name: name.trim(), transport: "http", url: url.trim() }
-			: {
-				name: name.trim(),
-				command: command.trim(),
-				args: args.trim() ? parseArgs(args) : [],
-			}
+		const next: MCPServerConfig =
+			transport === "http"
+				? { name: name.trim(), transport: "http", url: url.trim() }
+				: {
+						name: name.trim(),
+						command: command.trim(),
+						args: args.trim() ? parseArgs(args) : [],
+					}
 		onChange([...servers, next])
 		setName("")
 		setTransport("stdio")
@@ -504,13 +701,27 @@ function McpServersEditor({
 			{servers.length > 0 ? (
 				<Stack gap="xs">
 					{servers.map((server, index) => (
-						<Group key={`${server.name}-${index}`} justify="space-between" wrap="nowrap" className="mcp-server-row">
+						<Group
+							key={`${server.name}-${index}`}
+							justify="space-between"
+							wrap="nowrap"
+							className="mcp-server-row"
+						>
 							<div className="min-w-0">
-								<Text size="sm" fw={800}>{server.name}</Text>
-								<Text size="xs" c="dimmed" className="truncate">{serverLabel(server)}</Text>
+								<Text size="sm" fw={800}>
+									{server.name}
+								</Text>
+								<Text size="xs" c="dimmed" className="truncate">
+									{serverLabel(server)}
+								</Text>
 							</div>
 							<Tooltip label="Remove server">
-								<ActionIcon aria-label="Remove server" color="red" variant="subtle" onClick={() => removeServer(index)}>
+								<ActionIcon
+									aria-label="Remove server"
+									color="red"
+									variant="subtle"
+									onClick={() => removeServer(index)}
+								>
 									<Trash2 size={15} />
 								</ActionIcon>
 							</Tooltip>
@@ -518,7 +729,9 @@ function McpServersEditor({
 					))}
 				</Stack>
 			) : (
-				<Text c="dimmed" size="sm">No MCP servers configured.</Text>
+				<Text c="dimmed" size="sm">
+					No MCP servers configured.
+				</Text>
 			)}
 
 			<div className="mcp-add-grid">
@@ -533,14 +746,34 @@ function McpServersEditor({
 					onChange={(value) => setTransport(value === "http" ? "http" : "stdio")}
 				/>
 				{transport === "http" ? (
-					<TextInput className="mcp-wide" label="URL" value={url} onChange={(event) => setUrl(event.currentTarget.value)} />
+					<TextInput
+						className="mcp-wide"
+						label="URL"
+						value={url}
+						onChange={(event) => setUrl(event.currentTarget.value)}
+					/>
 				) : (
 					<>
-						<TextInput className="mcp-wide" label="Command" value={command} onChange={(event) => setCommand(event.currentTarget.value)} />
-						<TextInput className="mcp-wide" label="Args" value={args} onChange={(event) => setArgs(event.currentTarget.value)} />
+						<TextInput
+							className="mcp-wide"
+							label="Command"
+							value={command}
+							onChange={(event) => setCommand(event.currentTarget.value)}
+						/>
+						<TextInput
+							className="mcp-wide"
+							label="Args"
+							value={args}
+							onChange={(event) => setArgs(event.currentTarget.value)}
+						/>
 					</>
 				)}
-				<Button className="mcp-add-button" leftSection={<Plus size={15} />} disabled={!canAdd} onClick={addServer}>
+				<Button
+					className="mcp-add-button"
+					leftSection={<Plus size={15} />}
+					disabled={!canAdd}
+					onClick={addServer}
+				>
 					Add
 				</Button>
 			</div>
@@ -622,14 +855,24 @@ function ToolPermissionsEditor({
 			</SimpleGrid>
 
 			{error ? <StatusLine text={error} error /> : null}
-			{loading ? <Text c="dimmed" size="sm">Loading tool catalog...</Text> : null}
-			{!loading && tools.length === 0 ? <Text c="dimmed" size="sm">No tools found.</Text> : null}
+			{loading ? (
+				<Text c="dimmed" size="sm">
+					Loading tool catalog...
+				</Text>
+			) : null}
+			{!loading && tools.length === 0 ? (
+				<Text c="dimmed" size="sm">
+					No tools found.
+				</Text>
+			) : null}
 
 			<div className="tool-permissions-list">
 				{groups.map((group) => (
 					<details className="tool-permission-group" key={group.category} open>
 						<summary>
-							<Text span size="sm" fw={800}>{group.category}</Text>
+							<Text span size="sm" fw={800}>
+								{group.category}
+							</Text>
 							<Badge variant="light">{group.tools.length}</Badge>
 						</summary>
 						<Table.ScrollContainer minWidth={680}>
@@ -646,15 +889,21 @@ function ToolPermissionsEditor({
 									{group.tools.map((tool) => (
 										<Table.Tr key={`${tool.source}-${tool.serverName ?? ""}-${tool.name}`}>
 											<Table.Td>
-												<Text size="sm" fw={700} className="mono-value">{tool.name}</Text>
-												<Text size="xs" c="dimmed">{tool.source === "mcp" ? tool.serverName ?? "MCP" : tool.category}</Text>
+												<Text size="sm" fw={700} className="mono-value">
+													{tool.name}
+												</Text>
+												<Text size="xs" c="dimmed">
+													{tool.source === "mcp" ? (tool.serverName ?? "MCP") : tool.category}
+												</Text>
 											</Table.Td>
 											{TOOL_PERMISSION_PROFILES.map((profile) => (
 												<Table.Td key={profile.id}>
 													<Checkbox
 														aria-label={`${profile.label} ${tool.name}`}
 														checked={isAllowed(profile.id, tool.name)}
-														onChange={(event) => setTool(profile.id, tool.name, event.currentTarget.checked)}
+														onChange={(event) =>
+															setTool(profile.id, tool.name, event.currentTarget.checked)
+														}
 													/>
 												</Table.Td>
 											))}
@@ -698,13 +947,16 @@ function IdentityHistory({ target, label }: { target: IdentityTarget; label: str
 
 	return (
 		<Stack gap={4} pt="xs">
-			<Text size="xs" c="dimmed">{label} history · {versions.length} versions</Text>
+			<Text size="xs" c="dimmed">
+				{label} history · {versions.length} versions
+			</Text>
 			<ScrollArea.Autosize mah={140}>
 				<Stack gap={2}>
 					{versions.map((v, index) => (
 						<Group key={v.version} justify="space-between" gap="xs" wrap="nowrap">
 							<Text size="xs" c={index === 0 ? undefined : "dimmed"}>
-								v{v.version}{index === 0 ? " (current)" : ""} · {new Date(v.updatedAt).toLocaleString()}
+								v{v.version}
+								{index === 0 ? " (current)" : ""} · {new Date(v.updatedAt).toLocaleString()}
 							</Text>
 							{index > 0 && (
 								<Tooltip label={`Restore v${v.version} as the newest version`}>
@@ -771,7 +1023,10 @@ function draftFromSettings(settings: Settings, identity: Identity) {
 	}
 }
 
-function payloadFromDraft(draft: SettingsDraft, source: Settings): {
+function payloadFromDraft(
+	draft: SettingsDraft,
+	source: Settings,
+): {
 	device: DeviceSettings
 	preferences: UserPreferences
 	identity: Identity
@@ -875,9 +1130,7 @@ function vectorStoreDraftFromConfig(value: unknown) {
 
 function vectorStoreConfigFromDraft(draft: ReturnType<typeof vectorStoreDraftFromConfig>): Record<string, unknown> {
 	const rawConfig = parseVectorStoreRaw(draft.rawJson)
-	const extras = Object.fromEntries(
-		Object.entries(rawConfig).filter(([key]) => !VECTOR_STORE_UI_KEYS.has(key)),
-	)
+	const extras = Object.fromEntries(Object.entries(rawConfig).filter(([key]) => !VECTOR_STORE_UI_KEYS.has(key)))
 	return {
 		...extras,
 		host: draft.host.trim() || DEFAULT_MEM0_PG_HOST,
@@ -891,7 +1144,7 @@ function vectorStoreConfigFromDraft(draft: ReturnType<typeof vectorStoreDraftFro
 function parseVectorStoreRaw(value: string): Record<string, unknown> {
 	const trimmed = value.trim()
 	if (!trimmed) return {}
-	const parsed = JSON.parse(trimmed)
+	const parsed: unknown = JSON.parse(trimmed)
 	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
 		throw new Error("Vector store config must be a JSON object")
 	}
@@ -899,7 +1152,7 @@ function parseVectorStoreRaw(value: string): Record<string, unknown> {
 }
 
 function recordFromUnknown(value: unknown): Record<string, unknown> {
-	return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
+	return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
 }
 
 function stringFromRecord(record: Record<string, unknown>, key: string, fallback: string): string {
@@ -917,7 +1170,7 @@ function numberFromRecord(record: Record<string, unknown>, key: string, fallback
 	return fallback
 }
 
-function groupTools(items: ToolCatalogItem[]): Array<{ category: string; tools: ToolCatalogItem[] }> {
+function groupTools(items: ToolCatalogItem[]): { category: string; tools: ToolCatalogItem[] }[] {
 	const map = new Map<string, ToolCatalogItem[]>()
 	for (const tool of items) {
 		const category = tool.category || "Other"
@@ -936,7 +1189,14 @@ function phrasesToText(phrases: string[] | undefined): string {
 }
 
 function phrasesFromText(text: string): string[] {
-	return [...new Set(text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))]
+	return [
+		...new Set(
+			text
+				.split(/\r?\n/)
+				.map((line) => line.trim())
+				.filter(Boolean),
+		),
+	]
 }
 
 function numeric(value: string | number, fallback: number): number {

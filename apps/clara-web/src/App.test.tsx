@@ -30,7 +30,8 @@ function LocationProbe() {
 
 async function renderApp(container: HTMLDivElement, initialEntry: string) {
 	const root = createRoot(container)
-	await act(async () => {
+	// eslint-disable-next-line @typescript-eslint/await-thenable -- React act() returns a thenable at runtime that must be awaited to flush effects; @types/react types the sync-callback overload as void
+	await act(() => {
 		root.render(
 			<MantineProvider>
 				<MemoryRouter initialEntries={[initialEntry]}>
@@ -50,7 +51,8 @@ async function renderApp(container: HTMLDivElement, initialEntry: string) {
 async function openNavigation(container: HTMLElement) {
 	const button = container.querySelector('button[aria-label="Open navigation"]')
 	expect(button).toBeTruthy()
-	await act(async () => {
+	// eslint-disable-next-line @typescript-eslint/await-thenable -- React act() returns a thenable at runtime that must be awaited to flush effects; @types/react types the sync-callback overload as void
+	await act(() => {
 		;(button as HTMLButtonElement).click()
 	})
 	await act(async () => {
@@ -78,9 +80,15 @@ describe("App navigation", () => {
 			})),
 		})
 		class TestResizeObserver {
-			observe() {}
-			unobserve() {}
-			disconnect() {}
+			observe() {
+				/* no-op: ResizeObserver stub for jsdom */
+			}
+			unobserve() {
+				/* no-op: ResizeObserver stub for jsdom */
+			}
+			disconnect() {
+				/* no-op: ResizeObserver stub for jsdom */
+			}
 		}
 		Object.defineProperty(window, "ResizeObserver", { writable: true, value: TestResizeObserver })
 		Object.defineProperty(globalThis, "ResizeObserver", { writable: true, value: TestResizeObserver })
@@ -103,11 +111,13 @@ describe("App navigation", () => {
 		root = await renderApp(container, "/settings")
 		await openNavigation(container)
 
-		const chatButton = [...document.body.querySelectorAll("a,button,[role='button']")]
-			.find((button) => button.textContent?.includes("Chat"))
+		const chatButton = [...document.body.querySelectorAll("a,button,[role='button']")].find((button) =>
+			button.textContent?.includes("Chat"),
+		)
 		expect(chatButton).toBeTruthy()
 
-		await act(async () => {
+		// eslint-disable-next-line @typescript-eslint/await-thenable -- React act() returns a thenable at runtime that must be awaited to flush effects; @types/react types the sync-callback overload as void
+		await act(() => {
 			chatButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }))
 		})
 
@@ -126,11 +136,13 @@ describe("App navigation", () => {
 		expect(document.body.textContent).toContain("Advanced")
 		expect(document.body.textContent).toContain("Tasks")
 
-		const tasksButton = [...document.body.querySelectorAll("a,button,[role='button']")]
-			.find((button) => button.textContent?.includes("Tasks"))
+		const tasksButton = [...document.body.querySelectorAll("a,button,[role='button']")].find((button) =>
+			button.textContent?.includes("Tasks"),
+		)
 		expect(tasksButton).toBeTruthy()
 
-		await act(async () => {
+		// eslint-disable-next-line @typescript-eslint/await-thenable -- React act() returns a thenable at runtime that must be awaited to flush effects; @types/react types the sync-callback overload as void
+		await act(() => {
 			tasksButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }))
 		})
 

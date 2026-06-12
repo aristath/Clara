@@ -16,7 +16,7 @@ import {
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Brain, Plus, RefreshCw, Save, Search, ShieldPlus, Trash2, X } from "lucide-react"
-import { FormEvent, useEffect, useMemo, useState } from "react"
+import { FormEvent, useMemo, useState } from "react"
 import { formatMemoryTime, type MemoryRecord, type MemoryStats } from "@clara/shared"
 import { clara } from "../client"
 import { CodeEditor } from "../components/CodeEditor"
@@ -34,7 +34,7 @@ const emptyMemorySearch: MemorySearchState = {
 	metadataValue: "",
 }
 
-type MemorySearchState = {
+interface MemorySearchState {
 	query: string
 	domain: string
 	kind: string
@@ -76,23 +76,23 @@ export function MemoryView() {
 	const source = memoriesQuery.data?.source ?? statsQuery.data?.source ?? "memory"
 	const page = Math.floor(offset / pageSize) + 1
 	const maxPage = Math.max(1, Math.ceil(total / pageSize))
-	const activeId = selectedId && memories.some((memory) => memory.id === selectedId)
-		? selectedId
-		: memories[0]?.id ?? null
+	const activeId =
+		selectedId && memories.some((memory) => memory.id === selectedId) ? selectedId : (memories[0]?.id ?? null)
 
 	const detailQuery = useQuery({
 		queryKey: queryKeys.memory.detail(activeId),
-		queryFn: () => activeId ? clara.memory.get(activeId) : Promise.resolve(null),
+		queryFn: () => (activeId ? clara.memory.get(activeId) : Promise.resolve(null)),
 		enabled: Boolean(activeId),
 	})
 	const selected = detailQuery.data ?? memories.find((memory) => memory.id === activeId) ?? null
 
 	const createMutation = useMutation({
-		mutationFn: async () => clara.memory.create({
-			content: requiredContent(newContent),
-			tags: normalizeTags(newTags),
-			metadata: parseMetadata(newMetadata),
-		}),
+		mutationFn: async () =>
+			clara.memory.create({
+				content: requiredContent(newContent),
+				tags: normalizeTags(newTags),
+				metadata: parseMetadata(newMetadata),
+			}),
 		onSuccess: async (result) => {
 			setNotice("Created")
 			setNewContent("")
@@ -143,15 +143,16 @@ export function MemoryView() {
 		onError: (error) => setNotice(errorMessage(error)),
 	})
 
-	useEffect(() => {
-		if (selectedId && !memories.some((memory) => memory.id === selectedId)) {
-			setSelectedId(memories[0]?.id ?? null)
-		}
-	}, [memories, selectedId])
+	// Drop a selection that has dropped out of the current result set. Render-phase guard
+	// (not an effect): once the selection is valid again the condition is false.
+	if (selectedId && !memories.some((memory) => memory.id === selectedId)) {
+		setSelectedId(memories[0]?.id ?? null)
+	}
 
 	if (statsQuery.isLoading && memoriesQuery.isLoading) return <LoadingPane label="Loading memory" />
 	if (statsQuery.isError) return <ErrorPane error={statsQuery.error} onRetry={() => void statsQuery.refetch()} />
-	if (memoriesQuery.isError) return <ErrorPane error={memoriesQuery.error} onRetry={() => void memoriesQuery.refetch()} />
+	if (memoriesQuery.isError)
+		return <ErrorPane error={memoriesQuery.error} onRetry={() => void memoriesQuery.refetch()} />
 
 	function submitSearch(event: FormEvent) {
 		event.preventDefault()
@@ -192,7 +193,9 @@ export function MemoryView() {
 			<Group justify="space-between" align="flex-start">
 				<div>
 					<Title order={1}>Memory</Title>
-					<Text c="dimmed" size="sm">{memoryStoreLabel(statsQuery.data)}</Text>
+					<Text c="dimmed" size="sm">
+						{memoryStoreLabel(statsQuery.data)}
+					</Text>
 				</div>
 				<Group gap="xs">
 					<Tooltip label="Refresh memory">
@@ -208,21 +211,50 @@ export function MemoryView() {
 			</Group>
 
 			<SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="md">
-				<MetricCard label="Memories" value={statsQuery.data?.totalMemories ?? "..."} detail={`${statsQuery.data?.recentMemories ?? 0} added in 24h`} />
+				<MetricCard
+					label="Memories"
+					value={statsQuery.data?.totalMemories ?? "..."}
+					detail={`${statsQuery.data?.recentMemories ?? 0} added in 24h`}
+				/>
 				<MetricCard label="Results" value={total} detail={`page ${page}/${maxPage}`} />
-				<MetricCard label="Salience" value={statsQuery.data?.avgSalience ?? "..."} detail={salienceRange(statsQuery.data)} />
-				<MetricCard label="Backend" value={statsQuery.data?.backend ?? source} detail={statsQuery.data?.baseUrl ?? statsQuery.data?.dbPath ?? source} />
+				<MetricCard
+					label="Salience"
+					value={statsQuery.data?.avgSalience ?? "..."}
+					detail={salienceRange(statsQuery.data)}
+				/>
+				<MetricCard
+					label="Backend"
+					value={statsQuery.data?.backend ?? source}
+					detail={statsQuery.data?.baseUrl ?? statsQuery.data?.dbPath ?? source}
+				/>
 			</SimpleGrid>
 
 			{notice ? <StatusLine text={notice} error={isErrorNotice(notice)} /> : null}
 
 			<form className="memory-filter-bar" onSubmit={submitSearch}>
-				<TextInput value={query} onChange={(event) => setQuery(event.currentTarget.value)} placeholder="Search text" leftSection={<Search size={14} />} />
-				<TextInput value={domain} onChange={(event) => setDomain(event.currentTarget.value)} placeholder="domain" />
+				<TextInput
+					value={query}
+					onChange={(event) => setQuery(event.currentTarget.value)}
+					placeholder="Search text"
+					leftSection={<Search size={14} />}
+				/>
+				<TextInput
+					value={domain}
+					onChange={(event) => setDomain(event.currentTarget.value)}
+					placeholder="domain"
+				/>
 				<TextInput value={kind} onChange={(event) => setKind(event.currentTarget.value)} placeholder="kind" />
 				<TextInput value={tag} onChange={(event) => setTag(event.currentTarget.value)} placeholder="tag" />
-				<TextInput value={metadataField} onChange={(event) => setMetadataField(event.currentTarget.value)} placeholder="metadata field" />
-				<TextInput value={metadataValue} onChange={(event) => setMetadataValue(event.currentTarget.value)} placeholder="metadata value" />
+				<TextInput
+					value={metadataField}
+					onChange={(event) => setMetadataField(event.currentTarget.value)}
+					placeholder="metadata field"
+				/>
+				<TextInput
+					value={metadataValue}
+					onChange={(event) => setMetadataValue(event.currentTarget.value)}
+					placeholder="metadata value"
+				/>
 				<Button type="submit" leftSection={<Search size={15} />} loading={memoriesQuery.isFetching}>
 					Search
 				</Button>
@@ -234,8 +266,12 @@ export function MemoryView() {
 			<div className="memory-layout">
 				<Card className="panel memory-list-panel">
 					<Group justify="space-between" className="memory-list-head">
-						<Text size="xs" c="dimmed">{total} results · {source}</Text>
-						<Text size="xs" c="dimmed">page {page}/{maxPage}</Text>
+						<Text size="xs" c="dimmed">
+							{total} results · {source}
+						</Text>
+						<Text size="xs" c="dimmed">
+							page {page}/{maxPage}
+						</Text>
 					</Group>
 					<ScrollArea className="memory-list-scroll">
 						<Stack gap="xs" p="xs">
@@ -247,14 +283,26 @@ export function MemoryView() {
 									onClick={() => setSelectedId(memory.id)}
 								/>
 							))}
-							{memories.length === 0 ? <Text c="dimmed" size="sm" p="md">No memories matched.</Text> : null}
+							{memories.length === 0 ? (
+								<Text c="dimmed" size="sm" p="md">
+									No memories matched.
+								</Text>
+							) : null}
 						</Stack>
 					</ScrollArea>
 					<Group justify="space-between" className="memory-pager">
-						<Button variant="light" disabled={offset === 0 || memoriesQuery.isFetching} onClick={() => setOffset(Math.max(0, offset - pageSize))}>
+						<Button
+							variant="light"
+							disabled={offset === 0 || memoriesQuery.isFetching}
+							onClick={() => setOffset(Math.max(0, offset - pageSize))}
+						>
 							Prev
 						</Button>
-						<Button variant="light" disabled={offset + pageSize >= total || memoriesQuery.isFetching} onClick={() => setOffset(offset + pageSize)}>
+						<Button
+							variant="light"
+							disabled={offset + pageSize >= total || memoriesQuery.isFetching}
+							onClick={() => setOffset(offset + pageSize)}
+						>
 							Next
 						</Button>
 					</Group>
@@ -272,10 +320,12 @@ export function MemoryView() {
 				</Card>
 
 				<Card className="panel memory-create-panel">
-					<form onSubmit={(event) => {
-						event.preventDefault()
-						createMutation.mutate()
-					}}>
+					<form
+						onSubmit={(event) => {
+							event.preventDefault()
+							createMutation.mutate()
+						}}
+					>
 						<Stack gap="sm">
 							<Group gap="xs">
 								<Brain size={17} />
@@ -288,14 +338,11 @@ export function MemoryView() {
 								minRows={6}
 								autosize
 							/>
-							<TagsInput
-								label="Tags"
-								value={newTags}
-								onChange={setNewTags}
-								clearable
-							/>
+							<TagsInput label="Tags" value={newTags} onChange={setNewTags} clearable />
 							<Stack gap={4} className="memory-json-editor">
-								<Text size="sm" fw={500}>Metadata JSON</Text>
+								<Text size="sm" fw={500}>
+									Metadata JSON
+								</Text>
 								<CodeEditor
 									value={newMetadata}
 									onChange={setNewMetadata}
@@ -306,7 +353,12 @@ export function MemoryView() {
 									minHeight="220px"
 								/>
 							</Stack>
-							<Button type="submit" leftSection={<Plus size={15} />} loading={createMutation.isPending} disabled={!newContent.trim()}>
+							<Button
+								type="submit"
+								leftSection={<Plus size={15} />}
+								loading={createMutation.isPending}
+								disabled={!newContent.trim()}
+							>
 								Add
 							</Button>
 						</Stack>
@@ -332,12 +384,19 @@ function MemoryButton({ memory, active, onClick }: { memory: MemoryRecord; activ
 	return (
 		<button className={active ? "memory-row-button active" : "memory-row-button"} type="button" onClick={onClick}>
 			<Group justify="space-between" wrap="nowrap" align="flex-start">
-				<Badge variant="light" color="teal">{domain}</Badge>
-				<Text size="xs" c="dimmed">{memoryPercent(memory.salience)}</Text>
+				<Badge variant="light" color="teal">
+					{domain}
+				</Badge>
+				<Text size="xs" c="dimmed">
+					{memoryPercent(memory.salience)}
+				</Text>
 			</Group>
-			<Text size="sm" lineClamp={2}>{memory.content}</Text>
+			<Text size="sm" lineClamp={2}>
+				{memory.content}
+			</Text>
 			<Text size="xs" c="dimmed" lineClamp={1}>
-				{label} · {shortMemoryId(memory.id)} · {formatMemoryTime(memory.updated_at ?? memory.created_at ?? null)}
+				{label} · {shortMemoryId(memory.id)} ·{" "}
+				{formatMemoryTime(memory.updated_at ?? memory.created_at ?? null)}
 			</Text>
 		</button>
 	)
@@ -362,24 +421,34 @@ function MemoryDetail({
 	const [tags, setTags] = useState<string[]>([])
 	const [metadata, setMetadata] = useState("{}")
 
-	useEffect(() => {
+	// Load the selected memory into the editable draft when the selection changes (render-phase
+	// sync per React's "adjusting state when data changes"; `selected` is referentially stable).
+	const [appliedSelected, setAppliedSelected] = useState(selected)
+	if (selected !== appliedSelected) {
+		setAppliedSelected(selected)
 		if (!selected) {
 			setContent("")
 			setTags([])
 			setMetadata("{}")
-			return
+		} else {
+			setContent(selected.content)
+			setTags(
+				Array.isArray(selected.tags)
+					? selected.tags.filter((item): item is string => typeof item === "string")
+					: [],
+			)
+			setMetadata(jsonDraft(selected.metadata, {}))
 		}
-		setContent(selected.content)
-		setTags(Array.isArray(selected.tags) ? selected.tags.filter((item): item is string => typeof item === "string") : [])
-		setMetadata(jsonDraft(selected.metadata, {}))
-	}, [selected])
+	}
 
 	if (loading) return <LoadingPane label="Loading memory" />
 	if (!selected) {
 		return (
 			<div className="empty-state">
 				<Text fw={800}>No memory selected</Text>
-				<Text c="dimmed" size="sm">Select a memory record.</Text>
+				<Text c="dimmed" size="sm">
+					Select a memory record.
+				</Text>
 			</div>
 		)
 	}
@@ -389,8 +458,12 @@ function MemoryDetail({
 			<Stack gap="md" p="md">
 				<Group justify="space-between" align="flex-start">
 					<div className="min-w-0">
-						<Text size="xs" c="dimmed" lineClamp={1}>{selected.id}</Text>
-						<Title order={2} lineClamp={1}>{memoryTitle(selected)}</Title>
+						<Text size="xs" c="dimmed" lineClamp={1}>
+							{selected.id}
+						</Text>
+						<Title order={2} lineClamp={1}>
+							{memoryTitle(selected)}
+						</Title>
 					</div>
 					<Group gap="xs">
 						<Button
@@ -400,16 +473,33 @@ function MemoryDetail({
 						>
 							Save
 						</Button>
-						<Button leftSection={<ShieldPlus size={15} />} variant="light" onClick={onReinforce} disabled={actionBusy}>
+						<Button
+							leftSection={<ShieldPlus size={15} />}
+							variant="light"
+							onClick={onReinforce}
+							disabled={actionBusy}
+						>
 							Reinforce
 						</Button>
-						<ActionIcon aria-label="Delete memory" color="red" variant="light" onClick={onDelete} disabled={actionBusy}>
+						<ActionIcon
+							aria-label="Delete memory"
+							color="red"
+							variant="light"
+							onClick={onDelete}
+							disabled={actionBusy}
+						>
 							<Trash2 size={16} />
 						</ActionIcon>
 					</Group>
 				</Group>
 
-				<Textarea label="Content" value={content} onChange={(event) => setContent(event.currentTarget.value)} minRows={8} autosize />
+				<Textarea
+					label="Content"
+					value={content}
+					onChange={(event) => setContent(event.currentTarget.value)}
+					minRows={8}
+					autosize
+				/>
 
 				<SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
 					<MemoryFact label="Created" value={formatMemoryTime(selected.created_at ?? null)} />
@@ -422,7 +512,9 @@ function MemoryDetail({
 
 				<TagsInput label="Tags" value={tags} onChange={setTags} clearable />
 				<Stack gap={4} className="memory-json-editor">
-					<Text size="sm" fw={500}>Metadata JSON</Text>
+					<Text size="sm" fw={500}>
+						Metadata JSON
+					</Text>
 					<CodeEditor
 						value={metadata}
 						onChange={setMetadata}
@@ -441,8 +533,12 @@ function MemoryDetail({
 function MemoryFact({ label, value }: { label: string; value: string }) {
 	return (
 		<div className="memory-fact">
-			<Text size="xs" c="dimmed">{label}</Text>
-			<Text size="sm" fw={700} lineClamp={1}>{value}</Text>
+			<Text size="xs" c="dimmed">
+				{label}
+			</Text>
+			<Text size="sm" fw={700} lineClamp={1}>
+				{value}
+			</Text>
 		</div>
 	)
 }
@@ -457,7 +553,10 @@ function buildFilters(input: {
 	const filters: Record<string, string | string[]> = {}
 	if (input.domain.trim()) filters.domain = input.domain.trim()
 	if (input.kind.trim()) filters.kind = input.kind.trim()
-	const tags = input.tag.split(",").map((item) => item.trim()).filter(Boolean)
+	const tags = input.tag
+		.split(",")
+		.map((item) => item.trim())
+		.filter(Boolean)
 	if (tags.length > 0) filters.tag = tags
 	if (input.metadataField.trim() && input.metadataValue.trim()) {
 		filters[input.metadataField.trim()] = input.metadataValue.trim()
@@ -466,12 +565,14 @@ function buildFilters(input: {
 }
 
 function sameSearch(left: MemorySearchState, right: MemorySearchState): boolean {
-	return left.query === right.query
-		&& left.domain === right.domain
-		&& left.kind === right.kind
-		&& left.tag === right.tag
-		&& left.metadataField === right.metadataField
-		&& left.metadataValue === right.metadataValue
+	return (
+		left.query === right.query &&
+		left.domain === right.domain &&
+		left.kind === right.kind &&
+		left.tag === right.tag &&
+		left.metadataField === right.metadataField &&
+		left.metadataValue === right.metadataValue
+	)
 }
 
 async function refreshMemory(queryClient: ReturnType<typeof useQueryClient>) {
@@ -494,7 +595,8 @@ function normalizeTags(value: string[]): string[] {
 
 function parseMetadata(value: string): Record<string, unknown> {
 	const parsed = parseJson(value, {})
-	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("metadata must be a JSON object")
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+		throw new Error("metadata must be a JSON object")
 	return parsed as Record<string, unknown>
 }
 
@@ -509,7 +611,7 @@ function jsonDraft(value: unknown, fallback: unknown): string {
 }
 
 function objectMetadata(value: unknown): Record<string, unknown> {
-	return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
+	return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
 }
 
 function stringValue(value: unknown): string {

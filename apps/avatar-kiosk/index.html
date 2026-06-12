@@ -1,456 +1,476 @@
 <!doctype html>
 <html lang="en">
-<head>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>Clara Avatar</title>
-	<style>
-		* {
-			margin: 0;
-			padding: 0;
-			box-sizing: border-box;
-		}
-
-		html, body {
-			width: 100%;
-			height: 100%;
-			overflow: hidden;
-			background: #000000;
-			color: #f2f2f2;
-			font-family: monospace;
-			text-rendering: geometricPrecision;
-		}
-
-		#app-shell {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) 10rem;
-			width: 100vw;
-			height: 100vh;
-			background: #000000;
-		}
-
-		#avatar-panel,
-		#stream-panel,
-		#weather-panel {
-			position: relative;
-			min-width: 0;
-			min-height: 0;
-			overflow: hidden;
-			background: #000000;
-		}
-
-		#avatar-panel {
-			display: flex;
-			flex-direction: column;
-			align-items: center;
-			justify-content: space-between;
-			width: 100%;
-		}
-
-		#status-area {
-			width: 100%;
-			padding: 0.5rem 1rem;
-			text-rendering: geometricPrecision;
-			flex: 0 0 auto;
-		}
-
-		#status-bar {
-			display: flex;
-			align-items: center;
-			gap: 1rem;
-			min-height: 1.5rem;
-		}
-
-		#status-heart {
-			color: #cc0000;
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			width: 100%;
-			height: 100%;
-			font-size: inherit;
-			line-height: 1;
-			flex: 0 0 auto;
-			transform-origin: center;
-			transition: opacity 60ms linear, transform 60ms ease-out;
-		}
-
-		#status-status,
-		#status-task {
-			font-size: 0.75rem;
-			font-weight: 600;
-			line-height: 1;
-			padding: 0.2rem 0.5rem;
-			display: none;
-			white-space: nowrap;
-			overflow: hidden;
-		}
-
-		#status-status.visible,
-		#status-task.visible {
-			display: inline;
-		}
-
-		#status-params {
-			font-size: 0.5rem;
-			line-height: 1.3;
-			color: #888888;
-			margin: 0.25rem 0 0;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		#status-params:empty {
-			margin: 0;
-		}
-
-		#neuron-panel {
-			display: block;
-			width: 100%;
-			height: 110px;
-			margin: 0.375rem 0 0;
-			overflow: visible;
-		}
-
-		#vitals-panel {
-			width: 100%;
-			padding: 0.75rem;
-			font-size: 0.825rem;
-			flex: 0 0 auto;
-			display: flex;
-			flex-direction: column;
-			gap: 0.25rem;
-		}
-
-		.vitals-row {
-			display: grid;
-			grid-template-columns: 1fr 1fr;
-			gap: 0.5rem 0.875rem;
-		}
-
-		.vitals-cell {
-			display: flex;
-			justify-content: space-between;
-			align-items: baseline;
-			gap: 0.5rem;
-			min-width: 0;
-		}
-
-		.vitals-name {
-			color: #ffb000;
-			font-weight: 600;
-		}
-
-		.vitals-metrics {
-			display: flex;
-			gap: 0.5rem;
-			color: #bbbbbb;
-			font-variant-numeric: tabular-nums;
-		}
-
-		.vitals-row.offline .vitals-name,
-		.vitals-row.offline .vitals-metrics {
-			color: #555555;
-		}
-
-		#avatar-container {
-			position: relative;
-			aspect-ratio: 1 / 1;
-			width: 100%;
-			overflow: hidden;
-			flex: 0 0 auto;
-		}
-
-		.frame-div {
-			position: absolute;
-			inset: 0;
-			background-size: 100% auto;
-			background-repeat: no-repeat;
-			background-position: 0 0;
-		}
-
-		#div-glitch {
-			position: absolute;
-			inset: 0;
-			background-size: 100% auto;
-			background-repeat: no-repeat;
-			background-position: 0 0;
-			opacity: 0;
-			pointer-events: none;
-			z-index: 10;
-		}
-
-		#stream-panel {
-			display: flex;
-			flex-direction: column;
-			gap: 1.5rem;
-			padding: 1.5rem;
-			color: #f0f0f0;
-			overflow: hidden;
-		}
-
-		.agenda-date {
-			flex: 0 0 auto;
-			font-size: 3rem;
-			font-weight: 700;
-			line-height: 1.1;
-			color: #f5f5f5;
-			letter-spacing: 0.01em;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		.agenda-block {
-			min-height: 0;
-			flex: 0 0 auto;
-			display: flex;
-			flex-direction: column;
-		}
-
-		.agenda-subhead {
-			color: #888888;
-			font-size: 0.75rem;
-			font-weight: 700;
-			letter-spacing: 0.06em;
-			text-transform: uppercase;
-			margin: 0.25rem 0;
-		}
-
-		.agenda-subhead:first-child {
-			margin-top: 0;
-		}
-
-		.agenda-row {
-			display: flex;
-			align-items: baseline;
-			gap: 1rem;
-			font-weight: 600;
-			min-width: 0;
-		}
-
-		.agenda-row + .agenda-row {
-			margin-top: 0.5rem;
-		}
-
-		.agenda-empty {
-			color: #666666;
-		}
-
-		/* Today's events */
-		.event-time {
-			color: #f2e36b;
-			font-variant-numeric: tabular-nums;
-			flex: 0 0 auto;
-		}
-
-		.event-title {
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-
-		/* Todos */
-		.todo-row .todo-box { color: #888888; flex: 0 0 auto; }
-
-		.todo-title {
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-
-		.todo-row.high .todo-title,
-		.todo-row.urgent .todo-title { color: #ffbf4d; }
-
-		.todo-row.urgent .todo-box { color: #e54848; }
-
-		/* Activity / token stream — short, pinned to the bottom, scrolls internally */
-		.stream-block {
-			margin-top: auto;
-		}
-
-		#stream-text {
-			max-height: 10rem;
-			overflow: auto;
-			font: 12px/1.35 monospace;
-			font-weight: 600;
-			overflow-wrap: anywhere;
-			-webkit-mask-image: linear-gradient(180deg, transparent, #000000 2rem);
-			mask-image: linear-gradient(180deg, transparent, #000000 2rem);
-		}
-
-		#stream-text p,
-		#stream-text ul,
-		#stream-text ol,
-		#stream-text blockquote,
-		#stream-text pre,
-		#stream-text table {
-			margin: 0 0 0.6em;
-		}
-
-		#stream-text p:last-child,
-		#stream-text ul:last-child,
-		#stream-text ol:last-child,
-		#stream-text blockquote:last-child,
-		#stream-text pre:last-child,
-		#stream-text table:last-child {
-			margin-bottom: 0;
-		}
-
-		#stream-text ul,
-		#stream-text ol {
-			padding-left: 1.3em;
-		}
-
-		#stream-text blockquote {
-			padding-left: 0.8em;
-			opacity: 0.76;
-		}
-
-		#stream-text code {
-			color: #ffffff;
-		}
-
-		#stream-text pre {
-			padding: 0.48em 0.62em;
-			overflow: auto;
-			background: rgba(255, 255, 255, 0.06);
-		}
-
-		#stream-text a {
-			color: inherit;
-			text-decoration: underline;
-		}
-
-		.token + .token {
-			margin-top: 0.6em;
-		}
-
-		.token-chat { color: #f4f4f4; }
-
-		.token-user {
-			padding: 0.38em 0.54em;
-			background: #ffbf4d;
-			color: #000000;
-		}
-
-		.token-user code { color: #000000; }
-
-		.token-reasoning { color: #8a8a8a; }
-
-		.token-task { color: #ffbf4d; }
-
-		.token-tool,
-		.token-status { color: #f2e36b; }
-
-		/* ── Weather column (3rd, narrow) ── */
-		#weather-panel {
-			display: flex;
-			flex-direction: column;
-			padding: 1rem 0.5rem;
-			gap: 0.5rem;
-			text-rendering: geometricPrecision;
-			color: #f0f0f0;
-			text-align: center;
-		}
-
-		.wx-today {
-			flex: 0 0 auto;
-			padding-bottom: 10px;
-		}
-
-		.wx-today .wx-t-icon { 
-			font-size: 8rem; 
-			line-height: 1.15; 
-		}
-		.wx-today .wx-t-temp { 
-			font-size: 2.5rem; 
-			font-weight: 700; 
-			color: #f2e36b; 
-			font-variant-numeric: tabular-nums; 
-			line-height: 1.1; 
-		}
-		.wx-today .wx-t-cond {
-			font-size: 1rem; 
-			color: #bbbbbb; 
-		}
-
-		.wx-forecast {
-			flex: 1 1 auto;
-			min-height: 0;
-			display: flex;
-			flex-direction: column;
-			justify-content: space-between;
-		}
-
-		.wx-day {
-			display: flex;
-			align-items: center;
-			gap: 0.5rem;
-
-			.wx-day-label { 
-				color: #888888; 
-				text-transform: uppercase; 
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Clara Avatar</title>
+		<style>
+			* {
+				margin: 0;
+				padding: 0;
+				box-sizing: border-box;
 			}
-			.wx-day-icon { 
-				font-size: 2.5rem; 
-				line-height: 1; 
+
+			html,
+			body {
+				width: 100%;
+				height: 100%;
+				overflow: hidden;
+				background: #000000;
+				color: #f2f2f2;
+				font-family: monospace;
+				text-rendering: geometricPrecision;
 			}
-			.wx-day-temps { 
-				font-size: 0.75rem; 
-				font-variant-numeric: tabular-nums; 
+
+			#app-shell {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) 10rem;
+				width: 100vw;
+				height: 100vh;
+				background: #000000;
 			}
-			.wx-day-hi { 
-				color: #f2e36b; 
-				font-weight: 700; 
+
+			#avatar-panel,
+			#stream-panel,
+			#weather-panel {
+				position: relative;
+				min-width: 0;
+				min-height: 0;
+				overflow: hidden;
+				background: #000000;
 			}
-			.wx-day-lo { 
-				color: #888888; 
+
+			#avatar-panel {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: space-between;
+				width: 100%;
 			}
-		}
-	</style>
-</head>
-<body>
-	<main id="app-shell">
-		<section id="avatar-panel">
-			<div id="status-area">
-				<div id="status-bar">
-					<span style="width:2rem;height:2rem;font-size:1.3rem;">
-						<span id="status-heart">♥</span>
-					</span>
-					<span id="status-status"></span>
-					<span id="status-task"></span>
+
+			#status-area {
+				width: 100%;
+				padding: 0.5rem 1rem;
+				text-rendering: geometricPrecision;
+				flex: 0 0 auto;
+			}
+
+			#status-bar {
+				display: flex;
+				align-items: center;
+				gap: 1rem;
+				min-height: 1.5rem;
+			}
+
+			#status-heart {
+				color: #cc0000;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 100%;
+				height: 100%;
+				font-size: inherit;
+				line-height: 1;
+				flex: 0 0 auto;
+				transform-origin: center;
+				transition:
+					opacity 60ms linear,
+					transform 60ms ease-out;
+			}
+
+			#status-status,
+			#status-task {
+				font-size: 0.75rem;
+				font-weight: 600;
+				line-height: 1;
+				padding: 0.2rem 0.5rem;
+				display: none;
+				white-space: nowrap;
+				overflow: hidden;
+			}
+
+			#status-status.visible,
+			#status-task.visible {
+				display: inline;
+			}
+
+			#status-params {
+				font-size: 0.5rem;
+				line-height: 1.3;
+				color: #888888;
+				margin: 0.25rem 0 0;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+
+			#status-params:empty {
+				margin: 0;
+			}
+
+			#neuron-panel {
+				display: block;
+				width: 100%;
+				height: 110px;
+				margin: 0.375rem 0 0;
+				overflow: visible;
+			}
+
+			#vitals-panel {
+				width: 100%;
+				padding: 0.75rem;
+				font-size: 0.825rem;
+				flex: 0 0 auto;
+				display: flex;
+				flex-direction: column;
+				gap: 0.25rem;
+			}
+
+			.vitals-row {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 0.5rem 0.875rem;
+			}
+
+			.vitals-cell {
+				display: flex;
+				justify-content: space-between;
+				align-items: baseline;
+				gap: 0.5rem;
+				min-width: 0;
+			}
+
+			.vitals-name {
+				color: #ffb000;
+				font-weight: 600;
+			}
+
+			.vitals-metrics {
+				display: flex;
+				gap: 0.5rem;
+				color: #bbbbbb;
+				font-variant-numeric: tabular-nums;
+			}
+
+			.vitals-row.offline .vitals-name,
+			.vitals-row.offline .vitals-metrics {
+				color: #555555;
+			}
+
+			#avatar-container {
+				position: relative;
+				aspect-ratio: 1 / 1;
+				width: 100%;
+				overflow: hidden;
+				flex: 0 0 auto;
+			}
+
+			.frame-div {
+				position: absolute;
+				inset: 0;
+				background-size: 100% auto;
+				background-repeat: no-repeat;
+				background-position: 0 0;
+			}
+
+			#div-glitch {
+				position: absolute;
+				inset: 0;
+				background-size: 100% auto;
+				background-repeat: no-repeat;
+				background-position: 0 0;
+				opacity: 0;
+				pointer-events: none;
+				z-index: 10;
+			}
+
+			#stream-panel {
+				display: flex;
+				flex-direction: column;
+				gap: 1.5rem;
+				padding: 1.5rem;
+				color: #f0f0f0;
+				overflow: hidden;
+			}
+
+			.agenda-date {
+				flex: 0 0 auto;
+				font-size: 3rem;
+				font-weight: 700;
+				line-height: 1.1;
+				color: #f5f5f5;
+				letter-spacing: 0.01em;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+
+			.agenda-block {
+				min-height: 0;
+				flex: 0 0 auto;
+				display: flex;
+				flex-direction: column;
+			}
+
+			.agenda-subhead {
+				color: #888888;
+				font-size: 0.75rem;
+				font-weight: 700;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				margin: 0.25rem 0;
+			}
+
+			.agenda-subhead:first-child {
+				margin-top: 0;
+			}
+
+			.agenda-row {
+				display: flex;
+				align-items: baseline;
+				gap: 1rem;
+				font-weight: 600;
+				min-width: 0;
+			}
+
+			.agenda-row + .agenda-row {
+				margin-top: 0.5rem;
+			}
+
+			.agenda-empty {
+				color: #666666;
+			}
+
+			/* Today's events */
+			.event-time {
+				color: #f2e36b;
+				font-variant-numeric: tabular-nums;
+				flex: 0 0 auto;
+			}
+
+			.event-title {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+
+			/* Todos */
+			.todo-row .todo-box {
+				color: #888888;
+				flex: 0 0 auto;
+			}
+
+			.todo-title {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+
+			.todo-row.high .todo-title,
+			.todo-row.urgent .todo-title {
+				color: #ffbf4d;
+			}
+
+			.todo-row.urgent .todo-box {
+				color: #e54848;
+			}
+
+			/* Activity / token stream — short, pinned to the bottom, scrolls internally */
+			.stream-block {
+				margin-top: auto;
+			}
+
+			#stream-text {
+				max-height: 10rem;
+				overflow: auto;
+				font: 12px/1.35 monospace;
+				font-weight: 600;
+				overflow-wrap: anywhere;
+				-webkit-mask-image: linear-gradient(180deg, transparent, #000000 2rem);
+				mask-image: linear-gradient(180deg, transparent, #000000 2rem);
+			}
+
+			#stream-text p,
+			#stream-text ul,
+			#stream-text ol,
+			#stream-text blockquote,
+			#stream-text pre,
+			#stream-text table {
+				margin: 0 0 0.6em;
+			}
+
+			#stream-text p:last-child,
+			#stream-text ul:last-child,
+			#stream-text ol:last-child,
+			#stream-text blockquote:last-child,
+			#stream-text pre:last-child,
+			#stream-text table:last-child {
+				margin-bottom: 0;
+			}
+
+			#stream-text ul,
+			#stream-text ol {
+				padding-left: 1.3em;
+			}
+
+			#stream-text blockquote {
+				padding-left: 0.8em;
+				opacity: 0.76;
+			}
+
+			#stream-text code {
+				color: #ffffff;
+			}
+
+			#stream-text pre {
+				padding: 0.48em 0.62em;
+				overflow: auto;
+				background: rgba(255, 255, 255, 0.06);
+			}
+
+			#stream-text a {
+				color: inherit;
+				text-decoration: underline;
+			}
+
+			.token + .token {
+				margin-top: 0.6em;
+			}
+
+			.token-chat {
+				color: #f4f4f4;
+			}
+
+			.token-user {
+				padding: 0.38em 0.54em;
+				background: #ffbf4d;
+				color: #000000;
+			}
+
+			.token-user code {
+				color: #000000;
+			}
+
+			.token-reasoning {
+				color: #8a8a8a;
+			}
+
+			.token-task {
+				color: #ffbf4d;
+			}
+
+			.token-tool,
+			.token-status {
+				color: #f2e36b;
+			}
+
+			/* ── Weather column (3rd, narrow) ── */
+			#weather-panel {
+				display: flex;
+				flex-direction: column;
+				padding: 1rem 0.5rem;
+				gap: 0.5rem;
+				text-rendering: geometricPrecision;
+				color: #f0f0f0;
+				text-align: center;
+			}
+
+			.wx-today {
+				flex: 0 0 auto;
+				padding-bottom: 10px;
+			}
+
+			.wx-today .wx-t-icon {
+				font-size: 8rem;
+				line-height: 1.15;
+			}
+			.wx-today .wx-t-temp {
+				font-size: 2.5rem;
+				font-weight: 700;
+				color: #f2e36b;
+				font-variant-numeric: tabular-nums;
+				line-height: 1.1;
+			}
+			.wx-today .wx-t-cond {
+				font-size: 1rem;
+				color: #bbbbbb;
+			}
+
+			.wx-forecast {
+				flex: 1 1 auto;
+				min-height: 0;
+				display: flex;
+				flex-direction: column;
+				justify-content: space-between;
+			}
+
+			.wx-day {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+
+				.wx-day-label {
+					color: #888888;
+					text-transform: uppercase;
+				}
+				.wx-day-icon {
+					font-size: 2.5rem;
+					line-height: 1;
+				}
+				.wx-day-temps {
+					font-size: 0.75rem;
+					font-variant-numeric: tabular-nums;
+				}
+				.wx-day-hi {
+					color: #f2e36b;
+					font-weight: 700;
+				}
+				.wx-day-lo {
+					color: #888888;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<main id="app-shell">
+			<section id="avatar-panel">
+				<div id="status-area">
+					<div id="status-bar">
+						<span style="width: 2rem; height: 2rem; font-size: 1.3rem">
+							<span id="status-heart">♥</span>
+						</span>
+						<span id="status-status"></span>
+						<span id="status-task"></span>
+					</div>
+					<div id="status-params"></div>
+					<svg id="neuron-panel" xmlns="http://www.w3.org/2000/svg"></svg>
 				</div>
-				<div id="status-params"></div>
-				<svg id="neuron-panel" xmlns="http://www.w3.org/2000/svg"></svg>
-			</div>
-			<div id="avatar-container">
-				<div class="frame-div" id="div-a"></div>
-				<div class="frame-div" id="div-b"></div>
-				<div id="div-glitch"></div>
-			</div>
-			<div id="vitals-panel"></div>
-		</section>
-		<section id="stream-panel" aria-live="polite">
-			<div id="agenda-date" class="agenda-date">—</div>
-			<div class="agenda-block">
-				<div id="agenda-events"></div>
-			</div>
-			<div class="agenda-block">
-				<div id="agenda-todos"></div>
-			</div>
-			<div class="agenda-block stream-block">
-				<div id="stream-text"></div>
-			</div>
-		</section>
-		<section id="weather-panel">
-			<div id="wx-today" class="wx-today"></div>
-			<div id="wx-forecast" class="wx-forecast"></div>
-		</section>
-	</main>
-	<script src="/vendor/marked/marked.umd.js"></script>
-	<script src="/vendor/dompurify/purify.min.js"></script>
-	<script src="renderer.js"></script>
-</body>
+				<div id="avatar-container">
+					<div class="frame-div" id="div-a"></div>
+					<div class="frame-div" id="div-b"></div>
+					<div id="div-glitch"></div>
+				</div>
+				<div id="vitals-panel"></div>
+			</section>
+			<section id="stream-panel" aria-live="polite">
+				<div id="agenda-date" class="agenda-date">—</div>
+				<div class="agenda-block">
+					<div id="agenda-events"></div>
+				</div>
+				<div class="agenda-block">
+					<div id="agenda-todos"></div>
+				</div>
+				<div class="agenda-block stream-block">
+					<div id="stream-text"></div>
+				</div>
+			</section>
+			<section id="weather-panel">
+				<div id="wx-today" class="wx-today"></div>
+				<div id="wx-forecast" class="wx-forecast"></div>
+			</section>
+		</main>
+		<script src="/vendor/marked/marked.umd.js"></script>
+		<script src="/vendor/dompurify/purify.min.js"></script>
+		<script src="renderer.js"></script>
+	</body>
 </html>

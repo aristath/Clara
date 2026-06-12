@@ -31,12 +31,10 @@ export function Runs() {
 	const [selectedId, setSelectedId] = useState<string | null>(null)
 	const [notice, setNotice] = useState("")
 	const runs = runsQuery.data ?? []
-	const activeId = selectedId && runs.some((run) => run.id === selectedId)
-		? selectedId
-		: runs[0]?.id ?? null
+	const activeId = selectedId && runs.some((run) => run.id === selectedId) ? selectedId : (runs[0]?.id ?? null)
 	const runQuery = useQuery({
 		queryKey: queryKeys.runs.detail(activeId),
-		queryFn: () => activeId ? clara.runs.get(activeId) : Promise.resolve(null),
+		queryFn: () => (activeId ? clara.runs.get(activeId) : Promise.resolve(null)),
 		enabled: Boolean(activeId),
 		refetchInterval: 5_000,
 	})
@@ -84,7 +82,9 @@ export function Runs() {
 			<Group justify="space-between" align="flex-start">
 				<div>
 					<Title order={1}>Runs</Title>
-					<Text c="dimmed" size="sm">{runs.length} recent runs</Text>
+					<Text c="dimmed" size="sm">
+						{runs.length} recent runs
+					</Text>
 				</div>
 				<Tooltip label="Refresh runs">
 					<ActionIcon aria-label="Refresh runs" variant="light" onClick={refresh}>
@@ -93,16 +93,29 @@ export function Runs() {
 				</Tooltip>
 			</Group>
 
-			{notice ? <Alert color={isErrorNotice(notice) ? "red" : "teal"} variant="light">{notice}</Alert> : null}
+			{notice ? (
+				<Alert color={isErrorNotice(notice) ? "red" : "teal"} variant="light">
+					{notice}
+				</Alert>
+			) : null}
 
 			<SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" className="split-grid">
 				<Card className="panel scroll-panel">
 					<ScrollArea h="100%">
 						<Stack gap="xs">
 							{runs.map((run) => (
-								<RunButton key={run.id} run={run} active={run.id === activeId} onClick={() => setSelectedId(run.id)} />
+								<RunButton
+									key={run.id}
+									run={run}
+									active={run.id === activeId}
+									onClick={() => setSelectedId(run.id)}
+								/>
 							))}
-							{runs.length === 0 ? <Text c="dimmed" size="sm" p="md">No runs recorded yet.</Text> : null}
+							{runs.length === 0 ? (
+								<Text c="dimmed" size="sm" p="md">
+									No runs recorded yet.
+								</Text>
+							) : null}
 						</Stack>
 					</ScrollArea>
 				</Card>
@@ -112,11 +125,18 @@ export function Runs() {
 						<Stack gap="md" h="100%">
 							<Group justify="space-between" align="flex-start">
 								<div className="min-w-0">
-									<Title order={2} lineClamp={1}>{selected.title}</Title>
-									<Text size="xs" c="dimmed">{selected.kind}{selected.refId ? ` · ${selected.refId}` : ""}</Text>
+									<Title order={2} lineClamp={1}>
+										{selected.title}
+									</Title>
+									<Text size="xs" c="dimmed">
+										{selected.kind}
+										{selected.refId ? ` · ${selected.refId}` : ""}
+									</Text>
 								</div>
 								<Group gap="xs">
-									<Badge color={statusColor(selected.status)} variant="light">{selected.status}</Badge>
+									<Badge color={statusColor(selected.status)} variant="light">
+										{selected.status}
+									</Badge>
 									{selected.status === "running" ? (
 										<Button
 											size="xs"
@@ -141,20 +161,32 @@ export function Runs() {
 									) : null}
 								</Group>
 							</Group>
-							{selected.error ? <Alert color="red" variant="light">{selected.error}</Alert> : null}
+							{selected.error ? (
+								<Alert color="red" variant="light">
+									{selected.error}
+								</Alert>
+							) : null}
 							{selected.summary ? <Code block>{selected.summary}</Code> : null}
 							{detail?.inputs && Object.keys(detail.inputs).length > 0 ? (
 								<Code block>{JSON.stringify(detail.inputs, null, 2)}</Code>
 							) : null}
 							<ScrollArea className="run-events-scroll">
 								<Stack gap="xs">
-									{(detail?.events ?? []).map((event) => <RunEventRow key={event.id} event={event} />)}
-									{detail && detail.events.length === 0 ? <Text c="dimmed" size="sm">No events recorded.</Text> : null}
+									{(detail?.events ?? []).map((event) => (
+										<RunEventRow key={event.id} event={event} />
+									))}
+									{detail && detail.events.length === 0 ? (
+										<Text c="dimmed" size="sm">
+											No events recorded.
+										</Text>
+									) : null}
 								</Stack>
 							</ScrollArea>
 						</Stack>
 					) : (
-						<Text c="dimmed" size="sm">Select a run.</Text>
+						<Text c="dimmed" size="sm">
+							Select a run.
+						</Text>
 					)}
 				</Card>
 			</SimpleGrid>
@@ -162,25 +194,29 @@ export function Runs() {
 	)
 }
 
-function RunButton({
-	run,
-	active,
-	onClick,
-}: {
-	run: RunListItem
-	active: boolean
-	onClick: () => void
-}) {
+function RunButton({ run, active, onClick }: { run: RunListItem; active: boolean; onClick: () => void }) {
 	return (
 		<button className={active ? "list-row active" : "list-row"} onClick={onClick} type="button">
 			<Group justify="space-between" wrap="nowrap" align="flex-start">
 				<div className="min-w-0">
-					<Text size="sm" fw={700}>{run.title}</Text>
-					<Text size="xs" c="dimmed">{run.refId ?? run.id}</Text>
-					<Text size="xs" c="dimmed">{formatDateTime(run.updatedAt ?? run.finishedAt ?? run.startedAt ?? run.createdAt, "unknown")}</Text>
-					{run.error ? <Text size="xs" c="red" lineClamp={1}>{run.error}</Text> : null}
+					<Text size="sm" fw={700}>
+						{run.title}
+					</Text>
+					<Text size="xs" c="dimmed">
+						{run.refId ?? run.id}
+					</Text>
+					<Text size="xs" c="dimmed">
+						{formatDateTime(run.updatedAt ?? run.finishedAt ?? run.startedAt ?? run.createdAt, "unknown")}
+					</Text>
+					{run.error ? (
+						<Text size="xs" c="red" lineClamp={1}>
+							{run.error}
+						</Text>
+					) : null}
 				</div>
-				<Badge color={statusColor(run.status)} variant="light">{run.status}</Badge>
+				<Badge color={statusColor(run.status)} variant="light">
+					{run.status}
+				</Badge>
 			</Group>
 		</button>
 	)
@@ -190,8 +226,12 @@ function RunEventRow({ event }: { event: RunViewEvent }) {
 	return (
 		<div className="run-event-row">
 			<Group justify="space-between" gap="xs" mb={5}>
-				<Badge size="xs" variant="light">{event.eventType}</Badge>
-				<Text size="xs" c="dimmed">{formatDateTime(event.createdAt, "unknown")}</Text>
+				<Badge size="xs" variant="light">
+					{event.eventType}
+				</Badge>
+				<Text size="xs" c="dimmed">
+					{formatDateTime(event.createdAt, "unknown")}
+				</Text>
 			</Group>
 			<Code block>{eventText(event)}</Code>
 		</div>

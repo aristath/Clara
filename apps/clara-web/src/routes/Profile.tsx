@@ -1,18 +1,7 @@
-import {
-	Badge,
-	Button,
-	Card,
-	Group,
-	PasswordInput,
-	SimpleGrid,
-	Stack,
-	Text,
-	TextInput,
-	Title,
-} from "@mantine/core"
+import { Badge, Button, Card, Group, PasswordInput, SimpleGrid, Stack, Text, TextInput, Title } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Save } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { queryKeys } from "../query-keys"
@@ -28,13 +17,16 @@ export function Profile() {
 	const [pinConfirm, setPinConfirm] = useState("")
 	const [message, setMessage] = useState("")
 
-	useEffect(() => {
-		if (!profileQuery.data) return
+	// Load the editable fields when a fresh profile snapshot arrives (render-phase reset
+	// per React's "adjusting state when data changes" guidance — avoids a cascading render).
+	const [appliedProfile, setAppliedProfile] = useState(profileQuery.data)
+	if (profileQuery.data && profileQuery.data !== appliedProfile) {
+		setAppliedProfile(profileQuery.data)
 		setLabel(profileQuery.data.label)
 		setPin("")
 		setPinConfirm("")
 		setMessage("")
-	}, [profileQuery.data])
+	}
 
 	const labelDirty = Boolean(profileQuery.data && label.trim() !== profileQuery.data.label)
 	const pinDirty = pin.length > 0 || pinConfirm.length > 0
@@ -43,16 +35,23 @@ export function Profile() {
 	const saveDisabled = !dirty || !label.trim() || !pinValid
 	const status = useMemo(() => {
 		if (!profileQuery.data) return null
-		return profileQuery.data.pinConfigured
-			? <Badge color="teal" variant="light">PIN set</Badge>
-			: <Badge color="orange" variant="light">default PIN</Badge>
+		return profileQuery.data.pinConfigured ? (
+			<Badge color="teal" variant="light">
+				PIN set
+			</Badge>
+		) : (
+			<Badge color="orange" variant="light">
+				default PIN
+			</Badge>
+		)
 	}, [profileQuery.data])
 
 	const saveMutation = useMutation({
-		mutationFn: () => clara.users.updateMe({
-			label: label.trim(),
-			...(pin ? { pin } : {}),
-		}),
+		mutationFn: () =>
+			clara.users.updateMe({
+				label: label.trim(),
+				...(pin ? { pin } : {}),
+			}),
 		onSuccess: async (profile) => {
 			setLabel(profile.label)
 			setPin("")
@@ -68,7 +67,8 @@ export function Profile() {
 	})
 
 	if (profileQuery.isLoading || !profileQuery.data) return <LoadingPane label="Loading profile" />
-	if (profileQuery.isError) return <ErrorPane error={profileQuery.error} onRetry={() => void profileQuery.refetch()} />
+	if (profileQuery.isError)
+		return <ErrorPane error={profileQuery.error} onRetry={() => void profileQuery.refetch()} />
 
 	function onPinChange(value: string, setter: (next: string) => void) {
 		setter(value.replace(/\D/g, "").slice(0, 4))
@@ -80,7 +80,9 @@ export function Profile() {
 			<Group justify="space-between" align="flex-start">
 				<div>
 					<Title order={1}>Profile</Title>
-					<Text c="dimmed" size="sm">{profileQuery.data.id}</Text>
+					<Text c="dimmed" size="sm">
+						{profileQuery.data.id}
+					</Text>
 				</div>
 				<Group gap="xs">
 					{status}
@@ -95,8 +97,16 @@ export function Profile() {
 				</Group>
 			</Group>
 
-			{message ? <Text c={message === "Saved" ? "teal" : "red"} size="sm">{message}</Text> : null}
-			{pinDirty && !pinValid ? <Text c="red" size="sm">PINs must match and use 4 digits.</Text> : null}
+			{message ? (
+				<Text c={message === "Saved" ? "teal" : "red"} size="sm">
+					{message}
+				</Text>
+			) : null}
+			{pinDirty && !pinValid ? (
+				<Text c="red" size="sm">
+					PINs must match and use 4 digits.
+				</Text>
+			) : null}
 
 			<SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
 				<Card className="panel">

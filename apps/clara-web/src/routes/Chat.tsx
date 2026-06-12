@@ -42,6 +42,7 @@ import {
 	deviceSettingsFromSettings,
 	errorMessage,
 	imagePartFromAsset,
+	firstNonEmpty,
 	isAbortError,
 	messageContentFromTextAndImages,
 	normalizeContent,
@@ -70,7 +71,7 @@ const TEMPERATURE_KEY = "clara.chatTemperature"
 const CONTEXT_USAGE_KEY = "clara.chatContextUsage"
 const DEFAULT_TEMPERATURE = 0.7
 
-type StreamTarget = {
+interface StreamTarget {
 	assistantId: number | null
 	clientKey: string
 	removeOnEmpty: boolean
@@ -101,7 +102,9 @@ export function Chat() {
 	const [pendingImages, setPendingImages] = useState<ImagePart[]>([])
 	const [uploadError, setUploadError] = useState("")
 	const [contextUsage, setContextUsage] = useState<ChatContextUsage | null>(null)
-	const [contextUsageBySession, setContextUsageBySession] = useState<Record<string, number>>(() => loadContextUsageCache())
+	const [contextUsageBySession, setContextUsageBySession] = useState<Record<string, number>>(() =>
+		loadContextUsageCache(),
+	)
 	const abortRef = useRef<AbortController | null>(null)
 	const viewportRef = useRef<HTMLDivElement>(null)
 	const fileInputRef = useRef<HTMLInputElement>(null)
@@ -129,16 +132,15 @@ export function Chat() {
 	})
 
 	const sessions = sessionsQuery.data ?? []
-	const activeId = selectedId && sessions.some((session) => session.id === selectedId)
-		? selectedId
-		: sessions[0]?.id ?? null
+	const activeId =
+		selectedId && sessions.some((session) => session.id === selectedId) ? selectedId : (sessions[0]?.id ?? null)
 	const activeSession = sessions.find((session) => session.id === activeId) ?? null
 	const archivedMode = sessionScope === "archived"
 	const isRunning = Boolean(runningSessionId)
 
 	const messagesQuery = useQuery({
 		queryKey: queryKeys.sessions.messages(activeId),
-		queryFn: () => activeId ? loadSessionMessages(activeId) : Promise.resolve({ messages: [], reactions: {} }),
+		queryFn: () => (activeId ? loadSessionMessages(activeId) : Promise.resolve({ messages: [], reactions: {} })),
 		enabled: Boolean(activeId),
 		staleTime: isRunning ? Infinity : 0,
 	})
@@ -146,7 +148,10 @@ export function Chat() {
 	const createSession = useMutation({
 		mutationFn: () => clara.sessions.create(),
 		onSuccess: (session) => {
-			queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(false), (current = []) => [session, ...current])
+			queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(false), (current = []) => [
+				session,
+				...current,
+			])
 			setSessionScope("active")
 			setSelectedId(session.id)
 			setMessages([])
@@ -160,16 +165,20 @@ export function Chat() {
 		mutationFn: ({ id, patch }: { id: string; patch: SessionPatch }) => clara.sessions.update(id, patch),
 		onSuccess: async (session, variables) => {
 			if ("archived" in variables.patch) {
-				queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(false), (current = []) => (
-					variables.patch.archived ? current.filter((item) => item.id !== session.id) : addOrReplaceSession(current, session)
-				))
-				queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(true), (current = []) => (
-					variables.patch.archived ? addOrReplaceSession(current, session) : current.filter((item) => item.id !== session.id)
-				))
+				queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(false), (current = []) =>
+					variables.patch.archived
+						? current.filter((item) => item.id !== session.id)
+						: addOrReplaceSession(current, session),
+				)
+				queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(true), (current = []) =>
+					variables.patch.archived
+						? addOrReplaceSession(current, session)
+						: current.filter((item) => item.id !== session.id),
+				)
 			} else {
 				for (const archived of [false, true]) {
 					queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(archived), (current = []) =>
-						current.map((item) => item.id === session.id ? session : item),
+						current.map((item) => (item.id === session.id ? session : item)),
 					)
 				}
 			}
@@ -187,11 +196,12 @@ export function Chat() {
 			}
 			await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
 		},
-		onError: (error) => notifications.show({
-			color: "red",
-			title: "Session update failed",
-			message: errorMessage(error),
-		}),
+		onError: (error) =>
+			notifications.show({
+				color: "red",
+				title: "Session update failed",
+				message: errorMessage(error),
+			}),
 	})
 	const deleteSession = useMutation({
 		mutationFn: (id: string) => clara.sessions.delete(id),
@@ -212,16 +222,20 @@ export function Chat() {
 			queryClient.removeQueries({ queryKey: queryKeys.sessions.messages(id) })
 			await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
 		},
-		onError: (error) => notifications.show({
-			color: "red",
-			title: "Delete failed",
-			message: errorMessage(error),
-		}),
+		onError: (error) =>
+			notifications.show({
+				color: "red",
+				title: "Delete failed",
+				message: errorMessage(error),
+			}),
 	})
 	const uploadMutation = useMutation({
-		mutationFn: async (files: FileList) => Promise.all(Array.from(files).map(async (file) => (
-			imagePartFromAsset(await clara.assets.upload(file), { urlForAsset: clara.assets.url })
-		))),
+		mutationFn: async (files: FileList) =>
+			Promise.all(
+				Array.from(files).map(async (file) =>
+					imagePartFromAsset(await clara.assets.upload(file), { urlForAsset: clara.assets.url }),
+				),
+			),
 		onSuccess: (images) => {
 			setPendingImages((current) => [...current, ...images])
 			setUploadError("")
@@ -234,7 +248,7 @@ export function Chat() {
 	})
 	const saveDefaultModel = useMutation({
 		mutationFn: async (model: string) => {
-			const settings = settingsQuery.data ?? await clara.settings.get()
+			const settings = settingsQuery.data ?? (await clara.settings.get())
 			await clara.settings.saveDevice(deviceSettingsFromSettings(settings, { defaultModel: model }))
 			return model
 		},
@@ -245,11 +259,12 @@ export function Chat() {
 				queryClient.invalidateQueries({ queryKey: queryKeys.bootstrap }),
 			])
 		},
-		onError: (error) => notifications.show({
-			color: "red",
-			title: "Model switch failed",
-			message: errorMessage(error),
-		}),
+		onError: (error) =>
+			notifications.show({
+				color: "red",
+				title: "Model switch failed",
+				message: errorMessage(error),
+			}),
 	})
 	const isInputBusy = isRunning || commandBusy || uploadMutation.isPending
 	const chatInputDisabled = archivedMode || isInputBusy
@@ -268,6 +283,13 @@ export function Chat() {
 		window.localStorage.setItem(TEMPERATURE_KEY, String(temperature))
 	}, [temperature])
 
+	// Load the active session's messages into local state and reconnect to any in-progress run.
+	// This stays an effect (not the render-phase data-sync remedy) because it also kicks off
+	// reconnectActiveRun() — part of the streaming-reconnect lifecycle defined lower in this
+	// component alongside prepareReconnectAssistant/consumeChatRun. Hoisting that cluster or
+	// wrapping it in useCallback to satisfy rules-of-hooks would restructure the live-stream
+	// machinery and risk regressing the primary chat feature, so the behaviour is kept verbatim.
+	/* eslint-disable react-hooks/set-state-in-effect, react-hooks/immutability -- streaming reconnect lifecycle; see comment above */
 	useEffect(() => {
 		if (!activeId) {
 			setMessages([])
@@ -283,6 +305,7 @@ export function Chat() {
 		setContextUsage(null)
 		if (!archivedMode && !runningSessionId) void reconnectActiveRun(activeId)
 	}, [activeId, archivedMode, messagesQuery.data, runningSessionId])
+	/* eslint-enable react-hooks/set-state-in-effect, react-hooks/immutability */
 
 	useEffect(() => {
 		const refresh = () => {
@@ -318,59 +341,72 @@ export function Chat() {
 		const byName = new Set([defaultModel, ...models].filter(Boolean))
 		return [...byName]
 	}, [defaultModel, healthQuery.data?.llm?.models])
+	const configuredContextSize = settingsQuery.data?.contextSize
+	const modelContexts = healthQuery.data?.llm?.modelContexts
 	const modelContextWindow = useMemo(() => {
-		if (!defaultModel) return settingsQuery.data?.contextSize && settingsQuery.data.contextSize > 0 ? settingsQuery.data.contextSize : null
-		const modelContext = healthQuery.data?.llm?.modelContexts?.[defaultModel]
-		return modelContext ?? (settingsQuery.data?.contextSize && settingsQuery.data.contextSize > 0 ? settingsQuery.data.contextSize : null)
-	}, [defaultModel, healthQuery.data?.llm?.modelContexts, settingsQuery.data?.contextSize])
+		const fallback = configuredContextSize && configuredContextSize > 0 ? configuredContextSize : null
+		if (!defaultModel) return fallback
+		return modelContexts?.[defaultModel] ?? fallback
+	}, [defaultModel, modelContexts, configuredContextSize])
 	const enabledSkills = useMemo(
-		() => (skillsQuery.data ?? []).filter((skill) => skill.disabled !== true).sort((a, b) => a.id.localeCompare(b.id)),
+		() =>
+			(skillsQuery.data ?? [])
+				.filter((skill) => skill.disabled !== true)
+				.sort((a, b) => a.id.localeCompare(b.id)),
 		[skillsQuery.data],
 	)
 	const slashDraft = draft.trimStart().startsWith("/") ? draft.trimStart() : ""
-	const slashItems = useMemo(() => [
-		...SLASH_COMMANDS.map((command) => ({ kind: "command" as const, ...command })),
-		...enabledSkills.map((skill) => ({
-			kind: "skill" as const,
-			name: skill.id,
-			usage: `/${skill.id} <request>`,
-			description: skill.description || skill.name,
-			skill,
-		})),
-	], [enabledSkills])
+	const slashItems = useMemo(
+		() => [
+			...SLASH_COMMANDS.map((command) => ({ kind: "command" as const, ...command })),
+			...enabledSkills.map((skill) => ({
+				kind: "skill" as const,
+				name: skill.id,
+				usage: `/${skill.id} <request>`,
+				description: skill.description || skill.name,
+				skill,
+			})),
+		],
+		[enabledSkills],
+	)
 	const slashSuggestions = useMemo(() => {
 		if (!slashDraft || commandPanel) return []
 		const query = slashDraft.slice(1).split(/\s+/, 1)[0].toLowerCase()
 		return slashItems.filter((item) => item.name.toLowerCase().startsWith(query))
-		}, [commandPanel, slashDraft, slashItems])
-		const contextUsedTokens = contextUsage?.totalTokens ?? (activeId ? contextUsageBySession[activeId] ?? null : null)
-		const contextPercent = contextUsedTokens !== null && modelContextWindow
+	}, [commandPanel, slashDraft, slashItems])
+	const contextUsedTokens = contextUsage?.totalTokens ?? (activeId ? (contextUsageBySession[activeId] ?? null) : null)
+	const contextPercent =
+		contextUsedTokens !== null && modelContextWindow
 			? Math.round((contextUsedTokens / modelContextWindow) * 100)
 			: null
-		const contextColor = contextPercent !== null && contextPercent >= 95
+	const contextColor =
+		contextPercent !== null && contextPercent >= 95
 			? "red"
 			: contextPercent !== null && contextPercent >= 80
 				? "yellow"
 				: "gray"
-		const contextLabel = contextPercent !== null
+	const contextLabel =
+		contextPercent !== null
 			? `${contextPercent}%`
 			: contextUsedTokens !== null
 				? contextUsedTokens.toLocaleString()
 				: "--"
-		const contextDetail = contextUsedTokens === null
+	const contextDetail =
+		contextUsedTokens === null
 			? "No context usage reported yet"
 			: modelContextWindow
 				? `${contextUsedTokens.toLocaleString()} of ${modelContextWindow.toLocaleString()} tokens`
 				: `${contextUsedTokens.toLocaleString()} tokens`
-		const renderedMessages = messages
-			.map((message, index) => ({ message, index }))
-			.filter(({ message, index }) => {
-				const streaming = isMessageStreaming(message, index, messages.length, isRunning)
-				return streaming || hasMessageBody(message)
-			})
+	const renderedMessages = messages
+		.map((message, index) => ({ message, index }))
+		.filter(({ message, index }) => {
+			const streaming = isMessageStreaming(message, index, messages.length, isRunning)
+			return streaming || hasMessageBody(message)
+		})
 
-		if (sessionsQuery.isLoading) return <LoadingPane label="Loading chat" />
-		if (sessionsQuery.isError) return <ErrorPane error={sessionsQuery.error} onRetry={() => void sessionsQuery.refetch()} />
+	if (sessionsQuery.isLoading) return <LoadingPane label="Loading chat" />
+	if (sessionsQuery.isError)
+		return <ErrorPane error={sessionsQuery.error} onRetry={() => void sessionsQuery.refetch()} />
 
 	async function ensureSession(): Promise<string> {
 		if (activeId) return activeId
@@ -401,11 +437,15 @@ export function Chat() {
 		const targetSessionId = await ensureSession()
 		const existingMessages = existingOverride ?? (activeIdRef.current === targetSessionId ? messages : [])
 		const content = messageContentFromTextAndImages(text, images)
-		const keySeed = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+		const keySeed = crypto.randomUUID()
 		const userKey = `user-${keySeed}`
 		const assistantKey = `assistant-${keySeed}`
 		const userMessage: LocalChatMessage = { role: "user", content, clientKey: userKey }
-		const assistantMessage: LocalChatMessage = { role: "assistant", content: textContent(""), clientKey: assistantKey }
+		const assistantMessage: LocalChatMessage = {
+			role: "assistant",
+			content: textContent(""),
+			clientKey: assistantKey,
+		}
 
 		setDraft("")
 		setCommandPanel(null)
@@ -428,13 +468,16 @@ export function Chat() {
 			const persistedUserMessage = { ...userMessage, id: persistedUser.id }
 			updateMessageByKey(userKey, persistedUserMessage)
 
-			const run = await clara.chat.start({
-				messages: [...existingMessages, persistedUserMessage],
-				sessionId: targetSessionId,
-				temperature,
-				agentId: activeSession?.agent_id || null,
-				skillId,
-			}, controller.signal)
+			const run = await clara.chat.start(
+				{
+					messages: [...existingMessages, persistedUserMessage],
+					sessionId: targetSessionId,
+					temperature,
+					agentId: firstNonEmpty(activeSession?.agent_id) ?? null,
+					skillId,
+				},
+				controller.signal,
+			)
 			setRunId(run.runId)
 			await consumeChatRun(targetSessionId, run, controller, {
 				assistantId: run.assistantMessageId,
@@ -570,9 +613,11 @@ export function Chat() {
 	function modelMatch(model: string): string | null {
 		const wanted = model.trim()
 		if (!wanted) return null
-		return modelOptions.find((item) => item === wanted)
-			?? modelOptions.find((item) => item.toLowerCase() === wanted.toLowerCase())
-			?? null
+		return (
+			modelOptions.find((item) => item === wanted) ??
+			modelOptions.find((item) => item.toLowerCase() === wanted.toLowerCase()) ??
+			null
+		)
 	}
 
 	function selectSession(id: string) {
@@ -597,10 +642,7 @@ export function Chat() {
 			setRenameTarget(null)
 			return
 		}
-		updateSession.mutate(
-			{ id: target.id, patch: { name } },
-			{ onSuccess: () => setRenameTarget(null) },
-		)
+		updateSession.mutate({ id: target.id, patch: { name } }, { onSuccess: () => setRenameTarget(null) })
 	}
 
 	function toggleArchive(session: SessionRow) {
@@ -634,7 +676,7 @@ export function Chat() {
 	function startEdit(index: number) {
 		if (isRunning) return
 		const message = messages[index]
-		if (!message || message.role !== "user") return
+		if (message?.role !== "user") return
 		setEditingIndex(index)
 		setEditContent(displayText(normalizeContent(message.content)))
 	}
@@ -647,10 +689,13 @@ export function Chat() {
 	async function truncateAt(index: number): Promise<LocalChatMessage[] | null> {
 		if (!activeId) return null
 		const truncated = messages.slice(0, index)
-		await clara.sessions.replaceMessages(activeId, truncated.map((message) => ({
-			role: message.role,
-			content: normalizeContent(message.content),
-		})))
+		await clara.sessions.replaceMessages(
+			activeId,
+			truncated.map((message) => ({
+				role: message.role,
+				content: normalizeContent(message.content),
+			})),
+		)
 		const loaded = await loadSessionMessages(activeId)
 		const nextMessages = loaded.messages.map(messageFromRow)
 		setMessages(nextMessages)
@@ -671,7 +716,9 @@ export function Chat() {
 		const original = messages[editingIndex]
 		if (!original) return
 		const text = editContent.trim()
-		const images = normalizeContent(original.content).parts.filter((part): part is ImagePart => part.type === "image")
+		const images = normalizeContent(original.content).parts.filter(
+			(part): part is ImagePart => part.type === "image",
+		)
 		if (!text && images.length === 0) return
 		const truncated = await truncateAt(editingIndex)
 		cancelEdit()
@@ -742,28 +789,31 @@ export function Chat() {
 		}
 	}
 
-		function prepareReconnectAssistant(run: ChatRunStream): StreamTarget {
-			const clientKey = `reconnect-${run.runId ?? run.assistantMessageId ?? Date.now()}`
-			let removeOnEmpty = true
-			setMessages((current) => {
-				if (run.assistantMessageId !== null) {
-					const existingIndex = current.findIndex((message) => message.id === run.assistantMessageId)
-					if (existingIndex >= 0) {
-						removeOnEmpty = !hasMessageBody(current[existingIndex])
-						return current.map((message, index) => index === existingIndex
-							? { ...message, clientKey: message.clientKey ?? clientKey }
-							: message)
-					}
+	function prepareReconnectAssistant(run: ChatRunStream): StreamTarget {
+		const clientKey = `reconnect-${run.runId ?? run.assistantMessageId ?? Date.now()}`
+		let removeOnEmpty = true
+		setMessages((current) => {
+			if (run.assistantMessageId !== null) {
+				const existingIndex = current.findIndex((message) => message.id === run.assistantMessageId)
+				if (existingIndex >= 0) {
+					removeOnEmpty = !hasMessageBody(current[existingIndex])
+					return current.map((message, index) =>
+						index === existingIndex ? { ...message, clientKey: message.clientKey ?? clientKey } : message,
+					)
 				}
-				return [...current, {
+			}
+			return [
+				...current,
+				{
 					role: "assistant",
 					id: run.assistantMessageId ?? undefined,
 					clientKey,
 					content: textContent(""),
-				}]
-			})
-			return { assistantId: run.assistantMessageId, clientKey, removeOnEmpty }
-		}
+				},
+			]
+		})
+		return { assistantId: run.assistantMessageId, clientKey, removeOnEmpty }
+	}
 
 	async function consumeChatRun(
 		sessionId: string,
@@ -785,60 +835,63 @@ export function Chat() {
 		if (result.type === "compact") {
 			await replaceCompactedMessages(sessionId, result.payload)
 			notifyBrowser("Clara compacted", "Context was compacted.")
-			} else if (result.type === "error") {
-				setStreamError(result.error)
-				if (target.removeOnEmpty && !result.visibleText.trim()) removeStreamTarget(target)
-				notifications.show({ color: "red", title: "Chat failed", message: result.error })
-				notifyBrowser("Clara failed", result.error)
-			} else if (result.type === "empty") {
-				if (target.removeOnEmpty) removeStreamTarget(target)
+		} else if (result.type === "error") {
+			setStreamError(result.error)
+			if (target.removeOnEmpty && !result.visibleText.trim()) removeStreamTarget(target)
+			notifications.show({ color: "red", title: "Chat failed", message: result.error })
+			notifyBrowser("Clara failed", result.error)
+		} else if (result.type === "empty") {
+			if (target.removeOnEmpty) removeStreamTarget(target)
+		} else {
+			if (target.removeOnEmpty && !result.text.trim()) {
+				removeStreamTarget(target)
 			} else {
-				if (target.removeOnEmpty && !result.text.trim()) {
-					removeStreamTarget(target)
-				} else {
-					updateStreamTarget(target, result.text)
-					notifyBrowser("Clara finished", result.text.trim().slice(0, 120) || "Reply completed.")
-				}
+				updateStreamTarget(target, result.text)
+				notifyBrowser("Clara finished", result.text.trim().slice(0, 120) || "Reply completed.")
 			}
 		}
-
-	function updateMessageByKey(key: string, next: LocalChatMessage) {
-		setMessages((current) => current.map((message) => message.clientKey === key ? next : message))
 	}
 
-	function removeMessageByKey(key: string) {
-		setMessages((current) => current.filter((message) => message.clientKey !== key))
+	function updateMessageByKey(key: string, next: LocalChatMessage) {
+		setMessages((current) => current.map((message) => (message.clientKey === key ? next : message)))
 	}
 
 	function updateStreamTarget(target: StreamTarget, visibleText: string) {
-		setMessages((current) => current.map((message) => {
-			if (target.assistantId !== null && message.id === target.assistantId) {
-				return { ...message, content: textContent(visibleText) }
-			}
-			if (message.clientKey === target.clientKey) {
-				return {
-					...message,
-					id: target.assistantId ?? message.id,
-					content: textContent(visibleText),
+		setMessages((current) =>
+			current.map((message) => {
+				if (target.assistantId !== null && message.id === target.assistantId) {
+					return { ...message, content: textContent(visibleText) }
 				}
-			}
-			return message
-		}))
+				if (message.clientKey === target.clientKey) {
+					return {
+						...message,
+						id: target.assistantId ?? message.id,
+						content: textContent(visibleText),
+					}
+				}
+				return message
+			}),
+		)
 	}
 
 	function removeStreamTarget(target: StreamTarget) {
-		setMessages((current) => current.filter((message) => {
-			if (target.assistantId !== null && message.id === target.assistantId) return false
-			return message.clientKey !== target.clientKey
-		}))
+		setMessages((current) =>
+			current.filter((message) => {
+				if (target.assistantId !== null && message.id === target.assistantId) return false
+				return message.clientKey !== target.clientKey
+			}),
+		)
 	}
 
 	async function replaceCompactedMessages(sessionId: string, payload: string) {
-		const compacted = JSON.parse(atob(payload)) as Array<{ role: "user" | "assistant"; content: unknown }>
-		await clara.sessions.replaceMessages(sessionId, compacted.map((message) => ({
-			role: message.role,
-			content: normalizeContent(message.content),
-		})))
+		const compacted = JSON.parse(atob(payload)) as { role: "user" | "assistant"; content: unknown }[]
+		await clara.sessions.replaceMessages(
+			sessionId,
+			compacted.map((message) => ({
+				role: message.role,
+				content: normalizeContent(message.content),
+			})),
+		)
 		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(sessionId) })
 	}
 
@@ -919,7 +972,9 @@ export function Chat() {
 				<Card className="panel chat-session-panel">
 					<Stack gap="sm" h="100%">
 						<Group justify="space-between">
-							<Text size="xs" tt="uppercase" fw={800} c="dimmed">Sessions</Text>
+							<Text size="xs" tt="uppercase" fw={800} c="dimmed">
+								Sessions
+							</Text>
 							<Badge variant="light">{sessions.length}</Badge>
 						</Group>
 						<SegmentedControl
@@ -929,7 +984,7 @@ export function Chat() {
 							]}
 							value={sessionScope}
 							onChange={(value) => {
-								setSessionScope(value as SessionScope)
+								setSessionScope(value)
 								setSelectedId(value === "active" ? readStoredActiveSessionId() : null)
 								setCommandPanel(null)
 								setCommandStatus(null)
@@ -938,24 +993,24 @@ export function Chat() {
 							fullWidth
 							disabled={isRunning}
 						/>
-					<ScrollArea className="session-scroll">
-						<Stack gap="xs">
-							{sessions.map((session) => (
-								<SessionButton
-									key={session.id}
-									session={session}
-									active={session.id === activeId}
-									archived={archivedMode}
-									disabled={sessionBusy || isRunning}
-									onClick={() => selectSession(session.id)}
-									onRename={() => openRename(session)}
-									onArchiveToggle={() => toggleArchive(session)}
-									onDelete={() => setDeleteTarget(session)}
-								/>
-							))}
-							{sessions.length === 0 ? <EmptySessions archived={archivedMode} /> : null}
-						</Stack>
-					</ScrollArea>
+						<ScrollArea className="session-scroll">
+							<Stack gap="xs">
+								{sessions.map((session) => (
+									<SessionButton
+										key={session.id}
+										session={session}
+										active={session.id === activeId}
+										archived={archivedMode}
+										disabled={sessionBusy || isRunning}
+										onClick={() => selectSession(session.id)}
+										onRename={() => openRename(session)}
+										onArchiveToggle={() => toggleArchive(session)}
+										onDelete={() => setDeleteTarget(session)}
+									/>
+								))}
+								{sessions.length === 0 ? <EmptySessions archived={archivedMode} /> : null}
+							</Stack>
+						</ScrollArea>
 					</Stack>
 				</Card>
 
@@ -969,7 +1024,9 @@ export function Chat() {
 						</Group>
 						<Group gap="xs">
 							<Group gap={6} wrap="nowrap" className="temperature-control">
-								<Text size="xs" c="dimmed">Temp</Text>
+								<Text size="xs" c="dimmed">
+									Temp
+								</Text>
 								<Slider
 									aria-label="Temperature"
 									value={temperature}
@@ -981,10 +1038,14 @@ export function Chat() {
 									size="xs"
 									disabled={chatInputDisabled}
 								/>
-								<Text size="xs" className="mono-value">{temperature.toFixed(2)}</Text>
+								<Text size="xs" className="mono-value">
+									{temperature.toFixed(2)}
+								</Text>
 							</Group>
 							<Group gap={6} wrap="nowrap" className="context-control">
-								<Text size="xs" c="dimmed">Context</Text>
+								<Text size="xs" c="dimmed">
+									Context
+								</Text>
 								<Tooltip label={contextDetail}>
 									<Badge variant="outline" color={contextColor} className="context-badge">
 										{contextLabel}
@@ -994,32 +1055,36 @@ export function Chat() {
 						</Group>
 					</Group>
 
-						<ScrollArea className="chat-message-scroll" viewportRef={viewportRef}>
-							<Stack gap="sm" p="md">
-								{messagesQuery.isLoading ? <LoadingPane label="Loading messages" /> : null}
-								{renderedMessages.map(({ message, index }) => (
-									<ChatMessageRow
-										key={message.id ? `server-${message.id}` : message.clientKey ?? `local-${index}`}
-										message={message}
-										streaming={isMessageStreaming(message, index, messages.length, isRunning)}
-										editing={editingIndex === index}
-										editable={message.role === "user" && !isRunning && editingIndex === null}
-										editContent={editContent}
-										reaction={message.id ? reactions[message.id] : undefined}
-										onEditContentChange={setEditContent}
+					<ScrollArea className="chat-message-scroll" viewportRef={viewportRef}>
+						<Stack gap="sm" p="md">
+							{messagesQuery.isLoading ? <LoadingPane label="Loading messages" /> : null}
+							{renderedMessages.map(({ message, index }) => (
+								<ChatMessageRow
+									key={message.id ? `server-${message.id}` : (message.clientKey ?? `local-${index}`)}
+									message={message}
+									streaming={isMessageStreaming(message, index, messages.length, isRunning)}
+									editing={editingIndex === index}
+									editable={message.role === "user" && !isRunning && editingIndex === null}
+									editContent={editContent}
+									reaction={message.id ? reactions[message.id] : undefined}
+									onEditContentChange={setEditContent}
 									onStartEdit={() => startEdit(index)}
 									onSaveEdit={() => void saveEdit()}
 									onRevert={() => void revertHere(index)}
-										onCancelEdit={cancelEdit}
-										onReact={(type) => {
-											if (message.id) void react(message.id, type)
-										}}
-									/>
-								))}
-								{renderedMessages.length === 0 && !messagesQuery.isLoading ? <EmptyChat /> : null}
-								{streamError ? <Text c="red" size="sm" className="pre-wrap">{streamError}</Text> : null}
-							</Stack>
-						</ScrollArea>
+									onCancelEdit={cancelEdit}
+									onReact={(type) => {
+										if (message.id) void react(message.id, type)
+									}}
+								/>
+							))}
+							{renderedMessages.length === 0 && !messagesQuery.isLoading ? <EmptyChat /> : null}
+							{streamError ? (
+								<Text c="red" size="sm" className="pre-wrap">
+									{streamError}
+								</Text>
+							) : null}
+						</Stack>
+					</ScrollArea>
 
 					{commandPanel || slashSuggestions.length > 0 ? (
 						<SlashPanel
@@ -1037,7 +1102,10 @@ export function Chat() {
 					) : null}
 
 					{commandStatus || commandBusy ? (
-						<Text size="sm" className={commandStatus?.kind === "error" ? "command-status error" : "command-status"}>
+						<Text
+							size="sm"
+							className={commandStatus?.kind === "error" ? "command-status error" : "command-status"}
+						>
 							{commandBusy ? "Working..." : commandStatus?.text}
 						</Text>
 					) : null}
@@ -1052,37 +1120,53 @@ export function Chat() {
 										size="xs"
 										color="red"
 										className="remove-image"
-										onClick={() => setPendingImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+										onClick={() =>
+											setPendingImages((current) =>
+												current.filter((_, itemIndex) => itemIndex !== index),
+											)
+										}
 									>
 										<X size={12} />
 									</ActionIcon>
 								</div>
 							))}
-							{uploadError ? <Text c="red" size="sm">{uploadError}</Text> : null}
+							{uploadError ? (
+								<Text c="red" size="sm">
+									{uploadError}
+								</Text>
+							) : null}
 						</Group>
 					) : null}
 
 					<form className="chat-composer" onSubmit={handleSubmit}>
-							<input
-								ref={fileInputRef}
-								className="hidden-input"
-								type="file"
-								accept="image/*"
-								capture="environment"
-								multiple
-								onChange={uploadFiles}
-								disabled={chatInputDisabled}
-							/>
+						<input
+							ref={fileInputRef}
+							className="hidden-input"
+							type="file"
+							accept="image/*"
+							capture="environment"
+							multiple
+							onChange={uploadFiles}
+							disabled={chatInputDisabled}
+						/>
 						<Textarea
 							aria-label="Message"
-							placeholder={archivedMode ? "Unarchive this session to continue" : activeSession ? "Message Clara or /help" : "Create a session to start"}
+							placeholder={
+								archivedMode
+									? "Unarchive this session to continue"
+									: activeSession
+										? "Message Clara or /help"
+										: "Create a session to start"
+							}
 							value={draft}
 							onChange={(event) => setDraft(event.currentTarget.value)}
 							onKeyDown={handleKeyDown}
 							autosize
 							minRows={2}
 							maxRows={8}
-								disabled={archivedMode || commandBusy || uploadMutation.isPending || createSession.isPending}
+							disabled={
+								archivedMode || commandBusy || uploadMutation.isPending || createSession.isPending
+							}
 						/>
 						<Group justify="space-between" mt="xs">
 							<Group gap="xs">
@@ -1099,18 +1183,27 @@ export function Chat() {
 								</Tooltip>
 							</Group>
 							{isRunning ? (
-								<Button color="red" variant="light" leftSection={<CircleStop size={15} />} onClick={() => void stopMessage()}>
+								<Button
+									color="red"
+									variant="light"
+									leftSection={<CircleStop size={15} />}
+									onClick={() => void stopMessage()}
+								>
 									Stop
 								</Button>
 							) : (
-								<Button type="submit" leftSection={<SendHorizontal size={15} />} disabled={archivedMode || (!draft.trim() && pendingImages.length === 0)}>
+								<Button
+									type="submit"
+									leftSection={<SendHorizontal size={15} />}
+									disabled={archivedMode || (!draft.trim() && pendingImages.length === 0)}
+								>
 									Send
 								</Button>
 							)}
 						</Group>
 					</form>
-					</Card>
-				</div>
+				</Card>
+			</div>
 
 			<Modal opened={Boolean(renameTarget)} onClose={() => setRenameTarget(null)} title="Rename session">
 				<form onSubmit={submitRename}>
@@ -1122,7 +1215,9 @@ export function Chat() {
 							autoFocus
 						/>
 						<Group justify="flex-end">
-							<Button variant="subtle" onClick={() => setRenameTarget(null)}>Cancel</Button>
+							<Button variant="subtle" onClick={() => setRenameTarget(null)}>
+								Cancel
+							</Button>
 							<Button type="submit" loading={updateSession.isPending} disabled={!renameValue.trim()}>
 								Save
 							</Button>
@@ -1137,8 +1232,15 @@ export function Chat() {
 						Delete <strong>{deleteTarget?.name}</strong>? This removes the session and its messages.
 					</Text>
 					<Group justify="flex-end">
-						<Button variant="subtle" onClick={() => setDeleteTarget(null)}>Cancel</Button>
-						<Button color="red" leftSection={<Trash2 size={15} />} loading={deleteSession.isPending} onClick={confirmDelete}>
+						<Button variant="subtle" onClick={() => setDeleteTarget(null)}>
+							Cancel
+						</Button>
+						<Button
+							color="red"
+							leftSection={<Trash2 size={15} />}
+							loading={deleteSession.isPending}
+							onClick={confirmDelete}
+						>
 							Delete
 						</Button>
 					</Group>
@@ -1149,7 +1251,7 @@ export function Chat() {
 }
 
 type SlashItem =
-	| SlashCommandDefinition & { kind: "command" }
+	| (SlashCommandDefinition & { kind: "command" })
 	| { kind: "skill"; name: string; usage: string; description: string; skill: SkillRecord }
 
 function SlashPanel({
@@ -1187,8 +1289,12 @@ function SlashPanel({
 							type="button"
 							onClick={() => onSelectSession(session.id)}
 						>
-							<Text size="sm" fw={700} lineClamp={1}>{session.name}</Text>
-							<Text size="xs" c="dimmed" lineClamp={1}>{session.latest_message ?? "empty"}</Text>
+							<Text size="sm" fw={700} lineClamp={1}>
+								{session.name}
+							</Text>
+							<Text size="xs" c="dimmed" lineClamp={1}>
+								{session.latest_message ?? "empty"}
+							</Text>
 						</button>
 					))}
 				</Stack>
@@ -1201,7 +1307,11 @@ function SlashPanel({
 			<div className="slash-panel">
 				<SlashPanelHeader title="Models" onClose={onClose} />
 				<Stack gap={0}>
-					{models.length === 0 ? <Text c="dimmed" size="sm" p="sm">No models reported by the configured endpoint.</Text> : null}
+					{models.length === 0 ? (
+						<Text c="dimmed" size="sm" p="sm">
+							No models reported by the configured endpoint.
+						</Text>
+					) : null}
 					{models.map((model) => (
 						<button
 							key={model}
@@ -1209,8 +1319,12 @@ function SlashPanel({
 							type="button"
 							onClick={() => onSelectModel(model)}
 						>
-							<Text size="sm" fw={700} lineClamp={1}>{model}</Text>
-							<Text size="xs" c="dimmed">{model === defaultModel ? "active" : "available"}</Text>
+							<Text size="sm" fw={700} lineClamp={1}>
+								{model}
+							</Text>
+							<Text size="xs" c="dimmed">
+								{model === defaultModel ? "active" : "available"}
+							</Text>
 						</button>
 					))}
 				</Stack>
@@ -1223,9 +1337,18 @@ function SlashPanel({
 			<SlashPanelHeader title={mode === "help" ? "Slash Commands" : "Commands"} onClose={onClose} />
 			<Stack gap={0}>
 				{items.map((item) => (
-					<button key={`${item.kind}-${item.name}`} className="slash-row" type="button" onClick={() => onFill(item)}>
-						<Text size="sm" fw={700} className="mono-value" lineClamp={1}>{item.usage}</Text>
-						<Text size="xs" c="dimmed" lineClamp={1}>{item.description}</Text>
+					<button
+						key={`${item.kind}-${item.name}`}
+						className="slash-row"
+						type="button"
+						onClick={() => onFill(item)}
+					>
+						<Text size="sm" fw={700} className="mono-value" lineClamp={1}>
+							{item.usage}
+						</Text>
+						<Text size="xs" c="dimmed" lineClamp={1}>
+							{item.description}
+						</Text>
 					</button>
 				))}
 			</Stack>
@@ -1236,7 +1359,9 @@ function SlashPanel({
 function SlashPanelHeader({ title, onClose }: { title: string; onClose: () => void }) {
 	return (
 		<Group justify="space-between" className="slash-panel-head">
-			<Text size="xs" tt="uppercase" fw={800} c="dimmed">{title}</Text>
+			<Text size="xs" tt="uppercase" fw={800} c="dimmed">
+				{title}
+			</Text>
 			<ActionIcon aria-label="Close commands" size="sm" variant="subtle" onClick={onClose}>
 				<X size={14} />
 			</ActionIcon>
@@ -1276,13 +1401,25 @@ function SessionButton({
 		>
 			<Group justify="space-between" wrap="nowrap">
 				<div className="session-row-main">
-					<Text size="sm" fw={700} lineClamp={1}>{session.name}</Text>
-					<Text size="xs" c="dimmed" lineClamp={1}>{session.latest_message ?? "empty"}</Text>
+					<Text size="sm" fw={700} lineClamp={1}>
+						{session.name}
+					</Text>
+					<Text size="xs" c="dimmed" lineClamp={1}>
+						{session.latest_message ?? "empty"}
+					</Text>
 				</div>
 				<Group gap={5} wrap="nowrap" className="session-actions" onClick={(event) => event.stopPropagation()}>
-					<Badge variant="light" color={session.agent_id ? "teal" : "gray"}>{session.agent_id ?? "base"}</Badge>
+					<Badge variant="light" color={session.agent_id ? "teal" : "gray"}>
+						{session.agent_id ?? "base"}
+					</Badge>
 					<Tooltip label="Rename">
-						<ActionIcon aria-label="Rename session" size="sm" variant="subtle" disabled={disabled} onClick={onRename}>
+						<ActionIcon
+							aria-label="Rename session"
+							size="sm"
+							variant="subtle"
+							disabled={disabled}
+							onClick={onRename}
+						>
 							<Pencil size={14} />
 						</ActionIcon>
 					</Tooltip>
@@ -1298,7 +1435,14 @@ function SessionButton({
 						</ActionIcon>
 					</Tooltip>
 					<Tooltip label="Delete">
-						<ActionIcon aria-label="Delete session" size="sm" variant="subtle" color="red" disabled={disabled} onClick={onDelete}>
+						<ActionIcon
+							aria-label="Delete session"
+							size="sm"
+							variant="subtle"
+							color="red"
+							disabled={disabled}
+							onClick={onDelete}
+						>
 							<Trash2 size={14} />
 						</ActionIcon>
 					</Tooltip>
@@ -1358,34 +1502,48 @@ function ChatMessageRow({
 				/>
 				{images.length > 0 ? <MessageImages images={images} /> : null}
 				<Group gap="xs">
-					<Button size="xs" leftSection={<Check size={14} />} onClick={onSaveEdit}>Resend</Button>
-					<Button size="xs" variant="light" leftSection={<Undo2 size={14} />} onClick={onRevert}>Revert</Button>
-					<Button size="xs" variant="subtle" onClick={onCancelEdit}>Cancel</Button>
+					<Button size="xs" leftSection={<Check size={14} />} onClick={onSaveEdit}>
+						Resend
+					</Button>
+					<Button size="xs" variant="light" leftSection={<Undo2 size={14} />} onClick={onRevert}>
+						Revert
+					</Button>
+					<Button size="xs" variant="subtle" onClick={onCancelEdit}>
+						Cancel
+					</Button>
 				</Group>
 			</div>
 		)
 	}
 
 	return (
-			<div className={`chat-message ${message.role}${editable ? " editable" : ""}`}>
-				{streaming || editable ? (
-					<Group gap="xs" mb={5}>
-						{streaming ? <Badge size="xs" color="teal">{roleLabel(message.role)}</Badge> : null}
-						{streaming ? <Loader size={12} /> : null}
-						{editable ? (
-							<Tooltip label="Edit and resend">
-								<ActionIcon aria-label="Edit and resend" size="xs" variant="subtle" onClick={onStartEdit}>
-									<Pencil size={13} />
-								</ActionIcon>
-							</Tooltip>
-						) : null}
-					</Group>
+		<div className={`chat-message ${message.role}${editable ? " editable" : ""}`}>
+			{streaming || editable ? (
+				<Group gap="xs" mb={5}>
+					{streaming ? (
+						<Badge size="xs" color="teal">
+							{roleLabel(message.role)}
+						</Badge>
+					) : null}
+					{streaming ? <Loader size={12} /> : null}
+					{editable ? (
+						<Tooltip label="Edit and resend">
+							<ActionIcon aria-label="Edit and resend" size="xs" variant="subtle" onClick={onStartEdit}>
+								<Pencil size={13} />
+							</ActionIcon>
+						</Tooltip>
+					) : null}
+				</Group>
 			) : null}
 			<div
 				onClick={editable ? onStartEdit : undefined}
-				onKeyDown={editable ? (event) => {
-					if (event.key === "Enter") onStartEdit()
-				} : undefined}
+				onKeyDown={
+					editable
+						? (event) => {
+								if (event.key === "Enter") onStartEdit()
+							}
+						: undefined
+				}
 				role={editable ? "button" : undefined}
 				tabIndex={editable ? 0 : undefined}
 				className="chat-message-content"
@@ -1393,7 +1551,9 @@ function ChatMessageRow({
 				{text ? <MarkdownSegments text={text} streaming={streaming} /> : null}
 				{images.length > 0 ? <MessageImages images={images} /> : null}
 			</div>
-			{message.role !== "assistant" && !text && images.length === 0 && !streaming ? <Text size="sm">(empty)</Text> : null}
+			{message.role !== "assistant" && !text && images.length === 0 && !streaming ? (
+				<Text size="sm">(empty)</Text>
+			) : null}
 			{message.role === "assistant" && message.id && !streaming ? (
 				<Group gap={4} className="reaction-row">
 					<ReactionButton type="heart" active={reaction === "heart"} onClick={onReact} />
@@ -1434,7 +1594,7 @@ function MarkdownSegments({ text, streaming }: { text: string; streaming: boolea
 }
 
 function toolSegmentSummary(text: string): string {
-	const toolName = text.match(/Tool call:\s*`([^`]+)`/)?.[1]?.trim()
+	const toolName = /Tool call:\s*`([^`]+)`/.exec(text)?.[1]?.trim()
 	return toolName ? `Tool call: ${toolName}` : "Tool call"
 }
 
@@ -1442,13 +1602,25 @@ function MessageImages({ images }: { images: ImagePart[] }) {
 	return (
 		<div className="message-images">
 			{images.map((image, index) => (
-				<img key={`${image.assetId}-${index}`} src={image.url ?? clara.assets.url(image.assetId)} alt={image.filename} />
+				<img
+					key={`${image.assetId}-${index}`}
+					src={image.url ?? clara.assets.url(image.assetId)}
+					alt={image.filename}
+				/>
 			))}
 		</div>
 	)
 }
 
-function ReactionButton({ type, active, onClick }: { type: ReactionType; active: boolean; onClick: (type: ReactionType) => void }) {
+function ReactionButton({
+	type,
+	active,
+	onClick,
+}: {
+	type: ReactionType
+	active: boolean
+	onClick: (type: ReactionType) => void
+}) {
 	const Icon = type === "heart" ? Heart : type === "thumbs_up" ? ThumbsUp : ThumbsDown
 	const label = type.replace("_", " ")
 	return (
@@ -1470,7 +1642,9 @@ function EmptyChat() {
 	return (
 		<div className="empty-state">
 			<Text fw={800}>No messages</Text>
-			<Text c="dimmed" size="sm">Start a session from here and the server-backed chat stream will appear in this pane.</Text>
+			<Text c="dimmed" size="sm">
+				Start a session from here and the server-backed chat stream will appear in this pane.
+			</Text>
 		</div>
 	)
 }
@@ -1479,7 +1653,9 @@ function EmptySessions({ archived }: { archived: boolean }) {
 	return (
 		<div className="empty-state compact">
 			<Text fw={800}>{archived ? "Archive is empty" : "No sessions"}</Text>
-			<Text c="dimmed" size="sm">{archived ? "Archived chats will appear here." : "Create one to begin chatting."}</Text>
+			<Text c="dimmed" size="sm">
+				{archived ? "Archived chats will appear here." : "Create one to begin chatting."}
+			</Text>
 		</div>
 	)
 }
@@ -1509,7 +1685,9 @@ function roleLabel(role: LocalChatMessage["role"]): string {
 	return role === "assistant" ? "Clara" : "You"
 }
 
-async function loadSessionMessages(sessionId: string): Promise<{ messages: Message[]; reactions: Record<number, ReactionType> }> {
+async function loadSessionMessages(
+	sessionId: string,
+): Promise<{ messages: Message[]; reactions: Record<number, ReactionType> }> {
 	const [messages, reactions] = await Promise.all([
 		clara.sessions.messages(sessionId),
 		clara.sessions.reactions(sessionId),
@@ -1531,9 +1709,12 @@ function loadContextUsageCache(): Record<string, number> {
 	if (typeof window === "undefined") return {}
 	try {
 		const parsed = JSON.parse(window.localStorage.getItem(CONTEXT_USAGE_KEY) ?? "{}") as Record<string, unknown>
-		return Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, number] => (
-			typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] >= 0
-		)))
+		return Object.fromEntries(
+			Object.entries(parsed).filter(
+				(entry): entry is [string, number] =>
+					typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] >= 0,
+			),
+		)
 	} catch {
 		return {}
 	}

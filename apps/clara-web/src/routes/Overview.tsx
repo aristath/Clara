@@ -1,14 +1,4 @@
-import {
-	Badge,
-	Card,
-	Group,
-	Progress,
-	SimpleGrid,
-	Stack,
-	Table,
-	Text,
-	Title,
-} from "@mantine/core"
+import { Badge, Card, Group, Progress, SimpleGrid, Stack, Table, Text, Title } from "@mantine/core"
 import { useQuery } from "@tanstack/react-query"
 import { Bot, Clock, ListChecks, RadioTower, ServerCog, Users } from "lucide-react"
 import { formatRoundedDuration } from "@clara/shared"
@@ -32,16 +22,17 @@ export function Overview() {
 	const llmOk = data.health.llm?.ok !== false
 	const running = scheduler.summary.runningWork + scheduler.summary.activeWork
 	const queued = scheduler.summary.queuedWork
-	const activePercent = scheduler.summary.tasks > 0
-		? Math.round((scheduler.summary.enabledTasks / scheduler.summary.tasks) * 100)
-		: 0
+	const activePercent =
+		scheduler.summary.tasks > 0 ? Math.round((scheduler.summary.enabledTasks / scheduler.summary.tasks) * 100) : 0
 
 	return (
 		<Stack gap="md">
 			<Group justify="space-between" align="flex-start">
 				<div>
 					<Title order={1}>Runtime</Title>
-					<Text c="dimmed" size="sm">Current server state from Clara API.</Text>
+					<Text c="dimmed" size="sm">
+						Current server state from Clara API.
+					</Text>
 				</div>
 				<Badge size="lg" color={scheduler.scheduler.started ? "teal" : "red"} variant="light">
 					{scheduler.scheduler.started ? "scheduler active" : "scheduler offline"}
@@ -87,13 +78,21 @@ export function Overview() {
 					<Stack gap="xs">
 						<Group justify="space-between">
 							<Text size="sm">Enabled schedules</Text>
-							<Text size="sm" fw={700}>{scheduler.summary.enabledTasks}</Text>
+							<Text size="sm" fw={700}>
+								{scheduler.summary.enabledTasks}
+							</Text>
 						</Group>
 						<Progress value={activePercent} color="teal" size="lg" radius="sm" />
 						<Group gap="xs">
-							<Badge color="teal" variant="light">{scheduler.summary.queuedWork} queued</Badge>
-							<Badge color="yellow" variant="light">{scheduler.summary.runningWork} running</Badge>
-							<Badge color="gray" variant="light">{scheduler.summary.disabledTasks} disabled</Badge>
+							<Badge color="teal" variant="light">
+								{scheduler.summary.queuedWork} queued
+							</Badge>
+							<Badge color="yellow" variant="light">
+								{scheduler.summary.runningWork} running
+							</Badge>
+							<Badge color="gray" variant="light">
+								{scheduler.summary.disabledTasks} disabled
+							</Badge>
 						</Group>
 					</Stack>
 				</Card>
@@ -116,11 +115,21 @@ export function Overview() {
 								{scheduler.queue.slice(0, 6).map((item) => (
 									<Table.Tr key={item.id}>
 										<Table.Td>
-											<Text size="sm" fw={600}>{item.taskId}</Text>
-											<Text size="xs" c="dimmed">{item.title ?? item.scheduleId}</Text>
+											<Text size="sm" fw={600}>
+												{item.taskId}
+											</Text>
+											<Text size="xs" c="dimmed">
+												{item.title ?? item.scheduleId}
+											</Text>
 										</Table.Td>
-										<Table.Td><Badge color={statusColor(item.status)} variant="light">{item.status}</Badge></Table.Td>
-										<Table.Td><Text size="sm">{formatRoundedDuration(item.ageMs ?? 0)}</Text></Table.Td>
+										<Table.Td>
+											<Badge color={statusColor(item.status)} variant="light">
+												{item.status}
+											</Badge>
+										</Table.Td>
+										<Table.Td>
+											<Text size="sm">{formatRoundedDuration(item.ageMs ?? 0)}</Text>
+										</Table.Td>
 									</Table.Tr>
 								))}
 							</Table.Tbody>

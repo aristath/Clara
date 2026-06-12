@@ -18,11 +18,23 @@ export function MetricCard({
 		<Card className="metric-card">
 			<Group justify="space-between" align="flex-start" wrap="nowrap">
 				<div>
-					<Text size="xs" tt="uppercase" c="dimmed" fw={700}>{label}</Text>
-					<Title order={2} mt={4}>{value}</Title>
-					{detail ? <Text size="xs" c="dimmed" mt={4}>{detail}</Text> : null}
+					<Text size="xs" tt="uppercase" c="dimmed" fw={700}>
+						{label}
+					</Text>
+					<Title order={2} mt={4}>
+						{value}
+					</Title>
+					{detail ? (
+						<Text size="xs" c="dimmed" mt={4}>
+							{detail}
+						</Text>
+					) : null}
 				</div>
-				{icon ? <ThemeIcon color={color} variant="light" size="lg">{icon}</ThemeIcon> : null}
+				{icon ? (
+					<ThemeIcon color={color} variant="light" size="lg">
+						{icon}
+					</ThemeIcon>
+				) : null}
 			</Group>
 		</Card>
 	)

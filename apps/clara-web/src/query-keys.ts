@@ -30,7 +30,8 @@ export const queryKeys = {
 		all: ["memory"] as const,
 		detail: (id: string | null) => ["memory", id] as const,
 		listAll: ["memories"] as const,
-		list: (query: string, filters: Record<string, unknown>, offset: number) => ["memories", query, filters, offset] as const,
+		list: (query: string, filters: Record<string, unknown>, offset: number) =>
+			["memories", query, filters, offset] as const,
 		stats: ["memory-stats"] as const,
 	},
 

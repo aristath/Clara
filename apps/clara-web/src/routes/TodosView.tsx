@@ -51,7 +51,7 @@ function dueAtToInput(due: EventDateParts | null): string {
 }
 
 function inputToDueAt(value: string): EventDateParts | null {
-	const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
 	if (!match) return null
 	return { year: +match[1], month: +match[2], day: +match[3] }
 }
@@ -163,14 +163,16 @@ export function TodosView() {
 					<ListChecks size={22} strokeWidth={1.8} />
 					<div>
 						<Title order={2}>Todos</Title>
-						<Text size="xs" c="dimmed">{openCount} open of {todos.length}</Text>
+						<Text size="xs" c="dimmed">
+							{openCount} open of {todos.length}
+						</Text>
 					</div>
 				</Group>
 				<Group gap="xs" wrap="nowrap">
 					<SegmentedControl
 						size="xs"
 						value={filter}
-						onChange={(value) => setFilter(value as TodoFilter)}
+						onChange={(value) => setFilter(value)}
 						data={[
 							{ label: "Open", value: "open" },
 							{ label: "Done", value: "done" },
@@ -216,7 +218,7 @@ export function TodosView() {
 							<Select
 								label="Priority"
 								value={priority}
-								onChange={(value) => setPriority((value as TodoPriority) ?? "normal")}
+								onChange={(value) => setPriority(value! ?? "normal")}
 								data={PRIORITY_OPTIONS}
 								allowDeselect={false}
 							/>
@@ -234,7 +236,9 @@ export function TodosView() {
 							/>
 						</Group>
 						<Group justify="space-between">
-							<Text size="sm" c={notice ? "blue" : "dimmed"}>{notice}</Text>
+							<Text size="sm" c={notice ? "blue" : "dimmed"}>
+								{notice}
+							</Text>
 							<Button type="submit" leftSection={<Plus size={16} />} loading={saveMutation.isPending}>
 								{editingId === null ? "Add todo" : "Save changes"}
 							</Button>
@@ -246,7 +250,9 @@ export function TodosView() {
 			<ScrollArea style={{ flex: 1 }}>
 				<Stack gap="xs">
 					{visible.length === 0 ? (
-						<Text c="dimmed" ta="center" py="xl">No todos here.</Text>
+						<Text c="dimmed" ta="center" py="xl">
+							No todos here.
+						</Text>
 					) : (
 						visible.map((todo) => (
 							<Card key={todo.id} withBorder padding="sm">
@@ -259,35 +265,58 @@ export function TodosView() {
 											mt={2}
 										/>
 										<Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
-											<Text fw={500} td={todo.done ? "line-through" : undefined} c={todo.done ? "dimmed" : undefined}>
+											<Text
+												fw={500}
+												td={todo.done ? "line-through" : undefined}
+												c={todo.done ? "dimmed" : undefined}
+											>
 												{todo.title}
 											</Text>
 											{todo.description ? (
-												<Text size="sm" c="dimmed" lineClamp={2}>{todo.description}</Text>
+												<Text size="sm" c="dimmed" lineClamp={2}>
+													{todo.description}
+												</Text>
 											) : null}
 											<Group gap={6} wrap="wrap">
 												{todo.priority !== "normal" ? (
-													<Badge size="sm" color={PRIORITY_COLOR[todo.priority]} variant="light">
+													<Badge
+														size="sm"
+														color={PRIORITY_COLOR[todo.priority]}
+														variant="light"
+													>
 														{todo.priority}
 													</Badge>
 												) : null}
 												{todo.dueAt ? (
-													<Badge size="sm" color="grape" variant="light">due {formatDueAt(todo.dueAt)}</Badge>
+													<Badge size="sm" color="grape" variant="light">
+														due {formatDueAt(todo.dueAt)}
+													</Badge>
 												) : null}
 												{todo.tags.map((tag) => (
-													<Badge key={tag} size="sm" variant="outline" color="gray">{tag}</Badge>
+													<Badge key={tag} size="sm" variant="outline" color="gray">
+														{tag}
+													</Badge>
 												))}
 											</Group>
 										</Stack>
 									</Group>
 									<Group gap={4} wrap="nowrap">
 										<Tooltip label="Edit">
-											<ActionIcon variant="subtle" onClick={() => startEdit(todo)} aria-label="Edit todo">
+											<ActionIcon
+												variant="subtle"
+												onClick={() => startEdit(todo)}
+												aria-label="Edit todo"
+											>
 												<Pencil size={16} />
 											</ActionIcon>
 										</Tooltip>
 										<Tooltip label="Delete">
-											<ActionIcon variant="subtle" color="red" onClick={() => removeMutation.mutate(todo.id)} aria-label="Delete todo">
+											<ActionIcon
+												variant="subtle"
+												color="red"
+												onClick={() => removeMutation.mutate(todo.id)}
+												aria-label="Delete todo"
+											>
 												<Trash2 size={16} />
 											</ActionIcon>
 										</Tooltip>

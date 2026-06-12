@@ -3,7 +3,6 @@ import {
 	Badge,
 	Button,
 	Card,
-	Code,
 	Group,
 	Image,
 	ScrollArea,
@@ -14,18 +13,8 @@ import {
 	Tooltip,
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import {
-	Copy,
-	Download,
-	FilePlus2,
-	Folder,
-	FolderPlus,
-	RefreshCw,
-	Save,
-	Trash2,
-	Upload,
-} from "lucide-react"
-import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react"
+import { Copy, Download, FilePlus2, Folder, FolderPlus, RefreshCw, Save, Trash2, Upload } from "lucide-react"
+import { ChangeEvent, useMemo, useRef, useState } from "react"
 import {
 	editorLanguageForPath,
 	editorLanguageLabel,
@@ -58,16 +47,17 @@ export function FilesView() {
 	const listing = listingQuery.data ?? null
 	const entries = listing?.entries ?? []
 	const directories = entries.filter((entry) => entry.type === "dir")
-	const selected = selectedEntry && entries.some((entry) => entry.path === selectedEntry.path)
-		? selectedEntry
-		: selectedPath
-			? entries.find((entry) => entry.path === selectedPath) ?? selectedEntry
-			: null
+	const selected =
+		selectedEntry && entries.some((entry) => entry.path === selectedEntry.path)
+			? selectedEntry
+			: selectedPath
+				? (entries.find((entry) => entry.path === selectedPath) ?? selectedEntry)
+				: null
 
 	const contentQuery = useQuery({
 		queryKey: queryKeys.files.content(selected?.path),
-		queryFn: () => selected && selected.type === "file" ? clara.files.read(selected.path) : Promise.resolve(null),
-		enabled: Boolean(selected && selected.type === "file"),
+		queryFn: () => (selected?.type === "file" ? clara.files.read(selected.path) : Promise.resolve(null)),
+		enabled: Boolean(selected?.type === "file"),
 	})
 	const preview = contentQuery.data ?? null
 
@@ -113,28 +103,27 @@ export function FilesView() {
 		},
 	})
 
-	useEffect(() => {
-		if (!preview || !preview.textLike) {
-			setDraft("")
-			setDirty(false)
-			return
-		}
-		setDraft(preview.content)
+	// Load the previewed file into the editable draft when a new preview arrives, and drop a
+	// selection that has disappeared from the listing. Both are render-phase syncs (not effects)
+	// per React's "adjusting state when data changes" guidance — the query data is referentially
+	// stable, so the identity/guard checks make these self-stabilizing with no cascading render.
+	const [appliedPreview, setAppliedPreview] = useState(preview)
+	if (preview !== appliedPreview) {
+		setAppliedPreview(preview)
+		setDraft(preview?.textLike ? preview.content : "")
 		setDirty(false)
-	}, [preview?.path, preview?.content, preview?.textLike])
+	}
 
-	useEffect(() => {
-		if (!listing || !selectedPath) return
-		if (!listing.entries.some((entry) => entry.path === selectedPath)) {
-			setSelectedPath(null)
-			setSelectedEntry(null)
-			setDraft("")
-			setDirty(false)
-		}
-	}, [listing, selectedPath])
+	if (listing && selectedPath && !listing.entries.some((entry) => entry.path === selectedPath)) {
+		setSelectedPath(null)
+		setSelectedEntry(null)
+		setDraft("")
+		setDirty(false)
+	}
 
 	if (listingQuery.isLoading) return <LoadingPane label="Loading files" />
-	if (listingQuery.isError) return <ErrorPane error={listingQuery.error} onRetry={() => void listingQuery.refetch()} />
+	if (listingQuery.isError)
+		return <ErrorPane error={listingQuery.error} onRetry={() => void listingQuery.refetch()} />
 
 	async function refreshListing() {
 		await queryClient.invalidateQueries({ queryKey: queryKeys.files.list(path) })
@@ -219,11 +208,17 @@ export function FilesView() {
 			<Group justify="space-between" align="flex-start">
 				<div>
 					<Title order={1}>Files</Title>
-					<Text c="dimmed" size="sm">@/{path}</Text>
+					<Text c="dimmed" size="sm">
+						@/{path}
+					</Text>
 				</div>
 				<Group gap="xs">
 					<Tooltip label="Refresh">
-						<ActionIcon aria-label="Refresh files" variant="light" onClick={() => void listingQuery.refetch()}>
+						<ActionIcon
+							aria-label="Refresh files"
+							variant="light"
+							onClick={() => void listingQuery.refetch()}
+						>
 							<RefreshCw size={16} />
 						</ActionIcon>
 					</Tooltip>
@@ -262,11 +257,19 @@ export function FilesView() {
 					</Group>
 					<ScrollArea className="folder-scroll">
 						<Stack gap="xs">
-							<Button justify="flex-start" variant={!path ? "light" : "subtle"} onClick={() => openPath("")}>
+							<Button
+								justify="flex-start"
+								variant={!path ? "light" : "subtle"}
+								onClick={() => openPath("")}
+							>
 								@/
 							</Button>
 							{listing?.parentPath !== null && listing?.parentPath !== undefined ? (
-								<Button justify="flex-start" variant="subtle" onClick={() => openPath(listing.parentPath ?? "")}>
+								<Button
+									justify="flex-start"
+									variant="subtle"
+									onClick={() => openPath(listing.parentPath ?? "")}
+								>
 									../
 								</Button>
 							) : null}
@@ -286,23 +289,27 @@ export function FilesView() {
 				</Card>
 
 				<Card className="panel files-table-panel">
-					<FileTable
-						listing={listing}
-						selected={selected}
-						onSelect={selectEntry}
-						onOpen={openEntry}
-					/>
+					<FileTable listing={listing} selected={selected} onSelect={selectEntry} onOpen={openEntry} />
 				</Card>
 
 				<Card className="panel file-preview-panel">
 					<Group className="file-preview-toolbar" justify="space-between" align="flex-start">
 						<div className="min-w-0">
-							<Title order={2} lineClamp={1}>{selected?.name ?? "@/"}</Title>
-							<Text size="xs" c="dimmed" lineClamp={1}>{selected ? `@/${selected.path}` : "workspace root"}</Text>
+							<Title order={2} lineClamp={1}>
+								{selected?.name ?? "@/"}
+							</Title>
+							<Text size="xs" c="dimmed" lineClamp={1}>
+								{selected ? `@/${selected.path}` : "workspace root"}
+							</Text>
 						</div>
 						<Group gap="xs" wrap="nowrap">
 							<Tooltip label="Copy path">
-								<ActionIcon aria-label="Copy path" variant="light" disabled={!selected} onClick={() => void copySelectedPath()}>
+								<ActionIcon
+									aria-label="Copy path"
+									variant="light"
+									disabled={!selected}
+									onClick={() => void copySelectedPath()}
+								>
 									<Copy size={15} />
 								</ActionIcon>
 							</Tooltip>
@@ -379,7 +386,9 @@ function FileTable({
 									<Badge size="xs" variant="light" color={entry.type === "dir" ? "teal" : "gray"}>
 										{entry.type === "dir" ? "/" : "."}
 									</Badge>
-									<Text size="sm" lineClamp={1}>{entry.name}</Text>
+									<Text size="sm" lineClamp={1}>
+										{entry.name}
+									</Text>
 								</Group>
 							</Table.Td>
 							<Table.Td>{formatFileSize(entry.sizeBytes)}</Table.Td>
@@ -389,7 +398,9 @@ function FileTable({
 					{entries.length === 0 ? (
 						<Table.Tr>
 							<Table.Td colSpan={3}>
-								<Text c="dimmed" size="sm">Empty folder.</Text>
+								<Text c="dimmed" size="sm">
+									Empty folder.
+								</Text>
 							</Table.Td>
 						</Table.Tr>
 					) : null}
@@ -427,18 +438,24 @@ function FilePreview({
 		return (
 			<div className="empty-state">
 				<Text fw={800}>No selection</Text>
-				<Text c="dimmed" size="sm">Select a file or folder.</Text>
+				<Text c="dimmed" size="sm">
+					Select a file or folder.
+				</Text>
 			</div>
 		)
 	}
 	if (selected.type === "dir") {
 		return (
 			<Stack p="md">
-				<Badge color="teal" variant="light" w="fit-content">folder</Badge>
-				<MetaGrid rows={[
-					["Updated", formatFileDate(selected.updatedAt)],
-					["Path", `@/${selected.path}`],
-				]} />
+				<Badge color="teal" variant="light" w="fit-content">
+					folder
+				</Badge>
+				<MetaGrid
+					rows={[
+						["Updated", formatFileDate(selected.updatedAt)],
+						["Path", `@/${selected.path}`],
+					]}
+				/>
 				<Button leftSection={<Folder size={15} />} onClick={() => onOpenDirectory(selected)}>
 					Open Folder
 				</Button>
@@ -450,11 +467,13 @@ function FilePreview({
 			<ScrollArea className="file-preview-body">
 				<Stack p="md">
 					<Image src={rawUrl} alt={selected.name} fit="contain" className="preview-image" />
-					<MetaGrid rows={[
-						["Type", preview.mimeType],
-						["Size", formatFileSize(preview.sizeBytes)],
-						["Updated", formatFileDate(preview.updatedAt)],
-					]} />
+					<MetaGrid
+						rows={[
+							["Type", preview.mimeType],
+							["Size", formatFileSize(preview.sizeBytes)],
+							["Updated", formatFileDate(preview.updatedAt)],
+						]}
+					/>
 				</Stack>
 			</ScrollArea>
 		)
@@ -465,7 +484,8 @@ function FilePreview({
 			<div className="file-editor-pane">
 				<Group justify="space-between" className="file-editor-bar">
 					<Text size="xs" c="dimmed">
-						{editorLanguageLabel(language)} · {formatFileSize(preview.sizeBytes)}{preview.truncated ? " · truncated preview only" : ""}
+						{editorLanguageLabel(language)} · {formatFileSize(preview.sizeBytes)}
+						{preview.truncated ? " · truncated preview only" : ""}
 					</Text>
 					<Button
 						size="xs"
@@ -495,11 +515,15 @@ function FilePreview({
 	}
 	return (
 		<Stack p="md">
-			<Badge variant="light" color="gray" w="fit-content">binary</Badge>
-			<MetaGrid rows={[
-				["Size", formatFileSize(selected.sizeBytes)],
-				["Updated", formatFileDate(selected.updatedAt)],
-			]} />
+			<Badge variant="light" color="gray" w="fit-content">
+				binary
+			</Badge>
+			<MetaGrid
+				rows={[
+					["Size", formatFileSize(selected.sizeBytes)],
+					["Updated", formatFileDate(selected.updatedAt)],
+				]}
+			/>
 			<Button component="a" href={rawUrl} target="_blank" rel="noreferrer" leftSection={<Download size={15} />}>
 				Open Raw
 			</Button>
@@ -507,13 +531,17 @@ function FilePreview({
 	)
 }
 
-function MetaGrid({ rows }: { rows: Array<[string, string]> }) {
+function MetaGrid({ rows }: { rows: [string, string][] }) {
 	return (
 		<div className="meta-grid">
 			{rows.map(([label, value]) => (
 				<div key={label}>
-					<Text size="xs" c="dimmed">{label}</Text>
-					<Text size="sm" className="truncate">{value}</Text>
+					<Text size="xs" c="dimmed">
+						{label}
+					</Text>
+					<Text size="sm" className="truncate">
+						{value}
+					</Text>
 				</div>
 			))}
 		</div>
@@ -528,7 +556,7 @@ function StatusLine({ text, error = false }: { text: string; error?: boolean }) 
 	)
 }
 
-function pathCrumbs(value: string): Array<{ label: string; path: string }> {
+function pathCrumbs(value: string): { label: string; path: string }[] {
 	const parts = value.split("/").filter(Boolean)
 	const crumbs = [{ label: "@", path: "" }]
 	let current = ""

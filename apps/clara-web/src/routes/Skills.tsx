@@ -15,7 +15,7 @@ import {
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Ban, FilePlus2, RefreshCw, RotateCcw, Save, Trash2, Undo2 } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useState } from "react"
 import type { SkillInput, SkillRecord } from "@clara/shared"
 import { clara } from "../client"
 import { CodeEditor } from "../components/CodeEditor"
@@ -37,37 +37,40 @@ export function Skills() {
 		queryFn: () => clara.skills.list(),
 	})
 	const skills = skillsQuery.data ?? []
-	const activeId = selectedId && skills.some((skill) => skill.id === selectedId)
-		? selectedId
-		: skills[0]?.id ?? null
+	const activeId =
+		selectedId && skills.some((skill) => skill.id === selectedId) ? selectedId : (skills[0]?.id ?? null)
 	const selected = skills.find((skill) => skill.id === activeId) ?? null
 
-	useEffect(() => {
-		if (!selected) {
+	// Load the active skill into the editable draft when the selection changes. Done during
+	// render (not an effect) per React's "adjusting state when data changes" guidance; the
+	// `draftSkillId` guards make it self-stabilizing with no cascading re-render.
+	if (!selected) {
+		if (draftSkillId !== "") {
 			setDraftSkillId("")
 			setDraftName("")
 			setDraftDescription("")
 			setDraftContent("")
 			setDraftDisabled(false)
-			return
 		}
-		if (draftSkillId === selected.id) return
+	} else if (draftSkillId !== selected.id) {
 		applySkillToDraft(selected)
-	}, [draftSkillId, selected])
+	}
 
-	const dirty = Boolean(selected && (
-		draftName !== selected.name ||
-		draftDescription !== selected.description ||
-		draftContent !== selected.content ||
-		draftDisabled !== Boolean(selected.disabled)
-	))
+	const dirty = Boolean(
+		selected &&
+		(draftName !== selected.name ||
+			draftDescription !== selected.description ||
+			draftContent !== selected.content ||
+			draftDisabled !== Boolean(selected.disabled)),
+	)
 
 	const createMutation = useMutation({
-		mutationFn: () => clara.skills.create({
-			name: "new-skill",
-			description: "Describe when this skill should be used.",
-			content: "# New Skill\n\nDescribe the repeatable procedure this skill teaches.",
-		}),
+		mutationFn: () =>
+			clara.skills.create({
+				name: "new-skill",
+				description: "Describe when this skill should be used.",
+				content: "# New Skill\n\nDescribe the repeatable procedure this skill teaches.",
+			}),
 		onSuccess: async (skill) => {
 			setNotice("Created")
 			setSelectedId(skill.id)
@@ -93,7 +96,7 @@ export function Skills() {
 			setSelectedId(skill.id)
 			applySkillToDraft(skill)
 			queryClient.setQueryData<SkillRecord[]>(queryKeys.skills, (current = []) =>
-				current.map((item) => item.id === skill.id ? skill : item),
+				current.map((item) => (item.id === skill.id ? skill : item)),
 			)
 			await queryClient.invalidateQueries({ queryKey: queryKeys.skills })
 		},
@@ -132,7 +135,8 @@ export function Skills() {
 	if (skillsQuery.isError) return <ErrorPane error={skillsQuery.error} onRetry={() => void skillsQuery.refetch()} />
 
 	const groups = groupSkills(skills)
-	const saving = createMutation.isPending || saveMutation.isPending || deleteMutation.isPending || resetOverlayMutation.isPending
+	const saving =
+		createMutation.isPending || saveMutation.isPending || deleteMutation.isPending || resetOverlayMutation.isPending
 
 	function applySkillToDraft(skill: SkillRecord) {
 		setDraftSkillId(skill.id)
@@ -174,7 +178,9 @@ export function Skills() {
 			<Group justify="space-between" align="flex-start">
 				<div>
 					<Title order={1}>Skills</Title>
-					<Text c="dimmed" size="sm">{skills.length} configured skills</Text>
+					<Text c="dimmed" size="sm">
+						{skills.length} configured skills
+					</Text>
 				</div>
 				<Group gap="xs">
 					<Button
@@ -186,7 +192,11 @@ export function Skills() {
 						New
 					</Button>
 					<Tooltip label="Refresh skills">
-						<ActionIcon aria-label="Refresh skills" onClick={() => void skillsQuery.refetch()} variant="light">
+						<ActionIcon
+							aria-label="Refresh skills"
+							onClick={() => void skillsQuery.refetch()}
+							variant="light"
+						>
 							<RefreshCw size={16} />
 						</ActionIcon>
 					</Tooltip>
@@ -200,7 +210,9 @@ export function Skills() {
 							{groups.map(([label, items]) => (
 								<Stack gap="xs" key={label}>
 									<Group justify="space-between">
-										<Text size="xs" fw={800} c="dimmed" tt="uppercase">{label}</Text>
+										<Text size="xs" fw={800} c="dimmed" tt="uppercase">
+											{label}
+										</Text>
 										<Badge variant="light">{items.length}</Badge>
 									</Group>
 									{items.map((skill) => (
@@ -212,21 +224,43 @@ export function Skills() {
 										>
 											<Group justify="space-between" wrap="nowrap" align="flex-start">
 												<div className="min-w-0">
-													<Text size="sm" fw={700} lineClamp={1}>{skill.name}</Text>
-													<Text size="xs" c="dimmed" lineClamp={2}>{skill.description || skill.id}</Text>
+													<Text size="sm" fw={700} lineClamp={1}>
+														{skill.name}
+													</Text>
+													<Text size="xs" c="dimmed" lineClamp={2}>
+														{skill.description || skill.id}
+													</Text>
 												</div>
 												<Stack gap={4} align="flex-end">
-													<Badge size="xs" variant="light" color={skill.disabled ? "gray" : skill.source === "overlay" ? "orange" : "teal"}>
+													<Badge
+														size="xs"
+														variant="light"
+														color={
+															skill.disabled
+																? "gray"
+																: skill.source === "overlay"
+																	? "orange"
+																	: "teal"
+														}
+													>
 														{skill.disabled ? "disabled" : skill.source}
 													</Badge>
-													{skill.hasCore && skill.hasOverlay ? <Badge size="xs" variant="outline">override</Badge> : null}
+													{skill.hasCore && skill.hasOverlay ? (
+														<Badge size="xs" variant="outline">
+															override
+														</Badge>
+													) : null}
 												</Stack>
 											</Group>
 										</button>
 									))}
 								</Stack>
 							))}
-							{skills.length === 0 ? <Text c="dimmed" size="sm">No skills yet.</Text> : null}
+							{skills.length === 0 ? (
+								<Text c="dimmed" size="sm">
+									No skills yet.
+								</Text>
+							) : null}
 						</Stack>
 					</ScrollArea>
 				</Card>
@@ -238,13 +272,24 @@ export function Skills() {
 								<div className="min-w-0">
 									<Title order={2}>{selected.id}</Title>
 									<Text size="xs" c="dimmed" lineClamp={1}>
-										{selected.source}{selected.hasCore && selected.hasOverlay ? " override" : ""}
+										{selected.source}
+										{selected.hasCore && selected.hasOverlay ? " override" : ""}
 									</Text>
 								</div>
 								<Group gap="xs">
-									{dirty ? <Badge color="orange" variant="light">unsaved</Badge> : null}
-									{selected.disabled ? <Badge color="gray" variant="light">disabled</Badge> : null}
-									<Badge color={selected.source === "overlay" ? "orange" : "teal"} variant="light">{selected.source}</Badge>
+									{dirty ? (
+										<Badge color="orange" variant="light">
+											unsaved
+										</Badge>
+									) : null}
+									{selected.disabled ? (
+										<Badge color="gray" variant="light">
+											disabled
+										</Badge>
+									) : null}
+									<Badge color={selected.source === "overlay" ? "orange" : "teal"} variant="light">
+										{selected.source}
+									</Badge>
 								</Group>
 							</Group>
 
@@ -273,7 +318,12 @@ export function Skills() {
 									</Button>
 								</Group>
 								<Group gap="xs">
-									<Button leftSection={<RotateCcw size={15} />} onClick={resetDraft} disabled={!dirty || saving} variant="subtle">
+									<Button
+										leftSection={<RotateCcw size={15} />}
+										onClick={resetDraft}
+										disabled={!dirty || saving}
+										variant="subtle"
+									>
 										Reset
 									</Button>
 									<Button
@@ -287,7 +337,17 @@ export function Skills() {
 								</Group>
 							</Group>
 
-							{notice ? <div className={notice.toLowerCase().includes("failed") ? "status-banner error" : "status-banner"}>{notice}</div> : null}
+							{notice ? (
+								<div
+									className={
+										notice.toLowerCase().includes("failed")
+											? "status-banner error"
+											: "status-banner"
+									}
+								>
+									{notice}
+								</div>
+							) : null}
 
 							<div className="skills-editor-body">
 								<div className="skills-form-pane">
@@ -317,7 +377,9 @@ export function Skills() {
 									</Card>
 								</div>
 								<div className="skills-code-pane">
-									<Text size="xs" fw={800} c="dimmed" tt="uppercase">Instructions</Text>
+									<Text size="xs" fw={800} c="dimmed" tt="uppercase">
+										Instructions
+									</Text>
 									<CodeEditor
 										value={draftContent}
 										onChange={setDraftContent}
@@ -333,7 +395,9 @@ export function Skills() {
 					) : (
 						<div className="empty-state">
 							<Text fw={800}>No skill selected</Text>
-							<Text c="dimmed" size="sm">Create or select a skill to edit its instructions.</Text>
+							<Text c="dimmed" size="sm">
+								Create or select a skill to edit its instructions.
+							</Text>
 						</div>
 					)}
 				</Card>
@@ -342,7 +406,7 @@ export function Skills() {
 	)
 }
 
-function groupSkills(skills: SkillRecord[]): Array<[string, SkillRecord[]]> {
+function groupSkills(skills: SkillRecord[]): [string, SkillRecord[]][] {
 	const disabled = skills.filter((skill) => skill.disabled)
 	const overlays = skills.filter((skill) => !skill.disabled && skill.source === "overlay")
 	const core = skills.filter((skill) => !skill.disabled && skill.source === "core")
@@ -356,8 +420,12 @@ function groupSkills(skills: SkillRecord[]): Array<[string, SkillRecord[]]> {
 function MetaRow({ label, value }: { label: string; value: string }) {
 	return (
 		<Group justify="space-between" gap="sm" wrap="nowrap">
-			<Text size="xs" c="dimmed" tt="uppercase">{label}</Text>
-			<Text size="sm" fw={700}>{value}</Text>
+			<Text size="xs" c="dimmed" tt="uppercase">
+				{label}
+			</Text>
+			<Text size="sm" fw={700}>
+				{value}
+			</Text>
 		</Group>
 	)
 }

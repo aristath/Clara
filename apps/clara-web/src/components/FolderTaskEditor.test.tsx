@@ -3,7 +3,7 @@ import { MantineProvider } from "@mantine/core"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest"
 
 /**
  * Component tests that try to BREAK the editor: failed saves that must stay
@@ -12,8 +12,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
  */
 
 vi.mock("./CodeEditor", () => ({
-	CodeEditor: ({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) => (
-		<textarea data-testid="code" disabled={disabled} value={value} onChange={(e) => onChange(e.currentTarget.value)} />
+	CodeEditor: ({
+		value,
+		onChange,
+		disabled,
+	}: {
+		value: string
+		onChange: (v: string) => void
+		disabled?: boolean
+	}) => (
+		<textarea
+			data-testid="code"
+			disabled={disabled}
+			value={value}
+			onChange={(e) => onChange(e.currentTarget.value)}
+		/>
 	),
 }))
 vi.mock("./ScheduleEditor", () => ({ ScheduleEditor: () => <div data-testid="schedule" /> }))
@@ -34,7 +47,8 @@ import { clara } from "../client"
 import { queryKeys } from "../query-keys"
 import { FolderFilesPane, FolderMetaForm } from "./FolderTaskEditor"
 
-const tasks = clara.tasks as unknown as Record<string, ReturnType<typeof vi.fn>>
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- vitest mock impls accept arbitrary positional args
+const tasks = clara.tasks as unknown as Record<string, Mock<(...args: any[]) => Promise<unknown>>>
 
 const FILES = [
 	{ name: "task.json", language: "json", protected: true, source: "core", size: 10 },
@@ -45,7 +59,12 @@ const FILES = [
 
 function fileContent(name: string) {
 	if (name === "task.json") {
-		return { name, content: JSON.stringify({ name: "Demo", enabled: false, tags: ["CORE"] }, null, 2), language: "json", source: "core" }
+		return {
+			name,
+			content: JSON.stringify({ name: "Demo", enabled: false, tags: ["CORE"] }, null, 2),
+			language: "json",
+			source: "core",
+		}
 	}
 	return { name, content: `// ${name}\n`, language: name === "step.sh" ? "shell" : "javascript", source: "core" }
 }
@@ -55,7 +74,11 @@ let container: HTMLDivElement | null = null
 let queryClient: QueryClient
 
 async function flush() {
+	// Two macrotask ticks: one for the mocked request promise to resolve, a second for
+	// react-query's batched notification to propagate and re-render. A single tick races
+	// under full-suite load and intermittently asserts before the query data lands.
 	await act(async () => {
+		await new Promise((r) => setTimeout(r, 0))
 		await new Promise((r) => setTimeout(r, 0))
 	})
 }
@@ -65,7 +88,8 @@ async function render(node: React.ReactNode) {
 	container = document.createElement("div")
 	document.body.append(container)
 	root = createRoot(container)
-	await act(async () => {
+	// eslint-disable-next-line @typescript-eslint/await-thenable -- React act() returns a thenable at runtime that must be awaited to flush effects; @types/react types the sync-callback overload as void
+	await act(() => {
 		root!.render(
 			<MantineProvider>
 				<QueryClientProvider client={queryClient}>{node}</QueryClientProvider>
@@ -76,7 +100,7 @@ async function render(node: React.ReactNode) {
 }
 
 function codeEl(): HTMLTextAreaElement {
-	return document.body.querySelector('[data-testid="code"]') as HTMLTextAreaElement
+	return document.body.querySelector('[data-testid="code"]')!
 }
 
 function setNativeValue(el: HTMLTextAreaElement | HTMLInputElement, value: string) {
@@ -86,7 +110,7 @@ function setNativeValue(el: HTMLTextAreaElement | HTMLInputElement, value: strin
 }
 
 function buttonByText(text: string): HTMLButtonElement | undefined {
-	return [...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes(text)) as HTMLButtonElement | undefined
+	return [...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes(text))
 }
 
 function fileRow(name: string): HTMLButtonElement {
@@ -96,7 +120,9 @@ function fileRow(name: string): HTMLButtonElement {
 }
 
 async function click(el: Element) {
-	await act(async () => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })))
+	act(() => {
+		el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+	})
 	await flush()
 }
 
@@ -105,21 +131,52 @@ beforeEach(() => {
 	Object.defineProperty(window, "matchMedia", {
 		writable: true,
 		value: vi.fn().mockImplementation((query: string) => ({
-			matches: false, media: query, onchange: null,
-			addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+			matches: false,
+			media: query,
+			onchange: null,
+			addListener: vi.fn(),
+			removeListener: vi.fn(),
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+			dispatchEvent: vi.fn(),
 		})),
 	})
-	class RO { observe() {} unobserve() {} disconnect() {} }
+	class RO {
+		observe() {
+			/* no-op: ResizeObserver stub for jsdom */
+		}
+		unobserve() {
+			/* no-op: ResizeObserver stub for jsdom */
+		}
+		disconnect() {
+			/* no-op: ResizeObserver stub for jsdom */
+		}
+	}
 	Object.defineProperty(window, "ResizeObserver", { writable: true, value: RO })
 	Object.defineProperty(globalThis, "ResizeObserver", { writable: true, value: RO })
-	Object.defineProperty(document, "fonts", { writable: true, value: { addEventListener: vi.fn(), removeEventListener: vi.fn() } })
+	Object.defineProperty(document, "fonts", {
+		writable: true,
+		value: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
+	})
 
 	tasks.listFiles.mockResolvedValue(FILES)
 	tasks.getFile.mockImplementation((_id: string, name: string) => Promise.resolve(fileContent(name)))
-	tasks.saveFile.mockImplementation((_id: string, name: string) => Promise.resolve({ name, language: "shell", protected: false, source: "user", size: 1 }))
-	tasks.createFile.mockImplementation((_id: string, name: string) => Promise.resolve({ name, language: "shell", protected: false, source: "user", size: 0 }))
+	tasks.saveFile.mockImplementation((_id: string, name: string) =>
+		Promise.resolve({ name, language: "shell", protected: false, source: "user", size: 1 }),
+	)
+	tasks.createFile.mockImplementation((_id: string, name: string) =>
+		Promise.resolve({ name, language: "shell", protected: false, source: "user", size: 0 }),
+	)
 	tasks.deleteFile.mockResolvedValue({ ok: true })
-	tasks.saveMeta.mockResolvedValue({ id: "demo", name: "Demo", enabled: true, schedule: null, steps: [], format: "folder", markdown: "" })
+	tasks.saveMeta.mockResolvedValue({
+		id: "demo",
+		name: "Demo",
+		enabled: true,
+		schedule: null,
+		steps: [],
+		format: "folder",
+		markdown: "",
+	})
 })
 
 afterEach(() => {
@@ -146,7 +203,7 @@ describe("FolderFilesPane — failure & edge behavior", () => {
 		tasks.saveFile.mockRejectedValueOnce(new Error("disk full"))
 		await render(<FolderFilesPane taskId="demo" disabled={false} onDirtyChange={onDirty} onNotice={onNotice} />)
 
-		await act(async () => setNativeValue(codeEl(), "edited\n"))
+		act(() => setNativeValue(codeEl(), "edited\n"))
 		await flush()
 		expect(onDirty).toHaveBeenLastCalledWith(true)
 
@@ -160,7 +217,7 @@ describe("FolderFilesPane — failure & edge behavior", () => {
 	it("clears dirty only after a successful save", async () => {
 		const onDirty = vi.fn()
 		await render(<FolderFilesPane taskId="demo" disabled={false} onDirtyChange={onDirty} onNotice={vi.fn()} />)
-		await act(async () => setNativeValue(codeEl(), "console.log(1)\n"))
+		act(() => setNativeValue(codeEl(), "console.log(1)\n"))
 		await flush()
 		await click(buttonByText("Save")!)
 		expect(tasks.saveFile).toHaveBeenCalledWith("demo", "task.js", "console.log(1)\n")
@@ -169,7 +226,7 @@ describe("FolderFilesPane — failure & edge behavior", () => {
 
 	it("preserves an unsaved draft when switching files and back", async () => {
 		await render(<FolderFilesPane taskId="demo" disabled={false} onDirtyChange={vi.fn()} onNotice={vi.fn()} />)
-		await act(async () => setNativeValue(codeEl(), "EDITED task.js\n"))
+		act(() => setNativeValue(codeEl(), "EDITED task.js\n"))
 		await flush()
 
 		await click(fileRow("step.sh"))
@@ -212,10 +269,10 @@ describe("FolderMetaForm — failure & edge behavior", () => {
 	it("renders values, marks dirty on edit, and saves a patch", async () => {
 		const onDirty = vi.fn()
 		await render(<FolderMetaForm taskId="demo" disabled={false} onDirtyChange={onDirty} onNotice={vi.fn()} />)
-		const name = document.body.querySelector("input") as HTMLInputElement
+		const name = document.body.querySelector("input")!
 		expect(name.value).toBe("Demo")
 
-		await act(async () => setNativeValue(name, "Renamed"))
+		act(() => setNativeValue(name, "Renamed"))
 		await flush()
 		expect(onDirty).toHaveBeenLastCalledWith(true)
 
@@ -226,8 +283,8 @@ describe("FolderMetaForm — failure & edge behavior", () => {
 
 	it("does NOT clobber an in-progress edit when a background refetch lands", async () => {
 		await render(<FolderMetaForm taskId="demo" disabled={false} onDirtyChange={vi.fn()} onNotice={vi.fn()} />)
-		const name = document.body.querySelector("input") as HTMLInputElement
-		await act(async () => setNativeValue(name, "Half-typed name"))
+		const name = document.body.querySelector("input")!
+		act(() => setNativeValue(name, "Half-typed name"))
 		await flush()
 
 		// Simulate window-refocus refetch returning the ORIGINAL server content.
@@ -236,7 +293,7 @@ describe("FolderMetaForm — failure & edge behavior", () => {
 		})
 		await flush()
 
-		expect((document.body.querySelector("input") as HTMLInputElement).value).toBe("Half-typed name")
+		expect(document.body.querySelector("input")!.value).toBe("Half-typed name")
 	})
 
 	it("shows an error state instead of spinning forever when task.json fails to load", async () => {

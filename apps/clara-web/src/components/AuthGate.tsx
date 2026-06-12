@@ -1,17 +1,7 @@
-import {
-	Button,
-	Card,
-	Center,
-	Group,
-	PasswordInput,
-	Select,
-	Stack,
-	Text,
-	Title,
-} from "@mantine/core"
+import { Button, Card, Center, Group, PasswordInput, Select, Stack, Text, Title } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { LogIn } from "lucide-react"
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { ClaraApiError } from "@clara/shared"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane } from "./DataState"
@@ -48,7 +38,7 @@ export function AuthGate({ children }: AuthGateProps) {
 }
 
 interface LoginViewProps {
-	users: Array<{ id: string; label: string }>
+	users: { id: string; label: string }[]
 	onLoggedIn: () => Promise<void>
 }
 
@@ -66,9 +56,9 @@ function LoginView({ users, onLoggedIn }: LoginViewProps) {
 		onError: (error) => setMessage(loginErrorMessage(error)),
 	})
 
-	useEffect(() => {
-		if (!userId && users[0]) setUserId(users[0].id)
-	}, [userId, users])
+	// Default to the first user once the list loads. Render-phase guard (not an effect):
+	// once `userId` is set the condition is false, so it self-stabilizes with no extra render.
+	if (!userId && users[0]) setUserId(users[0].id)
 
 	function submit() {
 		if (!userId || pin.length !== 4 || loginMutation.isPending) return
@@ -81,7 +71,9 @@ function LoginView({ users, onLoggedIn }: LoginViewProps) {
 				<Stack gap="md">
 					<div>
 						<Title order={1}>Clara</Title>
-						<Text c="dimmed" size="sm">runtime console</Text>
+						<Text c="dimmed" size="sm">
+							runtime console
+						</Text>
 					</div>
 					<Select
 						label="Username"
@@ -104,7 +96,11 @@ function LoginView({ users, onLoggedIn }: LoginViewProps) {
 						maxLength={4}
 						disabled={loginMutation.isPending}
 					/>
-					{message ? <Text c="red" size="sm">{message}</Text> : null}
+					{message ? (
+						<Text c="red" size="sm">
+							{message}
+						</Text>
+					) : null}
 					<Group justify="flex-end">
 						<Button
 							leftSection={<LogIn size={15} />}

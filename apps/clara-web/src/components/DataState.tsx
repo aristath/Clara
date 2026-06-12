@@ -9,7 +9,9 @@ export function LoadingPane({ label = "Loading" }: { label?: string }) {
 		<Center className="fill">
 			<Stack align="center" gap="sm">
 				<Loader size="sm" />
-				<Text size="sm" c="dimmed">{label}</Text>
+				<Text size="sm" c="dimmed">
+					{label}
+				</Text>
 			</Stack>
 		</Center>
 	)
