@@ -30,7 +30,7 @@ const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute
 const DAY_MS = 24 * 60 * 60 * 1000
 
 type CalendarMode = "month" | "week" | "list"
-type DurationParts = {
+interface DurationParts {
 	years: number
 	months: number
 	weeks: number
@@ -60,12 +60,12 @@ function dateToInput(date: Date, allDay: boolean): string {
 
 function inputToAt(value: string, allDay: boolean): EventDateParts | null {
 	if (allDay) {
-		const match = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2})?$/)
+		const match = /^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2})?$/.exec(value)
 		if (!match) return null
 		return { year: +match[1], month: +match[2], day: +match[3] }
 	}
 
-	const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/)
+	const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value)
 	if (!match) return null
 	return { year: +match[1], month: +match[2], day: +match[3], hour: +match[4], minute: +match[5] }
 }
@@ -153,15 +153,35 @@ function formatEventRange(event: CalendarEvent): string {
 	if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return atToInput(event.at, event.allDay)
 
 	if (event.allDay) {
-		const startLabel = start.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" })
-		const endLabel = visibleEnd.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" })
+		const startLabel = start.toLocaleDateString(undefined, {
+			weekday: "short",
+			year: "numeric",
+			month: "short",
+			day: "numeric",
+		})
+		const endLabel = visibleEnd.toLocaleDateString(undefined, {
+			weekday: "short",
+			year: "numeric",
+			month: "short",
+			day: "numeric",
+		})
 		return isSameDay(start, visibleEnd) ? startLabel : `${startLabel} - ${endLabel}`
 	}
 
-	const startDay = start.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" })
+	const startDay = start.toLocaleDateString(undefined, {
+		weekday: "short",
+		year: "numeric",
+		month: "short",
+		day: "numeric",
+	})
 	if (end.getTime() === start.getTime()) return `${startDay}, ${TIME_FORMAT.format(start)}`
 	if (isSameDay(start, end)) return `${startDay}, ${TIME_FORMAT.format(start)} - ${TIME_FORMAT.format(end)}`
-	const endDay = end.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" })
+	const endDay = end.toLocaleDateString(undefined, {
+		weekday: "short",
+		year: "numeric",
+		month: "short",
+		day: "numeric",
+	})
 	return `${startDay}, ${TIME_FORMAT.format(start)} - ${endDay}, ${TIME_FORMAT.format(end)}`
 }
 
@@ -181,15 +201,19 @@ function formatRangeLabel(mode: CalendarMode, cursorDate: Date): string {
 }
 
 function compareAt(a: EventDateParts, b: EventDateParts): number {
-	return (a.year - b.year)
-		|| (a.month - b.month)
-		|| (a.day - b.day)
-		|| ((a.hour ?? 0) - (b.hour ?? 0))
-		|| ((a.minute ?? 0) - (b.minute ?? 0))
+	return (
+		a.year - b.year ||
+		a.month - b.month ||
+		a.day - b.day ||
+		(a.hour ?? 0) - (b.hour ?? 0) ||
+		(a.minute ?? 0) - (b.minute ?? 0)
+	)
 }
 
 function parseDuration(value: string): DurationParts {
-	const match = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(value.trim())
+	const match = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(
+		value.trim(),
+	)
 	if (!match) return { years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0 }
 	const [, years, months, weeks, days, hours, minutes, seconds] = match
 	return {
@@ -208,7 +232,7 @@ function addDuration(date: Date, duration: string): Date {
 	const result = new Date(date.getTime())
 	result.setFullYear(result.getFullYear() + parts.years)
 	result.setMonth(result.getMonth() + parts.months)
-	result.setDate(result.getDate() + (parts.weeks * 7) + parts.days)
+	result.setDate(result.getDate() + parts.weeks * 7 + parts.days)
 	result.setHours(result.getHours() + parts.hours)
 	result.setMinutes(result.getMinutes() + parts.minutes)
 	result.setSeconds(result.getSeconds() + parts.seconds)
@@ -281,11 +305,7 @@ function durationFromMilliseconds(ms: number): string {
 	const minutes = Math.floor(remaining / 60)
 	const seconds = remaining - minutes * 60
 	const datePart = days ? `${days}D` : ""
-	const timePart = [
-		hours ? `${hours}H` : "",
-		minutes ? `${minutes}M` : "",
-		seconds ? `${seconds}S` : "",
-	].join("")
+	const timePart = [hours ? `${hours}H` : "", minutes ? `${minutes}M` : "", seconds ? `${seconds}S` : ""].join("")
 	return `P${datePart}${timePart ? `T${timePart}` : ""}`
 }
 
@@ -362,8 +382,19 @@ export function CalendarView() {
 			const duration = durationFromInputs(atInput, endInput, allDay)
 			if (!title.trim()) throw new Error("Title is required")
 			if (!at) throw new Error(allDay ? "Pick a valid start date" : "Pick a valid start date and time")
-			if (duration === null) throw new Error(allDay ? "Pick an end date on or after the start date" : "Pick an end date and time on or after the start")
-			const input: CalendarEventInput = { title: title.trim(), description: description.trim(), allDay, at, duration }
+			if (duration === null)
+				throw new Error(
+					allDay
+						? "Pick an end date on or after the start date"
+						: "Pick an end date and time on or after the start",
+				)
+			const input: CalendarEventInput = {
+				title: title.trim(),
+				description: description.trim(),
+				allDay,
+				at,
+				duration,
+			}
 			return editingId === null ? clara.events.create(input) : clara.events.update(editingId, input)
 		},
 		onSuccess: async (event) => {
@@ -421,7 +452,7 @@ export function CalendarView() {
 	}
 
 	function shiftCursor(delta: number) {
-		setCursorDate((current) => viewMode === "month" ? addMonths(current, delta) : addDays(current, delta * 7))
+		setCursorDate((current) => (viewMode === "month" ? addMonths(current, delta) : addDays(current, delta * 7)))
 	}
 
 	function goToToday() {
@@ -440,9 +471,21 @@ export function CalendarView() {
 	function renderBadges(event: CalendarEvent) {
 		return (
 			<Group gap={4} wrap="nowrap">
-				{event.recurrence ? <Badge size="xs" variant="light">recurring</Badge> : null}
-				{eventSpansMultipleDays(event) ? <Badge size="xs" variant="light" color="orange">multi-day</Badge> : null}
-				{event.allDay ? <Badge size="xs" variant="light" color="gray">all day</Badge> : null}
+				{event.recurrence ? (
+					<Badge size="xs" variant="light">
+						recurring
+					</Badge>
+				) : null}
+				{eventSpansMultipleDays(event) ? (
+					<Badge size="xs" variant="light" color="orange">
+						multi-day
+					</Badge>
+				) : null}
+				{event.allDay ? (
+					<Badge size="xs" variant="light" color="gray">
+						all day
+					</Badge>
+				) : null}
 			</Group>
 		)
 	}
@@ -460,7 +503,9 @@ export function CalendarView() {
 		return (
 			<div className="calendar-month-grid">
 				{WEEKDAY_LABELS.map((day) => (
-					<div className="calendar-weekday-label" key={day}>{day}</div>
+					<div className="calendar-weekday-label" key={day}>
+						{day}
+					</div>
 				))}
 				{monthDays.map((date) => {
 					const key = dateKey(date)
@@ -469,11 +514,19 @@ export function CalendarView() {
 						"calendar-month-day",
 						isSameMonth(date, cursorDate) ? "" : "muted",
 						key === todayKey ? "today" : "",
-					].filter(Boolean).join(" ")
+					]
+						.filter(Boolean)
+						.join(" ")
 
 					return (
 						<section className={classes} key={key}>
-							<Group justify="space-between" align="center" gap="xs" wrap="nowrap" className="calendar-day-head">
+							<Group
+								justify="space-between"
+								align="center"
+								gap="xs"
+								wrap="nowrap"
+								className="calendar-day-head"
+							>
 								<button
 									aria-label={`Add event on ${FULL_DATE_FORMAT.format(date)}`}
 									className="calendar-day-number"
@@ -482,7 +535,11 @@ export function CalendarView() {
 								>
 									{date.getDate()}
 								</button>
-								{dayEvents.length > 0 ? <Text size="xs" c="dimmed">{dayEvents.length}</Text> : null}
+								{dayEvents.length > 0 ? (
+									<Text size="xs" c="dimmed">
+										{dayEvents.length}
+									</Text>
+								) : null}
 							</Group>
 							<div className="calendar-day-events">
 								{dayEvents.map((event) => renderEventChip(event, date))}
@@ -501,9 +558,14 @@ export function CalendarView() {
 					const key = dateKey(date)
 					const dayEvents = eventsForDay(eventsByDay, date)
 					return (
-						<section className={key === todayKey ? "calendar-week-day today" : "calendar-week-day"} key={key}>
+						<section
+							className={key === todayKey ? "calendar-week-day today" : "calendar-week-day"}
+							key={key}
+						>
 							<div className="calendar-week-day-head">
-								<Text size="xs" c="dimmed">{WEEKDAY_LABELS[(date.getDay() + 6) % 7]}</Text>
+								<Text size="xs" c="dimmed">
+									{WEEKDAY_LABELS[(date.getDay() + 6) % 7]}
+								</Text>
 								<button
 									aria-label={`Add event on ${FULL_DATE_FORMAT.format(date)}`}
 									className="calendar-week-date"
@@ -515,15 +577,28 @@ export function CalendarView() {
 							</div>
 							<div className="calendar-week-events">
 								{dayEvents.length === 0 ? (
-									<Text size="xs" c="dimmed">Open</Text>
-								) : dayEvents.map((event) => (
-									<button className="calendar-week-event" key={event.id} type="button" onClick={() => startEdit(event)}>
-										<span className="calendar-event-time">{formatEventTime(event, date)}</span>
-										<strong>{event.title}</strong>
-										{event.description ? <span className="calendar-event-note">{event.description}</span> : null}
-										{event.recurrence || event.allDay || eventSpansMultipleDays(event) ? renderBadges(event) : null}
-									</button>
-								))}
+									<Text size="xs" c="dimmed">
+										Open
+									</Text>
+								) : (
+									dayEvents.map((event) => (
+										<button
+											className="calendar-week-event"
+											key={event.id}
+											type="button"
+											onClick={() => startEdit(event)}
+										>
+											<span className="calendar-event-time">{formatEventTime(event, date)}</span>
+											<strong>{event.title}</strong>
+											{event.description ? (
+												<span className="calendar-event-note">{event.description}</span>
+											) : null}
+											{event.recurrence || event.allDay || eventSpansMultipleDays(event)
+												? renderBadges(event)
+												: null}
+										</button>
+									))
+								)}
 							</div>
 						</section>
 					)
@@ -536,7 +611,9 @@ export function CalendarView() {
 		if (events.length === 0) {
 			return (
 				<div className="empty-state">
-					<Text c="dimmed" size="sm">No events.</Text>
+					<Text c="dimmed" size="sm">
+						No events.
+					</Text>
 				</div>
 			)
 		}
@@ -551,24 +628,40 @@ export function CalendarView() {
 						return (
 							<section className="calendar-agenda-day" key={key}>
 								<div className="calendar-agenda-date">
-									<Text size="xs" c="dimmed">{day.toLocaleDateString(undefined, { weekday: "short" })}</Text>
+									<Text size="xs" c="dimmed">
+										{day.toLocaleDateString(undefined, { weekday: "short" })}
+									</Text>
 									<Text fw={800}>{day.getDate()}</Text>
-									<Text size="xs" c="dimmed">{day.toLocaleDateString(undefined, { month: "short" })}</Text>
+									<Text size="xs" c="dimmed">
+										{day.toLocaleDateString(undefined, { month: "short" })}
+									</Text>
 								</div>
 								<div className="calendar-agenda-events">
 									{dayEvents.map((event) => (
 										<div className="calendar-agenda-event" key={event.id}>
 											<div className="min-w-0">
 												<Group gap="xs" wrap="nowrap">
-													<Text fw={700} className="truncate">{event.title}</Text>
+													<Text fw={700} className="truncate">
+														{event.title}
+													</Text>
 													{renderBadges(event)}
 												</Group>
-												<Text size="xs" c="dimmed">{formatEventRange(event)}</Text>
-												{event.description ? <Text size="sm" className="calendar-agenda-note">{event.description}</Text> : null}
+												<Text size="xs" c="dimmed">
+													{formatEventRange(event)}
+												</Text>
+												{event.description ? (
+													<Text size="sm" className="calendar-agenda-note">
+														{event.description}
+													</Text>
+												) : null}
 											</div>
 											<Group gap={4} wrap="nowrap" className="calendar-agenda-actions">
 												<Tooltip label="Edit">
-													<ActionIcon variant="subtle" aria-label={`Edit ${event.title}`} onClick={() => startEdit(event)}>
+													<ActionIcon
+														variant="subtle"
+														aria-label={`Edit ${event.title}`}
+														onClick={() => startEdit(event)}
+													>
 														<Pencil size={15} />
 													</ActionIcon>
 												</Tooltip>
@@ -602,7 +695,9 @@ export function CalendarView() {
 					<CalendarDays size={22} />
 					<div>
 						<Title order={2}>Calendar</Title>
-						<Text size="xs" c="dimmed">{events.length} {events.length === 1 ? "event" : "events"}</Text>
+						<Text size="xs" c="dimmed">
+							{events.length} {events.length === 1 ? "event" : "events"}
+						</Text>
 					</div>
 				</Group>
 				<Group gap="xs" wrap="nowrap">
@@ -614,29 +709,53 @@ export function CalendarView() {
 				</Group>
 			</Group>
 
-			{notice ? <div className={notice.toLowerCase().includes("required") || notice.toLowerCase().includes("valid") ? "status-banner error" : "status-banner"}>{notice}</div> : null}
+			{notice ? (
+				<div
+					className={
+						notice.toLowerCase().includes("required") || notice.toLowerCase().includes("valid")
+							? "status-banner error"
+							: "status-banner"
+					}
+				>
+					{notice}
+				</div>
+			) : null}
 
 			<div className="calendar-layout">
 				<Card className="panel calendar-main-panel">
 					<div className="calendar-toolbar">
 						<Group gap="xs" wrap="nowrap">
 							<Tooltip label="Previous">
-								<ActionIcon variant="subtle" aria-label="Previous" onClick={() => shiftCursor(-1)} disabled={viewMode === "list"}>
+								<ActionIcon
+									variant="subtle"
+									aria-label="Previous"
+									onClick={() => shiftCursor(-1)}
+									disabled={viewMode === "list"}
+								>
 									<ChevronLeft size={16} />
 								</ActionIcon>
 							</Tooltip>
 							<Tooltip label="Next">
-								<ActionIcon variant="subtle" aria-label="Next" onClick={() => shiftCursor(1)} disabled={viewMode === "list"}>
+								<ActionIcon
+									variant="subtle"
+									aria-label="Next"
+									onClick={() => shiftCursor(1)}
+									disabled={viewMode === "list"}
+								>
 									<ChevronRight size={16} />
 								</ActionIcon>
 							</Tooltip>
-							<Button variant="subtle" leftSection={<CalendarDays size={15} />} onClick={goToToday}>Today</Button>
+							<Button variant="subtle" leftSection={<CalendarDays size={15} />} onClick={goToToday}>
+								Today
+							</Button>
 						</Group>
-						<Title order={3} className="calendar-range-title">{formatRangeLabel(viewMode, cursorDate)}</Title>
+						<Title order={3} className="calendar-range-title">
+							{formatRangeLabel(viewMode, cursorDate)}
+						</Title>
 						<SegmentedControl
 							size="xs"
 							value={viewMode}
-							onChange={(value) => setViewMode(value as CalendarMode)}
+							onChange={(value) => setViewMode(value)}
 							data={[
 								{ label: "Month", value: "month" },
 								{ label: "Week", value: "week" },
@@ -657,25 +776,51 @@ export function CalendarView() {
 						<Group justify="space-between" wrap="nowrap" align="flex-start">
 							<div className="min-w-0">
 								<Text fw={800}>{editingId === null ? "New event" : "Edit event"}</Text>
-								{editingId !== null ? <Text size="xs" c="dimmed">#{editingId}</Text> : null}
+								{editingId !== null ? (
+									<Text size="xs" c="dimmed">
+										#{editingId}
+									</Text>
+								) : null}
 							</div>
 							<Group gap={4} wrap="nowrap">
 								<Tooltip label="New event">
-									<ActionIcon type="button" variant="subtle" aria-label="New event" onClick={() => startNewForDate()}>
+									<ActionIcon
+										type="button"
+										variant="subtle"
+										aria-label="New event"
+										onClick={() => startNewForDate()}
+									>
 										<Plus size={15} />
 									</ActionIcon>
 								</Tooltip>
 								{editingId !== null ? (
 									<Tooltip label="Cancel">
-										<ActionIcon type="button" variant="subtle" aria-label="Cancel edit" onClick={resetForm}>
+										<ActionIcon
+											type="button"
+											variant="subtle"
+											aria-label="Cancel edit"
+											onClick={resetForm}
+										>
 											<X size={15} />
 										</ActionIcon>
 									</Tooltip>
 								) : null}
 							</Group>
 						</Group>
-						<TextInput label="Title" value={title} onChange={(event) => setTitle(event.currentTarget.value)} placeholder="Event title" required />
-						<Textarea label="Description" value={description} onChange={(event) => setDescription(event.currentTarget.value)} autosize minRows={3} />
+						<TextInput
+							label="Title"
+							value={title}
+							onChange={(event) => setTitle(event.currentTarget.value)}
+							placeholder="Event title"
+							required
+						/>
+						<Textarea
+							label="Description"
+							value={description}
+							onChange={(event) => setDescription(event.currentTarget.value)}
+							autosize
+							minRows={3}
+						/>
 						<div className="calendar-when-row">
 							<TextInput
 								label={allDay ? "Start date" : "Starts"}
@@ -691,10 +836,18 @@ export function CalendarView() {
 								onChange={(event) => setEndInput(event.currentTarget.value)}
 								required
 							/>
-							<Checkbox label="All day" checked={allDay} onChange={(event) => updateAllDay(event.currentTarget.checked)} />
+							<Checkbox
+								label="All day"
+								checked={allDay}
+								onChange={(event) => updateAllDay(event.currentTarget.checked)}
+							/>
 						</div>
 						<Group justify="space-between">
-							<Button type="submit" leftSection={editingId === null ? <Plus size={15} /> : <Pencil size={15} />} loading={saveMutation.isPending}>
+							<Button
+								type="submit"
+								leftSection={editingId === null ? <Plus size={15} /> : <Pencil size={15} />}
+								loading={saveMutation.isPending}
+							>
 								{editingId === null ? "Add" : "Save"}
 							</Button>
 							{editingId !== null ? (

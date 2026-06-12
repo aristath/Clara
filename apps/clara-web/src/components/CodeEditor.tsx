@@ -88,53 +88,57 @@ export function CodeEditor({
 					if (!normalized || normalized === "plaintext" || normalized === "text") return []
 					if (normalized === "markdown") return markdown({ codeLanguages: languages })
 					const description =
-						LanguageDescription.matchLanguageName(languages, normalized, true)
-						?? (fileName ? LanguageDescription.matchFilename(languages, fileName) : null)
+						LanguageDescription.matchLanguageName(languages, normalized, true) ??
+						(fileName ? LanguageDescription.matchFilename(languages, fileName) : null)
 					return description ? (await description.load()).extension : []
 				}
 				const languageExtension = await loadLanguageExtension(resolvedLanguage, filename)
-				const layoutTheme = EditorView.theme({
-					"&": {
-						height: "100%",
-						minHeight: resolvedMinHeight,
-						fontSize: "0.88rem",
+				const layoutTheme = EditorView.theme(
+					{
+						"&": {
+							height: "100%",
+							minHeight: resolvedMinHeight,
+							fontSize: "0.88rem",
+						},
+						".cm-scroller": {
+							height: "100%",
+							minHeight: resolvedMinHeight,
+							fontFamily: "var(--mantine-font-family-monospace)",
+							lineHeight: "1.48",
+							overflow: "auto",
+						},
+						".cm-content": {
+							padding: "0.6rem 0",
+						},
+						".cm-line": {
+							padding: "0 0.75rem",
+						},
 					},
-					".cm-scroller": {
-						height: "100%",
-						minHeight: resolvedMinHeight,
-						fontFamily: "var(--mantine-font-family-monospace)",
-						lineHeight: "1.48",
-						overflow: "auto",
-					},
-					".cm-content": {
-						padding: "0.6rem 0",
-					},
-					".cm-line": {
-						padding: "0 0.75rem",
-					},
-				}, { dark: true })
+					{ dark: true },
+				)
 
-				const buildState = (doc: string) => EditorState.create({
-					doc,
-					extensions: [
-						basicSetup,
-						languageCompartment.of(languageExtension),
-						EditorView.lineWrapping,
-						EditorView.contentAttributes.of({ "aria-label": ariaLabel }),
-						catppuccinMocha,
-						layoutTheme,
-						editableCompartment.of(editableExtension(!disabledRef.current)),
-						readOnlyCompartment.of(readOnlyExtension(disabledRef.current)),
-						EditorView.updateListener.of((update) => {
-							if (!update.docChanged) return
-							const next = update.state.doc.toString()
-							if (next === lastDocRef.current) return
-							lastDocRef.current = next
-							valueRef.current = next
-							onChangeRef.current(next)
-						}),
-					],
-				})
+				const buildState = (doc: string) =>
+					EditorState.create({
+						doc,
+						extensions: [
+							basicSetup,
+							languageCompartment.of(languageExtension),
+							EditorView.lineWrapping,
+							EditorView.contentAttributes.of({ "aria-label": ariaLabel }),
+							catppuccinMocha,
+							layoutTheme,
+							editableCompartment.of(editableExtension(!disabledRef.current)),
+							readOnlyCompartment.of(readOnlyExtension(disabledRef.current)),
+							EditorView.updateListener.of((update) => {
+								if (!update.docChanged) return
+								const next = update.state.doc.toString()
+								if (next === lastDocRef.current) return
+								lastDocRef.current = next
+								valueRef.current = next
+								onChangeRef.current(next)
+							}),
+						],
+					})
 
 				runtimeRef.current = {
 					buildState,
@@ -200,21 +204,20 @@ export function CodeEditor({
 	}, [disabled])
 
 	useEffect(() => {
-		void applyLanguage(resolvedLanguage, filename)
+		const applyLanguage = async () => {
+			const view = viewRef.current
+			const runtime = runtimeRef.current
+			if (!view || !runtime) return
+			const nextKey = languageKey(resolvedLanguage, filename)
+			if (nextKey === runtime.languageLoadKey) return
+			const version = ++runtime.languageLoadVersion
+			const extension = await runtime.loadLanguageExtension(resolvedLanguage, filename)
+			if (version !== runtime.languageLoadVersion || !viewRef.current) return
+			runtime.languageLoadKey = nextKey
+			viewRef.current.dispatch({ effects: runtime.languageCompartment.reconfigure(extension) })
+		}
+		void applyLanguage()
 	}, [filename, resolvedLanguage])
-
-	async function applyLanguage(languageName: string, fileName: string) {
-		const view = viewRef.current
-		const runtime = runtimeRef.current
-		if (!view || !runtime) return
-		const nextKey = languageKey(languageName, fileName)
-		if (nextKey === runtime.languageLoadKey) return
-		const version = ++runtime.languageLoadVersion
-		const extension = await runtime.loadLanguageExtension(languageName, fileName)
-		if (version !== runtime.languageLoadVersion || !viewRef.current) return
-		runtime.languageLoadKey = nextKey
-		viewRef.current.dispatch({ effects: runtime.languageCompartment.reconfigure(extension) })
-	}
 
 	return (
 		<div

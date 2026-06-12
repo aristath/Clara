@@ -30,11 +30,11 @@ Content-Type: application/json
 
 Scalar values map to a single frame:
 
-| Value | Meaning |
-|-------|---------|
-| `0` | first / lowest-intensity frame |
-| `0.5` | middle frame |
-| `1` | final / highest-intensity frame |
+| Value | Meaning                         |
+| ----- | ------------------------------- |
+| `0`   | first / lowest-intensity frame  |
+| `0.5` | middle frame                    |
+| `1`   | final / highest-intensity frame |
 
 Range values let Clara describe uncertainty or a changing state. The renderer maps both ends to frames, then animates back and forth inside that frame band.
 
@@ -178,7 +178,7 @@ Returns the current dashboard state — status bar and pulse stream feeding the 
   "tool": "",
   "taskName": "soul-update",
   "stepLabel": "analyze-reactions",
-  "pulses": [{"id": 42, "kind": "reasoning", "expiresAt": 1716000002000}],
+  "pulses": [{ "id": 42, "kind": "reasoning", "expiresAt": 1716000002000 }],
   "lastHeartbeatAt": 1716000000000,
   "revision": 5
 }
@@ -215,45 +215,45 @@ The dashboard renders above Clara's avatar: a status bar with a heartbeat indica
 
 `config.json`:
 
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `port` | number | `2747` | HTTP server port |
-| `host` | string | `"127.0.0.1"` | Bind host |
-| `theme` | string | `"dark"` | Expression image directory |
-| `maskColor` | string | `"#000000"` | Page and avatar background color |
-| `maxBodyBytes` | number | `65536` | Maximum JSON POST size |
-| `controlToken` | string | `""` | Optional bearer or `X-Clara-Avatar-Token` token for `POST /expression` |
-| `switchMs` | number | `400` | In-place film-splice expression switch duration |
-| `switchTimingFunction` | string | `"ease-in-out"` | CSS timing function for expression switches |
-| `switchSplicePercent` | `[min,max]` | `[1.9,7.6]` | Vertical misregistration range for in-place expression switches, as % of one frame's visible height |
-| `snapScrollMs` | number | `50` | Per-frame vertical snap duration |
-| `snapTimingFunction` | string | `"ease-in-out"` | CSS timing function for frame snaps |
-| `snapHoldMs` | number | `120` | Hold between vertical frame snaps |
-| `pollIntervalMs` | number | `500` | Browser polling interval |
-| `glitchIntervalMs` | `[min,max]` | `[20,60]` | Delay between glitch flashes |
-| `glitchDurationMs` | `[min,max]` | `[20,50]` | Glitch flash duration |
-| `glitchForceHorizontal` | boolean | `true` | Use horizontal glitch strips |
-| `glitchForceVertical` | boolean | `false` | Use vertical glitch strips |
-| `glitchDiffPercent` | `[min,max]` | `[4.8,28.6]` | Random strip thickness range, as % of container dimension |
-| `glitchRandomEmotion` | boolean | `false` | Pick glitches from any cached expression |
-| `driftEnabled` | boolean | `true` | Enable occasional vertical film slip |
-| `driftIntervalMs` | `[min,max]` | `[3500,12000]` | Delay between vertical slip events |
-| `driftPercent` | `[min,max]` | `[0.24,71.4]` | Vertical slip intensity as % of one frame's visible height |
-| `driftDurationMs` | `[min,max]` | `[80,180]` | Time to slip vertically out of alignment |
-| `driftTimingFunction` | string | `"cubic-bezier(.16, 1, .3, 1)"` | CSS timing function for vertical slip |
-| `driftHoldMs` | `[min,max]` | `[40,160]` | Time to hold the vertical offset before returning |
-| `driftReturnMs` | `[min,max]` | `[120,280]` | Time to settle vertically back into alignment |
-| `driftReturnTimingFunction` | string | `"cubic-bezier(.45, 0, .2, 1)"` | CSS timing function for vertical settling |
-| `horizontalDriftEnabled` | boolean | `true` | Enable constant random horizontal film wander |
-| `horizontalDriftIntervalMs` | `[min,max]` | `[45,220]` | Delay before picking the next horizontal offset |
-| `horizontalDriftPercent` | `[min,max]` | `[0.24,1.2]` | Horizontal drift intensity as % of container width |
-| `horizontalDriftDurationMs` | `[min,max]` | `[20,70]` | Time to move to the next horizontal offset |
-| `horizontalDriftTimingFunction` | string | `"cubic-bezier(.2, 0, 0, 1)"` | CSS timing function for horizontal drift |
-| `textPollIntervalMs` | number | `500` | Browser fallback polling interval for the token stream |
-| `activityBridgeEnabled` | boolean | `true` | Append Clara activity SSE events into the token stream |
-| `claraActivityUrl` | string | `"http://127.0.0.1:3000/api/activity/stream"` | Clara activity SSE URL used when the bridge is enabled |
-| `vitalsPollMs` | number | `4000` | Interval for polling each device-metrics exposer |
-| `vitalsTargets` | array | — | `[{name, url}]` cluster devices whose `/metrics` are aggregated into `/vitals` |
+| Key                             | Type        | Default                                       | Description                                                                                         |
+| ------------------------------- | ----------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `port`                          | number      | `2747`                                        | HTTP server port                                                                                    |
+| `host`                          | string      | `"127.0.0.1"`                                 | Bind host                                                                                           |
+| `theme`                         | string      | `"dark"`                                      | Expression image directory                                                                          |
+| `maskColor`                     | string      | `"#000000"`                                   | Page and avatar background color                                                                    |
+| `maxBodyBytes`                  | number      | `65536`                                       | Maximum JSON POST size                                                                              |
+| `controlToken`                  | string      | `""`                                          | Optional bearer or `X-Clara-Avatar-Token` token for `POST /expression`                              |
+| `switchMs`                      | number      | `400`                                         | In-place film-splice expression switch duration                                                     |
+| `switchTimingFunction`          | string      | `"ease-in-out"`                               | CSS timing function for expression switches                                                         |
+| `switchSplicePercent`           | `[min,max]` | `[1.9,7.6]`                                   | Vertical misregistration range for in-place expression switches, as % of one frame's visible height |
+| `snapScrollMs`                  | number      | `50`                                          | Per-frame vertical snap duration                                                                    |
+| `snapTimingFunction`            | string      | `"ease-in-out"`                               | CSS timing function for frame snaps                                                                 |
+| `snapHoldMs`                    | number      | `120`                                         | Hold between vertical frame snaps                                                                   |
+| `pollIntervalMs`                | number      | `500`                                         | Browser polling interval                                                                            |
+| `glitchIntervalMs`              | `[min,max]` | `[20,60]`                                     | Delay between glitch flashes                                                                        |
+| `glitchDurationMs`              | `[min,max]` | `[20,50]`                                     | Glitch flash duration                                                                               |
+| `glitchForceHorizontal`         | boolean     | `true`                                        | Use horizontal glitch strips                                                                        |
+| `glitchForceVertical`           | boolean     | `false`                                       | Use vertical glitch strips                                                                          |
+| `glitchDiffPercent`             | `[min,max]` | `[4.8,28.6]`                                  | Random strip thickness range, as % of container dimension                                           |
+| `glitchRandomEmotion`           | boolean     | `false`                                       | Pick glitches from any cached expression                                                            |
+| `driftEnabled`                  | boolean     | `true`                                        | Enable occasional vertical film slip                                                                |
+| `driftIntervalMs`               | `[min,max]` | `[3500,12000]`                                | Delay between vertical slip events                                                                  |
+| `driftPercent`                  | `[min,max]` | `[0.24,71.4]`                                 | Vertical slip intensity as % of one frame's visible height                                          |
+| `driftDurationMs`               | `[min,max]` | `[80,180]`                                    | Time to slip vertically out of alignment                                                            |
+| `driftTimingFunction`           | string      | `"cubic-bezier(.16, 1, .3, 1)"`               | CSS timing function for vertical slip                                                               |
+| `driftHoldMs`                   | `[min,max]` | `[40,160]`                                    | Time to hold the vertical offset before returning                                                   |
+| `driftReturnMs`                 | `[min,max]` | `[120,280]`                                   | Time to settle vertically back into alignment                                                       |
+| `driftReturnTimingFunction`     | string      | `"cubic-bezier(.45, 0, .2, 1)"`               | CSS timing function for vertical settling                                                           |
+| `horizontalDriftEnabled`        | boolean     | `true`                                        | Enable constant random horizontal film wander                                                       |
+| `horizontalDriftIntervalMs`     | `[min,max]` | `[45,220]`                                    | Delay before picking the next horizontal offset                                                     |
+| `horizontalDriftPercent`        | `[min,max]` | `[0.24,1.2]`                                  | Horizontal drift intensity as % of container width                                                  |
+| `horizontalDriftDurationMs`     | `[min,max]` | `[20,70]`                                     | Time to move to the next horizontal offset                                                          |
+| `horizontalDriftTimingFunction` | string      | `"cubic-bezier(.2, 0, 0, 1)"`                 | CSS timing function for horizontal drift                                                            |
+| `textPollIntervalMs`            | number      | `500`                                         | Browser fallback polling interval for the token stream                                              |
+| `activityBridgeEnabled`         | boolean     | `true`                                        | Append Clara activity SSE events into the token stream                                              |
+| `claraActivityUrl`              | string      | `"http://127.0.0.1:3000/api/activity/stream"` | Clara activity SSE URL used when the bridge is enabled                                              |
+| `vitalsPollMs`                  | number      | `4000`                                        | Interval for polling each device-metrics exposer                                                    |
+| `vitalsTargets`                 | array       | —                                             | `[{name, url}]` cluster devices whose `/metrics` are aggregated into `/vitals`                      |
 
 If `host` is not loopback, `controlToken` is required.
 

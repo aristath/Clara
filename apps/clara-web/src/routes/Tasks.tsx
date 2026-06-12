@@ -20,6 +20,7 @@ import {
 	errorMessage,
 	initialTaskRunViewState,
 	isAbortError,
+	omit,
 	readTaskRunStream,
 	readTaskScheduleFromMarkdown,
 	updateTaskScheduleMarkdown,
@@ -36,7 +37,7 @@ import { FolderFilesPane, FolderMetaForm } from "../components/FolderTaskEditor"
 import { ScheduleEditor } from "../components/ScheduleEditor"
 import { queryKeys } from "../query-keys"
 
-const runModes: Array<{ label: string; value: RunMode }> = [
+const runModes: { label: string; value: RunMode }[] = [
 	{ label: "Fast", value: "fast" },
 	{ label: "Balanced", value: "balanced" },
 	{ label: "Deep", value: "deep" },
@@ -67,14 +68,12 @@ export function Tasks() {
 		refetchInterval: runView.status === "running" ? false : 20_000,
 	})
 	const tasks = tasksQuery.data ?? []
-	const activeId = selectedId && tasks.some((task) => task.id === selectedId)
-		? selectedId
-		: tasks[0]?.id ?? null
+	const activeId = selectedId && tasks.some((task) => task.id === selectedId) ? selectedId : (tasks[0]?.id ?? null)
 	const activeListEntry = tasks.find((task) => task.id === activeId) ?? null
 
 	const taskQuery = useQuery({
 		queryKey: queryKeys.tasks.detail(activeId),
-		queryFn: () => activeId ? clara.tasks.get(activeId) : Promise.resolve(null),
+		queryFn: () => (activeId ? clara.tasks.get(activeId) : Promise.resolve(null)),
 		enabled: Boolean(activeId),
 	})
 
@@ -151,6 +150,11 @@ export function Tasks() {
 		onError: (error) => setNotice(errorMessage(error)),
 	})
 
+	// Load the server task snapshot into the editable form when the selection or data changes.
+	// This stays an effect rather than the render-phase "derive during render" remedy because
+	// the reset runs resetRunView(), which synchronously writes `runViewRef` (read by the
+	// streaming callbacks) — and a ref write is not allowed during render (react-hooks/refs).
+	/* eslint-disable react-hooks/set-state-in-effect -- syncs server data into the editable form + streaming mirror ref; render-phase derivation can't write the ref */
 	useEffect(() => {
 		if (taskQuery.data) {
 			setLoadedTask(taskQuery.data)
@@ -170,6 +174,7 @@ export function Tasks() {
 			resetRunView()
 		}
 	}, [activeId, taskQuery.data])
+	/* eslint-enable react-hooks/set-state-in-effect */
 
 	useEffect(() => {
 		localStorage.setItem(RUN_MODE_KEY, runMode)
@@ -320,7 +325,9 @@ export function Tasks() {
 			<Group justify="space-between" align="flex-start">
 				<div>
 					<Title order={1}>Tasks</Title>
-					<Text c="dimmed" size="sm">{tasks.length} task definitions</Text>
+					<Text c="dimmed" size="sm">
+						{tasks.length} task definitions
+					</Text>
 				</div>
 				<Group gap="xs">
 					<Button
@@ -332,7 +339,11 @@ export function Tasks() {
 						New
 					</Button>
 					<Tooltip label="Refresh tasks">
-						<ActionIcon aria-label="Refresh tasks" onClick={() => void tasksQuery.refetch()} variant="light">
+						<ActionIcon
+							aria-label="Refresh tasks"
+							onClick={() => void tasksQuery.refetch()}
+							variant="light"
+						>
 							<RefreshCw size={16} />
 						</ActionIcon>
 					</Tooltip>
@@ -346,7 +357,9 @@ export function Tasks() {
 							{groups.map(([label, items]) => (
 								<Stack gap="xs" key={label}>
 									<Group justify="space-between">
-										<Text size="xs" fw={800} c="dimmed" tt="uppercase">{label}</Text>
+										<Text size="xs" fw={800} c="dimmed" tt="uppercase">
+											{label}
+										</Text>
 										<Badge variant="light">{items.length}</Badge>
 									</Group>
 									{items.map((task) => (
@@ -360,7 +373,11 @@ export function Tasks() {
 									))}
 								</Stack>
 							))}
-							{tasks.length === 0 ? <Text c="dimmed" size="sm">No tasks yet.</Text> : null}
+							{tasks.length === 0 ? (
+								<Text c="dimmed" size="sm">
+									No tasks yet.
+								</Text>
+							) : null}
 						</Stack>
 					</ScrollArea>
 				</Card>
@@ -371,21 +388,39 @@ export function Tasks() {
 							<Group className="task-toolbar" justify="space-between" align="center">
 								<div>
 									<Title order={2}>{loadedTask?.name ?? activeListEntry?.name}</Title>
-									<Text size="xs" c="dimmed">{activeId}</Text>
+									<Text size="xs" c="dimmed">
+										{activeId}
+									</Text>
 								</div>
 								<Group gap="xs">
-									<Badge color={loadedTask?.enabled ?? activeListEntry?.enabled ? "teal" : "gray"} variant="light">
-										{loadedTask?.enabled ?? activeListEntry?.enabled ? "enabled" : "disabled"}
+									<Badge
+										color={(loadedTask?.enabled ?? activeListEntry?.enabled) ? "teal" : "gray"}
+										variant="light"
+									>
+										{(loadedTask?.enabled ?? activeListEntry?.enabled) ? "enabled" : "disabled"}
 									</Badge>
-									{loadedTaskInvalid ? <Badge color="red" variant="light">invalid</Badge> : null}
-									{effectiveDirty ? <Badge color="orange" variant="light">unsaved</Badge> : null}
+									{loadedTaskInvalid ? (
+										<Badge color="red" variant="light">
+											invalid
+										</Badge>
+									) : null}
+									{effectiveDirty ? (
+										<Badge color="orange" variant="light">
+											unsaved
+										</Badge>
+									) : null}
 								</Group>
 							</Group>
 
 							<Group className="task-actions" justify="space-between">
 								<Group gap="xs">
 									{running ? (
-										<Button color="red" variant="light" leftSection={<CircleStop size={15} />} onClick={() => void stopTask()}>
+										<Button
+											color="red"
+											variant="light"
+											leftSection={<CircleStop size={15} />}
+											onClick={() => void stopTask()}
+										>
 											Stop
 										</Button>
 									) : (
@@ -393,13 +428,18 @@ export function Tasks() {
 											<SegmentedControl
 												data={runModes}
 												value={runMode}
-												onChange={(value) => setRunMode(value as RunMode)}
+												onChange={(value) => setRunMode(value)}
 												size="xs"
 											/>
 											<Button
 												leftSection={<Play size={15} />}
 												onClick={() => void runTask()}
-												disabled={!loadedTask || loadedTaskInvalid || effectiveDirty || taskQuery.isLoading}
+												disabled={
+													!loadedTask ||
+													loadedTaskInvalid ||
+													effectiveDirty ||
+													taskQuery.isLoading
+												}
 												variant="light"
 											>
 												Run
@@ -419,7 +459,12 @@ export function Tasks() {
 								<Group gap="xs">
 									{!isFolder ? (
 										<>
-											<Button leftSection={<RotateCcw size={15} />} onClick={resetDraft} disabled={!dirty || saveMutation.isPending} variant="subtle">
+											<Button
+												leftSection={<RotateCcw size={15} />}
+												onClick={resetDraft}
+												disabled={!dirty || saveMutation.isPending}
+												variant="subtle"
+											>
 												Reset
 											</Button>
 											<Button
@@ -445,10 +490,23 @@ export function Tasks() {
 								</Group>
 							</Group>
 
-							{notice ? <StatusBanner text={notice} tone={notice.toLowerCase().includes("failed") || notice.toLowerCase().includes("fix") ? "error" : "info"} /> : null}
+							{notice ? (
+								<StatusBanner
+									text={notice}
+									tone={
+										notice.toLowerCase().includes("failed") || notice.toLowerCase().includes("fix")
+											? "error"
+											: "info"
+									}
+								/>
+							) : null}
 							{lintResult ? <LintBanner result={lintResult} /> : null}
-							{runView.status === "error" && runView.error ? <StatusBanner text={runView.error} tone="error" /> : null}
-							{loadedTaskInvalid && loadedTask && "error" in loadedTask ? <StatusBanner text={loadedTask.error} tone="error" /> : null}
+							{runView.status === "error" && runView.error ? (
+								<StatusBanner text={runView.error} tone="error" />
+							) : null}
+							{loadedTaskInvalid && loadedTask && "error" in loadedTask ? (
+								<StatusBanner text={loadedTask.error} tone="error" />
+							) : null}
 
 							{isFolder && loadedTask ? (
 								<div className="schedule-panel">
@@ -462,8 +520,13 @@ export function Tasks() {
 							) : (
 								<div className="schedule-panel">
 									<Group justify="space-between" mb="xs">
-										<Text size="xs" fw={800} c="dimmed" tt="uppercase">Schedule</Text>
-										<Badge variant="light" color={draftSchedule.error ? "red" : dirty ? "orange" : "gray"}>
+										<Text size="xs" fw={800} c="dimmed" tt="uppercase">
+											Schedule
+										</Text>
+										<Badge
+											variant="light"
+											color={draftSchedule.error ? "red" : dirty ? "orange" : "gray"}
+										>
 											{draftSchedule.error ? "invalid" : dirty ? "unsaved" : "saved"}
 										</Badge>
 									</Group>
@@ -488,43 +551,57 @@ export function Tasks() {
 										onNotice={setNotice}
 									/>
 								) : (
-								<div className="task-markdown-pane">
-									<Group justify="space-between" align="flex-start" mb={4}>
-										<Text size="xs" fw={800} c="dimmed" tt="uppercase">Task Markdown</Text>
-										<Text size="xs" c="dimmed" ta="right" className="task-markdown-help">
-											<Code>TASK_CWD</Code> / <Code>Task_CWD()</Code> current cwd · <Code>Task_CWD("task-id")</Code> another cwd · default <Code>{"@/tasks/artifacts/{{task-id}}"}</Code>
-										</Text>
-									</Group>
-									{taskQuery.isLoading ? <LoadingPane label="Loading definition" /> : null}
-									<div className="task-editor-textarea">
-										<CodeEditor
-											value={draftMarkdown}
-											onChange={(value) => {
-												setDraftMarkdown(value)
-												setLintResult(null)
-												setNotice("")
-											}}
-											documentId={loadedTask?.id ?? activeId ?? ""}
-											filename={`${loadedTask?.id ?? activeId ?? "task"}.md`}
-											language="markdown"
-											disabled={taskQuery.isLoading}
-											ariaLabel="Task Markdown"
-											fillHeight
-										/>
+									<div className="task-markdown-pane">
+										<Group justify="space-between" align="flex-start" mb={4}>
+											<Text size="xs" fw={800} c="dimmed" tt="uppercase">
+												Task Markdown
+											</Text>
+											<Text size="xs" c="dimmed" ta="right" className="task-markdown-help">
+												<Code>TASK_CWD</Code> / <Code>Task_CWD()</Code> current cwd ·{" "}
+												<Code>Task_CWD("task-id")</Code> another cwd · default{" "}
+												<Code>{"@/tasks/artifacts/{{task-id}}"}</Code>
+											</Text>
+										</Group>
+										{taskQuery.isLoading ? <LoadingPane label="Loading definition" /> : null}
+										<div className="task-editor-textarea">
+											<CodeEditor
+												value={draftMarkdown}
+												onChange={(value) => {
+													setDraftMarkdown(value)
+													setLintResult(null)
+													setNotice("")
+												}}
+												documentId={loadedTask?.id ?? activeId ?? ""}
+												filename={`${loadedTask?.id ?? activeId ?? "task"}.md`}
+												language="markdown"
+												disabled={taskQuery.isLoading}
+												ariaLabel="Task Markdown"
+												fillHeight
+											/>
+										</div>
 									</div>
-								</div>
 								)}
 								<div className="task-run-pane">
 									<Group justify="space-between" mb="xs">
-										<Text size="xs" fw={800} c="dimmed" tt="uppercase">Run</Text>
-										<Badge variant="light" color={runStatusColor(runView.status)}>{runView.status}</Badge>
+										<Text size="xs" fw={800} c="dimmed" tt="uppercase">
+											Run
+										</Text>
+										<Badge variant="light" color={runStatusColor(runView.status)}>
+											{runView.status}
+										</Badge>
 									</Group>
 									<ScrollArea className="task-run-log" viewportRef={logViewportRef}>
 										<Stack gap={4}>
 											{runView.log.map((line, index) => (
-												<Code key={`${line}-${index}`} className="task-run-line">{line}</Code>
+												<Code key={`${line}-${index}`} className="task-run-line">
+													{line}
+												</Code>
 											))}
-											{runView.log.length === 0 ? <Text c="dimmed" size="sm">No run output.</Text> : null}
+											{runView.log.length === 0 ? (
+												<Text c="dimmed" size="sm">
+													No run output.
+												</Text>
+											) : null}
 										</Stack>
 									</ScrollArea>
 									<ScrollArea className="task-live-output" viewportRef={liveViewportRef}>
@@ -536,7 +613,9 @@ export function Tasks() {
 					) : (
 						<div className="empty-state">
 							<Text fw={800}>No task selected</Text>
-							<Text c="dimmed" size="sm">Create or select a task to edit its Markdown.</Text>
+							<Text c="dimmed" size="sm">
+								Create or select a task to edit its Markdown.
+							</Text>
 						</div>
 					)}
 				</Card>
@@ -545,14 +624,17 @@ export function Tasks() {
 	)
 }
 
-function groupTasks(tasks: TaskDefinitionEntry[]): Array<[string, TaskDefinitionEntry[]]> {
+function groupTasks(tasks: TaskDefinitionEntry[]): [string, TaskDefinitionEntry[]][] {
 	const enabled = tasks.filter((task) => task.enabled)
 	const disabled = tasks.filter((task) => !task.enabled)
 	const invalid = tasks.filter((task) => "invalid" in task && task.invalid)
 	return [
 		["Invalid", invalid] as [string, TaskDefinitionEntry[]],
 		["Enabled", enabled.filter((task) => !("invalid" in task && task.invalid))] as [string, TaskDefinitionEntry[]],
-		["Disabled", disabled.filter((task) => !("invalid" in task && task.invalid))] as [string, TaskDefinitionEntry[]],
+		["Disabled", disabled.filter((task) => !("invalid" in task && task.invalid))] as [
+			string,
+			TaskDefinitionEntry[],
+		],
 	].filter(([, items]) => items.length > 0)
 }
 
@@ -573,10 +655,18 @@ function TaskButton({
 		<button className={active ? "list-row active" : "list-row"} onClick={onClick} type="button" disabled={disabled}>
 			<Group justify="space-between" wrap="nowrap" align="flex-start">
 				<div>
-					<Text size="sm" fw={700} lineClamp={1}>{task.name}</Text>
-					<Text size="xs" c="dimmed" lineClamp={1}>{task.id}</Text>
+					<Text size="sm" fw={700} lineClamp={1}>
+						{task.name}
+					</Text>
+					<Text size="xs" c="dimmed" lineClamp={1}>
+						{task.id}
+					</Text>
 					<Group gap={4} mt={6}>
-						{tags.map((tag) => <Badge key={tag} size="xs" variant="outline">{tag}</Badge>)}
+						{tags.map((tag) => (
+							<Badge key={tag} size="xs" variant="outline">
+								{tag}
+							</Badge>
+						))}
 					</Group>
 				</div>
 				<Badge color={invalid ? "red" : task.enabled ? "teal" : "gray"} variant="light">
@@ -590,18 +680,20 @@ function TaskButton({
 function StatusBanner({ text, tone }: { text: string; tone: "info" | "error" }) {
 	return (
 		<div className={tone === "error" ? "status-banner error" : "status-banner"}>
-			<Text size="sm" className="pre-wrap">{text}</Text>
+			<Text size="sm" className="pre-wrap">
+				{text}
+			</Text>
 		</div>
 	)
 }
 
 function LintBanner({ result }: { result: DefinitionLintResult }) {
-	const lines = result.ok
-		? (result.warnings.length ? result.warnings : ["ok"])
-		: result.errors
+	const lines = result.ok ? (result.warnings.length ? result.warnings : ["ok"]) : result.errors
 	return (
 		<div className={result.ok ? "status-banner" : "status-banner error"}>
-			<Text size="sm" className="pre-wrap">{lines.join("\n")}</Text>
+			<Text size="sm" className="pre-wrap">
+				{lines.join("\n")}
+			</Text>
 		</div>
 	)
 }
@@ -616,14 +708,14 @@ function upsertTaskInCache(queryClient: ReturnType<typeof useQueryClient>, task:
 	queryClient.setQueryData<TaskDefinitionEntry[]>(queryKeys.tasks.all, (current = []) => {
 		const entry = taskListEntry(task)
 		const exists = current.some((item) => item.id === entry.id)
-		const next = exists ? current.map((item) => item.id === entry.id ? entry : item) : [...current, entry]
+		const next = exists ? current.map((item) => (item.id === entry.id ? entry : item)) : [...current, entry]
 		return [...next].sort((a, b) => a.name.localeCompare(b.name))
 	})
 }
 
 function taskListEntry(task: TaskPayload): TaskDefinitionEntry {
-	const { markdown: _markdown, ...entry } = task
-	return entry
+	// The list view doesn't need the (potentially large) markdown body.
+	return omit(task, "markdown")
 }
 
 function runStatusColor(status: TaskRunViewState["status"]) {

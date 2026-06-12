@@ -11,11 +11,11 @@ import {
 	Text,
 	TextInput,
 } from "@mantine/core"
-import type { TaskSchedulePolicy } from "@clara/shared"
+import { firstNonEmpty, type TaskSchedulePolicy } from "@clara/shared"
 
 type ScheduleMode = "off" | "cron" | "interval"
 
-type ScheduleUpdate = {
+interface ScheduleUpdate {
 	schedule: string | null
 	schedulePolicy?: TaskSchedulePolicy
 }
@@ -120,9 +120,8 @@ export function ScheduleEditor({
 		: (schedulePolicy?.staleAfterSeconds ?? 0) > 0
 			? "interval"
 			: "off"
-	const cronParts = schedule?.trim() && schedule.trim().split(/\s+/).length === 5
-		? schedule.trim().split(/\s+/)
-		: DEFAULT_CRON.split(" ")
+	const cronParts =
+		schedule?.trim()?.split(/\s+/).length === 5 ? schedule.trim().split(/\s+/) : DEFAULT_CRON.split(" ")
 
 	function emit(nextSchedule: string | null, nextPolicy?: TaskSchedulePolicy) {
 		onUpdate({
@@ -135,11 +134,14 @@ export function ScheduleEditor({
 		if (next === "off") {
 			emit(null, undefined)
 		} else if (next === "cron") {
-			emit(schedule?.trim() || DEFAULT_CRON, undefined)
+			emit(firstNonEmpty(schedule) ?? DEFAULT_CRON, undefined)
 		} else {
 			emit(null, {
 				...(schedulePolicy ?? {}),
-				staleAfterSeconds: Math.max(1, Math.floor(schedulePolicy?.staleAfterSeconds ?? DEFAULT_INTERVAL_SECONDS)),
+				staleAfterSeconds: Math.max(
+					1,
+					Math.floor(schedulePolicy?.staleAfterSeconds ?? DEFAULT_INTERVAL_SECONDS),
+				),
 				runWhen: schedulePolicy?.runWhen ?? "idle",
 			})
 		}
@@ -164,7 +166,9 @@ export function ScheduleEditor({
 			if (values.size === 0) values.add("*")
 		}
 		const parts = [...cronParts]
-		parts[index] = values.has("*") ? "*" : [...values].sort((a, b) => Number.parseInt(a) - Number.parseInt(b)).join(",")
+		parts[index] = values.has("*")
+			? "*"
+			: [...values].sort((a, b) => Number.parseInt(a) - Number.parseInt(b)).join(",")
 		emit(parts.join(" "), undefined)
 	}
 
@@ -236,14 +240,22 @@ export function ScheduleEditor({
 							const values = partValues(field.index)
 							return (
 								<div className="cron-field-row" key={field.label}>
-									<Text size="xs" fw={800} c="dimmed" tt="uppercase">{field.label}</Text>
+									<Text size="xs" fw={800} c="dimmed" tt="uppercase">
+										{field.label}
+									</Text>
 									<div className="cron-option-grid">
 										{field.options.map((option) => (
 											<Checkbox
 												key={option.value}
 												size="xs"
 												checked={values.has(option.value)}
-												onChange={(event) => toggleCronValue(field.index, option.value, event.currentTarget.checked)}
+												onChange={(event) =>
+													toggleCronValue(
+														field.index,
+														option.value,
+														event.currentTarget.checked,
+													)
+												}
 												label={`${option.value === "*" ? "*" : option.value} ${option.label}`}
 											/>
 										))}
@@ -342,19 +354,33 @@ function describeCron(parts: string[]): string {
 			time = `at :${minutes.map((m) => m.padStart(2, "0")).join("/")} past ${hours.map(formatHour).join(" & ")}`
 		}
 	} else if (minute !== "*") {
-		time = `at :${minute.split(",").map((m) => m.padStart(2, "0")).join("/")} past every hour`
+		time = `at :${minute
+			.split(",")
+			.map((m) => m.padStart(2, "0"))
+			.join("/")} past every hour`
 	} else if (hour !== "*") {
 		time = `every minute of ${hour.split(",").map(formatHour).join(" & ")}`
 	}
 
-	const dayPart = weekday !== "*"
-		? weekday.split(",").map((value) => weekdays[Number.parseInt(value)] ?? value).join(", ")
-		: day !== "*"
-			? day.split(",").map((value) => ordinal(Number.parseInt(value))).join(", ")
+	const dayPart =
+		weekday !== "*"
+			? weekday
+					.split(",")
+					.map((value) => weekdays[Number.parseInt(value)] ?? value)
+					.join(", ")
+			: day !== "*"
+				? day
+						.split(",")
+						.map((value) => ordinal(Number.parseInt(value)))
+						.join(", ")
+				: ""
+	const monthPart =
+		month !== "*"
+			? month
+					.split(",")
+					.map((value) => months[Number.parseInt(value)] ?? value)
+					.join(", ")
 			: ""
-	const monthPart = month !== "*"
-		? month.split(",").map((value) => months[Number.parseInt(value)] ?? value).join(", ")
-		: ""
 
 	return [time, dayPart, monthPart].filter(Boolean).join(" · ")
 }
