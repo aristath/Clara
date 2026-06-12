@@ -37,5 +37,6 @@
   "vitalsPollMs": 4000,
   "vitalsTargets": [
     { "name": "host", "url": "http://127.0.0.1:9300/metrics" }
-  ]
+  ],
+  "weatherLocation": "Corinth, Greece"
 }

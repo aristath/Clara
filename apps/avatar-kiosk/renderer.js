@@ -60,6 +60,7 @@ const glitchDiv = document.getElementById('div-glitch');
 const agendaEventsEl = document.getElementById('agenda-events');
 const agendaTodosEl = document.getElementById('agenda-todos');
 const agendaDateEl = document.getElementById('agenda-date');
+const agendaWeatherEl = document.getElementById('agenda-weather');
 const streamTextEl = document.getElementById('stream-text');
 divA.style.backgroundColor = MASK_COLOR;
 divB.style.backgroundColor = MASK_COLOR;
@@ -851,6 +852,18 @@ function connectTextEvents() {
 function renderAgenda(state = {}) {
   if (agendaDateEl) {
     agendaDateEl.textContent = state.date ? `${state.date.weekday} ${state.date.label}` : '—';
+  }
+
+  if (agendaWeatherEl) {
+    agendaWeatherEl.replaceChildren();
+    const w = state.weather;
+    if (w && typeof w.temp === 'number') {
+      agendaWeatherEl.append(
+        agendaEl('span', 'wx-icon', w.icon || ''),
+        agendaEl('span', 'wx-temp', `${w.temp}°`),
+        agendaEl('span', 'wx-cond', w.condition || ''),
+      );
+    }
   }
 
   if (agendaEventsEl) {

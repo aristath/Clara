@@ -116,6 +116,8 @@ function validateConfig(rawConfig) {
   if (typeof config.controlToken !== 'string') failConfig('controlToken must be a string');
   config.vitalsPollMs = requireNumber('vitalsPollMs', requireField('vitalsPollMs', rawConfig.vitalsPollMs));
   config.vitalsTargets = requireVitalsTargets('vitalsTargets', requireField('vitalsTargets', rawConfig.vitalsTargets));
+  // Optional, editable. "City, Country" (e.g. "Corinth, Greece") — empty disables weather.
+  config.weatherLocation = typeof rawConfig.weatherLocation === 'string' ? rawConfig.weatherLocation.trim() : '';
 
   return config;
 }
@@ -952,8 +954,9 @@ const AGENDA_POLL_MS = 15000;
 const AGENDA_MAX_EVENTS = 8;
 const AGENDA_MAX_TODOS = 8;
 let agendaRevision = 0;
-const agendaState = { revision: 0, updatedAt: 0, date: agendaDate(), events: [], todos: [] };
+const agendaState = { revision: 0, updatedAt: 0, date: agendaDate(), weather: null, events: [], todos: [] };
 const agendaClients = new Set();
+let weatherCoords = null; // { lat, lon, label } — geocoded once from config.weatherLocation
 
 function agendaDate() {
   const now = new Date();
@@ -1016,8 +1019,73 @@ function composeAgenda() {
     revision: agendaState.revision,
     updatedAt: agendaState.updatedAt,
     date: agendaState.date,
+    weather: agendaState.weather,
     events: agendaState.events,
     todos: agendaState.todos,
+  };
+}
+
+// ── Weather (Open-Meteo, no API key) ─────────────────────────────────────────
+// WMO weather codes → short condition + glyph.
+const WEATHER_CODES = {
+  0: ['Clear', '☀'], 1: ['Mainly clear', '🌤'], 2: ['Partly cloudy', '⛅'], 3: ['Overcast', '☁'],
+  45: ['Fog', '🌫'], 48: ['Rime fog', '🌫'],
+  51: ['Light drizzle', '🌦'], 53: ['Drizzle', '🌦'], 55: ['Heavy drizzle', '🌦'],
+  56: ['Freezing drizzle', '🌧'], 57: ['Freezing drizzle', '🌧'],
+  61: ['Light rain', '🌧'], 63: ['Rain', '🌧'], 65: ['Heavy rain', '🌧'],
+  66: ['Freezing rain', '🌧'], 67: ['Freezing rain', '🌧'],
+  71: ['Light snow', '🌨'], 73: ['Snow', '🌨'], 75: ['Heavy snow', '🌨'], 77: ['Snow grains', '🌨'],
+  80: ['Rain showers', '🌦'], 81: ['Rain showers', '🌦'], 82: ['Violent showers', '⛈'],
+  85: ['Snow showers', '🌨'], 86: ['Snow showers', '🌨'],
+  95: ['Thunderstorm', '⛈'], 96: ['Thunderstorm', '⛈'], 99: ['Thunderstorm', '⛈'],
+};
+
+async function fetchJson(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Geocode "City, Country" → coords. The country part (name or ISO code) filters
+// the matches so e.g. "Corinth, Greece" never resolves to Corinth, Mississippi.
+async function geocodeLocation(location) {
+  const [name, country] = location.split(',').map(s => s.trim());
+  if (!name) return null;
+  const data = await fetchJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=10&language=en&format=json`);
+  let results = Array.isArray(data?.results) ? data.results : [];
+  if (country) {
+    const c = country.toLowerCase();
+    const filtered = results.filter(r => (r.country || '').toLowerCase() === c || (r.country_code || '').toLowerCase() === c);
+    if (filtered.length) results = filtered;
+  }
+  const best = results.sort((a, b) => (b.population || 0) - (a.population || 0))[0];
+  return best ? { lat: best.latitude, lon: best.longitude, label: best.name } : null;
+}
+
+async function refreshWeather() {
+  if (!bootConfig.weatherLocation) return;
+  if (!weatherCoords) weatherCoords = await geocodeLocation(bootConfig.weatherLocation);
+  if (!weatherCoords) return; // geocode failed; retry next cycle
+  const data = await fetchJson(
+    `https://api.open-meteo.com/v1/forecast?latitude=${weatherCoords.lat}&longitude=${weatherCoords.lon}&current=temperature_2m,apparent_temperature,weather_code&timezone=auto`,
+  );
+  const cur = data?.current;
+  if (!cur || typeof cur.temperature_2m !== 'number') return; // keep last good reading
+  const [condition, icon] = WEATHER_CODES[cur.weather_code] ?? ['', '•'];
+  agendaState.weather = {
+    temp: Math.round(cur.temperature_2m),
+    feels: Math.round(cur.apparent_temperature),
+    condition,
+    icon,
+    label: weatherCoords.label,
   };
 }
 
@@ -1039,6 +1107,7 @@ async function refreshAgenda() {
   const [eventList, todoList] = await Promise.all([
     fetchClaraJson('/api/events'),
     fetchClaraJson('/api/todos?done=false'),
+    refreshWeather(),
   ]);
 
   // Each section updates only if its fetch succeeded — a transient Clara hiccup

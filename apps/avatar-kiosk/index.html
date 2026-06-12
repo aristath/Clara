@@ -206,6 +206,24 @@
       text-overflow: ellipsis;
     }
 
+    .agenda-weather {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin-top: -8px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .agenda-weather:empty {
+      display: none;
+    }
+
+    .agenda-weather .wx-icon { font-size: 20px; }
+    .agenda-weather .wx-temp { color: #f2e36b; font-variant-numeric: tabular-nums; }
+    .agenda-weather .wx-cond { color: #bbbbbb; }
+
     .agenda-block {
       min-height: 0;
       flex: 0 0 auto;
@@ -398,6 +416,7 @@
     </section>
     <section id="stream-panel" aria-live="polite">
       <div id="agenda-date" class="agenda-date">—</div>
+      <div id="agenda-weather" class="agenda-weather"></div>
       <div class="agenda-block">
         <div id="agenda-events"></div>
       </div>
