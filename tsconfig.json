@@ -27,6 +27,13 @@
 			"@clara/shared/*": ["packages/clara-shared/src/*"]
 		}
 	},
-	"include": ["src/**/*.ts", "src/**/*.js", "vite.config.ts", "vitest.config.ts", "vitest.setup.ts"],
+	"include": [
+		"src/**/*.ts",
+		"src/**/*.js",
+		"vite.config.ts",
+		"vitest.config.ts",
+		"vitest.e2e.config.ts",
+		"vitest.setup.ts"
+	],
 	"exclude": ["node_modules", "build", "apps/clara-web/dist"]
 }
