@@ -4,7 +4,7 @@ import { withAbortTimeout } from "./core/timeout.ts"
 export const DEFAULT_EMBEDDING_BASE_URL = "http://127.0.0.1:8091/v1"
 export const DEFAULT_EMBEDDING_MODEL = "ibm-granite/granite-embedding-311m-multilingual-r2"
 export const DEFAULT_EMBEDDING_DIMS = 768
-export const DEFAULT_EMBEDDING_TIMEOUT_MS = 30_000
+const DEFAULT_EMBEDDING_TIMEOUT_MS = 30_000
 
 export interface EmbeddingConfig {
 	baseUrl?: string

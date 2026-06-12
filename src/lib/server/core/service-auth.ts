@@ -7,7 +7,7 @@ import { sanitizeUserId } from "./users"
 
 export const SERVICE_TOKEN_HEADER = "x-clara-service-token"
 export const SERVICE_USER_HEADER = "x-clara-service-user"
-export const SERVICE_AUTH_CONFIG_PATH = join(SHARED_DIR, "service-auth.json")
+const SERVICE_AUTH_CONFIG_PATH = join(SHARED_DIR, "service-auth.json")
 
 export function serviceAuthToken(): string | null {
 	try {
@@ -19,7 +19,7 @@ export function serviceAuthToken(): string | null {
 	}
 }
 
-export function requireServiceAuthToken(): string {
+function requireServiceAuthToken(): string {
 	const token = serviceAuthToken()
 	if (!token) throw new Error(`Missing service auth token at ${SERVICE_AUTH_CONFIG_PATH}`)
 	return token

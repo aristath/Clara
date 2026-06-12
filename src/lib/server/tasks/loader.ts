@@ -37,7 +37,7 @@ export function taskDirHasOrchestrator(dir: string): boolean {
 }
 
 /** Get the path to task.js in a directory, or null. */
-export function getOrchestratorPath(dir: string): string | null {
+function getOrchestratorPath(dir: string): string | null {
 	if (!existsSync(dir)) return null
 	const taskJs = join(dir, "task.js")
 	return existsSync(taskJs) ? taskJs : null
@@ -51,7 +51,7 @@ export function readOrchestratorSource(dir: string): string | null {
 }
 
 /** Read optional task.json metadata from a task directory. */
-export function readTaskJson(dir: string): TaskJsonMeta | null {
+function readTaskJson(dir: string): TaskJsonMeta | null {
 	const jsonPath = join(dir, "task.json")
 	if (!existsSync(jsonPath)) return null
 	try {

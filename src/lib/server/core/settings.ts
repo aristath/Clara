@@ -59,7 +59,7 @@ export function loadDeviceSettings(): DeviceSettings {
 	return deviceSettingsFrom(stored ?? {})
 }
 
-export async function loadUserPreferences(): Promise<UserPreferences> {
+async function loadUserPreferences(): Promise<UserPreferences> {
 	const userSettings = await loadJson(userSettingsPath())
 	return userPreferencesFrom(userSettings)
 }

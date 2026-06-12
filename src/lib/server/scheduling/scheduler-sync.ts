@@ -18,7 +18,7 @@ interface CronRegistration {
 	destroy(): void
 }
 
-export interface CronTaskEntry {
+interface CronTaskEntry {
 	task: CronRegistration
 	schedule: string
 	scheduleId: string

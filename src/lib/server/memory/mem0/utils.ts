@@ -61,7 +61,7 @@ export function numberField(value: unknown): number | null {
 	return null
 }
 
-export function publicPayloadMetadata(payload: Record<string, unknown>): Record<string, unknown> {
+function publicPayloadMetadata(payload: Record<string, unknown>): Record<string, unknown> {
 	const metadata: Record<string, unknown> = {}
 	for (const [key, value] of Object.entries(payload)) {
 		if (!MEM0_PAYLOAD_INTERNAL_KEYS.has(key)) metadata[key] = value

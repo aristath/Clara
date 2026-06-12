@@ -15,7 +15,7 @@ export type ToolLoopChunk =
 	| { kind: "tool-result"; name: string; result: string }
 	| { kind: "done"; result: string }
 
-export type ToolLoopLogFn = (type: string, label: string | undefined, payload: string) => void
+type ToolLoopLogFn = (type: string, label: string | undefined, payload: string) => void
 
 export interface StreamWithToolsOptions {
 	systemPrompt?: string

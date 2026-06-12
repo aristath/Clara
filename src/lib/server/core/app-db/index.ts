@@ -34,7 +34,7 @@ export type {
 	WorkQueueStatus,
 } from "./types"
 
-export const APP_DB_PATH = join(CLARA_DIR, "app.sqlite")
+const APP_DB_PATH = join(CLARA_DIR, "app.sqlite")
 
 function buildAppHandle(db: DatabaseType) {
 	initializeAppSchema(db)

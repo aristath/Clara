@@ -22,7 +22,7 @@ interface RunEventRow {
 
 let interruptedMarked = false
 
-export function markInterruptedChatRunsOnce(): void {
+function markInterruptedChatRunsOnce(): void {
 	if (interruptedMarked) return
 	interruptedMarked = true
 	stmts.markRunningRunsInterrupted.run(Date.now())

@@ -4,7 +4,7 @@ import { createLLMOutputLoopGuard, LLMOutputLoopError, type LoopGuardConfig } fr
 
 type ChatChunk = OpenAI.Chat.ChatCompletionChunk
 
-export type LoopGuardAction = "heal" | "log"
+type LoopGuardAction = "heal" | "log"
 
 export interface LoopProtectedChatOptions {
 	signal?: AbortSignal

@@ -74,7 +74,7 @@ interface PromptOptions {
 	timeoutSeconds?: number
 }
 
-export interface OrchestratorContext {
+interface OrchestratorContext {
 	prompt: (file: string, options?: PromptOptions) => Promise<string>
 	run: (
 		file: string,

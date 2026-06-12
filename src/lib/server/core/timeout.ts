@@ -1,4 +1,4 @@
-export function normalizeTimeoutMs(timeoutMs: number | undefined, fallbackMs: number): number {
+function normalizeTimeoutMs(timeoutMs: number | undefined, fallbackMs: number): number {
 	const fallback = Math.max(1, Math.floor(fallbackMs))
 	if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs)) return fallback
 	return Math.max(1, Math.floor(timeoutMs))

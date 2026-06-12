@@ -1,7 +1,7 @@
 /** Sanity ceiling on a step's timeout — well beyond any real task, bounds absurd values. */
 const MAX_STEP_TIMEOUT_SECONDS = 24 * 60 * 60
 
-export class StepTimeoutError extends Error {
+class StepTimeoutError extends Error {
 	constructor(readonly seconds: number) {
 		super(`Step timed out after ${seconds}s`)
 		this.name = "StepTimeoutError"

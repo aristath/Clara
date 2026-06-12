@@ -5,7 +5,7 @@ import type { AvatarStatus, AvatarValue } from "$lib/types/avatar"
 const DEFAULT_AVATAR_BASE_URL = "http://127.0.0.1:2747"
 const DEFAULT_TIMEOUT_MS = 3000
 
-export function avatarBaseUrl(): string {
+function avatarBaseUrl(): string {
 	const raw = (process.env.CLARA_AVATAR_BASE_URL ?? DEFAULT_AVATAR_BASE_URL).trim()
 	let url: URL
 	try {

@@ -3,7 +3,7 @@ export interface ClaraWebRuntimeConfig {
 	routerBasePath: string
 }
 
-export const defaultRuntimeConfig: ClaraWebRuntimeConfig = {
+const defaultRuntimeConfig: ClaraWebRuntimeConfig = {
 	apiBaseUrl: "",
 	routerBasePath: "",
 }
@@ -24,7 +24,7 @@ export async function loadRuntimeConfig(
 	}
 }
 
-export function normalizeRuntimeConfig(input: unknown): ClaraWebRuntimeConfig {
+function normalizeRuntimeConfig(input: unknown): ClaraWebRuntimeConfig {
 	if (!isRecord(input)) return defaultRuntimeConfig
 	return {
 		apiBaseUrl: normalizeBaseUrl(input.apiBaseUrl),

@@ -4,8 +4,8 @@ import { firstNonEmpty } from "@clara/shared"
 import { SHARED_DIR } from "../core/paths"
 import { currentUserId, DEFAULT_USER_ID } from "../core/users"
 
-export const TELEGRAM_CONFIG_PATH = join(SHARED_DIR, "telegram.json")
-export const TELEGRAM_STATE_PATH = join(SHARED_DIR, "telegram-state.json")
+const TELEGRAM_CONFIG_PATH = join(SHARED_DIR, "telegram.json")
+const TELEGRAM_STATE_PATH = join(SHARED_DIR, "telegram-state.json")
 
 const DEFAULT_API_ROOT = "https://api.telegram.org"
 const DEFAULT_SESSION_NAME = "Remote"
@@ -27,13 +27,13 @@ export interface TelegramConfig {
 	pairingCode?: string
 }
 
-export interface TelegramUserRoute {
+interface TelegramUserRoute {
 	userId: string
 	chatId: string
 	label?: string
 }
 
-export interface TelegramState {
+interface TelegramState {
 	lastUpdateId: number | null
 }
 
@@ -121,7 +121,7 @@ export function telegramConfigured(config: TelegramConfig): boolean {
 	return Boolean(config.enabled && config.botToken && Object.keys(config.users).length > 0)
 }
 
-export function redactTelegramToken(token: string): string {
+function redactTelegramToken(token: string): string {
 	if (!token) return ""
 	if (token.length <= 10) return "[configured]"
 	return `${token.slice(0, 6)}...${token.slice(-4)}`
@@ -267,7 +267,7 @@ export function telegramRouteForUpdate(update: TelegramUpdate, config: TelegramC
 	return fromId ? (config.users[fromId] ?? null) : null
 }
 
-export function telegramChatIdForUser(config: TelegramConfig, userId: string): string {
+function telegramChatIdForUser(config: TelegramConfig, userId: string): string {
 	const route = Object.values(config.users).find((candidate) => candidate.userId === userId)
 	return route?.chatId ?? ""
 }
