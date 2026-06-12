@@ -1,0 +1,30 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = tab
+tab_width = 4
+
+# Python — Ruff/black format with 4 spaces.
+[*.py]
+indent_style = space
+indent_size = 4
+
+# Rust — rustfmt uses 4 spaces.
+[*.rs]
+indent_style = space
+indent_size = 4
+
+# YAML — the spec forbids tab indentation.
+[*.{yml,yaml}]
+indent_style = space
+indent_size = 2
+
+# Markdown — spaces read more naturally; trailing spaces are significant.
+[*.{md,markdown}]
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = false

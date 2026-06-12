@@ -1,0 +1,22 @@
+# Build output & deps
+node_modules
+dist
+build
+.svelte-kit
+coverage
+
+# Vendored / generated
+apps/avatar-kiosk/vendor
+apps/*/target
+**/*.min.js
+package-lock.json
+
+# Other languages have their own formatters (Ruff, rustfmt)
+**/*.py
+**/*.rs
+
+# Agent/tooling dirs
+.claude
+.codex
+.agents
+.ergon.studio
