@@ -957,6 +957,8 @@ let agendaRevision = 0;
 const agendaState = { revision: 0, updatedAt: 0, date: agendaDate(), weather: null, events: [], todos: [] };
 const agendaClients = new Set();
 let weatherCoords = null; // { lat, lon, label } — geocoded once from config.weatherLocation
+let weatherFetchedAt = 0;
+const WEATHER_MIN_INTERVAL_MS = 10 * 60 * 1000; // Open-Meteo refreshes ~hourly; don't re-fetch faster than this
 
 function agendaDate() {
   const now = new Date();
@@ -1072,6 +1074,9 @@ async function geocodeLocation(location) {
 
 async function refreshWeather() {
   if (!bootConfig.weatherLocation) return;
+  // Throttle: the agenda loop runs every 15s, but weather barely changes — keep
+  // the cached reading and only hit Open-Meteo every WEATHER_MIN_INTERVAL_MS.
+  if (weatherFetchedAt && Date.now() - weatherFetchedAt < WEATHER_MIN_INTERVAL_MS) return;
   if (!weatherCoords) weatherCoords = await geocodeLocation(bootConfig.weatherLocation);
   if (!weatherCoords) return; // geocode failed; retry next cycle
   const data = await fetchJson(
@@ -1106,6 +1111,7 @@ async function refreshWeather() {
     label: weatherCoords.label,
     forecast,
   };
+  weatherFetchedAt = Date.now(); // only on success, so failures retry on the next cycle
 }
 
 function publishAgenda() {
