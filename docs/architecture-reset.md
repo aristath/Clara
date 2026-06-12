@@ -72,12 +72,12 @@ clear. The first goal is a clean modular monolith, not a multi-language system.
 Each concept must have one owner. Other representations can exist only as caches,
 views, or logs.
 
-| Concept | Source of truth | Notes |
-|---|---|---|
-| Device settings | `~/.clara/app.sqlite` | LLM endpoint, MCP config, memory backend, scheduler settings, shared integrations. |
-| User preferences | `~/.clara/users/<user-id>/settings.json` | UI preferences and user-specific behavior only. If these ever move to user SQLite, migrate them fully and update this row. |
-| Shared identity | `~/.clara/identity/SOUL.md` | Clara's shared identity prose. |
-| User identity | `~/.clara/users/<user-id>/identity/USER.md` | Per-human profile/context prose. |
+| Concept          | Source of truth                             | Notes                                                                                                                      |
+| ---------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Device settings  | `~/.clara/app.sqlite`                       | LLM endpoint, MCP config, memory backend, scheduler settings, shared integrations.                                         |
+| User preferences | `~/.clara/users/<user-id>/settings.json`    | UI preferences and user-specific behavior only. If these ever move to user SQLite, migrate them fully and update this row. |
+| Shared identity  | `~/.clara/identity/SOUL.md`                 | Clara's shared identity prose.                                                                                             |
+| User identity    | `~/.clara/users/<user-id>/identity/USER.md` | Per-human profile/context prose.                                                                                           |
 
 | Tasks | `data/tasks/<task-id>.md` and `~/.clara/tasks/<task-id>.md` | Human-editable automation definitions. |
 | Task runs | `~/.clara/app.sqlite` | Manual and scheduled runs use the same durable model. |
@@ -88,7 +88,8 @@ views, or logs.
 ~/.clara/tasks/<task-id>.md
 
 ~/.clara/tasks/<task-id>.md
-```
+
+````
 
 Do not keep workflow, pipeline, and task as parallel automation concepts. There
 should be one top-level automation concept and one storage path.
@@ -298,7 +299,7 @@ src/lib/server/integrations/
   telegram.ts
   shell.ts
   shell-exec.ts
-```
+````
 
 These folders are not plugins and should not need a dynamic module loader. They
 are ownership boundaries inside one app.

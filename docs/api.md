@@ -44,41 +44,41 @@ Cancel an active chat run by `runId` or `sessionId`.
 
 ## Sessions And Messages
 
-| Method | Route | Purpose |
-|---|---|---|
-| `GET` | `/api/sessions` | List active sessions; `?archived=1` lists archived sessions |
-| `POST` | `/api/sessions` | Create a session |
-| `GET` | `/api/sessions/<id>` | Read a session |
-| `PUT` | `/api/sessions/<id>` | Rename, change agent, archive, or unarchive |
-| `DELETE` | `/api/sessions/<id>` | Delete a session and messages |
-| `GET` | `/api/sessions/<id>/messages` | Read messages |
-| `POST` | `/api/sessions/<id>/messages` | Append one message |
-| `PUT` | `/api/sessions/<id>/messages` | Replace all messages, used after compaction |
-| `POST` | `/api/messages/<id>/reaction` | Record a message reaction |
-| `GET` | `/api/sessions/<id>/reactions` | List reactions for a session |
+| Method   | Route                          | Purpose                                                     |
+| -------- | ------------------------------ | ----------------------------------------------------------- |
+| `GET`    | `/api/sessions`                | List active sessions; `?archived=1` lists archived sessions |
+| `POST`   | `/api/sessions`                | Create a session                                            |
+| `GET`    | `/api/sessions/<id>`           | Read a session                                              |
+| `PUT`    | `/api/sessions/<id>`           | Rename, change agent, archive, or unarchive                 |
+| `DELETE` | `/api/sessions/<id>`           | Delete a session and messages                               |
+| `GET`    | `/api/sessions/<id>/messages`  | Read messages                                               |
+| `POST`   | `/api/sessions/<id>/messages`  | Append one message                                          |
+| `PUT`    | `/api/sessions/<id>/messages`  | Replace all messages, used after compaction                 |
+| `POST`   | `/api/messages/<id>/reaction`  | Record a message reaction                                   |
+| `GET`    | `/api/sessions/<id>/reactions` | List reactions for a session                                |
 
 ## Assets
 
-| Method | Route | Purpose |
-|---|---|---|
-| `POST` | `/api/assets` | Upload an image asset via `multipart/form-data` field `file` |
-| `GET` | `/api/assets/<id>` | Serve an asset |
+| Method | Route              | Purpose                                                      |
+| ------ | ------------------ | ------------------------------------------------------------ |
+| `POST` | `/api/assets`      | Upload an image asset via `multipart/form-data` field `file` |
+| `GET`  | `/api/assets/<id>` | Serve an asset                                               |
 
 Assets are stored under the active user's `assets/` directory and referenced from chat message content.
 
 ## Tasks
 
-| Method | Route | Purpose |
-|---|---|---|
-| `GET` | `/api/tasks` | List core and user task definitions |
-| `POST` | `/api/tasks` | Create a disabled user task from `{ "name": "..." }` |
-| `GET` | `/api/tasks/<id>` | Read one task, including its Markdown source |
-| `PUT` | `/api/tasks/<id>` | Save `{ "markdown": "..." }` to `~/.clara/tasks` and resync scheduling |
-| `DELETE` | `/api/tasks/<id>` | Delete a local task file or local Core override and resync scheduling |
-| `GET` | `/api/tasks/<id>/validate` | Lint a task's step structure, references, and schedule |
-| `POST` | `/api/tasks/<id>/run` | Queue a manual run and stream live SSE events |
-| `GET` | `/api/tasks/<id>/run` | Reconnect to an active or recently completed manual live stream |
-| `DELETE` | `/api/tasks/<id>/run` | Cancel active work for this task id |
+| Method   | Route                      | Purpose                                                                |
+| -------- | -------------------------- | ---------------------------------------------------------------------- |
+| `GET`    | `/api/tasks`               | List core and user task definitions                                    |
+| `POST`   | `/api/tasks`               | Create a disabled user task from `{ "name": "..." }`                   |
+| `GET`    | `/api/tasks/<id>`          | Read one task, including its Markdown source                           |
+| `PUT`    | `/api/tasks/<id>`          | Save `{ "markdown": "..." }` to `~/.clara/tasks` and resync scheduling |
+| `DELETE` | `/api/tasks/<id>`          | Delete a local task file or local Core override and resync scheduling  |
+| `GET`    | `/api/tasks/<id>/validate` | Lint a task's step structure, references, and schedule                 |
+| `POST`   | `/api/tasks/<id>/run`      | Queue a manual run and stream live SSE events                          |
+| `GET`    | `/api/tasks/<id>/run`      | Reconnect to an active or recently completed manual live stream        |
+| `DELETE` | `/api/tasks/<id>/run`      | Cancel active work for this task id                                    |
 
 Tasks load from `data/tasks/*.md` first and `~/.clara/tasks/*.md` second. A
 local file with the same id as a Core task replaces the Core task at runtime.
@@ -121,41 +121,41 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`
 
 ## Configuration And Metadata
 
-| Method | Route | Purpose |
-|---|---|---|
-| `GET` | `/api/settings` | Read effective settings |
-| `POST` | `/api/settings/device` | Save device-wide runtime settings |
-| `POST` | `/api/settings/user-preferences` | Save active user's preferences |
-| `GET` | `/api/agents` | List agents |
-| `GET` | `/api/skills` | List skills |
-| `POST` | `/api/skills` | Create a user skill |
-| `GET` | `/api/skills/<id>` | Read one skill |
-| `PUT` | `/api/skills/<id>` | Update a user skill |
-| `DELETE` | `/api/skills/<id>` | Delete or disable a skill |
-| `GET` | `/api/auth/status` | Read login state and public profile list |
-| `POST` | `/api/auth/login` | Login with username and PIN |
-| `POST` | `/api/auth/logout` | Clear the login cookie |
-| `GET` | `/api/users` | List local profiles |
-| `GET` | `/api/users/me` | Read active profile details |
-| `PUT` | `/api/users/me` | Update active profile name or PIN |
-| `POST` | `/api/users/active` | Login-compatible active profile switch with PIN |
-| `GET` | `/api/identity` | Read active identity files |
-| `PUT` | `/api/identity` | Save active identity files |
-| `GET` | `/api/health` | Check LLM connectivity |
-| `GET` | `/api/diagnostics` | Runtime diagnostics |
+| Method   | Route                            | Purpose                                         |
+| -------- | -------------------------------- | ----------------------------------------------- |
+| `GET`    | `/api/settings`                  | Read effective settings                         |
+| `POST`   | `/api/settings/device`           | Save device-wide runtime settings               |
+| `POST`   | `/api/settings/user-preferences` | Save active user's preferences                  |
+| `GET`    | `/api/agents`                    | List agents                                     |
+| `GET`    | `/api/skills`                    | List skills                                     |
+| `POST`   | `/api/skills`                    | Create a user skill                             |
+| `GET`    | `/api/skills/<id>`               | Read one skill                                  |
+| `PUT`    | `/api/skills/<id>`               | Update a user skill                             |
+| `DELETE` | `/api/skills/<id>`               | Delete or disable a skill                       |
+| `GET`    | `/api/auth/status`               | Read login state and public profile list        |
+| `POST`   | `/api/auth/login`                | Login with username and PIN                     |
+| `POST`   | `/api/auth/logout`               | Clear the login cookie                          |
+| `GET`    | `/api/users`                     | List local profiles                             |
+| `GET`    | `/api/users/me`                  | Read active profile details                     |
+| `PUT`    | `/api/users/me`                  | Update active profile name or PIN               |
+| `POST`   | `/api/users/active`              | Login-compatible active profile switch with PIN |
+| `GET`    | `/api/identity`                  | Read active identity files                      |
+| `PUT`    | `/api/identity`                  | Save active identity files                      |
+| `GET`    | `/api/health`                    | Check LLM connectivity                          |
+| `GET`    | `/api/diagnostics`               | Runtime diagnostics                             |
 
 ## Memory And Activity
 
-| Method | Route | Purpose |
-|---|---|---|
-| `GET` | `/api/activity/stream` | SSE stream of chat, LLM, tool, task, and system activity |
-| `GET` | `/api/memory/memories` | List memories |
-| `POST` | `/api/memory/memories` | Create a memory |
-| `POST` | `/api/memory/dedup-store` | Deduplicate and store or reinforce a memory |
-| `PATCH` | `/api/memory/memories/<id>` | Update memory content, tags, or metadata |
-| `DELETE` | `/api/memory/memories/<id>` | Delete a memory |
-| `POST` | `/api/memory/memories/<id>/reinforce` | Reinforce a memory |
-| `GET` | `/api/memory/stats` | Memory stats |
+| Method   | Route                                 | Purpose                                                  |
+| -------- | ------------------------------------- | -------------------------------------------------------- |
+| `GET`    | `/api/activity/stream`                | SSE stream of chat, LLM, tool, task, and system activity |
+| `GET`    | `/api/memory/memories`                | List memories                                            |
+| `POST`   | `/api/memory/memories`                | Create a memory                                          |
+| `POST`   | `/api/memory/dedup-store`             | Deduplicate and store or reinforce a memory              |
+| `PATCH`  | `/api/memory/memories/<id>`           | Update memory content, tags, or metadata                 |
+| `DELETE` | `/api/memory/memories/<id>`           | Delete a memory                                          |
+| `POST`   | `/api/memory/memories/<id>/reinforce` | Reinforce a memory                                       |
+| `GET`    | `/api/memory/stats`                   | Memory stats                                             |
 
 `GET /api/memory/memories` accepts `q`, `limit`, `offset`, any additional query parameter as an exact metadata filter, and repeated or comma-separated `tag` values.
 
@@ -182,10 +182,10 @@ The response includes queued `item` or `items` with `id`, `scheduleId`, `taskId`
 
 ## Telegram
 
-| Method | Route | Purpose |
-|---|---|---|
-| `POST` | `/api/telegram/send` | Send a Telegram message |
-| `GET` | `/api/telegram/status` | Read Telegram bridge status |
+| Method | Route                  | Purpose                     |
+| ------ | ---------------------- | --------------------------- |
+| `POST` | `/api/telegram/send`   | Send a Telegram message     |
+| `GET`  | `/api/telegram/status` | Read Telegram bridge status |
 
 ## Error Format
 

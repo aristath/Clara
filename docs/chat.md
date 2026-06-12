@@ -32,10 +32,10 @@ The chat endpoint (`POST /api/chat`) accepts a list of multipart messages and an
 }
 ```
 
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `messages` | ChatMessage[] | Yes | Conversation history in the app's multipart message format |
-| `agentId` | string | No | ID of the agent to use (sets system prompt and temperature) |
+| Field      | Type          | Required | Description                                                 |
+| ---------- | ------------- | -------- | ----------------------------------------------------------- |
+| `messages` | ChatMessage[] | Yes      | Conversation history in the app's multipart message format  |
+| `agentId`  | string        | No       | ID of the agent to use (sets system prompt and temperature) |
 
 ## Response
 
@@ -214,6 +214,7 @@ Messages use the app's multipart format:
 The chat endpoint converts this internal format into the provider's OpenAI-compatible message format at request time. Image parts are loaded from local asset storage and sent as `image_url` data URLs. The model also receives each attached image's local asset path so it can call `edit_image` for deterministic edits, or `attach_image` for images created by other tools.
 
 Messages are stored in SQLite with:
+
 - `id`: auto-incrementing integer
 - `session_id`: UUID referencing the session
 - `role`: `"user"` or `"assistant"`
@@ -260,8 +261,8 @@ The database uses WAL mode for concurrent read performance.
 
 ## API Endpoints
 
-| Method | Path | Description |
-|---|---|---|
-| `POST` | `/api/chat` | Send messages, receive streaming response |
-| `POST` | `/api/assets` | Upload an image asset |
-| `GET` | `/api/assets/<id>` | Serve image bytes or metadata with `?meta=1` |
+| Method | Path               | Description                                  |
+| ------ | ------------------ | -------------------------------------------- |
+| `POST` | `/api/chat`        | Send messages, receive streaming response    |
+| `POST` | `/api/assets`      | Upload an image asset                        |
+| `GET`  | `/api/assets/<id>` | Serve image bytes or metadata with `?meta=1` |

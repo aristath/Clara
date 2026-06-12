@@ -49,11 +49,11 @@ Higher `--image-guidance` (1.5 to 2.5) preserves the source more closely. Lower 
 
 ## When To Use Each Mode
 
-| Request | Command |
-|---------|---------|
-| "Generate an image of a mountain" | `txt2img` |
-| "Make this photo look like a painting" | `img2img` |
-| "Remove the couch pillows" | `edit` |
-| "Add a green curtain to the window" | `edit` |
-| "Change the wall color to blue" | `edit` |
+| Request                                   | Command                      |
+| ----------------------------------------- | ---------------------------- |
+| "Generate an image of a mountain"         | `txt2img`                    |
+| "Make this photo look like a painting"    | `img2img`                    |
+| "Remove the couch pillows"                | `edit`                       |
+| "Add a green curtain to the window"       | `edit`                       |
+| "Change the wall color to blue"           | `edit`                       |
 | Crop, resize, annotate, recolor (precise) | `edit_image` (built-in tool) |

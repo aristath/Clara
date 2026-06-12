@@ -8,32 +8,32 @@ The registry does not own tool behavior. It imports focused groups such as `file
 
 ## Built-In Tools
 
-| Tool | Purpose |
-|---|---|
-| `read_file` | Read a UTF-8 file |
-| `write_file` | Write or append a UTF-8 file |
-| `list_directory` | List files and directories |
-| `run_shell` | Run a shell command with a timeout |
-| `read_url` | Read a URL through the URL summarizer service |
-| `event_item_add` | Add a local Clara event item |
-| `event_item_change` | Change a local Clara event item |
-| `event_item_remove` | Remove a local Clara event item |
-| `event_item_show` | Show one local Clara event item |
-| `event_query` | Query local event items by text and/or RecurrenceRule-expanded JSON date range |
-| `remember_memory` | Store a semantic memory |
-| `search_memories` | Search stored memories by meaning and optional filters |
-| `list_memories` | List stored memories with optional semantic metadata filters |
-| `query_memory_ids` | Query the memory database with deterministic filters and return only matching IDs |
-| `update_memory` | Update memory content, tags, or metadata |
-| `delete_memory` | Delete a memory |
-| `notify_user` | Send a Telegram notification |
-| `search_previous_chats` | Semantic search over previous chats |
-| `list_tasks` | List configured Clara tasks |
-| `run_task` | Start a configured Clara task and return the durable run ID |
-| `edit_image` | Run a Pillow edit script and attach the result |
-| `attach_image` | Attach an image from a file path or data URL |
-| `avatar_list_expressions` | List live Clara avatar expressions and usage notes |
-| `avatar_set_expression` | Set the live Clara avatar expression |
+| Tool                      | Purpose                                                                           |
+| ------------------------- | --------------------------------------------------------------------------------- |
+| `read_file`               | Read a UTF-8 file                                                                 |
+| `write_file`              | Write or append a UTF-8 file                                                      |
+| `list_directory`          | List files and directories                                                        |
+| `run_shell`               | Run a shell command with a timeout                                                |
+| `read_url`                | Read a URL through the URL summarizer service                                     |
+| `event_item_add`          | Add a local Clara event item                                                      |
+| `event_item_change`       | Change a local Clara event item                                                   |
+| `event_item_remove`       | Remove a local Clara event item                                                   |
+| `event_item_show`         | Show one local Clara event item                                                   |
+| `event_query`             | Query local event items by text and/or RecurrenceRule-expanded JSON date range    |
+| `remember_memory`         | Store a semantic memory                                                           |
+| `search_memories`         | Search stored memories by meaning and optional filters                            |
+| `list_memories`           | List stored memories with optional semantic metadata filters                      |
+| `query_memory_ids`        | Query the memory database with deterministic filters and return only matching IDs |
+| `update_memory`           | Update memory content, tags, or metadata                                          |
+| `delete_memory`           | Delete a memory                                                                   |
+| `notify_user`             | Send a Telegram notification                                                      |
+| `search_previous_chats`   | Semantic search over previous chats                                               |
+| `list_tasks`              | List configured Clara tasks                                                       |
+| `run_task`                | Start a configured Clara task and return the durable run ID                       |
+| `edit_image`              | Run a Pillow edit script and attach the result                                    |
+| `attach_image`            | Attach an image from a file path or data URL                                      |
+| `avatar_list_expressions` | List live Clara avatar expressions and usage notes                                |
+| `avatar_set_expression`   | Set the live Clara avatar expression                                              |
 
 Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansion](path-expansion.md).
 
@@ -60,20 +60,20 @@ enough for follow-up recall steps.
 
 Supported query knobs:
 
-| Parameter | Meaning |
-|---|---|
-| `text` | Optional case-insensitive text match |
+| Parameter     | Meaning                                                                              |
+| ------------- | ------------------------------------------------------------------------------------ |
+| `text`        | Optional case-insensitive text match                                                 |
 | `text_fields` | Top-level payload fields searched by `text`; defaults to `data` and `textLemmatized` |
-| `tags_all` | Every listed tag must be present |
-| `tags_any` | At least one listed tag must be present |
-| `tags_none` | None of the listed tags may be present |
-| `where` | Structured top-level payload filters |
-| `date_field` | Field used by `date_from` and `date_to`; defaults to `as_of` |
-| `date_from` | Inclusive lower bound for the date field |
-| `date_to` | Inclusive upper bound for the date field |
-| `sort` | Ordered list of payload fields and directions |
-| `limit` | Optional maximum number of IDs; omit to return all matches |
-| `offset` | Optional number of matches to skip |
+| `tags_all`    | Every listed tag must be present                                                     |
+| `tags_any`    | At least one listed tag must be present                                              |
+| `tags_none`   | None of the listed tags may be present                                               |
+| `where`       | Structured top-level payload filters                                                 |
+| `date_field`  | Field used by `date_from` and `date_to`; defaults to `as_of`                         |
+| `date_from`   | Inclusive lower bound for the date field                                             |
+| `date_to`     | Inclusive upper bound for the date field                                             |
+| `sort`        | Ordered list of payload fields and directions                                        |
+| `limit`       | Optional maximum number of IDs; omit to return all matches                           |
+| `offset`      | Optional number of matches to skip                                                   |
 
 `where` filters support `eq`, `ne`, `contains`, `starts_with`, `ends_with`,
 `gt`, `gte`, `lt`, `lte`, `exists`, `not_exists`, `in`, and `not_in`.
@@ -83,9 +83,7 @@ Example:
 ```json
 {
   "tags_all": ["EXAMPLE.US"],
-  "where": [
-    { "field": "kind", "op": "eq", "value": "research-summary" }
-  ],
+  "where": [{ "field": "kind", "op": "eq", "value": "research-summary" }],
   "sort": [
     { "field": "as_of", "direction": "desc" },
     { "field": "updatedAt", "direction": "desc" }
@@ -96,7 +94,7 @@ Example:
 Example result:
 
 ```json
-["00000000-0000-4000-8000-000000000001","00000000-0000-4000-8000-000000000002"]
+["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]
 ```
 
 ### `read_url`
@@ -119,13 +117,13 @@ The scratchpad is a temporary workspace for drafts and conversational notes. It
 must not become a substitute store for memories, events, task work files,
 scheduled tasks, identity, or settings.
 
-| Tool | Purpose |
-|---|---|
-| `scratchpad_read` | Read a temporary workspace file |
-| `scratchpad_write` | Write or append a temporary draft or note |
-| `scratchpad_list` | List temporary workspace files |
-| `scratchpad_json_read` | Read temporary structured JSON, returning `null` when missing |
-| `scratchpad_json_write` | Atomically write temporary structured JSON |
+| Tool                    | Purpose                                                       |
+| ----------------------- | ------------------------------------------------------------- |
+| `scratchpad_read`       | Read a temporary workspace file                               |
+| `scratchpad_write`      | Write or append a temporary draft or note                     |
+| `scratchpad_list`       | List temporary workspace files                                |
+| `scratchpad_json_read`  | Read temporary structured JSON, returning `null` when missing |
+| `scratchpad_json_write` | Atomically write temporary structured JSON                    |
 
 ## Task Tools
 

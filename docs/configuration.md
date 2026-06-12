@@ -25,12 +25,12 @@ memory-context display settings.
 
 ## Environment
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `CLARA_SUMMARIZER_MODEL` | `Xenova/multilingual-e5-small` | Local extractive summary embedding model |
-| `CLARA_TRANSFORMERS_CACHE` | `~/.clara/models/transformers` | Transformers.js model cache directory |
-| `CLARA_AUTONOMY_INTERVAL_MS` | `300000` | Idle autonomy interval in milliseconds |
-| `ACTIVITY_HEARTBEAT_MS` | `1500` | Default activity heartbeat interval in milliseconds; editable in Settings -> Device Runtime |
+| Variable                     | Default                        | Meaning                                                                                     |
+| ---------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------- |
+| `CLARA_SUMMARIZER_MODEL`     | `Xenova/multilingual-e5-small` | Local extractive summary embedding model                                                    |
+| `CLARA_TRANSFORMERS_CACHE`   | `~/.clara/models/transformers` | Transformers.js model cache directory                                                       |
+| `CLARA_AUTONOMY_INTERVAL_MS` | `300000`                       | Idle autonomy interval in milliseconds                                                      |
+| `ACTIVITY_HEARTBEAT_MS`      | `1500`                         | Default activity heartbeat interval in milliseconds; editable in Settings -> Device Runtime |
 
 ## Tool Permissions
 
