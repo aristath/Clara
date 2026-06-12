@@ -31,19 +31,13 @@ export default tseslint.config(
 			},
 		},
 		rules: {
+			// Convention: a leading underscore marks an intentionally-unused binding.
 			"@typescript-eslint/no-unused-vars": [
 				"error",
 				{ argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
 			],
-			// Allow void-returning handlers on JSX event props.
+			// Standard React config: async handlers on JSX event props are fine.
 			"@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
-			// Visible but non-blocking: these fire at untyped (any) boundaries we adopt gradually.
-			"@typescript-eslint/no-explicit-any": "warn",
-			"@typescript-eslint/no-unsafe-assignment": "warn",
-			"@typescript-eslint/no-unsafe-member-access": "warn",
-			"@typescript-eslint/no-unsafe-call": "warn",
-			"@typescript-eslint/no-unsafe-return": "warn",
-			"@typescript-eslint/no-unsafe-argument": "warn",
 		},
 	},
 
@@ -53,15 +47,18 @@ export default tseslint.config(
 		extends: [reactHooks.configs.flat["recommended-latest"]],
 	},
 
-	// Browser JS — the kiosk page + avatar renderer.
+	// Browser JS — the kiosk page renderer runs in Firefox.
 	{
-		files: ["apps/avatar-kiosk/**/*.{js,mjs}"],
+		files: ["apps/avatar-kiosk/renderer.js"],
 		languageOptions: { sourceType: "module", globals: { ...globals.browser } },
 	},
 
-	// Node JS — build scripts and root config files.
+	// Node JS — the kiosk server, build scripts, root config files, and task step
+	// scripts. Task step files (.mjs) run as real Node subprocesses via the runner;
+	// only the orchestrator `task.js` runs in the VM sandbox (it declares its
+	// injected globals inline instead).
 	{
-		files: ["scripts/**/*.{js,mjs}", "*.{js,mjs,cjs}"],
+		files: ["apps/avatar-kiosk/server.mjs", "scripts/**/*.{js,mjs}", "data/tasks/**/*.mjs", "*.{js,mjs,cjs}"],
 		languageOptions: { globals: { ...globals.node } },
 	},
 
@@ -71,10 +68,18 @@ export default tseslint.config(
 		languageOptions: { globals: { ...globals.node } },
 	},
 
-	// Plain JS never gets the type-aware rule set.
+	// Plain JS never gets the type-aware rule set. Apply the same unused-vars
+	// convention as TypeScript so a leading underscore marks an intentionally-unused
+	// binding everywhere (the type-aware block sets this for .ts via the TS rule).
 	{
 		files: ["**/*.{js,mjs,cjs}"],
 		extends: [tseslint.configs.disableTypeChecked],
+		rules: {
+			"no-unused-vars": [
+				"error",
+				{ argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
+			],
+		},
 	},
 
 	// Turn off rules that conflict with Prettier — must be last.
