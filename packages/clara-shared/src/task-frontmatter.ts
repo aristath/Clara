@@ -1,3 +1,4 @@
+import { firstNonEmpty } from "./strings.ts"
 import type { TaskSchedulePolicy } from "./types.ts"
 
 type FrontmatterValue = string | number | boolean | null
@@ -49,7 +50,7 @@ export function updateTaskScheduleMarkdown(
 function splitFrontmatter(markdown: string): FrontmatterBlock {
 	const newline: "\n" | "\r\n" = markdown.includes("\r\n") ? "\r\n" : "\n"
 	const normalized = markdown.replace(/\r\n/g, "\n")
-	const match = normalized.match(/^---\n([\s\S]*?)\n---([\s\S]*)$/)
+	const match = /^---\n([\s\S]*?)\n---([\s\S]*)$/.exec(normalized)
 	if (!match) throw new Error("Task markdown must start with frontmatter")
 	return {
 		lines: match[1].split("\n"),
@@ -62,7 +63,7 @@ function parseFrontmatterLines(lines: string[]): Record<string, FrontmatterValue
 	const data: Record<string, FrontmatterValue> = {}
 	for (const [index, line] of lines.entries()) {
 		if (!line.trim()) continue
-		const parts = line.match(/^([A-Za-z0-9_.-]+):(?:\s*(.*))?$/)
+		const parts = /^([A-Za-z0-9_.-]+):(?:\s*(.*))?$/.exec(line)
 		if (!parts) throw new Error(`Invalid metadata line ${index + 1}`)
 		data[parts[1]] = parseScalar(parts[2] ?? "")
 	}
@@ -79,7 +80,7 @@ function updateFrontmatterLines(
 	let insertAt = -1
 
 	for (const line of lines) {
-		const key = line.match(/^([A-Za-z0-9_.-]+):/)?.[1]
+		const key = /^([A-Za-z0-9_.-]+):/.exec(line)?.[1]
 		if (key === "schedule") insertAt = updated.length
 		if (!key || !SCHEDULE_KEYS.has(key)) {
 			updated.push(line)
@@ -101,10 +102,11 @@ function updateFrontmatterLines(
 	return updated
 }
 
-function scheduleFrontmatterValues(
-	next: { schedule: string | null; schedulePolicy?: TaskSchedulePolicy },
-): Record<string, FrontmatterValue> {
-	const values: Record<string, FrontmatterValue> = { schedule: next.schedule?.trim() || null }
+function scheduleFrontmatterValues(next: {
+	schedule: string | null
+	schedulePolicy?: TaskSchedulePolicy
+}): Record<string, FrontmatterValue> {
+	const values: Record<string, FrontmatterValue> = { schedule: firstNonEmpty(next.schedule) ?? null }
 	const policy = next.schedulePolicy
 	if (policy?.staleAfterSeconds !== undefined) values.staleAfterSeconds = policy.staleAfterSeconds
 	if (policy?.runWhen) values.runWhen = policy.runWhen
@@ -121,7 +123,7 @@ function parseScalar(value: string): FrontmatterValue {
 	if (!trimmed) return ""
 	if (/^"|-?\d|true$|false$|null$/.test(trimmed)) {
 		try {
-			const parsed = JSON.parse(trimmed)
+			const parsed: unknown = JSON.parse(trimmed)
 			if (
 				typeof parsed === "string" ||
 				typeof parsed === "number" ||

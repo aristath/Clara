@@ -424,12 +424,7 @@ export interface TaskUntilStep extends TaskStepBase {
 	body: TaskStep[]
 }
 
-export type TaskStep =
-	| TaskInlineStep
-	| TaskConditionStep
-	| TaskLoopStep
-	| TaskUntilStep
-	| TaskOrchestratorStep
+export type TaskStep = TaskInlineStep | TaskConditionStep | TaskLoopStep | TaskUntilStep | TaskOrchestratorStep
 
 export interface TaskOrchestratorStep extends TaskStepBase {
 	type: "orchestrator"
@@ -578,7 +573,12 @@ export interface OrchestratorStepConfig {
 
 export type ExecutionStep =
 	| (ExecutionStepBase & { type: "prompt"; config: PromptStepConfig })
-	| (ExecutionStepBase & { type: "condition"; config: ConditionStepConfig; yes: ExecutionStep[]; no: ExecutionStep[] })
+	| (ExecutionStepBase & {
+			type: "condition"
+			config: ConditionStepConfig
+			yes: ExecutionStep[]
+			no: ExecutionStep[]
+	  })
 	| (ExecutionStepBase & { type: "loop"; config: LoopStepConfig; body: ExecutionStep[] })
 	| (ExecutionStepBase & { type: "until"; config: UntilStepConfig; body: ExecutionStep[] })
 	| (ExecutionStepBase & { type: "magi"; config: PromptStepConfig })
@@ -778,7 +778,7 @@ export interface DiagnosticsResponse {
 		count?: number
 		invalid?: number
 		error?: string
-		errors?: Array<{ id: string; error: string }>
+		errors?: { id: string; error: string }[]
 	}
 	scheduler?: {
 		ok?: boolean
@@ -806,7 +806,7 @@ export interface DiagnosticsResponse {
 	mcp?: {
 		ok?: boolean
 		configured?: number
-		connected?: Array<{ name: string; tools: number }>
+		connected?: { name: string; tools: number }[]
 		error?: string
 	}
 	disk?: {
@@ -977,6 +977,7 @@ export function contentText(content: MessageContent): string {
 export function displayText(content: MessageContent): string {
 	const parts = content.parts.map((part) => {
 		if (part.type === "text") return part.text
+		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- `||` intentionally falls through on an empty-string alt/filename to the next label source; `??` would keep "" and firstNonEmpty would trim the verbatim display label, both changing rendered output
 		const label = part.alt || part.filename || "image"
 		return `[Image: ${label}]`
 	})
@@ -989,7 +990,11 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 		if (!part || typeof part !== "object") continue
 		const raw = part as Record<string, unknown>
 		if (raw.type === "text") {
-			normalized.push({ type: "text", text: typeof raw.text === "string" ? raw.text : String(raw.text ?? "") })
+			normalized.push({
+				type: "text",
+				// eslint-disable-next-line @typescript-eslint/no-base-to-string -- intentional JS default coercion of a non-string `text` field; preserving the historical String() output (including "[object Object]") for malformed parts
+				text: typeof raw.text === "string" ? raw.text : String(raw.text ?? ""),
+			})
 		}
 		if (raw.type === "image" && typeof raw.assetId === "string") {
 			normalized.push({

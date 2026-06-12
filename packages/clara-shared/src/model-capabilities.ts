@@ -17,18 +17,30 @@ const DEFAULT_CAPABILITIES: ModelCapabilities = {
 	defaultTemperature: null,
 }
 
-const RULES: Array<{ pattern: RegExp; capabilities: Partial<ModelCapabilities> }> = [
+const RULES: { pattern: RegExp; capabilities: Partial<ModelCapabilities> }[] = [
 	{
 		pattern: /^qwen35-35b-a3b(?:-|$)/,
-		capabilities: { multimodal: true, contextWindow: 131072, notes: "Qwen 3.5 A3B vision projector configured locally." },
+		capabilities: {
+			multimodal: true,
+			contextWindow: 131072,
+			notes: "Qwen 3.5 A3B vision projector configured locally.",
+		},
 	},
 	{
 		pattern: /^qwen36-35b-a3b(?:-|$)/,
-		capabilities: { multimodal: true, contextWindow: 131072, notes: "Qwen 3.6 A3B vision projector configured locally." },
+		capabilities: {
+			multimodal: true,
+			contextWindow: 131072,
+			notes: "Qwen 3.6 A3B vision projector configured locally.",
+		},
 	},
 	{
 		pattern: /^qwen36-27b(?:-|$)/,
-		capabilities: { multimodal: true, contextWindow: 131072, notes: "Qwen 3.6 27B vision projector configured locally." },
+		capabilities: {
+			multimodal: true,
+			contextWindow: 131072,
+			notes: "Qwen 3.6 27B vision projector configured locally.",
+		},
 	},
 	{
 		pattern: /(?:-|^)nonthink(?:-|$)/,
@@ -51,7 +63,7 @@ export function normalizeModelName(model?: string | null): string {
 export function modelCapabilitiesFor(model?: string | null): ModelCapabilities {
 	const normalized = normalizeModelName(model)
 	return RULES.reduce<ModelCapabilities>(
-		(caps, rule) => rule.pattern.test(normalized) ? { ...caps, ...rule.capabilities } : caps,
+		(caps, rule) => (rule.pattern.test(normalized) ? { ...caps, ...rule.capabilities } : caps),
 		{ ...DEFAULT_CAPABILITIES },
 	)
 }
@@ -61,7 +73,7 @@ export function modelSupportsMultimodalInput(model?: string | null): boolean {
 }
 
 function estimatedBillions(model: string): number | null {
-	const match = normalizeModelName(model).match(/(?:^|-)(\d+(?:\.\d+)?)b(?:-|$)/)
+	const match = /(?:^|-)(\d+(?:\.\d+)?)b(?:-|$)/.exec(normalizeModelName(model))
 	if (!match) return null
 	return Number(match[1])
 }
@@ -78,11 +90,12 @@ function scoreModel(model: string, mode: RunMode, needsVision: boolean): number 
 	else if (mode === "fast") score += 50
 	if (caps.contextWindow) {
 		const contextUnits = caps.contextWindow / 8192
-		score += mode === "fast"
-			? Math.min(contextUnits, 12)
-			: mode === "balanced"
-				? Math.min(contextUnits, 45)
-				: Math.min(contextUnits, 80)
+		score +=
+			mode === "fast"
+				? Math.min(contextUnits, 12)
+				: mode === "balanced"
+					? Math.min(contextUnits, 45)
+					: Math.min(contextUnits, 80)
 	}
 
 	if (size !== null) {
@@ -98,13 +111,18 @@ function scoreModel(model: string, mode: RunMode, needsVision: boolean): number 
 }
 
 export function recommendModel(models: string[] | undefined, mode: RunMode, needsVision = false): string | null {
-	const candidates = (models ?? []).filter(Boolean)
+	const candidates = (models ?? [])
+		.filter(Boolean)
 		.filter((model) => !needsVision || modelCapabilitiesFor(model).multimodal)
 	if (candidates.length === 0) return null
-	return [...candidates].sort((a, b) => scoreModel(b, mode, needsVision) - scoreModel(a, mode, needsVision))[0] ?? null
+	return (
+		[...candidates].sort((a, b) => scoreModel(b, mode, needsVision) - scoreModel(a, mode, needsVision))[0] ?? null
+	)
 }
 
-export function recommendedModels(models: string[] | undefined): Record<RunMode, { text: string | null; vision: string | null }> {
+export function recommendedModels(
+	models: string[] | undefined,
+): Record<RunMode, { text: string | null; vision: string | null }> {
 	return {
 		fast: {
 			text: recommendModel(models, "fast"),

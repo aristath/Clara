@@ -43,12 +43,12 @@ export function parseLocalDateTime(value: string, field = "datetime"): number {
 	const second = Number(secondRaw)
 	const date = new Date(year, month - 1, day, hour, minute, second, 0)
 	if (
-		date.getFullYear() !== year
-		|| date.getMonth() !== month - 1
-		|| date.getDate() !== day
-		|| date.getHours() !== hour
-		|| date.getMinutes() !== minute
-		|| date.getSeconds() !== second
+		date.getFullYear() !== year ||
+		date.getMonth() !== month - 1 ||
+		date.getDate() !== day ||
+		date.getHours() !== hour ||
+		date.getMinutes() !== minute ||
+		date.getSeconds() !== second
 	) {
 		throw new Error(`${field} must be a real local datetime (${LOCAL_DATETIME_FORMAT})`)
 	}
@@ -132,14 +132,7 @@ export function recoverLocalDateTimeInput(
 		const minute = Number(localTime[2])
 		const second = Number(localTime[3] ?? 0)
 		return recoveredDateFromParts(
-			[
-				base.getFullYear(),
-				base.getMonth() + 1,
-				base.getDate(),
-				hour,
-				minute,
-				second,
-			],
+			[base.getFullYear(), base.getMonth() + 1, base.getDate(), hour, minute, second],
 			field,
 			fallback,
 			`${field} was time-only; using today's local date.`,
@@ -188,12 +181,12 @@ function dateFromParts(parts: number[], field: string): number {
 	const [year, month, day, hour, minute, second] = parts
 	const date = new Date(year, month - 1, day, hour, minute, second, 0)
 	if (
-		date.getFullYear() !== year
-		|| date.getMonth() !== month - 1
-		|| date.getDate() !== day
-		|| date.getHours() !== hour
-		|| date.getMinutes() !== minute
-		|| date.getSeconds() !== second
+		date.getFullYear() !== year ||
+		date.getMonth() !== month - 1 ||
+		date.getDate() !== day ||
+		date.getHours() !== hour ||
+		date.getMinutes() !== minute ||
+		date.getSeconds() !== second
 	) {
 		throw new Error(`${field} must be a real local datetime (${LOCAL_DATETIME_FORMAT})`)
 	}

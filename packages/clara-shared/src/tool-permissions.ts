@@ -37,7 +37,7 @@ export function defaultToolPermissions(): ToolPermissionsSettings {
 	return {
 		profiles: Object.fromEntries(
 			TOOL_PERMISSION_PROFILE_IDS.map((profile) => [profile, defaultToolPermissionProfile(profile)]),
-		) as Record<ToolPermissionProfileId, ToolPermissionProfileSettings>,
+		),
 	}
 }
 
@@ -77,7 +77,10 @@ export function isToolAllowed(
 	return toolPermissionFor(settings, profile, toolName) === "allow"
 }
 
-function normalizeToolMap(rawTools: unknown, fallback: Record<string, ToolPermissionValue>): Record<string, ToolPermissionValue> {
+function normalizeToolMap(
+	rawTools: unknown,
+	fallback: Record<string, ToolPermissionValue>,
+): Record<string, ToolPermissionValue> {
 	const tools: Record<string, ToolPermissionValue> = { ...fallback }
 	if (!isRecord(rawTools)) return tools
 	for (const [name, value] of Object.entries(rawTools)) {
