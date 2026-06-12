@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isSlashCommandName, parseSlashCommand } from "./slash-commands"
+import { isSlashCommandName, parseSlashCommand } from "@clara/shared"
 
 describe("slash commands", () => {
 	it("ignores normal chat input", () => {
@@ -19,4 +19,3 @@ describe("slash commands", () => {
 		expect(isSlashCommandName("unknown")).toBe(false)
 	})
 })
-

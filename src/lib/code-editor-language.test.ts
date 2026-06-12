@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { editorLanguageForPath, editorLanguageLabel } from "./code-editor-language"
+import { editorLanguageForPath, editorLanguageLabel } from "@clara/shared"
 
 describe("code editor language helpers", () => {
 	it("maps common file extensions to editor languages", () => {

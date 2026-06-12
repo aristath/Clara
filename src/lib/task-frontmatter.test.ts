@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { readTaskScheduleFromMarkdown, updateTaskScheduleMarkdown } from "./task-frontmatter"
+import { readTaskScheduleFromMarkdown, updateTaskScheduleMarkdown } from "@clara/shared"
 
 const task = `---
 name: "Demo"

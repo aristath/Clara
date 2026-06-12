@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { clientId } from "./client-id"
+import { clientId } from "@clara/shared"
 
 describe("clientId", () => {
 	it("uses crypto.randomUUID when available", () => {

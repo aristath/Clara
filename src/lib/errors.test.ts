@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { errorCode, errorMessage, errorName, errorStatus, isAbortError } from "./errors"
+import { errorCode, errorMessage, errorName, errorStatus, isAbortError } from "@clara/shared"
 
 describe("error helpers", () => {
 	it("extracts useful messages without accepting any-typed catches", () => {

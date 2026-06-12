@@ -20,10 +20,7 @@ describe("readTaskRunStream", () => {
 			(event) => events.push(event),
 		)
 
-		expect(events).toEqual([
-			{ type: "node:token", id: "a", text: "hel" },
-			{ type: "done" },
-		])
+		expect(events).toEqual([{ type: "node:token", id: "a", text: "hel" }, { type: "done" }])
 	})
 
 	it("parses a final event without a trailing newline", async () => {
@@ -37,7 +34,7 @@ describe("readTaskRunStream", () => {
 	it("ignores malformed stream lines", async () => {
 		const events: unknown[] = []
 
-		await readTaskRunStream(streamFrom(["event: ping\ndata: nope\ndata: {\"type\":\"done\"}\n"]), (event) =>
+		await readTaskRunStream(streamFrom(['event: ping\ndata: nope\ndata: {"type":"done"}\n']), (event) =>
 			events.push(event),
 		)
 
@@ -51,14 +48,20 @@ describe("task run API helpers", () => {
 	})
 
 	it("returns null when reconnect finds no active run", async () => {
-		vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })))
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))),
+		)
 
 		await expect(reconnectTaskRun("daily task")).resolves.toBeNull()
 		expect(fetch).toHaveBeenCalledWith("/api/tasks/daily%20task/run", { signal: undefined })
 	})
 
 	it("rejects run starts without a response body", async () => {
-		vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 200 })))
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(() => Promise.resolve(new Response(null, { status: 200 }))),
+		)
 
 		await expect(startTaskRun("daily", "balanced")).rejects.toThrow("Empty response")
 	})

@@ -7,7 +7,7 @@ import {
 	memoryStoreFormFromSettings,
 	memoryStoreFromForm,
 	memoryStoreFromSettings,
-} from "./settings-form"
+} from "@clara/shared"
 
 const baseSettings: Settings = {
 	llmBaseUrl: "",
@@ -77,16 +77,18 @@ describe("memoryContextFromSettings", () => {
 	})
 
 	it("preserves explicit disabled and numeric values", () => {
-		expect(memoryContextFromSettings({
-			...baseSettings,
-			memoryContext: {
-				enabled: false,
-				limit: 9,
-				minScore: 0.6,
-				maxChars: 2400,
-				timeoutMs: 700,
-			},
-		})).toEqual({
+		expect(
+			memoryContextFromSettings({
+				...baseSettings,
+				memoryContext: {
+					enabled: false,
+					limit: 9,
+					minScore: 0.6,
+					maxChars: 2400,
+					timeoutMs: 700,
+				},
+			}),
+		).toEqual({
 			enabled: false,
 			limit: 9,
 			minScore: 0.6,
@@ -98,13 +100,15 @@ describe("memoryContextFromSettings", () => {
 
 describe("memoryContextFromForm", () => {
 	it("clamps invalid low integer fields without mutating boolean or score", () => {
-		expect(memoryContextFromForm({
-			enabled: false,
-			limit: -2,
-			minScore: -4,
-			maxChars: 99,
-			timeoutMs: 50,
-		})).toEqual({
+		expect(
+			memoryContextFromForm({
+				enabled: false,
+				limit: -2,
+				minScore: -4,
+				maxChars: 99,
+				timeoutMs: 50,
+			}),
+		).toEqual({
 			enabled: false,
 			limit: 1,
 			minScore: -4,
@@ -119,7 +123,7 @@ describe("memoryStoreFromSettings", () => {
 		expect(memoryStoreFromSettings(baseSettings)).toEqual({
 			mem0: {
 				userId: "ari",
-					collectionName: "clara_memories",
+				collectionName: "clara_memories",
 				vectorStoreProvider: "pgvector",
 				vectorStoreConfig: {},
 				embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
@@ -150,16 +154,18 @@ describe("memoryStoreFromSettings", () => {
 
 describe("memoryStoreFromForm", () => {
 	it("builds a Mem0 store payload from editable form fields", () => {
-		expect(memoryStoreFromForm({
-			userId: " ari ",
-			collectionName: " memories ",
-			vectorStoreConfigText: '{"path":"local"}',
-			embeddingModel: " granite ",
-			embeddingBaseUrl: " http://localhost:11434/v1 ",
-			embeddingApiKey: "local-key",
-			embeddingDimsText: "1536.9",
-			duplicateThreshold: 1.4,
-		})).toEqual({
+		expect(
+			memoryStoreFromForm({
+				userId: " ari ",
+				collectionName: " memories ",
+				vectorStoreConfigText: '{"path":"local"}',
+				embeddingModel: " granite ",
+				embeddingBaseUrl: " http://localhost:11434/v1 ",
+				embeddingApiKey: "local-key",
+				embeddingDimsText: "1536.9",
+				duplicateThreshold: 1.4,
+			}),
+		).toEqual({
 			mem0: {
 				userId: "ari",
 				collectionName: "memories",
@@ -205,28 +211,35 @@ describe("memoryStoreFromForm", () => {
 	})
 
 	it("ignores invalid vector-store JSON unless strict mode is requested", () => {
-		expect(memoryStoreFromForm({
-			userId: "",
-			collectionName: "",
-			vectorStoreConfigText: "[1,2,3]",
-			embeddingModel: "",
-			embeddingBaseUrl: "",
-			embeddingApiKey: "",
-			embeddingDimsText: "",
-			duplicateThreshold: 0.96,
-		}).mem0?.vectorStoreConfig).toEqual({})
+		expect(
+			memoryStoreFromForm({
+				userId: "",
+				collectionName: "",
+				vectorStoreConfigText: "[1,2,3]",
+				embeddingModel: "",
+				embeddingBaseUrl: "",
+				embeddingApiKey: "",
+				embeddingDimsText: "",
+				duplicateThreshold: 0.96,
+			}).mem0?.vectorStoreConfig,
+		).toEqual({})
 	})
 
 	it("throws invalid vector-store JSON in strict mode", () => {
-		expect(() => memoryStoreFromForm({
-			userId: "",
-			collectionName: "",
-			vectorStoreConfigText: "[1,2,3]",
-			embeddingModel: "",
-			embeddingBaseUrl: "",
-			embeddingApiKey: "",
-			embeddingDimsText: "",
-			duplicateThreshold: 0.96,
-		}, true)).toThrow("Mem0 vector store config must be a JSON object")
+		expect(() =>
+			memoryStoreFromForm(
+				{
+					userId: "",
+					collectionName: "",
+					vectorStoreConfigText: "[1,2,3]",
+					embeddingModel: "",
+					embeddingBaseUrl: "",
+					embeddingApiKey: "",
+					embeddingDimsText: "",
+					duplicateThreshold: 0.96,
+				},
+				true,
+			),
+		).toThrow("Mem0 vector store config must be a JSON object")
 	})
 })
