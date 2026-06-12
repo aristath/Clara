@@ -28,7 +28,7 @@ export function stripToolTraceBlocks(text: string): string {
 function stringifyForTrace(value: unknown): string {
 	try {
 		const json = JSON.stringify(value, null, 2)
-		return json === undefined ? "undefined" : json
+		return json ?? "undefined"
 	} catch {
 		return String(value)
 	}

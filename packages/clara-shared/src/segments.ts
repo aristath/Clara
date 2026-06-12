@@ -1,4 +1,7 @@
-export type Segment = { type: "text" | "think" | "tool"; text: string }
+export interface Segment {
+	type: "text" | "think" | "tool"
+	text: string
+}
 
 const TOOL_MARKER = /\[calling tools: ([^\]]+)\]/
 const TOOL_TRACE_START = "<!-- clara-tool-trace:start -->"
@@ -9,7 +12,7 @@ export function parseSegments(raw: string): Segment[] {
 	let rest = raw
 	while (rest.length > 0) {
 		const thinkStart = rest.indexOf("<think>")
-		const toolMatch = rest.match(TOOL_MARKER)
+		const toolMatch = TOOL_MARKER.exec(rest)
 		const toolStart = toolMatch?.index ?? -1
 		const toolTraceStart = rest.indexOf(TOOL_TRACE_START)
 

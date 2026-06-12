@@ -66,12 +66,15 @@ export function editorLanguageForPath(path: string, fallback = "plaintext"): str
 	const exact = FILENAME_LANGUAGES[normalizedName]
 	if (exact) return exact
 	const extension = extensionForName(normalizedName)
-	return extension ? EXTENSION_LANGUAGES[extension] ?? fallback : fallback
+	return extension ? (EXTENSION_LANGUAGES[extension] ?? fallback) : fallback
 }
 
 export function editorLanguageLabel(language: string): string {
 	const normalized = language.trim().toLowerCase() || "plaintext"
-	return LANGUAGE_LABELS[normalized] ?? normalized.replace(/(^|-)([a-z])/g, (_, prefix: string, letter: string) => `${prefix}${letter.toUpperCase()}`)
+	return (
+		LANGUAGE_LABELS[normalized] ??
+		normalized.replace(/(^|-)([a-z])/g, (_, prefix: string, letter: string) => `${prefix}${letter.toUpperCase()}`)
+	)
 }
 
 function extensionForName(name: string): string {

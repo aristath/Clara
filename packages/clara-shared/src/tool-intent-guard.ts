@@ -120,7 +120,7 @@ function normalizePhraseList(value: unknown, fallback: string[], allowEmpty = fa
 	}
 	const seen = new Set<string>()
 	const phrases: string[] = []
-	for (const item of value) {
+	for (const item of value as string[]) {
 		const phrase = normalizePhrase(item)
 		if (!phrase || seen.has(phrase.toLowerCase())) continue
 		seen.add(phrase.toLowerCase())
@@ -142,11 +142,7 @@ function phraseMatches(normalizedText: string, phrase: string): boolean {
 }
 
 function normalizeForMatch(value: string): string {
-	return value
-		.toLowerCase()
-		.replace(/[’]/g, "'")
-		.replace(/\s+/g, " ")
-		.trim()
+	return value.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, " ").trim()
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

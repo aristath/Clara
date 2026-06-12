@@ -61,7 +61,9 @@ export function parseChatContextUsage(value: unknown): ChatContextUsage | null {
 		...(typeof raw.model === "string" ? { model: raw.model } : {}),
 		...(numericTokenCount(raw.requestIndex) !== null ? { requestIndex: numericTokenCount(raw.requestIndex)! } : {}),
 		...(numericTokenCount(raw.promptTokens) !== null ? { promptTokens: numericTokenCount(raw.promptTokens)! } : {}),
-		...(numericTokenCount(raw.completionTokens) !== null ? { completionTokens: numericTokenCount(raw.completionTokens)! } : {}),
+		...(numericTokenCount(raw.completionTokens) !== null
+			? { completionTokens: numericTokenCount(raw.completionTokens)! }
+			: {}),
 		totalTokens,
 	}
 }

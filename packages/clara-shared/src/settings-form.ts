@@ -103,14 +103,21 @@ export function memoryStoreFromForm(form: MemoryStoreForm, strict = false): Memo
 			userId: form.userId.trim() || DEFAULT_MEM0.userId,
 			collectionName: form.collectionName.trim() || DEFAULT_MEM0.collectionName,
 			vectorStoreProvider: DEFAULT_MEM0.vectorStoreProvider,
-			vectorStoreConfig: parseJsonObject(form.vectorStoreConfigText, strict, "Mem0 vector store config must be a JSON object"),
+			vectorStoreConfig: parseJsonObject(
+				form.vectorStoreConfigText,
+				strict,
+				"Mem0 vector store config must be a JSON object",
+			),
 			embeddingModel: form.embeddingModel.trim() || DEFAULT_MEM0.embeddingModel,
 			embeddingBaseUrl: form.embeddingBaseUrl.trim() || undefined,
 			embeddingApiKey: form.embeddingApiKey || undefined,
 			embeddingDims: Number.isFinite(embeddingDims) && embeddingDims > 0 ? Math.floor(embeddingDims) : undefined,
 			disableHistory: DEFAULT_MEM0.disableHistory,
 			infer: DEFAULT_MEM0.infer,
-			duplicateThreshold: Math.max(0, Math.min(1, finiteNumber(form.duplicateThreshold, DEFAULT_MEM0.duplicateThreshold))),
+			duplicateThreshold: Math.max(
+				0,
+				Math.min(1, finiteNumber(form.duplicateThreshold, DEFAULT_MEM0.duplicateThreshold)),
+			),
 		},
 	}
 }
@@ -158,8 +165,8 @@ function finiteNumber(value: unknown, fallback: number): number {
 function parseJsonObject(value: string, strict: boolean, strictMessage: string): Record<string, unknown> {
 	if (!value.trim()) return {}
 	try {
-		const parsed = JSON.parse(value)
-		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
+		const parsed: unknown = JSON.parse(value)
+		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>
 		if (strict) throw new Error(strictMessage)
 	} catch (err) {
 		if (strict) throw err instanceof Error ? err : new Error(String(err))

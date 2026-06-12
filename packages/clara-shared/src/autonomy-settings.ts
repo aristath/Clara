@@ -2,7 +2,7 @@ import type { AutonomyMomentSettings, AutonomySettings } from "./types.ts"
 
 export const AUTONOMY_KINDS = ["generic", "user"] as const
 
-export type AutonomyKind = typeof AUTONOMY_KINDS[number]
+export type AutonomyKind = (typeof AUTONOMY_KINDS)[number]
 
 export const DEFAULT_GENERIC_AUTONOMY_INTERVAL_MS = 30 * 60 * 1000
 export const DEFAULT_USER_AUTONOMY_INTERVAL_MS = 5 * 60 * 1000

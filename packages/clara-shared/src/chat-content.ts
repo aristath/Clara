@@ -1,16 +1,11 @@
-import {
-	textContent,
-	type Asset,
-	type ImagePart,
-	type MessageContent,
-} from "./types.ts"
+import { textContent, type Asset, type ImagePart, type MessageContent } from "./types.ts"
 
 const IMAGE_SOURCES = new Set(["upload", "camera", "generated", "tool"])
 
 export function setTextPart(content: MessageContent, text: string): MessageContent {
 	const next: MessageContent = {
 		version: content.version,
-		parts: content.parts.map((part) => part.type === "text" ? { ...part } : part),
+		parts: content.parts.map((part) => (part.type === "text" ? { ...part } : part)),
 	}
 	const existing = next.parts.find((part): part is { type: "text"; text: string } => part.type === "text")
 	if (existing) existing.text = text
@@ -18,16 +13,10 @@ export function setTextPart(content: MessageContent, text: string): MessageConte
 	return next
 }
 
-export function messageContentFromTextAndImages(
-	text: string,
-	images: readonly ImagePart[] = [],
-): MessageContent {
+export function messageContentFromTextAndImages(text: string, images: readonly ImagePart[] = []): MessageContent {
 	return {
 		version: 1,
-		parts: [
-			...(text ? [{ type: "text" as const, text }] : []),
-			...images,
-		],
+		parts: [...(text ? [{ type: "text" as const, text }] : []), ...images],
 	}
 }
 
@@ -57,9 +46,7 @@ export async function assistantContentFromText(
 ): Promise<MessageContent> {
 	const regex = /!\[([^\]]*)\]\((\/api\/assets\/([^) \t\n]+))\)/g
 	const matches = Array.from(text.matchAll(regex))
-	const images = await Promise.all(
-		matches.map((match) => loadImagePart(match[3], match[2], match[1])),
-	)
+	const images = await Promise.all(matches.map((match) => loadImagePart(match[3], match[2], match[1])))
 	const parts: MessageContent["parts"] = []
 	let cursor = 0
 	for (let i = 0; i < matches.length; i++) {
@@ -84,7 +71,7 @@ export async function imagePartFromAssetMarkdown(
 	try {
 		const res = await fetcher(`${url}?meta=1`)
 		if (!res.ok) return null
-		const asset: Asset = await res.json()
+		const asset = (await res.json()) as Asset
 		return {
 			type: "image",
 			assetId: asset.id || assetId,
@@ -103,5 +90,5 @@ export async function imagePartFromAssetMarkdown(
 }
 
 function imageSourceFromAsset(source: string | null | undefined): ImagePart["source"] {
-	return IMAGE_SOURCES.has(source ?? "") ? source as ImagePart["source"] : "upload"
+	return IMAGE_SOURCES.has(source ?? "") ? (source as ImagePart["source"]) : "upload"
 }

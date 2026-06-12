@@ -49,11 +49,7 @@ import type {
 	WorkspaceFileEntry,
 	WorkspaceFileList,
 } from "./types.ts"
-import {
-	STRUCTURED_CHAT_STREAM_HEADER,
-	STRUCTURED_CHAT_STREAM_VALUE,
-	readChatStream,
-} from "./streams.ts"
+import { STRUCTURED_CHAT_STREAM_HEADER, STRUCTURED_CHAT_STREAM_VALUE, readChatStream } from "./streams.ts"
 
 export interface ClaraClientOptions {
 	baseUrl?: string
@@ -103,7 +99,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 	async function request<T>(path: string, init?: RequestInit): Promise<T> {
 		const response = await fetcher(apiUrl(baseUrl, path), init)
 		if (!response.ok) throw await errorFromResponse(response)
-		return await response.json() as T
+		return (await response.json()) as T
 	}
 
 	async function requestEmpty(path: string, init?: RequestInit): Promise<void> {
@@ -113,7 +109,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 
 	async function requestLoose<T>(path: string, init?: RequestInit): Promise<T> {
 		const response = await fetcher(apiUrl(baseUrl, path), init)
-		return await response.json() as T
+		return (await response.json()) as T
 	}
 
 	return {
@@ -141,27 +137,33 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 
 		settings: {
 			get: () => request<Settings>("/api/settings"),
-			saveDevice: (settings: Partial<Settings>) => request<{ ok: true }>("/api/settings/device", jsonInit("POST", settings)),
-			saveUserPreferences: (settings: Partial<Settings>) => request<{ ok: true }>("/api/settings/user-preferences", jsonInit("POST", settings)),
+			saveDevice: (settings: Partial<Settings>) =>
+				request<{ ok: true }>("/api/settings/device", jsonInit("POST", settings)),
+			saveUserPreferences: (settings: Partial<Settings>) =>
+				request<{ ok: true }>("/api/settings/user-preferences", jsonInit("POST", settings)),
 		},
 
 		auth: {
 			status: () => request<AuthStatus>("/api/auth/status"),
-			login: (userId: string, pin: string) => request<{ ok: true; userId: string }>("/api/auth/login", jsonInit("POST", { userId, pin })),
+			login: (userId: string, pin: string) =>
+				request<{ ok: true; userId: string }>("/api/auth/login", jsonInit("POST", { userId, pin })),
 			logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
 		},
 
 		users: {
 			list: () => request<{ users: UserProfile[]; activeUserId: string }>("/api/users"),
-			setActive: (userId: string, pin: string) => request<{ ok: true; userId: string }>("/api/users/active", jsonInit("POST", { userId, pin })),
+			setActive: (userId: string, pin: string) =>
+				request<{ ok: true; userId: string }>("/api/users/active", jsonInit("POST", { userId, pin })),
 			me: () => request<UserProfileDetails>("/api/users/me"),
-			updateMe: (input: { label: string; pin?: string }) => request<UserProfileDetails>("/api/users/me", jsonInit("PUT", input)),
+			updateMe: (input: { label: string; pin?: string }) =>
+				request<UserProfileDetails>("/api/users/me", jsonInit("PUT", input)),
 		},
 
 		events: {
 			list: () => request<{ events: CalendarEvent[] }>("/api/events"),
 			create: (input: CalendarEventInput) => request<CalendarEvent>("/api/events", jsonInit("POST", input)),
-			update: (id: number, patch: Partial<CalendarEventInput>) => request<CalendarEvent>(`/api/events/${id}`, jsonInit("PATCH", patch)),
+			update: (id: number, patch: Partial<CalendarEventInput>) =>
+				request<CalendarEvent>(`/api/events/${id}`, jsonInit("PATCH", patch)),
 			remove: (id: number) => request<{ ok: true }>(`/api/events/${id}`, { method: "DELETE" }),
 		},
 
@@ -171,15 +173,18 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				return request<{ todos: TodoItem[] }>(`/api/todos${query}`)
 			},
 			create: (input: TodoItemInput) => request<TodoItem>("/api/todos", jsonInit("POST", input)),
-			update: (id: number, patch: Partial<TodoItemInput>) => request<TodoItem>(`/api/todos/${id}`, jsonInit("PATCH", patch)),
+			update: (id: number, patch: Partial<TodoItemInput>) =>
+				request<TodoItem>(`/api/todos/${id}`, jsonInit("PATCH", patch)),
 			remove: (id: number) => request<{ ok: true }>(`/api/todos/${id}`, { method: "DELETE" }),
 		},
 
 		identity: {
 			get: () => request<Identity>("/api/identity"),
 			save: (identity: Identity) => request<{ ok: true }>("/api/identity", jsonInit("PUT", identity)),
-			versions: (target: IdentityTarget) => request<{ versions: IdentityVersion[] }>(`/api/identity/versions?target=${target}`),
-			restore: (target: IdentityTarget, version: number) => request<{ ok: true }>("/api/identity/restore", jsonInit("POST", { target, version })),
+			versions: (target: IdentityTarget) =>
+				request<{ versions: IdentityVersion[] }>(`/api/identity/versions?target=${target}`),
+			restore: (target: IdentityTarget, version: number) =>
+				request<{ ok: true }>("/api/identity/restore", jsonInit("POST", { target, version })),
 		},
 
 		agents: {
@@ -194,7 +199,9 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			save: (id: string, input: SkillInput) =>
 				request<SkillRecord>(`/api/skills/${encodeURIComponent(id)}`, jsonInit("PUT", input)),
 			delete: (id: string) =>
-				request<{ ok: true; mode: "removed" | "disabled" }>(`/api/skills/${encodeURIComponent(id)}`, { method: "DELETE" }),
+				request<{ ok: true; mode: "removed" | "disabled" }>(`/api/skills/${encodeURIComponent(id)}`, {
+					method: "DELETE",
+				}),
 			reset: (id: string) =>
 				request<{ ok: true }>(`/api/skills/${encodeURIComponent(id)}?reset=1`, { method: "DELETE" }),
 		},
@@ -205,15 +212,25 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			get: (id: string) => request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}`),
 			update: (id: string, patch: { name?: string; agent_id?: string | null; archived?: boolean }) =>
 				request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}`, jsonInit("PUT", patch)),
-			delete: (id: string) => request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+			delete: (id: string) =>
+				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
 			messages: (id: string) => request<Message[]>(`/api/sessions/${encodeURIComponent(id)}/messages`),
 			appendMessage: (id: string, role: "user" | "assistant", content: MessageContent | string) =>
-				request<{ id: number; created_at: number }>(`/api/sessions/${encodeURIComponent(id)}/messages`, jsonInit("POST", { role, content })),
+				request<{ id: number; created_at: number }>(
+					`/api/sessions/${encodeURIComponent(id)}/messages`,
+					jsonInit("POST", { role, content }),
+				),
 			replaceMessages: (id: string, messages: { role: string; content: MessageContent | string }[]) =>
-				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/messages`, jsonInit("PUT", { messages })),
-			clearMessages: (id: string) => request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/messages`, { method: "DELETE" }),
-			compact: (id: string) => request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/compact`, { method: "POST" }),
-			reactions: (id: string) => request<Record<number, ReactionType>>(`/api/sessions/${encodeURIComponent(id)}/reactions`),
+				request<{ ok: true }>(
+					`/api/sessions/${encodeURIComponent(id)}/messages`,
+					jsonInit("PUT", { messages }),
+				),
+			clearMessages: (id: string) =>
+				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/messages`, { method: "DELETE" }),
+			compact: (id: string) =>
+				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/compact`, { method: "POST" }),
+			reactions: (id: string) =>
+				request<Record<number, ReactionType>>(`/api/sessions/${encodeURIComponent(id)}/reactions`),
 		},
 
 		messages: {
@@ -242,16 +259,21 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				return await expectStream(response)
 			},
 			reconnect: async (sessionId: string, signal?: AbortSignal): Promise<ChatRunStream | null> => {
-				const response = await fetcher(apiUrl(baseUrl, `/api/chat?sessionId=${encodeURIComponent(sessionId)}`), {
-					signal,
-					headers: { [STRUCTURED_CHAT_STREAM_HEADER]: STRUCTURED_CHAT_STREAM_VALUE },
-				})
+				const response = await fetcher(
+					apiUrl(baseUrl, `/api/chat?sessionId=${encodeURIComponent(sessionId)}`),
+					{
+						signal,
+						headers: { [STRUCTURED_CHAT_STREAM_HEADER]: STRUCTURED_CHAT_STREAM_VALUE },
+					},
+				)
 				if (response.status === 204) return null
 				if (!response.ok || !response.body) return null
 				return readStreamHeaders(response)
 			},
 			stop: async (sessionId: string, runId: string | null = null) => {
-				const query = runId ? `runId=${encodeURIComponent(runId)}` : `sessionId=${encodeURIComponent(sessionId)}`
+				const query = runId
+					? `runId=${encodeURIComponent(runId)}`
+					: `sessionId=${encodeURIComponent(sessionId)}`
 				await requestEmpty(`/api/chat?${query}`, { method: "DELETE" })
 			},
 			readStream: readChatStream,
@@ -264,18 +286,27 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			list: () => request<TaskDefinitionEntry[]>("/api/tasks"),
 			get: (id: string) => request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}`),
 			create: (name: string) => request<TaskPayload>("/api/tasks", jsonInit("POST", { name })),
-			save: (id: string, markdown: string) => request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}`, jsonInit("PUT", { markdown })),
+			save: (id: string, markdown: string) =>
+				request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}`, jsonInit("PUT", { markdown })),
 			delete: (id: string) => request<{ ok: true }>(`/api/tasks/${encodeURIComponent(id)}`, { method: "DELETE" }),
 			validate: (id: string) => request<DefinitionLintResult>(`/api/tasks/${encodeURIComponent(id)}/validate`),
 			listFiles: (id: string) => request<TaskFileInfo[]>(`/api/tasks/${encodeURIComponent(id)}/files`),
 			getFile: (id: string, name: string) =>
 				request<TaskFileContent>(`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`),
 			saveFile: (id: string, name: string, content: string) =>
-				request<TaskFileInfo>(`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`, jsonInit("PUT", { content })),
+				request<TaskFileInfo>(
+					`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`,
+					jsonInit("PUT", { content }),
+				),
 			createFile: (id: string, name: string, content = "") =>
-				request<TaskFileInfo>(`/api/tasks/${encodeURIComponent(id)}/files`, jsonInit("POST", { name, content })),
+				request<TaskFileInfo>(
+					`/api/tasks/${encodeURIComponent(id)}/files`,
+					jsonInit("POST", { name, content }),
+				),
 			deleteFile: (id: string, name: string) =>
-				request<{ ok: true }>(`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`, { method: "DELETE" }),
+				request<{ ok: true }>(`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`, {
+					method: "DELETE",
+				}),
 			saveMeta: (id: string, patch: TaskMetaPatch) =>
 				request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}/meta`, jsonInit("PUT", patch)),
 			startRun: async (
@@ -302,8 +333,15 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 
 		scheduler: {
 			get: () => request<SchedulerSnapshot>("/api/scheduler"),
-			enqueue: (task: string, options: { inputs?: Record<string, string>; title?: string; dedupeKey?: string; priority?: number } = {}) =>
-				request<unknown>("/api/scheduler", jsonInit("POST", { task, ...options })),
+			enqueue: (
+				task: string,
+				options: {
+					inputs?: Record<string, string>
+					title?: string
+					dedupeKey?: string
+					priority?: number
+				} = {},
+			) => request<unknown>("/api/scheduler", jsonInit("POST", { task, ...options })),
 		},
 
 		runs: {
@@ -325,12 +363,16 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		activity: {
-			streamUrl: (since = 0) => apiUrl(baseUrl, `/api/activity/stream?since=${encodeURIComponent(String(since))}`),
+			streamUrl: (since = 0) =>
+				apiUrl(baseUrl, `/api/activity/stream?since=${encodeURIComponent(String(since))}`),
 			openStream: async (since = 0, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> => {
-				const response = await fetcher(apiUrl(baseUrl, `/api/activity/stream?since=${encodeURIComponent(String(since))}`), {
-					headers: { Accept: "text/event-stream" },
-					signal,
-				})
+				const response = await fetcher(
+					apiUrl(baseUrl, `/api/activity/stream?since=${encodeURIComponent(String(since))}`),
+					{
+						headers: { Accept: "text/event-stream" },
+						signal,
+					},
+				)
 				if (!response.ok) throw await errorFromResponse(response)
 				if (!response.body) throw new ClaraApiError("Empty response", response.status, "")
 				return response.body
@@ -349,7 +391,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				form.set("source", source)
 				const response = await fetcher(apiUrl(baseUrl, "/api/assets"), { method: "POST", body: form })
 				if (!response.ok) throw await errorFromResponse(response)
-				return await response.json() as Asset
+				return (await response.json()) as Asset
 			},
 		},
 
@@ -360,22 +402,27 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				request<{ ok: true; rules: AvatarExpressionRule[] }>("/api/avatar/rules", jsonInit("POST", rules)),
 			options: () => request<AvatarRuleOptions>("/api/avatar/triggers"),
 			test: (expression: string, value: AvatarValue, signal?: AbortSignal) =>
-				request<{ ok: true; status: AvatarStatus }>("/api/avatar/test", { ...jsonInit("POST", { expression, value }), signal }),
+				request<{ ok: true; status: AvatarStatus }>("/api/avatar/test", {
+					...jsonInit("POST", { expression, value }),
+					signal,
+				}),
 		},
 
 		files: {
 			list: (path = "") => request<WorkspaceFileList>(`/api/files?path=${encodeURIComponent(path)}`),
-			read: (path: string) => request<WorkspaceFileContent>(`/api/files/content?path=${encodeURIComponent(path)}`),
+			read: (path: string) =>
+				request<WorkspaceFileContent>(`/api/files/content?path=${encodeURIComponent(path)}`),
 			write: (path: string, content: string) =>
 				request<WorkspaceFileEntry>("/api/files/content", jsonInit("PUT", { path, content })),
-			action: (body: WorkspaceFileAction) => request<WorkspaceFileEntry | { path: string }>("/api/files", jsonInit("POST", body)),
+			action: (body: WorkspaceFileAction) =>
+				request<WorkspaceFileEntry | { path: string }>("/api/files", jsonInit("POST", body)),
 			upload: async (path: string, files: FileList | File[]) => {
 				const form = new FormData()
 				form.set("path", path)
 				for (const file of Array.from(files)) form.append("files", file)
 				const response = await fetcher(apiUrl(baseUrl, "/api/files/upload"), { method: "POST", body: form })
 				if (!response.ok) throw await errorFromResponse(response)
-				return await response.json() as { files: WorkspaceFileEntry[] }
+				return (await response.json()) as { files: WorkspaceFileEntry[] }
 			},
 			rawUrl: (path: string) => apiUrl(baseUrl, `/api/files/raw?path=${encodeURIComponent(path)}`),
 		},
@@ -396,13 +443,18 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				}
 				return request<MemoryListResult>(`/api/memory/memories?${params}`)
 			},
-			create: (input: MemoryInput) => request<{ id: string; content?: string }>("/api/memory/memories", jsonInit("POST", input)),
+			create: (input: MemoryInput) =>
+				request<{ id: string; content?: string }>("/api/memory/memories", jsonInit("POST", input)),
 			get: (id: string) => request<MemoryRecord>(`/api/memory/memories/${encodeURIComponent(id)}`),
 			update: (id: string, input: MemoryUpdateInput) =>
 				request<MemoryRecord>(`/api/memory/memories/${encodeURIComponent(id)}`, jsonInit("PATCH", input)),
 			reinforce: (id: string, boost = 0.05) =>
-				request<{ ok: true }>(`/api/memory/memories/${encodeURIComponent(id)}/reinforce`, jsonInit("POST", { boost })),
-			delete: (id: string) => request<{ ok: true }>(`/api/memory/memories/${encodeURIComponent(id)}`, { method: "DELETE" }),
+				request<{ ok: true }>(
+					`/api/memory/memories/${encodeURIComponent(id)}/reinforce`,
+					jsonInit("POST", { boost }),
+				),
+			delete: (id: string) =>
+				request<{ ok: true }>(`/api/memory/memories/${encodeURIComponent(id)}`, { method: "DELETE" }),
 		},
 
 		health: {
