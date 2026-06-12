@@ -714,8 +714,10 @@ function upsertTaskInCache(queryClient: ReturnType<typeof useQueryClient>, task:
 }
 
 function taskListEntry(task: TaskPayload): TaskDefinitionEntry {
-	// The list view doesn't need the (potentially large) markdown body.
-	return omit(task, "markdown")
+	// The list view doesn't need the (potentially large) markdown body. The cast is sound:
+	// TaskPayload is `TaskDefinitionEntry & { markdown }`, so dropping markdown yields the union
+	// back — but `omit`'s `Omit<T, K>` return type can't express that for a discriminated union.
+	return omit(task, "markdown") as TaskDefinitionEntry
 }
 
 function runStatusColor(status: TaskRunViewState["status"]) {
