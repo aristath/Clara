@@ -1,0 +1,13 @@
+{
+	"useTabs": true,
+	"semi": false,
+	"singleQuote": false,
+	"trailingComma": "all",
+	"printWidth": 120,
+	"arrowParens": "always",
+	"endOfLine": "lf",
+	"overrides": [
+		{ "files": ["*.md", "*.markdown"], "options": { "useTabs": false, "tabWidth": 2 } },
+		{ "files": ["*.yml", "*.yaml"], "options": { "useTabs": false, "tabWidth": 2 } }
+	]
+}
