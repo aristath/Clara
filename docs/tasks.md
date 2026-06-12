@@ -44,12 +44,8 @@ tool: "query_memory_ids"
 ```json
 {
   "tags_all": ["CAT.3750.AS"],
-  "where": [
-    { "field": "kind", "op": "eq", "value": "research-summary" }
-  ],
-  "sort": [
-    { "field": "as_of", "direction": "desc" }
-  ]
+  "where": [{ "field": "kind", "op": "eq", "value": "research-summary" }],
+  "sort": [{ "field": "as_of", "direction": "desc" }]
 }
 ```
 ````
@@ -102,6 +98,7 @@ stopEquals: true
 id: "write-rating"
 parent: "retry-rating"
 type: "prompt"
+
 ---
 
 Write the replacement JSON file. Previous validator output:
@@ -112,6 +109,7 @@ id: "validate-rating"
 parent: "retry-rating"
 type: "shell"
 output: "json"
+
 ---
 
 ```bash

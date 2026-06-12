@@ -22,14 +22,14 @@ The app may have many users, but the Raspberry Pi and local LLM/GPU runtime are 
 
 ## Data Model
 
-| Table | Purpose |
-|---|---|
-| `scheduled_tasks` | One row per cron/stale schedule or internal queue source |
-| `scheduled_task_state` | Last run status, timestamps, failure count, next eligibility |
-| `work_queue` | Queued, claimed, running, done, and failed task work |
-| `task_runs` | Durable run summary, task content hash, inputs, current step, result |
-| `task_run_steps` | Durable per-step status, including loop iteration instances |
-| `task_run_events` | Durable structural execution events used for history and resume |
+| Table                  | Purpose                                                              |
+| ---------------------- | -------------------------------------------------------------------- |
+| `scheduled_tasks`      | One row per cron/stale schedule or internal queue source             |
+| `scheduled_task_state` | Last run status, timestamps, failure count, next eligibility         |
+| `work_queue`           | Queued, claimed, running, done, and failed task work                 |
+| `task_runs`            | Durable run summary, task content hash, inputs, current step, result |
+| `task_run_steps`       | Durable per-step status, including loop iteration instances          |
+| `task_run_events`      | Durable structural execution events used for history and resume      |
 
 `scheduled_tasks.id` is a source id such as `task:research:cron`, `task:research:stale`, `task:research:queue`, or `task:research:manual`. `work_queue.schedule_id` points to that source row. The queue also stores the target `task_id`, run-as user, string inputs, optional title, optional dedupe key, priority, selected run mode, and eligibility timestamp.
 

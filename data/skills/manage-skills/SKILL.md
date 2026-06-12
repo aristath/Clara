@@ -71,7 +71,6 @@ name: skill-id
 description: Disabled locally.
 disabled: true
 ---
-
 # Disabled
 ```
 

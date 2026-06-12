@@ -3,13 +3,13 @@
 Clara expands path shorthands after tool JSON parsing and inside task step
 configuration.
 
-| Shorthand | Resolves to |
-|---|---|
-| `@/` | Clara data root, `~/.clara/` |
-| `~/` | Host home directory |
-| `TASK_CWD` | Current task working directory, only during task execution |
-| `Task_CWD()` | Current task working directory, only during task execution |
-| `Task_CWD("task-id")` | Canonical working directory for another task id |
+| Shorthand             | Resolves to                                                |
+| --------------------- | ---------------------------------------------------------- |
+| `@/`                  | Clara data root, `~/.clara/`                               |
+| `~/`                  | Host home directory                                        |
+| `TASK_CWD`            | Current task working directory, only during task execution |
+| `Task_CWD()`          | Current task working directory, only during task execution |
+| `Task_CWD("task-id")` | Canonical working directory for another task id            |
 
 `@/` is not the active user's profile workspace. It is always the shared Clara
 data root.

@@ -22,7 +22,8 @@ The context window is shared. Every token in a skill competes with conversation 
 ### Progressive disclosure
 
 The `description` field is always in context — it's what the LLM uses to decide whether to invoke the skill. The body is only loaded after invocation. So:
-- **Description**: comprehensive, specific, action-oriented — describes *what the skill enables* and *when to use it*
+
+- **Description**: comprehensive, specific, action-oriented — describes _what the skill enables_ and _when to use it_
 - **Body**: the actual instructions — lean, no repetition of what the description already said
 
 ## Skill anatomy
@@ -32,6 +33,7 @@ The `description` field is always in context — it's what the LLM uses to decid
 ```
 
 **Frontmatter:**
+
 ```yaml
 ---
 name: display-name
@@ -40,6 +42,7 @@ description: One or two sentences — what capability this enables and when to i
 ```
 
 **Body:** Instructions the LLM follows after loading the skill. Keep under 300 lines. Include:
+
 - When this skill applies (if not already clear from the description)
 - Step-by-step procedure, ordered
 - Concrete examples (commands, paths, data shapes)

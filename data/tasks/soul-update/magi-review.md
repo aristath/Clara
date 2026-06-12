@@ -15,6 +15,7 @@ Reaction data that motivated this change:
 {{summaries}}
 
 Assess critically:
+
 - Does the revision faithfully implement the brief without going beyond it?
 - Is the revised file internally consistent and coherent?
 - Does it preserve what was working well in the original?
