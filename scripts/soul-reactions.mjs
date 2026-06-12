@@ -36,9 +36,11 @@ function withSessionDb(userId, options, fn) {
 function countPending() {
 	let total = 0
 	for (const userId of listConfiguredUserIdsWithSessionDb()) {
-		total += withSessionDb(userId, { readonly: true, fileMustExist: true }, (db) => (
-			db.prepare("SELECT COUNT(*) AS count FROM reactions WHERE processed = 0").get().count
-		))
+		total += withSessionDb(
+			userId,
+			{ readonly: true, fileMustExist: true },
+			(db) => db.prepare("SELECT COUNT(*) AS count FROM reactions WHERE processed = 0").get().count,
+		)
 	}
 	return total
 }
@@ -59,9 +61,7 @@ function listPending(limit) {
 				ORDER BY r.created_at DESC
 				${limit === undefined ? "" : "LIMIT ?"}
 			`
-			const reactions = limit === undefined
-				? db.prepare(query).all()
-				: db.prepare(query).all(limit)
+			const reactions = limit === undefined ? db.prepare(query).all() : db.prepare(query).all(limit)
 			const contextStmt = db.prepare(`
 				SELECT role, content
 				FROM messages
@@ -79,10 +79,18 @@ function listPending(limit) {
 		})
 		rows.push(...userRows)
 	}
+	// created_at is only a sort key (most-recent-first across all users); it is not part of
+	// the returned shape, so build the output explicitly rather than carrying then dropping it.
 	return rows
 		.sort((a, b) => b.created_at - a.created_at)
 		.slice(0, limit ?? rows.length)
-		.map(({ created_at: _createdAt, ...row }) => row)
+		.map((row) => ({
+			user_id: row.user_id,
+			message_id: row.message_id,
+			type: row.type,
+			message_content: row.message_content,
+			context_window: row.context_window,
+		}))
 }
 
 function markPendingProcessed(stdinText) {
@@ -104,7 +112,9 @@ function markPendingProcessed(stdinText) {
 		if (!ids.length) continue
 		updated += withSessionDb(userId, { fileMustExist: true }, (db) => {
 			const placeholders = ids.map(() => "?").join(",")
-			return db.prepare(`UPDATE reactions SET processed = 1 WHERE processed = 0 AND message_id IN (${placeholders})`).run(...ids).changes
+			return db
+				.prepare(`UPDATE reactions SET processed = 1 WHERE processed = 0 AND message_id IN (${placeholders})`)
+				.run(...ids).changes
 		})
 	}
 	return updated

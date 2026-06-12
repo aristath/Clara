@@ -14,6 +14,7 @@ function serviceAuthToken() {
 		const token = typeof parsed.token === "string" ? parsed.token.trim() : ""
 		if (token) return token
 	} catch {
+		/* unreadable or malformed token file — fall through to the error below */
 	}
 	throw new Error(`Missing service auth token at ${serviceAuthPath}`)
 }

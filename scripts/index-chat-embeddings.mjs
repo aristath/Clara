@@ -6,16 +6,9 @@ import { dirname, join } from "node:path"
 import { existsSync, readdirSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-const {
-	DEFAULT_EMBEDDING_BASE_URL,
-	DEFAULT_EMBEDDING_MODEL,
-	DEFAULT_EMBEDDING_DIMS,
-	embedTextBatch,
-} = await loadEmbeddingModule()
-const {
-	displayText,
-	parseStoredContent,
-} = await loadChatContentModule()
+const { DEFAULT_EMBEDDING_BASE_URL, DEFAULT_EMBEDDING_MODEL, DEFAULT_EMBEDDING_DIMS, embedTextBatch } =
+	await loadEmbeddingModule()
+const { displayText, parseStoredContent } = await loadChatContentModule()
 
 const DEFAULT_BASE_URL = process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL
 const DEFAULT_API_KEY = process.env.MEM0_EMBEDDING_API_KEY || process.env.OPENAI_API_KEY || "local"
@@ -81,13 +74,17 @@ async function indexUser(dbPath, config) {
 		let indexed = 0
 		for (let offset = 0; offset < candidates.length; offset += config.batchSize) {
 			const batch = candidates.slice(offset, offset + config.batchSize)
-			const vectors = await config.embedTextBatch(batch.map((item) => item.text), config.embedding)
+			const vectors = await config.embedTextBatch(
+				batch.map((item) => item.text),
+				config.embedding,
+			)
 			const now = Date.now()
 			const tx = db.transaction(() => {
 				for (let i = 0; i < batch.length; i++) {
 					const vector = vectors[i]
 					if (!Array.isArray(vector) || vector.length === 0) continue
-					db.prepare(`
+					db.prepare(
+						`
 						INSERT INTO message_embeddings (message_id, model, dim, embedding, content_hash, created_at)
 						VALUES (?, ?, ?, ?, ?, ?)
 						ON CONFLICT(message_id) DO UPDATE SET
@@ -96,12 +93,22 @@ async function indexUser(dbPath, config) {
 							embedding = excluded.embedding,
 							content_hash = excluded.content_hash,
 							created_at = excluded.created_at
-					`).run(batch[i].row.id, config.embedding.model, vector.length, vectorToBuffer(vector), batch[i].hash, now)
+					`,
+					).run(
+						batch[i].row.id,
+						config.embedding.model,
+						vector.length,
+						vectorToBuffer(vector),
+						batch[i].hash,
+						now,
+					)
 					indexed++
 				}
 			})
 			tx()
-			console.log(`[${config.user}] indexed ${Math.min(offset + batch.length, candidates.length)}/${candidates.length}`)
+			console.log(
+				`[${config.user}] indexed ${Math.min(offset + batch.length, candidates.length)}/${candidates.length}`,
+			)
 		}
 		const skipped = scanned - indexed
 		console.log(`[${config.user}] indexed=${indexed} skipped=${skipped}`)
@@ -135,12 +142,10 @@ function collectCandidates(db, config) {
 			const text = truncate(messageText(row.content), config.maxTextChars)
 			const hash = messageHash(row.content)
 			if (
-				text.length >= MIN_TEXT_LENGTH
-				&& (
-					row.embedding_hash !== hash
-					|| row.model !== config.embedding.model
-					|| row.dim !== config.embedding.dimensions
-				)
+				text.length >= MIN_TEXT_LENGTH &&
+				(row.embedding_hash !== hash ||
+					row.model !== config.embedding.model ||
+					row.dim !== config.embedding.dimensions)
 			) {
 				candidates.push({ row, text, hash })
 				if (candidates.length >= target) break
@@ -209,7 +214,13 @@ function listUsers() {
 }
 
 function sanitizeUserId(value) {
-	return String(value || "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "user"
+	return (
+		String(value || "")
+			.trim()
+			.toLowerCase()
+			.replace(/[^a-z0-9_-]+/g, "-")
+			.replace(/^-+|-+$/g, "") || "user"
+	)
 }
 
 function truncate(text, max) {

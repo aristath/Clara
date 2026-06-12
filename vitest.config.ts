@@ -1,13 +1,13 @@
-import { defineConfig, mergeConfig } from 'vitest/config';
-import viteConfig from './vite.config';
+import { defineConfig, mergeConfig } from "vitest/config"
+import viteConfig from "./vite.config"
 
 export default mergeConfig(
 	viteConfig,
 	defineConfig({
 		test: {
-			setupFiles: ['./vitest.setup.ts'],
-			include: ['src/**/*.{test,spec}.ts', 'apps/clara-web/src/**/*.{test,spec}.{ts,tsx}'],
-			environment: 'node',
+			setupFiles: ["./vitest.setup.ts"],
+			include: ["src/**/*.{test,spec}.ts", "apps/clara-web/src/**/*.{test,spec}.{ts,tsx}"],
+			environment: "node",
 		},
 	}),
-);
+)

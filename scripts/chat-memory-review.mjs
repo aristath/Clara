@@ -2,10 +2,7 @@
 import { stdin as input } from "node:process"
 import { pathToFileURL } from "node:url"
 import { listConfiguredUserIdsWithSessionDb } from "./configured-users.mjs"
-import {
-	listChatMemoryReviewCandidates,
-	markChatMemoryReviewed,
-} from "../src/lib/server/chat/memory-review.ts"
+import { listChatMemoryReviewCandidates, markChatMemoryReviewed } from "../src/lib/server/chat/memory-review.ts"
 import { getSessionsHandle } from "../src/lib/server/core/user-db.ts"
 
 /**
@@ -79,9 +76,9 @@ export function runChatMemoryReviewCommand(command, args, stdinText = "", deps =
 		const payload = stdinText
 			? JSON.parse(stdinText)
 			: {
-				session_id: flags.get("session-id"),
-				through_message_id: optionalNumber(flags.get("through-message-id")),
-			}
+					session_id: flags.get("session-id"),
+					through_message_id: optionalNumber(flags.get("through-message-id")),
+				}
 		const sessionId = String(payload.session_id ?? "").trim()
 		const userId = String(payload.user_id ?? "").trim()
 		const throughMessageId = Number(payload.through_message_id)

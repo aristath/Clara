@@ -38,5 +38,9 @@ function listConfiguredUserIds() {
 /** @param {unknown} value */
 function sanitizeUserId(value) {
 	if (typeof value !== "string") return ""
-	return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "")
+	return value
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9_-]+/g, "-")
+		.replace(/^-+|-+$/g, "")
 }
