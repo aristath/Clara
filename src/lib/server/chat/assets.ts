@@ -131,20 +131,6 @@ export async function getAssetDataUrl(id: string): Promise<string> {
 	return dataUrl
 }
 
-export function assetToImagePart(asset: Asset, source?: ImagePart["source"]): ImagePart {
-	return {
-		type: "image",
-		assetId: asset.id,
-		mimeType: asset.mimeType,
-		filename: asset.filename,
-		url: asset.url,
-		width: asset.width ?? null,
-		height: asset.height ?? null,
-		sizeBytes: asset.sizeBytes,
-		source: source ?? (asset.source as ImagePart["source"] | undefined),
-	}
-}
-
 function assetFromRow(row: AssetRow): Asset {
 	return {
 		id: row.id,

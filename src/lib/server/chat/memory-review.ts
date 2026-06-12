@@ -88,10 +88,6 @@ export function markChatMemoryReviewed(
 	handle.upsertMemoryReviewCursor.run(cleanSessionId, id, options.now ?? Date.now())
 }
 
-export function formatChatMemoryReviewCandidates(candidates: ChatMemoryReviewCandidate[]): string {
-	return JSON.stringify(candidates, null, 2)
-}
-
 function formatTranscript(messages: ReviewMessageRow[], maxChars: number): string {
 	const lines: string[] = []
 	let used = 0
