@@ -60,7 +60,8 @@ const glitchDiv = document.getElementById('div-glitch');
 const agendaEventsEl = document.getElementById('agenda-events');
 const agendaTodosEl = document.getElementById('agenda-todos');
 const agendaDateEl = document.getElementById('agenda-date');
-const agendaWeatherEl = document.getElementById('agenda-weather');
+const wxTodayEl = document.getElementById('wx-today');
+const wxForecastEl = document.getElementById('wx-forecast');
 const streamTextEl = document.getElementById('stream-text');
 divA.style.backgroundColor = MASK_COLOR;
 divB.style.backgroundColor = MASK_COLOR;
@@ -849,22 +850,37 @@ function connectTextEvents() {
   };
 }
 
+function renderWeather(weather) {
+  if (wxTodayEl) {
+    wxTodayEl.replaceChildren();
+    if (weather && typeof weather.temp === 'number') {
+      wxTodayEl.append(
+        agendaEl('div', 'wx-t-icon', weather.icon || ''),
+        agendaEl('div', 'wx-t-temp', `${weather.temp}°`),
+        agendaEl('div', 'wx-t-cond', weather.condition || ''),
+      );
+    }
+  }
+  if (wxForecastEl) {
+    wxForecastEl.replaceChildren();
+    const days = weather && Array.isArray(weather.forecast) ? weather.forecast : [];
+    for (const d of days) {
+      const day = agendaEl('div', 'wx-day');
+      day.append(agendaEl('div', 'wx-day-label', d.day || ''), agendaEl('div', 'wx-day-icon', d.icon || ''));
+      const temps = agendaEl('div', 'wx-day-temps');
+      temps.append(agendaEl('span', 'wx-day-hi', `${d.hi}°`), document.createTextNode(' '), agendaEl('span', 'wx-day-lo', `${d.lo}°`));
+      day.append(temps);
+      wxForecastEl.append(day);
+    }
+  }
+}
+
 function renderAgenda(state = {}) {
   if (agendaDateEl) {
     agendaDateEl.textContent = state.date ? `${state.date.weekday} ${state.date.label}` : '—';
   }
 
-  if (agendaWeatherEl) {
-    agendaWeatherEl.replaceChildren();
-    const w = state.weather;
-    if (w && typeof w.temp === 'number') {
-      agendaWeatherEl.append(
-        agendaEl('span', 'wx-icon', w.icon || ''),
-        agendaEl('span', 'wx-temp', `${w.temp}°`),
-        agendaEl('span', 'wx-cond', w.condition || ''),
-      );
-    }
-  }
+  renderWeather(state.weather);
 
   if (agendaEventsEl) {
     agendaEventsEl.replaceChildren();

@@ -1075,17 +1075,36 @@ async function refreshWeather() {
   if (!weatherCoords) weatherCoords = await geocodeLocation(bootConfig.weatherLocation);
   if (!weatherCoords) return; // geocode failed; retry next cycle
   const data = await fetchJson(
-    `https://api.open-meteo.com/v1/forecast?latitude=${weatherCoords.lat}&longitude=${weatherCoords.lon}&current=temperature_2m,apparent_temperature,weather_code&timezone=auto`,
+    `https://api.open-meteo.com/v1/forecast?latitude=${weatherCoords.lat}&longitude=${weatherCoords.lon}`
+    + `&current=temperature_2m,apparent_temperature,weather_code`
+    + `&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=8&timezone=auto`,
   );
   const cur = data?.current;
   if (!cur || typeof cur.temperature_2m !== 'number') return; // keep last good reading
   const [condition, icon] = WEATHER_CODES[cur.weather_code] ?? ['', '•'];
+
+  // Next 7 days (daily[0] is today, which we already show as "current" above).
+  const daily = data?.daily;
+  const forecast = [];
+  if (daily && Array.isArray(daily.time)) {
+    for (let i = 1; i < daily.time.length && forecast.length < 7; i++) {
+      const [, dayIcon] = WEATHER_CODES[daily.weather_code?.[i]] ?? ['', '•'];
+      forecast.push({
+        day: new Date(`${daily.time[i]}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short' }),
+        icon: dayIcon,
+        hi: Math.round(daily.temperature_2m_max?.[i]),
+        lo: Math.round(daily.temperature_2m_min?.[i]),
+      });
+    }
+  }
+
   agendaState.weather = {
     temp: Math.round(cur.temperature_2m),
     feels: Math.round(cur.apparent_temperature),
     condition,
     icon,
     label: weatherCoords.label,
+    forecast,
   };
 }
 

@@ -21,14 +21,15 @@
 
     #app-shell {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) 5rem;
       width: 100vw;
       height: 100vh;
       background: #000000;
     }
 
     #avatar-panel,
-    #stream-panel {
+    #stream-panel,
+    #weather-panel {
       position: relative;
       min-width: 0;
       min-height: 0;
@@ -206,24 +207,6 @@
       text-overflow: ellipsis;
     }
 
-    .agenda-weather {
-      flex: 0 0 auto;
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
-      margin-top: -8px;
-      font-size: 18px;
-      font-weight: 600;
-    }
-
-    .agenda-weather:empty {
-      display: none;
-    }
-
-    .agenda-weather .wx-icon { font-size: 20px; }
-    .agenda-weather .wx-temp { color: #f2e36b; font-variant-numeric: tabular-nums; }
-    .agenda-weather .wx-cond { color: #bbbbbb; }
-
     .agenda-block {
       min-height: 0;
       flex: 0 0 auto;
@@ -376,6 +359,50 @@
     .token-tool,
     .token-status { color: #f2e36b; }
 
+    /* ── Weather column (3rd, narrow) ── */
+    #weather-panel {
+      display: flex;
+      flex-direction: column;
+      padding: 14px 6px;
+      gap: 10px;
+      border-left: 1px solid rgba(255, 255, 255, 0.08);
+      font-family: monospace;
+      text-rendering: geometricPrecision;
+      color: #f0f0f0;
+      text-align: center;
+    }
+
+    .wx-today {
+      flex: 0 0 auto;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .wx-today .wx-t-icon { font-size: 30px; line-height: 1.15; }
+    .wx-today .wx-t-temp { font-size: 26px; font-weight: 700; color: #f2e36b; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .wx-today .wx-t-cond { font-size: 10px; color: #bbbbbb; }
+
+    .wx-forecast {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .wx-day {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+    }
+
+    .wx-day-label { font-size: 10px; font-weight: 700; color: #888888; text-transform: uppercase; letter-spacing: 0.04em; }
+    .wx-day-icon { font-size: 16px; line-height: 1; }
+    .wx-day-temps { font-size: 12px; font-variant-numeric: tabular-nums; }
+    .wx-day-hi { color: #f2e36b; font-weight: 700; }
+    .wx-day-lo { color: #888888; }
+
     @media (max-width: 760px) {
       #app-shell {
         grid-template-columns: minmax(0, 1fr);
@@ -416,7 +443,6 @@
     </section>
     <section id="stream-panel" aria-live="polite">
       <div id="agenda-date" class="agenda-date">—</div>
-      <div id="agenda-weather" class="agenda-weather"></div>
       <div class="agenda-block">
         <div id="agenda-events"></div>
       </div>
@@ -426,6 +452,10 @@
       <div class="agenda-block stream-block">
         <div id="stream-text"></div>
       </div>
+    </section>
+    <section id="weather-panel">
+      <div id="wx-today" class="wx-today"></div>
+      <div id="wx-forecast" class="wx-forecast"></div>
     </section>
   </main>
   <script src="/vendor/marked/marked.umd.js"></script>
