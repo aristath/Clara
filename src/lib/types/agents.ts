@@ -1,4 +1,1 @@
-export type {
-	AgentConfig,
-	ResolvedAgent,
-} from "@clara/shared"
+export type { AgentConfig, ResolvedAgent } from "@clara/shared"

@@ -11,8 +11,9 @@ let backend = null
 let restartTimer = null
 let shuttingDown = false
 
-const builder = start("vite", ["build", "--watch"], "server-build")
-const web = start("npm", ["run", "web:dev"], "web")
+// Fire-and-forget: both children are tracked in the `children` set for shutdown.
+start("vite", ["build", "--watch"], "server-build")
+start("npm", ["run", "web:dev"], "web")
 
 if (existsSync(serverEntry)) restartBackend()
 

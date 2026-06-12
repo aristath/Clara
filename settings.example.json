@@ -1,8 +1,8 @@
 {
-  "llmBaseUrl": "http://localhost:8080/v1",
-  "llmApiKey": "local",
-  "defaultModel": "",
-  "contextSize": 0,
-  "workspace": "~/.clara",
-  "mcpServers": []
+	"llmBaseUrl": "http://localhost:8080/v1",
+	"llmApiKey": "local",
+	"defaultModel": "",
+	"contextSize": 0,
+	"workspace": "~/.clara",
+	"mcpServers": []
 }

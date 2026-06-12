@@ -1,11 +1,11 @@
-import { readFile, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { readFile, readdir } from "node:fs/promises"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 
-const root = fileURLToPath(new URL('..', import.meta.url))
-const appDir = join(root, 'apps', 'avatar-kiosk')
-const configPath = join(appDir, 'config.json')
-const expressionsDir = join(appDir, 'images', 'expressions')
+const root = fileURLToPath(new URL("..", import.meta.url))
+const appDir = join(root, "apps", "avatar-kiosk")
+const configPath = join(appDir, "config.json")
+const expressionsDir = join(appDir, "images", "expressions")
 
 function fail(message) {
 	console.error(`avatar-kiosk check failed: ${message}`)
@@ -14,17 +14,15 @@ function fail(message) {
 
 function uniqueBaseNames(files, extension) {
 	return new Set(
-		files
-			.filter((file) => file.toLowerCase().endsWith(extension))
-			.map((file) => file.slice(0, -extension.length)),
+		files.filter((file) => file.toLowerCase().endsWith(extension)).map((file) => file.slice(0, -extension.length)),
 	)
 }
 
 async function checkTheme(theme) {
 	const themeDir = join(expressionsDir, theme)
 	const files = await readdir(themeDir)
-	const pngs = uniqueBaseNames(files, '.png')
-	const notes = uniqueBaseNames(files, '.txt')
+	const pngs = uniqueBaseNames(files, ".png")
+	const notes = uniqueBaseNames(files, ".txt")
 
 	if (pngs.size === 0) fail(`${theme} has no expression PNG files`)
 	for (const name of pngs) {
@@ -36,12 +34,12 @@ async function checkTheme(theme) {
 	return pngs.size
 }
 
-const config = JSON.parse(await readFile(configPath, 'utf8'))
-if (typeof config.theme !== 'string' || !config.theme.trim()) {
-	fail('config.theme must be a non-empty string')
+const config = JSON.parse(await readFile(configPath, "utf8"))
+if (typeof config.theme !== "string" || !config.theme.trim()) {
+	fail("config.theme must be a non-empty string")
 }
-if (typeof config.port !== 'number' || !Number.isInteger(config.port)) {
-	fail('config.port must be an integer')
+if (typeof config.port !== "number" || !Number.isInteger(config.port)) {
+	fail("config.port must be an integer")
 }
 
 const themes = (await readdir(expressionsDir, { withFileTypes: true }))
@@ -55,4 +53,4 @@ for (const theme of themes) counts.set(theme, await checkTheme(theme))
 
 if (process.exitCode) process.exit(process.exitCode)
 
-console.log(`avatar-kiosk ok: ${themes.map((theme) => `${theme}=${counts.get(theme)}`).join(', ')}`)
+console.log(`avatar-kiosk ok: ${themes.map((theme) => `${theme}=${counts.get(theme)}`).join(", ")}`)
