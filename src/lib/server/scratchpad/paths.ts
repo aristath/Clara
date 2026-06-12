@@ -7,7 +7,9 @@ export function scratchpadRoot(userId?: string): string {
 }
 
 export function resolveScratchpadPath(path: string, root = scratchpadRoot()): string {
-	const rel = String(path ?? "").trim().replace(/\\/g, "/")
+	const rel = String(path ?? "")
+		.trim()
+		.replace(/\\/g, "/")
 	if (!rel) return resolve(root)
 	if (rel.startsWith("/") || /^[a-z]:/i.test(rel)) {
 		throw new Error("Scratchpad paths must be relative to the scratchpad root")

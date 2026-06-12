@@ -56,21 +56,36 @@ export function staleAfterSeconds(definition: Pick<TaskDefinition, "schedulePoli
 }
 
 export function taskPriority(task: AppScheduledTask): number {
-	if (typeof task.policy === "object" && task.policy && "priority" in task.policy && typeof task.policy.priority === "number") {
+	if (
+		typeof task.policy === "object" &&
+		task.policy &&
+		"priority" in task.policy &&
+		typeof task.policy.priority === "number"
+	) {
 		return task.policy.priority
 	}
 	return 0
 }
 
 export function taskRunWhen(task: AppScheduledTask): "idle" | "immediate" {
-	if (typeof task.policy === "object" && task.policy && "runWhen" in task.policy && task.policy.runWhen === "immediate") {
+	if (
+		typeof task.policy === "object" &&
+		task.policy &&
+		"runWhen" in task.policy &&
+		task.policy.runWhen === "immediate"
+	) {
 		return "immediate"
 	}
 	return "idle"
 }
 
 export function taskStaleAfterSeconds(task: AppScheduledTask): number {
-	if (typeof task.trigger === "object" && task.trigger && "type" in task.trigger && task.trigger.type === "stale_after") {
+	if (
+		typeof task.trigger === "object" &&
+		task.trigger &&
+		"type" in task.trigger &&
+		task.trigger.type === "stale_after"
+	) {
 		const seconds = "seconds" in task.trigger ? task.trigger.seconds : 0
 		return typeof seconds === "number" && Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
 	}
@@ -88,7 +103,10 @@ export function taskToScheduledRunnable(task: TaskDefinition): ScheduledRunnable
 	}
 }
 
-export function isScheduledRunnableScheduleStillEnabled(runnable: ScheduledRunnable | null, scheduleId: string): runnable is ScheduledRunnable {
+export function isScheduledRunnableScheduleStillEnabled(
+	runnable: ScheduledRunnable | null,
+	scheduleId: string,
+): runnable is ScheduledRunnable {
 	if (!runnable?.enabled) return false
 	const parsed = parseScheduleId(scheduleId)
 	if (!parsed) return false

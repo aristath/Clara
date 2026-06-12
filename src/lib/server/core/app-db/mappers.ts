@@ -11,7 +11,7 @@ import type {
 	TaskRunStepRow,
 	WorkItem,
 	WorkItemRow,
-} from './types'
+} from "./types"
 
 export function encodeJson(value: unknown): string {
 	return JSON.stringify(value ?? null)
@@ -55,10 +55,10 @@ export function mapWorkItem(row: WorkItemRow): WorkItem {
 		taskId: row.task_id,
 		runAsUserId: row.run_as_user_id,
 		title: row.title,
-		inputs: decodeJson<Record<string, string>>(row.inputs_json || '{}'),
+		inputs: decodeJson<Record<string, string>>(row.inputs_json || "{}"),
 		dedupeKey: row.dedupe_key,
 		priority: row.priority,
-		runMode: row.run_mode ?? 'balanced',
+		runMode: row.run_mode ?? "balanced",
 		status: row.status,
 		eligibleAt: row.eligible_at,
 		claimedAt: row.claimed_at,
@@ -81,8 +81,8 @@ export function mapTaskRun(row: TaskRunRow): TaskRun {
 		title: row.title,
 		status: row.status,
 		currentStepId: row.current_step_id,
-		inputs: decodeJson<Record<string, string>>(row.inputs_json || '{}'),
-		outputArtifacts: decodeJson<unknown[]>(row.output_artifacts_json || '[]'),
+		inputs: decodeJson<Record<string, string>>(row.inputs_json || "{}"),
+		outputArtifacts: decodeJson<unknown[]>(row.output_artifacts_json || "[]"),
 		error: row.error,
 		workItemId: row.work_item_id,
 		createdAt: row.created_at,
@@ -98,8 +98,8 @@ export function mapTaskRunStep(row: TaskRunStepRow): TaskRunStep {
 		stepId: row.step_id,
 		stepType: row.step_type,
 		status: row.status,
-		inputArtifacts: decodeJson<unknown[]>(row.input_artifacts_json || '[]'),
-		outputArtifacts: decodeJson<unknown[]>(row.output_artifacts_json || '[]'),
+		inputArtifacts: decodeJson<unknown[]>(row.input_artifacts_json || "[]"),
+		outputArtifacts: decodeJson<unknown[]>(row.output_artifacts_json || "[]"),
 		timeoutSeconds: row.timeout_seconds,
 		retryCount: row.retry_count,
 		requiresLlm: row.requires_llm === 1,

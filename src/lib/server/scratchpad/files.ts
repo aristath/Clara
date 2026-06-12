@@ -1,7 +1,7 @@
 import type { Dirent } from "node:fs"
 import { appendFile, mkdir, open, readdir, stat } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
-import { errorCode } from "$lib/errors"
+import { errorCode } from "@clara/shared"
 import { DEFAULT_READ_LIMIT } from "./constants"
 import { resolveScratchpadPath, scratchpadRoot } from "./paths"
 import type { ScratchpadWriteMode } from "./types"
@@ -54,7 +54,7 @@ export async function listScratchpad(path = "", opts: { root?: string; recursive
 	const root = resolveScratchpadPath(path, opts.root)
 	const base = resolve(opts.root ?? scratchpadRoot())
 	const limit = clampInt(opts.limit, 1, 1000, 200)
-	const results: Array<{ type: "file" | "dir"; path: string; bytes?: number; updated_at?: string }> = []
+	const results: { type: "file" | "dir"; path: string; bytes?: number; updated_at?: string }[] = []
 
 	async function visit(dir: string) {
 		let entries: Dirent[]
@@ -87,7 +87,7 @@ export async function listScratchpad(path = "", opts: { root?: string; recursive
 	return results
 }
 
-export async function readScratchpadJson(path: string, opts: { root?: string } = {}) {
+export async function readScratchpadJson(path: string, opts: { root?: string } = {}): Promise<unknown> {
 	try {
 		const { content } = await readScratchpadFile(path, { root: opts.root, maxBytes: 5_000_000 })
 		return JSON.parse(content)

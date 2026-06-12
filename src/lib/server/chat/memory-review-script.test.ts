@@ -15,45 +15,49 @@ describe("chat-memory-review script command", () => {
 	it("runs under plain node without app alias resolution", () => {
 		const home = mkdtempSync(join(tmpdir(), "clara-memory-review-home-"))
 		tempRoots.push(home)
-		const output = execFileSync(process.execPath, [
-			resolve("scripts/chat-memory-review.mjs"),
-			"list",
-			"--limit",
-			"1",
-		], {
-			cwd: resolve("."),
-			env: { ...process.env, HOME: home, CLARA_DEFAULT_USER: "ari" },
-			encoding: "utf8",
-		})
+		const output = execFileSync(
+			process.execPath,
+			[resolve("scripts/chat-memory-review.mjs"), "list", "--limit", "1"],
+			{
+				cwd: resolve("."),
+				env: { ...process.env, HOME: home, CLARA_DEFAULT_USER: "ari" },
+				encoding: "utf8",
+			},
+		)
 
 		expect(JSON.parse(output)).toEqual([])
 	})
 
 	it("lists review windows as formatted JSON", () => {
-		const listChatMemoryReviewCandidates = vi.fn(() => [{
-			session_id: "s1",
-			session_name: "Session",
-			from_message_id: 1,
-			through_message_id: 3,
-			message_count: 3,
-			transcript: "hello",
-		}])
+		const listChatMemoryReviewCandidates = vi.fn(() => [
+			{
+				session_id: "s1",
+				session_name: "Session",
+				from_message_id: 1,
+				through_message_id: 3,
+				message_count: 3,
+				transcript: "hello",
+			},
+		])
 
-		const output = runChatMemoryReviewCommand("list", [
-			"--limit", "4",
-			"--window-messages", "16",
-			"--older-than-minutes", "45",
-		], "", { listChatMemoryReviewCandidates, listUserIds: () => ["ari"] })
+		const output = runChatMemoryReviewCommand(
+			"list",
+			["--limit", "4", "--window-messages", "16", "--older-than-minutes", "45"],
+			"",
+			{ listChatMemoryReviewCandidates, listUserIds: () => ["ari"] },
+		)
 
-		expect(JSON.parse(output)).toEqual([{
-			user_id: "ari",
-			session_id: "s1",
-			session_name: "Session",
-			from_message_id: 1,
-			through_message_id: 3,
-			message_count: 3,
-			transcript: "hello",
-		}])
+		expect(JSON.parse(output)).toEqual([
+			{
+				user_id: "ari",
+				session_id: "s1",
+				session_name: "Session",
+				from_message_id: 1,
+				through_message_id: 3,
+				message_count: 3,
+				transcript: "hello",
+			},
+		])
 		expect(listChatMemoryReviewCandidates).toHaveBeenCalledWith({
 			limit: 4,
 			windowMessages: 16,
@@ -64,9 +68,14 @@ describe("chat-memory-review script command", () => {
 	it("marks a review window from JSON stdin", () => {
 		const markChatMemoryReviewed = vi.fn()
 
-		const output = runChatMemoryReviewCommand("mark", [], '{"user_id":"ari","session_id":"s1","through_message_id":42}', {
-			markChatMemoryReviewed,
-		})
+		const output = runChatMemoryReviewCommand(
+			"mark",
+			[],
+			'{"user_id":"ari","session_id":"s1","through_message_id":42}',
+			{
+				markChatMemoryReviewed,
+			},
+		)
 
 		expect(JSON.parse(output)).toEqual({
 			ok: true,

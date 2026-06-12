@@ -25,10 +25,7 @@ async function loadAgentConfig(fullPath: string): Promise<AgentConfig | null> {
 }
 
 function isMissingPathError(err: unknown): boolean {
-	return typeof err === "object"
-		&& err !== null
-		&& "code" in err
-		&& (err as { code?: unknown }).code === "ENOENT"
+	return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "ENOENT"
 }
 
 async function readTextIfPresent(path: string): Promise<string | null> {

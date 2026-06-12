@@ -29,7 +29,9 @@ export const chatTools: BuiltinTool[] = [
 		execute: async ({ query, limit }) => {
 			const text = requiredStringArg(query, "query").trim()
 			const settings = await loadSettings()
-			const results = await searchPreviousChats(settings, text, { limit: optionalFiniteNumberArg(limit, "limit") })
+			const results = await searchPreviousChats(settings, text, {
+				limit: optionalFiniteNumberArg(limit, "limit"),
+			})
 			return {
 				ok: true,
 				text: formatPreviousChatResults(results),
@@ -37,5 +39,4 @@ export const chatTools: BuiltinTool[] = [
 			}
 		},
 	},
-
 ]

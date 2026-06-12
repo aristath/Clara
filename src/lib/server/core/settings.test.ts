@@ -23,10 +23,18 @@ vi.mock("./app-db", () => ({
 }))
 
 vi.mock("./paths.ts", () => ({
-	get CLARA_DIR() { return mockState.root },
-	get SHARED_DIR() { return mockState.sharedDir },
-	get GLOBAL_TASK_USER_ID() { return "clara" },
-	get TASKS_DIR() { return join(mockState.root, "tasks") },
+	get CLARA_DIR() {
+		return mockState.root
+	},
+	get SHARED_DIR() {
+		return mockState.sharedDir
+	},
+	get GLOBAL_TASK_USER_ID() {
+		return "clara"
+	},
+	get TASKS_DIR() {
+		return join(mockState.root, "tasks")
+	},
 }))
 
 vi.mock("./users.ts", () => ({
@@ -64,11 +72,15 @@ describe("settings ownership", () => {
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
 			},
 		})
-		await writeFile(mockState.userSettingsPath, JSON.stringify({
-			contextSize: 8192,
-			workspace: "~/workspace",
-			memoryContext: { enabled: true, limit: 7 },
-		}), "utf8")
+		await writeFile(
+			mockState.userSettingsPath,
+			JSON.stringify({
+				contextSize: 8192,
+				workspace: "~/workspace",
+				memoryContext: { enabled: true, limit: 7 },
+			}),
+			"utf8",
+		)
 
 		const { loadSettings } = await import("./settings")
 		const settings = await loadSettings()
@@ -92,14 +104,18 @@ describe("settings ownership", () => {
 	})
 
 	it("does not import device settings from user preferences", async () => {
-		await writeFile(mockState.userSettingsPath, JSON.stringify({
-			llmBaseUrl: "http://old-device.example/v1",
-			llmApiKey: "old-device-key",
-			defaultModel: "old-device-model",
-			mcpServers: [{ name: "old", command: "node" }],
-			contextSize: 8192,
-			workspace: "~/workspace",
-		}), "utf8")
+		await writeFile(
+			mockState.userSettingsPath,
+			JSON.stringify({
+				llmBaseUrl: "http://old-device.example/v1",
+				llmApiKey: "old-device-key",
+				defaultModel: "old-device-model",
+				mcpServers: [{ name: "old", command: "node" }],
+				contextSize: 8192,
+				workspace: "~/workspace",
+			}),
+			"utf8",
+		)
 
 		const { loadSettings } = await import("./settings")
 		const settings = await loadSettings()
@@ -139,7 +155,7 @@ describe("settings ownership", () => {
 			memoryContext: { enabled: false, limit: 3 },
 		}
 
-		await saveDeviceSettings(deviceSettings)
+		saveDeviceSettings(deviceSettings)
 		await saveUserPreferences(userPreferences)
 
 		expect(mockState.appSettings.get("device_settings")).toMatchObject({
@@ -159,7 +175,7 @@ describe("settings ownership", () => {
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("contextSize")
 		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("workspace")
 
-		const savedUserPreferences = JSON.parse(await readFile(mockState.userSettingsPath, "utf8"))
+		const savedUserPreferences = JSON.parse(await readFile(mockState.userSettingsPath, "utf8")) as unknown
 		expect(savedUserPreferences).toEqual({
 			contextSize: 4096,
 			workspace: "~/workspace",
@@ -177,16 +193,20 @@ describe("settings ownership", () => {
 		})
 
 		const { loadDeviceSettings } = await import("./settings")
-		const settings = await loadDeviceSettings()
+		const settings = loadDeviceSettings()
 
 		expect(settings.activityHeartbeatMs).toBe(1500)
 	})
 
 	it("preserves an explicitly configured shared workspace", async () => {
-		await writeFile(mockState.userSettingsPath, JSON.stringify({
-			contextSize: 0,
-			workspace: "~/.clara",
-		}), "utf8")
+		await writeFile(
+			mockState.userSettingsPath,
+			JSON.stringify({
+				contextSize: 0,
+				workspace: "~/.clara",
+			}),
+			"utf8",
+		)
 
 		const { loadSettings } = await import("./settings")
 		const settings = await loadSettings()
@@ -201,5 +221,4 @@ describe("settings ownership", () => {
 
 		await expect(loadSettings()).rejects.toThrow()
 	})
-
 })

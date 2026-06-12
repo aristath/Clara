@@ -31,9 +31,10 @@ export interface XmlToolCall {
 
 let counter = 0
 
-const TOOL_CALL_RE = /<tool_call>\s*<function=([\w.\-]+)\s*>([\s\S]*?)(?:<\/function>\s*)?(?:<\/tool_call>|$)/gi
+const TOOL_CALL_RE = /<tool_call>\s*<function=([\w.-]+)\s*>([\s\S]*?)(?:<\/function>\s*)?(?:<\/tool_call>|$)/gi
 const STRIP_RE = /<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi
-const PARAMETER_RE = /<parameter=([\w.\-]+)\s*>([\s\S]*?)(?:<\/parameter>|(?=<parameter=)|(?=<\/function>)|(?=<\/tool_call>)|$)/gi
+const PARAMETER_RE =
+	/<parameter=([\w.-]+)\s*>([\s\S]*?)(?:<\/parameter>|(?=<parameter=)|(?=<\/function>)|(?=<\/tool_call>)|$)/gi
 
 export function extractXmlToolCalls(content: string): XmlToolCall[] {
 	const results: XmlToolCall[] = []
@@ -59,7 +60,7 @@ export function extractXmlToolCalls(content: string): XmlToolCall[] {
 
 function isJsonObject(text: string): boolean {
 	try {
-		const value = JSON.parse(text)
+		const value: unknown = JSON.parse(text)
 		return typeof value === "object" && value !== null && !Array.isArray(value)
 	} catch {
 		return false

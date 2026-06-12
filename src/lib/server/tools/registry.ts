@@ -13,7 +13,7 @@ import { shellTools } from "./shell"
 import { taskTools } from "./tasks"
 import { todoTools } from "./todos"
 import { toolResultToText, type BuiltinTool, type ToolContext } from "./types"
-import { LOCAL_DATETIME_FORMAT } from "$lib/local-datetime"
+import { LOCAL_DATETIME_FORMAT } from "@clara/shared"
 import { applyLlmStringsToToolDefinition } from "../llm/strings"
 import type { ToolCatalogItem } from "$lib/types/tools"
 
@@ -104,7 +104,7 @@ export function getBuiltinToolCatalog(ctx?: ToolContext): ToolCatalogItem[] {
 export async function callBuiltinTool(
 	name: string,
 	args: Record<string, unknown>,
-	ctx?: ToolContext
+	ctx?: ToolContext,
 ): Promise<string | null> {
 	const contextualResult = await callContextualTool(name, args, ctx)
 	if (contextualResult !== null) return contextualResult

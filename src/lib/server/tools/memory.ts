@@ -1,4 +1,4 @@
-import { formatLocalDateTime } from "$lib/local-datetime"
+import { formatLocalDateTime } from "@clara/shared"
 import { loadSettings } from "../core/settings"
 import { dedupStoreMemoryRecord } from "../memory/dedup"
 import { createMemoryStore } from "../memory/factory"
@@ -189,7 +189,21 @@ export const memoryTools: BuiltinTool[] = [
 									field: { type: "string", description: "" },
 									op: {
 										type: "string",
-										enum: ["eq", "ne", "contains", "starts_with", "ends_with", "gt", "gte", "lt", "lte", "exists", "not_exists", "in", "not_in"],
+										enum: [
+											"eq",
+											"ne",
+											"contains",
+											"starts_with",
+											"ends_with",
+											"gt",
+											"gte",
+											"lt",
+											"lte",
+											"exists",
+											"not_exists",
+											"in",
+											"not_in",
+										],
 										description: "",
 									},
 									value: {
@@ -197,7 +211,16 @@ export const memoryTools: BuiltinTool[] = [
 											{ type: "string" },
 											{ type: "number" },
 											{ type: "boolean" },
-											{ type: "array", items: { anyOf: [{ type: "string" }, { type: "number" }, { type: "boolean" }] } },
+											{
+												type: "array",
+												items: {
+													anyOf: [
+														{ type: "string" },
+														{ type: "number" },
+														{ type: "boolean" },
+													],
+												},
+											},
 										],
 										description: "",
 									},
@@ -226,9 +249,23 @@ export const memoryTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ text, text_fields, tags_all, tags_any, tags_none, where, date_field, date_from, date_to, sort, limit, offset }) => {
+		execute: async ({
+			text,
+			text_fields,
+			tags_all,
+			tags_any,
+			tags_none,
+			where,
+			date_field,
+			date_from,
+			date_to,
+			sort,
+			limit,
+			offset,
+		}) => {
 			const store = await loadMemoryStore()
-			if (!store.queryIds) throw new Error("query_memory_ids requires a memory backend that supports direct ID queries")
+			if (!store.queryIds)
+				throw new Error("query_memory_ids requires a memory backend that supports direct ID queries")
 			const ids = await store.queryIds({
 				text: optionalStringArg(text, "text"),
 				textFields: optionalStringArray(text_fields, "text_fields"),
@@ -331,7 +368,10 @@ function coerceTextArg(value: unknown): string {
 	try {
 		return JSON.stringify(value)
 	} catch {
-		return String(value)
+		// JSON.stringify only throws on BigInt or circular structures. Stringify the
+		// former directly; fall back to the default object representation otherwise.
+		if (typeof value === "bigint") return value.toString()
+		return Object.prototype.toString.call(value)
 	}
 }
 
@@ -353,10 +393,7 @@ function publicSemanticMemory(memory: MemoryRecord | MemorySearchMatch): Record<
 	return record
 }
 
-function metadataFilters(input: {
-	tags?: unknown
-	[key: string]: unknown
-}): MemoryMetadataFilters | undefined {
+function metadataFilters(input: { tags?: unknown; [key: string]: unknown }): MemoryMetadataFilters | undefined {
 	const filters: MemoryMetadataFilters = {}
 	for (const [key, raw] of Object.entries(input)) {
 		if (key === "tags") continue
@@ -386,16 +423,20 @@ function optionalDedupFiltersArg(value: unknown): MemoryMetadataFilters | undefi
 function optionalStringArray(value: unknown, field: string): string[] | undefined {
 	if (value === undefined || value === null) return undefined
 	if (!Array.isArray(value)) throw new Error(llmString("tool_errors.array_of_strings_required", { field }))
-	const items = value.map((item, index) => {
-		if (typeof item !== "string") throw new Error(llmString("tool_errors.array_item_string_required", { field, index }))
-		return item.trim()
-	}).filter(Boolean)
+	const items = value
+		.map((item, index) => {
+			if (typeof item !== "string")
+				throw new Error(llmString("tool_errors.array_item_string_required", { field, index }))
+			return item.trim()
+		})
+		.filter(Boolean)
 	return items.length ? [...new Set(items)] : undefined
 }
 
 function optionalRecord(value: unknown, field: string): Record<string, unknown> | undefined {
 	if (value === undefined || value === null) return undefined
-	if (typeof value !== "object" || Array.isArray(value)) throw new Error(llmString("tool_errors.object_required", { field }))
+	if (typeof value !== "object" || Array.isArray(value))
+		throw new Error(llmString("tool_errors.object_required", { field }))
 	return value as Record<string, unknown>
 }
 
@@ -433,13 +474,15 @@ function optionalMemoryIdSort(value: unknown): MemoryIdQuerySort[] | undefined {
 }
 
 function requiredRecord(value: unknown, field: string): Record<string, unknown> {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(llmString("tool_errors.object_required", { field }))
+	if (typeof value !== "object" || value === null || Array.isArray(value))
+		throw new Error(llmString("tool_errors.object_required", { field }))
 	return value as Record<string, unknown>
 }
 
 function requiredMemoryIdOperator(value: unknown, field: string): MemoryIdQueryOperator {
 	const op = requiredStringArg(value, field)
-	if (!MEMORY_ID_QUERY_OPERATORS.has(op as MemoryIdQueryOperator)) throw new Error(`Unsupported memory ID query operator: ${op}`)
+	if (!MEMORY_ID_QUERY_OPERATORS.has(op as MemoryIdQueryOperator))
+		throw new Error(`Unsupported memory ID query operator: ${op}`)
 	return op as MemoryIdQueryOperator
 }
 
@@ -464,7 +507,7 @@ function hasValue(value: unknown): boolean {
 	return value !== undefined && value !== null && value !== ""
 }
 
-function joinWarnings(...warnings: Array<string | undefined>): string {
+function joinWarnings(...warnings: (string | undefined)[]): string {
 	const kept = warnings.filter((warning): warning is string => Boolean(warning))
 	return kept.length ? ` ${kept.join(" ")}` : ""
 }

@@ -1,7 +1,7 @@
 import { createReadStream } from "node:fs"
 import { mkdir, open, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, extname, join, resolve, sep } from "node:path"
-import { errorCode } from "$lib/errors"
+import { errorCode } from "@clara/shared"
 import { CLARA_DIR } from "../core/paths.ts"
 
 const TEXT_EXTENSIONS = new Set([
@@ -40,9 +40,7 @@ const IMAGE_TYPES: Record<string, string> = {
 	".webp": "image/webp",
 }
 
-const PROTECTED_PATHS = [
-	/^\.sessions\.sqlite(?:-.+)?$/,
-]
+const PROTECTED_PATHS = [/^\.sessions\.sqlite(?:-.+)?$/]
 
 export interface WorkspaceFileEntry {
 	name: string
@@ -68,16 +66,18 @@ export interface WorkspaceFileContent {
 	truncated: boolean
 }
 
-export function workspaceFileRoot(_userId?: string): string {
+// The file workspace is a single shared root for the whole install (it used to be per-user;
+// that was deliberately collapsed to one shared drawer). One seam to change if it ever moves.
+export function workspaceFileRoot(): string {
 	return CLARA_DIR
 }
 
-export async function listWorkspaceFiles(path = "", userId?: string): Promise<{
+export async function listWorkspaceFiles(path = ""): Promise<{
 	path: string
 	parentPath: string | null
 	entries: WorkspaceFileEntry[]
 }> {
-	const root = workspaceFileRoot(userId)
+	const root = workspaceFileRoot()
 	const target = await resolveWorkspacePath(path, { root, mustExist: true })
 	const info = await stat(target.absolute)
 	if (!info.isDirectory()) throw new Error("Path is not a directory")
@@ -110,8 +110,8 @@ export async function listWorkspaceFiles(path = "", userId?: string): Promise<{
 	}
 }
 
-export async function readWorkspaceFile(path: string, opts: { userId?: string; maxBytes?: number } = {}): Promise<WorkspaceFileContent> {
-	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(opts.userId), mustExist: true })
+export async function readWorkspaceFile(path: string, opts: { maxBytes?: number } = {}): Promise<WorkspaceFileContent> {
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), mustExist: true })
 	assertNotProtected(target.relative)
 	const info = await stat(target.absolute)
 	if (!info.isFile()) throw new Error("Path is not a file")
@@ -142,47 +142,47 @@ export async function readWorkspaceFile(path: string, opts: { userId?: string; m
 	}
 }
 
-export async function writeWorkspaceTextFile(path: string, content: string, userId?: string): Promise<WorkspaceFileEntry> {
-	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(userId), forWrite: true })
+export async function writeWorkspaceTextFile(path: string, content: string): Promise<WorkspaceFileEntry> {
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), forWrite: true })
 	assertNotProtected(target.relative)
 	await mkdir(dirname(target.absolute), { recursive: true })
 	await writeFile(target.absolute, content, "utf-8")
 	return workspaceEntryFor(target.relative, target.absolute)
 }
 
-export async function createWorkspaceTextFile(path: string, content: string, userId?: string): Promise<WorkspaceFileEntry> {
-	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(userId), forWrite: true })
+export async function createWorkspaceTextFile(path: string, content: string): Promise<WorkspaceFileEntry> {
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), forWrite: true })
 	assertNotProtected(target.relative)
 	await mkdir(dirname(target.absolute), { recursive: true })
 	await writeFile(target.absolute, content, { encoding: "utf-8", flag: "wx" })
 	return workspaceEntryFor(target.relative, target.absolute)
 }
 
-export async function writeWorkspaceBinaryFile(path: string, content: Buffer, userId?: string): Promise<WorkspaceFileEntry> {
-	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(userId), forWrite: true })
+export async function writeWorkspaceBinaryFile(path: string, content: Buffer): Promise<WorkspaceFileEntry> {
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), forWrite: true })
 	assertNotProtected(target.relative)
 	await mkdir(dirname(target.absolute), { recursive: true })
 	await writeFile(target.absolute, content)
 	return workspaceEntryFor(target.relative, target.absolute)
 }
 
-export async function createWorkspaceBinaryFile(path: string, content: Buffer, userId?: string): Promise<WorkspaceFileEntry> {
-	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(userId), forWrite: true })
+export async function createWorkspaceBinaryFile(path: string, content: Buffer): Promise<WorkspaceFileEntry> {
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), forWrite: true })
 	assertNotProtected(target.relative)
 	await mkdir(dirname(target.absolute), { recursive: true })
 	await writeFile(target.absolute, content, { flag: "wx" })
 	return workspaceEntryFor(target.relative, target.absolute)
 }
 
-export async function createWorkspaceDirectory(path: string, userId?: string): Promise<WorkspaceFileEntry> {
-	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(userId), forWrite: true })
+export async function createWorkspaceDirectory(path: string): Promise<WorkspaceFileEntry> {
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), forWrite: true })
 	assertNotProtected(target.relative)
 	await mkdir(target.absolute, { recursive: true })
 	return workspaceEntryFor(target.relative, target.absolute)
 }
 
-export async function renameWorkspacePath(path: string, nextPath: string, userId?: string): Promise<WorkspaceFileEntry> {
-	const root = workspaceFileRoot(userId)
+export async function renameWorkspacePath(path: string, nextPath: string): Promise<WorkspaceFileEntry> {
+	const root = workspaceFileRoot()
 	const source = await resolveWorkspacePath(path, { root, mustExist: true })
 	const target = await resolveWorkspacePath(nextPath, { root, forWrite: true })
 	if (!source.relative || !target.relative) throw new Error("Cannot rename the workspace root")
@@ -199,16 +199,16 @@ export async function renameWorkspacePath(path: string, nextPath: string, userId
 	return workspaceEntryFor(target.relative, target.absolute)
 }
 
-export async function deleteWorkspacePath(path: string, userId?: string): Promise<{ path: string }> {
-	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(userId), mustExist: true })
+export async function deleteWorkspacePath(path: string): Promise<{ path: string }> {
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), mustExist: true })
 	if (!target.relative) throw new Error("Cannot delete the workspace root")
 	assertNotProtected(target.relative)
 	await rm(target.absolute, { recursive: true, force: false })
 	return { path: target.relative }
 }
 
-export async function openWorkspaceReadStream(path: string, userId?: string) {
-	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(userId), mustExist: true })
+export async function openWorkspaceReadStream(path: string) {
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), mustExist: true })
 	assertNotProtected(target.relative)
 	const info = await stat(target.absolute)
 	if (!info.isFile()) throw new Error("Path is not a file")
@@ -228,7 +228,10 @@ export function mimeTypeFor(path: string): string {
 }
 
 export function cleanWorkspaceRelativePath(path: string): string {
-	const rel = String(path ?? "").trim().replace(/\\/g, "/").replace(/^@\/?/, "")
+	const rel = String(path ?? "")
+		.trim()
+		.replace(/\\/g, "/")
+		.replace(/^@\/?/, "")
 	if (!rel) return ""
 	if (rel.startsWith("/") || /^[a-z]:/i.test(rel)) throw new Error("Path must stay inside @/")
 	const parts = rel.split("/").filter(Boolean)
@@ -238,7 +241,10 @@ export function cleanWorkspaceRelativePath(path: string): string {
 	return parts.join("/")
 }
 
-async function resolveWorkspacePath(path: string, opts: { root: string; mustExist?: boolean; forWrite?: boolean }): Promise<{ absolute: string; relative: string }> {
+async function resolveWorkspacePath(
+	path: string,
+	opts: { root: string; mustExist?: boolean; forWrite?: boolean },
+): Promise<{ absolute: string; relative: string }> {
 	const relative = cleanWorkspaceRelativePath(path)
 	const base = resolve(opts.root)
 	const absolute = relative ? resolve(base, ...relative.split("/")) : base

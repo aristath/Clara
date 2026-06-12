@@ -24,14 +24,16 @@ describe("prepareToolStep", () => {
 		const prepared = prepareToolStep(
 			step,
 			new Map(),
-			[JSON.stringify({
-				title: "Food log",
-				all_day: true,
-				metadata: { kind: "log", domain: "food" },
-				at: { year: 2026, month: 5, day: 29 },
-				duration: null,
-				recurrence: null,
-			})],
+			[
+				JSON.stringify({
+					title: "Food log",
+					all_day: true,
+					metadata: { kind: "log", domain: "food" },
+					at: { year: 2026, month: 5, day: 29 },
+					duration: null,
+					recurrence: null,
+				}),
+			],
 			"/tmp/workspace",
 			"demo-task",
 			"/tmp/task-cwd",

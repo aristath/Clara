@@ -1,4 +1,4 @@
-import type { AppStatements } from './statements'
+import type { AppStatements } from "./statements"
 
 export interface IdentityVersion {
 	version: number
@@ -9,7 +9,7 @@ export interface IdentityVersion {
 export function buildIdentityStore(stmts: AppStatements) {
 	function getIdentityContent(key: string): string {
 		const row = stmts.getIdentityContent.get(key) as { content: string } | undefined
-		return row?.content ?? ''
+		return row?.content ?? ""
 	}
 
 	function listIdentityVersions(key: string): IdentityVersion[] {

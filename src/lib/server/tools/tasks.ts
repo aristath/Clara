@@ -1,11 +1,10 @@
-import { errorMessage } from "$lib/errors"
+import { errorMessage, normalizeRunMode } from "@clara/shared"
 import { currentUserId } from "../core/users"
 import { getAppHandle, type TaskRun, type TaskRunStatus } from "../core/app-db"
 import { llmString } from "../llm/strings"
 import { startManualTaskRun } from "../tasks/manual-runs"
 import { getTaskByName, listTasks } from "../tasks/definitions"
 import { normalizeTaskInputs } from "../tasks/input-values"
-import { normalizeRunMode } from "$lib/run-mode"
 import { optionalBooleanArg, optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
 
 const TASK_RUN_TERMINAL_STATUSES = new Set<TaskRunStatus>(["succeeded", "failed", "cancelled", "interrupted"])
@@ -52,7 +51,10 @@ function latestTaskRunOutput(runId: string): TaskRunOutput | null {
 	return null
 }
 
-async function readTaskRun(runId: string, waitSeconds: number): Promise<{ run: TaskRun; output: TaskRunOutput | null; waitedMs: number }> {
+async function readTaskRun(
+	runId: string,
+	waitSeconds: number,
+): Promise<{ run: TaskRun; output: TaskRunOutput | null; waitedMs: number }> {
 	const startedAt = Date.now()
 	const deadline = startedAt + waitSeconds * 1000
 	let run = getAppHandle().getTaskRun(runId)
@@ -78,7 +80,10 @@ function formatTaskRunResult(run: TaskRun, output: TaskRunOutput | null, waitedM
 	}
 	if (run.status === "failed") {
 		const parts = [`Task run${title} (${run.id}) failed: ${run.error ?? "unknown error"}.${waited}`]
-		if (output) parts.push(`Last completed output from ${output.label ?? output.stepId ?? "last completed step"}:\n${output.output}`)
+		if (output)
+			parts.push(
+				`Last completed output from ${output.label ?? output.stepId ?? "last completed step"}:\n${output.output}`,
+			)
 		return parts.join("\n")
 	}
 	if (run.status === "cancelled" || run.status === "interrupted") {
@@ -104,7 +109,7 @@ export const taskTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ enabled_only }) => {
+		execute: ({ enabled_only }) => {
 			const onlyEnabled = optionalBooleanArg(enabled_only, "enabled_only") === true
 			const tasks = listTasks().filter((task) => !onlyEnabled || task.enabled)
 			const lines = tasks.map((task) => {
@@ -144,11 +149,7 @@ export const taskTools: BuiltinTool[] = [
 						inputs: {
 							type: "object",
 							additionalProperties: {
-								anyOf: [
-									{ type: "string" },
-									{ type: "number" },
-									{ type: "boolean" },
-								],
+								anyOf: [{ type: "string" }, { type: "number" }, { type: "boolean" }],
 							},
 							description: "",
 						},

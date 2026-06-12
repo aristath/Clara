@@ -28,12 +28,14 @@ afterEach(() => {
 })
 
 function fakeEmbed(texts: string[]): Promise<number[][]> {
-	return Promise.resolve(texts.map((text) => {
-		const lower = text.toLowerCase()
-		if (lower.includes("yellow") || lower.includes("curtain") || lower.includes("living room")) return [1, 0]
-		if (lower.includes("coffee")) return [0.4, 0.1]
-		return [0, 1]
-	}))
+	return Promise.resolve(
+		texts.map((text) => {
+			const lower = text.toLowerCase()
+			if (lower.includes("yellow") || lower.includes("curtain") || lower.includes("living room")) return [1, 0]
+			if (lower.includes("coffee")) return [0.4, 0.1]
+			return [0, 1]
+		}),
+	)
 }
 
 describe("searchPreviousChats", () => {
@@ -42,10 +44,27 @@ describe("searchPreviousChats", () => {
 		const now = Date.now()
 		stmts.insertSession.run("s1", "Living room redesign", now, now, null)
 		stmts.updateSessionArchive.run(now + 100, now + 100, "s1")
-		stmts.insertMessage.run("s1", "user", serializeContent(textContent("I like the lighting of yellow curtains, but yellow may not suit my living room.")), now)
-		stmts.insertMessage.run("s1", "assistant", serializeContent(textContent("Warm indirect lighting may fit better than yellow fabric.")), now + 1)
+		stmts.insertMessage.run(
+			"s1",
+			"user",
+			serializeContent(
+				textContent("I like the lighting of yellow curtains, but yellow may not suit my living room."),
+			),
+			now,
+		)
+		stmts.insertMessage.run(
+			"s1",
+			"assistant",
+			serializeContent(textContent("Warm indirect lighting may fit better than yellow fabric.")),
+			now + 1,
+		)
 		stmts.insertSession.run("s2", "Weather", now, now, null)
-		stmts.insertMessage.run("s2", "user", serializeContent(textContent("The forecast says it will rain tomorrow.")), now + 2)
+		stmts.insertMessage.run(
+			"s2",
+			"user",
+			serializeContent(textContent("The forecast says it will rain tomorrow.")),
+			now + 2,
+		)
 
 		const results = await searchPreviousChats(settings, "living room yellow options", {
 			stmts,
@@ -97,21 +116,28 @@ describe("searchPreviousChats", () => {
 	it("times out previous-chat embedding requests", async () => {
 		vi.useFakeTimers()
 		const { stmts } = createSessionsDb(":memory:")
-		const fetchMock = vi.fn((_url: string, init?: RequestInit) => new Promise<never>((_resolve, reject) => {
-			const signal = init?.signal
-			if (signal instanceof AbortSignal) {
-				signal.addEventListener("abort", () => reject(new Error("aborted")))
-			}
-		}))
+		const fetchMock = vi.fn(
+			(_url: string, init?: RequestInit) =>
+				new Promise<never>((_resolve, reject) => {
+					const signal = init?.signal
+					if (signal instanceof AbortSignal) {
+						signal.addEventListener("abort", () => reject(new Error("aborted")))
+					}
+				}),
+		)
 		vi.stubGlobal("fetch", fetchMock)
 
-		const promise = searchPreviousChats({
-			...settings,
-			memoryContext: { timeoutMs: 100 },
-		}, "yellow living room", {
-			stmts,
-			indexBatch: 0,
-		})
+		const promise = searchPreviousChats(
+			{
+				...settings,
+				memoryContext: { timeoutMs: 100 },
+			},
+			"yellow living room",
+			{
+				stmts,
+				indexBatch: 0,
+			},
+		)
 		const assertion = expect(promise).rejects.toThrow("Embedding request timed out after 100ms")
 		await vi.advanceTimersByTimeAsync(100)
 
@@ -125,7 +151,12 @@ describe("searchPreviousChats", () => {
 		const now = Date.now()
 		stmts.insertSession.run("s1", "Batch split", now, now, null)
 		stmts.insertMessage.run("s1", "user", serializeContent(textContent("yellow curtains in the living room")), now)
-		stmts.insertMessage.run("s1", "assistant", serializeContent(textContent("warm fabric and indirect lighting")), now + 1)
+		stmts.insertMessage.run(
+			"s1",
+			"assistant",
+			serializeContent(textContent("warm fabric and indirect lighting")),
+			now + 1,
+		)
 		let calls = 0
 		const flakyEmbed = async (texts: string[]) => {
 			calls++
@@ -157,9 +188,24 @@ describe("searchPreviousChats", () => {
 			},
 		}
 		stmts.insertSession.run("s1", "Backlog", now, now, null)
-		const oldMessage = stmts.insertMessage.run("s1", "user", serializeContent(textContent("yellow curtains still need indexing")), now)
-		const indexedOne = stmts.insertMessage.run("s1", "user", serializeContent(textContent("newer indexed coffee note")), now + 1)
-		const indexedTwo = stmts.insertMessage.run("s1", "user", serializeContent(textContent("newest indexed weather note")), now + 2)
+		const oldMessage = stmts.insertMessage.run(
+			"s1",
+			"user",
+			serializeContent(textContent("yellow curtains still need indexing")),
+			now,
+		)
+		const indexedOne = stmts.insertMessage.run(
+			"s1",
+			"user",
+			serializeContent(textContent("newer indexed coffee note")),
+			now + 1,
+		)
+		const indexedTwo = stmts.insertMessage.run(
+			"s1",
+			"user",
+			serializeContent(textContent("newest indexed weather note")),
+			now + 2,
+		)
 		for (const [id, text] of [
 			[indexedOne.lastInsertRowid, "newer indexed coffee note"],
 			[indexedTwo.lastInsertRowid, "newest indexed weather note"],
@@ -185,7 +231,7 @@ describe("searchPreviousChats", () => {
 		})
 
 		expect(result).toEqual({ indexed: 1, skipped: 2 })
-		const rows = stmts.listSearchableMessageEmbeddings.all(10) as Array<{ id: number }>
+		const rows = stmts.listSearchableMessageEmbeddings.all(10) as { id: number }[]
 		expect(rows.map((row) => row.id)).toContain(Number(oldMessage.lastInsertRowid))
 	})
 
@@ -194,8 +240,10 @@ describe("searchPreviousChats", () => {
 		const now = Date.now()
 		stmts.insertSession.run("s1", "Embedding dimensions", now, now, null)
 		stmts.insertMessage.run("s1", "user", serializeContent(textContent("yellow curtains in the living room")), now)
-		const embedTexts = vi.fn(async (texts: string[], config: EmbeddingConfig) =>
-			texts.map(() => Array.from({ length: config.dimensions ?? 1 }, (_value, index) => index + 1))
+		const embedTexts = vi.fn((texts: string[], config: EmbeddingConfig) =>
+			Promise.resolve(
+				texts.map(() => Array.from({ length: config.dimensions ?? 1 }, (_value, index) => index + 1)),
+			),
 		)
 		const oneDimensionalSettings: Settings = {
 			...settings,
@@ -219,7 +267,7 @@ describe("searchPreviousChats", () => {
 
 		expect(first).toEqual({ indexed: 1, skipped: 0 })
 		expect(second).toEqual({ indexed: 1, skipped: 0 })
-		const rows = stmts.listSearchableMessageEmbeddings.all(10) as Array<{ dim: number }>
+		const rows = stmts.listSearchableMessageEmbeddings.all(10) as { dim: number }[]
 		expect(rows[0].dim).toBe(2)
 		expect(embedTexts).toHaveBeenCalledTimes(2)
 	})

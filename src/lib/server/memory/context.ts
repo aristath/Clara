@@ -28,7 +28,9 @@ export async function buildMemoryContext(
 	if (query.length < MIN_QUERY_CHARS) return null
 
 	try {
-		const records = await (options.queryRecords ?? ((text, opts) => createMemoryStore(settings).search(text, opts)))(query, {
+		const records = await (
+			options.queryRecords ?? ((text, opts) => createMemoryStore(settings).search(text, opts))
+		)(query, {
 			limit: config.limit,
 			timeoutMs: config.timeoutMs,
 		})
@@ -47,14 +49,23 @@ export function buildMemoryQuery(messages: OpenAI.Chat.ChatCompletionMessagePara
 		.map((message) => cleanText(messageParamText(message)))
 		.filter(Boolean)
 
-	const lines = userLines.length > 0
-		? userLines
-		: messages.slice(-4).map((message) => cleanText(messageParamText(message))).filter(Boolean)
+	const lines =
+		userLines.length > 0
+			? userLines
+			: messages
+					.slice(-4)
+					.map((message) => cleanText(messageParamText(message)))
+					.filter(Boolean)
 
 	return truncate(lines.join("\n"), 1200)
 }
 
-export function formatMemoryContext(records: MemorySearchMatch[], minScore = DEFAULT_MIN_SCORE, maxChars = DEFAULT_MAX_CHARS, limit = DEFAULT_LIMIT): string | null {
+export function formatMemoryContext(
+	records: MemorySearchMatch[],
+	minScore = DEFAULT_MIN_SCORE,
+	maxChars = DEFAULT_MAX_CHARS,
+	limit = DEFAULT_LIMIT,
+): string | null {
 	const seen = new Set<string>()
 	const selected = records
 		.filter((record) => {
@@ -69,11 +80,7 @@ export function formatMemoryContext(records: MemorySearchMatch[], minScore = DEF
 
 	if (!selected.length) return null
 
-	const lines: string[] = [
-		llmString("memory.relevant.heading"),
-		llmString("memory.relevant.instructions"),
-		"",
-	]
+	const lines: string[] = [llmString("memory.relevant.heading"), llmString("memory.relevant.instructions"), ""]
 	let used = lines.join("\n").length
 	for (const record of selected) {
 		const line = formatMemoryLine(record)
@@ -85,9 +92,10 @@ export function formatMemoryContext(records: MemorySearchMatch[], minScore = DEF
 }
 
 function formatMemoryLine(record: MemorySearchMatch): string {
-	const relevance = typeof record.relevance === "number"
-		? llmString("memory.relevant.relevance_label", { relevance: record.relevance.toFixed(3) })
-		: ""
+	const relevance =
+		typeof record.relevance === "number"
+			? llmString("memory.relevant.relevance_label", { relevance: record.relevance.toFixed(3) })
+			: ""
 	return llmString("memory.relevant.line", {
 		memory_id: record.id,
 		relevance,
@@ -96,7 +104,13 @@ function formatMemoryLine(record: MemorySearchMatch): string {
 	})
 }
 
-function normalizeMemoryContextConfig(settings: Settings): { enabled: boolean; limit: number; minScore: number; maxChars: number; timeoutMs: number } {
+function normalizeMemoryContextConfig(settings: Settings): {
+	enabled: boolean
+	limit: number
+	minScore: number
+	maxChars: number
+	timeoutMs: number
+} {
 	const raw = settings.memoryContext ?? {}
 	return {
 		enabled: raw.enabled !== false,

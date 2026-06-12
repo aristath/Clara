@@ -8,11 +8,8 @@ import {
 } from "./execution-engine"
 import type { Settings } from "$lib/types/settings"
 import type { RunLogger } from "../observability/run-logs"
-import type {
-	TaskDefinition,
-	TaskStep,
-} from "$lib/types/task"
-import type { RunMode } from "$lib/run-mode"
+import type { TaskDefinition, TaskStep } from "$lib/types/task"
+import type { RunMode } from "@clara/shared"
 
 function orderedSteps(steps: TaskStep[]): TaskStep[] {
 	const pending = [...steps]
@@ -22,7 +19,7 @@ function orderedSteps(steps: TaskStep[]): TaskStep[] {
 
 	while (pending.length > 0) {
 		const index = pending.findIndex((step) =>
-			(step.dependsOn ?? []).every((dependency) => !localIds.has(dependency) || emitted.has(dependency))
+			(step.dependsOn ?? []).every((dependency) => !localIds.has(dependency) || emitted.has(dependency)),
 		)
 		if (index < 0) return steps
 		const [step] = pending.splice(index, 1)
@@ -33,10 +30,7 @@ function orderedSteps(steps: TaskStep[]): TaskStep[] {
 	return ordered
 }
 
-function executionStepBase(
-	step: TaskStep,
-	fallbackLabel: string,
-): Pick<ExecutionStep, "id" | "label" | "timeout"> {
+function executionStepBase(step: TaskStep, fallbackLabel: string): Pick<ExecutionStep, "id" | "label" | "timeout"> {
 	return {
 		id: step.id,
 		label: step.label ?? fallbackLabel,
@@ -53,7 +47,7 @@ function taskStepToExecutionStep(step: TaskStep): ExecutionStep {
 			prompt: step.config.prompt,
 		}
 		if (step.config.outputType) config.outputType = step.config.outputType
-		return { type: step.type, ...executionStepBase(step, step.label ?? step.id), config } as ExecutionStep
+		return { type: step.type, ...executionStepBase(step, step.label ?? step.id), config }
 	}
 
 	if (step.type === "shell") {
@@ -124,7 +118,7 @@ function taskStepToExecutionStep(step: TaskStep): ExecutionStep {
 		}
 	}
 
-	throw new Error(`Unsupported task step type: ${step.type}`)
+	throw new Error(`Unsupported task step type: ${String((step as TaskStep).type)}`)
 }
 
 function taskStepsToExecutionSteps(steps: TaskStep[]): ExecutionStep[] {

@@ -32,7 +32,7 @@ function itemValue(chain: string, itemStack: string[]): unknown {
 	if (rest === "item") return target
 	const field = rest.slice(5)
 	try {
-		const parsed = JSON.parse(target)
+		const parsed: unknown = JSON.parse(target)
 		if (typeof parsed === "object" && parsed !== null && field in parsed) {
 			return (parsed as Record<string, unknown>)[field]
 		}
@@ -46,7 +46,7 @@ function outputFieldValue(outputs: Map<string, string>, id: string, field: strin
 	const raw = outputs.get(id)
 	if (raw === undefined) return undefined
 	try {
-		const parsed = JSON.parse(raw)
+		const parsed: unknown = JSON.parse(raw)
 		if (typeof parsed === "object" && parsed !== null && field in parsed) {
 			return (parsed as Record<string, unknown>)[field]
 		}
@@ -95,65 +95,80 @@ function assertSupportedTemplateTokens(template: string): void {
 		if (expression !== expression.trim()) throw new Error(`Unsupported or unresolved template token ${match[0]}`)
 		const requiredExpression = expression.endsWith("?") ? expression.slice(0, -1) : expression
 		if (
-			ITEM_TOKEN_RE.test(requiredExpression)
-			|| STEP_OUTPUT_TOKEN_RE.test(requiredExpression)
-			|| STEP_FIELD_TOKEN_RE.test(requiredExpression)
-		) continue
+			ITEM_TOKEN_RE.test(requiredExpression) ||
+			STEP_OUTPUT_TOKEN_RE.test(requiredExpression) ||
+			STEP_FIELD_TOKEN_RE.test(requiredExpression)
+		)
+			continue
 		throw new Error(`Unsupported or unresolved template token ${match[0]}`)
 	}
 }
 
-export function substitute(
-	template: string,
-	outputs: Map<string, string>,
-	itemStack: string[] = [],
-): string {
+export function substitute(template: string, outputs: Map<string, string>, itemStack: string[] = []): string {
 	assertSupportedTemplateTokens(template)
 
 	// {{item.field.json}}, {{outer.item.field.json}} — JSON literal form for
 	// loop item values, useful when item fields are piped into shell snippets.
-	let result = template.replace(/\{\{((?:outer\.)*item(?:\.[\w-]+)?)\.json(\?)?\}\}/g, (match, chain: string, optional: string | undefined) => {
-		const value = itemValue(chain, itemStack)
-		return optional ? renderJsonOptional(value) : renderJsonRequired(match, value)
-	})
+	let result = template.replace(
+		/\{\{((?:outer\.)*item(?:\.[\w-]+)?)\.json(\?)?\}\}/g,
+		(match, chain: string, optional: string | undefined) => {
+			const value = itemValue(chain, itemStack)
+			return optional ? renderJsonOptional(value) : renderJsonRequired(match, value)
+		},
+	)
 
 	// {{step-id.field.json}} — JSON literal form for fields extracted from a
 	// previous step's JSON output.
-	result = result.replace(/\{\{([A-Za-z0-9_.-]+)\.([\w-]+)\.json(\?)?\}\}/g, (match, id: string, field: string, optional: string | undefined) => {
-		if (isReservedItemRef(id)) return match
-		const value = outputFieldValue(outputs, id, field)
-		return optional ? renderJsonOptional(value) : renderJsonRequired(match, value)
-	})
+	result = result.replace(
+		/\{\{([A-Za-z0-9_.-]+)\.([\w-]+)\.json(\?)?\}\}/g,
+		(match, id: string, field: string, optional: string | undefined) => {
+			if (isReservedItemRef(id)) return match
+			const value = outputFieldValue(outputs, id, field)
+			return optional ? renderJsonOptional(value) : renderJsonRequired(match, value)
+		},
+	)
 
 	// {{step-id.json}} — JSON string literal form, useful inside shell/Python
 	// snippets where raw output could break quoting.
-	result = result.replace(/\{\{([A-Za-z0-9_.-]+)\.json(\?)?\}\}/g, (match, id: string, optional: string | undefined) => {
-		if (isReservedItemRef(id)) return match
-		const value = outputs.get(id)
-		return optional ? renderJsonOptional(value) : renderJsonRequired(match, value)
-	})
+	result = result.replace(
+		/\{\{([A-Za-z0-9_.-]+)\.json(\?)?\}\}/g,
+		(match, id: string, optional: string | undefined) => {
+			if (isReservedItemRef(id)) return match
+			const value = outputs.get(id)
+			return optional ? renderJsonOptional(value) : renderJsonRequired(match, value)
+		},
+	)
 
 	// {{step-id.output}} — match anything not starting with "outer." or "item"
-	result = result.replace(/\{\{([A-Za-z0-9_.-]+)\.output(\?)?\}\}/g, (match, id: string, optional: string | undefined) => {
-		// Avoid colliding with {{item.field}}; if the id is literally "item" or
-		// matches "outer", let the next pass handle it.
-		if (isReservedItemRef(id)) return match
-		const value = outputs.get(id)
-		return optional ? renderOptional(value) : renderRequired(match, value)
-	})
+	result = result.replace(
+		/\{\{([A-Za-z0-9_.-]+)\.output(\?)?\}\}/g,
+		(match, id: string, optional: string | undefined) => {
+			// Avoid colliding with {{item.field}}; if the id is literally "item" or
+			// matches "outer", let the next pass handle it.
+			if (isReservedItemRef(id)) return match
+			const value = outputs.get(id)
+			return optional ? renderOptional(value) : renderRequired(match, value)
+		},
+	)
 
 	// {{step-id.field}} — field extracted from a previous step's JSON output.
-	result = result.replace(/\{\{([A-Za-z0-9_.-]+)\.([\w-]+)(\?)?\}\}/g, (match, id: string, field: string, optional: string | undefined) => {
-		if (isReservedItemRef(id)) return match
-		const value = outputFieldValue(outputs, id, field)
-		return optional ? renderOptional(value) : renderRequired(match, value)
-	})
+	result = result.replace(
+		/\{\{([A-Za-z0-9_.-]+)\.([\w-]+)(\?)?\}\}/g,
+		(match, id: string, field: string, optional: string | undefined) => {
+			if (isReservedItemRef(id)) return match
+			const value = outputFieldValue(outputs, id, field)
+			return optional ? renderOptional(value) : renderRequired(match, value)
+		},
+	)
 
 	// {{item}}, {{item.field}}, {{outer.item}}, {{outer.outer.item.field}}, …
-	result = result.replace(/\{\{((?:outer\.)*item(?:\.[\w-]+)?)(\?)?\}\}/g, (match, chain: string, optional: string | undefined) => {
-		const value = itemValue(chain, itemStack)
-		return optional ? renderOptional(value) : renderRequired(match, value)
-	})
+	result = result.replace(
+		/\{\{((?:outer\.)*item(?:\.[\w-]+)?)(\?)?\}\}/g,
+		(match, chain: string, optional: string | undefined) => {
+			const value = itemValue(chain, itemStack)
+			return optional ? renderOptional(value) : renderRequired(match, value)
+		},
+	)
 
 	return result
 }

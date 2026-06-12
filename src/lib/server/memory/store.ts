@@ -106,7 +106,7 @@ export type MemoryIdQueryOperator =
 export interface MemoryIdQueryWhere {
 	field: string
 	op: MemoryIdQueryOperator
-	value?: string | number | boolean | Array<string | number | boolean>
+	value?: string | number | boolean | (string | number | boolean)[]
 }
 
 export interface MemoryIdQuerySort {

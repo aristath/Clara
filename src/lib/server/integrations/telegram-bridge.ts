@@ -17,10 +17,16 @@ import {
 	type TelegramUpdate,
 } from "./telegram"
 import { parseStoredContent, serializeContent, textContent, type ChatMessage } from "$lib/types/chat"
-import { ensureUserDir, labelFromUserId, loadProfiles, runWithUserContext, sanitizeUserId, saveProfiles } from "../core/users"
+import {
+	ensureUserDir,
+	labelFromUserId,
+	loadProfiles,
+	runWithUserContext,
+	sanitizeUserId,
+	saveProfiles,
+} from "../core/users"
 import { queueChatEmbeddingIndex } from "../chat/search"
-import { errorMessage } from "$lib/errors"
-import { stripToolTraceBlocks } from "$lib/tool-trace"
+import { errorMessage, stripToolTraceBlocks } from "@clara/shared"
 import { parseChatStreamLine } from "$lib/chat-stream"
 import { serviceAuthHeaders } from "../core/service-auth"
 
@@ -51,22 +57,25 @@ function appendUserMessage(sessionId: string, text: string): void {
 }
 
 function loadChatMessages(sessionId: string): ChatMessage[] {
-	const rows = stmts.loadMessages.all(sessionId) as Array<{ id: number; role: "user" | "assistant"; content: string }>
+	const rows = stmts.loadMessages.all(sessionId) as { id: number; role: "user" | "assistant"; content: string }[]
 	return rows
 		.filter((row) => row.role === "user" || row.role === "assistant")
 		.map((row) => ({ id: row.id, role: row.role, content: parseStoredContent(row.content) }))
 }
 
 function visibleTelegramReply(text: string): string {
-	const cleaned = stripToolTraceBlocks(text
-		.replace(/<think>[\s\S]*?<\/think>/g, "")
-		.replace(/<think>[\s\S]*/g, "")
-	)
-		.trim()
+	const cleaned = stripToolTraceBlocks(
+		text.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<think>[\s\S]*/g, ""),
+	).trim()
 	return cleaned
 }
 
-async function requestAssistantReply(config: TelegramConfig, sessionId: string, chatId: string, userId: string): Promise<void> {
+async function requestAssistantReply(
+	config: TelegramConfig,
+	sessionId: string,
+	chatId: string,
+	userId: string,
+): Promise<void> {
 	const messages = loadChatMessages(sessionId)
 	const res = await fetch(`${config.assistantBaseUrl}/api/chat`, {
 		method: "POST",
@@ -75,7 +84,10 @@ async function requestAssistantReply(config: TelegramConfig, sessionId: string, 
 	})
 
 	if (res.status === 409) {
-		await sendTelegramMessage("A chat run is already active. Send /stop to cancel it, then try again.", { config, chatId })
+		await sendTelegramMessage("A chat run is already active. Send /stop to cancel it, then try again.", {
+			config,
+			chatId,
+		})
 		return
 	}
 	if (!res.ok) {
@@ -83,7 +95,10 @@ async function requestAssistantReply(config: TelegramConfig, sessionId: string, 
 		throw new Error(`Assistant chat request failed with ${res.status}${detail ? `: ${detail.slice(0, 300)}` : ""}`)
 	}
 	if (!res.body) {
-		await sendTelegramMessage("Assistant response started, but no response stream was returned.", { config, chatId })
+		await sendTelegramMessage("Assistant response started, but no response stream was returned.", {
+			config,
+			chatId,
+		})
 		return
 	}
 
@@ -110,7 +125,12 @@ async function requestAssistantReply(config: TelegramConfig, sessionId: string, 
 	await sendTelegramMessage(visible || "Done.", { config, chatId })
 }
 
-async function stopAssistantReply(config: TelegramConfig, sessionId: string, chatId: string, userId: string): Promise<void> {
+async function stopAssistantReply(
+	config: TelegramConfig,
+	sessionId: string,
+	chatId: string,
+	userId: string,
+): Promise<void> {
 	const res = await fetch(`${config.assistantBaseUrl}/api/chat?sessionId=${encodeURIComponent(sessionId)}`, {
 		method: "DELETE",
 		headers: serviceAuthHeaders(userId),
@@ -127,28 +147,34 @@ async function handleCommand(config: TelegramConfig, text: string, chatId: strin
 	if (!command?.startsWith("/")) return false
 	const sessionId = getOrCreateRemoteSession(config)
 	if (command === "/start" || command === "/help") {
-		await sendTelegramMessage([
-			"Remote Clara bridge is connected.",
-			"",
-			"Commands:",
-			"/status - show bridge status",
-			"/stop - cancel the active Remote chat run",
-			"/help - show this message",
-			"",
-			"Send a normal message to continue the Remote chat.",
-		].join("\n"), { config, chatId })
+		await sendTelegramMessage(
+			[
+				"Remote Clara bridge is connected.",
+				"",
+				"Commands:",
+				"/status - show bridge status",
+				"/stop - cancel the active Remote chat run",
+				"/help - show this message",
+				"",
+				"Send a normal message to continue the Remote chat.",
+			].join("\n"),
+			{ config, chatId },
+		)
 		return true
 	}
 	if (command === "/status") {
 		const status = telegramStatus(config)
-		await sendTelegramMessage([
-			"Clara bridge status:",
-			`enabled: ${status.enabled}`,
-			`configured: ${status.configured}`,
-			`autoRespond: ${status.autoRespond}`,
-			`session: ${status.sessionName}`,
-			`assistantBaseUrl: ${status.assistantBaseUrl}`,
-		].join("\n"), { config, chatId })
+		await sendTelegramMessage(
+			[
+				"Clara bridge status:",
+				`enabled: ${status.enabled}`,
+				`configured: ${status.configured}`,
+				`autoRespond: ${status.autoRespond}`,
+				`session: ${status.sessionName}`,
+				`assistantBaseUrl: ${status.assistantBaseUrl}`,
+			].join("\n"),
+			{ config, chatId },
+		)
 		return true
 	}
 	if (command === "/stop") {
@@ -250,7 +276,11 @@ async function runTelegramBridge(): Promise<void> {
 					const route = telegramRouteForUpdate(update, config)
 					const chatId = telegramChatId(update) || route?.chatId
 					if (isAllowedTelegramUpdate(update, config) && chatId) {
-						await sendTelegramMessage(`Assistant bridge error: ${message}`, { config, chatId }).catch(() => {})
+						await sendTelegramMessage(`Assistant bridge error: ${message}`, { config, chatId }).catch(
+							() => {
+								// Best-effort error notification; if it also fails we have nothing more to report.
+							},
+						)
 					}
 				}
 			}

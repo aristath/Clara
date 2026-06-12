@@ -25,7 +25,9 @@ describe("event store", () => {
 				recurrence: { "@type": "RecurrenceRule", frequency: "yearly" },
 			})
 
-			const row = event.db.prepare("SELECT metadata, at, duration, recurrence FROM event_items WHERE id = 1").get() as {
+			const row = event.db
+				.prepare("SELECT metadata, at, duration, recurrence FROM event_items WHERE id = 1")
+				.get() as {
 				metadata: string
 				at: string
 				duration: string
@@ -236,27 +238,35 @@ describe("event store", () => {
 	it("rejects invalid date parts before storing", () => {
 		const event = createEventDb(":memory:")
 		try {
-			expect(() => event.createItem({
-				title: "Impossible",
-				at: { year: 2026, month: 99, day: 1 },
-			})).toThrow("at.month")
+			expect(() =>
+				event.createItem({
+					title: "Impossible",
+					at: { year: 2026, month: 99, day: 1 },
+				}),
+			).toThrow("at.month")
 
-			expect(() => event.createItem({
-				title: "Impossible",
-				at: { year: 2026, month: 2, day: 29 },
-			})).toThrow("at has invalid date parts")
+			expect(() =>
+				event.createItem({
+					title: "Impossible",
+					at: { year: 2026, month: 2, day: 29 },
+				}),
+			).toThrow("at has invalid date parts")
 
-			expect(() => event.createItem({
-				title: "Bad duration",
-				at: { year: 2026, month: 5, day: 28, hour: 10 },
-				duration: "1 hour",
-			})).toThrow("duration must be an ISO 8601 duration string")
+			expect(() =>
+				event.createItem({
+					title: "Bad duration",
+					at: { year: 2026, month: 5, day: 28, hour: 10 },
+					duration: "1 hour",
+				}),
+			).toThrow("duration must be an ISO 8601 duration string")
 
-			expect(() => event.createItem({
-				title: "Bad duration",
-				at: { year: 2026, month: 5, day: 28, hour: 10 },
-				duration: "P1WT1H",
-			})).toThrow("duration weeks cannot be combined")
+			expect(() =>
+				event.createItem({
+					title: "Bad duration",
+					at: { year: 2026, month: 5, day: 28, hour: 10 },
+					duration: "P1WT1H",
+				}),
+			).toThrow("duration weeks cannot be combined")
 		} finally {
 			event.db.close()
 		}
@@ -265,17 +275,21 @@ describe("event store", () => {
 	it("rejects recurrence rules with unstable partial anchors", () => {
 		const event = createEventDb(":memory:")
 		try {
-			expect(() => event.createItem({
-				title: "Every other birthday",
-				at: { month: 5, day: 24 },
-				recurrence: { "@type": "RecurrenceRule", frequency: "yearly", interval: 2 },
-			})).toThrow("recurrence requires at.year")
+			expect(() =>
+				event.createItem({
+					title: "Every other birthday",
+					at: { month: 5, day: 24 },
+					recurrence: { "@type": "RecurrenceRule", frequency: "yearly", interval: 2 },
+				}),
+			).toThrow("recurrence requires at.year")
 
-			expect(() => event.createItem({
-				title: "Partial monthly",
-				at: { day: 24 },
-				recurrence: { "@type": "RecurrenceRule", frequency: "monthly" },
-			})).toThrow("recurrence requires at.year")
+			expect(() =>
+				event.createItem({
+					title: "Partial monthly",
+					at: { day: 24 },
+					recurrence: { "@type": "RecurrenceRule", frequency: "monthly" },
+				}),
+			).toThrow("recurrence requires at.year")
 		} finally {
 			event.db.close()
 		}
@@ -284,23 +298,34 @@ describe("event store", () => {
 	it("rejects non-standard or empty recurrence arrays", () => {
 		const event = createEventDb(":memory:")
 		try {
-			expect(() => event.createItem({
-				title: "Bad byMonth",
-				at: { year: 2026, month: 1, day: 5 },
-				recurrence: { "@type": "RecurrenceRule", frequency: "yearly", byMonth: [1] },
-			})).toThrow("recurrence.byMonth")
+			expect(() =>
+				event.createItem({
+					title: "Bad byMonth",
+					at: { year: 2026, month: 1, day: 5 },
+					recurrence: { "@type": "RecurrenceRule", frequency: "yearly", byMonth: [1] },
+				}),
+			).toThrow("recurrence.byMonth")
 
-			expect(() => event.createItem({
-				title: "Empty byDay",
-				at: { year: 2026, month: 1, day: 5 },
-				recurrence: { "@type": "RecurrenceRule", frequency: "monthly", byDay: [] },
-			})).toThrow("recurrence.byDay")
+			expect(() =>
+				event.createItem({
+					title: "Empty byDay",
+					at: { year: 2026, month: 1, day: 5 },
+					recurrence: { "@type": "RecurrenceRule", frequency: "monthly", byDay: [] },
+				}),
+			).toThrow("recurrence.byDay")
 
-			expect(() => event.createItem({
-				title: "Count and until",
-				at: { year: 2026, month: 1, day: 5 },
-				recurrence: { "@type": "RecurrenceRule", frequency: "monthly", count: 2, until: "2026-12-31T00:00" },
-			})).toThrow("count and until")
+			expect(() =>
+				event.createItem({
+					title: "Count and until",
+					at: { year: 2026, month: 1, day: 5 },
+					recurrence: {
+						"@type": "RecurrenceRule",
+						frequency: "monthly",
+						count: 2,
+						until: "2026-12-31T00:00",
+					},
+				}),
+			).toThrow("count and until")
 		} finally {
 			event.db.close()
 		}

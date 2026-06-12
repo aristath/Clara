@@ -13,7 +13,8 @@ function taskFrontmatter(task: TaskDefinition): Frontmatter {
 	if (task.tags?.length) data.tags = task.tags.join(", ")
 	if (task.cwd) data.cwd = task.cwd
 	if (task.statePath) data.statePath = task.statePath
-	if (task.schedulePolicy?.staleAfterSeconds !== undefined) data.staleAfterSeconds = task.schedulePolicy.staleAfterSeconds
+	if (task.schedulePolicy?.staleAfterSeconds !== undefined)
+		data.staleAfterSeconds = task.schedulePolicy.staleAfterSeconds
 	if (task.schedulePolicy?.runWhen) data.runWhen = task.schedulePolicy.runWhen
 	if (task.schedulePolicy?.priority !== undefined) data.priority = task.schedulePolicy.priority
 	return data
@@ -60,9 +61,7 @@ function inlineStepBody(step: TaskStep): string[] {
 		return "prompt" in step.config && step.config.prompt ? ["", step.config.prompt] : []
 	}
 	if (step.type === "shell") {
-		return "command" in step.config && step.config.command
-			? ["", "```bash", step.config.command, "```"]
-			: []
+		return "command" in step.config && step.config.command ? ["", "```bash", step.config.command, "```"] : []
 	}
 	if (step.type === "tool") {
 		return "tool" in step.config && step.config.args

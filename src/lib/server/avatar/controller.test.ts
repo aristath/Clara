@@ -1,15 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { emitActivity, resetActivityForTests } from "../observability/activity"
-import { avatarRuleValueAt, startAvatarExpressionController, stopAvatarExpressionControllerForTests } from "./controller"
+import { avatarRuleValueAt } from "@clara/shared"
+import { startAvatarExpressionController, stopAvatarExpressionControllerForTests } from "./controller"
 import type { AvatarExpressionRule, AvatarStatus, AvatarValue } from "$lib/types/avatar"
 
-const mockState = vi.hoisted(() => ({
-	rules: [] as AvatarExpressionRule[],
-	liveStatus: { expression: "idle", value: 0, revision: 1 } as AvatarStatus,
-	revision: 1,
-	getAvatarStatus: vi.fn(),
-	setAvatarExpression: vi.fn(),
-}))
+const mockState = vi.hoisted(() => {
+	const liveStatus: AvatarStatus = { expression: "idle", value: 0, revision: 1 }
+	return {
+		rules: [] as AvatarExpressionRule[],
+		liveStatus,
+		revision: 1,
+		getAvatarStatus: vi.fn(),
+		setAvatarExpression: vi.fn(),
+	}
+})
 
 vi.mock("./rules", () => ({
 	loadAvatarRules: () => mockState.rules,
@@ -25,10 +29,10 @@ beforeEach(() => {
 	mockState.rules = []
 	mockState.revision = 1
 	mockState.liveStatus = { expression: "idle", value: 0, revision: 1 }
-	mockState.getAvatarStatus.mockImplementation(async () => mockState.liveStatus)
-	mockState.setAvatarExpression.mockImplementation(async (expression: string, value: AvatarValue) => {
+	mockState.getAvatarStatus.mockImplementation(() => Promise.resolve(mockState.liveStatus))
+	mockState.setAvatarExpression.mockImplementation((expression: string, value: AvatarValue) => {
 		mockState.liveStatus = { expression, value, revision: ++mockState.revision }
-		return mockState.liveStatus
+		return Promise.resolve(mockState.liveStatus)
 	})
 	startAvatarExpressionController()
 })
@@ -83,7 +87,13 @@ describe("avatar expression controller", () => {
 	it("keeps the highest-priority matching rule as the visible expression", async () => {
 		mockState.rules = [
 			ruleWith({ id: "generic", eventType: "tool.call.started", expression: "working", priority: 10 }),
-			ruleWith({ id: "specific", eventType: "tool.call.started", filter: { toolName: "read_url" }, expression: "searching", priority: 50 }),
+			ruleWith({
+				id: "specific",
+				eventType: "tool.call.started",
+				filter: { toolName: "read_url" },
+				expression: "searching",
+				priority: 50,
+			}),
 		]
 
 		emitActivity({ type: "tool.call.started", runId: "r1", requestIndex: 1, toolCallId: "t1", name: "read_url" })

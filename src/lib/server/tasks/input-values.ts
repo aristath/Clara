@@ -1,7 +1,9 @@
 export function normalizeTaskInputs(value: unknown, field = "inputs"): Record<string, string> | undefined {
 	if (value === undefined || value === null) return undefined
 	if (!isRecord(value)) throw new Error(`${field} must be an object`)
-	return Object.fromEntries(Object.entries(value).map(([key, raw]) => [key, normalizeTaskInputValue(raw, `${field}.${key}`)]))
+	return Object.fromEntries(
+		Object.entries(value).map(([key, raw]) => [key, normalizeTaskInputValue(raw, `${field}.${key}`)]),
+	)
 }
 
 function normalizeTaskInputValue(value: unknown, field: string): string {

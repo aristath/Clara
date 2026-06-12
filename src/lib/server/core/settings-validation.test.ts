@@ -1,205 +1,205 @@
-import { describe, it, expect } from 'vitest';
-import { validateDeviceSettings, validateUserPreferences } from './settings-validation';
-import { defaultWorkspace } from './workspace';
+import { describe, it, expect } from "vitest"
+import { validateDeviceSettings, validateUserPreferences } from "./settings-validation"
+import { defaultWorkspace } from "./workspace"
 
-describe('validateDeviceSettings — postRunHook round-trip', () => {
-	it('preserves postRunHook when present in input', () => {
+describe("validateDeviceSettings — postRunHook round-trip", () => {
+	it("preserves postRunHook when present in input", () => {
 		const result = validateDeviceSettings({
-			llmBaseUrl: 'http://localhost:8080/v1',
-			llmApiKey: 'local',
-			defaultModel: 'qwen',
+			llmBaseUrl: "http://localhost:8080/v1",
+			llmApiKey: "local",
+			defaultModel: "qwen",
 			mcpServers: [],
-			postRunHook: { taskId: 'soul-update' }
-		});
-		expect(result.postRunHook).toEqual({ taskId: 'soul-update' });
-	});
+			postRunHook: { taskId: "soul-update" },
+		})
+		expect(result.postRunHook).toEqual({ taskId: "soul-update" })
+	})
 
-	it('omits postRunHook when not present in input', () => {
+	it("omits postRunHook when not present in input", () => {
 		const result = validateDeviceSettings({
-			llmBaseUrl: '',
-			llmApiKey: '',
-			defaultModel: '',
-			mcpServers: []
-		});
-		expect(result.postRunHook).toBeUndefined();
-	});
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			mcpServers: [],
+		})
+		expect(result.postRunHook).toBeUndefined()
+	})
 
-	it('throws when postRunHook is malformed', () => {
+	it("throws when postRunHook is malformed", () => {
 		expect(() =>
 			validateDeviceSettings({
-				llmBaseUrl: '',
-				llmApiKey: '',
-				defaultModel: '',
+				llmBaseUrl: "",
+				llmApiKey: "",
+				defaultModel: "",
 				mcpServers: [],
-				postRunHook: { taskId: 123 }
-			})
-		).toThrow();
-	});
-});
+				postRunHook: { taskId: 123 },
+			}),
+		).toThrow()
+	})
+})
 
-describe('validateDeviceSettings — required fields', () => {
-	it('throws when device settings are incomplete', () => {
+describe("validateDeviceSettings — required fields", () => {
+	it("throws when device settings are incomplete", () => {
 		expect(() =>
 			validateDeviceSettings({
-				llmBaseUrl: '',
-				llmApiKey: '',
-				defaultModel: '',
-			})
-		).toThrow(/mcpServers/);
-	});
-});
+				llmBaseUrl: "",
+				llmApiKey: "",
+				defaultModel: "",
+			}),
+		).toThrow(/mcpServers/)
+	})
+})
 
-describe('validateDeviceSettings — activityHeartbeatMs', () => {
-	it('preserves a configured heartbeat interval', () => {
+describe("validateDeviceSettings — activityHeartbeatMs", () => {
+	it("preserves a configured heartbeat interval", () => {
 		const result = validateDeviceSettings({
-			llmBaseUrl: '',
-			llmApiKey: '',
-			defaultModel: '',
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
 			activityHeartbeatMs: 1750,
 			mcpServers: [],
-		});
+		})
 
-		expect(result.activityHeartbeatMs).toBe(1750);
-	});
+		expect(result.activityHeartbeatMs).toBe(1750)
+	})
 
-	it('defaults the heartbeat interval when omitted', () => {
+	it("defaults the heartbeat interval when omitted", () => {
 		const result = validateDeviceSettings({
-			llmBaseUrl: '',
-			llmApiKey: '',
-			defaultModel: '',
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
 			mcpServers: [],
-		});
+		})
 
-		expect(result.activityHeartbeatMs).toBe(1500);
-	});
-});
+		expect(result.activityHeartbeatMs).toBe(1500)
+	})
+})
 
-describe('validateDeviceSettings — urlSummarizerBaseUrl', () => {
-	it('preserves the configured URL summarizer service', () => {
+describe("validateDeviceSettings — urlSummarizerBaseUrl", () => {
+	it("preserves the configured URL summarizer service", () => {
 		const result = validateDeviceSettings({
-			llmBaseUrl: '',
-			llmApiKey: '',
-			defaultModel: '',
-			urlSummarizerBaseUrl: ' http://192.168.1.22:8890/ ',
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			urlSummarizerBaseUrl: " http://192.168.1.22:8890/ ",
 			mcpServers: [],
-		});
+		})
 
-		expect(result.urlSummarizerBaseUrl).toBe('http://192.168.1.22:8890/');
-	});
-});
+		expect(result.urlSummarizerBaseUrl).toBe("http://192.168.1.22:8890/")
+	})
+})
 
-describe('validateDeviceSettings — toolPermissions', () => {
-	it('preserves Chat, Tasks, and Autonomy tool permission settings', () => {
+describe("validateDeviceSettings — toolPermissions", () => {
+	it("preserves Chat, Tasks, and Autonomy tool permission settings", () => {
 		const result = validateDeviceSettings({
-			llmBaseUrl: '',
-			llmApiKey: '',
-			defaultModel: '',
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
 			mcpServers: [],
 			toolPermissions: {
 				profiles: {
-					chat: { default: 'allow', tools: { run_shell: 'deny' } },
-					tasks: { default: 'allow', tools: { event_item_add: 'deny', event_item_change: 'deny' } },
-					autonomy: { default: 'allow', tools: { run_shell: 'deny', notify_user: 'deny' } },
+					chat: { default: "allow", tools: { run_shell: "deny" } },
+					tasks: { default: "allow", tools: { event_item_add: "deny", event_item_change: "deny" } },
+					autonomy: { default: "allow", tools: { run_shell: "deny", notify_user: "deny" } },
 				},
 			},
-		});
+		})
 
 		expect(result.toolPermissions?.profiles.chat).toMatchObject({
-			default: 'allow',
-			tools: { run_shell: 'deny' },
-		});
+			default: "allow",
+			tools: { run_shell: "deny" },
+		})
 		expect(result.toolPermissions?.profiles.tasks).toMatchObject({
-			default: 'allow',
-			tools: { event_item_add: 'deny', event_item_change: 'deny' },
-		});
+			default: "allow",
+			tools: { event_item_add: "deny", event_item_change: "deny" },
+		})
 		expect(result.toolPermissions?.profiles.autonomy).toMatchObject({
-			default: 'allow',
-			tools: { run_shell: 'deny', notify_user: 'deny' },
-		});
-	});
-});
+			default: "allow",
+			tools: { run_shell: "deny", notify_user: "deny" },
+		})
+	})
+})
 
-describe('validateDeviceSettings — autonomy', () => {
-	it('preserves editable autonomy scheduling settings', () => {
+describe("validateDeviceSettings — autonomy", () => {
+	it("preserves editable autonomy scheduling settings", () => {
 		const result = validateDeviceSettings({
-			llmBaseUrl: '',
-			llmApiKey: '',
-			defaultModel: '',
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
 			mcpServers: [],
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 60000, minIdleMs: 0 },
 			},
-		});
+		})
 
 		expect(result.autonomy).toEqual({
 			generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 			user: { enabled: true, intervalMs: 60000, minIdleMs: 0 },
-		});
-	});
-});
+		})
+	})
+})
 
-describe('validateDeviceSettings — toolIntentGuard', () => {
-	it('preserves editable tool-intent guard settings', () => {
+describe("validateDeviceSettings — toolIntentGuard", () => {
+	it("preserves editable tool-intent guard settings", () => {
 		const result = validateDeviceSettings({
-			llmBaseUrl: '',
-			llmApiKey: '',
-			defaultModel: '',
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
 			mcpServers: [],
 			toolIntentGuard: {
 				enabled: false,
-				preTurnPhrases: ['check', 'deploy'],
+				preTurnPhrases: ["check", "deploy"],
 				postTurnPhrases: ["I'll check"],
 			},
-		});
+		})
 
 		expect(result.toolIntentGuard).toEqual({
 			enabled: false,
-			preTurnPhrases: ['check', 'deploy'],
+			preTurnPhrases: ["check", "deploy"],
 			postTurnPhrases: ["I'll check"],
-		});
-	});
-});
+		})
+	})
+})
 
-describe('validateUserPreferences — workspace', () => {
-	it('defaults to the active user workspace when empty', () => {
+describe("validateUserPreferences — workspace", () => {
+	it("defaults to the active user workspace when empty", () => {
 		const result = validateUserPreferences({
 			contextSize: 0,
-			workspace: '',
-		});
-		expect(result.workspace).toBe(defaultWorkspace());
-	});
+			workspace: "",
+		})
+		expect(result.workspace).toBe(defaultWorkspace())
+	})
 
-	it('preserves a configured workspace path', () => {
+	it("preserves a configured workspace path", () => {
 		const result = validateUserPreferences({
 			contextSize: 0,
-			workspace: '/data/custom-workspace',
-		});
-		expect(result.workspace).toBe('/data/custom-workspace');
-	});
+			workspace: "/data/custom-workspace",
+		})
+		expect(result.workspace).toBe("/data/custom-workspace")
+	})
 
-	it('falls back to the active user workspace for whitespace strings', () => {
+	it("falls back to the active user workspace for whitespace strings", () => {
 		const result = validateUserPreferences({
 			contextSize: 0,
-			workspace: '   ',
-		});
-		expect(result.workspace).toBe(defaultWorkspace());
-	});
+			workspace: "   ",
+		})
+		expect(result.workspace).toBe(defaultWorkspace())
+	})
 
-	it('throws when user preferences are incomplete', () => {
+	it("throws when user preferences are incomplete", () => {
 		expect(() =>
 			validateUserPreferences({
 				contextSize: 0,
-			})
-		).toThrow(/workspace/);
-	});
-});
+			}),
+		).toThrow(/workspace/)
+	})
+})
 
-describe('validateUserPreferences — memoryContext', () => {
-	it('preserves memory context settings when present', () => {
+describe("validateUserPreferences — memoryContext", () => {
+	it("preserves memory context settings when present", () => {
 		const result = validateUserPreferences({
 			contextSize: 0,
-			workspace: '',
+			workspace: "",
 			memoryContext: {
 				enabled: false,
 				limit: 6,
@@ -207,7 +207,7 @@ describe('validateUserPreferences — memoryContext', () => {
 				maxChars: 1800,
 				timeoutMs: 1200,
 			},
-		});
+		})
 
 		expect(result.memoryContext).toEqual({
 			enabled: false,
@@ -215,46 +215,48 @@ describe('validateUserPreferences — memoryContext', () => {
 			minScore: 0.42,
 			maxChars: 1800,
 			timeoutMs: 1200,
-		});
-	});
-});
+		})
+	})
+})
 
-describe('validateDeviceSettings — memoryStore', () => {
-	it('preserves Mem0 settings', () => {
+describe("validateDeviceSettings — memoryStore", () => {
+	it("preserves Mem0 settings", () => {
 		const result = validateDeviceSettings({
-			llmBaseUrl: '', llmApiKey: '', defaultModel: '',
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
 			mcpServers: [],
 			memoryStore: {
 				mem0: {
-					userId: ' ari ',
-					collectionName: ' memories ',
-					vectorStoreConfig: { host: 'localhost', port: 6333 },
-					vectorStoreProvider: 'pgvector',
-					embeddingModel: 'ibm-granite/granite-embedding-311m-multilingual-r2',
-					embeddingBaseUrl: 'http://localhost:8080/v1',
-					embeddingApiKey: 'embedding-key',
+					userId: " ari ",
+					collectionName: " memories ",
+					vectorStoreConfig: { host: "localhost", port: 6333 },
+					vectorStoreProvider: "pgvector",
+					embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
+					embeddingBaseUrl: "http://localhost:8080/v1",
+					embeddingApiKey: "embedding-key",
 					embeddingDims: 768.8,
 					disableHistory: true,
 					infer: false,
 					duplicateThreshold: 1.4,
 				},
 			},
-		});
+		})
 
 		expect(result.memoryStore).toEqual({
 			mem0: {
-				userId: 'ari',
-				collectionName: 'memories',
-				vectorStoreConfig: { host: 'localhost', port: 6333 },
-				vectorStoreProvider: 'pgvector',
-				embeddingModel: 'ibm-granite/granite-embedding-311m-multilingual-r2',
-				embeddingBaseUrl: 'http://localhost:8080/v1',
-				embeddingApiKey: 'embedding-key',
+				userId: "ari",
+				collectionName: "memories",
+				vectorStoreConfig: { host: "localhost", port: 6333 },
+				vectorStoreProvider: "pgvector",
+				embeddingModel: "ibm-granite/granite-embedding-311m-multilingual-r2",
+				embeddingBaseUrl: "http://localhost:8080/v1",
+				embeddingApiKey: "embedding-key",
 				embeddingDims: 768,
 				disableHistory: true,
 				infer: false,
 				duplicateThreshold: 1,
 			},
-		});
-	});
-});
+		})
+	})
+})

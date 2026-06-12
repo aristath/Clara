@@ -1,29 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const startManualTaskRunMock = vi.hoisted(() => vi.fn(async () => ({ taskRunId: "run-123" })))
-const listTasksMock = vi.hoisted(() => vi.fn(() => [
-	{
-		id: "rate-security",
-		name: "Rate Security",
-		description: "Produce a security rating.",
-		enabled: true,
-		schedule: null,
-		steps: [],
-	},
-	{
-		id: "draft-note",
-		name: "Draft Note",
-		enabled: false,
-		schedule: null,
-		steps: [],
-	},
-]))
-const getTaskByNameMock = vi.hoisted(() => vi.fn((nameOrId: string) => (
-	listTasksMock().find((task) =>
-		task.id.toLowerCase() === nameOrId.trim().toLowerCase()
-		|| task.name.toLowerCase() === nameOrId.trim().toLowerCase()
-	) ?? null
-)))
+const startManualTaskRunMock = vi.hoisted(() => vi.fn(() => Promise.resolve({ taskRunId: "run-123" })))
+const listTasksMock = vi.hoisted(() =>
+	vi.fn(() => [
+		{
+			id: "rate-security",
+			name: "Rate Security",
+			description: "Produce a security rating.",
+			enabled: true,
+			schedule: null,
+			steps: [],
+		},
+		{
+			id: "draft-note",
+			name: "Draft Note",
+			enabled: false,
+			schedule: null,
+			steps: [],
+		},
+	]),
+)
+const getTaskByNameMock = vi.hoisted(() =>
+	vi.fn(
+		(nameOrId: string) =>
+			listTasksMock().find(
+				(task) =>
+					task.id.toLowerCase() === nameOrId.trim().toLowerCase() ||
+					task.name.toLowerCase() === nameOrId.trim().toLowerCase(),
+			) ?? null,
+	),
+)
 const appMock = vi.hoisted(() => ({
 	getTaskRun: vi.fn(),
 	listTaskRunEvents: vi.fn(),
@@ -98,13 +104,12 @@ describe("task tools", () => {
 				mode: "deep",
 			},
 		})
-		expect(result).toMatchObject({
-			ok: true,
-			data: expect.objectContaining({
-				runId: "run-123",
-				taskId: "rate-security",
-				status: "queued",
-			}),
+		if (typeof result === "string") throw new Error("expected a structured tool result, got a string")
+		expect(result.ok).toBe(true)
+		expect(result.data).toMatchObject({
+			runId: "run-123",
+			taskId: "rate-security",
+			status: "queued",
 		})
 	})
 
@@ -131,16 +136,15 @@ describe("task tools", () => {
 		const tool = await taskTool("read_task_run")
 		const result = await tool.execute({ run_id: "run-123" })
 
-		expect(result).toMatchObject({
-			ok: true,
-			text: expect.stringContaining('"rating":0.72'),
-			data: expect.objectContaining({
-				runId: "run-123",
-				taskId: "rate-security",
-				status: "succeeded",
-				final: true,
-				outputStepId: "rate-security",
-			}),
+		if (typeof result === "string") throw new Error("expected a structured tool result, got a string")
+		expect(result.ok).toBe(true)
+		expect(result.text).toContain('"rating":0.72')
+		expect(result.data).toMatchObject({
+			runId: "run-123",
+			taskId: "rate-security",
+			status: "succeeded",
+			final: true,
+			outputStepId: "rate-security",
 		})
 	})
 })

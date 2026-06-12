@@ -26,10 +26,7 @@ export interface SkillInput {
 }
 
 function isMissingPathError(err: unknown): boolean {
-	return typeof err === "object"
-		&& err !== null
-		&& "code" in err
-		&& (err as { code?: unknown }).code === "ENOENT"
+	return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "ENOENT"
 }
 
 async function readTextIfPresent(path: string): Promise<string | null> {
@@ -85,24 +82,26 @@ export async function listSkillRecords(): Promise<Skill[]> {
 	const files = await mergeFileLists(SKILLS_DIR, OVERLAY_SKILLS_DIR, "SKILL.md")
 	const ids = new Set<string>()
 	for (const file of files) ids.add(file.relPath.split("/")[0])
-	const records: Array<Skill | null> = await Promise.all([...ids].sort().map(async (id): Promise<Skill | null> => {
-		const corePath = join(SKILLS_DIR, id, "SKILL.md")
-		const overlayPath = join(OVERLAY_SKILLS_DIR, id, "SKILL.md")
-		const [core, overlay] = await Promise.all([
-			readSkillFromPath(corePath, "core"),
-			readSkillFromPath(overlayPath, "overlay"),
-		])
-		const active = overlay ?? core
-		if (!active) return null
-		return {
-			...active,
-			id,
-			source: overlay ? "overlay" as const : "core" as const,
-			hasCore: Boolean(core),
-			hasOverlay: Boolean(overlay),
-			disabled: overlay?.disabled === true,
-		}
-	}))
+	const records: (Skill | null)[] = await Promise.all(
+		[...ids].sort().map(async (id): Promise<Skill | null> => {
+			const corePath = join(SKILLS_DIR, id, "SKILL.md")
+			const overlayPath = join(OVERLAY_SKILLS_DIR, id, "SKILL.md")
+			const [core, overlay] = await Promise.all([
+				readSkillFromPath(corePath, "core"),
+				readSkillFromPath(overlayPath, "overlay"),
+			])
+			const active = overlay ?? core
+			if (!active) return null
+			return {
+				...active,
+				id,
+				source: overlay ? ("overlay" as const) : ("core" as const),
+				hasCore: Boolean(core),
+				hasOverlay: Boolean(overlay),
+				disabled: overlay?.disabled === true,
+			}
+		}),
+	)
 	return records.filter((skill): skill is Skill => skill !== null)
 }
 
@@ -115,7 +114,13 @@ export async function saveSkill(id: string, input: SkillInput): Promise<Skill> {
 	invalidateFileCache()
 	const saved = await readSkillFromPath(path, "overlay")
 	if (!saved) throw new Error(`Failed to save skill ${skillId}`)
-	return { ...saved, id: skillId, source: "overlay", hasOverlay: true, hasCore: Boolean(await readSkillFromPath(join(SKILLS_DIR, skillId, "SKILL.md"), "core")) }
+	return {
+		...saved,
+		id: skillId,
+		source: "overlay",
+		hasOverlay: true,
+		hasCore: Boolean(await readSkillFromPath(join(SKILLS_DIR, skillId, "SKILL.md"), "core")),
+	}
 }
 
 export async function deleteSkill(id: string): Promise<{ ok: true; mode: "removed" | "disabled" }> {
@@ -143,7 +148,11 @@ export async function resetSkillOverlay(id: string): Promise<{ ok: true }> {
 }
 
 export function sanitizeSkillId(value: string): string {
-	const id = value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "")
+	const id = value
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9_-]+/g, "-")
+		.replace(/^-+|-+$/g, "")
 	if (!id) throw new Error("Skill id is required")
 	return id
 }

@@ -42,8 +42,15 @@ describe("telegram helpers", () => {
 			message: { text: "hello", from: { id: 123456789 }, chat: { id: 123456789 } },
 		}
 		expect(isAllowedTelegramUpdate(update, config())).toBe(true)
-		expect(isAllowedTelegramUpdate({ ...update, message: { ...update.message!, from: { id: 1 } } }, config())).toBe(false)
-		expect(isAllowedTelegramUpdate({ ...update, message: { ...update.message!, from: { id: 123456789, is_bot: true } } }, config())).toBe(false)
+		expect(isAllowedTelegramUpdate({ ...update, message: { ...update.message!, from: { id: 1 } } }, config())).toBe(
+			false,
+		)
+		expect(
+			isAllowedTelegramUpdate(
+				{ ...update, message: { ...update.message!, from: { id: 123456789, is_bot: true } } },
+				config(),
+			),
+		).toBe(false)
 	})
 
 	it("extracts text with caption fallback", () => {
@@ -53,18 +60,18 @@ describe("telegram helpers", () => {
 
 	it("splits long messages before sending", async () => {
 		const calls: unknown[] = []
-		const fetchImpl = vi.fn(async (_url, init) => {
-			calls.push(JSON.parse(String(init?.body)))
-			return new Response(JSON.stringify({ ok: true, result: { message_id: calls.length } }), { status: 200 })
+		const fetchImpl = vi.fn((_url: string | URL | Request, init?: RequestInit) => {
+			calls.push(JSON.parse(init?.body as string))
+			return Promise.resolve(
+				new Response(JSON.stringify({ ok: true, result: { message_id: calls.length } }), { status: 200 }),
+			)
 		}) as unknown as typeof fetch
 
 		const result = await sendTelegramMessage("alpha beta gamma delta epsilon", { config: config(), fetchImpl })
 		expect(result.ok).toBe(true)
 		expect(result.chunks).toBeGreaterThan(1)
 		expect(fetchImpl).toHaveBeenCalledTimes(result.chunks)
-		expect(calls).toEqual(expect.arrayContaining([
-			expect.objectContaining({ chat_id: "123456789" }),
-		]))
+		expect(calls).toEqual(expect.arrayContaining([expect.objectContaining({ chat_id: "123456789" })]))
 	})
 
 	it("skips sends when disabled or incomplete", async () => {

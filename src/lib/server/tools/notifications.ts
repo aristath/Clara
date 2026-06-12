@@ -27,7 +27,7 @@ export const notificationTools: BuiltinTool[] = [
 				ok: result.ok,
 				text: result.ok
 					? llmString("tool_results.notification.sent", { chunks: result.chunks })
-					: result.message ?? llmString("tool_results.notification.not_sent"),
+					: (result.message ?? llmString("tool_results.notification.not_sent")),
 				data: { skipped: result.skipped === true, chunks: result.chunks },
 			}
 		},

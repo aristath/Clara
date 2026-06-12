@@ -40,8 +40,8 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 				parameters: {
 					type: "object",
 					properties: {
-						key:       { type: "string", description: "" },
-						content:   { type: "string", description: "" },
+						key: { type: "string", description: "" },
+						content: { type: "string", description: "" },
 						rationale: { type: "string", description: "" },
 					},
 					required: ["key", "content", "rationale"],
@@ -78,12 +78,12 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 export async function callContextualTool(
 	name: string,
 	args: Record<string, unknown>,
-	ctx?: ToolContext
+	ctx?: ToolContext,
 ): Promise<string | null> {
 	if (name === "spawn_agent") {
 		if (!ctx?.agentRunner) return llmString("tool_results.contextual.agent_unavailable")
-		const prompt       = requiredStringArg(args.prompt, "prompt")
-		const agent        = optionalStringArg(args.agent, "agent")
+		const prompt = requiredStringArg(args.prompt, "prompt")
+		const agent = optionalStringArg(args.agent, "agent")
 		const systemPrompt = optionalStringArg(args.system_prompt, "system_prompt")
 		return ctx.agentRunner(prompt, { agent, systemPrompt })
 	}
@@ -100,8 +100,8 @@ export async function callContextualTool(
 
 	if (name === "propose_identity_edit") {
 		if (!ctx?.agentRunner) return llmString("tool_results.identity.review_unavailable")
-		const key       = requiredStringArg(args.key, "key")
-		const content   = requiredStringArg(args.content, "content")
+		const key = requiredStringArg(args.key, "key")
+		const content = requiredStringArg(args.content, "content")
 		const rationale = requiredStringArg(args.rationale, "rationale")
 		const proposal = llmString("identity.magi_proposal", {
 			key,

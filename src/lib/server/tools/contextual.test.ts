@@ -1,82 +1,84 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, it, expect, beforeEach, vi } from "vitest"
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
-let TMP_HOME: string;
+let TMP_HOME: string
 
-vi.mock('node:os', async (importOriginal) => {
-	const orig = await importOriginal<typeof import('node:os')>();
-	return { ...orig, homedir: () => TMP_HOME };
-});
+vi.mock("node:os", async (importOriginal) => {
+	const orig = await importOriginal<typeof import("node:os")>()
+	return { ...orig, homedir: () => TMP_HOME }
+})
 
 beforeEach(() => {
-	TMP_HOME = mkdtempSync(join(tmpdir(), 'contextual-test-'));
-});
+	TMP_HOME = mkdtempSync(join(tmpdir(), "contextual-test-"))
+})
 
 async function fresh() {
-	vi.resetModules();
-	const contextual = await import('./contextual');
-	const identity = await import('../core/identity');
-	return { ...contextual, ...identity };
+	vi.resetModules()
+	const contextual = await import("./contextual")
+	const identity = await import("../core/identity")
+	return { ...contextual, ...identity }
 }
 
-const APPROVE = '=== MAGI VERDICT ===\nCONSENSUS: approve\nTALLY: 3/3\n=== END VERDICT ===';
-const REJECT = '=== MAGI VERDICT ===\nCONSENSUS: reject\nTALLY: 0/3\n=== END VERDICT ===';
+const APPROVE = "=== MAGI VERDICT ===\nCONSENSUS: approve\nTALLY: 3/3\n=== END VERDICT ==="
+const REJECT = "=== MAGI VERDICT ===\nCONSENSUS: reject\nTALLY: 0/3\n=== END VERDICT ==="
 
-describe('propose_identity_edit', () => {
-	it('is offered only when an agent runner is present', async () => {
-		const { getContextualToolDefinitions } = await fresh();
+describe("propose_identity_edit", () => {
+	it("is offered only when an agent runner is present", async () => {
+		const { getContextualToolDefinitions } = await fresh()
 		const names = (defs: ReturnType<typeof getContextualToolDefinitions>) =>
-			defs.flatMap((t) => (t.type === 'function' ? [t.function.name] : []));
-		expect(names(getContextualToolDefinitions({ agentRunner: async () => '' }))).toContain('propose_identity_edit');
-		expect(names(getContextualToolDefinitions({}))).not.toContain('propose_identity_edit');
-	});
+			defs.flatMap((t) => (t.type === "function" ? [t.function.name] : []))
+		expect(names(getContextualToolDefinitions({ agentRunner: () => Promise.resolve("") }))).toContain(
+			"propose_identity_edit",
+		)
+		expect(names(getContextualToolDefinitions({}))).not.toContain("propose_identity_edit")
+	})
 
-	it('saves the new content when MAGI approves', async () => {
-		const { callContextualTool, getIdentity } = await fresh();
-		const agentRunner = vi.fn(async () => APPROVE);
+	it("saves the new content when MAGI approves", async () => {
+		const { callContextualTool, getIdentity } = await fresh()
+		const agentRunner = vi.fn(() => Promise.resolve(APPROVE))
 		const out = await callContextualTool(
-			'propose_identity_edit',
-			{ key: 'clara', content: 'new soul', rationale: 'clearer' },
+			"propose_identity_edit",
+			{ key: "clara", content: "new soul", rationale: "clearer" },
 			{ agentRunner },
-		);
-		expect(agentRunner).toHaveBeenCalledOnce();
-		expect(getIdentity('clara')).toBe('new soul');
-		expect(out).toContain('approved');
-	});
+		)
+		expect(agentRunner).toHaveBeenCalledOnce()
+		expect(getIdentity("clara")).toBe("new soul")
+		expect(out).toContain("approved")
+	})
 
-	it('does not save when MAGI rejects', async () => {
-		const { callContextualTool, getIdentity, saveIdentity } = await fresh();
-		saveIdentity('clara', 'original');
+	it("does not save when MAGI rejects", async () => {
+		const { callContextualTool, getIdentity, saveIdentity } = await fresh()
+		saveIdentity("clara", "original")
 		const out = await callContextualTool(
-			'propose_identity_edit',
-			{ key: 'clara', content: 'hallucinated rewrite', rationale: 'vibes' },
-			{ agentRunner: async () => REJECT },
-		);
-		expect(getIdentity('clara')).toBe('original');
-		expect(out).not.toContain('approved');
-	});
+			"propose_identity_edit",
+			{ key: "clara", content: "hallucinated rewrite", rationale: "vibes" },
+			{ agentRunner: () => Promise.resolve(REJECT) },
+		)
+		expect(getIdentity("clara")).toBe("original")
+		expect(out).not.toContain("approved")
+	})
 
-	it('fails closed (no save) when no agent runner is available', async () => {
-		const { callContextualTool, getIdentity } = await fresh();
+	it("fails closed (no save) when no agent runner is available", async () => {
+		const { callContextualTool, getIdentity } = await fresh()
 		const out = await callContextualTool(
-			'propose_identity_edit',
-			{ key: 'clara', content: 'sneaky', rationale: 'x' },
+			"propose_identity_edit",
+			{ key: "clara", content: "sneaky", rationale: "x" },
 			{},
-		);
-		expect(getIdentity('clara')).toBe('');
-		expect(out).toMatch(/isn't available|not.*available/i);
-	});
+		)
+		expect(getIdentity("clara")).toBe("")
+		expect(out).toMatch(/isn't available|not.*available/i)
+	})
 
-	it('the model passes the proposal to the magi agent', async () => {
-		const { callContextualTool } = await fresh();
-		const agentRunner = vi.fn(async (_prompt: string, _opts?: { agent?: string }) => APPROVE);
+	it("the model passes the proposal to the magi agent", async () => {
+		const { callContextualTool } = await fresh()
+		const agentRunner = vi.fn((_prompt: string, _opts?: { agent?: string }) => Promise.resolve(APPROVE))
 		await callContextualTool(
-			'propose_identity_edit',
-			{ key: 'clara', content: 'x', rationale: 'y' },
+			"propose_identity_edit",
+			{ key: "clara", content: "x", rationale: "y" },
 			{ agentRunner },
-		);
-		expect(agentRunner.mock.calls[0][1]).toEqual({ agent: 'magi' });
-	});
-});
+		)
+		expect(agentRunner.mock.calls[0][1]).toEqual({ agent: "magi" })
+	})
+})

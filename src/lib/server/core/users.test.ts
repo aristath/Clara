@@ -13,14 +13,15 @@ afterEach(() => {
 })
 
 function currentUserFromFreshProcess(env: Record<string, string>): string {
-	return execFileSync(process.execPath, [
-		"-e",
-		'import("./src/lib/server/core/users.ts").then((m) => console.log(m.currentUserId()))',
-	], {
-		cwd: process.cwd(),
-		env: { ...process.env, ...env },
-		encoding: "utf8",
-	}).trim()
+	return execFileSync(
+		process.execPath,
+		["-e", 'import("./src/lib/server/core/users.ts").then((m) => console.log(m.currentUserId()))'],
+		{
+			cwd: process.cwd(),
+			env: { ...process.env, ...env },
+			encoding: "utf8",
+		},
+	).trim()
 }
 
 describe("currentUserId defaults", () => {
@@ -29,10 +30,12 @@ describe("currentUserId defaults", () => {
 	})
 
 	it("falls back to CLARA_DEFAULT_USER when no active shell user is supplied", () => {
-		expect(currentUserFromFreshProcess({
-			CLARA_USER_ID: "",
-			CLARA_DEFAULT_USER: "Nikos",
-		})).toBe("nikos")
+		expect(
+			currentUserFromFreshProcess({
+				CLARA_USER_ID: "",
+				CLARA_DEFAULT_USER: "Nikos",
+			}),
+		).toBe("nikos")
 	})
 })
 

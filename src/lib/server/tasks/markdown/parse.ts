@@ -14,13 +14,7 @@ import {
 	taskIdFromFilename,
 } from "./frontmatter"
 import type { FlatStep, FrontmatterValue, StepBlock, StepProps } from "./types"
-import type {
-	TaskConditionStep,
-	TaskDefinition,
-	TaskLoopStep,
-	TaskStep,
-	TaskUntilStep,
-} from "$lib/types/task"
+import type { TaskConditionStep, TaskDefinition, TaskLoopStep, TaskStep, TaskUntilStep } from "$lib/types/task"
 
 const STEP_OPEN_RE = /^---[ \t]+step[ \t]*$/
 const BLOCK_CLOSE_RE = /^---[ \t]*$/
@@ -43,10 +37,10 @@ function trimOuterBlankLines(lines: string[]): string[] {
 }
 
 function updateFence(fence: string | null, line: string): string | null {
-	const match = line.match(/^(`{3,}|~{3,})/)
+	const match = /^(`{3,}|~{3,})/.exec(line)
 	if (!match) return fence
 	if (!fence) return match[1]
-	return match[1][0] === fence[0] && match[1].length >= fence.length ? null : fence
+	return match[1].startsWith(fence[0]) && match[1].length >= fence.length ? null : fence
 }
 
 function splitStepBlocks(body: string, file: string): { description: string; blocks: StepBlock[] } {
@@ -68,7 +62,7 @@ function splitStepBlocks(body: string, file: string): { description: string; blo
 			}
 			if (i >= lines.length) throw new Error(`Unclosed step metadata block in ${file}`)
 			current = {
-				props: parseProperties(propLines, file) as StepProps,
+				props: parseProperties(propLines, file),
 				bodyLines: [],
 				index: blocks.length,
 			}
@@ -97,7 +91,10 @@ function splitStepBlocks(body: string, file: string): { description: string; blo
 function stringList(value: FrontmatterValue | undefined, field: string, file: string): string[] | undefined {
 	if (value === undefined || value === null || value === "") return undefined
 	if (typeof value !== "string") throw new Error(`${field} must be a comma-separated string in ${file}`)
-	return value.split(",").map((item) => item.trim()).filter(Boolean)
+	return value
+		.split(",")
+		.map((item) => item.trim())
+		.filter(Boolean)
 }
 
 function branch(value: FrontmatterValue | undefined, file: string): "yes" | "no" | undefined {
@@ -111,9 +108,8 @@ function branch(value: FrontmatterValue | undefined, file: string): "yes" | "no"
 function stepId(props: StepProps, file: string, index: number): string {
 	const explicit = optionalString(props.id, "id", file)
 	if (explicit) return explicit
-	const fallback = optionalString(props.label, "label", file)
-		?? optionalString(props.type, "type", file)
-		?? `step-${index + 1}`
+	const fallback =
+		optionalString(props.label, "label", file) ?? optionalString(props.type, "type", file) ?? `step-${index + 1}`
 	return slug(fallback)
 }
 
@@ -137,12 +133,12 @@ function compactStep<T extends Record<string, unknown>>(step: T): T {
 }
 
 function unfenceShellBody(body: string): string {
-	const match = body.match(/^```(?:bash|sh|shell)?\r?\n([\s\S]*?)\r?\n```$/)
+	const match = /^```(?:bash|sh|shell)?\r?\n([\s\S]*?)\r?\n```$/.exec(body)
 	return match ? match[1] : body
 }
 
 function unfenceJsonBody(body: string): string {
-	const match = body.match(/^```(?:json)?\r?\n([\s\S]*?)\r?\n```$/)
+	const match = /^```(?:json)?\r?\n([\s\S]*?)\r?\n```$/.exec(body)
 	return match ? match[1] : body
 }
 
@@ -154,7 +150,7 @@ function parseToolArgs(body: string, file: string, stepId: string): Record<strin
 		parsed = JSON.parse(raw)
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err)
-		throw new Error(`Tool step "${stepId}" args must be valid JSON in ${file}: ${message}`)
+		throw new Error(`Tool step "${stepId}" args must be valid JSON in ${file}: ${message}`, { cause: err })
 	}
 	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
 		throw new Error(`Tool step "${stepId}" args must be a JSON object in ${file}`)
@@ -189,7 +185,12 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 	}
 
 	if (rawType === "loop") {
-		assertKnownKeys(props, allowedStepKeys("stepId", "itemsFrom", "parseAs", "concurrency"), file, `step "${base.id}"`)
+		assertKnownKeys(
+			props,
+			allowedStepKeys("stepId", "itemsFrom", "parseAs", "concurrency"),
+			file,
+			`step "${base.id}"`,
+		)
 		return {
 			parent,
 			branch: flatBranch,
@@ -206,7 +207,12 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 	}
 
 	if (rawType === "until") {
-		assertKnownKeys(props, allowedStepKeys("condition", "stopStepId", "stopPath", "stopEquals", "maxIterations"), file, `step "${base.id}"`)
+		assertKnownKeys(
+			props,
+			allowedStepKeys("condition", "stopStepId", "stopPath", "stopEquals", "maxIterations"),
+			file,
+			`step "${base.id}"`,
+		)
 		const condition = optionalString(props.condition, "condition", file) ?? (body.trim() ? body : undefined)
 		return {
 			parent,
@@ -273,7 +279,9 @@ function flatStepFromBlock(block: StepBlock, file: string): FlatStep {
 		}
 	}
 
-	throw new Error(`Step "${base.id}" must set type to "prompt", "magi", "shell", "tool", "condition", "loop", or "until" in ${file}`)
+	throw new Error(
+		`Step "${base.id}" must set type to "prompt", "magi", "shell", "tool", "condition", "loop", or "until" in ${file}`,
+	)
 }
 
 function assertNoParentCycle(item: FlatStep, byId: Map<string, FlatStep>, file: string): void {
@@ -288,11 +296,13 @@ function assertNoParentCycle(item: FlatStep, byId: Map<string, FlatStep>, file: 
 
 function attachChild(parent: TaskStep, child: TaskStep, childBranch: "yes" | "no" | undefined, file: string): void {
 	if (parent.type === "condition") {
-		if (!childBranch) throw new Error(`Step "${child.id}" must set branch when parent "${parent.id}" is a condition in ${file}`)
+		if (!childBranch)
+			throw new Error(`Step "${child.id}" must set branch when parent "${parent.id}" is a condition in ${file}`)
 		parent[childBranch].push(child)
 		return
 	}
-	if (childBranch) throw new Error(`Step "${child.id}" sets branch but parent "${parent.id}" is not a condition in ${file}`)
+	if (childBranch)
+		throw new Error(`Step "${child.id}" sets branch but parent "${parent.id}" is not a condition in ${file}`)
 	if (parent.type === "loop" || parent.type === "until") {
 		parent.body.push(child)
 		return

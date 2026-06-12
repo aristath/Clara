@@ -15,7 +15,7 @@ import {
 	getLiveRunStream,
 	startLiveRunStream,
 } from "./live-run-streams"
-import { normalizeRunMode } from "$lib/run-mode"
+import { normalizeRunMode } from "@clara/shared"
 
 const SSE_HEADERS = {
 	"Content-Type": "text/event-stream",
@@ -84,7 +84,10 @@ export async function startManualTaskRun(request: ManualTaskRunRequest): Promise
 	if (activeRun) throw new ManualTaskRunError(409, taskAlreadyRunningMessage(activeRun))
 	const activeWork = app.getActiveWorkItemForTask(taskId)
 	if (activeWork) {
-		throw new ManualTaskRunError(409, `Task "${taskId}" already has active work item "${activeWork.id}" (${activeWork.status})`)
+		throw new ManualTaskRunError(
+			409,
+			`Task "${taskId}" already has active work item "${activeWork.id}" (${activeWork.status})`,
+		)
 	}
 
 	await ensureSchedulerStarted()
@@ -92,26 +95,33 @@ export async function startManualTaskRun(request: ManualTaskRunRequest): Promise
 	try {
 		const now = Date.now()
 		app.db.transaction(() => {
-			app.createTaskRun({
-				id: taskRunId,
-				taskId,
-				taskHash: taskContentHash(task),
-				mode: "manual",
-				triggeringUserId,
-				runAsUserId,
-				title: task.name,
-				status: "queued",
-				inputs,
-				workItemId: taskRunId,
-			}, now)
-			enqueueManualTaskRun({
-				id: taskRunId,
-				taskId,
-				taskName: task.name,
-				runAsUserId,
-				inputs,
-				runMode,
-			}, now, app)
+			app.createTaskRun(
+				{
+					id: taskRunId,
+					taskId,
+					taskHash: taskContentHash(task),
+					mode: "manual",
+					triggeringUserId,
+					runAsUserId,
+					title: task.name,
+					status: "queued",
+					inputs,
+					workItemId: taskRunId,
+				},
+				now,
+			)
+			enqueueManualTaskRun(
+				{
+					id: taskRunId,
+					taskId,
+					taskName: task.name,
+					runAsUserId,
+					inputs,
+					runMode,
+				},
+				now,
+				app,
+			)
 		})()
 		startLiveRunStream(taskRunId)
 		emitToLiveRunStream(taskRunId, { type: "node:waiting", id: "queued", label: task.name, reason: "work_queue" })
@@ -127,12 +137,13 @@ export function cancelManualTaskRun(taskId: string): boolean {
 	const streamId = activeStreamIdForTask(taskId)
 	const entry = streamId ? getLiveRunStream(streamId) : undefined
 	const abortedActive = abortActiveTaskRun(taskId)
-	const abortedLive = Boolean(entry && entry.status === "running")
+	const abortedLive = Boolean(entry?.status === "running")
 	const app = getAppHandle()
 	const activeWork = app.getActiveWorkItemForTask(taskId)
-	const cancelledQueued = activeWork?.status === "queued"
-		? Boolean(app.finishWorkItem(activeWork.id, "cancelled", QUEUED_CANCEL_REASON))
-		: false
+	const cancelledQueued =
+		activeWork?.status === "queued"
+			? Boolean(app.finishWorkItem(activeWork.id, "cancelled", QUEUED_CANCEL_REASON))
+			: false
 	if (cancelledQueued) {
 		app.updateTaskRun(activeWork!.id, {
 			status: "cancelled",
@@ -170,32 +181,55 @@ function streamLiveTaskRun(streamId: string, headers: Record<string, string> = {
 			let isDone = entry.status !== "running"
 			if (entry.dropped > 0) {
 				const ev = { type: "live-stream:truncated", dropped: entry.dropped }
-				try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`)) } catch {}
+				try {
+					controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`))
+				} catch {
+					/* stream consumer already disconnected */
+				}
 			}
 			for (const line of entry.events) {
-				try { controller.enqueue(encoder.encode(line)) } catch {}
 				try {
-					const ev = JSON.parse(line.slice(6))
+					controller.enqueue(encoder.encode(line))
+				} catch {
+					/* stream consumer already disconnected */
+				}
+				try {
+					const ev = JSON.parse(line.slice(6)) as { type?: string }
 					if (ev.type === "done" || ev.type === "error" || ev.type === "cancelled") isDone = true
-				} catch {}
+				} catch {
+					/* non-JSON keepalive or partial replay line — ignore */
+				}
 			}
 			for (const [stepId, text] of entry.tokenBuffers) {
 				if (!text) continue
 				const ev = { type: "node:token", id: stepId, text }
-				try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`)) } catch {}
+				try {
+					controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`))
+				} catch {
+					/* stream consumer already disconnected */
+				}
 			}
 
-			if (isDone) { controller.close(); return }
+			if (isDone) {
+				controller.close()
+				return
+			}
 
 			listener = (line: string) => {
 				try {
 					controller.enqueue(encoder.encode(line))
-					const ev = JSON.parse(line.slice(6))
+					const ev = JSON.parse(line.slice(6)) as { type?: string }
 					if (ev.type === "done" || ev.type === "error" || ev.type === "cancelled") {
 						if (listener) entry.listeners.delete(listener)
-						try { controller.close() } catch {}
+						try {
+							controller.close()
+						} catch {
+							/* controller already closed */
+						}
 					}
-				} catch {}
+				} catch {
+					/* stream consumer disconnected or non-JSON line — drop it */
+				}
 			}
 			entry.listeners.add(listener)
 		},

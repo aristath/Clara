@@ -74,14 +74,18 @@ describe("scheduler state transitions", () => {
 
 		markScheduleFinished(app, "task:research:stale", "done", null, 10_000)
 
-		expect(app.updateScheduledTaskState).toHaveBeenCalledWith("task:research:stale", {
-			status: "idle",
-			lastFinishedAt: 10_000,
-			lastSuccessAt: 10_000,
-			consecutiveFailures: 0,
-			lastError: null,
-			nextEligibleAt: 3_610_000,
-		}, 10_000)
+		expect(app.updateScheduledTaskState).toHaveBeenCalledWith(
+			"task:research:stale",
+			{
+				status: "idle",
+				lastFinishedAt: 10_000,
+				lastSuccessAt: 10_000,
+				consecutiveFailures: 0,
+				lastError: null,
+				nextEligibleAt: 3_610_000,
+			},
+			10_000,
+		)
 	})
 
 	it("backs off failed stale schedules without overwriting an active queued marker", () => {
@@ -93,13 +97,17 @@ describe("scheduler state transitions", () => {
 
 		markScheduleFinished(app, "task:research:stale", "error", "failed", 10_000)
 
-		expect(app.updateScheduledTaskState).toHaveBeenCalledWith("task:research:stale", {
-			status: "queued",
-			lastFinishedAt: 10_000,
-			consecutiveFailures: 3,
-			lastError: "failed",
-			nextEligibleAt: 250_000,
-		}, 10_000)
+		expect(app.updateScheduledTaskState).toHaveBeenCalledWith(
+			"task:research:stale",
+			{
+				status: "queued",
+				lastFinishedAt: 10_000,
+				consecutiveFailures: 3,
+				lastError: "failed",
+				nextEligibleAt: 250_000,
+			},
+			10_000,
+		)
 	})
 
 	it("records cancelled stale schedules without incrementing failures and defers the next stale check", () => {
@@ -111,13 +119,17 @@ describe("scheduler state transitions", () => {
 
 		markScheduleFinished(app, "task:research:stale", "cancelled", "cancelled", 10_000)
 
-		expect(app.updateScheduledTaskState).toHaveBeenCalledWith("task:research:stale", {
-			status: "idle",
-			lastFinishedAt: 10_000,
-			consecutiveFailures: 2,
-			lastError: "cancelled",
-			nextEligibleAt: 3_610_000,
-		}, 10_000)
+		expect(app.updateScheduledTaskState).toHaveBeenCalledWith(
+			"task:research:stale",
+			{
+				status: "idle",
+				lastFinishedAt: 10_000,
+				consecutiveFailures: 2,
+				lastError: "cancelled",
+				nextEligibleAt: 3_610_000,
+			},
+			10_000,
+		)
 	})
 
 	it("marks interrupted work items queued during startup recovery", () => {
@@ -131,10 +143,14 @@ describe("scheduler state transitions", () => {
 
 		recoverInterruptedRuntimeWork(app)
 
-		expect(app.updateScheduledTaskState).toHaveBeenCalledWith("task:research:cron", expect.objectContaining({
-			status: "queued",
-			lastError: "Process restarted before this task work finished; queued to resume",
-		}), expect.any(Number))
+		expect(app.updateScheduledTaskState).toHaveBeenCalledWith(
+			"task:research:cron",
+			expect.objectContaining({
+				status: "queued",
+				lastError: "Process restarted before this task work finished; queued to resume",
+			}),
+			expect.any(Number),
+		)
 		expect(app.recoverInterruptedTaskRuns).toHaveBeenCalledWith(expect.any(Number))
 	})
 })

@@ -14,7 +14,9 @@ export class LLMOutputLoopError extends Error {
 	readonly detection: LoopDetection
 
 	constructor(detection: LoopDetection) {
-		super(`LLM output loop detected: exact block repeated ${detection.repeats} times (${detection.period} byte period)`)
+		super(
+			`LLM output loop detected: exact block repeated ${detection.repeats} times (${detection.period} byte period)`,
+		)
 		this.name = "LLMOutputLoopError"
 		this.detection = detection
 	}

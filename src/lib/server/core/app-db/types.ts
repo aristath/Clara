@@ -1,10 +1,18 @@
-export type ScheduledTaskStatus = 'idle' | 'queued' | 'running' | 'backoff' | 'disabled'
-export type WorkQueueStatus = 'queued' | 'claimed' | 'running' | 'done' | 'error' | 'cancelled'
-export type WorkItemRunMode = 'fast' | 'balanced' | 'deep'
-export type TaskRunMode = 'manual' | 'scheduled' | 'queued'
-export type TaskRunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted'
-export type TaskRunStepStatus = 'pending' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'interrupted'
-export type TaskRunStepResumePolicy = 'auto' | 'idempotent' | 'non_resumable'
+export type ScheduledTaskStatus = "idle" | "queued" | "running" | "backoff" | "disabled"
+export type WorkQueueStatus = "queued" | "claimed" | "running" | "done" | "error" | "cancelled"
+export type WorkItemRunMode = "fast" | "balanced" | "deep"
+export type TaskRunMode = "manual" | "scheduled" | "queued"
+export type TaskRunStatus = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted"
+export type TaskRunStepStatus =
+	| "pending"
+	| "running"
+	| "waiting"
+	| "succeeded"
+	| "failed"
+	| "skipped"
+	| "cancelled"
+	| "interrupted"
+export type TaskRunStepResumePolicy = "auto" | "idempotent" | "non_resumable"
 
 export interface ScheduledTaskInput {
 	id: string

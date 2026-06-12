@@ -1,5 +1,5 @@
 interface LiveRunStream {
-	status: 'running' | 'done' | 'error' | 'cancelled'
+	status: "running" | "done" | "error" | "cancelled"
 	events: string[]
 	listeners: Set<(line: string) => void>
 	abort: AbortController
@@ -19,17 +19,17 @@ interface RunEventShape {
 }
 
 function eventShape(event: object): RunEventShape {
-	return event as RunEventShape
+	return event
 }
 
 function eventKey(event: RunEventShape): string | null {
-	if (typeof event.id !== 'string') return null
-	return typeof event.loopPath === 'string' && event.loopPath ? `${event.loopPath}/${event.id}` : event.id
+	if (typeof event.id !== "string") return null
+	return typeof event.loopPath === "string" && event.loopPath ? `${event.loopPath}/${event.id}` : event.id
 }
 
 export function startLiveRunStream(id: string, abort: AbortController = new AbortController()): LiveRunStream {
 	const stream: LiveRunStream = {
-		status: 'running',
+		status: "running",
 		events: [],
 		listeners: new Set(),
 		abort,
@@ -49,10 +49,10 @@ export function emitToLiveRunStream(id: string, event: object) {
 	if (!stream) return
 	const shaped = eventShape(event)
 	const line = `data: ${JSON.stringify(event)}\n\n`
-	if (shaped.type === 'node:token') {
+	if (shaped.type === "node:token") {
 		const key = eventKey(shaped)
-		if (key && typeof shaped.text === 'string') {
-			const previous = stream.tokenBuffers.get(key) ?? ''
+		if (key && typeof shaped.text === "string") {
+			const previous = stream.tokenBuffers.get(key) ?? ""
 			stream.tokenBuffers.set(key, (previous + shaped.text).slice(-MAX_TOKEN_BUFFER_CHARS))
 		}
 	} else {
@@ -63,10 +63,7 @@ export function emitToLiveRunStream(id: string, event: object) {
 			stream.events.shift()
 			stream.dropped++
 		}
-		if (
-			(shaped.type === 'node:complete' || shaped.type === 'node:error')
-			&& typeof shaped.id === 'string'
-		) {
+		if ((shaped.type === "node:complete" || shaped.type === "node:error") && typeof shaped.id === "string") {
 			const key = eventKey(shaped)
 			if (key) stream.tokenBuffers.delete(key)
 		}
@@ -74,7 +71,7 @@ export function emitToLiveRunStream(id: string, event: object) {
 	for (const fn of stream.listeners) fn(line)
 }
 
-export function finishLiveRunStream(id: string, status: 'done' | 'error' | 'cancelled') {
+export function finishLiveRunStream(id: string, status: "done" | "error" | "cancelled") {
 	const stream = streams.get(id)
 	if (!stream) return
 	stream.status = status

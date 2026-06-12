@@ -1,5 +1,12 @@
 import { llmString } from "../llm/strings"
-import { getTodoHandle, TODO_PRIORITIES, type JsonObject, type TodoItem, type TodoItemPatch, type TodoPriority } from "../todos/store"
+import {
+	getTodoHandle,
+	TODO_PRIORITIES,
+	type JsonObject,
+	type TodoItem,
+	type TodoItemPatch,
+	type TodoPriority,
+} from "../todos/store"
 import { optionalBooleanArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
 const dueAtSchema = {
@@ -42,7 +49,7 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
+		execute: (args) => {
 			const item = getTodoHandle().createItem({
 				title: requiredStringArg(args.title, "title"),
 				description: optionalStringArg(args.description, "description"),
@@ -81,11 +88,12 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
+		execute: (args) => {
 			const id = requiredIdArg(args.id)
 			const patch: TodoItemPatch = {}
 			if (Object.hasOwn(args, "title")) patch.title = requiredStringArg(args.title, "title")
-			if (Object.hasOwn(args, "description")) patch.description = optionalStringArg(args.description, "description") ?? ""
+			if (Object.hasOwn(args, "description"))
+				patch.description = optionalStringArg(args.description, "description") ?? ""
 			if (Object.hasOwn(args, "done")) patch.done = optionalBooleanArg(args.done, "done")
 			if (Object.hasOwn(args, "priority")) patch.priority = optionalPriorityArg(args.priority)
 			if (Object.hasOwn(args, "tags")) patch.tags = optionalTagsArg(args.tags) ?? []
@@ -123,9 +131,9 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
+		execute: (args) => {
 			const id = requiredIdArg(args.id)
-			const done = Object.hasOwn(args, "done") ? optionalBooleanArg(args.done, "done") ?? true : true
+			const done = Object.hasOwn(args, "done") ? (optionalBooleanArg(args.done, "done") ?? true) : true
 			const item = getTodoHandle().updateItem(id, { done })
 			if (!item) {
 				return {
@@ -157,7 +165,7 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
+		execute: (args) => {
 			const id = requiredIdArg(args.id)
 			const deleted = getTodoHandle().deleteItem(id)
 			return {
@@ -185,7 +193,7 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
+		execute: (args) => {
 			const id = requiredIdArg(args.id)
 			const item = getTodoHandle().getItem(id)
 			if (!item) {
@@ -218,7 +226,7 @@ export const todoTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
+		execute: (args) => {
 			const query = optionalStringArg(args.query, "query")?.trim()
 			const done = Object.hasOwn(args, "done") ? optionalBooleanArg(args.done, "done") : undefined
 			const items = getTodoHandle().queryItems({ query: query ?? "", done })
@@ -289,7 +297,8 @@ function jsonObjectArg(value: unknown, field: string): JsonObject | undefined {
 }
 
 function requiredJsonObjectArg(value: unknown, field: string): JsonObject {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`${field} must be an object`)
+	if (typeof value !== "object" || value === null || Array.isArray(value))
+		throw new Error(`${field} must be an object`)
 	return value as JsonObject
 }
 

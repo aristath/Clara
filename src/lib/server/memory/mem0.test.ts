@@ -1,7 +1,18 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest"
 import { Mem0MemoryStore, type Mem0Client } from "./mem0"
 import type { Settings } from "$lib/types/settings"
-import type { MemoryItem } from "mem0ai/oss"
+
+// Method-shorthand signatures on Mem0Client trip `unbound-method` when a mock
+// method is referenced (e.g. for assertions). Modelling the mock's methods as
+// plain function-typed properties makes those references property accesses, not
+// unbound method extractions, while staying assignable to Mem0Client.
+type MockedMem0Client = Mem0Client & {
+	add: Mock
+	get: Mock
+	search: Mock
+	update: Mock
+	delete: Mock
+}
 
 const settings: Settings = {
 	llmBaseUrl: "http://localhost:8080/v1",
@@ -20,15 +31,15 @@ const settings: Settings = {
 	},
 }
 
-function mockMem0Client(overrides: Partial<Mem0Client> = {}): Mem0Client {
+function mockMem0Client(overrides: Partial<Mem0Client> = {}): MockedMem0Client {
 	return {
-		add: vi.fn(async () => ({ results: [{ id: "mem-1", memory: "Durable fact." }] })),
-		get: vi.fn(async () => null),
-		search: vi.fn(async () => ({ results: [] })),
-		update: vi.fn(async () => ({ message: "updated" })),
-		delete: vi.fn(async () => ({ message: "deleted" })),
+		add: vi.fn(() => Promise.resolve({ results: [{ id: "mem-1", memory: "Durable fact." }] })),
+		get: vi.fn(() => Promise.resolve(null)),
+		search: vi.fn(() => Promise.resolve({ results: [] })),
+		update: vi.fn(() => Promise.resolve({ message: "updated" })),
+		delete: vi.fn(() => Promise.resolve({ message: "deleted" })),
 		...overrides,
-	}
+	} as MockedMem0Client
 }
 
 afterEach(() => {
@@ -38,19 +49,15 @@ afterEach(() => {
 
 describe("Mem0MemoryStore", () => {
 	it("stores curated content through Mem0 without writing directly to pgvector", async () => {
-		const client = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
-		client.vectorStore = { close: vi.fn(async () => undefined) }
+		const client = mockMem0Client() as MockedMem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client.vectorStore = { close: vi.fn(() => Promise.resolve(undefined)) }
 		const pgClient = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [] })),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() => Promise.resolve({ rows: [] })),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const mem0Factory = vi.fn(() => client)
-		const store = new Mem0MemoryStore(
-			settings,
-			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
-			mem0Factory,
-		)
+		const store = new Mem0MemoryStore(settings, () => pgClient, mem0Factory)
 
 		const result = await store.store({
 			content: " Durable fact. ",
@@ -81,23 +88,26 @@ describe("Mem0MemoryStore", () => {
 				},
 			},
 		})
-		expect(mem0Factory).toHaveBeenCalledWith(expect.objectContaining({
+		const embedderMatcher: unknown = expect.objectContaining({
+			provider: "openai",
+			config: expect.objectContaining({
+				model: "ibm-granite/granite-embedding-311m-multilingual-r2",
+				embeddingDims: 768,
+			}) as unknown,
+		})
+		const vectorStoreMatcher: unknown = expect.objectContaining({
+			provider: "pgvector",
+			config: expect.objectContaining({
+				collectionName: "clara_memories",
+				embeddingModelDims: 768,
+			}) as unknown,
+		})
+		const factoryConfigMatcher: unknown = expect.objectContaining({
 			disableHistory: true,
-			embedder: expect.objectContaining({
-				provider: "openai",
-				config: expect.objectContaining({
-					model: "ibm-granite/granite-embedding-311m-multilingual-r2",
-					embeddingDims: 768,
-				}),
-			}),
-			vectorStore: expect.objectContaining({
-				provider: "pgvector",
-				config: expect.objectContaining({
-						collectionName: "clara_memories",
-					embeddingModelDims: 768,
-				}),
-			}),
-		}))
+			embedder: embedderMatcher,
+			vectorStore: vectorStoreMatcher,
+		})
+		expect(mem0Factory).toHaveBeenCalledWith(factoryConfigMatcher)
 		expect(pgClient.connect).not.toHaveBeenCalled()
 		// The Mem0 client is kept alive across operations (see `withMem0`);
 		// it is closed only on error or via `dispose()`.
@@ -105,16 +115,16 @@ describe("Mem0MemoryStore", () => {
 	})
 
 	it("disposes the Mem0 client when dispose() is called", async () => {
-		const client = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
-		client.vectorStore = { close: vi.fn(async () => undefined) }
+		const client = mockMem0Client() as MockedMem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client.vectorStore = { close: vi.fn(() => Promise.resolve(undefined)) }
 		const pgClient = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [] })),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() => Promise.resolve({ rows: [] })),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const store = new Mem0MemoryStore(
 			settings,
-			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			() => pgClient,
 			vi.fn(() => client),
 		)
 		await store.store({ content: "Durable fact." })
@@ -127,44 +137,36 @@ describe("Mem0MemoryStore", () => {
 
 	it("closes and clears the Mem0 client when an operation throws", async () => {
 		const client = mockMem0Client({
-			add: vi.fn(async () => { throw new Error("mem0 boom") }),
-		}) as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
-		client.vectorStore = { close: vi.fn(async () => undefined) }
+			add: vi.fn(() => Promise.reject(new Error("mem0 boom"))),
+		}) as MockedMem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client.vectorStore = { close: vi.fn(() => Promise.resolve(undefined)) }
 		const pgClient = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [] })),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() => Promise.resolve({ rows: [] })),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const factory = vi.fn(() => client)
-		const store = new Mem0MemoryStore(
-			settings,
-			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
-			factory,
-		)
+		const store = new Mem0MemoryStore(settings, () => pgClient, factory)
 		await expect(store.store({ content: "boom" })).rejects.toThrow(/mem0 boom/)
 		expect(client.vectorStore.close).toHaveBeenCalledTimes(1)
 		// Next call should rebuild the client from the factory.
-		const client2 = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
-		client2.vectorStore = { close: vi.fn(async () => undefined) }
+		const client2 = mockMem0Client() as MockedMem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client2.vectorStore = { close: vi.fn(() => Promise.resolve(undefined)) }
 		factory.mockReturnValueOnce(client2)
 		await store.store({ content: "Durable fact." })
 		expect(factory).toHaveBeenCalledTimes(2)
 	})
 
 	it("constructs the Mem0 client exactly once across many successful operations", async () => {
-		const client = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
-		client.vectorStore = { close: vi.fn(async () => undefined) }
+		const client = mockMem0Client() as MockedMem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client.vectorStore = { close: vi.fn(() => Promise.resolve(undefined)) }
 		const pgClient = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [] })),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() => Promise.resolve({ rows: [] })),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const factory = vi.fn(() => client)
-		const store = new Mem0MemoryStore(
-			settings,
-			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
-			factory,
-		)
+		const store = new Mem0MemoryStore(settings, () => pgClient, factory)
 		await store.store({ content: "Fact one." })
 		await store.store({ content: "Fact two." })
 		await store.search("query", { limit: 3 })
@@ -176,16 +178,12 @@ describe("Mem0MemoryStore", () => {
 
 	it("does not construct a Mem0 client for inspector-only operations", async () => {
 		const pgClient = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [] })),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() => Promise.resolve({ rows: [] })),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const factory = vi.fn(() => mockMem0Client())
-		const store = new Mem0MemoryStore(
-			settings,
-			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
-			factory,
-		)
+		const store = new Mem0MemoryStore(settings, () => pgClient, factory)
 		// stats / list-without-query / reinforce go through Mem0PgvectorInspector
 		// (raw pg queries), not through the Mem0 client. They must not trigger
 		// Mem0 client construction. searchSimilar is excluded because it
@@ -197,19 +195,19 @@ describe("Mem0MemoryStore", () => {
 	})
 
 	it("rebuilds the Mem0 client cleanly after dispose() and continues operating", async () => {
-		const client1 = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
-		client1.vectorStore = { close: vi.fn(async () => undefined) }
-		const client2 = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
-		client2.vectorStore = { close: vi.fn(async () => undefined) }
+		const client1 = mockMem0Client() as MockedMem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client1.vectorStore = { close: vi.fn(() => Promise.resolve(undefined)) }
+		const client2 = mockMem0Client() as MockedMem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client2.vectorStore = { close: vi.fn(() => Promise.resolve(undefined)) }
 		const pgClient = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [] })),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() => Promise.resolve({ rows: [] })),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const factory = vi.fn().mockReturnValueOnce(client1).mockReturnValueOnce(client2)
 		const store = new Mem0MemoryStore(
 			settings,
-			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			() => pgClient,
 			factory as ConstructorParameters<typeof Mem0MemoryStore>[2],
 		)
 		await store.store({ content: "First." })
@@ -222,27 +220,24 @@ describe("Mem0MemoryStore", () => {
 
 	it("rebuilds the Mem0 client on every consecutive error", async () => {
 		const pgClient = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [] })),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() => Promise.resolve({ rows: [] })),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const makeFailClient = () => {
 			const c = mockMem0Client({
-				add: vi.fn(async () => { throw new Error("transient") }),
-			}) as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
-			c.vectorStore = { close: vi.fn(async () => undefined) }
+				add: vi.fn(() => Promise.reject(new Error("transient"))),
+			}) as MockedMem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+			c.vectorStore = { close: vi.fn(() => Promise.resolve(undefined)) }
 			return c
 		}
 		const c1 = makeFailClient()
 		const c2 = makeFailClient()
 		const c3 = makeFailClient()
-		const factory = vi.fn()
-			.mockReturnValueOnce(c1)
-			.mockReturnValueOnce(c2)
-			.mockReturnValueOnce(c3)
+		const factory = vi.fn().mockReturnValueOnce(c1).mockReturnValueOnce(c2).mockReturnValueOnce(c3)
 		const store = new Mem0MemoryStore(
 			settings,
-			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			() => pgClient,
 			factory as ConstructorParameters<typeof Mem0MemoryStore>[2],
 		)
 		await expect(store.store({ content: "a" })).rejects.toThrow(/transient/)
@@ -256,20 +251,20 @@ describe("Mem0MemoryStore", () => {
 
 	it("recovers when an error is followed by a success (no further rebuild)", async () => {
 		const pgClient = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [] })),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() => Promise.resolve({ rows: [] })),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const c1 = mockMem0Client({
-			add: vi.fn(async () => { throw new Error("transient") }),
-		}) as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
-		c1.vectorStore = { close: vi.fn(async () => undefined) }
-		const c2 = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
-		c2.vectorStore = { close: vi.fn(async () => undefined) }
+			add: vi.fn(() => Promise.reject(new Error("transient"))),
+		}) as MockedMem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		c1.vectorStore = { close: vi.fn(() => Promise.resolve(undefined)) }
+		const c2 = mockMem0Client() as MockedMem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		c2.vectorStore = { close: vi.fn(() => Promise.resolve(undefined)) }
 		const factory = vi.fn().mockReturnValueOnce(c1).mockReturnValueOnce(c2)
 		const store = new Mem0MemoryStore(
 			settings,
-			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			() => pgClient,
 			factory as ConstructorParameters<typeof Mem0MemoryStore>[2],
 		)
 		await expect(store.store({ content: "fails" })).rejects.toThrow(/transient/)
@@ -284,31 +279,29 @@ describe("Mem0MemoryStore", () => {
 
 	it("dispose() on a store that never made a Mem0 call is a safe no-op", async () => {
 		const pgClient = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [] })),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() => Promise.resolve({ rows: [] })),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const factory = vi.fn(() => mockMem0Client())
-		const store = new Mem0MemoryStore(
-			settings,
-			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
-			factory,
-		)
+		const store = new Mem0MemoryStore(settings, () => pgClient, factory)
 		await expect(store.dispose()).resolves.toBeUndefined()
 		expect(factory).not.toHaveBeenCalled()
 	})
 
 	it("propagates close failures during dispose() without crashing", async () => {
-		const client = mockMem0Client() as Mem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
-		client.vectorStore = { close: vi.fn(async () => { throw new Error("close failed") }) }
+		const client = mockMem0Client() as MockedMem0Client & { vectorStore: { close: ReturnType<typeof vi.fn> } }
+		client.vectorStore = {
+			close: vi.fn(() => Promise.reject(new Error("close failed"))),
+		}
 		const pgClient = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [] })),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() => Promise.resolve({ rows: [] })),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const store = new Mem0MemoryStore(
 			settings,
-			(() => pgClient) as ConstructorParameters<typeof Mem0MemoryStore>[1],
+			() => pgClient,
 			vi.fn(() => client),
 		)
 		await store.store({ content: "Fact." })
@@ -320,18 +313,22 @@ describe("Mem0MemoryStore", () => {
 
 	it("searches memories through Mem0 and keeps Mem0 scores as relevance only", async () => {
 		const client = mockMem0Client({
-			search: vi.fn(async () => ({
-				results: [{
-					id: "mem-1",
-					memory: "Durable fact.",
-					score: 0.42,
-					createdAt: "2026-05-01T00:00:00.000Z",
-				metadata: {
-					primary_sector: "semantic",
-					tags: ["fact"],
-				},
-				}],
-			})),
+			search: vi.fn(() =>
+				Promise.resolve({
+					results: [
+						{
+							id: "mem-1",
+							memory: "Durable fact.",
+							score: 0.42,
+							createdAt: "2026-05-01T00:00:00.000Z",
+							metadata: {
+								primary_sector: "semantic",
+								tags: ["fact"],
+							},
+						},
+					],
+				}),
+			),
 		})
 		const store = new Mem0MemoryStore(settings, undefined, () => client)
 
@@ -355,35 +352,39 @@ describe("Mem0MemoryStore", () => {
 				theme: "airframes",
 			},
 		})
-		expect(matches).toEqual([{
-			id: "mem-1",
-			content: "Durable fact.",
-			tags: ["fact"],
-			metadata: { tags: ["fact"] },
-			created_at: Date.parse("2026-05-01T00:00:00.000Z"),
-			updated_at: null,
-			last_seen_at: null,
-			salience: null,
-			decay_lambda: null,
-			version: null,
-			relevance: 0.42,
-			similarity: null,
-		}])
+		expect(matches).toEqual([
+			{
+				id: "mem-1",
+				content: "Durable fact.",
+				tags: ["fact"],
+				metadata: { tags: ["fact"] },
+				created_at: Date.parse("2026-05-01T00:00:00.000Z"),
+				updated_at: null,
+				last_seen_at: null,
+				salience: null,
+				decay_lambda: null,
+				version: null,
+				relevance: 0.42,
+				similarity: null,
+			},
+		])
 	})
 
 	it("gets memories through Mem0 without leaking backend scope fields as metadata", async () => {
 		const client = mockMem0Client({
-			get: vi.fn(async () => ({
-				id: "mem-1",
-				memory: "Durable fact.",
-				createdAt: "2026-05-01T00:00:00.000Z",
-				user_id: "ari",
-				metadata: {
+			get: vi.fn(() =>
+				Promise.resolve({
+					id: "mem-1",
+					memory: "Durable fact.",
+					createdAt: "2026-05-01T00:00:00.000Z",
 					user_id: "ari",
-					source: "test",
-					primary_sector: "semantic",
-				},
-			} as MemoryItem & { user_id: string })),
+					metadata: {
+						user_id: "ari",
+						source: "test",
+						primary_sector: "semantic",
+					},
+				}),
+			),
 		})
 		const store = new Mem0MemoryStore(settings, undefined, () => client)
 
@@ -404,20 +405,21 @@ describe("Mem0MemoryStore", () => {
 	})
 
 	it("updates memories through Mem0 after checking the current user owns them", async () => {
-		const get = vi.fn()
+		const get = vi
+			.fn()
 			.mockResolvedValueOnce({
 				id: "mem-1",
 				memory: "Old fact.",
 				createdAt: "2026-05-01T00:00:00.000Z",
 				user_id: "ari",
-			} as MemoryItem & { user_id: string })
+			})
 			.mockResolvedValueOnce({
 				id: "mem-1",
 				memory: "Updated fact.",
 				createdAt: "2026-05-01T00:00:00.000Z",
 				updatedAt: "2026-05-02T00:00:00.000Z",
 				user_id: "ari",
-			} as MemoryItem & { user_id: string })
+			})
 		const client = mockMem0Client({ get })
 		const store = new Mem0MemoryStore(settings, undefined, () => client)
 
@@ -430,7 +432,8 @@ describe("Mem0MemoryStore", () => {
 	})
 
 	it("preserves metadata when the OSS internal update path is available", async () => {
-		const get = vi.fn()
+		const get = vi
+			.fn()
 			.mockResolvedValueOnce({
 				id: "mem-1",
 				memory: "Old fact.",
@@ -440,7 +443,7 @@ describe("Mem0MemoryStore", () => {
 					kind: "preference",
 					source: "chat",
 				},
-			} as MemoryItem & { user_id: string })
+			})
 			.mockResolvedValueOnce({
 				id: "mem-1",
 				memory: "Updated fact.",
@@ -449,8 +452,8 @@ describe("Mem0MemoryStore", () => {
 					kind: "preference",
 					source: "chat",
 				},
-			} as MemoryItem & { user_id: string })
-		const updateMemory = vi.fn(async () => "mem-1")
+			})
+		const updateMemory = vi.fn(() => Promise.resolve("mem-1"))
 		const client = {
 			...mockMem0Client({ get }),
 			updateMemory,
@@ -459,15 +462,21 @@ describe("Mem0MemoryStore", () => {
 
 		await store.update("mem-1", { content: "Updated fact." })
 
-		expect(updateMemory).toHaveBeenCalledWith("mem-1", "Updated fact.", {}, {
-			kind: "preference",
-			source: "chat",
-		})
+		expect(updateMemory).toHaveBeenCalledWith(
+			"mem-1",
+			"Updated fact.",
+			{},
+			{
+				kind: "preference",
+				source: "chat",
+			},
+		)
 		expect(client.update).not.toHaveBeenCalled()
 	})
 
 	it("can replace metadata for direct memory editing", async () => {
-		const get = vi.fn()
+		const get = vi
+			.fn()
 			.mockResolvedValueOnce({
 				id: "mem-1",
 				memory: "Old fact.",
@@ -478,7 +487,7 @@ describe("Mem0MemoryStore", () => {
 					domain: "space",
 					tags: ["old"],
 				},
-			} as MemoryItem & { user_id: string })
+			})
 			.mockResolvedValueOnce({
 				id: "mem-1",
 				memory: "Updated fact.",
@@ -487,8 +496,8 @@ describe("Mem0MemoryStore", () => {
 					domain: "life",
 					tags: ["new"],
 				},
-			} as MemoryItem & { user_id: string })
-		const updateMemory = vi.fn(async () => "mem-1")
+			})
+		const updateMemory = vi.fn(() => Promise.resolve("mem-1"))
 		const client = {
 			...mockMem0Client({ get }),
 			updateMemory,
@@ -502,35 +511,50 @@ describe("Mem0MemoryStore", () => {
 			replaceMetadata: true,
 		})
 
-		expect(updateMemory).toHaveBeenCalledWith("mem-1", "Updated fact.", {}, {
-			domain: "life",
-			tags: ["new"],
-		})
+		expect(updateMemory).toHaveBeenCalledWith(
+			"mem-1",
+			"Updated fact.",
+			{},
+			{
+				domain: "life",
+				tags: ["new"],
+			},
+		)
 	})
 
-		it("checks Mem0 pgvector storage for normalized semantic similarity", async () => {
-		const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-			data: [{ embedding: [0.1, 0.2] }],
-		}), { status: 200 }))
+	it("checks Mem0 pgvector storage for normalized semantic similarity", async () => {
+		const fetchMock = vi.fn(
+			() =>
+				new Response(
+					JSON.stringify({
+						data: [{ embedding: [0.1, 0.2] }],
+					}),
+					{ status: 200 },
+				),
+		)
 		vi.stubGlobal("fetch", fetchMock)
 		const client = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({
-				rows: [{
-					id: "mem-1",
-					similarity: "0.93",
-					payload: {
-						data: "Durable fact.",
-						primary_sector: "semantic",
-						tags: ["fact"],
-						user_id: "ari",
-						hash: "hash",
-						textLemmatized: "durable fact",
-						createdAt: "2026-05-01T00:00:00.000Z",
-					},
-				}],
-			})),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() =>
+				Promise.resolve({
+					rows: [
+						{
+							id: "mem-1",
+							similarity: "0.93",
+							payload: {
+								data: "Durable fact.",
+								primary_sector: "semantic",
+								tags: ["fact"],
+								user_id: "ari",
+								hash: "hash",
+								textLemmatized: "durable fact",
+								createdAt: "2026-05-01T00:00:00.000Z",
+							},
+						},
+					],
+				}),
+			),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const pgClientFactory = vi.fn(() => client)
 		const mem0Settings: Settings = {
@@ -545,7 +569,10 @@ describe("Mem0MemoryStore", () => {
 				},
 			},
 		}
-		const store = new Mem0MemoryStore(mem0Settings, pgClientFactory as ConstructorParameters<typeof Mem0MemoryStore>[1])
+		const store = new Mem0MemoryStore(
+			mem0Settings,
+			pgClientFactory as ConstructorParameters<typeof Mem0MemoryStore>[1],
+		)
 
 		const matches = await store.searchSimilar("fact", {
 			limit: 3,
@@ -559,34 +586,41 @@ describe("Mem0MemoryStore", () => {
 			},
 		})
 
-		expect(matches).toEqual([{
-			id: "mem-1",
-			content: "Durable fact.",
-			tags: ["fact"],
-			metadata: { tags: ["fact"] },
-			created_at: Date.parse("2026-05-01T00:00:00.000Z"),
-			updated_at: null,
-			last_seen_at: null,
-			salience: null,
-			decay_lambda: null,
-			version: null,
-			relevance: 0.93,
-			similarity: 0.93,
-		}])
-		expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:8091/v1/embeddings", expect.objectContaining({
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-				Authorization: "Bearer local",
+		expect(matches).toEqual([
+			{
+				id: "mem-1",
+				content: "Durable fact.",
+				tags: ["fact"],
+				metadata: { tags: ["fact"] },
+				created_at: Date.parse("2026-05-01T00:00:00.000Z"),
+				updated_at: null,
+				last_seen_at: null,
+				salience: null,
+				decay_lambda: null,
+				version: null,
+				relevance: 0.93,
+				similarity: 0.93,
 			},
-			body: JSON.stringify({ model: "test-embedding", input: "fact", dimensions: 2 }),
-		}))
-		expect(pgClientFactory).toHaveBeenCalledWith(expect.objectContaining({
+		])
+		expect(fetchMock).toHaveBeenCalledWith(
+			"http://127.0.0.1:8091/v1/embeddings",
+			expect.objectContaining({
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					Authorization: "Bearer local",
+				},
+				body: JSON.stringify({ model: "test-embedding", input: "fact", dimensions: 2 }),
+			}),
+		)
+		expect(pgClientFactory).toHaveBeenCalledWith(
+			expect.objectContaining({
 				database: "clara_memories",
 				user: "clara",
-			host: "127.0.0.1",
-			port: 5432,
-		}))
+				host: "127.0.0.1",
+				port: 5432,
+			}),
+		)
 		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
 		expect(String(sql)).toContain('FROM "clara_memories"')
 		expect(String(sql)).toContain("payload->>'user_id' = $2")
@@ -597,23 +631,37 @@ describe("Mem0MemoryStore", () => {
 		expect(String(sql)).toContain("payload->'tags' ? $7")
 		expect(String(sql)).toContain("payload->'tags' ? $8")
 		expect(String(sql)).toContain("1 - (vector <=> $1::vector) >= $9")
-		expect(params).toEqual(["[0.1,0.2]", "ari", "securities", "AIR.EU", "thesis", "analyze-universe", "AIR.EU", "thesis", 0.9, 3])
+		expect(params).toEqual([
+			"[0.1,0.2]",
+			"ari",
+			"securities",
+			"AIR.EU",
+			"thesis",
+			"analyze-universe",
+			"AIR.EU",
+			"thesis",
+			0.9,
+			3,
+		])
 		expect(client.end).toHaveBeenCalled()
 	})
 
 	it("times out semantic duplicate embedding requests using the search timeout", async () => {
 		vi.useFakeTimers()
-		const fetchMock = vi.fn((_url: string, init?: RequestInit) => new Promise<never>((_resolve, reject) => {
-			const signal = init?.signal
-			if (signal instanceof AbortSignal) {
-				signal.addEventListener("abort", () => reject(new Error("aborted")))
-			}
-		}))
+		const fetchMock = vi.fn(
+			(_url: string, init?: RequestInit) =>
+				new Promise<never>((_resolve, reject) => {
+					const signal = init?.signal
+					if (signal instanceof AbortSignal) {
+						signal.addEventListener("abort", () => reject(new Error("aborted")))
+					}
+				}),
+		)
 		vi.stubGlobal("fetch", fetchMock)
 		const client = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({ rows: [] })),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() => Promise.resolve({ rows: [] })),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const mem0Settings: Settings = {
 			...settings,
@@ -626,7 +674,7 @@ describe("Mem0MemoryStore", () => {
 				},
 			},
 		}
-		const store = new Mem0MemoryStore(mem0Settings, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[1])
+		const store = new Mem0MemoryStore(mem0Settings, () => client)
 
 		const promise = store.searchSimilar("fact", { timeoutMs: 50 })
 		const assertion = expect(promise).rejects.toThrow("Embedding request timed out after 50ms")
@@ -643,17 +691,17 @@ describe("Mem0MemoryStore", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(new Date("2026-05-07T12:00:00.000Z"))
 		const client = {
-			connect: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
 			query: vi.fn().mockResolvedValueOnce({ rows: [] }),
-			end: vi.fn(async () => undefined),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
-		const store = new Mem0MemoryStore(settings, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[1])
+		const store = new Mem0MemoryStore(settings, () => client)
 
 		await store.reinforce("mem-1", 0.2)
 
 		expect(client.query).toHaveBeenCalledTimes(1)
 		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
-		expect(String(sql)).toContain("UPDATE \"clara_memories\"")
+		expect(String(sql)).toContain('UPDATE "clara_memories"')
 		expect(String(sql)).toContain("jsonb_set")
 		expect(String(sql)).toContain("'{salience}'")
 		expect(String(sql)).toContain("'{last_seen_at}'")
@@ -666,24 +714,27 @@ describe("Mem0MemoryStore", () => {
 
 	it("lists Mem0 memories from the pgvector store with scoped clients", async () => {
 		const client = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn()
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi
+				.fn()
 				.mockResolvedValueOnce({
-					rows: [{
-						id: "mem-1",
-						payload: {
-							data: "Durable fact.",
-							primary_sector: "semantic",
-							tags: ["fact"],
-							user_id: "ari",
-							createdAt: "2026-05-01T00:00:00.000Z",
+					rows: [
+						{
+							id: "mem-1",
+							payload: {
+								data: "Durable fact.",
+								primary_sector: "semantic",
+								tags: ["fact"],
+								user_id: "ari",
+								createdAt: "2026-05-01T00:00:00.000Z",
+							},
 						},
-					}],
+					],
 				})
 				.mockResolvedValueOnce({ rows: [{ count: "1" }] }),
-			end: vi.fn(async () => undefined),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
-		const store = new Mem0MemoryStore(settings, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[1])
+		const store = new Mem0MemoryStore(settings, () => client)
 
 		const result = await store.list({
 			limit: 5,
@@ -698,18 +749,20 @@ describe("Mem0MemoryStore", () => {
 		})
 
 		expect(result).toEqual({
-			items: [{
-				id: "mem-1",
-				content: "Durable fact.",
-				tags: ["fact"],
-				metadata: { tags: ["fact"] },
-				created_at: Date.parse("2026-05-01T00:00:00.000Z"),
-				updated_at: null,
-				last_seen_at: null,
-				salience: null,
-				decay_lambda: null,
-				version: null,
-			}],
+			items: [
+				{
+					id: "mem-1",
+					content: "Durable fact.",
+					tags: ["fact"],
+					metadata: { tags: ["fact"] },
+					created_at: Date.parse("2026-05-01T00:00:00.000Z"),
+					updated_at: null,
+					last_seen_at: null,
+					salience: null,
+					decay_lambda: null,
+					version: null,
+				},
+			],
 			total: 1,
 			source: "mem0",
 		})
@@ -727,13 +780,14 @@ describe("Mem0MemoryStore", () => {
 
 	it("supports comma-list and negated (!) filter terms", async () => {
 		const client = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn()
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi
+				.fn()
 				.mockResolvedValueOnce({ rows: [] })
 				.mockResolvedValueOnce({ rows: [{ count: "0" }] }),
-			end: vi.fn(async () => undefined),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
-		const store = new Mem0MemoryStore(settings, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[1])
+		const store = new Mem0MemoryStore(settings, () => client)
 
 		await store.list({ limit: 5, offset: 0, filters: { domain: "!securities, archaeology" } })
 
@@ -746,15 +800,16 @@ describe("Mem0MemoryStore", () => {
 
 	it("uses safe defaults for non-finite list pagination", async () => {
 		const client = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn()
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi
+				.fn()
 				.mockResolvedValueOnce({ rows: [] })
 				.mockResolvedValueOnce({ rows: [{ count: "0" }] }),
-			end: vi.fn(async () => undefined),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
-		const store = new Mem0MemoryStore(settings, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[1])
+		const store = new Mem0MemoryStore(settings, () => client)
 
-		await store.list({ limit: Number.NaN, offset: Number.NaN } as Parameters<typeof store.list>[0])
+		await store.list({ limit: Number.NaN, offset: Number.NaN })
 
 		const [, listParams] = client.query.mock.calls[0] as unknown as [string, unknown[]]
 		expect(listParams).toEqual(["ari", 25, 0])
@@ -762,14 +817,16 @@ describe("Mem0MemoryStore", () => {
 
 	it("queries Mem0 memory IDs directly from pgvector JSONB fields", async () => {
 		const client = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn(async () => ({
-				rows: [
-					{ id: "2abdcd7a-ef2e-483a-938d-5d3718332dfc" },
-					{ id: "7dbdc4f0-0bdf-4a84-890c-c48d050bdeb4" },
-				],
-			})),
-			end: vi.fn(async () => undefined),
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn(() =>
+				Promise.resolve({
+					rows: [
+						{ id: "2abdcd7a-ef2e-483a-938d-5d3718332dfc" },
+						{ id: "7dbdc4f0-0bdf-4a84-890c-c48d050bdeb4" },
+					],
+				}),
+			),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
 		const store = new Mem0MemoryStore(settings, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[1])
 
@@ -780,15 +837,15 @@ describe("Mem0MemoryStore", () => {
 			where: [{ field: "kind", op: "eq", value: "research-summary" }],
 			dateField: "as_of",
 			dateFrom: "2026-05-01",
-			sort: [{ field: "as_of", direction: "desc" }, { field: "updatedAt", direction: "desc" }],
+			sort: [
+				{ field: "as_of", direction: "desc" },
+				{ field: "updatedAt", direction: "desc" },
+			],
 			limit: 500,
 			offset: 100,
 		})
 
-		expect(ids).toEqual([
-			"2abdcd7a-ef2e-483a-938d-5d3718332dfc",
-			"7dbdc4f0-0bdf-4a84-890c-c48d050bdeb4",
-		])
+		expect(ids).toEqual(["2abdcd7a-ef2e-483a-938d-5d3718332dfc", "7dbdc4f0-0bdf-4a84-890c-c48d050bdeb4"])
 		const [sql, params] = client.query.mock.calls[0] as unknown as [string, unknown[]]
 		expect(String(sql)).toContain("SELECT id::text AS id")
 		expect(String(sql)).toContain("payload->>'user_id' = $1")
@@ -798,7 +855,9 @@ describe("Mem0MemoryStore", () => {
 		expect(String(sql)).toContain("NOT COALESCE(payload->'tags' ?| $5::text[], false)")
 		expect(String(sql)).toContain("payload->>'kind' = $6")
 		expect(String(sql)).toContain("payload->>'as_of' >= $7")
-		expect(String(sql)).toContain("ORDER BY COALESCE(payload->>'as_of', '') DESC, COALESCE(payload->>'updatedAt', '') DESC, id::text ASC")
+		expect(String(sql)).toContain(
+			"ORDER BY COALESCE(payload->>'as_of', '') DESC, COALESCE(payload->>'updatedAt', '') DESC, id::text ASC",
+		)
 		expect(String(sql)).toContain("LIMIT $8")
 		expect(String(sql)).toContain("OFFSET $9")
 		expect(params).toEqual([
@@ -817,10 +876,10 @@ describe("Mem0MemoryStore", () => {
 
 	it("reads Mem0 pgvector stats with scoped clients", async () => {
 		const client = {
-			connect: vi.fn(async () => undefined),
-			query: vi.fn()
-				.mockResolvedValueOnce({
-					rows: [{
+			connect: vi.fn(() => Promise.resolve(undefined)),
+			query: vi.fn().mockResolvedValueOnce({
+				rows: [
+					{
 						total: "42",
 						recent: "7",
 						salience_count: "2",
@@ -828,11 +887,12 @@ describe("Mem0MemoryStore", () => {
 						min_salience: "0.5",
 						max_salience: "1",
 						avg_lambda: "0.03",
-					}],
-				}),
-			end: vi.fn(async () => undefined),
+					},
+				],
+			}),
+			end: vi.fn(() => Promise.resolve(undefined)),
 		}
-		const store = new Mem0MemoryStore(settings, (() => client) as ConstructorParameters<typeof Mem0MemoryStore>[1])
+		const store = new Mem0MemoryStore(settings, () => client)
 
 		const stats = await store.stats()
 
@@ -854,5 +914,4 @@ describe("Mem0MemoryStore", () => {
 		expect(params[0]).toBe("ari")
 		expect(client.end).toHaveBeenCalled()
 	})
-
-	})
+})

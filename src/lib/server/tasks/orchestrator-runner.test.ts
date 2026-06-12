@@ -2,7 +2,12 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSyn
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import { pruneOrchestratorCheckpoints, runOrchestrator, type OrchestratorCheckpoint, type OrchestratorRuntime } from "./orchestrator-runner"
+import {
+	pruneOrchestratorCheckpoints,
+	runOrchestrator,
+	type OrchestratorCheckpoint,
+	type OrchestratorRuntime,
+} from "./orchestrator-runner"
 import { createStepControl } from "./step-control"
 
 const tempDirs: string[] = []
@@ -12,10 +17,22 @@ afterEach(() => {
 
 /** In-memory checkpoint that survives across drive() calls to simulate crash + resume. */
 function memCheckpoint(cache = new Map<string, string>()): OrchestratorCheckpoint & { cache: Map<string, string> } {
-	return { cache, get: (k) => cache.get(k), set: async (k, v) => { cache.set(k, v) } }
+	return {
+		cache,
+		get: (k) => cache.get(k),
+		set: (k, v) => {
+			cache.set(k, v)
+			return Promise.resolve()
+		},
+	}
 }
 
-function makeRuntime(taskDir: string, workDir: string, logs?: string[], checkpoint?: OrchestratorCheckpoint): OrchestratorRuntime {
+function makeRuntime(
+	taskDir: string,
+	workDir: string,
+	logs?: string[],
+	checkpoint?: OrchestratorCheckpoint,
+): OrchestratorRuntime {
 	return {
 		taskDir,
 		workDir,
@@ -23,7 +40,7 @@ function makeRuntime(taskDir: string, workDir: string, logs?: string[], checkpoi
 		taskId: "probe-task",
 		runMode: "balanced",
 		toolPermissionScope: { profile: "tasks", settings: {} } as never,
-		toolContext: {} as never,
+		toolContext: {},
 		mcpHandles: [],
 		client: {} as never,
 		model: "test-model",
@@ -31,12 +48,19 @@ function makeRuntime(taskDir: string, workDir: string, logs?: string[], checkpoi
 		stepId: "orchestrator",
 		stepLabel: "orchestrator",
 		loopPath: "",
-		logFn: (eventType, _toolName, content) => { logs?.push(`${eventType}:${content ?? ""}`) },
+		logFn: (eventType, _toolName, content) => {
+			logs?.push(`${eventType}:${content ?? ""}`)
+		},
 		checkpoint,
 	}
 }
 
-async function drive(taskDir: string, workDir: string, logs?: string[], checkpoint?: OrchestratorCheckpoint): Promise<string> {
+async function drive(
+	taskDir: string,
+	workDir: string,
+	logs?: string[],
+	checkpoint?: OrchestratorCheckpoint,
+): Promise<string> {
 	const gen = runOrchestrator(join(taskDir, "task.js"), makeRuntime(taskDir, workDir, logs, checkpoint))
 	let r = await gen.next()
 	while (!r.done) r = await gen.next()
@@ -58,10 +82,9 @@ describe("runOrchestrator", () => {
 	it("resolves step scripts from the definition dir and injects Clara env vars", async () => {
 		// probe.sh lives in the definition dir; it must be found there (not in workDir),
 		// and $CLARA_APP_ROOT must be injected so scripts can reference app paths.
-		const { taskDir, workDir } = setup(
-			`const out = await run("probe.sh"); console.log(out);`,
-			{ "probe.sh": `#!/bin/sh\necho "approot=[$CLARA_APP_ROOT] dir=[$CLARA_DATA_DIR] cwd=$(pwd)"\n` },
-		)
+		const { taskDir, workDir } = setup(`const out = await run("probe.sh"); console.log(out);`, {
+			"probe.sh": `#!/bin/sh\necho "approot=[$CLARA_APP_ROOT] dir=[$CLARA_DATA_DIR] cwd=$(pwd)"\n`,
+		})
 		const output = await drive(taskDir, workDir)
 		expect(output).toContain("approot=[")
 		expect(output).not.toContain("approot=[]")
@@ -91,7 +114,11 @@ describe("runOrchestrator", () => {
 		})
 		const logs: string[] = []
 		await drive(taskDir, workDir, logs)
-		expect(logs.some((l) => l.startsWith("orchestrator_log:") && l.includes("status:") && l.includes('{"phase":"done"}'))).toBe(true)
+		expect(
+			logs.some(
+				(l) => l.startsWith("orchestrator_log:") && l.includes("status:") && l.includes('{"phase":"done"}'),
+			),
+		).toBe(true)
 	})
 
 	it("env overrides from run() options win over injected defaults", async () => {
@@ -205,7 +232,12 @@ describe("pruneOrchestratorCheckpoints", () => {
 	})
 })
 
-async function driveEnv(taskDir: string, workDir: string, checkpoint: OrchestratorCheckpoint, env: Record<string, string>): Promise<string> {
+async function driveEnv(
+	taskDir: string,
+	workDir: string,
+	checkpoint: OrchestratorCheckpoint,
+	env: Record<string, string>,
+): Promise<string> {
 	// Helper that exposes a WORK env var to run() scripts via a wrapper task already on disk.
 	const rt = makeRuntime(taskDir, workDir, undefined, checkpoint)
 	// Inject env by pre-seeding initialOutputs (becomes process.env in the orchestrator,

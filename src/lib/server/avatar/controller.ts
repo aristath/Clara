@@ -1,10 +1,8 @@
 import { getAvatarStatus, setAvatarExpression } from "./client"
 import { loadAvatarRules } from "./rules"
 import { subscribeActivity, type ActivityEnvelope } from "../observability/activity"
-import { AVATAR_RAMP_TICK_MS, avatarRuleValueAt } from "$lib/avatar-rule-value"
+import { AVATAR_RAMP_TICK_MS, avatarRuleValueAt } from "@clara/shared"
 import type { AvatarExpressionRule, AvatarStatus, AvatarValue } from "$lib/types/avatar"
-
-export { avatarRuleValueAt } from "$lib/avatar-rule-value"
 
 interface ActiveAvatarRule {
 	key: string
@@ -30,7 +28,10 @@ export function startAvatarExpressionController(): void {
 	started = true
 	unsubscribe = subscribeActivity((event) => {
 		void handleActivity(event).catch((err: unknown) => {
-			console.warn("avatar expression controller skipped event:", err instanceof Error ? err.message : String(err))
+			console.warn(
+				"avatar expression controller skipped event:",
+				err instanceof Error ? err.message : String(err),
+			)
 		})
 	})
 }
@@ -185,8 +186,10 @@ function valueForRule(rule: AvatarExpressionRule, elapsedMs: number): AvatarValu
 }
 
 function topActiveRule(): ActiveAvatarRule | null {
-	return [...activeRules.values()]
-		.sort((a, b) => b.rule.priority - a.rule.priority || b.startedAt - a.startedAt)[0] ?? null
+	return (
+		[...activeRules.values()].sort((a, b) => b.rule.priority - a.rule.priority || b.startedAt - a.startedAt)[0] ??
+		null
+	)
 }
 
 function clearActiveTimers(active: ActiveAvatarRule): void {
@@ -201,7 +204,13 @@ function ruleMatches(rule: AvatarExpressionRule, event: Record<string, unknown>)
 	if (rule.filter.taskId && event.taskId !== rule.filter.taskId) return false
 	if (rule.filter.stepId && event.stepId !== rule.filter.stepId) return false
 	if (rule.filter.channel && event.channel !== rule.filter.channel) return false
-	if (rule.filter.errorOnly && typeof event.error !== "string" && event.status !== "error" && event.type !== "task.failed" && event.type !== "autonomy.error") {
+	if (
+		rule.filter.errorOnly &&
+		typeof event.error !== "string" &&
+		event.status !== "error" &&
+		event.type !== "task.failed" &&
+		event.type !== "autonomy.error"
+	) {
 		return false
 	}
 	return true
@@ -213,15 +222,7 @@ function activeKeyFor(eventType: string, event: Record<string, unknown>, rule: A
 	const toolCallId = fieldString(event.toolCallId)
 	const taskId = fieldString(event.taskId)
 	const stepId = fieldString(event.stepId)
-	return [
-		eventType,
-		rule.id,
-		runId,
-		requestIndex,
-		toolCallId,
-		taskId,
-		stepId,
-	].filter(Boolean).join(":")
+	return [eventType, rule.id, runId, requestIndex, toolCallId, taskId, stepId].filter(Boolean).join(":")
 }
 
 function endKeysFor(eventType: string, event: Record<string, unknown>): string[] {
@@ -265,7 +266,9 @@ function fieldString(value: unknown): string {
 	return ""
 }
 
-function activeFieldsFor(event: Record<string, unknown>): Pick<ActiveAvatarRule, "runId" | "requestIndex" | "toolCallId" | "taskId" | "stepId"> {
+function activeFieldsFor(
+	event: Record<string, unknown>,
+): Pick<ActiveAvatarRule, "runId" | "requestIndex" | "toolCallId" | "taskId" | "stepId"> {
 	return {
 		runId: fieldString(event.runId),
 		requestIndex: fieldString(event.requestIndex),
@@ -281,8 +284,7 @@ function sameAvatarStatus(a: AvatarStatus, b: AvatarStatus): boolean {
 
 function sameAvatarValue(a: AvatarValue, b: AvatarValue): boolean {
 	if (typeof a === "number" && typeof b === "number") return a === b
-	return Array.isArray(a)
-		&& Array.isArray(b)
-		&& a.length === b.length
-		&& a.every((value, index) => value === b[index])
+	return (
+		Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, index) => value === b[index])
+	)
 }

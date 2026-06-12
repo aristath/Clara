@@ -41,7 +41,19 @@ function fixture(): Fixture {
 	writeFileSync(join(taskDir, "task.js"), "const x = await run('step.sh');\n")
 	writeFileSync(
 		join(taskDir, "task.json"),
-		JSON.stringify({ name: "Demo", enabled: false, schedule: "0 9 * * *", tags: ["CORE"], statePath: "keep-me", timeout: 600, custom: { nested: [1, 2] } }, null, 2),
+		JSON.stringify(
+			{
+				name: "Demo",
+				enabled: false,
+				schedule: "0 9 * * *",
+				tags: ["CORE"],
+				statePath: "keep-me",
+				timeout: 600,
+				custom: { nested: [1, 2] },
+			},
+			null,
+			2,
+		),
 	)
 	writeFileSync(join(taskDir, "step.sh"), "echo hello\n")
 	writeFileSync(join(taskDir, "prompt.md"), "Do the thing.\n")
@@ -51,7 +63,9 @@ function fixture(): Fixture {
 function dirHash(dir: string): string {
 	const h = createHash("sha256")
 	for (const name of readdirSync(dir).sort()) {
-		h.update(name).update("\0").update(readFileSync(join(dir, name)))
+		h.update(name)
+			.update("\0")
+			.update(readFileSync(join(dir, name)))
 	}
 	return h.digest("hex")
 }
@@ -186,7 +200,9 @@ describe("copy-on-write keeps the override self-contained and core read-only", (
 
 		for (const name of coreFiles) {
 			if (name === "task.js") continue
-			expect(readFileSync(join(userDir(opts), name), "utf8")).toBe(readFileSync(join(opts.coreTaskDir, TASK_ID, name), "utf8"))
+			expect(readFileSync(join(userDir(opts), name), "utf8")).toBe(
+				readFileSync(join(opts.coreTaskDir, TASK_ID, name), "utf8"),
+			)
 		}
 		expect(readFileSync(join(userDir(opts), "task.js"), "utf8")).toBe("console.log('edited');\n")
 		// Atomic copy must not leave a sibling temp dir behind.

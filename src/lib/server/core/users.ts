@@ -2,10 +2,13 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import { mkdirSync } from "node:fs"
 import { readdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { firstNonEmpty } from "@clara/shared"
 import type { UserProfile } from "$lib/types/user"
 import { SHARED_DIR, USERS_DIR } from "./paths.ts"
 
-export const DEFAULT_USER_ID = sanitizeUserId(process.env.CLARA_USER_ID || process.env.CLARA_DEFAULT_USER || "ari")
+export const DEFAULT_USER_ID = sanitizeUserId(
+	firstNonEmpty(process.env.CLARA_USER_ID, process.env.CLARA_DEFAULT_USER) ?? "ari",
+)
 
 const storage = new AsyncLocalStorage<string>()
 
@@ -26,7 +29,11 @@ export function requireUserId(value: string, field = "user id"): string {
 }
 
 function cleanUserId(value: string): string {
-	return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "")
+	return value
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9_-]+/g, "-")
+		.replace(/^-+|-+$/g, "")
 }
 
 export function currentUserId(): string {
@@ -59,7 +66,11 @@ export async function loadProfileRecords(): Promise<StoredUserProfile[]> {
 	const configured = await loadConfiguredProfiles()
 	const discovered = await discoverProfiles()
 	const byId = new Map<string, StoredUserProfile>()
-	for (const profile of [{ id: DEFAULT_USER_ID, label: labelFromUserId(DEFAULT_USER_ID) }, ...discovered, ...configured]) {
+	for (const profile of [
+		{ id: DEFAULT_USER_ID, label: labelFromUserId(DEFAULT_USER_ID) },
+		...discovered,
+		...configured,
+	]) {
 		byId.set(profile.id, profile)
 	}
 	return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label))
@@ -84,7 +95,13 @@ export async function saveProfileRecords(profiles: StoredUserProfile[]): Promise
 }
 
 export function labelFromUserId(userId: string): string {
-	return userId.split(/[-_]/).filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join(" ") || userId
+	return (
+		userId
+			.split(/[-_]/)
+			.filter(Boolean)
+			.map((part) => part[0].toUpperCase() + part.slice(1))
+			.join(" ") || userId
+	)
 }
 
 function publicProfile(profile: StoredUserProfile): UserProfile {
@@ -130,10 +147,7 @@ function optionalString(value: unknown, field: string): string | undefined {
 }
 
 function isMissingPathError(err: unknown): boolean {
-	return typeof err === "object"
-		&& err !== null
-		&& "code" in err
-		&& (err as { code?: unknown }).code === "ENOENT"
+	return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "ENOENT"
 }
 
 async function discoverProfiles(): Promise<StoredUserProfile[]> {

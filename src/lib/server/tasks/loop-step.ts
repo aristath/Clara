@@ -51,7 +51,12 @@ export async function* runLoopStep(
 			const iterPath = loopPath ? `${loopPath}/${loopStep.id}[${idx}]` : `${loopStep.id}[${idx}]`
 			const iterOutputs = new Map(outputs)
 			const innerStack = [items[idx], ...itemStack]
-			const gen = runBody(loopBodyForItem(loopStep, items[idx], iterPath, durableState), iterOutputs, innerStack, iterPath)
+			const gen = runBody(
+				loopBodyForItem(loopStep, items[idx], iterPath, durableState),
+				iterOutputs,
+				innerStack,
+				iterPath,
+			)
 			let r = await stepControl.wait(gen.next())
 			while (!r.done) {
 				if (isStepError(r.value)) childErrored = true
@@ -170,10 +175,15 @@ function stepTemplates(step: ExecutionStep): string[] {
 }
 
 function stepOutputRefId(expression: string): string | undefined {
-	if (expression === "item" || expression.startsWith("item.") || expression === "outer" || expression.startsWith("outer.")) {
+	if (
+		expression === "item" ||
+		expression.startsWith("item.") ||
+		expression === "outer" ||
+		expression.startsWith("outer.")
+	) {
 		return undefined
 	}
-	const match = expression.match(/^([A-Za-z0-9_.-]+)\.(?:output|json|[\w-]+(?:\.json)?)$/)
+	const match = /^([A-Za-z0-9_.-]+)\.(?:output|json|[\w-]+(?:\.json)?)$/.exec(expression)
 	return match?.[1]
 }
 

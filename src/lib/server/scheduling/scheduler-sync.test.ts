@@ -48,25 +48,34 @@ describe("scheduler definition sync", () => {
 		const cronTasks: CronTaskRegistry = new Map()
 		const enqueueScheduledCron = vi.fn()
 
-		syncScheduledTaskDefinitions([
-			task({
-				schedule: "0 9 * * *",
-				schedulePolicy: { staleAfterSeconds: 3600, runWhen: "idle", priority: 5 },
-			}),
-		], app, cronTasks, enqueueScheduledCron)
+		syncScheduledTaskDefinitions(
+			[
+				task({
+					schedule: "0 9 * * *",
+					schedulePolicy: { staleAfterSeconds: 3600, runWhen: "idle", priority: 5 },
+				}),
+			],
+			app,
+			cronTasks,
+			enqueueScheduledCron,
+		)
 
-		expect(app.upsertScheduledTask).toHaveBeenCalledWith(expect.objectContaining({
-			id: "task:research:cron",
-			taskId: "research",
-			trigger: { type: "cron", schedule: "0 9 * * *" },
-			policy: { runWhen: "immediate", priority: 0, source: "task.schedule" },
-		}))
-		expect(app.upsertScheduledTask).toHaveBeenCalledWith(expect.objectContaining({
-			id: "task:research:stale",
-			taskId: "research",
-			trigger: { type: "stale_after", seconds: 3600 },
-			policy: { runWhen: "idle", priority: 5, source: "task.schedulePolicy" },
-		}))
+		expect(app.upsertScheduledTask).toHaveBeenCalledWith(
+			expect.objectContaining({
+				id: "task:research:cron",
+				taskId: "research",
+				trigger: { type: "cron", schedule: "0 9 * * *" },
+				policy: { runWhen: "immediate", priority: 0, source: "task.schedule" },
+			}),
+		)
+		expect(app.upsertScheduledTask).toHaveBeenCalledWith(
+			expect.objectContaining({
+				id: "task:research:stale",
+				taskId: "research",
+				trigger: { type: "stale_after", seconds: 3600 },
+				policy: { runWhen: "idle", priority: 5, source: "task.schedulePolicy" },
+			}),
+		)
 		expect(scheduleMock).toHaveBeenCalledWith("0 9 * * *", expect.any(Function))
 
 		const onTick = scheduleMock.mock.calls[0]?.[1] as () => void
@@ -96,9 +105,7 @@ describe("scheduler definition sync", () => {
 			["task:old", { task: cronTask(), schedule: "0 7 * * *", scheduleId: "task:old:cron" }],
 		])
 
-		syncScheduledTaskDefinitions([
-			task({ schedule: "0 9 * * *" }),
-		], app, cronTasks, vi.fn())
+		syncScheduledTaskDefinitions([task({ schedule: "0 9 * * *" })], app, cronTasks, vi.fn())
 
 		expect(existingCron.stop).toHaveBeenCalledTimes(1)
 		expect(existingCron.destroy).toHaveBeenCalledTimes(1)

@@ -24,7 +24,9 @@ export function createStepControl(step: { timeout?: number }, parentSignal?: Abo
 			signal: parentSignal,
 			wait: (promise) => promise,
 			suspend: (promise) => promise,
-			clear: () => {},
+			clear: () => {
+				/* no timeout configured, so there is nothing to clear */
+			},
 		}
 	}
 
@@ -41,7 +43,9 @@ export function createStepControl(step: { timeout?: number }, parentSignal?: Abo
 	const timeoutPromise = new Promise<never>((_, reject) => {
 		rejectTimeout = reject
 	})
-	timeoutPromise.catch(() => {})
+	timeoutPromise.catch(() => {
+		/* swallow: the rejection is delivered to whoever awaits it via wait()/suspend() */
+	})
 
 	const pauseTimeout = () => {
 		if (!timeout) return

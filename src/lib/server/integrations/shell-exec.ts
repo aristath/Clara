@@ -1,6 +1,6 @@
 import { exec } from "node:child_process"
 import { promisify } from "node:util"
-import { errorMessage } from "$lib/errors"
+import { errorMessage } from "@clara/shared"
 
 const execAsync = promisify(exec)
 
@@ -21,9 +21,13 @@ interface ExecFailure {
 	stdout?: unknown
 }
 
-export async function runCommand(command: string, opts: { cwd?: string; timeoutMs?: number; env?: Record<string, string> }): Promise<ShellExecResult> {
+export async function runCommand(
+	command: string,
+	opts: { cwd?: string; timeoutMs?: number; env?: Record<string, string> },
+): Promise<ShellExecResult> {
 	try {
 		const { stdout, stderr } = await execAsync(command, {
+			// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty cwd must fall through to undefined (process default); `??` would pass "" as the working dir
 			cwd: opts.cwd || undefined,
 			timeout: opts.timeoutMs,
 			maxBuffer: 8 * 1024 * 1024,
@@ -46,14 +50,14 @@ export async function runCommand(command: string, opts: { cwd?: string; timeoutM
 }
 
 function execFailure(error: unknown): ExecFailure {
-	return error && typeof error === "object" ? error as ExecFailure : { message: errorMessage(error) }
+	return error && typeof error === "object" ? error : { message: errorMessage(error) }
 }
 
 function outputText(value: unknown): string {
 	if (typeof value === "string") return value
 	if (Buffer.isBuffer(value)) return value.toString()
 	if (value && typeof value === "object" && "toString" in value && typeof value.toString === "function") {
-		return value.toString()
+		return (value as { toString(): string }).toString()
 	}
 	return ""
 }

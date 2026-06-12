@@ -1,4 +1,4 @@
-import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "$lib/activity-heartbeat"
+import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "@clara/shared"
 
 export interface ActivityEnvelope {
 	seq: number
@@ -10,8 +10,11 @@ export interface ActivityEnvelope {
 export type ActivityListener = (event: ActivityEnvelope) => void
 
 const DEFAULT_BUFFER_SIZE = 5000
+// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty env value must fall through to the default; `??` would keep "" and yield Number("") = 0
 const bufferSize = Math.max(100, Number(process.env.ACTIVITY_BUFFER_SIZE || DEFAULT_BUFFER_SIZE))
-const initialHeartbeatMs = normalizeActivityHeartbeatMs(process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS)
+const initialHeartbeatMs = normalizeActivityHeartbeatMs(
+	process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
+)
 
 let nextSeq = 1
 const startedAt = Date.now()
@@ -34,7 +37,11 @@ export function emitActivity(event: Record<string, unknown>): ActivityEnvelope {
 	while (events.length > bufferSize) events.shift()
 
 	for (const listener of listeners) {
-		try { listener(envelope) } catch { listeners.delete(listener) }
+		try {
+			listener(envelope)
+		} catch {
+			listeners.delete(listener)
+		}
 	}
 
 	return envelope
@@ -50,13 +57,7 @@ export function recentActivity(sinceSeq = 0): ActivityEnvelope[] {
 }
 
 export function encodeActivitySse(envelope: ActivityEnvelope): string {
-	return [
-		`id: ${envelope.seq}`,
-		`event: ${envelope.type}`,
-		`data: ${JSON.stringify(envelope)}`,
-		"",
-		"",
-	].join("\n")
+	return [`id: ${envelope.seq}`, `event: ${envelope.type}`, `data: ${JSON.stringify(envelope)}`, "", ""].join("\n")
 }
 
 export function resetActivityForTests() {

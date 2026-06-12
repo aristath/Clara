@@ -3,8 +3,8 @@ import type OpenAI from "openai"
 import { executeToolCalls } from "./tool-execution"
 
 const mocks = vi.hoisted(() => ({
-	callBuiltinTool: vi.fn(async () => "ok"),
-	callMCPTool: vi.fn(async () => "mcp ok"),
+	callBuiltinTool: vi.fn(() => Promise.resolve("ok")),
+	callMCPTool: vi.fn(() => Promise.resolve("mcp ok")),
 	emitChatActivity: vi.fn(),
 }))
 
@@ -46,13 +46,21 @@ describe("executeToolCalls", () => {
 
 		expect(onTrace).not.toHaveBeenCalled()
 		expect(mocks.callBuiltinTool).toHaveBeenCalledWith("avatar_list_expressions", {}, {})
-		expect(mocks.emitChatActivity).toHaveBeenCalledWith(expect.anything(), "tool.call.started", expect.objectContaining({
-			name: "avatar_list_expressions",
-		}))
-		expect(mocks.emitChatActivity).toHaveBeenCalledWith(expect.anything(), "tool.call.finished", expect.objectContaining({
-			name: "avatar_list_expressions",
-			result: "ok",
-		}))
+		expect(mocks.emitChatActivity).toHaveBeenCalledWith(
+			expect.anything(),
+			"tool.call.started",
+			expect.objectContaining({
+				name: "avatar_list_expressions",
+			}),
+		)
+		expect(mocks.emitChatActivity).toHaveBeenCalledWith(
+			expect.anything(),
+			"tool.call.finished",
+			expect.objectContaining({
+				name: "avatar_list_expressions",
+				result: "ok",
+			}),
+		)
 		expect(messages).toEqual([{ role: "tool", tool_call_id: "call-avatar_list_expressions", content: "ok" }])
 	})
 
@@ -70,7 +78,7 @@ describe("executeToolCalls", () => {
 			onTrace,
 		})
 
-		const trace = onTrace.mock.calls.map(([chunk]) => chunk).join("")
+		const trace = onTrace.mock.calls.map((call) => call[0] as string).join("")
 		expect(trace).toContain("Tool call: `avatar_set_expression`")
 		expect(trace).toContain("Tool result: `avatar_set_expression`")
 	})

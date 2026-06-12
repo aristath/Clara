@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { saveAssetBuffer } from "../chat/assets"
 import { llmString } from "../llm/strings"
 import { formatExecResult, runExec, shellQuote } from "./shell"
-import { optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
+import { optionalStringArg, requiredStringArg, stringArgOr, type BuiltinTool } from "./types"
 
 export const imageTools: BuiltinTool[] = [
 	{
@@ -43,20 +43,30 @@ export const imageTools: BuiltinTool[] = [
 			try {
 				const outputPath = join(workdir, "output.png")
 				const scriptPath = join(workdir, "edit.py")
-				const script = buildImageEditScript(requiredStringArg(input_path, "input_path"), outputPath, requiredStringArg(python, "python"))
+				const script = buildImageEditScript(
+					requiredStringArg(input_path, "input_path"),
+					outputPath,
+					requiredStringArg(python, "python"),
+				)
 				await writeFile(scriptPath, script, "utf-8")
-				const { stdout, stderr, exitCode } = await runExec(`python3 ${shellQuote(scriptPath)}`, { timeout: 60_000 })
+				const { stdout, stderr, exitCode } = await runExec(`python3 ${shellQuote(scriptPath)}`, {
+					timeout: 60_000,
+				})
 				if (exitCode !== 0) {
-					return llmString("tool_results.image.edit_failed", { details: formatExecResult(stdout, stderr, exitCode) })
+					return llmString("tool_results.image.edit_failed", {
+						details: formatExecResult(stdout, stderr, exitCode),
+					})
 				}
 				const buffer = await readFile(outputPath)
 				const asset = await saveAssetBuffer(buffer, {
-					filename: optionalStringArg(filename, "filename") || "edited.png",
+					filename: stringArgOr(filename, "filename", "edited.png"),
 					mimeType: "image/png",
 					source: "tool",
 				})
-				const label = optionalStringArg(alt, "alt") || asset.filename
-				const warnings = stderr.trim() ? llmString("tool_results.image.warnings", { warnings: stderr.trim() }) : ""
+				const label = stringArgOr(alt, "alt", asset.filename)
+				const warnings = stderr.trim()
+					? llmString("tool_results.image.warnings", { warnings: stderr.trim() })
+					: ""
 				return llmString("tool_results.image.edited", {
 					alt: label,
 					url: asset.url,
@@ -64,7 +74,9 @@ export const imageTools: BuiltinTool[] = [
 					warnings,
 				})
 			} finally {
-				await rm(workdir, { recursive: true, force: true }).catch(() => {})
+				await rm(workdir, { recursive: true, force: true }).catch(() => {
+					/* best-effort cleanup of the temp workdir */
+				})
 			}
 		},
 	},
@@ -90,7 +102,10 @@ export const imageTools: BuiltinTool[] = [
 		execute: async ({ path, data_url, filename, alt }) => {
 			const sourcePath = optionalStringArg(path, "path")
 			const sourceDataUrl = optionalStringArg(data_url, "data_url")
-			const sourceName = optionalStringArg(filename, "filename") || (sourcePath ? sourcePath.split("/").pop() || "image" : "image")
+			const pathName = sourcePath?.split("/").pop()
+			let fallbackName = "image"
+			if (pathName) fallbackName = pathName
+			const sourceName = stringArgOr(filename, "filename", fallbackName)
 			let buffer: Buffer
 			let mimeType = mimeFromFilename(sourceName) ?? "image/png"
 			if (sourceDataUrl?.trim()) {
@@ -105,7 +120,7 @@ export const imageTools: BuiltinTool[] = [
 			}
 
 			const asset = await saveAssetBuffer(buffer, { filename: sourceName, mimeType, source: "tool" })
-			const label = optionalStringArg(alt, "alt") || asset.filename
+			const label = stringArgOr(alt, "alt", asset.filename)
 			return llmString("tool_results.image.attached", {
 				alt: label,
 				url: asset.url,
@@ -116,7 +131,7 @@ export const imageTools: BuiltinTool[] = [
 ]
 
 function parseDataUrl(value: string): { mimeType: string; buffer: Buffer } {
-	const match = value.match(/^data:([^;,]+);base64,(.+)$/s)
+	const match = /^data:([^;,]+);base64,(.+)$/s.exec(value)
 	if (!match) throw new Error(llmString("tool_errors.image.data_url_base64"))
 	return {
 		mimeType: match[1],

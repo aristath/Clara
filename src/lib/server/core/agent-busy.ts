@@ -69,7 +69,9 @@ export function latestChatMessageAt(userIds = knownUserIds()): number | null {
 	let latest: number | null = null
 	for (const userId of userIds) {
 		try {
-			const row = getSessionsHandle(userId).stmts.getLatestMessageActivity.get() as { latest: number | null } | undefined
+			const row = getSessionsHandle(userId).stmts.getLatestMessageActivity.get() as
+				| { latest: number | null }
+				| undefined
 			const timestamp = typeof row?.latest === "number" ? row.latest : null
 			if (timestamp !== null && (latest === null || timestamp > latest)) latest = timestamp
 		} catch {
@@ -99,7 +101,7 @@ export function listAgentWork(): AgentWork[] {
 export function readAgentBusyState(options: AgentBusyOptions = {}): AgentBusyState {
 	const now = options.now ?? Date.now()
 	const recentChatBusyMs = Math.max(0, options.recentChatBusyMs ?? RECENT_CHAT_BUSY_MS)
-	const latest = "latestChatMessageAt" in options ? options.latestChatMessageAt ?? null : latestChatMessageAt()
+	const latest = "latestChatMessageAt" in options ? (options.latestChatMessageAt ?? null) : latestChatMessageAt()
 	const busyUntil = latest === null ? null : latest + recentChatBusyMs
 	const remainingMs = busyUntil === null ? 0 : Math.max(0, busyUntil - now)
 	const active = listAgentWork()
@@ -136,9 +138,8 @@ function waitForAgentStateChange(options: AgentWaitOptions): Promise<void> {
 	const delay = Math.max(1, Math.min(pollMs, recentDelay))
 
 	return new Promise((resolve, reject) => {
-		let timer: ReturnType<typeof setTimeout> | undefined
 		const cleanup = () => {
-			if (timer) clearTimeout(timer)
+			clearTimeout(timer)
 			idleWaiters.delete(wake)
 			options.signal?.removeEventListener("abort", onAbort)
 		}
@@ -151,7 +152,7 @@ function waitForAgentStateChange(options: AgentWaitOptions): Promise<void> {
 			reject(abortError())
 		}
 		idleWaiters.add(wake)
-		timer = setTimeout(wake, delay)
+		const timer = setTimeout(wake, delay)
 		timer.unref?.()
 		options.signal?.addEventListener("abort", onAbort, { once: true })
 	})
@@ -163,7 +164,11 @@ export async function waitForAgentIdle(options: AgentWaitOptions = {}): Promise<
 	}
 }
 
-export async function beginAgentWorkWhenIdle(kind: AgentWorkKind, id: string, options: AgentWaitOptions = {}): Promise<() => void> {
+export async function beginAgentWorkWhenIdle(
+	kind: AgentWorkKind,
+	id: string,
+	options: AgentWaitOptions = {},
+): Promise<() => void> {
 	while (true) {
 		if (options.signal?.aborted) throw abortError()
 		const now = options.now?.() ?? Date.now()

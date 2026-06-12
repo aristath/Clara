@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
+import { firstNonEmpty } from "@clara/shared"
 import { SHARED_DIR } from "../core/paths"
 import { currentUserId, DEFAULT_USER_ID } from "../core/users"
 
@@ -63,7 +64,9 @@ export interface TelegramUpdate {
 }
 
 function asString(value: unknown): string {
-	return typeof value === "string" ? value.trim() : value === undefined || value === null ? "" : String(value).trim()
+	if (typeof value === "string") return value.trim()
+	if (typeof value === "number" || typeof value === "boolean") return String(value)
+	return ""
 }
 
 function asPositiveNumber(value: unknown, fallback: number): number {
@@ -74,11 +77,11 @@ function asPositiveNumber(value: unknown, fallback: number): number {
 function assistantBaseUrlFromEnv(): string {
 	if (process.env.CLARA_BASE_URL?.trim()) return process.env.CLARA_BASE_URL.trim().replace(/\/+$/, "")
 	if (process.env.ORIGIN?.trim()) return process.env.ORIGIN.trim().replace(/\/+$/, "")
-	return `http://127.0.0.1:${process.env.PORT?.trim() || "3000"}`
+	return `http://127.0.0.1:${firstNonEmpty(process.env.PORT) ?? "3000"}`
 }
 
 export async function loadTelegramConfig(path = TELEGRAM_CONFIG_PATH): Promise<TelegramConfig> {
-	let raw: Record<string, unknown> = {}
+	let raw: Record<string, unknown>
 	try {
 		raw = JSON.parse(await readFile(path, "utf-8")) as Record<string, unknown>
 	} catch {
@@ -129,10 +132,12 @@ export function telegramStatus(config: TelegramConfig) {
 		enabled: config.enabled,
 		configured: telegramConfigured(config),
 		botToken: redactTelegramToken(config.botToken),
-		users: Object.fromEntries(Object.entries(config.users).map(([telegramUserId, route]) => [
-			telegramUserId,
-			{ userId: route.userId, chatId: route.chatId ? "[configured]" : "" },
-		])),
+		users: Object.fromEntries(
+			Object.entries(config.users).map(([telegramUserId, route]) => [
+				telegramUserId,
+				{ userId: route.userId, chatId: route.chatId ? "[configured]" : "" },
+			]),
+		),
 		sessionName: config.sessionName,
 		autoRespond: config.autoRespond,
 		assistantBaseUrl: config.assistantBaseUrl,
@@ -147,9 +152,10 @@ export function telegramStatus(config: TelegramConfig) {
 export async function loadTelegramState(path = TELEGRAM_STATE_PATH): Promise<TelegramState> {
 	try {
 		const raw = JSON.parse(await readFile(path, "utf-8")) as Record<string, unknown>
-		const lastUpdateId = typeof raw.lastUpdateId === "number" && Number.isFinite(raw.lastUpdateId)
-			? Math.floor(raw.lastUpdateId)
-			: null
+		const lastUpdateId =
+			typeof raw.lastUpdateId === "number" && Number.isFinite(raw.lastUpdateId)
+				? Math.floor(raw.lastUpdateId)
+				: null
 		return { lastUpdateId }
 	} catch {
 		return { lastUpdateId: null }
@@ -173,9 +179,9 @@ async function telegramApi<T>(
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(body),
 	})
-	const payload = await res.json().catch(() => ({})) as TelegramApiResult<T>
+	const payload = (await res.json().catch(() => ({}))) as TelegramApiResult<T>
 	if (!res.ok || !payload.ok) {
-		throw new Error(payload.description || `Telegram ${method} failed with HTTP ${res.status}`)
+		throw new Error(firstNonEmpty(payload.description) ?? `Telegram ${method} failed with HTTP ${res.status}`)
 	}
 	return payload.result as T
 }
@@ -200,21 +206,32 @@ export function splitTelegramText(text: string, limit = DEFAULT_REPLY_CHUNK_LIMI
 
 export async function sendTelegramMessage(
 	text: string,
-	opts: { config?: TelegramConfig; chatId?: string; userId?: string; fetchImpl?: typeof fetch; silent?: boolean } = {},
+	opts: {
+		config?: TelegramConfig
+		chatId?: string
+		userId?: string
+		fetchImpl?: typeof fetch
+		silent?: boolean
+	} = {},
 ): Promise<TelegramSendResult> {
-	const config = opts.config ?? await loadTelegramConfig()
-	const chatId = opts.chatId || telegramChatIdForUser(config, opts.userId ?? currentUserId())
+	const config = opts.config ?? (await loadTelegramConfig())
+	const chatId = firstNonEmpty(opts.chatId) ?? telegramChatIdForUser(config, opts.userId ?? currentUserId())
 	if (!telegramConfigured(config) || !chatId) {
 		return { ok: false, skipped: true, message: "Telegram is not enabled or configured.", chunks: 0 }
 	}
 
 	const chunks = splitTelegramText(text, config.replyChunkLimit)
 	for (const chunk of chunks) {
-		await telegramApi(config, "sendMessage", {
-			chat_id: chatId,
-			text: chunk,
-			disable_notification: opts.silent === true,
-		}, opts.fetchImpl)
+		await telegramApi(
+			config,
+			"sendMessage",
+			{
+				chat_id: chatId,
+				text: chunk,
+				disable_notification: opts.silent === true,
+			},
+			opts.fetchImpl,
+		)
 	}
 	return { ok: true, chunks: chunks.length, chatId }
 }
@@ -228,11 +245,16 @@ export async function getTelegramUpdates(
 	offset: number | null,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<TelegramUpdate[]> {
-	return telegramApi<TelegramUpdate[]>(config, "getUpdates", {
-		offset: offset ?? undefined,
-		timeout: config.pollTimeoutSeconds,
-		allowed_updates: ["message"],
-	}, fetchImpl)
+	return telegramApi<TelegramUpdate[]>(
+		config,
+		"getUpdates",
+		{
+			offset: offset ?? undefined,
+			timeout: config.pollTimeoutSeconds,
+			allowed_updates: ["message"],
+		},
+		fetchImpl,
+	)
 }
 
 export function isAllowedTelegramUpdate(update: TelegramUpdate, config: TelegramConfig): boolean {
@@ -242,7 +264,7 @@ export function isAllowedTelegramUpdate(update: TelegramUpdate, config: Telegram
 
 export function telegramRouteForUpdate(update: TelegramUpdate, config: TelegramConfig): TelegramUserRoute | null {
 	const fromId = asString(update.message?.from?.id)
-	return fromId ? config.users[fromId] ?? null : null
+	return fromId ? (config.users[fromId] ?? null) : null
 }
 
 export function telegramChatIdForUser(config: TelegramConfig, userId: string): string {

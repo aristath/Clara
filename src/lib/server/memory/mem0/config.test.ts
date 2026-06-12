@@ -61,7 +61,7 @@ describe("normalizeMem0Config", () => {
 			user: "mem0",
 			password: "secret",
 			dbname: "memories",
-				collectionName: "clara_memories",
+			collectionName: "clara_memories",
 			embeddingModelDims: 768,
 		})
 		expect(mem0MemoryConfig(config)).toMatchObject({
@@ -83,7 +83,7 @@ describe("normalizeMem0Config", () => {
 					user: "mem0",
 					password: "secret",
 					dbname: "memories",
-						collectionName: "clara_memories",
+					collectionName: "clara_memories",
 					embeddingModelDims: 768,
 				},
 			},

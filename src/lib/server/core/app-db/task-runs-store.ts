@@ -1,6 +1,7 @@
-import { randomUUID } from 'node:crypto'
-import { encodeJson, mapTaskRun, mapTaskRunEvent, mapTaskRunStep } from './mappers.ts'
-import type { AppStatements } from './statements'
+import { randomUUID } from "node:crypto"
+import { firstNonEmpty } from "@clara/shared"
+import { encodeJson, mapTaskRun, mapTaskRunEvent, mapTaskRunStep } from "./mappers.ts"
+import type { AppStatements } from "./statements"
 import type {
 	TaskRun,
 	TaskRunEvent,
@@ -11,12 +12,14 @@ import type {
 	TaskRunStep,
 	TaskRunStepInput,
 	TaskRunStepRow,
-} from './types'
+} from "./types"
 
 export function buildTaskRunsStore(stmts: AppStatements) {
 	function createTaskRun(input: TaskRunInput, now = Date.now()): TaskRun {
 		const id = input.id ?? randomUUID()
-		const inputs = Object.fromEntries(Object.entries(input.inputs ?? {}).map(([key, value]) => [key, String(value)]))
+		const inputs = Object.fromEntries(
+			Object.entries(input.inputs ?? {}).map(([key, value]) => [key, String(value)]),
+		)
 		stmts.createTaskRun.run({
 			id,
 			taskId: input.taskId,
@@ -24,8 +27,8 @@ export function buildTaskRunsStore(stmts: AppStatements) {
 			mode: input.mode,
 			triggeringUserId: input.triggeringUserId ?? null,
 			runAsUserId: input.runAsUserId,
-			title: input.title?.trim() || null,
-			status: input.status ?? 'queued',
+			title: firstNonEmpty(input.title) ?? null,
+			status: input.status ?? "queued",
 			inputsJson: encodeJson(inputs),
 			workItemId: input.workItemId ?? null,
 			now,
@@ -44,14 +47,16 @@ export function buildTaskRunsStore(stmts: AppStatements) {
 		if (!current) return null
 		const next: TaskRun = {
 			...current,
-			taskHash: Object.hasOwn(patch, 'taskHash') ? patch.taskHash ?? null : current.taskHash,
-			title: Object.hasOwn(patch, 'title') ? patch.title?.trim() || null : current.title,
+			taskHash: Object.hasOwn(patch, "taskHash") ? (patch.taskHash ?? null) : current.taskHash,
+			title: Object.hasOwn(patch, "title") ? (firstNonEmpty(patch.title) ?? null) : current.title,
 			status: patch.status ?? current.status,
-			currentStepId: Object.hasOwn(patch, 'currentStepId') ? patch.currentStepId ?? null : current.currentStepId,
+			currentStepId: Object.hasOwn(patch, "currentStepId")
+				? (patch.currentStepId ?? null)
+				: current.currentStepId,
 			outputArtifacts: patch.outputArtifacts ?? current.outputArtifacts,
-			error: Object.hasOwn(patch, 'error') ? patch.error ?? null : current.error,
-			startedAt: Object.hasOwn(patch, 'startedAt') ? patch.startedAt ?? null : current.startedAt,
-			completedAt: Object.hasOwn(patch, 'completedAt') ? patch.completedAt ?? null : current.completedAt,
+			error: Object.hasOwn(patch, "error") ? (patch.error ?? null) : current.error,
+			startedAt: Object.hasOwn(patch, "startedAt") ? (patch.startedAt ?? null) : current.startedAt,
+			completedAt: Object.hasOwn(patch, "completedAt") ? (patch.completedAt ?? null) : current.completedAt,
 			updatedAt: now,
 		}
 		stmts.updateTaskRun.run({
@@ -95,18 +100,18 @@ export function buildTaskRunsStore(stmts: AppStatements) {
 			runId: input.runId,
 			stepId: input.stepId,
 			stepType: input.stepType,
-			status: input.status ?? 'pending',
+			status: input.status ?? "pending",
 			inputArtifactsJson: encodeJson(input.inputArtifacts ?? current?.inputArtifacts ?? []),
 			outputArtifactsJson: encodeJson(input.outputArtifacts ?? current?.outputArtifacts ?? []),
-			timeoutSeconds: has('timeoutSeconds') ? input.timeoutSeconds ?? null : current?.timeoutSeconds ?? null,
+			timeoutSeconds: has("timeoutSeconds") ? (input.timeoutSeconds ?? null) : (current?.timeoutSeconds ?? null),
 			retryCount: input.retryCount ?? current?.retryCount ?? 0,
-			requiresLlm: has('requiresLlm') ? (input.requiresLlm ? 1 : 0) : current?.requiresLlm ? 1 : 0,
-			waitedForIdle: has('waitedForIdle') ? (input.waitedForIdle ? 1 : 0) : current?.waitedForIdle ? 1 : 0,
-			resumePolicy: input.resumePolicy ?? current?.resumePolicy ?? 'auto',
-			idempotencyKey: has('idempotencyKey') ? input.idempotencyKey ?? null : current?.idempotencyKey ?? null,
-			error: has('error') ? input.error ?? null : current?.error ?? null,
-			startedAt: has('startedAt') ? input.startedAt ?? null : current?.startedAt ?? null,
-			completedAt: has('completedAt') ? input.completedAt ?? null : current?.completedAt ?? null,
+			requiresLlm: has("requiresLlm") ? (input.requiresLlm ? 1 : 0) : current?.requiresLlm ? 1 : 0,
+			waitedForIdle: has("waitedForIdle") ? (input.waitedForIdle ? 1 : 0) : current?.waitedForIdle ? 1 : 0,
+			resumePolicy: input.resumePolicy ?? current?.resumePolicy ?? "auto",
+			idempotencyKey: has("idempotencyKey") ? (input.idempotencyKey ?? null) : (current?.idempotencyKey ?? null),
+			error: has("error") ? (input.error ?? null) : (current?.error ?? null),
+			startedAt: has("startedAt") ? (input.startedAt ?? null) : (current?.startedAt ?? null),
+			completedAt: has("completedAt") ? (input.completedAt ?? null) : (current?.completedAt ?? null),
 			now,
 		})
 		const row = stmts.getTaskRunStep.get(input.runId, input.stepId) as TaskRunStepRow
@@ -122,12 +127,20 @@ export function buildTaskRunsStore(stmts: AppStatements) {
 		return (stmts.listTaskRunSteps.all(runId) as TaskRunStepRow[]).map(mapTaskRunStep)
 	}
 
-	function appendTaskRunEvent(runId: string, eventType: string, payload: unknown, stepId: string | null = null, now = Date.now()): void {
+	function appendTaskRunEvent(
+		runId: string,
+		eventType: string,
+		payload: unknown,
+		stepId: string | null = null,
+		now = Date.now(),
+	): void {
 		stmts.appendTaskRunEvent.run(runId, stepId, eventType, encodeJson(payload), now)
 	}
 
 	function listTaskRunEvents(runId: string, limit = 500): TaskRunEvent[] {
-		return (stmts.listTaskRunEvents.all(runId, Math.max(1, Math.floor(limit))) as TaskRunEventRow[]).map(mapTaskRunEvent)
+		return (stmts.listTaskRunEvents.all(runId, Math.max(1, Math.floor(limit))) as TaskRunEventRow[]).map(
+			mapTaskRunEvent,
+		)
 	}
 
 	return {

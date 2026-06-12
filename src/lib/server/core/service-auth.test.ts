@@ -35,30 +35,36 @@ describe("service auth", () => {
 		const request = new Request("http://test.local/api/chat", {
 			headers: { [SERVICE_USER_HEADER]: "dafni" },
 		})
-		expect(resolveRequestUserId({
-			authenticatedUserId: null,
-			fallbackUserId: "ari",
-			request,
-			serviceAuthenticated: true,
-		})).toBe("dafni")
-		expect(resolveRequestUserId({
-			authenticatedUserId: null,
-			fallbackUserId: "ari",
-			request,
-			serviceAuthenticated: false,
-		})).toBe("ari")
+		expect(
+			resolveRequestUserId({
+				authenticatedUserId: null,
+				fallbackUserId: "ari",
+				request,
+				serviceAuthenticated: true,
+			}),
+		).toBe("dafni")
+		expect(
+			resolveRequestUserId({
+				authenticatedUserId: null,
+				fallbackUserId: "ari",
+				request,
+				serviceAuthenticated: false,
+			}),
+		).toBe("ari")
 	})
 
 	it("prefers browser auth over service user", () => {
 		const request = new Request("http://test.local/api/chat", {
 			headers: { [SERVICE_USER_HEADER]: "dafni" },
 		})
-		expect(resolveRequestUserId({
-			authenticatedUserId: "ari",
-			fallbackUserId: "user",
-			request,
-			serviceAuthenticated: true,
-		})).toBe("ari")
+		expect(
+			resolveRequestUserId({
+				authenticatedUserId: "ari",
+				fallbackUserId: "user",
+				request,
+				serviceAuthenticated: true,
+			}),
+		).toBe("ari")
 	})
 
 	it("rejects missing or invalid tokens", () => {

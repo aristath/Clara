@@ -1,3 +1,4 @@
+import { firstNonEmpty } from "@clara/shared"
 import { DEFAULT_URL_SUMMARIZER_BASE_URL } from "$lib/types/settings"
 
 export { DEFAULT_URL_SUMMARIZER_BASE_URL }
@@ -38,7 +39,7 @@ export interface ArticleReadResult {
 type FetchLike = typeof fetch
 
 export function normalizeUrlSummarizerBaseUrl(settings?: UrlSummarizerSettings): string {
-	const raw = settings?.urlSummarizerBaseUrl?.trim() || DEFAULT_URL_SUMMARIZER_BASE_URL
+	const raw = firstNonEmpty(settings?.urlSummarizerBaseUrl) ?? DEFAULT_URL_SUMMARIZER_BASE_URL
 	const parsed = new URL(raw)
 	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
 		throw new Error("urlSummarizerBaseUrl must be an http(s) URL")
@@ -67,10 +68,12 @@ export async function readArticle(
 		throw new Error(`URL summarizer returned HTTP ${response.status}${body ? `: ${body}` : ""}`)
 	}
 
-	const payload = await response.json()
+	const payload: unknown = await response.json()
 	const result = articleResultFrom(payload)
 	if (!result.ok) {
-		throw new Error(result.error || `URL summarizer could not read ${result.url || input.url}: ${result.status}`)
+		throw new Error(
+			firstNonEmpty(result.error) ?? `URL summarizer could not read ${result.url || input.url}: ${result.status}`,
+		)
 	}
 	return result
 }

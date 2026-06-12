@@ -40,7 +40,7 @@ describe("todo tools", () => {
 					priority: "high",
 					tags: ["finance", "deadline"],
 					due_at: { year: 2026, month: 6, day: 30 },
-				}),
+				}) as unknown,
 			},
 		})
 	})
@@ -49,12 +49,15 @@ describe("todo tools", () => {
 		await tool("todo_add").execute({ title: "Walk the dog" })
 
 		const done = await tool("todo_complete").execute({ id: 1 })
-		expect(done).toMatchObject({ ok: true, data: { item: expect.objectContaining({ done: true }) } })
+		expect(done).toMatchObject({ ok: true, data: { item: expect.objectContaining({ done: true }) as unknown } })
 		const doneItem = (done as unknown as { data: { item: { completed_at: number | null } } }).data.item
 		expect(doneItem.completed_at).toBeTypeOf("number")
 
 		const reopened = await tool("todo_complete").execute({ id: 1, done: false })
-		expect(reopened).toMatchObject({ ok: true, data: { item: expect.objectContaining({ done: false, completed_at: null }) } })
+		expect(reopened).toMatchObject({
+			ok: true,
+			data: { item: expect.objectContaining({ done: false, completed_at: null }) as unknown },
+		})
 	})
 
 	it("queries todos by text and by done state", async () => {
@@ -63,22 +66,43 @@ describe("todo tools", () => {
 		await tool("todo_complete").execute({ id: 1 })
 
 		const open = await tool("todo_query").execute({ done: false })
-		expect(open).toMatchObject({ ok: true, data: { items: [expect.objectContaining({ id: 2, title: "Buy bread" })] } })
+		expect(open).toMatchObject({
+			ok: true,
+			data: { items: [expect.objectContaining({ id: 2, title: "Buy bread" })] },
+		})
 
 		const byText = await tool("todo_query").execute({ query: "milk" })
-		expect(byText).toMatchObject({ ok: true, data: { items: [expect.objectContaining({ id: 1, title: "Buy milk" })] } })
+		expect(byText).toMatchObject({
+			ok: true,
+			data: { items: [expect.objectContaining({ id: 1, title: "Buy milk" })] },
+		})
 	})
 
 	it("shows, changes, and removes todos", async () => {
 		await tool("todo_add").execute({ title: "Draft report" })
 
 		const shown = await tool("todo_show").execute({ id: 1 })
-		expect(shown).toMatchObject({ ok: true, data: { item: expect.objectContaining({ id: 1, title: "Draft report" }) } })
+		expect(shown).toMatchObject({
+			ok: true,
+			data: { item: expect.objectContaining({ id: 1, title: "Draft report" }) as unknown },
+		})
 
-		const changed = await tool("todo_change").execute({ id: 1, title: "Finish report", priority: "urgent", due_at: null })
+		const changed = await tool("todo_change").execute({
+			id: 1,
+			title: "Finish report",
+			priority: "urgent",
+			due_at: null,
+		})
 		expect(changed).toMatchObject({
 			ok: true,
-			data: { item: expect.objectContaining({ id: 1, title: "Finish report", priority: "urgent", due_at: null }) },
+			data: {
+				item: expect.objectContaining({
+					id: 1,
+					title: "Finish report",
+					priority: "urgent",
+					due_at: null,
+				}) as unknown,
+			},
 		})
 
 		const removed = await tool("todo_remove").execute({ id: 1 })
@@ -88,8 +112,12 @@ describe("todo tools", () => {
 		expect(missing).toMatchObject({ ok: false, data: { id: 1, found: false } })
 	})
 
-	it("rejects invalid priorities and due dates", async () => {
-		await expect(tool("todo_add").execute({ title: "Bad priority", priority: "huge" })).rejects.toThrow()
-		await expect(tool("todo_add").execute({ title: "Bad date", due_at: { year: 2026, month: 2, day: 30 } })).rejects.toThrow()
+	it("rejects invalid priorities and due dates", () => {
+		// Validation throws synchronously from the (synchronous) tool handler; the registry
+		// awaits at an async boundary so callers still see a rejection.
+		expect(() => tool("todo_add").execute({ title: "Bad priority", priority: "huge" })).toThrow()
+		expect(() =>
+			tool("todo_add").execute({ title: "Bad date", due_at: { year: 2026, month: 2, day: 30 } }),
+		).toThrow()
 	})
 })

@@ -39,7 +39,9 @@ export const contentTools: BuiltinTool[] = [
 				shouldIncludeContent ? "" : undefined,
 				shouldIncludeContent ? llmString("tool_results.read_url.content_heading") : undefined,
 				shouldIncludeContent ? result.content : undefined,
-			].filter((part): part is string => typeof part === "string").join("\n")
+			]
+				.filter((part): part is string => typeof part === "string")
+				.join("\n")
 			return {
 				ok: true,
 				text,

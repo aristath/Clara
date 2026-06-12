@@ -51,7 +51,9 @@ describe("workspace file manager", () => {
 		const files = await loadWorkspaceFiles(root)
 
 		await expect(files.createWorkspaceTextFile("note.txt", "new")).rejects.toMatchObject({ code: "EEXIST" })
-		await expect(files.createWorkspaceBinaryFile("note.txt", Buffer.from("new"))).rejects.toMatchObject({ code: "EEXIST" })
+		await expect(files.createWorkspaceBinaryFile("note.txt", Buffer.from("new"))).rejects.toMatchObject({
+			code: "EEXIST",
+		})
 		await expect(files.renameWorkspacePath("note.txt", "target.txt")).rejects.toThrow(/Destination already exists/)
 		await files.writeWorkspaceTextFile("note.txt", "new")
 		await expect(readFile(join(root, "note.txt"), "utf-8")).resolves.toBe("new")
@@ -97,8 +99,8 @@ describe("workspace file manager", () => {
 		expect(listing.entries.map((entry) => entry.path)).toEqual([".sessions.sqlite", "notes.txt", "settings.json"])
 		await expect(files.readWorkspaceFile(".sessions.sqlite")).rejects.toThrow(/managed by Clara/)
 
-		await files.writeWorkspaceTextFile("settings.json", "{\"contextSize\":1000}\n")
-		await expect(readFile(join(root, "settings.json"), "utf-8")).resolves.toBe("{\"contextSize\":1000}\n")
+		await files.writeWorkspaceTextFile("settings.json", '{"contextSize":1000}\n')
+		await expect(readFile(join(root, "settings.json"), "utf-8")).resolves.toBe('{"contextSize":1000}\n')
 	})
 
 	it("shows ordinary hidden files", async () => {

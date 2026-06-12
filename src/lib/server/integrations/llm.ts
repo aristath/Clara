@@ -1,5 +1,5 @@
 import OpenAI from "openai"
-import { errorMessage } from "../../errors.ts"
+import { errorMessage } from "@clara/shared"
 
 export interface LLMHealth {
 	ok: boolean
@@ -15,11 +15,7 @@ export function createLLMClient(baseUrl?: string, apiKey?: string) {
 	})
 }
 
-export async function checkLLMHealth(
-	baseUrl?: string,
-	apiKey?: string,
-	timeoutMs = 2000,
-): Promise<LLMHealth> {
+export async function checkLLMHealth(baseUrl?: string, apiKey?: string, timeoutMs = 2000): Promise<LLMHealth> {
 	const client = createLLMClient(baseUrl, apiKey)
 	const controller = new AbortController()
 	const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -49,7 +45,7 @@ async function fetchRouterModelContexts(
 		if (effectiveApiKey) headers.Authorization = `Bearer ${effectiveApiKey}`
 		const response = await fetch(`${url}/api/models`, { headers, signal })
 		if (!response.ok) return {}
-		const payload = await response.json()
+		const payload: unknown = await response.json()
 		const rows = Array.isArray(payload)
 			? payload
 			: typeof payload === "object" && payload !== null && Array.isArray((payload as { models?: unknown }).models)

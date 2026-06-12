@@ -1,106 +1,108 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { Settings } from '$lib/types/settings'
-import { textContent } from '$lib/types/chat'
-import { buildSystemPrompt, slashSkillIdFromLatestUserMessage } from './context'
-import { buildMemoryContext } from '../memory/context'
-import { formatEventContext } from '../events/context'
+import { describe, expect, it, vi } from "vitest"
+import type { Settings } from "$lib/types/settings"
+import { textContent } from "$lib/types/chat"
+import { buildSystemPrompt, slashSkillIdFromLatestUserMessage } from "./context"
+import { buildMemoryContext } from "../memory/context"
+import { formatEventContext } from "../events/context"
 
-vi.mock('../memory/context', () => ({
-	buildMemoryContext: vi.fn(async () => '# Relevant Memory\nLong-term fact.'),
+vi.mock("../memory/context", () => ({
+	buildMemoryContext: vi.fn(() => Promise.resolve("# Relevant Memory\nLong-term fact.")),
 }))
 
-vi.mock('../events/context', () => ({
-	formatEventContext: vi.fn(() => '# Events\nNear-now event.'),
+vi.mock("../events/context", () => ({
+	formatEventContext: vi.fn(() => "# Events\nNear-now event."),
 }))
 
-vi.mock('../core/identity', () => ({
-	loadIdentity: vi.fn(() => ({ soul: '', user: '' })),
+vi.mock("../core/identity", () => ({
+	loadIdentity: vi.fn(() => ({ soul: "", user: "" })),
 }))
 
-vi.mock('../core/users', () => ({
-	currentUserId: vi.fn(() => 'ari'),
-	userDataDir: vi.fn(() => '/tmp/assistant/users/ari'),
+vi.mock("../core/users", () => ({
+	currentUserId: vi.fn(() => "ari"),
+	userDataDir: vi.fn(() => "/tmp/assistant/users/ari"),
 }))
 
 const settings: Settings = {
-	llmBaseUrl: 'http://localhost:8080/v1',
-	llmApiKey: 'local',
-	defaultModel: 'model',
+	llmBaseUrl: "http://localhost:8080/v1",
+	llmApiKey: "local",
+	defaultModel: "model",
 	mcpServers: [],
 	contextSize: 0,
-	workspace: '/tmp/assistant/users/ari',
+	workspace: "/tmp/assistant/users/ari",
 }
 
-describe('chat context', () => {
-	it('injects relevant memory and event context as separate context blocks', async () => {
+describe("chat context", () => {
+	it("injects relevant memory and event context as separate context blocks", async () => {
 		const prompt = await buildSystemPrompt({
 			settings,
-			cleanMessages: [{ role: 'user', content: 'What is happening today?' }],
+			cleanMessages: [{ role: "user", content: "What is happening today?" }],
 			agent: null,
 			workspace: settings.workspace,
 		})
 
 		expect(buildMemoryContext).toHaveBeenCalled()
 		expect(formatEventContext).toHaveBeenCalledWith()
-		expect(prompt).toContain('# Relevant Memory')
-		expect(prompt).toContain('Long-term fact.')
-		expect(prompt).toContain('# Events')
-		expect(prompt).toContain('Near-now event.')
+		expect(prompt).toContain("# Relevant Memory")
+		expect(prompt).toContain("Long-term fact.")
+		expect(prompt).toContain("# Events")
+		expect(prompt).toContain("Near-now event.")
 	})
 
-	it('continues chat context construction when memory lookup fails', async () => {
+	it("continues chat context construction when memory lookup fails", async () => {
 		vi.mocked(formatEventContext).mockImplementationOnce(() => {
-			throw new Error('events unavailable')
+			throw new Error("events unavailable")
 		})
 
 		const prompt = await buildSystemPrompt({
 			settings,
-			cleanMessages: [{ role: 'user', content: 'Hello there' }],
+			cleanMessages: [{ role: "user", content: "Hello there" }],
 			agent: null,
 			workspace: settings.workspace,
 		})
 
-		expect(prompt).toContain('# Relevant Memory')
-		expect(prompt).not.toContain('# Events')
+		expect(prompt).toContain("# Relevant Memory")
+		expect(prompt).not.toContain("# Events")
 	})
 
-	it('injects a forced slash-command skill into the system prompt', async () => {
+	it("injects a forced slash-command skill into the system prompt", async () => {
 		const prompt = await buildSystemPrompt({
 			settings,
-			cleanMessages: [{ role: 'user', content: 'Use this capability' }],
+			cleanMessages: [{ role: "user", content: "Use this capability" }],
 			agent: null,
 			forcedSkill: {
-				id: 'research',
-				name: 'Research',
-				description: 'Research things',
-				content: 'Follow the research procedure.',
+				id: "research",
+				name: "Research",
+				description: "Research things",
+				content: "Follow the research procedure.",
 			},
 			workspace: settings.workspace,
 		})
 
-		expect(prompt).toContain('## Skill: Research')
-		expect(prompt).toContain('Follow the research procedure.')
+		expect(prompt).toContain("## Skill: Research")
+		expect(prompt).toContain("Follow the research procedure.")
 	})
 
-	it('infers a slash skill from the latest user message only', () => {
-		expect(slashSkillIdFromLatestUserMessage([
-			{ role: 'user', content: textContent('/research old request') },
-			{ role: 'assistant', content: textContent('done') },
-			{ role: 'user', content: textContent('/critic new request') },
-		])).toBe('critic')
+	it("infers a slash skill from the latest user message only", () => {
+		expect(
+			slashSkillIdFromLatestUserMessage([
+				{ role: "user", content: textContent("/research old request") },
+				{ role: "assistant", content: textContent("done") },
+				{ role: "user", content: textContent("/critic new request") },
+			]),
+		).toBe("critic")
 
-		expect(slashSkillIdFromLatestUserMessage([
-			{ role: 'user', content: textContent('/research old request') },
-			{ role: 'assistant', content: textContent('done') },
-			{ role: 'user', content: textContent('normal follow-up') },
-		])).toBeNull()
+		expect(
+			slashSkillIdFromLatestUserMessage([
+				{ role: "user", content: textContent("/research old request") },
+				{ role: "assistant", content: textContent("done") },
+				{ role: "user", content: textContent("normal follow-up") },
+			]),
+		).toBeNull()
 
-		expect(slashSkillIdFromLatestUserMessage([
-			{ role: 'user', content: textContent('/clear') },
-		])).toBeNull()
+		expect(slashSkillIdFromLatestUserMessage([{ role: "user", content: textContent("/clear") }])).toBeNull()
 
-		expect(slashSkillIdFromLatestUserMessage([
-			{ role: 'user', content: textContent('/foo.bar normal text') },
-		])).toBeNull()
+		expect(
+			slashSkillIdFromLatestUserMessage([{ role: "user", content: textContent("/foo.bar normal text") }]),
+		).toBeNull()
 	})
 })

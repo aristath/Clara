@@ -62,11 +62,17 @@ export function redirect(status: number, location: string): never {
 }
 
 export function isHttpError(value: unknown): value is HttpError {
-	return value instanceof HttpError || Boolean(value && typeof value === "object" && "status" in value && "body" in value)
+	return (
+		value instanceof HttpError ||
+		Boolean(value && typeof value === "object" && "status" in value && "body" in value)
+	)
 }
 
 export function isRedirectError(value: unknown): value is RedirectError {
-	return value instanceof RedirectError || Boolean(value && typeof value === "object" && "status" in value && "location" in value)
+	return (
+		value instanceof RedirectError ||
+		Boolean(value && typeof value === "object" && "status" in value && "location" in value)
+	)
 }
 
 function statusText(status: number): string {

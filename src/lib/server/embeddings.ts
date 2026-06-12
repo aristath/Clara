@@ -1,3 +1,4 @@
+import { firstNonEmpty } from "@clara/shared"
 import { withAbortTimeout } from "./core/timeout.ts"
 
 export const DEFAULT_EMBEDDING_BASE_URL = "http://127.0.0.1:8091/v1"
@@ -35,7 +36,7 @@ interface MemoryEmbeddingConfig {
 }
 
 interface EmbeddingResponse {
-	data?: Array<{ embedding?: unknown }>
+	data?: { embedding?: unknown }[]
 }
 
 export class EmbeddingBatchTooLargeError extends Error {
@@ -46,7 +47,10 @@ export class EmbeddingBatchTooLargeError extends Error {
 }
 
 export function embeddingBaseUrl(config: Pick<EmbeddingConfig, "baseUrl">): string {
-	return (config.baseUrl?.trim() || process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL).replace(/\/+$/, "")
+	return (firstNonEmpty(config.baseUrl, process.env.MEM0_EMBEDDING_BASE_URL) ?? DEFAULT_EMBEDDING_BASE_URL).replace(
+		/\/+$/,
+		"",
+	)
 }
 
 export function embeddingConfigFromSettings(
@@ -55,20 +59,22 @@ export function embeddingConfigFromSettings(
 ): EmbeddingConfig {
 	const raw = settings.memoryStore?.mem0 ?? {}
 	return {
-		baseUrl: raw.embeddingBaseUrl?.trim() || process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL,
+		baseUrl: firstNonEmpty(raw.embeddingBaseUrl, process.env.MEM0_EMBEDDING_BASE_URL) ?? DEFAULT_EMBEDDING_BASE_URL,
 		apiKey: raw.embeddingApiKey ?? process.env.MEM0_EMBEDDING_API_KEY ?? process.env.OPENAI_API_KEY ?? "local",
-		model: raw.embeddingModel?.trim() || process.env.MEM0_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL,
+		model: firstNonEmpty(raw.embeddingModel, process.env.MEM0_EMBEDDING_MODEL) ?? DEFAULT_EMBEDDING_MODEL,
 		dimensions: raw.embeddingDims ?? intFromEnv(process.env.MEM0_EMBEDDING_DIMS) ?? DEFAULT_EMBEDDING_DIMS,
-		timeoutMs: clampInt(options.timeoutMs ?? settings.memoryContext?.timeoutMs ?? DEFAULT_EMBEDDING_TIMEOUT_MS, 100, 120_000),
+		timeoutMs: clampInt(
+			options.timeoutMs ?? settings.memoryContext?.timeoutMs ?? DEFAULT_EMBEDDING_TIMEOUT_MS,
+			100,
+			120_000,
+		),
 	}
 }
 
-export function embeddingConfigFromMemoryConfig(
-	config: MemoryEmbeddingConfig,
-	timeoutMs?: number,
-): EmbeddingConfig {
+export function embeddingConfigFromMemoryConfig(config: MemoryEmbeddingConfig, timeoutMs?: number): EmbeddingConfig {
 	return {
-		baseUrl: config.embeddingBaseUrl?.trim() || process.env.MEM0_EMBEDDING_BASE_URL || DEFAULT_EMBEDDING_BASE_URL,
+		baseUrl:
+			firstNonEmpty(config.embeddingBaseUrl, process.env.MEM0_EMBEDDING_BASE_URL) ?? DEFAULT_EMBEDDING_BASE_URL,
 		apiKey: config.embeddingApiKey ?? process.env.MEM0_EMBEDDING_API_KEY ?? process.env.OPENAI_API_KEY ?? "local",
 		model: config.embeddingModel,
 		dimensions: config.embeddingDims,
@@ -81,11 +87,7 @@ export async function embedText(text: string, config: EmbeddingConfig, timeoutMs
 	return embedding
 }
 
-export async function embedTexts(
-	texts: string[],
-	config: EmbeddingConfig,
-	timeoutMs?: number,
-): Promise<number[][]> {
+export async function embedTexts(texts: string[], config: EmbeddingConfig, timeoutMs?: number): Promise<number[][]> {
 	if (texts.length === 0) return []
 	return requestEmbeddings(texts, texts.length, config, timeoutMs)
 }
@@ -103,12 +105,18 @@ async function requestEmbeddings(
 	if (config.dimensions) body.dimensions = config.dimensions
 	const headers: Record<string, string> = { "Content-Type": "application/json" }
 	if (config.apiKey !== undefined) headers.Authorization = `Bearer ${config.apiKey}`
-	const response = await withAbortTimeout("Embedding request", timeoutMs ?? config.timeoutMs, DEFAULT_EMBEDDING_TIMEOUT_MS, (signal) => fetch(`${embeddingBaseUrl(config)}/embeddings`, {
-		method: "POST",
-		headers,
-		body: JSON.stringify(body),
-		signal,
-	}))
+	const response = await withAbortTimeout(
+		"Embedding request",
+		timeoutMs ?? config.timeoutMs,
+		DEFAULT_EMBEDDING_TIMEOUT_MS,
+		(signal) =>
+			fetch(`${embeddingBaseUrl(config)}/embeddings`, {
+				method: "POST",
+				headers,
+				body: JSON.stringify(body),
+				signal,
+			}),
+	)
 	const responseText = await response.text()
 	if (!response.ok) {
 		const message = `Embedding request failed with ${response.status}: ${responseText.slice(0, 500)}`

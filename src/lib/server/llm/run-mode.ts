@@ -1,4 +1,4 @@
-import type { RunMode } from "$lib/run-mode"
+import type { RunMode } from "@clara/shared"
 import { llmString } from "./strings"
 
 export function runModeInstruction(mode: RunMode): string {

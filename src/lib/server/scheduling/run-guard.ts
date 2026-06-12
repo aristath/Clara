@@ -1,3 +1,5 @@
+import { omit } from "@clara/shared"
+
 export type TaskRunSource = "manual" | "scheduled" | "hook"
 
 export interface ActiveTaskRun {
@@ -47,8 +49,7 @@ export function acquireTaskRun(
 }
 
 function publicRun(record: StoredActiveTaskRun): ActiveTaskRun {
-	const { abort: _abort, ...run } = record
-	return run
+	return omit(record, "abort")
 }
 
 export function getActiveTaskRun(taskId: string): ActiveTaskRun | null {

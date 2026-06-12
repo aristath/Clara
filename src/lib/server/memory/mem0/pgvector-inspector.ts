@@ -1,15 +1,7 @@
-import {
-	normalizedVectorStoreConfig,
-	pgClientConfig,
-} from "./config"
+import { firstNonEmpty } from "@clara/shared"
+import { normalizedVectorStoreConfig, pgClientConfig } from "./config"
 import { embedText, embeddingConfigFromMemoryConfig } from "../../embeddings"
-import type {
-	NormalizedMem0Config,
-	PgClientFactory,
-	PgRecordRow,
-	PgSearchRow,
-	PgStatsRow,
-} from "./types"
+import type { NormalizedMem0Config, PgClientFactory, PgRecordRow, PgSearchRow, PgStatsRow } from "./types"
 import {
 	clampInt,
 	clampNumber,
@@ -49,7 +41,8 @@ export class Mem0PgvectorInspector {
 		try {
 			await client.connect()
 			const cutoff = new Date(Date.now() - 86_400_000).toISOString()
-			const result = await client.query<PgStatsRow>(`
+			const result = await client.query<PgStatsRow>(
+				`
 				SELECT
 					COUNT(*)::int AS total,
 					COUNT(*) FILTER (WHERE COALESCE(payload->>'createdAt', '') > $2)::int AS recent,
@@ -60,7 +53,9 @@ export class Mem0PgvectorInspector {
 					AVG((payload->>'decay_lambda')::double precision) FILTER (WHERE payload->>'decay_lambda' ~ '^-?[0-9]+(\\.[0-9]+)?$') AS avg_lambda
 				FROM ${this.table()}
 				WHERE payload->>'user_id' = $1
-			`, [this.config.userId, cutoff])
+			`,
+				[this.config.userId, cutoff],
+			)
 			const row = result.rows[0] ?? {}
 			const salienceTotal = numberField(row.salience_count) ?? 0
 			const avgSalience = numberField(row.avg_salience)
@@ -71,14 +66,15 @@ export class Mem0PgvectorInspector {
 				totalMemories: numberField(row.total) ?? 0,
 				recentMemories: numberField(row.recent) ?? 0,
 				avgSalience: avgSalience === null ? undefined : avgSalience.toFixed(3),
-				decayStats: salienceTotal > 0
-					? {
-						total: salienceTotal,
-						avgLambda: (avgLambda ?? 0).toFixed(3),
-						minSalience: (minSalience ?? 0).toFixed(3),
-						maxSalience: (maxSalience ?? 0).toFixed(3),
-					}
-					: undefined,
+				decayStats:
+					salienceTotal > 0
+						? {
+								total: salienceTotal,
+								avgLambda: (avgLambda ?? 0).toFixed(3),
+								minSalience: (minSalience ?? 0).toFixed(3),
+								maxSalience: (maxSalience ?? 0).toFixed(3),
+							}
+						: undefined,
 				source: this.source,
 			}
 		} catch (error) {
@@ -99,18 +95,24 @@ export class Mem0PgvectorInspector {
 		try {
 			await client.connect()
 			const [listResult, countResult] = await Promise.all([
-				client.query<PgRecordRow>(`
+				client.query<PgRecordRow>(
+					`
 					SELECT id::text AS id, payload
 					FROM ${this.table()}
 					${where}
 					ORDER BY COALESCE(payload->>'updatedAt', payload->>'createdAt', '') DESC, id::text ASC
 					LIMIT $${params.length - 1} OFFSET $${params.length}
-				`, params),
-				client.query<{ count?: number | string }>(`
+				`,
+					params,
+				),
+				client.query<{ count?: number | string }>(
+					`
 					SELECT COUNT(*)::int AS count
 					FROM ${this.table()}
 					${where}
-				`, params.slice(0, -2)),
+				`,
+					params.slice(0, -2),
+				),
 			])
 			return {
 				items: listResult.rows.map(toPgvectorRecord).filter((record) => record.content.trim().length > 0),
@@ -144,16 +146,17 @@ export class Mem0PgvectorInspector {
 		}
 		try {
 			await client.connect()
-			const result = await client.query<{ id?: string }>(`
+			const result = await client.query<{ id?: string }>(
+				`
 				SELECT id::text AS id
 				FROM ${this.table()}
 				WHERE ${conditions.join(" AND ")}
 				ORDER BY ${orderBy}
 				${pagination}
-			`, params)
-			return result.rows
-				.map((row) => stringField(row.id))
-				.filter(Boolean)
+			`,
+				params,
+			)
+			return result.rows.map((row) => stringField(row.id)).filter(Boolean)
 		} catch (error) {
 			if (isMissingPgvectorStore(error)) return []
 			throw error
@@ -207,7 +210,8 @@ export class Mem0PgvectorInspector {
 		const client = this.client()
 		try {
 			await client.connect()
-			await client.query(`
+			await client.query(
+				`
 				UPDATE ${this.table()}
 				SET payload = jsonb_set(
 					jsonb_set(
@@ -221,7 +225,9 @@ export class Mem0PgvectorInspector {
 					'{updatedAt}', to_jsonb($4::text)
 				)
 				WHERE id = $1 AND payload->>'user_id' = $2
-			`, [id, this.config.userId, normalizedBoost, now])
+			`,
+				[id, this.config.userId, normalizedBoost, now],
+			)
 		} catch (error) {
 			if (!isMissingPgvectorStore(error)) throw error
 		} finally {
@@ -250,7 +256,9 @@ function appendMetadataConditions(
 			conditions.push(`${column} IN (${includes.map((value) => bindParam(params, value)).join(", ")})`)
 		}
 		if (excludes.length) {
-			conditions.push(`(${column} IS NULL OR ${column} NOT IN (${excludes.map((value) => bindParam(params, value)).join(", ")}))`)
+			conditions.push(
+				`(${column} IS NULL OR ${column} NOT IN (${excludes.map((value) => bindParam(params, value)).join(", ")}))`,
+			)
 		}
 	}
 	for (const tag of options.filters?.tags ?? []) {
@@ -286,8 +294,8 @@ function parseFilterTerms(raw: string): { includes: string[]; excludes: string[]
 	return { includes, excludes }
 }
 
-function metadataFilterEntries(filters: MemoryMetadataFilters | undefined): Array<[string, string]> {
-	const entries: Array<[string, string]> = []
+function metadataFilterEntries(filters: MemoryMetadataFilters | undefined): [string, string][] {
+	const entries: [string, string][] = []
 	for (const [key, raw] of Object.entries(filters ?? {})) {
 		if (key === "tags" || key === "user_id") continue
 		if (typeof raw !== "string") continue
@@ -297,11 +305,7 @@ function metadataFilterEntries(filters: MemoryMetadataFilters | undefined): Arra
 	return entries
 }
 
-function appendIdQueryConditions(
-	params: unknown[],
-	conditions: string[],
-	options: MemoryIdQueryOptions,
-) {
+function appendIdQueryConditions(params: unknown[], conditions: string[], options: MemoryIdQueryOptions) {
 	const text = options.text?.trim()
 	if (text) {
 		const pattern = `%${escapeLike(text)}%`
@@ -338,19 +342,15 @@ function appendIdQueryConditions(
 	const dateField = options.dateField?.trim()
 	if (options.dateFrom?.trim()) {
 		params.push(options.dateFrom.trim())
-		conditions.push(`${payloadTextExpression(dateField || "as_of")} >= $${params.length}`)
+		conditions.push(`${payloadTextExpression(firstNonEmpty(dateField) ?? "as_of")} >= $${params.length}`)
 	}
 	if (options.dateTo?.trim()) {
 		params.push(options.dateTo.trim())
-		conditions.push(`${payloadTextExpression(dateField || "as_of")} <= $${params.length}`)
+		conditions.push(`${payloadTextExpression(firstNonEmpty(dateField) ?? "as_of")} <= $${params.length}`)
 	}
 }
 
-function appendWhereCondition(
-	params: unknown[],
-	conditions: string[],
-	filter: MemoryIdQueryWhere,
-) {
+function appendWhereCondition(params: unknown[], conditions: string[], filter: MemoryIdQueryWhere) {
 	const field = filter.field?.trim()
 	if (!field) throw new Error("Memory ID query filter field is required")
 	const expression = payloadTextExpression(field)
@@ -460,7 +460,11 @@ function scalarQueryValue(filter: MemoryIdQueryWhere): string {
 }
 
 function listQueryValues(filter: MemoryIdQueryWhere): string[] {
-	const raw = Array.isArray(filter.value) ? filter.value : filter.value === undefined || filter.value === null ? [] : [filter.value]
+	const raw = Array.isArray(filter.value)
+		? filter.value
+		: filter.value === undefined || filter.value === null
+			? []
+			: [filter.value]
 	const values = raw.map((value) => String(value).trim()).filter(Boolean)
 	if (!values.length) throw new Error(`Memory ID query operator ${filter.op} requires at least one value`)
 	return [...new Set(values)]

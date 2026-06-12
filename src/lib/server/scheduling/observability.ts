@@ -1,4 +1,10 @@
-import { getAppHandle, type AppHandle, type ScheduledTask, type ScheduledTaskState, type WorkItem } from "../core/app-db"
+import {
+	getAppHandle,
+	type AppHandle,
+	type ScheduledTask,
+	type ScheduledTaskState,
+	type WorkItem,
+} from "../core/app-db"
 import { readAgentBusyState } from "../core/agent-busy"
 import { readSchedulerRuntimeState } from "./scheduler"
 import { isScheduleId } from "./scheduler-policy"
@@ -37,17 +43,19 @@ function isVisibleSchedule(task: ScheduledTask): boolean {
 }
 
 export function readSchedulerSnapshot(handle: AppHandle = getAppHandle(), now = Date.now()): SchedulerSnapshot {
-	const tasks = handle.listScheduledTasks()
+	const tasks = handle
+		.listScheduledTasks()
 		.filter(isVisibleSchedule)
 		.map((task) => {
 			const state = handle.getScheduledTaskState(task.id)
 			return {
 				...task,
 				state,
-				nextEligibleInMs: state?.nextEligibleAt === null || state?.nextEligibleAt === undefined
-					? null
-					: state.nextEligibleAt - now,
-				}
+				nextEligibleInMs:
+					state?.nextEligibleAt === null || state?.nextEligibleAt === undefined
+						? null
+						: state.nextEligibleAt - now,
+			}
 		})
 	const allWorkItems = handle.listWorkItems()
 	const queue = allWorkItems

@@ -4,7 +4,7 @@ import { yieldTokens } from "./llm-tokens"
 
 function chunkStream(chunks: unknown[]) {
 	return {
-		async *[Symbol.asyncIterator]() {
+		*[Symbol.asyncIterator]() {
 			for (const chunk of chunks) yield chunk
 		},
 	}
@@ -16,14 +16,16 @@ describe("yieldTokens", () => {
 		const client = {
 			chat: {
 				completions: {
-					create: vi.fn(async () => {
+					create: vi.fn(() => {
 						call++
-						return call === 1
-							? chunkStream([
-								{ choices: [{ delta: { content: "prefix " } }] },
-								{ choices: [{ delta: { content: "abcabcabc" } }] },
-							])
-							: chunkStream([{ choices: [{ delta: { content: "Recovered." } }] }])
+						return Promise.resolve(
+							call === 1
+								? chunkStream([
+										{ choices: [{ delta: { content: "prefix " } }] },
+										{ choices: [{ delta: { content: "abcabcabc" } }] },
+									])
+								: chunkStream([{ choices: [{ delta: { content: "Recovered." } }] }]),
+						)
 					}),
 				},
 			},
@@ -36,7 +38,9 @@ describe("yieldTokens", () => {
 			events.push(event)
 		}
 
-		const markerIndex = events.findIndex((event) => event.type === "node:token" && event.text.includes("loop detected"))
+		const markerIndex = events.findIndex(
+			(event) => event.type === "node:token" && event.text.includes("loop detected"),
+		)
 		expect(markerIndex).toBeGreaterThan(-1)
 		expect(events[markerIndex + 1]).toEqual({ type: "node:token", id: "step", text: "Recovered." })
 	})

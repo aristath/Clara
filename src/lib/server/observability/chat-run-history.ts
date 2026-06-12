@@ -35,7 +35,16 @@ export function createChatRunRecord(input: {
 	summary?: string | null
 }): RunViewRecord {
 	const now = Date.now()
-	stmts.insertRunRecord.run(input.id, input.title, input.refId ?? null, "running", input.summary ?? null, null, now, now)
+	stmts.insertRunRecord.run(
+		input.id,
+		input.title,
+		input.refId ?? null,
+		"running",
+		input.summary ?? null,
+		null,
+		now,
+		now,
+	)
 	return {
 		id: input.id,
 		kind: "chat",
@@ -49,7 +58,12 @@ export function createChatRunRecord(input: {
 	}
 }
 
-export function finishChatRunRecord(id: string, status: RunViewStatus, summary?: string | null, error?: string | null): void {
+export function finishChatRunRecord(
+	id: string,
+	status: RunViewStatus,
+	summary?: string | null,
+	error?: string | null,
+): void {
 	stmts.updateRunRecord.run(status, summary ?? null, error ?? null, Date.now(), id)
 }
 

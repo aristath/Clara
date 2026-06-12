@@ -38,7 +38,7 @@ export function applyLlmStringsToToolDefinition(
 	definition: OpenAI.Chat.ChatCompletionTool,
 	vars: LlmStringVars = {},
 ): OpenAI.Chat.ChatCompletionTool {
-	const copy = structuredClone(definition) as OpenAI.Chat.ChatCompletionTool
+	const copy = structuredClone(definition)
 	if (copy.type !== "function") return copy
 	const name = copy.function.name
 	copy.function.description = llmString(`tools.${name}.description`, vars)
@@ -58,7 +58,7 @@ export function applyLlmStringsToToolDefinition(
 function loadLlmStrings(): Record<string, string> {
 	const path = llmStringsPath()
 	const stat = statSync(path)
-	if (cache && cache.path === path && cache.mtimeMs === stat.mtimeMs) return cache.strings
+	if (cache?.path === path && cache.mtimeMs === stat.mtimeMs) return cache.strings
 	const parsed = JSON.parse(readFileSync(path, "utf-8")) as unknown
 	if (!isRecord(parsed) || !isRecord(parsed.strings)) {
 		throw new Error(`Invalid LLM strings file: ${path}`)

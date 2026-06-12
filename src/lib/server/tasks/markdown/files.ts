@@ -25,7 +25,7 @@ export function readTaskMarkdownSource(dir: string, id: string): string | null {
 }
 
 export function readTaskMarkdownDir(dir: string): TaskDefinition[] {
-	return readTaskMarkdownDirSafe(dir).flatMap((result) => result.task ? [result.task] : [])
+	return readTaskMarkdownDirSafe(dir).flatMap((result) => (result.task ? [result.task] : []))
 }
 
 export function readTaskMarkdownDirSafe(dir: string): TaskMarkdownReadResult[] {
