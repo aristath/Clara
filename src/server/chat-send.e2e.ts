@@ -6,8 +6,10 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import type { ServerType } from "@hono/node-server"
 
 /**
- * Real browser e2e for the core "talk to Clara" flow: type a message, send it, and
- * assert the user message and the streamed assistant reply both render.
+ * Real browser e2e for the core "talk to Clara" flow: type a message, send it, and assert
+ * it reaches POST /api/chat with that text and the optimistic user message renders. (The
+ * assistant reply isn't asserted — the stub doesn't persist it, so the post-run message
+ * refetch transiently replaces it; the send path is what this guards.)
  *
  * Crucially it removes `crypto.randomUUID` from the page BEFORE the app loads, to
  * reproduce Clara's actual runtime — served over plain HTTP on the LAN, a NON-secure
