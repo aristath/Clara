@@ -1,5 +1,12 @@
+# Pre-commit runs the FULL gate: format/lint auto-fixers, then type-check, the production
+# build, the unit suite, and the real-browser e2e suite. Heavy by design — both production
+# breaks on 2026-06-13 (a web-only type error and a non-secure-context chat-send bug) slipped
+# through because the build and e2e were never run before shipping. `parallel: false` so the
+# verifiers always run against the auto-fixed tree, and so a failure stops the chain early.
+# The verifiers run the whole project (not just staged files) but are gated by glob, so a
+# docs-only commit skips them entirely.
 pre-commit:
-  parallel: true
+  parallel: false
   jobs:
     - name: prettier
       glob: "*.{ts,tsx,js,mjs,cjs,jsx,json,css,html,md,markdown,yml,yaml}"
@@ -17,3 +24,24 @@ pre-commit:
       glob: "*.rs"
       run: rustfmt --edition 2024 {staged_files}
       stage_fixed: true
+    - name: typecheck
+      glob: "*.{ts,tsx,mts,cts,json}"
+      run: npm run check && npm run shared:check
+    - name: build
+      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,css,html}"
+      run: npm run build
+    - name: unit-tests
+      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json}"
+      run: npm test
+    - name: e2e
+      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,css,html}"
+      run: npx vitest run --config vitest.e2e.config.ts
+    - name: avatar-check
+      glob: "apps/avatar-kiosk/*.{mjs,js,sh}"
+      run: npm run avatar:check
+    - name: rust-check
+      glob: "apps/url-summarizer/**/*.rs"
+      run: npm run url-summarizer:check
+    - name: python-check
+      glob: "apps/device-metrics/*.py"
+      run: npm run device-metrics:check
