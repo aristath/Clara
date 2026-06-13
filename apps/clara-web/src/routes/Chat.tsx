@@ -437,7 +437,10 @@ export function Chat() {
 		const targetSessionId = await ensureSession()
 		const existingMessages = existingOverride ?? (activeIdRef.current === targetSessionId ? messages : [])
 		const content = messageContentFromTextAndImages(text, images)
-		const keySeed = crypto.randomUUID()
+		// Local de-dup key for the optimistic messages. Runs in a send handler (not render), and
+		// crypto.randomUUID() is unavailable in Clara's non-secure-context (plain-HTTP LAN) deployment.
+		// eslint-disable-next-line react-hooks/purity -- see above; Date.now()/Math.random() are required here
+		const keySeed = `${Date.now()}-${Math.random().toString(36).slice(2)}`
 		const userKey = `user-${keySeed}`
 		const assistantKey = `assistant-${keySeed}`
 		const userMessage: LocalChatMessage = { role: "user", content, clientKey: userKey }
