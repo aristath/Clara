@@ -47,6 +47,23 @@ select {
 	font: inherit;
 }
 
+/* Long unbroken tokens — file paths, URLs, task ids, model names — must wrap instead of
+   forcing their grid/flex cell wider than a phone's viewport. That oversized min-content
+   width is the root cause of mobile horizontal scroll: a "1fr" or auto-min track can't
+   shrink below an unbreakable word. `anywhere` only breaks when there's no nicer
+   opportunity, so ordinary prose is untouched. code/pre are excluded on purpose — they
+   carry their own horizontal scroller rather than wrapping. */
+.main :is(h1, h2, h3, h4, h5, h6, p, span, a, strong, em, b, li, dt, dd, td, th, label) {
+	overflow-wrap: anywhere;
+}
+
+/* Inline code (a path or URL in prose) wraps too. `pre code` is excluded so multi-line code
+   blocks keep scrolling horizontally inside their own .markdown-content pre overflow scroller
+   rather than reflowing. */
+.main code:not(pre code) {
+	overflow-wrap: anywhere;
+}
+
 .topbar {
 	border-bottom: 1px solid light-dark(rgba(20, 24, 23, 0.12), rgba(232, 225, 210, 0.08));
 	background: light-dark(rgba(247, 244, 235, 0.82), rgba(17, 21, 20, 0.86));
