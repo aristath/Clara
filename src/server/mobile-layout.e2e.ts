@@ -1,0 +1,181 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
+import type { ServerType } from "@hono/node-server"
+
+/**
+ * Real-browser mobile-layout regression guard. At a phone viewport (iPhone 12: 390×844)
+ * every main route must fit horizontally — no page-level horizontal scroll, no element
+ * spilling past the viewport's right edge. This reproduces the exact complaint that the
+ * app didn't fit on mobile and had to be zoomed out before use.
+ *
+ * `overflow-x: hidden` on html/body merely HIDES the page scrollbar; it doesn't fix
+ * layout, so this measures element geometry (getBoundingClientRect, unaffected by clip)
+ * rather than documentElement.scrollWidth. The few intentionally-wide things (tables,
+ * code blocks) must carry their OWN scroller, so they're excluded by walking up the DOM:
+ * an offender only counts if no ancestor is itself horizontally scrollable.
+ */
+
+let claraDir: string
+let server: ServerType
+let baseURL: string
+let browser: Browser
+let context: BrowserContext
+let page: Page
+
+const ROUTES = [
+	"/chat",
+	"/overview",
+	"/tasks",
+	"/runs",
+	"/files",
+	"/artifacts",
+	"/avatar",
+	"/profile",
+	"/settings",
+	"/memory",
+	"/calendar",
+	"/todos",
+	"/skills",
+	"/diagnostics",
+]
+
+interface Offender {
+	tag: string
+	cls: string
+	id: string
+	right: number
+	width: number
+	text: string
+}
+
+beforeAll(async () => {
+	claraDir = mkdtempSync(join(tmpdir(), "clara-e2e-mobile-"))
+	mkdirSync(join(claraDir, "tasks"), { recursive: true })
+
+	// Seed a task whose strings are pathologically long and UNBROKEN — file paths, URLs, model
+	// ids — the exact content that, in a flex/grid cell lacking min-width:0/overflow-wrap, refuses
+	// to shrink and shoves the whole row past a phone's right edge. This makes the data-driven
+	// overflow reproducible without touching production data.
+	const longId = "a".repeat(90)
+	const taskDir = join(claraDir, "tasks", "overflow-probe")
+	mkdirSync(taskDir, { recursive: true })
+	writeFileSync(
+		join(taskDir, "task.json"),
+		JSON.stringify(
+			{
+				name: `Reproduce-mobile-overflow-with-a-very-long-unbroken-task-name-${longId}`,
+				enabled: true,
+				schedule: "0 3 * * *",
+				description: `See https://example.com/very/long/unbroken/path/${longId}/that/never/wraps and model qwen3-235b-a22b-instruct-2507-${longId}`,
+				tags: [`extremely-long-single-tag-token-${longId}`, "CORE"],
+				cwd: `/var/home/aristath/.clara/tasks/artifacts/${longId}`,
+				timeout: 3600,
+			},
+			null,
+			2,
+		),
+	)
+	writeFileSync(join(taskDir, "task.js"), "export default async function () {}\n")
+
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: claraDir,
+		SHARED_DIR: join(claraDir, "shared"),
+		USERS_DIR: join(claraDir, "users"),
+		TASKS_DIR: join(claraDir, "tasks"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_TASK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+	}))
+	vi.doMock("$lib/server/scheduling/scheduler", () => ({
+		ensureSchedulerStarted: vi.fn(() => Promise.resolve()),
+		syncScheduler: vi.fn(() => Promise.resolve()),
+	}))
+
+	const { createApp } = await import("./app")
+	const app = createApp()
+	const { serve } = await import("@hono/node-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
+
+	browser = await chromium.launch({ headless: true })
+	context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } })
+	const login = await context.request.post(`${baseURL}/api/auth/login`, { data: { userId: "user-1", pin: "0000" } })
+	expect(login.ok()).toBe(true)
+	page = await context.newPage()
+}, 120_000)
+
+afterAll(async () => {
+	await context?.close()
+	await browser?.close()
+	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
+	vi.doUnmock("$lib/server/core/paths")
+	vi.doUnmock("$lib/server/scheduling/scheduler")
+})
+
+async function offendersFor(path: string, width: number): Promise<Offender[]> {
+	await page.setViewportSize({ width, height: 844 })
+	await page.goto(`${baseURL}/app${path}`, { waitUntil: "domcontentloaded" })
+	// Let the route settle (data fetches, layout) before measuring.
+	await page.waitForTimeout(600)
+	return page.evaluate(() => {
+		const vw = window.innerWidth
+		const isScrollableX = (el: Element) => {
+			const s = getComputedStyle(el)
+			return (s.overflowX === "auto" || s.overflowX === "scroll") && el.scrollWidth > el.clientWidth + 1
+		}
+		const out: Offender[] = []
+		for (const el of Array.from(document.body.querySelectorAll("*"))) {
+			const r = el.getBoundingClientRect()
+			if (r.width === 0 || r.height === 0) continue
+			if (r.right <= vw + 1) continue
+			// Excused if it or any ancestor provides its own horizontal scroller.
+			let cur: Element | null = el
+			let excused = false
+			while (cur && cur !== document.body) {
+				if (isScrollableX(cur)) {
+					excused = true
+					break
+				}
+				cur = cur.parentElement
+			}
+			if (excused) continue
+			out.push({
+				tag: el.tagName.toLowerCase(),
+				cls: typeof el.className === "string" ? el.className : "",
+				id: el.id || "",
+				right: Math.round(r.right),
+				width: Math.round(r.width),
+				text: (el.textContent || "").trim().slice(0, 40),
+			})
+		}
+		// Narrow to the WIDEST few; descendants of a wide box are noise.
+		return out.sort((a, b) => b.right - a.right).slice(0, 8)
+	})
+}
+
+// 390 = iPhone 12/13/14; 360 = the most common Android logical width. The app must fit both.
+const WIDTHS = [390, 360]
+
+describe("mobile layout fits the viewport (browser e2e)", () => {
+	for (const width of WIDTHS) {
+		for (const route of ROUTES) {
+			it(`has no horizontal overflow on ${route} at ${width}px`, async () => {
+				const offenders = await offendersFor(route, width)
+				if (offenders.length > 0) {
+					console.log(`\n[overflow] ${route} @${width}px`)
+					for (const o of offenders) {
+						console.log(`  ${o.tag}#${o.id}.${o.cls} right=${o.right} w=${o.width} "${o.text}"`)
+					}
+				}
+				expect(offenders, `overflow on ${route} @${width}px: ${JSON.stringify(offenders, null, 2)}`).toEqual([])
+			})
+		}
+	}
+})
