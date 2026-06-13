@@ -67,7 +67,10 @@ import { readStoredActiveSessionId, writeStoredActiveSessionId } from "../sessio
 
 marked.setOptions({ breaks: true })
 
-const TEMPERATURE_KEY = "clara.chatTemperature"
+// ".v2" intentionally abandons the legacy "clara.chatTemperature" key. A reader bug
+// (Number(null) === 0) cemented temperature 0 into every browser that never touched the
+// slider, so the old stored value is untrustworthy — drop it and let the 0.7 default apply.
+const TEMPERATURE_KEY = "clara.chatTemperature.v2"
 const CONTEXT_USAGE_KEY = "clara.chatContextUsage"
 const DEFAULT_TEMPERATURE = 0.7
 
@@ -1704,7 +1707,11 @@ function renderMarkdown(text: string): string {
 
 function readStoredTemperature(): number {
 	if (typeof window === "undefined") return DEFAULT_TEMPERATURE
-	const stored = Number(window.localStorage.getItem(TEMPERATURE_KEY))
+	// An unset key reads back as null; Number(null) is 0, which would silently pass the range
+	// check below and pin temperature to 0. Treat "missing/blank" as "use the default".
+	const raw = window.localStorage.getItem(TEMPERATURE_KEY)
+	if (raw === null || raw.trim() === "") return DEFAULT_TEMPERATURE
+	const stored = Number(raw)
 	return Number.isFinite(stored) && stored >= 0 && stored <= 2 ? stored : DEFAULT_TEMPERATURE
 }
 
