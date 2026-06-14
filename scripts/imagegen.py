@@ -165,16 +165,21 @@ def run_edit(
     output: str | None,
     steps: int,
     guidance: float,
+    strength: float,
+    width: int | None,
+    height: int | None,
     seed: int | None,
 ) -> Path:
-    # SD3.5 img2img at strength 0.6 is the substitute for instruct-pix2pix
+    # SD3.5 img2img at strength 0.6 is the substitute for instruct-pix2pix.
+    # sd.cpp downscales the init image to -W/-H, so callers pass a capped size
+    # to keep large photos tractable on CPU.
     path = default_output_path("edit", prompt, output)
     cmd = [
         *base_cmd(path),
         "-i",
         init_image,
         "--strength",
-        str(DEFAULT_STRENGTH),
+        str(strength),
         "-p",
         prompt,
         "--steps",
@@ -182,6 +187,10 @@ def run_edit(
         "--cfg-scale",
         str(guidance),
     ]
+    if width is not None:
+        cmd += ["-W", str(clamp_dimension(width))]
+    if height is not None:
+        cmd += ["-H", str(clamp_dimension(height))]
     if seed is not None:
         cmd += ["-s", str(seed)]
     run_sdcli(cmd)
@@ -218,6 +227,9 @@ def build_parser() -> argparse.ArgumentParser:
     edit.add_argument("--output")
     edit.add_argument("--steps", type=int, default=DEFAULT_EDIT_STEPS)
     edit.add_argument("--guidance", type=float, default=DEFAULT_GUIDANCE)
+    edit.add_argument("--strength", type=bounded_strength, default=DEFAULT_STRENGTH)
+    edit.add_argument("--width", type=int, help="Output width; init image is downscaled to this")
+    edit.add_argument("--height", type=int, help="Output height; init image is downscaled to this")
     # accepted for CLI compat; not used by SD3.5 img2img backend
     edit.add_argument("--image-guidance", type=float, default=1.5)
     edit.add_argument("--seed", type=int)
@@ -258,6 +270,9 @@ def main() -> int:
                 args.output,
                 args.steps,
                 args.guidance,
+                args.strength,
+                args.width,
+                args.height,
                 args.seed,
             )
     except Exception as exc:
