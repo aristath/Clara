@@ -121,7 +121,7 @@ const recurrenceRuleSchema = {
 		},
 		until: {
 			type: "string",
-			pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$",
+			pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?$",
 			description:
 				"Local recurrence end, formatted YYYY-MM-DDTHH:mm or YYYY-MM-DDTHH:mm:ss. Do not combine with count.",
 		},
@@ -158,7 +158,7 @@ export const eventTools: BuiltinTool[] = [
 								{
 									type: "string",
 									pattern:
-										"^P(?:(\\d+)Y)?(?:(\\d+)M)?(?:(\\d+)W)?(?:(\\d+)D)?(?:T(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?)?$",
+										"^P(?:([0-9]+)Y)?(?:([0-9]+)M)?(?:([0-9]+)W)?(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+)S)?)?$",
 								},
 								{ type: "null" },
 							],
@@ -208,7 +208,7 @@ export const eventTools: BuiltinTool[] = [
 								{
 									type: "string",
 									pattern:
-										"^P(?:(\\d+)Y)?(?:(\\d+)M)?(?:(\\d+)W)?(?:(\\d+)D)?(?:T(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?)?$",
+										"^P(?:([0-9]+)Y)?(?:([0-9]+)M)?(?:([0-9]+)W)?(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+)S)?)?$",
 								},
 								{ type: "null" },
 							],
