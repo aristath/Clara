@@ -13,8 +13,6 @@ Do not use this skill for exact pixel operations: crop, resize, rotate, annotate
 
 SD3.5-Large-Turbo running via `stable-diffusion.cpp` on CPU (~90s at 512², ~170-200s at 768²). No GPU used for image gen. Every command prints JSON with an `output_path`; call `attach_image` with that path so the result appears in chat.
 
-**After attaching:** do not attempt to describe, evaluate, or comment on whether you can see the image. Just confirm it was generated and attached. The user evaluates the result visually.
-
 ## Commands
 
 The script is `$CLARA_APP_ROOT/scripts/imagegen.py`, run with plain `python3` (no special venv needed).
