@@ -271,7 +271,7 @@ function sniffIsoBmffBrand(buffer: Buffer): string | null {
 	return null
 }
 
-function readImageDimensions(buffer: Buffer, mimeType: string): { width: number | null; height: number | null } {
+export function readImageDimensions(buffer: Buffer, mimeType: string): { width: number | null; height: number | null } {
 	try {
 		if (mimeType === "image/png" && buffer.length >= 24) {
 			return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) }
