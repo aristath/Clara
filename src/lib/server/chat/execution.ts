@@ -19,7 +19,7 @@ import { streamAssistantTurn } from "./assistant-turn"
 import { executeToolCalls } from "./tool-execution"
 import { displayText, normalizeContent } from "$lib/types/chat"
 
-const MAX_TOOL_ITERATIONS = 25
+const MAX_TOOL_ITERATIONS = 100
 const MAX_TOOL_INTENT_CORRECTIONS = 2
 
 export interface ChatRequestBody {
