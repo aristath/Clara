@@ -3,39 +3,48 @@ from __future__ import annotations
 
 import argparse
 import json
-import logging
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
-import torch
-from PIL import Image
+SDCPP_BINARY = os.environ.get(
+    "SDCPP_BINARY",
+    "/var/home/aristath/stable-diffusion.cpp/build/bin/sd-cli",
+)
+SDCPP_MODEL = os.environ.get(
+    "SDCPP_MODEL",
+    "/var/home/aristath/models/sd35/sd3.5_large_turbo-FULL.safetensors",
+)
+SDCPP_CLIP_L = os.environ.get(
+    "SDCPP_CLIP_L",
+    "/var/home/aristath/models/sd35/clip_l.safetensors",
+)
+SDCPP_CLIP_G = os.environ.get(
+    "SDCPP_CLIP_G",
+    "/var/home/aristath/models/sd35/clip_g.safetensors",
+)
+SDCPP_T5XXL = os.environ.get(
+    "SDCPP_T5XXL",
+    "/var/home/aristath/models/sd35/t5xxl-Q5_K_M.gguf",
+)
 
-logging.getLogger("transformers").setLevel(logging.ERROR)
-logging.getLogger("diffusers").setLevel(logging.ERROR)
+_default_output_dir = str(Path.home() / ".clara" / "generated-images")
+DEFAULT_OUTPUT_DIR = Path(os.environ.get("IMAGEGEN_OUTPUT_DIR", _default_output_dir))
+DEFAULT_WIDTH = int(os.environ.get("IMAGEGEN_WIDTH", "768"))
+DEFAULT_HEIGHT = int(os.environ.get("IMAGEGEN_HEIGHT", "768"))
+DEFAULT_STEPS = int(os.environ.get("IMAGEGEN_STEPS", "4"))
+DEFAULT_GUIDANCE = float(os.environ.get("IMAGEGEN_GUIDANCE", "1.0"))
+DEFAULT_STRENGTH = float(os.environ.get("IMAGEGEN_STRENGTH", "0.6"))
+DEFAULT_EDIT_STEPS = int(os.environ.get("IMAGEGEN_EDIT_STEPS", "4"))
 
-from diffusers import AutoPipelineForImage2Image, AutoPipelineForText2Image, StableDiffusionInstructPix2PixPipeline
-
-MODEL_ID = os.environ.get("IMAGEGEN_MODEL_ID", "stabilityai/sd-turbo")
-EDIT_MODEL_ID = os.environ.get("IMAGEGEN_EDIT_MODEL_ID", "timbrooks/instruct-pix2pix")
-DEFAULT_OUTPUT_DIR = Path(os.environ.get("IMAGEGEN_OUTPUT_DIR", str(Path.home() / ".clara" / "generated-images")))
-DEFAULT_WIDTH = int(os.environ.get("IMAGEGEN_WIDTH", "512"))
-DEFAULT_HEIGHT = int(os.environ.get("IMAGEGEN_HEIGHT", "512"))
-# sd-turbo works best at 1-4 steps with guidance_scale=0
-DEFAULT_STEPS = int(os.environ.get("IMAGEGEN_STEPS", "2"))
-DEFAULT_GUIDANCE = float(os.environ.get("IMAGEGEN_GUIDANCE", "0.0"))
-DEFAULT_STRENGTH = float(os.environ.get("IMAGEGEN_STRENGTH", "0.5"))
-# instruct-pix2pix guidance scales
-DEFAULT_EDIT_GUIDANCE = float(os.environ.get("IMAGEGEN_EDIT_GUIDANCE", "7.5"))
-DEFAULT_IMAGE_GUIDANCE = float(os.environ.get("IMAGEGEN_IMAGE_GUIDANCE", "1.5"))
-DEFAULT_EDIT_STEPS = int(os.environ.get("IMAGEGEN_EDIT_STEPS", "10"))
+MODEL_NAME = "sd3.5-large-turbo"
 
 
 def clamp_dimension(value: int) -> int:
-    return max(64, (value // 8) * 8)
+    return max(64, (value // 64) * 64)
 
 
 def bounded_strength(value: str) -> float:
@@ -50,152 +59,137 @@ def slugify(value: str, limit: int = 48) -> str:
     return slug[:limit] or "imagegen"
 
 
-def default_output_path(kind: str, prompt: str, output: Optional[str]) -> Path:
+def default_output_path(kind: str, prompt: str, output: str | None) -> Path:
     if output:
         return Path(output).expanduser()
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     return DEFAULT_OUTPUT_DIR / f"{stamp}-{kind}-{slugify(prompt)}.png"
 
 
-def configure_torch() -> None:
-    threads = int(os.environ.get("IMAGEGEN_THREADS", str(os.cpu_count() or 4)))
-    torch.set_num_threads(max(1, threads))
-    torch.set_num_interop_threads(1)
+def run_sdcli(cmd: list[str]) -> None:
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or f"sd-cli exited with code {result.returncode}")
 
 
-def load_txt2img():
-    configure_torch()
-    pipe = AutoPipelineForText2Image.from_pretrained(
-        MODEL_ID,
-        torch_dtype=torch.float32,
-        low_cpu_mem_usage=True,
-    )
-    pipe.set_progress_bar_config(disable=True)
-    pipe.to("cpu")
-    return pipe
-
-
-def load_img2img():
-    configure_torch()
-    pipe = AutoPipelineForImage2Image.from_pretrained(
-        MODEL_ID,
-        torch_dtype=torch.float32,
-        low_cpu_mem_usage=True,
-    )
-    pipe.set_progress_bar_config(disable=True)
-    pipe.to("cpu")
-    return pipe
-
-
-def load_edit():
-    configure_torch()
-    pipe = StableDiffusionInstructPix2PixPipeline.from_pretrained(
-        EDIT_MODEL_ID,
-        torch_dtype=torch.float32,
-        low_cpu_mem_usage=True,
-        safety_checker=None,
-    )
-    pipe.set_progress_bar_config(disable=True)
-    pipe.to("cpu")
-    return pipe
-
-
-def save_image(image: Image.Image, output: Path) -> Path:
+def base_cmd(output: Path) -> list[str]:
     output.parent.mkdir(parents=True, exist_ok=True)
-    image.save(output)
-    return output
+    return [
+        SDCPP_BINARY,
+        "-M",
+        "img_gen",
+        "-m",
+        SDCPP_MODEL,
+        "--clip_l",
+        SDCPP_CLIP_L,
+        "--clip_g",
+        SDCPP_CLIP_G,
+        "--t5xxl",
+        SDCPP_T5XXL,
+        "--type",
+        "q8_0",
+        "--backend",
+        "cpu",
+        "-o",
+        str(output),
+    ]
 
 
 def run_txt2img(
     prompt: str,
-    output: Optional[str],
-    negative_prompt: Optional[str],
+    output: str | None,
+    negative_prompt: str | None,
     width: int,
     height: int,
     steps: int,
     guidance: float,
-    seed: Optional[int],
+    seed: int | None,
 ) -> Path:
-    pipe = load_txt2img()
     path = default_output_path("txt2img", prompt, output)
-    generator = torch.Generator(device="cpu")
+    cmd = [
+        *base_cmd(path),
+        "-p",
+        prompt,
+        "--steps",
+        str(steps),
+        "--cfg-scale",
+        str(guidance),
+        "-W",
+        str(clamp_dimension(width)),
+        "-H",
+        str(clamp_dimension(height)),
+    ]
+    if negative_prompt:
+        cmd += ["-n", negative_prompt]
     if seed is not None:
-        generator = generator.manual_seed(seed)
-    result = pipe(
-        prompt=prompt,
-        negative_prompt=negative_prompt or None,
-        num_inference_steps=steps,
-        guidance_scale=guidance,
-        width=clamp_dimension(width),
-        height=clamp_dimension(height),
-        generator=generator,
-    )
-    save_image(result.images[0], path)
+        cmd += ["-s", str(seed)]
+    run_sdcli(cmd)
     return path
 
 
 def run_img2img(
     prompt: str,
     init_image: str,
-    output: Optional[str],
-    negative_prompt: Optional[str],
+    output: str | None,
+    negative_prompt: str | None,
     steps: int,
     guidance: float,
     strength: float,
-    seed: Optional[int],
+    seed: int | None,
 ) -> Path:
-    pipe = load_img2img()
-    source = Image.open(init_image).convert("RGB")
     path = default_output_path("img2img", prompt, output)
-    generator = torch.Generator(device="cpu")
+    cmd = [
+        *base_cmd(path),
+        "-i",
+        init_image,
+        "--strength",
+        str(strength),
+        "-p",
+        prompt,
+        "--steps",
+        str(steps),
+        "--cfg-scale",
+        str(guidance),
+    ]
+    if negative_prompt:
+        cmd += ["-n", negative_prompt]
     if seed is not None:
-        generator = generator.manual_seed(seed)
-    # Ensure num_inference_steps * strength >= 1 (sd-turbo requirement)
-    effective_steps = max(steps, int(1.0 / strength) + 1)
-    result = pipe(
-        prompt=prompt,
-        image=source,
-        negative_prompt=negative_prompt or None,
-        num_inference_steps=effective_steps,
-        guidance_scale=guidance,
-        strength=strength,
-        generator=generator,
-    )
-    save_image(result.images[0], path)
+        cmd += ["-s", str(seed)]
+    run_sdcli(cmd)
     return path
 
 
 def run_edit(
     prompt: str,
     init_image: str,
-    output: Optional[str],
+    output: str | None,
     steps: int,
     guidance: float,
-    image_guidance: float,
-    seed: Optional[int],
+    seed: int | None,
 ) -> Path:
-    pipe = load_edit()
-    source = Image.open(init_image).convert("RGB")
-    # instruct-pix2pix works best at the model's native resolution (512x512)
-    source = source.resize((512, 512))
+    # SD3.5 img2img at strength 0.6 is the substitute for instruct-pix2pix
     path = default_output_path("edit", prompt, output)
-    generator = torch.Generator(device="cpu")
+    cmd = [
+        *base_cmd(path),
+        "-i",
+        init_image,
+        "--strength",
+        str(DEFAULT_STRENGTH),
+        "-p",
+        prompt,
+        "--steps",
+        str(steps),
+        "--cfg-scale",
+        str(guidance),
+    ]
     if seed is not None:
-        generator = generator.manual_seed(seed)
-    result = pipe(
-        prompt=prompt,
-        image=source,
-        num_inference_steps=steps,
-        guidance_scale=guidance,
-        image_guidance_scale=image_guidance,
-        generator=generator,
-    )
-    save_image(result.images[0], path)
+        cmd += ["-s", str(seed)]
+    run_sdcli(cmd)
     return path
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Image generation helper (sd-turbo / generic)")
+    parser = argparse.ArgumentParser(description="Image generation via SD3.5-Large-Turbo (sd.cpp)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     txt = sub.add_parser("txt2img", help="Generate an image from text")
@@ -208,7 +202,7 @@ def build_parser() -> argparse.ArgumentParser:
     txt.add_argument("--guidance", type=float, default=DEFAULT_GUIDANCE)
     txt.add_argument("--seed", type=int)
 
-    img = sub.add_parser("img2img", help="Edit an existing image from text")
+    img = sub.add_parser("img2img", help="Restyle or broadly edit an existing image")
     img.add_argument("--prompt", required=True)
     img.add_argument("--init-image", required=True)
     img.add_argument("--output")
@@ -219,12 +213,13 @@ def build_parser() -> argparse.ArgumentParser:
     img.add_argument("--seed", type=int)
 
     edit = sub.add_parser("edit", help="Edit an image using a natural-language instruction")
-    edit.add_argument("--prompt", required=True, help="Edit instruction, e.g. 'remove the couch pillows'")
+    edit.add_argument("--prompt", required=True, help="Edit instruction")
     edit.add_argument("--init-image", required=True)
     edit.add_argument("--output")
     edit.add_argument("--steps", type=int, default=DEFAULT_EDIT_STEPS)
-    edit.add_argument("--guidance", type=float, default=DEFAULT_EDIT_GUIDANCE)
-    edit.add_argument("--image-guidance", type=float, default=DEFAULT_IMAGE_GUIDANCE)
+    edit.add_argument("--guidance", type=float, default=DEFAULT_GUIDANCE)
+    # accepted for CLI compat; not used by SD3.5 img2img backend
+    edit.add_argument("--image-guidance", type=float, default=1.5)
     edit.add_argument("--seed", type=int)
 
     return parser
@@ -263,18 +258,21 @@ def main() -> int:
                 args.output,
                 args.steps,
                 args.guidance,
-                args.image_guidance,
                 args.seed,
             )
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    print(json.dumps({
-        "model": EDIT_MODEL_ID if args.command == "edit" else MODEL_ID,
-        "command": args.command,
-        "output_path": str(output),
-    }))
+    print(
+        json.dumps(
+            {
+                "model": MODEL_NAME,
+                "command": args.command,
+                "output_path": str(output),
+            }
+        )
+    )
     return 0
 
 
