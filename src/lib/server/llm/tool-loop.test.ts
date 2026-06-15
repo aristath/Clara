@@ -167,44 +167,10 @@ describe("streamWithTools", () => {
 		expect(create).toHaveBeenCalledTimes(2)
 	})
 
-	it("recovers an XML tool call from a backend parse error and continues", async () => {
-		let call = 0
-		const create = vi.fn(() => {
-			call++
-			if (call === 1) {
-				return Promise.resolve({
-					[Symbol.asyncIterator]() {
-						// Mirror llama.cpp throwing a tool-call parse error whose
-						// message carries the raw <tool_call> text.
-						return {
-							next: () =>
-								Promise.reject(
-									new Error(
-										'Failed to parse input at pos 12: <tool_call><function=missing_tool>{"x":1}</function></tool_call>',
-									),
-								),
-						}
-					},
-				})
-			}
-			return Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }]))
-		})
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
-
-		const chunks = []
-		for await (const chunk of streamWithTools(client, "model", "prompt", [])) chunks.push(chunk)
-
-		// Recovered the tool call instead of failing, so it ran a second round.
-		expect(create).toHaveBeenCalledTimes(2)
-		expect(chunks.find((c) => c.kind === "done")?.result).toBe("Done.")
-	})
-
-	it("does not inject a malformed (un-parseable) recovered tool call; rethrows instead", async () => {
-		// Regression: a backend error carrying a truncated tool call ("{") must
-		// not be turned into an assistant message with invalid arguments, which
-		// the backend would then 500 on. The turn should fail cleanly.
+	it("rethrows a backend error instead of recovering tool calls from its text", async () => {
+		// Tool-call parsing is the backend's job (native tool_calls via jinja);
+		// there is deliberately no app-side recovery, so a stream error always
+		// surfaces rather than being mined for <tool_call> text.
 		const create = vi.fn(() =>
 			Promise.resolve({
 				[Symbol.asyncIterator]() {
@@ -212,7 +178,7 @@ describe("streamWithTools", () => {
 						next: () =>
 							Promise.reject(
 								new Error(
-									"Failed to parse input at pos 2: <tool_call><function=todo_add>{</function></tool_call>",
+									'Failed to parse input at pos 12: <tool_call><function=missing_tool>{"x":1}</function></tool_call>',
 								),
 							),
 					}
@@ -228,7 +194,6 @@ describe("streamWithTools", () => {
 				// Drain the generator.
 			}
 		}).rejects.toThrow("Failed to parse input")
-		// Only the failing round ran — no second round with a poisoned message.
 		expect(create).toHaveBeenCalledTimes(1)
 	})
 

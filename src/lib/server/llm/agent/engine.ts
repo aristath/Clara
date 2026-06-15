@@ -46,8 +46,6 @@ export async function* runAgent(config: AgentConfig): AsyncGenerator<AgentEvent,
 
 	while (true) {
 		if (config.signal?.aborted) return { content, messages, rounds, stoppedReason: "aborted" }
-		if (rounds >= config.maxRounds) return { content, messages, rounds, stoppedReason: "max_rounds" }
-		rounds++
 
 		const decoded = decodeStream(config.stream(messages, config.tools))
 		let next = await decoded.next()
@@ -59,7 +57,12 @@ export async function* runAgent(config: AgentConfig): AsyncGenerator<AgentEvent,
 		content = turn.content
 		messages.push(buildAssistantMessage(turn.content, turn.toolCalls))
 
+		// No tools: the turn is the final answer. Otherwise spend a tool round —
+		// but only after letting the model produce this turn, so once the budget
+		// is exhausted it still gets a chance to finalize before we stop.
 		if (turn.toolCalls.length === 0) return { content, messages, rounds, stoppedReason: "done" }
+		if (rounds >= config.maxRounds) return { content, messages, rounds, stoppedReason: "max_rounds" }
+		rounds++
 
 		for (const call of turn.toolCalls) {
 			yield { kind: "tool-start", call }
