@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { useState } from "react"
+import { SetHeaderActionsProvider } from "./header-actions"
 import { NavDrawer } from "./NavDrawer"
 import { TopBar } from "./TopBar"
 import "./shell.css"
@@ -31,6 +32,7 @@ export function AppShell({
 	children,
 }: AppShellProps) {
 	const [navOpen, setNavOpen] = useState(false)
+	const [headerActions, setHeaderActions] = useState<ReactNode>(null)
 	const closeNav = () => setNavOpen(false)
 
 	function handleNavigate(to: string) {
@@ -40,15 +42,24 @@ export function AppShell({
 
 	return (
 		<div className="app-frame">
-			<TopBar title={title} dark={dark} onOpenNav={() => setNavOpen(true)} onToggleTheme={onToggleTheme} />
+			<TopBar
+				title={title}
+				dark={dark}
+				onOpenNav={() => setNavOpen(true)}
+				onToggleTheme={onToggleTheme}
+				actions={headerActions}
+			/>
 			<NavDrawer
 				opened={navOpen}
 				onClose={closeNav}
 				currentPath={currentPath}
+				dark={dark}
 				onNavigate={handleNavigate}
 				extra={renderDrawerExtra?.(closeNav)}
 			/>
-			<main className="main app-main">{children}</main>
+			<SetHeaderActionsProvider value={setHeaderActions}>
+				<main className="main app-main">{children}</main>
+			</SetHeaderActionsProvider>
 		</div>
 	)
 }

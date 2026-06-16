@@ -153,3 +153,34 @@
 	max-height: 40dvh;
 	overflow-y: auto;
 }
+
+/* Tool-call chips: compact and inline so a run of them wraps onto a line or two
+   instead of stacking as full-width bars. They expand to a full block when opened. */
+.markdown-content .tool-details {
+	display: inline-block;
+	vertical-align: top;
+	max-width: 100%;
+	margin: 0.15rem 0.3rem 0.15rem 0;
+	border: 1px solid light-dark(rgba(18, 24, 22, 0.14), rgba(229, 222, 205, 0.12));
+	border-radius: 999px;
+	background: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.05));
+}
+
+.markdown-content .tool-details summary {
+	padding: 0.12rem 0.65rem;
+	font-size: 0.7rem;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.markdown-content .tool-details[open] {
+	display: block;
+	margin: 0.35rem 0;
+	border-radius: 10px;
+	border-left-width: 2px;
+}
+
+.markdown-content .tool-details[open] summary {
+	white-space: normal;
+}

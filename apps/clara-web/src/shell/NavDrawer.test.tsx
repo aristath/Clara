@@ -16,7 +16,7 @@ describe("shell/NavDrawer", () => {
 
 	it("renders the primary destinations and a More entry when open", async () => {
 		view = await renderUi(
-			<NavDrawer opened onClose={() => undefined} currentPath="/chat" onNavigate={() => undefined} />,
+			<NavDrawer opened onClose={() => undefined} currentPath="/chat" dark onNavigate={() => undefined} />,
 		)
 		expect(document.body.textContent).toContain("Chat")
 		expect(document.body.textContent).toContain("Calendar")
@@ -27,7 +27,7 @@ describe("shell/NavDrawer", () => {
 	it("navigates when a destination is tapped", async () => {
 		const onNavigate = vi.fn()
 		view = await renderUi(
-			<NavDrawer opened onClose={() => undefined} currentPath="/chat" onNavigate={onNavigate} />,
+			<NavDrawer opened onClose={() => undefined} currentPath="/chat" dark onNavigate={onNavigate} />,
 		)
 		const calendar = [...document.body.querySelectorAll("button")].find((node) =>
 			node.textContent?.includes("Calendar"),
@@ -38,7 +38,13 @@ describe("shell/NavDrawer", () => {
 
 	it("stays hidden when closed", async () => {
 		view = await renderUi(
-			<NavDrawer opened={false} onClose={() => undefined} currentPath="/chat" onNavigate={() => undefined} />,
+			<NavDrawer
+				opened={false}
+				onClose={() => undefined}
+				currentPath="/chat"
+				dark
+				onNavigate={() => undefined}
+			/>,
 		)
 		expect(document.body.textContent).not.toContain("Calendar")
 	})

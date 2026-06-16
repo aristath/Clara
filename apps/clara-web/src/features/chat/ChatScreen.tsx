@@ -23,6 +23,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { clara } from "@/client"
 import { ErrorPane, LoadingPane } from "@/components/DataState"
 import { queryKeys } from "@/query-keys"
+import { useSetHeaderActions } from "@/shell/header-actions"
 import { Text } from "@/ui"
 import { ChatActions } from "./ChatActions"
 import { ChatSettingsSheet } from "./ChatSettingsSheet"
@@ -52,6 +53,7 @@ interface StreamTarget {
 
 export function ChatScreen() {
 	const queryClient = useQueryClient()
+	const setHeaderActions = useSetHeaderActions()
 	const session = useSessions()
 	const activeId = session.activeId
 	const activeSession = session.activeSession
@@ -148,7 +150,7 @@ export function ChatScreen() {
 	// Load the active session's messages and reconnect to any in-progress run. Kept as an
 	// effect (not the render-phase data-sync remedy) because it drives the streaming-reconnect
 	// lifecycle defined below; restructuring it risks regressing the primary chat feature.
-	/* eslint-disable react-hooks/set-state-in-effect -- streaming reconnect lifecycle */
+	/* eslint-disable react-hooks/set-state-in-effect, react-hooks/immutability -- streaming reconnect lifecycle; reconnectActiveRun is declared below */
 	useEffect(() => {
 		if (!activeId) {
 			setMessages([])
@@ -173,7 +175,7 @@ export function ChatScreen() {
 		setContextUsage(null)
 		if (!archivedMode && !runningSessionId) void reconnectActiveRun(activeId)
 	}, [activeId, archivedMode, messagesQuery.data, runningSessionId])
-	/* eslint-enable react-hooks/set-state-in-effect */
+	/* eslint-enable react-hooks/set-state-in-effect, react-hooks/immutability */
 
 	useEffect(() => {
 		const refresh = () => {
@@ -201,6 +203,28 @@ export function ChatScreen() {
 	useEffect(() => {
 		return () => abortRef.current?.abort()
 	}, [])
+
+	// Render the chat's actions into the shared top bar instead of a separate row.
+	// Handlers are intentionally omitted from deps: they're recreated each render but
+	// stay valid, and including them would loop (the registration re-renders this tree).
+	useEffect(() => {
+		setHeaderActions(
+			<ChatActions
+				hasActiveSession={Boolean(activeSession)}
+				archived={archivedMode}
+				disabled={isRunning || session.isMutating}
+				onNewChat={() => void session.create()}
+				onRename={openRename}
+				onClear={() => void clearCurrentChat()}
+				onCompact={() => void compactCurrentChat()}
+				onOpenSettings={() => setSettingsOpen(true)}
+				onArchiveToggle={() => activeSession && void session.setArchived(activeSession.id, !archivedMode)}
+				onDelete={() => setShowDelete(true)}
+			/>,
+		)
+		return () => setHeaderActions(null)
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- handlers omitted on purpose; see note above
+	}, [setHeaderActions, activeSession, activeId, archivedMode, isRunning, session.isMutating, messages.length])
 
 	const defaultModel = settingsQuery.data?.defaultModel ?? ""
 	const modelOptions = useMemo(() => {
@@ -281,6 +305,7 @@ export function ChatScreen() {
 		const existingMessages = existingOverride ?? (activeIdRef.current === targetSessionId ? messages : [])
 		const content = messageContentFromTextAndImages(text, images)
 		// Local de-dup key. crypto.randomUUID() is unavailable on Clara's plain-HTTP LAN deployment.
+		// eslint-disable-next-line react-hooks/purity -- Date.now()/Math.random() required for the optimistic key
 		const keySeed = `${Date.now()}-${Math.random().toString(36).slice(2)}`
 		const userKey = `user-${keySeed}`
 		const assistantKey = `assistant-${keySeed}`
@@ -728,19 +753,6 @@ export function ChatScreen() {
 
 	return (
 		<div className="chat-screen">
-			<ChatActions
-				hasActiveSession={Boolean(activeSession)}
-				archived={archivedMode}
-				disabled={isRunning || session.isMutating}
-				onNewChat={() => void session.create()}
-				onRename={openRename}
-				onClear={() => void clearCurrentChat()}
-				onCompact={() => void compactCurrentChat()}
-				onOpenSettings={() => setSettingsOpen(true)}
-				onArchiveToggle={() => activeSession && void session.setArchived(activeSession.id, !archivedMode)}
-				onDelete={() => setShowDelete(true)}
-			/>
-
 			<MessageList
 				messages={messages}
 				reactions={reactions}

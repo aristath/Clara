@@ -9,6 +9,14 @@ import { AppShell } from "./shell/AppShell"
 import { MoreScreen } from "./shell/MoreScreen"
 import { MORE_NAV, PRIMARY_NAV } from "./shell/nav-items"
 
+const NAV_TITLES = new Map([...PRIMARY_NAV, ...MORE_NAV].map((item) => [item.to, item.label]))
+
+function titleForPath(path: string): string {
+	if (path === "/" || path === "/chat") return "" // chat is the conversation; no header title
+	if (path === "/more") return "More"
+	return NAV_TITLES.get(path) ?? ""
+}
+
 const Chat = lazy(() => import("./routes/Chat").then((module) => ({ default: module.Chat })))
 const Artifacts = lazy(() => import("./routes/Artifacts").then((module) => ({ default: module.Artifacts })))
 const Avatar = lazy(() => import("./routes/Avatar").then((module) => ({ default: module.Avatar })))
@@ -23,14 +31,6 @@ const MemoryView = lazy(() => import("./routes/MemoryView").then((module) => ({ 
 const CalendarView = lazy(() => import("./routes/CalendarView").then((module) => ({ default: module.CalendarView })))
 const TodosView = lazy(() => import("./routes/TodosView").then((module) => ({ default: module.TodosView })))
 const Skills = lazy(() => import("./routes/Skills").then((module) => ({ default: module.Skills })))
-
-const NAV_TITLES = new Map([...PRIMARY_NAV, ...MORE_NAV].map((item) => [item.to, item.label]))
-
-function titleForPath(path: string): string {
-	if (path === "/" || path === "/chat") return "Clara"
-	if (path === "/more") return "More"
-	return NAV_TITLES.get(path) ?? "Clara"
-}
 
 export function App() {
 	const location = useLocation()

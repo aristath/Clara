@@ -79,7 +79,6 @@ export function Profile() {
 		<Stack gap="md">
 			<Group justify="space-between" align="flex-start">
 				<div>
-					<Title order={1}>Profile</Title>
 					<Text c="dimmed" size="sm">
 						{profileQuery.data.id}
 					</Text>

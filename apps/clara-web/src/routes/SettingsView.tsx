@@ -45,6 +45,7 @@ import {
 	type UserPreferences,
 } from "@clara/shared"
 import { clara } from "../client"
+import { formatDateTime } from "../format"
 import { CodeEditor } from "../components/CodeEditor"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { confirmDiscardSettingsChanges, setSettingsDirty } from "../dirty-state"
@@ -211,7 +212,6 @@ export function SettingsView() {
 		<Stack gap="md" className="settings-workbench">
 			<Group justify="space-between" align="flex-start">
 				<div>
-					<Title order={1}>Settings</Title>
 					<Text c="dimmed" size="sm">
 						Runtime, identity, memory, and tool contract.
 					</Text>
@@ -956,7 +956,7 @@ function IdentityHistory({ target, label }: { target: IdentityTarget; label: str
 						<Group key={v.version} justify="space-between" gap="xs" wrap="nowrap">
 							<Text size="xs" c={index === 0 ? undefined : "dimmed"}>
 								v{v.version}
-								{index === 0 ? " (current)" : ""} · {new Date(v.updatedAt).toLocaleString()}
+								{index === 0 ? " (current)" : ""} · {formatDateTime(v.updatedAt)}
 							</Text>
 							{index > 0 && (
 								<Tooltip label={`Restore v${v.version} as the newest version`}>

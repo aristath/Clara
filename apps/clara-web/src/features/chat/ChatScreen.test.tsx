@@ -65,6 +65,5 @@ describe("chat/ChatScreen", () => {
 		// messages query settling, which is timing-sensitive under full-suite load.
 		expect(view.container.querySelector('textarea[aria-label="Message"]')).toBeTruthy()
 		expect(view.container.querySelector('button[aria-label="Send"]')).toBeTruthy()
-		expect(view.container.querySelector(".chat-actions")).toBeTruthy()
 	})
 })

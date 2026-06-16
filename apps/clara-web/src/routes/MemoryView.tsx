@@ -192,7 +192,6 @@ export function MemoryView() {
 		<Stack gap="md" className="memory-workbench">
 			<Group justify="space-between" align="flex-start">
 				<div>
-					<Title order={1}>Memory</Title>
 					<Text c="dimmed" size="sm">
 						{memoryStoreLabel(statsQuery.data)}
 					</Text>

@@ -177,7 +177,6 @@ export function Skills() {
 		<Stack gap="md" className="skills-workbench">
 			<Group justify="space-between" align="flex-start">
 				<div>
-					<Title order={1}>Skills</Title>
 					<Text c="dimmed" size="sm">
 						{skills.length} configured skills
 					</Text>

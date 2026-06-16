@@ -10,7 +10,6 @@ import {
 	Stack,
 	Table,
 	Text,
-	Title,
 	Tooltip,
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -143,7 +142,6 @@ export function Diagnostics() {
 		<Stack gap="md" className="diagnostics-workbench">
 			<Group justify="space-between" align="flex-start">
 				<div>
-					<Title order={1}>Diagnostics</Title>
 					<Text c="dimmed" size="sm">
 						Service, scheduler, MCP, memory, and disk state
 					</Text>
