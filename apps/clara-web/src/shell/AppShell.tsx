@@ -11,6 +11,8 @@ export interface AppShellProps {
 	onToggleTheme: () => void
 	/** Returns false to veto navigation (e.g. unsaved changes), keeping the drawer open. */
 	onNavigate: (to: string) => boolean
+	/** Feature content for the drawer (e.g. chat recents); receives a drawer-close callback. */
+	renderDrawerExtra?: (close: () => void) => ReactNode
 	children: ReactNode
 }
 
@@ -19,12 +21,21 @@ export interface AppShellProps {
  * routed content. Owns only the drawer open/close state; theme and navigation
  * decisions live at the composition root.
  */
-export function AppShell({ title, dark, currentPath, onToggleTheme, onNavigate, children }: AppShellProps) {
+export function AppShell({
+	title,
+	dark,
+	currentPath,
+	onToggleTheme,
+	onNavigate,
+	renderDrawerExtra,
+	children,
+}: AppShellProps) {
 	const [navOpen, setNavOpen] = useState(false)
+	const closeNav = () => setNavOpen(false)
 
 	function handleNavigate(to: string) {
 		const navigated = onNavigate(to)
-		if (navigated !== false) setNavOpen(false)
+		if (navigated !== false) closeNav()
 	}
 
 	return (
@@ -32,9 +43,10 @@ export function AppShell({ title, dark, currentPath, onToggleTheme, onNavigate, 
 			<TopBar title={title} dark={dark} onOpenNav={() => setNavOpen(true)} onToggleTheme={onToggleTheme} />
 			<NavDrawer
 				opened={navOpen}
-				onClose={() => setNavOpen(false)}
+				onClose={closeNav}
 				currentPath={currentPath}
 				onNavigate={handleNavigate}
+				extra={renderDrawerExtra?.(closeNav)}
 			/>
 			<main className="main app-main">{children}</main>
 		</div>

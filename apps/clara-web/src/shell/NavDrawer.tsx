@@ -1,4 +1,5 @@
 import { MoreHorizontal } from "lucide-react"
+import type { ReactNode } from "react"
 import { Heading, Sheet } from "@/ui"
 import { ProfileSwitcher } from "../components/ProfileSwitcher"
 import { NavRow } from "./NavRow"
@@ -9,6 +10,8 @@ export interface NavDrawerProps {
 	onClose: () => void
 	currentPath: string
 	onNavigate: (to: string) => void
+	/** Feature-supplied content rendered below the primary nav (e.g. chat recents). */
+	extra?: ReactNode
 }
 
 /**
@@ -16,9 +19,9 @@ export interface NavDrawerProps {
  * plus a "More" entry to everything else; the recents (chat history) list is
  * added once session state is lifted out of the Chat route.
  */
-export function NavDrawer({ opened, onClose, currentPath, onNavigate }: NavDrawerProps) {
+export function NavDrawer({ opened, onClose, currentPath, onNavigate, extra }: NavDrawerProps) {
 	return (
-		<Sheet opened={opened} onClose={onClose} position="left" size="17rem" className="nav-drawer">
+		<Sheet opened={opened} onClose={onClose} position="left" size="18rem" className="nav-drawer">
 			<div className="nav-drawer-body">
 				<div className="nav-drawer-head">
 					<Heading level={1}>Clara</Heading>
@@ -41,6 +44,7 @@ export function NavDrawer({ opened, onClose, currentPath, onNavigate }: NavDrawe
 						onClick={() => onNavigate("/more")}
 					/>
 				</nav>
+				{extra ? <div className="nav-drawer-extra">{extra}</div> : null}
 			</div>
 		</Sheet>
 	)
