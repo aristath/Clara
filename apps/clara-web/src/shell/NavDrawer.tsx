@@ -1,0 +1,47 @@
+import { MoreHorizontal } from "lucide-react"
+import { Heading, Sheet } from "@/ui"
+import { ProfileSwitcher } from "../components/ProfileSwitcher"
+import { NavRow } from "./NavRow"
+import { PRIMARY_NAV } from "./nav-items"
+
+export interface NavDrawerProps {
+	opened: boolean
+	onClose: () => void
+	currentPath: string
+	onNavigate: (to: string) => void
+}
+
+/**
+ * Left navigation drawer. Top holds the thumb-reachable primary destinations
+ * plus a "More" entry to everything else; the recents (chat history) list is
+ * added once session state is lifted out of the Chat route.
+ */
+export function NavDrawer({ opened, onClose, currentPath, onNavigate }: NavDrawerProps) {
+	return (
+		<Sheet opened={opened} onClose={onClose} position="left" size="17rem" className="nav-drawer">
+			<div className="nav-drawer-body">
+				<div className="nav-drawer-head">
+					<Heading level={1}>Clara</Heading>
+					<ProfileSwitcher />
+				</div>
+				<nav className="nav-drawer-nav" aria-label="Primary navigation">
+					{PRIMARY_NAV.map((item) => (
+						<NavRow
+							key={item.to}
+							icon={item.icon}
+							label={item.label}
+							active={currentPath === item.to}
+							onClick={() => onNavigate(item.to)}
+						/>
+					))}
+					<NavRow
+						icon={MoreHorizontal}
+						label="More"
+						active={currentPath === "/more"}
+						onClick={() => onNavigate("/more")}
+					/>
+				</nav>
+			</div>
+		</Sheet>
+	)
+}
