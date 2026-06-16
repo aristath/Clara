@@ -9,6 +9,7 @@ export interface NavDrawerProps {
 	opened: boolean
 	onClose: () => void
 	currentPath: string
+	dark: boolean
 	onNavigate: (to: string) => void
 	/** Feature-supplied content rendered below the primary nav (e.g. chat recents). */
 	extra?: ReactNode
@@ -19,12 +20,23 @@ export interface NavDrawerProps {
  * plus a "More" entry to everything else; the recents (chat history) list is
  * added once session state is lifted out of the Chat route.
  */
-export function NavDrawer({ opened, onClose, currentPath, onNavigate, extra }: NavDrawerProps) {
+export function NavDrawer({ opened, onClose, currentPath, dark, onNavigate, extra }: NavDrawerProps) {
 	return (
 		<Sheet opened={opened} onClose={onClose} position="left" size="18rem" className="nav-drawer">
 			<div className="nav-drawer-body">
 				<div className="nav-drawer-head">
-					<Heading level={1}>Clara</Heading>
+					<div className="nav-drawer-brand">
+						<iframe
+							key={dark ? "dark" : "light"}
+							className="nav-drawer-avatar"
+							src={`/api/avatar/embed?theme=${dark ? "dark" : "light"}`}
+							title="Clara"
+							aria-hidden="true"
+							tabIndex={-1}
+							scrolling="no"
+						/>
+						<Heading level={1}>Clara</Heading>
+					</div>
 					<ProfileSwitcher />
 				</div>
 				<nav className="nav-drawer-nav" aria-label="Primary navigation">

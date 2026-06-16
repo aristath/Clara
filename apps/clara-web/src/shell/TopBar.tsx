@@ -1,4 +1,5 @@
 import { Menu as MenuIcon, Moon, Sun } from "lucide-react"
+import type { ReactNode } from "react"
 import { Heading, IconButton } from "@/ui"
 
 export interface TopBarProps {
@@ -6,34 +7,29 @@ export interface TopBarProps {
 	dark: boolean
 	onOpenNav: () => void
 	onToggleTheme: () => void
+	/** Screen-specific actions, rendered left of the theme toggle. */
+	actions?: ReactNode
 }
 
 /**
- * Fixed top bar: drawer toggle on the left, Clara's live avatar + title in the
- * middle, theme toggle on the right. Theme state is passed in so the bar stays
- * a pure presentational component.
+ * Minimal fixed top bar: drawer toggle + screen title on the left; the active
+ * screen's actions plus the theme toggle on the right. Branding lives in the drawer.
  */
-export function TopBar({ title, dark, onOpenNav, onToggleTheme }: TopBarProps) {
+export function TopBar({ title, dark, onOpenNav, onToggleTheme, actions }: TopBarProps) {
 	return (
 		<header className="app-topbar">
-			<IconButton aria-label="Open navigation" onClick={onOpenNav}>
-				<MenuIcon size={20} />
-			</IconButton>
-			<div className="app-topbar-brand">
-				<iframe
-					key={dark ? "dark" : "light"}
-					className="app-topbar-avatar"
-					src={`/api/avatar/embed?theme=${dark ? "dark" : "light"}`}
-					title="Clara"
-					aria-hidden="true"
-					tabIndex={-1}
-					scrolling="no"
-				/>
-				<Heading level={1}>{title}</Heading>
+			<div className="app-topbar-lead">
+				<IconButton aria-label="Open navigation" onClick={onOpenNav}>
+					<MenuIcon size={20} />
+				</IconButton>
+				{title ? <Heading level={1}>{title}</Heading> : null}
 			</div>
-			<IconButton aria-label={dark ? "Light mode" : "Dark mode"} onClick={onToggleTheme}>
-				{dark ? <Sun size={18} /> : <Moon size={18} />}
-			</IconButton>
+			<div className="app-topbar-actions">
+				{actions}
+				<IconButton aria-label={dark ? "Light mode" : "Dark mode"} onClick={onToggleTheme}>
+					{dark ? <Sun size={18} /> : <Moon size={18} />}
+				</IconButton>
+			</div>
 		</header>
 	)
 }

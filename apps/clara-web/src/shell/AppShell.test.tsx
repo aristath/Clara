@@ -42,7 +42,7 @@ describe("shell/AppShell", () => {
 
 	it("renders the routed content", async () => {
 		view = await renderUi(
-			<AppShell title="Clara" dark currentPath="/chat" onToggleTheme={() => undefined} onNavigate={() => true}>
+			<AppShell title="Demo" dark currentPath="/chat" onToggleTheme={() => undefined} onNavigate={() => true}>
 				<span>page body</span>
 			</AppShell>,
 		)
@@ -52,7 +52,7 @@ describe("shell/AppShell", () => {
 	it("navigates and closes the drawer on a primary destination", async () => {
 		const onNavigate = vi.fn(() => true)
 		view = await renderUi(
-			<AppShell title="Clara" dark currentPath="/chat" onToggleTheme={() => undefined} onNavigate={onNavigate}>
+			<AppShell title="Demo" dark currentPath="/chat" onToggleTheme={() => undefined} onNavigate={onNavigate}>
 				<span>page body</span>
 			</AppShell>,
 		)
@@ -66,7 +66,7 @@ describe("shell/AppShell", () => {
 	it("keeps the drawer open when navigation is vetoed", async () => {
 		const onNavigate = vi.fn(() => false)
 		view = await renderUi(
-			<AppShell title="Clara" dark currentPath="/chat" onToggleTheme={() => undefined} onNavigate={onNavigate}>
+			<AppShell title="Demo" dark currentPath="/chat" onToggleTheme={() => undefined} onNavigate={onNavigate}>
 				<span>page body</span>
 			</AppShell>,
 		)

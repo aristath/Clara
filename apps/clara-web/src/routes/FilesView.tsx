@@ -207,7 +207,6 @@ export function FilesView() {
 		<Stack gap="md" className="files-workbench">
 			<Group justify="space-between" align="flex-start">
 				<div>
-					<Title order={1}>Files</Title>
 					<Text c="dimmed" size="sm">
 						@/{path}
 					</Text>

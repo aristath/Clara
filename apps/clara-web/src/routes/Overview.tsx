@@ -29,7 +29,6 @@ export function Overview() {
 		<Stack gap="md">
 			<Group justify="space-between" align="flex-start">
 				<div>
-					<Title order={1}>Runtime</Title>
 					<Text c="dimmed" size="sm">
 						Current server state from Clara API.
 					</Text>

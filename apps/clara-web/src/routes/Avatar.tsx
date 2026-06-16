@@ -305,7 +305,6 @@ export function Avatar() {
 		<Stack gap="md" className="avatar-workbench">
 			<Group justify="space-between" align="flex-start">
 				<div>
-					<Title order={1}>Avatar</Title>
 					<Text c="dimmed" size="sm">
 						Map Clara runtime events to expression ranges
 					</Text>

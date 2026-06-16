@@ -11,6 +11,9 @@ export function MarkdownSegments({ text, streaming }: { text: string; streaming:
 	return (
 		<div className="markdown-content">
 			{segments.map((segment, index) => {
+				// The gap between adjacent tool/think markers is an empty text segment;
+				// rendering it as a block <div> would break the inline flow of tool chips.
+				if (segment.type === "text" && !segment.text.trim()) return null
 				const html = renderMarkdown(segment.text)
 				if (segment.type === "think") {
 					return (

@@ -324,7 +324,6 @@ export function Tasks() {
 		<Stack gap="md" className="task-workbench">
 			<Group justify="space-between" align="flex-start">
 				<div>
-					<Title order={1}>Tasks</Title>
 					<Text c="dimmed" size="sm">
 						{tasks.length} task definitions
 					</Text>

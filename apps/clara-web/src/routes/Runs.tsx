@@ -81,7 +81,6 @@ export function Runs() {
 		<Stack gap="md" className="fill">
 			<Group justify="space-between" align="flex-start">
 				<div>
-					<Title order={1}>Runs</Title>
 					<Text c="dimmed" size="sm">
 						{runs.length} recent runs
 					</Text>

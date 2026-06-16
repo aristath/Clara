@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Card, Group, Image, SimpleGrid, Stack, Text, Title, Tooltip } from "@mantine/core"
+import { ActionIcon, Badge, Button, Card, Group, Image, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy, ExternalLink, FileImage, RefreshCw, Upload } from "lucide-react"
 import { useRef, useState } from "react"
@@ -55,7 +55,6 @@ export function Artifacts() {
 		<Stack gap="md" className="artifacts-workbench">
 			<Group justify="space-between" align="flex-start">
 				<div>
-					<Title order={1}>Artifacts</Title>
 					<Text c="dimmed" size="sm">
 						{assets.length} assets in the local library
 					</Text>
