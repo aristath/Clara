@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import { normalizeContent, textContent, type LocalChatMessage } from "@clara/shared"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { renderUi, type RenderResult } from "@/test/render"
+import { MessageRow } from "./MessageRow"
+
+function row(message: LocalChatMessage, overrides: Partial<Parameters<typeof MessageRow>[0]> = {}) {
+	return (
+		<MessageRow
+			message={message}
+			streaming={false}
+			editing={false}
+			editable={false}
+			editContent=""
+			onEditContentChange={() => undefined}
+			onStartEdit={() => undefined}
+			onSaveEdit={() => undefined}
+			onRevert={() => undefined}
+			onCancelEdit={() => undefined}
+			onReact={() => undefined}
+			{...overrides}
+		/>
+	)
+}
+
+describe("chat/MessageRow", () => {
+	let view: RenderResult | null = null
+	afterEach(() => {
+		view?.unmount()
+		view = null
+	})
+
+	it("renders assistant markdown and a reaction row for a saved reply", async () => {
+		const message: LocalChatMessage = { id: 7, role: "assistant", content: normalizeContent("Hello **there**") }
+		view = await renderUi(row(message))
+		expect(view.container.querySelector(".markdown-content")?.innerHTML).toContain("<strong>there</strong>")
+		expect(view.container.querySelector('button[aria-label="heart"]')).toBeTruthy()
+	})
+
+	it("renders an editor with Resend when a user message is being edited", async () => {
+		const onSaveEdit = vi.fn()
+		const message: LocalChatMessage = { id: 3, role: "user", content: textContent("draft") }
+		view = await renderUi(row(message, { editing: true, editContent: "draft", onSaveEdit }))
+		const resend = [...view.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Resend"))
+		expect(resend).toBeTruthy()
+		resend?.click()
+		expect(onSaveEdit).toHaveBeenCalledOnce()
+	})
+})
