@@ -1,0 +1,875 @@
+import {
+	deviceSettingsFromSettings,
+	displayText,
+	errorMessage,
+	firstNonEmpty,
+	imagePartFromAsset,
+	isAbortError,
+	messageContentFromTextAndImages,
+	normalizeContent,
+	parseSlashCommand,
+	SLASH_COMMANDS,
+	textContent,
+	type ChatContextUsage,
+	type ChatRunStream,
+	type ImagePart,
+	type LocalChatMessage,
+	type Message,
+	type ReactionType,
+} from "@clara/shared"
+import { notifications } from "@mantine/notifications"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { clara } from "@/client"
+import { ErrorPane, LoadingPane } from "@/components/DataState"
+import { queryKeys } from "@/query-keys"
+import { Text } from "@/ui"
+import { ChatActions } from "./ChatActions"
+import { ChatSettingsSheet } from "./ChatSettingsSheet"
+import { Composer } from "./composer/Composer"
+import { SlashPanel } from "./composer/SlashPanel"
+import { SlashSuggestions } from "./composer/SlashSuggestions"
+import type { CommandPanelMode, SlashItem } from "./composer/slash-types"
+import { MessageList } from "./messages/MessageList"
+import { hasMessageBody, messageFromRow } from "./message-utils"
+import { DeleteSessionModal } from "./sessions/DeleteSessionModal"
+import { RenameSessionModal } from "./sessions/RenameSessionModal"
+import { useSessions } from "./session-context"
+import "./chat.css"
+
+// ".v2" intentionally abandons the legacy "clara.chatTemperature" key. A reader bug
+// (Number(null) === 0) cemented temperature 0 into every browser that never touched the
+// slider, so the old stored value is untrustworthy — drop it and let the 0.7 default apply.
+const TEMPERATURE_KEY = "clara.chatTemperature.v2"
+const CONTEXT_USAGE_KEY = "clara.chatContextUsage"
+const DEFAULT_TEMPERATURE = 0.7
+
+interface StreamTarget {
+	assistantId: number | null
+	clientKey: string
+	removeOnEmpty: boolean
+}
+
+export function ChatScreen() {
+	const queryClient = useQueryClient()
+	const session = useSessions()
+	const activeId = session.activeId
+	const activeSession = session.activeSession
+	const archivedMode = session.archivedMode
+
+	const [draft, setDraft] = useState("")
+	const [messages, setMessages] = useState<LocalChatMessage[]>([])
+	const [reactions, setReactions] = useState<Record<number, ReactionType>>({})
+	const [editingIndex, setEditingIndex] = useState<number | null>(null)
+	const [editContent, setEditContent] = useState("")
+	const [temperature, setTemperature] = useState(() => readStoredTemperature())
+	const [runningSessionId, setRunningSessionId] = useState<string | null>(null)
+	const [runId, setRunId] = useState<string | null>(null)
+	const [streamError, setStreamError] = useState("")
+	const [commandPanel, setCommandPanel] = useState<CommandPanelMode>(null)
+	const [commandBusy, setCommandBusy] = useState(false)
+	const [commandStatus, setCommandStatus] = useState<{ kind: "info" | "error"; text: string } | null>(null)
+	const [pendingImages, setPendingImages] = useState<ImagePart[]>([])
+	const [uploadError, setUploadError] = useState("")
+	const [contextUsage, setContextUsage] = useState<ChatContextUsage | null>(null)
+	const [contextUsageBySession, setContextUsageBySession] = useState<Record<string, number>>(() =>
+		loadContextUsageCache(),
+	)
+	const [settingsOpen, setSettingsOpen] = useState(false)
+	const [renameTarget, setRenameTarget] = useState(activeSession)
+	const [showRename, setShowRename] = useState(false)
+	const [showDelete, setShowDelete] = useState(false)
+
+	const abortRef = useRef<AbortController | null>(null)
+	const viewportRef = useRef<HTMLDivElement>(null)
+	const activeIdRef = useRef<string | null>(null)
+	const runningSessionIdRef = useRef<string | null>(null)
+	const reconnectSessionRef = useRef<string | null>(null)
+
+	const isRunning = Boolean(runningSessionId)
+
+	const settingsQuery = useQuery({ queryKey: queryKeys.settings, queryFn: () => clara.settings.get() })
+	const healthQuery = useQuery({ queryKey: queryKeys.health, queryFn: () => clara.health.get() })
+	const skillsQuery = useQuery({ queryKey: queryKeys.skills, queryFn: () => clara.skills.list(), staleTime: 60_000 })
+
+	const messagesQuery = useQuery({
+		queryKey: queryKeys.sessions.messages(activeId),
+		queryFn: () => (activeId ? loadSessionMessages(activeId) : Promise.resolve({ messages: [], reactions: {} })),
+		enabled: Boolean(activeId),
+		staleTime: isRunning ? Infinity : 0,
+	})
+
+	const uploadMutation = useMutation({
+		mutationFn: async (files: FileList) =>
+			Promise.all(
+				Array.from(files).map(async (file) =>
+					imagePartFromAsset(await clara.assets.upload(file), { urlForAsset: clara.assets.url }),
+				),
+			),
+		onSuccess: (images) => {
+			setPendingImages((current) => [...current, ...images])
+			setUploadError("")
+		},
+		onError: (error) => setUploadError(errorMessage(error)),
+	})
+	const saveDefaultModel = useMutation({
+		mutationFn: async (model: string) => {
+			const settings = settingsQuery.data ?? (await clara.settings.get())
+			await clara.settings.saveDevice(deviceSettingsFromSettings(settings, { defaultModel: model }))
+			return model
+		},
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.health }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.bootstrap }),
+			])
+		},
+		onError: (error) =>
+			notifications.show({ color: "red", title: "Model switch failed", message: errorMessage(error) }),
+	})
+
+	const isInputBusy = isRunning || commandBusy || uploadMutation.isPending
+	const chatInputDisabled = archivedMode || isInputBusy
+
+	useEffect(() => {
+		activeIdRef.current = activeId
+	}, [activeId])
+
+	useEffect(() => {
+		runningSessionIdRef.current = runningSessionId
+		session.setPollingPaused(Boolean(runningSessionId))
+	}, [runningSessionId, session])
+
+	useEffect(() => {
+		window.localStorage.setItem(TEMPERATURE_KEY, String(temperature))
+	}, [temperature])
+
+	// Load the active session's messages and reconnect to any in-progress run. Kept as an
+	// effect (not the render-phase data-sync remedy) because it drives the streaming-reconnect
+	// lifecycle defined below; restructuring it risks regressing the primary chat feature.
+	/* eslint-disable react-hooks/set-state-in-effect -- streaming reconnect lifecycle */
+	useEffect(() => {
+		if (!activeId) {
+			setMessages([])
+			setReactions({})
+			setEditingIndex(null)
+			return
+		}
+		if (runningSessionId === activeId) return
+		if (!messagesQuery.data) {
+			// Switched to a not-yet-loaded session: clear so the previous chat never lingers.
+			setMessages([])
+			setReactions({})
+			setEditingIndex(null)
+			setStreamError("")
+			setContextUsage(null)
+			return
+		}
+		setMessages(messagesQuery.data.messages.map(messageFromRow))
+		setReactions(messagesQuery.data.reactions)
+		setEditingIndex(null)
+		setStreamError("")
+		setContextUsage(null)
+		if (!archivedMode && !runningSessionId) void reconnectActiveRun(activeId)
+	}, [activeId, archivedMode, messagesQuery.data, runningSessionId])
+	/* eslint-enable react-hooks/set-state-in-effect */
+
+	useEffect(() => {
+		const refresh = () => {
+			if (document.visibilityState !== "visible") return
+			const sessionId = activeIdRef.current
+			if (!sessionId || runningSessionIdRef.current) return
+			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
+			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(sessionId) })
+			void reconnectActiveRun(sessionId)
+		}
+		window.addEventListener("focus", refresh)
+		document.addEventListener("visibilitychange", refresh)
+		return () => {
+			window.removeEventListener("focus", refresh)
+			document.removeEventListener("visibilitychange", refresh)
+		}
+	}, [queryClient])
+
+	useEffect(() => {
+		const viewport = viewportRef.current
+		if (!viewport || typeof viewport.scrollTo !== "function") return
+		viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" })
+	}, [messages, runningSessionId])
+
+	useEffect(() => {
+		return () => abortRef.current?.abort()
+	}, [])
+
+	const defaultModel = settingsQuery.data?.defaultModel ?? ""
+	const modelOptions = useMemo(() => {
+		const models = healthQuery.data?.llm?.models ?? []
+		return [...new Set([defaultModel, ...models].filter(Boolean))]
+	}, [defaultModel, healthQuery.data?.llm?.models])
+	const configuredContextSize = settingsQuery.data?.contextSize
+	const modelContexts = healthQuery.data?.llm?.modelContexts
+	const modelContextWindow = useMemo(() => {
+		const fallback = configuredContextSize && configuredContextSize > 0 ? configuredContextSize : null
+		if (!defaultModel) return fallback
+		return modelContexts?.[defaultModel] ?? fallback
+	}, [defaultModel, modelContexts, configuredContextSize])
+	const enabledSkills = useMemo(
+		() =>
+			(skillsQuery.data ?? [])
+				.filter((skill) => skill.disabled !== true)
+				.sort((a, b) => a.id.localeCompare(b.id)),
+		[skillsQuery.data],
+	)
+	const slashItems = useMemo<SlashItem[]>(
+		() => [
+			...SLASH_COMMANDS.map((command) => ({ kind: "command" as const, ...command })),
+			...enabledSkills.map((skill) => ({
+				kind: "skill" as const,
+				name: skill.id,
+				usage: `/${skill.id} <request>`,
+				description: skill.description || skill.name,
+				skill,
+			})),
+		],
+		[enabledSkills],
+	)
+	const slashDraft = draft.trimStart().startsWith("/") ? draft.trimStart() : ""
+	const slashSuggestions = useMemo(() => {
+		if (!slashDraft || commandPanel) return []
+		const query = slashDraft.slice(1).split(/\s+/, 1)[0].toLowerCase()
+		return slashItems.filter((item) => item.name.toLowerCase().startsWith(query))
+	}, [commandPanel, slashDraft, slashItems])
+
+	const contextUsedTokens = contextUsage?.totalTokens ?? (activeId ? (contextUsageBySession[activeId] ?? null) : null)
+	const contextDetail =
+		contextUsedTokens === null
+			? "No context usage reported yet"
+			: modelContextWindow
+				? `${contextUsedTokens.toLocaleString()} of ${modelContextWindow.toLocaleString()} tokens`
+				: `${contextUsedTokens.toLocaleString()} tokens`
+
+	if (session.isLoading) return <LoadingPane label="Loading chat" />
+	if (session.isError) return <ErrorPane error={session.error} onRetry={session.refetch} />
+
+	async function ensureSession(): Promise<string> {
+		if (activeId) return activeId
+		const created = await session.create()
+		return created.id
+	}
+
+	async function sendMessage() {
+		const text = draft.trim()
+		if (archivedMode || (!text && pendingImages.length === 0) || isInputBusy) return
+		if (text.startsWith("/") && pendingImages.length === 0) {
+			const handled = await runSlashCommand(text)
+			if (handled) return
+		}
+		await sendChatMessage(text)
+	}
+
+	async function sendChatMessage(
+		text: string,
+		skillId?: string,
+		imageOverride?: ImagePart[],
+		existingOverride?: LocalChatMessage[],
+	) {
+		const images = imageOverride ?? pendingImages
+		if (archivedMode || (!text && images.length === 0) || isInputBusy) return
+
+		const targetSessionId = await ensureSession()
+		const existingMessages = existingOverride ?? (activeIdRef.current === targetSessionId ? messages : [])
+		const content = messageContentFromTextAndImages(text, images)
+		// Local de-dup key. crypto.randomUUID() is unavailable on Clara's plain-HTTP LAN deployment.
+		const keySeed = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+		const userKey = `user-${keySeed}`
+		const assistantKey = `assistant-${keySeed}`
+		const userMessage: LocalChatMessage = { role: "user", content, clientKey: userKey }
+		const assistantMessage: LocalChatMessage = {
+			role: "assistant",
+			content: textContent(""),
+			clientKey: assistantKey,
+		}
+
+		setDraft("")
+		setCommandPanel(null)
+		setCommandStatus(null)
+		setPendingImages([])
+		setUploadError("")
+		setEditingIndex(null)
+		setStreamError("")
+		setContextUsage(null)
+		setMessages([...existingMessages, userMessage, assistantMessage])
+
+		const controller = new AbortController()
+		abortRef.current = controller
+		runningSessionIdRef.current = targetSessionId
+		setRunningSessionId(targetSessionId)
+		setRunId(null)
+
+		try {
+			const persistedUser = await clara.sessions.appendMessage(targetSessionId, "user", content)
+			const persistedUserMessage = { ...userMessage, id: persistedUser.id }
+			updateMessageByKey(userKey, persistedUserMessage)
+
+			const run = await clara.chat.start(
+				{
+					messages: [...existingMessages, persistedUserMessage],
+					sessionId: targetSessionId,
+					temperature,
+					agentId: firstNonEmpty(activeSession?.agent_id) ?? null,
+					skillId,
+				},
+				controller.signal,
+			)
+			setRunId(run.runId)
+			await consumeChatRun(targetSessionId, run, controller, {
+				assistantId: run.assistantMessageId,
+				clientKey: assistantKey,
+				removeOnEmpty: true,
+			})
+		} catch (error) {
+			if (!isAbortError(error)) {
+				const message = error instanceof Error ? error.message : String(error)
+				setStreamError(message)
+				updateMessageByKey(assistantKey, { ...assistantMessage, content: textContent(`Error: ${message}`) })
+				notifications.show({ color: "red", title: "Chat failed", message })
+			}
+		} finally {
+			if (abortRef.current === controller) abortRef.current = null
+			if (runningSessionIdRef.current === targetSessionId) runningSessionIdRef.current = null
+			setRunningSessionId(null)
+			setRunId(null)
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(targetSessionId) }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.runs.all }),
+			])
+		}
+	}
+
+	async function runSlashCommand(text: string): Promise<boolean> {
+		const parsed = parseSlashCommand(text)
+		if (!parsed) return false
+		const skill = enabledSkills.find((item) => item.id === parsed.name)
+		if (skill) {
+			if (parsed.args.length === 0) {
+				setCommandStatus({ kind: "error", text: `Add a request after /${skill.id}.` })
+				return true
+			}
+			setCommandStatus({ kind: "info", text: `Using skill: ${skill.name}` })
+			await sendChatMessage(text, skill.id)
+			return true
+		}
+
+		setCommandBusy(true)
+		try {
+			switch (parsed.name) {
+				case "new":
+					await session.create()
+					setDraft("")
+					setCommandStatus({ kind: "info", text: "New chat created." })
+					return true
+				case "sessions":
+					setDraft("")
+					setCommandPanel("sessions")
+					setCommandStatus(null)
+					return true
+				case "model":
+					if (parsed.args.length === 0) {
+						setDraft("")
+						setCommandPanel("models")
+						setCommandStatus(null)
+						return true
+					}
+					await selectModel(parsed.args.join(" "))
+					setDraft("")
+					return true
+				case "clear":
+					await clearCurrentChat()
+					setDraft("")
+					return true
+				case "compact":
+					await compactCurrentChat()
+					setDraft("")
+					return true
+				case "help":
+					setDraft("")
+					setCommandPanel("help")
+					setCommandStatus(null)
+					return true
+				default:
+					return false
+			}
+		} catch (error) {
+			setCommandStatus({ kind: "error", text: errorMessage(error) })
+			return true
+		} finally {
+			setCommandBusy(false)
+		}
+	}
+
+	async function clearCurrentChat() {
+		if (!activeId) return
+		await clara.sessions.clearMessages(activeId)
+		setMessages([])
+		setReactions({})
+		setPendingImages([])
+		setEditingIndex(null)
+		clearContextUsageForSession(activeId)
+		setCommandStatus({ kind: "info", text: "Chat cleared." })
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(activeId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all }),
+		])
+	}
+
+	async function compactCurrentChat() {
+		if (!activeId) return
+		if (messages.length === 0) {
+			setCommandStatus({ kind: "info", text: "Nothing to compact." })
+			return
+		}
+		setCommandStatus({ kind: "info", text: "Compacting chat..." })
+		clearContextUsageForSession(activeId)
+		await clara.sessions.compact(activeId)
+		const loaded = await loadSessionMessages(activeId)
+		setMessages(loaded.messages.map(messageFromRow))
+		setReactions(loaded.reactions)
+		setEditingIndex(null)
+		setContextUsage(null)
+		setCommandStatus({ kind: "info", text: "Chat compacted." })
+		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(activeId) })
+	}
+
+	async function selectModel(model: string) {
+		const next = modelMatch(model)
+		if (!next) throw new Error(`Model not found: ${model}`)
+		if (next !== defaultModel) await saveDefaultModel.mutateAsync(next)
+		setCommandPanel(null)
+		setCommandStatus({ kind: "info", text: `Model: ${next}` })
+	}
+
+	function modelMatch(model: string): string | null {
+		const wanted = model.trim()
+		if (!wanted) return null
+		return (
+			modelOptions.find((item) => item === wanted) ??
+			modelOptions.find((item) => item.toLowerCase() === wanted.toLowerCase()) ??
+			null
+		)
+	}
+
+	function selectModelFromUi(model: string) {
+		void selectModel(model).catch((error) => {
+			const message = errorMessage(error)
+			setCommandStatus({ kind: "error", text: message })
+			notifications.show({ color: "red", title: "Model switch failed", message })
+		})
+	}
+
+	function fillSlashCommand(item: SlashItem) {
+		setCommandPanel(null)
+		setCommandStatus(null)
+		setDraft(item.kind === "skill" ? `/${item.skill.id} ` : item.name === "model" ? "/model " : `/${item.name}`)
+	}
+
+	function startEdit(index: number) {
+		if (isRunning) return
+		const message = messages[index]
+		if (message?.role !== "user") return
+		setEditingIndex(index)
+		setEditContent(displayText(normalizeContent(message.content)))
+	}
+
+	function cancelEdit() {
+		setEditingIndex(null)
+		setEditContent("")
+	}
+
+	async function truncateAt(index: number): Promise<LocalChatMessage[] | null> {
+		if (!activeId) return null
+		const truncated = messages.slice(0, index)
+		await clara.sessions.replaceMessages(
+			activeId,
+			truncated.map((message) => ({ role: message.role, content: normalizeContent(message.content) })),
+		)
+		const loaded = await loadSessionMessages(activeId)
+		const nextMessages = loaded.messages.map(messageFromRow)
+		setMessages(nextMessages)
+		setReactions(loaded.reactions)
+		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(activeId) })
+		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
+		return nextMessages
+	}
+
+	async function revertHere(index: number) {
+		if (isRunning) return
+		await truncateAt(index)
+		cancelEdit()
+	}
+
+	async function saveEdit() {
+		if (editingIndex === null || isRunning) return
+		const original = messages[editingIndex]
+		if (!original) return
+		const text = editContent.trim()
+		const images = normalizeContent(original.content).parts.filter(
+			(part): part is ImagePart => part.type === "image",
+		)
+		if (!text && images.length === 0) return
+		const truncated = await truncateAt(editingIndex)
+		cancelEdit()
+		if (truncated) await sendChatMessage(text, undefined, images, truncated)
+	}
+
+	async function react(messageId: number, type: ReactionType) {
+		const current = reactions[messageId]
+		try {
+			if (current === type) {
+				await clara.messages.clearReaction(messageId)
+				setReactions((state) => {
+					const next = { ...state }
+					delete next[messageId]
+					return next
+				})
+			} else {
+				await clara.messages.setReaction(messageId, type)
+				setReactions((state) => ({ ...state, [messageId]: type }))
+			}
+		} catch (error) {
+			notifications.show({ color: "red", title: "Reaction failed", message: errorMessage(error) })
+		}
+	}
+
+	async function stopMessage() {
+		if (!runningSessionId) return
+		abortRef.current?.abort()
+		await clara.chat.stop(runningSessionId, runId)
+		runningSessionIdRef.current = null
+		setRunningSessionId(null)
+		setRunId(null)
+	}
+
+	async function reconnectActiveRun(sessionId: string) {
+		if (runningSessionIdRef.current || reconnectSessionRef.current === sessionId) return
+		const controller = new AbortController()
+		reconnectSessionRef.current = sessionId
+		abortRef.current = controller
+		try {
+			const run = await clara.chat.reconnect(sessionId, controller.signal)
+			if (!run || controller.signal.aborted || activeIdRef.current !== sessionId) return
+			const target = prepareReconnectAssistant(run)
+			runningSessionIdRef.current = sessionId
+			setRunningSessionId(sessionId)
+			setRunId(run.runId)
+			setStreamError("")
+			setContextUsage(null)
+			await consumeChatRun(sessionId, run, controller, target)
+		} catch (error) {
+			if (!isAbortError(error)) console.error("Chat reconnect failed:", error)
+		} finally {
+			if (abortRef.current === controller) abortRef.current = null
+			if (runningSessionIdRef.current === sessionId) runningSessionIdRef.current = null
+			if (reconnectSessionRef.current === sessionId) reconnectSessionRef.current = null
+			if (activeIdRef.current === sessionId) {
+				setRunningSessionId(null)
+				setRunId(null)
+			}
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(sessionId) }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.runs.all }),
+			])
+		}
+	}
+
+	function prepareReconnectAssistant(run: ChatRunStream): StreamTarget {
+		const clientKey = `reconnect-${run.runId ?? run.assistantMessageId ?? Date.now()}`
+		let removeOnEmpty = true
+		setMessages((current) => {
+			if (run.assistantMessageId !== null) {
+				const existingIndex = current.findIndex((message) => message.id === run.assistantMessageId)
+				if (existingIndex >= 0) {
+					removeOnEmpty = !hasMessageBody(current[existingIndex])
+					return current.map((message, index) =>
+						index === existingIndex ? { ...message, clientKey: message.clientKey ?? clientKey } : message,
+					)
+				}
+			}
+			return [
+				...current,
+				{ role: "assistant", id: run.assistantMessageId ?? undefined, clientKey, content: textContent("") },
+			]
+		})
+		return { assistantId: run.assistantMessageId, clientKey, removeOnEmpty }
+	}
+
+	async function consumeChatRun(
+		sessionId: string,
+		run: ChatRunStream,
+		controller: AbortController,
+		target: StreamTarget,
+	) {
+		const result = await clara.chat.readStream(run.body, {
+			isActive: () => !controller.signal.aborted && activeIdRef.current === sessionId,
+			onVisibleText: (visibleText) => {
+				if (activeIdRef.current === sessionId) updateStreamTarget(target, visibleText)
+			},
+			onContextUsage: (usage) => {
+				if (activeIdRef.current === sessionId) rememberContextUsage(sessionId, usage)
+			},
+		})
+		if (controller.signal.aborted || activeIdRef.current !== sessionId) return
+
+		if (result.type === "compact") {
+			await replaceCompactedMessages(sessionId, result.payload)
+			notifyBrowser("Clara compacted", "Context was compacted.")
+		} else if (result.type === "error") {
+			setStreamError(result.error)
+			if (target.removeOnEmpty && !result.visibleText.trim()) removeStreamTarget(target)
+			notifications.show({ color: "red", title: "Chat failed", message: result.error })
+			notifyBrowser("Clara failed", result.error)
+		} else if (result.type === "empty") {
+			if (target.removeOnEmpty) removeStreamTarget(target)
+		} else {
+			if (target.removeOnEmpty && !result.text.trim()) {
+				removeStreamTarget(target)
+			} else {
+				updateStreamTarget(target, result.text)
+				notifyBrowser("Clara finished", result.text.trim().slice(0, 120) || "Reply completed.")
+			}
+		}
+	}
+
+	function updateMessageByKey(key: string, next: LocalChatMessage) {
+		setMessages((current) => current.map((message) => (message.clientKey === key ? next : message)))
+	}
+
+	function updateStreamTarget(target: StreamTarget, visibleText: string) {
+		setMessages((current) =>
+			current.map((message) => {
+				if (target.assistantId !== null && message.id === target.assistantId) {
+					return { ...message, content: textContent(visibleText) }
+				}
+				if (message.clientKey === target.clientKey) {
+					return { ...message, id: target.assistantId ?? message.id, content: textContent(visibleText) }
+				}
+				return message
+			}),
+		)
+	}
+
+	function removeStreamTarget(target: StreamTarget) {
+		setMessages((current) =>
+			current.filter((message) => {
+				if (target.assistantId !== null && message.id === target.assistantId) return false
+				return message.clientKey !== target.clientKey
+			}),
+		)
+	}
+
+	async function replaceCompactedMessages(sessionId: string, payload: string) {
+		const compacted = JSON.parse(atob(payload)) as { role: "user" | "assistant"; content: unknown }[]
+		await clara.sessions.replaceMessages(
+			sessionId,
+			compacted.map((message) => ({ role: message.role, content: normalizeContent(message.content) })),
+		)
+		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(sessionId) })
+	}
+
+	function notifyBrowser(title: string, body: string) {
+		if (document.visibilityState === "visible") return
+		if (typeof Notification === "undefined" || Notification.permission !== "granted") return
+		new Notification(title, { body })
+	}
+
+	function rememberContextUsage(sessionId: string, usage: ChatContextUsage) {
+		setContextUsage(usage)
+		setContextUsageBySession((current) => {
+			const next = { ...current, [sessionId]: usage.totalTokens }
+			saveContextUsageCache(next)
+			return next
+		})
+	}
+
+	function clearContextUsageForSession(sessionId: string) {
+		setContextUsage(null)
+		setContextUsageBySession((current) => {
+			const next = { ...current }
+			delete next[sessionId]
+			saveContextUsageCache(next)
+			return next
+		})
+	}
+
+	function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+		if (event.key === "Escape" && (commandPanel || slashSuggestions.length > 0 || commandStatus)) {
+			event.preventDefault()
+			setCommandPanel(null)
+			setCommandStatus(null)
+			if (draft.trimStart().startsWith("/")) setDraft("")
+			return
+		}
+		if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return
+		event.preventDefault()
+		void sendMessage()
+	}
+
+	function openRename() {
+		setRenameTarget(activeSession)
+		setShowRename(true)
+	}
+
+	function placeholder(): string {
+		if (archivedMode) return "Unarchive this chat to continue"
+		return "Ask Clara"
+	}
+
+	return (
+		<div className="chat-screen">
+			<ChatActions
+				hasActiveSession={Boolean(activeSession)}
+				archived={archivedMode}
+				disabled={isRunning || session.isMutating}
+				onNewChat={() => void session.create()}
+				onRename={openRename}
+				onClear={() => void clearCurrentChat()}
+				onCompact={() => void compactCurrentChat()}
+				onOpenSettings={() => setSettingsOpen(true)}
+				onArchiveToggle={() => activeSession && void session.setArchived(activeSession.id, !archivedMode)}
+				onDelete={() => setShowDelete(true)}
+			/>
+
+			<MessageList
+				messages={messages}
+				reactions={reactions}
+				isRunning={isRunning}
+				isLoading={messagesQuery.isLoading}
+				streamError={streamError}
+				editingIndex={editingIndex}
+				editContent={editContent}
+				viewportRef={viewportRef}
+				onEditContentChange={setEditContent}
+				onStartEdit={startEdit}
+				onSaveEdit={() => void saveEdit()}
+				onRevert={(index) => void revertHere(index)}
+				onCancelEdit={cancelEdit}
+				onReact={(id, type) => void react(id, type)}
+			/>
+
+			<div className="composer-area">
+				{commandPanel || slashSuggestions.length > 0 ? (
+					commandPanel ? (
+						<SlashPanel
+							mode={commandPanel}
+							items={slashItems}
+							sessions={session.sessions}
+							activeSessionId={activeId}
+							models={modelOptions}
+							defaultModel={defaultModel}
+							onClose={() => setCommandPanel(null)}
+							onFill={fillSlashCommand}
+							onSelectSession={session.selectSession}
+							onSelectModel={selectModelFromUi}
+						/>
+					) : (
+						<SlashSuggestions items={slashSuggestions} onFill={fillSlashCommand} />
+					)
+				) : null}
+
+				{commandStatus || commandBusy ? (
+					<Text size="sm" tone={commandStatus?.kind === "error" ? "danger" : "dimmed"}>
+						{commandBusy ? "Working..." : commandStatus?.text}
+					</Text>
+				) : null}
+
+				<Composer
+					draft={draft}
+					onDraftChange={setDraft}
+					onKeyDown={handleKeyDown}
+					onSubmit={() => void sendMessage()}
+					placeholder={placeholder()}
+					disabled={chatInputDisabled}
+					canSend={Boolean(draft.trim()) || pendingImages.length > 0}
+					isRunning={isRunning}
+					onStop={() => void stopMessage()}
+					uploading={uploadMutation.isPending}
+					onUpload={(files) => uploadMutation.mutate(files)}
+					pendingImages={pendingImages}
+					uploadError={uploadError}
+					onRemoveImage={(index) => setPendingImages((current) => current.filter((_, i) => i !== index))}
+				/>
+			</div>
+
+			<ChatSettingsSheet
+				opened={settingsOpen}
+				onClose={() => setSettingsOpen(false)}
+				temperature={temperature}
+				onTemperatureChange={setTemperature}
+				temperatureDisabled={chatInputDisabled}
+				contextDetail={contextDetail}
+				models={modelOptions}
+				defaultModel={defaultModel}
+				onSelectModel={selectModelFromUi}
+			/>
+
+			<RenameSessionModal
+				key={renameTarget?.id ?? "rename-none"}
+				session={showRename ? renameTarget : null}
+				busy={session.isMutating}
+				onClose={() => setShowRename(false)}
+				onSubmit={(name) => {
+					if (renameTarget) void session.rename(renameTarget.id, name).then(() => setShowRename(false))
+				}}
+			/>
+			<DeleteSessionModal
+				session={showDelete ? activeSession : null}
+				busy={session.isMutating}
+				onClose={() => setShowDelete(false)}
+				onConfirm={() => {
+					if (activeSession) void session.remove(activeSession.id).then(() => setShowDelete(false))
+				}}
+			/>
+		</div>
+	)
+}
+
+async function loadSessionMessages(
+	sessionId: string,
+): Promise<{ messages: Message[]; reactions: Record<number, ReactionType> }> {
+	const [messages, reactions] = await Promise.all([
+		clara.sessions.messages(sessionId),
+		clara.sessions.reactions(sessionId),
+	])
+	return { messages, reactions }
+}
+
+function readStoredTemperature(): number {
+	if (typeof window === "undefined") return DEFAULT_TEMPERATURE
+	// An unset key reads back as null; Number(null) is 0, which would silently pin temperature to 0.
+	const raw = window.localStorage.getItem(TEMPERATURE_KEY)
+	if (raw === null || raw.trim() === "") return DEFAULT_TEMPERATURE
+	const stored = Number(raw)
+	return Number.isFinite(stored) && stored >= 0 && stored <= 2 ? stored : DEFAULT_TEMPERATURE
+}
+
+function loadContextUsageCache(): Record<string, number> {
+	if (typeof window === "undefined") return {}
+	try {
+		const parsed = JSON.parse(window.localStorage.getItem(CONTEXT_USAGE_KEY) ?? "{}") as Record<string, unknown>
+		return Object.fromEntries(
+			Object.entries(parsed).filter(
+				(entry): entry is [string, number] =>
+					typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] >= 0,
+			),
+		)
+	} catch {
+		return {}
+	}
+}
+
+function saveContextUsageCache(cache: Record<string, number>) {
+	if (typeof window === "undefined") return
+	window.localStorage.setItem(CONTEXT_USAGE_KEY, JSON.stringify(cache))
+}
