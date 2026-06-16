@@ -76,6 +76,81 @@
 	gap: 0.25rem;
 }
 
+/* Recents fills the remaining drawer height and scrolls on its own. */
+.nav-drawer-extra {
+	display: flex;
+	min-height: 0;
+	flex: 1;
+	padding-top: 0.25rem;
+	border-top: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+}
+
+.recents {
+	display: flex;
+	min-height: 0;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.recents-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding: 0.25rem 0.25rem 0;
+}
+
+.recents-scope {
+	display: flex;
+	gap: 0.25rem;
+}
+
+.recents-list {
+	display: flex;
+	min-height: 0;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.15rem;
+	overflow-y: auto;
+}
+
+.session-row {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	border-radius: 8px;
+	padding-right: 0.15rem;
+}
+
+.session-row.active {
+	background: light-dark(rgba(221, 247, 240, 0.8), rgba(24, 69, 60, 0.32));
+}
+
+.session-row-main {
+	flex: 1;
+	min-width: 0;
+	display: block;
+	text-align: left;
+	padding: 0.5rem 0.55rem;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.modal-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.5rem;
+}
+
+.stack-sm {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
 .more-screen {
 	max-width: 32rem;
 	margin: 0 auto;

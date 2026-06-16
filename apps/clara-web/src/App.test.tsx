@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act } from "react"
 import { MemoryRouter, useLocation } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -6,6 +7,9 @@ import { renderUi, type RenderResult } from "@/test/render"
 import { App } from "./App"
 import { setSettingsDirty } from "./dirty-state"
 
+vi.mock("@/client", () => ({
+	clara: { sessions: { list: () => Promise.resolve([]), create: vi.fn(), update: vi.fn(), delete: vi.fn() } },
+}))
 vi.mock("./components/ProfileSwitcher", () => ({ ProfileSwitcher: () => <span>profile</span> }))
 vi.mock("./routes/Chat", () => ({ Chat: () => <span>Chat screen</span> }))
 vi.mock("./routes/Artifacts", () => ({ Artifacts: () => <span>Artifacts</span> }))
@@ -35,11 +39,14 @@ async function flush() {
 }
 
 async function renderApp(initialEntry: string): Promise<RenderResult> {
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	const view = await renderUi(
-		<MemoryRouter initialEntries={[initialEntry]}>
-			<App />
-			<LocationProbe />
-		</MemoryRouter>,
+		<QueryClientProvider client={client}>
+			<MemoryRouter initialEntries={[initialEntry]}>
+				<App />
+				<LocationProbe />
+			</MemoryRouter>
+		</QueryClientProvider>,
 	)
 	await flush()
 	return view

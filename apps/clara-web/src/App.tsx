@@ -3,6 +3,8 @@ import { lazy, Suspense } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router"
 import { LoadingPane } from "./components/DataState"
 import { confirmDiscardSettingsChanges } from "./dirty-state"
+import { Recents } from "./features/chat/sessions/Recents"
+import { SessionProvider } from "./features/chat/session-context"
 import { AppShell } from "./shell/AppShell"
 import { MoreScreen } from "./shell/MoreScreen"
 import { MORE_NAV, PRIMARY_NAV } from "./shell/nav-items"
@@ -44,36 +46,39 @@ export function App() {
 	}
 
 	return (
-		<AppShell
-			title={titleForPath(location.pathname)}
-			dark={dark}
-			currentPath={location.pathname}
-			onToggleTheme={() => setColorScheme(dark ? "light" : "dark")}
-			onNavigate={navigateTo}
-		>
-			<Suspense fallback={<LoadingPane label="Loading view" />}>
-				<Routes>
-					<Route path="/" element={<Navigate to="/chat" replace />} />
-					<Route path="/chat" element={<Chat />} />
-					<Route path="/overview" element={<Overview />} />
-					<Route path="/sessions" element={<Navigate to="/chat" replace />} />
-					<Route path="/archive" element={<Navigate to="/chat" replace />} />
-					<Route path="/tasks" element={<Tasks />} />
-					<Route path="/runs" element={<Runs />} />
-					<Route path="/files" element={<FilesView />} />
-					<Route path="/artifacts" element={<Artifacts />} />
-					<Route path="/avatar" element={<Avatar />} />
-					<Route path="/profile" element={<Profile />} />
-					<Route path="/settings" element={<SettingsView />} />
-					<Route path="/memory" element={<MemoryView />} />
-					<Route path="/calendar" element={<CalendarView />} />
-					<Route path="/todos" element={<TodosView />} />
-					<Route path="/skills" element={<Skills />} />
-					<Route path="/diagnostics" element={<Diagnostics />} />
-					<Route path="/more" element={<MoreScreen />} />
-					<Route path="*" element={<Navigate to="/overview" replace />} />
-				</Routes>
-			</Suspense>
-		</AppShell>
+		<SessionProvider>
+			<AppShell
+				title={titleForPath(location.pathname)}
+				dark={dark}
+				currentPath={location.pathname}
+				onToggleTheme={() => setColorScheme(dark ? "light" : "dark")}
+				onNavigate={navigateTo}
+				renderDrawerExtra={(close) => <Recents onAfterSelect={close} />}
+			>
+				<Suspense fallback={<LoadingPane label="Loading view" />}>
+					<Routes>
+						<Route path="/" element={<Navigate to="/chat" replace />} />
+						<Route path="/chat" element={<Chat />} />
+						<Route path="/overview" element={<Overview />} />
+						<Route path="/sessions" element={<Navigate to="/chat" replace />} />
+						<Route path="/archive" element={<Navigate to="/chat" replace />} />
+						<Route path="/tasks" element={<Tasks />} />
+						<Route path="/runs" element={<Runs />} />
+						<Route path="/files" element={<FilesView />} />
+						<Route path="/artifacts" element={<Artifacts />} />
+						<Route path="/avatar" element={<Avatar />} />
+						<Route path="/profile" element={<Profile />} />
+						<Route path="/settings" element={<SettingsView />} />
+						<Route path="/memory" element={<MemoryView />} />
+						<Route path="/calendar" element={<CalendarView />} />
+						<Route path="/todos" element={<TodosView />} />
+						<Route path="/skills" element={<Skills />} />
+						<Route path="/diagnostics" element={<Diagnostics />} />
+						<Route path="/more" element={<MoreScreen />} />
+						<Route path="*" element={<Navigate to="/overview" replace />} />
+					</Routes>
+				</Suspense>
+			</AppShell>
+		</SessionProvider>
 	)
 }
