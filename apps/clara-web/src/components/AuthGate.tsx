@@ -4,6 +4,7 @@ import { LogIn } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import { ClaraApiError } from "@clara/shared"
 import { clara } from "../client"
+import { formatTime } from "../format"
 import { ErrorPane, LoadingPane } from "./DataState"
 import { queryKeys } from "../query-keys"
 import { writeStoredActiveSessionId } from "../session-storage"
@@ -122,7 +123,7 @@ function loginErrorMessage(error: unknown): string {
 	try {
 		const body = JSON.parse(error.body) as Record<string, unknown>
 		if (body.status === "locked" && typeof body.lockedUntil === "number") {
-			return `Locked until ${new Date(body.lockedUntil).toLocaleTimeString()}`
+			return `Locked until ${formatTime(body.lockedUntil)}`
 		}
 		if (typeof body.remainingAttempts === "number") {
 			return `Wrong PIN. ${body.remainingAttempts} attempt${body.remainingAttempts === 1 ? "" : "s"} left.`
