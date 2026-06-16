@@ -1,0 +1,155 @@
+/* Conversation-first chat layout. Loaded after styles.css so these rules win for
+   the shared class names (.chat-message, .chat-message-scroll). */
+
+.chat-screen {
+	display: flex;
+	min-height: 0;
+	height: calc(100dvh - var(--topbar-h, 56px) - 1.5rem);
+	flex-direction: column;
+	gap: 0.25rem;
+}
+
+.chat-actions {
+	display: flex;
+	flex: none;
+	justify-content: flex-end;
+	gap: 0.35rem;
+}
+
+.chat-message-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.chat-message-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 0.85rem;
+	padding: 0.25rem 0.1rem 0.75rem;
+}
+
+/* Messages: a right-aligned user bubble, Clara's reply as plain left-aligned text. */
+.chat-message {
+	max-width: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.chat-message.user {
+	align-self: flex-end;
+	max-width: 85%;
+	padding: 0.5rem 0.8rem;
+	border-radius: 16px;
+	background: light-dark(rgba(221, 247, 240, 0.95), rgba(24, 69, 60, 0.55));
+}
+
+.chat-message.assistant {
+	align-self: stretch;
+}
+
+.chat-message-meta {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	margin-bottom: 0.3rem;
+}
+
+.chat-message-edit-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	margin-top: 0.4rem;
+}
+
+.chat-message.editable .chat-message-content {
+	cursor: pointer;
+}
+
+/* Composer pinned below the transcript. */
+.composer-area {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 0.35rem;
+}
+
+.composer {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+}
+
+.composer-row {
+	display: flex;
+	align-items: flex-end;
+	gap: 0.3rem;
+	padding: 0.25rem 0.3rem;
+	border: 1px solid light-dark(rgba(18, 24, 22, 0.16), rgba(229, 222, 205, 0.14));
+	border-radius: 22px;
+	background: light-dark(rgba(255, 252, 244, 0.92), rgba(20, 25, 24, 0.92));
+}
+
+.composer-input {
+	flex: 1;
+	min-width: 0;
+}
+
+/* Strip Mantine's textarea chrome so the field blends into the pill. */
+.composer-row textarea {
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	padding-top: 0.45rem;
+	padding-bottom: 0.45rem;
+	resize: none;
+}
+
+.slash-suggestions,
+.slash-panel {
+	display: flex;
+	flex-direction: column;
+	max-height: 40dvh;
+	overflow-y: auto;
+	border: 1px solid light-dark(rgba(18, 24, 22, 0.14), rgba(229, 222, 205, 0.12));
+	border-radius: 12px;
+	background: light-dark(rgba(255, 252, 244, 0.98), rgba(18, 23, 22, 0.98));
+}
+
+.slash-panel-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0.5rem 0.7rem 0.2rem;
+}
+
+/* Chat settings bottom sheet */
+.chat-settings {
+	display: flex;
+	flex-direction: column;
+	gap: 1.1rem;
+	padding: 0.25rem 0.25rem 1rem;
+}
+
+.chat-settings-block {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.chat-settings-label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.chat-settings-models {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+	max-height: 40dvh;
+	overflow-y: auto;
+}
