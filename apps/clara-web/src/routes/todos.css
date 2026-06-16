@@ -1,0 +1,82 @@
+.todo-screen {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+}
+
+.todo-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.todo-head-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.todo-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+}
+
+.todo-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+	padding: 0.6rem 0.65rem;
+	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-radius: 12px;
+	background: light-dark(rgba(255, 252, 244, 0.82), rgba(20, 25, 24, 0.82));
+}
+
+.todo-main {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.2rem;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.todo-done {
+	text-decoration: line-through;
+	opacity: 0.6;
+}
+
+.todo-badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+}
+
+/* Add / edit form inside the bottom sheet */
+.todo-form {
+	display: flex;
+	flex-direction: column;
+	gap: 0.85rem;
+	padding-bottom: 0.5rem;
+}
+
+.todo-form-row {
+	display: flex;
+	gap: 0.6rem;
+}
+
+.todo-form-row > * {
+	flex: 1;
+	min-width: 0;
+}
+
+.todo-form-actions {
+	display: flex;
+	justify-content: space-between;
+	gap: 0.5rem;
+}

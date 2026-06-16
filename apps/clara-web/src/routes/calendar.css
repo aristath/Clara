@@ -1,0 +1,104 @@
+.calendar-screen {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.calendar-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.calendar-head-lead,
+.calendar-head-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.calendar-agenda {
+	display: flex;
+	flex-direction: column;
+	gap: 0.85rem;
+}
+
+/* A day: a small date marker on the left, its events stacked on the right. */
+.calendar-agenda-day {
+	display: flex;
+	gap: 0.65rem;
+}
+
+.calendar-agenda-date {
+	display: flex;
+	flex: none;
+	width: 2.75rem;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.05rem;
+	padding-top: 0.4rem;
+	text-align: center;
+}
+
+.calendar-agenda-events {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.4rem;
+}
+
+.calendar-agenda-event {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.4rem;
+	padding: 0.55rem 0.65rem;
+	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
+	border-radius: 12px;
+	background: light-dark(rgba(255, 252, 244, 0.82), rgba(20, 25, 24, 0.82));
+}
+
+.calendar-agenda-main {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.2rem;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.calendar-badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+}
+
+.calendar-agenda-note {
+	overflow-wrap: anywhere;
+}
+
+.calendar-past {
+	display: flex;
+	flex-direction: column;
+	gap: 0.85rem;
+	margin-top: 0.25rem;
+}
+
+/* Add / edit form inside the bottom sheet */
+.calendar-form {
+	display: flex;
+	flex-direction: column;
+	gap: 0.85rem;
+	padding-bottom: 0.5rem;
+}
+
+.calendar-form-actions {
+	display: flex;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
