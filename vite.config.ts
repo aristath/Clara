@@ -21,6 +21,7 @@ export default defineConfig({
 	resolve: {
 		alias: {
 			$lib: resolve(root, "src/lib"),
+			"@": resolve(root, "apps/clara-web/src"),
 		},
 	},
 	ssr: {
