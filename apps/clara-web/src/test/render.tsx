@@ -52,6 +52,21 @@ function installDomStubs() {
 	}
 	Object.defineProperty(window, "ResizeObserver", { writable: true, value: TestResizeObserver })
 	Object.defineProperty(globalThis, "ResizeObserver", { writable: true, value: TestResizeObserver })
+	// Mantine's autosize Textarea listens on document.fonts, which jsdom omits.
+	if (!document.fonts) {
+		Object.defineProperty(document, "fonts", {
+			writable: true,
+			value: {
+				addEventListener() {
+					/* no-op: document.fonts stub */
+				},
+				removeEventListener() {
+					/* no-op: document.fonts stub */
+				},
+				ready: Promise.resolve(),
+			},
+		})
+	}
 }
 
 export interface RenderResult {

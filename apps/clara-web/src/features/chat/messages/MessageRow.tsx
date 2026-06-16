@@ -1,0 +1,112 @@
+import { displayText, normalizeContent, type ImagePart, type LocalChatMessage, type ReactionType } from "@clara/shared"
+import { Check, Pencil, Undo2 } from "lucide-react"
+import { useMemo } from "react"
+import { Button, IconButton, Spinner, Text, Textarea } from "@/ui"
+import { MarkdownSegments } from "./MarkdownSegments"
+import { MessageImages } from "./MessageImages"
+import { ReactionRow } from "./ReactionRow"
+
+export interface MessageRowProps {
+	message: LocalChatMessage
+	streaming: boolean
+	editing: boolean
+	editable: boolean
+	editContent: string
+	reaction?: ReactionType
+	onEditContentChange: (value: string) => void
+	onStartEdit: () => void
+	onSaveEdit: () => void
+	onRevert: () => void
+	onCancelEdit: () => void
+	onReact: (type: ReactionType) => void
+}
+
+/** A single chat message: a right-aligned user bubble, or Clara's plain reply. */
+export function MessageRow({
+	message,
+	streaming,
+	editing,
+	editable,
+	editContent,
+	reaction,
+	onEditContentChange,
+	onStartEdit,
+	onSaveEdit,
+	onRevert,
+	onCancelEdit,
+	onReact,
+}: MessageRowProps) {
+	const content = useMemo(() => normalizeContent(message.content), [message.content])
+	const text = useMemo(() => displayText(content), [content])
+	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
+
+	if (message.role === "user" && editing) {
+		return (
+			<div className="chat-message user editing">
+				<Textarea
+					aria-label="Edit message"
+					value={editContent}
+					onChange={onEditContentChange}
+					onKeyDown={(event) => {
+						if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+							event.preventDefault()
+							onSaveEdit()
+						}
+						if (event.key === "Escape") onCancelEdit()
+					}}
+					autosize
+					minRows={3}
+				/>
+				{images.length > 0 ? <MessageImages images={images} /> : null}
+				<div className="chat-message-edit-actions">
+					<Button size="xs" leftIcon={<Check size={14} />} onClick={onSaveEdit}>
+						Resend
+					</Button>
+					<Button size="xs" variant="light" leftIcon={<Undo2 size={14} />} onClick={onRevert}>
+						Revert
+					</Button>
+					<Button size="xs" variant="subtle" onClick={onCancelEdit}>
+						Cancel
+					</Button>
+				</div>
+			</div>
+		)
+	}
+
+	return (
+		<div className={`chat-message ${message.role}${editable ? " editable" : ""}`}>
+			{streaming || editable ? (
+				<div className="chat-message-meta">
+					{streaming ? <Spinner size="xs" /> : null}
+					{editable ? (
+						<IconButton aria-label="Edit and resend" size="sm" variant="subtle" onClick={onStartEdit}>
+							<Pencil size={14} />
+						</IconButton>
+					) : null}
+				</div>
+			) : null}
+			<div
+				onClick={editable ? onStartEdit : undefined}
+				onKeyDown={
+					editable
+						? (event) => {
+								if (event.key === "Enter") onStartEdit()
+							}
+						: undefined
+				}
+				role={editable ? "button" : undefined}
+				tabIndex={editable ? 0 : undefined}
+				className="chat-message-content"
+			>
+				{text ? <MarkdownSegments text={text} streaming={streaming} /> : null}
+				{images.length > 0 ? <MessageImages images={images} /> : null}
+			</div>
+			{message.role !== "assistant" && !text && images.length === 0 && !streaming ? (
+				<Text size="sm">(empty)</Text>
+			) : null}
+			{message.role === "assistant" && message.id && !streaming ? (
+				<ReactionRow reaction={reaction} onReact={onReact} />
+			) : null}
+		</div>
+	)
+}
