@@ -1,2 +1,8 @@
 export { Button } from "./Button"
 export type { ButtonProps, ButtonSize, ButtonTone, ButtonVariant } from "./Button"
+export { Heading } from "./Heading"
+export type { HeadingLevel, HeadingProps } from "./Heading"
+export { IconButton } from "./IconButton"
+export type { IconButtonProps, IconButtonSize, IconButtonTone, IconButtonVariant } from "./IconButton"
+export { Text } from "./Text"
+export type { TextProps, TextSize, TextTone } from "./Text"
