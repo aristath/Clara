@@ -1,26 +1,24 @@
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { FormEvent, useState } from "react"
+import type { EventDateParts, TodoItem, TodoItemInput, TodoPriority } from "@clara/shared"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { clara } from "../client"
+import { ErrorPane, LoadingPane } from "../components/DataState"
+import { DATE_LOCALE } from "../format"
 import {
-	ActionIcon,
 	Badge,
 	Button,
-	Card,
 	Checkbox,
-	Group,
-	ScrollArea,
+	IconButton,
 	SegmentedControl,
 	Select,
-	Stack,
+	Sheet,
 	Text,
 	Textarea,
 	TextInput,
-	Title,
-	Tooltip,
-} from "@mantine/core"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ListChecks, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react"
-import { FormEvent, useState } from "react"
-import type { EventDateParts, TodoItem, TodoItemInput, TodoPriority } from "@clara/shared"
-import { clara } from "../client"
-import { ErrorPane, LoadingPane } from "../components/DataState"
+	type BadgeTone,
+} from "../ui"
+import "./todos.css"
 
 const TODOS_KEY = ["todos"] as const
 
@@ -33,14 +31,14 @@ const PRIORITY_OPTIONS: { value: TodoPriority; label: string }[] = [
 	{ value: "urgent", label: "Urgent" },
 ]
 
-const PRIORITY_COLOR: Record<TodoPriority, string> = {
-	low: "gray",
-	normal: "blue",
-	high: "orange",
-	urgent: "red",
+const PRIORITY_TONE: Record<TodoPriority, BadgeTone> = {
+	low: "neutral",
+	normal: "active",
+	high: "warning",
+	urgent: "danger",
 }
 
-const DUE_DATE_FORMAT = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" })
+const DUE_DATE_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: "short", month: "short", day: "numeric" })
 
 function pad(value: number): string {
 	return String(value).padStart(2, "0")
@@ -82,17 +80,31 @@ export function TodosView() {
 	const [tagsInput, setTagsInput] = useState("")
 	const [dueInput, setDueInput] = useState("")
 	const [notice, setNotice] = useState("")
+	const [formOpen, setFormOpen] = useState(false)
 
-	function resetForm() {
+	const invalidate = () => queryClient.invalidateQueries({ queryKey: TODOS_KEY })
+
+	function startNew() {
 		setEditingId(null)
 		setTitle("")
 		setDescription("")
 		setPriority("normal")
 		setTagsInput("")
 		setDueInput("")
+		setNotice("")
+		setFormOpen(true)
 	}
 
-	const invalidate = () => queryClient.invalidateQueries({ queryKey: TODOS_KEY })
+	function startEdit(todo: TodoItem) {
+		setEditingId(todo.id)
+		setTitle(todo.title)
+		setDescription(todo.description)
+		setPriority(todo.priority)
+		setTagsInput(todo.tags.join(", "))
+		setDueInput(dueAtToInput(todo.dueAt))
+		setNotice("")
+		setFormOpen(true)
+	}
 
 	const saveMutation = useMutation({
 		mutationFn: async () => {
@@ -110,7 +122,7 @@ export function TodosView() {
 		},
 		onSuccess: async () => {
 			setNotice(editingId === null ? "Todo added" : "Todo updated")
-			resetForm()
+			setFormOpen(false)
 			await invalidate()
 		},
 		onError: (error) => setNotice(error instanceof Error ? error.message : String(error)),
@@ -128,21 +140,11 @@ export function TodosView() {
 		mutationFn: (id: number) => clara.todos.remove(id),
 		onSuccess: async () => {
 			setNotice("Todo deleted")
-			if (editingId !== null) resetForm()
+			setFormOpen(false)
 			await invalidate()
 		},
 		onError: (error) => setNotice(error instanceof Error ? error.message : String(error)),
 	})
-
-	function startEdit(todo: TodoItem) {
-		setEditingId(todo.id)
-		setTitle(todo.title)
-		setDescription(todo.description)
-		setPriority(todo.priority)
-		setTagsInput(todo.tags.join(", "))
-		setDueInput(dueAtToInput(todo.dueAt))
-		setNotice("")
-	}
 
 	function submit(event: FormEvent) {
 		event.preventDefault()
@@ -157,176 +159,143 @@ export function TodosView() {
 	const openCount = todos.filter((todo) => !todo.done).length
 
 	return (
-		<Stack gap="md" h="100%">
-			<Group justify="space-between" wrap="nowrap">
-				<Group gap="xs" wrap="nowrap">
-					<ListChecks size={22} strokeWidth={1.8} />
-					<div>
-						<Title order={2}>Todos</Title>
-						<Text size="xs" c="dimmed">
-							{openCount} open of {todos.length}
+		<div className="todo-screen">
+			<div className="todo-head">
+				<SegmentedControl
+					value={filter}
+					onChange={(value) => setFilter(value as TodoFilter)}
+					data={[
+						{ label: "Open", value: "open" },
+						{ label: "Done", value: "done" },
+						{ label: "All", value: "all" },
+					]}
+				/>
+				<div className="todo-head-actions">
+					<IconButton aria-label="Refresh" onClick={() => void todosQuery.refetch()}>
+						<RefreshCw size={16} />
+					</IconButton>
+					<Button leftIcon={<Plus size={15} />} onClick={startNew}>
+						New
+					</Button>
+				</div>
+			</div>
+
+			<Text size="xs" tone="dimmed">
+				{openCount} open of {todos.length}
+			</Text>
+
+			{notice ? (
+				<div className={notice.toLowerCase().includes("valid") ? "status-banner error" : "status-banner"}>
+					{notice}
+				</div>
+			) : null}
+
+			<div className="todo-list">
+				{visible.length === 0 ? (
+					<div className="empty-state">
+						<Text weight={800}>Nothing here</Text>
+						<Text tone="dimmed" size="sm">
+							Tap New to add a todo.
 						</Text>
 					</div>
-				</Group>
-				<Group gap="xs" wrap="nowrap">
-					<SegmentedControl
-						size="xs"
-						value={filter}
-						onChange={(value) => setFilter(value)}
-						data={[
-							{ label: "Open", value: "open" },
-							{ label: "Done", value: "done" },
-							{ label: "All", value: "all" },
-						]}
+				) : (
+					visible.map((todo) => (
+						<div className="todo-item" key={todo.id}>
+							<Checkbox checked={todo.done} onChange={() => toggleMutation.mutate(todo)} />
+							<button type="button" className="todo-main" onClick={() => startEdit(todo)}>
+								<Text weight={600} className={todo.done ? "todo-done" : undefined}>
+									{todo.title}
+								</Text>
+								{todo.description ? (
+									<Text size="sm" tone="dimmed" lineClamp={2}>
+										{todo.description}
+									</Text>
+								) : null}
+								<div className="todo-badges">
+									{todo.priority !== "normal" ? (
+										<Badge tone={PRIORITY_TONE[todo.priority]}>{todo.priority}</Badge>
+									) : null}
+									{todo.dueAt ? <Badge tone="active">due {formatDueAt(todo.dueAt)}</Badge> : null}
+									{todo.tags.map((tag) => (
+										<Badge key={tag} tone="neutral" variant="outline">
+											{tag}
+										</Badge>
+									))}
+								</div>
+							</button>
+							<IconButton aria-label={`Edit ${todo.title}`} onClick={() => startEdit(todo)}>
+								<Pencil size={15} />
+							</IconButton>
+							<IconButton
+								aria-label={`Delete ${todo.title}`}
+								tone="danger"
+								loading={removeMutation.isPending}
+								onClick={() => removeMutation.mutate(todo.id)}
+							>
+								<Trash2 size={15} />
+							</IconButton>
+						</div>
+					))
+				)}
+			</div>
+
+			<Sheet
+				opened={formOpen}
+				onClose={() => setFormOpen(false)}
+				position="bottom"
+				size="auto"
+				title={editingId === null ? "New todo" : "Edit todo"}
+				withCloseButton
+			>
+				<form onSubmit={submit} className="todo-form">
+					<TextInput
+						label="Title"
+						value={title}
+						onChange={setTitle}
+						placeholder="What needs doing?"
+						required
 					/>
-					<Tooltip label="Refresh">
-						<ActionIcon variant="default" onClick={() => void todosQuery.refetch()} aria-label="Refresh">
-							<RefreshCw size={16} />
-						</ActionIcon>
-					</Tooltip>
-				</Group>
-			</Group>
-
-			<Card withBorder padding="md">
-				<form onSubmit={submit}>
-					<Stack gap="sm">
-						<Group justify="space-between" wrap="nowrap">
-							<Text fw={600}>{editingId === null ? "New todo" : `Editing todo #${editingId}`}</Text>
-							{editingId !== null ? (
-								<Button size="xs" variant="subtle" leftSection={<X size={14} />} onClick={resetForm}>
-									Cancel edit
-								</Button>
-							) : null}
-						</Group>
-						<TextInput
-							label="Title"
-							value={title}
-							onChange={(event) => setTitle(event.currentTarget.value)}
-							placeholder="What needs doing?"
-							required
+					<Textarea
+						label="Details"
+						value={description}
+						onChange={setDescription}
+						placeholder="Optional notes"
+						autosize
+						minRows={2}
+						maxRows={5}
+					/>
+					<div className="todo-form-row">
+						<Select
+							label="Priority"
+							value={priority}
+							onChange={(value) => setPriority(value as TodoPriority)}
+							data={PRIORITY_OPTIONS}
 						/>
-						<Textarea
-							label="Details"
-							value={description}
-							onChange={(event) => setDescription(event.currentTarget.value)}
-							placeholder="Optional notes"
-							autosize
-							minRows={1}
-							maxRows={4}
-						/>
-						<Group grow align="flex-start">
-							<Select
-								label="Priority"
-								value={priority}
-								onChange={(value) => setPriority(value! ?? "normal")}
-								data={PRIORITY_OPTIONS}
-								allowDeselect={false}
-							/>
-							<TextInput
-								label="Due date"
-								type="date"
-								value={dueInput}
-								onChange={(event) => setDueInput(event.currentTarget.value)}
-							/>
-							<TextInput
-								label="Tags"
-								value={tagsInput}
-								onChange={(event) => setTagsInput(event.currentTarget.value)}
-								placeholder="comma, separated"
-							/>
-						</Group>
-						<Group justify="space-between">
-							<Text size="sm" c={notice ? "blue" : "dimmed"}>
-								{notice}
-							</Text>
-							<Button type="submit" leftSection={<Plus size={16} />} loading={saveMutation.isPending}>
-								{editingId === null ? "Add todo" : "Save changes"}
+						<TextInput label="Due date" type="date" value={dueInput} onChange={setDueInput} />
+					</div>
+					<TextInput label="Tags" value={tagsInput} onChange={setTagsInput} placeholder="comma, separated" />
+					<div className="todo-form-actions">
+						<Button
+							type="submit"
+							leftIcon={editingId === null ? <Plus size={15} /> : <Pencil size={15} />}
+							loading={saveMutation.isPending}
+						>
+							{editingId === null ? "Add" : "Save"}
+						</Button>
+						{editingId !== null ? (
+							<Button
+								tone="danger"
+								variant="light"
+								leftIcon={<Trash2 size={15} />}
+								loading={removeMutation.isPending}
+								onClick={() => removeMutation.mutate(editingId)}
+							>
+								Delete
 							</Button>
-						</Group>
-					</Stack>
+						) : null}
+					</div>
 				</form>
-			</Card>
-
-			<ScrollArea style={{ flex: 1 }}>
-				<Stack gap="xs">
-					{visible.length === 0 ? (
-						<Text c="dimmed" ta="center" py="xl">
-							No todos here.
-						</Text>
-					) : (
-						visible.map((todo) => (
-							<Card key={todo.id} withBorder padding="sm">
-								<Group justify="space-between" wrap="nowrap" align="flex-start">
-									<Group gap="sm" wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 0 }}>
-										<Checkbox
-											checked={todo.done}
-											onChange={() => toggleMutation.mutate(todo)}
-											aria-label={todo.done ? "Mark not done" : "Mark done"}
-											mt={2}
-										/>
-										<Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
-											<Text
-												fw={500}
-												td={todo.done ? "line-through" : undefined}
-												c={todo.done ? "dimmed" : undefined}
-											>
-												{todo.title}
-											</Text>
-											{todo.description ? (
-												<Text size="sm" c="dimmed" lineClamp={2}>
-													{todo.description}
-												</Text>
-											) : null}
-											<Group gap={6} wrap="wrap">
-												{todo.priority !== "normal" ? (
-													<Badge
-														size="sm"
-														color={PRIORITY_COLOR[todo.priority]}
-														variant="light"
-													>
-														{todo.priority}
-													</Badge>
-												) : null}
-												{todo.dueAt ? (
-													<Badge size="sm" color="grape" variant="light">
-														due {formatDueAt(todo.dueAt)}
-													</Badge>
-												) : null}
-												{todo.tags.map((tag) => (
-													<Badge key={tag} size="sm" variant="outline" color="gray">
-														{tag}
-													</Badge>
-												))}
-											</Group>
-										</Stack>
-									</Group>
-									<Group gap={4} wrap="nowrap">
-										<Tooltip label="Edit">
-											<ActionIcon
-												variant="subtle"
-												onClick={() => startEdit(todo)}
-												aria-label="Edit todo"
-											>
-												<Pencil size={16} />
-											</ActionIcon>
-										</Tooltip>
-										<Tooltip label="Delete">
-											<ActionIcon
-												variant="subtle"
-												color="red"
-												onClick={() => removeMutation.mutate(todo.id)}
-												aria-label="Delete todo"
-											>
-												<Trash2 size={16} />
-											</ActionIcon>
-										</Tooltip>
-									</Group>
-								</Group>
-							</Card>
-						))
-					)}
-				</Stack>
-			</ScrollArea>
-		</Stack>
+			</Sheet>
+		</div>
 	)
 }
