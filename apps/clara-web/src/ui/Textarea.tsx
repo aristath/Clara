@@ -10,6 +10,7 @@ export interface TextareaProps {
 	value: string
 	onChange: (value: string) => void
 	onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
+	label?: string
 	placeholder?: string
 	"aria-label"?: string
 	autosize?: boolean
@@ -24,6 +25,7 @@ export function Textarea({
 	value,
 	onChange,
 	onKeyDown,
+	label,
 	placeholder,
 	"aria-label": ariaLabel,
 	autosize,
@@ -38,6 +40,7 @@ export function Textarea({
 			value={value}
 			onChange={(event) => onChange(event.currentTarget.value)}
 			onKeyDown={onKeyDown}
+			label={label}
 			placeholder={placeholder}
 			aria-label={ariaLabel}
 			autosize={autosize}

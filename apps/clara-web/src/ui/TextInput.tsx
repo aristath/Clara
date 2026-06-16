@@ -2,17 +2,21 @@ import { TextInput as MantineTextInput } from "@mantine/core"
 import type { ReactNode } from "react"
 
 /**
- * Proxy over Mantine's TextInput. `onChange` hands back the string value
- * directly so callers never touch the DOM event.
+ * Proxy over Mantine's TextInput. `onChange` yields the string value directly
+ * so callers never touch the DOM event.
  */
+
+export type TextInputType = "text" | "search" | "date" | "datetime-local" | "time" | "number" | "email"
 
 export interface TextInputProps {
 	value: string
 	onChange: (value: string) => void
+	label?: string
 	placeholder?: string
 	"aria-label"?: string
 	leftIcon?: ReactNode
-	type?: "text" | "search"
+	type?: TextInputType
+	required?: boolean
 	autoFocus?: boolean
 	disabled?: boolean
 	className?: string
@@ -21,10 +25,12 @@ export interface TextInputProps {
 export function TextInput({
 	value,
 	onChange,
+	label,
 	placeholder,
 	"aria-label": ariaLabel,
 	leftIcon,
 	type = "text",
+	required,
 	autoFocus,
 	disabled,
 	className,
@@ -33,10 +39,12 @@ export function TextInput({
 		<MantineTextInput
 			value={value}
 			onChange={(event) => onChange(event.currentTarget.value)}
+			label={label}
 			placeholder={placeholder}
 			aria-label={ariaLabel}
 			leftSection={leftIcon}
 			type={type}
+			required={required}
 			autoFocus={autoFocus}
 			disabled={disabled}
 			className={className}
