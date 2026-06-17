@@ -4,7 +4,7 @@ import { IconButton } from "@/ui"
 
 export interface AssetMenuProps {
 	disabled?: boolean
-	onUpload: (files: FileList) => void
+	onUpload: (files: File[]) => void
 }
 
 /**
@@ -22,9 +22,13 @@ export function AssetMenu({ disabled, onUpload }: AssetMenuProps) {
 	const filesId = `${base}-files`
 
 	function handleFiles(event: ChangeEvent<HTMLInputElement>) {
-		const files = event.currentTarget.files
-		if (files && files.length > 0) onUpload(files)
-		event.currentTarget.value = ""
+		const input = event.currentTarget
+		// Snapshot the File objects BEFORE clearing the input. `input.files` is live —
+		// clearing `value` empties it, and the upload reads it asynchronously, so passing
+		// the FileList directly would upload nothing. An array holds the File refs safely.
+		const files = input.files ? Array.from(input.files) : []
+		if (files.length > 0) onUpload(files)
+		input.value = ""
 		setOpen(false)
 	}
 

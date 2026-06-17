@@ -16,7 +16,7 @@ export interface ComposerProps {
 	isRunning: boolean
 	onStop: () => void
 	uploading: boolean
-	onUpload: (files: FileList) => void
+	onUpload: (files: File[]) => void
 	pendingImages: ImagePart[]
 	uploadError: string
 	onRemoveImage: (index: number) => void
