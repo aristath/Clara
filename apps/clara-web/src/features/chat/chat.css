@@ -127,12 +127,59 @@
 	resize: none;
 }
 
-/* The +, send and stop buttons read as one set: equal circles flush in the pill. */
-.composer-row button {
+/* The +, send and stop buttons read as one set: equal circles flush in the pill.
+   The asset scrim is a full-screen button — exclude it. */
+.composer-row button:not(.asset-scrim) {
 	flex: none;
 	width: 2.4rem;
 	height: 2.4rem;
 	border-radius: 50%;
+}
+
+/* "+" attachment popover (native labels → file inputs; works on iOS Safari). */
+.asset-menu {
+	position: relative;
+	display: flex;
+	flex: none;
+}
+
+.asset-scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+
+.asset-popover {
+	position: absolute;
+	bottom: calc(100% + 0.5rem);
+	left: 0;
+	z-index: 61;
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+	min-width: 11rem;
+	padding: 0.35rem;
+	border: 1px solid light-dark(rgba(18, 24, 22, 0.14), rgba(229, 222, 205, 0.12));
+	border-radius: 14px;
+	background: light-dark(rgba(255, 252, 244, 0.98), rgba(24, 29, 28, 0.98));
+	box-shadow: 0 14px 44px rgba(0, 0, 0, 0.34);
+}
+
+.asset-option {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
+	padding: 0.6rem 0.7rem;
+	border-radius: 9px;
+	color: inherit;
+	cursor: pointer;
+}
+
+.asset-option:hover {
+	background: light-dark(rgba(18, 24, 22, 0.06), rgba(255, 255, 255, 0.06));
 }
 
 /* When there's nothing to send, the send button is quiet — not a grey filled box. */

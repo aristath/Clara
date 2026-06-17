@@ -1,6 +1,6 @@
 import type { ImagePart } from "@clara/shared"
 import { CircleStop, SendHorizontal } from "lucide-react"
-import { useRef, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react"
+import { type FormEvent, type KeyboardEvent } from "react"
 import { IconButton, Textarea } from "@/ui"
 import { AssetMenu } from "./AssetMenu"
 import { PendingImages } from "./PendingImages"
@@ -39,16 +39,6 @@ export function Composer({
 	uploadError,
 	onRemoveImage,
 }: ComposerProps) {
-	const cameraRef = useRef<HTMLInputElement>(null)
-	const photosRef = useRef<HTMLInputElement>(null)
-	const filesRef = useRef<HTMLInputElement>(null)
-
-	function handleFiles(event: ChangeEvent<HTMLInputElement>) {
-		const files = event.currentTarget.files
-		if (files && files.length > 0) onUpload(files)
-		event.currentTarget.value = ""
-	}
-
 	function handleSubmit(event: FormEvent) {
 		event.preventDefault()
 		onSubmit()
@@ -58,12 +48,7 @@ export function Composer({
 		<form className="composer" onSubmit={handleSubmit}>
 			<PendingImages images={pendingImages} uploadError={uploadError} onRemove={onRemoveImage} />
 			<div className="composer-row">
-				<AssetMenu
-					disabled={disabled || uploading}
-					onCamera={() => cameraRef.current?.click()}
-					onPhotos={() => photosRef.current?.click()}
-					onFiles={() => filesRef.current?.click()}
-				/>
+				<AssetMenu disabled={disabled || uploading} onUpload={onUpload} />
 				<Textarea
 					aria-label="Message"
 					placeholder={placeholder}
@@ -86,30 +71,6 @@ export function Composer({
 					</IconButton>
 				)}
 			</div>
-			<input
-				ref={cameraRef}
-				className="hidden-input"
-				type="file"
-				accept="image/*"
-				capture="environment"
-				onChange={handleFiles}
-			/>
-			<input
-				ref={photosRef}
-				className="hidden-input"
-				type="file"
-				accept="image/*"
-				multiple
-				onChange={handleFiles}
-			/>
-			<input
-				ref={filesRef}
-				className="hidden-input"
-				type="file"
-				accept="image/*"
-				multiple
-				onChange={handleFiles}
-			/>
 		</form>
 	)
 }
