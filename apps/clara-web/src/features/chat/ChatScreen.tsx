@@ -102,9 +102,9 @@ export function ChatScreen() {
 	})
 
 	const uploadMutation = useMutation({
-		mutationFn: async (files: FileList) =>
+		mutationFn: async (files: File[]) =>
 			Promise.all(
-				Array.from(files).map(async (file) =>
+				files.map(async (file) =>
 					imagePartFromAsset(await clara.assets.upload(file), { urlForAsset: clara.assets.url }),
 				),
 			),
