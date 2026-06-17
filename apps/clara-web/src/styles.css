@@ -103,6 +103,13 @@ select {
 	box-shadow: 0 14px 45px rgba(0, 0, 0, 0.12);
 }
 
+/* Mantine sizes badges at 9–13px (hardcoded px); floor them at the readable minimum. */
+.mantine-Badge-root {
+	--badge-fz: 0.875rem;
+	font-size: 0.875rem;
+	height: auto;
+}
+
 .scroll-panel {
 	min-height: 32rem;
 	max-height: calc(100vh - 160px);
@@ -277,7 +284,7 @@ select {
 }
 
 .markdown-content {
-	font-size: 0.92rem;
+	font-size: 1rem;
 	line-height: 1.58;
 	word-break: break-word;
 }
@@ -383,7 +390,7 @@ select {
 .markdown-content .tool-details summary {
 	padding: 0.42rem 0.65rem;
 	font-family: var(--mantine-font-family-monospace);
-	font-size: 0.78rem;
+	font-size: 0.875rem;
 	font-weight: 700;
 }
 
@@ -391,7 +398,7 @@ select {
 	margin: 0;
 	padding: 0.1rem 0.65rem 0.65rem;
 	color: var(--mantine-color-dimmed);
-	font-size: 0.86rem;
+	font-size: 0.875rem;
 }
 
 .message-images {
@@ -677,7 +684,7 @@ select {
 	height: 100%;
 	min-height: 22rem;
 	font-family: var(--mantine-font-family-monospace);
-	font-size: 0.82rem;
+	font-size: 0.875rem;
 	line-height: 1.48;
 }
 
@@ -915,7 +922,7 @@ select {
 
 .mono-textarea textarea {
 	font-family: var(--mantine-font-family-monospace);
-	font-size: 0.82rem;
+	font-size: 0.875rem;
 	line-height: 1.48;
 }
 

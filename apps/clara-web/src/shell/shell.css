@@ -5,6 +5,14 @@
 .app-frame {
 	min-height: 100vh;
 	min-height: 100dvh;
+	/* Hard-enforce the viewport width: nothing may make the app scroll sideways. */
+	max-width: 100vw;
+	overflow-x: clip;
+}
+
+.app-main {
+	max-width: 100%;
+	overflow-x: clip;
 }
 
 /* Fixed top bar: drawer toggle · brand · theme toggle. */
