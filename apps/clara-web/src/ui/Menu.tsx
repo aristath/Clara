@@ -18,15 +18,18 @@ export interface MenuItem {
 	disabled?: boolean
 }
 
+export type MenuPosition = "bottom-end" | "bottom-start" | "top-end" | "top-start"
+
 export interface MenuProps {
 	trigger: ReactNode
 	items: MenuItem[]
 	label?: string
+	position?: MenuPosition
 }
 
-export function Menu({ trigger, items, label }: MenuProps) {
+export function Menu({ trigger, items, label, position = "bottom-end" }: MenuProps) {
 	return (
-		<MantineMenu position="bottom-end" withinPortal>
+		<MantineMenu position={position} withinPortal>
 			<MantineMenu.Target>{trigger}</MantineMenu.Target>
 			<MantineMenu.Dropdown>
 				{label ? <MantineMenu.Label>{label}</MantineMenu.Label> : null}

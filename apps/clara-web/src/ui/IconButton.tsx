@@ -1,5 +1,5 @@
 import { ActionIcon } from "@mantine/core"
-import type { ReactNode } from "react"
+import { forwardRef, type ReactNode } from "react"
 
 /**
  * Proxy over Mantine's ActionIcon: a square, icon-only button. An aria-label is
@@ -27,19 +27,23 @@ const TONE_COLOR: Record<IconButtonTone, string | undefined> = {
 	danger: "red",
 }
 
-export function IconButton({
-	children,
-	"aria-label": ariaLabel,
-	onClick,
-	variant = "subtle",
-	tone = "default",
-	size = "md",
-	disabled,
-	loading,
-	type = "button",
-}: IconButtonProps) {
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
+	{
+		children,
+		"aria-label": ariaLabel,
+		onClick,
+		variant = "subtle",
+		tone = "default",
+		size = "md",
+		disabled,
+		loading,
+		type = "button",
+	},
+	ref,
+) {
 	return (
 		<ActionIcon
+			ref={ref}
 			aria-label={ariaLabel}
 			onClick={onClick}
 			variant={variant}
@@ -52,4 +56,4 @@ export function IconButton({
 			{children}
 		</ActionIcon>
 	)
-}
+})

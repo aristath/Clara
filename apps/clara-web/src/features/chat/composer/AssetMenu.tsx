@@ -12,6 +12,7 @@ export interface AssetMenuProps {
 export function AssetMenu({ disabled, onCamera, onPhotos, onFiles }: AssetMenuProps) {
 	return (
 		<Menu
+			position="top-start"
 			trigger={
 				<IconButton aria-label="Add attachment" variant="subtle" disabled={disabled}>
 					<Plus size={20} />
