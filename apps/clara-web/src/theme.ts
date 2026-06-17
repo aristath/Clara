@@ -21,6 +21,15 @@ export const theme = createTheme({
 			"#141413",
 		],
 	},
+	// Floor every text size at 0.875rem (14px) — nothing below is legible on a phone, and
+	// the "xs" default (0.75rem) is banned. Main text is 1rem. Sizes are rem, never px.
+	fontSizes: {
+		xs: rem(14),
+		sm: rem(14),
+		md: rem(16),
+		lg: rem(18),
+		xl: rem(20),
+	},
 	headings: {
 		fontFamily: monoFontFamily,
 		fontWeight: "650",
@@ -47,5 +56,14 @@ export const theme = createTheme({
 				withBorder: true,
 			},
 		},
+		// Inputs at 1rem (16px): under 16px iOS Safari auto-zooms on focus, which makes the
+		// page pan horizontally the moment the composer is tapped.
+		Input: { defaultProps: { size: "md" } },
+		InputBase: { defaultProps: { size: "md" } },
+		TextInput: { defaultProps: { size: "md" } },
+		Textarea: { defaultProps: { size: "md" } },
+		Select: { defaultProps: { size: "md" } },
+		PasswordInput: { defaultProps: { size: "md" } },
+		NumberInput: { defaultProps: { size: "md" } },
 	},
 })

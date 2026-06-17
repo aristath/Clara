@@ -18,16 +18,35 @@
 
 .chat-message-scroll {
 	flex: 1;
+	min-width: 0;
 	min-height: 0;
+	/* overflow-y:auto makes overflow-x compute to auto; force it off so a wide message
+	   never lets the transcript scroll sideways. Wide blocks (code) scroll inside themselves. */
+	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }
 
 .chat-message-stack {
 	display: flex;
+	min-width: 0;
 	flex-direction: column;
 	gap: 0.85rem;
 	padding: 0.25rem 0.1rem 0.75rem;
+}
+
+.chat-message,
+.chat-message-content,
+.markdown-content {
+	min-width: 0;
+	max-width: 100%;
+}
+
+/* Wide markdown tables carry their own horizontal scroller instead of stretching the page. */
+.markdown-content table {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
 }
 
 /* Messages: a right-aligned user bubble, Clara's reply as plain left-aligned text. */
@@ -168,7 +187,7 @@
 
 .markdown-content .tool-details summary {
 	padding: 0.12rem 0.65rem;
-	font-size: 0.7rem;
+	font-size: 0.875rem;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
