@@ -106,9 +106,9 @@
 	display: flex;
 	align-items: flex-end;
 	gap: 0.3rem;
-	padding: 0.25rem 0.3rem;
+	padding: 0.3rem;
 	border: 1px solid light-dark(rgba(18, 24, 22, 0.16), rgba(229, 222, 205, 0.14));
-	border-radius: 22px;
+	border-radius: 1.6rem;
 	background: light-dark(rgba(255, 252, 244, 0.92), rgba(20, 25, 24, 0.92));
 }
 
@@ -122,9 +122,24 @@
 	border: 0;
 	background: transparent;
 	box-shadow: none;
-	padding-top: 0.45rem;
-	padding-bottom: 0.45rem;
+	padding: 0.4rem 0.4rem;
+	line-height: 1.45;
 	resize: none;
+}
+
+/* The +, send and stop buttons read as one set: equal circles flush in the pill. */
+.composer-row button {
+	flex: none;
+	width: 2.4rem;
+	height: 2.4rem;
+	border-radius: 50%;
+}
+
+/* When there's nothing to send, the send button is quiet — not a grey filled box. */
+.composer-row button[type="submit"]:disabled,
+.composer-row button[type="submit"][data-disabled="true"] {
+	background: transparent;
+	color: light-dark(rgba(18, 24, 22, 0.38), rgba(229, 222, 205, 0.38));
 }
 
 .slash-suggestions,
