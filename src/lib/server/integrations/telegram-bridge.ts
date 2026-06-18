@@ -27,7 +27,7 @@ import {
 } from "../core/users"
 import { queueChatEmbeddingIndex } from "../chat/search"
 import { errorMessage, stripToolTraceBlocks } from "@clara/shared"
-import { parseChatStreamLine } from "$lib/chat-stream"
+import { parseChatStreamLine, STRUCTURED_CHAT_STREAM_HEADER, STRUCTURED_CHAT_STREAM_VALUE } from "$lib/chat-stream"
 import { serviceAuthHeaders } from "../core/service-auth"
 
 let started = false
@@ -79,7 +79,11 @@ async function requestAssistantReply(
 	const messages = loadChatMessages(sessionId)
 	const res = await fetch(`${config.assistantBaseUrl}/api/chat`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...serviceAuthHeaders(userId) },
+		headers: {
+			"Content-Type": "application/json",
+			[STRUCTURED_CHAT_STREAM_HEADER]: STRUCTURED_CHAT_STREAM_VALUE,
+			...serviceAuthHeaders(userId),
+		},
 		body: JSON.stringify({ sessionId, messages }),
 	})
 
