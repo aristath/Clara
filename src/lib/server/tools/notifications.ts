@@ -1,4 +1,4 @@
-import { sendTelegramMessage } from "../integrations/telegram"
+import { deliverProactiveMessage } from "../integrations/telegram-session"
 import { llmString } from "../llm/strings"
 import { optionalBooleanArg, requiredStringArg, type BuiltinTool } from "./types"
 
@@ -22,7 +22,9 @@ export const notificationTools: BuiltinTool[] = [
 		},
 		execute: async ({ message, silent }) => {
 			const text = requiredStringArg(message, "message").trim()
-			const result = await sendTelegramMessage(text, { silent: optionalBooleanArg(silent, "silent") === true })
+			const result = await deliverProactiveMessage(text, {
+				silent: optionalBooleanArg(silent, "silent") === true,
+			})
 			return {
 				ok: result.ok,
 				text: result.ok
