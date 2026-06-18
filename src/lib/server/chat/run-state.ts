@@ -31,6 +31,19 @@ export interface ChatRun {
 const runsById = new Map<string, ChatRun>()
 const activeRunBySession = new Map<string, ChatRun>()
 
+export type ChatRunCompletionListener = (run: ChatRun, status: ChatRunStatus, error?: string) => void
+const completionListeners = new Set<ChatRunCompletionListener>()
+
+/**
+ * Subscribe to chat-run completion. Listeners fire synchronously inside finishRun, within the
+ * run's user context, with the final persisted assistant content available on `run`. Used to
+ * mirror Telegram-backed conversations out to Telegram. Returns an unsubscribe function.
+ */
+export function onChatRunComplete(listener: ChatRunCompletionListener): () => void {
+	completionListeners.add(listener)
+	return () => completionListeners.delete(listener)
+}
+
 export function cleanupRecentChatRuns() {
 	const cutoff = Date.now() - RECENT_RUN_TTL_MS
 	for (const [id, run] of runsById) {
@@ -95,6 +108,13 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 		}
 	}
 	run.listeners.clear()
+	for (const listener of completionListeners) {
+		try {
+			listener(run, status, errorMessage)
+		} catch {
+			// A failing completion listener must not affect the run or the other listeners.
+		}
+	}
 }
 
 export function emitChatActivity(run: ChatRun, type: string, event: Record<string, unknown> = {}) {

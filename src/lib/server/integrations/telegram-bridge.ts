@@ -1,4 +1,3 @@
-import { db, stmts } from "../core/user-db"
 import {
 	deleteTelegramWebhook,
 	getTelegramUpdates,
@@ -16,7 +15,7 @@ import {
 	type TelegramConfig,
 	type TelegramUpdate,
 } from "./telegram"
-import { parseStoredContent, serializeContent, textContent, type ChatMessage } from "$lib/types/chat"
+import { appendUserMessage, getOrCreateRemoteSession, loadChatMessages } from "./telegram-session"
 import {
 	ensureUserDir,
 	labelFromUserId,
@@ -25,9 +24,8 @@ import {
 	sanitizeUserId,
 	saveProfiles,
 } from "../core/users"
-import { queueChatEmbeddingIndex } from "../chat/search"
-import { errorMessage, stripToolTraceBlocks } from "@clara/shared"
-import { parseChatStreamLine, STRUCTURED_CHAT_STREAM_HEADER, STRUCTURED_CHAT_STREAM_VALUE } from "$lib/chat-stream"
+import { errorMessage } from "@clara/shared"
+import { STRUCTURED_CHAT_STREAM_HEADER, STRUCTURED_CHAT_STREAM_VALUE } from "$lib/chat-stream"
 import { serviceAuthHeaders } from "../core/service-auth"
 
 let started = false
@@ -35,39 +33,6 @@ let stopping = false
 
 function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-function getOrCreateRemoteSession(config: TelegramConfig): string {
-	const existing = stmts.getActiveSessionByName.get(config.sessionName) as { id: string } | undefined
-	if (existing?.id) return existing.id
-
-	const id = crypto.randomUUID()
-	const now = Date.now()
-	stmts.insertSession.run(id, config.sessionName, now, now, null)
-	return id
-}
-
-function appendUserMessage(sessionId: string, text: string): void {
-	const now = Date.now()
-	db.transaction(() => {
-		stmts.insertMessage.run(sessionId, "user", serializeContent(textContent(text)), now)
-		stmts.bumpSession.run(now, sessionId)
-	})()
-	queueChatEmbeddingIndex()
-}
-
-function loadChatMessages(sessionId: string): ChatMessage[] {
-	const rows = stmts.loadMessages.all(sessionId) as { id: number; role: "user" | "assistant"; content: string }[]
-	return rows
-		.filter((row) => row.role === "user" || row.role === "assistant")
-		.map((row) => ({ id: row.id, role: row.role, content: parseStoredContent(row.content) }))
-}
-
-function visibleTelegramReply(text: string): string {
-	const cleaned = stripToolTraceBlocks(
-		text.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<think>[\s\S]*/g, ""),
-	).trim()
-	return cleaned
 }
 
 async function requestAssistantReply(
@@ -98,35 +63,13 @@ async function requestAssistantReply(
 		const detail = await res.text().catch(() => "")
 		throw new Error(`Assistant chat request failed with ${res.status}${detail ? `: ${detail.slice(0, 300)}` : ""}`)
 	}
-	if (!res.body) {
-		await sendTelegramMessage("Assistant response started, but no response stream was returned.", {
-			config,
-			chatId,
-		})
-		return
+	// The assistant reply is persisted into the Remote session and sent to Telegram by the
+	// outbound mirror (registerTelegramMirror) when the run completes. We only need to drain the
+	// stream so this update finishes before the next one is processed (avoids 409 overlaps).
+	if (!res.body) return
+	for await (const _chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+		// Discard; completion mirror handles delivery.
 	}
-
-	let reply = ""
-	let terminalError = ""
-	let buffer = ""
-	const decoder = new TextDecoder()
-	const consumeLine = (line: string) => {
-		const event = parseChatStreamLine(line)
-		if (!event) return
-		if (event.type === "text") reply += event.text
-		else if (event.type === "error") terminalError = event.error
-	}
-
-	for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-		buffer += decoder.decode(chunk, { stream: true })
-		const lines = buffer.split("\n")
-		buffer = lines.pop() ?? ""
-		for (const line of lines) consumeLine(line)
-	}
-	buffer += decoder.decode()
-	if (buffer.trim()) consumeLine(buffer)
-	const visible = terminalError ? `Assistant error: ${terminalError}` : visibleTelegramReply(reply)
-	await sendTelegramMessage(visible || "Done.", { config, chatId })
 }
 
 async function stopAssistantReply(
