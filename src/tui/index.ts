@@ -42,7 +42,6 @@ interface GpuStats {
 	gpuPct: number | null
 	vramPct: number | null
 	gpuTemp: number | null
-	vramTemp: number | null
 }
 
 interface WeatherState {
@@ -264,7 +263,7 @@ function render() {
 	const rightWidth = width - leftWidth - 1
 	const body = renderBody(leftWidth, rightWidth, bodyHeight)
 	const lines = [fixedRows[0], fixedRows[1], ...body, fixedRows[2], fixedRows[3]].slice(0, height)
-	process.stdout.write(`\x1b[H${lines.map((line) => fit(line, width)).join("\n")}`)
+	process.stdout.write(`\x1b[H\x1b[J${lines.map((line) => fit(line, width)).join("\n")}`)
 }
 
 function renderTopBar(width: number): string {
@@ -377,21 +376,19 @@ function serviceFetch(input: string | URL | Request, init: RequestInit = {}): Pr
 }
 
 async function readSystemStats(): Promise<SystemStats> {
-	const [cpuPct, ramPct, diskPct, cpuTemp, ramTemp, diskTemp, gpu] = await Promise.all([
+	const [cpuPct, ramPct, diskPct, cpuTemp, gpu] = await Promise.all([
 		readCpuPct(),
 		readRamPct(),
 		readDiskPct(),
 		readCpuTemp(),
-		readHwmonTemp("spd5118"),
-		readHwmonTemp("nvme"),
 		readGpuStats(),
 	])
 	return {
 		cpu: { pct: cpuPct, temp: cpuTemp },
-		ram: { pct: ramPct, temp: ramTemp },
+		ram: { pct: ramPct, temp: null },
 		gpu: { pct: gpu.gpuPct, temp: gpu.gpuTemp },
-		vram: { pct: gpu.vramPct, temp: gpu.vramTemp },
-		disk: { pct: diskPct, temp: diskTemp },
+		vram: { pct: gpu.vramPct, temp: null },
+		disk: { pct: diskPct, temp: null },
 	}
 }
 
@@ -462,7 +459,7 @@ async function readHwmonTemp(chipName: string, label?: string): Promise<number |
 			if ((await readText(join(directory, "name"))) !== chipName) continue
 			const files = await readdir(directory)
 			for (const inputFile of files.filter((file) => /^temp\d+_input$/.test(file))) {
-				const id = (/^temp(\d+)_input$/.exec(inputFile))?.[1]
+				const id = /^temp(\d+)_input$/.exec(inputFile)?.[1]
 				if (!id) continue
 				if (label) {
 					const foundLabel = await readText(join(directory, `temp${id}_label`))
@@ -483,12 +480,12 @@ async function readHwmonTemp(chipName: string, label?: string): Promise<number |
 async function readGpuStats(): Promise<GpuStats> {
 	try {
 		const { stdout } = await execFileAsync("nvidia-smi", [
-			"--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,temperature.memory",
+			"--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu",
 			"--format=csv,noheader,nounits",
 		])
 		return parseGpuStats(stdout.trim().split("\n")[0] ?? "")
 	} catch {
-		return { gpuPct: null, vramPct: null, gpuTemp: null, vramTemp: null }
+		return { gpuPct: null, vramPct: null, gpuTemp: null }
 	}
 }
 
@@ -498,9 +495,8 @@ function parseGpuStats(line: string): GpuStats {
 	const used = finiteNumber(fields[1])
 	const total = finiteNumber(fields[2])
 	const gpuTemp = finiteNumber(fields[3])
-	const vramTemp = finiteNumber(fields[4])
 	const vramPct = used !== null && total !== null && total > 0 ? (used / total) * 100 : null
-	return { gpuPct, vramPct, gpuTemp, vramTemp }
+	return { gpuPct, vramPct, gpuTemp }
 }
 
 async function readText(path: string): Promise<string | null> {
@@ -534,7 +530,10 @@ function eventWhen(event: CalendarEvent): string {
 }
 
 function heading(text: string, width: number): string {
-	return fit(`-- ${text} ${"-".repeat(width)}`, width)
+	if (width <= 0) return ""
+	const label = ` ${text} `
+	if (visibleLength(label) >= width) return fit(text, width)
+	return `${label}${"-".repeat(width - visibleLength(label))}`
 }
 
 function blank(width: number): string {
@@ -602,14 +601,19 @@ function joinLine(parts: string[]): string {
 }
 
 function renderSystemStats(): string {
-	const metrics: [string, MetricReading][] = [
-		["CPU", state.system.cpu],
-		["RAM", state.system.ram],
-		["GPU", state.system.gpu],
-		["VRAM", state.system.vram],
-		["DISK", state.system.disk],
+	const metrics: [string, MetricReading, boolean][] = [
+		["CPU", state.system.cpu, true],
+		["RAM", state.system.ram, false],
+		["GPU", state.system.gpu, true],
+		["VRAM", state.system.vram, false],
+		["DISK", state.system.disk, false],
 	]
-	return metrics.map(([name, metric]) => `${name} ${metricPct(metric.pct)} - ${metricTemp(metric.temp)}`).join(" | ")
+	return metrics.map(([name, metric, showTemp]) => renderMetric(name, metric, showTemp)).join(" | ")
+}
+
+function renderMetric(name: string, metric: MetricReading, showTemp: boolean): string {
+	const pct = `${name} ${metricPct(metric.pct)}`
+	return showTemp ? `${pct} - ${metricTemp(metric.temp)}` : pct
 }
 
 function metricPct(value: number | null): string {
