@@ -24,6 +24,7 @@ const CURSOR_BLINK_MS = 500
 const SPINNER_MS = 80
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, "g")
+const originalStdoutWrite = process.stdout.write.bind(process.stdout)
 
 interface SystemStats {
 	cpu: MetricReading
@@ -49,6 +50,16 @@ interface GpuStats {
 	gpuTemp: number | null
 }
 
+interface DurationParts {
+	years: number
+	months: number
+	weeks: number
+	days: number
+	hours: number
+	minutes: number
+	seconds: number
+}
+
 interface WeatherState {
 	text: string
 	updatedAt: number
@@ -72,12 +83,6 @@ interface TuiState {
 	busy: boolean
 	notice: string
 }
-
-const server = startClaraServer({ log: false })
-const clara = createClaraClient({
-	baseUrl: `http://127.0.0.1:${server.port}`,
-	fetcher: serviceFetch,
-})
 
 const state: TuiState = {
 	status: { text: "", updatedAt: 0 },
@@ -110,6 +115,13 @@ if (!process.stdin.isTTY || !process.stdout.isTTY) {
 	throw new Error("Clara TUI requires a terminal")
 }
 
+installTerminalOutputGuard()
+const server = startClaraServer({ log: false })
+const clara = createClaraClient({
+	baseUrl: `http://127.0.0.1:${server.port}`,
+	fetcher: serviceFetch,
+})
+
 scheduleCursorBlink()
 const spinnerTimer = setInterval(() => {
 	if (!state.busy) return
@@ -121,7 +133,7 @@ emitKeypressEvents(process.stdin)
 process.stdin.setRawMode(true)
 process.stdin.resume()
 process.stdin.on("keypress", onKeypress)
-process.stdout.write("\x1b[?1049h\x1b[?25l")
+writeTerminal("\x1b[?1049h\x1b[?25l")
 
 process.on("SIGINT", () => void shutdown())
 process.on("SIGTERM", () => void shutdown())
@@ -278,7 +290,7 @@ function render() {
 	const bodyHeight = height - fixedRows.length
 	const body = renderBody(width, bodyHeight)
 	const lines = [fixedRows[0], fixedRows[1], ...body, fixedRows[2], fixedRows[3]].slice(0, height)
-	process.stdout.write(`\x1b[H\x1b[J${lines.map((line) => fit(line, width)).join("\n")}`)
+	writeTerminal(`\x1b[H\x1b[J${lines.map((line) => fit(line, width)).join("\n")}`)
 }
 
 function renderTopBar(width: number): string {
@@ -457,12 +469,31 @@ async function shutdown(code = 0) {
 	clearInterval(spinnerTimer)
 	process.stdin.off("keypress", onKeypress)
 	process.stdin.setRawMode(false)
-	process.stdout.write("\x1b[?25h\x1b[?1049l")
+	writeTerminal("\x1b[?25h\x1b[?1049l")
 	try {
 		await server.close()
 	} finally {
 		process.exit(code)
 	}
+}
+
+function installTerminalOutputGuard() {
+	process.stdout.write = guardedWrite
+	process.stderr.write = guardedWrite
+}
+
+function guardedWrite(_chunk: unknown, encodingOrCallback?: unknown, callback?: unknown): boolean {
+	const cb = writeCallback(encodingOrCallback) ?? writeCallback(callback)
+	if (cb) queueMicrotask(cb)
+	return true
+}
+
+function writeTerminal(text: string) {
+	originalStdoutWrite(text)
+}
+
+function writeCallback(value: unknown): (() => void) | null {
+	return typeof value === "function" ? (value as () => void) : null
 }
 
 function serviceFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
@@ -604,7 +635,8 @@ async function readText(path: string): Promise<string | null> {
 }
 
 function calendarEvents(events: CalendarEvent[]): CalendarEvent[] {
-	return [...events].sort((a, b) => eventTime(a) - eventTime(b))
+	const now = Date.now()
+	return events.filter((event) => eventEndTime(event) > now).sort((a, b) => eventTime(a) - eventTime(b))
 }
 
 function eventTime(event: CalendarEvent): number {
@@ -613,6 +645,43 @@ function eventTime(event: CalendarEvent): number {
 	const minute = at.minute ?? 0
 	const second = at.second ?? 0
 	return new Date(at.year, at.month - 1, at.day, hour, minute, second).getTime()
+}
+
+function eventEndTime(event: CalendarEvent): number {
+	return addDuration(new Date(eventTime(event)), effectiveDuration(event)).getTime()
+}
+
+function effectiveDuration(event: CalendarEvent): string {
+	return event.allDay && event.duration === "PT0S" ? "P1D" : event.duration
+}
+
+function addDuration(date: Date, duration: string): Date {
+	const parts = parseDuration(duration)
+	const result = new Date(date.getTime())
+	result.setFullYear(result.getFullYear() + parts.years)
+	result.setMonth(result.getMonth() + parts.months)
+	result.setDate(result.getDate() + parts.weeks * 7 + parts.days)
+	result.setHours(result.getHours() + parts.hours)
+	result.setMinutes(result.getMinutes() + parts.minutes)
+	result.setSeconds(result.getSeconds() + parts.seconds)
+	return result
+}
+
+function parseDuration(value: string): DurationParts {
+	const match = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(
+		value.trim(),
+	)
+	if (!match) return { years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0 }
+	const [, years, months, weeks, days, hours, minutes, seconds] = match
+	return {
+		years: years ? Number(years) : 0,
+		months: months ? Number(months) : 0,
+		weeks: weeks ? Number(weeks) : 0,
+		days: days ? Number(days) : 0,
+		hours: hours ? Number(hours) : 0,
+		minutes: minutes ? Number(minutes) : 0,
+		seconds: seconds ? Number(seconds) : 0,
+	}
 }
 
 function eventWhen(event: CalendarEvent): string {
