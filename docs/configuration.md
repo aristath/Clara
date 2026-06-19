@@ -11,8 +11,8 @@ alongside scheduler, calendar, todo, and system state.
 ## Ownership
 
 Device settings live in `~/.clara/app.sqlite`. They include the LLM endpoint,
-MCP servers, memory backend, scheduler/runtime settings, tool permissions, the
-tool-intent guard, and post-run hooks.
+MCP servers, memory backend, scheduler/runtime settings, terminal weather
+location, tool permissions, the tool-intent guard, and post-run hooks.
 
 User preferences live in `~/.clara/users/<user-id>/settings.json`. They include
 profile-level preferences such as context size, profile workspace label, and
@@ -29,9 +29,9 @@ memory-context display settings.
 | `CLARA_TRANSFORMERS_CACHE`   | `~/.clara/models/transformers` | Transformers.js model cache directory                                                       |
 | `CLARA_AUTONOMY_INTERVAL_MS` | `300000`                       | Idle autonomy interval in milliseconds                                                      |
 | `ACTIVITY_HEARTBEAT_MS`      | `1500`                         | Default activity heartbeat interval in milliseconds; editable in Settings -> Device Runtime |
-| `CLARA_WEATHER_LAT`          | unset                          | Latitude used by the terminal interface weather panel                                       |
-| `CLARA_WEATHER_LON`          | unset                          | Longitude used by the terminal interface weather panel                                      |
-| `CLARA_WEATHER_LABEL`        | unset                          | Optional label shown before the terminal weather summary                                    |
+
+Terminal weather uses the device setting `weatherLocation`, for example
+`Corinth, Greece`.
 
 ## Tool Permissions
 
