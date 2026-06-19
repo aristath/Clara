@@ -1,23 +1,26 @@
 # Clara
 
-A local-first Hono and React runtime for Clara: chat, tool use, scheduled tasks, and profile-local memory. It is designed for a single device running a shared local LLM/GPU runtime, with per-user chat data and device-wide scheduling state.
+A local-first terminal runtime for Clara: chat, tool use, scheduled tasks, calendar, todos, status, and profile-local memory. It is designed for a single device running a shared local LLM/GPU runtime, with per-user chat data and device-wide scheduling state.
 
-Clara also owns local microservices under `apps/`, such as the avatar kiosk and e-paper adapters. They remain separate runtime services and display peripherals, but are versioned, validated, and deployed from this repo.
+The primary Clara surface is the TypeScript TUI. The Hono API and React web UI remain available as Clara's data/runtime layer and secondary admin surface.
 
 ## Development
 
 ```sh
 npm install
 npm run dev
+npm run build
+npm start
 ```
 
-Open `http://localhost:3000`.
+`npm start` opens Clara's terminal interface. The web surface is served by the same runtime at `http://localhost:3000`.
+
+Core Clara is launched as a foreground terminal app. Auxiliary services may still run under systemd, but Clara itself is not installed as a background web service.
 
 ## Validation
 
 ```sh
 npm run check
-npm run avatar:check
 npm run check:strict
 npm test
 npm run build
@@ -33,6 +36,6 @@ npm run build
 - Scheduler state and queued task work live in `~/.clara/app.sqlite`, because the device has one shared LLM/GPU execution budget.
 
 - User-private chat history, assets, identity, scratchpad files, and settings live under `~/.clara/users/<user-id>/`.
-- The avatar kiosk service lives in `apps/avatar-kiosk` and listens on `127.0.0.1:2747` by default.
+- Clara's visible status is stored in `~/.clara/app.sqlite` and set through the `set_status` tool.
 
 Start with [docs/README.md](docs/README.md) for the full map.

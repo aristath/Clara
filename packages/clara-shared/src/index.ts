@@ -1,5 +1,4 @@
 export * from "./app-view.ts"
-export * from "./avatar.ts"
 export * from "./autonomy-settings.ts"
 export * from "./activity-heartbeat.ts"
 export * from "./args.ts"

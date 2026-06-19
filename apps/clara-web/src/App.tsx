@@ -19,7 +19,6 @@ function titleForPath(path: string): string {
 
 const Chat = lazy(() => import("./routes/Chat").then((module) => ({ default: module.Chat })))
 const Artifacts = lazy(() => import("./routes/Artifacts").then((module) => ({ default: module.Artifacts })))
-const Avatar = lazy(() => import("./routes/Avatar").then((module) => ({ default: module.Avatar })))
 const Diagnostics = lazy(() => import("./routes/Diagnostics").then((module) => ({ default: module.Diagnostics })))
 const Overview = lazy(() => import("./routes/Overview").then((module) => ({ default: module.Overview })))
 const Tasks = lazy(() => import("./routes/Tasks").then((module) => ({ default: module.Tasks })))
@@ -66,7 +65,6 @@ export function App() {
 						<Route path="/runs" element={<Runs />} />
 						<Route path="/files" element={<FilesView />} />
 						<Route path="/artifacts" element={<Artifacts />} />
-						<Route path="/avatar" element={<Avatar />} />
 						<Route path="/profile" element={<Profile />} />
 						<Route path="/settings" element={<SettingsView />} />
 						<Route path="/memory" element={<MemoryView />} />

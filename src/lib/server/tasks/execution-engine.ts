@@ -37,8 +37,8 @@ function agentWorkId(step: ExecutionStep, loopPath: string): string {
 	return loopPath ? `${loopPath}/${step.id}` : step.id
 }
 
-// One-line, human-readable summary of what a step does — surfaced in the
-// avatar kiosk's task panel. Capped so a long command/prompt stays compact.
+// One-line, human-readable summary of what a step does. Capped so a long
+// command/prompt stays compact in run views.
 function summarizeStep(step: ExecutionStep): string | undefined {
 	let raw: string | undefined
 	switch (step.type) {

@@ -13,12 +13,6 @@ export const queryKeys = {
 	users: ["users"] as const,
 	userProfile: ["user-profile"] as const,
 
-	avatar: {
-		expressions: ["avatar", "expressions"] as const,
-		options: ["avatar", "options"] as const,
-		rules: ["avatar", "rules"] as const,
-	},
-
 	files: {
 		all: ["files"] as const,
 		list: (path: string) => ["files", path] as const,

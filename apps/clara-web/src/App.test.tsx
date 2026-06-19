@@ -13,7 +13,6 @@ vi.mock("@/client", () => ({
 vi.mock("./components/ProfileSwitcher", () => ({ ProfileSwitcher: () => <span>profile</span> }))
 vi.mock("./routes/Chat", () => ({ Chat: () => <span>Chat screen</span> }))
 vi.mock("./routes/Artifacts", () => ({ Artifacts: () => <span>Artifacts</span> }))
-vi.mock("./routes/Avatar", () => ({ Avatar: () => <span>Avatar</span> }))
 vi.mock("./routes/Diagnostics", () => ({ Diagnostics: () => <span>Diagnostics</span> }))
 vi.mock("./routes/Overview", () => ({ Overview: () => <span>Overview</span> }))
 vi.mock("./routes/Tasks", () => ({ Tasks: () => <span>Tasks screen</span> }))

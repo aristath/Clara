@@ -36,9 +36,6 @@ pre-commit:
     - name: e2e
       glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,css,html}"
       run: npx vitest run --config vitest.e2e.config.ts
-    - name: avatar-check
-      glob: "apps/avatar-kiosk/*.{mjs,js,sh}"
-      run: npm run avatar:check
     - name: rust-check
       glob: "apps/url-summarizer/**/*.rs"
       run: npm run url-summarizer:check

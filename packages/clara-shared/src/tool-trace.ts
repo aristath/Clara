@@ -3,7 +3,7 @@ export const TOOL_TRACE_END = "<!-- clara-tool-trace:end -->"
 
 const LEGACY_TOOL_MARKER_RE = /\n?\[calling tools:[^\]]+\]\n?/g
 const TOOL_TRACE_BLOCK_RE = /\n?<!-- clara-tool-trace:start -->[\s\S]*?<!-- clara-tool-trace:end -->\n?/g
-const HIDDEN_TOKEN_STREAM_TOOLS = new Set(["avatar_list_expressions"])
+const HIDDEN_TOKEN_STREAM_TOOLS = new Set<string>()
 
 export function shouldShowToolStreamTrace(name: string): boolean {
 	return !HIDDEN_TOKEN_STREAM_TOOLS.has(name)

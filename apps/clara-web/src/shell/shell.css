@@ -29,7 +29,6 @@
 	border-bottom: 1px solid light-dark(rgba(20, 24, 23, 0.12), rgba(232, 225, 210, 0.08));
 	background: light-dark(rgba(247, 244, 235, 0.82), rgba(17, 21, 20, 0.86));
 	backdrop-filter: blur(14px);
-	/* Let the oversized avatar spill below the bar without clipping. */
 	overflow: visible;
 }
 
@@ -55,23 +54,12 @@
 	gap: 0.35rem;
 }
 
-/* Clara's avatar + wordmark, at the top of the drawer. */
+/* Clara wordmark, at the top of the drawer. */
 .nav-drawer-brand {
 	display: flex;
 	align-items: center;
 	gap: 0.6rem;
 	min-width: 0;
-}
-
-.nav-drawer-avatar {
-	width: 44px;
-	height: 44px;
-	flex: none;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.16), rgba(229, 222, 205, 0.16));
-	border-radius: 50%;
-	overflow: hidden;
-	background: light-dark(rgba(18, 24, 22, 0.05), rgba(229, 222, 205, 0.05));
-	pointer-events: none;
 }
 
 /* Routed content sits below the fixed bar. The `.main` class (from styles.css)

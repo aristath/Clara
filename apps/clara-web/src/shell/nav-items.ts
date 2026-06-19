@@ -10,7 +10,6 @@ import {
 	MessageSquareText,
 	PlaySquare,
 	Settings,
-	SmilePlus,
 	Sparkles,
 	UserCog,
 } from "lucide-react"
@@ -40,7 +39,6 @@ export const MORE_NAV: NavItem[] = [
 	{ to: "/runs", label: "Runs", icon: PlaySquare },
 	{ to: "/files", label: "Files", icon: Files },
 	{ to: "/artifacts", label: "Artifacts", icon: Images },
-	{ to: "/avatar", label: "Avatar", icon: SmilePlus },
 	{ to: "/memory", label: "Memory", icon: Brain },
 	{ to: "/skills", label: "Skills", icon: Sparkles },
 	{ to: "/settings", label: "Settings", icon: Settings },

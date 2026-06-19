@@ -1,8 +1,8 @@
 # Clara Device Metrics
 
 Tiny per-device vitals exposer for the Clara box. Runs on the host (where it can
-read `/proc`, `/sys` hwmon, and `nvidia-smi`); the avatar kiosk server polls it
-and aggregates the reading into its `/vitals` endpoint for the kiosk browser.
+read `/proc`, `/sys` hwmon, and `nvidia-smi`); Clara surfaces can poll it for
+terminal or web runtime metrics.
 
 ## Run
 
@@ -35,8 +35,8 @@ GET /metrics
   not exposed by consumer GeForce cards, so `vram.temp` is `null`.
 - Any unreadable sensor degrades to `null` rather than failing the response.
 
-Responses send `Access-Control-Allow-Origin: *` so the kiosk can poll directly
-if ever needed; normally the kiosk's Node server aggregates them.
+Responses send `Access-Control-Allow-Origin: *` so Clara surfaces can poll
+directly if ever needed.
 
 ## Test
 
