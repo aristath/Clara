@@ -5,6 +5,7 @@ import { promisify } from "node:util"
 import { emitKeypressEvents, type Key } from "node:readline"
 import {
 	createClaraClient,
+	displayText,
 	errorMessage,
 	parseSegments,
 	textContent,
@@ -25,6 +26,7 @@ const SPINNER_MS = 80
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, "g")
 const originalStdoutWrite = process.stdout.write.bind(process.stdout)
+const TERMINAL_SESSION_NAME = "Terminal"
 
 interface SystemStats {
 	cpu: MetricReading
@@ -152,7 +154,8 @@ void boot()
 async function boot() {
 	try {
 		await Promise.all([refreshCore(), refreshWeather(true)])
-		state.chatSession = await clara.sessions.create("Terminal")
+		state.chatSession = await resolveTerminalSession()
+		state.chatLines = await loadTerminalChatLines(state.chatSession)
 	} catch (err) {
 		state.notice = errorMessage(err)
 	}
@@ -237,9 +240,10 @@ async function sendChat() {
 	render()
 
 	try {
-		const session = state.chatSession ?? (await clara.sessions.create("Terminal"))
+		const session = state.chatSession ?? (await resolveTerminalSession())
 		state.chatSession = session
 		const history = await clara.sessions.messages(session.id)
+		await clara.sessions.appendMessage(session.id, "user", textContent(text))
 		const messages: LocalChatMessage[] = [
 			...history.map((message) => ({
 				id: message.id,
@@ -269,6 +273,29 @@ async function sendChat() {
 		state.busy = false
 		render()
 	}
+}
+
+async function resolveTerminalSession(): Promise<SessionRow> {
+	const sessions = await listTerminalSessionCandidates()
+	const existing = sessions
+		.filter((session) => session.name.trim().toLowerCase() === TERMINAL_SESSION_NAME.toLowerCase())
+		.sort((a, b) => b.updated_at - a.updated_at)[0]
+	if (!existing) return clara.sessions.create(TERMINAL_SESSION_NAME)
+	if (existing.archived_at) return clara.sessions.update(existing.id, { archived: false })
+	return existing
+}
+
+async function listTerminalSessionCandidates(): Promise<SessionRow[]> {
+	const [active, archived] = await Promise.all([clara.sessions.list(false), clara.sessions.list(true)])
+	return [...active, ...archived]
+}
+
+async function loadTerminalChatLines(session: SessionRow): Promise<ChatLine[]> {
+	const messages = await clara.sessions.messages(session.id)
+	return messages.flatMap((message) => {
+		const text = displayText(message.content)
+		return text ? [{ role: message.role, text }] : []
+	})
 }
 
 function tuiVisibleAssistantText(raw: string): string {
