@@ -19,6 +19,7 @@ import { startClaraServer } from "../server/runtime"
 const execFileAsync = promisify(execFile)
 const POLL_MS = 5000
 const WEATHER_POLL_MS = 30 * 60 * 1000
+const CURSOR_BLINK_MS = 500
 
 interface SystemStats {
 	cpu: MetricReading
@@ -97,17 +98,16 @@ const state: TuiState = {
 
 let closed = false
 let renderTimer: NodeJS.Timeout | null = null
+let cursorTimer: NodeJS.Timeout | null = null
 let cursorVisible = true
+let inputCursor = 0
 let lastCpuSample: CpuSample | null = null
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
 	throw new Error("Clara TUI requires a terminal")
 }
 
-const cursorTimer = setInterval(() => {
-	cursorVisible = !cursorVisible
-	renderSoon()
-}, 500)
+scheduleCursorBlink()
 
 emitKeypressEvents(process.stdin)
 process.stdin.setRawMode(true)
@@ -204,6 +204,7 @@ async function sendChat() {
 	const text = state.input.trim()
 	if (!text || state.busy) return
 	state.input = ""
+	inputCursor = 0
 	state.busy = true
 	state.notice = "Sending..."
 	state.tokenStream = ""
@@ -324,9 +325,8 @@ function renderRightPane(width: number, height: number): string[] {
 }
 
 function renderInput(width: number): string {
-	const prefix = cursorVisible ? "▌" : " "
 	const notice = state.notice ? `  ${state.notice}` : ""
-	return fit(` ${prefix} ${state.input}${notice}`, width)
+	return fit(` ${renderInputWithCursor()}${notice}`, width)
 }
 
 function onKeypress(str: string | undefined, key: Key) {
@@ -338,27 +338,114 @@ function onKeypress(str: string | undefined, key: Key) {
 		void sendChat()
 		return
 	}
+	if (key.name === "left") {
+		moveInputCursor(-1)
+		return
+	}
+	if (key.name === "right") {
+		moveInputCursor(1)
+		return
+	}
+	if (key.name === "home") {
+		setInputCursor(0)
+		return
+	}
+	if (key.name === "end") {
+		setInputCursor(Array.from(state.input).length)
+		return
+	}
 	if (key.name === "backspace") {
-		state.input = state.input.slice(0, -1)
-		render()
+		removeInputCharacter(-1)
+		return
+	}
+	if (key.name === "delete") {
+		removeInputCharacter(0)
 		return
 	}
 	if (key.name === "escape") {
 		state.input = ""
+		inputCursor = 0
+		markCursorActive()
 		render()
 		return
 	}
 	if (str && !key.ctrl && !key.meta) {
-		state.input += str
-		render()
+		insertInputText(str)
+		return
 	}
+}
+
+function renderInputWithCursor(): string {
+	const chars = Array.from(state.input)
+	inputCursor = clampInputCursor(inputCursor, chars.length)
+	if (inputCursor === chars.length) return `${state.input}${cursorVisible ? "█" : " "}`
+	return [
+		...chars.slice(0, inputCursor),
+		cursorVisible ? "█" : (chars[inputCursor] ?? " "),
+		...chars.slice(inputCursor + 1),
+	].join("")
+}
+
+function insertInputText(text: string) {
+	const chars = Array.from(state.input)
+	const insert = Array.from(text)
+	inputCursor = clampInputCursor(inputCursor, chars.length)
+	chars.splice(inputCursor, 0, ...insert)
+	state.input = chars.join("")
+	inputCursor += insert.length
+	markCursorActive()
+	render()
+}
+
+function removeInputCharacter(offset: -1 | 0) {
+	const chars = Array.from(state.input)
+	inputCursor = clampInputCursor(inputCursor, chars.length)
+	const index = inputCursor + offset
+	if (index < 0 || index >= chars.length) {
+		markCursorActive()
+		render()
+		return
+	}
+	chars.splice(index, 1)
+	state.input = chars.join("")
+	if (offset < 0) inputCursor -= 1
+	markCursorActive()
+	render()
+}
+
+function moveInputCursor(delta: number) {
+	setInputCursor(inputCursor + delta)
+}
+
+function setInputCursor(next: number) {
+	inputCursor = clampInputCursor(next, Array.from(state.input).length)
+	markCursorActive()
+	render()
+}
+
+function clampInputCursor(value: number, length: number): number {
+	return Math.max(0, Math.min(length, value))
+}
+
+function markCursorActive() {
+	cursorVisible = true
+	scheduleCursorBlink()
+}
+
+function scheduleCursorBlink() {
+	if (cursorTimer) clearTimeout(cursorTimer)
+	cursorTimer = setTimeout(() => {
+		cursorVisible = !cursorVisible
+		renderSoon()
+		scheduleCursorBlink()
+	}, CURSOR_BLINK_MS)
 }
 
 async function shutdown(code = 0) {
 	if (closed) return
 	closed = true
 	if (renderTimer) clearTimeout(renderTimer)
-	clearInterval(cursorTimer)
+	if (cursorTimer) clearTimeout(cursorTimer)
 	process.stdin.off("keypress", onKeypress)
 	process.stdin.setRawMode(false)
 	process.stdout.write("\x1b[?25h\x1b[?1049l")
