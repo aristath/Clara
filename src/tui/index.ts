@@ -20,6 +20,8 @@ const execFileAsync = promisify(execFile)
 const POLL_MS = 5000
 const WEATHER_POLL_MS = 30 * 60 * 1000
 const CURSOR_BLINK_MS = 500
+const SPINNER_MS = 80
+const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 
 interface SystemStats {
 	cpu: MetricReading
@@ -64,7 +66,6 @@ interface TuiState {
 	weather: WeatherState
 	chatSession: SessionRow | null
 	chatLines: ChatLine[]
-	tokenStream: string
 	input: string
 	busy: boolean
 	notice: string
@@ -90,7 +91,6 @@ const state: TuiState = {
 	weather: { text: "", updatedAt: 0, error: null },
 	chatSession: null,
 	chatLines: [],
-	tokenStream: "",
 	input: "",
 	busy: false,
 	notice: "",
@@ -102,12 +102,18 @@ let cursorTimer: NodeJS.Timeout | null = null
 let cursorVisible = true
 let inputCursor = 0
 let lastCpuSample: CpuSample | null = null
+let spinnerIndex = 0
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
 	throw new Error("Clara TUI requires a terminal")
 }
 
 scheduleCursorBlink()
+const spinnerTimer = setInterval(() => {
+	if (!state.busy) return
+	spinnerIndex = (spinnerIndex + 1) % SPINNER_FRAMES.length
+	renderSoon()
+}, SPINNER_MS)
 
 emitKeypressEvents(process.stdin)
 process.stdin.setRawMode(true)
@@ -207,7 +213,6 @@ async function sendChat() {
 	inputCursor = 0
 	state.busy = true
 	state.notice = "Sending..."
-	state.tokenStream = ""
 	state.chatLines.push({ role: "user", text })
 	render()
 
@@ -228,7 +233,6 @@ async function sendChat() {
 		const result = await clara.chat.readStream(stream.body, {
 			onVisibleText: (next) => {
 				visible = next
-				state.tokenStream = next
 				renderSoon()
 			},
 		})
@@ -271,7 +275,9 @@ function renderTopBar(width: number): string {
 	const now = new Date()
 	const date = now.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
 	const time = now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-	return fit(joinLine([date, time, state.weather.text]), width)
+	const header = joinLine([date, time, state.weather.text])
+	if (!state.busy) return fit(header, width)
+	return alignRight(header, spinnerFrame(), width)
 }
 
 function renderStatusBar(width: number): string {
@@ -308,20 +314,10 @@ function renderLeftPane(width: number, height: number): string[] {
 }
 
 function renderRightPane(width: number, height: number): string[] {
-	const sections = splitRows(height, 2)
-	const rows: string[] = []
-	const tokenRows = [heading("Token Stream", width)]
-	if (state.tokenStream) tokenRows.push(...wrap(state.tokenStream, width))
-	else if (state.busy) tokenRows.push(dim("Waiting for tokens...", width))
-	rows.push(...padRows(tokenRows, width, sections[0] ?? 0))
 	const chatHeadingRows = [heading("Chat", width)]
 	const chatRows = state.chatLines.flatMap((line) => wrap(`${rolePrefix(line.role)} ${line.text}`, width))
-	const chatSectionHeight = sections[1] ?? 0
-	const visibleChatRows = chatRows.slice(
-		Math.max(0, chatRows.length - Math.max(0, chatSectionHeight - chatHeadingRows.length)),
-	)
-	rows.push(...padRows([...chatHeadingRows, ...visibleChatRows], width, chatSectionHeight))
-	return padRows(rows, width, height)
+	const visibleChatRows = chatRows.slice(Math.max(0, chatRows.length - Math.max(0, height - chatHeadingRows.length)))
+	return padRows([...chatHeadingRows, ...visibleChatRows], width, height)
 }
 
 function renderInput(width: number): string {
@@ -446,6 +442,7 @@ async function shutdown(code = 0) {
 	closed = true
 	if (renderTimer) clearTimeout(renderTimer)
 	if (cursorTimer) clearTimeout(cursorTimer)
+	clearInterval(spinnerTimer)
 	process.stdin.off("keypress", onKeypress)
 	process.stdin.setRawMode(false)
 	process.stdout.write("\x1b[?25h\x1b[?1049l")
@@ -685,6 +682,17 @@ function joinLine(parts: string[]): string {
 		.filter(Boolean)
 		.join(" | ")
 	return text ? ` ${text} ` : ""
+}
+
+function alignRight(left: string, right: string, width: number): string {
+	if (width <= 0) return ""
+	const gap = width - visibleLength(left) - visibleLength(right)
+	if (gap <= 0) return fit(`${left} ${right}`, width)
+	return `${left}${" ".repeat(gap)}${right}`
+}
+
+function spinnerFrame(): string {
+	return SPINNER_FRAMES[spinnerIndex % SPINNER_FRAMES.length] ?? ""
 }
 
 function renderSystemStats(): string {
