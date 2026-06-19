@@ -10,7 +10,7 @@ Type=simple
 WorkingDirectory=/var/home/aristath/clara
 Environment=HOME=/var/home/aristath
 Environment=TERM=xterm-256color
-ExecStart=/usr/bin/cool-retro-term --fullscreen -T Clara -e /usr/bin/podman exec -it --user aristath --env HOME=/var/home/aristath --env TERM=xterm-256color -w /var/home/aristath clara /usr/bin/bash -lc "cd /var/home/aristath/clara && exec npm start"
+ExecStart=/usr/bin/ptyxis --fullscreen -T Clara -- /usr/bin/podman exec -it --user aristath --env HOME=/var/home/aristath --env TERM=xterm-256color -w /var/home/aristath clara /usr/bin/bash -lc "cd /var/home/aristath/clara && exec npm start"
 Restart=always
 RestartSec=3
 
