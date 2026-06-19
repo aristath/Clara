@@ -23,6 +23,7 @@ const WEATHER_POLL_MS = 30 * 60 * 1000
 const CURSOR_BLINK_MS = 500
 const SPINNER_MS = 80
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, "g")
 
 interface SystemStats {
 	cpu: MetricReading
@@ -309,9 +310,12 @@ function renderSchedulePane(width: number): string[] {
 	const rows: string[] = [heading("Calendar + Todos", width)]
 	const events = calendarEvents(state.events)
 	if (events.length === 0) rows.push(dim("No calendar events.", width))
-	for (const event of events) rows.push(fit(`${eventWhen(event)} ${event.title}`, width))
+	for (const event of events) {
+		const row = fit(`${eventWhen(event)} ${event.title}`, width)
+		rows.push(isToday(event) ? bold(row) : row)
+	}
 	if (state.todos.length === 0) rows.push(dim("No open todos.", width))
-	for (const todo of state.todos) rows.push(fit(`${todo.done ? "x" : "-"} ${todo.title}`, width))
+	for (const todo of state.todos) rows.push(italic(fit(`${todo.done ? "x" : "-"} ${todo.title}`, width)))
 	return rows
 }
 
@@ -611,6 +615,11 @@ function eventWhen(event: CalendarEvent): string {
 	return `${formatDayMonth(at)} ${formatHourMinute(at)}`
 }
 
+function isToday(event: CalendarEvent): boolean {
+	const at = new Date(eventTime(event))
+	return at.toDateString() === new Date().toDateString()
+}
+
 function weekday(date: Date): string {
 	return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getDay()] ?? ""
 }
@@ -678,7 +687,19 @@ function fit(text: string, width: number): string {
 }
 
 function visibleLength(text: string): number {
-	return Array.from(text).length
+	return Array.from(stripAnsi(text)).length
+}
+
+function stripAnsi(text: string): string {
+	return text.replace(ANSI_ESCAPE_RE, "")
+}
+
+function bold(text: string): string {
+	return `\x1b[1m${text}\x1b[22m`
+}
+
+function italic(text: string): string {
+	return `\x1b[3m${text}\x1b[23m`
 }
 
 function joinLine(parts: string[]): string {
