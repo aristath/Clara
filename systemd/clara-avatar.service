@@ -1,19 +1,15 @@
 [Unit]
-Description=Clara avatar kiosk
-After=network.target graphical-session.target clara.service
-Wants=clara.service
-PartOf=clara.service
+Description=Clara avatar kiosk server (:2747)
+After=clara-box.service clara.service clara-device-metrics.service
+Requires=clara-box.service
+Wants=clara.service clara-device-metrics.service
 
 [Service]
 Type=simple
-WorkingDirectory=/home/aristath/clara/apps/avatar-kiosk
-ExecStart=/home/aristath/clara/apps/avatar-kiosk/kiosk.sh
-TimeoutStopSec=10
-KillMode=mixed
-Restart=always
+ExecStart=/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath -w /var/home/aristath clara bash -lc 'cd /var/home/aristath/clara/apps/avatar-kiosk && exec node server.mjs'
+ExecStopPost=/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath -w /var/home/aristath clara bash -lc 'fuser -k 2747/tcp 2>/dev/null || true'
+Restart=on-failure
 RestartSec=5
-StandardOutput=append:/tmp/clara-avatar.log
-StandardError=append:/tmp/clara-avatar.log
 
 [Install]
 WantedBy=default.target

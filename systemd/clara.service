@@ -1,21 +1,17 @@
 [Unit]
 Description=Clara web app
-After=network.target
+After=clara-box.service clara-postgres.service embeddings.service openmemory.service openmemory-user-2.service network-online.target
+Requires=clara-box.service clara-postgres.service
+Wants=embeddings.service openmemory.service openmemory-user-2.service network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/aristath/clara
-ExecStartPre=/usr/bin/git -C /home/aristath/clara fetch origin
-ExecStartPre=/usr/bin/git -C /home/aristath/clara reset --hard origin/main
-ExecStartPre=/usr/bin/npm --prefix /home/aristath/clara ci
-ExecStartPre=/usr/bin/npm --prefix /home/aristath/clara run build
-ExecStart=/usr/bin/node /home/aristath/clara/build/index.js
-TimeoutStopSec=10
-KillMode=mixed
+TimeoutStartSec=900
+ExecStartPre=-/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath -w /var/home/aristath clara bash -lc 'cd /var/home/aristath/clara && for i in $$(seq 1 30); do git fetch origin && break || (echo "fetch attempt $$i failed, waiting for network..." && sleep 5); done && git reset --hard origin/main && npm install --no-audit --no-fund && npm run build'
+ExecStart=/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath -w /var/home/aristath clara bash -lc 'cd /var/home/aristath/clara && exec node build/index.js'
+ExecStopPost=/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath -w /var/home/aristath clara bash -lc 'fuser -k 3000/tcp 2>/dev/null || true'
 Restart=on-failure
 RestartSec=10
-StandardOutput=append:/tmp/clara.log
-StandardError=append:/tmp/clara.log
 
 [Install]
 WantedBy=default.target
