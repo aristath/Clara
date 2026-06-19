@@ -257,7 +257,7 @@ function render() {
 	const width = process.stdout.columns ?? 0
 	const height = process.stdout.rows ?? 0
 	if (width <= 0 || height <= 0) return
-	const fixedRows = [renderTopBar(width), renderStatusBar(width), renderStatsLine(width), renderInput(width)]
+	const fixedRows = [renderTopBar(width), renderStatusBar(width), renderInput(width), renderStatsLine(width)]
 	const bodyHeight = height - fixedRows.length
 	const leftWidth = Math.floor(width / 2)
 	const rightWidth = width - leftWidth - 1
