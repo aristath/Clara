@@ -273,8 +273,8 @@ function render() {
 
 function renderTopBar(width: number): string {
 	const now = new Date()
-	const date = now.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
-	const time = now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+	const date = `${weekday(now)} ${formatDayMonth(now)}`
+	const time = formatHourMinute(now)
 	const header = joinLine([date, time, state.weather.text])
 	if (!state.busy) return fit(header, width)
 	return alignRight(header, spinnerFrame(), width)
@@ -299,17 +299,12 @@ function renderBody(leftWidth: number, rightWidth: number, height: number): stri
 }
 
 function renderLeftPane(width: number, height: number): string[] {
-	const sections = splitRows(height, 2)
-	const rows: string[] = []
-	const calendarRows: string[] = [heading("Calendar", width)]
+	const rows: string[] = [heading("Calendar + Todos", width)]
 	const events = calendarEvents(state.events)
-	if (events.length === 0) calendarRows.push(dim("No calendar events.", width))
-	for (const event of events) calendarRows.push(fit(`${eventWhen(event)} ${event.title}`, width))
-	rows.push(...padRows(calendarRows, width, sections[0] ?? 0))
-	const todoRows = [heading("Todos", width)]
-	if (state.todos.length === 0) todoRows.push(dim("No open todos.", width))
-	for (const todo of state.todos) todoRows.push(fit(`${todo.done ? "x" : "-"} ${todo.title}`, width))
-	rows.push(...padRows(todoRows, width, sections[1] ?? 0))
+	if (events.length === 0) rows.push(dim("No calendar events.", width))
+	for (const event of events) rows.push(fit(`${eventWhen(event)} ${event.title}`, width))
+	if (state.todos.length === 0) rows.push(dim("No open todos.", width))
+	for (const todo of state.todos) rows.push(fit(`${todo.done ? "x" : "-"} ${todo.title}`, width))
 	return padRows(rows, width, height)
 }
 
@@ -605,12 +600,24 @@ function eventTime(event: CalendarEvent): number {
 
 function eventWhen(event: CalendarEvent): string {
 	const at = new Date(eventTime(event))
-	const today = new Date()
-	const sameDay = at.toDateString() === today.toDateString()
-	if (event.allDay) return sameDay ? "today" : at.toLocaleDateString(undefined, { month: "short", day: "numeric" })
-	const date = sameDay ? "today" : at.toLocaleDateString(undefined, { month: "short", day: "numeric" })
-	const time = at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-	return `${date} ${time}`
+	if (event.allDay) return formatDayMonth(at)
+	return `${formatDayMonth(at)} ${formatHourMinute(at)}`
+}
+
+function weekday(date: Date): string {
+	return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getDay()] ?? ""
+}
+
+function formatDayMonth(date: Date): string {
+	return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}`
+}
+
+function formatHourMinute(date: Date): string {
+	return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+}
+
+function pad2(value: number): string {
+	return String(value).padStart(2, "0")
 }
 
 function heading(text: string, width: number): string {
@@ -665,15 +672,6 @@ function fit(text: string, width: number): string {
 
 function visibleLength(text: string): number {
 	return Array.from(text).length
-}
-
-function splitRows(total: number, sections: number): number[] {
-	if (sections <= 0) return []
-	return Array.from({ length: sections }, (_value, index) => {
-		const start = Math.floor((total * index) / sections)
-		const end = Math.floor((total * (index + 1)) / sections)
-		return end - start
-	})
 }
 
 function joinLine(parts: string[]): string {
