@@ -88,20 +88,6 @@ describe("validateDeviceSettings — urlSummarizerBaseUrl", () => {
 	})
 })
 
-describe("validateDeviceSettings — weatherLocation", () => {
-	it("preserves the configured terminal weather location", () => {
-		const result = validateDeviceSettings({
-			llmBaseUrl: "",
-			llmApiKey: "",
-			defaultModel: "",
-			weatherLocation: " Corinth, Greece ",
-			mcpServers: [],
-		})
-
-		expect(result.weatherLocation).toBe("Corinth, Greece")
-	})
-})
-
 describe("validateDeviceSettings — toolPermissions", () => {
 	it("preserves Chat, Tasks, and Autonomy tool permission settings", () => {
 		const result = validateDeviceSettings({

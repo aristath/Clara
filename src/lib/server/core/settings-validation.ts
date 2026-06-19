@@ -68,9 +68,6 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (input.browserSearchBaseUrl !== undefined) {
 		result.browserSearchBaseUrl = asString(input.browserSearchBaseUrl, "browserSearchBaseUrl").trim()
 	}
-	if (input.weatherLocation !== undefined) {
-		result.weatherLocation = asString(input.weatherLocation, "weatherLocation").trim()
-	}
 	if (input.toolPermissions !== undefined) {
 		result.toolPermissions = normalizeToolPermissions(input.toolPermissions)
 	}

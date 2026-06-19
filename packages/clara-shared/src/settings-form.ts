@@ -142,9 +142,6 @@ export function deviceSettingsFromSettings(
 	if (settings.activityHeartbeatMs !== undefined) {
 		deviceSettings.activityHeartbeatMs = settings.activityHeartbeatMs
 	}
-	if (settings.weatherLocation !== undefined) {
-		deviceSettings.weatherLocation = settings.weatherLocation
-	}
 	if (settings.toolPermissions !== undefined) {
 		deviceSettings.toolPermissions = settings.toolPermissions
 	}
