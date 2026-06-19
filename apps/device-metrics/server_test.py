@@ -52,92 +52,38 @@ class TempTest(unittest.TestCase):
         self.assertIsNone(server.temp_by_label([("edge", 41000)], "pkg"))
 
 
-class GpuBusyTest(unittest.TestCase):
-    def test_idle_window_is_zero_busy(self):
-        # the whole 200ms window was spent idle (RC6) → 0% busy
-        self.assertEqual(server.gpu_busy_percent(1000, 1200, 200), 0.0)
-
-    def test_no_idle_accumulated_is_full_busy(self):
-        self.assertEqual(server.gpu_busy_percent(1000, 1000, 200), 100.0)
-
-    def test_half_idle(self):
-        self.assertEqual(server.gpu_busy_percent(1000, 1100, 200), 50.0)
-
-    def test_clamps_and_handles_none(self):
-        self.assertEqual(server.gpu_busy_percent(0, 999, 200), 0.0)  # over-idle clamps to 0
-        self.assertIsNone(server.gpu_busy_percent(None, 10, 200))
-        self.assertIsNone(server.gpu_busy_percent(0, 10, 0))
-
-
-PDEV = "0000:03:00.0"
-
-
-def fd(pdev=PDEV, client="1", vram_kib=0, engines=None):
-    lines = [f"drm-driver:\txe", f"drm-pdev:\t{pdev}", f"drm-client-id:\t{client}"]
-    if vram_kib:
-        lines.append(f"drm-total-vram:\t{vram_kib} KiB")
-    for cls, ns in (engines or {}).items():
-        lines.append(f"drm-engine-{cls}:\t{ns} ns")
-    return "\n".join(lines) + "\n"
-
-
-class VramTest(unittest.TestCase):
-    def test_parse_sizes(self):
-        self.assertEqual(server.parse_size_to_bytes("195040 KiB"), 195040 * 1024)
-        self.assertEqual(server.parse_size_to_bytes("2 MiB"), 2 * 1024**2)
-        self.assertEqual(server.parse_size_to_bytes("512"), 512)
-        self.assertEqual(server.parse_size_to_bytes("garbage"), 0)
-
-    def test_vram_sums_only_matching_pdev(self):
-        clients = server.aggregate_drm_clients(
-            [fd(client="1", vram_kib=100), fd(pdev="0000:0f:00.0", client="2", vram_kib=999)], PDEV
+class NvidiaSmiTest(unittest.TestCase):
+    def test_full_line_parses_all_fields(self):
+        # util%, used MiB, total MiB, gpu °C, mem °C
+        self.assertEqual(
+            server.parse_nvidia_smi("37, 12288, 24576, 63, 70"),
+            {"gpu_pct": 37.0, "vram_pct": 50.0, "gpu_temp": 63.0, "vram_temp": 70.0},
         )
-        self.assertEqual(server.drm_vram_used_bytes(clients), 100 * 1024)
 
-    def test_vram_dedupes_clients_across_fds(self):
-        clients = server.aggregate_drm_clients(
-            [fd(client="7", vram_kib=200), fd(client="7", vram_kib=200), fd(client="8", vram_kib=50)], PDEV
-        )
-        self.assertEqual(server.drm_vram_used_bytes(clients), 250 * 1024)
+    def test_memory_temp_na_degrades_to_none(self):
+        # consumer GeForce cards report temperature.memory as N/A
+        result = server.parse_nvidia_smi("4, 15767, 24576, 47, N/A")
+        self.assertIsNone(result["vram_temp"])
+        self.assertEqual(result["gpu_pct"], 4.0)
+        self.assertEqual(result["vram_pct"], round(100 * 15767 / 24576, 1))
+        self.assertEqual(result["gpu_temp"], 47.0)
 
+    def test_zero_total_avoids_divide_by_zero(self):
+        self.assertIsNone(server.parse_nvidia_smi("0, 0, 0, 40, N/A")["vram_pct"])
 
-class GpuUtilTest(unittest.TestCase):
-    def test_parse_ns(self):
-        self.assertEqual(server.parse_ns("352138547 ns"), 352138547)
-        self.assertEqual(server.parse_ns("bad"), 0)
+    def test_missing_or_empty_input_is_all_none(self):
+        for text in (None, "", "   "):
+            self.assertEqual(
+                server.parse_nvidia_smi(text),
+                {"gpu_pct": None, "vram_pct": None, "gpu_temp": None, "vram_temp": None},
+            )
 
-    def test_busiest_engine_over_wall_time(self):
-        # one client, compute engine ran 100ms of a 200ms window → 50%
-        c0 = server.aggregate_drm_clients([fd(client="1", engines={"compute": 0})], PDEV)
-        c1 = server.aggregate_drm_clients([fd(client="1", engines={"compute": 100_000_000})], PDEV)
-        self.assertEqual(server.gpu_util_percent(c0, c1, 200_000_000), 50.0)
-
-    def test_reports_busiest_class_and_sums_clients(self):
-        c0 = server.aggregate_drm_clients(
-            [fd(client="1", engines={"compute": 0, "gfx": 0}), fd(client="2", engines={"compute": 0})], PDEV
-        )
-        c1 = server.aggregate_drm_clients(
-            [fd(client="1", engines={"compute": 60_000_000, "gfx": 200_000_000}),
-             fd(client="2", engines={"compute": 60_000_000})], PDEV
-        )
-        # gfx 200ms/200ms = 100% beats compute (60+60=120ms → 60%)
-        self.assertEqual(server.gpu_util_percent(c0, c1, 200_000_000), 100.0)
-
-    def test_matched_but_idle_client_is_zero(self):
-        # client present in both snapshots, engine ns unchanged → 0%, not a spike
-        c0 = server.aggregate_drm_clients([fd(client="1", engines={"compute": 5_000_000})], PDEV)
-        c1 = server.aggregate_drm_clients([fd(client="1", engines={"compute": 5_000_000})], PDEV)
-        self.assertEqual(server.gpu_util_percent(c0, c1, 200_000_000), 0.0)
-
-    def test_new_client_not_counted_as_delta(self):
-        # a client that only appears in the second snapshot must NOT count its
-        # whole cumulative ns as a one-window delta (the bug that read 100%).
-        c0 = server.aggregate_drm_clients([], PDEV)
-        c1 = server.aggregate_drm_clients([fd(client="9", engines={"compute": 10_000_000_000})], PDEV)
-        self.assertIsNone(server.gpu_util_percent(c0, c1, 200_000_000))
-
-    def test_none_without_clients(self):
-        self.assertIsNone(server.gpu_util_percent({}, {}, 200_000_000))
+    def test_partial_line_fills_present_fields_only(self):
+        # only util + used present (no total) → vram_pct can't be computed
+        result = server.parse_nvidia_smi("12, 8000")
+        self.assertEqual(result["gpu_pct"], 12.0)
+        self.assertIsNone(result["vram_pct"])
+        self.assertIsNone(result["gpu_temp"])
 
 
 if __name__ == "__main__":
