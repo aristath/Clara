@@ -331,10 +331,16 @@ function render() {
 	const width = process.stdout.columns ?? 0
 	const height = process.stdout.rows ?? 0
 	if (width <= 0 || height <= 0) return
-	const fixedRows = [renderTopBar(width), renderStatusBar(width), renderInput(width)]
+	const fixedRows =
+		state.mode === "chat"
+			? [renderTopBar(width), renderInput(width)]
+			: [renderTopBar(width), renderStatusBar(width), renderInput(width)]
 	const bodyHeight = height - fixedRows.length
 	const body = renderBody(width, bodyHeight)
-	const lines = [fixedRows[0], fixedRows[1], ...body, fixedRows[2]].slice(0, height)
+	const lines =
+		state.mode === "chat"
+			? [fixedRows[0], ...body, fixedRows[1]]
+			: [fixedRows[0], fixedRows[1], ...body, fixedRows[2]]
 	writeTerminal(renderFrame(lines, width))
 }
 
@@ -386,20 +392,13 @@ function renderChatPane(width: number, height: number): string[] {
 		? [...state.chatLines, { role: "assistant", text: state.streaming }]
 		: state.chatLines
 	const chatRows = lines.flatMap((line) => renderChatLine(line, width))
-	const viewport = Math.max(0, height - 1)
+	const viewport = Math.max(0, height)
 	const maxScroll = Math.max(0, chatRows.length - viewport)
 	if (state.scroll > maxScroll) state.scroll = maxScroll
 	const end = chatRows.length - state.scroll
 	const start = Math.max(0, end - viewport)
 	const visibleChatRows = chatRows.slice(start, end)
-	const headingRow = heading(chatHeading(start, chatRows.length - end), width)
-	return padRows([headingRow, ...visibleChatRows], width, height)
-}
-
-function chatHeading(hiddenAbove: number, hiddenBelow: number): string {
-	const above = hiddenAbove > 0 ? ` ↑${hiddenAbove}` : ""
-	const below = hiddenBelow > 0 ? ` ↓${hiddenBelow}` : ""
-	return `Chat${above}${below}`
+	return padRows(visibleChatRows, width, height)
 }
 
 function renderChatLine(line: ChatLine, width: number): string[] {
