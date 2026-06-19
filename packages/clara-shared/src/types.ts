@@ -262,7 +262,6 @@ export interface DeviceSettings {
 	urlSummarizerBaseUrl?: string
 	browserSearchBaseUrl?: string
 	activityHeartbeatMs?: number
-	weatherLocation?: string
 	mcpServers: MCPServerConfig[]
 	toolPermissions?: ToolPermissionsSettings
 	toolIntentGuard?: ToolIntentGuardSettings

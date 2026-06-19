@@ -25,7 +25,6 @@ describe("deviceSettingsFromSettings", () => {
 			defaultModel: "old-model",
 			urlSummarizerBaseUrl: "http://summarizer.local",
 			activityHeartbeatMs: 2500,
-			weatherLocation: "Corinth, Greece",
 			toolPermissions: {
 				profiles: {
 					chat: {
@@ -56,7 +55,6 @@ describe("deviceSettingsFromSettings", () => {
 			defaultModel: "new-model",
 			urlSummarizerBaseUrl: "http://summarizer.local",
 			activityHeartbeatMs: 2500,
-			weatherLocation: "Corinth, Greece",
 			mcpServers: [],
 			toolPermissions: settings.toolPermissions,
 			toolIntentGuard: settings.toolIntentGuard,
