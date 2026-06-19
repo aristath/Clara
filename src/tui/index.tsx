@@ -397,10 +397,9 @@ function KioskPane() {
 	const events = calendarEvents(state.events)
 	return (
 		<Box flexDirection="column" flexGrow={1} overflow="hidden">
-			<SectionHeader label="Kiosk" />
 			<SectionHeader label="Weather" />
 			<Text color={state.weather.text ? undefined : "gray"} wrap="truncate">
-				{state.weather.text || "Weather unavailable."}
+				{state.weather.text || (state.weather.error ? "Weather unavailable." : "Weather not configured.")}
 			</Text>
 			<SectionHeader label="Calendar + Todos" />
 			{events.length === 0 ? (
