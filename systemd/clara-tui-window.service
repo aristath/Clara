@@ -2,7 +2,7 @@
 Description=Clara TUI desktop window
 After=graphical-session.target clara-box.service clara-postgres.service
 Requires=clara-box.service clara-postgres.service
-Wants=clara-browser-search.service clara-device-metrics.service clara-firefox-mcp-http.service clara-url-summarizer.service
+Wants=clara-browser-search.service clara-firefox-mcp-http.service clara-url-summarizer.service
 PartOf=graphical-session.target
 
 [Service]

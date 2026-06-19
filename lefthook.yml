@@ -39,6 +39,3 @@ pre-commit:
     - name: rust-check
       glob: "apps/url-summarizer/**/*.rs"
       run: npm run url-summarizer:check
-    - name: python-check
-      glob: "apps/device-metrics/*.py"
-      run: npm run device-metrics:check
