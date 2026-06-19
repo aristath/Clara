@@ -79,6 +79,8 @@ interface TuiState {
 	weather: WeatherState
 	chatSession: SessionRow | null
 	chatLines: ChatLine[]
+	streaming: string
+	scroll: number
 	input: string
 	busy: boolean
 	notice: string
@@ -98,6 +100,8 @@ const state: TuiState = {
 	weather: { text: "", updatedAt: 0, error: null },
 	chatSession: null,
 	chatLines: [],
+	streaming: "",
+	scroll: 0,
 	input: "",
 	busy: false,
 	notice: "",
@@ -227,6 +231,8 @@ async function sendChat() {
 	inputCursor = 0
 	state.busy = true
 	state.notice = "Sending..."
+	state.streaming = ""
+	state.scroll = 0
 	state.chatLines.push({ role: "user", text })
 	render()
 
@@ -247,6 +253,7 @@ async function sendChat() {
 		const result = await clara.chat.readStream(stream.body, {
 			onVisibleText: (next) => {
 				visible = tuiVisibleAssistantText(next)
+				state.streaming = visible
 				renderSoon()
 			},
 		})
@@ -258,6 +265,7 @@ async function sendChat() {
 		state.chatLines.push({ role: "system", text: message })
 		state.notice = message
 	} finally {
+		state.streaming = ""
 		state.busy = false
 		render()
 	}
@@ -286,10 +294,10 @@ function render() {
 	const width = process.stdout.columns ?? 0
 	const height = process.stdout.rows ?? 0
 	if (width <= 0 || height <= 0) return
-	const fixedRows = [renderTopBar(width), renderStatusBar(width), renderInput(width), renderStatsLine(width)]
+	const fixedRows = [renderTopBar(width), renderStatusBar(width), renderInput(width)]
 	const bodyHeight = height - fixedRows.length
 	const body = renderBody(width, bodyHeight)
-	const lines = [fixedRows[0], fixedRows[1], ...body, fixedRows[2], fixedRows[3]].slice(0, height)
+	const lines = [fixedRows[0], fixedRows[1], ...body, fixedRows[2]].slice(0, height)
 	writeTerminal(`\x1b[H\x1b[J${lines.map((line) => fit(line, width)).join("\n")}`)
 }
 
@@ -297,17 +305,14 @@ function renderTopBar(width: number): string {
 	const now = new Date()
 	const date = `${weekday(now)} ${formatDayMonth(now)}`
 	const time = formatHourMinute(now)
-	const header = joinLine([date, time, state.weather.text])
-	if (!state.busy) return fit(header, width)
-	return alignRight(header, spinnerFrame(), width)
+	const left = joinLine([date, time, state.weather.text])
+	const stats = renderSystemStats()
+	const right = state.busy ? `${stats}  ${spinnerFrame()}` : stats
+	return alignRight(left, right, width)
 }
 
 function renderStatusBar(width: number): string {
 	return fit(joinLine([state.status.text]), width)
-}
-
-function renderStatsLine(width: number): string {
-	return fit(joinLine([renderSystemStats()]), width)
 }
 
 function renderBody(width: number, height: number): string[] {
@@ -332,16 +337,67 @@ function renderSchedulePane(width: number): string[] {
 }
 
 function renderChatPane(width: number, height: number): string[] {
-	const chatHeadingRows = [heading("Chat", width)]
-	const chatRows = state.chatLines.flatMap((line) => renderChatLine(line, width))
-	const visibleChatRows = chatRows.slice(Math.max(0, chatRows.length - Math.max(0, height - chatHeadingRows.length)))
-	return padRows([...chatHeadingRows, ...visibleChatRows], width, height)
+	const lines: ChatLine[] = state.streaming
+		? [...state.chatLines, { role: "assistant", text: state.streaming }]
+		: state.chatLines
+	const chatRows = lines.flatMap((line) => renderChatLine(line, width))
+	const viewport = Math.max(0, height - 1)
+	const maxScroll = Math.max(0, chatRows.length - viewport)
+	if (state.scroll > maxScroll) state.scroll = maxScroll
+	const end = chatRows.length - state.scroll
+	const start = Math.max(0, end - viewport)
+	const visibleChatRows = chatRows.slice(start, end)
+	const headingRow = heading(chatHeading(start, chatRows.length - end), width)
+	return padRows([headingRow, ...visibleChatRows], width, height)
+}
+
+function chatHeading(hiddenAbove: number, hiddenBelow: number): string {
+	const above = hiddenAbove > 0 ? ` ↑${hiddenAbove}` : ""
+	const below = hiddenBelow > 0 ? ` ↓${hiddenBelow}` : ""
+	return `Chat${above}${below}`
 }
 
 function renderChatLine(line: ChatLine, width: number): string[] {
-	const text = line.role === "system" ? `* ${line.text}` : line.text
-	const rows = wrap(text, width)
-	return line.role === "user" ? rows.map(amber) : rows
+	if (line.role === "user") return wrap(line.text, width).map(amber)
+	if (line.role === "system") return wrap(`* ${line.text}`, width)
+	return renderAssistant(line.text, width)
+}
+
+function renderAssistant(text: string, width: number): string[] {
+	const out: string[] = []
+	let inCode = false
+	for (const raw of text.split("\n")) {
+		if (/^\s*```/.test(raw)) {
+			inCode = !inCode
+			continue
+		}
+		if (inCode) {
+			out.push(fit(codeStyle(raw.replace(/\t/g, "  ")), width))
+			continue
+		}
+		if (raw.trim() === "") {
+			out.push(blank(width))
+			continue
+		}
+		const headingMatch = /^\s*#{1,6}\s+(.*)$/.exec(raw)
+		if (headingMatch) {
+			out.push(...wrap(headingMatch[1], width).map(bold))
+			continue
+		}
+		const bullet = /^\s*[-*+]\s+(.*)$/.exec(raw)
+		const numbered = /^\s*(\d+)\.\s+(.*)$/.exec(raw)
+		const body = bullet ? `• ${bullet[1]}` : numbered ? `${numbered[1]}. ${numbered[2]}` : raw
+		out.push(...wrap(body, width).map((row) => inlineMarkdown(row)))
+	}
+	return out
+}
+
+function inlineMarkdown(text: string): string {
+	return text
+		.replace(/`([^`]+)`/g, (_: string, code: string) => codeStyle(code))
+		.replace(/\*\*([^*]+)\*\*/g, (_: string, value: string) => bold(value))
+		.replace(/__([^_]+)__/g, (_: string, value: string) => bold(value))
+		.replace(/(^|[^*])\*([^*\n]+)\*/g, (_: string, prefix: string, value: string) => `${prefix}${italic(value)}`)
 }
 
 function renderInput(width: number): string {
@@ -356,6 +412,22 @@ function onKeypress(str: string | undefined, key: Key) {
 	}
 	if (key.name === "return") {
 		void sendChat()
+		return
+	}
+	if (key.name === "pageup") {
+		scrollChat(chatPageSize())
+		return
+	}
+	if (key.name === "pagedown") {
+		scrollChat(-chatPageSize())
+		return
+	}
+	if (key.name === "up") {
+		scrollChat(1)
+		return
+	}
+	if (key.name === "down") {
+		scrollChat(-1)
 		return
 	}
 	if (key.name === "left") {
@@ -431,6 +503,15 @@ function removeInputCharacter(offset: -1 | 0) {
 	if (offset < 0) inputCursor -= 1
 	markCursorActive()
 	render()
+}
+
+function scrollChat(delta: number) {
+	state.scroll = Math.max(0, state.scroll + delta)
+	render()
+}
+
+function chatPageSize(): number {
+	return Math.max(1, (process.stdout.rows ?? 12) - 6)
 }
 
 function moveInputCursor(delta: number) {
@@ -779,6 +860,10 @@ function italic(text: string): string {
 
 function amber(text: string): string {
 	return `\x1b[38;5;214m${text}\x1b[39m`
+}
+
+function codeStyle(text: string): string {
+	return `\x1b[36m${text}\x1b[39m`
 }
 
 function joinLine(parts: string[]): string {
