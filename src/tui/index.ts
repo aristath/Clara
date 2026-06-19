@@ -6,6 +6,7 @@ import { emitKeypressEvents, type Key } from "node:readline"
 import {
 	createClaraClient,
 	errorMessage,
+	parseSegments,
 	textContent,
 	type CalendarEvent,
 	type ClaraStatus,
@@ -232,7 +233,7 @@ async function sendChat() {
 		let visible = ""
 		const result = await clara.chat.readStream(stream.body, {
 			onVisibleText: (next) => {
-				visible = next
+				visible = tuiVisibleAssistantText(next)
 				renderSoon()
 			},
 		})
@@ -247,6 +248,16 @@ async function sendChat() {
 		state.busy = false
 		render()
 	}
+}
+
+function tuiVisibleAssistantText(raw: string): string {
+	return parseSegments(raw)
+		.filter((segment) => segment.type === "text")
+		.map((segment) => segment.text)
+		.join("")
+		.replace(/[ \t]+\n/g, "\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim()
 }
 
 function renderSoon() {
