@@ -275,9 +275,7 @@ function render() {
 	if (width <= 0 || height <= 0) return
 	const fixedRows = [renderTopBar(width), renderStatusBar(width), renderInput(width), renderStatsLine(width)]
 	const bodyHeight = height - fixedRows.length
-	const leftWidth = Math.floor(width / 2)
-	const rightWidth = width - leftWidth - 1
-	const body = renderBody(leftWidth, rightWidth, bodyHeight)
+	const body = renderBody(width, bodyHeight)
 	const lines = [fixedRows[0], fixedRows[1], ...body, fixedRows[2], fixedRows[3]].slice(0, height)
 	process.stdout.write(`\x1b[H\x1b[J${lines.map((line) => fit(line, width)).join("\n")}`)
 }
@@ -299,27 +297,25 @@ function renderStatsLine(width: number): string {
 	return fit(joinLine([renderSystemStats()]), width)
 }
 
-function renderBody(leftWidth: number, rightWidth: number, height: number): string[] {
+function renderBody(width: number, height: number): string[] {
 	if (height <= 0) return []
-	const left = renderLeftPane(leftWidth, height)
-	const right = renderRightPane(rightWidth, height)
-	return Array.from(
-		{ length: height },
-		(_value, index) => `${left[index] ?? blank(leftWidth)} ${right[index] ?? blank(rightWidth)}`,
-	)
+	const scheduleRows = renderSchedulePane(width)
+	const chatHeight = height - scheduleRows.length
+	if (chatHeight <= 0) return padRows(scheduleRows, width, height)
+	return padRows([...scheduleRows, ...renderChatPane(width, chatHeight)], width, height)
 }
 
-function renderLeftPane(width: number, height: number): string[] {
+function renderSchedulePane(width: number): string[] {
 	const rows: string[] = [heading("Calendar + Todos", width)]
 	const events = calendarEvents(state.events)
 	if (events.length === 0) rows.push(dim("No calendar events.", width))
 	for (const event of events) rows.push(fit(`${eventWhen(event)} ${event.title}`, width))
 	if (state.todos.length === 0) rows.push(dim("No open todos.", width))
 	for (const todo of state.todos) rows.push(fit(`${todo.done ? "x" : "-"} ${todo.title}`, width))
-	return padRows(rows, width, height)
+	return rows
 }
 
-function renderRightPane(width: number, height: number): string[] {
+function renderChatPane(width: number, height: number): string[] {
 	const chatHeadingRows = [heading("Chat", width)]
 	const chatRows = state.chatLines.flatMap((line) => wrap(`${rolePrefix(line.role)} ${line.text}`, width))
 	const visibleChatRows = chatRows.slice(Math.max(0, chatRows.length - Math.max(0, height - chatHeadingRows.length)))
