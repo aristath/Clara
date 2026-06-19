@@ -1,0 +1,18 @@
+[Unit]
+Description=Clara TUI desktop window
+After=graphical-session.target clara-box.service clara-postgres.service
+Requires=clara-box.service clara-postgres.service
+Wants=clara-browser-search.service clara-device-metrics.service clara-firefox-mcp-http.service clara-url-summarizer.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/home/aristath/clara
+Environment=HOME=/var/home/aristath
+Environment=TERM=xterm-256color
+ExecStart=/usr/bin/cool-retro-term --fullscreen -T Clara -e /usr/bin/podman exec -it --user aristath --env HOME=/var/home/aristath --env TERM=xterm-256color -w /var/home/aristath clara /usr/bin/bash -lc "cd /var/home/aristath/clara && exec npm start"
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target
