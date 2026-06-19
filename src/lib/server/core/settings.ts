@@ -32,6 +32,7 @@ function deviceDefaults(): DeviceSettings {
 		defaultModel: "",
 		urlSummarizerBaseUrl: DEFAULT_URL_SUMMARIZER_BASE_URL,
 		browserSearchBaseUrl: DEFAULT_BROWSER_SEARCH_BASE_URL,
+		weatherLocation: "",
 		activityHeartbeatMs: normalizeActivityHeartbeatMs(
 			process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 		),
@@ -111,6 +112,7 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 		...(raw.activityHeartbeatMs !== undefined
 			? { activityHeartbeatMs: normalizeActivityHeartbeatMs(raw.activityHeartbeatMs) }
 			: {}),
+		...(typeof raw.weatherLocation === "string" ? { weatherLocation: raw.weatherLocation.trim() } : {}),
 		...(Array.isArray(raw.mcpServers) ? { mcpServers: raw.mcpServers as MCPServerConfig[] } : {}),
 		...(raw.toolPermissions !== undefined
 			? { toolPermissions: normalizeToolPermissions(raw.toolPermissions) }

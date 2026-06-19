@@ -66,6 +66,7 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			urlSummarizerBaseUrl: "http://iota.example:8890",
 			activityHeartbeatMs: 2200,
+			weatherLocation: "Corinth, Greece",
 			mcpServers: [{ name: "search", command: "node" }],
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
@@ -91,6 +92,7 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			urlSummarizerBaseUrl: "http://iota.example:8890",
 			activityHeartbeatMs: 2200,
+			weatherLocation: "Corinth, Greece",
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
@@ -141,6 +143,7 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			urlSummarizerBaseUrl: "http://iota.example:8890",
 			activityHeartbeatMs: 1800,
+			weatherLocation: "Corinth, Greece",
 			mcpServers: [{ name: "search", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
 			autonomy: {
@@ -164,6 +167,7 @@ describe("settings ownership", () => {
 			defaultModel: "device-model",
 			urlSummarizerBaseUrl: "http://iota.example:8890",
 			activityHeartbeatMs: 1800,
+			weatherLocation: "Corinth, Greece",
 			mcpServers: [{ name: "search", command: "node" }],
 			postRunHook: { taskId: "retrospective" },
 			autonomy: {

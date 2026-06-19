@@ -29,6 +29,37 @@ const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", 
 const TERMINAL_SESSION_NAME = "Terminal"
 type ViewMode = "kiosk" | "chat"
 
+const WEATHER_CODES: Record<number, [condition: string, icon: string]> = {
+	0: ["Clear", "☀"],
+	1: ["Mainly clear", "🌤"],
+	2: ["Partly cloudy", "⛅"],
+	3: ["Overcast", "☁"],
+	45: ["Fog", "🌫"],
+	48: ["Rime fog", "🌫"],
+	51: ["Light drizzle", "🌦"],
+	53: ["Drizzle", "🌦"],
+	55: ["Heavy drizzle", "🌦"],
+	56: ["Freezing drizzle", "🌧"],
+	57: ["Freezing drizzle", "🌧"],
+	61: ["Light rain", "🌧"],
+	63: ["Rain", "🌧"],
+	65: ["Heavy rain", "🌧"],
+	66: ["Freezing rain", "🌧"],
+	67: ["Freezing rain", "🌧"],
+	71: ["Light snow", "🌨"],
+	73: ["Snow", "🌨"],
+	75: ["Heavy snow", "🌨"],
+	77: ["Snow grains", "🌨"],
+	80: ["Rain showers", "🌦"],
+	81: ["Rain showers", "🌦"],
+	82: ["Violent showers", "⛈"],
+	85: ["Snow showers", "🌨"],
+	86: ["Snow showers", "🌨"],
+	95: ["Thunderstorm", "⛈"],
+	96: ["Thunderstorm", "⛈"],
+	99: ["Thunderstorm", "⛈"],
+}
+
 interface SystemStats {
 	cpu: MetricReading
 	ram: MetricReading
@@ -67,6 +98,12 @@ interface WeatherState {
 	text: string
 	updatedAt: number
 	error: string | null
+}
+
+interface WeatherCoords {
+	lat: number
+	lon: number
+	label: string
 }
 
 interface ChatLine {
@@ -131,6 +168,8 @@ let lastCpuSample: CpuSample | null = null
 let spinnerIndex = 0
 let ink: Instance | null = null
 let requestInkRender: (() => void) | null = null
+let weatherCoords: WeatherCoords | null = null
+let weatherLocation = ""
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
 	throw new Error("Clara TUI requires a terminal")
@@ -201,46 +240,109 @@ async function refreshCore() {
 
 async function refreshWeather(force: boolean) {
 	if (!force && Date.now() - state.weather.updatedAt < WEATHER_POLL_MS) return
-	const lat = process.env.CLARA_WEATHER_LAT
-	const lon = process.env.CLARA_WEATHER_LON
-	const label = process.env.CLARA_WEATHER_LABEL
-	if (!lat || !lon) {
-		state.weather = { text: "", updatedAt: Date.now(), error: null }
-		return
-	}
+	let location = weatherLocation
 	try {
+		const settings = await clara.settings.get()
+		location = settings.weatherLocation?.trim() ?? ""
+		if (!location) {
+			weatherLocation = ""
+			weatherCoords = null
+			state.weather = { text: "", updatedAt: Date.now(), error: null }
+			renderSoon()
+			return
+		}
+		if (location !== weatherLocation) {
+			weatherLocation = location
+			weatherCoords = null
+		}
+		weatherCoords ??= await geocodeLocation(location)
+		if (!weatherCoords) throw new Error(`Could not resolve weather location: ${location}`)
 		const params = new URLSearchParams({
-			latitude: lat,
-			longitude: lon,
-			current: "temperature_2m,weather_code",
-			daily: "temperature_2m_max,temperature_2m_min",
+			latitude: String(weatherCoords.lat),
+			longitude: String(weatherCoords.lon),
+			current: "temperature_2m,apparent_temperature,weather_code",
+			daily: "weather_code,temperature_2m_max,temperature_2m_min",
 			timezone: "auto",
 			forecast_days: "1",
 		})
-		const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`)
-		if (!response.ok) throw new Error(`weather HTTP ${response.status}`)
-		const payload = (await response.json()) as {
-			current?: { temperature_2m?: unknown; weather_code?: unknown }
+		const payload = await fetchJson<{
+			current?: { temperature_2m?: unknown; apparent_temperature?: unknown; weather_code?: unknown }
 			daily?: { temperature_2m_max?: unknown[]; temperature_2m_min?: unknown[] }
-		}
+		}>(`https://api.open-meteo.com/v1/forecast?${params}`)
 		const temp = numberText(payload.current?.temperature_2m)
+		const feels = numberText(payload.current?.apparent_temperature)
 		const min = numberText(payload.daily?.temperature_2m_min?.[0])
 		const max = numberText(payload.daily?.temperature_2m_max?.[0])
-		const summary = weatherCodeText(payload.current?.weather_code)
-		const prefix = label ? `${label}: ` : ""
+		const [condition, icon] = weatherCode(payload.current?.weather_code)
 		state.weather = {
-			text: `${prefix}${temp}C ${summary} ${min}/${max}C`,
+			text: `${weatherCoords.label}: ${temp}°C ${icon} ${condition} feels ${feels}°C ${min}/${max}°C`,
 			updatedAt: Date.now(),
 			error: null,
 		}
 	} catch (err) {
 		state.weather = {
-			text: label ? `${label}: weather unavailable` : "weather unavailable",
+			text: `${location}: weather unavailable`,
 			updatedAt: Date.now(),
 			error: errorMessage(err),
 		}
 	}
 	renderSoon()
+}
+
+async function fetchJson<T>(url: string): Promise<T> {
+	const controller = new AbortController()
+	const timer = setTimeout(() => controller.abort(), 5000)
+	try {
+		const response = await fetch(url, { signal: controller.signal, cache: "no-store" })
+		if (!response.ok) throw new Error(`HTTP ${response.status}`)
+		return (await response.json()) as T
+	} finally {
+		clearTimeout(timer)
+	}
+}
+
+async function geocodeLocation(location: string): Promise<WeatherCoords | null> {
+	const [name, country] = location.split(",").map((part) => part.trim())
+	if (!name) return null
+	const params = new URLSearchParams({
+		name,
+		count: "10",
+		language: "en",
+		format: "json",
+	})
+	const data = await fetchJson<{
+		results?: {
+			name?: unknown
+			country?: unknown
+			country_code?: unknown
+			latitude?: unknown
+			longitude?: unknown
+			population?: unknown
+		}[]
+	}>(`https://geocoding-api.open-meteo.com/v1/search?${params}`)
+	let results = Array.isArray(data.results) ? data.results : []
+	if (country) {
+		const normalizedCountry = country.toLowerCase()
+		const filtered = results.filter(
+			(result) =>
+				weatherString(result.country).toLowerCase() === normalizedCountry ||
+				weatherString(result.country_code).toLowerCase() === normalizedCountry,
+		)
+		if (filtered.length) results = filtered
+	}
+	const best = results
+		.filter((result) => Number.isFinite(Number(result.latitude)) && Number.isFinite(Number(result.longitude)))
+		.sort((a, b) => Number(b.population ?? 0) - Number(a.population ?? 0))[0]
+	if (!best) return null
+	return {
+		lat: Number(best.latitude),
+		lon: Number(best.longitude),
+		label: typeof best.name === "string" && best.name.trim() ? best.name.trim() : name,
+	}
+}
+
+function weatherString(value: unknown): string {
+	return typeof value === "string" ? value : ""
 }
 
 async function sendChat() {
@@ -984,14 +1086,7 @@ function numberText(value: unknown): string {
 	return typeof value === "number" && Number.isFinite(value) ? String(Math.round(value)) : "--"
 }
 
-function weatherCodeText(value: unknown): string {
+function weatherCode(value: unknown): [condition: string, icon: string] {
 	const code = typeof value === "number" ? value : Number.NaN
-	if (code === 0) return "clear"
-	if ([1, 2, 3].includes(code)) return "clouds"
-	if ([45, 48].includes(code)) return "fog"
-	if ([51, 53, 55, 56, 57].includes(code)) return "drizzle"
-	if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return "rain"
-	if ([71, 73, 75, 77, 85, 86].includes(code)) return "snow"
-	if ([95, 96, 99].includes(code)) return "storm"
-	return "weather"
+	return WEATHER_CODES[code] ?? ["Weather", "•"]
 }
