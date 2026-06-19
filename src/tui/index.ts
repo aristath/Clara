@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process"
-import { cpus, freemem, loadavg, totalmem } from "node:os"
+import { readdir, readFile } from "node:fs/promises"
+import { join } from "node:path"
 import { promisify } from "node:util"
 import { emitKeypressEvents, type Key } from "node:readline"
 import {
@@ -9,7 +10,6 @@ import {
 	type CalendarEvent,
 	type ClaraStatus,
 	type LocalChatMessage,
-	type SchedulerSnapshot,
 	type SessionRow,
 	type TodoItem,
 } from "@clara/shared"
@@ -21,9 +21,28 @@ const POLL_MS = 5000
 const WEATHER_POLL_MS = 30 * 60 * 1000
 
 interface SystemStats {
-	cpuPct: number
-	ramPct: number
-	diskPct: number | null
+	cpu: MetricReading
+	ram: MetricReading
+	gpu: MetricReading
+	vram: MetricReading
+	disk: MetricReading
+}
+
+interface MetricReading {
+	pct: number | null
+	temp: number | null
+}
+
+interface CpuSample {
+	idle: number
+	total: number
+}
+
+interface GpuStats {
+	gpuPct: number | null
+	vramPct: number | null
+	gpuTemp: number | null
+	vramTemp: number | null
 }
 
 interface WeatherState {
@@ -41,7 +60,6 @@ interface TuiState {
 	status: ClaraStatus
 	events: CalendarEvent[]
 	todos: TodoItem[]
-	scheduler: SchedulerSnapshot | null
 	system: SystemStats
 	weather: WeatherState
 	chatSession: SessionRow | null
@@ -62,8 +80,13 @@ const state: TuiState = {
 	status: { text: "", updatedAt: 0 },
 	events: [],
 	todos: [],
-	scheduler: null,
-	system: { cpuPct: 0, ramPct: 0, diskPct: null },
+	system: {
+		cpu: { pct: null, temp: null },
+		ram: { pct: null, temp: null },
+		gpu: { pct: null, temp: null },
+		vram: { pct: null, temp: null },
+		disk: { pct: null, temp: null },
+	},
 	weather: { text: "", updatedAt: 0, error: null },
 	chatSession: null,
 	chatLines: [],
@@ -76,6 +99,7 @@ const state: TuiState = {
 let closed = false
 let renderTimer: NodeJS.Timeout | null = null
 let cursorVisible = true
+let lastCpuSample: CpuSample | null = null
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
 	throw new Error("Clara TUI requires a terminal")
@@ -116,17 +140,15 @@ async function boot() {
 
 async function refreshCore() {
 	try {
-		const [status, events, todos, scheduler, system] = await Promise.all([
+		const [status, events, todos, system] = await Promise.all([
 			clara.status.get(),
 			clara.events.list(),
 			clara.todos.list({ done: false }),
-			clara.scheduler.get(),
 			readSystemStats(),
 		])
 		state.status = status.status
 		state.events = events.events
 		state.todos = todos.todos
-		state.scheduler = scheduler
 		state.system = system
 		state.notice = state.busy ? state.notice : ""
 	} catch (err) {
@@ -236,12 +258,12 @@ function render() {
 	const width = process.stdout.columns ?? 0
 	const height = process.stdout.rows ?? 0
 	if (width <= 0 || height <= 0) return
-	const fixedRows = [renderTopBar(width), renderStatusBar(width), renderInput(width)]
+	const fixedRows = [renderTopBar(width), renderStatusBar(width), renderStatsLine(width), renderInput(width)]
 	const bodyHeight = height - fixedRows.length
 	const leftWidth = Math.floor(width / 2)
 	const rightWidth = width - leftWidth - 1
 	const body = renderBody(leftWidth, rightWidth, bodyHeight)
-	const lines = [fixedRows[0], fixedRows[1], ...body, fixedRows[2]].slice(0, height)
+	const lines = [fixedRows[0], fixedRows[1], ...body, fixedRows[2], fixedRows[3]].slice(0, height)
 	process.stdout.write(`\x1b[H${lines.map((line) => fit(line, width)).join("\n")}`)
 }
 
@@ -253,14 +275,11 @@ function renderTopBar(width: number): string {
 }
 
 function renderStatusBar(width: number): string {
-	const scheduler = state.scheduler
-	const queued = scheduler?.summary.queuedWork ?? 0
-	const running = scheduler?.summary.runningWork ?? 0
-	const work = scheduler ? `queue ${queued} run ${running}` : ""
-	const prefix = joinLine([state.status.text, work])
-	const remaining = width - visibleLength(prefix) - (prefix ? 3 : 0)
-	const sys = renderSystemStats(remaining)
-	return fit(joinLine([prefix, sys]), width)
+	return fit(joinLine([state.status.text]), width)
+}
+
+function renderStatsLine(width: number): string {
+	return fit(joinLine([renderSystemStats()]), width)
 }
 
 function renderBody(leftWidth: number, rightWidth: number, height: number): string[] {
@@ -358,11 +377,68 @@ function serviceFetch(input: string | URL | Request, init: RequestInit = {}): Pr
 }
 
 async function readSystemStats(): Promise<SystemStats> {
-	const cpuCount = cpus().length
-	const cpuPct = cpuCount > 0 ? clamp((loadavg()[0] / cpuCount) * 100) : 0
-	const ramPct = clamp(((totalmem() - freemem()) / totalmem()) * 100)
-	const diskPct = await readDiskPct()
-	return { cpuPct, ramPct, diskPct }
+	const [cpuPct, ramPct, diskPct, cpuTemp, ramTemp, diskTemp, gpu] = await Promise.all([
+		readCpuPct(),
+		readRamPct(),
+		readDiskPct(),
+		readCpuTemp(),
+		readHwmonTemp("spd5118"),
+		readHwmonTemp("nvme"),
+		readGpuStats(),
+	])
+	return {
+		cpu: { pct: cpuPct, temp: cpuTemp },
+		ram: { pct: ramPct, temp: ramTemp },
+		gpu: { pct: gpu.gpuPct, temp: gpu.gpuTemp },
+		vram: { pct: gpu.vramPct, temp: gpu.vramTemp },
+		disk: { pct: diskPct, temp: diskTemp },
+	}
+}
+
+async function readCpuTemp(): Promise<number | null> {
+	return (await readHwmonTemp("k10temp", "Tctl")) ?? (await readHwmonTemp("k10temp"))
+}
+
+async function readCpuPct(): Promise<number | null> {
+	const sample = await readCpuSample()
+	if (!sample) return null
+	const previous = lastCpuSample
+	lastCpuSample = sample
+	if (!previous) return null
+	const idleDelta = sample.idle - previous.idle
+	const totalDelta = sample.total - previous.total
+	if (totalDelta <= 0) return null
+	return clamp(100 * (1 - idleDelta / totalDelta))
+}
+
+async function readCpuSample(): Promise<CpuSample | null> {
+	try {
+		const line = (await readFile("/proc/stat", "utf8")).split("\n")[0] ?? ""
+		const fields = line.trim().split(/\s+/).slice(1).map(Number)
+		if (fields.length < 4 || fields.some((value) => !Number.isFinite(value))) return null
+		const idle = fields[3] + (fields[4] ?? 0)
+		const total = fields.reduce((sum, value) => sum + value, 0)
+		return { idle, total }
+	} catch {
+		return null
+	}
+}
+
+async function readRamPct(): Promise<number | null> {
+	try {
+		const meminfo = await readFile("/proc/meminfo", "utf8")
+		const values = new Map<string, number>()
+		for (const line of meminfo.split("\n")) {
+			const match = /^([^:]+):\s+(\d+)/.exec(line)
+			if (match) values.set(match[1], Number(match[2]))
+		}
+		const total = values.get("MemTotal")
+		const available = values.get("MemAvailable")
+		if (!total || available === undefined) return null
+		return clamp(((total - available) / total) * 100)
+	} catch {
+		return null
+	}
 }
 
 async function readDiskPct(): Promise<number | null> {
@@ -372,6 +448,64 @@ async function readDiskPct(): Promise<number | null> {
 		const pct = line?.trim().split(/\s+/)[4]?.replace("%", "")
 		const value = pct ? Number(pct) : Number.NaN
 		return Number.isFinite(value) ? clamp(value) : null
+	} catch {
+		return null
+	}
+}
+
+async function readHwmonTemp(chipName: string, label?: string): Promise<number | null> {
+	try {
+		const directories = await readdir("/sys/class/hwmon", { withFileTypes: true })
+		const readings: number[] = []
+		for (const entry of directories.filter((item) => item.isDirectory() || item.isSymbolicLink())) {
+			const directory = join("/sys/class/hwmon", entry.name)
+			if ((await readText(join(directory, "name"))) !== chipName) continue
+			const files = await readdir(directory)
+			for (const inputFile of files.filter((file) => /^temp\d+_input$/.test(file))) {
+				const id = (/^temp(\d+)_input$/.exec(inputFile))?.[1]
+				if (!id) continue
+				if (label) {
+					const foundLabel = await readText(join(directory, `temp${id}_label`))
+					if (foundLabel?.toLowerCase() !== label.toLowerCase()) continue
+				}
+				const raw = await readText(join(directory, inputFile))
+				const celsius = raw === null ? Number.NaN : Number(raw) / 1000
+				if (Number.isFinite(celsius)) readings.push(celsius)
+			}
+		}
+		if (readings.length === 0) return null
+		return Math.max(...readings)
+	} catch {
+		return null
+	}
+}
+
+async function readGpuStats(): Promise<GpuStats> {
+	try {
+		const { stdout } = await execFileAsync("nvidia-smi", [
+			"--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,temperature.memory",
+			"--format=csv,noheader,nounits",
+		])
+		return parseGpuStats(stdout.trim().split("\n")[0] ?? "")
+	} catch {
+		return { gpuPct: null, vramPct: null, gpuTemp: null, vramTemp: null }
+	}
+}
+
+function parseGpuStats(line: string): GpuStats {
+	const fields = line.split(",").map((field) => field.trim())
+	const gpuPct = finiteNumber(fields[0])
+	const used = finiteNumber(fields[1])
+	const total = finiteNumber(fields[2])
+	const gpuTemp = finiteNumber(fields[3])
+	const vramTemp = finiteNumber(fields[4])
+	const vramPct = used !== null && total !== null && total > 0 ? (used / total) * 100 : null
+	return { gpuPct, vramPct, gpuTemp, vramTemp }
+}
+
+async function readText(path: string): Promise<string | null> {
+	try {
+		return (await readFile(path, "utf8")).trim()
 	} catch {
 		return null
 	}
@@ -450,12 +584,6 @@ function visibleLength(text: string): number {
 	return Array.from(text).length
 }
 
-function bar(pct: number, width: number): string {
-	if (width <= 0) return "[]"
-	const filled = Math.round((clamp(pct) / 100) * width)
-	return `[${"#".repeat(filled)}${".".repeat(width - filled)}]`
-}
-
 function splitRows(total: number, sections: number): number[] {
 	if (sections <= 0) return []
 	return Array.from({ length: sections }, (_value, index) => {
@@ -473,32 +601,29 @@ function joinLine(parts: string[]): string {
 	return text ? ` ${text} ` : ""
 }
 
-function renderSystemStats(width: number): string {
-	const metrics: Metric[] = [
-		{ name: "CPU", value: state.system.cpuPct },
-		{ name: "RAM", value: state.system.ramPct },
-		{ name: "DISK", value: state.system.diskPct },
+function renderSystemStats(): string {
+	const metrics: [string, MetricReading][] = [
+		["CPU", state.system.cpu],
+		["RAM", state.system.ram],
+		["GPU", state.system.gpu],
+		["VRAM", state.system.vram],
+		["DISK", state.system.disk],
 	]
-	const compact = metrics.map(metricText).join("  ")
-	const availableForBars = width - visibleLength(compact)
-	const barWidth = Math.floor(availableForBars / metrics.length)
-	if (barWidth <= 0) return compact
-	return metrics
-		.map((entry) => `${entry.name} ${bar(entry.value ?? 0, barWidth)} ${metricValue(entry.value)}`)
-		.join("  ")
+	return metrics.map(([name, metric]) => `${name} ${metricPct(metric.pct)} - ${metricTemp(metric.temp)}`).join(" | ")
 }
 
-interface Metric {
-	name: string
-	value: number | null
-}
-
-function metricText(metric: Metric): string {
-	return `${metric.name} ${metricValue(metric.value)}`
-}
-
-function metricValue(value: number | null): string {
+function metricPct(value: number | null): string {
 	return value === null ? "--" : `${Math.round(value)}%`
+}
+
+function metricTemp(value: number | null): string {
+	return value === null ? "--°C" : `${Math.round(value)}°C`
+}
+
+function finiteNumber(value: unknown): number | null {
+	if (value === undefined || value === null || value === "" || value === "N/A") return null
+	const parsed = Number(value)
+	return Number.isFinite(parsed) ? parsed : null
 }
 
 function clamp(value: number): number {

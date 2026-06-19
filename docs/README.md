@@ -42,7 +42,6 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 clara/
   apps/
     clara-web/           secondary React admin surface
-    device-metrics/      local metrics sidecar
   data/
     agents/       core agents
     skills/       core skills

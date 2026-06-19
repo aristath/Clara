@@ -18,8 +18,6 @@
 		"check:watch": "tsc -p tsconfig.json --noEmit --watch",
 		"url-summarizer:start": "cargo run --manifest-path apps/url-summarizer/Cargo.toml -- serve",
 		"url-summarizer:check": "cargo test --manifest-path apps/url-summarizer/Cargo.toml",
-		"device-metrics:start": "python3 apps/device-metrics/server.py",
-		"device-metrics:check": "python3 apps/device-metrics/server_test.py",
 		"eval:task": "node scripts/eval-task.mjs",
 		"chat:embed": "node scripts/index-chat-embeddings.mjs",
 		"web:dev": "npm run dev -w @clara/web",
