@@ -2,7 +2,8 @@ import { execFile } from "node:child_process"
 import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { promisify } from "node:util"
-import { emitKeypressEvents, type Key } from "node:readline"
+import { Box, Text, render as renderInk, useInput, useWindowSize, type Instance, type Key } from "ink"
+import { useEffect, useState } from "react"
 import {
 	createClaraClient,
 	displayText,
@@ -25,8 +26,6 @@ const CURSOR_BLINK_MS = 500
 const SPINNER_MS = 80
 const CHAT_IDLE_MS = 5 * 60 * 1000
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
-const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, "g")
-const originalStdoutWrite = process.stdout.write.bind(process.stdout)
 const TERMINAL_SESSION_NAME = "Terminal"
 type ViewMode = "kiosk" | "chat"
 
@@ -73,6 +72,14 @@ interface WeatherState {
 interface ChatLine {
 	role: "user" | "assistant" | "system"
 	text: string
+}
+
+interface StyledLine {
+	text: string
+	color?: string
+	bold?: boolean
+	italic?: boolean
+	dimColor?: boolean
 }
 
 interface TuiState {
@@ -122,18 +129,26 @@ let cursorVisible = true
 let inputCursor = 0
 let lastCpuSample: CpuSample | null = null
 let spinnerIndex = 0
+let ink: Instance | null = null
+let requestInkRender: (() => void) | null = null
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
 	throw new Error("Clara TUI requires a terminal")
 }
 
-installTerminalOutputGuard()
 const server = startClaraServer({ log: false })
 const clara = createClaraClient({
 	baseUrl: `http://127.0.0.1:${server.port}`,
 	fetcher: serviceFetch,
 })
 
+ink = renderInk(<TuiApp />, {
+	alternateScreen: true,
+	exitOnCtrlC: false,
+	interactive: true,
+	maxFps: 30,
+	patchConsole: true,
+})
 scheduleCursorBlink()
 const spinnerTimer = setInterval(() => {
 	if (!state.busy) return
@@ -141,12 +156,6 @@ const spinnerTimer = setInterval(() => {
 	renderSoon()
 }, SPINNER_MS)
 const idleTimer = setInterval(checkChatIdle, 1000)
-
-emitKeypressEvents(process.stdin)
-process.stdin.setRawMode(true)
-process.stdin.resume()
-process.stdin.on("keypress", onKeypress)
-writeTerminal("\x1b[?1049h\x1b[?25l\x1b[?7l")
 
 process.on("SIGINT", () => void shutdown())
 process.on("SIGTERM", () => void shutdown())
@@ -328,66 +337,102 @@ function renderSoon() {
 
 function render() {
 	if (closed) return
-	const width = process.stdout.columns ?? 0
-	const height = process.stdout.rows ?? 0
-	if (width <= 0 || height <= 0) return
-	const fixedRows =
-		state.mode === "chat"
-			? [renderTopBar(width), renderInput(width)]
-			: [renderTopBar(width), renderStatusBar(width), renderInput(width)]
-	const bodyHeight = height - fixedRows.length
-	const body = renderBody(width, bodyHeight)
-	const lines =
-		state.mode === "chat"
-			? [fixedRows[0], ...body, fixedRows[1]]
-			: [fixedRows[0], fixedRows[1], ...body, fixedRows[2]]
-	writeTerminal(renderFrame(lines, width))
+	requestInkRender?.()
 }
 
-function renderTopBar(width: number): string {
+function TuiApp() {
+	const [, forceRender] = useState(0)
+	const { columns, rows } = useWindowSize()
+	useEffect(() => {
+		requestInkRender = () => forceRender((version) => version + 1)
+		return () => {
+			requestInkRender = null
+		}
+	}, [])
+	useInput(handleInkInput)
+
+	const width = Math.max(1, columns)
+	const height = Math.max(1, rows)
+	const fixedRows = state.mode === "chat" ? 2 : 3
+	const bodyHeight = Math.max(0, height - fixedRows)
+
+	return (
+		<Box flexDirection="column" width={width} height={height}>
+			<TopBar />
+			{state.mode === "kiosk" ? <StatusBar /> : null}
+			<Box flexDirection="column" height={bodyHeight} overflow="hidden">
+				{state.mode === "chat" ? <ChatPane width={width} height={bodyHeight} /> : <KioskPane />}
+			</Box>
+			<InputLine />
+		</Box>
+	)
+}
+
+function TopBar() {
 	const now = new Date()
 	const date = `${weekday(now)} ${formatDayMonth(now)}`
 	const time = formatHourMinute(now)
 	const left = joinLine([date, time, state.weather.text])
 	const stats = renderSystemStats()
 	const right = state.busy ? `${stats}  ${spinnerFrame()}` : stats
-	return alignRight(left, right, width)
+	return (
+		<Box justifyContent="space-between" width="100%">
+			<Box flexShrink={1} marginRight={1}>
+				<Text wrap="truncate">{left}</Text>
+			</Box>
+			<Text wrap="truncate">{right}</Text>
+		</Box>
+	)
 }
 
-function renderStatusBar(width: number): string {
-	return fit(joinLine([state.status.text]), width)
+function StatusBar() {
+	return (
+		<Box width="100%">
+			<Text wrap="truncate">{joinLine([state.status.text])}</Text>
+		</Box>
+	)
 }
 
-function renderBody(width: number, height: number): string[] {
-	if (height <= 0) return []
-	return state.mode === "chat" ? renderChatPane(width, height) : renderKioskPane(width, height)
-}
-
-function renderKioskPane(width: number, height: number): string[] {
-	const rows = [heading("Kiosk", width), ...renderWeatherRows(width), ...renderSchedulePane(width)]
-	return padRows(rows, width, height)
-}
-
-function renderWeatherRows(width: number): string[] {
-	const rows = [heading("Weather", width)]
-	rows.push(state.weather.text ? fit(state.weather.text, width) : dim("Weather unavailable.", width))
-	return rows
-}
-
-function renderSchedulePane(width: number): string[] {
-	const rows: string[] = [heading("Calendar + Todos", width)]
+function KioskPane() {
 	const events = calendarEvents(state.events)
-	if (events.length === 0) rows.push(dim("No calendar events.", width))
-	for (const event of events) {
-		const row = fit(`${eventWhen(event)} ${event.title}`, width)
-		rows.push(isToday(event) ? bold(row) : row)
-	}
-	if (state.todos.length === 0) rows.push(dim("No open todos.", width))
-	for (const todo of state.todos) rows.push(italic(fit(`${todo.done ? "x" : "-"} ${todo.title}`, width)))
-	return rows
+	return (
+		<Box flexDirection="column" flexGrow={1} overflow="hidden">
+			<SectionHeader label="Kiosk" />
+			<SectionHeader label="Weather" />
+			<Text color={state.weather.text ? undefined : "gray"} wrap="truncate">
+				{state.weather.text || "Weather unavailable."}
+			</Text>
+			<SectionHeader label="Calendar + Todos" />
+			{events.length === 0 ? (
+				<Text color="gray">No calendar events.</Text>
+			) : (
+				events.map((event) => (
+					<Text key={event.id} bold={isToday(event)} wrap="truncate">
+						{eventWhen(event)} {event.title}
+					</Text>
+				))
+			)}
+			{state.todos.length === 0 ? <Text color="gray">No open todos.</Text> : null}
+			{state.todos.map((todo) => (
+				<Text key={todo.id} italic wrap="truncate">
+					{todo.done ? "x" : "-"} {todo.title}
+				</Text>
+			))}
+		</Box>
+	)
 }
 
-function renderChatPane(width: number, height: number): string[] {
+function SectionHeader({ label }: { label: string }) {
+	return (
+		<Box width="100%">
+			<Text color="cyan" bold wrap="truncate">
+				{label}
+			</Text>
+		</Box>
+	)
+}
+
+function ChatPane({ width, height }: { width: number; height: number }) {
 	const lines: ChatLine[] = state.streaming
 		? [...state.chatLines, { role: "assistant", text: state.streaming }]
 		: state.chatLines
@@ -398,17 +443,31 @@ function renderChatPane(width: number, height: number): string[] {
 	const end = chatRows.length - state.scroll
 	const start = Math.max(0, end - viewport)
 	const visibleChatRows = chatRows.slice(start, end)
-	return padRows(visibleChatRows, width, height)
+	return (
+		<Box flexDirection="column" height={height} overflow="hidden">
+			{visibleChatRows.map((line, index) => (
+				<StyledText key={`${start + index}-${line.text}`} line={line} />
+			))}
+		</Box>
+	)
 }
 
-function renderChatLine(line: ChatLine, width: number): string[] {
-	if (line.role === "user") return wrap(line.text, width).map(amber)
-	if (line.role === "system") return wrap(`* ${line.text}`, width)
+function StyledText({ line }: { line: StyledLine }) {
+	return (
+		<Text color={line.color} bold={line.bold} italic={line.italic} dimColor={line.dimColor} wrap="truncate">
+			{line.text}
+		</Text>
+	)
+}
+
+function renderChatLine(line: ChatLine, width: number): StyledLine[] {
+	if (line.role === "user") return wrap(line.text, width).map((text) => ({ text, color: "yellow" }))
+	if (line.role === "system") return wrap(`* ${line.text}`, width).map((text) => ({ text, color: "red" }))
 	return renderAssistant(line.text, width)
 }
 
-function renderAssistant(text: string, width: number): string[] {
-	const out: string[] = []
+function renderAssistant(text: string, width: number): StyledLine[] {
+	const out: StyledLine[] = []
 	let inCode = false
 	for (const raw of text.split("\n")) {
 		if (/^\s*```/.test(raw)) {
@@ -416,115 +475,121 @@ function renderAssistant(text: string, width: number): string[] {
 			continue
 		}
 		if (inCode) {
-			out.push(fit(codeStyle(raw.replace(/\t/g, "  ")), width))
+			for (const row of wrap(raw.replace(/\t/g, "  "), width)) out.push({ text: row, color: "cyan" })
 			continue
 		}
 		if (raw.trim() === "") {
-			out.push(blank(width))
+			out.push({ text: "" })
 			continue
 		}
 		const headingMatch = /^\s*#{1,6}\s+(.*)$/.exec(raw)
 		if (headingMatch) {
-			out.push(...wrap(headingMatch[1], width).map(bold))
+			out.push(...wrap(headingMatch[1], width).map((row) => ({ text: row, bold: true })))
 			continue
 		}
 		const bullet = /^\s*[-*+]\s+(.*)$/.exec(raw)
 		const numbered = /^\s*(\d+)\.\s+(.*)$/.exec(raw)
 		const body = bullet ? `• ${bullet[1]}` : numbered ? `${numbered[1]}. ${numbered[2]}` : raw
-		out.push(...wrap(body, width).map((row) => inlineMarkdown(row)))
+		out.push(...wrap(stripInlineMarkdown(body), width).map((row) => ({ text: row })))
 	}
 	return out
 }
 
-function inlineMarkdown(text: string): string {
+function stripInlineMarkdown(text: string): string {
 	return text
-		.replace(/`([^`]+)`/g, (_: string, code: string) => codeStyle(code))
-		.replace(/\*\*([^*]+)\*\*/g, (_: string, value: string) => bold(value))
-		.replace(/__([^_]+)__/g, (_: string, value: string) => bold(value))
-		.replace(/(^|[^*])\*([^*\n]+)\*/g, (_: string, prefix: string, value: string) => `${prefix}${italic(value)}`)
+		.replace(/`([^`]+)`/g, "$1")
+		.replace(/\*\*([^*]+)\*\*/g, "$1")
+		.replace(/__([^_]+)__/g, "$1")
+		.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1$2")
 }
 
-function renderInput(width: number): string {
-	const notice = state.notice ? `  ${state.notice}` : ""
-	return fit(` ${renderInputWithCursor()}${notice}`, width)
+function InputLine() {
+	const chars = Array.from(state.input)
+	inputCursor = clampInputCursor(inputCursor, chars.length)
+	const before = chars.slice(0, inputCursor).join("")
+	const cursorChar = chars[inputCursor] ?? " "
+	const after = chars.slice(inputCursor + 1).join("")
+	return (
+		<Box width="100%">
+			<Text> </Text>
+			<Text>{before}</Text>
+			<Text inverse={cursorVisible}>{cursorChar}</Text>
+			<Text>{after}</Text>
+			{state.notice ? (
+				<Text color="red" wrap="truncate">
+					{"  "}
+					{state.notice}
+				</Text>
+			) : null}
+		</Box>
+	)
 }
 
-function onKeypress(str: string | undefined, key: Key) {
+function handleInkInput(input: string, key: Key) {
 	if (state.mode === "chat") touchChatActivity()
-	if (key.ctrl && key.name === "c") {
+	if (key.ctrl && input === "c") {
 		void shutdown()
 		return
 	}
-	if (key.name === "return") {
+	if (key.return) {
 		void sendChat()
 		return
 	}
-	if (key.name === "pageup") {
+	if (key.pageUp) {
 		enterChatMode()
 		scrollChat(chatPageSize())
 		return
 	}
-	if (key.name === "pagedown") {
+	if (key.pageDown) {
 		enterChatMode()
 		scrollChat(-chatPageSize())
 		return
 	}
-	if (key.name === "up") {
+	if (key.upArrow) {
 		enterChatMode()
 		scrollChat(1)
 		return
 	}
-	if (key.name === "down") {
+	if (key.downArrow) {
 		enterChatMode()
 		scrollChat(-1)
 		return
 	}
-	if (key.name === "left") {
+	if (key.leftArrow) {
 		moveInputCursor(-1)
 		return
 	}
-	if (key.name === "right") {
+	if (key.rightArrow) {
 		moveInputCursor(1)
 		return
 	}
-	if (key.name === "home") {
+	if (key.home) {
 		setInputCursor(0)
 		return
 	}
-	if (key.name === "end") {
+	if (key.end) {
 		setInputCursor(Array.from(state.input).length)
 		return
 	}
-	if (key.name === "backspace") {
+	if (key.backspace) {
 		removeInputCharacter(-1)
 		return
 	}
-	if (key.name === "delete") {
+	if (key.delete) {
 		removeInputCharacter(0)
 		return
 	}
-	if (key.name === "escape") {
+	if (key.escape) {
 		state.input = ""
 		inputCursor = 0
 		markCursorActive()
 		render()
 		return
 	}
-	if (str && !key.ctrl && !key.meta) {
-		insertInputText(str)
+	if (input && !key.ctrl && !key.meta) {
+		insertInputText(input)
 		return
 	}
-}
-
-function renderInputWithCursor(): string {
-	const chars = Array.from(state.input)
-	inputCursor = clampInputCursor(inputCursor, chars.length)
-	if (inputCursor === chars.length) return `${state.input}${cursorVisible ? "█" : " "}`
-	return [
-		...chars.slice(0, inputCursor),
-		cursorVisible ? "█" : (chars[inputCursor] ?? " "),
-		...chars.slice(inputCursor + 1),
-	].join("")
 }
 
 function insertInputText(text: string) {
@@ -616,37 +681,12 @@ async function shutdown(code = 0) {
 	if (cursorTimer) clearTimeout(cursorTimer)
 	clearInterval(spinnerTimer)
 	clearInterval(idleTimer)
-	process.stdin.off("keypress", onKeypress)
-	process.stdin.setRawMode(false)
-	writeTerminal("\x1b[?7h\x1b[?25h\x1b[?1049l")
+	ink?.unmount()
 	try {
 		await server.close()
 	} finally {
 		process.exit(code)
 	}
-}
-
-function installTerminalOutputGuard() {
-	process.stdout.write = guardedWrite
-	process.stderr.write = guardedWrite
-}
-
-function guardedWrite(_chunk: unknown, encodingOrCallback?: unknown, callback?: unknown): boolean {
-	const cb = writeCallback(encodingOrCallback) ?? writeCallback(callback)
-	if (cb) queueMicrotask(cb)
-	return true
-}
-
-function writeTerminal(text: string) {
-	originalStdoutWrite(text)
-}
-
-function renderFrame(lines: string[], width: number): string {
-	return `\x1b[H\x1b[J${lines.map((line, index) => `\x1b[${index + 1};1H${fit(line, width)}`).join("")}`
-}
-
-function writeCallback(value: unknown): (() => void) | null {
-	return typeof value === "function" ? (value as () => void) : null
 }
 
 function serviceFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
@@ -864,78 +904,35 @@ function pad2(value: number): string {
 	return String(value).padStart(2, "0")
 }
 
-function heading(text: string, width: number): string {
-	if (width <= 0) return ""
-	const label = ` ${text} `
-	if (visibleLength(label) >= width) return fit(text, width)
-	return `${label}${"-".repeat(width - visibleLength(label))}`
-}
-
-function blank(width: number): string {
-	if (width <= 0) return ""
-	return " ".repeat(width)
-}
-
-function dim(text: string, width: number): string {
-	return fit(text, width)
-}
-
-function padRows(rows: string[], width: number, height: number): string[] {
-	if (height <= 0) return []
-	const out = rows.map((row) => fit(row, width))
-	while (out.length < height) out.push(blank(width))
-	return out.slice(0, height)
-}
-
 function wrap(text: string, width: number): string[] {
 	if (width <= 0) return []
 	const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean)
-	if (words.length === 0) return [blank(width)]
+	if (words.length === 0) return [""]
 	const rows: string[] = []
 	let current = ""
 	for (const word of words) {
 		if (!current) {
 			current = word
-		} else if (visibleLength(`${current} ${word}`) <= width) {
+		} else if (textWidth(`${current} ${word}`) <= width) {
 			current += ` ${word}`
 		} else {
-			rows.push(fit(current, width))
+			rows.push(truncate(current, width))
 			current = word
 		}
 	}
-	if (current) rows.push(fit(current, width))
+	if (current) rows.push(truncate(current, width))
 	return rows
 }
 
-function fit(text: string, width: number): string {
+function truncate(text: string, width: number): string {
 	if (width <= 0) return ""
 	const chars = Array.from(text.replace(/\n/g, " "))
-	if (visibleLength(text) > width) return chars.slice(0, Math.max(width - 1, 0)).join("") + "…"
-	return text + " ".repeat(Math.max(width - visibleLength(text), 0))
+	if (textWidth(text) > width) return chars.slice(0, Math.max(width - 1, 0)).join("") + "…"
+	return text
 }
 
-function visibleLength(text: string): number {
-	return Array.from(stripAnsi(text)).length
-}
-
-function stripAnsi(text: string): string {
-	return text.replace(ANSI_ESCAPE_RE, "")
-}
-
-function bold(text: string): string {
-	return `\x1b[1m${text}\x1b[22m`
-}
-
-function italic(text: string): string {
-	return `\x1b[3m${text}\x1b[23m`
-}
-
-function amber(text: string): string {
-	return `\x1b[38;5;214m${text}\x1b[39m`
-}
-
-function codeStyle(text: string): string {
-	return `\x1b[36m${text}\x1b[39m`
+function textWidth(text: string): number {
+	return Array.from(text).length
 }
 
 function joinLine(parts: string[]): string {
@@ -944,13 +941,6 @@ function joinLine(parts: string[]): string {
 		.filter(Boolean)
 		.join(" | ")
 	return text ? ` ${text} ` : ""
-}
-
-function alignRight(left: string, right: string, width: number): string {
-	if (width <= 0) return ""
-	const gap = width - visibleLength(left) - visibleLength(right)
-	if (gap <= 0) return fit(`${left} ${right}`, width)
-	return `${left}${" ".repeat(gap)}${right}`
 }
 
 function spinnerFrame(): string {
