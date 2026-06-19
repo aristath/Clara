@@ -65,6 +65,9 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (input.urlSummarizerBaseUrl !== undefined) {
 		result.urlSummarizerBaseUrl = asString(input.urlSummarizerBaseUrl, "urlSummarizerBaseUrl").trim()
 	}
+	if (input.browserSearchBaseUrl !== undefined) {
+		result.browserSearchBaseUrl = asString(input.browserSearchBaseUrl, "browserSearchBaseUrl").trim()
+	}
 	if (input.toolPermissions !== undefined) {
 		result.toolPermissions = normalizeToolPermissions(input.toolPermissions)
 	}

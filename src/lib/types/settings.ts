@@ -1,4 +1,5 @@
 export {
+	DEFAULT_BROWSER_SEARCH_BASE_URL,
 	DEFAULT_URL_SUMMARIZER_BASE_URL,
 	type DeviceSettings,
 	type MCPServerConfig,

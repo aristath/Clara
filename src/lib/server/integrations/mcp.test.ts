@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { llmString } from "../llm/strings"
 import { callMCPTool, toOpenAITools, type MCPClientHandle } from "./mcp"
 
+vi.mock("../core/settings", () => ({
+	loadDeviceSettings: vi.fn(() => ({ browserSearchBaseUrl: "http://browser-search.test:8891" })),
+}))
+
 function mcpHandle(toolResult: string, isError = false): MCPClientHandle {
 	return {
 		name: "searxng",
@@ -85,7 +89,7 @@ describe("SearXNG browser-search fallback", () => {
 
 		expect(result).toBe(fallbackText)
 		expect(fetchMock).toHaveBeenCalledWith(
-			new URL("http://device.example:8891/search"),
+			new URL("http://browser-search.test:8891/search"),
 			expect.objectContaining({
 				method: "POST",
 				body: JSON.stringify({ query: "raspberry pi embeddings", limit: 3 }),
@@ -108,7 +112,7 @@ describe("SearXNG browser-search fallback", () => {
 		expect(result).toBe(fallbackText)
 		expect(markUnhealthy).toHaveBeenCalledWith(error)
 		expect(fetchMock).toHaveBeenCalledWith(
-			new URL("http://device.example:8891/search"),
+			new URL("http://browser-search.test:8891/search"),
 			expect.objectContaining({
 				method: "POST",
 				body: JSON.stringify({ query: "BYD long term strategy", limit: 3 }),
@@ -132,7 +136,7 @@ describe("SearXNG browser-search fallback", () => {
 
 		expect(result).toBe(fallbackText)
 		expect(fetchMock).toHaveBeenCalledWith(
-			new URL("http://device.example:8891/search"),
+			new URL("http://browser-search.test:8891/search"),
 			expect.objectContaining({
 				method: "POST",
 				body: JSON.stringify({ query: "Example Company strategy", limit: 5 }),

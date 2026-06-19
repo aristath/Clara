@@ -1,15 +1,14 @@
-import { readFile } from "node:fs/promises"
-import { join } from "node:path"
+import { firstNonEmpty } from "@clara/shared"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
-import type { MCPServerConfig } from "$lib/types/settings"
+import { DEFAULT_BROWSER_SEARCH_BASE_URL, type MCPServerConfig } from "$lib/types/settings"
 import type OpenAI from "openai"
+import { loadDeviceSettings } from "../core/settings"
 import { llmString, maybeLlmString } from "../llm/strings"
 
 const MCP_TOOL_TIMEOUT_MS = 60_000
 const SEARXNG_SEARCH_TOOL = "searxng_web_search"
 const SEARCH_FALLBACK_TIMEOUT_MS = 60_000
-const SEARCH_FALLBACK_CONFIG_PATH = join(process.cwd(), "apps/browser-search/config.json")
 
 export interface MCPClientHandle {
 	name: string
@@ -299,16 +298,15 @@ async function callHttpMCPTool(
 }
 
 async function callSearchFallback(args: Record<string, unknown>, originalError: Error): Promise<string> {
-	let baseUrl: string | null
+	let baseUrl: string
 	try {
-		baseUrl = await searchFallbackBaseUrl()
+		baseUrl = searchFallbackBaseUrl()
 	} catch (err: unknown) {
 		throw new Error(
 			`SearXNG failed (${originalError.message}); browser-search config failed (${messageFromError(err)})`,
 			{ cause: err },
 		)
 	}
-	if (!baseUrl) throw originalError
 	const query = searchQuery(args)
 	const limit = searchLimit(args)
 	const response = await fetch(new URL("/search", baseUrl), {
@@ -329,16 +327,13 @@ async function callSearchFallback(args: Record<string, unknown>, originalError: 
 	return text
 }
 
-async function searchFallbackBaseUrl(): Promise<string | null> {
-	try {
-		const raw = JSON.parse(await readFile(SEARCH_FALLBACK_CONFIG_PATH, "utf8")) as unknown
-		if (!isRecord(raw)) return null
-		const baseUrl = typeof raw.publicUrl === "string" ? raw.publicUrl.trim() : ""
-		return baseUrl || null
-	} catch (err: unknown) {
-		if (isMissingPathError(err)) return null
-		throw err
+function searchFallbackBaseUrl(): string {
+	const raw = firstNonEmpty(loadDeviceSettings().browserSearchBaseUrl) ?? DEFAULT_BROWSER_SEARCH_BASE_URL
+	const parsed = new URL(raw)
+	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+		throw new Error("browserSearchBaseUrl must be an http(s) URL")
 	}
+	return parsed.toString().replace(/\/$/, "")
 }
 
 function searchQuery(args: Record<string, unknown>): string {
@@ -359,10 +354,6 @@ function looksLikeSearchFailure(text: string): boolean {
 	return /\b429\b|rate\s*limit|too many requests|blocked|captcha|forbidden|timed out|unavailable|no results found/i.test(
 		text,
 	)
-}
-
-function isMissingPathError(err: unknown): boolean {
-	return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "ENOENT"
 }
 
 function messageFromError(err: unknown): string {
