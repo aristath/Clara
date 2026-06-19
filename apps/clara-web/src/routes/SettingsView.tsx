@@ -291,6 +291,11 @@ export function SettingsView() {
 									value={draft.urlSummarizerBaseUrl}
 									onChange={(event) => patch({ urlSummarizerBaseUrl: event.currentTarget.value })}
 								/>
+								<TextInput
+									label="Browser search base URL"
+									value={draft.browserSearchBaseUrl}
+									onChange={(event) => patch({ browserSearchBaseUrl: event.currentTarget.value })}
+								/>
 								<NumberInput
 									label="Activity heartbeat interval (ms)"
 									value={draft.activityHeartbeatMs}
@@ -990,6 +995,7 @@ function draftFromSettings(settings: Settings, identity: Identity) {
 		llmApiKey: settings.llmApiKey ?? "",
 		defaultModel: settings.defaultModel ?? "",
 		urlSummarizerBaseUrl: settings.urlSummarizerBaseUrl ?? "",
+		browserSearchBaseUrl: settings.browserSearchBaseUrl ?? "",
 		activityHeartbeatMs: settings.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 		contextSize: settings.contextSize ?? 0,
 		workspace: settings.workspace ?? "",
@@ -1037,6 +1043,7 @@ function payloadFromDraft(
 		llmApiKey: draft.llmApiKey,
 		defaultModel: draft.defaultModel,
 		urlSummarizerBaseUrl: draft.urlSummarizerBaseUrl.trim() || undefined,
+		browserSearchBaseUrl: draft.browserSearchBaseUrl.trim() || undefined,
 		activityHeartbeatMs: Math.max(100, Math.floor(draft.activityHeartbeatMs)),
 		mcpServers: draft.mcpServers.map((server) => cloneServer(server)),
 		toolPermissions: normalizeToolPermissions(draft.toolPermissions),

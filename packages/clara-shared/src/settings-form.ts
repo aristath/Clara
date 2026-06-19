@@ -136,6 +136,9 @@ export function deviceSettingsFromSettings(
 	if (settings.urlSummarizerBaseUrl !== undefined) {
 		deviceSettings.urlSummarizerBaseUrl = settings.urlSummarizerBaseUrl
 	}
+	if (settings.browserSearchBaseUrl !== undefined) {
+		deviceSettings.browserSearchBaseUrl = settings.browserSearchBaseUrl
+	}
 	if (settings.activityHeartbeatMs !== undefined) {
 		deviceSettings.activityHeartbeatMs = settings.activityHeartbeatMs
 	}

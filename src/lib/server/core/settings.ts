@@ -15,6 +15,7 @@ import {
 	normalizeToolPermissions,
 } from "@clara/shared"
 import {
+	DEFAULT_BROWSER_SEARCH_BASE_URL,
 	DEFAULT_URL_SUMMARIZER_BASE_URL,
 	type DeviceSettings,
 	type MCPServerConfig,
@@ -30,6 +31,7 @@ function deviceDefaults(): DeviceSettings {
 		llmApiKey: process.env.LLM_API_KEY ?? "local",
 		defaultModel: "",
 		urlSummarizerBaseUrl: DEFAULT_URL_SUMMARIZER_BASE_URL,
+		browserSearchBaseUrl: DEFAULT_BROWSER_SEARCH_BASE_URL,
 		activityHeartbeatMs: normalizeActivityHeartbeatMs(
 			process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 		),
@@ -102,6 +104,9 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 		...(typeof raw.defaultModel === "string" ? { defaultModel: raw.defaultModel } : {}),
 		...(typeof raw.urlSummarizerBaseUrl === "string"
 			? { urlSummarizerBaseUrl: raw.urlSummarizerBaseUrl.trim() || DEFAULT_URL_SUMMARIZER_BASE_URL }
+			: {}),
+		...(typeof raw.browserSearchBaseUrl === "string"
+			? { browserSearchBaseUrl: raw.browserSearchBaseUrl.trim() || DEFAULT_BROWSER_SEARCH_BASE_URL }
 			: {}),
 		...(raw.activityHeartbeatMs !== undefined
 			? { activityHeartbeatMs: normalizeActivityHeartbeatMs(raw.activityHeartbeatMs) }

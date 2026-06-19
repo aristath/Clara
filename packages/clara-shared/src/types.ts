@@ -321,12 +321,14 @@ export interface ToolCatalogResponse {
 }
 
 export const DEFAULT_URL_SUMMARIZER_BASE_URL = "http://127.0.0.1:8890"
+export const DEFAULT_BROWSER_SEARCH_BASE_URL = "http://127.0.0.1:8891"
 
 export interface DeviceSettings {
 	llmBaseUrl: string
 	llmApiKey: string
 	defaultModel: string
 	urlSummarizerBaseUrl?: string
+	browserSearchBaseUrl?: string
 	activityHeartbeatMs?: number
 	mcpServers: MCPServerConfig[]
 	toolPermissions?: ToolPermissionsSettings
