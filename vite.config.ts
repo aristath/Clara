@@ -6,14 +6,18 @@ const root = dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
 	build: {
-		ssr: "src/server/index.ts",
+		ssr: true,
 		target: "es2023",
 		outDir: "build",
 		emptyOutDir: true,
 		sourcemap: true,
 		rollupOptions: {
+			input: {
+				index: resolve(root, "src/server/index.ts"),
+				tui: resolve(root, "src/tui/index.ts"),
+			},
 			output: {
-				entryFileNames: "index.js",
+				entryFileNames: "[name].js",
 				chunkFileNames: "chunks/[name]-[hash].js",
 			},
 		},

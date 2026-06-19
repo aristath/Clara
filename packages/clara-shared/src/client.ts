@@ -2,12 +2,8 @@ import type {
 	AgentConfig,
 	Asset,
 	AuthStatus,
-	AvatarExpressionRule,
-	AvatarExpressionsResponse,
-	AvatarRuleOptions,
-	AvatarStatus,
-	AvatarValue,
 	ChatEmbeddingIndexResult,
+	ClaraStatus,
 	DefinitionLintResult,
 	DiagnosticsResponse,
 	CalendarEvent,
@@ -105,11 +101,6 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 	async function requestEmpty(path: string, init?: RequestInit): Promise<void> {
 		const response = await fetcher(apiUrl(baseUrl, path), init)
 		if (!response.ok) throw await errorFromResponse(response)
-	}
-
-	async function requestLoose<T>(path: string, init?: RequestInit): Promise<T> {
-		const response = await fetcher(apiUrl(baseUrl, path), init)
-		return (await response.json()) as T
 	}
 
 	return {
@@ -395,17 +386,10 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			},
 		},
 
-		avatar: {
-			expressions: () => requestLoose<AvatarExpressionsResponse>("/api/avatar/expressions"),
-			rules: () => request<{ rules: AvatarExpressionRule[] }>("/api/avatar/rules"),
-			saveRules: (rules: AvatarExpressionRule[]) =>
-				request<{ ok: true; rules: AvatarExpressionRule[] }>("/api/avatar/rules", jsonInit("POST", rules)),
-			options: () => request<AvatarRuleOptions>("/api/avatar/triggers"),
-			test: (expression: string, value: AvatarValue, signal?: AbortSignal) =>
-				request<{ ok: true; status: AvatarStatus }>("/api/avatar/test", {
-					...jsonInit("POST", { expression, value }),
-					signal,
-				}),
+		status: {
+			get: () => request<{ status: ClaraStatus }>("/api/status"),
+			set: (text: string) =>
+				request<{ ok: true; status: ClaraStatus }>("/api/status", jsonInit("POST", { text })),
 		},
 
 		files: {

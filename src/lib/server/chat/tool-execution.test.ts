@@ -30,47 +30,13 @@ function toolCall(name: string): OpenAI.Chat.ChatCompletionChunk.Choice.Delta.To
 }
 
 describe("executeToolCalls", () => {
-	it("hides avatar expression inventory calls and results from token traces", async () => {
+	it("keeps status tool traces visible", async () => {
 		const onTrace = vi.fn()
 
 		const messages = await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
 			requestIndex: 0,
-			toolCalls: [toolCall("avatar_list_expressions")],
-			workspace: "/tmp",
-			toolContext: {},
-			toolPermissionScope: { profile: "chat", settings: {} },
-			mcpHandles: [],
-			onTrace,
-		})
-
-		expect(onTrace).not.toHaveBeenCalled()
-		expect(mocks.callBuiltinTool).toHaveBeenCalledWith("avatar_list_expressions", {}, {})
-		expect(mocks.emitChatActivity).toHaveBeenCalledWith(
-			expect.anything(),
-			"tool.call.started",
-			expect.objectContaining({
-				name: "avatar_list_expressions",
-			}),
-		)
-		expect(mocks.emitChatActivity).toHaveBeenCalledWith(
-			expect.anything(),
-			"tool.call.finished",
-			expect.objectContaining({
-				name: "avatar_list_expressions",
-				result: "ok",
-			}),
-		)
-		expect(messages).toEqual([{ role: "tool", tool_call_id: "call-avatar_list_expressions", content: "ok" }])
-	})
-
-	it("keeps non-inventory avatar tool traces visible", async () => {
-		const onTrace = vi.fn()
-
-		await executeToolCalls({
-			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
-			requestIndex: 0,
-			toolCalls: [toolCall("avatar_set_expression")],
+			toolCalls: [toolCall("set_status")],
 			workspace: "/tmp",
 			toolContext: {},
 			toolPermissionScope: { profile: "chat", settings: {} },
@@ -79,8 +45,9 @@ describe("executeToolCalls", () => {
 		})
 
 		const trace = onTrace.mock.calls.map((call) => call[0] as string).join("")
-		expect(trace).toContain("Tool call: `avatar_set_expression`")
-		expect(trace).toContain("Tool result: `avatar_set_expression`")
+		expect(trace).toContain("Tool call: `set_status`")
+		expect(trace).toContain("Tool result: `set_status`")
+		expect(messages).toEqual([{ role: "tool", tool_call_id: "call-set_status", content: "ok" }])
 	})
 
 	it("refuses tools denied by the active permission profile", async () => {

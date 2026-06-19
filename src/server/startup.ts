@@ -1,5 +1,4 @@
 import { errorMessage } from "@clara/shared"
-import { startAvatarExpressionController } from "$lib/server/avatar/controller"
 import { startAutonomy } from "$lib/server/autonomy/service"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startTelegramBridge } from "$lib/server/integrations/telegram-bridge"
@@ -20,7 +19,6 @@ export function startBackgroundServices(): void {
 		console.error("Failed to load activity heartbeat settings:", errorMessage(err))
 		startActivityHeartbeat()
 	}
-	startAvatarExpressionController()
 	startAutonomy()
 	registerTelegramMirror()
 	startTelegramBridge()

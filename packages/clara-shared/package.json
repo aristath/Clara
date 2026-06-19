@@ -7,7 +7,6 @@
 		".": "./src/index.ts",
 		"./activity-heartbeat": "./src/activity-heartbeat.ts",
 		"./app-view": "./src/app-view.ts",
-		"./avatar-rule-value": "./src/avatar-rule-value.ts",
 		"./autonomy-settings": "./src/autonomy-settings.ts",
 		"./client": "./src/client.ts",
 		"./client-id": "./src/client-id.ts",

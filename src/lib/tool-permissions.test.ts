@@ -9,7 +9,7 @@ describe("tool permissions", () => {
 		expect(isToolAllowed({ toolPermissions: permissions }, "tasks", "run_shell")).toBe(true)
 		expect(isToolAllowed({ toolPermissions: permissions }, "tasks", "event_item_add")).toBe(true)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "run_shell")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "avatar_set_expression")).toBe(true)
+		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "set_status")).toBe(true)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "notify_user")).toBe(true)
 	})
 
@@ -26,7 +26,7 @@ describe("tool permissions", () => {
 				},
 				autonomy: {
 					default: "allow",
-					tools: { run_shell: "deny", avatar_set_expression: "deny" },
+					tools: { run_shell: "deny", set_status: "deny" },
 				},
 			},
 		})
@@ -38,7 +38,7 @@ describe("tool permissions", () => {
 		expect(isToolAllowed({ toolPermissions: permissions }, "tasks", "event_item_change")).toBe(false)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "read_file")).toBe(true)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "run_shell")).toBe(false)
-		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "avatar_set_expression")).toBe(false)
+		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "set_status")).toBe(false)
 	})
 
 	it("ignores malformed tool overrides instead of disabling tools", () => {

@@ -1,5 +1,4 @@
 import type OpenAI from "openai"
-import { avatarTools } from "./avatar"
 import { eventTools } from "./events"
 import { chatTools } from "./chat"
 import { contentTools } from "./content"
@@ -10,6 +9,7 @@ import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
 import { scratchpadTools } from "./scratchpad"
 import { shellTools } from "./shell"
+import { statusTools } from "./status"
 import { taskTools } from "./tasks"
 import { todoTools } from "./todos"
 import { toolResultToText, type BuiltinTool, type ToolContext } from "./types"
@@ -26,7 +26,7 @@ const tools: BuiltinTool[] = [
 	...contentTools,
 	...eventTools,
 	...todoTools,
-	...avatarTools,
+	...statusTools,
 	...notificationTools,
 	...memoryTools,
 	...chatTools,
@@ -58,8 +58,7 @@ const toolCategories: Record<string, string> = {
 	todo_remove: "Todos",
 	todo_show: "Todos",
 	todo_query: "Todos",
-	avatar_list_expressions: "Avatar",
-	avatar_set_expression: "Avatar",
+	set_status: "Status",
 	notify_user: "Notifications",
 	remember_memory: "Memory",
 	search_memories: "Memory",

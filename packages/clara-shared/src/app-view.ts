@@ -1,14 +1,4 @@
-export const APP_VIEWS = [
-	"chat",
-	"files",
-	"tasks",
-	"avatar",
-	"skills",
-	"memory",
-	"runs",
-	"artifacts",
-	"diagnostics",
-] as const
+export const APP_VIEWS = ["chat", "files", "tasks", "skills", "memory", "runs", "artifacts", "diagnostics"] as const
 
 export const ACTIVE_VIEW_KEY = "clara.activeView"
 

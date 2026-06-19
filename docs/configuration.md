@@ -4,11 +4,9 @@ Settings control the LLM endpoint, MCP servers, profile workspace label, memory
 injection, activity heartbeat interval, tool permissions, tool-intent guard,
 and post-run hooks.
 
-Avatar integration is split across the same boundary as the runtime services.
-Clara stores avatar rules in `~/.clara/app.sqlite`; the kiosk reads renderer
-configuration from `apps/avatar-kiosk/config.json`. Clara connects to the kiosk
-with `CLARA_AVATAR_BASE_URL`, `CLARA_AVATAR_TOKEN`, and
-`CLARA_AVATAR_TIMEOUT_MS`.
+Clara's visible terminal status is stored in `~/.clara/app.sqlite` and updated
+through the `set_status` tool. The foreground TUI reads the shared status value
+alongside scheduler, calendar, todo, and system state.
 
 ## Ownership
 
@@ -31,6 +29,9 @@ memory-context display settings.
 | `CLARA_TRANSFORMERS_CACHE`   | `~/.clara/models/transformers` | Transformers.js model cache directory                                                       |
 | `CLARA_AUTONOMY_INTERVAL_MS` | `300000`                       | Idle autonomy interval in milliseconds                                                      |
 | `ACTIVITY_HEARTBEAT_MS`      | `1500`                         | Default activity heartbeat interval in milliseconds; editable in Settings -> Device Runtime |
+| `CLARA_WEATHER_LAT`          | unset                          | Latitude used by the terminal interface weather panel                                       |
+| `CLARA_WEATHER_LON`          | unset                          | Longitude used by the terminal interface weather panel                                      |
+| `CLARA_WEATHER_LABEL`        | unset                          | Optional label shown before the terminal weather summary                                    |
 
 ## Tool Permissions
 

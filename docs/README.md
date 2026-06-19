@@ -17,7 +17,6 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 - [Scheduler](scheduler.md) - Cron, interval-style stale checks, queueing, and idle awareness
 - [Heartbeat](heartbeat.md) - App liveness signal
 - [Autonomy](autonomy.md) - Clara's idle model-backed loop
-- [Avatar Kiosk](avatar-kiosk.md) - Separate display service owned and deployed from this repo
 - [Run Logging](run-logging.md) - Filesystem logs and live SSE run streams
 - [API Reference](api.md) - Current API endpoints
 
@@ -42,7 +41,8 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 ```text
 clara/
   apps/
-    avatar-kiosk/        kiosk renderer and expression assets
+    clara-web/           secondary React admin surface
+    device-metrics/      local metrics sidecar
   data/
     agents/       core agents
     skills/       core skills
@@ -50,6 +50,7 @@ clara/
   docs/           project documentation
   scripts/        maintenance and validation helpers
   src/
+    tui/              foreground TypeScript terminal interface
     server/           Hono server entry and HTTP route adapter
     lib/server/       server runtime modules
     lib/types/        shared TypeScript data shapes

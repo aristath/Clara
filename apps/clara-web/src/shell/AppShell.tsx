@@ -53,7 +53,6 @@ export function AppShell({
 				opened={navOpen}
 				onClose={closeNav}
 				currentPath={currentPath}
-				dark={dark}
 				onNavigate={handleNavigate}
 				extra={renderDrawerExtra?.(closeNav)}
 			/>

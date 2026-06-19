@@ -4,36 +4,35 @@ Tools are model-call capabilities. The app exposes built-in tools, MCP tools, an
 
 Built-ins are grouped under `src/lib/server/tools/` and composed by `src/lib/server/tools/registry.ts`. MCP tools are discovered from configured MCP servers in `settings.mcpServers`. Context-only tools appear when the caller provides the matching `ToolContext` capability.
 
-The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `events.ts`, `chat.ts`, `tasks.ts`, `images.ts`, `memory.ts`, and `notifications.ts`, then checks for duplicate tool names before exposing them.
+The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `events.ts`, `chat.ts`, `tasks.ts`, `images.ts`, `memory.ts`, `notifications.ts`, and `status.ts`, then checks for duplicate tool names before exposing them.
 
 ## Built-In Tools
 
-| Tool                      | Purpose                                                                           |
-| ------------------------- | --------------------------------------------------------------------------------- |
-| `read_file`               | Read a UTF-8 file                                                                 |
-| `write_file`              | Write or append a UTF-8 file                                                      |
-| `list_directory`          | List files and directories                                                        |
-| `run_shell`               | Run a shell command with a timeout                                                |
-| `read_url`                | Read a URL through the URL summarizer service                                     |
-| `event_item_add`          | Add a local Clara event item                                                      |
-| `event_item_change`       | Change a local Clara event item                                                   |
-| `event_item_remove`       | Remove a local Clara event item                                                   |
-| `event_item_show`         | Show one local Clara event item                                                   |
-| `event_query`             | Query local event items by text and/or RecurrenceRule-expanded JSON date range    |
-| `remember_memory`         | Store a semantic memory                                                           |
-| `search_memories`         | Search stored memories by meaning and optional filters                            |
-| `list_memories`           | List stored memories with optional semantic metadata filters                      |
-| `query_memory_ids`        | Query the memory database with deterministic filters and return only matching IDs |
-| `update_memory`           | Update memory content, tags, or metadata                                          |
-| `delete_memory`           | Delete a memory                                                                   |
-| `notify_user`             | Send a Telegram notification                                                      |
-| `search_previous_chats`   | Semantic search over previous chats                                               |
-| `list_tasks`              | List configured Clara tasks                                                       |
-| `run_task`                | Start a configured Clara task and return the durable run ID                       |
-| `edit_image`              | Run a Pillow edit script and attach the result                                    |
-| `attach_image`            | Attach an image from a file path or data URL                                      |
-| `avatar_list_expressions` | List live Clara avatar expressions and usage notes                                |
-| `avatar_set_expression`   | Set the live Clara avatar expression                                              |
+| Tool                    | Purpose                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------- |
+| `read_file`             | Read a UTF-8 file                                                                 |
+| `write_file`            | Write or append a UTF-8 file                                                      |
+| `list_directory`        | List files and directories                                                        |
+| `run_shell`             | Run a shell command with a timeout                                                |
+| `read_url`              | Read a URL through the URL summarizer service                                     |
+| `event_item_add`        | Add a local Clara event item                                                      |
+| `event_item_change`     | Change a local Clara event item                                                   |
+| `event_item_remove`     | Remove a local Clara event item                                                   |
+| `event_item_show`       | Show one local Clara event item                                                   |
+| `event_query`           | Query local event items by text and/or RecurrenceRule-expanded JSON date range    |
+| `remember_memory`       | Store a semantic memory                                                           |
+| `search_memories`       | Search stored memories by meaning and optional filters                            |
+| `list_memories`         | List stored memories with optional semantic metadata filters                      |
+| `query_memory_ids`      | Query the memory database with deterministic filters and return only matching IDs |
+| `update_memory`         | Update memory content, tags, or metadata                                          |
+| `delete_memory`         | Delete a memory                                                                   |
+| `notify_user`           | Send a Telegram notification                                                      |
+| `search_previous_chats` | Semantic search over previous chats                                               |
+| `list_tasks`            | List configured Clara tasks                                                       |
+| `run_task`              | Start a configured Clara task and return the durable run ID                       |
+| `edit_image`            | Run a Pillow edit script and attach the result                                    |
+| `attach_image`          | Attach an image from a file path or data URL                                      |
+| `set_status`            | Set Clara's visible terminal status text, including emojis                        |
 
 Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansion](path-expansion.md).
 
@@ -144,16 +143,11 @@ Example:
 }
 ```
 
-## Avatar Tools
+## Status Tool
 
-Avatar tools talk to the local Clara Avatar Kiosk. The default base URL is
-`http://127.0.0.1:2747`; set `CLARA_AVATAR_BASE_URL` to override it. If the
-kiosk has a control token configured, set `CLARA_AVATAR_TOKEN`.
-
-`avatar_list_expressions` calls `GET /expressions` and returns the live
-expression names plus Clara-facing usage notes. `avatar_set_expression` calls
-`POST /expression` with `{ expression, value }`, where `value` is either a
-scalar from `0` to `1` or a two-number range `[min,max]`.
+`set_status` writes Clara's visible status text to the shared app database.
+The terminal interface shows that text in the status bar. The text may include
+emojis, for example `🖖 Chilling`.
 
 ## Context Tools
 

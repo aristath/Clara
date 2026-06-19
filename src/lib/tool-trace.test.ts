@@ -30,9 +30,8 @@ describe("tool traces", () => {
 		expect(stripToolTraceBlocks(text)).toBe("before\n\nafter")
 	})
 
-	it("hides avatar expression inventory traces only", () => {
-		expect(shouldShowToolStreamTrace("avatar_list_expressions")).toBe(false)
-		expect(shouldShowToolStreamTrace("avatar_set_expression")).toBe(true)
+	it("shows status tool traces", () => {
+		expect(shouldShowToolStreamTrace("set_status")).toBe(true)
 		expect(shouldShowToolStreamTrace("run_shell")).toBe(true)
 	})
 })

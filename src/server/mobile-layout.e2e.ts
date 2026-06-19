@@ -32,7 +32,6 @@ const ROUTES = [
 	"/runs",
 	"/files",
 	"/artifacts",
-	"/avatar",
 	"/profile",
 	"/settings",
 	"/memory",
