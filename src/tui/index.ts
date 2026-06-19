@@ -23,10 +23,12 @@ const POLL_MS = 5000
 const WEATHER_POLL_MS = 30 * 60 * 1000
 const CURSOR_BLINK_MS = 500
 const SPINNER_MS = 80
+const CHAT_IDLE_MS = 5 * 60 * 1000
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, "g")
 const originalStdoutWrite = process.stdout.write.bind(process.stdout)
 const TERMINAL_SESSION_NAME = "Terminal"
+type ViewMode = "kiosk" | "chat"
 
 interface SystemStats {
 	cpu: MetricReading
@@ -83,6 +85,8 @@ interface TuiState {
 	chatLines: ChatLine[]
 	streaming: string
 	scroll: number
+	mode: ViewMode
+	lastChatActivityAt: number
 	input: string
 	busy: boolean
 	notice: string
@@ -104,6 +108,8 @@ const state: TuiState = {
 	chatLines: [],
 	streaming: "",
 	scroll: 0,
+	mode: "kiosk",
+	lastChatActivityAt: 0,
 	input: "",
 	busy: false,
 	notice: "",
@@ -134,6 +140,7 @@ const spinnerTimer = setInterval(() => {
 	spinnerIndex = (spinnerIndex + 1) % SPINNER_FRAMES.length
 	renderSoon()
 }, SPINNER_MS)
+const idleTimer = setInterval(checkChatIdle, 1000)
 
 emitKeypressEvents(process.stdin)
 process.stdin.setRawMode(true)
@@ -230,6 +237,7 @@ async function refreshWeather(force: boolean) {
 async function sendChat() {
 	const text = state.input.trim()
 	if (!text || state.busy) return
+	enterChatMode()
 	state.input = ""
 	inputCursor = 0
 	state.busy = true
@@ -258,6 +266,7 @@ async function sendChat() {
 			onVisibleText: (next) => {
 				visible = tuiVisibleAssistantText(next)
 				state.streaming = visible
+				touchChatActivity()
 				renderSoon()
 			},
 		})
@@ -271,6 +280,7 @@ async function sendChat() {
 	} finally {
 		state.streaming = ""
 		state.busy = false
+		touchChatActivity()
 		render()
 	}
 }
@@ -344,10 +354,18 @@ function renderStatusBar(width: number): string {
 
 function renderBody(width: number, height: number): string[] {
 	if (height <= 0) return []
-	const scheduleRows = renderSchedulePane(width)
-	const chatHeight = height - scheduleRows.length
-	if (chatHeight <= 0) return padRows(scheduleRows, width, height)
-	return padRows([...scheduleRows, ...renderChatPane(width, chatHeight)], width, height)
+	return state.mode === "chat" ? renderChatPane(width, height) : renderKioskPane(width, height)
+}
+
+function renderKioskPane(width: number, height: number): string[] {
+	const rows = [heading("Kiosk", width), ...renderWeatherRows(width), ...renderSchedulePane(width)]
+	return padRows(rows, width, height)
+}
+
+function renderWeatherRows(width: number): string[] {
+	const rows = [heading("Weather", width)]
+	rows.push(state.weather.text ? fit(state.weather.text, width) : dim("Weather unavailable.", width))
+	return rows
 }
 
 function renderSchedulePane(width: number): string[] {
@@ -433,6 +451,7 @@ function renderInput(width: number): string {
 }
 
 function onKeypress(str: string | undefined, key: Key) {
+	if (state.mode === "chat") touchChatActivity()
 	if (key.ctrl && key.name === "c") {
 		void shutdown()
 		return
@@ -442,18 +461,22 @@ function onKeypress(str: string | undefined, key: Key) {
 		return
 	}
 	if (key.name === "pageup") {
+		enterChatMode()
 		scrollChat(chatPageSize())
 		return
 	}
 	if (key.name === "pagedown") {
+		enterChatMode()
 		scrollChat(-chatPageSize())
 		return
 	}
 	if (key.name === "up") {
+		enterChatMode()
 		scrollChat(1)
 		return
 	}
 	if (key.name === "down") {
+		enterChatMode()
 		scrollChat(-1)
 		return
 	}
@@ -534,7 +557,25 @@ function removeInputCharacter(offset: -1 | 0) {
 
 function scrollChat(delta: number) {
 	state.scroll = Math.max(0, state.scroll + delta)
+	touchChatActivity()
 	render()
+}
+
+function enterChatMode() {
+	state.mode = "chat"
+	touchChatActivity()
+}
+
+function touchChatActivity() {
+	state.lastChatActivityAt = Date.now()
+}
+
+function checkChatIdle() {
+	if (state.mode !== "chat" || state.busy) return
+	if (Date.now() - state.lastChatActivityAt < CHAT_IDLE_MS) return
+	state.mode = "kiosk"
+	state.scroll = 0
+	renderSoon()
 }
 
 function chatPageSize(): number {
@@ -575,6 +616,7 @@ async function shutdown(code = 0) {
 	if (renderTimer) clearTimeout(renderTimer)
 	if (cursorTimer) clearTimeout(cursorTimer)
 	clearInterval(spinnerTimer)
+	clearInterval(idleTimer)
 	process.stdin.off("keypress", onKeypress)
 	process.stdin.setRawMode(false)
 	writeTerminal("\x1b[?7h\x1b[?25h\x1b[?1049l")
