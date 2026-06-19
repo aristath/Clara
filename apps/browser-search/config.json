@@ -1,7 +1,6 @@
 {
 	"host": "127.0.0.1",
 	"port": 8891,
-	"publicUrl": "http://127.0.0.1:8891",
-	"mcpCommand": "/var/home/aristath/clara/apps/browser-search/iota-browser-search-mcp",
+	"mcpCommand": "/var/home/aristath/clara/apps/browser-search/browser-search-mcp",
 	"timeoutMs": 45000
 }
