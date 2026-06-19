@@ -1,20 +1,14 @@
 [Unit]
-Description=Clara URL Summarizer
-After=network-online.target
-Wants=network-online.target
+Description=Clara URL Summarizer (:8890)
+After=clara-box.service
+Requires=clara-box.service
 
 [Service]
 Type=simple
-WorkingDirectory=/home/aristath/clara
-ExecStart=/home/aristath/.clara-url-summarizer/bin/clara-url-summarizer serve
+ExecStart=/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath -w /var/home/aristath/clara clara bash -lc 'exec /var/home/aristath/.clara-url-summarizer/bin/clara-url-summarizer serve'
+ExecStopPost=/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath clara bash -lc 'fuser -k 8890/tcp 2>/dev/null || true'
 Restart=on-failure
 RestartSec=3
-# Guardrails: obscura (headless browser) fetches can balloon. The service-side
-# kill_on_drop + fetch timeout bound a single fetch; these cap the blast radius
-# of any future runaway so it can never eat the whole box (14G) or all cores.
-MemoryMax=4G
-MemorySwapMax=512M
-CPUQuota=200%
 
 [Install]
 WantedBy=default.target
