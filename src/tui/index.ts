@@ -137,7 +137,7 @@ emitKeypressEvents(process.stdin)
 process.stdin.setRawMode(true)
 process.stdin.resume()
 process.stdin.on("keypress", onKeypress)
-writeTerminal("\x1b[?1049h\x1b[?25l")
+writeTerminal("\x1b[?1049h\x1b[?25l\x1b[?7l")
 
 process.on("SIGINT", () => void shutdown())
 process.on("SIGTERM", () => void shutdown())
@@ -298,7 +298,7 @@ function render() {
 	const bodyHeight = height - fixedRows.length
 	const body = renderBody(width, bodyHeight)
 	const lines = [fixedRows[0], fixedRows[1], ...body, fixedRows[2]].slice(0, height)
-	writeTerminal(`\x1b[H\x1b[J${lines.map((line) => fit(line, width)).join("\n")}`)
+	writeTerminal(renderFrame(lines, width))
 }
 
 function renderTopBar(width: number): string {
@@ -550,7 +550,7 @@ async function shutdown(code = 0) {
 	clearInterval(spinnerTimer)
 	process.stdin.off("keypress", onKeypress)
 	process.stdin.setRawMode(false)
-	writeTerminal("\x1b[?25h\x1b[?1049l")
+	writeTerminal("\x1b[?7h\x1b[?25h\x1b[?1049l")
 	try {
 		await server.close()
 	} finally {
@@ -571,6 +571,10 @@ function guardedWrite(_chunk: unknown, encodingOrCallback?: unknown, callback?: 
 
 function writeTerminal(text: string) {
 	originalStdoutWrite(text)
+}
+
+function renderFrame(lines: string[], width: number): string {
+	return `\x1b[H\x1b[J${lines.map((line, index) => `\x1b[${index + 1};1H${fit(line, width)}`).join("")}`
 }
 
 function writeCallback(value: unknown): (() => void) | null {
