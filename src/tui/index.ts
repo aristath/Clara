@@ -19,8 +19,6 @@ import { startClaraServer } from "../server/runtime"
 const execFileAsync = promisify(execFile)
 const POLL_MS = 5000
 const WEATHER_POLL_MS = 30 * 60 * 1000
-const MIN_WIDTH = 78
-const MIN_HEIGHT = 22
 
 interface SystemStats {
 	cpuPct: number
@@ -61,14 +59,14 @@ const clara = createClaraClient({
 })
 
 const state: TuiState = {
-	status: { text: "🙂 Ready", updatedAt: 0 },
+	status: { text: "", updatedAt: 0 },
 	events: [],
 	todos: [],
 	scheduler: null,
 	system: { cpuPct: 0, ramPct: 0, diskPct: null },
-	weather: { text: "Weather --", updatedAt: 0, error: null },
+	weather: { text: "", updatedAt: 0, error: null },
 	chatSession: null,
-	chatLines: [{ role: "system", text: "Clara terminal ready." }],
+	chatLines: [],
 	tokenStream: "",
 	input: "",
 	busy: false,
@@ -78,13 +76,18 @@ const state: TuiState = {
 let closed = false
 let renderTimer: NodeJS.Timeout | null = null
 let cursorVisible = true
+
+if (!process.stdin.isTTY || !process.stdout.isTTY) {
+	throw new Error("Clara TUI requires a terminal")
+}
+
 const cursorTimer = setInterval(() => {
 	cursorVisible = !cursorVisible
 	renderSoon()
 }, 500)
 
 emitKeypressEvents(process.stdin)
-if (process.stdin.isTTY) process.stdin.setRawMode(true)
+process.stdin.setRawMode(true)
 process.stdin.resume()
 process.stdin.on("keypress", onKeypress)
 process.stdout.write("\x1b[?1049h\x1b[?25l")
@@ -103,7 +106,6 @@ async function boot() {
 	try {
 		await Promise.all([refreshCore(), refreshWeather(true)])
 		state.chatSession = await clara.sessions.create("Terminal")
-		state.notice = "Enter sends. Ctrl-C exits."
 	} catch (err) {
 		state.notice = errorMessage(err)
 	}
@@ -139,7 +141,7 @@ async function refreshWeather(force: boolean) {
 	const lon = process.env.CLARA_WEATHER_LON
 	const label = process.env.CLARA_WEATHER_LABEL
 	if (!lat || !lon) {
-		state.weather = { text: label ? `${label}: weather --` : "Weather --", updatedAt: Date.now(), error: null }
+		state.weather = { text: "", updatedAt: Date.now(), error: null }
 		return
 	}
 	try {
@@ -169,7 +171,7 @@ async function refreshWeather(force: boolean) {
 		}
 	} catch (err) {
 		state.weather = {
-			text: label ? `${label}: weather --` : "Weather --",
+			text: label ? `${label}: weather unavailable` : "weather unavailable",
 			updatedAt: Date.now(),
 			error: errorMessage(err),
 		}
@@ -199,7 +201,7 @@ async function sendChat() {
 			})),
 			{ role: "user", content: textContent(text) },
 		]
-		const stream = await clara.chat.start({ sessionId: session.id, temperature: 0.7, messages })
+		const stream = await clara.chat.start({ sessionId: session.id, messages })
 		let visible = ""
 		const result = await clara.chat.readStream(stream.body, {
 			onVisibleText: (next) => {
@@ -231,13 +233,15 @@ function renderSoon() {
 
 function render() {
 	if (closed) return
-	const width = Math.max(process.stdout.columns || MIN_WIDTH, MIN_WIDTH)
-	const height = Math.max(process.stdout.rows || MIN_HEIGHT, MIN_HEIGHT)
-	const bodyHeight = height - 4
-	const leftWidth = Math.floor(width * 0.42)
+	const width = process.stdout.columns ?? 0
+	const height = process.stdout.rows ?? 0
+	if (width <= 0 || height <= 0) return
+	const fixedRows = [renderTopBar(width), renderStatusBar(width), renderInput(width)]
+	const bodyHeight = height - fixedRows.length
+	const leftWidth = Math.floor(width / 2)
 	const rightWidth = width - leftWidth - 1
 	const body = renderBody(leftWidth, rightWidth, bodyHeight)
-	const lines = [renderTopBar(width), renderStatusBar(width), ...body, renderInput(width)].slice(0, height)
+	const lines = [fixedRows[0], fixedRows[1], ...body, fixedRows[2]].slice(0, height)
 	process.stdout.write(`\x1b[H${lines.map((line) => fit(line, width)).join("\n")}`)
 }
 
@@ -245,22 +249,22 @@ function renderTopBar(width: number): string {
 	const now = new Date()
 	const date = now.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
 	const time = now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-	return fit(` ${date} | ${time} | ${state.weather.text} `, width)
+	return fit(joinLine([date, time, state.weather.text]), width)
 }
 
 function renderStatusBar(width: number): string {
 	const scheduler = state.scheduler
 	const queued = scheduler?.summary.queuedWork ?? 0
 	const running = scheduler?.summary.runningWork ?? 0
-	const sys = [
-		`CPU ${bar(state.system.cpuPct, 8)} ${Math.round(state.system.cpuPct)}%`,
-		`RAM ${bar(state.system.ramPct, 8)} ${Math.round(state.system.ramPct)}%`,
-		`DISK ${bar(state.system.diskPct ?? 0, 8)} ${state.system.diskPct === null ? "--" : `${Math.round(state.system.diskPct)}%`}`,
-	].join("  ")
-	return fit(` ${state.status.text} | queue ${queued} run ${running} | ${sys} `, width)
+	const work = scheduler ? `queue ${queued} run ${running}` : ""
+	const prefix = joinLine([state.status.text, work])
+	const remaining = width - visibleLength(prefix) - (prefix ? 3 : 0)
+	const sys = renderSystemStats(remaining)
+	return fit(joinLine([prefix, sys]), width)
 }
 
 function renderBody(leftWidth: number, rightWidth: number, height: number): string[] {
+	if (height <= 0) return []
 	const left = renderLeftPane(leftWidth, height)
 	const right = renderRightPane(rightWidth, height)
 	return Array.from(
@@ -270,27 +274,34 @@ function renderBody(leftWidth: number, rightWidth: number, height: number): stri
 }
 
 function renderLeftPane(width: number, height: number): string[] {
-	const rows: string[] = [heading("Calendar", width)]
-	const upcoming = upcomingEvents(state.events).slice(0, Math.max(3, Math.floor(height / 2) - 3))
-	if (upcoming.length === 0) rows.push(dim("No upcoming events.", width))
-	for (const event of upcoming) rows.push(fit(`${eventWhen(event)} ${event.title}`, width))
-	rows.push(separator(width), heading("Todos", width))
-	const todos = state.todos.slice(0, height - rows.length - 1)
-	if (todos.length === 0) rows.push(dim("No open todos.", width))
-	for (const todo of todos) rows.push(fit(`${todo.done ? "x" : "-"} ${todo.title}`, width))
+	const sections = splitRows(height, 2)
+	const rows: string[] = []
+	const calendarRows: string[] = [heading("Calendar", width)]
+	const events = calendarEvents(state.events)
+	if (events.length === 0) calendarRows.push(dim("No calendar events.", width))
+	for (const event of events) calendarRows.push(fit(`${eventWhen(event)} ${event.title}`, width))
+	rows.push(...padRows(calendarRows, width, sections[0] ?? 0))
+	const todoRows = [heading("Todos", width)]
+	if (state.todos.length === 0) todoRows.push(dim("No open todos.", width))
+	for (const todo of state.todos) todoRows.push(fit(`${todo.done ? "x" : "-"} ${todo.title}`, width))
+	rows.push(...padRows(todoRows, width, sections[1] ?? 0))
 	return padRows(rows, width, height)
 }
 
 function renderRightPane(width: number, height: number): string[] {
-	const tokenHeight = Math.max(5, Math.floor(height * 0.34))
-	const rows = [heading("Token Stream", width)]
-	rows.push(
-		...wrap(state.tokenStream || (state.busy ? "Waiting for tokens..." : "Idle."), width).slice(0, tokenHeight - 2),
-	)
-	rows.push(separator(width), heading("Chat", width))
-	const available = height - rows.length
+	const sections = splitRows(height, 2)
+	const rows: string[] = []
+	const tokenRows = [heading("Token Stream", width)]
+	if (state.tokenStream) tokenRows.push(...wrap(state.tokenStream, width))
+	else if (state.busy) tokenRows.push(dim("Waiting for tokens...", width))
+	rows.push(...padRows(tokenRows, width, sections[0] ?? 0))
+	const chatHeadingRows = [heading("Chat", width)]
 	const chatRows = state.chatLines.flatMap((line) => wrap(`${rolePrefix(line.role)} ${line.text}`, width))
-	rows.push(...chatRows.slice(Math.max(0, chatRows.length - available)))
+	const chatSectionHeight = sections[1] ?? 0
+	const visibleChatRows = chatRows.slice(
+		Math.max(0, chatRows.length - Math.max(0, chatSectionHeight - chatHeadingRows.length)),
+	)
+	rows.push(...padRows([...chatHeadingRows, ...visibleChatRows], width, chatSectionHeight))
 	return padRows(rows, width, height)
 }
 
@@ -331,7 +342,7 @@ async function shutdown(code = 0) {
 	if (renderTimer) clearTimeout(renderTimer)
 	clearInterval(cursorTimer)
 	process.stdin.off("keypress", onKeypress)
-	if (process.stdin.isTTY) process.stdin.setRawMode(false)
+	process.stdin.setRawMode(false)
 	process.stdout.write("\x1b[?25h\x1b[?1049l")
 	try {
 		await server.close()
@@ -347,8 +358,8 @@ function serviceFetch(input: string | URL | Request, init: RequestInit = {}): Pr
 }
 
 async function readSystemStats(): Promise<SystemStats> {
-	const cpuCount = Math.max(cpus().length, 1)
-	const cpuPct = clamp((loadavg()[0] / cpuCount) * 100)
+	const cpuCount = cpus().length
+	const cpuPct = cpuCount > 0 ? clamp((loadavg()[0] / cpuCount) * 100) : 0
 	const ramPct = clamp(((totalmem() - freemem()) / totalmem()) * 100)
 	const diskPct = await readDiskPct()
 	return { cpuPct, ramPct, diskPct }
@@ -366,9 +377,8 @@ async function readDiskPct(): Promise<number | null> {
 	}
 }
 
-function upcomingEvents(events: CalendarEvent[]): CalendarEvent[] {
-	const now = Date.now()
-	return [...events].filter((event) => eventTime(event) >= now - 60_000).sort((a, b) => eventTime(a) - eventTime(b))
+function calendarEvents(events: CalendarEvent[]): CalendarEvent[] {
+	return [...events].sort((a, b) => eventTime(a) - eventTime(b))
 }
 
 function eventTime(event: CalendarEvent): number {
@@ -393,11 +403,8 @@ function heading(text: string, width: number): string {
 	return fit(`-- ${text} ${"-".repeat(width)}`, width)
 }
 
-function separator(width: number): string {
-	return "-".repeat(width)
-}
-
 function blank(width: number): string {
+	if (width <= 0) return ""
 	return " ".repeat(width)
 }
 
@@ -406,12 +413,14 @@ function dim(text: string, width: number): string {
 }
 
 function padRows(rows: string[], width: number, height: number): string[] {
+	if (height <= 0) return []
 	const out = rows.map((row) => fit(row, width))
 	while (out.length < height) out.push(blank(width))
 	return out.slice(0, height)
 }
 
 function wrap(text: string, width: number): string[] {
+	if (width <= 0) return []
 	const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean)
 	if (words.length === 0) return [blank(width)]
 	const rows: string[] = []
@@ -431,6 +440,7 @@ function wrap(text: string, width: number): string[] {
 }
 
 function fit(text: string, width: number): string {
+	if (width <= 0) return ""
 	const chars = Array.from(text.replace(/\n/g, " "))
 	if (visibleLength(text) > width) return chars.slice(0, Math.max(width - 1, 0)).join("") + "…"
 	return text + " ".repeat(Math.max(width - visibleLength(text), 0))
@@ -441,8 +451,54 @@ function visibleLength(text: string): number {
 }
 
 function bar(pct: number, width: number): string {
+	if (width <= 0) return "[]"
 	const filled = Math.round((clamp(pct) / 100) * width)
 	return `[${"#".repeat(filled)}${".".repeat(width - filled)}]`
+}
+
+function splitRows(total: number, sections: number): number[] {
+	if (sections <= 0) return []
+	return Array.from({ length: sections }, (_value, index) => {
+		const start = Math.floor((total * index) / sections)
+		const end = Math.floor((total * (index + 1)) / sections)
+		return end - start
+	})
+}
+
+function joinLine(parts: string[]): string {
+	const text = parts
+		.map((part) => part.trim())
+		.filter(Boolean)
+		.join(" | ")
+	return text ? ` ${text} ` : ""
+}
+
+function renderSystemStats(width: number): string {
+	const metrics: Metric[] = [
+		{ name: "CPU", value: state.system.cpuPct },
+		{ name: "RAM", value: state.system.ramPct },
+		{ name: "DISK", value: state.system.diskPct },
+	]
+	const compact = metrics.map(metricText).join("  ")
+	const availableForBars = width - visibleLength(compact)
+	const barWidth = Math.floor(availableForBars / metrics.length)
+	if (barWidth <= 0) return compact
+	return metrics
+		.map((entry) => `${entry.name} ${bar(entry.value ?? 0, barWidth)} ${metricValue(entry.value)}`)
+		.join("  ")
+}
+
+interface Metric {
+	name: string
+	value: number | null
+}
+
+function metricText(metric: Metric): string {
+	return `${metric.name} ${metricValue(metric.value)}`
+}
+
+function metricValue(value: number | null): string {
+	return value === null ? "--" : `${Math.round(value)}%`
 }
 
 function clamp(value: number): number {

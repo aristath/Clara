@@ -55,7 +55,7 @@ export interface ClaraClientOptions {
 export interface ChatRunRequest {
 	messages: LocalChatMessage[]
 	sessionId: string
-	temperature: number
+	temperature?: number
 	agentId?: string | null
 	skillId?: string
 }
