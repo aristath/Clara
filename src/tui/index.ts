@@ -321,9 +321,15 @@ function renderSchedulePane(width: number): string[] {
 
 function renderChatPane(width: number, height: number): string[] {
 	const chatHeadingRows = [heading("Chat", width)]
-	const chatRows = state.chatLines.flatMap((line) => wrap(`${rolePrefix(line.role)} ${line.text}`, width))
+	const chatRows = state.chatLines.flatMap((line) => renderChatLine(line, width))
 	const visibleChatRows = chatRows.slice(Math.max(0, chatRows.length - Math.max(0, height - chatHeadingRows.length)))
 	return padRows([...chatHeadingRows, ...visibleChatRows], width, height)
+}
+
+function renderChatLine(line: ChatLine, width: number): string[] {
+	const text = line.role === "system" ? `* ${line.text}` : line.text
+	const rows = wrap(text, width)
+	return line.role === "user" ? rows.map(amber) : rows
 }
 
 function renderInput(width: number): string {
@@ -702,6 +708,10 @@ function italic(text: string): string {
 	return `\x1b[3m${text}\x1b[23m`
 }
 
+function amber(text: string): string {
+	return `\x1b[38;5;214m${text}\x1b[39m`
+}
+
 function joinLine(parts: string[]): string {
 	const text = parts
 		.map((part) => part.trim())
@@ -753,12 +763,6 @@ function finiteNumber(value: unknown): number | null {
 
 function clamp(value: number): number {
 	return Math.max(0, Math.min(100, value))
-}
-
-function rolePrefix(role: ChatLine["role"]): string {
-	if (role === "user") return "You:"
-	if (role === "assistant") return "Clara:"
-	return "*"
 }
 
 function numberText(value: unknown): string {
