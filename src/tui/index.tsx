@@ -64,6 +64,34 @@ const BIG_FONT: Record<string, string[]> = {
 }
 
 const WEEKDAYS_SHORT = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
+
+// Three-line rounded font for the weather temperature.
+const TEMP_FONT_ROWS = 3
+const TEMP_FONT: Record<string, string[]> = {
+	"0": ["╭─╮", "│ │", "╰─╯"],
+	"1": ["╶╮ ", " │ ", " ╵ "],
+	"2": ["╶─╮", "╭─╯", "╰─╴"],
+	"3": ["╶─╮", "╶─┤", "╶─╯"],
+	"4": ["╷ ╷", "╰─┤", "  ╵"],
+	"5": ["╭─╴", "╰─╮", "╶─╯"],
+	"6": ["╭─╴", "├─╮", "╰─╯"],
+	"7": ["╶─╮", "  │", "  ╵"],
+	"8": ["╭─╮", "├─┤", "╰─╯"],
+	"9": ["╭─╮", "╰─┤", "╶─╯"],
+	"-": ["   ", "╶─╴", "   "],
+	"°": ["╭╮", "╰╯", "  "],
+	C: ["╭─╴", "│  ", "╰─╴"],
+	" ": [" ", " ", " "],
+}
+
+// Three-line condition icons. Independent flags (clouds, rain, snow) render side by side.
+const WEATHER_ICONS: Record<string, string[]> = {
+	sun: [" ╲│╱ ", "─ ☀ ─", " ╱│╲ "],
+	cloud: [" ╭──╮ ", "╭╯  ╰╮", "╰────╯"],
+	rain: [" ╱ ╱ ", "╱ ╱  ", " ╱ ╱ "],
+	snow: [" ✧ ✧ ", "✧ ✧ ✧", " ✧ ✧ "],
+	thunder: ["╶─╮ ", " ╭╯ ", "╶╯  "],
+}
 const TERMINAL_SESSION_NAME = "Terminal"
 const WEATHER_CITY = "Corinth, Greece"
 type ViewMode = "kiosk" | "chat"
@@ -103,7 +131,9 @@ interface DurationParts {
 }
 
 interface WeatherState {
-	text: string
+	tempC: number | null
+	condition: string
+	summary: string
 	updatedAt: number
 	error: string | null
 }
@@ -149,7 +179,7 @@ const state: TuiState = {
 		vram: { pct: null, temp: null },
 		disk: { pct: null, temp: null },
 	},
-	weather: { text: "", updatedAt: 0, error: null },
+	weather: { tempC: null, condition: "", summary: "", updatedAt: 0, error: null },
 	chatSession: null,
 	chatLines: [],
 	streaming: "",
@@ -247,19 +277,32 @@ async function refreshWeather(force: boolean) {
 		const settings = await clara.settings.get()
 		const handles = await getOrCreatePool(settings.mcpServers ?? [])
 		if (!handles.some((handle) => handle.tools.some((tool) => tool.name === "get_current_weather"))) {
-			state.weather = { text: "", updatedAt: Date.now(), error: null }
+			state.weather = { tempC: null, condition: "", summary: "", updatedAt: Date.now(), error: null }
 			renderSoon()
 			return
 		}
 		const result = await callMCPTool(handles, "get_current_weather", { city: WEATHER_CITY })
-		state.weather = {
-			text: compactWeatherText(result),
-			updatedAt: Date.now(),
-			error: null,
-		}
+		const parsed = parseWeather(result)
+		state.weather = parsed
+			? {
+					tempC: parsed.tempC,
+					condition: parsed.condition,
+					summary: parsed.summary,
+					updatedAt: Date.now(),
+					error: null,
+				}
+			: {
+					tempC: null,
+					condition: "",
+					summary: truncate(result.replace(/\s+/g, " ").trim(), 120),
+					updatedAt: Date.now(),
+					error: null,
+				}
 	} catch (err) {
 		state.weather = {
-			text: `${WEATHER_CITY}: weather unavailable`,
+			tempC: null,
+			condition: "",
+			summary: `${WEATHER_CITY}: weather unavailable`,
 			updatedAt: Date.now(),
 			error: errorMessage(err),
 		}
@@ -267,16 +310,36 @@ async function refreshWeather(force: boolean) {
 	renderSoon()
 }
 
-function compactWeatherText(text: string): string {
+interface ParsedWeather {
+	place: string
+	condition: string
+	tempC: number
+	summary: string
+}
+
+function parseWeather(text: string): ParsedWeather | null {
 	const oneLine = text.replace(/\s+/g, " ").trim()
 	const match =
 		/^The weather in (.+?) is (.+?) with a temperature of (-?\d+(?:\.\d+)?)°C(?: \(feels like (-?\d+(?:\.\d+)?)°C\))?/i.exec(
 			oneLine,
 		)
-	if (!match) return truncate(oneLine, 120)
+	if (!match) return null
 	const [, place, condition, temperature, feelsLike] = match
+	const tempC = Math.round(Number(temperature))
 	const feels = feelsLike === undefined ? "" : ` feels ${Math.round(Number(feelsLike))}°C`
-	return `${place}: ${Math.round(Number(temperature))}°C ${condition}${feels}`
+	return { place, condition, tempC, summary: `${place}: ${tempC}°C ${condition}${feels}` }
+}
+
+// Map a free-text condition phrase to independent icon flags shown side by side.
+function deriveConditions(condition: string): string[] {
+	const text = condition.toLowerCase()
+	const icons: string[] = []
+	if (/cloud|overcast/.test(text)) icons.push("cloud")
+	if (/thunder|lightning/.test(text)) icons.push("thunder")
+	if (/rain|drizzle|shower/.test(text)) icons.push("rain")
+	if (/snow|sleet|flurr/.test(text)) icons.push("snow")
+	if (icons.length === 0) icons.push("sun")
+	return icons
 }
 
 async function sendChat() {
@@ -409,7 +472,7 @@ function TopBar() {
 	const now = new Date()
 	const date = `${weekday(now)} ${formatDayMonth(now)}`
 	const time = formatHourMinute(now)
-	const left = joinLine([date, time, state.weather.text])
+	const left = joinLine([date, time, state.weather.summary])
 	const stats = renderSystemStats()
 	const right = state.busy ? `${stats}  ${spinnerFrame()}` : stats
 	return (
@@ -434,10 +497,7 @@ function KioskPane() {
 	const events = calendarEvents(state.events)
 	return (
 		<Box flexDirection="column" flexGrow={1} overflow="hidden">
-			<SectionHeader label="Weather" />
-			<Text color={state.weather.text ? undefined : "gray"} wrap="truncate">
-				{state.weather.text || (state.weather.error ? "Weather unavailable." : "Weather not configured.")}
-			</Text>
+			<WeatherSection />
 			<SectionHeader label="Calendar + Todos" />
 			{events.length === 0 ? (
 				<Text color="gray">No calendar events.</Text>
@@ -475,17 +535,56 @@ function BigClock() {
 	)
 }
 
+function WeatherSection() {
+	const weather = state.weather
+	if (weather.tempC === null) {
+		return (
+			<Box width="100%" marginY={1} justifyContent="center">
+				<Text color="gray" wrap="truncate">
+					{weather.error ? "Weather unavailable." : weather.summary || "Weather not configured."}
+				</Text>
+			</Box>
+		)
+	}
+	const icons = deriveConditions(weather.condition).map((name) => WEATHER_ICONS[name] ?? WEATHER_ICONS.sun)
+	const rows = hjoin([...icons, renderGlyphs(`${weather.tempC}°C`, TEMP_FONT, TEMP_FONT_ROWS)], 3)
+	return (
+		<Box flexDirection="column" alignItems="center" width="100%" marginY={1}>
+			{rows.map((row, index) => (
+				<Text key={index} color="yellow" wrap="truncate">
+					{row}
+				</Text>
+			))}
+		</Box>
+	)
+}
+
 function renderBig(text: string): string[] {
-	const glyphs = Array.from(text).map((char) => BIG_FONT[char] ?? BIG_FONT[" "])
-	const rows: string[] = Array.from({ length: BIG_FONT_ROWS }, () => "")
+	return renderGlyphs(text, BIG_FONT, BIG_FONT_ROWS)
+}
+
+function renderGlyphs(text: string, font: Record<string, string[]>, rows: number): string[] {
+	const glyphs = Array.from(text).map((char) => font[char] ?? font[" "])
+	const out: string[] = Array.from({ length: rows }, () => "")
 	glyphs.forEach((glyph, index) => {
 		const width = Math.max(...glyph.map((line) => textWidth(line)))
 		const gap = index === 0 ? "" : " "
-		for (let line = 0; line < BIG_FONT_ROWS; line++) {
-			rows[line] += gap + padEnd(glyph[line] ?? "", width)
+		for (let line = 0; line < rows; line++) out[line] += gap + padEnd(glyph[line] ?? "", width)
+	})
+	return out
+}
+
+// Concatenate equal-height text blocks horizontally, separated by `gap` spaces.
+function hjoin(blocks: string[][], gap: number): string[] {
+	const height = Math.max(0, ...blocks.map((block) => block.length))
+	const out: string[] = Array.from({ length: height }, () => "")
+	blocks.forEach((block, index) => {
+		const width = Math.max(0, ...block.map((line) => textWidth(line)))
+		for (let line = 0; line < height; line++) {
+			out[line] += (index === 0 ? "" : " ".repeat(gap)) + padEnd(block[line] ?? "", width)
 		}
 	})
-	return rows
+	return out
 }
 
 function padEnd(text: string, width: number): string {
