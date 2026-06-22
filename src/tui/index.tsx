@@ -560,7 +560,7 @@ function TopBar() {
 function StatusBar() {
 	if (!state.status.text) return null
 	return (
-		<Box width="100%" justifyContent="center" marginBottom={1}>
+		<Box width="100%" marginBottom={1}>
 			<Text wrap="truncate">{state.status.text}</Text>
 		</Box>
 	)
@@ -597,22 +597,30 @@ function BigClock() {
 	const weekday = WEEKDAYS_SHORT[now.getDay()]
 	const date = `${pad2(now.getDate())}-${pad2(now.getMonth() + 1)}-${now.getFullYear()}`
 	const time = formatHourMinute(now)
-	const glyphs: ShadedGlyph[] = [
+	// Left: weekday (light) + date (medium, its dashes light). Right: time (dark).
+	const leftGlyphs: ShadedGlyph[] = [
 		...shade(weekday, SHADE_LIGHT),
 		...shade(" ", SHADE_LIGHT),
-		// date digits medium, the dashes inside the date light
 		...Array.from(date, (char) => ({ char, shade: char === "-" ? SHADE_LIGHT : SHADE_MEDIUM })),
-		...shade(" - ", SHADE_LIGHT),
-		...shade(time, SHADE_DARK),
 	]
-	const rows = renderShadedGlyphs(glyphs, BIG_FONT, BIG_FONT_ROWS)
+	const leftRows = renderShadedGlyphs(leftGlyphs, BIG_FONT, BIG_FONT_ROWS)
+	const rightRows = renderShadedGlyphs(shade(time, SHADE_DARK), BIG_FONT, BIG_FONT_ROWS)
 	return (
-		<Box flexDirection="column" alignItems="center" width="100%" marginY={1}>
-			{rows.map((row, index) => (
-				<Text key={index} color={ACCENT_COLOR} bold wrap="truncate">
-					{row}
-				</Text>
-			))}
+		<Box width="100%" justifyContent="space-between" marginY={1}>
+			<Box flexDirection="column" flexShrink={0}>
+				{leftRows.map((row, index) => (
+					<Text key={index} color={ACCENT_COLOR} bold wrap="truncate">
+						{row}
+					</Text>
+				))}
+			</Box>
+			<Box flexDirection="column" flexShrink={0}>
+				{rightRows.map((row, index) => (
+					<Text key={index} color={ACCENT_COLOR} bold wrap="truncate">
+						{row}
+					</Text>
+				))}
+			</Box>
 		</Box>
 	)
 }
@@ -621,7 +629,7 @@ function WeatherSection() {
 	const weather = state.weather
 	if (weather.tempMinC === null || weather.tempMaxC === null) {
 		return (
-			<Box width="100%" marginY={1} justifyContent="center">
+			<Box width="100%" marginY={1}>
 				<Text color="gray" wrap="truncate">
 					{weather.error ? "Weather unavailable." : weather.summary || "Weather not configured."}
 				</Text>
@@ -632,7 +640,7 @@ function WeatherSection() {
 	const temp = renderGlyphs(`${weather.tempMinC}°/${weather.tempMaxC}°`, TEMP_FONT, TEMP_FONT_ROWS)
 	const rows = hjoin([...icons, temp], 3)
 	return (
-		<Box flexDirection="column" alignItems="center" width="100%" marginY={1}>
+		<Box flexDirection="column" width="100%" marginY={1}>
 			{rows.map((row, index) => (
 				<Text key={index} color={ACCENT_COLOR} wrap="truncate">
 					{row}
