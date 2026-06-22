@@ -79,6 +79,7 @@ const TEMP_FONT: Record<string, string[]> = {
 	"8": ["╭─╮", "├─┤", "╰─╯"],
 	"9": ["╭─╮", "╰─┤", "╶─╯"],
 	"-": ["   ", "╶─╴", "   "],
+	"/": ["  ╱", " ╱ ", "╱  "],
 	"°": ["╭╮", "╰╯", "  "],
 	C: ["╭─╴", "│  ", "╰─╴"],
 	" ": [" ", " ", " "],
@@ -93,7 +94,7 @@ const WEATHER_ICONS: Record<string, string[]> = {
 	thunder: ["╶─╮ ", " ╭╯ ", "╶╯  "],
 }
 const TERMINAL_SESSION_NAME = "Terminal"
-const WEATHER_CITY = "Corinth, Greece"
+const EMY_LOCATION = "Korinthos"
 type ViewMode = "kiosk" | "chat"
 
 interface SystemStats {
@@ -130,9 +131,16 @@ interface DurationParts {
 	seconds: number
 }
 
+interface WeatherAlert {
+	event: string
+	severity: string
+}
+
 interface WeatherState {
-	tempC: number | null
+	tempMinC: number | null
+	tempMaxC: number | null
 	condition: string
+	alert: WeatherAlert | null
 	summary: string
 	updatedAt: number
 	error: string | null
@@ -179,7 +187,7 @@ const state: TuiState = {
 		vram: { pct: null, temp: null },
 		disk: { pct: null, temp: null },
 	},
-	weather: { tempC: null, condition: "", summary: "", updatedAt: 0, error: null },
+	weather: { tempMinC: null, tempMaxC: null, condition: "", alert: null, summary: "", updatedAt: 0, error: null },
 	chatSession: null,
 	chatLines: [],
 	streaming: "",
@@ -276,58 +284,117 @@ async function refreshWeather(force: boolean) {
 	try {
 		const settings = await clara.settings.get()
 		const handles = await getOrCreatePool(settings.mcpServers ?? [])
-		if (!handles.some((handle) => handle.tools.some((tool) => tool.name === "get_current_weather"))) {
-			state.weather = { tempC: null, condition: "", summary: "", updatedAt: Date.now(), error: null }
+		if (!handles.some((handle) => handle.tools.some((tool) => tool.name === "get_forecast"))) {
+			state.weather = emptyWeather("")
 			renderSoon()
 			return
 		}
-		const result = await callMCPTool(handles, "get_current_weather", { city: WEATHER_CITY })
-		const parsed = parseWeather(result)
-		state.weather = parsed
-			? {
-					tempC: parsed.tempC,
-					condition: parsed.condition,
-					summary: parsed.summary,
-					updatedAt: Date.now(),
-					error: null,
-				}
-			: {
-					tempC: null,
-					condition: "",
-					summary: truncate(result.replace(/\s+/g, " ").trim(), 120),
-					updatedAt: Date.now(),
-					error: null,
-				}
-	} catch (err) {
-		state.weather = {
-			tempC: null,
-			condition: "",
-			summary: `${WEATHER_CITY}: weather unavailable`,
-			updatedAt: Date.now(),
-			error: errorMessage(err),
+		const [forecastRaw, alertsRaw] = await Promise.all([
+			callMCPTool(handles, "get_forecast", { location: EMY_LOCATION }),
+			callMCPTool(handles, "get_alerts", {}).catch(() => ""),
+		])
+		const today = parseEmyToday(forecastRaw)
+		if (!today) {
+			state.weather = emptyWeather(truncate(forecastRaw.replace(/\s+/g, " ").trim(), 120))
+			renderSoon()
+			return
 		}
+		const alert = selectEmyAlert(alertsRaw)
+		state.weather = {
+			tempMinC: today.minC,
+			tempMaxC: today.maxC,
+			condition: today.condition,
+			alert,
+			summary: emyWeatherSummary(today, alert),
+			updatedAt: Date.now(),
+			error: null,
+		}
+	} catch (err) {
+		state.weather = { ...emptyWeather(`${EMY_LOCATION}: weather unavailable`), error: errorMessage(err) }
 	}
 	renderSoon()
 }
 
-interface ParsedWeather {
-	place: string
-	condition: string
-	tempC: number
-	summary: string
+function emptyWeather(summary: string): WeatherState {
+	return { tempMinC: null, tempMaxC: null, condition: "", alert: null, summary, updatedAt: Date.now(), error: null }
 }
 
-function parseWeather(text: string): ParsedWeather | null {
-	const oneLine = text.replace(/\s+/g, " ").trim()
-	const match =
-		/^The weather in (.+?) is (.+?) with a temperature of (-?\d+(?:\.\d+)?)°C(?: \(feels like (-?\d+(?:\.\d+)?)°C\))?/i.exec(
-			oneLine,
-		)
-	if (!match) return null
-	const [, place, condition, temperature, feelsLike] = match
-	const tempC = Math.round(Number(temperature))
-	const feels = feelsLike === undefined ? "" : ` feels ${Math.round(Number(feelsLike))}°C`
-	return { place, condition, tempC, summary: `${place}: ${tempC}°C ${condition}${feels}` }
+interface EmyForecastDay {
+	condition?: string
+	temp_min_c?: number
+	temp_max_c?: number
+}
+
+interface EmyForecastResponse {
+	forecast?: EmyForecastDay[]
+}
+
+interface EmyAlert {
+	event?: string
+	severity?: string
+	expires?: string
+	areas?: string[]
+}
+
+interface EmyAlertsResponse {
+	alerts?: EmyAlert[]
+}
+
+interface EmyToday {
+	minC: number
+	maxC: number
+	condition: string
+}
+
+function parseEmyToday(raw: string): EmyToday | null {
+	try {
+		const data = JSON.parse(raw) as EmyForecastResponse
+		const today = data.forecast?.[0]
+		if (!today) return null
+		const minC = Math.round(Number(today.temp_min_c))
+		const maxC = Math.round(Number(today.temp_max_c))
+		if (!Number.isFinite(minC) || !Number.isFinite(maxC)) return null
+		return { minC, maxC, condition: String(today.condition ?? "") }
+	} catch {
+		return null
+	}
+}
+
+const ALERT_SEVERITY_RANK: Record<string, number> = { extreme: 4, severe: 3, moderate: 2, minor: 1 }
+
+// Korinthos sits in EMY's East Peloponnese warning zone. Match spelling variants
+// ("East Peloponnese", "Eastern Peloponnesos") without ever matching West Peloponnese.
+function inKorinthosZone(area: string): boolean {
+	const text = area.toLowerCase()
+	return text.includes("peloponnes") && text.includes("east")
+}
+
+function selectEmyAlert(raw: string): WeatherAlert | null {
+	if (!raw) return null
+	try {
+		const data = JSON.parse(raw) as EmyAlertsResponse
+		const now = Date.now()
+		const relevant = (data.alerts ?? [])
+			.filter((alert) => (alert.areas ?? []).some(inKorinthosZone))
+			.filter((alert) => {
+				const expires = Date.parse(alert.expires ?? "")
+				return !Number.isFinite(expires) || expires >= now
+			})
+			.sort(
+				(a, b) =>
+					(ALERT_SEVERITY_RANK[(b.severity ?? "").toLowerCase()] ?? 0) -
+					(ALERT_SEVERITY_RANK[(a.severity ?? "").toLowerCase()] ?? 0),
+			)
+		const top = relevant[0]
+		return top ? { event: String(top.event ?? "Weather warning"), severity: String(top.severity ?? "") } : null
+	} catch {
+		return null
+	}
+}
+
+function emyWeatherSummary(today: EmyToday, alert: WeatherAlert | null): string {
+	const base = `${EMY_LOCATION}: ${today.minC}–${today.maxC}°C ${today.condition}`.trim()
+	return alert ? `${base} ⚠ ${alert.event}` : base
 }
 
 // Map a free-text condition phrase to independent icon flags shown side by side.
@@ -537,7 +604,7 @@ function BigClock() {
 
 function WeatherSection() {
 	const weather = state.weather
-	if (weather.tempC === null) {
+	if (weather.tempMinC === null || weather.tempMaxC === null) {
 		return (
 			<Box width="100%" marginY={1} justifyContent="center">
 				<Text color="gray" wrap="truncate">
@@ -547,7 +614,8 @@ function WeatherSection() {
 		)
 	}
 	const icons = deriveConditions(weather.condition).map((name) => WEATHER_ICONS[name] ?? WEATHER_ICONS.sun)
-	const rows = hjoin([...icons, renderGlyphs(`${weather.tempC}°C`, TEMP_FONT, TEMP_FONT_ROWS)], 3)
+	const temp = renderGlyphs(`${weather.tempMinC}°/${weather.tempMaxC}°`, TEMP_FONT, TEMP_FONT_ROWS)
+	const rows = hjoin([...icons, temp], 3)
 	return (
 		<Box flexDirection="column" alignItems="center" width="100%" marginY={1}>
 			{rows.map((row, index) => (
@@ -555,8 +623,20 @@ function WeatherSection() {
 					{row}
 				</Text>
 			))}
+			{weather.alert ? (
+				<Text color={alertColor(weather.alert.severity)} wrap="truncate">
+					{`⚠ EMY: ${weather.alert.event}`}
+				</Text>
+			) : null}
 		</Box>
 	)
+}
+
+function alertColor(severity: string): string {
+	const value = severity.toLowerCase()
+	if (value === "extreme" || value === "severe") return "red"
+	if (value === "moderate") return "yellow"
+	return "gray"
 }
 
 function renderBig(text: string): string[] {
