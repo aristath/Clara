@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { homedir } from "node:os"
 import type OpenAI from "openai"
-import { streamWithTools } from "./tool-loop"
+import { autonomyToolUseError, streamWithTools, type AutonomyToolUseState } from "./tool-loop"
 import { LLMOutputLoopError } from "./repetition-guard"
 
 function chunkStream(chunks: unknown[]) {
@@ -13,6 +13,35 @@ function chunkStream(chunks: unknown[]) {
 }
 
 describe("streamWithTools", () => {
+	it("exposes the weekday in model-visible date guidance", async () => {
+		const create = vi.fn(() => Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])))
+		const client = {
+			chat: { completions: { create } },
+		} as unknown as OpenAI
+
+		vi.useFakeTimers()
+		vi.setSystemTime(new Date(2026, 5, 22, 9, 8, 7))
+		try {
+			for await (const _chunk of streamWithTools(client, "model", "prompt", [])) {
+				// Drain the generator.
+			}
+		} finally {
+			vi.useRealTimers()
+		}
+
+		const request = (create.mock.calls[0] as unknown[])?.[0] as OpenAI.Chat.ChatCompletionCreateParamsStreaming
+		const system = request.messages[0]?.content
+		expect(system).toContain("2026-06-22 09:08:07 (Monday)")
+	})
+
+	it("hardens autonomy against calendar mutation and notification spam", () => {
+		const state: AutonomyToolUseState = { notifyUserCount: 0 }
+
+		expect(autonomyToolUseError("event_item_change", state)).toContain("may not mutate calendar events")
+		expect(autonomyToolUseError("notify_user", state)).toBeNull()
+		expect(autonomyToolUseError("notify_user", state)).toContain("at most one user notification")
+	})
+
 	it("adds task working-directory guidance only for task runs", async () => {
 		const create = vi.fn(() => Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])))
 		const client = {

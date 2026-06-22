@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import { errorMessage, formatLocalDateTime, shouldShowToolStreamTrace, type RunMode } from "@clara/shared"
+import { errorMessage, formatLocalDateTimeWithWeekday, shouldShowToolStreamTrace, type RunMode } from "@clara/shared"
 import { defaultWorkspace, ensureTaskWorkspace, expandPaths, resolveTaskCwd, valueUsesTaskCwd } from "../core/workspace"
 import { callMCPTool, toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
 import { runModeInstruction } from "./run-mode"
@@ -17,6 +17,23 @@ export type ToolLoopChunk =
 	| { kind: "done"; result: string }
 
 type ToolLoopLogFn = (type: string, label: string | undefined, payload: string) => void
+
+const AUTONOMY_DENIED_MUTATION_TOOLS = new Set(["event_item_add", "event_item_change", "event_item_remove"])
+
+export interface AutonomyToolUseState {
+	notifyUserCount: number
+}
+
+export function autonomyToolUseError(toolName: string, state: AutonomyToolUseState): string | null {
+	if (AUTONOMY_DENIED_MUTATION_TOOLS.has(toolName)) {
+		return "Autonomy may not mutate calendar events. Ask the user before changing event data."
+	}
+	if (toolName === "notify_user") {
+		state.notifyUserCount += 1
+		if (state.notifyUserCount > 1) return "Autonomy may send at most one user notification per turn."
+	}
+	return null
+}
 
 export interface StreamWithToolsOptions {
 	systemPrompt?: string
@@ -59,7 +76,7 @@ export async function* streamWithTools(
 	const taskId = opts?.taskId
 	const taskCwdResolver = opts?.taskCwdResolver
 	const taskCwd = taskId ? (opts?.taskCwd ?? taskCwdResolver?.(taskId) ?? resolveTaskCwd(taskId)) : undefined
-	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTime() })
+	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTimeWithWeekday() })
 	const workspaceNote = llmString("system.workspace_note", { workspace })
 	const taskWorkspaceNote = taskId
 		? `\n${llmString("system.task_workspace_note", { task_id: taskId, task_cwd: taskCwd })}`
@@ -85,11 +102,16 @@ export async function* streamWithTools(
 			{ signal: opts?.signal, loopGuard: opts?.loopGuard, ...opts?.loopProtection },
 		)
 
+	const autonomyToolUseState: AutonomyToolUseState = { notifyUserCount: 0 }
 	const run: ToolRunner = async (name, args) => {
 		try {
 			if (taskCwd && valueUsesTaskCwd(args)) await ensureTaskWorkspace(taskCwd)
 			const resolved = expandPaths(args, { workspace, taskId, taskCwd, taskCwdResolver })
 			assertToolAllowed(opts?.toolPermissionScope, name)
+			if (opts?.toolPermissionScope?.profile === "autonomy") {
+				const autonomyError = autonomyToolUseError(name, autonomyToolUseState)
+				if (autonomyError) throw new Error(autonomyError)
+			}
 			return (
 				(await callBuiltinTool(name, resolved, opts?.toolCtx)) ??
 				(await callMCPTool(mcpHandles, name, resolved))

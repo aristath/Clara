@@ -1,5 +1,6 @@
 export const LOCAL_DATETIME_FORMAT = "YYYY-MM-DD HH:mm:ss"
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const
 const LOCAL_DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/
 const LOCAL_DATETIME_MINUTE_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/
 const LOCAL_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -27,6 +28,18 @@ export function formatLocalDateTime(value: number | Date = Date.now()): string {
 		":",
 		pad(date.getSeconds()),
 	].join("")
+}
+
+export function formatLocalDateTimeWithWeekday(value: number | Date = Date.now()): string {
+	const date = value instanceof Date ? value : new Date(value)
+	if (!Number.isFinite(date.getTime())) throw new Error("Cannot format invalid local datetime")
+	return `${formatLocalDateTime(date)} (${formatLocalWeekday(date)})`
+}
+
+export function formatLocalWeekday(value: number | Date = Date.now()): string {
+	const date = value instanceof Date ? value : new Date(value)
+	if (!Number.isFinite(date.getTime())) throw new Error("Cannot format invalid local datetime")
+	return WEEKDAYS[date.getDay()]
 }
 
 export function parseLocalDateTime(value: string, field = "datetime"): number {
