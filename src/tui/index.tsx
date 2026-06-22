@@ -99,7 +99,8 @@ const WEATHER_ICONS: Record<string, string[]> = {
 	thunder: ["╶─╮ ", " ╭╯ ", "╶╯  "],
 }
 const TERMINAL_SESSION_NAME = "Terminal"
-const EMY_LOCATION = "Korinthos"
+const EMY_LOCATION_ID = 1073 // KORINTHOS (M. KORINTHIAS); pinned id beats name matching
+const EMY_LOCATION_LABEL = "Korinthos"
 type ViewMode = "kiosk" | "chat"
 
 interface SystemStats {
@@ -142,9 +143,7 @@ interface WeatherAlert {
 }
 
 interface WeatherState {
-	tempMinC: number | null
-	tempMaxC: number | null
-	condition: string
+	days: EmyDay[]
 	alert: WeatherAlert | null
 	summary: string
 	updatedAt: number
@@ -192,7 +191,7 @@ const state: TuiState = {
 		vram: { pct: null, temp: null },
 		disk: { pct: null, temp: null },
 	},
-	weather: { tempMinC: null, tempMaxC: null, condition: "", alert: null, summary: "", updatedAt: 0, error: null },
+	weather: { days: [], alert: null, summary: "", updatedAt: 0, error: null },
 	chatSession: null,
 	chatLines: [],
 	streaming: "",
@@ -295,39 +294,41 @@ async function refreshWeather(force: boolean) {
 			return
 		}
 		const [forecastRaw, alertsRaw] = await Promise.all([
-			callMCPTool(handles, "get_forecast", { location: EMY_LOCATION }),
+			callMCPTool(handles, "get_forecast", { location_id: EMY_LOCATION_ID }),
 			callMCPTool(handles, "get_alerts", {}).catch(() => ""),
 		])
-		const today = parseEmyToday(forecastRaw)
-		if (!today) {
+		const days = parseEmyForecast(forecastRaw)
+		if (days.length === 0) {
 			state.weather = emptyWeather(truncate(forecastRaw.replace(/\s+/g, " ").trim(), 120))
 			renderSoon()
 			return
 		}
 		const alert = selectEmyAlert(alertsRaw)
 		state.weather = {
-			tempMinC: today.minC,
-			tempMaxC: today.maxC,
-			condition: today.condition,
+			days,
 			alert,
-			summary: emyWeatherSummary(today, alert),
+			summary: emyWeatherSummary(days[0], alert),
 			updatedAt: Date.now(),
 			error: null,
 		}
 	} catch (err) {
-		state.weather = { ...emptyWeather(`${EMY_LOCATION}: weather unavailable`), error: errorMessage(err) }
+		state.weather = { ...emptyWeather(`${EMY_LOCATION_LABEL}: weather unavailable`), error: errorMessage(err) }
 	}
 	renderSoon()
 }
 
 function emptyWeather(summary: string): WeatherState {
-	return { tempMinC: null, tempMaxC: null, condition: "", alert: null, summary, updatedAt: Date.now(), error: null }
+	return { days: [], alert: null, summary, updatedAt: Date.now(), error: null }
 }
 
 interface EmyForecastDay {
+	date?: string
 	condition?: string
 	temp_min_c?: number
 	temp_max_c?: number
+	wind_speed_ms?: number
+	wind_compass?: string
+	precipitation_probability_pct?: number
 }
 
 interface EmyForecastResponse {
@@ -345,23 +346,39 @@ interface EmyAlertsResponse {
 	alerts?: EmyAlert[]
 }
 
-interface EmyToday {
+interface EmyDay {
+	date: string
+	condition: string
 	minC: number
 	maxC: number
-	condition: string
+	windCompass: string
+	windMs: number
+	precipPct: number
 }
 
-function parseEmyToday(raw: string): EmyToday | null {
+function parseEmyForecast(raw: string): EmyDay[] {
 	try {
 		const data = JSON.parse(raw) as EmyForecastResponse
-		const today = data.forecast?.[0]
-		if (!today) return null
-		const minC = Math.round(Number(today.temp_min_c))
-		const maxC = Math.round(Number(today.temp_max_c))
-		if (!Number.isFinite(minC) || !Number.isFinite(maxC)) return null
-		return { minC, maxC, condition: String(today.condition ?? "") }
+		const days: EmyDay[] = []
+		for (const day of data.forecast ?? []) {
+			const minC = Number(day.temp_min_c)
+			const maxC = Number(day.temp_max_c)
+			if (!Number.isFinite(minC) || !Number.isFinite(maxC)) continue
+			const windMs = Number(day.wind_speed_ms)
+			const precip = Number(day.precipitation_probability_pct)
+			days.push({
+				date: String(day.date ?? ""),
+				condition: String(day.condition ?? ""),
+				minC,
+				maxC,
+				windCompass: String(day.wind_compass ?? ""),
+				windMs: Number.isFinite(windMs) ? windMs : 0,
+				precipPct: Number.isFinite(precip) ? precip : 0,
+			})
+		}
+		return days
 	} catch {
-		return null
+		return []
 	}
 }
 
@@ -397,8 +414,9 @@ function selectEmyAlert(raw: string): WeatherAlert | null {
 	}
 }
 
-function emyWeatherSummary(today: EmyToday, alert: WeatherAlert | null): string {
-	const base = `${EMY_LOCATION}: ${today.minC}–${today.maxC}°C ${today.condition}`.trim()
+function emyWeatherSummary(today: EmyDay, alert: WeatherAlert | null): string {
+	const base =
+		`${EMY_LOCATION_LABEL}: ${Math.round(today.minC)}–${Math.round(today.maxC)}°C ${today.condition}`.trim()
 	return alert ? `${base} ⚠ ${alert.event}` : base
 }
 
@@ -524,9 +542,9 @@ function TuiApp() {
 
 	const width = Math.max(1, columns)
 	const height = Math.max(1, rows)
-	// kiosk top = BigClock block (5 glyph rows + 1 top/bottom margin = 7) + InputLine (1).
-	// The status line now lives inside KioskPane, below the weather.
-	const fixedRows = state.mode === "chat" ? 2 : 8
+	// kiosk top = BigClock block (5 glyph rows + 1 top/bottom margin = 7) + InputLine (1) + StatsBar (1).
+	// The status line lives inside KioskPane, below the weather.
+	const fixedRows = state.mode === "chat" ? 2 : 9
 	const bodyHeight = Math.max(0, height - fixedRows)
 
 	return (
@@ -535,6 +553,7 @@ function TuiApp() {
 			<Box flexDirection="column" height={bodyHeight} overflow="hidden">
 				{state.mode === "chat" ? <ChatPane width={width} height={bodyHeight} /> : <KioskPane />}
 			</Box>
+			{state.mode === "kiosk" ? <StatsBar /> : null}
 			<InputLine />
 		</Box>
 	)
@@ -562,6 +581,16 @@ function StatusBar() {
 	return (
 		<Box width="100%" marginBottom={1}>
 			<Text wrap="truncate">{state.status.text}</Text>
+		</Box>
+	)
+}
+
+function StatsBar() {
+	return (
+		<Box width="100%">
+			<Text wrap="truncate" dimColor>
+				{renderSystemStats()}
+			</Text>
 		</Box>
 	)
 }
@@ -627,7 +656,7 @@ function BigClock() {
 
 function WeatherSection() {
 	const weather = state.weather
-	if (weather.tempMinC === null || weather.tempMaxC === null) {
+	if (weather.days.length === 0) {
 		return (
 			<Box width="100%" marginY={1}>
 				<Text color="gray" wrap="truncate">
@@ -636,16 +665,28 @@ function WeatherSection() {
 			</Box>
 		)
 	}
-	const icons = deriveConditions(weather.condition).map((name) => WEATHER_ICONS[name] ?? WEATHER_ICONS.sun)
-	const temp = renderGlyphs(`${weather.tempMinC}°/${weather.tempMaxC}°`, TEMP_FONT, TEMP_FONT_ROWS)
-	const rows = hjoin([...icons, temp], 3)
+	const today = weather.days[0]
+	const icons = deriveConditions(today.condition).map((name) => WEATHER_ICONS[name] ?? WEATHER_ICONS.sun)
+	const temp = renderGlyphs(`${Math.round(today.minC)}°/${Math.round(today.maxC)}°`, TEMP_FONT, TEMP_FONT_ROWS)
+	const left = hjoin([...icons, temp], 3)
 	return (
 		<Box flexDirection="column" width="100%" marginY={1}>
-			{rows.map((row, index) => (
-				<Text key={index} color={ACCENT_COLOR} wrap="truncate">
-					{row}
-				</Text>
-			))}
+			<Box>
+				<Box flexDirection="column" flexShrink={0}>
+					{left.map((row, index) => (
+						<Text key={index} color={ACCENT_COLOR} wrap="truncate">
+							{row}
+						</Text>
+					))}
+				</Box>
+				<Box flexDirection="column" flexShrink={1} marginLeft={3}>
+					{weather.days.map((day, index) => (
+						<Text key={index} color="gray" wrap="truncate">
+							{formatForecastLine(day)}
+						</Text>
+					))}
+				</Box>
+			</Box>
 			{weather.alert ? (
 				<Text color={alertColor(weather.alert.severity)} wrap="truncate">
 					{`⚠ EMY: ${weather.alert.event}`}
@@ -653,6 +694,14 @@ function WeatherSection() {
 			) : null}
 		</Box>
 	)
+}
+
+function formatForecastLine(day: EmyDay): string {
+	const date = day.date ? new Date(`${day.date}T00:00:00Z`) : null
+	const weekday = date ? (WEEKDAYS_SHORT[date.getUTCDay()] ?? "") : ""
+	const dayMonth = day.date ? `${day.date.slice(8, 10)}/${day.date.slice(5, 7)}` : ""
+	const head = [weekday, dayMonth].filter(Boolean).join(" ")
+	return `${head}  ${day.condition}  ${day.minC}/${day.maxC}°C  ${day.windCompass} ${day.windMs}m/s  ${day.precipPct}%`
 }
 
 function alertColor(severity: string): string {
