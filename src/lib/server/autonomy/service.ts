@@ -5,7 +5,7 @@ import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { expandSettings } from "../core/workspace"
 import {
 	errorMessage,
-	formatLocalDateTime,
+	formatLocalDateTimeWithWeekday,
 	isAbortError,
 	normalizeAutonomySettings,
 	type AutonomyKind,
@@ -329,6 +329,7 @@ function loadAutonomyEvents(input: {
 		return formatEventContext({
 			eventHandle: input.eventHandle,
 			now: input.now,
+			includePast: false,
 		})
 	} catch {
 		if (input.kind === "user") return null
@@ -346,7 +347,7 @@ function buildAutonomyPrompt(input: {
 	const promptKey = input.kind === "user" ? "autonomy.user.prompt" : "autonomy.generic.prompt"
 	const parts = [
 		llmString(promptKey, {
-			current_time: formatLocalDateTime(input.now),
+			current_time: formatLocalDateTimeWithWeekday(input.now),
 			user_id: input.userId,
 			context: input.context,
 		}),

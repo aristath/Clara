@@ -8,6 +8,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 interface EventContextOptions {
 	eventHandle?: EventHandle
 	now?: number
+	includePast?: boolean
+	includeUpcoming?: boolean
 }
 
 export function formatEventContext(options: EventContextOptions = {}): string | null {
@@ -18,7 +20,10 @@ export function formatEventContext(options: EventContextOptions = {}): string | 
 		from: dateObjectFromLocalMs(window.from),
 		to: dateObjectFromLocalMs(window.to),
 	})
-	const sections = contextOccurrenceSections(occurrences, now)
+	const sections = contextOccurrenceSections(occurrences, now, {
+		includePast: options.includePast ?? true,
+		includeUpcoming: options.includeUpcoming ?? true,
+	})
 	if (!sections.length) return null
 
 	return ["# Events", "Nearest past and upcoming events within two weeks.", "", ...sections].join("\n")
@@ -31,15 +36,23 @@ function eventContextWindow(now: number): { from: number; to: number } {
 	}
 }
 
-function contextOccurrenceSections(occurrences: EventOccurrence[], now: number): string[] {
-	const past = occurrences
-		.filter((occurrence) => occurrenceStartMs(occurrence) < now)
-		.sort((a, b) => occurrenceStartMs(b) - occurrenceStartMs(a) || a.itemId - b.itemId)
-		.slice(0, MAX_PAST_OCCURRENCES)
-	const upcoming = occurrences
-		.filter((occurrence) => occurrenceStartMs(occurrence) >= now)
-		.sort((a, b) => occurrenceStartMs(a) - occurrenceStartMs(b) || a.itemId - b.itemId)
-		.slice(0, MAX_UPCOMING_OCCURRENCES)
+function contextOccurrenceSections(
+	occurrences: EventOccurrence[],
+	now: number,
+	options: { includePast: boolean; includeUpcoming: boolean },
+): string[] {
+	const past = options.includePast
+		? occurrences
+				.filter((occurrence) => occurrenceStartMs(occurrence) < now)
+				.sort((a, b) => occurrenceStartMs(b) - occurrenceStartMs(a) || a.itemId - b.itemId)
+				.slice(0, MAX_PAST_OCCURRENCES)
+		: []
+	const upcoming = options.includeUpcoming
+		? occurrences
+				.filter((occurrence) => occurrenceStartMs(occurrence) >= now)
+				.sort((a, b) => occurrenceStartMs(a) - occurrenceStartMs(b) || a.itemId - b.itemId)
+				.slice(0, MAX_UPCOMING_OCCURRENCES)
+		: []
 	const sections: string[] = []
 	if (past.length) sections.push("Past:", ...past.map(formatOccurrenceLine))
 	if (past.length && upcoming.length) sections.push("")

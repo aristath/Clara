@@ -100,6 +100,31 @@ describe("autonomy service", () => {
 		expect(runTurn).not.toHaveBeenCalled()
 	})
 
+	it("skips user autonomy when the only event context is in the past", async () => {
+		const eventHandle = createEventDb(":memory:")
+		const runTurn = vi.fn()
+		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
+		eventHandle.createItem({
+			title: "Morning appointment",
+			description: "This already ended.",
+			at: { year: 2030, month: 1, day: 13, hour: 9 },
+		})
+
+		const result = await runAutonomyTick({
+			kind: "user",
+			settings: fakeSettings(),
+			eventHandle,
+			identity: { soul: "", user: "" },
+			now,
+			isAgentBusy: () => false,
+			runTurn,
+			logger: null,
+		})
+
+		expect(result).toEqual({ ran: false, response: null })
+		expect(runTurn).not.toHaveBeenCalled()
+	})
+
 	it("runs user autonomy when events need attention", async () => {
 		const eventHandle = createEventDb(":memory:")
 		const runTurn = vi.fn(() => Promise.resolve("notified"))
@@ -125,6 +150,11 @@ describe("autonomy service", () => {
 		expect(runTurn).toHaveBeenCalledWith(
 			expect.objectContaining({
 				kind: "user",
+				prompt: expect.stringContaining("Current time: 2030-01-14 12:00:00 (Monday)") as unknown,
+			}),
+		)
+		expect(runTurn).toHaveBeenCalledWith(
+			expect.objectContaining({
 				prompt: expect.stringContaining("John has a project planning meeting today at 15:00 UTC.") as unknown,
 			}),
 		)

@@ -11,7 +11,7 @@ import { getBuiltinToolDefinitions, type AgentRunOpts, type ToolContext } from "
 import { filterToolsForProfile, type ToolPermissionScope } from "../tools/permissions"
 import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
-import { formatLocalDateTime, isSlashCommandName, parseSlashCommand } from "@clara/shared"
+import { formatLocalDateTimeWithWeekday, isSlashCommandName, parseSlashCommand } from "@clara/shared"
 import { llmString } from "../llm/strings"
 import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { buildMemoryContext } from "../memory/context"
@@ -158,7 +158,7 @@ export async function buildSystemPrompt(input: {
 	}
 
 	// --- Volatile tail: changes between turns; kept last to preserve the cache prefix.
-	parts.push(llmString("system.date_prefix", { datetime: formatLocalDateTime() }))
+	parts.push(llmString("system.date_prefix", { datetime: formatLocalDateTimeWithWeekday() }))
 
 	const memoryContext = await buildMemoryContext(input.settings, input.cleanMessages)
 	if (memoryContext) parts.push(memoryContext)
