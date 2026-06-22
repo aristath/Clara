@@ -74,6 +74,42 @@ describe("MCP OpenAI tool conversion", () => {
 		)
 		expect(JSON.stringify(tool?.parameters)).not.toContain("External")
 	})
+
+	it("namespaces duplicate MCP tool names by server", async () => {
+		const firstCall = vi.fn(() =>
+			Promise.resolve({
+				content: [{ type: "text", text: "first" }],
+			}),
+		)
+		const secondCall = vi.fn(() =>
+			Promise.resolve({
+				content: [{ type: "text", text: "second" }],
+			}),
+		)
+		const handles: MCPClientHandle[] = [
+			{
+				name: "corpora-kke",
+				transport: "stdio",
+				client: { callTool: firstCall } as unknown as MCPClientHandle["client"],
+				tools: [{ name: "search", inputSchema: {} }],
+			},
+			{
+				name: "corpora-902",
+				transport: "stdio",
+				client: { callTool: secondCall } as unknown as MCPClientHandle["client"],
+				tools: [{ name: "search", inputSchema: {} }],
+			},
+		]
+
+		const tools = toOpenAITools(handles)
+		expect(tools.map((tool) => (tool.type === "function" ? tool.function.name : ""))).toEqual([
+			"corpora-kke__search",
+			"corpora-902__search",
+		])
+		await expect(callMCPTool(handles, "corpora-902__search", { query: "lignite" })).resolves.toBe("second")
+		expect(firstCall).not.toHaveBeenCalled()
+		expect(secondCall).toHaveBeenCalledWith({ name: "search", arguments: { query: "lignite" } })
+	})
 })
 
 describe("SearXNG browser-search fallback", () => {

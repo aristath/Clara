@@ -82,32 +82,36 @@ export async function disconnectAllMCPServers(handles: MCPClientHandle[]): Promi
 }
 
 export function toOpenAITools(handles: MCPClientHandle[]): OpenAI.Chat.ChatCompletionTool[] {
-	// Dedupe by tool name across handles. If two servers expose the same tool,
-	// the first-connected wins (matches callMCPTool's lookup order). Sending
-	// duplicate function definitions to the LLM is at best wasteful and at worst
-	// rejected by the API.
-	const seen = new Map<string, { handle: string; tool: OpenAI.Chat.ChatCompletionTool }>()
+	const nameCounts = mcpToolNameCounts(handles)
+	const tools: OpenAI.Chat.ChatCompletionTool[] = []
 	for (const h of handles) {
 		for (const t of h.tools) {
-			const existing = seen.get(t.name)
-			if (existing) {
-				console.warn(`MCP tool name collision: '${t.name}' from '${h.name}' shadowed by '${existing.handle}'`)
-				continue
-			}
-			seen.set(t.name, {
-				handle: h.name,
-				tool: {
-					type: "function" as const,
-					function: {
-						name: t.name,
-						description: mcpToolDescription(h.name, t.name),
-						parameters: centralizeMcpInputSchema(h.name, t.name, t.inputSchema),
-					},
+			tools.push({
+				type: "function" as const,
+				function: {
+					name: exposedMcpToolName(h.name, t.name, nameCounts),
+					description: mcpToolDescription(h.name, t.name),
+					parameters: centralizeMcpInputSchema(h.name, t.name, t.inputSchema),
 				},
 			})
 		}
 	}
-	return Array.from(seen.values()).map((v) => v.tool)
+	return tools
+}
+
+function mcpToolNameCounts(handles: MCPClientHandle[]): Map<string, number> {
+	const counts = new Map<string, number>()
+	for (const handle of handles) {
+		for (const tool of handle.tools) {
+			counts.set(tool.name, (counts.get(tool.name) ?? 0) + 1)
+		}
+	}
+	return counts
+}
+
+function exposedMcpToolName(serverName: string, toolName: string, nameCounts: Map<string, number>): string {
+	if ((nameCounts.get(toolName) ?? 0) <= 1) return toolName
+	return `${serverName}__${toolName}`.replace(/[^a-zA-Z0-9_-]/g, "_")
 }
 
 function mcpToolDescription(serverName: string, toolName: string): string {
@@ -204,12 +208,13 @@ export async function callMCPTool(
 	toolName: string,
 	args: Record<string, unknown>,
 ): Promise<string> {
+	const nameCounts = mcpToolNameCounts(handles)
 	for (const handle of handles) {
-		const tool = handle.tools.find((t) => t.name === toolName)
+		const tool = handle.tools.find((t) => t.name === toolName || exposedMcpToolName(handle.name, t.name, nameCounts) === toolName)
 		if (!tool) continue
 		if (handle.transport === "http") {
 			const result = await callMcpWithFallback(handle, toolName, args, () =>
-				callHttpMCPTool(handle, toolName, args),
+				callHttpMCPTool(handle, tool.name, args),
 			)
 			if (result.isError) {
 				const err = new Error(
@@ -226,7 +231,7 @@ export async function callMCPTool(
 		if (!handle.client) continue
 		const result = await callMcpWithFallback(handle, toolName, args, async () => {
 			const raw = await withTimeout(
-				handle.client!.callTool({ name: toolName, arguments: args }),
+				handle.client!.callTool({ name: tool.name, arguments: args }),
 				MCP_TOOL_TIMEOUT_MS,
 				llmString("tool_results.mcp.timeout", {
 					tool_name: toolName,
