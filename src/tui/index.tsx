@@ -28,6 +28,42 @@ const CURSOR_BLINK_MS = 500
 const SPINNER_MS = 80
 const CHAT_IDLE_MS = 5 * 60 * 1000
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+const CLOCK_TICK_MS = 1000
+
+// Five-line "big" font drawn with solid block characters. Each glyph is exactly five rows;
+// widths may differ per glyph and are padded at render time.
+const BIG_FONT_ROWS = 5
+const BIG_FONT: Record<string, string[]> = {
+	"0": ["███", "█ █", "█ █", "█ █", "███"],
+	"1": [" █ ", "██ ", " █ ", " █ ", "███"],
+	"2": ["███", "  █", "███", "█  ", "███"],
+	"3": ["███", "  █", "███", "  █", "███"],
+	"4": ["█ █", "█ █", "███", "  █", "  █"],
+	"5": ["███", "█  ", "███", "  █", "███"],
+	"6": ["███", "█  ", "███", "█ █", "███"],
+	"7": ["███", "  █", "  █", " █ ", " █ "],
+	"8": ["███", "█ █", "███", "█ █", "███"],
+	"9": ["███", "█ █", "███", "  █", "███"],
+	M: ["█   █", "██ ██", "█ █ █", "█   █", "█   █"],
+	O: ["███", "█ █", "█ █", "█ █", "███"],
+	N: ["█  █", "██ █", "█ ██", "█  █", "█  █"],
+	T: ["███", " █ ", " █ ", " █ ", " █ "],
+	U: ["█ █", "█ █", "█ █", "█ █", "███"],
+	E: ["███", "█  ", "███", "█  ", "███"],
+	W: ["█   █", "█   █", "█ █ █", "██ ██", "█   █"],
+	D: ["██ ", "█ █", "█ █", "█ █", "██ "],
+	H: ["█ █", "█ █", "███", "█ █", "█ █"],
+	F: ["███", "█  ", "███", "█  ", "█  "],
+	R: ["██ ", "█ █", "██ ", "█ █", "█ █"],
+	I: ["███", " █ ", " █ ", " █ ", "███"],
+	S: ["███", "█  ", "███", "  █", "███"],
+	A: ["███", "█ █", "███", "█ █", "█ █"],
+	":": [" ", "█", " ", "█", " "],
+	"-": ["   ", "   ", "███", "   ", "   "],
+	" ": ["  ", "  ", "  ", "  ", "  "],
+}
+
+const WEEKDAYS_SHORT = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
 const TERMINAL_SESSION_NAME = "Terminal"
 const WEATHER_CITY = "Corinth, Greece"
 type ViewMode = "kiosk" | "chat"
@@ -159,6 +195,9 @@ const spinnerTimer = setInterval(() => {
 	renderSoon()
 }, SPINNER_MS)
 const idleTimer = setInterval(checkChatIdle, 1000)
+const clockTimer = setInterval(() => {
+	if (state.mode === "kiosk") renderSoon()
+}, CLOCK_TICK_MS)
 
 process.on("SIGINT", () => void shutdown())
 process.on("SIGTERM", () => void shutdown())
@@ -350,12 +389,13 @@ function TuiApp() {
 
 	const width = Math.max(1, columns)
 	const height = Math.max(1, rows)
-	const fixedRows = state.mode === "chat" ? 2 : 3
+	// kiosk top = BigClock block (5 glyph rows + 1 top/bottom margin = 7) + StatusBar (1) + InputLine (1)
+	const fixedRows = state.mode === "chat" ? 2 : 9
 	const bodyHeight = Math.max(0, height - fixedRows)
 
 	return (
 		<Box flexDirection="column" width={width} height={height}>
-			<TopBar />
+			{state.mode === "kiosk" ? <BigClock /> : <TopBar />}
 			{state.mode === "kiosk" ? <StatusBar /> : null}
 			<Box flexDirection="column" height={bodyHeight} overflow="hidden">
 				{state.mode === "chat" ? <ChatPane width={width} height={bodyHeight} /> : <KioskPane />}
@@ -416,6 +456,41 @@ function KioskPane() {
 			))}
 		</Box>
 	)
+}
+
+function BigClock() {
+	const now = new Date()
+	const weekday = WEEKDAYS_SHORT[now.getDay()]
+	const date = `${pad2(now.getDate())}-${pad2(now.getMonth() + 1)}-${now.getFullYear()}`
+	const time = formatHourMinute(now)
+	const rows = renderBig(`${weekday} ${date} - ${time}`)
+	return (
+		<Box flexDirection="column" alignItems="center" width="100%" marginY={1}>
+			{rows.map((row, index) => (
+				<Text key={index} color="cyan" bold wrap="truncate">
+					{row}
+				</Text>
+			))}
+		</Box>
+	)
+}
+
+function renderBig(text: string): string[] {
+	const glyphs = Array.from(text).map((char) => BIG_FONT[char] ?? BIG_FONT[" "])
+	const rows: string[] = Array.from({ length: BIG_FONT_ROWS }, () => "")
+	glyphs.forEach((glyph, index) => {
+		const width = Math.max(...glyph.map((line) => textWidth(line)))
+		const gap = index === 0 ? "" : " "
+		for (let line = 0; line < BIG_FONT_ROWS; line++) {
+			rows[line] += gap + padEnd(glyph[line] ?? "", width)
+		}
+	})
+	return rows
+}
+
+function padEnd(text: string, width: number): string {
+	const deficit = width - textWidth(text)
+	return deficit > 0 ? text + " ".repeat(deficit) : text
 }
 
 function SectionHeader({ label }: { label: string }) {
@@ -677,6 +752,7 @@ async function shutdown(code = 0) {
 	if (cursorTimer) clearTimeout(cursorTimer)
 	clearInterval(spinnerTimer)
 	clearInterval(idleTimer)
+	clearInterval(clockTimer)
 	ink?.unmount()
 	try {
 		await server.close()
