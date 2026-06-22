@@ -29,6 +29,11 @@ const SPINNER_MS = 80
 const CHAT_IDLE_MS = 5 * 60 * 1000
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 const CLOCK_TICK_MS = 1000
+const ACCENT_COLOR = "#FFB000" // amber
+// Block fill shades for the clock: weekday light, date medium, time dark, dashes light.
+const SHADE_LIGHT = "░"
+const SHADE_MEDIUM = "▒"
+const SHADE_DARK = "▓"
 
 // Five-line "big" font drawn with solid block characters. Each glyph is exactly five rows;
 // widths may differ per glyph and are padded at render time.
@@ -519,14 +524,14 @@ function TuiApp() {
 
 	const width = Math.max(1, columns)
 	const height = Math.max(1, rows)
-	// kiosk top = BigClock block (5 glyph rows + 1 top/bottom margin = 7) + StatusBar (1) + InputLine (1)
-	const fixedRows = state.mode === "chat" ? 2 : 9
+	// kiosk top = BigClock block (5 glyph rows + 1 top/bottom margin = 7) + InputLine (1).
+	// The status line now lives inside KioskPane, below the weather.
+	const fixedRows = state.mode === "chat" ? 2 : 8
 	const bodyHeight = Math.max(0, height - fixedRows)
 
 	return (
 		<Box flexDirection="column" width={width} height={height}>
 			{state.mode === "kiosk" ? <BigClock /> : <TopBar />}
-			{state.mode === "kiosk" ? <StatusBar /> : null}
 			<Box flexDirection="column" height={bodyHeight} overflow="hidden">
 				{state.mode === "chat" ? <ChatPane width={width} height={bodyHeight} /> : <KioskPane />}
 			</Box>
@@ -553,9 +558,10 @@ function TopBar() {
 }
 
 function StatusBar() {
+	if (!state.status.text) return null
 	return (
-		<Box width="100%">
-			<Text wrap="truncate">{joinLine([state.status.text])}</Text>
+		<Box width="100%" justifyContent="center" marginBottom={1}>
+			<Text wrap="truncate">{state.status.text}</Text>
 		</Box>
 	)
 }
@@ -565,6 +571,7 @@ function KioskPane() {
 	return (
 		<Box flexDirection="column" flexGrow={1} overflow="hidden">
 			<WeatherSection />
+			<StatusBar />
 			<SectionHeader label="Calendar + Todos" />
 			{events.length === 0 ? (
 				<Text color="gray">No calendar events.</Text>
@@ -590,11 +597,19 @@ function BigClock() {
 	const weekday = WEEKDAYS_SHORT[now.getDay()]
 	const date = `${pad2(now.getDate())}-${pad2(now.getMonth() + 1)}-${now.getFullYear()}`
 	const time = formatHourMinute(now)
-	const rows = renderBig(`${weekday} ${date} - ${time}`)
+	const glyphs: ShadedGlyph[] = [
+		...shade(weekday, SHADE_LIGHT),
+		...shade(" ", SHADE_LIGHT),
+		// date digits medium, the dashes inside the date light
+		...Array.from(date, (char) => ({ char, shade: char === "-" ? SHADE_LIGHT : SHADE_MEDIUM })),
+		...shade(" - ", SHADE_LIGHT),
+		...shade(time, SHADE_DARK),
+	]
+	const rows = renderShadedGlyphs(glyphs, BIG_FONT, BIG_FONT_ROWS)
 	return (
 		<Box flexDirection="column" alignItems="center" width="100%" marginY={1}>
 			{rows.map((row, index) => (
-				<Text key={index} color="cyan" bold wrap="truncate">
+				<Text key={index} color={ACCENT_COLOR} bold wrap="truncate">
 					{row}
 				</Text>
 			))}
@@ -619,7 +634,7 @@ function WeatherSection() {
 	return (
 		<Box flexDirection="column" alignItems="center" width="100%" marginY={1}>
 			{rows.map((row, index) => (
-				<Text key={index} color="yellow" wrap="truncate">
+				<Text key={index} color={ACCENT_COLOR} wrap="truncate">
 					{row}
 				</Text>
 			))}
@@ -639,8 +654,27 @@ function alertColor(severity: string): string {
 	return "gray"
 }
 
-function renderBig(text: string): string[] {
-	return renderGlyphs(text, BIG_FONT, BIG_FONT_ROWS)
+interface ShadedGlyph {
+	char: string
+	shade: string
+}
+
+function shade(text: string, value: string): ShadedGlyph[] {
+	return Array.from(text, (char) => ({ char, shade: value }))
+}
+
+// Like renderGlyphs, but each glyph's solid blocks (█) are swapped for its shade character.
+function renderShadedGlyphs(glyphs: ShadedGlyph[], font: Record<string, string[]>, rows: number): string[] {
+	const out: string[] = Array.from({ length: rows }, () => "")
+	glyphs.forEach((glyph, index) => {
+		const shape = font[glyph.char] ?? font[" "]
+		const width = Math.max(...shape.map((line) => textWidth(line)))
+		const gap = index === 0 ? "" : " "
+		for (let line = 0; line < rows; line++) {
+			out[line] += gap + padEnd((shape[line] ?? "").replace(/█/g, glyph.shade), width)
+		}
+	})
+	return out
 }
 
 function renderGlyphs(text: string, font: Record<string, string[]>, rows: number): string[] {
@@ -675,7 +709,7 @@ function padEnd(text: string, width: number): string {
 function SectionHeader({ label }: { label: string }) {
 	return (
 		<Box width="100%">
-			<Text color="cyan" bold wrap="truncate">
+			<Text color={ACCENT_COLOR} bold wrap="truncate">
 				{label}
 			</Text>
 		</Box>
@@ -725,7 +759,7 @@ function renderAssistant(text: string, width: number): StyledLine[] {
 			continue
 		}
 		if (inCode) {
-			for (const row of wrap(raw.replace(/\t/g, "  "), width)) out.push({ text: row, color: "cyan" })
+			for (const row of wrap(raw.replace(/\t/g, "  "), width)) out.push({ text: row, color: ACCENT_COLOR })
 			continue
 		}
 		if (raw.trim() === "") {
