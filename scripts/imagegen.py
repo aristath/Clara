@@ -16,19 +16,19 @@ SDCPP_BINARY = os.environ.get(
 )
 SDCPP_MODEL = os.environ.get(
     "SDCPP_MODEL",
-    "/var/home/aristath/models/sd35/sd3.5_large_turbo-FULL.safetensors",
+    "/var/mnt/storage/models/sd35/sd3.5_large_turbo-FULL.safetensors",
 )
 SDCPP_CLIP_L = os.environ.get(
     "SDCPP_CLIP_L",
-    "/var/home/aristath/models/sd35/clip_l.safetensors",
+    "/var/mnt/storage/models/sd35/clip_l.safetensors",
 )
 SDCPP_CLIP_G = os.environ.get(
     "SDCPP_CLIP_G",
-    "/var/home/aristath/models/sd35/clip_g.safetensors",
+    "/var/mnt/storage/models/sd35/clip_g.safetensors",
 )
 SDCPP_T5XXL = os.environ.get(
     "SDCPP_T5XXL",
-    "/var/home/aristath/models/sd35/t5xxl-Q5_K_M.gguf",
+    "/var/mnt/storage/models/sd35/t5xxl-Q5_K_M.gguf",
 )
 
 _default_output_dir = str(Path.home() / ".clara" / "generated-images")
