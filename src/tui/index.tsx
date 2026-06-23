@@ -656,7 +656,12 @@ function BigClock() {
 
 function WeatherSection() {
 	const weather = state.weather
-	if (weather.days.length === 0) {
+	// EMY's forecast array starts at the model-run day, so once the date rolls over it still
+	// includes past days. Drop anything before the local "today" so only today + future show.
+	const today = todayDateString()
+	const upcoming = weather.days.filter((day) => !day.date || day.date >= today)
+	const shown = upcoming.length > 0 ? upcoming : weather.days
+	if (shown.length === 0) {
 		return (
 			<Box width="100%" marginY={1}>
 				<Text color="gray" wrap="truncate">
@@ -665,9 +670,9 @@ function WeatherSection() {
 			</Box>
 		)
 	}
-	const today = weather.days[0]
-	const icons = deriveConditions(today.condition).map((name) => WEATHER_ICONS[name] ?? WEATHER_ICONS.sun)
-	const temp = renderGlyphs(`${Math.round(today.minC)}°/${Math.round(today.maxC)}°`, TEMP_FONT, TEMP_FONT_ROWS)
+	const todayDay = shown[0]
+	const icons = deriveConditions(todayDay.condition).map((name) => WEATHER_ICONS[name] ?? WEATHER_ICONS.sun)
+	const temp = renderGlyphs(`${Math.round(todayDay.minC)}°/${Math.round(todayDay.maxC)}°`, TEMP_FONT, TEMP_FONT_ROWS)
 	const left = hjoin([...icons, temp], 3)
 	return (
 		<Box flexDirection="column" width="100%" marginY={1}>
@@ -680,7 +685,7 @@ function WeatherSection() {
 					))}
 				</Box>
 				<Box flexDirection="column" flexShrink={1} marginLeft={3}>
-					{weather.days.map((day, index) => (
+					{shown.map((day, index) => (
 						<Text key={index} color="gray" wrap="truncate">
 							{formatForecastLine(day)}
 						</Text>
@@ -694,6 +699,11 @@ function WeatherSection() {
 			) : null}
 		</Box>
 	)
+}
+
+function todayDateString(): string {
+	const now = new Date()
+	return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`
 }
 
 function formatForecastLine(day: EmyDay): string {
