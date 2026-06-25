@@ -802,6 +802,7 @@ function BigClock({ width, mode }: { width: number; mode: ClockMode }) {
 						{truncate(row, width)}
 					</Text>
 				))}
+				<Text> </Text>
 				{mediumTimeRows.map((row, index) => (
 					<Text key={`time-${index}`} color={ACCENT_COLOR} bold wrap="truncate">
 						{truncate(row, width)}
@@ -871,7 +872,7 @@ function clockModeForWidth(width: number): ClockMode {
 function clockRows(mode: ClockMode): number {
 	if (mode === "wide") return BIG_FONT_ROWS
 	if (mode === "medium") return MEDIUM_BLOCK_FONT_ROWS
-	if (mode === "stacked") return MEDIUM_BLOCK_FONT_ROWS * 2
+	if (mode === "stacked") return MEDIUM_BLOCK_FONT_ROWS * 2 + 1
 	return 1
 }
 
