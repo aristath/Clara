@@ -76,6 +76,39 @@ const BIG_FONT: Record<string, string[]> = {
 	" ": ["  ", "  ", "  ", "  ", "  "],
 }
 
+// Two-line block font packed from four-pixel-tall glyphs. It keeps the clock bold
+// while taking much less vertical and horizontal space than BIG_FONT.
+const MEDIUM_BLOCK_FONT_ROWS = 2
+const MEDIUM_BLOCK_FONT: Record<string, string[]> = {
+	"0": ["█▀█", "█▄█"],
+	"1": ["▄█ ", "▄█▄"],
+	"2": ["▀▀█", "█▀▀"],
+	"3": ["▀▀█", "▀▀█"],
+	"4": ["█ █", "▀▀█"],
+	"5": ["█▀▀", "▀▀█"],
+	"6": ["█▀▀", "█▀█"],
+	"7": ["▀▀█", " █ "],
+	"8": ["█▀█", "█▀█"],
+	"9": ["█▀█", "▀▀█"],
+	M: ["█▄▄█", "█  █"],
+	O: ["█▀█", "█▄█"],
+	N: ["█▄ █", "█ ▀█"],
+	T: ["▀█▀", " █ "],
+	U: ["█ █", "█▄█"],
+	E: ["█▀▀", "█▀▀"],
+	W: ["█   █", "█▄█▄█"],
+	D: ["█▀▄", "█▄▀"],
+	H: ["█ █", "█▀█"],
+	F: ["█▀▀", "█▀▀"],
+	R: ["█▀▄", "█▀▄"],
+	I: ["▀█▀", "▄█▄"],
+	S: ["█▀▀", "▀▀█"],
+	A: ["█▀█", "█▀█"],
+	":": ["▄", "▄"],
+	"-": ["   ", "▀▀▀"],
+	" ": ["  ", "  "],
+}
+
 const WEEKDAYS_SHORT = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
 
 // Three-line rounded font for the weather temperature.
@@ -110,7 +143,7 @@ const TERMINAL_SESSION_NAME = "Terminal"
 const EMY_LOCATION_ID = 1073 // KORINTHOS (M. KORINTHIAS); pinned id beats name matching
 const EMY_LOCATION_LABEL = "Korinthos"
 type ViewMode = "kiosk" | "chat"
-type ClockMode = "wide" | "stacked" | "compact"
+type ClockMode = "wide" | "medium" | "stacked" | "compact"
 
 interface SystemStats {
 	cpu: MetricReading
@@ -749,6 +782,9 @@ function BigClock({ width, mode }: { width: number; mode: ClockMode }) {
 	]
 	const leftRows = renderShadedGlyphs(leftGlyphs, BIG_FONT, BIG_FONT_ROWS)
 	const rightRows = renderShadedGlyphs(shade(time, SHADE_DARK), BIG_FONT, BIG_FONT_ROWS)
+	const mediumRows = renderGlyphs(`${weekday} ${date} ${time}`, MEDIUM_BLOCK_FONT, MEDIUM_BLOCK_FONT_ROWS)
+	const mediumDateRows = renderGlyphs(`${weekday} ${date}`, MEDIUM_BLOCK_FONT, MEDIUM_BLOCK_FONT_ROWS)
+	const mediumTimeRows = renderGlyphs(time, MEDIUM_BLOCK_FONT, MEDIUM_BLOCK_FONT_ROWS)
 	if (mode === "compact") {
 		return (
 			<Box width="100%">
@@ -761,10 +797,23 @@ function BigClock({ width, mode }: { width: number; mode: ClockMode }) {
 	if (mode === "stacked") {
 		return (
 			<Box flexDirection="column" width="100%" overflow="hidden">
-				<Text color={ACCENT_COLOR} bold wrap="truncate">
-					{truncate(`${weekday} ${date}`, width)}
-				</Text>
-				{rightRows.map((row, index) => (
+				{mediumDateRows.map((row, index) => (
+					<Text key={`date-${index}`} color={ACCENT_COLOR} bold wrap="truncate">
+						{truncate(row, width)}
+					</Text>
+				))}
+				{mediumTimeRows.map((row, index) => (
+					<Text key={`time-${index}`} color={ACCENT_COLOR} bold wrap="truncate">
+						{truncate(row, width)}
+					</Text>
+				))}
+			</Box>
+		)
+	}
+	if (mode === "medium") {
+		return (
+			<Box flexDirection="column" width="100%" overflow="hidden">
+				{mediumRows.map((row, index) => (
 					<Text key={index} color={ACCENT_COLOR} bold wrap="truncate">
 						{truncate(row, width)}
 					</Text>
@@ -806,14 +855,23 @@ function clockModeForWidth(width: number): ClockMode {
 		BIG_FONT_ROWS,
 	)
 	const rightRows = renderShadedGlyphs(shade(formatHourMinute(now), SHADE_DARK), BIG_FONT, BIG_FONT_ROWS)
+	const mediumRows = renderGlyphs(
+		`${weekday} ${date} ${formatHourMinute(now)}`,
+		MEDIUM_BLOCK_FONT,
+		MEDIUM_BLOCK_FONT_ROWS,
+	)
+	const mediumDateRows = renderGlyphs(`${weekday} ${date}`, MEDIUM_BLOCK_FONT, MEDIUM_BLOCK_FONT_ROWS)
+	const mediumTimeRows = renderGlyphs(formatHourMinute(now), MEDIUM_BLOCK_FONT, MEDIUM_BLOCK_FONT_ROWS)
 	if (blockWidth(leftRows) + blockWidth(rightRows) + 2 <= width) return "wide"
-	if (blockWidth(rightRows) <= width) return "stacked"
+	if (blockWidth(mediumRows) <= width) return "medium"
+	if (Math.max(blockWidth(mediumDateRows), blockWidth(mediumTimeRows)) <= width) return "stacked"
 	return "compact"
 }
 
 function clockRows(mode: ClockMode): number {
 	if (mode === "wide") return BIG_FONT_ROWS
-	if (mode === "stacked") return BIG_FONT_ROWS + 1
+	if (mode === "medium") return MEDIUM_BLOCK_FONT_ROWS
+	if (mode === "stacked") return MEDIUM_BLOCK_FONT_ROWS * 2
 	return 1
 }
 
