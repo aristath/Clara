@@ -35,6 +35,8 @@ const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", 
 const CLOCK_TICK_MS = 1000
 const SYSTEM_PROBE_TIMEOUT_MS = 2000
 const CALENDAR_LOOKAHEAD_DAYS = 60
+const WIDE_WEATHER_MIN_WIDTH = 72
+const STACKED_WEATHER_MIN_WIDTH = 36
 const ACCENT_COLOR = "#FFB000" // amber
 // Block fill shades for the clock: weekday light, date medium, time dark, dashes light.
 const SHADE_LIGHT = "░"
@@ -108,6 +110,7 @@ const TERMINAL_SESSION_NAME = "Terminal"
 const EMY_LOCATION_ID = 1073 // KORINTHOS (M. KORINTHIAS); pinned id beats name matching
 const EMY_LOCATION_LABEL = "Korinthos"
 type ViewMode = "kiosk" | "chat"
+type ClockMode = "wide" | "stacked" | "compact"
 
 interface SystemStats {
 	cpu: MetricReading
@@ -656,16 +659,15 @@ function TuiApp() {
 
 	const width = Math.max(1, columns)
 	const height = Math.max(1, rows)
-	// kiosk top = BigClock block (5 glyph rows + 1 top/bottom margin = 7) + InputLine (1) + StatsBar (1).
-	// The status line lives inside KioskPane, below the weather.
-	const fixedRows = state.mode === "chat" ? 2 : 9
+	const clockMode = clockModeForWidth(width)
+	const fixedRows = state.mode === "chat" ? 2 : clockRows(clockMode) + 2
 	const bodyHeight = Math.max(0, height - fixedRows)
 
 	return (
 		<Box flexDirection="column" width={width} height={height}>
-			{state.mode === "kiosk" ? <BigClock /> : <TopBar />}
+			{state.mode === "kiosk" ? <BigClock width={width} mode={clockMode} /> : <TopBar />}
 			<Box flexDirection="column" height={bodyHeight} overflow="hidden">
-				{state.mode === "chat" ? <ChatPane width={width} height={bodyHeight} /> : <KioskPane />}
+				{state.mode === "chat" ? <ChatPane width={width} height={bodyHeight} /> : <KioskPane width={width} />}
 			</Box>
 			{state.mode === "kiosk" ? <StatsBar /> : null}
 			<InputLine width={width} />
@@ -709,11 +711,11 @@ function StatsBar() {
 	)
 }
 
-function KioskPane() {
+function KioskPane({ width }: { width: number }) {
 	const events = calendarEvents(state.events)
 	return (
 		<Box flexDirection="column" flexGrow={1} overflow="hidden">
-			<WeatherSection />
+			<WeatherSection width={width} />
 			<StatusBar />
 			<SectionHeader label="Calendar + Todos" />
 			{events.length === 0 ? (
@@ -735,12 +737,11 @@ function KioskPane() {
 	)
 }
 
-function BigClock() {
+function BigClock({ width, mode }: { width: number; mode: ClockMode }) {
 	const now = new Date()
 	const weekday = WEEKDAYS_SHORT[now.getDay()]
 	const date = `${pad2(now.getDate())}-${pad2(now.getMonth() + 1)}-${now.getFullYear()}`
 	const time = formatHourMinute(now)
-	// Left: weekday (light) + date (medium, its dashes light). Right: time (dark).
 	const leftGlyphs: ShadedGlyph[] = [
 		...shade(weekday, SHADE_LIGHT),
 		...shade(" ", SHADE_LIGHT),
@@ -748,19 +749,42 @@ function BigClock() {
 	]
 	const leftRows = renderShadedGlyphs(leftGlyphs, BIG_FONT, BIG_FONT_ROWS)
 	const rightRows = renderShadedGlyphs(shade(time, SHADE_DARK), BIG_FONT, BIG_FONT_ROWS)
+	if (mode === "compact") {
+		return (
+			<Box width="100%">
+				<Text color={ACCENT_COLOR} bold wrap="truncate">
+					{truncate(`${weekday} ${formatDayMonth(now)} ${time}`, width)}
+				</Text>
+			</Box>
+		)
+	}
+	if (mode === "stacked") {
+		return (
+			<Box flexDirection="column" width="100%" overflow="hidden">
+				<Text color={ACCENT_COLOR} bold wrap="truncate">
+					{truncate(`${weekday} ${date}`, width)}
+				</Text>
+				{rightRows.map((row, index) => (
+					<Text key={index} color={ACCENT_COLOR} bold wrap="truncate">
+						{truncate(row, width)}
+					</Text>
+				))}
+			</Box>
+		)
+	}
 	return (
-		<Box width="100%" justifyContent="space-between" marginY={1}>
+		<Box width="100%" justifyContent="space-between" overflow="hidden">
 			<Box flexDirection="column" flexShrink={0}>
 				{leftRows.map((row, index) => (
 					<Text key={index} color={ACCENT_COLOR} bold wrap="truncate">
-						{row}
+						{truncate(row, width)}
 					</Text>
 				))}
 			</Box>
 			<Box flexDirection="column" flexShrink={0}>
 				{rightRows.map((row, index) => (
 					<Text key={index} color={ACCENT_COLOR} bold wrap="truncate">
-						{row}
+						{truncate(row, width)}
 					</Text>
 				))}
 			</Box>
@@ -768,7 +792,32 @@ function BigClock() {
 	)
 }
 
-function WeatherSection() {
+function clockModeForWidth(width: number): ClockMode {
+	const now = new Date()
+	const weekday = WEEKDAYS_SHORT[now.getDay()]
+	const date = `${pad2(now.getDate())}-${pad2(now.getMonth() + 1)}-${now.getFullYear()}`
+	const leftRows = renderShadedGlyphs(
+		[
+			...shade(weekday, SHADE_LIGHT),
+			...shade(" ", SHADE_LIGHT),
+			...Array.from(date, (char) => ({ char, shade: char === "-" ? SHADE_LIGHT : SHADE_MEDIUM })),
+		],
+		BIG_FONT,
+		BIG_FONT_ROWS,
+	)
+	const rightRows = renderShadedGlyphs(shade(formatHourMinute(now), SHADE_DARK), BIG_FONT, BIG_FONT_ROWS)
+	if (blockWidth(leftRows) + blockWidth(rightRows) + 2 <= width) return "wide"
+	if (blockWidth(rightRows) <= width) return "stacked"
+	return "compact"
+}
+
+function clockRows(mode: ClockMode): number {
+	if (mode === "wide") return BIG_FONT_ROWS
+	if (mode === "stacked") return BIG_FONT_ROWS + 1
+	return 1
+}
+
+function WeatherSection({ width }: { width: number }) {
 	const weather = state.weather
 	// EMY's forecast array starts at the model-run day, so once the date rolls over it still
 	// includes past days. Drop anything before the local "today" so only today + future show.
@@ -785,30 +834,60 @@ function WeatherSection() {
 		)
 	}
 	const todayDay = shown[0]
+	if (width < STACKED_WEATHER_MIN_WIDTH) {
+		return (
+			<Box flexDirection="column" width="100%">
+				<Text color={ACCENT_COLOR} wrap="truncate">
+					{truncate(emyWeatherSummary(todayDay, weather.alert), width)}
+				</Text>
+				{shown.slice(1, 3).map((day, index) => (
+					<Text key={index} color="gray" wrap="truncate">
+						{truncate(formatCompactForecastLine(day), width)}
+					</Text>
+				))}
+			</Box>
+		)
+	}
 	const icons = deriveConditions(todayDay.condition).map((name) => WEATHER_ICONS[name] ?? WEATHER_ICONS.sun)
 	const temp = renderGlyphs(`${Math.round(todayDay.minC)}°/${Math.round(todayDay.maxC)}°`, TEMP_FONT, TEMP_FONT_ROWS)
 	const left = hjoin([...icons, temp], 3)
+	const canRenderWide = width >= WIDE_WEATHER_MIN_WIDTH && blockWidth(left) + 4 < width
 	return (
-		<Box flexDirection="column" width="100%" marginY={1}>
-			<Box>
-				<Box flexDirection="column" flexShrink={0}>
+		<Box flexDirection="column" width="100%" overflow="hidden">
+			{canRenderWide ? (
+				<Box width="100%" overflow="hidden">
+					<Box flexDirection="column" flexShrink={0}>
+						{left.map((row, index) => (
+							<Text key={index} color={ACCENT_COLOR} wrap="truncate">
+								{truncate(row, width)}
+							</Text>
+						))}
+					</Box>
+					<Box flexDirection="column" flexShrink={1} marginLeft={3}>
+						{shown.map((day, index) => (
+							<Text key={index} color="gray" wrap="truncate">
+								{formatForecastLine(day)}
+							</Text>
+						))}
+					</Box>
+				</Box>
+			) : (
+				<Box flexDirection="column" width="100%" overflow="hidden">
 					{left.map((row, index) => (
 						<Text key={index} color={ACCENT_COLOR} wrap="truncate">
-							{row}
+							{truncate(row, width)}
 						</Text>
 					))}
-				</Box>
-				<Box flexDirection="column" flexShrink={1} marginLeft={3}>
 					{shown.map((day, index) => (
 						<Text key={index} color="gray" wrap="truncate">
-							{formatForecastLine(day)}
+							{truncate(formatForecastLine(day), width)}
 						</Text>
 					))}
 				</Box>
-			</Box>
+			)}
 			{weather.alert ? (
 				<Text color={alertColor(weather.alert.severity)} wrap="truncate">
-					{`⚠ EMY: ${weather.alert.event}`}
+					{truncate(`⚠ EMY: ${weather.alert.event}`, width)}
 				</Text>
 			) : null}
 		</Box>
@@ -826,6 +905,12 @@ function formatForecastLine(day: EmyDay): string {
 	const dayMonth = day.date ? `${day.date.slice(8, 10)}/${day.date.slice(5, 7)}` : ""
 	const head = [weekday, dayMonth].filter(Boolean).join(" ")
 	return `${head}  ${day.condition}  ${day.minC}/${day.maxC}°C  ${day.windCompass} ${day.windMs}m/s  ${day.precipPct}%`
+}
+
+function formatCompactForecastLine(day: EmyDay): string {
+	const date = day.date ? new Date(`${day.date}T00:00:00Z`) : null
+	const weekday = date ? (WEEKDAYS_SHORT[date.getUTCDay()] ?? "") : ""
+	return `${weekday} ${Math.round(day.minC)}-${Math.round(day.maxC)}° ${day.condition}`.trim()
 }
 
 function alertColor(severity: string): string {
@@ -880,6 +965,10 @@ function hjoin(blocks: string[][], gap: number): string[] {
 		}
 	})
 	return out
+}
+
+function blockWidth(rows: string[]): number {
+	return Math.max(0, ...rows.map((row) => textWidth(row)))
 }
 
 function padEnd(text: string, width: number): string {
