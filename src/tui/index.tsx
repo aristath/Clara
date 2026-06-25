@@ -4,18 +4,22 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import { Box, Text, render as renderInk, useInput, useWindowSize, type Instance, type Key } from "ink"
 import { useEffect, useState } from "react"
+import stringWidth from "string-width"
 import {
 	createClaraClient,
 	displayText,
 	errorMessage,
+	isAbortError,
 	parseSegments,
 	textContent,
 	type CalendarEvent,
+	type EventDateParts,
 	type ClaraStatus,
 	type LocalChatMessage,
 	type SessionRow,
 	type TodoItem,
 } from "@clara/shared"
+import { getEventHandle, type JsonObject } from "$lib/server/events/store"
 import { callMCPTool } from "$lib/server/integrations/mcp"
 import { getOrCreatePool } from "$lib/server/integrations/mcp-pool"
 import { serviceAuthHeaders } from "$lib/server/core/service-auth"
@@ -29,6 +33,8 @@ const SPINNER_MS = 80
 const CHAT_IDLE_MS = 5 * 60 * 1000
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 const CLOCK_TICK_MS = 1000
+const SYSTEM_PROBE_TIMEOUT_MS = 2000
+const CALENDAR_LOOKAHEAD_DAYS = 60
 const ACCENT_COLOR = "#FFB000" // amber
 // Block fill shades for the clock: weekday light, date medium, time dark, dashes light.
 const SHADE_LIGHT = "░"
@@ -155,6 +161,11 @@ interface ChatLine {
 	text: string
 }
 
+type TuiCalendarEvent = CalendarEvent & {
+	occurrenceKey: string
+	recurring: boolean
+}
+
 interface StyledLine {
 	text: string
 	color?: string
@@ -165,7 +176,7 @@ interface StyledLine {
 
 interface TuiState {
 	status: ClaraStatus
-	events: CalendarEvent[]
+	events: TuiCalendarEvent[]
 	todos: TodoItem[]
 	system: SystemStats
 	weather: WeatherState
@@ -206,12 +217,20 @@ const state: TuiState = {
 let closed = false
 let renderTimer: NodeJS.Timeout | null = null
 let cursorTimer: NodeJS.Timeout | null = null
+let corePollTimer: NodeJS.Timeout | null = null
+let weatherPollTimer: NodeJS.Timeout | null = null
 let cursorVisible = true
 let inputCursor = 0
 let lastCpuSample: CpuSample | null = null
 let spinnerIndex = 0
 let ink: Instance | null = null
 let requestInkRender: (() => void) | null = null
+let coreRefreshInFlight = false
+let weatherRefreshInFlight = false
+let activeChatAbort: AbortController | null = null
+let activeChatSessionId: string | null = null
+let activeChatRunId: string | null = null
+let chatCancelRequested = false
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
 	throw new Error("Clara TUI requires a terminal")
@@ -260,31 +279,92 @@ async function boot() {
 		state.notice = errorMessage(err)
 	}
 	render()
-	setInterval(() => void refreshCore(), POLL_MS)
-	setInterval(() => void refreshWeather(false), WEATHER_POLL_MS)
+	corePollTimer = setInterval(() => void refreshCore(), POLL_MS)
+	weatherPollTimer = setInterval(() => void refreshWeather(false), WEATHER_POLL_MS)
 }
 
 async function refreshCore() {
+	if (coreRefreshInFlight) return
+	coreRefreshInFlight = true
 	try {
 		const [status, events, todos, system] = await Promise.all([
 			clara.status.get(),
-			clara.events.list(),
+			Promise.resolve().then(() => readCalendarEvents()),
 			clara.todos.list({ done: false }),
 			readSystemStats(),
 		])
 		state.status = status.status
-		state.events = events.events
+		state.events = events
 		state.todos = todos.todos
 		state.system = system
 		state.notice = state.busy ? state.notice : ""
 	} catch (err) {
 		state.notice = errorMessage(err)
+	} finally {
+		coreRefreshInFlight = false
 	}
 	renderSoon()
 }
 
+function readCalendarEvents(): TuiCalendarEvent[] {
+	const from = new Date()
+	from.setHours(0, 0, 0, 0)
+	const to = new Date(from)
+	to.setDate(to.getDate() + CALENDAR_LOOKAHEAD_DAYS)
+	const occurrences = getEventHandle().listOccurrences({
+		from: datePartsFromDate(from),
+		to: datePartsFromDate(to),
+	})
+	return occurrences.flatMap((occurrence) => {
+		const at = eventDatePartsFromJson(occurrence.at)
+		if (!at) return []
+		return [
+			{
+				id: occurrence.itemId,
+				title: occurrence.title,
+				description: occurrence.description,
+				allDay: occurrence.allDay,
+				metadata: occurrence.metadata,
+				at,
+				duration: occurrence.duration,
+				recurrence: occurrence.recurrence,
+				recurring: occurrence.recurring,
+				occurrenceKey: `${occurrence.itemId}:${JSON.stringify(occurrence.at)}`,
+			},
+		]
+	})
+}
+
+function datePartsFromDate(date: Date): JsonObject {
+	return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() }
+}
+
+function eventDatePartsFromJson(value: JsonObject): EventDateParts | null {
+	const year = integerField(value.year)
+	const month = integerField(value.month)
+	const day = integerField(value.day)
+	if (year === null || month === null || day === null) return null
+	const hour = integerField(value.hour)
+	const minute = integerField(value.minute)
+	const second = integerField(value.second)
+	return {
+		year,
+		month,
+		day,
+		...(hour === null ? {} : { hour }),
+		...(minute === null ? {} : { minute }),
+		...(second === null ? {} : { second }),
+	}
+}
+
+function integerField(value: unknown): number | null {
+	return typeof value === "number" && Number.isInteger(value) ? value : null
+}
+
 async function refreshWeather(force: boolean) {
 	if (!force && Date.now() - state.weather.updatedAt < WEATHER_POLL_MS) return
+	if (weatherRefreshInFlight) return
+	weatherRefreshInFlight = true
 	try {
 		const settings = await clara.settings.get()
 		const handles = await getOrCreatePool(settings.mcpServers ?? [])
@@ -313,6 +393,8 @@ async function refreshWeather(force: boolean) {
 		}
 	} catch (err) {
 		state.weather = { ...emptyWeather(`${EMY_LOCATION_LABEL}: weather unavailable`), error: errorMessage(err) }
+	} finally {
+		weatherRefreshInFlight = false
 	}
 	renderSoon()
 }
@@ -435,6 +517,11 @@ function deriveConditions(condition: string): string[] {
 async function sendChat() {
 	const text = state.input.trim()
 	if (!text || state.busy) return
+	const controller = new AbortController()
+	activeChatAbort = controller
+	activeChatSessionId = null
+	activeChatRunId = null
+	chatCancelRequested = false
 	enterChatMode()
 	state.input = ""
 	inputCursor = 0
@@ -448,6 +535,7 @@ async function sendChat() {
 	try {
 		const session = state.chatSession ?? (await resolveTerminalSession())
 		state.chatSession = session
+		activeChatSessionId = session.id
 		const history = await clara.sessions.messages(session.id)
 		await clara.sessions.appendMessage(session.id, "user", textContent(text))
 		const messages: LocalChatMessage[] = [
@@ -458,10 +546,12 @@ async function sendChat() {
 			})),
 			{ role: "user", content: textContent(text) },
 		]
-		const stream = await clara.chat.start({ sessionId: session.id, messages })
+		const stream = await clara.chat.start({ sessionId: session.id, messages }, controller.signal)
+		activeChatRunId = stream.runId
 		let visible = ""
 		const result = await clara.chat.readStream(stream.body, {
 			onVisibleText: (next) => {
+				if (controller.signal.aborted) return
 				visible = tuiVisibleAssistantText(next)
 				state.streaming = visible
 				touchChatActivity()
@@ -472,14 +562,38 @@ async function sendChat() {
 		state.chatLines.push({ role: "assistant", text: visible.trim() || "(no visible reply)" })
 		state.notice = ""
 	} catch (err) {
+		if (chatCancelRequested || isAbortError(err)) {
+			state.chatLines.push({ role: "system", text: "Cancelled." })
+			state.notice = "Cancelled."
+			return
+		}
 		const message = errorMessage(err)
 		state.chatLines.push({ role: "system", text: message })
 		state.notice = message
 	} finally {
 		state.streaming = ""
 		state.busy = false
+		if (activeChatAbort === controller) activeChatAbort = null
+		activeChatSessionId = null
+		activeChatRunId = null
+		chatCancelRequested = false
 		touchChatActivity()
 		render()
+	}
+}
+
+async function cancelChat() {
+	if (!state.busy) return
+	chatCancelRequested = true
+	activeChatAbort?.abort()
+	state.notice = "Cancelling..."
+	render()
+	const sessionId = activeChatSessionId ?? state.chatSession?.id
+	if (!sessionId) return
+	try {
+		await clara.chat.stop(sessionId, activeChatRunId)
+	} catch (err) {
+		state.notice = errorMessage(err)
 	}
 }
 
@@ -554,7 +668,7 @@ function TuiApp() {
 				{state.mode === "chat" ? <ChatPane width={width} height={bodyHeight} /> : <KioskPane />}
 			</Box>
 			{state.mode === "kiosk" ? <StatsBar /> : null}
-			<InputLine />
+			<InputLine width={width} />
 		</Box>
 	)
 }
@@ -606,7 +720,7 @@ function KioskPane() {
 				<Text color="gray">No calendar events.</Text>
 			) : (
 				events.map((event) => (
-					<Text key={event.id} bold={isToday(event)} wrap="truncate">
+					<Text key={event.occurrenceKey} bold={isToday(event)} wrap="truncate">
 						{eventWhen(event)} {event.title}
 					</Text>
 				))
@@ -854,26 +968,42 @@ function stripInlineMarkdown(text: string): string {
 		.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1$2")
 }
 
-function InputLine() {
+function InputLine({ width }: { width: number }) {
 	const chars = Array.from(state.input)
 	inputCursor = clampInputCursor(inputCursor, chars.length)
-	const before = chars.slice(0, inputCursor).join("")
-	const cursorChar = chars[inputCursor] ?? " "
-	const after = chars.slice(inputCursor + 1).join("")
+	const noticeWidth = state.notice ? Math.min(Math.max(12, Math.floor(width / 3)), Math.max(0, width - 4)) : 0
+	const inputWidth = Math.max(1, width - noticeWidth - (state.notice ? 3 : 1))
+	const { before, cursorChar, after } = inputLineWindow(chars, inputCursor, inputWidth)
 	return (
-		<Box width="100%">
+		<Box width="100%" height={1} overflow="hidden">
 			<Text> </Text>
 			<Text>{before}</Text>
 			<Text inverse={cursorVisible}>{cursorChar}</Text>
 			<Text>{after}</Text>
 			{state.notice ? (
-				<Text color="red" wrap="truncate">
+				<Text color="red">
 					{"  "}
-					{state.notice}
+					{truncate(state.notice, noticeWidth)}
 				</Text>
 			) : null}
 		</Box>
 	)
+}
+
+function inputLineWindow(
+	chars: string[],
+	cursor: number,
+	width: number,
+): { before: string; cursorChar: string; after: string } {
+	const cursorChar = chars[cursor] ?? " "
+	const cursorWidth = Math.max(1, textWidth(cursorChar))
+	const remaining = Math.max(0, width - cursorWidth)
+	const beforeFull = chars.slice(0, cursor).join("")
+	const afterFull = chars.slice(cursor + 1).join("")
+	const afterReserve = Math.min(textWidth(afterFull), Math.floor(remaining / 2))
+	const before = tailCells(beforeFull, remaining - afterReserve)
+	const after = sliceCells(afterFull, remaining - textWidth(before))
+	return { before, cursorChar, after }
 }
 
 function handleInkInput(input: string, key: Key) {
@@ -931,6 +1061,10 @@ function handleInkInput(input: string, key: Key) {
 		return
 	}
 	if (key.escape) {
+		if (state.busy) {
+			void cancelChat()
+			return
+		}
 		state.input = ""
 		inputCursor = 0
 		markCursorActive()
@@ -1030,6 +1164,8 @@ async function shutdown(code = 0) {
 	closed = true
 	if (renderTimer) clearTimeout(renderTimer)
 	if (cursorTimer) clearTimeout(cursorTimer)
+	if (corePollTimer) clearInterval(corePollTimer)
+	if (weatherPollTimer) clearInterval(weatherPollTimer)
 	clearInterval(spinnerTimer)
 	clearInterval(idleTimer)
 	clearInterval(clockTimer)
@@ -1112,7 +1248,7 @@ async function readRamPct(): Promise<number | null> {
 
 async function readDiskPct(): Promise<number | null> {
 	try {
-		const { stdout } = await execFileAsync("df", ["-k", "/"])
+		const { stdout } = await execFileAsync("df", ["-k", "/"], { timeout: SYSTEM_PROBE_TIMEOUT_MS })
 		const line = stdout.trim().split("\n")[1]
 		const pct = line?.trim().split(/\s+/)[4]?.replace("%", "")
 		const value = pct ? Number(pct) : Number.NaN
@@ -1151,10 +1287,11 @@ async function readHwmonTemp(chipName: string, label?: string): Promise<number |
 
 async function readGpuStats(): Promise<GpuStats> {
 	try {
-		const { stdout } = await execFileAsync("nvidia-smi", [
-			"--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu",
-			"--format=csv,noheader,nounits",
-		])
+		const { stdout } = await execFileAsync(
+			"nvidia-smi",
+			["--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu", "--format=csv,noheader,nounits"],
+			{ timeout: SYSTEM_PROBE_TIMEOUT_MS },
+		)
 		return parseGpuStats(stdout.trim().split("\n")[0] ?? "")
 	} catch {
 		return { gpuPct: null, vramPct: null, gpuTemp: null }
@@ -1179,7 +1316,7 @@ async function readText(path: string): Promise<string | null> {
 	}
 }
 
-function calendarEvents(events: CalendarEvent[]): CalendarEvent[] {
+function calendarEvents(events: TuiCalendarEvent[]): TuiCalendarEvent[] {
 	const now = Date.now()
 	return events.filter((event) => eventEndTime(event) > now).sort((a, b) => eventTime(a) - eventTime(b))
 }
@@ -1278,13 +1415,42 @@ function wrap(text: string, width: number): string[] {
 
 function truncate(text: string, width: number): string {
 	if (width <= 0) return ""
-	const chars = Array.from(text.replace(/\n/g, " "))
-	if (textWidth(text) > width) return chars.slice(0, Math.max(width - 1, 0)).join("") + "…"
-	return text
+	const singleLine = text.replace(/\n/g, " ")
+	if (textWidth(singleLine) <= width) return singleLine
+	const marker = "…"
+	const markerWidth = textWidth(marker)
+	if (width <= markerWidth) return sliceCells(marker, width)
+	return `${sliceCells(singleLine, width - markerWidth)}${marker}`
 }
 
 function textWidth(text: string): number {
-	return Array.from(text).length
+	return stringWidth(text)
+}
+
+function sliceCells(text: string, width: number): string {
+	if (width <= 0) return ""
+	let out = ""
+	let used = 0
+	for (const char of Array.from(text)) {
+		const charWidth = textWidth(char)
+		if (used + charWidth > width) break
+		out += char
+		used += charWidth
+	}
+	return out
+}
+
+function tailCells(text: string, width: number): string {
+	if (width <= 0) return ""
+	let out = ""
+	let used = 0
+	for (const char of Array.from(text).reverse()) {
+		const charWidth = textWidth(char)
+		if (used + charWidth > width) break
+		out = char + out
+		used += charWidth
+	}
+	return out
 }
 
 function joinLine(parts: string[]): string {
