@@ -52,4 +52,36 @@ describe("compactConversation", () => {
 		expect(request.messages[0]?.content).not.toContain("hidden")
 		expect(request.messages[0]?.content).not.toContain("system prompt")
 	})
+
+	it("includes tool results and tool-call names in the summary input", async () => {
+		const create = vi.fn(() =>
+			Promise.resolve({
+				async *[Symbol.asyncIterator]() {
+					await Promise.resolve()
+					yield { choices: [{ delta: { content: "summary" } }] }
+				},
+			}),
+		)
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+
+		await compactConversation(
+			client,
+			"model",
+			[
+				{ role: "user", content: "reboot the box" },
+				{
+					role: "assistant",
+					content: null,
+					tool_calls: [{ id: "c1", type: "function", function: { name: "run_shell", arguments: "{}" } }],
+				},
+				{ role: "tool", tool_call_id: "c1", content: "Rebooting now." },
+			],
+			"done",
+		)
+
+		const calls = create.mock.calls as unknown as [OpenAI.Chat.ChatCompletionCreateParamsStreaming][]
+		const prompt = calls[0][0].messages[0]?.content
+		expect(prompt).toContain("Called tools: run_shell")
+		expect(prompt).toContain("Tool result: Rebooting now.")
+	})
 })
