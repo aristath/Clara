@@ -16,7 +16,7 @@ import { llmString } from "../llm/strings"
 import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { buildMemoryContext } from "../memory/context"
 import { formatEventContext } from "../events/context"
-import { toOpenAIMessage, type IncomingChatMessage } from "./messages"
+import { toWireMessages, type IncomingChatMessage } from "./messages"
 import { contentText, normalizeContent } from "$lib/types/chat"
 
 export interface ChatContextInput {
@@ -49,9 +49,9 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const forcedSkill = await resolveForcedSkill(input)
 
 	const effectiveTemperature = typeof input.temperature === "number" ? input.temperature : agent?.temperature
-	const cleanMessages = await Promise.all(
-		input.messages.map((message) => toOpenAIMessage(message, { model: settings.defaultModel })),
-	)
+	const cleanMessages = (
+		await Promise.all(input.messages.map((message) => toWireMessages(message, { model: settings.defaultModel })))
+	).flat()
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
 	const skills = await listSkills()

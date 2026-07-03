@@ -25,10 +25,28 @@ export interface ImagePart {
 	source?: "upload" | "camera" | "generated" | "tool"
 }
 
-export type MessagePart = TextPart | ImagePart
+export interface ToolCallPart {
+	type: "tool_call"
+	/** Provider tool-call id; pairs with the matching ToolResultPart. */
+	id: string
+	name: string
+	args: unknown
+}
 
+export interface ToolResultPart {
+	type: "tool_result"
+	/** Matches the id of the ToolCallPart this result answers. */
+	id: string
+	name: string
+	result: string
+	isError?: boolean
+}
+
+export type MessagePart = TextPart | ImagePart | ToolCallPart | ToolResultPart
+
+// version 1: text/image only. version 2: may also carry tool_call/tool_result parts.
 export interface MessageContent {
-	version: 1
+	version: 1 | 2
 	parts: MessagePart[]
 }
 
@@ -876,10 +894,9 @@ export function textContent(text: string): MessageContent {
 export function normalizeContent(value: unknown): MessageContent {
 	if (typeof value === "string") return parseStoredContent(value)
 	if (value && typeof value === "object" && Array.isArray((value as { parts?: unknown }).parts)) {
-		return {
-			version: 1,
-			parts: normalizeParts((value as { parts: unknown[] }).parts),
-		}
+		const parts = normalizeParts((value as { parts: unknown[] }).parts)
+		const hasToolParts = parts.some((p) => p.type === "tool_call" || p.type === "tool_result")
+		return { version: hasToolParts ? 2 : 1, parts }
 	}
 	return textContent("")
 }
@@ -911,6 +928,8 @@ export function contentText(content: MessageContent): string {
 export function displayText(content: MessageContent): string {
 	const parts = content.parts.map((part) => {
 		if (part.type === "text") return part.text
+		if (part.type === "tool_call") return `[Tool call: ${part.name}]`
+		if (part.type === "tool_result") return `[Tool result: ${part.name}]`
 		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- `||` intentionally falls through on an empty-string alt/filename to the next label source; `??` would keep "" and firstNonEmpty would trim the verbatim display label, both changing rendered output
 		const label = part.alt || part.filename || "image"
 		return `[Image: ${label}]`
@@ -928,6 +947,19 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				type: "text",
 				// eslint-disable-next-line @typescript-eslint/no-base-to-string -- intentional JS default coercion of a non-string `text` field; preserving the historical String() output (including "[object Object]") for malformed parts
 				text: typeof raw.text === "string" ? raw.text : String(raw.text ?? ""),
+			})
+		}
+		if (raw.type === "tool_call" && typeof raw.id === "string" && typeof raw.name === "string") {
+			normalized.push({ type: "tool_call", id: raw.id, name: raw.name, args: raw.args ?? {} })
+		}
+		if (raw.type === "tool_result" && typeof raw.id === "string" && typeof raw.name === "string") {
+			normalized.push({
+				type: "tool_result",
+				id: raw.id,
+				name: raw.name,
+				// eslint-disable-next-line @typescript-eslint/no-base-to-string -- coerce non-string tool results to their JS string form, consistent with text parts
+				result: typeof raw.result === "string" ? raw.result : String(raw.result ?? ""),
+				isError: raw.isError === true ? true : undefined,
 			})
 		}
 		if (raw.type === "image" && typeof raw.assetId === "string") {
