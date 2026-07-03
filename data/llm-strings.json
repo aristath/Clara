@@ -26,6 +26,8 @@
 		"compaction.continuation_assistant": "Summary of our conversation so far:\n\n{{summary}}",
 		"compaction.role.user": "User",
 		"compaction.role.assistant": "Assistant",
+		"compaction.role.tool": "Tool result",
+		"compaction.tool_calls": "Called tools: {{tools}}",
 		"chat.image_attachment_placeholder": "[Image attachment]",
 		"chat.attached_image_note": "Attached image files are available to your tools at these paths:\n{{image_notes}}\n{{native_image_note}}Use these paths when editing images. Use edit_image for natural-language image edits; use attach_image for images created by other tools or scripts.\n\n",
 		"chat.image_note_item": "- {{filename}}: assetId={{asset_id}}, local_path={{local_path}}, url={{url}}",
