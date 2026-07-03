@@ -3,6 +3,7 @@ import { appendChatRunEvent, createChatRunRecord, finishChatRunRecord } from "..
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
 import { serializeContent, textContent } from "$lib/types/chat"
+import type { MessageContent, MessagePart } from "@clara/shared"
 import { encodeChatStreamEvent, type ChatContextUsage, type ChatStreamEvent } from "$lib/chat-stream"
 
 const RECENT_RUN_TTL_MS = 10 * 60 * 1000
@@ -26,6 +27,9 @@ export interface ChatRun {
 	persistedAt: number
 	persistedLength: number
 	assistantContent: string
+	// Structured tool_call/tool_result parts accumulated across this turn, persisted
+	// alongside the display text so the next turn can replay them as native tool messages.
+	toolParts: MessagePart[]
 }
 
 const runsById = new Map<string, ChatRun>()
@@ -129,13 +133,23 @@ export function emitChatActivity(run: ChatRun, type: string, event: Record<strin
 	})
 }
 
+function assistantMessageContent(text: string, toolParts: MessagePart[]): MessageContent {
+	const parts: MessagePart[] = []
+	if (text) parts.push({ type: "text", text })
+	parts.push(...toolParts)
+	return { version: 2, parts }
+}
+
 export function persistAssistant(run: ChatRun, content: string) {
 	run.assistantContent = content
 	run.persistedLength = content.length
 	const now = Date.now()
 	run.persistedAt = now
 	db.transaction(() => {
-		stmts.updateMessageContent.run(serializeContent(textContent(content)), run.assistantMessageId)
+		stmts.updateMessageContent.run(
+			serializeContent(assistantMessageContent(content, run.toolParts)),
+			run.assistantMessageId,
+		)
 		stmts.bumpSession.run(now, run.sessionId)
 	})()
 }
@@ -236,6 +250,7 @@ function createChatRun(sessionId: string, assistantMessageId: number): ChatRun {
 		persistedAt: now,
 		persistedLength: 0,
 		assistantContent: "",
+		toolParts: [],
 	}
 	runsById.set(run.id, run)
 	if (sessionId) activeRunBySession.set(sessionId, run)

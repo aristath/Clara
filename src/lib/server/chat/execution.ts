@@ -153,6 +153,14 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			}
 
 			executedToolCalls = true
+			for (const toolCall of turn.toolCalls) {
+				run.toolParts.push({
+					type: "tool_call",
+					id: toolCall.id!,
+					name: toolCall.function!.name!,
+					args: toolCall.function!.arguments ?? "{}",
+				})
+			}
 			currentMessages.push({
 				role: "assistant",
 				content: turn.assistantContent || null,
@@ -162,22 +170,31 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					function: { name: toolCall.function!.name!, arguments: toolCall.function!.arguments ?? "{}" },
 				})),
 			})
-			currentMessages.push(
-				...(await executeToolCalls({
-					run,
-					requestIndex,
-					toolCalls: turn.toolCalls,
-					workspace,
-					toolContext,
-					toolPermissionScope,
-					mcpHandles,
-					onTrace: (chunk) => {
-						emitRunText(run, chunk)
-						fullAssistantContent += chunk
-						if (run.sessionId) persistAssistant(run, fullAssistantContent)
-					},
-				})),
-			)
+			const toolResultMessages = await executeToolCalls({
+				run,
+				requestIndex,
+				toolCalls: turn.toolCalls,
+				workspace,
+				toolContext,
+				toolPermissionScope,
+				mcpHandles,
+				onTrace: (chunk) => {
+					emitRunText(run, chunk)
+					fullAssistantContent += chunk
+					if (run.sessionId) persistAssistant(run, fullAssistantContent)
+				},
+			})
+			const toolNameById = new Map(turn.toolCalls.map((toolCall) => [toolCall.id, toolCall.function?.name]))
+			for (const toolMessage of toolResultMessages) {
+				run.toolParts.push({
+					type: "tool_result",
+					id: toolMessage.tool_call_id,
+					name: toolNameById.get(toolMessage.tool_call_id) ?? "tool",
+					result: typeof toolMessage.content === "string" ? toolMessage.content : "",
+				})
+			}
+			currentMessages.push(...toolResultMessages)
+			if (run.sessionId) persistAssistant(run, fullAssistantContent)
 		}
 
 		if (terminalError) {
