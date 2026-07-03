@@ -926,14 +926,15 @@ export function contentText(content: MessageContent): string {
 }
 
 export function displayText(content: MessageContent): string {
-	const parts = content.parts.map((part) => {
-		if (part.type === "text") return part.text
-		if (part.type === "tool_call") return `[Tool call: ${part.name}]`
-		if (part.type === "tool_result") return `[Tool result: ${part.name}]`
-		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- `||` intentionally falls through on an empty-string alt/filename to the next label source; `??` would keep "" and firstNonEmpty would trim the verbatim display label, both changing rendered output
-		const label = part.alt || part.filename || "image"
-		return `[Image: ${label}]`
-	})
+	const parts = content.parts
+		// Tool parts render from the text-part traces in the UI; skip here to avoid double display.
+		.filter((part) => part.type !== "tool_call" && part.type !== "tool_result")
+		.map((part) => {
+			if (part.type === "text") return part.text
+			// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- `||` intentionally falls through on an empty-string alt/filename to the next label source; `??` would keep "" and firstNonEmpty would trim the verbatim display label, both changing rendered output
+			const label = part.alt || part.filename || "image"
+			return `[Image: ${label}]`
+		})
 	return parts.join("\n").trim()
 }
 

@@ -78,6 +78,7 @@ function fakeRun(): ChatRun {
 		persistedAt: 1000,
 		persistedLength: 0,
 		assistantContent: "",
+		toolParts: [],
 	}
 }
 
