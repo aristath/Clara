@@ -1,6 +1,14 @@
 import { contentText, normalizeContent } from "$lib/types/chat"
 import { getAssetDataUrl, getAssetLocalPath } from "./assets"
-import { modelSupportsMultimodalInput, stripToolTraceBlocks } from "@clara/shared"
+import {
+	formatToolCallTrace,
+	formatToolResultTrace,
+	modelCapabilitiesFor,
+	modelSupportsMultimodalInput,
+	stripToolTraceBlocks,
+	type ToolCallPart,
+	type ToolResultPart,
+} from "@clara/shared"
 import { llmString } from "../llm/strings"
 import type OpenAI from "openai"
 
@@ -90,4 +98,73 @@ export async function toOpenAIMessage(
 	}
 	if (parts.length === 0) parts.push({ type: "text", text: llmString("chat.inspect_attached_image") })
 	return { role: "user", content: parts }
+}
+
+// Never emit an empty assistant message: strict providers (e.g. Mistral) reject
+// content:null with no tool_calls. Legacy tool-only turns whose text traces
+// stripped to nothing fall back to this note.
+const EMPTY_ASSISTANT_FALLBACK = "(performed a tool call)"
+
+function stringifyToolArgs(args: unknown): string {
+	if (typeof args === "string") return args || "{}"
+	try {
+		return JSON.stringify(args ?? {})
+	} catch {
+		return "{}"
+	}
+}
+
+/**
+ * Project one stored message into the provider wire format. A user message
+ * maps 1:1. An assistant turn carrying structured tool parts expands into an
+ * assistant message with native `tool_calls` plus one `tool` message per
+ * result (when the model supports native tools), or a single text-rendered
+ * assistant message otherwise. This is the single place the canonical content
+ * model is translated to the LLM wire shape.
+ */
+export async function toWireMessages(
+	message: IncomingChatMessage,
+	options: ToOpenAIMessageOptions = {},
+): Promise<OpenAI.Chat.ChatCompletionMessageParam[]> {
+	if (message.role !== "assistant") {
+		return [await toOpenAIMessage(message, options)]
+	}
+
+	const content = normalizeContent(message.content)
+	const text = stripToolAnnotations(contentText(content))
+	const toolCalls = content.parts.filter((p): p is ToolCallPart => p.type === "tool_call")
+	const toolResults = content.parts.filter((p): p is ToolResultPart => p.type === "tool_result")
+
+	if (toolCalls.length === 0) {
+		return [{ role: "assistant", content: text || EMPTY_ASSISTANT_FALLBACK }]
+	}
+
+	if (modelCapabilitiesFor(options.model).tools) {
+		const assistant: OpenAI.Chat.ChatCompletionAssistantMessageParam = {
+			role: "assistant",
+			content: text || null,
+			tool_calls: toolCalls.map((call) => ({
+				id: call.id,
+				type: "function",
+				function: { name: call.name, arguments: stringifyToolArgs(call.args) },
+			})),
+		}
+		const toolMessages: OpenAI.Chat.ChatCompletionToolMessageParam[] = toolResults.map((r) => ({
+			role: "tool",
+			tool_call_id: r.id,
+			content: r.result,
+		}))
+		return [assistant, ...toolMessages]
+	}
+
+	// Text-rendered fallback: fold the tool round into readable prose so models
+	// without native tool support still see the calls and their results.
+	const rendered = [
+		text,
+		...toolCalls.map((c) => formatToolCallTrace(c.name, c.args)),
+		...toolResults.map((r) => formatToolResultTrace(r.name, r.result)),
+	]
+		.filter(Boolean)
+		.join("")
+	return [{ role: "assistant", content: rendered || EMPTY_ASSISTANT_FALLBACK }]
 }
