@@ -43,6 +43,45 @@ describe("streamLoopProtectedChatCompletion", () => {
 		expect(create).toHaveBeenCalledTimes(1)
 	})
 
+	it("waits for the token-minute bucket before retrying provider 429s", async () => {
+		let call = 0
+		const create = vi.fn(() => {
+			call++
+			if (call === 1) {
+				const err = Object.assign(new Error("Rate limit exceeded"), {
+					status: 429,
+					headers: new Headers({
+						"x-ratelimit-limit-tokens-minute": "25000",
+						"x-ratelimit-remaining-tokens-minute": "0",
+					}),
+				})
+				throw err
+			}
+			return Promise.resolve(chunkStream([{ choices: [{ index: 0, delta: { content: "recovered" } }] }]))
+		})
+		const sleep = vi.fn(() => Promise.resolve())
+		const client = {
+			chat: { completions: { create } },
+		} as unknown as OpenAI
+
+		const chunks = await drain(
+			streamLoopProtectedChatCompletion(
+				client,
+				{
+					model: "model",
+					messages: [{ role: "user", content: "hi" }],
+					stream: true,
+				},
+				{ loopGuard: false, rateLimit: { sleep } },
+			),
+		)
+
+		expect(chunks.map((chunk) => chunk.choices[0]?.delta.content).join("")).toBe("recovered")
+		expect(create).toHaveBeenCalledTimes(2)
+		expect(create).toHaveBeenNthCalledWith(1, expect.any(Object), expect.objectContaining({ maxRetries: 0 }))
+		expect(sleep).toHaveBeenCalledWith(65_000, expect.any(AbortSignal))
+	})
+
 	it("reissues with a corrective user message without replaying partial output", async () => {
 		let call = 0
 		const create = vi.fn(() => {
