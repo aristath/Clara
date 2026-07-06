@@ -11,6 +11,10 @@ export interface LoopProtectedChatOptions {
 	loopGuard?: Partial<LoopGuardConfig> | false
 	maxRetries?: number
 	action?: LoopGuardAction
+	rateLimit?: {
+		maxRetries?: number
+		sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
+	}
 	// Single event object (not positional args) so each consumer destructures only the
 	// fields it needs — e.g. a handler that only cares about `willRetry` need not name `error`.
 	onLoopDetected?: (event: { error: LLMOutputLoopError; attempt: number; willRetry: boolean }) => void | Promise<void>
@@ -18,6 +22,8 @@ export interface LoopProtectedChatOptions {
 
 const DEFAULT_MAX_RETRIES = envInt("CLARA_LOOP_GUARD_MAX_RETRIES", 3)
 const DEFAULT_ACTION = envAction(process.env.CLARA_LOOP_GUARD_ACTION)
+const DEFAULT_RATE_LIMIT_RETRIES = envInt("CLARA_LLM_RATE_LIMIT_MAX_RETRIES", 8)
+const DEFAULT_RATE_LIMIT_COOLDOWN_MS = envInt("CLARA_LLM_RATE_LIMIT_COOLDOWN_MS", 65_000)
 
 function envInt(name: string, fallback: number): number {
 	const raw = process.env[name]
@@ -73,7 +79,10 @@ export async function* streamLoopProtectedChatCompletion(
 		const timer = intervalMs > 0 ? setInterval(detect, intervalMs) : null
 
 		try {
-			const stream = await client.chat.completions.create(request, { signal: requestAbort.signal })
+			const stream = await createChatCompletionStreamWithRateLimitRetry(client, request, {
+				signal: requestAbort.signal,
+				rateLimit: options.rateLimit,
+			})
 			for await (const chunk of stream) {
 				feedChoices(choices, chunk, options.loopGuard)
 				if (intervalMs === 0) detect()
@@ -95,6 +104,97 @@ export async function* streamLoopProtectedChatCompletion(
 			parentSignal?.removeEventListener("abort", abortFromParent)
 		}
 	}
+}
+
+async function createChatCompletionStreamWithRateLimitRetry(
+	client: OpenAI,
+	request: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
+	options: Pick<LoopProtectedChatOptions, "rateLimit" | "signal">,
+) {
+	const maxRetries = Math.max(0, Math.floor(options.rateLimit?.maxRetries ?? DEFAULT_RATE_LIMIT_RETRIES))
+	const sleep = options.rateLimit?.sleep ?? abortableSleep
+	let attempt = 0
+	for (;;) {
+		try {
+			// The OpenAI SDK retries 429s with a sub-second generic backoff. Token-per-minute
+			// buckets need a minute-window cooldown, so Clara owns these retries explicitly.
+			return await client.chat.completions.create(request, { signal: options.signal, maxRetries: 0 })
+		} catch (err) {
+			if (!isRateLimitError(err) || attempt >= maxRetries) throw err
+			const delayMs = rateLimitRetryDelayMs(err, attempt)
+			await sleep(delayMs, options.signal)
+			attempt++
+		}
+	}
+}
+
+function isRateLimitError(err: unknown): boolean {
+	return typeof err === "object" && err !== null && (err as { status?: unknown }).status === 429
+}
+
+function rateLimitRetryDelayMs(err: unknown, attempt: number): number {
+	const headers = (err as { headers?: unknown })?.headers
+	const retryAfterMs = headerNumber(headers, "retry-after-ms")
+	if (retryAfterMs !== null && retryAfterMs >= 0) return retryAfterMs
+
+	const retryAfter = headerValue(headers, "retry-after")
+	if (retryAfter) {
+		const seconds = Number.parseFloat(retryAfter)
+		if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000
+		const dateMs = Date.parse(retryAfter)
+		if (Number.isFinite(dateMs)) return Math.max(0, dateMs - Date.now())
+	}
+
+	const remainingMinuteTokens = headerNumber(headers, "x-ratelimit-remaining-tokens-minute")
+	const tokenMinuteLimit = headerNumber(headers, "x-ratelimit-limit-tokens-minute")
+	if (remainingMinuteTokens === 0 || tokenMinuteLimit !== null) return DEFAULT_RATE_LIMIT_COOLDOWN_MS
+
+	return Math.min(DEFAULT_RATE_LIMIT_COOLDOWN_MS, 5000 * 2 ** attempt)
+}
+
+function headerNumber(headers: unknown, name: string): number | null {
+	const value = headerValue(headers, name)
+	if (!value) return null
+	const parsed = Number.parseFloat(value)
+	return Number.isFinite(parsed) ? parsed : null
+}
+
+function headerValue(headers: unknown, name: string): string | null {
+	if (!headers) return null
+	if (typeof (headers as { get?: unknown }).get === "function") {
+		const value = (headers as { get: (key: string) => unknown }).get(name)
+		return typeof value === "string" ? value : null
+	}
+	if (typeof headers === "object" && headers !== null) {
+		const lowerName = name.toLowerCase()
+		for (const [key, value] of Object.entries(headers)) {
+			if (key.toLowerCase() !== lowerName) continue
+			return typeof value === "string" ? value : String(value)
+		}
+	}
+	return null
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+	if (ms <= 0) return Promise.resolve()
+	if (signal?.aborted) return Promise.reject(abortReasonError(signal))
+	return new Promise((resolve, reject) => {
+		const cleanup = () => signal?.removeEventListener("abort", onAbort)
+		const timer = setTimeout(() => {
+			cleanup()
+			resolve()
+		}, ms)
+		const onAbort = () => {
+			clearTimeout(timer)
+			cleanup()
+			reject(signal ? abortReasonError(signal) : new Error("Sleep aborted"))
+		}
+		signal?.addEventListener("abort", onAbort, { once: true })
+	})
+}
+
+function abortReasonError(signal: AbortSignal): Error {
+	return signal.reason instanceof Error ? signal.reason : new Error("Sleep aborted")
 }
 
 export async function createLoopProtectedChatCompletion(
