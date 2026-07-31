@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest"
 import { executeToolCall } from "./execute"
 import type { ToolCall } from "./tool-call-accumulator"
+import { TOOL_RESULT_LIMIT_CHARS } from "../../tools/output-limit"
 
 const call: ToolCall = { id: "c1", name: "get_weather", arguments: '{"city":"Corinth"}' }
 
@@ -14,6 +15,13 @@ describe("executeToolCall", () => {
 		const run = vi.fn(() => Promise.resolve("ok"))
 		await executeToolCall(call, run)
 		expect(run).toHaveBeenCalledWith("get_weather", { city: "Corinth" })
+	})
+
+	it("omits oversized tool results before returning them to the model", async () => {
+		const oversized = "x".repeat(TOOL_RESULT_LIMIT_CHARS + 1)
+		const msg = await executeToolCall(call, () => Promise.resolve(oversized))
+		expect(msg.content).toContain("Tool output omitted because it was too large.")
+		expect(msg.content).not.toContain(oversized)
 	})
 
 	it("turns a thrown error into an Error: result instead of propagating", async () => {

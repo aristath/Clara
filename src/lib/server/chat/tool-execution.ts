@@ -4,6 +4,7 @@ import { callMCPTool, type MCPClientHandle } from "../integrations/mcp"
 import { expandPaths } from "../core/workspace"
 import { callBuiltinTool, type ToolContext } from "../tools/registry"
 import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
+import { limitToolResultText } from "../tools/output-limit"
 import { emitChatActivity, type ChatRun } from "./run-state"
 
 export interface ExecuteToolCallsInput {
@@ -58,6 +59,8 @@ export async function executeToolCalls(
 				if (showTrace) input.onTrace?.(formatToolCallTrace(name, { rawArguments, error: message }))
 			}
 		}
+
+		result = limitToolResultText(result)
 
 		emitChatActivity(input.run, "tool.call.finished", {
 			requestIndex: input.requestIndex,

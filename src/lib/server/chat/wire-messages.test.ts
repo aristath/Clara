@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type OpenAI from "openai"
 import { toWireMessages } from "./messages"
+import { TOOL_RESULT_LIMIT_CHARS } from "../tools/output-limit"
 
 function assistant(parts: unknown[]): { role: "assistant"; content: unknown } {
 	return { role: "assistant", content: { version: 2, parts } }
@@ -37,6 +38,20 @@ describe("toWireMessages", () => {
 		const asst = msgs[0] as OpenAI.Chat.ChatCompletionAssistantMessageParam
 		expect(asst.content).toBeNull()
 		expect(asst.tool_calls).toHaveLength(1)
+	})
+
+	it("omits oversized structured tool results before replaying history to the model", async () => {
+		const oversized = "x".repeat(TOOL_RESULT_LIMIT_CHARS + 1)
+		const msgs = await toWireMessages(
+			assistant([
+				{ type: "tool_call", id: "c1", name: "run_shell", args: {} },
+				{ type: "tool_result", id: "c1", name: "run_shell", result: oversized },
+			]),
+		)
+
+		const tool = msgs[1] as OpenAI.Chat.ChatCompletionToolMessageParam
+		expect(tool.content).toContain("Tool output omitted because it was too large.")
+		expect(tool.content).not.toContain(oversized)
 	})
 
 	it("never emits empty assistant content for a tool-only/legacy turn", async () => {
