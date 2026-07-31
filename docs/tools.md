@@ -177,6 +177,28 @@ MCP servers are configured in settings:
 }
 ```
 
+Remote MCP servers that speak streamable HTTP can be configured directly with
+headers. Header values support `${ENV_VAR}` placeholders resolved from the
+Clara process environment or the ignored repo `.env` file:
+
+```json
+{
+  "mcpServers": [
+    {
+      "name": "wallet",
+      "transport": "http",
+      "url": "https://mcp.wallet.budgetbakers.com",
+      "headers": {
+        "Authorization": "Bearer ${BUDGETBAKERS_MCP_TOKEN}"
+      }
+    }
+  ]
+}
+```
+
+Older local HTTP adapters that expose Clara's `/tools` and `/call` shape use
+`"transport": "http-adapter"`.
+
 Browser automation is provided through the configured Firefox MCP server rather
 than built-in browser tools. Its discovered tool names include `new_page`,
 `take_snapshot`, `click_by_uid`, `fill_by_uid`, `screenshot_page`,

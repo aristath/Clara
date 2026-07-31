@@ -222,11 +222,12 @@ export type AutonomySettings = Record<"generic" | "user", AutonomyMomentSettings
 
 export interface MCPServerConfig {
 	name: string
-	transport?: "stdio" | "http"
+	transport?: "stdio" | "http" | "http-adapter"
 	command?: string
 	args?: string[]
 	env?: Record<string, string>
 	url?: string
+	headers?: Record<string, string>
 }
 
 export type ToolPermissionProfileId = "chat" | "tasks" | "autonomy"
