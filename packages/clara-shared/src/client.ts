@@ -56,6 +56,7 @@ export interface ChatRunRequest {
 	messages: LocalChatMessage[]
 	sessionId: string
 	temperature?: number
+	maxTokens?: number
 	agentId?: string | null
 	skillId?: string
 }
@@ -242,6 +243,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 						messages: input.messages,
 						sessionId: input.sessionId,
 						temperature: input.temperature,
+						maxTokens: input.maxTokens,
 						...(input.agentId ? { agentId: input.agentId } : {}),
 						...(input.skillId ? { skillId: input.skillId } : {}),
 					}),

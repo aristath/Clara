@@ -32,6 +32,7 @@ export interface AssistantTurnInput {
 	messages: OpenAI.Chat.ChatCompletionMessageParam[]
 	tools: OpenAI.Chat.ChatCompletionTool[]
 	temperature?: number
+	maxTokens?: number
 	requestIndex: number
 	signal: AbortSignal
 	tokenSeq: number
@@ -95,6 +96,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			stream: true as const,
 			stream_options: { include_usage: true },
 			temperature: input.temperature,
+			max_tokens: normalizeMaxTokens(input.maxTokens),
 		},
 		{
 			signal: input.signal,
@@ -207,6 +209,11 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		})
 
 	return { assistantContent, emittedContent, toolCalls, lastUsageTokens: lastUsage?.totalTokens ?? 0, tokenSeq }
+}
+
+function normalizeMaxTokens(value: number | undefined): number {
+	if (typeof value !== "number" || !Number.isFinite(value)) return 64_000
+	return Math.max(1, Math.floor(value))
 }
 
 function emitContextUsage(run: ChatRun, usage: { model: string; requestIndex: number } & ChatUsageSnapshot) {

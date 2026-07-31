@@ -12,7 +12,15 @@ export function createLLMClient(baseUrl?: string, apiKey?: string) {
 	return new OpenAI({
 		baseURL: baseUrl ?? process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
 		apiKey: apiKey ?? process.env.LLM_API_KEY ?? "local",
+		timeout: llmTimeoutMs(),
 	})
+}
+
+function llmTimeoutMs(): number {
+	const raw = process.env.CLARA_LLM_TIMEOUT_MS
+	if (!raw) return 30 * 60 * 1000
+	const parsed = Number.parseInt(raw, 10)
+	return Number.isFinite(parsed) && parsed > 0 ? parsed : 30 * 60 * 1000
 }
 
 export async function checkLLMHealth(baseUrl?: string, apiKey?: string, timeoutMs = 2000): Promise<LLMHealth> {
