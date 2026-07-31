@@ -417,10 +417,22 @@ function asError(err: unknown): Error {
 function contentText(result: unknown): string {
 	if (!isRecord(result)) return ""
 	const content = Array.isArray(result.content) ? (result.content as { type: string; text?: string }[]) : []
-	return content
+	const text = content
 		.filter((c) => c.type === "text" && c.text)
 		.map((c) => c.text!)
 		.join("\n")
+	if (text) return text
+	if (result.structuredContent !== undefined) return jsonContent(result.structuredContent)
+	if (content.length > 0) return jsonContent(content)
+	return ""
+}
+
+function jsonContent(value: unknown): string {
+	try {
+		return JSON.stringify(value, null, 2)
+	} catch {
+		return String(value)
+	}
 }
 
 function normalizedHttpMcpUrl(raw: string): string {
