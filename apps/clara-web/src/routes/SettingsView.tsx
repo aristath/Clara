@@ -673,17 +673,18 @@ function McpServersEditor({
 	onChange: (servers: MCPServerConfig[]) => void
 }) {
 	const [name, setName] = useState("")
-	const [transport, setTransport] = useState<"stdio" | "http">("stdio")
+	const [transport, setTransport] = useState<"stdio" | "http" | "http-adapter">("stdio")
 	const [command, setCommand] = useState("")
 	const [args, setArgs] = useState("")
 	const [url, setUrl] = useState("")
-	const canAdd = name.trim() && (transport === "http" ? url.trim() : command.trim())
+	const [headers, setHeaders] = useState("")
+	const canAdd = name.trim() && (transport === "stdio" ? command.trim() : url.trim())
 
 	function addServer() {
 		if (!canAdd) return
 		const next: MCPServerConfig =
-			transport === "http"
-				? { name: name.trim(), transport: "http", url: url.trim() }
+			transport === "http" || transport === "http-adapter"
+				? { name: name.trim(), transport, url: url.trim(), headers: parseHeaders(headers) }
 				: {
 						name: name.trim(),
 						command: command.trim(),
@@ -695,6 +696,7 @@ function McpServersEditor({
 		setCommand("")
 		setArgs("")
 		setUrl("")
+		setHeaders("")
 	}
 
 	function removeServer(index: number) {
@@ -719,6 +721,11 @@ function McpServersEditor({
 								<Text size="xs" c="dimmed" className="truncate">
 									{serverLabel(server)}
 								</Text>
+								{server.headers && Object.keys(server.headers).length > 0 ? (
+									<Badge size="xs" variant="light">
+										headers
+									</Badge>
+								) : null}
 							</div>
 							<Tooltip label="Remove server">
 								<ActionIcon
@@ -746,17 +753,28 @@ function McpServersEditor({
 					data={[
 						{ value: "stdio", label: "stdio" },
 						{ value: "http", label: "HTTP" },
+						{ value: "http-adapter", label: "HTTP adapter" },
 					]}
 					value={transport}
-					onChange={(value) => setTransport(value === "http" ? "http" : "stdio")}
+					onChange={(value) => setTransport(value === "http" || value === "http-adapter" ? value : "stdio")}
 				/>
-				{transport === "http" ? (
-					<TextInput
-						className="mcp-wide"
-						label="URL"
-						value={url}
-						onChange={(event) => setUrl(event.currentTarget.value)}
-					/>
+				{transport === "http" || transport === "http-adapter" ? (
+					<>
+						<TextInput
+							className="mcp-wide"
+							label="URL"
+							value={url}
+							onChange={(event) => setUrl(event.currentTarget.value)}
+						/>
+						<Textarea
+							className="mcp-wide"
+							label="Headers"
+							value={headers}
+							autosize
+							minRows={2}
+							onChange={(event) => setHeaders(event.currentTarget.value)}
+						/>
+					</>
 				) : (
 					<>
 						<TextInput
@@ -1116,12 +1134,26 @@ function cloneServer(server: MCPServerConfig): MCPServerConfig {
 		...server,
 		args: server.args ? [...server.args] : undefined,
 		env: server.env ? { ...server.env } : undefined,
+		headers: server.headers ? { ...server.headers } : undefined,
 	}
 }
 
 function serverLabel(server: MCPServerConfig): string {
 	if (server.transport === "http") return server.url ?? ""
+	if (server.transport === "http-adapter") return `${server.url ?? ""} (/tools adapter)`
 	return `${server.command ?? ""}${server.args?.length ? ` ${server.args.join(" ")}` : ""}`
+}
+
+function parseHeaders(value: string): Record<string, string> | undefined {
+	const headers: Record<string, string> = {}
+	for (const line of value.split(/\r?\n/)) {
+		const trimmed = line.trim()
+		if (!trimmed) continue
+		const index = trimmed.indexOf(":")
+		if (index <= 0) continue
+		headers[trimmed.slice(0, index).trim()] = trimmed.slice(index + 1).trim()
+	}
+	return Object.keys(headers).length ? headers : undefined
 }
 
 function vectorStoreDraftFromConfig(value: unknown) {

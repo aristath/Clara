@@ -24,25 +24,36 @@ function asStringArray(value: unknown, field: string): string[] {
 	return value as string[]
 }
 
+function asStringRecord(value: unknown, field: string): Record<string, string> {
+	if (!isRecord(value)) throw new Error(`${field} must be an object`)
+	const out: Record<string, string> = {}
+	for (const [key, raw] of Object.entries(value)) {
+		if (typeof raw !== "string") throw new Error(`${field}.${key} must be a string`)
+		out[key] = raw
+	}
+	return out
+}
+
 function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig {
 	if (!isRecord(value)) throw new Error(`mcpServers[${index}] must be an object`)
 	const name = asString(value.name, `mcpServers[${index}].name`).trim()
 	const transport = typeof value.transport === "string" ? value.transport.trim() : undefined
-	if (transport === "http" || value.url !== undefined) {
+	if (transport !== undefined && !["stdio", "http", "http-adapter"].includes(transport)) {
+		throw new Error(`mcpServers[${index}].transport must be stdio, http, or http-adapter`)
+	}
+	if (transport === "http" || transport === "http-adapter" || value.url !== undefined) {
+		const headers =
+			value.headers === undefined ? undefined : asStringRecord(value.headers, `mcpServers[${index}].headers`)
 		return {
 			name,
-			transport: "http",
+			transport: transport === "http-adapter" ? "http-adapter" : "http",
 			url: asString(value.url, `mcpServers[${index}].url`).trim(),
+			headers,
 		}
 	}
 	let env: Record<string, string> | undefined
 	if (value.env !== undefined) {
-		if (!isRecord(value.env)) throw new Error(`mcpServers[${index}].env must be an object`)
-		env = {}
-		for (const [key, raw] of Object.entries(value.env)) {
-			if (typeof raw !== "string") throw new Error(`mcpServers[${index}].env.${key} must be a string`)
-			env[key] = raw
-		}
+		env = asStringRecord(value.env, `mcpServers[${index}].env`)
 	}
 	return {
 		name,

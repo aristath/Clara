@@ -1,6 +1,9 @@
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { firstNonEmpty } from "@clara/shared"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { DEFAULT_BROWSER_SEARCH_BASE_URL, type MCPServerConfig } from "$lib/types/settings"
 import type OpenAI from "openai"
 import { loadDeviceSettings } from "../core/settings"
@@ -12,15 +15,17 @@ const SEARCH_FALLBACK_TIMEOUT_MS = 60_000
 
 export interface MCPClientHandle {
 	name: string
-	transport?: "stdio" | "http"
+	transport?: "stdio" | "http" | "http-adapter"
 	client?: Client
 	url?: string
+	headers?: Record<string, string>
 	markUnhealthy?: (reason: unknown) => void
 	tools: { name: string; inputSchema: unknown }[]
 }
 
 async function connectMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
-	if (config.transport === "http") return connectHttpMCPServer(config)
+	if (config.transport === "http") return connectStreamableHttpMCPServerWithAdapterFallback(config)
+	if (config.transport === "http-adapter") return connectHttpAdapterMCPServer(config)
 	if (!config.command) throw new Error(`MCP server "${config.name}" has no command`)
 
 	const transport = new StdioClientTransport({
@@ -45,9 +50,43 @@ async function connectMCPServer(config: MCPServerConfig): Promise<MCPClientHandl
 	}
 }
 
-async function connectHttpMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
+async function connectStreamableHttpMCPServerWithAdapterFallback(config: MCPServerConfig): Promise<MCPClientHandle> {
+	try {
+		return await connectStreamableHttpMCPServer(config)
+	} catch (err) {
+		if (config.headers && Object.keys(config.headers).length > 0) throw err
+		return connectHttpAdapterMCPServer(config)
+	}
+}
+
+async function connectStreamableHttpMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
+	if (!config.url) throw new Error(`HTTP MCP server "${config.name}" has no URL`)
+	const transport = new StreamableHTTPClientTransport(new URL(normalizedHttpMcpUrl(config.url)), {
+		requestInit: { headers: resolvedHeaders(config.headers) },
+	})
+	const client = new Client({ name: "clara", version: "0.1.0" })
+	try {
+		await client.connect(transport)
+		const { tools } = await client.listTools()
+		return {
+			name: config.name,
+			transport: "http",
+			client,
+			tools: tools.map((t) => ({
+				name: t.name,
+				inputSchema: t.inputSchema,
+			})),
+		}
+	} catch (err) {
+		await client.close().catch(() => undefined)
+		throw err
+	}
+}
+
+async function connectHttpAdapterMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
 	if (!config.url) throw new Error(`HTTP MCP server "${config.name}" has no URL`)
 	const response = await fetch(new URL("/tools", normalizedHttpMcpUrl(config.url)), {
+		headers: resolvedHeaders(config.headers),
 		signal: AbortSignal.timeout(MCP_TOOL_TIMEOUT_MS),
 	})
 	if (!response.ok) throw new Error(`HTTP MCP server "${config.name}" returned ${response.status} from /tools`)
@@ -64,8 +103,9 @@ async function connectHttpMCPServer(config: MCPServerConfig): Promise<MCPClientH
 			: []
 	return {
 		name: config.name,
-		transport: "http",
+		transport: "http-adapter",
 		url: normalizedHttpMcpUrl(config.url),
+		headers: resolvedHeaders(config.headers),
 		tools,
 	}
 }
@@ -210,11 +250,13 @@ export async function callMCPTool(
 ): Promise<string> {
 	const nameCounts = mcpToolNameCounts(handles)
 	for (const handle of handles) {
-		const tool = handle.tools.find((t) => t.name === toolName || exposedMcpToolName(handle.name, t.name, nameCounts) === toolName)
+		const tool = handle.tools.find(
+			(t) => t.name === toolName || exposedMcpToolName(handle.name, t.name, nameCounts) === toolName,
+		)
 		if (!tool) continue
-		if (handle.transport === "http") {
+		if (handle.transport === "http-adapter") {
 			const result = await callMcpWithFallback(handle, toolName, args, () =>
-				callHttpMCPTool(handle, tool.name, args),
+				callHttpAdapterMCPTool(handle, tool.name, args),
 			)
 			if (result.isError) {
 				const err = new Error(
@@ -276,7 +318,7 @@ async function callMcpWithFallback(
 	}
 }
 
-async function callHttpMCPTool(
+async function callHttpAdapterMCPTool(
 	handle: MCPClientHandle,
 	toolName: string,
 	args: Record<string, unknown>,
@@ -284,7 +326,7 @@ async function callHttpMCPTool(
 	if (!handle.url) throw new Error(`HTTP MCP server "${handle.name}" has no URL`)
 	const response = await fetch(new URL("/call", handle.url), {
 		method: "POST",
-		headers: { "content-type": "application/json" },
+		headers: { ...handle.headers, "content-type": "application/json" },
 		body: JSON.stringify({ name: toolName, arguments: args }),
 		signal: AbortSignal.timeout(MCP_TOOL_TIMEOUT_MS),
 	})
@@ -387,6 +429,57 @@ function normalizedHttpMcpUrl(raw: string): string {
 		throw new Error("HTTP MCP URL must use http(s)")
 	}
 	return parsed.toString().replace(/\/$/, "")
+}
+
+function resolvedHeaders(headers: Record<string, string> | undefined): Record<string, string> | undefined {
+	if (!headers) return undefined
+	const resolved: Record<string, string> = {}
+	for (const [key, value] of Object.entries(headers)) {
+		const name = key.trim()
+		if (!name) continue
+		resolved[name] = value.replace(/\$\{([^}]+)}/g, (_match, envName: string) => {
+			const trimmed = envName.trim()
+			const resolvedValue = envValue(trimmed)
+			if (resolvedValue === undefined)
+				throw new Error(`MCP header "${name}" references unset environment variable "${trimmed}"`)
+			return resolvedValue
+		})
+	}
+	return Object.keys(resolved).length ? resolved : undefined
+}
+
+let dotenvCache: Map<string, string> | null | undefined
+
+function envValue(name: string): string | undefined {
+	return process.env[name] ?? dotenvValues().get(name)
+}
+
+function dotenvValues(): Map<string, string> {
+	if (dotenvCache) return dotenvCache
+	dotenvCache = new Map()
+	const path = join(process.cwd(), ".env")
+	if (!existsSync(path)) return dotenvCache
+	for (const line of readFileSync(path, "utf-8").split(/\r?\n/)) {
+		const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)?\s*$/.exec(line)
+		if (!match) continue
+		dotenvCache.set(match[1], unquoteDotenvValue(match[2] ?? ""))
+	}
+	return dotenvCache
+}
+
+function unquoteDotenvValue(raw: string): string {
+	const value = raw.trim()
+	if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+		return value.slice(1, -1)
+	}
+	return value.replace(/\s+#.*$/, "")
+}
+
+export const __mcpTestHooks = {
+	resolvedHeaders,
+	resetDotenvCache() {
+		dotenvCache = undefined
+	},
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {

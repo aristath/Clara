@@ -49,6 +49,59 @@ describe("validateDeviceSettings — required fields", () => {
 	})
 })
 
+describe("validateDeviceSettings — MCP servers", () => {
+	it("preserves remote HTTP MCP headers", () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			mcpServers: [
+				{
+					name: "wallet",
+					transport: "http",
+					url: "https://mcp.wallet.budgetbakers.com",
+					headers: { Authorization: "Bearer ${BUDGETBAKERS_MCP_TOKEN}" },
+				},
+			],
+		})
+
+		expect(result.mcpServers[0]).toEqual({
+			name: "wallet",
+			transport: "http",
+			url: "https://mcp.wallet.budgetbakers.com",
+			headers: { Authorization: "Bearer ${BUDGETBAKERS_MCP_TOKEN}" },
+		})
+	})
+
+	it("preserves legacy HTTP adapter MCP configs", () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			mcpServers: [{ name: "adapter", transport: "http-adapter", url: "http://127.0.0.1:8892" }],
+		})
+
+		expect(result.mcpServers[0]).toEqual({
+			name: "adapter",
+			transport: "http-adapter",
+			url: "http://127.0.0.1:8892",
+		})
+	})
+
+	it("rejects malformed MCP headers", () => {
+		expect(() =>
+			validateDeviceSettings({
+				llmBaseUrl: "",
+				llmApiKey: "",
+				defaultModel: "",
+				mcpServers: [
+					{ name: "wallet", transport: "http", url: "https://example.com", headers: { Authorization: 7 } },
+				],
+			}),
+		).toThrow(/headers.Authorization/)
+	})
+})
+
 describe("validateDeviceSettings — activityHeartbeatMs", () => {
 	it("preserves a configured heartbeat interval", () => {
 		const result = validateDeviceSettings({
