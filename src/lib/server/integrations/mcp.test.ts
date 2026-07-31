@@ -184,6 +184,36 @@ describe("HTTP MCP transport", () => {
 		})
 	})
 
+	it("returns structured MCP content as JSON when the server sends no text blocks", async () => {
+		const result = await callMCPTool(
+			[
+				{
+					name: "wallet",
+					transport: "http",
+					client: {
+						callTool: vi.fn(() =>
+							Promise.resolve({
+								content: [],
+								structuredContent: {
+									total: 3,
+									accounts: [{ name: "Cash", currencyCode: "EUR" }],
+								},
+							}),
+						),
+					} as unknown as MCPClientHandle["client"],
+					tools: [{ name: "get_accounts", inputSchema: {} }],
+				},
+			],
+			"get_accounts",
+			{ limit: 20 },
+		)
+
+		expect(JSON.parse(result)).toEqual({
+			total: 3,
+			accounts: [{ name: "Cash", currencyCode: "EUR" }],
+		})
+	})
+
 	it("resolves MCP header placeholders from the repo .env file", () => {
 		const originalCwd = process.cwd()
 		const dir = mkdtempSync(join(tmpdir(), "clara-mcp-env-"))
