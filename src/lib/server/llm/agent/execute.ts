@@ -1,5 +1,6 @@
 import type OpenAI from "openai"
 import { errorMessage } from "@clara/shared"
+import { limitToolResultText } from "../../tools/output-limit"
 import { buildToolMessage } from "./history"
 import type { ToolCall } from "./tool-call-accumulator"
 
@@ -23,7 +24,7 @@ export async function executeToolCall(
 		return buildToolMessage(call, `Error: malformed arguments: ${call.arguments}`)
 	}
 	try {
-		return buildToolMessage(call, await run(call.name, args))
+		return buildToolMessage(call, limitToolResultText(await run(call.name, args)))
 	} catch (err) {
 		return buildToolMessage(call, `Error: ${errorMessage(err)}`)
 	}

@@ -10,6 +10,7 @@ import {
 	type ToolResultPart,
 } from "@clara/shared"
 import { llmString } from "../llm/strings"
+import { limitToolResultText } from "../tools/output-limit"
 import type OpenAI from "openai"
 
 export interface IncomingChatMessage {
@@ -152,7 +153,7 @@ export async function toWireMessages(
 		const toolMessages: OpenAI.Chat.ChatCompletionToolMessageParam[] = toolResults.map((r) => ({
 			role: "tool",
 			tool_call_id: r.id,
-			content: r.result,
+			content: limitToolResultText(r.result),
 		}))
 		return [assistant, ...toolMessages]
 	}
@@ -162,7 +163,7 @@ export async function toWireMessages(
 	const rendered = [
 		text,
 		...toolCalls.map((c) => formatToolCallTrace(c.name, c.args)),
-		...toolResults.map((r) => formatToolResultTrace(r.name, r.result)),
+		...toolResults.map((r) => formatToolResultTrace(r.name, limitToolResultText(r.result))),
 	]
 		.filter(Boolean)
 		.join("")

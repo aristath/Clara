@@ -40,6 +40,7 @@
 		"tool_results.stderr_header": "[stderr]",
 		"tool_results.exit_header": "[exit {{exit_code}}]",
 		"tool_results.empty": "(no output)",
+		"tool_results.omitted_too_large": "Tool output omitted because it was too large.\nSize: {{size}} characters.\nLimit: {{limit}} characters.\nRun a narrower command or query.",
 		"tool_results.mcp.timeout": "MCP tool \"{{tool_name}}\" timed out after {{seconds}}s",
 		"tool_results.mcp.returned_error": "Tool \"{{tool_name}}\" returned an error",
 		"tool_results.mcp.not_found": "Tool \"{{tool_name}}\" not found in any connected MCP server",
