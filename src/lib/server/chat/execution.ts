@@ -27,13 +27,14 @@ export interface ChatRequestBody {
 	agentId?: string
 	skillId?: string
 	temperature?: number
+	maxTokens?: number
 	sessionId?: string
 }
 
 export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void> {
 	interruptAutonomy("User chat started")
 	const finishAgentWork = beginAgentWork("chat", run.id)
-	const { messages, agentId, temperature } = body
+	const { messages, agentId, temperature, maxTokens } = body
 	const signal = run.abort.signal
 
 	try {
@@ -113,6 +114,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				messages: currentMessages,
 				tools,
 				temperature: effectiveTemperature,
+				maxTokens,
 				signal,
 				tokenSeq,
 				contentPrefix: fullAssistantContent,
