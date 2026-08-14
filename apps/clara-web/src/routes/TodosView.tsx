@@ -1,4 +1,4 @@
-import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { ArrowRight, Link2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { FormEvent, useState } from "react"
 import type { EventDateParts, TodoItem, TodoItemInput, TodoPriority } from "@clara/shared"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -68,6 +68,28 @@ function parseTags(value: string): string[] {
 	return tags
 }
 
+function dependencyTitle(todoById: Map<number, TodoItem>, id: number): string {
+	return todoById.get(id)?.title ?? `#${id}`
+}
+
+function dependencyGraph(todos: TodoItem[]): Map<number, number[]> {
+	return new Map(todos.map((todo) => [todo.id, todo.dependencyIds]))
+}
+
+function reachesDependency(graph: Map<number, number[]>, fromId: number, targetId: number): boolean {
+	const seen = new Set<number>()
+	const stack = [...(graph.get(fromId) ?? [])]
+	while (stack.length) {
+		const next = stack.pop()
+		if (next === undefined) continue
+		if (next === targetId) return true
+		if (seen.has(next)) continue
+		seen.add(next)
+		stack.push(...(graph.get(next) ?? []))
+	}
+	return false
+}
+
 export function TodosView() {
 	const queryClient = useQueryClient()
 	const todosQuery = useQuery({ queryKey: TODOS_KEY, queryFn: () => clara.todos.list() })
@@ -78,6 +100,7 @@ export function TodosView() {
 	const [description, setDescription] = useState("")
 	const [priority, setPriority] = useState<TodoPriority>("normal")
 	const [tagsInput, setTagsInput] = useState("")
+	const [dependencyIds, setDependencyIds] = useState<number[]>([])
 	const [dueInput, setDueInput] = useState("")
 	const [notice, setNotice] = useState("")
 	const [formOpen, setFormOpen] = useState(false)
@@ -90,6 +113,7 @@ export function TodosView() {
 		setDescription("")
 		setPriority("normal")
 		setTagsInput("")
+		setDependencyIds([])
 		setDueInput("")
 		setNotice("")
 		setFormOpen(true)
@@ -101,6 +125,7 @@ export function TodosView() {
 		setDescription(todo.description)
 		setPriority(todo.priority)
 		setTagsInput(todo.tags.join(", "))
+		setDependencyIds(todo.dependencyIds)
 		setDueInput(dueAtToInput(todo.dueAt))
 		setNotice("")
 		setFormOpen(true)
@@ -111,11 +136,20 @@ export function TodosView() {
 			if (!title.trim()) throw new Error("Title is required")
 			const dueAt = dueInput ? inputToDueAt(dueInput) : null
 			if (dueInput && !dueAt) throw new Error("Pick a valid due date")
+			if (editingId !== null) {
+				const graph = dependencyGraph(todosQuery.data?.todos ?? [])
+				const cycleId = dependencyIds.find((id) => reachesDependency(graph, id, editingId))
+				if (cycleId !== undefined)
+					throw new Error(
+						`${dependencyTitle(new Map(todos.map((todo) => [todo.id, todo])), cycleId)} already depends on this todo`,
+					)
+			}
 			const input: TodoItemInput = {
 				title: title.trim(),
 				description: description.trim(),
 				priority,
 				tags: parseTags(tagsInput),
+				dependencyIds,
 				dueAt,
 			}
 			return editingId === null ? clara.todos.create(input) : clara.todos.update(editingId, input)
@@ -155,8 +189,24 @@ export function TodosView() {
 	if (todosQuery.isError) return <ErrorPane error={todosQuery.error} onRetry={() => void todosQuery.refetch()} />
 
 	const todos = todosQuery.data?.todos ?? []
+	const todoById = new Map(todos.map((todo) => [todo.id, todo]))
+	const graph = dependencyGraph(todos)
+	const blockedByOpen = (todo: TodoItem) => todo.dependencyIds.filter((id) => !todoById.get(id)?.done)
 	const visible = todos.filter((todo) => filter === "all" || (filter === "done" ? todo.done : !todo.done))
+	const visibleDependentsById = new Map<number, TodoItem[]>()
+	for (const todo of visible) {
+		for (const dependencyId of todo.dependencyIds)
+			visibleDependentsById.set(dependencyId, [...(visibleDependentsById.get(dependencyId) ?? []), todo])
+	}
 	const openCount = todos.filter((todo) => !todo.done).length
+	const dependencyOptions = todos.filter((todo) => todo.id !== editingId)
+
+	function toggleDependency(id: number) {
+		if (editingId !== null && reachesDependency(graph, id, editingId)) return
+		setDependencyIds((current) =>
+			current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
+		)
+	}
 
 	return (
 		<div className="todo-screen">
@@ -190,7 +240,12 @@ export function TodosView() {
 				</div>
 			) : null}
 
-			<div className="todo-list">
+			<div className="todo-dependency-board">
+				<div className="todo-board-head" aria-hidden="true">
+					<span>Waits on</span>
+					<span>Todo</span>
+					<span>Enables</span>
+				</div>
 				{visible.length === 0 ? (
 					<div className="empty-state">
 						<Text weight={800}>Nothing here</Text>
@@ -199,43 +254,114 @@ export function TodosView() {
 						</Text>
 					</div>
 				) : (
-					visible.map((todo) => (
-						<div className="todo-item" key={todo.id}>
-							<Checkbox checked={todo.done} onChange={() => toggleMutation.mutate(todo)} />
-							<button type="button" className="todo-main" onClick={() => startEdit(todo)}>
-								<Text weight={600} className={todo.done ? "todo-done" : undefined}>
-									{todo.title}
-								</Text>
-								{todo.description ? (
-									<Text size="sm" tone="dimmed" lineClamp={2}>
-										{todo.description}
-									</Text>
-								) : null}
-								<div className="todo-badges">
-									{todo.priority !== "normal" ? (
-										<Badge tone={PRIORITY_TONE[todo.priority]}>{todo.priority}</Badge>
-									) : null}
-									{todo.dueAt ? <Badge tone="active">due {formatDueAt(todo.dueAt)}</Badge> : null}
-									{todo.tags.map((tag) => (
-										<Badge key={tag} tone="neutral" variant="outline">
-											{tag}
-										</Badge>
-									))}
-								</div>
-							</button>
-							<IconButton aria-label={`Edit ${todo.title}`} onClick={() => startEdit(todo)}>
-								<Pencil size={15} />
-							</IconButton>
-							<IconButton
-								aria-label={`Delete ${todo.title}`}
-								tone="danger"
-								loading={removeMutation.isPending}
-								onClick={() => removeMutation.mutate(todo.id)}
+					visible.map((todo) => {
+						const openDependencyIds = blockedByOpen(todo)
+						const dependents = visibleDependentsById.get(todo.id) ?? []
+						return (
+							<div
+								className={`todo-map-row${openDependencyIds.length ? " blocked" : ""}${todo.done ? " done" : ""}`}
+								key={todo.id}
 							>
-								<Trash2 size={15} />
-							</IconButton>
-						</div>
-					))
+								<div
+									className="todo-relation-lane waits-on"
+									data-label="Waits on"
+									aria-label={`Dependencies for ${todo.title}`}
+								>
+									{todo.dependencyIds.length ? (
+										todo.dependencyIds.map((id) => {
+											const dependency = todoById.get(id)
+											return (
+												<button
+													type="button"
+													className={`todo-relation-chip${dependency?.done ? " done" : ""}${openDependencyIds.includes(id) ? " open" : ""}`}
+													key={id}
+													onClick={() => dependency && startEdit(dependency)}
+												>
+													{dependencyTitle(todoById, id)}
+												</button>
+											)
+										})
+									) : (
+										<span className="todo-relation-empty">ready</span>
+									)}
+								</div>
+
+								<div className="todo-node">
+									<Checkbox checked={todo.done} onChange={() => toggleMutation.mutate(todo)} />
+									<button type="button" className="todo-main" onClick={() => startEdit(todo)}>
+										<div className="todo-node-title">
+											<Text weight={700} className={todo.done ? "todo-done" : undefined}>
+												{todo.title}
+											</Text>
+											{openDependencyIds.length ? (
+												<Badge tone="warning" variant="outline">
+													blocked
+												</Badge>
+											) : null}
+										</div>
+										{todo.description ? (
+											<Text size="sm" tone="dimmed" lineClamp={2}>
+												{todo.description}
+											</Text>
+										) : null}
+										<div className="todo-badges">
+											{todo.priority !== "normal" ? (
+												<Badge tone={PRIORITY_TONE[todo.priority]}>{todo.priority}</Badge>
+											) : null}
+											{todo.dueAt ? (
+												<Badge tone="active">due {formatDueAt(todo.dueAt)}</Badge>
+											) : null}
+											{dependents.length ? (
+												<Badge tone="active" variant="outline">
+													{dependents.length} shown downstream
+												</Badge>
+											) : null}
+											{todo.tags.map((tag) => (
+												<Badge key={tag} tone="neutral" variant="outline">
+													{tag}
+												</Badge>
+											))}
+										</div>
+									</button>
+									<div className="todo-row-actions">
+										<IconButton aria-label={`Edit ${todo.title}`} onClick={() => startEdit(todo)}>
+											<Pencil size={15} />
+										</IconButton>
+										<IconButton
+											aria-label={`Delete ${todo.title}`}
+											tone="danger"
+											loading={removeMutation.isPending}
+											onClick={() => removeMutation.mutate(todo.id)}
+										>
+											<Trash2 size={15} />
+										</IconButton>
+									</div>
+								</div>
+
+								<div
+									className="todo-relation-lane enables"
+									data-label="Enables"
+									aria-label={`Todos depending on ${todo.title}`}
+								>
+									{dependents.length ? (
+										dependents.map((dependent) => (
+											<button
+												type="button"
+												className={`todo-relation-chip downstream${dependent.done ? " done" : ""}`}
+												key={dependent.id}
+												onClick={() => startEdit(dependent)}
+											>
+												<ArrowRight size={12} />
+												{dependent.title}
+											</button>
+										))
+									) : (
+										<span className="todo-relation-empty">leaf</span>
+									)}
+								</div>
+							</div>
+						)
+					})
 				)}
 			</div>
 
@@ -274,6 +400,51 @@ export function TodosView() {
 						<TextInput label="Due date" type="date" value={dueInput} onChange={setDueInput} />
 					</div>
 					<TextInput label="Tags" value={tagsInput} onChange={setTagsInput} placeholder="comma, separated" />
+					<div className="todo-dependencies">
+						<div className="todo-dependencies-title">
+							<Link2 size={15} />
+							<Text weight={700} size="sm">
+								Dependencies
+							</Text>
+						</div>
+						{dependencyOptions.length ? (
+							<div className="todo-dependency-list">
+								{dependencyOptions.map((todo) => {
+									const blockedByCycle =
+										editingId !== null && reachesDependency(graph, todo.id, editingId)
+									return (
+										<label
+											className={`todo-dependency-option${blockedByCycle ? " disabled" : ""}`}
+											key={todo.id}
+										>
+											<Checkbox
+												checked={dependencyIds.includes(todo.id)}
+												disabled={blockedByCycle}
+												onChange={() => toggleDependency(todo.id)}
+											/>
+											<span>
+												<Text
+													size="sm"
+													weight={600}
+													className={todo.done ? "todo-done" : undefined}
+												>
+													{todo.title}
+												</Text>
+												<Text size="xs" tone="dimmed">
+													#{todo.id}
+													{blockedByCycle ? " would create a cycle" : ""}
+												</Text>
+											</span>
+										</label>
+									)
+								})}
+							</div>
+						) : (
+							<Text size="sm" tone="dimmed">
+								Create another todo to add a dependency.
+							</Text>
+						)}
+					</div>
 					<div className="todo-form-actions">
 						<Button
 							type="submit"

@@ -18,6 +18,7 @@ export async function PATCH({ params, request }: RequestEvent) {
 	if (typeof body.done === "boolean") patch.done = body.done
 	if (typeof body.priority === "string") patch.priority = body.priority as TodoPriority
 	if (Array.isArray(body.tags)) patch.tags = body.tags as string[]
+	if (Array.isArray(body.dependencyIds)) patch.dependencyIds = body.dependencyIds as number[]
 	if (isObject(body.dueAt) || body.dueAt === null) patch.dueAt = body.dueAt
 	if (isObject(body.metadata)) patch.metadata = body.metadata
 	if (typeof body.sortOrder === "number" || body.sortOrder === null) patch.sortOrder = body.sortOrder

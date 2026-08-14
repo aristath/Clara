@@ -112,6 +112,40 @@ describe("todo tools", () => {
 		expect(missing).toMatchObject({ ok: false, data: { id: 1, found: false } })
 	})
 
+	it("adds, changes, and queries todo dependencies", async () => {
+		await tool("todo_add").execute({ title: "Collect requirements" })
+		await tool("todo_add").execute({ title: "Write implementation", dependency_ids: [1, 1] })
+
+		const shown = await tool("todo_show").execute({ id: 2 })
+		expect(shown).toMatchObject({
+			ok: true,
+			data: { item: expect.objectContaining({ id: 2, dependency_ids: [1] }) as unknown },
+		})
+
+		expect(() => tool("todo_change").execute({ id: 1, dependency_ids: [2] })).toThrow(
+			"todo dependencies cannot contain cycles",
+		)
+		expect(() => tool("todo_change").execute({ id: 2, dependency_ids: [2] })).toThrow(
+			"todo cannot depend on itself",
+		)
+		expect(() => tool("todo_add").execute({ title: "Ghost blocker", dependency_ids: [99] })).toThrow(
+			"dependency todo 99 does not exist",
+		)
+
+		const query = await tool("todo_query").execute({ query: "1" })
+		expect(query).toMatchObject({
+			ok: true,
+			data: { items: [expect.objectContaining({ id: 2, dependency_ids: [1] })] },
+		})
+
+		await tool("todo_remove").execute({ id: 1 })
+		const unblocked = await tool("todo_show").execute({ id: 2 })
+		expect(unblocked).toMatchObject({
+			ok: true,
+			data: { item: expect.objectContaining({ id: 2, dependency_ids: [] }) as unknown },
+		})
+	})
+
 	it("rejects invalid priorities and due dates", () => {
 		// Validation throws synchronously from the (synchronous) tool handler; the registry
 		// awaits at an async boundary so callers still see a rejection.
