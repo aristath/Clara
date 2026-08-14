@@ -33,6 +33,7 @@
 		"src/**/*.tsx",
 		"src/**/*.js",
 		"vite.config.ts",
+		"capacitor.config.ts",
 		"vitest.config.ts",
 		"vitest.e2e.config.ts",
 		"vitest.setup.ts"
