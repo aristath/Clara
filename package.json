@@ -24,6 +24,11 @@
 		"web:build": "npm run build -w @clara/web",
 		"web:check": "npm run check -w @clara/web",
 		"web:preview": "npm run preview -w @clara/web",
+		"android:sync": "npm run web:build && cap sync android",
+		"android:build": "npm run android:sync && cd android && ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} JAVA_HOME=${JAVA_HOME:-$HOME/.local/jdks/temurin-21} ./gradlew assembleDebug",
+		"android:emulator": "ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} ${ANDROID_HOME:-$HOME/Android/Sdk}/emulator/emulator -avd ${CLARA_ANDROID_AVD:-clara_api35} -no-window -no-audio -no-snapshot -no-boot-anim -gpu swangle -feature -Vulkan",
+		"android:e2e": "CLARA_ANDROID_SERVER_URL=${CLARA_ANDROID_SERVER_URL:-http://10.0.2.2:3000} npm run android:sync && cd android && ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} JAVA_HOME=${JAVA_HOME:-$HOME/.local/jdks/temurin-21} ./gradlew connectedDebugAndroidTest",
+		"android:open": "npm run android:sync && cap open android",
 		"shared:check": "npm run check -w @clara/shared",
 		"test": "vitest run",
 		"test:watch": "vitest",
@@ -35,6 +40,7 @@
 		"prepare": "lefthook install"
 	},
 	"devDependencies": {
+		"@capacitor/cli": "^8.5.0",
 		"@eslint/js": "^10.0.1",
 		"@testing-library/jest-dom": "^6.9.1",
 		"@types/better-sqlite3": "^7.6.13",
@@ -53,6 +59,8 @@
 		"vitest": "^4.1.5"
 	},
 	"dependencies": {
+		"@capacitor/android": "^8.5.0",
+		"@capacitor/core": "^8.5.0",
 		"@hono/node-server": "^2.0.4",
 		"@modelcontextprotocol/sdk": "^1.29.0",
 		"better-sqlite3": "^12.9.0",
