@@ -27,6 +27,7 @@ export interface TodoItem {
 	done: boolean
 	priority: TodoPriority
 	tags: string[]
+	dependencyIds: number[]
 	dueAt: TodoDateParts | null
 	metadata: JsonObject
 	sortOrder: number
@@ -41,6 +42,7 @@ export interface TodoItemInput {
 	done?: boolean
 	priority?: TodoPriority
 	tags?: string[]
+	dependencyIds?: number[]
 	dueAt?: JsonObject | null
 	metadata?: JsonObject
 	sortOrder?: number | null
@@ -52,6 +54,7 @@ export interface TodoItemPatch {
 	done?: boolean
 	priority?: TodoPriority
 	tags?: string[]
+	dependencyIds?: number[]
 	dueAt?: JsonObject | null
 	metadata?: JsonObject
 	sortOrder?: number | null
@@ -123,6 +126,20 @@ function initializeTodoSchema(db: DatabaseType): void {
 	    completed_at INTEGER
 	  )
 	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS todo_dependencies (
+	    todo_id INTEGER NOT NULL,
+	    depends_on_id INTEGER NOT NULL,
+	    created_at INTEGER NOT NULL,
+	    PRIMARY KEY (todo_id, depends_on_id),
+	    CHECK (todo_id <> depends_on_id),
+	    FOREIGN KEY (todo_id) REFERENCES todo_items(id) ON DELETE CASCADE,
+	    FOREIGN KEY (depends_on_id) REFERENCES todo_items(id) ON DELETE CASCADE
+	  );
+	  CREATE INDEX IF NOT EXISTS idx_todo_dependencies_depends_on_id
+	    ON todo_dependencies(depends_on_id);
+	`)
+	backfillDependencyTable(db)
 }
 
 function buildTodoHandle(db: DatabaseType): TodoHandle {
@@ -150,70 +167,135 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 	  RETURNING *
 	`)
 	const deleteItem = db.prepare(`DELETE FROM todo_items WHERE id = ?`)
+	const listDependentIds = db.prepare(`
+	  SELECT todo_id
+	  FROM todo_dependencies
+	  WHERE depends_on_id = ?
+	`)
+	const touchItem = db.prepare(`
+	  UPDATE todo_items
+	  SET updated_at = @updatedAt
+	  WHERE id = @id
+	`)
 	const maxSortOrder = db.prepare(`SELECT COALESCE(MAX(sort_order), 0) AS max FROM todo_items`)
 	const listItems = db.prepare(`
 	  SELECT *
 	  FROM todo_items
 	  ORDER BY done ASC, sort_order ASC, id ASC
 	`)
+	const listDependencies = db.prepare(`
+	  SELECT todo_id, depends_on_id
+	  FROM todo_dependencies
+	  ORDER BY todo_id ASC, depends_on_id ASC
+	`)
+	const getDependencies = db.prepare(`
+	  SELECT depends_on_id
+	  FROM todo_dependencies
+	  WHERE todo_id = ?
+	  ORDER BY depends_on_id ASC
+	`)
+	const deleteDependencies = db.prepare(`DELETE FROM todo_dependencies WHERE todo_id = ?`)
+	const insertDependency = db.prepare(`
+	  INSERT INTO todo_dependencies (todo_id, depends_on_id, created_at)
+	  VALUES (@todoId, @dependsOnId, @createdAt)
+	`)
+	const createItemWithDependencies = db.transaction((input: TodoItemInput) => {
+		const now = Date.now()
+		const done = input.done === true
+		const stored = storedFields(input)
+		validateDependencies(db, null, stored.dependencyIds)
+		const row = insertItem.get({
+			...stored,
+			done: done ? 1 : 0,
+			sortOrder: input.sortOrder ?? nextSortOrder(),
+			createdAt: now,
+			updatedAt: now,
+			completedAt: done ? now : null,
+		}) as TodoItemRow
+		replaceDependencies(row.id, stored.dependencyIds, now)
+		return mapTodoItem(row, stored.dependencyIds)
+	})
+	const updateItemWithDependencies = db.transaction((id: number, patch: TodoItemPatch) => {
+		const currentRow = getItem.get(requiredId(id)) as TodoItemRow | undefined
+		if (!currentRow) return null
+		const current = mapTodoItem(currentRow, dependencyIdsFor(id))
+		const now = Date.now()
+		const done = Object.hasOwn(patch, "done") ? patch.done === true : current.done
+		const stored = storedFields({
+			title: Object.hasOwn(patch, "title") ? (patch.title ?? "") : current.title,
+			description: Object.hasOwn(patch, "description") ? (patch.description ?? "") : current.description,
+			priority: Object.hasOwn(patch, "priority") ? patch.priority : current.priority,
+			tags: Object.hasOwn(patch, "tags") ? patch.tags : current.tags,
+			dependencyIds: Object.hasOwn(patch, "dependencyIds") ? patch.dependencyIds : current.dependencyIds,
+			dueAt: Object.hasOwn(patch, "dueAt") ? patch.dueAt : current.dueAt,
+			metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
+		})
+		validateDependencies(db, id, stored.dependencyIds)
+		const sortOrder =
+			Object.hasOwn(patch, "sortOrder") && patch.sortOrder != null ? patch.sortOrder : current.sortOrder
+		const completedAt = done ? (current.completedAt ?? now) : null
+		const row = updateItem.get({
+			id,
+			...stored,
+			done: done ? 1 : 0,
+			sortOrder,
+			updatedAt: now,
+			completedAt,
+		}) as TodoItemRow
+		replaceDependencies(id, stored.dependencyIds, now)
+		return mapTodoItem(row, stored.dependencyIds)
+	})
+	const deleteItemWithDependencyTouch = db.transaction((id: number) => {
+		const dependentIds = (listDependentIds.all(id) as { todo_id: number }[]).map((row) => row.todo_id)
+		const deleted = deleteItem.run(id).changes > 0
+		if (!deleted) return false
+		const now = Date.now()
+		for (const dependentId of dependentIds) touchItem.run({ id: dependentId, updatedAt: now })
+		return true
+	})
 
 	return {
 		db,
 		createItem(input) {
-			const now = Date.now()
-			const done = input.done === true
-			const stored = storedFields(input)
-			const row = insertItem.get({
-				...stored,
-				done: done ? 1 : 0,
-				sortOrder: input.sortOrder ?? nextSortOrder(),
-				createdAt: now,
-				updatedAt: now,
-				completedAt: done ? now : null,
-			}) as TodoItemRow
-			return mapTodoItem(row)
+			return createItemWithDependencies(input)
 		},
 		updateItem(id, patch) {
-			const currentRow = getItem.get(requiredId(id)) as TodoItemRow | undefined
-			if (!currentRow) return null
-			const current = mapTodoItem(currentRow)
-			const now = Date.now()
-			const done = Object.hasOwn(patch, "done") ? patch.done === true : current.done
-			const stored = storedFields({
-				title: Object.hasOwn(patch, "title") ? (patch.title ?? "") : current.title,
-				description: Object.hasOwn(patch, "description") ? (patch.description ?? "") : current.description,
-				priority: Object.hasOwn(patch, "priority") ? patch.priority : current.priority,
-				tags: Object.hasOwn(patch, "tags") ? patch.tags : current.tags,
-				dueAt: Object.hasOwn(patch, "dueAt") ? patch.dueAt : current.dueAt,
-				metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
-			})
-			const sortOrder =
-				Object.hasOwn(patch, "sortOrder") && patch.sortOrder != null ? patch.sortOrder : current.sortOrder
-			const completedAt = done ? (current.completedAt ?? now) : null
-			const row = updateItem.get({
-				id,
-				...stored,
-				done: done ? 1 : 0,
-				sortOrder,
-				updatedAt: now,
-				completedAt,
-			}) as TodoItemRow
-			return mapTodoItem(row)
+			return updateItemWithDependencies(id, patch)
 		},
 		deleteItem(id) {
-			return deleteItem.run(requiredId(id)).changes > 0
+			return deleteItemWithDependencyTouch(requiredId(id))
 		},
 		getItem(id) {
 			const row = getItem.get(requiredId(id)) as TodoItemRow | undefined
-			return row ? mapTodoItem(row) : null
+			return row ? mapTodoItem(row, dependencyIdsFor(row.id)) : null
 		},
 		queryItems(input = {}) {
 			const query = typeof input.query === "string" ? input.query.trim() : ""
+			const dependenciesByTodoId = dependencyMap()
 			return (listItems.all() as TodoItemRow[])
-				.map(mapTodoItem)
+				.map((row) => mapTodoItem(row, dependenciesByTodoId.get(row.id) ?? []))
 				.filter((item) => input.done === undefined || item.done === input.done)
 				.filter((item) => !query || itemMatchesQuery(item, query))
 		},
+	}
+
+	function dependencyIdsFor(id: number): number[] {
+		return (getDependencies.all(id) as { depends_on_id: number }[]).map((row) => row.depends_on_id)
+	}
+
+	function dependencyMap(): Map<number, number[]> {
+		const map = new Map<number, number[]>()
+		for (const row of listDependencies.all() as { todo_id: number; depends_on_id: number }[]) {
+			map.set(row.todo_id, [...(map.get(row.todo_id) ?? []), row.depends_on_id])
+		}
+		return map
+	}
+
+	function replaceDependencies(id: number, dependencyIds: number[], createdAt: number): void {
+		deleteDependencies.run(id)
+		for (const dependencyId of dependencyIds) {
+			insertDependency.run({ todoId: id, dependsOnId: dependencyId, createdAt })
+		}
 	}
 
 	function nextSortOrder(): number {
@@ -227,14 +309,17 @@ function storedFields(input: {
 	description?: string
 	priority?: TodoPriority
 	tags?: string[]
+	dependencyIds?: number[]
 	dueAt?: JsonObject | null
 	metadata?: JsonObject
 }) {
+	const dependencyIds = normalizeDependencyIds(input.dependencyIds)
 	return {
 		title: requiredText(input.title, "title"),
 		description: typeof input.description === "string" ? input.description : "",
 		priority: normalizePriority(input.priority),
 		tags: JSON.stringify(normalizeTags(input.tags)),
+		dependencyIds,
 		dueAt: input.dueAt === undefined || input.dueAt === null ? null : JSON.stringify(normalizeDueAt(input.dueAt)),
 		metadata: encodeJsonObject(input.metadata ?? {}, "metadata"),
 	}
@@ -248,6 +333,7 @@ export function itemMatchesQuery(item: TodoItem, query: string): boolean {
 		item.description,
 		item.priority,
 		item.tags.join(" "),
+		item.dependencyIds.join(" "),
 		JSON.stringify(item.metadata),
 		JSON.stringify(item.dueAt),
 	]
@@ -260,7 +346,7 @@ function queryTokens(query: string): string[] {
 	return query.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 }
 
-function mapTodoItem(row: TodoItemRow): TodoItem {
+function mapTodoItem(row: TodoItemRow, dependencyIds: number[]): TodoItem {
 	return {
 		id: row.id,
 		title: row.title,
@@ -268,6 +354,7 @@ function mapTodoItem(row: TodoItemRow): TodoItem {
 		done: row.done === 1,
 		priority: normalizePriority(row.priority),
 		tags: normalizeTags(JSON.parse(row.tags)),
+		dependencyIds,
 		dueAt: row.due_at === null ? null : normalizeDueAt(JSON.parse(row.due_at)),
 		metadata: JSON.parse(row.metadata) as JsonObject,
 		sortOrder: row.sort_order,
@@ -275,6 +362,84 @@ function mapTodoItem(row: TodoItemRow): TodoItem {
 		updatedAt: row.updated_at,
 		completedAt: row.completed_at,
 	}
+}
+
+function backfillDependencyTable(db: DatabaseType): void {
+	const columns = db.prepare(`PRAGMA table_info(todo_items)`).all() as { name: string }[]
+	if (!columns.some((column) => column.name === "dependency_ids")) return
+	const count = db.prepare(`SELECT COUNT(*) AS count FROM todo_dependencies`).get() as { count: number }
+	if (count.count > 0) return
+
+	const insertDependency = db.prepare(`
+	  INSERT OR IGNORE INTO todo_dependencies (todo_id, depends_on_id, created_at)
+	  VALUES (@todoId, @dependsOnId, @createdAt)
+	`)
+	const itemIds = new Set((db.prepare(`SELECT id FROM todo_items`).all() as { id: number }[]).map((row) => row.id))
+	const rows = db.prepare(`SELECT id, dependency_ids FROM todo_items`).all() as {
+		id: number
+		dependency_ids: string
+	}[]
+	const now = Date.now()
+	const backfill = db.transaction(() => {
+		for (const row of rows) {
+			let dependencyIds: number[]
+			try {
+				dependencyIds = normalizeDependencyIds(JSON.parse(row.dependency_ids))
+			} catch {
+				continue
+			}
+			for (const dependencyId of dependencyIds) {
+				if (dependencyId !== row.id && itemIds.has(dependencyId)) {
+					insertDependency.run({ todoId: row.id, dependsOnId: dependencyId, createdAt: now })
+				}
+			}
+		}
+	})
+	backfill()
+}
+
+function validateDependencies(db: DatabaseType, itemId: number | null, dependencyIds: number[]): void {
+	if (itemId !== null && dependencyIds.includes(itemId)) throw new Error("todo cannot depend on itself")
+	if (!dependencyIds.length) return
+
+	const rows = getAllDependencyRows(db)
+	const existingIds = new Set(
+		(db.prepare(`SELECT id FROM todo_items`).all() as { id: number }[]).map((row) => row.id),
+	)
+	for (const dependencyId of dependencyIds) {
+		if (!existingIds.has(dependencyId)) throw new Error(`dependency todo ${dependencyId} does not exist`)
+	}
+	if (itemId !== null && createsDependencyCycle(itemId, dependencyIds, rows)) {
+		throw new Error("todo dependencies cannot contain cycles")
+	}
+}
+
+function getAllDependencyRows(db: DatabaseType): { todo_id: number; depends_on_id: number }[] {
+	return db.prepare(`SELECT todo_id, depends_on_id FROM todo_dependencies`).all() as {
+		todo_id: number
+		depends_on_id: number
+	}[]
+}
+
+function createsDependencyCycle(
+	itemId: number,
+	dependencyIds: number[],
+	rows: { todo_id: number; depends_on_id: number }[],
+): boolean {
+	const graph = new Map<number, number[]>()
+	for (const row of rows) graph.set(row.todo_id, [...(graph.get(row.todo_id) ?? []), row.depends_on_id])
+	graph.set(itemId, dependencyIds)
+	const seen = new Set<number>()
+	const stack = [...dependencyIds]
+	while (stack.length) {
+		const next = stack.pop()
+		if (next === undefined) continue
+		if (next === itemId) return true
+		if (seen.has(next)) continue
+		seen.add(next)
+		stack.push(...(graph.get(next) ?? []))
+	}
+	return false
 }
 
 function encodeJsonObject(value: JsonObject | undefined, field: string): string {
@@ -302,6 +467,19 @@ function normalizeTags(value: unknown): string[] {
 		if (trimmed && !tags.includes(trimmed)) tags.push(trimmed)
 	}
 	return tags
+}
+
+function normalizeDependencyIds(value: unknown): number[] {
+	if (value === undefined || value === null) return []
+	if (!Array.isArray(value)) throw new Error("dependency_ids must be an array of positive integer ids")
+	const ids: number[] = []
+	for (const entry of value) {
+		if (typeof entry !== "number" || !Number.isInteger(entry) || entry < 1) {
+			throw new Error("dependency_ids must be an array of positive integer ids")
+		}
+		if (!ids.includes(entry)) ids.push(entry)
+	}
+	return ids
 }
 
 function normalizeDueAt(value: unknown): TodoDateParts {

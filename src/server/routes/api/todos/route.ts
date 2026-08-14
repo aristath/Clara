@@ -20,6 +20,7 @@ export async function POST({ request }: RequestEvent) {
 			done: body.done === true,
 			priority: typeof body.priority === "string" ? (body.priority as TodoPriority) : undefined,
 			tags: Array.isArray(body.tags) ? (body.tags as string[]) : undefined,
+			dependencyIds: Array.isArray(body.dependencyIds) ? (body.dependencyIds as number[]) : undefined,
 			dueAt: isObject(body.dueAt) ? body.dueAt : body.dueAt === null ? null : undefined,
 			metadata: isObject(body.metadata) ? body.metadata : undefined,
 			sortOrder: typeof body.sortOrder === "number" ? body.sortOrder : undefined,

@@ -26,6 +26,7 @@ const dueAtSchema = {
 const nullableDueAtSchema = { anyOf: [dueAtSchema, { type: "null" }] } as const
 const prioritySchema = { type: "string", enum: TODO_PRIORITIES } as const
 const tagsSchema = { type: "array", items: { type: "string" } } as const
+const dependencyIdsSchema = { type: "array", items: { type: "integer", minimum: 1 } } as const
 
 export const todoTools: BuiltinTool[] = [
 	{
@@ -42,6 +43,7 @@ export const todoTools: BuiltinTool[] = [
 						description: { type: "string", description: "" },
 						priority: { ...prioritySchema, description: "" },
 						tags: { ...tagsSchema, description: "" },
+						dependency_ids: { ...dependencyIdsSchema, description: "" },
 						due_at: { ...nullableDueAtSchema, description: "" },
 						metadata: { type: "object", description: "" },
 					},
@@ -55,6 +57,7 @@ export const todoTools: BuiltinTool[] = [
 				description: optionalStringArg(args.description, "description"),
 				priority: optionalPriorityArg(args.priority),
 				tags: optionalTagsArg(args.tags),
+				dependencyIds: optionalDependencyIdsArg(args.dependency_ids),
 				dueAt: optionalNullableJsonObjectArg(args.due_at, "due_at"),
 				metadata: jsonObjectArg(args.metadata, "metadata"),
 			})
@@ -81,6 +84,7 @@ export const todoTools: BuiltinTool[] = [
 						done: { type: "boolean", description: "" },
 						priority: { ...prioritySchema, description: "" },
 						tags: { ...tagsSchema, description: "" },
+						dependency_ids: { ...dependencyIdsSchema, description: "" },
 						due_at: { ...nullableDueAtSchema, description: "" },
 						metadata: { type: "object", description: "" },
 					},
@@ -97,6 +101,8 @@ export const todoTools: BuiltinTool[] = [
 			if (Object.hasOwn(args, "done")) patch.done = optionalBooleanArg(args.done, "done")
 			if (Object.hasOwn(args, "priority")) patch.priority = optionalPriorityArg(args.priority)
 			if (Object.hasOwn(args, "tags")) patch.tags = optionalTagsArg(args.tags) ?? []
+			if (Object.hasOwn(args, "dependency_ids"))
+				patch.dependencyIds = optionalDependencyIdsArg(args.dependency_ids) ?? []
 			if (Object.hasOwn(args, "due_at")) patch.dueAt = optionalNullableJsonObjectArg(args.due_at, "due_at")
 			if (Object.hasOwn(args, "metadata")) patch.metadata = jsonObjectArg(args.metadata, "metadata") ?? {}
 			const item = getTodoHandle().updateItem(id, patch)
@@ -246,7 +252,10 @@ function formatItem(item: TodoItem): string {
 	const check = item.done ? "x" : " "
 	const due = item.dueAt ? ` (due ${formatJson(item.dueAt)})` : ""
 	const priority = item.priority === "normal" ? "" : ` [${item.priority}]`
-	return `- [${check}] [${item.id}] ${item.title}${priority}${due}`
+	const dependencies = item.dependencyIds.length
+		? ` depends on ${item.dependencyIds.map((id) => `#${id}`).join(", ")}`
+		: ""
+	return `- [${check}] [${item.id}] ${item.title}${priority}${due}${dependencies}`
 }
 
 function publicItem(item: TodoItem) {
@@ -257,6 +266,7 @@ function publicItem(item: TodoItem) {
 		done: item.done,
 		priority: item.priority,
 		tags: item.tags,
+		dependency_ids: item.dependencyIds,
 		due_at: item.dueAt,
 		metadata: item.metadata,
 		sort_order: item.sortOrder,
@@ -289,6 +299,19 @@ function optionalTagsArg(value: unknown): string[] | undefined {
 	if (value === undefined || value === null) return undefined
 	if (!Array.isArray(value)) throw new Error("tags must be an array of strings")
 	return value as string[]
+}
+
+function optionalDependencyIdsArg(value: unknown): number[] | undefined {
+	if (value === undefined || value === null) return undefined
+	if (!Array.isArray(value)) throw new Error("dependency_ids must be an array of positive integer ids")
+	const ids: number[] = []
+	for (const entry of value) {
+		if (typeof entry !== "number" || !Number.isInteger(entry) || entry < 1) {
+			throw new Error("dependency_ids must be an array of positive integer ids")
+		}
+		if (!ids.includes(entry)) ids.push(entry)
+	}
+	return ids
 }
 
 function jsonObjectArg(value: unknown, field: string): JsonObject | undefined {

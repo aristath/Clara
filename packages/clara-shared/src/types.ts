@@ -193,6 +193,7 @@ export interface TodoItem {
 	done: boolean
 	priority: TodoPriority
 	tags: string[]
+	dependencyIds: number[]
 	dueAt: EventDateParts | null
 	metadata: Record<string, unknown>
 	sortOrder: number
@@ -207,6 +208,7 @@ export interface TodoItemInput {
 	done?: boolean
 	priority?: TodoPriority
 	tags?: string[]
+	dependencyIds?: number[]
 	dueAt?: EventDateParts | null
 	metadata?: Record<string, unknown>
 	sortOrder?: number | null
