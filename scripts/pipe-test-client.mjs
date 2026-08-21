@@ -13,7 +13,7 @@
  * `GET /api/pipe/status` / `GET /api/pipe/qr` with a logged-in cookie).
  */
 
-import { generateKeyPairSync, randomUUID } from "node:crypto"
+import { X509Certificate, generateKeyPairSync, randomUUID } from "node:crypto"
 import { connect as tlsConnect } from "node:tls"
 import process from "node:process"
 
@@ -102,7 +102,6 @@ const phonePubkey = spki.subarray(spki.length - 32).toString("base64")
 
 const socket = tlsConnect({ host, port, rejectUnauthorized: false }, () => {
 	// Pinning: verify the cert's pubkey against the pinned identity.
-	const { X509Certificate } = require("node:crypto")
 	const cert = socket.getPeerCertificate()
 	if (!cert?.raw) throw new Error("no peer certificate")
 	const x509 = new X509Certificate(cert.raw)
