@@ -1,0 +1,262 @@
+# Clara Pipe Protocol — v1 (FROZEN)
+
+The wire contract for the Clara↔phone pipe. This document plus the frozen
+vectors in `vectors/` are the complete cross-language contract: the TypeScript
+box edge and the Kotlin app are independent implementations that must both
+pass the same vectors. Change this spec only by explicit decision, then
+regenerate vectors with `scripts/regen-vectors.mjs` and review the diff.
+
+## 1. Purpose
+
+One bidirectional, resumable, idempotent, checksummed channel carrying sync
+deltas, idempotent writes, live run streams, liveness events, and lazy file
+fetches. It runs over TLS 1.3 (platform stack, pinned device keys) on a single
+TCP port. The protocol is transport-agnostic: the same frames flow over LAN
+direct, IPv6/IPv4 direct, hole-punched sockets, and Tor.
+
+## 2. Invariants (what never changes)
+
+1. Box device identity — Ed25519 keypair, born at first boot, stored in the
+   box DB, never leaves.
+2. Phone device identity — born at pairing, stored device-encrypted on the
+   phone.
+3. The data — append-only, versioned, checksummed.
+
+Everything else (IPs, ports, circuits, endpoints) is a per-connection rumor
+verified by signature or health.
+
+## 3. Framing
+
+```
++--------+--------+--------+--------+--------+--------+--------+--------+
+| "C"    | "L"    | "P"    | "1"    | len (big-endian uint32)              |
++--------+--------+--------+--------+--------+--------+--------+--------+
+| payload (UTF-8 JSON object, `len` bytes)                                    |
++---------------------------------------------------------------------------+
+```
+
+- Magic bytes 0-3: `0x43 0x4C 0x50 0x31` (`"CLP1"`). The version is carried in
+  the magic; an incompatible protocol becomes `CLP2` and is rejected at the
+  magic check.
+- Bytes 4-7: payload length, big-endian uint32.
+- Payload: one JSON object, UTF-8. Every object has:
+  - `t`: frame type (string, §4).
+  - `seq`: sender-direction sequence number — safe integer, monotonically
+    increasing per endpoint, starting at 1.
+  - `req` (responses only): the `seq` of the request this frame answers.
+- Max payload: **16 MiB** (`MAX_FRAME_PAYLOAD`). A declared length above the
+  cap is a fatal protocol error.
+- Receiving a bad magic, an oversized length, invalid UTF-8, non-object JSON,
+  or a frame missing `t`/`seq` is **fatal**: drop the connection (a corrupted
+  byte stream cannot be resynchronized).
+- Frames must be reassembled across arbitrary TCP segmentation; the sender
+  must not assume frame boundaries align with packets.
+
+## 4. Frame types
+
+| `t`             | dir       | reply                                             | notes                                                                                                                      |
+| --------------- | --------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `hello`         | both      | `hello.ack` / `hello.reject`                      | first app frame; carries `role` (`box`/`phone`) and `client {name, version}`                                               |
+| `auth`          | phone→box | `auth.ack` / `auth.reject`                        | right after `hello`; `{phonePubkey, user?, pin?}` — pairing includes `user`+`pin`; paired devices send `phonePubkey` alone |
+| `sync.req`      | app→box   | `sync.res`                                        | cursor-based changelog pull (§6)                                                                                           |
+| `write`         | app→box   | `write.ack`                                       | idempotent op dispatch (§7)                                                                                                |
+| `stream.sub`    | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                       |
+| `event.push`    | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                      |
+| `file.get`      | app→box   | `file.chunk`\* / `file.reject`                    | lazy asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                     |
+| `ping` / `pong` | both      | each other                                        | liveness                                                                                                                   |
+| `bye`           | both      | —                                                 | polite close                                                                                                               |
+
+`auth.ack` carries `{deviceId, user}`. `write.ack` carries
+`{ok, ref?, error?, retryable?}` — `retryable` means "retry the same
+`idemKey` after a backoff".
+
+### Handshake order
+
+```
+phone                                        box
+  ├── hello {role:"phone"} ──────────────────▶
+  │◀────────────────────────── hello.ack ─────┤
+  ├── auth {phonePubkey[, user, pin]} ────────▶
+  │◀────────────────────────── auth.ack ──────┤   (or auth.reject {reason})
+  ├── sync.req ...                        ───▶   ...
+```
+
+The box sends `hello` first on accept, then waits for `auth`. Any other frame
+before `auth.ack` is a protocol error (close).
+
+## 5. Canonical JSON + checksums
+
+Two implementations must produce byte-identical canonical JSON. Rules:
+
+- Objects: keys sorted by UTF-8 byte order; no whitespace.
+- Strings: literal UTF-8; only RFC 8259 required escapes — `\"`, `\\`, and
+  control chars U+0000–U+001F (`\b \f \n \r \t` short forms, others `\u00XX`).
+  Non-ASCII is NOT `\u`-escaped.
+- Numbers: **safe integers only**, minimal decimal form, `-0` → `0`.
+  (v1 changelog rows contain no other numbers — §6.)
+- `true` / `false` / `null` literals; arrays preserve order.
+
+Check digests: `sha256` over the UTF-8 bytes of the canonical form, hex
+lowercase. The vectors in `vectors/canonical.json` pin both the canonical
+string and its digest — every implementation must reproduce them.
+
+## 6. Sync (cursor-based changelog)
+
+Two entity classes:
+
+**Log class** — append-only rows with numeric ids: `messages`, `runs`.
+Each log entity carries a **dual cursor**:
+
+```json
+{ "id": <max row id synced>, "del": <max tombstone seq synced> }
+```
+
+- `added`: rows with `id > cursor.id`, ascending, capped by the batch cap.
+- `deleted`: ids from the append-only **tombstone table** (`sync_deletes`:
+  `entity, id, seq` — the core records a tombstone whenever it deletes a log
+  row) with `seq > cursor.del`. Tombstones are reported in full (unbounded);
+  the `del` cursor makes each tombstone reported exactly once.
+- The committed cursor is `{id: <last added id, or max existing id when the
+whole range is covered>, del: <max reported tombstone seq>}`. When the
+  batch cap truncates a response, `id` advances only to the last row actually
+  included; continuation resumes exactly there.
+- Deleting a tombstoned row the client never synced is a client no-op
+  (harmless).
+
+**State class** — small mutable tables: `sessions`, `todos`, `events`,
+`identity`, `settings`, `status`, `assets`.
+
+- Version = `sha256` over canonical JSON of the rows sorted by their `id`
+  field (strings).
+- The client echoes its version in `cursors[entity]`; the box includes the
+  full `snapshot` only when its version differs, otherwise the delta carries
+  `{version}` alone.
+- `settings` is a **redacted projection**: user preferences plus a
+  non-secret device subset. API keys, MCP tokens, and other secrets NEVER
+  appear in any frame.
+
+### Request / response
+
+```jsonc
+// sync.req
+{ "t": "sync.req", "seq": 12, "cursors": {
+    "messages": { "id": 421, "del": 7 },
+    "runs":     { "id": 98,  "del": 0 },
+    "todos":    "3f9a…",            // state: version hash (hex)
+    "sessions": null                // null/absent = baseline
+} }
+
+// sync.res
+{ "t": "sync.res", "seq": 13, "req": 12,
+  "batchSha256": "…",               // sha256(canonicalJson(entities))
+  "truncated": false,
+  "entities": {
+    "messages": { "kind": "log",
+                  "added": [ {…row…} ], "deleted": [421],
+                  "cursor": { "id": 422, "del": 7 } },
+    "runs":     { "kind": "log", "added": [], "deleted": [],
+                  "cursor": { "id": 98, "del": 0 } },
+    "todos":    { "kind": "state", "version": "8be1…",
+                  "snapshot": [ {…row…} ] }
+  } }
+```
+
+Semantics the client enforces:
+
+- **Batch cap**: 500 `added` rows total per response (log entities). A
+  truncated response advances cursors only past what it reported; the client
+  re-requests with the returned cursors until `truncated` is false.
+- **Checksum**: the client recomputes `sha256(canonicalJson(entities))` and
+  rejects the response on mismatch — cursors advance only on a verified
+  response. A mismatch means re-request from the last good cursors.
+- **Idempotent replay**: re-sending the same cursors returns empty deltas and
+  the same cursors.
+- **Baseline**: absent/`null` cursor → full baseline (all rows + snapshots).
+- Every requested entity appears in every response (so the client always
+  learns each entity's latest cursor/version).
+
+Row shapes (v1):
+
+- `messages`: `{id, session_id, role, content, created_at}` — `content` is
+  the structured content JSON **as a string** (opaque to the pipe).
+- `runs`: `{rowid, id, status, created_at, …}` (chat run records).
+- `todos`: `{id, text, done, due_at?, tags?, sort_order, …}`.
+- `events`: `{id, title, kind, at, all_day, …}`.
+- `sessions`: `{id, name, agent_id?, created_at, updated_at, archived_at?}`.
+- `identity`: latest identity rows (`{key, version, content, updated_at}`) —
+  the current soul, never the version history.
+- `status`: `{…device/app status…}`.
+- `assets`: metadata only `{id, name, kind, size_bytes, sha256, width?, height?, created_at}` —
+  bytes travel via `file.get`.
+
+## 7. Writes (idempotent op dispatch)
+
+```jsonc
+{ "t": "write", "seq": 21, "op": "todo.create", "payload": { "text": "call the bank" }, "idemKey": "3f0c9a7e-…" } // UUIDv4, app-generated, per logical write
+```
+
+- `idemKey`: the box stores accepted keys for **24 h** and replays the
+  original `write.ack` on duplicate keys (crash/retry safety). The app must
+  reuse the same `idemKey` when retrying a write it is unsure about.
+- `write.ack`: `{ok: true, ref?}` on success (`ref` = created resource, e.g.
+  `{messageId, sessionId}`); `{ok: false, error, retryable?}` on failure.
+- **v1 ops**: `chat.send`, `chat.steer`, `message.react`, `session.rename`,
+  `session.archive`, `session.delete`, `todo.create`, `todo.update`,
+  `todo.delete`, `event.create`, `event.update`, `event.delete`.
+- The box maps ops into the core's existing endpoints (bridge); ops the box
+  doesn't implement return `ok:false, error:"unsupported-op"` (non-retryable).
+- Auth: writes are scoped to the authenticated device's user.
+
+## 8. Streaming
+
+`stream.sub {sessionId}` attaches the app to a session's active run. The box
+tails the core's structured stream and re-emits it frame-by-frame:
+
+- `stream.chunk {sessionId, event}` — `event` has the same shape the core's
+  structured chat stream emits (text deltas, tool calls/results, steer splits,
+  …). Steer split events flow as-is; the app applies its own row-split logic.
+- `stream.end {sessionId, status}` — terminal: `done | error | interrupted | cancelled`.
+- `stream.reject {sessionId, reason}` — no active run / unauthorized.
+- Resubscribing mid-run replays from the run's root anchor (same semantics as
+  the web's reconnect replay). Multiple subscribers (web + app) of one run are
+  supported.
+- There is at most ONE active subscription per app connection (the box closes
+  the previous one on a new `stream.sub`).
+
+## 9. Vectors (the executable spec)
+
+`vectors/manifest.json` lists the frozen vector files:
+
+- `canonical.json` — canonical-JSON + sha256 pins (unicode, escapes, ints,
+  nesting, a realistic message row).
+- `frames.json` — frame bytes (hex) → parsed frames / fatal errors, including
+  split-delivery chunking.
+- `sync.json` — store fixtures + cursor steps → expected deltas, with the
+  **canonical string and batchSha256 pinned byte-for-byte**.
+
+The TS suite runs them in `src/vectors.test.ts`. The Kotlin app's CI must run
+the same files through its implementation. Regenerating:
+`node packages/clara-pipe/scripts/regen-vectors.mjs` (deliberate, reviewed).
+
+## 10. Limits
+
+| quantity                         | limit                              |
+| -------------------------------- | ---------------------------------- |
+| frame payload                    | 16 MiB                             |
+| sync batch cap (added rows)      | 500                                |
+| file chunk                       | 256 KiB (base64 in the frame)      |
+| idemKey retention (box)          | 24 h                               |
+| DHT record TTL / announce        | 120 s / 60 s (+ on address change) |
+| DHT record age tolerance (phone) | 10 min (clock drift)               |
+
+## 11. Security
+
+- Transport: TLS 1.3, platform stack. The box's certificate public key IS its
+  device identity (Ed25519); the phone pinned it from the QR at pairing.
+- Pairing binds the device to a user via PIN; the box keeps a paired-device
+  registry (labels, last-seen endpoint, FCM token, revocation). Revoking a
+  device removes its pairing token; its next `auth` is rejected.
+- A paired phone key is a credential (same trust class as the PIN): losing
+  the phone ⇒ revoke from the web Connect screen.
+- No secret material crosses the pipe (§6 redacted settings). File fetches are
+  verified by the sha256 from synced metadata.

@@ -58,7 +58,13 @@ export default tseslint.config(
 	// only the orchestrator `task.js` runs in the VM sandbox (it declares its
 	// injected globals inline instead).
 	{
-		files: ["apps/avatar-kiosk/server.mjs", "scripts/**/*.{js,mjs}", "data/tasks/**/*.mjs", "*.{js,mjs,cjs}"],
+		files: [
+			"apps/avatar-kiosk/server.mjs",
+			"scripts/**/*.{js,mjs}",
+			"packages/**/*.{js,mjs,cjs}",
+			"data/tasks/**/*.mjs",
+			"*.{js,mjs,cjs}",
+		],
 		languageOptions: { globals: { ...globals.node } },
 	},
 
