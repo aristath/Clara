@@ -91,6 +91,9 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (isRecord(input.postRunHook)) {
 		result.postRunHook = { taskId: asString(input.postRunHook.taskId, "postRunHook.taskId") }
 	}
+	if (isRecord(input.soulUpdate)) {
+		result.soulUpdate = { enabled: input.soulUpdate.enabled !== false }
+	}
 	if (isRecord(input.memoryStore)) {
 		const raw: Record<string, unknown> = isRecord(input.memoryStore.mem0) ? input.memoryStore.mem0 : {}
 		const mem0: NonNullable<DeviceSettings["memoryStore"]>["mem0"] = {}

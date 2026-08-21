@@ -392,6 +392,21 @@ export function SettingsView() {
 							prefix="user"
 						/>
 					</SimpleGrid>
+					<Card className="panel settings-card" mt="md">
+						<Stack gap="sm">
+							<Title order={2}>Soul Update</Title>
+							<Checkbox
+								label="Daily soul update from reaction patterns"
+								checked={draft.soulUpdateEnabled}
+								onChange={(event) => patch({ soulUpdateEnabled: event.currentTarget.checked })}
+							/>
+							<Text size="sm" c="dimmed">
+								At 03:00 daily, if at least 100 unprocessed reactions have accumulated, Clara summarizes
+								the patterns, drafts a SOUL.md change with MAGI approval, and saves a new identity
+								version.
+							</Text>
+						</Stack>
+					</Card>
 				</Tabs.Panel>
 
 				<Tabs.Panel value="memory" pt="md">
@@ -1017,6 +1032,7 @@ function draftFromSettings(settings: Settings, identity: Identity) {
 		activityHeartbeatMs: settings.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 		contextSize: settings.contextSize ?? 0,
 		workspace: settings.workspace ?? "",
+		soulUpdateEnabled: settings.soulUpdate?.enabled !== false,
 		postRunHookTaskId: settings.postRunHook?.taskId ?? "",
 		soul: identity.soul ?? "",
 		user: identity.user ?? "",
@@ -1082,6 +1098,7 @@ function payloadFromDraft(
 				minIdleMs: Math.max(0, Math.floor(draft.userAutonomyMinIdleMs)),
 			},
 		},
+		soulUpdate: { enabled: draft.soulUpdateEnabled },
 		memoryStore: {
 			mem0: {
 				...(source.memoryStore?.mem0 ?? {}),

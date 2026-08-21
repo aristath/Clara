@@ -183,6 +183,27 @@ describe("settings ownership", () => {
 		})
 	})
 
+	it("persists soulUpdate device setting through save and load", async () => {
+		const { saveDeviceSettings, loadDeviceSettings } = await import("./settings")
+		saveDeviceSettings({
+			llmBaseUrl: "http://device.example/v1",
+			llmApiKey: "device-key",
+			defaultModel: "device-model",
+			mcpServers: [],
+			soulUpdate: { enabled: false },
+		})
+		expect(loadDeviceSettings().soulUpdate).toEqual({ enabled: false })
+
+		saveDeviceSettings({
+			llmBaseUrl: "http://device.example/v1",
+			llmApiKey: "device-key",
+			defaultModel: "device-model",
+			mcpServers: [],
+			soulUpdate: { enabled: true },
+		})
+		expect(loadDeviceSettings().soulUpdate).toEqual({ enabled: true })
+	})
+
 	it("normalizes invalid persisted activity heartbeat interval settings", async () => {
 		mockState.appSettings.set("device_settings", {
 			llmBaseUrl: "http://device.example/v1",
