@@ -32,6 +32,20 @@ const settings: Settings = {
 }
 
 describe("chat context", () => {
+	it("does not add attached-image guidance to text-only chats", async () => {
+		const prompt = await buildSystemPrompt({
+			settings,
+			cleanMessages: [{ role: "user", content: "Hey Clara" }],
+			agent: null,
+			workspace: settings.workspace,
+		})
+
+		expect(prompt).not.toContain("Attached images")
+		expect(prompt).not.toContain("local_path")
+		expect(prompt).not.toContain("edit_image")
+		expect(prompt).toContain(settings.workspace)
+	})
+
 	it("injects relevant memory and event context as separate context blocks", async () => {
 		const prompt = await buildSystemPrompt({
 			settings,
