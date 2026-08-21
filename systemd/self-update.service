@@ -1,0 +1,17 @@
+[Unit]
+Description=Clarabox self-update Phase B (app repos + rebuilds)
+Documentation=file:///var/home/aristath/self-update.sh
+After=clara-box.service network-online.target
+Requires=clara-box.service
+Wants=network-online.target
+Before=clara-tui-window.service clara.service embeddings.service inference-router.service openmemory.service openmemory-dafni.service sentinel.service clara-firefox-mcp-http.service clara-url-summarizer.service clara-avatar.service clara-avatar-display.service
+ConditionPathExists=%h/self-update.sh
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=%h/self-update.sh
+TimeoutStartSec=3600
+
+[Install]
+WantedBy=default.target

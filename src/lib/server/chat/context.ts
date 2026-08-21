@@ -132,12 +132,11 @@ export async function buildSystemPrompt(input: {
 	workspace: string
 }): Promise<string> {
 	const workspaceNote = llmString("system.workspace_note", { workspace: input.workspace })
-	const imageNote = llmString("chat.image_note")
 	// Static, session-stable content leads so llama.cpp can reuse the cached prompt
 	// prefix across turns. Volatile content (timestamp, memory, events) goes last:
 	// placing any of it earlier changes the prefix on every message and forces a
 	// full re-prefill of the entire context each turn.
-	const parts = [`${workspaceNote}\n${imageNote}`]
+	const parts = [workspaceNote]
 	if (input.agent?.systemPrompt) parts.push(input.agent.systemPrompt)
 	if (input.forcedSkill) {
 		parts.push(
