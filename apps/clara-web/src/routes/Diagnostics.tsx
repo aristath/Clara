@@ -13,20 +13,16 @@ import {
 	Tooltip,
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Activity, Bell, Brain, CheckCircle2, HardDrive, RefreshCw, Server, TriangleAlert } from "lucide-react"
+import { Bell, Brain, CheckCircle2, HardDrive, RefreshCw, Server, TriangleAlert } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import {
 	formatDateTime,
 	firstNonEmpty,
 	formatElapsedDuration,
-	formatRelativeAge,
 	formatTimeOfDay,
 	isAbortError,
 	readActivityStream,
 	type ActivityEnvelope,
-	type ScheduledTaskSnapshot,
-	type SchedulerSnapshot,
-	type WorkItemSnapshot,
 } from "@clara/shared"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane, errorMessage } from "../components/DataState"
@@ -49,12 +45,6 @@ export function Diagnostics() {
 		queryFn: () => clara.diagnostics.get(),
 		refetchInterval: 30_000,
 	})
-	const schedulerQuery = useQuery({
-		queryKey: queryKeys.scheduler,
-		queryFn: () => clara.scheduler.get(),
-		refetchInterval: 10_000,
-	})
-
 	const indexMutation = useMutation({
 		mutationFn: () => clara.chatEmbeddings.index(1000),
 		onSuccess: async (result) => {
@@ -114,14 +104,12 @@ export function Diagnostics() {
 	function refresh() {
 		setNotice("")
 		void diagnosticsQuery.refetch()
-		void schedulerQuery.refetch()
 	}
 
 	if (diagnosticsQuery.isLoading && !diagnosticsQuery.data) return <LoadingPane label="Loading diagnostics" />
 	if (diagnosticsQuery.isError) return <ErrorPane error={diagnosticsQuery.error} onRetry={refresh} />
 
 	const diagnostics = diagnosticsQuery.data
-	const scheduler = schedulerQuery.data
 	if (!diagnostics) return null
 
 	async function requestNotifications() {
@@ -131,7 +119,6 @@ export function Diagnostics() {
 
 	const embeddingCoverage = diagnostics.memory?.chatEmbeddings?.coverage ?? 0
 	const diskPercent = capacityPercent(diagnostics.disk?.capacity)
-	const schedulerBusy = Boolean(scheduler?.agent?.busy)
 	const mcpDetail =
 		firstNonEmpty(
 			diagnostics.mcp?.connected?.map((server) => `${server.name}:${server.tools}`).join(" · "),
@@ -147,9 +134,7 @@ export function Diagnostics() {
 					</Text>
 				</div>
 				<Group gap="xs">
-					{diagnosticsQuery.isFetching || schedulerQuery.isFetching ? (
-						<Badge variant="light">refreshing</Badge>
-					) : null}
+					{diagnosticsQuery.isFetching ? <Badge variant="light">refreshing</Badge> : null}
 					<Tooltip label="Refresh diagnostics">
 						<ActionIcon aria-label="Refresh diagnostics" onClick={refresh} variant="light">
 							<RefreshCw size={16} />
@@ -173,13 +158,6 @@ export function Diagnostics() {
 					}
 					color={diagnostics.llm?.ok ? "teal" : "red"}
 					icon={diagnostics.llm?.ok ? <CheckCircle2 size={18} /> : <TriangleAlert size={18} />}
-				/>
-				<MetricCard
-					label="Scheduler"
-					value={schedulerBusy ? "busy" : diagnostics.scheduler?.started ? "idle" : "stopped"}
-					detail={`${scheduler?.summary?.enabledTasks ?? 0}/${scheduler?.summary?.tasks ?? 0} tasks · ${scheduler?.summary?.activeWork ?? 0} active`}
-					color={schedulerBusy ? "orange" : diagnostics.scheduler?.started ? "teal" : "red"}
-					icon={<Activity size={18} />}
 				/>
 				<MetricCard
 					label="MCP"
@@ -311,20 +289,12 @@ export function Diagnostics() {
 								value={String(diagnostics.tasks?.invalid ?? 0)}
 								tone={(diagnostics.tasks?.invalid ?? 0) > 0 ? "bad" : "normal"}
 							/>
-							<Fact label="Queue" value={`${scheduler?.summary?.queuedWork ?? 0} queued`} />
-							<Fact
-								label="Running"
-								value={`${scheduler?.summary?.runningWork ?? 0} running`}
-								tone={(scheduler?.summary?.runningWork ?? 0) > 0 ? "warn" : "normal"}
-							/>
 						</SimpleGrid>
 					</Stack>
 				</Card>
 			</div>
 
 			<ActivityStreamCard status={activityStatus} events={activityEvents} lastHeartbeat={lastHeartbeat} />
-
-			<SchedulerTables scheduler={scheduler} />
 		</Stack>
 	)
 }
@@ -414,162 +384,6 @@ function ActivityRow({ event }: { event: ActivityEnvelope }) {
 	)
 }
 
-function SchedulerTables({ scheduler }: { scheduler: SchedulerSnapshot | undefined }) {
-	return (
-		<Card className="panel scheduler-card">
-			<Group justify="space-between" className="scheduler-card-head">
-				<div>
-					<Text size="xs" fw={800} c="dimmed" tt="uppercase">
-						Scheduler Tasks
-					</Text>
-					<Text size="sm" c="dimmed">
-						{scheduler ? formatDateTime(scheduler.now) : "not loaded"}
-					</Text>
-				</div>
-				<Badge variant="light" color={scheduler?.agent?.busy ? "orange" : "teal"}>
-					{scheduler?.agent?.busy ? "busy" : "idle"}
-				</Badge>
-			</Group>
-			<Table.ScrollContainer minWidth={820}>
-				<Table className="diagnostics-table" verticalSpacing="sm">
-					<Table.Thead>
-						<Table.Tr>
-							<Table.Th>Task</Table.Th>
-							<Table.Th>Status</Table.Th>
-							<Table.Th>Eligibility</Table.Th>
-							<Table.Th>Failures</Table.Th>
-						</Table.Tr>
-					</Table.Thead>
-					<Table.Tbody>
-						{(scheduler?.tasks ?? []).slice(0, 12).map((task) => (
-							<SchedulerTaskRow key={task.id} task={task} />
-						))}
-						{(scheduler?.tasks ?? []).length === 0 ? (
-							<Table.Tr>
-								<Table.Td colSpan={4}>
-									<Text c="dimmed" size="sm">
-										No scheduler tasks recorded yet.
-									</Text>
-								</Table.Td>
-							</Table.Tr>
-						) : null}
-					</Table.Tbody>
-				</Table>
-			</Table.ScrollContainer>
-
-			{(scheduler?.queue ?? []).length > 0 ? (
-				<>
-					<Group justify="space-between" className="scheduler-card-head sub">
-						<Text size="xs" fw={800} c="dimmed" tt="uppercase">
-							Queue
-						</Text>
-						<Badge variant="light">{scheduler?.queue.length ?? 0} recent</Badge>
-					</Group>
-					<Table.ScrollContainer minWidth={820}>
-						<Table className="diagnostics-table" verticalSpacing="sm">
-							<Table.Thead>
-								<Table.Tr>
-									<Table.Th>Work</Table.Th>
-									<Table.Th>Status</Table.Th>
-									<Table.Th>Priority</Table.Th>
-									<Table.Th>Age</Table.Th>
-								</Table.Tr>
-							</Table.Thead>
-							<Table.Tbody>
-								{(scheduler?.queue ?? []).slice(0, 10).map((item) => (
-									<QueueRow key={item.id} item={item} />
-								))}
-							</Table.Tbody>
-						</Table>
-					</Table.ScrollContainer>
-				</>
-			) : null}
-		</Card>
-	)
-}
-
-function SchedulerTaskRow({ task }: { task: ScheduledTaskSnapshot }) {
-	const state = task.state as
-		| { status?: string; consecutiveFailures?: number; lastError?: string | null }
-		| null
-		| undefined
-	const status = state?.status ?? (task.enabled ? "enabled" : "disabled")
-	const failures = state?.consecutiveFailures ?? 0
-	return (
-		<Table.Tr>
-			<Table.Td>
-				<Text fw={700} lineClamp={1}>
-					{task.taskId}
-				</Text>
-				<Text size="xs" c="dimmed" lineClamp={1}>
-					{task.id}
-				</Text>
-			</Table.Td>
-			<Table.Td>
-				<Badge
-					variant="light"
-					color={!task.enabled || status === "disabled" ? "gray" : failures > 0 ? "orange" : "teal"}
-				>
-					{status}
-				</Badge>
-				<Text size="xs" c="dimmed" mt={4}>
-					{describeTrigger(task.trigger)}
-				</Text>
-			</Table.Td>
-			<Table.Td>
-				<Text size="sm">
-					{task.nextEligibleInMs === null ? "no eligibility" : formatRelativeAge(task.nextEligibleInMs)}
-				</Text>
-				<Text size="xs" c="dimmed">
-					{describePolicy(task.policy)}
-				</Text>
-			</Table.Td>
-			<Table.Td>
-				<Text size="sm" c={failures > 0 ? "orange" : undefined}>
-					{failures}
-				</Text>
-				<Text size="xs" c="dimmed" lineClamp={1}>
-					{state?.lastError ?? "ok"}
-				</Text>
-			</Table.Td>
-		</Table.Tr>
-	)
-}
-
-function QueueRow({ item }: { item: WorkItemSnapshot }) {
-	return (
-		<Table.Tr>
-			<Table.Td>
-				<Text fw={700} lineClamp={1}>
-					{item.title ?? item.taskId}
-				</Text>
-				<Text size="xs" c="dimmed" lineClamp={1}>
-					{item.id}
-				</Text>
-			</Table.Td>
-			<Table.Td>
-				<Badge variant="light">{item.status}</Badge>
-				<Text size="xs" c="dimmed" mt={4}>
-					{item.scheduleId}
-				</Text>
-			</Table.Td>
-			<Table.Td>
-				<Text size="sm">p{item.priority}</Text>
-				<Text size="xs" c="dimmed" lineClamp={1}>
-					{item.dedupeKey ??
-						((item.eligibleInMs ?? 0) <= 0 ? "eligible" : `in ${formatRelativeAge(item.eligibleInMs)}`)}
-				</Text>
-			</Table.Td>
-			<Table.Td>
-				<Text size="sm">{formatRelativeAge(item.ageMs)} ago</Text>
-				<Text size="xs" c="dimmed" lineClamp={1}>
-					{item.error ?? "ok"}
-				</Text>
-			</Table.Td>
-		</Table.Tr>
-	)
-}
-
 function Fact({ label, value, tone = "normal" }: { label: string; value: string; tone?: "normal" | "warn" | "bad" }) {
 	return (
 		<div className={`diagnostics-fact ${tone}`}>
@@ -583,28 +397,10 @@ function Fact({ label, value, tone = "normal" }: { label: string; value: string;
 	)
 }
 
-// Render a value from an untyped record as text, falling back when it is absent or a
-// non-primitive (so objects never leak as "[object Object]").
-function primitiveText(value: unknown, fallback: string): string {
-	if (typeof value === "string" && value) return value
-	if (typeof value === "number" || typeof value === "boolean") return String(value)
-	return fallback
-}
-
-function describeTrigger(trigger: Record<string, unknown> | undefined) {
-	if (trigger?.type === "cron") return primitiveText(trigger.schedule, "cron")
-	if (trigger?.type === "stale_after") return `stale ${formatRelativeAge(Number(trigger.seconds ?? 0) * 1000)}`
-	return primitiveText(trigger?.type, "unknown")
-}
-
-function describePolicy(policy: Record<string, unknown> | undefined) {
-	return `${primitiveText(policy?.runWhen, "idle")} · p${primitiveText(policy?.priority, "0")}`
-}
-
 function capacityPercent(value: string | undefined): number {
 	if (!value) return 0
-	const parsed = Number(value.replace("%", ""))
-	return Number.isFinite(parsed) ? parsed : 0
+	const match = /(\d+(?:\.\d+)?)\s*%/.exec(value)
+	return match ? Math.min(100, Number(match[1])) : 0
 }
 
 function activityDetail(event: ActivityEnvelope): string {

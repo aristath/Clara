@@ -21,8 +21,6 @@ const Chat = lazy(() => import("./routes/Chat").then((module) => ({ default: mod
 const Artifacts = lazy(() => import("./routes/Artifacts").then((module) => ({ default: module.Artifacts })))
 const Diagnostics = lazy(() => import("./routes/Diagnostics").then((module) => ({ default: module.Diagnostics })))
 const Overview = lazy(() => import("./routes/Overview").then((module) => ({ default: module.Overview })))
-const Tasks = lazy(() => import("./routes/Tasks").then((module) => ({ default: module.Tasks })))
-const Runs = lazy(() => import("./routes/Runs").then((module) => ({ default: module.Runs })))
 const SettingsView = lazy(() => import("./routes/SettingsView").then((module) => ({ default: module.SettingsView })))
 const Profile = lazy(() => import("./routes/Profile").then((module) => ({ default: module.Profile })))
 const FilesView = lazy(() => import("./routes/FilesView").then((module) => ({ default: module.FilesView })))
@@ -61,8 +59,6 @@ export function App() {
 						<Route path="/overview" element={<Overview />} />
 						<Route path="/sessions" element={<Navigate to="/chat" replace />} />
 						<Route path="/archive" element={<Navigate to="/chat" replace />} />
-						<Route path="/tasks" element={<Tasks />} />
-						<Route path="/runs" element={<Runs />} />
 						<Route path="/files" element={<FilesView />} />
 						<Route path="/artifacts" element={<Artifacts />} />
 						<Route path="/profile" element={<Profile />} />

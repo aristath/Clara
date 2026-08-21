@@ -6,7 +6,6 @@ export const queryKeys = {
 	diagnostics: ["diagnostics"] as const,
 	health: ["health"] as const,
 	identity: ["identity"] as const,
-	scheduler: ["scheduler"] as const,
 	settings: ["settings"] as const,
 	skills: ["skills"] as const,
 	tools: ["tools"] as const,
@@ -29,23 +28,10 @@ export const queryKeys = {
 		stats: ["memory-stats"] as const,
 	},
 
-	runs: {
-		all: ["runs"] as const,
-		detailAll: ["run"] as const,
-		detail: (id: string | null) => ["run", id] as const,
-	},
-
 	sessions: {
 		all: ["sessions"] as const,
 		list: (archived = false) => ["sessions", archived] as const,
 		messagesAll: ["session-messages"] as const,
 		messages: (id: string | null) => ["session-messages", id] as const,
-	},
-
-	tasks: {
-		all: ["tasks"] as const,
-		detail: (id: string | null) => ["task", id] as const,
-		files: (id: string | null) => ["task-files", id] as const,
-		file: (id: string | null, name: string | null) => ["task-file", id, name] as const,
 	},
 }

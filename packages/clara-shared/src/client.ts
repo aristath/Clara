@@ -4,7 +4,6 @@ import type {
 	AuthStatus,
 	ChatEmbeddingIndexResult,
 	ClaraStatus,
-	DefinitionLintResult,
 	DiagnosticsResponse,
 	CalendarEvent,
 	CalendarEventInput,
@@ -21,22 +20,13 @@ import type {
 	MemoryUpdateInput,
 	Message,
 	MessageContent,
-	RunListItem,
-	RunDetail,
-	RunMode,
 	ReactionType,
-	SchedulerSnapshot,
 	SessionRow,
 	Settings,
 	SkillInput,
 	SkillRecord,
-	TaskDefinitionEntry,
-	TaskFileContent,
-	TaskFileInfo,
-	TaskMetaPatch,
 	TodoItem,
 	TodoItemInput,
-	TaskPayload,
 	ToolCatalogResponse,
 	UserProfile,
 	UserProfileDetails,
@@ -79,7 +69,6 @@ export interface BootstrapState {
 	users: UserProfile[]
 	activeUserId: string
 	sessions: SessionRow[]
-	scheduler: SchedulerSnapshot
 }
 
 export class ClaraApiError extends Error {
@@ -113,13 +102,12 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		baseUrl,
 
 		async bootstrap(): Promise<BootstrapState> {
-			const [settings, health, agents, usersState, sessions, scheduler] = await Promise.all([
+			const [settings, health, agents, usersState, sessions] = await Promise.all([
 				request<Settings>("/api/settings"),
 				request<HealthResponse>("/api/health"),
 				request<AgentConfig[]>("/api/agents"),
 				request<{ users: UserProfile[]; activeUserId: string }>("/api/users"),
 				request<SessionRow[]>("/api/sessions"),
-				request<SchedulerSnapshot>("/api/scheduler"),
 			])
 			return {
 				settings,
@@ -128,7 +116,6 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				users: usersState.users,
 				activeUserId: usersState.activeUserId,
 				sessions,
-				scheduler,
 			}
 		},
 
@@ -280,73 +267,6 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			stopRun: async (runId: string) => {
 				await requestEmpty(`/api/chat?runId=${encodeURIComponent(runId)}`, { method: "DELETE" })
 			},
-		},
-
-		tasks: {
-			list: () => request<TaskDefinitionEntry[]>("/api/tasks"),
-			get: (id: string) => request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}`),
-			create: (name: string) => request<TaskPayload>("/api/tasks", jsonInit("POST", { name })),
-			save: (id: string, markdown: string) =>
-				request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}`, jsonInit("PUT", { markdown })),
-			delete: (id: string) => request<{ ok: true }>(`/api/tasks/${encodeURIComponent(id)}`, { method: "DELETE" }),
-			validate: (id: string) => request<DefinitionLintResult>(`/api/tasks/${encodeURIComponent(id)}/validate`),
-			listFiles: (id: string) => request<TaskFileInfo[]>(`/api/tasks/${encodeURIComponent(id)}/files`),
-			getFile: (id: string, name: string) =>
-				request<TaskFileContent>(`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`),
-			saveFile: (id: string, name: string, content: string) =>
-				request<TaskFileInfo>(
-					`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`,
-					jsonInit("PUT", { content }),
-				),
-			createFile: (id: string, name: string, content = "") =>
-				request<TaskFileInfo>(
-					`/api/tasks/${encodeURIComponent(id)}/files`,
-					jsonInit("POST", { name, content }),
-				),
-			deleteFile: (id: string, name: string) =>
-				request<{ ok: true }>(`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`, {
-					method: "DELETE",
-				}),
-			saveMeta: (id: string, patch: TaskMetaPatch) =>
-				request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}/meta`, jsonInit("PUT", patch)),
-			startRun: async (
-				id: string,
-				mode: RunMode,
-				options: { inputs?: Record<string, string>; signal?: AbortSignal } = {},
-			): Promise<ReadableStream<Uint8Array>> => {
-				const response = await fetcher(apiUrl(baseUrl, `/api/tasks/${encodeURIComponent(id)}/run`), {
-					...jsonInit("POST", { mode, ...(options.inputs ? { inputs: options.inputs } : {}) }),
-					signal: options.signal,
-				})
-				if (!response.ok) throw await errorFromResponse(response)
-				if (!response.body) throw new ClaraApiError("Empty response", response.status, "")
-				return response.body
-			},
-			reconnectRun: async (id: string, signal?: AbortSignal): Promise<ReadableStream<Uint8Array> | null> => {
-				const response = await fetcher(apiUrl(baseUrl, `/api/tasks/${encodeURIComponent(id)}/run`), { signal })
-				if (response.status === 204) return null
-				if (!response.ok) throw await errorFromResponse(response)
-				return response.body
-			},
-			stopRun: (id: string) => requestEmpty(`/api/tasks/${encodeURIComponent(id)}/run`, { method: "DELETE" }),
-		},
-
-		scheduler: {
-			get: () => request<SchedulerSnapshot>("/api/scheduler"),
-			enqueue: (
-				task: string,
-				options: {
-					inputs?: Record<string, string>
-					title?: string
-					dedupeKey?: string
-					priority?: number
-				} = {},
-			) => request<unknown>("/api/scheduler", jsonInit("POST", { task, ...options })),
-		},
-
-		runs: {
-			list: (limit = 50) => request<RunListItem[]>(`/api/runs?limit=${limit}`),
-			get: (id: string, limit = 200) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}?limit=${limit}`),
 		},
 
 		diagnostics: {

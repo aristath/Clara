@@ -426,7 +426,6 @@ export function ChatScreen() {
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(targetSessionId) }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.runs.all }),
 			])
 		}
 	}
@@ -724,7 +723,6 @@ export function ChatScreen() {
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(sessionId) }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.runs.all }),
 			])
 		}
 	}
