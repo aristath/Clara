@@ -1,0 +1,80 @@
+[
+	{
+		"name": "key-ordering",
+		"input": {
+			"zebra": 1,
+			"apple": "two",
+			"mango": {
+				"y": 3,
+				"b": [4, 5],
+				"a": null
+			}
+		},
+		"expect": {
+			"canonical": "{\"apple\":\"two\",\"mango\":{\"a\":null,\"b\":[4,5],\"y\":3},\"zebra\":1}",
+			"sha256": "58ff465830041f089cbca14e867be29d32843dfaef0d094786fe77de3b23a9de"
+		}
+	},
+	{
+		"name": "unicode-and-escapes",
+		"input": {
+			"text": "héllo \"quoted\" \\ back\nnew\tline \u0001 control — 中文 emoji ✨"
+		},
+		"expect": {
+			"canonical": "{\"text\":\"héllo \\\"quoted\\\" \\\\ back\\nnew\\tline \\u0001 control — 中文 emoji ✨\"}",
+			"sha256": "cc8a7576eb23e7bfad2de75d37ecf3b16d47b6c64e05730a67bd8f749f2d9e02"
+		}
+	},
+	{
+		"name": "integers",
+		"input": {
+			"big": 9007199254740991,
+			"neg": -7,
+			"zero": 0,
+			"tiny": 1
+		},
+		"expect": {
+			"canonical": "{\"big\":9007199254740991,\"neg\":-7,\"tiny\":1,\"zero\":0}",
+			"sha256": "d8927f61781df96a56d850a0d0390dbf77d0702130f378f7cb166df0113b2c13"
+		}
+	},
+	{
+		"name": "booleans-null",
+		"input": {
+			"a": true,
+			"b": false,
+			"c": null,
+			"d": [true, false, null]
+		},
+		"expect": {
+			"canonical": "{\"a\":true,\"b\":false,\"c\":null,\"d\":[true,false,null]}",
+			"sha256": "358fab3b770b6ae118649fcb6ccf3a1bd5fc01d16049652b2025a879f82dfefc"
+		}
+	},
+	{
+		"name": "empty-structures",
+		"input": {
+			"obj": {},
+			"arr": [],
+			"str": ""
+		},
+		"expect": {
+			"canonical": "{\"arr\":[],\"obj\":{},\"str\":\"\"}",
+			"sha256": "3232586cd023c34b39feb5ba31617ccceb01f5b984c35034a83c4d5b7765f0ce"
+		}
+	},
+	{
+		"name": "realistic-message-row",
+		"input": {
+			"id": 12345,
+			"session_id": "s_abc123",
+			"role": "assistant",
+			"content": "{\"version\":1,\"parts\":[{\"type\":\"text\",\"text\":\"Buy milk 🥛\"}]}",
+			"created_at": 1755811200000
+		},
+		"expect": {
+			"canonical": "{\"content\":\"{\\\"version\\\":1,\\\"parts\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"Buy milk 🥛\\\"}]}\",\"created_at\":1755811200000,\"id\":12345,\"role\":\"assistant\",\"session_id\":\"s_abc123\"}",
+			"sha256": "347f9b9393b7362445cc1e993c53cdfa29e8839f56993f7719f14518a94e11b9"
+		}
+	}
+]

@@ -25,6 +25,7 @@
 		"web:check": "npm run check -w @clara/web",
 		"web:preview": "npm run preview -w @clara/web",
 		"shared:check": "npm run check -w @clara/shared",
+		"pipe:check": "npm run check -w @clara/pipe",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"test:e2e": "npm run web:build && vitest run --config vitest.e2e.config.ts",
