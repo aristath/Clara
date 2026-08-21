@@ -193,6 +193,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					}
 				}
 				lastAssistantContent = turn.assistantContent
+				run.acceptingSteers = false
 				break
 			}
 

@@ -40,6 +40,7 @@ function fakeRun(sessionId = ""): ChatRun {
 		assistantContent: "",
 		toolParts: [],
 		steeringQueue: [],
+		acceptingSteers: true,
 	}
 }
 

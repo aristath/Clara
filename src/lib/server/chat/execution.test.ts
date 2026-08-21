@@ -94,6 +94,7 @@ function fakeRun(): ChatRun {
 		assistantContent: "",
 		toolParts: [],
 		steeringQueue: [],
+		acceptingSteers: true,
 	}
 }
 
@@ -508,6 +509,39 @@ describe("chat execution steering", () => {
 		)
 		expect(secondCall.messages[steerIndex - 1]).toMatchObject({ role: "assistant", content: "final answer" })
 		expect(mocks.splitAssistantMessage).toHaveBeenCalledTimes(1)
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+
+	it("stops accepting steers before final async compaction work", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = persistentRun()
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: { defaultModel: "model", contextSize: 10 },
+			effectiveTemperature: undefined,
+			cleanMessages: [],
+			client: {},
+			mcpHandles: [],
+			toolContext: {},
+			tools: [],
+			workspace: "/tmp",
+			systemMessages: [],
+		})
+		mocks.streamAssistantTurn.mockResolvedValueOnce({
+			emittedContent: "final answer",
+			assistantContent: "final answer",
+			lastUsageTokens: 9,
+			tokenSeq: 0,
+			toolCalls: [],
+		})
+		mocks.compactConversation.mockImplementationOnce(() => {
+			expect(run.acceptingSteers).toBe(false)
+			return Promise.resolve([{ role: "assistant", content: "compact" }])
+		})
+
+		await executeChatRun(run, { messages: [{ role: "user", content: "do the thing" }] })
+
+		expect(mocks.compactConversation).toHaveBeenCalledTimes(1)
+		expect(run.acceptingSteers).toBe(false)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
 })

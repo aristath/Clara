@@ -52,6 +52,14 @@ interface StreamTarget {
 	removeOnEmpty: boolean
 }
 
+interface SendChatMessageOptions {
+	skillId?: string
+	imageOverride?: ImagePart[]
+	existingOverride?: LocalChatMessage[]
+	targetSessionId?: string
+	agentId?: string | null
+}
+
 export function ChatScreen() {
 	const queryClient = useQueryClient()
 	const setHeaderActions = useSetHeaderActions()
@@ -90,7 +98,6 @@ export function ChatScreen() {
 	const activeIdRef = useRef<string | null>(null)
 	const runningSessionIdRef = useRef<string | null>(null)
 	const reconnectSessionRef = useRef<string | null>(null)
-	const messagesRef = useRef<LocalChatMessage[]>([])
 	const runGenerationRef = useRef(0)
 	// Set while the user viewed another session (or no session) during a run, so that
 	// returning to the running session can tell "I left and came back" (reload the
@@ -151,10 +158,6 @@ export function ChatScreen() {
 	useEffect(() => {
 		activeIdRef.current = activeId
 	}, [activeId])
-
-	useEffect(() => {
-		messagesRef.current = messages
-	}, [messages])
 
 	useEffect(() => {
 		runningSessionIdRef.current = runningSessionId
@@ -337,19 +340,18 @@ export function ChatScreen() {
 		await sendChatMessage(text)
 	}
 
-	async function sendChatMessage(
-		text: string,
-		skillId?: string,
-		imageOverride?: ImagePart[],
-		existingOverride?: LocalChatMessage[],
-	) {
-		const images = imageOverride ?? pendingImages
+	async function sendChatMessage(text: string, options: SendChatMessageOptions = {}) {
+		const images = options.imageOverride ?? pendingImages
 		if (archivedMode || (!text && images.length === 0)) return
 
 		const generation = ++runGenerationRef.current
-		const targetSessionId = await ensureSession()
-		const existingMessages = existingOverride ?? (activeIdRef.current === targetSessionId ? messages : [])
+		const targetSessionId = options.targetSessionId ?? (await ensureSession())
+		const targetIsActive = activeIdRef.current === targetSessionId
+		const existingMessages =
+			options.existingOverride ??
+			(targetIsActive ? messages : (await loadSessionMessages(targetSessionId)).messages.map(messageFromRow))
 		const content = messageContentFromTextAndImages(text, images)
+		const agentId = options.agentId ?? (targetIsActive ? (firstNonEmpty(activeSession?.agent_id) ?? null) : null)
 		// Local de-dup key. crypto.randomUUID() is unavailable on Clara's plain-HTTP LAN deployment.
 		// eslint-disable-next-line react-hooks/purity -- Date.now()/Math.random() required for the optimistic key
 		const keySeed = `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -362,15 +364,17 @@ export function ChatScreen() {
 			clientKey: assistantKey,
 		}
 
-		setDraft("")
-		setCommandPanel(null)
-		setCommandStatus(null)
-		setPendingImages([])
-		setUploadError("")
-		setEditingIndex(null)
-		setStreamError("")
-		setContextUsage(null)
-		setMessages([...existingMessages, userMessage, assistantMessage])
+		if (targetIsActive) {
+			setDraft("")
+			setCommandPanel(null)
+			setCommandStatus(null)
+			setPendingImages([])
+			setUploadError("")
+			setEditingIndex(null)
+			setStreamError("")
+			setContextUsage(null)
+			setMessages([...existingMessages, userMessage, assistantMessage])
+		}
 
 		const controller = new AbortController()
 		abortRef.current = controller
@@ -388,8 +392,8 @@ export function ChatScreen() {
 					messages: [...existingMessages, persistedUserMessage],
 					sessionId: targetSessionId,
 					temperature,
-					agentId: firstNonEmpty(activeSession?.agent_id) ?? null,
-					skillId,
+					agentId,
+					skillId: options.skillId,
 				},
 				controller.signal,
 			)
@@ -402,8 +406,10 @@ export function ChatScreen() {
 		} catch (error) {
 			if (!isAbortError(error)) {
 				const message = error instanceof Error ? error.message : String(error)
-				setStreamError(message)
-				updateMessageByKey(assistantKey, { ...assistantMessage, content: textContent(`Error: ${message}`) })
+				if (activeIdRef.current === targetSessionId) {
+					setStreamError(message)
+					updateMessageByKey(assistantKey, { ...assistantMessage, content: textContent(`Error: ${message}`) })
+				}
 				notifications.show({ color: "red", title: "Chat failed", message })
 			}
 		} finally {
@@ -430,6 +436,7 @@ export function ChatScreen() {
 		if (archivedMode || (!text && images.length === 0)) return
 		const targetSessionId = runningSessionId
 		if (!targetSessionId) return
+		const targetAgentId = firstNonEmpty(activeSession?.agent_id) ?? null
 		const content = messageContentFromTextAndImages(text, images)
 		// Local de-dup key. crypto.randomUUID() is unavailable on Clara's plain-HTTP LAN deployment.
 		// eslint-disable-next-line react-hooks/purity -- Date.now()/Math.random() required for the optimistic key
@@ -464,9 +471,14 @@ export function ChatScreen() {
 			})
 			if (error instanceof ClaraApiError && error.status === 404) {
 				// The run ended before the steer was accepted: drop the optimistic row and
-				// send the same content as a regular new turn instead.
-				const base = messagesRef.current.filter((message) => message.clientKey !== steerKey)
-				await sendChatMessage(text, undefined, images, base)
+				// send the same content as a regular new turn in the original session.
+				const loaded = await loadSessionMessages(targetSessionId)
+				await sendChatMessage(text, {
+					imageOverride: images,
+					existingOverride: loaded.messages.map(messageFromRow),
+					targetSessionId,
+					agentId: targetAgentId,
+				})
 				return
 			}
 			// Any other failure means the steer was never accepted, so nothing was
@@ -491,7 +503,7 @@ export function ChatScreen() {
 				return true
 			}
 			setCommandStatus({ kind: "info", text: `Using skill: ${skill.name}` })
-			await sendChatMessage(text, skill.id)
+			await sendChatMessage(text, { skillId: skill.id })
 			return true
 		}
 
@@ -653,7 +665,7 @@ export function ChatScreen() {
 		if (!text && images.length === 0) return
 		const truncated = await truncateAt(editingIndex)
 		cancelEdit()
-		if (truncated) await sendChatMessage(text, undefined, images, truncated)
+		if (truncated) await sendChatMessage(text, { imageOverride: images, existingOverride: truncated })
 	}
 
 	async function react(messageId: number, type: ReactionType) {
