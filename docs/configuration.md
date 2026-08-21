@@ -2,17 +2,17 @@
 
 Settings control the LLM endpoint, MCP servers, profile workspace label, memory
 injection, activity heartbeat interval, tool permissions, tool-intent guard,
-and post-run hooks.
+and the daily soul update job.
 
 Clara's visible terminal status is stored in `~/.clara/app.sqlite` and updated
 through the `set_status` tool. The foreground TUI reads the shared status value
-alongside scheduler, calendar, todo, and system state.
+alongside calendar, todo, and system state.
 
 ## Ownership
 
 Device settings live in `~/.clara/app.sqlite`. They include the LLM endpoint,
-MCP servers, memory backend, scheduler/runtime settings, tool permissions, the
-tool-intent guard, and post-run hooks.
+MCP servers, memory backend, tool permissions, the
+tool-intent guard, and soul update settings.
 
 User preferences live in `~/.clara/users/<user-id>/settings.json`. They include
 profile-level preferences such as context size, profile workspace label, and
@@ -33,11 +33,10 @@ memory-context display settings.
 ## Tool Permissions
 
 Tool permissions are device settings edited in Settings. They have separate
-profiles for chat, tasks, and autonomy, so a tool can be available in normal
-conversation without being exposed to scheduled or manual task runs.
+profiles for chat and autonomy, so a tool can be available in normal
+conversation without being exposed to autonomous turns.
 
-Task prompt, MAGI, condition, and deterministic tool steps use the `tasks`
-profile. Chat runs use `chat`; autonomy turns use `autonomy`.
+Chat runs use `chat`; autonomy turns use `autonomy`.
 
 ## Tool Intent Guard
 
@@ -55,8 +54,8 @@ newline-based phrase lists:
 ## Core And Overlays
 
 User agents and skills use shared overlay files under `~/.clara/agents` and
-`~/.clara/skills`. Local task definitions live in `~/.clara/tasks`.
+`~/.clara/skills`.
 
-Tasks, agents, and skills load from Core first, then from `~/.clara`. If the
+Agents and skills load from Core first, then from `~/.clara`. If the
 same id exists in both places, the `~/.clara` file is the active customized
-version. UI edits to Core tasks and skills write local overlay files.
+version. UI edits to Core agents and skills write local overlay files.

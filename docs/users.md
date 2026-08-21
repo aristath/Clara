@@ -15,7 +15,7 @@ User preferences: ~/.clara/users/<active-user>/settings.json
 ````
 
 The Settings UI saves each half separately. LLM endpoint, MCP servers, memory
-backend, and post-run hooks are device settings. Workspace, context size, and
+backend are device settings. Workspace, context size, and
 memory-context preferences are user preferences.
 
 Telegram is a shared bot with per-sender routing:
