@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { canonicalJson, sha256Hex } from "./canonical.ts"
+import { canonicalJson, canonicalJsonLoose, sha256Hex } from "./canonical.ts"
 import { FrameParser } from "./frames.ts"
 import type { CanonicalVectorCase, FrameVectorCase, SyncVectorCase } from "./vectors.ts"
 import { buildStore, hexToBytes, runSyncStep } from "./vectors.ts"
@@ -10,6 +10,7 @@ const vectorsDir = fileURLToPath(new URL("../vectors", import.meta.url))
 const load = async (name: string): Promise<unknown> => JSON.parse(await readFile(`${vectorsDir}/${name}`, "utf8"))
 
 const canonicalCases = (await load("canonical.json")) as CanonicalVectorCase[]
+const canonicalLooseCases = (await load("canonical-loose.json")) as CanonicalVectorCase[]
 const frameCases = (await load("frames.json")) as FrameVectorCase[]
 const syncCases = (await load("sync.json")) as SyncVectorCase[]
 
@@ -17,6 +18,16 @@ describe("vectors: canonical (cross-language pins)", () => {
 	for (const c of canonicalCases) {
 		it(c.name, async () => {
 			const canonical = canonicalJson(c.input)
+			expect(canonical).toBe(c.expect.canonical)
+			expect(await sha256Hex(canonical)).toBe(c.expect.sha256)
+		})
+	}
+})
+
+describe("vectors: canonical-loose (JSON-column contents, cross-language pins)", () => {
+	for (const c of canonicalLooseCases) {
+		it(c.name, async () => {
+			const canonical = canonicalJsonLoose(c.input)
 			expect(canonical).toBe(c.expect.canonical)
 			expect(await sha256Hex(canonical)).toBe(c.expect.sha256)
 		})

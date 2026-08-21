@@ -14,7 +14,7 @@
  * settings (redacted), status, assets.
  */
 
-import { canonicalJson, canonicalSha256Hex, logCursor, DEFAULT_BATCH_CAP } from "@clara/pipe"
+import { canonicalJsonLoose, canonicalSha256Hex, logCursor, DEFAULT_BATCH_CAP } from "@clara/pipe"
 import type { SyncCursors } from "@clara/pipe"
 import { getSessionsHandle } from "$lib/server/core/user-db"
 import type { AppHandle } from "$lib/server/core/app-db/index"
@@ -57,15 +57,16 @@ export function defaultStores(): SyncStores {
 function jsonColumn(value: unknown): string | null {
 	if (value === null || value === undefined) return null
 	if (typeof value === "string") {
-		// DB JSON columns are stored as text; canonicalize the parsed value so
-		// whitespace/key-order differences never change the version.
+		// DB JSON columns are stored as text; canonicalize the parsed value (LOOSE —
+		// user/LLM JSON may contain floats like 0.35, which the strict form forbids)
+		// so whitespace/key-order differences never change the version.
 		try {
-			return canonicalJson(JSON.parse(value))
+			return canonicalJsonLoose(JSON.parse(value))
 		} catch {
-			return canonicalJson(value)
+			return canonicalJsonLoose(value)
 		}
 	}
-	return canonicalJson(value)
+	return canonicalJsonLoose(value)
 }
 
 function realColumn(value: unknown): string | null {

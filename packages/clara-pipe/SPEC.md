@@ -93,12 +93,25 @@ Two implementations must produce byte-identical canonical JSON. Rules:
   control chars U+0000–U+001F (`\b \f \n \r \t` short forms, others `\u00XX`).
   Non-ASCII is NOT `\u`-escaped.
 - Numbers: **safe integers only**, minimal decimal form, `-0` → `0`.
-  (v1 changelog rows contain no other numbers — §6.)
+  (v1 changelog ROWS contain no other numbers — §6.)
 - `true` / `false` / `null` literals; arrays preserve order.
 
+**Loose canonical (JSON-column contents only):** `canonicalJsonLoose` is the
+same rule set EXCEPT numbers — non-safe-integer numbers serialize as their JSON
+number literal (the JSON.stringify form: `0.35`, `1e+21`, `1e-7`) instead of
+throwing. It exists because JSON columns (message content, todo/event
+metadata, `at`, `recurrence`, `tags`, `dependencies`) hold arbitrary user/LLM
+JSON that may contain floats; those values are canonicalized INTO row strings
+(§6) before the strict form ever sees the rows. Safe integers serialize
+identically in both forms, so integer data hashes the same. Vectors:
+`vectors/canonical-loose.json`. Cross-language note: Kotlin must match JSON
+number-literal formatting for doubles — a mismatch fails a checksum, which
+fails safe by re-requesting from the last-good cursor (never silent corruption).
+
 Check digests: `sha256` over the UTF-8 bytes of the canonical form, hex
-lowercase. The vectors in `vectors/canonical.json` pin both the canonical
-string and its digest — every implementation must reproduce them.
+lowercase. The vectors in `vectors/canonical.json` (strict) and
+`vectors/canonical-loose.json` (loose) pin both the canonical string and its
+digest — every implementation must reproduce them.
 
 ## 6. Sync (cursor-based changelog)
 
@@ -112,6 +125,14 @@ Each log entity carries a **dual cursor**:
 ```
 
 - `added`: rows with `id > cursor.id`, ascending, capped by the batch cap.
+
+**Row canonicalization:** DB JSON columns are stored as text but travel as
+their **loose-canonical string** (parsed + `canonicalJsonLoose`), so
+whitespace/key-order drift in the DB never changes versions or checksums, and
+floats inside user/LLM JSON (`0.35`) are representable (§5 loose). REAL row
+fields (e.g. `todo_items.sort_order`) travel as decimal strings for the same
+reason — the strict canonical form never sees a non-integer number in a row.
+
 - `deleted`: ids from the append-only **tombstone table** (`sync_deletes`:
   `entity, id, seq` — the core records a tombstone whenever it deletes a log
   row) with `seq > cursor.del`. Tombstones are reported in full (unbounded);

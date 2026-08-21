@@ -1,5 +1,5 @@
 {
 	"schema": 1,
 	"description": " Frozen cross-language test vectors for the Clara pipe protocol. The TS runner (src/vectors.test.ts) and the Kotlin port must both pass these files.",
-	"files": ["canonical.json", "frames.json", "sync.json"]
+	"files": ["canonical.json", "frames.json", "sync.json", "canonical-loose.json"]
 }
