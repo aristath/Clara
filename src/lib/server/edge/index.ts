@@ -1,0 +1,64 @@
+/**
+ * Pipe edge (M3) — box-side entry point.
+ *
+ * Wires the pipe pieces: device identity (Ed25519 + cert), the paired-device
+ * registry (app DB), and the TLS pipe server. Gated by the `pipe` device
+ * setting (absent = enabled, soulUpdate pattern) — read at start time, so
+ * disabling it is a settings change + service restart.
+ *
+ * M3: LAN rung only. DHT + Tor rungs arrive in M5 (see dht.ts / tor.ts
+ * stubs) — the boot supervisor + rung health model build on this seam.
+ */
+
+import { loadDeviceSettings } from "$lib/server/core/settings"
+import { emitActivity } from "$lib/server/observability/activity"
+import { getBoxIdentity, pipeQrPayload } from "./identity"
+import { startPipeServer, PIPE_DEFAULT_PORT, type PipeServer } from "./pipe-server"
+
+let active: PipeServer | null = null
+
+export function pipeState(): { running: boolean; port: number | null } {
+	return { running: active !== null, port: active?.port ?? null }
+}
+
+/** Start the pipe edge if the setting allows. Idempotent. */
+export function startPipeEdge(): void {
+	if (active) return
+	const settings = loadDeviceSettings()
+	if (settings.pipe?.enabled === false) {
+		emitActivity({ type: "edge.disabled", reason: "pipe.enabled=false" })
+		return
+	}
+	const port = typeof settings.pipe?.port === "number" ? settings.pipe.port : PIPE_DEFAULT_PORT
+	startPipeServer(port)
+		.then((server) => {
+			active = server
+			emitActivity({
+				type: "edge.ready",
+				port: server.port,
+				rungs: ["lan"],
+				pubkey: getBoxIdentity().publicKeyBase64,
+			})
+		})
+		.catch((err) => {
+			emitActivity({
+				type: "edge.failed",
+				port,
+				error: err instanceof Error ? err.message : String(err),
+			})
+		})
+}
+
+export async function stopPipeEdge(): Promise<void> {
+	if (!active) return
+	const server = active
+	active = null
+	await server.close().catch(() => undefined)
+}
+
+/** The QR payload for the web Connect screen (pairing UX). */
+export function currentQrPayload(): string | null {
+	const state = pipeState()
+	if (!state.port) return null
+	return pipeQrPayload(state.port)
+}

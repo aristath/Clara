@@ -1,0 +1,326 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { X509Certificate, generateKeyPairSync } from "node:crypto"
+import { connect as tlsConnect, type TLSSocket } from "node:tls"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import type { ServerType } from "@hono/node-server"
+import { canonicalSha256Hex, encodeFrame, FrameParser } from "@clara/pipe"
+import type { PipeFrame } from "@clara/pipe"
+
+/**
+ * M3 gate — the pipe over real TLS: a REAL server on a random port, a real
+ * TLS client that PINNED the box's public key (as the phone will, from the
+ * QR), then the full flow: hello → auth (PIN pairing) → sync (checksum
+ * verified) → write (todo) → chat.send → stream → revoke → re-pair.
+ *
+ * The frame codec is the frozen @clara/pipe implementation; the wire is real
+ * TLS on a real port — this is the same protocol the Android app speaks.
+ */
+
+let claraDir: string
+let server: ServerType
+let baseURL = ""
+let cookie = ""
+let pipePort: number
+let boxPubkey: string
+
+// The phone's identity for this test (fresh Ed25519, like a new app install).
+let phonePubkey: string
+const phoneLabel = "test-phone"
+
+interface PipeClient {
+	socket: TLSSocket
+	send(frame: Omit<PipeFrame, "seq">): void
+	next(): Promise<PipeFrame>
+	close(): void
+}
+
+let client: PipeClient | null = null
+const openedClients = new Set<PipeClient>()
+
+// Wire delta shapes (SPEC §6) — typed for assertions.
+interface LogDelta {
+	kind: "log"
+	added: Record<string, unknown>[]
+	deleted: number[]
+	cursor: { id: number; del: number }
+}
+interface StateDelta {
+	kind: "state"
+	version: string
+	snapshot?: Record<string, unknown>[]
+}
+type Delta = LogDelta | StateDelta
+interface SyncRes {
+	entities: Record<string, Delta>
+	batchSha256: string
+	truncated?: boolean
+}
+interface AckRef {
+	id?: number
+	sessionId?: string
+}
+interface WriteAck {
+	ok: boolean
+	ref?: AckRef
+	error?: string
+}
+
+async function api(path: string, init?: RequestInit): Promise<Response> {
+	return fetch(`${baseURL}${path}`, {
+		...init,
+		headers: { "content-type": "application/json", cookie, ...(init?.headers ?? {}) },
+	})
+}
+
+async function json<T>(response: Response): Promise<T> {
+	return (await response.json()) as T
+}
+
+function openClient(): Promise<PipeClient> {
+	return new Promise((resolve, reject) => {
+		const socket = tlsConnect({ host: "127.0.0.1", port: pipePort, rejectUnauthorized: false }, () => {
+			// Pinning: the cert's pubkey MUST equal the pinned identity (QR).
+			const cert = socket.getPeerCertificate()
+			if (!cert?.valid_to || !cert.raw) return reject(new Error("no peer certificate"))
+			const x509 = new X509Certificate(cert.raw)
+			const spki = x509.publicKey.export({ type: "spki", format: "der" }) as Buffer
+			const rawPub = spki.subarray(spki.length - 32).toString("base64")
+			if (rawPub !== boxPubkey) return reject(new Error("certificate pubkey does not match pinned identity"))
+			resolve(makeClient(socket))
+		})
+		socket.on("error", reject)
+	})
+}
+
+function makeClient(socket: TLSSocket): PipeClient {
+	const parser = new FrameParser()
+	let seq = 0
+	const queue: PipeFrame[] = []
+	const waiters: ((frame: PipeFrame) => void)[] = []
+	socket.on("data", (chunk: Buffer) => {
+		try {
+			for (const frame of parser.feed(new Uint8Array(chunk))) {
+				if (waiters.length > 0) waiters.shift()!(frame)
+				else queue.push(frame)
+			}
+		} catch {
+			// Fatal frame error: connection drops.
+		}
+	})
+	return {
+		socket,
+		send(frame) {
+			seq += 1
+			// SAFETY: frame always carries `t` at every call site; encodeFrame re-validates.
+			socket.write(encodeFrame({ ...frame, seq } as PipeFrame))
+		},
+		next() {
+			if (queue.length > 0) return Promise.resolve(queue.shift()!)
+			return new Promise<PipeFrame>((resolve) => waiters.push(resolve))
+		},
+		close() {
+			socket.end()
+		},
+	}
+}
+
+async function handshakeAndPair(label = phoneLabel): Promise<void> {
+	client?.close()
+	client = await openClient()
+	openedClients.add(client)
+	client.send({ t: "hello", role: "phone", client: { name: label, version: "0.0.1" } })
+	const helloAck = await client.next()
+	expect(helloAck.t).toBe("hello.ack")
+
+	client.send({ t: "auth", phonePubkey, user: "user-1", pin: "0000", label })
+	const authAck = await client.next()
+	expect(authAck.t).toBe("auth.ack")
+	expect(authAck.user).toBe("user-1")
+}
+
+async function sync(cursors: Record<string, unknown> = {}): Promise<SyncRes> {
+	client!.send({ t: "sync.req", cursors })
+	const res = await client!.next()
+	expect(res.t).toBe("sync.res")
+	// SAFETY: the server's sync.res matches SyncRes; the checksum check below is the real guard.
+	const out = res as unknown as SyncRes
+	// The client's job: verify the checksum BEFORE trusting the entities.
+	expect(out.batchSha256).toBe(await canonicalSha256Hex(out.entities))
+	return out
+}
+
+async function write(op: string, payload: Record<string, unknown>, idemKey: string): Promise<WriteAck> {
+	client!.send({ t: "write", op: op, payload, idemKey })
+	const res = await client!.next()
+	expect(res.t).toBe("write.ack")
+	// SAFETY: write.ack fields are exactly {ok, ref?, error?, retryable?}.
+	return res as unknown as WriteAck
+}
+
+function stateDeltaOf(res: SyncRes, entity: string): StateDelta {
+	const delta = res.entities[entity]
+	if (delta?.kind !== "state") throw new Error(`${entity} missing or not a state delta`)
+	return delta
+}
+
+beforeAll(async () => {
+	claraDir = mkdtempSync(join(tmpdir(), "clara-e2e-pipe-"))
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: claraDir,
+		SHARED_DIR: join(claraDir, "shared"),
+		USERS_DIR: join(claraDir, "users"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_TASK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+	}))
+	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
+		streamLoopProtectedChatCompletion: () => ({
+			*[Symbol.asyncIterator]() {
+				yield { choices: [{ index: 0, delta: { content: "hello from the pipe" } }] }
+			},
+		}),
+		createLoopProtectedChatCompletion: () => ({}),
+	}))
+
+	const { createApp } = await import("../../../app")
+	const app = createApp()
+	const { serve } = await import("@hono/node-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
+
+	const login = await api("/api/auth/login", {
+		method: "POST",
+		body: JSON.stringify({ userId: "user-1", pin: "0000" }),
+	})
+	expect(login.ok).toBe(true)
+	cookie = login.headers.get("set-cookie")?.split(";")[0] ?? ""
+
+	const prefs = await api("/api/settings/device", {
+		method: "POST",
+		body: JSON.stringify({
+			defaultModel: "e2e-model",
+			llmBaseUrl: "http://localhost:9",
+			llmApiKey: "e2e-key",
+			mcpServers: [],
+		}),
+	})
+	expect(prefs.ok).toBe(true)
+
+	// Start the pipe edge (production starts it via startBackgroundServices).
+	const { startPipeEdge, pipeState } = await import("$lib/server/edge")
+	startPipeEdge()
+	const deadline = Date.now() + 15_000
+	while (Date.now() < deadline) {
+		if (pipeState().running) break
+		await new Promise((r) => setTimeout(r, 50))
+	}
+	expect(pipeState().running).toBe(true)
+	pipePort = pipeState().port!
+
+	// The "pinned identity" the phone got from the QR (here: the status API).
+	const status = await json<{ enabled: boolean; port: number; pubkey: string | null }>(await api("/api/pipe/status"))
+	expect(status.enabled).toBe(true)
+	boxPubkey = status.pubkey!
+
+	const keypair = generateKeyPairSync("ed25519")
+	const spki = keypair.publicKey.export({ type: "spki", format: "der" }) as Buffer
+	phonePubkey = spki.subarray(spki.length - 32).toString("base64")
+}, 120_000)
+
+afterAll(async () => {
+	for (const c of openedClients) c.close()
+	client?.close()
+	const { stopPipeEdge } = await import("$lib/server/edge")
+	await stopPipeEdge()
+	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	rmSync(claraDir, { recursive: true, force: true })
+	vi.doUnmock("$lib/server/core/paths")
+	vi.doUnmock("$lib/server/llm/loop-protected-chat")
+})
+
+describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
+	it("pairs via PIN, syncs with a verified checksum, and round-trips a write", async () => {
+		await handshakeAndPair()
+
+		// Baseline sync: well-formed, checksum verified inside sync().
+		const base = await sync()
+		expect(base.entities.messages).toBeDefined()
+		expect(base.entities.todos).toBeDefined()
+
+		// Write: create a todo through the pipe.
+		const ack = await write("todo.create", { title: "Pipe todo", priority: "low" }, "e2e-pipe-todo-0001")
+		expect(ack.ok).toBe(true)
+		expect(ack.ref?.id).toBeTypeOf("number")
+		const todoId = ack.ref!.id!
+
+		// Sync again → the todo appears in a fresh state snapshot.
+		const after = await sync()
+		const todos = stateDeltaOf(after, "todos")
+		expect(todos.snapshot?.some((t) => t.id === todoId && t.title === "Pipe todo")).toBe(true)
+
+		// Idempotent replay: same idemKey → the SAME ack, no second todo.
+		const replay = await write("todo.create", { title: "Pipe todo", priority: "low" }, "e2e-pipe-todo-0001")
+		expect(replay.ok).toBe(true)
+		expect(replay.ref?.id).toBe(todoId)
+		const after2 = await sync()
+		const todos2 = stateDeltaOf(after2, "todos")
+		expect(todos2.snapshot?.filter((t) => t.title === "Pipe todo")).toHaveLength(1)
+	})
+
+	it("streams a chat run started through the pipe (chat.send → stream.sub)", async () => {
+		const ack = await write("chat.send", { content: "hi via pipe" }, "e2e-pipe-chat-0001")
+		expect(ack.ok).toBe(true)
+		const sessionId = ack.ref?.sessionId
+		expect(sessionId).toBeTypeOf("string")
+
+		client!.send({ t: "stream.sub", sessionId: sessionId! })
+		let sawText = false
+		let terminalStatus: string | null = null
+		let done = false
+		while (!done) {
+			const frame = await client!.next()
+			if (frame.t === "stream.chunk") {
+				const event = frame.event as { type?: string; text?: string }
+				if (event.type === "text" && event.text?.includes("hello from the pipe")) sawText = true
+			} else if (frame.t === "stream.end") {
+				terminalStatus = String(frame.status)
+				done = true
+			}
+		}
+		expect(sawText).toBe(true)
+		expect(terminalStatus).toBe("done")
+	})
+
+	it("revocation forces re-pairing (G3 lost-device path)", async () => {
+		// Find the device and revoke it through the web API.
+		const { devices } = await json<{ devices: { id: number; label: string }[] }>(await api("/api/pipe/devices"))
+		const mine = devices.find((d) => d.label === phoneLabel)
+		expect(mine).toBeDefined()
+		const revoke = await api(`/api/pipe/devices/${mine!.id}/revoke`, { method: "POST", body: "{}" })
+		expect(revoke.ok).toBe(true)
+
+		// New connection: auth WITHOUT pin must be dropped (registry has no live device for this pubkey).
+		const c2 = await openClient()
+		c2.send({ t: "hello", role: "phone", client: { name: phoneLabel, version: "0.0.1" } })
+		await c2.next()
+		c2.send({ t: "auth", phonePubkey })
+		openedClients.add(c2)
+		// Either an explicit reject frame or the socket drop — pairing is required.
+		const outcome = await Promise.race<{ t: string }>([
+			c2.next().then((f) => ({ t: String(f.t) })),
+			new Promise<{ t: string }>((resolve) => c2.socket.on("close", () => resolve({ t: "closed" }))),
+		])
+		expect(["hello.reject", "closed"]).toContain(outcome.t)
+		c2.close()
+
+		// Re-pairing with the PIN re-activates the device (repair path).
+		await handshakeAndPair()
+		const after = await sync({})
+		expect(after.entities.messages).toBeDefined()
+	})
+})

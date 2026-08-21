@@ -7,6 +7,7 @@ import { buildIdentityStore } from "./identity-store.ts"
 import { initializeAppSchema } from "./schema.ts"
 import { buildSettingsStore } from "./settings-store.ts"
 import { prepareAppStatements } from "./statements.ts"
+import { buildPairedDevicesStore } from "../../edge/devices.ts"
 
 const APP_DB_PATH = join(CLARA_DIR, "app.sqlite")
 
@@ -18,6 +19,7 @@ function buildAppHandle(db: DatabaseType) {
 		stmts,
 		...buildSettingsStore(stmts),
 		...buildIdentityStore(stmts),
+		...buildPairedDevicesStore(db),
 	}
 }
 

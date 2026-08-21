@@ -1,5 +1,6 @@
 import { errorMessage } from "@clara/shared"
 import { startAutonomy } from "$lib/server/autonomy/service"
+import { startPipeEdge } from "$lib/server/edge"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startTelegramBridge } from "$lib/server/integrations/telegram-bridge"
 import { registerTelegramMirror } from "$lib/server/integrations/telegram-mirror"
@@ -23,4 +24,5 @@ export function startBackgroundServices(): void {
 	startSoulUpdate()
 	registerTelegramMirror()
 	startTelegramBridge()
+	startPipeEdge()
 }

@@ -7,6 +7,7 @@ import {
 	Images,
 	ListTodo,
 	MessageSquareText,
+	QrCode,
 	Settings,
 	Sparkles,
 	UserCog,
@@ -38,5 +39,6 @@ export const MORE_NAV: NavItem[] = [
 	{ to: "/memory", label: "Memory", icon: Brain },
 	{ to: "/skills", label: "Skills", icon: Sparkles },
 	{ to: "/settings", label: "Settings", icon: Settings },
+	{ to: "/connect", label: "Connect", icon: QrCode },
 	{ to: "/diagnostics", label: "Diagnostics", icon: Activity },
 ]

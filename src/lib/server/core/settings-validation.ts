@@ -91,6 +91,18 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (isRecord(input.soulUpdate)) {
 		result.soulUpdate = { enabled: input.soulUpdate.enabled !== false }
 	}
+	if (isRecord(input.pipe)) {
+		const pipe: { enabled?: boolean; port?: number } = { enabled: input.pipe.enabled !== false }
+		if (
+			typeof input.pipe.port === "number" &&
+			Number.isInteger(input.pipe.port) &&
+			input.pipe.port > 0 &&
+			input.pipe.port < 65536
+		) {
+			pipe.port = input.pipe.port
+		}
+		result.pipe = pipe
+	}
 	if (isRecord(input.memoryStore)) {
 		const raw: Record<string, unknown> = isRecord(input.memoryStore.mem0) ? input.memoryStore.mem0 : {}
 		const mem0: NonNullable<DeviceSettings["memoryStore"]>["mem0"] = {}
