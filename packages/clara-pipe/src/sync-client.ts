@@ -12,7 +12,7 @@
  *   cursors (the state is not mutated before verification).
  */
 
-import { canonicalSha256Hex } from "./canonical.ts"
+import { canonicalSha256HexLoose } from "./canonical.ts"
 import type { EntityDelta, SyncCursors, SyncReqFrame } from "./types.ts"
 
 export interface SyncState {
@@ -51,7 +51,7 @@ export async function applySyncResponse(
 	response: { batchSha256: string; entities: Record<string, EntityDelta>; truncated?: boolean },
 	sink: SyncSink,
 ): Promise<void> {
-	const expected = await canonicalSha256Hex(response.entities)
+	const expected = await canonicalSha256HexLoose(response.entities)
 	if (expected !== response.batchSha256) {
 		throw new Error(`sync checksum mismatch: got ${response.batchSha256}, expected ${expected}`)
 	}
