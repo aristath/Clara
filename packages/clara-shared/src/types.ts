@@ -288,6 +288,8 @@ export interface DeviceSettings {
 	toolIntentGuard?: ToolIntentGuardSettings
 	autonomy?: AutonomySettings
 	postRunHook?: { taskId: string }
+	/** Daily soul update job. Absent = enabled; only an explicit `enabled: false` disables it. */
+	soulUpdate?: { enabled?: boolean }
 	memoryStore?: {
 		mem0?: {
 			userId?: string

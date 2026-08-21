@@ -98,6 +98,7 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 	const postRunHook = pickPostRunHook(raw.postRunHook)
 	const memoryStore = pickMemoryStore(raw.memoryStore)
 	const autonomy = pickAutonomySettings(raw.autonomy)
+	const soulUpdate = pickSoulUpdate(raw.soulUpdate)
 	return {
 		...(typeof raw.llmBaseUrl === "string" ? { llmBaseUrl: raw.llmBaseUrl } : {}),
 		...(typeof raw.llmApiKey === "string" ? { llmApiKey: raw.llmApiKey } : {}),
@@ -119,6 +120,7 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 			? { toolIntentGuard: normalizeToolIntentGuard(raw.toolIntentGuard) }
 			: {}),
 		...(autonomy ? { autonomy } : {}),
+		...(soulUpdate ? { soulUpdate } : {}),
 		...(postRunHook ? { postRunHook } : {}),
 		...(memoryStore ? { memoryStore } : {}),
 	}
@@ -127,6 +129,11 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 function pickAutonomySettings(value: unknown): DeviceSettings["autonomy"] | undefined {
 	if (!isRecord(value)) return undefined
 	return normalizeAutonomySettings(value)
+}
+
+function pickSoulUpdate(value: unknown): DeviceSettings["soulUpdate"] | undefined {
+	if (!isRecord(value)) return undefined
+	return { enabled: value.enabled !== false }
 }
 
 function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefined {
@@ -153,11 +160,13 @@ function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>)
 }
 
 function deviceSettingsFrom(input: Record<string, unknown> | Partial<DeviceSettings>): DeviceSettings {
+	// SAFETY: deviceDefaults() is a plain JSON-shaped object, safe to deepMerge as a record.
 	const merged = deepMerge(deviceDefaults() as unknown as Record<string, unknown>, input)
 	return pickDeviceSettings(merged) as DeviceSettings
 }
 
 function userPreferencesFrom(input: Record<string, unknown> | Partial<UserPreferences>): UserPreferences {
+	// SAFETY: userPreferenceDefaults() is a plain JSON-shaped object, safe to deepMerge as a record.
 	const merged = deepMerge(userPreferenceDefaults() as unknown as Record<string, unknown>, input)
 	return pickUserPreferences(merged) as UserPreferences
 }

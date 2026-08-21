@@ -4,6 +4,7 @@ import { loadDeviceSettings } from "$lib/server/core/settings"
 import { startTelegramBridge } from "$lib/server/integrations/telegram-bridge"
 import { registerTelegramMirror } from "$lib/server/integrations/telegram-mirror"
 import { startActivityHeartbeat } from "$lib/server/observability/activity"
+import { startSoulUpdate } from "$lib/server/soul/update"
 import { ensureSchedulerStarted } from "$lib/server/scheduling/scheduler"
 
 let started = false
@@ -20,6 +21,7 @@ export function startBackgroundServices(): void {
 		startActivityHeartbeat()
 	}
 	startAutonomy()
+	startSoulUpdate()
 	registerTelegramMirror()
 	startTelegramBridge()
 	void ensureSchedulerStarted().catch((err: unknown) => {

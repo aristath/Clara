@@ -178,16 +178,4 @@ Local overlay behavior.
 		expect(getTask("core-task", options)).toMatchObject({ id: "core-task", name: "Core task" })
 		expect(() => deleteTask("core-task", options)).toThrow(/core/)
 	})
-
-	it("marks soul-update reactions processed when review branches decline changes", () => {
-		const task = getTask("soul-update")
-		expect(task).not.toBeNull()
-
-		// Folder-based tasks use an orchestrator — verify the orchestrator script handles all decline paths
-		const source = getTaskMarkdown("soul-update")
-		expect(source).not.toBeNull()
-		expect(source).toContain("mark-processed.sh")
-		// All three decline paths (no change, brief rejected, draft rejected) call mark-processed
-		expect((source!.match(/mark-processed\.sh/g) ?? []).length).toBeGreaterThanOrEqual(3)
-	})
 })
