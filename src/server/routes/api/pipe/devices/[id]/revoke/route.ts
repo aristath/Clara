@@ -1,0 +1,13 @@
+import { error, json, type RequestHandler } from "$lib/server/http-kit"
+import { getAppHandle } from "$lib/server/core/app-db/index"
+
+/** Revoke a single paired device (lost phone → the credential is dead). */
+export const POST: RequestHandler = ({ params }) => {
+	const id = Number(params.id)
+	if (!Number.isInteger(id) || id <= 0) error(400, "Invalid device id")
+	const device = getAppHandle().getDevice(id)
+	if (!device) error(404, "Device not found")
+	const revoked = getAppHandle().revokeDevice(id)
+	if (!revoked) error(500, "Revoke failed")
+	return json({ ok: true, id })
+}

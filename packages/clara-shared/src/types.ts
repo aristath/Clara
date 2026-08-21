@@ -289,6 +289,11 @@ export interface DeviceSettings {
 	autonomy?: AutonomySettings
 	/** Daily soul update job. Absent = enabled; only an explicit `enabled: false` disables it. */
 	soulUpdate?: { enabled?: boolean }
+	/**
+	 * Pipe edge (phone connectivity). Absent = enabled, default port 4100.
+	 * Only an explicit `enabled: false` disables it (soulUpdate pattern).
+	 */
+	pipe?: { enabled?: boolean; port?: number }
 	memoryStore?: {
 		mem0?: {
 			userId?: string
@@ -309,6 +314,29 @@ export interface DeviceSettings {
 			duplicateThreshold?: number
 		}
 	}
+}
+
+/**
+ * Pipe edge status (web Connect screen, M3). `pubkey` is the box's
+ * Ed25519 identity (base64) — what a paired device pins from the QR.
+ */
+export interface PipeStatus {
+	enabled: boolean
+	port: number | null
+	rungs: string[]
+	pubkey: string | null
+}
+
+/** A paired pipe device (token is never exposed over the web API). */
+export interface PipeDevice {
+	id: number
+	label: string
+	user: string
+	pubkey: string
+	createdAt: number
+	lastSeen: number | null
+	revoked: boolean
+	hasFcmToken: boolean
 }
 
 export interface UserPreferences {

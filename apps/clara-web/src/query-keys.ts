@@ -34,4 +34,11 @@ export const queryKeys = {
 		messagesAll: ["session-messages"] as const,
 		messages: (id: string | null) => ["session-messages", id] as const,
 	},
+
+	pipe: {
+		all: ["pipe"] as const,
+		status: ["pipe", "status"] as const,
+		qr: ["pipe", "qr"] as const,
+		devices: ["pipe", "devices"] as const,
+	},
 }

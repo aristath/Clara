@@ -20,6 +20,8 @@ import type {
 	MemoryUpdateInput,
 	Message,
 	MessageContent,
+	PipeDevice,
+	PipeStatus,
 	ReactionType,
 	SessionRow,
 	Settings,
@@ -160,6 +162,15 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			update: (id: number, patch: Partial<TodoItemInput>) =>
 				request<TodoItem>(`/api/todos/${id}`, jsonInit("PATCH", patch)),
 			remove: (id: number) => request<{ ok: true }>(`/api/todos/${id}`, { method: "DELETE" }),
+		},
+
+		pipe: {
+			status: () => request<PipeStatus>("/api/pipe/status"),
+			qr: () => request<{ payload: string }>("/api/pipe/qr"),
+			devices: () => request<{ devices: PipeDevice[] }>("/api/pipe/devices"),
+			revokeDevice: (id: number) =>
+				request<{ ok: true; id: number }>(`/api/pipe/devices/${id}/revoke`, jsonInit("POST", {})),
+			revokeAllDevices: () => request<{ revoked: number }>("/api/pipe/devices", jsonInit("POST", {})),
 		},
 
 		identity: {
