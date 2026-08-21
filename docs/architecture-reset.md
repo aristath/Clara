@@ -1,5 +1,13 @@
 # Architecture Reset
 
+> **Status (2026-08-21): the automation model in this document is retired.**
+> The task and scheduler subsystems were removed from Clara: scheduled/manual
+> background work moved to the Sentinel project, and the one surviving job
+> (the daily soul update) is now a core in-process module in
+> `src/lib/server/soul/`. The sections below that describe tasks, schedules,
+> queues, durable task runs, and resume remain as the historical design record
+> of what was built and why; they are no longer the target architecture.
+
 This document defines the target architecture for the app as personal infrastructure.
 It is not a description of every current implementation detail. It is the standard
 future changes should move toward.

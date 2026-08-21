@@ -16,11 +16,9 @@ React UI
   -> src/lib/server/chat/tool-execution.ts chat tool execution
   -> src/lib/server/chat/compaction.ts context-size compaction protocol
   -> src/lib/server/instructions/ agents, skills, and instruction Markdown loading
-  -> src/lib/server/tasks/executor.ts task definition execution
   -> src/lib/server/autonomy/service.ts Clara's idle autonomous loop
   -> src/lib/server/observability/activity.ts liveness heartbeat and activity stream
   -> src/lib/server/core/agent-busy.ts central agent busy/idle state
-  -> src/lib/server/scheduling/scheduler.ts cron, stale checks, queue pump
   -> src/lib/server/core/app-db/   device-wide SQLite state
   -> src/lib/server/core/user-db.ts active user chat/run SQLite state
 ```
@@ -38,7 +36,7 @@ The chat runtime internals are split by responsibility:
 - `tool-execution.ts` expands workspace paths, calls built-in or MCP tools, and emits tool activity.
 - `compaction.ts` owns the context-size compaction estimate and stream sentinel protocol.
 
-Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming. When a chat finishes or is cancelled, the runner wakes the scheduler so idle task work does not wait for the next timer tick.
+Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming.
 
 Chat context has two automatic recall surfaces. Semantic memory search results are injected as `# Relevant Memory`. Time-based records are injected separately as `# Events`, limited to the nearest 10 past and 10 upcoming event occurrences within two weeks.
 
@@ -46,20 +44,14 @@ The model also has explicit memory tools. `search_memories` is semantic and boun
 
 ## Instructions
 
-`src/lib/server/instructions/` owns model instruction resources: agent Markdown from `data/agents` plus skill Markdown from `data/skills` and `~/.clara/skills`. Chat and task execution both resolve agents through this module instead of owning separate prompt-resource loading paths.
-
-- User task Markdown in `~/.clara/tasks`
+`src/lib/server/instructions/` owns model instruction resources: agent Markdown from `data/agents` plus skill Markdown from `data/skills` and `~/.clara/skills`. Chat, autonomy, and the soul-update job all resolve agents through this module instead of owning separate prompt-resource loading paths.
 
 ~/.clara/app.sqlite
 
-~/.clara/tasks/
-
 ~/.clara/users/<user-id>/
 
-Task and autonomy run logs are filesystem logs under `~/.clara/run-logs/<run-id>/`. Task live streams are in-memory SSE replay buffers for active or recently completed manual task runs; durable task run state lives in app SQLite.
+Chat and autonomy run logs are filesystem logs under `~/.clara/run-logs/<run-id>/`.
 
-- Keep user-created tasks as Markdown in `~/.clara/tasks`.
-- Keep task Markdown parsing, formatting, and file persistence behind `src/lib/server/tasks/markdown.ts`; implementation modules under `src/lib/server/tasks/markdown/` should stay private to that import surface.
 - Keep URL fetching, article extraction, summarization, and article cache ownership in the Rust URL summarizer app under `apps/url-summarizer`. Clara Core's `read_url` tool calls that service through `src/lib/server/content/url-summarizer-client.ts`.
 - Keep embedding HTTP calls in `src/lib/server/embeddings.ts`. Memory storage, memory search, previous-chat search, and indexing scripts must share that client instead of each owning OpenAI-compatible request code.
-- Avoid compatibility shims for removed APIs. Refactor callers to the current task model.
+- Avoid compatibility shims for removed APIs. Refactor callers to the current model.

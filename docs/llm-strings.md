@@ -7,12 +7,11 @@ That file is the editable source for:
 - chat and tool-loop system prompt fragments
 - autonomy prompt fragments
 - memory context headings and labels
-- task condition prompts
 - built-in and contextual tool descriptions
 - the default MCP tool description, plus optional per-server/per-tool MCP overrides
 - generic tool-result wrappers
 
-Agents, skills, and task prompts are already editable Markdown under `data/agents/`, `data/skills/`, and `data/tasks/`.
+Agents and skills are already editable Markdown under `data/agents/` and `data/skills/`.
 
 MCP tool descriptions use `mcp_tools.default.description` unless a more specific
 key exists. Add `mcp_tools.<server>.<tool>.description` to override one MCP tool,

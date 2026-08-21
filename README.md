@@ -1,6 +1,6 @@
 # Clara
 
-A local-first terminal runtime for Clara: chat, tool use, scheduled tasks, calendar, todos, status, and profile-local memory. It is designed for a single device running a shared local LLM/GPU runtime, with per-user chat data and device-wide scheduling state.
+A local-first terminal runtime for Clara: chat, tool use, calendar, todos, status, and profile-local memory. It is designed for a single device running a shared local LLM/GPU runtime, with per-user chat data and device-wide settings state.
 
 The primary Clara surface is the TypeScript TUI. The Hono API and React web UI remain available as Clara's data/runtime layer and secondary admin surface.
 
@@ -31,9 +31,8 @@ npm run build
 ## Runtime Shape
 
 - Chat runs through `src/server/routes/api/chat/route.ts`, with execution state in `src/lib/server/chat/runner.ts`.
-- Scheduled automation is stored as self-contained task Markdown in `data/tasks`; user-defined tasks live in `~/.clara/tasks`.
-
-- Scheduler state and queued task work live in `~/.clara/app.sqlite`, because the device has one shared LLM/GPU execution budget.
+- The daily soul update job runs in-process from `src/lib/server/soul/update.ts`, with its prompts under `data/soul/`.
+- Device settings and the versioned identity store live in `~/.clara/app.sqlite`.
 
 - User-private chat history, assets, identity, scratchpad files, and settings live under `~/.clara/users/<user-id>/`.
 - Clara's visible status is stored in `~/.clara/app.sqlite` and set through the `set_status` tool.

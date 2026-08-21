@@ -65,7 +65,7 @@ Device settings include per-lane autonomy controls:
 }
 ```
 
-The settings UI exposes these controls beside the post-run hook.
+The settings UI exposes these controls in the Automation tab.
 
 Autonomy tool permissions use the single `autonomy` permission profile.
 

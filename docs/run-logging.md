@@ -11,5 +11,5 @@ Run logs are stored under:
 
 2. Open `~/.clara/run-logs/<run-id>/`.
 3. Read the last numbered log first.
-4. If the browser lost the stream, reconnect through `GET /api/tasks/<id>/run` while the run is still in the live stream buffer.
+4. If the browser lost the stream, reconnect through the chat API and replay the session transcript.
 ```
