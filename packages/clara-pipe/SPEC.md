@@ -109,7 +109,12 @@ number-literal formatting for doubles — a mismatch fails a checksum, which
 fails safe by re-requesting from the last-good cursor (never silent corruption).
 
 Check digests: `sha256` over the UTF-8 bytes of the canonical form, hex
-lowercase. The vectors in `vectors/canonical.json` (strict) and
+lowercase. **Batch checksums and state versions use the LOOSE digest**
+(`canonicalSha256HexLoose`): identical to the strict digest on integer data,
+but it tolerates the floats that live in settings projections (e.g.
+`memoryContext.minScore`) and any future non-integer state value. Row-level
+data still travels strict-safe (JSON columns and REAL fields are canonicalized
+into strings — §6). The vectors in `vectors/canonical.json` (strict) and
 `vectors/canonical-loose.json` (loose) pin both the canonical string and its
 digest — every implementation must reproduce them.
 

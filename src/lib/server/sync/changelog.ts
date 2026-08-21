@@ -14,7 +14,7 @@
  * settings (redacted), status, assets.
  */
 
-import { canonicalJsonLoose, canonicalSha256Hex, logCursor, DEFAULT_BATCH_CAP } from "@clara/pipe"
+import { canonicalJsonLoose, canonicalSha256HexLoose, logCursor, DEFAULT_BATCH_CAP } from "@clara/pipe"
 import type { SyncCursors } from "@clara/pipe"
 import { getSessionsHandle } from "$lib/server/core/user-db"
 import type { AppHandle } from "$lib/server/core/app-db/index"
@@ -176,7 +176,7 @@ async function stateDelta(
 	clientVersion: unknown,
 ): Promise<{ kind: "state"; version: string; snapshot?: Record<string, unknown>[] }> {
 	const sorted = [...rows].sort((a, b) => rowKey(a).localeCompare(rowKey(b)))
-	const version = await canonicalSha256Hex(sorted)
+	const version = await canonicalSha256HexLoose(sorted)
 	if (typeof clientVersion === "string" && clientVersion === version) {
 		return { kind: "state", version }
 	}
@@ -240,7 +240,7 @@ export async function computeUserSync(
 			// runs gets nothing this response; cursor unchanged.
 			const runsCursor = logCursor(cursors.runs)
 			entities.runs = { kind: "log", added: [], deleted: [], cursor: { id: runsCursor.id, del: runsCursor.del } }
-			const batchSha256 = await canonicalSha256Hex(entities)
+			const batchSha256 = await canonicalSha256HexLoose(entities)
 			return { entities, batchSha256, truncated: true }
 		}
 	}
@@ -261,7 +261,7 @@ export async function computeUserSync(
 		const { delta, truncated } = logDeltaFromRows(cursor, newIds, byId, mapRun, tombstones, remaining)
 		entities.runs = { kind: "log", ...delta }
 		if (truncated) {
-			const batchSha256 = await canonicalSha256Hex(entities)
+			const batchSha256 = await canonicalSha256HexLoose(entities)
 			return { entities, batchSha256, truncated: true }
 		}
 	}
@@ -312,6 +312,6 @@ export async function computeUserSync(
 		entities[entity] = await stateDelta(rowsByEntity[entity], cursors[entity])
 	}
 
-	const batchSha256 = await canonicalSha256Hex(entities)
+	const batchSha256 = await canonicalSha256HexLoose(entities)
 	return { entities, batchSha256, truncated: false }
 }

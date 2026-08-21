@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
-import { canonicalSha256Hex } from "@clara/pipe"
+import { canonicalSha256HexLoose } from "@clara/pipe"
 import type { SyncCursors } from "@clara/pipe"
 import { createSessionsDb, getSessionsHandle } from "$lib/server/core/user-db"
 import { createAppDb } from "$lib/server/core/app-db/index"
@@ -25,6 +25,9 @@ vi.mock("$lib/server/core/settings", () => ({
 		soulUpdate: { enabled: true },
 		contextSize: 128_000,
 		workspace: "/tmp/ws",
+		// Float settings must survive the digest (regression: the box's
+		// memoryContext.minScore = 0.35 crashed the strict canonical form).
+		memoryContext: { enabled: true, limit: 5, minScore: 0.35, maxChars: 1600, timeoutMs: 10000 },
 		// Secret-looking fields must NEVER appear in the redacted projection:
 		llmApiKey: "super-secret-key",
 		mcpServers: [{ name: "secret-mcp", url: "http://localhost:9999" }],
@@ -148,7 +151,7 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		}
 
 		// Checksum independently verifiable (the app's job).
-		expect(res.batchSha256).toBe(await canonicalSha256Hex(res.entities))
+		expect(res.batchSha256).toBe(await canonicalSha256HexLoose(res.entities))
 
 		// Log class.
 		const messages = logDeltaOf(res, "messages")
@@ -284,5 +287,18 @@ describe("redactedSettings", () => {
 		} as unknown as Settings)
 		expect(JSON.stringify(out)).not.toContain("KEY")
 		expect(JSON.stringify(out)).not.toContain("mcpServers")
+	})
+
+	it("survives float settings (regression: memoryContext.minScore crashed the strict canonical)", async () => {
+		const a = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+		const settings = stateDeltaOf(a, "settings")
+		expect(settings.version).toBeTypeOf("string")
+		const row = (settings.snapshot ?? []).find((r) => r.id === "settings") as
+			| {
+					userPreferences: { memoryContext: { minScore: number } }
+			  }
+			| undefined
+		expect(row?.userPreferences.memoryContext.minScore).toBe(0.35)
+		expect(a.batchSha256).toBe(await canonicalSha256HexLoose(a.entities))
 	})
 })

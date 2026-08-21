@@ -188,3 +188,13 @@ export async function sha256Hex(input: string | Uint8Array): Promise<string> {
 export async function canonicalSha256Hex(value: unknown): Promise<string> {
 	return sha256Hex(canonicalJson(value))
 }
+
+/**
+ * Loose digest: sha256 over the LOOSE canonical form. This is the digest used for
+ * batch checksums and state versions (SPEC §5/§6): identical to the strict digest on
+ * integer data, but it tolerates the floats that live in settings projections
+ * (e.g. memoryContext.minScore) and any future non-integer state value.
+ */
+export async function canonicalSha256HexLoose(value: unknown): Promise<string> {
+	return sha256Hex(canonicalJsonLoose(value))
+}

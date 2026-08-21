@@ -5,7 +5,7 @@ import { X509Certificate, generateKeyPairSync } from "node:crypto"
 import { connect as tlsConnect, type TLSSocket } from "node:tls"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import type { ServerType } from "@hono/node-server"
-import { canonicalSha256Hex, encodeFrame, FrameParser } from "@clara/pipe"
+import { canonicalSha256HexLoose, encodeFrame, FrameParser } from "@clara/pipe"
 import type { PipeFrame } from "@clara/pipe"
 
 /**
@@ -147,7 +147,7 @@ async function sync(cursors: Record<string, unknown> = {}): Promise<SyncRes> {
 	// SAFETY: the server's sync.res matches SyncRes; the checksum check below is the real guard.
 	const out = res as unknown as SyncRes
 	// The client's job: verify the checksum BEFORE trusting the entities.
-	expect(out.batchSha256).toBe(await canonicalSha256Hex(out.entities))
+	expect(out.batchSha256).toBe(await canonicalSha256HexLoose(out.entities))
 	return out
 }
 
