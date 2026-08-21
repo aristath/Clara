@@ -4,6 +4,7 @@ install -d -m 700 "$HOME/.local/share/clara-browser-search/profile" "$HOME/.loca
 exec firefox-devtools-mcp \
   --headless \
   --firefoxPath /usr/bin/firefox \
+  --startUrl about:blank \
   --viewport 1280x720 \
   --enableScript \
   --profilePath "$HOME/.local/share/clara-browser-search/profile" \
