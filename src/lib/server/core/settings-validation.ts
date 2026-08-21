@@ -88,9 +88,6 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (input.autonomy !== undefined) {
 		result.autonomy = normalizeAutonomySettings(input.autonomy)
 	}
-	if (isRecord(input.postRunHook)) {
-		result.postRunHook = { taskId: asString(input.postRunHook.taskId, "postRunHook.taskId") }
-	}
 	if (isRecord(input.soulUpdate)) {
 		result.soulUpdate = { enabled: input.soulUpdate.enabled !== false }
 	}

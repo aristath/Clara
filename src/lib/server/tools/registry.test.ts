@@ -24,8 +24,6 @@ describe("image tools", () => {
 		expect(names).toContain("query_memory_ids")
 		expect(names).toContain("update_memory")
 		expect(names).toContain("delete_memory")
-		expect(names).toContain("list_tasks")
-		expect(names).toContain("run_task")
 		expect(names).not.toContain("remember_working_memory")
 		expect(names).not.toContain("resolve_memory")
 		expect(names).not.toContain("recolor_image")
@@ -71,16 +69,5 @@ describe("contextual tools", () => {
 
 		expect(out).toContain("# Skill: manage-skills")
 		expect(out).toContain("Skill body.")
-	})
-
-	it("does not expose enqueue_task as an LLM tool", () => {
-		const names = getBuiltinToolDefinitions({
-			agentRunner: () => Promise.resolve(""),
-			skills: [{ name: "manage-skills", description: "Manage skills.", content: "Skill body." }],
-		})
-			.filter((tool) => tool.type === "function")
-			.map((tool) => tool.function.name)
-		expect(names).not.toContain("enqueue_task")
-		expect(names).toContain("run_task")
 	})
 })

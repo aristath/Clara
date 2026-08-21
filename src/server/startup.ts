@@ -5,7 +5,6 @@ import { startTelegramBridge } from "$lib/server/integrations/telegram-bridge"
 import { registerTelegramMirror } from "$lib/server/integrations/telegram-mirror"
 import { startActivityHeartbeat } from "$lib/server/observability/activity"
 import { startSoulUpdate } from "$lib/server/soul/update"
-import { ensureSchedulerStarted } from "$lib/server/scheduling/scheduler"
 
 let started = false
 
@@ -24,7 +23,4 @@ export function startBackgroundServices(): void {
 	startSoulUpdate()
 	registerTelegramMirror()
 	startTelegramBridge()
-	void ensureSchedulerStarted().catch((err: unknown) => {
-		console.error("Failed to start scheduler:", err instanceof Error ? err.message : String(err))
-	})
 }

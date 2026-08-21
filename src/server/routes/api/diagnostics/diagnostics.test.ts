@@ -3,7 +3,6 @@ import { homedir } from "node:os"
 
 const checkLLMHealthMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
-const listTaskEntriesMock = vi.hoisted(() => vi.fn())
 const getOrCreatePoolMock = vi.hoisted(() => vi.fn())
 const getSessionsHandleMock = vi.hoisted(() => vi.fn())
 const execFileMock = vi.hoisted(() => vi.fn())
@@ -19,10 +18,6 @@ vi.mock("$lib/server/integrations/llm", () => ({
 
 vi.mock("$lib/server/core/settings", () => ({
 	loadSettings: loadSettingsMock,
-}))
-
-vi.mock("$lib/server/tasks/definitions", () => ({
-	listTaskEntries: listTaskEntriesMock,
 }))
 
 vi.mock("$lib/server/integrations/mcp-pool", () => ({
@@ -44,13 +39,11 @@ const CLARA = `${homedir()}/.clara`
 beforeEach(() => {
 	checkLLMHealthMock.mockReset()
 	loadSettingsMock.mockReset()
-	listTaskEntriesMock.mockReset()
 	getOrCreatePoolMock.mockReset()
 	getSessionsHandleMock.mockReset()
 	execFileMock.mockReset()
 
 	checkLLMHealthMock.mockResolvedValue({ ok: true, models: ["m"] })
-	listTaskEntriesMock.mockResolvedValue([])
 	getOrCreatePoolMock.mockResolvedValue([{ name: "local-toolbox", tools: [] }])
 	getSessionsHandleMock.mockReturnValue({
 		db: {

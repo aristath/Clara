@@ -89,10 +89,6 @@ beforeAll(async () => {
 		GLOBAL_TASK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	vi.doMock("$lib/server/scheduling/scheduler", () => ({
-		ensureSchedulerStarted: vi.fn(() => Promise.resolve()),
-		syncScheduler: vi.fn(() => Promise.resolve()),
-	}))
 
 	const { createApp } = await import("./app")
 	const app = createApp()
@@ -115,7 +111,6 @@ afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
-	vi.doUnmock("$lib/server/scheduling/scheduler")
 })
 
 async function offendersFor(path: string, width: number): Promise<Offender[]> {
