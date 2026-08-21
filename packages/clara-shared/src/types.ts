@@ -552,29 +552,6 @@ export interface ExecutionTarget {
 	steps: ExecutionStep[]
 }
 
-export type TaskRunStatus = "idle" | "running" | "done" | "error" | "cancelled"
-
-export type TaskLiveStreamEvent =
-	| ExecutionEvent
-	| { type: "error"; error: string }
-	| { type: "live-stream:truncated"; dropped: number }
-
-export interface TaskRunViewState {
-	status: TaskRunStatus
-	error: string
-	log: string[]
-	liveOutput: string
-}
-
-export interface TaskRunViewEffect {
-	magiOutput?: {
-		stepId: string
-		label: string
-		output: string
-		timestamp: string
-	}
-}
-
 export interface ChatContextUsage {
 	model?: string
 	requestIndex?: number
@@ -593,105 +570,6 @@ export type ChatStreamEvent =
 	// events stream into, and `deliveredIds` are the persisted user message ids that
 	// triggered the split.
 	| { type: "steer"; deliveredIds: number[]; assistantMessageId: number }
-
-export interface SchedulerSnapshot {
-	now: number
-	scheduler: {
-		started: boolean
-		starting: boolean
-		lastStartError: string | null
-		syncing: boolean
-		pumping: boolean
-		pumpingStartedAt: number | null
-		runningTaskIds: string[]
-		activeTaskRuns: unknown[]
-		looseSchedulerTimer: boolean
-	}
-	agent: {
-		busy: boolean
-		active: unknown[]
-		recentChat: {
-			latestMessageAt: number | null
-			busyUntil: number | null
-			remainingMs: number
-		}
-	}
-	summary: {
-		tasks: number
-		enabledTasks: number
-		queuedWork: number
-		runningWork: number
-		activeWork: number
-		disabledTasks: number
-	}
-	tasks: ScheduledTaskSnapshot[]
-	queue: WorkItemSnapshot[]
-}
-
-export interface ScheduledTaskSnapshot {
-	id: string
-	taskId: string
-	runAsUserId: string
-	trigger: Record<string, unknown>
-	policy: Record<string, unknown>
-	enabled: boolean
-	createdAt: number
-	updatedAt: number
-	state?: Record<string, unknown> | null
-	nextEligibleInMs?: number | null
-}
-
-export interface WorkItemSnapshot {
-	id: string
-	scheduleId: string
-	taskId: string
-	runAsUserId: string
-	title: string | null
-	inputs: Record<string, string>
-	dedupeKey: string | null
-	priority: number
-	runMode: RunMode
-	status: string
-	eligibleAt: number
-	claimedAt?: number | null
-	startedAt?: number | null
-	finishedAt?: number | null
-	error?: string | null
-	createdAt: number
-	updatedAt: number
-	ageMs?: number
-	eligibleInMs?: number
-}
-
-export interface RunListItem {
-	id: string
-	kind: "chat" | "task"
-	refId?: string | null
-	title: string
-	status: string
-	createdAt?: number | null
-	updatedAt?: number | null
-	startedAt?: number | null
-	finishedAt?: number | null
-	error?: string | null
-	summary?: string | null
-}
-
-export interface RunViewEvent {
-	id: number
-	runId?: string
-	eventType: string
-	payload: unknown
-	createdAt: number
-}
-
-export interface RunDetail {
-	run: RunListItem
-	inputs?: Record<string, string>
-	taskHash?: string
-	steps?: unknown[]
-	events: RunViewEvent[]
-}
 
 export interface HealthResponse {
 	llm?: {

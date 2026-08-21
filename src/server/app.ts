@@ -116,5 +116,5 @@ function isPublicApiRoute(pathname: string): boolean {
 }
 
 export function isLocalInternalApiRoute(pathname: string): boolean {
-	return pathname === "/api/scheduler" || pathname.startsWith("/api/memory/")
+	return pathname.startsWith("/api/memory/")
 }

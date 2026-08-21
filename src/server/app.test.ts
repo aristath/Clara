@@ -33,11 +33,9 @@ describe("Hono app", () => {
 		await expect(response.json()).resolves.toEqual({ message: "Login required" })
 	})
 
-	it("only allows local service auth for task-internal API routes", () => {
-		expect(isLocalInternalApiRoute("/api/scheduler")).toBe(true)
+	it("only allows local service auth for internal API routes", () => {
 		expect(isLocalInternalApiRoute("/api/memory/dedup-store")).toBe(true)
 		expect(isLocalInternalApiRoute("/api/memory/memories")).toBe(true)
 		expect(isLocalInternalApiRoute("/api/health")).toBe(false)
-		expect(isLocalInternalApiRoute("/api/tasks/example/run")).toBe(false)
 	})
 })

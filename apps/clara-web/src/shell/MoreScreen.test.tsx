@@ -36,10 +36,10 @@ describe("shell/MoreScreen", () => {
 				<LocationProbe />
 			</MemoryRouter>,
 		)
-		const tasks = [...view.container.querySelectorAll("button")].find((node) => node.textContent?.includes("Tasks"))
+		const tasks = [...view.container.querySelectorAll("button")].find((node) => node.textContent?.includes("Files"))
 		act(() => {
 			tasks?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
 		})
-		expect(view.container.querySelector("[data-testid='location']")?.textContent).toBe("/tasks")
+		expect(view.container.querySelector("[data-testid='location']")?.textContent).toBe("/files")
 	})
 })
