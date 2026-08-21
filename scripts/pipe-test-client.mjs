@@ -53,7 +53,7 @@ function encodeFrame(frame) {
 	const out = Buffer.alloc(8 + payload.length)
 	out.writeUInt32BE(MAGIC, 0)
 	out.writeUInt32BE(payload.length, 4)
-	payload.copy(out, 8)
+	out.set(payload, 8)
 	return out
 }
 
