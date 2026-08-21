@@ -211,7 +211,6 @@ export function Diagnostics() {
 								tone={diagnostics.recommendedModels?.balanced?.vision ? "normal" : "bad"}
 							/>
 							<Fact label="Workspace" value={diagnostics.settings.workspace ?? "none"} />
-							<Fact label="Post Run Hook" value={diagnostics.settings.postRunHook?.taskId ?? "none"} />
 						</SimpleGrid>
 					</Stack>
 				</Card>
@@ -250,11 +249,6 @@ export function Diagnostics() {
 								value={diagnostics.memory?.context?.enabled === false ? "off" : "on"}
 								tone={diagnostics.memory?.context?.enabled === false ? "bad" : "normal"}
 							/>
-							<Fact
-								label="Review Task"
-								value={diagnostics.memory?.reviewTask?.enabled ? "scheduled" : "disabled"}
-								tone={diagnostics.memory?.reviewTask?.enabled ? "normal" : "bad"}
-							/>
 						</SimpleGrid>
 					</Stack>
 				</Card>
@@ -278,18 +272,7 @@ export function Diagnostics() {
 								Enable
 							</Button>
 						</Group>
-						<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-							<Fact
-								label="Tasks"
-								value={diagnostics.tasks?.ok ? String(diagnostics.tasks.count ?? 0) : "error"}
-								tone={diagnostics.tasks?.ok ? "normal" : "bad"}
-							/>
-							<Fact
-								label="Invalid Tasks"
-								value={String(diagnostics.tasks?.invalid ?? 0)}
-								tone={(diagnostics.tasks?.invalid ?? 0) > 0 ? "bad" : "normal"}
-							/>
-						</SimpleGrid>
+						<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm"></SimpleGrid>
 					</Stack>
 				</Card>
 			</div>

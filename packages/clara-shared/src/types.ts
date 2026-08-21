@@ -287,7 +287,6 @@ export interface DeviceSettings {
 	toolPermissions?: ToolPermissionsSettings
 	toolIntentGuard?: ToolIntentGuardSettings
 	autonomy?: AutonomySettings
-	postRunHook?: { taskId: string }
 	/** Daily soul update job. Absent = enabled; only an explicit `enabled: false` disables it. */
 	soulUpdate?: { enabled?: boolean }
 	memoryStore?: {
@@ -589,7 +588,6 @@ export interface DiagnosticsResponse {
 		defaultModel?: string | null
 		contextSize?: number
 		workspace?: string
-		postRunHook?: { taskId?: string | null } | null
 		memoryContext?: {
 			enabled?: boolean
 			limit?: number
@@ -613,20 +611,6 @@ export interface DiagnosticsResponse {
 		balanced?: { text?: string | null; vision?: string | null }
 		deep?: { text?: string | null }
 	}
-	tasks?: {
-		ok?: boolean
-		count?: number
-		invalid?: number
-		error?: string
-		errors?: { id: string; error: string }[]
-	}
-	scheduler?: {
-		ok?: boolean
-		started?: boolean
-		starting?: boolean
-		lastStartError?: string | null
-		runningCount?: number
-	}
 	memory?: {
 		context?: {
 			enabled?: boolean
@@ -641,7 +625,6 @@ export interface DiagnosticsResponse {
 			messages?: number
 			pendingReviewMessages?: number
 		}
-		reviewTask?: { id?: string; enabled?: boolean; schedule?: string | null } | null
 	}
 	mcp?: {
 		ok?: boolean

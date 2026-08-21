@@ -10,7 +10,6 @@ import { notificationTools } from "./notifications"
 import { scratchpadTools } from "./scratchpad"
 import { shellTools } from "./shell"
 import { statusTools } from "./status"
-import { taskTools } from "./tasks"
 import { todoTools } from "./todos"
 import { toolResultToText, type BuiltinTool, type ToolContext } from "./types"
 import { LOCAL_DATETIME_FORMAT } from "@clara/shared"
@@ -30,7 +29,6 @@ const tools: BuiltinTool[] = [
 	...notificationTools,
 	...memoryTools,
 	...chatTools,
-	...taskTools,
 	...imageTools,
 ]
 
@@ -67,9 +65,6 @@ const toolCategories: Record<string, string> = {
 	update_memory: "Memory",
 	delete_memory: "Memory",
 	search_previous_chats: "Chat",
-	list_tasks: "Tasks",
-	run_task: "Tasks",
-	read_task_run: "Tasks",
 	edit_image: "Images",
 	attach_image: "Images",
 	spawn_agent: "Context",

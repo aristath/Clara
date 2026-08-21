@@ -30,7 +30,6 @@ const listTasksMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
 const pumpRunMock = vi.hoisted(() => vi.fn())
 const startRunLogMock = vi.hoisted(() => vi.fn())
-const fireHookMock = vi.hoisted(() => vi.fn())
 
 vi.mock("../core/app-db", () => ({
 	getAppHandle: () => appHandle,
@@ -55,10 +54,6 @@ vi.mock("../core/agent-busy", () => ({
 
 vi.mock("../observability/run-logs", () => ({
 	startRunLog: startRunLogMock,
-}))
-
-vi.mock("../tasks/post-run-hook", () => ({
-	fireHook: fireHookMock,
 }))
 
 const task: TaskDefinition = {
@@ -130,7 +125,6 @@ function resetMocks() {
 	listTasksMock.mockReturnValue([])
 	loadSettingsMock.mockResolvedValue({ defaultModel: "test-model" })
 	pumpRunMock.mockResolvedValue("done")
-	fireHookMock.mockReset()
 	startRunLogMock.mockImplementation((_runKey: string, _taskName: string, runId = "run") => ({
 		runId: String(runId),
 		runDir: "/tmp/run",
@@ -357,23 +351,6 @@ describe("task scheduler", () => {
 			expect.any(Function),
 			expect.objectContaining({ runMode: "deep", ignoreAgentIdle: true }),
 		)
-		expect(fireHookMock).not.toHaveBeenCalled()
-	})
-
-	it("queues the post-run hook after scheduled work finishes", async () => {
-		const item = workItem({ id: "scheduled-run", scheduleId: "task:daily-research:cron" })
-		getTaskMock.mockReturnValue({ ...task, schedule: "0 * * * *" })
-		loadSettingsMock.mockResolvedValue({ defaultModel: "test-model", postRunHook: { taskId: "soul-update" } })
-		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
-		appHandle.markWorkItemRunning.mockReturnValue(item)
-		appHandle.getTaskRun.mockReturnValueOnce(null).mockReturnValue({ id: "scheduled-run", error: null })
-		const { ensureSchedulerStarted } = await loadScheduler()
-
-		await ensureSchedulerStarted()
-		await settleScheduler()
-
-		expect(fireHookMock).toHaveBeenCalledWith("soul-update", "scheduled-run")
-		expect(appHandle.finishWorkItem).toHaveBeenCalledWith("scheduled-run", "done", null)
 	})
 
 	it("fails a resumed queued run when the task definition changed after it started", async () => {

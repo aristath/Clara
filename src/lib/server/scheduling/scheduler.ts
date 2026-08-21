@@ -1,7 +1,6 @@
 import { getTask, listTasks } from "../tasks/definitions"
 import { loadSettings } from "../core/settings"
 import { startRunLog } from "../observability/run-logs"
-import { fireHook } from "../tasks/post-run-hook"
 import { taskContentHash } from "../tasks/hash"
 import { getAppHandle, type WorkItem } from "../core/app-db"
 import { GLOBAL_TASK_USER_ID } from "../core/paths"
@@ -245,11 +244,6 @@ async function runScheduledTask(item: WorkItem) {
 			} finally {
 				getAppHandle().finishWorkItem(item.id, status, error)
 				markScheduleFinished(getAppHandle(), item.scheduleId, status, error)
-				const hookId = settings.postRunHook?.taskId
-				const runLogId = logger?.runId
-				if (runLogId && hookId && hookId !== task.id && !isManualTaskScheduleId(item.scheduleId)) {
-					await fireHook(hookId, runLogId)
-				}
 			}
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : String(err)
