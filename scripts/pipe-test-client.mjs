@@ -163,14 +163,26 @@ async function start() {
 	if (authAck.t !== "auth.ack") fail(`auth rejected: ${authAck.reason}`)
 	console.log(`✔ auth (paired as ${authAck.user}, device ${authAck.deviceId})`)
 
-	// Sync: verify the checksum the way the app will (sha256 over canonical JSON).
+	// Sync: walk the changefeed to completion (SPEC: truncated responses
+	// advance the cursor past reported items only; loop until the state
+	// entities appear), verifying the checksum on every batch.
 	const crypto = await import("node:crypto")
-	const syncRes = await sendAndAwait({ t: "sync.req", cursors: {} }, ["sync.res"])
-	const canonical = canonicalJson(syncRes.entities)
-	const digest = crypto.createHash("sha256").update(canonical).digest("hex")
-	if (digest !== syncRes.batchSha256) fail("sync checksum mismatch")
-	const entityNames = Object.keys(syncRes.entities).sort().join(", ")
-	console.log(`✔ sync verified (sha256) — entities: ${entityNames}`)
+	let cursors = {}
+	let batches = 0
+	let finalRes
+	for (;;) {
+		const syncRes = await sendAndAwait({ t: "sync.req", cursors }, ["sync.res"])
+		const canonical = canonicalJson(syncRes.entities)
+		const digest = crypto.createHash("sha256").update(canonical).digest("hex")
+		if (digest !== syncRes.batchSha256) fail("sync checksum mismatch")
+		batches += 1
+		finalRes = syncRes
+		cursors = nextCursors(cursors, syncRes)
+		if (!syncRes.truncated) break
+		if (batches > 100) fail("sync did not converge (100 batches)")
+	}
+	const entityNames = Object.keys(finalRes.entities).sort().join(", ")
+	console.log(`✔ sync verified (sha256, ${batches} batch${batches === 1 ? "" : "es"}) — entities: ${entityNames}`)
 
 	// Write: a todo through the pipe, then prove idempotency with a replay.
 	const idem = randomUUID()
@@ -214,6 +226,15 @@ async function start() {
 	socket.end()
 	console.log("✔ bye — pipe smoke complete")
 	process.exit(0)
+}
+
+function nextCursors(cursors, res) {
+	const out = { ...cursors }
+	for (const [name, delta] of Object.entries(res.entities)) {
+		if (delta.kind === "log") out[name] = delta.cursor
+		else out[name] = delta.version
+	}
+	return out
 }
 
 // Canonical JSON per SPEC §5 (safe integers, sorted keys, literal UTF-8).
