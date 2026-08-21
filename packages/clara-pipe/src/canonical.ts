@@ -112,6 +112,67 @@ function byUtf8Bytes(a: string, b: string): number {
 }
 
 /**
+ * Loose canonical JSON: same rules as canonicalJson EXCEPT numbers — non-safe-integer
+ * numbers serialize as their JSON number literal (JSON.stringify form) instead of
+ * throwing. This is the canonical form for JSON-column contents (SPEC §5), where the
+ * data is arbitrary user/LLM JSON and may contain floats (0.35) or big numbers.
+ * Safe integers serialize exactly as in canonicalJson, so the two agree on integer
+ * data. Vectors: vectors/canonical-loose.json (pinned; Kotlin must match JSON
+ * number-literal formatting for doubles — a mismatch fails a checksum, which fails
+ * safe by re-requesting from the last-good cursor).
+ */
+export function canonicalJsonLoose(value: unknown): string {
+	const out: string[] = []
+	serializeLoose(value, out)
+	return out.join("")
+}
+
+function serializeLoose(value: unknown, out: string[]): void {
+	if (value === null) {
+		out.push("null")
+		return
+	}
+	switch (typeof value) {
+		case "string":
+			out.push(escapeString(value))
+			return
+		case "boolean":
+			out.push(value ? "true" : "false")
+			return
+		case "number":
+			if (Number.isSafeInteger(value)) {
+				out.push(String(Object.is(value, -0) ? 0 : value))
+				return
+			}
+			if (!Number.isFinite(value)) throw new Error(`canonicalJsonLoose: non-finite number ${value}`)
+			out.push(JSON.stringify(value))
+			return
+		case "object":
+			break
+		default:
+			throw new Error(`canonicalJsonLoose: unsupported value type ${typeof value}`)
+	}
+	if (Array.isArray(value)) {
+		out.push("[")
+		for (let i = 0; i < value.length; i++) {
+			if (i > 0) out.push(",")
+			serializeLoose(value[i], out)
+		}
+		out.push("]")
+		return
+	}
+	const keys = Object.keys(value).sort(byUtf8Bytes)
+	out.push("{")
+	for (let i = 0; i < keys.length; i++) {
+		if (i > 0) out.push(",")
+		out.push(escapeString(keys[i]))
+		out.push(":")
+		serializeLoose((value as Record<string, unknown>)[keys[i]], out)
+	}
+	out.push("}")
+}
+
+/**
  * SHA-256 hex digest over UTF-8 bytes. Uses the platform WebCrypto (Node 18+,
  * browsers). The vectors pin expected digests so every implementation matches.
  */
