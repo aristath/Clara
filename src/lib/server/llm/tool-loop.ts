@@ -1,6 +1,6 @@
 import type OpenAI from "openai"
 import { errorMessage, formatLocalDateTimeWithWeekday, shouldShowToolStreamTrace, type RunMode } from "@clara/shared"
-import { defaultWorkspace, ensureTaskWorkspace, expandPaths, resolveTaskCwd, valueUsesTaskCwd } from "../core/workspace"
+import { defaultWorkspace, expandPaths } from "../core/workspace"
 import { callMCPTool, toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
 import { runModeInstruction } from "./run-mode"
 import { llmString } from "./strings"
@@ -42,9 +42,6 @@ export interface StreamWithToolsOptions {
 	toolCtx?: ToolContext
 	logFn?: ToolLoopLogFn
 	workspace?: string
-	taskId?: string
-	taskCwd?: string
-	taskCwdResolver?: (taskId: string) => string
 	runMode?: RunMode
 	maxToolRounds?: number
 	toolPermissionScope?: ToolPermissionScope
@@ -55,7 +52,7 @@ export interface StreamWithToolsOptions {
 const DEFAULT_MAX_TOOL_ROUNDS = 40
 
 /**
- * Drives the autonomy/task tool loop over the shared agent engine. This is a thin
+ * Drives the autonomy tool loop over the shared agent engine. This is a thin
  * adapter: it builds the system prompt, tool list, transport, and tool runner,
  * then maps the engine's events onto the `ToolLoopChunk` stream its consumers
  * expect. Tool-call parsing is the backend's job (native `tool_calls`); there is
@@ -73,15 +70,9 @@ export async function* streamWithTools(
 		opts?.toolPermissionScope,
 	)
 	const workspace = opts?.workspace ?? defaultWorkspace()
-	const taskId = opts?.taskId
-	const taskCwdResolver = opts?.taskCwdResolver
-	const taskCwd = taskId ? (opts?.taskCwd ?? taskCwdResolver?.(taskId) ?? resolveTaskCwd(taskId)) : undefined
 	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTimeWithWeekday() })
 	const workspaceNote = llmString("system.workspace_note", { workspace })
-	const taskWorkspaceNote = taskId
-		? `\n${llmString("system.task_workspace_note", { task_id: taskId, task_cwd: taskCwd })}`
-		: ""
-	const baseSystem = `${datePrefix}\n${workspaceNote}${taskWorkspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}`
+	const baseSystem = `${datePrefix}\n${workspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}`
 	const systemPrompt = opts?.systemPrompt ? `${baseSystem}\n\n${opts.systemPrompt}` : baseSystem
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system" as const, content: systemPrompt },
@@ -105,8 +96,7 @@ export async function* streamWithTools(
 	const autonomyToolUseState: AutonomyToolUseState = { notifyUserCount: 0 }
 	const run: ToolRunner = async (name, args) => {
 		try {
-			if (taskCwd && valueUsesTaskCwd(args)) await ensureTaskWorkspace(taskCwd)
-			const resolved = expandPaths(args, { workspace, taskId, taskCwd, taskCwdResolver })
+			const resolved = expandPaths(args, workspace)
 			assertToolAllowed(opts?.toolPermissionScope, name)
 			if (opts?.toolPermissionScope?.profile === "autonomy") {
 				const autonomyError = autonomyToolUseError(name, autonomyToolUseState)

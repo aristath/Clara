@@ -32,9 +32,6 @@ vi.mock("./paths.ts", () => ({
 	get GLOBAL_TASK_USER_ID() {
 		return "clara"
 	},
-	get TASKS_DIR() {
-		return join(mockState.root, "tasks")
-	},
 }))
 
 vi.mock("./users.ts", () => ({

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest"
-import { homedir } from "node:os"
 import type OpenAI from "openai"
 import { autonomyToolUseError, streamWithTools, type AutonomyToolUseState } from "./tool-loop"
 import { LLMOutputLoopError } from "./repetition-guard"
@@ -40,38 +39,6 @@ describe("streamWithTools", () => {
 		expect(autonomyToolUseError("event_item_change", state)).toContain("may not mutate calendar events")
 		expect(autonomyToolUseError("notify_user", state)).toBeNull()
 		expect(autonomyToolUseError("notify_user", state)).toContain("at most one user notification")
-	})
-
-	it("adds task working-directory guidance only for task runs", async () => {
-		const create = vi.fn(() => Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])))
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
-
-		for await (const _chunk of streamWithTools(client, "model", "prompt", [], { taskId: "demo-task" })) {
-			// Drain the generator.
-		}
-
-		const request = (create.mock.calls[0] as unknown[])?.[0] as OpenAI.Chat.ChatCompletionCreateParamsStreaming
-		const system = request.messages[0]?.content
-		expect(system).toContain("TASK_CWD")
-		expect(system).toContain("Task_CWD()")
-		expect(system).toContain(`${homedir()}/.clara/tasks/artifacts/demo-task`)
-	})
-
-	it("does not advertise task working-directory paths outside task runs", async () => {
-		const create = vi.fn(() => Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])))
-		const client = {
-			chat: { completions: { create } },
-		} as unknown as OpenAI
-
-		for await (const _chunk of streamWithTools(client, "model", "prompt", [])) {
-			// Drain the generator.
-		}
-
-		const request = (create.mock.calls[0] as unknown[])?.[0] as OpenAI.Chat.ChatCompletionCreateParamsStreaming
-		const system = request.messages[0]?.content
-		expect(system).not.toContain("Task_CWD()")
 	})
 
 	it("stops runaway tool loops", async () => {

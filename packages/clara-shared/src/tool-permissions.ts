@@ -13,11 +13,6 @@ export const TOOL_PERMISSION_PROFILES: ToolPermissionProfileOption[] = [
 		description: "Foreground Clara conversations and normal user-driven tool use.",
 	},
 	{
-		id: "tasks",
-		label: "Tasks",
-		description: "Task prompt, MAGI, condition, and deterministic tool steps.",
-	},
-	{
 		id: "autonomy",
 		label: "Autonomy",
 		description: "Self-directed Clara turns, including idle reflection and user-relevant follow-up.",
