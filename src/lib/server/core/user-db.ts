@@ -101,6 +101,41 @@ function buildHandle(db: DatabaseType) {
 	  )
 	`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_run_events_run_created ON chat_run_events(run_id, created_at, id)`)
+	// Pipe sync (SPEC §6): append-only delete tombstones, recorded by trigger so
+	// every delete path (direct, cascade, compaction) is covered without touching
+	// the chat code. `seq` is the tombstone cursor (the log delta's `del`).
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS sync_deletes (
+	    seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+	    entity     TEXT NOT NULL,
+	    id         INTEGER NOT NULL,
+	    created_at INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_sync_deletes_entity_seq ON sync_deletes(entity, seq)`)
+	db.exec(`
+	  CREATE TRIGGER IF NOT EXISTS trg_sync_deletes_messages AFTER DELETE ON messages
+	  BEGIN
+	    INSERT INTO sync_deletes (entity, id, created_at)
+	    VALUES ('messages', old.id, CAST(strftime('%s', 'now') AS INTEGER) * 1000);
+	  END
+	`)
+	db.exec(`
+	  CREATE TRIGGER IF NOT EXISTS trg_sync_deletes_runs AFTER DELETE ON chat_run_records
+	  BEGIN
+	    INSERT INTO sync_deletes (entity, id, created_at)
+	    VALUES ('runs', old.rowid, CAST(strftime('%s', 'now') AS INTEGER) * 1000);
+	  END
+	`)
+	// Pipe write idempotency (SPEC §7): accepted idem keys with the original ack,
+	// 24h retention, pruned on access.
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS write_keys (
+	    idem_key   TEXT PRIMARY KEY,
+	    created_at INTEGER NOT NULL,
+	    ack_json   TEXT NOT NULL
+	  )
+	`)
 	db.pragma("foreign_keys = ON")
 
 	return {

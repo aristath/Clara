@@ -1,0 +1,316 @@
+/**
+ * Pipe sync changelog (SPEC §6) — the SQL implementation of the reference
+ * semantics in @clara/pipe (packages/clara-pipe). The reference implementation
+ * is the executable spec (vectors); this module is that same logic over the
+ * real stores, with the row mappers enforcing the canonical-safe value rule
+ * (strings, safe integers, booleans, null — SPEC §5):
+ *
+ * - JSON columns (todo tags/metadata/due_at, event at/metadata/recurrence)
+ *   are emitted as canonical JSON STRINGS (like messages.content).
+ * - REAL columns (todo sort_order) are emitted as strings.
+ *
+ * Log class: messages + runs, dual cursor {id, del} (tombstones from the
+ * sync_deletes triggers). State class: sessions, todos, events, identity,
+ * settings (redacted), status, assets.
+ */
+
+import { canonicalJson, canonicalSha256Hex, logCursor, DEFAULT_BATCH_CAP } from "@clara/pipe"
+import type { SyncCursors } from "@clara/pipe"
+import { getSessionsHandle } from "$lib/server/core/user-db"
+import type { AppHandle } from "$lib/server/core/app-db/index"
+import { getAppHandle } from "$lib/server/core/app-db/index"
+import { getTodoHandle } from "$lib/server/todos/store"
+import type { TodoHandle } from "$lib/server/todos/store"
+import { getEventHandle } from "$lib/server/events/store"
+import type { EventHandle } from "$lib/server/events/store"
+import { readClaraStatus } from "$lib/server/status/store"
+import { loadSettings } from "$lib/server/core/settings"
+import type { Settings } from "$lib/types/settings"
+
+export interface SyncResult {
+	entities: Record<string, unknown>
+	batchSha256: string
+	truncated: boolean
+}
+
+/** Injectable store handles (tests build temp DBs; production uses the globals). */
+export interface SyncStores {
+	userDb: ReturnType<typeof getSessionsHandle>
+	appDb: AppHandle
+	todoDb: TodoHandle
+	eventDb: EventHandle
+}
+
+export function defaultStores(): SyncStores {
+	return {
+		userDb: getSessionsHandle(),
+		appDb: getAppHandle(),
+		todoDb: getTodoHandle(),
+		eventDb: getEventHandle(),
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Row mappers (canonical-safe output only — SPEC §5)
+// ---------------------------------------------------------------------------
+
+function jsonColumn(value: unknown): string | null {
+	if (value === null || value === undefined) return null
+	if (typeof value === "string") {
+		// DB JSON columns are stored as text; canonicalize the parsed value so
+		// whitespace/key-order differences never change the version.
+		try {
+			return canonicalJson(JSON.parse(value))
+		} catch {
+			return canonicalJson(value)
+		}
+	}
+	return canonicalJson(value)
+}
+
+function realColumn(value: unknown): string | null {
+	if (value === null || value === undefined) return null
+	if (typeof value === "number") return String(value)
+	if (typeof value === "string") return value
+	return null
+}
+
+/** messages: every column is TEXT/INTEGER — already canonical-safe. */
+function mapMessage(row: Record<string, unknown>): Record<string, unknown> {
+	return {
+		id: row.id,
+		session_id: row.session_id,
+		role: row.role,
+		content: row.content,
+		created_at: row.created_at,
+	}
+}
+
+function mapRun(row: Record<string, unknown>): Record<string, unknown> {
+	return {
+		rowid: row.rowid,
+		id: row.id,
+		title: row.title ?? null,
+		ref_id: row.ref_id ?? null,
+		status: row.status,
+		summary: row.summary ?? null,
+		error: row.error ?? null,
+		created_at: row.created_at,
+		updated_at: row.updated_at,
+	}
+}
+
+function mapTodo(row: Record<string, unknown>): Record<string, unknown> {
+	return {
+		id: row.id,
+		title: row.title,
+		description: row.description,
+		done: row.done,
+		priority: row.priority,
+		tags: jsonColumn(row.tags),
+		due_at: jsonColumn(row.due_at),
+		metadata: jsonColumn(row.metadata),
+		sort_order: realColumn(row.sort_order),
+		dependencies: jsonColumn(row.dependency_ids),
+		created_at: row.created_at,
+		updated_at: row.updated_at,
+		completed_at: row.completed_at ?? null,
+	}
+}
+
+function mapEvent(row: Record<string, unknown>): Record<string, unknown> {
+	return {
+		id: row.id,
+		title: row.title,
+		description: row.description,
+		all_day: row.all_day,
+		at: jsonColumn(row.at),
+		duration: row.duration,
+		recurrence: jsonColumn(row.recurrence),
+		metadata: jsonColumn(row.metadata),
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Log class
+// ---------------------------------------------------------------------------
+
+interface LogDeltaResult {
+	added: Record<string, unknown>[]
+	deleted: number[]
+	cursor: { id: number; del: number }
+}
+
+function logDeltaFromRows(
+	cursor: { id: number; del: number },
+	newIds: number[],
+	rows: Map<number, Record<string, unknown>>,
+	mapRow: (row: Record<string, unknown>) => Record<string, unknown>,
+	tombstones: number[],
+	budget: number,
+): { delta: LogDeltaResult; truncated: boolean; used: number } {
+	const take = newIds.slice(0, budget)
+	const truncated = take.length < newIds.length
+	const added = take.map((id) => mapRow(rows.get(id)!))
+	const nextId = take.length ? take[take.length - 1] : truncated ? cursor.id : Math.max(cursor.id, ...newIds, 0)
+	const nextDel = tombstones.length ? Math.max(cursor.del, ...tombstones.map((t) => t)) : cursor.del
+	return {
+		delta: { added, deleted: [...tombstones].sort((a, b) => a - b), cursor: { id: nextId, del: nextDel } },
+		truncated,
+		used: added.length,
+	}
+}
+
+// ---------------------------------------------------------------------------
+// State class
+// ---------------------------------------------------------------------------
+
+function rowKey(row: Record<string, unknown>): string {
+	const id = row.id
+	return typeof id === "string" ? id : typeof id === "number" ? String(id) : ""
+}
+
+async function stateDelta(
+	rows: Record<string, unknown>[],
+	clientVersion: unknown,
+): Promise<{ kind: "state"; version: string; snapshot?: Record<string, unknown>[] }> {
+	const sorted = [...rows].sort((a, b) => rowKey(a).localeCompare(rowKey(b)))
+	const version = await canonicalSha256Hex(sorted)
+	if (typeof clientVersion === "string" && clientVersion === version) {
+		return { kind: "state", version }
+	}
+	return { kind: "state", version, snapshot: sorted }
+}
+
+// ---------------------------------------------------------------------------
+// Settings redaction (SPEC §6) — allowlist only; new keys default to NOT synced.
+// ---------------------------------------------------------------------------
+
+export function redactedSettings(settings: Settings): Record<string, unknown> {
+	return {
+		id: "settings",
+		defaultModel: typeof settings.defaultModel === "string" ? settings.defaultModel : null,
+		soulUpdate: isRecord(settings.soulUpdate) ? settings.soulUpdate : null,
+		userPreferences: {
+			contextSize: typeof settings.contextSize === "number" ? settings.contextSize : null,
+			workspace: typeof settings.workspace === "string" ? settings.workspace : null,
+			memoryContext: isRecord(settings.memoryContext) ? settings.memoryContext : null,
+		},
+	}
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+// ---------------------------------------------------------------------------
+// Main entry
+// ---------------------------------------------------------------------------
+
+export async function computeUserSync(
+	cursors: SyncCursors,
+	batchCap: number = DEFAULT_BATCH_CAP,
+	stores: SyncStores = defaultStores(),
+): Promise<SyncResult> {
+	const { userDb, appDb, todoDb, eventDb } = stores
+	const entities: Record<string, unknown> = {}
+
+	// --- Log class ---------------------------------------------------------
+	let remaining = batchCap
+
+	// messages
+	{
+		const cursor = logCursor(cursors.messages)
+		const rows = userDb.db.prepare(`SELECT * FROM messages WHERE id > ? ORDER BY id`).all(cursor.id) as Record<
+			string,
+			unknown
+		>[]
+		const byId = new Map(rows.map((r) => [r.id as number, r]))
+		const newIds = rows.map((r) => r.id as number)
+		const tombstones = (
+			userDb.db
+				.prepare(`SELECT id FROM sync_deletes WHERE entity = 'messages' AND seq > ? ORDER BY seq`)
+				.all(cursor.del) as { id: number }[]
+		).map((r) => r.id)
+		const { delta, truncated, used } = logDeltaFromRows(cursor, newIds, byId, mapMessage, tombstones, remaining)
+		entities.messages = { kind: "log", ...delta }
+		remaining -= used
+		if (truncated) {
+			// runs gets nothing this response; cursor unchanged.
+			const runsCursor = logCursor(cursors.runs)
+			entities.runs = { kind: "log", added: [], deleted: [], cursor: { id: runsCursor.id, del: runsCursor.del } }
+			const batchSha256 = await canonicalSha256Hex(entities)
+			return { entities, batchSha256, truncated: true }
+		}
+	}
+
+	// runs (hidden rowid is the cursor)
+	{
+		const cursor = logCursor(cursors.runs)
+		const rows = userDb.db
+			.prepare(`SELECT rowid, * FROM chat_run_records WHERE rowid > ? ORDER BY rowid`)
+			.all(cursor.id) as Record<string, unknown>[]
+		const byId = new Map(rows.map((r) => [r.rowid as number, r]))
+		const newIds = rows.map((r) => r.rowid as number)
+		const tombstones = (
+			userDb.db
+				.prepare(`SELECT id FROM sync_deletes WHERE entity = 'runs' AND seq > ? ORDER BY seq`)
+				.all(cursor.del) as { id: number }[]
+		).map((r) => r.id)
+		const { delta, truncated } = logDeltaFromRows(cursor, newIds, byId, mapRun, tombstones, remaining)
+		entities.runs = { kind: "log", ...delta }
+		if (truncated) {
+			const batchSha256 = await canonicalSha256Hex(entities)
+			return { entities, batchSha256, truncated: true }
+		}
+	}
+
+	// --- State class -------------------------------------------------------
+	const stateRows = async (): Promise<Record<string, Record<string, unknown>[]>> => {
+		const sessions = userDb.db
+			.prepare(`SELECT id, name, agent_id, created_at, updated_at, archived_at FROM sessions`)
+			.all() as Record<string, unknown>[]
+		const assets = userDb.db
+			.prepare(
+				`SELECT id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at FROM assets`,
+			)
+			.all() as Record<string, unknown>[]
+		const todosRaw = todoDb.db
+			.prepare(
+				`SELECT t.*, (SELECT COALESCE(json_group_array(d.depends_on_id), '[]') FROM todo_dependencies d WHERE d.todo_id = t.id) AS dependency_ids
+					 FROM todo_items t ORDER BY t.sort_order, t.id`,
+			)
+			.all() as Record<string, unknown>[]
+		const events = eventDb.db.prepare(`SELECT * FROM event_items ORDER BY id`).all() as Record<string, unknown>[]
+		const identityRows = (
+			appDb.db
+				.prepare(
+					`SELECT i.key, i.version, i.content, i.updated_at FROM identity i
+					 JOIN (SELECT key, MAX(version) AS max_version FROM identity GROUP BY key) m
+					 ON i.key = m.key AND i.version = m.max_version ORDER BY i.key`,
+				)
+				.all() as Record<string, unknown>[]
+		).map((r) => ({ id: r.key, ...r }))
+		const status = readClaraStatus()
+		const statusRows = [{ id: "status", text: status.text, updated_at: status.updatedAt }]
+		const settingsRows = [redactedSettings(await loadSettings())]
+
+		return {
+			sessions,
+			todos: todosRaw.map(mapTodo),
+			events: events.map(mapEvent),
+			identity: identityRows,
+			settings: settingsRows,
+			status: statusRows,
+			assets,
+		}
+	}
+
+	const rowsByEntity = await stateRows()
+	for (const entity of Object.keys(rowsByEntity)) {
+		entities[entity] = await stateDelta(rowsByEntity[entity], cursors[entity])
+	}
+
+	const batchSha256 = await canonicalSha256Hex(entities)
+	return { entities, batchSha256, truncated: false }
+}
