@@ -3,7 +3,6 @@
 	"strings": {
 		"system.date_prefix": "Today's date and time is {{datetime}}.",
 		"system.workspace_note": "Your profile workspace is {{workspace}}. Use @/ for Clara's data root and ~/ for the home directory.",
-		"system.task_workspace_note": "Current task: {{task_id}}. During this task, TASK_CWD and Task_CWD() expand to {{task_cwd}}, and Task_CWD(\"task-id\") expands to another task's working directory.",
 		"chat.image_note": "Attached images include a local_path. Use edit_image for AI image edits and attach_image when an image created by a tool or script should be displayed in chat.",
 		"identity.soul_header": "# SOUL — identity",
 		"identity.user_header": "# USER — user context",
@@ -19,8 +18,6 @@
 		"autonomy.user.prompt": "# User Autonomy\nThis is your user-relevant autonomy moment.\nCurrent time: {{current_time}}\nCurrent user: {{user_id}}\n\n{{context}}\n\nIdentity files follow — stable background, not fresh arrivals.",
 		"autonomy.user.system_prompt": "Only act on pending reminders, commitments, or information the user should actually see. Notify the user only when it is useful.",
 		"autonomy.user.no_relevant_context": "# User Context\nNo pending reminders or commitments need attention.",
-		"tasks.condition_prompt_with_context": "Context:\n---\n{{context}}\n---\n\nAnswer with a single word, yes or no: {{question}}",
-		"tasks.condition_prompt": "Answer with a single word, yes or no: {{question}}",
 		"compaction.prompt": "Summarize the following conversation comprehensively. Capture all topics, questions, answers, decisions, and context needed to continue naturally. Do not omit important details.\n\n---\n{{turns}}\n---",
 		"compaction.continuation_user": "[Previous conversation has been summarized to free up context.]",
 		"compaction.continuation_assistant": "Summary of our conversation so far:\n\n{{summary}}",

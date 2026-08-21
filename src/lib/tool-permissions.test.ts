@@ -6,8 +6,6 @@ describe("tool permissions", () => {
 		const permissions = defaultToolPermissions()
 
 		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "tasks", "run_shell")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "tasks", "event_item_add")).toBe(true)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "run_shell")).toBe(true)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "set_status")).toBe(true)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "notify_user")).toBe(true)
@@ -20,10 +18,6 @@ describe("tool permissions", () => {
 					default: "allow",
 					tools: { run_shell: "deny" },
 				},
-				tasks: {
-					default: "allow",
-					tools: { event_item_add: "deny", event_item_change: "deny" },
-				},
 				autonomy: {
 					default: "allow",
 					tools: { run_shell: "deny", set_status: "deny" },
@@ -33,9 +27,6 @@ describe("tool permissions", () => {
 
 		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(false)
 		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "read_file")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "tasks", "read_url")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "tasks", "event_item_add")).toBe(false)
-		expect(isToolAllowed({ toolPermissions: permissions }, "tasks", "event_item_change")).toBe(false)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "read_file")).toBe(true)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "run_shell")).toBe(false)
 		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "set_status")).toBe(false)
@@ -52,6 +43,17 @@ describe("tool permissions", () => {
 		})
 
 		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "tasks", "run_shell")).toBe(true)
+	})
+
+	it("drops legacy tasks-profile entries from saved settings", () => {
+		const permissions = normalizeToolPermissions({
+			profiles: {
+				chat: { default: "allow", tools: {} },
+				tasks: { default: "allow", tools: { run_shell: "deny" } },
+			},
+		})
+
+		expect((permissions.profiles as Record<string, unknown>).tasks).toBeUndefined()
+		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
 	})
 })

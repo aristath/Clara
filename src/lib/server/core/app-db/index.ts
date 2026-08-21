@@ -5,34 +5,8 @@ import { dirname, join } from "node:path"
 import { CLARA_DIR } from "../paths.ts"
 import { buildIdentityStore } from "./identity-store.ts"
 import { initializeAppSchema } from "./schema.ts"
-import { buildScheduledTasksStore } from "./scheduled-tasks-store.ts"
 import { buildSettingsStore } from "./settings-store.ts"
 import { prepareAppStatements } from "./statements.ts"
-import { buildTaskRunsStore } from "./task-runs-store.ts"
-import { buildWorkQueueStore } from "./work-queue-store.ts"
-
-export type {
-	ScheduledTask,
-	ScheduledTaskInput,
-	ScheduledTaskState,
-	ScheduledTaskStatePatch,
-	ScheduledTaskStatus,
-	TaskRun,
-	TaskRunEvent,
-	TaskRunInput,
-	TaskRunMode,
-	TaskRunPatch,
-	TaskRunStatus,
-	TaskRunStep,
-	TaskRunStepInput,
-	TaskRunStepResumePolicy,
-	TaskRunStepStatus,
-	WorkItem,
-	WorkItemCompletion,
-	WorkItemInput,
-	WorkItemRunMode,
-	WorkQueueStatus,
-} from "./types"
 
 const APP_DB_PATH = join(CLARA_DIR, "app.sqlite")
 
@@ -44,9 +18,6 @@ function buildAppHandle(db: DatabaseType) {
 		stmts,
 		...buildSettingsStore(stmts),
 		...buildIdentityStore(stmts),
-		...buildScheduledTasksStore(db, stmts),
-		...buildWorkQueueStore(db, stmts),
-		...buildTaskRunsStore(stmts),
 	}
 }
 

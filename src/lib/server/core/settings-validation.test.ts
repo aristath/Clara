@@ -126,10 +126,6 @@ describe("validateDeviceSettings — toolPermissions", () => {
 			default: "allow",
 			tools: { run_shell: "deny" },
 		})
-		expect(result.toolPermissions?.profiles.tasks).toMatchObject({
-			default: "allow",
-			tools: { event_item_add: "deny", event_item_change: "deny" },
-		})
 		expect(result.toolPermissions?.profiles.autonomy).toMatchObject({
 			default: "allow",
 			tools: { run_shell: "deny", notify_user: "deny" },

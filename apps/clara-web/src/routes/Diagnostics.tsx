@@ -350,7 +350,7 @@ function ActivityRow({ event }: { event: ActivityEnvelope }) {
 			</Table.Td>
 			<Table.Td>
 				<Text size="sm" lineClamp={1}>
-					{stringField(event.event.runId) || stringField(event.event.taskId) || "-"}
+					{stringField(event.event.runId) || "-"}
 				</Text>
 			</Table.Td>
 			<Table.Td>

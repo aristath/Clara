@@ -3,7 +3,6 @@ import { toWireMessages } from "./messages"
 import { queueChatEmbeddingIndex } from "./search"
 import { interruptAutonomy } from "../autonomy/service"
 import { beginAgentWork } from "../core/agent-busy"
-import { wakeScheduler } from "../scheduling/scheduler"
 import { classifyToolIntent, errorMessage, isAbortError, normalizeToolIntentGuard } from "@clara/shared"
 import {
 	drainSteeringQueue,
@@ -293,7 +292,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		finishRun(run, "error", message)
 	} finally {
 		finishAgentWork()
-		wakeScheduler()
 	}
 }
 

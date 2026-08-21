@@ -1,14 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { homedir } from "node:os"
-import {
-	CLARA_DATA_DIR,
-	defaultTaskCwd,
-	defaultWorkspace,
-	expandPath,
-	expandPaths,
-	expandSettings,
-	resolveTaskCwd,
-} from "./workspace"
+import { CLARA_DATA_DIR, defaultWorkspace, expandPath, expandPaths, expandSettings } from "./workspace"
 import type { Settings } from "$lib/types/settings"
 
 const WS = "/tmp/ws"
@@ -80,85 +72,6 @@ describe("expandPaths", () => {
 
 	it("handles top-level string", () => {
 		expect(expandPaths("@/foo", WS)).toBe(`${CLARA}/foo`)
-	})
-})
-
-describe("Task_CWD path expansion", () => {
-	it("expands TASK_CWD to the current task working directory", () => {
-		expect(expandPath("cp TASK_CWD/latest.json TASK_CWD/.work/input.json", { taskId: "rate-portfolio" })).toBe(
-			`cp ${CLARA}/tasks/artifacts/rate-portfolio/latest.json ${CLARA}/tasks/artifacts/rate-portfolio/.work/input.json`,
-		)
-	})
-
-	it("expands Task_CWD() to the current task working directory", () => {
-		expect(expandPath("Task_CWD()/latest.json", { taskId: "rate-portfolio" })).toBe(
-			`${CLARA}/tasks/artifacts/rate-portfolio/latest.json`,
-		)
-	})
-
-	it('expands Task_CWD("task-id") to a named task working directory', () => {
-		expect(
-			expandPath("cp Task_CWD('analyze-security')/AAPL.md Task_CWD()/input.md", {
-				taskId: "rate-portfolio",
-			}),
-		).toBe(`cp ${CLARA}/tasks/artifacts/analyze-security/AAPL.md ${CLARA}/tasks/artifacts/rate-portfolio/input.md`)
-	})
-
-	it("expands a named future task cwd without requiring the task to exist", () => {
-		expect(expandPath('Task_CWD("build-shopping-list")/state.json')).toBe(
-			`${CLARA}/tasks/artifacts/build-shopping-list/state.json`,
-		)
-	})
-
-	it("uses the resolved current task cwd when provided", () => {
-		expect(
-			expandPath("Task_CWD()/latest.json", {
-				taskId: "rate-portfolio",
-				taskCwd: "/tmp/rate-work",
-			}),
-		).toBe("/tmp/rate-work/latest.json")
-	})
-
-	it("uses a task cwd resolver for named task directories", () => {
-		expect(
-			expandPath('Task_CWD("analyze-security")/AAPL.md', {
-				taskId: "rate-portfolio",
-				taskCwd: "/tmp/rate-work",
-				taskCwdResolver: (taskId) => `/tmp/tasks/${taskId}`,
-			}),
-		).toBe("/tmp/tasks/analyze-security/AAPL.md")
-	})
-
-	it("requires a current task for Task_CWD() without an explicit id", () => {
-		expect(() => expandPath("Task_CWD()/latest.json")).toThrow(/require a task execution context/)
-		expect(() => expandPath("TASK_CWD/latest.json")).toThrow(/require a task execution context/)
-	})
-
-	it("rejects task ids that could escape the task root", () => {
-		expect(() => defaultTaskCwd("../bad")).toThrow(/Task_CWD task id/)
-	})
-
-	it("rejects malformed Task_CWD calls instead of leaving them literal", () => {
-		expect(() => expandPath("Task_CWD(other-task)/data.json", { taskId: "daily-research" })).toThrow(
-			/Malformed task cwd/,
-		)
-		expect(() => expandPath('Task_CWD("other-task", "extra")/data.json', { taskId: "daily-research" })).toThrow(
-			/Malformed task cwd/,
-		)
-		expect(() => expandPath("TASK_CWD()/data.json", { taskId: "daily-research" })).toThrow(/Malformed task cwd/)
-	})
-
-	it("does not rewrite shell environment variables named TASK_CWD", () => {
-		expect(
-			expandPath('printf "%s %s" "$TASK_CWD" "${TASK_CWD}" && cp TASK_CWD/file .', { taskId: "daily-research" }),
-		).toBe(`printf "%s %s" "$TASK_CWD" "\${TASK_CWD}" && cp ${CLARA}/tasks/artifacts/daily-research/file .`)
-	})
-
-	it("resolves the task cwd fallback and task-id placeholder", () => {
-		expect(defaultTaskCwd("daily-research")).toBe(`${CLARA}/tasks/artifacts/daily-research`)
-		expect(resolveTaskCwd("daily-research", "@/tasks/artifacts/{{task-id}}")).toBe(
-			`${CLARA}/tasks/artifacts/daily-research`,
-		)
 	})
 })
 
