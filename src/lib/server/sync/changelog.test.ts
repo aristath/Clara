@@ -1,0 +1,288 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { canonicalSha256Hex } from "@clara/pipe"
+import type { SyncCursors } from "@clara/pipe"
+import { createSessionsDb, getSessionsHandle } from "$lib/server/core/user-db"
+import { createAppDb } from "$lib/server/core/app-db/index"
+import type { AppHandle } from "$lib/server/core/app-db/index"
+import { createTodoDb } from "$lib/server/todos/store"
+import type { TodoHandle } from "$lib/server/todos/store"
+import { createEventDb } from "$lib/server/events/store"
+import type { EventHandle } from "$lib/server/events/store"
+import { computeUserSync, redactedSettings } from "$lib/server/sync/changelog"
+import type { SyncStores } from "$lib/server/sync/changelog"
+import type { Settings } from "$lib/types/settings"
+
+vi.mock("$lib/server/status/store", () => ({
+	readClaraStatus: () => ({ text: "testing", updatedAt: 111 }),
+}))
+
+vi.mock("$lib/server/core/settings", () => ({
+	loadSettings: () => ({
+		defaultModel: "test-model",
+		soulUpdate: { enabled: true },
+		contextSize: 128_000,
+		workspace: "/tmp/ws",
+		// Secret-looking fields must NEVER appear in the redacted projection:
+		llmApiKey: "super-secret-key",
+		mcpServers: [{ name: "secret-mcp", url: "http://localhost:9999" }],
+	}),
+}))
+
+type UserDb = ReturnType<typeof getSessionsHandle>
+
+/** The two wire delta shapes (SPEC §6) — typed here for the test assertions. */
+interface LogDelta {
+	kind: "log"
+	added: Record<string, unknown>[]
+	deleted: number[]
+	cursor: { id: number; del: number }
+}
+interface StateDelta {
+	kind: "state"
+	version: string
+	snapshot?: Record<string, unknown>[]
+}
+type Delta = LogDelta | StateDelta
+
+interface SyncResponse {
+	entities: Record<string, Delta>
+	batchSha256: string
+	truncated: boolean
+}
+
+let dir: string
+let userDb: UserDb
+let appDb: AppHandle
+let todoDb: TodoHandle
+let eventDb: EventHandle
+let stores: SyncStores
+
+function logDeltaOf(response: SyncResponse, entity: string): LogDelta {
+	const delta = response.entities[entity]
+	if (delta.kind !== "log") throw new Error(`${entity} is not a log entity`)
+	return delta
+}
+
+function stateDeltaOf(response: SyncResponse, entity: string): StateDelta {
+	const delta = response.entities[entity]
+	if (delta.kind !== "state") throw new Error(`${entity} is not a state entity`)
+	return delta
+}
+
+function resCursors(res: SyncResponse): SyncCursors {
+	const out: Record<string, { id: number; del: number } | string> = {}
+	for (const [entity, delta] of Object.entries(res.entities)) {
+		out[entity] = delta.kind === "log" ? delta.cursor : delta.version
+	}
+	return out
+}
+
+beforeAll(() => {
+	dir = mkdtempSync(join(tmpdir(), "clara-sync-test-"))
+	userDb = createSessionsDb(join(dir, "user.sqlite"))
+	appDb = createAppDb(join(dir, "app.sqlite"))
+	todoDb = createTodoDb(join(dir, "todos.sqlite"))
+	eventDb = createEventDb(join(dir, "events.sqlite"))
+	stores = { userDb, appDb, todoDb, eventDb }
+})
+
+afterAll(() => {
+	rmSync(dir, { recursive: true, force: true })
+})
+
+function seedSession(id: string): void {
+	userDb.stmts.insertSession.run(id, "Session " + id, 1, 1, null)
+}
+
+function seedMessage(sessionId: string, content: string): void {
+	userDb.stmts.insertMessage.run(sessionId, "user", content, Date.now())
+}
+
+describe("computeUserSync (SQL changelog — SPEC §6)", () => {
+	it("baseline sync returns everything with a verifiable checksum", async () => {
+		seedSession("s1")
+		seedMessage("s1", "hello")
+		seedMessage("s1", "world")
+		userDb.stmts.insertRunRecord.run("run-1", "test run", "s1", "done", null, null, 1, 1)
+		todoDb.db
+			.prepare(
+				`INSERT INTO todo_items (id, title, description, done, priority, tags, due_at, sort_order, created_at, updated_at)
+				 VALUES (1, 'Buy milk', '', 0, 'normal', ?, null, 0, 1, 1)`,
+			)
+			.run(JSON.stringify(["grocery"]))
+		todoDb.db
+			.prepare(
+				`INSERT INTO todo_items (id, title, done, priority, created_at, updated_at) VALUES (2, 'Walk dog', 0, 'low', 1, 1)`,
+			)
+			.run()
+		todoDb.db.prepare(`INSERT INTO todo_dependencies (todo_id, depends_on_id, created_at) VALUES (2, 1, 1)`).run()
+		eventDb.db
+			.prepare(
+				`INSERT INTO event_items (id, title, description, all_day, metadata, at, duration, recurrence)
+				 VALUES (1, 'Dentist', '', 0, '{}', ?, '30min', null)`,
+			)
+			.run(JSON.stringify({ start: "2026-08-21T10:00", end: "2026-08-21T10:30", tz: "Europe/Athens" }))
+		appDb.db.prepare(`INSERT INTO identity (key, version, content, updated_at) VALUES ('clara', 1, 'v1', 1)`).run()
+		appDb.db.prepare(`INSERT INTO identity (key, version, content, updated_at) VALUES ('clara', 2, 'v2', 2)`).run()
+		appDb.db.prepare(`INSERT INTO identity (key, version, content, updated_at) VALUES ('user-1', 1, 'me', 1)`).run()
+
+		const res = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+		expect(res.truncated).toBe(false)
+
+		// Every entity present.
+		for (const entity of [
+			"messages",
+			"runs",
+			"todos",
+			"sessions",
+			"events",
+			"assets",
+			"settings",
+			"identity",
+			"status",
+		]) {
+			expect(res.entities[entity]).toBeDefined()
+		}
+
+		// Checksum independently verifiable (the app's job).
+		expect(res.batchSha256).toBe(await canonicalSha256Hex(res.entities))
+
+		// Log class.
+		const messages = logDeltaOf(res, "messages")
+		expect(messages.added).toHaveLength(2)
+		expect(messages.added[0].content).toBe("hello")
+		expect(messages.cursor).toEqual({ id: 2, del: 0 })
+		expect(messages.deleted).toEqual([])
+
+		const runs = logDeltaOf(res, "runs")
+		expect(runs.added).toHaveLength(1)
+		expect(runs.added[0].id).toBe("run-1")
+		expect(typeof runs.added[0].rowid).toBe("number")
+
+		// State class: snapshots with versions.
+		const sessions = stateDeltaOf(res, "sessions")
+		expect(sessions.snapshot).toHaveLength(1)
+		expect(sessions.snapshot?.[0].id).toBe("s1")
+		expect(typeof sessions.version).toBe("string")
+
+		// Todos: JSON columns canonicalized to strings, REAL to string, dependencies merged.
+		const todos = stateDeltaOf(res, "todos")
+		expect(todos.snapshot).toHaveLength(2)
+		const milk = todos.snapshot?.find((t) => t.id === 1)
+		expect(milk?.tags).toBe('["grocery"]')
+		expect(milk?.sort_order).toBe("0")
+		const dog = todos.snapshot?.find((t) => t.id === 2)
+		expect(JSON.parse(String(dog?.dependencies))).toEqual([1])
+
+		// Events: at column is a canonical JSON string.
+		const events = stateDeltaOf(res, "events")
+		expect(events.snapshot).toHaveLength(1)
+		expect(JSON.parse(String(events.snapshot?.[0].at))).toMatchObject({ start: "2026-08-21T10:00" })
+
+		// Identity: latest version per key only.
+		const identity = stateDeltaOf(res, "identity")
+		expect(identity.snapshot).toHaveLength(2)
+		const clara = identity.snapshot?.find((r) => r.id === "clara")
+		expect(clara?.version).toBe(2)
+		expect(clara?.content).toBe("v2")
+
+		// Settings: redacted projection only.
+		const settings = stateDeltaOf(res, "settings")
+		const snapshot = settings.snapshot?.[0]
+		expect(snapshot?.defaultModel).toBe("test-model")
+		expect(snapshot?.soulUpdate).toEqual({ enabled: true })
+		expect((snapshot?.userPreferences as Record<string, unknown>)?.contextSize).toBe(128_000)
+		expect((snapshot?.userPreferences as Record<string, unknown>)?.workspace).toBe("/tmp/ws")
+		const serialized = JSON.stringify(snapshot)
+		expect(serialized).not.toContain("super-secret-key")
+		expect(serialized).not.toContain("secret-mcp")
+
+		// Status.
+		const status = stateDeltaOf(res, "status")
+		expect(status.snapshot?.[0].text).toBe("testing")
+	})
+
+	it("incremental sync after cursors is a no-op", async () => {
+		const res = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+		const res2 = (await computeUserSync(resCursors(res), 500, stores)) as unknown as SyncResponse
+
+		expect(logDeltaOf(res2, "messages")).toMatchObject({ added: [], deleted: [] })
+		expect(logDeltaOf(res2, "runs")).toMatchObject({ added: [], deleted: [] })
+		// State entities: version present, NO snapshot (client echoes the version).
+		for (const entity of ["todos", "sessions", "events", "assets", "settings", "identity", "status"]) {
+			const delta = stateDeltaOf(res2, entity)
+			expect(delta.version).toBe(stateDeltaOf(res, entity).version)
+			expect(delta.snapshot).toBeUndefined()
+		}
+	})
+
+	it("session delete cascades to tombstones exactly once", async () => {
+		seedSession("s-del")
+		seedMessage("s-del", "a")
+		seedMessage("s-del", "b")
+		const before = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+		const cursors = resCursors(before)
+
+		// Cascade delete: the AFTER DELETE trigger on messages must fire per row.
+		userDb.stmts.deleteSession.run("s-del")
+		const after = (await computeUserSync(cursors, 500, stores)) as unknown as SyncResponse
+		expect(logDeltaOf(after, "messages").deleted).toHaveLength(2)
+
+		// Replay: already-reported tombstones must not repeat.
+		const replay = (await computeUserSync(resCursors(after), 500, stores)) as unknown as SyncResponse
+		expect(logDeltaOf(replay, "messages").deleted).toEqual([])
+	})
+
+	it("truncation at batchCap advances the cursor only past reported rows", async () => {
+		// Cursor first, then 6 fresh messages in a fresh session.
+		const cursors = resCursors((await computeUserSync({}, 500, stores)) as unknown as SyncResponse)
+		seedSession("s-big")
+		for (let i = 0; i < 6; i++) seedMessage("s-big", "big-" + i)
+
+		const page1 = (await computeUserSync(cursors, 4, stores)) as unknown as SyncResponse
+		expect(page1.truncated).toBe(true)
+		const p1 = logDeltaOf(page1, "messages")
+		expect(p1.added).toHaveLength(4)
+		expect(p1.cursor.id).toBe(p1.added[3].id)
+
+		const page2 = (await computeUserSync(resCursors(page1), 4, stores)) as unknown as SyncResponse
+		expect(page2.truncated).toBe(false)
+		expect(logDeltaOf(page2, "messages").added).toHaveLength(2)
+	})
+
+	it("state version changes when a row changes", async () => {
+		const a = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+		const sessionsA = stateDeltaOf(a, "sessions")
+		todoDb.db
+			.prepare(
+				`INSERT INTO todo_items (id, title, done, priority, created_at, updated_at) VALUES (100, 'New', 0, 'normal', 1, 1)`,
+			)
+			.run()
+		const b = (await computeUserSync(resCursors(a), 500, stores)) as unknown as SyncResponse
+		const todosB = stateDeltaOf(b, "todos")
+		expect(todosB.version).not.toBe(stateDeltaOf(a, "todos").version)
+		expect(todosB.snapshot?.some((t) => t.id === 100)).toBe(true)
+		// Sessions unchanged → no snapshot.
+		expect(stateDeltaOf(b, "sessions").snapshot).toBeUndefined()
+		expect(sessionsA.version).toBe(stateDeltaOf(b, "sessions").version)
+	})
+})
+
+describe("redactedSettings", () => {
+	it("never includes secret fields even when present", () => {
+		// SAFETY: test object deliberately carries secret fields that must be dropped.
+		const out = redactedSettings({
+			defaultModel: "m",
+			soulUpdate: { enabled: false },
+			contextSize: 8,
+			workspace: "/w",
+			llmApiKey: "KEY",
+			mcpServers: [{ name: "x" }],
+		} as unknown as Settings)
+		expect(JSON.stringify(out)).not.toContain("KEY")
+		expect(JSON.stringify(out)).not.toContain("mcpServers")
+	})
+})

@@ -25,7 +25,9 @@
 			"$lib": ["src/lib"],
 			"$lib/*": ["src/lib/*"],
 			"@clara/shared": ["packages/clara-shared/src/index.ts"],
-			"@clara/shared/*": ["packages/clara-shared/src/*"]
+			"@clara/shared/*": ["packages/clara-shared/src/*"],
+			"@clara/pipe": ["packages/clara-pipe/src/index.ts"],
+			"@clara/pipe/*": ["packages/clara-pipe/src/*"]
 		}
 	},
 	"include": [
