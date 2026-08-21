@@ -294,6 +294,26 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		}
 		expect(sawText).toBe(true)
 		expect(terminalStatus).toBe("done")
+
+		// Re-subscribe AFTER completion: the most-recent-run fallback must
+		// replay the buffered events and end again (the chat.send ack →
+		// stream.sub race the app always faces).
+		client!.send({ t: "stream.sub", sessionId: sessionId! })
+		let replayedText = false
+		let replayEnd = ""
+		let replayDone = false
+		while (!replayDone) {
+			const frame = await client!.next()
+			if (frame.t === "stream.chunk") {
+				const event = frame.event as { type?: string; text?: string }
+				if (event.type === "text" && event.text?.includes("hello from the pipe")) replayedText = true
+			} else if (frame.t === "stream.end") {
+				replayEnd = String(frame.status)
+				replayDone = true
+			}
+		}
+		expect(replayedText).toBe(true)
+		expect(replayEnd).toBe("done")
 	})
 
 	it("revocation forces re-pairing (G3 lost-device path)", async () => {

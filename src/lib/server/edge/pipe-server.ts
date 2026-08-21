@@ -23,6 +23,7 @@ import { dispatchPipeWrite } from "./bridge"
 import { computeUserSync } from "$lib/server/sync/changelog"
 import { getAppHandle } from "$lib/server/core/app-db/index"
 import { runWithUserContext } from "$lib/server/core/users"
+import { getSessionsHandle } from "$lib/server/core/user-db"
 import { loginWithPin } from "$lib/server/core/auth"
 import { getChatRun, streamChatRun } from "$lib/server/chat/run-state"
 
@@ -279,7 +280,19 @@ async function handleStreamSub(conn: ConnectionState, frame: PipeFrame): Promise
 		return
 	}
 	const userId = conn.deviceUser
-	const run = runWithUserContext(userId, () => getChatRun(null, sessionId))
+	// Active run first; otherwise the most recent COMPLETED run for the session
+	// (kept in memory until cleanup) — the app always faces the race where its
+	// chat.send run finishes before its stream.sub arrives, and reconnect
+	// replay must cover it. Falls back to a reject if even the recent run was
+	// cleaned up (the app then falls back to sync).
+	const run = runWithUserContext(userId, () => {
+		const active = getChatRun(null, sessionId)
+		if (active) return active
+		const last = getSessionsHandle()
+			.db.prepare(`SELECT id FROM chat_run_records WHERE ref_id = ? ORDER BY rowid DESC LIMIT 1`)
+			.get(sessionId) as { id: string } | undefined
+		return last ? (getChatRun(last.id, null) ?? null) : null
+	})
 	if (!run) {
 		sendFrame(conn, { t: "stream.reject", req: frame.seq, sessionId, reason: "no_active_run" })
 		return
