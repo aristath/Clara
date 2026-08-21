@@ -18,7 +18,7 @@
  *   snapshot only when the version differs.
  */
 
-import { canonicalSha256Hex } from "./canonical.ts"
+import { canonicalSha256HexLoose } from "./canonical.ts"
 import type { EntityDelta, LogCursor, LogDelta, StateDelta, SyncCursors } from "./types.ts"
 
 /** Default max rows added across all log-class entities in one response (SPEC §6). */
@@ -130,7 +130,7 @@ export async function computeChangelog(
 		entities[entity] = delta
 	}
 
-	const batchSha256 = await canonicalSha256Hex(entities)
+	const batchSha256 = await canonicalSha256HexLoose(entities)
 	return { entities, batchSha256, truncated }
 }
 
@@ -148,7 +148,7 @@ export function logCursor(cursor: LogCursor | string | null | undefined): LogCur
 /** sha256 over canonicalJson of the rows sorted by their `id` field. */
 export async function stateVersion(rows: Record<string, unknown>[]): Promise<string> {
 	const sorted = [...rows].sort((a, b) => rowKey(a).localeCompare(rowKey(b)))
-	return canonicalSha256Hex(sorted)
+	return canonicalSha256HexLoose(sorted)
 }
 
 /** Deterministic string key for a row's id (v1 rows carry string or safe-integer ids). */
