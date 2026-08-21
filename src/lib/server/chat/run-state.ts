@@ -43,6 +43,10 @@ export interface ChatRun {
 	// Steer messages queued while the run is active; the execution loop drains them at
 	// the top of each iteration so the next LLM call sees them.
 	steeringQueue: SteeredMessage[]
+	// False once the run has produced its terminal answer and is only doing final
+	// async bookkeeping. The stream can still be replayed, but new steers must fall
+	// back to a fresh turn instead of being accepted and left unanswered.
+	acceptingSteers: boolean
 }
 
 const runsById = new Map<string, ChatRun>()
@@ -74,6 +78,11 @@ export function getChatRun(runId: string | null, sessionId: string | null): Chat
 
 export function hasRunningChatRun(sessionId: string): boolean {
 	return activeRunBySession.get(sessionId)?.status === "running"
+}
+
+export function getSteerableChatRun(sessionId: string): ChatRun | null {
+	const run = activeRunBySession.get(sessionId)
+	return run?.status === "running" && run.acceptingSteers ? run : null
 }
 
 export function abortChatRun(run: ChatRun): boolean {
@@ -153,6 +162,7 @@ function emitRunEvent(run: ChatRun, event: ChatStreamEvent, historyType: string,
 }
 
 export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: string) {
+	run.acceptingSteers = false
 	run.status = status
 	run.error = errorMessage
 	run.updatedAt = Date.now()
@@ -327,6 +337,7 @@ function createChatRun(sessionId: string, assistantMessageId: number): ChatRun {
 		assistantContent: "",
 		toolParts: [],
 		steeringQueue: [],
+		acceptingSteers: true,
 	}
 	runsById.set(run.id, run)
 	if (sessionId) activeRunBySession.set(sessionId, run)

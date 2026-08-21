@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ActivityEnvelope } from "@clara/shared"
 import type { ChatRun } from "./run-state"
 import {
+	createPersistentChatRun,
 	drainSteeringQueue,
 	emitRunSteer,
 	enqueueSteer,
 	finishRun,
+	getSteerableChatRun,
 	splitAssistantMessage,
 	streamChatRun,
 } from "./run-state"
@@ -14,6 +16,7 @@ import { subscribeActivity } from "../observability/activity"
 const mocks = vi.hoisted(() => ({
 	deleteMessage: vi.fn(),
 	insertMessage: vi.fn(),
+	insertRunRecord: vi.fn(),
 	bumpSession: vi.fn(),
 	appendRunEvent: vi.fn(),
 	touchRunRecord: vi.fn(),
@@ -25,6 +28,7 @@ vi.mock("../core/user-db", () => ({
 	stmts: {
 		deleteMessage: { run: mocks.deleteMessage },
 		insertMessage: { run: mocks.insertMessage },
+		insertRunRecord: { run: mocks.insertRunRecord },
 		bumpSession: { run: mocks.bumpSession },
 		appendRunEvent: { run: mocks.appendRunEvent },
 		touchRunRecord: { run: mocks.touchRunRecord },
@@ -53,6 +57,7 @@ function fakeRun(): ChatRun {
 		assistantContent: "hello world",
 		toolParts: [],
 		steeringQueue: [],
+		acceptingSteers: true,
 	}
 }
 
@@ -122,6 +127,16 @@ describe("chat run steering", () => {
 		expect(drained.map((message) => message.messageId)).toEqual([7, 8])
 		expect(run.steeringQueue).toEqual([])
 		expect(drainSteeringQueue(run)).toEqual([])
+	})
+
+	it("only returns a steerable run while the run accepts steers", () => {
+		const run = createPersistentChatRun("session-1")
+
+		expect(getSteerableChatRun("session-1")).toBe(run)
+
+		run.acceptingSteers = false
+
+		expect(getSteerableChatRun("session-1")).toBeNull()
 	})
 
 	it("emits a steer stream event carrying the fresh assistant row id", () => {

@@ -1,7 +1,7 @@
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonBody } from "$lib/server/http"
 import { getChatSession } from "$lib/server/chat/sessions"
-import { enqueueSteer, getChatRun, hasRunningChatRun } from "$lib/server/chat/runner"
+import { enqueueSteer, getSteerableChatRun } from "$lib/server/chat/runner"
 import { interruptAutonomy } from "$lib/server/autonomy/service"
 import { stmts } from "$lib/server/core/user-db"
 import { displayText, normalizeContent, serializeContent } from "$lib/types/chat"
@@ -30,8 +30,7 @@ export async function POST({ request }: RequestEvent) {
 	const hasImages = normalized.parts.some((part) => part.type === "image")
 	if (!hasText && !hasImages) error(400, "content must not be empty")
 
-	if (!hasRunningChatRun(sessionId)) error(404, "No active chat run to steer")
-	const run = getChatRun(null, sessionId)
+	const run = getSteerableChatRun(sessionId)
 	if (!run) error(404, "No active chat run to steer")
 
 	// Synchronous from here on: no await between the running-check and the enqueue,
