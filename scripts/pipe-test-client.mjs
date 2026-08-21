@@ -238,11 +238,15 @@ function nextCursors(cursors, res) {
 }
 
 // Canonical JSON per SPEC §5 (safe integers, sorted keys, literal UTF-8).
+// LOOSE canonical per SPEC §5 (batch checksums use the loose digest — settings
+// may carry floats like memoryContext.minScore). Safe integers → decimal, other
+// finite numbers → JSON number literal.
 function canonicalJson(value) {
 	if (value === null || value === undefined) return "null"
 	if (typeof value === "number") {
-		if (!Number.isSafeInteger(value)) throw new Error("canonical: unsafe integer")
-		return String(Object.is(value, -0) ? 0 : value)
+		if (Number.isSafeInteger(value)) return String(Object.is(value, -0) ? 0 : value)
+		if (!Number.isFinite(value)) throw new Error("canonical: non-finite number")
+		return JSON.stringify(value)
 	}
 	if (typeof value === "boolean" || typeof value === "string") return JSON.stringify(value)
 	if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`
