@@ -28,6 +28,7 @@ function fakeRun(sessionId = ""): ChatRun {
 		id: "run-1",
 		sessionId,
 		assistantMessageId: sessionId ? 1 : 0,
+		rootAssistantMessageId: sessionId ? 1 : 0,
 		abort: new AbortController(),
 		streamEvents: [],
 		listeners: new Set(),
@@ -38,6 +39,7 @@ function fakeRun(sessionId = ""): ChatRun {
 		persistedLength: 0,
 		assistantContent: "",
 		toolParts: [],
+		steeringQueue: [],
 	}
 }
 

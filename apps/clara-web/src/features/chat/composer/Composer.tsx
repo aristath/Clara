@@ -61,15 +61,16 @@ export function Composer({
 					disabled={disabled}
 					className="composer-input"
 				/>
+				{/* While a run is active, Send stays available (it queues a steer) and
+				    Stop sits next to it for a full cancellation. */}
+				<IconButton aria-label="Send" variant="filled" type="submit" disabled={!canSend}>
+					<SendHorizontal size={18} />
+				</IconButton>
 				{isRunning ? (
 					<IconButton aria-label="Stop" tone="danger" variant="filled" onClick={onStop}>
 						<CircleStop size={18} />
 					</IconButton>
-				) : (
-					<IconButton aria-label="Send" variant="filled" type="submit" disabled={!canSend}>
-						<SendHorizontal size={18} />
-					</IconButton>
-				)}
+				) : null}
 			</div>
 		</form>
 	)

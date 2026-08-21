@@ -65,6 +65,11 @@ export interface ChatRunStream {
 	body: ReadableStream<Uint8Array>
 	runId: string | null
 	assistantMessageId: number | null
+	// The assistant row created when the run started. Differs from assistantMessageId
+	// once a steer has split the run's assistant message; the stream replays every
+	// text event of the run, so consumers anchor on the root row and follow steer
+	// events to later rows.
+	originalAssistantMessageId: number | null
 }
 
 export interface BootstrapState {
@@ -269,6 +274,8 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					: `sessionId=${encodeURIComponent(sessionId)}`
 				await requestEmpty(`/api/chat?${query}`, { method: "DELETE" })
 			},
+			steer: (sessionId: string, content: MessageContent, signal?: AbortSignal) =>
+				request<{ messageId: number }>("/api/chat/steer", jsonInit("POST", { sessionId, content }, signal)),
 			readStream: readChatStream,
 			stopRun: async (runId: string) => {
 				await requestEmpty(`/api/chat?runId=${encodeURIComponent(runId)}`, { method: "DELETE" })
@@ -449,11 +456,12 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 	}
 }
 
-function jsonInit(method: "POST" | "PUT" | "PATCH", body: unknown): RequestInit {
+function jsonInit(method: "POST" | "PUT" | "PATCH", body: unknown, signal?: AbortSignal): RequestInit {
 	return {
 		method,
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(body),
+		...(signal ? { signal } : {}),
 	}
 }
 
@@ -489,9 +497,14 @@ function readStreamHeaders(response: Response): ChatRunStream {
 	const body = response.body
 	if (!body) throw new ClaraApiError("Empty response", response.status, "")
 	const assistantMessageId = Number(response.headers.get("X-Assistant-Message-Id") ?? "")
+	const originalAssistantMessageId = Number(response.headers.get("X-Chat-Original-Assistant-Message-Id") ?? "")
 	return {
 		body,
 		runId: response.headers.get("X-Chat-Run-Id"),
 		assistantMessageId: Number.isFinite(assistantMessageId) && assistantMessageId > 0 ? assistantMessageId : null,
+		originalAssistantMessageId:
+			Number.isFinite(originalAssistantMessageId) && originalAssistantMessageId > 0
+				? originalAssistantMessageId
+				: null,
 	}
 }

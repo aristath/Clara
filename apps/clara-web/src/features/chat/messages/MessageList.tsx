@@ -10,6 +10,10 @@ export interface MessageListProps {
 	isRunning: boolean
 	isLoading: boolean
 	streamError: string
+	/** Client keys of optimistic steer rows awaiting their server id. */
+	queuedSteerKeys: Set<string>
+	/** Server ids of persisted steer rows awaiting delivery at a step boundary. */
+	queuedSteerIds: Set<number>
 	editingIndex: number | null
 	editContent: string
 	viewportRef: RefObject<HTMLDivElement | null>
@@ -39,6 +43,8 @@ export function MessageList({
 	isRunning,
 	isLoading,
 	streamError,
+	queuedSteerKeys,
+	queuedSteerIds,
 	editingIndex,
 	editContent,
 	viewportRef,
@@ -64,6 +70,10 @@ export function MessageList({
 						key={message.id ? `server-${message.id}` : (message.clientKey ?? `local-${index}`)}
 						message={message}
 						streaming={isMessageStreaming(message, index, messages.length, isRunning)}
+						queued={
+							(message.clientKey !== undefined && queuedSteerKeys.has(message.clientKey)) ||
+							(message.id !== undefined && queuedSteerIds.has(message.id))
+						}
 						editing={editingIndex === index}
 						editable={message.role === "user" && !isRunning && editingIndex === null}
 						editContent={editContent}

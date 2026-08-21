@@ -9,6 +9,7 @@ function row(message: LocalChatMessage, overrides: Partial<Parameters<typeof Mes
 		<MessageRow
 			message={message}
 			streaming={false}
+			queued={false}
 			editing={false}
 			editable={false}
 			editContent=""

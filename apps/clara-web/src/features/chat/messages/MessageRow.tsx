@@ -9,6 +9,8 @@ import { ReactionRow } from "./ReactionRow"
 export interface MessageRowProps {
 	message: LocalChatMessage
 	streaming: boolean
+	/** True while this steer row waits to be delivered at a step boundary. */
+	queued: boolean
 	editing: boolean
 	editable: boolean
 	editContent: string
@@ -25,6 +27,7 @@ export interface MessageRowProps {
 export function MessageRow({
 	message,
 	streaming,
+	queued,
 	editing,
 	editable,
 	editContent,
@@ -75,9 +78,10 @@ export function MessageRow({
 
 	return (
 		<div className={`chat-message ${message.role}${editable ? " editable" : ""}`}>
-			{streaming || editable ? (
+			{streaming || editable || queued ? (
 				<div className="chat-message-meta">
 					{streaming ? <Spinner size="xs" /> : null}
+					{queued ? <span className="chat-message-queued">queued</span> : null}
 					{editable ? (
 						<IconButton aria-label="Edit and resend" size="sm" variant="subtle" onClick={onStartEdit}>
 							<Pencil size={14} />

@@ -77,6 +77,17 @@
 	margin-bottom: 0.3rem;
 }
 
+.chat-message-queued {
+	padding: 0.05rem 0.45rem;
+	border-radius: 999px;
+	font-size: 0.7rem;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: light-dark(#0b6e4f, #7fe0c3);
+	background: light-dark(rgba(11, 110, 79, 0.1), rgba(127, 224, 195, 0.12));
+	border: 1px solid light-dark(rgba(11, 110, 79, 0.3), rgba(127, 224, 195, 0.3));
+}
+
 .chat-message-edit-actions {
 	display: flex;
 	flex-wrap: wrap;
