@@ -13,10 +13,20 @@ const CONTEXT_USAGE_SENTINEL = "\n__CONTEXT__:"
 
 export type ChatRunStatus = "running" | "done" | "error" | "cancelled"
 
+/** A user message persisted to the session and awaiting delivery to a running turn. */
+export interface SteeredMessage {
+	messageId: number
+	content: MessageContent
+}
+
 export interface ChatRun {
 	id: string
 	sessionId: string
 	assistantMessageId: number
+	// The assistant row created when the run started. Immutable: once a steer splits
+	// the assistant message, assistantMessageId moves on but this stays at the root
+	// row so stream replays can anchor on it.
+	rootAssistantMessageId: number
 	abort: AbortController
 	streamEvents: ChatStreamEvent[]
 	listeners: Set<(event: ChatStreamEvent | null) => void>
@@ -30,6 +40,9 @@ export interface ChatRun {
 	// Structured tool_call/tool_result parts accumulated across this turn, persisted
 	// alongside the display text so the next turn can replay them as native tool messages.
 	toolParts: MessagePart[]
+	// Steer messages queued while the run is active; the execution loop drains them at
+	// the top of each iteration so the next LLM call sees them.
+	steeringQueue: SteeredMessage[]
 }
 
 const runsById = new Map<string, ChatRun>()
@@ -69,6 +82,47 @@ export function abortChatRun(run: ChatRun): boolean {
 	return true
 }
 
+/** Queue a persisted user message for delivery to a running turn (see drainSteeringQueue). */
+export function enqueueSteer(run: ChatRun, message: SteeredMessage): void {
+	run.steeringQueue.push(message)
+}
+
+/** Remove and return every queued steer message. Safe to call when the queue is empty. */
+export function drainSteeringQueue(run: ChatRun): SteeredMessage[] {
+	if (run.steeringQueue.length === 0) return []
+	return run.steeringQueue.splice(0, run.steeringQueue.length)
+}
+
+/**
+ * Finalize the run's current assistant row and create a fresh one after a steer.
+ * Returns the new row's id. If the current row received no content and no tool parts
+ * yet, it is deleted instead — an empty Clara bubble between the user message and the
+ * steer would be noise in the transcript.
+ */
+export function splitAssistantMessage(run: ChatRun): number {
+	if (!run.sessionId) throw new Error("Cannot split the assistant message of an ephemeral chat run")
+	const now = Date.now()
+	if (run.assistantMessageId > 0 && run.assistantContent.trim() === "" && run.toolParts.length === 0) {
+		stmts.deleteMessage.run(run.assistantMessageId)
+	}
+	const inserted = stmts.insertMessage.run(run.sessionId, "assistant", serializeContent(textContent("")), now)
+	const newId = inserted.lastInsertRowid as number
+	stmts.bumpSession.run(now, run.sessionId)
+	run.assistantMessageId = newId
+	run.assistantContent = ""
+	run.toolParts = []
+	run.persistedLength = 0
+	run.persistedAt = now
+	return newId
+}
+
+export function emitRunSteer(run: ChatRun, deliveredIds: number[], newAssistantMessageId: number) {
+	emitRunEvent(run, { type: "steer", deliveredIds, assistantMessageId: newAssistantMessageId }, "steer", {
+		deliveredIds,
+		assistantMessageId: newAssistantMessageId,
+	})
+}
+
 export function emitRunText(run: ChatRun, text: string) {
 	emitRunEvent(run, { type: "text", text }, "chunk", { text })
 }
@@ -102,6 +156,23 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 	run.status = status
 	run.error = errorMessage
 	run.updatedAt = Date.now()
+	if (run.steeringQueue.length > 0) {
+		// Steers queued after the run's final decision were not delivered to this turn;
+		// they are persisted and shape the next one. Record that for observability.
+		emitChatActivity(run, "chat.steer.deferred", { count: run.steeringQueue.length })
+	}
+	if (
+		run.sessionId &&
+		run.assistantMessageId > 0 &&
+		run.assistantMessageId !== run.rootAssistantMessageId &&
+		run.assistantContent.trim() === "" &&
+		run.toolParts.length === 0
+	) {
+		// A steer split the assistant message but the run ended before the fresh row
+		// received any content: delete it so no empty bubble trails the transcript.
+		// (The pre-split root row is left as-is — an empty root is pre-existing behavior.)
+		stmts.deleteMessage.run(run.assistantMessageId)
+	}
 	finishChatRunRecord(run.id, status, run.assistantContent.slice(0, 500) || null, errorMessage ?? null)
 	activeRunBySession.delete(run.sessionId)
 	for (const listener of run.listeners) {
@@ -206,17 +277,20 @@ export function streamChatRun(run: ChatRun, structured = false): Response {
 			"X-Accel-Buffering": "no",
 			"X-Chat-Run-Id": run.id,
 			"X-Assistant-Message-Id": String(run.assistantMessageId),
+			"X-Chat-Original-Assistant-Message-Id": String(run.rootAssistantMessageId),
 		},
 	})
 }
 
-function encodeLegacyChatStreamEvent(event: ChatStreamEvent): string {
+function encodeLegacyChatStreamEvent(event: ChatStreamEvent): string | null {
 	if (event.type === "text") return event.text
 	if (event.type === "context") {
 		return `${CONTEXT_USAGE_SENTINEL}${Buffer.from(JSON.stringify(event.usage)).toString("base64")}\n`
 	}
 	if (event.type === "compact") return `${COMPACT_SENTINEL}${event.payload}`
-	return `${ERROR_SENTINEL}${event.error}`
+	if (event.type === "error") return `${ERROR_SENTINEL}${event.error}`
+	// Steer events have no legacy representation; stale clients simply don't see them.
+	return null
 }
 
 export function createEphemeralChatRun(): ChatRun {
@@ -241,6 +315,7 @@ function createChatRun(sessionId: string, assistantMessageId: number): ChatRun {
 		id: crypto.randomUUID(),
 		sessionId,
 		assistantMessageId,
+		rootAssistantMessageId: assistantMessageId,
 		abort: new AbortController(),
 		streamEvents: [],
 		listeners: new Set(),
@@ -251,6 +326,7 @@ function createChatRun(sessionId: string, assistantMessageId: number): ChatRun {
 		persistedLength: 0,
 		assistantContent: "",
 		toolParts: [],
+		steeringQueue: [],
 	}
 	runsById.set(run.id, run)
 	if (sessionId) activeRunBySession.set(sessionId, run)

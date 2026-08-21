@@ -4,6 +4,7 @@ export {
 	cleanupRecentChatRuns,
 	createEphemeralChatRun,
 	createPersistentChatRun,
+	enqueueSteer,
 	getChatRun,
 	hasRunningChatRun,
 	streamChatRun,

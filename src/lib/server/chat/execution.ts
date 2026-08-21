@@ -1,16 +1,20 @@
 import type { IncomingChatMessage } from "./messages"
+import { toWireMessages } from "./messages"
 import { queueChatEmbeddingIndex } from "./search"
 import { interruptAutonomy } from "../autonomy/service"
 import { beginAgentWork } from "../core/agent-busy"
 import { wakeScheduler } from "../scheduling/scheduler"
 import { classifyToolIntent, errorMessage, isAbortError, normalizeToolIntentGuard } from "@clara/shared"
 import {
+	drainSteeringQueue,
 	emitChatActivity,
 	emitRunCompact,
 	emitRunError,
+	emitRunSteer,
 	emitRunText,
 	finishRun,
 	persistAssistant,
+	splitAssistantMessage,
 	type ChatRun,
 } from "./run-state"
 import { compactConversation, estimateTokens } from "./compaction"
@@ -105,6 +109,36 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				emitRunError(run, terminalError)
 				break
 			}
+			// Steer messages queued while the previous turn was in flight are injected
+			// here, at the step boundary, so the next LLM call sees them. Splitting the
+			// assistant message keeps transcript order: pre-steer text stays on the old
+			// row, the steer's user message lands between, and the continuation streams
+			// into the fresh row. The iteration cap is checked first so a steer queued on
+			// the final allowed iteration stays queued (deferred) instead of being
+			// "delivered" into a run that then errors out.
+			const steered = drainSteeringQueue(run)
+			if (steered.length > 0) {
+				const steeredWireMessages = (
+					await Promise.all(
+						steered.map((entry) =>
+							toWireMessages({ role: "user", content: entry.content }, { model: settings.defaultModel }),
+						),
+					)
+				).flat()
+				currentMessages.push(...steeredWireMessages)
+				const newAssistantMessageId = splitAssistantMessage(run)
+				fullAssistantContent = ""
+				lastAssistantContent = ""
+				emitRunSteer(
+					run,
+					steered.map((entry) => entry.messageId),
+					newAssistantMessageId,
+				)
+				emitChatActivity(run, "chat.steer", {
+					deliveredIds: steered.map((entry) => entry.messageId),
+					requestIndex: iterations,
+				})
+			}
 			const requestIndex = iterations
 			const turn = await streamAssistantTurn({
 				run,
@@ -125,6 +159,14 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			if (run.sessionId) persistAssistant(run, fullAssistantContent)
 
 			if (turn.toolCalls.length === 0) {
+				// A steer that arrived while this final turn was streaming is honored in the
+				// same run: loop back so the top-of-loop drain injects it before the next call.
+				// Keep this turn's text in the LLM context — the continuation call must see
+				// what Clara just wrote, not just the steer.
+				if (run.steeringQueue.length > 0) {
+					currentMessages.push({ role: "assistant", content: turn.assistantContent || null })
+					continue
+				}
 				if (toolIntentGuard.enabled && !executedToolCalls) {
 					const postTurnIntent = classifyToolIntent(turn.assistantContent, toolIntentGuard.postTurnPhrases)
 					if (postTurnIntent.matched) {

@@ -23,7 +23,61 @@ function textContentFromPart(part: ReturnType<typeof normalizeContent>["parts"][
 
 export function hasMessageBody(message: LocalChatMessage): boolean {
 	const content = normalizeContent(message.content)
-	return content.parts.some((part) => part.type === "image" || textContentFromPart(part).trim().length > 0)
+	// Tool parts render nothing on their own, but the server keeps rows that carry
+	// them (splitAssistantMessage's delete predicate matches this one), so count
+	// them as a body to keep client and server transcripts consistent after refresh.
+	return content.parts.some(
+		(part) =>
+			part.type === "image" ||
+			part.type === "tool_call" ||
+			part.type === "tool_result" ||
+			textContentFromPart(part).trim().length > 0,
+	)
+}
+
+export interface SteerSplitInput {
+	/** Server id of the pre-split assistant row, if it has one. */
+	previousAssistantId: number | null
+	/** Client key of the pre-split assistant row. */
+	previousClientKey: string
+	/** Server id of the fresh assistant row the continuation streams into. */
+	newAssistantId: number
+	/** Server ids of the delivered steer user rows. */
+	deliveredIds: number[]
+}
+
+/**
+ * Apply an assistant-message split to the local transcript. The pre-split row is
+ * dropped when it has no body (mirroring the server's delete of an empty row), and
+ * the fresh row is inserted after the LAST delivered steer row — that is where the
+ * server's row lands (created_at order), not at the old row's index.
+ */
+export function steerSplitRows(messages: LocalChatMessage[], split: SteerSplitInput): LocalChatMessage[] {
+	const previousIndex = messages.findIndex(
+		(message) =>
+			(split.previousAssistantId !== null && message.id === split.previousAssistantId) ||
+			message.clientKey === split.previousClientKey,
+	)
+	let next = messages
+	if (previousIndex >= 0 && !hasMessageBody(messages[previousIndex])) {
+		next = next.filter((_, index) => index !== previousIndex)
+	}
+	if (next.some((message) => message.id === split.newAssistantId)) return next
+	const row: LocalChatMessage = {
+		role: "assistant",
+		id: split.newAssistantId,
+		clientKey: `steer-${split.newAssistantId}`,
+		content: textContent(""),
+	}
+	let insertAfter = next.length - 1
+	for (let i = next.length - 1; i >= 0; i--) {
+		const id = next[i].id
+		if (id !== undefined && split.deliveredIds.includes(id)) {
+			insertAfter = i
+			break
+		}
+	}
+	return [...next.slice(0, insertAfter + 1), row, ...next.slice(insertAfter + 1)]
 }
 
 export function roleLabel(role: LocalChatMessage["role"]): string {

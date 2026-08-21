@@ -48,6 +48,14 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 		const usage = parseChatContextUsage(event.usage)
 		if (usage) return { type: "context", usage }
 	}
+	if (
+		event.type === "steer" &&
+		Array.isArray(event.deliveredIds) &&
+		event.deliveredIds.every((id) => typeof id === "number") &&
+		typeof event.assistantMessageId === "number"
+	) {
+		return { type: "steer", deliveredIds: event.deliveredIds, assistantMessageId: event.assistantMessageId }
+	}
 
 	return null
 }
@@ -59,11 +67,11 @@ export function parseChatContextUsage(value: unknown): ChatContextUsage | null {
 	if (totalTokens === null) return null
 	return {
 		...(typeof raw.model === "string" ? { model: raw.model } : {}),
-		...(numericTokenCount(raw.requestIndex) !== null ? { requestIndex: numericTokenCount(raw.requestIndex)! } : {}),
-		...(numericTokenCount(raw.promptTokens) !== null ? { promptTokens: numericTokenCount(raw.promptTokens)! } : {}),
-		...(numericTokenCount(raw.completionTokens) !== null
-			? { completionTokens: numericTokenCount(raw.completionTokens)! }
-			: {}),
+		...(numericTokenCount(raw.requestIndex) === null ? {} : { requestIndex: numericTokenCount(raw.requestIndex)! }),
+		...(numericTokenCount(raw.promptTokens) === null ? {} : { promptTokens: numericTokenCount(raw.promptTokens)! }),
+		...(numericTokenCount(raw.completionTokens) === null
+			? {}
+			: { completionTokens: numericTokenCount(raw.completionTokens)! }),
 		totalTokens,
 	}
 }
@@ -74,6 +82,7 @@ export async function readChatStream(
 		isActive?: () => boolean
 		onVisibleText?: (text: string) => void
 		onContextUsage?: (usage: ChatContextUsage) => void
+		onSteer?: (steer: Extract<ChatStreamEvent, { type: "steer" }>) => void
 	} = {},
 ): Promise<ChatStreamResult> {
 	const reader = body.getReader()
@@ -92,6 +101,11 @@ export async function readChatStream(
 			options.onVisibleText?.(visibleText)
 		} else if (event.type === "context") {
 			options.onContextUsage?.(event.usage)
+		} else if (event.type === "steer") {
+			// The server split the assistant message: everything streamed from here on
+			// belongs to the fresh row, so the run-level accumulation restarts.
+			options.onSteer?.(event)
+			visibleText = ""
 		} else if (event.type === "compact") {
 			terminal = { type: "compact", visibleText, payload: event.payload }
 		} else if (event.type === "error") {

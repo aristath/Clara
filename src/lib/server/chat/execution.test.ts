@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { AssistantTurnInput } from "./assistant-turn"
-import type { ChatRun } from "./run-state"
+import type { ChatRun, SteeredMessage } from "./run-state"
 import type { ExecuteToolCallsInput } from "./tool-execution"
 
 const mocks = vi.hoisted(() => ({
@@ -17,9 +17,14 @@ const mocks = vi.hoisted(() => ({
 	emitChatActivity: vi.fn(),
 	emitRunCompact: vi.fn(),
 	emitRunError: vi.fn(),
+	emitRunSteer: vi.fn(),
 	emitRunText: vi.fn(),
 	finishRun: vi.fn(),
 	persistAssistant: vi.fn(),
+	drainSteeringQueue: vi.fn(),
+	enqueueSteer: vi.fn(),
+	splitAssistantMessage: vi.fn(),
+	toWireMessages: vi.fn(),
 }))
 
 vi.mock("../autonomy/service", () => ({
@@ -59,9 +64,17 @@ vi.mock("./run-state", () => ({
 	emitChatActivity: mocks.emitChatActivity,
 	emitRunCompact: mocks.emitRunCompact,
 	emitRunError: mocks.emitRunError,
+	emitRunSteer: mocks.emitRunSteer,
 	emitRunText: mocks.emitRunText,
 	finishRun: mocks.finishRun,
 	persistAssistant: mocks.persistAssistant,
+	drainSteeringQueue: mocks.drainSteeringQueue,
+	enqueueSteer: mocks.enqueueSteer,
+	splitAssistantMessage: mocks.splitAssistantMessage,
+}))
+
+vi.mock("./messages", () => ({
+	toWireMessages: mocks.toWireMessages,
 }))
 
 function fakeRun(): ChatRun {
@@ -69,6 +82,7 @@ function fakeRun(): ChatRun {
 		id: "chat-run-1",
 		sessionId: "",
 		assistantMessageId: 0,
+		rootAssistantMessageId: 0,
 		abort: new AbortController(),
 		streamEvents: [],
 		listeners: new Set(),
@@ -79,6 +93,7 @@ function fakeRun(): ChatRun {
 		persistedLength: 0,
 		assistantContent: "",
 		toolParts: [],
+		steeringQueue: [],
 	}
 }
 
@@ -103,6 +118,24 @@ describe("chat execution", () => {
 			lastUsageTokens: 0,
 			tokenSeq: 0,
 			toolCalls: [],
+		})
+		// Queue helpers operate on the fake run's real steeringQueue so tests can
+		// enqueue mid-flight exactly like the steer route does.
+		mocks.drainSteeringQueue.mockImplementation((run: ChatRun) =>
+			run.steeringQueue.splice(0, run.steeringQueue.length),
+		)
+		mocks.enqueueSteer.mockImplementation((run: ChatRun, message: SteeredMessage) => {
+			run.steeringQueue.push(message)
+		})
+		mocks.splitAssistantMessage.mockReturnValue(10)
+		// Project steer content to a plain user wire message carrying its text.
+		mocks.toWireMessages.mockImplementation((message: { role: string; content: unknown }) => {
+			const parts = (message.content as { parts?: { type: string; text?: string }[] }).parts ?? []
+			const text = parts
+				.filter((part) => part.type === "text")
+				.map((part) => part.text ?? "")
+				.join(" ")
+			return Promise.resolve([{ role: "user", content: text }])
 		})
 	})
 
@@ -349,6 +382,132 @@ describe("chat execution", () => {
 
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
 		expect(mocks.emitChatActivity).not.toHaveBeenCalledWith(run, "tool_intent_guard.post_turn", expect.anything())
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+})
+
+describe("chat execution steering", () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
+		mocks.prepareChatExecutionContext.mockResolvedValue({
+			settings: { defaultModel: "model", contextSize: 0 },
+			effectiveTemperature: undefined,
+			cleanMessages: [],
+			client: {},
+			mcpHandles: [],
+			toolContext: {},
+			tools: [],
+			workspace: "/tmp",
+			systemMessages: [],
+		})
+		mocks.streamAssistantTurn.mockResolvedValue({
+			emittedContent: "steered reply",
+			assistantContent: "steered reply",
+			lastUsageTokens: 0,
+			tokenSeq: 0,
+			toolCalls: [],
+		})
+		mocks.drainSteeringQueue.mockImplementation((run: ChatRun) =>
+			run.steeringQueue.splice(0, run.steeringQueue.length),
+		)
+		mocks.enqueueSteer.mockImplementation((run: ChatRun, message: SteeredMessage) => {
+			run.steeringQueue.push(message)
+		})
+		mocks.splitAssistantMessage.mockReturnValue(10)
+		mocks.toWireMessages.mockImplementation((message: { role: string; content: unknown }) => {
+			const parts = (message.content as { parts?: { type: string; text?: string }[] }).parts ?? []
+			const text = parts
+				.filter((part) => part.type === "text")
+				.map((part) => part.text ?? "")
+				.join(" ")
+			return Promise.resolve([{ role: "user", content: text }])
+		})
+	})
+
+	function persistentRun(): ChatRun {
+		return { ...fakeRun(), sessionId: "session-1", assistantMessageId: 5, rootAssistantMessageId: 5 }
+	}
+
+	function steerContent(text: string) {
+		return { version: 1, parts: [{ type: "text", text }] }
+	}
+
+	it("injects a steer queued mid-tool at the next step boundary", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = persistentRun()
+		const toolCall = { id: "tool-1", function: { name: "run_shell", arguments: '{"cmd":"ls"}' } }
+		mocks.streamAssistantTurn.mockResolvedValueOnce({
+			emittedContent: "",
+			assistantContent: "",
+			lastUsageTokens: 0,
+			tokenSeq: 0,
+			toolCalls: [toolCall],
+		})
+		mocks.executeToolCalls.mockImplementationOnce(() => {
+			mocks.enqueueSteer(run, { messageId: 77, content: steerContent("no, check the other folder") })
+			return Promise.resolve([{ role: "tool", tool_call_id: "tool-1", content: "ok" }])
+		})
+
+		await executeChatRun(run, { messages: [{ role: "user", content: "list files" }] })
+
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		const secondCall = mocks.streamAssistantTurn.mock.calls[1][0] as AssistantTurnInput
+		const steerIndex = secondCall.messages.findIndex(
+			(message) => message.role === "user" && message.content === "no, check the other folder",
+		)
+		expect(steerIndex).toBeGreaterThan(0)
+		expect(secondCall.messages[steerIndex - 1]).toMatchObject({ role: "tool", tool_call_id: "tool-1" })
+		expect(mocks.splitAssistantMessage).toHaveBeenCalledTimes(1)
+		expect(mocks.emitRunSteer).toHaveBeenCalledWith(run, [77], 10)
+		expect(mocks.emitChatActivity).toHaveBeenCalledWith(run, "chat.steer", {
+			deliveredIds: [77],
+			requestIndex: 2,
+		})
+		expect(mocks.persistAssistant).toHaveBeenLastCalledWith(run, "steered reply")
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+
+	it("injects a steer queued before the first turn", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = persistentRun()
+		mocks.enqueueSteer(run, { messageId: 7, content: steerContent("start with the API instead") })
+
+		await executeChatRun(run, { messages: [{ role: "user", content: "do the thing" }] })
+
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(1)
+		const firstCall = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
+		expect(firstCall.messages).toContainEqual({ role: "user", content: "start with the API instead" })
+		expect(mocks.splitAssistantMessage).toHaveBeenCalledTimes(1)
+		expect(mocks.emitRunSteer).toHaveBeenCalledWith(run, [7], 10)
+	})
+
+	it("honors a steer that arrives while the final turn is streaming", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = persistentRun()
+		mocks.streamAssistantTurn.mockImplementationOnce(() => {
+			mocks.enqueueSteer(run, { messageId: 9, content: steerContent("also add a summary") })
+			return Promise.resolve({
+				emittedContent: "final answer",
+				assistantContent: "final answer",
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [],
+			})
+		})
+
+		await executeChatRun(run, { messages: [{ role: "user", content: "do the thing" }] })
+
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		const secondCall = mocks.streamAssistantTurn.mock.calls[1][0] as AssistantTurnInput
+		expect(secondCall.messages).toContainEqual({ role: "user", content: "also add a summary" })
+		// The continuation call must also see the pre-steer assistant text — Clara
+		// should not generate a continuation blind to what she just wrote.
+		const steerIndex = secondCall.messages.findIndex(
+			(message) => message.role === "user" && message.content === "also add a summary",
+		)
+		expect(secondCall.messages[steerIndex - 1]).toMatchObject({ role: "assistant", content: "final answer" })
+		expect(mocks.splitAssistantMessage).toHaveBeenCalledTimes(1)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
 })

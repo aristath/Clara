@@ -136,6 +136,7 @@ function buildHandle(db: DatabaseType) {
 		insertMessage: db.prepare(`INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)`),
 		updateMessageContent: db.prepare(`UPDATE messages SET content = ? WHERE id = ?`),
 		getMessage: db.prepare(`SELECT id FROM messages WHERE id = ?`),
+		deleteMessage: db.prepare(`DELETE FROM messages WHERE id = ?`),
 		loadMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY created_at ASC`),
 		getLatestMessageActivity: db.prepare(`SELECT MAX(created_at) AS latest FROM messages`),
 		deleteMessages: db.prepare(`DELETE FROM messages WHERE session_id = ?`),

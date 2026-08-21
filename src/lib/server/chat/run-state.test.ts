@@ -1,12 +1,43 @@
-import { describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { ActivityEnvelope } from "@clara/shared"
 import type { ChatRun } from "./run-state"
-import { streamChatRun } from "./run-state"
+import {
+	drainSteeringQueue,
+	emitRunSteer,
+	enqueueSteer,
+	finishRun,
+	splitAssistantMessage,
+	streamChatRun,
+} from "./run-state"
+import { subscribeActivity } from "../observability/activity"
+
+const mocks = vi.hoisted(() => ({
+	deleteMessage: vi.fn(),
+	insertMessage: vi.fn(),
+	bumpSession: vi.fn(),
+	appendRunEvent: vi.fn(),
+	touchRunRecord: vi.fn(),
+	updateRunRecord: vi.fn(),
+}))
+
+vi.mock("../core/user-db", () => ({
+	db: { transaction: (fn: () => unknown) => fn },
+	stmts: {
+		deleteMessage: { run: mocks.deleteMessage },
+		insertMessage: { run: mocks.insertMessage },
+		bumpSession: { run: mocks.bumpSession },
+		appendRunEvent: { run: mocks.appendRunEvent },
+		touchRunRecord: { run: mocks.touchRunRecord },
+		updateRunRecord: { run: mocks.updateRunRecord },
+	},
+}))
 
 function fakeRun(): ChatRun {
 	return {
 		id: "run-1",
 		sessionId: "session-1",
 		assistantMessageId: 42,
+		rootAssistantMessageId: 42,
 		abort: new AbortController(),
 		streamEvents: [
 			{ type: "text", text: "hello" },
@@ -21,10 +52,16 @@ function fakeRun(): ChatRun {
 		persistedLength: 0,
 		assistantContent: "hello world",
 		toolParts: [],
+		steeringQueue: [],
 	}
 }
 
 describe("chat run streaming", () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+		mocks.insertMessage.mockReturnValue({ lastInsertRowid: 99 })
+	})
+
 	it("streams structured events only when requested", async () => {
 		const response = streamChatRun(fakeRun(), true)
 
@@ -41,5 +78,116 @@ describe("chat run streaming", () => {
 		expect(body).toContain("\n__CONTEXT__:")
 		expect(body).not.toContain('{"type":"text"')
 		expect(response.headers.get("content-type")).toContain("text/plain")
+	})
+
+	it("exposes both the current and the root assistant row in stream headers", () => {
+		const run = fakeRun()
+		run.assistantMessageId = 10
+		run.rootAssistantMessageId = 5
+
+		const response = streamChatRun(run, true)
+
+		expect(response.headers.get("X-Assistant-Message-Id")).toBe("10")
+		expect(response.headers.get("X-Chat-Original-Assistant-Message-Id")).toBe("5")
+	})
+
+	it("skips steer events in the legacy stream instead of emitting an error sentinel", async () => {
+		const run = fakeRun()
+		run.streamEvents.push({ type: "steer", deliveredIds: [7], assistantMessageId: 99 })
+
+		const response = streamChatRun(run, false)
+		const body = await response.text()
+
+		expect(body).toContain("hello")
+		expect(body).not.toContain("__ERROR__")
+		expect(body).not.toContain('"type":"steer"')
+	})
+})
+
+describe("chat run steering", () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+		mocks.insertMessage.mockReturnValue({ lastInsertRowid: 99 })
+	})
+
+	it("queues and drains steer messages in order", () => {
+		const run = fakeRun()
+
+		expect(drainSteeringQueue(run)).toEqual([])
+		enqueueSteer(run, { messageId: 7, content: { version: 1, parts: [{ type: "text", text: "first" }] } })
+		enqueueSteer(run, { messageId: 8, content: { version: 1, parts: [{ type: "text", text: "second" }] } })
+
+		const drained = drainSteeringQueue(run)
+
+		expect(drained.map((message) => message.messageId)).toEqual([7, 8])
+		expect(run.steeringQueue).toEqual([])
+		expect(drainSteeringQueue(run)).toEqual([])
+	})
+
+	it("emits a steer stream event carrying the fresh assistant row id", () => {
+		const run = fakeRun()
+
+		emitRunSteer(run, [7, 8], 99)
+
+		expect(run.streamEvents.at(-1)).toEqual({ type: "steer", deliveredIds: [7, 8], assistantMessageId: 99 })
+	})
+
+	it("splits the assistant message onto a fresh row, keeping prior content", () => {
+		const run = fakeRun()
+		run.assistantContent = "pre-steer text"
+		run.toolParts = [{ type: "tool_call", id: "t1", name: "read_file", args: "{}" }]
+
+		const newId = splitAssistantMessage(run)
+
+		expect(newId).toBe(99)
+		expect(run.assistantMessageId).toBe(99)
+		expect(run.rootAssistantMessageId).toBe(42)
+		expect(run.assistantContent).toBe("")
+		expect(run.toolParts).toEqual([])
+		expect(run.persistedLength).toBe(0)
+		expect(mocks.deleteMessage).not.toHaveBeenCalled()
+		expect(mocks.insertMessage).toHaveBeenCalledWith(
+			"session-1",
+			"assistant",
+			expect.any(String),
+			expect.any(Number),
+		)
+		expect(mocks.bumpSession).toHaveBeenCalledTimes(1)
+	})
+
+	it("deletes the current row when splitting an untouched assistant message", () => {
+		const run = fakeRun()
+		run.assistantContent = ""
+		run.toolParts = []
+
+		const newId = splitAssistantMessage(run)
+
+		expect(newId).toBe(99)
+		expect(mocks.deleteMessage).toHaveBeenCalledWith(42)
+		expect(mocks.insertMessage).toHaveBeenCalledTimes(1)
+	})
+
+	it("refuses to split an ephemeral run", () => {
+		const run = fakeRun()
+		run.sessionId = ""
+
+		expect(() => splitAssistantMessage(run)).toThrow()
+		expect(mocks.insertMessage).not.toHaveBeenCalled()
+	})
+
+	it("reports deferred steers when a run finishes with a non-empty queue", () => {
+		const run = fakeRun()
+		run.status = "running"
+		enqueueSteer(run, { messageId: 7, content: { version: 1, parts: [{ type: "text", text: "too late" }] } })
+
+		const seen: ActivityEnvelope[] = []
+		const unsubscribe = subscribeActivity((envelope) => seen.push(envelope))
+		finishRun(run, "done")
+		unsubscribe()
+
+		expect(run.status).toBe("done")
+		expect(seen.some((envelope) => envelope.type === "chat.steer.deferred" && envelope.event.count === 1)).toBe(
+			true,
+		)
 	})
 })
