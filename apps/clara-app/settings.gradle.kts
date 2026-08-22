@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "clara-app"
 
 include(":core")
+include(":system")
+include(":ui")
