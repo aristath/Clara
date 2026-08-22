@@ -14,7 +14,7 @@
 
 import { spawn, type ChildProcess } from "node:child_process"
 import { createPrivateKey } from "node:crypto"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { edgeDir, getBoxIdentity } from "./identity"
 
@@ -162,6 +162,9 @@ export function startTorSupervisor(pipePort: number, opts: TorSupervisorOptions 
 
 	mkdirSync(HS_DIR, { recursive: true })
 	mkdirSync(DATA_DIR, { recursive: true })
+	// tor refuses to start if the HS dir (which holds the secret key) is
+	// group/world readable.
+	chmodSync(HS_DIR, 0o700)
 	writeFileSync(join(HS_DIR, "hs_ed25519_secret_key"), hsSecretKeyFileContent(identitySeedBase64()), { mode: 0o600 })
 	writeFileSync(TORRC_PATH, buildTorrc(pipePort))
 
