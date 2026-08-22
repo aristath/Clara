@@ -19,6 +19,7 @@ import java.net.Inet6Address
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLSocket
@@ -43,6 +44,13 @@ class PipeConnector(
 	private val input: java.io.InputStream
 	private val parser = FrameParser()
 	private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonObject>>()
+
+	// Type-expectation waiters (FIFO) for reply frames that carry no `req`
+	// (hello.ack, auth.ack). The box only echoes `req` on sync.res / write.ack /
+	// stream.reject; handshake acks are matched by `t`.
+	private class TypeWaiter(val types: Set<String>, val deferred: CompletableDeferred<JsonObject>)
+
+	private val pendingByType = ConcurrentLinkedQueue<TypeWaiter>()
 	private val closed = AtomicBoolean(false)
 	private val seqCounter = AtomicLong(0)
 
@@ -83,10 +91,15 @@ class PipeConnector(
 			InetSocketAddress(endpoint.host, endpoint.port)
 		}
 
-	/** Send a frame and suspend until the reply whose `req` matches its `seq`. */
+	/**
+	 * Send a frame and suspend until its reply. Replies are matched by `req`
+	 * (echoes the request seq) when the box provides one; [expectTypes] covers
+	 * reply frames without `req` (hello.ack, auth.ack, …) — matched FIFO by `t`.
+	 */
 	suspend fun request(
 		frame: JsonObject,
 		timeoutMs: Long = 30_000,
+		expectTypes: Set<String>? = null,
 	): JsonObject {
 		val seq = seqCounter.incrementAndGet()
 		val toSend =
@@ -96,6 +109,8 @@ class PipeConnector(
 			}
 		val deferred = CompletableDeferred<JsonObject>()
 		pending[seq] = deferred
+		val waiter = expectTypes?.let { TypeWaiter(it, deferred) }
+		if (waiter != null) pendingByType.add(waiter)
 		try {
 			synchronized(out) {
 				out.write(encodeFrame(toSend))
@@ -104,6 +119,7 @@ class PipeConnector(
 			return withTimeout(timeoutMs) { deferred.await() }
 		} finally {
 			pending.remove(seq)
+			if (waiter != null) pendingByType.remove(waiter)
 		}
 	}
 
@@ -183,12 +199,7 @@ class PipeConnector(
 				if (n < 0) break
 				for (frame in parser.feed(buf.copyOfRange(0, n))) {
 					val obj = frame.payload
-					val req = (obj["req"] as? JsonPrimitive)?.content?.toLongOrNull()
-					if (req != null) {
-						pending[req]?.complete(obj)
-					} else {
-						onPush(obj)
-					}
+					dispatch(obj)
 				}
 			}
 		} catch (t: Throwable) {
@@ -204,9 +215,41 @@ class PipeConnector(
 		}
 	}
 
+	/**
+	 * Dispatch one received frame: `req`-correlated replies first (sync.res,
+	 * write.ack, stream.reject), then type-expectation waiters (hello.ack,
+	 * auth.ack), then pushes (stream.chunk, stream.end, pong).
+	 */
+	private fun dispatch(obj: JsonObject) {
+		val req = (obj["req"] as? JsonPrimitive)?.content?.toLongOrNull()
+		if (req != null) {
+			pending.remove(req)?.complete(obj)
+			return
+		}
+		val t = (obj["t"] as? JsonPrimitive)?.content
+		if (t != null && pendingByType.isNotEmpty()) {
+			// FIFO: the first waiter that expects this `t` gets the frame; the
+			// rest are re-queued in order (single-threaded pump — safe).
+			val rest = ArrayDeque<TypeWaiter>()
+			var matched: TypeWaiter? = null
+			while (pendingByType.isNotEmpty()) {
+				val w = pendingByType.poll()
+				if (matched == null && t in w.types) matched = w else rest.addLast(w)
+			}
+			rest.forEach { pendingByType.add(it) }
+			if (matched != null) {
+				matched.deferred.complete(obj)
+				return
+			}
+		}
+		onPush(obj)
+	}
+
 	private fun failPending(cause: Throwable) {
 		for ((_, d) in pending) d.completeExceptionally(cause)
 		pending.clear()
+		for (w in pendingByType) w.deferred.completeExceptionally(cause)
+		pendingByType.clear()
 	}
 
 	override fun close() {
