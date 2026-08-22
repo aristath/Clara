@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.util.Log
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.sync.MirrorDb
@@ -71,8 +72,10 @@ class DataSyncService : Service() {
 
 	/** chat.send acks: the acked session id. */
 	private val chatAckListeners = ConcurrentLinkedQueue<(String) -> Unit>()
+
 	/** stream.chunk events: (sessionId, event). */
 	private val streamListeners = ConcurrentLinkedQueue<(String, kotlinx.serialization.json.JsonObject) -> Unit>()
+
 	/** stream.end: (sessionId). */
 	private val streamEndListeners = ConcurrentLinkedQueue<(String) -> Unit>()
 
@@ -98,10 +101,10 @@ class DataSyncService : Service() {
 						.edit()
 						.putString(KEY_CHAT_SESSION, sid)
 						.apply()
-						// Auto-follow the run's stream, then catch up on the result.
-						streamSession(sid)
-						notifyChatAcks(sid)
-					}
+					// Auto-follow the run's stream, then catch up on the result.
+					streamSession(sid)
+					notifyChatAcks(sid)
+				}
 			}
 		}
 		INSTANCE = this
@@ -206,7 +209,7 @@ class DataSyncService : Service() {
 						conn.onPush = { frame -> routePush(frame) }
 						engine.adopt(conn, ep)
 						val phone = identity.publicKeyBase64
-						val hello = conn.request(conn.hello("phone"), timeoutMs = 15_000)
+						val hello = conn.request(conn.hello("phone"), timeoutMs = 20_000, expectTypes = setOf("hello.ack", "hello.reject"))
 						val t = (hello["t"] as? JsonPrimitive)?.content
 						if (t != "hello.ack") {
 							lastError = "hello rejected: $hello"
@@ -215,7 +218,7 @@ class DataSyncService : Service() {
 							continue
 						}
 						val authFrame = conn.auth(phone, user = if (pin != null) pairedUser else null, pin = pin, label = "android")
-						val auth = conn.request(authFrame, timeoutMs = 15_000)
+						val auth = conn.request(authFrame, timeoutMs = 20_000, expectTypes = setOf("auth.ack", "hello.reject"))
 						val authT = (auth["t"] as? JsonPrimitive)?.content
 						if (authT != "auth.ack") {
 							lastError = "auth failed: $auth"
@@ -291,7 +294,19 @@ class DataSyncService : Service() {
 				for (l in streamEndListeners) runCatching { l(sessionId) }
 			}
 
-			else -> Unit // pong, rejects, etc.
+			"stream.reject" -> {
+				// No live stream to attach to (run already finished past the replay
+				// window, or run_in_progress). The message still arrives via sync
+				// catch-up — settle the UI's live bubble and nudge a sync.
+				val reason = (frame["reason"] as? JsonPrimitive)?.content ?: "unknown"
+				Log.w(TAG, "stream rejected: $reason (session $sessionId)")
+				engine.nudge()
+				for (l in streamEndListeners) runCatching { l(sessionId) }
+			}
+
+			else -> {
+				Unit
+			} // pong, rejects, etc.
 		}
 	}
 
@@ -348,6 +363,7 @@ class DataSyncService : Service() {
 	}
 
 	companion object {
+		private const val TAG = "DataSyncService"
 		const val CHANNEL = "clara_sync"
 		const val NOTIF_ID = 1
 		const val DEFAULT_PORT = 4100
