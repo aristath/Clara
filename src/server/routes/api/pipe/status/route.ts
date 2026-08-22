@@ -9,7 +9,8 @@ export const GET: RequestHandler = () => {
 	return json({
 		enabled: state.running,
 		port: state.port,
-		rungs: state.running ? ["lan"] : [],
+		rungs: state.running ? ["lan", ...(state.onion ? ["tor"] : [])] : [],
 		pubkey: identity?.publicKeyBase64 ?? null,
+		onion: state.onion,
 	})
 }

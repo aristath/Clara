@@ -14,11 +14,13 @@ import { loadDeviceSettings } from "$lib/server/core/settings"
 import { emitActivity } from "$lib/server/observability/activity"
 import { getBoxIdentity, pipeQrPayload } from "./identity"
 import { startPipeServer, PIPE_DEFAULT_PORT, type PipeServer } from "./pipe-server"
+import { startTorSupervisor, stopTorSupervisor, torState } from "./tor"
 
 let active: PipeServer | null = null
 
-export function pipeState(): { running: boolean; port: number | null } {
-	return { running: active !== null, port: active?.port ?? null }
+export function pipeState(): { running: boolean; port: number | null; onion: string | null } {
+	const tor = torState()
+	return { running: active !== null, port: active?.port ?? null, onion: tor.onionAddress }
 }
 
 /** Start the pipe edge if the setting allows. Idempotent. */
@@ -39,6 +41,11 @@ export function startPipeEdge(): void {
 				rungs: ["lan"],
 				pubkey: getBoxIdentity().publicKeyBase64,
 			})
+			// Tor floor rung: bootstrap in the background (the LAN rung is
+			// already serving); readiness/health arrive via edge.tor.* events.
+			startTorSupervisor(server.port, {
+				onEvent: (type, payload) => emitActivity({ type, ...payload }),
+			})
 		})
 		.catch((err) => {
 			emitActivity({
@@ -54,6 +61,7 @@ export async function stopPipeEdge(): Promise<void> {
 	const server = active
 	active = null
 	await server.close().catch(() => undefined)
+	await stopTorSupervisor()
 }
 
 /** The QR payload for the web Connect screen (pairing UX). */
