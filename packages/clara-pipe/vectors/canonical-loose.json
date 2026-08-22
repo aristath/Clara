@@ -73,5 +73,25 @@
 			"canonical": "{\"arr\":[1.5,\"x\",null,true],\"s\":\"0.35 as string\"}",
 			"sha256": "90d8761b3fb9a22c9ce4d96074bf898ce80eb82560ebf81c4948c3830745f96f"
 		}
+	},
+	{
+		"name": "number-boundaries",
+		"input": {
+			"plain-top": 100000000000000000000,
+			"sci-top": 1e21,
+			"plain-bottom": 0.000001,
+			"sci-bottom": 1e-7,
+			"sci-padded": 1.5e-7,
+			"sci-neg": -1.5e-12,
+			"two53": 9007199254740992,
+			"int-double": 1234,
+			"neg-frac": -0.35,
+			"tiny-sci": 5e-324,
+			"big-plain": 123456789.12345678
+		},
+		"expect": {
+			"canonical": "{\"big-plain\":123456789.12345678,\"int-double\":1234,\"neg-frac\":-0.35,\"plain-bottom\":0.000001,\"plain-top\":100000000000000000000,\"sci-bottom\":1e-7,\"sci-neg\":-1.5e-12,\"sci-padded\":1.5e-7,\"sci-top\":1e+21,\"tiny-sci\":5e-324,\"two53\":9007199254740992}",
+			"sha256": "2f28c750ad6544ce7f11319b36924485c3bfe5f62c8d16c2ea0ee9b5195ff6cd"
+		}
 	}
 ]
