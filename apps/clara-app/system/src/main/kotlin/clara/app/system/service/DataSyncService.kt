@@ -1,0 +1,294 @@
+package clara.app.system.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import clara.app.system.identity.DeviceIdentity
+import clara.app.system.pipe.BoxEndpoint
+import clara.app.system.sync.MirrorDb
+import clara.app.system.sync.SyncEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+import java.util.concurrent.ConcurrentLinkedQueue
+
+/**
+ * The phone's always-on sync heart: a dataSync foreground service with a
+ * persistent notification. Owns the PipeConnector + SyncEngine lifecycle.
+ *
+ * v0 dialing: a single configured endpoint (LAN for the M4 gate); the rung
+ * ladder (v6 → v4/UPnP → Tor) is layered on in M5.
+ *
+ * Handshake (frozen protocol):
+ *   hello {role:"phone"} → hello.ack
+ *   auth {phonePubkey[, user, pin]} → auth.ack {deviceId, user}
+ * First pairing sends user+pin (the box verifies the PIN and registers the
+ * device); afterwards only the pubkey (registry check).
+ */
+class DataSyncService : Service() {
+	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+	lateinit var identity: DeviceIdentity
+		private set
+	lateinit var db: MirrorDb
+		private set
+	lateinit var engine: SyncEngine
+		private set
+
+	@Volatile
+	var connected: Boolean = false
+		private set
+
+	@Volatile
+	var lastError: String? = null
+		private set
+
+	@Volatile
+	var pairedUser: String? = null
+		private set
+
+	@Volatile
+	var deviceId: String? = null
+		private set
+
+	private val observers = ConcurrentLinkedQueue<(Boolean, String?) -> Unit>()
+
+	@Volatile
+	private var endpoint: BoxEndpoint? = null
+
+	@Volatile
+	private var dialing: Job? = null
+
+	override fun onBind(intent: Intent?): IBinder? = null
+
+	override fun onCreate() {
+		super.onCreate()
+		identity = DeviceIdentity(this)
+		db = MirrorDb(this)
+		engine = SyncEngine(scope, db)
+		engine.onSynced = { notifyObservers() }
+		INSTANCE = this
+	}
+
+	override fun onStartCommand(
+		intent: Intent?,
+		flags: Int,
+		startId: Int,
+	): Int {
+		startForegroundDataSync()
+		val host = intent?.getStringExtra(EXTRA_ENDPOINT_HOST)
+		if (host != null) {
+			setEndpoint(
+				host,
+				intent.getIntExtra(EXTRA_ENDPOINT_PORT, DEFAULT_PORT),
+				intent.getStringExtra(EXTRA_ENDPOINT_RUNG) ?: "lan",
+			)
+		} else if (isPaired()) {
+			val savedHost = prefs().getString(KEY_HOST, null)
+			if (savedHost != null) {
+				setEndpoint(savedHost, prefs().getInt(KEY_PORT, DEFAULT_PORT), prefs().getString(KEY_RUNG, "lan") ?: "lan")
+			}
+		}
+		return START_STICKY
+	}
+
+	override fun onDestroy() {
+		dialing?.cancel()
+		engine.stop()
+		scope.cancel()
+		if (INSTANCE == this) INSTANCE = null
+		super.onDestroy()
+	}
+
+	// --- pairing + endpoint ----------------------------------------------------
+
+	fun isPaired(): Boolean = prefs().contains(KEY_BOX_PUBKEY)
+
+	/**
+	 * Persist the pairing (from the QR content) and start dialing.
+	 * [pin] is only used for the first auth of this connection.
+	 */
+	fun connect(
+		boxPubkeyB64: String,
+		user: String,
+		host: String,
+		port: Int,
+		rung: String = "lan",
+		pin: String? = null,
+	) {
+		prefs()
+			.edit()
+			.putString(KEY_BOX_PUBKEY, boxPubkeyB64)
+			.putString(KEY_USER, user)
+			.putString(KEY_HOST, host)
+			.putInt(KEY_PORT, port)
+			.putString(KEY_RUNG, rung)
+			.apply()
+		pairedUser = user
+		engine.stop()
+		engine = SyncEngine(scope, db)
+		engine.onSynced = { notifyObservers() }
+		setEndpoint(host, port, rung, pin)
+	}
+
+	fun setEndpoint(
+		host: String,
+		port: Int,
+		rung: String,
+		pin: String? = null,
+	) {
+		endpoint =
+			BoxEndpoint(
+				host = if (host.contains(":") && !host.startsWith("[")) "[$host]" else host,
+				port = port,
+				rung =
+					when (rung) {
+						"v6" -> BoxEndpoint.Rung.DIRECT_V6
+						"v4" -> BoxEndpoint.Rung.DIRECT_V4
+						"tor" -> BoxEndpoint.Rung.TOR
+						else -> BoxEndpoint.Rung.LAN_V4
+					},
+			)
+		dial(pin)
+	}
+
+	/** Retry loop: connect → hello → auth. Runs until connected or cancelled. */
+	private fun dial(pin: String? = null) {
+		dialing?.cancel()
+		val ep = endpoint ?: return
+		dialing =
+			scope.launch {
+				while (isActive) {
+					try {
+						val conn =
+							clara.app.system.pipe.PipeConnector(
+								scope,
+								ep,
+								android.util.Base64.decode(prefs().getString(KEY_BOX_PUBKEY, "") ?: "", android.util.Base64.NO_WRAP),
+							)
+						engine.adopt(conn, ep)
+						val phone = identity.publicKeyBase64
+						val hello = conn.request(conn.hello("phone"), timeoutMs = 15_000)
+						val t = (hello["t"] as? JsonPrimitive)?.content
+						if (t != "hello.ack") {
+							lastError = "hello rejected: $hello"
+							conn.close()
+							delay(RETRY_MS)
+							continue
+						}
+						val authFrame = conn.auth(phone, user = if (pin != null) pairedUser else null, pin = pin, label = "android")
+						val auth = conn.request(authFrame, timeoutMs = 15_000)
+						val authT = (auth["t"] as? JsonPrimitive)?.content
+						if (authT != "auth.ack") {
+							lastError = "auth failed: $auth"
+							connected = false
+							conn.close()
+							delay(RETRY_MS)
+							continue
+						}
+						deviceId = auth["deviceId"]?.toString()
+						connected = true
+						lastError = null
+						notifyObservers()
+						// Connected: the engine's cycle loop now drives sync.
+						// Wait for the connection to die, then re-dial.
+						awaitClosed(conn)
+						connected = false
+						lastError = "pipe closed — reconnecting"
+						notifyObservers()
+					} catch (t: Throwable) {
+						lastError = t.message ?: "dial failed"
+						connected = false
+						notifyObservers()
+						delay(RETRY_MS)
+					}
+				}
+			}
+	}
+
+	private suspend fun awaitClosed(conn: clara.app.system.pipe.PipeConnector) {
+		while (conn.isOpen) delay(500)
+	}
+
+	// --- observers --------------------------------------------------------------
+
+	fun observe(block: (Boolean, String?) -> Unit) {
+		observers += block
+		block(connected, lastError)
+	}
+
+	fun unobserve(block: (Boolean, String?) -> Unit) {
+		observers.remove(block)
+	}
+
+	private fun notifyObservers() {
+		val (c, e) = connected to lastError
+		for (o in observers) runCatching { o(c, e) }
+	}
+
+	private fun prefs(): SharedPreferences = getSharedPreferences("pairing", Context.MODE_PRIVATE)
+
+	// --- foreground notification --------------------------------------------------
+
+	private fun startForegroundDataSync() {
+		val nm = getSystemService(NotificationManager::class.java)
+		if (nm.getNotificationChannel(CHANNEL) == null) {
+			nm.createNotificationChannel(NotificationChannel(CHANNEL, "Clara sync", NotificationManager.IMPORTANCE_LOW))
+		}
+		val notification: Notification =
+			androidx.core.app.NotificationCompat
+				.Builder(this, CHANNEL)
+				.setContentTitle("Clara")
+				.setContentText(if (connected) "Connected" else (lastError ?: "Syncing"))
+				.setSmallIcon(android.R.drawable.presence_online)
+				.setOngoing(true)
+				.build()
+		startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+	}
+
+	companion object {
+		const val CHANNEL = "clara_sync"
+		const val NOTIF_ID = 1
+		const val DEFAULT_PORT = 4100
+		const val EXTRA_ENDPOINT_HOST = "endpoint_host"
+		const val EXTRA_ENDPOINT_PORT = "endpoint_port"
+		const val EXTRA_ENDPOINT_RUNG = "endpoint_rung"
+		private const val KEY_BOX_PUBKEY = "box_pubkey"
+		private const val KEY_USER = "user"
+		private const val KEY_HOST = "host"
+		private const val KEY_PORT = "port"
+		private const val KEY_RUNG = "rung"
+		private const val RETRY_MS = 5_000L
+
+		@Volatile
+		var INSTANCE: DataSyncService? = null
+			private set
+
+		fun start(
+			context: Context,
+			host: String? = null,
+			port: Int = DEFAULT_PORT,
+			rung: String = "lan",
+		) {
+			val i = Intent(context, DataSyncService::class.java)
+			if (host != null) {
+				i.putExtra(EXTRA_ENDPOINT_HOST, host)
+				i.putExtra(EXTRA_ENDPOINT_PORT, port)
+				i.putExtra(EXTRA_ENDPOINT_RUNG, rung)
+			}
+			context.startForegroundService(i)
+		}
+	}
+}

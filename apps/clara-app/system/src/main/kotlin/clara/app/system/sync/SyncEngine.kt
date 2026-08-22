@@ -1,0 +1,210 @@
+package clara.app.system.sync
+
+import clara.app.system.pipe.BoxEndpoint
+import clara.app.system.pipe.PipeConnector
+import clara.pipe.core.sync.SyncSink
+import clara.pipe.core.sync.SyncState
+import clara.pipe.core.sync.applySyncResponse
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+
+/**
+ * Drives mirror freshness over a live [PipeConnector], delegating the
+ * protocol state machine to :core (the vector-proven Kotlin port of
+ * packages/clara-pipe/sync-client): request → verify batchSha256 → apply →
+ * advance cursors, until a non-truncated response arrives.
+ *
+ * This class owns: cursor persistence (mirror DB), the mirror sink (writes),
+ * and the outbox (pending writes, drained idempotently). The service owns
+ * dialing and calls [adopt] with a connected, authenticated connector.
+ */
+class SyncEngine(
+	private val scope: CoroutineScope,
+	private val db: MirrorDb,
+) {
+	private val json = Json { ignoreUnknownKeys = true }
+	private val mutex = Mutex()
+	private val cycleMs = 5_000L
+
+	var connector: PipeConnector? = null
+	var onSynced: () -> Unit = {}
+	private var cycle: Job? = null
+
+	@Volatile
+	var lastError: String? = null
+		private set
+
+	@Volatile
+	var lastSyncAt: Long = 0
+		private set
+
+	/**
+	 * Attach a connector the service dialed (hello + auth done) and make sure
+	 * the sync cycle loop is running against it.
+	 */
+	fun adopt(
+		conn: PipeConnector,
+		endpoint: BoxEndpoint,
+	) {
+		connector?.close()
+		connector = conn
+		conn.onClosed = { reason ->
+			lastError = "pipe closed: $reason"
+			// The owning service re-dials with the next endpoint
+		}
+		if (cycle == null) {
+			cycle =
+				scope.launch {
+					while (isActive) {
+						mutex.withLock { runCatching { cycleOnce() } }
+						delay(cycleMs)
+					}
+				}
+		}
+	}
+
+	fun stop() {
+		cycle?.cancel()
+		cycle = null
+		connector?.close()
+		connector = null
+	}
+
+	private suspend fun cycleOnce() {
+		val c = connector ?: return
+		val state = loadState()
+		val sink = MirrorSink(db)
+		// One loop until caught up (handles truncated batches).
+		while (true) {
+			val res = c.request(c.syncReq(state.cursors), timeoutMs = 30_000).jsonObject
+			applySyncResponse(state, res, sink)
+			if (res["truncated"]?.jsonPrimitive?.booleanOrNull != true) break
+		}
+		saveState(state)
+		lastSyncAt = System.currentTimeMillis()
+		lastError = null
+		onSynced()
+		drainOutbox(c)
+	}
+
+	// --- cursor persistence ---------------------------------------------------
+	// sync_state rows: log entities store cursor_id/cursor_del; state entities
+	// store the version string. SyncState.cursors JSON: entity → {id,del} | "v".
+
+	private val logEntities = listOf("messages", "runs")
+	private val stateEntities = listOf("sessions", "todos", "events", "identity", "settings", "status", "assets")
+
+	private fun loadState(): SyncState {
+		val cursors = LinkedHashMap<String, JsonElement>()
+		for (entity in logEntities) {
+			val st = db.getSyncState(entity) ?: continue
+			cursors[entity] =
+				buildJsonObject {
+					put("id", JsonPrimitive(st.cursorId.toString()))
+					put("del", JsonPrimitive(st.cursorDel.toString()))
+				}
+		}
+		for (entity in stateEntities) {
+			val st = db.getSyncState(entity) ?: continue
+			if (st.version != null) cursors[entity] = JsonPrimitive(st.version)
+		}
+		return SyncState(JsonObject(cursors))
+	}
+
+	private fun saveState(state: SyncState) {
+		for (entity in logEntities) {
+			val cur = state.cursors[entity] ?: continue
+			val obj = cur as? JsonObject ?: continue
+			val id = obj["id"]?.jsonPrimitive?.longOrNull ?: 0L
+			val del = obj["del"]?.jsonPrimitive?.longOrNull ?: 0L
+			db.setSyncState(entity, "log", id, del, null)
+		}
+		for (entity in stateEntities) {
+			val cur = state.cursors[entity] ?: continue
+			if (cur is JsonPrimitive) db.setSyncState(entity, "state", 0, 0, cur.content)
+		}
+	}
+
+	// --- outbox -----------------------------------------------------------------
+
+	private suspend fun drainOutbox(c: PipeConnector) {
+		for (item in db.pendingOutbox()) {
+			val payload = json.parseToJsonElement(item.payload).jsonObject
+			try {
+				val resp = c.request(c.write(item.op, payload, item.idemKey), timeoutMs = 30_000).jsonObject
+				val ok = resp["ok"]?.jsonPrimitive?.booleanOrNull == true
+				val error = resp["error"]?.jsonPrimitive?.content
+				if (ok) {
+					db.outboxAcked(item.idemKey)
+				} else {
+					db.outboxError(item.idemKey, error ?: "write failed")
+				}
+			} catch (t: Throwable) {
+				db.outboxError(item.idemKey, t.message ?: "write failed")
+				return // pipe may be dead; stop this cycle
+			}
+		}
+	}
+}
+
+/** Mirror writes for the :core sync state machine. */
+internal class MirrorSink(
+	private val db: MirrorDb,
+) : SyncSink {
+	override fun onLogAdded(
+		entity: String,
+		rows: List<JsonObject>,
+	) {
+		val map = LinkedHashMap<String, String>()
+		for (row in rows) {
+			val id = row["id"]?.jsonPrimitive?.content ?: continue
+			map["$entity:$id"] = row.toString()
+		}
+		if (map.isNotEmpty()) db.upsertRows(entity, map)
+	}
+
+	override fun onLogDeleted(
+		entity: String,
+		ids: List<Long>,
+	) {
+		if (ids.isNotEmpty()) db.deleteRows(entity, ids.map { "$entity:$it" })
+	}
+
+	override fun onStateSnapshot(
+		entity: String,
+		version: String,
+		snapshot: List<JsonObject>,
+	) {
+		// Full replace: wipe the entity, then upsert the snapshot.
+		val existing = db.rows(entity).keys
+		if (existing.isNotEmpty()) db.deleteRows(entity, existing.toList())
+		val map = LinkedHashMap<String, String>()
+		for (row in snapshot) {
+			val id = row["id"]?.jsonPrimitive?.content ?: continue
+			map["$entity:$id"] = row.toString()
+		}
+		if (map.isNotEmpty()) db.upsertRows(entity, map)
+		db.setSyncState(entity, "state", 0, 0, version)
+	}
+
+	override fun onStateUnchanged(
+		entity: String,
+		version: String,
+	) {
+		db.setSyncState(entity, "state", 0, 0, version)
+	}
+}
