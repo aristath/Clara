@@ -42,6 +42,10 @@ class SyncEngine(
 
 	var connector: PipeConnector? = null
 	var onSynced: () -> Unit = {}
+
+	/** A write was acked; [ref] is the op's ref (e.g. {sessionId, runId} for chat.send). */
+	var onWriteAcked: (idemKey: String, ref: JsonObject?) -> Unit = { _, _ -> }
+
 	private var cycle: Job? = null
 
 	@Volatile
@@ -75,6 +79,13 @@ class SyncEngine(
 					}
 				}
 		}
+	}
+
+	/** Run one sync cycle immediately (e.g. after a stream.end or an enqueue). */
+	fun nudge() {
+		val c = connector ?: return
+		if (!c.isOpen) return
+		scope.launch { mutex.withLock { runCatching { cycleOnce() } } }
 	}
 
 	fun stop() {
@@ -150,6 +161,7 @@ class SyncEngine(
 				val error = resp["error"]?.jsonPrimitive?.content
 				if (ok) {
 					db.outboxAcked(item.idemKey)
+					onWriteAcked(item.idemKey, resp["ref"] as? JsonObject)
 				} else {
 					db.outboxError(item.idemKey, error ?: "write failed")
 				}

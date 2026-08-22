@@ -107,6 +107,24 @@ class PipeConnector(
 		}
 	}
 
+	/**
+	 * Fire-and-forget send (no reply expected — e.g. stream.sub, whose
+	 * responses are push frames). A reply carrying this seq (e.g. a
+	 * stream.reject) is dropped by the dispatcher.
+	 */
+	fun sendFrame(frame: JsonObject) {
+		val seq = seqCounter.incrementAndGet()
+		val toSend =
+			buildJsonObject {
+				frame.forEach { (k, v) -> put(k, v) }
+				put("seq", JsonPrimitive(seq))
+			}
+		synchronized(out) {
+			out.write(encodeFrame(toSend))
+			out.flush()
+		}
+	}
+
 	// --- frame builders (the app-side half of the frozen protocol) ------------
 
 	fun hello(role: String = "phone"): JsonObject =
