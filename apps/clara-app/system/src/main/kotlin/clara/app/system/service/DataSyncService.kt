@@ -22,6 +22,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
@@ -65,6 +69,13 @@ class DataSyncService : Service() {
 
 	private val observers = ConcurrentLinkedQueue<(Boolean, String?) -> Unit>()
 
+	/** chat.send acks: the acked session id. */
+	private val chatAckListeners = ConcurrentLinkedQueue<(String) -> Unit>()
+	/** stream.chunk events: (sessionId, event). */
+	private val streamListeners = ConcurrentLinkedQueue<(String, kotlinx.serialization.json.JsonObject) -> Unit>()
+	/** stream.end: (sessionId). */
+	private val streamEndListeners = ConcurrentLinkedQueue<(String) -> Unit>()
+
 	@Volatile
 	private var endpoint: BoxEndpoint? = null
 
@@ -79,6 +90,20 @@ class DataSyncService : Service() {
 		db = MirrorDb(this)
 		engine = SyncEngine(scope, db)
 		engine.onSynced = { notifyObservers() }
+		engine.onWriteAcked = { idemKey, ref ->
+			if (idemKey.startsWith("chat-")) {
+				val sid = (ref?.get("sessionId") as? JsonPrimitive)?.content
+				if (sid != null) {
+					prefs()
+						.edit()
+						.putString(KEY_CHAT_SESSION, sid)
+						.apply()
+						// Auto-follow the run's stream, then catch up on the result.
+						streamSession(sid)
+						notifyChatAcks(sid)
+					}
+			}
+		}
 		INSTANCE = this
 	}
 
@@ -178,6 +203,7 @@ class DataSyncService : Service() {
 								ep,
 								android.util.Base64.decode(prefs().getString(KEY_BOX_PUBKEY, "") ?: "", android.util.Base64.NO_WRAP),
 							)
+						conn.onPush = { frame -> routePush(frame) }
 						engine.adopt(conn, ep)
 						val phone = identity.publicKeyBase64
 						val hello = conn.request(conn.hello("phone"), timeoutMs = 15_000)
@@ -220,6 +246,69 @@ class DataSyncService : Service() {
 
 	private suspend fun awaitClosed(conn: clara.app.system.pipe.PipeConnector) {
 		while (conn.isOpen) delay(500)
+	}
+
+	// --- chat (app-facing) ------------------------------------------------------
+
+	/** Enqueue a chat.send; the box acks with the session id (auto-created if new). */
+	fun sendChat(
+		content: String,
+		sessionId: String?,
+	): Boolean {
+		val payload =
+			buildJsonObject {
+				put("content", content)
+				if (sessionId != null) put("sessionId", sessionId)
+			}
+		val key = "chat-${UUID.randomUUID()}"
+		return db.enqueueOutbox("chat.send", payload, key).also {
+			if (it) engine.nudge()
+		}
+	}
+
+	/** Subscribe to a session's run stream (fire-and-forget; chunks are push frames). */
+	fun streamSession(sessionId: String) {
+		val conn = engine.connector ?: return
+		if (!conn.isOpen) return
+		scope.launch {
+			runCatching { conn.sendFrame(conn.streamSub(sessionId)) }
+		}
+	}
+
+	/** Route pipe push frames (stream.chunk / stream.end). */
+	private fun routePush(frame: kotlinx.serialization.json.JsonObject) {
+		val t = (frame["t"] as? JsonPrimitive)?.content ?: return
+		val sessionId = (frame["sessionId"] as? JsonPrimitive)?.content ?: return
+		when (t) {
+			"stream.chunk" -> {
+				val event = frame["event"] as? kotlinx.serialization.json.JsonObject ?: return
+				for (l in streamListeners) runCatching { l(sessionId, event) }
+			}
+
+			"stream.end" -> {
+				// The final message lands in the next sync — catch up now.
+				engine.nudge()
+				for (l in streamEndListeners) runCatching { l(sessionId) }
+			}
+
+			else -> Unit // pong, rejects, etc.
+		}
+	}
+
+	fun onChatAck(block: (sessionId: String) -> Unit) {
+		chatAckListeners += block
+	}
+
+	fun onStreamChunk(block: (sessionId: String, event: kotlinx.serialization.json.JsonObject) -> Unit) {
+		streamListeners += block
+	}
+
+	fun onStreamEnd(block: (sessionId: String) -> Unit) {
+		streamEndListeners += block
+	}
+
+	private fun notifyChatAcks(sessionId: String) {
+		for (l in chatAckListeners) runCatching { l(sessionId) }
 	}
 
 	// --- observers --------------------------------------------------------------
@@ -270,6 +359,7 @@ class DataSyncService : Service() {
 		private const val KEY_HOST = "host"
 		private const val KEY_PORT = "port"
 		private const val KEY_RUNG = "rung"
+		private const val KEY_CHAT_SESSION = "chat_session"
 		private const val RETRY_MS = 5_000L
 
 		@Volatile
