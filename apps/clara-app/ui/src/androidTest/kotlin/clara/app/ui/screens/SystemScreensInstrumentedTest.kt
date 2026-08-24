@@ -97,6 +97,24 @@ class SystemScreensInstrumentedTest {
 	}
 
 	@Test
+	fun connectCanRepairWithoutErasingThePhone() {
+		val source = FakeSystemSource(diagnosticsValues())
+		var repair = false
+		var unpaired = false
+		compose.setContent {
+			ClaraTheme {
+				ConnectScreen(ClaraRepository(source), onRepair = { repair = true }) { unpaired = true }
+			}
+		}
+
+		compose.onNodeWithText("Re-pair this phone").performScrollTo().performClick()
+		compose.runOnIdle {
+			assertTrue(repair)
+			assertFalse(unpaired)
+		}
+	}
+
+	@Test
 	fun diagnosticsCanQueueChatMemoryIndexing() {
 		val diagnostics =
 			buildJsonObject {
