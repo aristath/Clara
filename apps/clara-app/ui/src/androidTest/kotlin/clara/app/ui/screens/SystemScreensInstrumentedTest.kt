@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import clara.app.system.data.ClaraDataSource
@@ -359,6 +360,22 @@ class SystemScreensInstrumentedTest {
 			assertEquals("65536", patch["contextSize"]?.toString())
 		}
 		compose.onNodeWithText("Context settings queued for Clara").assertIsDisplayed()
+
+		compose.onNodeWithTag("settings-list").performScrollToIndex(1)
+		compose.onNodeWithText("Automation").performClick()
+		compose.onNodeWithTag("settings-list").performScrollToIndex(3)
+		compose.onNodeWithTag("Reflection interval (ms)").performSemanticsAction(SemanticsActions.SetText) { action ->
+			action(AnnotatedString("120000"))
+		}
+		compose.onNodeWithText("Save automation settings").performScrollTo().performClick()
+		compose.runOnIdle {
+			assertEquals("device", source.enqueued.last().second["scope"]?.toString()?.trim('"'))
+			val patch = source.enqueued.last().second["patch"] as JsonObject
+			val generic = ((patch["autonomy"] as JsonObject)["generic"] as JsonObject)
+			assertEquals("120000", generic["intervalMs"]?.toString())
+		}
+		compose.onNodeWithTag("settings-list").performScrollToIndex(2)
+		compose.onNodeWithText("Automation settings queued for Clara").assertIsDisplayed()
 	}
 }
 
@@ -376,6 +393,14 @@ private fun settingsSnapshot(): JsonObject =
 			put("urlSummarizerBaseUrl", "http://summary"); put("browserSearchBaseUrl", "http://search")
 			put("activityHeartbeatMs", 1500); put("soulUpdate", buildJsonObject { put("enabled", true) })
 			put("pipe", buildJsonObject { put("enabled", true); put("port", 4100) }); put("mcpServers", buildJsonArray {})
+			put("autonomy", buildJsonObject {
+				put("generic", buildJsonObject { put("enabled", true); put("intervalMs", 1_800_000); put("minIdleMs", 600_000) })
+				put("user", buildJsonObject { put("enabled", true); put("intervalMs", 300_000); put("minIdleMs", 60_000) })
+			})
+			put("toolIntentGuard", buildJsonObject {
+				put("enabled", true); put("preTurnPhrases", buildJsonArray { add(JsonPrimitive("check")) })
+				put("postTurnPhrases", buildJsonArray { add(JsonPrimitive("I will save")) })
+			})
 		})
 	}
 
