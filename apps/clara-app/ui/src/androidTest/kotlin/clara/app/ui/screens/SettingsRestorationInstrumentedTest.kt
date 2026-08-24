@@ -161,4 +161,41 @@ class SettingsRestorationInstrumentedTest {
 		assertEquals("vector-secret", mem0["vectorStoreConfig"]!!.jsonObject["password"]?.toString()?.trim('"'))
 		waitUntil(timeoutMillis = 5_000) { source.loadSensitiveDraft("settings:memory") == null }
 	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun mcpEditorAndReplacementCredentialSurviveRestorationAndClearAfterSave() = runComposeUiTest {
+		val servers = buildJsonArray {
+			add(buildJsonObject {
+				put("name", "private"); put("transport", "http"); put("url", "https://mcp.example")
+				put("headers", buildJsonObject { put("AuthorizationConfigured", true) })
+			})
+		}
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"settings.get" to settingsSnapshot(servers),
+					"tools.list" to buildJsonObject { put("tools", buildJsonArray {}) },
+				),
+			)
+		val repository = ClaraRepository(source)
+		val restoration = StateRestorationTester(this)
+		restoration.setContent { ClaraTheme { SettingsScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithTag("settings-sections").performScrollToIndex(5)
+		onNodeWithText("Servers").performClick()
+		onNodeWithText("private").performClick()
+		onNodeWithTag("mcp-value:Authorization").performScrollTo().performTextInput("Bearer restored")
+		waitUntil(timeoutMillis = 5_000) {
+			source.loadSensitiveDraft("settings:mcp-server").orEmpty().contains("Bearer restored")
+		}
+		assertFalse(source.loadDraft("settings:basic").orEmpty().contains("Bearer restored"))
+		restoration.emulateSaveAndRestore()
+
+		onNodeWithText("Save server").performScrollTo().performClick()
+		val mcp = source.enqueued.single().second["mcp"]!!.jsonObject
+		assertEquals("Bearer restored", mcp["server"]!!.jsonObject["headers"]!!.jsonObject["Authorization"]?.toString()?.trim('"'))
+		waitUntil(timeoutMillis = 5_000) { source.loadSensitiveDraft("settings:mcp-server") == null }
+	}
 }

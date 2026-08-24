@@ -1,9 +1,12 @@
 package clara.app.ui.screens
 
+import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
 import clara.app.ui.model.string
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -54,3 +57,53 @@ internal fun parseStoredMemoryStoreDraft(value: String?): MemoryStoreDraft? =
 			duplicateThreshold = row.string("duplicateThreshold") ?: return null,
 		)
 	}.getOrNull()
+
+internal fun storedMcpServerDraft(draft: McpServerDraft): String =
+	buildJsonObject {
+		draft.originalName?.let { put("originalName", it) }
+		put("name", draft.name)
+		put("transport", draft.transport)
+		put("endpoint", draft.endpoint)
+		put("args", draft.args)
+		put("headers", storedMcpVariables(draft.headers))
+		put("env", storedMcpVariables(draft.env))
+	}.toString()
+
+internal fun parseStoredMcpServerDraft(value: String?): McpServerDraft? =
+	runCatching {
+		if (value == null) return null
+		val row = Json.parseToJsonElement(value) as JsonObject
+		McpServerDraft(
+			originalName = row.string("originalName"),
+			name = row.string("name") ?: return null,
+			transport = row.string("transport") ?: return null,
+			endpoint = row.string("endpoint") ?: return null,
+			args = row.string("args") ?: return null,
+			headers = (row.arrayValue("headers") ?: return null).mapNotNull(::parseStoredMcpVariable),
+			env = (row.arrayValue("env") ?: return null).mapNotNull(::parseStoredMcpVariable),
+		)
+	}.getOrNull()
+
+private fun storedMcpVariables(variables: List<McpVariableDraft>) =
+	buildJsonArray {
+		variables.forEach { variable ->
+			add(buildJsonObject {
+				variable.originalKey?.let { put("originalKey", it) }
+				put("key", variable.key)
+				put("value", variable.value)
+				put("configured", variable.configured)
+				put("removed", variable.removed)
+			})
+		}
+	}
+
+private fun parseStoredMcpVariable(value: JsonElement): McpVariableDraft? {
+	val row = value as? JsonObject ?: return null
+	return McpVariableDraft(
+		originalKey = row.string("originalKey"),
+		key = row.string("key") ?: return null,
+		value = row.string("value") ?: return null,
+		configured = row.bool("configured") ?: return null,
+		removed = row.bool("removed") ?: return null,
+	)
+}

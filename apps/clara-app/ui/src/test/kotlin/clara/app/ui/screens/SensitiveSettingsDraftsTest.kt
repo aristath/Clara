@@ -32,4 +32,23 @@ class SensitiveSettingsDraftsTest {
 		assertEquals(draft, parseStoredMemoryStoreDraft(storedMemoryStoreDraft(draft)))
 		assertNull(parseStoredMemoryStoreDraft("not-json"))
 	}
+
+	@Test
+	fun mcpDraftRoundTripsWriteOnlyValuesAndRemovalState() {
+		val draft =
+			McpServerDraft(
+				originalName = "private",
+				name = "private-v2",
+				transport = "http",
+				endpoint = "https://mcp.invalid",
+				headers =
+					listOf(
+						McpVariableDraft("Authorization", "Authorization", "Bearer replacement", configured = true),
+						McpVariableDraft("X-Old", "X-Old", "", configured = false, removed = true),
+					),
+			)
+
+		assertEquals(draft, parseStoredMcpServerDraft(storedMcpServerDraft(draft)))
+		assertNull(parseStoredMcpServerDraft("not-json"))
+	}
 }
