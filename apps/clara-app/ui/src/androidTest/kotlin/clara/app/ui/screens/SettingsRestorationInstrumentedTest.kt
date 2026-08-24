@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -14,12 +15,14 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.design.ClaraTheme
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
@@ -59,5 +62,38 @@ class SettingsRestorationInstrumentedTest {
 		onNodeWithText("Save runtime settings").performClick()
 		val patch = source.enqueued.single().second["patch"]!!.jsonObject
 		assertFalse(patch.containsKey("llmApiKey"))
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun automationEditsSurviveRestorationAndClearAfterSave() = runComposeUiTest {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"settings.get" to settingsSnapshot(),
+					"tools.list" to buildJsonObject { put("tools", buildJsonArray {}) },
+				),
+			)
+		val repository = ClaraRepository(source)
+		val restoration = StateRestorationTester(this)
+		restoration.setContent { ClaraTheme { SettingsScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Automation").performClick()
+		onNodeWithTag("Reflection interval (ms)").performScrollTo().performTextReplacement("3600000")
+		onNodeWithTag("automation-pre-turn-phrases").performScrollTo().performTextReplacement("inspect\nverify")
+		waitUntil(timeoutMillis = 5_000) {
+			val stored = source.loadDraft("settings:basic").orEmpty()
+			stored.contains("3600000") && stored.contains("inspect\\nverify")
+		}
+		restoration.emulateSaveAndRestore()
+
+		onNodeWithTag("Reflection interval (ms)").assertTextContains("3600000")
+		assertEquals(
+			AnnotatedString("inspect\nverify"),
+			onNodeWithTag("automation-pre-turn-phrases").fetchSemanticsNode().config[SemanticsProperties.EditableText],
+		)
+		onNodeWithText("Save automation settings").performScrollTo().performClick()
+		waitUntil(timeoutMillis = 5_000) { source.loadDraft("settings:basic") == null }
 	}
 }
