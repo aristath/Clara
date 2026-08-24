@@ -1,0 +1,25 @@
+package clara.app.ui.screens
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+import java.time.LocalDateTime
+
+class EventDraftTest {
+	@Test
+	fun `event editor validates range and accepted date formats`() {
+		assertEquals("A title is required", EventDraft().validationError())
+		assertEquals(
+			"The event cannot end before it starts",
+			EventDraft(title = "Dinner", start = "2026-08-25 20:00", end = "2026-08-25 19:00").validationError(),
+		)
+		assertNull(EventDraft(title = "Dinner", start = "2026-08-25 20:00", end = "2026-08-25 21:30").validationError())
+	}
+
+	@Test
+	fun `duration emits the Core ISO shape`() {
+		val start = LocalDateTime.of(2026, 8, 25, 9, 0)
+		assertEquals("PT1H30M", eventDuration(start, start.plusMinutes(90), false))
+		assertEquals("P3D", eventDuration(start, start.plusDays(2), true))
+	}
+}

@@ -1,0 +1,122 @@
+# Clara for Android — product contract
+
+This is the final native companion for one owner of one Clara box. It is not a
+web wrapper and it is not a reduced mobile edition. The box remains the source
+of truth; the phone keeps a safe offline mirror and an idempotent outbox for
+work that must survive a lost connection.
+
+## Experience
+
+The app should feel like a quiet field notebook connected to a trusted
+companion, not an admin dashboard. The first useful action is always within one
+thumb movement. Connection problems are described in plain language and never
+erase local data or drafts.
+
+Primary navigation is `Chat · Calendar · Todos · More`. More contains every
+other Clara surface: Overview, Profile, Files, Artifacts, Memory, Skills,
+Settings, Connect, and Diagnostics. No web menu capability is omitted.
+
+The persistent signature is the **Clara thread**: a slim vertical stroke at the
+leading edge of the active surface. Its texture and adjacent text communicate
+`On this network`, `Private route`, `Syncing`, or `Offline`; colour is never the
+only signal.
+
+### Tokens
+
+Core palette (derived containers may vary for light and dark themes):
+
+- Ink `#101312` — dark background and primary text
+- Paper `#F4F2E9` — light background and dark-theme text
+- Moss `#2E7D67` — primary action and trusted connection
+- Mint `#9FE3C7` — selection and assistant accents
+- Amber `#D99A32` — attention, due soon, degraded state
+- Coral `#CB5C52` — destructive action and failure
+
+Typography uses the platform sans face for messages, lists, and forms. A mono
+face is reserved for Clara labels, timestamps, paths, identifiers, code, and
+small headings. Body text is never smaller than 15sp and controls have at least
+a 48dp target.
+
+Surfaces use 8dp corners, one-pixel keylines, and restrained elevation. Motion
+is limited to navigation continuity, the active thread, and state changes; all
+motion respects the system animation setting.
+
+## Layout contract
+
+Pairing:
+
+```text
+┌──────────────────────────────┐
+│  Clara                       │
+│  ┃ Your box, in your pocket  │
+│  ┃                           │
+│  ┃ [ Scan Clara code       ] │
+│  ┃                           │
+│    Pairing links open here   │
+│    Manual recovery           │
+└──────────────────────────────┘
+```
+
+Primary screen:
+
+```text
+┌──────────────────────────────┐
+│ Screen title    Private route│
+├──────────────────────────────┤
+│┃                             │
+│┃  screen content             │
+│┃                             │
+├──────────────────────────────┤
+│ Chat  Calendar  Todos  More  │
+└──────────────────────────────┘
+```
+
+Editors and detail views replace the content area, retain an explicit back
+action, keep destructive actions separated, and preserve unsaved input across
+configuration changes and process recreation.
+
+## Complete feature surface
+
+| Surface     | Required native workflows                                                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Pairing     | Scan QR, open pairing link, validate expiry/key/onion, manual recovery, retry, unpair                                               |
+| Chat        | Create/select/rename/archive/delete sessions, structured messages, images, tools, reactions, stream/reconnect, steer, stop, compact |
+| Calendar    | Month/agenda navigation, create/edit/delete events, all-day/time-zone/recurrence/duration/location/notes                            |
+| Todos       | Open/completed views, create/edit/complete/delete, priority, due date, tags, ordering, dependency graph                             |
+| Overview    | Clara status, current run/activity, next events, due work, box health summary                                                       |
+| Profile     | View/edit owner label and PIN, view/edit Clara identity, browse and restore identity history                                        |
+| Files       | Browse, search, read/edit text, create folder/file, rename/move/delete, upload/download/share binary files                          |
+| Artifacts   | Browse metadata/previews, open/download/share, upload supported assets                                                              |
+| Memory      | Stats, search/filter/page, create/edit/delete/reinforce records, tags and metadata                                                  |
+| Skills      | List/create/edit/delete/reset built-in skills with instructions and tool policy                                                     |
+| Settings    | Every user preference and safe device setting exposed by Core, validated before save                                                |
+| Connect     | Current route/sync state, paired devices, revoke device, copy diagnostics, re-pair                                                  |
+| Diagnostics | Box/app versions, LLM/MCP/memory/disk/transport health, refresh and share a redacted report                                         |
+
+## Reliability contract
+
+- The phone identity and pinned box identity survive upgrades and ordinary
+  reinstall/restore behavior permitted by Android; secrets never enter logs,
+  backups, screenshots, or unencrypted preferences.
+- A pairing code is short-lived and single-use. The pairing deep link and QR
+  carry the same payload and follow the same validation path.
+- LAN is preferred when verified reachable; Tor is the durable global route.
+  Switching routes never changes identity or loses queued work.
+- Mirror updates are transactional and checksum-verified. Mutations use stable
+  idempotency keys until acknowledged. Conflict and retry states are visible.
+- Background work follows Android lifecycle limits: foreground live sync only
+  while the user is actively using it or explicitly requests it; push/wake and
+  scheduled work perform bounded catch-up.
+- Every database schema has forward migrations and recovery tests. App upgrades
+  must preserve pairing, mirror data, drafts, downloads, and queued work.
+
+## Verification contract
+
+Every screen has pure state/reducer tests and Compose interaction tests. The
+transport, pairing parser, certificate pinning, database migrations, sync,
+outbox, reconnect, route fallback, file transfer, and redaction have unit and
+integration tests. Instrumented tests cover process death, rotation, dark/light
+theme, large text, TalkBack semantics, offline recovery, deep links, QR camera
+denial, and upgrade installs. Release acceptance additionally requires Core's
+full suite, protocol vectors in TypeScript and Kotlin, emulator end-to-end tests
+against `clara.local`, and a signed APK smoke-tested on the target phone.

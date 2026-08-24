@@ -1,0 +1,393 @@
+package clara.app.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import clara.app.system.data.ClaraRepository
+import clara.app.ui.components.QuietCard
+import clara.app.ui.model.bool
+import clara.app.ui.model.int
+import clara.app.ui.model.objectValue
+import clara.app.ui.model.string
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+enum class CalendarMode { MONTH, AGENDA }
+
+data class EventRow(
+	val id: Int,
+	val title: String,
+	val description: String,
+	val allDay: Boolean,
+	val start: LocalDateTime,
+	val duration: String,
+	val recurrence: String?,
+	val location: String,
+)
+
+data class EventDraft(
+	val title: String = "",
+	val description: String = "",
+	val allDay: Boolean = false,
+	val start: String = "",
+	val end: String = "",
+	val recurrence: String = "none",
+	val location: String = "",
+) {
+	fun validationError(): String? {
+		if (title.isBlank()) return "A title is required"
+		val startAt = parseEventDate(start, allDay) ?: return if (allDay) "Use YYYY-MM-DD for the start" else "Use YYYY-MM-DD HH:MM for the start"
+		val endAt = parseEventDate(end, allDay) ?: return if (allDay) "Use YYYY-MM-DD for the end" else "Use YYYY-MM-DD HH:MM for the end"
+		if (endAt < startAt) return "The event cannot end before it starts"
+		return null
+	}
+
+	fun payload(id: Int? = null): JsonObject {
+		val startAt = checkNotNull(parseEventDate(start, allDay))
+		val endAt = checkNotNull(parseEventDate(end, allDay))
+		return buildJsonObject {
+			if (id != null) put("id", id)
+			put("title", title.trim())
+			put("description", description.trim())
+			put("allDay", allDay)
+			putJsonObject("at") {
+				put("year", startAt.year)
+				put("month", startAt.monthValue)
+				put("day", startAt.dayOfMonth)
+				if (!allDay) {
+					put("hour", startAt.hour)
+					put("minute", startAt.minute)
+				}
+			}
+			put("duration", eventDuration(startAt, endAt, allDay))
+			putJsonObject("metadata") { if (location.isNotBlank()) put("location", location.trim()) }
+			if (recurrence == "none") {
+				put("recurrence", JsonNull)
+			} else {
+				putJsonObject("recurrence") {
+					put("@type", "RecurrenceRule")
+					put("frequency", recurrence)
+				}
+			}
+		}
+	}
+}
+
+private val eventDateTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+private val eventDate = DateTimeFormatter.ISO_LOCAL_DATE
+
+fun parseEventDate(value: String, allDay: Boolean): LocalDateTime? =
+	runCatching {
+		if (allDay) LocalDate.parse(value.trim(), eventDate).atStartOfDay() else LocalDateTime.parse(value.trim(), eventDateTime)
+	}.getOrNull()
+
+fun eventDuration(start: LocalDateTime, end: LocalDateTime, allDay: Boolean): String {
+	if (allDay) {
+		val days = ChronoUnit.DAYS.between(start.toLocalDate(), end.toLocalDate()) + 1
+		return if (days <= 1) "PT0S" else "P${days}D"
+	}
+	val seconds = Duration.between(start, end).seconds
+	if (seconds <= 0) return "PT0S"
+	val days = seconds / 86_400
+	val hours = seconds % 86_400 / 3_600
+	val minutes = seconds % 3_600 / 60
+	val remainder = seconds % 60
+	val datePart = if (days > 0) "${days}D" else ""
+	val timePart = buildString {
+		if (hours > 0) append("${hours}H")
+		if (minutes > 0) append("${minutes}M")
+		if (remainder > 0) append("${remainder}S")
+	}
+	return "P$datePart${if (timePart.isNotEmpty()) "T$timePart" else ""}"
+}
+
+private fun eventRows(rows: List<JsonObject>): List<EventRow> =
+	rows.mapNotNull { row ->
+		val at = row.objectValue("at") ?: return@mapNotNull null
+		val date =
+			runCatching {
+				LocalDateTime.of(
+					at.int("year") ?: return@mapNotNull null,
+					at.int("month") ?: return@mapNotNull null,
+					at.int("day") ?: return@mapNotNull null,
+					at.int("hour") ?: 0,
+					at.int("minute") ?: 0,
+				)
+			}.getOrNull() ?: return@mapNotNull null
+		val recurrence = row.objectValue("recurrence")?.string("frequency")
+		EventRow(
+			id = row.int("id") ?: return@mapNotNull null,
+			title = row.string("title") ?: "Untitled",
+			description = row.string("description").orEmpty(),
+			allDay = row.bool("all_day", "allDay") ?: (row.int("all_day") == 1),
+			start = date,
+			duration = row.string("duration") ?: "PT0S",
+			recurrence = recurrence,
+			location = row.objectValue("metadata")?.string("location").orEmpty(),
+		)
+	}.sortedBy { it.start }
+
+@Composable
+fun CalendarScreen(repository: ClaraRepository) {
+	val flow = remember(repository) { repository.observeRows("events") }
+	val raw by flow.collectAsState(initial = repository.rows("events"))
+	val events = remember(raw) { eventRows(raw) }
+	var mode by remember { mutableStateOf(CalendarMode.AGENDA) }
+	var month by remember { mutableStateOf(YearMonth.now()) }
+	var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+	var editing by remember { mutableStateOf<EventRow?>(null) }
+	var creating by remember { mutableStateOf(false) }
+	var deleting by remember { mutableStateOf<EventRow?>(null) }
+
+	Box(Modifier.fillMaxSize()) {
+		Column(Modifier.fillMaxSize()) {
+			Row(
+				Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+				horizontalArrangement = Arrangement.spacedBy(8.dp),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				FilterChip(mode == CalendarMode.MONTH, { mode = CalendarMode.MONTH }, label = { Text("Month") })
+				FilterChip(mode == CalendarMode.AGENDA, { mode = CalendarMode.AGENDA }, label = { Text("Agenda") })
+				Spacer(Modifier.weight(1f))
+				TextButton(onClick = { month = YearMonth.now(); selectedDate = LocalDate.now() }) { Text("Today") }
+			}
+			when (mode) {
+				CalendarMode.MONTH -> MonthView(month, selectedDate, events, { month = it }, { selectedDate = it }, { editing = it })
+				CalendarMode.AGENDA -> AgendaView(events, onEdit = { editing = it }, onDelete = { deleting = it })
+			}
+		}
+		FloatingActionButton(onClick = { creating = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+			Icon(Icons.Outlined.Add, contentDescription = "Add event")
+		}
+	}
+
+	if (creating || editing != null) {
+		val event = editing
+		val now = LocalDateTime.now().withSecond(0).withNano(0)
+		EventEditor(
+			initial =
+				event?.let {
+					EventDraft(
+						title = it.title,
+						description = it.description,
+						allDay = it.allDay,
+						start = if (it.allDay) it.start.toLocalDate().format(eventDate) else it.start.format(eventDateTime),
+						end =
+							if (it.allDay) {
+								eventEnd(it).minusDays(if (it.duration == "PT0S") 0 else 1).toLocalDate().format(eventDate)
+							} else {
+								eventEnd(it).format(eventDateTime)
+							},
+						recurrence = it.recurrence ?: "none",
+						location = it.location,
+					)
+				} ?: EventDraft(start = now.format(eventDateTime), end = now.plusHours(1).format(eventDateTime)),
+			onDismiss = { creating = false; editing = null },
+			onSave = { draft ->
+				repository.mutate(if (event == null) "event.create" else "event.update", draft.payload(event?.id))
+				creating = false
+				editing = null
+			},
+		)
+	}
+	deleting?.let { event ->
+		AlertDialog(
+			onDismissRequest = { deleting = null },
+			title = { Text("Delete “${event.title}”?") },
+			text = { Text("This event will disappear from Clara's calendar.") },
+			confirmButton = {
+				TextButton(onClick = { repository.mutate("event.delete", buildJsonObject { put("id", event.id) }); deleting = null }) {
+					Text("Delete", color = MaterialTheme.colorScheme.error)
+				}
+			},
+			dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+		)
+	}
+}
+
+@Composable
+private fun MonthView(
+	month: YearMonth,
+	selected: LocalDate,
+	events: List<EventRow>,
+	onMonth: (YearMonth) -> Unit,
+	onSelect: (LocalDate) -> Unit,
+	onEdit: (EventRow) -> Unit,
+) {
+	Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+		Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+			IconButton(onClick = { onMonth(month.minusMonths(1)) }) { Icon(Icons.Outlined.ChevronLeft, "Previous month") }
+			Text(
+				"${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${month.year}",
+				style = MaterialTheme.typography.titleMedium,
+				textAlign = TextAlign.Center,
+				modifier = Modifier.weight(1f),
+			)
+			IconButton(onClick = { onMonth(month.plusMonths(1)) }) { Icon(Icons.Outlined.ChevronRight, "Next month") }
+		}
+		Row(Modifier.fillMaxWidth()) {
+			listOf("M", "T", "W", "T", "F", "S", "S").forEach { Text(it, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f)) }
+		}
+		val leading = month.atDay(1).dayOfWeek.value - 1
+		LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.fillMaxWidth().height(300.dp)) {
+			items(leading) { Spacer(Modifier.aspectRatio(1f)) }
+			items(month.lengthOfMonth()) { index ->
+				val day = month.atDay(index + 1)
+				val count = events.count { it.start.toLocalDate() == day }
+				Surface(
+					shape = MaterialTheme.shapes.small,
+					color = if (day == selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+					modifier = Modifier.aspectRatio(1f).padding(2.dp).clickable { onSelect(day) },
+				) {
+					Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+						Text("${day.dayOfMonth}", style = MaterialTheme.typography.bodyMedium)
+						if (count > 0) Text("$count", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+					}
+				}
+			}
+		}
+		Text(selected.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 8.dp))
+		LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+			items(events.filter { it.start.toLocalDate() == selected }, key = { it.id }) { EventCard(it, onEdit = { onEdit(it) }) }
+		}
+	}
+}
+
+@Composable
+private fun AgendaView(
+	events: List<EventRow>,
+	onEdit: (EventRow) -> Unit,
+	onDelete: (EventRow) -> Unit,
+) {
+	val upcoming = events.filter { it.start.toLocalDate() >= LocalDate.now() }
+	LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+		if (upcoming.isEmpty()) item { Text("Your calendar is clear", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp)) }
+		items(upcoming, key = { it.id }) { event -> EventCard(event, { onEdit(event) }, { onDelete(event) }) }
+		item { Spacer(Modifier.padding(bottom = 80.dp)) }
+	}
+}
+
+@Composable
+private fun EventCard(
+	event: EventRow,
+	onEdit: () -> Unit,
+	onDelete: (() -> Unit)? = null,
+) {
+	QuietCard(onClick = onEdit) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+				Text(event.title, style = MaterialTheme.typography.titleMedium)
+				Text(
+					if (event.allDay) event.start.toLocalDate().format(DateTimeFormatter.ofPattern("EEE, d MMM")) + " · all day" else event.start.format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm")),
+					style = MaterialTheme.typography.labelMedium,
+					color = MaterialTheme.colorScheme.primary,
+				)
+				if (event.location.isNotBlank()) Text(event.location, style = MaterialTheme.typography.bodyMedium)
+				if (event.recurrence != null) Text("Repeats ${event.recurrence}", style = MaterialTheme.typography.labelSmall)
+			}
+			IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Edit ${event.title}") }
+			onDelete?.let { delete -> IconButton(onClick = delete) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete ${event.title}") } }
+		}
+	}
+}
+
+private fun eventEnd(event: EventRow): LocalDateTime =
+	runCatching { event.start.plus(Duration.parse(event.duration)) }.getOrDefault(event.start)
+
+@Composable
+private fun EventEditor(
+	initial: EventDraft,
+	onDismiss: () -> Unit,
+	onSave: (EventDraft) -> Unit,
+) {
+	var draft by remember(initial) { mutableStateOf(initial) }
+	val error = draft.validationError()
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text(if (initial.title.isBlank()) "New event" else "Edit event") },
+		text = {
+			Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+				OutlinedTextField(draft.title, { draft = draft.copy(title = it) }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
+				OutlinedTextField(draft.description, { draft = draft.copy(description = it) }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Checkbox(
+						checked = draft.allDay,
+						onCheckedChange = { checked ->
+							draft = draft.copy(
+								allDay = checked,
+								start = if (checked) draft.start.take(10) else draft.start.take(10) + " 09:00",
+								end = if (checked) draft.end.take(10) else draft.end.take(10) + " 10:00",
+							)
+						},
+					)
+					Text("All day")
+				}
+				OutlinedTextField(draft.start, { draft = draft.copy(start = it) }, label = { Text(if (draft.allDay) "Start · YYYY-MM-DD" else "Start · YYYY-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth())
+				OutlinedTextField(draft.end, { draft = draft.copy(end = it) }, label = { Text(if (draft.allDay) "End · YYYY-MM-DD" else "End · YYYY-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth())
+				OutlinedTextField(draft.location, { draft = draft.copy(location = it) }, label = { Text("Location") }, modifier = Modifier.fillMaxWidth())
+				Text("Repeat", style = MaterialTheme.typography.labelMedium)
+				Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+					listOf("none", "daily", "weekly", "monthly").forEach { repeat ->
+						FilterChip(draft.recurrence == repeat, { draft = draft.copy(recurrence = repeat) }, label = { Text(repeat) })
+					}
+				}
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			}
+		},
+		confirmButton = { Button(onClick = { onSave(draft) }, enabled = error == null) { Text("Save") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
