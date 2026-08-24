@@ -33,12 +33,22 @@ data class AutonomyMomentSettings(
 	val minIdleMs: Int,
 )
 
-data class McpServerSummary(
+data class McpVariable(
+	val key: String,
+	val value: String,
+	val configured: Boolean,
+)
+
+data class McpServerSettings(
 	val name: String,
 	val transport: String,
 	val endpoint: String,
-	val configuredSecrets: Int,
-)
+	val args: List<String>,
+	val headers: List<McpVariable>,
+	val env: List<McpVariable>,
+) {
+	val configuredSecrets: Int get() = headers.count { it.configured } + env.count { it.configured }
+}
 
 data class DeviceSettings(
 	val llmBaseUrl: String,
@@ -50,7 +60,7 @@ data class DeviceSettings(
 	val soulUpdateEnabled: Boolean,
 	val pipeEnabled: Boolean,
 	val pipePort: Int,
-	val mcpServers: List<McpServerSummary>,
+	val mcpServers: List<McpServerSettings>,
 	val autonomy: Map<String, AutonomyMomentSettings>,
 	val toolPermissions: JsonObject,
 	val toolIntentGuard: JsonObject,
@@ -202,17 +212,29 @@ private fun settingsMutation(scope: String, patch: JsonObject): JsonObject =
 		put("patch", patch)
 	}
 
-private fun parseMcpServers(value: JsonArray?): List<McpServerSummary> =
+private fun parseMcpServers(value: JsonArray?): List<McpServerSettings> =
 	value?.mapNotNull { element ->
 		val server = element as? JsonObject ?: return@mapNotNull null
 		val transport = server.string("transport") ?: if (server.string("url") != null) "http" else "stdio"
-		McpServerSummary(
+		McpServerSettings(
 			name = server.string("name") ?: return@mapNotNull null,
 			transport = transport,
 			endpoint = server.string("url", "command").orEmpty(),
-			configuredSecrets = countConfiguredSecrets(server),
+			args = server.arrayValue("args")?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty(),
+			headers = parseMcpVariables(server.objectValue("headers")),
+			env = parseMcpVariables(server.objectValue("env")),
 		)
 	}.orEmpty()
+
+private fun parseMcpVariables(value: JsonObject?): List<McpVariable> =
+	value?.mapNotNull { (key, raw) ->
+		val primitive = raw as? JsonPrimitive ?: return@mapNotNull null
+		if (key.endsWith("Configured") && primitive.content == "true") {
+			McpVariable(key.removeSuffix("Configured"), "", true)
+		} else {
+			McpVariable(key, primitive.content, false)
+		}
+	}?.sortedBy { it.key.lowercase() }.orEmpty()
 
 private fun parseAutonomy(value: JsonObject?): Map<String, AutonomyMomentSettings> =
 	listOf("generic", "user").associateWith { kind ->
@@ -222,14 +244,4 @@ private fun parseAutonomy(value: JsonObject?): Map<String, AutonomyMomentSetting
 			intervalMs = moment?.int("intervalMs") ?: if (kind == "generic") 1_800_000 else 300_000,
 			minIdleMs = moment?.int("minIdleMs") ?: if (kind == "generic") 600_000 else 60_000,
 		)
-	}
-
-private fun countConfiguredSecrets(value: JsonElement): Int =
-	when (value) {
-		is JsonObject -> value.entries.sumOf { (key, child) ->
-			(if (key.endsWith("Configured") && (child as? JsonPrimitive)?.content == "true") 1 else 0) +
-				countConfiguredSecrets(child)
-		}
-		is JsonArray -> value.sumOf(::countConfiguredSecrets)
-		else -> 0
 	}
