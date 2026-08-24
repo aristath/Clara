@@ -73,7 +73,8 @@ interface ChatController {
  */
 class ChatModel(
 	context: Context,
-) : ChatController {
+) : ChatController,
+	AutoCloseable {
 	private val db = MirrorDb(context)
 	private val prefs: SharedPreferences = context.getSharedPreferences("chat", Context.MODE_PRIVATE)
 	private val json = Json { ignoreUnknownKeys = true }
@@ -262,6 +263,10 @@ class ChatModel(
 			removeChunk()
 			removeEnd()
 		}
+	}
+
+	override fun close() {
+		db.close()
 	}
 
 	companion object {

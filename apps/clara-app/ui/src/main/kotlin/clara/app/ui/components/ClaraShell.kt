@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -110,7 +111,7 @@ private fun ConnectionLabel(connection: ConnectionSnapshot) {
 		verticalAlignment = Alignment.CenterVertically,
 		modifier = Modifier.semantics { contentDescription = "Connection: ${route.label}" },
 	) {
-		Box(Modifier.width(6.dp).background(route.colour))
+		Box(Modifier.size(6.dp).background(route.colour))
 		Text(route.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 	}
 }
