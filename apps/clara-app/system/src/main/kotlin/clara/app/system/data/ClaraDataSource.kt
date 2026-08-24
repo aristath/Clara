@@ -1,6 +1,7 @@
 package clara.app.system.data
 
 import android.content.Context
+import android.util.Log
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
@@ -118,10 +119,12 @@ class ServiceClaraDataSource(
 	): JsonElement {
 		val live = DataSyncService.INSTANCE
 		if (live != null) {
-			runCatching { live.rpc(method, params) }.getOrNull()?.let { return it }
+			val result = runCatching { live.rpc(method, params) }
+			result.getOrNull()?.let { return it }
+			Log.w("ClaraDataSource", "Live RPC failed: $method", result.exceptionOrNull())
+			return resolveRpcFallback(mirror.cachedRpc(method, params), result.exceptionOrNull())
 		}
-		val cached = mirror.cachedRpc(method, params) ?: error("Clara is offline and this view has not been loaded yet")
-		return kotlinx.serialization.json.Json.parseToJsonElement(cached)
+		return resolveRpcFallback(mirror.cachedRpc(method, params), null)
 	}
 
 	override suspend fun download(
@@ -148,4 +151,15 @@ class ServiceClaraDataSource(
 internal object MirrorJson {
 	fun parseObject(value: String): JsonObject? =
 		runCatching { kotlinx.serialization.json.Json.parseToJsonElement(value) as? JsonObject }.getOrNull()
+}
+
+internal fun resolveRpcFallback(
+	cached: String?,
+	liveFailure: Throwable?,
+): JsonElement {
+	if (cached != null) {
+		runCatching { kotlinx.serialization.json.Json.parseToJsonElement(cached) }.getOrNull()?.let { return it }
+	}
+	if (liveFailure != null) throw liveFailure
+	error("Clara is offline and this view has not been loaded yet")
 }

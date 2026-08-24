@@ -14,11 +14,14 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ClaraRepositoryTest {
@@ -90,6 +93,15 @@ class ClaraRepositoryTest {
 			assertEquals(listOf(1, 0, 1, 0), sizes)
 			collection.cancel()
 		}
+
+	@Test
+	fun `rpc fallback preserves cached data and the real live failure`() {
+		assertEquals(JsonPrimitive("cached"), resolveRpcFallback("\"cached\"", IllegalStateException("live failed")))
+		val failure = IllegalStateException("rpc_http_500")
+		assertSame(failure, assertFailsWith<IllegalStateException> { resolveRpcFallback(null, failure) })
+		assertFailsWith<IllegalStateException> { resolveRpcFallback(null, null) }
+		assertSame(failure, assertFailsWith<IllegalStateException> { resolveRpcFallback("{", failure) })
+	}
 
 	private class FakeSource : ClaraDataSource {
 		override val connection = MutableStateFlow(ConnectionSnapshot())
