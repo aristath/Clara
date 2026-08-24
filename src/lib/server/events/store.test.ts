@@ -67,6 +67,107 @@ describe("event store", () => {
 		}
 	})
 
+	it("keeps recurring wall time stable across daylight-saving changes", () => {
+		const event = createEventDb(":memory:")
+		try {
+			event.createItem({
+				title: "Morning briefing",
+				at: { year: 2026, month: 3, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" },
+				recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 3 },
+			})
+
+			const occurrences = event.listOccurrences({
+				from: { year: 2026, month: 3, day: 28 },
+				to: { year: 2026, month: 3, day: 31 },
+			})
+			expect(occurrences.map((occurrence) => occurrence.at)).toEqual([
+				{ year: 2026, month: 3, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" },
+				{ year: 2026, month: 3, day: 29, hour: 9, minute: 0, timeZone: "Europe/Athens" },
+				{ year: 2026, month: 3, day: 30, hour: 9, minute: 0, timeZone: "Europe/Athens" },
+			])
+
+			const atSixUtc = event.listOccurrences({
+				from: { year: 2026, month: 3, day: 29, hour: 6 },
+				to: { year: 2026, month: 3, day: 29, hour: 6 },
+			})
+			const atSevenUtc = event.listOccurrences({
+				from: { year: 2026, month: 3, day: 29, hour: 7 },
+				to: { year: 2026, month: 3, day: 29, hour: 7 },
+			})
+			expect(atSixUtc.map((occurrence) => occurrence.title)).toEqual(["Morning briefing"])
+			expect(atSevenUtc).toEqual([])
+		} finally {
+			event.db.close()
+		}
+	})
+
+	it("rejects invalid zones and wall times skipped by daylight saving", () => {
+		const event = createEventDb(":memory:")
+		try {
+			expect(() =>
+				event.createItem({
+					title: "Impossible local time",
+					at: { year: 2026, month: 3, day: 29, hour: 3, minute: 30, timeZone: "Europe/Athens" },
+				}),
+			).toThrow("not a valid local time")
+			expect(() =>
+				event.createItem({
+					title: "Bad zone",
+					at: { year: 2026, month: 3, day: 29, hour: 9, timeZone: "Somewhere/Imaginary" },
+				}),
+			).toThrow("IANA time-zone identifier")
+		} finally {
+			event.db.close()
+		}
+	})
+
+	it("omits a recurring local time that does not exist during a daylight-saving jump", () => {
+		const event = createEventDb(":memory:")
+		try {
+			event.createItem({
+				title: "Nightly task",
+				at: { year: 2026, month: 3, day: 28, hour: 3, minute: 30, timeZone: "Europe/Athens" },
+				recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 3, skip: "omit" },
+			})
+
+			const occurrences = event.listOccurrences({
+				from: { year: 2026, month: 3, day: 28 },
+				to: { year: 2026, month: 3, day: 31 },
+			})
+			expect(occurrences.map((occurrence) => occurrence.at)).toEqual([
+				{ year: 2026, month: 3, day: 28, hour: 3, minute: 30, timeZone: "Europe/Athens" },
+				{ year: 2026, month: 3, day: 30, hour: 3, minute: 30, timeZone: "Europe/Athens" },
+			])
+		} finally {
+			event.db.close()
+		}
+	})
+
+	it("keeps calendar-day durations aligned to local time across daylight saving", () => {
+		const event = createEventDb(":memory:")
+		try {
+			event.createItem({
+				title: "Athens day",
+				at: { year: 2026, month: 3, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" },
+				duration: "P1D",
+			})
+
+			const beforeLocalEnd = event.listOccurrences({
+				from: { year: 2026, month: 3, day: 29, hour: 5, minute: 30 },
+				to: { year: 2026, month: 3, day: 29, hour: 5, minute: 30 },
+			})
+			const afterLocalEnd = event.listOccurrences({
+				from: { year: 2026, month: 3, day: 29, hour: 6, minute: 30 },
+				to: { year: 2026, month: 3, day: 29, hour: 6, minute: 30 },
+			})
+
+			expect(beforeLocalEnd.map((occurrence) => occurrence.title)).toEqual(["Athens day"])
+			expect(afterLocalEnd).toEqual([])
+		} finally {
+			event.db.close()
+		}
+	})
+
 	it("lists items whose duration overlaps the requested range", () => {
 		const event = createEventDb(":memory:")
 		try {

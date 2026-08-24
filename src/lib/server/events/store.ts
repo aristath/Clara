@@ -9,6 +9,8 @@ import { CLARA_DIR } from "../core/paths"
 const { RRule } = rrule
 
 const EVENT_DB_PATH = join(CLARA_DIR, "events.sqlite")
+const MAX_TIME_ZONE_SHIFT_MS = 24 * 60 * 60 * 1000
+const timeZoneFormatters = new Map<string, Intl.DateTimeFormat>()
 
 export type JsonObject = Record<string, unknown>
 type WeekdayCode = "mo" | "tu" | "we" | "th" | "fr" | "sa" | "su"
@@ -243,19 +245,37 @@ function expandOccurrences(item: EventItem, range: { fromMs: number; toMs: numbe
 
 	const dtstart = recurrenceStartDate(item.at, range.fromMs)
 	const duration = effectiveDuration(item.allDay, item.duration)
-	const searchFrom = new Date(range.fromMs - durationSearchPaddingMs(duration))
-	const searchTo = new Date(range.toMs)
+	const timeZone = timeZonePart(item.at)
+	const padding = durationSearchPaddingMs(duration) + (timeZone ? MAX_TIME_ZONE_SHIFT_MS : 0)
+	const searchFrom = new Date(epochToFloatingMs(range.fromMs - padding, timeZone))
+	const searchTo = new Date(epochToFloatingMs(range.toMs, timeZone))
 	const dates = recurrenceRuleForItem(item.recurrence, dtstart).between(searchFrom, searchTo, true)
 
 	return dates
 		.map((date) => {
-			const at = dateToObject(date.getTime(), item.at)
+			const at = floatingDateToObject(date.getTime(), item.at)
 			return occurrenceFromItem(item, at, true)
 		})
 		.filter((occurrence) => {
-			const atMs = dateObjectToMs(occurrence.at, "at", "start")
-			return occurrenceOverlapsRange(atMs, occurrence.allDay, occurrence.duration, range)
+			return runCatchingOccurrence(() => {
+				const atMs = dateObjectToMs(occurrence.at, "at", "start")
+				return occurrenceOverlapsRange(
+					atMs,
+					occurrence.allDay,
+					occurrence.duration,
+					range,
+					timeZonePart(occurrence.at),
+				)
+			})
 		})
+}
+
+function runCatchingOccurrence(check: () => boolean): boolean {
+	try {
+		return check()
+	} catch {
+		return false
+	}
 }
 
 function occurrenceFromItem(item: EventItem, at: JsonObject, recurring: boolean): EventOccurrence {
@@ -394,23 +414,21 @@ function normalizedQueryRange(from: JsonObject, to: JsonObject): { fromMs: numbe
 function itemOverlapsRange(item: EventItem, range: { fromMs: number; toMs: number }): boolean {
 	const atMs = dateObjectToMs(item.at, "at", "start", { allowPartial: true })
 	if (atMs === null) return false
-	return occurrenceOverlapsRange(atMs, item.allDay, item.duration, range)
+	return occurrenceOverlapsRange(atMs, item.allDay, item.duration, range, timeZonePart(item.at))
 }
 
 function recurrenceStartDate(at: JsonObject, rangeFromMs: number): Date {
-	const rangeFrom = new Date(rangeFromMs)
+	const rangeFrom = floatingParts(rangeFromMs, timeZonePart(at))
 	const month = integerPart(at.month)
 	const day = integerPart(at.day)
 	const year =
-		month === null || day === null
-			? rangeFrom.getUTCFullYear()
-			: validYearForMonthDayOnOrBefore(rangeFrom.getUTCFullYear(), month, day)
+		month === null || day === null ? rangeFrom.year : validYearForMonthDayOnOrBefore(rangeFrom.year, month, day)
 	const defaults = {
 		year,
-		month: rangeFrom.getUTCMonth() + 1,
-		day: rangeFrom.getUTCDate(),
+		month: rangeFrom.month,
+		day: rangeFrom.day,
 	}
-	return new Date(dateObjectToMs(at, "at", "start", { defaults }))
+	return new Date(dateObjectToFloatingMs(at, "at", "start", { defaults }))
 }
 
 function validYearForMonthDayOnOrBefore(year: number, month: number, day: number): number {
@@ -428,9 +446,10 @@ function occurrenceOverlapsRange(
 	allDay: boolean,
 	duration: string,
 	range: { fromMs: number; toMs: number },
+	timeZone: string | null = null,
 ): boolean {
 	const effective = effectiveDuration(allDay, duration)
-	const endMs = durationEndMs(atMs, effective)
+	const endMs = durationEndMs(atMs, effective, timeZone)
 	return atMs <= range.toMs && (effective === "PT0S" ? atMs >= range.fromMs : endMs > range.fromMs)
 }
 
@@ -463,7 +482,7 @@ function recurrenceRuleForItem(rule: RecurrenceRule, dtstart: Date): RRuleType {
 	return new RRule(options)
 }
 
-function dateToObject(ms: number, template: JsonObject): JsonObject {
+function floatingDateToObject(ms: number, template: JsonObject): JsonObject {
 	const date = new Date(ms)
 	const value: JsonObject = {
 		year: date.getUTCFullYear(),
@@ -477,6 +496,8 @@ function dateToObject(ms: number, template: JsonObject): JsonObject {
 		if (Object.hasOwn(template, "millisecond") || date.getUTCMilliseconds() !== 0)
 			value.millisecond = date.getUTCMilliseconds()
 	}
+	const timeZone = timeZonePart(template)
+	if (timeZone) value.timeZone = timeZone
 	return value
 }
 
@@ -545,9 +566,17 @@ function canonicalDuration(duration: DurationParts): string {
 	return `P${dateParts}${timeParts ? `T${timeParts}` : ""}`
 }
 
-function durationEndMs(atMs: number, duration: string): number {
-	const date = addDuration(new Date(atMs), parseDuration(duration))
-	return date.getTime()
+function durationEndMs(atMs: number, duration: string, timeZone: string | null = null): number {
+	const parts = parseDuration(duration)
+	if (!timeZone) return addDuration(new Date(atMs), parts).getTime()
+	const local = new Date(epochToFloatingMs(atMs, timeZone))
+	local.setUTCFullYear(local.getUTCFullYear() + parts.years)
+	local.setUTCMonth(local.getUTCMonth() + parts.months)
+	local.setUTCDate(local.getUTCDate() + parts.weeks * 7 + parts.days)
+	const dateAdjusted =
+		zonedWallTimeToMs(local.getTime(), timeZone, "duration end", "compatible") +
+		(parts.hours * 60 * 60 + parts.minutes * 60 + parts.seconds) * 1000
+	return dateAdjusted
 }
 
 function durationSearchPaddingMs(duration: string): number {
@@ -618,7 +647,8 @@ function dateObjectToMs(
 	) {
 		throw new Error(`${field} has invalid date parts`)
 	}
-	return date.getTime()
+	const timeZone = timeZonePart(value, field)
+	return timeZone ? zonedWallTimeToMs(date.getTime(), timeZone, field) : date.getTime()
 }
 
 function validateDateObject(value: JsonObject, field: string): void {
@@ -631,6 +661,7 @@ function validateDateObject(value: JsonObject, field: string): void {
 	optionalIntegerPart(value.minute, `${field}.minute`, 0, 59)
 	optionalIntegerPart(value.second, `${field}.second`, 0, 59)
 	optionalIntegerPart(value.millisecond, `${field}.millisecond`, 0, 999)
+	timeZonePart(value, field)
 
 	if (month !== null && day !== null && day > maxMonthDay(month, year)) {
 		throw new Error(`${field} has invalid date parts`)
@@ -638,6 +669,135 @@ function validateDateObject(value: JsonObject, field: string): void {
 	if (year !== null && month !== null && day !== null) {
 		dateObjectToMs(value, field, "start")
 	}
+}
+
+function dateObjectToFloatingMs(
+	value: JsonObject,
+	field: string,
+	boundary: "start" | "end",
+	options: { defaults: { year: number; month: number; day: number } },
+): number {
+	const floating = { ...value }
+	delete floating.timeZone
+	return dateObjectToMs(floating, field, boundary, options)
+}
+
+interface WallDateParts {
+	year: number
+	month: number
+	day: number
+	hour: number
+	minute: number
+	second: number
+	millisecond: number
+}
+
+function timeZonePart(value: JsonObject, field = "at"): string | null {
+	if (value.timeZone === undefined || value.timeZone === null) return null
+	if (typeof value.timeZone !== "string" || !value.timeZone.trim()) {
+		throw new Error(`${field}.timeZone must be an IANA time-zone identifier`)
+	}
+	const timeZone = value.timeZone.trim()
+	timeZoneFormatter(timeZone, field)
+	return timeZone
+}
+
+function timeZoneFormatter(timeZone: string, field: string): Intl.DateTimeFormat {
+	const cached = timeZoneFormatters.get(timeZone)
+	if (cached) return cached
+	try {
+		const formatter = new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", {
+			timeZone,
+			year: "numeric",
+			month: "2-digit",
+			day: "2-digit",
+			hour: "2-digit",
+			minute: "2-digit",
+			second: "2-digit",
+			hourCycle: "h23",
+		})
+		formatter.formatToParts(0)
+		timeZoneFormatters.set(timeZone, formatter)
+		return formatter
+	} catch {
+		throw new Error(`${field}.timeZone must be an IANA time-zone identifier`)
+	}
+}
+
+function floatingParts(ms: number, timeZone: string | null): WallDateParts {
+	if (!timeZone) {
+		const date = new Date(ms)
+		return {
+			year: date.getUTCFullYear(),
+			month: date.getUTCMonth() + 1,
+			day: date.getUTCDate(),
+			hour: date.getUTCHours(),
+			minute: date.getUTCMinutes(),
+			second: date.getUTCSeconds(),
+			millisecond: date.getUTCMilliseconds(),
+		}
+	}
+	const values = new Map(
+		timeZoneFormatter(timeZone, "at")
+			.formatToParts(ms)
+			.map((part) => [part.type, part.value]),
+	)
+	return {
+		year: Number(values.get("year")),
+		month: Number(values.get("month")),
+		day: Number(values.get("day")),
+		hour: Number(values.get("hour")),
+		minute: Number(values.get("minute")),
+		second: Number(values.get("second")),
+		millisecond: ((ms % 1000) + 1000) % 1000,
+	}
+}
+
+function epochToFloatingMs(ms: number, timeZone: string | null): number {
+	if (!timeZone) return ms
+	const value = floatingParts(ms, timeZone)
+	return Date.UTC(value.year, value.month - 1, value.day, value.hour, value.minute, value.second, value.millisecond)
+}
+
+function zonedWallTimeToMs(
+	wallMs: number,
+	timeZone: string,
+	field: string,
+	disambiguation: "reject" | "compatible" = "reject",
+): number {
+	const target = floatingParts(wallMs, null)
+	const offsets = new Set(
+		[-MAX_TIME_ZONE_SHIFT_MS, 0, MAX_TIME_ZONE_SHIFT_MS].map((shift) => {
+			const probe = wallMs + shift
+			return epochToFloatingMs(probe, timeZone) - probe
+		}),
+	)
+	const candidates = [...offsets]
+		.map((offset) => wallMs - offset)
+		.filter((candidate) => sameWallDate(floatingParts(candidate, timeZone), target))
+		.sort((a, b) => a - b)
+	if (!candidates.length && disambiguation === "compatible") {
+		const shifted = [...offsets]
+			.map((offset) => wallMs - offset)
+			.map((candidate) => ({ candidate, wall: epochToFloatingMs(candidate, timeZone) }))
+			.filter((value) => value.wall > wallMs)
+			.sort((a, b) => a.wall - b.wall || a.candidate - b.candidate)
+		if (shifted.length) return shifted[0].candidate
+	}
+	if (!candidates.length) throw new Error(`${field} is not a valid local time in ${timeZone}`)
+	return candidates[0]
+}
+
+function sameWallDate(a: WallDateParts, b: WallDateParts): boolean {
+	return (
+		a.year === b.year &&
+		a.month === b.month &&
+		a.day === b.day &&
+		a.hour === b.hour &&
+		a.minute === b.minute &&
+		a.second === b.second &&
+		a.millisecond === b.millisecond
+	)
 }
 
 function validateRecurrenceAnchor(at: JsonObject, recurrence: RecurrenceRule | null): void {
