@@ -401,6 +401,35 @@ class SystemScreensInstrumentedTest {
 		compose.onNodeWithTag("settings-list").performScrollToIndex(2)
 		compose.onNodeWithText("Memory backend settings queued for Clara").assertIsDisplayed()
 	}
+
+	@Test
+	fun toolPermissionsCanDenyADiscoveredToolForChat() {
+		val catalog = buildJsonObject {
+			put("profiles", buildJsonArray {})
+			put("tools", buildJsonArray {
+				add(buildJsonObject {
+					put("name", "shell"); put("description", "Run an approved command")
+					put("category", "System"); put("source", "builtin")
+				})
+			})
+		}
+		val source = FakeSystemSource(mapOf("settings.get" to settingsSnapshot(), "tools.catalog" to catalog))
+		compose.setContent { ClaraTheme { SettingsScreen(ClaraRepository(source)) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithTag("settings-sections").performScrollToIndex(4)
+		compose.onNodeWithText("Tools").performClick()
+		compose.onNodeWithTag("permission:chat:shell:deny").performScrollTo().performClick()
+		compose.onNodeWithText("Save tool permissions").performScrollTo().performClick()
+		compose.runOnIdle {
+			val patch = source.enqueued.single().second["patch"] as JsonObject
+			val profiles = ((patch["toolPermissions"] as JsonObject)["profiles"] as JsonObject)
+			val chat = profiles["chat"] as JsonObject
+			assertEquals("deny", (chat["tools"] as JsonObject)["shell"]?.toString()?.trim('"'))
+		}
+		compose.onNodeWithTag("settings-list").performScrollToIndex(2)
+		compose.onNodeWithText("Tool permissions queued for Clara").assertIsDisplayed()
+	}
 }
 
 private fun settingsSnapshot(): JsonObject =
@@ -431,6 +460,12 @@ private fun settingsSnapshot(): JsonObject =
 					put("vectorStoreConfig", buildJsonObject { put("host", "127.0.0.1") })
 					put("embeddingModel", "local-embed"); put("embeddingApiKeyConfigured", true); put("embeddingDims", 768)
 					put("llmApiKeyConfigured", true); put("disableHistory", true); put("infer", false); put("duplicateThreshold", 0.96)
+				})
+			})
+			put("toolPermissions", buildJsonObject {
+				put("profiles", buildJsonObject {
+					put("chat", buildJsonObject { put("default", "allow"); put("tools", buildJsonObject {}) })
+					put("autonomy", buildJsonObject { put("default", "deny"); put("tools", buildJsonObject {}) })
 				})
 			})
 		})
