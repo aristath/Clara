@@ -48,6 +48,7 @@ private enum class SettingsSection(val label: String) {
 	CONTEXT("Context"),
 	AUTOMATION("Automation"),
 	MEMORY("Memory"),
+	TOOLS("Tools"),
 }
 
 @Composable
@@ -61,12 +62,15 @@ fun SettingsScreen(repository: ClaraRepository) {
 	var user by remember { mutableStateOf<UserSettingsDraft?>(null) }
 	var automation by remember { mutableStateOf<AutomationDraft?>(null) }
 	var memoryStore by remember { mutableStateOf<MemoryStoreDraft?>(null) }
+	var toolPermissions by remember { mutableStateOf<ToolPermissionsDraft?>(null) }
+	var toolCatalog by remember { mutableStateOf<List<ToolCatalogEntry>>(emptyList()) }
 	var apiKeyConfigured by remember { mutableStateOf(false) }
 
 	LaunchedEffect(refresh) {
 		loading = true
 		error = null
 		val result = repository.read("settings.get")
+		val catalogResult = repository.read("tools.catalog")
 		val parsed = parseClaraSettings(result.getOrNull() as? JsonObject)
 		if (parsed == null) {
 			error = result.exceptionOrNull()?.message ?: "Clara returned settings in an unexpected format"
@@ -75,8 +79,10 @@ fun SettingsScreen(repository: ClaraRepository) {
 			user = parsed.user.toDraft()
 			automation = parsed.device.toAutomationDraft()
 			memoryStore = parsed.device.toMemoryStoreDraft()
+			toolPermissions = parsed.device.toToolPermissionsDraft()
 			apiKeyConfigured = parsed.device.llmApiKeyConfigured
 		}
+		toolCatalog = parseToolCatalog(catalogResult.getOrNull() as? JsonObject)
 		loading = false
 	}
 
@@ -102,7 +108,10 @@ fun SettingsScreen(repository: ClaraRepository) {
 			}
 		}
 		item {
-			LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			LazyRow(
+				modifier = Modifier.testTag("settings-sections"),
+				horizontalArrangement = Arrangement.spacedBy(8.dp),
+			) {
 				items(SettingsSection.entries, key = { it.name }) { choice ->
 					FilterChip(
 						selected = section == choice,
@@ -209,10 +218,110 @@ fun SettingsScreen(repository: ClaraRepository) {
 						)
 					}
 				}
+				SettingsSection.TOOLS -> toolPermissions?.let { draft ->
+					item {
+						ToolPermissionsSettingsCard(
+							draft = draft,
+							tools = toolCatalog,
+							onChange = { toolPermissions = it; notice = null },
+							onSave = {
+								val queued = repository.mutate("settings.update", toolPermissions!!.mutationPayload())
+								if (queued.isSuccess) {
+									notice = "Tool permissions queued for Clara"
+									error = null
+								} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
+							},
+						)
+					}
+				}
 			}
 		}
 		item { Spacer(Modifier.height(12.dp)) }
 	}
+}
+
+@Composable
+private fun ToolPermissionsSettingsCard(
+	draft: ToolPermissionsDraft,
+	tools: List<ToolCatalogEntry>,
+	onChange: (ToolPermissionsDraft) -> Unit,
+	onSave: () -> Unit,
+) {
+	var profile by rememberSaveable { mutableStateOf("chat") }
+	var query by rememberSaveable { mutableStateOf("") }
+	val visible = tools.filter { tool ->
+		query.isBlank() || tool.name.contains(query.trim(), ignoreCase = true) ||
+			tool.description.contains(query.trim(), ignoreCase = true) || tool.category.contains(query.trim(), ignoreCase = true)
+	}
+	QuietCard {
+		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+			Text("Tool permissions", style = MaterialTheme.typography.titleLarge)
+			Text(
+				"Choose what Clara may use in conversation and during self-directed work.",
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				FilterChip(selected = profile == "chat", onClick = { profile = "chat" }, label = { Text("Chat") })
+				FilterChip(selected = profile == "autonomy", onClick = { profile = "autonomy" }, label = { Text("Autonomy") })
+			}
+			Text(
+				if (profile == "chat") "Foreground conversations and user-requested actions" else "Idle reflection and proactive follow-up",
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+			Text("Default", style = MaterialTheme.typography.titleMedium)
+			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				PermissionChip("Allow", draft.defaults[profile] == "allow") { onChange(draft.withDefault(profile, "allow")) }
+				PermissionChip("Deny", draft.defaults[profile] == "deny") { onChange(draft.withDefault(profile, "deny")) }
+			}
+			OutlinedTextField(
+				query,
+				{ query = it },
+				modifier = Modifier.fillMaxWidth(),
+				label = { Text("Find a tool") },
+				singleLine = true,
+			)
+			if (visible.isEmpty()) {
+				Text(
+					if (tools.isEmpty()) "Tool catalog is unavailable. Refresh when Clara is connected." else "No matching tools.",
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			} else {
+				visible.forEach { tool ->
+					Column(Modifier.fillMaxWidth().testTag("tool:${tool.name}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+						Text(tool.name, style = MaterialTheme.typography.titleMedium)
+						Text(
+							listOf(tool.category, tool.source).joinToString(" · "),
+							style = MaterialTheme.typography.labelSmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+						if (tool.description.isNotBlank()) Text(tool.description, style = MaterialTheme.typography.bodySmall)
+						val explicit = draft.overrides[profile]?.get(tool.name)
+						Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+							PermissionChip("Inherit", explicit == null, "permission:$profile:${tool.name}:inherit") { onChange(draft.withPermission(profile, tool.name, null)) }
+							PermissionChip("Allow", explicit == "allow", "permission:$profile:${tool.name}:allow") { onChange(draft.withPermission(profile, tool.name, "allow")) }
+							PermissionChip("Deny", explicit == "deny", "permission:$profile:${tool.name}:deny") { onChange(draft.withPermission(profile, tool.name, "deny")) }
+						}
+					}
+				}
+			}
+			Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
+				Icon(Icons.Outlined.Save, contentDescription = null)
+				Text("Save tool permissions")
+			}
+		}
+	}
+}
+
+@Composable
+private fun PermissionChip(label: String, selected: Boolean, tag: String? = null, onClick: () -> Unit) {
+	FilterChip(
+		selected = selected,
+		onClick = onClick,
+		label = { Text(label) },
+		modifier = if (tag == null) Modifier else Modifier.testTag(tag),
+	)
 }
 
 @Composable
