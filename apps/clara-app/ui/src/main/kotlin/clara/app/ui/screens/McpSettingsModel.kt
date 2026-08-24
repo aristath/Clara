@@ -83,7 +83,30 @@ fun McpServerSettings.toDraft(): McpServerDraft =
 		env = env.map(McpVariable::toDraft),
 	)
 
+fun List<McpServerSettings>.withQueuedUpsert(draft: McpServerDraft): List<McpServerSettings> {
+	require(draft.validationError() == null)
+	val variables = if (draft.transport == "stdio") draft.env else draft.headers
+	val visible = variables.filterNot { it.removed }.map { variable ->
+		val protected = variable.configured || secretKey.matches(variable.key)
+		McpVariable(variable.key.trim(), if (protected) "" else variable.value, protected)
+	}
+	val server = McpServerSettings(
+		name = draft.name.trim(),
+		transport = draft.transport,
+		endpoint = draft.endpoint.trim(),
+		args = if (draft.transport == "stdio") draft.args.lineSequence().map(String::trim).filter(String::isNotEmpty).toList() else emptyList(),
+		headers = if (draft.transport == "stdio") emptyList() else visible,
+		env = if (draft.transport == "stdio") visible else emptyList(),
+	)
+	val index = indexOfFirst { it.name == (draft.originalName ?: draft.name.trim()) }
+	return if (index < 0) this + server else toMutableList().apply { this[index] = server }
+}
+
+fun List<McpServerSettings>.withoutServer(name: String): List<McpServerSettings> = filterNot { it.name == name }
+
 private fun McpVariable.toDraft(): McpVariableDraft = McpVariableDraft(key, key, value, configured)
+
+private val secretKey = Regex("(?i).*(api.?key|token|secret|password|authorization|cookie).*")
 
 private fun variableError(variables: List<McpVariableDraft>): String? {
 	val active = variables.filterNot { it.removed }
