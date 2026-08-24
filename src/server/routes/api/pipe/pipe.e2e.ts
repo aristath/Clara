@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { X509Certificate, createHash, createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto"
@@ -488,6 +488,172 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		}
 		expect(bytesBeforeCancel).toBeLessThan(cancellable.byteLength)
 		expect(sawFinal).toBe(false)
+	})
+
+	it("resumes and idempotently publishes verified workspace and asset uploads", async () => {
+		await handshakeAndPair()
+		const bytes = Buffer.alloc(400_123)
+		for (let i = 0; i < bytes.length; i += 1) bytes[i] = (i * 7) % 251
+		const uploadId = "11111111-2222-4333-8444-555555555555"
+		const init = {
+			t: "file.put" as const,
+			uploadId,
+			source: "workspace",
+			path: "uploaded/from-phone.bin",
+			filename: "from-phone.bin",
+			mimeType: "application/octet-stream",
+			sizeBytes: bytes.byteLength,
+			fileSha256: createHash("sha256").update(bytes).digest("hex"),
+			overwrite: false,
+		}
+		client!.send(init)
+		let ack = await client!.next()
+		expect(ack.t).toBe("file.put.ack")
+		expect(ack.nextOffset).toBe(0)
+
+		const first = bytes.subarray(0, 123_456)
+		client!.send({ t: "file.put.chunk", uploadId, offset: 0, data: first.toString("base64") })
+		ack = await client!.next()
+		expect(ack.t).toBe("file.put.ack")
+		expect(ack.nextOffset).toBe(first.byteLength)
+
+		// Re-init with the same identity is the reconnect/resume handshake.
+		client!.send(init)
+		ack = await client!.next()
+		expect(ack.nextOffset).toBe(first.byteLength)
+		const second = bytes.subarray(first.byteLength, first.byteLength + 200_000)
+		client!.send({
+			t: "file.put.chunk",
+			uploadId,
+			offset: first.byteLength,
+			data: second.toString("base64"),
+		})
+		ack = await client!.next()
+		expect(ack.nextOffset).toBe(first.byteLength + second.byteLength)
+		const lastOffset = first.byteLength + second.byteLength
+		client!.send({
+			t: "file.put.chunk",
+			uploadId,
+			offset: lastOffset,
+			data: bytes.subarray(lastOffset).toString("base64"),
+			final: true,
+		})
+		ack = await client!.next()
+		expect(ack.t).toBe("file.put.ack")
+		expect(ack.complete).toBe(true)
+		expect((ack.result as { path?: string }).path).toBe("uploaded/from-phone.bin")
+		expect(readFileSync(join(claraDir, "uploaded", "from-phone.bin"))).toEqual(bytes)
+
+		client!.send(init)
+		const replay = await client!.next()
+		expect(replay.t).toBe("file.put.ack")
+		expect(replay.complete).toBe(true)
+		expect(replay.nextOffset).toBe(bytes.byteLength)
+		client!.send({ ...init, filename: "different.bin" })
+		const conflict = await client!.next()
+		expect(conflict.t).toBe("file.put.reject")
+		expect(conflict.reason).toBe("upload_id_conflict")
+
+		client!.send({ ...init, uploadId: "21111111-2222-4333-8444-555555555555", path: "edge/stolen.pem" })
+		const protectedReject = await client!.next()
+		expect(protectedReject.t).toBe("file.put.reject")
+		expect(protectedReject.reason).toBe("protected_path")
+
+		const assetBytes = Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+			"base64",
+		)
+		const assetUploadId = "31111111-2222-4333-8444-555555555555"
+		client!.send({
+			t: "file.put",
+			uploadId: assetUploadId,
+			source: "asset",
+			filename: "phone.png",
+			mimeType: "image/png",
+			sizeBytes: assetBytes.byteLength,
+			fileSha256: createHash("sha256").update(assetBytes).digest("hex"),
+		})
+		expect((await client!.next()).t).toBe("file.put.ack")
+		client!.send({
+			t: "file.put.chunk",
+			uploadId: assetUploadId,
+			offset: 0,
+			data: assetBytes.toString("base64"),
+			final: true,
+		})
+		const assetAck = await client!.next()
+		expect(assetAck.t).toBe("file.put.ack")
+		expect(assetAck.complete).toBe(true)
+		expect((assetAck.result as { id?: string }).id).toBe(assetUploadId)
+
+		const retryUploadId = "41111111-2222-4333-8444-555555555555"
+		const correct = Buffer.from("correct")
+		client!.send({
+			t: "file.put",
+			uploadId: retryUploadId,
+			source: "workspace",
+			path: "uploaded/retried.txt",
+			filename: "retried.txt",
+			mimeType: "text/plain",
+			sizeBytes: correct.byteLength,
+			fileSha256: createHash("sha256").update(correct).digest("hex"),
+		})
+		expect((await client!.next()).t).toBe("file.put.ack")
+		client!.send({
+			t: "file.put.chunk",
+			uploadId: retryUploadId,
+			offset: 0,
+			data: Buffer.from("corrupt").toString("base64"),
+			final: true,
+		})
+		const checksumReject = await client!.next()
+		expect(checksumReject.t).toBe("file.put.reject")
+		expect(checksumReject.reason).toBe("checksum_mismatch")
+		expect(checksumReject.nextOffset).toBe(0)
+		client!.send({
+			t: "file.put.chunk",
+			uploadId: retryUploadId,
+			offset: 0,
+			data: correct.toString("base64"),
+			final: true,
+		})
+		expect((await client!.next()).complete).toBe(true)
+		expect(readFileSync(join(claraDir, "uploaded", "retried.txt"))).toEqual(correct)
+
+		const cancelUploadId = "51111111-2222-4333-8444-555555555555"
+		client!.send({ ...init, uploadId: cancelUploadId, path: "uploaded/cancelled.bin" })
+		expect((await client!.next()).t).toBe("file.put.ack")
+		client!.send({ t: "file.put.chunk", uploadId: cancelUploadId, offset: 1, data: "" })
+		const offsetReject = await client!.next()
+		expect(offsetReject.reason).toBe("offset_mismatch")
+		expect(offsetReject.nextOffset).toBe(0)
+		client!.send({ t: "file.put.cancel", uploadId: cancelUploadId })
+		const cancelAck = await client!.next()
+		expect(cancelAck.t).toBe("file.put.ack")
+		expect(cancelAck.cancelled).toBe(true)
+
+		const invalidAssetId = "61111111-2222-4333-8444-555555555555"
+		const notImage = Buffer.from("nope")
+		client!.send({
+			t: "file.put",
+			uploadId: invalidAssetId,
+			source: "asset",
+			filename: "fake.png",
+			mimeType: "image/png",
+			sizeBytes: notImage.byteLength,
+			fileSha256: createHash("sha256").update(notImage).digest("hex"),
+		})
+		expect((await client!.next()).t).toBe("file.put.ack")
+		client!.send({
+			t: "file.put.chunk",
+			uploadId: invalidAssetId,
+			offset: 0,
+			data: notImage.toString("base64"),
+			final: true,
+		})
+		const invalidAsset = await client!.next()
+		expect(invalidAsset.t).toBe("file.put.reject")
+		expect(invalidAsset.reason).toBe("unsupported_image")
 	})
 
 	it("streams a chat run started through the pipe (chat.send → stream.sub)", async () => {

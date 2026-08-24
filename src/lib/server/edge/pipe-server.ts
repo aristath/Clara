@@ -29,6 +29,7 @@ import { loginWithPin } from "$lib/server/core/auth"
 import { getChatRun, streamChatRun } from "$lib/server/chat/run-state"
 import { getAsset, getAssetPath } from "$lib/server/chat/assets"
 import { openWorkspaceReadStream } from "$lib/server/files/workspace"
+import { appendPipeUpload, beginPipeUpload, cancelPipeUpload, UploadError } from "./uploads"
 
 export interface PipeServer {
 	port: number
@@ -200,6 +201,12 @@ async function handleFrame(conn: ConnectionState, frame: PipeFrame): Promise<voi
 		case "file.cancel":
 			handleFileCancel(conn, frame)
 			return
+		case "file.put":
+			return handleFilePut(conn, frame)
+		case "file.put.chunk":
+			return handleFilePutChunk(conn, frame)
+		case "file.put.cancel":
+			return handleFilePutCancel(conn, frame)
 		case "ping":
 			sendFrame(conn, { t: "pong" })
 			return
@@ -210,6 +217,89 @@ async function handleFrame(conn: ConnectionState, frame: PipeFrame): Promise<voi
 		default:
 			sendFrame(conn, { t: "hello.reject", reason: `unsupported_frame_${String(frame.t).slice(0, 24)}` })
 	}
+}
+
+async function handleFilePut(conn: ConnectionState, frame: PipeFrame): Promise<void> {
+	if (!readyUser(conn, frame)) return
+	try {
+		const ack = await runWithUserContext(conn.deviceUser!, () =>
+			beginPipeUpload(conn.deviceUser!, {
+				uploadId: stringField(frame.uploadId),
+				source: frame.source as "asset" | "workspace",
+				path: typeof frame.path === "string" ? frame.path : undefined,
+				filename: stringField(frame.filename),
+				mimeType: stringField(frame.mimeType),
+				sizeBytes: numberField(frame.sizeBytes),
+				fileSha256: stringField(frame.fileSha256),
+				overwrite: frame.overwrite === true,
+			}),
+		)
+		sendFrame(conn, { t: "file.put.ack", req: frame.seq, ...ack })
+	} catch (err) {
+		sendUploadReject(conn, frame, err)
+	}
+}
+
+async function handleFilePutChunk(conn: ConnectionState, frame: PipeFrame): Promise<void> {
+	if (!readyUser(conn, frame)) return
+	try {
+		const encoded = stringField(frame.data)
+		if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+			throw new UploadError("invalid_base64")
+		}
+		const data = Buffer.from(encoded, "base64")
+		const ack = await runWithUserContext(conn.deviceUser!, () =>
+			appendPipeUpload(
+				conn.deviceUser!,
+				stringField(frame.uploadId),
+				numberField(frame.offset),
+				data,
+				frame.final === true,
+			),
+		)
+		sendFrame(conn, { t: "file.put.ack", req: frame.seq, ...ack })
+	} catch (err) {
+		sendUploadReject(conn, frame, err)
+	}
+}
+
+async function handleFilePutCancel(conn: ConnectionState, frame: PipeFrame): Promise<void> {
+	if (!readyUser(conn, frame)) return
+	try {
+		const ack = await cancelPipeUpload(conn.deviceUser!, stringField(frame.uploadId))
+		sendFrame(conn, { t: "file.put.ack", req: frame.seq, ...ack })
+	} catch (err) {
+		sendUploadReject(conn, frame, err)
+	}
+}
+
+function readyUser(conn: ConnectionState, frame: PipeFrame): boolean {
+	if (conn.phase === "ready" && conn.deviceUser) return true
+	sendFrame(conn, { t: "file.put.reject", req: frame.seq, reason: "not_authenticated" })
+	return false
+}
+
+function sendUploadReject(conn: ConnectionState, frame: PipeFrame, err: unknown): void {
+	const uploadId = typeof frame.uploadId === "string" ? frame.uploadId : undefined
+	const reason = err instanceof UploadError ? err.reason : uploadFailureReason(err)
+	const nextOffset = err instanceof UploadError ? err.nextOffset : undefined
+	sendFrame(conn, { t: "file.put.reject", req: frame.seq, uploadId, reason, nextOffset })
+}
+
+function uploadFailureReason(err: unknown): string {
+	const message = err instanceof Error ? err.message : ""
+	if (/Destination already exists/i.test(message)) return "destination_exists"
+	if (/managed by Clara/i.test(message)) return "protected_path"
+	if (/unsupported|image/i.test(message)) return "unsupported_image"
+	return "upload_failed"
+}
+
+function stringField(value: unknown): string {
+	return typeof value === "string" ? value : ""
+}
+
+function numberField(value: unknown): number {
+	return typeof value === "number" ? value : Number.NaN
 }
 
 const FILE_CHUNK_BYTES = 192 * 1024

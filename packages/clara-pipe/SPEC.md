@@ -57,19 +57,22 @@ verified by signature or health.
 
 ## 4. Frame types
 
-| `t`             | dir       | reply                                             | notes                                                                                                                                                                                     |
-| --------------- | --------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hello`         | both      | `hello.ack` / `hello.reject`                      | first app frame; carries `role` (`box`/`phone`) and `client {name, version}`                                                                                                              |
-| `auth`          | phone→box | `auth.ack` / `auth.reject`                        | right after `hello`; `{phonePubkey, signature, user?, pin?, pairingToken?, label?}` — every path proves key possession; QR pairing adds `pairingToken`; manual recovery adds `user`+`pin` |
-| `sync.req`      | app→box   | `sync.res`                                        | cursor-based changelog pull (§6)                                                                                                                                                          |
-| `write`         | app→box   | `write.ack`                                       | idempotent op dispatch (§7)                                                                                                                                                               |
-| `rpc.req`       | app→box   | `rpc.res`                                         | authenticated, side-effect-free reads (§7.1)                                                                                                                                              |
-| `stream.sub`    | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                                                                                      |
-| `event.push`    | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                                                                                     |
-| `file.get`      | app→box   | `file.chunk`\* / `file.reject`                    | resumable workspace/asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                                                                     |
-| `file.cancel`   | app→box   | —                                                 | stops an in-flight `file.get` selected by `targetReq`; used when the local consumer is cancelled                                                                                          |
-| `ping` / `pong` | both      | each other                                        | liveness                                                                                                                                                                                  |
-| `bye`           | both      | —                                                 | polite close                                                                                                                                                                              |
+| `t`               | dir       | reply                                             | notes                                                                                                                                                                                     |
+| ----------------- | --------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hello`           | both      | `hello.ack` / `hello.reject`                      | first app frame; carries `role` (`box`/`phone`) and `client {name, version}`                                                                                                              |
+| `auth`            | phone→box | `auth.ack` / `auth.reject`                        | right after `hello`; `{phonePubkey, signature, user?, pin?, pairingToken?, label?}` — every path proves key possession; QR pairing adds `pairingToken`; manual recovery adds `user`+`pin` |
+| `sync.req`        | app→box   | `sync.res`                                        | cursor-based changelog pull (§6)                                                                                                                                                          |
+| `write`           | app→box   | `write.ack`                                       | idempotent op dispatch (§7)                                                                                                                                                               |
+| `rpc.req`         | app→box   | `rpc.res`                                         | authenticated, side-effect-free reads (§7.1)                                                                                                                                              |
+| `stream.sub`      | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                                                                                      |
+| `event.push`      | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                                                                                     |
+| `file.get`        | app→box   | `file.chunk`\* / `file.reject`                    | resumable workspace/asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                                                                     |
+| `file.cancel`     | app→box   | —                                                 | stops an in-flight `file.get` selected by `targetReq`; used when the local consumer is cancelled                                                                                          |
+| `file.put`        | app→box   | `file.put.ack` / `file.put.reject`                | starts or resumes a hash-addressed workspace/asset upload; ack returns the durable `nextOffset`                                                                                           |
+| `file.put.chunk`  | app→box   | `file.put.ack` / `file.put.reject`                | one base64 chunk at the exact acknowledged offset; final chunk verifies and atomically publishes                                                                                          |
+| `file.put.cancel` | app→box   | `file.put.ack`                                    | removes an incomplete staged upload                                                                                                                                                       |
+| `ping` / `pong`   | both      | each other                                        | liveness                                                                                                                                                                                  |
+| `bye`             | both      | —                                                 | polite close                                                                                                                                                                              |
 
 `auth.ack` carries `{deviceId, user}`. `write.ack` carries
 `{ok, ref?, error?, retryable?}` — `retryable` means "retry the same
@@ -251,6 +254,15 @@ If its consumer is cancelled, the client sends `file.cancel {targetReq}` so the
 box immediately closes that request's read stream instead of transmitting the
 rest of a file nobody is consuming.
 
+Uploads use a client-generated UUID `uploadId`. `file.put` declares `source`,
+`path` (workspace only), `filename`, `mimeType`, `sizeBytes`, the SHA-256 of
+the input bytes, and `overwrite`. The box durably stages incomplete bytes for
+24 hours and replies with `nextOffset`, allowing a reconnect to resume the same
+upload ID. Each `file.put.chunk` must begin at that exact offset and is acked
+before the next is sent. A final chunk is accepted only when size and SHA-256
+match; publication into Files or Artifacts is atomic and the complete ack is
+idempotently replayed. `file.put.cancel` removes only incomplete staging.
+
 - `write.ack`: `{ok: true, ref?}` on success (`ref` = created resource, e.g.
   `{messageId, sessionId}`); `{ok: false, error, retryable?}` on failure.
 - **ops** are enumerated by `PIPE_WRITE_OPS` in `src/types.ts`. Chat,
@@ -316,6 +328,9 @@ the same files through its implementation. Regenerating:
 | file chunk                       | 256 KiB (base64 in the frame)      |
 | file download                    | 512 MiB                            |
 | concurrent downloads/connection  | 2                                  |
+| workspace upload                 | 512 MiB                            |
+| asset upload                     | 32 MiB                             |
+| upload staging retention         | 24 h                               |
 | idemKey retention (box)          | 24 h                               |
 | DHT record TTL / announce        | 120 s / 60 s (+ on address change) |
 | DHT record age tolerance (phone) | 10 min (clock drift)               |
