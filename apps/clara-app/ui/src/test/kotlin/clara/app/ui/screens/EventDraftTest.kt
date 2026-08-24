@@ -42,4 +42,22 @@ class EventDraftTest {
 		assertEquals("Europe/Athens", payload["at"]!!.jsonObject["timeZone"]!!.jsonPrimitive.content)
 		assertEquals("Europe/Athens", availableTimeZones("athens", "UTC").single())
 	}
+
+	@Test
+	fun `event drafts round trip through durable storage`() {
+		val draft =
+			EventDraft(
+				title = "Dinner",
+				description = "Bring notes",
+				allDay = false,
+				start = "2026-08-25 20:00",
+				end = "2026-08-25 21:30",
+				recurrence = "weekly",
+				location = "Athens",
+				timeZone = "Europe/Athens",
+			)
+
+		assertEquals(draft, parseStoredEventDraft(storedEventDraft(draft)))
+		assertNull(parseStoredEventDraft("{broken"))
+	}
 }
