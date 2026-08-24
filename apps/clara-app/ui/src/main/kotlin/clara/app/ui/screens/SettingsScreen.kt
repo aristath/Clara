@@ -68,6 +68,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 	var savedRuntime by remember { mutableStateOf<RuntimeSettingsDraft?>(null) }
 	var savedUser by remember { mutableStateOf<UserSettingsDraft?>(null) }
 	var automation by remember { mutableStateOf<AutomationDraft?>(null) }
+	var savedAutomation by remember { mutableStateOf<AutomationDraft?>(null) }
 	var memoryStore by remember { mutableStateOf<MemoryStoreDraft?>(null) }
 	var toolPermissions by remember { mutableStateOf<ToolPermissionsDraft?>(null) }
 	var toolCatalog by remember { mutableStateOf<List<ToolCatalogEntry>>(emptyList()) }
@@ -77,7 +78,10 @@ fun SettingsScreen(repository: ClaraRepository) {
 	fun persistBasicDrafts() {
 		val runtimeDraft = runtime?.copy(llmApiKey = "")?.takeIf { it != savedRuntime }
 		val userDraft = user?.takeIf { it != savedUser }
-		val drafts = BasicSettingsDrafts(runtimeDraft, userDraft).takeUnless { it.runtime == null && it.user == null }
+		val automationDraft = automation?.takeIf { it != savedAutomation }
+		val drafts =
+			BasicSettingsDrafts(runtimeDraft, userDraft, automationDraft)
+				.takeUnless { it.runtime == null && it.user == null && it.automation == null }
 		restoredBasic = drafts
 		repository.saveDraft(BASIC_SETTINGS_DRAFT_KEY, drafts?.let(::storedBasicSettingsDrafts))
 	}
@@ -95,7 +99,8 @@ fun SettingsScreen(repository: ClaraRepository) {
 			savedUser = parsed.user.toDraft()
 			runtime = restoredBasic?.runtime ?: savedRuntime
 			user = restoredBasic?.user ?: savedUser
-			automation = parsed.device.toAutomationDraft()
+			savedAutomation = parsed.device.toAutomationDraft()
+			automation = restoredBasic?.automation ?: savedAutomation
 			memoryStore = parsed.device.toMemoryStoreDraft()
 			toolPermissions = parsed.device.toToolPermissionsDraft()
 			mcpServers = parsed.device.mcpServers
@@ -105,7 +110,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 		loading = false
 	}
 
-	LaunchedEffect(runtime, user, savedRuntime, savedUser, loading) {
+	LaunchedEffect(runtime, user, automation, savedRuntime, savedUser, savedAutomation, loading) {
 		if (loading) return@LaunchedEffect
 		delay(250)
 		persistBasicDrafts()
@@ -220,6 +225,8 @@ fun SettingsScreen(repository: ClaraRepository) {
 									if (queued.isSuccess) {
 										notice = "Automation settings queued for Clara"
 										error = null
+										savedAutomation = automation
+										persistBasicDrafts()
 									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 								}
 							},
@@ -479,7 +486,7 @@ private fun AutomationSettingsCard(
 			OutlinedTextField(
 				draft.preTurnPhrases,
 				{ onChange(draft.copy(preTurnPhrases = it)) },
-				modifier = Modifier.fillMaxWidth(),
+				modifier = Modifier.fillMaxWidth().testTag("automation-pre-turn-phrases"),
 				label = { Text("Phrases that imply tool use") },
 				supportingText = { Text("One phrase per line") },
 				minLines = 4,
@@ -487,7 +494,7 @@ private fun AutomationSettingsCard(
 			OutlinedTextField(
 				draft.postTurnPhrases,
 				{ onChange(draft.copy(postTurnPhrases = it)) },
-				modifier = Modifier.fillMaxWidth(),
+				modifier = Modifier.fillMaxWidth().testTag("automation-post-turn-phrases"),
 				label = { Text("Promises that require a completed tool action") },
 				supportingText = { Text("One phrase per line") },
 				minLines = 4,
