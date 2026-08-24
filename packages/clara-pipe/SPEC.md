@@ -295,14 +295,26 @@ The web Connect screen (reachable only by an authenticated web session)
 renders a QR encoding:
 
 ```
-clara-pipe://v2?pk=<box pub, base64>&host=<LAN IPv4>&port=<pipe port>&token=<one-time>&exp=<epoch ms>
+clara-pipe://v3?pk=<box pub, base64>&host=<LAN IPv4>&port=<pipe port>&onion=<v3 onion>&token=<one-time>&exp=<epoch ms>
 ```
 
 Query values are URL-encoded (base64's `+ / =`). The phone parses it, pins
-`pk` as the TLS trust anchor, connects to `host:port`, and sends
-`auth {phonePubkey, pairingToken}` — the box consumes the token (single-use,
-5-minute TTL, in-memory) and pairs the device to the user the web session
-minted it for. No PIN, no manual entry: scanning is the whole interaction.
+`pk` as the TLS trust anchor, starts its local Tor client, dials
+`onion:<pipe port>` through it, and sends `auth {phonePubkey, pairingToken}`
+— the box consumes the token (single-use, 5-minute TTL, in-memory) and pairs
+the device to the user the web session minted it for. No PIN, no manual
+entry: scanning is the whole interaction.
+
+`onion` is the box's v3 hidden-service address, served over the same TLS
+pipe (the onion port maps to the local pipe port). It is **not derivable
+from `pk`**: tor derives the v3 address from a random curve25519 address
+key it generates per hidden-service dir (the identity seed is only the
+AUTH signing key), so the QR must carry it. Trust is still anchored on
+`pk` alone — a forged QR with a different onion fails the TLS pin check at
+the handshake. `onion` is absent while the box's tor hasn't published
+(yet); the app refuses to pair from such a QR (refresh the screen).
+`host`/`port` remain as a LAN convenience hint (future rungs), not the
+app's dial target.
 
 Threat model: the QR is only shown on an already-authenticated screen; a
 photographed QR is a time-boxed (5 min) single-use pair to the owner's own

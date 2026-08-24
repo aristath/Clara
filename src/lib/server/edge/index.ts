@@ -87,5 +87,5 @@ export function currentQrPayload(userId: string): string | null {
 	if (!state.port) return null
 	const host = lanAddress() ?? "127.0.0.1"
 	const { token, expiresAt } = issuePairingToken(userId)
-	return pipeQrPayload(state.port, { host, token, expiresAt })
+	return pipeQrPayload(state.port, { host, onion: state.onion, token, expiresAt })
 }

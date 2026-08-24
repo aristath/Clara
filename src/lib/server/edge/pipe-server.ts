@@ -12,13 +12,14 @@
  */
 
 import { createServer as createTlsServer } from "node:tls"
-import { readFileSync } from "node:fs"
+import { appendFileSync, readFileSync, statSync } from "node:fs"
+import { join } from "node:path"
 import type { Socket } from "node:net"
 import type { PipeFrame } from "@clara/pipe"
 import { encodeFrame, FrameParser, PipeFrameError } from "@clara/pipe"
 import type { SyncCursors } from "@clara/pipe"
 import { parseChatStreamLine } from "@clara/shared"
-import { getBoxIdentity } from "./identity"
+import { edgeDir, getBoxIdentity } from "./identity"
 import { consumePairingToken } from "./pairing"
 import { dispatchPipeWrite } from "./bridge"
 import { computeUserSync } from "$lib/server/sync/changelog"
@@ -91,12 +92,31 @@ function drop(conn: ConnectionState, reason: string): void {
 	socketEnd(conn)
 }
 
+/**
+ * Field diagnostics: append TLS-level events (handshake failures carry the
+ * server-side reason — the client's error text only says "the server
+ * rejected my hello"). Bounded, best-effort; never breaks the server.
+ */
+const TLS_LOG_PATH = join(edgeDir(), "tls-events.log")
+
+function logTlsEvent(kind: string, remote: string | undefined, detail?: string): void {
+	try {
+		const size = statSync(TLS_LOG_PATH, { throwIfNoEntry: false })?.size ?? 0
+		if (size > 256 * 1024) return
+		const suffix = detail ? `: ${detail}` : ""
+		appendFileSync(TLS_LOG_PATH, `${new Date().toISOString()} ${kind} remote=${remote ?? "?"}${suffix}\n`)
+	} catch {
+		// diagnostics must never break the server
+	}
+}
+
 function startPipeServer(port: number): Promise<PipeServer> {
 	const identity = getBoxIdentity()
 	const keyPem = readFileSync(identity.keyPath)
 	const certPem = readFileSync(identity.certPath)
 
 	const server = createTlsServer({ key: keyPem, cert: certPem }, (socket) => {
+		logTlsEvent("handshake-ok", socket.remoteAddress)
 		const conn = makeConnection(socket)
 		socket.on("data", (chunk: Buffer) => {
 			try {
@@ -117,6 +137,10 @@ function startPipeServer(port: number): Promise<PipeServer> {
 		socket.on("error", () => {
 			conn.closing = true
 		})
+	})
+	server.on("tlsClientError", (err, socket) => {
+		const code = (err as NodeJS.ErrnoException).code
+		logTlsEvent("handshake-failure", socket.remoteAddress, `${err.message} [${code ?? "no-code"}]`)
 	})
 
 	return new Promise((resolve, reject) => {
