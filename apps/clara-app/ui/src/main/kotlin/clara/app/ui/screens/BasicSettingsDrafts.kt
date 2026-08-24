@@ -12,6 +12,7 @@ internal data class BasicSettingsDrafts(
 	val runtime: RuntimeSettingsDraft? = null,
 	val user: UserSettingsDraft? = null,
 	val automation: AutomationDraft? = null,
+	val toolPermissions: ToolPermissionsDraft? = null,
 )
 
 internal fun storedBasicSettingsDrafts(drafts: BasicSettingsDrafts): String =
@@ -52,6 +53,20 @@ internal fun storedBasicSettingsDrafts(drafts: BasicSettingsDrafts): String =
 				put("postTurnPhrases", automation.postTurnPhrases)
 			})
 		}
+		drafts.toolPermissions?.let { permissions ->
+			put("toolPermissions", buildJsonObject {
+				put("defaults", buildJsonObject {
+					permissions.defaults.toSortedMap().forEach { (profile, value) -> put(profile, value) }
+				})
+				put("overrides", buildJsonObject {
+					permissions.overrides.toSortedMap().forEach { (profile, tools) ->
+						put(profile, buildJsonObject {
+							tools.toSortedMap().forEach { (tool, value) -> put(tool, value) }
+						})
+					}
+				})
+			})
+		}
 	}.toString()
 
 internal fun parseStoredBasicSettingsDrafts(value: String?): BasicSettingsDrafts? =
@@ -62,7 +77,8 @@ internal fun parseStoredBasicSettingsDrafts(value: String?): BasicSettingsDrafts
 			runtime = row.objectValue("runtime")?.toRuntimeDraft(),
 			user = row.objectValue("user")?.toUserDraft(),
 			automation = row.objectValue("automation")?.toAutomationDraft(),
-		).takeUnless { it.runtime == null && it.user == null && it.automation == null }
+			toolPermissions = row.objectValue("toolPermissions")?.toToolPermissionsDraft(),
+		).takeUnless { it.runtime == null && it.user == null && it.automation == null && it.toolPermissions == null }
 	}.getOrNull()
 
 private fun JsonObject.toRuntimeDraft(): RuntimeSettingsDraft? {
@@ -103,4 +119,22 @@ private fun JsonObject.toAutomationDraft(): AutomationDraft? {
 		preTurnPhrases = string("preTurnPhrases") ?: return null,
 		postTurnPhrases = string("postTurnPhrases") ?: return null,
 	)
+}
+
+private fun JsonObject.toToolPermissionsDraft(): ToolPermissionsDraft? {
+	val storedDefaults = objectValue("defaults") ?: return null
+	val defaults =
+		listOf("chat", "autonomy").associateWith { profile ->
+			storedDefaults.string(profile)?.takeIf { it == "allow" || it == "deny" } ?: return null
+		}
+	val storedOverrides = objectValue("overrides") ?: return null
+	val overrides =
+		listOf("chat", "autonomy").associateWith { profile ->
+			storedOverrides.objectValue(profile)?.entries?.mapNotNull { (tool, raw) ->
+				(raw as? kotlinx.serialization.json.JsonPrimitive)?.content
+					?.takeIf { it == "allow" || it == "deny" }
+					?.let { tool to it }
+			}.orEmpty().toMap()
+		}
+	return ToolPermissionsDraft(defaults, overrides)
 }

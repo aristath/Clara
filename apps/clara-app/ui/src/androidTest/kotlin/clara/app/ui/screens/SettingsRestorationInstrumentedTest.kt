@@ -2,6 +2,7 @@ package clara.app.ui.screens
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.StateRestorationTester
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -94,6 +95,34 @@ class SettingsRestorationInstrumentedTest {
 			onNodeWithTag("automation-pre-turn-phrases").fetchSemanticsNode().config[SemanticsProperties.EditableText],
 		)
 		onNodeWithText("Save automation settings").performScrollTo().performClick()
+		waitUntil(timeoutMillis = 5_000) { source.loadDraft("settings:basic") == null }
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun toolPermissionEditsSurviveRestorationAndClearAfterSave() = runComposeUiTest {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"settings.get" to settingsSnapshot(),
+					"tools.list" to buildJsonObject { put("tools", buildJsonArray {}) },
+				),
+			)
+		val repository = ClaraRepository(source)
+		val restoration = StateRestorationTester(this)
+		restoration.setContent { ClaraTheme { SettingsScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithTag("settings-sections").performScrollToIndex(4)
+		onNodeWithText("Tools").performClick()
+		onNodeWithTag("permission:chat:default:deny").performScrollTo().performClick()
+		waitUntil(timeoutMillis = 5_000) {
+			source.loadDraft("settings:basic").orEmpty().contains("\"chat\":\"deny\"")
+		}
+		restoration.emulateSaveAndRestore()
+
+		onNodeWithTag("permission:chat:default:deny").assertIsSelected()
+		onNodeWithText("Save tool permissions").performScrollTo().performClick()
 		waitUntil(timeoutMillis = 5_000) { source.loadDraft("settings:basic") == null }
 	}
 }
