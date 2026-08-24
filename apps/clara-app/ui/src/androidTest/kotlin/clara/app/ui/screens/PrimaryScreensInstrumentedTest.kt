@@ -65,6 +65,13 @@ class PrimaryScreensInstrumentedTest {
 									ChatPart.Tool("search", "query: clara", result = false, error = false),
 								),
 						),
+						ChatMsg(
+							id = "43",
+							role = "assistant",
+							content = "The pairing screen is visible.",
+							createdAt = 2,
+							parts = listOf(ChatPart.Thinking("private reasoning")),
+						),
 					),
 			)
 		compose.setContent { ClaraTheme { ChatSurface(ClaraRepository(source), controller) } }
@@ -73,7 +80,9 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Image · diagram.png").assertIsDisplayed()
 		compose.onNodeWithText("Used · search").performClick()
 		compose.onNodeWithText("query: clara").assertIsDisplayed()
-		compose.onNodeWithContentDescription("Helpful").performClick()
+		compose.onNodeWithText("Thinking · Show").performClick()
+		compose.onNodeWithText("private reasoning").assertIsDisplayed()
+		compose.onAllNodesWithContentDescription("Helpful")[0].performClick()
 		compose.onNodeWithText("Message Clara…").performTextInput("Follow up")
 		compose.onNodeWithContentDescription("Send message").performClick()
 

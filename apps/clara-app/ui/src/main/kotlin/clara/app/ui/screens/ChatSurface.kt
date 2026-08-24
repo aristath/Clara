@@ -470,6 +470,7 @@ private fun ChatMessageRow(
 					when (part) {
 						is ChatPart.Image -> ChatImagePart(repository, part, imageActions)
 						is ChatPart.Tool -> ToolPart(part)
+						is ChatPart.Thinking -> ThinkingPart(part, initiallyExpanded = message.id == "__stream__")
 					}
 				}
 				if (!user && message.id.toIntOrNull() != null) {
@@ -480,6 +481,26 @@ private fun ChatMessageRow(
 					}
 				}
 				if (message.pending) Text("QUEUED", style = MaterialTheme.typography.labelSmall)
+			}
+		}
+	}
+}
+
+@Composable
+private fun ThinkingPart(
+	part: ChatPart.Thinking,
+	initiallyExpanded: Boolean,
+) {
+	var expanded by remember(part.text) { mutableStateOf(initiallyExpanded) }
+	Surface(
+		shape = MaterialTheme.shapes.small,
+		color = MaterialTheme.colorScheme.surfaceVariant,
+		modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
+	) {
+		Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+			Text(if (expanded) "Thinking · Hide" else "Thinking · Show", style = MaterialTheme.typography.labelMedium)
+			if (expanded) {
+				Text(part.text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 			}
 		}
 	}
