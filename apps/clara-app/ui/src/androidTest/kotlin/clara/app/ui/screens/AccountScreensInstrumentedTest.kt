@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import clara.app.system.data.ClaraDataSource
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
@@ -21,6 +22,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -37,15 +39,58 @@ class AccountScreensInstrumentedTest {
 						"profile.get" to buildJsonObject { put("id", "user-1"); put("label", "User-1") },
 						"health.get" to buildJsonObject { put("llm", buildJsonObject { put("ok", true) }) },
 						"settings.get" to buildJsonObject { put("defaultModel", "qwen") },
+						"activity.list" to buildJsonObject { put("events", buildJsonArray {}) },
 					),
-				rows = mapOf("todos" to listOf(buildJsonObject { put("done", 0) })),
+				rows =
+					mapOf(
+						"todos" to
+							listOf(
+								buildJsonObject {
+									put("id", 1)
+									put("title", "Test the phone")
+									put("done", 0)
+									put("due_at", buildJsonObject { put("year", 2020); put("month", 1); put("day", 1) })
+								},
+							),
+						"events" to
+							listOf(
+								buildJsonObject {
+									put("id", 2)
+									put("title", "Release check")
+									put("at", buildJsonObject { put("year", 2099); put("month", 1); put("day", 1) })
+								},
+							),
+						"runs" to listOf(buildJsonObject { put("id", "run-1"); put("ref_id", "session-1"); put("status", "running"); put("updated_at", 1) }),
+						"sessions" to listOf(buildJsonObject { put("id", "session-1"); put("name", "Sprint planning") }),
+					),
 			)
 		val repository = ClaraRepository(source)
-		compose.setContent { ClaraTheme { OverviewScreen(repository) } }
+		var openedChat: String? = null
+		var openedTodos = false
+		var openedCalendar = false
+		compose.setContent {
+			ClaraTheme {
+				OverviewScreen(
+					repository,
+					onOpenChat = { openedChat = it },
+					onOpenCalendar = { openedCalendar = true },
+					onOpenTodos = { openedTodos = true },
+				)
+			}
+		}
 
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Hello, User-1").fetchSemanticsNodes().isNotEmpty() }
-		compose.onNodeWithText("Healthy").assertIsDisplayed()
-		compose.onNodeWithText("1 open").assertIsDisplayed()
+		compose.onNodeWithText("Clara is ready").assertIsDisplayed()
+		compose.onNodeWithText("Sprint planning").performClick()
+		compose.onNodeWithText("All todos").performScrollTo().performClick()
+		compose.onNodeWithText("Calendar").performScrollTo().performClick()
+		compose.onNodeWithText("Test the phone").performScrollTo().assertIsDisplayed()
+		compose.onNodeWithText("Release check").performScrollTo().assertIsDisplayed()
+		compose.runOnIdle {
+			assertEquals("session-1", openedChat)
+			assertTrue(openedTodos)
+			assertTrue(openedCalendar)
+		}
 	}
 
 	@Test

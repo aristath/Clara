@@ -277,7 +277,20 @@ private fun PairedClaraApp(
 			AppDestination.MORE -> MoreScreen { destination ->
 				navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(destination))
 			}
-			AppDestination.OVERVIEW -> OverviewScreen(repository)
+			AppDestination.OVERVIEW ->
+				OverviewScreen(
+					repository = repository,
+					onOpenChat = { sessionId ->
+						chat.setActiveSession(sessionId)
+						navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CHAT))
+					},
+					onOpenCalendar = {
+						navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CALENDAR))
+					},
+					onOpenTodos = {
+						navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.TODOS))
+					},
+				)
 			AppDestination.PROFILE -> ProfileScreen(repository)
 			AppDestination.CONNECT ->
 				ConnectScreen(repository, onRepair = onRepair) { targetContext ->
