@@ -71,6 +71,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 	var savedAutomation by remember { mutableStateOf<AutomationDraft?>(null) }
 	var memoryStore by remember { mutableStateOf<MemoryStoreDraft?>(null) }
 	var toolPermissions by remember { mutableStateOf<ToolPermissionsDraft?>(null) }
+	var savedToolPermissions by remember { mutableStateOf<ToolPermissionsDraft?>(null) }
 	var toolCatalog by remember { mutableStateOf<List<ToolCatalogEntry>>(emptyList()) }
 	var mcpServers by remember { mutableStateOf<List<McpServerSettings>>(emptyList()) }
 	var apiKeyConfigured by remember { mutableStateOf(false) }
@@ -79,9 +80,12 @@ fun SettingsScreen(repository: ClaraRepository) {
 		val runtimeDraft = runtime?.copy(llmApiKey = "")?.takeIf { it != savedRuntime }
 		val userDraft = user?.takeIf { it != savedUser }
 		val automationDraft = automation?.takeIf { it != savedAutomation }
+		val permissionsDraft = toolPermissions?.takeIf { it != savedToolPermissions }
 		val drafts =
-			BasicSettingsDrafts(runtimeDraft, userDraft, automationDraft)
-				.takeUnless { it.runtime == null && it.user == null && it.automation == null }
+			BasicSettingsDrafts(runtimeDraft, userDraft, automationDraft, permissionsDraft)
+				.takeUnless {
+					it.runtime == null && it.user == null && it.automation == null && it.toolPermissions == null
+				}
 		restoredBasic = drafts
 		repository.saveDraft(BASIC_SETTINGS_DRAFT_KEY, drafts?.let(::storedBasicSettingsDrafts))
 	}
@@ -102,7 +106,8 @@ fun SettingsScreen(repository: ClaraRepository) {
 			savedAutomation = parsed.device.toAutomationDraft()
 			automation = restoredBasic?.automation ?: savedAutomation
 			memoryStore = parsed.device.toMemoryStoreDraft()
-			toolPermissions = parsed.device.toToolPermissionsDraft()
+			savedToolPermissions = parsed.device.toToolPermissionsDraft()
+			toolPermissions = restoredBasic?.toolPermissions ?: savedToolPermissions
 			mcpServers = parsed.device.mcpServers
 			apiKeyConfigured = parsed.device.llmApiKeyConfigured
 		}
@@ -110,7 +115,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 		loading = false
 	}
 
-	LaunchedEffect(runtime, user, automation, savedRuntime, savedUser, savedAutomation, loading) {
+	LaunchedEffect(runtime, user, automation, toolPermissions, savedRuntime, savedUser, savedAutomation, savedToolPermissions, loading) {
 		if (loading) return@LaunchedEffect
 		delay(250)
 		persistBasicDrafts()
@@ -265,6 +270,8 @@ fun SettingsScreen(repository: ClaraRepository) {
 								if (queued.isSuccess) {
 									notice = "Tool permissions queued for Clara"
 									error = null
+									savedToolPermissions = toolPermissions
+									persistBasicDrafts()
 								} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 							},
 						)
@@ -317,8 +324,12 @@ private fun ToolPermissionsSettingsCard(
 			)
 			Text("Default", style = MaterialTheme.typography.titleMedium)
 			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				PermissionChip("Allow", draft.defaults[profile] == "allow") { onChange(draft.withDefault(profile, "allow")) }
-				PermissionChip("Deny", draft.defaults[profile] == "deny") { onChange(draft.withDefault(profile, "deny")) }
+				PermissionChip("Allow", draft.defaults[profile] == "allow", "permission:$profile:default:allow") {
+					onChange(draft.withDefault(profile, "allow"))
+				}
+				PermissionChip("Deny", draft.defaults[profile] == "deny", "permission:$profile:default:deny") {
+					onChange(draft.withDefault(profile, "deny"))
+				}
 			}
 			OutlinedTextField(
 				query,
