@@ -34,7 +34,14 @@ describe("encodeFrame", () => {
 	})
 
 	it("round-trips through the parser", () => {
-		const frame = { t: "auth", seq: 7, phonePubkey: "aGVsbG8=", user: "ari", pin: "2747" } as PipeFrame
+		const frame = {
+			t: "auth",
+			seq: 7,
+			phonePubkey: "aGVsbG8=",
+			signature: "c2lnbmF0dXJl",
+			user: "ari",
+			pin: "2747",
+		} as PipeFrame
 		const parser = new FrameParser()
 		const out = parser.feed(encodeFrame(frame))
 		expect(out).toHaveLength(1)

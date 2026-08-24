@@ -37,7 +37,7 @@ async function poll<T>(fn: () => T, pred: (v: T) => boolean, timeoutMs = 5_000):
 	}
 }
 
-function writeFakeTor(path: string): void {
+function writeFakeTor(path: string, onionChar = "a"): void {
 	const script = `#!/usr/bin/env bash
 cfg="$2"
 dir=$(sed -n 's/^HiddenServiceDir //p' "$cfg")
@@ -47,7 +47,7 @@ if [ -f "$dir/.crash_next" ]; then
   exit 1
 fi
 sleep 0.05
-printf 'a%.0s' {1..56} > "$dir/hostname"
+printf '${onionChar}%.0s' {1..56} > "$dir/hostname"
 echo ".onion" >> "$dir/hostname"
 echo "Bootstrapped 100% (DONE)"
 sleep 30
@@ -206,6 +206,29 @@ describe("tor supervisor", () => {
 		)
 		expect(existsSync(staleKey)).toBe(false)
 		expect(state.onionAddress).toMatch(/^[a-z0-9]{56}\.onion$/)
+		await tor.stopTorSupervisor()
+	})
+
+	it("refuses to advertise a silently rotated onion identity", async () => {
+		const tor = await importTor()
+		const fake = join(dir, "fake-tor-rotated")
+		writeFakeTor(fake, "b")
+		const expectedPath = join(dir, "edge", "tor", "expected-onion")
+		writeFileSync(expectedPath, `${"a".repeat(56)}.onion\n`, { mode: 0o600 })
+		const events: string[] = []
+		const state = tor.startTorSupervisor(4195, {
+			torBinary: fake,
+			backoffMs: [10],
+			onEvent: (type) => events.push(type),
+		})
+
+		await poll(
+			() => events,
+			(items) => items.includes("edge.tor.identity_changed"),
+		)
+		expect(state.running).toBe(false)
+		expect(state.onionAddress).toBeNull()
+		expect(readFileSync(expectedPath, "utf8").trim()).toBe(`${"a".repeat(56)}.onion`)
 		await tor.stopTorSupervisor()
 	})
 })
