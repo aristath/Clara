@@ -534,7 +534,7 @@ class SystemScreensInstrumentedTest {
 	}
 }
 
-private fun settingsSnapshot(mcpServers: kotlinx.serialization.json.JsonArray = buildJsonArray {}): JsonObject =
+internal fun settingsSnapshot(mcpServers: kotlinx.serialization.json.JsonArray = buildJsonArray {}): JsonObject =
 	buildJsonObject {
 		put("defaultModel", "clara")
 		put("userPreferences", buildJsonObject {

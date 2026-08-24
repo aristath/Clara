@@ -41,7 +41,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.QuietCard
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
+
+private const val BASIC_SETTINGS_DRAFT_KEY = "settings:basic"
 
 private enum class SettingsSection(val label: String) {
 	RUNTIME("Runtime"),
@@ -54,6 +57,7 @@ private enum class SettingsSection(val label: String) {
 
 @Composable
 fun SettingsScreen(repository: ClaraRepository) {
+	var restoredBasic by remember(repository) { mutableStateOf(parseStoredBasicSettingsDrafts(repository.loadDraft(BASIC_SETTINGS_DRAFT_KEY))) }
 	var refresh by remember { mutableIntStateOf(0) }
 	var loading by remember { mutableStateOf(true) }
 	var error by remember { mutableStateOf<String?>(null) }
@@ -61,12 +65,22 @@ fun SettingsScreen(repository: ClaraRepository) {
 	var section by rememberSaveable { mutableStateOf(SettingsSection.RUNTIME) }
 	var runtime by remember { mutableStateOf<RuntimeSettingsDraft?>(null) }
 	var user by remember { mutableStateOf<UserSettingsDraft?>(null) }
+	var savedRuntime by remember { mutableStateOf<RuntimeSettingsDraft?>(null) }
+	var savedUser by remember { mutableStateOf<UserSettingsDraft?>(null) }
 	var automation by remember { mutableStateOf<AutomationDraft?>(null) }
 	var memoryStore by remember { mutableStateOf<MemoryStoreDraft?>(null) }
 	var toolPermissions by remember { mutableStateOf<ToolPermissionsDraft?>(null) }
 	var toolCatalog by remember { mutableStateOf<List<ToolCatalogEntry>>(emptyList()) }
 	var mcpServers by remember { mutableStateOf<List<McpServerSettings>>(emptyList()) }
 	var apiKeyConfigured by remember { mutableStateOf(false) }
+
+	fun persistBasicDrafts() {
+		val runtimeDraft = runtime?.copy(llmApiKey = "")?.takeIf { it != savedRuntime }
+		val userDraft = user?.takeIf { it != savedUser }
+		val drafts = BasicSettingsDrafts(runtimeDraft, userDraft).takeUnless { it.runtime == null && it.user == null }
+		restoredBasic = drafts
+		repository.saveDraft(BASIC_SETTINGS_DRAFT_KEY, drafts?.let(::storedBasicSettingsDrafts))
+	}
 
 	LaunchedEffect(refresh) {
 		loading = true
@@ -77,8 +91,10 @@ fun SettingsScreen(repository: ClaraRepository) {
 		if (parsed == null) {
 			error = result.exceptionOrNull()?.message ?: "Clara returned settings in an unexpected format"
 		} else {
-			runtime = parsed.device.toRuntimeDraft()
-			user = parsed.user.toDraft()
+			savedRuntime = parsed.device.toRuntimeDraft()
+			savedUser = parsed.user.toDraft()
+			runtime = restoredBasic?.runtime ?: savedRuntime
+			user = restoredBasic?.user ?: savedUser
 			automation = parsed.device.toAutomationDraft()
 			memoryStore = parsed.device.toMemoryStoreDraft()
 			toolPermissions = parsed.device.toToolPermissionsDraft()
@@ -87,6 +103,12 @@ fun SettingsScreen(repository: ClaraRepository) {
 		}
 		toolCatalog = parseToolCatalog(catalogResult.getOrNull() as? JsonObject)
 		loading = false
+	}
+
+	LaunchedEffect(runtime, user, savedRuntime, savedUser, loading) {
+		if (loading) return@LaunchedEffect
+		delay(250)
+		persistBasicDrafts()
 	}
 
 	LazyColumn(
@@ -147,13 +169,15 @@ fun SettingsScreen(repository: ClaraRepository) {
 									error = validation
 								} else {
 									val queued = repository.mutate("settings.update", runtime!!.mutationPayload())
-									if (queued.isSuccess) {
-										notice = "Runtime settings queued for Clara"
-										error = null
-										if (runtime!!.llmApiKey.isNotEmpty()) {
-											apiKeyConfigured = true
-											runtime = runtime!!.copy(llmApiKey = "")
-										}
+								if (queued.isSuccess) {
+									notice = "Runtime settings queued for Clara"
+									error = null
+									if (runtime!!.llmApiKey.isNotEmpty()) {
+										apiKeyConfigured = true
+									}
+									runtime = runtime!!.copy(llmApiKey = "")
+									savedRuntime = runtime
+									persistBasicDrafts()
 									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 								}
 							},
@@ -174,6 +198,8 @@ fun SettingsScreen(repository: ClaraRepository) {
 									if (queued.isSuccess) {
 										notice = "Context settings queued for Clara"
 										error = null
+										savedUser = user
+										persistBasicDrafts()
 									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 								}
 							},

@@ -1,0 +1,63 @@
+package clara.app.ui.screens
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.StateRestorationTester
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.SemanticsActions
+import clara.app.system.data.ClaraRepository
+import clara.app.ui.design.ClaraTheme
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class SettingsRestorationInstrumentedTest {
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun basicEditsSurviveRestorationWithoutPersistingApiKey() = runComposeUiTest {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"settings.get" to settingsSnapshot(),
+					"tools.list" to buildJsonObject { put("tools", buildJsonArray {}) },
+				),
+			)
+		val repository = ClaraRepository(source)
+		val restoration = StateRestorationTester(this)
+		restoration.setContent { ClaraTheme { SettingsScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("http://router/v1").performTextReplacement("http://router/v2")
+		onNodeWithText("LLM API key").performTextInput("runtime-secret")
+		onNodeWithText("Context").performClick()
+		onNodeWithTag("settings-list").performScrollToIndex(3)
+		onNodeWithTag("Context size (tokens)").performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("65536")) }
+		waitUntil(timeoutMillis = 5_000) {
+			val stored = source.loadDraft("settings:basic").orEmpty()
+			stored.contains("http://router/v2") && stored.contains("65536")
+		}
+		assertFalse(source.loadDraft("settings:basic").orEmpty().contains("runtime-secret"))
+		restoration.emulateSaveAndRestore()
+
+		onNodeWithTag("Context size (tokens)").assertTextContains("65536")
+		onNodeWithText("Runtime").performClick()
+		onNodeWithTag("settings-list").performScrollToIndex(2)
+		onNodeWithText("http://router/v2").assertExists()
+		onNodeWithTag("settings-list").performScrollToIndex(3)
+		onNodeWithText("Save runtime settings").performClick()
+		val patch = source.enqueued.single().second["patch"]!!.jsonObject
+		assertFalse(patch.containsKey("llmApiKey"))
+	}
+}
