@@ -49,6 +49,7 @@ private enum class SettingsSection(val label: String) {
 	AUTOMATION("Automation"),
 	MEMORY("Memory"),
 	TOOLS("Tools"),
+	MCP("Servers"),
 }
 
 @Composable
@@ -64,6 +65,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 	var memoryStore by remember { mutableStateOf<MemoryStoreDraft?>(null) }
 	var toolPermissions by remember { mutableStateOf<ToolPermissionsDraft?>(null) }
 	var toolCatalog by remember { mutableStateOf<List<ToolCatalogEntry>>(emptyList()) }
+	var mcpServers by remember { mutableStateOf<List<McpServerSettings>>(emptyList()) }
 	var apiKeyConfigured by remember { mutableStateOf(false) }
 
 	LaunchedEffect(refresh) {
@@ -80,6 +82,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 			automation = parsed.device.toAutomationDraft()
 			memoryStore = parsed.device.toMemoryStoreDraft()
 			toolPermissions = parsed.device.toToolPermissionsDraft()
+			mcpServers = parsed.device.mcpServers
 			apiKeyConfigured = parsed.device.llmApiKeyConfigured
 		}
 		toolCatalog = parseToolCatalog(catalogResult.getOrNull() as? JsonObject)
@@ -233,6 +236,15 @@ fun SettingsScreen(repository: ClaraRepository) {
 							},
 						)
 					}
+				}
+				SettingsSection.MCP -> item {
+					McpSettingsPanel(
+						repository = repository,
+						servers = mcpServers,
+						onServersChanged = { mcpServers = it },
+						onNotice = { notice = it; error = null },
+						onError = { error = it },
+					)
 				}
 			}
 		}
@@ -586,12 +598,13 @@ private fun SettingSwitch(
 }
 
 @Composable
-private fun SettingTextField(label: String, value: String, onChange: (String) -> Unit) {
+internal fun SettingTextField(label: String, value: String, enabled: Boolean = true, onChange: (String) -> Unit) {
 	OutlinedTextField(
 		value,
 		onChange,
 		modifier = Modifier.fillMaxWidth().testTag(label),
 		label = { Text(label) },
+		enabled = enabled,
 		singleLine = true,
 	)
 }

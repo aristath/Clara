@@ -1,0 +1,203 @@
+package clara.app.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import clara.app.system.data.ClaraRepository
+import clara.app.ui.components.QuietCard
+
+@Composable
+fun McpSettingsPanel(
+	repository: ClaraRepository,
+	servers: List<McpServerSettings>,
+	onServersChanged: (List<McpServerSettings>) -> Unit,
+	onNotice: (String) -> Unit,
+	onError: (String) -> Unit,
+) {
+	var editing by remember { mutableStateOf<McpServerSettings?>(null) }
+	var creating by remember { mutableStateOf(false) }
+	BackHandler(enabled = editing != null || creating) { editing = null; creating = false }
+	if (editing != null || creating) {
+		McpServerEditor(
+			server = editing,
+			onBack = { editing = null; creating = false },
+			onSave = { draft ->
+				val result = repository.mutate("settings.update", draft.upsertPayload())
+				if (result.isSuccess) {
+					onServersChanged(servers.withQueuedUpsert(draft))
+					onNotice(if (draft.originalName == null) "Server creation queued for Clara" else "Server update queued for Clara")
+					editing = null
+					creating = false
+				} else onError(result.exceptionOrNull()?.message ?: "Could not queue server change")
+			},
+			onDelete = { draft ->
+				val result = repository.mutate("settings.update", draft.deletePayload())
+				if (result.isSuccess) {
+					onServersChanged(servers.withoutServer(draft.originalName ?: draft.name))
+					onNotice("Server deletion queued for Clara")
+					editing = null
+				} else onError(result.exceptionOrNull()?.message ?: "Could not queue server deletion")
+			},
+		)
+		return
+	}
+
+	Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+		Text("Tool servers", style = MaterialTheme.typography.titleLarge)
+		Text(
+			"Connections that add tools to Clara. Credentials stay on the box and are never shown on this phone.",
+			style = MaterialTheme.typography.bodySmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
+			Icon(Icons.Outlined.Add, contentDescription = null)
+			Text("Add server")
+		}
+		if (servers.isEmpty()) {
+			Text("No tool servers configured.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+		} else {
+			servers.forEach { server ->
+				QuietCard(onClick = { editing = server }) {
+					Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+						Text(server.name, style = MaterialTheme.typography.titleMedium)
+						Text(
+							"${server.transport} · ${server.endpoint}",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+						if (server.configuredSecrets > 0) {
+							Text("${server.configuredSecrets} protected value${if (server.configuredSecrets == 1) "" else "s"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun McpServerEditor(
+	server: McpServerSettings?,
+	onBack: () -> Unit,
+	onSave: (McpServerDraft) -> Unit,
+	onDelete: (McpServerDraft) -> Unit,
+) {
+	var draft by remember(server?.name) { mutableStateOf(server?.toDraft() ?: McpServerDraft()) }
+	var validation by remember { mutableStateOf<String?>(null) }
+	var confirmDelete by remember { mutableStateOf(false) }
+	val variables = if (draft.transport == "stdio") draft.env else draft.headers
+	fun updateVariables(next: List<McpVariableDraft>) {
+		draft = if (draft.transport == "stdio") draft.copy(env = next) else draft.copy(headers = next)
+	}
+
+	Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+			Column {
+				Text(if (server == null) "New tool server" else server.name, style = MaterialTheme.typography.titleLarge)
+				Text("Credentials are write-only", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			}
+			TextButton(onClick = onBack) { Text("Back") }
+		}
+		SettingTextField("Server name", draft.name) { draft = draft.copy(name = it) }
+		Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+			listOf("http" to "HTTP", "http-adapter" to "Adapter", "stdio" to "Local").forEach { (value, label) ->
+				FilterChip(selected = draft.transport == value, onClick = { draft = draft.copy(transport = value) }, label = { Text(label) })
+			}
+		}
+		SettingTextField(if (draft.transport == "stdio") "Command" else "Server URL", draft.endpoint) {
+			draft = draft.copy(endpoint = it)
+		}
+		if (draft.transport == "stdio") {
+			OutlinedTextField(
+				draft.args,
+				{ draft = draft.copy(args = it) },
+				modifier = Modifier.fillMaxWidth(),
+				label = { Text("Arguments") },
+				supportingText = { Text("One argument per line") },
+				minLines = 3,
+			)
+		}
+		Text(if (draft.transport == "stdio") "Environment" else "Headers", style = MaterialTheme.typography.titleMedium)
+		variables.forEachIndexed { index, variable ->
+			VariableEditor(variable, index) { changed ->
+				updateVariables(variables.toMutableList().apply { this[index] = changed })
+			}
+		}
+		TextButton(onClick = { updateVariables(variables + McpVariableDraft()) }) {
+			Icon(Icons.Outlined.Add, contentDescription = null)
+			Text(if (draft.transport == "stdio") "Add environment value" else "Add header")
+		}
+		validation?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+		Button(
+			onClick = { validation = draft.validationError(); if (validation == null) onSave(draft) },
+			modifier = Modifier.fillMaxWidth(),
+		) {
+			Icon(Icons.Outlined.Save, contentDescription = null)
+			Text("Save server")
+		}
+		if (server != null) {
+			TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+				Icon(Icons.Outlined.Delete, contentDescription = null)
+				Text("Delete server", color = MaterialTheme.colorScheme.error)
+			}
+		}
+	}
+	if (confirmDelete) {
+		AlertDialog(
+			onDismissRequest = { confirmDelete = false },
+			title = { Text("Delete ${server?.name}?") },
+			text = { Text("Clara will lose every tool supplied by this server until it is configured again.") },
+			confirmButton = { TextButton(onClick = { onDelete(draft) }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+			dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+		)
+	}
+}
+
+@Composable
+private fun VariableEditor(variable: McpVariableDraft, index: Int, onChange: (McpVariableDraft) -> Unit) {
+	if (variable.removed) {
+		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+			Text("${variable.originalKey ?: variable.key.ifBlank { "New value" }} will be removed", color = MaterialTheme.colorScheme.error)
+			TextButton(onClick = { onChange(variable.copy(removed = false)) }) { Text("Undo") }
+		}
+		return
+	}
+	SettingTextField("Variable name ${index + 1}", variable.key, enabled = !variable.configured) {
+		onChange(variable.copy(key = it))
+	}
+	OutlinedTextField(
+		variable.value,
+		{ onChange(variable.copy(value = it)) },
+		modifier = Modifier.fillMaxWidth().testTag("mcp-value:${variable.key}"),
+		label = { Text(if (variable.configured) "Replacement value" else "Value") },
+		placeholder = { if (variable.configured) Text("Configured — leave blank to keep") },
+		visualTransformation = if (variable.configured || looksSecret(variable.key)) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+		singleLine = true,
+	)
+	TextButton(onClick = { onChange(variable.copy(removed = true)) }) { Text("Remove ${variable.key.ifBlank { "value" }}") }
+}
+
+private fun looksSecret(key: String): Boolean = Regex("(?i).*(api.?key|token|secret|password|authorization|cookie).*").matches(key)
