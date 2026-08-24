@@ -3,15 +3,20 @@ package clara.app.ui.screens
 import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import clara.app.system.data.ClaraDataSource
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
@@ -322,7 +327,57 @@ class SystemScreensInstrumentedTest {
 		compose.onNodeWithText("Reset", useUnmergedTree = true).performClick()
 		compose.runOnIdle { assertEquals("skill.reset", source.enqueued.last().first) }
 	}
+
+	@Test
+	fun settingsSaveRuntimeAndContextAsSeparateScopedChanges() {
+		val source = FakeSystemSource(mapOf("settings.get" to settingsSnapshot()))
+		compose.setContent { ClaraTheme { SettingsScreen(ClaraRepository(source)) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("http://router/v1").performTextReplacement("http://router/v2")
+		compose.onNodeWithTag("settings-list").performScrollToIndex(3)
+		compose.onNodeWithText("Save runtime settings").performClick()
+		compose.runOnIdle {
+			assertEquals("settings.update", source.enqueued.single().first)
+			assertEquals("device", source.enqueued.single().second["scope"]?.toString()?.trim('"'))
+			val patch = source.enqueued.single().second["patch"] as JsonObject
+			assertEquals("http://router/v2", patch["llmBaseUrl"]?.toString()?.trim('"'))
+			assertFalse(patch.containsKey("llmApiKey"))
+		}
+
+		compose.onNodeWithTag("settings-list").performScrollToIndex(1)
+		compose.onNodeWithText("Context").performClick()
+		compose.onNodeWithTag("settings-list").performScrollToIndex(3)
+		compose.onNodeWithTag("Context size (tokens)").performSemanticsAction(SemanticsActions.SetText) { action ->
+			action(AnnotatedString("65536"))
+		}
+		compose.onNodeWithTag("Context size (tokens)").assertTextContains("65536")
+		compose.onNodeWithText("Save context settings").performClick()
+		compose.runOnIdle {
+			assertEquals("user", source.enqueued.last().second["scope"]?.toString()?.trim('"'))
+			val patch = source.enqueued.last().second["patch"] as JsonObject
+			assertEquals("65536", patch["contextSize"]?.toString())
+		}
+		compose.onNodeWithText("Context settings queued for Clara").assertIsDisplayed()
+	}
 }
+
+private fun settingsSnapshot(): JsonObject =
+	buildJsonObject {
+		put("defaultModel", "clara")
+		put("userPreferences", buildJsonObject {
+			put("contextSize", 32768); put("workspace", "/srv/clara")
+			put("memoryContext", buildJsonObject {
+				put("enabled", true); put("limit", 5); put("minScore", 0.35); put("maxChars", 1600); put("timeoutMs", 1800)
+			})
+		})
+		put("device", buildJsonObject {
+			put("llmBaseUrl", "http://router/v1"); put("llmApiKeyConfigured", true); put("defaultModel", "clara")
+			put("urlSummarizerBaseUrl", "http://summary"); put("browserSearchBaseUrl", "http://search")
+			put("activityHeartbeatMs", 1500); put("soulUpdate", buildJsonObject { put("enabled", true) })
+			put("pipe", buildJsonObject { put("enabled", true); put("port", 4100) }); put("mcpServers", buildJsonArray {})
+		})
+	}
 
 private class FakeSystemSource(
 	private val rpcValues: Map<String, JsonElement>,
