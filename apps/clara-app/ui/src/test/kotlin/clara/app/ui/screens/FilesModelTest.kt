@@ -104,4 +104,19 @@ class FilesModelTest {
 		assertThrows(IllegalArgumentException::class.java) { workspaceChildPath("notes", "..") }
 		assertThrows(IllegalArgumentException::class.java) { workspaceChildPath("notes", "") }
 	}
+
+	@Test
+	fun `optimistic mutations preserve directory order and handle moves`() {
+		val directory = WorkspaceEntry("Archive", "notes/Archive", true, null, null, "", false, false)
+		val file = WorkspaceEntry("today.md", "notes/today.md", false, 5, null, ".md", true, false)
+		val listing = WorkspaceListing("notes", "", listOf(file))
+
+		val created = listing.apply(WorkspaceMutation.Create(directory))
+		assertEquals(listOf("Archive", "today.md"), created.entries.map { it.name })
+		val renamed = created.apply(WorkspaceMutation.Rename("notes/today.md", "notes/Tomorrow.md"))
+		assertEquals("Tomorrow.md", renamed.entries.last().name)
+		val moved = renamed.apply(WorkspaceMutation.Rename("notes/Tomorrow.md", "archive/Tomorrow.md"))
+		assertEquals(listOf("Archive"), moved.entries.map { it.name })
+		assertTrue(moved.apply(WorkspaceMutation.Delete("notes/Archive")).entries.isEmpty())
+	}
 }
