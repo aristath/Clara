@@ -1,13 +1,24 @@
 package clara.app.ui.components
 
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
+import clara.app.ui.design.Ink
+import clara.app.ui.design.Paper
 import clara.app.ui.navigation.AppDestination
 import clara.app.ui.navigation.NavigationAction
 import clara.app.ui.navigation.NavigationState
@@ -73,5 +84,48 @@ class ClaraShellInstrumentedTest {
 		compose.onNodeWithText("2").assertIsDisplayed()
 		compose.onNodeWithContentDescription("2 changes need attention. Open Diagnostics").performClick()
 		compose.runOnIdle { assertEquals(NavigationAction.Select(AppDestination.DIAGNOSTICS), action) }
+	}
+
+	@Test
+	fun lightAndDarkThemesUseTheProductBackgrounds() {
+		var lightBackground = Color.Unspecified
+		var darkBackground = Color.Unspecified
+		compose.setContent {
+			ClaraTheme(darkTheme = false) {
+				lightBackground = MaterialTheme.colorScheme.background
+				ClaraTheme(darkTheme = true) {
+					darkBackground = MaterialTheme.colorScheme.background
+					Text("Theme probe")
+				}
+			}
+		}
+
+		compose.onNodeWithText("Theme probe").assertIsDisplayed()
+		compose.runOnIdle {
+			assertEquals(Paper, lightBackground)
+			assertEquals(Ink, darkBackground)
+		}
+	}
+
+	@Test
+	fun shellKeepsAccessibleNavigationAtLargeText() {
+		compose.setContent {
+			val density = LocalDensity.current
+			CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(density.density, fontScale = 2f)) {
+				ClaraTheme(darkTheme = true) {
+					ClaraShell(
+						navigation = NavigationState(destination = AppDestination.CHAT),
+						connection = ConnectionSnapshot(connected = true, route = "TOR"),
+						onNavigate = {},
+					) { Text("Large text chat") }
+				}
+			}
+		}
+
+		compose.onNodeWithText("Large text chat").assertIsDisplayed()
+		compose.onNode(hasText("Chat") and hasClickAction()).assertIsDisplayed().assertIsSelected().assertHeightIsAtLeast(48.dp)
+		compose.onNodeWithText("Calendar").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+		compose.onNodeWithContentDescription("Connection: Private route").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Clara thread: Private route").assertIsDisplayed()
 	}
 }
