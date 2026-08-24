@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import clara.app.system.data.ClaraDataSource
+import clara.app.system.data.FailedChange
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
@@ -40,6 +41,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
@@ -119,6 +121,34 @@ class SystemScreensInstrumentedTest {
 		compose.onNodeWithText("Index missing chat memory").performClick()
 		compose.runOnIdle { assertEquals("chatEmbeddings.index", source.enqueued.single().first) }
 		compose.onNodeWithText("Chat indexing queued").assertIsDisplayed()
+	}
+
+	@Test
+	fun diagnosticsRetriesFailedChangesWithoutExposingInternalKeys() {
+		val source = FakeSystemSource(diagnosticsValues(), failures = listOf(FailedChange("secret-key-1234", "todo.create", 1, "title required")))
+		compose.setContent { ClaraTheme { DiagnosticsScreen(ClaraRepository(source)) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Create todo").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("title required").assertIsDisplayed()
+		assertTrue(compose.onAllNodesWithText("secret-key-1234").fetchSemanticsNodes().isEmpty())
+		compose.onNodeWithText("Retry").performClick()
+		compose.onNodeWithText("Create todo queued to retry").assertIsDisplayed()
+		assertTrue(compose.onAllNodesWithText("Create todo").fetchSemanticsNodes().isEmpty())
+		compose.runOnIdle { assertEquals(listOf("secret-key-1234"), source.retried) }
+	}
+
+	@Test
+	fun diagnosticsConfirmsBeforeDiscardingFailedChanges() {
+		val source = FakeSystemSource(diagnosticsValues(), failures = listOf(FailedChange("failed-file-1234", "file.write", 2, "path is read only")))
+		compose.setContent { ClaraTheme { DiagnosticsScreen(ClaraRepository(source)) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Save file").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Discard").performClick()
+		compose.onNodeWithText("Discard Save file?").assertIsDisplayed()
+		compose.onNodeWithText("Keep change").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Confirm discard Save file").performClick()
+		compose.onNodeWithText("Save file discarded").assertIsDisplayed()
+		compose.runOnIdle { assertEquals(listOf("failed-file-1234"), source.discarded) }
 	}
 
 	@Test
@@ -507,10 +537,14 @@ private fun settingsSnapshot(mcpServers: kotlinx.serialization.json.JsonArray = 
 private class FakeSystemSource(
 	private val rpcValues: Map<String, JsonElement>,
 	private val downloadValue: DownloadedFile? = null,
+	failures: List<FailedChange> = emptyList(),
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
+	private val failures = failures.toMutableList()
+	val retried = mutableListOf<String>()
+	val discarded = mutableListOf<String>()
 	private val drafts = mutableMapOf<String, String>()
 	var lastDownload: RemoteFile? = null
 	var lastUpload: PendingUpload? = null
@@ -519,6 +553,15 @@ private class FakeSystemSource(
 	override fun loadDraft(key: String): String? = drafts[key]
 	override fun saveDraft(key: String, value: String?) {
 		if (value == null) drafts.remove(key) else drafts[key] = value
+	}
+	override fun failedChanges(): List<FailedChange> = failures.toList()
+	override fun retryFailedChange(idemKey: String): Boolean {
+		retried += idemKey
+		return failures.removeAll { it.idemKey == idemKey }
+	}
+	override fun discardFailedChange(idemKey: String): Boolean {
+		discarded += idemKey
+		return failures.removeAll { it.idemKey == idemKey }
 	}
 
 	override fun enqueue(op: String, payload: JsonObject): Boolean {
@@ -554,6 +597,20 @@ private class FakeSystemSource(
 
 	override fun close() = Unit
 }
+
+private fun diagnosticsValues(): Map<String, JsonElement> =
+	mapOf(
+		"diagnostics.get" to
+			buildJsonObject {
+				put("uptimeSeconds", 60)
+				put("llm", buildJsonObject { put("ok", true) })
+				put("settings", buildJsonObject { put("defaultModel", "qwen") })
+				put("mcp", buildJsonObject { put("configured", 0); put("connected", buildJsonArray {}) })
+				put("disk", buildJsonObject { put("capacity", "10%"); put("available", "90G"); put("mount", "/") })
+				put("memory", buildJsonObject { put("chatEmbeddings", buildJsonObject { put("coverage", 50); put("embeddings", 5); put("messages", 10) }) })
+			},
+		"activity.list" to buildJsonObject { put("events", buildJsonArray {}) },
+	)
 
 private class FakeWorkspaceActions(
 	private val pending: List<PendingUpload> = emptyList(),

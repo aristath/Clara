@@ -51,4 +51,13 @@ class DiagnosticsScreenTest {
 		assertEquals("chat.run.completed", activity.single().type)
 		assertEquals("ok", activity.single().detail)
 	}
+
+	@Test
+	fun `presents failed operations and reasons in human language`() {
+		assertEquals("Create todo", failedOperationLabel("todo.create"))
+		assertEquals("Save settings", failedOperationLabel("settings.update"))
+		assertEquals("Custom action", failedOperationLabel("custom.action"))
+		assertEquals("title required", failedChangeReason("  title\nrequired  "))
+		assertEquals("Clara rejected this change", failedChangeReason("  "))
+	}
 }
