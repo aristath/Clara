@@ -4,7 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -35,6 +37,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +103,9 @@ class MainActivity : ComponentActivity() {
 fun ClaraApp(
 	pairingLink: String? = null,
 	onPairingLinkConsumed: () -> Unit = {},
+	cameraPermissionGranted: (() -> Boolean)? = null,
+	requestCameraPermission: (((Boolean) -> Unit) -> Unit)? = null,
+	openAppSettings: (() -> Unit)? = null,
 	modifier: Modifier = Modifier,
 ) {
 	val context = LocalContext.current
@@ -109,25 +115,56 @@ fun ClaraApp(
 	var host by remember { mutableStateOf("192.168.1.10") }
 	var port by remember { mutableStateOf("4100") }
 	var pin by remember { mutableStateOf("") }
-	var showScanner by remember { mutableStateOf(false) }
-	var scanError by remember { mutableStateOf<String?>(null) }
-	var showManual by remember { mutableStateOf(false) }
+	var showScanner by rememberSaveable { mutableStateOf(false) }
+	var scanError by rememberSaveable { mutableStateOf<String?>(null) }
+	var cameraPermissionDenied by rememberSaveable { mutableStateOf(false) }
+	var showManual by rememberSaveable { mutableStateOf(false) }
 
 	LaunchedEffect(paired) {
 		if (paired) DataSyncService.start(context)
 	}
 
-	val cameraPermission =
-		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-			if (granted) {
-				showScanner = true
-			} else {
-				scanError = "Camera permission is required to scan the pairing code"
-			}
+	fun onCameraPermissionResult(granted: Boolean) {
+		cameraPermissionDenied = !granted
+		if (granted) {
+			scanError = null
+			showScanner = true
+		} else {
+			scanError = "Camera permission is required to scan the pairing code"
 		}
+	}
+
+	val cameraPermission =
+		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), ::onCameraPermissionResult)
+
+	fun requestScanner() {
+		scanError = null
+		cameraPermissionDenied = false
+		val granted =
+			cameraPermissionGranted?.invoke()
+				?: (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+		if (granted) {
+			onCameraPermissionResult(true)
+		} else {
+			requestCameraPermission?.invoke(::onCameraPermissionResult)
+				?: cameraPermission.launch(Manifest.permission.CAMERA)
+		}
+	}
+
+	fun openCameraSettings() {
+		val action = openAppSettings
+		if (action != null) {
+			action()
+		} else {
+			context.startActivity(
+				Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+			)
+		}
+	}
 
 	fun pair(info: PairingInfo) {
 		scanError = null
+		cameraPermissionDenied = false
 		val onion = info.onion ?: return
 		if (paired && !DataSyncService.isPairedBox(context, info.boxPubkeyB64)) {
 			scanError = "That code belongs to another Clara box. Disconnect this phone first."
@@ -155,6 +192,7 @@ fun ClaraApp(
 			info.onion == null -> scanError = "Clara's private route is not ready — refresh the link"
 			else -> pair(info)
 		}
+		cameraPermissionDenied = false
 		onPairingLinkConsumed()
 	}
 
@@ -172,16 +210,11 @@ fun ClaraApp(
 				pin = pin,
 				onPin = { pin = it },
 				scanError = scanError,
+				cameraPermissionDenied = cameraPermissionDenied,
 				showManual = showManual,
 				onToggleManual = { showManual = it },
-				onScanClick = {
-					scanError = null
-					if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-						showScanner = true
-					} else {
-						cameraPermission.launch(Manifest.permission.CAMERA)
-					}
-				},
+				onScanClick = ::requestScanner,
+				onOpenCameraSettings = ::openCameraSettings,
 				onManualConnect = {
 					val targetPort = port.toIntOrNull() ?: 4100
 					DataSyncService.savePairing(context, boxKey, user, host, targetPort, pin = pin.ifEmpty { null })
@@ -191,14 +224,7 @@ fun ClaraApp(
 		} else {
 			PairedClaraApp(
 				context,
-				onRepair = {
-					scanError = null
-					if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-						showScanner = true
-					} else {
-						cameraPermission.launch(Manifest.permission.CAMERA)
-					}
-				},
+				onRepair = ::requestScanner,
 				onUnpaired = { paired = false },
 			)
 		}
@@ -217,6 +243,7 @@ fun ClaraApp(
 					},
 					onCameraError = { message ->
 						scanError = "Camera unavailable: $message"
+						cameraPermissionDenied = false
 						showScanner = false
 					},
 				)
@@ -232,10 +259,24 @@ fun ClaraApp(
 		}
 		if (paired && !showScanner && scanError != null) {
 			AlertDialog(
-				onDismissRequest = { scanError = null },
+				onDismissRequest = { scanError = null; cameraPermissionDenied = false },
 				title = { Text("Could not re-pair") },
 				text = { Text(scanError.orEmpty()) },
-				confirmButton = { TextButton(onClick = { scanError = null }) { Text("Close") } },
+				confirmButton = {
+					if (cameraPermissionDenied) {
+						TextButton(onClick = { scanError = null; cameraPermissionDenied = false; openCameraSettings() }) {
+							Text("Open camera settings")
+						}
+					} else {
+						TextButton(onClick = { scanError = null }) { Text("Close") }
+					}
+				},
+				dismissButton =
+					if (cameraPermissionDenied) {
+						{ TextButton(onClick = { scanError = null; cameraPermissionDenied = false }) { Text("Close") } }
+					} else {
+						null
+					},
 			)
 		}
 	}
@@ -322,9 +363,11 @@ fun PairingPanel(
 	pin: String,
 	onPin: (String) -> Unit,
 	scanError: String?,
+	cameraPermissionDenied: Boolean,
 	showManual: Boolean,
 	onToggleManual: (Boolean) -> Unit,
 	onScanClick: () -> Unit,
+	onOpenCameraSettings: () -> Unit,
 	onManualConnect: () -> Unit,
 ) {
 	Column(
@@ -338,6 +381,9 @@ fun PairingPanel(
 		)
 		Button(onClick = onScanClick, modifier = Modifier.fillMaxWidth()) { Text("Scan QR code") }
 		scanError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+		if (cameraPermissionDenied) {
+			TextButton(onClick = onOpenCameraSettings) { Text("Open camera settings") }
+		}
 		HorizontalDivider()
 		TextButton(onClick = { onToggleManual(!showManual) }) {
 			Text(if (showManual) "Hide manual pairing" else "Manual pairing (advanced)")
