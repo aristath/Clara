@@ -573,7 +573,7 @@ private fun settingsSnapshot(mcpServers: kotlinx.serialization.json.JsonArray = 
 		})
 	}
 
-private class FakeSystemSource(
+internal class FakeSystemSource(
 	private val rpcValues: Map<String, JsonElement>,
 	private val downloadValue: DownloadedFile? = null,
 	failures: List<FailedChange> = emptyList(),

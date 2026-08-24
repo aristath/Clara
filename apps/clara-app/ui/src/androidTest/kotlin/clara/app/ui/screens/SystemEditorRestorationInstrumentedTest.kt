@@ -1,0 +1,88 @@
+package clara.app.ui.screens
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.StateRestorationTester
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.runComposeUiTest
+import clara.app.system.data.ClaraRepository
+import clara.app.ui.design.ClaraTheme
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Test
+
+class SystemEditorRestorationInstrumentedTest {
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun editedMemoryAndDraftSurviveSavedStateRestoration() = runComposeUiTest {
+		val memory = buildJsonObject {
+			put("id", "memory-1")
+			put("content", "Original memory")
+			put("tags", buildJsonArray { add(JsonPrimitive("preference")) })
+			put("metadata", buildJsonObject {})
+		}
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"memory.stats" to buildJsonObject { put("totalMemories", 1) },
+					"memory.list" to buildJsonObject {
+						put("total", 1)
+						put("items", buildJsonArray { add(memory) })
+					},
+					"memory.get" to memory,
+				),
+			)
+		val repository = ClaraRepository(source)
+		val restoration = StateRestorationTester(this)
+		restoration.setContent { ClaraTheme { MemoryScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Original memory").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Original memory").performClick()
+		onNode(hasText("Original memory") and hasSetTextAction()).performTextReplacement("Restored memory")
+		waitUntil(timeoutMillis = 5_000) { source.loadDraft("memory:memory-1")?.contains("Restored memory") == true }
+		restoration.emulateSaveAndRestore()
+
+		onNodeWithText("Edit memory").assertExists()
+		onNode(hasText("Restored memory") and hasSetTextAction()).assertExists()
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun editedSkillAndDraftSurviveSavedStateRestoration() = runComposeUiTest {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"skills.list" to buildJsonArray {
+						add(buildJsonObject {
+							put("id", "research")
+							put("name", "Research")
+							put("description", "Use reliable sources")
+							put("content", "Use primary sources.")
+							put("source", "overlay")
+							put("disabled", false)
+							put("hasCore", true)
+							put("hasOverlay", true)
+						})
+					},
+				),
+			)
+		val repository = ClaraRepository(source)
+		val restoration = StateRestorationTester(this)
+		restoration.setContent { ClaraTheme { SkillsScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Research").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Research").performClick()
+		onNodeWithText("Use primary sources.").performTextReplacement("Restored instructions")
+		waitUntil(timeoutMillis = 5_000) { source.loadDraft("skill:research")?.contains("Restored instructions") == true }
+		restoration.emulateSaveAndRestore()
+
+		onNodeWithText("Save skill").assertExists()
+		onNode(hasText("Restored instructions") and hasSetTextAction()).assertExists()
+	}
+}

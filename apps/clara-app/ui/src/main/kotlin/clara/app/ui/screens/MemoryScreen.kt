@@ -58,6 +58,8 @@ import java.text.DateFormat
 import java.util.Date
 
 private const val MEMORY_PAGE_SIZE = 25
+private const val NEW_MEMORY_TARGET = "new"
+private const val ACTIVE_MEMORY_EDITOR_KEY = "memory:active-editor"
 
 @Composable
 fun MemoryScreen(repository: ClaraRepository) {
@@ -72,7 +74,22 @@ fun MemoryScreen(repository: ClaraRepository) {
 	var error by remember { mutableStateOf<String?>(null) }
 	var notice by remember { mutableStateOf<String?>(null) }
 	var editing by remember { mutableStateOf<MemoryItem?>(null) }
-	var creating by rememberSaveable { mutableStateOf(false) }
+	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_MEMORY_EDITOR_KEY).orEmpty()) }
+	val creating = editorTarget == NEW_MEMORY_TARGET
+	val editingId = editorTarget.takeIf { it.isNotBlank() && it != NEW_MEMORY_TARGET }
+	val hasStoredEditorDraft = editingId?.let { repository.loadDraft(memoryDraftKey(it)) } != null
+
+	fun openEditor(target: String, item: MemoryItem? = null) {
+		editing = item
+		editorTarget = target
+		repository.saveDraft(ACTIVE_MEMORY_EDITOR_KEY, target)
+	}
+
+	fun closeEditor() {
+		editing = null
+		editorTarget = ""
+		repository.saveDraft(ACTIVE_MEMORY_EDITOR_KEY, null)
+	}
 
 	LaunchedEffect(query, tags) { page = 0 }
 	LaunchedEffect(query, tags, page, refresh, revision) {
@@ -95,17 +112,30 @@ fun MemoryScreen(repository: ClaraRepository) {
 		loading = false
 	}
 
-	BackHandler(enabled = editing != null || creating) { editing = null; creating = false }
-	if (editing != null || creating) {
+	LaunchedEffect(editingId, revision) {
+		val id = editingId ?: return@LaunchedEffect
+		if (editing?.id == id) return@LaunchedEffect
+		val loaded = repository.read("memory.get", buildJsonObject { put("id", id) })
+		val parsed = parseMemoryItem(loaded.getOrNull() as? JsonObject)
+		if (parsed != null) {
+			editing = parsed
+		} else if (repository.loadDraft(memoryDraftKey(id)) == null) {
+			error = loaded.exceptionOrNull()?.message ?: "This memory could not be restored"
+			closeEditor()
+		}
+	}
+
+	BackHandler(enabled = editorTarget.isNotBlank()) { closeEditor() }
+	if (creating || editing != null || (editingId != null && hasStoredEditorDraft)) {
 		MemoryEditor(
 			repository = repository,
+			itemId = editingId,
 			item = editing,
-			onBack = { editing = null; creating = false },
+			onBack = { closeEditor() },
 			onQueued = { message ->
 				notice = message
 				error = null
-				editing = null
-				creating = false
+				closeEditor()
 				refresh += 1
 			},
 			onError = { error = it },
@@ -157,7 +187,7 @@ fun MemoryScreen(repository: ClaraRepository) {
 			)
 		}
 		item {
-			Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
+			Button(onClick = { openEditor(NEW_MEMORY_TARGET) }, modifier = Modifier.fillMaxWidth()) {
 				Icon(Icons.Outlined.Add, contentDescription = null)
 				Text("New memory")
 			}
@@ -170,7 +200,7 @@ fun MemoryScreen(repository: ClaraRepository) {
 			item { Text("No matching memories.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp)) }
 		} else {
 			items(result!!.items, key = { it.id }) { memory ->
-				QuietCard(onClick = { editing = memory }) {
+				QuietCard(onClick = { openEditor(memory.id, memory) }) {
 					Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
 						Text(memory.content, style = MaterialTheme.typography.bodyLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)
 						if (memory.tags.isNotEmpty()) Text(memory.tags.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -205,12 +235,14 @@ private fun MemoryFact(label: String, value: String) {
 @Composable
 private fun MemoryEditor(
 	repository: ClaraRepository,
+	itemId: String?,
 	item: MemoryItem?,
 	onBack: () -> Unit,
 	onQueued: (String) -> Unit,
 	onError: (String) -> Unit,
 ) {
-	val draftKey = "memory:${item?.id ?: "new"}"
+	val isNew = itemId == null
+	val draftKey = memoryDraftKey(itemId)
 	val restored = remember(draftKey) { parseStoredMemoryDraft(repository.loadDraft(draftKey)) }
 	var content by rememberSaveable(draftKey) { mutableStateOf(restored?.content ?: item?.content.orEmpty()) }
 	var tags by rememberSaveable(draftKey) { mutableStateOf(restored?.tags ?: item?.tags?.joinToString(", ").orEmpty()) }
@@ -226,7 +258,7 @@ private fun MemoryEditor(
 	Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to memory") }
-			Text(if (item == null) "New memory" else "Edit memory", style = MaterialTheme.typography.headlineSmall)
+			Text(if (isNew) "New memory" else "Edit memory", style = MaterialTheme.typography.headlineSmall)
 		}
 		OutlinedTextField(content, { content = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Memory content") })
 		OutlinedTextField(tags, { tags = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma separated)") }, singleLine = true)
@@ -244,21 +276,21 @@ private fun MemoryEditor(
 				val draft = MemoryDraft(content, tags, metadata)
 				validation = draft.validationError()
 				if (validation == null) {
-					val op = if (item == null) "memory.create" else "memory.update"
-					val queued = repository.mutate(op, draft.payload(item?.id))
+					val op = if (isNew) "memory.create" else "memory.update"
+					val queued = repository.mutate(op, draft.payload(itemId))
 					if (queued.isSuccess) {
 						repository.saveDraft(draftKey, null)
-						onQueued(if (item == null) "Memory creation queued" else "Memory update queued")
+						onQueued(if (isNew) "Memory creation queued" else "Memory update queued")
 					} else onError(queued.exceptionOrNull()?.message ?: "Could not queue memory change")
 				}
 			},
 			modifier = Modifier.fillMaxWidth(),
 		) { Text("Save memory") }
-		if (item != null) {
+		if (itemId != null) {
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 				OutlinedButton(
 					onClick = {
-						val queued = repository.mutate("memory.reinforce", buildJsonObject { put("id", item.id); put("boost", 0.05) })
+						val queued = repository.mutate("memory.reinforce", buildJsonObject { put("id", itemId); put("boost", 0.05) })
 						if (queued.isSuccess) onQueued("Memory reinforced") else onError("Could not reinforce memory")
 					},
 					modifier = Modifier.weight(1f),
@@ -268,14 +300,14 @@ private fun MemoryEditor(
 		}
 	}
 
-	if (confirmDelete && item != null) {
+	if (confirmDelete && itemId != null) {
 		AlertDialog(
 			onDismissRequest = { confirmDelete = false },
 			title = { Text("Delete this memory?") },
 			text = { Text("Clara will no longer use this memory in future context.") },
 			confirmButton = {
 				TextButton(onClick = {
-					val queued = repository.mutate("memory.delete", buildJsonObject { put("id", item.id) })
+					val queued = repository.mutate("memory.delete", buildJsonObject { put("id", itemId) })
 					if (queued.isSuccess) { repository.saveDraft(draftKey, null); onQueued("Memory deletion queued") } else onError("Could not delete memory")
 				}) { Text("Delete", color = MaterialTheme.colorScheme.error) }
 			},
@@ -296,6 +328,8 @@ private fun parseStoredMemoryDraft(value: String?): MemoryDraft? =
 			metadata = (objectValue["metadata"] as? JsonPrimitive)?.content ?: "{}",
 		)
 	}.getOrNull()
+
+private fun memoryDraftKey(id: String?): String = "memory:${id ?: NEW_MEMORY_TARGET}"
 
 private fun formatMemoryDate(value: Long?): String =
 	value?.takeIf { it > 0 }?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) } ?: "Date unavailable"
