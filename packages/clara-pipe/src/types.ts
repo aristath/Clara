@@ -23,6 +23,7 @@ export type PipeFrameType =
 	| "stream.reject"
 	| "event.push"
 	| "file.get"
+	| "file.cancel"
 	| "file.chunk"
 	| "file.reject"
 	| "ping"
@@ -318,6 +319,12 @@ export interface FileGetFrame extends PipeFrame {
 	path?: string
 	/** Byte offset to resume from (0 for fresh fetch). */
 	offset: number
+}
+
+export interface FileCancelFrame extends PipeFrame {
+	t: "file.cancel"
+	/** Sequence number of the file.get whose stream is no longer wanted. */
+	targetReq: number
 }
 
 export interface FileChunkFrame extends PipeFrame {

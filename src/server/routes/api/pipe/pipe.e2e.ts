@@ -466,6 +466,28 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const rejected = await client!.next()
 		expect(rejected.t).toBe("file.reject")
 		expect(rejected.reason).toBe("invalid_path")
+
+		const cancellable = Buffer.alloc(8 * 1024 * 1024, 0x5a)
+		writeFileSync(join(claraDir, "cancel.bin"), cancellable)
+		client!.send({ t: "file.get", source: "workspace", path: "cancel.bin", offset: 0 })
+		const firstChunk = await client!.next()
+		expect(firstChunk.t).toBe("file.chunk")
+		const targetReq = Number(firstChunk.req)
+		expect(Number.isSafeInteger(targetReq)).toBe(true)
+		let bytesBeforeCancel = Buffer.from(String(firstChunk.data), "base64").byteLength
+		let sawFinal = firstChunk.final === true
+		client!.send({ t: "file.cancel", targetReq })
+		client!.send({ t: "ping" })
+		for (;;) {
+			const frame = await client!.next()
+			if (frame.t === "pong") break
+			if (frame.t === "file.chunk" && frame.req === targetReq) {
+				bytesBeforeCancel += Buffer.from(String(frame.data), "base64").byteLength
+				sawFinal ||= frame.final === true
+			}
+		}
+		expect(bytesBeforeCancel).toBeLessThan(cancellable.byteLength)
+		expect(sawFinal).toBe(false)
 	})
 
 	it("streams a chat run started through the pipe (chat.send → stream.sub)", async () => {

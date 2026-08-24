@@ -4,12 +4,12 @@ import clara.pipe.core.frames.FrameParser
 import clara.pipe.core.frames.encodeFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -75,6 +75,7 @@ class PipeConnectorE2eTest {
 	private lateinit var socksServer: ServerSocket
 	private var tlsPort = 0
 	private var socksPort = 0
+	private var fileCancelTarget = CompletableDeferred<Long>()
 
 	@BeforeAll
 	fun startServers() {
@@ -152,6 +153,31 @@ class PipeConnectorE2eTest {
 			assertEquals("test-auth-challenge", hello["authChallenge"]!!.jsonPrimitive.content)
 			val ping = conn.request(conn.ping(), timeoutMs = 10_000, expectTypes = setOf("pong"))
 			assertEquals("pong", ping["t"]!!.jsonPrimitive.content)
+			conn.close()
+		}
+
+	@Test
+	fun `file replies stream by request and cancellation reaches the box`() =
+		runBlocking {
+			val ep = BoxEndpoint("pipe.test", tlsPort, BoxEndpoint.Rung.DIRECT_V4)
+			val conn = PipeConnector(scope, ep, pins, socksPort = socksPort)
+			conn.request(conn.hello(), expectTypes = setOf("hello.ack"))
+			val parts = mutableListOf<ByteArray>()
+			conn.collectFile(conn.fileGet("workspace", "download.bin", 0)) { frame ->
+				val data = frame["data"]?.jsonPrimitive?.content.orEmpty()
+				if (data.isNotEmpty()) parts += Base64.getDecoder().decode(data)
+			}
+			assertEquals("file-through-pipe", parts.fold(ByteArray(0)) { all, part -> all + part }.decodeToString())
+
+			fileCancelTarget = CompletableDeferred()
+			val cancelled =
+				runCatching {
+					conn.collectFile(conn.fileGet("workspace", "cancel.bin", 0)) {
+						throw CancellationException("screen left")
+					}
+				}.exceptionOrNull()
+			assertTrue(cancelled is CancellationException)
+			assertTrue(withTimeout(10_000) { fileCancelTarget.await() } > 0)
 			conn.close()
 		}
 
@@ -267,6 +293,16 @@ class PipeConnectorE2eTest {
 		val out = client.getOutputStream()
 		val parser = FrameParser()
 		val buf = ByteArray(1 shl 14)
+		var responseSeq = 0
+		fun reply(payload: kotlinx.serialization.json.JsonObject) {
+			responseSeq += 1
+			val stamped = buildJsonObject {
+				payload.forEach { (key, value) -> put(key, value) }
+				put("seq", responseSeq)
+			}
+			out.write(encodeFrame(stamped))
+			out.flush()
+		}
 		while (true) {
 			val n = in_.read(buf)
 			if (n < 0) break
@@ -278,19 +314,37 @@ class PipeConnectorE2eTest {
 					client.close()
 					return
 				}
-				val reply =
-					when (t) {
-						"hello" ->
-							"""{"t":"hello.ack","seq":${seq!!.jsonPrimitive.content},"authChallenge":"test-auth-challenge"}"""
-
-						// The box's sendFrame stamps its own seq on every frame;
-						// pong carries NO req (the client matches it by type).
-						"ping" -> """{"t":"pong","seq":${seq!!.jsonPrimitive.content}}"""
-
-						else -> continue
+				when (t) {
+					"hello" -> reply(buildJsonObject { put("t", "hello.ack"); put("authChallenge", "test-auth-challenge") })
+					// pong carries no req; the client matches it by type.
+					"ping" -> reply(buildJsonObject { put("t", "pong") })
+					"file.get" -> {
+						val requestSeq = seq!!.jsonPrimitive.content.toLong()
+						val path = obj["path"]!!.jsonPrimitive.content
+						val bytes = "file-through-pipe".toByteArray()
+						reply(
+							buildJsonObject {
+								put("t", "file.chunk"); put("req", requestSeq); put("source", "workspace"); put("path", path)
+								put("offset", 0); put("data", Base64.getEncoder().encodeToString(bytes.copyOfRange(0, 5)))
+							},
+						)
+						if (path != "cancel.bin") {
+							reply(
+								buildJsonObject {
+									put("t", "file.chunk"); put("req", requestSeq); put("source", "workspace"); put("path", path)
+									put("offset", 5); put("data", Base64.getEncoder().encodeToString(bytes.copyOfRange(5, bytes.size)))
+								},
+							)
+							reply(
+								buildJsonObject {
+									put("t", "file.chunk"); put("req", requestSeq); put("source", "workspace"); put("path", path)
+									put("offset", bytes.size); put("data", ""); put("final", true)
+								},
+							)
+						}
 					}
-				out.write(encodeFrame(Json.parseToJsonElement(reply).jsonObject))
-				out.flush()
+					"file.cancel" -> fileCancelTarget.complete(obj["targetReq"]!!.jsonPrimitive.content.toLong())
+				}
 			}
 		}
 		runCatching { client.close() }

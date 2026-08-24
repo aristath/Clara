@@ -5,6 +5,8 @@ import clara.pipe.core.frames.encodeFrame
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
@@ -46,6 +48,7 @@ class PipeConnector(
 	private val input: java.io.InputStream
 	private val parser = FrameParser()
 	private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonObject>>()
+	private val pendingStreams = ConcurrentHashMap<Long, Channel<JsonObject>>()
 
 	// Type-expectation waiters (FIFO) for reply frames that carry no `req`
 	// (hello.ack, auth.ack). The box only echoes `req` on sync.res / write.ack /
@@ -152,12 +155,67 @@ class PipeConnector(
 	}
 
 	/**
+	 * Consume every response correlated to one file.get. The two-frame channel
+	 * deliberately backpressures the socket pump, so a slow disk cannot turn a
+	 * large download into an in-memory queue. Cancelling the consumer sends a
+	 * best-effort file.cancel to stop the box-side read stream.
+	 */
+	suspend fun collectFile(
+		frame: JsonObject,
+		timeoutMs: Long = 45_000,
+		onFrame: suspend (JsonObject) -> Unit,
+	) {
+		val seq = seqCounter.incrementAndGet()
+		val channel = Channel<JsonObject>(capacity = 2)
+		pendingStreams[seq] = channel
+		var terminal = false
+		try {
+			writeWithSeq(frame, seq)
+			while (true) {
+				val response = withTimeout(timeoutMs) { channel.receive() }
+				val type = (response["t"] as? JsonPrimitive)?.content
+				if (type != "file.chunk" && type != "file.reject") {
+					throw PipeError("unexpected file response: ${type ?: "missing type"}")
+				}
+				val isFinal = (response["final"] as? JsonPrimitive)?.content == "true"
+				if (type == "file.reject" || isFinal) terminal = true
+				onFrame(response)
+				if (type == "file.reject") {
+					val reason = (response["reason"] as? JsonPrimitive)?.content ?: "file rejected"
+					throw PipeError(reason)
+				}
+				if (isFinal) return
+			}
+		} finally {
+			pendingStreams.remove(seq, channel)
+			channel.close()
+			if (!terminal && isOpen) {
+				runCatching {
+					sendFrame(
+						buildJsonObject {
+							put("t", "file.cancel")
+							put("targetReq", seq)
+						},
+					)
+				}
+			}
+		}
+	}
+
+	/**
 	 * Fire-and-forget send (no reply expected — e.g. stream.sub, whose
 	 * responses are push frames). A reply carrying this seq (e.g. a
 	 * stream.reject) is dropped by the dispatcher.
 	 */
 	fun sendFrame(frame: JsonObject) {
 		val seq = seqCounter.incrementAndGet()
+		writeWithSeq(frame, seq)
+	}
+
+	private fun writeWithSeq(
+		frame: JsonObject,
+		seq: Long,
+	) {
 		val toSend =
 			buildJsonObject {
 				frame.forEach { (k, v) -> put(k, v) }
@@ -233,11 +291,23 @@ class PipeConnector(
 			put("sessionId", sessionId)
 		}
 
+	fun fileGet(
+		source: String,
+		key: String,
+		offset: Long,
+	): JsonObject =
+		buildJsonObject {
+			put("t", "file.get")
+			put("source", source)
+			if (source == "asset") put("assetId", key) else put("path", key)
+			put("offset", offset)
+		}
+
 	fun ping(): JsonObject = buildJsonObject { put("t", "ping") }
 
 	// --- read pump -----------------------------------------------------------
 
-	private fun pumpLoop() {
+	private suspend fun pumpLoop() {
 		val buf = ByteArray(1 shl 16)
 		try {
 			while (!closed.get()) {
@@ -274,9 +344,18 @@ class PipeConnector(
 	 * write.ack, stream.reject), then type-expectation waiters (hello.ack,
 	 * auth.ack), then pushes (stream.chunk, stream.end, pong).
 	 */
-	private fun dispatch(obj: JsonObject) {
+	private suspend fun dispatch(obj: JsonObject) {
 		val req = (obj["req"] as? JsonPrimitive)?.content?.toLongOrNull()
 		if (req != null) {
+			val stream = pendingStreams[req]
+			if (stream != null) {
+				try {
+					stream.send(obj)
+				} catch (_: ClosedSendChannelException) {
+					// The consumer cancelled after dispatch selected its channel.
+				}
+				return
+			}
 			val waiter = pending.remove(req)
 			if (waiter != null) {
 				waiter.complete(obj)
@@ -312,10 +391,13 @@ class PipeConnector(
 		pending.clear()
 		for (w in pendingByType) w.deferred.completeExceptionally(cause)
 		pendingByType.clear()
+		for ((_, channel) in pendingStreams) channel.close(cause)
+		pendingStreams.clear()
 	}
 
 	override fun close() {
 		if (closed.compareAndSet(false, true)) {
+			failPending(PipeError("connection closed"))
 			pump?.cancel()
 			try {
 				ssl.close()
