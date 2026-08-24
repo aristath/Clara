@@ -6,6 +6,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import clara.app.system.data.ClaraDataSource
+import clara.app.system.files.DownloadedFile
+import clara.app.system.files.RemoteFile
 import clara.app.system.data.ClaraRepository
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
@@ -86,6 +88,8 @@ private class FakeAccountSource(
 		val target = params["target"]?.toString()?.trim('"')
 		return rpc[if (target == null) method else "$method:$target"] ?: error("missing fake $method")
 	}
+
+	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile = error("unused")
 
 	override fun close() = Unit
 }

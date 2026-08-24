@@ -1,6 +1,9 @@
 package clara.app.system.data
 
 import clara.app.system.service.ConnectionSnapshot
+import clara.app.system.files.DownloadedFile
+import clara.app.system.files.RemoteFile
+import clara.app.system.files.RemoteFileSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -9,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -35,6 +39,9 @@ class ClaraRepositoryTest {
 			assertEquals(payload, source.lastWrite?.second)
 			assertTrue(repository.read("diagnostics.get").isSuccess)
 			assertEquals("diagnostics.get", source.lastRpc)
+			val remote = RemoteFile(RemoteFileSource.ASSET, "asset-1")
+			assertTrue(repository.download(remote).isSuccess)
+			assertEquals(remote, source.lastDownload)
 		}
 
 	private class FakeSource : ClaraDataSource {
@@ -43,6 +50,7 @@ class ClaraRepositoryTest {
 		val data = mutableMapOf<String, List<JsonObject>>()
 		var lastWrite: Pair<String, JsonObject>? = null
 		var lastRpc: String? = null
+		var lastDownload: RemoteFile? = null
 
 		override fun rows(entity: String): List<JsonObject> = data[entity].orEmpty()
 
@@ -60,6 +68,14 @@ class ClaraRepositoryTest {
 		): JsonElement {
 			lastRpc = method
 			return buildJsonObject { put("ok", true) }
+		}
+
+		override suspend fun download(
+			remote: RemoteFile,
+			expectedSha256: String?,
+		): DownloadedFile {
+			lastDownload = remote
+			return DownloadedFile(File("test"), "test", "application/octet-stream", 0, "0".repeat(64))
 		}
 
 		override fun close() = Unit

@@ -13,6 +13,9 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
+import clara.app.system.files.DownloadedFile
+import clara.app.system.files.PipeFileTransfer
+import clara.app.system.files.RemoteFile
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.EndpointLadder
@@ -39,6 +42,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.torproject.jni.TorService
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -78,6 +82,15 @@ class DataSyncService : Service() {
 
 	@Volatile
 	private var activeConn: PipeConnector? = null
+	private val fileTransfer by lazy {
+		PipeFileTransfer(File(cacheDir, "clara-downloads")) { remote, offset, onFrame ->
+			val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+			conn.collectFile(
+				conn.fileGet(remote.source.wireName, remote.key, offset),
+				onFrame = onFrame,
+			)
+		}
+	}
 
 	// --- Tor (the phone's own client — the global door) -------------------------
 
@@ -484,6 +497,12 @@ class DataSyncService : Service() {
 		return (response["result"] ?: JsonNull).also { result -> db.cacheRpc(method, params, result) }
 	}
 
+	/** Download into app-private cache; publication occurs only after SHA-256 verification. */
+	suspend fun downloadFile(
+		remote: RemoteFile,
+		expectedSha256: String? = null,
+	): DownloadedFile = fileTransfer.download(remote, expectedSha256)
+
 	fun mirrorRows(entity: String): List<JsonObject> =
 		db.rows(entity).values.mapNotNull { payload ->
 			runCatching { kotlinx.serialization.json.Json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
@@ -723,6 +742,7 @@ class DataSyncService : Service() {
 			appContext.getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
 			DeviceIdentity.clear(appContext)
 			appContext.deleteDatabase(MirrorDb.NAME)
+			File(appContext.cacheDir, "clara-downloads").deleteRecursively()
 			appContext.stopService(Intent(appContext, DataSyncService::class.java))
 			pendingPin = null
 			pendingPairingToken = null

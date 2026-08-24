@@ -1,6 +1,8 @@
 package clara.app.system.data
 
 import clara.app.system.service.ConnectionSnapshot
+import clara.app.system.files.DownloadedFile
+import clara.app.system.files.RemoteFile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -32,6 +34,11 @@ class ClaraRepository(
 		method: String,
 		params: JsonObject = buildJsonObject {},
 	): Result<JsonElement> = runCatching { source.rpc(method, params) }
+
+	suspend fun download(
+		remote: RemoteFile,
+		expectedSha256: String? = null,
+	): Result<DownloadedFile> = runCatching { source.download(remote, expectedSha256) }
 
 	override fun close() = source.close()
 }
