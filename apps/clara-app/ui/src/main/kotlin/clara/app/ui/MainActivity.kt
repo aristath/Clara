@@ -82,7 +82,13 @@ fun ClaraApp(modifier: Modifier = Modifier) {
 
 	// Companion-level connection state — observable before the service
 	// instance exists (FGS start is async), so the dot never gets stuck.
-	val obs: (Boolean, String?) -> Unit = remember { { c, err -> connected = c; status = err ?: "Connected" } }
+	val obs: (Boolean, String?) -> Unit =
+		remember {
+			{ c, err ->
+				connected = c
+				status = err ?: "Connected"
+			}
+		}
 	DisposableEffect(Unit) {
 		DataSyncService.observe(obs)
 		onDispose { DataSyncService.unobserve(obs) }
@@ -106,9 +112,19 @@ fun ClaraApp(modifier: Modifier = Modifier) {
 		scanError = null
 		// Persist BEFORE the FGS exists (its start is async): the dial reads
 		// the box key + one-time token from prefs at auth time.
+		val onion = info.onion ?: return
 		DataSyncService
-			.savePairing(context, info.boxPubkeyB64, user = "", host = info.host, port = info.port, pairingToken = info.pairingToken)
-		DataSyncService.start(context, info.host, info.port)
+			.savePairing(
+				context,
+				info.boxPubkeyB64,
+				user = "",
+				host = info.host,
+				port = info.port,
+				pairingToken = info.pairingToken,
+				onion = onion,
+			)
+		// The dial target is the onion (the global door) through the app's Tor.
+		DataSyncService.start(context, onion, info.port, "tor")
 		// If a service instance is already running (re-pair), make it re-dial.
 		DataSyncService.INSTANCE?.reconfigure()
 		showScanner = false
@@ -159,6 +175,7 @@ fun ClaraApp(modifier: Modifier = Modifier) {
 					when {
 						info == null -> scanError = "That's not a Clara pairing code"
 						info.expired() -> scanError = "The code expired — refresh it on the Connect screen"
+						info.onion == null -> scanError = "The box's Tor hasn't published yet — refresh the QR and scan again"
 						else -> pairFromScan(info)
 					}
 				},

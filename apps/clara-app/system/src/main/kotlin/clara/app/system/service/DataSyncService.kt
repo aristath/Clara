@@ -4,12 +4,15 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
+import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
@@ -27,6 +30,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import org.torproject.jni.TorService
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -76,6 +80,76 @@ class DataSyncService : Service() {
 	@Volatile
 	private var activeConn: PipeConnector? = null
 
+	// --- Tor (the phone's own client — the global door) -------------------------
+
+	private var torService: TorService? = null
+
+	@Volatile
+	private var torSocksPort: Int? = null
+
+	@Volatile
+	private var torAlive: Boolean = false
+
+	private var torPoll: Job? = null
+
+	private val torConnection =
+		object : ServiceConnection {
+			override fun onServiceConnected(
+				name: ComponentName,
+				service: IBinder,
+			) {
+				torService = (service as TorService.LocalBinder).service
+				torAlive = true
+				torPoll?.cancel()
+				torPoll =
+					scope.launch {
+						while (isActive) {
+							val port = torService?.getSocksPort() ?: -1
+							if (port > 0) {
+								torSocksPort = port
+								notifyObservers()
+							} else {
+								delay(500)
+							}
+						}
+					}
+			}
+
+			override fun onServiceDisconnected(name: ComponentName) {
+				torService = null
+				torAlive = false
+				torSocksPort = null
+			}
+		}
+
+	private fun bindTor() {
+		if (torService != null) return
+		try {
+			bindService(Intent(this, TorService::class.java), torConnection, Context.BIND_AUTO_CREATE)
+		} catch (e: Exception) {
+			Log.w(TAG, "bind TorService failed", e)
+		}
+	}
+
+	private fun registerTorErrorReceiver() {
+		LocalBroadcastManager
+			.getInstance(this)
+			.registerReceiver(
+				object : android.content.BroadcastReceiver() {
+					override fun onReceive(
+						context: Context?,
+						intent: Intent?,
+					) {
+						if (intent?.action == TorService.ACTION_ERROR) {
+							val msg = intent.getStringExtra(Intent.EXTRA_TEXT)
+							Log.w(TAG, "tor error: $msg")
+						}
+					}
+				},
+				android.content.IntentFilter(TorService.ACTION_ERROR),
+			)
+	}
+
 	override fun onBind(intent: Intent?): IBinder? = null
 
 	override fun onCreate() {
@@ -84,6 +158,8 @@ class DataSyncService : Service() {
 		db = MirrorDb(this)
 		engine = SyncEngine(scope, db)
 		wireEngine()
+		bindTor()
+		registerTorErrorReceiver()
 		INSTANCE = this
 	}
 
@@ -105,11 +181,13 @@ class DataSyncService : Service() {
 			// App reopened while already live — don't disturb the connection.
 			Unit
 		} else if (hasPairing(this)) {
-			// Resume a saved pairing (app relaunch, service restart).
+			// Resume a saved pairing (app relaunch, service restart). The dial
+			// target is the saved onion (pairings without one predate Tor —
+			// hasPairing() treats them as absent; the user re-scans).
 			val p = prefs()
-			val savedHost = p.getString(KEY_HOST, null)
-			if (savedHost != null) {
-				setEndpoint(savedHost, p.getInt(KEY_PORT, DEFAULT_PORT), p.getString(KEY_RUNG, "lan") ?: "lan")
+			val savedOnion = p.getString(KEY_ONION, null)
+			if (savedOnion != null) {
+				setEndpoint(savedOnion, p.getInt(KEY_PORT, DEFAULT_PORT), "tor")
 			}
 		}
 		return START_STICKY
@@ -117,6 +195,12 @@ class DataSyncService : Service() {
 
 	override fun onDestroy() {
 		dialing?.cancel()
+		torPoll?.cancel()
+		try {
+			unbindService(torConnection)
+		} catch (_: Exception) {
+			// not bound
+		}
 		activeConn?.close()
 		engine.stop()
 		scope.cancel()
@@ -151,11 +235,13 @@ class DataSyncService : Service() {
 	 */
 	fun reconfigure() {
 		val p = prefs()
-		val savedHost = p.getString(KEY_HOST, null) ?: return
-		engine.stop()
-		engine = SyncEngine(scope, db)
-		wireEngine()
-		setEndpoint(savedHost, p.getInt(KEY_PORT, DEFAULT_PORT), p.getString(KEY_RUNG, "lan") ?: "lan")
+		val savedOnion = p.getString(KEY_ONION, null)
+		if (savedOnion != null) {
+			engine.stop()
+			engine = SyncEngine(scope, db)
+			wireEngine()
+			setEndpoint(savedOnion, p.getInt(KEY_PORT, DEFAULT_PORT), "tor")
+		}
 	}
 
 	fun setEndpoint(
@@ -186,12 +272,23 @@ class DataSyncService : Service() {
 			scope.launch {
 				while (isActive) {
 					activeConn?.close()
+					// The dial target is the onion — the local Tor client must be
+					// up first (socksPort is null until its first circuit builds).
+					val socks = torSocksPort
+					if (socks == null) {
+						lastError = if (torAlive) "Starting Tor…" else "Tor unavailable — check network"
+						connected = false
+						notifyObservers()
+						delay(1_500)
+						continue
+					}
 					try {
 						val conn =
 							PipeConnector(
 								scope,
 								ep,
 								android.util.Base64.decode(prefs().getString(KEY_BOX_PUBKEY, "") ?: "", android.util.Base64.NO_WRAP),
+								socksPort = socks,
 							)
 						activeConn = conn
 						conn.onPush = { frame -> routePush(frame) }
@@ -377,6 +474,7 @@ class DataSyncService : Service() {
 		private const val KEY_USER = "user"
 		private const val KEY_PAIRING_TOKEN = "pairing_token"
 		private const val KEY_HOST = "host"
+		private const val KEY_ONION = "onion"
 		private const val KEY_PORT = "port"
 		private const val KEY_RUNG = "rung"
 		private const val KEY_CHAT_SESSION = "chat_session"
@@ -426,7 +524,11 @@ class DataSyncService : Service() {
 			for (o in observers) runCatching { o(c, e) }
 		}
 
-		fun hasPairing(context: Context): Boolean = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).contains(KEY_BOX_PUBKEY)
+		/** A usable pairing has the box key AND an onion (the dial target). */
+		fun hasPairing(context: Context): Boolean {
+			val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+			return p.contains(KEY_BOX_PUBKEY) && p.contains(KEY_ONION)
+		}
 
 		/**
 		 * Persist the pairing — called from the activity BEFORE the FGS
@@ -442,6 +544,7 @@ class DataSyncService : Service() {
 			rung: String = "lan",
 			pin: String? = null,
 			pairingToken: String? = null,
+			onion: String? = null,
 		) {
 			if (pin != null) pendingPin = pin
 			val e =
@@ -453,6 +556,7 @@ class DataSyncService : Service() {
 					.putString(KEY_HOST, host)
 					.putInt(KEY_PORT, port)
 					.putString(KEY_RUNG, rung)
+			if (onion != null) e.putString(KEY_ONION, onion) else e.remove(KEY_ONION)
 			if (pairingToken != null) e.putString(KEY_PAIRING_TOKEN, pairingToken) else e.remove(KEY_PAIRING_TOKEN)
 			e.apply()
 		}
