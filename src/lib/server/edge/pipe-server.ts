@@ -9,8 +9,8 @@
  */
 
 import { createServer as createTlsServer } from "node:tls"
-import { createPublicKey, randomBytes, verify } from "node:crypto"
-import { appendFileSync, statSync } from "node:fs"
+import { createHash, createPublicKey, randomBytes, verify } from "node:crypto"
+import { appendFileSync, createReadStream, statSync, type ReadStream } from "node:fs"
 import { join } from "node:path"
 import type { Socket } from "node:net"
 import type { PipeFrame } from "@clara/pipe"
@@ -27,6 +27,8 @@ import { runWithUserContext } from "$lib/server/core/users"
 import { getSessionsHandle } from "$lib/server/core/user-db"
 import { loginWithPin } from "$lib/server/core/auth"
 import { getChatRun, streamChatRun } from "$lib/server/chat/run-state"
+import { getAsset, getAssetPath } from "$lib/server/chat/assets"
+import { openWorkspaceReadStream } from "$lib/server/files/workspace"
 
 export interface PipeServer {
 	port: number
@@ -48,6 +50,7 @@ interface ConnectionState {
 	authChallenge: string
 	streamGeneration: number
 	activeStream: ReadableStreamDefaultReader<Uint8Array> | null
+	activeFiles: Map<number, ReadStream>
 }
 
 function makeConnection(socket: Socket): ConnectionState {
@@ -64,6 +67,7 @@ function makeConnection(socket: Socket): ConnectionState {
 		authChallenge: randomBytes(32).toString("base64url"),
 		streamGeneration: 0,
 		activeStream: null,
+		activeFiles: new Map(),
 	}
 }
 
@@ -82,6 +86,7 @@ function sendFrame(conn: ConnectionState, frame: Omit<PipeFrame, "seq">): void {
 function socketEnd(conn: ConnectionState): void {
 	conn.closing = true
 	cancelActiveStream(conn)
+	cancelActiveFiles(conn)
 	if (conn.socket.destroyed) return
 	try {
 		conn.socket.end()
@@ -148,10 +153,12 @@ function startPipeServer(port: number): Promise<PipeServer> {
 		socket.on("close", () => {
 			conn.closing = true
 			cancelActiveStream(conn)
+			cancelActiveFiles(conn)
 		})
 		socket.on("error", () => {
 			conn.closing = true
 			cancelActiveStream(conn)
+			cancelActiveFiles(conn)
 		})
 	})
 	server.on("tlsClientError", (err, socket) => {
@@ -188,6 +195,8 @@ async function handleFrame(conn: ConnectionState, frame: PipeFrame): Promise<voi
 			return handleRpc(conn, frame)
 		case "stream.sub":
 			return handleStreamSub(conn, frame)
+		case "file.get":
+			return handleFileGet(conn, frame)
 		case "ping":
 			sendFrame(conn, { t: "pong" })
 			return
@@ -198,6 +207,199 @@ async function handleFrame(conn: ConnectionState, frame: PipeFrame): Promise<voi
 		default:
 			sendFrame(conn, { t: "hello.reject", reason: `unsupported_frame_${String(frame.t).slice(0, 24)}` })
 	}
+}
+
+const FILE_CHUNK_BYTES = 192 * 1024
+const MAX_FILE_BYTES = 512 * 1024 * 1024
+const MAX_ACTIVE_FILES = 2
+
+interface FileSource {
+	source: "asset" | "workspace"
+	assetId?: string
+	path?: string
+	filename: string
+	mimeType: string
+	sizeBytes: number
+	stream: ReadStream
+}
+
+async function handleFileGet(conn: ConnectionState, frame: PipeFrame): Promise<void> {
+	const source = frame.source === "workspace" ? "workspace" : frame.source === "asset" ? "asset" : null
+	const identity = {
+		...(source ? { source } : {}),
+		...(typeof frame.assetId === "string" ? { assetId: frame.assetId } : {}),
+		...(typeof frame.path === "string" ? { path: frame.path } : {}),
+	}
+	const reject = (reason: string) => sendFrame(conn, { t: "file.reject", req: frame.seq, ...identity, reason })
+	if (conn.phase !== "ready" || !conn.deviceUser) {
+		reject("not_authenticated")
+		return
+	}
+	const offset = frame.offset
+	if (!Number.isSafeInteger(offset) || (offset as number) < 0) {
+		reject("invalid_offset")
+		return
+	}
+	if (!source) {
+		reject("invalid_source")
+		return
+	}
+	if (conn.activeFiles.size >= MAX_ACTIVE_FILES) {
+		reject("too_many_transfers")
+		return
+	}
+
+	let file: FileSource
+	try {
+		file = await runWithUserContext(conn.deviceUser, async () => {
+			if (source === "asset") {
+				const assetId = typeof frame.assetId === "string" ? frame.assetId.trim() : ""
+				const asset = assetId ? getAsset(assetId) : null
+				const assetPath = assetId ? getAssetPath(assetId) : null
+				if (!asset || !assetPath) throw new Error("asset_not_found")
+				return {
+					source,
+					assetId,
+					filename: asset.filename,
+					mimeType: asset.mimeType,
+					sizeBytes: asset.sizeBytes,
+					stream: createReadStream(assetPath, { highWaterMark: FILE_CHUNK_BYTES }),
+				}
+			}
+			const path = typeof frame.path === "string" ? frame.path : ""
+			if (!path) throw new Error("path_required")
+			const opened = await openWorkspaceReadStream(path)
+			return {
+				source,
+				path,
+				filename: opened.filename,
+				mimeType: opened.mimeType,
+				sizeBytes: opened.sizeBytes,
+				stream: opened.stream,
+			}
+		})
+	} catch (err) {
+		reject(fileRejectReason(err))
+		return
+	}
+	if (file.sizeBytes > MAX_FILE_BYTES) {
+		file.stream.destroy()
+		reject("file_too_large")
+		return
+	}
+	if ((offset as number) > file.sizeBytes) {
+		file.stream.destroy()
+		reject("offset_out_of_range")
+		return
+	}
+
+	conn.activeFiles.set(frame.seq, file.stream)
+	void relayFile(conn, frame.seq, file, offset as number)
+}
+
+async function relayFile(
+	conn: ConnectionState,
+	requestSeq: number,
+	file: FileSource,
+	resumeOffset: number,
+): Promise<void> {
+	const hash = createHash("sha256")
+	let position = 0
+	let sentMetadata = false
+	const identity = {
+		source: file.source,
+		...(file.assetId ? { assetId: file.assetId } : {}),
+		...(file.path ? { path: file.path } : {}),
+	}
+	try {
+		for await (const raw of file.stream) {
+			if (conn.closing || conn.activeFiles.get(requestSeq) !== file.stream) return
+			const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw)
+			hash.update(chunk)
+			const end = position + chunk.byteLength
+			if (end > resumeOffset) {
+				const start = Math.max(0, resumeOffset - position)
+				const data = chunk.subarray(start)
+				await sendFrameWithBackpressure(conn, {
+					t: "file.chunk",
+					req: requestSeq,
+					...identity,
+					offset: position + start,
+					data: data.toString("base64"),
+					...(!sentMetadata
+						? { filename: file.filename, mimeType: file.mimeType, sizeBytes: file.sizeBytes }
+						: {}),
+				})
+				sentMetadata = true
+			}
+			position = end
+		}
+		if (position !== file.sizeBytes) throw new Error("file_changed_during_transfer")
+		if (!conn.closing && conn.activeFiles.get(requestSeq) === file.stream) {
+			await sendFrameWithBackpressure(conn, {
+				t: "file.chunk",
+				req: requestSeq,
+				...identity,
+				offset: position,
+				data: "",
+				filename: file.filename,
+				mimeType: file.mimeType,
+				sizeBytes: file.sizeBytes,
+				final: true,
+				fileSha256: hash.digest("hex"),
+			})
+		}
+	} catch (err) {
+		if (!conn.closing && conn.activeFiles.get(requestSeq) === file.stream) {
+			sendFrame(conn, { t: "file.reject", req: requestSeq, ...identity, reason: fileRejectReason(err) })
+		}
+	} finally {
+		if (conn.activeFiles.get(requestSeq) === file.stream) conn.activeFiles.delete(requestSeq)
+		file.stream.destroy()
+	}
+}
+
+async function sendFrameWithBackpressure(conn: ConnectionState, frame: Omit<PipeFrame, "seq">): Promise<void> {
+	if (conn.closing) throw new Error("connection_closed")
+	conn.outSeq += 1
+	const bytes = encodeFrame({ ...frame, seq: conn.outSeq } as PipeFrame)
+	if (conn.socket.write(bytes)) return
+	await new Promise<void>((resolve, reject) => {
+		const cleanup = () => {
+			conn.socket.off("drain", onDrain)
+			conn.socket.off("error", onError)
+			conn.socket.off("close", onClose)
+		}
+		const onDrain = () => {
+			cleanup()
+			resolve()
+		}
+		const onError = (err: Error) => {
+			cleanup()
+			reject(err)
+		}
+		const onClose = () => {
+			cleanup()
+			reject(new Error("connection_closed"))
+		}
+		conn.socket.once("drain", onDrain)
+		conn.socket.once("error", onError)
+		conn.socket.once("close", onClose)
+	})
+}
+
+function fileRejectReason(err: unknown): string {
+	const message = err instanceof Error ? err.message : "file_failed"
+	if (/^(asset_not_found|path_required|file_changed_during_transfer)$/.test(message)) return message
+	if (/not found|ENOENT/i.test(message)) return "file_not_found"
+	if (/not a file/i.test(message)) return "not_a_file"
+	if (/escapes|may not contain|must stay inside/i.test(message)) return "invalid_path"
+	return "file_failed"
+}
+
+function cancelActiveFiles(conn: ConnectionState): void {
+	for (const stream of conn.activeFiles.values()) stream.destroy()
+	conn.activeFiles.clear()
 }
 
 function handleHello(conn: ConnectionState, frame: PipeFrame): void {

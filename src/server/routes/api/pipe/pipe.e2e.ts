@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { X509Certificate, createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto"
+import { X509Certificate, createHash, createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto"
 import { connect as tlsConnect, type TLSSocket } from "node:tls"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import type { ServerType } from "@hono/node-server"
@@ -398,6 +398,74 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		})
 		expect((await c5.next()).t).toBe("auth.ack")
 		c5.close()
+	})
+
+	it("downloads workspace files and user assets in resumable, verified chunks", async () => {
+		await handshakeAndPair()
+		const workspaceBytes = Buffer.alloc(450_123)
+		for (let i = 0; i < workspaceBytes.length; i += 1) workspaceBytes[i] = i % 251
+		writeFileSync(join(claraDir, "pipe-download.bin"), workspaceBytes)
+		const resumeOffset = 12_345
+
+		client!.send({ t: "file.get", source: "workspace", path: "pipe-download.bin", offset: resumeOffset })
+		let expectedOffset = resumeOffset
+		const resumed: Buffer[] = []
+		let first = true
+		for (;;) {
+			const frame = await client!.next()
+			expect(frame.t).toBe("file.chunk")
+			expect(frame.source).toBe("workspace")
+			expect(frame.path).toBe("pipe-download.bin")
+			expect(frame.offset).toBe(expectedOffset)
+			const bytes = Buffer.from(String(frame.data), "base64")
+			expect(bytes.byteLength).toBeLessThanOrEqual(256 * 1024)
+			if (first) {
+				expect(frame.filename).toBe("pipe-download.bin")
+				expect(frame.mimeType).toBe("application/octet-stream")
+				expect(frame.sizeBytes).toBe(workspaceBytes.byteLength)
+				first = false
+			}
+			if (bytes.length) resumed.push(bytes)
+			expectedOffset += bytes.length
+			if (frame.final === true) {
+				expect(frame.fileSha256).toBe(createHash("sha256").update(workspaceBytes).digest("hex"))
+				break
+			}
+		}
+		expect(Buffer.concat(resumed)).toEqual(workspaceBytes.subarray(resumeOffset))
+		expect(expectedOffset).toBe(workspaceBytes.byteLength)
+
+		const assetBytes = Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+			"base64",
+		)
+		const [{ runWithUserContext }, { saveAssetBuffer }] = await Promise.all([
+			import("$lib/server/core/users"),
+			import("$lib/server/chat/assets"),
+		])
+		const asset = await runWithUserContext("ari", () =>
+			saveAssetBuffer(assetBytes, { filename: "pixel.png", mimeType: "image/png", source: "upload" }),
+		)
+		client!.send({ t: "file.get", source: "asset", assetId: asset.id, offset: 0 })
+		const assetParts: Buffer[] = []
+		for (;;) {
+			const frame = await client!.next()
+			expect(frame.t).toBe("file.chunk")
+			expect(frame.source).toBe("asset")
+			expect(frame.assetId).toBe(asset.id)
+			const bytes = Buffer.from(String(frame.data), "base64")
+			if (bytes.length) assetParts.push(bytes)
+			if (frame.final === true) {
+				expect(frame.fileSha256).toBe(createHash("sha256").update(assetBytes).digest("hex"))
+				break
+			}
+		}
+		expect(Buffer.concat(assetParts)).toEqual(assetBytes)
+
+		client!.send({ t: "file.get", source: "workspace", path: "../outside", offset: 0 })
+		const rejected = await client!.next()
+		expect(rejected.t).toBe("file.reject")
+		expect(rejected.reason).toBe("invalid_path")
 	})
 
 	it("streams a chat run started through the pipe (chat.send → stream.sub)", async () => {

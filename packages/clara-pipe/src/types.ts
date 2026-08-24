@@ -312,17 +312,26 @@ export interface EventPushFrame extends PipeFrame {
 
 export interface FileGetFrame extends PipeFrame {
 	t: "file.get"
-	assetId: string
+	/** Asset bytes are user-scoped; workspace paths are rooted beneath @/. */
+	source: "asset" | "workspace"
+	assetId?: string
+	path?: string
 	/** Byte offset to resume from (0 for fresh fetch). */
 	offset: number
 }
 
 export interface FileChunkFrame extends PipeFrame {
 	t: "file.chunk"
-	assetId: string
+	source: "asset" | "workspace"
+	assetId?: string
+	path?: string
 	offset: number
 	/** base64-encoded chunk bytes (≤ 256 KiB of binary per chunk). */
 	data: string
+	/** Stable transfer metadata, present on the first and final chunks. */
+	filename?: string
+	mimeType?: string
+	sizeBytes?: number
 	/** True on the last chunk; carries the whole-file sha256 for verification. */
 	final?: boolean
 	fileSha256?: string
@@ -330,7 +339,9 @@ export interface FileChunkFrame extends PipeFrame {
 
 export interface FileRejectFrame extends PipeFrame {
 	t: "file.reject"
-	assetId: string
+	source?: "asset" | "workspace"
+	assetId?: string
+	path?: string
 	reason: string
 }
 
