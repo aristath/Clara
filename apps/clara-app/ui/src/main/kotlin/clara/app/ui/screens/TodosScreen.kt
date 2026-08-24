@@ -40,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
@@ -336,6 +338,7 @@ private fun TodoEditor(
 										dependencyIds = if (checked) draft.dependencyIds + dependency.id else draft.dependencyIds - dependency.id,
 									)
 								},
+								modifier = Modifier.semantics { contentDescription = "Depends on ${dependency.title}" },
 							)
 							Text(dependency.title)
 						}
