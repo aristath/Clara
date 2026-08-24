@@ -1,0 +1,508 @@
+package clara.app.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import clara.app.system.data.ClaraRepository
+import clara.app.ui.components.QuietCard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.nio.charset.StandardCharsets
+import java.text.DecimalFormat
+
+private enum class CreateKind { FILE, FOLDER }
+
+@Composable
+fun FilesScreen(repository: ClaraRepository) {
+	val revision by repository.revision.collectAsState()
+	var currentPath by rememberSaveable { mutableStateOf("") }
+	var query by rememberSaveable { mutableStateOf("") }
+	var listing by remember { mutableStateOf<WorkspaceListing?>(null) }
+	var openedEntry by remember { mutableStateOf<WorkspaceEntry?>(null) }
+	var openedContent by remember { mutableStateOf<WorkspaceContent?>(null) }
+	var editorText by remember { mutableStateOf("") }
+	var originalText by remember { mutableStateOf("") }
+	var loading by remember { mutableStateOf(true) }
+	var error by remember { mutableStateOf<String?>(null) }
+	var notice by remember { mutableStateOf<String?>(null) }
+	var refresh by remember { mutableIntStateOf(0) }
+	var createKind by remember { mutableStateOf<CreateKind?>(null) }
+	var renameTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
+	var deleteTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
+
+	fun closeFile() {
+		openedEntry = null
+		openedContent = null
+		editorText = ""
+		originalText = ""
+	}
+
+	BackHandler(enabled = openedEntry != null || currentPath.isNotEmpty()) {
+		if (openedEntry != null) {
+			closeFile()
+		} else {
+			currentPath = listing?.parentPath.orEmpty()
+			query = ""
+		}
+	}
+
+	LaunchedEffect(currentPath, refresh, revision) {
+		loading = true
+		error = null
+		val result = repository.read("files.list", buildJsonObject { put("path", currentPath) })
+		val parsed = parseWorkspaceListing(result.getOrNull() as? JsonObject)
+		if (parsed != null) {
+			listing = parsed
+		} else {
+			error = result.exceptionOrNull()?.message ?: "Clara returned an invalid file listing"
+		}
+		loading = false
+	}
+
+	LaunchedEffect(openedEntry?.path) {
+		val entry = openedEntry ?: return@LaunchedEffect
+		if (!entry.textLike) return@LaunchedEffect
+		loading = true
+		error = null
+		val result = repository.read("files.read", buildJsonObject { put("path", entry.path) })
+		val parsed = parseWorkspaceContent(result.getOrNull() as? JsonObject)
+		if (parsed != null) {
+			openedContent = parsed
+			originalText = parsed.content
+			editorText = repository.loadDraft(fileDraftKey(parsed.path)) ?: parsed.content
+			if (editorText != parsed.content) notice = "Unsaved draft restored"
+		} else {
+			error = result.exceptionOrNull()?.message ?: "Clara returned invalid file content"
+		}
+		loading = false
+	}
+
+	LaunchedEffect(openedContent?.path, editorText, originalText) {
+		val content = openedContent ?: return@LaunchedEffect
+		delay(250)
+		withContext(Dispatchers.IO) {
+			repository.saveDraft(fileDraftKey(content.path), editorText.takeIf { it != originalText })
+		}
+	}
+
+	if (openedEntry != null) {
+		FileDetail(
+			entry = openedEntry!!,
+			content = openedContent,
+			text = editorText,
+			dirty = editorText != originalText,
+			onText = { editorText = it },
+			loading = loading,
+			error = error,
+			notice = notice,
+			onBack = ::closeFile,
+			onSave = {
+				val content = openedContent ?: return@FileDetail
+				if (content.truncated) return@FileDetail
+				val queued = repository.mutate("file.write", buildJsonObject { put("path", content.path); put("content", editorText) })
+				if (queued.isSuccess) {
+					originalText = editorText
+					repository.saveDraft(fileDraftKey(content.path), null)
+					notice = if (repository.connection.value.connected) "Save queued — syncing with Clara" else "Saved offline — Clara will receive it when connected"
+					error = null
+				} else {
+					error = queued.exceptionOrNull()?.message ?: "Could not queue the save"
+				}
+			},
+		)
+		return
+	}
+
+	LazyColumn(
+		modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+		verticalArrangement = Arrangement.spacedBy(10.dp),
+	) {
+		item {
+			Row(
+				Modifier.fillMaxWidth().padding(top = 12.dp),
+				verticalAlignment = Alignment.CenterVertically,
+				horizontalArrangement = Arrangement.spacedBy(8.dp),
+			) {
+				if (listing?.parentPath != null) {
+					IconButton(onClick = { currentPath = listing?.parentPath.orEmpty(); query = "" }) {
+						Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Parent folder")
+					}
+				}
+				Column(Modifier.weight(1f)) {
+					Text(if (currentPath.isEmpty()) "Workspace" else currentPath.substringAfterLast('/'), style = MaterialTheme.typography.headlineSmall)
+					Text(
+						if (currentPath.isEmpty()) "Clara's shared files" else "@/$currentPath",
+						style = MaterialTheme.typography.labelMedium,
+						fontFamily = FontFamily.Monospace,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+				}
+				IconButton(onClick = { refresh += 1 }, enabled = !loading) {
+					Icon(Icons.Outlined.Refresh, contentDescription = "Refresh files")
+				}
+			}
+		}
+		item {
+			OutlinedTextField(
+				value = query,
+				onValueChange = { query = it },
+				modifier = Modifier.fillMaxWidth(),
+				label = { Text("Search this folder") },
+				leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+				singleLine = true,
+			)
+		}
+		item {
+			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				OutlinedButton(onClick = { createKind = CreateKind.FOLDER }, modifier = Modifier.weight(1f)) {
+					Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+						Icon(Icons.Outlined.CreateNewFolder, contentDescription = null)
+						Text("New folder")
+					}
+				}
+				Button(onClick = { createKind = CreateKind.FILE }, modifier = Modifier.weight(1f)) {
+					Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+						Icon(Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = null)
+						Text("New file")
+					}
+				}
+			}
+		}
+		error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+		notice?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+		if (loading && listing == null) {
+			item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+		} else {
+			val rows = listing?.filtered(query).orEmpty()
+			if (rows.isEmpty()) {
+				item {
+					Text(
+						if (query.isBlank()) "This folder is empty." else "No files match “${query.trim()}”.",
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.padding(vertical = 24.dp),
+					)
+				}
+			} else {
+				items(rows, key = { it.path }) { entry ->
+					WorkspaceRow(
+						entry = entry,
+						onOpen = {
+							notice = null
+							error = null
+							if (entry.directory) {
+								currentPath = entry.path
+								query = ""
+							} else {
+								openedEntry = entry
+							}
+						},
+						onRename = { renameTarget = entry },
+						onDelete = { deleteTarget = entry },
+					)
+				}
+			}
+		}
+		item { Spacer(Modifier.height(16.dp)) }
+	}
+
+	createKind?.let { kind ->
+		CreateWorkspaceDialog(
+			kind = kind,
+			onDismiss = { createKind = null },
+			onCreate = { name, content ->
+				val target = runCatching { workspaceChildPath(currentPath, name) }
+				if (target.isFailure) {
+					error = target.exceptionOrNull()?.message
+					return@CreateWorkspaceDialog
+				}
+				val path = target.getOrThrow()
+				val op = if (kind == CreateKind.FOLDER) "file.mkdir" else "file.create"
+				val payload = buildJsonObject { put("path", path); if (kind == CreateKind.FILE) put("content", content) }
+				val queued = repository.mutate(op, payload)
+				if (queued.isSuccess) {
+					val extension = name.substringAfterLast('.', "").lowercase().let { if (it.isEmpty()) "" else ".$it" }
+					val entry =
+						WorkspaceEntry(
+							name.trim(),
+							path,
+							kind == CreateKind.FOLDER,
+							if (kind == CreateKind.FILE) content.toByteArray(StandardCharsets.UTF_8).size.toLong() else null,
+							null,
+							if (kind == CreateKind.FILE) extension else "",
+							kind == CreateKind.FILE,
+							false,
+						)
+					listing = listing?.apply(WorkspaceMutation.Create(entry))
+					notice = if (repository.connection.value.connected) "Creation queued" else "Created offline — syncing when connected"
+					error = null
+					createKind = null
+				} else {
+					error = queued.exceptionOrNull()?.message
+				}
+			},
+		)
+	}
+
+	renameTarget?.let { entry ->
+		RenameWorkspaceDialog(
+			entry = entry,
+			onDismiss = { renameTarget = null },
+			onRename = { rawPath ->
+				val target = runCatching { normalizeWorkspacePath(rawPath) }
+				if (target.isFailure) {
+					error = target.exceptionOrNull()?.message
+					return@RenameWorkspaceDialog
+				}
+				val nextPath = target.getOrThrow()
+				if (nextPath == entry.path) {
+					renameTarget = null
+					return@RenameWorkspaceDialog
+				}
+				val queued = repository.mutate("file.rename", buildJsonObject { put("path", entry.path); put("nextPath", nextPath) })
+				if (queued.isSuccess) {
+					listing = listing?.apply(WorkspaceMutation.Rename(entry.path, nextPath))
+					notice = "Rename or move queued"
+					error = null
+					renameTarget = null
+				} else {
+					error = queued.exceptionOrNull()?.message
+				}
+			},
+		)
+	}
+
+	deleteTarget?.let { entry ->
+		AlertDialog(
+			onDismissRequest = { deleteTarget = null },
+			title = { Text("Delete ${entry.name}?") },
+			text = { Text(if (entry.directory) "The folder and everything inside it will be deleted from Clara." else "This file will be deleted from Clara.") },
+			confirmButton = {
+				TextButton(
+					onClick = {
+						val queued = repository.mutate("file.delete", buildJsonObject { put("path", entry.path) })
+						if (queued.isSuccess) {
+							listing = listing?.apply(WorkspaceMutation.Delete(entry.path))
+							notice = "Deletion queued"
+							error = null
+							deleteTarget = null
+						} else {
+							error = queued.exceptionOrNull()?.message
+						}
+					},
+				) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+			},
+			dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
+		)
+	}
+}
+
+@Composable
+private fun WorkspaceRow(
+	entry: WorkspaceEntry,
+	onOpen: () -> Unit,
+	onRename: () -> Unit,
+	onDelete: () -> Unit,
+) {
+	var menu by remember { mutableStateOf(false) }
+	QuietCard(onClick = onOpen) {
+		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+			Icon(fileIcon(entry), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+			Column(Modifier.weight(1f)) {
+				Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				Text(
+					if (entry.directory) "Folder" else formatFileSize(entry.sizeBytes ?: 0),
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			}
+			Box {
+				IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Actions for ${entry.name}") }
+				DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+					DropdownMenuItem(
+						text = { Text("Rename or move") },
+						leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
+						onClick = { menu = false; onRename() },
+					)
+					DropdownMenuItem(
+						text = { Text("Delete") },
+						onClick = { menu = false; onDelete() },
+					)
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun FileDetail(
+	entry: WorkspaceEntry,
+	content: WorkspaceContent?,
+	text: String,
+	dirty: Boolean,
+	onText: (String) -> Unit,
+	loading: Boolean,
+	error: String?,
+	notice: String?,
+	onBack: () -> Unit,
+	onSave: () -> Unit,
+) {
+	Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to files") }
+			Column(Modifier.weight(1f)) {
+				Text(entry.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				Text("@/${entry.path}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+			}
+		}
+		error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+		notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+		when {
+			loading && content == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+			!entry.textLike -> {
+				QuietCard {
+					Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+						Icon(fileIcon(entry), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
+						Text("Binary file", style = MaterialTheme.typography.titleMedium)
+						Text(formatFileSize(entry.sizeBytes ?: 0), color = MaterialTheme.colorScheme.onSurfaceVariant)
+					}
+				}
+			}
+			content != null -> {
+				if (content.truncated) {
+					Text("This file is larger than the safe editor limit. The visible prefix is read-only.", color = MaterialTheme.colorScheme.error)
+				}
+				OutlinedTextField(
+					value = text,
+					onValueChange = onText,
+					modifier = Modifier.fillMaxWidth().weight(1f),
+					readOnly = content.truncated,
+					textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+					label = { Text(if (content.truncated) "Read-only prefix" else "File contents") },
+				)
+				Button(onClick = onSave, enabled = !content.truncated && dirty, modifier = Modifier.fillMaxWidth()) {
+					Text("Save to Clara")
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun CreateWorkspaceDialog(
+	kind: CreateKind,
+	onDismiss: () -> Unit,
+	onCreate: (name: String, content: String) -> Unit,
+) {
+	var name by rememberSaveable { mutableStateOf("") }
+	var content by rememberSaveable { mutableStateOf("") }
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text(if (kind == CreateKind.FOLDER) "New folder" else "New text file") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+				OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+				if (kind == CreateKind.FILE) {
+					OutlinedTextField(content, { content = it }, label = { Text("Initial contents") }, minLines = 4)
+				}
+			}
+		},
+		confirmButton = { TextButton(onClick = { onCreate(name, content) }) { Text("Create") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+@Composable
+private fun RenameWorkspaceDialog(
+	entry: WorkspaceEntry,
+	onDismiss: () -> Unit,
+	onRename: (path: String) -> Unit,
+) {
+	var path by rememberSaveable(entry.path) { mutableStateOf(entry.path) }
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Rename or move") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text("Enter a path relative to Clara's workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+				OutlinedTextField(path, { path = it }, label = { Text("Destination path") }, singleLine = true)
+			}
+		},
+		confirmButton = { TextButton(onClick = { onRename(path) }) { Text("Move") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+private fun fileIcon(entry: WorkspaceEntry): ImageVector =
+	when {
+		entry.directory -> Icons.Outlined.Folder
+		entry.image -> Icons.Outlined.Image
+		entry.textLike -> Icons.Outlined.Description
+		else -> Icons.AutoMirrored.Outlined.InsertDriveFile
+	}
+
+private fun fileDraftKey(path: String): String = "file:$path"
+
+private fun formatFileSize(bytes: Long): String {
+	if (bytes < 1024) return "$bytes B"
+	val units = arrayOf("KB", "MB", "GB")
+	var value = bytes.toDouble()
+	var unit = -1
+	while (value >= 1024 && unit < units.lastIndex) {
+		value /= 1024
+		unit += 1
+	}
+	return "${DecimalFormat("0.#").format(value)} ${units[unit]}"
+}

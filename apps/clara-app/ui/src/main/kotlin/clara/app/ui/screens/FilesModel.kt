@@ -135,5 +135,16 @@ fun workspaceChildPath(
 	return if (parent.isBlank()) cleanName else "${parent.trimEnd('/')}/$cleanName"
 }
 
+fun normalizeWorkspacePath(value: String): String {
+	val clean = value.trim().removePrefix("@/")
+	if (clean.isEmpty()) throw IllegalArgumentException("A destination path is required")
+	if (clean.startsWith('/') || clean.contains('\\')) throw IllegalArgumentException("The path must stay inside Clara's workspace")
+	val segments = clean.split('/')
+	if (segments.any { it.isBlank() || it == "." || it == ".." || it.any { character -> character.code < 32 } }) {
+		throw IllegalArgumentException("The path contains an invalid segment")
+	}
+	return segments.joinToString("/")
+}
+
 private fun List<WorkspaceEntry>.workspaceSorted(): List<WorkspaceEntry> =
 	sortedWith(compareByDescending<WorkspaceEntry> { it.directory }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
