@@ -56,6 +56,7 @@ import clara.app.ui.screens.CalendarScreen
 import clara.app.ui.screens.ChatSurface
 import clara.app.ui.screens.ConnectScreen
 import clara.app.ui.screens.DiagnosticsScreen
+import clara.app.ui.screens.FilesScreen
 import clara.app.ui.screens.MoreScreen
 import clara.app.ui.screens.OverviewScreen
 import clara.app.ui.screens.ProfileScreen
@@ -261,6 +262,7 @@ private fun PairedClaraApp(
 					onUnpaired()
 				}
 			AppDestination.DIAGNOSTICS -> DiagnosticsScreen(repository)
+			AppDestination.FILES -> FilesScreen(repository)
 			else -> NativeDetailWorkSurface(navigation.destination)
 		}
 	}

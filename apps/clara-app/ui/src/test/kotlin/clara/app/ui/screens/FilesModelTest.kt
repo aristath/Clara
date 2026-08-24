@@ -119,4 +119,12 @@ class FilesModelTest {
 		assertEquals(listOf("Archive"), moved.entries.map { it.name })
 		assertTrue(moved.apply(WorkspaceMutation.Delete("notes/Archive")).entries.isEmpty())
 	}
+
+	@Test
+	fun `workspace destination accepts nested relative paths only`() {
+		assertEquals("archive/today.md", normalizeWorkspacePath("@/archive/today.md"))
+		assertThrows(IllegalArgumentException::class.java) { normalizeWorkspacePath("/etc/passwd") }
+		assertThrows(IllegalArgumentException::class.java) { normalizeWorkspacePath("notes/../secret") }
+		assertThrows(IllegalArgumentException::class.java) { normalizeWorkspacePath("notes//secret") }
+	}
 }
