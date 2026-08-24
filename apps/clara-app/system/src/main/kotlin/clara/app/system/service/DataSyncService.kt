@@ -26,17 +26,19 @@ import clara.app.system.pipe.EndpointLadder
 import clara.app.system.pipe.PipeConnector
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.SyncEngine
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -491,35 +493,39 @@ class DataSyncService : Service() {
 	suspend fun rpc(
 		method: String,
 		params: JsonObject = JsonObject(emptyMap()),
-	): JsonElement {
-		val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
-		val response = conn.request(conn.rpc(method, params), timeoutMs = 45_000)
-		if (response["ok"]?.jsonPrimitive?.booleanOrNull != true) {
-			val reason = (response["error"] as? JsonPrimitive)?.content ?: "Request failed"
-			error(reason)
+	): JsonElement =
+		performPipeIo {
+			val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+			val response = conn.request(conn.rpc(method, params), timeoutMs = 45_000)
+			if (response["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+				val reason = (response["error"] as? JsonPrimitive)?.content ?: "Request failed"
+				error(reason)
+			}
+			(response["result"] ?: JsonNull).also { result -> db.cacheRpc(method, params, result) }
 		}
-		return (response["result"] ?: JsonNull).also { result -> db.cacheRpc(method, params, result) }
-	}
 
 	/** Download into app-private cache; publication occurs only after SHA-256 verification. */
 	suspend fun downloadFile(
 		remote: RemoteFile,
 		expectedSha256: String? = null,
-	): DownloadedFile = fileTransfer.download(remote, expectedSha256)
+	): DownloadedFile = performPipeIo { fileTransfer.download(remote, expectedSha256) }
 
 	/** Upload a local staged file over the currently authenticated pipe. */
 	suspend fun uploadFile(
 		pending: PendingUpload,
 		onProgress: (sent: Long, total: Long) -> Unit = { _, _ -> },
-	): UploadResult {
-		val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
-		return PipeFileUpload(conn).upload(pending, onProgress)
-	}
+	): UploadResult =
+		performPipeIo {
+			val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+			PipeFileUpload(conn).upload(pending, onProgress)
+		}
 
 	/** Discard a resumable upload from Core after a deliberate user cancellation. */
 	suspend fun cancelUpload(uploadId: String) {
-		val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
-		PipeFileUpload(conn).cancel(uploadId)
+		performPipeIo {
+			val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+			PipeFileUpload(conn).cancel(uploadId)
+		}
 	}
 
 	fun mirrorRows(entity: String): List<JsonObject> =
@@ -791,6 +797,12 @@ class DataSyncService : Service() {
 		}
 	}
 }
+
+/** Keep every blocking pipe operation off Android's main thread, regardless of its caller. */
+internal suspend fun <T> performPipeIo(
+	dispatcher: CoroutineDispatcher = Dispatchers.IO,
+	operation: suspend () -> T,
+): T = withContext(dispatcher) { operation() }
 
 data class ConnectionSnapshot(
 	val connected: Boolean = false,
