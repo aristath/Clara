@@ -4,6 +4,8 @@ import android.content.Context
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
+import clara.app.system.files.DownloadedFile
+import clara.app.system.files.RemoteFile
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -24,6 +26,11 @@ interface ClaraDataSource : AutoCloseable {
 		method: String,
 		params: JsonObject = JsonObject(emptyMap()),
 	): JsonElement
+
+	suspend fun download(
+		remote: RemoteFile,
+		expectedSha256: String? = null,
+	): DownloadedFile
 }
 
 /** Production data source: local mirror/outbox plus the live service pipe. */
@@ -62,6 +69,12 @@ class ServiceClaraDataSource(
 		val cached = mirror.cachedRpc(method, params) ?: error("Clara is offline and this view has not been loaded yet")
 		return kotlinx.serialization.json.Json.parseToJsonElement(cached)
 	}
+
+	override suspend fun download(
+		remote: RemoteFile,
+		expectedSha256: String?,
+	): DownloadedFile =
+		(DataSyncService.INSTANCE ?: error("Clara is offline")).downloadFile(remote, expectedSha256)
 
 	override fun close() {
 		mirror.close()

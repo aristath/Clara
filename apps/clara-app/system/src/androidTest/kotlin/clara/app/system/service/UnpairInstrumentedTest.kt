@@ -27,6 +27,9 @@ class UnpairInstrumentedTest {
 			db.saveDraft("chat:new", "private draft")
 			db.enqueueOutbox("todo.create", buildJsonObject { put("title", "private") }, "unpair-test")
 		}
+		val cachedDownload = File(context.cacheDir, "clara-downloads/test/content.bin")
+		cachedDownload.parentFile!!.mkdirs()
+		cachedDownload.writeText("private attachment")
 		assertTrue(DataSyncService.hasPairing(context))
 		assertTrue(context.getDatabasePath(MirrorDb.NAME).exists())
 
@@ -36,5 +39,6 @@ class UnpairInstrumentedTest {
 		assertFalse(context.getDatabasePath(MirrorDb.NAME).exists())
 		assertFalse(File(context.filesDir, "device_identity.bin").exists())
 		assertFalse(File(context.filesDir, "device_pubkey.bin").exists())
+		assertFalse(File(context.cacheDir, "clara-downloads").exists())
 	}
 }

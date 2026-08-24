@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import clara.app.system.data.ClaraDataSource
+import clara.app.system.files.DownloadedFile
+import clara.app.system.files.RemoteFile
 import clara.app.system.data.ClaraRepository
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
@@ -116,6 +118,8 @@ private class FakeSystemSource(
 	}
 
 	override suspend fun rpc(method: String, params: JsonObject): JsonElement = rpcValues[method] ?: error("missing $method")
+
+	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile = error("unused")
 
 	override fun close() = Unit
 }
