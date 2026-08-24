@@ -21,7 +21,9 @@ import clara.app.system.data.ClaraRepository
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.files.WorkspaceFileUiActions
+import clara.app.ui.files.ArtifactUiActions
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonElement
@@ -230,6 +232,39 @@ class SystemScreensInstrumentedTest {
 		compose.waitUntil(5_000) { source.lastUpload != null && actions.discarded.contains(pending.uploadId) }
 		compose.onNodeWithText("test-upload.bin uploaded to Clara").assertIsDisplayed()
 	}
+
+	@Test
+	fun artifactsBrowsePreviewAndRetryRetainedImageUpload() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		val verified = File(context.cacheDir, "clara-downloads/test/garden.png").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2)) }
+		val staged = File(context.cacheDir, "artifact-upload.png").apply { writeBytes(byteArrayOf(3, 4)) }
+		val pending = PendingUpload(file = staged, source = clara.app.system.files.RemoteFileSource.ASSET, filename = "artifact-upload.png", mimeType = "image/png")
+		val actions = FakeArtifactActions(listOf(pending))
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"assets.list" to
+						buildJsonArray {
+							add(buildJsonObject {
+								put("id", "asset-1"); put("filename", "garden.png"); put("mimeType", "image/png"); put("sizeBytes", 2)
+								put("width", 800); put("height", 600); put("source", "camera"); put("createdAt", 99)
+							})
+						},
+				),
+				downloadValue = DownloadedFile(verified, "garden.png", "image/png", 2, "0".repeat(64)),
+			)
+		compose.setContent { ClaraTheme { ArtifactsScreen(ClaraRepository(source), actions) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("garden.png").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("garden.png").performClick()
+		compose.onNodeWithText("800 × 600 px").assertIsDisplayed()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Open").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithContentDescription("Back to artifacts").performClick()
+		compose.onNode(hasScrollAction()).performScrollToIndex(4)
+		compose.onNodeWithText("Retry").performClick()
+		compose.waitUntil(5_000) { source.lastUpload?.uploadId == pending.uploadId && actions.discarded.contains(pending.uploadId) }
+		compose.onNodeWithText("artifact-upload.png added to Clara's artifacts").assertIsDisplayed()
+	}
 }
 
 private class FakeSystemSource(
@@ -265,9 +300,16 @@ private class FakeSystemSource(
 		onProgress(pending.file.length(), pending.file.length())
 		return UploadResult(
 			pending.uploadId,
-			buildJsonObject {
-				put("name", pending.filename); put("path", pending.path ?: pending.filename); put("type", "file")
-				put("sizeBytes", pending.file.length()); put("extension", ".bin"); put("textLike", false); put("image", false)
+			if (pending.source == clara.app.system.files.RemoteFileSource.ASSET) {
+				buildJsonObject {
+					put("id", pending.uploadId); put("filename", pending.filename); put("mimeType", pending.mimeType)
+					put("sizeBytes", pending.file.length()); put("width", 1); put("height", 1); put("source", "upload"); put("createdAt", 1)
+				}
+			} else {
+				buildJsonObject {
+					put("name", pending.filename); put("path", pending.path ?: pending.filename); put("type", "file")
+					put("sizeBytes", pending.file.length()); put("extension", ".bin"); put("textLike", false); put("image", false)
+				}
 			},
 		)
 	}
@@ -284,6 +326,20 @@ private class FakeWorkspaceActions(
 	override suspend fun stageUpload(uri: Uri, directory: String, overwrite: Boolean): PendingUpload = error("unused")
 	override suspend fun pendingUploads(): List<PendingUpload> = pending
 	override suspend fun discardUpload(uploadId: String) { discarded += uploadId }
+	override fun open(download: DownloadedFile) = Unit
+	override fun share(download: DownloadedFile) = Unit
+	override suspend fun export(download: DownloadedFile, destination: Uri) = Unit
+}
+
+private class FakeArtifactActions(
+	private val pending: List<PendingUpload> = emptyList(),
+) : ArtifactUiActions {
+	val discarded = mutableListOf<String>()
+
+	override suspend fun stageUpload(uri: Uri): PendingUpload = error("unused")
+	override suspend fun pendingUploads(): List<PendingUpload> = pending
+	override suspend fun discardUpload(uploadId: String) { discarded += uploadId }
+	override suspend fun decodePreview(download: DownloadedFile): ImageBitmap? = null
 	override fun open(download: DownloadedFile) = Unit
 	override fun share(download: DownloadedFile) = Unit
 	override suspend fun export(download: DownloadedFile, destination: Uri) = Unit
