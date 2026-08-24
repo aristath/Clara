@@ -15,11 +15,18 @@ data class PendingUpload(
 	val uploadId: String = UUID.randomUUID().toString(),
 	val file: File,
 	val source: RemoteFileSource,
+	val purpose: UploadPurpose = if (source == RemoteFileSource.ASSET) UploadPurpose.ARTIFACT else UploadPurpose.WORKSPACE,
 	val path: String? = null,
 	val filename: String = file.name,
 	val mimeType: String = "application/octet-stream",
 	val overwrite: Boolean = false,
 )
+
+enum class UploadPurpose {
+	ARTIFACT,
+	CHAT,
+	WORKSPACE,
+}
 
 data class UploadResult(
 	val uploadId: String,

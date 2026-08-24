@@ -1,15 +1,22 @@
 package clara.app.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MoreVert
@@ -26,6 +35,7 @@ import androidx.compose.material.icons.outlined.ThumbDownOffAlt
 import androidx.compose.material.icons.outlined.ThumbUpOffAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
@@ -46,20 +56,38 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.chat.ChatController
 import clara.app.system.chat.ChatMsg
 import clara.app.system.chat.ChatPart
 import clara.app.system.chat.ChatSession
+import clara.app.system.chat.encodedChatContent
+import clara.app.system.chat.imageFromUpload
 import clara.app.system.data.ClaraRepository
+import clara.app.system.files.DownloadedFile
+import clara.app.system.files.PendingUpload
+import clara.app.system.files.RemoteFile
+import clara.app.system.files.RemoteFileSource
 import clara.app.system.service.DataSyncService
 import clara.app.ui.components.QuietCard
+import clara.app.ui.files.AndroidChatImageUiActions
+import clara.app.ui.files.ChatImageUiActions
+import clara.app.ui.files.UploadQueueCard
 import clara.app.ui.model.string
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -74,7 +102,13 @@ private data class AgentChoice(
 fun ChatSurface(
 	repository: ClaraRepository,
 	controller: ChatController,
+	providedImageActions: ChatImageUiActions? = null,
+	requestImage: (((Uri?) -> Unit) -> Unit)? = null,
 ) {
+	val context = LocalContext.current
+	val defaultImageActions = remember(context) { AndroidChatImageUiActions(context) }
+	val imageActions = providedImageActions ?: defaultImageActions
+	val scope = rememberCoroutineScope()
 	val mirrorRevision by DataSyncService.dataRevision.collectAsState()
 	var liveRevision by remember { mutableIntStateOf(0) }
 	var sessionMenu by remember { mutableStateOf(false) }
@@ -85,6 +119,77 @@ fun ChatSurface(
 	var agentDialog by remember { mutableStateOf(false) }
 	var agents by remember { mutableStateOf<List<AgentChoice>>(emptyList()) }
 	var draft by remember(controller.activeSessionId) { mutableStateOf(controller.draft()) }
+	var draftImages by remember(controller.activeSessionId) { mutableStateOf(controller.draftImages()) }
+	var pendingUploads by remember { mutableStateOf<List<PendingUpload>>(emptyList()) }
+	var activeUpload by remember { mutableStateOf<PendingUpload?>(null) }
+	var uploadSent by remember { mutableStateOf(0L) }
+	var uploadTotal by remember { mutableStateOf(0L) }
+	var uploadJob by remember { mutableStateOf<Job?>(null) }
+	var uploadError by remember { mutableStateOf<String?>(null) }
+
+	fun setImages(images: List<ChatPart.Image>) {
+		draftImages = images
+		controller.updateDraftImages(images)
+	}
+
+	fun startUpload(pending: PendingUpload) {
+		uploadJob?.cancel()
+		activeUpload = pending
+		uploadSent = 0
+		uploadTotal = pending.file.length()
+		uploadError = null
+		uploadJob =
+			scope.launch {
+				val result =
+					withContext(Dispatchers.IO) {
+						repository.upload(pending) { sent, total ->
+							scope.launch {
+								if (activeUpload?.uploadId == pending.uploadId) {
+									uploadSent = sent
+									uploadTotal = total
+								}
+							}
+						}
+					}
+				if (result.isSuccess) {
+					val image = result.getOrNull()?.result?.let(::imageFromUpload)
+					if (image != null) {
+						setImages((draftImages + image).distinctBy { it.assetId })
+						runCatching { withContext(Dispatchers.IO) { imageActions.discardUpload(pending.uploadId) } }
+						pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
+					} else {
+						uploadError = "Clara returned an invalid image attachment"
+					}
+				} else {
+					uploadError = result.exceptionOrNull()?.message ?: "Image upload failed"
+				}
+				activeUpload = null
+				uploadJob = null
+			}
+	}
+
+	fun discardUpload(pending: PendingUpload) {
+		if (activeUpload?.uploadId == pending.uploadId) uploadJob?.cancel()
+		scope.launch {
+			if (repository.connection.value.connected) withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
+			runCatching { withContext(Dispatchers.IO) { imageActions.discardUpload(pending.uploadId) } }
+			pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
+			if (activeUpload?.uploadId == pending.uploadId) activeUpload = null
+		}
+	}
+
+	fun stageSelectedImage(uri: Uri?) {
+		if (uri == null) return
+		scope.launch {
+			runCatching { imageActions.stageImage(uri) }
+				.onSuccess { pending ->
+					pendingUploads = pendingUploads + pending
+					startUpload(pending)
+				}.onFailure { uploadError = it.message ?: "Could not prepare the selected image" }
+		}
+	}
+
+	val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::stageSelectedImage)
 
 	DisposableEffect(controller) {
 		val detachEvents = controller.attach()
@@ -108,6 +213,9 @@ fun ChatSurface(
 					}
 					.orEmpty()
 		}
+	}
+	LaunchedEffect(imageActions) {
+		pendingUploads = runCatching { imageActions.pendingUploads() }.getOrDefault(emptyList())
 	}
 
 	val sessions = remember(mirrorRevision, liveRevision) { controller.sessions() }
@@ -203,14 +311,55 @@ fun ChatSurface(
 				modifier = Modifier.weight(1f).fillMaxWidth(),
 				verticalArrangement = Arrangement.spacedBy(6.dp),
 			) {
-				items(messages, key = { it.id }) { message -> ChatMessageRow(repository, message) }
+				items(messages, key = { it.id }) { message -> ChatMessageRow(repository, message, imageActions) }
 			}
+		}
+		if (draftImages.isNotEmpty()) {
+			FlowRow(
+				modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+				horizontalArrangement = Arrangement.spacedBy(6.dp),
+				verticalArrangement = Arrangement.spacedBy(6.dp),
+			) {
+				draftImages.forEach { image ->
+					Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+						Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
+							Text(image.filename, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 210.dp))
+							IconButton(onClick = { setImages(draftImages.filterNot { it.assetId == image.assetId }) }) {
+								Icon(Icons.Outlined.Close, contentDescription = "Remove ${image.filename}")
+							}
+						}
+					}
+				}
+			}
+		}
+		pendingUploads.forEach { pending ->
+			UploadQueueCard(
+				pending = pending,
+				active = activeUpload?.uploadId == pending.uploadId,
+				sent = uploadSent,
+				total = uploadTotal,
+				onRetry = { startUpload(pending) },
+				onDiscard = { discardUpload(pending) },
+			)
+		}
+		uploadError?.let {
+			Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
 		}
 		Row(
 			Modifier.fillMaxWidth().padding(10.dp),
 			verticalAlignment = Alignment.Bottom,
 			horizontalArrangement = Arrangement.spacedBy(8.dp),
 		) {
+			IconButton(
+				onClick = {
+					if (requestImage != null) requestImage(::stageSelectedImage)
+					else imagePicker.launch(arrayOf("image/*"))
+				},
+				enabled = activeUpload == null,
+			) {
+				if (activeUpload != null) CircularProgressIndicator(Modifier.size(24.dp))
+				else Icon(Icons.Outlined.AttachFile, contentDescription = "Attach image")
+			}
 			OutlinedTextField(
 				value = draft,
 				onValueChange = { draft = it },
@@ -222,15 +371,20 @@ fun ChatSurface(
 			FilledIconButton(
 				onClick = {
 					val text = draft.trim()
+					val content = encodedChatContent(text, draftImages)
+					val queued =
 					if (running && active != null) {
-						repository.mutate("chat.steer", buildJsonObject { put("sessionId", active); put("content", text) })
+						repository.mutate("chat.steer", buildJsonObject { put("sessionId", active); put("content", content) }).isSuccess
 					} else {
-						controller.send(text)
+						controller.send(text, draftImages)
 					}
-					draft = ""
-					controller.updateDraft("")
+					if (queued) {
+						draft = ""
+						setImages(emptyList())
+						controller.updateDraft("")
+					}
 				},
-				enabled = draft.isNotBlank(),
+				enabled = (draft.isNotBlank() || draftImages.isNotEmpty()) && pendingUploads.isEmpty(),
 			) { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = if (running) "Steer Clara" else "Send message") }
 		}
 	}
@@ -296,6 +450,7 @@ private fun AgentChoiceRow(
 private fun ChatMessageRow(
 	repository: ClaraRepository,
 	message: ChatMsg,
+	imageActions: ChatImageUiActions,
 ) {
 	val user = message.role == "user"
 	Row(
@@ -313,7 +468,7 @@ private fun ChatMessageRow(
 				if (message.content.isNotBlank()) Text(message.content, style = MaterialTheme.typography.bodyLarge)
 				message.parts.forEach { part ->
 					when (part) {
-						is ChatPart.Image -> QuietCard { Text("Image · ${part.filename}", style = MaterialTheme.typography.labelMedium) }
+						is ChatPart.Image -> ChatImagePart(repository, part, imageActions)
 						is ChatPart.Tool -> ToolPart(part)
 					}
 				}
@@ -326,6 +481,39 @@ private fun ChatMessageRow(
 				}
 				if (message.pending) Text("QUEUED", style = MaterialTheme.typography.labelSmall)
 			}
+		}
+	}
+}
+
+@Composable
+private fun ChatImagePart(
+	repository: ClaraRepository,
+	part: ChatPart.Image,
+	actions: ChatImageUiActions,
+) {
+	var preview by remember(part.assetId) { mutableStateOf<ImageBitmap?>(null) }
+	var download by remember(part.assetId) { mutableStateOf<DownloadedFile?>(null) }
+	var loading by remember(part.assetId) { mutableStateOf(true) }
+	LaunchedEffect(part.assetId) {
+		val loaded = withContext(Dispatchers.IO) { repository.download(RemoteFile(RemoteFileSource.ASSET, part.assetId)) }.getOrNull()
+		download = loaded
+		preview = loaded?.let { runCatching { actions.decodePreview(it) }.getOrNull() }
+		loading = false
+	}
+	QuietCard {
+		Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+			val bitmap = preview
+			if (bitmap != null) {
+				Image(
+					bitmap = bitmap,
+					contentDescription = part.alt ?: part.filename,
+					contentScale = ContentScale.Fit,
+					modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).clickable { download?.let(actions::open) },
+				)
+			} else if (loading) {
+				CircularProgressIndicator()
+			}
+			Text("Image · ${part.filename}", style = MaterialTheme.typography.labelMedium)
 		}
 	}
 }

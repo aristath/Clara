@@ -49,6 +49,20 @@ class LocalUploadStoreTest {
 		}
 
 	@Test
+	fun `keeps chat and artifact upload recovery queues separate`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument("photo.png", "image/png", 3), byteArrayOf(1, 2, 3))
+			val store = LocalUploadStore(temporary, source)
+
+			val chat = store.stageUri("content://images/chat", RemoteFileSource.ASSET, purpose = UploadPurpose.CHAT)
+			val artifact = store.stageUri("content://images/artifact", RemoteFileSource.ASSET)
+
+			assertEquals(UploadPurpose.CHAT, chat.purpose)
+			assertEquals(UploadPurpose.ARTIFACT, artifact.purpose)
+			assertEquals(setOf(chat, artifact), store.pending().toSet())
+		}
+
+	@Test
 	fun `rejects a workspace document without destination path`() =
 		runTest {
 			val source = FakeDocuments(UploadDocument("notes.txt", "text/plain", 1), byteArrayOf(1))

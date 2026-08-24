@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.files.PendingUpload
+import clara.app.system.files.UploadPurpose
 import clara.app.ui.components.QuietCard
 import java.text.DecimalFormat
 
@@ -39,7 +40,8 @@ fun UploadQueueCard(
 				Column(Modifier.weight(1f).padding(start = 10.dp)) {
 					Text(pending.filename, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 					Text(
-						pending.path?.let { "@/$it" } ?: "Clara artifact library",
+						pending.path?.let { "@/$it" }
+							?: if (pending.purpose == UploadPurpose.CHAT) "Waiting to attach to chat" else "Clara artifact library",
 						style = MaterialTheme.typography.labelSmall,
 						fontFamily = FontFamily.Monospace,
 					)

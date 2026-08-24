@@ -7,9 +7,14 @@ import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.util.Collections
+import java.util.UUID
 
 /** One chat message for display. [pending] = optimistic (not yet mirrored). */
 data class ChatMsg(
@@ -27,6 +32,9 @@ sealed interface ChatPart {
 		val filename: String,
 		val mimeType: String,
 		val alt: String?,
+		val width: Int? = null,
+		val height: Int? = null,
+		val sizeBytes: Long? = null,
 	) : ChatPart
 
 	data class Tool(
@@ -57,11 +65,18 @@ interface ChatController {
 
 	fun messages(): List<ChatMsg>
 
-	fun send(text: String)
+	fun send(
+		text: String,
+		images: List<ChatPart.Image> = emptyList(),
+	): Boolean
 
 	fun draft(): String
 
 	fun updateDraft(value: String)
+
+	fun draftImages(): List<ChatPart.Image>
+
+	fun updateDraftImages(images: List<ChatPart.Image>)
 
 	fun attach(): () -> Unit
 }
@@ -75,8 +90,9 @@ class ChatModel(
 	context: Context,
 ) : ChatController,
 	AutoCloseable {
-	private val db = MirrorDb(context)
-	private val prefs: SharedPreferences = context.getSharedPreferences("chat", Context.MODE_PRIVATE)
+	private val appContext = context.applicationContext
+	private val db = MirrorDb(appContext)
+	private val prefs: SharedPreferences = appContext.getSharedPreferences("chat", Context.MODE_PRIVATE)
 	private val json = Json { ignoreUnknownKeys = true }
 
 	@Volatile
@@ -157,7 +173,7 @@ class ChatModel(
 				val text = rendered.text
 				if (text.isEmpty() && rendered.parts.isEmpty()) continue // empty pre-run assistant placeholder
 				val role = o["role"]?.jsonPrimitive?.content ?: "user"
-				if (role == "user") mirroredUserContents += text
+				if (role == "user") mirroredUserContents += messageFingerprint(text, rendered.parts)
 				out +=
 					ChatMsg(
 						id = o["id"]?.jsonPrimitive?.content ?: "",
@@ -174,7 +190,7 @@ class ChatModel(
 		val kept = ArrayList<ChatMsg>()
 		synchronized(pending) {
 			for (p in pending) {
-				if (p.content in mirroredUserContents) continue
+				if (messageFingerprint(p.content, p.parts) in mirroredUserContents) continue
 				kept += p
 			}
 			pending.clear()
@@ -215,13 +231,32 @@ class ChatModel(
 	 * (`{"version":1,"parts":[{type:"text",text},...]}`) — render only the
 	 * text parts. Plain (non-JSON) content passes through unchanged.
 	 */
-	override fun send(text: String) {
+	override fun send(
+		text: String,
+		images: List<ChatPart.Image>,
+	): Boolean {
 		val trimmed = text.trim()
-		if (trimmed.isEmpty()) return
-		val service = DataSyncService.INSTANCE ?: return
-		if (!service.sendChat(trimmed, activeSessionId)) return
-		pending += ChatMsg(id = "p-${System.currentTimeMillis()}", role = "user", content = trimmed, createdAt = System.currentTimeMillis())
+		if (trimmed.isEmpty() && images.isEmpty()) return false
+		val content = encodedChatContent(trimmed, images)
+		val service = DataSyncService.INSTANCE
+		val queued = queueChatMessage(
+			content = content,
+			sessionId = activeSessionId,
+			sendLive = service?.let { live -> { body, session -> live.sendChat(body, session) } },
+			enqueueOffline = { payload, key -> db.enqueueOutbox("chat.send", payload, key) },
+			wake = { DataSyncService.start(appContext) },
+		)
+		if (!queued) return false
+		pending +=
+			ChatMsg(
+				id = "p-${System.currentTimeMillis()}",
+				role = "user",
+				content = trimmed,
+				createdAt = System.currentTimeMillis(),
+				parts = images,
+			)
 		notifyChanged()
+		return true
 	}
 
 	override fun draft(): String = db.loadDraft(draftKey()).orEmpty()
@@ -230,7 +265,15 @@ class ChatModel(
 		if (value.isEmpty()) db.deleteDraft(draftKey()) else db.saveDraft(draftKey(), value)
 	}
 
+	override fun draftImages(): List<ChatPart.Image> = decodeImageDraft(db.loadDraft(imageDraftKey()))
+
+	override fun updateDraftImages(images: List<ChatPart.Image>) {
+		if (images.isEmpty()) db.deleteDraft(imageDraftKey()) else db.saveDraft(imageDraftKey(), encodeImageDraft(images))
+	}
+
 	private fun draftKey(): String = "chat:${activeSessionId ?: "new"}"
+
+	private fun imageDraftKey(): String = "chat-images:${activeSessionId ?: "new"}"
 
 	/** Wire-up to process-wide service events; returns a removal handle. */
 	override fun attach(): () -> Unit {
@@ -330,6 +373,9 @@ internal object DisplayContent {
 								po["filename"]?.jsonPrimitive?.content ?: "image",
 								po["mimeType"]?.jsonPrimitive?.content ?: "image/*",
 								po["alt"]?.jsonPrimitive?.content,
+								po["width"]?.jsonPrimitive?.content?.toIntOrNull(),
+								po["height"]?.jsonPrimitive?.content?.toIntOrNull(),
+								po["sizeBytes"]?.jsonPrimitive?.content?.toLongOrNull(),
 							)
 					}
 
@@ -344,3 +390,92 @@ internal object DisplayContent {
 		}
 	}
 }
+
+fun encodedChatContent(
+	text: String,
+	images: List<ChatPart.Image>,
+): String {
+	val cleanText = text.trim()
+	if (images.isEmpty()) return cleanText
+	return buildJsonObject {
+		put("version", 1)
+		put(
+			"parts",
+			buildJsonArray {
+				if (cleanText.isNotEmpty()) add(buildJsonObject { put("type", "text"); put("text", cleanText) })
+				images.forEach { image -> add(image.toJson()) }
+			},
+		)
+	}.toString()
+}
+
+internal fun queueChatMessage(
+	content: String,
+	sessionId: String?,
+	sendLive: ((String, String?) -> Boolean)?,
+	enqueueOffline: (JsonObject, String) -> Boolean,
+	wake: () -> Unit,
+): Boolean {
+	if (sendLive != null) return sendLive(content, sessionId)
+	val queued =
+		enqueueOffline(
+			buildJsonObject {
+				put("content", content)
+				sessionId?.let { put("sessionId", it) }
+			},
+			"chat-${UUID.randomUUID()}",
+		)
+	if (queued) wake()
+	return queued
+}
+
+fun imageFromUpload(value: JsonObject): ChatPart.Image? {
+	val id =
+		((value["id"] ?: value["assetId"]) as? JsonPrimitive)
+			?.content
+			?.takeIf(String::isNotBlank)
+			?: return null
+	val filename = (value["filename"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank) ?: return null
+	val mimeType = (value["mimeType"] as? JsonPrimitive)?.content?.takeIf { it.startsWith("image/") } ?: return null
+	return ChatPart.Image(
+		assetId = id,
+		filename = filename,
+		mimeType = mimeType,
+		alt = (value["alt"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank) ?: filename,
+		width = (value["width"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it > 0 },
+		height = (value["height"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it > 0 },
+		sizeBytes = (value["sizeBytes"] as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it >= 0 },
+	)
+}
+
+private fun messageFingerprint(
+	text: String,
+	parts: List<ChatPart>,
+): String =
+	buildString {
+		append(text)
+		parts.filterIsInstance<ChatPart.Image>().forEach { image -> append('\u0000').append(image.assetId) }
+	}
+
+internal fun encodeImageDraft(images: List<ChatPart.Image>): String =
+	buildJsonArray { images.forEach { add(it.toJson()) } }.toString()
+
+internal fun decodeImageDraft(value: String?): List<ChatPart.Image> =
+	runCatching {
+		(Json.parseToJsonElement(value ?: return emptyList()) as JsonArray).mapNotNull { element ->
+			imageFromUpload(element.jsonObject)
+		}
+	}.getOrDefault(emptyList())
+
+private fun ChatPart.Image.toJson(): JsonObject =
+	buildJsonObject {
+		put("type", "image")
+		put("assetId", assetId)
+		put("filename", filename)
+		put("mimeType", mimeType)
+		alt?.let { put("alt", it) }
+		width?.let { put("width", it) }
+		height?.let { put("height", it) }
+		sizeBytes?.let { put("sizeBytes", it) }
+		put("source", "upload")
+	}
