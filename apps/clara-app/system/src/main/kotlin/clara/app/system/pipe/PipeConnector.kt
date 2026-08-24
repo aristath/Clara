@@ -38,6 +38,8 @@ class PipeConnector(
 	private val scope: CoroutineScope,
 	val endpoint: BoxEndpoint,
 	pinnedBoxPubkey: ByteArray,
+	/** Local SOCKS5 proxy (the app's own Tor) — required for .onion hosts. */
+	socksPort: Int? = null,
 ) : AutoCloseable {
 	private val ssl: SSLSocket
 	private val out: BufferedOutputStream
@@ -73,8 +75,21 @@ class PipeConnector(
 	init {
 		ssl =
 			try {
-				val plain = Socket()
-				plain.connect(addressFor(endpoint), 10_000)
+				val plain =
+					if (socksPort != null) {
+						// Through the app's local Tor: SOCKS5 CONNECT with
+						// ATYP=domain, so tor resolves the (unresolvable
+						// locally) .onion hostname.
+						val tunnel = Socket()
+						tunnel.connect(InetSocketAddress("127.0.0.1", socksPort), 10_000)
+						tunnel.soTimeout = 15_000
+						socks5Connect(tunnel, endpoint.host, endpoint.port)
+						tunnel
+					} else {
+						val s = Socket()
+						s.connect(connectAddressFor(endpoint), 20_000)
+						s
+					}
 				val factory = PinnedBoxTrust.sslContext(pinnedBoxPubkey).socketFactory
 				val tls = factory.createSocket(plain, endpoint.host, endpoint.port, true) as SSLSocket
 				tls.startHandshake() // throws if the box identity doesn't match the pin
@@ -87,12 +102,86 @@ class PipeConnector(
 		pump = scope.launch { pumpLoop() }
 	}
 
-	private fun addressFor(endpoint: BoxEndpoint): InetSocketAddress =
+	/**
+	 * .onion hosts must NOT be resolved locally (the local resolver can't see
+	 * them) — handed to the SOCKS5 proxy for remote resolution. Plain hosts
+	 * resolve locally as before.
+	 */
+	private fun connectAddressFor(endpoint: BoxEndpoint): InetSocketAddress =
 		if (endpoint.host.startsWith("[")) {
 			InetSocketAddress(Inet6Address.getByName(endpoint.host.removeSurrounding("[", "]")), endpoint.port)
 		} else {
 			InetSocketAddress(endpoint.host, endpoint.port)
 		}
+
+	/** Minimal SOCKS5 CONNECT (no auth) through the app's local Tor. */
+	private fun socks5Connect(
+		tunnel: Socket,
+		host: String,
+		port: Int,
+	) {
+		val in_ = tunnel.getInputStream()
+		val out = tunnel.getOutputStream()
+		out.write(byteArrayOf(0x05, 0x01, 0x00)) // SOCKS5, method: no auth
+		out.flush()
+		val greet = ByteArray(2)
+		if (readFully(in_, greet) != 2 || greet[0].toInt() != 0x05 || greet[1].toInt() != 0x00) {
+			throw PipeError("socks5 greeting failed")
+		}
+		val name = host.toByteArray(Charsets.US_ASCII)
+		if (name.size > 255) throw PipeError("onion hostname too long")
+		val req = ByteArray(6 + name.size + 2)
+		req[0] = 0x05 // SOCKS5
+		req[1] = 0x01 // CONNECT
+		req[2] = 0x00 // reserved
+		req[3] = 0x03 // ATYP: domain name (tor does the DNS)
+		req[4] = name.size.toByte()
+		name.copyInto(req, 5)
+		req[5 + name.size] = (port ushr 8).toByte()
+		req[5 + name.size + 1] = port.toByte()
+		out.write(req)
+		out.flush()
+		val head = ByteArray(4)
+		if (readFully(in_, head) != 4 || head[0].toInt() != 0x05 || head[1].toInt() != 0x00) {
+			throw PipeError("socks5 connect rejected: code ${head[1].toInt()}")
+		}
+		// Drain the bound address the reply carries (atyp-dependent length).
+		val atyp = head[3].toInt()
+		val addrLen =
+			when (atyp) {
+				0x01 -> {
+					4
+				}
+
+				// ipv4
+				0x04 -> {
+					16
+				}
+
+				// ipv6
+				else -> {
+					if (atyp != 0x03) throw PipeError("socks5 reply: unexpected atyp $atyp")
+					val dlen = in_.read()
+					if (dlen < 0) throw PipeError("socks5 reply: short")
+					dlen
+				}
+			}
+		val rest = ByteArray(addrLen + 2)
+		readFully(in_, rest)
+	}
+
+	private fun readFully(
+		in_: java.io.InputStream,
+		buf: ByteArray,
+	): Int {
+		var off = 0
+		while (off < buf.size) {
+			val n = in_.read(buf, off, buf.size - off)
+			if (n < 0) return off
+			off += n
+		}
+		return off
+	}
 
 	/**
 	 * Send a frame and suspend until its reply. Replies are matched by `req`

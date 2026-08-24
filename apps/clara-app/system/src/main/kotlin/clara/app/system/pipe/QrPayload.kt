@@ -3,14 +3,17 @@ package clara.app.system.pipe
 import java.net.URLDecoder
 
 /**
- * A parsed Clara pairing QR (`clara-pipe://v2`).
+ * A parsed Clara pairing QR (`clara-pipe://v3`).
  *
  * Everything the phone needs for scan-and-pair: the box identity to pin
- * (TLS trust anchor), the LAN endpoint to dial, and the one-time pairing
- * token that proves the web session (no PIN, no manual entry).
+ * (TLS trust anchor), the Tor onion to dial (the global door — works from
+ * any network), the one-time pairing token that proves the web session
+ * (no PIN, no manual entry), and the LAN endpoint as a hint (manual /
+ * advanced paths only).
  */
 data class PairingInfo(
 	val boxPubkeyB64: String,
+	val onion: String?,
 	val host: String,
 	val port: Int,
 	val pairingToken: String,
@@ -20,12 +23,12 @@ data class PairingInfo(
 }
 
 /**
- * Parses `clara-pipe://v2?pk=...&host=...&port=...&token=...&exp=...`.
+ * Parses `clara-pipe://v3?pk=...&host=...&port=...&onion=...&token=...&exp=...`.
  * Query values are URL-decoded (the box percent-encodes base64's `+/=`).
  * Returns null on anything malformed — the caller shows a friendly error.
  */
 object QrPayload {
-	private const val PREFIX = "clara-pipe://v2?"
+	private const val PREFIX = "clara-pipe://v3?"
 
 	fun parse(raw: String): PairingInfo? {
 		val trimmed = raw.trim()
@@ -44,8 +47,16 @@ object QrPayload {
 		val port = params["port"]?.toIntOrNull() ?: return null
 		val token = params["token"] ?: return null
 		val exp = params["exp"]?.toLongOrNull() ?: return null
+		val onion = params["onion"]?.takeIf { it.endsWith(".onion") }
 		if (pk.length < 43 || host.isEmpty() || token.isEmpty()) return null
-		return PairingInfo(boxPubkeyB64 = pk, host = host, port = port, pairingToken = token, expiresAt = exp)
+		return PairingInfo(
+			boxPubkeyB64 = pk,
+			onion = onion,
+			host = host,
+			port = port,
+			pairingToken = token,
+			expiresAt = exp,
+		)
 	}
 
 	private fun decode(value: String): String =
