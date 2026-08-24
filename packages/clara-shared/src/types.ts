@@ -161,6 +161,8 @@ export interface EventDateParts {
 	hour?: number
 	minute?: number
 	second?: number
+	/** IANA time-zone identifier for this wall-clock time, for example Europe/Athens. */
+	timeZone?: string
 }
 
 export interface CalendarEvent {

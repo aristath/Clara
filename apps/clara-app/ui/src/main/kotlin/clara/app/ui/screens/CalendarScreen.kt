@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -43,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
@@ -60,6 +63,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
@@ -76,6 +80,7 @@ data class EventRow(
 	val duration: String,
 	val recurrence: String?,
 	val location: String,
+	val timeZone: String,
 )
 
 data class EventDraft(
@@ -86,12 +91,14 @@ data class EventDraft(
 	val end: String = "",
 	val recurrence: String = "none",
 	val location: String = "",
+	val timeZone: String = ZoneId.systemDefault().id,
 ) {
 	fun validationError(): String? {
 		if (title.isBlank()) return "A title is required"
 		val startAt = parseEventDate(start, allDay) ?: return if (allDay) "Use YYYY-MM-DD for the start" else "Use YYYY-MM-DD HH:MM for the start"
 		val endAt = parseEventDate(end, allDay) ?: return if (allDay) "Use YYYY-MM-DD for the end" else "Use YYYY-MM-DD HH:MM for the end"
 		if (endAt < startAt) return "The event cannot end before it starts"
+		if (runCatching { ZoneId.of(timeZone) }.isFailure) return "Choose a valid time zone"
 		return null
 	}
 
@@ -111,6 +118,7 @@ data class EventDraft(
 					put("hour", startAt.hour)
 					put("minute", startAt.minute)
 				}
+				put("timeZone", timeZone)
 			}
 			put("duration", eventDuration(startAt, endAt, allDay))
 			putJsonObject("metadata") { if (location.isNotBlank()) put("location", location.trim()) }
@@ -177,6 +185,7 @@ private fun eventRows(rows: List<JsonObject>): List<EventRow> =
 			duration = row.string("duration") ?: "PT0S",
 			recurrence = recurrence,
 			location = row.objectValue("metadata")?.string("location").orEmpty(),
+			timeZone = at.string("timeZone") ?: ZoneId.systemDefault().id,
 		)
 	}.sortedBy { it.start }
 
@@ -233,6 +242,7 @@ fun CalendarScreen(repository: ClaraRepository) {
 							},
 						recurrence = it.recurrence ?: "none",
 						location = it.location,
+						timeZone = it.timeZone,
 					)
 				} ?: EventDraft(start = now.format(eventDateTime), end = now.plusHours(1).format(eventDateTime)),
 			onDismiss = { creating = false; editing = null },
@@ -337,6 +347,7 @@ private fun EventCard(
 				)
 				if (event.location.isNotBlank()) Text(event.location, style = MaterialTheme.typography.bodyMedium)
 				if (event.recurrence != null) Text("Repeats ${event.recurrence}", style = MaterialTheme.typography.labelSmall)
+				if (!event.allDay) Text(event.timeZone, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 			}
 			IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Edit ${event.title}") }
 			onDelete?.let { delete -> IconButton(onClick = delete) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete ${event.title}") } }
@@ -354,6 +365,7 @@ private fun EventEditor(
 	onSave: (EventDraft) -> Unit,
 ) {
 	var draft by remember(initial) { mutableStateOf(initial) }
+	var choosingTimeZone by remember { mutableStateOf(false) }
 	val error = draft.validationError()
 	AlertDialog(
 		onDismissRequest = onDismiss,
@@ -377,9 +389,23 @@ private fun EventEditor(
 				}
 				OutlinedTextField(draft.start, { draft = draft.copy(start = it) }, label = { Text(if (draft.allDay) "Start · YYYY-MM-DD" else "Start · YYYY-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth())
 				OutlinedTextField(draft.end, { draft = draft.copy(end = it) }, label = { Text(if (draft.allDay) "End · YYYY-MM-DD" else "End · YYYY-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth())
+				if (!draft.allDay) {
+					Text("Time zone", style = MaterialTheme.typography.labelMedium)
+					TextButton(
+						onClick = { choosingTimeZone = true },
+						modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Change time zone from ${draft.timeZone}" },
+					) {
+						Text(draft.timeZone, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+						Text("Change")
+					}
+				}
 				OutlinedTextField(draft.location, { draft = draft.copy(location = it) }, label = { Text("Location") }, modifier = Modifier.fillMaxWidth())
 				Text("Repeat", style = MaterialTheme.typography.labelMedium)
-				Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+				FlowRow(
+					horizontalArrangement = Arrangement.spacedBy(6.dp),
+					verticalArrangement = Arrangement.spacedBy(6.dp),
+					maxItemsInEachRow = 2,
+				) {
 					listOf("none", "daily", "weekly", "monthly").forEach { repeat ->
 						FilterChip(draft.recurrence == repeat, { draft = draft.copy(recurrence = repeat) }, label = { Text(repeat) })
 					}
@@ -388,6 +414,63 @@ private fun EventEditor(
 			}
 		},
 		confirmButton = { Button(onClick = { onSave(draft) }, enabled = error == null) { Text("Save") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+	if (choosingTimeZone) {
+		TimeZonePicker(
+			selected = draft.timeZone,
+			onSelect = { draft = draft.copy(timeZone = it); choosingTimeZone = false },
+			onDismiss = { choosingTimeZone = false },
+		)
+	}
+}
+
+internal fun availableTimeZones(
+	query: String,
+	localZone: String = ZoneId.systemDefault().id,
+): List<String> {
+	val needle = query.trim().lowercase()
+	return ZoneId.getAvailableZoneIds()
+		.asSequence()
+		.filter { needle.isEmpty() || it.lowercase().contains(needle) }
+		.sortedWith(compareBy<String> { if (it == localZone) 0 else if (it == "UTC") 1 else 2 }.thenBy { it })
+		.take(100)
+		.toList()
+}
+
+@Composable
+private fun TimeZonePicker(
+	selected: String,
+	onSelect: (String) -> Unit,
+	onDismiss: () -> Unit,
+) {
+	var query by remember { mutableStateOf("") }
+	val zones = remember(query) { availableTimeZones(query) }
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Choose time zone") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				OutlinedTextField(
+					value = query,
+					onValueChange = { query = it },
+					label = { Text("Search cities or regions") },
+					modifier = Modifier.fillMaxWidth(),
+				)
+				LazyColumn(Modifier.height(300.dp)) {
+					items(zones, key = { it }) { zone ->
+						TextButton(
+							onClick = { onSelect(zone) },
+							modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Use time zone $zone" },
+						) {
+							Text(zone, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+							if (zone == selected) Text("Current", style = MaterialTheme.typography.labelSmall)
+						}
+					}
+				}
+			}
+		},
+		confirmButton = {},
 		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
 	)
 }

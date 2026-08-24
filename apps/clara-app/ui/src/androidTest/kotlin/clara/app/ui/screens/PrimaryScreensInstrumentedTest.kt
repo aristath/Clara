@@ -29,6 +29,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -120,6 +121,9 @@ class PrimaryScreensInstrumentedTest {
 
 		compose.onNodeWithContentDescription("Add event").performClick()
 		compose.onNodeWithText("Title").performTextInput("Review")
+		compose.onNodeWithContentDescription("Change time zone from ${java.time.ZoneId.systemDefault().id}").performClick()
+		compose.onNodeWithText("Search cities or regions").performTextInput("UTC")
+		compose.onNodeWithContentDescription("Use time zone UTC").performClick()
 		compose.onNodeWithText("Save").performClick()
 
 		compose.onNodeWithContentDescription("Edit Planning").performClick()
@@ -132,6 +136,7 @@ class PrimaryScreensInstrumentedTest {
 		compose.runOnIdle {
 			assertEquals(listOf("event.create", "event.update", "event.delete"), source.enqueued.map { it.first })
 			assertEquals("Review", source.enqueued.first().second["title"]?.toString()?.trim('"'))
+			assertEquals("UTC", source.enqueued.first().second["at"]?.jsonObject?.get("timeZone")?.toString()?.trim('"'))
 			assertEquals(7, source.enqueued.last().second["id"]?.toString()?.toInt())
 		}
 	}
@@ -216,6 +221,7 @@ private fun eventRow(start: LocalDateTime): JsonObject =
 		put("at", buildJsonObject {
 			put("year", start.year); put("month", start.monthValue); put("day", start.dayOfMonth)
 			put("hour", start.hour); put("minute", start.minute)
+			put("timeZone", "Europe/Athens")
 		})
 		put("metadata", buildJsonObject { put("location", "Studio") })
 	}

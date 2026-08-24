@@ -24,6 +24,10 @@ const dateObjectSchema = {
 		minute: { type: "integer", minimum: 0, maximum: 59, description: "Minute from 0 to 59." },
 		second: { type: "integer", minimum: 0, maximum: 59, description: "Second from 0 to 59." },
 		millisecond: { type: "integer", minimum: 0, maximum: 999, description: "Millisecond from 0 to 999." },
+		timeZone: {
+			type: "string",
+			description: "IANA time-zone identifier for the local wall time, for example Europe/Athens.",
+		},
 	},
 } as const
 

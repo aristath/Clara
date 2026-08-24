@@ -10,6 +10,7 @@ import "./calendar.css"
 
 const EVENTS_KEY = ["events"] as const
 const DAY_MS = 24 * 60 * 60 * 1000
+const LOCAL_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
 
 interface DurationParts {
 	years: number
@@ -53,6 +54,15 @@ function inputToAt(value: string, allDay: boolean): EventDateParts | null {
 function inputToDate(value: string, allDay: boolean): Date | null {
 	const at = inputToAt(value, allDay)
 	return at ? dateFromAt(at) : null
+}
+
+function validTimeZone(value: string): boolean {
+	try {
+		new Intl.DateTimeFormat("en", { timeZone: value }).format(0)
+		return true
+	} catch {
+		return false
+	}
 }
 
 function dateFromAt(at: EventDateParts): Date {
@@ -215,6 +225,7 @@ export function CalendarView() {
 	const [atInput, setAtInput] = useState("")
 	const [endInput, setEndInput] = useState("")
 	const [allDay, setAllDay] = useState(false)
+	const [timeZone, setTimeZone] = useState(LOCAL_TIME_ZONE)
 	const [notice, setNotice] = useState("")
 	const [formOpen, setFormOpen] = useState(false)
 	const [showPast, setShowPast] = useState(false)
@@ -226,6 +237,7 @@ export function CalendarView() {
 		setTitle("")
 		setDescription("")
 		setAllDay(false)
+		setTimeZone(LOCAL_TIME_ZONE)
 		const now = new Date()
 		const start = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T09:00`
 		setAtInput(start)
@@ -241,6 +253,7 @@ export function CalendarView() {
 		setAtInput(atToInput(event.at, event.allDay))
 		setEndInput(eventEndInput(event))
 		setAllDay(event.allDay)
+		setTimeZone(event.at.timeZone ?? LOCAL_TIME_ZONE)
 		setNotice("")
 		setFormOpen(true)
 	}
@@ -251,6 +264,7 @@ export function CalendarView() {
 			const duration = durationFromInputs(atInput, endInput, allDay)
 			if (!title.trim()) throw new Error("Title is required")
 			if (!at) throw new Error(allDay ? "Pick a valid start date" : "Pick a valid start date and time")
+			if (!validTimeZone(timeZone)) throw new Error("Choose a valid IANA time zone")
 			if (duration === null)
 				throw new Error(
 					allDay
@@ -261,7 +275,7 @@ export function CalendarView() {
 				title: title.trim(),
 				description: description.trim(),
 				allDay,
-				at,
+				at: { ...at, timeZone },
 				duration,
 			}
 			return editingId === null ? clara.events.create(input) : clara.events.update(editingId, input)
@@ -323,6 +337,7 @@ export function CalendarView() {
 				{event.recurrence ? <Badge tone="active">recurring</Badge> : null}
 				{eventSpansMultipleDays(event) ? <Badge tone="warning">multi-day</Badge> : null}
 				{event.allDay ? <Badge tone="neutral">all day</Badge> : null}
+				{!event.allDay && event.at.timeZone ? <Badge tone="neutral">{event.at.timeZone}</Badge> : null}
 			</div>
 		)
 	}
@@ -453,6 +468,15 @@ export function CalendarView() {
 						onChange={updateStartInput}
 						required
 					/>
+					{!allDay ? (
+						<TextInput
+							label="Time zone"
+							value={timeZone}
+							onChange={setTimeZone}
+							placeholder="Europe/Athens"
+							required
+						/>
+					) : null}
 					<TextInput
 						label={allDay ? "End date" : "Ends"}
 						type={allDay ? "date" : "datetime-local"}
