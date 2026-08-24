@@ -127,4 +127,38 @@ class SettingsRestorationInstrumentedTest {
 		onNodeWithText("Save tool permissions").performScrollTo().performClick()
 		waitUntil(timeoutMillis = 5_000) { source.loadDraft("settings:basic") == null }
 	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun memoryBackendEditsAndSecretsSurviveRestorationAndClearAfterSave() = runComposeUiTest {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"settings.get" to settingsSnapshot(),
+					"tools.list" to buildJsonObject { put("tools", buildJsonArray {}) },
+				),
+			)
+		val repository = ClaraRepository(source)
+		val restoration = StateRestorationTester(this)
+		restoration.setContent { ClaraTheme { SettingsScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Memory").performScrollTo().performClick()
+		onNodeWithTag("Memory collection").performScrollTo().performTextReplacement("phone_memories")
+		onNodeWithTag("Vector store config").performScrollTo().performTextReplacement("{\"host\":\"db\",\"password\":\"vector-secret\"}")
+		onNodeWithTag("Embedding API key").performScrollTo().performTextInput("embedding-secret")
+		waitUntil(timeoutMillis = 5_000) {
+			source.loadSensitiveDraft("settings:memory").orEmpty().contains("embedding-secret")
+		}
+		assertFalse(source.loadDraft("settings:basic").orEmpty().contains("embedding-secret"))
+		restoration.emulateSaveAndRestore()
+
+		onNodeWithText("Save memory backend").performScrollTo().performClick()
+		val patch = source.enqueued.single().second["patch"]!!.jsonObject
+		val mem0 = (patch["memoryStore"]!!.jsonObject["mem0"]!!.jsonObject)
+		assertEquals("phone_memories", mem0["collectionName"]?.toString()?.trim('"'))
+		assertEquals("embedding-secret", mem0["embeddingApiKey"]?.toString()?.trim('"'))
+		assertEquals("vector-secret", mem0["vectorStoreConfig"]!!.jsonObject["password"]?.toString()?.trim('"'))
+		waitUntil(timeoutMillis = 5_000) { source.loadSensitiveDraft("settings:memory") == null }
+	}
 }
