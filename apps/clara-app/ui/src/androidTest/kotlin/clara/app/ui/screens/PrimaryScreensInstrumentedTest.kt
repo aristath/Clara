@@ -124,6 +124,32 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun archivedChatCanBeOpenedAndRestored() {
+		val source = FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}))
+		val controller =
+			FakeChatController(
+				sessions =
+					listOf(
+						ChatSession("session-1", "Project", 2),
+						ChatSession("session-old", "Old project", 1, archived = true),
+					),
+			)
+		compose.setContent { ClaraTheme { ChatSurface(ClaraRepository(source), controller) } }
+
+		compose.onNodeWithText("Project").performClick()
+		compose.onNodeWithText("Archived chats (1)").performClick()
+		compose.onNodeWithText("Old project").performClick()
+		compose.onNodeWithContentDescription("Chat actions").performClick()
+		compose.onNodeWithText("Restore from archive").performClick()
+
+		compose.runOnIdle {
+			assertEquals("session-old", controller.activeSessionId)
+			assertEquals("session.archive", source.enqueued.single().first)
+			assertEquals("false", source.enqueued.single().second["archived"].toString())
+		}
+	}
+
+	@Test
 	fun chatUploadsPersistsAndSendsAnImageOnlyMessage() {
 		val local = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "chat-test.png").apply {
 			writeBytes(byteArrayOf(1, 2, 3))
@@ -235,6 +261,7 @@ class PrimaryScreensInstrumentedTest {
 
 private class FakeChatController(
 	private val messages: List<ChatMsg> = emptyList(),
+	private val sessions: List<ChatSession> = listOf(ChatSession("session-1", "Project", 1)),
 ) : ChatController {
 	override var activeSessionId: String? = "session-1"
 	val sent = mutableListOf<String>()
@@ -245,7 +272,7 @@ private class FakeChatController(
 	override fun onChange(block: () -> Unit): () -> Unit = {}
 	override fun setActiveSession(id: String?) { activeSessionId = id }
 	override fun newChat() { activeSessionId = null }
-	override fun sessions(): List<ChatSession> = listOf(ChatSession("session-1", "Project", 1))
+	override fun sessions(): List<ChatSession> = sessions
 	override fun messages(): List<ChatMsg> = messages
 	override fun send(text: String, images: List<ChatPart.Image>): Boolean = true.also { sent += text; sentImages += images }
 	override fun draft(): String = draftValue

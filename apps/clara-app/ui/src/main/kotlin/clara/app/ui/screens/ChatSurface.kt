@@ -116,6 +116,7 @@ fun ChatSurface(
 	var rename by remember { mutableStateOf(false) }
 	var renameValue by remember { mutableStateOf("") }
 	var deleteSession by remember { mutableStateOf(false) }
+	var archivedDialog by remember { mutableStateOf(false) }
 	var agentDialog by remember { mutableStateOf(false) }
 	var agents by remember { mutableStateOf<List<AgentChoice>>(emptyList()) }
 	var draft by remember(controller.activeSessionId) { mutableStateOf(controller.draft()) }
@@ -219,9 +220,12 @@ fun ChatSurface(
 	}
 
 	val sessions = remember(mirrorRevision, liveRevision) { controller.sessions() }
+	val currentSessions = sessions.filterNot(ChatSession::archived)
+	val archivedSessions = sessions.filter(ChatSession::archived)
 	val messages = remember(mirrorRevision, liveRevision, controller.activeSessionId) { controller.messages() }
 	val active = controller.activeSessionId
-	val activeName = sessions.firstOrNull { it.id == active }?.name ?: "New chat"
+	val activeSession = sessions.firstOrNull { it.id == active }
+	val activeName = activeSession?.name ?: "New chat"
 	val running =
 		remember(mirrorRevision, active) {
 			active != null &&
@@ -247,7 +251,7 @@ fun ChatSurface(
 							sessionMenu = false
 						},
 					)
-					sessions.forEach { session ->
+					currentSessions.forEach { session ->
 						DropdownMenuItem(
 							text = { Text(session.name) },
 							onClick = {
@@ -255,6 +259,14 @@ fun ChatSurface(
 								draft = controller.draft()
 								sessionMenu = false
 							},
+						)
+					}
+					if (archivedSessions.isNotEmpty()) {
+						HorizontalDivider()
+						DropdownMenuItem(
+							text = { Text("Archived chats (${archivedSessions.size})") },
+							leadingIcon = { Icon(Icons.Outlined.Archive, null) },
+							onClick = { archivedDialog = true; sessionMenu = false },
 						)
 					}
 				}
@@ -277,11 +289,11 @@ fun ChatSurface(
 						onClick = { active?.let { repository.mutate("session.compact", buildJsonObject { put("sessionId", it) }) }; actionsMenu = false },
 					)
 					DropdownMenuItem(
-						text = { Text("Archive") },
+						text = { Text(if (activeSession?.archived == true) "Restore from archive" else "Archive") },
 						leadingIcon = { Icon(Icons.Outlined.Archive, null) },
 						onClick = {
-							active?.let { repository.mutate("session.archive", buildJsonObject { put("sessionId", it); put("archived", true) }) }
-							controller.newChat()
+							active?.let { repository.mutate("session.archive", buildJsonObject { put("sessionId", it); put("archived", activeSession?.archived != true) }) }
+							if (activeSession?.archived != true) controller.newChat()
 							actionsMenu = false
 						},
 					)
@@ -401,6 +413,28 @@ fun ChatSurface(
 				) { Text("Save") }
 			},
 			dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } },
+		)
+	}
+	if (archivedDialog) {
+		AlertDialog(
+			onDismissRequest = { archivedDialog = false },
+			title = { Text("Archived chats") },
+			text = {
+				Column {
+					archivedSessions.forEach { session ->
+						TextButton(
+							onClick = {
+								controller.setActiveSession(session.id)
+								draft = controller.draft()
+								archivedDialog = false
+							},
+							modifier = Modifier.fillMaxWidth(),
+						) { Text(session.name, modifier = Modifier.fillMaxWidth()) }
+					}
+				}
+			},
+			confirmButton = {},
+			dismissButton = { TextButton(onClick = { archivedDialog = false }) { Text("Close") } },
 		)
 	}
 	if (deleteSession) {

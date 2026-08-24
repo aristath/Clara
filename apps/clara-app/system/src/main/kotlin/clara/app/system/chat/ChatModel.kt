@@ -7,6 +7,7 @@ import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -53,6 +54,7 @@ data class ChatSession(
 	val id: String,
 	val name: String,
 	val updatedAt: Long,
+	val archived: Boolean = false,
 )
 
 /** Test seam for the native chat surface. */
@@ -142,18 +144,7 @@ class ChatModel(
 	override fun sessions(): List<ChatSession> {
 		val out = ArrayList<ChatSession>()
 		for ((_, payload) in db.rows("sessions")) {
-			try {
-				val o = json.parseToJsonElement(payload).jsonObject
-				val id = o["id"]?.jsonPrimitive?.content ?: continue
-				if (o["archived_at"] != null) continue
-				out +=
-					ChatSession(
-						id = id,
-						name = o["name"]?.jsonPrimitive?.content ?: "Session",
-						updatedAt = o["updated_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
-					)
-			} catch (_: Exception) {
-			}
+			parseChatSession(payload)?.let(out::add)
 		}
 		return out.sortedByDescending { it.updatedAt }
 	}
@@ -336,6 +327,17 @@ class ChatModel(
 		private const val KEY_SESSION = "active_session"
 	}
 }
+
+internal fun parseChatSession(payload: String): ChatSession? =
+	runCatching {
+		val row = Json.parseToJsonElement(payload).jsonObject
+		ChatSession(
+			id = row["id"]?.jsonPrimitive?.content ?: return null,
+			name = row["name"]?.jsonPrimitive?.content ?: "Session",
+			updatedAt = row["updated_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
+			archived = row["archived_at"]?.let { it !is JsonNull } == true,
+		)
+	}.getOrNull()
 
 /** Pure renderer for the box's message content envelope (JVM-testable). */
 internal object DisplayText {
