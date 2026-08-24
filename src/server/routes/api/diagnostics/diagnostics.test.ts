@@ -101,4 +101,20 @@ describe("/api/diagnostics", () => {
 			},
 		])
 	})
+
+	it("reports the installed Core version", async () => {
+		loadSettingsMock.mockResolvedValue({
+			llmBaseUrl: "http://llm/v1",
+			llmApiKey: "local",
+			defaultModel: "m",
+			contextSize: 0,
+			workspace: "/tmp/profile",
+			mcpServers: [],
+		})
+
+		const res = await GET()
+		const body = (await res.json()) as { core?: { version?: string } }
+
+		expect(body.core?.version).toBe("0.0.1")
+	})
 })

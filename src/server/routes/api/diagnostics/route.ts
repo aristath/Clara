@@ -8,6 +8,7 @@ import { getOrCreatePool } from "$lib/server/integrations/mcp-pool"
 import { errorMessage, modelCapabilitiesFor, recommendedModels } from "@clara/shared"
 import { readChatEmbeddingStats } from "$lib/server/chat/search"
 import { appRoot } from "$lib/server/core/app-root"
+import packageMetadata from "../../../../../package.json"
 
 const execFileAsync = promisify(execFile)
 
@@ -23,6 +24,7 @@ export async function GET() {
 	const model = settings.defaultModel
 	return json({
 		now: Date.now(),
+		core: { version: packageMetadata.version },
 		uptimeSeconds: Math.round(process.uptime()),
 		settings: {
 			llmBaseUrl: settings.llmBaseUrl,

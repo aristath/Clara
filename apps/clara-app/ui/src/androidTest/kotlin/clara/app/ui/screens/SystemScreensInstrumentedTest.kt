@@ -100,6 +100,7 @@ class SystemScreensInstrumentedTest {
 	fun diagnosticsCanQueueChatMemoryIndexing() {
 		val diagnostics =
 			buildJsonObject {
+				put("core", buildJsonObject { put("version", "2026.8.24-core") })
 				put("uptimeSeconds", 60)
 				put("llm", buildJsonObject { put("ok", true) })
 				put("settings", buildJsonObject { put("defaultModel", "qwen") })
@@ -121,6 +122,26 @@ class SystemScreensInstrumentedTest {
 		compose.onNodeWithText("Index missing chat memory").performClick()
 		compose.runOnIdle { assertEquals("chatEmbeddings.index", source.enqueued.single().first) }
 		compose.onNodeWithText("Chat indexing queued").assertIsDisplayed()
+	}
+
+	@Test
+	fun diagnosticsShowsVersionsAndSharesRedactedReport() {
+		val source = FakeSystemSource(diagnosticsValues())
+		var shared = ""
+		compose.setContent {
+			ClaraTheme {
+				DiagnosticsScreen(ClaraRepository(source), appVersion = "2026.8.24") { shared = it }
+			}
+		}
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Share redacted report").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("2026.8.24").assertIsDisplayed()
+		compose.onNodeWithText("2026.8.24-core").assertIsDisplayed()
+		compose.onNodeWithText("Share redacted report").performClick()
+		compose.runOnIdle {
+			assertTrue(shared.contains("Android app: 2026.8.24"))
+			assertTrue(shared.contains("Clara Core: 2026.8.24-core"))
+		}
 	}
 
 	@Test
@@ -602,6 +623,7 @@ private fun diagnosticsValues(): Map<String, JsonElement> =
 	mapOf(
 		"diagnostics.get" to
 			buildJsonObject {
+				put("core", buildJsonObject { put("version", "2026.8.24-core") })
 				put("uptimeSeconds", 60)
 				put("llm", buildJsonObject { put("ok", true) })
 				put("settings", buildJsonObject { put("defaultModel", "qwen") })
