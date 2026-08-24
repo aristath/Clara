@@ -1,5 +1,6 @@
 import { createReadStream } from "node:fs"
-import { mkdir, open, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
+import { createHash, randomUUID } from "node:crypto"
+import { link, mkdir, open, readdir, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises"
 import { basename, dirname, extname, join, relative as pathRelative, resolve, sep } from "node:path"
 import { errorCode } from "@clara/shared"
 import { CLARA_DIR } from "../core/paths.ts"
@@ -223,6 +224,46 @@ export async function openWorkspaceReadStream(path: string) {
 		mimeType: mimeTypeFor(target.absolute),
 		filename: basename(target.absolute),
 	}
+}
+
+/** Atomically publish a verified staging file without buffering it in memory. */
+export async function publishWorkspaceStagedFile(
+	path: string,
+	stagedPath: string,
+	opts: { overwrite: boolean; sha256: string },
+): Promise<WorkspaceFileEntry> {
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), forWrite: true })
+	if (!target.relative) throw new Error("A file path is required")
+	assertNotProtected(target.relative)
+	await mkdir(dirname(target.absolute), { recursive: true })
+	const existing = await stat(target.absolute).catch((err: unknown) => {
+		if (errorCode(err) === "ENOENT") return null
+		throw err
+	})
+	if (existing && !existing.isFile()) throw new Error("Destination is not a file")
+	if (existing && !opts.overwrite) {
+		if (await fileHasSha256(target.absolute, opts.sha256))
+			return workspaceEntryFor(target.relative, target.absolute)
+		throw new Error("Destination already exists")
+	}
+	if (!existing) {
+		await link(stagedPath, target.absolute)
+		return workspaceEntryFor(target.relative, target.absolute)
+	}
+	const temporary = join(dirname(target.absolute), `.${basename(target.absolute)}.upload-${randomUUID()}`)
+	try {
+		await link(stagedPath, temporary)
+		await rename(temporary, target.absolute)
+	} finally {
+		await unlink(temporary).catch(() => undefined)
+	}
+	return workspaceEntryFor(target.relative, target.absolute)
+}
+
+async function fileHasSha256(path: string, expected: string): Promise<boolean> {
+	const hash = createHash("sha256")
+	for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
+	return hash.digest("hex") === expected
 }
 
 export function mimeTypeFor(path: string): string {
