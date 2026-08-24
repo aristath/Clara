@@ -1,0 +1,233 @@
+package clara.app.system.files
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.util.UUID
+
+data class UploadDocument(
+	val filename: String,
+	val mimeType: String?,
+	val declaredSize: Long?,
+)
+
+internal interface UploadDocumentSource {
+	fun inspect(uri: String): UploadDocument
+	fun open(uri: String): InputStream
+}
+
+/** Durable app-private staging for Android Storage Access Framework documents. */
+class LocalUploadStore internal constructor(
+	private val root: File,
+	private val documents: UploadDocumentSource,
+) {
+	constructor(context: Context) : this(
+		File(context.applicationContext.cacheDir, DIRECTORY),
+		ContentResolverDocuments(context.applicationContext.contentResolver),
+	)
+
+	suspend fun stage(
+		uri: Uri,
+		source: RemoteFileSource,
+		path: String? = null,
+		overwrite: Boolean = false,
+	): PendingUpload = stageUri(uri.toString(), source, path, overwrite)
+
+	internal suspend fun stageUri(
+		uri: String,
+		source: RemoteFileSource,
+		path: String? = null,
+		overwrite: Boolean = false,
+	): PendingUpload =
+		withContext(Dispatchers.IO) {
+			if (source == RemoteFileSource.WORKSPACE && path.isNullOrBlank()) {
+				throw LocalUploadException("path_required")
+			}
+			val document = documents.inspect(uri)
+			val filename = safeFilename(document.filename)
+			val limit = limitFor(source)
+			if (document.declaredSize != null && document.declaredSize !in 0..limit) {
+				throw LocalUploadException("file_too_large")
+			}
+			val uploadId = UUID.randomUUID().toString()
+			val directory = File(root, uploadId)
+			val temporary = File(directory, "$CONTENT_FILE.part")
+			val content = File(directory, CONTENT_FILE)
+			try {
+				if (!directory.mkdirs() && !directory.isDirectory) throw LocalUploadException("staging_unavailable")
+				copyBounded(documents.open(uri), temporary, limit)
+				if (!temporary.renameTo(content)) throw LocalUploadException("staging_publish_failed")
+				val pending =
+					PendingUpload(
+						uploadId = uploadId,
+						file = content,
+						source = source,
+						path = path,
+						filename = filename,
+						mimeType = safeMimeType(document.mimeType, filename),
+						overwrite = overwrite,
+					)
+				writeMetadata(directory, pending)
+				pending
+			} catch (error: Throwable) {
+				directory.deleteRecursively()
+				throw error
+			}
+		}
+
+	suspend fun pending(): List<PendingUpload> =
+		withContext(Dispatchers.IO) {
+			root.listFiles()
+				?.asSequence()
+				?.filter(File::isDirectory)
+				?.mapNotNull(::readMetadata)
+				?.sortedBy { it.file.lastModified() }
+				?.toList()
+				.orEmpty()
+		}
+
+	suspend fun discard(uploadId: String) =
+		withContext(Dispatchers.IO) {
+			if (!UPLOAD_ID.matches(uploadId)) throw LocalUploadException("invalid_upload_id")
+			val directory = File(root, uploadId)
+			val rootPath = root.canonicalFile.toPath()
+			if (directory.canonicalFile.parentFile?.toPath() != rootPath) throw LocalUploadException("invalid_upload_id")
+			directory.deleteRecursively()
+			Unit
+		}
+
+	private fun readMetadata(directory: File): PendingUpload? =
+		runCatching {
+			val objectValue = Json.parseToJsonElement(File(directory, METADATA_FILE).readText()) as JsonObject
+			val uploadId = objectValue.string("uploadId") ?: return null
+			if (!UPLOAD_ID.matches(uploadId) || directory.name != uploadId) return null
+			val file = File(directory, CONTENT_FILE)
+			if (!file.isFile) return null
+			PendingUpload(
+				uploadId = uploadId,
+				file = file,
+				source = RemoteFileSource.valueOf(objectValue.string("source") ?: return null),
+				path = objectValue.string("path"),
+				filename = objectValue.string("filename") ?: return null,
+				mimeType = objectValue.string("mimeType") ?: return null,
+				overwrite = objectValue.boolean("overwrite"),
+			)
+		}.getOrNull()
+
+	private fun writeMetadata(
+		directory: File,
+		pending: PendingUpload,
+	) {
+		val temporary = File(directory, "$METADATA_FILE.part")
+		val destination = File(directory, METADATA_FILE)
+		val value = buildJsonObject {
+			put("uploadId", pending.uploadId)
+			put("source", pending.source.name)
+			if (pending.path != null) put("path", pending.path)
+			put("filename", pending.filename)
+			put("mimeType", pending.mimeType)
+			put("overwrite", pending.overwrite)
+		}
+		FileOutputStream(temporary).use { output ->
+			output.write(value.toString().toByteArray())
+			output.fd.sync()
+		}
+		if (!temporary.renameTo(destination)) throw LocalUploadException("metadata_publish_failed")
+	}
+
+	private fun copyBounded(
+		input: InputStream,
+		destination: File,
+		limit: Long,
+	) {
+		input.use { source ->
+			FileOutputStream(destination).use { output ->
+				val buffer = ByteArray(64 * 1024)
+				var total = 0L
+				while (true) {
+					val count = source.read(buffer)
+					if (count < 0) break
+					total += count
+					if (total > limit) throw LocalUploadException("file_too_large")
+					output.write(buffer, 0, count)
+				}
+				output.fd.sync()
+			}
+		}
+	}
+
+	companion object {
+		const val DIRECTORY = "clara-uploads"
+		private const val CONTENT_FILE = "content"
+		private const val METADATA_FILE = "upload.json"
+		private const val MAX_WORKSPACE_BYTES = 512L * 1024 * 1024
+		private const val MAX_ASSET_BYTES = 32L * 1024 * 1024
+		private val UPLOAD_ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
+
+		private fun limitFor(source: RemoteFileSource): Long =
+			if (source == RemoteFileSource.ASSET) MAX_ASSET_BYTES else MAX_WORKSPACE_BYTES
+
+		private fun safeFilename(value: String): String {
+			val clean = value.trim().map { character ->
+				if (character == '/' || character == '\\' || character.code < 32) '_' else character
+			}.joinToString("").take(160)
+			if (clean.isBlank() || clean == "." || clean == "..") throw LocalUploadException("invalid_filename")
+			return clean
+		}
+
+		private fun safeMimeType(value: String?, filename: String): String {
+			val supplied = value?.trim()?.lowercase()
+			if (supplied != null && MIME_TYPE.matches(supplied)) return supplied
+			val extension = MimeTypeMap.getFileExtensionFromUrl(filename).lowercase()
+			return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+		}
+
+		private val MIME_TYPE = Regex("^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*(?:;[a-z0-9=._ -]+)?$")
+	}
+}
+
+class LocalUploadException(
+	val reason: String,
+) : RuntimeException(reason)
+
+private class ContentResolverDocuments(
+	private val resolver: ContentResolver,
+) : UploadDocumentSource {
+	override fun inspect(uri: String): UploadDocument {
+		val parsed = Uri.parse(uri)
+		var filename: String? = null
+		var size: Long? = null
+		resolver.query(parsed, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+			if (cursor.moveToFirst()) {
+				val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+				val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+				if (nameIndex >= 0 && !cursor.isNull(nameIndex)) filename = cursor.getString(nameIndex)
+				if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
+			}
+		}
+		return UploadDocument(
+			filename = filename ?: parsed.lastPathSegment?.substringAfterLast('/') ?: "upload",
+			mimeType = resolver.getType(parsed),
+			declaredSize = size,
+		)
+	}
+
+	override fun open(uri: String): InputStream =
+		resolver.openInputStream(Uri.parse(uri)) ?: throw LocalUploadException("document_unavailable")
+}
+
+private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.content
+
+private fun JsonObject.boolean(key: String): Boolean = string(key)?.toBooleanStrictOrNull() ?: false
