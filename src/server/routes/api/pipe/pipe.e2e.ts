@@ -275,7 +275,7 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 	it("pairs a fresh device via the web QR (one-time token, no PIN)", async () => {
 		// The web Connect screen mints the QR for the session's user.
 		const qr = await json<{ payload: string }>(await api("/api/pipe/qr"))
-		expect(qr.payload.startsWith("clara-pipe://v2?")).toBe(true)
+		expect(qr.payload.startsWith("clara-pipe://v3?")).toBe(true)
 		const [, query] = qr.payload.split("?")
 		const params = new URLSearchParams(query ?? "")
 		expect(params.get("pk")).toBe(boxPubkey)
