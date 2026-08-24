@@ -69,4 +69,21 @@ class McpSettingsModelTest {
 		val payload = parseClaraSettings(snapshot)!!.device.mcpServers[0].toDraft().copy(name = "renamed").deletePayload()
 		assertEquals("private", (payload["mcp"] as JsonObject)["name"]?.toString()?.trim('"'))
 	}
+
+	@Test
+	fun `optimistic reducer renames servers and hides replacement credentials`() {
+		val servers = parseClaraSettings(snapshot)!!.device.mcpServers
+		val original = servers[0].toDraft()
+		val changed = original.copy(
+			name = "renamed",
+			headers = original.headers.map { variable ->
+				if (variable.key == "Authorization") variable.copy(value = "Bearer replacement") else variable
+			},
+		)
+		val updated = servers.withQueuedUpsert(changed)
+		assertEquals(listOf("renamed", "files"), updated.map { it.name })
+		assertEquals("", updated[0].headers.first { it.key == "Authorization" }.value)
+		assertTrue(updated[0].headers.first { it.key == "Authorization" }.configured)
+		assertEquals(listOf("files"), updated.withoutServer("renamed").map { it.name })
+	}
 }
