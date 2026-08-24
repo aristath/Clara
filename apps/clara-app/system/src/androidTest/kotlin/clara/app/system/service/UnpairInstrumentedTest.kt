@@ -8,7 +8,11 @@ import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -16,9 +20,21 @@ import java.util.Base64
 
 @RunWith(AndroidJUnit4::class)
 class UnpairInstrumentedTest {
+	private lateinit var context: Context
+
+	@Before
+	fun reset() {
+		context = ApplicationProvider.getApplicationContext()
+		DataSyncService.unpair(context)
+	}
+
+	@After
+	fun clean() {
+		DataSyncService.unpair(context)
+	}
+
 	@Test
 	fun unpairErasesPairingIdentityAndAllOfflineData() {
-		val context = ApplicationProvider.getApplicationContext<Context>()
 		val boxKey = Base64.getEncoder().encodeToString(ByteArray(32))
 		DataSyncService.savePairing(context, boxKey, "ari", "box", 4100)
 		DeviceIdentity(context).publicKeyRaw
@@ -44,5 +60,28 @@ class UnpairInstrumentedTest {
 		assertFalse(File(context.filesDir, "device_pubkey.bin").exists())
 		assertFalse(File(context.cacheDir, "clara-downloads").exists())
 		assertFalse(File(context.cacheDir, "clara-uploads").exists())
+	}
+
+	@Test
+	fun rePairingTheSameBoxPreservesIdentityMirrorDraftsAndOutbox() {
+		val boxKey = Base64.getEncoder().encodeToString(ByteArray(32) { 7 })
+		DataSyncService.savePairing(context, boxKey, "ari", "old-box", 4100)
+		val identity = DeviceIdentity(context).publicKeyRaw
+		MirrorDb(context).use { db ->
+			db.upsertRows("todos", mapOf("todos:1" to "{\"id\":1}"))
+			db.saveDraft("chat:new", "unfinished")
+			db.enqueueOutbox("todo.create", buildJsonObject { put("title", "queued") }, "repair-test")
+		}
+
+		assertTrue(DataSyncService.isPairedBox(context, boxKey))
+		assertFalse(DataSyncService.isPairedBox(context, Base64.getEncoder().encodeToString(ByteArray(32) { 8 })))
+		DataSyncService.savePairing(context, boxKey, "", "new-box", 4200, pairingToken = "one-time", onion = "private.onion")
+
+		assertArrayEquals(identity, DeviceIdentity(context).publicKeyRaw)
+		MirrorDb(context).use { db ->
+			assertEquals("{\"id\":1}", db.rows("todos")["todos:1"])
+			assertEquals("unfinished", db.loadDraft("chat:new"))
+			assertEquals("repair-test", db.pendingOutbox(now = Long.MAX_VALUE).single().idemKey)
+		}
 	}
 }

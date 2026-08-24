@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -128,6 +129,10 @@ fun ClaraApp(
 	fun pair(info: PairingInfo) {
 		scanError = null
 		val onion = info.onion ?: return
+		if (paired && !DataSyncService.isPairedBox(context, info.boxPubkeyB64)) {
+			scanError = "That code belongs to another Clara box. Disconnect this phone first."
+			return
+		}
 		DataSyncService.savePairing(
 			context = context,
 			boxPubkeyB64 = info.boxPubkeyB64,
@@ -145,7 +150,6 @@ fun ClaraApp(
 		val raw = pairingLink ?: return@LaunchedEffect
 		val info = QrPayload.parse(raw)
 		when {
-			paired -> scanError = "This phone is already paired. Disconnect it before pairing with another box."
 			info == null -> scanError = "That pairing link is not valid"
 			info.expired() -> scanError = "The pairing link expired — refresh it on Clara's Connect screen"
 			info.onion == null -> scanError = "Clara's private route is not ready — refresh the link"
@@ -185,7 +189,18 @@ fun ClaraApp(
 				},
 			)
 		} else {
-			PairedClaraApp(context, onUnpaired = { paired = false })
+			PairedClaraApp(
+				context,
+				onRepair = {
+					scanError = null
+					if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+						showScanner = true
+					} else {
+						cameraPermission.launch(Manifest.permission.CAMERA)
+					}
+				},
+				onUnpaired = { paired = false },
+			)
 		}
 
 		if (showScanner) {
@@ -205,16 +220,23 @@ fun ClaraApp(
 						showScanner = false
 					},
 				)
-				Text(
-					"Point the camera at the code on Clara's Connect screen",
-					style = MaterialTheme.typography.bodyLarge,
-					modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background.copy(alpha = 0.86f)).padding(16.dp),
-				)
+				Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background.copy(alpha = 0.86f)).padding(16.dp)) {
+					Text("Point the camera at the code on Clara's Connect screen", style = MaterialTheme.typography.bodyLarge)
+					scanError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+				}
 				OutlinedButton(
 					onClick = { showScanner = false },
 					modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp),
 				) { Text("Cancel") }
 			}
+		}
+		if (paired && !showScanner && scanError != null) {
+			AlertDialog(
+				onDismissRequest = { scanError = null },
+				title = { Text("Could not re-pair") },
+				text = { Text(scanError.orEmpty()) },
+				confirmButton = { TextButton(onClick = { scanError = null }) { Text("Close") } },
+			)
 		}
 	}
 }
@@ -222,6 +244,7 @@ fun ClaraApp(
 @Composable
 private fun PairedClaraApp(
 	context: Context,
+	onRepair: () -> Unit,
 	onUnpaired: () -> Unit,
 ) {
 	val source = remember(context) { ServiceClaraDataSource(context) }
@@ -257,7 +280,7 @@ private fun PairedClaraApp(
 			AppDestination.OVERVIEW -> OverviewScreen(repository)
 			AppDestination.PROFILE -> ProfileScreen(repository)
 			AppDestination.CONNECT ->
-				ConnectScreen(repository) { targetContext ->
+				ConnectScreen(repository, onRepair = onRepair) { targetContext ->
 					repository.close()
 					chat.close()
 					DataSyncService.unpair(targetContext)

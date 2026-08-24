@@ -49,6 +49,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.torproject.jni.TorService
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -721,10 +722,23 @@ class DataSyncService : Service() {
 			return p.contains(KEY_BOX_PUBKEY) && (p.contains(KEY_ONION) || p.contains(KEY_HOST))
 		}
 
+		fun isPairedBox(
+			context: Context,
+			boxPubkeyB64: String,
+		): Boolean {
+			val stored = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_BOX_PUBKEY, null) ?: return false
+			return runCatching {
+				MessageDigest.isEqual(
+					android.util.Base64.decode(stored, android.util.Base64.DEFAULT),
+					android.util.Base64.decode(boxPubkeyB64, android.util.Base64.DEFAULT),
+				)
+			}.getOrDefault(false)
+		}
+
 		/**
-		 * Persist the pairing — called from the activity BEFORE the FGS
-		 * exists, so it must not touch [INSTANCE]. The dial loop reads the
-		 * box key + one-time token out of these prefs at auth time.
+		 * Persist the pairing before a first service start, or atomically replace
+		 * its route hints during re-pairing. A live service is then told to read
+		 * the fresh values and reconnect without clearing phone-owned state.
 		 */
 		fun savePairing(
 			context: Context,
@@ -753,6 +767,7 @@ class DataSyncService : Service() {
 			e.remove(KEY_PIN)
 			e.remove(KEY_PAIRING_TOKEN)
 			e.apply()
+			INSTANCE?.reconfigure()
 		}
 
 		/**

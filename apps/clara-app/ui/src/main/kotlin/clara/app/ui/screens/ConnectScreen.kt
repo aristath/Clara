@@ -97,6 +97,7 @@ fun parsePairedDevices(value: JsonObject?): List<PairedDevice> =
 @Composable
 fun ConnectScreen(
 	repository: ClaraRepository,
+	onRepair: () -> Unit = {},
 	onUnpair: (Context) -> Unit,
 ) {
 	val context = LocalContext.current
@@ -194,6 +195,12 @@ fun ConnectScreen(
 			QuietCard {
 				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 					Text("This phone", style = MaterialTheme.typography.titleLarge)
+					Text(
+						"Scan a fresh code from this Clara box to restore access or refresh its routes. Your offline data and drafts stay on this phone.",
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+					Button(onClick = onRepair, modifier = Modifier.fillMaxWidth()) { Text("Re-pair this phone") }
 					Text(
 						"Disconnecting erases this phone's identity, offline mirror, drafts, cache, and queued changes. The box keeps its own data.",
 						style = MaterialTheme.typography.bodyMedium,

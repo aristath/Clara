@@ -398,6 +398,44 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		})
 		expect((await c5.next()).t).toBe("auth.ack")
 		c5.close()
+
+		// Re-pairing the same installation also consumes its newly scanned QR.
+		const repairQr = await json<{ payload: string }>(await api("/api/pipe/qr"))
+		const repairToken = new URLSearchParams(repairQr.payload.split("?")[1] ?? "").get("token")
+		const c6 = await openClient()
+		openedClients.add(c6)
+		c6.send({ t: "hello", role: "phone", client: { name: "qr-phone", version: "0.0.1" } })
+		const c6Hello = await c6.next()
+		c6.send({
+			t: "auth",
+			phonePubkey: qrPhonePubkey,
+			signature: authSignature(String(c6Hello.authChallenge), qrPhonePubkey, keypair.privateKey),
+			pairingToken: repairToken,
+			label: "qr-phone",
+		})
+		expect((await c6.next()).t).toBe("auth.ack")
+		c6.close()
+
+		const c7 = await openClient()
+		openedClients.add(c7)
+		c7.send({ t: "hello", role: "phone", client: { name: "qr-phone-2", version: "0.0.1" } })
+		const c7Hello = await c7.next()
+		c7.send({
+			t: "auth",
+			phonePubkey: impostorPubkey,
+			signature: authSignature(String(c7Hello.authChallenge), impostorPubkey, keypair2.privateKey),
+			pairingToken: repairToken,
+			label: "qr-phone-2",
+		})
+		const repairReuse = await Promise.race<{ t: string; reason?: string }>([
+			c7.next().then((f) => ({ t: String(f.t), reason: typeof f.reason === "string" ? f.reason : undefined })),
+			new Promise<{ t: string; reason?: string }>((resolve) =>
+				c7.socket.on("close", () => resolve({ t: "closed" })),
+			),
+		])
+		if (repairReuse.t === "auth.reject") expect(repairReuse.reason).toBe("invalid_pairing_token")
+		expect(["auth.reject", "closed"]).toContain(repairReuse.t)
+		c7.close()
 	})
 
 	it("downloads workspace files and user assets in resumable, verified chunks", async () => {

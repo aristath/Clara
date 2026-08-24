@@ -537,10 +537,19 @@ async function handleAuth(conn: ConnectionState, frame: PipeFrame): Promise<void
 
 	const devices = getAppHandle()
 	const existing = devices.findDeviceByPubkey(pubkey)
+	const pairingToken = typeof frame.pairingToken === "string" ? frame.pairingToken : null
 
 	// Already paired: the fresh challenge signature above proved possession;
-	// the registry now binds that key to its user.
+	// the registry now binds that key to its user. A scanned re-pair token is
+	// still consumed and checked so every QR remains genuinely single-use.
 	if (existing) {
+		if (pairingToken) {
+			const pairingUser = consumePairingToken(pairingToken)
+			if (!pairingUser || pairingUser !== existing.user) {
+				drop(conn, "invalid_pairing_token", "auth.reject")
+				return
+			}
+		}
 		conn.deviceUser = existing.user
 		conn.devicePubkey = pubkey
 		conn.phase = "ready"
@@ -552,7 +561,6 @@ async function handleAuth(conn: ConnectionState, frame: PipeFrame): Promise<void
 	// Pairing, path 1: one-time token from the web Connect QR (M4). The web
 	// session that minted the token already proved the user; the token is
 	// single-use and TTL-bound (edge/pairing.ts).
-	const pairingToken = typeof frame.pairingToken === "string" ? frame.pairingToken : null
 	if (pairingToken) {
 		const label = typeof frame.label === "string" && frame.label.trim() ? frame.label.trim().slice(0, 40) : "phone"
 		const userId = consumePairingToken(pairingToken)
