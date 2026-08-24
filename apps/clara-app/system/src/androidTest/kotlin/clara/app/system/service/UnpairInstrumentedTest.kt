@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.identity.DeviceIdentity
+import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -38,6 +39,7 @@ class UnpairInstrumentedTest {
 		val boxKey = Base64.getEncoder().encodeToString(ByteArray(32))
 		DataSyncService.savePairing(context, boxKey, "ari", "box", 4100)
 		DeviceIdentity(context).publicKeyRaw
+		SensitiveDraftStore(context).save("settings:memory", "private key")
 		MirrorDb(context).use { db ->
 			db.upsertRows("todos", mapOf("todos:1" to "{\"id\":1}"))
 			db.saveDraft("chat:new", "private draft")
@@ -58,6 +60,7 @@ class UnpairInstrumentedTest {
 		assertFalse(context.getDatabasePath(MirrorDb.NAME).exists())
 		assertFalse(File(context.filesDir, "device_identity.bin").exists())
 		assertFalse(File(context.filesDir, "device_pubkey.bin").exists())
+		assertFalse(File(context.filesDir, SensitiveDraftStore.DIRECTORY).exists())
 		assertFalse(File(context.cacheDir, "clara-downloads").exists())
 		assertFalse(File(context.cacheDir, "clara-uploads").exists())
 	}
