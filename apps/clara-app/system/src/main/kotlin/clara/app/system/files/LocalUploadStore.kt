@@ -45,18 +45,43 @@ class LocalUploadStore internal constructor(
 		overwrite: Boolean = false,
 	): PendingUpload = stageUri(uri.toString(), source, path, overwrite)
 
+	suspend fun stageInWorkspace(
+		uri: Uri,
+		directory: String,
+		overwrite: Boolean = false,
+	): PendingUpload = stageInWorkspaceUri(uri.toString(), directory, overwrite)
+
 	internal suspend fun stageUri(
 		uri: String,
 		source: RemoteFileSource,
 		path: String? = null,
 		overwrite: Boolean = false,
+	): PendingUpload {
+		if (source == RemoteFileSource.WORKSPACE && path.isNullOrBlank()) throw LocalUploadException("path_required")
+		return stageResolved(uri, source, overwrite) { path }
+	}
+
+	internal suspend fun stageInWorkspaceUri(
+		uri: String,
+		directory: String,
+		overwrite: Boolean = false,
+	): PendingUpload {
+		val cleanDirectory = safeWorkspaceDirectory(directory)
+		return stageResolved(uri, RemoteFileSource.WORKSPACE, overwrite) { filename ->
+			if (cleanDirectory.isEmpty()) filename else "$cleanDirectory/$filename"
+		}
+	}
+
+	private suspend fun stageResolved(
+		uri: String,
+		source: RemoteFileSource,
+		overwrite: Boolean,
+		pathForFilename: (String) -> String?,
 	): PendingUpload =
 		withContext(Dispatchers.IO) {
-			if (source == RemoteFileSource.WORKSPACE && path.isNullOrBlank()) {
-				throw LocalUploadException("path_required")
-			}
 			val document = documents.inspect(uri)
 			val filename = safeFilename(document.filename)
+			val path = pathForFilename(filename)
 			val limit = limitFor(source)
 			if (document.declaredSize != null && document.declaredSize !in 0..limit) {
 				throw LocalUploadException("file_too_large")
@@ -185,6 +210,17 @@ class LocalUploadStore internal constructor(
 			}.joinToString("").take(160)
 			if (clean.isBlank() || clean == "." || clean == "..") throw LocalUploadException("invalid_filename")
 			return clean
+		}
+
+		private fun safeWorkspaceDirectory(value: String): String {
+			val clean = value.trim().removePrefix("@/")
+			if (clean.isEmpty()) return ""
+			if (clean.startsWith('/') || clean.contains('\\')) throw LocalUploadException("invalid_workspace_directory")
+			val parts = clean.split('/')
+			if (parts.any { it.isBlank() || it == "." || it == ".." || it.any { character -> character.code < 32 } }) {
+				throw LocalUploadException("invalid_workspace_directory")
+			}
+			return parts.joinToString("/")
 		}
 
 		private fun safeMimeType(value: String?, filename: String): String {
