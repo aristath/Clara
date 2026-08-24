@@ -62,6 +62,7 @@ import clara.app.ui.screens.MoreScreen
 import clara.app.ui.screens.MemoryScreen
 import clara.app.ui.screens.OverviewScreen
 import clara.app.ui.screens.ProfileScreen
+import clara.app.ui.screens.SkillsScreen
 import clara.app.ui.screens.TodosScreen
 
 class MainActivity : ComponentActivity() {
@@ -267,6 +268,7 @@ private fun PairedClaraApp(
 			AppDestination.FILES -> FilesScreen(repository)
 			AppDestination.ARTIFACTS -> ArtifactsScreen(repository)
 			AppDestination.MEMORY -> MemoryScreen(repository)
+			AppDestination.SKILLS -> SkillsScreen(repository)
 			else -> NativeDetailWorkSurface(navigation.destination)
 		}
 	}

@@ -295,6 +295,33 @@ class SystemScreensInstrumentedTest {
 		}
 		compose.onNodeWithText("Memory update queued").assertIsDisplayed()
 	}
+
+	@Test
+	fun customizedSkillCanBeEditedAndReset() {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"skills.list" to buildJsonArray { add(buildJsonObject {
+						put("id", "research"); put("name", "Research"); put("description", "Use reliable sources")
+						put("content", "Use primary sources."); put("source", "overlay"); put("disabled", false)
+						put("hasCore", true); put("hasOverlay", true)
+					}) },
+				),
+			)
+		compose.setContent { ClaraTheme { SkillsScreen(ClaraRepository(source)) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Research").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Research").performClick()
+		compose.onNodeWithText("Use primary sources.").performTextReplacement("Use primary and official sources.")
+		compose.onNodeWithText("Save skill").performClick()
+		compose.runOnIdle { assertEquals("skill.update", source.enqueued.single().first) }
+		compose.onNodeWithText("Skill update queued").assertIsDisplayed()
+
+		compose.onNodeWithText("Research").performClick()
+		compose.onNodeWithText("Reset built-in").performClick()
+		compose.onNodeWithText("Reset", useUnmergedTree = true).performClick()
+		compose.runOnIdle { assertEquals("skill.reset", source.enqueued.last().first) }
+	}
 }
 
 private class FakeSystemSource(
