@@ -52,6 +52,7 @@ import { getTodoHandle } from "$lib/server/todos/store"
 import { getEventHandle } from "$lib/server/events/store"
 import { displayText, normalizeContent } from "$lib/types/chat"
 import { enqueueSteer } from "$lib/server/chat/run-state"
+import { applyMobileMcpMutation } from "./mobile-settings"
 
 export interface WriteResult {
 	ok: boolean
@@ -526,7 +527,9 @@ async function settingsUpdate(userId: string, payload: Record<string, unknown>):
 	if (!patch) return { ok: false, error: "settings_patch_required" }
 	const current = await loadSettings()
 	if (scope === "device") {
-		const merged = deepMerge(current as unknown as Record<string, unknown>, patch)
+		if (patch.mcpServers !== undefined) return { ok: false, error: "use_settings_mcp_mutation" }
+		const withMcp = payload.mcp === undefined ? current : applyMobileMcpMutation(current, payload.mcp)
+		const merged = deepMerge(withMcp as unknown as Record<string, unknown>, patch)
 		return routeWrite(saveDeviceSettings, userId, { body: merged })
 	}
 	if (scope === "user") {
