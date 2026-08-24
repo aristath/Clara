@@ -45,6 +45,7 @@ import kotlinx.serialization.json.JsonObject
 private enum class SettingsSection(val label: String) {
 	RUNTIME("Runtime"),
 	CONTEXT("Context"),
+	AUTOMATION("Automation"),
 }
 
 @Composable
@@ -56,6 +57,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 	var section by rememberSaveable { mutableStateOf(SettingsSection.RUNTIME) }
 	var runtime by remember { mutableStateOf<RuntimeSettingsDraft?>(null) }
 	var user by remember { mutableStateOf<UserSettingsDraft?>(null) }
+	var automation by remember { mutableStateOf<AutomationDraft?>(null) }
 	var apiKeyConfigured by remember { mutableStateOf(false) }
 
 	LaunchedEffect(refresh) {
@@ -68,6 +70,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 		} else {
 			runtime = parsed.device.toRuntimeDraft()
 			user = parsed.user.toDraft()
+			automation = parsed.device.toAutomationDraft()
 			apiKeyConfigured = parsed.device.llmApiKeyConfigured
 		}
 		loading = false
@@ -161,9 +164,99 @@ fun SettingsScreen(repository: ClaraRepository) {
 						)
 					}
 				}
+				SettingsSection.AUTOMATION -> automation?.let { draft ->
+					item {
+						AutomationSettingsCard(
+							draft = draft,
+							onChange = { automation = it; notice = null },
+							onSave = {
+								val validation = automation?.validationError()
+								if (validation != null) {
+									error = validation
+								} else {
+									val queued = repository.mutate("settings.update", automation!!.mutationPayload())
+									if (queued.isSuccess) {
+										notice = "Automation settings queued for Clara"
+										error = null
+									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
+								}
+							},
+						)
+					}
+				}
 			}
 		}
 		item { Spacer(Modifier.height(12.dp)) }
+	}
+}
+
+@Composable
+private fun AutomationSettingsCard(
+	draft: AutomationDraft,
+	onChange: (AutomationDraft) -> Unit,
+	onSave: () -> Unit,
+) {
+	QuietCard {
+		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+			Text("Clara's own reflection", style = MaterialTheme.typography.titleLarge)
+			Text(
+				"Quiet background turns where Clara can connect ideas without interrupting you.",
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+			SettingSwitch("Enable reflection", "Run only after Clara has been idle", draft.genericEnabled) {
+				onChange(draft.copy(genericEnabled = it))
+			}
+			NumberField("Reflection interval (ms)", draft.genericIntervalMs) {
+				onChange(draft.copy(genericIntervalMs = it))
+			}
+			NumberField("Reflection idle time (ms)", draft.genericMinIdleMs) {
+				onChange(draft.copy(genericMinIdleMs = it))
+			}
+
+			Text("Follow-up for you", style = MaterialTheme.typography.titleLarge)
+			Text(
+				"User-relevant follow-up turns after a shorter idle period.",
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+			SettingSwitch("Enable follow-up", "Let Clara surface useful next steps", draft.userEnabled) {
+				onChange(draft.copy(userEnabled = it))
+			}
+			NumberField("Follow-up interval (ms)", draft.userIntervalMs) {
+				onChange(draft.copy(userIntervalMs = it))
+			}
+			NumberField("Follow-up idle time (ms)", draft.userMinIdleMs) {
+				onChange(draft.copy(userMinIdleMs = it))
+			}
+
+			Text("Tool intent", style = MaterialTheme.typography.titleLarge)
+			SettingSwitch(
+				"Intent guard",
+				"Keep promised tool actions aligned with what Clara actually runs",
+				draft.intentGuardEnabled,
+			) { onChange(draft.copy(intentGuardEnabled = it)) }
+			OutlinedTextField(
+				draft.preTurnPhrases,
+				{ onChange(draft.copy(preTurnPhrases = it)) },
+				modifier = Modifier.fillMaxWidth(),
+				label = { Text("Phrases that imply tool use") },
+				supportingText = { Text("One phrase per line") },
+				minLines = 4,
+			)
+			OutlinedTextField(
+				draft.postTurnPhrases,
+				{ onChange(draft.copy(postTurnPhrases = it)) },
+				modifier = Modifier.fillMaxWidth(),
+				label = { Text("Promises that require a completed tool action") },
+				supportingText = { Text("One phrase per line") },
+				minLines = 4,
+			)
+			Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
+				Icon(Icons.Outlined.Save, contentDescription = null)
+				Text("Save automation settings")
+			}
+		}
 	}
 }
 
