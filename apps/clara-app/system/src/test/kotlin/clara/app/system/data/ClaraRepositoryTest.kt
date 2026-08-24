@@ -52,6 +52,10 @@ class ClaraRepositoryTest {
 			assertEquals(pending, source.lastUpload)
 			assertTrue(repository.cancelUpload(pending.uploadId).isSuccess)
 			assertEquals(pending.uploadId, source.lastCancelledUpload)
+			repository.saveDraft("file:notes/today.md", "unfinished")
+			assertEquals("unfinished", repository.loadDraft("file:notes/today.md"))
+			repository.saveDraft("file:notes/today.md", null)
+			assertEquals(null, repository.loadDraft("file:notes/today.md"))
 		}
 
 	private class FakeSource : ClaraDataSource {
@@ -63,8 +67,15 @@ class ClaraRepositoryTest {
 		var lastDownload: RemoteFile? = null
 		var lastUpload: PendingUpload? = null
 		var lastCancelledUpload: String? = null
+		val drafts = mutableMapOf<String, String>()
 
 		override fun rows(entity: String): List<JsonObject> = data[entity].orEmpty()
+
+		override fun loadDraft(key: String): String? = drafts[key]
+
+		override fun saveDraft(key: String, value: String?) {
+			if (value == null) drafts.remove(key) else drafts[key] = value
+		}
 
 		override fun enqueue(
 			op: String,

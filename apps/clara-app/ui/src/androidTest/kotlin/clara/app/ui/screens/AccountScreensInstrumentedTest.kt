@@ -80,6 +80,8 @@ private class FakeAccountSource(
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
 
 	override fun rows(entity: String): List<JsonObject> = rows[entity].orEmpty()
+	override fun loadDraft(key: String): String? = null
+	override fun saveDraft(key: String, value: String?) = Unit
 
 	override fun enqueue(op: String, payload: JsonObject): Boolean {
 		enqueued += op to payload
