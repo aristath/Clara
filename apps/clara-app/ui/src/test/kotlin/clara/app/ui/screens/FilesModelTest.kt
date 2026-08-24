@@ -56,6 +56,10 @@ class FilesModelTest {
 		assertNull(listing.entries.first().sizeBytes)
 		assertEquals(42, listing.entries.last().sizeBytes)
 		assertTrue(listing.entries.last().textLike)
+		assertEquals(listing.entries.last(), parseWorkspaceEntry((buildJsonObject {
+			put("name", "today.md"); put("path", "notes/today.md"); put("type", "file"); put("sizeBytes", 42)
+			put("extension", ".md"); put("textLike", true); put("image", false)
+		})))
 	}
 
 	@Test

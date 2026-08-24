@@ -54,24 +54,26 @@ fun parseWorkspaceListing(value: JsonObject?): WorkspaceListing? {
 	value ?: return null
 	val path = value.string("path") ?: return null
 	val entries =
-		value.arrayValue("entries")?.mapNotNull { element ->
-			val entry = element as? JsonObject ?: return@mapNotNull null
-			val name = entry.string("name") ?: return@mapNotNull null
-			val entryPath = entry.string("path") ?: return@mapNotNull null
-			val type = entry.string("type") ?: return@mapNotNull null
-			if (type != "file" && type != "dir") return@mapNotNull null
-			WorkspaceEntry(
-				name = name,
-				path = entryPath,
-				directory = type == "dir",
-				sizeBytes = entry.long("sizeBytes"),
-				updatedAt = entry.string("updatedAt"),
-				extension = entry.string("extension").orEmpty(),
-				textLike = entry.bool("textLike") ?: false,
-				image = entry.bool("image") ?: false,
-			)
-		}.orEmpty()
+		value.arrayValue("entries")?.mapNotNull { element -> parseWorkspaceEntry(element as? JsonObject) }.orEmpty()
 	return WorkspaceListing(path, value.string("parentPath"), entries)
+}
+
+fun parseWorkspaceEntry(entry: JsonObject?): WorkspaceEntry? {
+	entry ?: return null
+	val name = entry.string("name") ?: return null
+	val entryPath = entry.string("path") ?: return null
+	val type = entry.string("type") ?: return null
+	if (type != "file" && type != "dir") return null
+	return WorkspaceEntry(
+		name = name,
+		path = entryPath,
+		directory = type == "dir",
+		sizeBytes = entry.long("sizeBytes"),
+		updatedAt = entry.string("updatedAt"),
+		extension = entry.string("extension").orEmpty(),
+		textLike = entry.bool("textLike") ?: false,
+		image = entry.bool("image") ?: false,
+	)
 }
 
 fun parseWorkspaceContent(value: JsonObject?): WorkspaceContent? {

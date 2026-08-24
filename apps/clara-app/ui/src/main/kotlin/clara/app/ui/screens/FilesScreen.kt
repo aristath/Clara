@@ -1,6 +1,9 @@
 package clara.app.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,20 +21,27 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.outlined.NoteAdd
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,18 +54,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
+import clara.app.system.files.DownloadedFile
+import clara.app.system.files.PendingUpload
+import clara.app.system.files.RemoteFile
+import clara.app.system.files.RemoteFileSource
 import clara.app.ui.components.QuietCard
+import clara.app.ui.files.AndroidWorkspaceFileUiActions
+import clara.app.ui.files.WorkspaceFileUiActions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -66,7 +86,14 @@ import java.text.DecimalFormat
 private enum class CreateKind { FILE, FOLDER }
 
 @Composable
-fun FilesScreen(repository: ClaraRepository) {
+fun FilesScreen(
+	repository: ClaraRepository,
+	providedActions: WorkspaceFileUiActions? = null,
+) {
+	val context = LocalContext.current
+	val defaultActions = remember(context) { AndroidWorkspaceFileUiActions(context) }
+	val actions = providedActions ?: defaultActions
+	val scope = rememberCoroutineScope()
 	val revision by repository.revision.collectAsState()
 	var currentPath by rememberSaveable { mutableStateOf("") }
 	var query by rememberSaveable { mutableStateOf("") }
@@ -82,12 +109,101 @@ fun FilesScreen(repository: ClaraRepository) {
 	var createKind by remember { mutableStateOf<CreateKind?>(null) }
 	var renameTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
 	var deleteTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
+	var downloaded by remember { mutableStateOf<DownloadedFile?>(null) }
+	var downloading by remember { mutableStateOf(false) }
+	var exportTarget by remember { mutableStateOf<DownloadedFile?>(null) }
+	var pendingUploads by remember { mutableStateOf<List<PendingUpload>>(emptyList()) }
+	var activeUpload by remember { mutableStateOf<PendingUpload?>(null) }
+	var uploadSent by remember { mutableStateOf(0L) }
+	var uploadTotal by remember { mutableStateOf(0L) }
+	var uploadJob by remember { mutableStateOf<Job?>(null) }
+	var showUploadDialog by remember { mutableStateOf(false) }
+	var uploadOverwrite by rememberSaveable { mutableStateOf(false) }
+
+	fun startUpload(pending: PendingUpload) {
+		uploadJob?.cancel()
+		activeUpload = pending
+		uploadSent = 0
+		uploadTotal = pending.file.length()
+		error = null
+		uploadJob =
+			scope.launch {
+				val result =
+					withContext(Dispatchers.IO) {
+						repository.upload(pending) { sent, total ->
+							scope.launch {
+								if (activeUpload?.uploadId == pending.uploadId) {
+									uploadSent = sent
+									uploadTotal = total
+								}
+							}
+						}
+					}
+				if (result.isSuccess) {
+					runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
+					pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
+					parseWorkspaceEntry(result.getOrNull()?.result)?.let { entry ->
+						listing = listing?.apply(WorkspaceMutation.Create(entry))
+					}
+					notice = "${pending.filename} uploaded to Clara"
+					error = null
+					refresh += 1
+				} else {
+					error = result.exceptionOrNull()?.message ?: "Upload failed"
+					notice = "Upload kept on this phone — tap Retry when ready"
+				}
+				activeUpload = null
+				uploadJob = null
+			}
+	}
+
+	fun discardUpload(pending: PendingUpload) {
+		if (activeUpload?.uploadId == pending.uploadId) uploadJob?.cancel()
+		scope.launch {
+			if (repository.connection.value.connected) withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
+			runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
+			pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
+			if (activeUpload?.uploadId == pending.uploadId) activeUpload = null
+			notice = "Upload discarded"
+		}
+	}
+
+	val exportLauncher =
+		rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { destination ->
+			val target = exportTarget
+			exportTarget = null
+			if (destination != null && target != null) {
+				scope.launch {
+					runCatching { actions.export(target, destination) }
+						.onSuccess { notice = "Saved ${target.displayName} to your phone"; error = null }
+						.onFailure { error = it.message ?: "Could not save the file" }
+				}
+			}
+		}
+	val uploadLauncher =
+		rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+			if (uri != null) {
+				scope.launch {
+					val staged = runCatching { actions.stageUpload(uri, currentPath, uploadOverwrite) }
+					staged.onSuccess { pending ->
+						pendingUploads = (pendingUploads.filterNot { it.uploadId == pending.uploadId } + pending)
+						startUpload(pending)
+					}.onFailure { error = it.message ?: "Could not prepare the selected document" }
+				}
+			}
+		}
 
 	fun closeFile() {
 		openedEntry = null
 		openedContent = null
 		editorText = ""
 		originalText = ""
+		downloaded = null
+		downloading = false
+	}
+
+	LaunchedEffect(actions) {
+		pendingUploads = runCatching { actions.pendingUploads() }.getOrDefault(emptyList())
 	}
 
 	BackHandler(enabled = openedEntry != null || currentPath.isNotEmpty()) {
@@ -146,9 +262,32 @@ fun FilesScreen(repository: ClaraRepository) {
 			dirty = editorText != originalText,
 			onText = { editorText = it },
 			loading = loading,
+			downloading = downloading,
+			downloaded = downloaded,
 			error = error,
 			notice = notice,
 			onBack = ::closeFile,
+			onDownload = {
+				val entry = openedEntry ?: return@FileDetail
+				downloading = true
+				error = null
+				scope.launch {
+					val result = withContext(Dispatchers.IO) { repository.download(RemoteFile(RemoteFileSource.WORKSPACE, entry.path)) }
+					if (openedEntry?.path == entry.path) {
+						downloading = false
+						downloaded = result.getOrNull()
+						if (result.isFailure) error = result.exceptionOrNull()?.message ?: "Download failed"
+					}
+				}
+			},
+			onOpen = { downloaded?.let { file -> runCatching { actions.open(file) }.onFailure { error = it.message } } },
+			onShare = { downloaded?.let { file -> runCatching { actions.share(file) }.onFailure { error = it.message } } },
+			onExport = {
+				downloaded?.let { file ->
+					exportTarget = file
+					exportLauncher.launch(file.displayName)
+				}
+			},
 			onSave = {
 				val content = openedContent ?: return@FileDetail
 				if (content.truncated) return@FileDetail
@@ -221,8 +360,30 @@ fun FilesScreen(repository: ClaraRepository) {
 				}
 			}
 		}
+		item {
+			OutlinedButton(onClick = { showUploadDialog = true }, modifier = Modifier.fillMaxWidth()) {
+				Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+					Icon(Icons.Outlined.FileUpload, contentDescription = null)
+					Text("Upload document")
+				}
+			}
+		}
 		error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
 		notice?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+		val visibleUploads = pendingUploads.filter { it.path?.substringBeforeLast('/', "") == currentPath }
+		if (visibleUploads.isNotEmpty()) {
+			item { Text("Phone uploads", style = MaterialTheme.typography.titleMedium) }
+			items(visibleUploads, key = { "upload:${it.uploadId}" }) { pending ->
+				PendingUploadRow(
+					pending = pending,
+					active = activeUpload?.uploadId == pending.uploadId,
+					sent = uploadSent,
+					total = uploadTotal,
+					onRetry = { startUpload(pending) },
+					onDiscard = { discardUpload(pending) },
+				)
+			}
+		}
 		if (loading && listing == null) {
 			item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
 		} else {
@@ -347,6 +508,31 @@ fun FilesScreen(repository: ClaraRepository) {
 			dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
 		)
 	}
+
+	if (showUploadDialog) {
+		AlertDialog(
+			onDismissRequest = { showUploadDialog = false },
+			title = { Text("Upload to Clara") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("The selected document will be uploaded to ${if (currentPath.isBlank()) "the workspace root" else "@/$currentPath"}.")
+					Row(verticalAlignment = Alignment.CenterVertically) {
+						Checkbox(checked = uploadOverwrite, onCheckedChange = { uploadOverwrite = it })
+						Text("Replace a file with the same name")
+					}
+				}
+			},
+			confirmButton = {
+				TextButton(
+					onClick = {
+						showUploadDialog = false
+						uploadLauncher.launch(arrayOf("*/*"))
+					},
+				) { Text("Choose document") }
+			},
+			dismissButton = { TextButton(onClick = { showUploadDialog = false }) { Text("Cancel") } },
+		)
+	}
 }
 
 @Composable
@@ -387,6 +573,37 @@ private fun WorkspaceRow(
 }
 
 @Composable
+private fun PendingUploadRow(
+	pending: PendingUpload,
+	active: Boolean,
+	sent: Long,
+	total: Long,
+	onRetry: () -> Unit,
+	onDiscard: () -> Unit,
+) {
+	QuietCard {
+		Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Icon(Icons.Outlined.FileUpload, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+				Column(Modifier.weight(1f).padding(start = 10.dp)) {
+					Text(pending.filename, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+					Text("@/${pending.path}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+				}
+			}
+			if (active) {
+				val progress = if (total > 0) (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+				LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+				Text("${formatFileSize(sent)} of ${formatFileSize(total)}", style = MaterialTheme.typography.bodySmall)
+			}
+			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				if (!active) Button(onClick = onRetry) { Text("Retry") }
+				TextButton(onClick = onDiscard) { Text(if (active) "Cancel upload" else "Discard") }
+			}
+		}
+	}
+}
+
+@Composable
 private fun FileDetail(
 	entry: WorkspaceEntry,
 	content: WorkspaceContent?,
@@ -394,10 +611,16 @@ private fun FileDetail(
 	dirty: Boolean,
 	onText: (String) -> Unit,
 	loading: Boolean,
+	downloading: Boolean,
+	downloaded: DownloadedFile?,
 	error: String?,
 	notice: String?,
 	onBack: () -> Unit,
 	onSave: () -> Unit,
+	onDownload: () -> Unit,
+	onOpen: () -> Unit,
+	onShare: () -> Unit,
+	onExport: () -> Unit,
 ) {
 	Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
@@ -434,6 +657,60 @@ private fun FileDetail(
 				)
 				Button(onClick = onSave, enabled = !content.truncated && dirty, modifier = Modifier.fillMaxWidth()) {
 					Text("Save to Clara")
+				}
+			}
+		}
+		DownloadActions(
+			downloading = downloading,
+			downloaded = downloaded,
+			onDownload = onDownload,
+			onOpen = onOpen,
+			onShare = onShare,
+			onExport = onExport,
+		)
+	}
+}
+
+@Composable
+private fun DownloadActions(
+	downloading: Boolean,
+	downloaded: DownloadedFile?,
+	onDownload: () -> Unit,
+	onOpen: () -> Unit,
+	onShare: () -> Unit,
+	onExport: () -> Unit,
+) {
+	if (downloaded == null) {
+		OutlinedButton(onClick = onDownload, enabled = !downloading, modifier = Modifier.fillMaxWidth()) {
+			Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+				if (downloading) {
+					CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+					Text("Downloading…")
+				} else {
+					Icon(Icons.Outlined.Download, contentDescription = null)
+					Text("Download verified copy")
+				}
+			}
+		}
+	} else {
+		Text("Verified on this phone · ${formatFileSize(downloaded.sizeBytes)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+			OutlinedButton(onClick = onOpen, modifier = Modifier.weight(1f)) {
+				Column(horizontalAlignment = Alignment.CenterHorizontally) {
+					Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null)
+					Text("Open")
+				}
+			}
+			OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) {
+				Column(horizontalAlignment = Alignment.CenterHorizontally) {
+					Icon(Icons.Outlined.Share, contentDescription = null)
+					Text("Share")
+				}
+			}
+			OutlinedButton(onClick = onExport, modifier = Modifier.weight(1f)) {
+				Column(horizontalAlignment = Alignment.CenterHorizontally) {
+					Icon(Icons.Outlined.SaveAlt, contentDescription = null)
+					Text("Save")
 				}
 			}
 		}
