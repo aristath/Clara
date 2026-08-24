@@ -63,6 +63,32 @@ class LocalUploadStoreTest {
 		}
 
 	@Test
+	fun `derives workspace destination from folder and sanitized document name`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument(" report/final.md ", "text/markdown", 2), byteArrayOf(1, 2))
+			val store = LocalUploadStore(temporary, source)
+
+			val pending = store.stageInWorkspaceUri("content://notes/report", "@/notes")
+
+			assertEquals("report_final.md", pending.filename)
+			assertEquals("notes/report_final.md", pending.path)
+		}
+
+	@Test
+	fun `workspace picker rejects escaping destination folder before reading`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument("secret.txt", "text/plain", 1), byteArrayOf(1))
+			val store = LocalUploadStore(temporary, source)
+
+			val error = assertFailsWith<LocalUploadException> {
+				store.stageInWorkspaceUri("content://notes/secret", "../private")
+			}
+
+			assertEquals("invalid_workspace_directory", error.reason)
+			assertEquals(0, source.inspectCount)
+		}
+
+	@Test
 	fun `invalid metadata is ignored when restoring pending uploads`() =
 		runTest {
 			val directory = File(temporary, "not-an-upload").apply { mkdirs() }
