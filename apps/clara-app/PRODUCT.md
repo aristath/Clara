@@ -120,3 +120,23 @@ theme, large text, TalkBack semantics, offline recovery, deep links, QR camera
 denial, and upgrade installs. Release acceptance additionally requires Core's
 full suite, protocol vectors in TypeScript and Kotlin, emulator end-to-end tests
 against `clara.local`, and a signed APK smoke-tested on the target phone.
+
+### Release signing
+
+Release builds are always optimized and must be signed. Keep the signing material
+outside the repository at `~/.config/clara/android-release.properties` (or point
+`CLARA_ANDROID_SIGNING_PROPERTIES` at an equivalent file):
+
+```properties
+storeFile=/absolute/path/to/clara-android-release.p12
+storePasswordFile=/absolute/path/to/clara-android-release.password
+keyAlias=clara
+keyPasswordFile=/absolute/path/to/clara-android-release.password
+```
+
+Direct `storePassword` and `keyPassword` values are also supported, but
+password files avoid duplicating secrets in configuration.
+
+The release gate is `./gradlew :ui:assembleRelease`. It refuses to package an
+unsigned APK. Verify the resulting signature before installation with Android
+SDK `apksigner verify --verbose --print-certs`.
