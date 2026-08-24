@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { X509Certificate, createPublicKey, generateKeyPairSync } from "node:crypto"
+import { X509Certificate, createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto"
 import { connect as tlsConnect, type TLSSocket } from "node:tls"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import type { ServerType } from "@hono/node-server"
@@ -27,6 +27,7 @@ let boxPubkey: string
 
 // The phone's identity for this test (fresh Ed25519, like a new app install).
 let phonePubkey: string
+let phonePrivateKey: KeyObject
 const phoneLabel = "test-phone"
 
 interface PipeClient {
@@ -171,10 +172,26 @@ async function handshakeAndPair(label = phoneLabel): Promise<void> {
 	const helloAck = await client.next()
 	expect(helloAck.t).toBe("hello.ack")
 
-	client.send({ t: "auth", phonePubkey, user: "user-1", pin: "0000", label })
+	client.send({
+		t: "auth",
+		phonePubkey,
+		signature: authSignature(String(helloAck.authChallenge), phonePubkey, phonePrivateKey),
+		user: "user-1",
+		pin: "0000",
+		label,
+	})
+	// Deliberately pipeline a post-auth verb. The box must serialize input so
+	// the asynchronous PIN check finishes before this sync is dispatched.
+	client.send({ t: "sync.req", cursors: {} })
 	const authAck = await client.next()
 	expect(authAck.t).toBe("auth.ack")
 	expect(authAck.user).toBe("user-1")
+	const pipelinedSync = await client.next()
+	expect(pipelinedSync.t).toBe("sync.res")
+}
+
+function authSignature(challenge: string, pubkey: string, privateKey: KeyObject): string {
+	return sign(null, Buffer.from(`clara-pipe-auth-v1\n${challenge}\n${pubkey}`, "utf8"), privateKey).toString("base64")
 }
 
 async function sync(cursors: Record<string, unknown> = {}): Promise<SyncRes> {
@@ -267,6 +284,7 @@ beforeAll(async () => {
 	const keypair = generateKeyPairSync("ed25519")
 	const spki = keypair.publicKey.export({ type: "spki", format: "der" }) as Buffer
 	phonePubkey = spki.subarray(spki.length - 32).toString("base64")
+	phonePrivateKey = keypair.privateKey
 }, 120_000)
 
 afterAll(async () => {
@@ -328,8 +346,15 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const c3 = await openClient()
 		openedClients.add(c3)
 		c3.send({ t: "hello", role: "phone", client: { name: "qr-phone", version: "0.0.1" } })
-		expect((await c3.next()).t).toBe("hello.ack")
-		c3.send({ t: "auth", phonePubkey: qrPhonePubkey, pairingToken: params.get("token"), label: "qr-phone" })
+		const c3Hello = await c3.next()
+		expect(c3Hello.t).toBe("hello.ack")
+		c3.send({
+			t: "auth",
+			phonePubkey: qrPhonePubkey,
+			signature: authSignature(String(c3Hello.authChallenge), qrPhonePubkey, keypair.privateKey),
+			pairingToken: params.get("token"),
+			label: "qr-phone",
+		})
 		const authAck = await c3.next()
 		expect(authAck.t).toBe("auth.ack")
 		expect(authAck.user).toBe("user-1")
@@ -343,24 +368,34 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const c4 = await openClient()
 		openedClients.add(c4)
 		c4.send({ t: "hello", role: "phone", client: { name: "qr-phone-2", version: "0.0.1" } })
-		await c4.next()
-		c4.send({ t: "auth", phonePubkey: impostorPubkey, pairingToken: params.get("token"), label: "qr-phone-2" })
+		const c4Hello = await c4.next()
+		c4.send({
+			t: "auth",
+			phonePubkey: impostorPubkey,
+			signature: authSignature(String(c4Hello.authChallenge), impostorPubkey, keypair2.privateKey),
+			pairingToken: params.get("token"),
+			label: "qr-phone-2",
+		})
 		const outcome = await Promise.race<{ t: string; reason?: string }>([
 			c4.next().then((f) => ({ t: String(f.t), reason: typeof f.reason === "string" ? f.reason : undefined })),
 			new Promise<{ t: string; reason?: string }>((resolve) =>
 				c4.socket.on("close", () => resolve({ t: "closed" })),
 			),
 		])
-		if (outcome.t === "hello.reject") expect(outcome.reason).toBe("invalid_pairing_token")
-		expect(["hello.reject", "closed"]).toContain(outcome.t)
+		if (outcome.t === "auth.reject") expect(outcome.reason).toBe("invalid_pairing_token")
+		expect(["auth.reject", "closed"]).toContain(outcome.t)
 		c4.close()
 
 		// And the already-paired phone (c3's key) now authenticates with pubkey alone.
 		const c5 = await openClient()
 		openedClients.add(c5)
 		c5.send({ t: "hello", role: "phone", client: { name: "qr-phone", version: "0.0.1" } })
-		await c5.next()
-		c5.send({ t: "auth", phonePubkey: qrPhonePubkey })
+		const c5Hello = await c5.next()
+		c5.send({
+			t: "auth",
+			phonePubkey: qrPhonePubkey,
+			signature: authSignature(String(c5Hello.authChallenge), qrPhonePubkey, keypair.privateKey),
+		})
 		expect((await c5.next()).t).toBe("auth.ack")
 		c5.close()
 	})
@@ -420,15 +455,19 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		// New connection: auth WITHOUT pin must be dropped (registry has no live device for this pubkey).
 		const c2 = await openClient()
 		c2.send({ t: "hello", role: "phone", client: { name: phoneLabel, version: "0.0.1" } })
-		await c2.next()
-		c2.send({ t: "auth", phonePubkey })
+		const c2Hello = await c2.next()
+		c2.send({
+			t: "auth",
+			phonePubkey,
+			signature: authSignature(String(c2Hello.authChallenge), phonePubkey, phonePrivateKey),
+		})
 		openedClients.add(c2)
 		// Either an explicit reject frame or the socket drop — pairing is required.
 		const outcome = await Promise.race<{ t: string }>([
 			c2.next().then((f) => ({ t: String(f.t) })),
 			new Promise<{ t: string }>((resolve) => c2.socket.on("close", () => resolve({ t: "closed" }))),
 		])
-		expect(["hello.reject", "closed"]).toContain(outcome.t)
+		expect(["auth.reject", "closed"]).toContain(outcome.t)
 		c2.close()
 
 		// Re-pairing with the PIN re-activates the device (repair path).

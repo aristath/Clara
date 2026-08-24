@@ -1,13 +1,10 @@
 /**
- * Pipe edge (M3) — box-side entry point.
+ * Pipe edge — box-side entry point.
  *
  * Wires the pipe pieces: device identity (Ed25519 + cert), the paired-device
  * registry (app DB), and the TLS pipe server. Gated by the `pipe` device
  * setting (absent = enabled, soulUpdate pattern) — read at start time, so
  * disabling it is a settings change + service restart.
- *
- * M3: LAN rung only. DHT + Tor rungs arrive in M5 (see dht.ts / tor.ts
- * stubs) — the boot supervisor + rung health model build on this seam.
  */
 
 import { networkInterfaces } from "node:os"

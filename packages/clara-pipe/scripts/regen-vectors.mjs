@@ -96,7 +96,16 @@ const frameCases = [
 	},
 	{
 		name: "auth-with-payload",
-		frames: [{ t: "auth", seq: 7, phonePubkey: "aGVsbG8gd29ybGQ=", user: "user-1", pin: "2747" }],
+		frames: [
+			{
+				t: "auth",
+				seq: 7,
+				phonePubkey: "aGVsbG8gd29ybGQ=",
+				signature: "c2lnbmF0dXJl",
+				user: "user-1",
+				pin: "2747",
+			},
+		],
 	},
 ]
 const frameVectors = []
@@ -294,6 +303,6 @@ await write("manifest.json", {
 	schema: 1,
 	description:
 		" Frozen cross-language test vectors for the Clara pipe protocol. The TS runner (src/vectors.test.ts) and the Kotlin port must both pass these files.",
-	files: ["canonical.json", "frames.json", "sync.json"],
+	files: ["canonical.json", "frames.json", "sync.json", "canonical-loose.json"],
 })
 console.log("vectors written to", dir)

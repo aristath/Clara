@@ -1,13 +1,15 @@
 /**
- * Tor supervisor (M4) — the box's Tor floor rung.
+ * Tor supervisor — the box's durable private-route rung.
  *
  * Spawns + supervises a tor process with a v3 hidden service mapping the
  * onion's pipe port to the loopback pipe port. The HS key is TOR-MANAGED:
  * tor 0.4.9 refuses every base32/`ed25519:` text seed format for
  * `hs_ed25519_secret_key` (verified: it silently generates a random key
  * instead), so the onion is a stable-random address PERSISTED in the hs
- * dir (survives restarts/reboots) — not derivable from the box identity.
- * Container rebuild ⇒ new onion ⇒ re-pair (documented, acceptable).
+ * dir (survives restarts/reboots and deployment rebuilds when CLARA_DIR is
+ * mounted correctly) — not derivable from the box identity. The first
+ * published hostname is pinned separately; losing/replacing the secret key
+ * can never rotate the advertised address silently.
  *
  * Guarantees:
  *  - restart on crash with backoff (death is the normal state)
@@ -28,6 +30,7 @@ const TOR_DIR = join(edgeDir(), "tor")
 const HS_DIR = join(TOR_DIR, "hs")
 const DATA_DIR = join(TOR_DIR, "data")
 const TORRC_PATH = join(TOR_DIR, "torrc")
+const EXPECTED_ONION_PATH = join(TOR_DIR, "expected-onion")
 const DEFAULT_BACKOFF_MS = [5_000, 10_000, 30_000, 120_000]
 const READY_TIMEOUT_MS = 90_000
 const ONION_RE = /^[a-z0-9]{56}\.onion$/
@@ -241,6 +244,17 @@ export function startTorSupervisor(pipePort: number, opts: TorSupervisorOptions 
 					ready = true
 					clearTimeout(readyTimeout)
 					const onion = readOnion()
+					if (onion && existsSync(EXPECTED_ONION_PATH)) {
+						const expected = readFileSync(EXPECTED_ONION_PATH, "utf8").trim()
+						if (!ONION_RE.test(expected) || expected !== onion) {
+							state.running = false
+							state.onionAddress = null
+							emit("edge.tor.identity_changed", { expected, observed: onion, pipePort })
+							continue
+						}
+					} else if (onion) {
+						writeFileSync(EXPECTED_ONION_PATH, `${onion}\n`, { mode: 0o600 })
+					}
 					attempt = 0
 					state.running = true
 					state.onionAddress = onion

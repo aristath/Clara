@@ -1,6 +1,6 @@
 import { ActionIcon, Alert, Box, Button, Card, Group, Stack, Text, Tooltip } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { QrCode, RefreshCw, Trash2 } from "lucide-react"
+import { ExternalLink, QrCode, RefreshCw, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { formatDateTime } from "@clara/shared"
 import QRCode from "qrcode"
@@ -93,9 +93,18 @@ export function Connect() {
 									<Text c="dimmed">Generating QR…</Text>
 								</Box>
 							)}
+							{qrQuery.data?.payload ? (
+								<Button
+									component="a"
+									href={qrQuery.data.payload}
+									leftSection={<ExternalLink size={16} />}
+								>
+									Open Clara on this phone
+								</Button>
+							) : null}
 							<Text size="sm" c="dimmed" ta="center">
-								Open the Clara app and scan this code. It's single-use and valid for 5 minutes — refresh
-								for a new one.
+								Scan the code from another screen, or open the link here. It's single-use and valid for
+								5 minutes — refresh for a new one.
 							</Text>
 						</Stack>
 					) : (

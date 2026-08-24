@@ -1,10 +1,13 @@
-# Clara Pipe Protocol — v1 (FROZEN)
+# Clara Pipe Protocol — v1
 
-The wire contract for the Clara↔phone pipe. This document plus the frozen
+The wire contract for the Clara↔phone pipe. This document plus the reviewed
 vectors in `vectors/` are the complete cross-language contract: the TypeScript
 box edge and the Kotlin app are independent implementations that must both
 pass the same vectors. Change this spec only by explicit decision, then
 regenerate vectors with `scripts/regen-vectors.mjs` and review the diff.
+
+The CLP1 framing is frozen. New frame types and methods may be added
+compatibly; removing or changing existing wire semantics requires CLP2.
 
 ## 1. Purpose
 
@@ -54,17 +57,18 @@ verified by signature or health.
 
 ## 4. Frame types
 
-| `t`             | dir       | reply                                             | notes                                                                                                                                                                                   |
-| --------------- | --------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hello`         | both      | `hello.ack` / `hello.reject`                      | first app frame; carries `role` (`box`/`phone`) and `client {name, version}`                                                                                                            |
-| `auth`          | phone→box | `auth.ack` / `auth.reject`                        | right after `hello`; `{phonePubkey, user?, pin?, pairingToken?, label?}` — QR pairing: `phonePubkey`+`pairingToken` (§8); legacy: `user`+`pin`; paired devices send `phonePubkey` alone |
-| `sync.req`      | app→box   | `sync.res`                                        | cursor-based changelog pull (§6)                                                                                                                                                        |
-| `write`         | app→box   | `write.ack`                                       | idempotent op dispatch (§7)                                                                                                                                                             |
-| `stream.sub`    | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                                                                                    |
-| `event.push`    | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                                                                                   |
-| `file.get`      | app→box   | `file.chunk`\* / `file.reject`                    | lazy asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                                                                                  |
-| `ping` / `pong` | both      | each other                                        | liveness                                                                                                                                                                                |
-| `bye`           | both      | —                                                 | polite close                                                                                                                                                                            |
+| `t`             | dir       | reply                                             | notes                                                                                                                                                                                     |
+| --------------- | --------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hello`         | both      | `hello.ack` / `hello.reject`                      | first app frame; carries `role` (`box`/`phone`) and `client {name, version}`                                                                                                              |
+| `auth`          | phone→box | `auth.ack` / `auth.reject`                        | right after `hello`; `{phonePubkey, signature, user?, pin?, pairingToken?, label?}` — every path proves key possession; QR pairing adds `pairingToken`; manual recovery adds `user`+`pin` |
+| `sync.req`      | app→box   | `sync.res`                                        | cursor-based changelog pull (§6)                                                                                                                                                          |
+| `write`         | app→box   | `write.ack`                                       | idempotent op dispatch (§7)                                                                                                                                                               |
+| `rpc.req`       | app→box   | `rpc.res`                                         | authenticated, side-effect-free reads (§7.1)                                                                                                                                              |
+| `stream.sub`    | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                                                                                      |
+| `event.push`    | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                                                                                     |
+| `file.get`      | app→box   | `file.chunk`\* / `file.reject`                    | lazy asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                                                                                    |
+| `ping` / `pong` | both      | each other                                        | liveness                                                                                                                                                                                  |
+| `bye`           | both      | —                                                 | polite close                                                                                                                                                                              |
 
 `auth.ack` carries `{deviceId, user}`. `write.ack` carries
 `{ok, ref?, error?, retryable?}` — `retryable` means "retry the same
@@ -75,8 +79,8 @@ verified by signature or health.
 ```
 phone                                        box
   ├── hello {role:"phone"} ──────────────────▶
-  │◀────────────────────────── hello.ack ─────┤
-  ├── auth {phonePubkey[, user, pin]} ────────▶
+  │◀────── hello.ack {authChallenge} ─────────┤
+  ├── auth {phonePubkey, signature, ...} ─────▶
   │◀────────────────────────── auth.ack ──────┤   (or auth.reject {reason})
   ├── sync.req ...                        ───▶   ...
 ```
@@ -226,12 +230,28 @@ Row shapes (v1):
   reuse the same `idemKey` when retrying a write it is unsure about.
 - `write.ack`: `{ok: true, ref?}` on success (`ref` = created resource, e.g.
   `{messageId, sessionId}`); `{ok: false, error, retryable?}` on failure.
-- **v1 ops**: `chat.send`, `chat.steer`, `message.react`, `session.rename`,
-  `session.archive`, `session.delete`, `todo.create`, `todo.update`,
-  `todo.delete`, `event.create`, `event.update`, `event.delete`.
+- **ops** are enumerated by `PIPE_WRITE_OPS` in `src/types.ts`. Chat,
+  sessions, todos, calendar, profile, identity, skills, settings, status,
+  workspace files, memory, device management, Telegram, and embedding-index
+  mutations all use this same exactly-once path.
 - The box maps ops into the core's existing endpoints (bridge); ops the box
   doesn't implement return `ok:false, error:"unsupported-op"` (non-retryable).
 - Auth: writes are scoped to the authenticated device's user.
+
+### 7.1 Read RPC
+
+Large or transient data that does not belong in the offline mirror uses a
+bounded authenticated request:
+
+```jsonc
+{ "t": "rpc.req", "seq": 22, "method": "memory.list", "params": { "limit": 50 } }
+{ "t": "rpc.res", "seq": 41, "req": 22, "ok": true, "result": { "items": [] } }
+```
+
+The allowlisted methods are enumerated by `PIPE_RPC_METHODS` in `src/types.ts`.
+RPC methods are side-effect free. Unknown methods, invalid parameters, and
+oversized results return `{ok:false,error}`. Mutations are forbidden here so
+an interrupted phone can never lose an uncertain write; they must use §7.
 
 ## 8. Streaming
 
@@ -288,6 +308,13 @@ the same files through its implementation. Regenerating:
   handshake cert cannot itself be Ed25519 — field-verified on a Nothing
   Phone 4a Pro; the ECDSA P-256 leaf under the Ed25519 CA keeps trust
   unchanged while handshaking with every client.)
+- Phone possession: `hello.ack` carries a fresh random 32-byte base64url
+  `authChallenge`. The phone signs the UTF-8 bytes of
+  `clara-pipe-auth-v1\n<challenge>\n<phonePubkey>` with its Ed25519 device
+  private key and sends the base64 signature in `auth`. The box verifies this
+  before registry or pairing-token checks. The challenge is unique to the
+  connection, so copied public keys and replayed auth frames cannot
+  authenticate.
 - Pairing binds the device to a user. Two paths: **QR pairing** (preferred,
   §11.1) via a one-time token minted for the web session's user, or legacy PIN
   proof. The box keeps a paired-device registry (labels, last-seen endpoint,
@@ -309,7 +336,7 @@ clara-pipe://v3?pk=<box pub, base64>&host=<LAN IPv4>&port=<pipe port>&onion=<v3 
 
 Query values are URL-encoded (base64's `+ / =`). The phone parses it, pins
 `pk` as the TLS trust anchor, starts its local Tor client, dials
-`onion:<pipe port>` through it, and sends `auth {phonePubkey, pairingToken}`
+`onion:<pipe port>` through it, and sends `auth {phonePubkey, signature, pairingToken}`
 — the box consumes the token (single-use, 5-minute TTL, in-memory) and pairs
 the device to the user the web session minted it for. No PIN, no manual
 entry: scanning is the whole interaction.
@@ -320,8 +347,10 @@ from `pk`**: tor 0.4.9 ignores every text seed format for
 `hs_ed25519_secret_key` (base32 with/without `ED25519 V3` prefix, 64- and
 66-byte — verified against 0.4.9.11), so the address key is random and
 tor-managed. The QR must therefore carry the onion. The key PERSISTS in
-the box's hs dir, so the onion is stable across restarts/reboots; a
-container rebuild yields a new onion and paired phones must re-scan.
+the box's durable Clara data directory, so the onion is stable across
+restarts, reboots, and deployment rebuilds. The first published hostname is
+pinned separately; a missing/replaced Tor key is reported as an identity
+failure and is never silently advertised as a new Clara address.
 Trust is still anchored on `pk` alone — a forged QR with a different onion
 fails the TLS pin check at the handshake. `onion` is absent while the
 box's tor hasn't published (yet); the app refuses to pair from such a QR

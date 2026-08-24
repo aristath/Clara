@@ -15,6 +15,8 @@ export type PipeFrameType =
 	| "sync.res"
 	| "write"
 	| "write.ack"
+	| "rpc.req"
+	| "rpc.res"
 	| "stream.sub"
 	| "stream.chunk"
 	| "stream.end"
@@ -50,6 +52,8 @@ export interface HelloFrame extends PipeFrame {
 
 export interface HelloAckFrame extends PipeFrame {
 	t: "hello.ack"
+	/** Fresh, per-connection 32-byte challenge (base64url). */
+	authChallenge: string
 }
 
 export interface HelloRejectFrame extends PipeFrame {
@@ -67,6 +71,8 @@ export interface HelloRejectFrame extends PipeFrame {
 export interface AuthFrame extends PipeFrame {
 	t: "auth"
 	phonePubkey: string // base64 32-byte Ed25519 public key
+	/** Ed25519 signature over the domain-separated auth challenge (§11). */
+	signature: string
 	user?: string
 	pin?: string
 	pairingToken?: string
@@ -140,20 +146,48 @@ export interface SyncResFrame extends PipeFrame {
 // Write (SPEC §7)
 // ---------------------------------------------------------------------------
 
-/** The v1 write ops the bridge dispatches into the core (SPEC §7). */
+/** Idempotent mutations the bridge dispatches into the core (SPEC §7). */
 export const PIPE_WRITE_OPS = [
 	"chat.send",
 	"chat.steer",
+	"chat.stop",
 	"message.react",
+	"message.reaction.clear",
+	"session.create",
 	"session.rename",
+	"session.agent",
 	"session.archive",
 	"session.delete",
+	"session.clear",
+	"session.compact",
 	"todo.create",
 	"todo.update",
 	"todo.delete",
 	"event.create",
 	"event.update",
 	"event.delete",
+	"profile.update",
+	"identity.update",
+	"identity.restore",
+	"skill.create",
+	"skill.update",
+	"skill.delete",
+	"skill.reset",
+	"settings.update",
+	"status.update",
+	"file.mkdir",
+	"file.create",
+	"file.write",
+	"file.rename",
+	"file.delete",
+	"memory.create",
+	"memory.update",
+	"memory.delete",
+	"memory.reinforce",
+	"device.revoke",
+	"device.revokeAll",
+	"telegram.send",
+	"chatEmbeddings.index",
 ] as const
 
 export type PipeWriteOp = (typeof PIPE_WRITE_OPS)[number]
@@ -178,6 +212,55 @@ export interface WriteAckFrame extends PipeFrame {
 	error?: string
 	/** True when the app should retry the same idemKey after a backoff. */
 	retryable?: boolean
+}
+
+// ---------------------------------------------------------------------------
+// Read RPC (authenticated, side-effect free)
+// ---------------------------------------------------------------------------
+
+/**
+ * Bounded read methods used for data that is too large, transient, or costly
+ * to keep in the offline mirror. Mutations never use RPC; they stay on the
+ * idempotent write/outbox path above.
+ */
+export const PIPE_RPC_METHODS = [
+	"profile.get",
+	"identity.get",
+	"identity.versions",
+	"settings.get",
+	"agents.list",
+	"skills.list",
+	"skills.get",
+	"files.list",
+	"files.read",
+	"assets.list",
+	"assets.get",
+	"memory.stats",
+	"memory.list",
+	"memory.get",
+	"diagnostics.get",
+	"tools.list",
+	"connect.status",
+	"connect.devices",
+	"health.get",
+	"telegram.status",
+	"sessions.reactions",
+	"activity.list",
+] as const
+
+export type PipeRpcMethod = (typeof PIPE_RPC_METHODS)[number]
+
+export interface RpcReqFrame extends PipeFrame {
+	t: "rpc.req"
+	method: PipeRpcMethod
+	params: Record<string, unknown>
+}
+
+export interface RpcResFrame extends PipeFrame {
+	t: "rpc.res"
+	ok: boolean
+	result?: unknown
+	error?: string
 }
 
 // ---------------------------------------------------------------------------

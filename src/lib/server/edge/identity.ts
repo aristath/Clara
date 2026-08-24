@@ -227,9 +227,9 @@ function certValidAgainstIdentity(certPath: string, idKeyPath: string, isRoot: b
 /**
  * The QR payload: a compact URL-style string the app parses at pairing.
  *
- * v3: carries the box identity (pk), the LAN endpoint (host:port — a
- * convenience hint; the app dials the onion, not the LAN address), the
- * Tor onion (the global door — the v3 HS address tor derived for the
+ * v3: carries the box identity (pk), the LAN endpoint (host:port — the
+ * app tries it first but authenticates it with the identity pin), the Tor
+ * onion (the private global fallback — the v3 HS address tor derived for the
  * box; NOT derivable from pk, so it must be carried here), and a one-time
  * pairing token minted for the web session's user — scanning is the entire
  * pairing interaction (no PIN, no manual entry). The token is single-use +

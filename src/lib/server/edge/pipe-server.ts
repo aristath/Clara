@@ -1,17 +1,15 @@
 /**
- * Pipe server (M3) — the box side of the pipe: one TLS TCP port, the box's
+ * Pipe server — the box side of the pipe: one TLS TCP port, the box's
  * device-key certificate, the @clara/pipe frame protocol, and the verb
  * dispatch (hello/auth/sync/write/stream/ping/bye).
  *
  * Connection lifecycle:
  *   hello → hello.ack → auth → auth.ack → ready (verbs) → bye/close
  * Everything before auth is discarded verb-wise; auth failures reject + drop.
- *
- * M3 scope: LAN-only rung (the phone connects to the box's LAN/UPnP/v6
- * endpoint). DHT + Tor rungs land in M5 (stubs in dht.ts / tor.ts).
  */
 
 import { createServer as createTlsServer } from "node:tls"
+import { createPublicKey, randomBytes, verify } from "node:crypto"
 import { appendFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import type { Socket } from "node:net"
@@ -22,6 +20,7 @@ import { parseChatStreamLine } from "@clara/shared"
 import { edgeDir, ensurePipeCert } from "./identity"
 import { consumePairingToken } from "./pairing"
 import { dispatchPipeWrite } from "./bridge"
+import { dispatchPipeRpc } from "./rpc"
 import { computeUserSync } from "$lib/server/sync/changelog"
 import { getAppHandle } from "$lib/server/core/app-db/index"
 import { runWithUserContext } from "$lib/server/core/users"
@@ -39,24 +38,32 @@ export const PIPE_DEFAULT_PORT = 4100
 interface ConnectionState {
 	socket: Socket
 	parser: FrameParser
+	inputChain: Promise<void>
 	outSeq: number
 	phase: "handshake" | "auth" | "ready"
 	deviceUser: string | null
 	devicePubkey: string | null
 	connectedAt: number
 	closing: boolean
+	authChallenge: string
+	streamGeneration: number
+	activeStream: ReadableStreamDefaultReader<Uint8Array> | null
 }
 
 function makeConnection(socket: Socket): ConnectionState {
 	return {
 		socket,
 		parser: new FrameParser(),
+		inputChain: Promise.resolve(),
 		outSeq: 0,
 		phase: "handshake",
 		deviceUser: null,
 		devicePubkey: null,
 		connectedAt: Date.now(),
 		closing: false,
+		authChallenge: randomBytes(32).toString("base64url"),
+		streamGeneration: 0,
+		activeStream: null,
 	}
 }
 
@@ -67,15 +74,15 @@ function sendFrame(conn: ConnectionState, frame: Omit<PipeFrame, "seq">): void {
 		// SAFETY: every call site passes a frame with `t`; encodeFrame re-validates.
 		conn.socket.write(encodeFrame({ ...frame, seq: conn.outSeq } as PipeFrame))
 	} catch (err) {
-		conn.closing = true
 		socketEnd(conn)
 		void err
 	}
 }
 
 function socketEnd(conn: ConnectionState): void {
-	if (conn.closing) return
 	conn.closing = true
+	cancelActiveStream(conn)
+	if (conn.socket.destroyed) return
 	try {
 		conn.socket.end()
 	} catch {
@@ -83,9 +90,9 @@ function socketEnd(conn: ConnectionState): void {
 	}
 }
 
-function drop(conn: ConnectionState, reason: string): void {
+function drop(conn: ConnectionState, reason: string, type: "hello.reject" | "auth.reject" = "hello.reject"): void {
 	try {
-		sendFrame(conn, { t: "hello.reject", reason })
+		sendFrame(conn, { t: type, reason })
 	} catch {
 		// Reject framing failed; just drop.
 	}
@@ -124,7 +131,11 @@ function startPipeServer(port: number): Promise<PipeServer> {
 		socket.on("data", (chunk: Buffer) => {
 			try {
 				for (const frame of conn.parser.feed(new Uint8Array(chunk))) {
-					void handleFrame(conn, frame)
+					// Preserve wire order. In particular, an asynchronous auth must
+					// finish before any sync/write frame already waiting behind it.
+					// Stream relays detach after subscription setup, so they never
+					// block control frames such as chat.stop, ping, or bye.
+					conn.inputChain = conn.inputChain.then(() => handleFrame(conn, frame)).catch(() => socketEnd(conn))
 				}
 			} catch (err) {
 				if (err instanceof PipeFrameError && err.fatal) {
@@ -136,9 +147,11 @@ function startPipeServer(port: number): Promise<PipeServer> {
 		})
 		socket.on("close", () => {
 			conn.closing = true
+			cancelActiveStream(conn)
 		})
 		socket.on("error", () => {
 			conn.closing = true
+			cancelActiveStream(conn)
 		})
 	})
 	server.on("tlsClientError", (err, socket) => {
@@ -171,6 +184,8 @@ async function handleFrame(conn: ConnectionState, frame: PipeFrame): Promise<voi
 			return handleSync(conn, frame)
 		case "write":
 			return handleWrite(conn, frame)
+		case "rpc.req":
+			return handleRpc(conn, frame)
 		case "stream.sub":
 			return handleStreamSub(conn, frame)
 		case "ping":
@@ -196,7 +211,7 @@ function handleHello(conn: ConnectionState, frame: PipeFrame): void {
 		return
 	}
 	conn.phase = "auth"
-	sendFrame(conn, { t: "hello.ack" })
+	sendFrame(conn, { t: "hello.ack", authChallenge: conn.authChallenge })
 }
 
 async function handleAuth(conn: ConnectionState, frame: PipeFrame): Promise<void> {
@@ -206,15 +221,20 @@ async function handleAuth(conn: ConnectionState, frame: PipeFrame): Promise<void
 	}
 	const pubkey = typeof frame.phonePubkey === "string" ? frame.phonePubkey : null
 	if (!pubkey) {
-		drop(conn, "missing_pubkey")
+		drop(conn, "missing_pubkey", "auth.reject")
+		return
+	}
+	const signature = typeof frame.signature === "string" ? frame.signature : null
+	if (!signature || !verifyPhoneAuth(pubkey, signature, conn.authChallenge)) {
+		drop(conn, "invalid_phone_signature", "auth.reject")
 		return
 	}
 
 	const devices = getAppHandle()
 	const existing = devices.findDeviceByPubkey(pubkey)
 
-	// Already paired: registry check is enough (the TLS handshake already
-	// proved possession of the key via the pinned-certificate model).
+	// Already paired: the fresh challenge signature above proved possession;
+	// the registry now binds that key to its user.
 	if (existing) {
 		conn.deviceUser = existing.user
 		conn.devicePubkey = pubkey
@@ -232,14 +252,14 @@ async function handleAuth(conn: ConnectionState, frame: PipeFrame): Promise<void
 		const label = typeof frame.label === "string" && frame.label.trim() ? frame.label.trim().slice(0, 40) : "phone"
 		const userId = consumePairingToken(pairingToken)
 		if (!userId) {
-			drop(conn, "invalid_pairing_token")
+			drop(conn, "invalid_pairing_token", "auth.reject")
 			return
 		}
 		const devicesStore = getAppHandle()
 		const repaired = devicesStore.repairDevice(pubkey, label, userId)
 		const deviceId = repaired ? null : devicesStore.registerDevice(pubkey, label, userId)
 		if (deviceId === null && !repaired) {
-			drop(conn, "registration_failed")
+			drop(conn, "registration_failed", "auth.reject")
 			return
 		}
 		conn.deviceUser = userId
@@ -255,19 +275,19 @@ async function handleAuth(conn: ConnectionState, frame: PipeFrame): Promise<void
 	const pin = typeof frame.pin === "string" ? frame.pin : null
 	const label = typeof frame.label === "string" && frame.label.trim() ? frame.label.trim().slice(0, 40) : "phone"
 	if (!user || !pin) {
-		drop(conn, "pairing_requires_user_and_pin")
+		drop(conn, "pairing_requires_user_and_pin", "auth.reject")
 		return
 	}
 	const login = await loginWithPin(user, pin)
 	if (!login.ok) {
-		drop(conn, "invalid_credentials")
+		drop(conn, "invalid_credentials", "auth.reject")
 		return
 	}
 	const devicesStore = getAppHandle()
 	const repaired = devicesStore.repairDevice(pubkey, label, user)
 	const deviceId = repaired ? null : devicesStore.registerDevice(pubkey, label, user)
 	if (deviceId === null && !repaired) {
-		drop(conn, "registration_failed")
+		drop(conn, "registration_failed", "auth.reject")
 		return
 	}
 	conn.deviceUser = user
@@ -304,7 +324,7 @@ async function handleSync(conn: ConnectionState, frame: PipeFrame): Promise<void
 	}
 }
 
-function handleWrite(conn: ConnectionState, frame: PipeFrame): void {
+async function handleWrite(conn: ConnectionState, frame: PipeFrame): Promise<void> {
 	if (conn.phase !== "ready" || !conn.deviceUser) {
 		sendFrame(conn, { t: "hello.reject", reason: "not_authenticated" })
 		return
@@ -312,7 +332,7 @@ function handleWrite(conn: ConnectionState, frame: PipeFrame): void {
 	const op = frame.op as string
 	const payload = (frame.payload ?? {}) as Record<string, unknown>
 	const idemKey = typeof frame.idemKey === "string" ? frame.idemKey : ""
-	const result = dispatchPipeWrite(conn.deviceUser, op as never, payload, idemKey)
+	const result = await dispatchPipeWrite(conn.deviceUser, op as never, payload, idemKey)
 	sendFrame(conn, {
 		t: "write.ack",
 		req: frame.seq,
@@ -323,7 +343,27 @@ function handleWrite(conn: ConnectionState, frame: PipeFrame): void {
 	})
 }
 
-async function handleStreamSub(conn: ConnectionState, frame: PipeFrame): Promise<void> {
+async function handleRpc(conn: ConnectionState, frame: PipeFrame): Promise<void> {
+	if (conn.phase !== "ready" || !conn.deviceUser) {
+		sendFrame(conn, { t: "hello.reject", reason: "not_authenticated" })
+		return
+	}
+	const method = typeof frame.method === "string" ? frame.method : ""
+	const params =
+		typeof frame.params === "object" && frame.params !== null && !Array.isArray(frame.params)
+			? (frame.params as Record<string, unknown>)
+			: {}
+	const result = await dispatchPipeRpc(conn.deviceUser, method as never, params)
+	sendFrame(conn, {
+		t: "rpc.res",
+		req: frame.seq,
+		ok: result.ok,
+		result: result.result,
+		error: result.error,
+	})
+}
+
+function handleStreamSub(conn: ConnectionState, frame: PipeFrame): void {
 	if (conn.phase !== "ready" || !conn.deviceUser) {
 		sendFrame(conn, { t: "hello.reject", reason: "not_authenticated" })
 		return
@@ -361,6 +401,26 @@ async function handleStreamSub(conn: ConnectionState, frame: PipeFrame): Promise
 		sendFrame(conn, { t: "stream.reject", req: frame.seq, sessionId, reason: "stream_unavailable" })
 		return
 	}
+	cancelActiveStream(conn)
+	const generation = ++conn.streamGeneration
+	conn.activeStream = reader
+	void relayStream(conn, reader, sessionId, run, generation)
+}
+
+function cancelActiveStream(conn: ConnectionState): void {
+	const reader = conn.activeStream
+	conn.activeStream = null
+	conn.streamGeneration += 1
+	if (reader) void reader.cancel().catch(() => undefined)
+}
+
+async function relayStream(
+	conn: ConnectionState,
+	reader: ReadableStreamDefaultReader<Uint8Array>,
+	sessionId: string,
+	run: ReturnType<typeof getChatRun> & {},
+	generation: number,
+): Promise<void> {
 	const decoder = new TextDecoder()
 	let buffer = ""
 	try {
@@ -377,7 +437,7 @@ async function handleStreamSub(conn: ConnectionState, frame: PipeFrame): Promise
 					sendFrame(conn, { t: "stream.chunk", sessionId, event })
 				}
 			}
-			if (conn.closing) {
+			if (conn.closing || conn.streamGeneration !== generation) {
 				await reader.cancel().catch(() => undefined)
 				break
 			}
@@ -385,9 +445,28 @@ async function handleStreamSub(conn: ConnectionState, frame: PipeFrame): Promise
 	} catch {
 		// Client vanished mid-relay.
 	} finally {
-		if (!conn.closing) {
+		if (conn.activeStream === reader) conn.activeStream = null
+		if (!conn.closing && conn.streamGeneration === generation) {
 			sendFrame(conn, { t: "stream.end", sessionId, status: run.status === "running" ? "done" : run.status })
 		}
+	}
+}
+
+const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex")
+
+export function phoneAuthMessage(challenge: string, phonePubkey: string): Buffer {
+	return Buffer.from(`clara-pipe-auth-v1\n${challenge}\n${phonePubkey}`, "utf8")
+}
+
+export function verifyPhoneAuth(phonePubkey: string, signature: string, challenge: string): boolean {
+	try {
+		const raw = Buffer.from(phonePubkey, "base64")
+		const sig = Buffer.from(signature, "base64")
+		if (raw.length !== 32 || sig.length !== 64 || !challenge) return false
+		const key = createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, raw]), format: "der", type: "spki" })
+		return verify(null, phoneAuthMessage(challenge, phonePubkey), key, sig)
+	} catch {
+		return false
 	}
 }
 

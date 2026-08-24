@@ -12,10 +12,35 @@
  */
 
 import type { PipeWriteOp } from "@clara/pipe"
+import { errorMessage } from "@clara/shared"
+import { DELETE as stopChat } from "../../../server/routes/api/chat/route"
+import { POST as indexEmbeddings } from "../../../server/routes/api/chat-embeddings/index/route"
+import { PUT as saveIdentity } from "../../../server/routes/api/identity/route"
+import { POST as restoreIdentity } from "../../../server/routes/api/identity/restore/route"
+import { DELETE as clearReaction } from "../../../server/routes/api/messages/[id]/reaction/route"
+import { POST as createMemory } from "../../../server/routes/api/memory/memories/route"
+import { DELETE as deleteMemory, PATCH as updateMemory } from "../../../server/routes/api/memory/memories/[id]/route"
+import { POST as reinforceMemory } from "../../../server/routes/api/memory/memories/[id]/reinforce/route"
+import { POST as createSession } from "../../../server/routes/api/sessions/route"
+import { DELETE as clearSession } from "../../../server/routes/api/sessions/[id]/messages/route"
+import { POST as compactSession } from "../../../server/routes/api/sessions/[id]/compact/route"
+import { POST as createSkill } from "../../../server/routes/api/skills/route"
+import { DELETE as deleteSkill, PUT as updateSkill } from "../../../server/routes/api/skills/[id]/route"
+import { POST as updateStatus } from "../../../server/routes/api/status/route"
+import { POST as sendTelegram } from "../../../server/routes/api/telegram/send/route"
+import { PUT as updateProfile } from "../../../server/routes/api/users/me/route"
+import { POST as fileAction } from "../../../server/routes/api/files/route"
+import { PUT as writeFile } from "../../../server/routes/api/files/content/route"
 import { runWithUserContext } from "$lib/server/core/users"
+import { isHttpError, type Cookies, type RequestEvent, type RequestHandler } from "$lib/server/http-kit"
 import { checkWriteKey, recordWriteAck } from "$lib/server/sync/write-keys"
 import { getSessionsHandle } from "$lib/server/core/user-db"
-import { getChatSession, deleteChatSession } from "$lib/server/chat/sessions"
+import { getAppHandle } from "$lib/server/core/app-db"
+import { loadSettings } from "$lib/server/core/settings"
+import { deepMerge } from "$lib/server/core/overlay"
+import { POST as saveDeviceSettings } from "../../../server/routes/api/settings/device/route"
+import { POST as saveUserPreferences } from "../../../server/routes/api/settings/user-preferences/route"
+import { getChatSession, deleteChatSession, appendChatMessage, updateChatSession } from "$lib/server/chat/sessions"
 import {
 	cleanupRecentChatRuns,
 	createPersistentChatRun,
@@ -55,37 +80,115 @@ function validIdemKey(value: unknown): value is string {
 	return typeof value === "string" && /^[0-9a-zA-Z-]{16,64}$/.test(value)
 }
 
+const emptyCookies: Cookies = {
+	get: () => undefined,
+	set: () => undefined,
+	delete: () => undefined,
+}
+
+interface RouteWriteOptions {
+	params?: Record<string, string>
+	query?: Record<string, string | number | boolean | undefined>
+	body?: Record<string, unknown>
+}
+
+async function routeWrite(
+	handler: RequestHandler,
+	userId: string,
+	options: RouteWriteOptions = {},
+): Promise<WriteResult> {
+	const url = new URL("https://clara.local/")
+	for (const [key, value] of Object.entries(options.query ?? {})) {
+		if (value !== undefined) url.searchParams.set(key, String(value))
+	}
+	const request = new Request(url, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(options.body ?? {}),
+	})
+	const event: RequestEvent = {
+		request,
+		url,
+		params: options.params ?? {},
+		locals: { userId },
+		cookies: emptyCookies,
+	}
+	const response = await handler(event)
+	if (!response.ok) {
+		return { ok: false, error: `http_${response.status}`, retryable: response.status >= 500 }
+	}
+	if (response.status === 204) return { ok: true }
+	const contentType = response.headers.get("content-type") ?? ""
+	if (!contentType.includes("application/json")) return { ok: true }
+	const value = (await response.json()) as unknown
+	return { ok: true, ref: isObject(value) ? value : { value } }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function requiredString(payload: Record<string, unknown>, key: string): string {
+	const value = str(payload[key])
+	if (!value) throw new Error(`${key}_required`)
+	return value
+}
+
+function optionalString(value: unknown): string | undefined {
+	return typeof value === "string" ? value : undefined
+}
+
+function requiredInt(payload: Record<string, unknown>, key: string): number {
+	const value = num(payload[key])
+	if (value === null) throw new Error(`${key}_required`)
+	return value
+}
+
+function without(payload: Record<string, unknown>, key: string): Record<string, unknown> {
+	const copy = { ...payload }
+	delete copy[key]
+	return copy
+}
+
+function oneOf(payload: Record<string, unknown>, ...keys: string[]): Record<string, string> {
+	for (const key of keys) {
+		const value = str(payload[key])
+		if (value) return { [key]: value }
+	}
+	throw new Error(`${keys.join("_or_")}_required`)
+}
+
 /**
  * Check idempotency, dispatch, record. Returns the ack fields.
  * `userId` is the paired user (verified by PIN at pairing).
  */
-export function dispatchPipeWrite(
+export async function dispatchPipeWrite(
 	userId: string,
 	op: PipeWriteOp,
 	payload: Record<string, unknown>,
 	idemKey: string,
-): WriteResult {
+): Promise<WriteResult> {
 	if (!validIdemKey(idemKey)) {
 		return { ok: false, error: "invalid_idem_key" }
 	}
-	return runWithUserContext(userId, () => {
+	return runWithUserContext(userId, async () => {
 		const hit = checkWriteKey(idemKey)
 		if (hit.seen) {
 			const replayed = hit.ack as WriteResult | null
 			if (replayed && typeof replayed === "object") return replayed
 			return { ok: false, error: "idempotency_replay_corrupt", retryable: true }
 		}
-		const result = dispatchOp(op, payload)
+		const result = await dispatchOp(userId, op, payload)
 		recordWriteAck(idemKey, result)
 		return result
 	})
 }
 
-function dispatchOp(op: PipeWriteOp, payload: Record<string, unknown>): WriteResult {
+async function dispatchOp(userId: string, op: PipeWriteOp, payload: Record<string, unknown>): Promise<WriteResult> {
 	try {
-		return runOp(op, payload)
+		return await runOp(userId, op, payload)
 	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err)
+		const message = isHttpError(err) ? errorMessage(err.body) : err instanceof Error ? err.message : String(err)
 		return {
 			ok: false,
 			error:
@@ -93,24 +196,37 @@ function dispatchOp(op: PipeWriteOp, payload: Record<string, unknown>): WriteRes
 					.toLowerCase()
 					.replace(/[^a-z0-9]+/g, "_")
 					.slice(0, 60) || "error",
+			retryable: isHttpError(err) ? err.status >= 500 : false,
 		}
 	}
 }
 
-function runOp(op: PipeWriteOp, payload: Record<string, unknown>): WriteResult {
+async function runOp(userId: string, op: PipeWriteOp, payload: Record<string, unknown>): Promise<WriteResult> {
 	switch (op) {
 		case "chat.send":
 			return chatSend(payload)
 		case "chat.steer":
 			return chatSteer(payload)
+		case "chat.stop":
+			return routeWrite(stopChat, userId, { query: oneOf(payload, "sessionId", "runId") })
 		case "message.react":
 			return messageReact(payload)
+		case "message.reaction.clear":
+			return routeWrite(clearReaction, userId, { params: { id: String(requiredInt(payload, "messageId")) } })
+		case "session.create":
+			return routeWrite(createSession, userId, { body: { name: optionalString(payload.name) } })
 		case "session.rename":
 			return sessionRename(payload)
+		case "session.agent":
+			return sessionAgent(payload)
 		case "session.archive":
 			return sessionArchive(payload)
 		case "session.delete":
 			return sessionDelete(payload)
+		case "session.clear":
+			return routeWrite(clearSession, userId, { params: { id: requiredString(payload, "sessionId") } })
+		case "session.compact":
+			return routeWrite(compactSession, userId, { params: { id: requiredString(payload, "sessionId") } })
 		case "todo.create":
 			return todoCreate(payload)
 		case "todo.update":
@@ -123,6 +239,66 @@ function runOp(op: PipeWriteOp, payload: Record<string, unknown>): WriteResult {
 			return eventUpdate(payload)
 		case "event.delete":
 			return eventDelete(payload)
+		case "profile.update":
+			return routeWrite(updateProfile, userId, { body: payload })
+		case "identity.update":
+			return routeWrite(saveIdentity, userId, { body: payload })
+		case "identity.restore":
+			return routeWrite(restoreIdentity, userId, { body: payload })
+		case "skill.create":
+			return routeWrite(createSkill, userId, { body: payload })
+		case "skill.update":
+			return routeWrite(updateSkill, userId, {
+				params: { id: requiredString(payload, "id") },
+				body: without(payload, "id"),
+			})
+		case "skill.delete":
+			return routeWrite(deleteSkill, userId, { params: { id: requiredString(payload, "id") } })
+		case "skill.reset":
+			return routeWrite(deleteSkill, userId, {
+				params: { id: requiredString(payload, "id") },
+				query: { reset: 1 },
+			})
+		case "settings.update":
+			return settingsUpdate(userId, payload)
+		case "status.update":
+			return routeWrite(updateStatus, userId, { body: payload })
+		case "file.mkdir":
+			return routeWrite(fileAction, userId, { body: { action: "mkdir", path: payload.path } })
+		case "file.create":
+			return routeWrite(fileAction, userId, {
+				body: { action: "file", path: payload.path, content: payload.content },
+			})
+		case "file.write":
+			return routeWrite(writeFile, userId, { body: payload })
+		case "file.rename":
+			return routeWrite(fileAction, userId, {
+				body: { action: "rename", path: payload.path, nextPath: payload.nextPath },
+			})
+		case "file.delete":
+			return routeWrite(fileAction, userId, { body: { action: "delete", path: payload.path } })
+		case "memory.create":
+			return routeWrite(createMemory, userId, { body: payload })
+		case "memory.update":
+			return routeWrite(updateMemory, userId, {
+				params: { id: requiredString(payload, "id") },
+				body: without(payload, "id"),
+			})
+		case "memory.delete":
+			return routeWrite(deleteMemory, userId, { params: { id: requiredString(payload, "id") } })
+		case "memory.reinforce":
+			return routeWrite(reinforceMemory, userId, {
+				params: { id: requiredString(payload, "id") },
+				body: without(payload, "id"),
+			})
+		case "device.revoke":
+			return deviceRevoke(userId, payload)
+		case "device.revokeAll":
+			return deviceRevokeAll(userId)
+		case "telegram.send":
+			return routeWrite(sendTelegram, userId, { body: payload })
+		case "chatEmbeddings.index":
+			return routeWrite(indexEmbeddings, userId, { body: payload })
 		default:
 			return { ok: false, error: "unknown_op" }
 	}
@@ -155,6 +331,12 @@ function chatSend(payload: Record<string, unknown>): WriteResult {
 		userDb.stmts.insertSession.run(id, "App chat", now, now, null)
 		sessionId = id
 	}
+
+	// Persist the user turn — mirrors the web flow (the browser appends the
+	// user message via POST /api/sessions/:id/messages, then POSTs /api/chat).
+	// executeChatRun only persists assistant content; without this, pipe chat
+	// transcripts are missing every user message.
+	appendChatMessage(sessionId, "user", content)
 
 	const run = createPersistentChatRun(sessionId)
 	void executeChatRun(run, {
@@ -208,6 +390,16 @@ function sessionRename(payload: Record<string, unknown>): WriteResult {
 	return { ok: true, ref: { sessionId } }
 }
 
+function sessionAgent(payload: Record<string, unknown>): WriteResult {
+	const sessionId = str(payload.sessionId)
+	if (!sessionId) return { ok: false, error: "session_id_required" }
+	if (!getChatSession(sessionId)) return { ok: false, error: "session_not_found" }
+	const agentId = payload.agentId === null ? null : str(payload.agentId)
+	if (payload.agentId !== null && agentId === null) return { ok: false, error: "agent_id_required" }
+	const updated = updateChatSession(sessionId, { agent_id: agentId })
+	return updated ? { ok: true, ref: { sessionId, agentId } } : { ok: false, error: "session_not_found" }
+}
+
 function sessionArchive(payload: Record<string, unknown>): WriteResult {
 	const sessionId = str(payload.sessionId)
 	if (!sessionId) return { ok: false, error: "session_id_required" }
@@ -239,9 +431,15 @@ function todoCreate(payload: Record<string, unknown>): WriteResult {
 	const item = getTodoHandle().createItem({
 		title,
 		description: typeof payload.description === "string" ? payload.description : "",
+		done: payload.done === true,
 		priority,
 		tags: Array.isArray(payload.tags) ? payload.tags.filter((t) => typeof t === "string") : undefined,
+		dependencyIds: Array.isArray(payload.dependencyIds)
+			? payload.dependencyIds.filter((id): id is number => typeof id === "number" && Number.isSafeInteger(id))
+			: undefined,
 		dueAt: jsonObj(payload.dueAt),
+		metadata: jsonObj(payload.metadata) ?? undefined,
+		sortOrder: typeof payload.sortOrder === "number" ? payload.sortOrder : undefined,
 	})
 	return { ok: true, ref: { id: item.id } }
 }
@@ -255,7 +453,10 @@ function todoUpdate(payload: Record<string, unknown>): WriteResult {
 	if (payload.done !== undefined) patch.done = payload.done === true
 	if (payload.priority !== undefined) patch.priority = payload.priority
 	if (payload.tags !== undefined) patch.tags = payload.tags
+	if (payload.dependencyIds !== undefined) patch.dependencyIds = payload.dependencyIds
 	if (payload.dueAt !== undefined) patch.dueAt = payload.dueAt
+	if (payload.metadata !== undefined) patch.metadata = payload.metadata
+	if (payload.sortOrder !== undefined) patch.sortOrder = payload.sortOrder
 	if (Object.keys(patch).length === 0) return { ok: false, error: "no_fields_to_update" }
 	// SAFETY: patch fields are validated against TodoItemPatch at the store boundary.
 	const item = getTodoHandle().updateItem(id, patch)
@@ -281,8 +482,10 @@ function eventCreate(payload: Record<string, unknown>): WriteResult {
 	const item = getEventHandle().createItem({
 		title,
 		description: typeof payload.description === "string" ? payload.description : "",
+		allDay: payload.allDay === true,
+		metadata: jsonObj(payload.metadata) ?? undefined,
 		at: at as never,
-		duration: typeof payload.duration === "string" ? payload.duration : "PT0S",
+		duration: typeof payload.duration === "string" ? payload.duration : undefined,
 		recurrence: payload.recurrence as never,
 	})
 	return { ok: true, ref: { id: item.id } }
@@ -294,6 +497,8 @@ function eventUpdate(payload: Record<string, unknown>): WriteResult {
 	const patch: Record<string, unknown> = {}
 	if (payload.title !== undefined) patch.title = payload.title
 	if (payload.description !== undefined) patch.description = payload.description
+	if (payload.allDay !== undefined) patch.allDay = payload.allDay
+	if (payload.metadata !== undefined) patch.metadata = payload.metadata
 	if (payload.at !== undefined) patch.at = payload.at
 	if (payload.duration !== undefined) patch.duration = payload.duration
 	if (payload.recurrence !== undefined) patch.recurrence = payload.recurrence
@@ -309,4 +514,45 @@ function eventDelete(payload: Record<string, unknown>): WriteResult {
 	if (id === null) return { ok: false, error: "id_required" }
 	if (!getEventHandle().deleteItem(id)) return { ok: false, error: "event_not_found" }
 	return { ok: true, ref: { id } }
+}
+
+// ---------------------------------------------------------------------------
+// Settings / device registry
+// ---------------------------------------------------------------------------
+
+async function settingsUpdate(userId: string, payload: Record<string, unknown>): Promise<WriteResult> {
+	const scope = str(payload.scope)
+	const patch = jsonObj(payload.patch)
+	if (!patch) return { ok: false, error: "settings_patch_required" }
+	const current = await loadSettings()
+	if (scope === "device") {
+		const merged = deepMerge(current as unknown as Record<string, unknown>, patch)
+		return routeWrite(saveDeviceSettings, userId, { body: merged })
+	}
+	if (scope === "user") {
+		const base = {
+			contextSize: current.contextSize,
+			workspace: current.workspace,
+			memoryContext: current.memoryContext,
+		}
+		return routeWrite(saveUserPreferences, userId, { body: deepMerge(base, patch) })
+	}
+	return { ok: false, error: "settings_scope_required" }
+}
+
+function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteResult {
+	const id = requiredInt(payload, "id")
+	const store = getAppHandle()
+	const device = store.getDevice(id)
+	if (device?.user !== userId) return { ok: false, error: "device_not_found" }
+	return store.revokeDevice(id) ? { ok: true, ref: { id } } : { ok: false, error: "device_revoke_failed" }
+}
+
+function deviceRevokeAll(userId: string): WriteResult {
+	const store = getAppHandle()
+	let revoked = 0
+	for (const device of store.listDevices()) {
+		if (device.user === userId && !device.revoked && store.revokeDevice(device.id)) revoked += 1
+	}
+	return { ok: true, ref: { revoked } }
 }
