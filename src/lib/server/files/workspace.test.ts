@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -135,5 +136,40 @@ describe("workspace file manager", () => {
 
 		const listing = await files.listWorkspaceFiles("")
 		expect(listing.entries.map((entry) => entry.path)).toEqual([".env", ".notes.md"])
+	})
+
+	it("atomically publishes verified staging files with idempotent create and explicit overwrite", async () => {
+		const root = tempRoot()
+		mkdirSync(join(root, "edge", "uploads"), { recursive: true })
+		const staged = join(root, "edge", "uploads", "one.part")
+		writeFileSync(staged, "first")
+		const files = await loadWorkspaceFiles(root)
+		const firstSha = createHash("sha256").update("first").digest("hex")
+
+		await expect(
+			files.publishWorkspaceStagedFile("notes/upload.txt", staged, { overwrite: false, sha256: firstSha }),
+		).resolves.toMatchObject({ path: "notes/upload.txt", sizeBytes: 5 })
+		expect(readFileSync(join(root, "notes", "upload.txt"), "utf8")).toBe("first")
+		expect(readFileSync(staged, "utf8")).toBe("first")
+
+		// Replaying the same verified publication is success, not a duplicate.
+		await expect(
+			files.publishWorkspaceStagedFile("notes/upload.txt", staged, { overwrite: false, sha256: firstSha }),
+		).resolves.toMatchObject({ path: "notes/upload.txt" })
+
+		const replacement = join(root, "edge", "uploads", "two.part")
+		writeFileSync(replacement, "second")
+		const secondSha = createHash("sha256").update("second").digest("hex")
+		await expect(
+			files.publishWorkspaceStagedFile("notes/upload.txt", replacement, {
+				overwrite: false,
+				sha256: secondSha,
+			}),
+		).rejects.toThrow(/already exists/)
+		await files.publishWorkspaceStagedFile("notes/upload.txt", replacement, {
+			overwrite: true,
+			sha256: secondSha,
+		})
+		expect(readFileSync(join(root, "notes", "upload.txt"), "utf8")).toBe("second")
 	})
 })
