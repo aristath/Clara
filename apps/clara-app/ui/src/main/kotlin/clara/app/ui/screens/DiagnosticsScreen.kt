@@ -1,5 +1,6 @@
 package clara.app.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,12 +32,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.FailedChange
+import clara.app.system.service.ConnectionSnapshot
+import clara.app.ui.BuildConfig
 import clara.app.ui.components.QuietCard
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
@@ -52,6 +56,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 data class DiagnosticsSnapshot(
+	val coreVersion: String,
 	val llmHealthy: Boolean,
 	val model: String,
 	val uptimeSeconds: Long,
@@ -79,6 +84,7 @@ fun parseDiagnostics(value: JsonObject?): DiagnosticsSnapshot? {
 	val disk = value.objectValue("disk")
 	val embeddings = value.objectValue("memory")?.objectValue("chatEmbeddings")
 	return DiagnosticsSnapshot(
+		coreVersion = value.objectValue("core")?.string("version") ?: "Unknown",
 		llmHealthy = value.objectValue("llm")?.bool("ok") ?: false,
 		model = value.objectValue("settings")?.string("defaultModel") ?: "No model",
 		uptimeSeconds = value.long("uptimeSeconds") ?: 0,
@@ -115,7 +121,12 @@ fun parseActivity(value: JsonObject?): List<ActivityRow> =
 		.sortedByDescending { it.seq }
 
 @Composable
-fun DiagnosticsScreen(repository: ClaraRepository) {
+fun DiagnosticsScreen(
+	repository: ClaraRepository,
+	appVersion: String = BuildConfig.VERSION_NAME,
+	onShareReport: ((String) -> Unit)? = null,
+) {
+	val context = LocalContext.current
 	val connection by repository.connection.collectAsState()
 	var refresh by remember { mutableIntStateOf(0) }
 	var loading by remember { mutableStateOf(true) }
@@ -125,6 +136,15 @@ fun DiagnosticsScreen(repository: ClaraRepository) {
 	var discard by remember { mutableStateOf<FailedChange?>(null) }
 	var error by remember { mutableStateOf<String?>(null) }
 	var notice by remember { mutableStateOf<String?>(null) }
+	val shareReport =
+		onShareReport ?: { report: String ->
+			context.startActivity(
+				Intent.createChooser(
+					Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report),
+					"Share Clara diagnostics",
+				),
+			)
+		}
 
 	LaunchedEffect(refresh) {
 		loading = true
@@ -190,6 +210,27 @@ fun DiagnosticsScreen(repository: ClaraRepository) {
 			}
 		}
 		diagnostics?.let { snapshot ->
+			item {
+				QuietCard {
+					Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+						Text("Versions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+						Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+							Column(Modifier.weight(1f)) {
+								Text("Android app", style = MaterialTheme.typography.bodyMedium)
+								Text(appVersion, style = MaterialTheme.typography.titleMedium)
+							}
+							Column(Modifier.weight(1f)) {
+								Text("Clara Core", style = MaterialTheme.typography.bodyMedium)
+								Text(snapshot.coreVersion, style = MaterialTheme.typography.titleMedium)
+							}
+						}
+						OutlinedButton(
+							onClick = { shareReport(buildDiagnosticReport(appVersion, connection, snapshot)) },
+							modifier = Modifier.fillMaxWidth(),
+						) { Text("Share redacted report") }
+					}
+				}
+			}
 			item {
 				DiagnosticFact(Icons.Outlined.Cloud, "LLM", if (snapshot.llmHealthy) "Healthy" else "Offline", snapshot.model)
 			}
@@ -276,6 +317,34 @@ fun DiagnosticsScreen(repository: ClaraRepository) {
 		)
 	}
 }
+
+internal fun buildDiagnosticReport(
+	appVersion: String,
+	connection: ConnectionSnapshot,
+	snapshot: DiagnosticsSnapshot,
+): String =
+	buildString {
+		appendLine("Clara diagnostic report")
+		appendLine("Generated: ${Instant.now()}")
+		appendLine("Android app: $appVersion")
+		appendLine("Clara Core: ${snapshot.coreVersion}")
+		appendLine("Connection: ${if (connection.connected) "connected" else "offline"}")
+		appendLine("Route: ${diagnosticRoute(connection.route)}")
+		appendLine("Last sync: ${connection.lastSyncAt.takeIf { it > 0 }?.let(Instant::ofEpochMilli) ?: "never"}")
+		appendLine("Core uptime: ${formatDuration(snapshot.uptimeSeconds)}")
+		appendLine("LLM: ${if (snapshot.llmHealthy) "healthy" else "offline"} (${snapshot.model})")
+		appendLine("Tool servers: ${snapshot.mcpConnected}/${snapshot.mcpConfigured} connected")
+		appendLine("Chat memory: ${snapshot.embeddingCoverage}% indexed (${snapshot.embeddings}/${snapshot.messages})")
+		appendLine("Disk: ${snapshot.diskCapacity} used, ${snapshot.diskAvailable} free")
+		append("This report excludes pairing secrets, keys, addresses, paths, messages, and activity details.")
+	}
+
+private fun diagnosticRoute(route: String?): String =
+	when (route?.uppercase()) {
+		"LAN", "LAN_V4", "LAN_V6", "DIRECT" -> "local network"
+		"TOR" -> "private route"
+		else -> "unavailable"
+	}
 
 @Composable
 private fun FailedChangeCard(

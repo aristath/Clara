@@ -1,5 +1,6 @@
 package clara.app.ui.screens
 
+import clara.app.system.service.ConnectionSnapshot
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -13,6 +14,7 @@ class DiagnosticsScreenTest {
 		val snapshot =
 			parseDiagnostics(
 				buildJsonObject {
+					put("core", buildJsonObject { put("version", "2026.8.24-core") })
 					put("uptimeSeconds", 3660)
 					put("llm", buildJsonObject { put("ok", true) })
 					put("settings", buildJsonObject { put("defaultModel", "qwen") })
@@ -46,10 +48,44 @@ class DiagnosticsScreenTest {
 			)
 
 		assertTrue(snapshot?.llmHealthy == true)
+		assertEquals("2026.8.24-core", snapshot?.coreVersion)
 		assertEquals(1, snapshot?.mcpConnected)
 		assertEquals(80, snapshot?.embeddingCoverage)
 		assertEquals("chat.run.completed", activity.single().type)
 		assertEquals("ok", activity.single().detail)
+	}
+
+	@Test
+	fun `builds a useful report without sensitive diagnostics`() {
+		val snapshot =
+			DiagnosticsSnapshot(
+				coreVersion = "2026.8.24-core",
+				llmHealthy = true,
+				model = "qwen",
+				uptimeSeconds = 3660,
+				mcpConnected = 1,
+				mcpConfigured = 2,
+				diskCapacity = "40%",
+				diskAvailable = "10G",
+				diskMount = "/secret/workspace",
+				embeddings = 8,
+				messages = 10,
+				embeddingCoverage = 80,
+			)
+
+		val report =
+			buildDiagnosticReport(
+				"2026.8.24",
+				ConnectionSnapshot(connected = true, route = "TOR", lastSyncAt = 1_700_000_000_000, user = "private-user"),
+				snapshot,
+			)
+
+		assertTrue(report.contains("Android app: 2026.8.24"))
+		assertTrue(report.contains("Clara Core: 2026.8.24-core"))
+		assertTrue(report.contains("Route: private route"))
+		assertTrue(report.contains("Tool servers: 1/2 connected"))
+		assertTrue(!report.contains("private-user"))
+		assertTrue(!report.contains("/secret/workspace"))
 	}
 
 	@Test
