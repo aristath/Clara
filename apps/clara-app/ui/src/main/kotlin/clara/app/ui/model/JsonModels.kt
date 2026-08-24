@@ -23,7 +23,9 @@ fun JsonObject.int(vararg keys: String): Int? =
 	keys.firstNotNullOfOrNull { key -> (this[key] as? JsonPrimitive)?.intOrNull }
 
 fun JsonObject.bool(vararg keys: String): Boolean? =
-	keys.firstNotNullOfOrNull { key -> (this[key] as? JsonPrimitive)?.booleanOrNull }
+	keys.firstNotNullOfOrNull { key ->
+		(this[key] as? JsonPrimitive)?.let { value -> value.booleanOrNull ?: value.intOrNull?.let { it != 0 } }
+	}
 
 fun JsonObject.objectValue(vararg keys: String): JsonObject? =
 	keys.firstNotNullOfOrNull { key ->
