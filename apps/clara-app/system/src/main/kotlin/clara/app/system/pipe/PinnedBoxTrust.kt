@@ -1,11 +1,10 @@
 package clara.app.system.pipe
 
+import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
+import org.bouncycastle.crypto.signers.Ed25519Signer
 import java.security.GeneralSecurityException
-import java.security.KeyFactory
-import java.security.PublicKey
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
-import java.security.spec.X509EncodedKeySpec
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
 import javax.net.ssl.X509TrustManager
@@ -31,12 +30,6 @@ import javax.net.ssl.X509TrustManager
 class PinnedBoxTrust(
 	private val pinnedPubkey: ByteArray,
 ) : X509TrustManager {
-	// Ed25519 SPKI DER = SEQUENCE { SEQUENCE { OID 1.3.101.112 },
-	// BIT STRING(0 unused bits) } + the raw 32-byte key.
-	private val pinnedSpki: ByteArray = ED25519_SPKI_PREFIX + pinnedPubkey
-	private val pinnedKey: PublicKey =
-		KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(pinnedSpki))
-
 	@Suppress("TooGenericExceptionCaught")
 	override fun checkServerTrusted(
 		chain: Array<out X509Certificate>,
@@ -44,15 +37,24 @@ class PinnedBoxTrust(
 	) {
 		if (chain.isEmpty()) throw SSLException("empty chain")
 		val leaf = chain[0]
-		// (1) The chain must carry the identity CA (SPKI == pinned key).
-		// For Ed25519 (OKP) keys, X509Certificate.publicKey.encoded is the
-		// SubjectPublicKeyInfo DER — the same bytes the QR's `pk` expands to.
-		val issuer =
-			chain.firstOrNull { it.publicKey.encoded?.contentEquals(pinnedSpki) == true }
-				?: throw SSLException("no cert in the chain matches the pinned box identity")
-		// (2) Cryptographic proof the leaf was signed by that key.
+		// The leaf's Ed25519 signature must verify under the pinned identity
+		// key — cryptographic proof that the box's identity key issued this
+		// leaf (SPEC §11). Verifying directly under the pin (instead of
+		// finding the issuer cert by SPKI byte-compare) sidesteps Android's
+		// X509Certificate gaps: no getSubjectPublicKeyInfo(), and the
+		// platform Ed25519 JCA resolves to the Keystore implementation,
+		// which rejects plain SPKI/PKCS8 specs. BouncyCastle is pure
+		// software — deterministic across devices.
 		try {
-			leaf.verify(issuer.publicKey)
+			val signer = Ed25519Signer()
+			signer.init(false, Ed25519PublicKeyParameters(pinnedPubkey, 0))
+			val tbs = leaf.getTBSCertificate()
+			signer.update(tbs, 0, tbs.size)
+			if (!signer.verifySignature(leaf.signature)) {
+				throw SSLException("leaf is not signed by the pinned box identity")
+			}
+		} catch (e: SSLException) {
+			throw e
 		} catch (e: Exception) {
 			throw SSLException("leaf is not signed by the pinned box identity", e)
 		}
@@ -66,22 +68,6 @@ class PinnedBoxTrust(
 	override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
 
 	companion object {
-		private val ED25519_SPKI_PREFIX: ByteArray =
-			byteArrayOf(
-				0x30.toByte(),
-				0x2A.toByte(),
-				0x30.toByte(),
-				0x05.toByte(),
-				0x06.toByte(),
-				0x03.toByte(),
-				0x2B.toByte(),
-				0x65.toByte(),
-				0x70.toByte(),
-				0x03.toByte(),
-				0x21.toByte(),
-				0x00,
-			)
-
 		fun sslContext(pinned: ByteArray): SSLContext {
 			val ctx = SSLContext.getInstance("TLS")
 			ctx.init(null, arrayOf(PinnedBoxTrust(pinned)), null)

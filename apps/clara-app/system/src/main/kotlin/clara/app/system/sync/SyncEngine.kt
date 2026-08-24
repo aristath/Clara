@@ -159,14 +159,15 @@ class SyncEngine(
 				val resp = c.request(c.write(item.op, payload, item.idemKey), timeoutMs = 30_000).jsonObject
 				val ok = resp["ok"]?.jsonPrimitive?.booleanOrNull == true
 				val error = resp["error"]?.jsonPrimitive?.content
+				val retryable = resp["retryable"]?.jsonPrimitive?.booleanOrNull == true
 				if (ok) {
 					db.outboxAcked(item.idemKey)
 					onWriteAcked(item.idemKey, resp["ref"] as? JsonObject)
 				} else {
-					db.outboxError(item.idemKey, error ?: "write failed")
+					db.outboxError(item.idemKey, error ?: "write failed", retryable = retryable)
 				}
 			} catch (t: Throwable) {
-				db.outboxError(item.idemKey, t.message ?: "write failed")
+				db.outboxError(item.idemKey, t.message ?: "write failed", retryable = true)
 				return // pipe may be dead; stop this cycle
 			}
 		}
@@ -201,15 +202,12 @@ internal class MirrorSink(
 		version: String,
 		snapshot: List<JsonObject>,
 	) {
-		// Full replace: wipe the entity, then upsert the snapshot.
-		val existing = db.rows(entity).keys
-		if (existing.isNotEmpty()) db.deleteRows(entity, existing.toList())
 		val map = LinkedHashMap<String, String>()
 		for (row in snapshot) {
 			val id = row["id"]?.jsonPrimitive?.content ?: continue
 			map["$entity:$id"] = row.toString()
 		}
-		if (map.isNotEmpty()) db.upsertRows(entity, map)
+		db.replaceRows(entity, map)
 		db.setSyncState(entity, "state", 0, 0, version)
 	}
 

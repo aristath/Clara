@@ -1,114 +1,217 @@
 package clara.app.system.identity
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator
+import org.bouncycastle.crypto.params.Ed25519KeyGenerationParameters
+import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
+import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
+import org.bouncycastle.crypto.signers.Ed25519Signer
 import java.io.File
-import java.security.KeyFactory
-import java.security.KeyPair
-import java.security.KeyPairGenerator
-import java.security.spec.PKCS8EncodedKeySpec
-import java.security.spec.X509EncodedKeySpec
+import java.nio.charset.StandardCharsets
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.KeyStore
+import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * The phone's device identity — Ed25519, born once (at first launch),
- * app-private. The box records the public key during pairing; everything the
- * app signs is authenticated with this key.
+ * The phone's Ed25519 device credential.
  *
- * Raw 32-byte public key = last 32 bytes of the SPKI DER (the same
- * convention the box uses for its identity).
- *
- * Storage v0 (0600 app-private files):
- *  - device_pubkey.bin    — raw 32-byte public key (public by definition)
- *  - device_identity.bin  — IV(12) ‖ AES-GCM(PKCS8 private key DER)
- *  - device_dek.bin       — the raw 32-byte AES DEK (v0: the file-permission
- *                           boundary is the protection layer; EncryptedFile
- *                           hardening is a later pass, not a semantic change)
+ * The exportable Ed25519 seed is encrypted by a non-exportable AES-GCM key in
+ * Android Keystore. The public key remains a raw 32-byte app-private file. A
+ * legacy installation that stored the AES key beside the ciphertext is
+ * migrated in place on first load, then that legacy key file is deleted.
  */
 class DeviceIdentity(
 	context: Context,
 ) {
-	private val keyFile: File = File(context.filesDir, "device_identity.bin")
-	private val dekFile: File = File(context.filesDir, "device_dek.bin")
-	private val pubFile: File = File(context.filesDir, "device_pubkey.bin")
+	private val keyFile = File(context.filesDir, "device_identity.bin")
+	private val legacyDekFile = File(context.filesDir, "device_dek.bin")
+	private val pubFile = File(context.filesDir, "device_pubkey.bin")
 
-	val keyPair: KeyPair by lazy { loadOrCreate() }
+	private val seed: ByteArray by lazy { loadOrCreate() }
 
-	/** Raw 32-byte Ed25519 public key (what the box records and verifies). */
+	/** Raw 32-byte Ed25519 public key recorded by the box. */
 	val publicKeyRaw: ByteArray
-		get() = pubFile.readBytes()
+		get() {
+			seed
+			return pubFile.readBytes().also { require(it.size == 32) { "Invalid phone public key" } }
+		}
 
 	val publicKeyBase64: String
-		get() = android.util.Base64.encodeToString(publicKeyRaw, android.util.Base64.NO_WRAP)
+		get() = Base64.encodeToString(publicKeyRaw, Base64.NO_WRAP)
 
-	private fun loadOrCreate(): KeyPair {
-		if (keyFile.exists() && dekFile.exists() && pubFile.exists()) {
-			load()?.let { return it }
-			// Corrupt/unreadable — start fresh (re-pairing required)
-		}
-		val fresh = create()
-		save(fresh)
-		return fresh
+	/** Sign the server's fresh connection challenge for auth possession proof. */
+	fun signAuthChallenge(challenge: String): String =
+		Base64.encodeToString(PhoneAuth.sign(seed, challenge, publicKeyBase64), Base64.NO_WRAP)
+
+	private fun loadOrCreate(): ByteArray {
+		val loaded = runCatching { loadExisting() }.getOrNull()
+		if (loaded != null) return loaded
+
+		// A restored/corrupt identity without its Keystore key is unusable. Start
+		// a fresh credential; the box will require a deliberate re-pair.
+		keyFile.delete()
+		legacyDekFile.delete()
+		pubFile.delete()
+		val generated = generateIdentity()
+		saveWithKeystore(generated.first, generated.second)
+		return generated.first
 	}
 
-	private fun create(): KeyPair {
-		val kpg = KeyPairGenerator.getInstance("Ed25519")
-		kpg.initialize(256)
-		return kpg.generateKeyPair()
-	}
+	private fun loadExisting(): ByteArray? {
+		if (!keyFile.exists() || !pubFile.exists()) return null
+		val publicKey = pubFile.readBytes()
+		if (publicKey.size != 32) return null
 
-	private fun load(): KeyPair? =
-		try {
-			val dek = SecretKeySpec(dekFile.readBytes(), "AES")
-			val blob = keyFile.readBytes()
-			val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-			cipher.init(Cipher.DECRYPT_MODE, dek, GCMParameterSpec(128, blob.copyOfRange(0, 12)))
-			val privDer = cipher.doFinal(blob.copyOfRange(12, blob.size))
-			val keyFactory = KeyFactory.getInstance("Ed25519")
-			val privateKey = keyFactory.generatePrivate(PKCS8EncodedKeySpec(privDer))
-			val rawPub = pubFile.readBytes()
-			require(rawPub.size == 32) { "public key must be 32 bytes" }
-			val publicKey = keyFactory.generatePublic(X509EncodedKeySpec(spkiWrap(rawPub)))
-			KeyPair(publicKey, privateKey)
-		} catch (_: Exception) {
-			null
-		}
-
-	private fun save(kp: KeyPair) {
-		val dek =
-			KeyGenerator.getInstance("AES").let {
-				it.init(256)
-				it.generateKey()
+		val privateSeed =
+			if (legacyDekFile.exists()) {
+				val migrated = decryptLegacy(keyFile.readBytes(), legacyDekFile.readBytes())
+				saveWithKeystore(migrated, publicKey)
+				legacyDekFile.delete()
+				migrated
+			} else {
+				decryptWithKeystore(keyFile.readBytes())
 			}
-		val spki = kp.public.encoded
-		val rawPub = spki.copyOfRange(spki.size - 32, spki.size)
-		pubFile.writeBytes(rawPub)
-		chmod(pubFile)
-		dekFile.writeBytes(dek.encoded)
-		chmod(dekFile)
-		val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-		cipher.init(Cipher.ENCRYPT_MODE, dek)
-		val iv = cipher.iv
-		val privDer = cipher.doFinal(kp.private.encoded)
-		keyFile.writeBytes(iv + privDer)
-		chmod(keyFile)
+		if (privateSeed.size != 32) return null
+		val derived = Ed25519PrivateKeyParameters(privateSeed, 0).generatePublicKey().encoded
+		if (!derived.contentEquals(publicKey)) return null
+		return privateSeed
 	}
 
-	private fun chmod(f: File) {
-		f.setReadable(false, false)
-		f.setWritable(false, false)
-		f.setReadable(true, true)
-		f.setWritable(true, true)
+	private fun generateIdentity(): Pair<ByteArray, ByteArray> {
+		val generator = Ed25519KeyPairGenerator()
+		generator.init(Ed25519KeyGenerationParameters(SecureRandom()))
+		val pair = generator.generateKeyPair()
+		val privateSeed = (pair.private as Ed25519PrivateKeyParameters).encoded
+		val publicKey = (pair.public as Ed25519PublicKeyParameters).encoded
+		require(privateSeed.size == 32 && publicKey.size == 32)
+		return privateSeed to publicKey
 	}
 
-	/** SPKI wrapper for a raw 32-byte Ed25519 public key: 302a300506032b6570032100 ‖ raw. */
-	private fun spkiWrap(raw: ByteArray): ByteArray = hex("302a300506032b6570032100") + raw
+	private fun saveWithKeystore(
+		privateSeed: ByteArray,
+		publicKey: ByteArray,
+	) {
+		val cipher = Cipher.getInstance(TRANSFORMATION)
+		cipher.init(Cipher.ENCRYPT_MODE, keystoreKey())
+		val encrypted = cipher.doFinal(privateSeed)
+		val encoded = MAGIC + byteArrayOf(cipher.iv.size.toByte()) + cipher.iv + encrypted
+		atomicWrite(keyFile, encoded)
+		atomicWrite(pubFile, publicKey)
+	}
+
+	private fun decryptWithKeystore(encoded: ByteArray): ByteArray {
+		require(encoded.size > MAGIC.size + 1 && encoded.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
+			"Unsupported phone identity format"
+		}
+		val ivSize = encoded[MAGIC.size].toInt() and 0xff
+		require(ivSize in 12..32 && encoded.size > MAGIC.size + 1 + ivSize)
+		val start = MAGIC.size + 1
+		val iv = encoded.copyOfRange(start, start + ivSize)
+		val ciphertext = encoded.copyOfRange(start + ivSize, encoded.size)
+		val cipher = Cipher.getInstance(TRANSFORMATION)
+		cipher.init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(128, iv))
+		return cipher.doFinal(ciphertext)
+	}
+
+	private fun decryptLegacy(
+		encoded: ByteArray,
+		dek: ByteArray,
+	): ByteArray {
+		require(encoded.size > LEGACY_IV_SIZE && dek.size == 32)
+		val cipher = Cipher.getInstance(TRANSFORMATION)
+		cipher.init(
+			Cipher.DECRYPT_MODE,
+			SecretKeySpec(dek, KeyProperties.KEY_ALGORITHM_AES),
+			GCMParameterSpec(128, encoded.copyOfRange(0, LEGACY_IV_SIZE)),
+		)
+		val pkcs8 = cipher.doFinal(encoded.copyOfRange(LEGACY_IV_SIZE, encoded.size))
+		require(pkcs8.size == PKCS8_PREFIX.size + 32 && pkcs8.copyOfRange(0, PKCS8_PREFIX.size).contentEquals(PKCS8_PREFIX))
+		return pkcs8.copyOfRange(PKCS8_PREFIX.size, pkcs8.size)
+	}
+
+	private fun keystoreKey(): SecretKey {
+		val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+		(store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+		val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+		generator.init(
+			KeyGenParameterSpec
+				.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+				.setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+				.setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+				.setRandomizedEncryptionRequired(true)
+				.build(),
+		)
+		return generator.generateKey()
+	}
+
+	private fun atomicWrite(
+		file: File,
+		bytes: ByteArray,
+	) {
+		val temporary = File(file.parentFile, "${file.name}.tmp")
+		temporary.writeBytes(bytes)
+		chmod(temporary)
+		try {
+			Files.move(
+				temporary.toPath(),
+				file.toPath(),
+				StandardCopyOption.ATOMIC_MOVE,
+				StandardCopyOption.REPLACE_EXISTING,
+			)
+		} catch (_: AtomicMoveNotSupportedException) {
+			Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+		}
+		chmod(file)
+	}
+
+	private fun chmod(file: File) {
+		file.setReadable(false, false)
+		file.setWritable(false, false)
+		file.setReadable(true, true)
+		file.setWritable(true, true)
+	}
+
+	private companion object {
+		const val ANDROID_KEYSTORE = "AndroidKeyStore"
+		const val KEY_ALIAS = "clara_phone_identity_aes_v1"
+		const val TRANSFORMATION = "AES/GCM/NoPadding"
+		const val LEGACY_IV_SIZE = 12
+		val MAGIC = byteArrayOf('C'.code.toByte(), 'I'.code.toByte(), 'D'.code.toByte(), '1'.code.toByte())
+		val PKCS8_PREFIX: ByteArray = hex("302e020100300506032b657004220420")
+	}
 }
 
-private fun hex(s: String): ByteArray {
-	val out = ByteArray(s.length / 2)
-	for (i in out.indices) out[i] = s.substring(i * 2, i * 2 + 2).toInt(16).toByte()
-	return out
+/** Cross-platform auth message and Ed25519 signing contract. */
+object PhoneAuth {
+	fun message(
+		challenge: String,
+		phonePubkey: String,
+	): ByteArray = "clara-pipe-auth-v1\n$challenge\n$phonePubkey".toByteArray(StandardCharsets.UTF_8)
+
+	fun sign(
+		seed: ByteArray,
+		challenge: String,
+		phonePubkey: String,
+	): ByteArray {
+		require(seed.size == 32) { "Ed25519 seed must be 32 bytes" }
+		require(challenge.isNotBlank()) { "Auth challenge is required" }
+		val signer = Ed25519Signer()
+		signer.init(true, Ed25519PrivateKeyParameters(seed, 0))
+		val message = message(challenge, phonePubkey)
+		signer.update(message, 0, message.size)
+		return signer.generateSignature()
+	}
 }
+
+private fun hex(value: String): ByteArray =
+	ByteArray(value.length / 2) { index -> value.substring(index * 2, index * 2 + 2).toInt(16).toByte() }

@@ -2,6 +2,7 @@ package clara.app.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -50,20 +51,37 @@ import clara.app.system.service.DataSyncService
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+	private val pairingLink = mutableStateOf<String?>(null)
+
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
+		pairingLink.value = intent?.dataString
 		setContent {
 			MaterialTheme {
 				Scaffold { padding ->
-					ClaraApp(modifier = Modifier.padding(padding))
+					ClaraApp(
+						pairingLink = pairingLink.value,
+						onPairingLinkConsumed = { pairingLink.value = null },
+						modifier = Modifier.padding(padding),
+					)
 				}
 			}
 		}
 	}
+
+	override fun onNewIntent(intent: Intent) {
+		super.onNewIntent(intent)
+		setIntent(intent)
+		pairingLink.value = intent.dataString
+	}
 }
 
 @Composable
-fun ClaraApp(modifier: Modifier = Modifier) {
+fun ClaraApp(
+	pairingLink: String? = null,
+	onPairingLinkConsumed: () -> Unit = {},
+	modifier: Modifier = Modifier,
+) {
 	val context = LocalContext.current
 	val model = remember(context) { ChatModel(context) }
 	// Pairing is persisted (prefs) — a reopened app goes straight to chat and
@@ -123,12 +141,26 @@ fun ClaraApp(modifier: Modifier = Modifier) {
 				pairingToken = info.pairingToken,
 				onion = onion,
 			)
-		// The dial target is the onion (the global door) through the app's Tor.
-		DataSyncService.start(context, onion, info.port, "tor")
+		// Start the saved direct-to-Tor route ladder. Both endpoints are pinned
+		// to the same box identity, so a LAN hint never becomes a trust anchor.
+		DataSyncService.start(context)
 		// If a service instance is already running (re-pair), make it re-dial.
 		DataSyncService.INSTANCE?.reconfigure()
 		showScanner = false
 		paired = true
+	}
+
+	LaunchedEffect(pairingLink) {
+		val raw = pairingLink ?: return@LaunchedEffect
+		val info = QrPayload.parse(raw)
+		when {
+			paired -> scanError = "This phone is already paired. Disconnect it before pairing with another box."
+			info == null -> scanError = "That pairing link is not valid"
+			info.expired() -> scanError = "The pairing link expired — refresh it on Clara's Connect screen"
+			info.onion == null -> scanError = "Clara's private route is not ready — refresh the link"
+			else -> pairFromScan(info)
+		}
+		onPairingLinkConsumed()
 	}
 
 	if (!paired) {

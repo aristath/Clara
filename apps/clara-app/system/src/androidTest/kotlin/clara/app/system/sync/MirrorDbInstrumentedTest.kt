@@ -1,0 +1,98 @@
+package clara.app.system.sync
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MirrorDbInstrumentedTest {
+	private lateinit var context: Context
+
+	@Before
+	fun reset() {
+		context = ApplicationProvider.getApplicationContext()
+		context.deleteDatabase(MirrorDb.NAME)
+	}
+
+	@After
+	fun clean() {
+		context.deleteDatabase(MirrorDb.NAME)
+	}
+
+	@Test
+	fun stateSnapshotsReplaceAtomicallyAndDraftsSurviveReopen() {
+		val rpcParams = buildJsonObject { put("limit", 25) }
+		val rpcResult = buildJsonObject { put("status", "healthy") }
+		MirrorDb(context).use { db ->
+			db.replaceRows("todos", mapOf("todos:1" to "{\"id\":1}", "todos:2" to "{\"id\":2}"))
+			db.replaceRows("todos", mapOf("todos:2" to "{\"id\":2,\"done\":true}"))
+			db.saveDraft("chat:s1", "unfinished")
+			db.cacheRpc("health.get", rpcParams, rpcResult)
+			assertEquals(setOf("todos:2"), db.rows("todos").keys)
+		}
+		MirrorDb(context).use { reopened ->
+			assertEquals("unfinished", reopened.loadDraft("chat:s1"))
+			assertEquals(rpcResult.toString(), reopened.cachedRpc("health.get", rpcParams))
+			assertEquals(true, reopened.readableDatabase.isWriteAheadLoggingEnabled)
+		}
+	}
+
+	@Test
+	fun outboxSeparatesTerminalFailuresFromRetryableBackoff() {
+		MirrorDb(context).use { db ->
+			val payload = buildJsonObject { put("title", "Call the bank") }
+			assertTrue(db.enqueueOutbox("todo.create", payload, "terminal-key-1234"))
+			db.outboxError("terminal-key-1234", "title_required", retryable = false, now = 1_000)
+			assertTrue(db.pendingOutbox(now = Long.MAX_VALUE).isEmpty())
+			assertEquals("failed", db.failedOutbox().single().status)
+
+			db.retryOutbox("terminal-key-1234")
+			assertEquals("terminal-key-1234", db.pendingOutbox(now = 0).single().idemKey)
+			db.outboxError("terminal-key-1234", "offline", retryable = true, now = 2_000)
+			assertTrue(db.pendingOutbox(now = 3_999).isEmpty())
+			val retry = db.pendingOutbox(now = 4_000).single()
+			assertTrue(retry.retryable)
+			assertEquals(1, retry.attempts)
+			assertEquals(4_000, retry.nextAttemptAt)
+			db.outboxAcked(retry.idemKey)
+			assertTrue(db.pendingOutbox(now = Long.MAX_VALUE).isEmpty())
+		}
+	}
+
+	@Test
+	fun upgradesThePreReleaseSchemaWithoutLosingRows() {
+		context.openOrCreateDatabase(MirrorDb.NAME, Context.MODE_PRIVATE, null).use { legacy ->
+			legacy.execSQL(
+				"CREATE TABLE mirror (entity TEXT NOT NULL, rowkey TEXT NOT NULL, payload TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(entity,rowkey))",
+			)
+			legacy.execSQL(
+				"CREATE TABLE sync_state (entity TEXT PRIMARY KEY, kind TEXT NOT NULL, cursor_id INTEGER NOT NULL DEFAULT 0, cursor_del INTEGER NOT NULL DEFAULT 0, version TEXT)",
+			)
+			legacy.execSQL(
+				"CREATE TABLE outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, op TEXT NOT NULL, payload TEXT NOT NULL, idem_key TEXT NOT NULL UNIQUE, attempts INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, last_error TEXT)",
+			)
+			legacy.execSQL("INSERT INTO mirror VALUES ('todos','todos:1','{\"id\":1}',1)")
+			legacy.version = 1
+		}
+
+		MirrorDb(context).use { upgraded ->
+			assertNotNull(upgraded.rows("todos")["todos:1"])
+			val columns = mutableSetOf<String>()
+			upgraded.readableDatabase.rawQuery("PRAGMA table_info(outbox)", null).use {
+				while (it.moveToNext()) columns += it.getString(it.getColumnIndexOrThrow("name"))
+			}
+			assertTrue("status" in columns)
+			assertTrue("next_attempt_at" in columns)
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='drafts'", null).use { it.moveToFirst() })
+		}
+	}
+}

@@ -7,8 +7,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -41,6 +39,7 @@ class PipeConnector(
 	pinnedBoxPubkey: ByteArray,
 	/** Local SOCKS5 proxy (the app's own Tor) — required for .onion hosts. */
 	socksPort: Int? = null,
+	connectTimeoutMs: Int = 8_000,
 ) : AutoCloseable {
 	private val ssl: SSLSocket
 	private val out: BufferedOutputStream
@@ -87,16 +86,18 @@ class PipeConnector(
 						// rejects the record ("wrong version number"). Field-
 						// verified 2026-08-24 via box-side strace.
 						val s = Socket(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort)))
-						s.connect(InetSocketAddress.createUnresolved(endpoint.host, endpoint.port), 20_000)
+						s.connect(InetSocketAddress.createUnresolved(endpoint.host, endpoint.port), connectTimeoutMs)
 						s
 					} else {
 						val s = Socket()
-						s.connect(connectAddressFor(endpoint), 20_000)
+						s.connect(connectAddressFor(endpoint), connectTimeoutMs)
 						s
 					}
 				val factory = PinnedBoxTrust.sslContext(pinnedBoxPubkey).socketFactory
 				val tls = factory.createSocket(plain, endpoint.host, endpoint.port, true) as SSLSocket
+				tls.soTimeout = connectTimeoutMs
 				tls.startHandshake() // throws if the box identity doesn't match the pin
+				tls.soTimeout = 0
 				tls
 			} catch (e: Exception) {
 				throw PipeError("handshake to ${endpoint.host}:${endpoint.port} failed: ${e.message}", e)
@@ -174,10 +175,15 @@ class PipeConnector(
 		buildJsonObject {
 			put("t", "hello")
 			put("role", role)
+			putJsonObject("client") {
+				put("name", "clara-android")
+				put("version", "1")
+			}
 		}
 
 	fun auth(
 		phonePubkey: String,
+		signature: String,
 		user: String? = null,
 		pin: String? = null,
 		pairingToken: String? = null,
@@ -186,6 +192,7 @@ class PipeConnector(
 		buildJsonObject {
 			put("t", "auth")
 			put("phonePubkey", phonePubkey)
+			put("signature", signature)
 			if (user != null) put("user", user)
 			if (pin != null) put("pin", pin)
 			if (pairingToken != null) put("pairingToken", pairingToken)
@@ -208,6 +215,16 @@ class PipeConnector(
 			put("op", op)
 			put("payload", payload)
 			put("idemKey", idemKey)
+		}
+
+	fun rpc(
+		method: String,
+		params: JsonObject = JsonObject(emptyMap()),
+	): JsonObject =
+		buildJsonObject {
+			put("t", "rpc.req")
+			put("method", method)
+			put("params", params)
 		}
 
 	fun streamSub(sessionId: String): JsonObject =
@@ -233,15 +250,23 @@ class PipeConnector(
 			}
 		} catch (t: Throwable) {
 			if (!closed.get()) {
-				failPending(t)
-				onClosed(t.message ?: "read error")
+				connectionDied(t.message ?: "read error", t)
 				return
 			}
 		}
 		if (!closed.get()) {
-			failPending(PipeError("connection closed"))
-			onClosed("connection closed")
+			connectionDied("connection closed", PipeError("connection closed"))
 		}
+	}
+
+	private fun connectionDied(
+		reason: String,
+		cause: Throwable,
+	) {
+		if (!closed.compareAndSet(false, true)) return
+		failPending(cause)
+		runCatching { ssl.close() }
+		onClosed(reason)
 	}
 
 	/**
@@ -252,7 +277,15 @@ class PipeConnector(
 	private fun dispatch(obj: JsonObject) {
 		val req = (obj["req"] as? JsonPrimitive)?.content?.toLongOrNull()
 		if (req != null) {
-			pending.remove(req)?.complete(obj)
+			val waiter = pending.remove(req)
+			if (waiter != null) {
+				waiter.complete(obj)
+				return
+			}
+			// A fire-and-forget request may still receive a correlated reject
+			// (notably stream.sub). If no request is awaiting it, route it as a
+			// push so the app can settle its live state and recover by sync.
+			onPush(obj)
 			return
 		}
 		val t = (obj["t"] as? JsonPrimitive)?.content
@@ -262,12 +295,12 @@ class PipeConnector(
 			val rest = ArrayDeque<TypeWaiter>()
 			var matched: TypeWaiter? = null
 			while (pendingByType.isNotEmpty()) {
-				val w = pendingByType.poll()
+				val w = pendingByType.poll() ?: break
 				if (matched == null && t in w.types) matched = w else rest.addLast(w)
 			}
 			rest.forEach { pendingByType.add(it) }
-			if (matched != null) {
-				matched.deferred.complete(obj)
+			matched?.let { waiter ->
+				waiter.deferred.complete(obj)
 				return
 			}
 		}
@@ -296,10 +329,3 @@ class PipeConnector(
 		cause: Throwable? = null,
 	) : RuntimeException(message, cause)
 }
-
-@Suppress("unused")
-private fun unusedImportsGuard(
-	jsonArray: JsonArray?,
-	jsonElement: JsonElement?,
-	putJsonObject: JsonObject?,
-) = Unit
