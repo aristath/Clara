@@ -1,5 +1,7 @@
 package clara.app.ui.screens
 
+import android.content.Context
+import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -18,6 +20,8 @@ import clara.app.system.files.UploadResult
 import clara.app.system.data.ClaraRepository
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
+import clara.app.ui.files.WorkspaceFileUiActions
+import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonElement
@@ -30,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 class SystemScreensInstrumentedTest {
 	@get:Rule
@@ -176,15 +181,67 @@ class SystemScreensInstrumentedTest {
 		compose.onNodeWithText("Notes").assertIsDisplayed()
 		compose.runOnIdle { assertEquals("file.mkdir", source.enqueued.single().first) }
 	}
+
+	@Test
+	fun filesDownloadProducesVerifiedPhoneActions() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		val file = File(context.cacheDir, "clara-downloads/test/archive.bin").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2)) }
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"files.list" to
+						buildJsonObject {
+							put("path", ""); put("parentPath", kotlinx.serialization.json.JsonNull)
+							put("entries", buildJsonArray { add(buildJsonObject {
+								put("name", "archive.bin"); put("path", "archive.bin"); put("type", "file"); put("sizeBytes", 2)
+								put("extension", ".bin"); put("textLike", false); put("image", false)
+							}) })
+						},
+				),
+				downloadValue = DownloadedFile(file, "archive.bin", "application/octet-stream", 2, "0".repeat(64)),
+			)
+		compose.setContent { ClaraTheme { FilesScreen(ClaraRepository(source)) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("archive.bin").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("archive.bin").performClick()
+		compose.onNodeWithText("Download verified copy").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Verified on this phone · 2 B").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Open").assertIsDisplayed()
+		compose.onNodeWithText("Share").assertIsDisplayed()
+		compose.runOnIdle { assertEquals("archive.bin", source.lastDownload?.key) }
+	}
+
+	@Test
+	fun retainedUploadCanRetryAndIsDiscardedAfterSuccess() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		val local = File(context.cacheDir, "test-upload.bin").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+		val pending = PendingUpload(file = local, source = clara.app.system.files.RemoteFileSource.WORKSPACE, path = "test-upload.bin")
+		val actions = FakeWorkspaceActions(listOf(pending))
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"files.list" to buildJsonObject { put("path", ""); put("parentPath", kotlinx.serialization.json.JsonNull); put("entries", buildJsonArray {}) },
+				),
+			)
+		compose.setContent { ClaraTheme { FilesScreen(ClaraRepository(source), actions) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Retry").performClick()
+		compose.waitUntil(5_000) { source.lastUpload != null && actions.discarded.contains(pending.uploadId) }
+		compose.onNodeWithText("test-upload.bin uploaded to Clara").assertIsDisplayed()
+	}
 }
 
 private class FakeSystemSource(
 	private val rpcValues: Map<String, JsonElement>,
+	private val downloadValue: DownloadedFile? = null,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
 	private val drafts = mutableMapOf<String, String>()
+	var lastDownload: RemoteFile? = null
+	var lastUpload: PendingUpload? = null
 
 	override fun rows(entity: String): List<JsonObject> = emptyList()
 	override fun loadDraft(key: String): String? = drafts[key]
@@ -199,9 +256,35 @@ private class FakeSystemSource(
 
 	override suspend fun rpc(method: String, params: JsonObject): JsonElement = rpcValues[method] ?: error("missing $method")
 
-	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile = error("unused")
-	override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult = error("unused")
+	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile {
+		lastDownload = remote
+		return downloadValue ?: error("unused")
+	}
+	override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult {
+		lastUpload = pending
+		onProgress(pending.file.length(), pending.file.length())
+		return UploadResult(
+			pending.uploadId,
+			buildJsonObject {
+				put("name", pending.filename); put("path", pending.path ?: pending.filename); put("type", "file")
+				put("sizeBytes", pending.file.length()); put("extension", ".bin"); put("textLike", false); put("image", false)
+			},
+		)
+	}
 	override suspend fun cancelUpload(uploadId: String) = Unit
 
 	override fun close() = Unit
+}
+
+private class FakeWorkspaceActions(
+	private val pending: List<PendingUpload> = emptyList(),
+) : WorkspaceFileUiActions {
+	val discarded = mutableListOf<String>()
+
+	override suspend fun stageUpload(uri: Uri, directory: String, overwrite: Boolean): PendingUpload = error("unused")
+	override suspend fun pendingUploads(): List<PendingUpload> = pending
+	override suspend fun discardUpload(uploadId: String) { discarded += uploadId }
+	override fun open(download: DownloadedFile) = Unit
+	override fun share(download: DownloadedFile) = Unit
+	override suspend fun export(download: DownloadedFile, destination: Uri) = Unit
 }
