@@ -85,6 +85,7 @@ import java.nio.charset.StandardCharsets
 import java.text.DecimalFormat
 
 private enum class CreateKind { FILE, FOLDER }
+private const val ACTIVE_FILE_DETAIL_KEY = "file:active-detail"
 
 @Composable
 fun FilesScreen(
@@ -99,6 +100,7 @@ fun FilesScreen(
 	var currentPath by rememberSaveable { mutableStateOf("") }
 	var query by rememberSaveable { mutableStateOf("") }
 	var listing by remember { mutableStateOf<WorkspaceListing?>(null) }
+	var openedPath by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_FILE_DETAIL_KEY).orEmpty()) }
 	var openedEntry by remember { mutableStateOf<WorkspaceEntry?>(null) }
 	var openedContent by remember { mutableStateOf<WorkspaceContent?>(null) }
 	var editorText by remember { mutableStateOf("") }
@@ -195,6 +197,8 @@ fun FilesScreen(
 		}
 
 	fun closeFile() {
+		openedPath = ""
+		repository.saveDraft(ACTIVE_FILE_DETAIL_KEY, null)
 		openedEntry = null
 		openedContent = null
 		editorText = ""
@@ -203,12 +207,20 @@ fun FilesScreen(
 		downloading = false
 	}
 
+	fun openFile(entry: WorkspaceEntry) {
+		notice = null
+		error = null
+		openedEntry = entry
+		openedPath = entry.path
+		repository.saveDraft(ACTIVE_FILE_DETAIL_KEY, entry.path)
+	}
+
 	LaunchedEffect(actions) {
 		pendingUploads = runCatching { actions.pendingUploads() }.getOrDefault(emptyList())
 	}
 
-	BackHandler(enabled = openedEntry != null || currentPath.isNotEmpty()) {
-		if (openedEntry != null) {
+	BackHandler(enabled = openedPath.isNotEmpty() || currentPath.isNotEmpty()) {
+		if (openedPath.isNotEmpty()) {
 			closeFile()
 		} else {
 			currentPath = listing?.parentPath.orEmpty()
@@ -229,17 +241,27 @@ fun FilesScreen(
 		loading = false
 	}
 
-	LaunchedEffect(openedEntry?.path) {
-		val entry = openedEntry ?: return@LaunchedEffect
-		if (!entry.textLike) return@LaunchedEffect
+	LaunchedEffect(openedPath) {
+		val path = openedPath.takeIf(String::isNotBlank) ?: return@LaunchedEffect
+		val storedDraft = repository.loadDraft(fileDraftKey(path))
+		if (openedEntry?.path != path) {
+			openedEntry = fallbackWorkspaceEntry(path, storedDraft != null)
+			if (storedDraft != null) {
+				openedContent = fallbackWorkspaceContent(path)
+				editorText = storedDraft
+				originalText = ""
+				notice = "Unsaved draft restored"
+			}
+		}
 		loading = true
 		error = null
-		val result = repository.read("files.read", buildJsonObject { put("path", entry.path) })
+		val result = repository.read("files.read", buildJsonObject { put("path", path) })
 		val parsed = parseWorkspaceContent(result.getOrNull() as? JsonObject)
 		if (parsed != null) {
+			openedEntry = parsed.toWorkspaceEntry()
 			openedContent = parsed
 			originalText = parsed.content
-			editorText = repository.loadDraft(fileDraftKey(parsed.path)) ?: parsed.content
+			editorText = storedDraft ?: parsed.content
 			if (editorText != parsed.content) notice = "Unsaved draft restored"
 		} else {
 			error = result.exceptionOrNull()?.message ?: "Clara returned invalid file content"
@@ -255,9 +277,14 @@ fun FilesScreen(
 		}
 	}
 
-	if (openedEntry != null) {
+	if (openedPath.isNotBlank() && openedEntry == null) {
+		DetailRestoringHeader("Restoring file", "Back to files", ::closeFile)
+		return
+	}
+
+	if (openedPath.isNotBlank()) {
 		FileDetail(
-			entry = openedEntry!!,
+			entry = openedEntry ?: return,
 			content = openedContent,
 			text = editorText,
 			dirty = editorText != originalText,
@@ -402,13 +429,11 @@ fun FilesScreen(
 					WorkspaceRow(
 						entry = entry,
 						onOpen = {
-							notice = null
-							error = null
 							if (entry.directory) {
 								currentPath = entry.path
 								query = ""
 							} else {
-								openedEntry = entry
+								openFile(entry)
 							}
 						},
 						onRename = { renameTarget = entry },
@@ -741,6 +766,54 @@ private fun fileIcon(entry: WorkspaceEntry): ImageVector =
 	}
 
 private fun fileDraftKey(path: String): String = "file:$path"
+
+private fun fallbackWorkspaceEntry(path: String, textLike: Boolean): WorkspaceEntry =
+	WorkspaceEntry(
+		name = path.substringAfterLast('/'),
+		path = path,
+		directory = false,
+		sizeBytes = null,
+		updatedAt = null,
+		extension = path.substringAfterLast('.', "").let { if (it.isBlank()) "" else ".$it" },
+		textLike = textLike,
+		image = false,
+	)
+
+private fun fallbackWorkspaceContent(path: String): WorkspaceContent =
+	WorkspaceContent(
+		path = path,
+		name = path.substringAfterLast('/'),
+		sizeBytes = 0,
+		updatedAt = "",
+		mimeType = "text/plain; charset=utf-8",
+		textLike = true,
+		image = false,
+		content = "",
+		truncated = false,
+	)
+
+private fun WorkspaceContent.toWorkspaceEntry(): WorkspaceEntry =
+	WorkspaceEntry(
+		name = name,
+		path = path,
+		directory = false,
+		sizeBytes = sizeBytes,
+		updatedAt = updatedAt,
+		extension = path.substringAfterLast('.', "").let { if (it.isBlank()) "" else ".$it" },
+		textLike = textLike,
+		image = image,
+	)
+
+@Composable
+private fun DetailRestoringHeader(title: String, backDescription: String, onBack: () -> Unit) {
+	Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = backDescription) }
+			Text(title, style = MaterialTheme.typography.titleLarge)
+		}
+		Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+	}
+}
 
 private fun formatFileSize(bytes: Long): String {
 	if (bytes < 1024) return "$bytes B"
