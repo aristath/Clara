@@ -67,6 +67,7 @@ verified by signature or health.
 | `stream.sub`    | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                                                                                      |
 | `event.push`    | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                                                                                     |
 | `file.get`      | app→box   | `file.chunk`\* / `file.reject`                    | resumable workspace/asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                                                                     |
+| `file.cancel`   | app→box   | —                                                 | stops an in-flight `file.get` selected by `targetReq`; used when the local consumer is cancelled                                                                                          |
 | `ping` / `pong` | both      | each other                                        | liveness                                                                                                                                                                                  |
 | `bye`           | both      | —                                                 | polite close                                                                                                                                                                              |
 
@@ -246,6 +247,9 @@ byte `offset` of its decoded base64 data. The first chunk carries `filename`,
 entire file (including bytes before a resume offset). A client must write to a
 temporary file, require contiguous offsets, verify the complete size and hash,
 then publish it atomically. Any `file.reject` invalidates the partial attempt.
+If its consumer is cancelled, the client sends `file.cancel {targetReq}` so the
+box immediately closes that request's read stream instead of transmitting the
+rest of a file nobody is consuming.
 
 - `write.ack`: `{ok: true, ref?}` on success (`ref` = created resource, e.g.
   `{messageId, sessionId}`); `{ok: false, error, retryable?}` on failure.

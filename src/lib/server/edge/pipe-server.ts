@@ -197,6 +197,9 @@ async function handleFrame(conn: ConnectionState, frame: PipeFrame): Promise<voi
 			return handleStreamSub(conn, frame)
 		case "file.get":
 			return handleFileGet(conn, frame)
+		case "file.cancel":
+			handleFileCancel(conn, frame)
+			return
 		case "ping":
 			sendFrame(conn, { t: "pong" })
 			return
@@ -221,6 +224,16 @@ interface FileSource {
 	mimeType: string
 	sizeBytes: number
 	stream: ReadStream
+}
+
+function handleFileCancel(conn: ConnectionState, frame: PipeFrame): void {
+	if (conn.phase !== "ready") return
+	const targetReq = frame.targetReq
+	if (!Number.isSafeInteger(targetReq)) return
+	const stream = conn.activeFiles.get(targetReq as number)
+	if (!stream) return
+	conn.activeFiles.delete(targetReq as number)
+	stream.destroy()
 }
 
 async function handleFileGet(conn: ConnectionState, frame: PipeFrame): Promise<void> {
