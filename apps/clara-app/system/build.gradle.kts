@@ -10,6 +10,11 @@ android {
 
 	defaultConfig {
 		minSdk = 36
+		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+	}
+
+	packaging {
+		resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
 	}
 
 	compileOptions {
@@ -32,9 +37,13 @@ dependencies {
 	// binaries (same tor 0.4.9.11 as the box) + jtorctl (its control client).
 	implementation("info.guardianproject:tor-android:0.4.9.11")
 	implementation("info.guardianproject:jtorctl:0.4.5.7")
+	implementation(libs.bcprov.jdk18on)
 	testImplementation(kotlin("test"))
 	testImplementation(libs.junit.jupiter)
 	testImplementation(libs.kotlinx.coroutines.test)
+	androidTestImplementation(libs.androidx.test.core)
+	androidTestImplementation(libs.androidx.test.runner)
+	androidTestImplementation(libs.androidx.test.junit)
 }
 
 tasks.withType<Test>().configureEach {

@@ -1,0 +1,74 @@
+package clara.app.system.data
+
+import android.content.Context
+import clara.app.system.service.ConnectionSnapshot
+import clara.app.system.service.DataSyncService
+import clara.app.system.sync.MirrorDb
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+/** Injectable storage/transport seam used by every domain repository. */
+interface ClaraDataSource : AutoCloseable {
+	val connection: StateFlow<ConnectionSnapshot>
+	val revision: StateFlow<Long>
+
+	fun rows(entity: String): List<JsonObject>
+
+	fun enqueue(
+		op: String,
+		payload: JsonObject,
+	): Boolean
+
+	suspend fun rpc(
+		method: String,
+		params: JsonObject = JsonObject(emptyMap()),
+	): JsonElement
+}
+
+/** Production data source: local mirror/outbox plus the live service pipe. */
+class ServiceClaraDataSource(
+	context: Context,
+) : ClaraDataSource {
+	private val appContext = context.applicationContext
+	private val mirror = MirrorDb(appContext)
+
+	override val connection: StateFlow<ConnectionSnapshot> = DataSyncService.connectionState
+	override val revision: StateFlow<Long> = DataSyncService.dataRevision
+
+	override fun rows(entity: String): List<JsonObject> =
+		DataSyncService.INSTANCE?.mirrorRows(entity)
+			?: mirror.rows(entity).values.mapNotNull(MirrorJson::parseObject)
+
+	override fun enqueue(
+		op: String,
+		payload: JsonObject,
+	): Boolean {
+		val service = DataSyncService.INSTANCE
+		if (service != null) return service.enqueueWrite(op, payload)
+		val queued = mirror.enqueueOutbox(op, payload, java.util.UUID.randomUUID().toString())
+		if (queued) DataSyncService.start(appContext)
+		return queued
+	}
+
+	override suspend fun rpc(
+		method: String,
+		params: JsonObject,
+	): JsonElement {
+		val live = DataSyncService.INSTANCE
+		if (live != null) {
+			runCatching { live.rpc(method, params) }.getOrNull()?.let { return it }
+		}
+		val cached = mirror.cachedRpc(method, params) ?: error("Clara is offline and this view has not been loaded yet")
+		return kotlinx.serialization.json.Json.parseToJsonElement(cached)
+	}
+
+	override fun close() {
+		mirror.close()
+	}
+}
+
+internal object MirrorJson {
+	fun parseObject(value: String): JsonObject? =
+		runCatching { kotlinx.serialization.json.Json.parseToJsonElement(value) as? JsonObject }.getOrNull()
+}

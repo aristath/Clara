@@ -3,15 +3,20 @@ package clara.app.system.pipe
 import clara.pipe.core.frames.FrameParser
 import clara.pipe.core.frames.encodeFrame
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
@@ -144,6 +149,7 @@ class PipeConnectorE2eTest {
 					expectTypes = setOf("hello.ack", "hello.reject"),
 				)
 			assertEquals("hello.ack", hello["t"]!!.jsonPrimitive.content)
+			assertEquals("test-auth-challenge", hello["authChallenge"]!!.jsonPrimitive.content)
 			val ping = conn.request(conn.ping(), timeoutMs = 10_000, expectTypes = setOf("pong"))
 			assertEquals("pong", ping["t"]!!.jsonPrimitive.content)
 			conn.close()
@@ -160,6 +166,19 @@ class PipeConnectorE2eTest {
 			}
 		assertTrue(e.message!!.contains("handshake"))
 	}
+
+	@Test
+	fun `remote eof closes connector and wakes lifecycle owner`() =
+		runBlocking {
+			val ep = BoxEndpoint("pipe.test", tlsPort, BoxEndpoint.Rung.DIRECT_V4)
+			val conn = PipeConnector(scope, ep, pins, socksPort = socksPort)
+			val closed = CompletableDeferred<String>()
+			conn.onClosed = { reason -> closed.complete(reason) }
+			conn.sendFrame(buildJsonObject { put("t", "close.test") })
+
+			assertEquals("connection closed", withTimeout(10_000) { closed.await() })
+			assertFalse(conn.isOpen)
+		}
 
 	/**
 	 * LIVE-BOX e2e (opt-in — CI-safe): dials the real box onion through a
@@ -255,12 +274,19 @@ class PipeConnectorE2eTest {
 				val obj = frame.payload
 				val t = obj["t"]!!.jsonPrimitive.content
 				val seq = obj["seq"]
+				if (t == "close.test") {
+					client.close()
+					return
+				}
 				val reply =
 					when (t) {
-						"hello" -> """{"t":"hello.ack","seq":${seq!!.jsonPrimitive.content}}"""
+						"hello" ->
+							"""{"t":"hello.ack","seq":${seq!!.jsonPrimitive.content},"authChallenge":"test-auth-challenge"}"""
+
 						// The box's sendFrame stamps its own seq on every frame;
 						// pong carries NO req (the client matches it by type).
 						"ping" -> """{"t":"pong","seq":${seq!!.jsonPrimitive.content}}"""
+
 						else -> continue
 					}
 				out.write(encodeFrame(Json.parseToJsonElement(reply).jsonObject))

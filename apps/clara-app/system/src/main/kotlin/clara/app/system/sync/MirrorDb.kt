@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -23,6 +24,12 @@ import kotlinx.serialization.json.JsonObject
 class MirrorDb(
 	context: Context,
 ) : SQLiteOpenHelper(context, NAME, null, VERSION) {
+	override fun onConfigure(db: SQLiteDatabase) {
+		super.onConfigure(db)
+		db.setForeignKeyConstraintsEnabled(true)
+		db.enableWriteAheadLogging()
+	}
+
 	override fun onCreate(db: SQLiteDatabase) {
 		db.execSQL(
 			"""CREATE TABLE mirror (
@@ -50,9 +57,13 @@ class MirrorDb(
 				idem_key TEXT NOT NULL UNIQUE,
 				attempts INTEGER NOT NULL DEFAULT 0,
 				created_at INTEGER NOT NULL,
-				last_error TEXT
+				last_error TEXT,
+				status TEXT NOT NULL DEFAULT 'pending',
+				retryable INTEGER NOT NULL DEFAULT 1,
+				next_attempt_at INTEGER NOT NULL DEFAULT 0
 			)""",
 		)
+		createV2Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -60,7 +71,32 @@ class MirrorDb(
 		oldVersion: Int,
 		newVersion: Int,
 	) {
-		// v0: no upgrades yet
+		if (oldVersion < 2) {
+			db.execSQL("ALTER TABLE outbox ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'")
+			db.execSQL("ALTER TABLE outbox ADD COLUMN retryable INTEGER NOT NULL DEFAULT 1")
+			db.execSQL("ALTER TABLE outbox ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0")
+			createV2Tables(db)
+		}
+	}
+
+	private fun createV2Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS drafts (
+				key TEXT PRIMARY KEY,
+				payload TEXT NOT NULL,
+				updated_at INTEGER NOT NULL
+			)""",
+		)
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS rpc_cache (
+				method TEXT NOT NULL,
+				cache_key TEXT NOT NULL,
+				payload TEXT NOT NULL,
+				updated_at INTEGER NOT NULL,
+				PRIMARY KEY (method, cache_key)
+			)""",
+		)
+		db.execSQL("CREATE INDEX IF NOT EXISTS idx_outbox_due ON outbox(status, next_attempt_at, id)")
 	}
 
 	// --- mirror rows ---------------------------------------------------------
@@ -99,6 +135,32 @@ class MirrorDb(
 		try {
 			for (rk in rowkeys) {
 				db.delete("mirror", "entity = ? AND rowkey = ?", arrayOf(entity, rk))
+			}
+			db.setTransactionSuccessful()
+		} finally {
+			db.endTransaction()
+		}
+	}
+
+	/** Replace one state-class entity atomically (no crash-visible empty gap). */
+	fun replaceRows(
+		entity: String,
+		rows: Map<String, String>,
+	) {
+		val now = System.currentTimeMillis()
+		val db = writableDatabase
+		db.beginTransaction()
+		try {
+			db.delete("mirror", "entity = ?", arrayOf(entity))
+			for ((rowkey, payload) in rows) {
+				val values =
+					ContentValues().apply {
+						put("entity", entity)
+						put("rowkey", rowkey)
+						put("payload", payload)
+						put("updated_at", now)
+					}
+				db.insertOrThrow("mirror", null, values)
 			}
 			db.setTransactionSuccessful()
 		} finally {
@@ -169,12 +231,36 @@ class MirrorDb(
 		return writableDatabase.insertWithOnConflict("outbox", null, cv, SQLiteDatabase.CONFLICT_IGNORE) == 1L
 	}
 
-	fun pendingOutbox(limit: Int = 50): List<OutboxItem> {
+	fun pendingOutbox(
+		limit: Int = 50,
+		now: Long = System.currentTimeMillis(),
+	): List<OutboxItem> {
 		val out = ArrayList<OutboxItem>()
-		val c = readableDatabase.query("outbox", null, null, null, null, null, "id ASC", "$limit")
+		val c =
+			readableDatabase.query(
+				"outbox",
+				null,
+				"status = 'pending' AND next_attempt_at <= ?",
+				arrayOf(now.toString()),
+				null,
+				null,
+				"id ASC",
+				"$limit",
+			)
 		c.use {
 			while (it.moveToNext()) {
-				out += OutboxItem(it.getLong(0), it.getString(1), it.getString(2), it.getString(3), it.getInt(4), it.getString(6))
+				out +=
+					OutboxItem(
+						id = it.getLong(it.getColumnIndexOrThrow("id")),
+						op = it.getString(it.getColumnIndexOrThrow("op")),
+						payload = it.getString(it.getColumnIndexOrThrow("payload")),
+						idemKey = it.getString(it.getColumnIndexOrThrow("idem_key")),
+						attempts = it.getInt(it.getColumnIndexOrThrow("attempts")),
+						lastError = it.getString(it.getColumnIndexOrThrow("last_error")),
+						status = it.getString(it.getColumnIndexOrThrow("status")),
+						retryable = it.getInt(it.getColumnIndexOrThrow("retryable")) != 0,
+						nextAttemptAt = it.getLong(it.getColumnIndexOrThrow("next_attempt_at")),
+					)
 			}
 		}
 		return out
@@ -187,10 +273,112 @@ class MirrorDb(
 	fun outboxError(
 		idemKey: String,
 		error: String,
+		retryable: Boolean = true,
+		now: Long = System.currentTimeMillis(),
 	) {
 		val db = writableDatabase
-		db.execSQL("UPDATE outbox SET attempts = attempts + 1, last_error = ? WHERE idem_key = ?", arrayOf(error, idemKey))
+		val current =
+			db.query("outbox", arrayOf("attempts"), "idem_key = ?", arrayOf(idemKey), null, null, null).use {
+				if (it.moveToFirst()) it.getInt(0) else return
+			}
+		val attempts = current + 1
+		val backoff = minOf(MAX_RETRY_DELAY_MS, BASE_RETRY_DELAY_MS * (1L shl minOf(attempts - 1, 10)))
+		val values =
+			ContentValues().apply {
+				put("attempts", attempts)
+				put("last_error", error)
+				put("retryable", if (retryable) 1 else 0)
+				put("status", if (retryable) "pending" else "failed")
+				put("next_attempt_at", if (retryable) now + backoff else Long.MAX_VALUE)
+			}
+		db.update("outbox", values, "idem_key = ?", arrayOf(idemKey))
 	}
+
+	fun failedOutbox(): List<OutboxItem> = outboxByStatus("failed")
+
+	fun retryOutbox(idemKey: String) {
+		writableDatabase.execSQL(
+			"UPDATE outbox SET status = 'pending', retryable = 1, attempts = 0, last_error = NULL, next_attempt_at = 0 WHERE idem_key = ?",
+			arrayOf(idemKey),
+		)
+	}
+
+	fun discardOutbox(idemKey: String) {
+		writableDatabase.delete("outbox", "idem_key = ?", arrayOf(idemKey))
+	}
+
+	private fun outboxByStatus(status: String): List<OutboxItem> {
+		val out = ArrayList<OutboxItem>()
+		readableDatabase.query("outbox", null, "status = ?", arrayOf(status), null, null, "id ASC").use {
+			while (it.moveToNext()) {
+				out +=
+					OutboxItem(
+						it.getLong(it.getColumnIndexOrThrow("id")),
+						it.getString(it.getColumnIndexOrThrow("op")),
+						it.getString(it.getColumnIndexOrThrow("payload")),
+						it.getString(it.getColumnIndexOrThrow("idem_key")),
+						it.getInt(it.getColumnIndexOrThrow("attempts")),
+						it.getString(it.getColumnIndexOrThrow("last_error")),
+						it.getString(it.getColumnIndexOrThrow("status")),
+						it.getInt(it.getColumnIndexOrThrow("retryable")) != 0,
+						it.getLong(it.getColumnIndexOrThrow("next_attempt_at")),
+					)
+			}
+		}
+		return out
+	}
+
+	fun saveDraft(
+		key: String,
+		payload: String,
+	) {
+		val values = ContentValues().apply {
+			put("key", key)
+			put("payload", payload)
+			put("updated_at", System.currentTimeMillis())
+		}
+		writableDatabase.insertWithOnConflict("drafts", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+	}
+
+	fun loadDraft(key: String): String? =
+		readableDatabase.query("drafts", arrayOf("payload"), "key = ?", arrayOf(key), null, null, null).use {
+			if (it.moveToFirst()) it.getString(0) else null
+		}
+
+	fun deleteDraft(key: String) {
+		writableDatabase.delete("drafts", "key = ?", arrayOf(key))
+	}
+
+	fun cacheRpc(
+		method: String,
+		params: JsonObject,
+		result: JsonElement,
+	) {
+		val values =
+			ContentValues().apply {
+				put("method", method)
+				put("cache_key", params.toString())
+				put("payload", result.toString())
+				put("updated_at", System.currentTimeMillis())
+			}
+		writableDatabase.insertWithOnConflict("rpc_cache", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+	}
+
+	fun cachedRpc(
+		method: String,
+		params: JsonObject,
+	): String? =
+		readableDatabase
+			.query(
+				"rpc_cache",
+				arrayOf("payload"),
+				"method = ? AND cache_key = ?",
+				arrayOf(method, params.toString()),
+				null,
+				null,
+				null,
+			)
+			.use { if (it.moveToFirst()) it.getString(0) else null }
 
 	data class SyncState(
 		val kind: String,
@@ -206,10 +394,15 @@ class MirrorDb(
 		val idemKey: String,
 		val attempts: Int,
 		val lastError: String?,
+		val status: String,
+		val retryable: Boolean,
+		val nextAttemptAt: Long,
 	)
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 1
+		const val VERSION = 2
+		private const val BASE_RETRY_DELAY_MS = 2_000L
+		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 	}
 }

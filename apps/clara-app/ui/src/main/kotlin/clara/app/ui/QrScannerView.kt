@@ -9,11 +9,14 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +54,9 @@ fun QrScannerView(
 	var settled by remember { mutableStateOf(false) }
 	val decodeExecutor = remember { Executors.newSingleThreadExecutor() }
 	val main = remember { Handler(Looper.getMainLooper()) }
+	DisposableEffect(decodeExecutor) {
+		onDispose { decodeExecutor.shutdownNow() }
+	}
 
 	Box(modifier = modifier) {
 		AndroidView(
@@ -66,7 +72,17 @@ fun QrScannerView(
 					ImageAnalysis
 						.Builder()
 						.setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-						.setTargetResolution(Size(1280, 720))
+						.setResolutionSelector(
+							ResolutionSelector
+								.Builder()
+								.setResolutionStrategy(
+									ResolutionStrategy(
+										Size(1280, 720),
+										ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+									),
+								)
+								.build(),
+						)
 						.build()
 						.also { useCase ->
 							useCase.setAnalyzer(decodeExecutor) { proxy ->

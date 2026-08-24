@@ -12,9 +12,10 @@ import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
-import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import androidx.core.content.ContextCompat
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.pipe.BoxEndpoint
+import clara.app.system.pipe.EndpointLadder
 import clara.app.system.pipe.PipeConnector
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.SyncEngine
@@ -26,7 +27,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -35,15 +43,12 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
- * The phone's always-on sync heart: a dataSync foreground service with a
+ * The phone's live Clara channel: a remoteMessaging foreground service with a
  * persistent notification. Owns the PipeConnector + SyncEngine lifecycle.
  *
- * v0 dialing: a single configured endpoint (LAN for the M4 gate); the rung
- * ladder (v6 → v4/UPnP → Tor) is layered on in M5.
- *
- * Handshake (frozen protocol):
+ * Handshake:
  *   hello {role:"phone"} → hello.ack
- *   auth {phonePubkey[, user, pin] | {phonePubkey, pairingToken}} → auth.ack
+ *   auth {phonePubkey, signature[, user, pin | pairingToken]} → auth.ack
  * First pairing is either the one-time QR token (box derives the user) or
  * user+PIN (manual fallback); afterwards only the pubkey (registry check).
  *
@@ -62,17 +67,11 @@ class DataSyncService : Service() {
 	lateinit var engine: SyncEngine
 		private set
 
-	/** chat.send acks: the acked session id. */
-	private val chatAckListeners = ConcurrentLinkedQueue<(String) -> Unit>()
-
-	/** stream.chunk events: (sessionId, event). */
-	private val streamListeners = ConcurrentLinkedQueue<(String, kotlinx.serialization.json.JsonObject) -> Unit>()
-
-	/** stream.end: (sessionId). */
-	private val streamEndListeners = ConcurrentLinkedQueue<(String) -> Unit>()
-
 	@Volatile
 	private var endpoint: BoxEndpoint? = null
+
+	@Volatile
+	private var routes: List<BoxEndpoint> = emptyList()
 
 	@Volatile
 	private var dialing: Job? = null
@@ -91,6 +90,18 @@ class DataSyncService : Service() {
 	private var torAlive: Boolean = false
 
 	private var torPoll: Job? = null
+	private val torErrorReceiver =
+		object : android.content.BroadcastReceiver() {
+			override fun onReceive(
+				context: Context?,
+				intent: Intent?,
+			) {
+				if (intent?.action == TorService.ACTION_ERROR) {
+					val msg = intent.getStringExtra(Intent.EXTRA_TEXT)
+					Log.w(TAG, "tor error: $msg")
+				}
+			}
+		}
 
 	private val torConnection =
 		object : ServiceConnection {
@@ -132,31 +143,29 @@ class DataSyncService : Service() {
 	}
 
 	private fun registerTorErrorReceiver() {
-		LocalBroadcastManager
-			.getInstance(this)
-			.registerReceiver(
-				object : android.content.BroadcastReceiver() {
-					override fun onReceive(
-						context: Context?,
-						intent: Intent?,
-					) {
-						if (intent?.action == TorService.ACTION_ERROR) {
-							val msg = intent.getStringExtra(Intent.EXTRA_TEXT)
-							Log.w(TAG, "tor error: $msg")
-						}
-					}
-				},
-				android.content.IntentFilter(TorService.ACTION_ERROR),
-			)
+		ContextCompat.registerReceiver(
+			this,
+			torErrorReceiver,
+			android.content.IntentFilter(TorService.ACTION_ERROR),
+			ContextCompat.RECEIVER_NOT_EXPORTED,
+		)
 	}
 
 	override fun onBind(intent: Intent?): IBinder? = null
 
-	override fun onCreate() {
+		override fun onCreate() {
 		super.onCreate()
 		identity = DeviceIdentity(this)
 		db = MirrorDb(this)
 		engine = SyncEngine(scope, db)
+		// Restore the paired user for manual (LAN) pairings: the auth frame
+		// needs it until the box confirms the device (QR pairings derive the
+		// user from the token server-side, so they don't need it).
+		pairedUser = prefs().getString(KEY_USER, null)
+		// Remove credentials written by pre-production builds. Pairing secrets
+		// are now memory-only; process death before auth deliberately requires a
+		// fresh QR/PIN instead of leaving a reusable bearer secret at rest.
+		prefs().edit().remove(KEY_PAIRING_TOKEN).remove(KEY_PIN).apply()
 		wireEngine()
 		bindTor()
 		registerTorErrorReceiver()
@@ -168,7 +177,7 @@ class DataSyncService : Service() {
 		flags: Int,
 		startId: Int,
 	): Int {
-		startForegroundDataSync()
+		startForegroundMessaging()
 		val host = intent?.getStringExtra(EXTRA_ENDPOINT_HOST)
 		if (host != null) {
 			// Fresh pairing (or manual connect): dial the new endpoint.
@@ -181,14 +190,7 @@ class DataSyncService : Service() {
 			// App reopened while already live — don't disturb the connection.
 			Unit
 		} else if (hasPairing(this)) {
-			// Resume a saved pairing (app relaunch, service restart). The dial
-			// target is the saved onion (pairings without one predate Tor —
-			// hasPairing() treats them as absent; the user re-scans).
-			val p = prefs()
-			val savedOnion = p.getString(KEY_ONION, null)
-			if (savedOnion != null) {
-				setEndpoint(savedOnion, p.getInt(KEY_PORT, DEFAULT_PORT), "tor")
-			}
+			configureSavedRoutes()
 		}
 		return START_STICKY
 	}
@@ -201,6 +203,7 @@ class DataSyncService : Service() {
 		} catch (_: Exception) {
 			// not bound
 		}
+		runCatching { unregisterReceiver(torErrorReceiver) }
 		activeConn?.close()
 		engine.stop()
 		scope.cancel()
@@ -209,8 +212,12 @@ class DataSyncService : Service() {
 	}
 
 	private fun wireEngine() {
-		engine.onSynced = { notifyObservers() }
+		engine.onSynced = {
+			publishDataRevision()
+			notifyObservers()
+		}
 		engine.onWriteAcked = { idemKey, ref ->
+			Log.i(TAG, "write acked: $idemKey ref=${ref?.toString() ?: "null"}")
 			if (idemKey.startsWith("chat-")) {
 				val sid = (ref?.get("sessionId") as? JsonPrimitive)?.content
 				if (sid != null) {
@@ -230,18 +237,25 @@ class DataSyncService : Service() {
 
 	/**
 	 * If the service is already running (re-pairing), pick up the freshly
-	 * saved pairing and re-dial. No-op when the FGS is (re)starting — its
-	 * [onStartCommand] already dials from the endpoint extras.
+	 * saved pairing and re-dial its complete direct-to-private route ladder.
 	 */
 	fun reconfigure() {
+		configureSavedRoutes()
+	}
+
+	private fun configureSavedRoutes() {
 		val p = prefs()
-		val savedOnion = p.getString(KEY_ONION, null)
-		if (savedOnion != null) {
-			engine.stop()
-			engine = SyncEngine(scope, db)
-			wireEngine()
-			setEndpoint(savedOnion, p.getInt(KEY_PORT, DEFAULT_PORT), "tor")
-		}
+		val host = p.getString(KEY_HOST, null) ?: return
+		val port = p.getInt(KEY_PORT, DEFAULT_PORT)
+		val onion = p.getString(KEY_ONION, null)
+		val savedRung = p.getString(KEY_RUNG, "lan") ?: "lan"
+		val configured =
+			if (onion != null) {
+				EndpointLadder.pairing(host, port, onion)
+			} else {
+				listOf(EndpointLadder.single(host, port, savedRung))
+			}
+		setRoutes(configured)
 	}
 
 	fun setEndpoint(
@@ -249,39 +263,46 @@ class DataSyncService : Service() {
 		port: Int,
 		rung: String,
 	) {
-		endpoint =
-			BoxEndpoint(
-				host = if (host.contains(":") && !host.startsWith("[")) "[$host]" else host,
-				port = port,
-				rung =
-					when (rung) {
-						"v6" -> BoxEndpoint.Rung.DIRECT_V6
-						"v4" -> BoxEndpoint.Rung.DIRECT_V4
-						"tor" -> BoxEndpoint.Rung.TOR
-						else -> BoxEndpoint.Rung.LAN_V4
-					},
-			)
+		setRoutes(listOf(EndpointLadder.single(host, port, rung)))
+	}
+
+	private fun setRoutes(newRoutes: List<BoxEndpoint>) {
+		require(newRoutes.isNotEmpty()) { "At least one Clara endpoint is required" }
+		routes = newRoutes
+		endpoint = newRoutes.first()
 		dial()
 	}
 
-	/** Retry loop: connect → hello → auth. Runs until the scope is cancelled. */
+	/** Retry ladder: fastest direct hint first, pinned Tor route last. */
 	private fun dial() {
 		dialing?.cancel()
-		val ep = endpoint ?: return
+		val candidates = routes
+		if (candidates.isEmpty()) return
 		dialing =
 			scope.launch {
 				while (isActive) {
-					activeConn?.close()
-					// The dial target is the onion — the local Tor client must be
-					// up first (socksPort is null until its first circuit builds).
-					val socks = torSocksPort
-					if (socks == null) {
-						lastError = if (torAlive) "Starting Tor…" else "Tor unavailable — check network"
-						connected = false
-						notifyObservers()
-						delay(1_500)
-						continue
-					}
+					for (ep in candidates) {
+						if (!isActive) return@launch
+						endpoint = ep
+						activeConn?.close()
+					Log.i(TAG, "dialing ${ep.host}:${ep.port} rung=${ep.rung}")
+					// TOR rung: the local Tor client must be up first (socksPort
+					// is null until its first circuit builds). DIRECT/LAN rungs
+					// connect straight to the box — routing a private LAN address
+					// through Tor exits can never work.
+					val socks =
+						if (ep.rung == BoxEndpoint.Rung.TOR) {
+							val s = torSocksPort
+							if (s == null) {
+								lastError = if (torAlive) "Starting Tor…" else "Tor unavailable — check network"
+								connected = false
+								notifyObservers()
+								continue
+							}
+							s
+						} else {
+							null
+						}
 					try {
 						val conn =
 							PipeConnector(
@@ -289,46 +310,74 @@ class DataSyncService : Service() {
 								ep,
 								android.util.Base64.decode(prefs().getString(KEY_BOX_PUBKEY, "") ?: "", android.util.Base64.NO_WRAP),
 								socksPort = socks,
+								connectTimeoutMs = if (ep.rung == BoxEndpoint.Rung.TOR) 30_000 else 5_000,
 							)
 						activeConn = conn
 						conn.onPush = { frame -> routePush(frame) }
-						engine.adopt(conn, ep)
 						val phone = identity.publicKeyBase64
 						val hello = conn.request(conn.hello("phone"), timeoutMs = 20_000, expectTypes = setOf("hello.ack", "hello.reject"))
 						val t = (hello["t"] as? JsonPrimitive)?.content
 						if (t != "hello.ack") {
+							Log.w(TAG, "hello rejected: $hello")
 							lastError = "hello rejected: $hello"
 							conn.close()
-							delay(RETRY_MS)
 							continue
 						}
-						val qrToken = prefs().getString(KEY_PAIRING_TOKEN, null)
+						val challenge = (hello["authChallenge"] as? JsonPrimitive)?.content
+						if (challenge.isNullOrBlank()) {
+							lastError = "Box did not provide a secure phone challenge"
+							conn.close()
+							continue
+						}
+						val qrToken = pendingPairingToken
+						// Pairing secrets live only for this process and are cleared
+						// after the first successful possession-proven auth.
+						val manualPin = pendingPin
+						val signature = identity.signAuthChallenge(challenge)
 						val authFrame =
 							if (qrToken != null) {
 								// Scan-and-pair: the one-time token proves the web
 								// session; the box derives the user (no PIN).
-								conn.auth(phone, pairingToken = qrToken, label = android.os.Build.MODEL)
+								conn.auth(phone, signature, pairingToken = qrToken, label = android.os.Build.MODEL)
 							} else {
-								conn.auth(phone, user = pairedUser, pin = pendingPin, label = android.os.Build.MODEL)
+								conn.auth(phone, signature, user = pairedUser, pin = manualPin, label = android.os.Build.MODEL)
 							}
-						val auth = conn.request(authFrame, timeoutMs = 20_000, expectTypes = setOf("auth.ack", "hello.reject"))
+						val auth = conn.request(authFrame, timeoutMs = 20_000, expectTypes = setOf("auth.ack", "auth.reject"))
 						val authT = (auth["t"] as? JsonPrimitive)?.content
 						if (authT != "auth.ack") {
 							val reason = (auth["reason"] as? JsonPrimitive)?.content
 							if (qrToken != null && reason == "invalid_pairing_token") {
 								// The code was used or expired: retrying can't fix it —
 								// stop dialing and ask the user to scan a fresh QR.
-								prefs().edit().remove(KEY_PAIRING_TOKEN).apply()
+								pendingPairingToken = null
 								lastError = "Pairing code expired or already used — scan a fresh one"
 								connected = false
 								conn.close()
 								notifyObservers()
-								break
+								return@launch
 							}
+							if (qrToken == null && manualPin == null && reason == "pairing_requires_user_and_pin") {
+								lastError = "Pairing was not completed — scan a fresh Clara code"
+								connected = false
+								conn.close()
+								notifyObservers()
+								return@launch
+							}
+							Log.w(TAG, "auth failed: $auth")
 							lastError = "auth failed: $auth"
 							connected = false
 							conn.close()
-							delay(RETRY_MS)
+							if (
+								reason in
+									setOf(
+										"invalid_credentials",
+										"invalid_phone_signature",
+										"registration_failed",
+									)
+							) {
+								notifyObservers()
+								return@launch
+							}
 							continue
 						}
 						// Auth OK: the box tells us the bound user (authoritative
@@ -338,32 +387,58 @@ class DataSyncService : Service() {
 							pairedUser = authUser
 							prefs().edit().putString(KEY_USER, authUser).apply()
 						}
-						if (qrToken != null) {
-							prefs().edit().remove(KEY_PAIRING_TOKEN).apply()
-						}
-						pendingPin = null // device is registered — the pubkey suffices
-						pairedDeviceId = auth["deviceId"]?.toString()
+						pendingPairingToken = null
+						pendingPin = null
+						pairedDeviceId = (auth["deviceId"] as? JsonPrimitive)?.content
+						engine.adopt(conn, ep)
 						connected = true
 						lastError = null
 						notifyObservers()
 						// Connected: the engine's cycle loop now drives sync.
 						// Wait for the connection to die, then re-dial.
+						Log.i(TAG, "connected to ${ep.host}:${ep.port} rung=${ep.rung} user=$pairedUser")
 						awaitClosed(conn)
 						connected = false
 						lastError = "pipe closed — reconnecting"
 						notifyObservers()
+						break
+					} catch (t: kotlinx.coroutines.CancellationException) {
+						// Dial was superseded (setEndpoint cancelled the loop) —
+						// close this attempt's socket and let the new loop own the pipe.
+						try {
+							activeConn?.close()
+						} catch (_: Exception) {
+						}
+						throw t
 					} catch (t: Throwable) {
+						// Full stack in logcat — the UI only shows the message, and
+						// field failures (TLS, crypto, dial) are otherwise invisible.
+						Log.w(TAG, "dial failed: ${ep.host}:${ep.port} rung=${ep.rung}", t)
 						lastError = t.message ?: "dial failed"
 						connected = false
 						notifyObservers()
-						delay(RETRY_MS)
+						// Continue immediately to the next pinned route.
 					}
+					}
+					delay(if (torSocksPort == null && candidates.any { it.rung == BoxEndpoint.Rung.TOR }) 1_500 else RETRY_MS)
 				}
 			}
 	}
 
 	private suspend fun awaitClosed(conn: PipeConnector) {
-		while (conn.isOpen) delay(500)
+		var ticks = 0
+		while (conn.isOpen) {
+			delay(500)
+			ticks += 1
+			if (ticks >= HEARTBEAT_TICKS) {
+				ticks = 0
+				val alive =
+					runCatching {
+						conn.request(conn.ping(), timeoutMs = 10_000, expectTypes = setOf("pong"))
+					}.isSuccess
+				if (!alive) conn.close()
+			}
+		}
 	}
 
 	// --- chat (app-facing) ------------------------------------------------------
@@ -383,6 +458,35 @@ class DataSyncService : Service() {
 			if (it) engine.nudge()
 		}
 	}
+
+	/** Queue any Core mutation on the crash-safe idempotent outbox. */
+	fun enqueueWrite(
+		op: String,
+		payload: JsonObject,
+		idemKey: String = "app-${UUID.randomUUID()}",
+	): Boolean =
+		db.enqueueOutbox(op, payload, idemKey).also { queued ->
+			if (queued) engine.nudge()
+		}
+
+	/** Execute a side-effect-free authenticated read over the live pipe. */
+	suspend fun rpc(
+		method: String,
+		params: JsonObject = JsonObject(emptyMap()),
+	): JsonElement {
+		val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+		val response = conn.request(conn.rpc(method, params), timeoutMs = 45_000)
+		if (response["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+			val reason = (response["error"] as? JsonPrimitive)?.content ?: "Request failed"
+			error(reason)
+		}
+		return (response["result"] ?: JsonNull).also { result -> db.cacheRpc(method, params, result) }
+	}
+
+	fun mirrorRows(entity: String): List<JsonObject> =
+		db.rows(entity).values.mapNotNull { payload ->
+			runCatching { kotlinx.serialization.json.Json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+		}
 
 	/** Subscribe to a session's run stream (fire-and-forget; chunks are push frames). */
 	fun streamSession(sessionId: String) {
@@ -425,18 +529,6 @@ class DataSyncService : Service() {
 		}
 	}
 
-	fun onChatAck(block: (sessionId: String) -> Unit) {
-		chatAckListeners += block
-	}
-
-	fun onStreamChunk(block: (sessionId: String, event: kotlinx.serialization.json.JsonObject) -> Unit) {
-		streamListeners += block
-	}
-
-	fun onStreamEnd(block: (sessionId: String) -> Unit) {
-		streamEndListeners += block
-	}
-
 	private fun notifyChatAcks(sessionId: String) {
 		for (l in chatAckListeners) runCatching { l(sessionId) }
 	}
@@ -445,7 +537,7 @@ class DataSyncService : Service() {
 
 	// --- foreground notification --------------------------------------------------
 
-	private fun startForegroundDataSync() {
+	private fun startForegroundMessaging() {
 		val nm = getSystemService(NotificationManager::class.java)
 		if (nm.getNotificationChannel(CHANNEL) == null) {
 			nm.createNotificationChannel(NotificationChannel(CHANNEL, "Clara sync", NotificationManager.IMPORTANCE_LOW))
@@ -458,7 +550,7 @@ class DataSyncService : Service() {
 				.setSmallIcon(android.R.drawable.presence_online)
 				.setOngoing(true)
 				.build()
-		startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+		startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
 	}
 
 	companion object {
@@ -472,13 +564,17 @@ class DataSyncService : Service() {
 		private const val PREFS_NAME = "pairing"
 		private const val KEY_BOX_PUBKEY = "box_pubkey"
 		private const val KEY_USER = "user"
+		// Legacy keys retained only so onCreate can delete data written by old
+		// builds. New pairing secrets are never persisted.
 		private const val KEY_PAIRING_TOKEN = "pairing_token"
 		private const val KEY_HOST = "host"
+		private const val KEY_PIN = "pin"
 		private const val KEY_ONION = "onion"
 		private const val KEY_PORT = "port"
 		private const val KEY_RUNG = "rung"
 		private const val KEY_CHAT_SESSION = "chat_session"
 		private const val RETRY_MS = 5_000L
+		private const val HEARTBEAT_TICKS = 50
 
 		@Volatile
 		var INSTANCE: DataSyncService? = null
@@ -508,7 +604,22 @@ class DataSyncService : Service() {
 		var pendingPin: String? = null
 			private set
 
+		@Volatile
+		private var pendingPairingToken: String? = null
+
 		private val observers = ConcurrentLinkedQueue<(Boolean, String?) -> Unit>()
+		/** Process-wide chat events survive service recreation without leaking activities. */
+		private val chatAckListeners = ConcurrentLinkedQueue<(String) -> Unit>()
+		private val streamListeners = ConcurrentLinkedQueue<(String, kotlinx.serialization.json.JsonObject) -> Unit>()
+		private val streamEndListeners = ConcurrentLinkedQueue<(String) -> Unit>()
+		private val mutableConnectionState = MutableStateFlow(ConnectionSnapshot())
+		val connectionState: StateFlow<ConnectionSnapshot> = mutableConnectionState.asStateFlow()
+		private val mutableDataRevision = MutableStateFlow(0L)
+		val dataRevision: StateFlow<Long> = mutableDataRevision.asStateFlow()
+
+		private fun publishDataRevision() {
+			mutableDataRevision.value += 1
+		}
 
 		fun observe(block: (Boolean, String?) -> Unit) {
 			observers += block
@@ -519,15 +630,39 @@ class DataSyncService : Service() {
 			observers.remove(block)
 		}
 
+		fun onChatAck(block: (sessionId: String) -> Unit): () -> Unit {
+			chatAckListeners += block
+			return { chatAckListeners.remove(block) }
+		}
+
+		fun onStreamChunk(block: (sessionId: String, event: kotlinx.serialization.json.JsonObject) -> Unit): () -> Unit {
+			streamListeners += block
+			return { streamListeners.remove(block) }
+		}
+
+		fun onStreamEnd(block: (sessionId: String) -> Unit): () -> Unit {
+			streamEndListeners += block
+			return { streamEndListeners.remove(block) }
+		}
+
 		private fun notifyObservers() {
 			val (c, e) = connected to lastError
+			val service = INSTANCE
+			mutableConnectionState.value =
+				ConnectionSnapshot(
+					connected = c,
+					message = e,
+					route = service?.endpoint?.rung?.name,
+					lastSyncAt = service?.engine?.lastSyncAt ?: 0,
+					user = pairedUser,
+				)
 			for (o in observers) runCatching { o(c, e) }
 		}
 
-		/** A usable pairing has the box key AND an onion (the dial target). */
+		/** A usable pairing has the box key AND a dial target (onion or LAN host). */
 		fun hasPairing(context: Context): Boolean {
 			val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-			return p.contains(KEY_BOX_PUBKEY) && p.contains(KEY_ONION)
+			return p.contains(KEY_BOX_PUBKEY) && (p.contains(KEY_ONION) || p.contains(KEY_HOST))
 		}
 
 		/**
@@ -547,6 +682,8 @@ class DataSyncService : Service() {
 			onion: String? = null,
 		) {
 			if (pin != null) pendingPin = pin
+			if (pairingToken != null) pendingPairingToken = pairingToken
+			if (user.isNotBlank()) pairedUser = user
 			val e =
 				context
 					.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -557,7 +694,8 @@ class DataSyncService : Service() {
 					.putInt(KEY_PORT, port)
 					.putString(KEY_RUNG, rung)
 			if (onion != null) e.putString(KEY_ONION, onion) else e.remove(KEY_ONION)
-			if (pairingToken != null) e.putString(KEY_PAIRING_TOKEN, pairingToken) else e.remove(KEY_PAIRING_TOKEN)
+			e.remove(KEY_PIN)
+			e.remove(KEY_PAIRING_TOKEN)
 			e.apply()
 		}
 
@@ -577,3 +715,11 @@ class DataSyncService : Service() {
 		}
 	}
 }
+
+data class ConnectionSnapshot(
+	val connected: Boolean = false,
+	val message: String? = null,
+	val route: String? = null,
+	val lastSyncAt: Long = 0,
+	val user: String? = null,
+)

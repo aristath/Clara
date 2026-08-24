@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -17,13 +18,53 @@ data class ChatMsg(
 	val content: String,
 	val createdAt: Long,
 	val pending: Boolean = false,
+	val parts: List<ChatPart> = emptyList(),
 )
+
+sealed interface ChatPart {
+	data class Image(
+		val assetId: String,
+		val filename: String,
+		val mimeType: String,
+		val alt: String?,
+	) : ChatPart
+
+	data class Tool(
+		val name: String,
+		val detail: String,
+		val result: Boolean,
+		val error: Boolean,
+	) : ChatPart
+}
 
 data class ChatSession(
 	val id: String,
 	val name: String,
 	val updatedAt: Long,
 )
+
+/** Test seam for the native chat surface. */
+interface ChatController {
+	val activeSessionId: String?
+
+	fun onChange(block: () -> Unit): () -> Unit
+
+	fun setActiveSession(id: String?)
+
+	fun newChat()
+
+	fun sessions(): List<ChatSession>
+
+	fun messages(): List<ChatMsg>
+
+	fun send(text: String)
+
+	fun draft(): String
+
+	fun updateDraft(value: String)
+
+	fun attach(): () -> Unit
+}
 
 /**
  * The UI-facing view over the local mirror: sessions, messages, optimistic
@@ -32,13 +73,13 @@ data class ChatSession(
  */
 class ChatModel(
 	context: Context,
-) {
+) : ChatController {
 	private val db = MirrorDb(context)
 	private val prefs: SharedPreferences = context.getSharedPreferences("chat", Context.MODE_PRIVATE)
 	private val json = Json { ignoreUnknownKeys = true }
 
 	@Volatile
-	var activeSessionId: String? = prefs.getString(KEY_SESSION, null)
+	override var activeSessionId: String? = prefs.getString(KEY_SESSION, null)
 		private set
 
 	/** Optimistic user messages not yet in the mirror. */
@@ -47,25 +88,37 @@ class ChatModel(
 	/** Live stream text per session (cleared on stream.end). */
 	private val streaming = Collections.synchronizedMap(mutableMapOf<String, StringBuilder>())
 
+	/**
+	 * Finalized stream text per session (sessionId → (text, endedAt)).
+	 *
+	 * The box persists assistant content by IN-PLACE UPDATE of the message
+	 * row (persistAssistant), but the sync changelog is append-cursor based —
+	 * an app that fetched the row mid-run never sees the final update. The
+	 * stream relay did deliver every chunk, so the accumulated stream text IS
+	 * the final message: keep it and prefer it over the (stale) mirror row.
+	 */
+	private val streamFinal = Collections.synchronizedMap(mutableMapOf<String, Pair<String, Long>>())
+
 	private val onChangeListeners = Collections.synchronizedList(mutableListOf<() -> Unit>())
 
-	fun onChange(block: () -> Unit) {
+	override fun onChange(block: () -> Unit): () -> Unit {
 		onChangeListeners += block
+		return { onChangeListeners.remove(block) }
 	}
 
 	fun notifyChanged() {
 		for (l in onChangeListeners) runCatching { l() }
 	}
 
-	fun setActiveSession(id: String?) {
+	override fun setActiveSession(id: String?) {
 		activeSessionId = id
 		prefs.edit().putString(KEY_SESSION, id).apply()
 		notifyChanged()
 	}
 
-	fun newChat() = setActiveSession(null)
+	override fun newChat() = setActiveSession(null)
 
-	fun sessions(): List<ChatSession> {
+	override fun sessions(): List<ChatSession> {
 		val out = ArrayList<ChatSession>()
 		for ((_, payload) in db.rows("sessions")) {
 			try {
@@ -89,7 +142,7 @@ class ChatModel(
 	 * optimistic pending sends + the live stream buffer. A pending send drops
 	 * out once a mirrored user row with the same content appears.
 	 */
-	fun messages(): List<ChatMsg> {
+	override fun messages(): List<ChatMsg> {
 		val sid = activeSessionId
 		val out = ArrayList<ChatMsg>()
 		val rows = db.rows("messages")
@@ -99,14 +152,18 @@ class ChatModel(
 				val o = json.parseToJsonElement(payload).jsonObject
 				if (o["session_id"]?.jsonPrimitive?.content != sid) continue
 				val content = o["content"]?.jsonPrimitive?.content ?: ""
+				val rendered = DisplayContent.render(content)
+				val text = rendered.text
+				if (text.isEmpty() && rendered.parts.isEmpty()) continue // empty pre-run assistant placeholder
 				val role = o["role"]?.jsonPrimitive?.content ?: "user"
-				if (role == "user") mirroredUserContents += content
+				if (role == "user") mirroredUserContents += text
 				out +=
 					ChatMsg(
 						id = o["id"]?.jsonPrimitive?.content ?: "",
 						role = role,
-						content = content,
+						content = text,
 						createdAt = o["created_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
+						parts = rendered.parts,
 					)
 			} catch (_: Exception) {
 			}
@@ -124,7 +181,27 @@ class ChatModel(
 		}
 		out += kept
 		out.sortBy { it.createdAt }
-		// Live stream bubble.
+		// Stream-finalized text wins over a stale (mid-run snapshot) mirror row.
+		val final = sid?.let { streamFinal[it] }
+		if (final != null && final.first.isNotEmpty()) {
+			val lastAssistant =
+				out.lastOrNull {
+					it.role == "assistant" && it.id != "__stream__"
+				}
+			if (lastAssistant != null) {
+				if (final.first.length > lastAssistant.content.length) {
+					val idx = out.indexOf(lastAssistant)
+					out[idx] = lastAssistant.copy(content = final.first)
+				} else {
+					// The mirror caught up (fetched after the final persist) —
+					// the override is no longer needed.
+					streamFinal.remove(sid)
+				}
+			} else {
+				out += ChatMsg(id = "__stream_final__", role = "assistant", content = final.first, createdAt = final.second)
+			}
+		}
+		// Live stream bubble (in-flight run).
 		val live = sid?.let { sb -> streaming[sb] }
 		if (live != null && live.isNotEmpty()) {
 			out += ChatMsg(id = "__stream__", role = "assistant", content = live.toString(), createdAt = Long.MAX_VALUE)
@@ -132,7 +209,12 @@ class ChatModel(
 		return out
 	}
 
-	fun send(text: String) {
+	/**
+	 * The mirror stores message content as the box's serialized envelope
+	 * (`{"version":1,"parts":[{type:"text",text},...]}`) — render only the
+	 * text parts. Plain (non-JSON) content passes through unchanged.
+	 */
+	override fun send(text: String) {
 		val trimmed = text.trim()
 		if (trimmed.isEmpty()) return
 		val service = DataSyncService.INSTANCE ?: return
@@ -141,15 +223,22 @@ class ChatModel(
 		notifyChanged()
 	}
 
-	/** Wire-up: register with the service's chat events (idempotent). */
-	fun attach() {
-		val service = DataSyncService.INSTANCE ?: return
-		service.onChatAck { sid ->
+	override fun draft(): String = db.loadDraft(draftKey()).orEmpty()
+
+	override fun updateDraft(value: String) {
+		if (value.isEmpty()) db.deleteDraft(draftKey()) else db.saveDraft(draftKey(), value)
+	}
+
+	private fun draftKey(): String = "chat:${activeSessionId ?: "new"}"
+
+	/** Wire-up to process-wide service events; returns a removal handle. */
+	override fun attach(): () -> Unit {
+		val removeAck = DataSyncService.onChatAck { sid ->
 			activeSessionId = sid
 			prefs.edit().putString(KEY_SESSION, sid).apply()
 			notifyChanged()
 		}
-		service.onStreamChunk { sessionId, event ->
+		val removeChunk = DataSyncService.onStreamChunk { sessionId, event ->
 			if (sessionId != activeSessionId) return@onStreamChunk
 			val type = event["type"]?.jsonPrimitive?.content
 			if (type != "text") return@onStreamChunk
@@ -159,17 +248,94 @@ class ChatModel(
 			}
 			notifyChanged()
 		}
-		service.onStreamEnd { sessionId ->
+		val removeEnd = DataSyncService.onStreamEnd { sessionId ->
 			synchronized(streaming) {
-				streaming.remove(sessionId)
+				val sb = streaming.remove(sessionId)
+				if (sb != null && sb.isNotEmpty()) streamFinal[sessionId] = sb.toString() to System.currentTimeMillis()
 			}
 			// The final assistant message lands via the engine's nudge; the
-			// next messages() read will show it.
+			// stream-finalized text covers the in-place-update gap until then.
 			notifyChanged()
+		}
+		return {
+			removeAck()
+			removeChunk()
+			removeEnd()
 		}
 	}
 
 	companion object {
 		private const val KEY_SESSION = "active_session"
+	}
+}
+
+/** Pure renderer for the box's message content envelope (JVM-testable). */
+internal object DisplayText {
+	fun render(content: String): String = DisplayContent.render(content).text
+}
+
+internal data class DisplayContentResult(
+	val text: String,
+	val parts: List<ChatPart>,
+)
+
+internal object DisplayContent {
+	private val json = Json { ignoreUnknownKeys = true }
+
+	fun render(content: String): DisplayContentResult {
+		val trimmed = content.trimStart()
+		if (!trimmed.startsWith("{")) return DisplayContentResult(content, emptyList())
+		return try {
+			val o = json.parseToJsonElement(trimmed).jsonObject
+			val parts = o["parts"] as? JsonArray ?: return DisplayContentResult(content, emptyList())
+			val sb = StringBuilder()
+			val rich = ArrayList<ChatPart>()
+			for (p in parts) {
+				val po = p as? JsonObject ?: continue
+				when (po["type"]?.jsonPrimitive?.content) {
+					"text" -> {
+						val t = po["text"]?.jsonPrimitive?.content ?: ""
+						if (t.isNotEmpty()) {
+							if (sb.isNotEmpty()) sb.append('\n')
+							sb.append(t)
+						}
+					}
+
+					"tool_call" -> {
+						val name = po["name"]?.jsonPrimitive?.content ?: "tool"
+						rich += ChatPart.Tool(name, po["args"]?.toString().orEmpty(), result = false, error = false)
+					}
+
+					"tool_result" -> {
+						val name = po["name"]?.jsonPrimitive?.content ?: "tool"
+						rich +=
+							ChatPart.Tool(
+								name,
+								po["result"]?.jsonPrimitive?.content ?: po["result"]?.toString().orEmpty(),
+								result = true,
+								error = po["isError"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
+							)
+					}
+
+					"image" -> {
+						val assetId = po["assetId"]?.jsonPrimitive?.content ?: continue
+						rich +=
+							ChatPart.Image(
+								assetId,
+								po["filename"]?.jsonPrimitive?.content ?: "image",
+								po["mimeType"]?.jsonPrimitive?.content ?: "image/*",
+								po["alt"]?.jsonPrimitive?.content,
+							)
+					}
+
+					else -> {
+						Unit
+					}
+				}
+			}
+			DisplayContentResult(sb.toString(), rich)
+		} catch (_: Exception) {
+			DisplayContentResult(content, emptyList())
+		}
 	}
 }
