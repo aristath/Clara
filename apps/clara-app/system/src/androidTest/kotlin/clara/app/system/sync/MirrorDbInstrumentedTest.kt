@@ -7,6 +7,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -55,7 +56,7 @@ class MirrorDbInstrumentedTest {
 			assertTrue(db.pendingOutbox(now = Long.MAX_VALUE).isEmpty())
 			assertEquals("failed", db.failedOutbox().single().status)
 
-			db.retryOutbox("terminal-key-1234")
+			assertTrue(db.retryOutbox("terminal-key-1234"))
 			assertEquals("terminal-key-1234", db.pendingOutbox(now = 0).single().idemKey)
 			db.outboxError("terminal-key-1234", "offline", retryable = true, now = 2_000)
 			assertTrue(db.pendingOutbox(now = 3_999).isEmpty())
@@ -65,6 +66,7 @@ class MirrorDbInstrumentedTest {
 			assertEquals(4_000, retry.nextAttemptAt)
 			db.outboxAcked(retry.idemKey)
 			assertTrue(db.pendingOutbox(now = Long.MAX_VALUE).isEmpty())
+			assertFalse(db.retryOutbox("missing-key-1234"))
 		}
 	}
 

@@ -12,6 +12,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
+data class FailedChange(
+	val idemKey: String,
+	val operation: String,
+	val attempts: Int,
+	val error: String,
+)
+
 /** Injectable storage/transport seam used by every domain repository. */
 interface ClaraDataSource : AutoCloseable {
 	val connection: StateFlow<ConnectionSnapshot>
@@ -25,6 +32,12 @@ interface ClaraDataSource : AutoCloseable {
 		key: String,
 		value: String?,
 	)
+
+	fun failedChanges(): List<FailedChange> = emptyList()
+
+	fun retryFailedChange(idemKey: String): Boolean = false
+
+	fun discardFailedChange(idemKey: String): Boolean = false
 
 	fun enqueue(
 		op: String,
@@ -73,6 +86,20 @@ class ServiceClaraDataSource(
 		val target = DataSyncService.INSTANCE?.db ?: mirror
 		if (value == null) target.deleteDraft(key) else target.saveDraft(key, value)
 	}
+
+	override fun failedChanges(): List<FailedChange> =
+		(DataSyncService.INSTANCE?.db ?: mirror).failedOutbox().map { item ->
+			FailedChange(item.idemKey, item.op, item.attempts, item.lastError ?: "Clara rejected this change")
+		}
+
+	override fun retryFailedChange(idemKey: String): Boolean {
+		val changed = (DataSyncService.INSTANCE?.db ?: mirror).retryOutbox(idemKey)
+		if (changed) DataSyncService.start(appContext)
+		return changed
+	}
+
+	override fun discardFailedChange(idemKey: String): Boolean =
+		(DataSyncService.INSTANCE?.db ?: mirror).discardOutbox(idemKey)
 
 	override fun enqueue(
 		op: String,

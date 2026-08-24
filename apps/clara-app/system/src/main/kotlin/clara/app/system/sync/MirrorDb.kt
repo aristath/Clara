@@ -296,16 +296,22 @@ class MirrorDb(
 
 	fun failedOutbox(): List<OutboxItem> = outboxByStatus("failed")
 
-	fun retryOutbox(idemKey: String) {
-		writableDatabase.execSQL(
-			"UPDATE outbox SET status = 'pending', retryable = 1, attempts = 0, last_error = NULL, next_attempt_at = 0 WHERE idem_key = ?",
+	fun retryOutbox(idemKey: String): Boolean =
+		writableDatabase.update(
+			"outbox",
+			ContentValues().apply {
+				put("status", "pending")
+				put("retryable", 1)
+				put("attempts", 0)
+				putNull("last_error")
+				put("next_attempt_at", 0)
+			},
+			"idem_key = ? AND status = 'failed'",
 			arrayOf(idemKey),
-		)
-	}
+		) == 1
 
-	fun discardOutbox(idemKey: String) {
-		writableDatabase.delete("outbox", "idem_key = ?", arrayOf(idemKey))
-	}
+	fun discardOutbox(idemKey: String): Boolean =
+		writableDatabase.delete("outbox", "idem_key = ? AND status = 'failed'", arrayOf(idemKey)) == 1
 
 	private fun outboxByStatus(status: String): List<OutboxItem> {
 		val out = ArrayList<OutboxItem>()

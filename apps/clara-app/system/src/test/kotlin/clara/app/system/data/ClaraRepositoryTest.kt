@@ -56,6 +56,9 @@ class ClaraRepositoryTest {
 			assertEquals("unfinished", repository.loadDraft("file:notes/today.md"))
 			repository.saveDraft("file:notes/today.md", null)
 			assertEquals(null, repository.loadDraft("file:notes/today.md"))
+			assertEquals(listOf("todo.create"), repository.failedChanges().map { it.operation })
+			assertTrue(repository.retryFailedChange("failed-key-1234").isSuccess)
+			assertTrue(repository.discardFailedChange("missing-key-1234").isFailure)
 		}
 
 	private class FakeSource : ClaraDataSource {
@@ -68,6 +71,7 @@ class ClaraRepositoryTest {
 		var lastUpload: PendingUpload? = null
 		var lastCancelledUpload: String? = null
 		val drafts = mutableMapOf<String, String>()
+		val failures = mutableListOf(FailedChange("failed-key-1234", "todo.create", 1, "title_required"))
 
 		override fun rows(entity: String): List<JsonObject> = data[entity].orEmpty()
 
@@ -76,6 +80,10 @@ class ClaraRepositoryTest {
 		override fun saveDraft(key: String, value: String?) {
 			if (value == null) drafts.remove(key) else drafts[key] = value
 		}
+
+		override fun failedChanges(): List<FailedChange> = failures.toList()
+
+		override fun retryFailedChange(idemKey: String): Boolean = failures.removeAll { it.idemKey == idemKey }
 
 		override fun enqueue(
 			op: String,

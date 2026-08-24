@@ -32,6 +32,14 @@ class ClaraRepository(
 		value: String?,
 	) = source.saveDraft(key, value)
 
+	fun failedChanges(): List<FailedChange> = source.failedChanges()
+
+	fun retryFailedChange(idemKey: String): Result<Unit> =
+		if (source.retryFailedChange(idemKey)) Result.success(Unit) else Result.failure(IllegalStateException("Failed change not found"))
+
+	fun discardFailedChange(idemKey: String): Result<Unit> =
+		if (source.discardFailedChange(idemKey)) Result.success(Unit) else Result.failure(IllegalStateException("Failed change not found"))
+
 	fun observeRows(entity: String): Flow<List<JsonObject>> = source.revision.map { source.rows(entity) }
 
 	fun mutate(
