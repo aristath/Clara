@@ -1,0 +1,235 @@
+package clara.app.ui.screens
+
+import clara.app.ui.model.arrayValue
+import clara.app.ui.model.bool
+import clara.app.ui.model.int
+import clara.app.ui.model.objectValue
+import clara.app.ui.model.string
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.put
+
+data class MemoryContextSettings(
+	val enabled: Boolean,
+	val limit: Int,
+	val minScore: Double,
+	val maxChars: Int,
+	val timeoutMs: Int,
+)
+
+data class UserSettings(
+	val contextSize: Int,
+	val workspace: String,
+	val memoryContext: MemoryContextSettings,
+)
+
+data class AutonomyMomentSettings(
+	val enabled: Boolean,
+	val intervalMs: Int,
+	val minIdleMs: Int,
+)
+
+data class McpServerSummary(
+	val name: String,
+	val transport: String,
+	val endpoint: String,
+	val configuredSecrets: Int,
+)
+
+data class DeviceSettings(
+	val llmBaseUrl: String,
+	val llmApiKeyConfigured: Boolean,
+	val defaultModel: String,
+	val urlSummarizerBaseUrl: String,
+	val browserSearchBaseUrl: String,
+	val activityHeartbeatMs: Int,
+	val soulUpdateEnabled: Boolean,
+	val pipeEnabled: Boolean,
+	val pipePort: Int,
+	val mcpServers: List<McpServerSummary>,
+	val autonomy: Map<String, AutonomyMomentSettings>,
+	val toolPermissions: JsonObject,
+	val toolIntentGuard: JsonObject,
+	val memoryStore: JsonObject,
+)
+
+data class ClaraSettings(
+	val user: UserSettings,
+	val device: DeviceSettings,
+)
+
+data class UserSettingsDraft(
+	val contextSize: String,
+	val workspace: String,
+	val memoryContextEnabled: Boolean,
+	val memoryLimit: String,
+	val memoryMinScore: String,
+	val memoryMaxChars: String,
+	val memoryTimeoutMs: String,
+) {
+	fun validationError(): String? {
+		if (contextSize.toIntOrNull()?.let { it >= 0 } != true) return "Context size must be a whole number of zero or more"
+		if (workspace.isBlank()) return "Workspace is required"
+		if (memoryLimit.toIntOrNull()?.let { it >= 1 } != true) return "Memory result limit must be at least 1"
+		if (memoryMinScore.toDoubleOrNull()?.let { it.isFinite() && it in 0.0..1.0 } != true) {
+			return "Memory score must be between 0 and 1"
+		}
+		if (memoryMaxChars.toIntOrNull()?.let { it >= 200 } != true) return "Memory context must allow at least 200 characters"
+		if (memoryTimeoutMs.toIntOrNull()?.let { it >= 100 } != true) return "Memory timeout must be at least 100 ms"
+		return null
+	}
+
+	fun mutationPayload(): JsonObject {
+		require(validationError() == null)
+		return settingsMutation("user", buildJsonObject {
+			put("contextSize", contextSize.toInt())
+			put("workspace", workspace.trim())
+			put("memoryContext", buildJsonObject {
+				put("enabled", memoryContextEnabled)
+				put("limit", memoryLimit.toInt())
+				put("minScore", memoryMinScore.toDouble())
+				put("maxChars", memoryMaxChars.toInt())
+				put("timeoutMs", memoryTimeoutMs.toInt())
+			})
+		})
+	}
+}
+
+data class RuntimeSettingsDraft(
+	val llmBaseUrl: String,
+	val llmApiKey: String,
+	val defaultModel: String,
+	val urlSummarizerBaseUrl: String,
+	val browserSearchBaseUrl: String,
+	val activityHeartbeatMs: String,
+	val soulUpdateEnabled: Boolean,
+	val pipeEnabled: Boolean,
+	val pipePort: String,
+) {
+	fun validationError(): String? {
+		if (llmBaseUrl.isBlank()) return "LLM base URL is required"
+		if (defaultModel.isBlank()) return "A default model is required"
+		if (activityHeartbeatMs.toIntOrNull()?.let { it >= 100 } != true) return "Heartbeat must be at least 100 ms"
+		if (pipePort.toIntOrNull()?.let { it in 1..65535 } != true) return "Pipe port must be between 1 and 65535"
+		return null
+	}
+
+	fun mutationPayload(): JsonObject {
+		require(validationError() == null)
+		return settingsMutation("device", buildJsonObject {
+			put("llmBaseUrl", llmBaseUrl.trim())
+			if (llmApiKey.isNotEmpty()) put("llmApiKey", llmApiKey)
+			put("defaultModel", defaultModel.trim())
+			put("urlSummarizerBaseUrl", urlSummarizerBaseUrl.trim())
+			put("browserSearchBaseUrl", browserSearchBaseUrl.trim())
+			put("activityHeartbeatMs", activityHeartbeatMs.toInt())
+			put("soulUpdate", buildJsonObject { put("enabled", soulUpdateEnabled) })
+			put("pipe", buildJsonObject {
+				put("enabled", pipeEnabled)
+				put("port", pipePort.toInt())
+			})
+		})
+	}
+}
+
+fun parseClaraSettings(value: JsonObject?): ClaraSettings? {
+	value ?: return null
+	val preferences = value.objectValue("userPreferences") ?: return null
+	val device = value.objectValue("device") ?: return null
+	val memory = preferences.objectValue("memoryContext") ?: JsonObject(emptyMap())
+	return ClaraSettings(
+		user = UserSettings(
+			contextSize = preferences.int("contextSize") ?: return null,
+			workspace = preferences.string("workspace") ?: return null,
+			memoryContext = MemoryContextSettings(
+				enabled = memory.bool("enabled") ?: true,
+				limit = memory.int("limit") ?: 5,
+				minScore = (memory["minScore"] as? JsonPrimitive)?.doubleOrNull ?: 0.35,
+				maxChars = memory.int("maxChars") ?: 1600,
+				timeoutMs = memory.int("timeoutMs") ?: 1800,
+			),
+		),
+		device = DeviceSettings(
+			llmBaseUrl = device.string("llmBaseUrl").orEmpty(),
+			llmApiKeyConfigured = device.bool("llmApiKeyConfigured") ?: false,
+			defaultModel = device.string("defaultModel") ?: value.string("defaultModel").orEmpty(),
+			urlSummarizerBaseUrl = device.string("urlSummarizerBaseUrl").orEmpty(),
+			browserSearchBaseUrl = device.string("browserSearchBaseUrl").orEmpty(),
+			activityHeartbeatMs = device.int("activityHeartbeatMs") ?: 1500,
+			soulUpdateEnabled = device.objectValue("soulUpdate")?.bool("enabled") ?: true,
+			pipeEnabled = device.objectValue("pipe")?.bool("enabled") ?: true,
+			pipePort = device.objectValue("pipe")?.int("port") ?: 4100,
+			mcpServers = parseMcpServers(device.arrayValue("mcpServers")),
+			autonomy = parseAutonomy(device.objectValue("autonomy")),
+			toolPermissions = device.objectValue("toolPermissions") ?: JsonObject(emptyMap()),
+			toolIntentGuard = device.objectValue("toolIntentGuard") ?: JsonObject(emptyMap()),
+			memoryStore = device.objectValue("memoryStore") ?: JsonObject(emptyMap()),
+		),
+	)
+}
+
+fun UserSettings.toDraft(): UserSettingsDraft =
+	UserSettingsDraft(
+		contextSize = contextSize.toString(),
+		workspace = workspace,
+		memoryContextEnabled = memoryContext.enabled,
+		memoryLimit = memoryContext.limit.toString(),
+		memoryMinScore = memoryContext.minScore.toString(),
+		memoryMaxChars = memoryContext.maxChars.toString(),
+		memoryTimeoutMs = memoryContext.timeoutMs.toString(),
+	)
+
+fun DeviceSettings.toRuntimeDraft(): RuntimeSettingsDraft =
+	RuntimeSettingsDraft(
+		llmBaseUrl = llmBaseUrl,
+		llmApiKey = "",
+		defaultModel = defaultModel,
+		urlSummarizerBaseUrl = urlSummarizerBaseUrl,
+		browserSearchBaseUrl = browserSearchBaseUrl,
+		activityHeartbeatMs = activityHeartbeatMs.toString(),
+		soulUpdateEnabled = soulUpdateEnabled,
+		pipeEnabled = pipeEnabled,
+		pipePort = pipePort.toString(),
+	)
+
+private fun settingsMutation(scope: String, patch: JsonObject): JsonObject =
+	buildJsonObject {
+		put("scope", scope)
+		put("patch", patch)
+	}
+
+private fun parseMcpServers(value: JsonArray?): List<McpServerSummary> =
+	value?.mapNotNull { element ->
+		val server = element as? JsonObject ?: return@mapNotNull null
+		val transport = server.string("transport") ?: if (server.string("url") != null) "http" else "stdio"
+		McpServerSummary(
+			name = server.string("name") ?: return@mapNotNull null,
+			transport = transport,
+			endpoint = server.string("url", "command").orEmpty(),
+			configuredSecrets = countConfiguredSecrets(server),
+		)
+	}.orEmpty()
+
+private fun parseAutonomy(value: JsonObject?): Map<String, AutonomyMomentSettings> =
+	listOf("generic", "user").associateWith { kind ->
+		val moment = value?.objectValue(kind)
+		AutonomyMomentSettings(
+			enabled = moment?.bool("enabled") ?: true,
+			intervalMs = moment?.int("intervalMs") ?: if (kind == "generic") 1_800_000 else 300_000,
+			minIdleMs = moment?.int("minIdleMs") ?: if (kind == "generic") 600_000 else 60_000,
+		)
+	}
+
+private fun countConfiguredSecrets(value: JsonElement): Int =
+	when (value) {
+		is JsonObject -> value.entries.sumOf { (key, child) ->
+			(if (key.endsWith("Configured") && (child as? JsonPrimitive)?.content == "true") 1 else 0) +
+				countConfiguredSecrets(child)
+		}
+		is JsonArray -> value.sumOf(::countConfiguredSecrets)
+		else -> 0
+	}
