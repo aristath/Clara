@@ -232,6 +232,7 @@ private fun PairedClaraApp(
 	val repository = remember(source) { ClaraRepository(source) }
 	val chat = remember(context) { ChatModel(context) }
 	val connection by repository.connection.collectAsState()
+	val failedChanges by repository.observeFailedChanges().collectAsState(initial = emptyList())
 	var navigation by remember { mutableStateOf(NavigationState()) }
 
 	DisposableEffect(repository, chat) {
@@ -247,6 +248,7 @@ private fun PairedClaraApp(
 	ClaraShell(
 		navigation = navigation,
 		connection = connection,
+		syncIssueCount = failedChanges.size,
 		onNavigate = { action -> navigation = NavigationReducer.reduce(navigation, action) },
 	) {
 		when (navigation.destination) {
