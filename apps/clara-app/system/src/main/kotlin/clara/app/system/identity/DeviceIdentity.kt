@@ -181,7 +181,19 @@ class DeviceIdentity(
 		file.setWritable(true, true)
 	}
 
-	private companion object {
+	companion object {
+		/** Erase the phone credential when the user deliberately unpairs. */
+		fun clear(context: Context) {
+			File(context.filesDir, "device_identity.bin").delete()
+			File(context.filesDir, "device_dek.bin").delete()
+			File(context.filesDir, "device_pubkey.bin").delete()
+			runCatching {
+				KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.let { store ->
+					if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
+				}
+			}
+		}
+
 		const val ANDROID_KEYSTORE = "AndroidKeyStore"
 		const val KEY_ALIAS = "clara_phone_identity_aes_v1"
 		const val TRANSFORMATION = "AES/GCM/NoPadding"
