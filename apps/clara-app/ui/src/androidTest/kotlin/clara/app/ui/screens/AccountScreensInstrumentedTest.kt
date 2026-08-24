@@ -127,6 +127,8 @@ private class FakeAccountSource(
 	override fun rows(entity: String): List<JsonObject> = rows[entity].orEmpty()
 	override fun loadDraft(key: String): String? = null
 	override fun saveDraft(key: String, value: String?) = Unit
+	override fun loadSensitiveDraft(key: String): String? = null
+	override fun saveSensitiveDraft(key: String, value: String?) = Unit
 
 	override fun enqueue(op: String, payload: JsonObject): Boolean {
 		enqueued += op to payload

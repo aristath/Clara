@@ -585,6 +585,7 @@ internal class FakeSystemSource(
 	val retried = mutableListOf<String>()
 	val discarded = mutableListOf<String>()
 	private val drafts = mutableMapOf<String, String>()
+	private val sensitiveDrafts = mutableMapOf<String, String>()
 	var lastDownload: RemoteFile? = null
 	var lastUpload: PendingUpload? = null
 
@@ -592,6 +593,10 @@ internal class FakeSystemSource(
 	override fun loadDraft(key: String): String? = drafts[key]
 	override fun saveDraft(key: String, value: String?) {
 		if (value == null) drafts.remove(key) else drafts[key] = value
+	}
+	override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts[key]
+	override fun saveSensitiveDraft(key: String, value: String?) {
+		if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value
 	}
 	override fun failedChanges(): List<FailedChange> = failures.toList()
 	override fun retryFailedChange(idemKey: String): Boolean {

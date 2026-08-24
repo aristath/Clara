@@ -62,6 +62,10 @@ class ClaraRepositoryTest {
 			assertEquals("unfinished", repository.loadDraft("file:notes/today.md"))
 			repository.saveDraft("file:notes/today.md", null)
 			assertEquals(null, repository.loadDraft("file:notes/today.md"))
+			repository.saveSensitiveDraft("settings:runtime", "private-key")
+			assertEquals("private-key", repository.loadSensitiveDraft("settings:runtime"))
+			repository.saveSensitiveDraft("settings:runtime", null)
+			assertEquals(null, repository.loadSensitiveDraft("settings:runtime"))
 			assertEquals(listOf("todo.create"), repository.failedChanges().map { it.operation })
 			assertTrue(repository.retryFailedChange("failed-key-1234").isSuccess)
 			assertTrue(repository.discardFailedChange("missing-key-1234").isFailure)
@@ -113,6 +117,7 @@ class ClaraRepositoryTest {
 		var lastUpload: PendingUpload? = null
 		var lastCancelledUpload: String? = null
 		val drafts = mutableMapOf<String, String>()
+		val sensitiveDrafts = mutableMapOf<String, String>()
 		val failures = mutableListOf(FailedChange("failed-key-1234", "todo.create", 1, "title_required"))
 
 		override fun rows(entity: String): List<JsonObject> = data[entity].orEmpty()
@@ -121,6 +126,12 @@ class ClaraRepositoryTest {
 
 		override fun saveDraft(key: String, value: String?) {
 			if (value == null) drafts.remove(key) else drafts[key] = value
+		}
+
+		override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts[key]
+
+		override fun saveSensitiveDraft(key: String, value: String?) {
+			if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value
 		}
 
 		override fun failedChanges(): List<FailedChange> = failures.toList()

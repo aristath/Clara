@@ -45,6 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 
 private const val BASIC_SETTINGS_DRAFT_KEY = "settings:basic"
+private const val RUNTIME_SECRET_DRAFT_KEY = "settings:runtime-secret"
 
 private enum class SettingsSection(val label: String) {
 	RUNTIME("Runtime"),
@@ -88,6 +89,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 				}
 		restoredBasic = drafts
 		repository.saveDraft(BASIC_SETTINGS_DRAFT_KEY, drafts?.let(::storedBasicSettingsDrafts))
+		repository.saveSensitiveDraft(RUNTIME_SECRET_DRAFT_KEY, runtime?.llmApiKey?.takeIf(String::isNotEmpty))
 	}
 
 	LaunchedEffect(refresh) {
@@ -101,7 +103,10 @@ fun SettingsScreen(repository: ClaraRepository) {
 		} else {
 			savedRuntime = parsed.device.toRuntimeDraft()
 			savedUser = parsed.user.toDraft()
-			runtime = restoredBasic?.runtime ?: savedRuntime
+			runtime =
+				(restoredBasic?.runtime ?: savedRuntime)?.copy(
+					llmApiKey = repository.loadSensitiveDraft(RUNTIME_SECRET_DRAFT_KEY).orEmpty(),
+				)
 			user = restoredBasic?.user ?: savedUser
 			savedAutomation = parsed.device.toAutomationDraft()
 			automation = restoredBasic?.automation ?: savedAutomation

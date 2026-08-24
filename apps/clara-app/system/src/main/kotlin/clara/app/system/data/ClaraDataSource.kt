@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.system.service.DataSyncService
+import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.sync.MirrorDb
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
@@ -30,6 +31,13 @@ interface ClaraDataSource : AutoCloseable {
 	fun loadDraft(key: String): String?
 
 	fun saveDraft(
+		key: String,
+		value: String?,
+	)
+
+	fun loadSensitiveDraft(key: String): String?
+
+	fun saveSensitiveDraft(
 		key: String,
 		value: String?,
 	)
@@ -69,6 +77,7 @@ class ServiceClaraDataSource(
 ) : ClaraDataSource {
 	private val appContext = context.applicationContext
 	private val mirror = MirrorDb(appContext)
+	private val sensitiveDrafts = SensitiveDraftStore(appContext)
 
 	override val connection: StateFlow<ConnectionSnapshot> = DataSyncService.connectionState
 	override val revision: StateFlow<Long> = DataSyncService.dataRevision
@@ -87,6 +96,13 @@ class ServiceClaraDataSource(
 		val target = DataSyncService.INSTANCE?.db ?: mirror
 		if (value == null) target.deleteDraft(key) else target.saveDraft(key, value)
 	}
+
+	override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts.load(key)
+
+	override fun saveSensitiveDraft(
+		key: String,
+		value: String?,
+	) = sensitiveDrafts.save(key, value)
 
 	override fun failedChanges(): List<FailedChange> =
 		(DataSyncService.INSTANCE?.db ?: mirror).failedOutbox().map { item ->
