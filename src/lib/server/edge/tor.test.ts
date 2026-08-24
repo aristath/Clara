@@ -89,12 +89,20 @@ describe("tor supervisor", () => {
 		expect(rebuiltDer.equals(originalDer)).toBe(true)
 	})
 
-	it("writes tor's HS ed25519 secret key format", async () => {
+	it("writes tor's HS v3 secret key as a deterministic 66-byte seed", async () => {
 		const { hsSecretKeyFileContent, base32Encode } = await importTor()
-		const seed = Buffer.alloc(32, 7).toString("base64")
-		const content = hsSecretKeyFileContent(seed)
-		expect(content).toBe(`ed25519:${base32Encode(Buffer.alloc(32, 7))}`)
-		expect(content).toMatch(/^ed25519:[A-Z2-7]{52}$/)
+		const { createHash } = await import("node:crypto")
+		const seed32 = Buffer.alloc(32, 7)
+		const content = hsSecretKeyFileContent(seed32.toString("base64"))
+		// The classic tor v3 format: 66-byte seed in base32, no padding,
+		// no prefix — and DERIVED from the identity (stable onion across
+		// containers/restarts): seed32 || sha256("clara-pipe-v3-auth" || seed32) || 00 00.
+		const authSeed = createHash("sha256").update("clara-pipe-v3-auth").update(seed32).digest()
+		const expected = base32Encode(Buffer.concat([seed32, authSeed, Buffer.from([0x00, 0x00])]))
+		expect(content).toBe(expected)
+		expect(content).toMatch(/^[A-Z2-7]{106}$/)
+		// Same identity -> same seed (idempotent rewrite is a no-op for tor).
+		expect(hsSecretKeyFileContent(seed32.toString("base64"))).toBe(content)
 	})
 
 	it("builds the torrc with the loopback pipe mapping", async () => {

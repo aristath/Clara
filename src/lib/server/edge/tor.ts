@@ -13,7 +13,7 @@
  */
 
 import { spawn, type ChildProcess } from "node:child_process"
-import { createPrivateKey } from "node:crypto"
+import { createHash, createPrivateKey } from "node:crypto"
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { edgeDir, getBoxIdentity } from "./identity"
@@ -56,9 +56,26 @@ export function identitySeedBase64(): string {
 	return seedFromKeyPem(readFileSync(identity.keyPath, "utf8"))
 }
 
-/** Tor's HS ed25519 secret key format: `ed25519:` + base32 (no padding). */
+/**
+ * Tor's HS v3 secret key file content: a 66-byte seed in base32 (no
+ * padding) — the standard `hs_ed25519_secret_key` format.
+ *
+ * The seed is DETERMINISTIC from the box identity:
+ *   seed66 = identitySeed(32) || sha256("clara-pipe-v3-auth" || identitySeed)(32) || 00 00
+ * tor derives the v3 ADDRESS from the first 32 bytes (a curve25519 key) and
+ * the AUTH signing key from the next 32 — so the onion is a pure function
+ * of the box identity: stable across containers, rebuilds, and restarts.
+ *
+ * (An earlier version wrote `ed25519:<base32(32 bytes)>` — NOT a valid tor
+ * format. tor ignored it, generated a random key, and then the supervisor's
+ * idempotent rewrite of the invalid file blocked any regeneration: the onion
+ * silently died. Fixed by using the real seed format.)
+ */
 export function hsSecretKeyFileContent(seedBase64: string): string {
-	return `ed25519:${base32Encode(Buffer.from(seedBase64, "base64"))}`
+	const seed32 = Buffer.from(seedBase64, "base64")
+	const authSeed = createHash("sha256").update("clara-pipe-v3-auth").update(seed32).digest()
+	const seed66 = Buffer.concat([seed32, authSeed, Buffer.from([0x00, 0x00])])
+	return base32Encode(seed66)
 }
 
 export function buildTorrc(pipePort: number): string {
