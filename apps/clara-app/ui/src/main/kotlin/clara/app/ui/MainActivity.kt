@@ -52,7 +52,7 @@ import clara.app.ui.design.ClaraTheme
 import clara.app.ui.navigation.AppDestination
 import clara.app.ui.navigation.NavigationAction
 import clara.app.ui.navigation.NavigationReducer
-import clara.app.ui.navigation.NavigationState
+import clara.app.ui.navigation.rememberNavigationState
 import clara.app.ui.screens.CalendarScreen
 import clara.app.ui.screens.ArtifactsScreen
 import clara.app.ui.screens.ChatSurface
@@ -252,7 +252,7 @@ private fun PairedClaraApp(
 	val chat = remember(context) { ChatModel(context) }
 	val connection by repository.connection.collectAsState()
 	val failedChanges by repository.observeFailedChanges().collectAsState(initial = emptyList())
-	var navigation by remember { mutableStateOf(NavigationState()) }
+	var navigation by rememberNavigationState()
 
 	DisposableEffect(repository, chat) {
 		onDispose {
