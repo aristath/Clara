@@ -443,7 +443,7 @@ class SystemScreensInstrumentedTest {
 				})
 			})
 		}
-		val source = FakeSystemSource(mapOf("settings.get" to settingsSnapshot(), "tools.catalog" to catalog))
+		val source = FakeSystemSource(mapOf("settings.get" to settingsSnapshot(), "tools.list" to catalog))
 		compose.setContent { ClaraTheme { SettingsScreen(ClaraRepository(source)) } }
 
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }

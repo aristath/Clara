@@ -72,7 +72,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 		loading = true
 		error = null
 		val result = repository.read("settings.get")
-		val catalogResult = repository.read("tools.catalog")
+		val catalogResult = repository.read("tools.list")
 		val parsed = parseClaraSettings(result.getOrNull() as? JsonObject)
 		if (parsed == null) {
 			error = result.exceptionOrNull()?.message ?: "Clara returned settings in an unexpected format"
