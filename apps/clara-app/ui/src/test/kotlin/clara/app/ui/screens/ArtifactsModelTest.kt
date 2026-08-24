@@ -57,4 +57,11 @@ class ArtifactsModelTest {
 		assertFalse(ArtifactItem("2", "huge.png", "image/png", 10, 100_000, 100_000, null, 0).canDecodePreview())
 		assertTrue(ArtifactItem("3", "photo.jpg", "image/jpeg", 10, 4000, 3000, null, 0).canDecodePreview())
 	}
+
+	@Test
+	fun `preview sample is a power of two that bounds ordinary photos`() {
+		assertEquals(1, previewSampleSize(800, 600))
+		assertEquals(4, previewSampleSize(6000, 4000))
+		assertEquals(1, previewSampleSize(0, 0))
+	}
 }

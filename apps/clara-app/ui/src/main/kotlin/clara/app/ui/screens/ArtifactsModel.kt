@@ -58,3 +58,14 @@ fun ArtifactItem.canDecodePreview(maxPixels: Long = 40_000_000): Boolean {
 	val height = height ?: return true
 	return width.toLong() * height.toLong() <= maxPixels
 }
+
+fun previewSampleSize(
+	width: Int,
+	height: Int,
+	maxDimension: Int = 1024,
+): Int {
+	if (width <= 0 || height <= 0 || maxDimension <= 0) return 1
+	var sample = 1
+	while (width / (sample * 2) >= maxDimension || height / (sample * 2) >= maxDimension) sample *= 2
+	return sample
+}
