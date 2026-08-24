@@ -121,6 +121,16 @@ denial, and upgrade installs. Release acceptance additionally requires Core's
 full suite, protocol vectors in TypeScript and Kotlin, emulator end-to-end tests
 against `clara.local`, and a signed APK smoke-tested on the target phone.
 
+Run the literal replacement-install check on an explicit disposable emulator:
+
+```sh
+ANDROID_SERIAL=emulator-5554 ./scripts/test-upgrade-install.sh
+```
+
+It installs a lower-version APK, seeds pairing and offline state, replaces it
+with the current APK, and verifies that the new process can still use every
+preserved item.
+
 ### Release signing
 
 Release builds are always optimized and must be signed. Keep the signing material

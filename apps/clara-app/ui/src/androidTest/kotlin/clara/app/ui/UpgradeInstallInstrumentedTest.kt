@@ -1,0 +1,125 @@
+package clara.app.ui
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import clara.app.system.identity.DeviceIdentity
+import clara.app.system.security.SensitiveDraftStore
+import clara.app.system.service.DataSyncService
+import clara.app.system.sync.MirrorDb
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.Base64
+
+/**
+ * State probe driven on both sides of a literal `adb install -r` by
+ * scripts/test-upgrade-install.sh. A normal connected test run exercises the
+ * same state round trip without claiming that an APK replacement occurred.
+ */
+@RunWith(AndroidJUnit4::class)
+class UpgradeInstallInstrumentedTest {
+	private val context: Context
+		get() = ApplicationProvider.getApplicationContext()
+
+	@Test
+	fun pairingAndOfflineStateSurviveApkUpgrade() {
+		when (InstrumentationRegistry.getArguments().getString(ARG_PHASE)) {
+			PHASE_SEED -> seed(currentVersionCode())
+			PHASE_VERIFY -> verify(requireUpgrade = true)
+			null -> {
+				try {
+					seed(currentVersionCode())
+					verify(requireUpgrade = false)
+				} finally {
+					DataSyncService.unpair(context)
+					markers().edit().clear().commit()
+				}
+			}
+			else -> error("Unknown $ARG_PHASE instrumentation argument")
+		}
+	}
+
+	private fun seed(versionCode: Long) {
+		DataSyncService.unpair(context)
+		markers().edit().clear().commit()
+		val phonePublicKey = DeviceIdentity(context).publicKeyBase64
+		DataSyncService.savePairing(
+			context = context,
+			boxPubkeyB64 = BOX_PUBLIC_KEY,
+			user = "upgrade-user",
+			host = "clara.local",
+			port = 4100,
+			rung = "lan",
+			onion = "upgrade-test.onion",
+		)
+		MirrorDb(context).use { db ->
+			db.upsertRows("todos", mapOf("todos:upgrade" to TODO_PAYLOAD))
+			db.setSyncState("todos", "log", 41, 7, "upgrade-version")
+			db.saveDraft("chat:upgrade", DRAFT_PAYLOAD)
+			db.cacheRpc("diagnostics.get", buildJsonObject {}, buildJsonObject { put("status", "seeded") })
+			assertTrue(db.enqueueOutbox("todo.create", buildJsonObject { put("title", "queued across upgrade") }, OUTBOX_KEY))
+		}
+		SensitiveDraftStore(context).save(SENSITIVE_KEY, SENSITIVE_PAYLOAD)
+		val download = File(context.cacheDir, DOWNLOAD_PATH)
+		assertTrue(download.parentFile!!.mkdirs() || download.parentFile!!.isDirectory)
+		download.writeText(DOWNLOAD_PAYLOAD)
+		assertTrue(
+			markers()
+				.edit()
+				.putLong(KEY_BASELINE_VERSION, versionCode)
+				.putString(KEY_PHONE_PUBLIC_KEY, phonePublicKey)
+				.commit(),
+		)
+		verify(requireUpgrade = false)
+	}
+
+	private fun verify(requireUpgrade: Boolean) {
+		val baselineVersion = markers().getLong(KEY_BASELINE_VERSION, -1)
+		assertTrue("The baseline APK did not seed its version", baselineVersion > 0)
+		if (requireUpgrade) {
+			assertTrue("The replacement APK must have a higher versionCode", currentVersionCode() > baselineVersion)
+		}
+		assertTrue("Pairing route was lost", DataSyncService.hasPairing(context))
+		assertTrue("Pinned box identity was lost", DataSyncService.isPairedBox(context, BOX_PUBLIC_KEY))
+		assertEquals(markers().getString(KEY_PHONE_PUBLIC_KEY, null), DeviceIdentity(context).publicKeyBase64)
+		MirrorDb(context).use { db ->
+			assertEquals(TODO_PAYLOAD, db.rows("todos")["todos:upgrade"])
+			assertEquals(MirrorDb.SyncState("log", 41, 7, "upgrade-version"), db.getSyncState("todos"))
+			assertEquals(DRAFT_PAYLOAD, db.loadDraft("chat:upgrade"))
+			assertEquals("{\"status\":\"seeded\"}", db.cachedRpc("diagnostics.get", buildJsonObject {}))
+			assertEquals(OUTBOX_KEY, db.pendingOutbox(now = Long.MAX_VALUE).single().idemKey)
+		}
+		assertEquals(SENSITIVE_PAYLOAD, SensitiveDraftStore(context).load(SENSITIVE_KEY))
+		val download = File(context.cacheDir, DOWNLOAD_PATH)
+		assertTrue(download.isFile)
+		assertEquals(DOWNLOAD_PAYLOAD, download.readText())
+	}
+
+	private fun currentVersionCode(): Long =
+		context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+
+	private fun markers() = context.getSharedPreferences(MARKER_PREFS, Context.MODE_PRIVATE)
+
+	private companion object {
+		const val ARG_PHASE = "upgradePhase"
+		const val PHASE_SEED = "seed"
+		const val PHASE_VERIFY = "verify"
+		const val MARKER_PREFS = "upgrade-install-acceptance"
+		const val KEY_BASELINE_VERSION = "baseline-version"
+		const val KEY_PHONE_PUBLIC_KEY = "phone-public-key"
+		const val SENSITIVE_KEY = "upgrade:sensitive"
+		const val SENSITIVE_PAYLOAD = "Bearer upgrade-secret"
+		const val DRAFT_PAYLOAD = "unfinished upgrade draft"
+		const val TODO_PAYLOAD = "{\"id\":\"upgrade\",\"title\":\"Preserved\"}"
+		const val OUTBOX_KEY = "upgrade-outbox"
+		const val DOWNLOAD_PATH = "clara-downloads/upgrade/verified.txt"
+		const val DOWNLOAD_PAYLOAD = "hash-verified download retained across APK replacement"
+		val BOX_PUBLIC_KEY: String = Base64.getEncoder().encodeToString(ByteArray(32) { 23 })
+	}
+}
