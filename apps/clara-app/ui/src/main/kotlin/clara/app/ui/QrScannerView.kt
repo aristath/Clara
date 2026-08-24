@@ -5,12 +5,15 @@ import android.os.Handler
 import android.os.Looper
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.zxing.BinaryBitmap
@@ -28,8 +31,11 @@ import java.util.concurrent.Executors
  * the (deprecated but present and stable) platform camera directly. It is a
  * one-shot pairing surface, not a hot path.
  *
- * Frames arrive as NV21 (Y plane + interleaved VU). ZXing decodes straight
- * from the Y plane (a luminance source over it) — no RGB conversion.
+ * Geometry: the back sensor is landscape, so the preview is rotated with
+ * [Camera.Parameters.setRotation] using the device's reported orientation,
+ * and the preview view is letterboxed to the preview's aspect ratio — never
+ * stretched. Decoding uses the full-resolution NV21 Y plane (bigger than
+ * what is shown), so the letterbox costs nothing.
  */
 @Composable
 fun QrScannerView(
@@ -40,42 +46,92 @@ fun QrScannerView(
 	val main = remember { Handler(Looper.getMainLooper()) }
 	val decodeExecutor = remember { Executors.newSingleThreadExecutor() }
 	var settled by remember { mutableStateOf(false) }
+	var previewAspect by remember { mutableStateOf<Float?>(null) }
 
-	AndroidView(
+	Box(
 		modifier = modifier,
-		factory = {
-			val surface = SurfaceView(it)
-			var camera: Camera? = null
-			var running = true
-			var lastDecodeAt = 0L
+		contentAlignment = Alignment.Center,
+	) {
+		AndroidView(
+			modifier =
+				Modifier
+					.fillMaxSize()
+					.then(previewAspect?.let { Modifier.aspectRatio(it) } ?: Modifier),
+			factory = {
+				val surface = SurfaceView(it)
+				var camera: Camera? = null
+				var running = true
+				var lastDecodeAt = 0L
 
-			fun openCamera(holder: SurfaceHolder) {
-				if (camera != null) return
-				val cam =
-					try {
-						Camera.open(backCameraIndex())
-					} catch (_: Exception) {
-						null
-					} ?: run {
-						runCatching { Camera.open() }.getOrElse {
-							main.post { onCameraError(it.message ?: "camera unavailable") }
-							return
+				fun openCamera(holder: SurfaceHolder) {
+					if (camera != null) return
+					val index = backCameraIndex()
+					val cam =
+						try {
+							Camera.open(index)
+						} catch (_: Exception) {
+							null
+						} ?: run {
+							runCatching { Camera.open() }.getOrElse {
+								main.post { onCameraError(it.message ?: "camera unavailable") }
+								return
+							}
 						}
-					}
-				try {
-					val params = cam.parameters
-					val size =
-						params.supportedPreviewSizes
-							.firstOrNull { s -> s.width in 480..1280 && s.height in 360..1024 }
-							?: params.previewSize
+					try {
+						val info = Camera.CameraInfo()
+						Camera.getCameraInfo(index, info)
+						val params = cam.parameters
+						// Rotate the (landscape-sensor) preview to match how the user
+						// holds the phone — without this the image is 90° off and the
+						// SurfaceView stretch makes it look squashed.
+						val degrees =
+							if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) {
+								info.orientation
+							} else {
+								(360 - info.orientation) % 360
+							}
+						params.setRotation(degrees)
+						// Largest sane preview — decode quality, not just "a size".
+						val size =
+							params.supportedPreviewSizes
+								.filter { s -> s.width <= 1920 && s.height <= 1440 }
+								.maxByOrNull { s -> s.width.toLong() * s.height }
+								?: params.previewSize
 						params.setPreviewSize(size.width, size.height)
+						// Keep a QR at arm's length sharp.
+						val modes = params.supportedFocusModes
+						val continuous =
+							modes.contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO)
+						val focus =
+							when {
+								continuous -> {
+									Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO
+								}
+
+								modes.contains(Camera.Parameters.FOCUS_MODE_AUTO) -> {
+									Camera.Parameters.FOCUS_MODE_AUTO
+								}
+
+								else -> {
+									null
+								}
+							}
+						if (focus != null) params.focusMode = focus
 						cam.parameters = params
 						cam.setPreviewDisplay(holder)
+						// Letterbox the view to the preview's portrait aspect.
+						val ps = params.previewSize
+						if (ps != null) {
+							main.post {
+								previewAspect = ps.height.toFloat() / ps.width.toFloat()
+							}
+						}
 						cam.setPreviewCallback { data, c ->
 							if (!running || settled) return@setPreviewCallback
 							val now = System.nanoTime()
 							if (now - lastDecodeAt < 250_000_000L) return@setPreviewCallback // ~4 fps decode
 							lastDecodeAt = now
+							if (!continuous) runCatching { c.autoFocus(null) }
 							val w = c.parameters.previewSize?.width ?: return@setPreviewCallback
 							val h = c.parameters.previewSize?.height ?: return@setPreviewCallback
 							decodeExecutor.execute {
@@ -88,7 +144,7 @@ fun QrScannerView(
 									} catch (_: Exception) {
 										null
 									}
-									reader.reset()
+								reader.reset()
 								val raw = result?.text
 								if (!raw.isNullOrEmpty()) {
 									main.post {
@@ -108,34 +164,35 @@ fun QrScannerView(
 					}
 				}
 
-			surface.holder.addCallback(
-				object : SurfaceHolder.Callback {
-					override fun surfaceCreated(holder: SurfaceHolder) {
-						openCamera(holder)
-					}
-
-					override fun surfaceChanged(
-						holder: SurfaceHolder,
-						format: Int,
-						width: Int,
-						height: Int,
-					) = Unit
-
-					override fun surfaceDestroyed(holder: SurfaceHolder) {
-						running = false
-						runCatching {
-							camera?.setPreviewCallback(null)
-							camera?.stopPreview()
-							camera?.release()
+				surface.holder.addCallback(
+					object : SurfaceHolder.Callback {
+						override fun surfaceCreated(holder: SurfaceHolder) {
+							openCamera(holder)
 						}
-						camera = null
-						decodeExecutor.shutdown()
-					}
-				},
-			)
-			surface
-		},
-	)
+
+						override fun surfaceChanged(
+							holder: SurfaceHolder,
+							format: Int,
+							width: Int,
+							height: Int,
+						) = Unit
+
+						override fun surfaceDestroyed(holder: SurfaceHolder) {
+							running = false
+							runCatching {
+								camera?.setPreviewCallback(null)
+								camera?.stopPreview()
+								camera?.release()
+							}
+							camera = null
+							decodeExecutor.shutdown()
+						}
+					},
+				)
+				surface
+			},
+		)
+	}
 }
 
 /** Back-camera index (0 if there is exactly one camera). */
@@ -163,7 +220,10 @@ private class Nv21YSource(
 	height: Int,
 ) : LuminanceSource(width, height) {
 	// ZXing 3.5 row-based API: the Y plane is rows of `width` bytes.
-	override fun getRow(y: Int, row: ByteArray?): ByteArray {
+	override fun getRow(
+		y: Int,
+		row: ByteArray?,
+	): ByteArray {
 		val target = row ?: ByteArray(width)
 		System.arraycopy(nv21, y * width, target, 0, width)
 		return target
