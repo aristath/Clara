@@ -6,8 +6,11 @@ import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadResult
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -61,6 +64,33 @@ class ClaraRepositoryTest {
 			assertTrue(repository.discardFailedChange("missing-key-1234").isFailure)
 		}
 
+	@Test
+	@OptIn(ExperimentalCoroutinesApi::class)
+	fun `failed changes update after recovery actions and mirror revisions`() =
+		runTest {
+			val source = FakeSource()
+			val repository = ClaraRepository(source)
+			val sizes = mutableListOf<Int>()
+			val collection =
+				backgroundScope.launch {
+					repository.observeFailedChanges().collect { sizes += it.size }
+				}
+
+			runCurrent()
+			assertEquals(listOf(1), sizes)
+			assertTrue(repository.retryFailedChange("failed-key-1234").isSuccess)
+			runCurrent()
+			assertEquals(listOf(1, 0), sizes)
+			source.failures += FailedChange("failed-file-1234", "file.write", 1, "read_only")
+			source.revision.value += 1
+			runCurrent()
+			assertEquals(listOf(1, 0, 1), sizes)
+			assertTrue(repository.discardFailedChange("failed-file-1234").isSuccess)
+			runCurrent()
+			assertEquals(listOf(1, 0, 1, 0), sizes)
+			collection.cancel()
+		}
+
 	private class FakeSource : ClaraDataSource {
 		override val connection = MutableStateFlow(ConnectionSnapshot())
 		override val revision = MutableStateFlow(0L)
@@ -84,6 +114,8 @@ class ClaraRepositoryTest {
 		override fun failedChanges(): List<FailedChange> = failures.toList()
 
 		override fun retryFailedChange(idemKey: String): Boolean = failures.removeAll { it.idemKey == idemKey }
+
+		override fun discardFailedChange(idemKey: String): Boolean = failures.removeAll { it.idemKey == idemKey }
 
 		override fun enqueue(
 			op: String,

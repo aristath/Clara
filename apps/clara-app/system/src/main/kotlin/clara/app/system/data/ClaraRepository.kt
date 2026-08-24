@@ -6,8 +6,12 @@ import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -20,6 +24,7 @@ import kotlinx.serialization.json.buildJsonObject
 class ClaraRepository(
 	private val source: ClaraDataSource,
 ) : AutoCloseable {
+	private val recoveryRevision = MutableStateFlow(0L)
 	val connection: StateFlow<ConnectionSnapshot> = source.connection
 	val revision: StateFlow<Long> = source.revision
 
@@ -34,11 +39,20 @@ class ClaraRepository(
 
 	fun failedChanges(): List<FailedChange> = source.failedChanges()
 
-	fun retryFailedChange(idemKey: String): Result<Unit> =
-		if (source.retryFailedChange(idemKey)) Result.success(Unit) else Result.failure(IllegalStateException("Failed change not found"))
+	fun observeFailedChanges(): Flow<List<FailedChange>> =
+		combine(source.revision, recoveryRevision) { _, _ -> source.failedChanges() }.distinctUntilChanged()
 
-	fun discardFailedChange(idemKey: String): Result<Unit> =
-		if (source.discardFailedChange(idemKey)) Result.success(Unit) else Result.failure(IllegalStateException("Failed change not found"))
+	fun retryFailedChange(idemKey: String): Result<Unit> {
+		if (!source.retryFailedChange(idemKey)) return Result.failure(IllegalStateException("Failed change not found"))
+		recoveryRevision.update { it + 1 }
+		return Result.success(Unit)
+	}
+
+	fun discardFailedChange(idemKey: String): Result<Unit> {
+		if (!source.discardFailedChange(idemKey)) return Result.failure(IllegalStateException("Failed change not found"))
+		recoveryRevision.update { it + 1 }
+		return Result.success(Unit)
+	}
 
 	fun observeRows(entity: String): Flow<List<JsonObject>> = source.revision.map { source.rows(entity) }
 
