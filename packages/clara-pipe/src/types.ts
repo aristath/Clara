@@ -26,6 +26,11 @@ export type PipeFrameType =
 	| "file.cancel"
 	| "file.chunk"
 	| "file.reject"
+	| "file.put"
+	| "file.put.chunk"
+	| "file.put.cancel"
+	| "file.put.ack"
+	| "file.put.reject"
 	| "ping"
 	| "pong"
 	| "bye"
@@ -350,6 +355,47 @@ export interface FileRejectFrame extends PipeFrame {
 	assetId?: string
 	path?: string
 	reason: string
+}
+
+export interface FilePutFrame extends PipeFrame {
+	t: "file.put"
+	uploadId: string
+	source: "asset" | "workspace"
+	path?: string
+	filename: string
+	mimeType: string
+	sizeBytes: number
+	fileSha256: string
+	overwrite?: boolean
+}
+
+export interface FilePutChunkFrame extends PipeFrame {
+	t: "file.put.chunk"
+	uploadId: string
+	offset: number
+	data: string
+	final?: boolean
+}
+
+export interface FilePutCancelFrame extends PipeFrame {
+	t: "file.put.cancel"
+	uploadId: string
+}
+
+export interface FilePutAckFrame extends PipeFrame {
+	t: "file.put.ack"
+	uploadId: string
+	nextOffset: number
+	complete?: boolean
+	cancelled?: boolean
+	result?: Record<string, unknown>
+}
+
+export interface FilePutRejectFrame extends PipeFrame {
+	t: "file.put.reject"
+	uploadId?: string
+	reason: string
+	nextOffset?: number
 }
 
 // ---------------------------------------------------------------------------
