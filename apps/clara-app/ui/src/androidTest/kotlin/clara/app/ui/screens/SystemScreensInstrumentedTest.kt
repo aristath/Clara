@@ -265,6 +265,36 @@ class SystemScreensInstrumentedTest {
 		compose.waitUntil(5_000) { source.lastUpload?.uploadId == pending.uploadId && actions.discarded.contains(pending.uploadId) }
 		compose.onNodeWithText("artifact-upload.png added to Clara's artifacts").assertIsDisplayed()
 	}
+
+	@Test
+	fun memorySearchResultCanBeEditedAndReinforced() {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"memory.stats" to buildJsonObject { put("totalMemories", 1); put("recentMemories", 1); put("avgSalience", "0.80"); put("backend", "sqlite-vec") },
+					"memory.list" to
+						buildJsonObject {
+							put("total", 1); put("source", "sqlite-vec")
+							put("items", buildJsonArray { add(buildJsonObject {
+								put("id", "memory-1"); put("content", "John prefers concise answers")
+								put("tags", buildJsonArray { add(JsonPrimitive("preference")) })
+								put("metadata", buildJsonObject { put("source", "conversation") }); put("salience", 0.8)
+							}) })
+						},
+				),
+			)
+		compose.setContent { ClaraTheme { MemoryScreen(ClaraRepository(source)) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("John prefers concise answers").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("John prefers concise answers").performClick()
+		compose.onNodeWithText("John prefers concise answers").performTextReplacement("John prefers direct answers")
+		compose.onNodeWithText("Save memory").performClick()
+		compose.runOnIdle {
+			assertEquals("memory.update", source.enqueued.single().first)
+			assertEquals("memory-1", source.enqueued.single().second["id"]?.toString()?.trim('"'))
+		}
+		compose.onNodeWithText("Memory update queued").assertIsDisplayed()
+	}
 }
 
 private class FakeSystemSource(
