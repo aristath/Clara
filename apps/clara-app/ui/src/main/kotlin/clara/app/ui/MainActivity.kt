@@ -55,6 +55,8 @@ import clara.app.ui.navigation.NavigationState
 import clara.app.ui.screens.CalendarScreen
 import clara.app.ui.screens.ChatSurface
 import clara.app.ui.screens.MoreScreen
+import clara.app.ui.screens.OverviewScreen
+import clara.app.ui.screens.ProfileScreen
 import clara.app.ui.screens.TodosScreen
 
 class MainActivity : ComponentActivity() {
@@ -244,6 +246,8 @@ private fun PairedClaraApp(context: Context) {
 			AppDestination.MORE -> MoreScreen { destination ->
 				navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(destination))
 			}
+			AppDestination.OVERVIEW -> OverviewScreen(repository)
+			AppDestination.PROFILE -> ProfileScreen(repository)
 			else -> NativeDetailWorkSurface(navigation.destination)
 		}
 	}
