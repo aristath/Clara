@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,8 @@ import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
 import clara.app.ui.model.long
 import clara.app.ui.model.string
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -76,6 +79,14 @@ data class IdentityVersionRow(
 	val updatedAt: Long,
 )
 
+internal data class ProfileTextDraft(
+	val label: String? = null,
+	val soul: String? = null,
+	val user: String? = null,
+)
+
+private const val PROFILE_TEXT_DRAFT_KEY = "profile:text"
+
 fun parseProfileDetails(value: JsonObject?): ProfileDetails? {
 	value ?: return null
 	return ProfileDetails(
@@ -105,20 +116,35 @@ fun parseIdentityVersions(value: JsonObject?): List<IdentityVersionRow> =
 
 @Composable
 fun ProfileScreen(repository: ClaraRepository) {
+	var restoredDraft by remember(repository) { mutableStateOf(parseStoredProfileTextDraft(repository.loadDraft(PROFILE_TEXT_DRAFT_KEY))) }
 	var reload by remember { mutableIntStateOf(0) }
 	var loading by remember { mutableStateOf(true) }
 	var error by remember { mutableStateOf<String?>(null) }
 	var profile by remember { mutableStateOf<ProfileDetails?>(null) }
 	var label by remember { mutableStateOf("") }
+	var savedLabel by remember { mutableStateOf("") }
 	var pin by remember { mutableStateOf("") }
 	var pinConfirmation by remember { mutableStateOf("") }
 	var soul by remember { mutableStateOf("") }
 	var user by remember { mutableStateOf("") }
+	var savedSoul by remember { mutableStateOf("") }
+	var savedUser by remember { mutableStateOf("") }
 	var soulVersions by remember { mutableStateOf<List<IdentityVersionRow>>(emptyList()) }
 	var userVersions by remember { mutableStateOf<List<IdentityVersionRow>>(emptyList()) }
 	var versionTarget by remember { mutableStateOf("soul") }
 	var accountMessage by remember { mutableStateOf<String?>(null) }
 	var identityMessage by remember { mutableStateOf<String?>(null) }
+
+	fun persistTextDraft() {
+		val draft =
+			ProfileTextDraft(
+				label = label.takeIf { it != savedLabel },
+				soul = soul.takeIf { it != savedSoul },
+				user = user.takeIf { it != savedUser },
+			).takeUnless { it.label == null && it.soul == null && it.user == null }
+		restoredDraft = draft
+		repository.saveDraft(PROFILE_TEXT_DRAFT_KEY, draft?.let(::storedProfileTextDraft))
+	}
 
 	LaunchedEffect(reload) {
 		loading = true
@@ -128,10 +154,15 @@ fun ProfileScreen(repository: ClaraRepository) {
 		val soulVersionsResult = repository.read("identity.versions", buildJsonObject { put("target", "soul") })
 		val userVersionsResult = repository.read("identity.versions", buildJsonObject { put("target", "user") })
 		profile = parseProfileDetails(profileResult.getOrNull() as? JsonObject)
-		profile?.let { label = it.label }
+		profile?.let {
+			savedLabel = it.label
+			label = restoredDraft?.label ?: it.label
+		}
 		parseIdentityDocument(identityResult.getOrNull() as? JsonObject)?.let {
-			soul = it.soul
-			user = it.user
+			savedSoul = it.soul
+			savedUser = it.user
+			soul = restoredDraft?.soul ?: it.soul
+			user = restoredDraft?.user ?: it.user
 		}
 		soulVersions = parseIdentityVersions(soulVersionsResult.getOrNull() as? JsonObject)
 		userVersions = parseIdentityVersions(userVersionsResult.getOrNull() as? JsonObject)
@@ -141,6 +172,12 @@ fun ProfileScreen(repository: ClaraRepository) {
 				?.exceptionOrNull()
 				?.message
 		loading = false
+	}
+
+	LaunchedEffect(label, soul, user, savedLabel, savedSoul, savedUser, loading) {
+		if (loading) return@LaunchedEffect
+		delay(250)
+		persistTextDraft()
 	}
 
 	val draft = ProfileDraft(label, pin, pinConfirmation)
@@ -182,7 +219,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 						value = label,
 						onValueChange = { label = it; accountMessage = null },
 						label = { Text("Display name") },
-						modifier = Modifier.fillMaxWidth(),
+						modifier = Modifier.fillMaxWidth().testTag("profile-label"),
 					)
 					OutlinedTextField(
 						value = pin,
@@ -190,7 +227,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 						label = { Text("New PIN (optional)") },
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
 						visualTransformation = PasswordVisualTransformation(),
-						modifier = Modifier.fillMaxWidth(),
+						modifier = Modifier.fillMaxWidth().testTag("profile-pin"),
 					)
 					OutlinedTextField(
 						value = pinConfirmation,
@@ -198,7 +235,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 						label = { Text("Confirm new PIN") },
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
 						visualTransformation = PasswordVisualTransformation(),
-						modifier = Modifier.fillMaxWidth(),
+						modifier = Modifier.fillMaxWidth().testTag("profile-pin-confirmation"),
 					)
 					(profileError ?: accountMessage)?.let { message ->
 						Text(
@@ -215,10 +252,13 @@ fun ProfileScreen(repository: ClaraRepository) {
 									if (pin.isNotEmpty()) put("pin", pin)
 								}
 							accountMessage =
-								if (repository.mutate("profile.update", payload).isSuccess) {
-									profile = profile?.copy(label = label.trim(), pinConfigured = profile?.pinConfigured == true || pin.isNotEmpty())
-									pin = ""
-									pinConfirmation = ""
+							if (repository.mutate("profile.update", payload).isSuccess) {
+								label = label.trim()
+								savedLabel = label
+								profile = profile?.copy(label = label, pinConfigured = profile?.pinConfigured == true || pin.isNotEmpty())
+								pin = ""
+								pinConfirmation = ""
+								persistTextDraft()
 									"Saved for sync"
 								} else {
 									"Could not queue the profile update"
@@ -247,14 +287,14 @@ fun ProfileScreen(repository: ClaraRepository) {
 						onValueChange = { soul = it; identityMessage = null },
 						label = { Text("Clara's identity") },
 						minLines = 6,
-						modifier = Modifier.fillMaxWidth(),
+						modifier = Modifier.fillMaxWidth().testTag("profile-soul"),
 					)
 					OutlinedTextField(
 						value = user,
 						onValueChange = { user = it; identityMessage = null },
 						label = { Text("About you") },
 						minLines = 6,
-						modifier = Modifier.fillMaxWidth(),
+						modifier = Modifier.fillMaxWidth().testTag("profile-user"),
 					)
 					identityMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 					Button(
@@ -265,6 +305,9 @@ fun ProfileScreen(repository: ClaraRepository) {
 										.mutate("identity.update", buildJsonObject { put("soul", soul); put("user", user) })
 										.isSuccess
 								) {
+									savedSoul = soul
+									savedUser = user
+									persistTextDraft()
 									"Saved for sync"
 								} else {
 									"Could not queue the identity update"
@@ -304,7 +347,14 @@ fun ProfileScreen(repository: ClaraRepository) {
 											buildJsonObject { put("target", versionTarget); put("version", version.version) },
 										)
 									if (result.isSuccess) {
-										if (versionTarget == "soul") soul = version.content else user = version.content
+										if (versionTarget == "soul") {
+											soul = version.content
+											savedSoul = version.content
+										} else {
+											user = version.content
+											savedUser = version.content
+										}
+										persistTextDraft()
 										identityMessage = "Version ${version.version} queued for restore"
 									}
 								},
@@ -319,6 +369,20 @@ fun ProfileScreen(repository: ClaraRepository) {
 		item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 12.dp)) }
 	}
 }
+
+internal fun storedProfileTextDraft(draft: ProfileTextDraft): String =
+	buildJsonObject {
+		draft.label?.let { put("label", it) }
+		draft.soul?.let { put("soul", it) }
+		draft.user?.let { put("user", it) }
+	}.toString()
+
+internal fun parseStoredProfileTextDraft(value: String?): ProfileTextDraft? =
+	runCatching {
+		if (value == null) return null
+		val row = Json.parseToJsonElement(value) as JsonObject
+		ProfileTextDraft(row.string("label"), row.string("soul"), row.string("user"))
+	}.getOrNull()
 
 private fun formatVersionTime(timestamp: Long): String {
 	if (timestamp <= 0) return "Unknown time"
