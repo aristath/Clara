@@ -1,10 +1,13 @@
 package clara.app.ui.screens
 
+import android.net.Uri
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,6 +25,8 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
+import clara.app.ui.files.ChatImageUiActions
+import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonElement
@@ -36,6 +41,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDateTime
+import java.io.File
 
 class PrimaryScreensInstrumentedTest {
 	@get:Rule
@@ -105,6 +111,50 @@ class PrimaryScreensInstrumentedTest {
 		compose.runOnIdle {
 			assertEquals(listOf("chat.steer", "chat.stop", "session.compact"), source.enqueued.map { it.first })
 			assertEquals("Check the source", source.enqueued.first().second["content"]?.toString()?.trim('"'))
+		}
+	}
+
+	@Test
+	fun chatUploadsPersistsAndSendsAnImageOnlyMessage() {
+		val local = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "chat-test.png").apply {
+			writeBytes(byteArrayOf(1, 2, 3))
+		}
+		val pending = PendingUpload(file = local, source = clara.app.system.files.RemoteFileSource.ASSET, purpose = clara.app.system.files.UploadPurpose.CHAT, mimeType = "image/png")
+		val source =
+			FakePrimarySource(
+				rpc = mapOf("agents.list" to buildJsonArray {}),
+				uploadResult =
+					UploadResult(
+						pending.uploadId,
+						buildJsonObject {
+							put("id", "asset-chat")
+							put("filename", "photo.png")
+							put("mimeType", "image/png")
+							put("sizeBytes", 3)
+						},
+					),
+			)
+		val controller = FakeChatController()
+		val actions = FakeChatImageActions(pending)
+		compose.setContent {
+			ClaraTheme {
+				ChatSurface(
+					ClaraRepository(source),
+					controller,
+					providedImageActions = actions,
+					requestImage = { accept -> accept(Uri.parse("content://test/photo")) },
+				)
+			}
+		}
+
+		compose.onNodeWithContentDescription("Attach image").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("photo.png").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithContentDescription("Send message").performClick()
+
+		compose.runOnIdle {
+			assertEquals(listOf("asset-chat"), controller.sentImages.map { it.assetId })
+			assertEquals(listOf("asset-chat"), controller.persistedImages.flatten().map { it.assetId })
+			assertEquals(listOf(pending.uploadId), actions.discarded)
 		}
 	}
 
@@ -179,6 +229,8 @@ private class FakeChatController(
 ) : ChatController {
 	override var activeSessionId: String? = "session-1"
 	val sent = mutableListOf<String>()
+	val sentImages = mutableListOf<ChatPart.Image>()
+	val persistedImages = mutableListOf<List<ChatPart.Image>>()
 	private var draftValue = ""
 
 	override fun onChange(block: () -> Unit): () -> Unit = {}
@@ -186,15 +238,18 @@ private class FakeChatController(
 	override fun newChat() { activeSessionId = null }
 	override fun sessions(): List<ChatSession> = listOf(ChatSession("session-1", "Project", 1))
 	override fun messages(): List<ChatMsg> = messages
-	override fun send(text: String) { sent += text }
+	override fun send(text: String, images: List<ChatPart.Image>): Boolean = true.also { sent += text; sentImages += images }
 	override fun draft(): String = draftValue
 	override fun updateDraft(value: String) { draftValue = value }
+	override fun draftImages(): List<ChatPart.Image> = emptyList()
+	override fun updateDraftImages(images: List<ChatPart.Image>) { persistedImages += images }
 	override fun attach(): () -> Unit = {}
 }
 
 private class FakePrimarySource(
 	private val rpc: Map<String, JsonElement> = emptyMap(),
 	private val rows: Map<String, List<JsonObject>> = emptyMap(),
+	private val uploadResult: UploadResult? = null,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "LAN_V4"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
@@ -206,9 +261,22 @@ private class FakePrimarySource(
 	override fun enqueue(op: String, payload: JsonObject): Boolean = true.also { enqueued += op to payload }
 	override suspend fun rpc(method: String, params: JsonObject): JsonElement = rpc[method] ?: error("missing $method")
 	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile = error("unused")
-	override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult = error("unused")
+	override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult =
+		uploadResult ?: error("unused")
 	override suspend fun cancelUpload(uploadId: String) = Unit
 	override fun close() = Unit
+}
+
+private class FakeChatImageActions(
+	private val staged: PendingUpload,
+) : ChatImageUiActions {
+	val discarded = mutableListOf<String>()
+
+	override suspend fun stageImage(uri: Uri): PendingUpload = staged
+	override suspend fun pendingUploads(): List<PendingUpload> = emptyList()
+	override suspend fun discardUpload(uploadId: String) { discarded += uploadId }
+	override suspend fun decodePreview(download: DownloadedFile): ImageBitmap? = null
+	override fun open(download: DownloadedFile) = Unit
 }
 
 private fun eventRow(start: LocalDateTime): JsonObject =

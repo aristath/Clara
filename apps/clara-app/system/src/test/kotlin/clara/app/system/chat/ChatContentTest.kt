@@ -1,0 +1,70 @@
+package clara.app.system.chat
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ChatContentTest {
+	@Test
+	fun `encodes uploaded images in the shared message envelope`() {
+		val image = ChatPart.Image("asset-1", "receipt.png", "image/png", "Receipt", 1200, 800, 42_000)
+
+		val encoded = encodedChatContent("Please read this", listOf(image))
+		val parts = Json.parseToJsonElement(encoded).jsonObject["parts"]!!.jsonArray
+
+		assertEquals("Please read this", parts[0].jsonObject["text"]!!.jsonPrimitive.content)
+		assertEquals("asset-1", parts[1].jsonObject["assetId"]!!.jsonPrimitive.content)
+		assertEquals("upload", parts[1].jsonObject["source"]!!.jsonPrimitive.content)
+		assertEquals("Plain text stays plain", encodedChatContent(" Plain text stays plain ", emptyList()))
+	}
+
+	@Test
+	fun `accepts only complete image metadata from an upload result`() {
+		val image =
+			imageFromUpload(
+				Json.parseToJsonElement(
+					"""{"id":"asset-2","filename":"photo.webp","mimeType":"image/webp","width":640,"height":480,"sizeBytes":1234}""",
+				).jsonObject,
+			)
+
+		assertEquals("asset-2", image?.assetId)
+		assertEquals(640, image?.width)
+		assertNull(imageFromUpload(Json.parseToJsonElement("""{"id":"asset-3","filename":"notes.txt","mimeType":"text/plain"}""").jsonObject))
+	}
+
+	@Test
+	fun `offline chat send uses the durable outbox and wakes sync`() {
+		var payload: kotlinx.serialization.json.JsonObject? = null
+		var key = ""
+		var woke = false
+
+		val queued =
+			queueChatMessage(
+				content = "offline note",
+				sessionId = "session-1",
+				sendLive = null,
+				enqueueOffline = { value, idemKey -> payload = value; key = idemKey; true },
+				wake = { woke = true },
+			)
+
+		assertTrue(queued)
+		assertTrue(woke)
+		assertTrue(key.startsWith("chat-"))
+		assertEquals("offline note", payload?.get("content")?.jsonPrimitive?.content)
+		assertEquals("session-1", payload?.get("sessionId")?.jsonPrimitive?.content)
+	}
+
+	@Test
+	fun `image drafts survive serialization and ignore corrupt state`() {
+		val original = listOf(ChatPart.Image("asset-4", "map.png", "image/png", "Map", 800, 600, 9_000))
+
+		assertEquals(original, decodeImageDraft(encodeImageDraft(original)))
+		assertEquals(emptyList(), decodeImageDraft("not json"))
+		assertEquals(emptyList(), decodeImageDraft(null))
+	}
+}

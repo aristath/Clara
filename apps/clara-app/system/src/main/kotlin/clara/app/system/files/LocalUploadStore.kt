@@ -43,7 +43,8 @@ class LocalUploadStore internal constructor(
 		source: RemoteFileSource,
 		path: String? = null,
 		overwrite: Boolean = false,
-	): PendingUpload = stageUri(uri.toString(), source, path, overwrite)
+		purpose: UploadPurpose = if (source == RemoteFileSource.ASSET) UploadPurpose.ARTIFACT else UploadPurpose.WORKSPACE,
+	): PendingUpload = stageUri(uri.toString(), source, path, overwrite, purpose)
 
 	suspend fun stageInWorkspace(
 		uri: Uri,
@@ -56,9 +57,10 @@ class LocalUploadStore internal constructor(
 		source: RemoteFileSource,
 		path: String? = null,
 		overwrite: Boolean = false,
+		purpose: UploadPurpose = if (source == RemoteFileSource.ASSET) UploadPurpose.ARTIFACT else UploadPurpose.WORKSPACE,
 	): PendingUpload {
 		if (source == RemoteFileSource.WORKSPACE && path.isNullOrBlank()) throw LocalUploadException("path_required")
-		return stageResolved(uri, source, overwrite) { path }
+		return stageResolved(uri, source, overwrite, purpose) { path }
 	}
 
 	internal suspend fun stageInWorkspaceUri(
@@ -67,7 +69,7 @@ class LocalUploadStore internal constructor(
 		overwrite: Boolean = false,
 	): PendingUpload {
 		val cleanDirectory = safeWorkspaceDirectory(directory)
-		return stageResolved(uri, RemoteFileSource.WORKSPACE, overwrite) { filename ->
+		return stageResolved(uri, RemoteFileSource.WORKSPACE, overwrite, UploadPurpose.WORKSPACE) { filename ->
 			if (cleanDirectory.isEmpty()) filename else "$cleanDirectory/$filename"
 		}
 	}
@@ -76,6 +78,7 @@ class LocalUploadStore internal constructor(
 		uri: String,
 		source: RemoteFileSource,
 		overwrite: Boolean,
+		purpose: UploadPurpose,
 		pathForFilename: (String) -> String?,
 	): PendingUpload =
 		withContext(Dispatchers.IO) {
@@ -99,6 +102,7 @@ class LocalUploadStore internal constructor(
 						uploadId = uploadId,
 						file = content,
 						source = source,
+						purpose = purpose,
 						path = path,
 						filename = filename,
 						mimeType = safeMimeType(document.mimeType, filename),
@@ -144,6 +148,11 @@ class LocalUploadStore internal constructor(
 				uploadId = uploadId,
 				file = file,
 				source = RemoteFileSource.valueOf(objectValue.string("source") ?: return null),
+				purpose =
+					runCatching { UploadPurpose.valueOf(objectValue.string("purpose").orEmpty()) }
+						.getOrElse {
+							if (objectValue.string("source") == RemoteFileSource.ASSET.name) UploadPurpose.ARTIFACT else UploadPurpose.WORKSPACE
+						},
 				path = objectValue.string("path"),
 				filename = objectValue.string("filename") ?: return null,
 				mimeType = objectValue.string("mimeType") ?: return null,
@@ -160,6 +169,7 @@ class LocalUploadStore internal constructor(
 		val value = buildJsonObject {
 			put("uploadId", pending.uploadId)
 			put("source", pending.source.name)
+			put("purpose", pending.purpose.name)
 			if (pending.path != null) put("path", pending.path)
 			put("filename", pending.filename)
 			put("mimeType", pending.mimeType)

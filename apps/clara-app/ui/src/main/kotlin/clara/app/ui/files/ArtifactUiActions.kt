@@ -10,6 +10,7 @@ import clara.app.system.files.DownloadedFile
 import clara.app.system.files.LocalUploadStore
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFileSource
+import clara.app.system.files.UploadPurpose
 import clara.app.ui.screens.previewSampleSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,7 +34,7 @@ class AndroidArtifactUiActions(
 		uploads.stage(uri, RemoteFileSource.ASSET)
 
 	override suspend fun pendingUploads(): List<PendingUpload> =
-		uploads.pending().filter { it.source == RemoteFileSource.ASSET }
+		uploads.pending().filter { it.source == RemoteFileSource.ASSET && it.purpose == UploadPurpose.ARTIFACT }
 
 	override suspend fun discardUpload(uploadId: String) = uploads.discard(uploadId)
 
