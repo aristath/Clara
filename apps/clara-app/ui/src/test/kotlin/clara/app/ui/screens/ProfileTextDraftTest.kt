@@ -12,7 +12,14 @@ class ProfileTextDraftTest {
 	}
 
 	@Test
+	fun sensitivePinDraftRoundTripsBothInputs() {
+		val draft = ProfilePinDraft(pin = "1234", confirmation = "1243")
+		assertEquals(draft, parseStoredProfilePinDraft(storedProfilePinDraft(draft)))
+	}
+
+	@Test
 	fun malformedDraftIsIgnored() {
 		assertNull(parseStoredProfileTextDraft("not-json"))
+		assertNull(parseStoredProfilePinDraft("not-json"))
 	}
 }
