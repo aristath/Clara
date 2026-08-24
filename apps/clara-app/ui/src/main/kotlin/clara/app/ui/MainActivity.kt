@@ -1,10 +1,16 @@
 package clara.app.ui
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,11 +23,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import clara.app.system.chat.ChatModel
+import clara.app.system.pipe.PairingInfo
+import clara.app.system.pipe.QrPayload
 import clara.app.system.service.DataSyncService
 import kotlinx.coroutines.delay
 
@@ -62,6 +73,9 @@ fun ClaraApp(modifier: Modifier = Modifier) {
 	var pin by remember { mutableStateOf("") }
 	var status by remember { mutableStateOf("Not connected") }
 	var connected by remember { mutableStateOf(false) }
+	var showScanner by remember { mutableStateOf(false) }
+	var scanError by remember { mutableStateOf<String?>(null) }
+	var showManual by remember { mutableStateOf(false) }
 
 	// Poll the service (v0: observers need a live service instance; the
 	// notification carries the authoritative state in parallel).
@@ -73,6 +87,25 @@ fun ClaraApp(modifier: Modifier = Modifier) {
 				status = err ?: "Connected"
 			}
 		}
+	}
+
+	val cameraPermission =
+		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+			if (granted) {
+				showScanner = true
+			} else {
+				scanError = "Camera permission is required to scan the pairing code"
+			}
+		}
+
+	fun pairFromScan(info: PairingInfo) {
+		scanError = null
+		DataSyncService.start(context, info.host, info.port)
+		DataSyncService
+			.INSTANCE
+			?.connect(info.boxPubkeyB64, user = "", host = info.host, port = info.port, pairingToken = info.pairingToken)
+		showScanner = false
+		paired = true
 	}
 
 	if (!paired) {
@@ -87,7 +120,18 @@ fun ClaraApp(modifier: Modifier = Modifier) {
 			onPort = { port = it },
 			pin = pin,
 			onPin = { pin = it },
-			onConnect = {
+			scanError = scanError,
+			showManual = showManual,
+			onToggleManual = { showManual = it },
+			onScanClick = {
+				scanError = null
+				if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+					showScanner = true
+				} else {
+					cameraPermission.launch(Manifest.permission.CAMERA)
+				}
+			},
+			onManualConnect = {
 				DataSyncService.start(context, host, port.toIntOrNull() ?: 4100)
 				DataSyncService
 					.INSTANCE
@@ -97,6 +141,34 @@ fun ClaraApp(modifier: Modifier = Modifier) {
 		)
 	} else {
 		ChatScreen(context, model, connected, status)
+	}
+
+	if (showScanner) {
+		Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+			QrScannerView(
+				onResult = { raw ->
+					val info = QrPayload.parse(raw)
+					when {
+						info == null -> scanError = "That's not a Clara pairing code"
+						info.expired() -> scanError = "The code expired — refresh it on the Connect screen"
+						else -> pairFromScan(info)
+					}
+				},
+				onCameraError = { msg ->
+					scanError = "Camera unavailable: $msg"
+					showScanner = false
+				},
+			)
+			Column(Modifier.fillMaxWidth().padding(16.dp)) {
+				Text("Point the camera at the QR on Clara's Connect screen", style = MaterialTheme.typography.bodyLarge)
+			}
+			Row(
+				modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(bottom = 32.dp),
+				horizontalArrangement = Arrangement.Center,
+			) {
+				OutlinedButton(onClick = { showScanner = false }) { Text("Cancel") }
+			}
+		}
 	}
 }
 
@@ -112,7 +184,11 @@ fun PairingPanel(
 	onPort: (String) -> Unit,
 	pin: String,
 	onPin: (String) -> Unit,
-	onConnect: () -> Unit,
+	scanError: String?,
+	showManual: Boolean,
+	onToggleManual: (Boolean) -> Unit,
+	onScanClick: () -> Unit,
+	onManualConnect: () -> Unit,
 ) {
 	Column(
 		modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -120,46 +196,63 @@ fun PairingPanel(
 	) {
 		Text("Connect to Clara", style = MaterialTheme.typography.headlineSmall)
 		Text(
-			"Box public key (base64) from the Connect screen, your username, the box's LAN address, and the PIN for the first pairing.",
+			"Open Clara's web UI → Connect, then scan the code. Scanning is the whole pairing — nothing else to enter.",
 			style = MaterialTheme.typography.bodySmall,
 		)
-		OutlinedTextField(
-			value = boxKey,
-			onValueChange = onBoxKey,
-			label = { Text("Box public key (b64)") },
-			modifier = Modifier.fillMaxWidth(),
-		)
-		OutlinedTextField(
-			value = user,
-			onValueChange = onUser,
-			label = { Text("User") },
-			modifier = Modifier.fillMaxWidth(),
-		)
-		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-			OutlinedTextField(
-				value = host,
-				onValueChange = onHost,
-				label = { Text("Host") },
-				modifier = Modifier.weight(1f),
-			)
-			OutlinedTextField(
-				value = port,
-				onValueChange = onPort,
-				label = { Text("Port") },
-				modifier = Modifier.width(96.dp),
-			)
-		}
-		OutlinedTextField(
-			value = pin,
-			onValueChange = onPin,
-			label = { Text("PIN (first pairing only)") },
-			modifier = Modifier.fillMaxWidth(),
-		)
 		Button(
-			onClick = onConnect,
-			enabled = boxKey.isNotBlank() && user.isNotBlank(),
+			onClick = onScanClick,
 			modifier = Modifier.fillMaxWidth(),
-		) { Text("Connect") }
+		) {
+			Text("Scan QR code")
+		}
+		scanError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+		HorizontalDivider()
+		TextButton(onClick = { onToggleManual(!showManual) }) {
+			Text(if (showManual) "Hide manual pairing" else "Manual pairing (advanced)")
+		}
+		if (showManual) {
+			Text(
+				"Recovery path only — box public key (base64) from the Connect screen, your username, the box's LAN address, and the PIN for the first pairing.",
+				style = MaterialTheme.typography.bodySmall,
+			)
+			OutlinedTextField(
+				value = boxKey,
+				onValueChange = onBoxKey,
+				label = { Text("Box public key (b64)") },
+				modifier = Modifier.fillMaxWidth(),
+			)
+			OutlinedTextField(
+				value = user,
+				onValueChange = onUser,
+				label = { Text("User") },
+				modifier = Modifier.fillMaxWidth(),
+			)
+			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				OutlinedTextField(
+					value = host,
+					onValueChange = onHost,
+					label = { Text("Host") },
+					modifier = Modifier.weight(1f),
+				)
+				OutlinedTextField(
+					value = port,
+					onValueChange = onPort,
+					label = { Text("Port") },
+					modifier = Modifier.width(96.dp),
+				)
+			}
+			OutlinedTextField(
+				value = pin,
+				onValueChange = onPin,
+				label = { Text("PIN (first pairing only)") },
+				modifier = Modifier.fillMaxWidth(),
+			)
+			Button(
+				onClick = onManualConnect,
+				enabled = boxKey.isNotBlank() && user.isNotBlank(),
+				modifier = Modifier.fillMaxWidth(),
+			) { Text("Connect") }
+		}
 	}
 }
 

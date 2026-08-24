@@ -9,12 +9,14 @@ import { ErrorPane, LoadingPane } from "../components/DataState"
 import { queryKeys } from "../query-keys"
 
 /**
- * Connect — the pipe pairing screen (M3).
+ * Connect — the pipe pairing screen (M3, QR pairing M4).
  *
- * Scan the QR with the Clara app to pair a phone. The QR carries the box's
- * identity + LAN endpoint (not a secret; the app's PIN proves the user).
- * Paired devices are listed below with per-device + revoke-all controls
- * (lost phone = credential compromise → revoke here).
+ * Scan the QR with the Clara app to pair a phone — scanning IS the pairing
+ * (the code carries a one-time token for THIS web session's user; no PIN,
+ * no manual entry). The code is single-use and expires after 5 minutes;
+ * refresh it with the button. Paired devices are listed below with
+ * per-device + revoke-all controls (lost phone = credential compromise →
+ * revoke here).
  */
 export function Connect() {
 	const queryClient = useQueryClient()
@@ -92,7 +94,8 @@ export function Connect() {
 								</Box>
 							)}
 							<Text size="sm" c="dimmed" ta="center">
-								Scan with the Clara app. Port {status.port} · rungs: {status.rungs.join(", ") || "none"}
+								Open the Clara app and scan this code. It's single-use and valid for 5 minutes — refresh
+								for a new one.
 							</Text>
 						</Stack>
 					) : (

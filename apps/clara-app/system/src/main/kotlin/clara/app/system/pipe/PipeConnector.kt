@@ -153,6 +153,7 @@ class PipeConnector(
 		phonePubkey: String,
 		user: String? = null,
 		pin: String? = null,
+		pairingToken: String? = null,
 		label: String? = null,
 	): JsonObject =
 		buildJsonObject {
@@ -160,6 +161,7 @@ class PipeConnector(
 			put("phonePubkey", phonePubkey)
 			if (user != null) put("user", user)
 			if (pin != null) put("pin", pin)
+			if (pairingToken != null) put("pairingToken", pairingToken)
 			if (label != null) put("label", label)
 		}
 

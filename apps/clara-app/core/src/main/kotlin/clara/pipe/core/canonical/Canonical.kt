@@ -1,12 +1,12 @@
 package clara.pipe.core.canonical
 
+import clara.pipe.core.frames.SAFE_INTEGER
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
-import clara.pipe.core.frames.SAFE_INTEGER
 import java.math.BigDecimal
 import java.security.MessageDigest
 
@@ -76,8 +76,14 @@ fun toCValue(element: kotlinx.serialization.json.JsonElement): CValue =
 
 		is kotlinx.serialization.json.JsonPrimitive -> {
 			when {
-				element.isString -> CValue.Str(element.content)
-				element.booleanOrNull != null -> CValue.Bool(element.boolean)
+				element.isString -> {
+					CValue.Str(element.content)
+				}
+
+				element.booleanOrNull != null -> {
+					CValue.Bool(element.boolean)
+				}
+
 				else -> {
 					// kotlinx' longOrNull truncates tiny decimals to 0 (5e-324 -> 0),
 					// so trust it only when the literal text is exactly the integer —
@@ -264,7 +270,9 @@ internal fun jsNumberToString(v: Double): String {
 				k++
 			}
 			t
-		} else av.toString()
+		} else {
+			av.toString()
+		}
 	val digits: String // significant digits (no dot, no exponent)
 	val p: Int // digits before the decimal point (may be ≤ 0: "0.00...d")
 	if ('E' in s) {

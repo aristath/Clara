@@ -58,14 +58,19 @@ export interface HelloRejectFrame extends PipeFrame {
 }
 
 /**
- * Phone → box, right after `hello`. Pairing: includes `user` + `pin`.
- * Already paired: `phonePubkey` alone (the box checks its registry).
+ * Phone → box, right after `hello`. Three shapes:
+ *  - already paired: `phonePubkey` alone (the box checks its registry);
+ *  - QR pairing: `phonePubkey` + `pairingToken` (one-time token minted for
+ *    the web session's user — see §8); the box pairs the device to that user;
+ *  - legacy/manual pairing: `phonePubkey` + `user` + `pin`.
  */
 export interface AuthFrame extends PipeFrame {
 	t: "auth"
 	phonePubkey: string // base64 32-byte Ed25519 public key
 	user?: string
 	pin?: string
+	pairingToken?: string
+	label?: string
 }
 
 export interface AuthAckFrame extends PipeFrame {

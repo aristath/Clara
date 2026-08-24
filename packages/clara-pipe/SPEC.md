@@ -54,17 +54,17 @@ verified by signature or health.
 
 ## 4. Frame types
 
-| `t`             | dir       | reply                                             | notes                                                                                                                      |
-| --------------- | --------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `hello`         | both      | `hello.ack` / `hello.reject`                      | first app frame; carries `role` (`box`/`phone`) and `client {name, version}`                                               |
-| `auth`          | phone→box | `auth.ack` / `auth.reject`                        | right after `hello`; `{phonePubkey, user?, pin?}` — pairing includes `user`+`pin`; paired devices send `phonePubkey` alone |
-| `sync.req`      | app→box   | `sync.res`                                        | cursor-based changelog pull (§6)                                                                                           |
-| `write`         | app→box   | `write.ack`                                       | idempotent op dispatch (§7)                                                                                                |
-| `stream.sub`    | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                       |
-| `event.push`    | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                      |
-| `file.get`      | app→box   | `file.chunk`\* / `file.reject`                    | lazy asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                     |
-| `ping` / `pong` | both      | each other                                        | liveness                                                                                                                   |
-| `bye`           | both      | —                                                 | polite close                                                                                                               |
+| `t`             | dir       | reply                                             | notes                                                                                                                                                                                   |
+| --------------- | --------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hello`         | both      | `hello.ack` / `hello.reject`                      | first app frame; carries `role` (`box`/`phone`) and `client {name, version}`                                                                                                            |
+| `auth`          | phone→box | `auth.ack` / `auth.reject`                        | right after `hello`; `{phonePubkey, user?, pin?, pairingToken?, label?}` — QR pairing: `phonePubkey`+`pairingToken` (§8); legacy: `user`+`pin`; paired devices send `phonePubkey` alone |
+| `sync.req`      | app→box   | `sync.res`                                        | cursor-based changelog pull (§6)                                                                                                                                                        |
+| `write`         | app→box   | `write.ack`                                       | idempotent op dispatch (§7)                                                                                                                                                             |
+| `stream.sub`    | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                                                                                    |
+| `event.push`    | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                                                                                   |
+| `file.get`      | app→box   | `file.chunk`\* / `file.reject`                    | lazy asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                                                                                  |
+| `ping` / `pong` | both      | each other                                        | liveness                                                                                                                                                                                |
+| `bye`           | both      | —                                                 | polite close                                                                                                                                                                            |
 
 `auth.ack` carries `{deviceId, user}`. `write.ack` carries
 `{ok, ref?, error?, retryable?}` — `retryable` means "retry the same
@@ -279,10 +279,33 @@ the same files through its implementation. Regenerating:
 
 - Transport: TLS 1.3, platform stack. The box's certificate public key IS its
   device identity (Ed25519); the phone pinned it from the QR at pairing.
-- Pairing binds the device to a user via PIN; the box keeps a paired-device
-  registry (labels, last-seen endpoint, FCM token, revocation). Revoking a
-  device removes its pairing token; its next `auth` is rejected.
+- Pairing binds the device to a user. Two paths: **QR pairing** (preferred,
+  §11.1) via a one-time token minted for the web session's user, or legacy PIN
+  proof. The box keeps a paired-device registry (labels, last-seen endpoint,
+  FCM token, revocation). Revoking a device removes its pairing token; its
+  next `auth` is rejected.
 - A paired phone key is a credential (same trust class as the PIN): losing
   the phone ⇒ revoke from the web Connect screen.
 - No secret material crosses the pipe (§6 redacted settings). File fetches are
   verified by the sha256 from synced metadata.
+
+### 11.1 QR pairing (M4 addition)
+
+The web Connect screen (reachable only by an authenticated web session)
+renders a QR encoding:
+
+```
+clara-pipe://v2?pk=<box pub, base64>&host=<LAN IPv4>&port=<pipe port>&token=<one-time>&exp=<epoch ms>
+```
+
+Query values are URL-encoded (base64's `+ / =`). The phone parses it, pins
+`pk` as the TLS trust anchor, connects to `host:port`, and sends
+`auth {phonePubkey, pairingToken}` — the box consumes the token (single-use,
+5-minute TTL, in-memory) and pairs the device to the user the web session
+minted it for. No PIN, no manual entry: scanning is the whole interaction.
+
+Threat model: the QR is only shown on an already-authenticated screen; a
+photographed QR is a time-boxed (5 min) single-use pair to the owner's own
+account — same trust class as reading the owner's PIN off their screen. The
+LAN `host` hint is a rumor (the design invariant: endpoints are per-
+connection); a stale host just means "open Connect again for a fresh QR".

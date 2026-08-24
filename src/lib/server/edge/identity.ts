@@ -99,10 +99,21 @@ function extractPubKeyBase64(certPem: string): string {
 
 /**
  * The QR payload: a compact URL-style string the app parses at pairing.
- * Contains the box identity (pubkey) and the LAN pipe endpoint — the QR is
- * identity + address, never a secret (the phone's PIN proves the user).
+ *
+ * v2 (QR pairing): carries the box identity (pk), the LAN endpoint
+ * (host:port), and a one-time pairing token minted for the web session's
+ * user — scanning is the entire pairing interaction (no PIN, no manual
+ * entry). The token is single-use + 5-min TTL; the QR is only shown on an
+ * already-authenticated web screen, so nothing in it leaks to strangers.
  */
-export function pipeQrPayload(port: number): string {
+export function pipeQrPayload(port: number, opts: { host: string; token: string; expiresAt: number }): string {
 	const identity = getBoxIdentity()
-	return `clara-pipe://v1?pk=${identity.publicKeyBase64}&port=${port}`
+	const params = new URLSearchParams({
+		pk: identity.publicKeyBase64,
+		host: opts.host,
+		port: String(port),
+		token: opts.token,
+		exp: String(opts.expiresAt),
+	})
+	return `clara-pipe://v2?${params.toString()}`
 }
