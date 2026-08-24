@@ -430,9 +430,42 @@ class SystemScreensInstrumentedTest {
 		compose.onNodeWithTag("settings-list").performScrollToIndex(2)
 		compose.onNodeWithText("Tool permissions queued for Clara").assertIsDisplayed()
 	}
+
+	@Test
+	fun mcpEditorReplacesAConfiguredCredentialWithoutEchoingIt() {
+		val servers = buildJsonArray {
+			add(buildJsonObject {
+				put("name", "private"); put("transport", "http"); put("url", "https://mcp.example")
+				put("headers", buildJsonObject { put("AuthorizationConfigured", true); put("X-Label", "safe") })
+			})
+		}
+		val source = FakeSystemSource(mapOf("settings.get" to settingsSnapshot(servers)))
+		compose.setContent { ClaraTheme { SettingsScreen(ClaraRepository(source)) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithTag("settings-sections").performScrollToIndex(5)
+		compose.onNodeWithText("Servers").performClick()
+		compose.onNodeWithText("private").performClick()
+		compose.onNodeWithTag("mcp-value:Authorization").performScrollTo()
+		compose.onNodeWithTag("mcp-value:Authorization").performSemanticsAction(SemanticsActions.SetText) { action ->
+			action(AnnotatedString("Bearer replacement"))
+		}
+		compose.onNodeWithText("Save server").performScrollTo().performClick()
+		compose.runOnIdle {
+			val payload = source.enqueued.single().second
+			assertEquals("device", payload["scope"]?.toString()?.trim('"'))
+			assertEquals("{}", payload["patch"].toString())
+			val mcp = payload["mcp"] as JsonObject
+			val server = mcp["server"] as JsonObject
+			assertEquals("Bearer replacement", (server["headers"] as JsonObject)["Authorization"]?.toString()?.trim('"'))
+			assertFalse(server.toString().contains("AuthorizationConfigured"))
+		}
+		compose.onNodeWithTag("settings-list").performScrollToIndex(2)
+		compose.onNodeWithText("Server update queued for Clara").assertIsDisplayed()
+	}
 }
 
-private fun settingsSnapshot(): JsonObject =
+private fun settingsSnapshot(mcpServers: kotlinx.serialization.json.JsonArray = buildJsonArray {}): JsonObject =
 	buildJsonObject {
 		put("defaultModel", "clara")
 		put("userPreferences", buildJsonObject {
@@ -445,7 +478,7 @@ private fun settingsSnapshot(): JsonObject =
 			put("llmBaseUrl", "http://router/v1"); put("llmApiKeyConfigured", true); put("defaultModel", "clara")
 			put("urlSummarizerBaseUrl", "http://summary"); put("browserSearchBaseUrl", "http://search")
 			put("activityHeartbeatMs", 1500); put("soulUpdate", buildJsonObject { put("enabled", true) })
-			put("pipe", buildJsonObject { put("enabled", true); put("port", 4100) }); put("mcpServers", buildJsonArray {})
+			put("pipe", buildJsonObject { put("enabled", true); put("port", 4100) }); put("mcpServers", mcpServers)
 			put("autonomy", buildJsonObject {
 				put("generic", buildJsonObject { put("enabled", true); put("intervalMs", 1_800_000); put("minIdleMs", 600_000) })
 				put("user", buildJsonObject { put("enabled", true); put("intervalMs", 300_000); put("minIdleMs", 60_000) })
