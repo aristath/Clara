@@ -21,6 +21,7 @@ class ClaraRepository(
 	private val source: ClaraDataSource,
 ) : AutoCloseable {
 	val connection: StateFlow<ConnectionSnapshot> = source.connection
+	val revision: StateFlow<Long> = source.revision
 
 	fun rows(entity: String): List<JsonObject> = source.rows(entity)
 

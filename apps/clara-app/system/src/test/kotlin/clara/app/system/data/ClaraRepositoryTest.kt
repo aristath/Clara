@@ -27,6 +27,9 @@ class ClaraRepositoryTest {
 			source.data["todos"] = listOf(buildJsonObject { put("id", 1) })
 
 			assertEquals(1, repository.observeRows("todos").first().size)
+			assertEquals(0, repository.revision.value)
+			source.revision.value = 2
+			assertEquals(2, repository.revision.value)
 		}
 
 	@Test
