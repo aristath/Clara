@@ -44,6 +44,7 @@ dependencies {
 	implementation(libs.compose.ui.tooling.preview)
 	implementation(libs.compose.material3)
 	implementation(libs.activity.compose)
+	implementation(libs.zxing.core)
 	implementation(libs.androidx.core.ktx)
 	implementation(libs.androidx.lifecycle.runtime.ktx)
 	debugImplementation(libs.compose.ui.tooling)

@@ -19,6 +19,7 @@ import { encodeFrame, FrameParser, PipeFrameError } from "@clara/pipe"
 import type { SyncCursors } from "@clara/pipe"
 import { parseChatStreamLine } from "@clara/shared"
 import { getBoxIdentity } from "./identity"
+import { consumePairingToken } from "./pairing"
 import { dispatchPipeWrite } from "./bridge"
 import { computeUserSync } from "$lib/server/sync/changelog"
 import { getAppHandle } from "$lib/server/core/app-db/index"
@@ -196,7 +197,33 @@ async function handleAuth(conn: ConnectionState, frame: PipeFrame): Promise<void
 		return
 	}
 
-	// Pairing: prove the user's PIN, then register.
+	// Pairing, path 1: one-time token from the web Connect QR (M4). The web
+	// session that minted the token already proved the user; the token is
+	// single-use and TTL-bound (edge/pairing.ts).
+	const pairingToken = typeof frame.pairingToken === "string" ? frame.pairingToken : null
+	if (pairingToken) {
+		const label = typeof frame.label === "string" && frame.label.trim() ? frame.label.trim().slice(0, 40) : "phone"
+		const userId = consumePairingToken(pairingToken)
+		if (!userId) {
+			drop(conn, "invalid_pairing_token")
+			return
+		}
+		const devicesStore = getAppHandle()
+		const repaired = devicesStore.repairDevice(pubkey, label, userId)
+		const deviceId = repaired ? null : devicesStore.registerDevice(pubkey, label, userId)
+		if (deviceId === null && !repaired) {
+			drop(conn, "registration_failed")
+			return
+		}
+		conn.deviceUser = userId
+		conn.devicePubkey = pubkey
+		conn.phase = "ready"
+		devicesStore.touchLastSeen(pubkey)
+		sendFrame(conn, { t: "auth.ack", deviceId: String(deviceId ?? ""), user: userId })
+		return
+	}
+
+	// Pairing, path 2 (legacy/manual): prove the user's PIN, then register.
 	const user = typeof frame.user === "string" ? frame.user : null
 	const pin = typeof frame.pin === "string" ? frame.pin : null
 	const label = typeof frame.label === "string" && frame.label.trim() ? frame.label.trim().slice(0, 40) : "phone"

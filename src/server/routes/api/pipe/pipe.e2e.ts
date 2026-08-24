@@ -272,6 +272,62 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		expect(todos2.snapshot?.filter((t) => t.title === "Pipe todo")).toHaveLength(1)
 	})
 
+	it("pairs a fresh device via the web QR (one-time token, no PIN)", async () => {
+		// The web Connect screen mints the QR for the session's user.
+		const qr = await json<{ payload: string }>(await api("/api/pipe/qr"))
+		expect(qr.payload.startsWith("clara-pipe://v2?")).toBe(true)
+		const [, query] = qr.payload.split("?")
+		const params = new URLSearchParams(query ?? "")
+		expect(params.get("pk")).toBe(boxPubkey)
+		expect(params.get("port")).toBe(String(pipePort))
+		expect(params.get("token")).toBeTruthy()
+		expect(Number(params.get("exp")).valueOf()).toBeGreaterThan(Date.now())
+
+		// A brand-new phone (fresh keypair) scans the QR and pairs with the token.
+		const keypair = generateKeyPairSync("ed25519")
+		const spki = keypair.publicKey.export({ type: "spki", format: "der" }) as Buffer
+		const qrPhonePubkey = spki.subarray(spki.length - 32).toString("base64")
+
+		const c3 = await openClient()
+		openedClients.add(c3)
+		c3.send({ t: "hello", role: "phone", client: { name: "qr-phone", version: "0.0.1" } })
+		expect((await c3.next()).t).toBe("hello.ack")
+		c3.send({ t: "auth", phonePubkey: qrPhonePubkey, pairingToken: params.get("token"), label: "qr-phone" })
+		const authAck = await c3.next()
+		expect(authAck.t).toBe("auth.ack")
+		expect(authAck.user).toBe("ari")
+		c3.close()
+
+		// The token is single-use: a DIFFERENT new phone presenting the same
+		// used code is dropped (an already-paired pubkey is a different path).
+		const keypair2 = generateKeyPairSync("ed25519")
+		const spki2 = keypair2.publicKey.export({ type: "spki", format: "der" }) as Buffer
+		const impostorPubkey = spki2.subarray(spki2.length - 32).toString("base64")
+		const c4 = await openClient()
+		openedClients.add(c4)
+		c4.send({ t: "hello", role: "phone", client: { name: "qr-phone-2", version: "0.0.1" } })
+		await c4.next()
+		c4.send({ t: "auth", phonePubkey: impostorPubkey, pairingToken: params.get("token"), label: "qr-phone-2" })
+		const outcome = await Promise.race<{ t: string; reason?: string }>([
+			c4.next().then((f) => ({ t: String(f.t), reason: typeof f.reason === "string" ? f.reason : undefined })),
+			new Promise<{ t: string; reason?: string }>((resolve) =>
+				c4.socket.on("close", () => resolve({ t: "closed" })),
+			),
+		])
+		if (outcome.t === "hello.reject") expect(outcome.reason).toBe("invalid_pairing_token")
+		expect(["hello.reject", "closed"]).toContain(outcome.t)
+		c4.close()
+
+		// And the already-paired phone (c3's key) now authenticates with pubkey alone.
+		const c5 = await openClient()
+		openedClients.add(c5)
+		c5.send({ t: "hello", role: "phone", client: { name: "qr-phone", version: "0.0.1" } })
+		await c5.next()
+		c5.send({ t: "auth", phonePubkey: qrPhonePubkey })
+		expect((await c5.next()).t).toBe("auth.ack")
+		c5.close()
+	})
+
 	it("streams a chat run started through the pipe (chat.send → stream.sub)", async () => {
 		const ack = await write("chat.send", { content: "hi via pipe" }, "e2e-pipe-chat-0001")
 		expect(ack.ok).toBe(true)

@@ -101,10 +101,37 @@ describe("box identity", () => {
 		const spki = cert.publicKey.export({ type: "spki", format: "der" }) as Buffer
 		expect(spki.subarray(spki.length - 32).toString("base64")).toBe(first.publicKeyBase64)
 
-		// QR payload: identity + port, parseable.
-		const payload = pipeQrPayload(4100)
-		expect(payload.startsWith("clara-pipe://v1?pk=")).toBe(true)
-		expect(payload).toContain(`pk=${first.publicKeyBase64}`)
-		expect(payload).toContain("port=4100")
+		// QR payload v2: identity + LAN endpoint + one-time pairing token.
+		// (Query values are percent-encoded — base64's +/= — the app decodes
+		// them with URLSearchParams.)
+		const payload = pipeQrPayload(4100, { host: "192.168.1.50", token: "tok123", expiresAt: 1780000000000 })
+		const [scheme, query] = payload.split("?")
+		expect(scheme).toBe("clara-pipe://v2")
+		const params = new URLSearchParams(query ?? "")
+		expect(params.get("pk")).toBe(first.publicKeyBase64)
+		expect(params.get("host")).toBe("192.168.1.50")
+		expect(params.get("port")).toBe("4100")
+		expect(params.get("token")).toBe("tok123")
+		expect(params.get("exp")).toBe("1780000000000")
+	})
+})
+
+describe("pairing tokens (QR pairing)", () => {
+	it("issues single-use, TTL-bound tokens bound to a user", async () => {
+		const { issuePairingToken, consumePairingToken } = await import("$lib/server/edge/pairing")
+		const t0 = 1_000_000_000_000
+		const { token, expiresAt } = issuePairingToken("ari", t0)
+		expect(expiresAt).toBe(t0 + 5 * 60_000)
+
+		// Consumes to the bound user, exactly once.
+		expect(consumePairingToken(token, t0 + 1000)).toBe("ari")
+		expect(consumePairingToken(token, t0 + 2000)).toBeNull()
+
+		// Unknown token → null.
+		expect(consumePairingToken("nope", t0)).toBeNull()
+
+		// Expired tokens are rejected (and not consumed for a later valid use).
+		const late = issuePairingToken("ari", t0)
+		expect(consumePairingToken(late.token, t0 + 5 * 60_000)).toBeNull()
 	})
 })

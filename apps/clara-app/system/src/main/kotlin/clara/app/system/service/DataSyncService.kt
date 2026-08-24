@@ -145,8 +145,10 @@ class DataSyncService : Service() {
 	fun isPaired(): Boolean = prefs().contains(KEY_BOX_PUBKEY)
 
 	/**
-	 * Persist the pairing (from the QR content) and start dialing.
-	 * [pin] is only used for the first auth of this connection.
+	 * Persist the pairing and start dialing.
+	 * [pin] is only used for the first auth of this connection (manual
+	 * pairing); [pairingToken] is the one-time QR token (scan-and-pair —
+	 * the box derives the user from the token, so [user] may be empty).
 	 */
 	fun connect(
 		boxPubkeyB64: String,
@@ -155,6 +157,7 @@ class DataSyncService : Service() {
 		port: Int,
 		rung: String = "lan",
 		pin: String? = null,
+		pairingToken: String? = null,
 	) {
 		prefs()
 			.edit()
@@ -164,6 +167,11 @@ class DataSyncService : Service() {
 			.putInt(KEY_PORT, port)
 			.putString(KEY_RUNG, rung)
 			.apply()
+		if (pairingToken != null) {
+			prefs().edit().putString(KEY_PAIRING_TOKEN, pairingToken).apply()
+		} else {
+			prefs().edit().remove(KEY_PAIRING_TOKEN).apply()
+		}
 		pairedUser = user
 		engine.stop()
 		engine = SyncEngine(scope, db)
@@ -208,25 +216,52 @@ class DataSyncService : Service() {
 							)
 						conn.onPush = { frame -> routePush(frame) }
 						engine.adopt(conn, ep)
-						val phone = identity.publicKeyBase64
-						val hello = conn.request(conn.hello("phone"), timeoutMs = 20_000, expectTypes = setOf("hello.ack", "hello.reject"))
-						val t = (hello["t"] as? JsonPrimitive)?.content
-						if (t != "hello.ack") {
-							lastError = "hello rejected: $hello"
-							conn.close()
-							delay(RETRY_MS)
-							continue
-						}
-						val authFrame = conn.auth(phone, user = if (pin != null) pairedUser else null, pin = pin, label = "android")
-						val auth = conn.request(authFrame, timeoutMs = 20_000, expectTypes = setOf("auth.ack", "hello.reject"))
-						val authT = (auth["t"] as? JsonPrimitive)?.content
-						if (authT != "auth.ack") {
-							lastError = "auth failed: $auth"
-							connected = false
-							conn.close()
-							delay(RETRY_MS)
-							continue
-						}
+							val phone = identity.publicKeyBase64
+							val hello = conn.request(conn.hello("phone"), timeoutMs = 20_000, expectTypes = setOf("hello.ack", "hello.reject"))
+							val t = (hello["t"] as? JsonPrimitive)?.content
+							if (t != "hello.ack") {
+								lastError = "hello rejected: $hello"
+								conn.close()
+								delay(RETRY_MS)
+								continue
+							}
+							val qrToken = prefs().getString(KEY_PAIRING_TOKEN, null)
+							val authFrame =
+								if (qrToken != null) {
+									// Scan-and-pair: the one-time token proves the web
+									// session; the box derives the user (no PIN).
+									conn.auth(phone, pairingToken = qrToken, label = android.os.Build.MODEL)
+								} else {
+									conn.auth(phone, user = if (pin != null) pairedUser else null, pin = pin, label = android.os.Build.MODEL)
+								}
+							val auth = conn.request(authFrame, timeoutMs = 20_000, expectTypes = setOf("auth.ack", "hello.reject"))
+							val authT = (auth["t"] as? JsonPrimitive)?.content
+							if (authT != "auth.ack") {
+								val reason = (auth["reason"] as? JsonPrimitive)?.content
+								if (qrToken != null && reason == "invalid_pairing_token") {
+									// The code was used or expired: retrying can't fix it —
+									// stop dialing and ask the user to scan a fresh QR.
+									prefs().edit().remove(KEY_PAIRING_TOKEN).apply()
+									lastError = "Pairing code expired or already used — scan a fresh one"
+									connected = false
+									conn.close()
+									notifyObservers()
+									break
+								}
+								lastError = "auth failed: $auth"
+								connected = false
+								conn.close()
+								delay(RETRY_MS)
+								continue
+							}
+							// Auth OK: the box tells us the bound user (authoritative
+							// for QR pairing) — persist it and consume the token.
+							val authUser = (auth["user"] as? JsonPrimitive)?.content
+							if (authUser != null) {
+								pairedUser = authUser
+								prefs().edit().putString(KEY_USER, authUser).apply()
+							}
+							if (qrToken != null) prefs().edit().remove(KEY_PAIRING_TOKEN).apply()
 						deviceId = auth["deviceId"]?.toString()
 						connected = true
 						lastError = null
@@ -372,6 +407,7 @@ class DataSyncService : Service() {
 		const val EXTRA_ENDPOINT_RUNG = "endpoint_rung"
 		private const val KEY_BOX_PUBKEY = "box_pubkey"
 		private const val KEY_USER = "user"
+		private const val KEY_PAIRING_TOKEN = "pairing_token"
 		private const val KEY_HOST = "host"
 		private const val KEY_PORT = "port"
 		private const val KEY_RUNG = "rung"

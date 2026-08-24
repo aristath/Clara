@@ -10,9 +10,11 @@
  * stubs) — the boot supervisor + rung health model build on this seam.
  */
 
+import { networkInterfaces } from "node:os"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { emitActivity } from "$lib/server/observability/activity"
 import { getBoxIdentity, pipeQrPayload } from "./identity"
+import { issuePairingToken } from "./pairing"
 import { startPipeServer, PIPE_DEFAULT_PORT, type PipeServer } from "./pipe-server"
 import { startTorSupervisor, stopTorSupervisor, torState } from "./tor"
 
@@ -64,9 +66,26 @@ export async function stopPipeEdge(): Promise<void> {
 	await stopTorSupervisor()
 }
 
-/** The QR payload for the web Connect screen (pairing UX). */
-export function currentQrPayload(): string | null {
+/** The box's LAN IPv4 address (first non-internal v4) — the QR's host hint. */
+export function lanAddress(): string | null {
+	const ifaces = networkInterfaces()
+	for (const list of Object.values(ifaces)) {
+		for (const iface of list ?? []) {
+			if (iface.family === "IPv4" && !iface.internal) return iface.address
+		}
+	}
+	return null
+}
+
+/**
+ * The QR payload for the web Connect screen (QR pairing): mints a one-time
+ * token bound to the web session's user, so scanning is the whole pairing
+ * interaction. Returns null when the pipe isn't serving.
+ */
+export function currentQrPayload(userId: string): string | null {
 	const state = pipeState()
 	if (!state.port) return null
-	return pipeQrPayload(state.port)
+	const host = lanAddress() ?? "127.0.0.1"
+	const { token, expiresAt } = issuePairingToken(userId)
+	return pipeQrPayload(state.port, { host, token, expiresAt })
 }
