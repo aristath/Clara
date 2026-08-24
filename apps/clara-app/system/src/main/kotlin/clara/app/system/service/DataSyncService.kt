@@ -305,6 +305,7 @@ class DataSyncService : Service() {
 						if (!isActive) return@launch
 						endpoint = ep
 						activeConn?.close()
+						var attempt: PipeConnector? = null
 					Log.i(TAG, "dialing ${ep.host}:${ep.port} rung=${ep.rung}")
 					// TOR rung: the local Tor client must be up first (socksPort
 					// is null until its first circuit builds). DIRECT/LAN rungs
@@ -332,6 +333,7 @@ class DataSyncService : Service() {
 								socksPort = socks,
 								connectTimeoutMs = if (ep.rung == BoxEndpoint.Rung.TOR) 30_000 else 5_000,
 							)
+						attempt = conn
 						activeConn = conn
 						conn.onPush = { frame -> routePush(frame) }
 						val phone = identity.publicKeyBase64
@@ -424,11 +426,8 @@ class DataSyncService : Service() {
 						break
 					} catch (t: kotlinx.coroutines.CancellationException) {
 						// Dial was superseded (setEndpoint cancelled the loop) —
-						// close this attempt's socket and let the new loop own the pipe.
-						try {
-							activeConn?.close()
-						} catch (_: Exception) {
-						}
+						// release only this attempt, never a replacement loop's socket.
+						activeConn = releaseOwnedConnection(attempt, activeConn) { it.close() }
 						throw t
 					} catch (t: Throwable) {
 						// Full stack in logcat — the UI only shows the message, and
@@ -803,6 +802,15 @@ internal suspend fun <T> performPipeIo(
 	dispatcher: CoroutineDispatcher = Dispatchers.IO,
 	operation: suspend () -> T,
 ): T = withContext(dispatcher) { operation() }
+
+internal fun <T : Any> releaseOwnedConnection(
+	attempt: T?,
+	active: T?,
+	close: (T) -> Unit,
+): T? {
+	if (attempt != null) runCatching { close(attempt) }
+	return if (active === attempt) null else active
+}
 
 data class ConnectionSnapshot(
 	val connected: Boolean = false,

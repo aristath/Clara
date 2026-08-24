@@ -137,8 +137,6 @@ fun ClaraApp(
 			pairingToken = info.pairingToken,
 			onion = onion,
 		)
-		DataSyncService.start(context)
-		DataSyncService.INSTANCE?.reconfigure()
 		showScanner = false
 		paired = true
 	}
@@ -183,8 +181,6 @@ fun ClaraApp(
 				onManualConnect = {
 					val targetPort = port.toIntOrNull() ?: 4100
 					DataSyncService.savePairing(context, boxKey, user, host, targetPort, pin = pin.ifEmpty { null })
-					DataSyncService.start(context, host, targetPort)
-					DataSyncService.INSTANCE?.reconfigure()
 					paired = true
 				},
 			)
