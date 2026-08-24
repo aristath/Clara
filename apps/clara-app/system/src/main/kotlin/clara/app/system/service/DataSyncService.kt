@@ -767,7 +767,7 @@ class DataSyncService : Service() {
 			if (onion != null) e.putString(KEY_ONION, onion) else e.remove(KEY_ONION)
 			e.remove(KEY_PIN)
 			e.remove(KEY_PAIRING_TOKEN)
-			e.apply()
+			check(e.commit()) { "Could not persist Clara pairing" }
 			INSTANCE?.reconfigure()
 		}
 
