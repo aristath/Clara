@@ -63,6 +63,7 @@ import clara.app.ui.screens.MemoryScreen
 import clara.app.ui.screens.OverviewScreen
 import clara.app.ui.screens.ProfileScreen
 import clara.app.ui.screens.SkillsScreen
+import clara.app.ui.screens.SettingsScreen
 import clara.app.ui.screens.TodosScreen
 
 class MainActivity : ComponentActivity() {
@@ -269,24 +270,8 @@ private fun PairedClaraApp(
 			AppDestination.ARTIFACTS -> ArtifactsScreen(repository)
 			AppDestination.MEMORY -> MemoryScreen(repository)
 			AppDestination.SKILLS -> SkillsScreen(repository)
-			else -> NativeDetailWorkSurface(navigation.destination)
+			AppDestination.SETTINGS -> SettingsScreen(repository)
 		}
-	}
-}
-
-@Composable
-private fun NativeDetailWorkSurface(destination: AppDestination) {
-	Column(
-		Modifier.fillMaxSize().padding(24.dp),
-		verticalArrangement = Arrangement.Center,
-		horizontalAlignment = Alignment.CenterHorizontally,
-	) {
-		Text(destination.label, style = MaterialTheme.typography.headlineSmall)
-		Text(
-			"This native surface is being connected to Clara Core in the current build.",
-			style = MaterialTheme.typography.bodyMedium,
-			color = MaterialTheme.colorScheme.onSurfaceVariant,
-		)
 	}
 }
 
