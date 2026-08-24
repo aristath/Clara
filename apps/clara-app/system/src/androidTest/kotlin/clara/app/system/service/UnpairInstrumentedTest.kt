@@ -30,6 +30,9 @@ class UnpairInstrumentedTest {
 		val cachedDownload = File(context.cacheDir, "clara-downloads/test/content.bin")
 		cachedDownload.parentFile!!.mkdirs()
 		cachedDownload.writeText("private attachment")
+		val stagedUpload = File(context.cacheDir, "clara-uploads/test/content")
+		stagedUpload.parentFile!!.mkdirs()
+		stagedUpload.writeText("private upload")
 		assertTrue(DataSyncService.hasPairing(context))
 		assertTrue(context.getDatabasePath(MirrorDb.NAME).exists())
 
@@ -40,5 +43,6 @@ class UnpairInstrumentedTest {
 		assertFalse(File(context.filesDir, "device_identity.bin").exists())
 		assertFalse(File(context.filesDir, "device_pubkey.bin").exists())
 		assertFalse(File(context.cacheDir, "clara-downloads").exists())
+		assertFalse(File(context.cacheDir, "clara-uploads").exists())
 	}
 }

@@ -1,0 +1,92 @@
+package clara.app.system.files
+
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.InputStream
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class LocalUploadStoreTest {
+	@TempDir
+	lateinit var temporary: File
+
+	@Test
+	fun `stages sanitizes persists and discards a document`() =
+		runTest {
+			val bytes = "private document".toByteArray()
+			val source = FakeDocuments(UploadDocument(" notes/private.txt ", "text/plain", bytes.size.toLong()), bytes)
+			val store = LocalUploadStore(temporary, source)
+
+			val staged = store.stageUri("content://notes/1", RemoteFileSource.WORKSPACE, "notes/private.txt")
+
+			assertEquals("notes_private.txt", staged.filename)
+			assertEquals("text/plain", staged.mimeType)
+			assertContentEquals(bytes, staged.file.readBytes())
+			assertEquals(listOf(staged), store.pending())
+			store.discard(staged.uploadId)
+			assertFalse(staged.file.parentFile!!.exists())
+		}
+
+	@Test
+	fun `rejects declared oversized asset without opening it`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument("large.png", "image/png", 32L * 1024 * 1024 + 1), byteArrayOf())
+			val store = LocalUploadStore(temporary, source)
+
+			val error = assertFailsWith<LocalUploadException> {
+				store.stageUri("content://images/large", RemoteFileSource.ASSET)
+			}
+
+			assertEquals("file_too_large", error.reason)
+			assertEquals(0, source.openCount)
+			assertTrue(temporary.listFiles().isNullOrEmpty())
+		}
+
+	@Test
+	fun `rejects a workspace document without destination path`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument("notes.txt", "text/plain", 1), byteArrayOf(1))
+			val store = LocalUploadStore(temporary, source)
+
+			val error = assertFailsWith<LocalUploadException> {
+				store.stageUri("content://notes/1", RemoteFileSource.WORKSPACE)
+			}
+
+			assertEquals("path_required", error.reason)
+			assertEquals(0, source.inspectCount)
+		}
+
+	@Test
+	fun `invalid metadata is ignored when restoring pending uploads`() =
+		runTest {
+			val directory = File(temporary, "not-an-upload").apply { mkdirs() }
+			File(directory, "upload.json").writeText("{}")
+			File(directory, "content").writeText("secret")
+
+			assertTrue(LocalUploadStore(temporary, FakeDocuments()).pending().isEmpty())
+		}
+
+	private class FakeDocuments(
+		private val document: UploadDocument = UploadDocument("upload.bin", null, 0),
+		private val bytes: ByteArray = byteArrayOf(),
+	) : UploadDocumentSource {
+		var inspectCount = 0
+		var openCount = 0
+
+		override fun inspect(uri: String): UploadDocument {
+			inspectCount += 1
+			return document
+		}
+
+		override fun open(uri: String): InputStream {
+			openCount += 1
+			return ByteArrayInputStream(bytes)
+		}
+	}
+}

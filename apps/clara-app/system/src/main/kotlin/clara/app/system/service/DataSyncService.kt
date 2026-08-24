@@ -17,6 +17,7 @@ import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PipeFileTransfer
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.PipeFileUpload
+import clara.app.system.files.LocalUploadStore
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.identity.DeviceIdentity
@@ -761,6 +762,7 @@ class DataSyncService : Service() {
 			DeviceIdentity.clear(appContext)
 			appContext.deleteDatabase(MirrorDb.NAME)
 			File(appContext.cacheDir, "clara-downloads").deleteRecursively()
+			File(appContext.cacheDir, LocalUploadStore.DIRECTORY).deleteRecursively()
 			appContext.stopService(Intent(appContext, DataSyncService::class.java))
 			pendingPin = null
 			pendingPairingToken = null
