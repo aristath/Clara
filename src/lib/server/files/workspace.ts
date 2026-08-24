@@ -1,6 +1,6 @@
 import { createReadStream } from "node:fs"
 import { mkdir, open, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
-import { basename, dirname, extname, join, resolve, sep } from "node:path"
+import { basename, dirname, extname, join, relative as pathRelative, resolve, sep } from "node:path"
 import { errorCode } from "@clara/shared"
 import { CLARA_DIR } from "../core/paths.ts"
 
@@ -40,7 +40,12 @@ const IMAGE_TYPES: Record<string, string> = {
 	".webp": "image/webp",
 }
 
-const PROTECTED_PATHS = [/^\.sessions\.sqlite(?:-.+)?$/]
+const PROTECTED_PATHS = [
+	/^\.sessions\.sqlite(?:-.+)?$/,
+	/^edge(?:\/|$)/,
+	/^users(?:\/|$)/,
+	/^shared\/(?:service-auth|telegram|telegram-state|users)\.json$/,
+]
 
 export interface WorkspaceFileEntry {
 	name: string
@@ -256,6 +261,7 @@ async function resolveWorkspacePath(
 		if (realTarget !== realBase && !realTarget.startsWith(`${realBase}${sep}`)) {
 			throw new Error("Path escapes @/")
 		}
+		assertNotProtected(pathRelative(realBase, realTarget))
 	}
 	if (opts.forWrite) {
 		const parent = dirname(absolute)
@@ -268,11 +274,13 @@ async function resolveWorkspacePath(
 		if (realParent !== realBase && !realParent.startsWith(`${realBase}${sep}`)) {
 			throw new Error("Path escapes @/")
 		}
+		assertNotProtected(pathRelative(realBase, realParent))
 		try {
 			const realTarget = await realpath(absolute)
 			if (realTarget !== realBase && !realTarget.startsWith(`${realBase}${sep}`)) {
 				throw new Error("Path escapes @/")
 			}
+			assertNotProtected(pathRelative(realBase, realTarget))
 		} catch (err: unknown) {
 			if (errorCode(err) !== "ENOENT") throw err
 		}

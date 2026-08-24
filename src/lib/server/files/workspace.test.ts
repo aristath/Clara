@@ -103,6 +103,30 @@ describe("workspace file manager", () => {
 		await expect(readFile(join(root, "settings.json"), "utf-8")).resolves.toBe('{"contextSize":1000}\n')
 	})
 
+	it("protects pipe credentials and profile-private storage from every file operation", async () => {
+		const root = tempRoot()
+		mkdirSync(join(root, "edge"), { recursive: true })
+		mkdirSync(join(root, "users", "ari"), { recursive: true })
+		mkdirSync(join(root, "shared"), { recursive: true })
+		writeFileSync(join(root, "edge", "identity.key.pem"), "private", "utf-8")
+		writeFileSync(join(root, "users", "ari", "settings.json"), '{"apiKey":"secret"}', "utf-8")
+		writeFileSync(join(root, "shared", "users.json"), '{"pinHash":"secret"}', "utf-8")
+		symlinkSync(join(root, "edge", "identity.key.pem"), join(root, "innocent-link.txt"))
+		const files = await loadWorkspaceFiles(root)
+
+		for (const path of ["edge/identity.key.pem", "users/ari/settings.json", "shared/users.json"]) {
+			await expect(files.readWorkspaceFile(path)).rejects.toThrow(/managed by Clara/)
+			await expect(files.openWorkspaceReadStream(path)).rejects.toThrow(/managed by Clara/)
+			await expect(files.writeWorkspaceTextFile(path, "changed")).rejects.toThrow(/managed by Clara/)
+			await expect(files.deleteWorkspacePath(path)).rejects.toThrow(/managed by Clara/)
+		}
+		await expect(files.createWorkspaceDirectory("edge/uploads")).rejects.toThrow(/managed by Clara/)
+		await expect(files.renameWorkspacePath("edge", "edge-old")).rejects.toThrow(/managed by Clara/)
+		await expect(files.renameWorkspacePath("shared", "users/ari/shared")).rejects.toThrow(/managed by Clara/)
+		await expect(files.readWorkspaceFile("innocent-link.txt")).rejects.toThrow(/managed by Clara/)
+		await expect(files.writeWorkspaceTextFile("innocent-link.txt", "changed")).rejects.toThrow(/managed by Clara/)
+	})
+
 	it("shows ordinary hidden files", async () => {
 		const root = tempRoot()
 		writeFileSync(join(root, ".env"), "KEY=value\n", "utf-8")
