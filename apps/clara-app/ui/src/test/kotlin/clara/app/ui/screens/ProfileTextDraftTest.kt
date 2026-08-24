@@ -1,0 +1,18 @@
+package clara.app.ui.screens
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+
+class ProfileTextDraftTest {
+	@Test
+	fun storedDraftRoundTripsOnlyNonSecretText() {
+		val draft = ProfileTextDraft(label = "Ari", soul = "Clara", user = null)
+		assertEquals(draft, parseStoredProfileTextDraft(storedProfileTextDraft(draft)))
+	}
+
+	@Test
+	fun malformedDraftIsIgnored() {
+		assertNull(parseStoredProfileTextDraft("not-json"))
+	}
+}
