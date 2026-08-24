@@ -21,6 +21,7 @@ import clara.app.system.files.LocalUploadStore
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.identity.DeviceIdentity
+import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.EndpointLadder
 import clara.app.system.pipe.PipeConnector
@@ -780,6 +781,7 @@ class DataSyncService : Service() {
 			appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
 			appContext.getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
 			DeviceIdentity.clear(appContext)
+			SensitiveDraftStore.clear(appContext)
 			appContext.deleteDatabase(MirrorDb.NAME)
 			File(appContext.cacheDir, "clara-downloads").deleteRecursively()
 			File(appContext.cacheDir, LocalUploadStore.DIRECTORY).deleteRecursively()
