@@ -52,6 +52,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+private const val NEW_SKILL_TARGET = "new"
+private const val ACTIVE_SKILL_EDITOR_KEY = "skill:active-editor"
+
 @Composable
 fun SkillsScreen(repository: ClaraRepository) {
 	val revision by repository.revision.collectAsState()
@@ -61,8 +64,21 @@ fun SkillsScreen(repository: ClaraRepository) {
 	var refresh by remember { mutableIntStateOf(0) }
 	var error by remember { mutableStateOf<String?>(null) }
 	var notice by remember { mutableStateOf<String?>(null) }
-	var editing by remember { mutableStateOf<SkillRecord?>(null) }
-	var creating by rememberSaveable { mutableStateOf(false) }
+	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_SKILL_EDITOR_KEY).orEmpty()) }
+	val creating = editorTarget == NEW_SKILL_TARGET
+	val editingId = editorTarget.takeIf { it.isNotBlank() && it != NEW_SKILL_TARGET }
+	val editing = editingId?.let { id -> skills.firstOrNull { it.id == id } }
+	val hasStoredEditorDraft = editingId?.let { repository.loadDraft(skillDraftKey(it)) } != null
+
+	fun openEditor(target: String) {
+		editorTarget = target
+		repository.saveDraft(ACTIVE_SKILL_EDITOR_KEY, target)
+	}
+
+	fun closeEditor() {
+		editorTarget = ""
+		repository.saveDraft(ACTIVE_SKILL_EDITOR_KEY, null)
+	}
 
 	LaunchedEffect(refresh, revision) {
 		loading = true
@@ -72,17 +88,24 @@ fun SkillsScreen(repository: ClaraRepository) {
 		loading = false
 	}
 
-	BackHandler(enabled = editing != null || creating) { editing = null; creating = false }
-	if (editing != null || creating) {
+	LaunchedEffect(editingId, loading, skills) {
+		if (editingId != null && !loading && editing == null && !hasStoredEditorDraft) {
+			error = "This skill could not be restored"
+			closeEditor()
+		}
+	}
+
+	BackHandler(enabled = editorTarget.isNotBlank()) { closeEditor() }
+	if (creating || editing != null || (editingId != null && hasStoredEditorDraft)) {
 		SkillEditor(
 			repository = repository,
+			skillId = editingId,
 			skill = editing,
-			onBack = { editing = null; creating = false },
+			onBack = { closeEditor() },
 			onQueued = { message ->
 				notice = message
 				error = null
-				editing = null
-				creating = false
+				closeEditor()
 				refresh += 1
 			},
 			onError = { error = it },
@@ -114,7 +137,7 @@ fun SkillsScreen(repository: ClaraRepository) {
 			)
 		}
 		item {
-			Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
+			Button(onClick = { openEditor(NEW_SKILL_TARGET) }, modifier = Modifier.fillMaxWidth()) {
 				Icon(Icons.Outlined.Add, contentDescription = null)
 				Text("New skill")
 			}
@@ -129,7 +152,7 @@ fun SkillsScreen(repository: ClaraRepository) {
 				item { Text("No matching skills.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp)) }
 			} else {
 				items(visible, key = { it.id }) { skill ->
-					QuietCard(onClick = { editing = skill }) {
+					QuietCard(onClick = { openEditor(skill.id) }) {
 						Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
 							Icon(Icons.Outlined.Extension, contentDescription = null, tint = if (skill.disabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
 							Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -149,13 +172,14 @@ fun SkillsScreen(repository: ClaraRepository) {
 @Composable
 private fun SkillEditor(
 	repository: ClaraRepository,
+	skillId: String?,
 	skill: SkillRecord?,
 	onBack: () -> Unit,
 	onQueued: (String) -> Unit,
 	onError: (String) -> Unit,
 ) {
-	val isNew = skill == null
-	val draftKey = "skill:${skill?.id ?: "new"}"
+	val isNew = skillId == null
+	val draftKey = skillDraftKey(skillId)
 	val restored = remember(draftKey) { parseStoredSkillDraft(repository.loadDraft(draftKey)) }
 	var id by rememberSaveable(draftKey) { mutableStateOf(restored?.id ?: skill?.id.orEmpty()) }
 	var name by rememberSaveable(draftKey) { mutableStateOf(restored?.name ?: skill?.name.orEmpty()) }
@@ -174,8 +198,8 @@ private fun SkillEditor(
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to skills") }
 			Column {
-				Text(if (isNew) "New skill" else skill!!.name, style = MaterialTheme.typography.headlineSmall)
-				if (!isNew) Text(skillStatus(skill!!), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+				Text(if (isNew) "New skill" else skill?.name ?: restored?.name ?: skillId.orEmpty(), style = MaterialTheme.typography.headlineSmall)
+				skill?.let { Text(skillStatus(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 			}
 		}
 		if (isNew) OutlinedTextField(id, { id = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Skill ID") }, supportingText = { Text("Lowercase letters, numbers, dashes, and underscores") }, singleLine = true)
@@ -201,7 +225,7 @@ private fun SkillEditor(
 				val draft = SkillDraft(id, name, description, content, disabled)
 				validation = draft.validationError(isNew)
 				if (validation == null) {
-					val payload = if (isNew) draft.payload(true) else buildJsonObject { put("id", skill!!.id); draft.payload(false).forEach { (key, value) -> put(key, value) } }
+					val payload = if (isNew) draft.payload(true) else buildJsonObject { put("id", skillId!!); draft.payload(false).forEach { (key, value) -> put(key, value) } }
 					val queued = repository.mutate(if (isNew) "skill.create" else "skill.update", payload)
 					if (queued.isSuccess) {
 						repository.saveDraft(draftKey, null)
@@ -211,9 +235,9 @@ private fun SkillEditor(
 			},
 			modifier = Modifier.fillMaxWidth(),
 		) { Text("Save skill") }
-		if (!isNew) {
+		if (!isNew && skill != null) {
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				if (skill!!.hasCore && skill.hasOverlay) {
+				if (skill.hasCore && skill.hasOverlay) {
 					OutlinedButton(onClick = { destructiveAction = "reset" }, modifier = Modifier.weight(1f)) { Text("Reset built-in") }
 				}
 				TextButton(onClick = { destructiveAction = "delete" }, modifier = Modifier.weight(1f)) {
@@ -261,3 +285,5 @@ private fun parseStoredSkillDraft(value: String?): SkillDraft? =
 			disabled = (objectValue["disabled"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false,
 		)
 	}.getOrNull()
+
+private fun skillDraftKey(id: String?): String = "skill:${id ?: NEW_SKILL_TARGET}"
