@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
@@ -46,6 +47,7 @@ private enum class SettingsSection(val label: String) {
 	RUNTIME("Runtime"),
 	CONTEXT("Context"),
 	AUTOMATION("Automation"),
+	MEMORY("Memory"),
 }
 
 @Composable
@@ -58,6 +60,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 	var runtime by remember { mutableStateOf<RuntimeSettingsDraft?>(null) }
 	var user by remember { mutableStateOf<UserSettingsDraft?>(null) }
 	var automation by remember { mutableStateOf<AutomationDraft?>(null) }
+	var memoryStore by remember { mutableStateOf<MemoryStoreDraft?>(null) }
 	var apiKeyConfigured by remember { mutableStateOf(false) }
 
 	LaunchedEffect(refresh) {
@@ -71,6 +74,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 			runtime = parsed.device.toRuntimeDraft()
 			user = parsed.user.toDraft()
 			automation = parsed.device.toAutomationDraft()
+			memoryStore = parsed.device.toMemoryStoreDraft()
 			apiKeyConfigured = parsed.device.llmApiKeyConfigured
 		}
 		loading = false
@@ -184,9 +188,98 @@ fun SettingsScreen(repository: ClaraRepository) {
 						)
 					}
 				}
+				SettingsSection.MEMORY -> memoryStore?.let { draft ->
+					item {
+						MemoryStoreSettingsCard(
+							draft = draft,
+							onChange = { memoryStore = it; notice = null },
+							onSave = {
+								val validation = memoryStore?.validationError()
+								if (validation != null) {
+									error = validation
+								} else {
+									val queued = repository.mutate("settings.update", memoryStore!!.mutationPayload())
+									if (queued.isSuccess) {
+										notice = "Memory backend settings queued for Clara"
+										error = null
+										memoryStore = memoryStore!!.copy(embeddingApiKey = "", llmApiKey = "")
+									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
+								}
+							},
+						)
+					}
+				}
 			}
 		}
 		item { Spacer(Modifier.height(12.dp)) }
+	}
+}
+
+@Composable
+private fun MemoryStoreSettingsCard(
+	draft: MemoryStoreDraft,
+	onChange: (MemoryStoreDraft) -> Unit,
+	onSave: () -> Unit,
+) {
+	QuietCard {
+		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+			Text("Long-term memory backend", style = MaterialTheme.typography.titleLarge)
+			Text(
+				"Where Clara stores embeddings and how confidently similar memories are merged.",
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+			SettingTextField("Memory user ID", draft.userId) { onChange(draft.copy(userId = it)) }
+			SettingTextField("Memory collection", draft.collectionName) { onChange(draft.copy(collectionName = it)) }
+			SettingTextField("Vector store provider", draft.vectorStoreProvider) {
+				onChange(draft.copy(vectorStoreProvider = it))
+			}
+			OutlinedTextField(
+				draft.vectorStoreConfig,
+				{ onChange(draft.copy(vectorStoreConfig = it)) },
+				modifier = Modifier.fillMaxWidth().testTag("Vector store config"),
+				label = { Text("Vector store config") },
+				supportingText = { Text("JSON object; secrets may be entered here only when replacing them") },
+				textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+				minLines = 5,
+			)
+
+			Text("Embeddings", style = MaterialTheme.typography.titleLarge)
+			SettingTextField("Embedder provider", draft.embedderProvider) { onChange(draft.copy(embedderProvider = it)) }
+			SettingTextField("Embedding model", draft.embeddingModel) { onChange(draft.copy(embeddingModel = it)) }
+			SettingTextField("Embedding base URL", draft.embeddingBaseUrl) { onChange(draft.copy(embeddingBaseUrl = it)) }
+			SecretSettingField(
+				label = "Embedding API key",
+				value = draft.embeddingApiKey,
+				configured = draft.embeddingApiKeyConfigured,
+				onChange = { onChange(draft.copy(embeddingApiKey = it)) },
+			)
+			NumberField("Embedding dimensions", draft.embeddingDims) { onChange(draft.copy(embeddingDims = it)) }
+
+			Text("Memory reasoning", style = MaterialTheme.typography.titleLarge)
+			SettingTextField("Memory LLM provider", draft.llmProvider) { onChange(draft.copy(llmProvider = it)) }
+			SettingTextField("Memory LLM model", draft.llmModel) { onChange(draft.copy(llmModel = it)) }
+			SettingTextField("Memory LLM base URL", draft.llmBaseUrl) { onChange(draft.copy(llmBaseUrl = it)) }
+			SecretSettingField(
+				label = "Memory LLM API key",
+				value = draft.llmApiKey,
+				configured = draft.llmApiKeyConfigured,
+				onChange = { onChange(draft.copy(llmApiKey = it)) },
+			)
+			SettingSwitch("Disable history", "Do not retain Mem0's internal change history", draft.disableHistory) {
+				onChange(draft.copy(disableHistory = it))
+			}
+			SettingSwitch("Infer memories", "Let the memory service infer facts before storing", draft.infer) {
+				onChange(draft.copy(infer = it))
+			}
+			DecimalField("Duplicate threshold", draft.duplicateThreshold) {
+				onChange(draft.copy(duplicateThreshold = it))
+			}
+			Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
+				Icon(Icons.Outlined.Save, contentDescription = null)
+				Text("Save memory backend")
+			}
+		}
 	}
 }
 
@@ -381,6 +474,35 @@ private fun SettingSwitch(
 		}
 		Switch(checked = checked, onCheckedChange = onChecked)
 	}
+}
+
+@Composable
+private fun SettingTextField(label: String, value: String, onChange: (String) -> Unit) {
+	OutlinedTextField(
+		value,
+		onChange,
+		modifier = Modifier.fillMaxWidth().testTag(label),
+		label = { Text(label) },
+		singleLine = true,
+	)
+}
+
+@Composable
+private fun SecretSettingField(
+	label: String,
+	value: String,
+	configured: Boolean,
+	onChange: (String) -> Unit,
+) {
+	OutlinedTextField(
+		value,
+		onChange,
+		modifier = Modifier.fillMaxWidth().testTag(label),
+		label = { Text(label) },
+		placeholder = { Text(if (configured) "Configured — leave blank to keep" else "Not configured") },
+		visualTransformation = PasswordVisualTransformation(),
+		singleLine = true,
+	)
 }
 
 @Composable

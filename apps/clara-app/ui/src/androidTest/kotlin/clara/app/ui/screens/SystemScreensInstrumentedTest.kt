@@ -377,6 +377,30 @@ class SystemScreensInstrumentedTest {
 		compose.onNodeWithTag("settings-list").performScrollToIndex(2)
 		compose.onNodeWithText("Automation settings queued for Clara").assertIsDisplayed()
 	}
+
+	@Test
+	fun memoryBackendSettingsPreserveConfiguredSecrets() {
+		val source = FakeSystemSource(mapOf("settings.get" to settingsSnapshot()))
+		compose.setContent { ClaraTheme { SettingsScreen(ClaraRepository(source)) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Memory").performScrollTo().performClick()
+		compose.onNodeWithTag("settings-list").performScrollToIndex(3)
+		compose.onNodeWithTag("Memory collection").performSemanticsAction(SemanticsActions.SetText) { action ->
+			action(AnnotatedString("clara_phone_memories"))
+		}
+		compose.onNodeWithText("Save memory backend").performScrollTo().performClick()
+		compose.runOnIdle {
+			assertEquals("settings.update", source.enqueued.single().first)
+			val patch = source.enqueued.single().second["patch"] as JsonObject
+			val mem0 = ((patch["memoryStore"] as JsonObject)["mem0"] as JsonObject)
+			assertEquals("clara_phone_memories", mem0["collectionName"]?.toString()?.trim('"'))
+			assertFalse(mem0.containsKey("embeddingApiKey"))
+			assertFalse(mem0.containsKey("llmApiKey"))
+		}
+		compose.onNodeWithTag("settings-list").performScrollToIndex(2)
+		compose.onNodeWithText("Memory backend settings queued for Clara").assertIsDisplayed()
+	}
 }
 
 private fun settingsSnapshot(): JsonObject =
@@ -400,6 +424,14 @@ private fun settingsSnapshot(): JsonObject =
 			put("toolIntentGuard", buildJsonObject {
 				put("enabled", true); put("preTurnPhrases", buildJsonArray { add(JsonPrimitive("check")) })
 				put("postTurnPhrases", buildJsonArray { add(JsonPrimitive("I will save")) })
+			})
+			put("memoryStore", buildJsonObject {
+				put("mem0", buildJsonObject {
+					put("userId", "user-1"); put("collectionName", "clara_memories"); put("vectorStoreProvider", "pgvector")
+					put("vectorStoreConfig", buildJsonObject { put("host", "127.0.0.1") })
+					put("embeddingModel", "local-embed"); put("embeddingApiKeyConfigured", true); put("embeddingDims", 768)
+					put("llmApiKeyConfigured", true); put("disableHistory", true); put("infer", false); put("duplicateThreshold", 0.96)
+				})
 			})
 		})
 	}
