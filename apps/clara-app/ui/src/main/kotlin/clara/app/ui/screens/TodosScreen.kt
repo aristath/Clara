@@ -33,10 +33,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,8 @@ import clara.app.ui.model.bool
 import clara.app.ui.model.int
 import clara.app.ui.model.objectValue
 import clara.app.ui.model.string
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -151,11 +155,20 @@ fun TodosScreen(repository: ClaraRepository) {
 	val flow = remember(repository) { repository.observeRows("todos") }
 	val rawRows by flow.collectAsState(initial = repository.rows("todos"))
 	val all = remember(rawRows) { todoRows(rawRows) }
-	var completed by remember { mutableStateOf(false) }
-	var editing by remember { mutableStateOf<TodoRow?>(null) }
-	var creating by remember { mutableStateOf(false) }
+	var completed by rememberSaveable { mutableStateOf(false) }
+	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_TODO_EDITOR_KEY).orEmpty()) }
 	var deleting by remember { mutableStateOf<TodoRow?>(null) }
 	val visible = all.filter { it.done == completed }
+	val editing = editorTarget.toIntOrNull()?.let { id -> all.firstOrNull { it.id == id } }
+	val creating = editorTarget == NEW_TODO_TARGET
+	fun openEditor(target: String) {
+		editorTarget = target
+		repository.saveDraft(ACTIVE_TODO_EDITOR_KEY, target)
+	}
+	fun closeEditor() {
+		editorTarget = ""
+		repository.saveDraft(ACTIVE_TODO_EDITOR_KEY, null)
+	}
 
 	Box(Modifier.fillMaxSize()) {
 	Column(Modifier.fillMaxSize()) {
@@ -191,7 +204,7 @@ fun TodosScreen(repository: ClaraRepository) {
 						todo = todo,
 						dependencyNames = todo.dependencies.mapNotNull { dependency -> all.firstOrNull { it.id == dependency }?.title },
 						onDone = { repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
-						onEdit = { editing = todo },
+						onEdit = { openEditor(todo.id.toString()) },
 						onDelete = { deleting = todo },
 						onMove = { direction -> moveTodo(repository, all, todo, direction) },
 					)
@@ -201,24 +214,35 @@ fun TodosScreen(repository: ClaraRepository) {
 		}
 	}
 		FloatingActionButton(
-			onClick = { creating = true },
+			onClick = { openEditor(NEW_TODO_TARGET) },
 			modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
 		) { Icon(Icons.Outlined.Add, contentDescription = "Add todo") }
 	}
 
 	if (creating || editing != null) {
 		val todo = editing
+		val draftKey = todoDraftKey(todo?.id)
+		val initial =
+			remember(draftKey) {
+				parseStoredTodoDraft(repository.loadDraft(draftKey))
+					?: todo?.let {
+						TodoDraft(it.title, it.description, it.priority, it.tags.joinToString(", "), it.due.orEmpty(), it.dependencies.toSet())
+					} ?: TodoDraft()
+			}
 		TodoEditor(
-			initial =
-				todo?.let {
-					TodoDraft(it.title, it.description, it.priority, it.tags.joinToString(", "), it.due.orEmpty(), it.dependencies.toSet())
-				} ?: TodoDraft(),
+			initial = initial,
+			isNew = creating,
 			availableDependencies = all.filter { it.id != todo?.id },
-			onDismiss = { creating = false; editing = null },
+			onDraft = { repository.saveDraft(draftKey, storedTodoDraft(it)) },
+			onDismiss = {
+				repository.saveDraft(draftKey, null)
+				closeEditor()
+			},
 			onSave = { draft ->
-				repository.mutate(if (todo == null) "todo.create" else "todo.update", draft.payload(todo?.id))
-				creating = false
-				editing = null
+				if (repository.mutate(if (todo == null) "todo.create" else "todo.update", draft.payload(todo?.id)).isSuccess) {
+					repository.saveDraft(draftKey, null)
+					closeEditor()
+				}
 			},
 		)
 	}
@@ -297,15 +321,21 @@ private fun moveTodo(
 @Composable
 private fun TodoEditor(
 	initial: TodoDraft,
+	isNew: Boolean,
 	availableDependencies: List<TodoRow>,
+	onDraft: (TodoDraft) -> Unit,
 	onDismiss: () -> Unit,
 	onSave: (TodoDraft) -> Unit,
 ) {
 	var draft by remember(initial) { mutableStateOf(initial) }
 	val error = draft.validationError()
+	LaunchedEffect(draft) {
+		delay(250)
+		onDraft(draft)
+	}
 	AlertDialog(
 		onDismissRequest = onDismiss,
-		title = { Text(if (initial.title.isBlank()) "New todo" else "Edit todo") },
+		title = { Text(if (isNew) "New todo" else "Edit todo") },
 		text = {
 			Column(
 				Modifier.verticalScroll(rememberScrollState()),
@@ -351,3 +381,32 @@ private fun TodoEditor(
 		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
 	)
 }
+
+internal fun storedTodoDraft(draft: TodoDraft): String =
+	buildJsonObject {
+		put("title", draft.title)
+		put("description", draft.description)
+		put("priority", draft.priority)
+		put("tags", draft.tags)
+		put("due", draft.due)
+		put("dependencyIds", buildJsonArray { draft.dependencyIds.sorted().forEach { add(JsonPrimitive(it)) } })
+	}.toString()
+
+internal fun parseStoredTodoDraft(value: String?): TodoDraft? =
+	runCatching {
+		if (value == null) return null
+		val row = Json.parseToJsonElement(value) as JsonObject
+		TodoDraft(
+			title = row.string("title").orEmpty(),
+			description = row.string("description").orEmpty(),
+			priority = row.string("priority") ?: "normal",
+			tags = row.string("tags").orEmpty(),
+			due = row.string("due").orEmpty(),
+			dependencyIds = row.arrayValue("dependencyIds")?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }?.toSet().orEmpty(),
+		)
+	}.getOrNull()
+
+private fun todoDraftKey(id: Int?): String = "todo:${id ?: "new"}"
+
+private const val NEW_TODO_TARGET = "new"
+private const val ACTIVE_TODO_EDITOR_KEY = "todo:active-editor"

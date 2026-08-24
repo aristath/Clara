@@ -255,7 +255,7 @@ private class FakeChatController(
 	override fun attach(): () -> Unit = {}
 }
 
-private class FakePrimarySource(
+internal class FakePrimarySource(
 	private val rpc: Map<String, JsonElement> = emptyMap(),
 	private val rows: Map<String, List<JsonObject>> = emptyMap(),
 	private val uploadResult: UploadResult? = null,
@@ -263,10 +263,13 @@ private class FakePrimarySource(
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "LAN_V4"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
+	val drafts = mutableMapOf<String, String>()
 
 	override fun rows(entity: String): List<JsonObject> = rows[entity].orEmpty()
-	override fun loadDraft(key: String): String? = null
-	override fun saveDraft(key: String, value: String?) = Unit
+	override fun loadDraft(key: String): String? = drafts[key]
+	override fun saveDraft(key: String, value: String?) {
+		if (value == null) drafts.remove(key) else drafts[key] = value
+	}
 	override fun enqueue(op: String, payload: JsonObject): Boolean = true.also { enqueued += op to payload }
 	override suspend fun rpc(method: String, params: JsonObject): JsonElement = rpc[method] ?: error("missing $method")
 	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile = error("unused")

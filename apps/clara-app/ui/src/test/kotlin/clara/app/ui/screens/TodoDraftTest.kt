@@ -19,4 +19,12 @@ class TodoDraftTest {
 		assertEquals("[2,4]", payload["dependencyIds"].toString())
 		assertEquals("9", (payload["dueAt"] as kotlinx.serialization.json.JsonObject)["hour"].toString())
 	}
+
+	@Test
+	fun `todo drafts round trip through durable storage`() {
+		val draft = TodoDraft("Call", "Bring notes", "urgent", "work, phone", "2026-08-25 09:30", setOf(4, 2))
+
+		assertEquals(draft, parseStoredTodoDraft(storedTodoDraft(draft)))
+		assertNull(parseStoredTodoDraft("{broken"))
+	}
 }

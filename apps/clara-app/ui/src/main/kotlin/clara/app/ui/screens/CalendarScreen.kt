@@ -37,10 +37,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,8 @@ import clara.app.ui.model.bool
 import clara.app.ui.model.int
 import clara.app.ui.model.objectValue
 import clara.app.ui.model.string
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -194,12 +198,24 @@ fun CalendarScreen(repository: ClaraRepository) {
 	val flow = remember(repository) { repository.observeRows("events") }
 	val raw by flow.collectAsState(initial = repository.rows("events"))
 	val events = remember(raw) { eventRows(raw) }
-	var mode by remember { mutableStateOf(CalendarMode.AGENDA) }
-	var month by remember { mutableStateOf(YearMonth.now()) }
-	var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-	var editing by remember { mutableStateOf<EventRow?>(null) }
-	var creating by remember { mutableStateOf(false) }
+	var modeName by rememberSaveable { mutableStateOf(CalendarMode.AGENDA.name) }
+	var monthValue by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+	var selectedDateValue by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_EVENT_EDITOR_KEY).orEmpty()) }
 	var deleting by remember { mutableStateOf<EventRow?>(null) }
+	val mode = runCatching { CalendarMode.valueOf(modeName) }.getOrDefault(CalendarMode.AGENDA)
+	val month = runCatching { YearMonth.parse(monthValue) }.getOrDefault(YearMonth.now())
+	val selectedDate = runCatching { LocalDate.parse(selectedDateValue) }.getOrDefault(LocalDate.now())
+	val editing = editorTarget.toIntOrNull()?.let { id -> events.firstOrNull { it.id == id } }
+	val creating = editorTarget == NEW_EVENT_TARGET
+	fun openEditor(target: String) {
+		editorTarget = target
+		repository.saveDraft(ACTIVE_EVENT_EDITOR_KEY, target)
+	}
+	fun closeEditor() {
+		editorTarget = ""
+		repository.saveDraft(ACTIVE_EVENT_EDITOR_KEY, null)
+	}
 
 	Box(Modifier.fillMaxSize()) {
 		Column(Modifier.fillMaxSize()) {
@@ -208,17 +224,17 @@ fun CalendarScreen(repository: ClaraRepository) {
 				horizontalArrangement = Arrangement.spacedBy(8.dp),
 				verticalAlignment = Alignment.CenterVertically,
 			) {
-				FilterChip(mode == CalendarMode.MONTH, { mode = CalendarMode.MONTH }, label = { Text("Month") })
-				FilterChip(mode == CalendarMode.AGENDA, { mode = CalendarMode.AGENDA }, label = { Text("Agenda") })
+				FilterChip(mode == CalendarMode.MONTH, { modeName = CalendarMode.MONTH.name }, label = { Text("Month") })
+				FilterChip(mode == CalendarMode.AGENDA, { modeName = CalendarMode.AGENDA.name }, label = { Text("Agenda") })
 				Spacer(Modifier.weight(1f))
-				TextButton(onClick = { month = YearMonth.now(); selectedDate = LocalDate.now() }) { Text("Today") }
+				TextButton(onClick = { monthValue = YearMonth.now().toString(); selectedDateValue = LocalDate.now().toString() }) { Text("Today") }
 			}
 			when (mode) {
-				CalendarMode.MONTH -> MonthView(month, selectedDate, events, { month = it }, { selectedDate = it }, { editing = it })
-				CalendarMode.AGENDA -> AgendaView(events, onEdit = { editing = it }, onDelete = { deleting = it })
+				CalendarMode.MONTH -> MonthView(month, selectedDate, events, { monthValue = it.toString() }, { selectedDateValue = it.toString() }, { openEditor(it.id.toString()) })
+				CalendarMode.AGENDA -> AgendaView(events, onEdit = { openEditor(it.id.toString()) }, onDelete = { deleting = it })
 			}
 		}
-		FloatingActionButton(onClick = { creating = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+		FloatingActionButton(onClick = { openEditor(NEW_EVENT_TARGET) }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
 			Icon(Icons.Outlined.Add, contentDescription = "Add event")
 		}
 	}
@@ -226,30 +242,41 @@ fun CalendarScreen(repository: ClaraRepository) {
 	if (creating || editing != null) {
 		val event = editing
 		val now = LocalDateTime.now().withSecond(0).withNano(0)
+		val draftKey = eventDraftKey(event?.id)
+		val initial =
+			remember(draftKey) {
+				parseStoredEventDraft(repository.loadDraft(draftKey))
+					?: event?.let {
+						EventDraft(
+							title = it.title,
+							description = it.description,
+							allDay = it.allDay,
+							start = if (it.allDay) it.start.toLocalDate().format(eventDate) else it.start.format(eventDateTime),
+							end =
+								if (it.allDay) {
+									eventEnd(it).minusDays(if (it.duration == "PT0S") 0 else 1).toLocalDate().format(eventDate)
+								} else {
+									eventEnd(it).format(eventDateTime)
+								},
+							recurrence = it.recurrence ?: "none",
+							location = it.location,
+							timeZone = it.timeZone,
+						)
+					} ?: EventDraft(start = now.format(eventDateTime), end = now.plusHours(1).format(eventDateTime))
+			}
 		EventEditor(
-			initial =
-				event?.let {
-					EventDraft(
-						title = it.title,
-						description = it.description,
-						allDay = it.allDay,
-						start = if (it.allDay) it.start.toLocalDate().format(eventDate) else it.start.format(eventDateTime),
-						end =
-							if (it.allDay) {
-								eventEnd(it).minusDays(if (it.duration == "PT0S") 0 else 1).toLocalDate().format(eventDate)
-							} else {
-								eventEnd(it).format(eventDateTime)
-							},
-						recurrence = it.recurrence ?: "none",
-						location = it.location,
-						timeZone = it.timeZone,
-					)
-				} ?: EventDraft(start = now.format(eventDateTime), end = now.plusHours(1).format(eventDateTime)),
-			onDismiss = { creating = false; editing = null },
+			initial = initial,
+			isNew = creating,
+			onDraft = { repository.saveDraft(draftKey, storedEventDraft(it)) },
+			onDismiss = {
+				repository.saveDraft(draftKey, null)
+				closeEditor()
+			},
 			onSave = { draft ->
-				repository.mutate(if (event == null) "event.create" else "event.update", draft.payload(event?.id))
-				creating = false
-				editing = null
+				if (repository.mutate(if (event == null) "event.create" else "event.update", draft.payload(event?.id)).isSuccess) {
+					repository.saveDraft(draftKey, null)
+					closeEditor()
+				}
 			},
 		)
 	}
@@ -361,15 +388,21 @@ private fun eventEnd(event: EventRow): LocalDateTime =
 @Composable
 private fun EventEditor(
 	initial: EventDraft,
+	isNew: Boolean,
+	onDraft: (EventDraft) -> Unit,
 	onDismiss: () -> Unit,
 	onSave: (EventDraft) -> Unit,
 ) {
 	var draft by remember(initial) { mutableStateOf(initial) }
 	var choosingTimeZone by remember { mutableStateOf(false) }
 	val error = draft.validationError()
+	LaunchedEffect(draft) {
+		delay(250)
+		onDraft(draft)
+	}
 	AlertDialog(
 		onDismissRequest = onDismiss,
-		title = { Text(if (initial.title.isBlank()) "New event" else "Edit event") },
+		title = { Text(if (isNew) "New event" else "Edit event") },
 		text = {
 			Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
 				OutlinedTextField(draft.title, { draft = draft.copy(title = it) }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
@@ -444,7 +477,7 @@ private fun TimeZonePicker(
 	onSelect: (String) -> Unit,
 	onDismiss: () -> Unit,
 ) {
-	var query by remember { mutableStateOf("") }
+	var query by rememberSaveable { mutableStateOf("") }
 	val zones = remember(query) { availableTimeZones(query) }
 	AlertDialog(
 		onDismissRequest = onDismiss,
@@ -474,3 +507,36 @@ private fun TimeZonePicker(
 		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
 	)
 }
+
+internal fun storedEventDraft(draft: EventDraft): String =
+	buildJsonObject {
+		put("title", draft.title)
+		put("description", draft.description)
+		put("allDay", draft.allDay)
+		put("start", draft.start)
+		put("end", draft.end)
+		put("recurrence", draft.recurrence)
+		put("location", draft.location)
+		put("timeZone", draft.timeZone)
+	}.toString()
+
+internal fun parseStoredEventDraft(value: String?): EventDraft? =
+	runCatching {
+		if (value == null) return null
+		val row = Json.parseToJsonElement(value) as JsonObject
+		EventDraft(
+			title = row.string("title").orEmpty(),
+			description = row.string("description").orEmpty(),
+			allDay = row.bool("allDay") ?: false,
+			start = row.string("start").orEmpty(),
+			end = row.string("end").orEmpty(),
+			recurrence = row.string("recurrence") ?: "none",
+			location = row.string("location").orEmpty(),
+			timeZone = row.string("timeZone") ?: ZoneId.systemDefault().id,
+		)
+	}.getOrNull()
+
+private fun eventDraftKey(id: Int?): String = "event:${id ?: "new"}"
+
+private const val NEW_EVENT_TARGET = "new"
+private const val ACTIVE_EVENT_EDITOR_KEY = "event:active-editor"
