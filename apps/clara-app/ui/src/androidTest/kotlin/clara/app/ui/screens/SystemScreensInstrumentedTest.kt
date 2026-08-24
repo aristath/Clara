@@ -113,6 +113,8 @@ private class FakeSystemSource(
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
 
 	override fun rows(entity: String): List<JsonObject> = emptyList()
+	override fun loadDraft(key: String): String? = null
+	override fun saveDraft(key: String, value: String?) = Unit
 
 	override fun enqueue(op: String, payload: JsonObject): Boolean {
 		enqueued += op to payload

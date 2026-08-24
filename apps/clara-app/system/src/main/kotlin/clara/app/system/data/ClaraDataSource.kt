@@ -19,6 +19,13 @@ interface ClaraDataSource : AutoCloseable {
 
 	fun rows(entity: String): List<JsonObject>
 
+	fun loadDraft(key: String): String?
+
+	fun saveDraft(
+		key: String,
+		value: String?,
+	)
+
 	fun enqueue(
 		op: String,
 		payload: JsonObject,
@@ -55,6 +62,17 @@ class ServiceClaraDataSource(
 	override fun rows(entity: String): List<JsonObject> =
 		DataSyncService.INSTANCE?.mirrorRows(entity)
 			?: mirror.rows(entity).values.mapNotNull(MirrorJson::parseObject)
+
+	override fun loadDraft(key: String): String? =
+		DataSyncService.INSTANCE?.db?.loadDraft(key) ?: mirror.loadDraft(key)
+
+	override fun saveDraft(
+		key: String,
+		value: String?,
+	) {
+		val target = DataSyncService.INSTANCE?.db ?: mirror
+		if (value == null) target.deleteDraft(key) else target.saveDraft(key, value)
+	}
 
 	override fun enqueue(
 		op: String,

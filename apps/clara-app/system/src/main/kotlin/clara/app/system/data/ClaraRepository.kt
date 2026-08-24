@@ -25,6 +25,13 @@ class ClaraRepository(
 
 	fun rows(entity: String): List<JsonObject> = source.rows(entity)
 
+	fun loadDraft(key: String): String? = source.loadDraft(key)
+
+	fun saveDraft(
+		key: String,
+		value: String?,
+	) = source.saveDraft(key, value)
+
 	fun observeRows(entity: String): Flow<List<JsonObject>> = source.revision.map { source.rows(entity) }
 
 	fun mutate(
