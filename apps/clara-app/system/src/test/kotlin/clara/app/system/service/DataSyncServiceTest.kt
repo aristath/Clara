@@ -8,6 +8,19 @@ import kotlin.test.assertTrue
 
 class DataSyncServiceTest {
 	@Test
+	fun `superseded dial cannot close its replacement`() {
+		val oldAttempt = Any()
+		val replacement = Any()
+		val closed = mutableListOf<Any>()
+
+		val remaining = releaseOwnedConnection(oldAttempt, replacement, closed::add)
+
+		assertTrue(remaining === replacement)
+		assertTrue(closed.single() === oldAttempt)
+		assertTrue(releaseOwnedConnection(replacement, replacement, closed::add) == null)
+	}
+
+	@Test
 	fun `pipe operations leave the caller thread`() {
 		val caller = Executors.newSingleThreadExecutor { task -> Thread(task, "android-main-test") }.asCoroutineDispatcher()
 		val pipe = Executors.newSingleThreadExecutor { task -> Thread(task, "clara-pipe-io-test") }.asCoroutineDispatcher()
