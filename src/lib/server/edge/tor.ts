@@ -1,22 +1,28 @@
 /**
- * Tor supervisor (M4 spike) — the box's Tor floor rung.
+ * Tor supervisor (M4) — the box's Tor floor rung.
  *
- * Spawns + supervises a tor process with a v3 hidden service whose HS key IS
- * the box device key (Ed25519), so the onion address is deterministic —
- * derivable from the QR pubkey, no second identity. The hidden service maps
- * the onion's pipe port to the loopback pipe port.
+ * Spawns + supervises a tor process with a v3 hidden service mapping the
+ * onion's pipe port to the loopback pipe port. The HS key is TOR-MANAGED:
+ * tor 0.4.9 refuses every base32/`ed25519:` text seed format for
+ * `hs_ed25519_secret_key` (verified: it silently generates a random key
+ * instead), so the onion is a stable-random address PERSISTED in the hs
+ * dir (survives restarts/reboots) — not derivable from the box identity.
+ * Container rebuild ⇒ new onion ⇒ re-pair (documented, acceptable).
  *
  * Guarantees:
  *  - restart on crash with backoff (death is the normal state)
  *  - no orphaned tor on core exit (stop() + synchronous kill on process 'exit')
  *  - ready = "Bootstrapped 100%" observed + hostname file present
+ *  - self-healing key state: invalid (non-tor) secret files and stale
+ *    derived files are removed before spawn; tor re-derives everything
+ *    from its secret key at every start
  */
 
 import { spawn, type ChildProcess } from "node:child_process"
-import { createHash, createPrivateKey } from "node:crypto"
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { createPrivateKey } from "node:crypto"
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { edgeDir, getBoxIdentity } from "./identity"
+import { edgeDir } from "./identity"
 
 const TOR_DIR = join(edgeDir(), "tor")
 const HS_DIR = join(TOR_DIR, "hs")
@@ -50,32 +56,33 @@ export function seedFromKeyPem(pem: string): string {
 	return der.subarray(der.length - 32).toString("base64")
 }
 
-/** The box identity's seed (the Tor HS key input). */
-export function identitySeedBase64(): string {
-	const identity = getBoxIdentity()
-	return seedFromKeyPem(readFileSync(identity.keyPath, "utf8"))
-}
-
 /**
- * Tor's HS v3 secret key file content: a 66-byte seed in base32 (no
- * padding) — the standard `hs_ed25519_secret_key` format.
- *
- * The seed is DETERMINISTIC from the box identity:
- *   seed66 = identitySeed(32) || sha256("clara-pipe-v3-auth" || identitySeed)(32) || 00 00
- * tor derives the v3 ADDRESS from the first 32 bytes (a curve25519 key) and
- * the AUTH signing key from the next 32 — so the onion is a pure function
- * of the box identity: stable across containers, rebuilds, and restarts.
- *
- * (An earlier version wrote `ed25519:<base32(32 bytes)>` — NOT a valid tor
- * format. tor ignored it, generated a random key, and then the supervisor's
- * idempotent rewrite of the invalid file blocked any regeneration: the onion
- * silently died. Fixed by using the real seed format.)
+ * The HS secret key file (when present) is tor's own — it always starts
+ * with this binary header (written by tor itself, e.g. 96-byte
+ * `== ed25519v1-secret: type0 ==` blobs). Anything else in that file is
+ * legacy garbage from older supervisor versions and must be removed so
+ * tor can regenerate (an invalid file blocks regeneration: tor dies with
+ * "set_options(): Bug: ... broken state.").
  */
-export function hsSecretKeyFileContent(seedBase64: string): string {
-	const seed32 = Buffer.from(seedBase64, "base64")
-	const authSeed = createHash("sha256").update("clara-pipe-v3-auth").update(seed32).digest()
-	const seed66 = Buffer.concat([seed32, authSeed, Buffer.from([0x00, 0x00])])
-	return base32Encode(seed66)
+const TOR_SECRET_KEY_HEADER = "== ed25519v1-secret:"
+const SECRET_KEY_PATH = join(HS_DIR, "hs_ed25519_secret_key")
+
+/** Remove key-state that would make tor refuse to start (see header). */
+function healHsKeyState(): void {
+	if (existsSync(SECRET_KEY_PATH)) {
+		const head = readFileSync(SECRET_KEY_PATH).subarray(0, TOR_SECRET_KEY_HEADER.length).toString("utf8")
+		if (head !== TOR_SECRET_KEY_HEADER) {
+			rmSync(SECRET_KEY_PATH, { force: true })
+		}
+	}
+	// Derived files: tor re-derives both from the secret key at every
+	// start. Deleting them before spawn is always safe and fixes stale
+	// state left by a different key generation (a public key that
+	// mismatches the secret makes tor die with "broken state" and block
+	// regeneration — verified on tor 0.4.9.11).
+	for (const name of ["hs_ed25519_public_key", "hostname"]) {
+		rmSync(join(HS_DIR, name), { force: true })
+	}
 }
 
 export function buildTorrc(pipePort: number): string {
@@ -182,7 +189,9 @@ export function startTorSupervisor(pipePort: number, opts: TorSupervisorOptions 
 	// tor refuses to start if the HS dir (which holds the secret key) is
 	// group/world readable.
 	chmodSync(HS_DIR, 0o700)
-	writeFileSync(join(HS_DIR, "hs_ed25519_secret_key"), hsSecretKeyFileContent(identitySeedBase64()), { mode: 0o600 })
+	// The HS key is tor-managed: tor 0.4.9 ignores every base32/`ed25519:`
+	// text seed we could write, so we never write one — tor generates a
+	// random key on first start and persists it (stable onion).
 	writeFileSync(TORRC_PATH, buildTorrc(pipePort))
 
 	const state: TorState = { running: false, onionAddress: null }
@@ -202,6 +211,11 @@ export function startTorSupervisor(pipePort: number, opts: TorSupervisorOptions 
 
 	function spawnTor(): void {
 		if (stopping) return
+		// Remove key state that would make tor refuse to start (invalid
+		// legacy secret files, stale derived files). tor re-derives the
+		// public key + hostname from its secret key at every start, and
+		// regenerates the whole key from scratch if the secret is gone.
+		healHsKeyState()
 		const child = spawn(opts.torBinary ?? "tor", ["-f", TORRC_PATH], {
 			stdio: ["ignore", "pipe", "pipe"],
 			detached: true,

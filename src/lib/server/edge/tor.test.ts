@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
@@ -89,20 +89,40 @@ describe("tor supervisor", () => {
 		expect(rebuiltDer.equals(originalDer)).toBe(true)
 	})
 
-	it("writes tor's HS v3 secret key as a deterministic 66-byte seed", async () => {
-		const { hsSecretKeyFileContent, base32Encode } = await importTor()
-		const { createHash } = await import("node:crypto")
-		const seed32 = Buffer.alloc(32, 7)
-		const content = hsSecretKeyFileContent(seed32.toString("base64"))
-		// The classic tor v3 format: 66-byte seed in base32, no padding,
-		// no prefix — and DERIVED from the identity (stable onion across
-		// containers/restarts): seed32 || sha256("clara-pipe-v3-auth" || seed32) || 00 00.
-		const authSeed = createHash("sha256").update("clara-pipe-v3-auth").update(seed32).digest()
-		const expected = base32Encode(Buffer.concat([seed32, authSeed, Buffer.from([0x00, 0x00])]))
-		expect(content).toBe(expected)
-		expect(content).toMatch(/^[A-Z2-7]{106}$/)
-		// Same identity -> same seed (idempotent rewrite is a no-op for tor).
-		expect(hsSecretKeyFileContent(seed32.toString("base64"))).toBe(content)
+	it("removes an invalid (non-tor) secret key so tor can regenerate", async () => {
+		// Regression: legacy supervisor versions wrote base32/`ed25519:`
+		// text files that tor 0.4.9 does NOT accept — and an existing
+		// invalid file also blocks tor's own regeneration ("broken state.
+		// Dying."). The supervisor must remove anything that is not
+		// tor's own binary key format before spawning.
+		const tor = await importTor()
+		const fake = join(dir, "fake-tor-badkey")
+		writeFakeTor(fake)
+		const secretKey = join(dir, "edge", "tor", "hs", "hs_ed25519_secret_key")
+		tor.startTorSupervisor(4196, {
+			torBinary: fake,
+			backoffMs: [10],
+		})
+		// A legacy invalid file (base32 text) placed where tor's own key
+		// would be — tor refuses to load this AND to regenerate over it.
+		await tor.stopTorSupervisor()
+		writeFileSync(
+			secretKey,
+			"INVALID-TOR-SECRET-KEY",
+		)
+		const state2 = tor.startTorSupervisor(4196, {
+			torBinary: fake,
+			backoffMs: [10],
+		})
+		await poll(
+			() => state2,
+			(s) => s.running && s.onionAddress !== null,
+			10_000,
+		)
+		// The invalid file was removed (tor's fake stands in for regeneration).
+		expect(existsSync(secretKey)).toBe(false)
+		expect(state2.onionAddress).toMatch(/^[a-z0-9]{56}\.onion$/)
+		await tor.stopTorSupervisor()
 	})
 
 	it("builds the torrc with the loopback pipe mapping", async () => {
@@ -162,6 +182,30 @@ describe("tor supervisor", () => {
 		)
 		expect(events).toContain("edge.tor.restarting")
 		expect(events).toContain("edge.tor.ready")
+		await tor.stopTorSupervisor()
+	})
+
+	it("clears stale derived key files that mismatch the secret key", async () => {
+		// Regression: tor 0.4.9 refuses to load the secret key while an
+		// hs_ed25519_public_key from a DIFFERENT generation is present
+		// ("set_options(): Bug: ... broken state. Dying.") and blocks
+		// regeneration. The supervisor must delete the derived files
+		// (tor re-derives them from the secret key) before spawning.
+		const tor = await importTor()
+		const fake = join(dir, "fake-tor-stale")
+		writeFakeTor(fake)
+		const staleKey = join(dir, "edge", "tor", "hs", "hs_ed25519_public_key")
+		tor.startTorSupervisor(4197, { torBinary: fake, backoffMs: [10] })
+		await tor.stopTorSupervisor()
+		writeFileSync(staleKey, "STALE-PUBLIC-KEY-FROM-OLD-GENERATION\n", { mode: 0o600 })
+		const state = tor.startTorSupervisor(4197, { torBinary: fake, backoffMs: [10] })
+		await poll(
+			() => state,
+			(s) => s.running && s.onionAddress !== null,
+			10_000,
+		)
+		expect(existsSync(staleKey)).toBe(false)
+		expect(state.onionAddress).toMatch(/^[a-z0-9]{56}\.onion$/)
 		await tor.stopTorSupervisor()
 	})
 })
