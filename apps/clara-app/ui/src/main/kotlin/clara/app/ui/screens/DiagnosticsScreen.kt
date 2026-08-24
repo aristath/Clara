@@ -12,10 +12,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,8 +32,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
+import clara.app.system.data.FailedChange
 import clara.app.ui.components.QuietCard
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
@@ -115,6 +121,8 @@ fun DiagnosticsScreen(repository: ClaraRepository) {
 	var loading by remember { mutableStateOf(true) }
 	var diagnostics by remember { mutableStateOf<DiagnosticsSnapshot?>(null) }
 	var activity by remember { mutableStateOf<List<ActivityRow>>(emptyList()) }
+	var failedChanges by remember { mutableStateOf<List<FailedChange>>(emptyList()) }
+	var discard by remember { mutableStateOf<FailedChange?>(null) }
 	var error by remember { mutableStateOf<String?>(null) }
 	var notice by remember { mutableStateOf<String?>(null) }
 
@@ -125,6 +133,7 @@ fun DiagnosticsScreen(repository: ClaraRepository) {
 		val activityResult = repository.read("activity.list", buildJsonObject { put("limit", 100) })
 		diagnostics = parseDiagnostics(diagnosticsResult.getOrNull() as? JsonObject)
 		activity = parseActivity(activityResult.getOrNull() as? JsonObject)
+		failedChanges = repository.failedChanges()
 		error = listOf(diagnosticsResult, activityResult).firstOrNull { it.isFailure }?.exceptionOrNull()?.message
 		loading = false
 	}
@@ -148,6 +157,38 @@ fun DiagnosticsScreen(repository: ClaraRepository) {
 		}
 		error?.let { item { Text("Live diagnostics are unavailable: $it", color = MaterialTheme.colorScheme.error) } }
 		notice?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+		if (failedChanges.isNotEmpty()) {
+			item {
+				Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+					Text("Changes that need you", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.error)
+					Text(
+						if (failedChanges.size == 1) {
+							"Clara couldn't apply this change. Retry it, or discard it if you no longer want it."
+						} else {
+							"Clara couldn't apply these ${failedChanges.size} changes. Retry them, or discard any you no longer want."
+						},
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+				}
+			}
+			items(failedChanges, key = { it.idemKey }) { change ->
+				FailedChangeCard(
+					change = change,
+					onRetry = {
+						val result = repository.retryFailedChange(change.idemKey)
+						if (result.isSuccess) {
+							failedChanges = failedChanges.filterNot { it.idemKey == change.idemKey }
+							notice = "${failedOperationLabel(change.operation)} queued to retry"
+						} else {
+							notice = "That change is no longer waiting for recovery"
+							failedChanges = repository.failedChanges()
+						}
+					},
+					onDiscard = { discard = change },
+				)
+			}
+		}
 		diagnostics?.let { snapshot ->
 			item {
 				DiagnosticFact(Icons.Outlined.Cloud, "LLM", if (snapshot.llmHealthy) "Healthy" else "Offline", snapshot.model)
@@ -213,7 +254,91 @@ fun DiagnosticsScreen(repository: ClaraRepository) {
 		}
 		item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 12.dp)) }
 	}
+
+	discard?.let { change ->
+		val label = failedOperationLabel(change.operation)
+		AlertDialog(
+			onDismissRequest = { discard = null },
+			title = { Text("Discard $label?") },
+			text = { Text("This removes the unapplied phone change. Clara's current data will stay as it is.") },
+			confirmButton = {
+				TextButton(
+					onClick = {
+						val result = repository.discardFailedChange(change.idemKey)
+						failedChanges = repository.failedChanges()
+						notice = if (result.isSuccess) "$label discarded" else "That change was already resolved"
+						discard = null
+					},
+					modifier = Modifier.semantics { contentDescription = "Confirm discard $label" },
+				) { Text("Discard", color = MaterialTheme.colorScheme.error) }
+			},
+			dismissButton = { TextButton(onClick = { discard = null }) { Text("Keep change") } },
+		)
+	}
 }
+
+@Composable
+private fun FailedChangeCard(
+	change: FailedChange,
+	onRetry: () -> Unit,
+	onDiscard: () -> Unit,
+) {
+	val label = failedOperationLabel(change.operation)
+	QuietCard {
+		Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+			Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+				Icon(Icons.Outlined.SyncProblem, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+				Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+					Text(label, style = MaterialTheme.typography.titleMedium)
+					Text(
+						if (change.attempts == 1) "Clara tried once" else "Clara tried ${change.attempts} times",
+						style = MaterialTheme.typography.labelSmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+					Text(failedChangeReason(change.error), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+				}
+			}
+			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f)) { Text("Discard") }
+				Button(onClick = onRetry, modifier = Modifier.weight(1f)) { Text("Retry") }
+			}
+		}
+	}
+}
+
+internal fun failedOperationLabel(operation: String): String =
+	when (operation) {
+		"chat.send" -> "Send message"
+		"chat.steer" -> "Steer chat"
+		"chat.stop" -> "Stop chat"
+		"chatEmbeddings.index" -> "Index chat memory"
+		"device.revoke" -> "Revoke device"
+		"device.revokeAll" -> "Revoke every device"
+		"event.create" -> "Create event"
+		"event.update" -> "Update event"
+		"event.delete" -> "Delete event"
+		"file.write" -> "Save file"
+		"file.rename" -> "Rename file"
+		"file.delete" -> "Delete file"
+		"identity.update" -> "Update identity"
+		"memory.delete" -> "Delete memory"
+		"memory.reinforce" -> "Reinforce memory"
+		"profile.update" -> "Update profile"
+		"session.agent" -> "Change chat agent"
+		"session.archive" -> "Archive chat"
+		"session.compact" -> "Compact chat"
+		"session.create" -> "Create chat"
+		"session.delete" -> "Delete chat"
+		"session.rename" -> "Rename chat"
+		"settings.update" -> "Save settings"
+		"todo.create" -> "Create todo"
+		"todo.update" -> "Update todo"
+		"todo.delete" -> "Delete todo"
+		else -> operation.replace('.', ' ').replaceFirstChar { it.uppercase() }
+	}
+
+internal fun failedChangeReason(error: String): String =
+	error.trim().replace(Regex("\\s+"), " ").take(240).ifBlank { "Clara rejected this change" }
 
 @Composable
 private fun DiagnosticFact(
