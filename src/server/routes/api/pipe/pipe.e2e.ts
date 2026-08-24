@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { X509Certificate, generateKeyPairSync } from "node:crypto"
+import { X509Certificate, createPublicKey, generateKeyPairSync } from "node:crypto"
 import { connect as tlsConnect, type TLSSocket } from "node:tls"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import type { ServerType } from "@hono/node-server"
@@ -81,13 +81,50 @@ async function json<T>(response: Response): Promise<T> {
 function openClient(): Promise<PipeClient> {
 	return new Promise((resolve, reject) => {
 		const socket = tlsConnect({ host: "127.0.0.1", port: pipePort, rejectUnauthorized: false }, () => {
-			// Pinning: the cert's pubkey MUST equal the pinned identity (QR).
-			const cert = socket.getPeerCertificate()
-			if (!cert?.valid_to || !cert.raw) return reject(new Error("no peer certificate"))
-			const x509 = new X509Certificate(cert.raw)
-			const spki = x509.publicKey.export({ type: "spki", format: "der" }) as Buffer
-			const rawPub = spki.subarray(spki.length - 32).toString("base64")
-			if (rawPub !== boxPubkey) return reject(new Error("certificate pubkey does not match pinned identity"))
+			// Pinning: the P-256 leaf MUST be issued by the pinned Ed25519
+			// identity (QR), and the chain must carry the identity cert.
+			const leafCert = socket.getPeerCertificate()
+			if (!leafCert?.valid_to || !leafCert.raw) return reject(new Error("no peer certificate"))
+			const leaf = new X509Certificate(leafCert.raw)
+			const pinnedSpki = Buffer.concat([
+				Buffer.from("302a300506032b6570032100", "hex"),
+				Buffer.from(boxPubkey, "base64"),
+			])
+			const pinnedKey = createPublicKey({ key: pinnedSpki, format: "der", type: "spki" })
+			let issuedByIdentity = false
+			try {
+				leaf.verify(pinnedKey)
+				issuedByIdentity = true
+			} catch {
+				// not issued by the pinned identity
+			}
+			// The repo's @types/node predates the deep-certificate typing; the
+			// runtime shape of getPeerCertificate(true) is { raw, issuerCertificate? }
+			// walked to the end of the served chain.
+			interface ChainCert {
+				raw?: Buffer
+				issuerCertificate?: ChainCert
+			}
+			// SAFETY: mirrors the runtime deep-certificate shape above.
+			const deep = socket.getPeerCertificate(true) as unknown as ChainCert | false
+			const chain: ChainCert[] = []
+			let node: ChainCert | false | undefined = deep
+			let hops = 0
+			// Hop cap: a self-signed root links its issuerCertificate to ITSELF,
+			// so an unbounded walk would loop forever.
+			while (node && hops < 10) {
+				chain.push(node)
+				node = node.issuerCertificate
+				hops += 1
+			}
+			const chainHasIdentity = chain.some((c) => {
+				if (!c?.raw) return false
+				const spki = new X509Certificate(c.raw).publicKey.export({ type: "spki", format: "der" }) as Buffer
+				return spki.equals(pinnedSpki)
+			})
+			if (!issuedByIdentity || !chainHasIdentity) {
+				return reject(new Error("certificate chain is not issued by the pinned identity"))
+			}
 			resolve(makeClient(socket))
 		})
 		socket.on("error", reject)

@@ -277,8 +277,17 @@ the same files through its implementation. Regenerating:
 
 ## 11. Security
 
-- Transport: TLS 1.3, platform stack. The box's certificate public key IS its
-  device identity (Ed25519); the phone pinned it from the QR at pairing.
+- Transport: TLS 1.3, platform stack. **Identity-CA model**: the box's
+  Ed25519 device key (QR `pk`, the one permanent thing) acts as a CA —
+  `pipe-root.pem` is a self-signed CA cert over that key, and the pipe
+  serves a **P-256 leaf** (`pipe-leaf.pem`) ISSUED BY IT. The phone pins
+  the Ed25519 pubkey from the QR and proves issuance: the served chain
+  must contain the identity cert (SPKI == pinned) AND `leaf.verify(identityKey)`
+  must hold. A forged chain cannot pass. (Android's TLS client does not
+  offer the `ed25519` signature algorithm in the client hello, so the
+  handshake cert cannot itself be Ed25519 — field-verified on a Nothing
+  Phone 4a Pro; the ECDSA P-256 leaf under the Ed25519 CA keeps trust
+  unchanged while handshaking with every client.)
 - Pairing binds the device to a user. Two paths: **QR pairing** (preferred,
   §11.1) via a one-time token minted for the web session's user, or legacy PIN
   proof. The box keeps a paired-device registry (labels, last-seen endpoint,
