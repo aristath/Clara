@@ -35,6 +35,21 @@ data class WorkspaceContent(
 	val truncated: Boolean,
 )
 
+sealed interface WorkspaceMutation {
+	data class Create(
+		val entry: WorkspaceEntry,
+	) : WorkspaceMutation
+
+	data class Rename(
+		val fromPath: String,
+		val toPath: String,
+	) : WorkspaceMutation
+
+	data class Delete(
+		val path: String,
+	) : WorkspaceMutation
+}
+
 fun parseWorkspaceListing(value: JsonObject?): WorkspaceListing? {
 	value ?: return null
 	val path = value.string("path") ?: return null
@@ -79,6 +94,35 @@ fun WorkspaceListing.filtered(query: String): List<WorkspaceEntry> {
 	return if (needle.isEmpty()) entries else entries.filter { it.name.contains(needle, ignoreCase = true) }
 }
 
+fun WorkspaceListing.apply(mutation: WorkspaceMutation): WorkspaceListing =
+	when (mutation) {
+		is WorkspaceMutation.Create ->
+			if (mutation.entry.path.substringBeforeLast('/', "") != path || entries.any { it.path == mutation.entry.path }) {
+				this
+			} else {
+				copy(entries = (entries + mutation.entry).workspaceSorted())
+			}
+		is WorkspaceMutation.Rename -> {
+			val renamed = entries.firstOrNull { it.path == mutation.fromPath } ?: return this
+			val destinationParent = mutation.toPath.substringBeforeLast('/', "")
+			if (destinationParent != path) {
+				copy(entries = entries.filterNot { it.path == mutation.fromPath })
+			} else {
+				copy(
+					entries =
+						entries.map { entry ->
+							if (entry.path == mutation.fromPath) {
+								entry.copy(name = mutation.toPath.substringAfterLast('/'), path = mutation.toPath)
+							} else {
+								entry
+							}
+						}.workspaceSorted(),
+				)
+			}
+		}
+		is WorkspaceMutation.Delete -> copy(entries = entries.filterNot { it.path == mutation.path })
+	}
+
 fun workspaceChildPath(
 	parent: String,
 	name: String,
@@ -90,3 +134,6 @@ fun workspaceChildPath(
 	}
 	return if (parent.isBlank()) cleanName else "${parent.trimEnd('/')}/$cleanName"
 }
+
+private fun List<WorkspaceEntry>.workspaceSorted(): List<WorkspaceEntry> =
+	sortedWith(compareByDescending<WorkspaceEntry> { it.directory }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
