@@ -66,7 +66,7 @@ verified by signature or health.
 | `rpc.req`       | app→box   | `rpc.res`                                         | authenticated, side-effect-free reads (§7.1)                                                                                                                                              |
 | `stream.sub`    | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                                                                                      |
 | `event.push`    | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                                                                                     |
-| `file.get`      | app→box   | `file.chunk`\* / `file.reject`                    | lazy asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                                                                                    |
+| `file.get`      | app→box   | `file.chunk`\* / `file.reject`                    | resumable workspace/asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                                                                     |
 | `ping` / `pong` | both      | each other                                        | liveness                                                                                                                                                                                  |
 | `bye`           | both      | —                                                 | polite close                                                                                                                                                                              |
 
@@ -228,6 +228,25 @@ Row shapes (v1):
 - `idemKey`: the box stores accepted keys for **24 h** and replays the
   original `write.ack` on duplicate keys (crash/retry safety). The app must
   reuse the same `idemKey` when retrying a write it is unsure about.
+
+### 7.2 File downloads
+
+`file.get` is authenticated and selects either a user-scoped asset or a path
+inside the shared `@/` workspace:
+
+```jsonc
+{ "t": "file.get", "seq": 30, "source": "asset", "assetId": "…", "offset": 0 }
+{ "t": "file.get", "seq": 31, "source": "workspace", "path": "notes/map.png", "offset": 65536 }
+```
+
+Every `file.chunk` echoes the request sequence in `req` and carries the exact
+byte `offset` of its decoded base64 data. The first chunk carries `filename`,
+`mimeType`, and `sizeBytes`. The terminal chunk may have empty `data`; it sets
+`final: true` and repeats that metadata plus `fileSha256`, the SHA-256 of the
+entire file (including bytes before a resume offset). A client must write to a
+temporary file, require contiguous offsets, verify the complete size and hash,
+then publish it atomically. Any `file.reject` invalidates the partial attempt.
+
 - `write.ack`: `{ok: true, ref?}` on success (`ref` = created resource, e.g.
   `{messageId, sessionId}`); `{ok: false, error, retryable?}` on failure.
 - **ops** are enumerated by `PIPE_WRITE_OPS` in `src/types.ts`. Chat,
@@ -291,6 +310,8 @@ the same files through its implementation. Regenerating:
 | frame payload                    | 16 MiB                             |
 | sync batch cap (added rows)      | 500                                |
 | file chunk                       | 256 KiB (base64 in the frame)      |
+| file download                    | 512 MiB                            |
+| concurrent downloads/connection  | 2                                  |
 | idemKey retention (box)          | 24 h                               |
 | DHT record TTL / announce        | 120 s / 60 s (+ on address change) |
 | DHT record age tolerance (phone) | 10 min (clock drift)               |
