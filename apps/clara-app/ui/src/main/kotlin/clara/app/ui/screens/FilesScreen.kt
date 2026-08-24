@@ -71,6 +71,7 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
 import clara.app.ui.components.QuietCard
 import clara.app.ui.files.AndroidWorkspaceFileUiActions
+import clara.app.ui.files.UploadQueueCard
 import clara.app.ui.files.WorkspaceFileUiActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -374,7 +375,7 @@ fun FilesScreen(
 		if (visibleUploads.isNotEmpty()) {
 			item { Text("Phone uploads", style = MaterialTheme.typography.titleMedium) }
 			items(visibleUploads, key = { "upload:${it.uploadId}" }) { pending ->
-				PendingUploadRow(
+				UploadQueueCard(
 					pending = pending,
 					active = activeUpload?.uploadId == pending.uploadId,
 					sent = uploadSent,
@@ -567,37 +568,6 @@ private fun WorkspaceRow(
 						onClick = { menu = false; onDelete() },
 					)
 				}
-			}
-		}
-	}
-}
-
-@Composable
-private fun PendingUploadRow(
-	pending: PendingUpload,
-	active: Boolean,
-	sent: Long,
-	total: Long,
-	onRetry: () -> Unit,
-	onDiscard: () -> Unit,
-) {
-	QuietCard {
-		Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-			Row(verticalAlignment = Alignment.CenterVertically) {
-				Icon(Icons.Outlined.FileUpload, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-				Column(Modifier.weight(1f).padding(start = 10.dp)) {
-					Text(pending.filename, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-					Text("@/${pending.path}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
-				}
-			}
-			if (active) {
-				val progress = if (total > 0) (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-				LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-				Text("${formatFileSize(sent)} of ${formatFileSize(total)}", style = MaterialTheme.typography.bodySmall)
-			}
-			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				if (!active) Button(onClick = onRetry) { Text("Retry") }
-				TextButton(onClick = onDiscard) { Text(if (active) "Cancel upload" else "Discard") }
 			}
 		}
 	}
