@@ -207,6 +207,7 @@ class DataSyncService : Service() {
 		activeConn?.close()
 		engine.stop()
 		scope.cancel()
+		db.close()
 		if (INSTANCE == this) INSTANCE = null
 		super.onDestroy()
 	}
@@ -535,6 +536,17 @@ class DataSyncService : Service() {
 
 	private fun prefs(): SharedPreferences = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+	private fun stopForUnpair() {
+		dialing?.cancel()
+		routes = emptyList()
+		activeConn?.close()
+		engine.stop()
+		scope.cancel()
+		db.close()
+		stopForeground(STOP_FOREGROUND_REMOVE)
+		stopSelf()
+	}
+
 	// --- foreground notification --------------------------------------------------
 
 	private fun startForegroundMessaging() {
@@ -573,6 +585,7 @@ class DataSyncService : Service() {
 		private const val KEY_PORT = "port"
 		private const val KEY_RUNG = "rung"
 		private const val KEY_CHAT_SESSION = "chat_session"
+		private const val CHAT_PREFS_NAME = "chat"
 		private const val RETRY_MS = 5_000L
 		private const val HEARTBEAT_TICKS = 50
 
@@ -697,6 +710,29 @@ class DataSyncService : Service() {
 			e.remove(KEY_PIN)
 			e.remove(KEY_PAIRING_TOKEN)
 			e.apply()
+		}
+
+		/**
+		 * Disconnect this installation and erase all local credentials,
+		 * mirrored content, drafts, cached reads, and queued mutations.
+		 */
+		fun unpair(context: Context) {
+			val appContext = context.applicationContext
+			INSTANCE?.stopForUnpair()
+			appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+			appContext.getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+			DeviceIdentity.clear(appContext)
+			appContext.deleteDatabase(MirrorDb.NAME)
+			appContext.stopService(Intent(appContext, DataSyncService::class.java))
+			pendingPin = null
+			pendingPairingToken = null
+			pairedUser = null
+			pairedDeviceId = null
+			connected = false
+			lastError = null
+			mutableConnectionState.value = ConnectionSnapshot()
+			mutableDataRevision.value += 1
+			for (observer in observers) runCatching { observer(false, null) }
 		}
 
 		fun start(

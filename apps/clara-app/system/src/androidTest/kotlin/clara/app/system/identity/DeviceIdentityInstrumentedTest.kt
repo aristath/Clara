@@ -34,4 +34,18 @@ class DeviceIdentityInstrumentedTest {
 		assertTrue(File(context.filesDir, "device_identity.bin").readBytes().copyOfRange(0, 4).contentEquals("CID1".toByteArray()))
 		assertFalse(File(context.filesDir, "device_dek.bin").exists())
 	}
+
+	@Test
+	fun clearingIdentityErasesFilesAndRotatesTheDeviceCredential() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		DeviceIdentity.clear(context)
+		val original = DeviceIdentity(context).publicKeyRaw
+
+		DeviceIdentity.clear(context)
+		assertFalse(File(context.filesDir, "device_identity.bin").exists())
+		assertFalse(File(context.filesDir, "device_pubkey.bin").exists())
+
+		val replacement = DeviceIdentity(context).publicKeyRaw
+		assertFalse(original.contentEquals(replacement))
+	}
 }

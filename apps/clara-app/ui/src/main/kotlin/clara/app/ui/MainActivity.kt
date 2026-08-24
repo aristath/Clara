@@ -54,6 +54,8 @@ import clara.app.ui.navigation.NavigationReducer
 import clara.app.ui.navigation.NavigationState
 import clara.app.ui.screens.CalendarScreen
 import clara.app.ui.screens.ChatSurface
+import clara.app.ui.screens.ConnectScreen
+import clara.app.ui.screens.DiagnosticsScreen
 import clara.app.ui.screens.MoreScreen
 import clara.app.ui.screens.OverviewScreen
 import clara.app.ui.screens.ProfileScreen
@@ -182,7 +184,7 @@ fun ClaraApp(
 				},
 			)
 		} else {
-			PairedClaraApp(context)
+			PairedClaraApp(context, onUnpaired = { paired = false })
 		}
 
 		if (showScanner) {
@@ -217,7 +219,10 @@ fun ClaraApp(
 }
 
 @Composable
-private fun PairedClaraApp(context: Context) {
+private fun PairedClaraApp(
+	context: Context,
+	onUnpaired: () -> Unit,
+) {
 	val source = remember(context) { ServiceClaraDataSource(context) }
 	val repository = remember(source) { ClaraRepository(source) }
 	val chat = remember(context) { ChatModel(context) }
@@ -248,6 +253,14 @@ private fun PairedClaraApp(context: Context) {
 			}
 			AppDestination.OVERVIEW -> OverviewScreen(repository)
 			AppDestination.PROFILE -> ProfileScreen(repository)
+			AppDestination.CONNECT ->
+				ConnectScreen(repository) { targetContext ->
+					repository.close()
+					chat.close()
+					DataSyncService.unpair(targetContext)
+					onUnpaired()
+				}
+			AppDestination.DIAGNOSTICS -> DiagnosticsScreen(repository)
 			else -> NativeDetailWorkSurface(navigation.destination)
 		}
 	}
