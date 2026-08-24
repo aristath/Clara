@@ -59,6 +59,7 @@ import clara.app.ui.screens.ConnectScreen
 import clara.app.ui.screens.DiagnosticsScreen
 import clara.app.ui.screens.FilesScreen
 import clara.app.ui.screens.MoreScreen
+import clara.app.ui.screens.MemoryScreen
 import clara.app.ui.screens.OverviewScreen
 import clara.app.ui.screens.ProfileScreen
 import clara.app.ui.screens.TodosScreen
@@ -265,6 +266,7 @@ private fun PairedClaraApp(
 			AppDestination.DIAGNOSTICS -> DiagnosticsScreen(repository)
 			AppDestination.FILES -> FilesScreen(repository)
 			AppDestination.ARTIFACTS -> ArtifactsScreen(repository)
+			AppDestination.MEMORY -> MemoryScreen(repository)
 			else -> NativeDetailWorkSurface(navigation.destination)
 		}
 	}
