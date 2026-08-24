@@ -15,7 +15,10 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PipeFileTransfer
+import clara.app.system.files.PendingUpload
+import clara.app.system.files.PipeFileUpload
 import clara.app.system.files.RemoteFile
+import clara.app.system.files.UploadResult
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.EndpointLadder
@@ -502,6 +505,21 @@ class DataSyncService : Service() {
 		remote: RemoteFile,
 		expectedSha256: String? = null,
 	): DownloadedFile = fileTransfer.download(remote, expectedSha256)
+
+	/** Upload a local staged file over the currently authenticated pipe. */
+	suspend fun uploadFile(
+		pending: PendingUpload,
+		onProgress: (sent: Long, total: Long) -> Unit = { _, _ -> },
+	): UploadResult {
+		val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+		return PipeFileUpload(conn).upload(pending, onProgress)
+	}
+
+	/** Discard a resumable upload from Core after a deliberate user cancellation. */
+	suspend fun cancelUpload(uploadId: String) {
+		val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+		PipeFileUpload(conn).cancel(uploadId)
+	}
 
 	fun mirrorRows(entity: String): List<JsonObject> =
 		db.rows(entity).values.mapNotNull { payload ->

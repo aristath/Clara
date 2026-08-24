@@ -7,7 +7,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import clara.app.system.data.ClaraDataSource
 import clara.app.system.files.DownloadedFile
+import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
+import clara.app.system.files.UploadResult
 import clara.app.system.data.ClaraRepository
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
@@ -90,6 +92,8 @@ private class FakeAccountSource(
 	}
 
 	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile = error("unused")
+	override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult = error("unused")
+	override suspend fun cancelUpload(uploadId: String) = Unit
 
 	override fun close() = Unit
 }

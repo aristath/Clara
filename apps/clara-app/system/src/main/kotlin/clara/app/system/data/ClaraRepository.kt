@@ -2,7 +2,9 @@ package clara.app.system.data
 
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.system.files.DownloadedFile
+import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
+import clara.app.system.files.UploadResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -39,6 +41,13 @@ class ClaraRepository(
 		remote: RemoteFile,
 		expectedSha256: String? = null,
 	): Result<DownloadedFile> = runCatching { source.download(remote, expectedSha256) }
+
+	suspend fun upload(
+		pending: PendingUpload,
+		onProgress: (sent: Long, total: Long) -> Unit = { _, _ -> },
+	): Result<UploadResult> = runCatching { source.upload(pending, onProgress) }
+
+	suspend fun cancelUpload(uploadId: String): Result<Unit> = runCatching { source.cancelUpload(uploadId) }
 
 	override fun close() = source.close()
 }

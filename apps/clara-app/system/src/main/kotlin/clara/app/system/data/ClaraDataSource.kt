@@ -5,7 +5,9 @@ import clara.app.system.service.ConnectionSnapshot
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import clara.app.system.files.DownloadedFile
+import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
+import clara.app.system.files.UploadResult
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -31,6 +33,13 @@ interface ClaraDataSource : AutoCloseable {
 		remote: RemoteFile,
 		expectedSha256: String? = null,
 	): DownloadedFile
+
+	suspend fun upload(
+		pending: PendingUpload,
+		onProgress: (sent: Long, total: Long) -> Unit = { _, _ -> },
+	): UploadResult
+
+	suspend fun cancelUpload(uploadId: String)
 }
 
 /** Production data source: local mirror/outbox plus the live service pipe. */
@@ -75,6 +84,16 @@ class ServiceClaraDataSource(
 		expectedSha256: String?,
 	): DownloadedFile =
 		(DataSyncService.INSTANCE ?: error("Clara is offline")).downloadFile(remote, expectedSha256)
+
+	override suspend fun upload(
+		pending: PendingUpload,
+		onProgress: (sent: Long, total: Long) -> Unit,
+	): UploadResult =
+		(DataSyncService.INSTANCE ?: error("Clara is offline")).uploadFile(pending, onProgress)
+
+	override suspend fun cancelUpload(uploadId: String) {
+		(DataSyncService.INSTANCE ?: error("Clara is offline")).cancelUpload(uploadId)
+	}
 
 	override fun close() {
 		mirror.close()

@@ -2,8 +2,10 @@ package clara.app.system.data
 
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.system.files.DownloadedFile
+import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
+import clara.app.system.files.UploadResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -42,6 +44,11 @@ class ClaraRepositoryTest {
 			val remote = RemoteFile(RemoteFileSource.ASSET, "asset-1")
 			assertTrue(repository.download(remote).isSuccess)
 			assertEquals(remote, source.lastDownload)
+			val pending = PendingUpload(file = File("upload.bin"), source = RemoteFileSource.WORKSPACE, path = "docs/upload.bin")
+			assertTrue(repository.upload(pending).isSuccess)
+			assertEquals(pending, source.lastUpload)
+			assertTrue(repository.cancelUpload(pending.uploadId).isSuccess)
+			assertEquals(pending.uploadId, source.lastCancelledUpload)
 		}
 
 	private class FakeSource : ClaraDataSource {
@@ -51,6 +58,8 @@ class ClaraRepositoryTest {
 		var lastWrite: Pair<String, JsonObject>? = null
 		var lastRpc: String? = null
 		var lastDownload: RemoteFile? = null
+		var lastUpload: PendingUpload? = null
+		var lastCancelledUpload: String? = null
 
 		override fun rows(entity: String): List<JsonObject> = data[entity].orEmpty()
 
@@ -76,6 +85,18 @@ class ClaraRepositoryTest {
 		): DownloadedFile {
 			lastDownload = remote
 			return DownloadedFile(File("test"), "test", "application/octet-stream", 0, "0".repeat(64))
+		}
+
+		override suspend fun upload(
+			pending: PendingUpload,
+			onProgress: (sent: Long, total: Long) -> Unit,
+		): UploadResult {
+			lastUpload = pending
+			return UploadResult(pending.uploadId, buildJsonObject { put("path", pending.path ?: "") })
+		}
+
+		override suspend fun cancelUpload(uploadId: String) {
+			lastCancelledUpload = uploadId
 		}
 
 		override fun close() = Unit
