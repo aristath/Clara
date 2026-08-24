@@ -43,6 +43,10 @@ sealed interface ChatPart {
 		val result: Boolean,
 		val error: Boolean,
 	) : ChatPart
+
+	data class Thinking(
+		val text: String,
+	) : ChatPart
 }
 
 data class ChatSession(
@@ -201,27 +205,43 @@ class ChatModel(
 		// Stream-finalized text wins over a stale (mid-run snapshot) mirror row.
 		val final = sid?.let { streamFinal[it] }
 		if (final != null && final.first.isNotEmpty()) {
+			val renderedFinal = DisplayContent.render(final.first)
 			val lastAssistant =
 				out.lastOrNull {
 					it.role == "assistant" && it.id != "__stream__"
 				}
 			if (lastAssistant != null) {
-				if (final.first.length > lastAssistant.content.length) {
+				if (renderedFinal.text.length > lastAssistant.content.length || renderedFinal.parts.isNotEmpty()) {
 					val idx = out.indexOf(lastAssistant)
-					out[idx] = lastAssistant.copy(content = final.first)
+					out[idx] = lastAssistant.copy(content = renderedFinal.text, parts = renderedFinal.parts)
 				} else {
 					// The mirror caught up (fetched after the final persist) —
 					// the override is no longer needed.
 					streamFinal.remove(sid)
 				}
 			} else {
-				out += ChatMsg(id = "__stream_final__", role = "assistant", content = final.first, createdAt = final.second)
+				out +=
+					ChatMsg(
+						id = "__stream_final__",
+						role = "assistant",
+						content = renderedFinal.text,
+						createdAt = final.second,
+						parts = renderedFinal.parts,
+					)
 			}
 		}
 		// Live stream bubble (in-flight run).
 		val live = sid?.let { sb -> streaming[sb] }
 		if (live != null && live.isNotEmpty()) {
-			out += ChatMsg(id = "__stream__", role = "assistant", content = live.toString(), createdAt = Long.MAX_VALUE)
+			val renderedLive = DisplayContent.render(live.toString())
+			out +=
+				ChatMsg(
+					id = "__stream__",
+					role = "assistant",
+					content = renderedLive.text,
+					createdAt = Long.MAX_VALUE,
+					parts = renderedLive.parts,
+				)
 		}
 		return out
 	}
@@ -332,7 +352,7 @@ internal object DisplayContent {
 
 	fun render(content: String): DisplayContentResult {
 		val trimmed = content.trimStart()
-		if (!trimmed.startsWith("{")) return DisplayContentResult(content, emptyList())
+		if (!trimmed.startsWith("{")) return renderText(content)
 		return try {
 			val o = json.parseToJsonElement(trimmed).jsonObject
 			val parts = o["parts"] as? JsonArray ?: return DisplayContentResult(content, emptyList())
@@ -343,10 +363,12 @@ internal object DisplayContent {
 				when (po["type"]?.jsonPrimitive?.content) {
 					"text" -> {
 						val t = po["text"]?.jsonPrimitive?.content ?: ""
-						if (t.isNotEmpty()) {
+						val rendered = renderText(t)
+						if (rendered.text.isNotEmpty()) {
 							if (sb.isNotEmpty()) sb.append('\n')
-							sb.append(t)
+							sb.append(rendered.text)
 						}
+						rich += rendered.parts
 					}
 
 					"tool_call" -> {
@@ -386,8 +408,36 @@ internal object DisplayContent {
 			}
 			DisplayContentResult(sb.toString(), rich)
 		} catch (_: Exception) {
-			DisplayContentResult(content, emptyList())
+			renderText(content)
 		}
+	}
+
+	private fun renderText(content: String): DisplayContentResult {
+		val visible = StringBuilder()
+		val parts = ArrayList<ChatPart>()
+		var cursor = 0
+		var foundThinking = false
+		while (cursor < content.length) {
+			val start = content.indexOf("<think>", cursor)
+			if (start < 0) {
+				visible.append(content, cursor, content.length)
+				break
+			}
+			foundThinking = true
+			visible.append(content, cursor, start)
+			val thoughtStart = start + "<think>".length
+			val end = content.indexOf("</think>", thoughtStart)
+			if (end < 0) {
+				val thought = content.substring(thoughtStart).trim()
+				if (thought.isNotEmpty()) parts += ChatPart.Thinking(thought)
+				cursor = content.length
+			} else {
+				val thought = content.substring(thoughtStart, end).trim()
+				if (thought.isNotEmpty()) parts += ChatPart.Thinking(thought)
+				cursor = end + "</think>".length
+			}
+		}
+		return DisplayContentResult(if (foundThinking) visible.toString().trim() else content, parts)
 	}
 }
 
