@@ -12,6 +12,7 @@ import android.os.IBinder
 import android.util.Log
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.pipe.BoxEndpoint
+import clara.app.system.pipe.PipeConnector
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.SyncEngine
 import kotlinx.coroutines.CoroutineScope
@@ -38,9 +39,14 @@ import java.util.concurrent.ConcurrentLinkedQueue
  *
  * Handshake (frozen protocol):
  *   hello {role:"phone"} → hello.ack
- *   auth {phonePubkey[, user, pin]} → auth.ack {deviceId, user}
- * First pairing sends user+pin (the box verifies the PIN and registers the
- * device); afterwards only the pubkey (registry check).
+ *   auth {phonePubkey[, user, pin] | {phonePubkey, pairingToken}} → auth.ack
+ * First pairing is either the one-time QR token (box derives the user) or
+ * user+PIN (manual fallback); afterwards only the pubkey (registry check).
+ *
+ * Pairing state and connection state live in the COMPANION (static): the
+ * activity writes pairing before the service instance exists (FGS start is
+ * async) and observes state from the companion, so neither side ever races
+ * on [INSTANCE].
  */
 class DataSyncService : Service() {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -51,24 +57,6 @@ class DataSyncService : Service() {
 		private set
 	lateinit var engine: SyncEngine
 		private set
-
-	@Volatile
-	var connected: Boolean = false
-		private set
-
-	@Volatile
-	var lastError: String? = null
-		private set
-
-	@Volatile
-	var pairedUser: String? = null
-		private set
-
-	@Volatile
-	var deviceId: String? = null
-		private set
-
-	private val observers = ConcurrentLinkedQueue<(Boolean, String?) -> Unit>()
 
 	/** chat.send acks: the acked session id. */
 	private val chatAckListeners = ConcurrentLinkedQueue<(String) -> Unit>()
@@ -85,6 +73,9 @@ class DataSyncService : Service() {
 	@Volatile
 	private var dialing: Job? = null
 
+	@Volatile
+	private var activeConn: PipeConnector? = null
+
 	override fun onBind(intent: Intent?): IBinder? = null
 
 	override fun onCreate() {
@@ -92,6 +83,48 @@ class DataSyncService : Service() {
 		identity = DeviceIdentity(this)
 		db = MirrorDb(this)
 		engine = SyncEngine(scope, db)
+		wireEngine()
+		INSTANCE = this
+	}
+
+	override fun onStartCommand(
+		intent: Intent?,
+		flags: Int,
+		startId: Int,
+	): Int {
+		startForegroundDataSync()
+		val host = intent?.getStringExtra(EXTRA_ENDPOINT_HOST)
+		if (host != null) {
+			// Fresh pairing (or manual connect): dial the new endpoint.
+			setEndpoint(
+				host,
+				intent.getIntExtra(EXTRA_ENDPOINT_PORT, DEFAULT_PORT),
+				intent.getStringExtra(EXTRA_ENDPOINT_RUNG) ?: "lan",
+			)
+		} else if (connected) {
+			// App reopened while already live — don't disturb the connection.
+			Unit
+		} else if (hasPairing(this)) {
+			// Resume a saved pairing (app relaunch, service restart).
+			val p = prefs()
+			val savedHost = p.getString(KEY_HOST, null)
+			if (savedHost != null) {
+				setEndpoint(savedHost, p.getInt(KEY_PORT, DEFAULT_PORT), p.getString(KEY_RUNG, "lan") ?: "lan")
+			}
+		}
+		return START_STICKY
+	}
+
+	override fun onDestroy() {
+		dialing?.cancel()
+		activeConn?.close()
+		engine.stop()
+		scope.cancel()
+		if (INSTANCE == this) INSTANCE = null
+		super.onDestroy()
+	}
+
+	private fun wireEngine() {
 		engine.onSynced = { notifyObservers() }
 		engine.onWriteAcked = { idemKey, ref ->
 			if (idemKey.startsWith("chat-")) {
@@ -107,83 +140,28 @@ class DataSyncService : Service() {
 				}
 			}
 		}
-		INSTANCE = this
-	}
-
-	override fun onStartCommand(
-		intent: Intent?,
-		flags: Int,
-		startId: Int,
-	): Int {
-		startForegroundDataSync()
-		val host = intent?.getStringExtra(EXTRA_ENDPOINT_HOST)
-		if (host != null) {
-			setEndpoint(
-				host,
-				intent.getIntExtra(EXTRA_ENDPOINT_PORT, DEFAULT_PORT),
-				intent.getStringExtra(EXTRA_ENDPOINT_RUNG) ?: "lan",
-			)
-		} else if (isPaired()) {
-			val savedHost = prefs().getString(KEY_HOST, null)
-			if (savedHost != null) {
-				setEndpoint(savedHost, prefs().getInt(KEY_PORT, DEFAULT_PORT), prefs().getString(KEY_RUNG, "lan") ?: "lan")
-			}
-		}
-		return START_STICKY
-	}
-
-	override fun onDestroy() {
-		dialing?.cancel()
-		engine.stop()
-		scope.cancel()
-		if (INSTANCE == this) INSTANCE = null
-		super.onDestroy()
 	}
 
 	// --- pairing + endpoint ----------------------------------------------------
 
-	fun isPaired(): Boolean = prefs().contains(KEY_BOX_PUBKEY)
-
 	/**
-	 * Persist the pairing and start dialing.
-	 * [pin] is only used for the first auth of this connection (manual
-	 * pairing); [pairingToken] is the one-time QR token (scan-and-pair —
-	 * the box derives the user from the token, so [user] may be empty).
+	 * If the service is already running (re-pairing), pick up the freshly
+	 * saved pairing and re-dial. No-op when the FGS is (re)starting — its
+	 * [onStartCommand] already dials from the endpoint extras.
 	 */
-	fun connect(
-		boxPubkeyB64: String,
-		user: String,
-		host: String,
-		port: Int,
-		rung: String = "lan",
-		pin: String? = null,
-		pairingToken: String? = null,
-	) {
-		prefs()
-			.edit()
-			.putString(KEY_BOX_PUBKEY, boxPubkeyB64)
-			.putString(KEY_USER, user)
-			.putString(KEY_HOST, host)
-			.putInt(KEY_PORT, port)
-			.putString(KEY_RUNG, rung)
-			.apply()
-		if (pairingToken != null) {
-			prefs().edit().putString(KEY_PAIRING_TOKEN, pairingToken).apply()
-		} else {
-			prefs().edit().remove(KEY_PAIRING_TOKEN).apply()
-		}
-		pairedUser = user
+	fun reconfigure() {
+		val p = prefs()
+		val savedHost = p.getString(KEY_HOST, null) ?: return
 		engine.stop()
 		engine = SyncEngine(scope, db)
-		engine.onSynced = { notifyObservers() }
-		setEndpoint(host, port, rung, pin)
+		wireEngine()
+		setEndpoint(savedHost, p.getInt(KEY_PORT, DEFAULT_PORT), p.getString(KEY_RUNG, "lan") ?: "lan")
 	}
 
 	fun setEndpoint(
 		host: String,
 		port: Int,
 		rung: String,
-		pin: String? = null,
 	) {
 		endpoint =
 			BoxEndpoint(
@@ -197,72 +175,77 @@ class DataSyncService : Service() {
 						else -> BoxEndpoint.Rung.LAN_V4
 					},
 			)
-		dial(pin)
+		dial()
 	}
 
-	/** Retry loop: connect → hello → auth. Runs until connected or cancelled. */
-	private fun dial(pin: String? = null) {
+	/** Retry loop: connect → hello → auth. Runs until the scope is cancelled. */
+	private fun dial() {
 		dialing?.cancel()
 		val ep = endpoint ?: return
 		dialing =
 			scope.launch {
 				while (isActive) {
+					activeConn?.close()
 					try {
 						val conn =
-							clara.app.system.pipe.PipeConnector(
+							PipeConnector(
 								scope,
 								ep,
 								android.util.Base64.decode(prefs().getString(KEY_BOX_PUBKEY, "") ?: "", android.util.Base64.NO_WRAP),
 							)
+						activeConn = conn
 						conn.onPush = { frame -> routePush(frame) }
 						engine.adopt(conn, ep)
-							val phone = identity.publicKeyBase64
-							val hello = conn.request(conn.hello("phone"), timeoutMs = 20_000, expectTypes = setOf("hello.ack", "hello.reject"))
-							val t = (hello["t"] as? JsonPrimitive)?.content
-							if (t != "hello.ack") {
-								lastError = "hello rejected: $hello"
-								conn.close()
-								delay(RETRY_MS)
-								continue
+						val phone = identity.publicKeyBase64
+						val hello = conn.request(conn.hello("phone"), timeoutMs = 20_000, expectTypes = setOf("hello.ack", "hello.reject"))
+						val t = (hello["t"] as? JsonPrimitive)?.content
+						if (t != "hello.ack") {
+							lastError = "hello rejected: $hello"
+							conn.close()
+							delay(RETRY_MS)
+							continue
+						}
+						val qrToken = prefs().getString(KEY_PAIRING_TOKEN, null)
+						val authFrame =
+							if (qrToken != null) {
+								// Scan-and-pair: the one-time token proves the web
+								// session; the box derives the user (no PIN).
+								conn.auth(phone, pairingToken = qrToken, label = android.os.Build.MODEL)
+							} else {
+								conn.auth(phone, user = pairedUser, pin = pendingPin, label = android.os.Build.MODEL)
 							}
-							val qrToken = prefs().getString(KEY_PAIRING_TOKEN, null)
-							val authFrame =
-								if (qrToken != null) {
-									// Scan-and-pair: the one-time token proves the web
-									// session; the box derives the user (no PIN).
-									conn.auth(phone, pairingToken = qrToken, label = android.os.Build.MODEL)
-								} else {
-									conn.auth(phone, user = if (pin != null) pairedUser else null, pin = pin, label = android.os.Build.MODEL)
-								}
-							val auth = conn.request(authFrame, timeoutMs = 20_000, expectTypes = setOf("auth.ack", "hello.reject"))
-							val authT = (auth["t"] as? JsonPrimitive)?.content
-							if (authT != "auth.ack") {
-								val reason = (auth["reason"] as? JsonPrimitive)?.content
-								if (qrToken != null && reason == "invalid_pairing_token") {
-									// The code was used or expired: retrying can't fix it —
-									// stop dialing and ask the user to scan a fresh QR.
-									prefs().edit().remove(KEY_PAIRING_TOKEN).apply()
-									lastError = "Pairing code expired or already used — scan a fresh one"
-									connected = false
-									conn.close()
-									notifyObservers()
-									break
-								}
-								lastError = "auth failed: $auth"
+						val auth = conn.request(authFrame, timeoutMs = 20_000, expectTypes = setOf("auth.ack", "hello.reject"))
+						val authT = (auth["t"] as? JsonPrimitive)?.content
+						if (authT != "auth.ack") {
+							val reason = (auth["reason"] as? JsonPrimitive)?.content
+							if (qrToken != null && reason == "invalid_pairing_token") {
+								// The code was used or expired: retrying can't fix it —
+								// stop dialing and ask the user to scan a fresh QR.
+								prefs().edit().remove(KEY_PAIRING_TOKEN).apply()
+								lastError = "Pairing code expired or already used — scan a fresh one"
 								connected = false
 								conn.close()
-								delay(RETRY_MS)
-								continue
+								notifyObservers()
+								break
 							}
-							// Auth OK: the box tells us the bound user (authoritative
-							// for QR pairing) — persist it and consume the token.
-							val authUser = (auth["user"] as? JsonPrimitive)?.content
-							if (authUser != null) {
-								pairedUser = authUser
-								prefs().edit().putString(KEY_USER, authUser).apply()
-							}
-							if (qrToken != null) prefs().edit().remove(KEY_PAIRING_TOKEN).apply()
-						deviceId = auth["deviceId"]?.toString()
+							lastError = "auth failed: $auth"
+							connected = false
+							conn.close()
+							delay(RETRY_MS)
+							continue
+						}
+						// Auth OK: the box tells us the bound user (authoritative
+						// for QR pairing) — persist it and consume one-time secrets.
+						val authUser = (auth["user"] as? JsonPrimitive)?.content
+						if (authUser != null) {
+							pairedUser = authUser
+							prefs().edit().putString(KEY_USER, authUser).apply()
+						}
+						if (qrToken != null) {
+							prefs().edit().remove(KEY_PAIRING_TOKEN).apply()
+						}
+						pendingPin = null // device is registered — the pubkey suffices
+						pairedDeviceId = auth["deviceId"]?.toString()
 						connected = true
 						lastError = null
 						notifyObservers()
@@ -282,7 +265,7 @@ class DataSyncService : Service() {
 			}
 	}
 
-	private suspend fun awaitClosed(conn: clara.app.system.pipe.PipeConnector) {
+	private suspend fun awaitClosed(conn: PipeConnector) {
 		while (conn.isOpen) delay(500)
 	}
 
@@ -361,23 +344,7 @@ class DataSyncService : Service() {
 		for (l in chatAckListeners) runCatching { l(sessionId) }
 	}
 
-	// --- observers --------------------------------------------------------------
-
-	fun observe(block: (Boolean, String?) -> Unit) {
-		observers += block
-		block(connected, lastError)
-	}
-
-	fun unobserve(block: (Boolean, String?) -> Unit) {
-		observers.remove(block)
-	}
-
-	private fun notifyObservers() {
-		val (c, e) = connected to lastError
-		for (o in observers) runCatching { o(c, e) }
-	}
-
-	private fun prefs(): SharedPreferences = getSharedPreferences("pairing", Context.MODE_PRIVATE)
+	private fun prefs(): SharedPreferences = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
 	// --- foreground notification --------------------------------------------------
 
@@ -405,6 +372,7 @@ class DataSyncService : Service() {
 		const val EXTRA_ENDPOINT_HOST = "endpoint_host"
 		const val EXTRA_ENDPOINT_PORT = "endpoint_port"
 		const val EXTRA_ENDPOINT_RUNG = "endpoint_rung"
+		private const val PREFS_NAME = "pairing"
 		private const val KEY_BOX_PUBKEY = "box_pubkey"
 		private const val KEY_USER = "user"
 		private const val KEY_PAIRING_TOKEN = "pairing_token"
@@ -417,6 +385,77 @@ class DataSyncService : Service() {
 		@Volatile
 		var INSTANCE: DataSyncService? = null
 			private set
+
+		// --- companion-level state (the activity can read/write this before and
+		//     after the service instance exists — no INSTANCE races) -------------
+
+		@Volatile
+		var connected: Boolean = false
+			private set
+
+		@Volatile
+		var lastError: String? = null
+			private set
+
+		@Volatile
+		var pairedUser: String? = null
+			private set
+
+		@Volatile
+		var pairedDeviceId: String? = null
+			private set
+
+		/** Manual-pairing PIN — held in memory only, never persisted. */
+		@Volatile
+		var pendingPin: String? = null
+			private set
+
+		private val observers = ConcurrentLinkedQueue<(Boolean, String?) -> Unit>()
+
+		fun observe(block: (Boolean, String?) -> Unit) {
+			observers += block
+			block(connected, lastError)
+		}
+
+		fun unobserve(block: (Boolean, String?) -> Unit) {
+			observers.remove(block)
+		}
+
+		private fun notifyObservers() {
+			val (c, e) = connected to lastError
+			for (o in observers) runCatching { o(c, e) }
+		}
+
+		fun hasPairing(context: Context): Boolean = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).contains(KEY_BOX_PUBKEY)
+
+		/**
+		 * Persist the pairing — called from the activity BEFORE the FGS
+		 * exists, so it must not touch [INSTANCE]. The dial loop reads the
+		 * box key + one-time token out of these prefs at auth time.
+		 */
+		fun savePairing(
+			context: Context,
+			boxPubkeyB64: String,
+			user: String,
+			host: String,
+			port: Int,
+			rung: String = "lan",
+			pin: String? = null,
+			pairingToken: String? = null,
+		) {
+			if (pin != null) pendingPin = pin
+			val e =
+				context
+					.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+					.edit()
+					.putString(KEY_BOX_PUBKEY, boxPubkeyB64)
+					.putString(KEY_USER, user)
+					.putString(KEY_HOST, host)
+					.putInt(KEY_PORT, port)
+					.putString(KEY_RUNG, rung)
+			if (pairingToken != null) e.putString(KEY_PAIRING_TOKEN, pairingToken) else e.remove(KEY_PAIRING_TOKEN)
+			e.apply()
+		}
 
 		fun start(
 			context: Context,

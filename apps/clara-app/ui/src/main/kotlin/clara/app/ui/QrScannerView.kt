@@ -119,13 +119,6 @@ fun QrScannerView(
 						if (focus != null) params.focusMode = focus
 						cam.parameters = params
 						cam.setPreviewDisplay(holder)
-						// Letterbox the view to the preview's portrait aspect.
-						val ps = params.previewSize
-						if (ps != null) {
-							main.post {
-								previewAspect = ps.height.toFloat() / ps.width.toFloat()
-							}
-						}
 						cam.setPreviewCallback { data, c ->
 							if (!running || settled) return@setPreviewCallback
 							val now = System.nanoTime()
@@ -134,6 +127,11 @@ fun QrScannerView(
 							if (!continuous) runCatching { c.autoFocus(null) }
 							val w = c.parameters.previewSize?.width ?: return@setPreviewCallback
 							val h = c.parameters.previewSize?.height ?: return@setPreviewCallback
+							// Ground truth: letterbox the view to the ACTUAL frame
+							// size (the camera may apply a size different from the
+							// requested one — trusting params.previewSize left a
+							// residual stretch).
+							main.post { previewAspect = h.toFloat() / w.toFloat() }
 							decodeExecutor.execute {
 								val source = Nv21YSource(data, w, h)
 								val reader = QRCodeReader()

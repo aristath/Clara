@@ -5,8 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +66,9 @@ class MainActivity : ComponentActivity() {
 fun ClaraApp(modifier: Modifier = Modifier) {
 	val context = LocalContext.current
 	val model = remember(context) { ChatModel(context) }
-	var paired by remember { mutableStateOf(DataSyncService.INSTANCE?.isPaired() == true) }
+	// Pairing is persisted (prefs) — a reopened app goes straight to chat and
+	// resumes the dial, no re-scan.
+	var paired by remember { mutableStateOf(DataSyncService.hasPairing(context)) }
 	var boxKey by remember { mutableStateOf("") }
 	var user by remember { mutableStateOf("") }
 	var host by remember { mutableStateOf("192.168.1.10") }
@@ -77,16 +80,17 @@ fun ClaraApp(modifier: Modifier = Modifier) {
 	var scanError by remember { mutableStateOf<String?>(null) }
 	var showManual by remember { mutableStateOf(false) }
 
-	// Poll the service (v0: observers need a live service instance; the
-	// notification carries the authoritative state in parallel).
-	LaunchedEffect(Unit) {
-		val service = DataSyncService.INSTANCE
-		if (service != null) {
-			service.observe { c, err ->
-				connected = c
-				status = err ?: "Connected"
-			}
-		}
+	// Companion-level connection state — observable before the service
+	// instance exists (FGS start is async), so the dot never gets stuck.
+	val obs: (Boolean, String?) -> Unit = remember { { c, err -> connected = c; status = err ?: "Connected" } }
+	DisposableEffect(Unit) {
+		DataSyncService.observe(obs)
+		onDispose { DataSyncService.unobserve(obs) }
+	}
+
+	// Reopen of a paired app: bring the sync service (and its dial) back.
+	LaunchedEffect(paired) {
+		if (paired) DataSyncService.start(context)
 	}
 
 	val cameraPermission =
@@ -100,10 +104,13 @@ fun ClaraApp(modifier: Modifier = Modifier) {
 
 	fun pairFromScan(info: PairingInfo) {
 		scanError = null
-		DataSyncService.start(context, info.host, info.port)
+		// Persist BEFORE the FGS exists (its start is async): the dial reads
+		// the box key + one-time token from prefs at auth time.
 		DataSyncService
-			.INSTANCE
-			?.connect(info.boxPubkeyB64, user = "", host = info.host, port = info.port, pairingToken = info.pairingToken)
+			.savePairing(context, info.boxPubkeyB64, user = "", host = info.host, port = info.port, pairingToken = info.pairingToken)
+		DataSyncService.start(context, info.host, info.port)
+		// If a service instance is already running (re-pair), make it re-dial.
+		DataSyncService.INSTANCE?.reconfigure()
 		showScanner = false
 		paired = true
 	}
@@ -132,10 +139,11 @@ fun ClaraApp(modifier: Modifier = Modifier) {
 				}
 			},
 			onManualConnect = {
-				DataSyncService.start(context, host, port.toIntOrNull() ?: 4100)
+				val p = port.toIntOrNull() ?: 4100
 				DataSyncService
-					.INSTANCE
-					?.connect(boxKey, user, host, port.toIntOrNull() ?: 4100, pin = pin.ifEmpty { null })
+					.savePairing(context, boxKey, user, host, p, pin = pin.ifEmpty { null })
+				DataSyncService.start(context, host, p)
+				DataSyncService.INSTANCE?.reconfigure()
 				paired = true
 			},
 		)

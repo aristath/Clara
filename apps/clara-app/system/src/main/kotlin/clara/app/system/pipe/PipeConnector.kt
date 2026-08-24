@@ -48,7 +48,10 @@ class PipeConnector(
 	// Type-expectation waiters (FIFO) for reply frames that carry no `req`
 	// (hello.ack, auth.ack). The box only echoes `req` on sync.res / write.ack /
 	// stream.reject; handshake acks are matched by `t`.
-	private class TypeWaiter(val types: Set<String>, val deferred: CompletableDeferred<JsonObject>)
+	private class TypeWaiter(
+		val types: Set<String>,
+		val deferred: CompletableDeferred<JsonObject>,
+	)
 
 	private val pendingByType = ConcurrentLinkedQueue<TypeWaiter>()
 	private val closed = AtomicBoolean(false)
