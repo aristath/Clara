@@ -37,6 +37,13 @@ class ClaraRepository(
 		value: String?,
 	) = source.saveDraft(key, value)
 
+	fun loadSensitiveDraft(key: String): String? = source.loadSensitiveDraft(key)
+
+	fun saveSensitiveDraft(
+		key: String,
+		value: String?,
+	) = source.saveSensitiveDraft(key, value)
+
 	fun failedChanges(): List<FailedChange> = source.failedChanges()
 
 	fun observeFailedChanges(): Flow<List<FailedChange>> =

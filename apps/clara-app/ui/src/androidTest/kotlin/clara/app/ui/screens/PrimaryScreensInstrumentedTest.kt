@@ -291,11 +291,16 @@ internal class FakePrimarySource(
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
 	val drafts = mutableMapOf<String, String>()
+	private val sensitiveDrafts = mutableMapOf<String, String>()
 
 	override fun rows(entity: String): List<JsonObject> = rows[entity].orEmpty()
 	override fun loadDraft(key: String): String? = drafts[key]
 	override fun saveDraft(key: String, value: String?) {
 		if (value == null) drafts.remove(key) else drafts[key] = value
+	}
+	override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts[key]
+	override fun saveSensitiveDraft(key: String, value: String?) {
+		if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value
 	}
 	override fun enqueue(op: String, payload: JsonObject): Boolean = true.also { enqueued += op to payload }
 	override suspend fun rpc(method: String, params: JsonObject): JsonElement = rpc[method] ?: error("missing $method")

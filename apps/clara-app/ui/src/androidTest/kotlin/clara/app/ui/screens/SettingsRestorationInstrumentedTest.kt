@@ -30,7 +30,7 @@ import org.junit.Test
 class SettingsRestorationInstrumentedTest {
 	@OptIn(ExperimentalTestApi::class)
 	@Test
-	fun basicEditsSurviveRestorationWithoutPersistingApiKey() = runComposeUiTest {
+	fun basicAndRuntimeSecretEditsSurviveRestorationAndClearAfterSave() = runComposeUiTest {
 		val source =
 			FakeSystemSource(
 				mapOf(
@@ -53,6 +53,7 @@ class SettingsRestorationInstrumentedTest {
 			stored.contains("http://router/v2") && stored.contains("65536")
 		}
 		assertFalse(source.loadDraft("settings:basic").orEmpty().contains("runtime-secret"))
+		waitUntil(timeoutMillis = 5_000) { source.loadSensitiveDraft("settings:runtime-secret") == "runtime-secret" }
 		restoration.emulateSaveAndRestore()
 
 		onNodeWithTag("Context size (tokens)").assertTextContains("65536")
@@ -62,7 +63,8 @@ class SettingsRestorationInstrumentedTest {
 		onNodeWithTag("settings-list").performScrollToIndex(3)
 		onNodeWithText("Save runtime settings").performClick()
 		val patch = source.enqueued.single().second["patch"]!!.jsonObject
-		assertFalse(patch.containsKey("llmApiKey"))
+		assertEquals("runtime-secret", patch["llmApiKey"]?.toString()?.trim('"'))
+		waitUntil(timeoutMillis = 5_000) { source.loadSensitiveDraft("settings:runtime-secret") == null }
 	}
 
 	@OptIn(ExperimentalTestApi::class)
