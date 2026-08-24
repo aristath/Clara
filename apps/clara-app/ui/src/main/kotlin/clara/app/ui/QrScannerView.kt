@@ -1,21 +1,27 @@
 package clara.app.ui
 
-import android.hardware.Camera
+import android.graphics.ImageFormat
 import android.os.Handler
 import android.os.Looper
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.util.Size
+import android.view.Surface
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.LuminanceSource
@@ -24,18 +30,16 @@ import com.google.zxing.qrcode.QRCodeReader
 import java.util.concurrent.Executors
 
 /**
- * Live camera preview with QR decode — platform Camera API + ZXing.
+ * Live camera preview with QR decode — CameraX (the documented camera
+ * stack) + ZXing.
  *
- * The 2026 CameraX release (1.4) removed the PreviewView binding API this
- * app was written against; rather than chase that surface, the scanner uses
- * the (deprecated but present and stable) platform camera directly. It is a
- * one-shot pairing surface, not a hot path.
- *
- * Geometry: the back sensor is landscape, so the preview is rotated with
- * [Camera.Parameters.setRotation] using the device's reported orientation,
- * and the preview view is letterboxed to the preview's aspect ratio — never
- * stretched. Decoding uses the full-resolution NV21 Y plane (bigger than
- * what is shown), so the letterbox costs nothing.
+ * Per the CameraX docs, [PreviewView] owns the preview geometry: it
+ * letterboxes the sensor's aspect ratio (FIT_CENTER) and applies the
+ * correct rotation for the current device orientation itself — no manual
+ * `setRotation` math, no stretch. Decoding runs on an [ImageAnalysis]
+ * use case (KEEP_ONLY_LATEST backpressure, so a slow decode never
+ * backpressures the camera) over the Y plane of each YUV_420_888 frame,
+ * throttled to ~4 fps.
  */
 @Composable
 fun QrScannerView(
@@ -43,110 +47,49 @@ fun QrScannerView(
 	onCameraError: (String) -> Unit,
 	modifier: Modifier = Modifier.fillMaxSize(),
 ) {
-	val main = remember { Handler(Looper.getMainLooper()) }
-	val decodeExecutor = remember { Executors.newSingleThreadExecutor() }
+	val lifecycleOwner = LocalLifecycleOwner.current
 	var settled by remember { mutableStateOf(false) }
-	var previewAspect by remember { mutableStateOf<Float?>(null) }
+	val decodeExecutor = remember { Executors.newSingleThreadExecutor() }
+	val main = remember { Handler(Looper.getMainLooper()) }
 
-	Box(
-		modifier = modifier,
-		contentAlignment = Alignment.Center,
-	) {
+	Box(modifier = modifier) {
 		AndroidView(
-			modifier =
-				Modifier
-					.fillMaxSize()
-					.then(previewAspect?.let { Modifier.aspectRatio(it) } ?: Modifier),
-			factory = {
-				val surface = SurfaceView(it)
-				var camera: Camera? = null
-				var running = true
-				var lastDecodeAt = 0L
+			modifier = Modifier.fillMaxSize(),
+			factory = { ctx ->
+				val previewView = PreviewView(ctx)
+				// Default scale type is FIT_CENTER: letterboxed, never
+				// stretched — the whole class of "distorted preview" bugs
+				// from hand-rolled aspect math doesn't exist.
+				var lastDecodeAtNs = 0L
 
-				fun openCamera(holder: SurfaceHolder) {
-					if (camera != null) return
-					val index = backCameraIndex()
-					val cam =
-						try {
-							Camera.open(index)
-						} catch (_: Exception) {
-							null
-						} ?: run {
-							runCatching { Camera.open() }.getOrElse {
-								main.post { onCameraError(it.message ?: "camera unavailable") }
-								return
-							}
-						}
-					try {
-						val info = Camera.CameraInfo()
-						Camera.getCameraInfo(index, info)
-						val params = cam.parameters
-						// Rotate the (landscape-sensor) preview to match how the user
-						// holds the phone — without this the image is 90° off and the
-						// SurfaceView stretch makes it look squashed.
-						val degrees =
-							if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) {
-								info.orientation
-							} else {
-								(360 - info.orientation) % 360
-							}
-						params.setRotation(degrees)
-						// Largest sane preview — decode quality, not just "a size".
-						val size =
-							params.supportedPreviewSizes
-								.filter { s -> s.width <= 1920 && s.height <= 1440 }
-								.maxByOrNull { s -> s.width.toLong() * s.height }
-								?: params.previewSize
-						params.setPreviewSize(size.width, size.height)
-						// Keep a QR at arm's length sharp.
-						val modes = params.supportedFocusModes
-						val continuous =
-							modes.contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO)
-						val focus =
-							when {
-								continuous -> {
-									Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO
+				val analysis =
+					ImageAnalysis
+						.Builder()
+						.setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+						.setTargetResolution(Size(1280, 720))
+						.build()
+						.also { useCase ->
+							useCase.setAnalyzer(decodeExecutor) { proxy ->
+								if (settled) {
+									proxy.close()
+									return@setAnalyzer
 								}
-
-								modes.contains(Camera.Parameters.FOCUS_MODE_AUTO) -> {
-									Camera.Parameters.FOCUS_MODE_AUTO
+								val now = System.nanoTime()
+								if (now - lastDecodeAtNs < 250_000_000L) {
+									// ~4 fps decode throttle
+									proxy.close()
+									return@setAnalyzer
 								}
-
-								else -> {
-									null
-								}
-							}
-						if (focus != null) params.focusMode = focus
-						cam.parameters = params
-						cam.setPreviewDisplay(holder)
-						cam.setPreviewCallback { data, c ->
-							if (!running || settled) return@setPreviewCallback
-							val now = System.nanoTime()
-							if (now - lastDecodeAt < 250_000_000L) return@setPreviewCallback // ~4 fps decode
-							lastDecodeAt = now
-							if (!continuous) runCatching { c.autoFocus(null) }
-							val w = c.parameters.previewSize?.width ?: return@setPreviewCallback
-							val h = c.parameters.previewSize?.height ?: return@setPreviewCallback
-							// Ground truth: letterbox the view to the ACTUAL frame
-							// size (the camera may apply a size different from the
-							// requested one — trusting params.previewSize left a
-							// residual stretch).
-							main.post { previewAspect = h.toFloat() / w.toFloat() }
-							decodeExecutor.execute {
-								val source = Nv21YSource(data, w, h)
-								val reader = QRCodeReader()
-								val binarized = BinaryBitmap(HybridBinarizer(source))
-								val result =
+								lastDecodeAtNs = now
+								val raw =
 									try {
-										reader.decode(binarized, HINTS)
-									} catch (_: Exception) {
-										null
+										decodeQr(proxy)
+									} finally {
+										proxy.close()
 									}
-								reader.reset()
-								val raw = result?.text
 								if (!raw.isNullOrEmpty()) {
 									main.post {
-										if (running && !settled) {
+										if (!settled) {
 											settled = true
 											onResult(raw)
 										}
@@ -154,78 +97,102 @@ fun QrScannerView(
 								}
 							}
 						}
-						cam.startPreview()
-						camera = cam
-					} catch (e: Exception) {
-						runCatching { cam.release() }
-						main.post { onCameraError(e.message ?: "camera failed to start") }
-					}
-				}
+				val preview =
+					Preview
+						.Builder()
+						// The scanner screen is portrait; PreviewView still
+						// applies the device-rotation correction on top.
+						.setTargetRotation(Surface.ROTATION_0)
+						.build()
+						.also { it.setSurfaceProvider(previewView.surfaceProvider) }
 
-				surface.holder.addCallback(
-					object : SurfaceHolder.Callback {
-						override fun surfaceCreated(holder: SurfaceHolder) {
-							openCamera(holder)
-						}
-
-						override fun surfaceChanged(
-							holder: SurfaceHolder,
-							format: Int,
-							width: Int,
-							height: Int,
-						) = Unit
-
-						override fun surfaceDestroyed(holder: SurfaceHolder) {
-							running = false
+				// Docs: bindToLifecycle must run on the main thread; the
+				// provider future resolves off-main.
+				ProcessCameraProvider
+					.getInstance(ctx)
+					.addListener(
+						{
+							val provider = ProcessCameraProvider.getInstance(ctx).get()
 							runCatching {
-								camera?.setPreviewCallback(null)
-								camera?.stopPreview()
-								camera?.release()
+								provider.unbindAll()
+								provider.bindToLifecycle(
+									lifecycleOwner,
+									CameraSelector.DEFAULT_BACK_CAMERA,
+									preview,
+									analysis,
+								)
+							}.onFailure { e ->
+								main.post { onCameraError(e.message ?: "camera failed to start") }
 							}
-							camera = null
-							decodeExecutor.shutdown()
-						}
-					},
-				)
-				surface
+						},
+						ContextCompat.getMainExecutor(ctx),
+					)
+				previewView
+			},
+			onRelease = { view ->
+				// Stop the camera when the scanner overlay leaves the
+				// composition (the activity lifecycle outlives the overlay).
+				ProcessCameraProvider
+					.getInstance(view.context)
+					.addListener(
+						{
+							runCatching { ProcessCameraProvider.getInstance(view.context).get().unbindAll() }
+						},
+						ContextCompat.getMainExecutor(view.context),
+					)
 			},
 		)
 	}
 }
 
-/** Back-camera index (0 if there is exactly one camera). */
-private fun backCameraIndex(): Int {
-	val info = Camera.CameraInfo()
-	for (i in 0 until Camera.getNumberOfCameras()) {
-		Camera.getCameraInfo(i, info)
-		if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) return i
+/**
+ * ZXing decode of the Y plane of a YUV_420_888 [ImageProxy]. Handles
+ * `rowStride` padding (the CameraX-documented pattern) so frames whose
+ * stride differs from the width decode correctly.
+ */
+private fun decodeQr(proxy: ImageProxy): String? {
+	// The platform image-format values are identical in android.graphics
+	// and android.media ImageFormat; the media class is hidden in API 36.
+	if (proxy.format != ImageFormat.YUV_420_888) return null
+	val plane = proxy.planes[0]
+	val buffer = plane.buffer
+	val stride = plane.rowStride
+	val width = proxy.width
+	val height = proxy.height
+	val data = ByteArray(buffer.remaining())
+	buffer.get(data)
+	if (data.size < (height - 1) * stride + width) return null
+
+	val source =
+		object : LuminanceSource(width, height) {
+			override fun getRow(
+				y: Int,
+				row: ByteArray?,
+			): ByteArray {
+				val target = row ?: ByteArray(width)
+				System.arraycopy(data, y * stride, target, 0, width)
+				return target
+			}
+
+			override fun getMatrix(): ByteArray {
+				val matrix = ByteArray(width * height)
+				for (y in 0 until height) {
+					System.arraycopy(data, y * stride, matrix, y * width, width)
+				}
+				return matrix
+			}
+		}
+	val reader = QRCodeReader()
+	return try {
+		reader.decode(BinaryBitmap(HybridBinarizer(source)), HINTS)?.text
+	} catch (_: Exception) {
+		null
+	} finally {
+		reader.reset()
 	}
-	return 0
 }
 
 private val HINTS =
 	mapOf<DecodeHintType, Any>(
 		DecodeHintType.TRY_HARDER to true,
 	)
-
-/**
- * Luminance over the Y plane of an NV21 frame (rows of [width] bytes) —
- * ZXing only needs luminance for QR.
- */
-private class Nv21YSource(
-	private val nv21: ByteArray,
-	width: Int,
-	height: Int,
-) : LuminanceSource(width, height) {
-	// ZXing 3.5 row-based API: the Y plane is rows of `width` bytes.
-	override fun getRow(
-		y: Int,
-		row: ByteArray?,
-	): ByteArray {
-		val target = row ?: ByteArray(width)
-		System.arraycopy(nv21, y * width, target, 0, width)
-		return target
-	}
-
-	override fun getMatrix(): ByteArray = nv21.copyOfRange(0, width * height)
-}

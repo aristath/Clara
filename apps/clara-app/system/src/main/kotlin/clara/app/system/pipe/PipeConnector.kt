@@ -17,6 +17,7 @@ import kotlinx.serialization.json.putJsonObject
 import java.io.BufferedOutputStream
 import java.net.Inet6Address
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -77,14 +78,17 @@ class PipeConnector(
 			try {
 				val plain =
 					if (socksPort != null) {
-						// Through the app's local Tor: SOCKS5 CONNECT with
-						// ATYP=domain, so tor resolves the (unresolvable
-						// locally) .onion hostname.
-						val tunnel = Socket()
-						tunnel.connect(InetSocketAddress("127.0.0.1", socksPort), 10_000)
-						tunnel.soTimeout = 15_000
-						socks5Connect(tunnel, endpoint.host, endpoint.port)
-						tunnel
+						// Through the app's local Tor. The PLATFORM's SOCKS5
+						// client (java.net.Proxy) performs the greeting +
+						// CONNECT (domain ATYP — tor resolves the .onion host).
+						// Do NOT hand-roll the SOCKS exchange here: wrapping a
+						// manually parsed tunnel socket desyncs the stream —
+						// a stray 0x00 precedes the TLS ClientHello and the box
+						// rejects the record ("wrong version number"). Field-
+						// verified 2026-08-24 via box-side strace.
+						val s = Socket(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort)))
+						s.connect(InetSocketAddress.createUnresolved(endpoint.host, endpoint.port), 20_000)
+						s
 					} else {
 						val s = Socket()
 						s.connect(connectAddressFor(endpoint), 20_000)
@@ -113,75 +117,6 @@ class PipeConnector(
 		} else {
 			InetSocketAddress(endpoint.host, endpoint.port)
 		}
-
-	/** Minimal SOCKS5 CONNECT (no auth) through the app's local Tor. */
-	private fun socks5Connect(
-		tunnel: Socket,
-		host: String,
-		port: Int,
-	) {
-		val in_ = tunnel.getInputStream()
-		val out = tunnel.getOutputStream()
-		out.write(byteArrayOf(0x05, 0x01, 0x00)) // SOCKS5, method: no auth
-		out.flush()
-		val greet = ByteArray(2)
-		if (readFully(in_, greet) != 2 || greet[0].toInt() != 0x05 || greet[1].toInt() != 0x00) {
-			throw PipeError("socks5 greeting failed")
-		}
-		val name = host.toByteArray(Charsets.US_ASCII)
-		if (name.size > 255) throw PipeError("onion hostname too long")
-		val req = ByteArray(6 + name.size + 2)
-		req[0] = 0x05 // SOCKS5
-		req[1] = 0x01 // CONNECT
-		req[2] = 0x00 // reserved
-		req[3] = 0x03 // ATYP: domain name (tor does the DNS)
-		req[4] = name.size.toByte()
-		name.copyInto(req, 5)
-		req[5 + name.size] = (port ushr 8).toByte()
-		req[5 + name.size + 1] = port.toByte()
-		out.write(req)
-		out.flush()
-		val head = ByteArray(4)
-		if (readFully(in_, head) != 4 || head[0].toInt() != 0x05 || head[1].toInt() != 0x00) {
-			throw PipeError("socks5 connect rejected: code ${head[1].toInt()}")
-		}
-		// Drain the bound address the reply carries (atyp-dependent length).
-		val atyp = head[3].toInt()
-		val addrLen =
-			when (atyp) {
-				0x01 -> {
-					4
-				}
-
-				// ipv4
-				0x04 -> {
-					16
-				}
-
-				// ipv6
-				else -> {
-					if (atyp != 0x03) throw PipeError("socks5 reply: unexpected atyp $atyp")
-					val dlen = in_.read()
-					if (dlen < 0) throw PipeError("socks5 reply: short")
-					dlen
-				}
-			}
-		val rest = ByteArray(addrLen + 2)
-		readFully(in_, rest)
-	}
-
-	private fun readFully(
-		in_: java.io.InputStream,
-		buf: ByteArray,
-	): Int {
-		var off = 0
-		while (off < buf.size) {
-			val n = in_.read(buf, off, buf.size - off)
-			if (n < 0) return off
-			off += n
-		}
-		return off
-	}
 
 	/**
 	 * Send a frame and suspend until its reply. Replies are matched by `req`

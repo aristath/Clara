@@ -32,4 +32,16 @@ dependencies {
 	// binaries (same tor 0.4.9.11 as the box) + jtorctl (its control client).
 	implementation("info.guardianproject:tor-android:0.4.9.11")
 	implementation("info.guardianproject:jtorctl:0.4.5.7")
+	testImplementation(kotlin("test"))
+	testImplementation(libs.junit.jupiter)
+	testImplementation(libs.kotlinx.coroutines.test)
+}
+
+tasks.withType<Test>().configureEach {
+	useJUnitPlatform()
+	// Live-box e2e is opt-in; env is passed through as-is.
+	environment("CLARA_E2E_BOX", System.getenv("CLARA_E2E_BOX"))
+	environment("CLARA_E2E_SOCKS", System.getenv("CLARA_E2E_SOCKS"))
+	environment("CLARA_E2E_ONION", System.getenv("CLARA_E2E_ONION"))
+	environment("CLARA_E2E_PIN", System.getenv("CLARA_E2E_PIN"))
 }
