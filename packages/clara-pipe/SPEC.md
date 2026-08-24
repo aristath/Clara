@@ -307,14 +307,17 @@ entry: scanning is the whole interaction.
 
 `onion` is the box's v3 hidden-service address, served over the same TLS
 pipe (the onion port maps to the local pipe port). It is **not derivable
-from `pk`**: tor derives the v3 address from a random curve25519 address
-key it generates per hidden-service dir (the identity seed is only the
-AUTH signing key), so the QR must carry it. Trust is still anchored on
-`pk` alone — a forged QR with a different onion fails the TLS pin check at
-the handshake. `onion` is absent while the box's tor hasn't published
-(yet); the app refuses to pair from such a QR (refresh the screen).
-`host`/`port` remain as a LAN convenience hint (future rungs), not the
-app's dial target.
+from `pk`**: tor 0.4.9 ignores every text seed format for
+`hs_ed25519_secret_key` (base32 with/without `ED25519 V3` prefix, 64- and
+66-byte — verified against 0.4.9.11), so the address key is random and
+tor-managed. The QR must therefore carry the onion. The key PERSISTS in
+the box's hs dir, so the onion is stable across restarts/reboots; a
+container rebuild yields a new onion and paired phones must re-scan.
+Trust is still anchored on `pk` alone — a forged QR with a different onion
+fails the TLS pin check at the handshake. `onion` is absent while the
+box's tor hasn't published (yet); the app refuses to pair from such a QR
+(refresh the screen). `host`/`port` remain as a LAN convenience hint
+(future rungs), not the app's dial target.
 
 Threat model: the QR is only shown on an already-authenticated screen; a
 photographed QR is a time-boxed (5 min) single-use pair to the owner's own
