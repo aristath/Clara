@@ -53,6 +53,7 @@ import clara.app.ui.navigation.NavigationAction
 import clara.app.ui.navigation.NavigationReducer
 import clara.app.ui.navigation.NavigationState
 import clara.app.ui.screens.CalendarScreen
+import clara.app.ui.screens.ArtifactsScreen
 import clara.app.ui.screens.ChatSurface
 import clara.app.ui.screens.ConnectScreen
 import clara.app.ui.screens.DiagnosticsScreen
@@ -263,6 +264,7 @@ private fun PairedClaraApp(
 				}
 			AppDestination.DIAGNOSTICS -> DiagnosticsScreen(repository)
 			AppDestination.FILES -> FilesScreen(repository)
+			AppDestination.ARTIFACTS -> ArtifactsScreen(repository)
 			else -> NativeDetailWorkSurface(navigation.destination)
 		}
 	}
