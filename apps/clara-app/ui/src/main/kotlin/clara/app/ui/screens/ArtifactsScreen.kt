@@ -68,10 +68,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.text.DateFormat
 import java.util.Date
+
+private const val ACTIVE_ARTIFACT_DETAIL_KEY = "artifact:active-detail"
 
 @Composable
 fun ArtifactsScreen(
@@ -89,7 +92,8 @@ fun ArtifactsScreen(
 	val previewLoading = remember { mutableStateMapOf<String, Boolean>() }
 	var artifacts by remember { mutableStateOf<List<ArtifactItem>>(emptyList()) }
 	var query by rememberSaveable { mutableStateOf("") }
-	var selected by remember { mutableStateOf<ArtifactItem?>(null) }
+	var selectedId by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_ARTIFACT_DETAIL_KEY).orEmpty()) }
+	var selectedDetail by remember { mutableStateOf<ArtifactItem?>(null) }
 	var loading by remember { mutableStateOf(true) }
 	var refresh by remember { mutableIntStateOf(0) }
 	var error by remember { mutableStateOf<String?>(null) }
@@ -100,6 +104,13 @@ fun ArtifactsScreen(
 	var uploadSent by remember { mutableStateOf(0L) }
 	var uploadTotal by remember { mutableStateOf(0L) }
 	var uploadJob by remember { mutableStateOf<Job?>(null) }
+	val selected = artifacts.firstOrNull { it.id == selectedId } ?: selectedDetail?.takeIf { it.id == selectedId }
+
+	fun selectArtifact(id: String?) {
+		selectedId = id.orEmpty()
+		if (id == null) selectedDetail = null
+		repository.saveDraft(ACTIVE_ARTIFACT_DETAIL_KEY, id)
+	}
 
 	fun loadArtifact(artifact: ArtifactItem, explicit: Boolean = false) {
 		if (downloads.containsKey(artifact.id) || (!explicit && (!artifact.canDecodePreview() || previewFailures[artifact.id] == true))) return
@@ -197,11 +208,18 @@ fun ArtifactsScreen(
 		if (result.isSuccess) artifacts = parseArtifacts(result.getOrNull()) else error = result.exceptionOrNull()?.message
 		loading = false
 	}
+	LaunchedEffect(selectedId) {
+		val id = selectedId.takeIf(String::isNotBlank) ?: return@LaunchedEffect
+		if (artifacts.any { it.id == id } || selectedDetail?.id == id) return@LaunchedEffect
+		val result = repository.read("assets.get", buildJsonObject { put("id", id) })
+		selectedDetail = parseArtifact(result.getOrNull() as? JsonObject)
+		if (selectedDetail == null) error = result.exceptionOrNull()?.message ?: "This artifact could not be restored"
+	}
 	LaunchedEffect(actions) {
 		pendingUploads = runCatching { actions.pendingUploads() }.getOrDefault(emptyList())
 	}
 
-	BackHandler(enabled = selected != null) { selected = null }
+	BackHandler(enabled = selectedId.isNotBlank()) { selectArtifact(null) }
 	selected?.let { artifact ->
 		ArtifactDetail(
 			artifact = artifact,
@@ -210,7 +228,7 @@ fun ArtifactsScreen(
 			loading = previewLoading[artifact.id] == true,
 			error = error,
 			notice = notice,
-			onBack = { selected = null },
+			onBack = { selectArtifact(null) },
 			onDownload = { loadArtifact(artifact, explicit = true) },
 			onOpen = { downloads[artifact.id]?.let { runCatching { actions.open(it) }.onFailure { failure -> error = failure.message } } },
 			onShare = { downloads[artifact.id]?.let { runCatching { actions.share(it) }.onFailure { failure -> error = failure.message } } },
@@ -222,6 +240,17 @@ fun ArtifactsScreen(
 			},
 		)
 		LaunchedEffect(artifact.id) { loadArtifact(artifact) }
+		return
+	}
+	if (selectedId.isNotBlank()) {
+		Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				IconButton(onClick = { selectArtifact(null) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to artifacts") }
+				Text("Restoring artifact", style = MaterialTheme.typography.titleLarge)
+			}
+			error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			if (error == null) Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+		}
 		return
 	}
 
@@ -281,7 +310,7 @@ fun ArtifactsScreen(
 				item(span = { GridItemSpan(maxLineSpan) }) { Text(if (query.isBlank()) "No artifacts yet." else "No artifacts match “${query.trim()}”.") }
 			} else {
 				items(visible, key = { it.id }) { artifact ->
-					ArtifactTile(artifact, previews[artifact.id], previewFailures[artifact.id] == true, onOpen = { selected = artifact })
+					ArtifactTile(artifact, previews[artifact.id], previewFailures[artifact.id] == true, onOpen = { selectArtifact(artifact.id) })
 					LaunchedEffect(artifact.id) { loadArtifact(artifact) }
 				}
 			}
