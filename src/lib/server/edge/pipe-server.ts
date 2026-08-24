@@ -12,14 +12,14 @@
  */
 
 import { createServer as createTlsServer } from "node:tls"
-import { appendFileSync, readFileSync, statSync } from "node:fs"
+import { appendFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import type { Socket } from "node:net"
 import type { PipeFrame } from "@clara/pipe"
 import { encodeFrame, FrameParser, PipeFrameError } from "@clara/pipe"
 import type { SyncCursors } from "@clara/pipe"
 import { parseChatStreamLine } from "@clara/shared"
-import { edgeDir, getBoxIdentity } from "./identity"
+import { edgeDir, ensurePipeCert } from "./identity"
 import { consumePairingToken } from "./pairing"
 import { dispatchPipeWrite } from "./bridge"
 import { computeUserSync } from "$lib/server/sync/changelog"
@@ -111,11 +111,14 @@ function logTlsEvent(kind: string, remote: string | undefined, detail?: string):
 }
 
 function startPipeServer(port: number): Promise<PipeServer> {
-	const identity = getBoxIdentity()
-	const keyPem = readFileSync(identity.keyPath)
-	const certPem = readFileSync(identity.certPath)
+	// P-256 leaf issued by the Ed25519 identity CA (Android's TLS client
+	// cannot handshake with an Ed25519 leaf — see ensurePipeCert). Serve
+	// leaf + root as one chain: clients (the pinned-trust phone) verify
+	// the leaf was signed by the pinned identity key.
+	const pipeCert = ensurePipeCert()
+	const chainPem = pipeCert.leafCertPem.replace(/\s+$/, "") + "\n" + pipeCert.rootCertPem
 
-	const server = createTlsServer({ key: keyPem, cert: certPem }, (socket) => {
+	const server = createTlsServer({ key: pipeCert.leafKeyPem, cert: chainPem }, (socket) => {
 		logTlsEvent("handshake-ok", socket.remoteAddress)
 		const conn = makeConnection(socket)
 		socket.on("data", (chunk: Buffer) => {

@@ -146,3 +146,49 @@ describe("pairing tokens (QR pairing)", () => {
 		expect(consumePairingToken(late.token, t0 + 5 * 60_000)).toBeNull()
 	})
 })
+
+describe("pipe TLS certificate (identity CA + P-256 leaf)", () => {
+	it("issues a P-256 leaf signed by the Ed25519 identity, idempotently", async () => {
+		const { getBoxIdentity, ensurePipeCert } = await import("$lib/server/edge/identity")
+		const { X509Certificate, createPublicKey, generateKeyPairSync } = await import("node:crypto")
+
+		const identity = getBoxIdentity()
+		const cert1 = ensurePipeCert()
+		// verify() takes a PUBLIC key: the identity's own SPKI.
+		const identityPub = createPublicKey(identity.publicKeyPem)
+
+		// Root: self-signed CA over the identity key.
+		const root = new X509Certificate(cert1.rootCertPem)
+		expect(root.ca).toBe(true)
+		expect(root.verify(identityPub)).toBe(true)
+		const rootSpki = root.publicKey.export({ type: "spki", format: "der" }) as Buffer
+		const idSpki = identityPub.export({ type: "spki", format: "der" }) as Buffer
+		expect(rootSpki.equals(idSpki)).toBe(true)
+
+		// Leaf: P-256, issued by the identity (the pin proof the phone runs).
+		const leaf = new X509Certificate(cert1.leafCertPem)
+		expect(leaf.ca).toBe(false)
+		expect(leaf.publicKey.asymmetricKeyType).toBe("ec")
+		expect(leaf.verify(identityPub)).toBe(true)
+
+		// The pin model the phone implements: pinned raw 32-byte Ed25519
+		// pubkey → SPKI → leaf.verify(key).
+		const rawPub = Buffer.from(identity.publicKeyBase64, "base64")
+		const pinnedSpki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), rawPub])
+		const pinnedKey = createPublicKey({ key: pinnedSpki, format: "der", type: "spki" })
+		expect(leaf.verify(pinnedKey)).toBe(true)
+
+		// A leaf from a DIFFERENT identity must not verify (forgery check).
+		// NOTE: verify() returns a boolean — it does not throw on a bad signature.
+		const other = generateKeyPairSync("ed25519")
+		const otherSpki = other.publicKey.export({ type: "spki", format: "der" }) as Buffer
+		const otherPinned = createPublicKey({ key: otherSpki, format: "der", type: "spki" })
+		expect(leaf.verify(otherPinned)).toBe(false)
+
+		// Idempotent: the leaf key persists (not in the pin — stable, cheap).
+		const cert2 = ensurePipeCert()
+		expect(cert2.leafKeyPem).toBe(cert1.leafKeyPem)
+		expect(cert2.leafCertPem).toBe(cert1.leafCertPem)
+		expect(cert2.rootCertPem).toBe(cert1.rootCertPem)
+	})
+})

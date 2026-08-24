@@ -1,25 +1,42 @@
 package clara.app.system.pipe
 
 import java.security.GeneralSecurityException
+import java.security.KeyFactory
+import java.security.PublicKey
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.security.spec.X509EncodedKeySpec
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
 import javax.net.ssl.X509TrustManager
 
 /**
- * TLS trust anchored on the BOX's device identity, not on a CA.
- * The box presents a self-signed cert whose Ed25519 public key IS its
- * device identity (raw key = last 32 bytes of the SPKI DER); the phone
- * pinned that key at pairing.
+ * TLS trust anchored on the BOX's device identity, not on a public CA.
  *
- * Chain validation = "this leaf, nothing more"; hostname checking is
- * disabled (the box may present CN=clara-pipe on LAN, an onion name, or a
- * stale name — the pin is the trust).
+ * Identity-CA model (SPEC §11): the box's Ed25519 device key is the one
+ * permanent thing; the pipe serves a P-256 LEAF cert ISSUED BY the
+ * identity's self-signed CA (the server can't present the Ed25519 cert
+ * itself — Android's client hello offers no `ed25519` signature
+ * algorithm, so the handshake would die with "no suitable signature
+ * algorithm").
+ *
+ * Verification: (1) the served chain contains a cert whose SPKI equals
+ * the pinned identity (the CA), and (2) the leaf's signature verifies
+ * under that key — cryptographic proof of issuance. A forged chain
+ * cannot pass.
+ *
+ * Hostname checking is disabled (the box presents CN=clara-pipe on LAN
+ * and behind the onion — the pin is the trust).
  */
 class PinnedBoxTrust(
 	private val pinnedPubkey: ByteArray,
 ) : X509TrustManager {
+	// Ed25519 SPKI DER = SEQUENCE { SEQUENCE { OID 1.3.101.112 },
+	// BIT STRING(0 unused bits) } + the raw 32-byte key.
+	private val pinnedSpki: ByteArray = ED25519_SPKI_PREFIX + pinnedPubkey
+	private val pinnedKey: PublicKey =
+		KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(pinnedSpki))
+
 	@Suppress("TooGenericExceptionCaught")
 	override fun checkServerTrusted(
 		chain: Array<out X509Certificate>,
@@ -27,15 +44,17 @@ class PinnedBoxTrust(
 	) {
 		if (chain.isEmpty()) throw SSLException("empty chain")
 		val leaf = chain[0]
-		val der = leaf.publicKey.encoded
-		if (der == null || der.size < 32) throw SSLException("box cert public key too short")
-		val raw = der.copyOfRange(der.size - 32, der.size)
-		if (!raw.contentEquals(pinnedPubkey)) {
-			throw SSLException("box identity mismatch — the pinned key does not match the presented cert")
-		}
-		// Self-signed check: issuer DN == subject DN (we only accept the leaf itself)
-		if (!leaf.issuerX500Principal.equals(leaf.subjectX500Principal)) {
-			throw SSLException("box cert is not self-signed")
+		// (1) The chain must carry the identity CA (SPKI == pinned key).
+		// For Ed25519 (OKP) keys, X509Certificate.publicKey.encoded is the
+		// SubjectPublicKeyInfo DER — the same bytes the QR's `pk` expands to.
+		val issuer =
+			chain.firstOrNull { it.publicKey.encoded?.contentEquals(pinnedSpki) == true }
+				?: throw SSLException("no cert in the chain matches the pinned box identity")
+		// (2) Cryptographic proof the leaf was signed by that key.
+		try {
+			leaf.verify(issuer.publicKey)
+		} catch (e: Exception) {
+			throw SSLException("leaf is not signed by the pinned box identity", e)
 		}
 	}
 
@@ -47,13 +66,33 @@ class PinnedBoxTrust(
 	override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
 
 	companion object {
+		private val ED25519_SPKI_PREFIX: ByteArray =
+			byteArrayOf(
+				0x30.toByte(),
+				0x2A.toByte(),
+				0x30.toByte(),
+				0x05.toByte(),
+				0x06.toByte(),
+				0x03.toByte(),
+				0x2B.toByte(),
+				0x65.toByte(),
+				0x70.toByte(),
+				0x03.toByte(),
+				0x21.toByte(),
+				0x00,
+			)
+
 		fun sslContext(pinned: ByteArray): SSLContext {
 			val ctx = SSLContext.getInstance("TLS")
 			ctx.init(null, arrayOf(PinnedBoxTrust(pinned)), null)
 			return ctx
 		}
 
-		/** Parse a PEM self-signed cert and check it against the pinned key. */
+		/**
+		 * Parse a PEM identity (root CA) cert and check it against the
+		 * pinned key. (A bare P-256 leaf does NOT pass — it is not itself
+		 * the identity cert; feed it a chain that includes the root.)
+		 */
 		fun certMatchesPinned(
 			certPem: String,
 			pinned: ByteArray,

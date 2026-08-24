@@ -13,7 +13,7 @@
  * `GET /api/pipe/status` / `GET /api/pipe/qr` with a logged-in cookie).
  */
 
-import { X509Certificate, generateKeyPairSync, randomUUID } from "node:crypto"
+import { X509Certificate, createPublicKey, generateKeyPairSync, randomUUID } from "node:crypto"
 import { connect as netConnect } from "node:net"
 import { connect as tlsConnect } from "node:tls"
 import process from "node:process"
@@ -173,18 +173,42 @@ let seq = 0
 let socket
 
 function onTlsConnected() {
-	// Pinning: verify the cert's pubkey against the pinned identity.
-	const cert = socket.getPeerCertificate()
-	if (!cert?.raw) throw new Error("no peer certificate")
-	const x509 = new X509Certificate(cert.raw)
-	const certSpki = x509.publicKey.export({ type: "spki", format: "der" })
-	const certPub = certSpki.subarray(certSpki.length - 32).toString("base64")
-	if (certPub !== boxPubkey) {
-		console.error("PINNING FAILED: certificate pubkey does not match the pinned identity — closing.")
+	// Pinning: the server presents a P-256 leaf ISSUED BY the pinned
+	// Ed25519 identity (Android can't handshake with an Ed25519 leaf).
+	// Proof = leaf.verify(pinnedKey) + the chain carries the identity cert.
+	const chain = socket.getPeerCertificate(true)
+	if (!chain?.raw) throw new Error("no peer certificate")
+	const leaf = new X509Certificate(chain.raw)
+	const pinnedSpki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(boxPubkey, "base64")])
+	const pinnedKey = createPublicKey({ key: pinnedSpki, format: "der", type: "spki" })
+	let issuedByIdentity = false
+	try {
+		leaf.verify(pinnedKey)
+		issuedByIdentity = true
+	} catch {
+		// not issued by the pinned identity
+	}
+	const chainHasIdentity = (() => {
+		try {
+			const deep = socket.getPeerCertificate(true)
+			const all = [deep, ...(deep?.issuerCertificate ? [deep.issuerCertificate] : [])]
+			return all.some((c) => {
+				if (!c?.raw) return false
+				const spkiDer = new X509Certificate(c.raw).publicKey.export({ type: "spki", format: "der" })
+				return spkiDer.equals(pinnedSpki)
+			})
+		} catch {
+			return false
+		}
+	})()
+	if (!issuedByIdentity || !chainHasIdentity) {
+		console.error("PINNING FAILED: certificate chain is not issued by the pinned identity — closing.")
 		socket.destroy()
 		process.exit(1)
 	}
-	console.log(`✔ pinned identity verified (TLS to ${host}:${port}${socks5 ? ` via socks5 ${socks5}` : ""})`)
+	console.log(
+		`✔ pinned identity verified (leaf issued by pinned Ed25519, TLS to ${host}:${port}${socks5 ? ` via socks5 ${socks5}` : ""})`,
+	)
 	start()
 }
 
