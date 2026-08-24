@@ -55,4 +55,23 @@ class ClaraShellInstrumentedTest {
 		compose.onNodeWithContentDescription("Back to More").performClick()
 		compose.runOnIdle { assertEquals(NavigationAction.Back, action) }
 	}
+
+	@Test
+	fun failedChangeBadgeOpensDiagnostics() {
+		var action: NavigationAction? = null
+		compose.setContent {
+			ClaraTheme {
+				ClaraShell(
+					navigation = NavigationState(destination = AppDestination.CALENDAR),
+					connection = ConnectionSnapshot(connected = true, route = "TOR"),
+					syncIssueCount = 2,
+					onNavigate = { action = it },
+				) { Text("Calendar body") }
+			}
+		}
+
+		compose.onNodeWithText("2").assertIsDisplayed()
+		compose.onNodeWithContentDescription("2 changes need attention. Open Diagnostics").performClick()
+		compose.runOnIdle { assertEquals(NavigationAction.Select(AppDestination.DIAGNOSTICS), action) }
+	}
 }

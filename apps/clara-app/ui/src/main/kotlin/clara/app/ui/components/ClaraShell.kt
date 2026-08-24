@@ -19,6 +19,9 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.SyncProblem
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -65,6 +68,7 @@ fun routePresentation(connection: ConnectionSnapshot): RoutePresentation =
 fun ClaraShell(
 	navigation: NavigationState,
 	connection: ConnectionSnapshot,
+	syncIssueCount: Int = 0,
 	onNavigate: (NavigationAction) -> Unit,
 	content: @Composable () -> Unit,
 ) {
@@ -85,6 +89,25 @@ fun ClaraShell(
 						}
 					}
 				},
+				actions = {
+					if (syncIssueCount > 0 && navigation.destination != AppDestination.DIAGNOSTICS) {
+						IconButton(onClick = { onNavigate(NavigationAction.Select(AppDestination.DIAGNOSTICS)) }) {
+							BadgedBox(
+								badge = {
+									Badge(containerColor = MaterialTheme.colorScheme.error) {
+										Text(if (syncIssueCount > 99) "99+" else syncIssueCount.toString())
+									}
+								},
+							) {
+								Icon(
+									Icons.Outlined.SyncProblem,
+									contentDescription = syncIssueDescription(syncIssueCount),
+									tint = MaterialTheme.colorScheme.error,
+								)
+							}
+						}
+					}
+				},
 			)
 		},
 		bottomBar = {
@@ -102,6 +125,9 @@ fun ClaraShell(
 		}
 	}
 }
+
+internal fun syncIssueDescription(count: Int): String =
+	if (count == 1) "1 change needs attention. Open Diagnostics" else "$count changes need attention. Open Diagnostics"
 
 @Composable
 private fun ConnectionLabel(connection: ConnectionSnapshot) {
