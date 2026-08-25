@@ -60,7 +60,7 @@ class SystemScreensInstrumentedTest {
 						buildJsonObject {
 							put("enabled", true)
 							put("port", 4100)
-							put("rungs", buildJsonArray { add(JsonPrimitive("lan")); add(JsonPrimitive("tor")) })
+							put("rungs", buildJsonArray { add(JsonPrimitive("tor")) })
 						},
 					"connect.devices" to
 						buildJsonObject {

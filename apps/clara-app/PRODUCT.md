@@ -18,7 +18,7 @@ Settings, Connect, and Diagnostics. No web menu capability is omitted.
 
 The persistent signature is the **Clara thread**: a slim vertical stroke at the
 leading edge of the active surface. Its texture and adjacent text communicate
-`On this network`, `Private route`, `Syncing`, or `Offline`; colour is never the
+`Tor connected`, `Starting private route`, `Connecting through Tor`, or `Offline`; colour is never the
 only signal.
 
 ### Tokens
@@ -61,7 +61,7 @@ Primary screen:
 
 ```text
 ┌──────────────────────────────┐
-│ Screen title    Private route│
+│ Screen title     Tor connected│
 ├──────────────────────────────┤
 │┃                             │
 │┃  screen content             │
@@ -100,8 +100,9 @@ configuration changes and process recreation.
   backups, screenshots, or unencrypted preferences.
 - A pairing code is short-lived and single-use. The pairing deep link and QR
   carry the same payload and follow the same validation path.
-- LAN is preferred when verified reachable; Tor is the durable global route.
-  Switching routes never changes identity or loses queued work.
+- Tor is the only phone-to-box transport. The box pipe listens only on loopback
+  behind its v3 onion service; QR payloads and saved pairing state contain no
+  LAN, public-IP, hostname, discovery, or fallback endpoint.
 - Mirror updates are transactional and checksum-verified. Mutations use stable
   idempotency keys until acknowledged. Conflict and retry states are visible.
 - Background work follows Android lifecycle limits: foreground live sync only
@@ -109,8 +110,8 @@ configuration changes and process recreation.
   scheduled work perform bounded catch-up.
 - Leaving the app stops the non-sticky live service and queues network-constrained
   catch-up. Unique WorkManager jobs retry with backoff, run at most four minutes,
-  and use the same pinned LAN-to-Tor route ladder without starting a background
-  foreground service.
+  and use the same pinned onion endpoint without starting a background foreground
+  service.
 - A user may explicitly keep the realtime Pipe connected after leaving Clara.
   Android notification consent is required, the service becomes sticky only for
   that opt-in, and its persistent notification never exposes route details.
@@ -121,7 +122,7 @@ configuration changes and process recreation.
 
 Every screen has pure state/reducer tests and Compose interaction tests. The
 transport, pairing parser, certificate pinning, database migrations, sync,
-outbox, reconnect, route fallback, file transfer, and redaction have unit and
+outbox, Tor reconnect, file transfer, and redaction have unit and
 integration tests. Instrumented tests cover process death, rotation, dark/light
 theme, large text, TalkBack semantics, offline recovery, deep links, QR camera
 denial, and upgrade installs. Release acceptance additionally requires Core's
@@ -149,13 +150,6 @@ service authentication, drives the native app, verifies every menu surface,
 exercises reversible chat, todo, and calendar writes, and revokes only the test
 device registration it created.
 
-Run the same acceptance flow through Clara's onion service, with the LAN hint
-deliberately made unreachable, using:
-
-```sh
-ANDROID_SERIAL=emulator-5554 CLARA_TEST_ROUTE=tor ./scripts/test-live-clara.sh
-```
-
 Finally, exercise the exact optimized, signed APK as a black-box application on
 an explicit disposable emulator. This gate verifies that the non-debuggable
 release pairs, navigates its primary and secondary UI, and exposes every native
@@ -165,15 +159,11 @@ destination after R8 optimization:
 ANDROID_SERIAL=emulator-5554 ./scripts/test-release-clara.sh
 ```
 
-Set `CLARA_TEST_ROUTE=tor` on the same command to force the signed artifact
-through Clara's onion service.
-
 On the physical phone, use the non-destructive signed-release gate. It replaces
 Clara in place, keeps app data and the resulting pairing, and removes only its
 temporary UI-automation helper. Set `CLARA_EXPECTED_PHONE_MODEL` to guard
-against selecting the wrong attached device. A forced-Tor run automatically
-re-pairs over the normal route ladder afterward so it does not leave the phone
-with the deliberately unreachable LAN test address:
+against selecting the wrong attached device. Every release gate rejects pairing
+payloads that expose a direct host and accepts only a Tor connection:
 
 ```sh
 ANDROID_SERIAL=<phone-serial> \

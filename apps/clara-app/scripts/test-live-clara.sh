@@ -11,7 +11,6 @@ APP_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 ANDROID_SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 CLARA_SSH_TARGET="${CLARA_SSH_TARGET:-aristath@clara.local}"
 CLARA_USER_ID="${CLARA_USER_ID:-ari}"
-CLARA_TEST_ROUTE="${CLARA_TEST_ROUTE:-lan}"
 if [[ -z "$ANDROID_SDK_ROOT" ]]; then
 	echo "Set ANDROID_HOME or ANDROID_SDK_ROOT." >&2
 	exit 2
@@ -20,14 +19,6 @@ if [[ ! "$CLARA_USER_ID" =~ ^[a-zA-Z0-9_-]+$ ]]; then
 	echo "CLARA_USER_ID contains unsupported characters." >&2
 	exit 2
 fi
-case "$CLARA_TEST_ROUTE" in
-	lan) EXPECTED_CONNECTION_ROUTE="LAN_V4" ;;
-	tor) EXPECTED_CONNECTION_ROUTE="TOR" ;;
-	*)
-		echo "CLARA_TEST_ROUTE must be either lan or tor." >&2
-		exit 2
-		;;
-esac
 
 ADB="$ANDROID_SDK_ROOT/platform-tools/adb"
 APP_APK="$APP_DIR/ui/build/outputs/apk/debug/ui-debug.apk"
@@ -81,13 +72,9 @@ case "$PAIRING_PAYLOAD" in
 		exit 1
 		;;
 esac
-if [[ "$CLARA_TEST_ROUTE" == "tor" ]]; then
-	if [[ "$PAIRING_PAYLOAD" =~ ^(.*[?\&]host=)([^\&]+)(.*)$ ]]; then
-		PAIRING_PAYLOAD="${BASH_REMATCH[1]}127.0.0.1${BASH_REMATCH[3]}"
-	else
-		echo "Clara pairing payload has no LAN host to disable." >&2
-		exit 1
-	fi
+if [[ "$PAIRING_PAYLOAD" == *"host="* ]]; then
+	echo "Clara pairing payload unexpectedly exposes a direct host." >&2
+	exit 1
 fi
 PAIRING_PAYLOAD_BASE64="$(printf '%s' "$PAIRING_PAYLOAD" | base64 -w0)"
 
@@ -96,7 +83,7 @@ OUTPUT="$(
 		-e class "$TEST_CLASS" \
 		-e pairingPayloadBase64 "$PAIRING_PAYLOAD_BASE64" \
 		-e claraUserId "$CLARA_USER_ID" \
-		-e expectedConnectionRoute "$EXPECTED_CONNECTION_ROUTE" \
+		-e expectedConnectionRoute "TOR" \
 		"$RUNNER" 2>&1
 )"
 printf '%s\n' "$OUTPUT"
@@ -105,4 +92,4 @@ if [[ "$OUTPUT" != *"OK (1 test)"* ]]; then
 	exit 1
 fi
 
-echo "Live Clara Android acceptance passed on $ANDROID_SERIAL for $CLARA_USER_ID over $CLARA_TEST_ROUTE"
+echo "Live Clara Android acceptance passed on $ANDROID_SERIAL for $CLARA_USER_ID through Tor"

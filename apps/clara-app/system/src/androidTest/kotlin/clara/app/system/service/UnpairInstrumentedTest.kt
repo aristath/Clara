@@ -37,7 +37,7 @@ class UnpairInstrumentedTest {
 	@Test
 	fun unpairErasesPairingIdentityAndAllOfflineData() {
 		val boxKey = Base64.getEncoder().encodeToString(ByteArray(32))
-		DataSyncService.savePairing(context, boxKey, "ari", "box", 4100)
+		DataSyncService.savePairing(context, boxKey, "ari", "a".repeat(56) + ".onion", 4100)
 		DeviceIdentity(context).publicKeyRaw
 		SensitiveDraftStore(context).save("settings:memory", "private key")
 		MirrorDb(context).use { db ->
@@ -68,7 +68,7 @@ class UnpairInstrumentedTest {
 	@Test
 	fun rePairingTheSameBoxPreservesIdentityMirrorDraftsAndOutbox() {
 		val boxKey = Base64.getEncoder().encodeToString(ByteArray(32) { 7 })
-		DataSyncService.savePairing(context, boxKey, "ari", "old-box", 4100)
+		DataSyncService.savePairing(context, boxKey, "ari", "a".repeat(56) + ".onion", 4100)
 		val identity = DeviceIdentity(context).publicKeyRaw
 		MirrorDb(context).use { db ->
 			db.upsertRows("todos", mapOf("todos:1" to "{\"id\":1}"))
@@ -78,7 +78,7 @@ class UnpairInstrumentedTest {
 
 		assertTrue(DataSyncService.isPairedBox(context, boxKey))
 		assertFalse(DataSyncService.isPairedBox(context, Base64.getEncoder().encodeToString(ByteArray(32) { 8 })))
-		DataSyncService.savePairing(context, boxKey, "", "new-box", 4200, pairingToken = "one-time", onion = "private.onion")
+		DataSyncService.savePairing(context, boxKey, "", "b".repeat(56) + ".onion", 4200, pairingToken = "one-time")
 
 		assertArrayEquals(identity, DeviceIdentity(context).publicKeyRaw)
 		MirrorDb(context).use { db ->

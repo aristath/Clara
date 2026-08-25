@@ -57,10 +57,8 @@ class UpgradeInstallInstrumentedTest {
 			context = context,
 			boxPubkeyB64 = BOX_PUBLIC_KEY,
 			user = "upgrade-user",
-			host = "clara.local",
+			onion = "a".repeat(56) + ".onion",
 			port = 4100,
-			rung = "lan",
-			onion = "upgrade-test.onion",
 		)
 		MirrorDb(context).use { db ->
 			db.upsertRows("todos", mapOf("todos:upgrade" to TODO_PAYLOAD))

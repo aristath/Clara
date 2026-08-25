@@ -415,7 +415,7 @@ internal class FakePrimarySource(
 	private val rows: Map<String, List<JsonObject>> = emptyMap(),
 	private val uploadResult: UploadResult? = null,
 ) : ClaraDataSource {
-	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "LAN_V4"))
+	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
 	val drafts = mutableMapOf<String, String>()

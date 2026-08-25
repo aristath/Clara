@@ -16,8 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -180,7 +180,7 @@ fun ConnectScreen(
 				Column(Modifier.weight(1f)) {
 					Text("Private connection", style = MaterialTheme.typography.headlineSmall)
 					Text(
-						"The app verifies Clara's box identity on every route.",
+						"The app reaches Clara only through its Tor onion service and verifies the box identity.",
 						style = MaterialTheme.typography.bodyMedium,
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
@@ -198,7 +198,7 @@ fun ConnectScreen(
 						Text(if (status?.enabled == true) "Clara Pipe is running" else "Clara Pipe status unavailable", style = MaterialTheme.typography.titleMedium)
 					}
 					ConnectionFact("Port", status?.port?.toString() ?: "—")
-					ConnectionFact("Routes", status?.rungs?.joinToString { it.uppercase() }?.ifBlank { "—" } ?: "—")
+					ConnectionFact("Transport", status?.rungs?.singleOrNull()?.uppercase() ?: "—")
 					ConnectionFact("Private address", status?.onion ?: "Not published")
 				}
 			}
@@ -216,7 +216,7 @@ fun ConnectScreen(
 			items(devices, key = { it.id }) { device ->
 				QuietCard {
 					Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-						Icon(Icons.Outlined.Lan, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+						Icon(Icons.Outlined.PhoneAndroid, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
 						Column(Modifier.weight(1f)) {
 							Text(
 								device.label,
@@ -245,7 +245,7 @@ fun ConnectScreen(
 						Column(Modifier.weight(1f)) {
 							Text("Stay connected after leaving Clara", style = MaterialTheme.typography.titleMedium)
 							Text(
-								"Uses a persistent Android notification for realtime chat over the same private routes.",
+								"Uses a persistent Android notification for realtime chat through Tor.",
 								style = MaterialTheme.typography.bodyMedium,
 								color = MaterialTheme.colorScheme.onSurfaceVariant,
 							)
@@ -257,7 +257,7 @@ fun ConnectScreen(
 						)
 					}
 					Text(
-						"Scan a fresh code from this Clara box to restore access or refresh its routes. Your offline data and drafts stay on this phone.",
+						"Scan a fresh code from this Clara box to restore access or refresh its onion address. Your offline data and drafts stay on this phone.",
 						style = MaterialTheme.typography.bodyMedium,
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)

@@ -1,19 +1,16 @@
 package clara.app.system.pipe
 
-/**
- * A known box endpoint (a "rumor" — verified per-connection by the pinned
- * identity, never trusted blindly). Rungs in priority order:
- * LAN v4 → LAN/direct v6 → public v4 (UPnP) → Tor onion.
- */
+/** The box's sole client endpoint: its v3 onion service. */
 data class BoxEndpoint(
-	/** "host:port" or IPv6 literal "[host]:port". */
-	val host: String,
+	val onion: String,
 	val port: Int,
-	val rung: Rung,
 ) {
-	enum class Rung { LAN_V4, DIRECT_V6, DIRECT_V4, TOR }
+	init {
+		require(ONION.matches(onion)) { "Clara endpoint must be a v3 onion address" }
+		require(port in 1..65535) { "Clara endpoint port is invalid" }
+	}
 
-	/** True when this is a Tor onion address. */
-	val isOnion: Boolean
-		get() = host.endsWith(".onion", ignoreCase = true)
+	private companion object {
+		val ONION = Regex("^[a-z2-7]{56}\\.onion$")
+	}
 }

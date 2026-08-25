@@ -51,8 +51,8 @@ class LiveClaraInstrumentedTest {
 		assumeTrue("Run through scripts/test-live-clara.sh", !encoded.isNullOrBlank())
 		val payload = String(Base64.decode(requireNotNull(encoded), Base64.DEFAULT), Charsets.UTF_8)
 		val expectedUser = InstrumentationRegistry.getArguments().getString(ARG_USER_ID) ?: "ari"
-		val expectedConnectionRoute = InstrumentationRegistry.getArguments().getString(ARG_CONNECTION_ROUTE) ?: "LAN_V4"
-		val expectedConnectionLabel = if (expectedConnectionRoute == "TOR") "Private route" else "On this network"
+		val expectedConnectionRoute = InstrumentationRegistry.getArguments().getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		val expectedConnectionLabel = "Tor connected"
 
 		val intent = Intent(Intent.ACTION_VIEW, Uri.parse(payload), context, MainActivity::class.java)
 		ActivityScenario.launch<MainActivity>(intent).use {

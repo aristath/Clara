@@ -37,13 +37,13 @@ class ClaraShellInstrumentedTest {
 			ClaraTheme {
 				ClaraShell(
 					navigation = NavigationState(),
-					connection = ConnectionSnapshot(connected = true, route = "LAN_V4"),
+					connection = ConnectionSnapshot(connected = true, route = "TOR"),
 					onNavigate = { action = it },
 				) { Text("Chat body") }
 			}
 		}
 
-		compose.onNodeWithContentDescription("Connection: On this network").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Connection: Tor connected").assertIsDisplayed()
 		compose.onNodeWithText("Calendar").performClick()
 		compose.runOnIdle {
 			assertEquals(NavigationAction.Select(AppDestination.CALENDAR), action)

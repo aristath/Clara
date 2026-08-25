@@ -16,7 +16,7 @@ class ConnectScreenTest {
 				buildJsonObject {
 					put("enabled", true)
 					put("port", 4100)
-					put("rungs", buildJsonArray { add(JsonPrimitive("lan")); add(JsonPrimitive("tor")) })
+					put("rungs", buildJsonArray { add(JsonPrimitive("tor")) })
 					put("onion", "private.onion")
 				},
 			)
@@ -43,7 +43,7 @@ class ConnectScreenTest {
 				},
 			)
 
-		assertEquals(listOf("lan", "tor"), status?.rungs)
+		assertEquals(listOf("tor"), status?.rungs)
 		assertEquals(4100, status?.port)
 		assertEquals("Nothing Phone", devices.single().label)
 		assertTrue(devices.single().hasPushToken)
