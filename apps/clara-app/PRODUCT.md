@@ -168,6 +168,19 @@ ANDROID_SERIAL=emulator-5554 ./scripts/test-release-clara.sh
 Set `CLARA_TEST_ROUTE=tor` on the same command to force the signed artifact
 through Clara's onion service.
 
+On the physical phone, use the non-destructive signed-release gate. It replaces
+Clara in place, keeps app data and the resulting pairing, and removes only its
+temporary UI-automation helper. Set `CLARA_EXPECTED_PHONE_MODEL` to guard
+against selecting the wrong attached device. A forced-Tor run automatically
+re-pairs over the normal route ladder afterward so it does not leave the phone
+with the deliberately unreachable LAN test address:
+
+```sh
+ANDROID_SERIAL=<phone-serial> \
+CLARA_EXPECTED_PHONE_MODEL='<adb model>' \
+./scripts/test-phone-clara.sh
+```
+
 ### Release signing
 
 Release builds are always optimized and must be signed. Keep the signing material
