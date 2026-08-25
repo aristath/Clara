@@ -19,6 +19,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +65,31 @@ import java.io.File
 class PrimaryScreensInstrumentedTest {
 	@get:Rule
 	val compose = createComposeRule()
+
+	@Test
+	fun chatRendersMarkdownForUserAndClaraMessages() {
+		val controller =
+			FakeChatController(
+				messages =
+					listOf(
+						ChatMsg("markdown-user", "user", "### My heading\n\nA **strong** point.", 1),
+						ChatMsg("markdown-clara", "assistant", "### Clara heading\n\n- First\n- Second", 2),
+					),
+			)
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		compose.waitUntil(5_000) {
+			compose.onAllNodesWithText("My heading").fetchSemanticsNodes().isNotEmpty() &&
+				compose.onAllNodesWithText("Clara heading").fetchSemanticsNodes().isNotEmpty()
+		}
+		val heading = SemanticsMatcher.expectValue(SemanticsProperties.Heading, Unit)
+		compose.onNode(hasText("My heading") and heading).assertIsDisplayed()
+		compose.onNode(hasText("Clara heading") and heading).assertIsDisplayed()
+		compose.onNodeWithText("strong", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("First").assertIsDisplayed()
+		compose.onAllNodesWithText("### My heading").assertCountEquals(0)
+		compose.onAllNodesWithText("### Clara heading").assertCountEquals(0)
+	}
 
 	@Test
 	fun chatRendersStructuredContentAndQueuesConversationActions() {

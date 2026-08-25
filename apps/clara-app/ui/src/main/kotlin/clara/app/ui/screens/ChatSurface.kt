@@ -91,6 +91,7 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.service.DataSyncService
 import clara.app.ui.components.QuietCard
+import clara.app.ui.components.ChatMarkdown
 import clara.app.ui.components.ChatHeaderAction
 import clara.app.ui.components.ChatHeaderState
 import clara.app.ui.files.AndroidChatImageUiActions
@@ -796,7 +797,7 @@ private fun ChatMessageRow(
 					}
 				}
 				if (!user) Text("CLARA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-				if (message.content.isNotBlank()) Text(message.content, style = MaterialTheme.typography.bodyLarge)
+				if (message.content.isNotBlank()) ChatMarkdown(message.content)
 				message.parts.forEach { part ->
 					when (part) {
 						is ChatPart.Image -> ChatImagePart(repository, part, imageActions)

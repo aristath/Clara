@@ -122,6 +122,7 @@ dependencies {
 	implementation(libs.androidx.camera.camera2)
 	implementation(libs.androidx.camera.lifecycle)
 	implementation(libs.androidx.camera.view)
+	implementation(libs.markdown.renderer.m3)
 	testImplementation(libs.junit.jupiter)
 	debugImplementation(libs.compose.ui.tooling)
 	androidTestImplementation(platform(libs.compose.bom))
