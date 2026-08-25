@@ -240,10 +240,14 @@ class PipeConnector(
 			if (label != null) put("label", label)
 		}
 
-	fun syncReq(cursors: JsonObject): JsonObject =
+	fun syncReq(
+		cursors: JsonObject,
+		batchCap: Int,
+	): JsonObject =
 		buildJsonObject {
 			put("t", "sync.req")
 			put("cursors", cursors)
+			put("batchCap", batchCap)
 		}
 
 	fun write(

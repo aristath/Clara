@@ -172,8 +172,8 @@ whole range is covered>, del: <max reported tombstone seq>}`. When the
 ### Request / response
 
 ```jsonc
-// sync.req
-{ "t": "sync.req", "seq": 12, "cursors": {
+// sync.req (`batchCap` is optional; the box validates and clamps it)
+{ "t": "sync.req", "seq": 12, "batchCap": 100, "cursors": {
     "messages": { "id": 421, "del": 7 },
     "runs":     { "id": 98,  "del": 0 },
     "todos":    "3f9a…",            // state: version hash (hex)

@@ -117,6 +117,8 @@ export type SyncCursors = Record<string, LogCursor | string | null | undefined>
 export interface SyncReqFrame extends PipeFrame {
 	t: "sync.req"
 	cursors: SyncCursors
+	/** Optional response row bound; the box clamps it to its supported range. */
+	batchCap?: number
 }
 
 /**

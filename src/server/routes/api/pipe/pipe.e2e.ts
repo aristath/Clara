@@ -201,8 +201,8 @@ function authSignature(challenge: string, pubkey: string, privateKey: KeyObject)
 	return sign(null, Buffer.from(`clara-pipe-auth-v1\n${challenge}\n${pubkey}`, "utf8"), privateKey).toString("base64")
 }
 
-async function sync(cursors: Record<string, unknown> = {}): Promise<SyncRes> {
-	client!.send({ t: "sync.req", cursors })
+async function sync(cursors: Record<string, unknown> = {}, batchCap?: number): Promise<SyncRes> {
+	client!.send({ t: "sync.req", cursors, ...(batchCap === undefined ? {} : { batchCap }) })
 	const res = await client!.next()
 	expect(res.t).toBe("sync.res")
 	// SAFETY: the server's sync.res matches SyncRes; the checksum check below is the real guard.
@@ -321,6 +321,28 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const base = await sync()
 		expect(base.entities.messages).toBeDefined()
 		expect(base.entities.todos).toBeDefined()
+
+		// Phones can request smaller resumable frames for constrained Tor links.
+		const boundedSession = await write("session.create", { name: "Bounded sync" }, "e2e-session-bounded-0001")
+		const boundedSessionId = boundedSession.ref?.id
+		expect(boundedSessionId).toBeTypeOf("string")
+		const boundedReplace = await write(
+			"session.replace",
+			{
+				sessionId: boundedSessionId,
+				messages: [
+					{ role: "user", content: "one" },
+					{ role: "assistant", content: "two" },
+					{ role: "user", content: "three" },
+				],
+			},
+			"e2e-session-bounded-replace-0001",
+		)
+		expect(boundedReplace.ok).toBe(true)
+		const bounded = await sync({}, 2)
+		expect(bounded.truncated).toBe(true)
+		expect((bounded.entities.messages as LogDelta).added).toHaveLength(2)
+		expect(bounded.entities.sessions).toBeUndefined()
 
 		// Write: create a todo through the pipe.
 		const ack = await write("todo.create", { title: "Pipe todo", priority: "low" }, "e2e-pipe-todo-0001")
