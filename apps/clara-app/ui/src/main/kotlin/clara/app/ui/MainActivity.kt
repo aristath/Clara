@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,11 +44,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import clara.app.system.chat.ChatModel
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.ServiceClaraDataSource
+import clara.app.system.pipe.ManualPairing
+import clara.app.system.pipe.ManualPairingValidation
 import clara.app.system.pipe.PairingInfo
 import clara.app.system.pipe.QrPayload
 import clara.app.system.service.DataSyncService
@@ -119,6 +124,7 @@ fun ClaraApp(
 	var pin by remember { mutableStateOf("") }
 	var showScanner by rememberSaveable { mutableStateOf(false) }
 	var scanError by rememberSaveable { mutableStateOf<String?>(null) }
+	var manualError by rememberSaveable { mutableStateOf<String?>(null) }
 	var cameraPermissionDenied by rememberSaveable { mutableStateOf(false) }
 	var showManual by rememberSaveable { mutableStateOf(false) }
 
@@ -202,25 +208,40 @@ fun ClaraApp(
 		if (!paired) {
 			PairingPanel(
 				boxKey = boxKey,
-				onBoxKey = { boxKey = it },
+				onBoxKey = { boxKey = it; manualError = null },
 				user = user,
-				onUser = { user = it },
+				onUser = { user = it; manualError = null },
 				host = host,
-				onHost = { host = it },
+				onHost = { host = it; manualError = null },
 				port = port,
-				onPort = { port = it },
+				onPort = { port = it; manualError = null },
 				pin = pin,
-				onPin = { pin = it },
+				onPin = { pin = it; manualError = null },
 				scanError = scanError,
+				manualError = manualError,
 				cameraPermissionDenied = cameraPermissionDenied,
 				showManual = showManual,
 				onToggleManual = { showManual = it },
 				onScanClick = ::requestScanner,
 				onOpenCameraSettings = ::openCameraSettings,
 				onManualConnect = {
-					val targetPort = port.toIntOrNull() ?: 4100
-					DataSyncService.savePairing(context, boxKey, user, host, targetPort, pin = pin.ifEmpty { null })
-					paired = true
+					when (val result = ManualPairing.validate(boxKey, user, host, port, pin)) {
+						is ManualPairingValidation.Invalid -> manualError = result.message
+						is ManualPairingValidation.Valid -> {
+							val recovery = result.pairing
+							DataSyncService.savePairing(
+								context,
+								recovery.boxPubkeyB64,
+								recovery.user,
+								recovery.host,
+								recovery.port,
+								pin = recovery.pin,
+							)
+							pin = ""
+							manualError = null
+							paired = true
+						}
+					}
 				},
 			)
 		} else {
@@ -365,6 +386,7 @@ fun PairingPanel(
 	pin: String,
 	onPin: (String) -> Unit,
 	scanError: String?,
+	manualError: String?,
 	cameraPermissionDenied: Boolean,
 	showManual: Boolean,
 	onToggleManual: (Boolean) -> Unit,
@@ -401,10 +423,20 @@ fun PairingPanel(
 				OutlinedTextField(host, onHost, label = { Text("Host") }, modifier = Modifier.weight(1f))
 				OutlinedTextField(port, onPort, label = { Text("Port") }, modifier = Modifier.width(96.dp))
 			}
-			OutlinedTextField(pin, onPin, label = { Text("PIN (first pairing only)") }, modifier = Modifier.fillMaxWidth())
+			OutlinedTextField(
+				pin,
+				onPin,
+				label = { Text("4-digit PIN") },
+				visualTransformation = PasswordVisualTransformation(),
+				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+				singleLine = true,
+				isError = manualError != null,
+				modifier = Modifier.fillMaxWidth(),
+			)
+			manualError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 			Button(
 				onClick = onManualConnect,
-				enabled = boxKey.isNotBlank() && user.isNotBlank(),
+				enabled = boxKey.isNotBlank() && user.isNotBlank() && host.isNotBlank() && port.isNotBlank() && pin.isNotBlank(),
 				modifier = Modifier.fillMaxWidth(),
 			) { Text("Connect") }
 		}

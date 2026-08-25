@@ -1,14 +1,19 @@
 package clara.app.ui
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import clara.app.system.service.DataSyncService
 import clara.app.ui.design.ClaraTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -45,5 +50,25 @@ class PairingPermissionInstrumentedTest {
 			assertEquals(1, permissionRequests)
 			assertTrue(settingsOpened)
 		}
+	}
+
+	@Test
+	fun malformedManualRecoveryExplainsTheInvalidFieldWithoutSavingPairing() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		DataSyncService.unpair(context)
+
+		compose.setContent { ClaraTheme { ClaraApp() } }
+
+		compose.onNodeWithText("Manual pairing (advanced)").performClick()
+		compose.onNodeWithText("Box public key (base64)").performTextInput("short")
+		compose.onNodeWithText("User").performTextInput("ari")
+		compose.onNodeWithText("4-digit PIN").performTextInput("0000")
+		compose
+			.onNodeWithText("4-digit PIN")
+			.assert(SemanticsMatcher("is a password field") { it.config.contains(SemanticsProperties.Password) })
+		compose.onNodeWithText("Connect").performClick()
+		compose.onNodeWithText("Box public key must be the 32-byte base64 key shown by Clara").assertIsDisplayed()
+
+		compose.runOnIdle { assertFalse(DataSyncService.hasPairing(context)) }
 	}
 }
