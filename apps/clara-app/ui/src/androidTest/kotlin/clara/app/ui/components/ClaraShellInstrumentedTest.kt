@@ -24,8 +24,10 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
@@ -108,6 +110,7 @@ class ClaraShellInstrumentedTest {
 		}
 
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
+		compose.onNodeWithTag("navigation-drawer").performScrollToIndex(11)
 		compose.onNodeWithContentDescription("Navigate to Diagnostics").performClick()
 		compose.runOnIdle { assertEquals(NavigationAction.Select(AppDestination.DIAGNOSTICS), action) }
 	}
