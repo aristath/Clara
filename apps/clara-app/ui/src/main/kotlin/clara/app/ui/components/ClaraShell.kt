@@ -135,6 +135,7 @@ fun ClaraShell(
 				) {
 					items(drawerDestinations, key = { it.destination.name }) { item ->
 						NavigationDrawerItem(
+							modifier = Modifier.semantics { contentDescription = "Navigate to ${item.destination.label}" },
 							label = { Text(item.destination.label) },
 							selected = navigation.destination == item.destination,
 							onClick = {
