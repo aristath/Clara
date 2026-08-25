@@ -11,7 +11,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,7 +75,6 @@ import clara.app.ui.screens.ChatSurface
 import clara.app.ui.screens.ConnectScreen
 import clara.app.ui.screens.DiagnosticsScreen
 import clara.app.ui.screens.FilesScreen
-import clara.app.ui.screens.MoreScreen
 import clara.app.ui.screens.MemoryScreen
 import clara.app.ui.screens.OverviewScreen
 import clara.app.ui.screens.ProfileScreen
@@ -365,10 +363,6 @@ private fun PairedClaraApp(
 			chat.close()
 		}
 	}
-	BackHandler(enabled = !navigation.destination.primary) {
-		navigation = NavigationReducer.reduce(navigation, NavigationAction.Back)
-	}
-
 	ClaraShell(
 		navigation = navigation,
 		connection = connection,
@@ -379,9 +373,6 @@ private fun PairedClaraApp(
 			AppDestination.CHAT -> ChatSurface(repository, chat)
 			AppDestination.CALENDAR -> CalendarScreen(repository)
 			AppDestination.TODOS -> TodosScreen(repository)
-			AppDestination.MORE -> MoreScreen { destination ->
-				navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(destination))
-			}
 			AppDestination.OVERVIEW ->
 				OverviewScreen(
 					repository = repository,

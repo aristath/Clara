@@ -15,22 +15,20 @@ import org.junit.Test
 class AppNavigationInstrumentedTest {
 	@OptIn(ExperimentalTestApi::class)
 	@Test
-	fun selectedDetailAndPreviousPrimarySurviveStateRestoration() = runComposeUiTest {
+	fun selectedDestinationSurvivesStateRestoration() = runComposeUiTest {
 		val restoration = StateRestorationTester(this)
 		restoration.setContent {
 			var navigation by rememberNavigationState()
 			Button(
 				onClick = {
-					navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CALENDAR))
-					navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.MORE))
 					navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.FILES))
 				},
-			) { Text("${navigation.destination.name}:${navigation.previousPrimary.name}") }
+			) { Text(navigation.destination.name) }
 		}
 
-		onNodeWithText("CHAT:CHAT").performClick()
-		onNodeWithText("FILES:CALENDAR").assertIsDisplayed()
+		onNodeWithText("CHAT").performClick()
+		onNodeWithText("FILES").assertIsDisplayed()
 		restoration.emulateSaveAndRestore()
-		onNodeWithText("FILES:CALENDAR").assertIsDisplayed()
+		onNodeWithText("FILES").assertIsDisplayed()
 	}
 }

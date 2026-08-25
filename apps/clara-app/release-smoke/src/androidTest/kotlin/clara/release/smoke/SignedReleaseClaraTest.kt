@@ -12,7 +12,6 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,16 +42,8 @@ class SignedReleaseClaraTest {
 		openAndRequire(device, "Calendar", "Agenda")
 		openAndRequire(device, "Todos", "Open")
 		openAndRequire(device, "Chat", "Message Clara…")
-		clickText(device, "More")
-		assertTrue(device.wait(Until.hasObject(By.text("The rest of Clara")), SCREEN_TIMEOUT_MS))
-		device.waitForIdle()
-		clickMoreDestination(device, "Overview")
-		assertTrue("Overview did not open", device.wait(Until.hasObject(By.desc("Back to More")), SCREEN_TIMEOUT_MS))
-		assertTrue("Overview did not load", device.wait(Until.hasObject(By.textContains("Hello,")), SCREEN_TIMEOUT_MS))
-		device.pressBack()
-		assertTrue(device.wait(Until.hasObject(By.text("The rest of Clara")), SCREEN_TIMEOUT_MS))
-		for (destination in DESTINATIONS) {
-			assertNotNull("Missing More destination: $destination", findMoreDestination(device, destination))
+		for ((destination, marker) in DESTINATIONS) {
+			openAndRequire(device, destination, marker)
 		}
 	}
 
@@ -61,16 +52,18 @@ class SignedReleaseClaraTest {
 		destination: String,
 		marker: String,
 	) {
-		clickText(device, destination)
-		assertTrue("$destination did not load", device.wait(Until.hasObject(By.text(marker)), SCREEN_TIMEOUT_MS))
+		clickDescription(device, "Open navigation menu")
+		clickDrawerDestination(device, destination)
+		val selector = if (destination == "Overview") By.textContains(marker) else By.text(marker)
+		assertTrue("$destination did not load", device.wait(Until.hasObject(selector), SCREEN_TIMEOUT_MS))
 	}
 
-	private fun clickText(
+	private fun clickDescription(
 		device: UiDevice,
-		text: String,
+		description: String,
 	) {
 		repeat(4) {
-			val item = requireNotNull(device.wait(Until.findObject(By.text(text)), SCREEN_TIMEOUT_MS)) { "Missing text: $text" }
+			val item = requireNotNull(device.wait(Until.findObject(By.desc(description)), SCREEN_TIMEOUT_MS)) { "Missing action: $description" }
 			try {
 				clickAction(device, item)
 				return
@@ -78,27 +71,26 @@ class SignedReleaseClaraTest {
 				device.waitForIdle()
 			}
 		}
-		throw AssertionError("Could not click text: $text")
+		throw AssertionError("Could not click action: $description")
 	}
 
-	private fun clickMoreDestination(
+	private fun clickDrawerDestination(
 		device: UiDevice,
 		text: String,
 	) {
 		repeat(4) {
-			val item = findMoreDestination(device, text)
-			assertNotNull("Missing More destination: $text", item)
+			val item = requireNotNull(findDrawerDestination(device, text)) { "Missing navigation destination: $text" }
 			try {
-				clickAction(device, item!!)
+				clickAction(device, item)
 				return
 			} catch (_: StaleObjectException) {
 				device.waitForIdle()
 			}
 		}
-		throw AssertionError("Could not click More destination: $text")
+		throw AssertionError("Could not click navigation destination: $text")
 	}
 
-	private fun findMoreDestination(
+	private fun findDrawerDestination(
 		device: UiDevice,
 		text: String,
 	): UiObject2? {
@@ -106,7 +98,7 @@ class SignedReleaseClaraTest {
 			device.wait(Until.findObject(By.text(text)), SHORT_TIMEOUT_MS)?.let { item ->
 				if (item.visibleBounds.centerY() <= device.displayHeight * 2 / 3) return item
 			}
-			device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 20)
+			device.swipe(device.displayWidth / 3, device.displayHeight * 3 / 4, device.displayWidth / 3, device.displayHeight / 3, 20)
 			device.waitForIdle()
 		}
 		return device.findObject(By.text(text))
@@ -132,15 +124,15 @@ class SignedReleaseClaraTest {
 		const val SHORT_TIMEOUT_MS = 1_000L
 		val DESTINATIONS =
 			listOf(
-				"Overview",
-				"Profile",
-				"Files",
-				"Artifacts",
-				"Memory",
-				"Skills",
-				"Settings",
-				"Connect",
-				"Diagnostics",
+				"Overview" to "Hello,",
+				"Profile" to "Account",
+				"Files" to "Search this folder",
+				"Artifacts" to "Search artifacts",
+				"Memory" to "Search memory",
+				"Skills" to "Search skills",
+				"Settings" to "Model and services",
+				"Connect" to "Clara Pipe is running",
+				"Diagnostics" to "Clara's runtime",
 			)
 	}
 }
