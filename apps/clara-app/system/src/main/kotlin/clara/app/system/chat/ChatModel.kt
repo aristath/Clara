@@ -372,6 +372,11 @@ class ChatModel(
 
 	/** Wire-up to process-wide service events; returns a removal handle. */
 	override fun attach(): () -> Unit {
+		val removeInvalidated = DataSyncService.onChatSessionInvalidated {
+			activeSessionId = null
+			prefs.edit().remove(KEY_SESSION).apply()
+			notifyChanged()
+		}
 		val removeAck = DataSyncService.onChatAck { sid ->
 			activeSessionId = sid
 			prefs.edit().putString(KEY_SESSION, sid).apply()
@@ -402,6 +407,7 @@ class ChatModel(
 			notifyChanged()
 		}
 		return {
+			removeInvalidated()
 			removeAck()
 			removeChunk()
 			removeEnd()

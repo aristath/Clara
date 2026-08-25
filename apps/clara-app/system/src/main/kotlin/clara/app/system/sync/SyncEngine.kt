@@ -20,6 +20,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.util.UUID
 
 /**
  * Drives mirror freshness over a live [PipeConnector], delegating the
@@ -35,7 +36,6 @@ class SyncEngine(
 	private val scope: CoroutineScope,
 	private val db: MirrorDb,
 ) {
-	private val json = Json { ignoreUnknownKeys = true }
 	private val mutex = Mutex()
 	private val cycleMs = 5_000L
 
@@ -44,6 +44,7 @@ class SyncEngine(
 
 	/** A write was acked; [ref] is the op's ref (e.g. {sessionId, runId} for chat.send). */
 	var onWriteAcked: (idemKey: String, ref: JsonObject?) -> Unit = { _, _ -> }
+	var onChatSessionInvalidated: () -> Unit = {}
 
 	private var cycle: Job? = null
 
@@ -167,17 +168,30 @@ class SyncEngine(
 	private suspend fun drainOutbox(c: PipeConnector): Boolean {
 		var changed = false
 		for (item in db.pendingOutbox()) {
-			val payload = json.parseToJsonElement(item.payload).jsonObject
+			val payload = item.payloadObject()
 			try {
-				val resp = c.request(c.write(item.op, payload, item.idemKey), timeoutMs = 30_000).jsonObject
+				val wirePayload = if (item.op == "chat.send") chatWirePayload(payload) else payload
+				val resp = c.request(c.write(item.op, wirePayload, item.idemKey), timeoutMs = 30_000).jsonObject
 				val ok = resp["ok"]?.jsonPrimitive?.booleanOrNull == true
 				val error = resp["error"]?.jsonPrimitive?.content
 				val retryable = resp["retryable"]?.jsonPrimitive?.booleanOrNull == true
 				if (ok) {
+					val ref = resp["ref"] as? JsonObject
+					val replacementSession = ref?.get("sessionId")?.jsonPrimitive?.content
+					chatRecoverySession(payload)?.let { staleSession ->
+						if (replacementSession != null) {
+							db.retargetChatWrites(staleSession, replacementSession, item.idemKey) { "chat-${UUID.randomUUID()}" }
+						}
+					}
 					db.outboxAcked(item.idemKey)
-					onWriteAcked(item.idemKey, resp["ref"] as? JsonObject)
+					onWriteAcked(item.idemKey, ref)
 					changed = true
 				} else {
+					val recovery = missingChatSessionRecovery(item, error, "chat-${UUID.randomUUID()}")
+					if (recovery != null && db.replaceOutboxForRecovery(item.idemKey, recovery)) {
+						onChatSessionInvalidated()
+						return true
+					}
 					db.outboxError(item.idemKey, error ?: "write failed", retryable = retryable)
 				}
 			} catch (t: Throwable) {
@@ -188,6 +202,39 @@ class SyncEngine(
 		return changed
 	}
 }
+
+internal const val CHAT_RECOVERY_SESSION = "_claraRecoverySessionId"
+
+internal data class ChatSessionRecovery(
+	val staleSessionId: String,
+	val payload: JsonObject,
+	val idemKey: String,
+)
+
+internal fun MirrorDb.OutboxItem.payloadObject(): JsonObject = Json.parseToJsonElement(payload).jsonObject
+
+internal fun missingChatSessionRecovery(
+	item: MirrorDb.OutboxItem,
+	error: String?,
+	newIdemKey: String,
+): ChatSessionRecovery? {
+	if (item.op != "chat.send" || error != "session_not_found") return null
+	val payload = runCatching(item::payloadObject).getOrNull() ?: return null
+	if (CHAT_RECOVERY_SESSION in payload) return null
+	val staleSession = payload["sessionId"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank) ?: return null
+	val recovered =
+		JsonObject(
+			payload
+				.filterKeys { it != "sessionId" }
+				.plus(CHAT_RECOVERY_SESSION to JsonPrimitive(staleSession)),
+		)
+	return ChatSessionRecovery(staleSession, recovered, newIdemKey)
+}
+
+internal fun chatWirePayload(payload: JsonObject): JsonObject = JsonObject(payload.filterKeys { it != CHAT_RECOVERY_SESSION })
+
+internal fun chatRecoverySession(payload: JsonObject): String? =
+	payload[CHAT_RECOVERY_SESSION]?.jsonPrimitive?.content?.takeIf(String::isNotBlank)
 
 /** Mirror writes for the :core sync state machine. */
 internal class MirrorSink(

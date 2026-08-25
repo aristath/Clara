@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The app's local mirror — the source of truth the UI reads.
@@ -268,6 +269,89 @@ class MirrorDb(
 
 	fun outboxAcked(idemKey: String) {
 		writableDatabase.delete("outbox", "idem_key = ?", arrayOf(idemKey))
+	}
+
+	internal fun replaceOutboxForRecovery(
+		oldIdemKey: String,
+		recovery: ChatSessionRecovery,
+	): Boolean {
+		val values =
+			ContentValues().apply {
+				put("payload", recovery.payload.toString())
+				put("idem_key", recovery.idemKey)
+				put("attempts", 0)
+				putNull("last_error")
+				put("status", "pending")
+				put("retryable", 1)
+				put("next_attempt_at", 0)
+			}
+		return writableDatabase.update("outbox", values, "idem_key = ?", arrayOf(oldIdemKey)) == 1
+	}
+
+	internal fun recoverOldestMissingChatSession(newIdemKey: String): String? {
+		for (item in failedOutbox()) {
+			val recovery = missingChatSessionRecovery(item, item.lastError, newIdemKey) ?: continue
+			if (replaceOutboxForRecovery(item.idemKey, recovery)) return recovery.staleSessionId
+		}
+		return null
+	}
+
+	internal fun retargetChatWrites(
+		staleSessionId: String,
+		replacementSessionId: String,
+		recoveryIdemKey: String,
+		newIdemKey: () -> String,
+	): Int {
+		val db = writableDatabase
+		val candidates = mutableListOf<OutboxItem>()
+		db.query("outbox", null, "op = 'chat.send'", null, null, null, "id ASC").use {
+			while (it.moveToNext()) {
+				candidates +=
+					OutboxItem(
+						it.getLong(it.getColumnIndexOrThrow("id")),
+						it.getString(it.getColumnIndexOrThrow("op")),
+						it.getString(it.getColumnIndexOrThrow("payload")),
+						it.getString(it.getColumnIndexOrThrow("idem_key")),
+						it.getInt(it.getColumnIndexOrThrow("attempts")),
+						it.getString(it.getColumnIndexOrThrow("last_error")),
+						it.getString(it.getColumnIndexOrThrow("status")),
+						it.getInt(it.getColumnIndexOrThrow("retryable")) != 0,
+						it.getLong(it.getColumnIndexOrThrow("next_attempt_at")),
+					)
+			}
+		}
+		var changed = 0
+		db.beginTransaction()
+		try {
+			for (item in candidates) {
+				if (item.idemKey == recoveryIdemKey) continue
+				val payload = runCatching(item::payloadObject).getOrNull() ?: continue
+				if ((payload["sessionId"] as? JsonPrimitive)?.content != staleSessionId) continue
+				val wasRejected = item.status == "failed" && item.lastError == "session_not_found"
+				if (!wasRejected && item.attempts != 0) continue
+				val retargeted =
+					JsonObject(
+						payload
+							.filterKeys { it != CHAT_RECOVERY_SESSION }
+							.plus("sessionId" to JsonPrimitive(replacementSessionId)),
+					)
+				val values =
+					ContentValues().apply {
+						put("payload", retargeted.toString())
+						if (wasRejected) put("idem_key", newIdemKey())
+						put("attempts", 0)
+						putNull("last_error")
+						put("status", "pending")
+						put("retryable", 1)
+						put("next_attempt_at", 0)
+					}
+				changed += db.update("outbox", values, "id = ?", arrayOf(item.id.toString()))
+			}
+			db.setTransactionSuccessful()
+		} finally {
+			db.endTransaction()
+		}
+		return changed
 	}
 
 	fun outboxError(
