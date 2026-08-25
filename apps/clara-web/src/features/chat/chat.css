@@ -276,3 +276,15 @@
 .markdown-content .tool-details[open] summary {
 	white-space: normal;
 }
+
+.structured-tool-parts {
+	margin-top: 0.2rem;
+}
+
+.markdown-content .structured-tool-code {
+	margin: 0.1rem 0.65rem 0.65rem;
+}
+
+.markdown-content .structured-tool-details.error summary {
+	color: var(--mantine-color-red-6);
+}

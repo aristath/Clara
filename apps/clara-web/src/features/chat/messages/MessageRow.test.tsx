@@ -38,6 +38,32 @@ describe("chat/MessageRow", () => {
 		expect(view.container.querySelector('button[aria-label="heart"]')).toBeTruthy()
 	})
 
+	it("renders structured tool calls and results as collapsed code disclosures", async () => {
+		const message: LocalChatMessage = {
+			id: 8,
+			role: "assistant",
+			content: {
+				version: 2,
+				parts: [
+					{ type: "text", text: "Checking now." },
+					{ type: "tool_call", id: "call-1", name: "search", args: '{"query":"clara","limit":5}' },
+					{ type: "tool_result", id: "call-1", name: "search", result: '{"matches":2}' },
+				],
+			},
+		}
+		view = await renderUi(row(message))
+
+		const disclosures = [...view.container.querySelectorAll("details.structured-tool-details")]
+		expect(disclosures).toHaveLength(2)
+		expect(disclosures.every((details) => !details.hasAttribute("open"))).toBe(true)
+		expect(disclosures.map((details) => details.querySelector("summary")?.textContent)).toEqual([
+			"Tool call: search",
+			"Tool result: search",
+		])
+		expect(disclosures[0]?.querySelector("code")?.textContent).toBe('{\n    "query": "clara",\n    "limit": 5\n}')
+		expect(disclosures[1]?.querySelector("code")?.textContent).toBe('{\n    "matches": 2\n}')
+	})
+
 	it("renders an editor with Resend when a user message is being edited", async () => {
 		const onSaveEdit = vi.fn()
 		const message: LocalChatMessage = { id: 3, role: "user", content: textContent("draft") }
