@@ -26,7 +26,7 @@ describe("normalizeMem0Config", () => {
 		expect(config.vectorStoreProvider).toBe("pgvector")
 		expect(config.embedderProvider).toBe("openai")
 		expect(config.embeddingModel).toBe("ibm-granite/granite-embedding-311m-multilingual-r2")
-		expect(config.embeddingBaseUrl).toBe("http://127.0.0.1:8091/v1")
+		expect(config.embeddingBaseUrl).toBe("http://127.0.0.1:18200/v1")
 		expect(config.embeddingApiKey).toBe("local")
 		expect(config.embeddingDims).toBe(768)
 		expect(config.disableHistory).toBe(true)
@@ -47,7 +47,7 @@ describe("normalizeMem0Config", () => {
 						password: "secret",
 						dbname: "memories",
 					},
-					embeddingBaseUrl: "http://127.0.0.1:8091/v1",
+					embeddingBaseUrl: "http://127.0.0.1:18200/v1",
 					embeddingApiKey: "local",
 					embeddingModel: "granite",
 					embeddingDims: 768,
@@ -69,7 +69,7 @@ describe("normalizeMem0Config", () => {
 			embedder: {
 				provider: "openai",
 				config: {
-					baseURL: "http://127.0.0.1:8091/v1",
+					baseURL: "http://127.0.0.1:18200/v1",
 					apiKey: "local",
 					model: "granite",
 					embeddingDims: 768,

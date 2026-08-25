@@ -562,7 +562,7 @@ describe("Mem0MemoryStore", () => {
 			memoryStore: {
 				mem0: {
 					...settings.memoryStore?.mem0,
-					embeddingBaseUrl: "http://127.0.0.1:8091/v1",
+					embeddingBaseUrl: "http://127.0.0.1:18200/v1",
 					embeddingApiKey: "local",
 					embeddingModel: "test-embedding",
 					embeddingDims: 2,
@@ -603,7 +603,7 @@ describe("Mem0MemoryStore", () => {
 			},
 		])
 		expect(fetchMock).toHaveBeenCalledWith(
-			"http://127.0.0.1:8091/v1/embeddings",
+			"http://127.0.0.1:18200/v1/embeddings",
 			expect.objectContaining({
 				method: "POST",
 				headers: {
@@ -668,7 +668,7 @@ describe("Mem0MemoryStore", () => {
 			memoryStore: {
 				mem0: {
 					...settings.memoryStore?.mem0,
-					embeddingBaseUrl: "http://127.0.0.1:8091/v1",
+					embeddingBaseUrl: "http://127.0.0.1:18200/v1",
 					embeddingModel: "test-embedding",
 					embeddingDims: 2,
 				},
