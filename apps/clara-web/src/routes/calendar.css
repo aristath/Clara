@@ -59,6 +59,18 @@
 	background: light-dark(rgba(255, 252, 244, 0.82), rgba(20, 25, 24, 0.82));
 }
 
+.calendar-agenda-event.todo {
+	border-inline-start: 3px solid light-dark(#4f765f, #8db99a);
+}
+
+.calendar-agenda-event.todo.done {
+	opacity: 0.68;
+}
+
+.calendar-agenda-event.todo.done .calendar-agenda-main > :first-child {
+	text-decoration: line-through;
+}
+
 .calendar-agenda-main {
 	display: flex;
 	min-width: 0;

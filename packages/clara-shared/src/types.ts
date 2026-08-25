@@ -216,6 +216,24 @@ export interface TodoItemInput {
 	sortOrder?: number | null
 }
 
+/** A Core-owned calendar projection. Todos remain todos; this only gives every
+ * dated item a common, read-only shape for calendar surfaces. */
+export interface CalendarEntry {
+	id: string
+	kind: "event" | "todo"
+	sourceId: number
+	title: string
+	description: string
+	allDay: boolean
+	at: EventDateParts
+	duration: string
+	metadata: Record<string, unknown>
+	recurrence: Record<string, unknown> | null
+	done: boolean
+	priority: TodoPriority | null
+	tags: string[]
+}
+
 export interface AutonomyMomentSettings {
 	enabled: boolean
 	intervalMs: number
