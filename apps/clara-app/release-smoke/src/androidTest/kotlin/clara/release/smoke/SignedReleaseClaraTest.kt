@@ -107,7 +107,7 @@ class SignedReleaseClaraTest {
 		repeat(20) { attempt ->
 			device.wait(Until.findObject(By.desc(description)), SHORT_TIMEOUT_MS)?.let { item ->
 				val bounds = item.visibleBounds
-				if (bounds.width() > 0 && bounds.height() > 0 && bounds.centerY() in 1..(device.displayHeight * 2 / 3)) {
+				if (bounds.width() > 0 && bounds.height() > 0 && bounds.centerY() in 1 until device.displayHeight) {
 					SystemClock.sleep(DRAWER_STABILITY_MS)
 					device.findObject(By.desc(description))?.let { stable ->
 						if (stable.visibleBounds == bounds) return stable
