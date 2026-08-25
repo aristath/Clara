@@ -124,22 +124,38 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNode(hasText("Project") and hasSetTextAction()).performTextReplacement("Field notes")
 		compose.onNodeWithText("Save").performClick()
 		compose.onNodeWithContentDescription("Chat actions").performClick()
-		compose.onNodeWithText("Clear messages").performClick()
-		compose.onNodeWithText("Clear", useUnmergedTree = true).performClick()
-		compose.onNodeWithContentDescription("Chat actions").performClick()
 		compose.onNodeWithText("New chat").performClick()
 		compose.onAllNodesWithText("New chat").assertCountEquals(0)
 
 		compose.runOnIdle {
 			assertEquals(listOf("Follow up"), controller.sent)
 			assertEquals(
-				listOf("message.reaction.clear", "message.react", "session.rename", "session.clear"),
+				listOf("message.reaction.clear", "message.react", "session.rename"),
 				source.enqueued.map { it.first },
 			)
 			assertEquals("Field notes", source.enqueued[2].second["name"]?.toString()?.trim('"'))
-			assertEquals("session-1", source.enqueued.last().second["sessionId"]?.toString()?.trim('"'))
 			assertEquals(null, controller.activeSessionId)
 		}
+	}
+
+	@Test
+	fun chatHeaderMenuOmitsSecondaryConversationControls() {
+		compose.setContent {
+			ClaraTheme {
+				ChatHeaderMenu(ChatHeaderState(hasActiveChat = true), onAction = {})
+			}
+		}
+
+		compose.onNodeWithContentDescription("Chat actions").performClick()
+		compose.onNodeWithText("New chat").assertIsDisplayed()
+		compose.onNodeWithText("Chat settings").assertIsDisplayed()
+		compose.onNodeWithText("Rename").assertIsDisplayed()
+		compose.onNodeWithText("Compact history").assertIsDisplayed()
+		compose.onNodeWithText("Archive").assertIsDisplayed()
+		compose.onNodeWithText("Delete").assertIsDisplayed()
+		compose.onAllNodesWithText("Choose agent").assertCountEquals(0)
+		compose.onAllNodesWithText("Use a skill next").assertCountEquals(0)
+		compose.onAllNodesWithText("Clear messages").assertCountEquals(0)
 	}
 
 	@Test
@@ -189,10 +205,16 @@ class PrimaryScreensInstrumentedTest {
 					),
 			)
 		val controller = FakeChatController()
-		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
+		compose.setContent {
+			ClaraTheme {
+				ChatSurface(
+					repository = ClaraRepository(source),
+					controller = controller,
+					headerAction = ChatHeaderAction.USE_SKILL,
+				)
+			}
+		}
 
-		compose.onNodeWithContentDescription("Chat actions").performClick()
-		compose.onNodeWithText("Use a skill next").performClick()
 		compose.onNodeWithText("Image generation").performClick()
 		compose.onNodeWithText("Next message uses Image generation").assertIsDisplayed()
 		compose.onNodeWithText("Message Clara…").performTextInput("Draw the garden")

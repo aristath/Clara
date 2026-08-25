@@ -65,19 +65,8 @@ fun ChatHeaderMenu(
 				enabled = state.hasActiveChat,
 			)
 			DropdownMenuItem(
-				text = { Text("Choose agent") },
-				onClick = { choose(ChatHeaderAction.CHOOSE_AGENT) },
-				enabled = state.hasActiveChat,
-			)
-			DropdownMenuItem(text = { Text("Use a skill next") }, onClick = { choose(ChatHeaderAction.USE_SKILL) })
-			DropdownMenuItem(
 				text = { Text("Compact history") },
 				onClick = { choose(ChatHeaderAction.COMPACT) },
-				enabled = state.hasActiveChat,
-			)
-			DropdownMenuItem(
-				text = { Text("Clear messages") },
-				onClick = { choose(ChatHeaderAction.CLEAR) },
 				enabled = state.hasActiveChat,
 			)
 			DropdownMenuItem(
