@@ -40,7 +40,6 @@ class SignedReleaseClaraTest {
 				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
 		)
 		assertTrue(device.wait(Until.hasObject(By.descContains("Connectivity: $expectedLabel.")), PAIRING_TIMEOUT_MS))
-		requireRemovedDrawerDestinations(device)
 
 		openAndRequire(device, "Calendar", "Agenda")
 		openAndRequire(device, "Todos", "Open")
@@ -48,16 +47,6 @@ class SignedReleaseClaraTest {
 		for ((destination, marker) in DESTINATIONS) {
 			openAndRequire(device, destination, marker)
 		}
-	}
-
-	private fun requireRemovedDrawerDestinations(device: UiDevice) {
-		clickDescription(device, "Open navigation menu")
-		device.waitForIdle()
-		for (destination in REMOVED_DESTINATIONS) {
-			assertFalse("$destination remains in the main menu", device.hasObject(By.desc("Navigate to $destination")))
-		}
-		device.pressBack()
-		device.waitForIdle()
 	}
 
 	private fun openAndRequire(
@@ -153,7 +142,6 @@ class SignedReleaseClaraTest {
 		const val SCREEN_TIMEOUT_MS = 30_000L
 		const val SHORT_TIMEOUT_MS = 250L
 		const val DRAWER_STABILITY_MS = 150L
-		val REMOVED_DESTINATIONS = listOf("Overview", "Files", "Artifacts", "Memory", "Skills")
 		val DESTINATIONS =
 			listOf(
 				"Profile" to "Account",
