@@ -26,13 +26,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -60,6 +57,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,6 +91,8 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.service.DataSyncService
 import clara.app.ui.components.QuietCard
+import clara.app.ui.components.ChatHeaderAction
+import clara.app.ui.components.ChatHeaderState
 import clara.app.ui.files.AndroidChatImageUiActions
 import clara.app.ui.files.ChatImageUiActions
 import clara.app.ui.files.UploadQueueCard
@@ -130,6 +130,9 @@ fun ChatSurface(
 	controller: ChatController,
 	providedImageActions: ChatImageUiActions? = null,
 	requestImage: (((Uri?) -> Unit) -> Unit)? = null,
+	headerAction: ChatHeaderAction? = null,
+	onHeaderActionHandled: () -> Unit = {},
+	onHeaderStateChanged: (ChatHeaderState) -> Unit = {},
 ) {
 	val context = LocalContext.current
 	val focusManager = LocalFocusManager.current
@@ -144,7 +147,6 @@ fun ChatSurface(
 	val mirrorRevision by DataSyncService.dataRevision.collectAsState()
 	var liveRevision by remember { mutableIntStateOf(0) }
 	var sessionMenu by remember { mutableStateOf(false) }
-	var actionsMenu by remember { mutableStateOf(false) }
 	var rename by remember { mutableStateOf(false) }
 	var renameValue by remember { mutableStateOf("") }
 	var clearSession by remember { mutableStateOf(false) }
@@ -290,6 +292,47 @@ fun ChatSurface(
 					row.string("ref_id") == active && row.string("status") == "running"
 				}
 		}
+	SideEffect {
+		onHeaderStateChanged(
+			ChatHeaderState(
+				hasActiveChat = active != null,
+				archived = activeSession?.archived == true,
+			),
+		)
+	}
+	LaunchedEffect(headerAction) {
+		when (headerAction) {
+			ChatHeaderAction.NEW_CHAT -> {
+				controller.newChat()
+				draft = controller.draft()
+				draftImages = controller.draftImages()
+			}
+			ChatHeaderAction.SETTINGS -> chatSettingsDialog = true
+			ChatHeaderAction.RENAME -> {
+				if (active != null) {
+					renameValue = activeName
+					rename = true
+				}
+			}
+			ChatHeaderAction.CHOOSE_AGENT -> if (active != null) agentDialog = true
+			ChatHeaderAction.USE_SKILL -> skillDialog = true
+			ChatHeaderAction.COMPACT -> {
+				active?.let {
+					if (repository.mutate("session.compact", buildJsonObject { put("sessionId", it) }).isSuccess) controller.clearContextUsage()
+				}
+			}
+			ChatHeaderAction.CLEAR -> if (active != null) clearSession = true
+			ChatHeaderAction.ARCHIVE -> {
+				active?.let {
+					repository.mutate("session.archive", buildJsonObject { put("sessionId", it); put("archived", activeSession?.archived != true) })
+					if (activeSession?.archived != true) controller.newChat()
+				}
+			}
+			ChatHeaderAction.DELETE -> if (active != null) deleteSession = true
+			null -> return@LaunchedEffect
+		}
+		onHeaderActionHandled()
+	}
 
 	Column(Modifier.fillMaxSize()) {
 		Row(
@@ -299,15 +342,6 @@ fun ChatSurface(
 			Box {
 				OutlinedButton(onClick = { sessionMenu = true }) { Text(activeName, maxLines = 1) }
 				DropdownMenu(expanded = sessionMenu, onDismissRequest = { sessionMenu = false }) {
-					DropdownMenuItem(
-						text = { Text("New chat") },
-						leadingIcon = { Icon(Icons.Outlined.AddComment, null) },
-						onClick = {
-							controller.newChat()
-							draft = controller.draft()
-							sessionMenu = false
-						},
-					)
 					currentSessions.forEach { session ->
 						DropdownMenuItem(
 							text = { Text(session.name) },
@@ -332,44 +366,6 @@ fun ChatSurface(
 			if (running && active != null) {
 				IconButton(onClick = { repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) }) }) {
 					Icon(Icons.Outlined.StopCircle, contentDescription = "Stop Clara")
-				}
-			}
-			Box {
-				IconButton(onClick = { actionsMenu = true }, enabled = active != null) {
-					Icon(Icons.Outlined.MoreVert, contentDescription = "Chat actions")
-				}
-				DropdownMenu(expanded = actionsMenu, onDismissRequest = { actionsMenu = false }) {
-					DropdownMenuItem(text = { Text("Chat settings") }, onClick = { chatSettingsDialog = true; actionsMenu = false })
-					DropdownMenuItem(text = { Text("Rename") }, onClick = { renameValue = activeName; rename = true; actionsMenu = false })
-					DropdownMenuItem(text = { Text("Choose agent") }, onClick = { agentDialog = true; actionsMenu = false })
-					DropdownMenuItem(text = { Text("Use a skill next") }, onClick = { skillDialog = true; actionsMenu = false })
-					DropdownMenuItem(
-						text = { Text("Compact history") },
-						onClick = {
-							active?.let {
-								if (repository.mutate("session.compact", buildJsonObject { put("sessionId", it) }).isSuccess) controller.clearContextUsage()
-							}
-							actionsMenu = false
-						},
-					)
-					DropdownMenuItem(
-						text = { Text("Clear messages") },
-						onClick = { clearSession = true; actionsMenu = false },
-					)
-					DropdownMenuItem(
-						text = { Text(if (activeSession?.archived == true) "Restore from archive" else "Archive") },
-						leadingIcon = { Icon(Icons.Outlined.Archive, null) },
-						onClick = {
-							active?.let { repository.mutate("session.archive", buildJsonObject { put("sessionId", it); put("archived", activeSession?.archived != true) }) }
-							if (activeSession?.archived != true) controller.newChat()
-							actionsMenu = false
-						},
-					)
-					DropdownMenuItem(
-						text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-						leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
-						onClick = { deleteSession = true; actionsMenu = false },
-					)
 				}
 			}
 		}

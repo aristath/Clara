@@ -1,8 +1,12 @@
 package clara.app.ui.components
 
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,18 +45,28 @@ class ClaraShellInstrumentedTest {
 	@Test
 	fun navigationDrawerIsReachableAndReportsItsDestination() {
 		var action: NavigationAction? = null
+		var contextMenuOpened = false
 		compose.setContent {
 			ClaraTheme {
 				ClaraShell(
 					navigation = NavigationState(),
 					connection = ConnectionSnapshot(connected = true, route = "TOR"),
+					statusText = "🌿 Ready to help",
 					onNavigate = { action = it },
+					headerActions = {
+						IconButton(onClick = { contextMenuOpened = true }) {
+							Icon(Icons.Outlined.MoreVert, contentDescription = "Chat actions")
+						}
+					},
 				) { Text("Chat body") }
 			}
 		}
 
-		compose.onNodeWithContentDescription("Connection: Tor connected").assertIsDisplayed()
+		compose.onNodeWithText("🌿 Ready to help").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Connectivity: Tor connected. Clara status: 🌿 Ready to help").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Chat screen").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Chat actions").performClick()
+		compose.runOnIdle { assertEquals(true, contextMenuOpened) }
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
 		compose.onNodeWithContentDescription("Navigate to Calendar").assertIsDisplayed()
 		compose.onNodeWithText("Calendar").performClick()
@@ -93,8 +107,8 @@ class ClaraShellInstrumentedTest {
 			}
 		}
 
-		compose.onNodeWithText("2").assertIsDisplayed()
-		compose.onNodeWithContentDescription("2 changes need attention. Open Diagnostics").performClick()
+		compose.onNodeWithContentDescription("Open navigation menu").performClick()
+		compose.onNodeWithContentDescription("Navigate to Diagnostics").performClick()
 		compose.runOnIdle { assertEquals(NavigationAction.Select(AppDestination.DIAGNOSTICS), action) }
 	}
 
@@ -154,7 +168,7 @@ class ClaraShellInstrumentedTest {
 		}
 
 		compose.onNodeWithText("Large text chat").assertIsDisplayed()
-		compose.onNodeWithContentDescription("Connection: Tor connected").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Connectivity: Tor connected. Clara status: Clara").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
 		compose.onNode(hasText("Chat") and hasClickAction()).assertIsDisplayed().assertIsSelected().assertHeightIsAtLeast(48.dp)
 		compose.onNodeWithText("Calendar").assertIsDisplayed().assertHeightIsAtLeast(48.dp)

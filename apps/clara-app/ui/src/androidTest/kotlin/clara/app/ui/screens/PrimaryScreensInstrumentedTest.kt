@@ -19,6 +19,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import clara.app.system.chat.ChatController
 import clara.app.system.chat.ChatMsg
 import clara.app.system.chat.ChatPart
@@ -31,6 +36,11 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
+import clara.app.ui.components.ChatHeaderAction
+import clara.app.ui.components.ChatHeaderMenu
+import clara.app.ui.components.ChatHeaderState
+import clara.app.ui.components.ClaraShell
+import clara.app.ui.navigation.NavigationState
 import clara.app.ui.files.ChatImageUiActions
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,7 +98,7 @@ class PrimaryScreensInstrumentedTest {
 						),
 					),
 			)
-		compose.setContent { ClaraTheme { ChatSurface(ClaraRepository(source), controller) } }
+		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
 
 		compose.onNodeWithText("Here is the result").assertIsDisplayed()
 		compose.onNodeWithText("Image · diagram.png").assertIsDisplayed()
@@ -116,6 +126,8 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithContentDescription("Chat actions").performClick()
 		compose.onNodeWithText("Clear messages").performClick()
 		compose.onNodeWithText("Clear", useUnmergedTree = true).performClick()
+		compose.onNodeWithContentDescription("Chat actions").performClick()
+		compose.onNodeWithText("New chat").performClick()
 
 		compose.runOnIdle {
 			assertEquals(listOf("Follow up"), controller.sent)
@@ -125,6 +137,7 @@ class PrimaryScreensInstrumentedTest {
 			)
 			assertEquals("Field notes", source.enqueued[2].second["name"]?.toString()?.trim('"'))
 			assertEquals("session-1", source.enqueued.last().second["sessionId"]?.toString()?.trim('"'))
+			assertEquals(null, controller.activeSessionId)
 		}
 	}
 
@@ -140,7 +153,7 @@ class PrimaryScreensInstrumentedTest {
 					),
 			)
 		val controller = FakeChatController().apply { contextUsage = 1_234 }
-		compose.setContent { ClaraTheme { ChatSurface(ClaraRepository(source), controller) } }
+		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
 
 		compose.onNodeWithContentDescription("Chat actions").performClick()
 		compose.onNodeWithText("Chat settings").performClick()
@@ -175,7 +188,7 @@ class PrimaryScreensInstrumentedTest {
 					),
 			)
 		val controller = FakeChatController()
-		compose.setContent { ClaraTheme { ChatSurface(ClaraRepository(source), controller) } }
+		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
 
 		compose.onNodeWithContentDescription("Chat actions").performClick()
 		compose.onNodeWithText("Use a skill next").performClick()
@@ -202,7 +215,7 @@ class PrimaryScreensInstrumentedTest {
 					),
 			)
 		val controller = FakeChatController()
-		compose.setContent { ClaraTheme { ChatSurface(ClaraRepository(source), controller) } }
+		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
 
 		compose.onNodeWithText("Steer Clara…").performTextInput("Check the source")
 		compose.onNodeWithContentDescription("Steer Clara").performClick()
@@ -233,7 +246,7 @@ class PrimaryScreensInstrumentedTest {
 						ChatMsg("42", "assistant", "Original answer", 2),
 					),
 			)
-		compose.setContent { ClaraTheme { ChatSurface(ClaraRepository(source), controller) } }
+		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
 
 		compose.onNodeWithContentDescription("Edit and resend").performClick()
 		compose.onNode(hasText("Original question") and hasSetTextAction()).performTextReplacement("Better question")
@@ -261,7 +274,7 @@ class PrimaryScreensInstrumentedTest {
 						ChatSession("session-old", "Old project", 1, archived = true),
 					),
 			)
-		compose.setContent { ClaraTheme { ChatSurface(ClaraRepository(source), controller) } }
+		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
 
 		compose.onNodeWithText("Project").performClick()
 		compose.onNodeWithText("Archived chats (1)").performClick()
@@ -382,6 +395,32 @@ class PrimaryScreensInstrumentedTest {
 			assertEquals("Ship app", created["title"]?.toString()?.trim('"'))
 			assertEquals("high", created["priority"]?.toString()?.trim('"'))
 			assertTrue(created["dependencyIds"].toString().contains("1"))
+		}
+	}
+}
+
+@Composable
+private fun ChatTestApp(
+	repository: ClaraRepository,
+	controller: ChatController,
+) {
+	var action by remember { mutableStateOf<ChatHeaderAction?>(null) }
+	var state by remember { mutableStateOf(ChatHeaderState(hasActiveChat = controller.activeSessionId != null)) }
+	ClaraTheme {
+		ClaraShell(
+			navigation = NavigationState(),
+			connection = ConnectionSnapshot(connected = true, route = "TOR"),
+			statusText = "🌿 Ready",
+			onNavigate = {},
+			headerActions = { ChatHeaderMenu(state, onAction = { action = it }) },
+		) {
+			ChatSurface(
+				repository = repository,
+				controller = controller,
+				headerAction = action,
+				onHeaderActionHandled = { action = null },
+				onHeaderStateChanged = { state = it },
+			)
 		}
 	}
 }
