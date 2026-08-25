@@ -26,7 +26,7 @@ val releaseKeyAlias = releaseSigning.getProperty("keyAlias")?.trim()?.takeIf(Str
 val releaseKeyPassword = releaseSigningSecret("keyPassword")
 val hasReleaseSigning =
 	releaseStoreFile != null && releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null
-val claraVersionCode = providers.gradleProperty("claraVersionCode").orNull?.toInt() ?: 26_082_508
+val claraVersionCode = providers.gradleProperty("claraVersionCode").orNull?.toInt() ?: 26_082_509
 check(claraVersionCode > 0) { "claraVersionCode must be positive" }
 
 android {
@@ -38,7 +38,7 @@ android {
 		minSdk = 36
 		targetSdk = 36
 		versionCode = claraVersionCode
-		versionName = "2026.8.25.7"
+		versionName = "2026.8.25.8"
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 	}
 
