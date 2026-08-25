@@ -5,7 +5,7 @@ import java.util.Base64
 data class ManualPairingInfo(
 	val boxPubkeyB64: String,
 	val user: String,
-	val host: String,
+	val onion: String,
 	val port: Int,
 	val pin: String,
 )
@@ -19,13 +19,13 @@ sealed interface ManualPairingValidation {
 /** Strict validation for the advanced PIN recovery path. */
 object ManualPairing {
 	private val USER = Regex("^[A-Za-z0-9_-]{1,64}$")
-	private val HOST = Regex("^[A-Za-z0-9._:-]{1,253}$")
+	private val ONION = Regex("^[a-z2-7]{56}\\.onion$")
 	private val PIN = Regex("^\\d{4}$")
 
 	fun validate(
 		boxPubkeyB64: String,
 		user: String,
-		host: String,
+		onion: String,
 		port: String,
 		pin: String,
 	): ManualPairingValidation {
@@ -40,9 +40,9 @@ object ManualPairing {
 			return ManualPairingValidation.Invalid("User must use only letters, numbers, hyphens, or underscores")
 		}
 
-		val normalizedHost = host.trim()
-		if (!HOST.matches(normalizedHost) || normalizedHost.contains("..")) {
-			return ManualPairingValidation.Invalid("Host must be a local name or IP address, without a scheme or path")
+		val normalizedOnion = onion.trim().lowercase()
+		if (!ONION.matches(normalizedOnion)) {
+			return ManualPairingValidation.Invalid("Onion address must be Clara's complete 56-character v3 address")
 		}
 
 		val normalizedPort = port.trim().toIntOrNull()
@@ -58,7 +58,7 @@ object ManualPairing {
 			ManualPairingInfo(
 				boxPubkeyB64 = Base64.getEncoder().encodeToString(keyBytes),
 				user = normalizedUser.lowercase(),
-				host = normalizedHost,
+				onion = normalizedOnion,
 				port = requireNotNull(normalizedPort),
 				pin = pin,
 			),

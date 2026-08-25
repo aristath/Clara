@@ -161,7 +161,7 @@ fun ClaraApp(
 	var paired by remember { mutableStateOf(DataSyncService.hasPairing(context)) }
 	var boxKey by remember { mutableStateOf("") }
 	var user by remember { mutableStateOf("") }
-	var host by remember { mutableStateOf("192.168.1.10") }
+	var onion by remember { mutableStateOf("") }
 	var port by remember { mutableStateOf("4100") }
 	var pin by remember { mutableStateOf("") }
 	var showScanner by rememberSaveable { mutableStateOf(false) }
@@ -215,7 +215,6 @@ fun ClaraApp(
 	fun pair(info: PairingInfo) {
 		scanError = null
 		cameraPermissionDenied = false
-		val onion = info.onion ?: return
 		if (paired && !DataSyncService.isPairedBox(context, info.boxPubkeyB64)) {
 			scanError = "That code belongs to another Clara box. Disconnect this phone first."
 			return
@@ -224,10 +223,9 @@ fun ClaraApp(
 			context = context,
 			boxPubkeyB64 = info.boxPubkeyB64,
 			user = "",
-			host = info.host,
+			onion = info.onion,
 			port = info.port,
 			pairingToken = info.pairingToken,
-			onion = onion,
 		)
 		showScanner = false
 		paired = true
@@ -239,7 +237,6 @@ fun ClaraApp(
 		when {
 			info == null -> scanError = "That pairing link is not valid"
 			info.expired() -> scanError = "The pairing link expired — refresh it on Clara's Connect screen"
-			info.onion == null -> scanError = "Clara's private route is not ready — refresh the link"
 			else -> pair(info)
 		}
 		cameraPermissionDenied = false
@@ -253,8 +250,8 @@ fun ClaraApp(
 				onBoxKey = { boxKey = it; manualError = null },
 				user = user,
 				onUser = { user = it; manualError = null },
-				host = host,
-				onHost = { host = it; manualError = null },
+				onion = onion,
+				onOnion = { onion = it; manualError = null },
 				port = port,
 				onPort = { port = it; manualError = null },
 				pin = pin,
@@ -267,7 +264,7 @@ fun ClaraApp(
 				onScanClick = ::requestScanner,
 				onOpenCameraSettings = ::openCameraSettings,
 				onManualConnect = {
-					when (val result = ManualPairing.validate(boxKey, user, host, port, pin)) {
+					when (val result = ManualPairing.validate(boxKey, user, onion, port, pin)) {
 						is ManualPairingValidation.Invalid -> manualError = result.message
 						is ManualPairingValidation.Valid -> {
 							val recovery = result.pairing
@@ -275,7 +272,7 @@ fun ClaraApp(
 								context,
 								recovery.boxPubkeyB64,
 								recovery.user,
-								recovery.host,
+								recovery.onion,
 								recovery.port,
 								pin = recovery.pin,
 							)
@@ -302,7 +299,6 @@ fun ClaraApp(
 						when {
 							info == null -> scanError = "That's not a Clara pairing code"
 							info.expired() -> scanError = "The code expired — refresh it on the Connect screen"
-							info.onion == null -> scanError = "The box's private route is not ready — refresh and scan again"
 							else -> pair(info)
 						}
 					},
@@ -421,8 +417,8 @@ fun PairingPanel(
 	onBoxKey: (String) -> Unit,
 	user: String,
 	onUser: (String) -> Unit,
-	host: String,
-	onHost: (String) -> Unit,
+	onion: String,
+	onOnion: (String) -> Unit,
 	port: String,
 	onPort: (String) -> Unit,
 	pin: String,
@@ -456,15 +452,13 @@ fun PairingPanel(
 		}
 		if (showManual) {
 			Text(
-				"Recovery path only — box public key, your username, the box's LAN address, and the PIN for first pairing.",
+				"Recovery path only — box public key, your username, Clara's onion address, and the PIN for first pairing.",
 				style = MaterialTheme.typography.bodySmall,
 			)
 			OutlinedTextField(boxKey, onBoxKey, label = { Text("Box public key (base64)") }, modifier = Modifier.fillMaxWidth())
 			OutlinedTextField(user, onUser, label = { Text("User") }, modifier = Modifier.fillMaxWidth())
-			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				OutlinedTextField(host, onHost, label = { Text("Host") }, modifier = Modifier.weight(1f))
-				OutlinedTextField(port, onPort, label = { Text("Port") }, modifier = Modifier.width(96.dp))
-			}
+			OutlinedTextField(onion, onOnion, label = { Text("Onion address") }, modifier = Modifier.fillMaxWidth())
+			OutlinedTextField(port, onPort, label = { Text("Port") }, modifier = Modifier.width(112.dp))
 			OutlinedTextField(
 				pin,
 				onPin,
@@ -478,7 +472,7 @@ fun PairingPanel(
 			manualError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 			Button(
 				onClick = onManualConnect,
-				enabled = boxKey.isNotBlank() && user.isNotBlank() && host.isNotBlank() && port.isNotBlank() && pin.isNotBlank(),
+				enabled = boxKey.isNotBlank() && user.isNotBlank() && onion.isNotBlank() && port.isNotBlank() && pin.isNotBlank(),
 				modifier = Modifier.fillMaxWidth(),
 			) { Text("Connect") }
 		}

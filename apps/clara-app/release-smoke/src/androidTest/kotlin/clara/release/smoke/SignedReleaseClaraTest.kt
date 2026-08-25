@@ -22,8 +22,8 @@ class SignedReleaseClaraTest {
 	fun pairsNavigatesAndExposesEveryNativeSurface() {
 		val instrumentation = InstrumentationRegistry.getInstrumentation()
 		val arguments = InstrumentationRegistry.getArguments()
-		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "LAN_V4"
-		val expectedLabel = if (expectedRoute == "TOR") "Private route" else "On this network"
+		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		val expectedLabel = "Tor connected"
 		val context = instrumentation.context
 		val packageInfo = context.packageManager.getPackageInfo(CLARA_PACKAGE, 0)
 		val device = UiDevice.getInstance(instrumentation)

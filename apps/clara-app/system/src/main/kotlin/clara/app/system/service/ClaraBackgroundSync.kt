@@ -55,7 +55,7 @@ enum class BackgroundSyncOutcome {
 internal data class BackgroundPairing(
 	val boxKey: ByteArray,
 	val user: String?,
-	val routes: List<BoxEndpoint>,
+	val endpoint: BoxEndpoint,
 )
 
 /** Schedules and executes bounded catch-up without starting a background FGS. */
@@ -144,8 +144,8 @@ object ClaraBackgroundSync {
 		val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 		var tor: TorSocksLease? = null
 		return try {
-			tryBackgroundRoutes(
-				routes = pairing.routes,
+			tryTorRoute(
+				endpoint = pairing.endpoint,
 				acquireTorSocks = {
 					val lease = tor ?: TorSocksLease(context).also { tor = it }
 					lease.awaitPort(TOR_BOOTSTRAP_TIMEOUT_MS)
@@ -157,7 +157,7 @@ object ClaraBackgroundSync {
 							endpoint,
 							pairing.boxKey,
 							socksPort = socksPort,
-							connectTimeoutMs = if (endpoint.rung == BoxEndpoint.Rung.TOR) 30_000 else 5_000,
+							connectTimeoutMs = 30_000,
 						)
 					try {
 						authenticate(conn, identity, pairing.user)
@@ -253,25 +253,22 @@ object ClaraBackgroundSync {
 
 	private class BackgroundAuthRejected : RuntimeException()
 
-	internal suspend fun tryBackgroundRoutes(
-		routes: List<BoxEndpoint>,
+	internal suspend fun tryTorRoute(
+		endpoint: BoxEndpoint,
 		acquireTorSocks: suspend () -> Int,
-		attempt: suspend (BoxEndpoint, Int?) -> Unit,
+		attempt: suspend (BoxEndpoint, Int) -> Unit,
 	): BackgroundSyncOutcome {
-		for (route in routes) {
-			try {
-				val socks = if (route.rung == BoxEndpoint.Rung.TOR) acquireTorSocks() else null
-				attempt(route, socks)
-				return BackgroundSyncOutcome.SYNCED
-			} catch (_: BackgroundAuthRejected) {
-				return BackgroundSyncOutcome.AUTH_REJECTED
-			} catch (cancelled: CancellationException) {
-				throw cancelled
-			} catch (t: Throwable) {
-				runCatching { Log.w(TAG, "catch-up route failed: ${route.rung}", t) }
-			}
+		return try {
+			attempt(endpoint, acquireTorSocks())
+			BackgroundSyncOutcome.SYNCED
+		} catch (_: BackgroundAuthRejected) {
+			BackgroundSyncOutcome.AUTH_REJECTED
+		} catch (cancelled: CancellationException) {
+			throw cancelled
+		} catch (t: Throwable) {
+			runCatching { Log.w(TAG, "onion catch-up failed", t) }
+			BackgroundSyncOutcome.RETRY
 		}
-		return BackgroundSyncOutcome.RETRY
 	}
 
 	private val TOR_BOOTSTRAP_COMPLETE = Regex("(?:^|\\s)PROGRESS=100(?:\\s|$)")

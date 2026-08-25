@@ -56,10 +56,9 @@ data class RoutePresentation(
 
 fun routePresentation(connection: ConnectionSnapshot): RoutePresentation =
 	when {
-		connection.connected && connection.route == "TOR" -> RoutePresentation("Private route", Moss)
-		connection.connected -> RoutePresentation("On this network", Moss)
+		connection.connected -> RoutePresentation("Tor connected", Moss)
 		connection.message?.contains("Tor", ignoreCase = true) == true -> RoutePresentation("Starting private route", Amber)
-		connection.message?.contains("connect", ignoreCase = true) == true -> RoutePresentation("Syncing", Amber)
+		connection.message?.contains("connect", ignoreCase = true) == true -> RoutePresentation("Connecting through Tor", Amber)
 		else -> RoutePresentation("Offline", Coral)
 	}
 

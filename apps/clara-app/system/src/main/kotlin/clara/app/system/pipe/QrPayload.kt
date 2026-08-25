@@ -6,15 +6,12 @@ import java.net.URLDecoder
  * A parsed Clara pairing QR (`clara-pipe://v3`).
  *
  * Everything the phone needs for scan-and-pair: the box identity to pin
- * (TLS trust anchor), the Tor onion (the private global route), the one-time
- * pairing token that proves the web session (no PIN or manual entry), and a
- * LAN endpoint hint. The app tries the fast LAN route first and falls back
- * to Tor; both are authenticated by the same pinned box identity.
+ * (TLS trust anchor), the Tor onion (the sole transport), and the one-time
+ * pairing token that proves the web session (no PIN or manual entry).
  */
 data class PairingInfo(
 	val boxPubkeyB64: String,
-	val onion: String?,
-	val host: String,
+	val onion: String,
 	val port: Int,
 	val pairingToken: String,
 	val expiresAt: Long, // epoch ms
@@ -23,7 +20,7 @@ data class PairingInfo(
 }
 
 /**
- * Parses `clara-pipe://v3?pk=...&host=...&port=...&onion=...&token=...&exp=...`.
+ * Parses `clara-pipe://v3?pk=...&port=...&onion=...&token=...&exp=...`.
  * Query values are URL-decoded (the box percent-encodes base64's `+/=`).
  * Returns null on anything malformed — the caller shows a friendly error.
  */
@@ -44,29 +41,24 @@ object QrPayload {
 			val value = decode(pair.substring(idx + 1))
 			if (params.put(key, value) != null) return null
 		}
+		if (params.keys != ALLOWED_FIELDS) return null
 		val pk = params["pk"] ?: return null
-		val host = params["host"] ?: return null
 		val port = params["port"]?.toIntOrNull() ?: return null
 		val token = params["token"] ?: return null
 		val exp = params["exp"]?.toLongOrNull() ?: return null
-		val onion = params["onion"]?.lowercase()?.takeIf(ONION::matches)
+		val onion = params["onion"]?.lowercase()?.takeIf(ONION::matches) ?: return null
 		val keyBytes = runCatching { java.util.Base64.getDecoder().decode(pk) }.getOrNull()
 		if (
 			keyBytes?.size != 32 ||
-			host.isBlank() ||
-			host.length > 253 ||
-			host.any(Char::isWhitespace) ||
 			port !in 1..65535 ||
 			!TOKEN.matches(token) ||
-			exp <= 0 ||
-			(params.containsKey("onion") && onion == null)
+			exp <= 0
 		) {
 			return null
 		}
 		return PairingInfo(
 			boxPubkeyB64 = pk,
 			onion = onion,
-			host = host,
 			port = port,
 			pairingToken = token,
 			expiresAt = exp,
@@ -79,4 +71,6 @@ object QrPayload {
 		} catch (_: Exception) {
 			value
 		}
+
+	private val ALLOWED_FIELDS = setOf("pk", "port", "onion", "token", "exp")
 }

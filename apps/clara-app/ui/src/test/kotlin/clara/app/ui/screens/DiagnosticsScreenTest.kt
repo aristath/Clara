@@ -82,7 +82,7 @@ class DiagnosticsScreenTest {
 
 		assertTrue(report.contains("Android app: 2026.8.24"))
 		assertTrue(report.contains("Clara Core: 2026.8.24-core"))
-		assertTrue(report.contains("Route: private route"))
+		assertTrue(report.contains("Route: Tor onion service"))
 		assertTrue(report.contains("Tool servers: 1/2 connected"))
 		assertTrue(!report.contains("private-user"))
 		assertTrue(!report.contains("/secret/workspace"))

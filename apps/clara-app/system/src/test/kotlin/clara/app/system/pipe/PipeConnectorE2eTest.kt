@@ -59,6 +59,7 @@ import javax.net.ssl.SSLServerSocket
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PipeConnectorE2eTest {
+	private val onion = "a".repeat(56) + ".onion"
 	private val pins =
 		run {
 			val pinB64 =
@@ -141,7 +142,7 @@ class PipeConnectorE2eTest {
 	@Test
 	fun `dial via socks proxy completes pinned tls and hello`() =
 		runBlocking {
-			val ep = BoxEndpoint("pipe.test", tlsPort, BoxEndpoint.Rung.DIRECT_V4)
+			val ep = BoxEndpoint(onion, tlsPort)
 			val conn = PipeConnector(scope, ep, pins, socksPort = socksPort)
 			val hello =
 				conn.request(
@@ -159,7 +160,7 @@ class PipeConnectorE2eTest {
 	@Test
 	fun `file replies stream by request and cancellation reaches the box`() =
 		runBlocking {
-			val ep = BoxEndpoint("pipe.test", tlsPort, BoxEndpoint.Rung.DIRECT_V4)
+			val ep = BoxEndpoint(onion, tlsPort)
 			val conn = PipeConnector(scope, ep, pins, socksPort = socksPort)
 			conn.request(conn.hello(), expectTypes = setOf("hello.ack"))
 			val parts = mutableListOf<ByteArray>()
@@ -185,7 +186,7 @@ class PipeConnectorE2eTest {
 	@Test
 	fun `wrong pin fails the handshake`() {
 		val wrongPin = ByteArray(32) { 0x7E }
-		val ep = BoxEndpoint("pipe.test", tlsPort, BoxEndpoint.Rung.DIRECT_V4)
+		val ep = BoxEndpoint(onion, tlsPort)
 		val e =
 			assertThrows(PipeConnector.PipeError::class.java) {
 				PipeConnector(scope, ep, wrongPin, socksPort = socksPort)
@@ -196,7 +197,7 @@ class PipeConnectorE2eTest {
 	@Test
 	fun `remote eof closes connector and wakes lifecycle owner`() =
 		runBlocking {
-			val ep = BoxEndpoint("pipe.test", tlsPort, BoxEndpoint.Rung.DIRECT_V4)
+			val ep = BoxEndpoint(onion, tlsPort)
 			val conn = PipeConnector(scope, ep, pins, socksPort = socksPort)
 			val closed = CompletableDeferred<String>()
 			conn.onClosed = { reason -> closed.complete(reason) }
@@ -221,7 +222,7 @@ class PipeConnectorE2eTest {
 		val pin = Base64.getDecoder().decode(System.getenv("CLARA_E2E_PIN")!!)
 		val (onion, pipePortStr) = System.getenv("CLARA_E2E_ONION")!!.split(":")
 		runBlocking {
-			val ep = BoxEndpoint(onion, pipePortStr.toInt(), BoxEndpoint.Rung.TOR)
+			val ep = BoxEndpoint(onion, pipePortStr.toInt())
 			val conn = PipeConnector(scope, ep, pin, socksPort = socksPortStr.toInt())
 			val hello =
 				conn.request(

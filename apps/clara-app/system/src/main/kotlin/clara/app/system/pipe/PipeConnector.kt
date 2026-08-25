@@ -15,7 +15,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.BufferedOutputStream
-import java.net.Inet6Address
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
@@ -40,7 +39,7 @@ class PipeConnector(
 	val endpoint: BoxEndpoint,
 	pinnedBoxPubkey: ByteArray,
 	/** Local SOCKS5 proxy (the app's own Tor) — required for .onion hosts. */
-	socksPort: Int? = null,
+	socksPort: Int,
 	connectTimeoutMs: Int = 8_000,
 ) : AutoCloseable {
 	private val ssl: SSLSocket
@@ -79,7 +78,7 @@ class PipeConnector(
 		ssl =
 			try {
 				val plain =
-					if (socksPort != null) {
+					run {
 						// Through the app's local Tor. The PLATFORM's SOCKS5
 						// client (java.net.Proxy) performs the greeting +
 						// CONNECT (domain ATYP — tor resolves the .onion host).
@@ -89,38 +88,22 @@ class PipeConnector(
 						// rejects the record ("wrong version number"). Field-
 						// verified 2026-08-24 via box-side strace.
 						val s = Socket(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort)))
-						s.connect(InetSocketAddress.createUnresolved(endpoint.host, endpoint.port), connectTimeoutMs)
-						s
-					} else {
-						val s = Socket()
-						s.connect(connectAddressFor(endpoint), connectTimeoutMs)
+						s.connect(InetSocketAddress.createUnresolved(endpoint.onion, endpoint.port), connectTimeoutMs)
 						s
 					}
 				val factory = PinnedBoxTrust.sslContext(pinnedBoxPubkey).socketFactory
-				val tls = factory.createSocket(plain, endpoint.host, endpoint.port, true) as SSLSocket
+				val tls = factory.createSocket(plain, endpoint.onion, endpoint.port, true) as SSLSocket
 				tls.soTimeout = connectTimeoutMs
 				tls.startHandshake() // throws if the box identity doesn't match the pin
 				tls.soTimeout = 0
 				tls
 			} catch (e: Exception) {
-				throw PipeError("handshake to ${endpoint.host}:${endpoint.port} failed: ${e.message}", e)
+				throw PipeError("handshake to ${endpoint.onion}:${endpoint.port} failed: ${e.message}", e)
 			}
 		out = BufferedOutputStream(ssl.outputStream, 1 shl 16)
 		input = ssl.inputStream
 		pump = scope.launch { pumpLoop() }
 	}
-
-	/**
-	 * .onion hosts must NOT be resolved locally (the local resolver can't see
-	 * them) — handed to the SOCKS5 proxy for remote resolution. Plain hosts
-	 * resolve locally as before.
-	 */
-	private fun connectAddressFor(endpoint: BoxEndpoint): InetSocketAddress =
-		if (endpoint.host.startsWith("[")) {
-			InetSocketAddress(Inet6Address.getByName(endpoint.host.removeSurrounding("[", "]")), endpoint.port)
-		} else {
-			InetSocketAddress(endpoint.host, endpoint.port)
-		}
 
 	/**
 	 * Send a frame and suspend until its reply. Replies are matched by `req`

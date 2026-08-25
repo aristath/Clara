@@ -30,7 +30,7 @@ class ClaraBackgroundSyncInstrumentedTest {
 			context = context,
 			boxPubkeyB64 = Base64.encodeToString(ByteArray(32) { it.toByte() }, Base64.NO_WRAP),
 			user = "scheduler-test",
-			host = "127.0.0.1",
+			onion = "a".repeat(56) + ".onion",
 			port = 1,
 		)
 

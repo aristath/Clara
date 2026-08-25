@@ -11,7 +11,6 @@ APP_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 ANDROID_SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 CLARA_SSH_TARGET="${CLARA_SSH_TARGET:-user-1@clara.local}"
 CLARA_USER_ID="${CLARA_USER_ID:-user-1}"
-CLARA_TEST_ROUTE="${CLARA_TEST_ROUTE:-lan}"
 if [[ -z "$ANDROID_SDK_ROOT" ]]; then
 	echo "Set ANDROID_HOME or ANDROID_SDK_ROOT." >&2
 	exit 2
@@ -20,14 +19,6 @@ if [[ ! "$CLARA_USER_ID" =~ ^[a-zA-Z0-9_-]+$ ]]; then
 	echo "CLARA_USER_ID contains unsupported characters." >&2
 	exit 2
 fi
-case "$CLARA_TEST_ROUTE" in
-	lan) EXPECTED_CONNECTION_ROUTE="LAN_V4" ;;
-	tor) EXPECTED_CONNECTION_ROUTE="TOR" ;;
-	*)
-		echo "CLARA_TEST_ROUTE must be either lan or tor." >&2
-		exit 2
-		;;
-esac
 
 ADB="$ANDROID_SDK_ROOT/platform-tools/adb"
 RELEASE_APK="$APP_DIR/dist/Clara-2026.8.25.apk"
@@ -70,16 +61,6 @@ mint_pairing_payload() {
 		"service_token=\$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); curl -fsS -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" http://127.0.0.1:3000/api/pipe/qr | jq -r .payload"
 }
 
-force_tor_payload() {
-	local payload="$1"
-	if [[ "$payload" =~ ^(.*[?\&]host=)([^\&]+)(.*)$ ]]; then
-		printf '%s' "${BASH_REMATCH[1]}127.0.0.1${BASH_REMATCH[3]}"
-	else
-		echo "Clara pairing payload has no LAN host to disable." >&2
-		return 1
-	fi
-}
-
 run_acceptance() {
 	local payload="$1"
 	local expected_route="$2"
@@ -116,15 +97,11 @@ cd "$APP_DIR"
 "$ADB" -s "$ANDROID_SERIAL" install -r -t "$SMOKE_TEST_APK" >/dev/null
 
 PAIRING_PAYLOAD="$(mint_pairing_payload)"
-if [[ "$CLARA_TEST_ROUTE" == "tor" ]]; then
-	PAIRING_PAYLOAD="$(force_tor_payload "$PAIRING_PAYLOAD")"
+if [[ "$PAIRING_PAYLOAD" == *"host="* ]]; then
+	echo "Clara pairing payload unexpectedly exposes a direct host." >&2
+	exit 1
 fi
-run_acceptance "$PAIRING_PAYLOAD" "$EXPECTED_CONNECTION_ROUTE"
+run_acceptance "$PAIRING_PAYLOAD" "TOR"
 
-if [[ "$CLARA_TEST_ROUTE" == "tor" ]]; then
-	echo "Forced Tor passed; restoring and verifying Clara's normal LAN-to-Tor route ladder."
-	run_acceptance "$(mint_pairing_payload)" "LAN_V4"
-fi
-
-echo "Signed phone acceptance passed on $DEVICE_MODEL ($ANDROID_SERIAL) over $CLARA_TEST_ROUTE"
+echo "Signed phone acceptance passed on $DEVICE_MODEL ($ANDROID_SERIAL) through Tor"
 echo "Clara remains installed and paired; only the temporary test helper was removed."

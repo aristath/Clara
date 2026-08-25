@@ -24,8 +24,8 @@ import javax.net.ssl.X509TrustManager
  * under that key — cryptographic proof of issuance. A forged chain
  * cannot pass.
  *
- * Hostname checking is disabled (the box presents CN=clara-pipe on LAN
- * and behind the onion — the pin is the trust).
+ * Hostname checking is disabled because the box presents CN=clara-pipe behind
+ * its onion service; the identity pin is the trust anchor.
  */
 class PinnedBoxTrust(
 	private val pinnedPubkey: ByteArray,

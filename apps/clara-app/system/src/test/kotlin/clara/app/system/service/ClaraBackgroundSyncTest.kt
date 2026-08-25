@@ -14,41 +14,30 @@ class ClaraBackgroundSyncTest {
 	}
 
 	@Test
-	fun `bounded catch-up falls through direct failure to Tor`() =
+	fun `bounded catch-up always acquires Tor before dialing the onion`() =
 		runTest {
-			val attempted = mutableListOf<Pair<BoxEndpoint.Rung, Int?>>()
+			val endpoint = BoxEndpoint("a".repeat(56) + ".onion", 4100)
+			var attempted: Pair<BoxEndpoint, Int>? = null
 			val outcome =
-				ClaraBackgroundSync.tryBackgroundRoutes(
-					routes =
-						listOf(
-							BoxEndpoint("192.168.1.2", 4100, BoxEndpoint.Rung.LAN_V4),
-							BoxEndpoint("clara-test.onion", 4100, BoxEndpoint.Rung.TOR),
-						),
+				ClaraBackgroundSync.tryTorRoute(
+					endpoint = endpoint,
 					acquireTorSocks = { 9050 },
 					attempt = { endpoint, socks ->
-						attempted += endpoint.rung to socks
-						if (endpoint.rung != BoxEndpoint.Rung.TOR) error("offline")
+						attempted = endpoint to socks
 					},
 				)
 
 			assertEquals(BackgroundSyncOutcome.SYNCED, outcome)
-			assertEquals(
-				listOf(BoxEndpoint.Rung.LAN_V4 to null, BoxEndpoint.Rung.TOR to 9050),
-				attempted,
-			)
+			assertEquals(endpoint to 9050, attempted)
 		}
 
 	@Test
-	fun `bounded catch-up retries only after every route fails`() =
+	fun `bounded catch-up retries after the onion attempt fails`() =
 		runTest {
 			var attempts = 0
 			val outcome =
-				ClaraBackgroundSync.tryBackgroundRoutes(
-					routes =
-						listOf(
-							BoxEndpoint("192.168.1.2", 4100, BoxEndpoint.Rung.LAN_V4),
-							BoxEndpoint("clara-test.onion", 4100, BoxEndpoint.Rung.TOR),
-						),
+				ClaraBackgroundSync.tryTorRoute(
+					endpoint = BoxEndpoint("a".repeat(56) + ".onion", 4100),
 					acquireTorSocks = { 9050 },
 					attempt = { _, _ ->
 						attempts += 1
@@ -57,6 +46,6 @@ class ClaraBackgroundSyncTest {
 				)
 
 			assertEquals(BackgroundSyncOutcome.RETRY, outcome)
-			assertEquals(2, attempts)
+			assertEquals(1, attempts)
 		}
 }

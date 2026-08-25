@@ -341,8 +341,7 @@ internal fun buildDiagnosticReport(
 
 private fun diagnosticRoute(route: String?): String =
 	when (route?.uppercase()) {
-		"LAN", "LAN_V4", "LAN_V6", "DIRECT" -> "local network"
-		"TOR" -> "private route"
+		"TOR" -> "Tor onion service"
 		else -> "unavailable"
 	}
 

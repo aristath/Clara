@@ -1,6 +1,5 @@
 package clara.app.system.sync
 
-import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
 import clara.pipe.core.sync.SyncSink
 import clara.pipe.core.sync.SyncState
@@ -62,13 +61,12 @@ class SyncEngine(
 	 */
 	fun adopt(
 		conn: PipeConnector,
-		endpoint: BoxEndpoint,
 	) {
 		connector?.close()
 		connector = conn
 		conn.onClosed = { reason ->
 			lastError = "pipe closed: $reason"
-			// The owning service re-dials with the next endpoint
+			// The owning service re-dials the onion endpoint.
 		}
 		if (cycle == null) {
 			cycle =
