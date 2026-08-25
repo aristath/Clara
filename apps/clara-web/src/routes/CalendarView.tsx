@@ -1,6 +1,6 @@
-import { CalendarDays, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { CalendarDays, Circle, CircleCheck, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { FormEvent, useState } from "react"
-import type { CalendarEvent, CalendarEventInput, EventDateParts } from "@clara/shared"
+import type { CalendarEntry, CalendarEventInput, EventDateParts } from "@clara/shared"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane } from "../components/DataState"
@@ -8,7 +8,7 @@ import { DATE_LOCALE, timeFormat as TIME_FORMAT } from "../format"
 import { Badge, Button, Checkbox, IconButton, Sheet, Text, Textarea, TextInput } from "../ui"
 import "./calendar.css"
 
-const EVENTS_KEY = ["events"] as const
+const CALENDAR_KEY = ["calendar"] as const
 const DAY_MS = 24 * 60 * 60 * 1000
 const LOCAL_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
 
@@ -128,26 +128,26 @@ function addDuration(date: Date, duration: string): Date {
 	return result
 }
 
-function effectiveDuration(event: CalendarEvent): string {
+function effectiveDuration(event: CalendarEntry): string {
 	return event.allDay && event.duration === "PT0S" ? "P1D" : event.duration
 }
 
-function eventEndExclusive(event: CalendarEvent): Date {
+function eventEndExclusive(event: CalendarEntry): Date {
 	return addDuration(dateFromAt(event.at), effectiveDuration(event))
 }
 
-function eventVisibleEndDate(event: CalendarEvent): Date {
+function eventVisibleEndDate(event: CalendarEntry): Date {
 	const start = dateFromAt(event.at)
 	const end = eventEndExclusive(event)
 	if (end.getTime() <= start.getTime()) return start
 	return new Date(end.getTime() - 1)
 }
 
-function eventSpansMultipleDays(event: CalendarEvent): boolean {
+function eventSpansMultipleDays(event: CalendarEntry): boolean {
 	return !isSameDay(dateFromAt(event.at), eventVisibleEndDate(event))
 }
 
-function eventEndInput(event: CalendarEvent): string {
+function eventEndInput(event: CalendarEntry): string {
 	return event.allDay ? dateToInput(eventVisibleEndDate(event), true) : dateToInput(eventEndExclusive(event), false)
 }
 
@@ -187,7 +187,7 @@ function defaultEndInputForStart(value: string, allDay: boolean): string {
 	return dateToInput(allDay ? start : addHours(start, 1), allDay)
 }
 
-function formatEventRange(event: CalendarEvent): string {
+function formatEventRange(event: CalendarEntry): string {
 	const start = dateFromAt(event.at)
 	const end = eventEndExclusive(event)
 	const visibleEnd = eventVisibleEndDate(event)
@@ -206,8 +206,8 @@ function formatEventRange(event: CalendarEvent): string {
 	return `${startDay}, ${TIME_FORMAT.format(start)} - ${endDay}, ${TIME_FORMAT.format(end)}`
 }
 
-function groupEventsByStartDay(events: CalendarEvent[]): [string, CalendarEvent[]][] {
-	const grouped = new Map<string, CalendarEvent[]>()
+function groupEventsByStartDay(events: CalendarEntry[]): [string, CalendarEntry[]][] {
+	const grouped = new Map<string, CalendarEntry[]>()
 	for (const event of events) {
 		const key = dateKey(dateFromAt(event.at))
 		grouped.set(key, [...(grouped.get(key) ?? []), event])
@@ -217,7 +217,7 @@ function groupEventsByStartDay(events: CalendarEvent[]): [string, CalendarEvent[
 
 export function CalendarView() {
 	const queryClient = useQueryClient()
-	const eventsQuery = useQuery({ queryKey: EVENTS_KEY, queryFn: () => clara.events.list() })
+	const calendarQuery = useQuery({ queryKey: CALENDAR_KEY, queryFn: () => clara.calendar.list() })
 
 	const [editingId, setEditingId] = useState<number | null>(null)
 	const [title, setTitle] = useState("")
@@ -230,7 +230,7 @@ export function CalendarView() {
 	const [formOpen, setFormOpen] = useState(false)
 	const [showPast, setShowPast] = useState(false)
 
-	const invalidate = () => queryClient.invalidateQueries({ queryKey: EVENTS_KEY })
+	const invalidate = () => queryClient.invalidateQueries({ queryKey: CALENDAR_KEY })
 
 	function startNew() {
 		setEditingId(null)
@@ -246,8 +246,8 @@ export function CalendarView() {
 		setFormOpen(true)
 	}
 
-	function startEdit(event: CalendarEvent) {
-		setEditingId(event.id)
+	function startEdit(event: CalendarEntry) {
+		setEditingId(event.sourceId)
 		setTitle(event.title)
 		setDescription(event.description)
 		setAtInput(atToInput(event.at, event.allDay))
@@ -298,6 +298,12 @@ export function CalendarView() {
 		onError: (error) => setNotice(error instanceof Error ? error.message : String(error)),
 	})
 
+	const toggleTodoMutation = useMutation({
+		mutationFn: (entry: CalendarEntry) => clara.todos.update(entry.sourceId, { done: !entry.done }),
+		onSuccess: invalidate,
+		onError: (error) => setNotice(error instanceof Error ? error.message : String(error)),
+	})
+
 	function updateAllDay(checked: boolean) {
 		setAllDay(checked)
 		setAtInput((current) => {
@@ -323,17 +329,22 @@ export function CalendarView() {
 		saveMutation.mutate()
 	}
 
-	if (eventsQuery.isLoading) return <LoadingPane label="Loading calendar" />
-	if (eventsQuery.isError) return <ErrorPane error={eventsQuery.error} onRetry={() => void eventsQuery.refetch()} />
+	if (calendarQuery.isLoading) return <LoadingPane label="Loading calendar" />
+	if (calendarQuery.isError)
+		return <ErrorPane error={calendarQuery.error} onRetry={() => void calendarQuery.refetch()} />
 
-	const events = [...(eventsQuery.data?.events ?? [])].sort((a, b) => compareAt(a.at, b.at))
+	const events = [...(calendarQuery.data?.entries ?? [])].sort((a, b) => compareAt(a.at, b.at))
 	const now = startOfDay(new Date())
 	const upcoming = events.filter((event) => eventEndExclusive(event).getTime() > now.getTime())
 	const past = events.filter((event) => eventEndExclusive(event).getTime() <= now.getTime())
 
-	function renderBadges(event: CalendarEvent) {
+	function renderBadges(event: CalendarEntry) {
 		return (
 			<div className="calendar-badges">
+				{event.kind === "todo" ? <Badge tone={event.done ? "neutral" : "active"}>to do</Badge> : null}
+				{event.kind === "todo" && event.priority !== "normal" ? (
+					<Badge tone={event.priority === "urgent" ? "danger" : "warning"}>{event.priority}</Badge>
+				) : null}
 				{event.recurrence ? <Badge tone="active">recurring</Badge> : null}
 				{eventSpansMultipleDays(event) ? <Badge tone="warning">multi-day</Badge> : null}
 				{event.allDay ? <Badge tone="neutral">all day</Badge> : null}
@@ -342,7 +353,7 @@ export function CalendarView() {
 		)
 	}
 
-	function renderDayGroups(list: CalendarEvent[]) {
+	function renderDayGroups(list: CalendarEntry[]) {
 		return groupEventsByStartDay(list).map(([key, dayEvents]) => {
 			const day = dateFromAt(dayEvents[0].at)
 			return (
@@ -358,8 +369,26 @@ export function CalendarView() {
 					</div>
 					<div className="calendar-agenda-events">
 						{dayEvents.map((event) => (
-							<div className="calendar-agenda-event" key={event.id}>
-								<button type="button" className="calendar-agenda-main" onClick={() => startEdit(event)}>
+							<div
+								className={`calendar-agenda-event ${event.kind}${event.done ? " done" : ""}`}
+								key={event.id}
+							>
+								{event.kind === "todo" ? (
+									<IconButton
+										aria-label={`${event.done ? "Reopen" : "Complete"} ${event.title}`}
+										loading={toggleTodoMutation.isPending}
+										onClick={() => toggleTodoMutation.mutate(event)}
+									>
+										{event.done ? <CircleCheck size={17} /> : <Circle size={17} />}
+									</IconButton>
+								) : null}
+								<button
+									type="button"
+									className="calendar-agenda-main"
+									onClick={() =>
+										event.kind === "event" ? startEdit(event) : toggleTodoMutation.mutate(event)
+									}
+								>
 									<Text weight={700} lineClamp={1}>
 										{event.title}
 									</Text>
@@ -373,14 +402,16 @@ export function CalendarView() {
 										</Text>
 									) : null}
 								</button>
-								<IconButton
-									aria-label={`Delete ${event.title}`}
-									tone="danger"
-									loading={removeMutation.isPending}
-									onClick={() => removeMutation.mutate(event.id)}
-								>
-									<Trash2 size={15} />
-								</IconButton>
+								{event.kind === "event" ? (
+									<IconButton
+										aria-label={`Delete ${event.title}`}
+										tone="danger"
+										loading={removeMutation.isPending}
+										onClick={() => removeMutation.mutate(event.sourceId)}
+									>
+										<Trash2 size={15} />
+									</IconButton>
+								) : null}
 							</div>
 						))}
 					</div>
@@ -395,11 +426,11 @@ export function CalendarView() {
 				<div className="calendar-head-lead">
 					<CalendarDays size={20} />
 					<Text size="sm" tone="dimmed">
-						{events.length} {events.length === 1 ? "event" : "events"}
+						{events.length} dated {events.length === 1 ? "item" : "items"}
 					</Text>
 				</div>
 				<div className="calendar-head-actions">
-					<IconButton aria-label="Refresh" onClick={() => void eventsQuery.refetch()}>
+					<IconButton aria-label="Refresh" onClick={() => void calendarQuery.refetch()}>
 						<RefreshCw size={16} />
 					</IconButton>
 					<Button leftIcon={<Plus size={15} />} onClick={startNew}>
@@ -425,7 +456,7 @@ export function CalendarView() {
 					renderDayGroups(upcoming)
 				) : (
 					<div className="empty-state">
-						<Text weight={800}>No upcoming events</Text>
+						<Text weight={800}>Your calendar is clear</Text>
 						<Text tone="dimmed" size="sm">
 							Tap New to add one.
 						</Text>
@@ -436,8 +467,8 @@ export function CalendarView() {
 					<div className="calendar-past">
 						<Button variant="subtle" fullWidth onClick={() => setShowPast((value) => !value)}>
 							{showPast
-								? "Hide past events"
-								: `Show ${past.length} past event${past.length === 1 ? "" : "s"}`}
+								? "Hide past items"
+								: `Show ${past.length} past item${past.length === 1 ? "" : "s"}`}
 						</Button>
 						{showPast ? renderDayGroups(past) : null}
 					</div>

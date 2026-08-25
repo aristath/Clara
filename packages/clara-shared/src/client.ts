@@ -2,6 +2,7 @@ import type {
 	AgentConfig,
 	Asset,
 	AuthStatus,
+	CalendarEntry,
 	ChatEmbeddingIndexResult,
 	ClaraStatus,
 	DiagnosticsResponse,
@@ -151,6 +152,10 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			update: (id: number, patch: Partial<CalendarEventInput>) =>
 				request<CalendarEvent>(`/api/events/${id}`, jsonInit("PATCH", patch)),
 			remove: (id: number) => request<{ ok: true }>(`/api/events/${id}`, { method: "DELETE" }),
+		},
+
+		calendar: {
+			list: () => request<{ entries: CalendarEntry[] }>("/api/calendar"),
 		},
 
 		todos: {
