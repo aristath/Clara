@@ -21,12 +21,7 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
@@ -94,12 +89,7 @@ private val drawerDestinations =
 		DrawerDestination(AppDestination.CHAT, Icons.Outlined.ChatBubbleOutline),
 		DrawerDestination(AppDestination.CALENDAR, Icons.Outlined.CalendarMonth),
 		DrawerDestination(AppDestination.TODOS, Icons.Outlined.CheckCircleOutline),
-		DrawerDestination(AppDestination.OVERVIEW, Icons.Outlined.Dashboard),
 		DrawerDestination(AppDestination.PROFILE, Icons.Outlined.AccountCircle),
-		DrawerDestination(AppDestination.FILES, Icons.Outlined.Description),
-		DrawerDestination(AppDestination.ARTIFACTS, Icons.Outlined.Image),
-		DrawerDestination(AppDestination.MEMORY, Icons.Outlined.Memory),
-		DrawerDestination(AppDestination.SKILLS, Icons.Outlined.Extension),
 		DrawerDestination(AppDestination.SETTINGS, Icons.Outlined.Settings),
 		DrawerDestination(AppDestination.CONNECT, Icons.Outlined.Devices),
 		DrawerDestination(AppDestination.DIAGNOSTICS, Icons.Outlined.Build),

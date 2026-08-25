@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -23,11 +24,10 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
@@ -70,6 +70,9 @@ class ClaraShellInstrumentedTest {
 		compose.onNodeWithContentDescription("Chat actions").performClick()
 		compose.runOnIdle { assertEquals(true, contextMenuOpened) }
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
+		listOf("Overview", "Files", "Artifacts", "Memory", "Skills").forEach { removed ->
+			compose.onAllNodesWithContentDescription("Navigate to $removed").assertCountEquals(0)
+		}
 		compose.onNodeWithContentDescription("Navigate to Calendar").assertIsDisplayed()
 		compose.onNodeWithText("Calendar").performClick()
 		compose.runOnIdle {
@@ -110,7 +113,6 @@ class ClaraShellInstrumentedTest {
 		}
 
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
-		compose.onNodeWithTag("navigation-drawer").performScrollToIndex(11)
 		compose.onNodeWithContentDescription("Navigate to Diagnostics").performClick()
 		compose.runOnIdle { assertEquals(NavigationAction.Select(AppDestination.DIAGNOSTICS), action) }
 	}
