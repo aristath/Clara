@@ -146,6 +146,41 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun chatCanForceAnEnabledSkillOnTheNextMessage() {
+		val source =
+			FakePrimarySource(
+				rpc =
+					mapOf(
+						"agents.list" to buildJsonArray {},
+						"skills.list" to buildJsonArray {
+							add(buildJsonObject {
+								put("id", "imagegen")
+								put("name", "Image generation")
+								put("description", "Create a finished image")
+								put("content", "Use the image tool")
+								put("disabled", false)
+							})
+						},
+					),
+			)
+		val controller = FakeChatController()
+		compose.setContent { ClaraTheme { ChatSurface(ClaraRepository(source), controller) } }
+
+		compose.onNodeWithContentDescription("Chat actions").performClick()
+		compose.onNodeWithText("Use a skill next").performClick()
+		compose.onNodeWithText("Image generation").performClick()
+		compose.onNodeWithText("Next message uses Image generation").assertIsDisplayed()
+		compose.onNodeWithText("Message Clara…").performTextInput("Draw the garden")
+		compose.onNodeWithContentDescription("Send message").performClick()
+
+		compose.runOnIdle {
+			assertEquals(listOf("Draw the garden"), controller.sent)
+			assertEquals(listOf("imagegen"), controller.sentSkills)
+			assertEquals(null, controller.selectedSkill)
+		}
+	}
+
+	@Test
 	fun runningChatCanBeSteeredStoppedAndCompacted() {
 		val source =
 			FakePrimarySource(

@@ -139,8 +139,11 @@ fun ChatSurface(
 	var editText by remember { mutableStateOf("") }
 	var archivedDialog by remember { mutableStateOf(false) }
 	var agentDialog by remember { mutableStateOf(false) }
+	var skillDialog by remember { mutableStateOf(false) }
 	var chatSettingsDialog by remember { mutableStateOf(false) }
 	var agents by remember { mutableStateOf<List<AgentChoice>>(emptyList()) }
+	var skills by remember { mutableStateOf<List<SkillRecord>>(emptyList()) }
+	var selectedSkillId by remember { mutableStateOf(controller.selectedSkillId()) }
 	var chatSettings by remember { mutableStateOf(ChatSettingsState(emptyList(), "", null)) }
 	var chatSettingsError by remember { mutableStateOf<String?>(null) }
 	var temperature by remember { mutableStateOf(controller.temperature()) }
@@ -240,6 +243,7 @@ fun ChatSurface(
 					}
 					.orEmpty()
 		}
+		skills = parseSkills(repository.read("skills.list").getOrNull()).filterNot(SkillRecord::disabled)
 		val settings = repository.read("settings.get").getOrNull() as? JsonObject
 		val health = repository.read("health.get").getOrNull() as? JsonObject
 		chatSettings = parseChatSettings(settings, health)
@@ -254,6 +258,7 @@ fun ChatSurface(
 	val messages = remember(mirrorRevision, liveRevision, controller.activeSessionId) { controller.messages() }
 	val active = controller.activeSessionId
 	LaunchedEffect(active) {
+		selectedSkillId = controller.selectedSkillId()
 		reactions = emptyMap()
 		if (active != null) {
 			val result = repository.read("sessions.reactions", buildJsonObject { put("sessionId", active) })
@@ -261,6 +266,7 @@ fun ChatSurface(
 		}
 	}
 	val activeSession = sessions.firstOrNull { it.id == active }
+	val selectedSkill = skills.firstOrNull { it.id == selectedSkillId }
 	val contextUsage = remember(liveRevision, active) { controller.contextUsageTokens() }
 	val activeName = activeSession?.name ?: "New chat"
 	val running =
@@ -322,6 +328,7 @@ fun ChatSurface(
 					DropdownMenuItem(text = { Text("Chat settings") }, onClick = { chatSettingsDialog = true; actionsMenu = false })
 					DropdownMenuItem(text = { Text("Rename") }, onClick = { renameValue = activeName; rename = true; actionsMenu = false })
 					DropdownMenuItem(text = { Text("Choose agent") }, onClick = { agentDialog = true; actionsMenu = false })
+					DropdownMenuItem(text = { Text("Use a skill next") }, onClick = { skillDialog = true; actionsMenu = false })
 					DropdownMenuItem(
 						text = { Text("Compact history") },
 						onClick = {
@@ -396,6 +403,20 @@ fun ChatSurface(
 				}
 			}
 		}
+		if (selectedSkill != null) {
+			Surface(
+				shape = MaterialTheme.shapes.small,
+				color = MaterialTheme.colorScheme.secondaryContainer,
+				modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+			) {
+				Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
+					Text("Next message uses ${selectedSkill.name}", modifier = Modifier.weight(1f))
+					IconButton(onClick = { selectedSkillId = null; controller.updateSelectedSkillId(null) }) {
+						Icon(Icons.Outlined.Close, contentDescription = "Remove selected skill")
+					}
+				}
+			}
+		}
 		if (draftImages.isNotEmpty()) {
 			FlowRow(
 				modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
@@ -458,17 +479,53 @@ fun ChatSurface(
 					if (running && active != null) {
 						repository.mutate("chat.steer", buildJsonObject { put("sessionId", active); put("content", content) }).isSuccess
 					} else {
-						controller.send(text, draftImages)
+						controller.send(text, draftImages, selectedSkillId)
 					}
 					if (queued) {
 						draft = ""
 						setImages(emptyList())
 						controller.updateDraft("")
+						if (!running) {
+							selectedSkillId = null
+							controller.updateSelectedSkillId(null)
+						}
 					}
 				},
 				enabled = (draft.isNotBlank() || draftImages.isNotEmpty()) && pendingUploads.isEmpty(),
 			) { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = if (running) "Steer Clara" else "Send message") }
 		}
+	}
+	if (skillDialog) {
+		AlertDialog(
+			onDismissRequest = { skillDialog = false },
+			title = { Text("Skill for the next message") },
+			text = {
+				if (skills.isEmpty()) {
+					Text("No enabled skills are available.")
+				} else {
+					LazyColumn {
+						items(skills, key = { it.id }) { skill ->
+							Row(
+								Modifier.fillMaxWidth().clickable {
+									selectedSkillId = skill.id
+									controller.updateSelectedSkillId(skill.id)
+									skillDialog = false
+								}.padding(vertical = 8.dp),
+								verticalAlignment = Alignment.CenterVertically,
+							) {
+								RadioButton(selected = skill.id == selectedSkillId, onClick = null)
+								Column(Modifier.weight(1f)) {
+									Text(skill.name)
+									if (skill.description.isNotBlank()) Text(skill.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+								}
+							}
+						}
+					}
+				}
+			},
+			confirmButton = {},
+			dismissButton = { TextButton(onClick = { skillDialog = false }) { Text("Cancel") } },
+		)
 	}
 
 	if (rename) {
@@ -620,7 +677,11 @@ fun ChatSurface(
 			confirmButton = {
 				Button(
 					onClick = {
-						if (controller.truncateBefore(message.id) && controller.send(editText, images)) editingMessage = null
+						if (controller.truncateBefore(message.id) && controller.send(editText, images, selectedSkillId)) {
+							selectedSkillId = null
+							controller.updateSelectedSkillId(null)
+							editingMessage = null
+						}
 					},
 					enabled = editText.isNotBlank() || images.isNotEmpty(),
 				) { Text("Resend") }
