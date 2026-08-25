@@ -31,6 +31,7 @@ android {
 dependencies {
 	implementation(project(":core"))
 	implementation(libs.androidx.core.ktx)
+	implementation(libs.androidx.work.runtime.ktx)
 	implementation(libs.kotlinx.coroutines.core)
 	implementation(libs.kotlinx.serialization.json)
 	// Tor (the phone's own client — the global door): the Guardian Project

@@ -107,6 +107,10 @@ configuration changes and process recreation.
 - Background work follows Android lifecycle limits: foreground live sync only
   while the user is actively using it or explicitly requests it; push/wake and
   scheduled work perform bounded catch-up.
+- Leaving the app stops the non-sticky live service and queues network-constrained
+  catch-up. Unique WorkManager jobs retry with backoff, run at most four minutes,
+  and use the same pinned LAN-to-Tor route ladder without starting a background
+  foreground service.
 - Every database schema has forward migrations and recovery tests. App upgrades
   must preserve pairing, mirror data, drafts, downloads, and queued work.
 

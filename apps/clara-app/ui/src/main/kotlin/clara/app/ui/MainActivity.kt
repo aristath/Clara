@@ -55,6 +55,7 @@ import clara.app.system.pipe.ManualPairing
 import clara.app.system.pipe.ManualPairingValidation
 import clara.app.system.pipe.PairingInfo
 import clara.app.system.pipe.QrPayload
+import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.ui.components.ClaraShell
 import clara.app.ui.design.ClaraTheme
@@ -86,6 +87,7 @@ class MainActivity : ComponentActivity() {
 
 	override fun onStop() {
 		DataSyncService.stopLive(this)
+		if (DataSyncService.hasPairing(this)) ClaraBackgroundSync.enqueueCatchUp(this)
 		super.onStop()
 	}
 
