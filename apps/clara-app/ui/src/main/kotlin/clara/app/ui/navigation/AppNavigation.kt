@@ -8,12 +8,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 
 enum class AppDestination(
 	val label: String,
-	val primary: Boolean = false,
 ) {
-	CHAT("Chat", true),
-	CALENDAR("Calendar", true),
-	TODOS("Todos", true),
-	MORE("More", true),
+	CHAT("Chat"),
+	CALENDAR("Calendar"),
+	TODOS("Todos"),
 	OVERVIEW("Overview"),
 	PROFILE("Profile"),
 	FILES("Files"),
@@ -27,16 +25,13 @@ enum class AppDestination(
 
 data class NavigationState(
 	val destination: AppDestination = AppDestination.CHAT,
-	val previousPrimary: AppDestination = AppDestination.CHAT,
 )
 
 private val NavigationStateSaver =
-	Saver<NavigationState, List<String>>(
-		save = { listOf(it.destination.name, it.previousPrimary.name) },
-		restore = { values ->
-			val destination = values.getOrNull(0)?.let { runCatching { AppDestination.valueOf(it) }.getOrNull() } ?: AppDestination.CHAT
-			val previous = values.getOrNull(1)?.let { runCatching { AppDestination.valueOf(it) }.getOrNull() } ?: AppDestination.CHAT
-			NavigationState(destination, previous.takeIf(AppDestination::primary) ?: AppDestination.CHAT)
+	Saver<NavigationState, String>(
+		save = { it.destination.name },
+		restore = { saved ->
+			NavigationState(runCatching { AppDestination.valueOf(saved) }.getOrDefault(AppDestination.CHAT))
 		},
 	)
 
@@ -46,8 +41,6 @@ fun rememberNavigationState(): MutableState<NavigationState> =
 
 sealed interface NavigationAction {
 	data class Select(val destination: AppDestination) : NavigationAction
-
-	data object Back : NavigationAction
 }
 
 object NavigationReducer {
@@ -56,17 +49,6 @@ object NavigationReducer {
 		action: NavigationAction,
 	): NavigationState =
 		when (action) {
-			is NavigationAction.Select -> {
-				val destination = action.destination
-				if (destination.primary) {
-					NavigationState(destination, if (destination == AppDestination.MORE) state.previousPrimary else destination)
-				} else {
-					state.copy(destination = destination)
-				}
-			}
-
-			NavigationAction.Back -> {
-				if (state.destination.primary) state else state.copy(destination = AppDestination.MORE)
-			}
+			is NavigationAction.Select -> state.copy(destination = action.destination)
 		}
 }

@@ -149,10 +149,13 @@ class LiveClaraInstrumentedTest {
 	}
 
 	private fun verifyPrimaryNavigation() {
+		compose.onNodeWithContentDescription("Open navigation menu").performClick()
 		compose.onNodeWithText("Calendar").performClick()
 		compose.onNodeWithText("Agenda").assertExists()
+		compose.onNodeWithContentDescription("Open navigation menu").performClick()
 		compose.onNodeWithText("Todos").performClick()
 		compose.onNodeWithText("Open").assertExists()
+		compose.onNodeWithContentDescription("Open navigation menu").performClick()
 		compose.onNodeWithText("Chat").performClick()
 		compose.onNodeWithText("Message Clara…").assertExists()
 	}
@@ -171,9 +174,8 @@ class LiveClaraInstrumentedTest {
 				"Diagnostics" to "Clara's runtime",
 			)
 		for ((index, destination) in destinations.withIndex()) {
-			compose.onNodeWithText("More").performClick()
-			compose.onNodeWithText("The rest of Clara").assertExists()
-			compose.onNodeWithTag("more-list").performScrollToIndex(index + 1)
+			compose.onNodeWithContentDescription("Open navigation menu").performClick()
+			compose.onNodeWithTag("navigation-drawer").performScrollToIndex(index + 3)
 			compose.onNodeWithText(destination.first).performClick()
 			compose.waitUntil(
 					timeoutMillis = RPC_TIMEOUT_MS,

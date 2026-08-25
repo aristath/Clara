@@ -5,13 +5,10 @@ import org.junit.jupiter.api.Test
 
 class AppNavigationTest {
 	@Test
-	fun `more details return to more without losing the last working tab`() {
+	fun `every destination is selected directly from the flat menu`() {
 		val calendar = NavigationReducer.reduce(NavigationState(), NavigationAction.Select(AppDestination.CALENDAR))
-		val more = NavigationReducer.reduce(calendar, NavigationAction.Select(AppDestination.MORE))
-		val files = NavigationReducer.reduce(more, NavigationAction.Select(AppDestination.FILES))
-		val back = NavigationReducer.reduce(files, NavigationAction.Back)
+		val files = NavigationReducer.reduce(calendar, NavigationAction.Select(AppDestination.FILES))
 
-		assertEquals(AppDestination.MORE, back.destination)
-		assertEquals(AppDestination.CALENDAR, back.previousPrimary)
+		assertEquals(AppDestination.FILES, files.destination)
 	}
 }

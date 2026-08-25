@@ -1,42 +1,56 @@
 package clara.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +62,7 @@ import clara.app.ui.design.Moss
 import clara.app.ui.navigation.AppDestination
 import clara.app.ui.navigation.NavigationAction
 import clara.app.ui.navigation.NavigationState
+import kotlinx.coroutines.launch
 
 data class RoutePresentation(
 	val label: String,
@@ -62,6 +77,27 @@ fun routePresentation(connection: ConnectionSnapshot): RoutePresentation =
 		else -> RoutePresentation("Offline", Coral)
 	}
 
+private data class DrawerDestination(
+	val destination: AppDestination,
+	val icon: ImageVector,
+)
+
+private val drawerDestinations =
+	listOf(
+		DrawerDestination(AppDestination.CHAT, Icons.Outlined.ChatBubbleOutline),
+		DrawerDestination(AppDestination.CALENDAR, Icons.Outlined.CalendarMonth),
+		DrawerDestination(AppDestination.TODOS, Icons.Outlined.CheckCircleOutline),
+		DrawerDestination(AppDestination.OVERVIEW, Icons.Outlined.Dashboard),
+		DrawerDestination(AppDestination.PROFILE, Icons.Outlined.AccountCircle),
+		DrawerDestination(AppDestination.FILES, Icons.Outlined.Description),
+		DrawerDestination(AppDestination.ARTIFACTS, Icons.Outlined.Image),
+		DrawerDestination(AppDestination.MEMORY, Icons.Outlined.Memory),
+		DrawerDestination(AppDestination.SKILLS, Icons.Outlined.Extension),
+		DrawerDestination(AppDestination.SETTINGS, Icons.Outlined.Settings),
+		DrawerDestination(AppDestination.CONNECT, Icons.Outlined.Devices),
+		DrawerDestination(AppDestination.DIAGNOSTICS, Icons.Outlined.Build),
+	)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClaraShell(
@@ -71,56 +107,76 @@ fun ClaraShell(
 	onNavigate: (NavigationAction) -> Unit,
 	content: @Composable () -> Unit,
 ) {
-	val detail = !navigation.destination.primary
-	Scaffold(
-		topBar = {
-			CenterAlignedTopAppBar(
-				title = {
-					Column(horizontalAlignment = Alignment.CenterHorizontally) {
-						Text(navigation.destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-						ConnectionLabel(connection)
+	val drawerState = rememberDrawerState(DrawerValue.Closed)
+	val scope = rememberCoroutineScope()
+	ModalNavigationDrawer(
+		drawerState = drawerState,
+		drawerContent = {
+			ModalDrawerSheet {
+				Column(
+					modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+					verticalArrangement = Arrangement.spacedBy(5.dp),
+				) {
+					Text("CLARA", style = MaterialTheme.typography.titleMedium)
+					ConnectionLabel(connection, accessible = false)
+				}
+				HorizontalDivider()
+				LazyColumn(
+					modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp).testTag("navigation-drawer"),
+					verticalArrangement = Arrangement.spacedBy(2.dp),
+				) {
+					items(drawerDestinations, key = { it.destination.name }) { item ->
+						NavigationDrawerItem(
+							label = { Text(item.destination.label) },
+							selected = navigation.destination == item.destination,
+							onClick = {
+								onNavigate(NavigationAction.Select(item.destination))
+								scope.launch { drawerState.close() }
+							},
+							icon = { Icon(item.icon, contentDescription = null) },
+						)
 					}
-				},
-				navigationIcon = {
-					if (detail) {
-						IconButton(onClick = { onNavigate(NavigationAction.Back) }) {
-							Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to More")
-						}
-					}
-				},
-				actions = {
-					if (syncIssueCount > 0 && navigation.destination != AppDestination.DIAGNOSTICS) {
-						IconButton(onClick = { onNavigate(NavigationAction.Select(AppDestination.DIAGNOSTICS)) }) {
-							BadgedBox(
-								badge = {
-									Badge(containerColor = MaterialTheme.colorScheme.error) {
-										Text(if (syncIssueCount > 99) "99+" else syncIssueCount.toString())
-									}
-								},
-							) {
-								Icon(
-									Icons.Outlined.SyncProblem,
-									contentDescription = syncIssueDescription(syncIssueCount),
-									tint = MaterialTheme.colorScheme.error,
-								)
-							}
-						}
-					}
-				},
-			)
-		},
-		bottomBar = {
-			NavigationBar {
-				PrimaryDestination(AppDestination.CHAT, Icons.Outlined.ChatBubbleOutline, navigation, onNavigate)
-				PrimaryDestination(AppDestination.CALENDAR, Icons.Outlined.CalendarMonth, navigation, onNavigate)
-				PrimaryDestination(AppDestination.TODOS, Icons.Outlined.CheckCircleOutline, navigation, onNavigate)
-				PrimaryDestination(AppDestination.MORE, Icons.Outlined.MoreHoriz, navigation, onNavigate)
+				}
 			}
 		},
-	) { padding ->
-		Row(Modifier.fillMaxSize().padding(padding)) {
-			ClaraThread(connection)
-			Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+	) {
+		Scaffold(
+			topBar = {
+				CenterAlignedTopAppBar(
+					title = {
+						Column(horizontalAlignment = Alignment.CenterHorizontally) {
+							Text(navigation.destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+							ConnectionLabel(connection)
+						}
+					},
+					navigationIcon = {
+						IconButton(onClick = { scope.launch { drawerState.open() } }) {
+							Icon(Icons.Outlined.Menu, contentDescription = "Open navigation menu")
+						}
+					},
+					actions = {
+						if (syncIssueCount > 0 && navigation.destination != AppDestination.DIAGNOSTICS) {
+							IconButton(onClick = { onNavigate(NavigationAction.Select(AppDestination.DIAGNOSTICS)) }) {
+								BadgedBox(
+									badge = {
+										Badge(containerColor = MaterialTheme.colorScheme.error) {
+											Text(if (syncIssueCount > 99) "99+" else syncIssueCount.toString())
+										}
+									},
+								) {
+									Icon(
+										Icons.Outlined.SyncProblem,
+										contentDescription = syncIssueDescription(syncIssueCount),
+										tint = MaterialTheme.colorScheme.error,
+									)
+								}
+							}
+						}
+					},
+				)
+			},
+		) { padding ->
+			Box(Modifier.fillMaxSize().padding(padding)) { content() }
 		}
 	}
 }
@@ -129,49 +185,20 @@ internal fun syncIssueDescription(count: Int): String =
 	if (count == 1) "1 change needs attention. Open Diagnostics" else "$count changes need attention. Open Diagnostics"
 
 @Composable
-private fun ConnectionLabel(connection: ConnectionSnapshot) {
+private fun ConnectionLabel(
+	connection: ConnectionSnapshot,
+	accessible: Boolean = true,
+) {
 	val route = routePresentation(connection)
+	val modifier = if (accessible) Modifier.semantics { contentDescription = "Connection: ${route.label}" } else Modifier
 	Row(
 		horizontalArrangement = Arrangement.spacedBy(5.dp),
 		verticalAlignment = Alignment.CenterVertically,
-		modifier = Modifier.semantics { contentDescription = "Connection: ${route.label}" },
+		modifier = modifier,
 	) {
 		Box(Modifier.size(6.dp).background(route.colour))
 		Text(route.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 	}
-}
-
-@Composable
-private fun RowScope.PrimaryDestination(
-	destination: AppDestination,
-	icon: ImageVector,
-	navigation: NavigationState,
-	onNavigate: (NavigationAction) -> Unit,
-) {
-	val selected =
-		if (destination == AppDestination.MORE) {
-			navigation.destination == AppDestination.MORE || !navigation.destination.primary
-		} else {
-			navigation.destination == destination
-		}
-	NavigationBarItem(
-		selected = selected,
-		onClick = { onNavigate(NavigationAction.Select(destination)) },
-		icon = { Icon(icon, contentDescription = null) },
-		label = { Text(destination.label) },
-	)
-}
-
-@Composable
-private fun ClaraThread(connection: ConnectionSnapshot) {
-	val route = routePresentation(connection)
-	Box(
-		Modifier
-			.fillMaxHeight()
-			.width(4.dp)
-			.background(route.colour.copy(alpha = if (connection.connected) 0.92f else 0.62f))
-			.semantics { contentDescription = "Clara thread: ${route.label}" },
-	)
 }
 
 @Composable
@@ -182,7 +209,7 @@ fun QuietCard(
 	Surface(
 		shape = MaterialTheme.shapes.medium,
 		tonalElevation = 0.dp,
-		border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)),
+		border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)),
 		modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
 	) {
 		Box(Modifier.padding(16.dp)) { content() }

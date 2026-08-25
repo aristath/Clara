@@ -31,7 +31,7 @@ class ClaraShellInstrumentedTest {
 	val compose = createComposeRule()
 
 	@Test
-	fun primaryNavigationIsReachableAndReportsItsDestination() {
+	fun navigationDrawerIsReachableAndReportsItsDestination() {
 		var action: NavigationAction? = null
 		compose.setContent {
 			ClaraTheme {
@@ -44,6 +44,7 @@ class ClaraShellInstrumentedTest {
 		}
 
 		compose.onNodeWithContentDescription("Connection: Tor connected").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Open navigation menu").performClick()
 		compose.onNodeWithText("Calendar").performClick()
 		compose.runOnIdle {
 			assertEquals(NavigationAction.Select(AppDestination.CALENDAR), action)
@@ -51,7 +52,7 @@ class ClaraShellInstrumentedTest {
 	}
 
 	@Test
-	fun detailDestinationHasAnAccessibleBackAction() {
+	fun everyScreenKeepsTheNavigationMenuAvailable() {
 		var action: NavigationAction? = null
 		compose.setContent {
 			ClaraTheme {
@@ -63,8 +64,9 @@ class ClaraShellInstrumentedTest {
 			}
 		}
 
-		compose.onNodeWithContentDescription("Back to More").performClick()
-		compose.runOnIdle { assertEquals(NavigationAction.Back, action) }
+		compose.onNodeWithContentDescription("Open navigation menu").performClick()
+		compose.onNodeWithText("Chat").performClick()
+		compose.runOnIdle { assertEquals(NavigationAction.Select(AppDestination.CHAT), action) }
 	}
 
 	@Test
@@ -123,9 +125,9 @@ class ClaraShellInstrumentedTest {
 		}
 
 		compose.onNodeWithText("Large text chat").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Connection: Tor connected").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Open navigation menu").performClick()
 		compose.onNode(hasText("Chat") and hasClickAction()).assertIsDisplayed().assertIsSelected().assertHeightIsAtLeast(48.dp)
 		compose.onNodeWithText("Calendar").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-		compose.onNodeWithContentDescription("Connection: Tor connected").assertIsDisplayed()
-		compose.onNodeWithContentDescription("Clara thread: Tor connected").assertIsDisplayed()
 	}
 }
