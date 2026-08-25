@@ -3,6 +3,8 @@ package clara.app.ui.screens
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -96,7 +98,13 @@ class PrimaryScreensInstrumentedTest {
 		compose.onAllNodesWithContentDescription("Helpful")[0].assertIsOn().performClick()
 		compose.onAllNodesWithContentDescription("Heart")[0].performClick()
 		compose.onNodeWithText("Message Clara…").performTextInput("Follow up")
+		compose.onNodeWithText("Follow up").assertIsFocused()
+		compose.onNodeWithText("Here is the result").performClick()
+		compose.onNodeWithText("Follow up").assertIsNotFocused()
+		compose.onNodeWithText("Follow up").performClick()
+		compose.onNodeWithText("Follow up").assertIsFocused()
 		compose.onNodeWithContentDescription("Send message").performClick()
+		compose.onNodeWithText("Message Clara…").assertIsNotFocused()
 
 		compose.onNodeWithContentDescription("Chat actions").performClick()
 		compose.onNodeWithText("Rename").performClick()

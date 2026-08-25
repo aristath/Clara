@@ -2,12 +2,19 @@ package clara.app.ui.components
 
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -15,6 +22,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.design.Ink
@@ -86,6 +94,25 @@ class ClaraShellInstrumentedTest {
 		compose.onNodeWithText("2").assertIsDisplayed()
 		compose.onNodeWithContentDescription("2 changes need attention. Open Diagnostics").performClick()
 		compose.runOnIdle { assertEquals(NavigationAction.Select(AppDestination.DIAGNOSTICS), action) }
+	}
+
+	@Test
+	fun openingTheNavigationDrawerClearsKeyboardFocus() {
+		compose.setContent {
+			var draft by remember { mutableStateOf("") }
+			ClaraTheme {
+				ClaraShell(
+					navigation = NavigationState(),
+					connection = ConnectionSnapshot(),
+					onNavigate = {},
+				) { OutlinedTextField(draft, { draft = it }, label = { Text("Draft") }) }
+			}
+		}
+
+		compose.onNodeWithText("Draft").performTextInput("hello")
+		compose.onNodeWithText("hello").assertIsFocused()
+		compose.onNodeWithContentDescription("Open navigation menu").performClick()
+		compose.onNodeWithText("hello").assertIsNotFocused()
 	}
 
 	@Test

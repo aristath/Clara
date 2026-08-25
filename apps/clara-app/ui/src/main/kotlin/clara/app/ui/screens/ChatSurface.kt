@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -124,6 +128,12 @@ fun ChatSurface(
 	requestImage: (((Uri?) -> Unit) -> Unit)? = null,
 ) {
 	val context = LocalContext.current
+	val focusManager = LocalFocusManager.current
+	val keyboard = LocalSoftwareKeyboardController.current
+	val dismissInput = {
+		focusManager.clearFocus(force = true)
+		keyboard?.hide()
+	}
 	val defaultImageActions = remember(context) { AndroidChatImageUiActions(context) }
 	val imageActions = providedImageActions ?: defaultImageActions
 	val scope = rememberCoroutineScope()
@@ -362,7 +372,7 @@ fun ChatSurface(
 		HorizontalDivider()
 		if (messages.isEmpty()) {
 			Column(
-				Modifier.weight(1f).fillMaxWidth().padding(28.dp),
+				Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures { dismissInput() } }.padding(28.dp),
 				verticalArrangement = Arrangement.Center,
 			) {
 				Text("What are we working on?", style = MaterialTheme.typography.headlineSmall)
@@ -374,7 +384,7 @@ fun ChatSurface(
 			}
 		} else {
 			LazyColumn(
-				modifier = Modifier.weight(1f).fillMaxWidth(),
+				modifier = Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures { dismissInput() } },
 				verticalArrangement = Arrangement.spacedBy(6.dp),
 			) {
 				items(messages, key = { it.id }) { message ->
@@ -473,6 +483,7 @@ fun ChatSurface(
 			)
 			FilledIconButton(
 				onClick = {
+					dismissInput()
 					val text = draft.trim()
 					val content = encodedChatContent(text, draftImages)
 					val queued =
