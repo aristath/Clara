@@ -128,6 +128,7 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Clear", useUnmergedTree = true).performClick()
 		compose.onNodeWithContentDescription("Chat actions").performClick()
 		compose.onNodeWithText("New chat").performClick()
+		compose.onAllNodesWithText("New chat").assertCountEquals(0)
 
 		compose.runOnIdle {
 			assertEquals(listOf("Follow up"), controller.sent)
