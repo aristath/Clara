@@ -165,6 +165,6 @@ keyPasswordFile=/absolute/path/to/clara-android-release.password
 Direct `storePassword` and `keyPassword` values are also supported, but
 password files avoid duplicating secrets in configuration.
 
-The release gate is `./gradlew :ui:assembleRelease`. It refuses to package an
-unsigned APK. Verify the resulting signature before installation with Android
-SDK `apksigner verify --verbose --print-certs`.
+The release gate is `./scripts/package-release.sh`. It builds the optimized APK,
+refuses unsigned or unexpectedly signed output, and writes the installable APK
+plus its SHA-256 checksum to `dist/`.
