@@ -171,6 +171,20 @@ function rowKey(row: Record<string, unknown>): string {
 	return typeof id === "string" ? id : typeof id === "number" ? String(id) : ""
 }
 
+function sessionRows(userDb: SyncStores["userDb"]): Record<string, unknown>[] {
+	return userDb.db
+		.prepare(`SELECT id, name, agent_id, created_at, updated_at, archived_at FROM sessions`)
+		.all() as Record<string, unknown>[]
+}
+
+async function addPrioritySessionState(
+	entities: Record<string, unknown>,
+	cursors: SyncCursors,
+	userDb: SyncStores["userDb"],
+): Promise<void> {
+	entities.sessions = await stateDelta(sessionRows(userDb), cursors.sessions)
+}
+
 async function stateDelta(
 	rows: Record<string, unknown>[],
 	clientVersion: unknown,
@@ -240,6 +254,7 @@ export async function computeUserSync(
 			// runs gets nothing this response; cursor unchanged.
 			const runsCursor = logCursor(cursors.runs)
 			entities.runs = { kind: "log", added: [], deleted: [], cursor: { id: runsCursor.id, del: runsCursor.del } }
+			await addPrioritySessionState(entities, cursors, userDb)
 			const batchSha256 = await canonicalSha256HexLoose(entities)
 			return { entities, batchSha256, truncated: true }
 		}
@@ -261,6 +276,7 @@ export async function computeUserSync(
 		const { delta, truncated } = logDeltaFromRows(cursor, newIds, byId, mapRun, tombstones, remaining)
 		entities.runs = { kind: "log", ...delta }
 		if (truncated) {
+			await addPrioritySessionState(entities, cursors, userDb)
 			const batchSha256 = await canonicalSha256HexLoose(entities)
 			return { entities, batchSha256, truncated: true }
 		}
@@ -268,9 +284,7 @@ export async function computeUserSync(
 
 	// --- State class -------------------------------------------------------
 	const stateRows = async (): Promise<Record<string, Record<string, unknown>[]>> => {
-		const sessions = userDb.db
-			.prepare(`SELECT id, name, agent_id, created_at, updated_at, archived_at FROM sessions`)
-			.all() as Record<string, unknown>[]
+		const sessions = sessionRows(userDb)
 		const assets = userDb.db
 			.prepare(
 				`SELECT id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at FROM assets`,

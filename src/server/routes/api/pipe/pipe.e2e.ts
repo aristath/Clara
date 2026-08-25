@@ -342,7 +342,9 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const bounded = await sync({}, 2)
 		expect(bounded.truncated).toBe(true)
 		expect((bounded.entities.messages as LogDelta).added).toHaveLength(2)
-		expect(bounded.entities.sessions).toBeUndefined()
+		expect(stateDeltaOf(bounded, "sessions").snapshot?.some((session) => session.id === boundedSessionId)).toBe(
+			true,
+		)
 
 		// Write: create a todo through the pipe.
 		const ack = await write("todo.create", { title: "Pipe todo", priority: "low" }, "e2e-pipe-todo-0001")
