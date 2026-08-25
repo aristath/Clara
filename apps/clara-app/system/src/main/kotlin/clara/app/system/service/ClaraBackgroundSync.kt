@@ -1,12 +1,7 @@
 package clara.app.system.service
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.content.ServiceConnection
 import android.os.Build
-import android.os.IBinder
-import android.os.SystemClock
 import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -23,7 +18,6 @@ import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.SyncEngine
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,17 +25,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
-import org.torproject.jni.TorService
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 enum class BackgroundSyncOutcome {
@@ -65,9 +53,7 @@ object ClaraBackgroundSync {
 	private const val TAG = "ClaraBackgroundSync"
 	private const val TOTAL_TIMEOUT_MS = 4 * 60_000L
 	private const val TOR_BOOTSTRAP_TIMEOUT_MS = 90_000L
-	private const val TOR_RESTART_GRACE_MS = 5_000L
 	private val activeJob = AtomicReference<Job?>(null)
-	private val torReleasedAt = AtomicLong(0)
 
 	fun schedule(context: Context) {
 		if (!DataSyncService.hasPairing(context)) return
@@ -109,17 +95,8 @@ object ClaraBackgroundSync {
 		activeJob.get()?.cancel()
 	}
 
-	internal fun noteTorReleased() {
-		torReleasedAt.set(SystemClock.elapsedRealtime())
-	}
-
-	internal suspend fun awaitTorRestartGrace() {
-		val waitMs = TOR_RESTART_GRACE_MS - (SystemClock.elapsedRealtime() - torReleasedAt.get())
-		if (waitMs > 0) delay(waitMs)
-	}
-
 	internal fun isTorBootstrapComplete(phase: String?): Boolean =
-		TOR_BOOTSTRAP_COMPLETE.containsMatchIn(phase.orEmpty())
+		TorRuntime.isBootstrapComplete(phase)
 
 	suspend fun runNow(context: Context): BackgroundSyncOutcome =
 		withContext(Dispatchers.IO) {
@@ -142,14 +119,10 @@ object ClaraBackgroundSync {
 		val identity = DeviceIdentity(context)
 		val db = MirrorDb(context)
 		val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-		var tor: TorSocksLease? = null
 		return try {
 			tryTorRoute(
 				endpoint = pairing.endpoint,
-				acquireTorSocks = {
-					val lease = tor ?: TorSocksLease(context).also { tor = it }
-					lease.awaitPort(TOR_BOOTSTRAP_TIMEOUT_MS)
-				},
+				acquireTorSocks = { TorRuntime.awaitSocksPort(context, TOR_BOOTSTRAP_TIMEOUT_MS) },
 				attempt = { endpoint, socksPort ->
 					val conn =
 						PipeConnector(
@@ -168,7 +141,6 @@ object ClaraBackgroundSync {
 				},
 			)
 		} finally {
-			tor?.close()
 			scope.cancel()
 			db.close()
 		}
@@ -201,56 +173,6 @@ object ClaraBackgroundSync {
 			else -> androidx.work.ListenableWorker.Result.success()
 		}
 
-	private class TorSocksLease(
-		private val context: Context,
-	) : AutoCloseable {
-		private val connected = CompletableDeferred<TorService>()
-		private var bound = false
-		private val connection =
-			object : ServiceConnection {
-				override fun onServiceConnected(
-					name: ComponentName,
-					service: IBinder,
-				) {
-					connected.complete((service as TorService.LocalBinder).service)
-				}
-
-				override fun onServiceDisconnected(name: ComponentName) {
-					if (!connected.isCompleted) connected.completeExceptionally(IllegalStateException("Tor disconnected"))
-				}
-			}
-
-		suspend fun awaitPort(timeoutMs: Long): Int =
-			withTimeout(timeoutMs) {
-				if (!bound) {
-					awaitTorRestartGrace()
-					bound = context.bindService(Intent(context, TorService::class.java), connection, Context.BIND_AUTO_CREATE)
-					if (!bound) error("Tor service unavailable")
-				}
-				val service = connected.await()
-				while (true) {
-					val port = service.getSocksPort()
-					val phase = runCatching { service.getInfo("status/bootstrap-phase") }.getOrNull()
-					if (port > 0 && isTorBootstrapComplete(phase) && socksListenerReady(port)) return@withTimeout port
-					delay(500)
-				}
-				error("Tor did not publish a SOCKS port")
-			}
-
-		override fun close() {
-			if (bound) {
-				runCatching { context.unbindService(connection) }
-				noteTorReleased()
-			}
-			bound = false
-		}
-
-		private fun socksListenerReady(port: Int): Boolean =
-			runCatching {
-				Socket().use { socket -> socket.connect(InetSocketAddress("127.0.0.1", port), 500) }
-			}.isSuccess
-	}
-
 	private class BackgroundAuthRejected : RuntimeException()
 
 	internal suspend fun tryTorRoute(
@@ -271,7 +193,6 @@ object ClaraBackgroundSync {
 		}
 	}
 
-	private val TOR_BOOTSTRAP_COMPLETE = Regex("(?:^|\\s)PROGRESS=100(?:\\s|$)")
 }
 
 class ClaraCatchUpWorker(
