@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 class EventDraftTest {
 	@Test
@@ -59,5 +61,29 @@ class EventDraftTest {
 
 		assertEquals(draft, parseStoredEventDraft(storedEventDraft(draft)))
 		assertNull(parseStoredEventDraft("{broken"))
+	}
+
+	@Test
+	fun `dated todos join events in calendar order without losing todo identity`() {
+		val todos =
+			datedTodoRows(
+				listOf(
+					buildJsonObject {
+						put("id", 8)
+						put("title", "Submit form")
+						put("done", true)
+						put("priority", "high")
+						put("due_at", """{"year":2026,"month":8,"day":25}""")
+					},
+					buildJsonObject { put("id", 9); put("title", "No date") },
+				),
+			)
+		val event =
+			EventRow(3, "Lunch", "", false, LocalDateTime.of(2026, 8, 25, 12, 0), "PT1H", null, "", "UTC")
+
+		assertEquals(1, todos.size)
+		assertEquals(true, todos.single().allDay)
+		assertEquals(true, todos.single().done)
+		assertEquals(listOf("todo:8", "event:3"), calendarAgendaRows(listOf(event), todos).map { it.key })
 	}
 }
