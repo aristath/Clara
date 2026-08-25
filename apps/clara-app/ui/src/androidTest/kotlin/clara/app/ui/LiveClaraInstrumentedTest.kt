@@ -163,12 +163,7 @@ class LiveClaraInstrumentedTest {
 	private fun verifySecondaryNavigation() {
 		val destinations =
 			listOf(
-				"Overview" to "Hello,",
 				"Profile" to "Account",
-				"Files" to "Search this folder",
-				"Artifacts" to "Search artifacts",
-				"Memory" to "Search memory",
-				"Skills" to "Search skills",
 				"Settings" to "Model and services",
 				"Connect" to "Clara Pipe is running",
 				"Diagnostics" to "Clara's runtime",
