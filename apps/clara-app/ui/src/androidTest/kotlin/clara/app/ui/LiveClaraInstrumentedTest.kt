@@ -44,14 +44,16 @@ class LiveClaraInstrumentedTest {
 		assumeTrue("Run through scripts/test-live-clara.sh", !encoded.isNullOrBlank())
 		val payload = String(Base64.decode(requireNotNull(encoded), Base64.DEFAULT), Charsets.UTF_8)
 		val expectedUser = InstrumentationRegistry.getArguments().getString(ARG_USER_ID) ?: "user-1"
+		val expectedConnectionRoute = InstrumentationRegistry.getArguments().getString(ARG_CONNECTION_ROUTE) ?: "LAN_V4"
+		val expectedConnectionLabel = if (expectedConnectionRoute == "TOR") "Private route" else "On this network"
 
 		val intent = Intent(Intent.ACTION_VIEW, Uri.parse(payload), context, MainActivity::class.java)
 		ActivityScenario.launch<MainActivity>(intent).use {
 			compose.waitUntil(timeoutMillis = PAIRING_TIMEOUT_MS) {
 				val state = DataSyncService.connectionState.value
-				state.connected && state.user == expectedUser
+				state.connected && state.user == expectedUser && state.route == expectedConnectionRoute
 			}
-			compose.onNodeWithContentDescription("Connection: On this network").assertExists()
+			compose.onNodeWithContentDescription("Connection: $expectedConnectionLabel").assertExists()
 
 			ClaraRepository(ServiceClaraDataSource(context)).use { repository ->
 				assertLiveReads(repository)
@@ -230,7 +232,8 @@ class LiveClaraInstrumentedTest {
 	private companion object {
 		const val ARG_PAIRING_PAYLOAD = "pairingPayloadBase64"
 		const val ARG_USER_ID = "claraUserId"
-		const val PAIRING_TIMEOUT_MS = 90_000L
+		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
+		const val PAIRING_TIMEOUT_MS = 180_000L
 		const val RPC_TIMEOUT_MS = 30_000L
 		const val WRITE_TIMEOUT_MS = 45_000L
 		const val CHAT_TIMEOUT_MS = 300_000L
