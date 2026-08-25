@@ -30,7 +30,7 @@ case "$CLARA_TEST_ROUTE" in
 esac
 
 ADB="$ANDROID_SDK_ROOT/platform-tools/adb"
-RELEASE_APK="$APP_DIR/dist/Clara-2026.8.24.apk"
+RELEASE_APK="$APP_DIR/dist/Clara-2026.8.25.apk"
 SMOKE_APK="$APP_DIR/release-smoke/build/outputs/apk/debug/release-smoke-debug.apk"
 SMOKE_TEST_APK="$APP_DIR/release-smoke/build/outputs/apk/androidTest/debug/release-smoke-debug-androidTest.apk"
 RUNNER="clara.release.smoke.test/androidx.test.runner.AndroidJUnitRunner"
