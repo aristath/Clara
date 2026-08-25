@@ -66,6 +66,7 @@ class MainActivityLifecycleInstrumentedTest {
 	@Test
 	fun cachedTodoAndDraftSurviveLiteralRotationAndActivityRecreation() {
 		ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+			compose.onNodeWithContentDescription("Open navigation menu").performClick()
 			compose.onNodeWithText("Todos").performClick()
 			compose.onNodeWithText(TODO_TITLE).assertExists()
 			compose.onNodeWithText("Available without the box").assertExists()
