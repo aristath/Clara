@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.lifecycle.Lifecycle
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.buildJsonObject
@@ -89,6 +90,20 @@ class MainActivityLifecycleInstrumentedTest {
 			compose.onNodeWithText("Edit todo").assertExists()
 			compose.onNodeWithText(TODO_TITLE).assertExists()
 			scenario.onActivity { activity -> activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+		}
+	}
+
+	@Test
+	fun liveSyncExistsOnlyWhileTheActivityIsVisible() {
+		ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE != null }
+
+			scenario.moveToState(Lifecycle.State.CREATED)
+			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE == null }
+			assertFalse(DataSyncService.connectionState.value.connected)
+
+			scenario.moveToState(Lifecycle.State.RESUMED)
+			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE != null }
 		}
 	}
 

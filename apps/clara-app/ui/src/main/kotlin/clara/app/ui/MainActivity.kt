@@ -79,6 +79,16 @@ import clara.app.ui.screens.TodosScreen
 class MainActivity : ComponentActivity() {
 	private val pairingLink = mutableStateOf<String?>(null)
 
+	override fun onStart() {
+		super.onStart()
+		if (DataSyncService.hasPairing(this)) DataSyncService.start(this)
+	}
+
+	override fun onStop() {
+		DataSyncService.stopLive(this)
+		super.onStop()
+	}
+
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)

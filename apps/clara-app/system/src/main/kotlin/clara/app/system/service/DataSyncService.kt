@@ -213,7 +213,7 @@ class DataSyncService : Service() {
 		} else if (hasPairing(this)) {
 			configureSavedRoutes()
 		}
-		return START_STICKY
+		return START_NOT_STICKY
 	}
 
 	override fun onDestroy() {
@@ -230,6 +230,8 @@ class DataSyncService : Service() {
 		scope.cancel()
 		db.close()
 		if (INSTANCE == this) INSTANCE = null
+		connected = false
+		notifyObservers()
 		super.onDestroy()
 	}
 
@@ -788,6 +790,11 @@ class DataSyncService : Service() {
 				i.putExtra(EXTRA_ENDPOINT_RUNG, rung)
 			}
 			context.startForegroundService(i)
+		}
+
+		/** Stop the user-visible live channel when Clara leaves the foreground. */
+		fun stopLive(context: Context) {
+			context.applicationContext.stopService(Intent(context.applicationContext, DataSyncService::class.java))
 		}
 	}
 }
