@@ -3,6 +3,7 @@ package clara.app.ui.screens
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -49,7 +50,14 @@ class PrimaryScreensInstrumentedTest {
 
 	@Test
 	fun chatRendersStructuredContentAndQueuesConversationActions() {
-		val source = FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}))
+		val source =
+			FakePrimarySource(
+				rpc =
+					mapOf(
+						"agents.list" to buildJsonArray {},
+						"sessions.reactions" to buildJsonObject { put("42", "thumbs_up") },
+					),
+			)
 		val controller =
 			FakeChatController(
 				messages =
@@ -82,7 +90,8 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("query: clara").assertIsDisplayed()
 		compose.onNodeWithText("Thinking · Show").performClick()
 		compose.onNodeWithText("private reasoning").assertIsDisplayed()
-		compose.onAllNodesWithContentDescription("Helpful")[0].performClick()
+		compose.onAllNodesWithContentDescription("Helpful")[0].assertIsOn().performClick()
+		compose.onAllNodesWithContentDescription("Heart")[0].performClick()
 		compose.onNodeWithText("Message Clara…").performTextInput("Follow up")
 		compose.onNodeWithContentDescription("Send message").performClick()
 
@@ -90,11 +99,18 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Rename").performClick()
 		compose.onNode(hasText("Project") and hasSetTextAction()).performTextReplacement("Field notes")
 		compose.onNodeWithText("Save").performClick()
+		compose.onNodeWithContentDescription("Chat actions").performClick()
+		compose.onNodeWithText("Clear messages").performClick()
+		compose.onNodeWithText("Clear", useUnmergedTree = true).performClick()
 
 		compose.runOnIdle {
 			assertEquals(listOf("Follow up"), controller.sent)
-			assertEquals(listOf("message.react", "session.rename"), source.enqueued.map { it.first })
-			assertEquals("Field notes", source.enqueued.last().second["name"]?.toString()?.trim('"'))
+			assertEquals(
+				listOf("message.reaction.clear", "message.react", "session.rename", "session.clear"),
+				source.enqueued.map { it.first },
+			)
+			assertEquals("Field notes", source.enqueued[2].second["name"]?.toString()?.trim('"'))
+			assertEquals("session-1", source.enqueued.last().second["sessionId"]?.toString()?.trim('"'))
 		}
 	}
 

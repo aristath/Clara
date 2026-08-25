@@ -77,21 +77,21 @@ configuration changes and process recreation.
 
 ## Complete feature surface
 
-| Surface     | Required native workflows                                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Pairing     | Scan QR, open pairing link, validate expiry/key/onion, manual recovery, retry, unpair                                               |
-| Chat        | Create/select/rename/archive/delete sessions, structured messages, images, tools, reactions, stream/reconnect, steer, stop, compact |
-| Calendar    | Month/agenda navigation, create/edit/delete events, all-day/time-zone/recurrence/duration/location/notes                            |
-| Todos       | Open/completed views, create/edit/complete/delete, priority, due date, tags, ordering, dependency graph                             |
-| Overview    | Clara status, current run/activity, next events, due work, box health summary                                                       |
-| Profile     | View/edit owner label and PIN, view/edit Clara identity, browse and restore identity history                                        |
-| Files       | Browse, search, read/edit text, create folder/file, rename/move/delete, upload/download/share binary files                          |
-| Artifacts   | Browse metadata/previews, open/download/share, upload supported assets                                                              |
-| Memory      | Stats, search/filter/page, create/edit/delete/reinforce records, tags and metadata                                                  |
-| Skills      | List/create/edit/delete/reset built-in skills with instructions and tool policy                                                     |
-| Settings    | Every user preference and safe device setting exposed by Core, validated before save                                                |
-| Connect     | Current route/sync state, paired devices, revoke device, copy diagnostics, re-pair                                                  |
-| Diagnostics | Box/app versions, LLM/MCP/memory/disk/transport health, refresh and share a redacted report                                         |
+| Surface     | Required native workflows                                                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Pairing     | Scan QR, open pairing link, validate expiry/key/onion, manual recovery, retry, unpair                                                     |
+| Chat        | Create/select/rename/archive/clear/delete sessions, structured messages, images, tools, reactions, stream/reconnect, steer, stop, compact |
+| Calendar    | Month/agenda navigation, create/edit/delete events, all-day/time-zone/recurrence/duration/location/notes                                  |
+| Todos       | Open/completed views, create/edit/complete/delete, priority, due date, tags, ordering, dependency graph                                   |
+| Overview    | Clara status, current run/activity, next events, due work, box health summary                                                             |
+| Profile     | View/edit owner label and PIN, view/edit Clara identity, browse and restore identity history                                              |
+| Files       | Browse, search, read/edit text, create folder/file, rename/move/delete, upload/download/share binary files                                |
+| Artifacts   | Browse metadata/previews, open/download/share, upload supported assets                                                                    |
+| Memory      | Stats, search/filter/page, create/edit/delete/reinforce records, tags and metadata                                                        |
+| Skills      | List/create/edit/delete/reset built-in skills with instructions and tool policy                                                           |
+| Settings    | Every user preference and safe device setting exposed by Core, validated before save                                                      |
+| Connect     | Current route/sync state, paired devices, revoke device, copy diagnostics, re-pair                                                        |
+| Diagnostics | Box/app versions, LLM/MCP/memory/disk/transport health, refresh and share a redacted report                                               |
 
 ## Reliability contract
 

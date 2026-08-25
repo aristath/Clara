@@ -92,6 +92,8 @@ class DiagnosticsScreenTest {
 	fun `presents failed operations and reasons in human language`() {
 		assertEquals("Create todo", failedOperationLabel("todo.create"))
 		assertEquals("Save settings", failedOperationLabel("settings.update"))
+		assertEquals("Remove message reaction", failedOperationLabel("message.reaction.clear"))
+		assertEquals("Clear chat", failedOperationLabel("session.clear"))
 		assertEquals("Custom action", failedOperationLabel("custom.action"))
 		assertEquals("title required", failedChangeReason("  title\nrequired  "))
 		assertEquals("Clara rejected this change", failedChangeReason("  "))
