@@ -26,6 +26,7 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.data.ClaraRepository
 import clara.app.system.service.ConnectionSnapshot
+import clara.app.system.service.DataSyncService
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.files.WorkspaceFileUiActions
 import clara.app.ui.files.ArtifactUiActions
@@ -111,6 +112,38 @@ class SystemScreensInstrumentedTest {
 		compose.runOnIdle {
 			assertTrue(repair)
 			assertFalse(unpaired)
+		}
+	}
+
+	@Test
+	fun backgroundLiveConnectionRequiresNotificationConsentAndCanBeDisabled() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		DataSyncService.setKeepLiveInBackground(context, false)
+		var permissionResult: ((Boolean) -> Unit)? = null
+		try {
+			compose.setContent {
+				ClaraTheme {
+					ConnectScreen(
+						repository = ClaraRepository(FakeSystemSource(diagnosticsValues())),
+						notificationPermissionGranted = { false },
+						requestNotificationPermission = { callback -> permissionResult = callback },
+						onUnpair = {},
+					)
+				}
+			}
+
+			compose.onNodeWithContentDescription("Stay connected in background").performScrollTo().performClick()
+			compose.runOnIdle {
+				assertFalse(DataSyncService.keepLiveInBackground(context))
+				checkNotNull(permissionResult)(true)
+			}
+			compose.onNodeWithText("Clara will keep a private live connection with a persistent notification").assertIsDisplayed()
+			compose.runOnIdle { assertTrue(DataSyncService.keepLiveInBackground(context)) }
+
+			compose.onNodeWithContentDescription("Stay connected in background").performClick()
+			compose.runOnIdle { assertFalse(DataSyncService.keepLiveInBackground(context)) }
+		} finally {
+			DataSyncService.setKeepLiveInBackground(context, false)
 		}
 	}
 

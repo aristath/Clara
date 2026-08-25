@@ -111,6 +111,9 @@ configuration changes and process recreation.
   catch-up. Unique WorkManager jobs retry with backoff, run at most four minutes,
   and use the same pinned LAN-to-Tor route ladder without starting a background
   foreground service.
+- A user may explicitly keep the realtime Pipe connected after leaving Clara.
+  Android notification consent is required, the service becomes sticky only for
+  that opt-in, and its persistent notification never exposes route details.
 - Every database schema has forward migrations and recovery tests. App upgrades
   must preserve pairing, mirror data, drafts, downloads, and queued work.
 

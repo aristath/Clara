@@ -52,4 +52,13 @@ class DataSyncServiceTest {
 		val unknown = authRejectionMessage("private-protocol-detail", usedPairingToken = false, usedManualPin = false)
 		assertFalse(unknown.contains("private-protocol-detail"))
 	}
+
+	@Test
+	fun `persistent notification never echoes private dial details`() {
+		assertEquals("Private connection active", liveNotificationText(connected = true, error = "ignored"))
+		assertEquals("Connecting privately", liveNotificationText(connected = false, error = null))
+		val text = liveNotificationText(connected = false, error = "secret-box.onion:4100 refused")
+		assertEquals("Private connection unavailable — retrying", text)
+		assertFalse(text.contains("secret-box.onion"))
+	}
 }

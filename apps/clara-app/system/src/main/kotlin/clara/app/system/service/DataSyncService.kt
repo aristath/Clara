@@ -3,6 +3,7 @@ package clara.app.system.service
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.ComponentName
 import android.content.Context
@@ -111,6 +112,7 @@ class DataSyncService : Service() {
 	private var torAlive: Boolean = false
 
 	private var torPoll: Job? = null
+	private var torBind: Job? = null
 	private val torErrorReceiver =
 		object : android.content.BroadcastReceiver() {
 			override fun onReceive(
@@ -155,12 +157,16 @@ class DataSyncService : Service() {
 		}
 
 	private fun bindTor() {
-		if (torService != null) return
-		try {
-			bindService(Intent(this, TorService::class.java), torConnection, Context.BIND_AUTO_CREATE)
-		} catch (e: Exception) {
-			Log.w(TAG, "bind TorService failed", e)
-		}
+		if (torService != null || torBind?.isActive == true) return
+		torBind =
+			scope.launch {
+				ClaraBackgroundSync.awaitTorRestartGrace()
+				try {
+					bindService(Intent(this@DataSyncService, TorService::class.java), torConnection, Context.BIND_AUTO_CREATE)
+				} catch (e: Exception) {
+					Log.w(TAG, "bind TorService failed", e)
+				}
+			}
 	}
 
 	private fun registerTorErrorReceiver() {
@@ -213,12 +219,13 @@ class DataSyncService : Service() {
 		} else if (hasPairing(this)) {
 			configureSavedRoutes()
 		}
-		return START_NOT_STICKY
+		return if (keepLiveInBackground(this)) START_STICKY else START_NOT_STICKY
 	}
 
 	override fun onDestroy() {
 		dialing?.cancel()
 		torPoll?.cancel()
+		torBind?.cancel()
 		try {
 			unbindService(torConnection)
 			ClaraBackgroundSync.noteTorReleased()
@@ -580,15 +587,33 @@ class DataSyncService : Service() {
 		if (nm.getNotificationChannel(CHANNEL) == null) {
 			nm.createNotificationChannel(NotificationChannel(CHANNEL, "Clara sync", NotificationManager.IMPORTANCE_LOW))
 		}
-		val notification: Notification =
+		startForeground(NOTIF_ID, liveNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
+	}
+
+	private fun updateForegroundNotification() {
+		getSystemService(NotificationManager::class.java).notify(NOTIF_ID, liveNotification())
+	}
+
+	private fun liveNotification(): Notification {
+		val builder =
 			androidx.core.app.NotificationCompat
 				.Builder(this, CHANNEL)
 				.setContentTitle("Clara")
-				.setContentText(if (connected) "Connected" else (lastError ?: "Syncing"))
+				.setContentText(liveNotificationText(connected, lastError))
 				.setSmallIcon(android.R.drawable.presence_online)
+				.setOnlyAlertOnce(true)
 				.setOngoing(true)
-				.build()
-		startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
+		packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
+			builder.setContentIntent(
+				PendingIntent.getActivity(
+					this,
+					0,
+					launch,
+					PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+				),
+			)
+		}
+		return builder.build()
 	}
 
 	companion object {
@@ -611,6 +636,7 @@ class DataSyncService : Service() {
 		private const val KEY_PORT = "port"
 		private const val KEY_RUNG = "rung"
 		private const val KEY_CHAT_SESSION = "chat_session"
+		private const val KEY_KEEP_LIVE = "keep_live_in_background"
 		private const val CHAT_PREFS_NAME = "chat"
 		private const val RETRY_MS = 5_000L
 		private const val HEARTBEAT_TICKS = 50
@@ -695,6 +721,7 @@ class DataSyncService : Service() {
 					lastSyncAt = service?.engine?.lastSyncAt ?: 0,
 					user = pairedUser,
 				)
+			service?.updateForegroundNotification()
 			for (o in observers) runCatching { o(c, e) }
 		}
 
@@ -702,6 +729,22 @@ class DataSyncService : Service() {
 		fun hasPairing(context: Context): Boolean {
 			val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 			return p.contains(KEY_BOX_PUBKEY) && (p.contains(KEY_ONION) || p.contains(KEY_HOST))
+		}
+
+		fun keepLiveInBackground(context: Context): Boolean =
+			context.applicationContext
+				.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+				.getBoolean(KEY_KEEP_LIVE, false)
+
+		fun setKeepLiveInBackground(
+			context: Context,
+			enabled: Boolean,
+		) {
+			context.applicationContext
+				.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+				.edit()
+				.putBoolean(KEY_KEEP_LIVE, enabled)
+				.apply()
 		}
 
 		fun isPairedBox(
@@ -856,6 +899,16 @@ internal fun authRejectionMessage(
 			} else {
 				"Clara rejected this phone — check the pairing details and try again"
 			}
+		}
+
+internal fun liveNotificationText(
+	connected: Boolean,
+	error: String?,
+): String =
+	when {
+		connected -> "Private connection active"
+		error == null -> "Connecting privately"
+		else -> "Private connection unavailable — retrying"
 	}
 
 data class ConnectionSnapshot(

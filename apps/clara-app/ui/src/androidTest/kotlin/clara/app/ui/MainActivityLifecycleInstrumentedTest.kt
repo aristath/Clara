@@ -3,6 +3,7 @@ package clara.app.ui
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.os.SystemClock
 import android.util.Base64
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -104,6 +105,20 @@ class MainActivityLifecycleInstrumentedTest {
 
 			scenario.moveToState(Lifecycle.State.RESUMED)
 			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE != null }
+		}
+	}
+
+	@Test
+	fun explicitBackgroundConnectionKeepsTheLiveServiceRunning() {
+		DataSyncService.setKeepLiveInBackground(context, true)
+		ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE != null }
+
+			scenario.moveToState(Lifecycle.State.CREATED)
+			val stableAt = SystemClock.elapsedRealtime() + 1_000
+			compose.waitUntil(timeoutMillis = 2_000) {
+				SystemClock.elapsedRealtime() >= stableAt && DataSyncService.INSTANCE != null
+			}
 		}
 	}
 

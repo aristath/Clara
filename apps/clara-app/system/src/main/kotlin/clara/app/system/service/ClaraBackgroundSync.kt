@@ -113,6 +113,11 @@ object ClaraBackgroundSync {
 		torReleasedAt.set(SystemClock.elapsedRealtime())
 	}
 
+	internal suspend fun awaitTorRestartGrace() {
+		val waitMs = TOR_RESTART_GRACE_MS - (SystemClock.elapsedRealtime() - torReleasedAt.get())
+		if (waitMs > 0) delay(waitMs)
+	}
+
 	suspend fun runNow(context: Context): BackgroundSyncOutcome =
 		withContext(Dispatchers.IO) {
 			if (DataSyncService.INSTANCE != null) return@withContext BackgroundSyncOutcome.LIVE_CHANNEL_ACTIVE
@@ -215,8 +220,7 @@ object ClaraBackgroundSync {
 		suspend fun awaitPort(timeoutMs: Long): Int =
 			withTimeout(timeoutMs) {
 				if (!bound) {
-					val waitMs = TOR_RESTART_GRACE_MS - (SystemClock.elapsedRealtime() - torReleasedAt.get())
-					if (waitMs > 0) delay(waitMs)
+					awaitTorRestartGrace()
 					bound = context.bindService(Intent(context, TorService::class.java), connection, Context.BIND_AUTO_CREATE)
 					if (!bound) error("Tor service unavailable")
 				}

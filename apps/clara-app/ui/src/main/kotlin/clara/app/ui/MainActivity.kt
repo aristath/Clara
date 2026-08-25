@@ -86,8 +86,10 @@ class MainActivity : ComponentActivity() {
 	}
 
 	override fun onStop() {
-		DataSyncService.stopLive(this)
-		if (DataSyncService.hasPairing(this)) ClaraBackgroundSync.enqueueCatchUp(this)
+		if (!DataSyncService.keepLiveInBackground(this)) {
+			DataSyncService.stopLive(this)
+			if (DataSyncService.hasPairing(this)) ClaraBackgroundSync.enqueueCatchUp(this)
+		}
 		super.onStop()
 	}
 
