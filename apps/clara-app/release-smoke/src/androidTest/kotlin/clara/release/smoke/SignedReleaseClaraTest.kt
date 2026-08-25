@@ -53,6 +53,7 @@ class SignedReleaseClaraTest {
 		marker: String,
 	) {
 		clickDescription(device, "Open navigation menu")
+		device.waitForIdle()
 		clickDrawerDestination(device, destination)
 		val selector = if (destination == "Overview") By.textContains(marker) else By.text(marker)
 		assertTrue("$destination did not load", device.wait(Until.hasObject(selector), SCREEN_TIMEOUT_MS))
@@ -76,10 +77,11 @@ class SignedReleaseClaraTest {
 
 	private fun clickDrawerDestination(
 		device: UiDevice,
-		text: String,
+		destination: String,
 	) {
+		val description = "Navigate to $destination"
 		repeat(4) {
-			val item = requireNotNull(findDrawerDestination(device, text)) { "Missing navigation destination: $text" }
+			val item = requireNotNull(findDrawerDestination(device, description)) { "Missing navigation destination: $destination" }
 			try {
 				clickAction(device, item)
 				return
@@ -87,21 +89,21 @@ class SignedReleaseClaraTest {
 				device.waitForIdle()
 			}
 		}
-		throw AssertionError("Could not click navigation destination: $text")
+		throw AssertionError("Could not click navigation destination: $destination")
 	}
 
 	private fun findDrawerDestination(
 		device: UiDevice,
-		text: String,
+		description: String,
 	): UiObject2? {
 		repeat(6) {
-			device.wait(Until.findObject(By.text(text)), SHORT_TIMEOUT_MS)?.let { item ->
+			device.wait(Until.findObject(By.desc(description)), SHORT_TIMEOUT_MS)?.let { item ->
 				if (item.visibleBounds.centerY() <= device.displayHeight * 2 / 3) return item
 			}
 			device.swipe(device.displayWidth / 3, device.displayHeight * 3 / 4, device.displayWidth / 3, device.displayHeight / 3, 20)
 			device.waitForIdle()
 		}
-		return device.findObject(By.text(text))
+		return device.findObject(By.desc(description))
 	}
 
 	private fun clickAction(

@@ -53,6 +53,7 @@ class ClaraShellInstrumentedTest {
 
 		compose.onNodeWithContentDescription("Connection: Tor connected").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
+		compose.onNodeWithContentDescription("Navigate to Calendar").assertIsDisplayed()
 		compose.onNodeWithText("Calendar").performClick()
 		compose.runOnIdle {
 			assertEquals(NavigationAction.Select(AppDestination.CALENDAR), action)
