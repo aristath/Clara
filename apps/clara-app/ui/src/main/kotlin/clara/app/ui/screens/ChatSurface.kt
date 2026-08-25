@@ -3,10 +3,12 @@ package clara.app.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +34,8 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.outlined.ThumbDownOffAlt
 import androidx.compose.material.icons.outlined.ThumbUpOffAlt
@@ -866,19 +870,52 @@ private fun ChatImagePart(
 @Composable
 private fun ToolPart(part: ChatPart.Tool) {
 	var expanded by remember { mutableStateOf(false) }
+	val detailLabel = if (part.result) "result" else "arguments"
 	Surface(
 		shape = MaterialTheme.shapes.small,
 		color = MaterialTheme.colorScheme.surfaceVariant,
-		modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
+		modifier = Modifier.fillMaxWidth(),
 	) {
-		Column(Modifier.padding(10.dp)) {
-			Text(
-				(if (part.result) "Result · " else "Used · ") + part.name,
-				style = MaterialTheme.typography.labelMedium,
-				color = if (part.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-			)
+		Column {
+			Row(
+				modifier =
+					Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(
+						horizontal = 10.dp,
+						vertical = 8.dp,
+					),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				Text(
+					(if (part.result) "Result · " else "Used · ") + part.name,
+					modifier = Modifier.weight(1f),
+					style = MaterialTheme.typography.labelMedium,
+					color = if (part.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				Icon(
+					if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+					contentDescription = if (expanded) "Collapse ${part.name} $detailLabel" else "Expand ${part.name} $detailLabel",
+					tint = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			}
 			if (expanded && part.detail.isNotBlank()) {
-				Text(part.detail, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+				SelectionContainer {
+					Surface(
+						color = MaterialTheme.colorScheme.surface,
+						shape = RoundedCornerShape(6.dp),
+						border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+						modifier =
+							Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).semantics {
+								contentDescription = "Code for ${part.name} $detailLabel"
+							},
+					) {
+						Text(
+							formatToolDetail(part.detail),
+							modifier = Modifier.padding(12.dp),
+							fontFamily = FontFamily.Monospace,
+							style = MaterialTheme.typography.bodySmall,
+						)
+					}
+				}
 			}
 		}
 	}

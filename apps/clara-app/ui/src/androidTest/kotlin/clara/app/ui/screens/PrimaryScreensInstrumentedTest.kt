@@ -3,6 +3,7 @@ package clara.app.ui.screens
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOn
@@ -75,7 +76,7 @@ class PrimaryScreensInstrumentedTest {
 							parts =
 								listOf(
 									ChatPart.Image("asset-1", "diagram.png", "image/png", "Diagram"),
-									ChatPart.Tool("search", "query: clara", result = false, error = false),
+									ChatPart.Tool("search", """{"query":"clara","limit":5}""", result = false, error = false),
 								),
 						),
 						ChatMsg(
@@ -91,8 +92,10 @@ class PrimaryScreensInstrumentedTest {
 
 		compose.onNodeWithText("Here is the result").assertIsDisplayed()
 		compose.onNodeWithText("Image · diagram.png").assertIsDisplayed()
+		compose.onAllNodesWithText("\"query\": \"clara\"", substring = true).assertCountEquals(0)
 		compose.onNodeWithText("Used · search").performClick()
-		compose.onNodeWithText("query: clara").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Code for search arguments").assertIsDisplayed()
+		compose.onNodeWithText("\"query\": \"clara\"", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("Thinking · Show").performClick()
 		compose.onNodeWithText("private reasoning").assertIsDisplayed()
 		compose.onAllNodesWithContentDescription("Helpful")[0].assertIsOn().performClick()
