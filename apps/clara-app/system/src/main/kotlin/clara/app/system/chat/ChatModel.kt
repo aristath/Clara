@@ -75,6 +75,7 @@ interface ChatController {
 	fun send(
 		text: String,
 		images: List<ChatPart.Image> = emptyList(),
+		skillId: String? = null,
 	): Boolean
 
 	fun temperature(): Double
@@ -84,6 +85,10 @@ interface ChatController {
 	fun contextUsageTokens(): Long?
 
 	fun clearContextUsage()
+
+	fun selectedSkillId(): String?
+
+	fun updateSelectedSkillId(value: String?)
 
 	fun truncateBefore(messageId: String): Boolean
 
@@ -274,6 +279,7 @@ class ChatModel(
 	override fun send(
 		text: String,
 		images: List<ChatPart.Image>,
+		skillId: String?,
 	): Boolean {
 		val trimmed = text.trim()
 		if (trimmed.isEmpty() && images.isEmpty()) return false
@@ -283,7 +289,8 @@ class ChatModel(
 			content = content,
 			sessionId = activeSessionId,
 			temperature = temperature(),
-			sendLive = service?.let { live -> { body, session, temperature -> live.sendChat(body, session, temperature) } },
+			skillId = skillId,
+			sendLive = service?.let { live -> { body, session, temperature, skill -> live.sendChat(body, session, temperature, skill) } },
 			enqueueOffline = { payload, key -> db.enqueueOutbox("chat.send", payload, key) },
 			wake = { DataSyncService.start(appContext) },
 		)
@@ -315,6 +322,14 @@ class ChatModel(
 
 	override fun clearContextUsage() {
 		activeSessionId?.let { prefs.edit().remove(contextUsageKey(it)).apply() }
+		notifyChanged()
+	}
+
+	override fun selectedSkillId(): String? = db.loadDraft(skillDraftKey())?.takeIf(String::isNotBlank)
+
+	override fun updateSelectedSkillId(value: String?) {
+		val key = skillDraftKey()
+		if (value.isNullOrBlank()) db.deleteDraft(key) else db.saveDraft(key, value)
 		notifyChanged()
 	}
 
@@ -352,6 +367,8 @@ class ChatModel(
 	private fun draftKey(): String = "chat:${activeSessionId ?: "new"}"
 
 	private fun imageDraftKey(): String = "chat-images:${activeSessionId ?: "new"}"
+
+	private fun skillDraftKey(): String = "chat-skill:${activeSessionId ?: "new"}"
 
 	/** Wire-up to process-wide service events; returns a removal handle. */
 	override fun attach(): () -> Unit {
@@ -571,17 +588,19 @@ internal fun queueChatMessage(
 	content: String,
 	sessionId: String?,
 	temperature: Double,
-	sendLive: ((String, String?, Double) -> Boolean)?,
+	skillId: String?,
+	sendLive: ((String, String?, Double, String?) -> Boolean)?,
 	enqueueOffline: (JsonObject, String) -> Boolean,
 	wake: () -> Unit,
 ): Boolean {
-	if (sendLive != null) return sendLive(content, sessionId, temperature)
+	if (sendLive != null) return sendLive(content, sessionId, temperature, skillId)
 	val queued =
 		enqueueOffline(
 			buildJsonObject {
 				put("content", content)
 				sessionId?.let { put("sessionId", it) }
 				put("temperature", temperature)
+				skillId?.takeIf(String::isNotBlank)?.let { put("skillId", it) }
 			},
 			"chat-${UUID.randomUUID()}",
 		)

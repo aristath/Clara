@@ -457,12 +457,14 @@ class DataSyncService : Service() {
 		content: String,
 		sessionId: String?,
 		temperature: Double,
+		skillId: String?,
 	): Boolean {
 		val payload =
 			buildJsonObject {
 				put("content", content)
 				if (sessionId != null) put("sessionId", sessionId)
 				put("temperature", temperature)
+				skillId?.takeIf(String::isNotBlank)?.let { put("skillId", it) }
 			}
 		val key = "chat-${UUID.randomUUID()}"
 		return db.enqueueOutbox("chat.send", payload, key).also {
