@@ -48,6 +48,7 @@ class ChatContentTest {
 				content = "offline note",
 				sessionId = "session-1",
 				temperature = 0.65,
+				skillId = "imagegen",
 				sendLive = null,
 				enqueueOffline = { value, idemKey -> payload = value; key = idemKey; true },
 				wake = { woke = true },
@@ -59,6 +60,7 @@ class ChatContentTest {
 		assertEquals("offline note", payload?.get("content")?.jsonPrimitive?.content)
 		assertEquals("session-1", payload?.get("sessionId")?.jsonPrimitive?.content)
 		assertEquals(0.65, payload?.get("temperature")?.jsonPrimitive?.content?.toDouble())
+		assertEquals("imagegen", payload?.get("skillId")?.jsonPrimitive?.content)
 	}
 
 	@Test

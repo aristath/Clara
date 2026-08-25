@@ -346,23 +346,27 @@ private class FakeChatController(
 ) : ChatController {
 	override var activeSessionId: String? = "session-1"
 	val sent = mutableListOf<String>()
+	val sentSkills = mutableListOf<String?>()
 	val sentImages = mutableListOf<ChatPart.Image>()
 	val persistedImages = mutableListOf<List<ChatPart.Image>>()
 	val truncatedBefore = mutableListOf<String>()
 	private var draftValue = ""
 	var selectedTemperature = 0.7
 	var contextUsage: Long? = null
+	var selectedSkill: String? = null
 
 	override fun onChange(block: () -> Unit): () -> Unit = {}
 	override fun setActiveSession(id: String?) { activeSessionId = id }
 	override fun newChat() { activeSessionId = null }
 	override fun sessions(): List<ChatSession> = sessions
 	override fun messages(): List<ChatMsg> = messages
-	override fun send(text: String, images: List<ChatPart.Image>): Boolean = true.also { sent += text; sentImages += images }
+	override fun send(text: String, images: List<ChatPart.Image>, skillId: String?): Boolean = true.also { sent += text; sentImages += images; sentSkills += skillId }
 	override fun temperature(): Double = selectedTemperature
 	override fun updateTemperature(value: Double) { selectedTemperature = value }
 	override fun contextUsageTokens(): Long? = contextUsage
 	override fun clearContextUsage() { contextUsage = null }
+	override fun selectedSkillId(): String? = selectedSkill
+	override fun updateSelectedSkillId(value: String?) { selectedSkill = value }
 	override fun truncateBefore(messageId: String): Boolean = true.also { truncatedBefore += messageId }
 	override fun draft(): String = draftValue
 	override fun updateDraft(value: String) { draftValue = value }
