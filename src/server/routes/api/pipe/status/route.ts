@@ -5,11 +5,12 @@ import { getBoxIdentity } from "$lib/server/edge/identity"
 /** Pipe status for the web Connect screen: is the edge up, on what port. */
 export const GET: RequestHandler = () => {
 	const state = pipeState()
-	const identity = state.running ? getBoxIdentity() : null
+	const enabled = state.running && state.onion !== null
+	const identity = enabled ? getBoxIdentity() : null
 	return json({
-		enabled: state.running,
+		enabled,
 		port: state.port,
-		rungs: state.running ? ["lan", ...(state.onion ? ["tor"] : [])] : [],
+		rungs: enabled ? ["tor"] : [],
 		pubkey: identity?.publicKeyBase64 ?? null,
 		onion: state.onion,
 	})

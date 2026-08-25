@@ -281,12 +281,14 @@ beforeAll(async () => {
 	// Start the pipe edge (production starts it via startBackgroundServices).
 	const { startPipeEdge, pipeState } = await import("$lib/server/edge")
 	startPipeEdge()
-	const deadline = Date.now() + 15_000
+	const deadline = Date.now() + 90_000
 	while (Date.now() < deadline) {
-		if (pipeState().running) break
+		const state = pipeState()
+		if (state.running && state.onion) break
 		await new Promise((r) => setTimeout(r, 50))
 	}
 	expect(pipeState().running).toBe(true)
+	expect(pipeState().onion).toMatch(/^[a-z2-7]{56}\.onion$/)
 	pipePort = pipeState().port!
 
 	// The "pinned identity" the phone got from the QR (here: the status API).
@@ -347,6 +349,8 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const [, query] = qr.payload.split("?")
 		const params = new URLSearchParams(query ?? "")
 		expect(params.get("pk")).toBe(boxPubkey)
+		expect(params.has("host")).toBe(false)
+		expect(params.get("onion")).toMatch(/^[a-z2-7]{56}\.onion$/)
 		expect(params.get("port")).toBe(String(pipePort))
 		expect(params.get("token")).toBeTruthy()
 		expect(Number(params.get("exp")).valueOf()).toBeGreaterThan(Date.now())

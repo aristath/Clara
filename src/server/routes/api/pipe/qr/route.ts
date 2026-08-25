@@ -2,9 +2,9 @@ import { json, type RequestHandler } from "$lib/server/http-kit"
 import { currentQrPayload } from "$lib/server/edge"
 
 /**
- * The pairing QR payload (QR pairing, M4): `clara-pipe://v3?pk=...&host=...
- * &port=...&onion=...&token=...&exp=...` — the box identity, the LAN hint,
- * the Tor onion (the global door the app dials), and a one-time pairing
+ * The pairing QR payload (QR pairing, M4): `clara-pipe://v3?pk=...&port=...
+ * &onion=...&token=...&exp=...` — the box identity, its sole Tor onion
+ * transport, and a one-time pairing
  * token minted for the CURRENT web session's user.
  *
  * The screen is only reachable when already authenticated as that user, so
