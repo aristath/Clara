@@ -4,6 +4,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import java.util.concurrent.Executors
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DataSyncServiceTest {
@@ -35,5 +37,19 @@ class DataSyncServiceTest {
 			caller.close()
 			pipe.close()
 		}
+	}
+
+	@Test
+	fun `auth rejections are actionable and never echo protocol input`() {
+		assertEquals(
+			"Pairing code expired or already used — scan a fresh one",
+			authRejectionMessage("invalid_pairing_token", usedPairingToken = true, usedManualPin = false),
+		)
+		assertEquals(
+			"User or PIN was not accepted — check both before trying again",
+			authRejectionMessage("invalid_credentials", usedPairingToken = false, usedManualPin = true),
+		)
+		val unknown = authRejectionMessage("private-protocol-detail", usedPairingToken = false, usedManualPin = false)
+		assertFalse(unknown.contains("private-protocol-detail"))
 	}
 }

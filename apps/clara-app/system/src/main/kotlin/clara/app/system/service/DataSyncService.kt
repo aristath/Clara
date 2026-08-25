@@ -370,39 +370,17 @@ class DataSyncService : Service() {
 						val authT = (auth["t"] as? JsonPrimitive)?.content
 						if (authT != "auth.ack") {
 							val reason = (auth["reason"] as? JsonPrimitive)?.content
-							if (qrToken != null && reason == "invalid_pairing_token") {
-								// The code was used or expired: retrying can't fix it —
-								// stop dialing and ask the user to scan a fresh QR.
-								pendingPairingToken = null
-								lastError = "Pairing code expired or already used — scan a fresh one"
-								connected = false
-								conn.close()
-								notifyObservers()
-								return@launch
-							}
-							if (qrToken == null && manualPin == null && reason == "pairing_requires_user_and_pin") {
-								lastError = "Pairing was not completed — scan a fresh Clara code"
-								connected = false
-								conn.close()
-								notifyObservers()
-								return@launch
-							}
-							Log.w(TAG, "auth failed: $auth")
-							lastError = "auth failed: $auth"
+							// A reject is permanent for the proof just presented. Never
+							// retain or automatically replay a PIN/token, and never expose
+							// the raw protocol frame through UI state or notifications.
+							pendingPairingToken = null
+							pendingPin = null
+							Log.w(TAG, "auth rejected: ${reason ?: "unknown"}")
+							lastError = authRejectionMessage(reason, qrToken != null, manualPin != null)
 							connected = false
 							conn.close()
-							if (
-								reason in
-									setOf(
-										"invalid_credentials",
-										"invalid_phone_signature",
-										"registration_failed",
-									)
-							) {
-								notifyObservers()
-								return@launch
-							}
-							continue
+							notifyObservers()
+							return@launch
 						}
 						// Auth OK: the box tells us the bound user (authoritative
 						// for QR pairing) — persist it and consume one-time secrets.
@@ -828,6 +806,31 @@ internal fun <T : Any> releaseOwnedConnection(
 	if (attempt != null) runCatching { close(attempt) }
 	return if (active === attempt) null else active
 }
+
+internal fun authRejectionMessage(
+	reason: String?,
+	usedPairingToken: Boolean,
+	usedManualPin: Boolean,
+): String =
+	when (reason) {
+		"invalid_pairing_token" -> "Pairing code expired or already used — scan a fresh one"
+		"invalid_credentials" -> "User or PIN was not accepted — check both before trying again"
+		"invalid_phone_signature" -> "Phone identity could not be verified — re-pair this phone"
+		"registration_failed" -> "Clara could not register this phone — try pairing again"
+		"pairing_requires_user_and_pin" ->
+			if (usedManualPin) {
+				"Manual pairing was not accepted — check the recovery details"
+			} else {
+				"Pairing was not completed — scan a fresh Clara code or use manual recovery"
+			}
+
+		else ->
+			if (usedPairingToken) {
+				"Clara rejected the pairing code — refresh it and scan again"
+			} else {
+				"Clara rejected this phone — check the pairing details and try again"
+			}
+	}
 
 data class ConnectionSnapshot(
 	val connected: Boolean = false,
