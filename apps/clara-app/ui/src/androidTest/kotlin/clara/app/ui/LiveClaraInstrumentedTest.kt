@@ -24,7 +24,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -236,6 +238,70 @@ class LiveClaraInstrumentedTest {
 			compose.waitUntil(timeoutMillis = CHAT_TIMEOUT_MS) {
 				liveChat.messages().any { message -> message.role == "assistant" && message.content.isNotBlank() }
 			}
+			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
+				liveChat.messages().count { message -> message.id.toLongOrNull() != null } >= 2
+			}
+
+			val renamedSession = "$sessionName renamed"
+			assertTrue(
+				repository
+					.mutate("session.rename", buildJsonObject { put("sessionId", createdSessionId); put("name", renamedSession) })
+					.isSuccess,
+			)
+			awaitRow(repository, "sessions") { it.text("id") == createdSessionId && it.text("name") == renamedSession }
+
+			assertTrue(
+				repository
+					.mutate("session.archive", buildJsonObject { put("sessionId", createdSessionId); put("archived", true) })
+					.isSuccess,
+			)
+			awaitRow(repository, "sessions") { it.text("id") == createdSessionId && it["archived_at"] !is JsonNull }
+			assertTrue(
+				repository
+					.mutate("session.archive", buildJsonObject { put("sessionId", createdSessionId); put("archived", false) })
+					.isSuccess,
+			)
+			awaitRow(repository, "sessions") { it.text("id") == createdSessionId && it["archived_at"] is JsonNull }
+
+			val assistantMessage =
+				checkNotNull(
+					liveChat.messages().lastOrNull { message -> message.role == "assistant" && message.id.toLongOrNull() != null },
+				) { "Live assistant response was not mirrored" }
+			val assistantMessageId = checkNotNull(assistantMessage.id.toLongOrNull())
+			assertTrue(
+				repository
+					.mutate("message.react", buildJsonObject { put("messageId", assistantMessageId); put("type", "thumbs_up") })
+					.isSuccess,
+			)
+			awaitReaction(repository, createdSessionId, assistantMessageId, "thumbs_up")
+			assertTrue(
+				repository
+					.mutate("message.reaction.clear", buildJsonObject { put("messageId", assistantMessageId) })
+					.isSuccess,
+			)
+			awaitReaction(repository, createdSessionId, assistantMessageId, null)
+
+			val editedQuestion = "Edited Android live question $suffix"
+			assertTrue(
+				repository
+					.mutate(
+						"session.replace",
+						buildJsonObject {
+							put("sessionId", createdSessionId)
+							put("messages", buildJsonArray { add(buildJsonObject { put("role", "user"); put("content", editedQuestion) }) })
+						},
+					)
+					.isSuccess,
+			)
+			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
+				val messages = liveChat.messages().filter { message -> message.id.toLongOrNull() != null }
+				messages.size == 1 && messages.single().content == editedQuestion
+			}
+
+			assertTrue(repository.mutate("session.clear", buildJsonObject { put("sessionId", createdSessionId) }).isSuccess)
+			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
+				repository.rows("messages").none { it.text("session_id") == createdSessionId }
+			}
 			chatCompleted = true
 		} finally {
 			detachChat?.invoke()
@@ -275,6 +341,24 @@ class LiveClaraInstrumentedTest {
 			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
 				repository.rows(entity).none { it.text("id")?.toIntOrNull() == id }
 			}
+		}
+	}
+
+	private fun awaitReaction(
+		repository: ClaraRepository,
+		sessionId: String,
+		messageId: Long,
+		expected: String?,
+	) {
+		compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
+			val reactions =
+				runBlocking {
+					repository
+						.read("sessions.reactions", buildJsonObject { put("sessionId", sessionId) })
+						.getOrNull() as? JsonObject
+				}.orEmpty()
+			val actual = reactions[messageId.toString()]?.jsonPrimitive?.content
+			if (expected == null) actual == null else actual == expected
 		}
 	}
 
