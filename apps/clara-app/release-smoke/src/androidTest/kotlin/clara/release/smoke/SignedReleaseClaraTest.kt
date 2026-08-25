@@ -3,6 +3,7 @@ package clara.release.smoke
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Base64
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -55,7 +56,13 @@ class SignedReleaseClaraTest {
 		clickDescription(device, "Open navigation menu")
 		device.waitForIdle()
 		clickDrawerDestination(device, destination)
-		val selector = if (destination == "Overview") By.textContains(marker) else By.text(marker)
+		assertTrue("$destination navigation did not complete", device.wait(Until.hasObject(By.desc("$destination screen")), SCREEN_TIMEOUT_MS))
+		val selector =
+			when (destination) {
+				"Overview" -> By.textContains(marker)
+				"Todos" -> By.desc("Add todo")
+				else -> By.text(marker)
+			}
 		assertTrue("$destination did not load", device.wait(Until.hasObject(selector), SCREEN_TIMEOUT_MS))
 	}
 
@@ -96,12 +103,20 @@ class SignedReleaseClaraTest {
 		device: UiDevice,
 		description: String,
 	): UiObject2? {
-		repeat(6) {
+		repeat(20) { attempt ->
 			device.wait(Until.findObject(By.desc(description)), SHORT_TIMEOUT_MS)?.let { item ->
-				if (item.visibleBounds.centerY() <= device.displayHeight * 2 / 3) return item
+				val bounds = item.visibleBounds
+				if (bounds.width() > 0 && bounds.height() > 0 && bounds.centerY() in 1..(device.displayHeight * 2 / 3)) {
+					SystemClock.sleep(DRAWER_STABILITY_MS)
+					device.findObject(By.desc(description))?.let { stable ->
+						if (stable.visibleBounds == bounds) return stable
+					}
+				}
 			}
-			device.swipe(device.displayWidth / 3, device.displayHeight * 3 / 4, device.displayWidth / 3, device.displayHeight / 3, 20)
-			device.waitForIdle()
+			if (attempt % 4 == 3) {
+				device.swipe(device.displayWidth / 3, device.displayHeight * 3 / 4, device.displayWidth / 3, device.displayHeight / 3, 20)
+				device.waitForIdle()
+			}
 		}
 		return device.findObject(By.desc(description))
 	}
@@ -123,7 +138,8 @@ class SignedReleaseClaraTest {
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
 		const val PAIRING_TIMEOUT_MS = 180_000L
 		const val SCREEN_TIMEOUT_MS = 30_000L
-		const val SHORT_TIMEOUT_MS = 1_000L
+		const val SHORT_TIMEOUT_MS = 250L
+		const val DRAWER_STABILITY_MS = 150L
 		val DESTINATIONS =
 			listOf(
 				"Overview" to "Hello,",
