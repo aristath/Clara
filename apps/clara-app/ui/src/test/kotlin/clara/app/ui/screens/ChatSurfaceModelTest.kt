@@ -24,4 +24,17 @@ class ChatSurfaceModelTest {
 
 		assertEquals(mapOf(42 to "thumbs_up", 43 to "heart"), parseSessionReactions(payload))
 	}
+
+	@Test
+	fun `tool details pretty print structured json`() {
+		assertEquals(
+			listOf("{", "    \"query\": \"clara\",", "    \"limit\": 5", "}").joinToString("\n"),
+			formatToolDetail("""{"query":"clara","limit":5}"""),
+		)
+	}
+
+	@Test
+	fun `tool details preserve non-json output without surrounding whitespace`() {
+		assertEquals("Search completed\n2 matches", formatToolDetail("  Search completed\n2 matches  "))
+	}
 }
