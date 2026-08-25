@@ -52,6 +52,7 @@ class ClaraShellInstrumentedTest {
 		}
 
 		compose.onNodeWithContentDescription("Connection: Tor connected").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Chat screen").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
 		compose.onNodeWithContentDescription("Navigate to Calendar").assertIsDisplayed()
 		compose.onNodeWithText("Calendar").performClick()

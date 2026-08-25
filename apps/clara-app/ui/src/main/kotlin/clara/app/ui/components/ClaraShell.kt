@@ -140,8 +140,10 @@ fun ClaraShell(
 							selected = navigation.destination == item.destination,
 							onClick = {
 								dismissInput()
-								onNavigate(NavigationAction.Select(item.destination))
-								scope.launch { drawerState.close() }
+								scope.launch {
+									drawerState.close()
+									onNavigate(NavigationAction.Select(item.destination))
+								}
 							},
 							icon = { Icon(item.icon, contentDescription = null) },
 						)
@@ -155,7 +157,12 @@ fun ClaraShell(
 				CenterAlignedTopAppBar(
 					title = {
 						Column(horizontalAlignment = Alignment.CenterHorizontally) {
-							Text(navigation.destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+							Text(
+								navigation.destination.label,
+								modifier = Modifier.semantics { contentDescription = "${navigation.destination.label} screen" },
+								maxLines = 1,
+								overflow = TextOverflow.Ellipsis,
+							)
 							ConnectionLabel(connection)
 						}
 					},
