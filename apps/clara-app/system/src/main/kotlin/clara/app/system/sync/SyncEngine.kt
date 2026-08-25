@@ -113,16 +113,17 @@ class SyncEngine(
 	private suspend fun pullMirror(c: PipeConnector) {
 		val state = loadState()
 		val sink = MirrorSink(db)
-		// One loop until caught up (handles truncated batches).
-		while (true) {
-			val res = c.request(c.syncReq(state.cursors), timeoutMs = 30_000).jsonObject
-			applySyncResponse(state, res, sink)
-			if (res["truncated"]?.jsonPrimitive?.booleanOrNull != true) break
-		}
-		saveState(state)
-		lastSyncAt = System.currentTimeMillis()
-		lastError = null
-		onSynced()
+		pullAndCheckpointSyncBatches(
+			state = state,
+			sink = sink,
+			request = { cursors -> c.request(c.syncReq(cursors), timeoutMs = 30_000).jsonObject },
+			checkpoint = ::saveState,
+			onBatchApplied = {
+				lastSyncAt = System.currentTimeMillis()
+				lastError = null
+				onSynced()
+			},
+		)
 	}
 
 	// --- cursor persistence ---------------------------------------------------
@@ -200,6 +201,27 @@ class SyncEngine(
 			}
 		}
 		return changed
+	}
+}
+
+/**
+ * Apply and durably checkpoint every verified mirror batch. A baseline sync can
+ * span several large responses; if its transport drops between them, the next
+ * connection must resume from the last good cursor instead of starting over.
+ */
+internal suspend fun pullAndCheckpointSyncBatches(
+	state: SyncState,
+	sink: SyncSink,
+	request: suspend (JsonObject) -> JsonObject,
+	checkpoint: (SyncState) -> Unit,
+	onBatchApplied: () -> Unit = {},
+) {
+	while (true) {
+		val response = request(state.cursors)
+		applySyncResponse(state, response, sink)
+		checkpoint(state)
+		onBatchApplied()
+		if (response["truncated"]?.jsonPrimitive?.booleanOrNull != true) return
 	}
 }
 
