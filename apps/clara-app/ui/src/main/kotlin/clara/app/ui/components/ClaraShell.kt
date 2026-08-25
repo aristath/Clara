@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -27,7 +29,6 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -48,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -55,6 +57,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.service.ConnectionSnapshot
@@ -65,6 +68,8 @@ import clara.app.ui.navigation.AppDestination
 import clara.app.ui.navigation.NavigationAction
 import clara.app.ui.navigation.NavigationState
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 data class RoutePresentation(
 	val label: String,
@@ -105,8 +110,10 @@ private val drawerDestinations =
 fun ClaraShell(
 	navigation: NavigationState,
 	connection: ConnectionSnapshot,
+	statusText: String = "Clara",
 	syncIssueCount: Int = 0,
 	onNavigate: (NavigationAction) -> Unit,
+	headerActions: @Composable RowScope.() -> Unit = {},
 	content: @Composable () -> Unit,
 ) {
 	val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -145,7 +152,15 @@ fun ClaraShell(
 									onNavigate(NavigationAction.Select(item.destination))
 								}
 							},
-							icon = { Icon(item.icon, contentDescription = null) },
+							icon = {
+								if (item.destination == AppDestination.DIAGNOSTICS && syncIssueCount > 0) {
+									BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(issueCountLabel(syncIssueCount)) } }) {
+										Icon(item.icon, contentDescription = null)
+									}
+								} else {
+									Icon(item.icon, contentDescription = null)
+								}
+							},
 						)
 					}
 				}
@@ -155,51 +170,57 @@ fun ClaraShell(
 		Scaffold(
 			topBar = {
 				CenterAlignedTopAppBar(
-					title = {
-						Column(horizontalAlignment = Alignment.CenterHorizontally) {
-							Text(
-								navigation.destination.label,
-								modifier = Modifier.semantics { contentDescription = "${navigation.destination.label} screen" },
-								maxLines = 1,
-								overflow = TextOverflow.Ellipsis,
-							)
-							ConnectionLabel(connection)
-						}
-					},
+					title = { ClaraPresence(statusText, connection) },
 					navigationIcon = {
 						IconButton(onClick = { dismissInput(); scope.launch { drawerState.open() } }) {
-							Icon(Icons.Outlined.Menu, contentDescription = "Open navigation menu")
-						}
-					},
-					actions = {
-						if (syncIssueCount > 0 && navigation.destination != AppDestination.DIAGNOSTICS) {
-							IconButton(onClick = { dismissInput(); onNavigate(NavigationAction.Select(AppDestination.DIAGNOSTICS)) }) {
-								BadgedBox(
-									badge = {
-										Badge(containerColor = MaterialTheme.colorScheme.error) {
-											Text(if (syncIssueCount > 99) "99+" else syncIssueCount.toString())
-										}
-									},
-								) {
-									Icon(
-										Icons.Outlined.SyncProblem,
-										contentDescription = syncIssueDescription(syncIssueCount),
-										tint = MaterialTheme.colorScheme.error,
-									)
+							if (syncIssueCount > 0) {
+								BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(issueCountLabel(syncIssueCount)) } }) {
+									Icon(Icons.Outlined.Menu, contentDescription = "Open navigation menu")
 								}
+							} else {
+								Icon(Icons.Outlined.Menu, contentDescription = "Open navigation menu")
 							}
 						}
 					},
+					actions = headerActions,
 				)
 			},
 		) { padding ->
-			Box(Modifier.fillMaxSize().padding(padding)) { content() }
+			Box(
+				Modifier
+					.fillMaxSize()
+					.padding(padding)
+					.semantics { contentDescription = "${navigation.destination.label} screen" },
+			) { content() }
 		}
 	}
 }
 
-internal fun syncIssueDescription(count: Int): String =
-	if (count == 1) "1 change needs attention. Open Diagnostics" else "$count changes need attention. Open Diagnostics"
+internal fun claraStatusText(rows: List<JsonObject>): String =
+	(rows.firstOrNull()?.get("text") as? JsonPrimitive)?.content?.trim()?.takeIf(String::isNotEmpty) ?: "Clara"
+
+private fun issueCountLabel(count: Int): String = if (count > 99) "99+" else count.toString()
+
+@Composable
+private fun ClaraPresence(
+	statusText: String,
+	connection: ConnectionSnapshot,
+) {
+	val route = routePresentation(connection)
+	Row(
+		horizontalArrangement = Arrangement.spacedBy(8.dp),
+		verticalAlignment = Alignment.CenterVertically,
+		modifier = Modifier.semantics { contentDescription = "Connectivity: ${route.label}. Clara status: $statusText" },
+	) {
+		Box(Modifier.size(8.dp).clip(CircleShape).background(route.colour))
+		Text(
+			statusText,
+			style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+			maxLines = 1,
+			overflow = TextOverflow.Ellipsis,
+		)
+	}
+}
 
 @Composable
 private fun ConnectionLabel(

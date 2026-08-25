@@ -63,6 +63,10 @@ import clara.app.system.pipe.QrPayload
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.ui.components.ClaraShell
+import clara.app.ui.components.ChatHeaderAction
+import clara.app.ui.components.ChatHeaderMenu
+import clara.app.ui.components.ChatHeaderState
+import clara.app.ui.components.claraStatusText
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.navigation.AppDestination
 import clara.app.ui.navigation.NavigationAction
@@ -352,8 +356,11 @@ private fun PairedClaraApp(
 	val repository = remember(source) { ClaraRepository(source) }
 	val chat = remember(context) { ChatModel(context) }
 	val connection by repository.connection.collectAsState()
+	val statusRows by repository.observeRows("status").collectAsState(initial = repository.rows("status"))
 	val failedChanges by repository.observeFailedChanges().collectAsState(initial = emptyList())
 	var navigation by rememberNavigationState()
+	var chatHeaderAction by remember { mutableStateOf<ChatHeaderAction?>(null) }
+	var chatHeaderState by remember { mutableStateOf(ChatHeaderState()) }
 
 	DisposableEffect(repository, chat) {
 		onDispose {
@@ -364,11 +371,24 @@ private fun PairedClaraApp(
 	ClaraShell(
 		navigation = navigation,
 		connection = connection,
+		statusText = claraStatusText(statusRows),
 		syncIssueCount = failedChanges.size,
 		onNavigate = { action -> navigation = NavigationReducer.reduce(navigation, action) },
+		headerActions = {
+			if (navigation.destination == AppDestination.CHAT) {
+				ChatHeaderMenu(chatHeaderState, onAction = { chatHeaderAction = it })
+			}
+		},
 	) {
 		when (navigation.destination) {
-			AppDestination.CHAT -> ChatSurface(repository, chat)
+			AppDestination.CHAT ->
+				ChatSurface(
+					repository = repository,
+					controller = chat,
+					headerAction = chatHeaderAction,
+					onHeaderActionHandled = { chatHeaderAction = null },
+					onHeaderStateChanged = { chatHeaderState = it },
+				)
 			AppDestination.CALENDAR -> CalendarScreen(repository)
 			AppDestination.TODOS -> TodosScreen(repository)
 			AppDestination.OVERVIEW ->
