@@ -5,6 +5,7 @@ import { Button, IconButton, Spinner, Text, Textarea } from "@/ui"
 import { MarkdownSegments } from "./MarkdownSegments"
 import { MessageImages } from "./MessageImages"
 import { ReactionRow } from "./ReactionRow"
+import { StructuredToolParts } from "./StructuredToolParts"
 
 export interface MessageRowProps {
 	message: LocalChatMessage
@@ -103,6 +104,7 @@ export function MessageRow({
 				className="chat-message-content"
 			>
 				{text ? <MarkdownSegments text={text} streaming={streaming} /> : null}
+				<StructuredToolParts parts={content.parts} />
 				{images.length > 0 ? <MessageImages images={images} /> : null}
 			</div>
 			{message.role !== "assistant" && !text && images.length === 0 && !streaming ? (
