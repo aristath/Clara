@@ -40,6 +40,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -358,21 +359,32 @@ private fun PairedClaraApp(
 	val connection by repository.connection.collectAsState()
 	val statusRows by repository.observeRows("status").collectAsState(initial = repository.rows("status"))
 	val failedChanges by repository.observeFailedChanges().collectAsState(initial = emptyList())
+	val mirrorRevision by DataSyncService.dataRevision.collectAsState()
 	var navigation by rememberNavigationState()
 	var chatHeaderAction by remember { mutableStateOf<ChatHeaderAction?>(null) }
 	var chatHeaderState by remember { mutableStateOf(ChatHeaderState()) }
+	var chatRevision by remember { mutableIntStateOf(0) }
 
 	DisposableEffect(repository, chat) {
+		val detachChatChanges = chat.onChange { chatRevision += 1 }
 		onDispose {
+			detachChatChanges()
 			repository.close()
 			chat.close()
 		}
 	}
+	val drawerChatSessions = remember(mirrorRevision, chatRevision) { chat.sessions() }
 	ClaraShell(
 		navigation = navigation,
 		connection = connection,
 		statusText = claraStatusText(statusRows),
 		syncIssueCount = failedChanges.size,
+		chatSessions = drawerChatSessions,
+		activeChatSessionId = chat.activeSessionId,
+		onChatSessionSelected = { sessionId ->
+			chat.setActiveSession(sessionId)
+			navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CHAT))
+		},
 		onNavigate = { action -> navigation = NavigationReducer.reduce(navigation, action) },
 		headerActions = {
 			if (navigation.destination == AppDestination.CHAT) {

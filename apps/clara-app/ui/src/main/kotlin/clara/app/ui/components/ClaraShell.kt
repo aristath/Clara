@@ -17,11 +17,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
@@ -41,7 +44,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import clara.app.system.chat.ChatSession
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.Amber
 import clara.app.ui.design.Coral
@@ -102,12 +110,16 @@ fun ClaraShell(
 	connection: ConnectionSnapshot,
 	statusText: String = "Clara",
 	syncIssueCount: Int = 0,
+	chatSessions: List<ChatSession> = emptyList(),
+	activeChatSessionId: String? = null,
+	onChatSessionSelected: (String) -> Unit = {},
 	onNavigate: (NavigationAction) -> Unit,
 	headerActions: @Composable RowScope.() -> Unit = {},
 	content: @Composable () -> Unit,
 ) {
 	val drawerState = rememberDrawerState(DrawerValue.Closed)
 	val scope = rememberCoroutineScope()
+	var chatsExpanded by rememberSaveable { mutableStateOf(true) }
 	val focusManager = LocalFocusManager.current
 	val keyboard = LocalSoftwareKeyboardController.current
 	val dismissInput = {
@@ -130,28 +142,79 @@ fun ClaraShell(
 					modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp).testTag("navigation-drawer"),
 					verticalArrangement = Arrangement.spacedBy(2.dp),
 				) {
-					items(drawerDestinations, key = { it.destination.name }) { item ->
-						NavigationDrawerItem(
-							modifier = Modifier.semantics { contentDescription = "Navigate to ${item.destination.label}" },
-							label = { Text(item.destination.label) },
-							selected = navigation.destination == item.destination,
-							onClick = {
-								dismissInput()
-								scope.launch {
-									drawerState.close()
-									onNavigate(NavigationAction.Select(item.destination))
-								}
-							},
-							icon = {
-								if (item.destination == AppDestination.DIAGNOSTICS && syncIssueCount > 0) {
-									BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(issueCountLabel(syncIssueCount)) } }) {
-										Icon(item.icon, contentDescription = null)
+					drawerDestinations.forEach { drawerItem ->
+						item(key = drawerItem.destination.name) {
+							NavigationDrawerItem(
+								modifier = Modifier.semantics { contentDescription = "Navigate to ${drawerItem.destination.label}" },
+								label = { Text(drawerItem.destination.label) },
+								selected =
+									navigation.destination == drawerItem.destination &&
+										(drawerItem.destination != AppDestination.CHAT || chatSessions.none { it.id == activeChatSessionId }),
+								onClick = {
+									dismissInput()
+									scope.launch {
+										drawerState.close()
+										onNavigate(NavigationAction.Select(drawerItem.destination))
 									}
-								} else {
-									Icon(item.icon, contentDescription = null)
-								}
-							},
-						)
+								},
+								icon = {
+									if (drawerItem.destination == AppDestination.DIAGNOSTICS && syncIssueCount > 0) {
+										BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(issueCountLabel(syncIssueCount)) } }) {
+											Icon(drawerItem.icon, contentDescription = null)
+										}
+									} else {
+										Icon(drawerItem.icon, contentDescription = null)
+									}
+								},
+								badge =
+									if (drawerItem.destination == AppDestination.CHAT && chatSessions.isNotEmpty()) {
+										{
+											IconButton(
+												onClick = { chatsExpanded = !chatsExpanded },
+												modifier = Modifier.size(36.dp),
+											) {
+												Icon(
+													if (chatsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+													contentDescription = if (chatsExpanded) "Collapse previous chats" else "Expand previous chats",
+												)
+											}
+										}
+									} else {
+										null
+									},
+							)
+						}
+						if (drawerItem.destination == AppDestination.CHAT && chatsExpanded) {
+							items(chatSessions, key = { "chat-${it.id}" }) { session ->
+								NavigationDrawerItem(
+									modifier =
+										Modifier
+											.padding(start = 32.dp)
+											.semantics { contentDescription = "Open chat: ${session.name}" },
+									label = { Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+									selected = navigation.destination == AppDestination.CHAT && activeChatSessionId == session.id,
+									onClick = {
+										dismissInput()
+										scope.launch {
+											drawerState.close()
+											onChatSessionSelected(session.id)
+										}
+									},
+									icon =
+										if (session.archived) {
+											{ Icon(Icons.Outlined.Archive, contentDescription = null) }
+										} else {
+											{ Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null) }
+										},
+									badge =
+										if (session.archived) {
+											{ Text("Archived", style = MaterialTheme.typography.labelSmall) }
+										} else {
+											null
+										},
+								)
+							}
+						}
 					}
 				}
 			}

@@ -341,7 +341,10 @@ fun ChatSurface(
 				verticalAlignment = Alignment.CenterVertically,
 			) {
 				Box {
-					OutlinedButton(onClick = { sessionMenu = true }) { Text(activeName, maxLines = 1) }
+					OutlinedButton(
+						onClick = { sessionMenu = true },
+						modifier = Modifier.semantics { contentDescription = "Choose chat: $activeName" },
+					) { Text(activeName, maxLines = 1) }
 					DropdownMenu(expanded = sessionMenu, onDismissRequest = { sessionMenu = false }) {
 						currentSessions.forEach { session ->
 							DropdownMenuItem(
@@ -568,7 +571,10 @@ fun ChatSurface(
 								draft = controller.draft()
 								archivedDialog = false
 							},
-							modifier = Modifier.fillMaxWidth(),
+							modifier =
+								Modifier
+									.fillMaxWidth()
+									.semantics { contentDescription = "Open archived chat: ${session.name}" },
 						) { Text(session.name, modifier = Modifier.fillMaxWidth()) }
 					}
 				}

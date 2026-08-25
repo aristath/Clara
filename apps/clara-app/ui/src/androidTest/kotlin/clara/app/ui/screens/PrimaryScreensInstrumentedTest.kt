@@ -299,9 +299,9 @@ class PrimaryScreensInstrumentedTest {
 			)
 		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
 
-		compose.onNodeWithText("Project").performClick()
+		compose.onNodeWithContentDescription("Choose chat: Project").performClick()
 		compose.onNodeWithText("Archived chats (1)").performClick()
-		compose.onNodeWithText("Old project").performClick()
+		compose.onNodeWithContentDescription("Open archived chat: Old project").performClick()
 		compose.onNodeWithContentDescription("Chat actions").performClick()
 		compose.onNodeWithText("Restore from archive").performClick()
 
@@ -434,6 +434,9 @@ private fun ChatTestApp(
 			navigation = NavigationState(),
 			connection = ConnectionSnapshot(connected = true, route = "TOR"),
 			statusText = "🌿 Ready",
+			chatSessions = controller.sessions(),
+			activeChatSessionId = controller.activeSessionId,
+			onChatSessionSelected = controller::setActiveSession,
 			onNavigate = {},
 			headerActions = { ChatHeaderMenu(state, onAction = { action = it }) },
 		) {

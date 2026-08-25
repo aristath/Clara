@@ -40,6 +40,7 @@ class SignedReleaseClaraTest {
 				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
 		)
 		assertTrue(device.wait(Until.hasObject(By.descContains("Connectivity: $expectedLabel.")), PAIRING_TIMEOUT_MS))
+		openFirstPreviousChat(device)
 
 		openAndRequire(device, "Calendar", "Agenda")
 		openAndRequire(device, "Todos", "Open")
@@ -47,6 +48,18 @@ class SignedReleaseClaraTest {
 		for ((destination, marker) in DESTINATIONS) {
 			openAndRequire(device, destination, marker)
 		}
+	}
+
+	private fun openFirstPreviousChat(device: UiDevice) {
+		clickDescription(device, "Open navigation menu")
+		device.waitForIdle()
+		val previousChat =
+			requireNotNull(device.wait(Until.findObject(By.descStartsWith("Open chat: ")), SCREEN_TIMEOUT_MS)) {
+				"No previous chats appeared under Chat"
+			}
+		clickAction(device, previousChat)
+		assertTrue("Previous chat did not open", device.wait(Until.hasObject(By.desc("Chat screen")), SCREEN_TIMEOUT_MS))
+		assertTrue("Previous chat input did not load", device.wait(Until.hasObject(By.text("Message Clara…")), SCREEN_TIMEOUT_MS))
 	}
 
 	private fun openAndRequire(

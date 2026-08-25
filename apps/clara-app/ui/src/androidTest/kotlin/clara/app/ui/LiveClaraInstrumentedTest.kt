@@ -4,12 +4,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Base64
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -150,13 +151,16 @@ class LiveClaraInstrumentedTest {
 
 	private fun verifyPrimaryNavigation() {
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
-		compose.onNodeWithText("Calendar").performClick()
+		compose.onNodeWithTag("navigation-drawer").performScrollToNode(hasContentDescription("Navigate to Calendar"))
+		compose.onNodeWithContentDescription("Navigate to Calendar").performClick()
 		compose.onNodeWithText("Agenda").assertExists()
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
-		compose.onNodeWithText("Todos").performClick()
+		compose.onNodeWithTag("navigation-drawer").performScrollToNode(hasContentDescription("Navigate to Todos"))
+		compose.onNodeWithContentDescription("Navigate to Todos").performClick()
 		compose.onNodeWithText("Open").assertExists()
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
-		compose.onNodeWithText("Chat").performClick()
+		compose.onNodeWithTag("navigation-drawer").performScrollToNode(hasContentDescription("Navigate to Chat"))
+		compose.onNodeWithContentDescription("Navigate to Chat").performClick()
 		compose.onNodeWithText("Message Clara…").assertExists()
 	}
 
@@ -168,10 +172,10 @@ class LiveClaraInstrumentedTest {
 				"Connect" to "Clara Pipe is running",
 				"Diagnostics" to "Clara's runtime",
 			)
-		for ((index, destination) in destinations.withIndex()) {
+		for (destination in destinations) {
 			compose.onNodeWithContentDescription("Open navigation menu").performClick()
-			compose.onNodeWithTag("navigation-drawer").performScrollToIndex(index + 3)
-			compose.onNodeWithText(destination.first).performClick()
+			compose.onNodeWithTag("navigation-drawer").performScrollToNode(hasContentDescription("Navigate to ${destination.first}"))
+			compose.onNodeWithContentDescription("Navigate to ${destination.first}").performClick()
 			compose.waitUntil(
 					timeoutMillis = RPC_TIMEOUT_MS,
 					conditionDescription = "${destination.first} screen to show ${destination.second}",

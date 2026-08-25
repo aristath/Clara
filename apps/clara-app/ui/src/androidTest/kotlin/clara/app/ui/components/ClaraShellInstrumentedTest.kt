@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import clara.app.system.chat.ChatSession
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.design.Ink
@@ -78,6 +79,38 @@ class ClaraShellInstrumentedTest {
 		compose.runOnIdle {
 			assertEquals(NavigationAction.Select(AppDestination.CALENDAR), action)
 		}
+	}
+
+	@Test
+	fun previousChatsExpandAndOpenFromTheChatSubmenu() {
+		var selectedSession: String? = null
+		compose.setContent {
+			ClaraTheme {
+				ClaraShell(
+					navigation = NavigationState(),
+					connection = ConnectionSnapshot(connected = true, route = "TOR"),
+					chatSessions =
+						listOf(
+							ChatSession("session-current", "Garden plans", 2),
+							ChatSession("session-archived", "Archived planning", 1, archived = true),
+						),
+					activeChatSessionId = "session-current",
+					onChatSessionSelected = { selectedSession = it },
+					onNavigate = {},
+				) { Text("Chat body") }
+			}
+		}
+
+		compose.onNodeWithContentDescription("Open navigation menu").performClick()
+		compose.onNodeWithContentDescription("Open chat: Garden plans").assertIsDisplayed().assertIsSelected()
+		compose.onNodeWithContentDescription("Open chat: Archived planning").assertIsDisplayed()
+		compose.onNodeWithText("Archived").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Collapse previous chats").performClick()
+		compose.onAllNodesWithContentDescription("Open chat: Garden plans").assertCountEquals(0)
+		compose.onNodeWithContentDescription("Expand previous chats").performClick()
+		compose.onNodeWithContentDescription("Open chat: Archived planning").performClick()
+
+		compose.runOnIdle { assertEquals("session-archived", selectedSession) }
 	}
 
 	@Test
