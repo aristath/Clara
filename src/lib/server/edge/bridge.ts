@@ -40,7 +40,13 @@ import { loadSettings } from "$lib/server/core/settings"
 import { deepMerge } from "$lib/server/core/overlay"
 import { POST as saveDeviceSettings } from "../../../server/routes/api/settings/device/route"
 import { POST as saveUserPreferences } from "../../../server/routes/api/settings/user-preferences/route"
-import { getChatSession, deleteChatSession, appendChatMessage, updateChatSession } from "$lib/server/chat/sessions"
+import {
+	getChatSession,
+	deleteChatSession,
+	appendChatMessage,
+	loadChatMessages,
+	updateChatSession,
+} from "$lib/server/chat/sessions"
 import {
 	cleanupRecentChatRuns,
 	createPersistentChatRun,
@@ -317,11 +323,22 @@ async function runOp(userId: string, op: PipeWriteOp, payload: Record<string, un
 function chatSend(payload: Record<string, unknown>): WriteResult {
 	const content = str(payload.content)
 	if (!content) return { ok: false, error: "content_required" }
+	const temperature = optionalTemperature(payload.temperature)
+	if (payload.temperature !== undefined && temperature === null) {
+		return { ok: false, error: "temperature_out_of_range" }
+	}
+	const payloadAgent = optionalNullableString(payload.agentId)
+	if (payload.agentId !== undefined && payloadAgent === undefined) {
+		return { ok: false, error: "agent_id_invalid" }
+	}
+	const skillId = optionalString(payload.skillId)
+	if (payload.skillId !== undefined && !skillId) return { ok: false, error: "skill_id_invalid" }
 
 	cleanupRecentChatRuns()
 	let sessionId = str(payload.sessionId)
 
-	if (sessionId && !getChatSession(sessionId)) {
+	let session = sessionId ? getChatSession(sessionId) : null
+	if (sessionId && !session) {
 		return { ok: false, error: "session_not_found" }
 	}
 	if (sessionId && hasRunningChatRun(sessionId)) {
@@ -336,7 +353,9 @@ function chatSend(payload: Record<string, unknown>): WriteResult {
 		const now = Date.now()
 		userDb.stmts.insertSession.run(id, "App chat", now, now, null)
 		sessionId = id
+		session = getChatSession(id)
 	}
+	if (!session) return { ok: false, error: "session_not_found" }
 
 	// Persist the user turn — mirrors the web flow (the browser appends the
 	// user message via POST /api/sessions/:id/messages, then POSTs /api/chat).
@@ -346,10 +365,26 @@ function chatSend(payload: Record<string, unknown>): WriteResult {
 
 	const run = createPersistentChatRun(sessionId)
 	void executeChatRun(run, {
-		messages: [{ role: "user", content }],
+		messages: loadChatMessages(sessionId).map((message) => ({
+			role: message.role === "assistant" ? "assistant" : "user",
+			content: message.content,
+		})),
 		sessionId,
+		agentId: payloadAgent === null ? undefined : (payloadAgent ?? session.agent_id ?? undefined),
+		skillId,
+		temperature: temperature ?? undefined,
 	})
 	return { ok: true, ref: { sessionId, runId: run.id } }
+}
+
+function optionalNullableString(value: unknown): string | null | undefined {
+	if (value === undefined || value === null) return value
+	return str(value) ?? undefined
+}
+
+function optionalTemperature(value: unknown): number | null | undefined {
+	if (value === undefined) return undefined
+	return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 2 ? value : null
 }
 
 function chatSteer(payload: Record<string, unknown>): WriteResult {

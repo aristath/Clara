@@ -25,6 +25,13 @@ let cookie = ""
 let pipePort: number
 let boxPubkey: string
 
+interface CapturedChatRequest {
+	messages: { role?: string; content?: unknown }[]
+	temperature?: number
+}
+
+const llmRequests: CapturedChatRequest[] = []
+
 // The phone's identity for this test (fresh Ed25519, like a new app install).
 let phonePubkey: string
 let phonePrivateKey: KeyObject
@@ -231,11 +238,17 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
 	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
-		streamLoopProtectedChatCompletion: () => ({
-			*[Symbol.asyncIterator]() {
-				yield { choices: [{ index: 0, delta: { content: "hello from the pipe" } }] }
-			},
-		}),
+		streamLoopProtectedChatCompletion: (_client: unknown, params: CapturedChatRequest) => {
+			llmRequests.push({
+				messages: params.messages.map((message) => ({ ...message })),
+				temperature: params.temperature,
+			})
+			return {
+				*[Symbol.asyncIterator]() {
+					yield { choices: [{ index: 0, delta: { content: "hello from the pipe" } }] }
+				},
+			}
+		},
 		createLoopProtectedChatCompletion: () => ({}),
 	}))
 
@@ -695,6 +708,15 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 	})
 
 	it("streams a chat run started through the pipe (chat.send → stream.sub)", async () => {
+		llmRequests.length = 0
+		const invalid = await write(
+			"chat.send",
+			{ content: "invalid temperature", temperature: 3 },
+			"e2e-pipe-chat-invalid-0001",
+		)
+		expect(invalid).toMatchObject({ ok: false, error: "temperature_out_of_range" })
+		expect(llmRequests).toHaveLength(0)
+
 		const ack = await write("chat.send", { content: "hi via pipe" }, "e2e-pipe-chat-0001")
 		expect(ack.ok).toBe(true)
 		const sessionId = ack.ref?.sessionId
@@ -736,6 +758,29 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		}
 		expect(replayedText).toBe(true)
 		expect(replayEnd).toBe("done")
+
+		const agentAck = await write("session.agent", { sessionId, agentId: "magi" }, "e2e-pipe-chat-agent-0001")
+		expect(agentAck.ok).toBe(true)
+		const requestCount = llmRequests.length
+		const followUp = await write(
+			"chat.send",
+			{ sessionId, content: "follow up via pipe", temperature: 0.42 },
+			"e2e-pipe-chat-0002",
+		)
+		expect(followUp.ok).toBe(true)
+		client!.send({ t: "stream.sub", sessionId: sessionId! })
+		while (true) {
+			const frame = await client!.next()
+			if (frame.t === "stream.end") break
+		}
+
+		const secondRequest = llmRequests[requestCount]
+		expect(secondRequest?.temperature).toBe(0.42)
+		expect(secondRequest?.messages.some((message) => String(message.content).includes("MAGI system"))).toBe(true)
+		const dialogue = secondRequest?.messages
+			.filter((message) => message.role === "user" || message.role === "assistant")
+			.map((message) => message.content)
+		expect(dialogue?.slice(0, 3)).toEqual(["hi via pipe", "hello from the pipe", "follow up via pipe"])
 	})
 
 	it("atomically replaces chat history and replays the idempotent acknowledgement", async () => {
