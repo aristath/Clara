@@ -10,9 +10,9 @@
 		<item name="android:layout_width">32dp</item>
 		<item name="android:layout_height">32dp</item>
 		<item name="android:layout_marginEnd">10dp</item>
-		<item name="android:background">@drawable/widget_check_background</item>
 		<item name="android:contentDescription">Complete todo</item>
-		<item name="android:padding">8dp</item>
+		<item name="android:padding">4dp</item>
+		<item name="android:src">@drawable/ic_widget_complete</item>
 	</style>
 	<style name="TodoWidgetTextStack">
 		<item name="android:layout_width">0dp</item>
