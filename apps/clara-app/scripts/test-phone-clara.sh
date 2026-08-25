@@ -50,22 +50,7 @@ if [[ -n "${CLARA_EXPECTED_PHONE_MODEL:-}" && "$DEVICE_MODEL" != "$CLARA_EXPECTE
 	exit 2
 fi
 
-"$ADB" -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
-KEYGUARD_STATE="$($ADB -s "$ANDROID_SERIAL" shell dumpsys window policy | tr -d '\r')"
-if ! grep -Eq 'mKeyguardUnlocked= *true' <<<"$KEYGUARD_STATE"; then
-	echo "Unlock the selected phone before running signed UI acceptance." >&2
-	exit 2
-fi
-
-ORIGINAL_STAY_AWAKE="$($ADB -s "$ANDROID_SERIAL" shell settings get global stay_on_while_plugged_in | tr -d '\r')"
-"$ADB" -s "$ANDROID_SERIAL" shell svc power stayon usb
-
 cleanup() {
-	if [[ "$ORIGINAL_STAY_AWAKE" == "null" ]]; then
-		"$ADB" -s "$ANDROID_SERIAL" shell settings delete global stay_on_while_plugged_in >/dev/null 2>&1 || true
-	elif [[ "$ORIGINAL_STAY_AWAKE" =~ ^[0-9]+$ ]]; then
-		"$ADB" -s "$ANDROID_SERIAL" shell settings put global stay_on_while_plugged_in "$ORIGINAL_STAY_AWAKE" >/dev/null 2>&1 || true
-	fi
 	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke.test >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke >/dev/null 2>&1 || true
 }
