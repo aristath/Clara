@@ -120,6 +120,7 @@ class DataSyncService : Service() {
 		// fresh QR/PIN instead of leaving a reusable bearer secret at rest.
 		prefs().edit().remove(KEY_PAIRING_TOKEN).remove(KEY_PIN).remove(KEY_HOST).remove(KEY_RUNG).apply()
 		wireEngine()
+		if (db.recoverOldestMissingChatSession("chat-${UUID.randomUUID()}") != null) invalidateChatSession()
 		TorRuntime.start(this)
 		torPoll =
 			scope.launch {
@@ -161,6 +162,7 @@ class DataSyncService : Service() {
 	}
 
 	private fun wireEngine() {
+		engine.onChatSessionInvalidated = { invalidateChatSession() }
 		engine.onSynced = {
 			publishDataRevision()
 			notifyObservers()
@@ -180,6 +182,12 @@ class DataSyncService : Service() {
 				}
 			}
 		}
+	}
+
+	private fun invalidateChatSession() {
+		prefs().edit().remove(KEY_CHAT_SESSION).apply()
+		getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().remove(CHAT_ACTIVE_SESSION_KEY).apply()
+		notifyChatSessionInvalidated()
 	}
 
 	// --- pairing + endpoint ----------------------------------------------------
@@ -522,6 +530,7 @@ class DataSyncService : Service() {
 		private const val KEY_CHAT_SESSION = "chat_session"
 		private const val KEY_KEEP_LIVE = "keep_live_in_background"
 		private const val CHAT_PREFS_NAME = "chat"
+		private const val CHAT_ACTIVE_SESSION_KEY = "active_session"
 		private const val RETRY_MS = 5_000L
 		private const val HEARTBEAT_TICKS = 50
 
@@ -559,6 +568,7 @@ class DataSyncService : Service() {
 		private val observers = ConcurrentLinkedQueue<(Boolean, String?) -> Unit>()
 		/** Process-wide chat events survive service recreation without leaking activities. */
 		private val chatAckListeners = ConcurrentLinkedQueue<(String) -> Unit>()
+		private val chatSessionInvalidatedListeners = ConcurrentLinkedQueue<() -> Unit>()
 		private val streamListeners = ConcurrentLinkedQueue<(String, kotlinx.serialization.json.JsonObject) -> Unit>()
 		private val streamEndListeners = ConcurrentLinkedQueue<(String) -> Unit>()
 		private val mutableConnectionState = MutableStateFlow(ConnectionSnapshot())
@@ -582,6 +592,15 @@ class DataSyncService : Service() {
 		fun onChatAck(block: (sessionId: String) -> Unit): () -> Unit {
 			chatAckListeners += block
 			return { chatAckListeners.remove(block) }
+		}
+
+		fun onChatSessionInvalidated(block: () -> Unit): () -> Unit {
+			chatSessionInvalidatedListeners += block
+			return { chatSessionInvalidatedListeners.remove(block) }
+		}
+
+		internal fun notifyChatSessionInvalidated() {
+			for (listener in chatSessionInvalidatedListeners) runCatching { listener() }
 		}
 
 		fun onStreamChunk(block: (sessionId: String, event: kotlinx.serialization.json.JsonObject) -> Unit): () -> Unit {

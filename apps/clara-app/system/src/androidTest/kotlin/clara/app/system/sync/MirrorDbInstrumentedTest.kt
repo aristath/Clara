@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -78,6 +79,32 @@ class MirrorDbInstrumentedTest {
 			assertTrue(db.enqueueOutbox("todo.create", payload, "second-write-key"))
 			assertFalse(db.enqueueOutbox("todo.create", payload, "second-write-key"))
 			assertEquals(listOf("first-write-key", "second-write-key"), db.pendingOutbox().map { it.idemKey })
+		}
+	}
+
+	@Test
+	fun missingSessionRecoveryPreservesMessagesAndRetargetsTheQueuedConversation() {
+		MirrorDb(context).use { db ->
+			val first = buildJsonObject { put("content", "first"); put("sessionId", "deleted-session") }
+			val second = buildJsonObject { put("content", "second"); put("sessionId", "deleted-session") }
+			assertTrue(db.enqueueOutbox("chat.send", first, "failed-first"))
+			assertTrue(db.enqueueOutbox("chat.send", second, "failed-second"))
+			db.outboxError("failed-first", "session_not_found", retryable = false)
+			db.outboxError("failed-second", "session_not_found", retryable = false)
+
+			assertEquals("deleted-session", db.recoverOldestMissingChatSession("retry-first"))
+			val recovery = db.pendingOutbox(now = Long.MAX_VALUE).single()
+			assertEquals("retry-first", recovery.idemKey)
+			assertEquals("deleted-session", recovery.payloadObject()[CHAT_RECOVERY_SESSION]?.jsonPrimitive?.content)
+			assertEquals("second", db.failedOutbox().single().payloadObject()["content"]?.jsonPrimitive?.content)
+
+			assertEquals(1, db.retargetChatWrites("deleted-session", "replacement-session", recovery.idemKey) { "retry-second" })
+			db.outboxAcked(recovery.idemKey)
+			val queued = db.pendingOutbox(now = Long.MAX_VALUE).single()
+			assertEquals("retry-second", queued.idemKey)
+			assertEquals("second", queued.payloadObject()["content"]?.jsonPrimitive?.content)
+			assertEquals("replacement-session", queued.payloadObject()["sessionId"]?.jsonPrimitive?.content)
+			assertTrue(db.failedOutbox().isEmpty())
 		}
 	}
 
