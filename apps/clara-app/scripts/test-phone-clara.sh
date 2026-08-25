@@ -21,7 +21,6 @@ if [[ ! "$CLARA_USER_ID" =~ ^[a-zA-Z0-9_-]+$ ]]; then
 fi
 
 ADB="$ANDROID_SDK_ROOT/platform-tools/adb"
-RELEASE_APK="$APP_DIR/dist/Clara-2026.8.25.apk"
 SMOKE_APK="$APP_DIR/release-smoke/build/outputs/apk/debug/release-smoke-debug.apk"
 SMOKE_TEST_APK="$APP_DIR/release-smoke/build/outputs/apk/androidTest/debug/release-smoke-debug-androidTest.apk"
 RUNNER="clara.release.smoke.test/androidx.test.runner.AndroidJUnitRunner"
@@ -64,6 +63,7 @@ mint_pairing_payload() {
 run_acceptance() {
 	local payload="$1"
 	local expected_route="$2"
+	local expected_version="$3"
 	local encoded output
 	case "$payload" in
 		clara-pipe://v3\?*) ;;
@@ -78,6 +78,7 @@ run_acceptance() {
 			-e class "$TEST_CLASS" \
 			-e pairingPayloadBase64 "$encoded" \
 			-e expectedConnectionRoute "$expected_route" \
+			-e expectedVersionName "$expected_version" \
 			"$RUNNER" 2>&1
 	)"
 	printf '%s\n' "$output"
@@ -89,6 +90,8 @@ run_acceptance() {
 
 cd "$APP_DIR"
 ./scripts/package-release.sh
+VERSION_NAME="$(jq -er '.elements[0].versionName' "$APP_DIR/ui/build/outputs/apk/release/output-metadata.json")"
+RELEASE_APK="$APP_DIR/dist/Clara-$VERSION_NAME.apk"
 ./gradlew --no-daemon :release-smoke:lintDebug :release-smoke:assembleDebug :release-smoke:assembleDebugAndroidTest
 "$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke.test >/dev/null 2>&1 || true
 "$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke >/dev/null 2>&1 || true
@@ -101,7 +104,7 @@ if [[ "$PAIRING_PAYLOAD" == *"host="* ]]; then
 	echo "Clara pairing payload unexpectedly exposes a direct host." >&2
 	exit 1
 fi
-run_acceptance "$PAIRING_PAYLOAD" "TOR"
+run_acceptance "$PAIRING_PAYLOAD" "TOR" "$VERSION_NAME"
 
 echo "Signed phone acceptance passed on $DEVICE_MODEL ($ANDROID_SERIAL) through Tor"
 echo "Clara remains installed and paired; only the temporary test helper was removed."

@@ -23,12 +23,13 @@ class SignedReleaseClaraTest {
 		val instrumentation = InstrumentationRegistry.getInstrumentation()
 		val arguments = InstrumentationRegistry.getArguments()
 		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		val expectedVersion = requireNotNull(arguments.getString(ARG_VERSION_NAME))
 		val expectedLabel = "Tor connected"
 		val context = instrumentation.context
 		val packageInfo = context.packageManager.getPackageInfo(CLARA_PACKAGE, 0)
 		val device = UiDevice.getInstance(instrumentation)
 
-		assertEquals("2026.8.25", packageInfo.versionName)
+		assertEquals(expectedVersion, packageInfo.versionName)
 		assertFalse(packageInfo.applicationInfo!!.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
 
 		val encoded = requireNotNull(arguments.getString(ARG_PAIRING_PAYLOAD))
@@ -136,6 +137,7 @@ class SignedReleaseClaraTest {
 		const val CLARA_PACKAGE = "clara.app"
 		const val ARG_PAIRING_PAYLOAD = "pairingPayloadBase64"
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
+		const val ARG_VERSION_NAME = "expectedVersionName"
 		const val PAIRING_TIMEOUT_MS = 180_000L
 		const val SCREEN_TIMEOUT_MS = 30_000L
 		const val SHORT_TIMEOUT_MS = 250L
