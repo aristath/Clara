@@ -738,6 +738,30 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		expect(replayEnd).toBe("done")
 	})
 
+	it("atomically replaces chat history and replays the idempotent acknowledgement", async () => {
+		const created = await write("session.create", { name: "Pipe replacement" }, "e2e-session-create-replace-0001")
+		const sessionId = created.ref?.id
+		expect(sessionId).toBeTypeOf("string")
+		const payload = {
+			sessionId,
+			messages: [
+				{ role: "user", content: "edited question" },
+				{ role: "assistant", content: "retained answer" },
+			],
+		}
+		const ack = await write("session.replace", payload, "e2e-session-replace-0001")
+		expect(ack.ok).toBe(true)
+		const replay = await write("session.replace", payload, "e2e-session-replace-0001")
+		expect({ ok: replay.ok, ref: replay.ref }).toEqual({ ok: ack.ok, ref: ack.ref })
+
+		const messages = await json<{ role: string; content: unknown }[]>(
+			await api(`/api/sessions/${sessionId}/messages`),
+		)
+		expect(messages).toHaveLength(2)
+		expect(messages.map((message) => message.role)).toEqual(["user", "assistant"])
+		expect(JSON.stringify(messages[0].content)).toContain("edited question")
+	})
+
 	it("revocation forces re-pairing (G3 lost-device path)", async () => {
 		// Find the device and revoke it through the web API.
 		const { devices } = await json<{ devices: { id: number; label: string }[] }>(await api("/api/pipe/devices"))

@@ -60,6 +60,27 @@ class ChatContentTest {
 	}
 
 	@Test
+	fun `history replacement preserves the original structured wire content`() {
+		val structured = """{"version":1,"parts":[{"type":"text","text":"Question"},{"type":"image","assetId":"asset-1"}]}"""
+		val payload = replacementPayload(
+			"session-1",
+			listOf(ChatMsg("11", "user", "Question", 1, rawContent = structured)),
+		)
+		val message = payload["messages"]!!.jsonArray.single().jsonObject
+
+		assertEquals("session-1", payload["sessionId"]!!.jsonPrimitive.content)
+		assertEquals("user", message["role"]!!.jsonPrimitive.content)
+		assertEquals(structured, message["content"]!!.jsonPrimitive.content)
+	}
+
+	@Test
+	fun `history override lasts until removed rows disappear and rolls back on failure`() {
+		assertTrue(keepHistoryOverride(setOf("10", "11", "12"), setOf("11", "12"), failed = false))
+		assertEquals(false, keepHistoryOverride(setOf("20"), setOf("11", "12"), failed = false))
+		assertEquals(false, keepHistoryOverride(setOf("10", "11", "12"), setOf("11", "12"), failed = true))
+	}
+
+	@Test
 	fun `image drafts survive serialization and ignore corrupt state`() {
 		val original = listOf(ChatPart.Image("asset-4", "map.png", "image/png", "Map", 800, 600, 9_000))
 

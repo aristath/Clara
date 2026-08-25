@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.outlined.ThumbDownOffAlt
 import androidx.compose.material.icons.outlined.ThumbUpOffAlt
@@ -120,6 +121,8 @@ fun ChatSurface(
 	var renameValue by remember { mutableStateOf("") }
 	var clearSession by remember { mutableStateOf(false) }
 	var deleteSession by remember { mutableStateOf(false) }
+	var editingMessage by remember { mutableStateOf<ChatMsg?>(null) }
+	var editText by remember { mutableStateOf("") }
 	var archivedDialog by remember { mutableStateOf(false) }
 	var agentDialog by remember { mutableStateOf(false) }
 	var agents by remember { mutableStateOf<List<AgentChoice>>(emptyList()) }
@@ -345,6 +348,11 @@ fun ChatSurface(
 						message = message,
 						imageActions = imageActions,
 						reaction = message.id.toIntOrNull()?.let(reactions::get),
+						editable = !running && message.role == "user" && message.id.toLongOrNull() != null,
+						onEdit = {
+							editingMessage = message
+							editText = message.content
+						},
 						onReact = { messageId, type ->
 							val selected = reactions[messageId]
 							val op = if (selected == type) "message.reaction.clear" else "message.react"
@@ -500,6 +508,42 @@ fun ChatSurface(
 			dismissButton = { TextButton(onClick = { clearSession = false }) { Text("Cancel") } },
 		)
 	}
+	editingMessage?.let { message ->
+		val images = message.parts.filterIsInstance<ChatPart.Image>()
+		AlertDialog(
+			onDismissRequest = { editingMessage = null },
+			title = { Text("Edit and resend") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					OutlinedTextField(
+						editText,
+						{ editText = it },
+						label = { Text("Message") },
+						modifier = Modifier.fillMaxWidth(),
+						minLines = 3,
+					)
+					if (images.isNotEmpty()) Text("${images.size} image attachment${if (images.size == 1) "" else "s"} will be kept")
+					Text("Later messages will be replaced by Clara's new reply.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+				}
+			},
+			confirmButton = {
+				Button(
+					onClick = {
+						if (controller.truncateBefore(message.id) && controller.send(editText, images)) editingMessage = null
+					},
+					enabled = editText.isNotBlank() || images.isNotEmpty(),
+				) { Text("Resend") }
+			},
+			dismissButton = {
+				Row {
+					TextButton(onClick = {
+						if (controller.truncateBefore(message.id)) editingMessage = null
+					}) { Text("Revert here") }
+					TextButton(onClick = { editingMessage = null }) { Text("Cancel") }
+				}
+			},
+		)
+	}
 	if (agentDialog) {
 		AlertDialog(
 			onDismissRequest = { agentDialog = false },
@@ -534,6 +578,8 @@ private fun ChatMessageRow(
 	message: ChatMsg,
 	imageActions: ChatImageUiActions,
 	reaction: String?,
+	editable: Boolean,
+	onEdit: () -> Unit,
 	onReact: (messageId: Int, type: String) -> Unit,
 ) {
 	val user = message.role == "user"
@@ -548,6 +594,13 @@ private fun ChatMessageRow(
 			modifier = Modifier.widthIn(max = 560.dp),
 		) {
 			Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				if (editable) {
+					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+						IconButton(onClick = onEdit) {
+							Icon(Icons.Outlined.Edit, contentDescription = "Edit and resend")
+						}
+					}
+				}
 				if (!user) Text("CLARA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
 				if (message.content.isNotBlank()) Text(message.content, style = MaterialTheme.typography.bodyLarge)
 				message.parts.forEach { part ->

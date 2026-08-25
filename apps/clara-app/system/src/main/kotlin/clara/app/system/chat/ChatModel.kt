@@ -25,6 +25,7 @@ data class ChatMsg(
 	val createdAt: Long,
 	val pending: Boolean = false,
 	val parts: List<ChatPart> = emptyList(),
+	val rawContent: String = content,
 )
 
 sealed interface ChatPart {
@@ -76,6 +77,8 @@ interface ChatController {
 		images: List<ChatPart.Image> = emptyList(),
 	): Boolean
 
+	fun truncateBefore(messageId: String): Boolean
+
 	fun draft(): String
 
 	fun updateDraft(value: String)
@@ -121,6 +124,9 @@ class ChatModel(
 	 * the final message: keep it and prefer it over the (stale) mirror row.
 	 */
 	private val streamFinal = Collections.synchronizedMap(mutableMapOf<String, Pair<String, Long>>())
+
+	/** Optimistic replacement shown until the removed mirror rows disappear. */
+	private val historyOverrides = Collections.synchronizedMap(mutableMapOf<String, HistoryOverride>())
 
 	private val onChangeListeners = Collections.synchronizedList(mutableListOf<() -> Unit>())
 
@@ -176,11 +182,26 @@ class ChatModel(
 						content = text,
 						createdAt = o["created_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
 						parts = rendered.parts,
+						rawContent = content,
 					)
 			} catch (_: Exception) {
 			}
 		}
 		out.sortBy { it.createdAt }
+		val override = sid?.let(historyOverrides::get)
+		if (override != null) {
+			val failed = db.failedOutbox().any { it.idemKey == override.idemKey }
+			if (!keepHistoryOverride(out.mapTo(mutableSetOf()) { it.id }, override.removedIds, failed)) {
+				historyOverrides.remove(sid)
+			} else {
+				out.clear()
+				out += override.retained
+			}
+		}
+		mirroredUserContents.clear()
+		out.filter { it.role == "user" }.forEach { message ->
+			mirroredUserContents += messageFingerprint(message.content, message.parts)
+		}
 		// Optimistic sends still absent from the mirror.
 		val kept = ArrayList<ChatMsg>()
 		synchronized(pending) {
@@ -270,6 +291,24 @@ class ChatModel(
 		return true
 	}
 
+	override fun truncateBefore(messageId: String): Boolean {
+		val sid = activeSessionId ?: return false
+		val current = messages()
+		val index = current.indexOfFirst { it.id == messageId }
+		if (index < 0 || messageId.toLongOrNull() == null) return false
+		val retained = current.take(index).filter { it.id.toLongOrNull() != null }
+		val removedIds = current.drop(index).mapNotNull { message -> message.id.takeIf { it.toLongOrNull() != null } }.toSet()
+		val payload = replacementPayload(sid, retained)
+		val idemKey = "session-replace-${UUID.randomUUID()}"
+		val service = DataSyncService.INSTANCE
+		val queued = service?.enqueueWrite("session.replace", payload, idemKey) ?: db.enqueueOutbox("session.replace", payload, idemKey)
+		if (!queued) return false
+		historyOverrides[sid] = HistoryOverride(retained, removedIds, idemKey)
+		if (service == null) DataSyncService.start(appContext)
+		notifyChanged()
+		return true
+	}
+
 	override fun draft(): String = db.loadDraft(draftKey()).orEmpty()
 
 	override fun updateDraft(value: String) {
@@ -327,6 +366,37 @@ class ChatModel(
 		private const val KEY_SESSION = "active_session"
 	}
 }
+
+private data class HistoryOverride(
+	val retained: List<ChatMsg>,
+	val removedIds: Set<String>,
+	val idemKey: String,
+)
+
+internal fun keepHistoryOverride(
+	mirroredIds: Set<String>,
+	removedIds: Set<String>,
+	failed: Boolean,
+): Boolean = !failed && removedIds.any(mirroredIds::contains)
+
+internal fun replacementPayload(
+	sessionId: String,
+	messages: List<ChatMsg>,
+): JsonObject =
+	buildJsonObject {
+		put("sessionId", sessionId)
+		put(
+			"messages",
+			buildJsonArray {
+				messages.forEach { message ->
+					add(buildJsonObject {
+						put("role", message.role)
+						put("content", message.rawContent)
+					})
+				}
+			},
+		)
+	}
 
 internal fun parseChatSession(payload: String): ChatSession? =
 	runCatching {
