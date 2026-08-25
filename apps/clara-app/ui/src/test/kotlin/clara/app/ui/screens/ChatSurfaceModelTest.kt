@@ -1,10 +1,21 @@
 package clara.app.ui.screens
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class ChatSurfaceModelTest {
+	@Test
+	fun `chat settings combine configured model health options and context window`() {
+		val settings = Json.parseToJsonElement("""{"device":{"defaultModel":"model-a"},"userPreferences":{"contextSize":8192}}""").jsonObject
+		val health = Json.parseToJsonElement("""{"llm":{"models":["model-b","model-a"],"modelContexts":{"model-a":32768}}}""").jsonObject
+
+		assertEquals(ChatSettingsState(listOf("model-a", "model-b"), "model-a", 32_768), parseChatSettings(settings, health))
+		assertEquals("1,234 of 32,768 tokens", formatChatContext(1_234, 32_768))
+		assertEquals("Reported after Clara's next reply", formatChatContext(null, 32_768))
+	}
+
 	@Test
 	fun `session reactions retain only supported numeric entries`() {
 		val payload = Json.parseToJsonElement(

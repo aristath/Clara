@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import clara.app.system.chat.ChatController
 import clara.app.system.chat.ChatMsg
 import clara.app.system.chat.ChatPart
@@ -30,6 +32,7 @@ import clara.app.ui.files.ChatImageUiActions
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -111,6 +114,34 @@ class PrimaryScreensInstrumentedTest {
 			)
 			assertEquals("Field notes", source.enqueued[2].second["name"]?.toString()?.trim('"'))
 			assertEquals("session-1", source.enqueued.last().second["sessionId"]?.toString()?.trim('"'))
+		}
+	}
+
+	@Test
+	fun chatSettingsControlTemperatureContextAndDefaultModel() {
+		val source =
+			FakePrimarySource(
+				rpc =
+					mapOf(
+						"agents.list" to buildJsonArray {},
+						"settings.get" to Json.parseToJsonElement("""{"device":{"defaultModel":"model-a"},"userPreferences":{"contextSize":8192}}"""),
+						"health.get" to Json.parseToJsonElement("""{"llm":{"models":["model-a","model-b"],"modelContexts":{"model-a":32768}}}"""),
+					),
+			)
+		val controller = FakeChatController().apply { contextUsage = 1_234 }
+		compose.setContent { ClaraTheme { ChatSurface(ClaraRepository(source), controller) } }
+
+		compose.onNodeWithContentDescription("Chat actions").performClick()
+		compose.onNodeWithText("Chat settings").performClick()
+		compose.onNodeWithText("0.70").assertIsDisplayed()
+		compose.onNodeWithText("1,234 of 32,768 tokens").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Temperature").performSemanticsAction(SemanticsActions.SetProgress) { set -> set(1.2f) }
+		compose.onNodeWithText("model-b").performClick()
+
+		compose.runOnIdle {
+			assertEquals(1.2, controller.selectedTemperature, 0.001)
+			assertEquals("settings.update", source.enqueued.single().first)
+			assertEquals("model-b", source.enqueued.single().second["patch"]!!.jsonObject["defaultModel"]!!.toString().trim('"'))
 		}
 	}
 
