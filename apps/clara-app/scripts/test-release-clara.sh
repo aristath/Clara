@@ -21,7 +21,6 @@ if [[ ! "$CLARA_USER_ID" =~ ^[a-zA-Z0-9_-]+$ ]]; then
 fi
 
 ADB="$ANDROID_SDK_ROOT/platform-tools/adb"
-RELEASE_APK="$APP_DIR/dist/Clara-2026.8.25.apk"
 SMOKE_APK="$APP_DIR/release-smoke/build/outputs/apk/debug/release-smoke-debug.apk"
 SMOKE_TEST_APK="$APP_DIR/release-smoke/build/outputs/apk/androidTest/debug/release-smoke-debug-androidTest.apk"
 RUNNER="clara.release.smoke.test/androidx.test.runner.AndroidJUnitRunner"
@@ -63,6 +62,8 @@ trap cleanup EXIT
 
 cd "$APP_DIR"
 ./scripts/package-release.sh
+VERSION_NAME="$(jq -er '.elements[0].versionName' "$APP_DIR/ui/build/outputs/apk/release/output-metadata.json")"
+RELEASE_APK="$APP_DIR/dist/Clara-$VERSION_NAME.apk"
 ./gradlew --no-daemon :release-smoke:lintDebug :release-smoke:assembleDebug :release-smoke:assembleDebugAndroidTest
 "$ADB" -s "$ANDROID_SERIAL" uninstall clara.app >/dev/null 2>&1 || true
 "$ADB" -s "$ANDROID_SERIAL" install "$RELEASE_APK" >/dev/null
@@ -91,6 +92,7 @@ OUTPUT="$(
 		-e class "$TEST_CLASS" \
 		-e pairingPayloadBase64 "$PAIRING_PAYLOAD_BASE64" \
 		-e expectedConnectionRoute "TOR" \
+		-e expectedVersionName "$VERSION_NAME" \
 		"$RUNNER" 2>&1
 )"
 printf '%s\n' "$OUTPUT"
