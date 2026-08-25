@@ -228,7 +228,7 @@ class MirrorDb(
 				put("idem_key", idemKey)
 				put("created_at", System.currentTimeMillis())
 			}
-		return writableDatabase.insertWithOnConflict("outbox", null, cv, SQLiteDatabase.CONFLICT_IGNORE) == 1L
+		return writableDatabase.insertWithOnConflict("outbox", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L
 	}
 
 	fun pendingOutbox(

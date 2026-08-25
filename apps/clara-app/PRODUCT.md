@@ -131,6 +131,17 @@ It installs a lower-version APK, seeds pairing and offline state, replaces it
 with the current APK, and verifies that the new process can still use every
 preserved item.
 
+Run the live Android-to-box acceptance suite against Clara itself with:
+
+```sh
+ANDROID_SERIAL=emulator-5554 ./scripts/test-live-clara.sh
+```
+
+The script mints a normal one-time QR payload through Clara's trusted local
+service authentication, drives the native app, verifies every menu surface,
+exercises reversible chat, todo, and calendar writes, and revokes only the test
+device registration it created.
+
 ### Release signing
 
 Release builds are always optimized and must be signed. Keep the signing material

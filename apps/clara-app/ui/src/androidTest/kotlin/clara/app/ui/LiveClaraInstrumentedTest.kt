@@ -1,0 +1,238 @@
+package clara.app.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.util.Base64
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import clara.app.system.chat.ChatModel
+import clara.app.system.data.ClaraRepository
+import clara.app.system.data.ServiceClaraDataSource
+import clara.app.system.service.DataSyncService
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import java.time.LocalDate
+
+/** Live release-acceptance probe; scripts/test-live-clara.sh supplies a fresh QR payload. */
+class LiveClaraInstrumentedTest {
+	@get:Rule
+	val compose = createEmptyComposeRule()
+
+	private val context
+		get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+	@Test
+	fun pairsAndExercisesEveryNativeSurfaceAgainstClara() {
+		val encoded = InstrumentationRegistry.getArguments().getString(ARG_PAIRING_PAYLOAD)
+		assumeTrue("Run through scripts/test-live-clara.sh", !encoded.isNullOrBlank())
+		val payload = String(Base64.decode(requireNotNull(encoded), Base64.DEFAULT), Charsets.UTF_8)
+		val expectedUser = InstrumentationRegistry.getArguments().getString(ARG_USER_ID) ?: "user-1"
+
+		val intent = Intent(Intent.ACTION_VIEW, Uri.parse(payload), context, MainActivity::class.java)
+		ActivityScenario.launch<MainActivity>(intent).use {
+			compose.waitUntil(timeoutMillis = PAIRING_TIMEOUT_MS) {
+				val state = DataSyncService.connectionState.value
+				state.connected && state.user == expectedUser
+			}
+			compose.onNodeWithContentDescription("Connection: On this network").assertExists()
+
+			ClaraRepository(ServiceClaraDataSource(context)).use { repository ->
+				assertLiveReads(repository)
+				verifyPrimaryNavigation()
+				verifyReversibleWrites(repository)
+				verifySecondaryNavigation()
+			}
+		}
+	}
+
+	private fun assertLiveReads(repository: ClaraRepository) = runBlocking {
+		val calls =
+			listOf(
+				"profile.get" to emptyParams(),
+				"identity.get" to emptyParams(),
+				"identity.versions" to buildJsonObject { put("target", "soul") },
+				"identity.versions" to buildJsonObject { put("target", "user") },
+				"settings.get" to emptyParams(),
+				"agents.list" to emptyParams(),
+				"skills.list" to emptyParams(),
+				"files.list" to buildJsonObject { put("path", "") },
+				"assets.list" to buildJsonObject { put("limit", 20) },
+				"memory.stats" to emptyParams(),
+				"memory.list" to buildJsonObject { put("limit", 5); put("offset", 0) },
+				"diagnostics.get" to emptyParams(),
+				"tools.list" to emptyParams(),
+				"connect.status" to emptyParams(),
+				"connect.devices" to emptyParams(),
+				"health.get" to emptyParams(),
+				"telegram.status" to emptyParams(),
+				"activity.list" to buildJsonObject { put("limit", 5) },
+			)
+		for ((method, params) in calls) {
+			val result = repository.read(method, params)
+			assertTrue("Live RPC failed: $method (${result.exceptionOrNull()?.message})", result.isSuccess)
+			assertFalse("Live RPC returned null: $method", result.getOrNull() is JsonNull)
+		}
+	}
+
+	private fun verifyPrimaryNavigation() {
+		compose.onNodeWithText("Calendar").performClick()
+		compose.onNodeWithText("Agenda").assertExists()
+		compose.onNodeWithText("Todos").performClick()
+		compose.onNodeWithText("Open").assertExists()
+		compose.onNodeWithText("Chat").performClick()
+		compose.onNodeWithText("Message Clara…").assertExists()
+	}
+
+	private fun verifySecondaryNavigation() {
+		val destinations =
+			listOf(
+				"Overview" to "Hello,",
+				"Profile" to "Account",
+				"Files" to "Search this folder",
+				"Artifacts" to "Search artifacts",
+				"Memory" to "Search memory",
+				"Skills" to "Search skills",
+				"Settings" to "Model and services",
+				"Connect" to "Clara Pipe is running",
+				"Diagnostics" to "Clara's runtime",
+			)
+		for ((index, destination) in destinations.withIndex()) {
+			compose.onNodeWithText("More").performClick()
+			compose.onNodeWithText("The rest of Clara").assertExists()
+			compose.onNodeWithTag("more-list").performScrollToIndex(index + 1)
+			compose.onNodeWithText(destination.first).performClick()
+			compose.waitUntil(
+					timeoutMillis = RPC_TIMEOUT_MS,
+					conditionDescription = "${destination.first} screen to show ${destination.second}",
+				) {
+				compose
+					.onAllNodes(
+						androidx.compose.ui.test.hasText(destination.second, substring = destination.first == "Overview"),
+					)
+					.fetchSemanticsNodes()
+					.isNotEmpty()
+			}
+		}
+	}
+
+	private fun verifyReversibleWrites(repository: ClaraRepository) {
+		val suffix = System.currentTimeMillis().toString(36)
+		val todoTitle = "Android E2E todo $suffix"
+		val eventTitle = "Android E2E event $suffix"
+		val sessionName = "Android E2E chat $suffix"
+		var todoId: Int? = null
+		var eventId: Int? = null
+		var sessionId: String? = null
+		var chat: ChatModel? = null
+		var detachChat: (() -> Unit)? = null
+		var chatCompleted = false
+		try {
+			assertTrue(repository.mutate("todo.create", buildJsonObject { put("title", todoTitle); put("priority", "low") }).isSuccess)
+			val todo = awaitRow(repository, "todos") { it.text("title") == todoTitle }
+			todoId = todo.text("id")?.toIntOrNull()
+			assertNotNull("Created todo has no id", todoId)
+
+			val tomorrow = LocalDate.now().plusDays(1)
+			assertTrue(
+				repository
+					.mutate(
+						"event.create",
+						buildJsonObject {
+							put("title", eventTitle)
+							put("allDay", true)
+							put("duration", "PT0S")
+							put("at", buildJsonObject { put("year", tomorrow.year); put("month", tomorrow.monthValue); put("day", tomorrow.dayOfMonth); put("timeZone", "UTC") })
+						},
+					)
+					.isSuccess,
+			)
+			val event = awaitRow(repository, "events") { it.text("title") == eventTitle }
+			eventId = event.text("id")?.toIntOrNull()
+			assertNotNull("Created event has no id", eventId)
+
+			assertTrue(repository.mutate("session.create", buildJsonObject { put("name", sessionName) }).isSuccess)
+			val session = awaitRow(repository, "sessions") { it.text("name") == sessionName }
+			sessionId = session.text("id")
+			assertNotNull("Created chat has no id", sessionId)
+
+			val createdSessionId = checkNotNull(sessionId)
+			val liveChat = ChatModel(context)
+			chat = liveChat
+			detachChat = liveChat.attach()
+			liveChat.setActiveSession(createdSessionId)
+			assertTrue(liveChat.send("Reply briefly to confirm this Android live test. Do not call tools."))
+			compose.waitUntil(timeoutMillis = CHAT_TIMEOUT_MS) {
+				liveChat.messages().any { message -> message.role == "assistant" && message.content.isNotBlank() }
+			}
+			chatCompleted = true
+		} finally {
+			detachChat?.invoke()
+			chat?.close()
+			cleanupRow(repository, "todo.delete", "todos", todoId)
+			cleanupRow(repository, "event.delete", "events", eventId)
+			sessionId?.let { id ->
+				if (!chatCompleted) repository.mutate("chat.stop", buildJsonObject { put("sessionId", id) })
+				repository.mutate("session.delete", buildJsonObject { put("sessionId", id) })
+				runCatching { compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) { repository.rows("sessions").none { it.text("id") == id } } }
+			}
+		}
+		assertTrue("Live writes left failed outbox entries", repository.failedChanges().isEmpty())
+	}
+
+	private fun awaitRow(
+		repository: ClaraRepository,
+		entity: String,
+		predicate: (JsonObject) -> Boolean,
+	): JsonObject {
+		compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
+			repository.rows(entity).any(predicate) || repository.failedChanges().isNotEmpty()
+		}
+		assertTrue("Live write failed for $entity: ${repository.failedChanges()}", repository.failedChanges().isEmpty())
+		return checkNotNull(repository.rows(entity).firstOrNull(predicate)) { "Live $entity row did not arrive" }
+	}
+
+	private fun cleanupRow(
+		repository: ClaraRepository,
+		op: String,
+		entity: String,
+		id: Int?,
+	) {
+		if (id == null) return
+		repository.mutate(op, buildJsonObject { put("id", id) })
+		runCatching {
+			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
+				repository.rows(entity).none { it.text("id")?.toIntOrNull() == id }
+			}
+		}
+	}
+
+	private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.content
+
+	private fun emptyParams(): JsonObject = buildJsonObject {}
+
+	private companion object {
+		const val ARG_PAIRING_PAYLOAD = "pairingPayloadBase64"
+		const val ARG_USER_ID = "claraUserId"
+		const val PAIRING_TIMEOUT_MS = 90_000L
+		const val RPC_TIMEOUT_MS = 30_000L
+		const val WRITE_TIMEOUT_MS = 45_000L
+		const val CHAT_TIMEOUT_MS = 300_000L
+	}
+}

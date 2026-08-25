@@ -71,6 +71,17 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun everyNewOutboxRowReportsSuccessAndDuplicateKeysReportFailure() {
+		MirrorDb(context).use { db ->
+			val payload = buildJsonObject { put("title", "Queued") }
+			assertTrue(db.enqueueOutbox("todo.create", payload, "first-write-key"))
+			assertTrue(db.enqueueOutbox("todo.create", payload, "second-write-key"))
+			assertFalse(db.enqueueOutbox("todo.create", payload, "second-write-key"))
+			assertEquals(listOf("first-write-key", "second-write-key"), db.pendingOutbox().map { it.idemKey })
+		}
+	}
+
+	@Test
 	fun upgradesThePreReleaseSchemaWithoutLosingRows() {
 		context.openOrCreateDatabase(MirrorDb.NAME, Context.MODE_PRIVATE, null).use { legacy ->
 			legacy.execSQL(
