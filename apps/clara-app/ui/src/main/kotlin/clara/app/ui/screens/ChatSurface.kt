@@ -42,6 +42,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -89,7 +90,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -115,6 +118,7 @@ fun ChatSurface(
 	var actionsMenu by remember { mutableStateOf(false) }
 	var rename by remember { mutableStateOf(false) }
 	var renameValue by remember { mutableStateOf("") }
+	var clearSession by remember { mutableStateOf(false) }
 	var deleteSession by remember { mutableStateOf(false) }
 	var archivedDialog by remember { mutableStateOf(false) }
 	var agentDialog by remember { mutableStateOf(false) }
@@ -127,6 +131,7 @@ fun ChatSurface(
 	var uploadTotal by remember { mutableStateOf(0L) }
 	var uploadJob by remember { mutableStateOf<Job?>(null) }
 	var uploadError by remember { mutableStateOf<String?>(null) }
+	var reactions by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
 
 	fun setImages(images: List<ChatPart.Image>) {
 		draftImages = images
@@ -224,6 +229,13 @@ fun ChatSurface(
 	val archivedSessions = sessions.filter(ChatSession::archived)
 	val messages = remember(mirrorRevision, liveRevision, controller.activeSessionId) { controller.messages() }
 	val active = controller.activeSessionId
+	LaunchedEffect(active) {
+		reactions = emptyMap()
+		if (active != null) {
+			val result = repository.read("sessions.reactions", buildJsonObject { put("sessionId", active) })
+			reactions = parseSessionReactions(result.getOrNull())
+		}
+	}
 	val activeSession = sessions.firstOrNull { it.id == active }
 	val activeName = activeSession?.name ?: "New chat"
 	val running =
@@ -289,6 +301,10 @@ fun ChatSurface(
 						onClick = { active?.let { repository.mutate("session.compact", buildJsonObject { put("sessionId", it) }) }; actionsMenu = false },
 					)
 					DropdownMenuItem(
+						text = { Text("Clear messages") },
+						onClick = { clearSession = true; actionsMenu = false },
+					)
+					DropdownMenuItem(
 						text = { Text(if (activeSession?.archived == true) "Restore from archive" else "Archive") },
 						leadingIcon = { Icon(Icons.Outlined.Archive, null) },
 						onClick = {
@@ -323,7 +339,25 @@ fun ChatSurface(
 				modifier = Modifier.weight(1f).fillMaxWidth(),
 				verticalArrangement = Arrangement.spacedBy(6.dp),
 			) {
-				items(messages, key = { it.id }) { message -> ChatMessageRow(repository, message, imageActions) }
+				items(messages, key = { it.id }) { message ->
+					ChatMessageRow(
+						repository = repository,
+						message = message,
+						imageActions = imageActions,
+						reaction = message.id.toIntOrNull()?.let(reactions::get),
+						onReact = { messageId, type ->
+							val selected = reactions[messageId]
+							val op = if (selected == type) "message.reaction.clear" else "message.react"
+							val payload = buildJsonObject {
+								put("messageId", messageId)
+								if (op == "message.react") put("type", type)
+							}
+							if (repository.mutate(op, payload).isSuccess) {
+								reactions = if (selected == type) reactions - messageId else reactions + (messageId to type)
+							}
+						},
+					)
+				}
 			}
 		}
 		if (draftImages.isNotEmpty()) {
@@ -452,6 +486,20 @@ fun ChatSurface(
 			dismissButton = { TextButton(onClick = { deleteSession = false }) { Text("Cancel") } },
 		)
 	}
+	if (clearSession) {
+		AlertDialog(
+			onDismissRequest = { clearSession = false },
+			title = { Text("Clear this chat?") },
+			text = { Text("All messages and reactions in this chat will be removed. The chat itself will remain.") },
+			confirmButton = {
+				TextButton(onClick = {
+					active?.let { repository.mutate("session.clear", buildJsonObject { put("sessionId", it) }) }
+					clearSession = false
+				}) { Text("Clear", color = MaterialTheme.colorScheme.error) }
+			},
+			dismissButton = { TextButton(onClick = { clearSession = false }) { Text("Cancel") } },
+		)
+	}
 	if (agentDialog) {
 		AlertDialog(
 			onDismissRequest = { agentDialog = false },
@@ -485,6 +533,8 @@ private fun ChatMessageRow(
 	repository: ClaraRepository,
 	message: ChatMsg,
 	imageActions: ChatImageUiActions,
+	reaction: String?,
+	onReact: (messageId: Int, type: String) -> Unit,
 ) {
 	val user = message.role == "user"
 	Row(
@@ -508,10 +558,11 @@ private fun ChatMessageRow(
 					}
 				}
 				if (!user && message.id.toIntOrNull() != null) {
+					val messageId = message.id.toInt()
 					Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-						ReactionButton(Icons.Outlined.ThumbUpOffAlt, "Helpful") { react(repository, message, "thumbs_up") }
-						ReactionButton(Icons.Outlined.ThumbDownOffAlt, "Not helpful") { react(repository, message, "thumbs_down") }
-						ReactionButton(Icons.Outlined.FavoriteBorder, "Heart") { react(repository, message, "heart") }
+						ReactionButton(Icons.Outlined.ThumbUpOffAlt, "Helpful", reaction == "thumbs_up") { onReact(messageId, "thumbs_up") }
+						ReactionButton(Icons.Outlined.ThumbDownOffAlt, "Not helpful", reaction == "thumbs_down") { onReact(messageId, "thumbs_down") }
+						ReactionButton(Icons.Outlined.FavoriteBorder, "Heart", reaction == "heart") { onReact(messageId, "heart") }
 					}
 				}
 				if (message.pending) Text("QUEUED", style = MaterialTheme.typography.labelSmall)
@@ -598,21 +649,24 @@ private fun ToolPart(part: ChatPart.Tool) {
 private fun ReactionButton(
 	icon: androidx.compose.ui.graphics.vector.ImageVector,
 	label: String,
+	selected: Boolean,
 	onClick: () -> Unit,
 ) {
-	IconButton(onClick = onClick) { Icon(icon, contentDescription = label) }
+	IconToggleButton(checked = selected, onCheckedChange = { onClick() }) {
+		Icon(
+			icon,
+			contentDescription = label,
+			tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+	}
 }
 
-private fun react(
-	repository: ClaraRepository,
-	message: ChatMsg,
-	type: String,
-) {
-	repository.mutate(
-		"message.react",
-		buildJsonObject {
-			put("messageId", message.id.toInt())
-			put("type", type)
-		},
-	)
-}
+internal fun parseSessionReactions(value: JsonElement?): Map<Int, String> =
+	(value as? JsonObject)
+		?.mapNotNull { (messageId, rawType) ->
+			val id = messageId.toIntOrNull() ?: return@mapNotNull null
+			val type = (rawType as? JsonPrimitive)?.content
+			if (type in setOf("heart", "thumbs_up", "thumbs_down")) id to type!! else null
+		}
+		?.toMap()
+		.orEmpty()
