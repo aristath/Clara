@@ -117,6 +117,7 @@ class SignedReleaseClaraTest {
 		device: UiDevice,
 		description: String,
 	): UiObject2? {
+		val scrollTowardTop = description == "Navigate to Chat"
 		repeat(20) { attempt ->
 			device.wait(Until.findObject(By.desc(description)), SHORT_TIMEOUT_MS)?.let { item ->
 				val bounds = item.visibleBounds
@@ -128,7 +129,9 @@ class SignedReleaseClaraTest {
 				}
 			}
 			if (attempt % 4 == 3) {
-				device.swipe(device.displayWidth / 3, device.displayHeight * 3 / 4, device.displayWidth / 3, device.displayHeight / 3, 20)
+				val startY = if (scrollTowardTop) device.displayHeight / 3 else device.displayHeight * 3 / 4
+				val endY = if (scrollTowardTop) device.displayHeight * 3 / 4 else device.displayHeight / 3
+				device.swipe(device.displayWidth / 3, startY, device.displayWidth / 3, endY, 20)
 				device.waitForIdle()
 			}
 		}
