@@ -149,6 +149,18 @@ deliberately made unreachable, using:
 ANDROID_SERIAL=emulator-5554 CLARA_TEST_ROUTE=tor ./scripts/test-live-clara.sh
 ```
 
+Finally, exercise the exact optimized, signed APK as a black-box application on
+an explicit disposable emulator. This gate verifies that the non-debuggable
+release pairs, navigates its primary and secondary UI, and exposes every native
+destination after R8 optimization:
+
+```sh
+ANDROID_SERIAL=emulator-5554 ./scripts/test-release-clara.sh
+```
+
+Set `CLARA_TEST_ROUTE=tor` on the same command to force the signed artifact
+through Clara's onion service.
+
 ### Release signing
 
 Release builds are always optimized and must be signed. Keep the signing material
