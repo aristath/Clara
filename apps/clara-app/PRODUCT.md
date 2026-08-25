@@ -142,6 +142,13 @@ service authentication, drives the native app, verifies every menu surface,
 exercises reversible chat, todo, and calendar writes, and revokes only the test
 device registration it created.
 
+Run the same acceptance flow through Clara's onion service, with the LAN hint
+deliberately made unreachable, using:
+
+```sh
+ANDROID_SERIAL=emulator-5554 CLARA_TEST_ROUTE=tor ./scripts/test-live-clara.sh
+```
+
 ### Release signing
 
 Release builds are always optimized and must be signed. Keep the signing material
