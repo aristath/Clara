@@ -319,6 +319,8 @@ private class FakeChatController(
 	val persistedImages = mutableListOf<List<ChatPart.Image>>()
 	val truncatedBefore = mutableListOf<String>()
 	private var draftValue = ""
+	var selectedTemperature = 0.7
+	var contextUsage: Long? = null
 
 	override fun onChange(block: () -> Unit): () -> Unit = {}
 	override fun setActiveSession(id: String?) { activeSessionId = id }
@@ -326,6 +328,10 @@ private class FakeChatController(
 	override fun sessions(): List<ChatSession> = sessions
 	override fun messages(): List<ChatMsg> = messages
 	override fun send(text: String, images: List<ChatPart.Image>): Boolean = true.also { sent += text; sentImages += images }
+	override fun temperature(): Double = selectedTemperature
+	override fun updateTemperature(value: Double) { selectedTemperature = value }
+	override fun contextUsageTokens(): Long? = contextUsage
+	override fun clearContextUsage() { contextUsage = null }
 	override fun truncateBefore(messageId: String): Boolean = true.also { truncatedBefore += messageId }
 	override fun draft(): String = draftValue
 	override fun updateDraft(value: String) { draftValue = value }

@@ -77,6 +77,14 @@ interface ChatController {
 		images: List<ChatPart.Image> = emptyList(),
 	): Boolean
 
+	fun temperature(): Double
+
+	fun updateTemperature(value: Double)
+
+	fun contextUsageTokens(): Long?
+
+	fun clearContextUsage()
+
 	fun truncateBefore(messageId: String): Boolean
 
 	fun draft(): String
@@ -274,7 +282,8 @@ class ChatModel(
 		val queued = queueChatMessage(
 			content = content,
 			sessionId = activeSessionId,
-			sendLive = service?.let { live -> { body, session -> live.sendChat(body, session) } },
+			temperature = temperature(),
+			sendLive = service?.let { live -> { body, session, temperature -> live.sendChat(body, session, temperature) } },
 			enqueueOffline = { payload, key -> db.enqueueOutbox("chat.send", payload, key) },
 			wake = { DataSyncService.start(appContext) },
 		)
@@ -291,6 +300,24 @@ class ChatModel(
 		return true
 	}
 
+	override fun temperature(): Double = normalizeChatTemperature(prefs.getFloat(KEY_TEMPERATURE, DEFAULT_CHAT_TEMPERATURE.toFloat()).toDouble())
+
+	override fun updateTemperature(value: Double) {
+		prefs.edit().putFloat(KEY_TEMPERATURE, normalizeChatTemperature(value).toFloat()).apply()
+		notifyChanged()
+	}
+
+	override fun contextUsageTokens(): Long? {
+		val sid = activeSessionId ?: return null
+		val key = contextUsageKey(sid)
+		return if (prefs.contains(key)) prefs.getLong(key, 0) else null
+	}
+
+	override fun clearContextUsage() {
+		activeSessionId?.let { prefs.edit().remove(contextUsageKey(it)).apply() }
+		notifyChanged()
+	}
+
 	override fun truncateBefore(messageId: String): Boolean {
 		val sid = activeSessionId ?: return false
 		val current = messages()
@@ -304,6 +331,7 @@ class ChatModel(
 		val queued = service?.enqueueWrite("session.replace", payload, idemKey) ?: db.enqueueOutbox("session.replace", payload, idemKey)
 		if (!queued) return false
 		historyOverrides[sid] = HistoryOverride(retained, removedIds, idemKey)
+		clearContextUsage()
 		if (service == null) DataSyncService.start(appContext)
 		notifyChanged()
 		return true
@@ -334,6 +362,11 @@ class ChatModel(
 		}
 		val removeChunk = DataSyncService.onStreamChunk { sessionId, event ->
 			if (sessionId != activeSessionId) return@onStreamChunk
+			parseContextUsage(event)?.let { usage ->
+				prefs.edit().putLong(contextUsageKey(sessionId), usage).apply()
+				notifyChanged()
+				return@onStreamChunk
+			}
 			val type = event["type"]?.jsonPrimitive?.content
 			if (type != "text") return@onStreamChunk
 			val text = event["text"]?.jsonPrimitive?.content ?: return@onStreamChunk
@@ -364,7 +397,10 @@ class ChatModel(
 
 	companion object {
 		private const val KEY_SESSION = "active_session"
+		private const val KEY_TEMPERATURE = "temperature_v1"
 	}
+
+	private fun contextUsageKey(sessionId: String): String = "context_usage:$sessionId"
 }
 
 private data class HistoryOverride(
@@ -534,21 +570,34 @@ fun encodedChatContent(
 internal fun queueChatMessage(
 	content: String,
 	sessionId: String?,
-	sendLive: ((String, String?) -> Boolean)?,
+	temperature: Double,
+	sendLive: ((String, String?, Double) -> Boolean)?,
 	enqueueOffline: (JsonObject, String) -> Boolean,
 	wake: () -> Unit,
 ): Boolean {
-	if (sendLive != null) return sendLive(content, sessionId)
+	if (sendLive != null) return sendLive(content, sessionId, temperature)
 	val queued =
 		enqueueOffline(
 			buildJsonObject {
 				put("content", content)
 				sessionId?.let { put("sessionId", it) }
+				put("temperature", temperature)
 			},
 			"chat-${UUID.randomUUID()}",
 		)
 	if (queued) wake()
 	return queued
+}
+
+const val DEFAULT_CHAT_TEMPERATURE = 0.7
+
+internal fun normalizeChatTemperature(value: Double?): Double =
+	value?.takeIf { it.isFinite() && it in 0.0..2.0 } ?: DEFAULT_CHAT_TEMPERATURE
+
+internal fun parseContextUsage(event: JsonObject): Long? {
+	if ((event["type"] as? JsonPrimitive)?.content != "context") return null
+	val usage = event["usage"] as? JsonObject ?: return null
+	return (usage["totalTokens"] as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it >= 0 }
 }
 
 fun imageFromUpload(value: JsonObject): ChatPart.Image? {

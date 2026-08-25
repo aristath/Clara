@@ -47,6 +47,7 @@ class ChatContentTest {
 			queueChatMessage(
 				content = "offline note",
 				sessionId = "session-1",
+				temperature = 0.65,
 				sendLive = null,
 				enqueueOffline = { value, idemKey -> payload = value; key = idemKey; true },
 				wake = { woke = true },
@@ -57,6 +58,24 @@ class ChatContentTest {
 		assertTrue(key.startsWith("chat-"))
 		assertEquals("offline note", payload?.get("content")?.jsonPrimitive?.content)
 		assertEquals("session-1", payload?.get("sessionId")?.jsonPrimitive?.content)
+		assertEquals(0.65, payload?.get("temperature")?.jsonPrimitive?.content?.toDouble())
+	}
+
+	@Test
+	fun `chat temperature is bounded and defaults safely`() {
+		assertEquals(0.7, normalizeChatTemperature(null))
+		assertEquals(0.7, normalizeChatTemperature(Double.NaN))
+		assertEquals(0.7, normalizeChatTemperature(-0.01))
+		assertEquals(0.7, normalizeChatTemperature(2.01))
+		assertEquals(0.0, normalizeChatTemperature(0.0))
+		assertEquals(2.0, normalizeChatTemperature(2.0))
+	}
+
+	@Test
+	fun `context usage parser accepts only context events with non-negative totals`() {
+		assertEquals(1_234, parseContextUsage(Json.parseToJsonElement("""{"type":"context","usage":{"totalTokens":1234}}""").jsonObject))
+		assertNull(parseContextUsage(Json.parseToJsonElement("""{"type":"text","text":"1234"}""").jsonObject))
+		assertNull(parseContextUsage(Json.parseToJsonElement("""{"type":"context","usage":{"totalTokens":-1}}""").jsonObject))
 	}
 
 	@Test
