@@ -140,6 +140,40 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun priorUserMessageCanBeEditedResentOrUsedAsARevertPoint() {
+		val source = FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}))
+		val controller =
+			FakeChatController(
+				messages =
+					listOf(
+						ChatMsg(
+							"41",
+							"user",
+							"Original question",
+							1,
+							parts = listOf(ChatPart.Image("asset-edit", "reference.png", "image/png", "Reference")),
+						),
+						ChatMsg("42", "assistant", "Original answer", 2),
+					),
+			)
+		compose.setContent { ClaraTheme { ChatSurface(ClaraRepository(source), controller) } }
+
+		compose.onNodeWithContentDescription("Edit and resend").performClick()
+		compose.onNode(hasText("Original question") and hasSetTextAction()).performTextReplacement("Better question")
+		compose.onNodeWithText("1 image attachment will be kept").assertIsDisplayed()
+		compose.onNodeWithText("Resend").performClick()
+
+		compose.onNodeWithContentDescription("Edit and resend").performClick()
+		compose.onNodeWithText("Revert here").performClick()
+
+		compose.runOnIdle {
+			assertEquals(listOf("41", "41"), controller.truncatedBefore)
+			assertEquals(listOf("Better question"), controller.sent)
+			assertEquals(listOf("asset-edit"), controller.sentImages.map { it.assetId })
+		}
+	}
+
+	@Test
 	fun archivedChatCanBeOpenedAndRestored() {
 		val source = FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}))
 		val controller =
@@ -283,6 +317,7 @@ private class FakeChatController(
 	val sent = mutableListOf<String>()
 	val sentImages = mutableListOf<ChatPart.Image>()
 	val persistedImages = mutableListOf<List<ChatPart.Image>>()
+	val truncatedBefore = mutableListOf<String>()
 	private var draftValue = ""
 
 	override fun onChange(block: () -> Unit): () -> Unit = {}
@@ -291,6 +326,7 @@ private class FakeChatController(
 	override fun sessions(): List<ChatSession> = sessions
 	override fun messages(): List<ChatMsg> = messages
 	override fun send(text: String, images: List<ChatPart.Image>): Boolean = true.also { sent += text; sentImages += images }
+	override fun truncateBefore(messageId: String): Boolean = true.also { truncatedBefore += messageId }
 	override fun draft(): String = draftValue
 	override fun updateDraft(value: String) { draftValue = value }
 	override fun draftImages(): List<ChatPart.Image> = emptyList()

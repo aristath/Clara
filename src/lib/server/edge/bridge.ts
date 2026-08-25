@@ -22,7 +22,7 @@ import { POST as createMemory } from "../../../server/routes/api/memory/memories
 import { DELETE as deleteMemory, PATCH as updateMemory } from "../../../server/routes/api/memory/memories/[id]/route"
 import { POST as reinforceMemory } from "../../../server/routes/api/memory/memories/[id]/reinforce/route"
 import { POST as createSession } from "../../../server/routes/api/sessions/route"
-import { DELETE as clearSession } from "../../../server/routes/api/sessions/[id]/messages/route"
+import { DELETE as clearSession, PUT as replaceSession } from "../../../server/routes/api/sessions/[id]/messages/route"
 import { POST as compactSession } from "../../../server/routes/api/sessions/[id]/compact/route"
 import { POST as createSkill } from "../../../server/routes/api/skills/route"
 import { DELETE as deleteSkill, PUT as updateSkill } from "../../../server/routes/api/skills/[id]/route"
@@ -226,6 +226,11 @@ async function runOp(userId: string, op: PipeWriteOp, payload: Record<string, un
 			return sessionDelete(payload)
 		case "session.clear":
 			return routeWrite(clearSession, userId, { params: { id: requiredString(payload, "sessionId") } })
+		case "session.replace":
+			return routeWrite(replaceSession, userId, {
+				params: { id: requiredString(payload, "sessionId") },
+				body: { messages: payload.messages },
+			})
 		case "session.compact":
 			return routeWrite(compactSession, userId, { params: { id: requiredString(payload, "sessionId") } })
 		case "todo.create":

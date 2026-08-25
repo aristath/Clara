@@ -402,6 +402,7 @@ internal fun failedOperationLabel(operation: String): String =
 		"session.clear" -> "Clear chat"
 		"session.delete" -> "Delete chat"
 		"session.rename" -> "Rename chat"
+		"session.replace" -> "Replace chat history"
 		"settings.update" -> "Save settings"
 		"todo.create" -> "Create todo"
 		"todo.update" -> "Update todo"

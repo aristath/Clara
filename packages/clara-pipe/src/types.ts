@@ -165,6 +165,7 @@ export const PIPE_WRITE_OPS = [
 	"session.archive",
 	"session.delete",
 	"session.clear",
+	"session.replace",
 	"session.compact",
 	"todo.create",
 	"todo.update",

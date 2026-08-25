@@ -94,6 +94,7 @@ class DiagnosticsScreenTest {
 		assertEquals("Save settings", failedOperationLabel("settings.update"))
 		assertEquals("Remove message reaction", failedOperationLabel("message.reaction.clear"))
 		assertEquals("Clear chat", failedOperationLabel("session.clear"))
+		assertEquals("Replace chat history", failedOperationLabel("session.replace"))
 		assertEquals("Custom action", failedOperationLabel("custom.action"))
 		assertEquals("title required", failedChangeReason("  title\nrequired  "))
 		assertEquals("Clara rejected this change", failedChangeReason("  "))
