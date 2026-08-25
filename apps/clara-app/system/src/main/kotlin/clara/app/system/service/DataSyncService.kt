@@ -5,15 +5,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
-import androidx.core.content.ContextCompat
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PipeFileTransfer
 import clara.app.system.files.PendingUpload
@@ -37,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,7 +46,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import org.torproject.jni.TorService
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -99,8 +96,6 @@ class DataSyncService : Service() {
 
 	// --- Tor (the phone's own client — the global door) -------------------------
 
-	private var torService: TorService? = null
-
 	@Volatile
 	private var torSocksPort: Int? = null
 
@@ -108,71 +103,6 @@ class DataSyncService : Service() {
 	private var torAlive: Boolean = false
 
 	private var torPoll: Job? = null
-	private var torBind: Job? = null
-	private val torErrorReceiver =
-		object : android.content.BroadcastReceiver() {
-			override fun onReceive(
-				context: Context?,
-				intent: Intent?,
-			) {
-				if (intent?.action == TorService.ACTION_ERROR) {
-					val msg = intent.getStringExtra(Intent.EXTRA_TEXT)
-					Log.w(TAG, "tor error: $msg")
-				}
-			}
-		}
-
-	private val torConnection =
-		object : ServiceConnection {
-			override fun onServiceConnected(
-				name: ComponentName,
-				service: IBinder,
-			) {
-				torService = (service as TorService.LocalBinder).service
-				torAlive = true
-				torPoll?.cancel()
-				torPoll =
-					scope.launch {
-						while (isActive) {
-							val port = torService?.getSocksPort() ?: -1
-							if (port > 0) {
-								torSocksPort = port
-								notifyObservers()
-							} else {
-								delay(500)
-							}
-						}
-					}
-			}
-
-			override fun onServiceDisconnected(name: ComponentName) {
-				torService = null
-				torAlive = false
-				torSocksPort = null
-			}
-		}
-
-	private fun bindTor() {
-		if (torService != null || torBind?.isActive == true) return
-		torBind =
-			scope.launch {
-				ClaraBackgroundSync.awaitTorRestartGrace()
-				try {
-					bindService(Intent(this@DataSyncService, TorService::class.java), torConnection, Context.BIND_AUTO_CREATE)
-				} catch (e: Exception) {
-					Log.w(TAG, "bind TorService failed", e)
-				}
-			}
-	}
-
-	private fun registerTorErrorReceiver() {
-		ContextCompat.registerReceiver(
-			this,
-			torErrorReceiver,
-			android.content.IntentFilter(TorService.ACTION_ERROR),
-			ContextCompat.RECEIVER_NOT_EXPORTED,
-		)
-	}
 
 	override fun onBind(intent: Intent?): IBinder? = null
 
@@ -190,8 +120,15 @@ class DataSyncService : Service() {
 		// fresh QR/PIN instead of leaving a reusable bearer secret at rest.
 		prefs().edit().remove(KEY_PAIRING_TOKEN).remove(KEY_PIN).remove(KEY_HOST).remove(KEY_RUNG).apply()
 		wireEngine()
-		bindTor()
-		registerTorErrorReceiver()
+		TorRuntime.start(this)
+		torPoll =
+			scope.launch {
+				TorRuntime.state.collect { state ->
+					torAlive = state.alive
+					torSocksPort = state.socksPort
+					notifyObservers()
+				}
+			}
 		INSTANCE = this
 	}
 
@@ -213,14 +150,6 @@ class DataSyncService : Service() {
 	override fun onDestroy() {
 		dialing?.cancel()
 		torPoll?.cancel()
-		torBind?.cancel()
-		try {
-			unbindService(torConnection)
-			ClaraBackgroundSync.noteTorReleased()
-		} catch (_: Exception) {
-			// not bound
-		}
-		runCatching { unregisterReceiver(torErrorReceiver) }
 		activeConn?.close()
 		engine.stop()
 		scope.cancel()
