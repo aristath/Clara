@@ -3,6 +3,7 @@ package clara.app.ui.widget
 import android.content.Intent
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -37,17 +38,17 @@ class TodoWidgetProviderInstrumentedTest {
 		MirrorDb(context).use { db ->
 			db.replaceRows(
 				"todos",
-				mapOf(
-					"12" to
+				(12..15).associate { id ->
+					id.toString() to
 						buildJsonObject {
-							put("id", 12)
-							put("title", "Renew passport")
+							put("id", id)
+							put("title", if (id == 12) "Renew passport" else "Todo $id")
 							put("done", false)
 							put("priority", "high")
-							put("sort_order", "1")
+							put("sort_order", id.toString())
 							put("due_at", """{"year":2099,"month":8,"day":26}""")
-						}.toString(),
-				),
+						}.toString()
+				},
 			)
 		}
 
@@ -55,6 +56,9 @@ class TodoWidgetProviderInstrumentedTest {
 		assertEquals("Renew passport", root.findViewById<TextView>(R.id.todo_title_1).text.toString())
 		assertEquals("TOMORROW", root.findViewById<TextView>(R.id.todo_due_1).text.toString())
 		assertEquals(View.VISIBLE, root.findViewById<View>(R.id.todo_row_1).visibility)
+		listOf(R.id.todo_check_1, R.id.todo_check_2, R.id.todo_check_3, R.id.todo_check_4).forEach { id ->
+			assertTrue("Every visible completion control has a drawable", root.findViewById<ImageView>(id).drawable != null)
+		}
 
 		TodoWidgetProvider().onReceive(
 			context,
