@@ -39,7 +39,7 @@ class SignedReleaseClaraTest {
 				.setPackage(CLARA_PACKAGE)
 				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
 		)
-		assertTrue(device.wait(Until.hasObject(By.desc("Connection: $expectedLabel")), PAIRING_TIMEOUT_MS))
+		assertTrue(device.wait(Until.hasObject(By.descContains("Connectivity: $expectedLabel.")), PAIRING_TIMEOUT_MS))
 
 		openAndRequire(device, "Calendar", "Agenda")
 		openAndRequire(device, "Todos", "Open")
