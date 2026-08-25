@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import clara.app.system.service.DataSyncService
@@ -62,12 +63,16 @@ class PairingPermissionInstrumentedTest {
 		compose.onNodeWithText("Manual pairing (advanced)").performClick()
 		compose.onNodeWithText("Box public key (base64)").performTextInput("short")
 		compose.onNodeWithText("User").performTextInput("ari")
+		compose.onNodeWithText("Onion address").performTextInput("a".repeat(56) + ".onion")
 		compose.onNodeWithText("4-digit PIN").performTextInput("0000")
 		compose
 			.onNodeWithText("4-digit PIN")
 			.assert(SemanticsMatcher("is a password field") { it.config.contains(SemanticsProperties.Password) })
-		compose.onNodeWithText("Connect").performClick()
-		compose.onNodeWithText("Box public key must be the 32-byte base64 key shown by Clara").assertIsDisplayed()
+		compose.onNodeWithText("Connect").performScrollTo().performClick()
+		compose
+			.onNodeWithText("Box public key must be the 32-byte base64 key shown by Clara")
+			.performScrollTo()
+			.assertIsDisplayed()
 
 		compose.runOnIdle { assertFalse(DataSyncService.hasPairing(context)) }
 	}
