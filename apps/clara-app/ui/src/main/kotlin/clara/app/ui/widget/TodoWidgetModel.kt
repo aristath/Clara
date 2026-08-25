@@ -1,0 +1,82 @@
+package clara.app.ui.widget
+
+import clara.app.ui.model.bool
+import clara.app.ui.model.int
+import clara.app.ui.model.objectValue
+import clara.app.ui.model.string
+import kotlinx.serialization.json.JsonObject
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+data class TodoWidgetItem(
+	val id: Int,
+	val title: String,
+	val priority: String,
+	val due: LocalDateTime?,
+	val allDay: Boolean,
+	val sortOrder: Double,
+)
+
+internal fun todoWidgetItems(
+	rows: List<JsonObject>,
+	now: LocalDateTime = LocalDateTime.now(),
+): List<TodoWidgetItem> =
+	rows.mapNotNull { row ->
+		if (row.bool("done") == true) return@mapNotNull null
+		val id = row.int("id") ?: return@mapNotNull null
+		val dueParts = row.objectValue("due_at", "dueAt")
+		val due =
+			dueParts?.let {
+				runCatching {
+					LocalDateTime.of(
+						it.int("year") ?: return@let null,
+						it.int("month") ?: return@let null,
+						it.int("day") ?: return@let null,
+						it.int("hour") ?: 0,
+						it.int("minute") ?: 0,
+					)
+				}.getOrNull()
+			}
+		TodoWidgetItem(
+			id = id,
+			title = row.string("title") ?: "Untitled",
+			priority = row.string("priority") ?: "normal",
+			due = due,
+			allDay = dueParts != null && dueParts.int("hour") == null,
+			sortOrder = row.string("sort_order", "sortOrder")?.toDoubleOrNull() ?: id.toDouble(),
+		)
+	}.sortedWith(
+		compareBy<TodoWidgetItem> { it.due == null }
+			.thenBy { it.due }
+			.thenBy { priorityRank(it.priority) }
+			.thenBy { it.sortOrder }
+			.thenBy { it.id },
+	)
+
+private fun priorityRank(priority: String): Int =
+	when (priority) {
+		"urgent" -> 0
+		"high" -> 1
+		"normal" -> 2
+		else -> 3
+	}
+
+internal fun widgetDueLabel(
+	item: TodoWidgetItem,
+	now: LocalDateTime = LocalDateTime.now(),
+	locale: Locale = Locale.getDefault(),
+): String {
+	val due = item.due
+	if (due == null) return if (item.priority == "normal") "NO DATE" else item.priority.uppercase(locale)
+	val date = due.toLocalDate()
+	val today = now.toLocalDate()
+	val time = if (item.allDay) "" else " · ${due.format(DateTimeFormatter.ofPattern("HH:mm", locale))}"
+	return when {
+		date < today -> "OVERDUE · ${date.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))}"
+		date == today -> "TODAY$time"
+		date == today.plusDays(1) -> "TOMORROW$time"
+		date.year == today.year -> date.format(DateTimeFormatter.ofPattern("EEE d MMM", locale)).uppercase(locale) + time
+		else -> date.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale)).uppercase(locale) + time
+	}
+}

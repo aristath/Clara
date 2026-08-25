@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<style name="TodoWidgetRow">
+		<item name="android:layout_width">match_parent</item>
+		<item name="android:layout_height">48dp</item>
+		<item name="android:gravity">center_vertical</item>
+		<item name="android:orientation">horizontal</item>
+	</style>
+	<style name="TodoWidgetCheck">
+		<item name="android:layout_width">32dp</item>
+		<item name="android:layout_height">32dp</item>
+		<item name="android:layout_marginEnd">10dp</item>
+		<item name="android:background">@drawable/widget_check_background</item>
+		<item name="android:contentDescription">Complete todo</item>
+		<item name="android:padding">8dp</item>
+	</style>
+	<style name="TodoWidgetTextStack">
+		<item name="android:layout_width">0dp</item>
+		<item name="android:layout_height">wrap_content</item>
+		<item name="android:layout_weight">1</item>
+		<item name="android:orientation">vertical</item>
+	</style>
+	<style name="TodoWidgetTitle">
+		<item name="android:layout_width">match_parent</item>
+		<item name="android:layout_height">wrap_content</item>
+		<item name="android:ellipsize">end</item>
+		<item name="android:fontFamily">sans-serif-medium</item>
+		<item name="android:maxLines">1</item>
+		<item name="android:textColor">@color/widget_ink</item>
+		<item name="android:textSize">14sp</item>
+	</style>
+	<style name="TodoWidgetDue">
+		<item name="android:layout_width">match_parent</item>
+		<item name="android:layout_height">wrap_content</item>
+		<item name="android:ellipsize">end</item>
+		<item name="android:fontFamily">monospace</item>
+		<item name="android:maxLines">1</item>
+		<item name="android:textColor">@color/widget_accent</item>
+		<item name="android:textSize">10sp</item>
+	</style>
+</resources>

@@ -29,6 +29,18 @@
 			android:name="clara.app.system.service.DataSyncService"
 			android:exported="false"
 			android:foregroundServiceType="remoteMessaging" />
+		<receiver
+			android:name=".widget.TodoWidgetProvider"
+			android:exported="false"
+			android:label="@string/todo_widget_name">
+			<intent-filter>
+				<action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+				<action android:name="clara.app.action.DATA_CHANGED" />
+			</intent-filter>
+			<meta-data
+				android:name="android.appwidget.provider"
+				android:resource="@xml/todo_widget_info" />
+		</receiver>
 		<provider
 			android:name="androidx.core.content.FileProvider"
 			android:authorities="${applicationId}.files"

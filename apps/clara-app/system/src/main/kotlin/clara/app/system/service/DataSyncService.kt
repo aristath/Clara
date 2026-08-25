@@ -165,6 +165,7 @@ class DataSyncService : Service() {
 		engine.onChatSessionInvalidated = { invalidateChatSession() }
 		engine.onSynced = {
 			publishDataRevision()
+			ClaraDataNotifications.notifyChanged(this)
 			notifyObservers()
 		}
 		engine.onWriteAcked = { idemKey, ref ->
@@ -721,6 +722,7 @@ class DataSyncService : Service() {
 			lastError = null
 			mutableConnectionState.value = ConnectionSnapshot()
 			mutableDataRevision.value += 1
+			ClaraDataNotifications.notifyChanged(appContext)
 			for (observer in observers) runCatching { observer(false, null) }
 		}
 
