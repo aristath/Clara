@@ -221,6 +221,7 @@ class DataSyncService : Service() {
 		torPoll?.cancel()
 		try {
 			unbindService(torConnection)
+			ClaraBackgroundSync.noteTorReleased()
 		} catch (_: Exception) {
 			// not bound
 		}
@@ -757,6 +758,7 @@ class DataSyncService : Service() {
 		 */
 		fun unpair(context: Context) {
 			val appContext = context.applicationContext
+			ClaraBackgroundSync.cancel(appContext)
 			INSTANCE?.stopForUnpair()
 			appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
 			appContext.getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
@@ -783,6 +785,8 @@ class DataSyncService : Service() {
 			port: Int = DEFAULT_PORT,
 			rung: String = "lan",
 		) {
+			ClaraBackgroundSync.cancelActive()
+			ClaraBackgroundSync.schedule(context)
 			val i = Intent(context, DataSyncService::class.java)
 			if (host != null) {
 				i.putExtra(EXTRA_ENDPOINT_HOST, host)
@@ -795,6 +799,21 @@ class DataSyncService : Service() {
 		/** Stop the user-visible live channel when Clara leaves the foreground. */
 		fun stopLive(context: Context) {
 			context.applicationContext.stopService(Intent(context.applicationContext, DataSyncService::class.java))
+		}
+
+		internal fun backgroundPairing(context: Context): BackgroundPairing? {
+			val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+			val encodedKey = p.getString(KEY_BOX_PUBKEY, null) ?: return null
+			val key = runCatching { android.util.Base64.decode(encodedKey, android.util.Base64.DEFAULT) }.getOrNull() ?: return null
+			if (key.size != 32) return null
+			val host = p.getString(KEY_HOST, null).orEmpty()
+			val port = p.getInt(KEY_PORT, DEFAULT_PORT)
+			val onion = p.getString(KEY_ONION, null)
+			val rung = p.getString(KEY_RUNG, "lan") ?: "lan"
+			val savedRoutes =
+				if (onion != null) EndpointLadder.pairing(host, port, onion) else listOf(EndpointLadder.single(host, port, rung))
+			if (savedRoutes.isEmpty()) return null
+			return BackgroundPairing(key, p.getString(KEY_USER, null), savedRoutes)
 		}
 	}
 }

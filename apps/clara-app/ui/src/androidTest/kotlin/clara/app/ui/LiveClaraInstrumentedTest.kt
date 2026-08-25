@@ -15,13 +15,17 @@ import androidx.test.platform.app.InstrumentationRegistry
 import clara.app.system.chat.ChatModel
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.ServiceClaraDataSource
+import clara.app.system.service.BackgroundSyncOutcome
+import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
+import clara.app.system.sync.MirrorDb
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -60,6 +64,47 @@ class LiveClaraInstrumentedTest {
 				verifyPrimaryNavigation()
 				verifyReversibleWrites(repository)
 				verifySecondaryNavigation()
+			}
+		}
+		compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE == null }
+		verifyBoundedBackgroundCatchUp()
+	}
+
+	private fun verifyBoundedBackgroundCatchUp() {
+		ClaraBackgroundSync.cancel(context)
+		val suffix = System.currentTimeMillis().toString(36)
+		val title = "Android background todo $suffix"
+		val createKey = "android-background-create-$suffix"
+		val deleteKey = "android-background-delete-$suffix"
+		var todoId: Int? = null
+		try {
+			MirrorDb(context).use { db ->
+				assertTrue(
+					db.enqueueOutbox(
+						"todo.create",
+						buildJsonObject { put("title", title); put("priority", "low") },
+						createKey,
+					),
+				)
+			}
+			assertEquals(BackgroundSyncOutcome.SYNCED, runBlocking { ClaraBackgroundSync.runNow(context) })
+			MirrorDb(context).use { db ->
+				assertTrue(db.pendingOutbox().none { it.idemKey == createKey })
+				todoId =
+					db.rows("todos").values
+						.mapNotNull { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+						.firstOrNull { it.text("title") == title }
+						?.text("id")
+						?.toIntOrNull()
+			}
+			assertNotNull("Background catch-up did not mirror its acknowledged write", todoId)
+		} finally {
+			val id = todoId
+			if (id != null) {
+				MirrorDb(context).use { db ->
+					db.enqueueOutbox("todo.delete", buildJsonObject { put("id", id) }, deleteKey)
+				}
+				assertEquals(BackgroundSyncOutcome.SYNCED, runBlocking { ClaraBackgroundSync.runNow(context) })
 			}
 		}
 	}

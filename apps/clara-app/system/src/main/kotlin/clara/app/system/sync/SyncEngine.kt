@@ -88,6 +88,16 @@ class SyncEngine(
 		scope.launch { mutex.withLock { runCatching { cycleOnce() } } }
 	}
 
+	/** Perform one bounded caller-owned catch-up without starting the live loop. */
+	suspend fun catchUpOnce(conn: PipeConnector) {
+		connector = conn
+		try {
+			mutex.withLock { cycleOnce() }
+		} finally {
+			if (connector === conn) connector = null
+		}
+	}
+
 	fun stop() {
 		cycle?.cancel()
 		cycle = null
@@ -97,6 +107,11 @@ class SyncEngine(
 
 	private suspend fun cycleOnce() {
 		val c = connector ?: return
+		pullMirror(c)
+		if (drainOutbox(c)) pullMirror(c)
+	}
+
+	private suspend fun pullMirror(c: PipeConnector) {
 		val state = loadState()
 		val sink = MirrorSink(db)
 		// One loop until caught up (handles truncated batches).
@@ -109,7 +124,6 @@ class SyncEngine(
 		lastSyncAt = System.currentTimeMillis()
 		lastError = null
 		onSynced()
-		drainOutbox(c)
 	}
 
 	// --- cursor persistence ---------------------------------------------------
@@ -152,7 +166,8 @@ class SyncEngine(
 
 	// --- outbox -----------------------------------------------------------------
 
-	private suspend fun drainOutbox(c: PipeConnector) {
+	private suspend fun drainOutbox(c: PipeConnector): Boolean {
+		var changed = false
 		for (item in db.pendingOutbox()) {
 			val payload = json.parseToJsonElement(item.payload).jsonObject
 			try {
@@ -163,14 +178,16 @@ class SyncEngine(
 				if (ok) {
 					db.outboxAcked(item.idemKey)
 					onWriteAcked(item.idemKey, resp["ref"] as? JsonObject)
+					changed = true
 				} else {
 					db.outboxError(item.idemKey, error ?: "write failed", retryable = retryable)
 				}
 			} catch (t: Throwable) {
 				db.outboxError(item.idemKey, t.message ?: "write failed", retryable = true)
-				return // pipe may be dead; stop this cycle
+				return changed // pipe may be dead; stop this cycle
 			}
 		}
+		return changed
 	}
 }
 
