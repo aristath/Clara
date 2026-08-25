@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 	<color name="clara_icon_paper">#F4F2E9</color>
+	<color name="widget_paper">#FAF8F1</color>
+	<color name="widget_ink">#101312</color>
+	<color name="widget_muted">#59605C</color>
+	<color name="widget_rule">#D8D5CB</color>
+	<color name="widget_accent">#2E7D67</color>
+	<color name="widget_overdue">#CB5C52</color>
 </resources>

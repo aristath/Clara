@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	android:background="@drawable/widget_background"
+	android:orientation="vertical"
+	android:paddingStart="16dp"
+	android:paddingTop="13dp"
+	android:paddingEnd="12dp"
+	android:paddingBottom="12dp">
+
+	<LinearLayout
+		android:id="@+id/widget_header"
+		android:layout_width="match_parent"
+		android:layout_height="34dp"
+		android:gravity="center_vertical"
+		android:orientation="horizontal">
+
+		<TextView
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:fontFamily="sans-serif-medium"
+			android:letterSpacing="0.12"
+			android:text="CLARA"
+			android:textColor="@color/widget_ink"
+			android:textSize="12sp" />
+
+		<TextView
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:layout_marginStart="8dp"
+			android:fontFamily="monospace"
+			android:text="TO DO"
+			android:textColor="@color/widget_accent"
+			android:textSize="10sp" />
+
+		<TextView
+			android:id="@+id/widget_count"
+			android:layout_width="0dp"
+			android:layout_height="wrap_content"
+			android:layout_marginStart="8dp"
+			android:layout_weight="1"
+			android:fontFamily="monospace"
+			android:textColor="@color/widget_muted"
+			android:textSize="11sp" />
+
+		<ImageView
+			android:id="@+id/widget_refresh"
+			android:layout_width="34dp"
+			android:layout_height="34dp"
+			android:contentDescription="Refresh todos over Tor"
+			android:padding="7dp"
+			android:src="@drawable/ic_widget_refresh" />
+	</LinearLayout>
+
+	<TextView
+		android:layout_width="match_parent"
+		android:layout_height="1dp"
+		android:background="@color/widget_rule" />
+
+	<TextView
+		android:id="@+id/widget_empty"
+		android:layout_width="match_parent"
+		android:layout_height="0dp"
+		android:layout_weight="1"
+		android:gravity="center"
+		android:text="Nothing is asking for you"
+		android:textColor="@color/widget_muted"
+		android:textSize="14sp" />
+
+	<LinearLayout
+		android:id="@+id/todo_row_1"
+		style="@style/TodoWidgetRow">
+		<ImageView android:id="@+id/todo_check_1" style="@style/TodoWidgetCheck" />
+		<LinearLayout style="@style/TodoWidgetTextStack">
+			<TextView android:id="@+id/todo_title_1" style="@style/TodoWidgetTitle" />
+			<TextView android:id="@+id/todo_due_1" style="@style/TodoWidgetDue" />
+		</LinearLayout>
+	</LinearLayout>
+
+	<LinearLayout
+		android:id="@+id/todo_row_2"
+		style="@style/TodoWidgetRow">
+		<ImageView android:id="@+id/todo_check_2" style="@style/TodoWidgetCheck" />
+		<LinearLayout style="@style/TodoWidgetTextStack">
+			<TextView android:id="@+id/todo_title_2" style="@style/TodoWidgetTitle" />
+			<TextView android:id="@+id/todo_due_2" style="@style/TodoWidgetDue" />
+		</LinearLayout>
+	</LinearLayout>
+
+	<LinearLayout
+		android:id="@+id/todo_row_3"
+		style="@style/TodoWidgetRow">
+		<ImageView android:id="@+id/todo_check_3" style="@style/TodoWidgetCheck" />
+		<LinearLayout style="@style/TodoWidgetTextStack">
+			<TextView android:id="@+id/todo_title_3" style="@style/TodoWidgetTitle" />
+			<TextView android:id="@+id/todo_due_3" style="@style/TodoWidgetDue" />
+		</LinearLayout>
+	</LinearLayout>
+
+	<LinearLayout
+		android:id="@+id/todo_row_4"
+		style="@style/TodoWidgetRow">
+		<ImageView android:id="@+id/todo_check_4" style="@style/TodoWidgetCheck" />
+		<LinearLayout style="@style/TodoWidgetTextStack">
+			<TextView android:id="@+id/todo_title_4" style="@style/TodoWidgetTitle" />
+			<TextView android:id="@+id/todo_due_4" style="@style/TodoWidgetDue" />
+		</LinearLayout>
+	</LinearLayout>
+</LinearLayout>

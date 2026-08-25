@@ -88,6 +88,7 @@ import clara.app.ui.screens.TodosScreen
 
 class MainActivity : ComponentActivity() {
 	private val pairingLink = mutableStateOf<String?>(null)
+	private val requestedDestination = mutableStateOf<AppDestination?>(null)
 
 	override fun onStart() {
 		super.onStart()
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		pairingLink.value = intent?.dataString
+		requestedDestination.value = destinationFromIntent(intent)
 		setContent {
 			ClaraTheme {
 				Surface(
@@ -112,6 +114,7 @@ class MainActivity : ComponentActivity() {
 				) {
 					ClaraApp(
 						pairingLink = pairingLink.value,
+						requestedDestination = requestedDestination.value,
 						onPairingLinkConsumed = { pairingLink.value = null },
 					)
 				}
@@ -123,10 +126,12 @@ class MainActivity : ComponentActivity() {
 		super.onNewIntent(intent)
 		setIntent(intent)
 		pairingLink.value = intent.dataString
+		requestedDestination.value = destinationFromIntent(intent)
 	}
 
-	private companion object {
+	companion object {
 		const val ACTIVITY_REPLACEMENT_GRACE_MS = 1_000L
+		const val EXTRA_DESTINATION = "clara.destination"
 		val lifecycleHandler = Handler(Looper.getMainLooper())
 		var pendingBackgroundStop: Runnable? = null
 
@@ -150,11 +155,19 @@ class MainActivity : ComponentActivity() {
 				.also { lifecycleHandler.postDelayed(it, ACTIVITY_REPLACEMENT_GRACE_MS) }
 		}
 	}
+
 }
+
+internal fun destinationFromIntent(intent: Intent?): AppDestination? =
+	destinationFromName(intent?.getStringExtra(MainActivity.EXTRA_DESTINATION))
+
+internal fun destinationFromName(name: String?): AppDestination? =
+	name?.let { runCatching { AppDestination.valueOf(it) }.getOrNull() }
 
 @Composable
 fun ClaraApp(
 	pairingLink: String? = null,
+	requestedDestination: AppDestination? = null,
 	onPairingLinkConsumed: () -> Unit = {},
 	cameraPermissionGranted: (() -> Boolean)? = null,
 	requestCameraPermission: (((Boolean) -> Unit) -> Unit)? = null,
@@ -290,6 +303,7 @@ fun ClaraApp(
 		} else {
 			PairedClaraApp(
 				context,
+				requestedDestination,
 				onRepair = ::requestScanner,
 				onUnpaired = { paired = false },
 			)
@@ -350,6 +364,7 @@ fun ClaraApp(
 @Composable
 private fun PairedClaraApp(
 	context: Context,
+	requestedDestination: AppDestination?,
 	onRepair: () -> Unit,
 	onUnpaired: () -> Unit,
 ) {
@@ -364,6 +379,11 @@ private fun PairedClaraApp(
 	var chatHeaderAction by remember { mutableStateOf<ChatHeaderAction?>(null) }
 	var chatHeaderState by remember { mutableStateOf(ChatHeaderState()) }
 	var chatRevision by remember { mutableIntStateOf(0) }
+	LaunchedEffect(requestedDestination) {
+		if (requestedDestination != null) {
+			navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(requestedDestination))
+		}
+	}
 
 	DisposableEffect(repository, chat) {
 		val detachChatChanges = chat.onChange { chatRevision += 1 }

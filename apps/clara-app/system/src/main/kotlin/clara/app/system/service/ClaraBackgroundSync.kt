@@ -199,5 +199,9 @@ class ClaraCatchUpWorker(
 	appContext: Context,
 	params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
-	override suspend fun doWork(): Result = ClaraBackgroundSync.workerResult(ClaraBackgroundSync.runNow(applicationContext))
+	override suspend fun doWork(): Result {
+		val outcome = ClaraBackgroundSync.runNow(applicationContext)
+		if (outcome == BackgroundSyncOutcome.SYNCED) ClaraDataNotifications.notifyChanged(applicationContext)
+		return ClaraBackgroundSync.workerResult(outcome)
+	}
 }
