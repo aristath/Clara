@@ -177,38 +177,54 @@ private fun decodeQr(proxy: ImageProxy): String? {
 	val height = proxy.height
 	val data = ByteArray(buffer.remaining())
 	buffer.get(data)
-	if (data.size < (height - 1) * stride + width) return null
+	return decodeQrLuminance(data, width, height, stride)
+}
 
+/** Decode one CameraX Y plane, including frames whose rows contain padding. */
+internal fun decodeQrLuminance(
+	data: ByteArray,
+	width: Int,
+	height: Int,
+	rowStride: Int,
+): String? {
+	if (width <= 0 || height <= 0 || rowStride < width || data.size < (height - 1) * rowStride + width) return null
 	val source =
 		object : LuminanceSource(width, height) {
 			override fun getRow(
 				y: Int,
 				row: ByteArray?,
 			): ByteArray {
-				val target = row ?: ByteArray(width)
-				System.arraycopy(data, y * stride, target, 0, width)
+				val target = row?.takeIf { it.size >= width } ?: ByteArray(width)
+				System.arraycopy(data, y * rowStride, target, 0, width)
 				return target
 			}
 
 			override fun getMatrix(): ByteArray {
 				val matrix = ByteArray(width * height)
 				for (y in 0 until height) {
-					System.arraycopy(data, y * stride, matrix, y * width, width)
+					System.arraycopy(data, y * rowStride, matrix, y * width, width)
 				}
 				return matrix
 			}
 		}
 	val reader = QRCodeReader()
-	return try {
-		reader.decode(BinaryBitmap(HybridBinarizer(source)), HINTS)?.text
-	} catch (_: Exception) {
-		null
-	} finally {
-		reader.reset()
+	val bitmap = BinaryBitmap(HybridBinarizer(source))
+	for (hints in listOf(HINTS, PURE_HINTS)) {
+		try {
+			return reader.decode(bitmap, hints)?.text
+		} catch (_: Exception) {
+			reader.reset()
+		}
 	}
+	return null
 }
 
 private val HINTS =
 	mapOf<DecodeHintType, Any>(
 		DecodeHintType.TRY_HARDER to true,
+	)
+
+private val PURE_HINTS =
+	mapOf<DecodeHintType, Any>(
+		DecodeHintType.PURE_BARCODE to true,
 	)
