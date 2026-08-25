@@ -335,41 +335,43 @@ fun ChatSurface(
 	}
 
 	Column(Modifier.fillMaxSize()) {
-		Row(
-			Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-			verticalAlignment = Alignment.CenterVertically,
-		) {
-			Box {
-				OutlinedButton(onClick = { sessionMenu = true }) { Text(activeName, maxLines = 1) }
-				DropdownMenu(expanded = sessionMenu, onDismissRequest = { sessionMenu = false }) {
-					currentSessions.forEach { session ->
-						DropdownMenuItem(
-							text = { Text(session.name) },
-							onClick = {
-								controller.setActiveSession(session.id)
-								draft = controller.draft()
-								sessionMenu = false
-							},
-						)
+		if (active != null) {
+			Row(
+				Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				Box {
+					OutlinedButton(onClick = { sessionMenu = true }) { Text(activeName, maxLines = 1) }
+					DropdownMenu(expanded = sessionMenu, onDismissRequest = { sessionMenu = false }) {
+						currentSessions.forEach { session ->
+							DropdownMenuItem(
+								text = { Text(session.name) },
+								onClick = {
+									controller.setActiveSession(session.id)
+									draft = controller.draft()
+									sessionMenu = false
+								},
+							)
+						}
+						if (archivedSessions.isNotEmpty()) {
+							HorizontalDivider()
+							DropdownMenuItem(
+								text = { Text("Archived chats (${archivedSessions.size})") },
+								leadingIcon = { Icon(Icons.Outlined.Archive, null) },
+								onClick = { archivedDialog = true; sessionMenu = false },
+							)
+						}
 					}
-					if (archivedSessions.isNotEmpty()) {
-						HorizontalDivider()
-						DropdownMenuItem(
-							text = { Text("Archived chats (${archivedSessions.size})") },
-							leadingIcon = { Icon(Icons.Outlined.Archive, null) },
-							onClick = { archivedDialog = true; sessionMenu = false },
-						)
+				}
+				Spacer(Modifier.weight(1f))
+				if (running) {
+					IconButton(onClick = { repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) }) }) {
+						Icon(Icons.Outlined.StopCircle, contentDescription = "Stop Clara")
 					}
 				}
 			}
-			Spacer(Modifier.weight(1f))
-			if (running && active != null) {
-				IconButton(onClick = { repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) }) }) {
-					Icon(Icons.Outlined.StopCircle, contentDescription = "Stop Clara")
-				}
-			}
+			HorizontalDivider()
 		}
-		HorizontalDivider()
 		if (messages.isEmpty()) {
 			Column(
 				Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures { dismissInput() } }.padding(28.dp),
