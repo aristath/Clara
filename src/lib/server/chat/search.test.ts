@@ -15,7 +15,7 @@ const settings: Settings = {
 	mcpServers: [],
 	memoryStore: {
 		mem0: {
-			embeddingBaseUrl: "http://127.0.0.1:8091/v1",
+			embeddingBaseUrl: "http://127.0.0.1:18200/v1",
 			embeddingApiKey: "local",
 			embeddingModel: "test-embedding",
 		},
@@ -105,7 +105,7 @@ describe("searchPreviousChats", () => {
 		})
 
 		expect(seenConfigs[0]).toEqual({
-			baseUrl: "http://127.0.0.1:8091/v1",
+			baseUrl: "http://127.0.0.1:18200/v1",
 			apiKey: "local",
 			model: "test-embedding",
 			dimensions: 768,
