@@ -116,7 +116,7 @@ class SyncEngine(
 		pullAndCheckpointSyncBatches(
 			state = state,
 			sink = sink,
-			request = { cursors -> c.request(c.syncReq(cursors), timeoutMs = 30_000).jsonObject },
+			request = { cursors -> c.request(c.syncReq(cursors, MIRROR_BATCH_CAP), timeoutMs = 30_000).jsonObject },
 			checkpoint = ::saveState,
 			onBatchApplied = {
 				lastSyncAt = System.currentTimeMillis()
@@ -226,6 +226,7 @@ internal suspend fun pullAndCheckpointSyncBatches(
 }
 
 internal const val CHAT_RECOVERY_SESSION = "_claraRecoverySessionId"
+private const val MIRROR_BATCH_CAP = 100
 
 internal data class ChatSessionRecovery(
 	val staleSessionId: String,

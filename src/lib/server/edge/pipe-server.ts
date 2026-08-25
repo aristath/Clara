@@ -618,9 +618,14 @@ async function handleSync(conn: ConnectionState, frame: PipeFrame): Promise<void
 		return
 	}
 	const cursors = (frame.cursors ?? {}) as SyncCursors
+	const requestedBatchCap = frame.batchCap
+	const batchCap =
+		typeof requestedBatchCap === "number" && Number.isSafeInteger(requestedBatchCap) && requestedBatchCap > 0
+			? Math.min(requestedBatchCap, 5000)
+			: undefined
 	const userId = conn.deviceUser
 	try {
-		const result = await runWithUserContext(userId, () => computeUserSync(cursors))
+		const result = await runWithUserContext(userId, () => computeUserSync(cursors, batchCap))
 		sendFrame(conn, {
 			t: "sync.res",
 			req: frame.seq,
