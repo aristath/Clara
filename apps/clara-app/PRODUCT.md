@@ -127,9 +127,9 @@ Run the literal replacement-install check on an explicit disposable emulator:
 ANDROID_SERIAL=emulator-5554 ./scripts/test-upgrade-install.sh
 ```
 
-It installs a lower-version APK, seeds pairing and offline state, replaces it
-with the current APK, and verifies that the new process can still use every
-preserved item.
+It installs a lower-version APK; seeds pairing, mirrored data, drafts, queued
+RPC work, a verified download, and a staged upload; replaces it with the current
+APK; and verifies that the new process can still use every preserved item.
 
 Run the live Android-to-box acceptance suite against Clara itself with:
 

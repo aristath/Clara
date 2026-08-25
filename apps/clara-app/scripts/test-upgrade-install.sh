@@ -31,6 +31,10 @@ if ! "$ADB" -s "$ANDROID_SERIAL" get-state >/dev/null 2>&1; then
 	echo "Android device is not ready: $ANDROID_SERIAL" >&2
 	exit 2
 fi
+if [[ "$("$ADB" -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" != "1" ]]; then
+	echo "The upgrade gate removes Clara and must run on a disposable emulator." >&2
+	exit 2
+fi
 
 cd "$APP_DIR"
 ./gradlew --no-daemon :ui:assembleDebug :ui:assembleDebugAndroidTest
@@ -43,7 +47,8 @@ BASELINE_VERSION_CODE=$((CURRENT_VERSION_CODE - 1))
 
 cleanup() {
 	"$ADB" -s "$ANDROID_SERIAL" shell am force-stop clara.app >/dev/null 2>&1 || true
-	"$ADB" -s "$ANDROID_SERIAL" shell pm clear clara.app >/dev/null 2>&1 || true
+	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.app.test >/dev/null 2>&1 || true
+	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.app >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -69,6 +74,8 @@ if [[ "$BASELINE_BUILT_VERSION" != "$BASELINE_VERSION_CODE" ]]; then
 	echo "Baseline APK version mismatch: expected $BASELINE_VERSION_CODE, built $BASELINE_BUILT_VERSION" >&2
 	exit 1
 fi
+"$ADB" -s "$ANDROID_SERIAL" uninstall clara.app.test >/dev/null 2>&1 || true
+"$ADB" -s "$ANDROID_SERIAL" uninstall clara.app >/dev/null 2>&1 || true
 "$ADB" -s "$ANDROID_SERIAL" install -r -d -t "$CURRENT_APK"
 "$ADB" -s "$ANDROID_SERIAL" shell pm clear clara.app >/dev/null
 "$ADB" -s "$ANDROID_SERIAL" install -r -t "$TEST_APK"
