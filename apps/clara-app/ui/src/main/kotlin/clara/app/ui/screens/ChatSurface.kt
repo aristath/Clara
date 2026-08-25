@@ -47,6 +47,8 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,6 +67,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +89,9 @@ import clara.app.ui.files.AndroidChatImageUiActions
 import clara.app.ui.files.ChatImageUiActions
 import clara.app.ui.files.UploadQueueCard
 import clara.app.ui.model.string
+import clara.app.ui.model.arrayValue
+import clara.app.ui.model.int
+import clara.app.ui.model.objectValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -96,10 +103,17 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.Locale
 
 private data class AgentChoice(
 	val id: String,
 	val name: String,
+)
+
+internal data class ChatSettingsState(
+	val models: List<String>,
+	val defaultModel: String,
+	val contextWindow: Int?,
 )
 
 @Composable
@@ -125,7 +139,11 @@ fun ChatSurface(
 	var editText by remember { mutableStateOf("") }
 	var archivedDialog by remember { mutableStateOf(false) }
 	var agentDialog by remember { mutableStateOf(false) }
+	var chatSettingsDialog by remember { mutableStateOf(false) }
 	var agents by remember { mutableStateOf<List<AgentChoice>>(emptyList()) }
+	var chatSettings by remember { mutableStateOf(ChatSettingsState(emptyList(), "", null)) }
+	var chatSettingsError by remember { mutableStateOf<String?>(null) }
+	var temperature by remember { mutableStateOf(controller.temperature()) }
 	var draft by remember(controller.activeSessionId) { mutableStateOf(controller.draft()) }
 	var draftImages by remember(controller.activeSessionId) { mutableStateOf(controller.draftImages()) }
 	var pendingUploads by remember { mutableStateOf<List<PendingUpload>>(emptyList()) }
@@ -222,6 +240,9 @@ fun ChatSurface(
 					}
 					.orEmpty()
 		}
+		val settings = repository.read("settings.get").getOrNull() as? JsonObject
+		val health = repository.read("health.get").getOrNull() as? JsonObject
+		chatSettings = parseChatSettings(settings, health)
 	}
 	LaunchedEffect(imageActions) {
 		pendingUploads = runCatching { imageActions.pendingUploads() }.getOrDefault(emptyList())
@@ -240,6 +261,7 @@ fun ChatSurface(
 		}
 	}
 	val activeSession = sessions.firstOrNull { it.id == active }
+	val contextUsage = remember(liveRevision, active) { controller.contextUsageTokens() }
 	val activeName = activeSession?.name ?: "New chat"
 	val running =
 		remember(mirrorRevision, active) {
@@ -297,11 +319,17 @@ fun ChatSurface(
 					Icon(Icons.Outlined.MoreVert, contentDescription = "Chat actions")
 				}
 				DropdownMenu(expanded = actionsMenu, onDismissRequest = { actionsMenu = false }) {
+					DropdownMenuItem(text = { Text("Chat settings") }, onClick = { chatSettingsDialog = true; actionsMenu = false })
 					DropdownMenuItem(text = { Text("Rename") }, onClick = { renameValue = activeName; rename = true; actionsMenu = false })
 					DropdownMenuItem(text = { Text("Choose agent") }, onClick = { agentDialog = true; actionsMenu = false })
 					DropdownMenuItem(
 						text = { Text("Compact history") },
-						onClick = { active?.let { repository.mutate("session.compact", buildJsonObject { put("sessionId", it) }) }; actionsMenu = false },
+						onClick = {
+							active?.let {
+								if (repository.mutate("session.compact", buildJsonObject { put("sessionId", it) }).isSuccess) controller.clearContextUsage()
+							}
+							actionsMenu = false
+						},
 					)
 					DropdownMenuItem(
 						text = { Text("Clear messages") },
@@ -501,11 +529,74 @@ fun ChatSurface(
 			text = { Text("All messages and reactions in this chat will be removed. The chat itself will remain.") },
 			confirmButton = {
 				TextButton(onClick = {
-					active?.let { repository.mutate("session.clear", buildJsonObject { put("sessionId", it) }) }
+					active?.let {
+						if (repository.mutate("session.clear", buildJsonObject { put("sessionId", it) }).isSuccess) controller.clearContextUsage()
+					}
 					clearSession = false
 				}) { Text("Clear", color = MaterialTheme.colorScheme.error) }
 			},
 			dismissButton = { TextButton(onClick = { clearSession = false }) { Text("Cancel") } },
+		)
+	}
+	if (chatSettingsDialog) {
+		AlertDialog(
+			onDismissRequest = { chatSettingsDialog = false },
+			title = { Text("Chat settings") },
+			text = {
+				LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+					item {
+						Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+							Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+								Text("Temperature", style = MaterialTheme.typography.titleSmall)
+								Text(String.format(Locale.ROOT, "%.2f", temperature), fontFamily = FontFamily.Monospace)
+							}
+							Slider(
+								value = temperature.toFloat(),
+								onValueChange = {
+									temperature = it.toDouble()
+									controller.updateTemperature(temperature)
+								},
+								valueRange = 0f..2f,
+								steps = 39,
+								modifier = Modifier.semantics { contentDescription = "Temperature" },
+							)
+						}
+					}
+					item {
+						Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+							Text("Context", style = MaterialTheme.typography.titleSmall)
+							Text(formatChatContext(contextUsage, chatSettings.contextWindow), color = MaterialTheme.colorScheme.onSurfaceVariant)
+						}
+					}
+					item { Text("Model", style = MaterialTheme.typography.titleSmall) }
+					if (chatSettings.models.isEmpty()) {
+						item { Text("No models reported by Clara.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+					} else {
+						items(chatSettings.models, key = { it }) { model ->
+							Row(
+								Modifier.fillMaxWidth().clickable {
+									val payload = buildJsonObject {
+										put("scope", "device")
+										put("patch", buildJsonObject { put("defaultModel", model) })
+									}
+									if (repository.mutate("settings.update", payload).isSuccess) {
+										chatSettings = chatSettings.copy(defaultModel = model)
+										chatSettingsError = null
+									} else {
+										chatSettingsError = "Could not queue the model change"
+									}
+								}.padding(vertical = 6.dp),
+								verticalAlignment = Alignment.CenterVertically,
+							) {
+								RadioButton(selected = model == chatSettings.defaultModel, onClick = null)
+								Text(model, modifier = Modifier.weight(1f))
+							}
+						}
+					}
+					chatSettingsError?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
+				}
+			},
+			confirmButton = { TextButton(onClick = { chatSettingsDialog = false }) { Text("Done") } },
 		)
 	}
 	editingMessage?.let { message ->
@@ -559,6 +650,29 @@ fun ChatSurface(
 		)
 	}
 }
+
+internal fun parseChatSettings(
+	settings: JsonObject?,
+	health: JsonObject?,
+): ChatSettingsState {
+	val defaultModel = settings?.objectValue("device")?.string("defaultModel") ?: settings?.string("defaultModel").orEmpty()
+	val llm = health?.objectValue("llm")
+	val reported = llm?.arrayValue("models")?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+	val models = (listOf(defaultModel) + reported).filter(String::isNotBlank).distinct()
+	val modelContext = defaultModel.takeIf(String::isNotBlank)?.let { llm?.objectValue("modelContexts")?.int(it) }
+	val configuredContext = settings?.objectValue("userPreferences")?.int("contextSize")?.takeIf { it > 0 }
+	return ChatSettingsState(models, defaultModel, modelContext ?: configuredContext)
+}
+
+internal fun formatChatContext(
+	used: Long?,
+	window: Int?,
+): String =
+	when {
+		used == null -> "Reported after Clara's next reply"
+		window != null && window > 0 -> "${"%,d".format(Locale.ROOT, used)} of ${"%,d".format(Locale.ROOT, window)} tokens"
+		else -> "${"%,d".format(Locale.ROOT, used)} tokens used"
+	}
 
 @Composable
 private fun AgentChoiceRow(
