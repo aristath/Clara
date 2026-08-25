@@ -22,6 +22,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -105,6 +106,22 @@ class MainActivityLifecycleInstrumentedTest {
 
 			scenario.moveToState(Lifecycle.State.RESUMED)
 			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE != null }
+		}
+	}
+
+	@Test
+	fun replacingAVisibleActivityKeepsTheExistingLiveService() {
+		ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE != null }
+			val original = checkNotNull(DataSyncService.INSTANCE)
+
+			scenario.recreate()
+			compose.onNodeWithText("Todos").assertExists()
+			val stableAt = SystemClock.elapsedRealtime() + 1_500
+			compose.waitUntil(timeoutMillis = 3_000) {
+				SystemClock.elapsedRealtime() >= stableAt && DataSyncService.INSTANCE != null
+			}
+			assertSame(original, DataSyncService.INSTANCE)
 		}
 	}
 

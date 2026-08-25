@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -48,6 +50,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import clara.app.system.chat.ChatModel
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.ServiceClaraDataSource
@@ -82,14 +86,12 @@ class MainActivity : ComponentActivity() {
 
 	override fun onStart() {
 		super.onStart()
+		cancelPendingBackgroundStop()
 		if (DataSyncService.hasPairing(this)) DataSyncService.start(this)
 	}
 
 	override fun onStop() {
-		if (!DataSyncService.keepLiveInBackground(this)) {
-			DataSyncService.stopLive(this)
-			if (DataSyncService.hasPairing(this)) ClaraBackgroundSync.enqueueCatchUp(this)
-		}
+		scheduleBackgroundStop(applicationContext)
 		super.onStop()
 	}
 
@@ -117,6 +119,32 @@ class MainActivity : ComponentActivity() {
 		super.onNewIntent(intent)
 		setIntent(intent)
 		pairingLink.value = intent.dataString
+	}
+
+	private companion object {
+		const val ACTIVITY_REPLACEMENT_GRACE_MS = 1_000L
+		val lifecycleHandler = Handler(Looper.getMainLooper())
+		var pendingBackgroundStop: Runnable? = null
+
+		fun cancelPendingBackgroundStop() {
+			pendingBackgroundStop?.let(lifecycleHandler::removeCallbacks)
+			pendingBackgroundStop = null
+		}
+
+		fun scheduleBackgroundStop(context: Context) {
+			cancelPendingBackgroundStop()
+			pendingBackgroundStop =
+				Runnable {
+					pendingBackgroundStop = null
+					val appStillVisible =
+						ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+					if (!appStillVisible && !DataSyncService.keepLiveInBackground(context)) {
+						DataSyncService.stopLive(context)
+						if (DataSyncService.hasPairing(context)) ClaraBackgroundSync.enqueueCatchUp(context)
+					}
+				}
+				.also { lifecycleHandler.postDelayed(it, ACTIVITY_REPLACEMENT_GRACE_MS) }
+		}
 	}
 }
 
