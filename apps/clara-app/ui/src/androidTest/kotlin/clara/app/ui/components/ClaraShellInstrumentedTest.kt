@@ -125,7 +125,7 @@ class ClaraShellInstrumentedTest {
 		compose.onNodeWithText("Large text chat").assertIsDisplayed()
 		compose.onNode(hasText("Chat") and hasClickAction()).assertIsDisplayed().assertIsSelected().assertHeightIsAtLeast(48.dp)
 		compose.onNodeWithText("Calendar").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-		compose.onNodeWithContentDescription("Connection: Private route").assertIsDisplayed()
-		compose.onNodeWithContentDescription("Clara thread: Private route").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Connection: Tor connected").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Clara thread: Tor connected").assertIsDisplayed()
 	}
 }
