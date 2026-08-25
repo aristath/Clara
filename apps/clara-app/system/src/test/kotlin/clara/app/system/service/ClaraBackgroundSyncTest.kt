@@ -7,6 +7,13 @@ import kotlin.test.assertEquals
 
 class ClaraBackgroundSyncTest {
 	@Test
+	fun `Tor is usable only after bootstrap reaches one hundred percent`() {
+		assertEquals(false, ClaraBackgroundSync.isTorBootstrapComplete(null))
+		assertEquals(false, ClaraBackgroundSync.isTorBootstrapComplete("NOTICE BOOTSTRAP PROGRESS=85 TAG=handshake"))
+		assertEquals(true, ClaraBackgroundSync.isTorBootstrapComplete("NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\""))
+	}
+
+	@Test
 	fun `bounded catch-up falls through direct failure to Tor`() =
 		runTest {
 			val attempted = mutableListOf<Pair<BoxEndpoint.Rung, Int?>>()

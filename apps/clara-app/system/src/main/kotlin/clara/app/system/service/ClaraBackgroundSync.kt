@@ -118,6 +118,9 @@ object ClaraBackgroundSync {
 		if (waitMs > 0) delay(waitMs)
 	}
 
+	internal fun isTorBootstrapComplete(phase: String?): Boolean =
+		TOR_BOOTSTRAP_COMPLETE.containsMatchIn(phase.orEmpty())
+
 	suspend fun runNow(context: Context): BackgroundSyncOutcome =
 		withContext(Dispatchers.IO) {
 			if (DataSyncService.INSTANCE != null) return@withContext BackgroundSyncOutcome.LIVE_CHANNEL_ACTIVE
@@ -227,7 +230,8 @@ object ClaraBackgroundSync {
 				val service = connected.await()
 				while (true) {
 					val port = service.getSocksPort()
-					if (port > 0 && socksListenerReady(port)) return@withTimeout port
+					val phase = runCatching { service.getInfo("status/bootstrap-phase") }.getOrNull()
+					if (port > 0 && isTorBootstrapComplete(phase) && socksListenerReady(port)) return@withTimeout port
 					delay(500)
 				}
 				error("Tor did not publish a SOCKS port")
@@ -269,6 +273,8 @@ object ClaraBackgroundSync {
 		}
 		return BackgroundSyncOutcome.RETRY
 	}
+
+	private val TOR_BOOTSTRAP_COMPLETE = Regex("(?:^|\\s)PROGRESS=100(?:\\s|$)")
 }
 
 class ClaraCatchUpWorker(
