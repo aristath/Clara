@@ -5,9 +5,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import clara.app.system.identity.DeviceIdentity
+import clara.app.system.files.LocalUploadStore
+import clara.app.system.files.RemoteFileSource
+import clara.app.system.files.UploadPurpose
 import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -69,6 +73,7 @@ class UpgradeInstallInstrumentedTest {
 		val download = File(context.cacheDir, DOWNLOAD_PATH)
 		assertTrue(download.parentFile!!.mkdirs() || download.parentFile!!.isDirectory)
 		download.writeText(DOWNLOAD_PAYLOAD)
+		seedPendingUpload()
 		assertTrue(
 			markers()
 				.edit()
@@ -99,6 +104,32 @@ class UpgradeInstallInstrumentedTest {
 		val download = File(context.cacheDir, DOWNLOAD_PATH)
 		assertTrue(download.isFile)
 		assertEquals(DOWNLOAD_PAYLOAD, download.readText())
+		val upload = runBlocking { LocalUploadStore(context).pending().single() }
+		assertEquals(UPLOAD_ID, upload.uploadId)
+		assertEquals(RemoteFileSource.WORKSPACE, upload.source)
+		assertEquals(UploadPurpose.WORKSPACE, upload.purpose)
+		assertEquals(UPLOAD_REMOTE_PATH, upload.path)
+		assertEquals(UPLOAD_FILENAME, upload.filename)
+		assertEquals(UPLOAD_MIME_TYPE, upload.mimeType)
+		assertTrue(upload.overwrite)
+		assertEquals(UPLOAD_PAYLOAD, upload.file.readText())
+	}
+
+	private fun seedPendingUpload() {
+		val directory = File(context.cacheDir, "${LocalUploadStore.DIRECTORY}/$UPLOAD_ID")
+		assertTrue(directory.mkdirs() || directory.isDirectory)
+		File(directory, "content").writeText(UPLOAD_PAYLOAD)
+		File(directory, "upload.json").writeText(
+			buildJsonObject {
+				put("uploadId", UPLOAD_ID)
+				put("source", RemoteFileSource.WORKSPACE.name)
+				put("purpose", UploadPurpose.WORKSPACE.name)
+				put("path", UPLOAD_REMOTE_PATH)
+				put("filename", UPLOAD_FILENAME)
+				put("mimeType", UPLOAD_MIME_TYPE)
+				put("overwrite", true)
+			}.toString(),
+		)
 	}
 
 	private fun currentVersionCode(): Long =
@@ -120,6 +151,11 @@ class UpgradeInstallInstrumentedTest {
 		const val OUTBOX_KEY = "upgrade-outbox"
 		const val DOWNLOAD_PATH = "clara-downloads/upgrade/verified.txt"
 		const val DOWNLOAD_PAYLOAD = "hash-verified download retained across APK replacement"
+		const val UPLOAD_ID = "01234567-89ab-4def-8abc-0123456789ab"
+		const val UPLOAD_REMOTE_PATH = "notes/upgrade.txt"
+		const val UPLOAD_FILENAME = "upgrade.txt"
+		const val UPLOAD_MIME_TYPE = "text/plain"
+		const val UPLOAD_PAYLOAD = "staged upload retained across APK replacement"
 		val BOX_PUBLIC_KEY: String = Base64.getEncoder().encodeToString(ByteArray(32) { 23 })
 	}
 }
