@@ -50,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -109,6 +111,12 @@ fun ClaraShell(
 ) {
 	val drawerState = rememberDrawerState(DrawerValue.Closed)
 	val scope = rememberCoroutineScope()
+	val focusManager = LocalFocusManager.current
+	val keyboard = LocalSoftwareKeyboardController.current
+	val dismissInput = {
+		focusManager.clearFocus(force = true)
+		keyboard?.hide()
+	}
 	ModalNavigationDrawer(
 		drawerState = drawerState,
 		drawerContent = {
@@ -130,6 +138,7 @@ fun ClaraShell(
 							label = { Text(item.destination.label) },
 							selected = navigation.destination == item.destination,
 							onClick = {
+								dismissInput()
 								onNavigate(NavigationAction.Select(item.destination))
 								scope.launch { drawerState.close() }
 							},
@@ -150,13 +159,13 @@ fun ClaraShell(
 						}
 					},
 					navigationIcon = {
-						IconButton(onClick = { scope.launch { drawerState.open() } }) {
+						IconButton(onClick = { dismissInput(); scope.launch { drawerState.open() } }) {
 							Icon(Icons.Outlined.Menu, contentDescription = "Open navigation menu")
 						}
 					},
 					actions = {
 						if (syncIssueCount > 0 && navigation.destination != AppDestination.DIAGNOSTICS) {
-							IconButton(onClick = { onNavigate(NavigationAction.Select(AppDestination.DIAGNOSTICS)) }) {
+							IconButton(onClick = { dismissInput(); onNavigate(NavigationAction.Select(AppDestination.DIAGNOSTICS)) }) {
 								BadgedBox(
 									badge = {
 										Badge(containerColor = MaterialTheme.colorScheme.error) {
