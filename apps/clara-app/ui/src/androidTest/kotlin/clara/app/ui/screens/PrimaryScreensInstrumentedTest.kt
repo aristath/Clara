@@ -359,10 +359,19 @@ class PrimaryScreensInstrumentedTest {
 	@Test
 	fun calendarCreatesEditsDeletesAndNavigatesEvents() {
 		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
-		val source = FakePrimarySource(rows = mapOf("events" to listOf(eventRow(start))))
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"todos" to listOf(datedTodoRow(start.plusHours(2))),
+					),
+			)
 		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source)) } }
 
 		compose.onNodeWithText("Planning").assertIsDisplayed()
+		compose.onNodeWithText("Calendar commitment").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Complete Calendar commitment").performClick()
 		compose.onNodeWithText("Month").performClick()
 		compose.onNodeWithContentDescription("Next month").performClick()
 		compose.onNodeWithText("Agenda").performClick()
@@ -382,9 +391,9 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Delete", useUnmergedTree = true).performClick()
 
 		compose.runOnIdle {
-			assertEquals(listOf("event.create", "event.update", "event.delete"), source.enqueued.map { it.first })
-			assertEquals("Review", source.enqueued.first().second["title"]?.toString()?.trim('"'))
-			assertEquals("UTC", source.enqueued.first().second["at"]?.jsonObject?.get("timeZone")?.toString()?.trim('"'))
+			assertEquals(listOf("todo.update", "event.create", "event.update", "event.delete"), source.enqueued.map { it.first })
+			assertEquals("Review", source.enqueued[1].second["title"]?.toString()?.trim('"'))
+			assertEquals("UTC", source.enqueued[1].second["at"]?.jsonObject?.get("timeZone")?.toString()?.trim('"'))
 			assertEquals(7, source.enqueued.last().second["id"]?.toString()?.toInt())
 		}
 	}
@@ -540,6 +549,25 @@ private fun eventRow(start: LocalDateTime): JsonObject =
 			put("timeZone", "Europe/Athens")
 		})
 		put("metadata", buildJsonObject { put("location", "Studio") })
+	}
+
+private fun datedTodoRow(due: LocalDateTime): JsonObject =
+	buildJsonObject {
+		put("id", 11)
+		put("title", "Calendar commitment")
+		put("description", "From todos")
+		put("done", false)
+		put("priority", "high")
+		put(
+			"due_at",
+			buildJsonObject {
+				put("year", due.year)
+				put("month", due.monthValue)
+				put("day", due.dayOfMonth)
+				put("hour", due.hour)
+				put("minute", due.minute)
+			},
+		)
 	}
 
 private fun todoRows(): List<JsonObject> =

@@ -1,5 +1,6 @@
 package clara.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -49,9 +52,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.QuietCard
+import clara.app.ui.design.Amber
 import clara.app.ui.model.bool
 import clara.app.ui.model.int
 import clara.app.ui.model.objectValue
@@ -85,6 +90,16 @@ data class EventRow(
 	val recurrence: String?,
 	val location: String,
 	val timeZone: String,
+)
+
+data class DatedTodoRow(
+	val id: Int,
+	val title: String,
+	val description: String,
+	val done: Boolean,
+	val priority: String,
+	val due: LocalDateTime,
+	val allDay: Boolean,
 )
 
 data class EventDraft(
@@ -193,11 +208,34 @@ private fun eventRows(rows: List<JsonObject>): List<EventRow> =
 		)
 	}.sortedBy { it.start }
 
+internal fun datedTodoRows(rows: List<JsonObject>): List<DatedTodoRow> =
+	rows.mapNotNull { row ->
+		val due = row.objectValue("due_at", "dueAt") ?: return@mapNotNull null
+		val year = due.int("year") ?: return@mapNotNull null
+		val month = due.int("month") ?: return@mapNotNull null
+		val day = due.int("day") ?: return@mapNotNull null
+		val date =
+			runCatching { LocalDateTime.of(year, month, day, due.int("hour") ?: 0, due.int("minute") ?: 0) }
+				.getOrNull() ?: return@mapNotNull null
+		DatedTodoRow(
+			id = row.int("id") ?: return@mapNotNull null,
+			title = row.string("title") ?: "Untitled",
+			description = row.string("description").orEmpty(),
+			done = row.bool("done") ?: false,
+			priority = row.string("priority") ?: "normal",
+			due = date,
+			allDay = due.int("hour") == null,
+		)
+	}.sortedBy { it.due }
+
 @Composable
 fun CalendarScreen(repository: ClaraRepository) {
-	val flow = remember(repository) { repository.observeRows("events") }
-	val raw by flow.collectAsState(initial = repository.rows("events"))
-	val events = remember(raw) { eventRows(raw) }
+	val eventFlow = remember(repository) { repository.observeRows("events") }
+	val todoFlow = remember(repository) { repository.observeRows("todos") }
+	val rawEvents by eventFlow.collectAsState(initial = repository.rows("events"))
+	val rawTodos by todoFlow.collectAsState(initial = repository.rows("todos"))
+	val events = remember(rawEvents) { eventRows(rawEvents) }
+	val todos = remember(rawTodos) { datedTodoRows(rawTodos) }
 	var modeName by rememberSaveable { mutableStateOf(CalendarMode.AGENDA.name) }
 	var monthValue by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
 	var selectedDateValue by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
@@ -230,8 +268,25 @@ fun CalendarScreen(repository: ClaraRepository) {
 				TextButton(onClick = { monthValue = YearMonth.now().toString(); selectedDateValue = LocalDate.now().toString() }) { Text("Today") }
 			}
 			when (mode) {
-				CalendarMode.MONTH -> MonthView(month, selectedDate, events, { monthValue = it.toString() }, { selectedDateValue = it.toString() }, { openEditor(it.id.toString()) })
-				CalendarMode.AGENDA -> AgendaView(events, onEdit = { openEditor(it.id.toString()) }, onDelete = { deleting = it })
+				CalendarMode.MONTH ->
+					MonthView(
+						month,
+						selectedDate,
+						events,
+						todos,
+						{ monthValue = it.toString() },
+						{ selectedDateValue = it.toString() },
+						{ openEditor(it.id.toString()) },
+						{ todo -> repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
+					)
+				CalendarMode.AGENDA ->
+					AgendaView(
+						events,
+						todos,
+						onEdit = { openEditor(it.id.toString()) },
+						onDelete = { deleting = it },
+						onToggleTodo = { todo -> repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
+					)
 			}
 		}
 		FloatingActionButton(onClick = { openEditor(NEW_EVENT_TARGET) }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
@@ -300,9 +355,11 @@ private fun MonthView(
 	month: YearMonth,
 	selected: LocalDate,
 	events: List<EventRow>,
+	todos: List<DatedTodoRow>,
 	onMonth: (YearMonth) -> Unit,
 	onSelect: (LocalDate) -> Unit,
 	onEdit: (EventRow) -> Unit,
+	onToggleTodo: (DatedTodoRow) -> Unit,
 ) {
 	Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
 		Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -323,7 +380,8 @@ private fun MonthView(
 			items(leading) { Spacer(Modifier.aspectRatio(1f)) }
 			items(month.lengthOfMonth()) { index ->
 				val day = month.atDay(index + 1)
-				val count = events.count { it.start.toLocalDate() == day }
+				val eventCount = events.count { it.start.toLocalDate() == day }
+				val todoCount = todos.count { it.due.toLocalDate() == day }
 				Surface(
 					shape = MaterialTheme.shapes.small,
 					color = if (day == selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
@@ -331,29 +389,103 @@ private fun MonthView(
 				) {
 					Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
 						Text("${day.dayOfMonth}", style = MaterialTheme.typography.bodyMedium)
-						if (count > 0) Text("$count", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+						if (eventCount + todoCount > 0) {
+							Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+								if (eventCount > 0) CalendarCount(eventCount, MaterialTheme.colorScheme.primary, "events")
+								if (todoCount > 0) CalendarCount(todoCount, Amber, "todos")
+							}
+						}
 					}
 				}
 			}
 		}
 		Text(selected.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 8.dp))
 		LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-			items(events.filter { it.start.toLocalDate() == selected }, key = { it.id }) { EventCard(it, onEdit = { onEdit(it) }) }
+			val dayItems = calendarAgendaRows(events, todos).filter { it.start.toLocalDate() == selected }
+			items(dayItems, key = { it.key }) { item ->
+				item.event?.let { event -> EventCard(event, onEdit = { onEdit(event) }) }
+				item.todo?.let { todo -> TodoCalendarCard(todo, onToggle = { onToggleTodo(todo) }) }
+			}
 		}
+	}
+}
+
+@Composable
+private fun CalendarCount(count: Int, color: androidx.compose.ui.graphics.Color, label: String) {
+	Row(
+		horizontalArrangement = Arrangement.spacedBy(2.dp),
+		verticalAlignment = Alignment.CenterVertically,
+		modifier = Modifier.semantics { contentDescription = "$count $label" },
+	) {
+		Box(Modifier.size(5.dp).background(color, MaterialTheme.shapes.extraSmall))
+		if (count > 1) Text("$count", style = MaterialTheme.typography.labelSmall, color = color)
 	}
 }
 
 @Composable
 private fun AgendaView(
 	events: List<EventRow>,
+	todos: List<DatedTodoRow>,
 	onEdit: (EventRow) -> Unit,
 	onDelete: (EventRow) -> Unit,
+	onToggleTodo: (DatedTodoRow) -> Unit,
 ) {
-	val upcoming = events.filter { it.start.toLocalDate() >= LocalDate.now() }
+	val upcoming = calendarAgendaRows(events, todos).filter { it.start.toLocalDate() >= LocalDate.now() }
 	LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 		if (upcoming.isEmpty()) item { Text("Your calendar is clear", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp)) }
-		items(upcoming, key = { it.id }) { event -> EventCard(event, { onEdit(event) }, { onDelete(event) }) }
+		items(upcoming, key = { it.key }) { item ->
+			item.event?.let { event -> EventCard(event, { onEdit(event) }, { onDelete(event) }) }
+			item.todo?.let { todo -> TodoCalendarCard(todo, onToggle = { onToggleTodo(todo) }) }
+		}
 		item { Spacer(Modifier.padding(bottom = 80.dp)) }
+	}
+}
+
+internal data class CalendarAgendaRow(
+	val key: String,
+	val start: LocalDateTime,
+	val event: EventRow? = null,
+	val todo: DatedTodoRow? = null,
+)
+
+internal fun calendarAgendaRows(events: List<EventRow>, todos: List<DatedTodoRow>): List<CalendarAgendaRow> =
+	(events.map { CalendarAgendaRow("event:${it.id}", it.start, event = it) } +
+		todos.map { CalendarAgendaRow("todo:${it.id}", it.due, todo = it) }).sortedWith(
+		compareBy<CalendarAgendaRow> { it.start }.thenBy { it.key },
+	)
+
+@Composable
+private fun TodoCalendarCard(todo: DatedTodoRow, onToggle: () -> Unit) {
+	QuietCard(onClick = onToggle) {
+		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+			Icon(
+				Icons.Outlined.TaskAlt,
+				contentDescription = null,
+				tint = if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else Amber,
+			)
+			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+					Text(
+						todo.title,
+						style = MaterialTheme.typography.titleMedium,
+						textDecoration = if (todo.done) TextDecoration.LineThrough else null,
+					)
+					Text("TO DO", style = MaterialTheme.typography.labelSmall, color = Amber)
+				}
+				Text(
+					if (todo.allDay) todo.due.toLocalDate().format(DateTimeFormatter.ofPattern("EEE, d MMM")) + " · due" else todo.due.format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm")) + " · due",
+					style = MaterialTheme.typography.labelMedium,
+					color = Amber,
+				)
+				if (todo.description.isNotBlank()) Text(todo.description, style = MaterialTheme.typography.bodyMedium)
+				if (todo.priority != "normal") Text(todo.priority.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			}
+			Checkbox(
+				checked = todo.done,
+				onCheckedChange = { onToggle() },
+				modifier = Modifier.semantics { contentDescription = "${if (todo.done) "Reopen" else "Complete"} ${todo.title}" },
+			)
+		}
 	}
 }
 
