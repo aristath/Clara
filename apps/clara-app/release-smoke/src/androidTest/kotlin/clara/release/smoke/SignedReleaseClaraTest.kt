@@ -28,7 +28,7 @@ class SignedReleaseClaraTest {
 		val packageInfo = context.packageManager.getPackageInfo(CLARA_PACKAGE, 0)
 		val device = UiDevice.getInstance(instrumentation)
 
-		assertEquals("2026.8.24", packageInfo.versionName)
+		assertEquals("2026.8.25", packageInfo.versionName)
 		assertFalse(packageInfo.applicationInfo!!.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
 
 		val encoded = requireNotNull(arguments.getString(ARG_PAIRING_PAYLOAD))
