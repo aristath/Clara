@@ -25,3 +25,4 @@ rootProject.name = "clara-app"
 include(":core")
 include(":system")
 include(":ui")
+include(":release-smoke")
