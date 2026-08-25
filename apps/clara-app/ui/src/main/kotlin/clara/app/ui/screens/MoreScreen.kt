@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import clara.app.ui.components.QuietCard
 import clara.app.ui.navigation.AppDestination
@@ -51,7 +52,7 @@ private val moreItems =
 @Composable
 fun MoreScreen(onOpen: (AppDestination) -> Unit) {
 	LazyColumn(
-		modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+		modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).testTag("more-list"),
 		verticalArrangement = Arrangement.spacedBy(10.dp),
 	) {
 		item {
