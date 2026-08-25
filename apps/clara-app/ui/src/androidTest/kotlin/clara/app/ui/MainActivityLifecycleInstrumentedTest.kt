@@ -1,0 +1,100 @@
+package clara.app.ui
+
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.util.Base64
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import clara.app.system.service.DataSyncService
+import clara.app.system.sync.MirrorDb
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MainActivityLifecycleInstrumentedTest {
+	@get:Rule
+	val compose = createEmptyComposeRule()
+
+	private val context
+		get() = ApplicationProvider.getApplicationContext<Context>()
+
+	@Before
+	fun seedOfflinePhone() {
+		DataSyncService.unpair(context)
+		DataSyncService.savePairing(
+			context = context,
+			boxPubkeyB64 = Base64.encodeToString(ByteArray(32) { it.toByte() }, Base64.NO_WRAP),
+			user = "offline-user",
+			host = "127.0.0.1",
+			port = 1,
+		)
+		MirrorDb(context).use { db ->
+			val todo = buildJsonObject {
+				put("id", TODO_ID)
+				put("title", TODO_TITLE)
+				put("description", "Available without the box")
+				put("priority", "high")
+				put("done", false)
+			}
+			db.upsertRows("todos", mapOf("todos:$TODO_ID" to todo.toString()))
+		}
+	}
+
+	@After
+	fun eraseOfflinePhone() {
+		DataSyncService.unpair(context)
+	}
+
+	@Test
+	fun cachedTodoAndDraftSurviveLiteralRotationAndActivityRecreation() {
+		ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+			compose.onNodeWithText("Todos").performClick()
+			compose.onNodeWithText(TODO_TITLE).assertExists()
+			compose.onNodeWithText("Available without the box").assertExists()
+			compose.runOnIdle { assertFalse(DataSyncService.connectionState.value.connected) }
+
+			compose.onNodeWithContentDescription("Edit $TODO_TITLE").performClick()
+			compose.onNode(hasText(TODO_TITLE) and hasSetTextAction()).performTextReplacement(DRAFT_TITLE)
+			compose.waitUntil(timeoutMillis = 5_000) {
+				MirrorDb(context).use { db -> db.loadDraft("todo:$TODO_ID")?.contains(DRAFT_TITLE) == true }
+			}
+
+			scenario.onActivity { activity -> activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+			compose.waitUntil(timeoutMillis = 15_000) {
+				context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+			}
+			compose.onNodeWithText("Edit todo").assertExists()
+			compose.onNode(hasText(DRAFT_TITLE) and hasSetTextAction()).assertExists()
+			compose.onNodeWithText(TODO_TITLE).assertExists()
+
+			scenario.recreate()
+			compose.waitUntil(timeoutMillis = 15_000) {
+				compose.onAllNodes(hasText(DRAFT_TITLE) and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+			}
+			compose.onNodeWithText("Edit todo").assertExists()
+			compose.onNodeWithText(TODO_TITLE).assertExists()
+			scenario.onActivity { activity -> activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+		}
+	}
+
+	private companion object {
+		const val TODO_ID = 90_001
+		const val TODO_TITLE = "Offline rotation todo"
+		const val DRAFT_TITLE = "Offline rotation draft"
+	}
+}
