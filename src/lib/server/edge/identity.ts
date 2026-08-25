@@ -227,27 +227,22 @@ function certValidAgainstIdentity(certPath: string, idKeyPath: string, isRoot: b
 /**
  * The QR payload: a compact URL-style string the app parses at pairing.
  *
- * v3: carries the box identity (pk), the LAN endpoint (host:port — the
- * app tries it first but authenticates it with the identity pin), the Tor
- * onion (the private global fallback — the v3 HS address tor derived for the
- * box; NOT derivable from pk, so it must be carried here), and a one-time
+ * v3: carries the box identity (pk), the Tor onion (the sole transport and
+ * the v3 hidden-service address Tor derived for the box; NOT derivable from
+ * pk, so it must be carried here), its port, and a one-time
  * pairing token minted for the web session's user — scanning is the entire
  * pairing interaction (no PIN, no manual entry). The token is single-use +
  * 5-min TTL; the QR is only shown on an already-authenticated web screen,
  * so nothing in it leaks to strangers.
  */
-export function pipeQrPayload(
-	port: number,
-	opts: { host: string; onion: string | null; token: string; expiresAt: number },
-): string {
+export function pipeQrPayload(port: number, opts: { onion: string; token: string; expiresAt: number }): string {
 	const identity = getBoxIdentity()
 	const params = new URLSearchParams({
 		pk: identity.publicKeyBase64,
-		host: opts.host,
 		port: String(port),
+		onion: opts.onion,
 		token: opts.token,
 		exp: String(opts.expiresAt),
 	})
-	if (opts.onion) params.set("onion", opts.onion)
 	return `clara-pipe://v3?${params.toString()}`
 }

@@ -101,12 +101,11 @@ describe("box identity", () => {
 		const spki = cert.publicKey.export({ type: "spki", format: "der" }) as Buffer
 		expect(spki.subarray(spki.length - 32).toString("base64")).toBe(first.publicKeyBase64)
 
-		// QR payload v3: identity + LAN hint + Tor onion (the global door —
-		// not derivable from the pubkey, so it must be carried) + one-time
+		// QR payload v3: identity + Tor onion (the sole transport and not
+		// derivable from the pubkey, so it must be carried) + one-time
 		// pairing token. (Query values are percent-encoded — base64's += —
 		// the app decodes them with URLSearchParams.)
 		const payload = pipeQrPayload(4100, {
-			host: "192.168.1.50",
 			onion: "xajmcc2cnvkifb4muio4wveo4bkoszhzzgthub5ql2v4lhujazuli7id.onion",
 			token: "tok123",
 			expiresAt: 1780000000000,
@@ -115,15 +114,11 @@ describe("box identity", () => {
 		expect(scheme).toBe("clara-pipe://v3")
 		const params = new URLSearchParams(query ?? "")
 		expect(params.get("pk")).toBe(first.publicKeyBase64)
-		expect(params.get("host")).toBe("192.168.1.50")
+		expect(params.has("host")).toBe(false)
 		expect(params.get("port")).toBe("4100")
 		expect(params.get("onion")).toBe("xajmcc2cnvkifb4muio4wveo4bkoszhzzgthub5ql2v4lhujazuli7id.onion")
 		expect(params.get("token")).toBe("tok123")
 		expect(params.get("exp")).toBe("1780000000000")
-
-		// No onion (tor not up yet): the field is simply absent.
-		const bare = pipeQrPayload(4100, { host: "h", onion: null, token: "t", expiresAt: 1 })
-		expect(new URLSearchParams(bare.split("?")[1] ?? "").has("onion")).toBe(false)
 	})
 })
 

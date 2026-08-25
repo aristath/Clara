@@ -169,7 +169,9 @@ function startPipeServer(port: number): Promise<PipeServer> {
 
 	return new Promise((resolve, reject) => {
 		server.once("error", reject)
-		server.listen(port, "0.0.0.0", () => {
+		// The onion service is the only client transport. Never expose the TLS
+		// pipe directly on a LAN, WAN, or container interface.
+		server.listen(port, "127.0.0.1", () => {
 			server.removeListener("error", reject)
 			resolve({
 				port,
