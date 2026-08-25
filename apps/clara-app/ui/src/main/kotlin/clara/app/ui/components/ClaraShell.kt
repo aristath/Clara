@@ -120,6 +120,9 @@ fun ClaraShell(
 	val drawerState = rememberDrawerState(DrawerValue.Closed)
 	val scope = rememberCoroutineScope()
 	var chatsExpanded by rememberSaveable { mutableStateOf(true) }
+	var archivedChatsExpanded by rememberSaveable { mutableStateOf(false) }
+	val currentChatSessions = chatSessions.filterNot(ChatSession::archived)
+	val archivedChatSessions = chatSessions.filter(ChatSession::archived)
 	val focusManager = LocalFocusManager.current
 	val keyboard = LocalSoftwareKeyboardController.current
 	val dismissInput = {
@@ -185,7 +188,7 @@ fun ClaraShell(
 							)
 						}
 						if (drawerItem.destination == AppDestination.CHAT && chatsExpanded) {
-							items(chatSessions, key = { "chat-${it.id}" }) { session ->
+							items(currentChatSessions, key = { "chat-${it.id}" }) { session ->
 								NavigationDrawerItem(
 									modifier =
 										Modifier
@@ -200,19 +203,53 @@ fun ClaraShell(
 											onChatSessionSelected(session.id)
 										}
 									},
-									icon =
-										if (session.archived) {
-											{ Icon(Icons.Outlined.Archive, contentDescription = null) }
-										} else {
-											{ Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null) }
-										},
-									badge =
-										if (session.archived) {
-											{ Text("Archived", style = MaterialTheme.typography.labelSmall) }
-										} else {
-											null
-										},
+									icon = { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null) },
 								)
+							}
+							if (archivedChatSessions.isNotEmpty()) {
+								item(key = "archived-chats") {
+									NavigationDrawerItem(
+										modifier =
+											Modifier
+												.padding(start = 32.dp)
+												.semantics {
+													contentDescription =
+														if (archivedChatsExpanded) "Collapse archived chats" else "Expand archived chats"
+												},
+										label = { Text("Archived (${archivedChatSessions.size})") },
+										selected =
+											navigation.destination == AppDestination.CHAT &&
+												archivedChatSessions.any { it.id == activeChatSessionId },
+										onClick = { archivedChatsExpanded = !archivedChatsExpanded },
+										icon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
+										badge = {
+											Icon(
+												if (archivedChatsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+												contentDescription = null,
+											)
+										},
+									)
+								}
+							}
+							if (archivedChatsExpanded) {
+								items(archivedChatSessions, key = { "archived-chat-${it.id}" }) { session ->
+									NavigationDrawerItem(
+										modifier =
+											Modifier
+												.padding(start = 64.dp)
+												.semantics { contentDescription = "Open archived chat: ${session.name}" },
+										label = { Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+										selected = navigation.destination == AppDestination.CHAT && activeChatSessionId == session.id,
+										onClick = {
+											dismissInput()
+											scope.launch {
+												drawerState.close()
+												onChatSessionSelected(session.id)
+											}
+										},
+										icon = { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null) },
+									)
+								}
 							}
 						}
 					}

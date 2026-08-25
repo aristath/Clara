@@ -103,12 +103,15 @@ class ClaraShellInstrumentedTest {
 
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
 		compose.onNodeWithContentDescription("Open chat: Garden plans").assertIsDisplayed().assertIsSelected()
-		compose.onNodeWithContentDescription("Open chat: Archived planning").assertIsDisplayed()
-		compose.onNodeWithText("Archived").assertIsDisplayed()
+		compose.onNodeWithText("Archived (1)").assertIsDisplayed()
+		compose.onAllNodesWithContentDescription("Open archived chat: Archived planning").assertCountEquals(0)
+		compose.onNodeWithContentDescription("Expand archived chats").performClick()
+		compose.onNodeWithContentDescription("Open archived chat: Archived planning").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Collapse previous chats").performClick()
 		compose.onAllNodesWithContentDescription("Open chat: Garden plans").assertCountEquals(0)
+		compose.onAllNodesWithContentDescription("Open archived chat: Archived planning").assertCountEquals(0)
 		compose.onNodeWithContentDescription("Expand previous chats").performClick()
-		compose.onNodeWithContentDescription("Open chat: Archived planning").performClick()
+		compose.onNodeWithContentDescription("Open archived chat: Archived planning").performClick()
 
 		compose.runOnIdle { assertEquals("session-archived", selectedSession) }
 	}
