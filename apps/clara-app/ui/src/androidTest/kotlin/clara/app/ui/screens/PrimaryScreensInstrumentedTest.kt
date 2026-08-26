@@ -63,6 +63,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -472,6 +473,68 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun sharedDocumentUploadsIntoClaraFilesAndSendsAsUntrustedContext() {
+		val local = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "shared-agenda.ics").apply {
+			writeText("BEGIN:VCALENDAR\nEND:VCALENDAR")
+		}
+		val pending =
+			PendingUpload(
+				file = local,
+				source = clara.app.system.files.RemoteFileSource.WORKSPACE,
+				purpose = clara.app.system.files.UploadPurpose.CHAT,
+				path = "Incoming/Android/${java.util.UUID.randomUUID()}/agenda.ics",
+				filename = "agenda.ics",
+				mimeType = "text/calendar",
+			)
+		val source =
+			FakePrimarySource(
+				rpc = mapOf("agents.list" to buildJsonArray {}),
+				uploadResult = UploadResult(pending.uploadId, buildJsonObject { put("path", pending.path) }),
+			)
+		val controller = FakeChatController()
+		val actions = FakeChatImageActions(pending, restored = listOf(pending))
+		compose.setContent {
+			ClaraTheme {
+				ChatSurface(
+					ClaraRepository(source),
+					controller,
+					providedImageActions = actions,
+					pendingUploadRevision = 1,
+				)
+			}
+		}
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("agenda.ics").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithContentDescription("Send message").performClick()
+
+		compose.runOnIdle {
+			assertEquals(listOf("agenda.ics"), controller.sentExternalContexts.map { it.label })
+			assertEquals("@/${pending.path}", controller.sentExternalContexts.single().uri)
+			assertEquals(listOf(pending.uploadId), actions.discarded)
+			assertEquals(emptyList<ChatPart.ExternalContext>(), controller.persistedExternalContexts.last())
+		}
+	}
+
+	@Test
+	fun quickTodoRequestOpensTheRealTodoEditor() {
+		val source = FakePrimarySource()
+		compose.setContent {
+			ClaraTheme {
+				TodosScreen(ClaraRepository(source), initialCreateRequest = "shortcut-1", requestReminderAccess = {})
+			}
+		}
+
+		compose.onNodeWithText("New todo").assertIsDisplayed()
+		compose.onNodeWithText("Title").performTextInput("From launcher")
+		compose.onNodeWithText("Save").performClick()
+
+		compose.runOnIdle {
+			assertEquals("todo.create", source.enqueued.single().first)
+			assertEquals("From launcher", source.enqueued.single().second["title"]?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
 	fun calendarCreatesEditsDeletesAndNavigatesEvents() {
 		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
 		val source =
@@ -663,6 +726,7 @@ private fun ChatTestApp(
 private class FakeChatController(
 	private val messages: List<ChatMsg> = emptyList(),
 	private val sessions: List<ChatSession> = listOf(ChatSession("session-1", "Project", 1)),
+	initialExternalContexts: List<ChatPart.ExternalContext> = emptyList(),
 ) : ChatController {
 	override var activeSessionId: String? = "session-1"
 	val sent = mutableListOf<String>()
@@ -670,9 +734,11 @@ private class FakeChatController(
 	val sentImages = mutableListOf<ChatPart.Image>()
 	val sentExternalContexts = mutableListOf<ChatPart.ExternalContext>()
 	val persistedImages = mutableListOf<List<ChatPart.Image>>()
+	val persistedExternalContexts = mutableListOf<List<ChatPart.ExternalContext>>()
 	val truncatedBefore = mutableListOf<String>()
 	val retried = mutableListOf<String>()
 	private var draftValue = ""
+	private var externalContextDraft = initialExternalContexts
 	var selectedTemperature = 0.7
 	var contextUsage: Long? = null
 	var selectedSkill: String? = null
@@ -706,6 +772,11 @@ private class FakeChatController(
 	override fun updateDraft(value: String) { draftValue = value }
 	override fun draftImages(): List<ChatPart.Image> = emptyList()
 	override fun updateDraftImages(images: List<ChatPart.Image>) { persistedImages += images }
+	override fun draftExternalContexts(): List<ChatPart.ExternalContext> = externalContextDraft
+	override fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>) {
+		externalContextDraft = contexts
+		persistedExternalContexts += contexts
+	}
 	override fun attach(): () -> Unit = {}
 }
 
@@ -740,11 +811,13 @@ internal class FakePrimarySource(
 
 private class FakeChatImageActions(
 	private val staged: PendingUpload,
+	private val restored: List<PendingUpload> = emptyList(),
 ) : ChatImageUiActions {
 	val discarded = mutableListOf<String>()
 
 	override suspend fun stageImage(uri: Uri): PendingUpload = staged
-	override suspend fun pendingUploads(): List<PendingUpload> = emptyList()
+	override suspend fun stageShared(uri: Uri, declaredMimeType: String?): PendingUpload = staged
+	override suspend fun pendingUploads(): List<PendingUpload> = restored
 	override suspend fun discardUpload(uploadId: String) { discarded += uploadId }
 	override suspend fun decodePreview(download: DownloadedFile): ImageBitmap? = null
 	override fun open(download: DownloadedFile) = Unit

@@ -64,6 +64,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -131,6 +133,10 @@ fun ChatSurface(
 	headerAction: ChatHeaderAction? = null,
 	onHeaderActionHandled: () -> Unit = {},
 	onHeaderStateChanged: (ChatHeaderState) -> Unit = {},
+	draftRefreshRequest: String? = null,
+	composerFocusRequest: String? = null,
+	pendingUploadRevision: Int = 0,
+	invocationError: String? = null,
 ) {
 	val context = LocalContext.current
 	val focusManager = LocalFocusManager.current
@@ -142,6 +148,7 @@ fun ChatSurface(
 	val defaultImageActions = remember(context) { AndroidChatImageUiActions(context) }
 	val imageActions = providedImageActions ?: defaultImageActions
 	val scope = rememberCoroutineScope()
+	val composerFocus = remember { FocusRequester() }
 	val mirrorRevision by DataSyncService.dataRevision.collectAsState()
 	var liveRevision by remember { mutableIntStateOf(0) }
 	var rename by remember { mutableStateOf(false) }
@@ -161,6 +168,7 @@ fun ChatSurface(
 	var temperature by remember { mutableStateOf(controller.temperature()) }
 	var draft by remember(controller.activeSessionId) { mutableStateOf(controller.draft()) }
 	var draftImages by remember(controller.activeSessionId) { mutableStateOf(controller.draftImages()) }
+	var draftExternalContexts by remember(controller.activeSessionId) { mutableStateOf(controller.draftExternalContexts()) }
 	var pendingUploads by remember { mutableStateOf<List<PendingUpload>>(emptyList()) }
 	var activeUpload by remember { mutableStateOf<PendingUpload?>(null) }
 	var uploadSent by remember { mutableStateOf(0L) }
@@ -177,6 +185,11 @@ fun ChatSurface(
 		controller.updateDraftImages(images)
 	}
 
+	fun setExternalContexts(contexts: List<ChatPart.ExternalContext>) {
+		draftExternalContexts = contexts
+		controller.updateDraftExternalContexts(contexts)
+	}
+
 	fun startUpload(pending: PendingUpload) {
 		uploadJob?.cancel()
 		activeUpload = pending
@@ -185,6 +198,7 @@ fun ChatSurface(
 		uploadError = null
 		uploadJob =
 			scope.launch {
+				var completed = false
 				val result =
 					withContext(Dispatchers.IO) {
 						repository.upload(pending) { sent, total ->
@@ -197,19 +211,28 @@ fun ChatSurface(
 						}
 					}
 				if (result.isSuccess) {
-					val image = result.getOrNull()?.result?.let(::imageFromUpload)
-					if (image != null) {
-						setImages((draftImages + image).distinctBy { it.assetId })
+					val uploaded = result.getOrNull()?.result
+					val image = uploaded?.let(::imageFromUpload)
+					val externalContext = uploaded?.let { externalContextFromUpload(pending, it) }
+					if (image != null || externalContext != null) {
+						if (image != null) setImages((draftImages + image).distinctBy { it.assetId })
+						if (externalContext != null) {
+							setExternalContexts(
+								(draftExternalContexts + externalContext).distinctBy { context -> context.source to context.uri },
+							)
+						}
 						runCatching { withContext(Dispatchers.IO) { imageActions.discardUpload(pending.uploadId) } }
 						pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
+						completed = true
 					} else {
-						uploadError = "Clara returned an invalid image attachment"
+						uploadError = "Clara returned invalid attachment metadata"
 					}
 				} else {
 					uploadError = result.exceptionOrNull()?.message ?: "Image upload failed"
 				}
 				activeUpload = null
 				uploadJob = null
+				if (completed && connection.connected) pendingUploads.firstOrNull()?.let(::startUpload)
 			}
 	}
 
@@ -263,8 +286,23 @@ fun ChatSurface(
 		val health = repository.read("health.get").getOrNull() as? JsonObject
 		chatSettings = parseChatSettings(settings, health)
 	}
-	LaunchedEffect(imageActions) {
-		pendingUploads = runCatching { imageActions.pendingUploads() }.getOrDefault(emptyList())
+	LaunchedEffect(imageActions, pendingUploadRevision, connection.connected) {
+		val restored = runCatching { imageActions.pendingUploads() }.getOrDefault(emptyList())
+		pendingUploads = restored
+		if (connection.connected && activeUpload == null) restored.firstOrNull()?.let(::startUpload)
+	}
+	LaunchedEffect(draftRefreshRequest) {
+		if (draftRefreshRequest != null) {
+			draft = controller.draft()
+			draftImages = controller.draftImages()
+			draftExternalContexts = controller.draftExternalContexts()
+		}
+	}
+	LaunchedEffect(composerFocusRequest) {
+		if (composerFocusRequest != null) {
+			composerFocus.requestFocus()
+			keyboard?.show()
+		}
 	}
 
 	val sessions = remember(mirrorRevision, liveRevision) { controller.sessions() }
@@ -300,11 +338,12 @@ fun ChatSurface(
 	}
 	LaunchedEffect(headerAction) {
 		when (headerAction) {
-			ChatHeaderAction.NEW_CHAT -> {
-				controller.newChat()
-				draft = controller.draft()
-				draftImages = controller.draftImages()
-			}
+				ChatHeaderAction.NEW_CHAT -> {
+					controller.newChat()
+					draft = controller.draft()
+					draftImages = controller.draftImages()
+					draftExternalContexts = controller.draftExternalContexts()
+				}
 			ChatHeaderAction.SETTINGS -> chatSettingsDialog = true
 			ChatHeaderAction.RENAME -> {
 				if (active != null) {
@@ -414,6 +453,24 @@ fun ChatSurface(
 				}
 			}
 		}
+		if (draftExternalContexts.isNotEmpty()) {
+			FlowRow(
+				modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+				horizontalArrangement = Arrangement.spacedBy(6.dp),
+				verticalArrangement = Arrangement.spacedBy(6.dp),
+			) {
+				draftExternalContexts.forEach { external ->
+					Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+						Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
+							Text(external.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 210.dp))
+							IconButton(
+								onClick = { setExternalContexts(draftExternalContexts.filterNot { it == external }) },
+							) { Icon(Icons.Outlined.Close, contentDescription = "Remove ${external.label}") }
+						}
+					}
+				}
+			}
+		}
 		pendingUploads.forEach { pending ->
 			UploadQueueCard(
 				pending = pending,
@@ -427,6 +484,9 @@ fun ChatSurface(
 		uploadError?.let {
 			Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
 		}
+		invocationError?.let {
+			Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
+		}
 		sendFeedback?.let {
 			Text(
 				it,
@@ -435,7 +495,7 @@ fun ChatSurface(
 				modifier = Modifier.padding(horizontal = 12.dp),
 			)
 		}
-		val hasComposerContent = draft.isNotBlank() || draftImages.isNotEmpty()
+		val hasComposerContent = draft.isNotBlank() || draftImages.isNotEmpty() || draftExternalContexts.isNotEmpty()
 		val stopAction = running && !hasComposerContent
 		Row(
 			Modifier.fillMaxWidth().padding(10.dp),
@@ -455,7 +515,7 @@ fun ChatSurface(
 			OutlinedTextField(
 				value = draft,
 				onValueChange = { draft = it; sendFeedback = null; sendFailed = false },
-				modifier = Modifier.weight(1f),
+				modifier = Modifier.weight(1f).focusRequester(composerFocus),
 				placeholder = { Text(if (running) "Steer Clara…" else "Message Clara…") },
 				minLines = 1,
 				maxLines = 6,
@@ -469,17 +529,18 @@ fun ChatSurface(
 						repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) })
 					} else {
 						val text = draft.trim()
-						val content = encodedChatContent(text, draftImages)
+						val content = encodedChatContent(text, draftImages, draftExternalContexts)
 						val queued =
 							if (running && active != null) {
 								repository.mutate("chat.steer", buildJsonObject { put("sessionId", active); put("content", content) }).isSuccess
 							} else {
-								controller.send(text, draftImages, selectedSkillId)
+								controller.send(text, draftImages, selectedSkillId, draftExternalContexts)
 							}
 						if (queued) {
 							sendFeedback = if (running) "Direction queued" else null
 							draft = ""
 							setImages(emptyList())
+							setExternalContexts(emptyList())
 							controller.updateDraft("")
 							if (!running) {
 								selectedSkillId = null
@@ -696,6 +757,23 @@ fun ChatSurface(
 			dismissButton = { TextButton(onClick = { agentDialog = false }) { Text("Cancel") } },
 		)
 	}
+}
+
+internal fun externalContextFromUpload(
+	pending: PendingUpload,
+	result: JsonObject,
+	capturedAt: Long = pending.file.lastModified().coerceAtLeast(0),
+): ChatPart.ExternalContext? {
+	if (pending.source != RemoteFileSource.WORKSPACE || pending.purpose != clara.app.system.files.UploadPurpose.CHAT) return null
+	val path = result.string("path") ?: pending.path ?: return null
+	if (path.isBlank()) return null
+	return ChatPart.ExternalContext(
+		source = "android_share",
+		label = pending.filename,
+		uri = "@/$path",
+		text = "Shared ${pending.mimeType} file available in Clara Files at @/$path",
+		capturedAt = capturedAt,
+	)
 }
 
 internal fun parseChatSettings(

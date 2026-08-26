@@ -12,6 +12,11 @@ import clara.app.system.files.UploadPurpose
 interface ChatImageUiActions {
 	suspend fun stageImage(uri: Uri): PendingUpload
 
+	suspend fun stageShared(
+		uri: Uri,
+		declaredMimeType: String? = null,
+	): PendingUpload
+
 	suspend fun pendingUploads(): List<PendingUpload>
 
 	suspend fun discardUpload(uploadId: String)
@@ -29,8 +34,20 @@ class AndroidChatImageUiActions(
 	override suspend fun stageImage(uri: Uri): PendingUpload =
 		uploads.stage(uri, RemoteFileSource.ASSET, purpose = UploadPurpose.CHAT)
 
+	override suspend fun stageShared(
+		uri: Uri,
+		declaredMimeType: String?,
+	): PendingUpload {
+		val mimeType = context.contentResolver.getType(uri) ?: declaredMimeType
+		return if (mimeType?.startsWith("image/", ignoreCase = true) == true) {
+			stageImage(uri)
+		} else {
+			uploads.stageIncomingWorkspace(uri)
+		}
+	}
+
 	override suspend fun pendingUploads(): List<PendingUpload> =
-		uploads.pending().filter { it.source == RemoteFileSource.ASSET && it.purpose == UploadPurpose.CHAT }
+		uploads.pending().filter { it.purpose == UploadPurpose.CHAT }
 
 	override suspend fun discardUpload(uploadId: String) = uploads.discard(uploadId)
 

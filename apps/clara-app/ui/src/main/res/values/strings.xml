@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+	<string name="ask_clara">Ask Clara</string>
 	<string name="todo_widget_name">Clara todos</string>
 	<string name="todo_widget_description">Scroll every open Clara todo and complete items in one tap.</string>
 </resources>

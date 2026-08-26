@@ -1,11 +1,14 @@
 package clara.app.ui
 
 import android.content.pm.ApplicationInfo
+import android.content.Intent
+import android.net.Uri
 import android.view.WindowManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -23,5 +26,49 @@ class MainActivitySecurityInstrumentedTest {
 		val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 		val appInfo = context.packageManager.getApplicationInfo(context.packageName, 0)
 		assertEquals(0, appInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
+	}
+
+	@Test
+	fun exposesCompleteShareAndSelectedTextEntryPoints() {
+		val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+		val manager = context.packageManager
+		val share = Intent(Intent.ACTION_SEND).setType("application/pdf")
+		val multi = Intent(Intent.ACTION_SEND_MULTIPLE).setType("audio/*")
+		val process = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+
+		assertTrue(manager.queryIntentActivities(share, 0).any { it.activityInfo.packageName == context.packageName })
+		assertTrue(manager.queryIntentActivities(multi, 0).any { it.activityInfo.packageName == context.packageName })
+		val processTarget = manager.queryIntentActivities(process, 0).single { it.activityInfo.packageName == context.packageName }
+		assertEquals("Ask Clara", processTarget.loadLabel(manager).toString())
+
+		val invocation =
+			clara.app.ui.invocation.invocationFromIntent(
+				Intent(Intent.ACTION_SEND_MULTIPLE)
+					.setType("application/octet-stream")
+					.putParcelableArrayListExtra(
+						Intent.EXTRA_STREAM,
+						arrayListOf(Uri.parse("content://provider/document"), Uri.parse("file:///private")),
+					),
+				capturedAt = 9,
+			)
+		checkNotNull(invocation)
+		assertEquals(listOf("content://provider/document"), invocation.streams)
+		assertEquals(1, invocation.rejectedStreamCount)
+	}
+
+	@Test
+	fun consumedInvocationRemovesExternalContentWithoutDroppingFrameworkBookkeeping() {
+		val intent =
+			Intent(Intent.ACTION_SEND)
+				.setType("text/plain")
+				.putExtra(Intent.EXTRA_TEXT, "private")
+				.putExtra("framework.launch.token", "keep")
+		val sanitized = sanitizeConsumedInvocationIntent(intent, clara.app.ui.navigation.AppDestination.CHAT)
+
+		assertEquals(Intent.ACTION_MAIN, sanitized.action)
+		assertEquals(null, sanitized.type)
+		assertEquals(null, sanitized.getStringExtra(Intent.EXTRA_TEXT))
+		assertEquals("keep", sanitized.getStringExtra("framework.launch.token"))
+		assertEquals("CHAT", sanitized.getStringExtra(MainActivity.EXTRA_DESTINATION))
 	}
 }

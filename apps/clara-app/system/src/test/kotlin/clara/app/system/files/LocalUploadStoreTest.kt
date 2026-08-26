@@ -89,6 +89,40 @@ class LocalUploadStoreTest {
 		}
 
 	@Test
+	fun `stages a shared document in the chat recovery queue without replacing workspace semantics`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument("agenda.ics", "text/calendar", 2), byteArrayOf(1, 2))
+			val store = LocalUploadStore(temporary, source)
+
+			val pending =
+				store.stageInWorkspaceUri(
+					"content://calendar/agenda",
+					"Incoming/Android",
+					purpose = UploadPurpose.CHAT,
+				)
+
+			assertEquals(RemoteFileSource.WORKSPACE, pending.source)
+			assertEquals(UploadPurpose.CHAT, pending.purpose)
+			assertEquals("Incoming/Android/agenda.ics", pending.path)
+			assertEquals(listOf(pending), store.pending())
+		}
+
+	@Test
+	fun `gives repeated incoming documents collision proof workspace paths`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument("contact.vcf", "text/vcard", 2), byteArrayOf(1, 2))
+			val store = LocalUploadStore(temporary, source)
+
+			val first = store.stageIncomingWorkspaceUri("content://contacts/1")
+			val second = store.stageIncomingWorkspaceUri("content://contacts/1")
+
+			assertTrue(first.path!!.startsWith("Incoming/Android/${first.uploadId}/"))
+			assertTrue(second.path!!.startsWith("Incoming/Android/${second.uploadId}/"))
+			assertTrue(first.path != second.path)
+			assertEquals(UploadPurpose.CHAT, first.purpose)
+		}
+
+	@Test
 	fun `workspace picker rejects escaping destination folder before reading`() =
 		runTest {
 			val source = FakeDocuments(UploadDocument("secret.txt", "text/plain", 1), byteArrayOf(1))

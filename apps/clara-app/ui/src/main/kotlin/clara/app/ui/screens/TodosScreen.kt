@@ -233,6 +233,7 @@ internal fun todoOrderChanged(initialIds: List<Int>?, items: List<TodoRow>): Boo
 fun TodosScreen(
 	repository: ClaraRepository,
 	initialTodoId: Int? = null,
+	initialCreateRequest: String? = null,
 	requestReminderAccess: (android.content.Context) -> Unit = ReminderScheduler::requestExactAlarmAccess,
 ) {
 	val context = LocalContext.current
@@ -243,6 +244,7 @@ fun TodosScreen(
 	var completed by rememberSaveable { mutableStateOf(false) }
 	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_TODO_EDITOR_KEY).orEmpty()) }
 	var initialTargetHandled by rememberSaveable(initialTodoId) { mutableStateOf(false) }
+	var initialCreateHandled by rememberSaveable(initialCreateRequest) { mutableStateOf(false) }
 	var deleting by remember { mutableStateOf<TodoRow?>(null) }
 	val canonicalVisible = remember(all, completed) { todoDisplayOrder(all, completed) }
 	var visible by remember(canonicalVisible) { mutableStateOf(canonicalVisible) }
@@ -281,6 +283,13 @@ fun TodosScreen(
 			initialTargetHandled = true
 			completed = it.done
 			openEditor(it.id.toString())
+		}
+	}
+	LaunchedEffect(initialCreateRequest) {
+		if (!initialCreateHandled && initialCreateRequest != null) {
+			initialCreateHandled = true
+			completed = false
+			openEditor(NEW_TODO_TARGET)
 		}
 	}
 
