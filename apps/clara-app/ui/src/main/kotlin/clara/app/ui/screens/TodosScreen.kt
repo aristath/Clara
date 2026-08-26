@@ -34,6 +34,7 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -249,6 +251,13 @@ fun TodosScreen(
 	var dragStartOrder by remember { mutableStateOf<List<Int>?>(null) }
 	val listState = rememberLazyListState()
 	val haptic = LocalHapticFeedback.current
+	val viewConfiguration = LocalViewConfiguration.current
+	val todoDragViewConfiguration =
+		remember(viewConfiguration) {
+			object : androidx.compose.ui.platform.ViewConfiguration by viewConfiguration {
+				override val longPressTimeoutMillis = TODO_DRAG_LONG_PRESS_MS
+			}
+		}
 	val reorderState =
 		rememberReorderableLazyListState(listState) { from, to ->
 			val moved = moveTodoWithinAvailability(visible, from.index, to.index, todosById)
@@ -297,57 +306,59 @@ fun TodosScreen(
 					)
 				}
 			} else {
-				LazyColumn(
-					modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-					state = listState,
-				) {
-					items(visible, key = { it.id }) { todo ->
-						ReorderableItem(reorderState, key = todo.id) { isDragging ->
-							fun moveBy(direction: Int): Boolean {
-								val from = visible.indexOfFirst { it.id == todo.id }
-								val moved = moveTodoWithinAvailability(visible, from, from + direction, todosById)
-								if (moved === visible) return false
-								visible = moved
-								persistTodoOrder(repository, moved, todo.id, todosById)
-								return true
+				CompositionLocalProvider(LocalViewConfiguration provides todoDragViewConfiguration) {
+					LazyColumn(
+						modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+						state = listState,
+					) {
+						items(visible, key = { it.id }) { todo ->
+							ReorderableItem(reorderState, key = todo.id) { isDragging ->
+								fun moveBy(direction: Int): Boolean {
+									val from = visible.indexOfFirst { it.id == todo.id }
+									val moved = moveTodoWithinAvailability(visible, from, from + direction, todosById)
+									if (moved === visible) return false
+									visible = moved
+									persistTodoOrder(repository, moved, todo.id, todosById)
+									return true
+								}
+								TodoRowItem(
+									todo = todo,
+									blockedBy =
+										todo.dependencies.mapNotNull { dependency ->
+											val item = todosById[dependency]
+											when {
+												item == null -> "#$dependency"
+												item.done -> null
+												else -> item.title
+											}
+										},
+									isDragging = isDragging,
+									onDone = { repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
+									onEdit = { openEditor(todo.id.toString()) },
+									onDelete = { deleting = todo },
+									onMoveEarlier = { moveBy(-1) },
+									onMoveLater = { moveBy(1) },
+									modifier =
+										Modifier
+											.animateItem()
+											.longPressDraggableHandle(
+												onDragStarted = {
+													dragStartOrder = latestVisible.map(TodoRow::id)
+													haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+												},
+												onDragStopped = {
+													haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+													if (todoOrderChanged(dragStartOrder, latestVisible)) {
+														persistTodoOrder(repository, latestVisible, todo.id, todosById)
+													}
+													dragStartOrder = null
+												},
+											),
+								)
 							}
-							TodoRowItem(
-								todo = todo,
-								blockedBy =
-									todo.dependencies.mapNotNull { dependency ->
-										val item = todosById[dependency]
-										when {
-											item == null -> "#$dependency"
-											item.done -> null
-											else -> item.title
-										}
-									},
-								isDragging = isDragging,
-								onDone = { repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
-								onEdit = { openEditor(todo.id.toString()) },
-								onDelete = { deleting = todo },
-								onMoveEarlier = { moveBy(-1) },
-								onMoveLater = { moveBy(1) },
-								modifier =
-									Modifier
-										.animateItem()
-										.longPressDraggableHandle(
-											onDragStarted = {
-												dragStartOrder = latestVisible.map(TodoRow::id)
-												haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-											},
-											onDragStopped = {
-												haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-												if (todoOrderChanged(dragStartOrder, latestVisible)) {
-													persistTodoOrder(repository, latestVisible, todo.id, todosById)
-												}
-												dragStartOrder = null
-											},
-										),
-							)
 						}
+						item { Spacer(Modifier.padding(bottom = 72.dp)) }
 					}
-					item { Spacer(Modifier.padding(bottom = 72.dp)) }
 				}
 			}
 		}
@@ -618,5 +629,6 @@ private const val NEW_TODO_TARGET = "new"
 private const val ACTIVE_TODO_EDITOR_KEY = "todo:active-editor"
 private const val SORT_ORDER_STEP = 1024.0
 private const val BLOCKED_ALPHA = 0.48f
+private const val TODO_DRAG_LONG_PRESS_MS = 250L
 
 private val reminderChoices = listOf(null to "Off", 0 to "At time", 10 to "10 min", 60 to "1 hour", 1440 to "1 day")
