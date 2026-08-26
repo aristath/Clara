@@ -100,6 +100,26 @@ data class EventRow(
 	val timeZone: String,
 	val reminderMinutesBefore: Int? = null,
 	val metadata: JsonObject = JsonObject(emptyMap()),
+	val calendarLink: CalendarLinkRow? = null,
+)
+
+data class CalendarLinkRow(
+	val id: String,
+	val eventId: Int,
+	val providerCalendarId: String,
+	val ownership: String,
+	val state: String,
+	val blockedReason: String?,
+	val conflictReason: String?,
+	val conflictFields: List<String>,
+)
+
+data class DeviceCalendarRow(
+	val providerCalendarId: String,
+	val displayName: String,
+	val selected: Boolean,
+	val available: Boolean,
+	val writable: Boolean,
 )
 
 data class DatedTodoRow(
@@ -205,7 +225,46 @@ fun eventDuration(start: LocalDateTime, end: LocalDateTime, allDay: Boolean): St
 	return "P$datePart${if (timePart.isNotEmpty()) "T$timePart" else ""}"
 }
 
-private fun eventRows(rows: List<JsonObject>): List<EventRow> =
+internal fun calendarLinkRows(rows: List<JsonObject>): Map<Int, CalendarLinkRow> =
+	rows.mapNotNull { row ->
+		if (row.string("entity_type") != "event") return@mapNotNull null
+		val conflict =
+			row.string("conflict_json")?.let { encoded ->
+				runCatching { Json.parseToJsonElement(encoded) as? JsonObject }.getOrNull()
+			}
+		val eventId = row.int("entity_id") ?: return@mapNotNull null
+		eventId to
+			CalendarLinkRow(
+				id = row.string("id") ?: return@mapNotNull null,
+				eventId = eventId,
+				providerCalendarId = row.string("provider_calendar_id") ?: return@mapNotNull null,
+				ownership = row.string("ownership") ?: return@mapNotNull null,
+				state = row.string("state") ?: return@mapNotNull null,
+				blockedReason = row.string("blocked_reason"),
+				conflictReason = conflict?.string("reason"),
+				conflictFields =
+					conflict
+						?.arrayValue("fields")
+						?.mapNotNull { (it as? JsonPrimitive)?.content }
+						.orEmpty(),
+			)
+	}.toMap()
+
+internal fun deviceCalendarRows(rows: List<JsonObject>): List<DeviceCalendarRow> =
+	rows.mapNotNull { row ->
+		DeviceCalendarRow(
+			providerCalendarId = row.string("provider_calendar_id", "id") ?: return@mapNotNull null,
+			displayName = row.string("display_name") ?: "Android calendar",
+			selected = row.bool("selected") == true,
+			available = row.bool("available") == true,
+			writable = row.bool("writable") == true,
+		)
+	}.sortedWith(compareByDescending<DeviceCalendarRow> { it.available && it.selected }.thenBy { it.displayName.lowercase() })
+
+private fun eventRows(
+	rows: List<JsonObject>,
+	links: Map<Int, CalendarLinkRow> = emptyMap(),
+): List<EventRow> =
 	rows.mapNotNull { row ->
 		val at = row.objectValue("at") ?: return@mapNotNull null
 	val date =
@@ -232,6 +291,7 @@ private fun eventRows(rows: List<JsonObject>): List<EventRow> =
 			timeZone = at.string("timeZone") ?: ZoneId.systemDefault().id,
 			reminderMinutesBefore = metadata.int("reminderMinutesBefore"),
 			metadata = metadata,
+			calendarLink = links[row.int("id")],
 		)
 	}.sortedBy { it.start }
 
