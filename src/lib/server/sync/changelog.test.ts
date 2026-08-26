@@ -20,6 +20,7 @@ import {
 	completePhoneNotificationCommand,
 	queuePhoneNotificationCommand,
 } from "$lib/server/phone-notifications/commands"
+import { completePhoneDeviceCommand, queuePhoneDeviceCommand } from "$lib/server/phone-device/commands"
 
 vi.mock("$lib/server/status/store", () => ({
 	readClaraStatus: () => ({ text: "testing", updatedAt: 111 }),
@@ -294,6 +295,38 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		).toBe(true)
 		const after = (await computeUserSync(resCursors(phoneA), 500, stores, deviceA)) as unknown as SyncResponse
 		expect(stateDeltaOf(after, "phoneCommands").snapshot).toEqual([])
+	})
+
+	it("syncs pending device handoffs only to their targeted authenticated phone", async () => {
+		const deviceA = "phone-a-public-key"
+		const deviceB = "phone-b-public-key"
+		const command = queuePhoneDeviceCommand(
+			deviceA,
+			{ kind: "message_compose", recipient: "+306900000000", body: "On my way" },
+			Date.now(),
+			userDb.db,
+		)
+
+		const phoneA = (await computeUserSync({}, 500, stores, deviceA)) as unknown as SyncResponse
+		const phoneB = (await computeUserSync({}, 500, stores, deviceB)) as unknown as SyncResponse
+		expect(stateDeltaOf(phoneA, "deviceCommands").snapshot).toEqual([
+			expect.objectContaining({
+				id: command.id,
+				kind: "message_compose",
+				recipient: "+306900000000",
+				body: "On my way",
+			}),
+		])
+		expect(stateDeltaOf(phoneB, "deviceCommands").snapshot).toEqual([])
+
+		expect(completePhoneDeviceCommand({ id: command.id, status: "denied" }, deviceB, Date.now(), userDb.db)).toBe(
+			false,
+		)
+		expect(completePhoneDeviceCommand({ id: command.id, status: "denied" }, deviceA, Date.now(), userDb.db)).toBe(
+			true,
+		)
+		const after = (await computeUserSync(resCursors(phoneA), 500, stores, deviceA)) as unknown as SyncResponse
+		expect(stateDeltaOf(after, "deviceCommands").snapshot).toEqual([])
 	})
 
 	it("reports in-place message revisions once through the update cursor", async () => {

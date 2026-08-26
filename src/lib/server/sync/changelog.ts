@@ -28,6 +28,7 @@ import { loadSettings } from "$lib/server/core/settings"
 import type { Settings } from "$lib/types/settings"
 import { pendingMobileNotifications } from "$lib/server/notifications/store"
 import { pendingPhoneNotificationCommands } from "$lib/server/phone-notifications/commands"
+import { pendingPhoneDeviceCommands } from "$lib/server/phone-device/commands"
 
 export interface SyncResult {
 	entities: Record<string, unknown>
@@ -233,6 +234,7 @@ async function collectStateRows(
 			}))
 		: []
 	const phoneCommands = devicePubkey ? pendingPhoneNotificationCommands(devicePubkey, Date.now(), userDb.db) : []
+	const deviceCommands = devicePubkey ? pendingPhoneDeviceCommands(devicePubkey, Date.now(), userDb.db) : []
 
 	return {
 		sessions,
@@ -243,6 +245,7 @@ async function collectStateRows(
 		status: [{ id: "status", text: status.text, updated_at: status.updatedAt }],
 		notifications,
 		phoneCommands,
+		deviceCommands,
 		assets,
 	}
 }
