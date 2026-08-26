@@ -173,6 +173,50 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun notificationRepliesAndMessageCallHandoffsAreEncryptedInTheMirror() {
+		val reply = "private inline reply"
+		val message = "private composed message"
+		MirrorDb(context).use { db ->
+			db.replaceRows("phoneCommands", mapOf("phoneCommands:1" to "{\"input_text\":\"$reply\"}"))
+			db.replaceRows("deviceCommands", mapOf("deviceCommands:1" to "{\"body\":\"$message\"}"))
+			val raw =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM mirror WHERE entity IN ('phoneCommands', 'deviceCommands') ORDER BY entity",
+					null,
+				).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+			assertTrue(raw.all(SensitivePayloadCodec::isEncoded))
+			assertFalse(raw.joinToString().contains(reply))
+			assertFalse(raw.joinToString().contains(message))
+			assertTrue(db.rows("phoneCommands").values.single().contains(reply))
+			assertTrue(db.rows("deviceCommands").values.single().contains(message))
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertTrue(reopened.rows("phoneCommands").values.single().contains(reply))
+			assertTrue(reopened.rows("deviceCommands").values.single().contains(message))
+		}
+	}
+
+	@Test
+	fun migratesLegacyPlaintextSensitiveCommandRowsOnReopen() {
+		MirrorDb(context).use { db ->
+			db.writableDatabase.execSQL(
+				"INSERT INTO mirror(entity, rowkey, payload, updated_at) VALUES ('phoneCommands', 'legacy', '{\"input_text\":\"legacy secret\"}', 1)",
+			)
+		}
+		MirrorDb(context).use { reopened ->
+			assertTrue(reopened.rows("phoneCommands").values.single().contains("legacy secret"))
+			val raw =
+				reopened.readableDatabase.rawQuery(
+					"SELECT payload FROM mirror WHERE entity = 'phoneCommands'",
+					null,
+				).use { cursor -> cursor.moveToFirst(); cursor.getString(0) }
+			assertTrue(SensitivePayloadCodec.isEncoded(raw))
+			assertFalse(raw.contains("legacy secret"))
+		}
+	}
+
+	@Test
 	fun notificationCommandClaimsAreDurableAndSingleUse() {
 		MirrorDb(context).use { db ->
 			assertTrue(db.markPhoneNotificationCommandAwaiting("command-1", 42, now = 100))

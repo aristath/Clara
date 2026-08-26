@@ -102,10 +102,29 @@ class MirrorDb(
 
 	override fun onOpen(db: SQLiteDatabase) {
 		super.onOpen(db)
-		if (!db.isReadOnly) migrateSensitiveNotificationPayloads(db)
+		if (!db.isReadOnly) migrateSensitivePayloads(db)
 	}
 
-	private fun migrateSensitiveNotificationPayloads(db: SQLiteDatabase) {
+	private fun migrateSensitivePayloads(db: SQLiteDatabase) {
+		val mirrored = mutableListOf<Triple<String, String, String>>()
+		db.query(
+			"mirror",
+			arrayOf("entity", "rowkey", "payload"),
+			"entity IN (?, ?)",
+			SENSITIVE_MIRROR_ENTITIES.toTypedArray(),
+			null,
+			null,
+			null,
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val entity = cursor.getString(0)
+				val rowkey = cursor.getString(1)
+				val payload = cursor.getString(2)
+				if (!SensitivePayloadCodec.isEncoded(payload)) {
+					mirrored += Triple(entity, rowkey, payload)
+				}
+			}
+		}
 		val records = mutableListOf<Triple<String, String, String>>()
 		db.query("phone_notification_records", arrayOf("record_id", "payload"), null, null, null, null, null).use { cursor ->
 			while (cursor.moveToNext()) {
@@ -134,9 +153,13 @@ class MirrorDb(
 				}
 			}
 		}
-		if (records.isEmpty() && queued.isEmpty()) return
+		if (mirrored.isEmpty() && records.isEmpty() && queued.isEmpty()) return
 		db.beginTransaction()
 		try {
+			for ((entity, rowkey, payload) in mirrored) {
+				val values = ContentValues().apply { put("payload", encodeMirrorPayload(entity, rowkey, payload)) }
+				db.update("mirror", values, "entity = ? AND rowkey = ?", arrayOf(entity, rowkey))
+			}
 			for ((recordId, scope, payload) in records) {
 				val values = ContentValues().apply { put("payload", sensitivePayloads.encode(scope, payload)) }
 				db.update("phone_notification_records", values, "record_id = ?", arrayOf(recordId))
@@ -267,7 +290,7 @@ class MirrorDb(
 					ContentValues().apply {
 						put("entity", entity)
 						put("rowkey", rowkey)
-						put("payload", payload)
+						put("payload", encodeMirrorPayload(entity, rowkey, payload))
 						put("updated_at", now)
 					}
 				db.insertWithOnConflict("mirror", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
@@ -310,7 +333,7 @@ class MirrorDb(
 					ContentValues().apply {
 						put("entity", entity)
 						put("rowkey", rowkey)
-						put("payload", payload)
+						put("payload", encodeMirrorPayload(entity, rowkey, payload))
 						put("updated_at", now)
 					}
 				db.insertOrThrow("mirror", null, values)
@@ -325,10 +348,35 @@ class MirrorDb(
 		val out = LinkedHashMap<String, String>()
 		val c = readableDatabase.query("mirror", arrayOf("rowkey", "payload"), "entity = ?", arrayOf(entity), null, null, null)
 		c.use {
-			while (it.moveToNext()) out[it.getString(0)] = it.getString(1)
+			while (it.moveToNext()) {
+				val rowkey = it.getString(0)
+				out[rowkey] = decodeMirrorPayload(entity, rowkey, it.getString(1))
+			}
 		}
 		return out
 	}
+
+	private fun encodeMirrorPayload(
+		entity: String,
+		rowkey: String,
+		payload: String,
+	): String =
+		if (entity in SENSITIVE_MIRROR_ENTITIES) {
+			sensitivePayloads.encode(mirrorPayloadScope(entity, rowkey), payload)
+		} else {
+			payload
+		}
+
+	private fun decodeMirrorPayload(
+		entity: String,
+		rowkey: String,
+		payload: String,
+	): String =
+		if (entity in SENSITIVE_MIRROR_ENTITIES) {
+			sensitivePayloads.decode(mirrorPayloadScope(entity, rowkey), payload)
+		} else {
+			payload
+		}
 
 	fun wasNotificationPosted(id: Long): Boolean =
 		readableDatabase
@@ -1183,6 +1231,12 @@ class MirrorDb(
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val PHONE_NOTIFICATION_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
 		private const val PHONE_NOTIFICATION_UPSERT = "phone.notification.upsert"
+		private val SENSITIVE_MIRROR_ENTITIES = setOf("deviceCommands", "phoneCommands")
+
+		private fun mirrorPayloadScope(
+			entity: String,
+			rowkey: String,
+		): String = "mirror:$entity:$rowkey"
 
 		private fun recordPayloadScope(recordId: String): String = "phone-notification-record:$recordId"
 
