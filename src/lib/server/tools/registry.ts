@@ -7,6 +7,7 @@ import { filesystemTools } from "./filesystem"
 import { imageTools } from "./images"
 import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
+import { phoneNotificationTools } from "./phone-notifications"
 import { scratchpadTools } from "./scratchpad"
 import { shellTools } from "./shell"
 import { statusTools } from "./status"
@@ -27,6 +28,7 @@ const tools: BuiltinTool[] = [
 	...todoTools,
 	...statusTools,
 	...notificationTools,
+	...phoneNotificationTools,
 	...memoryTools,
 	...chatTools,
 	...imageTools,
@@ -58,6 +60,8 @@ const toolCategories: Record<string, string> = {
 	todo_query: "Todos",
 	set_status: "Status",
 	notify_user: "Notifications",
+	phone_notification_search: "Phone",
+	phone_notification_action: "Phone",
 	remember_memory: "Memory",
 	search_memories: "Memory",
 	list_memories: "Memory",

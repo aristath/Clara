@@ -282,6 +282,12 @@ idempotently replayed. `file.put.cancel` removes only incomplete staging.
   removal `reason`, and an optional `reasonName`. The box retains current state
   plus lifecycle history; it never accepts Android action handles such as
   `PendingIntent` or `RemoteInput` over the pipe.
+- Assistant-requested notification actions are delivered only to the same
+  authenticated device in the `phoneCommands` state entity. Every command is
+  short-lived and `pending_confirmation`; Android must obtain an explicit local
+  approval before resolving the current platform action handle. It reports the
+  terminal `executed`, `denied`, `expired`, or `failed` state with the
+  device-scoped `phone.notification.command.result` write op.
 - The box maps ops into the core's existing endpoints (bridge); ops the box
   doesn't implement return `ok:false, error:"unsupported-op"` (non-retryable).
 - Auth: writes are scoped to the authenticated device's user.

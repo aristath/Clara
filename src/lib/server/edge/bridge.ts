@@ -61,6 +61,7 @@ import { enqueueSteer } from "$lib/server/chat/run-state"
 import { applyMobileMcpMutation } from "./mobile-settings"
 import { acknowledgeMobileNotifications } from "$lib/server/notifications/store"
 import { removePhoneNotification, upsertPhoneNotification } from "$lib/server/phone-notifications/store"
+import { completePhoneNotificationCommand } from "$lib/server/phone-notifications/commands"
 
 export interface WriteResult {
 	ok: boolean
@@ -304,6 +305,13 @@ async function runOp(
 		case "phone.notification.remove": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			return { ok: true, ref: { id: payload.id, removed: removePhoneNotification(payload, devicePubkey) } }
+		}
+		case "phone.notification.command.result": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return {
+				ok: true,
+				ref: { completed: completePhoneNotificationCommand(payload, devicePubkey) },
+			}
 		}
 		case "file.mkdir":
 			return routeWrite(fileAction, userId, { body: { action: "mkdir", path: payload.path } })
