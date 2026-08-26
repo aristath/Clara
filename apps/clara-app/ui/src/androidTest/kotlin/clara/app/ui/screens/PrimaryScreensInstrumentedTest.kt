@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import clara.app.system.chat.ChatController
+import clara.app.system.chat.ChatDelivery
 import clara.app.system.chat.ChatMsg
 import clara.app.system.chat.ChatPart
 import clara.app.system.chat.ChatSession
@@ -97,6 +98,26 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("First").assertIsDisplayed()
 		compose.onAllNodesWithText("### My heading").assertCountEquals(0)
 		compose.onAllNodesWithText("### Clara heading").assertCountEquals(0)
+	}
+
+	@Test
+	fun chatShowsOutgoingDeliveryLifecycleAndRetriesFailures() {
+		val controller =
+			FakeChatController(
+				messages =
+					listOf(
+						ChatMsg("sending", "user", "First", 1, pending = true, delivery = ChatDelivery.SENDING),
+						ChatMsg("failed", "user", "Second", 2, pending = true, delivery = ChatDelivery.FAILED),
+						ChatMsg("delivered", "user", "Third", 3, delivery = ChatDelivery.DELIVERED),
+					),
+			)
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		compose.onNodeWithText("Sending…").assertIsDisplayed()
+		compose.onNodeWithText("Couldn’t send").assertIsDisplayed()
+		compose.onNodeWithText("Delivered").assertIsDisplayed()
+		compose.onNodeWithText("Retry").performClick()
+		compose.runOnIdle { assertEquals(listOf("failed"), controller.retried) }
 	}
 
 	@Test
@@ -592,6 +613,7 @@ private class FakeChatController(
 	val sentImages = mutableListOf<ChatPart.Image>()
 	val persistedImages = mutableListOf<List<ChatPart.Image>>()
 	val truncatedBefore = mutableListOf<String>()
+	val retried = mutableListOf<String>()
 	private var draftValue = ""
 	var selectedTemperature = 0.7
 	var contextUsage: Long? = null
@@ -610,6 +632,7 @@ private class FakeChatController(
 	override fun selectedSkillId(): String? = selectedSkill
 	override fun updateSelectedSkillId(value: String?) { selectedSkill = value }
 	override fun truncateBefore(messageId: String): Boolean = true.also { truncatedBefore += messageId }
+	override fun retryDelivery(messageId: String): Boolean = true.also { retried += messageId }
 	override fun draft(): String = draftValue
 	override fun updateDraft(value: String) { draftValue = value }
 	override fun draftImages(): List<ChatPart.Image> = emptyList()

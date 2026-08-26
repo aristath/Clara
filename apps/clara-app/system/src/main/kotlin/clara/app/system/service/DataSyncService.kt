@@ -172,6 +172,10 @@ class DataSyncService : Service() {
 			ClaraDataNotifications.notifyChanged(this)
 			notifyObservers()
 		}
+		engine.onOutboxChanged = {
+			publishDataRevision()
+			ClaraDataNotifications.notifyChanged(this)
+		}
 		engine.onWriteAcked = { idemKey, ref ->
 			Log.i(TAG, "write acked: $idemKey ref=${ref?.toString() ?: "null"}")
 			if (idemKey.startsWith("chat-")) {
@@ -354,6 +358,7 @@ class DataSyncService : Service() {
 		sessionId: String?,
 		temperature: Double,
 		skillId: String?,
+		idemKey: String = "chat-${UUID.randomUUID()}",
 	): Boolean {
 		val payload =
 			buildJsonObject {
@@ -362,11 +367,15 @@ class DataSyncService : Service() {
 				put("temperature", temperature)
 				skillId?.takeIf(String::isNotBlank)?.let { put("skillId", it) }
 			}
-		val key = "chat-${UUID.randomUUID()}"
-		return db.enqueueOutbox("chat.send", payload, key).also {
+		return db.enqueueOutbox("chat.send", payload, idemKey).also {
 			if (it) engine.nudge()
 		}
 	}
+
+	fun retryWrite(idemKey: String): Boolean =
+		db.retryOutbox(idemKey).also { retried ->
+			if (retried) engine.nudge()
+		}
 
 	/** Queue any Core mutation on the crash-safe idempotent outbox. */
 	fun enqueueWrite(

@@ -49,6 +49,7 @@ class ChatContentTest {
 				sessionId = "session-1",
 				temperature = 0.65,
 				skillId = "imagegen",
+				idemKey = "chat-test-key",
 				sendLive = null,
 				enqueueOffline = { value, idemKey -> payload = value; key = idemKey; true },
 				wake = { woke = true },
@@ -56,11 +57,30 @@ class ChatContentTest {
 
 		assertTrue(queued)
 		assertTrue(woke)
-		assertTrue(key.startsWith("chat-"))
+		assertEquals("chat-test-key", key)
 		assertEquals("offline note", payload?.get("content")?.jsonPrimitive?.content)
 		assertEquals("session-1", payload?.get("sessionId")?.jsonPrimitive?.content)
 		assertEquals(0.65, payload?.get("temperature")?.jsonPrimitive?.content?.toDouble())
 		assertEquals("imagegen", payload?.get("skillId")?.jsonPrimitive?.content)
+	}
+
+	@Test
+	fun `live chat send preserves the delivery key`() {
+		var receivedKey = ""
+		val queued =
+			queueChatMessage(
+				content = "live note",
+				sessionId = "session-1",
+				temperature = 0.7,
+				skillId = null,
+				idemKey = "chat-live-key",
+				sendLive = { _, _, _, _, key -> receivedKey = key; true },
+				enqueueOffline = { _, _ -> error("live send must not use the offline path") },
+				wake = { error("live send must not wake a missing service") },
+			)
+
+		assertTrue(queued)
+		assertEquals("chat-live-key", receivedKey)
 	}
 
 	@Test

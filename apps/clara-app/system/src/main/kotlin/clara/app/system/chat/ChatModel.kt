@@ -18,6 +18,12 @@ import kotlinx.serialization.json.put
 import java.util.Collections
 import java.util.UUID
 
+enum class ChatDelivery {
+	SENDING,
+	DELIVERED,
+	FAILED,
+}
+
 /** One chat message for display. [pending] = optimistic (not yet mirrored). */
 data class ChatMsg(
 	val id: String,
@@ -27,6 +33,9 @@ data class ChatMsg(
 	val pending: Boolean = false,
 	val parts: List<ChatPart> = emptyList(),
 	val rawContent: String = content,
+	val delivery: ChatDelivery? = null,
+	val deliveryError: String? = null,
+	val idemKey: String? = null,
 )
 
 sealed interface ChatPart {
@@ -92,6 +101,8 @@ interface ChatController {
 	fun updateSelectedSkillId(value: String?)
 
 	fun truncateBefore(messageId: String): Boolean
+
+	fun retryDelivery(messageId: String): Boolean = false
 
 	fun draft(): String
 
@@ -197,6 +208,7 @@ class ChatModel(
 						createdAt = o["created_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
 						parts = rendered.parts,
 						rawContent = content,
+						delivery = if (role == "user") ChatDelivery.DELIVERED else null,
 					)
 			} catch (_: Exception) {
 			}
@@ -221,7 +233,17 @@ class ChatModel(
 		synchronized(pending) {
 			for (p in pending) {
 				if (messageFingerprint(p.content, p.parts) in mirroredUserContents) continue
-				kept += p
+				val outbox = p.idemKey?.let(db::outboxItem)
+				kept +=
+					p.copy(
+						delivery =
+							when {
+								outbox?.status == "failed" -> ChatDelivery.FAILED
+								outbox == null -> ChatDelivery.DELIVERED
+								else -> ChatDelivery.SENDING
+							},
+						deliveryError = outbox?.lastError,
+					)
 			}
 			pending.clear()
 			pending += kept
@@ -286,12 +308,14 @@ class ChatModel(
 		if (trimmed.isEmpty() && images.isEmpty()) return false
 		val content = encodedChatContent(trimmed, images)
 		val service = DataSyncService.INSTANCE
+		val idemKey = "chat-${UUID.randomUUID()}"
 		val queued = queueChatMessage(
 			content = content,
 			sessionId = activeSessionId,
 			temperature = temperature(),
 			skillId = skillId,
-			sendLive = service?.let { live -> { body, session, temperature, skill -> live.sendChat(body, session, temperature, skill) } },
+			idemKey = idemKey,
+			sendLive = service?.let { live -> { body, session, temperature, skill, key -> live.sendChat(body, session, temperature, skill, key) } },
 			enqueueOffline = { payload, key -> db.enqueueOutbox("chat.send", payload, key) },
 			wake = { DataSyncService.start(appContext) },
 		)
@@ -302,10 +326,22 @@ class ChatModel(
 				role = "user",
 				content = trimmed,
 				createdAt = System.currentTimeMillis(),
+				pending = true,
 				parts = images,
+				delivery = ChatDelivery.SENDING,
+				idemKey = idemKey,
 			)
 		notifyChanged()
 		return true
+	}
+
+	override fun retryDelivery(messageId: String): Boolean {
+		val message = synchronized(pending) { pending.firstOrNull { it.id == messageId } } ?: return false
+		val key = message.idemKey ?: return false
+		val service = DataSyncService.INSTANCE
+		val retried = service?.retryWrite(key) ?: db.retryOutbox(key).also { if (it) DataSyncService.start(appContext) }
+		if (retried) notifyChanged()
+		return retried
 	}
 
 	override fun temperature(): Double = normalizeChatTemperature(prefs.getFloat(KEY_TEMPERATURE, DEFAULT_CHAT_TEMPERATURE.toFloat()).toDouble())
@@ -678,11 +714,12 @@ internal fun queueChatMessage(
 	sessionId: String?,
 	temperature: Double,
 	skillId: String?,
-	sendLive: ((String, String?, Double, String?) -> Boolean)?,
+	idemKey: String = "chat-${UUID.randomUUID()}",
+	sendLive: ((String, String?, Double, String?, String) -> Boolean)?,
 	enqueueOffline: (JsonObject, String) -> Boolean,
 	wake: () -> Unit,
 ): Boolean {
-	if (sendLive != null) return sendLive(content, sessionId, temperature, skillId)
+	if (sendLive != null) return sendLive(content, sessionId, temperature, skillId, idemKey)
 	val queued =
 		enqueueOffline(
 			buildJsonObject {
@@ -691,7 +728,7 @@ internal fun queueChatMessage(
 				put("temperature", temperature)
 				skillId?.takeIf(String::isNotBlank)?.let { put("skillId", it) }
 			},
-			"chat-${UUID.randomUUID()}",
+			idemKey,
 		)
 	if (queued) wake()
 	return queued
