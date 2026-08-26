@@ -60,6 +60,14 @@ describe("phone device command queue", () => {
 			queuePhoneDeviceCommand(DEVICE_A, { kind: "call_prepare", phoneNumber: "tel:+306900000000" }, 2_000, db),
 		).toThrow("phone_number_invalid")
 		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "call_prepare", phoneNumber: "+306900000000\nACTION_CALL" },
+				2_000,
+				db,
+			),
+		).toThrow("phone_number_invalid")
+		expect(() =>
 			queuePhoneDeviceCommand(DEVICE_A, { kind: "message_compose", body: "x".repeat(4_001) }, 2_000, db),
 		).toThrow("message_body_too_large")
 		expect(() => queuePhoneDeviceCommand(DEVICE_A, { kind: "message_compose" }, 2_000, db)).toThrow(
@@ -126,11 +134,11 @@ describe("phone device command queue", () => {
 			completePhoneDeviceCommand(
 				{ id: command.id, status: "executed", message: "late" },
 				DEVICE_A,
-				2_000 + 10 * 60_000,
+				command.expires_at,
 				db,
 			),
 		).toBe(true)
-		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_000 + 10 * 60_000, db)).toEqual([])
+		expect(pendingPhoneDeviceCommands(DEVICE_A, command.expires_at, db)).toEqual([])
 		expect(phoneDeviceCommandStatus(command.id, db)).toMatchObject({ status: "expired", message: null })
 	})
 })

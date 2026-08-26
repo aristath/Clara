@@ -21,13 +21,13 @@ export interface PhoneDeviceCommand {
 	result_json: string | null
 }
 
-const COMMAND_TTL_MS = 10 * 60_000
+const COMMAND_TTL_MS = 60 * 60_000
 const MAX_DEVICE_KEY = 1_024
 const MAX_PHONE = 128
 const MAX_MESSAGE_BODY = 4_000
 const MAX_RESULT_MESSAGE = 1_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-const PHONE = /^[0-9+*#().\s-]+$/
+const PHONE = /^[0-9+*#(). \t-]+$/
 
 function trimmedOptional(value: string | undefined): string | null {
 	const trimmed = value?.trim() ?? ""
