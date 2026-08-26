@@ -46,14 +46,20 @@ function notificationPayload(row: CurrentNotification): Record<string, unknown> 
 	return parsed
 }
 
-function currentNotification(id: string, db: DatabaseType): CurrentNotification {
+function currentNotification(id: string, db: DatabaseType, devicePubkey?: string): CurrentNotification {
 	if (!UUID.test(id)) throw new Error("notification_id_invalid")
-	const row = db
-		.prepare(`SELECT record_key, id, device_pubkey, active, payload_json FROM phone_notifications WHERE id = ?`)
-		.get(id) as CurrentNotification | undefined
-	if (!row) throw new Error("notification_not_found")
-	if (row.active !== 1) throw new Error("notification_not_active")
-	return row
+	const rows = db
+		.prepare(
+			`SELECT record_key, id, device_pubkey, active, payload_json
+			 FROM phone_notifications
+			 WHERE id = ? AND (? IS NULL OR device_pubkey = ?)
+			 ORDER BY device_pubkey`,
+		)
+		.all(id, devicePubkey ?? null, devicePubkey ?? null) as CurrentNotification[]
+	if (rows.length === 0) throw new Error("notification_not_found")
+	if (rows.length > 1) throw new Error("notification_device_required")
+	if (rows[0].active !== 1) throw new Error("notification_not_active")
+	return rows[0]
 }
 
 function actionMetadata(payload: Record<string, unknown>, actionId: string): Record<string, unknown> | null {
@@ -71,11 +77,12 @@ export function queuePhoneNotificationCommand(
 		actionId?: string
 		inputText?: string
 		snoozeMs?: number
+		devicePubkey?: string
 	},
 	now = Date.now(),
 	db: DatabaseType = getSessionsHandle().db,
 ): PhoneNotificationCommand {
-	const row = currentNotification(args.notificationId, db)
+	const row = currentNotification(args.notificationId, db, args.devicePubkey)
 	const payload = notificationPayload(row)
 	if (!(["open", "dismiss", "snooze", "invoke"] as string[]).includes(args.action)) {
 		throw new Error("notification_action_invalid")

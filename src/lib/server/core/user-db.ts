@@ -146,6 +146,13 @@ function buildHandle(db: DatabaseType) {
 		`CREATE INDEX IF NOT EXISTS idx_phone_notifications_active_updated ON phone_notifications(active, updated_at DESC)`,
 	)
 	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_notification_preferences (
+	    device_pubkey TEXT PRIMARY KEY,
+	    retention_days INTEGER NOT NULL CHECK(retention_days BETWEEN 1 AND 3650),
+	    updated_at INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`
 	  CREATE TABLE IF NOT EXISTS phone_notification_events (
 	    event_id      INTEGER PRIMARY KEY AUTOINCREMENT,
 	    record_key    TEXT NOT NULL REFERENCES phone_notifications(record_key) ON DELETE CASCADE,

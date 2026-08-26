@@ -282,6 +282,12 @@ idempotently replayed. `file.put.cancel` removes only incomplete staging.
   removal `reason`, and an optional `reasonName`. The box retains current state
   plus lifecycle history; it never accepts Android action handles such as
   `PendingIntent` or `RemoteInput` over the pipe.
+- `phone.notification.configure` sets the authenticated device's bounded
+  retention period and immediately prunes expired inactive history.
+  `phone.notification.purge` irreversibly deletes that device's captured
+  notification history after an explicit local user decision. Revoking a
+  device also deletes its notification history, lifecycle events, pending
+  notification commands, and retention preference.
 - Assistant-requested notification actions are delivered only to the same
   authenticated device in the `phoneCommands` state entity. Every command is
   short-lived and `pending_confirmation`; Android must obtain an explicit local

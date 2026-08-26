@@ -189,6 +189,8 @@ export const PIPE_WRITE_OPS = [
 	"notification.ack",
 	"phone.notification.upsert",
 	"phone.notification.remove",
+	"phone.notification.configure",
+	"phone.notification.purge",
 	"phone.notification.command.result",
 	"phone.device.command.result",
 	"file.mkdir",

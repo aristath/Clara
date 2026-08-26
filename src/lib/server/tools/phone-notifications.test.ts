@@ -1,16 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
+import { createAppDb, type AppHandle } from "$lib/server/core/app-db"
 import { createSessionsDb } from "$lib/server/core/user-db"
 import { removePhoneNotification, upsertPhoneNotification } from "../phone-notifications/store"
-import { searchPhoneNotifications } from "./phone-notifications"
+import {
+	queuePhoneNotificationAction,
+	searchPhoneNotifications,
+	searchPhoneNotificationsForUser,
+} from "./phone-notifications"
 
 const DEVICE = "device-a-public-key"
+const DEVICE_B = "device-b-public-key"
 
 describe("phone notification search", () => {
 	let db: DatabaseType
+	let app: AppHandle
 
 	beforeEach(() => {
 		db = createSessionsDb(":memory:").db
+		app = createAppDb(":memory:")
 		upsertPhoneNotification(
 			{
 				id: "8eb4de64-8725-4d4b-8855-0ea8f96c7921",
@@ -54,7 +62,10 @@ describe("phone notification search", () => {
 		removePhoneNotification({ id: "b30d285e-cc41-4bd9-a3a1-15fd13b55b32", removedAt: 5_000, reason: 1 }, DEVICE, db)
 	})
 
-	afterEach(() => db.close())
+	afterEach(() => {
+		db.close()
+		app.db.close()
+	})
 
 	it("returns bounded public data with text, source, date, and active filters", () => {
 		expect(searchPhoneNotifications({ query: "dinner", active: true }, db)).toEqual([
@@ -75,5 +86,52 @@ describe("phone notification search", () => {
 		expect(() =>
 			searchPhoneNotifications({ since: "2026-08-26T10:00:00Z", until: "2026-08-26T09:00:00Z" }, db),
 		).toThrow("date_range_invalid")
+	})
+
+	it("scopes search and actions to an explicit live phone without exposing its public key", () => {
+		const first = app.registerDevice(DEVICE, "Nothing Phone", "ari")!
+		const second = app.registerDevice(DEVICE_B, "Tablet", "ari")!
+		upsertPhoneNotification(
+			{
+				id: "8eb4de64-8725-4d4b-8855-0ea8f96c7921",
+				lifecycle: "posted",
+				packageName: "org.example.chat",
+				appName: "Example Chat",
+				channelId: "messages",
+				text: "Tablet copy",
+				contentIntent: true,
+				postedAt: 1_000,
+				observedAt: 6_000,
+			},
+			DEVICE_B,
+			db,
+		)
+
+		const found = searchPhoneNotificationsForUser({ device_id: second }, "ari", app, db)
+		expect(found).toEqual([
+			expect.objectContaining({ device_id: second, device_label: "Tablet", text: "Tablet copy" }),
+		])
+		expect(found[0]).not.toHaveProperty("device_pubkey")
+		expect(() =>
+			queuePhoneNotificationAction(
+				{ notification_id: "8eb4de64-8725-4d4b-8855-0ea8f96c7921", action: "open" },
+				"ari",
+				app,
+				db,
+			),
+		).toThrow("notification_device_required")
+		const command = queuePhoneNotificationAction(
+			{
+				notification_id: "8eb4de64-8725-4d4b-8855-0ea8f96c7921",
+				action: "open",
+				device_id: second,
+			},
+			"ari",
+			app,
+			db,
+		)
+		expect(command.device_pubkey).toBe(DEVICE_B)
+		expect(command.device_pubkey).not.toBe(DEVICE)
+		expect(first).not.toBe(second)
 	})
 })

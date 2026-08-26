@@ -60,7 +60,13 @@ import { displayText, normalizeContent } from "$lib/types/chat"
 import { enqueueSteer } from "$lib/server/chat/run-state"
 import { applyMobileMcpMutation } from "./mobile-settings"
 import { acknowledgeMobileNotifications } from "$lib/server/notifications/store"
-import { removePhoneNotification, upsertPhoneNotification } from "$lib/server/phone-notifications/store"
+import {
+	configurePhoneNotificationHistory,
+	purgePhoneNotificationHistory,
+	purgePhoneNotificationsForDevice,
+	removePhoneNotification,
+	upsertPhoneNotification,
+} from "$lib/server/phone-notifications/store"
 import { completePhoneNotificationCommand } from "$lib/server/phone-notifications/commands"
 import { completePhoneDeviceCommand } from "$lib/server/phone-device/commands"
 
@@ -306,6 +312,14 @@ async function runOp(
 		case "phone.notification.remove": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			return { ok: true, ref: { id: payload.id, removed: removePhoneNotification(payload, devicePubkey) } }
+		}
+		case "phone.notification.configure": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: configurePhoneNotificationHistory(payload, devicePubkey) }
+		}
+		case "phone.notification.purge": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: purgePhoneNotificationHistory(payload, devicePubkey) }
 		}
 		case "phone.notification.command.result": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
@@ -640,14 +654,19 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	const store = getAppHandle()
 	const device = store.getDevice(id)
 	if (device?.user !== userId) return { ok: false, error: "device_not_found" }
-	return store.revokeDevice(id) ? { ok: true, ref: { id } } : { ok: false, error: "device_revoke_failed" }
+	if (!store.revokeDevice(id)) return { ok: false, error: "device_revoke_failed" }
+	purgePhoneNotificationsForDevice(device.pubkey)
+	return { ok: true, ref: { id } }
 }
 
 function deviceRevokeAll(userId: string): WriteResult {
 	const store = getAppHandle()
 	let revoked = 0
 	for (const device of store.listDevices()) {
-		if (device.user === userId && !device.revoked && store.revokeDevice(device.id)) revoked += 1
+		if (device.user === userId && !device.revoked && store.revokeDevice(device.id)) {
+			purgePhoneNotificationsForDevice(device.pubkey)
+			revoked += 1
+		}
 	}
 	return { ok: true, ref: { revoked } }
 }

@@ -20,7 +20,9 @@ export interface StoredPhoneNotification {
 	payload_json: string
 }
 
-const DEFAULT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+const DEFAULT_RETENTION_DAYS = 30
+const MAX_RETENTION_DAYS = 3650
 const MAX_PAYLOAD_BYTES = 128 * 1024
 const MAX_TEXT_FIELD = 24_000
 const MAX_LABEL_FIELD = 500
@@ -92,16 +94,99 @@ function recordKey(devicePubkey: string, id: string): string {
 	return `${devicePubkey}:${id}`
 }
 
+function deviceKey(devicePubkey: string): string {
+	if (!DEVICE_KEY.test(devicePubkey)) throw new Error("device_identity_invalid")
+	return devicePubkey
+}
+
+export function phoneNotificationRetentionDays(
+	devicePubkey: string,
+	db: DatabaseType = getSessionsHandle().db,
+): number {
+	const key = deviceKey(devicePubkey)
+	const row = db
+		.prepare(`SELECT retention_days FROM phone_notification_preferences WHERE device_pubkey = ?`)
+		.get(key) as { retention_days: number } | undefined
+	return row?.retention_days ?? DEFAULT_RETENTION_DAYS
+}
+
 export function prunePhoneNotificationHistory(
 	now = Date.now(),
 	db: DatabaseType = getSessionsHandle().db,
-	retentionMs = DEFAULT_RETENTION_MS,
+	retentionMs = DEFAULT_RETENTION_DAYS * DAY_MS,
+	devicePubkey?: string,
 ): number {
 	if (!Number.isSafeInteger(now) || retentionMs <= 0) throw new Error("notification_retention_invalid")
 	const cutoff = now - retentionMs
+	if (devicePubkey !== undefined) {
+		return db
+			.prepare(
+				`DELETE FROM phone_notifications
+				 WHERE device_pubkey = ? AND active = 0 AND COALESCE(removed_at, updated_at) < ?`,
+			)
+			.run(deviceKey(devicePubkey), cutoff).changes
+	}
 	return db
 		.prepare(`DELETE FROM phone_notifications WHERE active = 0 AND COALESCE(removed_at, updated_at) < ?`)
 		.run(cutoff).changes
+}
+
+export function configurePhoneNotificationHistory(
+	payload: Record<string, unknown>,
+	devicePubkey: string,
+	now = Date.now(),
+	db: DatabaseType = getSessionsHandle().db,
+): { retentionDays: number; pruned: number } {
+	const key = deviceKey(devicePubkey)
+	const retentionDays = payload.retentionDays
+	if (
+		typeof retentionDays !== "number" ||
+		!Number.isSafeInteger(retentionDays) ||
+		retentionDays < 1 ||
+		retentionDays > MAX_RETENTION_DAYS ||
+		!Number.isSafeInteger(now) ||
+		now <= 0
+	) {
+		throw new Error("notification_retention_invalid")
+	}
+	const transaction = db.transaction(() => {
+		db.prepare(
+			`INSERT INTO phone_notification_preferences(device_pubkey, retention_days, updated_at)
+			 VALUES (?, ?, ?)
+			 ON CONFLICT(device_pubkey) DO UPDATE SET
+			   retention_days = excluded.retention_days,
+			   updated_at = MAX(phone_notification_preferences.updated_at, excluded.updated_at)`,
+		).run(key, retentionDays, now)
+		return prunePhoneNotificationHistory(now, db, retentionDays * DAY_MS, key)
+	})
+	return { retentionDays, pruned: transaction() }
+}
+
+export function purgePhoneNotificationHistory(
+	payload: Record<string, unknown>,
+	devicePubkey: string,
+	db: DatabaseType = getSessionsHandle().db,
+): { deleted: number } {
+	if (payload.scope !== "all") throw new Error("notification_purge_scope_invalid")
+	const deleted = db
+		.prepare(`DELETE FROM phone_notifications WHERE device_pubkey = ?`)
+		.run(deviceKey(devicePubkey)).changes
+	return { deleted }
+}
+
+export function purgePhoneNotificationsForDevice(
+	devicePubkey: string,
+	db: DatabaseType = getSessionsHandle().db,
+): { notifications: number; preferences: number } {
+	const key = deviceKey(devicePubkey)
+	const transaction = db.transaction(() => {
+		const notifications = db.prepare(`DELETE FROM phone_notifications WHERE device_pubkey = ?`).run(key).changes
+		const preferences = db
+			.prepare(`DELETE FROM phone_notification_preferences WHERE device_pubkey = ?`)
+			.run(key).changes
+		return { notifications, preferences }
+	})
+	return transaction()
 }
 
 export function upsertPhoneNotification(
@@ -122,7 +207,12 @@ export function upsertPhoneNotification(
 	const key = recordKey(devicePubkey, id)
 
 	const transaction = db.transaction(() => {
-		prunePhoneNotificationHistory(observedAt, db)
+		prunePhoneNotificationHistory(
+			observedAt,
+			db,
+			phoneNotificationRetentionDays(devicePubkey, db) * DAY_MS,
+			devicePubkey,
+		)
 		db.prepare(
 			`INSERT INTO phone_notifications
 			 (record_key, id, device_pubkey, package_name, app_name, channel_id, category, active,
