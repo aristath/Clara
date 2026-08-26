@@ -82,8 +82,8 @@ import clara.app.ui.navigation.AppDestination
 import clara.app.ui.navigation.NavigationAction
 import clara.app.ui.navigation.NavigationReducer
 import clara.app.ui.navigation.rememberNavigationState
-import clara.app.ui.screens.CalendarScreen
 import clara.app.ui.screens.ArtifactsScreen
+import clara.app.ui.screens.CalendarScreen
 import clara.app.ui.screens.ChatSurface
 import clara.app.ui.screens.ConnectScreen
 import clara.app.ui.screens.DiagnosticsScreen
@@ -94,6 +94,7 @@ import clara.app.ui.screens.ProfileScreen
 import clara.app.ui.screens.SkillsScreen
 import clara.app.ui.screens.SettingsScreen
 import clara.app.ui.screens.TodosScreen
+import clara.app.ui.widget.ClaraActionsWidgetProvider
 import clara.app.ui.widget.TodoWidgetProvider
 import kotlinx.coroutines.launch
 
@@ -137,6 +138,7 @@ class MainActivity : ComponentActivity() {
 							ClaraPalettePreference.save(this@MainActivity, selected)
 							palette = selected
 							TodoWidgetProvider.updateAll(this@MainActivity)
+							ClaraActionsWidgetProvider.updateAll(this@MainActivity)
 						},
 						pairingLink = pairingLink.value,
 						requestedDestination = requestedDestination.value,
