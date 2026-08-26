@@ -96,6 +96,7 @@ class PhoneCalendarEventsInstrumentedTest {
 
 			assertEquals(PhoneCalendarSyncReport(appliedWrites = 1), events.applyPendingLinks())
 			assertEquals(PhoneCalendarSyncReport(), events.applyPendingLinks())
+			assertEquals(PhoneCalendarSyncReport(observed = 1), events.scanSelectedCalendars())
 			val createResult = writeResults(db).single()
 			assertTrue(createResult.getValue("success").jsonPrimitive.content.toBoolean())
 			val saved = createResult.getValue("event").jsonObject
@@ -114,6 +115,7 @@ class PhoneCalendarEventsInstrumentedTest {
 
 			db.replaceRows("calendarLinks", mapOf("calendarLinks:$linkId" to link(linkId, "pending_delete", providerEventId, null).toString()))
 			assertEquals(PhoneCalendarSyncReport(appliedWrites = 1), events.applyPendingLinks())
+			assertEquals(PhoneCalendarSyncReport(), events.scanSelectedCalendars())
 			assertEquals(0, countMarkedEvents(linkId))
 			assertEquals(3, writeResults(db).size)
 		}

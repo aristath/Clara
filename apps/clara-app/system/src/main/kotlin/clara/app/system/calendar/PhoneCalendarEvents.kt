@@ -181,6 +181,11 @@ data class PhoneCalendarSyncReport(
 		)
 }
 
+private data class PendingProviderWrites(
+	val linkIds: Set<String>,
+	val providerEventIds: Set<String>,
+)
+
 /** Scans selected Android calendars and applies Core-owned link mutations. */
 class PhoneCalendarEvents(
 	context: Context,
@@ -193,9 +198,10 @@ class PhoneCalendarEvents(
 	fun scanSelectedCalendars(): PhoneCalendarSyncReport {
 		val state = access.state()
 		if (!state.consented || !state.readGranted || state.error != null) return PhoneCalendarSyncReport()
+		val pendingByCalendar = pendingProviderWrites()
 		var report = PhoneCalendarSyncReport()
 		for (calendar in state.calendars.filter { it.providerCalendarId in state.selectedProviderIds }) {
-			report += runCatching { scanCalendar(calendar.providerCalendarId) }.getOrElse { error ->
+			report += runCatching { scanCalendar(calendar.providerCalendarId, pendingByCalendar[calendar.providerCalendarId]) }.getOrElse { error ->
 				PhoneCalendarSyncReport(errors = listOf(error.safeMessage()))
 			}
 		}
@@ -222,7 +228,18 @@ class PhoneCalendarEvents(
 			val desired = link["desired_event"] as? JsonObject
 			val identity = if (action == "delete") "delete:${link.string("provider_event_id")}" else desired?.let(::phoneCalendarEventEtag) ?: continue
 			if (!db.claimPhoneCalendarLinkWrite(linkId, action, identity)) continue
-			val outcome = runCatching { applyProviderWrite(link, action, desired) }
+			val outcome =
+				runCatching {
+					val saved = applyProviderWrite(link, action, desired)
+					val calendarId = link.string("provider_calendar_id") ?: error("Calendar link provider id is missing")
+					if (saved == null) {
+						link.string("provider_event_id")?.let { db.removePhoneCalendarEventCache(calendarId, it) }
+					} else {
+						val savedId = saved.string("provider_event_id") ?: error("Saved Android calendar event id is missing")
+						db.markPhoneCalendarEventSeen(calendarId, savedId, phoneCalendarEventEtag(saved), nextGeneration())
+					}
+					saved
+				}
 			val resultPayload =
 				outcome.fold(
 					onSuccess = { event ->
@@ -254,7 +271,28 @@ class PhoneCalendarEvents(
 		return report
 	}
 
-	private fun scanCalendar(providerCalendarId: String): PhoneCalendarSyncReport {
+	private fun pendingProviderWrites(): Map<String, PendingProviderWrites> {
+		val links = db.rows("calendarLinks").values.mapNotNull { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
+		return links
+			.filter {
+				it.string("ownership") == "linked" &&
+					it.string("blocked_reason") == null &&
+					it.string("state") in setOf("pending_create", "pending_update", "pending_delete")
+			}
+			.groupBy { it.string("provider_calendar_id").orEmpty() }
+			.filterKeys(String::isNotBlank)
+			.mapValues { (_, calendarLinks) ->
+				PendingProviderWrites(
+					linkIds = calendarLinks.mapNotNull { it.string("id") }.toSet(),
+					providerEventIds = calendarLinks.mapNotNull { it.string("provider_event_id") }.toSet(),
+				)
+			}
+	}
+
+	private fun scanCalendar(
+		providerCalendarId: String,
+		pending: PendingProviderWrites?,
+	): PhoneCalendarSyncReport {
 		val generation = nextGeneration()
 		val events = queryEvents(providerCalendarId = providerCalendarId)
 		val eventIds = events.map(ProviderCalendarEventRow::providerEventId)
@@ -272,7 +310,7 @@ class PhoneCalendarEvents(
 					extended[event.providerEventId].orEmpty(),
 				)
 			val etag = phoneCalendarEventEtag(payload)
-			if (cached[event.providerEventId] != etag) {
+			if (cached[event.providerEventId] != etag && !pending.suppresses(event, appContext.packageName)) {
 				val key = "calendar-upsert-" + sha256Hex("$providerCalendarId:${event.providerEventId}:$etag")
 				val body = buildJsonObject { put("provider_calendar_id", providerCalendarId); put("event", payload) }
 				if (!(db.enqueueOutbox("phone.calendar.event.upsert", body, key) || db.outboxItem(key) != null)) {
@@ -284,6 +322,10 @@ class PhoneCalendarEvents(
 		}
 		var queuedRemovals = 0
 		for (providerEventId in db.stalePhoneCalendarEvents(providerCalendarId, generation)) {
+			if (providerEventId in pending?.providerEventIds.orEmpty()) {
+				db.removePhoneCalendarEventCache(providerCalendarId, providerEventId)
+				continue
+			}
 			val key = "calendar-remove-" + sha256Hex("$providerCalendarId:$providerEventId")
 			val body = buildJsonObject { put("provider_calendar_id", providerCalendarId); put("provider_event_id", providerEventId) }
 			if (!(db.enqueueOutbox("phone.calendar.event.remove", body, key) || db.outboxItem(key) != null)) {
@@ -623,6 +665,13 @@ private fun ContentProviderOperation.Builder.withEventReference(
 	}
 private fun ProviderAttendee.canonicalKey(): String =
 	listOf(name, email, status, relationship, type, identity, identityNamespace).joinToString("\u0000")
+private fun PendingProviderWrites?.suppresses(event: ProviderCalendarEventRow, packageName: String): Boolean {
+	if (this == null) return false
+	if (event.providerEventId in providerEventIds) return true
+	if (event.customAppPackage != packageName) return false
+	val linkId = event.customAppUri?.removePrefix("clara://calendar/link/")?.takeIf(String::isNotBlank) ?: return false
+	return linkId in linkIds
+}
 private fun sameJson(first: JsonElement?, second: JsonElement?): Boolean =
 	canonicalJsonLoose(toCValue(first ?: JsonNull)) == canonicalJsonLoose(toCValue(second ?: JsonNull))
 private fun JsonElement.asObject(): JsonObject? = this as? JsonObject
