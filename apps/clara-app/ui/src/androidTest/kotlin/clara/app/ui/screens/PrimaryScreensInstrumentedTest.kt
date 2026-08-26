@@ -496,7 +496,7 @@ class PrimaryScreensInstrumentedTest {
 		val height = independent.fetchSemanticsNode().boundsInRoot.height
 		independent.performTouchInput {
 			down(center)
-			advanceEventTime(750)
+			advanceEventTime(300)
 			moveBy(Offset(0f, -8f))
 			advanceEventTime(100)
 			moveBy(Offset(0f, -(height + 24f)), 600)
@@ -516,13 +516,35 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun todosDoNotReorderBeforeDragDelay() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		val independent = compose.onNodeWithTag("Todo item 3")
+		val height = independent.fetchSemanticsNode().boundsInRoot.height
+		independent.performTouchInput {
+			down(center)
+			advanceEventTime(200)
+			moveBy(Offset(0f, -(height + 24f)))
+			advanceEventTime(20)
+			up()
+		}
+		compose.waitForIdle()
+
+		val foundationTop = compose.onNodeWithText("Foundation").fetchSemanticsNode().boundsInRoot.top
+		val independentTop = compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top
+		assertTrue(foundationTop < independentTop)
+		compose.runOnIdle { assertTrue(source.enqueued.isEmpty()) }
+	}
+
+	@Test
 	fun todosLongPressWithoutMovementDoesNotPersistOrder() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
 
 		compose.onNodeWithTag("Todo item 3").performTouchInput {
 			down(center)
-			advanceEventTime(750)
+			advanceEventTime(300)
 			up()
 		}
 		compose.waitForIdle()
