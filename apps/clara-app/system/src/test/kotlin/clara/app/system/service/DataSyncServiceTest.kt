@@ -40,6 +40,18 @@ class DataSyncServiceTest {
 	}
 
 	@Test
+	fun `heartbeat waits for application traffic instead of closing a busy pipe`() {
+		val heartbeat = PipeHeartbeatPolicy(intervalTicks = 3)
+
+		assertFalse(heartbeat.onTick(inFlightRequests = 0))
+		assertFalse(heartbeat.onTick(inFlightRequests = 0))
+		assertFalse(heartbeat.onTick(inFlightRequests = 1))
+		assertFalse(heartbeat.onTick(inFlightRequests = 2))
+		assertTrue(heartbeat.onTick(inFlightRequests = 0))
+		assertFalse(heartbeat.onTick(inFlightRequests = 0))
+	}
+
+	@Test
 	fun `auth rejections are actionable and never echo protocol input`() {
 		assertEquals(
 			"Pairing code expired or already used — scan a fresh one",

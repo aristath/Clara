@@ -303,6 +303,26 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		expect(logDeltaOf(page2, "messages").added).toHaveLength(2)
 	})
 
+	it("does not starve fresh state behind a truncated message backlog", async () => {
+		const cursors = resCursors((await computeUserSync({}, 500, stores)) as unknown as SyncResponse)
+		seedSession("s-state-priority")
+		for (let i = 0; i < 6; i++) seedMessage("s-state-priority", `history-${i}`)
+		eventDb.db
+			.prepare(
+				`INSERT INTO event_items (id, title, description, all_day, metadata, at, duration, recurrence)
+				 VALUES (77, 'Fresh phone event', '', 1, '{}', ?, 'PT0S', null)`,
+			)
+			.run(JSON.stringify({ year: 2026, month: 8, day: 27, timeZone: "UTC" }))
+
+		const page = (await computeUserSync(cursors, 2, stores)) as unknown as SyncResponse
+
+		expect(page.truncated).toBe(true)
+		expect(logDeltaOf(page, "messages").added).toHaveLength(2)
+		expect(stateDeltaOf(page, "events").snapshot).toContainEqual(
+			expect.objectContaining({ id: 77, title: "Fresh phone event" }),
+		)
+	})
+
 	it("state version changes when a row changes", async () => {
 		const a = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
 		const sessionsA = stateDeltaOf(a, "sessions")

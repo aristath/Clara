@@ -335,17 +335,18 @@ class DataSyncService : Service() {
 	}
 
 	private suspend fun awaitClosed(conn: PipeConnector) {
-		var ticks = 0
+		val heartbeat = PipeHeartbeatPolicy(HEARTBEAT_TICKS)
 		while (conn.isOpen) {
 			delay(500)
-			ticks += 1
-			if (ticks >= HEARTBEAT_TICKS) {
-				ticks = 0
+			if (heartbeat.onTick(conn.inFlightRequestCount)) {
 				val alive =
 					runCatching {
 						conn.request(conn.ping(), timeoutMs = 10_000, expectTypes = setOf("pong"))
 					}.isSuccess
-				if (!alive) conn.close()
+				// Core intentionally processes ordinary frames in wire order. A
+				// long RPC can therefore delay a pong; never tear down a socket
+				// that gained application work while the heartbeat was waiting.
+				if (!alive && conn.inFlightRequestCount == 0) conn.close()
 			}
 		}
 	}
@@ -770,6 +771,24 @@ internal suspend fun <T> performPipeIo(
 	dispatcher: CoroutineDispatcher = Dispatchers.IO,
 	operation: suspend () -> T,
 ): T = withContext(dispatcher) { operation() }
+
+internal class PipeHeartbeatPolicy(
+	private val intervalTicks: Int,
+) {
+	init {
+		require(intervalTicks > 0)
+	}
+
+	private var ticks = 0
+
+	fun onTick(inFlightRequests: Int): Boolean {
+		require(inFlightRequests >= 0)
+		if (ticks < intervalTicks) ticks += 1
+		if (ticks < intervalTicks || inFlightRequests > 0) return false
+		ticks = 0
+		return true
+	}
+}
 
 internal fun <T : Any> releaseOwnedConnection(
 	attempt: T?,
