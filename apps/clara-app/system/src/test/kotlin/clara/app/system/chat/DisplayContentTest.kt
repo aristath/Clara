@@ -8,13 +8,37 @@ class DisplayContentTest {
 	@Test
 	fun `structured messages preserve text images and tool activity`() {
 		val content =
-			"""{"version":2,"parts":[{"type":"text","text":"Done"},{"type":"image","assetId":"asset-1","filename":"chart.png","mimeType":"image/png"},{"type":"tool_call","name":"calendar","args":{"day":"today"}},{"type":"tool_result","name":"calendar","result":"2 events"}]}"""
+			"""{"version":2,"parts":[{"type":"text","text":"(performed a tool call)\n\n<!-- clara-tool-trace:start -->\nTool call: `calendar`\n\n```json\n{\"day\":\"today\"}\n```\n<!-- clara-tool-trace:end -->\nDone"},{"type":"image","assetId":"asset-1","filename":"chart.png","mimeType":"image/png"},{"type":"tool_call","name":"calendar","args":"{\"day\":\"today\"}"},{"type":"tool_result","name":"calendar","result":"2 events"}]}"""
 
 		val rendered = DisplayContent.render(content)
 
 		assertEquals("Done", rendered.text)
 		assertTrue(rendered.parts[0] is ChatPart.Image)
 		assertEquals(2, rendered.parts.filterIsInstance<ChatPart.Tool>().size)
+		assertEquals("{\"day\":\"today\"}", rendered.parts.filterIsInstance<ChatPart.Tool>().first().detail)
+	}
+
+	@Test
+	fun `live tool traces become collapsed tool parts while response text stays visible`() {
+		val rendered =
+			DisplayContent.render(
+				"""<!-- clara-tool-trace:start -->
+Tool call: `search`
+
+```json
+{"query":"clara"}
+```
+<!-- clara-tool-trace:end -->
+I found the answer.""",
+			)
+
+		assertEquals("I found the answer.", rendered.text)
+		assertEquals(listOf(ChatPart.Tool("search", "{\"query\":\"clara\"}", false, false)), rendered.parts)
+	}
+
+	@Test
+	fun `synthetic tool fallback is never presented as an assistant response`() {
+		assertEquals("", DisplayContent.render("(performed a tool call)").text)
 	}
 
 	@Test

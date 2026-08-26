@@ -6,6 +6,7 @@ import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -487,6 +488,11 @@ internal object DisplayContent {
 		return try {
 			val o = json.parseToJsonElement(trimmed).jsonObject
 			val parts = o["parts"] as? JsonArray ?: return DisplayContentResult(content, emptyList())
+			val hasStructuredTools =
+				parts.any { part ->
+					val type = (part as? JsonObject)?.get("type")?.jsonPrimitive?.content
+					type == "tool_call" || type == "tool_result"
+				}
 			val sb = StringBuilder()
 			val rich = ArrayList<ChatPart>()
 			for (p in parts) {
@@ -494,7 +500,7 @@ internal object DisplayContent {
 				when (po["type"]?.jsonPrimitive?.content) {
 					"text" -> {
 						val t = po["text"]?.jsonPrimitive?.content ?: ""
-						val rendered = renderText(t)
+						val rendered = renderText(t, collectToolTraces = !hasStructuredTools)
 						if (rendered.text.isNotEmpty()) {
 							if (sb.isNotEmpty()) sb.append('\n')
 							sb.append(rendered.text)
@@ -504,7 +510,7 @@ internal object DisplayContent {
 
 					"tool_call" -> {
 						val name = po["name"]?.jsonPrimitive?.content ?: "tool"
-						rich += ChatPart.Tool(name, po["args"]?.toString().orEmpty(), result = false, error = false)
+						rich += ChatPart.Tool(name, toolDetail(po["args"]), result = false, error = false)
 					}
 
 					"tool_result" -> {
@@ -512,7 +518,7 @@ internal object DisplayContent {
 						rich +=
 							ChatPart.Tool(
 								name,
-								po["result"]?.jsonPrimitive?.content ?: po["result"]?.toString().orEmpty(),
+								toolDetail(po["result"]),
 								result = true,
 								error = po["isError"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
 							)
@@ -543,33 +549,110 @@ internal object DisplayContent {
 		}
 	}
 
-	private fun renderText(content: String): DisplayContentResult {
+	private fun renderText(
+		content: String,
+		collectToolTraces: Boolean = true,
+	): DisplayContentResult {
+		val traces = extractToolTraces(content, collectToolTraces)
+		val source = traces.text
 		val visible = StringBuilder()
-		val parts = ArrayList<ChatPart>()
+		val parts = ArrayList<ChatPart>(traces.parts)
 		var cursor = 0
 		var foundThinking = false
-		while (cursor < content.length) {
-			val start = content.indexOf("<think>", cursor)
+		while (cursor < source.length) {
+			val start = source.indexOf("<think>", cursor)
 			if (start < 0) {
-				visible.append(content, cursor, content.length)
+				visible.append(source, cursor, source.length)
 				break
 			}
 			foundThinking = true
-			visible.append(content, cursor, start)
+			visible.append(source, cursor, start)
 			val thoughtStart = start + "<think>".length
-			val end = content.indexOf("</think>", thoughtStart)
+			val end = source.indexOf("</think>", thoughtStart)
 			if (end < 0) {
-				val thought = content.substring(thoughtStart).trim()
+				val thought = source.substring(thoughtStart).trim()
 				if (thought.isNotEmpty()) parts += ChatPart.Thinking(thought)
-				cursor = content.length
+				cursor = source.length
 			} else {
-				val thought = content.substring(thoughtStart, end).trim()
+				val thought = source.substring(thoughtStart, end).trim()
 				if (thought.isNotEmpty()) parts += ChatPart.Thinking(thought)
 				cursor = end + "</think>".length
 			}
 		}
-		return DisplayContentResult(if (foundThinking) visible.toString().trim() else content, parts)
+		val changed = foundThinking || traces.changed
+		val text = if (changed) visible.toString().trim() else source
+		return DisplayContentResult(stripSyntheticToolFallback(text), parts)
 	}
+
+	private fun toolDetail(element: JsonElement?): String =
+		when (element) {
+			is JsonPrimitive -> element.content
+			null -> ""
+			else -> element.toString()
+		}
+
+	private fun extractToolTraces(
+		content: String,
+		collect: Boolean,
+	): ToolTraceExtraction {
+		val visible = StringBuilder()
+		val parts = ArrayList<ChatPart.Tool>()
+		var cursor = 0
+		var changed = false
+		while (cursor < content.length) {
+			val start = content.indexOf(TOOL_TRACE_START, cursor)
+			if (start < 0) {
+				visible.append(content, cursor, content.length)
+				break
+			}
+			val end = content.indexOf(TOOL_TRACE_END, start + TOOL_TRACE_START.length)
+			if (end < 0) {
+				visible.append(content, cursor, content.length)
+				break
+			}
+			visible.append(content, cursor, start)
+			if (collect) parseToolTrace(content.substring(start + TOOL_TRACE_START.length, end))?.let(parts::add)
+			cursor = end + TOOL_TRACE_END.length
+			changed = true
+		}
+		return ToolTraceExtraction(visible.toString(), parts, changed)
+	}
+
+	private fun parseToolTrace(body: String): ChatPart.Tool? {
+		val trimmed = body.trim()
+		val headerEnd = trimmed.indexOf('\n').let { if (it < 0) trimmed.length else it }
+		val header = trimmed.substring(0, headerEnd).trim()
+		val result = header.startsWith("Tool result:")
+		if (!result && !header.startsWith("Tool call:")) return null
+		val nameStart = header.indexOf('`')
+		val nameEnd = if (nameStart >= 0) header.indexOf('`', nameStart + 1) else -1
+		if (nameStart < 0 || nameEnd <= nameStart + 1) return null
+		val detail = if (headerEnd < trimmed.length) unwrapMarkdownFence(trimmed.substring(headerEnd + 1)) else ""
+		return ChatPart.Tool(header.substring(nameStart + 1, nameEnd), detail, result = result, error = false)
+	}
+
+	private fun unwrapMarkdownFence(value: String): String {
+		val lines = value.trim().lines()
+		if (lines.size < 2) return value.trim()
+		val fenceLength = lines.first().takeWhile { it == '`' }.length
+		if (fenceLength < 3) return value.trim()
+		val closing = "`".repeat(fenceLength)
+		val last = lines.indexOfLast { it.trim() == closing }
+		if (last <= 0) return value.trim()
+		return lines.subList(1, last).joinToString("\n")
+	}
+
+	private fun stripSyntheticToolFallback(value: String): String =
+		value.replaceFirst(Regex("^\\s*\\(performed a tool call\\)\\s*"), "")
+
+	private data class ToolTraceExtraction(
+		val text: String,
+		val parts: List<ChatPart.Tool>,
+		val changed: Boolean,
+	)
+
+	private const val TOOL_TRACE_START = "<!-- clara-tool-trace:start -->"
+	private const val TOOL_TRACE_END = "<!-- clara-tool-trace:end -->"
 }
 
 fun encodedChatContent(
