@@ -2,6 +2,8 @@ package clara.app.system.chat
 
 import android.content.Context
 import android.content.SharedPreferences
+import clara.app.system.service.ChatStreamChunk
+import clara.app.system.service.ChatStreamEnd
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.Json
@@ -36,6 +38,9 @@ data class ChatMsg(
 	val delivery: ChatDelivery? = null,
 	val deliveryError: String? = null,
 	val idemKey: String? = null,
+	/** Canonical Core message id for optimistic/stream rows whose display id is local. */
+	val orderId: Long? = id.toLongOrNull(),
+	val live: Boolean = false,
 )
 
 sealed interface ChatPart {
@@ -155,19 +160,15 @@ class ChatModel(
 	/** Optimistic user messages not yet in the mirror. */
 	private val pending = Collections.synchronizedList(mutableListOf<ChatMsg>())
 
-	/** Live stream text per session (cleared on stream.end). */
-	private val streaming = Collections.synchronizedMap(mutableMapOf<String, StringBuilder>())
+	/** Live stream text bound to the exact Core run and assistant row. */
+	private val streaming = Collections.synchronizedMap(mutableMapOf<ChatStreamKey, BufferedChatStream>())
 
 	/**
-	 * Finalized stream text per session (sessionId → (text, endedAt)).
-	 *
-	 * The box persists assistant content by IN-PLACE UPDATE of the message
-	 * row (persistAssistant), but the sync changelog is append-cursor based —
-	 * an app that fetched the row mid-run never sees the final update. The
-	 * stream relay did deliver every chunk, so the accumulated stream text IS
-	 * the final message: keep it and prefer it over the (stale) mirror row.
+	 * Finalized stream text by exact run and assistant row. The relay is kept
+	 * until that same mirror row contains the final content, never applied to
+	 * whichever assistant message happens to be newest.
 	 */
-	private val streamFinal = Collections.synchronizedMap(mutableMapOf<String, Pair<String, Long>>())
+	private val streamFinal = Collections.synchronizedMap(mutableMapOf<ChatStreamKey, ChatStreamPresentation>())
 
 	/** Optimistic replacement shown until the removed mirror rows disappear. */
 	private val historyOverrides = Collections.synchronizedMap(mutableMapOf<String, HistoryOverride>())
@@ -269,48 +270,37 @@ class ChatModel(
 		}
 		out += kept
 		out.sortWith(CHAT_MESSAGE_ORDER)
-		// Stream-finalized text wins over a stale (mid-run snapshot) mirror row.
-		val final = sid?.let { streamFinal[it] }
-		if (final != null && final.first.isNotEmpty()) {
-			val renderedFinal = DisplayContent.render(final.first)
-			val lastAssistant =
-				out.lastOrNull {
-					it.role == "assistant" && it.id != "__stream__"
-				}
-			if (lastAssistant != null) {
-				if (renderedFinal.text != lastAssistant.content || renderedFinal.parts != lastAssistant.parts) {
-					val idx = out.indexOf(lastAssistant)
-					out[idx] = lastAssistant.copy(content = renderedFinal.text, parts = renderedFinal.parts)
-				} else {
-					// The mirror caught up (fetched after the final persist) —
-					// the override is no longer needed.
-					streamFinal.remove(sid)
-				}
+		val finalized =
+			if (sid == null) {
+				emptyList()
 			} else {
-				out +=
-					ChatMsg(
-						id = "__stream_final__",
-						role = "assistant",
-						content = renderedFinal.text,
-						createdAt = final.second,
-						parts = renderedFinal.parts,
-					)
+				synchronized(streamFinal) {
+					streamFinal.entries.filter { it.key.sessionId == sid }.map { it.key to it.value }
+				}
 			}
+		for ((key, presentation) in finalized) {
+			if (chatStreamMatchesMirror(out, presentation)) streamFinal.remove(key)
 		}
-		// Live stream bubble (in-flight run).
-		val live = sid?.let { sb -> streaming[sb] }
-		if (live != null && live.isNotEmpty()) {
-			val renderedLive = DisplayContent.render(live.toString())
-			out +=
-				ChatMsg(
-					id = "__stream__",
-					role = "assistant",
-					content = renderedLive.text,
-					createdAt = Long.MAX_VALUE,
-					parts = renderedLive.parts,
-				)
-		}
-		return out
+		val finalPresentations = finalized.filterNot { (key, _) -> streamFinal[key] == null }.map { it.second }
+		val livePresentations =
+			if (sid == null) {
+				emptyList()
+			} else {
+				synchronized(streaming) {
+					streaming.entries
+						.filter { it.key.sessionId == sid && it.value.text.isNotEmpty() }
+						.map { (key, buffer) ->
+							ChatStreamPresentation(
+								key.runId,
+								key.assistantMessageId,
+								buffer.text.toString(),
+								buffer.startedAt,
+								live = true,
+							)
+						}
+				}
+			}
+		return mergeChatStreams(out, finalPresentations + livePresentations)
 	}
 
 	/**
@@ -447,30 +437,49 @@ class ChatModel(
 			prefs.edit().remove(KEY_SESSION).apply()
 			notifyChanged()
 		}
-		val removeAck = DataSyncService.onChatAck { sid ->
-			activeSessionId = sid
-			prefs.edit().putString(KEY_SESSION, sid).apply()
+		val removeAck = DataSyncService.onChatAck { ack ->
+			activeSessionId = ack.sessionId
+			prefs.edit().putString(KEY_SESSION, ack.sessionId).apply()
+			if (ack.userMessageId != null) {
+				synchronized(pending) {
+					val index = pending.indexOfFirst { it.idemKey == ack.idemKey }
+					if (index >= 0) pending[index] = pending[index].copy(orderId = ack.userMessageId)
+				}
+			}
 			notifyChanged()
 		}
-		val removeChunk = DataSyncService.onStreamChunk { sessionId, event ->
-			if (sessionId != activeSessionId) return@onStreamChunk
-			parseContextUsage(event)?.let { usage ->
-				prefs.edit().putLong(contextUsageKey(sessionId), usage).apply()
+		val removeChunk = DataSyncService.onStreamChunk { chunk ->
+			if (chunk.sessionId != activeSessionId) return@onStreamChunk
+			parseContextUsage(chunk.event)?.let { usage ->
+				prefs.edit().putLong(contextUsageKey(chunk.sessionId), usage).apply()
 				notifyChanged()
 				return@onStreamChunk
 			}
-			val type = event["type"]?.jsonPrimitive?.content
+			val type = chunk.event["type"]?.jsonPrimitive?.content
 			if (type != "text") return@onStreamChunk
-			val text = event["text"]?.jsonPrimitive?.content ?: return@onStreamChunk
+			val text = chunk.event["text"]?.jsonPrimitive?.content ?: return@onStreamChunk
+			val key = chunk.streamKey()
 			synchronized(streaming) {
-				streaming.getOrPut(sessionId) { StringBuilder() }.append(text)
+				streaming.getOrPut(key) { BufferedChatStream(StringBuilder(), System.currentTimeMillis()) }.text.append(text)
 			}
 			notifyChanged()
 		}
-		val removeEnd = DataSyncService.onStreamEnd { sessionId ->
+		val removeEnd = DataSyncService.onStreamEnd { end ->
 			synchronized(streaming) {
-				val sb = streaming.remove(sessionId)
-				if (sb != null && sb.isNotEmpty()) streamFinal[sessionId] = sb.toString() to System.currentTimeMillis()
+				val finished = streaming.entries.filter { it.key.belongsTo(end) }.map { it.key to it.value }
+				for ((key, buffer) in finished) {
+					streaming.remove(key)
+					if (buffer.text.isNotEmpty()) {
+						streamFinal[key] =
+							ChatStreamPresentation(
+								key.runId,
+								key.assistantMessageId,
+								buffer.text.toString(),
+								System.currentTimeMillis(),
+								live = false,
+							)
+					}
+				}
 			}
 			// The final assistant message lands via the engine's nudge; the
 			// stream-finalized text covers the in-place-update gap until then.
@@ -501,6 +510,90 @@ private data class HistoryOverride(
 	val removedIds: Set<String>,
 	val idemKey: String,
 )
+
+private data class ChatStreamKey(
+	val sessionId: String,
+	val runId: String?,
+	val assistantMessageId: Long?,
+)
+
+private data class BufferedChatStream(
+	val text: StringBuilder,
+	val startedAt: Long,
+)
+
+internal data class ChatStreamPresentation(
+	val runId: String?,
+	val assistantMessageId: Long?,
+	val content: String,
+	val occurredAt: Long,
+	val live: Boolean,
+)
+
+private fun ChatStreamChunk.streamKey(): ChatStreamKey = ChatStreamKey(sessionId, runId, assistantMessageId)
+
+private fun ChatStreamKey.belongsTo(end: ChatStreamEnd): Boolean =
+	sessionId == end.sessionId && (end.runId == null || runId == end.runId)
+
+internal fun mergeChatStreams(
+	messages: List<ChatMsg>,
+	streams: List<ChatStreamPresentation>,
+): List<ChatMsg> {
+	val merged = messages.toMutableList()
+	val orderedStreams =
+		streams.sortedWith(
+			compareBy<ChatStreamPresentation> { it.assistantMessageId ?: Long.MAX_VALUE }
+				.thenBy { it.occurredAt },
+		)
+	for (stream in orderedStreams) {
+		val rendered = DisplayContent.render(stream.content)
+		val targetIndex = streamTargetIndex(merged, stream.assistantMessageId)
+		if (targetIndex >= 0) {
+			merged[targetIndex] =
+				merged[targetIndex].copy(
+					content = rendered.text,
+					parts = rendered.parts,
+					rawContent = stream.content,
+					live = stream.live,
+				)
+		} else {
+			merged +=
+				ChatMsg(
+					id = "__stream__:${stream.runId ?: "legacy"}:${stream.assistantMessageId ?: stream.occurredAt}",
+					role = "assistant",
+					content = rendered.text,
+					createdAt = stream.occurredAt,
+					parts = rendered.parts,
+					rawContent = stream.content,
+					orderId = stream.assistantMessageId,
+					live = stream.live,
+				)
+		}
+	}
+	return merged.sortedWith(CHAT_MESSAGE_ORDER)
+}
+
+internal fun chatStreamMatchesMirror(
+	messages: List<ChatMsg>,
+	stream: ChatStreamPresentation,
+): Boolean {
+	val index = streamTargetIndex(messages, stream.assistantMessageId)
+	if (index < 0) return false
+	val target = messages[index]
+	if (target.live || target.id.startsWith("__stream__:")) return false
+	val rendered = DisplayContent.render(stream.content)
+	return target.content == rendered.text && target.parts == rendered.parts
+}
+
+private fun streamTargetIndex(
+	messages: List<ChatMsg>,
+	assistantMessageId: Long?,
+): Int =
+	if (assistantMessageId != null) {
+		messages.indexOfFirst { it.role == "assistant" && it.orderId == assistantMessageId }
+	} else {
+		messages.indexOfLast { it.role == "assistant" && !it.id.startsWith("__stream__:") }
+	}
 
 internal fun keepHistoryOverride(
 	mirroredIds: Set<String>,
@@ -740,8 +833,9 @@ internal object DisplayContent {
 }
 
 internal val CHAT_MESSAGE_ORDER: Comparator<ChatMsg> =
-	compareBy<ChatMsg> { it.id.toLongOrNull() ?: Long.MAX_VALUE }
+	compareBy<ChatMsg> { it.orderId ?: Long.MAX_VALUE }
 		.thenBy { it.createdAt }
+		.thenBy { it.id }
 
 fun encodedChatContent(
 	text: String,

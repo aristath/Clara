@@ -856,10 +856,10 @@ private fun ChatMessageRow(
 						is ChatPart.ExternalContext -> ExternalContextPart(part)
 						is ChatPart.Image -> ChatImagePart(repository, part, imageActions)
 						is ChatPart.Tool -> ToolPart(part)
-						is ChatPart.Thinking -> ThinkingPart(part, initiallyExpanded = message.id == "__stream__")
+						is ChatPart.Thinking -> ThinkingPart(part, initiallyExpanded = message.live)
 					}
 				}
-				if (!user && message.id.toIntOrNull() != null) {
+				if (!user && !message.live && message.id.toIntOrNull() != null) {
 					val messageId = message.id.toInt()
 					Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
 						ReactionButton(Icons.Outlined.ThumbUpOffAlt, "Helpful", reaction == "thumbs_up") { onReact(messageId, "thumbs_up") }

@@ -38,7 +38,7 @@ class AssistantSessionScreenInstrumentedTest {
 					messages =
 						listOf(
 							ChatMsg("pending", "user", "Summarize it", 1, delivery = ChatDelivery.SENDING),
-							ChatMsg("__stream__", "assistant", "### Summary\n\nIn progress", 2),
+							ChatMsg("__stream__", "assistant", "### Summary\n\nIn progress", 2, live = true),
 						),
 					assistContext = context,
 					query = query,

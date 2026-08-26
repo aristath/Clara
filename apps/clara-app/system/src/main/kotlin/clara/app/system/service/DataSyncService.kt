@@ -51,11 +51,33 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+
+data class ChatWriteAck(
+	val idemKey: String,
+	val sessionId: String,
+	val runId: String?,
+	val userMessageId: Long?,
+	val assistantMessageId: Long?,
+)
+
+data class ChatStreamChunk(
+	val sessionId: String,
+	val runId: String?,
+	val assistantMessageId: Long?,
+	val event: JsonObject,
+)
+
+data class ChatStreamEnd(
+	val sessionId: String,
+	val runId: String?,
+	val assistantMessageId: Long?,
+)
 
 /**
  * The phone's live Clara channel: a remoteMessaging foreground service with a
@@ -187,13 +209,16 @@ class DataSyncService : Service() {
 			if (idemKey.startsWith("chat-")) {
 				val sid = (ref?.get("sessionId") as? JsonPrimitive)?.content
 				if (sid != null) {
+					val runId = (ref["runId"] as? JsonPrimitive)?.content
+					val userMessageId = (ref["userMessageId"] as? JsonPrimitive)?.longOrNull
+					val assistantMessageId = (ref["assistantMessageId"] as? JsonPrimitive)?.longOrNull
 					prefs()
 						.edit()
 						.putString(KEY_CHAT_SESSION, sid)
 						.apply()
 					// Auto-follow the run's stream, then catch up on the result.
-					streamSession(sid)
-					notifyChatAcks(sid)
+					streamSession(sid, runId)
+					notifyChatAcks(ChatWriteAck(idemKey, sid, runId, userMessageId, assistantMessageId))
 				}
 			}
 		}
@@ -439,11 +464,14 @@ class DataSyncService : Service() {
 		}
 
 	/** Subscribe to a session's run stream (fire-and-forget; chunks are push frames). */
-	fun streamSession(sessionId: String) {
+	fun streamSession(
+		sessionId: String,
+		runId: String? = null,
+	) {
 		val conn = engine.connector ?: return
 		if (!conn.isOpen) return
 		scope.launch {
-			runCatching { conn.sendFrame(conn.streamSub(sessionId)) }
+			runCatching { conn.sendFrame(conn.streamSub(sessionId, runId)) }
 		}
 	}
 
@@ -454,13 +482,26 @@ class DataSyncService : Service() {
 		when (t) {
 			"stream.chunk" -> {
 				val event = frame["event"] as? kotlinx.serialization.json.JsonObject ?: return
-				for (l in streamListeners) runCatching { l(sessionId, event) }
+				val chunk =
+					ChatStreamChunk(
+						sessionId = sessionId,
+						runId = (frame["runId"] as? JsonPrimitive)?.content,
+						assistantMessageId = (frame["assistantMessageId"] as? JsonPrimitive)?.longOrNull,
+						event = event,
+					)
+				for (l in streamListeners) runCatching { l(chunk) }
 			}
 
 			"stream.end" -> {
 				// The final message lands in the next sync — catch up now.
 				engine.nudge()
-				for (l in streamEndListeners) runCatching { l(sessionId) }
+				val end =
+					ChatStreamEnd(
+						sessionId,
+						(frame["runId"] as? JsonPrimitive)?.content,
+						(frame["assistantMessageId"] as? JsonPrimitive)?.longOrNull,
+					)
+				for (l in streamEndListeners) runCatching { l(end) }
 			}
 
 			"stream.reject" -> {
@@ -470,7 +511,8 @@ class DataSyncService : Service() {
 				val reason = (frame["reason"] as? JsonPrimitive)?.content ?: "unknown"
 				Log.w(TAG, "stream rejected: $reason (session $sessionId)")
 				engine.nudge()
-				for (l in streamEndListeners) runCatching { l(sessionId) }
+				val end = ChatStreamEnd(sessionId, (frame["runId"] as? JsonPrimitive)?.content, null)
+				for (l in streamEndListeners) runCatching { l(end) }
 			}
 
 			else -> {
@@ -479,8 +521,8 @@ class DataSyncService : Service() {
 		}
 	}
 
-	private fun notifyChatAcks(sessionId: String) {
-		for (l in chatAckListeners) runCatching { l(sessionId) }
+	private fun notifyChatAcks(ack: ChatWriteAck) {
+		for (l in chatAckListeners) runCatching { l(ack) }
 	}
 
 	private fun prefs(): SharedPreferences = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -588,10 +630,10 @@ class DataSyncService : Service() {
 
 		private val observers = ConcurrentLinkedQueue<(Boolean, String?) -> Unit>()
 		/** Process-wide chat events survive service recreation without leaking activities. */
-		private val chatAckListeners = ConcurrentLinkedQueue<(String) -> Unit>()
+		private val chatAckListeners = ConcurrentLinkedQueue<(ChatWriteAck) -> Unit>()
 		private val chatSessionInvalidatedListeners = ConcurrentLinkedQueue<() -> Unit>()
-		private val streamListeners = ConcurrentLinkedQueue<(String, kotlinx.serialization.json.JsonObject) -> Unit>()
-		private val streamEndListeners = ConcurrentLinkedQueue<(String) -> Unit>()
+		private val streamListeners = ConcurrentLinkedQueue<(ChatStreamChunk) -> Unit>()
+		private val streamEndListeners = ConcurrentLinkedQueue<(ChatStreamEnd) -> Unit>()
 		private val mutableConnectionState = MutableStateFlow(ConnectionSnapshot())
 		val connectionState: StateFlow<ConnectionSnapshot> = mutableConnectionState.asStateFlow()
 		private val mutableDataRevision = MutableStateFlow(0L)
@@ -610,7 +652,7 @@ class DataSyncService : Service() {
 			observers.remove(block)
 		}
 
-		fun onChatAck(block: (sessionId: String) -> Unit): () -> Unit {
+		fun onChatAck(block: (ChatWriteAck) -> Unit): () -> Unit {
 			chatAckListeners += block
 			return { chatAckListeners.remove(block) }
 		}
@@ -624,12 +666,12 @@ class DataSyncService : Service() {
 			for (listener in chatSessionInvalidatedListeners) runCatching { listener() }
 		}
 
-		fun onStreamChunk(block: (sessionId: String, event: kotlinx.serialization.json.JsonObject) -> Unit): () -> Unit {
+		fun onStreamChunk(block: (ChatStreamChunk) -> Unit): () -> Unit {
 			streamListeners += block
 			return { streamListeners.remove(block) }
 		}
 
-		fun onStreamEnd(block: (sessionId: String) -> Unit): () -> Unit {
+		fun onStreamEnd(block: (ChatStreamEnd) -> Unit): () -> Unit {
 			streamEndListeners += block
 			return { streamEndListeners.remove(block) }
 		}

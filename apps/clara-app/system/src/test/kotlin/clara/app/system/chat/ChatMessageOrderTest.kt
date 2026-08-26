@@ -15,4 +15,101 @@ class ChatMessageOrderTest {
 
 		assertEquals(listOf("11", "12", "13"), messages.sortedWith(CHAT_MESSAGE_ORDER).map(ChatMsg::id))
 	}
+
+	@Test
+	fun `acked optimistic rows and exact streamed replies use canonical message ids`() {
+		val messages =
+			listOf(
+				ChatMsg("18", "assistant", "older reply", 3_000),
+				ChatMsg("pending", "user", "question", 4_000, orderId = 19),
+				ChatMsg("stream", "assistant", "answer", 5_000, orderId = 20, live = true),
+			)
+
+		assertEquals(listOf("18", "pending", "stream"), messages.sortedWith(CHAT_MESSAGE_ORDER).map(ChatMsg::id))
+	}
+
+	@Test
+	fun `a finalized stream replaces only its exact assistant row`() {
+		val messages =
+			listOf(
+				ChatMsg("20", "assistant", "older reply", 1_000),
+				ChatMsg("21", "user", "new question", 2_000),
+				ChatMsg("22", "assistant", "stale partial", 2_001),
+			)
+		val stream = ChatStreamPresentation("run-new", 22, "complete answer", 3_000, live = false)
+
+		val merged = mergeChatStreams(messages, listOf(stream))
+
+		assertEquals(listOf("older reply", "new question", "complete answer"), merged.map(ChatMsg::content))
+		assertEquals("22", merged.last().id)
+	}
+
+	@Test
+	fun `a live stream replaces its exact partial mirror row without a duplicate bubble`() {
+		val messages =
+			listOf(
+				ChatMsg("21", "user", "question", 2_000),
+				ChatMsg("22", "assistant", "partial", 2_001),
+			)
+		val stream = ChatStreamPresentation("run", 22, "complete so far", 3_000, live = true)
+
+		val merged = mergeChatStreams(messages, listOf(stream))
+
+		assertEquals(2, merged.size)
+		assertEquals("complete so far", merged.last().content)
+		assertEquals(true, merged.last().live)
+	}
+
+	@Test
+	fun `a stale finalized stream cannot overwrite the newest assistant row`() {
+		val messages =
+			listOf(
+				ChatMsg("20", "assistant", "old partial", 1_000),
+				ChatMsg("21", "user", "new question", 2_000),
+				ChatMsg("22", "assistant", "new answer", 2_001),
+			)
+		val stale = ChatStreamPresentation("run-old", 20, "old complete", 3_000, live = false)
+
+		val merged = mergeChatStreams(messages, listOf(stale))
+
+		assertEquals(listOf("old complete", "new question", "new answer"), merged.map(ChatMsg::content))
+	}
+
+	@Test
+	fun `stream merge keeps thinking calls results and prose in emitted order`() {
+		val trace =
+			"""<think>plan</think>Before
+				<!-- clara-tool-trace:start -->
+				Tool call: `search`
+
+				```json
+				{"q":"one"}
+				```
+				<!-- clara-tool-trace:end -->
+				<!-- clara-tool-trace:start -->
+				Tool result: `search`
+
+				```text
+				answer
+				```
+				<!-- clara-tool-trace:end -->
+				<think>verify</think>After
+			""".trimIndent()
+		val stream = ChatStreamPresentation("run", 2, trace, 2_000, live = true)
+
+		val merged = mergeChatStreams(listOf(ChatMsg("1", "user", "question", 1_000)), listOf(stream))
+
+		assertEquals(
+			listOf("Thinking", "Text", "Tool call", "Tool result", "Thinking", "Text"),
+			merged.last().parts.mapNotNull { part ->
+				when (part) {
+					is ChatPart.Thinking -> "Thinking"
+					is ChatPart.Text -> "Text".takeIf { part.text.isNotBlank() }
+					is ChatPart.Tool -> if (part.result) "Tool result" else "Tool call"
+					is ChatPart.Image -> "Image"
+					is ChatPart.ExternalContext -> "External context"
+				}
+			},
+		)
+	}
 }

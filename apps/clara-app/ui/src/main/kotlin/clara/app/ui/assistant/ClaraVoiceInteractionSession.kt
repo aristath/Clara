@@ -392,7 +392,7 @@ internal fun AssistantSessionScreen(
 private fun AssistantMessage(message: ChatMsg) {
 	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
 		if (message.role == "user") Text("You", style = MaterialTheme.typography.labelSmall)
-		if (message.id == "__stream__") Text("Clara is replying…", style = MaterialTheme.typography.labelSmall)
+		if (message.live) Text("Clara is replying…", style = MaterialTheme.typography.labelSmall)
 		val displayParts =
 			if (message.parts.any { it is ChatPart.Text }) message.parts
 			else listOfNotNull(message.content.takeIf(String::isNotBlank)?.let(ChatPart::Text)) + message.parts
@@ -401,7 +401,7 @@ private fun AssistantMessage(message: ChatMsg) {
 				is ChatPart.Text -> if (part.text.isNotBlank()) ChatMarkdown(part.text)
 				is ChatPart.ExternalContext -> ExternalContextPart(part)
 				is ChatPart.Image -> Text("Image · ${part.filename}", style = MaterialTheme.typography.labelMedium)
-				is ChatPart.Thinking -> ThinkingPart(part, initiallyExpanded = message.id == "__stream__")
+				is ChatPart.Thinking -> ThinkingPart(part, initiallyExpanded = message.live)
 				is ChatPart.Tool -> ToolPart(part)
 			}
 		}
