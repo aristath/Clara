@@ -129,6 +129,36 @@ Tool call: `search`
 	}
 
 	@Test
+	fun `legacy trace chronology reorders grouped structured duplicates`() {
+		val trace = { kind: String, name: String, detail: String ->
+			"""<!-- clara-tool-trace:start -->
+Tool $kind: `$name`
+
+```text
+$detail
+```
+<!-- clara-tool-trace:end -->"""
+		}
+		val content =
+			"""{"version":2,"parts":[{"type":"text","text":"<think>plan</think>Before${trace("call", "search", "first query")}Between${trace("result", "search", "first error")}<think>retry</think>${trace("call", "search", "second query")}${trace("result", "search", "second answer")}After"},{"type":"tool_call","id":"call-1","name":"search","args":"first query"},{"type":"tool_call","id":"call-2","name":"search","args":"second query"},{"type":"tool_result","id":"call-1","name":"search","result":"first error","isError":true},{"type":"tool_result","id":"call-2","name":"search","result":"second answer"}]}"""
+
+		val parts = DisplayContent.render(content).parts
+
+		assertEquals(
+			listOf("Thinking", "Text", "Call:first query", "Text", "Error:first error", "Thinking", "Call:second query", "Result:second answer", "Text"),
+			parts.mapNotNull { part ->
+				when (part) {
+					is ChatPart.Thinking -> "Thinking"
+					is ChatPart.Text -> "Text".takeIf { part.text.isNotBlank() }
+					is ChatPart.Tool -> "${if (part.error) "Error" else if (part.result) "Result" else "Call"}:${part.detail}"
+					is ChatPart.Image -> "Image"
+					is ChatPart.ExternalContext -> "External context"
+				}
+			},
+		)
+	}
+
+	@Test
 	fun `legacy tool markers remain collapsed and chronological`() {
 		val rendered =
 			DisplayContent.render(
