@@ -75,7 +75,6 @@ class SystemScreensInstrumentedTest {
 											put("pubkey", "key")
 											put("createdAt", 1)
 											put("revoked", false)
-											put("hasFcmToken", false)
 										},
 									)
 								},

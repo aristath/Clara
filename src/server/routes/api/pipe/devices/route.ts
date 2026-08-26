@@ -9,7 +9,6 @@ interface DeviceView {
 	createdAt: number
 	lastSeen: number | null
 	revoked: boolean
-	hasFcmToken: boolean
 }
 
 function toView(device: ReturnType<ReturnType<typeof getAppHandle>["listDevices"]>[number]): DeviceView {
@@ -21,7 +20,6 @@ function toView(device: ReturnType<ReturnType<typeof getAppHandle>["listDevices"
 		createdAt: device.createdAt,
 		lastSeen: device.lastSeen,
 		revoked: device.revoked,
-		hasFcmToken: device.fcmToken !== null,
 	}
 }
 
