@@ -136,15 +136,29 @@ function initializeEventSchema(db: DatabaseType): void {
 	    metadata JSON NOT NULL DEFAULT '{}' CHECK (json_valid(metadata)),
 	    at JSON NOT NULL CHECK (json_valid(at)),
 	    duration TEXT NOT NULL DEFAULT 'PT0S',
-	    recurrence JSON CHECK (recurrence IS NULL OR json_valid(recurrence))
+	    recurrence JSON CHECK (recurrence IS NULL OR json_valid(recurrence)),
+	    created_at INTEGER NOT NULL,
+	    updated_at INTEGER NOT NULL
 	  )
 	`)
+	const columns = db.prepare(`PRAGMA table_info(event_items)`).all() as { name: string }[]
+	const migrationNow = Date.now()
+	if (!columns.some((column) => column.name === "created_at")) {
+		db.exec(`ALTER TABLE event_items ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0`)
+		db.prepare(`UPDATE event_items SET created_at = ? WHERE created_at = 0`).run(migrationNow)
+	}
+	if (!columns.some((column) => column.name === "updated_at")) {
+		db.exec(`ALTER TABLE event_items ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0`)
+		db.prepare(`UPDATE event_items SET updated_at = COALESCE(NULLIF(created_at, 0), ?) WHERE updated_at = 0`).run(
+			migrationNow,
+		)
+	}
 }
 
 function buildEventHandle(db: DatabaseType): EventHandle {
 	const insertItem = db.prepare(`
-	  INSERT INTO event_items (title, description, all_day, metadata, at, duration, recurrence)
-	  VALUES (@title, @description, @allDay, @metadata, @at, @duration, @recurrence)
+	  INSERT INTO event_items (title, description, all_day, metadata, at, duration, recurrence, created_at, updated_at)
+	  VALUES (@title, @description, @allDay, @metadata, @at, @duration, @recurrence, @now, @now)
 	  RETURNING *
 	`)
 	const getItem = db.prepare(`SELECT * FROM event_items WHERE id = ?`)
@@ -156,7 +170,8 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 	      metadata = @metadata,
 	      at = @at,
 	      duration = @duration,
-	      recurrence = @recurrence
+	      recurrence = @recurrence,
+	      updated_at = @now
 	  WHERE id = @id
 	  RETURNING *
 	`)
@@ -171,7 +186,7 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 		db,
 		createItem(input) {
 			const stored = storedItem(input)
-			const row = insertItem.get(stored) as EventItemRow
+			const row = insertItem.get({ ...stored, now: Date.now() }) as EventItemRow
 			return mapEventItem(row)
 		},
 		updateItem(id, patch) {
@@ -187,7 +202,7 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 				duration: Object.hasOwn(patch, "duration") ? patch.duration : current.duration,
 				recurrence: Object.hasOwn(patch, "recurrence") ? patch.recurrence : current.recurrence,
 			})
-			const row = updateItem.get({ id, ...stored }) as EventItemRow
+			const row = updateItem.get({ id, ...stored, now: Date.now() }) as EventItemRow
 			return mapEventItem(row)
 		},
 		deleteItem(id) {

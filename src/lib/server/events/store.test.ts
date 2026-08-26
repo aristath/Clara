@@ -1,8 +1,14 @@
-import { describe, expect, it } from "vitest"
+import Database from "better-sqlite3"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { describe, expect, it, vi } from "vitest"
 import { createEventDb } from "./store"
 
 describe("event store", () => {
 	it("stores items in the minimal event schema", () => {
+		vi.useFakeTimers()
+		vi.setSystemTime(1_000)
 		const event = createEventDb(":memory:")
 		try {
 			const item = event.createItem({
@@ -26,19 +32,65 @@ describe("event store", () => {
 			})
 
 			const row = event.db
-				.prepare("SELECT metadata, at, duration, recurrence FROM event_items WHERE id = 1")
+				.prepare(
+					"SELECT metadata, at, duration, recurrence, created_at, updated_at FROM event_items WHERE id = 1",
+				)
 				.get() as {
 				metadata: string
 				at: string
 				duration: string
 				recurrence: string
+				created_at: number
+				updated_at: number
 			}
 			expect(JSON.parse(row.metadata)).toEqual({ birth_year: 1986 })
 			expect(JSON.parse(row.at)).toEqual({ month: 5, day: 24 })
 			expect(row.duration).toBe("PT0S")
 			expect(JSON.parse(row.recurrence)).toEqual({ "@type": "RecurrenceRule", frequency: "yearly" })
+			expect(row.created_at).toBe(1_000)
+			expect(row.updated_at).toBe(1_000)
+
+			vi.setSystemTime(2_000)
+			event.updateItem(item.id, { title: "John's birthday party" })
+			expect(
+				event.db.prepare(`SELECT created_at, updated_at FROM event_items WHERE id = ?`).get(item.id),
+			).toEqual({ created_at: 1_000, updated_at: 2_000 })
 		} finally {
 			event.db.close()
+			vi.useRealTimers()
+		}
+	})
+
+	it("backfills durable revision timestamps when opening a legacy event database", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-event-revision-migration-"))
+		const path = join(dir, "events.sqlite")
+		try {
+			const legacy = new Database(path)
+			legacy.exec(`
+				CREATE TABLE event_items (
+					id INTEGER PRIMARY KEY AUTOINCREMENT,
+					title TEXT NOT NULL,
+					description TEXT NOT NULL DEFAULT '',
+					all_day INTEGER NOT NULL DEFAULT 0,
+					metadata JSON NOT NULL DEFAULT '{}',
+					at JSON NOT NULL,
+					duration TEXT NOT NULL DEFAULT 'PT0S',
+					recurrence JSON
+				);
+				INSERT INTO event_items(title, at) VALUES ('Legacy', '{"year":2026,"month":8,"day":26}');
+			`)
+			legacy.close()
+
+			const migrated = createEventDb(path)
+			const row = migrated.db.prepare(`SELECT created_at, updated_at FROM event_items`).get() as {
+				created_at: number
+				updated_at: number
+			}
+			expect(row.created_at).toBeGreaterThan(0)
+			expect(row.updated_at).toBe(row.created_at)
+			migrated.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
 		}
 	})
 
