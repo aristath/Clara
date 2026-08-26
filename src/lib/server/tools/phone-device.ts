@@ -62,6 +62,8 @@ function publicCommand(command: PhoneDeviceCommand, device: { id: number; label:
 		id: command.id,
 		kind: command.kind,
 		status: command.status,
+		requested_by: command.requested_by,
+		confirmation_policy: command.confirmation_policy,
 		device_id: device.id,
 		device_label: device.label,
 		expires_at: command.expires_at,
@@ -84,6 +86,7 @@ export function queuePhoneMessage(
 		},
 		Date.now(),
 		db,
+		`user:${userId}:assistant`,
 	)
 	return publicCommand(command, device)
 }
@@ -100,6 +103,7 @@ export function queuePhoneCall(
 		{ kind: "call_prepare", phoneNumber: requiredStringArg(args.phone_number, "phone_number") },
 		Date.now(),
 		db,
+		`user:${userId}:assistant`,
 	)
 	return publicCommand(command, device)
 }

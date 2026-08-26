@@ -1,3 +1,7 @@
+import Database from "better-sqlite3"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, it, expect } from "vitest"
 import { getSessionsHandle, createSessionsDb } from "./user-db"
 
@@ -53,6 +57,44 @@ describe("createSessionsDb", () => {
 		const events = stmts.listRunEvents.all("r1", 10) as { event_type: string }[]
 		expect(runs).toMatchObject([{ id: "r1", status: "done" }])
 		expect(events).toMatchObject([{ event_type: "chunk" }])
+	})
+
+	it("migrates existing phone handoffs to the mandatory confirmation audit schema", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-phone-command-migration-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const legacy = new Database(path)
+			legacy.exec(`
+				CREATE TABLE phone_device_commands (
+					id TEXT PRIMARY KEY,
+					device_pubkey TEXT NOT NULL,
+					kind TEXT NOT NULL,
+					payload_json TEXT NOT NULL,
+					status TEXT NOT NULL,
+					created_at INTEGER NOT NULL,
+					expires_at INTEGER NOT NULL,
+					completed_at INTEGER,
+					result_json TEXT
+				);
+				INSERT INTO phone_device_commands
+				VALUES ('legacy', 'phone', 'call_prepare', '{}', 'pending_confirmation', 1, 2, NULL, NULL);
+			`)
+			legacy.close()
+
+			const handle = createSessionsDb(path)
+			const row = handle.db.prepare(`SELECT * FROM phone_device_commands WHERE id = 'legacy'`).get() as Record<
+				string,
+				unknown
+			>
+			expect(row).toMatchObject({
+				requested_by: "clara",
+				confirmation_policy: "always",
+				completed_by: null,
+			})
+			handle.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
 	})
 
 	it("caches profile handles by sanitized user id", () => {

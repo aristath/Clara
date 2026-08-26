@@ -26,6 +26,7 @@ describe("phone device command queue", () => {
 			{ kind: "message_compose", recipient: "+30 690 000 0000", body: "Dinner at eight?" },
 			2_000,
 			db,
+			"user:user-1:assistant",
 		)
 		const call = queuePhoneDeviceCommand(
 			DEVICE_A,
@@ -35,6 +36,11 @@ describe("phone device command queue", () => {
 		)
 
 		expect(message.status).toBe("pending_confirmation")
+		expect(message).toMatchObject({
+			requested_by: "user:user-1:assistant",
+			confirmation_policy: "always",
+			completed_by: null,
+		})
 		expect(call.status).toBe("pending_confirmation")
 		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_002, db)).toEqual([
 			expect.objectContaining({
@@ -42,6 +48,8 @@ describe("phone device command queue", () => {
 				kind: "message_compose",
 				recipient: "+30 690 000 0000",
 				body: "Dinner at eight?",
+				requested_by: "user:user-1:assistant",
+				confirmation_policy: "always",
 			}),
 			expect.objectContaining({
 				id: call.id,
@@ -120,6 +128,8 @@ describe("phone device command queue", () => {
 			status: "executed",
 			message: "Dialer opened",
 			completed_at: 2_200,
+			completed_by: "android_device",
+			confirmation_policy: "always",
 		})
 	})
 
