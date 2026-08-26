@@ -34,7 +34,7 @@ class LocalUploadStore internal constructor(
 	private val documents: UploadDocumentSource,
 ) {
 	constructor(context: Context) : this(
-		File(context.applicationContext.cacheDir, DIRECTORY),
+		durableRoot(context.applicationContext),
 		ContentResolverDocuments(context.applicationContext.contentResolver),
 	)
 
@@ -50,7 +50,13 @@ class LocalUploadStore internal constructor(
 		uri: Uri,
 		directory: String,
 		overwrite: Boolean = false,
-	): PendingUpload = stageInWorkspaceUri(uri.toString(), directory, overwrite)
+		purpose: UploadPurpose = UploadPurpose.WORKSPACE,
+	): PendingUpload = stageInWorkspaceUri(uri.toString(), directory, overwrite, purpose)
+
+	suspend fun stageIncomingWorkspace(
+		uri: Uri,
+		directory: String = "Incoming/Android",
+	): PendingUpload = stageIncomingWorkspaceUri(uri.toString(), directory)
 
 	internal suspend fun stageUri(
 		uri: String,
@@ -60,17 +66,28 @@ class LocalUploadStore internal constructor(
 		purpose: UploadPurpose = if (source == RemoteFileSource.ASSET) UploadPurpose.ARTIFACT else UploadPurpose.WORKSPACE,
 	): PendingUpload {
 		if (source == RemoteFileSource.WORKSPACE && path.isNullOrBlank()) throw LocalUploadException("path_required")
-		return stageResolved(uri, source, overwrite, purpose) { path }
+			return stageResolved(uri, source, overwrite, purpose) { _, _ -> path }
 	}
 
 	internal suspend fun stageInWorkspaceUri(
 		uri: String,
 		directory: String,
 		overwrite: Boolean = false,
+		purpose: UploadPurpose = UploadPurpose.WORKSPACE,
 	): PendingUpload {
 		val cleanDirectory = safeWorkspaceDirectory(directory)
-		return stageResolved(uri, RemoteFileSource.WORKSPACE, overwrite, UploadPurpose.WORKSPACE) { filename ->
+		return stageResolved(uri, RemoteFileSource.WORKSPACE, overwrite, purpose) { filename, _ ->
 			if (cleanDirectory.isEmpty()) filename else "$cleanDirectory/$filename"
+		}
+	}
+
+	internal suspend fun stageIncomingWorkspaceUri(
+		uri: String,
+		directory: String = "Incoming/Android",
+	): PendingUpload {
+		val cleanDirectory = safeWorkspaceDirectory(directory)
+		return stageResolved(uri, RemoteFileSource.WORKSPACE, overwrite = false, purpose = UploadPurpose.CHAT) { filename, uploadId ->
+			listOf(cleanDirectory, uploadId, filename).filter(String::isNotEmpty).joinToString("/")
 		}
 	}
 
@@ -79,17 +96,17 @@ class LocalUploadStore internal constructor(
 		source: RemoteFileSource,
 		overwrite: Boolean,
 		purpose: UploadPurpose,
-		pathForFilename: (String) -> String?,
+		pathForFilename: (filename: String, uploadId: String) -> String?,
 	): PendingUpload =
 		withContext(Dispatchers.IO) {
 			val document = documents.inspect(uri)
 			val filename = safeFilename(document.filename)
-			val path = pathForFilename(filename)
+			val uploadId = UUID.randomUUID().toString()
+			val path = pathForFilename(filename, uploadId)
 			val limit = limitFor(source)
 			if (document.declaredSize != null && document.declaredSize !in 0..limit) {
 				throw LocalUploadException("file_too_large")
 			}
-			val uploadId = UUID.randomUUID().toString()
 			val directory = File(root, uploadId)
 			val temporary = File(directory, "$CONTENT_FILE.part")
 			val content = File(directory, CONTENT_FILE)
@@ -210,6 +227,20 @@ class LocalUploadStore internal constructor(
 		private const val MAX_WORKSPACE_BYTES = 512L * 1024 * 1024
 		private const val MAX_ASSET_BYTES = 32L * 1024 * 1024
 		private val UPLOAD_ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
+
+		private fun durableRoot(context: Context): File {
+			val destination = File(context.noBackupFilesDir, DIRECTORY)
+			val legacy = File(context.cacheDir, DIRECTORY)
+			if (legacy.isDirectory) {
+				destination.mkdirs()
+				legacy.listFiles()?.filter(File::isDirectory)?.forEach { old ->
+					val current = File(destination, old.name)
+					if (!current.exists()) old.renameTo(current)
+				}
+				if (legacy.listFiles().isNullOrEmpty()) legacy.delete()
+			}
+			return destination
+		}
 
 		private fun limitFor(source: RemoteFileSource): Long =
 			if (source == RemoteFileSource.ASSET) MAX_ASSET_BYTES else MAX_WORKSPACE_BYTES

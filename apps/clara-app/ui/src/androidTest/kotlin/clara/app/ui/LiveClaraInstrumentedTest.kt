@@ -11,16 +11,20 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import clara.app.system.chat.ChatModel
+import clara.app.system.chat.ChatPart
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.ServiceClaraDataSource
 import clara.app.system.service.BackgroundSyncOutcome
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
+import clara.app.ui.files.AndroidChatImageUiActions
+import clara.app.ui.screens.externalContextFromUpload
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -36,6 +40,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 import java.time.LocalDate
 
 /** Live release-acceptance probe; scripts/test-live-clara.sh supplies a fresh QR payload. */
@@ -61,7 +66,12 @@ class LiveClaraInstrumentedTest {
 				val state = DataSyncService.connectionState.value
 				state.connected && state.user == expectedUser && state.route == expectedConnectionRoute
 			}
-			compose.onNodeWithContentDescription("Connection: $expectedConnectionLabel").assertExists()
+			compose.waitUntil(timeoutMillis = RPC_TIMEOUT_MS) {
+				compose
+					.onAllNodes(hasContentDescription(expectedConnectionLabel, substring = true))
+					.fetchSemanticsNodes()
+					.isNotEmpty()
+			}
 
 			ClaraRepository(ServiceClaraDataSource(context)).use { repository ->
 				assertLiveReads(repository)
@@ -201,6 +211,7 @@ class LiveClaraInstrumentedTest {
 		var chat: ChatModel? = null
 		var detachChat: (() -> Unit)? = null
 		var chatCompleted = false
+		var sharedPath: String? = null
 		try {
 			assertTrue(repository.mutate("todo.create", buildJsonObject { put("title", todoTitle); put("priority", "low") }).isSuccess)
 			val todo = awaitRow(repository, "todos") { it.text("title") == todoTitle }
@@ -235,13 +246,36 @@ class LiveClaraInstrumentedTest {
 			chat = liveChat
 			detachChat = liveChat.attach()
 			liveChat.setActiveSession(createdSessionId)
-			assertTrue(liveChat.send("Reply briefly to confirm this Android live test. Do not call tools."))
+			val sharedFile =
+				File(context.cacheDir, "clara-downloads/shared-live-$suffix.txt").apply {
+					parentFile!!.mkdirs()
+					writeText("Android share transport acceptance $suffix")
+				}
+			val sharedUri = FileProvider.getUriForFile(context, "${context.packageName}.files", sharedFile)
+			val sharedActions = AndroidChatImageUiActions(context)
+			val staged = runBlocking { sharedActions.stageShared(sharedUri, "text/plain") }
+			sharedPath = staged.path
+			val upload = runBlocking { repository.upload(staged).getOrThrow() }
+			val sharedContext = checkNotNull(externalContextFromUpload(staged, upload.result))
+			runBlocking { sharedActions.discardUpload(staged.uploadId) }
+			assertTrue(
+				liveChat.send(
+					"Reply briefly to confirm this Android live test. Do not call tools.",
+					externalContexts = listOf(sharedContext),
+				),
+			)
 			compose.waitUntil(timeoutMillis = CHAT_TIMEOUT_MS) {
 				liveChat.messages().any { message -> message.role == "assistant" && message.content.isNotBlank() }
 			}
 			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
 				liveChat.messages().count { message -> message.id.toLongOrNull() != null } >= 2
 			}
+			val mirroredShare =
+				liveChat.messages().firstOrNull { message ->
+					message.role == "user" &&
+						message.parts.filterIsInstance<ChatPart.ExternalContext>().any { it.uri == "@/${staged.path}" }
+				}
+			assertNotNull("Shared file context did not cross the production Tor Pipe", mirroredShare)
 
 			val renamedSession = "$sessionName renamed"
 			assertTrue(
@@ -307,6 +341,7 @@ class LiveClaraInstrumentedTest {
 		} finally {
 			detachChat?.invoke()
 			chat?.close()
+			sharedPath?.let { path -> repository.mutate("file.delete", buildJsonObject { put("path", path) }) }
 			cleanupRow(repository, "todo.delete", "todos", todoId)
 			cleanupRow(repository, "event.delete", "events", eventId)
 			sessionId?.let { id ->

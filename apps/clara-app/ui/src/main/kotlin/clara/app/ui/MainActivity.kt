@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import clara.app.system.chat.ChatModel
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.ServiceClaraDataSource
@@ -74,6 +75,9 @@ import clara.app.ui.components.claraStatusText
 import clara.app.ui.design.ClaraPalette
 import clara.app.ui.design.ClaraPalettePreference
 import clara.app.ui.design.ClaraTheme
+import clara.app.ui.files.AndroidChatImageUiActions
+import clara.app.ui.invocation.AndroidInvocation
+import clara.app.ui.invocation.invocationFromIntent
 import clara.app.ui.navigation.AppDestination
 import clara.app.ui.navigation.NavigationAction
 import clara.app.ui.navigation.NavigationReducer
@@ -91,11 +95,15 @@ import clara.app.ui.screens.SkillsScreen
 import clara.app.ui.screens.SettingsScreen
 import clara.app.ui.screens.TodosScreen
 import clara.app.ui.widget.TodoWidgetProvider
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 	private val pairingLink = mutableStateOf<String?>(null)
 	private val requestedDestination = mutableStateOf<AppDestination?>(null)
 	private val requestedEntityId = mutableStateOf<String?>(null)
+	private val requestedInvocation = mutableStateOf<AndroidInvocation?>(null)
+	private val pendingUploadRevision = mutableIntStateOf(0)
+	private val invocationError = mutableStateOf<String?>(null)
 
 	override fun onStart() {
 		super.onStart()
@@ -114,9 +122,7 @@ class MainActivity : ComponentActivity() {
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
-		pairingLink.value = intent?.dataString
-		requestedDestination.value = destinationFromIntent(intent)
-		requestedEntityId.value = intent?.getStringExtra(ClaraNotifications.EXTRA_ENTITY_ID)
+		acceptIntent(intent)
 		setContent {
 			var palette by remember { mutableStateOf(ClaraPalettePreference.load(this@MainActivity)) }
 			ClaraTheme(palette) {
@@ -135,6 +141,9 @@ class MainActivity : ComponentActivity() {
 						pairingLink = pairingLink.value,
 						requestedDestination = requestedDestination.value,
 						requestedEntityId = requestedEntityId.value,
+						requestedInvocation = requestedInvocation.value,
+						pendingUploadRevision = pendingUploadRevision.intValue,
+						invocationError = invocationError.value,
 						onPairingLinkConsumed = { pairingLink.value = null },
 					)
 				}
@@ -145,9 +154,51 @@ class MainActivity : ComponentActivity() {
 	override fun onNewIntent(intent: Intent) {
 		super.onNewIntent(intent)
 		setIntent(intent)
-		pairingLink.value = intent.dataString
-		requestedDestination.value = destinationFromIntent(intent)
-		requestedEntityId.value = intent.getStringExtra(ClaraNotifications.EXTRA_ENTITY_ID)
+		acceptIntent(intent)
+	}
+
+	internal fun acceptIntent(intent: Intent?) {
+		pairingLink.value = intent?.dataString
+		requestedEntityId.value = intent?.getStringExtra(ClaraNotifications.EXTRA_ENTITY_ID)
+		val invocation = invocationFromIntent(intent, sourcePackage = referrer?.takeIf { it.scheme == "android-app" }?.host)
+		requestedInvocation.value = invocation
+		requestedDestination.value = invocation?.destination ?: destinationFromIntent(intent)
+		invocationError.value =
+			invocation?.rejectedStreamCount?.takeIf { it > 0 }?.let { count ->
+				"$count shared item${if (count == 1) " was" else "s were"} unavailable because Android did not provide readable content."
+			}
+		if (invocation == null) return
+		if (invocation.createNewChat) {
+			ChatModel(applicationContext).use { chat ->
+				chat.newChat()
+				if (invocation.externalContexts.isNotEmpty()) {
+					chat.updateDraftExternalContexts(
+						(chat.draftExternalContexts() + invocation.externalContexts).distinctBy { context ->
+							listOf(context.source, context.packageName, context.uri, context.text, context.capturedAt.toString())
+						},
+					)
+				}
+			}
+		}
+		if (invocation.streams.isNotEmpty()) {
+			val actions = AndroidChatImageUiActions(applicationContext)
+			lifecycleScope.launch {
+				val failures =
+					invocation.streams.count { rawUri ->
+						runCatching { actions.stageShared(Uri.parse(rawUri), invocation.mimeType) }.isFailure
+					}
+				pendingUploadRevision.intValue += 1
+				if (failures > 0) {
+					invocationError.value =
+						"Couldn’t prepare $failures shared file${if (failures == 1) "" else "s"}. The other items are still available."
+				}
+			}
+		}
+		intent?.let { consumed ->
+			lifecycleHandler.post {
+				if (this.intent === consumed) setIntent(sanitizeConsumedInvocationIntent(consumed, invocation.destination))
+			}
+		}
 	}
 
 	companion object {
@@ -191,6 +242,26 @@ internal fun destinationFromIntent(intent: Intent?): AppDestination? =
 internal fun destinationFromName(name: String?): AppDestination? =
 	name?.let { runCatching { AppDestination.valueOf(it) }.getOrNull() }
 
+internal fun sanitizeConsumedInvocationIntent(
+	intent: Intent,
+	destination: AppDestination,
+): Intent =
+	intent.apply {
+		action = Intent.ACTION_MAIN
+		data = null
+		type = null
+		clipData = null
+		removeExtra(Intent.EXTRA_TEXT)
+		removeExtra(Intent.EXTRA_STREAM)
+		removeExtra(Intent.EXTRA_SUBJECT)
+		removeExtra(Intent.EXTRA_TITLE)
+		removeExtra(Intent.EXTRA_PROCESS_TEXT)
+		removeExtra(Intent.EXTRA_PROCESS_TEXT_READONLY)
+		removeExtra(Intent.EXTRA_REFERRER)
+		removeExtra(Intent.EXTRA_REFERRER_NAME)
+		putExtra(MainActivity.EXTRA_DESTINATION, destination.name)
+	}
+
 @Composable
 fun ClaraApp(
 	palette: ClaraPalette = ClaraPalette.Default,
@@ -198,6 +269,9 @@ fun ClaraApp(
 	pairingLink: String? = null,
 	requestedDestination: AppDestination? = null,
 	requestedEntityId: String? = null,
+	requestedInvocation: AndroidInvocation? = null,
+	pendingUploadRevision: Int = 0,
+	invocationError: String? = null,
 	onPairingLinkConsumed: () -> Unit = {},
 	cameraPermissionGranted: (() -> Boolean)? = null,
 	requestCameraPermission: (((Boolean) -> Unit) -> Unit)? = null,
@@ -358,6 +432,9 @@ fun ClaraApp(
 				onPaletteChanged,
 				requestedDestination,
 				requestedEntityId,
+				requestedInvocation,
+				pendingUploadRevision,
+				invocationError,
 				onRepair = ::requestScanner,
 				onUnpaired = { paired = false },
 			)
@@ -448,6 +525,9 @@ private fun PairedClaraApp(
 	onPaletteChanged: (ClaraPalette) -> Unit,
 	requestedDestination: AppDestination?,
 	requestedEntityId: String?,
+	requestedInvocation: AndroidInvocation?,
+	pendingUploadRevision: Int,
+	invocationError: String?,
 	onRepair: () -> Unit,
 	onUnpaired: () -> Unit,
 ) {
@@ -462,6 +542,19 @@ private fun PairedClaraApp(
 	var chatHeaderAction by remember { mutableStateOf<ChatHeaderAction?>(null) }
 	var chatHeaderState by remember { mutableStateOf(ChatHeaderState()) }
 	var chatRevision by remember { mutableIntStateOf(0) }
+	LaunchedEffect(requestedInvocation?.id) {
+		val invocation = requestedInvocation ?: return@LaunchedEffect
+		if (invocation.createNewChat) {
+			chat.newChat()
+			if (invocation.externalContexts.isNotEmpty()) {
+				chat.updateDraftExternalContexts(
+					(chat.draftExternalContexts() + invocation.externalContexts).distinctBy { context ->
+						listOf(context.source, context.packageName, context.uri, context.text, context.capturedAt.toString())
+					},
+				)
+			}
+		}
+	}
 	LaunchedEffect(requestedDestination, requestedEntityId) {
 		if (requestedDestination != null) {
 			if (requestedDestination == AppDestination.CHAT && !requestedEntityId.isNullOrBlank()) {
@@ -514,6 +607,10 @@ private fun PairedClaraApp(
 					headerAction = chatHeaderAction,
 					onHeaderActionHandled = { chatHeaderAction = null },
 					onHeaderStateChanged = { chatHeaderState = it },
+					draftRefreshRequest = requestedInvocation?.id,
+					composerFocusRequest = requestedInvocation?.takeIf { it.focusComposer }?.id,
+					pendingUploadRevision = pendingUploadRevision,
+					invocationError = invocationError,
 				)
 			AppDestination.CALENDAR ->
 				CalendarScreen(
@@ -524,6 +621,7 @@ private fun PairedClaraApp(
 				TodosScreen(
 					repository,
 					initialTodoId = requestedEntityId?.takeIf { requestedDestination == AppDestination.TODOS }?.toIntOrNull(),
+					initialCreateRequest = requestedInvocation?.takeIf { it.createTodo }?.id,
 				)
 			AppDestination.OVERVIEW ->
 				OverviewScreen(

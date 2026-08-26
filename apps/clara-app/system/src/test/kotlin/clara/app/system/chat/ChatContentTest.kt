@@ -11,6 +11,29 @@ import kotlin.test.assertTrue
 
 class ChatContentTest {
 	@Test
+	fun `round trips durable untrusted Android context drafts`() {
+		val contexts =
+			listOf(
+				ChatPart.ExternalContext(
+					source = "android_share",
+					label = "agenda.ics",
+					packageName = "com.example.calendar",
+					uri = "@/Incoming/Android/agenda.ics",
+					text = "Shared calendar file",
+					capturedAt = 1_725_000_000_000,
+				),
+			)
+
+		assertEquals(contexts, decodeExternalContextDraft(encodeExternalContextDraft(contexts)))
+	}
+
+	@Test
+	fun `rejects malformed external context drafts`() {
+		assertEquals(emptyList(), decodeExternalContextDraft("""[{"type":"external_context","label":"Missing source"}]"""))
+		assertEquals(emptyList(), decodeExternalContextDraft("not-json"))
+	}
+
+	@Test
 	fun `encodes uploaded images in the shared message envelope`() {
 		val image = ChatPart.Image("asset-1", "receipt.png", "image/png", "Receipt", 1200, 800, 42_000)
 

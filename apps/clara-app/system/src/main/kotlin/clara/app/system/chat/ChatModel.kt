@@ -127,6 +127,10 @@ interface ChatController {
 
 	fun updateDraftImages(images: List<ChatPart.Image>)
 
+	fun draftExternalContexts(): List<ChatPart.ExternalContext> = emptyList()
+
+	fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>) = Unit
+
 	fun attach(): () -> Unit
 }
 
@@ -417,9 +421,22 @@ class ChatModel(
 		if (images.isEmpty()) db.deleteDraft(imageDraftKey()) else db.saveDraft(imageDraftKey(), encodeImageDraft(images))
 	}
 
+	override fun draftExternalContexts(): List<ChatPart.ExternalContext> =
+		decodeExternalContextDraft(db.loadDraft(externalContextDraftKey()))
+
+	override fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>) {
+		if (contexts.isEmpty()) {
+			db.deleteDraft(externalContextDraftKey())
+		} else {
+			db.saveDraft(externalContextDraftKey(), encodeExternalContextDraft(contexts))
+		}
+	}
+
 	private fun draftKey(): String = "chat:${activeSessionId ?: "new"}"
 
 	private fun imageDraftKey(): String = "chat-images:${activeSessionId ?: "new"}"
+
+	private fun externalContextDraftKey(): String = "chat-contexts:${activeSessionId ?: "new"}"
 
 	private fun skillDraftKey(): String = "chat-skill:${activeSessionId ?: "new"}"
 
@@ -810,6 +827,27 @@ internal fun decodeImageDraft(value: String?): List<ChatPart.Image> =
 	runCatching {
 		(Json.parseToJsonElement(value ?: return emptyList()) as JsonArray).mapNotNull { element ->
 			imageFromUpload(element.jsonObject)
+		}
+	}.getOrDefault(emptyList())
+
+internal fun encodeExternalContextDraft(contexts: List<ChatPart.ExternalContext>): String =
+	buildJsonArray { contexts.forEach { add(it.toJson()) } }.toString()
+
+internal fun decodeExternalContextDraft(value: String?): List<ChatPart.ExternalContext> =
+	runCatching {
+		(Json.parseToJsonElement(value ?: return emptyList()) as JsonArray).mapNotNull { element ->
+			val row = element.jsonObject
+			if (row["type"]?.jsonPrimitive?.content != "external_context") return@mapNotNull null
+			val source = row["source"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+			val label = row["label"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+			ChatPart.ExternalContext(
+				source = source,
+				label = label,
+				packageName = row["packageName"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank),
+				uri = row["uri"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank),
+				text = row["text"]?.jsonPrimitive?.content.orEmpty(),
+				capturedAt = row["capturedAt"]?.jsonPrimitive?.content?.toLongOrNull()?.takeIf { it >= 0 } ?: return@mapNotNull null,
+			)
 		}
 	}.getOrDefault(emptyList())
 
