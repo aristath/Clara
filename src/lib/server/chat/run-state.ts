@@ -2,6 +2,7 @@ import { db, stmts } from "../core/user-db"
 import { appendChatRunEvent, createChatRunRecord, finishChatRunRecord } from "../observability/chat-run-history"
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
+import { TOOL_TRACE_END, TOOL_TRACE_START } from "@clara/shared"
 import { serializeContent, textContent } from "$lib/types/chat"
 import type { MessageContent, MessagePart } from "@clara/shared"
 import { encodeChatStreamEvent, type ChatContextUsage, type ChatStreamEvent } from "$lib/chat-stream"
@@ -216,8 +217,40 @@ export function emitChatActivity(run: ChatRun, type: string, event: Record<strin
 
 function assistantMessageContent(text: string, toolParts: MessagePart[]): MessageContent {
 	const parts: MessagePart[] = []
-	if (text) parts.push({ type: "text", text })
-	parts.push(...toolParts)
+	const usedTools = new Set<number>()
+	let cursor = 0
+
+	while (cursor < text.length) {
+		const start = text.indexOf(TOOL_TRACE_START, cursor)
+		if (start < 0) break
+		const end = text.indexOf(TOOL_TRACE_END, start + TOOL_TRACE_START.length)
+		if (end < 0) break
+		if (start > cursor) parts.push({ type: "text", text: text.slice(cursor, start) })
+
+		const traceEnd = end + TOOL_TRACE_END.length
+		const trace = text.slice(start + TOOL_TRACE_START.length, end)
+		const header = /^\s*Tool (call|result): `([^`]+)`/.exec(trace)
+		const expectedType = header?.[1] === "call" ? "tool_call" : header?.[1] === "result" ? "tool_result" : null
+		const toolIndex =
+			expectedType && header
+				? toolParts.findIndex(
+						(part, index) => !usedTools.has(index) && part.type === expectedType && part.name === header[2],
+					)
+				: -1
+		if (toolIndex >= 0) {
+			parts.push(toolParts[toolIndex])
+			usedTools.add(toolIndex)
+		} else {
+			// Never discard an unrecognized or not-yet-paired trace during an
+			// intermediate persist; a later persist can pair it once the tool part exists.
+			parts.push({ type: "text", text: text.slice(start, traceEnd) })
+		}
+		cursor = traceEnd
+	}
+	if (cursor < text.length) parts.push({ type: "text", text: text.slice(cursor) })
+	toolParts.forEach((part, index) => {
+		if (!usedTools.has(index)) parts.push(part)
+	})
 	return { version: 2, parts }
 }
 

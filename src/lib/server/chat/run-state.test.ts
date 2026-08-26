@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { ActivityEnvelope } from "@clara/shared"
+import type { ActivityEnvelope, MessageContent } from "@clara/shared"
 import type { ChatRun } from "./run-state"
 import {
 	createPersistentChatRun,
@@ -8,6 +8,7 @@ import {
 	enqueueSteer,
 	finishRun,
 	getSteerableChatRun,
+	persistAssistant,
 	splitAssistantMessage,
 	streamChatRun,
 } from "./run-state"
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 	appendRunEvent: vi.fn(),
 	touchRunRecord: vi.fn(),
 	updateRunRecord: vi.fn(),
+	updateMessageContent: vi.fn(),
 }))
 
 vi.mock("../core/user-db", () => ({
@@ -33,6 +35,7 @@ vi.mock("../core/user-db", () => ({
 		appendRunEvent: { run: mocks.appendRunEvent },
 		touchRunRecord: { run: mocks.touchRunRecord },
 		updateRunRecord: { run: mocks.updateRunRecord },
+		updateMessageContent: { run: mocks.updateMessageContent },
 	},
 }))
 
@@ -106,6 +109,55 @@ describe("chat run streaming", () => {
 		expect(body).toContain("hello")
 		expect(body).not.toContain("__ERROR__")
 		expect(body).not.toContain('"type":"steer"')
+	})
+
+	it("persists prose and structured tools in their chronological order", () => {
+		const run = fakeRun()
+		run.toolParts = [
+			{ type: "tool_call", id: "call-1", name: "search", args: '{"q":"one"}' },
+			{ type: "tool_result", id: "call-1", name: "search", result: "one result" },
+		]
+		const call =
+			'\n<!-- clara-tool-trace:start -->\nTool call: `search`\n\n```json\n{"q":"one"}\n```\n<!-- clara-tool-trace:end -->\n'
+		const result =
+			"\n<!-- clara-tool-trace:start -->\nTool result: `search`\n\n```text\none result\n```\n<!-- clara-tool-trace:end -->\n"
+
+		persistAssistant(run, `<think>plan</think>Before${call}Between${result}After`)
+
+		const stored = JSON.parse(mocks.updateMessageContent.mock.calls.at(-1)?.[0] as string) as MessageContent
+		expect(stored.parts).toEqual([
+			{ type: "text", text: "<think>plan</think>Before\n" },
+			{ type: "tool_call", id: "call-1", name: "search", args: '{"q":"one"}' },
+			{ type: "text", text: "\nBetween\n" },
+			{ type: "tool_result", id: "call-1", name: "search", result: "one result" },
+			{ type: "text", text: "\nAfter" },
+		])
+	})
+
+	it("orders parallel tool results by execution rather than tool-part storage order", () => {
+		const run = fakeRun()
+		run.toolParts = [
+			{ type: "tool_call", id: "call-1", name: "first", args: "{}" },
+			{ type: "tool_call", id: "call-2", name: "second", args: "{}" },
+			{ type: "tool_result", id: "call-1", name: "first", result: "one" },
+			{ type: "tool_result", id: "call-2", name: "second", result: "two" },
+		]
+		const trace = (kind: "call" | "result", name: string) =>
+			`<!-- clara-tool-trace:start -->\nTool ${kind}: \`${name}\`\n<!-- clara-tool-trace:end -->`
+
+		persistAssistant(
+			run,
+			[trace("call", "first"), trace("result", "first"), trace("call", "second"), trace("result", "second")].join(
+				"",
+			),
+		)
+
+		const stored = JSON.parse(mocks.updateMessageContent.mock.calls.at(-1)?.[0] as string) as MessageContent
+		expect(
+			stored.parts.map((part) =>
+				part.type === "tool_call" || part.type === "tool_result" ? `${part.type}:${part.name}` : part.type,
+			),
+		).toEqual(["tool_call:first", "tool_result:first", "tool_call:second", "tool_result:second"])
 	})
 })
 
