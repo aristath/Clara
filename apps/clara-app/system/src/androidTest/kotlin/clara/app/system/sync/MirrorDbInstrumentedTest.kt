@@ -198,6 +198,44 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun calendarContentAndProviderWritesAreEncryptedWhileEventScanIdentityRemainsDurable() {
+		val secret = "Private medical appointment"
+		val payload = buildJsonObject { put("title", secret) }
+		MirrorDb(context).use { db ->
+			db.replaceRows("events", mapOf("events:1" to payload.toString()))
+			db.replaceRows("calendarLinks", mapOf("calendarLinks:1" to payload.toString()))
+			assertTrue(db.enqueueOutbox("phone.calendar.event.upsert", payload, "calendar-upsert-secret"))
+			db.markPhoneCalendarEventSeen("10", "42", "etag-a", generation = 100, now = 101)
+			db.markPhoneCalendarEventSeen("10", "43", "etag-b", generation = 99, now = 101)
+
+			val rawMirror =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM mirror WHERE entity IN ('events', 'calendarLinks')",
+					null,
+				).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+			val rawOutbox =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM outbox WHERE idem_key = 'calendar-upsert-secret'",
+					null,
+				).use { cursor -> cursor.moveToFirst(); cursor.getString(0) }
+			assertTrue(rawMirror.all(SensitivePayloadCodec::isEncoded))
+			assertTrue(SensitivePayloadCodec.isEncoded(rawOutbox))
+			assertFalse(rawMirror.joinToString().contains(secret))
+			assertFalse(rawOutbox.contains(secret))
+			assertTrue(db.rows("events").values.single().contains(secret))
+			assertEquals(payload.toString(), db.pendingOutbox().single().payload)
+			assertEquals(mapOf("42" to "etag-a", "43" to "etag-b"), db.phoneCalendarEventEtags("10"))
+			assertEquals(listOf("43"), db.stalePhoneCalendarEvents("10", generation = 100))
+			assertTrue(db.removePhoneCalendarEventCache("10", "43"))
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertTrue(reopened.rows("events").values.single().contains(secret))
+			assertEquals(mapOf("42" to "etag-a"), reopened.phoneCalendarEventEtags("10"))
+		}
+	}
+
+	@Test
 	fun migratesLegacyPlaintextSensitiveCommandRowsOnReopen() {
 		MirrorDb(context).use { db ->
 			db.writableDatabase.execSQL(
