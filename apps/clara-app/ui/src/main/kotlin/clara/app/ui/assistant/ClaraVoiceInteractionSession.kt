@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Mic
@@ -31,9 +32,10 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -69,6 +71,8 @@ import clara.app.system.service.ConnectionSnapshot
 import clara.app.system.service.DataSyncService
 import clara.app.ui.MainActivity
 import clara.app.ui.components.ChatMarkdown
+import clara.app.ui.components.colour
+import clara.app.ui.components.routePresentation
 import clara.app.ui.design.ClaraPalettePreference
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.screens.ExternalContextPart
@@ -292,25 +296,26 @@ internal fun AssistantSessionScreen(
 ) {
 	val focus = LocalFocusManager.current
 	val keyboard = LocalSoftwareKeyboardController.current
+	val route = routePresentation(connection)
+	val routeColour = route.colour()
 	Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-		Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+		Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				Canvas(Modifier.size(9.dp)) {
-					drawCircle(
-						when {
-							connection.connected -> Color(0xFFA6E3A1)
-							connection.message == null -> Color(0xFFF9E2AF)
-							else -> Color(0xFFF38BA8)
-						},
-					)
+					drawCircle(routeColour)
 				}
-				Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
-					Text("Clara", style = MaterialTheme.typography.titleLarge)
+				Column(modifier = Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+					Text("Clara", style = MaterialTheme.typography.titleMedium)
 					Text(
-						if (connection.connected) "Connected privately" else connection.message ?: "Connecting privately",
+						route.label,
 						style = MaterialTheme.typography.labelSmall,
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
+				}
+				if (conversationStarted) {
+					IconButton(onClick = onOpenApp) {
+						Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Continue in Clara")
+					}
 				}
 				IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = "Close Clara") }
 			}
@@ -321,13 +326,13 @@ internal fun AssistantSessionScreen(
 				if (assistContext != null) ExternalContextPart(assistContext)
 				LazyColumn(
 					modifier = Modifier.weight(1f).fillMaxWidth(),
-					verticalArrangement = Arrangement.spacedBy(10.dp),
+					verticalArrangement = Arrangement.spacedBy(8.dp),
 				) {
 					items(messages, key = { it.id }) { message -> AssistantMessage(message) }
 				}
 				error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 				Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-					OutlinedTextField(
+					TextField(
 						value = query,
 						onValueChange = onQueryChange,
 						modifier = Modifier.weight(1f),
@@ -340,6 +345,13 @@ internal fun AssistantSessionScreen(
 								keyboard?.hide()
 								focus.clearFocus()
 							}),
+						colors =
+							TextFieldDefaults.colors(
+								focusedContainerColor = Color.Transparent,
+								unfocusedContainerColor = Color.Transparent,
+								disabledContainerColor = Color.Transparent,
+								errorContainerColor = Color.Transparent,
+							),
 					)
 					IconButton(onClick = onToggleListening) {
 						Icon(
@@ -357,9 +369,6 @@ internal fun AssistantSessionScreen(
 					) {
 						Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send to Clara")
 					}
-				}
-				if (conversationStarted) {
-					Button(onClick = onOpenApp, modifier = Modifier.align(Alignment.End)) { Text("Continue in Clara") }
 				}
 			}
 		}
