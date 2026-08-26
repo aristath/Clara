@@ -138,6 +138,13 @@ describe("todo tools", () => {
 			data: { items: [expect.objectContaining({ id: 2, dependency_ids: [1] })] },
 		})
 
+		expect(() => tool("todo_complete").execute({ id: 2 })).toThrow("todo is blocked by incomplete dependencies: 1")
+		await tool("todo_complete").execute({ id: 1 })
+		expect(await tool("todo_complete").execute({ id: 2 })).toMatchObject({
+			ok: true,
+			data: { item: expect.objectContaining({ id: 2, done: true }) as unknown },
+		})
+
 		await tool("todo_remove").execute({ id: 1 })
 		const unblocked = await tool("todo_show").execute({ id: 2 })
 		expect(unblocked).toMatchObject({
