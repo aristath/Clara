@@ -164,6 +164,18 @@ internal fun phoneCalendarEventPayload(
 
 internal fun phoneCalendarEventEtag(payload: JsonObject): String = sha256Hex(canonicalJsonLoose(toCValue(payload)))
 
+private const val PIPE_IDEMPOTENCY_KEY_MAX_LENGTH = 64
+
+internal fun phoneCalendarIdempotencyKey(
+	operation: String,
+	material: String,
+): String {
+	require(operation.matches(Regex("[a-z]+"))) { "Calendar idempotency operation must be lowercase letters" }
+	val prefix = "calendar-$operation-"
+	require(prefix.length < PIPE_IDEMPOTENCY_KEY_MAX_LENGTH) { "Calendar idempotency prefix is too long" }
+	return prefix + sha256Hex(material).take(PIPE_IDEMPOTENCY_KEY_MAX_LENGTH - prefix.length)
+}
+
 data class PhoneCalendarSyncReport(
 	val observed: Int = 0,
 	val queuedUpserts: Int = 0,
@@ -283,7 +295,7 @@ class PhoneCalendarEvents(
 						}
 					},
 				)
-			val key = "calendar-result-" + sha256Hex("$linkId:$action:$identity")
+			val key = phoneCalendarIdempotencyKey("result", "$linkId:$action:$identity")
 			val queued =
 				db.enqueueOutbox("phone.calendar.write.result", resultPayload, key) ||
 					db.outboxItem(key) != null
@@ -335,7 +347,7 @@ class PhoneCalendarEvents(
 				)
 			val etag = phoneCalendarEventEtag(payload)
 			if (cached[event.providerEventId] != etag && !pending.suppresses(event, appContext.packageName)) {
-				val key = "calendar-upsert-" + sha256Hex("$providerCalendarId:${event.providerEventId}:$etag")
+				val key = phoneCalendarIdempotencyKey("upsert", "$providerCalendarId:${event.providerEventId}:$etag")
 				val body = buildJsonObject { put("provider_calendar_id", providerCalendarId); put("event", payload) }
 				if (!(db.enqueueOutbox("phone.calendar.event.upsert", body, key) || db.outboxItem(key) != null)) {
 					error("Could not queue Android calendar event ${event.providerEventId}")
@@ -350,7 +362,7 @@ class PhoneCalendarEvents(
 				db.removePhoneCalendarEventCache(providerCalendarId, providerEventId)
 				continue
 			}
-			val key = "calendar-remove-" + sha256Hex("$providerCalendarId:$providerEventId")
+			val key = phoneCalendarIdempotencyKey("remove", "$providerCalendarId:$providerEventId")
 			val body = buildJsonObject { put("provider_calendar_id", providerCalendarId); put("provider_event_id", providerEventId) }
 			if (!(db.enqueueOutbox("phone.calendar.event.remove", body, key) || db.outboxItem(key) != null)) {
 				error("Could not queue removed Android calendar event $providerEventId")

@@ -39,6 +39,28 @@ class PhoneCalendarEventsTest {
 	}
 
 	@Test
+	fun `calendar idempotency keys satisfy the live pipe contract without losing operation identity`() {
+		val keys =
+			listOf("upsert", "remove", "result").map { operation ->
+				phoneCalendarIdempotencyKey(operation, "provider-calendar:event:etag")
+			}
+
+		assertEquals(3, keys.distinct().size)
+		keys.forEach { key ->
+			assertEquals(64, key.length)
+			assertTrue(key.matches(Regex("[0-9a-zA-Z-]{16,64}")))
+		}
+		assertEquals(
+			phoneCalendarIdempotencyKey("upsert", "provider-calendar:event:etag"),
+			phoneCalendarIdempotencyKey("upsert", "provider-calendar:event:etag"),
+		)
+		assertNotEquals(
+			phoneCalendarIdempotencyKey("upsert", "provider-calendar:event:etag"),
+			phoneCalendarIdempotencyKey("upsert", "provider-calendar:event:changed-etag"),
+		)
+	}
+
+	@Test
 	fun `unordered provider child rows have one canonical payload and etag`() {
 		val attendees =
 			listOf(
