@@ -143,6 +143,8 @@ class SyncEngine(
 		"notifications",
 		"phoneCommands",
 		"deviceCommands",
+		"deviceCalendars",
+		"calendarLinks",
 		"assets",
 	)
 
