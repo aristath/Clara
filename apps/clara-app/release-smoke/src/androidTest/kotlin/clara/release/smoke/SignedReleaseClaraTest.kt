@@ -56,10 +56,11 @@ class SignedReleaseClaraTest {
 
 	private fun confirmCallHandoff(device: UiDevice) {
 		device.openNotification()
-		assertTrue(
-			"Core call handoff did not reach the signed app",
-			device.wait(Until.hasObject(By.text("Prepare call")), HANDOFF_TIMEOUT_MS),
-		)
+		val notificationTitle =
+			requireNotNull(device.wait(Until.findObject(By.text("Prepare call")), HANDOFF_TIMEOUT_MS)) {
+				"Core call handoff did not reach the signed app"
+			}
+		expandNotification(device, notificationTitle)
 		val continueAction =
 			requireNotNull(device.wait(Until.findObject(By.text("Continue")), SCREEN_TIMEOUT_MS)) {
 				"Call handoff did not expose explicit confirmation"
@@ -69,6 +70,17 @@ class SignedReleaseClaraTest {
 			"Confirmed handoff did not open Android's dialer",
 			device.wait(Until.hasObject(By.pkg("com.google.android.dialer")), SCREEN_TIMEOUT_MS),
 		)
+	}
+
+	private fun expandNotification(
+		device: UiDevice,
+		title: UiObject2,
+	) {
+		if (device.hasObject(By.text("Continue"))) return
+		val start = title.visibleCenter
+		val endY = (start.y + device.displayHeight / 4).coerceAtMost(device.displayHeight - 1)
+		device.swipe(start.x, start.y, start.x, endY, 20)
+		device.waitForIdle()
 	}
 
 	private fun allowNotifications(
