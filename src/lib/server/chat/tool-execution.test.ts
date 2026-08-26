@@ -59,6 +59,36 @@ describe("executeToolCalls", () => {
 		expect(messages).toEqual([{ role: "tool", tool_call_id: "call-set_status", content: "ok" }])
 	})
 
+	it("emits structured parts and traces in exact execution chronology", async () => {
+		const timeline: string[] = []
+
+		await executeToolCalls({
+			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [toolCall("first"), toolCall("second")],
+			workspace: "/tmp",
+			toolContext: {},
+			toolPermissionScope: { profile: "chat", settings: {} },
+			mcpHandles: [],
+			onPart: (part) => timeline.push(`part:${part.type}:${part.name}`),
+			onTrace: (trace) => {
+				const match = /Tool (call|result): `([^`]+)`/.exec(trace)
+				timeline.push(`trace:${match?.[1]}:${match?.[2]}`)
+			},
+		})
+
+		expect(timeline).toEqual([
+			"part:tool_call:first",
+			"trace:call:first",
+			"part:tool_result:first",
+			"trace:result:first",
+			"part:tool_call:second",
+			"trace:call:second",
+			"part:tool_result:second",
+			"trace:result:second",
+		])
+	})
+
 	it("refuses tools denied by the active permission profile", async () => {
 		const onTrace = vi.fn()
 

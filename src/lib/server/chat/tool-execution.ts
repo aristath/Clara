@@ -1,5 +1,12 @@
 import type OpenAI from "openai"
-import { errorMessage, formatToolCallTrace, formatToolResultTrace, shouldShowToolStreamTrace } from "@clara/shared"
+import {
+	errorMessage,
+	formatToolCallTrace,
+	formatToolResultTrace,
+	shouldShowToolStreamTrace,
+	type ToolCallPart,
+	type ToolResultPart,
+} from "@clara/shared"
 import { callMCPTool, type MCPClientHandle } from "../integrations/mcp"
 import { expandPaths } from "../core/workspace"
 import { callBuiltinTool, type ToolContext } from "../tools/registry"
@@ -15,6 +22,8 @@ export interface ExecuteToolCallsInput {
 	toolContext: ToolContext
 	toolPermissionScope: ToolPermissionScope
 	mcpHandles: MCPClientHandle[]
+	/** Exact execution-order part, emitted immediately before its visible trace. */
+	onPart?: (part: ToolCallPart | ToolResultPart) => void
 	onTrace?: (chunk: string) => void
 }
 
@@ -26,6 +35,7 @@ export async function executeToolCalls(
 		const name = toolCall.function!.name!
 		const showTrace = shouldShowToolStreamTrace(name)
 		const rawArguments = toolCall.function?.arguments ?? "{}"
+		input.onPart?.({ type: "tool_call", id: toolCall.id!, name, args: rawArguments })
 		let expandedArgs: Record<string, unknown> = {}
 		let result: string
 		let startedEmitted = false
@@ -69,6 +79,7 @@ export async function executeToolCalls(
 			result,
 			error: result.startsWith("Error: ") ? result.slice("Error: ".length) : undefined,
 		})
+		input.onPart?.({ type: "tool_result", id: toolCall.id!, name, result })
 		if (showTrace) input.onTrace?.(formatToolResultTrace(name, result))
 		messages.push({ role: "tool", tool_call_id: toolCall.id!, content: result })
 	}

@@ -128,6 +128,37 @@ class ChatContentTest {
 	}
 
 	@Test
+	fun `optimistic message exists before a synchronous acknowledgement`() {
+		val pending = mutableListOf<ChatMsg>()
+		val message =
+			ChatMsg(
+				id = "pending",
+				role = "user",
+				content = "question",
+				createdAt = 1,
+				idemKey = "chat-race",
+			)
+
+		val queued =
+			stagePendingChatMessage(pending, message) {
+				acknowledgePendingChatMessage(pending, "chat-race", 41)
+				true
+			}
+
+		assertTrue(queued)
+		assertEquals(41, pending.single().orderId)
+	}
+
+	@Test
+	fun `failed dispatch removes the optimistic message`() {
+		val pending = mutableListOf<ChatMsg>()
+		val message = ChatMsg("pending", "user", "question", 1, idemKey = "chat-failed")
+
+		assertEquals(false, stagePendingChatMessage(pending, message) { false })
+		assertTrue(pending.isEmpty())
+	}
+
+	@Test
 	fun `chat temperature is bounded and defaults safely`() {
 		assertEquals(0.7, normalizeChatTemperature(null))
 		assertEquals(0.7, normalizeChatTemperature(Double.NaN))
