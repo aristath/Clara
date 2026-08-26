@@ -59,7 +59,7 @@ private const val BASIC_SETTINGS_DRAFT_KEY = "settings:basic"
 private const val RUNTIME_SECRET_DRAFT_KEY = "settings:runtime-secret"
 private const val MEMORY_SETTINGS_DRAFT_KEY = "settings:memory"
 
-private enum class SettingsSection(val label: String) {
+enum class SettingsSection(val label: String) {
 	PHONE("Phone"),
 	APPEARANCE("Appearance"),
 	RUNTIME("Runtime"),
@@ -74,6 +74,7 @@ private enum class SettingsSection(val label: String) {
 fun SettingsScreen(
 	repository: ClaraRepository,
 	palette: ClaraPalette = ClaraPalette.Default,
+	initialSection: SettingsSection? = null,
 	onPaletteChanged: (ClaraPalette) -> Unit = {},
 ) {
 	var restoredBasic by remember(repository) { mutableStateOf(parseStoredBasicSettingsDrafts(repository.loadDraft(BASIC_SETTINGS_DRAFT_KEY))) }
@@ -82,7 +83,7 @@ fun SettingsScreen(
 	var loading by remember { mutableStateOf(true) }
 	var error by remember { mutableStateOf<String?>(null) }
 	var notice by remember { mutableStateOf<String?>(null) }
-	var section by rememberSaveable { mutableStateOf(SettingsSection.RUNTIME) }
+	var section by rememberSaveable { mutableStateOf(initialSection ?: SettingsSection.RUNTIME) }
 	var runtime by remember { mutableStateOf<RuntimeSettingsDraft?>(null) }
 	var user by remember { mutableStateOf<UserSettingsDraft?>(null) }
 	var savedRuntime by remember { mutableStateOf<RuntimeSettingsDraft?>(null) }
@@ -97,6 +98,10 @@ fun SettingsScreen(
 	var mcpServers by remember { mutableStateOf<List<McpServerSettings>>(emptyList()) }
 	var apiKeyConfigured by remember { mutableStateOf(false) }
 	val listState = rememberLazyListState()
+
+	LaunchedEffect(initialSection) {
+		if (initialSection != null) section = initialSection
+	}
 
 	fun persistSettingsDrafts() {
 		val runtimeDraft = runtime?.copy(llmApiKey = "")?.takeIf { it != savedRuntime }

@@ -64,6 +64,29 @@ class PhoneAccessScreenInstrumentedTest {
 	}
 
 	@Test
+	fun selectedButInactiveAssistantIsNotReportedAsWorking() {
+		compose.setContent {
+			ClaraTheme {
+				PhoneAccessPanel(
+					state =
+						AssistantAccessState(
+							roleAvailable = true,
+							roleHeld = true,
+							serviceActive = false,
+							microphoneGranted = true,
+						),
+					onRequestAssistant = {},
+					onRequestMicrophone = {},
+					onOpenAssistantSettings = {},
+					onAddQuickSettingsTile = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Selected; Android has not activated Clara").assertIsDisplayed()
+	}
+
+	@Test
 	fun notificationAwarenessRequiresAndroidAccess() {
 		val actions = mutableListOf<String>()
 		compose.setContent {
