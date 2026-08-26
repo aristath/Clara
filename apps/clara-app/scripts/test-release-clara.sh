@@ -51,6 +51,7 @@ fi
 COMMAND_JOB=""
 COMMAND_LOG=""
 READY_MARKER="/data/local/tmp/clara-release-smoke-ready"
+NAVIGATION_DONE_MARKER="/data/local/tmp/clara-release-smoke-navigation-done"
 
 cleanup() {
 	if [[ -n "$COMMAND_JOB" ]]; then
@@ -60,7 +61,7 @@ cleanup() {
 	if [[ -n "$COMMAND_LOG" ]]; then
 		rm -f -- "$COMMAND_LOG"
 	fi
-	"$ADB" -s "$ANDROID_SERIAL" shell rm -f -- "$READY_MARKER" >/dev/null 2>&1 || true
+	"$ADB" -s "$ANDROID_SERIAL" shell rm -f -- "$READY_MARKER" "$NAVIGATION_DONE_MARKER" >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" shell am force-stop clara.app >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" shell pm clear clara.app >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke.test >/dev/null 2>&1 || true
@@ -99,12 +100,12 @@ fi
 PAIRING_PAYLOAD_BASE64="$(printf '%s' "$PAIRING_PAYLOAD" | base64 -w0)"
 
 COMMAND_LOG="$(mktemp)"
-"$ADB" -s "$ANDROID_SERIAL" shell rm -f -- "$READY_MARKER"
+"$ADB" -s "$ANDROID_SERIAL" shell rm -f -- "$READY_MARKER" "$NAVIGATION_DONE_MARKER"
 (
 	deadline=$((SECONDS + 240))
-	until "$ADB" -s "$ANDROID_SERIAL" shell test -f "$READY_MARKER"; do
+	until "$ADB" -s "$ANDROID_SERIAL" shell test -f "$NAVIGATION_DONE_MARKER"; do
 		if ((SECONDS >= deadline)); then
-			echo "The signed app did not finish notification onboarding in time." >&2
+			echo "The signed app did not finish navigation acceptance in time." >&2
 			exit 1
 		fi
 		sleep 0.25
