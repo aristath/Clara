@@ -55,6 +55,7 @@ class SignedReleaseClaraTest {
 	}
 
 	private fun confirmCallHandoff(device: UiDevice) {
+		device.executeShellCommand("touch $NAVIGATION_DONE_MARKER")
 		device.openNotification()
 		val notificationTitle =
 			requireNotNull(device.wait(Until.findObject(By.text("Prepare call")), HANDOFF_TIMEOUT_MS)) {
@@ -214,6 +215,7 @@ class SignedReleaseClaraTest {
 	private companion object {
 		const val CLARA_PACKAGE = "clara.app"
 		const val READY_MARKER = "/data/local/tmp/clara-release-smoke-ready"
+		const val NAVIGATION_DONE_MARKER = "/data/local/tmp/clara-release-smoke-navigation-done"
 		const val ARG_PAIRING_PAYLOAD = "pairingPayloadBase64"
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
 		const val ARG_VERSION_NAME = "expectedVersionName"
