@@ -77,6 +77,7 @@ import {
 	linkClaraEventToPhoneCalendar,
 	movePhoneCalendarLink,
 	promotePhoneCalendarLink,
+	purgePhoneCalendarData,
 	removePhoneCalendarEvent,
 	resolvePhoneCalendarConflict,
 	upsertPhoneCalendarEvent,
@@ -361,6 +362,10 @@ async function runOp(
 					selected: configured.filter((calendar) => calendar.available && calendar.selected).length,
 				},
 			}
+		}
+		case "phone.calendar.purge": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: purgePhoneCalendarData(payload, devicePubkey) }
 		}
 		case "phone.calendar.event.upsert": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
