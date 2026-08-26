@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -39,15 +38,11 @@ import androidx.compose.material.icons.outlined.ThumbUpOffAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -147,14 +142,12 @@ fun ChatSurface(
 	val scope = rememberCoroutineScope()
 	val mirrorRevision by DataSyncService.dataRevision.collectAsState()
 	var liveRevision by remember { mutableIntStateOf(0) }
-	var sessionMenu by remember { mutableStateOf(false) }
 	var rename by remember { mutableStateOf(false) }
 	var renameValue by remember { mutableStateOf("") }
 	var clearSession by remember { mutableStateOf(false) }
 	var deleteSession by remember { mutableStateOf(false) }
 	var editingMessage by remember { mutableStateOf<ChatMsg?>(null) }
 	var editText by remember { mutableStateOf("") }
-	var archivedDialog by remember { mutableStateOf(false) }
 	var agentDialog by remember { mutableStateOf(false) }
 	var skillDialog by remember { mutableStateOf(false) }
 	var chatSettingsDialog by remember { mutableStateOf(false) }
@@ -270,8 +263,6 @@ fun ChatSurface(
 	}
 
 	val sessions = remember(mirrorRevision, liveRevision) { controller.sessions() }
-	val currentSessions = sessions.filterNot(ChatSession::archived)
-	val archivedSessions = sessions.filter(ChatSession::archived)
 	val messages = remember(mirrorRevision, liveRevision, controller.activeSessionId) { controller.messages() }
 	val active = controller.activeSessionId
 	LaunchedEffect(active) {
@@ -336,46 +327,6 @@ fun ChatSurface(
 	}
 
 	Column(Modifier.fillMaxSize()) {
-		if (active != null) {
-			Row(
-				Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-				verticalAlignment = Alignment.CenterVertically,
-			) {
-				Box {
-					OutlinedButton(
-						onClick = { sessionMenu = true },
-						modifier = Modifier.semantics { contentDescription = "Choose chat: $activeName" },
-					) { Text(activeName, maxLines = 1) }
-					DropdownMenu(expanded = sessionMenu, onDismissRequest = { sessionMenu = false }) {
-						currentSessions.forEach { session ->
-							DropdownMenuItem(
-								text = { Text(session.name) },
-								onClick = {
-									controller.setActiveSession(session.id)
-									draft = controller.draft()
-									sessionMenu = false
-								},
-							)
-						}
-						if (archivedSessions.isNotEmpty()) {
-							HorizontalDivider()
-							DropdownMenuItem(
-								text = { Text("Archived chats (${archivedSessions.size})") },
-								leadingIcon = { Icon(Icons.Outlined.Archive, null) },
-								onClick = { archivedDialog = true; sessionMenu = false },
-							)
-						}
-					}
-				}
-				Spacer(Modifier.weight(1f))
-				if (running) {
-					IconButton(onClick = { repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) }) }) {
-						Icon(Icons.Outlined.StopCircle, contentDescription = "Stop Clara")
-					}
-				}
-			}
-			HorizontalDivider()
-		}
 		if (messages.isEmpty()) {
 			Column(
 				Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures { dismissInput() } }.padding(28.dp),
@@ -464,6 +415,8 @@ fun ChatSurface(
 		uploadError?.let {
 			Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
 		}
+		val hasComposerContent = draft.isNotBlank() || draftImages.isNotEmpty()
+		val stopAction = running && !hasComposerContent
 		Row(
 			Modifier.fillMaxWidth().padding(10.dp),
 			verticalAlignment = Alignment.Bottom,
@@ -490,26 +443,33 @@ fun ChatSurface(
 			FilledIconButton(
 				onClick = {
 					dismissInput()
-					val text = draft.trim()
-					val content = encodedChatContent(text, draftImages)
-					val queued =
-					if (running && active != null) {
-						repository.mutate("chat.steer", buildJsonObject { put("sessionId", active); put("content", content) }).isSuccess
+					if (stopAction && active != null) {
+						repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) })
 					} else {
-						controller.send(text, draftImages, selectedSkillId)
-					}
-					if (queued) {
-						draft = ""
-						setImages(emptyList())
-						controller.updateDraft("")
-						if (!running) {
-							selectedSkillId = null
-							controller.updateSelectedSkillId(null)
+						val text = draft.trim()
+						val content = encodedChatContent(text, draftImages)
+						val queued =
+							if (running && active != null) {
+								repository.mutate("chat.steer", buildJsonObject { put("sessionId", active); put("content", content) }).isSuccess
+							} else {
+								controller.send(text, draftImages, selectedSkillId)
+							}
+						if (queued) {
+							draft = ""
+							setImages(emptyList())
+							controller.updateDraft("")
+							if (!running) {
+								selectedSkillId = null
+								controller.updateSelectedSkillId(null)
+							}
 						}
 					}
 				},
-				enabled = (draft.isNotBlank() || draftImages.isNotEmpty()) && pendingUploads.isEmpty(),
-			) { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = if (running) "Steer Clara" else "Send message") }
+				enabled = if (stopAction) active != null else hasComposerContent && pendingUploads.isEmpty(),
+			) {
+				if (stopAction) Icon(Icons.Outlined.StopCircle, contentDescription = "Stop Clara")
+				else Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = if (running) "Steer Clara" else "Send message")
+			}
 		}
 	}
 	if (skillDialog) {
@@ -557,31 +517,6 @@ fun ChatSurface(
 				) { Text("Save") }
 			},
 			dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } },
-		)
-	}
-	if (archivedDialog) {
-		AlertDialog(
-			onDismissRequest = { archivedDialog = false },
-			title = { Text("Archived chats") },
-			text = {
-				Column {
-					archivedSessions.forEach { session ->
-						TextButton(
-							onClick = {
-								controller.setActiveSession(session.id)
-								draft = controller.draft()
-								archivedDialog = false
-							},
-							modifier =
-								Modifier
-									.fillMaxWidth()
-									.semantics { contentDescription = "Open archived chat: ${session.name}" },
-						) { Text(session.name, modifier = Modifier.fillMaxWidth()) }
-					}
-				}
-			},
-			confirmButton = {},
-			dismissButton = { TextButton(onClick = { archivedDialog = false }) { Text("Close") } },
 		)
 	}
 	if (deleteSession) {

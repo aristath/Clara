@@ -322,7 +322,7 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
-	fun archivedChatCanBeOpenedAndRestored() {
+	fun chatSurfaceDoesNotDuplicateTheDrawerSessionNavigation() {
 		val source = FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}))
 		val controller =
 			FakeChatController(
@@ -334,17 +334,11 @@ class PrimaryScreensInstrumentedTest {
 			)
 		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
 
-		compose.onNodeWithContentDescription("Choose chat: Project").performClick()
-		compose.onNodeWithText("Archived chats (1)").performClick()
-		compose.onNodeWithContentDescription("Open archived chat: Old project").performClick()
-		compose.onNodeWithContentDescription("Chat actions").performClick()
-		compose.onNodeWithText("Restore from archive").performClick()
-
-		compose.runOnIdle {
-			assertEquals("session-old", controller.activeSessionId)
-			assertEquals("session.archive", source.enqueued.single().first)
-			assertEquals("false", source.enqueued.single().second["archived"].toString())
-		}
+		compose.onAllNodesWithContentDescription("Choose chat: Project").assertCountEquals(0)
+		compose.onAllNodesWithText("Archived chats (1)").assertCountEquals(0)
+		compose.onNodeWithContentDescription("Open navigation menu").performClick()
+		compose.onNodeWithContentDescription("Open chat: Project").assertIsDisplayed()
+		compose.onNodeWithText("Archived (1)").assertIsDisplayed()
 	}
 
 	@Test
