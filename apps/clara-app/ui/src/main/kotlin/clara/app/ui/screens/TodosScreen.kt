@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,7 +53,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +60,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.system.notifications.ReminderScheduler
+import clara.app.ui.components.QuietTab
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
 import clara.app.ui.model.int
@@ -291,8 +290,8 @@ fun TodosScreen(
 				Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
 				horizontalArrangement = Arrangement.spacedBy(4.dp),
 			) {
-				TodoFilter(selected = !completed, label = "Open", onClick = { completed = false })
-				TodoFilter(selected = completed, label = "Completed", onClick = { completed = true })
+				QuietTab(selected = !completed, label = "Open", onClick = { completed = false })
+				QuietTab(selected = completed, label = "Completed", onClick = { completed = true })
 			}
 			if (visible.isEmpty()) {
 				Box(
@@ -417,26 +416,6 @@ fun TodosScreen(
 				}
 			},
 			dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
-		)
-	}
-}
-
-@Composable
-private fun TodoFilter(
-	selected: Boolean,
-	label: String,
-	onClick: () -> Unit,
-) {
-	TextButton(
-		onClick = onClick,
-		modifier = Modifier.semantics { this.selected = selected },
-		contentPadding = PaddingValues(horizontal = 8.dp),
-	) {
-		Text(
-			label,
-			style = MaterialTheme.typography.labelLarge,
-			fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-			color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
 		)
 	}
 }
