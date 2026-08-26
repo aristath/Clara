@@ -90,7 +90,7 @@ fun routePresentation(connection: ConnectionSnapshot): RoutePresentation =
 	}
 
 @Composable
-private fun RoutePresentation.colour(): Color {
+internal fun RoutePresentation.colour(): Color {
 	val colors = LocalCatppuccinColors.current
 	return when (tone) {
 		RouteTone.CONNECTED -> colors.green

@@ -54,7 +54,7 @@ class AssistantSessionScreenInstrumentedTest {
 			}
 		}
 
-		compose.onNodeWithText("Connected privately").assertIsDisplayed()
+		compose.onNodeWithText("Tor connected").assertIsDisplayed()
 		compose.onNodeWithText("Screen context · Firefox").assertIsDisplayed()
 		compose.onAllNodesWithText("Visible page").assertCountEquals(0)
 		compose.onNodeWithContentDescription("Expand screen context").performClick()
@@ -63,7 +63,7 @@ class AssistantSessionScreenInstrumentedTest {
 		compose.onNodeWithText("Sending…").assertIsDisplayed()
 		compose.onNodeWithText("Ask Clara…").performTextInput("hello")
 		compose.onNodeWithContentDescription("Speak to Clara").performClick()
-		compose.onNodeWithText("Continue in Clara").performClick()
+		compose.onNodeWithContentDescription("Continue in Clara").performClick()
 		compose.onNodeWithContentDescription("Close Clara").performClick()
 		compose.runOnIdle {
 			assertEquals(listOf("text:hello", "voice", "open", "close"), actions)
