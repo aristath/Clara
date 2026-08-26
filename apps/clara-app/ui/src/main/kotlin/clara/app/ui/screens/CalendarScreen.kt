@@ -350,6 +350,7 @@ fun CalendarScreen(
 	var deleting by remember { mutableStateOf<EventRow?>(null) }
 	var ownershipTarget by remember { mutableStateOf<EventRow?>(null) }
 	var linkingTarget by remember { mutableStateOf<EventRow?>(null) }
+	var movingTarget by remember { mutableStateOf<EventRow?>(null) }
 	val mode = runCatching { CalendarMode.valueOf(modeName) }.getOrDefault(CalendarMode.AGENDA)
 	val month = runCatching { YearMonth.parse(monthValue) }.getOrDefault(YearMonth.now())
 	val selectedDate = runCatching { LocalDate.parse(selectedDateValue) }.getOrDefault(LocalDate.now())
@@ -465,6 +466,17 @@ fun CalendarScreen(
 				} else {
 					null
 				},
+			onMoveToAndroid =
+				if (event?.calendarLink?.let { link ->
+						link.ownership == "linked" &&
+							link.state == "active" &&
+							deviceCalendars.any { it.isUsableLinkTarget() && it.providerCalendarId != link.providerCalendarId }
+					} == true
+				) {
+					{ movingTarget = event }
+				} else {
+					null
+				},
 		)
 	}
 	deleting?.let { event ->
@@ -520,6 +532,27 @@ fun CalendarScreen(
 				linkingTarget = null
 			},
 			onDismiss = { linkingTarget = null },
+		)
+	}
+	movingTarget?.let { event ->
+		val link = event.calendarLink ?: return@let
+		CalendarMoveTargetDialog(
+			event = event,
+			calendars =
+				deviceCalendars.filter {
+					it.isUsableLinkTarget() && it.providerCalendarId != link.providerCalendarId
+				},
+			onSelect = { calendar ->
+				repository.mutate(
+					"phone.calendar.move",
+					buildJsonObject {
+						put("link_id", link.id)
+						put("provider_calendar_id", calendar.providerCalendarId)
+					},
+				)
+				movingTarget = null
+			},
+			onDismiss = { movingTarget = null },
 		)
 	}
 }
@@ -626,6 +659,31 @@ private fun CalendarLinkTargetDialog(
 	)
 }
 
+@Composable
+private fun CalendarMoveTargetDialog(
+	event: EventRow,
+	calendars: List<DeviceCalendarRow>,
+	onSelect: (DeviceCalendarRow) -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Move “${event.title}”") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+				Text("Choose its Android calendar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+				calendars.forEach { calendar ->
+					TextButton(onClick = { onSelect(calendar) }, modifier = Modifier.fillMaxWidth()) {
+						Text(calendar.displayName, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+					}
+				}
+			}
+		},
+		confirmButton = {},
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
 private fun calendarConflictFieldLabel(field: String): String =
 	when (field) {
 		"title" -> "title"
@@ -633,6 +691,7 @@ private fun calendarConflictFieldLabel(field: String): String =
 		"dtstart" -> "start time"
 		"dtend", "duration" -> "end time"
 		"location" -> "location"
+		"provider_calendar_id" -> "calendar"
 		"rrule", "rdate", "exrule", "exdate" -> "recurrence"
 		"attendees" -> "attendees"
 		"reminders" -> "reminders"
@@ -847,6 +906,7 @@ private fun EventEditor(
 	onSave: (EventDraft) -> Unit,
 	linkStatus: String? = null,
 	onLinkToAndroid: (() -> Unit)? = null,
+	onMoveToAndroid: (() -> Unit)? = null,
 ) {
 	var draft by remember(initial) { mutableStateOf(initial) }
 	var choosingTimeZone by remember { mutableStateOf(false) }
@@ -864,6 +924,11 @@ private fun EventEditor(
 				onLinkToAndroid?.let { link ->
 					TextButton(onClick = link, modifier = Modifier.fillMaxWidth()) {
 						Text("Add to Android calendar", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+					}
+				}
+				onMoveToAndroid?.let { move ->
+					TextButton(onClick = move, modifier = Modifier.fillMaxWidth()) {
+						Text("Move to another Android calendar", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
 					}
 				}
 				OutlinedTextField(draft.title, { draft = draft.copy(title = it) }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())

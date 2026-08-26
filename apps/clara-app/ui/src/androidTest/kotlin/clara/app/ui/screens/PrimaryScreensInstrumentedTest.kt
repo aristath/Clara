@@ -653,6 +653,56 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun linkedEventsCanMoveToAnotherExplicitWritableCalendar() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow()),
+						"deviceCalendars" to
+							listOf(
+								deviceCalendarRow(),
+								deviceCalendarRow(id = "20", displayName = "Personal"),
+								deviceCalendarRow(id = "30", displayName = "Read only", writable = false),
+							),
+					),
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNodeWithText("Move to another Android calendar").performClick()
+		compose.onAllNodesWithText("Work").assertCountEquals(0)
+		compose.onAllNodesWithText("Read only").assertCountEquals(0)
+		compose.onNodeWithText("Personal").performClick()
+
+		compose.runOnIdle {
+			assertEquals("phone.calendar.move", source.enqueued.single().first)
+			assertEquals("link-7", source.enqueued.single().second["link_id"]?.jsonPrimitive?.content)
+			assertEquals("20", source.enqueued.single().second["provider_calendar_id"]?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
+	fun linkedEventsDoNotOfferMoveWithoutAnotherWritableCalendar() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow()),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onAllNodesWithText("Move to another Android calendar").assertCountEquals(0)
+	}
+
+	@Test
 	fun todosCreateCompleteReorderEditAndDeleteWithDependencies() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
@@ -946,13 +996,17 @@ private fun calendarLinkRow(
 		if (conflict) put("conflict_json", """{"reason":"concurrent_edit","fields":["title","dtstart"]}""")
 	}
 
-private fun deviceCalendarRow(): JsonObject =
+private fun deviceCalendarRow(
+	id: String = "10",
+	displayName: String = "Work",
+	writable: Boolean = true,
+): JsonObject =
 	buildJsonObject {
-		put("id", "10")
-		put("display_name", "Work")
+		put("id", id)
+		put("display_name", displayName)
 		put("selected", true)
 		put("available", true)
-		put("writable", true)
+		put("writable", writable)
 	}
 
 private fun todoRows(): List<JsonObject> =
