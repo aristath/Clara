@@ -1,0 +1,247 @@
+package clara.app.system.calendar
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.provider.CalendarContract
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import clara.app.system.security.SensitivePayloadCodec
+import clara.app.system.sync.MirrorDb
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PhoneCalendarEventsInstrumentedTest {
+	private lateinit var context: Context
+	private var calendarId: Long = -1
+
+	@Before
+	fun setUp() {
+		context = ApplicationProvider.getApplicationContext()
+		InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_CALENDAR)
+		InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.WRITE_CALENDAR)
+		context.deleteDatabase(MirrorDb.NAME)
+		SensitivePayloadCodec.clear(context)
+		context.getSharedPreferences(CALENDAR_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
+		calendarId = createCalendar()
+		context.getSharedPreferences(CALENDAR_PREFERENCES, Context.MODE_PRIVATE).edit()
+			.putBoolean("consented", true)
+			.putStringSet("selected_provider_ids", setOf(calendarId.toString()))
+			.commit()
+	}
+
+	@After
+	fun tearDown() {
+		if (calendarId > 0) context.contentResolver.delete(syncAdapterUri(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, calendarId)), null, null)
+		context.deleteDatabase(MirrorDb.NAME)
+		SensitivePayloadCodec.clear(context)
+		context.getSharedPreferences(CALENDAR_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
+	}
+
+	@Test
+	fun selectedCalendarChangesAreQueuedOnceAndDeletionIsObservedOnlyAfterACompleteScan() {
+		val eventId = createProviderEvent("Provider event")
+		createAttendee(eventId, "user-1@example.invalid")
+		createReminder(eventId, 15)
+
+		MirrorDb(context).use { db ->
+			val events = PhoneCalendarEvents(context, db)
+			assertEquals(PhoneCalendarSyncReport(observed = 1, queuedUpserts = 1), events.scanSelectedCalendars())
+			assertEquals(PhoneCalendarSyncReport(observed = 1), events.scanSelectedCalendars())
+			val first = db.pendingOutbox().single()
+			assertEquals("phone.calendar.event.upsert", first.op)
+			val payload = Json.parseToJsonElement(first.payload).jsonObject
+			assertEquals(calendarId.toString(), payload.getValue("provider_calendar_id").jsonPrimitive.content)
+			assertEquals("Provider event", payload.getValue("event").jsonObject.getValue("title").jsonPrimitive.content)
+
+			context.contentResolver.update(
+				ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId),
+				ContentValues().apply { put(CalendarContract.Events.TITLE, "Changed elsewhere") },
+				null,
+				null,
+			)
+			assertEquals(PhoneCalendarSyncReport(observed = 1, queuedUpserts = 1), events.scanSelectedCalendars())
+			assertEquals(2, db.pendingOutbox().count { it.op == "phone.calendar.event.upsert" })
+
+			context.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId), null, null)
+			assertEquals(PhoneCalendarSyncReport(queuedRemovals = 1), events.scanSelectedCalendars())
+			assertEquals(1, db.pendingOutbox().count { it.op == "phone.calendar.event.remove" })
+		}
+	}
+
+	@Test
+	fun linkedCreatesUpdatesAndDeletesAreAtomicIdempotentAndReportedDurably() {
+		MirrorDb(context).use { db ->
+			val events = PhoneCalendarEvents(context, db)
+			val linkId = "link-provider-test"
+			val create = desiredEvent("pending", "Created by Clara")
+			db.replaceRows("calendarLinks", mapOf("calendarLinks:$linkId" to link(linkId, "pending_create", null, create).toString()))
+
+			assertEquals(PhoneCalendarSyncReport(appliedWrites = 1), events.applyPendingLinks())
+			assertEquals(PhoneCalendarSyncReport(), events.applyPendingLinks())
+			val createResult = writeResults(db).single()
+			assertTrue(createResult.getValue("success").jsonPrimitive.content.toBoolean())
+			val saved = createResult.getValue("event").jsonObject
+			val providerEventId = saved.getValue("provider_event_id").jsonPrimitive.content
+			assertEquals(1, countMarkedEvents(linkId))
+			assertEquals(1, countRows(CalendarContract.Attendees.CONTENT_URI, providerEventId))
+			assertEquals(1, countRows(CalendarContract.Reminders.CONTENT_URI, providerEventId))
+
+			val update = JsonObject(saved.toMutableMap().apply { put("title", JsonPrimitive("Updated by Clara")) })
+			db.replaceRows("calendarLinks", mapOf("calendarLinks:$linkId" to link(linkId, "pending_update", providerEventId, update).toString()))
+			assertEquals(PhoneCalendarSyncReport(appliedWrites = 1), events.applyPendingLinks())
+			assertEquals("Updated by Clara", providerEventTitle(providerEventId))
+			assertEquals(1, countMarkedEvents(linkId))
+			assertEquals(1, countRows(CalendarContract.Attendees.CONTENT_URI, providerEventId))
+			assertEquals(1, countRows(CalendarContract.Reminders.CONTENT_URI, providerEventId))
+
+			db.replaceRows("calendarLinks", mapOf("calendarLinks:$linkId" to link(linkId, "pending_delete", providerEventId, null).toString()))
+			assertEquals(PhoneCalendarSyncReport(appliedWrites = 1), events.applyPendingLinks())
+			assertEquals(0, countMarkedEvents(linkId))
+			assertEquals(3, writeResults(db).size)
+		}
+	}
+
+	private fun createCalendar(): Long {
+		val values =
+			ContentValues().apply {
+				put(CalendarContract.Calendars.ACCOUNT_NAME, TEST_ACCOUNT)
+				put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+				put(CalendarContract.Calendars.NAME, "Clara provider test")
+				put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, "Clara provider test")
+				put(CalendarContract.Calendars.CALENDAR_COLOR, 0xffcc0000.toInt())
+				put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER)
+				put(CalendarContract.Calendars.OWNER_ACCOUNT, TEST_ACCOUNT)
+				put(CalendarContract.Calendars.VISIBLE, 1)
+				put(CalendarContract.Calendars.SYNC_EVENTS, 1)
+				put(CalendarContract.Calendars.CALENDAR_TIME_ZONE, "Europe/Athens")
+			}
+		return context.contentResolver.insert(syncAdapterUri(CalendarContract.Calendars.CONTENT_URI), values)?.lastPathSegment?.toLongOrNull()
+			?: error("Could not create test calendar")
+	}
+
+	private fun createProviderEvent(title: String): Long =
+		context.contentResolver.insert(
+			CalendarContract.Events.CONTENT_URI,
+			ContentValues().apply {
+				put(CalendarContract.Events.CALENDAR_ID, calendarId)
+				put(CalendarContract.Events.TITLE, title)
+				put(CalendarContract.Events.DESCRIPTION, "Provider notes")
+				put(CalendarContract.Events.DTSTART, 1_787_600_000_000L)
+				put(CalendarContract.Events.DTEND, 1_787_603_600_000L)
+				put(CalendarContract.Events.EVENT_TIMEZONE, "Europe/Athens")
+				put(CalendarContract.Events.AVAILABILITY, CalendarContract.Events.AVAILABILITY_BUSY)
+				put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CONFIRMED)
+			},
+		)?.lastPathSegment?.toLongOrNull() ?: error("Could not create provider event")
+
+	private fun createAttendee(eventId: Long, email: String) {
+		assertNotNull(
+			context.contentResolver.insert(
+				CalendarContract.Attendees.CONTENT_URI,
+				ContentValues().apply {
+					put(CalendarContract.Attendees.EVENT_ID, eventId)
+					put(CalendarContract.Attendees.ATTENDEE_EMAIL, email)
+					put(CalendarContract.Attendees.ATTENDEE_STATUS, CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED)
+					put(CalendarContract.Attendees.ATTENDEE_RELATIONSHIP, CalendarContract.Attendees.RELATIONSHIP_ATTENDEE)
+					put(CalendarContract.Attendees.ATTENDEE_TYPE, CalendarContract.Attendees.TYPE_REQUIRED)
+				},
+			),
+		)
+	}
+
+	private fun createReminder(eventId: Long, minutes: Int) {
+		assertNotNull(
+			context.contentResolver.insert(
+				CalendarContract.Reminders.CONTENT_URI,
+				ContentValues().apply {
+					put(CalendarContract.Reminders.EVENT_ID, eventId)
+					put(CalendarContract.Reminders.MINUTES, minutes)
+					put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+				},
+			),
+		)
+	}
+
+	private fun desiredEvent(providerEventId: String, title: String): JsonObject =
+		phoneCalendarEventPayload(
+			ProviderCalendarEventRow(
+				providerEventId, title, "Notes", "Office", false, 1_787_600_000_000L, 1_787_603_600_000L,
+				null, "Europe/Athens", "Europe/Athens", null, null, null, null,
+				CalendarContract.Events.AVAILABILITY_BUSY, 0, CalendarContract.Events.STATUS_CONFIRMED, null,
+				false, true, true, null, null, null, null, null, null, null,
+			),
+			attendees =
+				listOf(
+					ProviderAttendee(
+						"User-1", "user-1@example.invalid", CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED,
+						CalendarContract.Attendees.RELATIONSHIP_ATTENDEE, CalendarContract.Attendees.TYPE_REQUIRED, null, null,
+					),
+				),
+			reminders = listOf(ProviderReminder(15, CalendarContract.Reminders.METHOD_ALERT)),
+		)
+
+	private fun link(linkId: String, state: String, providerEventId: String?, desired: JsonObject?): JsonObject =
+		buildJsonObject {
+			put("id", linkId)
+			put("provider_calendar_id", calendarId.toString())
+			put("provider_event_id", providerEventId?.let(::JsonPrimitive) ?: JsonNull)
+			put("ownership", "linked")
+			put("state", state)
+			put("blocked_reason", JsonNull)
+			put("desired_event", desired ?: JsonNull)
+		}
+
+	private fun writeResults(db: MirrorDb): List<JsonObject> =
+		db.pendingOutbox().filter { it.op == "phone.calendar.write.result" }.map { Json.parseToJsonElement(it.payload).jsonObject }
+
+	private fun countMarkedEvents(linkId: String): Int =
+		context.contentResolver.query(
+			CalendarContract.Events.CONTENT_URI,
+			arrayOf(CalendarContract.Events._ID),
+			"${CalendarContract.Events.CUSTOM_APP_PACKAGE} = ? AND ${CalendarContract.Events.CUSTOM_APP_URI} = ?",
+			arrayOf(context.packageName, "clara://calendar/link/$linkId"),
+			null,
+		)?.use { it.count } ?: 0
+
+	private fun countRows(uri: Uri, providerEventId: String): Int =
+		context.contentResolver.query(uri, arrayOf("event_id"), "event_id = ?", arrayOf(providerEventId), null)?.use { it.count } ?: 0
+
+	private fun providerEventTitle(providerEventId: String): String? =
+		context.contentResolver.query(
+			ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, providerEventId.toLong()),
+			arrayOf(CalendarContract.Events.TITLE),
+			null,
+			null,
+			null,
+		)?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+
+	private fun syncAdapterUri(uri: Uri): Uri =
+		uri.buildUpon()
+			.appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+			.appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, TEST_ACCOUNT)
+			.appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+			.build()
+
+	private companion object {
+		const val CALENDAR_PREFERENCES = "phone_calendar_access"
+		const val TEST_ACCOUNT = "clara-calendar-provider-test"
+	}
+}
