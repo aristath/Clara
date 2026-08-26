@@ -160,7 +160,6 @@ export function Connect() {
 											{device.lastSeen
 												? ` · seen ${formatDateTime(device.lastSeen)}`
 												: " · never seen"}
-											{device.hasFcmToken ? " · FCM" : ""}
 											{device.revoked ? " · revoked" : ""}
 										</Text>
 									</Group>

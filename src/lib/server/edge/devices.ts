@@ -16,7 +16,6 @@ export interface PairedDevice {
 	pubkey: string
 	label: string
 	user: string
-	fcmToken: string | null
 	lastEndpoint: string | null
 	createdAt: number
 	lastSeen: number | null
@@ -29,7 +28,6 @@ export interface PairedDeviceRow {
 	label: string
 	user: string
 	token: string
-	fcm_token: string | null
 	last_endpoint: string | null
 	created_at: number
 	last_seen: number | null
@@ -42,7 +40,6 @@ export function toPairedDevice(row: PairedDeviceRow): PairedDevice {
 		pubkey: row.pubkey,
 		label: row.label,
 		user: row.user,
-		fcmToken: row.fcm_token,
 		lastEndpoint: row.last_endpoint,
 		createdAt: row.created_at,
 		lastSeen: row.last_seen,
@@ -52,19 +49,19 @@ export function toPairedDevice(row: PairedDeviceRow): PairedDevice {
 
 export function buildPairedDevicesStore(db: DatabaseType) {
 	const findByPubkey = db.prepare(
-		`SELECT id, pubkey, label, user, token, fcm_token, last_endpoint, created_at, last_seen, revoked
+		`SELECT id, pubkey, label, user, token, last_endpoint, created_at, last_seen, revoked
 		 FROM paired_devices WHERE pubkey = ?`,
 	)
 	const findById = db.prepare(
-		`SELECT id, pubkey, label, user, token, fcm_token, last_endpoint, created_at, last_seen, revoked
+		`SELECT id, pubkey, label, user, token, last_endpoint, created_at, last_seen, revoked
 		 FROM paired_devices WHERE id = ?`,
 	)
 	const findByToken = db.prepare(
-		`SELECT id, pubkey, label, user, token, fcm_token, last_endpoint, created_at, last_seen, revoked
+		`SELECT id, pubkey, label, user, token, last_endpoint, created_at, last_seen, revoked
 		 FROM paired_devices WHERE token = ?`,
 	)
 	const listAll = db.prepare(
-		`SELECT id, pubkey, label, user, token, fcm_token, last_endpoint, created_at, last_seen, revoked
+		`SELECT id, pubkey, label, user, token, last_endpoint, created_at, last_seen, revoked
 		 FROM paired_devices ORDER BY created_at`,
 	)
 	const insert = db.prepare(
@@ -72,7 +69,6 @@ export function buildPairedDevicesStore(db: DatabaseType) {
 	)
 	const updateLastSeen = db.prepare(`UPDATE paired_devices SET last_seen = ? WHERE pubkey = ?`)
 	const updateLastEndpoint = db.prepare(`UPDATE paired_devices SET last_endpoint = ? WHERE pubkey = ?`)
-	const updateFcmToken = db.prepare(`UPDATE paired_devices SET fcm_token = ? WHERE pubkey = ?`)
 	const revokeById = db.prepare(`UPDATE paired_devices SET revoked = 1 WHERE id = ?`)
 	const revokeByPubkey = db.prepare(`UPDATE paired_devices SET revoked = 1 WHERE pubkey = ?`)
 	const revokeAll = db.prepare(`UPDATE paired_devices SET revoked = 1 WHERE revoked = 0`)
@@ -137,9 +133,6 @@ export function buildPairedDevicesStore(db: DatabaseType) {
 		},
 		setLastEndpoint(pubkey: string, endpoint: string): void {
 			updateLastEndpoint.run(endpoint, pubkey)
-		},
-		setFcmToken(pubkey: string, token: string): void {
-			updateFcmToken.run(token, pubkey)
 		},
 	}
 }

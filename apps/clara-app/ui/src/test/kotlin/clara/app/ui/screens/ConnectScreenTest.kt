@@ -5,7 +5,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ConnectScreenTest {
@@ -35,7 +34,6 @@ class ConnectScreenTest {
 									put("createdAt", 10L)
 									put("lastSeen", 20L)
 									put("revoked", false)
-									put("hasFcmToken", true)
 								},
 							)
 						},
@@ -46,6 +44,5 @@ class ConnectScreenTest {
 		assertEquals(listOf("tor"), status?.rungs)
 		assertEquals(4100, status?.port)
 		assertEquals("Nothing Phone", devices.single().label)
-		assertTrue(devices.single().hasPushToken)
 	}
 }

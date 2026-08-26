@@ -72,7 +72,6 @@ data class PairedDevice(
 	val createdAt: Long,
 	val lastSeen: Long?,
 	val revoked: Boolean,
-	val hasPushToken: Boolean,
 )
 
 fun parseConnectStatus(value: JsonObject?): ConnectStatus? {
@@ -98,7 +97,6 @@ fun parsePairedDevices(value: JsonObject?): List<PairedDevice> =
 				createdAt = row.long("createdAt", "created_at") ?: 0,
 				lastSeen = row.long("lastSeen", "last_seen"),
 				revoked = row.bool("revoked") ?: false,
-				hasPushToken = row.bool("hasFcmToken", "has_fcm_token") ?: false,
 			)
 		}
 		.orEmpty()
@@ -337,6 +335,6 @@ private fun deviceDetail(device: PairedDevice): String {
 		device.lastSeen?.let {
 			DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(it))
 		} ?: "never seen"
-	return listOfNotNull(device.user.ifBlank { null }, seen, if (device.hasPushToken) "push ready" else null, if (device.revoked) "revoked" else null)
+	return listOfNotNull(device.user.ifBlank { null }, seen, if (device.revoked) "revoked" else null)
 		.joinToString(" · ")
 }

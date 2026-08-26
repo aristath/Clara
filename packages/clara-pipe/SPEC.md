@@ -363,7 +363,7 @@ the same files through its implementation. Regenerating:
 - Pairing binds the device to a user. Two paths: **QR pairing** (preferred,
   §11.1) via a one-time token minted for the web session's user, or legacy PIN
   proof. The box keeps a paired-device registry (labels, last-seen endpoint,
-  FCM token, revocation). Revoking a device removes its pairing token; its
+  revocation). Revoking a device removes its pairing token; its
   next `auth` is rejected.
 - A paired phone key is a credential (same trust class as the PIN): losing
   the phone ⇒ revoke from the web Connect screen.
@@ -376,7 +376,7 @@ The web Connect screen (reachable only by an authenticated web session)
 renders a QR encoding:
 
 ```
-clara-pipe://v3?pk=<box pub, base64>&host=<LAN IPv4>&port=<pipe port>&onion=<v3 onion>&token=<one-time>&exp=<epoch ms>
+clara-pipe://v3?pk=<box pub, base64>&port=<pipe port>&onion=<v3 onion>&token=<one-time>&exp=<epoch ms>
 ```
 
 Query values are URL-encoded (base64's `+ / =`). The phone parses it, pins
@@ -399,11 +399,9 @@ failure and is never silently advertised as a new Clara address.
 Trust is still anchored on `pk` alone — a forged QR with a different onion
 fails the TLS pin check at the handshake. `onion` is absent while the
 box's tor hasn't published (yet); the app refuses to pair from such a QR
-(refresh the screen). `host`/`port` remain as a LAN convenience hint
-(future rungs), not the app's dial target.
+(refresh the screen). The Android app accepts no direct-host field and dials
+only the pinned onion endpoint through its embedded Tor client.
 
 Threat model: the QR is only shown on an already-authenticated screen; a
 photographed QR is a time-boxed (5 min) single-use pair to the owner's own
-account — same trust class as reading the owner's PIN off their screen. The
-LAN `host` hint is a rumor (the design invariant: endpoints are per-
-connection); a stale host just means "open Connect again for a fresh QR".
+account — same trust class as reading the owner's PIN off their screen.

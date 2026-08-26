@@ -30,7 +30,6 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    label         TEXT NOT NULL,
 	    user          TEXT NOT NULL,
 	    token         TEXT NOT NULL,
-	    fcm_token     TEXT,
 	    last_endpoint TEXT,
 	    created_at    INTEGER NOT NULL,
 	    last_seen     INTEGER,

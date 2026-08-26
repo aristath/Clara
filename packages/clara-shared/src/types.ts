@@ -356,7 +356,6 @@ export interface PipeDevice {
 	createdAt: number
 	lastSeen: number | null
 	revoked: boolean
-	hasFcmToken: boolean
 }
 
 export interface UserPreferences {
