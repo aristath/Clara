@@ -1,0 +1,345 @@
+package clara.app.ui.assistant
+
+import android.app.assist.AssistContent
+import android.app.assist.AssistStructure
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.service.voice.VoiceInteractionSession
+import android.view.View
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import clara.app.system.chat.ChatDelivery
+import clara.app.system.chat.ChatModel
+import clara.app.system.chat.ChatMsg
+import clara.app.system.chat.ChatPart
+import clara.app.system.service.ClaraBackgroundSync
+import clara.app.system.service.ConnectionSnapshot
+import clara.app.system.service.DataSyncService
+import clara.app.ui.MainActivity
+import clara.app.ui.components.ChatMarkdown
+import clara.app.ui.design.ClaraPalettePreference
+import clara.app.ui.design.ClaraTheme
+import clara.app.ui.screens.ExternalContextPart
+import clara.app.ui.screens.ThinkingPart
+import clara.app.ui.screens.ToolPart
+
+internal class ClaraVoiceInteractionSession(
+	context: Context,
+) : VoiceInteractionSession(context), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+	private val lifecycleRegistry = LifecycleRegistry(this)
+	private val savedStateController = SavedStateRegistryController.create(this)
+	override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
+	override val viewModelStore = ViewModelStore()
+	private val main = Handler(Looper.getMainLooper())
+	private val paired = DataSyncService.hasPairing(context)
+	private val chat = if (paired) ChatModel(context) else null
+	private val detachChat = chat?.attach()
+	private val detachChanges = chat?.onChange { main.post { revision += 1 } }
+	private var revision by mutableIntStateOf(0)
+	private var query by mutableStateOf("")
+	private var assistContext by mutableStateOf<ChatPart.ExternalContext?>(null)
+	private var conversationStarted by mutableStateOf(false)
+	private var handingOffToApp = false
+	private var listening by mutableStateOf(false)
+	private var error by mutableStateOf<String?>(null)
+	private val speech =
+		AssistantSpeechController(
+			context = context,
+			onText = { query = it },
+			onListening = { listening = it },
+			onError = { error = it },
+		)
+
+	override val lifecycle: Lifecycle get() = lifecycleRegistry
+
+	override fun onCreate() {
+		super.onCreate()
+		savedStateController.performAttach()
+		savedStateController.performRestore(null)
+		lifecycleRegistry.currentState = Lifecycle.State.CREATED
+	}
+
+	override fun onCreateContentView(): View =
+		ComposeView(context).apply {
+			setViewTreeLifecycleOwner(this@ClaraVoiceInteractionSession)
+			setViewTreeSavedStateRegistryOwner(this@ClaraVoiceInteractionSession)
+			setViewTreeViewModelStoreOwner(this@ClaraVoiceInteractionSession)
+			setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+			setContent {
+				ClaraTheme(ClaraPalettePreference.load(context)) {
+					val connection by DataSyncService.connectionState.collectAsState()
+					val ignoredRevision = revision
+					AssistantSessionScreen(
+						paired = paired,
+						connection = connection,
+						messages = if (ignoredRevision >= 0 && conversationStarted) chat?.messages().orEmpty() else emptyList(),
+						assistContext = assistContext.takeUnless { conversationStarted },
+						query = query,
+						listening = listening,
+						error = error,
+						conversationStarted = conversationStarted,
+						onQueryChange = { query = it; error = null },
+						onToggleListening = { speech.toggle(query) },
+						onSend = ::send,
+						onOpenApp = ::openFullApp,
+						onClose = ::hide,
+					)
+				}
+			}
+		}
+
+	override fun onShow(args: Bundle?, showFlags: Int) {
+		super.onShow(args, showFlags)
+		lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+		if (paired) DataSyncService.start(context)
+	}
+
+	override fun onHide() {
+		speech.destroy()
+		listening = false
+		lifecycleRegistry.currentState = Lifecycle.State.CREATED
+		if (paired && !handingOffToApp && !DataSyncService.keepLiveInBackground(context)) {
+			DataSyncService.stopLive(context)
+			ClaraBackgroundSync.enqueueCatchUp(context)
+		}
+		super.onHide()
+	}
+
+	@Suppress("OVERRIDE_DEPRECATION")
+	override fun onHandleAssist(
+		data: Bundle?,
+		structure: AssistStructure?,
+		content: AssistContent?,
+	) {
+		assistContext = AssistContextExtractor.extract(context, structure, content)
+	}
+
+	override fun onHandleAssist(state: AssistState) {
+		if (state.isFocused) {
+			assistContext = AssistContextExtractor.extract(context, state.assistStructure, state.assistContent)
+		}
+	}
+
+	override fun onAssistStructureFailure(failure: Throwable?) {
+		error = "Screen context was unavailable. You can still ask Clara directly."
+	}
+
+	override fun onDestroy() {
+		speech.destroy()
+		detachChanges?.invoke()
+		detachChat?.invoke()
+		chat?.close()
+		viewModelStore.clear()
+		lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
+		super.onDestroy()
+	}
+
+	private fun send() {
+		val prompt = query.trim()
+		val model = chat
+		if (model == null) {
+			error = "Pair this phone with Clara before sending a request."
+			return
+		}
+		if (prompt.isEmpty()) return
+		if (!conversationStarted) model.newChat()
+		val sent =
+			model.send(
+				text = prompt,
+				externalContexts = if (conversationStarted) emptyList() else listOfNotNull(assistContext),
+			)
+		if (sent) {
+			conversationStarted = true
+			query = ""
+			error = null
+		} else {
+			error = "Clara couldn’t queue this request. Try again."
+		}
+	}
+
+	private fun openFullApp() {
+		val intent =
+			Intent(context, MainActivity::class.java)
+				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+				.putExtra(MainActivity.EXTRA_DESTINATION, "CHAT")
+		chat?.activeSessionId?.let { intent.putExtra(clara.app.system.notifications.ClaraNotifications.EXTRA_ENTITY_ID, it) }
+		handingOffToApp = true
+		runCatching { startAssistantActivity(intent) }
+			.onSuccess { hide() }
+			.onFailure {
+				handingOffToApp = false
+				error = "Clara couldn’t open the full app. Try again."
+			}
+	}
+}
+
+@Composable
+internal fun AssistantSessionScreen(
+	paired: Boolean,
+	connection: ConnectionSnapshot,
+	messages: List<ChatMsg>,
+	assistContext: ChatPart.ExternalContext?,
+	query: String,
+	listening: Boolean,
+	error: String?,
+	conversationStarted: Boolean,
+	onQueryChange: (String) -> Unit,
+	onToggleListening: () -> Unit,
+	onSend: () -> Unit,
+	onOpenApp: () -> Unit,
+	onClose: () -> Unit,
+) {
+	val focus = LocalFocusManager.current
+	val keyboard = LocalSoftwareKeyboardController.current
+	Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+		Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Canvas(Modifier.size(9.dp)) {
+					drawCircle(
+						when {
+							connection.connected -> Color(0xFFA6E3A1)
+							connection.message == null -> Color(0xFFF9E2AF)
+							else -> Color(0xFFF38BA8)
+						},
+					)
+				}
+				Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+					Text("Clara", style = MaterialTheme.typography.titleLarge)
+					Text(
+						if (connection.connected) "Connected privately" else connection.message ?: "Connecting privately",
+						style = MaterialTheme.typography.labelSmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+				}
+				IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = "Close Clara") }
+			}
+			if (!paired) {
+				Text("Pair this phone with Clara to use the assistant.")
+				Button(onClick = onOpenApp) { Text("Open Clara") }
+			} else {
+				if (assistContext != null) ExternalContextPart(assistContext)
+				LazyColumn(
+					modifier = Modifier.weight(1f).fillMaxWidth(),
+					verticalArrangement = Arrangement.spacedBy(10.dp),
+				) {
+					items(messages, key = { it.id }) { message -> AssistantMessage(message) }
+				}
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+					OutlinedTextField(
+						value = query,
+						onValueChange = onQueryChange,
+						modifier = Modifier.weight(1f),
+						placeholder = { Text("Ask Clara…") },
+						maxLines = 4,
+						keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Send),
+						keyboardActions =
+							KeyboardActions(onSend = {
+								onSend()
+								keyboard?.hide()
+								focus.clearFocus()
+							}),
+					)
+					IconButton(onClick = onToggleListening) {
+						Icon(
+							if (listening) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+							contentDescription = if (listening) "Stop listening" else "Speak to Clara",
+						)
+					}
+					FilledIconButton(
+						onClick = {
+							onSend()
+							keyboard?.hide()
+							focus.clearFocus()
+						},
+						enabled = query.isNotBlank(),
+					) {
+						Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send to Clara")
+					}
+				}
+				if (conversationStarted) {
+					Button(onClick = onOpenApp, modifier = Modifier.align(Alignment.End)) { Text("Continue in Clara") }
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun AssistantMessage(message: ChatMsg) {
+	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+		if (message.role == "user") Text("You", style = MaterialTheme.typography.labelSmall)
+		if (message.id == "__stream__") Text("Clara is replying…", style = MaterialTheme.typography.labelSmall)
+		if (message.content.isNotBlank()) ChatMarkdown(message.content)
+		message.parts.forEach { part ->
+			when (part) {
+				is ChatPart.ExternalContext -> ExternalContextPart(part)
+				is ChatPart.Image -> Text("Image · ${part.filename}", style = MaterialTheme.typography.labelMedium)
+				is ChatPart.Thinking -> ThinkingPart(part, initiallyExpanded = message.id == "__stream__")
+				is ChatPart.Tool -> ToolPart(part)
+			}
+		}
+		if (message.role == "user") {
+			val status =
+				when (message.delivery) {
+					ChatDelivery.SENDING -> "Sending…"
+					ChatDelivery.DELIVERED -> "Delivered"
+					ChatDelivery.FAILED -> "Couldn’t send"
+					null -> null
+				}
+			status?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+		}
+	}
+}
