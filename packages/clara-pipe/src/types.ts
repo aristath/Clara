@@ -194,6 +194,7 @@ export const PIPE_WRITE_OPS = [
 	"phone.notification.command.result",
 	"phone.device.command.result",
 	"phone.calendar.configure",
+	"phone.calendar.purge",
 	"phone.calendar.event.upsert",
 	"phone.calendar.event.remove",
 	"phone.calendar.write.result",

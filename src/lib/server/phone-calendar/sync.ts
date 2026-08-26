@@ -441,6 +441,38 @@ export function phoneCalendarLinksForSync(
 	})
 }
 
+/**
+ * Explicit category deletion. Android-provider rows are never touched: this
+ * removes Clara's provider registry and stable links, deletes only event rows
+ * still owned as device-only imports, and converts linked rows into ordinary
+ * Clara events by preserving them after their link is removed.
+ */
+export function purgePhoneCalendarData(
+	payload: Record<string, unknown>,
+	devicePubkey: string,
+	userDb: DatabaseType = getSessionsHandle().db,
+	events: EventHandle = getEventHandle(),
+): { calendars: number; links: number; importedEvents: number; preservedEvents: number } {
+	if (payload.scope !== "all") throw new Error("calendar_purge_scope_invalid")
+	const device = requiredText(devicePubkey, "device_pubkey", 1_024)
+	const links = listPhoneCalendarLinks(device, userDb)
+	let importedEvents = 0
+	let preservedEvents = 0
+	for (const link of links) {
+		if (link.entity_type !== "event") continue
+		if (link.ownership === "device_only") {
+			if (events.deleteItem(link.entity_id)) importedEvents += 1
+		} else if (events.getItem(link.entity_id)) {
+			preservedEvents += 1
+		}
+	}
+	const removed = userDb.transaction(() => ({
+		links: userDb.prepare(`DELETE FROM phone_calendar_links WHERE device_pubkey = ?`).run(device).changes,
+		calendars: userDb.prepare(`DELETE FROM phone_calendars WHERE device_pubkey = ?`).run(device).changes,
+	}))()
+	return { calendars: removed.calendars, links: removed.links, importedEvents, preservedEvents }
+}
+
 function synchronized(
 	link: PhoneCalendarLink,
 	event: PhoneCalendarEvent,

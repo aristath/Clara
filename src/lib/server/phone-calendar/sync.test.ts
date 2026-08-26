@@ -11,6 +11,7 @@ import {
 	movePhoneCalendarLink,
 	phoneCalendarLinksForSync,
 	promotePhoneCalendarLink,
+	purgePhoneCalendarData,
 	removePhoneCalendarEvent,
 	resolvePhoneCalendarConflict,
 	upsertPhoneCalendarEvent,
@@ -105,6 +106,43 @@ describe("bidirectional phone calendar links", () => {
 		expect(second).toMatchObject({ ownership: "device_only", state: "active", provider_event_id: "42" })
 		expect(events.queryItems({})).toHaveLength(1)
 		expect(events.getItem(first.entity_id)).toMatchObject({ title: "Planning", duration: "PT1H" })
+	})
+
+	it("deletes Android-only imports and linkage metadata without deleting linked Clara events", () => {
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent({ provider_event_id: "imported" }) },
+			2_000,
+			db,
+			events,
+		)
+		const promoted = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent({ provider_event_id: "promoted" }) },
+			2_100,
+			db,
+			events,
+		)
+		promotePhoneCalendarLink({ devicePubkey: PHONE, linkId: promoted.id }, 2_200, db)
+		const clara = events.createItem({ title: "Clara event", at: { year: 2026, month: 8, day: 27 }, allDay: true })
+		linkClaraEventToPhoneCalendar(
+			{ devicePubkey: PHONE, providerCalendarId: "10", eventId: clara.id },
+			2_300,
+			db,
+			events,
+		)
+
+		expect(purgePhoneCalendarData({ scope: "all" }, PHONE, db, events)).toEqual({
+			calendars: 1,
+			links: 3,
+			importedEvents: 1,
+			preservedEvents: 2,
+		})
+		expect(events.getItem(imported.entity_id)).toBeNull()
+		expect(events.getItem(promoted.entity_id)?.title).toBe("Planning")
+		expect(events.getItem(clara.id)?.title).toBe("Clara event")
+		expect(phoneCalendarLinksForSync(PHONE, db, events)).toEqual([])
+		expect(() => purgePhoneCalendarData({ scope: "links" }, PHONE, db, events)).toThrow(
+			"calendar_purge_scope_invalid",
+		)
 	})
 
 	it("imports detached recurrence exceptions without duplicating their original instances", () => {
