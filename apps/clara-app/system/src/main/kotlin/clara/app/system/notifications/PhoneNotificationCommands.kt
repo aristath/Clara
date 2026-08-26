@@ -34,6 +34,8 @@ data class PhoneNotificationCommand(
 	val packageName: String,
 	val title: String?,
 	val actionTitle: String?,
+	val requestedBy: String,
+	val confirmationPolicy: String,
 	val createdAt: Long,
 	val expiresAt: Long,
 )
@@ -264,6 +266,9 @@ internal fun parsePhoneNotificationCommands(rows: Collection<String>): List<Phon
 			val action = row.string("action")?.takeIf { it in setOf("open", "dismiss", "snooze", "invoke") }
 				?: return@runCatching null
 			val expiresAt = row["expires_at"]?.jsonPrimitive?.longOrNull ?: return@runCatching null
+			val requestedBy = row.requestedBy() ?: return@runCatching null
+			val confirmationPolicy = row.string("confirmation_policy") ?: "always"
+			if (confirmationPolicy != "always") return@runCatching null
 			PhoneNotificationCommand(
 				id = id,
 				notificationId = notificationId,
@@ -275,6 +280,8 @@ internal fun parsePhoneNotificationCommands(rows: Collection<String>): List<Phon
 				packageName = row.string("package_name")?.take(200).orEmpty(),
 				title = row.string("title")?.take(500),
 				actionTitle = row.string("action_title")?.take(200),
+				requestedBy = requestedBy,
+				confirmationPolicy = confirmationPolicy,
 				createdAt = row["created_at"]?.jsonPrimitive?.longOrNull ?: 0,
 				expiresAt = expiresAt,
 			)
@@ -286,3 +293,10 @@ private fun JsonObject.string(key: String): String? {
 	if (!primitive.isString) return null
 	return primitive.content.trim().takeIf(String::isNotEmpty)
 }
+
+private fun JsonObject.requestedBy(): String? =
+	if ("requested_by" !in this) {
+		"clara"
+	} else {
+		string("requested_by")?.takeIf { it.length <= 200 }
+	}

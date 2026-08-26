@@ -34,6 +34,8 @@ data class PhoneDeviceCommand(
 	val recipient: String?,
 	val body: String?,
 	val phoneNumber: String?,
+	val requestedBy: String,
+	val confirmationPolicy: String,
 	val createdAt: Long,
 	val expiresAt: Long,
 )
@@ -335,6 +337,9 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val id = row.string("id")?.takeIf(UUID::matches) ?: return@runCatching null
 			val kind = row.string("kind")?.takeIf { it in KINDS } ?: return@runCatching null
 			val expiresAt = row["expires_at"]?.jsonPrimitive?.longOrNull ?: return@runCatching null
+			val requestedBy = row.requestedBy() ?: return@runCatching null
+			val confirmationPolicy = row.string("confirmation_policy") ?: "always"
+			if (confirmationPolicy != "always") return@runCatching null
 			val recipient = row.string("recipient")
 			val body = row.string("body", trim = false)?.trim()?.takeIf(String::isNotEmpty)
 			val phoneNumber = row.string("phone_number")
@@ -352,6 +357,8 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				recipient = recipient,
 				body = body,
 				phoneNumber = phoneNumber,
+				requestedBy = requestedBy,
+				confirmationPolicy = confirmationPolicy,
 				createdAt = row["created_at"]?.jsonPrimitive?.longOrNull ?: 0,
 				expiresAt = expiresAt,
 			)
@@ -371,7 +378,15 @@ private fun JsonObject.string(
 	return content.takeIf(String::isNotEmpty)
 }
 
+private fun JsonObject.requestedBy(): String? =
+	if ("requested_by" !in this) {
+		"clara"
+	} else {
+		string("requested_by")?.takeIf { it.length <= MAX_REQUESTED_BY }
+	}
+
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 private val KINDS = setOf("message_compose", "call_prepare")
 private const val MAX_PHONE = 128
 private const val MAX_BODY = 4_000
+private const val MAX_REQUESTED_BY = 200
