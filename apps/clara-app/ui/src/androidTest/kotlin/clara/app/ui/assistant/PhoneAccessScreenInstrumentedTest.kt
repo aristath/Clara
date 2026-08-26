@@ -10,6 +10,8 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import clara.app.ui.design.ClaraTheme
+import clara.app.system.calendar.DeviceCalendar
+import clara.app.system.calendar.PhoneCalendarAccessState
 import clara.app.system.notifications.NotificationCapturePreferences
 import clara.app.system.notifications.NotificationCaptureMode
 import clara.app.system.notifications.PhoneNotificationPreview
@@ -142,6 +144,87 @@ class PhoneAccessScreenInstrumentedTest {
 	}
 
 	@Test
+	fun calendarLinkageRequiresAPlainLanguagePrimerBeforeAndroidPermission() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				CalendarLinkagePrimer(
+					onContinue = { actions += "continue" },
+					onDismiss = { actions += "cancel" },
+				)
+			}
+		}
+
+		compose.onNodeWithText("Clara will read only the calendars you select", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Existing Clara events remain in Clara", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Continue").performClick()
+		compose.runOnIdle { assertEquals(listOf("continue"), actions) }
+	}
+
+	@Test
+	fun calendarPickerSavesExactSelectionAndLabelsReadOnlyCalendars() {
+		val saved = mutableListOf<Set<String>>()
+		val writable = deviceCalendar("10", "Work", writable = true)
+		val readOnly = deviceCalendar("20", "Shared", writable = false)
+		compose.setContent {
+			ClaraTheme {
+				CalendarLinkageDialog(
+					state =
+						PhoneCalendarAccessState(
+							readGranted = true,
+							writeGranted = true,
+							consented = true,
+							calendars = listOf(writable, readOnly),
+							selectedProviderIds = setOf("10"),
+						),
+					onSave = { saved += it },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Read-only").assertIsDisplayed()
+		compose.onNodeWithText("Work").performClick()
+		compose.onNodeWithText("Shared").performClick()
+		compose.onNodeWithText("Save").performClick()
+		compose.runOnIdle { assertEquals(listOf(setOf("20")), saved) }
+	}
+
+	@Test
+	fun phoneAccessReportsCalendarSelectionWithoutInflatingTheSurface() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneAccessPanel(
+					state =
+						AssistantAccessState(
+							roleAvailable = false,
+							roleHeld = false,
+							microphoneGranted = true,
+							calendarAccess =
+								PhoneCalendarAccessState(
+									readGranted = true,
+									writeGranted = true,
+									consented = true,
+									calendars = listOf(deviceCalendar("10", "Work", true), deviceCalendar("20", "Shared", false)),
+									selectedProviderIds = setOf("10", "20"),
+								),
+						),
+					onRequestAssistant = {},
+					onRequestMicrophone = {},
+					onOpenAssistantSettings = {},
+					onManageCalendars = { actions += "manage" },
+					onAddQuickSettingsTile = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("2 selected · 1 writable").assertIsDisplayed()
+		compose.onNodeWithText("Manage").performClick()
+		compose.runOnIdle { assertEquals(listOf("manage"), actions) }
+	}
+
+	@Test
 	fun notificationPrimerExplainsScopeAndRequiresExplicitEnable() {
 		val actions = mutableListOf<String>()
 		compose.setContent {
@@ -251,4 +334,21 @@ class PhoneAccessScreenInstrumentedTest {
 			assertEquals(listOf("app:INCLUDE", "channel:DEFAULT", "done"), actions)
 		}
 	}
+
+	private fun deviceCalendar(
+		id: String,
+		name: String,
+		writable: Boolean,
+	) = DeviceCalendar(
+		providerCalendarId = id,
+		accountName = "account@example.com",
+		accountType = "com.google",
+		ownerAccount = "account@example.com",
+		displayName = name,
+		color = null,
+		accessLevel = if (writable) 700 else 200,
+		isPrimary = id == "10",
+		timeZone = "Europe/Athens",
+		writable = writable,
+	)
 }
