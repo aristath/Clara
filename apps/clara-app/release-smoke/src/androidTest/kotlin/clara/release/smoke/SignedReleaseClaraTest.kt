@@ -39,6 +39,7 @@ class SignedReleaseClaraTest {
 				.setPackage(CLARA_PACKAGE)
 				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
 		)
+		dismissNotificationPrimer(device)
 		assertTrue(device.wait(Until.hasObject(By.descContains("Connectivity: $expectedLabel.")), PAIRING_TIMEOUT_MS))
 		openFirstPreviousChat(device)
 
@@ -48,6 +49,12 @@ class SignedReleaseClaraTest {
 		for ((destination, marker) in DESTINATIONS) {
 			openAndRequire(device, destination, marker)
 		}
+	}
+
+	private fun dismissNotificationPrimer(device: UiDevice) {
+		val notNow = device.wait(Until.findObject(By.text("Not now")), PRIMER_TIMEOUT_MS) ?: return
+		clickAction(device, notNow)
+		device.wait(Until.gone(By.text("Stay in the loop")), SCREEN_TIMEOUT_MS)
 	}
 
 	private fun openFirstPreviousChat(device: UiDevice) {
@@ -156,6 +163,7 @@ class SignedReleaseClaraTest {
 		const val ARG_VERSION_NAME = "expectedVersionName"
 		const val PAIRING_TIMEOUT_MS = 180_000L
 		const val SCREEN_TIMEOUT_MS = 30_000L
+		const val PRIMER_TIMEOUT_MS = 30_000L
 		const val SHORT_TIMEOUT_MS = 250L
 		const val DRAWER_STABILITY_MS = 150L
 		val DESTINATIONS =
