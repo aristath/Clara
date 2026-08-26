@@ -9,24 +9,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,20 +35,26 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.system.notifications.ReminderScheduler
 import clara.app.ui.components.QuietCard
-import clara.app.ui.design.Amber
-import clara.app.ui.design.Coral
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
 import clara.app.ui.model.int
@@ -67,6 +69,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -107,7 +111,6 @@ data class TodoDraft(
 			if (id != null) put("id", id)
 			put("title", title.trim())
 			put("description", description.trim())
-			put("priority", priority)
 			put(
 				"tags",
 				buildJsonArray {
@@ -172,6 +175,51 @@ private fun todoRows(rows: List<JsonObject>): List<TodoRow> =
 		}
 		.sortedWith(compareBy<TodoRow> { it.sortOrder }.thenBy { it.id })
 
+internal fun isTodoBlocked(todo: TodoRow, todosById: Map<Int, TodoRow>): Boolean =
+	!todo.done && todo.dependencies.any { todosById[it]?.done != true }
+
+internal fun todoDisplayOrder(all: List<TodoRow>, completed: Boolean): List<TodoRow> {
+	val todosById = all.associateBy(TodoRow::id)
+	return all
+		.filter { it.done == completed }
+		.sortedWith(
+			compareBy<TodoRow> { if (isTodoBlocked(it, todosById)) 1 else 0 }
+				.thenBy(TodoRow::sortOrder)
+				.thenBy(TodoRow::id),
+		)
+}
+
+internal fun moveTodoWithinAvailability(
+	items: List<TodoRow>,
+	fromIndex: Int,
+	toIndex: Int,
+	todosById: Map<Int, TodoRow>,
+): List<TodoRow> {
+	if (fromIndex !in items.indices || toIndex !in items.indices || fromIndex == toIndex) return items
+	if (isTodoBlocked(items[fromIndex], todosById) != isTodoBlocked(items[toIndex], todosById)) return items
+	return items.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+}
+
+internal fun sortOrderAfterDrop(
+	items: List<TodoRow>,
+	movedId: Int,
+	todosById: Map<Int, TodoRow>,
+): Double? {
+	val moved = items.firstOrNull { it.id == movedId } ?: return null
+	val blocked = isTodoBlocked(moved, todosById)
+	val section = items.filter { isTodoBlocked(it, todosById) == blocked }
+	val index = section.indexOfFirst { it.id == movedId }
+	if (index < 0) return null
+	val previous = section.getOrNull(index - 1)?.sortOrder
+	val next = section.getOrNull(index + 1)?.sortOrder
+	return when {
+		previous == null && next == null -> moved.sortOrder
+		previous == null -> next!! - SORT_ORDER_STEP
+		next == null -> previous + SORT_ORDER_STEP
+		else -> previous + (next - previous) / 2.0
+	}
+}
+
 @Composable
 fun TodosScreen(
 	repository: ClaraRepository,
@@ -182,11 +230,24 @@ fun TodosScreen(
 	val flow = remember(repository) { repository.observeRows("todos") }
 	val rawRows by flow.collectAsState(initial = repository.rows("todos"))
 	val all = remember(rawRows) { todoRows(rawRows) }
+	val todosById = remember(all) { all.associateBy(TodoRow::id) }
 	var completed by rememberSaveable { mutableStateOf(false) }
 	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_TODO_EDITOR_KEY).orEmpty()) }
 	var initialTargetHandled by rememberSaveable(initialTodoId) { mutableStateOf(false) }
 	var deleting by remember { mutableStateOf<TodoRow?>(null) }
-	val visible = all.filter { it.done == completed }
+	val canonicalVisible = remember(all, completed) { todoDisplayOrder(all, completed) }
+	var visible by remember(canonicalVisible) { mutableStateOf(canonicalVisible) }
+	val latestVisible by rememberUpdatedState(visible)
+	val listState = rememberLazyListState()
+	val haptic = LocalHapticFeedback.current
+	val reorderState =
+		rememberReorderableLazyListState(listState) { from, to ->
+			val moved = moveTodoWithinAvailability(visible, from.index, to.index, todosById)
+			if (moved !== visible) {
+				visible = moved
+				haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+			}
+		}
 	val editing = editorTarget.toIntOrNull()?.let { id -> all.firstOrNull { it.id == id } }
 	val creating = editorTarget == NEW_TODO_TARGET
 	fun openEditor(target: String) {
@@ -233,17 +294,48 @@ fun TodosScreen(
 		} else {
 			LazyColumn(
 				modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+				state = listState,
 				verticalArrangement = Arrangement.spacedBy(8.dp),
 			) {
 				items(visible, key = { it.id }) { todo ->
-					TodoCard(
-						todo = todo,
-						dependencyNames = todo.dependencies.mapNotNull { dependency -> all.firstOrNull { it.id == dependency }?.title },
-						onDone = { repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
-						onEdit = { openEditor(todo.id.toString()) },
-						onDelete = { deleting = todo },
-						onMove = { direction -> moveTodo(repository, all, todo, direction) },
-					)
+					ReorderableItem(reorderState, key = todo.id) { isDragging ->
+						fun moveBy(direction: Int): Boolean {
+							val from = visible.indexOfFirst { it.id == todo.id }
+							val moved = moveTodoWithinAvailability(visible, from, from + direction, todosById)
+							if (moved === visible) return false
+							visible = moved
+							persistTodoOrder(repository, moved, todo.id, todosById)
+							return true
+						}
+						TodoCard(
+							todo = todo,
+							blockedBy =
+								todo.dependencies.mapNotNull { dependency ->
+									val item = todosById[dependency]
+									when {
+										item == null -> "#$dependency"
+										item.done -> null
+										else -> item.title
+									}
+								},
+							isDragging = isDragging,
+							onDone = { repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
+							onEdit = { openEditor(todo.id.toString()) },
+							onDelete = { deleting = todo },
+							onMoveEarlier = { moveBy(-1) },
+							onMoveLater = { moveBy(1) },
+							modifier =
+								Modifier
+									.animateItem()
+									.longPressDraggableHandle(
+										onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+										onDragStopped = {
+											haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+											persistTodoOrder(repository, latestVisible, todo.id, todosById)
+										},
+									),
+						)
+					}
 				}
 				item { Spacer(Modifier.padding(bottom = 84.dp)) }
 			}
@@ -311,58 +403,59 @@ fun TodosScreen(
 @Composable
 private fun TodoCard(
 	todo: TodoRow,
-	dependencyNames: List<String>,
+	blockedBy: List<String>,
+	isDragging: Boolean,
 	onDone: () -> Unit,
 	onEdit: () -> Unit,
 	onDelete: () -> Unit,
-	onMove: (Int) -> Unit,
+	onMoveEarlier: () -> Boolean,
+	onMoveLater: () -> Boolean,
+	modifier: Modifier = Modifier,
 ) {
-	QuietCard {
-		Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-			Row(verticalAlignment = Alignment.Top) {
-				Checkbox(checked = todo.done, onCheckedChange = { onDone() })
-				Column(Modifier.weight(1f).padding(top = 10.dp)) {
-					Text(
-						todo.title,
-						style = MaterialTheme.typography.titleMedium,
-						textDecoration = if (todo.done) TextDecoration.LineThrough else null,
-					)
-					if (todo.description.isNotBlank()) Text(todo.description, style = MaterialTheme.typography.bodyMedium)
-				}
-				IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Edit ${todo.title}") }
-				IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete ${todo.title}") }
-			}
-			Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-				val priorityColour = if (todo.priority in setOf("high", "urgent")) Coral else MaterialTheme.colorScheme.primary
-				Text(todo.priority.uppercase(), style = MaterialTheme.typography.labelSmall, color = priorityColour)
-				todo.due?.let { Text("Due $it", style = MaterialTheme.typography.labelSmall, color = Amber) }
-				todo.reminderMinutesBefore?.let { Text(reminderLabel(it), style = MaterialTheme.typography.labelSmall) }
-				if (todo.tags.isNotEmpty()) Text(todo.tags.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
-			}
-			if (dependencyNames.isNotEmpty()) {
-				Text("After ${dependencyNames.joinToString()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-			}
-			HorizontalDivider()
-			Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-				FilledTonalIconButton(onClick = { onMove(-1) }) { Icon(Icons.Outlined.ArrowUpward, contentDescription = "Move up") }
-				Spacer(Modifier.width(8.dp))
-				FilledTonalIconButton(onClick = { onMove(1) }) { Icon(Icons.Outlined.ArrowDownward, contentDescription = "Move down") }
-			}
+	val blocked = blockedBy.isNotEmpty()
+	QuietCard(
+		modifier =
+			modifier
+				.testTag("Todo item ${todo.id}")
+				.semantics {
+					if (blocked) stateDescription = "Blocked until ${blockedBy.joinToString()}"
+					customActions =
+						listOf(
+							CustomAccessibilityAction("Move earlier", onMoveEarlier),
+							CustomAccessibilityAction("Move later", onMoveLater),
+						)
+				},
+	) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			Checkbox(
+				checked = todo.done,
+				onCheckedChange = { onDone() },
+				enabled = todo.done || !blocked,
+				modifier = Modifier.semantics { contentDescription = "${if (todo.done) "Reopen" else "Complete"} ${todo.title}" },
+			)
+			Text(
+				todo.title,
+				modifier = Modifier.weight(1f).alpha(if (blocked) BLOCKED_ALPHA else 1f),
+				style = MaterialTheme.typography.titleMedium,
+				textDecoration = if (todo.done) TextDecoration.LineThrough else null,
+				color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+			)
+			IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Edit ${todo.title}") }
+			IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete ${todo.title}") }
 		}
 	}
 }
 
-private fun moveTodo(
+private fun persistTodoOrder(
 	repository: ClaraRepository,
-	all: List<TodoRow>,
-	todo: TodoRow,
-	direction: Int,
+	items: List<TodoRow>,
+	movedId: Int,
+	todosById: Map<Int, TodoRow>,
 ) {
-	val peers = all.filter { it.done == todo.done }
-	val index = peers.indexOfFirst { it.id == todo.id }
-	val other = peers.getOrNull(index + direction) ?: return
-	repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("sortOrder", other.sortOrder) })
-	repository.mutate("todo.update", buildJsonObject { put("id", other.id); put("sortOrder", todo.sortOrder) })
+	val todo = todosById[movedId] ?: return
+	val sortOrder = sortOrderAfterDrop(items, movedId, todosById) ?: return
+	if (sortOrder == todo.sortOrder) return
+	repository.mutate("todo.update", buildJsonObject { put("id", movedId); put("sortOrder", sortOrder) })
 }
 
 @Composable
@@ -396,16 +489,6 @@ private fun TodoEditor(
 					minLines = 2,
 					modifier = Modifier.fillMaxWidth(),
 				)
-				Text("Priority", style = MaterialTheme.typography.labelMedium)
-				FlowRow(
-					horizontalArrangement = Arrangement.spacedBy(6.dp),
-					verticalArrangement = Arrangement.spacedBy(6.dp),
-					maxItemsInEachRow = 3,
-				) {
-					listOf("low", "normal", "high", "urgent").forEach { priority ->
-						FilterChip(selected = draft.priority == priority, onClick = { draft = draft.copy(priority = priority) }, label = { Text(priority) })
-					}
-				}
 				OutlinedTextField(draft.due, { draft = draft.copy(due = it) }, label = { Text("Due · YYYY-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth())
 				Text("Reminder", style = MaterialTheme.typography.labelMedium)
 				FlowRow(
@@ -479,13 +562,7 @@ private fun todoDraftKey(id: Int?): String = "todo:${id ?: "new"}"
 
 private const val NEW_TODO_TARGET = "new"
 private const val ACTIVE_TODO_EDITOR_KEY = "todo:active-editor"
+private const val SORT_ORDER_STEP = 1024.0
+private const val BLOCKED_ALPHA = 0.48f
 
 private val reminderChoices = listOf(null to "Off", 0 to "At time", 10 to "10 min", 60 to "1 hour", 1440 to "1 day")
-
-private fun reminderLabel(minutes: Int): String =
-	when (minutes) {
-		0 -> "Reminder at due time"
-		1440 -> "Reminder 1 day before"
-		60 -> "Reminder 1 hour before"
-		else -> "Reminder $minutes min before"
-	}

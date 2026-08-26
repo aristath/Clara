@@ -23,7 +23,7 @@ class TodoWidgetModelTest {
 		val items = todoWidgetItems(rows)
 
 		assertEquals(listOf("Undated", "Overdue", "Tomorrow"), items.map { it.title })
-		assertEquals("URGENT", widgetDueLabel(items[0], now, Locale.ENGLISH))
+		assertEquals("NO DATE", widgetDueLabel(items[0], now, Locale.ENGLISH))
 		assertEquals("OVERDUE · Mon 24 Aug", widgetDueLabel(items[1], now, Locale.ENGLISH))
 		assertEquals("TOMORROW · 09:30", widgetDueLabel(items[2], now, Locale.ENGLISH))
 	}

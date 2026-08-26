@@ -513,7 +513,6 @@ private fun TodoCalendarCard(todo: DatedTodoRow, onToggle: () -> Unit) {
 					color = Amber,
 				)
 				if (todo.description.isNotBlank()) Text(todo.description, style = MaterialTheme.typography.bodyMedium)
-				if (todo.priority != "normal") Text(todo.priority.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 			}
 			Checkbox(
 				checked = todo.done,

@@ -1,10 +1,13 @@
 package clara.app.ui.screens
 
 import android.net.Uri
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
@@ -13,12 +16,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -435,8 +440,20 @@ class PrimaryScreensInstrumentedTest {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
 
-		compose.onNodeWithText("After Foundation").assertIsDisplayed()
-		compose.onAllNodesWithContentDescription("Move up")[1].performClick()
+		val foundationTop = compose.onNodeWithText("Foundation").fetchSemanticsNode().boundsInRoot.top
+		val dependentTop = compose.onNodeWithText("Dependent").fetchSemanticsNode().boundsInRoot.top
+		assertTrue(foundationTop < dependentTop)
+		compose.onNodeWithContentDescription("Complete Foundation").assertIsEnabled()
+		compose.onNodeWithContentDescription("Complete Dependent").assertIsNotEnabled()
+		compose.onAllNodesWithText("First").assertCountEquals(0)
+		compose.onAllNodesWithText("Second").assertCountEquals(0)
+		compose.onAllNodesWithText("HIGH").assertCountEquals(0)
+		compose.onAllNodesWithContentDescription("Move up").assertCountEquals(0)
+		compose.onAllNodesWithContentDescription("Move down").assertCountEquals(0)
+		val moveEarlier =
+			compose.onNodeWithTag("Todo item 3").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+				.first { it.label == "Move earlier" }
+		compose.runOnIdle { assertTrue(moveEarlier.action()) }
 		compose.onNodeWithContentDescription("Edit Dependent").performClick()
 		compose.onNode(hasText("Dependent") and hasSetTextAction()).performTextReplacement("Dependent updated")
 		compose.onNodeWithText("Save").performClick()
@@ -446,7 +463,7 @@ class PrimaryScreensInstrumentedTest {
 
 		compose.onNodeWithContentDescription("Add todo").performClick()
 		compose.onNodeWithText("Title").performTextInput("Ship app")
-		compose.onNodeWithText("high").performClick()
+		compose.onAllNodesWithText("high").assertCountEquals(0)
 		compose.onNodeWithContentDescription("Depends on Foundation").performScrollTo().performClick()
 		compose.onNodeWithText("Due · YYYY-MM-DD HH:MM").performScrollTo().performTextInput("2026-08-27 09:00")
 		compose.onNodeWithText("1 hour").performScrollTo().performClick()
@@ -454,14 +471,35 @@ class PrimaryScreensInstrumentedTest {
 
 		compose.runOnIdle {
 			assertEquals(
-				listOf("todo.update", "todo.update", "todo.update", "todo.delete", "todo.create"),
+				listOf("todo.update", "todo.update", "todo.delete", "todo.create"),
 				source.enqueued.map { it.first },
 			)
 			val created = source.enqueued.last().second
 			assertEquals("Ship app", created["title"]?.toString()?.trim('"'))
-			assertEquals("high", created["priority"]?.toString()?.trim('"'))
+			assertTrue("priority" !in created)
 			assertTrue(created["dependencyIds"].toString().contains("1"))
 			assertEquals("60", created["metadata"]?.jsonObject?.get("reminderMinutesBefore")?.toString())
+		}
+	}
+
+	@Test
+	fun todosReorderWithLongPressDrag() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		val independent = compose.onNodeWithTag("Todo item 3")
+		val height = independent.fetchSemanticsNode().boundsInRoot.height
+		independent.performTouchInput {
+			down(center)
+			advanceEventTime(750)
+			moveBy(Offset(0f, -(height + 16f)), 400)
+			up()
+		}
+
+		compose.waitUntil(5_000) { source.enqueued.isNotEmpty() }
+		compose.runOnIdle {
+			assertEquals("todo.update", source.enqueued.single().first)
+			assertEquals("3", source.enqueued.single().second["id"].toString())
 		}
 	}
 }
@@ -614,8 +652,13 @@ private fun todoRows(): List<JsonObject> =
 		},
 		buildJsonObject {
 			put("id", 2); put("title", "Dependent"); put("description", "Second")
-			put("done", false); put("priority", "high"); put("sortOrder", "2")
+			put("done", false); put("priority", "high"); put("sortOrder", "0")
 			put("tags", buildJsonArray { add(JsonPrimitive("release")) })
 			put("dependencyIds", buildJsonArray { add(JsonPrimitive(1)) })
+		},
+		buildJsonObject {
+			put("id", 3); put("title", "Independent"); put("description", "Third")
+			put("done", false); put("priority", "urgent"); put("sortOrder", "2")
+			put("tags", buildJsonArray {}); put("dependencyIds", buildJsonArray {})
 		},
 	)

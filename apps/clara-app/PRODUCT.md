@@ -82,7 +82,7 @@ configuration changes and process recreation.
 | Pairing     | Scan QR, open pairing link, validate expiry/key/onion, manual recovery, retry, unpair                                                                                        |
 | Chat        | Create/select/rename/archive/clear/delete sessions, edit/resend/revert, structured messages, images, tools, forced skills, reactions, stream/reconnect, steer, stop, compact |
 | Calendar    | Month/agenda navigation, create/edit/delete events, all-day/time-zone/recurrence/duration/location/notes                                                                     |
-| Todos       | Open/completed views, create/edit/complete/delete, priority, due date, tags, ordering, dependency graph                                                                      |
+| Todos       | Open/completed views, create/edit/complete/delete, due date, tags, drag ordering, dependency graph                                                                           |
 | Overview    | Clara status, current run/activity, next events, due work, box health summary                                                                                                |
 | Profile     | View/edit owner label and PIN, view/edit Clara identity, browse and restore identity history                                                                                 |
 | Files       | Browse, search, read/edit text, create folder/file, rename/move/delete, upload/download/share binary files                                                                   |
