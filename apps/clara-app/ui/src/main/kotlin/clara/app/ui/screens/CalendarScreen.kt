@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,16 +27,16 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,12 +54,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.system.notifications.ReminderScheduler
-import clara.app.ui.components.QuietCard
+import clara.app.ui.components.QuietTab
 import clara.app.ui.design.Amber
 import clara.app.ui.model.bool
 import clara.app.ui.model.arrayValue
@@ -303,12 +305,12 @@ fun CalendarScreen(
 	Box(Modifier.fillMaxSize()) {
 		Column(Modifier.fillMaxSize()) {
 			Row(
-				Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-				horizontalArrangement = Arrangement.spacedBy(8.dp),
+				Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+				horizontalArrangement = Arrangement.spacedBy(4.dp),
 				verticalAlignment = Alignment.CenterVertically,
 			) {
-				FilterChip(mode == CalendarMode.MONTH, { modeName = CalendarMode.MONTH.name }, label = { Text("Month") })
-				FilterChip(mode == CalendarMode.AGENDA, { modeName = CalendarMode.AGENDA.name }, label = { Text("Agenda") })
+				QuietTab(mode == CalendarMode.MONTH, "Month") { modeName = CalendarMode.MONTH.name }
+				QuietTab(mode == CalendarMode.AGENDA, "Agenda") { modeName = CalendarMode.AGENDA.name }
 				Spacer(Modifier.weight(1f))
 				TextButton(onClick = { monthValue = YearMonth.now().toString(); selectedDateValue = LocalDate.now().toString() }) { Text("Today") }
 			}
@@ -334,7 +336,7 @@ fun CalendarScreen(
 					)
 			}
 		}
-		FloatingActionButton(onClick = { openEditor(NEW_EVENT_TARGET) }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+		SmallFloatingActionButton(onClick = { openEditor(NEW_EVENT_TARGET) }, modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
 			Icon(Icons.Outlined.Add, contentDescription = "Add event")
 		}
 	}
@@ -448,7 +450,7 @@ private fun MonthView(
 			}
 		}
 		Text(selected.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 8.dp))
-		LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+		LazyColumn(modifier = Modifier.weight(1f)) {
 			val dayItems = calendarAgendaRows(events, todos).filter { it.start.toLocalDate() == selected }
 			items(dayItems, key = { it.key }) { item ->
 				item.event?.let { event -> EventCard(event, onEdit = { onEdit(event) }) }
@@ -479,7 +481,7 @@ private fun AgendaView(
 	onToggleTodo: (DatedTodoRow) -> Unit,
 ) {
 	val upcoming = calendarAgendaRows(events, todos).filter { it.start.toLocalDate() >= LocalDate.now() }
-	LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+	LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
 		if (upcoming.isEmpty()) item { Text("Your calendar is clear", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp)) }
 		items(upcoming, key = { it.key }) { item ->
 			item.event?.let { event -> EventCard(event, { onEdit(event) }, { onDelete(event) }) }
@@ -504,29 +506,16 @@ internal fun calendarAgendaRows(events: List<EventRow>, todos: List<DatedTodoRow
 
 @Composable
 private fun TodoCalendarCard(todo: DatedTodoRow, onToggle: () -> Unit) {
-	QuietCard(modifier = Modifier.alpha(if (todo.blocked) 0.58f else 1f), onClick = if (todo.blocked) null else onToggle) {
-		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-			Icon(
-				Icons.Outlined.TaskAlt,
-				contentDescription = null,
-				tint = if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else Amber,
-			)
-			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-				Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-					Text(
-						todo.title,
-						style = MaterialTheme.typography.titleMedium,
-						textDecoration = if (todo.done) TextDecoration.LineThrough else null,
-					)
-					Text("TO DO", style = MaterialTheme.typography.labelSmall, color = Amber)
-				}
-				Text(
-					if (todo.allDay) todo.due.toLocalDate().format(DateTimeFormatter.ofPattern("EEE, d MMM")) + " · due" else todo.due.format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm")) + " · due",
-					style = MaterialTheme.typography.labelMedium,
-					color = Amber,
-				)
-				if (todo.description.isNotBlank()) Text(todo.description, style = MaterialTheme.typography.bodyMedium)
-			}
+	Column(
+		Modifier
+			.fillMaxWidth()
+			.alpha(if (todo.blocked) 0.58f else 1f)
+			.then(if (todo.blocked) Modifier else Modifier.clickable(onClick = onToggle)),
+	) {
+		Row(
+			modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 6.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
 			Checkbox(
 				checked = todo.done,
 				onCheckedChange = { onToggle() },
@@ -535,7 +524,25 @@ private fun TodoCalendarCard(todo: DatedTodoRow, onToggle: () -> Unit) {
 					contentDescription = if (todo.blocked) "Blocked ${todo.title}" else "${if (todo.done) "Reopen" else "Complete"} ${todo.title}"
 				},
 			)
+			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+				Text(
+					todo.title,
+					style = MaterialTheme.typography.bodyLarge,
+					fontWeight = FontWeight.Medium,
+					textDecoration = if (todo.done) TextDecoration.LineThrough else null,
+				)
+				Text(
+					if (todo.allDay) todo.due.toLocalDate().format(DateTimeFormatter.ofPattern("EEE, d MMM")) + " · due" else todo.due.format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm")) + " · due",
+					style = MaterialTheme.typography.labelMedium,
+					color = Amber,
+				)
+			}
 		}
+		HorizontalDivider(
+			modifier = Modifier.padding(start = 48.dp),
+			thickness = 0.5.dp,
+			color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+		)
 	}
 }
 
@@ -545,10 +552,13 @@ private fun EventCard(
 	onEdit: () -> Unit,
 	onDelete: (() -> Unit)? = null,
 ) {
-	QuietCard(onClick = onEdit) {
-		Row(verticalAlignment = Alignment.CenterVertically) {
-			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-				Text(event.title, style = MaterialTheme.typography.titleMedium)
+	Column(Modifier.fillMaxWidth().clickable(onClick = onEdit)) {
+		Row(
+			modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+				Text(event.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
 				Text(
 					if (event.allDay) event.start.toLocalDate().format(DateTimeFormatter.ofPattern("EEE, d MMM")) + " · all day" else event.start.format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm")),
 					style = MaterialTheme.typography.labelMedium,
@@ -562,6 +572,11 @@ private fun EventCard(
 			IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Edit ${event.title}") }
 			onDelete?.let { delete -> IconButton(onClick = delete) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete ${event.title}") } }
 		}
+		HorizontalDivider(
+			modifier = Modifier.padding(start = 4.dp),
+			thickness = 0.5.dp,
+			color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+		)
 	}
 }
 
