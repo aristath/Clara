@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +49,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import clara.app.ui.R
 import clara.app.ui.tile.QuickPromptTileService
+import clara.app.system.calendar.CalendarConfigurationResult
+import clara.app.system.calendar.DeviceCalendar
+import clara.app.system.calendar.PhoneCalendarAccess
+import clara.app.system.calendar.PhoneCalendarAccessState
 import clara.app.system.notifications.NotificationCaptureMode
 import clara.app.system.notifications.NotificationCapturePreferences
 import clara.app.system.notifications.PhoneNotificationAccess
@@ -64,6 +70,14 @@ internal data class AssistantAccessState(
 	val notificationCapture: NotificationCapturePreferences = NotificationCapturePreferences(),
 	val notificationSources: List<MirrorDb.PhoneNotificationSource> = emptyList(),
 	val notificationStatus: PhoneNotificationStatus = PhoneNotificationStatus(),
+	val calendarAccess: PhoneCalendarAccessState =
+		PhoneCalendarAccessState(
+			readGranted = false,
+			writeGranted = false,
+			consented = false,
+			calendars = emptyList(),
+			selectedProviderIds = emptySet(),
+		),
 )
 
 private enum class NotificationPrimerAction { GRANT, ENABLE }
@@ -97,6 +111,7 @@ internal class AndroidAssistantAccess(
 	private val appContext = context.applicationContext
 	private val roles = appContext.getSystemService(RoleManager::class.java)
 	private val notifications = PhoneNotificationAccess(appContext)
+	private val calendars = PhoneCalendarAccess(appContext)
 
 	fun state(): AssistantAccessState =
 		AssistantAccessState(
@@ -115,6 +130,7 @@ internal class AndroidAssistantAccess(
 			notificationCapture = notifications.capturePreferences(),
 			notificationSources = notifications.sources(),
 			notificationStatus = notifications.status(),
+			calendarAccess = calendars.state(),
 		)
 
 	fun requestRoleIntent(): Intent? =
@@ -150,6 +166,11 @@ internal class AndroidAssistantAccess(
 	fun setChannelMode(source: MirrorDb.PhoneNotificationSource, mode: NotificationCaptureMode) =
 		notifications.setChannelMode(source.packageName, source.channelId, mode)
 
+	fun configureCalendars(selectedProviderIds: Set<String>): CalendarConfigurationResult =
+		calendars.configure(selectedProviderIds)
+
+	fun reconcileCalendars(): CalendarConfigurationResult = calendars.reconcile()
+
 	fun requestQuickPromptTile(onResult: (QuickSettingsTileRequest) -> Unit) {
 		val statusBar = appContext.getSystemService(StatusBarManager::class.java)
 		if (statusBar == null) {
@@ -176,6 +197,9 @@ fun PhoneAccessPanel() {
 	var tileRequest by remember { mutableStateOf<QuickSettingsTileRequest?>(null) }
 	var showNotificationSettings by remember { mutableStateOf(false) }
 	var notificationPrimerAction by remember { mutableStateOf<NotificationPrimerAction?>(null) }
+	var showCalendarPrimer by remember { mutableStateOf(false) }
+	var showCalendarPicker by remember { mutableStateOf(false) }
+	var calendarFeedback by remember { mutableStateOf<String?>(null) }
 	var notificationRulesVersion by remember { mutableIntStateOf(0) }
 	val roleRequest =
 		rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -185,9 +209,27 @@ fun PhoneAccessPanel() {
 		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
 			state = access.state()
 		}
+	val calendarPermissionRequest =
+		rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+			state = access.state()
+			if (state.calendarAccess.readGranted) {
+				showCalendarPicker = true
+				if (!state.calendarAccess.writeGranted) {
+					calendarFeedback = "Read access granted. Writable calendars remain read-only until write access is allowed."
+				}
+			} else {
+				calendarFeedback = "Calendar access remains off."
+			}
+		}
 
 	DisposableEffect(lifecycleOwner, access) {
-		val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) state = access.state() }
+		val observer =
+			LifecycleEventObserver { _, event ->
+				if (event == Lifecycle.Event.ON_RESUME) {
+					access.reconcileCalendars()
+					state = access.state()
+				}
+			}
 		lifecycleOwner.lifecycle.addObserver(observer)
 		onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
 	}
@@ -205,9 +247,49 @@ fun PhoneAccessPanel() {
 			notificationPrimerAction = NotificationPrimerAction.ENABLE
 		},
 		onManageNotificationCapture = { showNotificationSettings = true },
+		onManageCalendars = {
+			if (!state.calendarAccess.consented || !state.calendarAccess.readGranted) {
+				showCalendarPrimer = true
+			} else {
+				showCalendarPicker = true
+			}
+		},
+		calendarFeedback = calendarFeedback,
 		quickSettingsTileStatus = tileRequest?.message(),
 		onAddQuickSettingsTile = { access.requestQuickPromptTile { tileRequest = it } },
 	)
+	if (showCalendarPrimer) {
+		CalendarLinkagePrimer(
+			onContinue = {
+				showCalendarPrimer = false
+				if (state.calendarAccess.readGranted) {
+					showCalendarPicker = true
+				} else {
+					calendarPermissionRequest.launch(
+						arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
+					)
+				}
+			},
+			onDismiss = { showCalendarPrimer = false },
+		)
+	}
+	if (showCalendarPicker) {
+		CalendarLinkageDialog(
+			state = state.calendarAccess,
+			onSave = { selected ->
+				calendarFeedback =
+					when (access.configureCalendars(selected)) {
+						CalendarConfigurationResult.QUEUED -> "Calendar selection queued for Clara."
+						CalendarConfigurationResult.UNCHANGED -> "Calendar selection is up to date."
+						CalendarConfigurationResult.PERMISSION_REQUIRED -> "Calendar access was revoked before saving."
+						CalendarConfigurationResult.PROVIDER_UNAVAILABLE -> "Android's calendar provider is unavailable."
+					}
+				state = access.state()
+				showCalendarPicker = false
+			},
+			onDismiss = { showCalendarPicker = false },
+		)
+	}
 	notificationPrimerAction?.let { action ->
 		NotificationAwarenessPrimer(
 			preview = if (state.notificationListenerGranted) access.notificationPreview() else emptyList(),
@@ -295,6 +377,8 @@ internal fun PhoneAccessPanel(
 	onOpenNotificationAccess: () -> Unit = {},
 	onEnableNotificationCapture: () -> Unit = {},
 	onManageNotificationCapture: () -> Unit = {},
+	onManageCalendars: () -> Unit = {},
+	calendarFeedback: String? = null,
 	quickSettingsTileStatus: String? = null,
 	onAddQuickSettingsTile: () -> Unit,
 ) {
@@ -359,12 +443,120 @@ internal fun PhoneAccessPanel(
 				else -> OutlinedButton(onClick = onManageNotificationCapture) { Text("Manage") }
 			}
 		}
+		AccessRow(
+			title = "Calendar linkage",
+			status = calendarAccessStatus(state.calendarAccess),
+		) {
+			OutlinedButton(onClick = onManageCalendars) {
+				Text(if (state.calendarAccess.consented && state.calendarAccess.readGranted) "Manage" else "Choose calendars")
+			}
+		}
+		calendarFeedback?.let {
+			Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
 		Text(
 			"When invoked, Clara can receive the visible assist context Android provides. Password fields, blocked views, secure screens, and denied content are never bypassed.",
 			style = MaterialTheme.typography.bodySmall,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
 	}
+}
+
+internal fun calendarAccessStatus(state: PhoneCalendarAccessState): String {
+	if (!state.readGranted) return "Off; Android calendar access not granted"
+	state.error?.let { return it }
+	if (!state.consented) return "Off; no calendars selected"
+	val selected = state.calendars.filter { it.providerCalendarId in state.selectedProviderIds }
+	if (selected.isEmpty()) return "No calendars selected"
+	val writable = selected.count(DeviceCalendar::writable)
+	return "${selected.size} selected · $writable writable"
+}
+
+@Composable
+internal fun CalendarLinkagePrimer(
+	onContinue: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Link Android calendars") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+				Text("Clara will read only the calendars you select. Writable calendars can be linked in both directions.")
+				Text(
+					"Existing Clara events remain in Clara unless you explicitly link them. Removing access never deletes either calendar's events.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			}
+		},
+		confirmButton = { TextButton(onClick = onContinue) { Text("Continue") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+@Composable
+internal fun CalendarLinkageDialog(
+	state: PhoneCalendarAccessState,
+	onSave: (Set<String>) -> Unit,
+	onDismiss: () -> Unit,
+) {
+	var selected by remember(state.calendars, state.selectedProviderIds) { mutableStateOf(state.selectedProviderIds) }
+	val duplicateNames = state.calendars.groupingBy { it.displayName.lowercase() }.eachCount().filterValues { it > 1 }.keys
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Calendars Clara can use") },
+		text = {
+			LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+				if (!state.writeGranted) {
+					item {
+						Text(
+							"Android granted read-only access. You can include calendars now; Clara will not change them.",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+							modifier = Modifier.padding(bottom = 8.dp),
+						)
+					}
+				}
+				if (state.calendars.isEmpty()) {
+					item { Text("Android reports no available calendars.") }
+				}
+				items(state.calendars, key = DeviceCalendar::providerCalendarId) { calendar ->
+					val checked = calendar.providerCalendarId in selected
+					Row(
+						modifier =
+							Modifier
+								.fillMaxWidth()
+								.toggleable(checked) {
+									selected =
+										if (checked) selected - calendar.providerCalendarId else selected + calendar.providerCalendarId
+								}
+								.padding(vertical = 8.dp),
+						verticalAlignment = Alignment.CenterVertically,
+					) {
+						Checkbox(checked = checked, onCheckedChange = null)
+						Column(Modifier.padding(start = 8.dp).weight(1f)) {
+							Text(calendar.displayName, style = MaterialTheme.typography.bodyLarge)
+							calendarDetail(calendar, duplicateNames)?.let { detail ->
+								Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+							}
+						}
+					}
+				}
+			}
+		},
+		confirmButton = { TextButton(onClick = { onSave(selected) }) { Text("Save") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+private fun calendarDetail(
+	calendar: DeviceCalendar,
+	duplicateNames: Set<String>,
+): String? {
+	val access = if (calendar.writable) null else "Read-only"
+	val account = calendar.accountName?.takeIf { calendar.displayName.lowercase() in duplicateNames }
+	return listOfNotNull(account, access).joinToString(" · ").takeIf(String::isNotEmpty)
 }
 
 @Composable
