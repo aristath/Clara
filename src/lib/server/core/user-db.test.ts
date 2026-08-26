@@ -29,6 +29,19 @@ describe("createSessionsDb", () => {
 		expect(rows.map((r) => r.id)).toEqual(["b", "c", "a"])
 	})
 
+	it("orders messages and latest-message previews by id when timestamps tie", () => {
+		const { stmts } = createSessionsDb(":memory:")
+		stmts.insertSession.run("s1", "Chat", 1000, 1000, null)
+		stmts.insertMessage.run("s1", "user", "first", 1000)
+		stmts.insertMessage.run("s1", "assistant", "second", 1000)
+
+		const messages = stmts.loadMessages.all("s1") as { content: string }[]
+		const session = (stmts.listSessions.all() as { latest_message: string }[])[0]
+
+		expect(messages.map((message) => message.content)).toEqual(["first", "second"])
+		expect(session.latest_message).toBe("second")
+	})
+
 	it("creates durable chat run history tables", () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const now = Date.now()

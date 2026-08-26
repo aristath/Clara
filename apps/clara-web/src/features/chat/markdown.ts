@@ -7,6 +7,7 @@ export function renderMarkdown(text: string): string {
 }
 
 export function toolSegmentSummary(text: string): string {
-	const toolName = /Tool call:\s*`([^`]+)`/.exec(text)?.[1]?.trim()
-	return toolName ? `Tool call: ${toolName}` : "Tool call"
+	const match = /Tool (call|result):\s*`([^`]+)`/.exec(text)
+	if (!match) return "Tool activity"
+	return `Tool ${match[1]}: ${match[2].trim()}`
 }

@@ -192,14 +192,14 @@ function buildHandle(db: DatabaseType) {
 		deleteSession: db.prepare(`DELETE FROM sessions WHERE id = ?`),
 		listSessions: db.prepare(`
 		  SELECT s.*,
-		         (SELECT m.content FROM messages m WHERE m.session_id = s.id ORDER BY m.created_at DESC LIMIT 1) AS latest_message
+		         (SELECT m.content FROM messages m WHERE m.session_id = s.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS latest_message
 		  FROM sessions s
 		  WHERE s.archived_at IS NULL
 		  ORDER BY s.updated_at DESC
 		`),
 		listArchivedSessions: db.prepare(`
 		  SELECT s.*,
-		         (SELECT m.content FROM messages m WHERE m.session_id = s.id ORDER BY m.created_at DESC LIMIT 1) AS latest_message
+		         (SELECT m.content FROM messages m WHERE m.session_id = s.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS latest_message
 		  FROM sessions s
 		  WHERE s.archived_at IS NOT NULL
 		  ORDER BY s.updated_at DESC
@@ -215,7 +215,7 @@ function buildHandle(db: DatabaseType) {
 		updateMessageContent: db.prepare(`UPDATE messages SET content = ? WHERE id = ?`),
 		getMessage: db.prepare(`SELECT id FROM messages WHERE id = ?`),
 		deleteMessage: db.prepare(`DELETE FROM messages WHERE id = ?`),
-		loadMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY created_at ASC`),
+		loadMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY created_at ASC, id ASC`),
 		getLatestMessageActivity: db.prepare(`SELECT MAX(created_at) AS latest FROM messages`),
 		deleteMessages: db.prepare(`DELETE FROM messages WHERE session_id = ?`),
 		upsertMessageEmbedding: db.prepare(`

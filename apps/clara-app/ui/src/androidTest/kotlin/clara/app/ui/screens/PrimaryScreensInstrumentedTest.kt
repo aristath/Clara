@@ -230,6 +230,36 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun chatRendersThinkingToolsAndProseInStoredOrder() {
+		val controller =
+			FakeChatController(
+				messages =
+					listOf(
+						ChatMsg(
+							id = "chronological",
+							role = "assistant",
+							content = "First\nFinal",
+							createdAt = 1,
+							parts =
+								listOf(
+									ChatPart.Thinking("plan"),
+									ChatPart.Text("First"),
+									ChatPart.Tool("search", "query", result = false, error = false),
+									ChatPart.Text("Final"),
+								),
+						),
+					),
+			)
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		val tops =
+			listOf("Thinking · Show", "First", "Used · search", "Final").map { label ->
+				compose.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+			}
+		assertTrue("Chat blocks were not rendered chronologically: $tops", tops.zipWithNext().all { (a, b) -> a < b })
+	}
+
+	@Test
 	fun chatHeaderMenuOmitsSecondaryConversationControls() {
 		compose.setContent {
 			ClaraTheme {

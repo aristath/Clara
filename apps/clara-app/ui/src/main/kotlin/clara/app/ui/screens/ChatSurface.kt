@@ -769,9 +769,12 @@ private fun ChatMessageRow(
 					}
 				}
 				if (!user) Text("CLARA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-				if (message.content.isNotBlank()) ChatMarkdown(message.content)
-				message.parts.forEach { part ->
+				val displayParts =
+					if (message.parts.any { it is ChatPart.Text }) message.parts
+					else listOfNotNull(message.content.takeIf(String::isNotBlank)?.let(ChatPart::Text)) + message.parts
+				displayParts.forEach { part ->
 					when (part) {
+						is ChatPart.Text -> if (part.text.isNotBlank()) ChatMarkdown(part.text)
 						is ChatPart.ExternalContext -> ExternalContextPart(part)
 						is ChatPart.Image -> ChatImagePart(repository, part, imageActions)
 						is ChatPart.Tool -> ToolPart(part)
