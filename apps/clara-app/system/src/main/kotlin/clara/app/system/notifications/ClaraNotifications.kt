@@ -1,6 +1,7 @@
 package clara.app.system.notifications
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -76,6 +77,7 @@ object ClaraNotifications {
 		ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
 			NotificationManagerCompat.from(context).areNotificationsEnabled()
 
+	@SuppressLint("MissingPermission") // canPost() verifies POST_NOTIFICATIONS immediately before dispatch.
 	fun postProblem(
 		context: Context,
 		key: String,
@@ -136,6 +138,7 @@ object ClaraNotifications {
 		return handled
 	}
 
+	@SuppressLint("MissingPermission") // reconcile() verifies POST_NOTIFICATIONS immediately before dispatch.
 	private fun post(context: Context, item: RemoteNotification) {
 		val contentIntent = launchIntent(context, item.destination, item.entityId, item.id)
 		val channel = if (item.kind == "problem") CHANNEL_PROBLEMS else CHANNEL_MESSAGES

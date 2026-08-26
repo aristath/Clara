@@ -1,6 +1,7 @@
 package clara.app.system.notifications
 
 import android.app.PendingIntent
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,7 @@ import clara.app.system.R
 import clara.app.system.sync.MirrorDb
 
 class ReminderReceiver : BroadcastReceiver() {
+	@SuppressLint("MissingPermission") // canPost() verifies POST_NOTIFICATIONS immediately before dispatch.
 	override fun onReceive(context: Context, intent: Intent) {
 		if (intent.action != ReminderScheduler.ACTION_FIRE) return
 		val reminder = reminderFromIntent(intent) ?: return
