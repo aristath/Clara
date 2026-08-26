@@ -21,6 +21,7 @@ import clara.app.system.files.UploadResult
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.ReminderScheduler
+import clara.app.system.notifications.PhoneNotificationSettings
 import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
@@ -723,6 +724,7 @@ class DataSyncService : Service() {
 			INSTANCE?.stopForUnpair()
 			appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
 			appContext.getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+			PhoneNotificationSettings(appContext).clear()
 			DeviceIdentity.clear(appContext)
 			SensitiveDraftStore.clear(appContext)
 			appContext.deleteDatabase(MirrorDb.NAME)

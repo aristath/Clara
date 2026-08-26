@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 	<queries>
 		<package android:name="clara.app" />
 	</queries>
 	<application
 		android:allowBackup="false"
-		android:label="Clara release smoke" />
+		android:label="Clara release smoke">
+		<receiver
+			android:name=".TestNotificationReceiver"
+			android:exported="true" />
+	</application>
 </manifest>

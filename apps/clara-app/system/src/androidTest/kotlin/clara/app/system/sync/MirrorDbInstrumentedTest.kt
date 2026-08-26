@@ -83,6 +83,34 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun notificationAwarenessSourcesAndActiveRecordsSurviveReopen() {
+		MirrorDb(context).use { db ->
+			db.observePhoneNotificationSource("org.example.chat", "messages", "Chat", "Messages", "msg", 100)
+			db.observePhoneNotificationSource("org.example.chat", "messages", "Chat", "Messages", "msg", 200)
+			db.upsertPhoneNotificationRecord("record-1", "key-1", "org.example.chat", 90, "{\"text\":\"hello\"}", 200)
+			db.upsertPhoneNotificationRecord("record-1", "key-1", "org.example.chat", 90, "{\"text\":\"updated\"}", 250)
+		}
+
+		MirrorDb(context).use { reopened ->
+			val source = reopened.phoneNotificationSources().single()
+			assertEquals("messages", source.channelId)
+			assertEquals(2, source.observedCount)
+			assertEquals(200, source.lastSeenAt)
+			val record = reopened.phoneNotificationRecord("key-1", 90)
+			assertEquals("record-1", record?.recordId)
+			assertTrue(record?.active == true)
+			assertEquals("record-1", reopened.activePhoneNotificationRecord("key-1")?.recordId)
+			assertEquals("{\"text\":\"updated\"}", reopened.activePhoneNotificationRecord("key-1")?.payload)
+			assertTrue(reopened.deactivatePhoneNotificationRecord("record-1", 300))
+			assertFalse(reopened.deactivatePhoneNotificationRecord("record-1", 400))
+			assertFalse(reopened.phoneNotificationRecord("key-1", 90)?.active == true)
+			assertEquals(0, reopened.prunePhoneNotificationRecords(now = 1_100, retentionMs = 800))
+			assertEquals(1, reopened.prunePhoneNotificationRecords(now = 1_101, retentionMs = 800))
+			assertEquals(null, reopened.phoneNotificationRecord("key-1", 90))
+		}
+	}
+
+	@Test
 	fun outboxSeparatesTerminalFailuresFromRetryableBackoff() {
 		MirrorDb(context).use { db ->
 			val payload = buildJsonObject { put("title", "Call the bank") }
@@ -175,6 +203,8 @@ class MirrorDbInstrumentedTest {
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='notification_delivery'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='scheduled_reminders'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='snoozed_reminders'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_notification_sources'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_notification_records'", null).use { it.moveToFirst() })
 		}
 	}
 }

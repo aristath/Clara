@@ -6,6 +6,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import clara.app.ui.design.ClaraTheme
+import clara.app.system.notifications.NotificationCapturePreferences
+import clara.app.system.notifications.NotificationCaptureMode
+import clara.app.system.sync.MirrorDb
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -58,5 +61,96 @@ class PhoneAccessScreenInstrumentedTest {
 		compose.onNodeWithText("Already in Quick Settings").assertIsDisplayed()
 		compose.onNodeWithText("Change").performClick()
 		compose.runOnIdle { assertEquals(listOf("settings"), actions) }
+	}
+
+	@Test
+	fun notificationAwarenessRequiresAndroidAccess() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneAccessPanel(
+					state = AssistantAccessState(roleAvailable = false, roleHeld = false, microphoneGranted = true),
+					onRequestAssistant = {},
+					onRequestMicrophone = {},
+					onOpenAssistantSettings = {},
+					onOpenNotificationAccess = { actions += "grant" },
+					onEnableNotificationCapture = { actions += "enable" },
+					onManageNotificationCapture = { actions += "manage" },
+					onAddQuickSettingsTile = {},
+				)
+			}
+		}
+		compose.onNodeWithText("Off; Android access not granted").assertIsDisplayed()
+		compose.onNodeWithText("Grant access").performClick()
+		compose.runOnIdle { assertEquals(listOf("grant"), actions) }
+	}
+
+	@Test
+	fun notificationCaptureRequiresSeparateConsentAfterAndroidAccess() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneAccessPanel(
+					state =
+						AssistantAccessState(
+							roleAvailable = false,
+							roleHeld = false,
+							microphoneGranted = true,
+							notificationListenerGranted = true,
+							notificationCapture = NotificationCapturePreferences(enabled = false),
+						),
+					onRequestAssistant = {},
+					onRequestMicrophone = {},
+					onOpenAssistantSettings = {},
+					onEnableNotificationCapture = { actions += "enable" },
+					onAddQuickSettingsTile = {},
+				)
+			}
+		}
+		compose.onNodeWithText("Access granted; capture remains off").assertIsDisplayed()
+		compose.onNodeWithText("Turn on").performClick()
+		compose.runOnIdle { assertEquals(listOf("enable"), actions) }
+	}
+
+	@Test
+	fun notificationSourceManagerExposesIndependentAppAndChannelRules() {
+		val actions = mutableListOf<String>()
+		val source =
+			MirrorDb.PhoneNotificationSource(
+				packageName = "org.example.chat",
+				channelId = "mentions",
+				appName = "Example Chat",
+				channelName = "Mentions",
+				category = "msg",
+				lastSeenAt = 100,
+				observedCount = 2,
+			)
+		compose.setContent {
+			ClaraTheme {
+				NotificationAwarenessDialog(
+					preferences = NotificationCapturePreferences(enabled = true),
+					sources = listOf(source),
+					rulesVersion = 0,
+					appMode = { NotificationCaptureMode.DEFAULT },
+					channelMode = { NotificationCaptureMode.EXCLUDE },
+					onEnabled = {},
+					onSensitive = {},
+					onOngoing = {},
+					onSystem = {},
+					onAppMode = { _, mode -> actions += "app:$mode" },
+					onChannelMode = { _, mode -> actions += "channel:$mode" },
+					onDismiss = { actions += "done" },
+				)
+			}
+		}
+
+		compose.onNodeWithText("Example Chat").assertIsDisplayed()
+		compose.onNodeWithText("Mentions").assertIsDisplayed()
+		compose.onNodeWithText("Default").performClick()
+		compose.onNodeWithText("Exclude").performClick()
+		compose.onNodeWithText("Done").performClick()
+		compose.runOnIdle {
+			assertEquals(listOf("app:INCLUDE", "channel:DEFAULT", "done"), actions)
+		}
 	}
 }
