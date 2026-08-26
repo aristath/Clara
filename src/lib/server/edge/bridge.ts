@@ -72,6 +72,8 @@ import { completePhoneDeviceCommand } from "$lib/server/phone-device/commands"
 import { configurePhoneCalendars, purgePhoneCalendarsForDevice } from "$lib/server/phone-calendar/store"
 import {
 	completePhoneCalendarWrite,
+	demotePhoneCalendarLink,
+	detachPhoneCalendarLink,
 	linkClaraEventToPhoneCalendar,
 	movePhoneCalendarLink,
 	promotePhoneCalendarLink,
@@ -414,6 +416,22 @@ async function runOp(
 		case "phone.calendar.promote": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			const link = promotePhoneCalendarLink({ devicePubkey, linkId: requiredString(payload, "link_id") })
+			return { ok: true, ref: { linkId: link.id, state: link.state } }
+		}
+		case "phone.calendar.demote": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const link = demotePhoneCalendarLink({
+				devicePubkey,
+				linkId: requiredString(payload, "link_id"),
+			})
+			return { ok: true, ref: { linkId: link.id, state: link.state, ownership: link.ownership } }
+		}
+		case "phone.calendar.detach": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const link = detachPhoneCalendarLink({
+				devicePubkey,
+				linkId: requiredString(payload, "link_id"),
+			})
 			return { ok: true, ref: { linkId: link.id, state: link.state } }
 		}
 		case "phone.calendar.move": {

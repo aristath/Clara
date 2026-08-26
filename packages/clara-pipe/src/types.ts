@@ -199,6 +199,8 @@ export const PIPE_WRITE_OPS = [
 	"phone.calendar.write.result",
 	"phone.calendar.link",
 	"phone.calendar.promote",
+	"phone.calendar.demote",
+	"phone.calendar.detach",
 	"phone.calendar.move",
 	"phone.calendar.conflict.resolve",
 	"file.mkdir",
