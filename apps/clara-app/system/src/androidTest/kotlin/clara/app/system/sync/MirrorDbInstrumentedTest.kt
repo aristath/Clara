@@ -63,6 +63,22 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun notificationDeliveryAndReminderSchedulesSurviveReopen() {
+		MirrorDb(context).use { db ->
+			db.markNotificationPosted(42, postedAt = 100)
+			db.markNotificationAckQueued(42)
+			db.setScheduledReminder("todo:8", 123_456)
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertTrue(reopened.wasNotificationPosted(42))
+			assertEquals(mapOf("todo:8" to 123_456L), reopened.scheduledReminders())
+			reopened.removeScheduledReminder("todo:8")
+			assertTrue(reopened.scheduledReminders().isEmpty())
+		}
+	}
+
+	@Test
 	fun outboxSeparatesTerminalFailuresFromRetryableBackoff() {
 		MirrorDb(context).use { db ->
 			val payload = buildJsonObject { put("title", "Call the bank") }
@@ -152,6 +168,8 @@ class MirrorDbInstrumentedTest {
 			}
 			assertTrue("cursor_upd" in syncColumns)
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='drafts'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='notification_delivery'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='scheduled_reminders'", null).use { it.moveToFirst() })
 		}
 	}
 }

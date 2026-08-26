@@ -20,6 +20,7 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.notifications.ClaraNotifications
+import clara.app.system.notifications.ReminderScheduler
 import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
@@ -166,6 +167,7 @@ class DataSyncService : Service() {
 		engine.onChatSessionInvalidated = { invalidateChatSession() }
 		engine.onSynced = {
 			ClaraNotifications.reconcile(this, db)
+			ReminderScheduler.reconcile(this, db)
 			publishDataRevision()
 			ClaraDataNotifications.notifyChanged(this)
 			notifyObservers()

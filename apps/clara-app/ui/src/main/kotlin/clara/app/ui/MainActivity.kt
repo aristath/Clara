@@ -63,6 +63,7 @@ import clara.app.system.pipe.PairingInfo
 import clara.app.system.pipe.QrPayload
 import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.NotificationVisibility
+import clara.app.system.notifications.ReminderScheduler
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.ui.components.ClaraShell
@@ -97,7 +98,10 @@ class MainActivity : ComponentActivity() {
 		super.onStart()
 		ClaraNotifications.visibility = ClaraNotifications.visibility.copy(appVisible = true)
 		cancelPendingBackgroundStop()
-		if (DataSyncService.hasPairing(this)) DataSyncService.start(this)
+		if (DataSyncService.hasPairing(this)) {
+			clara.app.system.sync.MirrorDb(this).use { ReminderScheduler.reconcile(this, it, force = true) }
+			DataSyncService.start(this)
+		}
 	}
 
 	override fun onStop() {
@@ -209,7 +213,10 @@ fun ClaraApp(
 	val notificationPermission =
 		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
 			if (granted) {
-				clara.app.system.sync.MirrorDb(context).use { ClaraNotifications.reconcile(context, it) }
+				clara.app.system.sync.MirrorDb(context).use {
+					ClaraNotifications.reconcile(context, it)
+					ReminderScheduler.reconcile(context, it, force = true)
+				}
 			}
 		}
 
@@ -492,8 +499,16 @@ private fun PairedClaraApp(
 					onHeaderActionHandled = { chatHeaderAction = null },
 					onHeaderStateChanged = { chatHeaderState = it },
 				)
-			AppDestination.CALENDAR -> CalendarScreen(repository)
-			AppDestination.TODOS -> TodosScreen(repository)
+			AppDestination.CALENDAR ->
+				CalendarScreen(
+					repository,
+					initialEventId = requestedEntityId?.takeIf { requestedDestination == AppDestination.CALENDAR }?.toIntOrNull(),
+				)
+			AppDestination.TODOS ->
+				TodosScreen(
+					repository,
+					initialTodoId = requestedEntityId?.takeIf { requestedDestination == AppDestination.TODOS }?.toIntOrNull(),
+				)
 			AppDestination.OVERVIEW ->
 				OverviewScreen(
 					repository = repository,

@@ -3,6 +3,7 @@ package clara.app.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,11 +43,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
+import clara.app.system.notifications.ReminderScheduler
 import clara.app.ui.components.QuietCard
 import clara.app.ui.design.Amber
 import clara.app.ui.design.Coral
@@ -77,6 +80,8 @@ data class TodoRow(
 	val dependencies: List<Int>,
 	val due: String?,
 	val sortOrder: Double,
+	val reminderMinutesBefore: Int?,
+	val metadata: JsonObject,
 )
 
 data class TodoDraft(
@@ -86,11 +91,14 @@ data class TodoDraft(
 	val tags: String = "",
 	val due: String = "",
 	val dependencyIds: Set<Int> = emptySet(),
+	val reminderMinutesBefore: Int? = null,
+	val metadata: JsonObject = JsonObject(emptyMap()),
 ) {
 	fun validationError(): String? =
 		when {
 			title.isBlank() -> "A title is required"
 			due.isNotBlank() && parseDateTime(due) == null -> "Use YYYY-MM-DD HH:MM for the due date"
+			reminderMinutesBefore != null && due.isBlank() -> "Choose a due date before adding a reminder"
 			else -> null
 		}
 
@@ -117,6 +125,17 @@ data class TodoDraft(
 				}
 			}
 			if (due.isBlank()) put("dueAt", kotlinx.serialization.json.JsonNull)
+			put(
+				"metadata",
+				JsonObject(
+					metadata
+						.filterKeys { it != "reminderMinutesBefore" }
+						.plus(
+							reminderMinutesBefore?.let { mapOf("reminderMinutesBefore" to JsonPrimitive(it)) }
+								?: emptyMap(),
+						),
+				),
+			)
 		}
 }
 
@@ -130,6 +149,7 @@ private fun todoRows(rows: List<JsonObject>): List<TodoRow> =
 		.mapNotNull { row ->
 			val id = row.int("id") ?: return@mapNotNull null
 			val due = row.objectValue("due_at", "dueAt")
+			val metadata = row.objectValue("metadata") ?: JsonObject(emptyMap())
 			TodoRow(
 				id = id,
 				title = row.string("title") ?: "Untitled",
@@ -146,17 +166,25 @@ private fun todoRows(rows: List<JsonObject>): List<TodoRow> =
 						LocalDateTime.of(year, month, day, it.int("hour") ?: 0, it.int("minute") ?: 0).format(todoDateFormat)
 					},
 				sortOrder = row.string("sort_order", "sortOrder")?.toDoubleOrNull() ?: id.toDouble(),
+				reminderMinutesBefore = metadata.int("reminderMinutesBefore"),
+				metadata = metadata,
 			)
 		}
 		.sortedWith(compareBy<TodoRow> { it.sortOrder }.thenBy { it.id })
 
 @Composable
-fun TodosScreen(repository: ClaraRepository) {
+fun TodosScreen(
+	repository: ClaraRepository,
+	initialTodoId: Int? = null,
+	requestReminderAccess: (android.content.Context) -> Unit = ReminderScheduler::requestExactAlarmAccess,
+) {
+	val context = LocalContext.current
 	val flow = remember(repository) { repository.observeRows("todos") }
 	val rawRows by flow.collectAsState(initial = repository.rows("todos"))
 	val all = remember(rawRows) { todoRows(rawRows) }
 	var completed by rememberSaveable { mutableStateOf(false) }
 	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_TODO_EDITOR_KEY).orEmpty()) }
+	var initialTargetHandled by rememberSaveable(initialTodoId) { mutableStateOf(false) }
 	var deleting by remember { mutableStateOf<TodoRow?>(null) }
 	val visible = all.filter { it.done == completed }
 	val editing = editorTarget.toIntOrNull()?.let { id -> all.firstOrNull { it.id == id } }
@@ -168,6 +196,14 @@ fun TodosScreen(repository: ClaraRepository) {
 	fun closeEditor() {
 		editorTarget = ""
 		repository.saveDraft(ACTIVE_TODO_EDITOR_KEY, null)
+	}
+	LaunchedEffect(initialTodoId, all) {
+		if (initialTargetHandled) return@LaunchedEffect
+		all.firstOrNull { it.id == initialTodoId }?.let {
+			initialTargetHandled = true
+			completed = it.done
+			openEditor(it.id.toString())
+		}
 	}
 
 	Box(Modifier.fillMaxSize()) {
@@ -226,7 +262,16 @@ fun TodosScreen(repository: ClaraRepository) {
 			remember(draftKey) {
 				parseStoredTodoDraft(repository.loadDraft(draftKey))
 					?: todo?.let {
-						TodoDraft(it.title, it.description, it.priority, it.tags.joinToString(", "), it.due.orEmpty(), it.dependencies.toSet())
+						TodoDraft(
+							title = it.title,
+							description = it.description,
+							priority = it.priority,
+							tags = it.tags.joinToString(", "),
+							due = it.due.orEmpty(),
+							dependencyIds = it.dependencies.toSet(),
+							reminderMinutesBefore = it.reminderMinutesBefore,
+							metadata = it.metadata,
+						)
 					} ?: TodoDraft()
 			}
 		TodoEditor(
@@ -240,6 +285,7 @@ fun TodosScreen(repository: ClaraRepository) {
 			},
 			onSave = { draft ->
 				if (repository.mutate(if (todo == null) "todo.create" else "todo.update", draft.payload(todo?.id)).isSuccess) {
+					if (draft.reminderMinutesBefore != null) requestReminderAccess(context)
 					repository.saveDraft(draftKey, null)
 					closeEditor()
 				}
@@ -290,6 +336,7 @@ private fun TodoCard(
 				val priorityColour = if (todo.priority in setOf("high", "urgent")) Coral else MaterialTheme.colorScheme.primary
 				Text(todo.priority.uppercase(), style = MaterialTheme.typography.labelSmall, color = priorityColour)
 				todo.due?.let { Text("Due $it", style = MaterialTheme.typography.labelSmall, color = Amber) }
+				todo.reminderMinutesBefore?.let { Text(reminderLabel(it), style = MaterialTheme.typography.labelSmall) }
 				if (todo.tags.isNotEmpty()) Text(todo.tags.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
 			}
 			if (dependencyNames.isNotEmpty()) {
@@ -350,12 +397,30 @@ private fun TodoEditor(
 					modifier = Modifier.fillMaxWidth(),
 				)
 				Text("Priority", style = MaterialTheme.typography.labelMedium)
-				Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+				FlowRow(
+					horizontalArrangement = Arrangement.spacedBy(6.dp),
+					verticalArrangement = Arrangement.spacedBy(6.dp),
+					maxItemsInEachRow = 3,
+				) {
 					listOf("low", "normal", "high", "urgent").forEach { priority ->
 						FilterChip(selected = draft.priority == priority, onClick = { draft = draft.copy(priority = priority) }, label = { Text(priority) })
 					}
 				}
 				OutlinedTextField(draft.due, { draft = draft.copy(due = it) }, label = { Text("Due · YYYY-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth())
+				Text("Reminder", style = MaterialTheme.typography.labelMedium)
+				FlowRow(
+					horizontalArrangement = Arrangement.spacedBy(6.dp),
+					verticalArrangement = Arrangement.spacedBy(6.dp),
+					maxItemsInEachRow = 3,
+				) {
+					reminderChoices.forEach { (minutes, label) ->
+						FilterChip(
+							selected = draft.reminderMinutesBefore == minutes,
+							onClick = { draft = draft.copy(reminderMinutesBefore = minutes) },
+							label = { Text(label) },
+						)
+					}
+				}
 				OutlinedTextField(draft.tags, { draft = draft.copy(tags = it) }, label = { Text("Tags · comma separated") }, modifier = Modifier.fillMaxWidth())
 				if (availableDependencies.isNotEmpty()) {
 					Text("Blocked until", style = MaterialTheme.typography.labelMedium)
@@ -390,6 +455,8 @@ internal fun storedTodoDraft(draft: TodoDraft): String =
 		put("tags", draft.tags)
 		put("due", draft.due)
 		put("dependencyIds", buildJsonArray { draft.dependencyIds.sorted().forEach { add(JsonPrimitive(it)) } })
+		if (draft.reminderMinutesBefore != null) put("reminderMinutesBefore", draft.reminderMinutesBefore)
+		put("metadata", draft.metadata)
 	}.toString()
 
 internal fun parseStoredTodoDraft(value: String?): TodoDraft? =
@@ -403,6 +470,8 @@ internal fun parseStoredTodoDraft(value: String?): TodoDraft? =
 			tags = row.string("tags").orEmpty(),
 			due = row.string("due").orEmpty(),
 			dependencyIds = row.arrayValue("dependencyIds")?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }?.toSet().orEmpty(),
+			reminderMinutesBefore = row.int("reminderMinutesBefore"),
+			metadata = row.objectValue("metadata") ?: JsonObject(emptyMap()),
 		)
 	}.getOrNull()
 
@@ -410,3 +479,13 @@ private fun todoDraftKey(id: Int?): String = "todo:${id ?: "new"}"
 
 private const val NEW_TODO_TARGET = "new"
 private const val ACTIVE_TODO_EDITOR_KEY = "todo:active-editor"
+
+private val reminderChoices = listOf(null to "Off", 0 to "At time", 10 to "10 min", 60 to "1 hour", 1440 to "1 day")
+
+private fun reminderLabel(minutes: Int): String =
+	when (minutes) {
+		0 -> "Reminder at due time"
+		1440 -> "Reminder 1 day before"
+		60 -> "Reminder 1 hour before"
+		else -> "Reminder $minutes min before"
+	}

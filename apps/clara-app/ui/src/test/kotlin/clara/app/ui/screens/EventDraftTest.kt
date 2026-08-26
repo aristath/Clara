@@ -39,9 +39,11 @@ class EventDraftTest {
 				start = "2026-08-25 20:00",
 				end = "2026-08-25 21:30",
 				timeZone = "Europe/Athens",
+				reminderMinutesBefore = 10,
 			).payload()
 
 		assertEquals("Europe/Athens", payload["at"]!!.jsonObject["timeZone"]!!.jsonPrimitive.content)
+		assertEquals("10", payload["metadata"]!!.jsonObject["reminderMinutesBefore"].toString())
 		assertEquals("Europe/Athens", availableTimeZones("athens", "UTC").single())
 	}
 
@@ -57,6 +59,7 @@ class EventDraftTest {
 				recurrence = "weekly",
 				location = "Athens",
 				timeZone = "Europe/Athens",
+				reminderMinutesBefore = 60,
 			)
 
 		assertEquals(draft, parseStoredEventDraft(storedEventDraft(draft)))

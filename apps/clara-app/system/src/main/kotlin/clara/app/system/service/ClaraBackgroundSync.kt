@@ -15,6 +15,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.notifications.ClaraNotifications
+import clara.app.system.notifications.ReminderScheduler
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
 import clara.app.system.sync.MirrorDb
@@ -136,7 +137,10 @@ object ClaraBackgroundSync {
 					try {
 						authenticate(conn, identity, pairing.user)
 						SyncEngine(scope, db).apply {
-							onSynced = { ClaraNotifications.reconcile(context, db) }
+							onSynced = {
+								ClaraNotifications.reconcile(context, db)
+								ReminderScheduler.reconcile(context, db)
+							}
 						}.catchUpOnce(conn)
 					} finally {
 						conn.close()

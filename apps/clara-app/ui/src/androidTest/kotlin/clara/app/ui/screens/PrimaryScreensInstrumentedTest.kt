@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -396,7 +397,7 @@ class PrimaryScreensInstrumentedTest {
 						"todos" to listOf(datedTodoRow(start.plusHours(2))),
 					),
 			)
-		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source)) } }
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
 
 		compose.onNodeWithText("Planning").assertIsDisplayed()
 		compose.onNodeWithText("Calendar commitment").assertIsDisplayed()
@@ -410,6 +411,7 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithContentDescription("Change time zone from ${java.time.ZoneId.systemDefault().id}").performClick()
 		compose.onNodeWithText("Search cities or regions").performTextInput("UTC")
 		compose.onNodeWithContentDescription("Use time zone UTC").performClick()
+		compose.onNodeWithText("10 min").performScrollTo().performClick()
 		compose.onNodeWithText("Save").performClick()
 
 		compose.onNodeWithContentDescription("Edit Planning").performClick()
@@ -423,6 +425,7 @@ class PrimaryScreensInstrumentedTest {
 			assertEquals(listOf("todo.update", "event.create", "event.update", "event.delete"), source.enqueued.map { it.first })
 			assertEquals("Review", source.enqueued[1].second["title"]?.toString()?.trim('"'))
 			assertEquals("UTC", source.enqueued[1].second["at"]?.jsonObject?.get("timeZone")?.toString()?.trim('"'))
+			assertEquals("10", source.enqueued[1].second["metadata"]?.jsonObject?.get("reminderMinutesBefore")?.toString())
 			assertEquals(7, source.enqueued.last().second["id"]?.toString()?.toInt())
 		}
 	}
@@ -430,7 +433,7 @@ class PrimaryScreensInstrumentedTest {
 	@Test
 	fun todosCreateCompleteReorderEditAndDeleteWithDependencies() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
-		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source)) } }
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
 
 		compose.onNodeWithText("After Foundation").assertIsDisplayed()
 		compose.onAllNodesWithContentDescription("Move up")[1].performClick()
@@ -444,7 +447,9 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithContentDescription("Add todo").performClick()
 		compose.onNodeWithText("Title").performTextInput("Ship app")
 		compose.onNodeWithText("high").performClick()
-		compose.onNodeWithContentDescription("Depends on Foundation").performClick()
+		compose.onNodeWithContentDescription("Depends on Foundation").performScrollTo().performClick()
+		compose.onNodeWithText("Due · YYYY-MM-DD HH:MM").performScrollTo().performTextInput("2026-08-27 09:00")
+		compose.onNodeWithText("1 hour").performScrollTo().performClick()
 		compose.onNodeWithText("Save").performClick()
 
 		compose.runOnIdle {
@@ -456,6 +461,7 @@ class PrimaryScreensInstrumentedTest {
 			assertEquals("Ship app", created["title"]?.toString()?.trim('"'))
 			assertEquals("high", created["priority"]?.toString()?.trim('"'))
 			assertTrue(created["dependencyIds"].toString().contains("1"))
+			assertEquals("60", created["metadata"]?.jsonObject?.get("reminderMinutesBefore")?.toString())
 		}
 	}
 }
