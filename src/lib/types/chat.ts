@@ -7,6 +7,7 @@ export {
 	textContent,
 	type Asset,
 	type ChatMessage,
+	type ExternalContextPart,
 	type ImagePart,
 	type LocalChatMessage,
 	type MessageContent,

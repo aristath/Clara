@@ -10,11 +10,13 @@ import {
 	normalizeContent,
 	parseSlashCommand,
 	SLASH_COMMANDS,
+	setTextPart,
 	textContent,
 	type ChatContextUsage,
 	type ChatRunStream,
 	type ImagePart,
 	type LocalChatMessage,
+	type MessageContent,
 	type Message,
 	type ReactionType,
 } from "@clara/shared"
@@ -58,6 +60,7 @@ interface SendChatMessageOptions {
 	existingOverride?: LocalChatMessage[]
 	targetSessionId?: string
 	agentId?: string | null
+	contentOverride?: MessageContent
 }
 
 export function ChatScreen() {
@@ -350,7 +353,7 @@ export function ChatScreen() {
 		const existingMessages =
 			options.existingOverride ??
 			(targetIsActive ? messages : (await loadSessionMessages(targetSessionId)).messages.map(messageFromRow))
-		const content = messageContentFromTextAndImages(text, images)
+		const content = options.contentOverride ?? messageContentFromTextAndImages(text, images)
 		const agentId = options.agentId ?? (targetIsActive ? (firstNonEmpty(activeSession?.agent_id) ?? null) : null)
 		// Local de-dup key. crypto.randomUUID() is unavailable on Clara's plain-HTTP LAN deployment.
 		// eslint-disable-next-line react-hooks/purity -- Date.now()/Math.random() required for the optimistic key
@@ -658,13 +661,18 @@ export function ChatScreen() {
 		const original = messages[editingIndex]
 		if (!original) return
 		const text = editContent.trim()
-		const images = normalizeContent(original.content).parts.filter(
-			(part): part is ImagePart => part.type === "image",
-		)
+		const originalContent = normalizeContent(original.content)
+		const images = originalContent.parts.filter((part): part is ImagePart => part.type === "image")
 		if (!text && images.length === 0) return
 		const truncated = await truncateAt(editingIndex)
 		cancelEdit()
-		if (truncated) await sendChatMessage(text, { imageOverride: images, existingOverride: truncated })
+		if (truncated) {
+			await sendChatMessage(text, {
+				imageOverride: images,
+				contentOverride: setTextPart(originalContent, text),
+				existingOverride: truncated,
+			})
+		}
 	}
 
 	async function react(messageId: number, type: ReactionType) {

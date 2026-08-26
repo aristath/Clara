@@ -19,6 +19,29 @@ class DisplayContentTest {
 	}
 
 	@Test
+	fun `external phone context remains a separate provenance part`() {
+		val rendered =
+			DisplayContent.render(
+				"""{"version":3,"parts":[{"type":"text","text":"Summarize this"},{"type":"external_context","source":"android_assist","label":"Firefox","packageName":"org.mozilla.firefox","uri":"https://example.test","text":"Visible page text","capturedAt":1234,"untrusted":true}]}""",
+			)
+
+		assertEquals("Summarize this", rendered.text)
+		assertEquals(
+			listOf(
+				ChatPart.ExternalContext(
+					"android_assist",
+					"Firefox",
+					"org.mozilla.firefox",
+					"https://example.test",
+					"Visible page text",
+					1234,
+				),
+			),
+			rendered.parts,
+		)
+	}
+
+	@Test
 	fun `live tool traces become collapsed tool parts while response text stays visible`() {
 		val rendered =
 			DisplayContent.render(

@@ -52,6 +52,9 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const cleanMessages = (
 		await Promise.all(input.messages.map((message) => toWireMessages(message, { model: settings.defaultModel })))
 	).flat()
+	const hasExternalContext = input.messages.some((message) =>
+		normalizeContent(message.content).parts.some((part) => part.type === "external_context"),
+	)
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
 	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
 	const skills = await listSkills()
@@ -75,6 +78,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 				agent,
 				forcedSkill,
 				workspace,
+				hasExternalContext,
 			}),
 		},
 	]
@@ -130,6 +134,7 @@ export async function buildSystemPrompt(input: {
 	agent: ResolvedAgent | null
 	forcedSkill?: Skill | null
 	workspace: string
+	hasExternalContext?: boolean
 }): Promise<string> {
 	const workspaceNote = llmString("system.workspace_note", { workspace: input.workspace })
 	// Static, session-stable content leads so llama.cpp can reuse the cached prompt
@@ -137,6 +142,7 @@ export async function buildSystemPrompt(input: {
 	// placing any of it earlier changes the prefix on every message and forces a
 	// full re-prefill of the entire context each turn.
 	const parts = [workspaceNote]
+	if (input.hasExternalContext) parts.push(llmString("chat.external_context_system"))
 	if (input.agent?.systemPrompt) parts.push(input.agent.systemPrompt)
 	if (input.forcedSkill) {
 		parts.push(

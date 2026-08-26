@@ -64,6 +64,37 @@ describe("chat/MessageRow", () => {
 		expect(disclosures[1]?.querySelector("code")?.textContent).toBe('{\n    "matches": 2\n}')
 	})
 
+	it("renders external phone context as a collapsed provenance disclosure", async () => {
+		const message: LocalChatMessage = {
+			id: 9,
+			role: "user",
+			content: {
+				version: 3,
+				parts: [
+					{ type: "text", text: "What am I looking at?" },
+					{
+						type: "external_context",
+						source: "android_assist",
+						label: "Firefox",
+						packageName: "org.mozilla.firefox",
+						uri: "https://example.test",
+						text: "Visible page text",
+						capturedAt: 1234,
+						untrusted: true,
+					},
+				],
+			},
+		}
+		view = await renderUi(row(message))
+
+		const disclosure = view.container.querySelector("details.external-context-details")
+		expect(disclosure).toBeTruthy()
+		expect(disclosure?.hasAttribute("open")).toBe(false)
+		expect(disclosure?.querySelector("summary")?.textContent).toBe("Screen context from Firefox")
+		expect(disclosure?.querySelector("pre")?.textContent).toBe("Visible page text")
+		expect(view.container.textContent).toContain("What am I looking at?")
+	})
+
 	it("renders an editor with Resend when a user message is being edited", async () => {
 		const onSaveEdit = vi.fn()
 		const message: LocalChatMessage = { id: 3, role: "user", content: textContent("draft") }

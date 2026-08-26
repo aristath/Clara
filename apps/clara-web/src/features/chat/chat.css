@@ -281,6 +281,38 @@
 	margin-top: 0.2rem;
 }
 
+.external-context-parts {
+	margin-top: 0.2rem;
+}
+
+.external-context-details {
+	max-width: 100%;
+	margin: 0.25rem 0;
+	color: var(--mantine-color-dimmed);
+}
+
+.external-context-details summary {
+	cursor: pointer;
+	font-size: 0.82rem;
+}
+
+.external-context-meta {
+	display: flex;
+	flex-direction: column;
+	margin-top: 0.35rem;
+	font-family: var(--mantine-font-family-monospace);
+	font-size: 0.72rem;
+	overflow-wrap: anywhere;
+}
+
+.external-context-details pre {
+	max-height: 16rem;
+	overflow: auto;
+	margin: 0.45rem 0 0;
+	white-space: pre-wrap;
+	font-size: 0.78rem;
+}
+
 .markdown-content .structured-tool-code {
 	margin: 0.1rem 0.65rem 0.65rem;
 }

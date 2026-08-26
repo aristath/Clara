@@ -59,6 +59,16 @@ sealed interface ChatPart {
 	data class Thinking(
 		val text: String,
 	) : ChatPart
+
+	/** Provenance-preserving data supplied by another Android app or system surface. */
+	data class ExternalContext(
+		val source: String,
+		val label: String,
+		val packageName: String? = null,
+		val uri: String? = null,
+		val text: String,
+		val capturedAt: Long,
+	) : ChatPart
 }
 
 data class ChatSession(
@@ -86,6 +96,7 @@ interface ChatController {
 		text: String,
 		images: List<ChatPart.Image> = emptyList(),
 		skillId: String? = null,
+		externalContexts: List<ChatPart.ExternalContext> = emptyList(),
 	): Boolean
 
 	fun temperature(): Double
@@ -303,10 +314,11 @@ class ChatModel(
 		text: String,
 		images: List<ChatPart.Image>,
 		skillId: String?,
+		externalContexts: List<ChatPart.ExternalContext>,
 	): Boolean {
 		val trimmed = text.trim()
-		if (trimmed.isEmpty() && images.isEmpty()) return false
-		val content = encodedChatContent(trimmed, images)
+		if (trimmed.isEmpty() && images.isEmpty() && externalContexts.isEmpty()) return false
+		val content = encodedChatContent(trimmed, images, externalContexts)
 		val service = DataSyncService.INSTANCE
 		val idemKey = "chat-${UUID.randomUUID()}"
 		val queued = queueChatMessage(
@@ -327,7 +339,7 @@ class ChatModel(
 				content = trimmed,
 				createdAt = System.currentTimeMillis(),
 				pending = true,
-				parts = images,
+				parts = images + externalContexts,
 				delivery = ChatDelivery.SENDING,
 				idemKey = idemKey,
 			)
@@ -574,6 +586,19 @@ internal object DisplayContent {
 							)
 					}
 
+					"external_context" -> {
+						val source = (po["source"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank) ?: continue
+						rich +=
+							ChatPart.ExternalContext(
+								source = source,
+								label = (po["label"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank) ?: "External context",
+								packageName = (po["packageName"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank),
+								uri = (po["uri"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank),
+								text = (po["text"] as? JsonPrimitive)?.content.orEmpty(),
+								capturedAt = (po["capturedAt"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L,
+							)
+					}
+
 					else -> {
 						Unit
 					}
@@ -694,16 +719,18 @@ internal object DisplayContent {
 fun encodedChatContent(
 	text: String,
 	images: List<ChatPart.Image>,
+	externalContexts: List<ChatPart.ExternalContext> = emptyList(),
 ): String {
 	val cleanText = text.trim()
-	if (images.isEmpty()) return cleanText
+	if (images.isEmpty() && externalContexts.isEmpty()) return cleanText
 	return buildJsonObject {
-		put("version", 1)
+		put("version", if (externalContexts.isEmpty()) 1 else 3)
 		put(
 			"parts",
 			buildJsonArray {
 				if (cleanText.isNotEmpty()) add(buildJsonObject { put("type", "text"); put("text", cleanText) })
 				images.forEach { image -> add(image.toJson()) }
+				externalContexts.forEach { context -> add(context.toJson()) }
 			},
 		)
 	}.toString()
@@ -771,6 +798,9 @@ private fun messageFingerprint(
 	buildString {
 		append(text)
 		parts.filterIsInstance<ChatPart.Image>().forEach { image -> append('\u0000').append(image.assetId) }
+		parts.filterIsInstance<ChatPart.ExternalContext>().forEach { context ->
+			append('\u0000').append(context.source).append('\u0000').append(context.capturedAt)
+		}
 	}
 
 internal fun encodeImageDraft(images: List<ChatPart.Image>): String =
@@ -794,4 +824,16 @@ private fun ChatPart.Image.toJson(): JsonObject =
 		height?.let { put("height", it) }
 		sizeBytes?.let { put("sizeBytes", it) }
 		put("source", "upload")
+	}
+
+private fun ChatPart.ExternalContext.toJson(): JsonObject =
+	buildJsonObject {
+		put("type", "external_context")
+		put("source", source)
+		put("label", label)
+		packageName?.let { put("packageName", it) }
+		uri?.let { put("uri", it) }
+		put("text", text)
+		put("capturedAt", capturedAt)
+		put("untrusted", true)
 	}

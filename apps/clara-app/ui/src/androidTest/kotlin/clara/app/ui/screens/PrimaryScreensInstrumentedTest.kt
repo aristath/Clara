@@ -121,6 +121,33 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun chatKeepsExternalPhoneContextCollapsedUntilRequested() {
+		val context =
+			ChatPart.ExternalContext(
+				"android_assist",
+				"Firefox",
+				"org.mozilla.firefox",
+				"https://example.test",
+				"Visible page text",
+				1234,
+			)
+		val controller =
+			FakeChatController(
+				messages = listOf(ChatMsg("context", "user", "Summarize this", 1, parts = listOf(context))),
+			)
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		compose.onNodeWithText("Screen context · Firefox").assertIsDisplayed()
+		compose.onAllNodesWithText("Visible page text").assertCountEquals(0)
+		compose.onNodeWithContentDescription("Expand screen context").performClick()
+		compose.onNodeWithText("org.mozilla.firefox").assertIsDisplayed()
+		compose.onNodeWithText("https://example.test").assertIsDisplayed()
+		compose.onNodeWithText("Visible page text").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Collapse screen context").performClick()
+		compose.onAllNodesWithText("Visible page text").assertCountEquals(0)
+	}
+
+	@Test
 	fun chatRendersStructuredContentAndQueuesConversationActions() {
 		val source =
 			FakePrimarySource(
@@ -611,6 +638,7 @@ private class FakeChatController(
 	val sent = mutableListOf<String>()
 	val sentSkills = mutableListOf<String?>()
 	val sentImages = mutableListOf<ChatPart.Image>()
+	val sentExternalContexts = mutableListOf<ChatPart.ExternalContext>()
 	val persistedImages = mutableListOf<List<ChatPart.Image>>()
 	val truncatedBefore = mutableListOf<String>()
 	val retried = mutableListOf<String>()
@@ -624,7 +652,18 @@ private class FakeChatController(
 	override fun newChat() { activeSessionId = null }
 	override fun sessions(): List<ChatSession> = sessions
 	override fun messages(): List<ChatMsg> = messages
-	override fun send(text: String, images: List<ChatPart.Image>, skillId: String?): Boolean = true.also { sent += text; sentImages += images; sentSkills += skillId }
+	override fun send(
+		text: String,
+		images: List<ChatPart.Image>,
+		skillId: String?,
+		externalContexts: List<ChatPart.ExternalContext>,
+	): Boolean =
+		true.also {
+			sent += text
+			sentImages += images
+			sentSkills += skillId
+			sentExternalContexts += externalContexts
+		}
 	override fun temperature(): Double = selectedTemperature
 	override fun updateTemperature(value: Double) { selectedTemperature = value }
 	override fun contextUsageTokens(): Long? = contextUsage
