@@ -10,6 +10,16 @@
 	<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 	<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 	<application>
+		<activity
+			android:name="clara.app.system.device.DeviceCommandActivity"
+			android:excludeFromRecents="true"
+			android:exported="false"
+			android:noHistory="true"
+			android:theme="@style/ClaraDeviceCommandTheme" />
+		<service
+			android:name="clara.app.system.service.DataSyncService"
+			android:exported="false"
+			android:foregroundServiceType="remoteMessaging" />
 		<service
 			android:name="clara.app.system.notifications.ClaraNotificationListenerService"
 			android:exported="true"

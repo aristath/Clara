@@ -71,6 +71,7 @@ class MirrorDb(
 		createV6Tables(db)
 		createV7Tables(db)
 		createV8Tables(db)
+		createV9Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -92,6 +93,7 @@ class MirrorDb(
 		if (oldVersion < 6) createV6Tables(db)
 		if (oldVersion < 7) createV7Tables(db)
 		if (oldVersion < 8) createV8Tables(db)
+		if (oldVersion < 9) createV9Tables(db)
 	}
 
 	private fun createV2Tables(db: SQLiteDatabase) {
@@ -176,6 +178,17 @@ class MirrorDb(
 	private fun createV8Tables(db: SQLiteDatabase) {
 		db.execSQL(
 			"""CREATE TABLE IF NOT EXISTS phone_notification_command_delivery (
+				command_id TEXT PRIMARY KEY,
+				status TEXT NOT NULL CHECK(status IN ('awaiting', 'processing', 'reported')),
+				notification_id INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL
+			)""",
+		)
+	}
+
+	private fun createV9Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_device_command_delivery (
 				command_id TEXT PRIMARY KEY,
 				status TEXT NOT NULL CHECK(status IN ('awaiting', 'processing', 'reported')),
 				notification_id INTEGER NOT NULL,
@@ -588,6 +601,82 @@ class MirrorDb(
 		writableDatabase.delete("phone_notification_command_delivery", "command_id = ?", arrayOf(commandId))
 	}
 
+	fun phoneDeviceCommandDeliveries(): Map<String, PhoneDeviceCommandDelivery> {
+		val result = LinkedHashMap<String, PhoneDeviceCommandDelivery>()
+		readableDatabase.query(
+			"phone_device_command_delivery",
+			null,
+			null,
+			null,
+			null,
+			null,
+			"updated_at, command_id",
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val delivery =
+					PhoneDeviceCommandDelivery(
+						commandId = cursor.getString(cursor.getColumnIndexOrThrow("command_id")),
+						status = cursor.getString(cursor.getColumnIndexOrThrow("status")),
+						notificationId = cursor.getInt(cursor.getColumnIndexOrThrow("notification_id")),
+						updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updated_at")),
+					)
+				result[delivery.commandId] = delivery
+			}
+		}
+		return result
+	}
+
+	fun markPhoneDeviceCommandAwaiting(
+		commandId: String,
+		notificationId: Int,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		val values =
+			ContentValues().apply {
+				put("command_id", commandId)
+				put("status", "awaiting")
+				put("notification_id", notificationId)
+				put("updated_at", now)
+			}
+		return writableDatabase.insertWithOnConflict(
+			"phone_device_command_delivery",
+			null,
+			values,
+			SQLiteDatabase.CONFLICT_IGNORE,
+		) != -1L
+	}
+
+	fun claimPhoneDeviceCommand(
+		commandId: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean =
+		writableDatabase.update(
+			"phone_device_command_delivery",
+			ContentValues().apply {
+				put("status", "processing")
+				put("updated_at", now)
+			},
+			"command_id = ? AND status = 'awaiting'",
+			arrayOf(commandId),
+		) == 1
+
+	fun markPhoneDeviceCommandReported(
+		commandId: String,
+		notificationId: Int,
+		now: Long = System.currentTimeMillis(),
+	) {
+		writableDatabase.execSQL(
+			"""INSERT INTO phone_device_command_delivery(command_id, status, notification_id, updated_at)
+			   VALUES (?, 'reported', ?, ?)
+			   ON CONFLICT(command_id) DO UPDATE SET status = 'reported', updated_at = excluded.updated_at""",
+			arrayOf<Any>(commandId, notificationId, now),
+		)
+	}
+
+	fun removePhoneDeviceCommandDelivery(commandId: String) {
+		writableDatabase.delete("phone_device_command_delivery", "command_id = ?", arrayOf(commandId))
+	}
+
 	// --- sync state ----------------------------------------------------------
 
 	fun getSyncState(entity: String): SyncState? {
@@ -945,9 +1034,16 @@ class MirrorDb(
 		val updatedAt: Long,
 	)
 
+	data class PhoneDeviceCommandDelivery(
+		val commandId: String,
+		val status: String,
+		val notificationId: Int,
+		val updatedAt: Long,
+	)
+
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 8
+		const val VERSION = 9
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val PHONE_NOTIFICATION_RETENTION_MS = 30L * 24 * 60 * 60 * 1000

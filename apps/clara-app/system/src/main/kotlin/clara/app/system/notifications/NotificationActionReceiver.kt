@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import clara.app.system.service.ClaraBackgroundSync
+import clara.app.system.device.PhoneDeviceCommands
 import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -17,9 +18,18 @@ class NotificationActionReceiver : BroadcastReceiver() {
 			ClaraNotifications.ACTION_INLINE_REPLY -> inlineReply(context, intent)
 			PhoneNotificationCommands.ACTION_APPROVE -> phoneNotificationCommand(context, intent, approved = true)
 			PhoneNotificationCommands.ACTION_DENY -> phoneNotificationCommand(context, intent, approved = false)
+			PhoneDeviceCommands.ACTION_DENY -> phoneDeviceCommand(context, intent)
 			ACTION_TODO_DONE -> todoDone(context, intent)
 			ACTION_SNOOZE -> snooze(context, intent)
 		}
+	}
+
+	private fun phoneDeviceCommand(
+		context: Context,
+		intent: Intent,
+	) {
+		val commandId = intent.getStringExtra(PhoneDeviceCommands.EXTRA_COMMAND_ID)?.trim().orEmpty()
+		if (commandId.isNotEmpty()) PhoneDeviceCommands.deny(context, commandId)
 	}
 
 	private fun phoneNotificationCommand(

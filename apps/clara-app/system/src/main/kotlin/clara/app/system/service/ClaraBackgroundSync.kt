@@ -16,6 +16,7 @@ import androidx.work.WorkerParameters
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.PhoneNotificationCommands
+import clara.app.system.device.PhoneDeviceCommands
 import clara.app.system.notifications.ReminderScheduler
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
@@ -141,6 +142,7 @@ object ClaraBackgroundSync {
 							onSynced = {
 								ClaraNotifications.reconcile(context, db)
 								PhoneNotificationCommands.reconcile(context, db)
+								PhoneDeviceCommands.reconcile(context, db)
 								ReminderScheduler.reconcile(context, db)
 							}
 						}.catchUpOnce(conn)

@@ -1,6 +1,8 @@
 package clara.app.ui
 
 import android.content.pm.ApplicationInfo
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.view.WindowManager
@@ -9,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -26,6 +29,31 @@ class MainActivitySecurityInstrumentedTest {
 		val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 		val appInfo = context.packageManager.getApplicationInfo(context.packageName, 0)
 		assertEquals(0, appInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
+	}
+
+	@Test
+	fun communicationHandoffsStayInternalAndRequestNoRestrictedPhoneRoles() {
+		val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+		val manager = context.packageManager
+		val activity =
+			manager.getActivityInfo(
+				ComponentName(context, clara.app.system.device.DeviceCommandActivity::class.java),
+				PackageManager.ComponentInfoFlags.of(0),
+			)
+		assertFalse(activity.exported)
+		val requested = manager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong())).requestedPermissions.orEmpty().toSet()
+		assertTrue(
+			requested.intersect(
+				setOf(
+					"android.permission.READ_SMS",
+					"android.permission.SEND_SMS",
+					"android.permission.RECEIVE_SMS",
+					"android.permission.READ_CALL_LOG",
+					"android.permission.WRITE_CALL_LOG",
+					"android.permission.CALL_PHONE",
+				),
+			).isEmpty(),
+		)
 	}
 
 	@Test

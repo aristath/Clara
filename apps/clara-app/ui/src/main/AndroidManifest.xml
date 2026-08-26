@@ -51,10 +51,6 @@
 			</intent-filter>
 		</activity-alias>
 		<service
-			android:name="clara.app.system.service.DataSyncService"
-			android:exported="false"
-			android:foregroundServiceType="remoteMessaging" />
-		<service
 			android:name=".assistant.ClaraVoiceInteractionService"
 			android:exported="true"
 			android:permission="android.permission.BIND_VOICE_INTERACTION"
