@@ -579,6 +579,80 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun deviceOwnedCalendarEventsStayReadOnlyUntilExplicitlyLinked() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow(ownership = "device_only")),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithText("Android · read-only in Clara").assertIsDisplayed()
+		compose.onAllNodesWithContentDescription("Edit Planning").assertCountEquals(0)
+		compose.onAllNodesWithContentDescription("Delete Planning").assertCountEquals(0)
+		compose.onNodeWithText("Planning").performClick()
+		compose.onNodeWithText("Link both ways").performClick()
+
+		compose.runOnIdle {
+			assertEquals("phone.calendar.promote", source.enqueued.single().first)
+			assertEquals("link-7", source.enqueued.single().second["link_id"]?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
+	fun calendarConflictsExplainChoicesAndQueueTheSelectedResolution() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow(state = "conflict", conflict = true)),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithText("Needs a choice").assertIsDisplayed().performClick()
+		compose.onNodeWithText("Android and Clara both changed title, start time. Nothing has been overwritten.").assertIsDisplayed()
+		compose.onNodeWithText("Keep both").performClick()
+
+		compose.runOnIdle {
+			assertEquals("phone.calendar.conflict.resolve", source.enqueued.single().first)
+			assertEquals("duplicate", source.enqueued.single().second["resolution"]?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
+	fun ClaraOnlyEventsCanBeLinkedToAnExplicitWritableCalendar() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNodeWithText("Add to Android calendar").performClick()
+		compose.onNodeWithText("Work").performClick()
+
+		compose.runOnIdle {
+			assertEquals("phone.calendar.link", source.enqueued.single().first)
+			assertEquals("10", source.enqueued.single().second["provider_calendar_id"]?.jsonPrimitive?.content)
+			assertEquals("7", source.enqueued.single().second["event_id"]?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
 	fun todosCreateCompleteReorderEditAndDeleteWithDependencies() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
@@ -855,6 +929,30 @@ private fun datedTodoRow(due: LocalDateTime): JsonObject =
 				put("minute", due.minute)
 			},
 		)
+	}
+
+private fun calendarLinkRow(
+	ownership: String = "linked",
+	state: String = "active",
+	conflict: Boolean = false,
+): JsonObject =
+	buildJsonObject {
+		put("id", "link-7")
+		put("entity_type", "event")
+		put("entity_id", 7)
+		put("provider_calendar_id", "10")
+		put("ownership", ownership)
+		put("state", state)
+		if (conflict) put("conflict_json", """{"reason":"concurrent_edit","fields":["title","dtstart"]}""")
+	}
+
+private fun deviceCalendarRow(): JsonObject =
+	buildJsonObject {
+		put("id", "10")
+		put("display_name", "Work")
+		put("selected", true)
+		put("available", true)
+		put("writable", true)
 	}
 
 private fun todoRows(): List<JsonObject> =

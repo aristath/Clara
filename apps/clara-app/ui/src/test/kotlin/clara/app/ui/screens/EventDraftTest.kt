@@ -153,4 +153,15 @@ class EventDraftTest {
 
 		assertEquals(DeviceCalendarRow("10", "Work", selected = true, available = true, writable = true), calendars.single())
 	}
+
+	@Test
+	fun `calendar linkage status says what will happen without protocol language`() {
+		val active = CalendarLinkRow("link", 7, "10", "linked", "active", null, null, emptyList())
+		val deviceOnly = active.copy(ownership = "device_only")
+		val conflict = active.copy(state = "conflict", conflictReason = "concurrent_edit")
+
+		assertEquals("Linked · Work", calendarLinkStatus(active, "Work"))
+		assertEquals("Android · read-only in Clara", calendarLinkStatus(deviceOnly, "Work"))
+		assertEquals("Needs a choice", calendarLinkStatus(conflict, "Work"))
+	}
 }
