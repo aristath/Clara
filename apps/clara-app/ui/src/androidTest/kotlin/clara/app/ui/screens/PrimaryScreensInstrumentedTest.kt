@@ -114,6 +114,7 @@ class PrimaryScreensInstrumentedTest {
 								listOf(
 									ChatPart.Image("asset-1", "diagram.png", "image/png", "Diagram"),
 									ChatPart.Tool("search", """{"query":"clara","limit":5}""", result = false, error = false),
+									ChatPart.Tool("search", """{"matches":2}""", result = true, error = false),
 								),
 						),
 						ChatMsg(
@@ -130,9 +131,16 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Here is the result").assertIsDisplayed()
 		compose.onNodeWithText("Image · diagram.png").assertIsDisplayed()
 		compose.onAllNodesWithText("\"query\": \"clara\"", substring = true).assertCountEquals(0)
+		compose.onAllNodesWithText("\"matches\": 2", substring = true).assertCountEquals(0)
 		compose.onNodeWithText("Used · search").performClick()
 		compose.onNodeWithContentDescription("Code for search arguments").assertIsDisplayed()
 		compose.onNodeWithText("\"query\": \"clara\"", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Result · search").performClick()
+		compose.onNodeWithContentDescription("Code for search result").assertIsDisplayed()
+		compose.onNodeWithText("\"matches\": 2", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Result · search").performClick()
+		compose.onAllNodesWithText("\"matches\": 2", substring = true).assertCountEquals(0)
+		compose.onNodeWithText("Used · search").performClick()
 		compose.onNodeWithText("Thinking · Show").performClick()
 		compose.onNodeWithText("private reasoning").assertIsDisplayed()
 		compose.onAllNodesWithContentDescription("Helpful")[0].assertIsOn().performClick()
