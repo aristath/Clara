@@ -15,6 +15,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.sync.MirrorDb
 import clara.app.ui.R
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -86,6 +88,28 @@ class TodoWidgetProviderInstrumentedTest {
 			assertTrue(write.payload.contains("\"id\":12"))
 			assertTrue(write.payload.contains("\"done\":true"))
 		}
+	}
+
+	@Test
+	fun widgetRefusesCompletionForBlockedTodo() {
+		MirrorDb(context).use { db ->
+			db.replaceRows(
+				"todos",
+				mapOf(
+					"1" to buildJsonObject { put("id", 1); put("title", "Prerequisite"); put("done", false) }.toString(),
+					"2" to
+						buildJsonObject {
+							put("id", 2)
+							put("title", "Blocked")
+							put("done", false)
+							put("dependencyIds", buildJsonArray { add(1) })
+						}.toString(),
+				),
+			)
+		}
+
+		assertEquals(false, TodoWidgetProvider.enqueueCompletion(context, 2))
+		MirrorDb(context).use { db -> assertTrue(db.pendingOutbox().isEmpty()) }
 	}
 }
 

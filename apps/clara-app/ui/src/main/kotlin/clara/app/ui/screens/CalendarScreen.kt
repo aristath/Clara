@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +61,7 @@ import clara.app.system.notifications.ReminderScheduler
 import clara.app.ui.components.QuietCard
 import clara.app.ui.design.Amber
 import clara.app.ui.model.bool
+import clara.app.ui.model.arrayValue
 import clara.app.ui.model.int
 import clara.app.ui.model.objectValue
 import clara.app.ui.model.string
@@ -67,6 +69,8 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -104,6 +108,7 @@ data class DatedTodoRow(
 	val priority: String,
 	val due: LocalDateTime,
 	val allDay: Boolean,
+	val blocked: Boolean,
 )
 
 data class EventDraft(
@@ -228,8 +233,9 @@ private fun eventRows(rows: List<JsonObject>): List<EventRow> =
 		)
 	}.sortedBy { it.start }
 
-internal fun datedTodoRows(rows: List<JsonObject>): List<DatedTodoRow> =
-	rows.mapNotNull { row ->
+internal fun datedTodoRows(rows: List<JsonObject>): List<DatedTodoRow> {
+	val doneById = rows.mapNotNull { row -> row.int("id")?.let { it to (row.bool("done") == true) } }.toMap()
+	return rows.mapNotNull { row ->
 		val due = row.objectValue("due_at", "dueAt") ?: return@mapNotNull null
 		val year = due.int("year") ?: return@mapNotNull null
 		val month = due.int("month") ?: return@mapNotNull null
@@ -245,8 +251,15 @@ internal fun datedTodoRows(rows: List<JsonObject>): List<DatedTodoRow> =
 			priority = row.string("priority") ?: "normal",
 			due = date,
 			allDay = due.int("hour") == null,
+			blocked =
+				row.bool("done") != true &&
+					row.arrayValue("dependency_ids", "dependencyIds")
+						?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+						.orEmpty()
+						.any { doneById[it] != true },
 		)
 	}.sortedBy { it.due }
+}
 
 @Composable
 fun CalendarScreen(
@@ -491,7 +504,7 @@ internal fun calendarAgendaRows(events: List<EventRow>, todos: List<DatedTodoRow
 
 @Composable
 private fun TodoCalendarCard(todo: DatedTodoRow, onToggle: () -> Unit) {
-	QuietCard(onClick = onToggle) {
+	QuietCard(modifier = Modifier.alpha(if (todo.blocked) 0.58f else 1f), onClick = if (todo.blocked) null else onToggle) {
 		Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 			Icon(
 				Icons.Outlined.TaskAlt,
@@ -517,7 +530,10 @@ private fun TodoCalendarCard(todo: DatedTodoRow, onToggle: () -> Unit) {
 			Checkbox(
 				checked = todo.done,
 				onCheckedChange = { onToggle() },
-				modifier = Modifier.semantics { contentDescription = "${if (todo.done) "Reopen" else "Complete"} ${todo.title}" },
+				enabled = !todo.blocked,
+				modifier = Modifier.semantics {
+					contentDescription = if (todo.blocked) "Blocked ${todo.title}" else "${if (todo.done) "Reopen" else "Complete"} ${todo.title}"
+				},
 			)
 		}
 	}

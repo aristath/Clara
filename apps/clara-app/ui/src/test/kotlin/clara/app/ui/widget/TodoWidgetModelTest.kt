@@ -1,6 +1,8 @@
 package clara.app.ui.widget
 
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -28,6 +30,21 @@ class TodoWidgetModelTest {
 		assertEquals("TOMORROW · 09:30", widgetDueLabel(items[2], now, Locale.ENGLISH))
 	}
 
+	@Test
+	fun `widget puts actionable work first and marks blocked items`() {
+		val rows =
+			listOf(
+				row(2, "Blocked first", null, sortOrder = 0.0, dependencyIds = listOf(1)),
+				row(1, "Prerequisite", null, sortOrder = 1.0),
+				row(3, "Independent", null, sortOrder = 2.0),
+			)
+
+		val items = todoWidgetItems(rows)
+
+		assertEquals(listOf("Prerequisite", "Independent", "Blocked first"), items.map { it.title })
+		assertEquals(listOf(false, false, true), items.map { it.blocked })
+	}
+
 	private fun row(
 		id: Int,
 		title: String,
@@ -35,6 +52,7 @@ class TodoWidgetModelTest {
 		priority: String = "normal",
 		done: Boolean = false,
 		sortOrder: Double = id.toDouble(),
+		dependencyIds: List<Int> = emptyList(),
 	) =
 		buildJsonObject {
 			put("id", id)
@@ -42,6 +60,7 @@ class TodoWidgetModelTest {
 			put("done", done)
 			put("priority", priority)
 			put("sort_order", sortOrder.toString())
+			put("dependency_ids", buildJsonArray { dependencyIds.forEach(::add) })
 			if (dueAt != null) put("due_at", dueAt)
 		}
 }

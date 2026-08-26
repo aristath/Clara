@@ -48,6 +48,7 @@ describe("calendarEntries", () => {
 				metadata: {},
 				recurrence: null,
 				done: false,
+				blocked: false,
 				priority: "high",
 				tags: ["work"],
 			},
@@ -63,6 +64,7 @@ describe("calendarEntries", () => {
 				metadata: {},
 				recurrence: null,
 				done: false,
+				blocked: false,
 				priority: null,
 				tags: [],
 			},
@@ -72,5 +74,10 @@ describe("calendarEntries", () => {
 	it("keeps completed and timed todos visible with their state", () => {
 		const [entry] = calendarEntries([], [todo({ done: true, dueAt: { year: 2026, month: 8, day: 26, hour: 9 } })])
 		expect(entry).toMatchObject({ kind: "todo", done: true, allDay: false, at: { hour: 9 } })
+	})
+
+	it("marks incomplete todos with open dependencies as blocked", () => {
+		const [entry] = calendarEntries([], [todo({ dependencyIds: [10] }), todo({ id: 10, dueAt: null })])
+		expect(entry).toMatchObject({ kind: "todo", done: false, blocked: true })
 	})
 })

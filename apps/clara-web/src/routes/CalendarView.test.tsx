@@ -28,6 +28,7 @@ const datedTodo: CalendarEntry = {
 	metadata: {},
 	recurrence: null,
 	done: false,
+	blocked: false,
 	priority: "high",
 	tags: ["admin"],
 }
@@ -72,5 +73,20 @@ describe("CalendarView", () => {
 		})
 		await flush()
 		expect(update).toHaveBeenCalledWith(12, { done: true })
+	})
+
+	it("disables completion for blocked todos", async () => {
+		list.mockResolvedValue({ entries: [{ ...datedTodo, blocked: true }] })
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+		view = await renderUi(
+			<QueryClientProvider client={client}>
+				<CalendarView />
+			</QueryClientProvider>,
+		)
+		await flush()
+
+		const complete = view.container.querySelector('button[aria-label="Complete Renew passport"]')
+		expect(complete).toHaveProperty("disabled", true)
+		expect(view.container.textContent).toContain("blocked")
 	})
 })

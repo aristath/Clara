@@ -342,6 +342,7 @@ export function CalendarView() {
 		return (
 			<div className="calendar-badges">
 				{event.kind === "todo" ? <Badge tone={event.done ? "neutral" : "active"}>to do</Badge> : null}
+				{event.blocked ? <Badge tone="warning">blocked</Badge> : null}
 				{event.kind === "todo" && event.priority !== "normal" ? (
 					<Badge tone={event.priority === "urgent" ? "danger" : "warning"}>{event.priority}</Badge>
 				) : null}
@@ -377,6 +378,7 @@ export function CalendarView() {
 									<IconButton
 										aria-label={`${event.done ? "Reopen" : "Complete"} ${event.title}`}
 										loading={toggleTodoMutation.isPending}
+										disabled={event.blocked}
 										onClick={() => toggleTodoMutation.mutate(event)}
 									>
 										{event.done ? <CircleCheck size={17} /> : <Circle size={17} />}
@@ -385,6 +387,7 @@ export function CalendarView() {
 								<button
 									type="button"
 									className="calendar-agenda-main"
+									disabled={event.kind === "todo" && event.blocked}
 									onClick={() =>
 										event.kind === "event" ? startEdit(event) : toggleTodoMutation.mutate(event)
 									}

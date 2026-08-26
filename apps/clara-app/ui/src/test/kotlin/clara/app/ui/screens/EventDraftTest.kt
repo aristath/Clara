@@ -7,6 +7,8 @@ import java.time.LocalDateTime
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 
 class EventDraftTest {
@@ -87,6 +89,26 @@ class EventDraftTest {
 		assertEquals(1, todos.size)
 		assertEquals(true, todos.single().allDay)
 		assertEquals(true, todos.single().done)
+		assertEquals(false, todos.single().blocked)
 		assertEquals(listOf("todo:8", "event:3"), calendarAgendaRows(listOf(event), todos).map { it.key })
+	}
+
+	@Test
+	fun `dated todos expose blocked dependency state`() {
+		val todos =
+			datedTodoRows(
+				listOf(
+					buildJsonObject { put("id", 1); put("title", "Prerequisite"); put("done", false) },
+					buildJsonObject {
+						put("id", 2)
+						put("title", "Blocked")
+						put("done", false)
+						put("dependencyIds", buildJsonArray { add(1) })
+						put("dueAt", buildJsonObject { put("year", 2026); put("month", 8); put("day", 25) })
+					},
+				),
+			)
+
+		assertEquals(true, todos.single().blocked)
 	}
 }
