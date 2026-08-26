@@ -8,6 +8,7 @@ import {
 	PayloadTooLargeError,
 } from "./body-limit"
 import { withLocalServiceRequestMarker } from "./local-service-request"
+import { stopPipeEdge } from "$lib/server/edge"
 import { startBackgroundServices } from "./startup"
 
 export interface ClaraServerHandle {
@@ -50,17 +51,28 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 			if (options.log !== false) console.log(`Clara listening on http://${info.address}:${info.port}`)
 		},
 	)
+	let closing: Promise<void> | null = null
+	const closeHttpServer = () =>
+		new Promise<void>((resolve, reject) => {
+			server.close((err?: Error) => {
+				if (err) reject(err)
+				else resolve()
+			})
+		})
 
 	return {
 		server,
 		port,
 		hostname,
-		close: () =>
-			new Promise((resolve, reject) => {
-				server.close((err?: Error) => {
-					if (err) reject(err)
-					else resolve()
-				})
-			}),
+		close: () => {
+			closing ??= (async () => {
+				// Reap the detached Tor process before waiting for HTTP keep-alive
+				// connections. A service restart may otherwise SIGKILL the Core while
+				// close() is still waiting and leave Tor holding its data-directory lock.
+				await stopPipeEdge()
+				await closeHttpServer()
+			})()
+			return closing
+		},
 	}
 }

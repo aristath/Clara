@@ -55,10 +55,9 @@ export function startPipeEdge(): void {
 }
 
 export async function stopPipeEdge(): Promise<void> {
-	if (!active) return
 	const server = active
 	active = null
-	await server.close().catch(() => undefined)
+	if (server) await server.close().catch(() => undefined)
 	await stopTorSupervisor()
 }
 
