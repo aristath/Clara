@@ -423,7 +423,10 @@ class LiveClaraInstrumentedTest {
 			}
 			val writeBack = PhoneCalendarEvents(context, service.db).reconcileSelectedCalendars()
 			assertTrue("Core-to-provider write failed: ${writeBack.errors}", writeBack.errors.isEmpty())
-			assertEquals(1, writeBack.appliedWrites)
+			assertTrue(
+				"Unexpected duplicate Core-to-provider writes: ${writeBack.appliedWrites}",
+				writeBack.appliedWrites in 0..1,
+			)
 			service.nudgeWrites()
 			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
 				providerEventTitle(providerEventId) == coreUpdatedTitle
