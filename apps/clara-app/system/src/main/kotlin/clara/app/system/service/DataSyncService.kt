@@ -21,6 +21,7 @@ import clara.app.system.files.UploadResult
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.PhoneNotificationCommands
+import clara.app.system.device.PhoneDeviceCommands
 import clara.app.system.notifications.PhoneNotificationSettings
 import clara.app.system.notifications.ReminderScheduler
 import clara.app.system.security.SensitiveDraftStore
@@ -170,6 +171,7 @@ class DataSyncService : Service() {
 		engine.onSynced = {
 			ClaraNotifications.reconcile(this, db)
 			PhoneNotificationCommands.reconcile(this, db)
+			PhoneDeviceCommands.reconcile(this, db)
 			ReminderScheduler.reconcile(this, db)
 			publishDataRevision()
 			ClaraDataNotifications.notifyChanged(this)

@@ -142,6 +142,7 @@ class SyncEngine(
 		"status",
 		"notifications",
 		"phoneCommands",
+		"deviceCommands",
 		"assets",
 	)
 
