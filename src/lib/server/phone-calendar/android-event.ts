@@ -169,7 +169,7 @@ export function phoneCalendarEventToClaraInput(
 	const recurrence = androidRRuleToClara(event.rrule)
 	const duration =
 		event.duration ?? millisecondsToDuration(Math.max(0, (event.dtend ?? event.dtstart) - event.dtstart))
-	const existingMetadata = current?.metadata ?? {}
+	const { recurrenceSetDisabled: _, ...existingMetadata } = current?.metadata ?? {}
 	return {
 		title: event.title.trim() || "Untitled event",
 		description: event.description,
@@ -206,7 +206,9 @@ export function claraEventToPhoneCalendarEvent(
 	const calculatedEnd = eventEndEpochMs(event)
 	const end = event.allDay && calculatedEnd <= start ? start + 24 * 60 * 60 * 1_000 : calculatedEnd
 	const sourceRecurrence = androidRRulesToClara(source.rrule)[0] ?? null
-	const recurrenceUnchanged = canonicalJsonLoose(event.recurrence) === canonicalJsonLoose(sourceRecurrence)
+	const recurrenceUnchanged =
+		event.metadata.recurrenceSetDisabled !== true &&
+		canonicalJsonLoose(event.recurrence) === canonicalJsonLoose(sourceRecurrence)
 	return normalizePhoneCalendarEvent({
 		...source,
 		provider_event_id: providerEventId,

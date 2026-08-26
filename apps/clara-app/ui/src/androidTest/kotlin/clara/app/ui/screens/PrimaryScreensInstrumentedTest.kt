@@ -653,6 +653,46 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun recurringEventsRenderEachOccurrenceAndEditTheUnderlyingSeries() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val rule = buildJsonObject { put("@type", "RecurrenceRule"); put("frequency", "daily"); put("count", 3) }
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to
+							listOf(
+								eventRow(
+									start,
+									recurrence = rule,
+									recurrenceSet =
+										buildJsonObject {
+											put("@type", "RecurrenceSet")
+											put("sourceIds", buildJsonArray { add(JsonPrimitive("series-7")) })
+											put("rules", buildJsonArray { add(rule) })
+											put("additionalDates", buildJsonArray {})
+											put("exclusionRules", buildJsonArray {})
+											put("excludedDates", buildJsonArray {})
+											put("cancelled", false)
+										},
+								),
+								eventRow(start.plusMonths(18), id = 8, title = "Later event"),
+							),
+					),
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onAllNodesWithContentDescription("Edit Planning").assertCountEquals(3)
+		compose.onAllNodesWithText("Later event").assertCountEquals(0)
+		compose.onNodeWithText("Show later events").assertIsDisplayed().performClick()
+		compose.onNodeWithText("Later event").assertIsDisplayed()
+		compose.onAllNodesWithContentDescription("Edit Planning")[1].performClick()
+		compose.onNodeWithText("Edit series").assertIsDisplayed()
+		compose.onNode(hasText("Planning") and hasSetTextAction()).assertIsDisplayed()
+		compose.onNodeWithText("Advanced recurrence details will be preserved").performScrollTo().assertIsDisplayed()
+	}
+
+	@Test
 	fun linkedEventsCanMoveToAnotherExplicitWritableCalendar() {
 		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
 		val source =
@@ -947,10 +987,16 @@ private class FakeChatImageActions(
 	override fun open(download: DownloadedFile) = Unit
 }
 
-private fun eventRow(start: LocalDateTime): JsonObject =
+private fun eventRow(
+	start: LocalDateTime,
+	id: Int = 7,
+	title: String = "Planning",
+	recurrence: JsonObject? = null,
+	recurrenceSet: JsonObject? = null,
+): JsonObject =
 	buildJsonObject {
-		put("id", 7)
-		put("title", "Planning")
+		put("id", id)
+		put("title", title)
 		put("description", "Plan the release")
 		put("allDay", false)
 		put("duration", "PT1H")
@@ -959,7 +1005,14 @@ private fun eventRow(start: LocalDateTime): JsonObject =
 			put("hour", start.hour); put("minute", start.minute)
 			put("timeZone", "Europe/Athens")
 		})
-		put("metadata", buildJsonObject { put("location", "Studio") })
+		if (recurrence != null) put("recurrence", recurrence)
+		put(
+			"metadata",
+			buildJsonObject {
+				put("location", "Studio")
+				if (recurrenceSet != null) put("recurrenceSet", recurrenceSet)
+			},
+		)
 	}
 
 private fun datedTodoRow(due: LocalDateTime): JsonObject =

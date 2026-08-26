@@ -98,6 +98,24 @@ describe("Android calendar event conversion", () => {
 		expect(changed.exdate).toBeNull()
 	})
 
+	it("can explicitly end an Android RDATE-only series", () => {
+		const phone = phoneEvent({ rrule: null, rdate: "20260910T070000Z", exdate: "20260907T070000Z" })
+		const input = phoneCalendarEventToClaraInput(phone)
+		const changed = claraEventToPhoneCalendarEvent(
+			{
+				id: 1,
+				...input,
+				metadata: { ...input.metadata, recurrenceSetDisabled: true },
+			},
+			phone,
+		)
+		expect(changed.rrule).toBeNull()
+		expect(changed.rdate).toBeNull()
+		expect(changed.exdate).toBeNull()
+		const confirmed = phoneCalendarEventToClaraInput(changed, { id: 1, ...input })
+		expect(confirmed.metadata.recurrenceSetDisabled).toBeUndefined()
+	})
+
 	it("normalizes Android recurrence sets and detached exception identity", () => {
 		const phone = phoneEvent({
 			provider_event_id: "77",
