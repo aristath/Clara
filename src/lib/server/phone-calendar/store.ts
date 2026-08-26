@@ -215,6 +215,12 @@ export function linkPhoneCalendarEntity(
 	const target = deviceKey(args.devicePubkey)
 	const calendarId = bounded(args.providerCalendarId, "calendar_provider_id", MAX_PROVIDER_ID, true)!
 	if (args.entityType !== "event" && args.entityType !== "todo") throw new Error("calendar_entity_type_invalid")
+	// Dated todos are projected directly into Clara's calendar surfaces. They
+	// are never converted into Android provider events, because that would
+	// create a second mutable record with no faithful completion/dependency
+	// semantics. Keep the database union for safe handling of legacy rows, but
+	// reject every new provider link at this boundary.
+	if (args.entityType === "todo") throw new Error("calendar_todo_provider_projection_disabled")
 	if (!Number.isSafeInteger(args.entityId) || args.entityId < 1) throw new Error("calendar_entity_id_invalid")
 	const ownership = args.ownership ?? "linked"
 	if (ownership !== "device_only" && ownership !== "linked") throw new Error("calendar_ownership_invalid")
