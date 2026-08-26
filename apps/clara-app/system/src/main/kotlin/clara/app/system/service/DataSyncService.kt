@@ -25,6 +25,7 @@ import clara.app.system.device.PhoneDeviceCommands
 import clara.app.system.notifications.PhoneNotificationSettings
 import clara.app.system.notifications.ReminderScheduler
 import clara.app.system.security.SensitiveDraftStore
+import clara.app.system.security.SensitivePayloadCodec
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
 import clara.app.system.sync.MirrorDb
@@ -731,6 +732,7 @@ class DataSyncService : Service() {
 			PhoneNotificationSettings(appContext).clear()
 			DeviceIdentity.clear(appContext)
 			SensitiveDraftStore.clear(appContext)
+			SensitivePayloadCodec.clear(appContext)
 			appContext.deleteDatabase(MirrorDb.NAME)
 			appContext.getSystemService(NotificationManager::class.java).cancelAll()
 			File(appContext.cacheDir, "clara-downloads").deleteRecursively()

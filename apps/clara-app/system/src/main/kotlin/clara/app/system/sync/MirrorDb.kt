@@ -2,8 +2,10 @@ package clara.app.system.sync
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import clara.app.system.security.SensitivePayloadCodec
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -25,6 +27,8 @@ import kotlinx.serialization.json.JsonPrimitive
 class MirrorDb(
 	context: Context,
 ) : SQLiteOpenHelper(context, NAME, null, VERSION) {
+	private val sensitivePayloads = SensitivePayloadCodec(context)
+
 	override fun onConfigure(db: SQLiteDatabase) {
 		super.onConfigure(db)
 		db.setForeignKeyConstraintsEnabled(true)
@@ -94,6 +98,57 @@ class MirrorDb(
 		if (oldVersion < 7) createV7Tables(db)
 		if (oldVersion < 8) createV8Tables(db)
 		if (oldVersion < 9) createV9Tables(db)
+	}
+
+	override fun onOpen(db: SQLiteDatabase) {
+		super.onOpen(db)
+		if (!db.isReadOnly) migrateSensitiveNotificationPayloads(db)
+	}
+
+	private fun migrateSensitiveNotificationPayloads(db: SQLiteDatabase) {
+		val records = mutableListOf<Triple<String, String, String>>()
+		db.query("phone_notification_records", arrayOf("record_id", "payload"), null, null, null, null, null).use { cursor ->
+			while (cursor.moveToNext()) {
+				val recordId = cursor.getString(0)
+				val payload = cursor.getString(1)
+				if (!SensitivePayloadCodec.isEncoded(payload)) {
+					records += Triple(recordId, recordPayloadScope(recordId), payload)
+				}
+			}
+		}
+		val queued = mutableListOf<Triple<String, String, String>>()
+		db.query(
+			"outbox",
+			arrayOf("idem_key", "payload"),
+			"op = ?",
+			arrayOf(PHONE_NOTIFICATION_UPSERT),
+			null,
+			null,
+			null,
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val idemKey = cursor.getString(0)
+				val payload = cursor.getString(1)
+				if (!SensitivePayloadCodec.isEncoded(payload)) {
+					queued += Triple(idemKey, outboxPayloadScope(idemKey), payload)
+				}
+			}
+		}
+		if (records.isEmpty() && queued.isEmpty()) return
+		db.beginTransaction()
+		try {
+			for ((recordId, scope, payload) in records) {
+				val values = ContentValues().apply { put("payload", sensitivePayloads.encode(scope, payload)) }
+				db.update("phone_notification_records", values, "record_id = ?", arrayOf(recordId))
+			}
+			for ((idemKey, scope, payload) in queued) {
+				val values = ContentValues().apply { put("payload", sensitivePayloads.encode(scope, payload)) }
+				db.update("outbox", values, "idem_key = ?", arrayOf(idemKey))
+			}
+			db.setTransactionSuccessful()
+		} finally {
+			db.endTransaction()
+		}
 	}
 
 	private fun createV2Tables(db: SQLiteDatabase) {
@@ -354,6 +409,25 @@ class MirrorDb(
 		writableDatabase.delete("snoozed_reminders", "reminder_key = ?", arrayOf(key))
 	}
 
+	private fun decodeRecordPayload(
+		recordId: String,
+		payload: String,
+	): String = sensitivePayloads.decode(recordPayloadScope(recordId), payload)
+
+	private fun encodeOutboxPayload(
+		op: String,
+		idemKey: String,
+		payload: String,
+	): String =
+		if (op == PHONE_NOTIFICATION_UPSERT) sensitivePayloads.encode(outboxPayloadScope(idemKey), payload) else payload
+
+	private fun decodeOutboxPayload(
+		op: String,
+		idemKey: String,
+		payload: String,
+	): String =
+		if (op == PHONE_NOTIFICATION_UPSERT) sensitivePayloads.decode(outboxPayloadScope(idemKey), payload) else payload
+
 	fun observePhoneNotificationSource(
 		packageName: String,
 		channelId: String,
@@ -418,7 +492,7 @@ class MirrorDb(
 				put("package_name", packageName)
 				put("post_time", postTime)
 				put("active", 1)
-				put("payload", payload)
+				put("payload", sensitivePayloads.encode(recordPayloadScope(recordId), payload))
 				put("updated_at", updatedAt)
 			}
 		writableDatabase.insertWithOnConflict(
@@ -449,7 +523,10 @@ class MirrorDb(
 				packageName = cursor.getString(cursor.getColumnIndexOrThrow("package_name")),
 				postTime = cursor.getLong(cursor.getColumnIndexOrThrow("post_time")),
 				active = cursor.getInt(cursor.getColumnIndexOrThrow("active")) != 0,
-				payload = cursor.getString(cursor.getColumnIndexOrThrow("payload")),
+				payload = decodeRecordPayload(
+					cursor.getString(cursor.getColumnIndexOrThrow("record_id")),
+					cursor.getString(cursor.getColumnIndexOrThrow("payload")),
+				),
 				updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updated_at")),
 			)
 		}
@@ -472,7 +549,10 @@ class MirrorDb(
 				packageName = cursor.getString(cursor.getColumnIndexOrThrow("package_name")),
 				postTime = cursor.getLong(cursor.getColumnIndexOrThrow("post_time")),
 				active = true,
-				payload = cursor.getString(cursor.getColumnIndexOrThrow("payload")),
+				payload = decodeRecordPayload(
+					cursor.getString(cursor.getColumnIndexOrThrow("record_id")),
+					cursor.getString(cursor.getColumnIndexOrThrow("payload")),
+				),
 				updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updated_at")),
 			)
 		}
@@ -494,7 +574,10 @@ class MirrorDb(
 				packageName = cursor.getString(cursor.getColumnIndexOrThrow("package_name")),
 				postTime = cursor.getLong(cursor.getColumnIndexOrThrow("post_time")),
 				active = true,
-				payload = cursor.getString(cursor.getColumnIndexOrThrow("payload")),
+				payload = decodeRecordPayload(
+					cursor.getString(cursor.getColumnIndexOrThrow("record_id")),
+					cursor.getString(cursor.getColumnIndexOrThrow("payload")),
+				),
 				updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updated_at")),
 			)
 		}
@@ -726,7 +809,7 @@ class MirrorDb(
 		val cv =
 			ContentValues().apply {
 				put("op", op)
-				put("payload", payload.toString())
+				put("payload", encodeOutboxPayload(op, idemKey, payload.toString()))
 				put("idem_key", idemKey)
 				put("created_at", System.currentTimeMillis())
 			}
@@ -751,18 +834,7 @@ class MirrorDb(
 			)
 		c.use {
 			while (it.moveToNext()) {
-				out +=
-					OutboxItem(
-						id = it.getLong(it.getColumnIndexOrThrow("id")),
-						op = it.getString(it.getColumnIndexOrThrow("op")),
-						payload = it.getString(it.getColumnIndexOrThrow("payload")),
-						idemKey = it.getString(it.getColumnIndexOrThrow("idem_key")),
-						attempts = it.getInt(it.getColumnIndexOrThrow("attempts")),
-						lastError = it.getString(it.getColumnIndexOrThrow("last_error")),
-						status = it.getString(it.getColumnIndexOrThrow("status")),
-						retryable = it.getInt(it.getColumnIndexOrThrow("retryable")) != 0,
-						nextAttemptAt = it.getLong(it.getColumnIndexOrThrow("next_attempt_at")),
-					)
+				out += readOutboxItem(it)
 			}
 		}
 		return out
@@ -771,17 +843,7 @@ class MirrorDb(
 	fun outboxItem(idemKey: String): OutboxItem? =
 		readableDatabase.query("outbox", null, "idem_key = ?", arrayOf(idemKey), null, null, null).use {
 			if (!it.moveToFirst()) return@use null
-			OutboxItem(
-				it.getLong(it.getColumnIndexOrThrow("id")),
-				it.getString(it.getColumnIndexOrThrow("op")),
-				it.getString(it.getColumnIndexOrThrow("payload")),
-				it.getString(it.getColumnIndexOrThrow("idem_key")),
-				it.getInt(it.getColumnIndexOrThrow("attempts")),
-				it.getString(it.getColumnIndexOrThrow("last_error")),
-				it.getString(it.getColumnIndexOrThrow("status")),
-				it.getInt(it.getColumnIndexOrThrow("retryable")) != 0,
-				it.getLong(it.getColumnIndexOrThrow("next_attempt_at")),
-			)
+			readOutboxItem(it)
 		}
 
 	fun outboxAcked(idemKey: String) {
@@ -823,18 +885,7 @@ class MirrorDb(
 		val candidates = mutableListOf<OutboxItem>()
 		db.query("outbox", null, "op = 'chat.send'", null, null, null, "id ASC").use {
 			while (it.moveToNext()) {
-				candidates +=
-					OutboxItem(
-						it.getLong(it.getColumnIndexOrThrow("id")),
-						it.getString(it.getColumnIndexOrThrow("op")),
-						it.getString(it.getColumnIndexOrThrow("payload")),
-						it.getString(it.getColumnIndexOrThrow("idem_key")),
-						it.getInt(it.getColumnIndexOrThrow("attempts")),
-						it.getString(it.getColumnIndexOrThrow("last_error")),
-						it.getString(it.getColumnIndexOrThrow("status")),
-						it.getInt(it.getColumnIndexOrThrow("retryable")) != 0,
-						it.getLong(it.getColumnIndexOrThrow("next_attempt_at")),
-					)
+				candidates += readOutboxItem(it)
 			}
 		}
 		var changed = 0
@@ -918,21 +969,26 @@ class MirrorDb(
 		val out = ArrayList<OutboxItem>()
 		readableDatabase.query("outbox", null, "status = ?", arrayOf(status), null, null, "id ASC").use {
 			while (it.moveToNext()) {
-				out +=
-					OutboxItem(
-						it.getLong(it.getColumnIndexOrThrow("id")),
-						it.getString(it.getColumnIndexOrThrow("op")),
-						it.getString(it.getColumnIndexOrThrow("payload")),
-						it.getString(it.getColumnIndexOrThrow("idem_key")),
-						it.getInt(it.getColumnIndexOrThrow("attempts")),
-						it.getString(it.getColumnIndexOrThrow("last_error")),
-						it.getString(it.getColumnIndexOrThrow("status")),
-						it.getInt(it.getColumnIndexOrThrow("retryable")) != 0,
-						it.getLong(it.getColumnIndexOrThrow("next_attempt_at")),
-					)
+				out += readOutboxItem(it)
 			}
 		}
 		return out
+	}
+
+	private fun readOutboxItem(cursor: Cursor): OutboxItem {
+		val op = cursor.getString(cursor.getColumnIndexOrThrow("op"))
+		val idemKey = cursor.getString(cursor.getColumnIndexOrThrow("idem_key"))
+		return OutboxItem(
+			id = cursor.getLong(cursor.getColumnIndexOrThrow("id")),
+			op = op,
+			payload = decodeOutboxPayload(op, idemKey, cursor.getString(cursor.getColumnIndexOrThrow("payload"))),
+			idemKey = idemKey,
+			attempts = cursor.getInt(cursor.getColumnIndexOrThrow("attempts")),
+			lastError = cursor.getString(cursor.getColumnIndexOrThrow("last_error")),
+			status = cursor.getString(cursor.getColumnIndexOrThrow("status")),
+			retryable = cursor.getInt(cursor.getColumnIndexOrThrow("retryable")) != 0,
+			nextAttemptAt = cursor.getLong(cursor.getColumnIndexOrThrow("next_attempt_at")),
+		)
 	}
 
 	fun saveDraft(
@@ -1047,5 +1103,10 @@ class MirrorDb(
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val PHONE_NOTIFICATION_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
+		private const val PHONE_NOTIFICATION_UPSERT = "phone.notification.upsert"
+
+		private fun recordPayloadScope(recordId: String): String = "phone-notification-record:$recordId"
+
+		private fun outboxPayloadScope(idemKey: String): String = "phone-notification-outbox:$idemKey"
 	}
 }
