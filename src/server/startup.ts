@@ -6,6 +6,7 @@ import { startTelegramBridge } from "$lib/server/integrations/telegram-bridge"
 import { registerTelegramMirror } from "$lib/server/integrations/telegram-mirror"
 import { startActivityHeartbeat } from "$lib/server/observability/activity"
 import { startSoulUpdate } from "$lib/server/soul/update"
+import { registerMobileNotificationMirror } from "$lib/server/notifications/chat-mirror"
 
 let started = false
 
@@ -23,6 +24,7 @@ export function startBackgroundServices(): void {
 	startAutonomy()
 	startSoulUpdate()
 	registerTelegramMirror()
+	registerMobileNotificationMirror()
 	startTelegramBridge()
 	startPipeEdge()
 }

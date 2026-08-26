@@ -92,6 +92,32 @@ function buildHandle(db: DatabaseType) {
 	`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_run_records_updated ON chat_run_records(updated_at DESC)`)
 	db.exec(`
+	  CREATE TABLE IF NOT EXISTS mobile_notifications (
+	    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	    dedupe_key  TEXT NOT NULL UNIQUE,
+	    kind        TEXT NOT NULL CHECK(kind IN ('chat', 'proactive', 'problem')),
+	    title       TEXT NOT NULL,
+	    body        TEXT NOT NULL,
+	    destination TEXT NOT NULL,
+	    entity_id   TEXT,
+	    silent      INTEGER NOT NULL DEFAULT 0 CHECK(silent IN (0, 1)),
+	    created_at  INTEGER NOT NULL,
+	    expires_at  INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_mobile_notifications_expiry ON mobile_notifications(expires_at)`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS mobile_notification_receipts (
+	    notification_id INTEGER NOT NULL REFERENCES mobile_notifications(id) ON DELETE CASCADE,
+	    device_pubkey   TEXT NOT NULL,
+	    delivered_at    INTEGER NOT NULL,
+	    PRIMARY KEY(notification_id, device_pubkey)
+	  )
+	`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_mobile_notification_receipts_device ON mobile_notification_receipts(device_pubkey)`,
+	)
+	db.exec(`
 	  CREATE TABLE IF NOT EXISTS chat_run_events (
 	    id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	    run_id     TEXT NOT NULL REFERENCES chat_run_records(id) ON DELETE CASCADE,

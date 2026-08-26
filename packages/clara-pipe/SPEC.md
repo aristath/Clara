@@ -158,7 +158,7 @@ whole range is covered>, del: <max reported tombstone seq>}`. When the
   (harmless).
 
 **State class** — small mutable tables: `sessions`, `todos`, `events`,
-`identity`, `settings`, `status`, `assets`.
+`identity`, `settings`, `status`, `notifications`, `assets`.
 
 - Version = `sha256` over canonical JSON of the rows sorted by their `id`
   field (strings).
@@ -222,6 +222,11 @@ Row shapes (v1):
 - `status`: `{…device/app status…}`.
 - `assets`: metadata only `{id, name, kind, size_bytes, sha256, width?, height?, created_at}` —
   bytes travel via `file.get`.
+- `notifications`: device-specific, unacknowledged native alerts. A phone posts
+  each row locally, then sends the idempotent `notification.ack` write. An
+  acknowledgement removes the row only from that device's snapshot; another
+  paired phone retains its own copy until it acknowledges it. Rows expire after
+  seven days so an abandoned device cannot grow Core state without bound.
 
 ## 7. Writes (idempotent op dispatch)
 

@@ -14,6 +14,7 @@ import type { EventHandle } from "$lib/server/events/store"
 import { computeUserSync, redactedSettings } from "$lib/server/sync/changelog"
 import type { SyncStores } from "$lib/server/sync/changelog"
 import type { Settings } from "$lib/types/settings"
+import { acknowledgeMobileNotifications, enqueueMobileNotification } from "$lib/server/notifications/store"
 
 vi.mock("$lib/server/status/store", () => ({
 	readClaraStatus: () => ({ text: "testing", updatedAt: 111 }),
@@ -220,6 +221,35 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 			expect(delta.version).toBe(stateDeltaOf(res, entity).version)
 			expect(delta.snapshot).toBeUndefined()
 		}
+	})
+
+	it("syncs durable notifications per device until that device acknowledges", async () => {
+		const id = enqueueMobileNotification(
+			{
+				dedupeKey: "chat:sync-test",
+				kind: "chat",
+				title: "General",
+				body: "A finished reply",
+				destination: "CHAT",
+				entityId: "s1",
+			},
+			userDb,
+		)
+		const phoneA = (await computeUserSync({}, 500, stores, "phone-a")) as unknown as SyncResponse
+		const phoneB = (await computeUserSync({}, 500, stores, "phone-b")) as unknown as SyncResponse
+		expect(stateDeltaOf(phoneA, "notifications").snapshot).toMatchObject([{ id, body: "A finished reply" }])
+		expect(stateDeltaOf(phoneB, "notifications").snapshot).toHaveLength(1)
+
+		acknowledgeMobileNotifications("phone-a", [id], Date.now(), userDb)
+		const afterAck = (await computeUserSync(resCursors(phoneA), 500, stores, "phone-a")) as unknown as SyncResponse
+		const otherPhone = (await computeUserSync(
+			resCursors(phoneB),
+			500,
+			stores,
+			"phone-b",
+		)) as unknown as SyncResponse
+		expect(stateDeltaOf(afterAck, "notifications").snapshot).toEqual([])
+		expect(stateDeltaOf(otherPhone, "notifications").snapshot).toBeUndefined()
 	})
 
 	it("reports in-place message revisions once through the update cursor", async () => {

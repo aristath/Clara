@@ -10,6 +10,7 @@ import {
 	type TelegramConfig,
 	type TelegramSendResult,
 } from "./telegram"
+import { enqueueMobileNotification } from "$lib/server/notifications/store"
 
 /**
  * The Telegram bridge is backed by a single persistent chat session per user (named after
@@ -77,10 +78,24 @@ export async function deliverProactiveMessage(
 	text: string,
 	opts: { silent?: boolean } = {},
 ): Promise<TelegramSendResult> {
+	const mobileNotificationId = enqueueMobileNotification({
+		dedupeKey: `proactive:${crypto.randomUUID()}`,
+		kind: "proactive",
+		title: "Clara",
+		body: text,
+		destination: "CHAT",
+		silent: opts.silent,
+	})
 	const config = await loadTelegramConfig()
 	if (telegramConfigured(config) && hasTelegramRouteForCurrentUser(config)) {
 		const sessionId = getOrCreateRemoteSession(config)
 		appendAssistantMessage(sessionId, text)
 	}
-	return sendTelegramMessage(text, { config, silent: opts.silent })
+	const telegram = await sendTelegramMessage(text, { config, silent: opts.silent })
+	return {
+		...telegram,
+		ok: true,
+		skipped: false,
+		message: telegram.ok ? telegram.message : `Queued for paired devices (${mobileNotificationId}).`,
+	}
 }

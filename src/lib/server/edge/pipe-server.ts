@@ -625,7 +625,9 @@ async function handleSync(conn: ConnectionState, frame: PipeFrame): Promise<void
 			: undefined
 	const userId = conn.deviceUser
 	try {
-		const result = await runWithUserContext(userId, () => computeUserSync(cursors, batchCap))
+		const result = await runWithUserContext(userId, () =>
+			computeUserSync(cursors, batchCap, undefined, conn.devicePubkey ?? undefined),
+		)
 		sendFrame(conn, {
 			t: "sync.res",
 			req: frame.seq,
@@ -652,7 +654,13 @@ async function handleWrite(conn: ConnectionState, frame: PipeFrame): Promise<voi
 	const op = frame.op as string
 	const payload = (frame.payload ?? {}) as Record<string, unknown>
 	const idemKey = typeof frame.idemKey === "string" ? frame.idemKey : ""
-	const result = await dispatchPipeWrite(conn.deviceUser, op as never, payload, idemKey)
+	const result = await dispatchPipeWrite(
+		conn.deviceUser,
+		op as never,
+		payload,
+		idemKey,
+		conn.devicePubkey ?? undefined,
+	)
 	sendFrame(conn, {
 		t: "write.ack",
 		req: frame.seq,

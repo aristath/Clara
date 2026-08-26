@@ -186,6 +186,7 @@ export const PIPE_WRITE_OPS = [
 	"skill.reset",
 	"settings.update",
 	"status.update",
+	"notification.ack",
 	"file.mkdir",
 	"file.create",
 	"file.write",
