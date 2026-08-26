@@ -15,9 +15,20 @@ class NotificationActionReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
 		when (intent.action) {
 			ClaraNotifications.ACTION_INLINE_REPLY -> inlineReply(context, intent)
+			PhoneNotificationCommands.ACTION_APPROVE -> phoneNotificationCommand(context, intent, approved = true)
+			PhoneNotificationCommands.ACTION_DENY -> phoneNotificationCommand(context, intent, approved = false)
 			ACTION_TODO_DONE -> todoDone(context, intent)
 			ACTION_SNOOZE -> snooze(context, intent)
 		}
+	}
+
+	private fun phoneNotificationCommand(
+		context: Context,
+		intent: Intent,
+		approved: Boolean,
+	) {
+		val commandId = intent.getStringExtra(PhoneNotificationCommands.EXTRA_COMMAND_ID)?.trim().orEmpty()
+		if (commandId.isNotEmpty()) PhoneNotificationCommands.handleDecision(context, commandId, approved)
 	}
 
 	private fun inlineReply(context: Context, intent: Intent) {

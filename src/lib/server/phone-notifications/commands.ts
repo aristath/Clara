@@ -103,7 +103,13 @@ export function queuePhoneNotificationCommand(
 		if (!actionId) throw new Error("notification_action_id_required")
 		const metadata = actionMetadata(payload, actionId)
 		if (!metadata) throw new Error("notification_action_unavailable")
-		if (inputText && metadata.remoteInput !== true) throw new Error("notification_reply_unavailable")
+		const supportsFreeFormReply =
+			metadata.remoteInput === true &&
+			(Array.isArray(metadata.remoteInputs) ? metadata.remoteInputs : []).some(
+				(raw) => object(raw)?.freeForm === true,
+			)
+		if (inputText && !supportsFreeFormReply) throw new Error("notification_reply_unavailable")
+		if (!inputText && metadata.remoteInput === true) throw new Error("notification_reply_required")
 	}
 	if (args.action !== "invoke" && (actionId || inputText)) throw new Error("notification_action_arguments_invalid")
 	if (args.action !== "snooze" && args.snoozeMs !== undefined)
@@ -210,8 +216,19 @@ export function completePhoneNotificationCommand(
 	if (status !== "executed" && status !== "denied" && status !== "expired" && status !== "failed") {
 		throw new Error("notification_command_status_invalid")
 	}
+	const pending = db
+		.prepare(
+			`SELECT expires_at FROM phone_notification_commands
+			 WHERE id = ? AND device_pubkey = ? AND status = 'pending_confirmation'`,
+		)
+		.get(id, devicePubkey) as { expires_at: number } | undefined
+	if (!pending) return false
+	const terminalStatus = pending.expires_at <= now ? "expired" : status
 	const message = typeof payload.message === "string" ? payload.message.trim().slice(0, MAX_RESULT) : null
-	const encoded = JSON.stringify({ status, message })
+	const encoded = JSON.stringify({
+		status: terminalStatus,
+		message: terminalStatus === "expired" ? null : message,
+	})
 	return (
 		db
 			.prepare(
@@ -219,6 +236,33 @@ export function completePhoneNotificationCommand(
 			 SET status = ?, completed_at = ?, result_json = ?
 			 WHERE id = ? AND device_pubkey = ? AND status = 'pending_confirmation'`,
 			)
-			.run(status, now, encoded, id, devicePubkey).changes === 1
+			.run(terminalStatus, now, encoded, id, devicePubkey).changes === 1
 	)
+}
+
+export function phoneNotificationCommandStatus(
+	id: string,
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> | null {
+	if (!UUID.test(id)) throw new Error("notification_command_id_invalid")
+	const command = db
+		.prepare(
+			`SELECT id, notification_id, action_type, action_id, status, created_at, expires_at,
+			        completed_at, result_json
+			 FROM phone_notification_commands WHERE id = ?`,
+		)
+		.get(id) as (PhoneNotificationCommand & { result_json: string | null }) | undefined
+	if (!command) return null
+	const result = command.result_json ? object(JSON.parse(command.result_json)) : null
+	return {
+		id: command.id,
+		notification_id: command.notification_id,
+		action: command.action_type,
+		action_id: command.action_id,
+		status: command.status,
+		created_at: command.created_at,
+		expires_at: command.expires_at,
+		completed_at: command.completed_at,
+		message: typeof result?.message === "string" ? result.message : null,
+	}
 }

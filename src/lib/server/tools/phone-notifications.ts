@@ -1,6 +1,10 @@
 import { getSessionsHandle } from "$lib/server/core/user-db"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { queuePhoneNotificationCommand, type PhoneNotificationAction } from "../phone-notifications/commands"
+import {
+	phoneNotificationCommandStatus,
+	queuePhoneNotificationCommand,
+	type PhoneNotificationAction,
+} from "../phone-notifications/commands"
 import {
 	optionalBooleanArg,
 	optionalFiniteNumberArg,
@@ -157,6 +161,29 @@ export const phoneNotificationTools: BuiltinTool[] = [
 					expires_at: command.expires_at,
 				},
 			}
+		},
+	},
+	{
+		name: "phone_notification_command_status",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_notification_command_status",
+				description: "",
+				parameters: {
+					type: "object",
+					properties: {
+						command_id: { type: "string", description: "" },
+					},
+					required: ["command_id"],
+				},
+			},
+		},
+		execute: (args) => {
+			const command = phoneNotificationCommandStatus(requiredStringArg(args.command_id, "command_id"))
+			return command
+				? { ok: true, text: `Phone notification action is ${String(command.status)}.`, data: { command } }
+				: { ok: false, text: "Phone notification action was not found." }
 		},
 	},
 ]
