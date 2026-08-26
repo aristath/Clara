@@ -363,12 +363,18 @@ function chatSend(payload: Record<string, unknown>): WriteResult {
 	// transcripts are missing every user message.
 	appendChatMessage(sessionId, "user", content)
 
+	// Capture history before createPersistentChatRun inserts the empty assistant
+	// row that will receive this run's output. Feeding that placeholder back to
+	// the model makes the dialogue end in an assistant turn; toWireMessages then
+	// has to materialize it as "(performed a tool call)", which the model can
+	// echo as the entire response.
+	const messages = loadChatMessages(sessionId).map((message) => ({
+		role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
+		content: message.content,
+	}))
 	const run = createPersistentChatRun(sessionId)
 	void executeChatRun(run, {
-		messages: loadChatMessages(sessionId).map((message) => ({
-			role: message.role === "assistant" ? "assistant" : "user",
-			content: message.content,
-		})),
+		messages,
 		sessionId,
 		agentId: payloadAgent === null ? undefined : (payloadAgent ?? session.agent_id ?? undefined),
 		skillId,

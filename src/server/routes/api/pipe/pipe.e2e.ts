@@ -766,6 +766,11 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		}
 		expect(sawText).toBe(true)
 		expect(terminalStatus).toBe("done")
+		const firstDialogue = llmRequests[0]?.messages.filter(
+			(message) => message.role === "user" || message.role === "assistant",
+		)
+		expect(firstDialogue?.map((message) => message.content)).toEqual(["hi via pipe"])
+		expect(firstDialogue?.at(-1)?.role).toBe("user")
 
 		// Re-subscribe AFTER completion: the most-recent-run fallback must
 		// replay the buffered events and end again (the chat.send ack →
