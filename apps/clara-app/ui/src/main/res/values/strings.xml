@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 	<string name="ask_clara">Ask Clara</string>
+	<string name="actions_widget_name">Clara actions</string>
+	<string name="actions_widget_description">Start a chat, prompt, todo, agenda, or status view.</string>
+	<string name="quick_prompt_tile_name">Clara prompt</string>
+	<string name="shortcut_new_chat">New chat</string>
+	<string name="shortcut_new_chat_long">Start a new Clara chat</string>
+	<string name="shortcut_quick_prompt">Prompt</string>
+	<string name="shortcut_quick_prompt_long">Ask Clara</string>
+	<string name="shortcut_quick_todo">New todo</string>
+	<string name="shortcut_quick_todo_long">Create a Clara todo</string>
+	<string name="shortcut_agenda">Agenda</string>
+	<string name="shortcut_agenda_long">Open Clara agenda</string>
+	<string name="shortcut_status">Status</string>
+	<string name="shortcut_status_long">Open Clara status</string>
 	<string name="todo_widget_name">Clara todos</string>
 	<string name="todo_widget_description">Scroll every open Clara todo and complete items in one tap.</string>
 </resources>

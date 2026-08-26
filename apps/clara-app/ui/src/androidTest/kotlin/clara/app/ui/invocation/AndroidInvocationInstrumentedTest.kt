@@ -36,6 +36,10 @@ class AndroidInvocationInstrumentedTest {
 
 	@Before
 	fun pairOfflinePhone() {
+		runBlocking {
+			val uploads = LocalUploadStore(context)
+			uploads.pending().forEach { uploads.discard(it.uploadId) }
+		}
 		DataSyncService.unpair(context)
 		DataSyncService.savePairing(
 			context = context,
@@ -95,8 +99,10 @@ class AndroidInvocationInstrumentedTest {
 
 		ActivityScenario.launch(MainActivity::class.java).use {
 			it.onActivity { activity -> activity.acceptIntent(intent) }
-			compose.waitUntil(5_000) { runBlocking { LocalUploadStore(context).pending().isNotEmpty() } }
-			val pending = runBlocking { LocalUploadStore(context).pending().single() }
+			compose.waitUntil(5_000) {
+				runBlocking { LocalUploadStore(context).pending().any { pending -> pending.filename == "invocation.pdf" } }
+			}
+			val pending = runBlocking { LocalUploadStore(context).pending().single { it.filename == "invocation.pdf" } }
 			assertEquals(UploadPurpose.CHAT, pending.purpose)
 			assertEquals("invocation.pdf", pending.filename)
 			assertEquals("application/pdf", pending.mimeType)

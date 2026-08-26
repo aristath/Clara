@@ -24,6 +24,7 @@ class PhoneAccessScreenInstrumentedTest {
 					onRequestAssistant = { actions += "assistant" },
 					onRequestMicrophone = { actions += "microphone" },
 					onOpenAssistantSettings = { actions += "settings" },
+					onAddQuickSettingsTile = { actions += "tile" },
 				)
 			}
 		}
@@ -32,7 +33,8 @@ class PhoneAccessScreenInstrumentedTest {
 		compose.onNodeWithText("Microphone off", substring = true).assertTextContains("text remains available", substring = true)
 		compose.onNodeWithText("Choose Clara").performClick()
 		compose.onNodeWithText("Allow microphone").performClick()
-		compose.runOnIdle { assertEquals(listOf("assistant", "microphone"), actions) }
+		compose.onNodeWithText("Add tile").performClick()
+		compose.runOnIdle { assertEquals(listOf("assistant", "microphone", "tile"), actions) }
 	}
 
 	@Test
@@ -45,12 +47,15 @@ class PhoneAccessScreenInstrumentedTest {
 					onRequestAssistant = { actions += "assistant" },
 					onRequestMicrophone = { actions += "microphone" },
 					onOpenAssistantSettings = { actions += "settings" },
+					quickSettingsTileStatus = "Already in Quick Settings",
+					onAddQuickSettingsTile = { actions += "tile" },
 				)
 			}
 		}
 
 		compose.onNodeWithText("Clara is the default").assertIsDisplayed()
 		compose.onNodeWithText("Microphone allowed").assertIsDisplayed()
+		compose.onNodeWithText("Already in Quick Settings").assertIsDisplayed()
 		compose.onNodeWithText("Change").performClick()
 		compose.runOnIdle { assertEquals(listOf("settings"), actions) }
 	}

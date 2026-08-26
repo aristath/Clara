@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	android:id="@+id/actions_widget_root"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	android:background="@drawable/widget_background"
+	android:orientation="vertical"
+	android:paddingStart="16dp"
+	android:paddingTop="13dp"
+	android:paddingEnd="16dp"
+	android:paddingBottom="12dp">
+
+	<LinearLayout
+		android:layout_width="match_parent"
+		android:layout_height="30dp"
+		android:gravity="center_vertical"
+		android:orientation="horizontal">
+
+		<TextView
+			android:id="@+id/actions_widget_name"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:fontFamily="sans-serif-medium"
+			android:letterSpacing="0.12"
+			android:text="CLARA"
+			android:textColor="@color/widget_ink"
+			android:textSize="12sp" />
+
+		<TextView
+			android:id="@+id/actions_widget_section"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:layout_marginStart="8dp"
+			android:fontFamily="monospace"
+			android:text="ACTIONS"
+			android:textColor="@color/widget_accent"
+			android:textSize="10sp" />
+	</LinearLayout>
+
+	<TextView
+		android:id="@+id/actions_widget_rule"
+		android:layout_width="match_parent"
+		android:layout_height="1dp"
+		android:background="@color/widget_rule" />
+
+	<LinearLayout
+		android:layout_width="match_parent"
+		android:layout_height="0dp"
+		android:layout_weight="1"
+		android:gravity="center_vertical"
+		android:orientation="horizontal">
+
+		<TextView
+			android:id="@+id/action_new_chat"
+			style="@style/ClaraActionWidgetButton"
+			android:contentDescription="Start a new Clara chat"
+			android:text="New chat" />
+
+		<TextView
+			android:id="@+id/action_quick_prompt"
+			style="@style/ClaraActionWidgetButton"
+			android:contentDescription="Open a quick Clara prompt"
+			android:text="Prompt" />
+
+		<TextView
+			android:id="@+id/action_quick_todo"
+			style="@style/ClaraActionWidgetButton"
+			android:contentDescription="Create a Clara todo"
+			android:text="Todo" />
+	</LinearLayout>
+
+	<LinearLayout
+		android:layout_width="match_parent"
+		android:layout_height="0dp"
+		android:layout_weight="1"
+		android:gravity="center_vertical"
+		android:orientation="horizontal">
+
+		<TextView
+			android:id="@+id/action_agenda"
+			style="@style/ClaraActionWidgetButton"
+			android:contentDescription="Open the Clara agenda"
+			android:text="Agenda" />
+
+		<TextView
+			android:id="@+id/action_status"
+			style="@style/ClaraActionWidgetButton"
+			android:contentDescription="Open Clara connection status"
+			android:text="Status" />
+
+		<TextView
+			android:layout_width="0dp"
+			android:layout_height="1dp"
+			android:layout_weight="1" />
+	</LinearLayout>
+</LinearLayout>
