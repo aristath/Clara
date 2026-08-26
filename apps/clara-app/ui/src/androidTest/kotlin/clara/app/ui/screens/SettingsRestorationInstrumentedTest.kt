@@ -115,7 +115,7 @@ class SettingsRestorationInstrumentedTest {
 		restoration.setContent { ClaraTheme { SettingsScreen(repository) } }
 
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
-		onNodeWithTag("settings-sections").performScrollToIndex(4)
+		onNodeWithTag("settings-sections").performScrollToIndex(5)
 		onNodeWithText("Tools").performClick()
 		onNodeWithTag("permission:chat:default:deny").performScrollTo().performClick()
 		waitUntil(timeoutMillis = 5_000) {
@@ -143,7 +143,8 @@ class SettingsRestorationInstrumentedTest {
 		restoration.setContent { ClaraTheme { SettingsScreen(repository) } }
 
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
-		onNodeWithText("Memory").performScrollTo().performClick()
+		onNodeWithTag("settings-sections").performScrollToIndex(4)
+		onNodeWithText("Memory").performClick()
 		onNodeWithTag("Memory collection").performScrollTo().performTextReplacement("phone_memories")
 		onNodeWithTag("Vector store config").performScrollTo().performTextReplacement("{\"host\":\"db\",\"password\":\"vector-secret\"}")
 		onNodeWithTag("Embedding API key").performScrollTo().performTextInput("embedding-secret")
@@ -183,7 +184,7 @@ class SettingsRestorationInstrumentedTest {
 		restoration.setContent { ClaraTheme { SettingsScreen(repository) } }
 
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
-		onNodeWithTag("settings-sections").performScrollToIndex(5)
+		onNodeWithTag("settings-sections").performScrollToIndex(6)
 		onNodeWithText("Servers").performClick()
 		onNodeWithText("private").performClick()
 		onNodeWithTag("mcp-value:Authorization").performScrollTo().performTextInput("Bearer restored")
