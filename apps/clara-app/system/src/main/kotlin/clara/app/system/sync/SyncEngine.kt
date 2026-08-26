@@ -141,6 +141,7 @@ class SyncEngine(
 				buildJsonObject {
 					put("id", JsonPrimitive(st.cursorId.toString()))
 					put("del", JsonPrimitive(st.cursorDel.toString()))
+					if (entity == "messages") put("upd", JsonPrimitive(st.cursorUpd.toString()))
 				}
 		}
 		for (entity in stateEntities) {
@@ -156,7 +157,8 @@ class SyncEngine(
 			val obj = cur as? JsonObject ?: continue
 			val id = obj["id"]?.jsonPrimitive?.longOrNull ?: 0L
 			val del = obj["del"]?.jsonPrimitive?.longOrNull ?: 0L
-			db.setSyncState(entity, "log", id, del, null)
+			val upd = obj["upd"]?.jsonPrimitive?.longOrNull ?: 0L
+			db.setSyncState(entity, "log", id, del, null, upd)
 		}
 		for (entity in stateEntities) {
 			val cur = state.cursors[entity] ?: continue

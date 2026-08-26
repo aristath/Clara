@@ -110,6 +110,8 @@ export interface AuthRejectFrame extends PipeFrame {
 export interface LogCursor {
 	id: number
 	del: number
+	/** Optional high-water mark for mutable-row revisions (currently messages). */
+	upd?: number
 }
 
 export type SyncCursors = Record<string, LogCursor | string | null | undefined>

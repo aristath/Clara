@@ -49,6 +49,20 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun messageUpdateCursorSurvivesReopen() {
+		MirrorDb(context).use { db ->
+			db.setSyncState("messages", "log", cursorId = 42, cursorDel = 3, version = null, cursorUpd = 9)
+		}
+
+		MirrorDb(context).use { reopened ->
+			val state = reopened.getSyncState("messages")
+			assertEquals(42L, state?.cursorId)
+			assertEquals(3L, state?.cursorDel)
+			assertEquals(9L, state?.cursorUpd)
+		}
+	}
+
+	@Test
 	fun outboxSeparatesTerminalFailuresFromRetryableBackoff() {
 		MirrorDb(context).use { db ->
 			val payload = buildJsonObject { put("title", "Call the bank") }
@@ -132,6 +146,11 @@ class MirrorDbInstrumentedTest {
 			}
 			assertTrue("status" in columns)
 			assertTrue("next_attempt_at" in columns)
+			val syncColumns = mutableSetOf<String>()
+			upgraded.readableDatabase.rawQuery("PRAGMA table_info(sync_state)", null).use {
+				while (it.moveToNext()) syncColumns += it.getString(it.getColumnIndexOrThrow("name"))
+			}
+			assertTrue("cursor_upd" in syncColumns)
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='drafts'", null).use { it.moveToFirst() })
 		}
 	}

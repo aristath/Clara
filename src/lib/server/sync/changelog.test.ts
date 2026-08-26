@@ -41,7 +41,7 @@ interface LogDelta {
 	kind: "log"
 	added: Record<string, unknown>[]
 	deleted: number[]
-	cursor: { id: number; del: number }
+	cursor: { id: number; del: number; upd?: number }
 }
 interface StateDelta {
 	kind: "state"
@@ -157,7 +157,7 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		const messages = logDeltaOf(res, "messages")
 		expect(messages.added).toHaveLength(2)
 		expect(messages.added[0].content).toBe("hello")
-		expect(messages.cursor).toEqual({ id: 2, del: 0 })
+		expect(messages.cursor).toEqual({ id: 2, del: 0, upd: 0 })
 		expect(messages.deleted).toEqual([])
 
 		const runs = logDeltaOf(res, "runs")
@@ -220,6 +220,23 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 			expect(delta.version).toBe(stateDeltaOf(res, entity).version)
 			expect(delta.snapshot).toBeUndefined()
 		}
+	})
+
+	it("reports in-place message revisions once through the update cursor", async () => {
+		seedSession("s-update")
+		const inserted = userDb.stmts.insertMessage.run("s-update", "assistant", "", Date.now())
+		const before = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+
+		userDb.stmts.updateMessageContent.run("final answer", inserted.lastInsertRowid)
+		const after = (await computeUserSync(resCursors(before), 500, stores)) as unknown as SyncResponse
+		const messages = logDeltaOf(after, "messages")
+		expect(messages.added).toEqual([
+			expect.objectContaining({ id: Number(inserted.lastInsertRowid), content: "final answer" }),
+		])
+		expect(messages.cursor.upd).toBeGreaterThan(0)
+
+		const replay = (await computeUserSync(resCursors(after), 500, stores)) as unknown as SyncResponse
+		expect(logDeltaOf(replay, "messages").added).toEqual([])
 	})
 
 	it("session delete cascades to tombstones exactly once", async () => {
