@@ -647,7 +647,9 @@ internal object DisplayContent {
 		while (cursor < content.length) {
 			val thinkStart = content.indexOf("<think>", cursor).takeIf { it >= 0 }
 			val toolStart = content.indexOf(TOOL_TRACE_START, cursor).takeIf { it >= 0 }
-			val next = listOfNotNull(thinkStart, toolStart).minOrNull()
+			val legacyTool = LEGACY_TOOL_MARKER.find(content, cursor)
+			val legacyToolStart = legacyTool?.range?.first
+			val next = listOfNotNull(thinkStart, toolStart, legacyToolStart).minOrNull()
 			if (next == null) {
 				appendText(content.substring(cursor))
 				break
@@ -677,6 +679,13 @@ internal object DisplayContent {
 						}
 						cursor = end + TOOL_TRACE_END.length
 					}
+				}
+
+				legacyToolStart -> {
+					val marker = legacyTool ?: continue
+					parts += ChatPart.Tool(marker.groupValues[1].trim(), "", result = false, error = false)
+					changed = true
+					cursor = marker.range.last + 1
 				}
 			}
 		}
@@ -727,11 +736,12 @@ internal object DisplayContent {
 
 	private const val TOOL_TRACE_START = "<!-- clara-tool-trace:start -->"
 	private const val TOOL_TRACE_END = "<!-- clara-tool-trace:end -->"
+	private val LEGACY_TOOL_MARKER = Regex("\\[calling tools: ([^]]+)]")
 }
 
 internal val CHAT_MESSAGE_ORDER: Comparator<ChatMsg> =
-	compareBy<ChatMsg> { it.createdAt }
-		.thenBy { it.id.toLongOrNull() ?: Long.MAX_VALUE }
+	compareBy<ChatMsg> { it.id.toLongOrNull() ?: Long.MAX_VALUE }
+		.thenBy { it.createdAt }
 
 fun encodedChatContent(
 	text: String,

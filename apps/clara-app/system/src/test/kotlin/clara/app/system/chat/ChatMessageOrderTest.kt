@@ -5,11 +5,11 @@ import org.junit.jupiter.api.Test
 
 class ChatMessageOrderTest {
 	@Test
-	fun `message ids break timestamp ties chronologically`() {
+	fun `append-only message ids own chronology when timestamps go backwards`() {
 		val messages =
 			listOf(
 				ChatMsg("12", "assistant", "second", 1_000),
-				ChatMsg("11", "user", "first", 1_000),
+				ChatMsg("11", "user", "first", 2_000),
 				ChatMsg("13", "user", "third", 1_001),
 			)
 

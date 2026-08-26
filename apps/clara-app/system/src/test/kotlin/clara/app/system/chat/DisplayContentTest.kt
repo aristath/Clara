@@ -127,4 +127,24 @@ Tool call: `search`
 			rendered.parts,
 		)
 	}
+
+	@Test
+	fun `legacy tool markers remain collapsed and chronological`() {
+		val rendered =
+			DisplayContent.render(
+				"<think>plan</think>Before\n[calling tools: read_file]\n<think>inspect</think>After",
+			)
+
+		assertEquals(
+			listOf(
+				ChatPart.Thinking("plan"),
+				ChatPart.Text("Before\n"),
+				ChatPart.Tool("read_file", "", result = false, error = false),
+				ChatPart.Text("\n"),
+				ChatPart.Thinking("inspect"),
+				ChatPart.Text("After"),
+			),
+			rendered.parts,
+		)
+	}
 }
