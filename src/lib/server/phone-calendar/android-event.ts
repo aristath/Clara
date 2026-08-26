@@ -210,7 +210,7 @@ export function claraEventToPhoneCalendarEvent(
 		all_day: event.allDay,
 		dtstart: start,
 		dtend: end,
-		duration: event.duration,
+		duration: source.duration === null ? null : event.duration,
 		event_time_zone: typeof event.at.timeZone === "string" ? event.at.timeZone : source.event_time_zone,
 		rrule: claraRecurrenceToAndroid(event.recurrence),
 		reminders,
