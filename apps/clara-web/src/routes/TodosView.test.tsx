@@ -29,6 +29,11 @@ function todo(id: number, title: string, sortOrder: number, dependencyIds: numbe
 		createdAt: 1,
 		updatedAt: 1,
 		completedAt: null,
+		archivedAt: null,
+		recurrence: null,
+		recurrenceSeriesId: null,
+		recurrenceParentId: null,
+		recurrenceIndex: 0,
 	}
 }
 

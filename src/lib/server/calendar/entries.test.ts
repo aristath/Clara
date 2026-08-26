@@ -29,6 +29,11 @@ function todo(overrides: Partial<TodoItem> = {}): TodoItem {
 		createdAt: 1,
 		updatedAt: 1,
 		completedAt: null,
+		archivedAt: null,
+		recurrence: null,
+		recurrenceSeriesId: null,
+		recurrenceParentId: null,
+		recurrenceIndex: 0,
 		...overrides,
 	}
 }

@@ -22,6 +22,8 @@ export async function PATCH({ params, request }: RequestEvent) {
 	if (isObject(body.dueAt) || body.dueAt === null) patch.dueAt = body.dueAt
 	if (isObject(body.metadata)) patch.metadata = body.metadata
 	if (typeof body.sortOrder === "number" || body.sortOrder === null) patch.sortOrder = body.sortOrder
+	if (typeof body.archived === "boolean") patch.archived = body.archived
+	if (isObject(body.recurrence) || body.recurrence === null) patch.recurrence = body.recurrence
 	let item
 	try {
 		item = getTodoHandle().updateItem(id, patch)

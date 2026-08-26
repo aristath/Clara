@@ -1,8 +1,10 @@
 import Database from "better-sqlite3"
 import type { Database as DatabaseType } from "better-sqlite3"
+import { randomUUID } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { CLARA_DIR } from "../core/paths"
+import { nextRecurrenceDateParts, normalizeRecurrenceRule, type RecurrenceRule } from "../events/store"
 
 const TODO_DB_PATH = join(CLARA_DIR, "todos.sqlite")
 
@@ -18,6 +20,7 @@ interface TodoDateParts extends JsonObject {
 	hour?: number
 	minute?: number
 	second?: number
+	timeZone?: string
 }
 
 export interface TodoItem {
@@ -34,6 +37,11 @@ export interface TodoItem {
 	createdAt: number
 	updatedAt: number
 	completedAt: number | null
+	archivedAt: number | null
+	recurrence: RecurrenceRule | null
+	recurrenceSeriesId: string | null
+	recurrenceParentId: number | null
+	recurrenceIndex: number
 }
 
 export interface TodoItemInput {
@@ -46,6 +54,8 @@ export interface TodoItemInput {
 	dueAt?: JsonObject | null
 	metadata?: JsonObject
 	sortOrder?: number | null
+	archived?: boolean
+	recurrence?: JsonObject | null
 }
 
 export interface TodoItemPatch {
@@ -58,11 +68,14 @@ export interface TodoItemPatch {
 	dueAt?: JsonObject | null
 	metadata?: JsonObject
 	sortOrder?: number | null
+	archived?: boolean
+	recurrence?: JsonObject | null
 }
 
-interface TodoQuery {
+export interface TodoQuery {
 	query?: string
 	done?: boolean
+	archived?: boolean | "all"
 }
 
 interface TodoItemRow {
@@ -78,6 +91,11 @@ interface TodoItemRow {
 	created_at: number
 	updated_at: number
 	completed_at: number | null
+	archived_at: number | null
+	recurrence: string | null
+	recurrence_series_id: string | null
+	recurrence_parent_id: number | null
+	recurrence_index: number
 }
 
 export interface TodoHandle {
@@ -123,8 +141,33 @@ function initializeTodoSchema(db: DatabaseType): void {
 	    sort_order REAL NOT NULL DEFAULT 0,
 	    created_at INTEGER NOT NULL,
 	    updated_at INTEGER NOT NULL,
-	    completed_at INTEGER
+	    completed_at INTEGER,
+	    archived_at INTEGER,
+	    recurrence JSON CHECK (recurrence IS NULL OR json_valid(recurrence)),
+	    recurrence_series_id TEXT,
+	    recurrence_parent_id INTEGER REFERENCES todo_items(id) ON DELETE SET NULL,
+	    recurrence_index INTEGER NOT NULL DEFAULT 0 CHECK (recurrence_index >= 0)
 	  )
+	`)
+	const columns = db.prepare(`PRAGMA table_info(todo_items)`).all() as { name: string }[]
+	const columnNames = new Set(columns.map((column) => column.name))
+	if (!columnNames.has("archived_at")) db.exec(`ALTER TABLE todo_items ADD COLUMN archived_at INTEGER`)
+	if (!columnNames.has("recurrence")) db.exec(`ALTER TABLE todo_items ADD COLUMN recurrence JSON`)
+	if (!columnNames.has("recurrence_series_id")) db.exec(`ALTER TABLE todo_items ADD COLUMN recurrence_series_id TEXT`)
+	if (!columnNames.has("recurrence_parent_id"))
+		db.exec(
+			`ALTER TABLE todo_items ADD COLUMN recurrence_parent_id INTEGER REFERENCES todo_items(id) ON DELETE SET NULL`,
+		)
+	if (!columnNames.has("recurrence_index"))
+		db.exec(`ALTER TABLE todo_items ADD COLUMN recurrence_index INTEGER NOT NULL DEFAULT 0`)
+	db.exec(`
+	  CREATE UNIQUE INDEX IF NOT EXISTS idx_todo_recurrence_parent
+	    ON todo_items(recurrence_parent_id)
+	    WHERE recurrence_parent_id IS NOT NULL;
+	  CREATE INDEX IF NOT EXISTS idx_todo_recurrence_series
+	    ON todo_items(recurrence_series_id, recurrence_index);
+	  CREATE INDEX IF NOT EXISTS idx_todo_archived
+	    ON todo_items(archived_at, done, sort_order, id);
 	`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS todo_dependencies (
@@ -145,9 +188,11 @@ function initializeTodoSchema(db: DatabaseType): void {
 function buildTodoHandle(db: DatabaseType): TodoHandle {
 	const insertItem = db.prepare(`
 	  INSERT INTO todo_items
-	    (title, description, done, priority, tags, due_at, metadata, sort_order, created_at, updated_at, completed_at)
+	    (title, description, done, priority, tags, due_at, metadata, sort_order, created_at, updated_at,
+	     completed_at, archived_at, recurrence, recurrence_series_id, recurrence_parent_id, recurrence_index)
 	  VALUES
-	    (@title, @description, @done, @priority, @tags, @dueAt, @metadata, @sortOrder, @createdAt, @updatedAt, @completedAt)
+	    (@title, @description, @done, @priority, @tags, @dueAt, @metadata, @sortOrder, @createdAt, @updatedAt,
+	     @completedAt, @archivedAt, @recurrence, @recurrenceSeriesId, @recurrenceParentId, @recurrenceIndex)
 	  RETURNING *
 	`)
 	const getItem = db.prepare(`SELECT * FROM todo_items WHERE id = ?`)
@@ -162,10 +207,16 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 	      metadata = @metadata,
 	      sort_order = @sortOrder,
 	      updated_at = @updatedAt,
-	      completed_at = @completedAt
+	      completed_at = @completedAt,
+	      archived_at = @archivedAt,
+	      recurrence = @recurrence,
+	      recurrence_series_id = @recurrenceSeriesId,
+	      recurrence_parent_id = @recurrenceParentId,
+	      recurrence_index = @recurrenceIndex
 	  WHERE id = @id
 	  RETURNING *
 	`)
+	const getRecurrenceSuccessor = db.prepare(`SELECT * FROM todo_items WHERE recurrence_parent_id = ?`)
 	const deleteItem = db.prepare(`DELETE FROM todo_items WHERE id = ?`)
 	const listDependentIds = db.prepare(`
 	  SELECT todo_id
@@ -212,6 +263,7 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 		const stored = storedFields(input)
 		validateDependencies(db, null, stored.dependencyIds)
 		if (done) validateCanComplete(stored.dependencyIds)
+		const recurrenceSeriesId = stored.recurrenceRule ? randomUUID() : null
 		const row = insertItem.get({
 			...stored,
 			done: done ? 1 : 0,
@@ -219,9 +271,15 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 			createdAt: now,
 			updatedAt: now,
 			completedAt: done ? now : null,
+			archivedAt: input.archived === true ? now : null,
+			recurrenceSeriesId,
+			recurrenceParentId: null,
+			recurrenceIndex: 0,
 		}) as TodoItemRow
 		replaceDependencies(row.id, stored.dependencyIds, now)
-		return mapTodoItem(row, stored.dependencyIds)
+		const item = mapTodoItem(row, stored.dependencyIds)
+		if (done) createRecurrenceSuccessor(item, now)
+		return item
 	})
 	const updateItemWithDependencies = db.transaction((id: number, patch: TodoItemPatch) => {
 		const currentRow = getItem.get(requiredId(id)) as TodoItemRow | undefined
@@ -237,6 +295,7 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 			dependencyIds: Object.hasOwn(patch, "dependencyIds") ? patch.dependencyIds : current.dependencyIds,
 			dueAt: Object.hasOwn(patch, "dueAt") ? patch.dueAt : current.dueAt,
 			metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
+			recurrence: Object.hasOwn(patch, "recurrence") ? patch.recurrence : current.recurrence,
 		})
 		validateDependencies(db, id, stored.dependencyIds)
 		const dependenciesChanged =
@@ -246,6 +305,12 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 		const sortOrder =
 			Object.hasOwn(patch, "sortOrder") && patch.sortOrder != null ? patch.sortOrder : current.sortOrder
 		const completedAt = done ? (current.completedAt ?? now) : null
+		const archivedAt = Object.hasOwn(patch, "archived")
+			? patch.archived === true
+				? (current.archivedAt ?? now)
+				: null
+			: current.archivedAt
+		const recurrenceSeriesId = current.recurrenceSeriesId ?? (stored.recurrenceRule ? randomUUID() : null)
 		const row = updateItem.get({
 			id,
 			...stored,
@@ -253,9 +318,15 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 			sortOrder,
 			updatedAt: now,
 			completedAt,
+			archivedAt,
+			recurrenceSeriesId,
+			recurrenceParentId: current.recurrenceParentId,
+			recurrenceIndex: current.recurrenceIndex,
 		}) as TodoItemRow
 		replaceDependencies(id, stored.dependencyIds, now)
-		return mapTodoItem(row, stored.dependencyIds)
+		const item = mapTodoItem(row, stored.dependencyIds)
+		if (done && stored.recurrenceRule) createRecurrenceSuccessor(item, now)
+		return item
 	})
 	const deleteItemWithDependencyTouch = db.transaction((id: number) => {
 		const dependentIds = (listDependentIds.all(id) as { todo_id: number }[]).map((row) => row.todo_id)
@@ -287,8 +358,45 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 			return (listItems.all() as TodoItemRow[])
 				.map((row) => mapTodoItem(row, dependenciesByTodoId.get(row.id) ?? []))
 				.filter((item) => input.done === undefined || item.done === input.done)
+				.filter((item) =>
+					input.archived === "all"
+						? true
+						: input.archived === true
+							? item.archivedAt !== null
+							: item.archivedAt === null,
+				)
 				.filter((item) => !query || itemMatchesQuery(item, query))
 		},
+	}
+
+	function createRecurrenceSuccessor(item: TodoItem, now: number): TodoItem | null {
+		if (!item.recurrence || !item.dueAt) return null
+		const existing = getRecurrenceSuccessor.get(item.id) as TodoItemRow | undefined
+		if (existing) return mapTodoItem(existing, dependencyIdsFor(existing.id))
+		const nextDueAt = nextRecurrenceDateParts(item.dueAt, item.recurrence) as TodoDateParts | null
+		if (!nextDueAt) return null
+		const nextRule = remainingRecurrenceRule(item.recurrence)
+		if (!nextRule) return null
+		const row = insertItem.get({
+			title: item.title,
+			description: item.description,
+			done: 0,
+			priority: item.priority,
+			tags: JSON.stringify(item.tags),
+			dueAt: JSON.stringify(nextDueAt),
+			metadata: JSON.stringify(item.metadata),
+			sortOrder: item.sortOrder,
+			createdAt: now,
+			updatedAt: now,
+			completedAt: null,
+			archivedAt: null,
+			recurrence: JSON.stringify(nextRule),
+			recurrenceSeriesId: item.recurrenceSeriesId ?? randomUUID(),
+			recurrenceParentId: item.id,
+			recurrenceIndex: item.recurrenceIndex + 1,
+		}) as TodoItemRow
+		replaceDependencies(row.id, item.dependencyIds, now)
+		return mapTodoItem(row, item.dependencyIds)
 	}
 
 	function dependencyIdsFor(id: number): number[] {
@@ -334,16 +442,23 @@ function storedFields(input: {
 	dependencyIds?: number[]
 	dueAt?: JsonObject | null
 	metadata?: JsonObject
+	recurrence?: JsonObject | null
 }) {
 	const dependencyIds = normalizeDependencyIds(input.dependencyIds)
+	const dueAt = input.dueAt === undefined || input.dueAt === null ? null : normalizeDueAt(input.dueAt)
+	const recurrenceRule =
+		input.recurrence === undefined || input.recurrence === null ? null : normalizeRecurrenceRule(input.recurrence)
+	if (recurrenceRule && !dueAt) throw new Error("recurrence requires due_at")
 	return {
 		title: requiredText(input.title, "title"),
 		description: typeof input.description === "string" ? input.description : "",
 		priority: normalizePriority(input.priority),
 		tags: JSON.stringify(normalizeTags(input.tags)),
 		dependencyIds,
-		dueAt: input.dueAt === undefined || input.dueAt === null ? null : JSON.stringify(normalizeDueAt(input.dueAt)),
+		dueAt: dueAt === null ? null : JSON.stringify(dueAt),
 		metadata: encodeJsonObject(input.metadata ?? {}, "metadata"),
+		recurrence: recurrenceRule === null ? null : JSON.stringify(recurrenceRule),
+		recurrenceRule,
 	}
 }
 
@@ -358,6 +473,8 @@ export function itemMatchesQuery(item: TodoItem, query: string): boolean {
 		item.dependencyIds.join(" "),
 		JSON.stringify(item.metadata),
 		JSON.stringify(item.dueAt),
+		JSON.stringify(item.recurrence),
+		item.archivedAt === null ? "active" : "archived",
 	]
 		.join(" ")
 		.toLocaleLowerCase()
@@ -383,7 +500,18 @@ function mapTodoItem(row: TodoItemRow, dependencyIds: number[]): TodoItem {
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
 		completedAt: row.completed_at,
+		archivedAt: row.archived_at,
+		recurrence: row.recurrence === null ? null : normalizeRecurrenceRule(JSON.parse(row.recurrence)),
+		recurrenceSeriesId: row.recurrence_series_id,
+		recurrenceParentId: row.recurrence_parent_id,
+		recurrenceIndex: row.recurrence_index,
 	}
+}
+
+function remainingRecurrenceRule(current: RecurrenceRule): RecurrenceRule | null {
+	if (current.count === undefined) return current
+	if (current.count <= 1) return null
+	return { ...current, count: current.count - 1 }
 }
 
 function backfillDependencyTable(db: DatabaseType): void {
@@ -514,11 +642,25 @@ function normalizeDueAt(value: unknown): TodoDateParts {
 	const hour = optionalDatePart(parts.hour, "due_at.hour", 0, 23)
 	const minute = optionalDatePart(parts.minute, "due_at.minute", 0, 59)
 	const second = optionalDatePart(parts.second, "due_at.second", 0, 59)
+	const timeZone = normalizeTimeZone(parts.timeZone, "due_at.timeZone")
 	if (day > maxMonthDay(month, year)) throw new Error("due_at has invalid date parts")
 	if (hour !== null) result.hour = hour
 	if (minute !== null) result.minute = minute
 	if (second !== null) result.second = second
+	if (timeZone !== null) result.timeZone = timeZone
 	return result
+}
+
+function normalizeTimeZone(value: unknown, field: string): string | null {
+	if (value === undefined || value === null) return null
+	if (typeof value !== "string" || !value.trim()) throw new Error(`${field} must be an IANA time-zone identifier`)
+	const timeZone = value.trim()
+	try {
+		new Intl.DateTimeFormat("en-US", { timeZone }).format(0)
+	} catch {
+		throw new Error(`${field} must be an IANA time-zone identifier`)
+	}
+	return timeZone
 }
 
 function requiredDatePart(value: unknown, field: string, min: number, max: number): number {

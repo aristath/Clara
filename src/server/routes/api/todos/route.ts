@@ -6,8 +6,14 @@ import { errorMessage } from "@clara/shared"
 export function GET({ url }: RequestEvent) {
 	const query = url.searchParams.get("q") ?? undefined
 	const doneParam = url.searchParams.get("done")
+	if (doneParam !== null && doneParam !== "true" && doneParam !== "false") error(400, "done must be true or false")
+	const archivedParam = url.searchParams.get("archived")
+	if (archivedParam !== null && !["true", "false", "all"].includes(archivedParam))
+		error(400, "archived must be true, false, or all")
 	const done = doneParam === null ? undefined : doneParam === "true"
-	return json({ todos: getTodoHandle().queryItems({ query, done }) })
+	const archived =
+		archivedParam === null || archivedParam === "false" ? false : archivedParam === "true" ? true : "all"
+	return json({ todos: getTodoHandle().queryItems({ query, done, archived }) })
 }
 
 export async function POST({ request }: RequestEvent) {
@@ -24,6 +30,8 @@ export async function POST({ request }: RequestEvent) {
 			dueAt: isObject(body.dueAt) ? body.dueAt : body.dueAt === null ? null : undefined,
 			metadata: isObject(body.metadata) ? body.metadata : undefined,
 			sortOrder: typeof body.sortOrder === "number" ? body.sortOrder : undefined,
+			archived: body.archived === true,
+			recurrence: isObject(body.recurrence) ? body.recurrence : body.recurrence === null ? null : undefined,
 		})
 		return json(item, { status: 201 })
 	} catch (err) {

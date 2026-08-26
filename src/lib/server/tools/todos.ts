@@ -19,6 +19,7 @@ const dueAtSchema = {
 		hour: { type: "integer", minimum: 0, maximum: 23, description: "Hour from 0 to 23." },
 		minute: { type: "integer", minimum: 0, maximum: 59, description: "Minute from 0 to 59." },
 		second: { type: "integer", minimum: 0, maximum: 59, description: "Second from 0 to 59." },
+		timeZone: { type: "string", description: "IANA time zone, for example Europe/Athens." },
 	},
 	required: ["year", "month", "day"],
 } as const
@@ -27,6 +28,47 @@ const nullableDueAtSchema = { anyOf: [dueAtSchema, { type: "null" }] } as const
 const prioritySchema = { type: "string", enum: TODO_PRIORITIES } as const
 const tagsSchema = { type: "array", items: { type: "string" } } as const
 const dependencyIdsSchema = { type: "array", items: { type: "integer", minimum: 1 } } as const
+const recurrenceSchema = {
+	type: "object",
+	additionalProperties: false,
+	properties: {
+		"@type": { type: "string", enum: ["RecurrenceRule"] },
+		frequency: {
+			type: "string",
+			enum: ["yearly", "monthly", "weekly", "daily", "hourly", "minutely", "secondly"],
+		},
+		interval: { type: "integer", minimum: 1 },
+		firstDayOfWeek: { type: "string", enum: ["mo", "tu", "we", "th", "fr", "sa", "su"] },
+		byDay: {
+			type: "array",
+			minItems: 1,
+			items: {
+				type: "object",
+				additionalProperties: false,
+				properties: {
+					"@type": { type: "string", enum: ["NDay"] },
+					day: { type: "string", enum: ["mo", "tu", "we", "th", "fr", "sa", "su"] },
+					nthOfPeriod: { type: "integer", minimum: -53, maximum: 53 },
+				},
+				required: ["@type", "day"],
+			},
+		},
+		byMonth: { type: "array", minItems: 1, items: { type: "string" } },
+		byMonthDay: { type: "array", minItems: 1, items: { type: "integer", minimum: -31, maximum: 31 } },
+		byYearDay: { type: "array", minItems: 1, items: { type: "integer", minimum: -366, maximum: 366 } },
+		byWeekNo: { type: "array", minItems: 1, items: { type: "integer", minimum: -53, maximum: 53 } },
+		byHour: { type: "array", minItems: 1, items: { type: "integer", minimum: 0, maximum: 23 } },
+		byMinute: { type: "array", minItems: 1, items: { type: "integer", minimum: 0, maximum: 59 } },
+		bySecond: { type: "array", minItems: 1, items: { type: "integer", minimum: 0, maximum: 60 } },
+		bySetPosition: { type: "array", minItems: 1, items: { type: "integer", minimum: -366, maximum: 366 } },
+		count: { type: "integer", minimum: 1 },
+		until: { type: "string" },
+		rscale: { type: "string", enum: ["gregorian"] },
+		skip: { type: "string", enum: ["omit"] },
+	},
+	required: ["@type", "frequency"],
+} as const
+const nullableRecurrenceSchema = { anyOf: [recurrenceSchema, { type: "null" }] } as const
 
 export const todoTools: BuiltinTool[] = [
 	{
@@ -45,6 +87,7 @@ export const todoTools: BuiltinTool[] = [
 						tags: { ...tagsSchema, description: "" },
 						dependency_ids: { ...dependencyIdsSchema, description: "" },
 						due_at: { ...nullableDueAtSchema, description: "" },
+						recurrence: { ...nullableRecurrenceSchema, description: "" },
 						metadata: { type: "object", description: "" },
 					},
 					required: ["title"],
@@ -59,6 +102,7 @@ export const todoTools: BuiltinTool[] = [
 				tags: optionalTagsArg(args.tags),
 				dependencyIds: optionalDependencyIdsArg(args.dependency_ids),
 				dueAt: optionalNullableJsonObjectArg(args.due_at, "due_at"),
+				recurrence: optionalNullableJsonObjectArg(args.recurrence, "recurrence"),
 				metadata: jsonObjectArg(args.metadata, "metadata"),
 			})
 			return {
@@ -86,6 +130,8 @@ export const todoTools: BuiltinTool[] = [
 						tags: { ...tagsSchema, description: "" },
 						dependency_ids: { ...dependencyIdsSchema, description: "" },
 						due_at: { ...nullableDueAtSchema, description: "" },
+						recurrence: { ...nullableRecurrenceSchema, description: "" },
+						archived: { type: "boolean", description: "" },
 						metadata: { type: "object", description: "" },
 					},
 					required: ["id"],
@@ -104,6 +150,9 @@ export const todoTools: BuiltinTool[] = [
 			if (Object.hasOwn(args, "dependency_ids"))
 				patch.dependencyIds = optionalDependencyIdsArg(args.dependency_ids) ?? []
 			if (Object.hasOwn(args, "due_at")) patch.dueAt = optionalNullableJsonObjectArg(args.due_at, "due_at")
+			if (Object.hasOwn(args, "recurrence"))
+				patch.recurrence = optionalNullableJsonObjectArg(args.recurrence, "recurrence")
+			if (Object.hasOwn(args, "archived")) patch.archived = optionalBooleanArg(args.archived, "archived")
 			if (Object.hasOwn(args, "metadata")) patch.metadata = jsonObjectArg(args.metadata, "metadata") ?? {}
 			const item = getTodoHandle().updateItem(id, patch)
 			if (!item) {
@@ -148,10 +197,15 @@ export const todoTools: BuiltinTool[] = [
 					data: { id, found: false },
 				}
 			}
+			const nextItem = done
+				? (getTodoHandle()
+						.queryItems({ archived: "all" })
+						.find((candidate) => candidate.recurrenceParentId === id) ?? null)
+				: null
 			return {
 				ok: true,
 				text: llmString(done ? "tool_results.todo_item.completed" : "tool_results.todo_item.reopened", { id }),
-				data: { item: publicItem(item) },
+				data: { item: publicItem(item), next_item: nextItem ? publicItem(nextItem) : null },
 			}
 		},
 	},
@@ -228,6 +282,7 @@ export const todoTools: BuiltinTool[] = [
 					properties: {
 						query: { type: "string", description: "" },
 						done: { type: "boolean", description: "" },
+						archived: { type: "string", enum: ["active", "archived", "all"], description: "" },
 					},
 				},
 			},
@@ -235,7 +290,8 @@ export const todoTools: BuiltinTool[] = [
 		execute: (args) => {
 			const query = optionalStringArg(args.query, "query")?.trim()
 			const done = Object.hasOwn(args, "done") ? optionalBooleanArg(args.done, "done") : undefined
-			const items = getTodoHandle().queryItems({ query: query ?? "", done })
+			const archived = optionalArchiveFilter(args.archived)
+			const items = getTodoHandle().queryItems({ query: query ?? "", done, archived })
 			return {
 				ok: true,
 				text: llmString("tool_results.todo_query.results", {
@@ -273,6 +329,11 @@ function publicItem(item: TodoItem) {
 		created_at: item.createdAt,
 		updated_at: item.updatedAt,
 		completed_at: item.completedAt,
+		archived_at: item.archivedAt,
+		recurrence: item.recurrence,
+		recurrence_series_id: item.recurrenceSeriesId,
+		recurrence_parent_id: item.recurrenceParentId,
+		recurrence_index: item.recurrenceIndex,
 	}
 }
 
@@ -293,6 +354,13 @@ function optionalPriorityArg(value: unknown): TodoPriority | undefined {
 		throw new Error(`priority must be one of ${TODO_PRIORITIES.join(", ")}`)
 	}
 	return value as TodoPriority
+}
+
+function optionalArchiveFilter(value: unknown): boolean | "all" | undefined {
+	if (value === undefined || value === null || value === "active") return false
+	if (value === "archived") return true
+	if (value === "all") return "all"
+	throw new Error("archived must be active, archived, or all")
 }
 
 function optionalTagsArg(value: unknown): string[] | undefined {

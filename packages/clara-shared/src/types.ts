@@ -217,6 +217,11 @@ export interface TodoItem {
 	createdAt: number
 	updatedAt: number
 	completedAt: number | null
+	archivedAt: number | null
+	recurrence: Record<string, unknown> | null
+	recurrenceSeriesId: string | null
+	recurrenceParentId: number | null
+	recurrenceIndex: number
 }
 
 export interface TodoItemInput {
@@ -229,6 +234,8 @@ export interface TodoItemInput {
 	dueAt?: EventDateParts | null
 	metadata?: Record<string, unknown>
 	sortOrder?: number | null
+	archived?: boolean
+	recurrence?: Record<string, unknown> | null
 }
 
 /** A Core-owned calendar projection. Todos remain todos; this only gives every

@@ -474,7 +474,7 @@ function encodeRecurrence(value: RecurrenceRule): string {
 	return JSON.stringify(normalizeRecurrenceRule(value))
 }
 
-function normalizeRecurrenceRule(value: unknown): RecurrenceRule {
+export function normalizeRecurrenceRule(value: unknown): RecurrenceRule {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		throw new Error("recurrence must be a RecurrenceRule object")
 	}
@@ -540,6 +540,24 @@ function normalizeRecurrenceRule(value: unknown): RecurrenceRule {
 	}
 
 	return normalized
+}
+
+/**
+ * Return the first recurrence strictly after a concrete wall-clock anchor.
+ * This uses the same JSCalendar validation, rrule mapping, and floating-time
+ * conversion as event expansion so todos and events cannot drift into subtly
+ * different recurrence dialects.
+ */
+export function nextRecurrenceDateParts(at: JsonObject, recurrence: JsonObject): JsonObject | null {
+	validateDateObject(at, "at")
+	if (!hasFullDate(at)) throw new Error("recurring todo due_at must include year, month, and day")
+	const normalized = normalizeRecurrenceRule(recurrence)
+	validateRecurrenceAnchor(at, normalized)
+	const floating = { ...at }
+	delete floating.timeZone
+	const start = new Date(dateObjectToMs(floating, "at", "start"))
+	const next = recurrenceRuleForItem(normalized, start).after(start, false)
+	return next ? floatingDateToObject(next.getTime(), at) : null
 }
 
 function normalizedQueryRange(from: JsonObject, to: JsonObject): { fromMs: number; toMs: number } {
