@@ -239,6 +239,41 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun calendarDataSummaryAndFailedRetryAreCategoryScoped() {
+		MirrorDb(context).use { db ->
+			db.replaceRows("deviceCalendars", mapOf("deviceCalendars:10" to "{\"provider_calendar_id\":\"10\"}"))
+			db.replaceRows(
+				"calendarLinks",
+				mapOf(
+					"calendarLinks:imported" to "{\"entity_type\":\"event\",\"ownership\":\"device_only\"}",
+					"calendarLinks:linked" to "{\"entity_type\":\"event\",\"ownership\":\"linked\"}",
+				),
+			)
+			assertTrue(db.enqueueOutbox("phone.calendar.event.upsert", buildJsonObject { put("id", "pending") }, "calendar-pending"))
+			assertTrue(db.enqueueOutbox("phone.calendar.event.remove", buildJsonObject { put("id", "failed") }, "calendar-failed"))
+			db.outboxError("calendar-failed", "rejected", retryable = false)
+			assertTrue(db.enqueueOutbox("todo.create", buildJsonObject { put("title", "Keep") }, "todo-failed"))
+			db.outboxError("todo-failed", "rejected", retryable = false)
+
+			assertEquals(
+				MirrorDb.PhoneCalendarDataSummary(
+					calendars = 1,
+					links = 2,
+					importedEvents = 1,
+					preservedEvents = 1,
+					pendingChanges = 1,
+					failedChanges = 1,
+				),
+				db.phoneCalendarDataSummary(),
+			)
+			assertEquals(1, db.retryFailedPhoneCalendarOutbox())
+			assertEquals(2, db.phoneCalendarDataSummary().pendingChanges)
+			assertEquals(0, db.phoneCalendarDataSummary().failedChanges)
+			assertEquals(listOf("todo-failed"), db.failedOutbox().map { it.idemKey })
+		}
+	}
+
+	@Test
 	fun calendarProviderWriteClaimsAreLeasedIdentityBoundAndPrunable() {
 		MirrorDb(context).use { db ->
 			assertTrue(db.claimPhoneCalendarLinkWrite("link-1", "create", "etag-a", now = 100, leaseMs = 50))

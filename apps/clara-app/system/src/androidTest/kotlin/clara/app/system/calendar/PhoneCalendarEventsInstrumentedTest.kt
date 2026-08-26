@@ -89,6 +89,20 @@ class PhoneCalendarEventsInstrumentedTest {
 	}
 
 	@Test
+	fun successfulCollectionAndPipeAcknowledgementRemainVisibleAcrossAccessInstances() {
+		createProviderEvent("Visible status")
+		val collectedBefore = System.currentTimeMillis()
+		MirrorDb(context).use { db ->
+			assertTrue(PhoneCalendarEvents(context, db).scanSelectedCalendars().errors.isEmpty())
+		}
+		val afterCollection = PhoneCalendarAccess(context).state()
+		assertTrue(afterCollection.lastCollectedAt != null && afterCollection.lastCollectedAt >= collectedBefore)
+
+		PhoneCalendarAccess(context).markSynced(at = 123_456)
+		assertEquals(123_456L, PhoneCalendarAccess(context).state().lastSyncedAt)
+	}
+
+	@Test
 	fun calendarConfigurationIsSuppressedOnlyAfterDurableQueueingOrCoreAcknowledgement() {
 		MirrorDb(context).use { db ->
 			val access = PhoneCalendarAccess(context)
@@ -127,6 +141,61 @@ class PhoneCalendarEventsInstrumentedTest {
 			db.outboxAcked(recovered.idemKey)
 
 			assertEquals(CalendarConfigurationResult.UNCHANGED, access.configure(setOf(calendarId.toString())))
+		}
+	}
+
+	@Test
+	fun disablingCalendarLinkageCancelsCollectedChangesButRetainsSelectionAndRestorableLinks() {
+		MirrorDb(context).use { db ->
+			db.replaceRows(
+				"calendarLinks",
+				mapOf("calendarLinks:retained" to link("retained", "active", "42", null).toString()),
+			)
+			db.enqueueOutbox(
+				"phone.calendar.event.upsert",
+				buildJsonObject { put("provider_calendar_id", calendarId.toString()); put("event", phoneEventForQueue("42")) },
+				"collected-change",
+			)
+			db.markPhoneCalendarEventSeen(calendarId.toString(), "42", "etag", generation = 1)
+			assertTrue(db.claimPhoneCalendarLinkWrite("retained", "update", "etag"))
+
+			assertEquals(CalendarConfigurationResult.QUEUED, PhoneCalendarAccess(context).disable())
+
+			val preferences = context.getSharedPreferences(CALENDAR_PREFERENCES, Context.MODE_PRIVATE)
+			assertEquals(false, preferences.getBoolean("consented", true))
+			assertEquals(setOf(calendarId.toString()), preferences.getStringSet("selected_provider_ids", emptySet()))
+			val remaining = db.pendingOutbox().single()
+			assertEquals("phone.calendar.configure", remaining.op)
+			assertTrue(Json.parseToJsonElement(remaining.payload).jsonObject.getValue("calendars").let { it is kotlinx.serialization.json.JsonArray && it.isEmpty() })
+			assertTrue(db.phoneCalendarEventEtags(calendarId.toString()).isEmpty())
+			assertTrue(db.claimPhoneCalendarLinkWrite("retained", "update", "etag"))
+			assertEquals(1, db.rows("calendarLinks").size)
+		}
+	}
+
+	@Test
+	fun deletingCalendarDataQueuesCorePurgeAndNeverTouchesAndroidProviderEvents() {
+		val providerEventId = createProviderEvent("Must remain on Android")
+		MirrorDb(context).use { db ->
+			db.replaceRows(
+				"deviceCalendars",
+				mapOf("deviceCalendars:$calendarId" to buildJsonObject { put("provider_calendar_id", calendarId.toString()) }.toString()),
+			)
+			db.replaceRows(
+				"calendarLinks",
+				mapOf("calendarLinks:forgotten" to link("forgotten", "active", providerEventId.toString(), null).toString()),
+			)
+
+			assertEquals(CalendarConfigurationResult.QUEUED, PhoneCalendarAccess(context).deleteData())
+
+			assertTrue(context.getSharedPreferences(CALENDAR_PREFERENCES, Context.MODE_PRIVATE).all.isEmpty())
+			assertTrue(db.rows("deviceCalendars").isEmpty())
+			assertTrue(db.rows("calendarLinks").isEmpty())
+			val purge = db.pendingOutbox().single()
+			assertEquals("phone.calendar.purge", purge.op)
+			assertEquals("all", Json.parseToJsonElement(purge.payload).jsonObject.getValue("scope").jsonPrimitive.content)
+			assertEquals("Must remain on Android", providerEventTitle(providerEventId.toString()))
+			assertEquals(MirrorDb.PhoneCalendarDataSummary(pendingChanges = 1), db.phoneCalendarDataSummary())
 		}
 	}
 
@@ -362,6 +431,18 @@ class PhoneCalendarEventsInstrumentedTest {
 					),
 				),
 			reminders = listOf(ProviderReminder(15, CalendarContract.Reminders.METHOD_ALERT)),
+		)
+
+	private fun phoneEventForQueue(providerEventId: String): JsonObject =
+		phoneCalendarEventPayload(
+			ProviderCalendarEventRow(
+				providerEventId, "Queued", null, null, false, 1_787_600_000_000L, 1_787_603_600_000L,
+				null, "Europe/Athens", "Europe/Athens", null, null, null, null,
+				CalendarContract.Events.AVAILABILITY_BUSY, 0, CalendarContract.Events.STATUS_CONFIRMED, null,
+				false, true, true, null, null, null, null, null, null, null,
+			),
+			emptyList(),
+			emptyList(),
 		)
 
 	private fun link(

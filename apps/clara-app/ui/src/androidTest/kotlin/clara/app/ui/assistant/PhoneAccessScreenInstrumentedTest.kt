@@ -225,6 +225,117 @@ class PhoneAccessScreenInstrumentedTest {
 	}
 
 	@Test
+	fun calendarManagerShowsEffectiveDataStatusAndRecoveryActions() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				CalendarLinkageDialog(
+					state =
+						PhoneCalendarAccessState(
+							readGranted = true,
+							writeGranted = true,
+							consented = true,
+							calendars = listOf(deviceCalendar("10", "Work", true)),
+							selectedProviderIds = setOf("10"),
+							lastCollectedAt = System.currentTimeMillis(),
+							lastSyncedAt = System.currentTimeMillis(),
+						),
+					data =
+						MirrorDb.PhoneCalendarDataSummary(
+							calendars = 1,
+							links = 3,
+							importedEvents = 1,
+							preservedEvents = 2,
+							failedChanges = 1,
+						),
+					onSave = {},
+					onDisable = { actions += "disable" },
+					onDelete = { actions += "delete" },
+					onRetry = { actions += "retry" },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("1 calendars · 3 links", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("1 Android-only imports", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Retry failed calendar changes").performScrollTo().performClick()
+		compose.onNodeWithText("Turn off linkage").performScrollTo().performClick()
+		compose.onNodeWithText("Delete Android calendar data from Clara").performScrollTo().performClick()
+		compose.runOnIdle { assertEquals(listOf("retry", "disable", "delete"), actions) }
+	}
+
+	@Test
+	fun calendarDisableExplainsItsRecoverableBoundary() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				CalendarLinkageDisableConfirmation(
+					onConfirm = { actions += "disable" },
+					onDismiss = {},
+				)
+			}
+		}
+		compose.onNodeWithText("selection and stable links are retained", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("No events are deleted", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Turn off").performClick()
+		compose.runOnIdle { assertEquals(listOf("disable"), actions) }
+	}
+
+	@Test
+	fun calendarDeletionExplainsItsOwnershipBoundary() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				CalendarDataDeleteConfirmation(
+					data = MirrorDb.PhoneCalendarDataSummary(calendars = 2, links = 4, importedEvents = 1, preservedEvents = 3),
+					onConfirm = { actions += "delete" },
+					onDismiss = {},
+				)
+			}
+		}
+		compose.onNodeWithText("Android-only imports and linkage records", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Nothing in Android Calendar is deleted", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Delete from Clara").performClick()
+		compose.runOnIdle { assertEquals(listOf("delete"), actions) }
+	}
+
+	@Test
+	fun calendarStatusDistinguishesPermissionRevocationFromAnIntentionalDisable() {
+		assertEquals(
+			"Paused; Android calendar access was revoked",
+			calendarAccessStatus(
+				PhoneCalendarAccessState(false, false, true, emptyList(), setOf("10")),
+			),
+		)
+		assertEquals(
+			"Off; linkage disabled",
+			calendarAccessStatus(
+				PhoneCalendarAccessState(true, true, false, listOf(deviceCalendar("10", "Work", true)), setOf("10")),
+			),
+		)
+	}
+
+	@Test
+	fun revokedCalendarPermissionOffersAnExplicitRecoveryRoute() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				CalendarLinkageDialog(
+					state = PhoneCalendarAccessState(false, false, true, emptyList(), setOf("10")),
+					onSave = {},
+					onOpenAndroidSettings = { actions += "settings" },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Collection and phone writes are paused", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Open Android permissions").performScrollTo().performClick()
+		compose.runOnIdle { assertEquals(listOf("settings"), actions) }
+	}
+
+	@Test
 	fun notificationPrimerExplainsScopeAndRequiresExplicitEnable() {
 		val actions = mutableListOf<String>()
 		compose.setContent {

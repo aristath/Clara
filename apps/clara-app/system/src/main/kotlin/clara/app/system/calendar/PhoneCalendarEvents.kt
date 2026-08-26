@@ -213,11 +213,13 @@ class PhoneCalendarEvents(
 		if (!state.consented || !state.readGranted || state.error != null) return PhoneCalendarSyncReport()
 		val pendingByCalendar = pendingProviderWrites()
 		var report = PhoneCalendarSyncReport()
-		for (calendar in state.calendars.filter { it.providerCalendarId in state.selectedProviderIds }) {
+		val selectedCalendars = state.calendars.filter { it.providerCalendarId in state.selectedProviderIds }
+		for (calendar in selectedCalendars) {
 			report += runCatching { scanCalendar(calendar.providerCalendarId, pendingByCalendar[calendar.providerCalendarId]) }.getOrElse { error ->
 				PhoneCalendarSyncReport(errors = listOf(error.safeMessage()))
 			}
 		}
+		if (selectedCalendars.isNotEmpty() && report.errors.isEmpty()) access.markCollected()
 		return report
 	}
 

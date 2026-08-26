@@ -36,6 +36,7 @@ class PhoneCalendarAccessTest {
 
 		assertEquals(CalendarConfigurationDelivery.PENDING, decision.delivery)
 		assertEquals(emptySet(), decision.staleIdemKeys)
+		assertEquals("calendar-write", decision.pendingIdemKey)
 	}
 
 	@Test

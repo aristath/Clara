@@ -38,6 +38,8 @@ data class PhoneCalendarAccessState(
 	val calendars: List<DeviceCalendar>,
 	val selectedProviderIds: Set<String>,
 	val error: String? = null,
+	val lastCollectedAt: Long? = null,
+	val lastSyncedAt: Long? = null,
 )
 
 enum class CalendarConfigurationResult {
@@ -56,6 +58,7 @@ internal enum class CalendarConfigurationDelivery {
 internal data class CalendarConfigurationDeliveryDecision(
 	val delivery: CalendarConfigurationDelivery,
 	val staleIdemKeys: Set<String> = emptySet(),
+	val pendingIdemKey: String? = null,
 )
 
 /**
@@ -74,8 +77,12 @@ internal fun calendarConfigurationDeliveryDecision(
 		return CalendarConfigurationDeliveryDecision(CalendarConfigurationDelivery.ACKNOWLEDGED)
 	}
 	val matching = pendingFingerprints.filterValues { it == fingerprint }.keys
-	if (matching.any(outboxContains)) {
-		return CalendarConfigurationDeliveryDecision(CalendarConfigurationDelivery.PENDING)
+	val pendingIdemKey = matching.firstOrNull(outboxContains)
+	if (pendingIdemKey != null) {
+		return CalendarConfigurationDeliveryDecision(
+			CalendarConfigurationDelivery.PENDING,
+			pendingIdemKey = pendingIdemKey,
+		)
 	}
 	return CalendarConfigurationDeliveryDecision(
 		CalendarConfigurationDelivery.NEEDS_ENQUEUE,
@@ -163,12 +170,32 @@ class PhoneCalendarAccess(
 		val read = hasReadPermission()
 		val write = hasWritePermission()
 		val selected = selectedProviderIds()
+		val lastCollectedAt = preferences.getLong(KEY_LAST_COLLECTED_AT, 0).takeIf { it > 0 }
+		val lastSyncedAt = preferences.getLong(KEY_LAST_SYNCED_AT, 0).takeIf { it > 0 }
 		if (!read) {
-			return PhoneCalendarAccessState(read, write, consented(), emptyList(), selected)
+			return PhoneCalendarAccessState(
+				read,
+				write,
+				consented(),
+				emptyList(),
+				selected,
+				lastCollectedAt = lastCollectedAt,
+				lastSyncedAt = lastSyncedAt,
+			)
 		}
 		return runCatching { queryCalendars(write) }
 			.fold(
-				onSuccess = { PhoneCalendarAccessState(read, write, consented(), it, selected) },
+				onSuccess = {
+					PhoneCalendarAccessState(
+						read,
+						write,
+						consented(),
+						it,
+						selected,
+						lastCollectedAt = lastCollectedAt,
+						lastSyncedAt = lastSyncedAt,
+					)
+				},
 				onFailure = {
 					PhoneCalendarAccessState(
 						read,
@@ -177,6 +204,8 @@ class PhoneCalendarAccess(
 						emptyList(),
 						selected,
 						it.message ?: "Android calendar provider is unavailable",
+						lastCollectedAt,
+						lastSyncedAt,
 					)
 				},
 			)
@@ -197,6 +226,74 @@ class PhoneCalendarAccess(
 		return enqueueConfiguration(calendarConfigurationPayload(calendars, selected))
 	}
 
+	/** Stop collection and provider writes while retaining selection and Core links for restoration. */
+	fun disable(): CalendarConfigurationResult {
+		val wasConsented = consented()
+		preferences.edit(commit = true) { putBoolean(KEY_CONSENTED, false) }
+		val result = enqueueConfiguration(
+			calendarConfigurationPayload(emptyList(), emptySet()),
+			resetOperationalState = true,
+		)
+		if (result == CalendarConfigurationResult.PROVIDER_UNAVAILABLE) {
+			preferences.edit(commit = true) { putBoolean(KEY_CONSENTED, wasConsented) }
+		}
+		return result
+	}
+
+	/**
+	 * Delete Android-owned calendar data from Clara and the local sync cache.
+	 * This never calls Android's calendar provider and therefore cannot delete
+	 * provider events; Core preserves events that had linked ownership.
+	 */
+	fun deleteData(): CalendarConfigurationResult {
+		val wasConsented = consented()
+		preferences.edit(commit = true) { putBoolean(KEY_CONSENTED, false) }
+		val key = "phone-calendar-purge-${UUID.randomUUID()}"
+		val live = DataSyncService.INSTANCE
+		val queued =
+			if (live != null) {
+				live.db.replacePhoneCalendarOperations(OP_PURGE, purgePayload(), key, forgetMirror = true).also {
+					if (it) live.nudgeWrites()
+				}
+			} else {
+				MirrorDb(appContext).use { db ->
+					db.replacePhoneCalendarOperations(OP_PURGE, purgePayload(), key, forgetMirror = true)
+				}.also { if (it) ClaraBackgroundSync.enqueueCatchUp(appContext) }
+			}
+		if (!queued) {
+			preferences.edit(commit = true) { putBoolean(KEY_CONSENTED, wasConsented) }
+			return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
+		}
+		preferences.edit(commit = true) {
+			clear()
+		}
+		return CalendarConfigurationResult.QUEUED
+	}
+
+	fun dataSummary(): MirrorDb.PhoneCalendarDataSummary {
+		val live = DataSyncService.INSTANCE
+		return live?.db?.phoneCalendarDataSummary() ?: MirrorDb(appContext).use(MirrorDb::phoneCalendarDataSummary)
+	}
+
+	fun retryFailedChanges(): Int {
+		val live = DataSyncService.INSTANCE
+		val retried = live?.db?.retryFailedPhoneCalendarOutbox() ?: MirrorDb(appContext).use(MirrorDb::retryFailedPhoneCalendarOutbox)
+		if (retried > 0) {
+			if (live != null) live.nudgeWrites() else ClaraBackgroundSync.enqueueCatchUp(appContext)
+		}
+		return retried
+	}
+
+	fun markCollected(at: Long = System.currentTimeMillis()) {
+		require(at > 0)
+		preferences.edit(commit = true) { putLong(KEY_LAST_COLLECTED_AT, at) }
+	}
+
+	fun markSynced(at: Long = System.currentTimeMillis()) {
+		require(at > 0)
+		preferences.edit(commit = true) { putLong(KEY_LAST_SYNCED_AT, at) }
+	}
+
 	/**
 	 * Reconcile permission/provider changes without deleting linkage records.
 	 * An empty descriptor list marks prior calendars unavailable on Core.
@@ -209,7 +306,13 @@ class PhoneCalendarAccess(
 
 	private fun reconcileUsing(db: MirrorDb?): CalendarConfigurationResult {
 		if (!consented()) return CalendarConfigurationResult.UNCHANGED
-		if (!hasReadPermission()) return enqueueConfiguration(calendarConfigurationPayload(emptyList(), emptySet()), db)
+		if (!hasReadPermission()) {
+			return enqueueConfiguration(
+				calendarConfigurationPayload(emptyList(), emptySet()),
+				db,
+				resetOperationalState = true,
+			)
+		}
 		val calendars = runCatching { queryCalendars(hasWritePermission()) }.getOrElse {
 			return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
 		}
@@ -254,13 +357,30 @@ class PhoneCalendarAccess(
 	private fun enqueueConfiguration(
 		payload: JsonObject,
 		db: MirrorDb? = null,
+		resetOperationalState: Boolean = false,
 	): CalendarConfigurationResult {
 		val fingerprint = payload.toString().sha256()
 		val live = DataSyncService.INSTANCE.takeIf { db == null }
 		val target = db ?: live?.db
-		if (target != null) return enqueueConfiguration(payload, fingerprint, target, live, scheduleCatchUp = false)
+		if (target != null) {
+			return enqueueConfiguration(
+				payload,
+				fingerprint,
+				target,
+				live,
+				scheduleCatchUp = false,
+				resetOperationalState,
+			)
+		}
 		return MirrorDb(appContext).use { local ->
-			enqueueConfiguration(payload, fingerprint, local, live = null, scheduleCatchUp = true)
+			enqueueConfiguration(
+				payload,
+				fingerprint,
+				local,
+				live = null,
+				scheduleCatchUp = true,
+				resetOperationalState,
+			)
 		}
 	}
 
@@ -270,6 +390,7 @@ class PhoneCalendarAccess(
 		db: MirrorDb,
 		live: DataSyncService?,
 		scheduleCatchUp: Boolean,
+		resetOperationalState: Boolean,
 	): CalendarConfigurationResult {
 		val pending = pendingConfigurationFingerprints()
 		val decision =
@@ -278,6 +399,11 @@ class PhoneCalendarAccess(
 				preferences.getString(KEY_ACKNOWLEDGED_FINGERPRINT, null),
 				pending,
 			) { db.outboxItem(it) != null }
+		if (resetOperationalState) {
+			val retained = decision.pendingIdemKey
+			db.clearPhoneCalendarOperationalState(retained)
+			retainPendingConfiguration(retained)
+		}
 		if (decision.delivery != CalendarConfigurationDelivery.NEEDS_ENQUEUE) {
 			return CalendarConfigurationResult.UNCHANGED
 		}
@@ -297,7 +423,12 @@ class PhoneCalendarAccess(
 		if (!pendingStored) {
 			return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
 		}
-		val queued = live?.enqueueWrite(OP_CONFIGURE, payload, key) ?: db.enqueueOutbox(OP_CONFIGURE, payload, key)
+		val queued =
+			if (resetOperationalState) {
+				db.replacePhoneCalendarOperations(OP_CONFIGURE, payload, key).also { if (it) live?.nudgeWrites() }
+			} else {
+				live?.enqueueWrite(OP_CONFIGURE, payload, key) ?: db.enqueueOutbox(OP_CONFIGURE, payload, key)
+			}
 		if (!queued) {
 			preferences.edit(commit = true) { remove(pendingPreferenceKey(key)) }
 			return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
@@ -330,6 +461,14 @@ class PhoneCalendarAccess(
 			key.removePrefix(KEY_PENDING_PREFIX) to value
 		}.toMap()
 
+	private fun retainPendingConfiguration(retainedIdemKey: String?) {
+		preferences.edit(commit = true) {
+			for (key in preferences.all.keys.filter { it.startsWith(KEY_PENDING_PREFIX) }) {
+				if (key != retainedIdemKey?.let(::pendingPreferenceKey)) remove(key)
+			}
+		}
+	}
+
 	private fun selectedProviderIds(): Set<String> = preferences.getStringSet(KEY_SELECTED_IDS, emptySet()).orEmpty().toSet()
 
 	private fun consented(): Boolean = preferences.getBoolean(KEY_CONSENTED, false)
@@ -344,8 +483,11 @@ class PhoneCalendarAccess(
 		const val KEY_ACKNOWLEDGED_FINGERPRINT = "acknowledged_configuration_fingerprint_v2"
 		const val KEY_PENDING_PREFIX = "pending_configuration_fingerprint_v2:"
 		const val KEY_LEGACY_LAST_FINGERPRINT = "last_configuration_fingerprint"
+		const val KEY_LAST_COLLECTED_AT = "last_collected_at"
+		const val KEY_LAST_SYNCED_AT = "last_synced_at"
 		const val IDEM_PREFIX = "phone-calendar-"
 		const val OP_CONFIGURE = "phone.calendar.configure"
+		const val OP_PURGE = "phone.calendar.purge"
 		val PROJECTION =
 			arrayOf(
 				CalendarContract.Calendars._ID,
@@ -361,6 +503,8 @@ class PhoneCalendarAccess(
 	}
 
 	private fun pendingPreferenceKey(idemKey: String): String = "$KEY_PENDING_PREFIX$idemKey"
+
+	private fun purgePayload(): JsonObject = buildJsonObject { put("scope", "all") }
 }
 
 private fun String?.clean(): String? = this?.trim()?.takeIf(String::isNotEmpty)

@@ -226,6 +226,7 @@ class DataSyncService : Service() {
 		engine.onWriteAcked = { op, idemKey, ref ->
 			Log.i(TAG, "write acked: $idemKey ref=${ref?.toString() ?: "null"}")
 			if (op.startsWith("phone.notification.")) PhoneNotificationSettings(this).markSynced()
+			if (op.startsWith("phone.calendar.")) PhoneCalendarAccess(this).markSynced()
 			if (op == "phone.calendar.configure") {
 				PhoneCalendarAccess(this).markConfigurationAcknowledged(idemKey, db)
 			}

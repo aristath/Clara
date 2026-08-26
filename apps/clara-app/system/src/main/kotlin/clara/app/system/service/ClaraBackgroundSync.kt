@@ -147,6 +147,7 @@ object ClaraBackgroundSync {
 						val engine = SyncEngine(scope, db).apply {
 							onWriteAcked = { op, idemKey, _ ->
 								if (op.startsWith("phone.notification.")) PhoneNotificationSettings(context).markSynced()
+								if (op.startsWith("phone.calendar.")) PhoneCalendarAccess(context).markSynced()
 								if (op == "phone.calendar.configure") {
 									PhoneCalendarAccess(context).markConfigurationAcknowledged(idemKey, db)
 								}

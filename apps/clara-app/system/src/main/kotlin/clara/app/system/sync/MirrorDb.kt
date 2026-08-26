@@ -6,9 +6,12 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import clara.app.system.security.SensitivePayloadCodec
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The app's local mirror — the source of truth the UI reads.
@@ -520,6 +523,93 @@ class MirrorDb(
 			"provider_event_id",
 		).use { cursor -> while (cursor.moveToNext()) result[cursor.getString(0)] = cursor.getString(1) }
 		return result
+	}
+
+	fun phoneCalendarDataSummary(): PhoneCalendarDataSummary {
+		val links =
+			rows("calendarLinks").values.mapNotNull { payload ->
+				runCatching { Json.parseToJsonElement(payload).jsonObject }.getOrNull()
+			}
+		val calendars = rows("deviceCalendars").size
+		val imported = links.count { it["entity_type"]?.jsonPrimitive?.content == "event" && it["ownership"]?.jsonPrimitive?.content == "device_only" }
+		val preserved = links.count { it["entity_type"]?.jsonPrimitive?.content == "event" && it["ownership"]?.jsonPrimitive?.content == "linked" }
+		val queue =
+			readableDatabase.rawQuery(
+				"SELECT COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0), " +
+					"COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) " +
+					"FROM outbox WHERE op LIKE 'phone.calendar.%'",
+				null,
+			).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) to cursor.getInt(1) }
+		return PhoneCalendarDataSummary(calendars, links.size, imported, preserved, queue.first, queue.second)
+	}
+
+	fun retryFailedPhoneCalendarOutbox(): Int {
+		val values =
+			ContentValues().apply {
+				put("status", "pending")
+				put("retryable", 1)
+				put("attempts", 0)
+				putNull("last_error")
+				put("next_attempt_at", 0)
+			}
+		return writableDatabase.update(
+			"outbox",
+			values,
+			"status = 'failed' AND op LIKE 'phone.calendar.%'",
+			null,
+		)
+	}
+
+	/** Stop all calendar work while optionally retaining one exact disable configuration. */
+	fun clearPhoneCalendarOperationalState(retainedConfigurationIdemKey: String? = null) {
+		val database = writableDatabase
+		database.beginTransaction()
+		try {
+			clearPhoneCalendarOperationalState(database, retainedConfigurationIdemKey)
+			database.setTransactionSuccessful()
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	/** Atomically cancel prior calendar work and replace it with one authoritative operation. */
+	fun replacePhoneCalendarOperations(
+		op: String,
+		payload: JsonObject,
+		idemKey: String,
+		forgetMirror: Boolean = false,
+	): Boolean {
+		require(op == "phone.calendar.configure" || op == "phone.calendar.purge")
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			clearPhoneCalendarOperationalState(database, retainedConfigurationIdemKey = null)
+			if (forgetMirror) {
+				database.delete("mirror", "entity IN ('deviceCalendars', 'calendarLinks')", null)
+			}
+			val queued = enqueueOutbox(op, payload, idemKey)
+			if (queued) database.setTransactionSuccessful()
+			queued
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	private fun clearPhoneCalendarOperationalState(
+		database: SQLiteDatabase,
+		retainedConfigurationIdemKey: String?,
+	) {
+		if (retainedConfigurationIdemKey == null) {
+			database.delete("outbox", "op LIKE 'phone.calendar.%'", null)
+		} else {
+			database.delete(
+				"outbox",
+				"op LIKE 'phone.calendar.%' AND idem_key <> ?",
+				arrayOf(retainedConfigurationIdemKey),
+			)
+		}
+		database.delete("phone_calendar_event_cache", null, null)
+		database.delete("phone_calendar_link_delivery", null, null)
 	}
 
 	fun markPhoneCalendarEventSeen(
@@ -1386,6 +1476,15 @@ class MirrorDb(
 		val updatedAt: Long,
 	)
 
+	data class PhoneCalendarDataSummary(
+		val calendars: Int = 0,
+		val links: Int = 0,
+		val importedEvents: Int = 0,
+		val preservedEvents: Int = 0,
+		val pendingChanges: Int = 0,
+		val failedChanges: Int = 0,
+	)
+
 	data class PhoneNotificationStats(
 		val retained: Int = 0,
 		val active: Int = 0,
@@ -1427,6 +1526,7 @@ class MirrorDb(
 			setOf(
 				"phone.notification.upsert",
 				"phone.calendar.configure",
+				"phone.calendar.purge",
 				"phone.calendar.event.upsert",
 				"phone.calendar.event.remove",
 				"phone.calendar.write.result",
