@@ -10,10 +10,12 @@ import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -67,6 +69,16 @@ object ReminderScheduler {
 			db.setScheduledReminder(key, reminder.triggerAt)
 			scheduled += 1
 		}
+		for ((key, stored) in db.snoozedReminders()) {
+			val reminder = parseStoredReminder(stored.second)?.copy(key = key, triggerAt = stored.first)
+			if (reminder == null || reminder.triggerAt <= now) {
+				cancel(context, key)
+				db.removeSnoozedReminder(key)
+			} else if (force) {
+				schedule(context, reminder)
+				scheduled += 1
+			}
+		}
 		return scheduled
 	}
 
@@ -84,10 +96,13 @@ object ReminderScheduler {
 
 	fun snooze(
 		context: Context,
+		db: MirrorDb,
 		reminder: ReminderSpec,
 		now: Long = System.currentTimeMillis(),
 	) {
-		schedule(context, reminder.copy(key = "snooze:${reminder.key}", triggerAt = now + 10 * 60_000L))
+		val snoozed = reminder.copy(key = "snooze:${reminder.key}", triggerAt = now + 10 * 60_000L)
+		db.setSnoozedReminder(snoozed.key, snoozed.triggerAt, storedReminder(snoozed))
+		schedule(context, snoozed)
 	}
 
 	internal fun pendingIntent(
@@ -217,6 +232,25 @@ internal fun reminderLeadText(prefix: String, minutes: Int): String =
 	}
 
 internal fun stableReminderId(key: String): Int = (key.hashCode() and 0x7fff_ffff).coerceAtLeast(2)
+
+internal fun storedReminder(reminder: ReminderSpec): String =
+	buildJsonObject {
+		put("type", reminder.type)
+		put("entityId", reminder.entityId)
+		put("title", reminder.title)
+		put("body", reminder.body)
+		put("destination", reminder.destination)
+	}.toString()
+
+internal fun parseStoredReminder(payload: String): ReminderSpec? {
+	val row = parseRow(payload) ?: return null
+	val type = row.string("type") ?: return null
+	val entityId = row.long("entityId")?.takeIf { it > 0 } ?: return null
+	val title = row.string("title")?.takeIf(String::isNotBlank) ?: return null
+	val body = row.string("body")?.takeIf(String::isNotBlank) ?: return null
+	val destination = row.string("destination")?.takeIf(String::isNotBlank) ?: return null
+	return ReminderSpec("stored", type, entityId, title, body, 0, destination)
+}
 
 private fun parseRow(raw: String): JsonObject? = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
 

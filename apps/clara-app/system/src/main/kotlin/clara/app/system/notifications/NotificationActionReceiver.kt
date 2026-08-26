@@ -68,7 +68,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
 	private fun snooze(context: Context, intent: Intent) {
 		val reminder = reminderFromIntent(intent) ?: return
-		ReminderScheduler.snooze(context.applicationContext, reminder)
+		MirrorDb(context.applicationContext).use { db ->
+			ReminderScheduler.snooze(context.applicationContext, db, reminder)
+		}
 		cancelReminderNotification(context, reminder)
 	}
 
