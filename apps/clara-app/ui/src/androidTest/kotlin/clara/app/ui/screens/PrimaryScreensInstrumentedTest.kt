@@ -9,7 +9,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -440,6 +442,9 @@ class PrimaryScreensInstrumentedTest {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
 
+		compose.onNodeWithText("Open").assertIsSelected()
+		compose.onNodeWithText("Completed").assertIsNotSelected().performClick().assertIsSelected()
+		compose.onNodeWithText("Open").performClick().assertIsSelected()
 		val foundationTop = compose.onNodeWithText("Foundation").fetchSemanticsNode().boundsInRoot.top
 		val dependentTop = compose.onNodeWithText("Dependent").fetchSemanticsNode().boundsInRoot.top
 		assertTrue(foundationTop < dependentTop)

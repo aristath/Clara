@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,11 +25,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,13 +52,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.system.notifications.ReminderScheduler
-import clara.app.ui.components.QuietCard
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
 import clara.app.ui.model.int
@@ -272,88 +277,83 @@ fun TodosScreen(
 	}
 
 	Box(Modifier.fillMaxSize()) {
-	Column(Modifier.fillMaxSize()) {
-		Row(
-			Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-			horizontalArrangement = Arrangement.spacedBy(8.dp),
-		) {
-			FilterChip(selected = !completed, onClick = { completed = false }, label = { Text("Open") })
-			FilterChip(selected = completed, onClick = { completed = true }, label = { Text("Completed") })
-			Spacer(Modifier.weight(1f))
-			Text("${visible.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-		}
-		if (visible.isEmpty()) {
-			Column(
-				Modifier.weight(1f).fillMaxWidth().padding(32.dp),
-				verticalArrangement = Arrangement.Center,
-				horizontalAlignment = Alignment.CenterHorizontally,
+		Column(Modifier.fillMaxSize()) {
+			Row(
+				Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+				horizontalArrangement = Arrangement.spacedBy(4.dp),
 			) {
-				Text(if (completed) "Nothing completed yet" else "Nothing is asking for you", style = MaterialTheme.typography.titleMedium)
-				Text(
-					if (completed) "Completed work stays here." else "Add a task when something should not be forgotten.",
-					style = MaterialTheme.typography.bodyMedium,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
+				TodoFilter(selected = !completed, label = "Open", onClick = { completed = false })
+				TodoFilter(selected = completed, label = "Completed", onClick = { completed = true })
 			}
-		} else {
-			LazyColumn(
-				modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
-				state = listState,
-				verticalArrangement = Arrangement.spacedBy(8.dp),
-			) {
-				items(visible, key = { it.id }) { todo ->
-					ReorderableItem(reorderState, key = todo.id) { isDragging ->
-						fun moveBy(direction: Int): Boolean {
-							val from = visible.indexOfFirst { it.id == todo.id }
-							val moved = moveTodoWithinAvailability(visible, from, from + direction, todosById)
-							if (moved === visible) return false
-							visible = moved
-							persistTodoOrder(repository, moved, todo.id, todosById)
-							return true
-						}
-						TodoCard(
-							todo = todo,
-							blockedBy =
-								todo.dependencies.mapNotNull { dependency ->
-									val item = todosById[dependency]
-									when {
-										item == null -> "#$dependency"
-										item.done -> null
-										else -> item.title
-									}
-								},
-							isDragging = isDragging,
-							onDone = { repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
-							onEdit = { openEditor(todo.id.toString()) },
-							onDelete = { deleting = todo },
-							onMoveEarlier = { moveBy(-1) },
-							onMoveLater = { moveBy(1) },
-							modifier =
-								Modifier
-									.animateItem()
-									.longPressDraggableHandle(
-										onDragStarted = {
-											dragStartOrder = latestVisible.map(TodoRow::id)
-											haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-										},
-										onDragStopped = {
-											haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-											if (todoOrderChanged(dragStartOrder, latestVisible)) {
-												persistTodoOrder(repository, latestVisible, todo.id, todosById)
-											}
-											dragStartOrder = null
-										},
-									),
-						)
-					}
+			if (visible.isEmpty()) {
+				Box(
+					Modifier.weight(1f).fillMaxWidth(),
+					contentAlignment = Alignment.Center,
+				) {
+					Text(
+						if (completed) "Nothing completed yet" else "Nothing is asking for you",
+						style = MaterialTheme.typography.bodyLarge,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
 				}
-				item { Spacer(Modifier.padding(bottom = 84.dp)) }
+			} else {
+				LazyColumn(
+					modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+					state = listState,
+				) {
+					items(visible, key = { it.id }) { todo ->
+						ReorderableItem(reorderState, key = todo.id) { isDragging ->
+							fun moveBy(direction: Int): Boolean {
+								val from = visible.indexOfFirst { it.id == todo.id }
+								val moved = moveTodoWithinAvailability(visible, from, from + direction, todosById)
+								if (moved === visible) return false
+								visible = moved
+								persistTodoOrder(repository, moved, todo.id, todosById)
+								return true
+							}
+							TodoRowItem(
+								todo = todo,
+								blockedBy =
+									todo.dependencies.mapNotNull { dependency ->
+										val item = todosById[dependency]
+										when {
+											item == null -> "#$dependency"
+											item.done -> null
+											else -> item.title
+										}
+									},
+								isDragging = isDragging,
+								onDone = { repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
+								onEdit = { openEditor(todo.id.toString()) },
+								onDelete = { deleting = todo },
+								onMoveEarlier = { moveBy(-1) },
+								onMoveLater = { moveBy(1) },
+								modifier =
+									Modifier
+										.animateItem()
+										.longPressDraggableHandle(
+											onDragStarted = {
+												dragStartOrder = latestVisible.map(TodoRow::id)
+												haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+											},
+											onDragStopped = {
+												haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+												if (todoOrderChanged(dragStartOrder, latestVisible)) {
+													persistTodoOrder(repository, latestVisible, todo.id, todosById)
+												}
+												dragStartOrder = null
+											},
+										),
+							)
+						}
+					}
+					item { Spacer(Modifier.padding(bottom = 72.dp)) }
+				}
 			}
 		}
-	}
-		FloatingActionButton(
+		SmallFloatingActionButton(
 			onClick = { openEditor(NEW_TODO_TARGET) },
-			modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+			modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
 		) { Icon(Icons.Outlined.Add, contentDescription = "Add todo") }
 	}
 
@@ -411,7 +411,27 @@ fun TodosScreen(
 }
 
 @Composable
-private fun TodoCard(
+private fun TodoFilter(
+	selected: Boolean,
+	label: String,
+	onClick: () -> Unit,
+) {
+	TextButton(
+		onClick = onClick,
+		modifier = Modifier.semantics { this.selected = selected },
+		contentPadding = PaddingValues(horizontal = 8.dp),
+	) {
+		Text(
+			label,
+			style = MaterialTheme.typography.labelLarge,
+			fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+			color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+	}
+}
+
+@Composable
+private fun TodoRowItem(
 	todo: TodoRow,
 	blockedBy: List<String>,
 	isDragging: Boolean,
@@ -423,9 +443,10 @@ private fun TodoCard(
 	modifier: Modifier = Modifier,
 ) {
 	val blocked = blockedBy.isNotEmpty()
-	QuietCard(
+	Column(
 		modifier =
 			modifier
+				.fillMaxWidth()
 				.testTag("Todo item ${todo.id}")
 				.semantics {
 					if (blocked) stateDescription = "Blocked until ${blockedBy.joinToString()}"
@@ -436,7 +457,10 @@ private fun TodoCard(
 						)
 				},
 	) {
-		Row(verticalAlignment = Alignment.CenterVertically) {
+		Row(
+			modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
 			Checkbox(
 				checked = todo.done,
 				onCheckedChange = { onDone() },
@@ -446,13 +470,33 @@ private fun TodoCard(
 			Text(
 				todo.title,
 				modifier = Modifier.weight(1f).alpha(if (blocked) BLOCKED_ALPHA else 1f),
-				style = MaterialTheme.typography.titleMedium,
+				style = MaterialTheme.typography.bodyLarge,
+				fontWeight = FontWeight.Medium,
 				textDecoration = if (todo.done) TextDecoration.LineThrough else null,
 				color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
 			)
-			IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Edit ${todo.title}") }
-			IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete ${todo.title}") }
+			IconButton(onClick = onEdit) {
+				Icon(
+					Icons.Outlined.Edit,
+					contentDescription = "Edit ${todo.title}",
+					modifier = Modifier.size(20.dp),
+					tint = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			}
+			IconButton(onClick = onDelete) {
+				Icon(
+					Icons.Outlined.DeleteOutline,
+					contentDescription = "Delete ${todo.title}",
+					modifier = Modifier.size(20.dp),
+					tint = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			}
 		}
+		HorizontalDivider(
+			modifier = Modifier.padding(start = 48.dp),
+			thickness = 0.5.dp,
+			color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+		)
 	}
 }
 
