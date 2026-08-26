@@ -174,6 +174,10 @@ export function removePhoneCalendarEvent(
 	if (!link) return { removed: false, conflict: false }
 	if (link.provider_calendar_id !== calendarId) return { removed: false, conflict: false }
 	const current = link.entity_type === "event" ? events.getItem(link.entity_id) : null
+	if (link.state === "pending_delete" && current) {
+		userDb.prepare(`DELETE FROM phone_calendar_links WHERE id = ? AND device_pubkey = ?`).run(link.id, device)
+		return { removed: true, conflict: false }
+	}
 	if (link.ownership === "linked" && current) {
 		const base = parseBase(link)
 		if (
@@ -238,6 +242,40 @@ export function movePhoneCalendarLink(
 	)
 }
 
+/** Stop writing Clara changes to Android while retaining the mirrored event on both sides. */
+export function demotePhoneCalendarLink(
+	args: { devicePubkey: string; linkId: string },
+	now = Date.now(),
+	userDb: DatabaseType = getSessionsHandle().db,
+	events: EventHandle = getEventHandle(),
+): PhoneCalendarLink {
+	const link = findLink(args.devicePubkey, args.linkId, userDb)
+	if (link.ownership !== "linked") throw new Error("calendar_link_not_bidirectional")
+	selectedCalendar(link.device_pubkey, link.provider_calendar_id, userDb)
+	const base = parseBase(link)
+	const current = link.entity_type === "event" ? events.getItem(link.entity_id) : null
+	if (!base || !current || !link.provider_event_id) throw new Error("calendar_link_not_synchronized")
+	const desired = claraEventToPhoneCalendarEvent(current, base, link.provider_event_id)
+	if (phoneCalendarEventEtag(desired) !== phoneCalendarEventEtag(base)) {
+		throw new Error("calendar_link_has_pending_clara_changes")
+	}
+	return updateLink(link.id, { ownership: "device_only", state: "active", conflictJson: null }, now, userDb)
+}
+
+/** Delete the Android copy, then remove the stable link while retaining Clara's event. */
+export function detachPhoneCalendarLink(
+	args: { devicePubkey: string; linkId: string },
+	now = Date.now(),
+	userDb: DatabaseType = getSessionsHandle().db,
+): PhoneCalendarLink {
+	const link = findLink(args.devicePubkey, args.linkId, userDb)
+	if (link.entity_type !== "event") throw new Error("calendar_link_entity_unsupported")
+	if (link.state === "conflict") throw new Error("calendar_link_conflicted")
+	if (!link.provider_event_id) throw new Error("calendar_link_not_synchronized")
+	selectedWritableCalendar(link.device_pubkey, link.provider_calendar_id, userDb)
+	return updateLink(link.id, { state: "pending_delete", conflictJson: null }, now, userDb)
+}
+
 export function completePhoneCalendarWrite(
 	args: {
 		devicePubkey: string
@@ -251,7 +289,11 @@ export function completePhoneCalendarWrite(
 	userDb: DatabaseType = getSessionsHandle().db,
 	events: EventHandle = getEventHandle(),
 ): boolean {
-	const link = findLink(args.devicePubkey, args.linkId, userDb)
+	const link = findOptionalLink(args.devicePubkey, args.linkId, userDb)
+	if (!link) {
+		if (args.action === "delete") return false
+		throw new Error("calendar_link_not_found")
+	}
 	if (args.success === false) {
 		updateLink(
 			link.id,
@@ -269,7 +311,9 @@ export function completePhoneCalendarWrite(
 		return true
 	}
 	if (args.action === "delete") {
-		if (events.getItem(link.entity_id)) throw new Error("calendar_delete_result_stale")
+		if (events.getItem(link.entity_id) && link.state !== "pending_delete") {
+			throw new Error("calendar_delete_result_stale")
+		}
 		return (
 			userDb
 				.prepare(`DELETE FROM phone_calendar_links WHERE id = ? AND device_pubkey = ?`)
@@ -368,7 +412,9 @@ export function phoneCalendarLinksForSync(
 		if (calendar?.available !== 1 || calendar.selected !== 1) blockedReason = "calendar_unavailable"
 		else if (link.ownership === "linked" && calendar.writable !== 1) blockedReason = "calendar_read_only"
 
-		if (!current) {
+		if (link.state === "pending_delete") {
+			state = "pending_delete"
+		} else if (!current) {
 			state = link.ownership === "linked" ? "pending_delete" : "conflict"
 			if (link.ownership === "device_only") conflictJson = JSON.stringify({ reason: "clara_event_missing" })
 		} else if (link.ownership === "linked") {
@@ -454,13 +500,19 @@ function findProviderLink(devicePubkey: string, providerEventId: string, db: Dat
 }
 
 function findLink(devicePubkey: string, linkId: string, db: DatabaseType): PhoneCalendarLink {
-	const link = db
-		.prepare(`SELECT * FROM phone_calendar_links WHERE device_pubkey = ? AND id = ?`)
-		.get(requiredText(devicePubkey, "device_pubkey", 1_024), requiredText(linkId, "calendar_link_id", 256)) as
-		| PhoneCalendarLink
-		| undefined
+	const link = findOptionalLink(devicePubkey, linkId, db)
 	if (!link) throw new Error("calendar_link_not_found")
 	return link
+}
+
+function findOptionalLink(devicePubkey: string, linkId: string, db: DatabaseType): PhoneCalendarLink | null {
+	return (
+		(db
+			.prepare(`SELECT * FROM phone_calendar_links WHERE device_pubkey = ? AND id = ?`)
+			.get(requiredText(devicePubkey, "device_pubkey", 1_024), requiredText(linkId, "calendar_link_id", 256)) as
+			| PhoneCalendarLink
+			| undefined) ?? null
+	)
 }
 
 function selectedCalendar(devicePubkey: string, providerCalendarId: string, db: DatabaseType): CalendarAccessRow {

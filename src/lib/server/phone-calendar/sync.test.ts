@@ -5,6 +5,8 @@ import { createEventDb, type EventHandle } from "$lib/server/events/store"
 import { configurePhoneCalendars } from "./store"
 import {
 	completePhoneCalendarWrite,
+	demotePhoneCalendarLink,
+	detachPhoneCalendarLink,
 	linkClaraEventToPhoneCalendar,
 	movePhoneCalendarLink,
 	phoneCalendarLinksForSync,
@@ -324,6 +326,133 @@ describe("bidirectional phone calendar links", () => {
 			android_calendar_id: "20",
 			state: "active",
 		})
+	})
+
+	it("can hand an unchanged linked event back to Android ownership", () => {
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		promotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 2_100, db)
+
+		const demoted = demotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 3_000, db, events)
+
+		expect(demoted).toMatchObject({ ownership: "device_only", state: "active" })
+		events.updateItem(imported.entity_id, { title: "Changed only in Clara" })
+		expect(
+			upsertPhoneCalendarEvent(
+				{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent({ location: "Cafe" }) },
+				4_000,
+				db,
+				events,
+			).conflict_json,
+		).toContain("device_only_changed_in_clara")
+	})
+
+	it("refuses to demote a link while Clara still has an unapplied change", () => {
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		promotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 2_100, db)
+		events.updateItem(imported.entity_id, { title: "Not on Android yet" })
+
+		expect(() => demotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 3_000, db, events)).toThrow(
+			"calendar_link_has_pending_clara_changes",
+		)
+	})
+
+	it("detaches by deleting only the Android copy and retaining the Clara event", () => {
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		promotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 2_100, db)
+		events.updateItem(imported.entity_id, { title: "Clara-only planning" })
+
+		const detaching = detachPhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 3_000, db)
+		expect(detaching).toMatchObject({ state: "pending_delete" })
+		expect(phoneCalendarLinksForSync(PHONE, db, events)[0]).toMatchObject({
+			state: "pending_delete",
+			desired_event: null,
+		})
+		expect(
+			completePhoneCalendarWrite(
+				{ devicePubkey: PHONE, linkId: imported.id, action: "delete" },
+				4_000,
+				db,
+				events,
+			),
+		).toBe(true)
+		expect(phoneCalendarLinksForSync(PHONE, db, events)).toEqual([])
+		expect(events.getItem(imported.entity_id)?.title).toBe("Clara-only planning")
+		expect(
+			completePhoneCalendarWrite(
+				{ devicePubkey: PHONE, linkId: imported.id, action: "delete" },
+				5_000,
+				db,
+				events,
+			),
+		).toBe(false)
+	})
+
+	it("does not detach a Clara event before its Android copy has been created", () => {
+		const event = events.createItem({ title: "Clara", at: { year: 2026, month: 8, day: 27 }, allDay: true })
+		const pending = linkClaraEventToPhoneCalendar(
+			{ devicePubkey: PHONE, providerCalendarId: "10", eventId: event.id },
+			2_000,
+			db,
+			events,
+		)
+
+		expect(() => detachPhoneCalendarLink({ devicePubkey: PHONE, linkId: pending.id }, 3_000, db)).toThrow(
+			"calendar_link_not_synchronized",
+		)
+	})
+
+	it("rejects a stale provider delete result outside an explicit detach", () => {
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		promotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 2_100, db)
+
+		expect(() =>
+			completePhoneCalendarWrite(
+				{ devicePubkey: PHONE, linkId: imported.id, action: "delete" },
+				3_000,
+				db,
+				events,
+			),
+		).toThrow("calendar_delete_result_stale")
+	})
+
+	it("accepts an externally completed detach without deleting the Clara event", () => {
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		detachPhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 3_000, db)
+
+		expect(
+			removePhoneCalendarEvent(
+				{ devicePubkey: PHONE, providerCalendarId: "10", providerEventId: "42" },
+				4_000,
+				db,
+				events,
+			),
+		).toEqual({ removed: true, conflict: false })
+		expect(events.getItem(imported.entity_id)).not.toBeNull()
 	})
 
 	it("can keep Android after a provider move failure without retrying the failed target", () => {

@@ -743,6 +743,99 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun linkedEventsCanReturnToAndroidOnlyOwnership() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow()),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNodeWithText("Manage Android linkage").performClick()
+		compose.onNodeWithText("Let Android manage it").performClick()
+
+		compose.runOnIdle {
+			assertEquals("phone.calendar.demote", source.enqueued.single().first)
+			assertEquals("link-7", source.enqueued.single().second["link_id"]?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
+	fun linkedEventsRequireConfirmationBeforeDeletingOnlyTheAndroidCopy() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow()),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNodeWithText("Manage Android linkage").performClick()
+		compose.onNodeWithText("Keep only in Clara").performClick()
+		compose.onNodeWithText("Remove from Android?").assertIsDisplayed()
+		compose.onNodeWithText("Remove from Android").performClick()
+
+		compose.runOnIdle {
+			assertEquals("phone.calendar.detach", source.enqueued.single().first)
+			assertEquals("link-7", source.enqueued.single().second["link_id"]?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
+	fun linkedEventsCannotDeleteAnAndroidCopyThatHasNotBeenCreatedYet() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow(state = "pending_create", providerEventId = null)),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNodeWithText("Manage Android linkage").performClick()
+		compose.onNodeWithText("Keep only in Clara").assertIsNotEnabled()
+		compose.onNodeWithText("Wait for the current Android update", substring = true).assertIsDisplayed()
+	}
+
+	@Test
+	fun calendarOwnershipDialogStaysOpenWhenTheChangeCannotBeQueued() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow()),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+				enqueueSuccess = false,
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNodeWithText("Manage Android linkage").performClick()
+		compose.onNodeWithText("Let Android manage it").performClick()
+
+		compose.onNodeWithText("Android linkage").assertIsDisplayed()
+		compose.onNodeWithText("Unable to queue change").assertIsDisplayed()
+	}
+
+	@Test
 	fun todosCreateCompleteReorderEditAndDeleteWithDependencies() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
@@ -948,6 +1041,7 @@ internal class FakePrimarySource(
 	private val rpc: Map<String, JsonElement> = emptyMap(),
 	private val rows: Map<String, List<JsonObject>> = emptyMap(),
 	private val uploadResult: UploadResult? = null,
+	private val enqueueSuccess: Boolean = true,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
@@ -964,7 +1058,7 @@ internal class FakePrimarySource(
 	override fun saveSensitiveDraft(key: String, value: String?) {
 		if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value
 	}
-	override fun enqueue(op: String, payload: JsonObject): Boolean = true.also { enqueued += op to payload }
+	override fun enqueue(op: String, payload: JsonObject): Boolean = enqueueSuccess.also { if (it) enqueued += op to payload }
 	override suspend fun rpc(method: String, params: JsonObject): JsonElement = rpc[method] ?: error("missing $method")
 	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile = error("unused")
 	override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult =
@@ -1038,12 +1132,14 @@ private fun calendarLinkRow(
 	ownership: String = "linked",
 	state: String = "active",
 	conflict: Boolean = false,
+	providerEventId: String? = "42",
 ): JsonObject =
 	buildJsonObject {
 		put("id", "link-7")
 		put("entity_type", "event")
 		put("entity_id", 7)
 		put("provider_calendar_id", "10")
+		if (providerEventId != null) put("provider_event_id", providerEventId)
 		put("ownership", ownership)
 		put("state", state)
 		if (conflict) put("conflict_json", """{"reason":"concurrent_edit","fields":["title","dtstart"]}""")

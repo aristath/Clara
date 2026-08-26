@@ -223,7 +223,7 @@ class EventDraftTest {
 
 	@Test
 	fun `calendar linkage status says what will happen without protocol language`() {
-		val active = CalendarLinkRow("link", 7, "10", "linked", "active", null, null, emptyList())
+		val active = CalendarLinkRow("link", 7, "10", "42", "linked", "active", null, null, emptyList())
 		val deviceOnly = active.copy(ownership = "device_only")
 		val conflict = active.copy(state = "conflict", conflictReason = "concurrent_edit")
 

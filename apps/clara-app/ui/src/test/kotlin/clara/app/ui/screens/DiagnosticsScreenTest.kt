@@ -95,6 +95,8 @@ class DiagnosticsScreenTest {
 		assertEquals("Remove message reaction", failedOperationLabel("message.reaction.clear"))
 		assertEquals("Clear chat", failedOperationLabel("session.clear"))
 		assertEquals("Replace chat history", failedOperationLabel("session.replace"))
+		assertEquals("Change calendar ownership", failedOperationLabel("phone.calendar.demote"))
+		assertEquals("Remove Android calendar copy", failedOperationLabel("phone.calendar.detach"))
 		assertEquals("Custom action", failedOperationLabel("custom.action"))
 		assertEquals("title required", failedChangeReason("  title\nrequired  "))
 		assertEquals("Clara rejected this change", failedChangeReason("  "))

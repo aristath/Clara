@@ -382,6 +382,8 @@ internal fun failedOperationLabel(operation: String): String =
 		"event.create" -> "Create event"
 		"event.update" -> "Update event"
 		"event.delete" -> "Delete event"
+		"phone.calendar.demote" -> "Change calendar ownership"
+		"phone.calendar.detach" -> "Remove Android calendar copy"
 		"file.write" -> "Save file"
 		"file.rename" -> "Rename file"
 		"file.delete" -> "Delete file"
