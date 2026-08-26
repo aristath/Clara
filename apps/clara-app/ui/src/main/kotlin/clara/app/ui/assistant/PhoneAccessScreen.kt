@@ -16,14 +16,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,12 +44,19 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import clara.app.ui.R
 import clara.app.ui.tile.QuickPromptTileService
+import clara.app.system.notifications.NotificationCaptureMode
+import clara.app.system.notifications.NotificationCapturePreferences
+import clara.app.system.notifications.PhoneNotificationAccess
+import clara.app.system.sync.MirrorDb
 
 internal data class AssistantAccessState(
 	val roleAvailable: Boolean,
 	val roleHeld: Boolean,
 	val microphoneGranted: Boolean,
 	val onDeviceSpeechAvailable: Boolean = true,
+	val notificationListenerGranted: Boolean = false,
+	val notificationCapture: NotificationCapturePreferences = NotificationCapturePreferences(),
+	val notificationSources: List<MirrorDb.PhoneNotificationSource> = emptyList(),
 )
 
 internal enum class QuickSettingsTileRequest {
@@ -73,6 +87,7 @@ internal class AndroidAssistantAccess(
 ) {
 	private val appContext = context.applicationContext
 	private val roles = appContext.getSystemService(RoleManager::class.java)
+	private val notifications = PhoneNotificationAccess(appContext)
 
 	fun state(): AssistantAccessState =
 		AssistantAccessState(
@@ -82,12 +97,35 @@ internal class AndroidAssistantAccess(
 				ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) ==
 					PackageManager.PERMISSION_GRANTED,
 			onDeviceSpeechAvailable = SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext),
+			notificationListenerGranted = notifications.listenerGranted(),
+			notificationCapture = notifications.capturePreferences(),
+			notificationSources = notifications.sources(),
 		)
 
 	fun requestRoleIntent(): Intent? =
 		roles?.takeIf { it.isRoleAvailable(RoleManager.ROLE_ASSISTANT) }?.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT)
 
 	fun assistantSettingsIntent(): Intent = Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+
+	fun notificationSettingsIntent(): Intent = notifications.detailSettingsIntent()
+
+	fun setNotificationCaptureEnabled(value: Boolean) = notifications.setEnabled(value)
+
+	fun setIncludeSensitive(value: Boolean) = notifications.setIncludeSensitive(value)
+
+	fun setIncludeOngoing(value: Boolean) = notifications.setIncludeOngoing(value)
+
+	fun setIncludeSystem(value: Boolean) = notifications.setIncludeSystem(value)
+
+	fun appMode(packageName: String): NotificationCaptureMode = notifications.appMode(packageName)
+
+	fun channelMode(source: MirrorDb.PhoneNotificationSource): NotificationCaptureMode =
+		notifications.channelMode(source.packageName, source.channelId)
+
+	fun setAppMode(packageName: String, mode: NotificationCaptureMode) = notifications.setAppMode(packageName, mode)
+
+	fun setChannelMode(source: MirrorDb.PhoneNotificationSource, mode: NotificationCaptureMode) =
+		notifications.setChannelMode(source.packageName, source.channelId, mode)
 
 	fun requestQuickPromptTile(onResult: (QuickSettingsTileRequest) -> Unit) {
 		val statusBar = appContext.getSystemService(StatusBarManager::class.java)
@@ -113,6 +151,8 @@ fun PhoneAccessPanel() {
 	val access = remember(context) { AndroidAssistantAccess(context) }
 	var state by remember(access) { mutableStateOf(access.state()) }
 	var tileRequest by remember { mutableStateOf<QuickSettingsTileRequest?>(null) }
+	var showNotificationSettings by remember { mutableStateOf(false) }
+	var notificationRulesVersion by remember { mutableIntStateOf(0) }
 	val roleRequest =
 		rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
 			state = access.state()
@@ -136,9 +176,31 @@ fun PhoneAccessPanel() {
 		},
 		onRequestMicrophone = { microphoneRequest.launch(Manifest.permission.RECORD_AUDIO) },
 		onOpenAssistantSettings = { context.startActivity(access.assistantSettingsIntent()) },
+		onOpenNotificationAccess = { context.startActivity(access.notificationSettingsIntent()) },
+		onEnableNotificationCapture = {
+			access.setNotificationCaptureEnabled(true)
+			state = access.state()
+		},
+		onManageNotificationCapture = { showNotificationSettings = true },
 		quickSettingsTileStatus = tileRequest?.message(),
 		onAddQuickSettingsTile = { access.requestQuickPromptTile { tileRequest = it } },
 	)
+	if (showNotificationSettings) {
+		NotificationAwarenessDialog(
+			preferences = state.notificationCapture,
+			sources = state.notificationSources,
+			rulesVersion = notificationRulesVersion,
+			appMode = access::appMode,
+			channelMode = access::channelMode,
+			onEnabled = { access.setNotificationCaptureEnabled(it); state = access.state() },
+			onSensitive = { access.setIncludeSensitive(it); state = access.state() },
+			onOngoing = { access.setIncludeOngoing(it); state = access.state() },
+			onSystem = { access.setIncludeSystem(it); state = access.state() },
+			onAppMode = { packageName, mode -> access.setAppMode(packageName, mode); notificationRulesVersion += 1 },
+			onChannelMode = { source, mode -> access.setChannelMode(source, mode); notificationRulesVersion += 1 },
+			onDismiss = { showNotificationSettings = false },
+		)
+	}
 }
 
 @Composable
@@ -147,6 +209,9 @@ internal fun PhoneAccessPanel(
 	onRequestAssistant: () -> Unit,
 	onRequestMicrophone: () -> Unit,
 	onOpenAssistantSettings: () -> Unit,
+	onOpenNotificationAccess: () -> Unit = {},
+	onEnableNotificationCapture: () -> Unit = {},
+	onManageNotificationCapture: () -> Unit = {},
 	quickSettingsTileStatus: String? = null,
 	onAddQuickSettingsTile: () -> Unit,
 ) {
@@ -195,6 +260,21 @@ internal fun PhoneAccessPanel(
 		) {
 			OutlinedButton(onClick = onAddQuickSettingsTile) { Text("Add tile") }
 		}
+		AccessRow(
+			title = "Notification awareness",
+			status =
+				when {
+					!state.notificationListenerGranted -> "Off; Android access not granted"
+					!state.notificationCapture.enabled -> "Access granted; capture remains off"
+					else -> "On; sensitive, ongoing, and system sources follow your rules"
+				},
+		) {
+			when {
+				!state.notificationListenerGranted -> OutlinedButton(onClick = onOpenNotificationAccess) { Text("Grant access") }
+				!state.notificationCapture.enabled -> Button(onClick = onEnableNotificationCapture) { Text("Turn on") }
+				else -> OutlinedButton(onClick = onManageNotificationCapture) { Text("Manage") }
+			}
+		}
 		Text(
 			"When invoked, Clara can receive the visible assist context Android provides. Password fields, blocked views, secure screens, and denied content are never bypassed.",
 			style = MaterialTheme.typography.bodySmall,
@@ -202,6 +282,112 @@ internal fun PhoneAccessPanel(
 		)
 	}
 }
+
+@Composable
+internal fun NotificationAwarenessDialog(
+	preferences: NotificationCapturePreferences,
+	sources: List<MirrorDb.PhoneNotificationSource>,
+	rulesVersion: Int,
+	appMode: (String) -> NotificationCaptureMode,
+	channelMode: (MirrorDb.PhoneNotificationSource) -> NotificationCaptureMode,
+	onEnabled: (Boolean) -> Unit,
+	onSensitive: (Boolean) -> Unit,
+	onOngoing: (Boolean) -> Unit,
+	onSystem: (Boolean) -> Unit,
+	onAppMode: (String, NotificationCaptureMode) -> Unit,
+	onChannelMode: (MirrorDb.PhoneNotificationSource, NotificationCaptureMode) -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Notification awareness") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+				SettingSwitch("Capture notifications", preferences.enabled, onEnabled)
+				SettingSwitch("Sensitive messages and calls", preferences.includeSensitive, onSensitive)
+				SettingSwitch("Ongoing notifications", preferences.includeOngoing, onOngoing)
+				SettingSwitch("Android system sources", preferences.includeSystem, onSystem)
+				Text(
+					"A source set to Include overrides these category filters. Clara's own notifications and group summaries are always ignored.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				if (sources.isEmpty()) {
+					Text("Sources appear here after Android grants access.", style = MaterialTheme.typography.bodyMedium)
+				} else {
+					LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
+						for ((packageName, appSources) in sources.groupBy { it.packageName }) {
+							item(key = "app:$packageName:$rulesVersion") {
+								RuleRow(
+									name = appSources.first().appName,
+									detail = packageName,
+									mode = appMode(packageName),
+									onMode = { onAppMode(packageName, it) },
+								)
+							}
+							items(appSources, key = { "channel:${it.packageName}:${it.channelId}:$rulesVersion" }) { source ->
+								RuleRow(
+									name = source.channelName ?: source.channelId,
+									detail = "Channel",
+									mode = channelMode(source),
+									onMode = { onChannelMode(source, it) },
+									indented = true,
+								)
+							}
+						}
+					}
+				}
+			}
+		},
+		confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+	)
+}
+
+@Composable
+private fun SettingSwitch(
+	label: String,
+	checked: Boolean,
+	onChecked: (Boolean) -> Unit,
+) {
+	Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+		Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+		Switch(checked = checked, onCheckedChange = onChecked)
+	}
+}
+
+@Composable
+private fun RuleRow(
+	name: String,
+	detail: String,
+	mode: NotificationCaptureMode,
+	onMode: (NotificationCaptureMode) -> Unit,
+	indented: Boolean = false,
+) {
+	Row(
+		Modifier.fillMaxWidth().padding(start = if (indented) 16.dp else 0.dp, top = 4.dp, bottom = 4.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Column(Modifier.weight(1f)) {
+			Text(name, style = MaterialTheme.typography.bodyMedium)
+			Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
+		TextButton(onClick = { onMode(mode.next()) }) { Text(mode.label()) }
+	}
+}
+
+private fun NotificationCaptureMode.next(): NotificationCaptureMode =
+	when (this) {
+		NotificationCaptureMode.DEFAULT -> NotificationCaptureMode.INCLUDE
+		NotificationCaptureMode.INCLUDE -> NotificationCaptureMode.EXCLUDE
+		NotificationCaptureMode.EXCLUDE -> NotificationCaptureMode.DEFAULT
+	}
+
+private fun NotificationCaptureMode.label(): String =
+	when (this) {
+		NotificationCaptureMode.DEFAULT -> "Default"
+		NotificationCaptureMode.INCLUDE -> "Include"
+		NotificationCaptureMode.EXCLUDE -> "Exclude"
+	}
 
 @Composable
 private fun AccessRow(

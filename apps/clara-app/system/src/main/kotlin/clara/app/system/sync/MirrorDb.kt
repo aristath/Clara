@@ -69,6 +69,7 @@ class MirrorDb(
 		createV4Tables(db)
 		createV5Tables(db)
 		createV6Tables(db)
+		createV7Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -88,6 +89,7 @@ class MirrorDb(
 		if (oldVersion < 4) createV4Tables(db)
 		if (oldVersion < 5) createV5Tables(db)
 		if (oldVersion < 6) createV6Tables(db)
+		if (oldVersion < 7) createV7Tables(db)
 	}
 
 	private fun createV2Tables(db: SQLiteDatabase) {
@@ -136,6 +138,36 @@ class MirrorDb(
 				trigger_at INTEGER NOT NULL,
 				payload TEXT NOT NULL
 			)""",
+		)
+	}
+
+	private fun createV7Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_notification_sources (
+				package_name TEXT NOT NULL,
+				channel_id TEXT NOT NULL,
+				app_name TEXT NOT NULL,
+				channel_name TEXT,
+				category TEXT,
+				last_seen_at INTEGER NOT NULL,
+				observed_count INTEGER NOT NULL DEFAULT 1,
+				PRIMARY KEY (package_name, channel_id)
+			)""",
+		)
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_notification_records (
+				record_id TEXT PRIMARY KEY,
+				notification_key TEXT NOT NULL,
+				package_name TEXT NOT NULL,
+				post_time INTEGER NOT NULL,
+				active INTEGER NOT NULL DEFAULT 1,
+				payload TEXT NOT NULL,
+				updated_at INTEGER NOT NULL,
+				UNIQUE (notification_key, post_time)
+			)""",
+		)
+		db.execSQL(
+			"CREATE INDEX IF NOT EXISTS idx_phone_notification_records_active ON phone_notification_records(active, updated_at)",
 		)
 	}
 
@@ -294,6 +326,155 @@ class MirrorDb(
 
 	fun removeSnoozedReminder(key: String) {
 		writableDatabase.delete("snoozed_reminders", "reminder_key = ?", arrayOf(key))
+	}
+
+	fun observePhoneNotificationSource(
+		packageName: String,
+		channelId: String,
+		appName: String,
+		channelName: String?,
+		category: String?,
+		observedAt: Long,
+	) {
+		writableDatabase.execSQL(
+			"""INSERT INTO phone_notification_sources
+			   (package_name, channel_id, app_name, channel_name, category, last_seen_at, observed_count)
+			   VALUES (?, ?, ?, ?, ?, ?, 1)
+			   ON CONFLICT(package_name, channel_id) DO UPDATE SET
+			     app_name = excluded.app_name,
+			     channel_name = excluded.channel_name,
+			     category = excluded.category,
+			     last_seen_at = MAX(phone_notification_sources.last_seen_at, excluded.last_seen_at),
+			     observed_count = phone_notification_sources.observed_count + 1""",
+			arrayOf<Any?>(packageName, channelId, appName, channelName, category, observedAt),
+		)
+	}
+
+	fun phoneNotificationSources(): List<PhoneNotificationSource> {
+		val result = mutableListOf<PhoneNotificationSource>()
+		readableDatabase.query(
+			"phone_notification_sources",
+			null,
+			null,
+			null,
+			null,
+			null,
+			"app_name COLLATE NOCASE, channel_name COLLATE NOCASE, channel_id",
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				result +=
+					PhoneNotificationSource(
+						packageName = cursor.getString(cursor.getColumnIndexOrThrow("package_name")),
+						channelId = cursor.getString(cursor.getColumnIndexOrThrow("channel_id")),
+						appName = cursor.getString(cursor.getColumnIndexOrThrow("app_name")),
+						channelName = cursor.getString(cursor.getColumnIndexOrThrow("channel_name")),
+						category = cursor.getString(cursor.getColumnIndexOrThrow("category")),
+						lastSeenAt = cursor.getLong(cursor.getColumnIndexOrThrow("last_seen_at")),
+						observedCount = cursor.getInt(cursor.getColumnIndexOrThrow("observed_count")),
+					)
+			}
+		}
+		return result
+	}
+
+	fun upsertPhoneNotificationRecord(
+		recordId: String,
+		notificationKey: String,
+		packageName: String,
+		postTime: Long,
+		payload: String,
+		updatedAt: Long,
+	) {
+		val values =
+			ContentValues().apply {
+				put("record_id", recordId)
+				put("notification_key", notificationKey)
+				put("package_name", packageName)
+				put("post_time", postTime)
+				put("active", 1)
+				put("payload", payload)
+				put("updated_at", updatedAt)
+			}
+		writableDatabase.insertWithOnConflict(
+			"phone_notification_records",
+			null,
+			values,
+			SQLiteDatabase.CONFLICT_REPLACE,
+		)
+	}
+
+	fun phoneNotificationRecord(
+		notificationKey: String,
+		postTime: Long,
+	): PhoneNotificationRecord? =
+		readableDatabase.query(
+			"phone_notification_records",
+			null,
+			"notification_key = ? AND post_time = ?",
+			arrayOf(notificationKey, postTime.toString()),
+			null,
+			null,
+			null,
+		).use { cursor ->
+			if (!cursor.moveToFirst()) return@use null
+			PhoneNotificationRecord(
+				recordId = cursor.getString(cursor.getColumnIndexOrThrow("record_id")),
+				notificationKey = cursor.getString(cursor.getColumnIndexOrThrow("notification_key")),
+				packageName = cursor.getString(cursor.getColumnIndexOrThrow("package_name")),
+				postTime = cursor.getLong(cursor.getColumnIndexOrThrow("post_time")),
+				active = cursor.getInt(cursor.getColumnIndexOrThrow("active")) != 0,
+				payload = cursor.getString(cursor.getColumnIndexOrThrow("payload")),
+				updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updated_at")),
+			)
+		}
+
+	fun activePhoneNotificationRecord(notificationKey: String): PhoneNotificationRecord? =
+		readableDatabase.query(
+			"phone_notification_records",
+			null,
+			"notification_key = ? AND active = 1",
+			arrayOf(notificationKey),
+			null,
+			null,
+			"updated_at DESC",
+			"1",
+		).use { cursor ->
+			if (!cursor.moveToFirst()) return@use null
+			PhoneNotificationRecord(
+				recordId = cursor.getString(cursor.getColumnIndexOrThrow("record_id")),
+				notificationKey = cursor.getString(cursor.getColumnIndexOrThrow("notification_key")),
+				packageName = cursor.getString(cursor.getColumnIndexOrThrow("package_name")),
+				postTime = cursor.getLong(cursor.getColumnIndexOrThrow("post_time")),
+				active = true,
+				payload = cursor.getString(cursor.getColumnIndexOrThrow("payload")),
+				updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updated_at")),
+			)
+		}
+
+	fun deactivatePhoneNotificationRecord(
+		recordId: String,
+		updatedAt: Long,
+	): Boolean =
+		writableDatabase.update(
+			"phone_notification_records",
+			ContentValues().apply {
+				put("active", 0)
+				put("updated_at", updatedAt)
+			},
+			"record_id = ? AND active = 1",
+			arrayOf(recordId),
+		) == 1
+
+	fun prunePhoneNotificationRecords(
+		now: Long = System.currentTimeMillis(),
+		retentionMs: Long = PHONE_NOTIFICATION_RETENTION_MS,
+	): Int {
+		require(retentionMs > 0)
+		return writableDatabase.delete(
+			"phone_notification_records",
+			"active = 0 AND updated_at < ?",
+			arrayOf((now - retentionMs).toString()),
+		)
 	}
 
 	// --- sync state ----------------------------------------------------------
@@ -626,10 +807,31 @@ class MirrorDb(
 		val nextAttemptAt: Long,
 	)
 
+	data class PhoneNotificationSource(
+		val packageName: String,
+		val channelId: String,
+		val appName: String,
+		val channelName: String?,
+		val category: String?,
+		val lastSeenAt: Long,
+		val observedCount: Int,
+	)
+
+	data class PhoneNotificationRecord(
+		val recordId: String,
+		val notificationKey: String,
+		val packageName: String,
+		val postTime: Long,
+		val active: Boolean,
+		val payload: String,
+		val updatedAt: Long,
+	)
+
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 6
+		const val VERSION = 7
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
+		private const val PHONE_NOTIFICATION_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
 	}
 }

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.identity.DeviceIdentity
+import clara.app.system.notifications.NotificationCaptureMode
+import clara.app.system.notifications.PhoneNotificationSettings
 import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.buildJsonObject
@@ -40,6 +42,11 @@ class UnpairInstrumentedTest {
 		DataSyncService.savePairing(context, boxKey, "ari", "a".repeat(56) + ".onion", 4100)
 		DeviceIdentity(context).publicKeyRaw
 		SensitiveDraftStore(context).save("settings:memory", "private key")
+		PhoneNotificationSettings(context).apply {
+			setEnabled(true)
+			setIncludeSensitive(true)
+			setAppMode("org.example.chat", NotificationCaptureMode.INCLUDE)
+		}
 		MirrorDb(context).use { db ->
 			db.upsertRows("todos", mapOf("todos:1" to "{\"id\":1}"))
 			db.saveDraft("chat:new", "private draft")
@@ -63,6 +70,9 @@ class UnpairInstrumentedTest {
 		assertFalse(File(context.filesDir, SensitiveDraftStore.DIRECTORY).exists())
 		assertFalse(File(context.cacheDir, "clara-downloads").exists())
 		assertFalse(File(context.cacheDir, "clara-uploads").exists())
+		assertFalse(PhoneNotificationSettings(context).preferences().enabled)
+		assertFalse(PhoneNotificationSettings(context).preferences().includeSensitive)
+		assertEquals(NotificationCaptureMode.DEFAULT, PhoneNotificationSettings(context).appMode("org.example.chat"))
 	}
 
 	@Test
