@@ -220,6 +220,9 @@ internal fun sortOrderAfterDrop(
 	}
 }
 
+internal fun todoOrderChanged(initialIds: List<Int>?, items: List<TodoRow>): Boolean =
+	initialIds != null && initialIds != items.map(TodoRow::id)
+
 @Composable
 fun TodosScreen(
 	repository: ClaraRepository,
@@ -238,6 +241,7 @@ fun TodosScreen(
 	val canonicalVisible = remember(all, completed) { todoDisplayOrder(all, completed) }
 	var visible by remember(canonicalVisible) { mutableStateOf(canonicalVisible) }
 	val latestVisible by rememberUpdatedState(visible)
+	var dragStartOrder by remember { mutableStateOf<List<Int>?>(null) }
 	val listState = rememberLazyListState()
 	val haptic = LocalHapticFeedback.current
 	val reorderState =
@@ -328,10 +332,16 @@ fun TodosScreen(
 								Modifier
 									.animateItem()
 									.longPressDraggableHandle(
-										onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+										onDragStarted = {
+											dragStartOrder = latestVisible.map(TodoRow::id)
+											haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+										},
 										onDragStopped = {
 											haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-											persistTodoOrder(repository, latestVisible, todo.id, todosById)
+											if (todoOrderChanged(dragStartOrder, latestVisible)) {
+												persistTodoOrder(repository, latestVisible, todo.id, todosById)
+											}
+											dragStartOrder = null
 										},
 									),
 						)
