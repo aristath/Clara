@@ -12,7 +12,6 @@ import java.util.Locale
 data class TodoWidgetItem(
 	val id: Int,
 	val title: String,
-	val priority: String,
 	val due: LocalDateTime?,
 	val allDay: Boolean,
 	val sortOrder: Double,
@@ -40,7 +39,6 @@ internal fun todoWidgetItems(
 		TodoWidgetItem(
 			id = id,
 			title = row.string("title") ?: "Untitled",
-			priority = row.string("priority") ?: "normal",
 			due = due,
 			allDay = dueParts != null && dueParts.int("hour") == null,
 			sortOrder = row.string("sort_order", "sortOrder")?.toDoubleOrNull() ?: id.toDouble(),
@@ -53,7 +51,7 @@ internal fun widgetDueLabel(
 	locale: Locale = Locale.getDefault(),
 ): String {
 	val due = item.due
-	if (due == null) return if (item.priority == "normal") "NO DATE" else item.priority.uppercase(locale)
+	if (due == null) return "NO DATE"
 	val date = due.toLocalDate()
 	val today = now.toLocalDate()
 	val time = if (item.allDay) "" else " · ${due.format(DateTimeFormatter.ofPattern("HH:mm", locale))}"

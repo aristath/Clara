@@ -76,7 +76,7 @@ class TodoWidgetProviderInstrumentedTest {
 		assertTrue(firstRow.findViewById<ImageView>(R.id.todo_check).drawable != null)
 		val lastRow = collection.getItemView(7).apply(context, FrameLayout(context))
 		assertEquals("Todo 19", lastRow.findViewById<TextView>(R.id.todo_title).text.toString())
-		assertEquals("HIGH", lastRow.findViewById<TextView>(R.id.todo_due).text.toString())
+		assertEquals("NO DATE", lastRow.findViewById<TextView>(R.id.todo_due).text.toString())
 
 		assertTrue(TodoWidgetProvider.enqueueCompletion(context, 12))
 

@@ -331,6 +331,7 @@ private fun ConnectionLabel(
 
 @Composable
 fun QuietCard(
+	modifier: Modifier = Modifier,
 	onClick: (() -> Unit)? = null,
 	content: @Composable () -> Unit,
 ) {
@@ -338,7 +339,7 @@ fun QuietCard(
 		shape = MaterialTheme.shapes.medium,
 		tonalElevation = 0.dp,
 		border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)),
-		modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+		modifier = modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
 	) {
 		Box(Modifier.padding(16.dp)) { content() }
 	}
