@@ -193,6 +193,7 @@ export const PIPE_WRITE_OPS = [
 	"phone.notification.purge",
 	"phone.notification.command.result",
 	"phone.device.command.result",
+	"phone.calendar.configure",
 	"file.mkdir",
 	"file.create",
 	"file.write",
