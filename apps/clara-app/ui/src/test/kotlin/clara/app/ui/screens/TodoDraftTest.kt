@@ -79,6 +79,16 @@ class TodoDraftTest {
 		assertEquals(15.0, sortOrderAfterDrop(items, moved.id, items.associateBy(TodoRow::id)))
 	}
 
+	@Test
+	fun `drag persistence requires a changed final order`() {
+		val first = todo(1, "First", sortOrder = 10.0)
+		val second = todo(2, "Second", sortOrder = 20.0)
+
+		assertEquals(false, todoOrderChanged(null, listOf(first, second)))
+		assertEquals(false, todoOrderChanged(listOf(1, 2), listOf(first, second)))
+		assertEquals(true, todoOrderChanged(listOf(1, 2), listOf(second, first)))
+	}
+
 	private fun todo(
 		id: Int,
 		title: String,

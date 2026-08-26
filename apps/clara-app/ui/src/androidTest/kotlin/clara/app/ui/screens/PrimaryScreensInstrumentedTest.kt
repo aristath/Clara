@@ -492,15 +492,37 @@ class PrimaryScreensInstrumentedTest {
 		independent.performTouchInput {
 			down(center)
 			advanceEventTime(750)
-			moveBy(Offset(0f, -(height + 16f)), 400)
+			moveBy(Offset(0f, -8f))
+			advanceEventTime(100)
+			moveBy(Offset(0f, -(height + 24f)), 600)
+			advanceEventTime(100)
 			up()
 		}
 
 		compose.waitUntil(5_000) { source.enqueued.isNotEmpty() }
+		val independentTop = compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top
+		val foundationTop = compose.onNodeWithText("Foundation").fetchSemanticsNode().boundsInRoot.top
+		assertTrue(independentTop < foundationTop)
 		compose.runOnIdle {
 			assertEquals("todo.update", source.enqueued.single().first)
 			assertEquals("3", source.enqueued.single().second["id"].toString())
+			assertTrue(source.enqueued.single().second["sortOrder"].toString().toDouble() < 1.0)
 		}
+	}
+
+	@Test
+	fun todosLongPressWithoutMovementDoesNotPersistOrder() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithTag("Todo item 3").performTouchInput {
+			down(center)
+			advanceEventTime(750)
+			up()
+		}
+		compose.waitForIdle()
+
+		compose.runOnIdle { assertTrue(source.enqueued.isEmpty()) }
 	}
 }
 
