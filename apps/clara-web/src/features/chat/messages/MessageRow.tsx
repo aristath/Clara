@@ -1,4 +1,11 @@
-import { displayText, normalizeContent, type ImagePart, type LocalChatMessage, type ReactionType } from "@clara/shared"
+import {
+	displayText,
+	normalizeContent,
+	parseSegments,
+	type ImagePart,
+	type LocalChatMessage,
+	type ReactionType,
+} from "@clara/shared"
 import { Check, Pencil, Undo2 } from "lucide-react"
 import { useMemo } from "react"
 import { Button, IconButton, Spinner, Text, Textarea } from "@/ui"
@@ -45,6 +52,10 @@ export function MessageRow({
 	const text = useMemo(() => displayText(content), [content])
 	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
 	const hasExternalContext = content.parts.some((part) => part.type === "external_context")
+	const textContainsOrderedTools = useMemo(
+		() => parseSegments(text).some((segment) => segment.type === "tool"),
+		[text],
+	)
 
 	if (message.role === "user" && editing) {
 		return (
@@ -108,7 +119,7 @@ export function MessageRow({
 			>
 				{text ? <MarkdownSegments text={text} streaming={streaming} /> : null}
 				<ExternalContextParts parts={content.parts} />
-				<StructuredToolParts parts={content.parts} />
+				{textContainsOrderedTools ? null : <StructuredToolParts parts={content.parts} />}
 				{images.length > 0 ? <MessageImages images={images} /> : null}
 			</div>
 			{message.role !== "assistant" && !text && images.length === 0 && !hasExternalContext && !streaming ? (

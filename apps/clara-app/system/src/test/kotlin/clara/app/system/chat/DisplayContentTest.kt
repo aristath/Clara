@@ -8,12 +8,12 @@ class DisplayContentTest {
 	@Test
 	fun `structured messages preserve text images and tool activity`() {
 		val content =
-			"""{"version":2,"parts":[{"type":"text","text":"(performed a tool call)\n\n<!-- clara-tool-trace:start -->\nTool call: `calendar`\n\n```json\n{\"day\":\"today\"}\n```\n<!-- clara-tool-trace:end -->\nDone"},{"type":"image","assetId":"asset-1","filename":"chart.png","mimeType":"image/png"},{"type":"tool_call","name":"calendar","args":"{\"day\":\"today\"}"},{"type":"tool_result","name":"calendar","result":"2 events"}]}"""
+			"""{"version":2,"parts":[{"type":"text","text":"(performed a tool call)\n\n<!-- clara-tool-trace:start -->\nTool call: `calendar`\n\n```json\n{\"day\":\"today\"}\n```\n<!-- clara-tool-trace:end -->\n<!-- clara-tool-trace:start -->\nTool result: `calendar`\n\n```text\n2 events\n```\n<!-- clara-tool-trace:end -->\nDone"},{"type":"image","assetId":"asset-1","filename":"chart.png","mimeType":"image/png"},{"type":"tool_call","name":"calendar","args":"{\"day\":\"today\"}"},{"type":"tool_result","name":"calendar","result":"2 events"}]}"""
 
 		val rendered = DisplayContent.render(content)
 
 		assertEquals("Done", rendered.text)
-		assertTrue(rendered.parts[0] is ChatPart.Image)
+		assertTrue(rendered.parts.last() is ChatPart.Image)
 		assertEquals(2, rendered.parts.filterIsInstance<ChatPart.Tool>().size)
 		assertEquals("{\"day\":\"today\"}", rendered.parts.filterIsInstance<ChatPart.Tool>().first().detail)
 	}
@@ -28,6 +28,7 @@ class DisplayContentTest {
 		assertEquals("Summarize this", rendered.text)
 		assertEquals(
 			listOf(
+				ChatPart.Text("Summarize this"),
 				ChatPart.ExternalContext(
 					"android_assist",
 					"Firefox",
@@ -56,7 +57,13 @@ I found the answer.""",
 			)
 
 		assertEquals("I found the answer.", rendered.text)
-		assertEquals(listOf(ChatPart.Tool("search", "{\"query\":\"clara\"}", false, false)), rendered.parts)
+		assertEquals(
+			listOf(
+				ChatPart.Tool("search", "{\"query\":\"clara\"}", false, false),
+				ChatPart.Text("\nI found the answer."),
+			),
+			rendered.parts,
+		)
 	}
 
 	@Test
@@ -79,7 +86,10 @@ I found the answer.""",
 		val rendered = DisplayContent.render("<think>inspect the pixels</think>The pairing screen is visible.")
 
 		assertEquals("The pairing screen is visible.", rendered.text)
-		assertEquals(listOf(ChatPart.Thinking("inspect the pixels")), rendered.parts)
+		assertEquals(
+			listOf(ChatPart.Thinking("inspect the pixels"), ChatPart.Text("The pairing screen is visible.")),
+			rendered.parts,
+		)
 	}
 
 	@Test
@@ -87,6 +97,34 @@ I found the answer.""",
 		val rendered = DisplayContent.render("Intro<think>still checking")
 
 		assertEquals("Intro", rendered.text)
-		assertEquals(listOf(ChatPart.Thinking("still checking")), rendered.parts)
+		assertEquals(listOf(ChatPart.Text("Intro"), ChatPart.Thinking("still checking")), rendered.parts)
+	}
+
+	@Test
+	fun `thinking tools and prose retain their chronological order`() {
+		val rendered =
+			DisplayContent.render(
+				"""<think>plan</think>First
+<!-- clara-tool-trace:start -->
+Tool call: `search`
+
+```json
+{"q":"one"}
+```
+<!-- clara-tool-trace:end -->
+<think>inspect result</think>Final""",
+			)
+
+		assertEquals(
+			listOf(
+				ChatPart.Thinking("plan"),
+				ChatPart.Text("First\n"),
+				ChatPart.Tool("search", "{\"q\":\"one\"}", result = false, error = false),
+				ChatPart.Text("\n"),
+				ChatPart.Thinking("inspect result"),
+				ChatPart.Text("Final"),
+			),
+			rendered.parts,
+		)
 	}
 }

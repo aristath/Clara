@@ -64,6 +64,38 @@ describe("chat/MessageRow", () => {
 		expect(disclosures[1]?.querySelector("code")?.textContent).toBe('{\n    "matches": 2\n}')
 	})
 
+	it("uses the ordered trace once when stored structured tools duplicate it", async () => {
+		const trace = (kind: "call" | "result", detail: string) =>
+			`<!-- clara-tool-trace:start -->\nTool ${kind}: \`search\`\n\n\`\`\`text\n${detail}\n\`\`\`\n<!-- clara-tool-trace:end -->`
+		const message: LocalChatMessage = {
+			id: 10,
+			role: "assistant",
+			content: {
+				version: 2,
+				parts: [
+					{
+						type: "text",
+						text: `<think>planning</think>Before${trace("call", "query")}Between${trace("result", "answer")}After`,
+					},
+					{ type: "tool_call", id: "call-1", name: "search", args: "query" },
+					{ type: "tool_result", id: "call-1", name: "search", result: "answer" },
+				],
+			},
+		}
+		view = await renderUi(row(message))
+
+		expect(view.container.querySelectorAll("details.structured-tool-details")).toHaveLength(0)
+		const disclosures = [...view.container.querySelectorAll(".markdown-content > details")]
+		expect(disclosures.map((details) => details.querySelector("summary")?.textContent)).toEqual([
+			"Thinking",
+			"Tool call: search",
+			"Tool result: search",
+		])
+		expect(view.container.querySelector(".chat-message-content")?.textContent).toMatch(
+			/planning.*Before.*query.*Between.*answer.*After/s,
+		)
+	})
+
 	it("renders external phone context as a collapsed provenance disclosure", async () => {
 		const message: LocalChatMessage = {
 			id: 9,

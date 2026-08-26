@@ -39,6 +39,10 @@ data class ChatMsg(
 )
 
 sealed interface ChatPart {
+	data class Text(
+		val text: String,
+	) : ChatPart
+
 	data class Image(
 		val assetId: String,
 		val filename: String,
@@ -224,7 +228,7 @@ class ChatModel(
 			} catch (_: Exception) {
 			}
 		}
-		out.sortBy { it.createdAt }
+		out.sortWith(CHAT_MESSAGE_ORDER)
 		val override = sid?.let(historyOverrides::get)
 		if (override != null) {
 			val failed = db.failedOutbox().any { it.idemKey == override.idemKey }
@@ -260,7 +264,7 @@ class ChatModel(
 			pending += kept
 		}
 		out += kept
-		out.sortBy { it.createdAt }
+		out.sortWith(CHAT_MESSAGE_ORDER)
 		// Stream-finalized text wins over a stale (mid-run snapshot) mirror row.
 		val final = sid?.let { streamFinal[it] }
 		if (final != null && final.first.isNotEmpty()) {
@@ -270,7 +274,7 @@ class ChatModel(
 					it.role == "assistant" && it.id != "__stream__"
 				}
 			if (lastAssistant != null) {
-				if (renderedFinal.text.length > lastAssistant.content.length || renderedFinal.parts.isNotEmpty()) {
+				if (renderedFinal.text != lastAssistant.content || renderedFinal.parts != lastAssistant.parts) {
 					val idx = out.indexOf(lastAssistant)
 					out[idx] = lastAssistant.copy(content = renderedFinal.text, parts = renderedFinal.parts)
 				} else {
@@ -339,7 +343,7 @@ class ChatModel(
 				content = trimmed,
 				createdAt = System.currentTimeMillis(),
 				pending = true,
-				parts = images + externalContexts,
+				parts = listOfNotNull(trimmed.takeIf(String::isNotEmpty)?.let(ChatPart::Text)) + images + externalContexts,
 				delivery = ChatDelivery.SENDING,
 				idemKey = idemKey,
 			)
@@ -536,10 +540,11 @@ internal object DisplayContent {
 		return try {
 			val o = json.parseToJsonElement(trimmed).jsonObject
 			val parts = o["parts"] as? JsonArray ?: return DisplayContentResult(content, emptyList())
-			val hasStructuredTools =
+			val hasOrderedToolTraces =
 				parts.any { part ->
-					val type = (part as? JsonObject)?.get("type")?.jsonPrimitive?.content
-					type == "tool_call" || type == "tool_result"
+					val objectValue = part as? JsonObject
+					objectValue?.get("type")?.jsonPrimitive?.content == "text" &&
+						objectValue["text"]?.jsonPrimitive?.content?.contains(TOOL_TRACE_START) == true
 				}
 			val sb = StringBuilder()
 			val rich = ArrayList<ChatPart>()
@@ -548,7 +553,7 @@ internal object DisplayContent {
 				when (po["type"]?.jsonPrimitive?.content) {
 					"text" -> {
 						val t = po["text"]?.jsonPrimitive?.content ?: ""
-						val rendered = renderText(t, collectToolTraces = !hasStructuredTools)
+						val rendered = renderText(t)
 						if (rendered.text.isNotEmpty()) {
 							if (sb.isNotEmpty()) sb.append('\n')
 							sb.append(rendered.text)
@@ -556,12 +561,12 @@ internal object DisplayContent {
 						rich += rendered.parts
 					}
 
-					"tool_call" -> {
+					"tool_call" -> if (!hasOrderedToolTraces) {
 						val name = po["name"]?.jsonPrimitive?.content ?: "tool"
 						rich += ChatPart.Tool(name, toolDetail(po["args"]), result = false, error = false)
 					}
 
-					"tool_result" -> {
+					"tool_result" -> if (!hasOrderedToolTraces) {
 						val name = po["name"]?.jsonPrimitive?.content ?: "tool"
 						rich +=
 							ChatPart.Tool(
@@ -610,39 +615,63 @@ internal object DisplayContent {
 		}
 	}
 
-	private fun renderText(
-		content: String,
-		collectToolTraces: Boolean = true,
-	): DisplayContentResult {
-		val traces = extractToolTraces(content, collectToolTraces)
-		val source = traces.text
+	private fun renderText(content: String): DisplayContentResult {
 		val visible = StringBuilder()
-		val parts = ArrayList<ChatPart>(traces.parts)
+		val parts = ArrayList<ChatPart>()
 		var cursor = 0
-		var foundThinking = false
-		while (cursor < source.length) {
-			val start = source.indexOf("<think>", cursor)
-			if (start < 0) {
-				visible.append(source, cursor, source.length)
+		var changed = false
+
+		fun appendText(value: String) {
+			if (value.isEmpty()) return
+			visible.append(value)
+			parts += ChatPart.Text(value)
+		}
+
+		while (cursor < content.length) {
+			val thinkStart = content.indexOf("<think>", cursor).takeIf { it >= 0 }
+			val toolStart = content.indexOf(TOOL_TRACE_START, cursor).takeIf { it >= 0 }
+			val next = listOfNotNull(thinkStart, toolStart).minOrNull()
+			if (next == null) {
+				appendText(content.substring(cursor))
 				break
 			}
-			foundThinking = true
-			visible.append(source, cursor, start)
-			val thoughtStart = start + "<think>".length
-			val end = source.indexOf("</think>", thoughtStart)
-			if (end < 0) {
-				val thought = source.substring(thoughtStart).trim()
-				if (thought.isNotEmpty()) parts += ChatPart.Thinking(thought)
-				cursor = source.length
-			} else {
-				val thought = source.substring(thoughtStart, end).trim()
-				if (thought.isNotEmpty()) parts += ChatPart.Thinking(thought)
-				cursor = end + "</think>".length
+			appendText(content.substring(cursor, next))
+			when (next) {
+				thinkStart -> {
+					changed = true
+					val thoughtStart = next + "<think>".length
+					val end = content.indexOf("</think>", thoughtStart)
+					val thought = content.substring(thoughtStart, if (end < 0) content.length else end).trim()
+					if (thought.isNotEmpty()) parts += ChatPart.Thinking(thought)
+					cursor = if (end < 0) content.length else end + "</think>".length
+				}
+
+				toolStart -> {
+					val end = content.indexOf(TOOL_TRACE_END, next + TOOL_TRACE_START.length)
+					if (end < 0) {
+						appendText(content.substring(next))
+						cursor = content.length
+					} else {
+						val body = content.substring(next + TOOL_TRACE_START.length, end)
+						val tool = parseToolTrace(body)
+						if (tool == null) appendText(content.substring(next, end + TOOL_TRACE_END.length)) else {
+							parts += tool
+							changed = true
+						}
+						cursor = end + TOOL_TRACE_END.length
+					}
+				}
 			}
 		}
-		val changed = foundThinking || traces.changed
-		val text = if (changed) visible.toString().trim() else source
-		return DisplayContentResult(stripSyntheticToolFallback(text), parts)
+
+		val sanitized = parts.toMutableList()
+		val firstText = sanitized.indexOfFirst { it is ChatPart.Text }
+		if (firstText >= 0) {
+			val value = (sanitized[firstText] as ChatPart.Text).text
+			sanitized[firstText] = ChatPart.Text(stripSyntheticToolFallback(value))
+		}
+		val text = if (changed) visible.toString().trim() else content
+		return DisplayContentResult(stripSyntheticToolFallback(text), sanitized.filterNot { it is ChatPart.Text && it.text.isEmpty() })
 	}
 
 	private fun toolDetail(element: JsonElement?): String =
@@ -651,33 +680,6 @@ internal object DisplayContent {
 			null -> ""
 			else -> element.toString()
 		}
-
-	private fun extractToolTraces(
-		content: String,
-		collect: Boolean,
-	): ToolTraceExtraction {
-		val visible = StringBuilder()
-		val parts = ArrayList<ChatPart.Tool>()
-		var cursor = 0
-		var changed = false
-		while (cursor < content.length) {
-			val start = content.indexOf(TOOL_TRACE_START, cursor)
-			if (start < 0) {
-				visible.append(content, cursor, content.length)
-				break
-			}
-			val end = content.indexOf(TOOL_TRACE_END, start + TOOL_TRACE_START.length)
-			if (end < 0) {
-				visible.append(content, cursor, content.length)
-				break
-			}
-			visible.append(content, cursor, start)
-			if (collect) parseToolTrace(content.substring(start + TOOL_TRACE_START.length, end))?.let(parts::add)
-			cursor = end + TOOL_TRACE_END.length
-			changed = true
-		}
-		return ToolTraceExtraction(visible.toString(), parts, changed)
-	}
 
 	private fun parseToolTrace(body: String): ChatPart.Tool? {
 		val trimmed = body.trim()
@@ -706,15 +708,13 @@ internal object DisplayContent {
 	private fun stripSyntheticToolFallback(value: String): String =
 		value.replaceFirst(Regex("^\\s*\\(performed a tool call\\)\\s*"), "")
 
-	private data class ToolTraceExtraction(
-		val text: String,
-		val parts: List<ChatPart.Tool>,
-		val changed: Boolean,
-	)
-
 	private const val TOOL_TRACE_START = "<!-- clara-tool-trace:start -->"
 	private const val TOOL_TRACE_END = "<!-- clara-tool-trace:end -->"
 }
+
+internal val CHAT_MESSAGE_ORDER: Comparator<ChatMsg> =
+	compareBy<ChatMsg> { it.createdAt }
+		.thenBy { it.id.toLongOrNull() ?: Long.MAX_VALUE }
 
 fun encodedChatContent(
 	text: String,
