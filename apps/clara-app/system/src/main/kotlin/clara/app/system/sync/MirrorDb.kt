@@ -70,6 +70,7 @@ class MirrorDb(
 		createV5Tables(db)
 		createV6Tables(db)
 		createV7Tables(db)
+		createV8Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -90,6 +91,7 @@ class MirrorDb(
 		if (oldVersion < 5) createV5Tables(db)
 		if (oldVersion < 6) createV6Tables(db)
 		if (oldVersion < 7) createV7Tables(db)
+		if (oldVersion < 8) createV8Tables(db)
 	}
 
 	private fun createV2Tables(db: SQLiteDatabase) {
@@ -168,6 +170,17 @@ class MirrorDb(
 		)
 		db.execSQL(
 			"CREATE INDEX IF NOT EXISTS idx_phone_notification_records_active ON phone_notification_records(active, updated_at)",
+		)
+	}
+
+	private fun createV8Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_notification_command_delivery (
+				command_id TEXT PRIMARY KEY,
+				status TEXT NOT NULL CHECK(status IN ('awaiting', 'processing', 'reported')),
+				notification_id INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL
+			)""",
 		)
 	}
 
@@ -451,6 +464,28 @@ class MirrorDb(
 			)
 		}
 
+	fun activePhoneNotificationRecordById(recordId: String): PhoneNotificationRecord? =
+		readableDatabase.query(
+			"phone_notification_records",
+			null,
+			"record_id = ? AND active = 1",
+			arrayOf(recordId),
+			null,
+			null,
+			null,
+		).use { cursor ->
+			if (!cursor.moveToFirst()) return@use null
+			PhoneNotificationRecord(
+				recordId = cursor.getString(cursor.getColumnIndexOrThrow("record_id")),
+				notificationKey = cursor.getString(cursor.getColumnIndexOrThrow("notification_key")),
+				packageName = cursor.getString(cursor.getColumnIndexOrThrow("package_name")),
+				postTime = cursor.getLong(cursor.getColumnIndexOrThrow("post_time")),
+				active = true,
+				payload = cursor.getString(cursor.getColumnIndexOrThrow("payload")),
+				updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updated_at")),
+			)
+		}
+
 	fun deactivatePhoneNotificationRecord(
 		recordId: String,
 		updatedAt: Long,
@@ -475,6 +510,82 @@ class MirrorDb(
 			"active = 0 AND updated_at < ?",
 			arrayOf((now - retentionMs).toString()),
 		)
+	}
+
+	fun phoneNotificationCommandDeliveries(): Map<String, PhoneNotificationCommandDelivery> {
+		val result = LinkedHashMap<String, PhoneNotificationCommandDelivery>()
+		readableDatabase.query(
+			"phone_notification_command_delivery",
+			null,
+			null,
+			null,
+			null,
+			null,
+			"updated_at, command_id",
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val delivery =
+					PhoneNotificationCommandDelivery(
+						commandId = cursor.getString(cursor.getColumnIndexOrThrow("command_id")),
+						status = cursor.getString(cursor.getColumnIndexOrThrow("status")),
+						notificationId = cursor.getInt(cursor.getColumnIndexOrThrow("notification_id")),
+						updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updated_at")),
+					)
+				result[delivery.commandId] = delivery
+			}
+		}
+		return result
+	}
+
+	fun markPhoneNotificationCommandAwaiting(
+		commandId: String,
+		notificationId: Int,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		val values =
+			ContentValues().apply {
+				put("command_id", commandId)
+				put("status", "awaiting")
+				put("notification_id", notificationId)
+				put("updated_at", now)
+			}
+		return writableDatabase.insertWithOnConflict(
+			"phone_notification_command_delivery",
+			null,
+			values,
+			SQLiteDatabase.CONFLICT_IGNORE,
+		) != -1L
+	}
+
+	fun claimPhoneNotificationCommand(
+		commandId: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean =
+		writableDatabase.update(
+			"phone_notification_command_delivery",
+			ContentValues().apply {
+				put("status", "processing")
+				put("updated_at", now)
+			},
+			"command_id = ? AND status = 'awaiting'",
+			arrayOf(commandId),
+		) == 1
+
+	fun markPhoneNotificationCommandReported(
+		commandId: String,
+		notificationId: Int,
+		now: Long = System.currentTimeMillis(),
+	) {
+		writableDatabase.execSQL(
+			"""INSERT INTO phone_notification_command_delivery(command_id, status, notification_id, updated_at)
+			   VALUES (?, 'reported', ?, ?)
+			   ON CONFLICT(command_id) DO UPDATE SET status = 'reported', updated_at = excluded.updated_at""",
+			arrayOf<Any>(commandId, notificationId, now),
+		)
+	}
+
+	fun removePhoneNotificationCommandDelivery(commandId: String) {
+		writableDatabase.delete("phone_notification_command_delivery", "command_id = ?", arrayOf(commandId))
 	}
 
 	// --- sync state ----------------------------------------------------------
@@ -827,9 +938,16 @@ class MirrorDb(
 		val updatedAt: Long,
 	)
 
+	data class PhoneNotificationCommandDelivery(
+		val commandId: String,
+		val status: String,
+		val notificationId: Int,
+		val updatedAt: Long,
+	)
+
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 7
+		const val VERSION = 8
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val PHONE_NOTIFICATION_RETENTION_MS = 30L * 24 * 60 * 60 * 1000

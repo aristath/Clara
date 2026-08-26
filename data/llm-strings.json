@@ -204,6 +204,8 @@
 		"tools.phone_notification_action.parameters.action_id.description": "For invoke, the exact action id returned by phone_notification_search.",
 		"tools.phone_notification_action.parameters.input_text.description": "Optional reply text for an invoked action that supports remote input.",
 		"tools.phone_notification_action.parameters.snooze_ms.description": "For snooze, duration in milliseconds from one minute through seven days.",
+		"tools.phone_notification_command_status.description": "Check the confirmed terminal outcome of a previously requested Android notification action. Use the command id returned by phone_notification_action; pending_confirmation means the user has not decided yet.",
+		"tools.phone_notification_command_status.parameters.command_id.description": "Command id returned by phone_notification_action.",
 		"tools.remember_memory.description": "Store a semantic memory.",
 		"tools.remember_memory.parameters.content.description": "Self-contained memory content.",
 		"tools.remember_memory.parameters.tags.description": "Optional tags.",

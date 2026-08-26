@@ -1,7 +1,12 @@
 package clara.app.system.notifications
 
+import android.app.Notification
+import android.app.RemoteInput
+import android.content.Intent
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
@@ -24,6 +29,7 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 
 	override fun onListenerConnected() {
 		super.onListenerConnected()
+		INSTANCE = this
 		for (notification in activeNotifications.orEmpty()) {
 			capture(notification, ranking(notification.key), requestedLifecycle = null)
 		}
@@ -31,6 +37,7 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 
 	override fun onListenerDisconnected() {
 		super.onListenerDisconnected()
+		if (INSTANCE == this) INSTANCE = null
 		requestRebind(android.content.ComponentName(this, ClaraNotificationListenerService::class.java))
 	}
 
@@ -56,9 +63,57 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 	}
 
 	override fun onDestroy() {
+		if (INSTANCE == this) INSTANCE = null
 		scope.cancel()
 		callbackDispatcher.close()
 		super.onDestroy()
+	}
+
+	private fun executeAction(command: PhoneNotificationCommand): PhoneNotificationActionResult {
+		if (!PhoneNotificationSettings(this).preferences().enabled) {
+			return PhoneNotificationActionResult("failed", "Notification awareness is off.")
+		}
+		val record = MirrorDb(this).use { it.activePhoneNotificationRecordById(command.notificationId) }
+			?: return PhoneNotificationActionResult("failed", "The notification is no longer available.")
+		val sbn = activeNotifications.orEmpty().firstOrNull { it.key == record.notificationKey && it.postTime == record.postTime }
+			?: return PhoneNotificationActionResult("failed", "The notification is no longer available.")
+		val notification = visibleNotificationForActions(sbn.notification)
+			?: return PhoneNotificationActionResult("failed", "The notification content is private.")
+		return runCatching {
+			when (command.action) {
+				"open" -> notification.contentIntent?.send() ?: error("This notification cannot be opened.")
+				"dismiss" -> {
+					if (!sbn.isClearable) error("This notification cannot be dismissed.")
+					cancelNotification(sbn.key)
+				}
+				"snooze" -> {
+					val duration = command.snoozeMs?.takeIf { it in 60_000..7L * 24 * 60 * 60_000 }
+						?: error("The snooze duration is invalid.")
+					snoozeNotification(sbn.key, duration)
+				}
+				"invoke" -> invokeAction(notification, command)
+				else -> error("The requested action is invalid.")
+			}
+			PhoneNotificationActionResult("executed")
+		}.getOrElse { PhoneNotificationActionResult("failed", it.message ?: "The Android action failed.") }
+	}
+
+	private fun invokeAction(
+		notification: Notification,
+		command: PhoneNotificationCommand,
+	) {
+		val index = command.actionId?.toIntOrNull() ?: error("The notification action is invalid.")
+		val action = notification.actions?.getOrNull(index) ?: error("The notification action is no longer available.")
+		val fillIn = Intent()
+		val inputs = action.remoteInputs.orEmpty().filter { it.allowFreeFormInput }
+		if (inputs.isNotEmpty()) {
+			val text = command.inputText?.takeIf(String::isNotBlank) ?: error("A reply is required for this action.")
+			val results = Bundle().apply { for (input in inputs) putCharSequence(input.resultKey, text) }
+			RemoteInput.addResultsToIntent(inputs.toTypedArray(), fillIn, results)
+		} else if (command.inputText != null) {
+			error("This notification action does not accept a reply.")
+		}
+		action.actionIntent.send(this, 0, fillIn)
 	}
 
 	private fun capture(
@@ -67,13 +122,16 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 		requestedLifecycle: String?,
 	) {
 		val observedAt = System.currentTimeMillis()
-			scope.launch {
-			MirrorDb(applicationContext).use { db ->
-				db.prunePhoneNotificationRecords(observedAt)
-				val existing = db.activePhoneNotificationRecord(sbn.key)
-				val lifecycle = requestedLifecycle ?: if (existing?.active == true) "updated" else "posted"
-				val normalized =
-					runCatching {
+		scope.launch {
+			runCatching {
+				val settings = PhoneNotificationSettings(applicationContext)
+				val preferences = settings.preferences()
+				if (!preferences.enabled) return@runCatching
+				MirrorDb(applicationContext).use { db ->
+					db.prunePhoneNotificationRecords(observedAt)
+					val existing = db.activePhoneNotificationRecord(sbn.key)
+					val lifecycle = requestedLifecycle ?: if (existing?.active == true) "updated" else "posted"
+					val normalized =
 						PhoneNotificationNormalizer.normalize(
 							applicationContext,
 							sbn,
@@ -83,35 +141,34 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 							recordId = existing?.recordId ?: UUID.randomUUID().toString(),
 							postedAt = existing?.postTime ?: sbn.postTime,
 						)
-					}.getOrNull() ?: return@use
-				db.observePhoneNotificationSource(
-					normalized.packageName,
-					normalized.channelId,
-					normalized.appName,
-					normalized.channelName,
-					normalized.category,
-					normalized.observedAt,
-				)
-				val settings = PhoneNotificationSettings(applicationContext)
-				val decision =
-					PhoneNotificationPolicy(packageName).decide(
-						normalized.candidate,
-						settings.preferences(),
-						settings.appMode(normalized.packageName),
-						settings.channelMode(normalized.packageName, normalized.channelId),
+					val decision =
+						PhoneNotificationPolicy(packageName).decide(
+							normalized.candidate,
+							preferences,
+							settings.appMode(normalized.packageName),
+							settings.channelMode(normalized.packageName, normalized.channelId),
+						)
+					if (!decision.capture) return@use
+					db.observePhoneNotificationSource(
+						normalized.packageName,
+						normalized.channelId,
+						normalized.appName,
+						normalized.channelName,
+						normalized.category,
+						normalized.observedAt,
 					)
-				if (!decision.capture) return@use
-				if (lifecycle == "ranking" && sameRanking(existing?.payload, normalized.payload)) return@use
-				db.upsertPhoneNotificationRecord(
-					normalized.id,
-					normalized.notificationKey,
-					normalized.packageName,
-					normalized.postTime,
-					normalized.payload.toString(),
-					normalized.observedAt,
-				)
-				enqueue(db, "phone.notification.upsert", normalized.payload)
-			}
+					if (lifecycle == "ranking" && sameRanking(existing?.payload, normalized.payload)) return@use
+					db.upsertPhoneNotificationRecord(
+						normalized.id,
+						normalized.notificationKey,
+						normalized.packageName,
+						normalized.postTime,
+						normalized.payload.toString(),
+						normalized.observedAt,
+					)
+					enqueue(db, "phone.notification.upsert", normalized.payload)
+				}
+			}.onFailure { Log.w(TAG, "notification capture failed", it) }
 		}
 	}
 
@@ -120,20 +177,23 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 		reason: Int,
 	) {
 		val removedAt = System.currentTimeMillis()
-			scope.launch {
-			MirrorDb(applicationContext).use { db ->
-				db.prunePhoneNotificationRecords(removedAt)
-				val record = db.activePhoneNotificationRecord(sbn.key) ?: return@use
-				if (!db.deactivatePhoneNotificationRecord(record.recordId, removedAt)) return@use
-				val payload =
-					buildJsonObject {
-						put("id", record.recordId)
-						put("removedAt", removedAt)
-						put("reason", reason)
-						put("reasonName", removalReasonName(reason))
-					}
-				enqueue(db, "phone.notification.remove", payload)
-			}
+		scope.launch {
+			runCatching {
+				if (!PhoneNotificationSettings(applicationContext).preferences().enabled) return@runCatching
+				MirrorDb(applicationContext).use { db ->
+					db.prunePhoneNotificationRecords(removedAt)
+					val record = db.activePhoneNotificationRecord(sbn.key) ?: return@use
+					if (!db.deactivatePhoneNotificationRecord(record.recordId, removedAt)) return@use
+					val payload =
+						buildJsonObject {
+							put("id", record.recordId)
+							put("removedAt", removedAt)
+							put("reason", reason)
+							put("reasonName", removalReasonName(reason))
+						}
+					enqueue(db, "phone.notification.remove", payload)
+				}
+			}.onFailure { Log.w(TAG, "notification removal capture failed", it) }
 		}
 	}
 
@@ -160,6 +220,22 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 	}
 
 	companion object {
+		private const val TAG = "ClaraNotificationListener"
+		@Volatile
+		private var INSTANCE: ClaraNotificationListenerService? = null
+
+		fun execute(command: PhoneNotificationCommand): PhoneNotificationActionResult =
+			INSTANCE?.executeAction(command)
+				?: PhoneNotificationActionResult("failed", "Android notification access is not connected.")
+
+		private fun visibleNotificationForActions(notification: Notification): Notification? =
+			when {
+				notification.visibility == Notification.VISIBILITY_SECRET -> null
+				notification.visibility == Notification.VISIBILITY_PRIVATE && notification.publicVersion != null ->
+					notification.publicVersion
+				else -> notification
+			}
+
 		private fun sameRanking(
 			storedPayload: String?,
 			incoming: JsonObject,

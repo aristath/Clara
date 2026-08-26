@@ -22,7 +22,14 @@ describe("phone notification search", () => {
 				text: "Dinner at seven?",
 				contentIntent: true,
 				clearable: true,
-				actions: [{ id: "0", title: "Reply", remoteInput: true }],
+				actions: [
+					{
+						id: "0",
+						title: "Reply",
+						remoteInput: true,
+						remoteInputs: [{ resultKey: "reply", freeForm: true }],
+					},
+				],
 				postedAt: 1_000,
 				observedAt: 2_000,
 			},

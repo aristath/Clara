@@ -111,6 +111,26 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun notificationCommandClaimsAreDurableAndSingleUse() {
+		MirrorDb(context).use { db ->
+			assertTrue(db.markPhoneNotificationCommandAwaiting("command-1", 42, now = 100))
+			assertFalse(db.markPhoneNotificationCommandAwaiting("command-1", 42, now = 101))
+			assertTrue(db.claimPhoneNotificationCommand("command-1", now = 200))
+			assertFalse(db.claimPhoneNotificationCommand("command-1", now = 201))
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertEquals("processing", reopened.phoneNotificationCommandDeliveries()["command-1"]?.status)
+			reopened.markPhoneNotificationCommandReported("command-1", 42, now = 300)
+			assertEquals("reported", reopened.phoneNotificationCommandDeliveries()["command-1"]?.status)
+			reopened.markPhoneNotificationCommandReported("expired-without-alert", 43, now = 301)
+			assertEquals("reported", reopened.phoneNotificationCommandDeliveries()["expired-without-alert"]?.status)
+			reopened.removePhoneNotificationCommandDelivery("command-1")
+			assertFalse("command-1" in reopened.phoneNotificationCommandDeliveries())
+		}
+	}
+
+	@Test
 	fun outboxSeparatesTerminalFailuresFromRetryableBackoff() {
 		MirrorDb(context).use { db ->
 			val payload = buildJsonObject { put("title", "Call the bank") }
@@ -205,6 +225,7 @@ class MirrorDbInstrumentedTest {
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='snoozed_reminders'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_notification_sources'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_notification_records'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_notification_command_delivery'", null).use { it.moveToFirst() })
 		}
 	}
 }

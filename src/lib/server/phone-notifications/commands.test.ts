@@ -5,6 +5,7 @@ import { upsertPhoneNotification } from "./store"
 import {
 	completePhoneNotificationCommand,
 	pendingPhoneNotificationCommands,
+	phoneNotificationCommandStatus,
 	queuePhoneNotificationCommand,
 } from "./commands"
 
@@ -24,7 +25,7 @@ function capture(overrides: Record<string, unknown> = {}): Record<string, unknow
 		contentIntent: true,
 		clearable: true,
 		actions: [
-			{ id: "0", title: "Reply", remoteInput: true },
+			{ id: "0", title: "Reply", remoteInput: true, remoteInputs: [{ resultKey: "reply", freeForm: true }] },
 			{ id: "1", title: "Mark read", remoteInput: false },
 		],
 		postedAt: 1_000,
@@ -81,6 +82,9 @@ describe("phone notification command queue", () => {
 		expect(() =>
 			queuePhoneNotificationCommand({ notificationId: ID, action: "invoke", actionId: "missing" }, 2_000, db),
 		).toThrow("notification_action_unavailable")
+		expect(() =>
+			queuePhoneNotificationCommand({ notificationId: ID, action: "invoke", actionId: "0" }, 2_000, db),
+		).toThrow("notification_reply_required")
 	})
 
 	it("deduplicates only identical pending requests", () => {
@@ -111,11 +115,25 @@ describe("phone notification command queue", () => {
 		)
 		expect(completePhoneNotificationCommand({ id: command.id, status: "denied" }, DEVICE_A, 2_200, db)).toBe(true)
 		expect(pendingPhoneNotificationCommands(DEVICE_A, 2_300, db)).toEqual([])
+		expect(phoneNotificationCommandStatus(command.id, db)).toMatchObject({
+			id: command.id,
+			status: "denied",
+			completed_at: 2_200,
+		})
 	})
 
 	it("expires unconfirmed commands without delivering stale actions", () => {
-		queuePhoneNotificationCommand({ notificationId: ID, action: "open" }, 2_000, db)
+		const command = queuePhoneNotificationCommand({ notificationId: ID, action: "open" }, 2_000, db)
+		expect(
+			completePhoneNotificationCommand(
+				{ id: command.id, status: "executed", message: "late" },
+				DEVICE_A,
+				2_000 + 10 * 60_000,
+				db,
+			),
+		).toBe(true)
 		expect(pendingPhoneNotificationCommands(DEVICE_A, 2_000 + 10 * 60_000, db)).toEqual([])
 		expect(db.prepare(`SELECT status FROM phone_notification_commands`).pluck().get()).toBe("expired")
+		expect(phoneNotificationCommandStatus(command.id, db)?.message).toBeNull()
 	})
 })
