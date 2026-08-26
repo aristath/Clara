@@ -516,7 +516,8 @@ class SystemScreensInstrumentedTest {
 		compose.setContent { ClaraTheme { SettingsScreen(ClaraRepository(source)) } }
 
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Model and services").fetchSemanticsNodes().isNotEmpty() }
-		compose.onNodeWithText("Memory").performScrollTo().performClick()
+		compose.onNodeWithTag("settings-sections").performScrollToIndex(4)
+		compose.onNodeWithText("Memory").performClick()
 		compose.onNodeWithTag("Memory collection").performScrollTo().performSemanticsAction(SemanticsActions.SetText) { action ->
 			action(AnnotatedString("clara_phone_memories"))
 		}
@@ -547,7 +548,7 @@ class SystemScreensInstrumentedTest {
 		compose.setContent { ClaraTheme { SettingsScreen(ClaraRepository(source)) } }
 
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Model and services").fetchSemanticsNodes().isNotEmpty() }
-		compose.onNodeWithTag("settings-sections").performScrollToIndex(4)
+		compose.onNodeWithTag("settings-sections").performScrollToIndex(5)
 		compose.onNodeWithText("Tools").performClick()
 		compose.onNodeWithTag("permission:chat:shell:deny").performScrollTo().performClick()
 		compose.onNodeWithText("Save tool permissions").performScrollTo().performClick()
@@ -572,7 +573,7 @@ class SystemScreensInstrumentedTest {
 		compose.setContent { ClaraTheme { SettingsScreen(ClaraRepository(source)) } }
 
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Model and services").fetchSemanticsNodes().isNotEmpty() }
-		compose.onNodeWithTag("settings-sections").performScrollToIndex(5)
+		compose.onNodeWithTag("settings-sections").performScrollToIndex(6)
 		compose.onNodeWithText("Servers").performClick()
 		compose.onNodeWithText("private").performClick()
 		compose.onNodeWithTag("mcp-value:Authorization").performScrollTo()
