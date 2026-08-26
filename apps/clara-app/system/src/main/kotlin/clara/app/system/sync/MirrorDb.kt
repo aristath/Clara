@@ -76,6 +76,7 @@ class MirrorDb(
 		createV7Tables(db)
 		createV8Tables(db)
 		createV9Tables(db)
+		createV10Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -98,6 +99,7 @@ class MirrorDb(
 		if (oldVersion < 7) createV7Tables(db)
 		if (oldVersion < 8) createV8Tables(db)
 		if (oldVersion < 9) createV9Tables(db)
+		if (oldVersion < 10) createV10Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -110,7 +112,7 @@ class MirrorDb(
 		db.query(
 			"mirror",
 			arrayOf("entity", "rowkey", "payload"),
-			"entity IN (?, ?)",
+			"entity IN (${SENSITIVE_MIRROR_ENTITIES.joinToString { "?" }})",
 			SENSITIVE_MIRROR_ENTITIES.toTypedArray(),
 			null,
 			null,
@@ -139,8 +141,8 @@ class MirrorDb(
 		db.query(
 			"outbox",
 			arrayOf("idem_key", "payload"),
-			"op = ?",
-			arrayOf(PHONE_NOTIFICATION_UPSERT),
+			"op IN (${SENSITIVE_OUTBOX_OPS.joinToString { "?" }})",
+			SENSITIVE_OUTBOX_OPS.toTypedArray(),
 			null,
 			null,
 			null,
@@ -272,6 +274,22 @@ class MirrorDb(
 				notification_id INTEGER NOT NULL,
 				updated_at INTEGER NOT NULL
 			)""",
+		)
+	}
+
+	private fun createV10Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_calendar_event_cache (
+				provider_calendar_id TEXT NOT NULL,
+				provider_event_id TEXT NOT NULL,
+				etag TEXT NOT NULL,
+				seen_generation INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL,
+				PRIMARY KEY (provider_calendar_id, provider_event_id)
+			)""",
+		)
+		db.execSQL(
+			"CREATE INDEX IF NOT EXISTS idx_phone_calendar_event_cache_seen ON phone_calendar_event_cache(provider_calendar_id, seen_generation)",
 		)
 	}
 
@@ -467,14 +485,75 @@ class MirrorDb(
 		idemKey: String,
 		payload: String,
 	): String =
-		if (op == PHONE_NOTIFICATION_UPSERT) sensitivePayloads.encode(outboxPayloadScope(idemKey), payload) else payload
+		if (op in SENSITIVE_OUTBOX_OPS) sensitivePayloads.encode(outboxPayloadScope(idemKey), payload) else payload
 
 	private fun decodeOutboxPayload(
 		op: String,
 		idemKey: String,
 		payload: String,
 	): String =
-		if (op == PHONE_NOTIFICATION_UPSERT) sensitivePayloads.decode(outboxPayloadScope(idemKey), payload) else payload
+		if (op in SENSITIVE_OUTBOX_OPS) sensitivePayloads.decode(outboxPayloadScope(idemKey), payload) else payload
+
+	fun phoneCalendarEventEtags(providerCalendarId: String): Map<String, String> {
+		val result = LinkedHashMap<String, String>()
+		readableDatabase.query(
+			"phone_calendar_event_cache",
+			arrayOf("provider_event_id", "etag"),
+			"provider_calendar_id = ?",
+			arrayOf(providerCalendarId),
+			null,
+			null,
+			"provider_event_id",
+		).use { cursor -> while (cursor.moveToNext()) result[cursor.getString(0)] = cursor.getString(1) }
+		return result
+	}
+
+	fun markPhoneCalendarEventSeen(
+		providerCalendarId: String,
+		providerEventId: String,
+		etag: String,
+		generation: Long,
+		now: Long = System.currentTimeMillis(),
+	) {
+		require(providerCalendarId.isNotBlank() && providerEventId.isNotBlank() && etag.isNotBlank() && generation > 0)
+		writableDatabase.execSQL(
+			"""INSERT INTO phone_calendar_event_cache
+			   (provider_calendar_id, provider_event_id, etag, seen_generation, updated_at)
+			   VALUES (?, ?, ?, ?, ?)
+			   ON CONFLICT(provider_calendar_id, provider_event_id) DO UPDATE SET
+			     etag = excluded.etag,
+			     seen_generation = excluded.seen_generation,
+			     updated_at = excluded.updated_at""",
+			arrayOf<Any>(providerCalendarId, providerEventId, etag, generation, now),
+		)
+	}
+
+	fun stalePhoneCalendarEvents(
+		providerCalendarId: String,
+		generation: Long,
+	): List<String> {
+		val result = mutableListOf<String>()
+		readableDatabase.query(
+			"phone_calendar_event_cache",
+			arrayOf("provider_event_id"),
+			"provider_calendar_id = ? AND seen_generation <> ?",
+			arrayOf(providerCalendarId, generation.toString()),
+			null,
+			null,
+			"provider_event_id",
+		).use { cursor -> while (cursor.moveToNext()) result += cursor.getString(0) }
+		return result
+	}
+
+	fun removePhoneCalendarEventCache(
+		providerCalendarId: String,
+		providerEventId: String,
+	): Boolean =
+		writableDatabase.delete(
+			"phone_calendar_event_cache",
+			"provider_calendar_id = ? AND provider_event_id = ?",
+			arrayOf(providerCalendarId, providerEventId),
+		) == 1
 
 	fun observePhoneNotificationSource(
 		packageName: String,
@@ -1226,12 +1305,19 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 9
+		const val VERSION = 10
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val PHONE_NOTIFICATION_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
-		private const val PHONE_NOTIFICATION_UPSERT = "phone.notification.upsert"
-		private val SENSITIVE_MIRROR_ENTITIES = setOf("deviceCommands", "phoneCommands")
+		private val SENSITIVE_MIRROR_ENTITIES =
+			setOf("deviceCommands", "phoneCommands", "events", "calendarLinks", "deviceCalendars")
+		private val SENSITIVE_OUTBOX_OPS =
+			setOf(
+				"phone.notification.upsert",
+				"phone.calendar.configure",
+				"phone.calendar.event.upsert",
+				"phone.calendar.write.result",
+			)
 
 		private fun mirrorPayloadScope(
 			entity: String,
