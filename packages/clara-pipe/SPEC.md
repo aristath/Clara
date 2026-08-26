@@ -274,6 +274,14 @@ idempotently replayed. `file.put.cancel` removes only incomplete staging.
   sessions, todos, calendar, profile, identity, skills, settings, status,
   workspace files, memory, device management, Telegram, and embedding-index
   mutations all use this same exactly-once path.
+- Consented Android notification capture uses two authenticated, device-scoped
+  ops. `phone.notification.upsert` carries a stable UUID `id`, `lifecycle`
+  (`posted`, `updated`, or `ranking`), package/app/channel/category metadata,
+  bounded visible notification content, `postedAt`, and `observedAt`.
+  `phone.notification.remove` carries that `id`, `removedAt`, Android's numeric
+  removal `reason`, and an optional `reasonName`. The box retains current state
+  plus lifecycle history; it never accepts Android action handles such as
+  `PendingIntent` or `RemoteInput` over the pipe.
 - The box maps ops into the core's existing endpoints (bridge); ops the box
   doesn't implement return `ok:false, error:"unsupported-op"` (non-retryable).
 - Auth: writes are scoped to the authenticated device's user.

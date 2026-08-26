@@ -118,6 +118,46 @@ function buildHandle(db: DatabaseType) {
 		`CREATE INDEX IF NOT EXISTS idx_mobile_notification_receipts_device ON mobile_notification_receipts(device_pubkey)`,
 	)
 	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_notifications (
+	    record_key    TEXT PRIMARY KEY,
+	    id            TEXT NOT NULL,
+	    device_pubkey TEXT NOT NULL,
+	    package_name  TEXT NOT NULL,
+	    app_name      TEXT NOT NULL,
+	    channel_id    TEXT,
+	    category      TEXT,
+	    active        INTEGER NOT NULL CHECK(active IN (0, 1)),
+	    posted_at     INTEGER NOT NULL,
+	    updated_at    INTEGER NOT NULL,
+	    removed_at    INTEGER,
+	    removal_reason INTEGER,
+	    searchable_text TEXT NOT NULL,
+	    payload_json  TEXT NOT NULL,
+	    UNIQUE(device_pubkey, id)
+	  )
+	`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_phone_notifications_device_updated ON phone_notifications(device_pubkey, updated_at DESC)`,
+	)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_phone_notifications_package_updated ON phone_notifications(package_name, updated_at DESC)`,
+	)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_phone_notifications_active_updated ON phone_notifications(active, updated_at DESC)`,
+	)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_notification_events (
+	    event_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+	    record_key    TEXT NOT NULL REFERENCES phone_notifications(record_key) ON DELETE CASCADE,
+	    event_type    TEXT NOT NULL CHECK(event_type IN ('posted', 'updated', 'ranking', 'removed')),
+	    occurred_at   INTEGER NOT NULL,
+	    payload_json  TEXT NOT NULL
+	  )
+	`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_phone_notification_events_record ON phone_notification_events(record_key, occurred_at, event_id)`,
+	)
+	db.exec(`
 	  CREATE TABLE IF NOT EXISTS chat_run_events (
 	    id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	    run_id     TEXT NOT NULL REFERENCES chat_run_records(id) ON DELETE CASCADE,
