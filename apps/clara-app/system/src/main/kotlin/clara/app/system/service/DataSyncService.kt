@@ -236,9 +236,12 @@ class DataSyncService : Service() {
 						.edit()
 						.putString(KEY_CHAT_SESSION, sid)
 						.apply()
-					// Auto-follow the run's stream, then catch up on the result.
-					streamSession(sid, runId)
-					notifyChatAcks(ChatWriteAck(idemKey, sid, runId, userMessageId, assistantMessageId))
+					// Canonical ids must reach the optimistic row before any assistant
+					// stream frame can be rendered and sorted against it.
+					deliverChatAckBeforeStream(
+						ChatWriteAck(idemKey, sid, runId, userMessageId, assistantMessageId),
+						::notifyChatAcks,
+					) { streamSession(sid, runId) }
 				}
 			}
 		}
@@ -889,6 +892,15 @@ class DataSyncService : Service() {
 			return BackgroundPairing(key, p.getString(KEY_USER, null), endpoint)
 		}
 	}
+}
+
+internal fun deliverChatAckBeforeStream(
+	ack: ChatWriteAck,
+	notifyAck: (ChatWriteAck) -> Unit,
+	subscribe: () -> Unit,
+) {
+	notifyAck(ack)
+	subscribe()
 }
 
 /** Keep every blocking pipe operation off Android's main thread, regardless of its caller. */

@@ -323,18 +323,7 @@ class ChatModel(
 		val content = encodedChatContent(trimmed, images, externalContexts)
 		val service = DataSyncService.INSTANCE
 		val idemKey = "chat-${UUID.randomUUID()}"
-		val queued = queueChatMessage(
-			content = content,
-			sessionId = activeSessionId,
-			temperature = temperature(),
-			skillId = skillId,
-			idemKey = idemKey,
-			sendLive = service?.let { live -> { body, session, temperature, skill, key -> live.sendChat(body, session, temperature, skill, key) } },
-			enqueueOffline = { payload, key -> db.enqueueOutbox("chat.send", payload, key) },
-			wake = { DataSyncService.start(appContext) },
-		)
-		if (!queued) return false
-		pending +=
+		val optimistic =
 			ChatMsg(
 				id = "p-${System.currentTimeMillis()}",
 				role = "user",
@@ -345,6 +334,20 @@ class ChatModel(
 				delivery = ChatDelivery.SENDING,
 				idemKey = idemKey,
 			)
+		val queued =
+			stagePendingChatMessage(pending, optimistic) {
+				queueChatMessage(
+					content = content,
+					sessionId = activeSessionId,
+					temperature = temperature(),
+					skillId = skillId,
+					idemKey = idemKey,
+					sendLive = service?.let { live -> { body, session, temperature, skill, key -> live.sendChat(body, session, temperature, skill, key) } },
+					enqueueOffline = { payload, key -> db.enqueueOutbox("chat.send", payload, key) },
+					wake = { DataSyncService.start(appContext) },
+				)
+			}
+		if (!queued) return false
 		notifyChanged()
 		return true
 	}
@@ -444,12 +447,7 @@ class ChatModel(
 		val removeAck = DataSyncService.onChatAck { ack ->
 			activeSessionId = ack.sessionId
 			prefs.edit().putString(KEY_SESSION, ack.sessionId).apply()
-			if (ack.userMessageId != null) {
-				synchronized(pending) {
-					val index = pending.indexOfFirst { it.idemKey == ack.idemKey }
-					if (index >= 0) pending[index] = pending[index].copy(orderId = ack.userMessageId)
-				}
-			}
+			acknowledgePendingChatMessage(pending, ack.idemKey, ack.userMessageId)
 			notifyChanged()
 		}
 		val removeChunk = DataSyncService.onStreamChunk { chunk ->
@@ -927,6 +925,39 @@ internal fun queueChatMessage(
 		)
 	if (queued) wake()
 	return queued
+}
+
+/**
+ * Publish the optimistic row before dispatching its durable write. The write
+ * acknowledgement can arrive on another coroutine immediately, so staging it
+ * afterward leaves no row to receive the canonical Core id.
+ */
+internal fun stagePendingChatMessage(
+	pending: MutableList<ChatMsg>,
+	message: ChatMsg,
+	dispatch: () -> Boolean,
+): Boolean {
+	synchronized(pending) { pending += message }
+	return try {
+		dispatch().also { queued ->
+			if (!queued) synchronized(pending) { pending.removeAll { it.idemKey == message.idemKey } }
+		}
+	} catch (error: Throwable) {
+		synchronized(pending) { pending.removeAll { it.idemKey == message.idemKey } }
+		throw error
+	}
+}
+
+internal fun acknowledgePendingChatMessage(
+	pending: MutableList<ChatMsg>,
+	idemKey: String,
+	userMessageId: Long?,
+) {
+	if (userMessageId == null) return
+	synchronized(pending) {
+		val index = pending.indexOfFirst { it.idemKey == idemKey }
+		if (index >= 0) pending[index] = pending[index].copy(orderId = userMessageId)
+	}
 }
 
 const val DEFAULT_CHAT_TEMPERATURE = 0.7

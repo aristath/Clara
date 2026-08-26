@@ -207,7 +207,9 @@ describe("chat execution", () => {
 				toolCalls: [],
 			})
 		mocks.executeToolCalls.mockImplementationOnce((input: ExecuteToolCallsInput) => {
+			input.onPart?.({ type: "tool_call", id: "tool-1", name: "run_shell", args: '{"cmd":"date"}' })
 			input.onTrace?.("\nTool call: `run_shell`\n")
+			input.onPart?.({ type: "tool_result", id: "tool-1", name: "run_shell", result: "ok" })
 			input.onTrace?.("\nTool result: `run_shell`\n")
 			return Promise.resolve([{ role: "tool", tool_call_id: "tool-1", content: "ok" }])
 		})
@@ -222,9 +224,11 @@ describe("chat execution", () => {
 		expect(chunks).not.toContain("[calling tools:")
 		expect(mocks.executeToolCalls).toHaveBeenCalledWith(
 			expect.objectContaining({
+				onPart: expect.any(Function) as unknown,
 				onTrace: expect.any(Function) as unknown,
 			}),
 		)
+		expect(run.toolParts.map((part) => part.type)).toEqual(["tool_call", "tool_result"])
 	})
 
 	it("adds a pre-turn tool-intent notice when the user request matches configured phrases", async () => {
