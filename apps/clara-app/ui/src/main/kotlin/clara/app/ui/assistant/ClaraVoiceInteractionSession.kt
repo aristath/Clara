@@ -148,6 +148,19 @@ internal class ClaraVoiceInteractionSession(
 			}
 		}
 
+	override fun onPrepareShow(args: Bundle?, showFlags: Int) {
+		if (discardDraft) {
+			discardDraft = false
+			handingOffToApp = false
+			query = ""
+			assistContext = null
+			conversationStarted = false
+			error = null
+			draftStore.clear()
+		}
+		super.onPrepareShow(args, showFlags)
+	}
+
 	override fun onShow(args: Bundle?, showFlags: Int) {
 		super.onShow(args, showFlags)
 		lifecycleRegistry.currentState = Lifecycle.State.RESUMED
