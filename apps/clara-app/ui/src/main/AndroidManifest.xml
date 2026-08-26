@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 	<uses-permission android:name="android.permission.CAMERA" />
+	<uses-permission android:name="android.permission.RECORD_AUDIO" />
 	<uses-feature android:name="android.hardware.camera.any" android:required="false" />
 	<application
 		android:allowBackup="false"
@@ -29,6 +30,22 @@
 			android:name="clara.app.system.service.DataSyncService"
 			android:exported="false"
 			android:foregroundServiceType="remoteMessaging" />
+		<service
+			android:name=".assistant.ClaraVoiceInteractionService"
+			android:exported="true"
+			android:permission="android.permission.BIND_VOICE_INTERACTION"
+			android:process=":assistant_entry">
+			<intent-filter>
+				<action android:name="android.service.voice.VoiceInteractionService" />
+			</intent-filter>
+			<meta-data
+				android:name="android.voice_interaction"
+				android:resource="@xml/voice_interaction_service" />
+		</service>
+		<service
+			android:name=".assistant.ClaraVoiceInteractionSessionService"
+			android:exported="true"
+			android:permission="android.permission.BIND_VOICE_INTERACTION" />
 		<receiver
 			android:name=".widget.TodoWidgetProvider"
 			android:exported="false"

@@ -793,7 +793,7 @@ private fun ChatMessageRow(
 }
 
 @Composable
-private fun ExternalContextPart(part: ChatPart.ExternalContext) {
+internal fun ExternalContextPart(part: ChatPart.ExternalContext) {
 	var expanded by remember(part.source, part.capturedAt) { mutableStateOf(false) }
 	Column(Modifier.fillMaxWidth()) {
 		Row(
@@ -864,7 +864,7 @@ private fun DeliveryStatus(
 }
 
 @Composable
-private fun ThinkingPart(
+internal fun ThinkingPart(
 	part: ChatPart.Thinking,
 	initiallyExpanded: Boolean,
 ) {
@@ -917,7 +917,7 @@ private fun ChatImagePart(
 }
 
 @Composable
-private fun ToolPart(part: ChatPart.Tool) {
+internal fun ToolPart(part: ChatPart.Tool) {
 	var expanded by remember { mutableStateOf(false) }
 	val detailLabel = if (part.result) "result" else "arguments"
 	Surface(

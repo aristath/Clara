@@ -77,21 +77,22 @@ configuration changes and process recreation.
 
 ## Complete feature surface
 
-| Surface     | Required native workflows                                                                                                                                                    |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pairing     | Scan QR, open pairing link, validate expiry/key/onion, manual recovery, retry, unpair                                                                                        |
-| Chat        | Create/select/rename/archive/clear/delete sessions, edit/resend/revert, structured messages, images, tools, forced skills, reactions, stream/reconnect, steer, stop, compact |
-| Calendar    | Month/agenda navigation, create/edit/delete events, all-day/time-zone/recurrence/duration/location/notes                                                                     |
-| Todos       | Open/completed views, create/edit/complete/delete, due date, tags, drag ordering, dependency graph                                                                           |
-| Overview    | Clara status, current run/activity, next events, due work, box health summary                                                                                                |
-| Profile     | View/edit owner label and PIN, view/edit Clara identity, browse and restore identity history                                                                                 |
-| Files       | Browse, search, read/edit text, create folder/file, rename/move/delete, upload/download/share binary files                                                                   |
-| Artifacts   | Browse metadata/previews, open/download/share, upload supported assets                                                                                                       |
-| Memory      | Stats, search/filter/page, create/edit/delete/reinforce records, tags and metadata                                                                                           |
-| Skills      | List/create/edit/delete/reset built-in skills with instructions and tool policy                                                                                              |
-| Settings    | Every user preference and safe device setting exposed by Core, validated before save                                                                                         |
-| Connect     | Current route/sync state, paired devices, revoke device, copy diagnostics, re-pair                                                                                           |
-| Diagnostics | Box/app versions, LLM/MCP/memory/disk/transport health, refresh and share a redacted report                                                                                  |
+| Surface     | Required native workflows                                                                                                                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pairing     | Scan QR, open pairing link, validate expiry/key/onion, manual recovery, retry, unpair                                                                                                                             |
+| Chat        | Create/select/rename/archive/clear/delete sessions, edit/resend/revert, structured messages, images, tools, forced skills, reactions, stream/reconnect, steer, stop, compact                                      |
+| Assistant   | Select Clara as Android's default assistant; invoke by the configured assist action; enter text or use on-device speech; include permitted visible-screen context; continue the same conversation in the full app |
+| Calendar    | Month/agenda navigation, create/edit/delete events, all-day/time-zone/recurrence/duration/location/notes                                                                                                          |
+| Todos       | Open/completed views, create/edit/complete/delete, due date, tags, drag ordering, dependency graph                                                                                                                |
+| Overview    | Clara status, current run/activity, next events, due work, box health summary                                                                                                                                     |
+| Profile     | View/edit owner label and PIN, view/edit Clara identity, browse and restore identity history                                                                                                                      |
+| Files       | Browse, search, read/edit text, create folder/file, rename/move/delete, upload/download/share binary files                                                                                                        |
+| Artifacts   | Browse metadata/previews, open/download/share, upload supported assets                                                                                                                                            |
+| Memory      | Stats, search/filter/page, create/edit/delete/reinforce records, tags and metadata                                                                                                                                |
+| Skills      | List/create/edit/delete/reset built-in skills with instructions and tool policy                                                                                                                                   |
+| Settings    | Every user preference and safe device setting exposed by Core, validated before save                                                                                                                              |
+| Connect     | Current route/sync state, paired devices, revoke device, copy diagnostics, re-pair                                                                                                                                |
+| Diagnostics | Box/app versions, LLM/MCP/memory/disk/transport health, refresh and share a redacted report                                                                                                                       |
 
 ## Reliability contract
 
@@ -103,6 +104,11 @@ configuration changes and process recreation.
 - Tor is the only phone-to-box transport. The box pipe listens only on loopback
   behind its v3 onion service; QR payloads and saved pairing state contain no
   LAN, public-IP, hostname, discovery, or fallback endpoint.
+- Android assist content is stored in the existing Clara chat envelope with
+  provenance, stays collapsed in transcripts, and is always framed to Core as
+  untrusted data. Password inputs, assist-blocked trees, secure screens, and
+  content Android withholds are never bypassed. Speech recognition uses only
+  Android's on-device recognizer; text remains available when it is absent.
 - Mirror updates are transactional and checksum-verified. Mutations use stable
   idempotency keys until acknowledged. Conflict and retry states are visible.
 - Background work follows Android lifecycle limits: foreground live sync only

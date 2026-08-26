@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
+import clara.app.ui.assistant.PhoneAccessPanel
 import clara.app.ui.components.QuietCard
 import clara.app.ui.components.QuietTab
 import clara.app.ui.design.ClaraPalette
@@ -59,6 +60,7 @@ private const val RUNTIME_SECRET_DRAFT_KEY = "settings:runtime-secret"
 private const val MEMORY_SETTINGS_DRAFT_KEY = "settings:memory"
 
 private enum class SettingsSection(val label: String) {
+	PHONE("Phone"),
 	APPEARANCE("Appearance"),
 	RUNTIME("Runtime"),
 	CONTEXT("Context"),
@@ -186,7 +188,9 @@ fun SettingsScreen(
 		}
 		error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
 		notice?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.primary) } }
-		if (section == SettingsSection.APPEARANCE) {
+		if (section == SettingsSection.PHONE) {
+			item { PhoneAccessPanel() }
+		} else if (section == SettingsSection.APPEARANCE) {
 			item { PaletteSettings(palette, onPaletteChanged) }
 		} else if (loading && runtime == null) {
 			item {
@@ -197,6 +201,7 @@ fun SettingsScreen(
 			}
 		} else {
 			when (section) {
+				SettingsSection.PHONE -> Unit
 				SettingsSection.APPEARANCE -> Unit
 				SettingsSection.RUNTIME -> runtime?.let { draft ->
 					item {
