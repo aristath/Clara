@@ -1,5 +1,8 @@
 package clara.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
@@ -22,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +40,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.font.FontFamily
@@ -42,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.QuietCard
 import clara.app.ui.components.QuietTab
+import clara.app.ui.design.ClaraPalette
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 
@@ -50,6 +59,7 @@ private const val RUNTIME_SECRET_DRAFT_KEY = "settings:runtime-secret"
 private const val MEMORY_SETTINGS_DRAFT_KEY = "settings:memory"
 
 private enum class SettingsSection(val label: String) {
+	APPEARANCE("Appearance"),
 	RUNTIME("Runtime"),
 	CONTEXT("Context"),
 	AUTOMATION("Automation"),
@@ -59,7 +69,11 @@ private enum class SettingsSection(val label: String) {
 }
 
 @Composable
-fun SettingsScreen(repository: ClaraRepository) {
+fun SettingsScreen(
+	repository: ClaraRepository,
+	palette: ClaraPalette = ClaraPalette.Default,
+	onPaletteChanged: (ClaraPalette) -> Unit = {},
+) {
 	var restoredBasic by remember(repository) { mutableStateOf(parseStoredBasicSettingsDrafts(repository.loadDraft(BASIC_SETTINGS_DRAFT_KEY))) }
 	val restoredMemoryStore = remember(repository) { parseStoredMemoryStoreDraft(repository.loadSensitiveDraft(MEMORY_SETTINGS_DRAFT_KEY)) }
 	var refresh by remember { mutableIntStateOf(0) }
@@ -172,7 +186,9 @@ fun SettingsScreen(repository: ClaraRepository) {
 		}
 		error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
 		notice?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.primary) } }
-		if (loading && runtime == null) {
+		if (section == SettingsSection.APPEARANCE) {
+			item { PaletteSettings(palette, onPaletteChanged) }
+		} else if (loading && runtime == null) {
 			item {
 				Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
 					CircularProgressIndicator()
@@ -181,6 +197,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 			}
 		} else {
 			when (section) {
+				SettingsSection.APPEARANCE -> Unit
 				SettingsSection.RUNTIME -> runtime?.let { draft ->
 					item {
 						RuntimeSettingsCard(
@@ -306,6 +323,39 @@ fun SettingsScreen(repository: ClaraRepository) {
 			}
 		}
 		item { Spacer(Modifier.height(12.dp)) }
+	}
+}
+
+@Composable
+private fun PaletteSettings(
+	selected: ClaraPalette,
+	onSelected: (ClaraPalette) -> Unit,
+) {
+	Column(Modifier.fillMaxWidth()) {
+		Text("Palette", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+		ClaraPalette.entries.forEach { palette ->
+			Row(
+				modifier =
+					Modifier
+						.fillMaxWidth()
+						.selectable(
+							selected = selected == palette,
+							role = Role.RadioButton,
+							onClick = { onSelected(palette) },
+						)
+						.testTag("palette:${palette.name.lowercase()}")
+						.padding(horizontal = 4.dp, vertical = 10.dp),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				RadioButton(selected = selected == palette, onClick = null)
+				Text(palette.displayName, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 8.dp))
+				Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+					listOf(palette.colors.mauve, palette.colors.blue, palette.colors.peach, palette.colors.green).forEach { colour ->
+						Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colour))
+					}
+				}
+			}
+		}
 	}
 }
 

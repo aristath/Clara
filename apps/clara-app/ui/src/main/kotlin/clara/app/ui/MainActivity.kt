@@ -71,6 +71,8 @@ import clara.app.ui.components.ChatHeaderAction
 import clara.app.ui.components.ChatHeaderMenu
 import clara.app.ui.components.ChatHeaderState
 import clara.app.ui.components.claraStatusText
+import clara.app.ui.design.ClaraPalette
+import clara.app.ui.design.ClaraPalettePreference
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.navigation.AppDestination
 import clara.app.ui.navigation.NavigationAction
@@ -88,6 +90,7 @@ import clara.app.ui.screens.ProfileScreen
 import clara.app.ui.screens.SkillsScreen
 import clara.app.ui.screens.SettingsScreen
 import clara.app.ui.screens.TodosScreen
+import clara.app.ui.widget.TodoWidgetProvider
 
 class MainActivity : ComponentActivity() {
 	private val pairingLink = mutableStateOf<String?>(null)
@@ -115,13 +118,20 @@ class MainActivity : ComponentActivity() {
 		requestedDestination.value = destinationFromIntent(intent)
 		requestedEntityId.value = intent?.getStringExtra(ClaraNotifications.EXTRA_ENTITY_ID)
 		setContent {
-			ClaraTheme {
+			var palette by remember { mutableStateOf(ClaraPalettePreference.load(this@MainActivity)) }
+			ClaraTheme(palette) {
 				Surface(
 					modifier = Modifier.fillMaxSize(),
 					color = MaterialTheme.colorScheme.background,
 					contentColor = MaterialTheme.colorScheme.onBackground,
 				) {
 					ClaraApp(
+						palette = palette,
+						onPaletteChanged = { selected ->
+							ClaraPalettePreference.save(this@MainActivity, selected)
+							palette = selected
+							TodoWidgetProvider.updateAll(this@MainActivity)
+						},
 						pairingLink = pairingLink.value,
 						requestedDestination = requestedDestination.value,
 						requestedEntityId = requestedEntityId.value,
@@ -183,6 +193,8 @@ internal fun destinationFromName(name: String?): AppDestination? =
 
 @Composable
 fun ClaraApp(
+	palette: ClaraPalette = ClaraPalette.Default,
+	onPaletteChanged: (ClaraPalette) -> Unit = {},
 	pairingLink: String? = null,
 	requestedDestination: AppDestination? = null,
 	requestedEntityId: String? = null,
@@ -342,6 +354,8 @@ fun ClaraApp(
 		} else {
 			PairedClaraApp(
 				context,
+				palette,
+				onPaletteChanged,
 				requestedDestination,
 				requestedEntityId,
 				onRepair = ::requestScanner,
@@ -430,6 +444,8 @@ fun ClaraApp(
 @Composable
 private fun PairedClaraApp(
 	context: Context,
+	palette: ClaraPalette,
+	onPaletteChanged: (ClaraPalette) -> Unit,
 	requestedDestination: AppDestination?,
 	requestedEntityId: String?,
 	onRepair: () -> Unit,
@@ -536,7 +552,7 @@ private fun PairedClaraApp(
 			AppDestination.ARTIFACTS -> ArtifactsScreen(repository)
 			AppDestination.MEMORY -> MemoryScreen(repository)
 			AppDestination.SKILLS -> SkillsScreen(repository)
-			AppDestination.SETTINGS -> SettingsScreen(repository)
+			AppDestination.SETTINGS -> SettingsScreen(repository, palette, onPaletteChanged)
 		}
 	}
 }

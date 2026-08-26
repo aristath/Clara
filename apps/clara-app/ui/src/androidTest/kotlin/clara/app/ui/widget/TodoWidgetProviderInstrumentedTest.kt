@@ -10,10 +10,13 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.sync.MirrorDb
 import clara.app.ui.R
+import clara.app.ui.design.ClaraPalette
+import clara.app.ui.design.ClaraPalettePreference
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.add
@@ -36,16 +39,19 @@ class TodoWidgetProviderInstrumentedTest {
 	fun resetMirror() {
 		SQLiteDatabase.deleteDatabase(context.getDatabasePath(MirrorDb.NAME))
 		context.getSharedPreferences("todo_widget_pending", Context.MODE_PRIVATE).edit().clear().commit()
+		context.getSharedPreferences("appearance_preferences", Context.MODE_PRIVATE).edit().clear().commit()
 	}
 
 	@After
 	fun cleanMirror() {
 		SQLiteDatabase.deleteDatabase(context.getDatabasePath(MirrorDb.NAME))
 		context.getSharedPreferences("todo_widget_pending", Context.MODE_PRIVATE).edit().clear().commit()
+		context.getSharedPreferences("appearance_preferences", Context.MODE_PRIVATE).edit().clear().commit()
 	}
 
 	@Test
 	fun widgetRendersMirrorRowsAndQueuesCompletion() {
+		ClaraPalettePreference.save(context, ClaraPalette.LATTE)
 		MirrorDb(context).use { db ->
 			db.replaceRows(
 				"todos",
@@ -66,6 +72,8 @@ class TodoWidgetProviderInstrumentedTest {
 		val now = LocalDateTime.of(2099, 8, 25, 9, 0)
 		val root = TodoWidgetProvider.buildRemoteViews(context, now).apply(context, FrameLayout(context))
 		assertEquals(View.VISIBLE, root.findViewById<View>(R.id.todo_list).visibility)
+		assertEquals(ClaraPalette.LATTE.colors.text.toArgb(), root.findViewById<TextView>(R.id.widget_name).currentTextColor)
+		assertEquals(ClaraPalette.LATTE.colors.mauve.toArgb(), root.findViewById<TextView>(R.id.widget_section).currentTextColor)
 
 		val items = TodoWidgetProvider.loadItems(context)
 		val collection = TodoWidgetProvider.buildCollection(context, items, now)
@@ -74,6 +82,7 @@ class TodoWidgetProviderInstrumentedTest {
 		assertEquals(19L, collection.getItemId(7))
 		val firstRow = collection.getItemView(0).apply(context, FrameLayout(context))
 		assertEquals("Renew passport", firstRow.findViewById<TextView>(R.id.todo_title).text.toString())
+		assertEquals(ClaraPalette.LATTE.colors.text.toArgb(), firstRow.findViewById<TextView>(R.id.todo_title).currentTextColor)
 		assertEquals("TOMORROW", firstRow.findViewById<TextView>(R.id.todo_due).text.toString())
 		assertTrue(firstRow.findViewById<ImageView>(R.id.todo_check).drawable != null)
 		val lastRow = collection.getItemView(7).apply(context, FrameLayout(context))
