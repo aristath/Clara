@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-	<color name="clara_icon_paper">#F4F2E9</color>
+	<color name="clara_icon_housing">#111413</color>
 	<color name="widget_paper">#FAF8F1</color>
 	<color name="widget_ink">#101312</color>
 	<color name="widget_muted">#59605C</color>
