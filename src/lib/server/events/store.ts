@@ -106,6 +106,17 @@ export interface EventHandle {
 	listOccurrences(input: { query?: string; from: JsonObject; to: JsonObject }): EventOccurrence[]
 }
 
+/** Exact epoch conversion used by platform calendar adapters. */
+export function eventStartEpochMs(at: JsonObject): number {
+	return dateObjectToMs(at, "at", "start")
+}
+
+/** Apply the event's calendar-aware ISO duration to its start. */
+export function eventEndEpochMs(item: Pick<EventItem, "at" | "duration">): number {
+	const start = eventStartEpochMs(item.at)
+	return durationEndMs(start, normalizeDuration(item.duration), timeZonePart(item.at))
+}
+
 export function createEventDb(path = EVENT_DB_PATH): EventHandle {
 	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true })
 	const db = new Database(path)
