@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.provider.Settings
 import android.speech.SpeechRecognizer
 import android.service.voice.VoiceInteractionService
@@ -78,6 +79,7 @@ internal data class AssistantAccessState(
 			calendars = emptyList(),
 			selectedProviderIds = emptySet(),
 		),
+	val calendarData: MirrorDb.PhoneCalendarDataSummary = MirrorDb.PhoneCalendarDataSummary(),
 )
 
 private enum class NotificationPrimerAction { GRANT, ENABLE }
@@ -131,6 +133,7 @@ internal class AndroidAssistantAccess(
 			notificationSources = notifications.sources(),
 			notificationStatus = notifications.status(),
 			calendarAccess = calendars.state(),
+			calendarData = calendars.dataSummary(),
 		)
 
 	fun requestRoleIntent(): Intent? =
@@ -139,6 +142,9 @@ internal class AndroidAssistantAccess(
 	fun assistantSettingsIntent(): Intent = Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
 
 	fun notificationSettingsIntent(): Intent = notifications.detailSettingsIntent()
+
+	fun applicationSettingsIntent(): Intent =
+		Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${appContext.packageName}"))
 
 	fun setNotificationCaptureEnabled(value: Boolean) = notifications.setEnabled(value)
 
@@ -171,6 +177,12 @@ internal class AndroidAssistantAccess(
 
 	fun reconcileCalendars(): CalendarConfigurationResult = calendars.reconcile()
 
+	fun disableCalendars(): CalendarConfigurationResult = calendars.disable()
+
+	fun deleteCalendarData(): CalendarConfigurationResult = calendars.deleteData()
+
+	fun retryCalendarFailures(): Int = calendars.retryFailedChanges()
+
 	fun requestQuickPromptTile(onResult: (QuickSettingsTileRequest) -> Unit) {
 		val statusBar = appContext.getSystemService(StatusBarManager::class.java)
 		if (statusBar == null) {
@@ -199,6 +211,8 @@ fun PhoneAccessPanel() {
 	var notificationPrimerAction by remember { mutableStateOf<NotificationPrimerAction?>(null) }
 	var showCalendarPrimer by remember { mutableStateOf(false) }
 	var showCalendarPicker by remember { mutableStateOf(false) }
+	var confirmCalendarDisable by remember { mutableStateOf(false) }
+	var confirmCalendarDelete by remember { mutableStateOf(false) }
 	var calendarFeedback by remember { mutableStateOf<String?>(null) }
 	var notificationRulesVersion by remember { mutableIntStateOf(0) }
 	val roleRequest =
@@ -248,7 +262,7 @@ fun PhoneAccessPanel() {
 		},
 		onManageNotificationCapture = { showNotificationSettings = true },
 		onManageCalendars = {
-			if (!state.calendarAccess.consented || !state.calendarAccess.readGranted) {
+			if (!state.calendarAccess.consented) {
 				showCalendarPrimer = true
 			} else {
 				showCalendarPicker = true
@@ -276,6 +290,7 @@ fun PhoneAccessPanel() {
 	if (showCalendarPicker) {
 		CalendarLinkageDialog(
 			state = state.calendarAccess,
+			data = state.calendarData,
 			onSave = { selected ->
 				calendarFeedback =
 					when (access.configureCalendars(selected)) {
@@ -287,7 +302,51 @@ fun PhoneAccessPanel() {
 				state = access.state()
 				showCalendarPicker = false
 			},
+			onDisable = {
+				showCalendarPicker = false
+				confirmCalendarDisable = true
+			},
+			onDelete = {
+				showCalendarPicker = false
+				confirmCalendarDelete = true
+			},
+			onRetry = {
+				val retried = access.retryCalendarFailures()
+				calendarFeedback = if (retried == 1) "Retry queued." else "$retried retries queued."
+				state = access.state()
+			},
+			onOpenAndroidSettings = {
+				showCalendarPicker = false
+				context.startActivity(access.applicationSettingsIntent())
+			},
 			onDismiss = { showCalendarPicker = false },
+		)
+	}
+	if (confirmCalendarDisable) {
+		CalendarLinkageDisableConfirmation(
+			onConfirm = {
+				calendarFeedback = access.disableCalendars().calendarActionFeedback("Calendar linkage turned off.")
+				state = access.state()
+				confirmCalendarDisable = false
+			},
+			onDismiss = {
+				confirmCalendarDisable = false
+				showCalendarPicker = true
+			},
+		)
+	}
+	if (confirmCalendarDelete) {
+		CalendarDataDeleteConfirmation(
+			data = state.calendarData,
+			onConfirm = {
+				calendarFeedback = access.deleteCalendarData().calendarActionFeedback("Android calendar data deletion queued.")
+				state = access.state()
+				confirmCalendarDelete = false
+			},
+			onDismiss = {
+				confirmCalendarDelete = false
+				showCalendarPicker = true
+			},
 		)
 	}
 	notificationPrimerAction?.let { action ->
@@ -448,7 +507,7 @@ internal fun PhoneAccessPanel(
 			status = calendarAccessStatus(state.calendarAccess),
 		) {
 			OutlinedButton(onClick = onManageCalendars) {
-				Text(if (state.calendarAccess.consented && state.calendarAccess.readGranted) "Manage" else "Choose calendars")
+				Text(if (state.calendarAccess.consented) "Manage" else "Choose calendars")
 			}
 		}
 		calendarFeedback?.let {
@@ -463,9 +522,11 @@ internal fun PhoneAccessPanel(
 }
 
 internal fun calendarAccessStatus(state: PhoneCalendarAccessState): String {
-	if (!state.readGranted) return "Off; Android calendar access not granted"
+	if (!state.readGranted) {
+		return if (state.consented) "Paused; Android calendar access was revoked" else "Off; Android calendar access not granted"
+	}
 	state.error?.let { return it }
-	if (!state.consented) return "Off; no calendars selected"
+	if (!state.consented) return if (state.selectedProviderIds.isEmpty()) "Off; no calendars selected" else "Off; linkage disabled"
 	val selected = state.calendars.filter { it.providerCalendarId in state.selectedProviderIds }
 	if (selected.isEmpty()) return "No calendars selected"
 	val writable = selected.count(DeviceCalendar::writable)
@@ -498,7 +559,12 @@ internal fun CalendarLinkagePrimer(
 @Composable
 internal fun CalendarLinkageDialog(
 	state: PhoneCalendarAccessState,
+	data: MirrorDb.PhoneCalendarDataSummary = MirrorDb.PhoneCalendarDataSummary(),
 	onSave: (Set<String>) -> Unit,
+	onDisable: () -> Unit = {},
+	onDelete: () -> Unit = {},
+	onRetry: () -> Unit = {},
+	onOpenAndroidSettings: () -> Unit = {},
 	onDismiss: () -> Unit,
 ) {
 	var selected by remember(state.calendars, state.selectedProviderIds) { mutableStateOf(state.selectedProviderIds) }
@@ -507,8 +573,34 @@ internal fun CalendarLinkageDialog(
 		onDismissRequest = onDismiss,
 		title = { Text("Calendars Clara can use") },
 		text = {
-			LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-				if (!state.writeGranted) {
+			LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+				item {
+					Column(Modifier.padding(bottom = 10.dp)) {
+						Text(calendarDataSummary(data), style = MaterialTheme.typography.bodyMedium)
+						Text(
+							"Last collected ${state.lastCollectedAt.relativeTime()} · Last synced ${state.lastSyncedAt.relativeTime()}",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+						Text(
+							"${data.pendingChanges} queued · ${data.failedChanges} failed",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+				}
+				if (!state.readGranted) {
+					item {
+						Text(
+							"Android calendar permission is off. Collection and phone writes are paused; your previous selection remains available for recovery.",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+							modifier = Modifier.padding(bottom = 8.dp),
+						)
+					}
+					item { TextButton(onClick = onOpenAndroidSettings) { Text("Open Android permissions") } }
+				}
+				if (state.readGranted && !state.writeGranted) {
 					item {
 						Text(
 							"Android granted read-only access. You can include calendars now; Clara will not change them.",
@@ -543,12 +635,72 @@ internal fun CalendarLinkageDialog(
 						}
 					}
 				}
+				if (data.failedChanges > 0) {
+					item { TextButton(onClick = onRetry) { Text("Retry failed calendar changes") } }
+				}
+				if (state.consented) {
+					item { TextButton(onClick = onDisable) { Text("Turn off linkage") } }
+				}
+				if (state.consented || data.calendars > 0 || data.links > 0) {
+					item { TextButton(onClick = onDelete) { Text("Delete Android calendar data from Clara") } }
+				}
 			}
 		},
-		confirmButton = { TextButton(onClick = { onSave(selected) }) { Text("Save") } },
+		confirmButton = { TextButton(onClick = { onSave(selected) }, enabled = state.readGranted) { Text("Save") } },
 		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
 	)
 }
+
+@Composable
+internal fun CalendarLinkageDisableConfirmation(
+	onConfirm: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Turn off calendar linkage?") },
+		text = {
+			Text(
+				"Clara will stop reading Android calendars and stop changing linked phone events. Your calendar selection and stable links are retained so linkage can resume safely. No events are deleted.",
+			)
+		},
+		confirmButton = { TextButton(onClick = onConfirm) { Text("Turn off") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Keep on") } },
+	)
+}
+
+@Composable
+internal fun CalendarDataDeleteConfirmation(
+	data: MirrorDb.PhoneCalendarDataSummary,
+	onConfirm: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Delete Android calendar data from Clara?") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text(calendarDataSummary(data))
+				Text(
+					"Android-only imports and linkage records will be deleted from Clara. Events that already belong to Clara remain as ordinary Clara events. Nothing in Android Calendar is deleted.",
+				)
+			}
+		},
+		confirmButton = { TextButton(onClick = onConfirm) { Text("Delete from Clara") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+internal fun calendarDataSummary(data: MirrorDb.PhoneCalendarDataSummary): String =
+	"${data.calendars} calendars · ${data.links} links · ${data.importedEvents} Android-only imports · ${data.preservedEvents} Clara events preserved"
+
+private fun CalendarConfigurationResult.calendarActionFeedback(success: String): String =
+	when (this) {
+		CalendarConfigurationResult.QUEUED -> success
+		CalendarConfigurationResult.UNCHANGED -> success
+		CalendarConfigurationResult.PERMISSION_REQUIRED -> "Android calendar permission is required."
+		CalendarConfigurationResult.PROVIDER_UNAVAILABLE -> "Calendar change could not be queued. Try again."
+	}
 
 private fun calendarDetail(
 	calendar: DeviceCalendar,
