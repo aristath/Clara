@@ -167,8 +167,13 @@ export function completePhoneDeviceCommand(
 export function phoneDeviceCommandStatus(
 	id: string,
 	db: DatabaseType = getSessionsHandle().db,
+	now = Date.now(),
 ): Record<string, unknown> | null {
 	if (!UUID.test(id)) return null
+	db.prepare(
+		`UPDATE phone_device_commands SET status = 'expired', completed_at = ?, result_json = NULL
+		 WHERE id = ? AND status = 'pending_confirmation' AND expires_at <= ?`,
+	).run(now, id, now)
 	const row = db.prepare(`SELECT * FROM phone_device_commands WHERE id = ?`).get(id) as PhoneDeviceCommand | undefined
 	if (!row) return null
 	const payload = JSON.parse(row.payload_json) as Record<string, unknown>

@@ -141,4 +141,17 @@ describe("phone device command queue", () => {
 		expect(pendingPhoneDeviceCommands(DEVICE_A, command.expires_at, db)).toEqual([])
 		expect(phoneDeviceCommandStatus(command.id, db)).toMatchObject({ status: "expired", message: null })
 	})
+
+	it("reports expiry truthfully even before the phone performs another sync", () => {
+		const command = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "call_prepare", phoneNumber: "+306900000000" },
+			2_000,
+			db,
+		)
+		expect(phoneDeviceCommandStatus(command.id, db, command.expires_at)).toMatchObject({
+			status: "expired",
+			completed_at: command.expires_at,
+		})
+	})
 })
