@@ -153,6 +153,130 @@ describe("event store", () => {
 		}
 	})
 
+	it("expands full recurrence sets and replaces moved or cancelled instances", () => {
+		const event = createEventDb(":memory:")
+		const daily = { "@type": "RecurrenceRule" as const, frequency: "daily" as const, count: 5 }
+		try {
+			const master = event.createItem({
+				title: "Series",
+				at: { year: 2026, month: 8, day: 3, hour: 9, timeZone: "UTC" },
+				recurrence: daily,
+				metadata: {
+					recurrenceSet: {
+						"@type": "RecurrenceSet",
+						sourceIds: ["android:phone:event:42"],
+						rules: [daily],
+						additionalDates: [Date.UTC(2026, 7, 10, 9)],
+						exclusionRules: [
+							{
+								"@type": "RecurrenceRule",
+								frequency: "weekly",
+								byDay: [{ "@type": "NDay", day: "we" }],
+							},
+						],
+						excludedDates: [Date.UTC(2026, 7, 4, 9)],
+						cancelled: false,
+					},
+				},
+			})
+			event.createItem({
+				title: "Moved instance",
+				at: { year: 2026, month: 8, day: 8, hour: 11, timeZone: "UTC" },
+				metadata: {
+					recurrenceSet: {
+						"@type": "RecurrenceSet",
+						sourceIds: ["android:phone:event:43"],
+						rules: [],
+						additionalDates: [],
+						exclusionRules: [],
+						excludedDates: [],
+						exceptionOf: "android:phone:event:42",
+						originalStart: Date.UTC(2026, 7, 6, 9),
+						cancelled: false,
+					},
+				},
+			})
+			event.createItem({
+				title: "Cancelled instance",
+				at: { year: 2026, month: 8, day: 7, hour: 9, timeZone: "UTC" },
+				metadata: {
+					recurrenceSet: {
+						"@type": "RecurrenceSet",
+						sourceIds: ["android:phone:event:44"],
+						rules: [],
+						additionalDates: [],
+						exclusionRules: [],
+						excludedDates: [],
+						exceptionOf: "android:phone:event:42",
+						originalStart: Date.UTC(2026, 7, 7, 9),
+						cancelled: true,
+					},
+				},
+			})
+
+			const occurrences = event.listOccurrences({
+				from: { year: 2026, month: 8, day: 3 },
+				to: { year: 2026, month: 8, day: 11 },
+			})
+			expect(occurrences.map(({ title, at }) => ({ title, at }))).toEqual([
+				{ title: "Series", at: { year: 2026, month: 8, day: 3, hour: 9, timeZone: "UTC" } },
+				{ title: "Moved instance", at: { year: 2026, month: 8, day: 8, hour: 11, timeZone: "UTC" } },
+				{ title: "Series", at: { year: 2026, month: 8, day: 10, hour: 9, timeZone: "UTC" } },
+			])
+			expect(occurrences.find((occurrence) => occurrence.title === "Moved instance")?.recurring).toBe(true)
+
+			event.updateItem(master.id, {
+				recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 2 },
+			})
+			const changed = event.listOccurrences({
+				from: { year: 2026, month: 8, day: 3 },
+				to: { year: 2026, month: 8, day: 11 },
+			})
+			expect(changed.map(({ title, at }) => ({ title, day: at.day }))).toEqual([
+				{ title: "Series", day: 3 },
+				{ title: "Series", day: 4 },
+				{ title: "Moved instance", day: 8 },
+			])
+		} finally {
+			event.db.close()
+		}
+	})
+
+	it("applies recurrence-set dates as exact instants across daylight-saving changes", () => {
+		const event = createEventDb(":memory:")
+		const daily = { "@type": "RecurrenceRule" as const, frequency: "daily" as const, count: 3 }
+		try {
+			event.createItem({
+				title: "Athens series",
+				at: { year: 2026, month: 3, day: 28, hour: 9, timeZone: "Europe/Athens" },
+				recurrence: daily,
+				metadata: {
+					recurrenceSet: {
+						"@type": "RecurrenceSet",
+						sourceIds: ["android:phone:event:50"],
+						rules: [daily],
+						additionalDates: [Date.UTC(2026, 2, 31, 6)],
+						exclusionRules: [],
+						excludedDates: [Date.UTC(2026, 2, 29, 6)],
+						cancelled: false,
+					},
+				},
+			})
+
+			const occurrences = event.listOccurrences({
+				from: { year: 2026, month: 3, day: 28 },
+				to: { year: 2026, month: 4, day: 1 },
+			})
+			expect(occurrences.map((occurrence) => occurrence.at)).toEqual([
+				{ year: 2026, month: 3, day: 28, hour: 9, timeZone: "Europe/Athens" },
+				{ year: 2026, month: 3, day: 30, hour: 9, timeZone: "Europe/Athens" },
+				{ year: 2026, month: 3, day: 31, hour: 9, timeZone: "Europe/Athens" },
+			])
+		} finally {
+			event.db.close()
+		}
+	})
+
 	it("rejects invalid zones and wall times skipped by daylight saving", () => {
 		const event = createEventDb(":memory:")
 		try {

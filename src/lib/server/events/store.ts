@@ -6,7 +6,7 @@ import rrule from "rrule"
 import type { Options, RRule as RRuleType, Weekday } from "rrule"
 import { CLARA_DIR } from "../core/paths"
 
-const { RRule } = rrule
+const { RRule, RRuleSet } = rrule
 
 const EVENT_DB_PATH = join(CLARA_DIR, "events.sqlite")
 const MAX_TIME_ZONE_SHIFT_MS = 24 * 60 * 60 * 1000
@@ -232,10 +232,11 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 		listOccurrences(input) {
 			const query = typeof input.query === "string" ? input.query.trim() : ""
 			const range = normalizedQueryRange(input.from, input.to)
-			return (listItems.all() as EventItemRow[])
-				.map(mapEventItem)
+			const items = (listItems.all() as EventItemRow[]).map(mapEventItem)
+			const suppressions = recurrenceExceptionSuppressions(items)
+			return items
 				.filter((item) => !query || itemMatchesQuery(item, query))
-				.flatMap((item) => expandOccurrences(item, range))
+				.flatMap((item) => expandOccurrences(item, range, suppressedStarts(item, suppressions)))
 				.sort((a, b) => compareDateObjects(a.at, b.at) || a.itemId - b.itemId)
 		},
 	}
@@ -264,9 +265,20 @@ function storedItem(input: EventItemInput) {
 	}
 }
 
-function expandOccurrences(item: EventItem, range: { fromMs: number; toMs: number }): EventOccurrence[] {
-	if (!item.recurrence) {
-		return itemOverlapsRange(item, range) ? [occurrenceFromItem(item, item.at, false)] : []
+function expandOccurrences(
+	item: EventItem,
+	range: { fromMs: number; toMs: number },
+	suppressed: ReadonlySet<number> = new Set(),
+): EventOccurrence[] {
+	const extension = recurrenceSetExtension(item)
+	if (extension?.cancelled) return []
+	const extensionApplies = recurrenceExtensionApplies(item.recurrence, extension)
+	const rules = recurrenceRules(item.recurrence, extension, extensionApplies)
+	const additionalDates = extensionApplies ? (extension?.additionalDates ?? []) : []
+	if (!rules.length && !additionalDates.length) {
+		return itemOverlapsRange(item, range)
+			? [occurrenceFromItem(item, item.at, extension?.exceptionOf !== undefined)]
+			: []
 	}
 
 	const dtstart = recurrenceStartDate(item.at, range.fromMs)
@@ -275,7 +287,14 @@ function expandOccurrences(item: EventItem, range: { fromMs: number; toMs: numbe
 	const padding = durationSearchPaddingMs(duration) + (timeZone ? MAX_TIME_ZONE_SHIFT_MS : 0)
 	const searchFrom = new Date(epochToFloatingMs(range.fromMs - padding, timeZone))
 	const searchTo = new Date(epochToFloatingMs(range.toMs, timeZone))
-	const dates = recurrenceRuleForItem(item.recurrence, dtstart).between(searchFrom, searchTo, true)
+	const set = new RRuleSet()
+	for (const rule of rules) set.rrule(recurrenceRuleForItem(rule, dtstart))
+	for (const date of additionalDates) set.rdate(new Date(epochToFloatingMs(date, timeZone)))
+	for (const rule of extensionApplies ? (extension?.exclusionRules ?? []) : [])
+		set.exrule(recurrenceRuleForItem(rule, dtstart))
+	for (const date of extensionApplies ? (extension?.excludedDates ?? []) : [])
+		set.exdate(new Date(epochToFloatingMs(date, timeZone)))
+	const dates = set.between(searchFrom, searchTo, true)
 
 	return dates
 		.map((date) => {
@@ -285,6 +304,7 @@ function expandOccurrences(item: EventItem, range: { fromMs: number; toMs: numbe
 		.filter((occurrence) => {
 			return runCatchingOccurrence(() => {
 				const atMs = dateObjectToMs(occurrence.at, "at", "start")
+				if (suppressed.has(atMs)) return false
 				return occurrenceOverlapsRange(
 					atMs,
 					occurrence.allDay,
@@ -294,6 +314,98 @@ function expandOccurrences(item: EventItem, range: { fromMs: number; toMs: numbe
 				)
 			})
 		})
+}
+
+interface RecurrenceSetExtension {
+	sourceIds: string[]
+	rules: RecurrenceRule[]
+	additionalDates: number[]
+	exclusionRules: RecurrenceRule[]
+	excludedDates: number[]
+	exceptionOf?: string
+	originalStart?: number
+	cancelled: boolean
+}
+
+function recurrenceSetExtension(item: EventItem): RecurrenceSetExtension | null {
+	const value = item.metadata.recurrenceSet
+	if (!isJsonRecord(value) || value["@type"] !== "RecurrenceSet") return null
+	return {
+		sourceIds: stringArray(value.sourceIds),
+		rules: recurrenceRuleArray(value.rules),
+		additionalDates: epochArray(value.additionalDates),
+		exclusionRules: recurrenceRuleArray(value.exclusionRules),
+		excludedDates: epochArray(value.excludedDates),
+		...(typeof value.exceptionOf === "string" ? { exceptionOf: value.exceptionOf } : {}),
+		...(typeof value.originalStart === "number" && Number.isSafeInteger(value.originalStart)
+			? { originalStart: value.originalStart }
+			: {}),
+		cancelled: value.cancelled === true,
+	}
+}
+
+function recurrenceRules(
+	current: RecurrenceRule | null,
+	extension: RecurrenceSetExtension | null,
+	extensionApplies: boolean,
+): RecurrenceRule[] {
+	if (!current) return []
+	if (extensionApplies && extension?.rules[0]) return extension.rules
+	return [current]
+}
+
+function recurrenceExtensionApplies(current: RecurrenceRule | null, extension: RecurrenceSetExtension | null): boolean {
+	if (!extension) return false
+	if (!extension.rules.length) return current === null
+	return current !== null && JSON.stringify(current) === JSON.stringify(extension.rules[0])
+}
+
+function recurrenceExceptionSuppressions(items: EventItem[]): Map<string, Set<number>> {
+	const result = new Map<string, Set<number>>()
+	for (const item of items) {
+		const extension = recurrenceSetExtension(item)
+		if (!extension?.exceptionOf || extension.originalStart === undefined) continue
+		const starts = result.get(extension.exceptionOf) ?? new Set<number>()
+		starts.add(extension.originalStart)
+		result.set(extension.exceptionOf, starts)
+	}
+	return result
+}
+
+function suppressedStarts(item: EventItem, suppressions: Map<string, Set<number>>): Set<number> {
+	const result = new Set<number>()
+	for (const sourceId of recurrenceSetExtension(item)?.sourceIds ?? []) {
+		for (const start of suppressions.get(sourceId) ?? []) result.add(start)
+	}
+	return result
+}
+
+function recurrenceRuleArray(value: unknown): RecurrenceRule[] {
+	if (!Array.isArray(value)) return []
+	return value.flatMap((rule) => {
+		if (!isJsonRecord(rule)) return []
+		try {
+			return [normalizeRecurrenceRule(rule)]
+		} catch {
+			return []
+		}
+	})
+}
+
+function stringArray(value: unknown): string[] {
+	return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []
+}
+
+function epochArray(value: unknown): number[] {
+	return Array.isArray(value)
+		? value.filter(
+				(entry): entry is number => typeof entry === "number" && Number.isSafeInteger(entry) && entry >= 0,
+			)
+		: []
+}
+
+function isJsonRecord(value: unknown): value is JsonObject {
+	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function runCatchingOccurrence(check: () => boolean): boolean {
