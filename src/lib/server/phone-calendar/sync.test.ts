@@ -6,6 +6,7 @@ import { configurePhoneCalendars } from "./store"
 import {
 	completePhoneCalendarWrite,
 	linkClaraEventToPhoneCalendar,
+	movePhoneCalendarLink,
 	phoneCalendarLinksForSync,
 	promotePhoneCalendarLink,
 	removePhoneCalendarEvent,
@@ -240,6 +241,121 @@ describe("bidirectional phone calendar links", () => {
 			state: "active",
 			provider_event_id: "42",
 		})
+	})
+
+	it("moves linked provider events only after Android confirms the target calendar", () => {
+		configurePhoneCalendars(
+			PHONE,
+			[descriptor(), { ...descriptor(), provider_calendar_id: "20", display_name: "Work" }],
+			1_500,
+			db,
+		)
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		promotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 2_100, db)
+
+		const moving = movePhoneCalendarLink(
+			{ devicePubkey: PHONE, linkId: imported.id, providerCalendarId: "20" },
+			3_000,
+			db,
+		)
+		expect(moving).toMatchObject({
+			provider_calendar_id: "20",
+			android_calendar_id: "10",
+			state: "pending_update",
+		})
+		expect(phoneCalendarLinksForSync(PHONE, db, events)[0]).toMatchObject({ state: "pending_update" })
+
+		expect(
+			completePhoneCalendarWrite(
+				{ devicePubkey: PHONE, linkId: imported.id, action: "update", event: phoneEvent() },
+				4_000,
+				db,
+				events,
+			),
+		).toBe(true)
+		expect(phoneCalendarLinksForSync(PHONE, db, events)[0]).toMatchObject({
+			provider_calendar_id: "20",
+			android_calendar_id: "20",
+			state: "active",
+		})
+	})
+
+	it("can keep Android after a provider move failure without retrying the failed target", () => {
+		configurePhoneCalendars(
+			PHONE,
+			[descriptor(), { ...descriptor(), provider_calendar_id: "20", display_name: "Work" }],
+			1_500,
+			db,
+		)
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		promotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 2_100, db)
+		movePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id, providerCalendarId: "20" }, 3_000, db)
+		completePhoneCalendarWrite(
+			{ devicePubkey: PHONE, linkId: imported.id, action: "update", success: false, error: "move rejected" },
+			4_000,
+			db,
+			events,
+		)
+
+		const resolved = resolvePhoneCalendarConflict(
+			{ devicePubkey: PHONE, linkId: imported.id, resolution: "android" },
+			5_000,
+			db,
+			events,
+		)
+		expect(resolved.link).toMatchObject({ provider_calendar_id: "10", android_calendar_id: "10", state: "active" })
+	})
+
+	it("surfaces concurrent calendar moves without overwriting either target", () => {
+		configurePhoneCalendars(
+			PHONE,
+			[
+				descriptor(),
+				{ ...descriptor(), provider_calendar_id: "20", display_name: "Work" },
+				{ ...descriptor(), provider_calendar_id: "30", display_name: "Shared" },
+			],
+			1_500,
+			db,
+		)
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		promotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 2_100, db)
+		movePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id, providerCalendarId: "20" }, 3_000, db)
+
+		const conflict = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "30", event: phoneEvent() },
+			4_000,
+			db,
+			events,
+		)
+		expect(conflict).toMatchObject({
+			provider_calendar_id: "20",
+			android_calendar_id: "30",
+			state: "conflict",
+		})
+		expect(conflict.conflict_json).toContain('"fields":["provider_calendar_id"]')
+
+		const resolved = resolvePhoneCalendarConflict(
+			{ devicePubkey: PHONE, linkId: imported.id, resolution: "android" },
+			5_000,
+			db,
+			events,
+		)
+		expect(resolved.link).toMatchObject({ provider_calendar_id: "30", android_calendar_id: "30", state: "active" })
 	})
 
 	it("makes provider write failures visible and durable", () => {

@@ -31,6 +31,7 @@ import org.junit.runner.RunWith
 class PhoneCalendarEventsInstrumentedTest {
 	private lateinit var context: Context
 	private var calendarId: Long = -1
+	private var secondCalendarId: Long = -1
 
 	@Before
 	fun setUp() {
@@ -50,6 +51,7 @@ class PhoneCalendarEventsInstrumentedTest {
 	@After
 	fun tearDown() {
 		if (calendarId > 0) context.contentResolver.delete(syncAdapterUri(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, calendarId)), null, null)
+		if (secondCalendarId > 0) context.contentResolver.delete(syncAdapterUri(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, secondCalendarId)), null, null)
 		context.deleteDatabase(MirrorDb.NAME)
 		SensitivePayloadCodec.clear(context)
 		context.getSharedPreferences(CALENDAR_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
@@ -134,21 +136,38 @@ class PhoneCalendarEventsInstrumentedTest {
 			assertEquals(1, countRows(CalendarContract.Attendees.CONTENT_URI, providerEventId))
 			assertEquals(1, countRows(CalendarContract.Reminders.CONTENT_URI, providerEventId))
 
-			db.replaceRows("calendarLinks", mapOf("calendarLinks:$linkId" to link(linkId, "pending_delete", providerEventId, null).toString()))
+			secondCalendarId = createCalendar("Clara move target")
+			context.getSharedPreferences(CALENDAR_PREFERENCES, Context.MODE_PRIVATE).edit()
+				.putStringSet("selected_provider_ids", setOf(calendarId.toString(), secondCalendarId.toString()))
+				.commit()
+			db.replaceRows(
+				"calendarLinks",
+				mapOf(
+					"calendarLinks:$linkId" to
+						link(linkId, "pending_update", providerEventId, update, secondCalendarId.toString(), calendarId.toString()).toString(),
+				),
+			)
+			assertEquals(PhoneCalendarSyncReport(appliedWrites = 1), events.applyPendingLinks())
+			assertEquals(secondCalendarId, providerEventCalendar(providerEventId))
+
+			db.replaceRows(
+				"calendarLinks",
+				mapOf("calendarLinks:$linkId" to link(linkId, "pending_delete", providerEventId, null, secondCalendarId.toString(), secondCalendarId.toString()).toString()),
+			)
 			assertEquals(PhoneCalendarSyncReport(appliedWrites = 1), events.applyPendingLinks())
 			assertEquals(PhoneCalendarSyncReport(), events.scanSelectedCalendars())
 			assertEquals(0, countMarkedEvents(linkId))
-			assertEquals(3, writeResults(db).size)
+			assertEquals(4, writeResults(db).size)
 		}
 	}
 
-	private fun createCalendar(): Long {
+	private fun createCalendar(displayName: String = "Clara provider test"): Long {
 		val values =
 			ContentValues().apply {
 				put(CalendarContract.Calendars.ACCOUNT_NAME, TEST_ACCOUNT)
 				put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
-				put(CalendarContract.Calendars.NAME, "Clara provider test")
-				put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, "Clara provider test")
+				put(CalendarContract.Calendars.NAME, displayName)
+				put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, displayName)
 				put(CalendarContract.Calendars.CALENDAR_COLOR, 0xffcc0000.toInt())
 				put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER)
 				put(CalendarContract.Calendars.OWNER_ACCOUNT, TEST_ACCOUNT)
@@ -221,10 +240,18 @@ class PhoneCalendarEventsInstrumentedTest {
 			reminders = listOf(ProviderReminder(15, CalendarContract.Reminders.METHOD_ALERT)),
 		)
 
-	private fun link(linkId: String, state: String, providerEventId: String?, desired: JsonObject?): JsonObject =
+	private fun link(
+		linkId: String,
+		state: String,
+		providerEventId: String?,
+		desired: JsonObject?,
+		providerCalendarId: String = calendarId.toString(),
+		androidCalendarId: String? = providerEventId?.let { calendarId.toString() },
+	): JsonObject =
 		buildJsonObject {
 			put("id", linkId)
-			put("provider_calendar_id", calendarId.toString())
+			put("provider_calendar_id", providerCalendarId)
+			put("android_calendar_id", androidCalendarId?.let(::JsonPrimitive) ?: JsonNull)
 			put("provider_event_id", providerEventId?.let(::JsonPrimitive) ?: JsonNull)
 			put("ownership", "linked")
 			put("state", state)
@@ -255,6 +282,15 @@ class PhoneCalendarEventsInstrumentedTest {
 			null,
 			null,
 		)?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+
+	private fun providerEventCalendar(providerEventId: String): Long? =
+		context.contentResolver.query(
+			ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, providerEventId.toLong()),
+			arrayOf(CalendarContract.Events.CALENDAR_ID),
+			null,
+			null,
+			null,
+		)?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
 
 	private fun syncAdapterUri(uri: Uri): Uri =
 		uri.buildUpon()

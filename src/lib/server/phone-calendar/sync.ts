@@ -36,6 +36,7 @@ export function upsertPhoneCalendarEvent(
 	const incoming = normalizePhoneCalendarEvent(args.event)
 	const incomingEtag = phoneCalendarEventEtag(incoming)
 	let existing = findProviderLink(device, incoming.provider_event_id, userDb)
+	let calendarMoveConflict = false
 
 	if (!existing) {
 		const created = events.createItem(phoneCalendarEventToClaraInput(incoming))
@@ -72,7 +73,16 @@ export function upsertPhoneCalendarEvent(
 
 	if (existing.provider_calendar_id !== calendarId) {
 		if (existing.ownership === "linked") selectedWritableCalendar(device, calendarId, userDb)
-		existing = updateLink(existing.id, { providerCalendarId: calendarId }, now, userDb)
+		const claraMovePending =
+			existing.ownership === "linked" &&
+			existing.android_calendar_id !== null &&
+			existing.provider_calendar_id !== existing.android_calendar_id
+		calendarMoveConflict = claraMovePending && calendarId !== existing.provider_calendar_id
+		existing = claraMovePending
+			? updateLink(existing.id, { androidCalendarId: calendarId }, now, userDb)
+			: updateLink(existing.id, { providerCalendarId: calendarId, androidCalendarId: calendarId }, now, userDb)
+	} else if (existing.android_calendar_id !== calendarId) {
+		existing = updateLink(existing.id, { androidCalendarId: calendarId }, now, userDb)
 	}
 	if (existing.entity_type !== "event") throw new Error("calendar_provider_event_entity_invalid")
 	const current = events.getItem(existing.entity_id)
@@ -82,6 +92,11 @@ export function upsertPhoneCalendarEvent(
 	const currentClara = claraEventToPhoneCalendarEvent(current, base, incoming.provider_event_id)
 	const androidChanged = phoneCalendarEventEtag(incoming) !== phoneCalendarEventEtag(base)
 	const claraChanged = phoneCalendarEventEtag(currentClara) !== phoneCalendarEventEtag(base)
+	if (calendarMoveConflict) {
+		return conflict(existing, "concurrent_calendar_move", base, incoming, current, now, userDb, [
+			"provider_calendar_id",
+		])
+	}
 
 	if (existing.state === "conflict" && existing.conflict_json) {
 		return updateLink(existing.id, { androidEtag: incomingEtag, claraEtag: claraEventEtag(current) }, now, userDb)
@@ -197,6 +212,23 @@ export function promotePhoneCalendarLink(
 	return updateLink(link.id, { ownership: "linked", conflictJson: null }, now, userDb)
 }
 
+export function movePhoneCalendarLink(
+	args: { devicePubkey: string; linkId: string; providerCalendarId: string },
+	now = Date.now(),
+	userDb: DatabaseType = getSessionsHandle().db,
+): PhoneCalendarLink {
+	const link = findLink(args.devicePubkey, args.linkId, userDb)
+	if (link.ownership !== "linked") throw new Error("calendar_link_not_bidirectional")
+	selectedWritableCalendar(link.device_pubkey, args.providerCalendarId, userDb)
+	if (link.provider_calendar_id === args.providerCalendarId) return link
+	return updateLink(
+		link.id,
+		{ providerCalendarId: args.providerCalendarId, state: "pending_update", conflictJson: null },
+		now,
+		userDb,
+	)
+}
+
 export function completePhoneCalendarWrite(
 	args: {
 		devicePubkey: string
@@ -243,6 +275,7 @@ export function completePhoneCalendarWrite(
 	updateLink(
 		link.id,
 		{
+			androidCalendarId: link.provider_calendar_id,
 			providerEventId: event.provider_event_id,
 			state: "active",
 			androidEtag: phoneCalendarEventEtag(event),
@@ -265,7 +298,12 @@ export function resolvePhoneCalendarConflict(
 	const link = findLink(args.devicePubkey, args.linkId, userDb)
 	if (link.state !== "conflict" || !link.conflict_json) throw new Error("calendar_conflict_not_found")
 	const details = JSON.parse(link.conflict_json) as Record<string, unknown>
-	const android = details.android === null ? null : normalizePhoneCalendarEvent(details.android)
+	const android =
+		details.android === null
+			? null
+			: details.android === undefined
+				? parseBase(link)
+				: normalizePhoneCalendarEvent(details.android)
 	const current = events.getItem(link.entity_id)
 	if (!current) throw new Error("event_not_found")
 	if (args.resolution === "clara") {
@@ -283,9 +321,13 @@ export function resolvePhoneCalendarConflict(
 			...(duplicateEventId === undefined ? {} : { duplicateEventId }),
 		}
 	}
+	const target =
+		link.android_calendar_id && link.provider_calendar_id !== link.android_calendar_id
+			? updateLink(link.id, { providerCalendarId: link.android_calendar_id }, now, userDb)
+			: link
 	const updated = events.updateItem(current.id, phoneCalendarEventToClaraInput(android, current))!
 	return {
-		link: synchronized(link, android, phoneCalendarEventEtag(android), updated, now, userDb),
+		link: synchronized(target, android, phoneCalendarEventEtag(android), updated, now, userDb),
 		...(duplicateEventId === undefined ? {} : { duplicateEventId }),
 	}
 }
@@ -324,7 +366,9 @@ export function phoneCalendarLinksForSync(
 				state =
 					link.provider_event_id === null
 						? "pending_create"
-						: !base || phoneCalendarEventEtag(desired) !== phoneCalendarEventEtag(base)
+						: link.android_calendar_id !== link.provider_calendar_id ||
+							  !base ||
+							  phoneCalendarEventEtag(desired) !== phoneCalendarEventEtag(base)
 							? "pending_update"
 							: "active"
 			}
@@ -429,6 +473,7 @@ function selectedWritableCalendar(
 
 interface LinkUpdate {
 	providerCalendarId?: string
+	androidCalendarId?: string | null
 	providerEventId?: string | null
 	ownership?: "device_only" | "linked"
 	state?: PhoneCalendarLink["state"]
@@ -445,10 +490,11 @@ function updateLink(id: string, patch: LinkUpdate, now: number, db: DatabaseType
 	if (!current) throw new Error("calendar_link_not_found")
 	db.prepare(
 		`UPDATE phone_calendar_links SET
-		 provider_calendar_id = ?, provider_event_id = ?, ownership = ?, state = ?, android_etag = ?, clara_etag = ?,
+		 provider_calendar_id = ?, android_calendar_id = ?, provider_event_id = ?, ownership = ?, state = ?, android_etag = ?, clara_etag = ?,
 		 base_json = ?, conflict_json = ?, updated_at = ? WHERE id = ?`,
 	).run(
 		patch.providerCalendarId ?? current.provider_calendar_id,
+		patch.androidCalendarId === undefined ? current.android_calendar_id : patch.androidCalendarId,
 		patch.providerEventId === undefined ? current.provider_event_id : patch.providerEventId,
 		patch.ownership ?? current.ownership,
 		patch.state ?? current.state,
