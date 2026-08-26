@@ -840,10 +840,10 @@ internal fun decodeImageDraft(value: String?): List<ChatPart.Image> =
 		}
 	}.getOrDefault(emptyList())
 
-internal fun encodeExternalContextDraft(contexts: List<ChatPart.ExternalContext>): String =
+fun encodeExternalContextDraft(contexts: List<ChatPart.ExternalContext>): String =
 	buildJsonArray { contexts.forEach { add(it.toJson()) } }.toString()
 
-internal fun decodeExternalContextDraft(value: String?): List<ChatPart.ExternalContext> =
+fun decodeExternalContextDraft(value: String?): List<ChatPart.ExternalContext> =
 	runCatching {
 		(Json.parseToJsonElement(value ?: return emptyList()) as JsonArray).mapNotNull { element ->
 			val row = element.jsonObject
