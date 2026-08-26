@@ -1,8 +1,12 @@
 package clara.app.ui
 
+import android.Manifest
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import android.provider.CalendarContract
 import android.util.Base64
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -17,6 +21,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import clara.app.system.chat.ChatModel
 import clara.app.system.chat.ChatPart
+import clara.app.system.calendar.CalendarConfigurationResult
+import clara.app.system.calendar.PhoneCalendarAccess
+import clara.app.system.calendar.PhoneCalendarEvents
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.ServiceClaraDataSource
 import clara.app.system.service.BackgroundSyncOutcome
@@ -77,6 +84,7 @@ class LiveClaraInstrumentedTest {
 				assertLiveReads(repository)
 				verifyPrimaryNavigation()
 				verifyReversibleWrites(repository)
+				verifyBidirectionalAndroidCalendar(repository)
 				verifySecondaryNavigation()
 			}
 			DataSyncService.setKeepLiveInBackground(context, true)
@@ -352,6 +360,182 @@ class LiveClaraInstrumentedTest {
 		}
 		assertTrue("Live writes left failed outbox entries", repository.failedChanges().isEmpty())
 	}
+
+	private fun verifyBidirectionalAndroidCalendar(repository: ClaraRepository) {
+		val instrumentation = InstrumentationRegistry.getInstrumentation()
+		instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_CALENDAR)
+		instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.WRITE_CALENDAR)
+		val suffix = System.currentTimeMillis().toString(36)
+		val account = "clara-live-$suffix"
+		val providerTitle = "Android provider event $suffix"
+		val phoneUpdatedTitle = "Android provider event updated $suffix"
+		val coreUpdatedTitle = "Clara linked event updated $suffix"
+		val calendarId = createLiveCalendar(account)
+		val providerEventId = createLiveProviderEvent(calendarId, providerTitle)
+		var coreEventId: Int? = null
+		try {
+			val access = PhoneCalendarAccess(context)
+			assertEquals(CalendarConfigurationResult.QUEUED, access.configure(setOf(calendarId.toString())))
+			awaitCalendarOperationSettled("phone.calendar.configure")
+			awaitRow(repository, "deviceCalendars") {
+				it.text("provider_calendar_id") == calendarId.toString() && it.text("selected") == "true"
+			}
+
+			val service = checkNotNull(DataSyncService.INSTANCE) { "Live Pipe service stopped during calendar acceptance" }
+			val firstScan = PhoneCalendarEvents(context, service.db).reconcileSelectedCalendars()
+			assertTrue("Initial provider scan failed: ${firstScan.errors}", firstScan.errors.isEmpty())
+			service.nudgeWrites()
+			val importedLink =
+				awaitRow(repository, "calendarLinks") {
+					it.text("provider_calendar_id") == calendarId.toString() &&
+						it.text("provider_event_id") == providerEventId.toString() &&
+						it.text("ownership") == "device_only"
+				}
+			val linkId = checkNotNull(importedLink.text("id"))
+			coreEventId = importedLink.text("entity_id")?.toIntOrNull()
+			val importedId = checkNotNull(coreEventId) { "Imported provider event has no Clara id" }
+			awaitRow(repository, "events") { it.text("id") == importedId.toString() && it.text("title") == providerTitle }
+
+			updateLiveProviderEvent(providerEventId, phoneUpdatedTitle)
+			val updateScan = PhoneCalendarEvents(context, service.db).reconcileSelectedCalendars()
+			assertTrue("Updated provider scan failed: ${updateScan.errors}", updateScan.errors.isEmpty())
+			service.nudgeWrites()
+			awaitRow(repository, "events") {
+				it.text("id") == importedId.toString() && it.text("title") == phoneUpdatedTitle
+			}
+
+			assertTrue(
+				repository.mutate("phone.calendar.promote", buildJsonObject { put("link_id", linkId) }).isSuccess,
+			)
+			awaitRow(repository, "calendarLinks") { it.text("id") == linkId && it.text("ownership") == "linked" }
+			assertTrue(
+				repository
+					.mutate(
+						"event.update",
+						buildJsonObject { put("id", importedId); put("title", coreUpdatedTitle) },
+					).isSuccess,
+			)
+			awaitRow(repository, "events") {
+				it.text("id") == importedId.toString() && it.text("title") == coreUpdatedTitle
+			}
+			awaitRow(repository, "calendarLinks") {
+				it.text("id") == linkId && it.text("state") == "pending_update"
+			}
+			val writeBack = PhoneCalendarEvents(context, service.db).reconcileSelectedCalendars()
+			assertTrue("Core-to-provider write failed: ${writeBack.errors}", writeBack.errors.isEmpty())
+			assertEquals(1, writeBack.appliedWrites)
+			service.nudgeWrites()
+			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
+				providerEventTitle(providerEventId) == coreUpdatedTitle
+			}
+			awaitCalendarOperationSettled("phone.calendar.write.result")
+
+			assertEquals(CalendarConfigurationResult.QUEUED, access.disable())
+			awaitCalendarOperationSettled("phone.calendar.configure")
+			awaitRow(repository, "deviceCalendars") {
+				it.text("provider_calendar_id") == calendarId.toString() && it.text("available") == "false"
+			}
+			assertEquals(coreUpdatedTitle, providerEventTitle(providerEventId))
+
+			assertEquals(CalendarConfigurationResult.QUEUED, access.configure(setOf(calendarId.toString())))
+			awaitCalendarOperationSettled("phone.calendar.configure")
+			awaitRow(repository, "deviceCalendars") {
+				it.text("provider_calendar_id") == calendarId.toString() && it.text("available") == "true"
+			}
+
+			assertEquals(CalendarConfigurationResult.QUEUED, access.deleteData())
+			awaitCalendarOperationSettled("phone.calendar.purge")
+			assertEquals(coreUpdatedTitle, providerEventTitle(providerEventId))
+			assertTrue(
+				"Linked Clara event was removed by Android category deletion",
+				repository.rows("events").any { it.text("id") == importedId.toString() && it.text("title") == coreUpdatedTitle },
+			)
+		} finally {
+			cleanupRow(repository, "event.delete", "events", coreEventId)
+			deleteLiveCalendar(calendarId, account)
+		}
+		assertTrue("Calendar acceptance left failed writes", repository.failedChanges().isEmpty())
+	}
+
+	private fun awaitCalendarOperationSettled(op: String) {
+		compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
+			val service = DataSyncService.INSTANCE ?: return@waitUntil false
+			service.db.pendingOutbox(limit = 100, now = Long.MAX_VALUE).none { it.op == op } &&
+				service.db.failedOutbox().none { it.op == op }
+		}
+	}
+
+	private fun createLiveCalendar(account: String): Long {
+		val values =
+			ContentValues().apply {
+				put(CalendarContract.Calendars.ACCOUNT_NAME, account)
+				put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+				put(CalendarContract.Calendars.NAME, account)
+				put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, "Clara live acceptance")
+				put(CalendarContract.Calendars.CALENDAR_COLOR, 0xffb4befe.toInt())
+				put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER)
+				put(CalendarContract.Calendars.OWNER_ACCOUNT, account)
+				put(CalendarContract.Calendars.SYNC_EVENTS, 1)
+				put(CalendarContract.Calendars.VISIBLE, 1)
+				put(CalendarContract.Calendars.CALENDAR_TIME_ZONE, "UTC")
+			}
+		return checkNotNull(context.contentResolver.insert(syncAdapterUri(CalendarContract.Calendars.CONTENT_URI, account), values)).lastPathSegment!!.toLong()
+	}
+
+	private fun createLiveProviderEvent(calendarId: Long, title: String): Long {
+		val start = System.currentTimeMillis() + 86_400_000
+		val values =
+			ContentValues().apply {
+				put(CalendarContract.Events.CALENDAR_ID, calendarId)
+				put(CalendarContract.Events.TITLE, title)
+				put(CalendarContract.Events.DESCRIPTION, "Production Tor calendar acceptance")
+				put(CalendarContract.Events.DTSTART, start)
+				put(CalendarContract.Events.DTEND, start + 3_600_000)
+				put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
+				put(CalendarContract.Events.AVAILABILITY, CalendarContract.Events.AVAILABILITY_BUSY)
+				put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CONFIRMED)
+			}
+		return checkNotNull(context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)).lastPathSegment!!.toLong()
+	}
+
+	private fun updateLiveProviderEvent(providerEventId: Long, title: String) {
+		assertEquals(
+			1,
+			context.contentResolver.update(
+				ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, providerEventId),
+				ContentValues().apply { put(CalendarContract.Events.TITLE, title) },
+				null,
+				null,
+			),
+		)
+	}
+
+	private fun providerEventTitle(providerEventId: Long): String? =
+		context.contentResolver
+			.query(
+				ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, providerEventId),
+				arrayOf(CalendarContract.Events.TITLE),
+				null,
+				null,
+				null,
+			)
+			?.use { if (it.moveToFirst()) it.getString(0) else null }
+
+	private fun deleteLiveCalendar(calendarId: Long, account: String) {
+		context.contentResolver.delete(
+			syncAdapterUri(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, calendarId), account),
+			null,
+			null,
+		)
+	}
+
+	private fun syncAdapterUri(uri: Uri, account: String): Uri =
+		uri
+			.buildUpon()
+			.appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+			.appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, account)
+			.appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+			.build()
 
 	private fun awaitRow(
 		repository: ClaraRepository,
