@@ -68,13 +68,17 @@ class MirrorDbInstrumentedTest {
 			db.markNotificationPosted(42, postedAt = 100)
 			db.markNotificationAckQueued(42)
 			db.setScheduledReminder("todo:8", 123_456)
+			db.setSnoozedReminder("snooze:todo:8", 234_567, "{\"title\":\"Call\"}")
 		}
 
 		MirrorDb(context).use { reopened ->
 			assertTrue(reopened.wasNotificationPosted(42))
 			assertEquals(mapOf("todo:8" to 123_456L), reopened.scheduledReminders())
+			assertEquals(234_567L to "{\"title\":\"Call\"}", reopened.snoozedReminders()["snooze:todo:8"])
 			reopened.removeScheduledReminder("todo:8")
+			reopened.removeSnoozedReminder("snooze:todo:8")
 			assertTrue(reopened.scheduledReminders().isEmpty())
+			assertTrue(reopened.snoozedReminders().isEmpty())
 		}
 	}
 
@@ -170,6 +174,7 @@ class MirrorDbInstrumentedTest {
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='drafts'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='notification_delivery'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='scheduled_reminders'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='snoozed_reminders'", null).use { it.moveToFirst() })
 		}
 	}
 }

@@ -14,7 +14,11 @@ class ReminderReceiver : BroadcastReceiver() {
 		if (intent.action != ReminderScheduler.ACTION_FIRE) return
 		val reminder = reminderFromIntent(intent) ?: return
 		MirrorDb(context.applicationContext).use { db ->
-			db.removeScheduledReminder(reminder.key.removePrefix("snooze:"))
+			if (reminder.key.startsWith("snooze:")) {
+				db.removeSnoozedReminder(reminder.key)
+			} else {
+				db.removeScheduledReminder(reminder.key)
+			}
 			ReminderScheduler.reconcile(context.applicationContext, db)
 		}
 		if (!ClaraNotifications.canPost(context)) return

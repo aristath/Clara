@@ -62,6 +62,12 @@ class ReminderSchedulerTest {
 		assertEquals("Starts in 2 days", reminderLeadText("Starts", 2880))
 	}
 
+	@Test
+	fun `snoozed reminder payload round trips without storing its schedule twice`() {
+		val reminder = ReminderSpec("snooze:todo:7", "todo", 7, "Call bank", "Due now", 1234, "TODOS")
+		assertEquals(reminder.copy(key = "stored", triggerAt = 0), parseStoredReminder(storedReminder(reminder)))
+	}
+
 	private fun localMillis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
 		LocalDateTime.of(year, month, day, hour, minute).atZone(zone).toInstant().toEpochMilli()
 }
