@@ -12,9 +12,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.chat.ChatModel
 import clara.app.system.files.LocalUploadStore
+import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadPurpose
 import clara.app.system.service.DataSyncService
 import clara.app.ui.MainActivity
+import clara.app.ui.files.AndroidChatImageUiActions
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -109,5 +111,68 @@ class AndroidInvocationInstrumentedTest {
 			assertEquals("Incoming/Android/${pending.uploadId}/invocation.pdf", pending.path)
 			assertArrayEquals(bytes, pending.file.readBytes())
 		}
+	}
+
+	@Test
+	fun everyPromisedBinaryShareTypeIsCopiedIntoTheCorrectDurableStagingPath() {
+		val cases =
+			listOf(
+				Triple("photo.png", "image/png", RemoteFileSource.ASSET),
+				Triple("recording.ogg", "audio/ogg", RemoteFileSource.WORKSPACE),
+				Triple("contact.vcf", "text/vcard", RemoteFileSource.WORKSPACE),
+				Triple("notes.odt", "application/vnd.oasis.opendocument.text", RemoteFileSource.WORKSPACE),
+			)
+		val actions = AndroidChatImageUiActions(context)
+		for ((filename, mimeType, expectedSource) in cases) {
+			val sourceFile = File(context.cacheDir, "clara-downloads/$filename").apply {
+				parentFile!!.mkdirs()
+				writeText("shared:$filename")
+			}
+			val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", sourceFile)
+			val pending = runBlocking { actions.stageShared(uri, mimeType) }
+
+			assertEquals(expectedSource, pending.source)
+			assertEquals(UploadPurpose.CHAT, pending.purpose)
+			if (expectedSource == RemoteFileSource.WORKSPACE) {
+				assertEquals("Incoming/Android/${pending.uploadId}/$filename", pending.path)
+			} else {
+				assertNull(pending.path)
+			}
+			assertEquals("shared:$filename", pending.file.readText())
+		}
+	}
+
+	@Test
+	fun locationAndExternalTextRemainBoundedUntrustedContext() {
+		val location =
+				normalizeInvocation(
+					RawAndroidInvocation(
+						kind = AndroidInvocationKind.SHARE,
+						text = listOf("geo:37.9838,23.7275"),
+						sourcePackage = "org.example.maps",
+						capturedAt = 10,
+					),
+				)
+		val bounded =
+			normalizeInvocation(
+				RawAndroidInvocation(
+					kind = AndroidInvocationKind.SHARE,
+					text = listOf("x".repeat(30_000) + "\u0000hidden"),
+					capturedAt = 10,
+				),
+			)
+		val selected =
+			normalizeInvocation(
+				RawAndroidInvocation(
+					kind = AndroidInvocationKind.PROCESS_TEXT,
+					text = listOf("Selected paragraph"),
+					capturedAt = 11,
+				),
+			)
+
+		assertEquals("geo:37.9838,23.7275", location.externalContexts.single().uri)
+		assertEquals(24_000, bounded.externalContexts.single().text.length)
+		assertEquals("android_process_text", selected.externalContexts.single().source)
+		assertEquals("Selected text", selected.externalContexts.single().label)
 	}
 }
