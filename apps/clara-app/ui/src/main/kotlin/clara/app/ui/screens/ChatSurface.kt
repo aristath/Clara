@@ -639,6 +639,7 @@ fun ChatSurface(
 	}
 	editingMessage?.let { message ->
 		val images = message.parts.filterIsInstance<ChatPart.Image>()
+		val externalContexts = message.parts.filterIsInstance<ChatPart.ExternalContext>()
 		AlertDialog(
 			onDismissRequest = { editingMessage = null },
 			title = { Text("Edit and resend") },
@@ -652,19 +653,23 @@ fun ChatSurface(
 						minLines = 3,
 					)
 					if (images.isNotEmpty()) Text("${images.size} image attachment${if (images.size == 1) "" else "s"} will be kept")
+					if (externalContexts.isNotEmpty()) Text("Screen context will be kept")
 					Text("Later messages will be replaced by Clara's new reply.", color = MaterialTheme.colorScheme.onSurfaceVariant)
 				}
 			},
 			confirmButton = {
 				Button(
 					onClick = {
-						if (controller.truncateBefore(message.id) && controller.send(editText, images, selectedSkillId)) {
+						if (
+							controller.truncateBefore(message.id) &&
+							controller.send(editText, images, selectedSkillId, externalContexts)
+						) {
 							selectedSkillId = null
 							controller.updateSelectedSkillId(null)
 							editingMessage = null
 						}
 					},
-					enabled = editText.isNotBlank() || images.isNotEmpty(),
+					enabled = editText.isNotBlank() || images.isNotEmpty() || externalContexts.isNotEmpty(),
 				) { Text("Resend") }
 			},
 			dismissButton = {
@@ -767,6 +772,7 @@ private fun ChatMessageRow(
 				if (message.content.isNotBlank()) ChatMarkdown(message.content)
 				message.parts.forEach { part ->
 					when (part) {
+						is ChatPart.ExternalContext -> ExternalContextPart(part)
 						is ChatPart.Image -> ChatImagePart(repository, part, imageActions)
 						is ChatPart.Tool -> ToolPart(part)
 						is ChatPart.Thinking -> ThinkingPart(part, initiallyExpanded = message.id == "__stream__")
@@ -782,6 +788,42 @@ private fun ChatMessageRow(
 				}
 				if (showDelivery) DeliveryStatus(message.delivery, connected, replying, onRetryDelivery)
 			}
+		}
+	}
+}
+
+@Composable
+private fun ExternalContextPart(part: ChatPart.ExternalContext) {
+	var expanded by remember(part.source, part.capturedAt) { mutableStateOf(false) }
+	Column(Modifier.fillMaxWidth()) {
+		Row(
+			modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 4.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Text(
+				"Screen context · ${part.label}",
+				modifier = Modifier.weight(1f),
+				style = MaterialTheme.typography.labelMedium,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+			Icon(
+				if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+				contentDescription = if (expanded) "Collapse screen context" else "Expand screen context",
+				tint = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		}
+		if (expanded) {
+			part.packageName?.let {
+				Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			}
+			part.uri?.let {
+				Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			}
+			Text(
+				part.text.ifEmpty { "No readable screen text was provided." },
+				style = MaterialTheme.typography.bodySmall,
+				fontFamily = FontFamily.Monospace,
+			)
 		}
 	}
 }

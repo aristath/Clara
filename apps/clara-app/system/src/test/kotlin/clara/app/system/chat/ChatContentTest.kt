@@ -24,6 +24,27 @@ class ChatContentTest {
 	}
 
 	@Test
+	fun `encodes external phone context as explicitly untrusted shared content`() {
+		val context =
+			ChatPart.ExternalContext(
+				"android_assist",
+				"Firefox",
+				"org.mozilla.firefox",
+				"https://example.test",
+				"Visible page text",
+				1234,
+			)
+
+		val encoded = Json.parseToJsonElement(encodedChatContent("Summarize this", emptyList(), listOf(context))).jsonObject
+		val parts = encoded["parts"]!!.jsonArray
+
+		assertEquals(3, encoded["version"]!!.jsonPrimitive.content.toInt())
+		assertEquals("Summarize this", parts[0].jsonObject["text"]!!.jsonPrimitive.content)
+		assertEquals("android_assist", parts[1].jsonObject["source"]!!.jsonPrimitive.content)
+		assertTrue(parts[1].jsonObject["untrusted"]!!.jsonPrimitive.content.toBoolean())
+	}
+
+	@Test
 	fun `accepts only complete image metadata from an upload result`() {
 		val image =
 			imageFromUpload(

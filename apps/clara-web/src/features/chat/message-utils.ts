@@ -29,6 +29,7 @@ export function hasMessageBody(message: LocalChatMessage): boolean {
 	return content.parts.some(
 		(part) =>
 			part.type === "image" ||
+			part.type === "external_context" ||
 			part.type === "tool_call" ||
 			part.type === "tool_result" ||
 			textContentFromPart(part).trim().length > 0,

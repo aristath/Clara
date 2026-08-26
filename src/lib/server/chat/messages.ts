@@ -1,4 +1,4 @@
-import { contentText, normalizeContent } from "$lib/types/chat"
+import { contentText, normalizeContent, type ExternalContextPart } from "$lib/types/chat"
 import { getAssetDataUrl, getAssetLocalPath } from "./assets"
 import {
 	formatToolCallTrace,
@@ -54,8 +54,13 @@ export async function toOpenAIMessage(
 		return { role: "assistant", content: text || null }
 	}
 
+	const contexts = content.parts.filter((part): part is ExternalContextPart => part.type === "external_context")
+	const contextNote = externalContextNote(contexts)
 	const hasImages = content.parts.some((part) => part.type === "image")
-	if (!hasImages) return { role: "user", content: contentText(content) }
+	if (!hasImages) {
+		const text = contentText(content)
+		return { role: "user", content: [contextNote, text].filter(Boolean).join("\n\n") }
+	}
 
 	// Resolve image data URLs in parallel — sequential awaits would re-read the
 	// disk one image at a time on every chat turn for messages with N images.
@@ -97,8 +102,24 @@ export async function toOpenAIMessage(
 			}),
 		})
 	}
+	if (contextNote) parts.unshift({ type: "text", text: contextNote })
 	if (parts.length === 0) parts.push({ type: "text", text: llmString("chat.inspect_attached_image") })
 	return { role: "user", content: parts }
+}
+
+function externalContextNote(contexts: ExternalContextPart[]): string {
+	if (contexts.length === 0) return ""
+	const serialized = JSON.stringify(
+		contexts.map(({ source, label, packageName, uri, text, capturedAt }) => ({
+			source,
+			label,
+			packageName,
+			uri,
+			text,
+			capturedAt,
+		})),
+	)
+	return llmString("chat.external_context_note", { contexts: serialized })
 }
 
 // Never emit an empty assistant message: strict providers (e.g. Mistral) reject

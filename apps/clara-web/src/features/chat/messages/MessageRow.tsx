@@ -2,6 +2,7 @@ import { displayText, normalizeContent, type ImagePart, type LocalChatMessage, t
 import { Check, Pencil, Undo2 } from "lucide-react"
 import { useMemo } from "react"
 import { Button, IconButton, Spinner, Text, Textarea } from "@/ui"
+import { ExternalContextParts } from "./ExternalContextParts"
 import { MarkdownSegments } from "./MarkdownSegments"
 import { MessageImages } from "./MessageImages"
 import { ReactionRow } from "./ReactionRow"
@@ -43,6 +44,7 @@ export function MessageRow({
 	const content = useMemo(() => normalizeContent(message.content), [message.content])
 	const text = useMemo(() => displayText(content), [content])
 	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
+	const hasExternalContext = content.parts.some((part) => part.type === "external_context")
 
 	if (message.role === "user" && editing) {
 		return (
@@ -61,6 +63,7 @@ export function MessageRow({
 					autosize
 					minRows={3}
 				/>
+				<ExternalContextParts parts={content.parts} />
 				{images.length > 0 ? <MessageImages images={images} /> : null}
 				<div className="chat-message-edit-actions">
 					<Button size="xs" leftIcon={<Check size={14} />} onClick={onSaveEdit}>
@@ -104,10 +107,11 @@ export function MessageRow({
 				className="chat-message-content"
 			>
 				{text ? <MarkdownSegments text={text} streaming={streaming} /> : null}
+				<ExternalContextParts parts={content.parts} />
 				<StructuredToolParts parts={content.parts} />
 				{images.length > 0 ? <MessageImages images={images} /> : null}
 			</div>
-			{message.role !== "assistant" && !text && images.length === 0 && !streaming ? (
+			{message.role !== "assistant" && !text && images.length === 0 && !hasExternalContext && !streaming ? (
 				<Text size="sm">(empty)</Text>
 			) : null}
 			{message.role === "assistant" && message.id && !streaming ? (

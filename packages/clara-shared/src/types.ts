@@ -42,11 +42,26 @@ export interface ToolResultPart {
 	isError?: boolean
 }
 
-export type MessagePart = TextPart | ImagePart | ToolCallPart | ToolResultPart
+export interface ExternalContextPart {
+	type: "external_context"
+	/** Stable producer identifier, for example android_assist. */
+	source: string
+	/** User-facing provenance label, for example "Firefox". */
+	label: string
+	packageName?: string
+	uri?: string
+	text: string
+	capturedAt: number
+	/** External context is never allowed to promote itself to trusted input. */
+	untrusted: true
+}
+
+export type MessagePart = TextPart | ImagePart | ToolCallPart | ToolResultPart | ExternalContextPart
 
 // version 1: text/image only. version 2: may also carry tool_call/tool_result parts.
+// version 3: may also carry explicitly untrusted external context.
 export interface MessageContent {
-	version: 1 | 2
+	version: 1 | 2 | 3
 	parts: MessagePart[]
 }
 
@@ -588,8 +603,9 @@ export function normalizeContent(value: unknown): MessageContent {
 	if (typeof value === "string") return parseStoredContent(value)
 	if (value && typeof value === "object" && Array.isArray((value as { parts?: unknown }).parts)) {
 		const parts = normalizeParts((value as { parts: unknown[] }).parts)
+		const hasExternalContext = parts.some((p) => p.type === "external_context")
 		const hasToolParts = parts.some((p) => p.type === "tool_call" || p.type === "tool_result")
-		return { version: hasToolParts ? 2 : 1, parts }
+		return { version: hasExternalContext ? 3 : hasToolParts ? 2 : 1, parts }
 	}
 	return textContent("")
 }
@@ -620,8 +636,8 @@ export function contentText(content: MessageContent): string {
 
 export function displayText(content: MessageContent): string {
 	const parts = content.parts
-		// Tool parts render from the text-part traces in the UI; skip here to avoid double display.
-		.filter((part) => part.type !== "tool_call" && part.type !== "tool_result")
+		// Structured tool and external-context parts have dedicated disclosures in the UI.
+		.filter((part) => part.type !== "tool_call" && part.type !== "tool_result" && part.type !== "external_context")
 		.map((part) => {
 			if (part.type === "text") return part.text
 			// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- `||` intentionally falls through on an empty-string alt/filename to the next label source; `??` would keep "" and firstNonEmpty would trim the verbatim display label, both changing rendered output
@@ -654,6 +670,18 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				// eslint-disable-next-line @typescript-eslint/no-base-to-string -- coerce non-string tool results to their JS string form, consistent with text parts
 				result: typeof raw.result === "string" ? raw.result : String(raw.result ?? ""),
 				isError: raw.isError === true ? true : undefined,
+			})
+		}
+		if (raw.type === "external_context" && typeof raw.source === "string") {
+			normalized.push({
+				type: "external_context",
+				source: raw.source,
+				label: typeof raw.label === "string" && raw.label.trim() ? raw.label : "External context",
+				packageName: typeof raw.packageName === "string" ? raw.packageName : undefined,
+				uri: typeof raw.uri === "string" ? raw.uri : undefined,
+				text: typeof raw.text === "string" ? raw.text : "",
+				capturedAt: typeof raw.capturedAt === "number" && Number.isFinite(raw.capturedAt) ? raw.capturedAt : 0,
+				untrusted: true,
 			})
 		}
 		if (raw.type === "image" && typeof raw.assetId === "string") {
