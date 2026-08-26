@@ -267,7 +267,12 @@ export function removePhoneNotification(
 			`INSERT INTO phone_notification_events (record_key, event_type, occurred_at, payload_json)
 			 VALUES (?, 'removed', ?, ?)`,
 		).run(key, removedAt, encoded)
-		prunePhoneNotificationHistory(removedAt, db)
+		prunePhoneNotificationHistory(
+			removedAt,
+			db,
+			phoneNotificationRetentionDays(devicePubkey, db) * DAY_MS,
+			devicePubkey,
+		)
 		return true
 	})
 	return transaction()

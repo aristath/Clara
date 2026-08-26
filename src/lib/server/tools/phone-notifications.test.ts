@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createAppDb, type AppHandle } from "$lib/server/core/app-db"
 import { createSessionsDb } from "$lib/server/core/user-db"
+import { __setTodoHandleForTests, createTodoDb, type TodoHandle } from "$lib/server/todos/store"
 import { removePhoneNotification, upsertPhoneNotification } from "../phone-notifications/store"
 import {
 	queuePhoneNotificationAction,
+	createPhoneNotificationReminder,
 	searchPhoneNotifications,
 	searchPhoneNotificationsForUser,
 } from "./phone-notifications"
@@ -15,10 +17,13 @@ const DEVICE_B = "device-b-public-key"
 describe("phone notification search", () => {
 	let db: DatabaseType
 	let app: AppHandle
+	let todos: TodoHandle
 
 	beforeEach(() => {
 		db = createSessionsDb(":memory:").db
 		app = createAppDb(":memory:")
+		todos = createTodoDb(":memory:")
+		__setTodoHandleForTests(todos)
 		upsertPhoneNotification(
 			{
 				id: "8eb4de64-8725-4d4b-8855-0ea8f96c7921",
@@ -65,6 +70,8 @@ describe("phone notification search", () => {
 	afterEach(() => {
 		db.close()
 		app.db.close()
+		todos.db.close()
+		__setTodoHandleForTests(null)
 	})
 
 	it("returns bounded public data with text, source, date, and active filters", () => {
@@ -133,5 +140,33 @@ describe("phone notification search", () => {
 		expect(command.device_pubkey).toBe(DEVICE_B)
 		expect(command.device_pubkey).not.toBe(DEVICE)
 		expect(first).not.toBe(second)
+	})
+
+	it("creates a normal-priority Clara todo reminder linked to the exact phone and notification", () => {
+		const deviceId = app.registerDevice(DEVICE, "Nothing Phone", "ari")!
+		const item = createPhoneNotificationReminder(
+			{
+				notification_id: "8eb4de64-8725-4d4b-8855-0ea8f96c7921",
+				device_id: deviceId,
+				due_at: { year: 2026, month: 8, day: 27, hour: 9 },
+			},
+			"ari",
+			app,
+			db,
+		)
+
+		expect(item).toMatchObject({
+			title: "Follow up: Alex",
+			description: "Alex — Dinner at seven?",
+			priority: "normal",
+			tags: ["notification"],
+			dueAt: { year: 2026, month: 8, day: 27, hour: 9 },
+			metadata: {
+				source: "phone_notification",
+				notificationId: "8eb4de64-8725-4d4b-8855-0ea8f96c7921",
+				deviceId,
+				packageName: "org.example.chat",
+			},
+		})
 	})
 })

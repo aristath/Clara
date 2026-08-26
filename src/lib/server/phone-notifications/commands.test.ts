@@ -122,7 +122,11 @@ describe("phone notification command queue", () => {
 	})
 
 	it("accepts terminal results only from the command's authenticated device", () => {
-		const command = queuePhoneNotificationCommand({ notificationId: ID, action: "dismiss" }, 2_000, db)
+		const command = queuePhoneNotificationCommand(
+			{ notificationId: ID, action: "dismiss", requestedBy: "user:ari:assistant" },
+			2_000,
+			db,
+		)
 		expect(completePhoneNotificationCommand({ id: command.id, status: "executed" }, DEVICE_B, 2_100, db)).toBe(
 			false,
 		)
@@ -132,6 +136,9 @@ describe("phone notification command queue", () => {
 			id: command.id,
 			status: "denied",
 			completed_at: 2_200,
+			requested_by: "user:ari:assistant",
+			completed_by: "android_device",
+			confirmation_policy: "always",
 		})
 	})
 

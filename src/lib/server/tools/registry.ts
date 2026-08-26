@@ -63,6 +63,8 @@ const toolCategories: Record<string, string> = {
 	set_status: "Status",
 	notify_user: "Notifications",
 	phone_notification_search: "Phone",
+	phone_notification_digest: "Phone",
+	phone_notification_remind: "Phone",
 	phone_notification_action: "Phone",
 	phone_notification_command_status: "Phone",
 	phone_device_list: "Phone",

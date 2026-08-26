@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createSessionsDb } from "$lib/server/core/user-db"
+import { queuePhoneNotificationCommand } from "./commands"
 import {
 	configurePhoneNotificationHistory,
 	phoneNotificationRetentionDays,
@@ -115,12 +116,15 @@ describe("phone notification history", () => {
 	})
 
 	it("purges authenticated history without touching another paired phone", () => {
-		upsertPhoneNotification(capture(), DEVICE_A, db)
+		upsertPhoneNotification(capture({ clearable: true }), DEVICE_A, db)
 		upsertPhoneNotification(capture({ text: "Other phone" }), DEVICE_B, db)
+		queuePhoneNotificationCommand({ notificationId: ID, action: "dismiss", devicePubkey: DEVICE_A }, 1_500, db)
 		configurePhoneNotificationHistory({ retentionDays: 90 }, DEVICE_A, 2_000, db)
 
 		expect(purgePhoneNotificationHistory({ scope: "all" }, DEVICE_A, db)).toEqual({ deleted: 1 })
 		expect(db.prepare(`SELECT device_pubkey FROM phone_notifications`).pluck().all()).toEqual([DEVICE_B])
+		expect(db.prepare(`SELECT COUNT(*) FROM phone_notification_events`).pluck().get()).toBe(1)
+		expect(db.prepare(`SELECT COUNT(*) FROM phone_notification_commands`).pluck().get()).toBe(0)
 		expect(phoneNotificationRetentionDays(DEVICE_A, db)).toBe(90)
 		expect(() => purgePhoneNotificationHistory({ scope: "active" }, DEVICE_A, db)).toThrow(
 			"notification_purge_scope_invalid",
