@@ -236,6 +236,29 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun calendarProviderWriteClaimsAreLeasedIdentityBoundAndPrunable() {
+		MirrorDb(context).use { db ->
+			assertTrue(db.claimPhoneCalendarLinkWrite("link-1", "create", "etag-a", now = 100, leaseMs = 50))
+			assertFalse(db.claimPhoneCalendarLinkWrite("link-1", "create", "etag-a", now = 149, leaseMs = 50))
+			assertTrue(db.claimPhoneCalendarLinkWrite("link-1", "create", "etag-a", now = 150, leaseMs = 50))
+			assertFalse(db.markPhoneCalendarLinkWriteReported("link-1", "update", "etag-a", now = 151))
+			assertTrue(db.markPhoneCalendarLinkWriteReported("link-1", "create", "etag-a", now = 152))
+			assertFalse(db.claimPhoneCalendarLinkWrite("link-1", "create", "etag-a", now = 1_000, leaseMs = 50))
+
+			assertTrue(db.claimPhoneCalendarLinkWrite("link-1", "update", "etag-b", now = 1_001, leaseMs = 50))
+			assertTrue(db.claimPhoneCalendarLinkWrite("link-2", "delete", "deleted", now = 1_002, leaseMs = 50))
+			db.prunePhoneCalendarLinkWrites(setOf("link-1"))
+			assertEquals(
+				listOf("link-1"),
+				db.readableDatabase.rawQuery(
+					"SELECT link_id FROM phone_calendar_link_delivery ORDER BY link_id",
+					null,
+				).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } },
+			)
+		}
+	}
+
+	@Test
 	fun migratesLegacyPlaintextSensitiveCommandRowsOnReopen() {
 		MirrorDb(context).use { db ->
 			db.writableDatabase.execSQL(

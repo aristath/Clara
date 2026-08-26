@@ -77,6 +77,7 @@ class MirrorDb(
 		createV8Tables(db)
 		createV9Tables(db)
 		createV10Tables(db)
+		createV11Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -100,6 +101,7 @@ class MirrorDb(
 		if (oldVersion < 8) createV8Tables(db)
 		if (oldVersion < 9) createV9Tables(db)
 		if (oldVersion < 10) createV10Tables(db)
+		if (oldVersion < 11) createV11Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -290,6 +292,18 @@ class MirrorDb(
 		)
 		db.execSQL(
 			"CREATE INDEX IF NOT EXISTS idx_phone_calendar_event_cache_seen ON phone_calendar_event_cache(provider_calendar_id, seen_generation)",
+		)
+	}
+
+	private fun createV11Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_calendar_link_delivery (
+				link_id TEXT PRIMARY KEY,
+				action TEXT NOT NULL CHECK(action IN ('create', 'update', 'delete')),
+				desired_etag TEXT NOT NULL,
+				status TEXT NOT NULL CHECK(status IN ('processing', 'reported')),
+				updated_at INTEGER NOT NULL
+			)""",
 		)
 	}
 
@@ -554,6 +568,85 @@ class MirrorDb(
 			"provider_calendar_id = ? AND provider_event_id = ?",
 			arrayOf(providerCalendarId, providerEventId),
 		) == 1
+
+	fun claimPhoneCalendarLinkWrite(
+		linkId: String,
+		action: String,
+		desiredEtag: String,
+		now: Long = System.currentTimeMillis(),
+		leaseMs: Long = 5 * 60 * 1_000L,
+	): Boolean {
+		require(linkId.isNotBlank() && action in setOf("create", "update", "delete") && desiredEtag.isNotBlank())
+		val database = writableDatabase
+		database.beginTransaction()
+		try {
+			val current =
+				database.query(
+					"phone_calendar_link_delivery",
+					null,
+					"link_id = ?",
+					arrayOf(linkId),
+					null,
+					null,
+					null,
+				).use { cursor ->
+					if (!cursor.moveToFirst()) {
+						null
+					} else {
+						PhoneCalendarWriteClaim(
+							action = cursor.getString(cursor.getColumnIndexOrThrow("action")),
+							desiredEtag = cursor.getString(cursor.getColumnIndexOrThrow("desired_etag")),
+							status = cursor.getString(cursor.getColumnIndexOrThrow("status")),
+							updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updated_at")),
+						)
+					}
+				}
+			if (
+				current?.action == action &&
+				current.desiredEtag == desiredEtag &&
+				(current.status == "reported" || current.updatedAt > now - leaseMs)
+			) {
+				database.setTransactionSuccessful()
+				return false
+			}
+			val values =
+				ContentValues().apply {
+					put("link_id", linkId)
+					put("action", action)
+					put("desired_etag", desiredEtag)
+					put("status", "processing")
+					put("updated_at", now)
+				}
+			database.insertWithOnConflict("phone_calendar_link_delivery", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+			database.setTransactionSuccessful()
+			return true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun markPhoneCalendarLinkWriteReported(
+		linkId: String,
+		action: String,
+		desiredEtag: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		val values = ContentValues().apply { put("status", "reported"); put("updated_at", now) }
+		return writableDatabase.update(
+			"phone_calendar_link_delivery",
+			values,
+			"link_id = ? AND action = ? AND desired_etag = ? AND status = 'processing'",
+			arrayOf(linkId, action, desiredEtag),
+		) == 1
+	}
+
+	fun prunePhoneCalendarLinkWrites(retainedLinkIds: Set<String>) {
+		val existing = mutableListOf<String>()
+		readableDatabase.query("phone_calendar_link_delivery", arrayOf("link_id"), null, null, null, null, null).use { cursor ->
+			while (cursor.moveToNext()) existing += cursor.getString(0)
+		}
+		for (linkId in existing) if (linkId !in retainedLinkIds) writableDatabase.delete("phone_calendar_link_delivery", "link_id = ?", arrayOf(linkId))
+	}
 
 	fun observePhoneNotificationSource(
 		packageName: String,
@@ -1296,6 +1389,13 @@ class MirrorDb(
 		val updatedAt: Long,
 	)
 
+	private data class PhoneCalendarWriteClaim(
+		val action: String,
+		val desiredEtag: String,
+		val status: String,
+		val updatedAt: Long,
+	)
+
 	data class PhoneDeviceCommandDelivery(
 		val commandId: String,
 		val status: String,
@@ -1305,7 +1405,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 10
+		const val VERSION = 11
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val PHONE_NOTIFICATION_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
@@ -1316,6 +1416,7 @@ class MirrorDb(
 				"phone.notification.upsert",
 				"phone.calendar.configure",
 				"phone.calendar.event.upsert",
+				"phone.calendar.event.remove",
 				"phone.calendar.write.result",
 			)
 
