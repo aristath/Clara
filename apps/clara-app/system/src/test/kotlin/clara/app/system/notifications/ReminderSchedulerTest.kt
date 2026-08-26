@@ -1,0 +1,67 @@
+package clara.app.system.notifications
+
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class ReminderSchedulerTest {
+	private val zone = ZoneId.of("Europe/Athens")
+
+	@Test
+	fun `only explicitly reminded incomplete todos are planned`() {
+		val now = localMillis(2026, 8, 26, 10, 0)
+		val rows =
+			listOf(
+				"""{"id":1,"title":"Call bank","done":false,"due_at":"{\"year\":2026,\"month\":8,\"day\":26,\"hour\":12,\"minute\":0}","metadata":"{\"reminderMinutesBefore\":60}"}""",
+				"""{"id":2,"title":"Dated only","done":false,"due_at":{"year":2026,"month":8,"day":26,"hour":13,"minute":0},"metadata":"{}"}""",
+				"""{"id":3,"title":"Already done","done":true,"due_at":{"year":2026,"month":8,"day":26,"hour":14,"minute":0},"metadata":{"reminderMinutesBefore":0}}""",
+			)
+
+		val reminders = planReminders(rows, emptyList(), now, zone)
+
+		assertEquals(1, reminders.size)
+		assertEquals("todo:1", reminders.single().key)
+		assertEquals(localMillis(2026, 8, 26, 11, 0), reminders.single().triggerAt)
+		assertEquals("Due in 1 hour", reminders.single().body)
+	}
+
+	@Test
+	fun `plans the next recurring calendar occurrence`() {
+		val now = localMillis(2026, 8, 26, 12, 0)
+		val rows =
+			listOf(
+				"""{"id":8,"title":"Standup","all_day":false,"at":"{\"year\":2026,\"month\":8,\"day\":25,\"hour\":9,\"minute\":0,\"timeZone\":\"Europe/Athens\"}","metadata":"{\"reminderMinutesBefore\":10}","recurrence":"{\"frequency\":\"daily\"}"}""",
+			)
+
+		val reminder = planReminders(emptyList(), rows, now, zone).single()
+
+		assertEquals("event", reminder.type)
+		assertEquals(localMillis(2026, 8, 27, 8, 50), reminder.triggerAt)
+		assertTrue(reminder.key.startsWith("event:8:"))
+	}
+
+	@Test
+	fun `all-day reminders fire at local nine in the morning`() {
+		val now = localMillis(2026, 8, 25, 10, 0)
+		val row =
+			"""{"id":4,"title":"Holiday","all_day":true,"at":{"year":2026,"month":8,"day":26,"timeZone":"Europe/Athens"},"metadata":{"reminderMinutesBefore":0},"recurrence":null}"""
+
+		val reminder = planReminders(emptyList(), listOf(row), now, zone).single()
+
+		assertEquals(localMillis(2026, 8, 26, 9, 0), reminder.triggerAt)
+		assertEquals("Today now", reminder.body)
+	}
+
+	@Test
+	fun `lead labels remain human readable`() {
+		assertEquals("Starts now", reminderLeadText("Starts", 0))
+		assertEquals("Starts in 10 minutes", reminderLeadText("Starts", 10))
+		assertEquals("Starts in 2 hours", reminderLeadText("Starts", 120))
+		assertEquals("Starts in 2 days", reminderLeadText("Starts", 2880))
+	}
+
+	private fun localMillis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
+		LocalDateTime.of(year, month, day, hour, minute).atZone(zone).toInstant().toEpochMilli()
+}

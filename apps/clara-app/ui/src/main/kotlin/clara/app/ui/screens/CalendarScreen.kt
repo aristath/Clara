@@ -49,12 +49,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
+import clara.app.system.notifications.ReminderScheduler
 import clara.app.ui.components.QuietCard
 import clara.app.ui.design.Amber
 import clara.app.ui.model.bool
@@ -90,6 +92,8 @@ data class EventRow(
 	val recurrence: String?,
 	val location: String,
 	val timeZone: String,
+	val reminderMinutesBefore: Int? = null,
+	val metadata: JsonObject = JsonObject(emptyMap()),
 )
 
 data class DatedTodoRow(
@@ -111,6 +115,8 @@ data class EventDraft(
 	val recurrence: String = "none",
 	val location: String = "",
 	val timeZone: String = ZoneId.systemDefault().id,
+	val reminderMinutesBefore: Int? = null,
+	val metadata: JsonObject = JsonObject(emptyMap()),
 ) {
 	fun validationError(): String? {
 		if (title.isBlank()) return "A title is required"
@@ -140,7 +146,18 @@ data class EventDraft(
 				put("timeZone", timeZone)
 			}
 			put("duration", eventDuration(startAt, endAt, allDay))
-			putJsonObject("metadata") { if (location.isNotBlank()) put("location", location.trim()) }
+			put(
+				"metadata",
+				JsonObject(
+					metadata
+						.filterKeys { it !in setOf("location", "reminderMinutesBefore") }
+						.plus(if (location.isNotBlank()) mapOf("location" to kotlinx.serialization.json.JsonPrimitive(location.trim())) else emptyMap())
+						.plus(
+							reminderMinutesBefore?.let { mapOf("reminderMinutesBefore" to kotlinx.serialization.json.JsonPrimitive(it)) }
+								?: emptyMap(),
+						),
+				),
+			)
 			if (recurrence == "none") {
 				put("recurrence", JsonNull)
 			} else {
@@ -184,7 +201,7 @@ fun eventDuration(start: LocalDateTime, end: LocalDateTime, allDay: Boolean): St
 private fun eventRows(rows: List<JsonObject>): List<EventRow> =
 	rows.mapNotNull { row ->
 		val at = row.objectValue("at") ?: return@mapNotNull null
-		val date =
+	val date =
 			runCatching {
 				LocalDateTime.of(
 					at.int("year") ?: return@mapNotNull null,
@@ -195,6 +212,7 @@ private fun eventRows(rows: List<JsonObject>): List<EventRow> =
 				)
 			}.getOrNull() ?: return@mapNotNull null
 		val recurrence = row.objectValue("recurrence")?.string("frequency")
+		val metadata = row.objectValue("metadata") ?: JsonObject(emptyMap())
 		EventRow(
 			id = row.int("id") ?: return@mapNotNull null,
 			title = row.string("title") ?: "Untitled",
@@ -203,8 +221,10 @@ private fun eventRows(rows: List<JsonObject>): List<EventRow> =
 			start = date,
 			duration = row.string("duration") ?: "PT0S",
 			recurrence = recurrence,
-			location = row.objectValue("metadata")?.string("location").orEmpty(),
+			location = metadata.string("location").orEmpty(),
 			timeZone = at.string("timeZone") ?: ZoneId.systemDefault().id,
+			reminderMinutesBefore = metadata.int("reminderMinutesBefore"),
+			metadata = metadata,
 		)
 	}.sortedBy { it.start }
 
@@ -229,7 +249,12 @@ internal fun datedTodoRows(rows: List<JsonObject>): List<DatedTodoRow> =
 	}.sortedBy { it.due }
 
 @Composable
-fun CalendarScreen(repository: ClaraRepository) {
+fun CalendarScreen(
+	repository: ClaraRepository,
+	initialEventId: Int? = null,
+	requestReminderAccess: (android.content.Context) -> Unit = ReminderScheduler::requestExactAlarmAccess,
+) {
+	val context = LocalContext.current
 	val eventFlow = remember(repository) { repository.observeRows("events") }
 	val todoFlow = remember(repository) { repository.observeRows("todos") }
 	val rawEvents by eventFlow.collectAsState(initial = repository.rows("events"))
@@ -240,6 +265,7 @@ fun CalendarScreen(repository: ClaraRepository) {
 	var monthValue by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
 	var selectedDateValue by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
 	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_EVENT_EDITOR_KEY).orEmpty()) }
+	var initialTargetHandled by rememberSaveable(initialEventId) { mutableStateOf(false) }
 	var deleting by remember { mutableStateOf<EventRow?>(null) }
 	val mode = runCatching { CalendarMode.valueOf(modeName) }.getOrDefault(CalendarMode.AGENDA)
 	val month = runCatching { YearMonth.parse(monthValue) }.getOrDefault(YearMonth.now())
@@ -253,6 +279,12 @@ fun CalendarScreen(repository: ClaraRepository) {
 	fun closeEditor() {
 		editorTarget = ""
 		repository.saveDraft(ACTIVE_EVENT_EDITOR_KEY, null)
+	}
+	LaunchedEffect(initialEventId, events) {
+		if (!initialTargetHandled && initialEventId != null && events.any { it.id == initialEventId }) {
+			initialTargetHandled = true
+			openEditor(initialEventId.toString())
+		}
 	}
 
 	Box(Modifier.fillMaxSize()) {
@@ -316,6 +348,8 @@ fun CalendarScreen(repository: ClaraRepository) {
 							recurrence = it.recurrence ?: "none",
 							location = it.location,
 							timeZone = it.timeZone,
+							reminderMinutesBefore = it.reminderMinutesBefore,
+							metadata = it.metadata,
 						)
 					} ?: EventDraft(start = now.format(eventDateTime), end = now.plusHours(1).format(eventDateTime))
 			}
@@ -329,6 +363,7 @@ fun CalendarScreen(repository: ClaraRepository) {
 			},
 			onSave = { draft ->
 				if (repository.mutate(if (event == null) "event.create" else "event.update", draft.payload(event?.id)).isSuccess) {
+					if (draft.reminderMinutesBefore != null) requestReminderAccess(context)
 					repository.saveDraft(draftKey, null)
 					closeEditor()
 				}
@@ -506,6 +541,7 @@ private fun EventCard(
 				)
 				if (event.location.isNotBlank()) Text(event.location, style = MaterialTheme.typography.bodyMedium)
 				if (event.recurrence != null) Text("Repeats ${event.recurrence}", style = MaterialTheme.typography.labelSmall)
+				event.reminderMinutesBefore?.let { Text(calendarReminderLabel(it, event.allDay), style = MaterialTheme.typography.labelSmall) }
 				if (!event.allDay) Text(event.timeZone, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 			}
 			IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Edit ${event.title}") }
@@ -573,6 +609,20 @@ private fun EventEditor(
 				) {
 					listOf("none", "daily", "weekly", "monthly").forEach { repeat ->
 						FilterChip(draft.recurrence == repeat, { draft = draft.copy(recurrence = repeat) }, label = { Text(repeat) })
+					}
+				}
+				Text("Reminder", style = MaterialTheme.typography.labelMedium)
+				FlowRow(
+					horizontalArrangement = Arrangement.spacedBy(6.dp),
+					verticalArrangement = Arrangement.spacedBy(6.dp),
+					maxItemsInEachRow = 3,
+				) {
+					calendarReminderChoices(draft.allDay).forEach { (minutes, label) ->
+						FilterChip(
+							selected = draft.reminderMinutesBefore == minutes,
+							onClick = { draft = draft.copy(reminderMinutesBefore = minutes) },
+							label = { Text(label) },
+						)
 					}
 				}
 				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -650,6 +700,8 @@ internal fun storedEventDraft(draft: EventDraft): String =
 		put("recurrence", draft.recurrence)
 		put("location", draft.location)
 		put("timeZone", draft.timeZone)
+		if (draft.reminderMinutesBefore != null) put("reminderMinutesBefore", draft.reminderMinutesBefore)
+		put("metadata", draft.metadata)
 	}.toString()
 
 internal fun parseStoredEventDraft(value: String?): EventDraft? =
@@ -665,6 +717,8 @@ internal fun parseStoredEventDraft(value: String?): EventDraft? =
 			recurrence = row.string("recurrence") ?: "none",
 			location = row.string("location").orEmpty(),
 			timeZone = row.string("timeZone") ?: ZoneId.systemDefault().id,
+			reminderMinutesBefore = row.int("reminderMinutesBefore"),
+			metadata = row.objectValue("metadata") ?: JsonObject(emptyMap()),
 		)
 	}.getOrNull()
 
@@ -672,3 +726,14 @@ private fun eventDraftKey(id: Int?): String = "event:${id ?: "new"}"
 
 private const val NEW_EVENT_TARGET = "new"
 private const val ACTIVE_EVENT_EDITOR_KEY = "event:active-editor"
+
+private fun calendarReminderChoices(allDay: Boolean): List<Pair<Int?, String>> =
+	listOf(null to "Off", 0 to if (allDay) "That morning" else "At time", 10 to "10 min", 60 to "1 hour", 1440 to "1 day")
+
+private fun calendarReminderLabel(minutes: Int, allDay: Boolean): String =
+	when (minutes) {
+		0 -> if (allDay) "Reminder that morning" else "Reminder at start"
+		60 -> "Reminder 1 hour before"
+		1440 -> "Reminder 1 day before"
+		else -> "Reminder $minutes min before"
+	}

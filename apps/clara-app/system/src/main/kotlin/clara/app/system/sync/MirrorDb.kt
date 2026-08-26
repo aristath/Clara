@@ -67,6 +67,7 @@ class MirrorDb(
 		)
 		createV2Tables(db)
 		createV4Tables(db)
+		createV5Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -84,6 +85,7 @@ class MirrorDb(
 			db.execSQL("ALTER TABLE sync_state ADD COLUMN cursor_upd INTEGER NOT NULL DEFAULT 0")
 		}
 		if (oldVersion < 4) createV4Tables(db)
+		if (oldVersion < 5) createV5Tables(db)
 	}
 
 	private fun createV2Tables(db: SQLiteDatabase) {
@@ -112,6 +114,15 @@ class MirrorDb(
 				notification_id INTEGER PRIMARY KEY,
 				posted_at INTEGER NOT NULL,
 				ack_queued INTEGER NOT NULL DEFAULT 0
+			)""",
+		)
+	}
+
+	private fun createV5Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS scheduled_reminders (
+				reminder_key TEXT PRIMARY KEY,
+				trigger_at INTEGER NOT NULL
 			)""",
 		)
 	}
@@ -219,6 +230,29 @@ class MirrorDb(
 	fun markNotificationAckQueued(id: Long) {
 		val values = ContentValues().apply { put("ack_queued", 1) }
 		writableDatabase.update("notification_delivery", values, "notification_id = ?", arrayOf(id.toString()))
+	}
+
+	fun scheduledReminders(): Map<String, Long> {
+		val result = LinkedHashMap<String, Long>()
+		readableDatabase.query("scheduled_reminders", null, null, null, null, null, "reminder_key").use { cursor ->
+			val keyColumn = cursor.getColumnIndexOrThrow("reminder_key")
+			val triggerColumn = cursor.getColumnIndexOrThrow("trigger_at")
+			while (cursor.moveToNext()) result[cursor.getString(keyColumn)] = cursor.getLong(triggerColumn)
+		}
+		return result
+	}
+
+	fun setScheduledReminder(key: String, triggerAt: Long) {
+		val values =
+			ContentValues().apply {
+				put("reminder_key", key)
+				put("trigger_at", triggerAt)
+			}
+		writableDatabase.insertWithOnConflict("scheduled_reminders", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+	}
+
+	fun removeScheduledReminder(key: String) {
+		writableDatabase.delete("scheduled_reminders", "reminder_key = ?", arrayOf(key))
 	}
 
 	// --- sync state ----------------------------------------------------------
@@ -537,7 +571,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 4
+		const val VERSION = 5
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 	}

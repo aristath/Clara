@@ -13,7 +13,14 @@ import java.util.UUID
 
 class NotificationActionReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
-		if (intent.action != ClaraNotifications.ACTION_INLINE_REPLY) return
+		when (intent.action) {
+			ClaraNotifications.ACTION_INLINE_REPLY -> inlineReply(context, intent)
+			ACTION_TODO_DONE -> todoDone(context, intent)
+			ACTION_SNOOZE -> snooze(context, intent)
+		}
+	}
+
+	private fun inlineReply(context: Context, intent: Intent) {
 		val sessionId = intent.getStringExtra(ClaraNotifications.EXTRA_SESSION_ID)?.trim().orEmpty()
 		val reply =
 			RemoteInput
@@ -41,5 +48,38 @@ class NotificationActionReceiver : BroadcastReceiver() {
 				.cancel("clara:$kind:$notificationId", stableNotificationId(notificationId))
 		}
 		ClaraBackgroundSync.enqueueCatchUp(context.applicationContext)
+	}
+
+	private fun todoDone(context: Context, intent: Intent) {
+		val reminder = reminderFromIntent(intent) ?: return
+		MirrorDb(context.applicationContext).use { db ->
+			db.enqueueOutbox(
+				"todo.update",
+				buildJsonObject {
+					put("id", reminder.entityId)
+					put("done", true)
+				},
+				"todo-done-${UUID.randomUUID()}",
+			)
+		}
+		cancelReminderNotification(context, reminder)
+		ClaraBackgroundSync.enqueueCatchUp(context.applicationContext)
+	}
+
+	private fun snooze(context: Context, intent: Intent) {
+		val reminder = reminderFromIntent(intent) ?: return
+		ReminderScheduler.snooze(context.applicationContext, reminder)
+		cancelReminderNotification(context, reminder)
+	}
+
+	private fun cancelReminderNotification(context: Context, reminder: ReminderSpec) {
+		NotificationManagerCompat
+			.from(context)
+			.cancel("clara:reminder:${reminder.key}", stableReminderId(reminder.key))
+	}
+
+	companion object {
+		const val ACTION_TODO_DONE = "clara.app.action.TODO_DONE"
+		const val ACTION_SNOOZE = "clara.app.action.SNOOZE_REMINDER"
 	}
 }
