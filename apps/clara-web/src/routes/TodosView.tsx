@@ -76,6 +76,15 @@ function dependencyGraph(todos: TodoItem[]): Map<number, number[]> {
 	return new Map(todos.map((todo) => [todo.id, todo.dependencyIds]))
 }
 
+export function todoIsBlocked(todo: TodoItem, todoById: Map<number, TodoItem>): boolean {
+	return !todo.done && todo.dependencyIds.some((id) => !todoById.get(id)?.done)
+}
+
+export function todoDisplayOrder(todos: TodoItem[], todoById: Map<number, TodoItem>): TodoItem[] {
+	const rank = (todo: TodoItem) => (todoIsBlocked(todo, todoById) ? 2 : todo.done ? 1 : 0)
+	return [...todos].sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder || a.id - b.id)
+}
+
 function reachesDependency(graph: Map<number, number[]>, fromId: number, targetId: number): boolean {
 	const seen = new Set<number>()
 	const stack = [...(graph.get(fromId) ?? [])]
@@ -192,7 +201,10 @@ export function TodosView() {
 	const todoById = new Map(todos.map((todo) => [todo.id, todo]))
 	const graph = dependencyGraph(todos)
 	const blockedByOpen = (todo: TodoItem) => todo.dependencyIds.filter((id) => !todoById.get(id)?.done)
-	const visible = todos.filter((todo) => filter === "all" || (filter === "done" ? todo.done : !todo.done))
+	const visible = todoDisplayOrder(
+		todos.filter((todo) => filter === "all" || (filter === "done" ? todo.done : !todo.done)),
+		todoById,
+	)
 	const visibleDependentsById = new Map<number, TodoItem[]>()
 	for (const todo of visible) {
 		for (const dependencyId of todo.dependencyIds)
@@ -287,7 +299,11 @@ export function TodosView() {
 								</div>
 
 								<div className="todo-node">
-									<Checkbox checked={todo.done} onChange={() => toggleMutation.mutate(todo)} />
+									<Checkbox
+										checked={todo.done}
+										disabled={!todo.done && openDependencyIds.length > 0}
+										onChange={() => toggleMutation.mutate(todo)}
+									/>
 									<button type="button" className="todo-main" onClick={() => startEdit(todo)}>
 										<div className="todo-node-title">
 											<Text weight={700} className={todo.done ? "todo-done" : undefined}>

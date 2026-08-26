@@ -15,6 +15,7 @@ function dateParts(value: Record<string, unknown>): EventDateParts {
 }
 
 export function calendarEntries(events: EventItem[], todos: TodoItem[]): CalendarEntry[] {
+	const todoById = new Map(todos.map((todo) => [todo.id, todo]))
 	const eventEntries: CalendarEntry[] = events.map((event) => ({
 		id: `event:${event.id}`,
 		kind: "event",
@@ -27,6 +28,7 @@ export function calendarEntries(events: EventItem[], todos: TodoItem[]): Calenda
 		metadata: event.metadata,
 		recurrence: event.recurrence,
 		done: false,
+		blocked: false,
 		priority: null,
 		tags: [],
 	}))
@@ -45,6 +47,7 @@ export function calendarEntries(events: EventItem[], todos: TodoItem[]): Calenda
 						metadata: todo.metadata,
 						recurrence: null,
 						done: todo.done,
+						blocked: !todo.done && todo.dependencyIds.some((id) => !todoById.get(id)?.done),
 						priority: todo.priority,
 						tags: todo.tags,
 					},

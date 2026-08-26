@@ -92,6 +92,11 @@ class TodoWidgetProvider : AppWidgetProvider() {
 			if (todoId <= 0) return false
 			val db = MirrorDb(context.applicationContext)
 			return try {
+				val rows =
+					db.rows("todos").values.mapNotNull {
+						runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull()
+					}
+				if (todoWidgetItems(rows).none { it.id == todoId && !it.blocked }) return false
 				db.enqueueOutbox(
 					"todo.update",
 					buildJsonObject { put("id", todoId); put("done", true) },
@@ -142,12 +147,17 @@ class TodoWidgetProvider : AppWidgetProvider() {
 					),
 				)
 				setOnClickFillInIntent(R.id.todo_row, Intent().setAction(ACTION_OPEN))
-				setOnClickFillInIntent(
-					R.id.todo_check,
-					Intent()
-						.setAction(ACTION_COMPLETE)
-						.putExtra(EXTRA_TODO_ID, item.id),
-				)
+				setBoolean(R.id.todo_check, "setEnabled", !item.blocked)
+				setInt(R.id.todo_check, "setImageAlpha", if (item.blocked) 96 else 255)
+				setContentDescription(R.id.todo_check, if (item.blocked) "Blocked ${item.title}" else "Complete ${item.title}")
+				if (!item.blocked) {
+					setOnClickFillInIntent(
+						R.id.todo_check,
+						Intent()
+							.setAction(ACTION_COMPLETE)
+							.putExtra(EXTRA_TODO_ID, item.id),
+					)
+				}
 			}
 
 		private fun openTodosIntent(context: Context): PendingIntent =

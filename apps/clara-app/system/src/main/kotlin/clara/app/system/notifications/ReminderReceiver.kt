@@ -15,13 +15,14 @@ class ReminderReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
 		if (intent.action != ReminderScheduler.ACTION_FIRE) return
 		val reminder = reminderFromIntent(intent) ?: return
-		MirrorDb(context.applicationContext).use { db ->
+		val canComplete = MirrorDb(context.applicationContext).use { db ->
 			if (reminder.key.startsWith("snooze:")) {
 				db.removeSnoozedReminder(reminder.key)
 			} else {
 				db.removeScheduledReminder(reminder.key)
 			}
 			ReminderScheduler.reconcile(context.applicationContext, db)
+			reminder.type != "todo" || todoCanComplete(db.rows("todos").values, reminder.entityId)
 		}
 		if (!ClaraNotifications.canPost(context)) return
 		ClaraNotifications.createChannels(context)
@@ -55,7 +56,7 @@ class ReminderReceiver : BroadcastReceiver() {
 				.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 				.setPublicVersion(publicVersion)
 				.addAction(snoozeAction(context, reminder))
-		if (reminder.type == "todo") builder.addAction(todoDoneAction(context, reminder))
+		if (reminder.type == "todo" && canComplete) builder.addAction(todoDoneAction(context, reminder))
 		NotificationManagerCompat.from(context).notify("clara:reminder:${reminder.key}", stableReminderId(reminder.key), builder.build())
 	}
 

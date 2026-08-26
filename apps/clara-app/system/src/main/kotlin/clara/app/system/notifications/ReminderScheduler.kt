@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.Settings
 import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -253,6 +254,27 @@ internal fun parseStoredReminder(payload: String): ReminderSpec? {
 }
 
 private fun parseRow(raw: String): JsonObject? = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+
+internal fun todoCanComplete(todoRows: Collection<String>, todoId: Long): Boolean {
+	val rows = todoRows.mapNotNull(::parseRow)
+	val target = rows.firstOrNull { it.long("id") == todoId } ?: return false
+	if (target.boolean("done") == true) return false
+	val doneById = rows.mapNotNull { row -> row.long("id")?.let { it to (row.boolean("done") == true) } }.toMap()
+	return target.arrayField("dependency_ids", "dependencyIds").all { dependencyId -> doneById[dependencyId] == true }
+}
+
+private fun JsonObject.arrayField(vararg names: String): List<Long> {
+	for (name in names) {
+		val array =
+			when (val value = this[name]) {
+				is JsonArray -> value
+				is JsonPrimitive -> runCatching { Json.parseToJsonElement(value.content) as? JsonArray }.getOrNull()
+				else -> null
+			} ?: continue
+		return array.mapNotNull { (it as? JsonPrimitive)?.longOrNull }
+	}
+	return emptyList()
+}
 
 private fun JsonObject.objectField(vararg names: String): JsonObject? {
 	for (name in names) {

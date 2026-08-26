@@ -63,6 +63,24 @@ class ReminderSchedulerTest {
 	}
 
 	@Test
+	fun `todo completion checks current dependency state`() {
+		val blocked =
+			listOf(
+				"""{"id":1,"done":false}""",
+				"""{"id":2,"done":false,"dependencyIds":[1]}""",
+			)
+		val ready =
+			listOf(
+				"""{"id":1,"done":true}""",
+				"""{"id":2,"done":false,"dependencyIds":"[1]"}""",
+			)
+
+		assertEquals(false, todoCanComplete(blocked, 2))
+		assertEquals(true, todoCanComplete(ready, 2))
+		assertEquals(false, todoCanComplete(ready, 99))
+	}
+
+	@Test
 	fun `snoozed reminder payload round trips without storing its schedule twice`() {
 		val reminder = ReminderSpec("snooze:todo:7", "todo", 7, "Call bank", "Due now", 1234, "TODOS")
 		assertEquals(reminder.copy(key = "stored", triggerAt = 0), parseStoredReminder(storedReminder(reminder)))

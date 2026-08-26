@@ -53,6 +53,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
 	private fun todoDone(context: Context, intent: Intent) {
 		val reminder = reminderFromIntent(intent) ?: return
 		MirrorDb(context.applicationContext).use { db ->
+			if (!todoCanComplete(db.rows("todos").values, reminder.entityId)) return
 			db.enqueueOutbox(
 				"todo.update",
 				buildJsonObject {

@@ -230,6 +230,7 @@ export interface CalendarEntry {
 	metadata: Record<string, unknown>
 	recurrence: Record<string, unknown> | null
 	done: boolean
+	blocked: boolean
 	priority: TodoPriority | null
 	tags: string[]
 }
