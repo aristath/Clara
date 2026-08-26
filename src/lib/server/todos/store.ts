@@ -194,6 +194,13 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 	  WHERE todo_id = ?
 	  ORDER BY depends_on_id ASC
 	`)
+	const getIncompleteDependencies = db.prepare(`
+	  SELECT id
+	  FROM todo_items
+	  WHERE id IN (SELECT value FROM json_each(?))
+	    AND done = 0
+	  ORDER BY id ASC
+	`)
 	const deleteDependencies = db.prepare(`DELETE FROM todo_dependencies WHERE todo_id = ?`)
 	const insertDependency = db.prepare(`
 	  INSERT INTO todo_dependencies (todo_id, depends_on_id, created_at)
@@ -204,6 +211,7 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 		const done = input.done === true
 		const stored = storedFields(input)
 		validateDependencies(db, null, stored.dependencyIds)
+		if (done) validateCanComplete(stored.dependencyIds)
 		const row = insertItem.get({
 			...stored,
 			done: done ? 1 : 0,
@@ -231,6 +239,7 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 			metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
 		})
 		validateDependencies(db, id, stored.dependencyIds)
+		if (done) validateCanComplete(stored.dependencyIds)
 		const sortOrder =
 			Object.hasOwn(patch, "sortOrder") && patch.sortOrder != null ? patch.sortOrder : current.sortOrder
 		const completedAt = done ? (current.completedAt ?? now) : null
@@ -281,6 +290,16 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 
 	function dependencyIdsFor(id: number): number[] {
 		return (getDependencies.all(id) as { depends_on_id: number }[]).map((row) => row.depends_on_id)
+	}
+
+	function validateCanComplete(dependencyIds: number[]): void {
+		if (!dependencyIds.length) return
+		const incomplete = getIncompleteDependencies.all(JSON.stringify(dependencyIds)) as { id: number }[]
+		if (incomplete.length) {
+			throw new Error(
+				`todo is blocked by incomplete dependencies: ${incomplete.map((item) => item.id).join(", ")}`,
+			)
+		}
 	}
 
 	function dependencyMap(): Map<number, number[]> {
