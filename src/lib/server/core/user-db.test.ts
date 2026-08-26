@@ -29,10 +29,10 @@ describe("createSessionsDb", () => {
 		expect(rows.map((r) => r.id)).toEqual(["b", "c", "a"])
 	})
 
-	it("orders messages and latest-message previews by id when timestamps tie", () => {
+	it("uses append-only message ids as chronology even when timestamps go backwards", () => {
 		const { stmts } = createSessionsDb(":memory:")
 		stmts.insertSession.run("s1", "Chat", 1000, 1000, null)
-		stmts.insertMessage.run("s1", "user", "first", 1000)
+		stmts.insertMessage.run("s1", "user", "first", 2000)
 		stmts.insertMessage.run("s1", "assistant", "second", 1000)
 
 		const messages = stmts.loadMessages.all("s1") as { content: string }[]

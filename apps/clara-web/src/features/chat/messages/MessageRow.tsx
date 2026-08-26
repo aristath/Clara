@@ -53,8 +53,11 @@ export function MessageRow({
 	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
 	const hasExternalContext = content.parts.some((part) => part.type === "external_context")
 	const textContainsOrderedTools = useMemo(
-		() => parseSegments(text).some((segment) => segment.type === "tool"),
-		[text],
+		() =>
+			content.parts.some(
+				(part) => part.type === "text" && parseSegments(part.text).some((segment) => segment.type === "tool"),
+			),
+		[content],
 	)
 
 	if (message.role === "user" && editing) {
@@ -117,10 +120,22 @@ export function MessageRow({
 				tabIndex={editable ? 0 : undefined}
 				className="chat-message-content"
 			>
-				{text ? <MarkdownSegments text={text} streaming={streaming} /> : null}
-				<ExternalContextParts parts={content.parts} />
-				{textContainsOrderedTools ? null : <StructuredToolParts parts={content.parts} />}
-				{images.length > 0 ? <MessageImages images={images} /> : null}
+				{content.parts.map((part, index) => {
+					if (part.type === "text") {
+						return part.text ? (
+							<MarkdownSegments key={`text:${index}`} text={part.text} streaming={streaming} />
+						) : null
+					}
+					if (part.type === "tool_call" || part.type === "tool_result") {
+						return textContainsOrderedTools ? null : (
+							<StructuredToolParts key={`tool:${part.id}:${index}`} parts={[part]} />
+						)
+					}
+					if (part.type === "external_context") {
+						return <ExternalContextParts key={`context:${part.source}:${index}`} parts={[part]} />
+					}
+					return <MessageImages key={`image:${part.assetId}:${index}`} images={[part]} />
+				})}
 			</div>
 			{message.role !== "assistant" && !text && images.length === 0 && !hasExternalContext && !streaming ? (
 				<Text size="sm">(empty)</Text>

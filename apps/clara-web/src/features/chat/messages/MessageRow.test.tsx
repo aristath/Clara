@@ -96,6 +96,29 @@ describe("chat/MessageRow", () => {
 		)
 	})
 
+	it("renders canonical structured parts in stored chronological order", async () => {
+		const message: LocalChatMessage = {
+			id: 11,
+			role: "assistant",
+			content: {
+				version: 2,
+				parts: [
+					{ type: "text", text: "<think>planning</think>Before" },
+					{ type: "tool_call", id: "call-1", name: "search", args: "query" },
+					{ type: "text", text: "Between" },
+					{ type: "tool_result", id: "call-1", name: "search", result: "answer" },
+					{ type: "text", text: "After" },
+				],
+			},
+		}
+		view = await renderUi(row(message))
+
+		const content = view.container.querySelector(".chat-message-content")
+		expect(content?.textContent).toMatch(
+			/planning.*Before.*Tool call: search.*Between.*Tool result: search.*After/s,
+		)
+	})
+
 	it("renders external phone context as a collapsed provenance disclosure", async () => {
 		const message: LocalChatMessage = {
 			id: 9,
