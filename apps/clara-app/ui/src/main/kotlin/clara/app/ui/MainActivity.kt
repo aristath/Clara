@@ -61,6 +61,8 @@ import clara.app.system.pipe.ManualPairing
 import clara.app.system.pipe.ManualPairingValidation
 import clara.app.system.pipe.PairingInfo
 import clara.app.system.pipe.QrPayload
+import clara.app.system.notifications.ClaraNotifications
+import clara.app.system.notifications.NotificationVisibility
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.ui.components.ClaraShell
@@ -89,9 +91,11 @@ import clara.app.ui.screens.TodosScreen
 class MainActivity : ComponentActivity() {
 	private val pairingLink = mutableStateOf<String?>(null)
 	private val requestedDestination = mutableStateOf<AppDestination?>(null)
+	private val requestedEntityId = mutableStateOf<String?>(null)
 
 	override fun onStart() {
 		super.onStart()
+		ClaraNotifications.visibility = ClaraNotifications.visibility.copy(appVisible = true)
 		cancelPendingBackgroundStop()
 		if (DataSyncService.hasPairing(this)) DataSyncService.start(this)
 	}
@@ -105,6 +109,7 @@ class MainActivity : ComponentActivity() {
 		super.onCreate(savedInstanceState)
 		pairingLink.value = intent?.dataString
 		requestedDestination.value = destinationFromIntent(intent)
+		requestedEntityId.value = intent?.getStringExtra(ClaraNotifications.EXTRA_ENTITY_ID)
 		setContent {
 			ClaraTheme {
 				Surface(
@@ -115,6 +120,7 @@ class MainActivity : ComponentActivity() {
 					ClaraApp(
 						pairingLink = pairingLink.value,
 						requestedDestination = requestedDestination.value,
+						requestedEntityId = requestedEntityId.value,
 						onPairingLinkConsumed = { pairingLink.value = null },
 					)
 				}
@@ -127,6 +133,7 @@ class MainActivity : ComponentActivity() {
 		setIntent(intent)
 		pairingLink.value = intent.dataString
 		requestedDestination.value = destinationFromIntent(intent)
+		requestedEntityId.value = intent.getStringExtra(ClaraNotifications.EXTRA_ENTITY_ID)
 	}
 
 	companion object {
@@ -147,9 +154,12 @@ class MainActivity : ComponentActivity() {
 					pendingBackgroundStop = null
 					val appStillVisible =
 						ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-					if (!appStillVisible && !DataSyncService.keepLiveInBackground(context)) {
-						DataSyncService.stopLive(context)
-						if (DataSyncService.hasPairing(context)) ClaraBackgroundSync.enqueueCatchUp(context)
+					if (!appStillVisible) {
+						ClaraNotifications.visibility = ClaraNotifications.visibility.copy(appVisible = false)
+						if (!DataSyncService.keepLiveInBackground(context)) {
+							DataSyncService.stopLive(context)
+							if (DataSyncService.hasPairing(context)) ClaraBackgroundSync.enqueueCatchUp(context)
+						}
 					}
 				}
 				.also { lifecycleHandler.postDelayed(it, ACTIVITY_REPLACEMENT_GRACE_MS) }
@@ -159,7 +169,10 @@ class MainActivity : ComponentActivity() {
 }
 
 internal fun destinationFromIntent(intent: Intent?): AppDestination? =
-	destinationFromName(intent?.getStringExtra(MainActivity.EXTRA_DESTINATION))
+	destinationFromName(
+		intent?.getStringExtra(ClaraNotifications.EXTRA_DESTINATION)
+			?: intent?.getStringExtra(MainActivity.EXTRA_DESTINATION),
+	)
 
 internal fun destinationFromName(name: String?): AppDestination? =
 	name?.let { runCatching { AppDestination.valueOf(it) }.getOrNull() }
@@ -168,6 +181,7 @@ internal fun destinationFromName(name: String?): AppDestination? =
 fun ClaraApp(
 	pairingLink: String? = null,
 	requestedDestination: AppDestination? = null,
+	requestedEntityId: String? = null,
 	onPairingLinkConsumed: () -> Unit = {},
 	cameraPermissionGranted: (() -> Boolean)? = null,
 	requestCameraPermission: (((Boolean) -> Unit) -> Unit)? = null,
@@ -186,6 +200,24 @@ fun ClaraApp(
 	var manualError by rememberSaveable { mutableStateOf<String?>(null) }
 	var cameraPermissionDenied by rememberSaveable { mutableStateOf(false) }
 	var showManual by rememberSaveable { mutableStateOf(false) }
+	var showNotificationPrimer by rememberSaveable { mutableStateOf(false) }
+	val notificationPrefs = remember(context) { context.getSharedPreferences("notification_preferences", Context.MODE_PRIVATE) }
+
+	fun notificationPermissionGranted(): Boolean =
+		ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+	val notificationPermission =
+		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+			if (granted) {
+				clara.app.system.sync.MirrorDb(context).use { ClaraNotifications.reconcile(context, it) }
+			}
+		}
+
+	LaunchedEffect(paired) {
+		if (paired && !notificationPermissionGranted() && !notificationPrefs.getBoolean("permission_asked", false)) {
+			showNotificationPrimer = true
+		}
+	}
 
 	LaunchedEffect(paired) {
 		if (paired) DataSyncService.start(context)
@@ -304,6 +336,7 @@ fun ClaraApp(
 			PairedClaraApp(
 				context,
 				requestedDestination,
+				requestedEntityId,
 				onRepair = ::requestScanner,
 				onUnpaired = { paired = false },
 			)
@@ -358,6 +391,32 @@ fun ClaraApp(
 					},
 			)
 		}
+		if (showNotificationPrimer) {
+			AlertDialog(
+				onDismissRequest = {},
+				title = { Text("Stay in the loop") },
+				text = {
+					Text("Allow Clara to show finished replies and reminders. Background checks remain battery-efficient and use Tor only.")
+				},
+				confirmButton = {
+					TextButton(
+						onClick = {
+							notificationPrefs.edit().putBoolean("permission_asked", true).apply()
+							showNotificationPrimer = false
+							notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+						},
+					) { Text("Allow notifications") }
+				},
+				dismissButton = {
+					TextButton(
+						onClick = {
+							notificationPrefs.edit().putBoolean("permission_asked", true).apply()
+							showNotificationPrimer = false
+						},
+					) { Text("Not now") }
+				},
+			)
+		}
 	}
 }
 
@@ -365,6 +424,7 @@ fun ClaraApp(
 private fun PairedClaraApp(
 	context: Context,
 	requestedDestination: AppDestination?,
+	requestedEntityId: String?,
 	onRepair: () -> Unit,
 	onUnpaired: () -> Unit,
 ) {
@@ -379,10 +439,21 @@ private fun PairedClaraApp(
 	var chatHeaderAction by remember { mutableStateOf<ChatHeaderAction?>(null) }
 	var chatHeaderState by remember { mutableStateOf(ChatHeaderState()) }
 	var chatRevision by remember { mutableIntStateOf(0) }
-	LaunchedEffect(requestedDestination) {
+	LaunchedEffect(requestedDestination, requestedEntityId) {
 		if (requestedDestination != null) {
+			if (requestedDestination == AppDestination.CHAT && !requestedEntityId.isNullOrBlank()) {
+				chat.setActiveSession(requestedEntityId)
+			}
 			navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(requestedDestination))
 		}
+	}
+	LaunchedEffect(navigation.destination, chat.activeSessionId) {
+		ClaraNotifications.visibility =
+			NotificationVisibility(
+				appVisible = true,
+				destination = navigation.destination.name,
+				entityId = if (navigation.destination == AppDestination.CHAT) chat.activeSessionId else null,
+			)
 	}
 
 	DisposableEffect(repository, chat) {

@@ -1,0 +1,206 @@
+package clara.app.system.notifications
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
+import androidx.core.content.ContextCompat
+import clara.app.system.R
+import clara.app.system.sync.MirrorDb
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+data class RemoteNotification(
+	val id: Long,
+	val kind: String,
+	val title: String,
+	val body: String,
+	val destination: String,
+	val entityId: String?,
+	val silent: Boolean,
+	val expiresAt: Long,
+)
+
+data class NotificationVisibility(
+	val appVisible: Boolean = false,
+	val destination: String? = null,
+	val entityId: String? = null,
+)
+
+object ClaraNotifications {
+	const val CHANNEL_MESSAGES = "clara_messages"
+	const val CHANNEL_REMINDERS = "clara_reminders"
+	const val CHANNEL_PROBLEMS = "clara_problems"
+	const val EXTRA_DESTINATION = "clara.destination"
+	const val EXTRA_ENTITY_ID = "clara.entity_id"
+	const val ACTION_INLINE_REPLY = "clara.app.action.INLINE_REPLY"
+	const val EXTRA_NOTIFICATION_ID = "clara.notification_id"
+	const val EXTRA_NOTIFICATION_KIND = "clara.notification_kind"
+	const val EXTRA_SESSION_ID = "clara.session_id"
+	const val REMOTE_INPUT_REPLY = "clara.reply"
+
+	@Volatile
+	var visibility = NotificationVisibility()
+
+	fun createChannels(context: Context) {
+		val manager = context.getSystemService(NotificationManager::class.java)
+		manager.createNotificationChannels(
+			listOf(
+				NotificationChannel(CHANNEL_MESSAGES, "Messages", NotificationManager.IMPORTANCE_DEFAULT).apply {
+					description = "Finished replies and proactive messages from Clara"
+				},
+				NotificationChannel(CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+					description = "Todo and calendar reminders you requested"
+				},
+				NotificationChannel(CHANNEL_PROBLEMS, "Problems", NotificationManager.IMPORTANCE_HIGH).apply {
+					description = "Problems that require your attention"
+				},
+			),
+		)
+	}
+
+	fun canPost(context: Context): Boolean =
+		ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+			NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+	/** Reconcile durable Core rows after a verified sync. Safe to call repeatedly and after process death. */
+	fun reconcile(
+		context: Context,
+		db: MirrorDb,
+		now: Long = System.currentTimeMillis(),
+	): Int {
+		createChannels(context)
+		if (!canPost(context)) return 0
+		var handled = 0
+		for (item in parseRemoteNotifications(db.rows("notifications").values, now)) {
+			if (!db.wasNotificationPosted(item.id)) {
+				if (!shouldSuppress(item, visibility)) post(context, item)
+				db.markNotificationPosted(item.id, now)
+				handled += 1
+			}
+			val payload = buildJsonObject { put("ids", buildJsonArray { add(JsonPrimitive(item.id)) }) }
+			if (db.enqueueOutbox("notification.ack", payload, "notification-ack-${item.id}")) {
+				db.markNotificationAckQueued(item.id)
+			}
+		}
+		return handled
+	}
+
+	private fun post(context: Context, item: RemoteNotification) {
+		val contentIntent = launchIntent(context, item.destination, item.entityId, item.id)
+		val channel = if (item.kind == "problem") CHANNEL_PROBLEMS else CHANNEL_MESSAGES
+		val publicVersion =
+			NotificationCompat
+				.Builder(context, channel)
+				.setSmallIcon(R.drawable.ic_stat_clara)
+				.setContentTitle("Clara")
+				.setContentText(if (item.kind == "problem") "Clara needs attention" else "Clara has a message")
+				.build()
+		val builder =
+			NotificationCompat
+				.Builder(context, channel)
+				.setSmallIcon(R.drawable.ic_stat_clara)
+				.setContentTitle(item.title)
+				.setContentText(plainNotificationText(item.body))
+				.setStyle(NotificationCompat.BigTextStyle().bigText(plainNotificationText(item.body)))
+				.setContentIntent(contentIntent)
+				.setAutoCancel(true)
+				.setOnlyAlertOnce(true)
+				.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+				.setPublicVersion(publicVersion)
+				.setCategory(if (item.kind == "problem") NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_MESSAGE)
+				.setGroup("clara:${item.destination}:${item.entityId.orEmpty()}")
+		if (item.silent) builder.setSilent(true)
+		if (item.destination == "CHAT" && !item.entityId.isNullOrBlank()) builder.addAction(replyAction(context, item))
+		NotificationManagerCompat.from(context).notify(notificationTag(item), stableNotificationId(item.id), builder.build())
+	}
+
+	private fun launchIntent(
+		context: Context,
+		destination: String,
+		entityId: String?,
+		id: Long,
+	): PendingIntent {
+		val intent = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName)).apply {
+			flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+			putExtra(EXTRA_DESTINATION, destination)
+			putExtra(EXTRA_ENTITY_ID, entityId)
+		}
+		return PendingIntent.getActivity(
+			context,
+			stableNotificationId(id),
+			intent,
+			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+		)
+	}
+
+	private fun replyAction(context: Context, item: RemoteNotification): NotificationCompat.Action {
+		val input = RemoteInput.Builder(REMOTE_INPUT_REPLY).setLabel("Reply to Clara").build()
+		val intent =
+			Intent(context, NotificationActionReceiver::class.java).apply {
+				action = ACTION_INLINE_REPLY
+				putExtra(EXTRA_NOTIFICATION_ID, item.id)
+				putExtra(EXTRA_NOTIFICATION_KIND, item.kind)
+				putExtra(EXTRA_SESSION_ID, item.entityId)
+			}
+		val pending =
+			PendingIntent.getBroadcast(
+				context,
+				stableNotificationId(item.id),
+				intent,
+				PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+			)
+		return NotificationCompat.Action.Builder(R.drawable.ic_stat_clara, "Reply", pending).addRemoteInput(input).build()
+	}
+}
+
+internal fun parseRemoteNotifications(rows: Collection<String>, now: Long): List<RemoteNotification> =
+	rows.mapNotNull { raw ->
+		runCatching {
+			val row = Json.parseToJsonElement(raw) as? JsonObject ?: return@runCatching null
+			val id = row["id"]?.jsonPrimitive?.longOrNull ?: return@runCatching null
+			val expires = row["expires_at"]?.jsonPrimitive?.longOrNull ?: Long.MAX_VALUE
+			if (id <= 0 || expires <= now) return@runCatching null
+			RemoteNotification(
+				id = id,
+				kind = row["kind"]?.jsonPrimitive?.content ?: "chat",
+				title = row["title"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Clara" },
+				body = row["body"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { return@runCatching null },
+				destination = row["destination"]?.jsonPrimitive?.content ?: "CHAT",
+				entityId = (row["entity_id"] as? JsonPrimitive)?.content,
+				silent = row["silent"]?.jsonPrimitive?.booleanOrNull == true,
+				expiresAt = expires,
+			)
+		}.getOrNull()
+	}.sortedBy(RemoteNotification::id)
+
+internal fun shouldSuppress(item: RemoteNotification, visibility: NotificationVisibility): Boolean =
+	visibility.appVisible
+
+internal fun plainNotificationText(markdown: String): String =
+	markdown
+		.replace(Regex("```[a-zA-Z0-9_-]*\\n?"), "")
+		.replace("```", "")
+		.replace(Regex("""!\[([^]]*)]\([^)]+\)"""), "$1")
+		.replace(Regex("""\[([^]]+)]\([^)]+\)"""), "$1")
+		.replace(Regex("(?m)^#{1,6}\\s+"), "")
+		.replace(Regex("[*_~`]"), "")
+		.replace(Regex("\\s+"), " ")
+		.trim()
+
+internal fun stableNotificationId(id: Long): Int = ((id xor (id ushr 32)) and 0x7fff_ffff).toInt().coerceAtLeast(2)
+
+internal fun notificationTag(item: RemoteNotification): String = "clara:${item.kind}:${item.id}"

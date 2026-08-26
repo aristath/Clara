@@ -19,6 +19,7 @@ import clara.app.system.files.LocalUploadStore
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.identity.DeviceIdentity
+import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
@@ -164,6 +165,7 @@ class DataSyncService : Service() {
 	private fun wireEngine() {
 		engine.onChatSessionInvalidated = { invalidateChatSession() }
 		engine.onSynced = {
+			ClaraNotifications.reconcile(this, db)
 			publishDataRevision()
 			ClaraDataNotifications.notifyChanged(this)
 			notifyObservers()
@@ -711,6 +713,7 @@ class DataSyncService : Service() {
 			DeviceIdentity.clear(appContext)
 			SensitiveDraftStore.clear(appContext)
 			appContext.deleteDatabase(MirrorDb.NAME)
+			appContext.getSystemService(NotificationManager::class.java).cancelAll()
 			File(appContext.cacheDir, "clara-downloads").deleteRecursively()
 			File(appContext.cacheDir, LocalUploadStore.DIRECTORY).deleteRecursively()
 			appContext.stopService(Intent(appContext, DataSyncService::class.java))

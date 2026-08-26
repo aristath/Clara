@@ -131,7 +131,7 @@ class SyncEngine(
 	// store the version string. SyncState.cursors JSON: entity → {id,del} | "v".
 
 	private val logEntities = listOf("messages", "runs")
-	private val stateEntities = listOf("sessions", "todos", "events", "identity", "settings", "status", "assets")
+	private val stateEntities = listOf("sessions", "todos", "events", "identity", "settings", "status", "notifications", "assets")
 
 	private fun loadState(): SyncState {
 		val cursors = LinkedHashMap<String, JsonElement>()
