@@ -332,9 +332,15 @@ fun CalendarScreen(
 	val context = LocalContext.current
 	val eventFlow = remember(repository) { repository.observeRows("events") }
 	val todoFlow = remember(repository) { repository.observeRows("todos") }
+	val calendarLinkFlow = remember(repository) { repository.observeRows("calendarLinks") }
+	val deviceCalendarFlow = remember(repository) { repository.observeRows("deviceCalendars") }
 	val rawEvents by eventFlow.collectAsState(initial = repository.rows("events"))
 	val rawTodos by todoFlow.collectAsState(initial = repository.rows("todos"))
-	val events = remember(rawEvents) { eventRows(rawEvents) }
+	val rawCalendarLinks by calendarLinkFlow.collectAsState(initial = repository.rows("calendarLinks"))
+	val rawDeviceCalendars by deviceCalendarFlow.collectAsState(initial = repository.rows("deviceCalendars"))
+	val calendarLinks = remember(rawCalendarLinks) { calendarLinkRows(rawCalendarLinks) }
+	val deviceCalendars = remember(rawDeviceCalendars) { deviceCalendarRows(rawDeviceCalendars) }
+	val events = remember(rawEvents, calendarLinks) { eventRows(rawEvents, calendarLinks) }
 	val todos = remember(rawTodos) { datedTodoRows(rawTodos) }
 	var modeName by rememberSaveable { mutableStateOf(CalendarMode.AGENDA.name) }
 	var monthValue by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
@@ -342,6 +348,8 @@ fun CalendarScreen(
 	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_EVENT_EDITOR_KEY).orEmpty()) }
 	var initialTargetHandled by rememberSaveable(initialEventId) { mutableStateOf(false) }
 	var deleting by remember { mutableStateOf<EventRow?>(null) }
+	var ownershipTarget by remember { mutableStateOf<EventRow?>(null) }
+	var linkingTarget by remember { mutableStateOf<EventRow?>(null) }
 	val mode = runCatching { CalendarMode.valueOf(modeName) }.getOrDefault(CalendarMode.AGENDA)
 	val month = runCatching { YearMonth.parse(monthValue) }.getOrDefault(YearMonth.now())
 	val selectedDate = runCatching { LocalDate.parse(selectedDateValue) }.getOrDefault(LocalDate.now())
@@ -354,6 +362,13 @@ fun CalendarScreen(
 	fun closeEditor() {
 		editorTarget = ""
 		repository.saveDraft(ACTIVE_EVENT_EDITOR_KEY, null)
+	}
+	fun openEvent(event: EventRow) {
+		if (event.calendarLink?.ownership == "device_only" || event.calendarLink?.state == "conflict") {
+			ownershipTarget = event
+		} else {
+			openEditor(event.id.toString())
+		}
 	}
 	LaunchedEffect(initialEventId, events) {
 		if (!initialTargetHandled && initialEventId != null && events.any { it.id == initialEventId }) {
@@ -383,14 +398,14 @@ fun CalendarScreen(
 						todos,
 						{ monthValue = it.toString() },
 						{ selectedDateValue = it.toString() },
-						{ openEditor(it.id.toString()) },
+						::openEvent,
 						{ todo -> repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
 					)
 				CalendarMode.AGENDA ->
 					AgendaView(
 						events,
 						todos,
-						onEdit = { openEditor(it.id.toString()) },
+						onEdit = ::openEvent,
 						onDelete = { deleting = it },
 						onToggleTodo = { todo -> repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
 					)
@@ -443,13 +458,28 @@ fun CalendarScreen(
 					closeEditor()
 				}
 			},
+			linkStatus = event?.calendarLink?.let { calendarLinkStatus(it, deviceCalendars.calendarName(it.providerCalendarId)) },
+			onLinkToAndroid =
+				if (event != null && event.calendarLink == null && deviceCalendars.any(DeviceCalendarRow::isUsableLinkTarget)) {
+					{ linkingTarget = event }
+				} else {
+					null
+				},
 		)
 	}
 	deleting?.let { event ->
 		AlertDialog(
 			onDismissRequest = { deleting = null },
 			title = { Text("Delete “${event.title}”?") },
-			text = { Text("This event will disappear from Clara's calendar.") },
+			text = {
+				Text(
+					if (event.calendarLink?.ownership == "linked") {
+						"This deletes the event from Clara and ${deviceCalendars.calendarName(event.calendarLink.providerCalendarId)}."
+					} else {
+						"This event will disappear from Clara's calendar."
+					},
+				)
+			},
 			confirmButton = {
 				TextButton(onClick = { repository.mutate("event.delete", buildJsonObject { put("id", event.id) }); deleting = null }) {
 					Text("Delete", color = MaterialTheme.colorScheme.error)
@@ -458,7 +488,164 @@ fun CalendarScreen(
 			dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
 		)
 	}
+	ownershipTarget?.let { event ->
+		val link = event.calendarLink ?: return@let
+		CalendarOwnershipDialog(
+			event = event,
+			link = link,
+			calendar = deviceCalendars.firstOrNull { it.providerCalendarId == link.providerCalendarId },
+			onPromote = {
+				repository.mutate("phone.calendar.promote", buildJsonObject { put("link_id", link.id) })
+				ownershipTarget = null
+			},
+			onResolve = { resolution ->
+				repository.mutate(
+					"phone.calendar.conflict.resolve",
+					buildJsonObject { put("link_id", link.id); put("resolution", resolution) },
+				)
+				ownershipTarget = null
+			},
+			onDismiss = { ownershipTarget = null },
+		)
+	}
+	linkingTarget?.let { event ->
+		CalendarLinkTargetDialog(
+			event = event,
+			calendars = deviceCalendars.filter(DeviceCalendarRow::isUsableLinkTarget),
+			onSelect = { calendar ->
+				repository.mutate(
+					"phone.calendar.link",
+					buildJsonObject { put("provider_calendar_id", calendar.providerCalendarId); put("event_id", event.id) },
+				)
+				linkingTarget = null
+			},
+			onDismiss = { linkingTarget = null },
+		)
+	}
 }
+
+private fun DeviceCalendarRow.isUsableLinkTarget(): Boolean = selected && available && writable
+
+private fun List<DeviceCalendarRow>.calendarName(providerCalendarId: String): String =
+	firstOrNull { it.providerCalendarId == providerCalendarId }?.displayName ?: "the Android calendar"
+
+internal fun calendarLinkStatus(
+	link: CalendarLinkRow,
+	calendarName: String? = null,
+): String =
+	when {
+		link.state == "conflict" -> "Needs a choice"
+		link.ownership == "device_only" -> "Android · read-only in Clara"
+		link.blockedReason == "calendar_read_only" -> "Linked · Android calendar is read-only"
+		link.blockedReason == "calendar_unavailable" -> "Linked · Android calendar unavailable"
+		link.state == "pending_create" -> "Adding to ${calendarName ?: "Android"}…"
+		link.state == "pending_update" -> "Updating ${calendarName ?: "Android"}…"
+		link.state == "pending_delete" -> "Deleting from ${calendarName ?: "Android"}…"
+		else -> "Linked${calendarName?.let { " · $it" }.orEmpty()}"
+	}
+
+@Composable
+private fun CalendarOwnershipDialog(
+	event: EventRow,
+	link: CalendarLinkRow,
+	calendar: DeviceCalendarRow?,
+	onPromote: () -> Unit,
+	onResolve: (String) -> Unit,
+	onDismiss: () -> Unit,
+) {
+	if (link.state == "conflict") {
+		val fields = link.conflictFields.map(::calendarConflictFieldLabel).joinToString().ifBlank { "the same event" }
+		AlertDialog(
+			onDismissRequest = onDismiss,
+			title = { Text("Choose which change to keep") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text(calendarConflictMessage(link.conflictReason, fields))
+					TextButton(onClick = { onResolve("android") }, modifier = Modifier.fillMaxWidth()) {
+						Text("Keep Android", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+					}
+					TextButton(onClick = { onResolve("clara") }, modifier = Modifier.fillMaxWidth()) {
+						Text("Keep Clara", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+					}
+					TextButton(onClick = { onResolve("duplicate") }, modifier = Modifier.fillMaxWidth()) {
+						Column(Modifier.weight(1f)) {
+							Text("Keep both", textAlign = TextAlign.Start)
+							Text("Clara keeps a separate copy of its version.", style = MaterialTheme.typography.labelSmall)
+						}
+					}
+				}
+			},
+			confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+		)
+		return
+	}
+
+	val canPromote = calendar?.isUsableLinkTarget() == true
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text(event.title) },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text(
+					"This event comes from ${calendar?.displayName ?: "Android"}. Clara mirrors it without changing the phone calendar.",
+				)
+				if (event.description.isNotBlank()) Text(event.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+				if (!canPromote) Text("This calendar is not currently writable.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+			}
+		},
+		confirmButton = {
+			if (canPromote) TextButton(onClick = onPromote) { Text("Link both ways") }
+			else TextButton(onClick = onDismiss) { Text("Close") }
+		},
+		dismissButton = if (canPromote) ({ TextButton(onClick = onDismiss) { Text("Cancel") } }) else null,
+	)
+}
+
+@Composable
+private fun CalendarLinkTargetDialog(
+	event: EventRow,
+	calendars: List<DeviceCalendarRow>,
+	onSelect: (DeviceCalendarRow) -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Add “${event.title}” to Android") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+				Text("Choose the calendar Clara should keep linked.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+				calendars.forEach { calendar ->
+					TextButton(onClick = { onSelect(calendar) }, modifier = Modifier.fillMaxWidth()) {
+						Text(calendar.displayName, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+					}
+				}
+			}
+		},
+		confirmButton = {},
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+private fun calendarConflictFieldLabel(field: String): String =
+	when (field) {
+		"title" -> "title"
+		"description" -> "notes"
+		"dtstart" -> "start time"
+		"dtend", "duration" -> "end time"
+		"location" -> "location"
+		"rrule", "rdate", "exrule", "exdate" -> "recurrence"
+		"attendees" -> "attendees"
+		"reminders" -> "reminders"
+		else -> field.replace('_', ' ')
+	}
+
+private fun calendarConflictMessage(reason: String?, fields: String): String =
+	when (reason) {
+		"deleted_on_android_changed_in_clara" -> "Android deleted this event after it changed in Clara. Choose whether to restore Clara's version or accept the deletion."
+		"phone_calendar_write_failed" -> "Android could not apply Clara's change. Choose which version should remain."
+		"device_only_changed_in_clara" -> "This Android-owned event was also changed in Clara. Choose which version should remain."
+		else -> "Android and Clara both changed $fields. Nothing has been overwritten."
+	}
 
 @Composable
 private fun MonthView(
@@ -612,6 +799,7 @@ private fun EventCard(
 	onEdit: () -> Unit,
 	onDelete: (() -> Unit)? = null,
 ) {
+	val canEdit = event.calendarLink?.ownership != "device_only" && event.calendarLink?.state != "conflict"
 	Column(Modifier.fillMaxWidth().clickable(onClick = onEdit)) {
 		Row(
 			modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
@@ -628,9 +816,16 @@ private fun EventCard(
 				if (event.recurrence != null) Text("Repeats ${event.recurrence}", style = MaterialTheme.typography.labelSmall)
 				event.reminderMinutesBefore?.let { Text(calendarReminderLabel(it, event.allDay), style = MaterialTheme.typography.labelSmall) }
 				if (!event.allDay) Text(event.timeZone, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+				event.calendarLink?.let { link ->
+					Text(
+						calendarLinkStatus(link),
+						style = MaterialTheme.typography.labelSmall,
+						color = if (link.state == "conflict") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+				}
 			}
-			IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Edit ${event.title}") }
-			onDelete?.let { delete -> IconButton(onClick = delete) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete ${event.title}") } }
+			if (canEdit) IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Edit ${event.title}") }
+			if (canEdit) onDelete?.let { delete -> IconButton(onClick = delete) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete ${event.title}") } }
 		}
 		HorizontalDivider(
 			modifier = Modifier.padding(start = 4.dp),
@@ -650,6 +845,8 @@ private fun EventEditor(
 	onDraft: (EventDraft) -> Unit,
 	onDismiss: () -> Unit,
 	onSave: (EventDraft) -> Unit,
+	linkStatus: String? = null,
+	onLinkToAndroid: (() -> Unit)? = null,
 ) {
 	var draft by remember(initial) { mutableStateOf(initial) }
 	var choosingTimeZone by remember { mutableStateOf(false) }
@@ -663,6 +860,12 @@ private fun EventEditor(
 		title = { Text(if (isNew) "New event" else "Edit event") },
 		text = {
 			Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+				linkStatus?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+				onLinkToAndroid?.let { link ->
+					TextButton(onClick = link, modifier = Modifier.fillMaxWidth()) {
+						Text("Add to Android calendar", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+					}
+				}
 				OutlinedTextField(draft.title, { draft = draft.copy(title = it) }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
 				OutlinedTextField(draft.description, { draft = draft.copy(description = it) }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
 				Row(verticalAlignment = Alignment.CenterVertically) {
