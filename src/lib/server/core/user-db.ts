@@ -231,6 +231,50 @@ function buildHandle(db: DatabaseType) {
 		`CREATE INDEX IF NOT EXISTS idx_phone_device_commands_device_status ON phone_device_commands(device_pubkey, status, created_at)`,
 	)
 	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_calendars (
+	    device_pubkey       TEXT NOT NULL,
+	    provider_calendar_id TEXT NOT NULL,
+	    account_name        TEXT,
+	    account_type        TEXT,
+	    owner_account       TEXT,
+	    display_name        TEXT NOT NULL,
+	    color               INTEGER,
+	    access_level        INTEGER NOT NULL,
+	    is_primary          INTEGER NOT NULL DEFAULT 0 CHECK(is_primary IN (0, 1)),
+	    time_zone           TEXT,
+	    writable            INTEGER NOT NULL DEFAULT 0 CHECK(writable IN (0, 1)),
+	    selected            INTEGER NOT NULL DEFAULT 0 CHECK(selected IN (0, 1)),
+	    available           INTEGER NOT NULL DEFAULT 1 CHECK(available IN (0, 1)),
+	    updated_at          INTEGER NOT NULL,
+	    PRIMARY KEY (device_pubkey, provider_calendar_id)
+	  )
+	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_calendar_links (
+	    id                   TEXT PRIMARY KEY,
+	    device_pubkey        TEXT NOT NULL,
+	    provider_calendar_id TEXT NOT NULL,
+	    provider_event_id    TEXT,
+	    entity_type          TEXT NOT NULL CHECK(entity_type IN ('event', 'todo')),
+	    entity_id            INTEGER NOT NULL,
+	    ownership            TEXT NOT NULL CHECK(ownership IN ('device_only', 'linked')),
+	    state                TEXT NOT NULL CHECK(state IN ('active', 'pending_create', 'pending_update', 'pending_delete', 'conflict')),
+	    android_etag         TEXT,
+	    clara_etag           TEXT,
+	    base_json            TEXT,
+	    conflict_json        TEXT,
+	    created_at           INTEGER NOT NULL,
+	    updated_at           INTEGER NOT NULL,
+	    FOREIGN KEY (device_pubkey, provider_calendar_id)
+	      REFERENCES phone_calendars(device_pubkey, provider_calendar_id),
+	    UNIQUE (device_pubkey, provider_event_id),
+	    UNIQUE (device_pubkey, entity_type, entity_id)
+	  )
+	`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_phone_calendar_links_device_state ON phone_calendar_links(device_pubkey, state, updated_at)`,
+	)
+	db.exec(`
 	  CREATE TABLE IF NOT EXISTS chat_run_events (
 	    id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	    run_id     TEXT NOT NULL REFERENCES chat_run_records(id) ON DELETE CASCADE,

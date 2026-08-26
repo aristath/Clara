@@ -69,6 +69,7 @@ import {
 } from "$lib/server/phone-notifications/store"
 import { completePhoneNotificationCommand } from "$lib/server/phone-notifications/commands"
 import { completePhoneDeviceCommand } from "$lib/server/phone-device/commands"
+import { purgePhoneCalendarsForDevice } from "$lib/server/phone-calendar/store"
 
 export interface WriteResult {
 	ok: boolean
@@ -665,6 +666,7 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	if (device?.user !== userId) return { ok: false, error: "device_not_found" }
 	if (!store.revokeDevice(id)) return { ok: false, error: "device_revoke_failed" }
 	purgePhoneNotificationsForDevice(device.pubkey)
+	purgePhoneCalendarsForDevice(device.pubkey)
 	return { ok: true, ref: { id } }
 }
 
@@ -674,6 +676,7 @@ function deviceRevokeAll(userId: string): WriteResult {
 	for (const device of store.listDevices()) {
 		if (device.user === userId && !device.revoked && store.revokeDevice(device.id)) {
 			purgePhoneNotificationsForDevice(device.pubkey)
+			purgePhoneCalendarsForDevice(device.pubkey)
 			revoked += 1
 		}
 	}
