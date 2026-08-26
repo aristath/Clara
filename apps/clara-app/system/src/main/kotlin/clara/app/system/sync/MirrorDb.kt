@@ -608,6 +608,77 @@ class MirrorDb(
 		)
 	}
 
+	fun phoneNotificationStats(): PhoneNotificationStats {
+		val recordStats =
+			readableDatabase.rawQuery(
+				"SELECT COUNT(*), COALESCE(SUM(active), 0), MAX(updated_at) FROM phone_notification_records",
+				null,
+			).use { cursor ->
+				cursor.moveToFirst()
+				Triple(cursor.getInt(0), cursor.getInt(1), cursor.getLong(2).takeUnless { cursor.isNull(2) })
+			}
+		val queueStats =
+			readableDatabase.rawQuery(
+				"SELECT COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0), " +
+					"COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) " +
+					"FROM outbox WHERE op LIKE 'phone.notification.%'",
+				null,
+			).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) to cursor.getInt(1) }
+		return PhoneNotificationStats(recordStats.first, recordStats.second, queueStats.first, queueStats.second, recordStats.third)
+	}
+
+	fun retryFailedPhoneNotificationOutbox(): Int {
+		val values =
+			ContentValues().apply {
+				put("status", "pending")
+				put("retryable", 1)
+				put("attempts", 0)
+				putNull("last_error")
+				put("next_attempt_at", 0)
+			}
+		return writableDatabase.update(
+			"outbox",
+			values,
+			"status = 'failed' AND op LIKE 'phone.notification.%'",
+			null,
+		)
+	}
+
+	fun clearPhoneNotificationHistory() {
+		val db = writableDatabase
+		db.beginTransaction()
+		try {
+			clearPhoneNotificationHistory(db)
+			db.setTransactionSuccessful()
+		} finally {
+			db.endTransaction()
+		}
+	}
+
+	fun clearPhoneNotificationHistoryAndEnqueuePurge(idemKey: String): Boolean {
+		val db = writableDatabase
+		db.beginTransaction()
+		return try {
+			clearPhoneNotificationHistory(db)
+			val queued = enqueueOutbox("phone.notification.purge", JsonObject(mapOf("scope" to JsonPrimitive("all"))), idemKey)
+			if (queued) db.setTransactionSuccessful()
+			queued
+		} finally {
+			db.endTransaction()
+		}
+	}
+
+	private fun clearPhoneNotificationHistory(db: SQLiteDatabase) {
+		db.delete("phone_notification_records", null, null)
+		db.delete("phone_notification_sources", null, null)
+		db.delete("phone_notification_command_delivery", null, null)
+		db.delete(
+			"outbox",
+			"op IN ('phone.notification.upsert', 'phone.notification.remove', 'phone.notification.command.result')",
+			null,
+		)
+	}
+
 	fun phoneNotificationCommandDeliveries(): Map<String, PhoneNotificationCommandDelivery> {
 		val result = LinkedHashMap<String, PhoneNotificationCommandDelivery>()
 		readableDatabase.query(
@@ -1081,6 +1152,14 @@ class MirrorDb(
 		val active: Boolean,
 		val payload: String,
 		val updatedAt: Long,
+	)
+
+	data class PhoneNotificationStats(
+		val retained: Int = 0,
+		val active: Int = 0,
+		val pending: Int = 0,
+		val failed: Int = 0,
+		val lastCollectedAt: Long? = null,
 	)
 
 	data class PhoneNotificationCommandDelivery(

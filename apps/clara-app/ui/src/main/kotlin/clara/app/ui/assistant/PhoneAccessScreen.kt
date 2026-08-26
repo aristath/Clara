@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -48,6 +50,8 @@ import clara.app.ui.tile.QuickPromptTileService
 import clara.app.system.notifications.NotificationCaptureMode
 import clara.app.system.notifications.NotificationCapturePreferences
 import clara.app.system.notifications.PhoneNotificationAccess
+import clara.app.system.notifications.PhoneNotificationPreview
+import clara.app.system.notifications.PhoneNotificationStatus
 import clara.app.system.sync.MirrorDb
 
 internal data class AssistantAccessState(
@@ -59,7 +63,10 @@ internal data class AssistantAccessState(
 	val notificationListenerGranted: Boolean = false,
 	val notificationCapture: NotificationCapturePreferences = NotificationCapturePreferences(),
 	val notificationSources: List<MirrorDb.PhoneNotificationSource> = emptyList(),
+	val notificationStatus: PhoneNotificationStatus = PhoneNotificationStatus(),
 )
+
+private enum class NotificationPrimerAction { GRANT, ENABLE }
 
 internal enum class QuickSettingsTileRequest {
 	ADDED,
@@ -107,6 +114,7 @@ internal class AndroidAssistantAccess(
 			notificationListenerGranted = notifications.listenerGranted(),
 			notificationCapture = notifications.capturePreferences(),
 			notificationSources = notifications.sources(),
+			notificationStatus = notifications.status(),
 		)
 
 	fun requestRoleIntent(): Intent? =
@@ -123,6 +131,14 @@ internal class AndroidAssistantAccess(
 	fun setIncludeOngoing(value: Boolean) = notifications.setIncludeOngoing(value)
 
 	fun setIncludeSystem(value: Boolean) = notifications.setIncludeSystem(value)
+
+	fun notificationPreview(): List<PhoneNotificationPreview> = notifications.preview()
+
+	fun setRetentionDays(value: Int) = notifications.setRetentionDays(value)
+
+	fun retryNotificationFailures(): Int = notifications.retryFailed()
+
+	fun deleteNotificationHistory() = notifications.deleteHistory()
 
 	fun appMode(packageName: String): NotificationCaptureMode = notifications.appMode(packageName)
 
@@ -159,6 +175,7 @@ fun PhoneAccessPanel() {
 	var state by remember(access) { mutableStateOf(access.state()) }
 	var tileRequest by remember { mutableStateOf<QuickSettingsTileRequest?>(null) }
 	var showNotificationSettings by remember { mutableStateOf(false) }
+	var notificationPrimerAction by remember { mutableStateOf<NotificationPrimerAction?>(null) }
 	var notificationRulesVersion by remember { mutableIntStateOf(0) }
 	val roleRequest =
 		rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -183,18 +200,35 @@ fun PhoneAccessPanel() {
 		},
 		onRequestMicrophone = { microphoneRequest.launch(Manifest.permission.RECORD_AUDIO) },
 		onOpenAssistantSettings = { context.startActivity(access.assistantSettingsIntent()) },
-		onOpenNotificationAccess = { context.startActivity(access.notificationSettingsIntent()) },
+		onOpenNotificationAccess = { notificationPrimerAction = NotificationPrimerAction.GRANT },
 		onEnableNotificationCapture = {
-			access.setNotificationCaptureEnabled(true)
-			state = access.state()
+			notificationPrimerAction = NotificationPrimerAction.ENABLE
 		},
 		onManageNotificationCapture = { showNotificationSettings = true },
 		quickSettingsTileStatus = tileRequest?.message(),
 		onAddQuickSettingsTile = { access.requestQuickPromptTile { tileRequest = it } },
 	)
+	notificationPrimerAction?.let { action ->
+		NotificationAwarenessPrimer(
+			preview = if (state.notificationListenerGranted) access.notificationPreview() else emptyList(),
+			retentionDays = state.notificationCapture.retentionDays,
+			confirmLabel = if (action == NotificationPrimerAction.GRANT) "Continue to Android" else "Enable awareness",
+			onEnable = {
+				notificationPrimerAction = null
+				if (action == NotificationPrimerAction.GRANT) {
+					context.startActivity(access.notificationSettingsIntent())
+				} else {
+					access.setNotificationCaptureEnabled(true)
+					state = access.state()
+				}
+			},
+			onDismiss = { notificationPrimerAction = null },
+		)
+	}
 	if (showNotificationSettings) {
 		NotificationAwarenessDialog(
 			preferences = state.notificationCapture,
+			status = state.notificationStatus,
 			sources = state.notificationSources,
 			rulesVersion = notificationRulesVersion,
 			appMode = access::appMode,
@@ -203,11 +237,53 @@ fun PhoneAccessPanel() {
 			onSensitive = { access.setIncludeSensitive(it); state = access.state() },
 			onOngoing = { access.setIncludeOngoing(it); state = access.state() },
 			onSystem = { access.setIncludeSystem(it); state = access.state() },
+			onRetentionDays = { access.setRetentionDays(it); state = access.state() },
+			onRetry = { access.retryNotificationFailures(); state = access.state() },
+			onDelete = { access.deleteNotificationHistory(); state = access.state() },
 			onAppMode = { packageName, mode -> access.setAppMode(packageName, mode); notificationRulesVersion += 1 },
 			onChannelMode = { source, mode -> access.setChannelMode(source, mode); notificationRulesVersion += 1 },
 			onDismiss = { showNotificationSettings = false },
 		)
 	}
+}
+
+@Composable
+internal fun NotificationAwarenessPrimer(
+	preview: List<PhoneNotificationPreview>,
+	retentionDays: Int,
+	confirmLabel: String = "Enable awareness",
+	onEnable: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Notification awareness") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+				Text("Clara can remember visible notifications, connect them to your work, and help you act on them.")
+				Text(
+					"Sensitive messages and calls stay off unless you explicitly include them. Clara's own notifications, group summaries, ongoing items, and Android system noise are ignored by default.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				Text("History is encrypted on this phone and retained for $retentionDays days on the phone and Clara.")
+				if (preview.isEmpty()) {
+					Text("No notifications match the safe default scope right now.", style = MaterialTheme.typography.bodySmall)
+				} else {
+					Text("What Clara would currently see", style = MaterialTheme.typography.titleSmall)
+					preview.forEach { item ->
+						Column {
+							Text(item.appName, style = MaterialTheme.typography.labelMedium)
+							item.title?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+							item.text?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+						}
+					}
+				}
+			}
+		},
+		confirmButton = { TextButton(onClick = onEnable) { Text(confirmLabel) } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
 }
 
 @Composable
@@ -294,6 +370,7 @@ internal fun PhoneAccessPanel(
 @Composable
 internal fun NotificationAwarenessDialog(
 	preferences: NotificationCapturePreferences,
+	status: PhoneNotificationStatus,
 	sources: List<MirrorDb.PhoneNotificationSource>,
 	rulesVersion: Int,
 	appMode: (String) -> NotificationCaptureMode,
@@ -302,46 +379,85 @@ internal fun NotificationAwarenessDialog(
 	onSensitive: (Boolean) -> Unit,
 	onOngoing: (Boolean) -> Unit,
 	onSystem: (Boolean) -> Unit,
+	onRetentionDays: (Int) -> Unit,
+	onRetry: () -> Unit,
+	onDelete: () -> Unit,
 	onAppMode: (String, NotificationCaptureMode) -> Unit,
 	onChannelMode: (MirrorDb.PhoneNotificationSource, NotificationCaptureMode) -> Unit,
 	onDismiss: () -> Unit,
 ) {
+	var retentionMenu by remember { mutableStateOf(false) }
+	var confirmDelete by remember { mutableStateOf(false) }
 	AlertDialog(
 		onDismissRequest = onDismiss,
 		title = { Text("Notification awareness") },
 		text = {
-			Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-				SettingSwitch("Capture notifications", preferences.enabled, onEnabled)
-				SettingSwitch("Sensitive messages and calls", preferences.includeSensitive, onSensitive)
-				SettingSwitch("Ongoing notifications", preferences.includeOngoing, onOngoing)
-				SettingSwitch("Android system sources", preferences.includeSystem, onSystem)
-				Text(
-					"A source set to Include overrides these category filters. Clara's own notifications and group summaries are always ignored.",
-					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
+			LazyColumn(
+				Modifier.fillMaxWidth().heightIn(max = 520.dp),
+				verticalArrangement = Arrangement.spacedBy(10.dp),
+			) {
+				item {
+					Column {
+						Text("${status.retained} retained · ${status.active} active", style = MaterialTheme.typography.bodyMedium)
+						Text(
+							"${status.pending} queued · ${status.failed} failed",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+						Text(
+							"Last collected ${status.lastCollectedAt.relativeTime()} · Last synced ${status.lastSyncedAt.relativeTime()}",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+				}
+				item { SettingSwitch("Capture notifications", preferences.enabled, onEnabled) }
+				item { SettingSwitch("Sensitive messages and calls", preferences.includeSensitive, onSensitive) }
+				item { SettingSwitch("Ongoing notifications", preferences.includeOngoing, onOngoing) }
+				item { SettingSwitch("Android system sources", preferences.includeSystem, onSystem) }
+				item {
+					Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+						Text("Keep history", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+						TextButton(onClick = { retentionMenu = true }) { Text("${preferences.retentionDays} days") }
+						DropdownMenu(expanded = retentionMenu, onDismissRequest = { retentionMenu = false }) {
+							listOf(7, 30, 90, 365).forEach { days ->
+								DropdownMenuItem(
+									text = { Text("$days days") },
+									onClick = { retentionMenu = false; onRetentionDays(days) },
+								)
+							}
+						}
+					}
+				}
+				if (status.failed > 0) item { TextButton(onClick = onRetry) { Text("Retry failed") } }
+				item { TextButton(onClick = { confirmDelete = true }) { Text("Delete history") } }
+				item {
+					Text(
+						"Turning capture off or revoking Android access stops new collection. Existing history remains until its retention period ends or you delete it. A source set to Include overrides category filters.",
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+				}
 				if (sources.isEmpty()) {
-					Text("Sources appear here after Android grants access.", style = MaterialTheme.typography.bodyMedium)
+					item { Text("Sources appear here after Android grants access.", style = MaterialTheme.typography.bodyMedium) }
 				} else {
-					LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
-						for ((packageName, appSources) in sources.groupBy { it.packageName }) {
-							item(key = "app:$packageName:$rulesVersion") {
-								RuleRow(
-									name = appSources.first().appName,
-									detail = packageName,
-									mode = appMode(packageName),
-									onMode = { onAppMode(packageName, it) },
-								)
-							}
-							items(appSources, key = { "channel:${it.packageName}:${it.channelId}:$rulesVersion" }) { source ->
-								RuleRow(
-									name = source.channelName ?: source.channelId,
-									detail = "Channel",
-									mode = channelMode(source),
-									onMode = { onChannelMode(source, it) },
-									indented = true,
-								)
-							}
+					for ((packageName, appSources) in sources.groupBy { it.packageName }) {
+						item(key = "app:$packageName:$rulesVersion") {
+							RuleRow(
+								name = appSources.first().appName,
+								detail = packageName,
+								mode = appMode(packageName),
+								onMode = { onAppMode(packageName, it) },
+							)
+						}
+						items(appSources, key = { "channel:${it.packageName}:${it.channelId}:$rulesVersion" }) { source ->
+							RuleRow(
+								name = source.channelName ?: source.channelId,
+								detail = "Channel",
+								mode = channelMode(source),
+								onMode = { onChannelMode(source, it) },
+								indented = true,
+							)
 						}
 					}
 				}
@@ -349,7 +465,27 @@ internal fun NotificationAwarenessDialog(
 		},
 		confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
 	)
+	if (confirmDelete) {
+		AlertDialog(
+			onDismissRequest = { confirmDelete = false },
+			title = { Text("Delete notification history?") },
+			text = { Text("This deletes notification history from this phone and Clara. It does not dismiss notifications in Android.") },
+			confirmButton = {
+				TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete on phone and Clara") }
+			},
+			dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+		)
+	}
 }
+
+private fun Long?.relativeTime(): String =
+	this?.let {
+		android.text.format.DateUtils.getRelativeTimeSpanString(
+			it,
+			System.currentTimeMillis(),
+			android.text.format.DateUtils.MINUTE_IN_MILLIS,
+		).toString()
+	} ?: "never"
 
 @Composable
 private fun SettingSwitch(

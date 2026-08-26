@@ -18,7 +18,9 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -128,7 +130,7 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 				val preferences = settings.preferences()
 				if (!preferences.enabled) return@runCatching
 				MirrorDb(applicationContext).use { db ->
-					db.prunePhoneNotificationRecords(observedAt)
+					db.prunePhoneNotificationRecords(observedAt, retentionMs(preferences.retentionDays))
 					val existing = db.activePhoneNotificationRecord(sbn.key)
 					val lifecycle = requestedLifecycle ?: if (existing?.active == true) "updated" else "posted"
 					val normalized =
@@ -181,7 +183,10 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 			runCatching {
 				if (!PhoneNotificationSettings(applicationContext).preferences().enabled) return@runCatching
 				MirrorDb(applicationContext).use { db ->
-					db.prunePhoneNotificationRecords(removedAt)
+					db.prunePhoneNotificationRecords(
+						removedAt,
+						retentionMs(PhoneNotificationSettings(applicationContext).preferences().retentionDays),
+					)
 					val record = db.activePhoneNotificationRecord(sbn.key) ?: return@use
 					if (!db.deactivatePhoneNotificationRecord(record.recordId, removedAt)) return@use
 					val payload =
@@ -228,6 +233,10 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 			INSTANCE?.executeAction(command)
 				?: PhoneNotificationActionResult("failed", "Android notification access is not connected.")
 
+		fun preview(limit: Int = 3): List<PhoneNotificationPreview> = INSTANCE?.previewNotifications(limit).orEmpty()
+
+		private fun retentionMs(days: Int): Long = days.coerceIn(1, PhoneNotificationSettings.MAX_RETENTION_DAYS) * 24L * 60 * 60 * 1_000
+
 		private fun visibleNotificationForActions(notification: Notification): Notification? =
 			when {
 				notification.visibility == Notification.VISIBILITY_SECRET -> null
@@ -272,5 +281,22 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 				23 -> "lockdown"
 				else -> "unknown"
 			}
+	}
+
+	private fun previewNotifications(limit: Int): List<PhoneNotificationPreview> {
+		if (limit <= 0) return emptyList()
+		val safePreferences = NotificationCapturePreferences(enabled = true)
+		val policy = PhoneNotificationPolicy(packageName)
+		return activeNotifications.orEmpty()
+			.sortedByDescending(StatusBarNotification::getPostTime)
+			.mapNotNull { sbn ->
+				val normalized = PhoneNotificationNormalizer.normalize(applicationContext, sbn, ranking(sbn.key), "preview")
+				if (!policy.decide(normalized.candidate, safePreferences).capture) return@mapNotNull null
+				val title = normalized.payload["title"]?.jsonPrimitive?.contentOrNull
+				val text = normalized.payload["text"]?.jsonPrimitive?.contentOrNull
+				if (title.isNullOrBlank() && text.isNullOrBlank()) return@mapNotNull null
+				PhoneNotificationPreview(normalized.appName, title, text)
+			}
+			.take(limit)
 	}
 }

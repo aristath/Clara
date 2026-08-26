@@ -204,8 +204,9 @@ class DataSyncService : Service() {
 			publishDataRevision()
 			ClaraDataNotifications.notifyChanged(this)
 		}
-		engine.onWriteAcked = { idemKey, ref ->
+		engine.onWriteAcked = { op, idemKey, ref ->
 			Log.i(TAG, "write acked: $idemKey ref=${ref?.toString() ?: "null"}")
+			if (op.startsWith("phone.notification.")) PhoneNotificationSettings(this).markSynced()
 			if (idemKey.startsWith("chat-")) {
 				val sid = (ref?.get("sessionId") as? JsonPrimitive)?.content
 				if (sid != null) {
@@ -418,6 +419,8 @@ class DataSyncService : Service() {
 		db.enqueueOutbox(op, payload, idemKey).also { queued ->
 			if (queued) engine.nudge()
 		}
+
+	fun nudgeWrites() = engine.nudge()
 
 	/** Execute a side-effect-free authenticated read over the live pipe. */
 	suspend fun rpc(
