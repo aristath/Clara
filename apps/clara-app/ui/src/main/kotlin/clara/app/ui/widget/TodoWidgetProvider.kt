@@ -22,13 +22,14 @@ import java.util.UUID
 
 class TodoWidgetProvider : AppWidgetProvider() {
 	override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
-		for (id in appWidgetIds) manager.updateAppWidget(id, buildRemoteViews(context))
+		for (id in appWidgetIds) update(context, manager, id)
 	}
 
 	override fun onReceive(context: Context, intent: Intent) {
 		super.onReceive(context, intent)
 		when (intent.action) {
 			ACTION_COMPLETE -> completeTodo(context, intent.getIntExtra(EXTRA_TODO_ID, -1))
+			ACTION_OPEN -> context.startActivity(openTodosActivityIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 			ACTION_REFRESH -> {
 				ClaraBackgroundSync.enqueueCatchUp(context)
 				updateAll(context)
@@ -41,19 +42,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
 	}
 
 	private fun completeTodo(context: Context, todoId: Int) {
-		if (todoId <= 0) return
-		val db = MirrorDb(context.applicationContext)
-		val queued =
-			try {
-				db.enqueueOutbox(
-					"todo.update",
-					buildJsonObject { put("id", todoId); put("done", true) },
-					UUID.randomUUID().toString(),
-				)
-			} finally {
-				db.close()
-			}
-		if (queued) {
+		if (enqueueCompletion(context, todoId)) {
 			pendingPreferences(context).edit().putLong(todoId.toString(), System.currentTimeMillis()).apply()
 			ClaraBackgroundSync.enqueueCatchUp(context)
 			updateAll(context)
@@ -62,45 +51,32 @@ class TodoWidgetProvider : AppWidgetProvider() {
 
 	companion object {
 		internal const val ACTION_COMPLETE = "clara.app.action.WIDGET_COMPLETE_TODO"
+		internal const val ACTION_OPEN = "clara.app.action.WIDGET_OPEN_TODOS"
 		internal const val ACTION_REFRESH = "clara.app.action.WIDGET_REFRESH_TODOS"
 		internal const val EXTRA_TODO_ID = "todoId"
 		private const val PENDING_PREFS = "todo_widget_pending"
 		private const val PENDING_EXPIRY_MS = 15 * 60_000L
-		private const val MAX_ROWS = 4
 
-		private val rowIds =
-			listOf(
-				Triple(R.id.todo_row_1, R.id.todo_title_1, R.id.todo_due_1),
-				Triple(R.id.todo_row_2, R.id.todo_title_2, R.id.todo_due_2),
-				Triple(R.id.todo_row_3, R.id.todo_title_3, R.id.todo_due_3),
-				Triple(R.id.todo_row_4, R.id.todo_title_4, R.id.todo_due_4),
-			)
-		private val checkIds = listOf(R.id.todo_check_1, R.id.todo_check_2, R.id.todo_check_3, R.id.todo_check_4)
-
-		internal fun buildRemoteViews(context: Context, now: LocalDateTime = LocalDateTime.now()): RemoteViews {
+		internal fun buildRemoteViews(
+			context: Context,
+			now: LocalDateTime = LocalDateTime.now(),
+		): RemoteViews {
 			val views = RemoteViews(context.packageName, R.layout.todo_widget)
-			val allItems = loadItems(context, now)
-			val items = allItems.take(MAX_ROWS)
+			val allItems = loadItems(context)
 			views.setTextViewText(R.id.widget_count, "${allItems.size} OPEN")
 			views.setOnClickPendingIntent(R.id.widget_header, openTodosIntent(context))
-			views.setOnClickPendingIntent(R.id.widget_empty, openTodosIntent(context))
 			views.setOnClickPendingIntent(R.id.widget_refresh, refreshIntent(context))
-			views.setViewVisibility(R.id.widget_empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
-			for (index in rowIds.indices) {
-				val (rowId, titleId, dueId) = rowIds[index]
-				val item = items.getOrNull(index)
-				views.setViewVisibility(rowId, if (item == null) View.GONE else View.VISIBLE)
-				if (item == null) continue
-				views.setTextViewText(titleId, item.title)
-				views.setTextViewText(dueId, widgetDueLabel(item, now))
-				views.setTextColor(dueId, context.getColor(if (item.due?.toLocalDate()?.isBefore(now.toLocalDate()) == true) R.color.widget_overdue else R.color.widget_accent))
-				views.setOnClickPendingIntent(rowId, openTodosIntent(context))
-				views.setOnClickPendingIntent(checkIds[index], completeIntent(context, item.id))
-			}
+			val collection = buildCollection(context, allItems, now)
+			views.setRemoteAdapter(R.id.todo_list, collection)
+			views.setEmptyView(R.id.todo_list, R.id.widget_empty)
+			views.setViewVisibility(R.id.todo_list, if (allItems.isEmpty()) View.GONE else View.VISIBLE)
+			views.setViewVisibility(R.id.widget_empty, if (allItems.isEmpty()) View.VISIBLE else View.GONE)
+			views.setOnClickPendingIntent(R.id.widget_empty, openTodosIntent(context))
+			views.setPendingIntentTemplate(R.id.todo_list, itemIntentTemplate(context))
 			return views
 		}
 
-		internal fun loadItems(context: Context, now: LocalDateTime = LocalDateTime.now()): List<TodoWidgetItem> {
+		internal fun loadItems(context: Context): List<TodoWidgetItem> {
 			val db = MirrorDb(context.applicationContext)
 			val rows =
 				try {
@@ -109,31 +85,90 @@ class TodoWidgetProvider : AppWidgetProvider() {
 					db.close()
 				}
 			val pending = activePendingIds(context)
-			return todoWidgetItems(rows, now).filterNot { it.id in pending }
+			return todoWidgetItems(rows).filterNot { it.id in pending }
+		}
+
+		internal fun enqueueCompletion(context: Context, todoId: Int): Boolean {
+			if (todoId <= 0) return false
+			val db = MirrorDb(context.applicationContext)
+			return try {
+				db.enqueueOutbox(
+					"todo.update",
+					buildJsonObject { put("id", todoId); put("done", true) },
+					UUID.randomUUID().toString(),
+				)
+			} finally {
+				db.close()
+			}
 		}
 
 		internal fun updateAll(context: Context) {
 			val manager = AppWidgetManager.getInstance(context)
 			val component = ComponentName(context, TodoWidgetProvider::class.java)
-			for (id in manager.getAppWidgetIds(component)) manager.updateAppWidget(id, buildRemoteViews(context))
+			for (id in manager.getAppWidgetIds(component)) update(context, manager, id)
 		}
+
+		private fun update(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
+			manager.updateAppWidget(appWidgetId, buildRemoteViews(context))
+		}
+
+		internal fun buildCollection(
+			context: Context,
+			items: List<TodoWidgetItem>,
+			now: LocalDateTime,
+		): RemoteViews.RemoteCollectionItems =
+			RemoteViews.RemoteCollectionItems.Builder()
+				.setHasStableIds(true)
+				.setViewTypeCount(1)
+				.apply { items.forEach { addItem(it.id.toLong(), buildItemRemoteViews(context, it, now)) } }
+				.build()
+
+		internal fun buildItemRemoteViews(
+			context: Context,
+			item: TodoWidgetItem,
+			now: LocalDateTime,
+		): RemoteViews =
+			RemoteViews(context.packageName, R.layout.todo_widget_item).apply {
+				setTextViewText(R.id.todo_title, item.title)
+				setTextViewText(R.id.todo_due, widgetDueLabel(item, now))
+				setTextColor(
+					R.id.todo_due,
+					context.getColor(
+						if (item.due?.toLocalDate()?.isBefore(now.toLocalDate()) == true) {
+							R.color.widget_overdue
+						} else {
+							R.color.widget_accent
+						},
+					),
+				)
+				setOnClickFillInIntent(R.id.todo_row, Intent().setAction(ACTION_OPEN))
+				setOnClickFillInIntent(
+					R.id.todo_check,
+					Intent()
+						.setAction(ACTION_COMPLETE)
+						.putExtra(EXTRA_TODO_ID, item.id),
+				)
+			}
 
 		private fun openTodosIntent(context: Context): PendingIntent =
 			PendingIntent.getActivity(
 				context,
 				0,
-				Intent(context, MainActivity::class.java)
-					.putExtra(MainActivity.EXTRA_DESTINATION, "TODOS")
-					.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+				openTodosActivityIntent(context),
 				PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 			)
 
-		private fun completeIntent(context: Context, todoId: Int): PendingIntent =
+		private fun openTodosActivityIntent(context: Context): Intent =
+			Intent(context, MainActivity::class.java)
+				.putExtra(MainActivity.EXTRA_DESTINATION, "TODOS")
+				.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+		private fun itemIntentTemplate(context: Context): PendingIntent =
 			PendingIntent.getBroadcast(
 				context,
-				todoId,
-				Intent(context, TodoWidgetProvider::class.java).setAction(ACTION_COMPLETE).putExtra(EXTRA_TODO_ID, todoId),
-				PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+				0,
+				Intent(context, TodoWidgetProvider::class.java),
+				PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
 			)
 
 		private fun refreshIntent(context: Context): PendingIntent =

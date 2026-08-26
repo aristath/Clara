@@ -1,6 +1,11 @@
 package clara.app.ui.widget
 
-import android.content.Intent
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.database.DatabaseErrorHandler
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabase.CursorFactory
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -17,20 +22,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.time.LocalDateTime
 
 @RunWith(AndroidJUnit4::class)
 class TodoWidgetProviderInstrumentedTest {
-	private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+	private val appContext = ApplicationProvider.getApplicationContext<Context>()
+	private val context = IsolatedWidgetContext(appContext)
 
 	@Before
 	fun resetMirror() {
-		context.deleteDatabase(MirrorDb.NAME)
+		SQLiteDatabase.deleteDatabase(context.getDatabasePath(MirrorDb.NAME))
+		context.getSharedPreferences("todo_widget_pending", Context.MODE_PRIVATE).edit().clear().commit()
 	}
 
 	@After
 	fun cleanMirror() {
-		context.deleteDatabase(MirrorDb.NAME)
+		SQLiteDatabase.deleteDatabase(context.getDatabasePath(MirrorDb.NAME))
+		context.getSharedPreferences("todo_widget_pending", Context.MODE_PRIVATE).edit().clear().commit()
 	}
 
 	@Test
@@ -38,7 +47,7 @@ class TodoWidgetProviderInstrumentedTest {
 		MirrorDb(context).use { db ->
 			db.replaceRows(
 				"todos",
-				(12..15).associate { id ->
+				(12..19).associate { id ->
 					id.toString() to
 						buildJsonObject {
 							put("id", id)
@@ -46,26 +55,30 @@ class TodoWidgetProviderInstrumentedTest {
 							put("done", false)
 							put("priority", "high")
 							put("sort_order", id.toString())
-							put("due_at", """{"year":2099,"month":8,"day":26}""")
+							if (id % 2 == 0) put("due_at", """{"year":2099,"month":8,"day":26}""")
 						}.toString()
 				},
 			)
 		}
 
-		val root = TodoWidgetProvider.buildRemoteViews(context, LocalDateTime.of(2099, 8, 25, 9, 0)).apply(context, FrameLayout(context))
-		assertEquals("Renew passport", root.findViewById<TextView>(R.id.todo_title_1).text.toString())
-		assertEquals("TOMORROW", root.findViewById<TextView>(R.id.todo_due_1).text.toString())
-		assertEquals(View.VISIBLE, root.findViewById<View>(R.id.todo_row_1).visibility)
-		listOf(R.id.todo_check_1, R.id.todo_check_2, R.id.todo_check_3, R.id.todo_check_4).forEach { id ->
-			assertTrue("Every visible completion control has a drawable", root.findViewById<ImageView>(id).drawable != null)
-		}
+		val now = LocalDateTime.of(2099, 8, 25, 9, 0)
+		val root = TodoWidgetProvider.buildRemoteViews(context, now).apply(context, FrameLayout(context))
+		assertEquals(View.VISIBLE, root.findViewById<View>(R.id.todo_list).visibility)
 
-		TodoWidgetProvider().onReceive(
-			context,
-			Intent(context, TodoWidgetProvider::class.java)
-				.setAction(TodoWidgetProvider.ACTION_COMPLETE)
-				.putExtra(TodoWidgetProvider.EXTRA_TODO_ID, 12),
-		)
+		val items = TodoWidgetProvider.loadItems(context)
+		val collection = TodoWidgetProvider.buildCollection(context, items, now)
+		assertEquals(8, collection.itemCount)
+		assertEquals(12L, collection.getItemId(0))
+		assertEquals(19L, collection.getItemId(7))
+		val firstRow = collection.getItemView(0).apply(context, FrameLayout(context))
+		assertEquals("Renew passport", firstRow.findViewById<TextView>(R.id.todo_title).text.toString())
+		assertEquals("TOMORROW", firstRow.findViewById<TextView>(R.id.todo_due).text.toString())
+		assertTrue(firstRow.findViewById<ImageView>(R.id.todo_check).drawable != null)
+		val lastRow = collection.getItemView(7).apply(context, FrameLayout(context))
+		assertEquals("Todo 19", lastRow.findViewById<TextView>(R.id.todo_title).text.toString())
+		assertEquals("HIGH", lastRow.findViewById<TextView>(R.id.todo_due).text.toString())
+
+		assertTrue(TodoWidgetProvider.enqueueCompletion(context, 12))
 
 		MirrorDb(context).use { db ->
 			val write = db.pendingOutbox().single()
@@ -74,4 +87,25 @@ class TodoWidgetProviderInstrumentedTest {
 			assertTrue(write.payload.contains("\"done\":true"))
 		}
 	}
+}
+
+private class IsolatedWidgetContext(
+	base: Context,
+) : ContextWrapper(base) {
+	override fun getApplicationContext(): Context = this
+
+	override fun getDatabasePath(name: String): File = super.getDatabasePath("widget-test-$name")
+
+	override fun openOrCreateDatabase(name: String, mode: Int, factory: CursorFactory?): SQLiteDatabase =
+		super.openOrCreateDatabase("widget-test-$name", mode, factory)
+
+	override fun openOrCreateDatabase(
+		name: String,
+		mode: Int,
+		factory: CursorFactory?,
+		errorHandler: DatabaseErrorHandler?,
+	): SQLiteDatabase = super.openOrCreateDatabase("widget-test-$name", mode, factory, errorHandler)
+
+	override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+		super.getSharedPreferences("widget-test-$name", mode)
 }
