@@ -1,5 +1,7 @@
 package clara.app.system.chat
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -24,6 +26,46 @@ class ChatMessageOrderTest {
 		stream.append(null, "second")
 
 		assertEquals("firstsecond", stream.content())
+	}
+
+	@Test
+	fun `structured stream events retain thinking tool and prose chronology`() {
+		val stream = BufferedChatStream(startedAt = 1_000)
+
+		stream.append(0, buildJsonObject { put("type", "text"); put("text", "<think>plan</think>Before") })
+		stream.append(
+			1,
+			buildJsonObject {
+				put("type", "tool_call")
+				put("id", "call-1")
+				put("name", "search")
+				put("args", "{\"q\":\"one\"}")
+			},
+		)
+		stream.append(
+			2,
+			buildJsonObject {
+				put("type", "tool_result")
+				put("id", "call-1")
+				put("name", "search")
+				put("result", "answer")
+			},
+		)
+		stream.append(3, buildJsonObject { put("type", "text"); put("text", "<think>verify</think>After") })
+
+		val parts = DisplayContent.render(stream.content()).parts
+		assertEquals(
+			listOf("Thinking", "Text", "Tool call", "Tool result", "Thinking", "Text"),
+			parts.mapNotNull { part ->
+				when (part) {
+					is ChatPart.Thinking -> "Thinking"
+					is ChatPart.Text -> "Text".takeIf { part.text.isNotBlank() }
+					is ChatPart.Tool -> if (part.result) "Tool result" else "Tool call"
+					is ChatPart.Image -> "Image"
+					is ChatPart.ExternalContext -> "External context"
+				}
+			},
+		)
 	}
 
 	@Test

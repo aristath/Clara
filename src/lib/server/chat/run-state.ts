@@ -2,9 +2,9 @@ import { db, stmts } from "../core/user-db"
 import { appendChatRunEvent, createChatRunRecord, finishChatRunRecord } from "../observability/chat-run-history"
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
-import { TOOL_TRACE_END, TOOL_TRACE_START } from "@clara/shared"
+import { formatToolCallTrace, formatToolResultTrace } from "@clara/shared"
 import { serializeContent, textContent } from "$lib/types/chat"
-import type { MessageContent, MessagePart } from "@clara/shared"
+import type { MessageContent, MessagePart, ToolCallPart, ToolResultPart } from "@clara/shared"
 import { encodeChatStreamEvent, type ChatContextUsage, type ChatStreamEvent } from "$lib/chat-stream"
 
 const RECENT_RUN_TTL_MS = 10 * 60 * 1000
@@ -30,6 +30,8 @@ export interface ChatRun {
 	rootAssistantMessageId: number
 	abort: AbortController
 	streamEvents: ChatStreamEvent[]
+	/** First run event owned by the current assistant row (moves after a steer split). */
+	messageEventStart: number
 	listeners: Set<(event: ChatStreamEvent | null) => void>
 	status: ChatRunStatus
 	error?: string
@@ -38,9 +40,10 @@ export interface ChatRun {
 	persistedAt: number
 	persistedLength: number
 	assistantContent: string
-	// Structured tool_call/tool_result parts accumulated across this turn, persisted
-	// alongside the display text so the next turn can replay them as native tool messages.
-	toolParts: MessagePart[]
+	// Structured tool activity owned by the current assistant row. The ordered
+	// streamEvents ledger is canonical for persistence; this list lets row-split
+	// cleanup distinguish a tool-only response from an untouched placeholder.
+	toolParts: (ToolCallPart | ToolResultPart)[]
 	// Steer messages queued while the run is active; the execution loop drains them at
 	// the top of each iteration so the next LLM call sees them.
 	steeringQueue: SteeredMessage[]
@@ -121,6 +124,7 @@ export function splitAssistantMessage(run: ChatRun): number {
 	run.assistantMessageId = newId
 	run.assistantContent = ""
 	run.toolParts = []
+	run.messageEventStart = run.streamEvents.length
 	run.persistedLength = 0
 	run.persistedAt = now
 	return newId
@@ -135,6 +139,12 @@ export function emitRunSteer(run: ChatRun, deliveredIds: number[], newAssistantM
 
 export function emitRunText(run: ChatRun, text: string) {
 	emitRunEvent(run, { type: "text", text }, "chunk", { text })
+}
+
+/** Append and stream a tool block at the exact point where execution produced it. */
+export function emitRunToolPart(run: ChatRun, part: ToolCallPart | ToolResultPart) {
+	run.toolParts.push(part)
+	emitRunEvent(run, part, part.type, part)
 }
 
 export function emitRunContextUsage(run: ChatRun, usage: ChatContextUsage) {
@@ -215,43 +225,18 @@ export function emitChatActivity(run: ChatRun, type: string, event: Record<strin
 	})
 }
 
-function assistantMessageContent(text: string, toolParts: MessagePart[]): MessageContent {
+function assistantMessageContent(run: ChatRun): MessageContent {
 	const parts: MessagePart[] = []
-	const usedTools = new Set<number>()
-	let cursor = 0
-
-	while (cursor < text.length) {
-		const start = text.indexOf(TOOL_TRACE_START, cursor)
-		if (start < 0) break
-		const end = text.indexOf(TOOL_TRACE_END, start + TOOL_TRACE_START.length)
-		if (end < 0) break
-		if (start > cursor) parts.push({ type: "text", text: text.slice(cursor, start) })
-
-		const traceEnd = end + TOOL_TRACE_END.length
-		const trace = text.slice(start + TOOL_TRACE_START.length, end)
-		const header = /^\s*Tool (call|result): `([^`]+)`/.exec(trace)
-		const expectedType = header?.[1] === "call" ? "tool_call" : header?.[1] === "result" ? "tool_result" : null
-		const toolIndex =
-			expectedType && header
-				? toolParts.findIndex(
-						(part, index) => !usedTools.has(index) && part.type === expectedType && part.name === header[2],
-					)
-				: -1
-		if (toolIndex >= 0) {
-			parts.push(toolParts[toolIndex])
-			usedTools.add(toolIndex)
-		} else {
-			// Never discard an unrecognized or not-yet-paired trace during an
-			// intermediate persist; a later persist can pair it once the tool part exists.
-			parts.push({ type: "text", text: text.slice(start, traceEnd) })
+	for (const event of run.streamEvents.slice(run.messageEventStart)) {
+		if (event.type === "text") {
+			const previous = parts.at(-1)
+			if (previous?.type === "text") previous.text += event.text
+			else if (event.text) parts.push({ type: "text", text: event.text })
+		} else if (event.type === "tool_call" || event.type === "tool_result") {
+			parts.push(event)
 		}
-		cursor = traceEnd
 	}
-	if (cursor < text.length) parts.push({ type: "text", text: text.slice(cursor) })
-	toolParts.forEach((part, index) => {
-		if (!usedTools.has(index)) parts.push(part)
-	})
-	return { version: 2, parts }
+	return { version: parts.some((part) => part.type === "tool_call" || part.type === "tool_result") ? 2 : 1, parts }
 }
 
 export function persistAssistant(run: ChatRun, content: string) {
@@ -260,10 +245,7 @@ export function persistAssistant(run: ChatRun, content: string) {
 	const now = Date.now()
 	run.persistedAt = now
 	db.transaction(() => {
-		stmts.updateMessageContent.run(
-			serializeContent(assistantMessageContent(content, run.toolParts)),
-			run.assistantMessageId,
-		)
+		stmts.updateMessageContent.run(serializeContent(assistantMessageContent(run)), run.assistantMessageId)
 		stmts.bumpSession.run(now, run.sessionId)
 	})()
 }
@@ -327,6 +309,8 @@ export function streamChatRun(run: ChatRun, structured = false): Response {
 
 function encodeLegacyChatStreamEvent(event: ChatStreamEvent): string | null {
 	if (event.type === "text") return event.text
+	if (event.type === "tool_call") return formatToolCallTrace(event.name, event.args)
+	if (event.type === "tool_result") return formatToolResultTrace(event.name, event.result)
 	if (event.type === "context") {
 		return `${CONTEXT_USAGE_SENTINEL}${Buffer.from(JSON.stringify(event.usage)).toString("base64")}\n`
 	}
@@ -361,6 +345,7 @@ function createChatRun(sessionId: string, assistantMessageId: number): ChatRun {
 		rootAssistantMessageId: assistantMessageId,
 		abort: new AbortController(),
 		streamEvents: [],
+		messageEventStart: 0,
 		listeners: new Set(),
 		status: "running",
 		createdAt: now,

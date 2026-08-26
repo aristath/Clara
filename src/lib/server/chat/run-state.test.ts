@@ -5,6 +5,8 @@ import {
 	createPersistentChatRun,
 	drainSteeringQueue,
 	emitRunSteer,
+	emitRunText,
+	emitRunToolPart,
 	enqueueSteer,
 	finishRun,
 	getSteerableChatRun,
@@ -51,6 +53,7 @@ function fakeRun(): ChatRun {
 			{ type: "context", usage: { model: "qwen", requestIndex: 1, totalTokens: 123 } },
 			{ type: "text", text: " world" },
 		],
+		messageEventStart: 0,
 		listeners: new Set(),
 		status: "done",
 		createdAt: 0,
@@ -113,51 +116,54 @@ describe("chat run streaming", () => {
 
 	it("persists prose and structured tools in their chronological order", () => {
 		const run = fakeRun()
-		run.toolParts = [
-			{ type: "tool_call", id: "call-1", name: "search", args: '{"q":"one"}' },
-			{ type: "tool_result", id: "call-1", name: "search", result: "one result" },
-		]
-		const call =
-			'\n<!-- clara-tool-trace:start -->\nTool call: `search`\n\n```json\n{"q":"one"}\n```\n<!-- clara-tool-trace:end -->\n'
-		const result =
-			"\n<!-- clara-tool-trace:start -->\nTool result: `search`\n\n```text\none result\n```\n<!-- clara-tool-trace:end -->\n"
+		run.streamEvents = []
+		emitRunText(run, "<think>plan</think>Before")
+		emitRunToolPart(run, { type: "tool_call", id: "call-1", name: "search", args: '{"q":"one"}' })
+		emitRunText(run, "Between")
+		emitRunToolPart(run, { type: "tool_result", id: "call-1", name: "search", result: "one result" })
+		emitRunText(run, "After")
 
-		persistAssistant(run, `<think>plan</think>Before${call}Between${result}After`)
+		persistAssistant(run, "<think>plan</think>BeforeBetweenAfter")
 
 		const stored = JSON.parse(mocks.updateMessageContent.mock.calls.at(-1)?.[0] as string) as MessageContent
 		expect(stored.parts).toEqual([
-			{ type: "text", text: "<think>plan</think>Before\n" },
+			{ type: "text", text: "<think>plan</think>Before" },
 			{ type: "tool_call", id: "call-1", name: "search", args: '{"q":"one"}' },
-			{ type: "text", text: "\nBetween\n" },
+			{ type: "text", text: "Between" },
 			{ type: "tool_result", id: "call-1", name: "search", result: "one result" },
-			{ type: "text", text: "\nAfter" },
+			{ type: "text", text: "After" },
 		])
 	})
 
-	it("orders parallel tool results by execution rather than tool-part storage order", () => {
+	it("persists repeated tool names by event position rather than reconstructing from labels", () => {
 		const run = fakeRun()
-		run.toolParts = [
-			{ type: "tool_call", id: "call-1", name: "first", args: "{}" },
-			{ type: "tool_call", id: "call-2", name: "second", args: "{}" },
-			{ type: "tool_result", id: "call-1", name: "first", result: "one" },
-			{ type: "tool_result", id: "call-2", name: "second", result: "two" },
-		]
-		const trace = (kind: "call" | "result", name: string) =>
-			`<!-- clara-tool-trace:start -->\nTool ${kind}: \`${name}\`\n<!-- clara-tool-trace:end -->`
-
-		persistAssistant(
-			run,
-			[trace("call", "first"), trace("result", "first"), trace("call", "second"), trace("result", "second")].join(
-				"",
-			),
-		)
+		run.streamEvents = []
+		emitRunToolPart(run, { type: "tool_call", id: "call-1", name: "search", args: "one" })
+		emitRunToolPart(run, { type: "tool_result", id: "call-1", name: "search", result: "one" })
+		emitRunToolPart(run, { type: "tool_call", id: "call-2", name: "search", args: "two" })
+		emitRunToolPart(run, { type: "tool_result", id: "call-2", name: "search", result: "two" })
+		persistAssistant(run, "")
 
 		const stored = JSON.parse(mocks.updateMessageContent.mock.calls.at(-1)?.[0] as string) as MessageContent
 		expect(
 			stored.parts.map((part) =>
 				part.type === "tool_call" || part.type === "tool_result" ? `${part.type}:${part.name}` : part.type,
 			),
-		).toEqual(["tool_call:first", "tool_result:first", "tool_call:second", "tool_result:second"])
+		).toEqual(["tool_call:search", "tool_result:search", "tool_call:search", "tool_result:search"])
+	})
+
+	it("renders structured tool events chronologically for legacy stream clients", async () => {
+		const run = fakeRun()
+		run.streamEvents = []
+		emitRunText(run, "Before")
+		emitRunToolPart(run, { type: "tool_call", id: "call-1", name: "search", args: { q: "one" } })
+		emitRunToolPart(run, { type: "tool_result", id: "call-1", name: "search", result: "answer" })
+		emitRunText(run, "After")
+		run.status = "done"
+
+		const body = await streamChatRun(run, false).text()
+
+		expect(body).toMatch(/Before.*Tool call: `search`.*Tool result: `search`.*After/s)
 	})
 })
 
@@ -211,6 +217,7 @@ describe("chat run steering", () => {
 		expect(run.rootAssistantMessageId).toBe(42)
 		expect(run.assistantContent).toBe("")
 		expect(run.toolParts).toEqual([])
+		expect(run.messageEventStart).toBe(run.streamEvents.length)
 		expect(run.persistedLength).toBe(0)
 		expect(mocks.deleteMessage).not.toHaveBeenCalled()
 		expect(mocks.insertMessage).toHaveBeenCalledWith(

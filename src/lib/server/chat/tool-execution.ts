@@ -79,7 +79,13 @@ export async function executeToolCalls(
 			result,
 			error: result.startsWith("Error: ") ? result.slice("Error: ".length) : undefined,
 		})
-		input.onPart?.({ type: "tool_result", id: toolCall.id!, name, result })
+		input.onPart?.({
+			type: "tool_result",
+			id: toolCall.id!,
+			name,
+			result,
+			...(result.startsWith("Error: ") ? { isError: true } : {}),
+		})
 		if (showTrace) input.onTrace?.(formatToolResultTrace(name, result))
 		messages.push({ role: "tool", tool_call_id: toolCall.id!, content: result })
 	}

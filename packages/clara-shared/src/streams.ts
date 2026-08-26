@@ -1,3 +1,4 @@
+import { formatToolCallTrace, formatToolResultTrace } from "./tool-trace.ts"
 import type { ActivityEnvelope, ChatContextUsage, ChatStreamEvent } from "./types.ts"
 
 export const STRUCTURED_CHAT_STREAM_HEADER = "X-Clara-Chat-Stream"
@@ -28,6 +29,23 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 	const event = parsed as Record<string, unknown>
 	if (event.type === "text" && typeof event.text === "string") {
 		return { type: "text", text: event.text }
+	}
+	if (event.type === "tool_call" && typeof event.id === "string" && typeof event.name === "string") {
+		return { type: "tool_call", id: event.id, name: event.name, args: event.args ?? {} }
+	}
+	if (
+		event.type === "tool_result" &&
+		typeof event.id === "string" &&
+		typeof event.name === "string" &&
+		typeof event.result === "string"
+	) {
+		return {
+			type: "tool_result",
+			id: event.id,
+			name: event.name,
+			result: event.result,
+			...(event.isError === true ? { isError: true } : {}),
+		}
 	}
 	if (event.type === "compact" && typeof event.payload === "string") {
 		return { type: "compact", payload: event.payload }
@@ -89,6 +107,12 @@ export async function readChatStream(
 		sawEvent = true
 		if (event.type === "text") {
 			visibleText += event.text
+			options.onVisibleText?.(visibleText)
+		} else if (event.type === "tool_call") {
+			visibleText += formatToolCallTrace(event.name, event.args)
+			options.onVisibleText?.(visibleText)
+		} else if (event.type === "tool_result") {
+			visibleText += formatToolResultTrace(event.name, event.result)
 			options.onVisibleText?.(visibleText)
 		} else if (event.type === "context") {
 			options.onContextUsage?.(event.usage)

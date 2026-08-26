@@ -31,6 +31,7 @@ function fakeRun(sessionId = ""): ChatRun {
 		rootAssistantMessageId: sessionId ? 1 : 0,
 		abort: new AbortController(),
 		streamEvents: [],
+		messageEventStart: 0,
 		listeners: new Set(),
 		status: "running",
 		createdAt: 1000,
