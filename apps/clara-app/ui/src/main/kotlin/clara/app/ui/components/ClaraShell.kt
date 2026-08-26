@@ -1,6 +1,5 @@
 package clara.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -125,6 +127,13 @@ fun ClaraShell(
 	val archivedChatSessions = chatSessions.filter(ChatSession::archived)
 	val focusManager = LocalFocusManager.current
 	val keyboard = LocalSoftwareKeyboardController.current
+	val drawerItemColors =
+		NavigationDrawerItemDefaults.colors(
+			selectedContainerColor = Color.Transparent,
+			unselectedContainerColor = Color.Transparent,
+			selectedIconColor = MaterialTheme.colorScheme.primary,
+			selectedTextColor = MaterialTheme.colorScheme.primary,
+		)
 	val dismissInput = {
 		focusManager.clearFocus(force = true)
 		keyboard?.hide()
@@ -133,22 +142,24 @@ fun ClaraShell(
 		drawerState = drawerState,
 		drawerContent = {
 			ModalDrawerSheet {
-				Column(
-					modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-					verticalArrangement = Arrangement.spacedBy(5.dp),
+				Row(
+					modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+					horizontalArrangement = Arrangement.spacedBy(10.dp),
+					verticalAlignment = Alignment.CenterVertically,
 				) {
-					Text("CLARA", style = MaterialTheme.typography.titleMedium)
+					Text("CLARA", style = MaterialTheme.typography.labelLarge)
 					ConnectionLabel(connection, accessible = false)
 				}
 				HorizontalDivider()
 				LazyColumn(
-					modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp).testTag("navigation-drawer"),
-					verticalArrangement = Arrangement.spacedBy(2.dp),
+					modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp).testTag("navigation-drawer"),
 				) {
 					drawerDestinations.forEach { drawerItem ->
 						item(key = drawerItem.destination.name) {
 							NavigationDrawerItem(
-								modifier = Modifier.semantics { contentDescription = "Navigate to ${drawerItem.destination.label}" },
+								modifier = Modifier.height(48.dp).semantics { contentDescription = "Navigate to ${drawerItem.destination.label}" },
+								shape = RectangleShape,
+								colors = drawerItemColors,
 								label = { Text(drawerItem.destination.label) },
 								selected =
 									navigation.destination == drawerItem.destination &&
@@ -192,8 +203,11 @@ fun ClaraShell(
 								NavigationDrawerItem(
 									modifier =
 										Modifier
-											.padding(start = 32.dp)
+											.padding(start = 24.dp)
+											.height(44.dp)
 											.semantics { contentDescription = "Open chat: ${session.name}" },
+									shape = RectangleShape,
+									colors = drawerItemColors,
 									label = { Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
 									selected = navigation.destination == AppDestination.CHAT && activeChatSessionId == session.id,
 									onClick = {
@@ -211,12 +225,15 @@ fun ClaraShell(
 									NavigationDrawerItem(
 										modifier =
 											Modifier
-												.padding(start = 32.dp)
+												.padding(start = 24.dp)
+												.height(44.dp)
 												.semantics {
 													contentDescription =
 														if (archivedChatsExpanded) "Collapse archived chats" else "Expand archived chats"
 												},
 										label = { Text("Archived (${archivedChatSessions.size})") },
+										shape = RectangleShape,
+										colors = drawerItemColors,
 										selected =
 											navigation.destination == AppDestination.CHAT &&
 												archivedChatSessions.any { it.id == activeChatSessionId },
@@ -233,11 +250,14 @@ fun ClaraShell(
 							}
 							if (archivedChatsExpanded) {
 								items(archivedChatSessions, key = { "archived-chat-${it.id}" }) { session ->
-									NavigationDrawerItem(
-										modifier =
-											Modifier
-												.padding(start = 64.dp)
-												.semantics { contentDescription = "Open archived chat: ${session.name}" },
+								NavigationDrawerItem(
+									modifier =
+										Modifier
+											.padding(start = 48.dp)
+											.height(44.dp)
+											.semantics { contentDescription = "Open archived chat: ${session.name}" },
+									shape = RectangleShape,
+									colors = drawerItemColors,
 										label = { Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
 										selected = navigation.destination == AppDestination.CHAT && activeChatSessionId == session.id,
 										onClick = {
@@ -336,11 +356,10 @@ fun QuietCard(
 	content: @Composable () -> Unit,
 ) {
 	Surface(
-		shape = MaterialTheme.shapes.medium,
+		color = Color.Transparent,
 		tonalElevation = 0.dp,
-		border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)),
 		modifier = modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
 	) {
-		Box(Modifier.padding(16.dp)) { content() }
+		Box(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) { content() }
 	}
 }

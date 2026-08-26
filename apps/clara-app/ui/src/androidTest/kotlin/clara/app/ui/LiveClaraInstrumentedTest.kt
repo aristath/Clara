@@ -170,7 +170,7 @@ class LiveClaraInstrumentedTest {
 				"Profile" to "Account",
 				"Settings" to "Model and services",
 				"Connect" to "Clara Pipe is running",
-				"Diagnostics" to "Clara's runtime",
+				"Diagnostics" to "Runtime",
 			)
 		for (destination in destinations) {
 			compose.onNodeWithContentDescription("Open navigation menu").performClick()
