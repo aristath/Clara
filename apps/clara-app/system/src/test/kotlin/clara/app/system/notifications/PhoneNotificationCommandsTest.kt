@@ -37,4 +37,17 @@ class PhoneNotificationCommandsTest {
 		assertEquals("command", commands.single().id)
 		assertNull(commands.single().actionId)
 	}
+
+	@Test
+	fun `reports why local confirmation cannot be delivered`() {
+		assertEquals(
+			"Notification awareness is off, so confirmation could not be shown.",
+			phoneNotificationConfirmationUnavailableMessage(awarenessEnabled = false, notificationsAvailable = true),
+		)
+		assertEquals(
+			"Clara notifications are disabled, so confirmation could not be shown.",
+			phoneNotificationConfirmationUnavailableMessage(awarenessEnabled = true, notificationsAvailable = false),
+		)
+		assertNull(phoneNotificationConfirmationUnavailableMessage(awarenessEnabled = true, notificationsAvailable = true))
+	}
 }

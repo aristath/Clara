@@ -58,23 +58,33 @@ object PhoneNotificationCommands {
 		createChannel(context)
 		val commands = parsePhoneNotificationCommands(db.rows("phoneCommands").values)
 		val byId = commands.associateBy(PhoneNotificationCommand::id)
-		val deliveries = db.phoneNotificationCommandDeliveries()
+		val deliveries = db.phoneNotificationCommandDeliveries().toMutableMap()
+		val activeTags = context.getSystemService(NotificationManager::class.java).activeNotifications.mapNotNull { it.tag }.toSet()
 		var changed = 0
 
-		for ((id, delivery) in deliveries) {
-			if (id !in byId) {
-				cancel(context, id, delivery.notificationId)
-				db.removePhoneNotificationCommandDelivery(id)
-				changed += 1
-			} else if (delivery.status == "processing") {
-				report(
-					context,
-					db,
-					id,
-					PhoneNotificationActionResult("failed", "Confirmation was interrupted; the action was not repeated."),
-				)
-				cancel(context, id, delivery.notificationId)
-				changed += 1
+		for ((id, delivery) in deliveries.toMap()) {
+			when {
+				id !in byId -> {
+					cancel(context, id, delivery.notificationId)
+					db.removePhoneNotificationCommandDelivery(id)
+					deliveries.remove(id)
+					changed += 1
+				}
+				delivery.status == "processing" -> {
+					report(
+						context,
+						db,
+						id,
+						PhoneNotificationActionResult("failed", "Confirmation was interrupted; the action was not repeated."),
+					)
+					cancel(context, id, delivery.notificationId)
+					changed += 1
+				}
+				delivery.status == "awaiting" && TAG_PREFIX + id !in activeTags -> {
+					db.removePhoneNotificationCommandDelivery(id)
+					deliveries.remove(id)
+					changed += 1
+				}
 			}
 		}
 
@@ -85,8 +95,16 @@ object PhoneNotificationCommands {
 				changed += 1
 				continue
 			}
-			if (!PhoneNotificationSettings(context).preferences().enabled) continue
-			if (!canPost(context)) continue
+			val unavailable =
+				phoneNotificationConfirmationUnavailableMessage(
+					awarenessEnabled = PhoneNotificationSettings(context).preferences().enabled,
+					notificationsAvailable = canPost(context),
+				)
+			if (unavailable != null) {
+				report(context, db, command.id, PhoneNotificationActionResult("failed", unavailable))
+				changed += 1
+				continue
+			}
 			val notificationId = stableLocalNotificationId("phone-command:${command.id}")
 			postConfirmation(context, command, notificationId)
 			db.markPhoneNotificationCommandAwaiting(command.id, notificationId, now)
@@ -145,9 +163,12 @@ object PhoneNotificationCommands {
 		if (queued && live == null) ClaraBackgroundSync.enqueueCatchUp(context)
 	}
 
-	private fun canPost(context: Context): Boolean =
-		ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
-			NotificationManagerCompat.from(context).areNotificationsEnabled()
+	private fun canPost(context: Context): Boolean {
+		val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)
+		return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+			NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+			channel?.importance != NotificationManager.IMPORTANCE_NONE
+	}
 
 	private fun createChannel(context: Context) {
 		context.getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -223,6 +244,16 @@ object PhoneNotificationCommands {
 		NotificationManagerCompat.from(context).cancel(TAG_PREFIX + commandId, notificationId)
 	}
 }
+
+internal fun phoneNotificationConfirmationUnavailableMessage(
+	awarenessEnabled: Boolean,
+	notificationsAvailable: Boolean,
+): String? =
+	when {
+		!awarenessEnabled -> "Notification awareness is off, so confirmation could not be shown."
+		!notificationsAvailable -> "Clara notifications are disabled, so confirmation could not be shown."
+		else -> null
+	}
 
 internal fun parsePhoneNotificationCommands(rows: Collection<String>): List<PhoneNotificationCommand> =
 	rows.mapNotNull { raw ->
