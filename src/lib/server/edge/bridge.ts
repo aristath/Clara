@@ -70,6 +70,14 @@ import {
 import { completePhoneNotificationCommand } from "$lib/server/phone-notifications/commands"
 import { completePhoneDeviceCommand } from "$lib/server/phone-device/commands"
 import { configurePhoneCalendars, purgePhoneCalendarsForDevice } from "$lib/server/phone-calendar/store"
+import {
+	completePhoneCalendarWrite,
+	linkClaraEventToPhoneCalendar,
+	promotePhoneCalendarLink,
+	removePhoneCalendarEvent,
+	resolvePhoneCalendarConflict,
+	upsertPhoneCalendarEvent,
+} from "$lib/server/phone-calendar/sync"
 
 export interface WriteResult {
 	ok: boolean
@@ -348,6 +356,80 @@ async function runOp(
 				ref: {
 					available: configured.filter((calendar) => calendar.available).length,
 					selected: configured.filter((calendar) => calendar.available && calendar.selected).length,
+				},
+			}
+		}
+		case "phone.calendar.event.upsert": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const event = jsonObj(payload.event)
+			if (!event) return { ok: false, error: "calendar_event_invalid" }
+			const link = upsertPhoneCalendarEvent({
+				devicePubkey,
+				providerCalendarId: requiredString(payload, "provider_calendar_id"),
+				event,
+			})
+			return { ok: true, ref: { linkId: link.id, eventId: link.entity_id, state: link.state } }
+		}
+		case "phone.calendar.event.remove": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return {
+				ok: true,
+				ref: removePhoneCalendarEvent({
+					devicePubkey,
+					providerCalendarId: requiredString(payload, "provider_calendar_id"),
+					providerEventId: requiredString(payload, "provider_event_id"),
+				}),
+			}
+		}
+		case "phone.calendar.write.result": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const action = requiredString(payload, "action")
+			if (action !== "create" && action !== "update" && action !== "delete") {
+				return { ok: false, error: "calendar_write_action_invalid" }
+			}
+			return {
+				ok: true,
+				ref: {
+					completed: completePhoneCalendarWrite({
+						devicePubkey,
+						linkId: requiredString(payload, "link_id"),
+						action,
+						event: payload.event,
+					}),
+				},
+			}
+		}
+		case "phone.calendar.link": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const link = linkClaraEventToPhoneCalendar({
+				devicePubkey,
+				providerCalendarId: requiredString(payload, "provider_calendar_id"),
+				eventId: requiredInt(payload, "event_id"),
+			})
+			return { ok: true, ref: { linkId: link.id, state: link.state } }
+		}
+		case "phone.calendar.promote": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const link = promotePhoneCalendarLink({ devicePubkey, linkId: requiredString(payload, "link_id") })
+			return { ok: true, ref: { linkId: link.id, state: link.state } }
+		}
+		case "phone.calendar.conflict.resolve": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const resolution = requiredString(payload, "resolution")
+			if (resolution !== "android" && resolution !== "clara" && resolution !== "duplicate") {
+				return { ok: false, error: "calendar_conflict_resolution_invalid" }
+			}
+			const resolved = resolvePhoneCalendarConflict({
+				devicePubkey,
+				linkId: requiredString(payload, "link_id"),
+				resolution,
+			})
+			return {
+				ok: true,
+				ref: {
+					linkId: resolved.link.id,
+					state: resolved.link.state,
+					duplicateEventId: resolved.duplicateEventId ?? null,
 				},
 			}
 		}

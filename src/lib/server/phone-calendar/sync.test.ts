@@ -1,0 +1,280 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import type { Database as DatabaseType } from "better-sqlite3"
+import { createSessionsDb } from "$lib/server/core/user-db"
+import { createEventDb, type EventHandle } from "$lib/server/events/store"
+import { configurePhoneCalendars } from "./store"
+import {
+	completePhoneCalendarWrite,
+	linkClaraEventToPhoneCalendar,
+	phoneCalendarLinksForSync,
+	promotePhoneCalendarLink,
+	removePhoneCalendarEvent,
+	resolvePhoneCalendarConflict,
+	upsertPhoneCalendarEvent,
+} from "./sync"
+
+const PHONE = "phone-a"
+
+function descriptor(writable = true) {
+	return {
+		provider_calendar_id: "10",
+		account_name: "ari@example.com",
+		account_type: "com.google",
+		owner_account: "ari@example.com",
+		display_name: "Personal",
+		color: null,
+		access_level: writable ? 700 : 200,
+		is_primary: true,
+		time_zone: "Europe/Athens",
+		writable,
+		selected: true,
+	}
+}
+
+function phoneEvent(overrides: Record<string, unknown> = {}) {
+	return {
+		schema_version: 1,
+		provider_event_id: "42",
+		title: "Planning",
+		description: "Notes",
+		location: "Office",
+		all_day: false,
+		dtstart: Date.UTC(2026, 7, 27, 7),
+		dtend: Date.UTC(2026, 7, 27, 8),
+		duration: null,
+		event_time_zone: "Europe/Athens",
+		end_time_zone: "Europe/Athens",
+		rrule: null,
+		rdate: null,
+		exrule: null,
+		exdate: null,
+		availability: 0,
+		access_level: 700,
+		status: 1,
+		organizer: null,
+		guests_can_modify: false,
+		guests_can_invite_others: true,
+		guests_can_see_guests: true,
+		original_id: null,
+		original_sync_id: null,
+		original_instance_time: null,
+		original_all_day: null,
+		custom_app_package: null,
+		custom_app_uri: null,
+		conference_uri: null,
+		event_color: null,
+		attendees: [],
+		reminders: [{ minutes: 15, method: 1 }],
+		extended: {},
+		...overrides,
+	}
+}
+
+describe("bidirectional phone calendar links", () => {
+	let db: DatabaseType
+	let events: EventHandle
+
+	beforeEach(() => {
+		db = createSessionsDb(":memory:").db
+		events = createEventDb(":memory:")
+		configurePhoneCalendars(PHONE, [descriptor()], 1_000, db)
+	})
+
+	afterEach(() => {
+		db.close()
+		events.db.close()
+	})
+
+	it("imports device events once with stable device-only ownership", () => {
+		const first = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		const second = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			3_000,
+			db,
+			events,
+		)
+		expect(second.id).toBe(first.id)
+		expect(second).toMatchObject({ ownership: "device_only", state: "active", provider_event_id: "42" })
+		expect(events.queryItems({})).toHaveLength(1)
+		expect(events.getItem(first.entity_id)).toMatchObject({ title: "Planning", duration: "PT1H" })
+	})
+
+	it("tracks a provider event moved between explicitly selected calendars by stable event id", () => {
+		configurePhoneCalendars(
+			PHONE,
+			[descriptor(), { ...descriptor(), provider_calendar_id: "20", display_name: "Work" }],
+			1_500,
+			db,
+		)
+		const first = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		const moved = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "20", event: phoneEvent() },
+			3_000,
+			db,
+			events,
+		)
+		expect(moved).toMatchObject({ id: first.id, provider_calendar_id: "20", provider_event_id: "42" })
+		expect(events.queryItems({})).toHaveLength(1)
+		expect(
+			removePhoneCalendarEvent(
+				{ devicePubkey: PHONE, providerCalendarId: "10", providerEventId: "42" },
+				4_000,
+				db,
+				events,
+			),
+		).toEqual({ removed: false, conflict: false })
+	})
+
+	it("tracks Android edits and refuses to silently overwrite a device-only event edited in Clara", () => {
+		const link = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent({ location: "Cafe" }) },
+			3_000,
+			db,
+			events,
+		)
+		expect(events.getItem(link.entity_id)?.metadata.location).toBe("Cafe")
+		events.updateItem(link.entity_id, { title: "Changed in Clara" })
+		const conflict = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent({ location: "Home" }) },
+			4_000,
+			db,
+			events,
+		)
+		expect(conflict.state).toBe("conflict")
+		expect(conflict.conflict_json).toContain("device_only_changed_in_clara")
+	})
+
+	it("promotes a device event and three-way merges independent concurrent edits", () => {
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		promotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 2_100, db)
+		events.updateItem(imported.entity_id, { description: "Changed in Clara" })
+		const merged = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent({ location: "Cafe" }) },
+			3_000,
+			db,
+			events,
+		)
+		expect(merged.state).toBe("pending_update")
+		expect(events.getItem(imported.entity_id)).toMatchObject({ description: "Changed in Clara" })
+		expect(events.getItem(imported.entity_id)?.metadata.location).toBe("Cafe")
+		expect(phoneCalendarLinksForSync(PHONE, db, events)[0]).toMatchObject({
+			state: "pending_update",
+			desired_event: { description: "Changed in Clara", location: "Cafe" },
+		})
+	})
+
+	it("surfaces same-field conflicts and supports preserving both versions", () => {
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		promotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 2_100, db)
+		events.updateItem(imported.entity_id, { title: "Clara title" })
+		const conflicted = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent({ title: "Android title" }) },
+			3_000,
+			db,
+			events,
+		)
+		expect(conflicted.state).toBe("conflict")
+		expect(conflicted.conflict_json).toContain('"fields":["title"]')
+
+		const resolved = resolvePhoneCalendarConflict(
+			{ devicePubkey: PHONE, linkId: imported.id, resolution: "duplicate" },
+			4_000,
+			db,
+			events,
+		)
+		expect(resolved.link.state).toBe("active")
+		expect(events.getItem(imported.entity_id)?.title).toBe("Android title")
+		expect(events.getItem(resolved.duplicateEventId!)?.title).toBe("Clara title")
+	})
+
+	it("creates and completes a provider link for an existing Clara event", () => {
+		const event = events.createItem({ title: "Clara", at: { year: 2026, month: 8, day: 27 }, allDay: true })
+		const link = linkClaraEventToPhoneCalendar(
+			{ devicePubkey: PHONE, providerCalendarId: "10", eventId: event.id },
+			2_000,
+			db,
+			events,
+		)
+		const pending = phoneCalendarLinksForSync(PHONE, db, events)[0]
+		expect(pending).toMatchObject({ state: "pending_create" })
+		expect(
+			completePhoneCalendarWrite(
+				{
+					devicePubkey: PHONE,
+					linkId: link.id,
+					action: "create",
+					event: { ...pending.desired_event, provider_event_id: "42" },
+				},
+				3_000,
+				db,
+				events,
+			),
+		).toBe(true)
+		expect(phoneCalendarLinksForSync(PHONE, db, events)[0]).toMatchObject({
+			state: "active",
+			provider_event_id: "42",
+		})
+	})
+
+	it("propagates safe device deletion but conflicts with unsynchronized Clara edits", () => {
+		const imported = upsertPhoneCalendarEvent(
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			2_000,
+			db,
+			events,
+		)
+		promotePhoneCalendarLink({ devicePubkey: PHONE, linkId: imported.id }, 2_100, db)
+		events.updateItem(imported.entity_id, { title: "Unsynced" })
+		expect(
+			removePhoneCalendarEvent(
+				{ devicePubkey: PHONE, providerCalendarId: "10", providerEventId: "42" },
+				3_000,
+				db,
+				events,
+			),
+		).toEqual({ removed: false, conflict: true })
+		expect(events.getItem(imported.entity_id)?.title).toBe("Unsynced")
+
+		resolvePhoneCalendarConflict(
+			{ devicePubkey: PHONE, linkId: imported.id, resolution: "android" },
+			4_000,
+			db,
+			events,
+		)
+		expect(events.getItem(imported.entity_id)).toBeNull()
+		expect(
+			removePhoneCalendarEvent(
+				{ devicePubkey: PHONE, providerCalendarId: "10", providerEventId: "42" },
+				5_000,
+				db,
+				events,
+			),
+		).toEqual({ removed: false, conflict: false })
+	})
+})
