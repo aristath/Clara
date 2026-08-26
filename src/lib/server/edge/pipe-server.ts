@@ -769,6 +769,7 @@ async function relayStream(
 	const decoder = new TextDecoder()
 	let buffer = ""
 	let assistantMessageId = run.rootAssistantMessageId
+	let eventIndex = 0
 	try {
 		for (;;) {
 			const { done, value } = await reader.read()
@@ -780,7 +781,15 @@ async function relayStream(
 				buffer = buffer.slice(nl + 1)
 				const event = parseChatStreamLine(line)
 				if (event && !conn.closing) {
-					sendFrame(conn, { t: "stream.chunk", sessionId, runId: run.id, assistantMessageId, event })
+					sendFrame(conn, {
+						t: "stream.chunk",
+						sessionId,
+						runId: run.id,
+						assistantMessageId,
+						eventIndex,
+						event,
+					})
+					eventIndex += 1
 					if (event.type === "steer") assistantMessageId = event.assistantMessageId
 				}
 			}
