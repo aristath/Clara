@@ -133,6 +133,8 @@ function mapEvent(row: Record<string, unknown>): Record<string, unknown> {
 		duration: row.duration,
 		recurrence: jsonColumn(row.recurrence),
 		metadata: jsonColumn(row.metadata),
+		created_at: row.created_at,
+		updated_at: row.updated_at,
 	}
 }
 

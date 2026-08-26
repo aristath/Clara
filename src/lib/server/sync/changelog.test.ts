@@ -192,6 +192,8 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		const events = stateDeltaOf(res, "events")
 		expect(events.snapshot).toHaveLength(1)
 		expect(JSON.parse(String(events.snapshot?.[0].at))).toMatchObject({ start: "2026-08-21T10:00" })
+		expect(events.snapshot?.[0].created_at).toBe(1)
+		expect(events.snapshot?.[0].updated_at).toBe(1)
 
 		// Identity: latest version per key only.
 		const identity = stateDeltaOf(res, "identity")
