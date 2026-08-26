@@ -15,6 +15,10 @@ Environment=TERM=xterm-256color
 # systemd reap it; the orphan keeps :3000 bound and every relaunch dies on EADDRINUSE,
 # causing a restart loop. Kill any stale TUI and let the port free before relaunching.
 ExecStartPre=-/usr/bin/podman exec --user aristath clara /usr/bin/pkill -TERM -f build/tui.js
+# Tor runs in its own process group so Core can reap wrapper-launched children. If Core
+# was forcibly killed, reap that exact stale supervisor child before it can keep the
+# Tor data-directory lock and prevent phone pairing after the restart.
+ExecStartPre=-/usr/bin/podman exec --user aristath clara /usr/bin/pkill -TERM -f '^tor -f /var/home/aristath/.clara/edge/tor/torrc$'
 ExecStartPre=/usr/bin/sleep 1
 ExecStart=/usr/bin/ptyxis --standalone --fullscreen -T Clara -- /usr/bin/podman exec -it --user aristath --env HOME=/var/home/aristath --env TERM=xterm-256color -w /var/home/aristath clara /usr/bin/bash -lc "cd /var/home/aristath/clara && exec npm start"
 Restart=always
