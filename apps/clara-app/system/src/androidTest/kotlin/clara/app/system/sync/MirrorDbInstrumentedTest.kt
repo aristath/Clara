@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import clara.app.system.security.SensitivePayloadCodec
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,11 +24,13 @@ class MirrorDbInstrumentedTest {
 	fun reset() {
 		context = ApplicationProvider.getApplicationContext()
 		context.deleteDatabase(MirrorDb.NAME)
+		SensitivePayloadCodec.clear(context)
 	}
 
 	@After
 	fun clean() {
 		context.deleteDatabase(MirrorDb.NAME)
+		SensitivePayloadCodec.clear(context)
 	}
 
 	@Test
@@ -107,6 +110,37 @@ class MirrorDbInstrumentedTest {
 			assertEquals(0, reopened.prunePhoneNotificationRecords(now = 1_100, retentionMs = 800))
 			assertEquals(1, reopened.prunePhoneNotificationRecords(now = 1_101, retentionMs = 800))
 			assertEquals(null, reopened.phoneNotificationRecord("key-1", 90))
+		}
+	}
+
+	@Test
+	fun notificationContentIsKeystoreEncryptedAtRestAndTransparentToTheQueue() {
+		val secret = "private message only Clara should decode"
+		val payload = buildJsonObject { put("text", secret) }
+		MirrorDb(context).use { db ->
+			db.upsertPhoneNotificationRecord("record-secret", "key-secret", "org.example.chat", 90, payload.toString(), 200)
+			assertTrue(db.enqueueOutbox("phone.notification.upsert", payload, "notification-secret-write"))
+			val rawRecord =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM phone_notification_records WHERE record_id = 'record-secret'",
+					null,
+				).use { cursor -> cursor.moveToFirst(); cursor.getString(0) }
+			val rawOutbox =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM outbox WHERE idem_key = 'notification-secret-write'",
+					null,
+				).use { cursor -> cursor.moveToFirst(); cursor.getString(0) }
+			assertFalse(rawRecord.contains(secret))
+			assertFalse(rawOutbox.contains(secret))
+			assertTrue(SensitivePayloadCodec.isEncoded(rawRecord))
+			assertTrue(SensitivePayloadCodec.isEncoded(rawOutbox))
+			assertEquals(payload.toString(), db.activePhoneNotificationRecord("key-secret")?.payload)
+			assertEquals(payload.toString(), db.pendingOutbox().single().payload)
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertEquals(payload.toString(), reopened.activePhoneNotificationRecord("key-secret")?.payload)
+			assertEquals(payload.toString(), reopened.pendingOutbox().single().payload)
 		}
 	}
 
