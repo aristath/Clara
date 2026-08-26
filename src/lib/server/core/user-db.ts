@@ -254,6 +254,7 @@ function buildHandle(db: DatabaseType) {
 	    id                   TEXT PRIMARY KEY,
 	    device_pubkey        TEXT NOT NULL,
 	    provider_calendar_id TEXT NOT NULL,
+	    android_calendar_id  TEXT,
 	    provider_event_id    TEXT,
 	    entity_type          TEXT NOT NULL CHECK(entity_type IN ('event', 'todo')),
 	    entity_id            INTEGER NOT NULL,
@@ -271,6 +272,13 @@ function buildHandle(db: DatabaseType) {
 	    UNIQUE (device_pubkey, entity_type, entity_id)
 	  )
 	`)
+	const phoneCalendarLinkCols = db.prepare(`PRAGMA table_info(phone_calendar_links)`).all() as { name: string }[]
+	if (!phoneCalendarLinkCols.some((col) => col.name === "android_calendar_id")) {
+		db.exec(`ALTER TABLE phone_calendar_links ADD COLUMN android_calendar_id TEXT`)
+		db.exec(
+			`UPDATE phone_calendar_links SET android_calendar_id = provider_calendar_id WHERE provider_event_id IS NOT NULL`,
+		)
+	}
 	db.exec(
 		`CREATE INDEX IF NOT EXISTS idx_phone_calendar_links_device_state ON phone_calendar_links(device_pubkey, state, updated_at)`,
 	)

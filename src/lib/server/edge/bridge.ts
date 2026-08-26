@@ -73,6 +73,7 @@ import { configurePhoneCalendars, purgePhoneCalendarsForDevice } from "$lib/serv
 import {
 	completePhoneCalendarWrite,
 	linkClaraEventToPhoneCalendar,
+	movePhoneCalendarLink,
 	promotePhoneCalendarLink,
 	removePhoneCalendarEvent,
 	resolvePhoneCalendarConflict,
@@ -413,6 +414,15 @@ async function runOp(
 		case "phone.calendar.promote": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			const link = promotePhoneCalendarLink({ devicePubkey, linkId: requiredString(payload, "link_id") })
+			return { ok: true, ref: { linkId: link.id, state: link.state } }
+		}
+		case "phone.calendar.move": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const link = movePhoneCalendarLink({
+				devicePubkey,
+				linkId: requiredString(payload, "link_id"),
+				providerCalendarId: requiredString(payload, "provider_calendar_id"),
+			})
 			return { ok: true, ref: { linkId: link.id, state: link.state } }
 		}
 		case "phone.calendar.conflict.resolve": {

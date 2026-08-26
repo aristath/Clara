@@ -237,7 +237,13 @@ class PhoneCalendarEvents(
 				}
 			val linkId = link.string("id") ?: continue
 			val desired = link["desired_event"] as? JsonObject
-			val identity = if (action == "delete") "delete:${link.string("provider_event_id")}" else desired?.let(::phoneCalendarEventEtag) ?: continue
+			val targetCalendarId = link.string("provider_calendar_id") ?: continue
+			val identity =
+				if (action == "delete") {
+					"delete:${link.string("provider_event_id")}"
+				} else {
+					"$targetCalendarId:${desired?.let(::phoneCalendarEventEtag) ?: continue}"
+				}
 			if (!db.claimPhoneCalendarLinkWrite(linkId, action, identity)) continue
 			val outcome =
 				runCatching {
@@ -247,6 +253,9 @@ class PhoneCalendarEvents(
 						link.string("provider_event_id")?.let { db.removePhoneCalendarEventCache(calendarId, it) }
 					} else {
 						val savedId = saved.string("provider_event_id") ?: error("Saved Android calendar event id is missing")
+						link.string("android_calendar_id")
+							?.takeIf { it != calendarId }
+							?.let { previousCalendarId -> db.removePhoneCalendarEventCache(previousCalendarId, savedId) }
 						db.markPhoneCalendarEventSeen(calendarId, savedId, phoneCalendarEventEtag(saved), nextGeneration())
 					}
 					saved
@@ -437,7 +446,8 @@ class PhoneCalendarEvents(
 			if (action == "create") createOrRecoverEvent(link, event)
 			else {
 				val id = providerEventId?.toLongOrNull() ?: error("Linked Android event id is missing")
-				updateEvent(id, event)
+				val calendarId = link.string("provider_calendar_id")?.toLongOrNull() ?: error("Linked Android calendar id is invalid")
+				updateEvent(id, event, calendarId)
 				id
 			}
 		val row = queryEvents(providerEventId = eventId.toString()).singleOrNull() ?: error("Android did not return the saved calendar event")
@@ -462,7 +472,7 @@ class PhoneCalendarEvents(
 				null,
 			)?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
 		if (existing != null) {
-			updateEvent(existing, event)
+			updateEvent(existing, event, calendarId)
 			return existing
 		}
 		val operations = ArrayList<ContentProviderOperation>()
@@ -506,7 +516,11 @@ class PhoneCalendarEvents(
 			putNullable(CalendarContract.Events.EVENT_COLOR, event.intOrNull("event_color"))
 		}
 
-	private fun updateEvent(eventId: Long, event: JsonObject) {
+	private fun updateEvent(
+		eventId: Long,
+		event: JsonObject,
+		providerCalendarId: Long,
+	) {
 		val currentRow = queryEvents(providerEventId = eventId.toString()).singleOrNull() ?: error("Android calendar event no longer exists")
 		val current =
 			phoneCalendarEventPayload(
@@ -518,7 +532,7 @@ class PhoneCalendarEvents(
 		val operations = ArrayList<ContentProviderOperation>()
 		operations +=
 			ContentProviderOperation.newUpdate(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId))
-				.withValues(eventValues(event))
+				.withValues(eventValues(event).apply { put(CalendarContract.Events.CALENDAR_ID, providerCalendarId) })
 				.withExpectedCount(1)
 				.build()
 		if (!sameJson(current["attendees"], event["attendees"])) {

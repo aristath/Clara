@@ -97,6 +97,48 @@ describe("createSessionsDb", () => {
 		}
 	})
 
+	it("migrates existing calendar links with their confirmed Android calendar", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-calendar-link-migration-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const legacy = new Database(path)
+			legacy.exec(`
+				CREATE TABLE phone_calendar_links (
+					id TEXT PRIMARY KEY,
+					device_pubkey TEXT NOT NULL,
+					provider_calendar_id TEXT NOT NULL,
+					provider_event_id TEXT,
+					entity_type TEXT NOT NULL,
+					entity_id INTEGER NOT NULL,
+					ownership TEXT NOT NULL,
+					state TEXT NOT NULL,
+					android_etag TEXT,
+					clara_etag TEXT,
+					base_json TEXT,
+					conflict_json TEXT,
+					created_at INTEGER NOT NULL,
+					updated_at INTEGER NOT NULL
+				);
+				INSERT INTO phone_calendar_links VALUES
+				('linked', 'phone', '10', '42', 'event', 1, 'linked', 'active', NULL, NULL, NULL, NULL, 1, 1),
+				('creating', 'phone', '20', NULL, 'event', 2, 'linked', 'pending_create', NULL, NULL, NULL, NULL, 1, 1);
+			`)
+			legacy.close()
+
+			const handle = createSessionsDb(path)
+			const rows = handle.db
+				.prepare(`SELECT id, android_calendar_id FROM phone_calendar_links ORDER BY id`)
+				.all() as { id: string; android_calendar_id: string | null }[]
+			expect(rows).toEqual([
+				{ id: "creating", android_calendar_id: null },
+				{ id: "linked", android_calendar_id: "10" },
+			])
+			handle.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
 	it("caches profile handles by sanitized user id", () => {
 		expect(getSessionsHandle("User-1")).toBe(getSessionsHandle("user-1"))
 		expect(getSessionsHandle(" User-1 ")).toBe(getSessionsHandle("user-1"))

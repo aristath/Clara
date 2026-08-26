@@ -29,6 +29,7 @@ export interface PhoneCalendarLink {
 	id: string
 	device_pubkey: string
 	provider_calendar_id: string
+	android_calendar_id: string | null
 	provider_event_id: string | null
 	entity_type: "event" | "todo"
 	entity_id: number
@@ -242,6 +243,7 @@ export function linkPhoneCalendarEntity(
 		id: randomUUID(),
 		device_pubkey: target,
 		provider_calendar_id: calendarId,
+		android_calendar_id: providerEventId ? calendarId : null,
 		provider_event_id: providerEventId,
 		entity_type: args.entityType,
 		entity_id: args.entityId,
@@ -257,14 +259,15 @@ export function linkPhoneCalendarEntity(
 	db.prepare(
 		`
 		INSERT INTO phone_calendar_links
-		(id, device_pubkey, provider_calendar_id, provider_event_id, entity_type, entity_id, ownership, state,
+		(id, device_pubkey, provider_calendar_id, android_calendar_id, provider_event_id, entity_type, entity_id, ownership, state,
 		 android_etag, clara_etag, base_json, conflict_json, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?)
 	`,
 	).run(
 		link.id,
 		link.device_pubkey,
 		link.provider_calendar_id,
+		link.android_calendar_id,
 		link.provider_event_id,
 		link.entity_type,
 		link.entity_id,
