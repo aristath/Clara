@@ -49,6 +49,25 @@ class AssistContextExtractorTest {
 		)
 	}
 
+	@Test
+	fun `bounds metadata and removes control characters`() {
+		assertEquals("Browseralert(1)", cleanMetadata("  Browser\nalert(1)  ", 160))
+		assertEquals("https://example", cleanMetadata("https://example\u0000.test", 15))
+		assertEquals("abc", cleanMetadata("abcdef", 3))
+		assertEquals(null, cleanMetadata("\n\t", 20))
+	}
+
+	@Test
+	fun `bounds adversarial assist trees before traversing every child`() {
+		val root = Node(children = (0 until 1_500).map { index -> Node(text = "Item $index") })
+
+		val lines = AssistContextExtractor.collectVisibleText(listOf(root)).lines()
+
+		assertEquals(999, lines.size)
+		assertEquals("Item 0", lines.first())
+		assertEquals("Item 998", lines.last())
+	}
+
 	private data class Node(
 		override val text: CharSequence? = null,
 		override val contentDescription: CharSequence? = null,

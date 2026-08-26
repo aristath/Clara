@@ -10,6 +10,11 @@ import clara.app.system.chat.ChatPart
 internal object AssistContextExtractor {
 	private const val MAX_NODES = 1_000
 	private const val MAX_TEXT_CHARS = 24_000
+	private const val MAX_WINDOWS = 32
+	private const val MAX_CHILDREN_PER_NODE = 1_000
+	private const val MAX_LABEL_CHARS = 160
+	private const val MAX_PACKAGE_CHARS = 255
+	private const val MAX_URI_CHARS = 2_048
 
 	fun extract(
 		context: Context,
@@ -18,7 +23,7 @@ internal object AssistContextExtractor {
 		capturedAt: Long = System.currentTimeMillis(),
 	): ChatPart.ExternalContext? {
 		val component = structure?.activityComponent ?: content?.intent?.component
-		val packageName = component?.packageName
+		val packageName = cleanMetadata(component?.packageName, MAX_PACKAGE_CHARS)
 		val label =
 			packageName
 				?.let { name ->
@@ -27,15 +32,21 @@ internal object AssistContextExtractor {
 						context.packageManager.getApplicationLabel(info).toString()
 					}.getOrNull()
 				}
-				?.takeIf(String::isNotBlank)
-				?: component?.shortClassName?.substringAfterLast('.')?.takeIf(String::isNotBlank)
+				?.let { cleanMetadata(it, MAX_LABEL_CHARS) }
+				?: cleanMetadata(component?.shortClassName?.substringAfterLast('.'), MAX_LABEL_CHARS)
 				?: "Current screen"
-		val uri = content?.webUri?.toString() ?: content?.sessionTransferUri?.toString() ?: content?.intent?.dataString
+		val uri =
+			cleanMetadata(
+				content?.webUri?.toString() ?: content?.sessionTransferUri?.toString() ?: content?.intent?.dataString,
+				MAX_URI_CHARS,
+			)
 		val roots =
 			if (structure == null) {
 				emptyList()
 			} else {
-				(0 until structure.windowNodeCount).map { index -> AndroidAssistNode(structure.getWindowNodeAt(index).rootViewNode) }
+				(0 until minOf(structure.windowNodeCount, MAX_WINDOWS)).map { index ->
+					AndroidAssistNode(structure.getWindowNodeAt(index).rootViewNode, MAX_CHILDREN_PER_NODE)
+				}
 			}
 		val text =
 			mergeContextText(
@@ -76,7 +87,11 @@ internal object AssistContextExtractor {
 					length += accepted.length + 1
 				}
 			}
-			for (index in node.children.indices.reversed()) stack.addLast(node.children[index])
+			val room = (MAX_NODES - visited - stack.size).coerceAtLeast(0)
+			if (room > 0) {
+				val children = node.children
+				for (index in minOf(children.size, room) - 1 downTo 0) stack.addLast(children[index])
+			}
 		}
 		return values.joinToString("\n")
 	}
@@ -100,6 +115,16 @@ internal object AssistContextExtractor {
 			?.takeIf(String::isNotEmpty)
 }
 
+internal fun cleanMetadata(
+	value: String?,
+	maxChars: Int,
+): String? =
+	value
+		?.replace(Regex("[\\u0000-\\u001F\\u007F]"), "")
+		?.trim()
+		?.take(maxChars)
+		?.takeIf(String::isNotEmpty)
+
 internal interface AssistNode {
 	val text: CharSequence?
 	val contentDescription: CharSequence?
@@ -113,6 +138,7 @@ internal interface AssistNode {
 
 private class AndroidAssistNode(
 	private val node: AssistStructure.ViewNode,
+	private val maxChildren: Int,
 ) : AssistNode {
 	override val text: CharSequence? get() = node.text
 	override val contentDescription: CharSequence? get() = node.contentDescription
@@ -123,7 +149,7 @@ private class AndroidAssistNode(
 	override val passwordLike: Boolean
 		get() = isPasswordInput(node.inputType) || node.autofillHints.orEmpty().any { it.contains("password", ignoreCase = true) }
 	override val children: List<AssistNode>
-		get() = (0 until node.childCount).map { index -> AndroidAssistNode(node.getChildAt(index)) }
+		get() = (0 until minOf(node.childCount, maxChildren)).map { index -> AndroidAssistNode(node.getChildAt(index), maxChildren) }
 }
 
 internal fun isPasswordInput(inputType: Int): Boolean {

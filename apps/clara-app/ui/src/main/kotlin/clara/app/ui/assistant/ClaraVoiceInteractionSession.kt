@@ -85,19 +85,23 @@ internal class ClaraVoiceInteractionSession(
 	private val main = Handler(Looper.getMainLooper())
 	private val paired = DataSyncService.hasPairing(context)
 	private val chat = if (paired) ChatModel(context) else null
+	private val draftStore = AssistantSessionDraftStore(context)
+	private val restoredDraft = draftStore.load()
 	private val detachChat = chat?.attach()
 	private val detachChanges = chat?.onChange { main.post { revision += 1 } }
 	private var revision by mutableIntStateOf(0)
-	private var query by mutableStateOf("")
-	private var assistContext by mutableStateOf<ChatPart.ExternalContext?>(null)
+	private var query by mutableStateOf(restoredDraft.query)
+	private var assistContext by mutableStateOf(restoredDraft.context)
 	private var conversationStarted by mutableStateOf(false)
 	private var handingOffToApp = false
+	private var discardDraft = false
 	private var listening by mutableStateOf(false)
 	private var error by mutableStateOf<String?>(null)
+	private val persistDraft = Runnable(::persistAssistantDraft)
 	private val speech =
 		AssistantSpeechController(
 			context = context,
-			onText = { query = it },
+			onText = ::updateQuery,
 			onListening = { listening = it },
 			onError = { error = it },
 		)
@@ -130,11 +134,11 @@ internal class ClaraVoiceInteractionSession(
 						listening = listening,
 						error = error,
 						conversationStarted = conversationStarted,
-						onQueryChange = { query = it; error = null },
+						onQueryChange = ::updateQuery,
 						onToggleListening = { speech.toggle(query) },
 						onSend = ::send,
 						onOpenApp = ::openFullApp,
-						onClose = ::hide,
+						onClose = ::dismiss,
 					)
 				}
 			}
@@ -147,6 +151,8 @@ internal class ClaraVoiceInteractionSession(
 	}
 
 	override fun onHide() {
+		main.removeCallbacks(persistDraft)
+		if (discardDraft) draftStore.clear() else persistAssistantDraft()
 		speech.destroy()
 		listening = false
 		lifecycleRegistry.currentState = Lifecycle.State.CREATED
@@ -163,12 +169,16 @@ internal class ClaraVoiceInteractionSession(
 		structure: AssistStructure?,
 		content: AssistContent?,
 	) {
-		assistContext = AssistContextExtractor.extract(context, structure, content)
+		if (!conversationStarted) {
+			assistContext = AssistContextExtractor.extract(context, structure, content)
+			persistAssistantDraft()
+		}
 	}
 
 	override fun onHandleAssist(state: AssistState) {
-		if (state.isFocused) {
+		if (state.isFocused && !conversationStarted) {
 			assistContext = AssistContextExtractor.extract(context, state.assistStructure, state.assistContent)
+			persistAssistantDraft()
 		}
 	}
 
@@ -177,13 +187,22 @@ internal class ClaraVoiceInteractionSession(
 	}
 
 	override fun onDestroy() {
+		main.removeCallbacks(persistDraft)
+		if (discardDraft) draftStore.clear() else persistAssistantDraft()
 		speech.destroy()
 		detachChanges?.invoke()
 		detachChat?.invoke()
 		chat?.close()
+		draftStore.close()
 		viewModelStore.clear()
 		lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
 		super.onDestroy()
+	}
+
+	override fun onBackPressed() {
+		discardDraft = true
+		draftStore.clear()
+		super.onBackPressed()
 	}
 
 	private fun send() {
@@ -203,6 +222,9 @@ internal class ClaraVoiceInteractionSession(
 		if (sent) {
 			conversationStarted = true
 			query = ""
+			assistContext = null
+			main.removeCallbacks(persistDraft)
+			draftStore.clear()
 			error = null
 		} else {
 			error = "Clara couldn’t queue this request. Try again."
@@ -216,12 +238,39 @@ internal class ClaraVoiceInteractionSession(
 				.putExtra(MainActivity.EXTRA_DESTINATION, "CHAT")
 		chat?.activeSessionId?.let { intent.putExtra(clara.app.system.notifications.ClaraNotifications.EXTRA_ENTITY_ID, it) }
 		handingOffToApp = true
+		discardDraft = true
+		main.removeCallbacks(persistDraft)
+		draftStore.clear()
 		runCatching { startAssistantActivity(intent) }
 			.onSuccess { hide() }
 			.onFailure {
 				handingOffToApp = false
+				discardDraft = false
+				persistAssistantDraft()
 				error = "Clara couldn’t open the full app. Try again."
 			}
+	}
+
+	private fun updateQuery(value: String) {
+		query = value
+		error = null
+		main.removeCallbacks(persistDraft)
+		main.postDelayed(persistDraft, DRAFT_PERSIST_DELAY_MS)
+	}
+
+	private fun persistAssistantDraft() {
+		draftStore.save(AssistantSessionDraft(query = query, context = assistContext.takeUnless { conversationStarted }))
+	}
+
+	private fun dismiss() {
+		main.removeCallbacks(persistDraft)
+		discardDraft = true
+		draftStore.clear()
+		hide()
+	}
+
+	private companion object {
+		const val DRAFT_PERSIST_DELAY_MS = 250L
 	}
 }
 
