@@ -197,7 +197,7 @@ class MirrorDb(
 			)
 		c.use {
 			if (!it.moveToFirst()) return null
-			return SyncState(it.getString(0), it.getLong(1), it.getLong(2), it.getLong(3), it.getString(4))
+			return SyncState(it.getString(0), it.getLong(1), it.getLong(2), it.getString(4), it.getLong(3))
 		}
 	}
 
@@ -480,8 +480,8 @@ class MirrorDb(
 		val kind: String,
 		val cursorId: Long,
 		val cursorDel: Long,
-		val cursorUpd: Long,
 		val version: String?,
+		val cursorUpd: Long = 0,
 	)
 
 	data class OutboxItem(
