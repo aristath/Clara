@@ -1,5 +1,7 @@
 import { json, type RequestHandler } from "$lib/server/http-kit"
 import { getAppHandle } from "$lib/server/core/app-db/index"
+import { runWithUserContext } from "$lib/server/core/users"
+import { purgePhoneNotificationsForDevice } from "$lib/server/phone-notifications/store"
 
 interface DeviceView {
 	id: number
@@ -31,6 +33,11 @@ export const GET: RequestHandler = () => {
 
 /** Revoke ALL devices (the "lost everything" path; G3). */
 export const POST: RequestHandler = () => {
-	const count = getAppHandle().revokeAllDevices()
+	const app = getAppHandle()
+	const devices = app.listDevices().filter((device) => !device.revoked)
+	const count = app.revokeAllDevices()
+	for (const device of devices) {
+		runWithUserContext(device.user, () => purgePhoneNotificationsForDevice(device.pubkey))
+	}
 	return json({ revoked: count })
 }

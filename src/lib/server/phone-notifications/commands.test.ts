@@ -87,6 +87,19 @@ describe("phone notification command queue", () => {
 		).toThrow("notification_reply_required")
 	})
 
+	it("requires device scope when the same Android notification id exists on multiple phones", () => {
+		upsertPhoneNotification(capture({ text: "Phone B" }), DEVICE_B, db)
+		expect(() => queuePhoneNotificationCommand({ notificationId: ID, action: "open" }, 2_000, db)).toThrow(
+			"notification_device_required",
+		)
+		const command = queuePhoneNotificationCommand(
+			{ notificationId: ID, action: "open", devicePubkey: DEVICE_B },
+			2_001,
+			db,
+		)
+		expect(command.device_pubkey).toBe(DEVICE_B)
+	})
+
 	it("deduplicates only identical pending requests", () => {
 		const first = queuePhoneNotificationCommand(
 			{ notificationId: ID, action: "invoke", actionId: "0", inputText: "One" },

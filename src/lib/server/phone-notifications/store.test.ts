@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createSessionsDb } from "$lib/server/core/user-db"
 import {
+	configurePhoneNotificationHistory,
+	phoneNotificationRetentionDays,
 	prunePhoneNotificationHistory,
+	purgePhoneNotificationHistory,
+	purgePhoneNotificationsForDevice,
 	removePhoneNotification,
 	type StoredPhoneNotification,
 	upsertPhoneNotification,
@@ -88,6 +92,42 @@ describe("phone notification history", () => {
 		expect(prunePhoneNotificationHistory(10_000, db, 5_000)).toBe(1)
 		expect(db.prepare(`SELECT COUNT(*) FROM phone_notifications`).pluck().get()).toBe(1)
 		expect(db.prepare(`SELECT COUNT(*) FROM phone_notification_events`).pluck().get()).toBe(1)
+	})
+
+	it("stores a bounded per-device retention policy and prunes only that device", () => {
+		upsertPhoneNotification(capture(), DEVICE_A, db)
+		removePhoneNotification({ id: ID, removedAt: 2_000, reason: 2 }, DEVICE_A, db)
+		upsertPhoneNotification(capture({ observedAt: 1_200 }), DEVICE_B, db)
+		removePhoneNotification({ id: ID, removedAt: 2_100, reason: 2 }, DEVICE_B, db)
+
+		const result = configurePhoneNotificationHistory({ retentionDays: 7 }, DEVICE_A, 8 * 24 * 60 * 60_000, db)
+
+		expect(result).toEqual({ retentionDays: 7, pruned: 1 })
+		expect(phoneNotificationRetentionDays(DEVICE_A, db)).toBe(7)
+		expect(phoneNotificationRetentionDays(DEVICE_B, db)).toBe(30)
+		expect(db.prepare(`SELECT device_pubkey FROM phone_notifications`).pluck().all()).toEqual([DEVICE_B])
+		expect(() => configurePhoneNotificationHistory({ retentionDays: 0 }, DEVICE_A, 3_000, db)).toThrow(
+			"notification_retention_invalid",
+		)
+		expect(() => configurePhoneNotificationHistory({ retentionDays: 3651 }, DEVICE_A, 3_000, db)).toThrow(
+			"notification_retention_invalid",
+		)
+	})
+
+	it("purges authenticated history without touching another paired phone", () => {
+		upsertPhoneNotification(capture(), DEVICE_A, db)
+		upsertPhoneNotification(capture({ text: "Other phone" }), DEVICE_B, db)
+		configurePhoneNotificationHistory({ retentionDays: 90 }, DEVICE_A, 2_000, db)
+
+		expect(purgePhoneNotificationHistory({ scope: "all" }, DEVICE_A, db)).toEqual({ deleted: 1 })
+		expect(db.prepare(`SELECT device_pubkey FROM phone_notifications`).pluck().all()).toEqual([DEVICE_B])
+		expect(phoneNotificationRetentionDays(DEVICE_A, db)).toBe(90)
+		expect(() => purgePhoneNotificationHistory({ scope: "active" }, DEVICE_A, db)).toThrow(
+			"notification_purge_scope_invalid",
+		)
+
+		expect(purgePhoneNotificationsForDevice(DEVICE_A, db)).toEqual({ notifications: 0, preferences: 1 })
+		expect(phoneNotificationRetentionDays(DEVICE_A, db)).toBe(30)
 	})
 
 	it("rejects unbounded or malformed authenticated input", () => {
