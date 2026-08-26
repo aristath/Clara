@@ -112,6 +112,9 @@ OUTPUT="$(
 )"
 printf '%s\n' "$OUTPUT"
 if [[ "$OUTPUT" != *"OK (1 test)"* ]]; then
+	if [[ -s "$COMMAND_LOG" ]]; then
+		cat "$COMMAND_LOG" >&2
+	fi
 	echo "Signed release acceptance failed." >&2
 	exit 1
 fi

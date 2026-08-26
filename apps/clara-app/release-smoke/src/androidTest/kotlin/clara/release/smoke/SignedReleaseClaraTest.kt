@@ -39,7 +39,7 @@ class SignedReleaseClaraTest {
 				.setPackage(CLARA_PACKAGE)
 				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
 		)
-		dismissNotificationPrimer(device)
+		allowNotifications(device)
 		assertTrue(device.wait(Until.hasObject(By.descContains("Connectivity: $expectedLabel.")), PAIRING_TIMEOUT_MS))
 		openFirstPreviousChat(device)
 
@@ -69,9 +69,13 @@ class SignedReleaseClaraTest {
 		)
 	}
 
-	private fun dismissNotificationPrimer(device: UiDevice) {
-		val notNow = device.wait(Until.findObject(By.text("Not now")), PRIMER_TIMEOUT_MS) ?: return
-		clickAction(device, notNow)
+	private fun allowNotifications(device: UiDevice) {
+		val allowNotifications = device.wait(Until.findObject(By.text("Allow notifications")), PRIMER_TIMEOUT_MS) ?: return
+		clickAction(device, allowNotifications)
+		val systemAllow = requireNotNull(device.wait(Until.findObject(By.text("Allow")), SCREEN_TIMEOUT_MS)) {
+			"Android did not show the notification permission prompt"
+		}
+		clickAction(device, systemAllow)
 		device.wait(Until.gone(By.text("Stay in the loop")), SCREEN_TIMEOUT_MS)
 	}
 
