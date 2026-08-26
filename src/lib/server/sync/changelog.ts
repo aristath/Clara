@@ -121,6 +121,11 @@ function mapTodo(row: Record<string, unknown>): Record<string, unknown> {
 		created_at: row.created_at,
 		updated_at: row.updated_at,
 		completed_at: row.completed_at ?? null,
+		archived_at: row.archived_at ?? null,
+		recurrence: jsonColumn(row.recurrence),
+		recurrence_series_id: row.recurrence_series_id ?? null,
+		recurrence_parent_id: row.recurrence_parent_id ?? null,
+		recurrence_index: row.recurrence_index ?? 0,
 	}
 }
 

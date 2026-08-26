@@ -689,6 +689,8 @@ function todoCreate(payload: Record<string, unknown>): WriteResult {
 		dueAt: jsonObj(payload.dueAt),
 		metadata: jsonObj(payload.metadata) ?? undefined,
 		sortOrder: typeof payload.sortOrder === "number" ? payload.sortOrder : undefined,
+		archived: payload.archived === true,
+		recurrence: jsonObj(payload.recurrence),
 	})
 	return { ok: true, ref: { id: item.id } }
 }
@@ -706,11 +708,18 @@ function todoUpdate(payload: Record<string, unknown>): WriteResult {
 	if (payload.dueAt !== undefined) patch.dueAt = payload.dueAt
 	if (payload.metadata !== undefined) patch.metadata = payload.metadata
 	if (payload.sortOrder !== undefined) patch.sortOrder = payload.sortOrder
+	if (payload.archived !== undefined) patch.archived = payload.archived === true
+	if (payload.recurrence !== undefined) patch.recurrence = payload.recurrence
 	if (Object.keys(patch).length === 0) return { ok: false, error: "no_fields_to_update" }
 	// SAFETY: patch fields are validated against TodoItemPatch at the store boundary.
 	const item = getTodoHandle().updateItem(id, patch)
 	if (!item) return { ok: false, error: "todo_not_found" }
-	return { ok: true, ref: { id: item.id } }
+	const next = item.done
+		? getTodoHandle()
+				.queryItems({ archived: "all" })
+				.find((candidate) => candidate.recurrenceParentId === item.id)
+		: undefined
+	return { ok: true, ref: { id: item.id, ...(next ? { nextId: next.id } : {}) } }
 }
 
 function todoDelete(payload: Record<string, unknown>): WriteResult {

@@ -3,9 +3,24 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it, vi } from "vitest"
-import { createEventDb } from "./store"
+import { createEventDb, nextRecurrenceDateParts } from "./store"
 
 describe("event store", () => {
+	it("advances reusable recurrence rules without shifting zoned wall time", () => {
+		expect(
+			nextRecurrenceDateParts(
+				{ year: 2026, month: 3, day: 28, hour: 9, minute: 30, timeZone: "Europe/Athens" },
+				{ "@type": "RecurrenceRule", frequency: "daily", count: 2 },
+			),
+		).toEqual({ year: 2026, month: 3, day: 29, hour: 9, minute: 30, timeZone: "Europe/Athens" })
+		expect(
+			nextRecurrenceDateParts(
+				{ year: 2026, month: 3, day: 28, hour: 9, minute: 30 },
+				{ "@type": "RecurrenceRule", frequency: "daily", count: 1 },
+			),
+		).toBeNull()
+	})
+
 	it("stores items in the minimal event schema", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)

@@ -173,4 +173,47 @@ describe("todo tools", () => {
 			tool("todo_add").execute({ title: "Bad date", due_at: { year: 2026, month: 2, day: 30 } }),
 		).toThrow()
 	})
+
+	it("creates recurring todos, reports the next occurrence, and archives them", async () => {
+		const created = await tool("todo_add").execute({
+			title: "Medication",
+			due_at: { year: 2026, month: 8, day: 27, hour: 9, timeZone: "Europe/Athens" },
+			recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 2 },
+		})
+		expect(created).toMatchObject({
+			ok: true,
+			data: {
+				item: expect.objectContaining({
+					due_at: { year: 2026, month: 8, day: 27, hour: 9, timeZone: "Europe/Athens" },
+					recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 2 },
+					recurrence_index: 0,
+					archived_at: null,
+				}) as unknown,
+			},
+		})
+
+		const completed = await tool("todo_complete").execute({ id: 1 })
+		expect(completed).toMatchObject({
+			ok: true,
+			data: {
+				next_item: expect.objectContaining({
+					due_at: { year: 2026, month: 8, day: 28, hour: 9, timeZone: "Europe/Athens" },
+					recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 1 },
+					recurrence_parent_id: 1,
+					recurrence_index: 1,
+				}) as unknown,
+			},
+		})
+
+		await tool("todo_change").execute({ id: 2, archived: true })
+		expect(await tool("todo_query").execute({ archived: "active", done: false })).toMatchObject({
+			data: { items: [] },
+		})
+		const archived = await tool("todo_query").execute({ archived: "archived", done: false })
+		expect(archived).toMatchObject({
+			data: { items: [expect.objectContaining({ id: 2 }) as unknown] },
+		})
+		const archivedItem = (archived as unknown as { data: { items: { archived_at: unknown }[] } }).data.items[0]
+		expect(archivedItem?.archived_at).toBeTypeOf("number")
+	})
 })

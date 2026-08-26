@@ -159,8 +159,12 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		todos: {
-			list: (opts?: { done?: boolean }) => {
-				const query = opts?.done === undefined ? "" : `?done=${opts.done}`
+			list: (opts?: { done?: boolean; query?: string; archived?: boolean | "all" }) => {
+				const search = new URLSearchParams()
+				if (opts?.done !== undefined) search.set("done", String(opts.done))
+				if (opts?.query) search.set("q", opts.query)
+				if (opts?.archived !== undefined) search.set("archived", String(opts.archived))
+				const query = search.size > 0 ? `?${search.toString()}` : ""
 				return request<{ todos: TodoItem[] }>(`/api/todos${query}`)
 			},
 			create: (input: TodoItemInput) => request<TodoItem>("/api/todos", jsonInit("POST", input)),
