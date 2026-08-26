@@ -60,6 +60,7 @@ export default tseslint.config(
 	{
 		files: [
 			"apps/avatar-kiosk/server.mjs",
+			"apps/*/scripts/**/*.{js,mjs}",
 			"scripts/**/*.{js,mjs}",
 			"packages/**/*.{js,mjs,cjs}",
 			"data/tasks/**/*.mjs",

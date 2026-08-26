@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+
+import Database from "better-sqlite3"
+import { randomUUID } from "node:crypto"
+import { homedir } from "node:os"
+import { join } from "node:path"
+
+const label = requiredEnv("CLARA_SMOKE_DEVICE_LABEL", /^[a-zA-Z0-9_.-]+$/)
+const user = requiredEnv("CLARA_SMOKE_USER", /^[a-zA-Z0-9_-]+$/)
+const startedAt = Number(requiredEnv("CLARA_SMOKE_STARTED_AT", /^[0-9]+$/))
+const claraDir = join(homedir(), ".clara")
+const appDb = new Database(join(claraDir, "app.sqlite"), { readonly: true })
+const deviceQuery = appDb.prepare(
+	`SELECT pubkey FROM paired_devices
+	 WHERE label = ? AND user = ? AND created_at >= ? AND revoked = 0
+	 ORDER BY created_at DESC LIMIT 1`,
+)
+
+let pubkey = null
+const pairingDeadline = Date.now() + 120_000
+while (Date.now() < pairingDeadline) {
+	pubkey = deviceQuery.get(label, user, startedAt)?.pubkey ?? null
+	if (typeof pubkey === "string" && pubkey.length > 0) break
+	await delay(250)
+}
+appDb.close()
+if (!pubkey) throw new Error("The release-smoke phone did not pair in time")
+
+const sessions = new Database(join(claraDir, "users", user, ".sessions.sqlite"))
+const id = randomUUID()
+const now = Date.now()
+sessions
+	.prepare(
+		`INSERT INTO phone_device_commands
+		 (id, device_pubkey, kind, payload_json, status, created_at, expires_at, completed_at, result_json)
+		 VALUES (?, ?, 'call_prepare', ?, 'pending_confirmation', ?, ?, NULL, NULL)`,
+	)
+	.run(id, pubkey, JSON.stringify({ phone_number: "+306900000000" }), now, now + 60 * 60_000)
+
+const resultQuery = sessions.prepare(
+	`SELECT status, result_json FROM phone_device_commands WHERE id = ? AND device_pubkey = ?`,
+)
+const resultDeadline = Date.now() + 120_000
+let result = resultQuery.get(id, pubkey)
+while (result?.status === "pending_confirmation" && Date.now() < resultDeadline) {
+	await delay(250)
+	result = resultQuery.get(id, pubkey)
+}
+sessions.close()
+if (result?.status !== "executed") {
+	throw new Error(`Release-smoke handoff ended as ${result?.status ?? "missing"}: ${result?.result_json ?? ""}`)
+}
+const detail = result.result_json ? JSON.parse(result.result_json) : {}
+if (detail.message !== "Dialer opened") throw new Error(`Unexpected handoff result: ${result.result_json}`)
+console.log(JSON.stringify({ id, status: result.status, message: detail.message }))
+
+function requiredEnv(name, pattern) {
+	const value = process.env[name]?.trim() ?? ""
+	if (!pattern.test(value)) throw new Error(`${name} is missing or invalid`)
+	return value
+}
+
+function delay(milliseconds) {
+	return new Promise((resolve) => setTimeout(resolve, milliseconds))
+}
