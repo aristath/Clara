@@ -6,13 +6,16 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.view.View
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.ClaraDataNotifications
 import clara.app.system.sync.MirrorDb
 import clara.app.ui.MainActivity
 import clara.app.ui.R
+import clara.app.ui.design.ClaraPalettePreference
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -62,6 +65,14 @@ class TodoWidgetProvider : AppWidgetProvider() {
 			now: LocalDateTime = LocalDateTime.now(),
 		): RemoteViews {
 			val views = RemoteViews(context.packageName, R.layout.todo_widget)
+			val colors = ClaraPalettePreference.load(context).colors
+			views.setColorStateList(R.id.widget_root, "setBackgroundTintList", ColorStateList.valueOf(colors.base.toArgb()))
+			views.setTextColor(R.id.widget_name, colors.text.toArgb())
+			views.setTextColor(R.id.widget_section, colors.mauve.toArgb())
+			views.setTextColor(R.id.widget_count, colors.subtext0.toArgb())
+			views.setTextColor(R.id.widget_empty, colors.subtext0.toArgb())
+			views.setInt(R.id.widget_rule, "setBackgroundColor", colors.surface1.toArgb())
+			views.setColorStateList(R.id.widget_refresh, "setImageTintList", ColorStateList.valueOf(colors.subtext0.toArgb()))
 			val allItems = loadItems(context)
 			views.setTextViewText(R.id.widget_count, "${allItems.size} OPEN")
 			views.setOnClickPendingIntent(R.id.widget_header, openTodosIntent(context))
@@ -134,18 +145,15 @@ class TodoWidgetProvider : AppWidgetProvider() {
 			now: LocalDateTime,
 		): RemoteViews =
 			RemoteViews(context.packageName, R.layout.todo_widget_item).apply {
+				val colors = ClaraPalettePreference.load(context).colors
 				setTextViewText(R.id.todo_title, item.title)
+				setTextColor(R.id.todo_title, colors.text.toArgb())
 				setTextViewText(R.id.todo_due, widgetDueLabel(item, now))
 				setTextColor(
 					R.id.todo_due,
-					context.getColor(
-						if (item.due?.toLocalDate()?.isBefore(now.toLocalDate()) == true) {
-							R.color.widget_overdue
-						} else {
-							R.color.widget_accent
-						},
-					),
+					if (item.due?.toLocalDate()?.isBefore(now.toLocalDate()) == true) colors.red.toArgb() else colors.mauve.toArgb(),
 				)
+				setColorStateList(R.id.todo_check, "setImageTintList", ColorStateList.valueOf(colors.mauve.toArgb()))
 				setOnClickFillInIntent(R.id.todo_row, Intent().setAction(ACTION_OPEN))
 				setBoolean(R.id.todo_check, "setEnabled", !item.blocked)
 				setInt(R.id.todo_check, "setImageAlpha", if (item.blocked) 96 else 255)

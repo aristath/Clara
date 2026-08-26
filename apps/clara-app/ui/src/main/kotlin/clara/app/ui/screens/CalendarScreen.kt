@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.system.notifications.ReminderScheduler
 import clara.app.ui.components.QuietTab
-import clara.app.ui.design.Amber
+import clara.app.ui.design.LocalCatppuccinColors
 import clara.app.ui.model.bool
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.int
@@ -442,7 +442,7 @@ private fun MonthView(
 						if (eventCount + todoCount > 0) {
 							Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
 								if (eventCount > 0) CalendarCount(eventCount, MaterialTheme.colorScheme.primary, "events")
-								if (todoCount > 0) CalendarCount(todoCount, Amber, "todos")
+								if (todoCount > 0) CalendarCount(todoCount, LocalCatppuccinColors.current.yellow, "todos")
 							}
 						}
 					}
@@ -534,7 +534,7 @@ private fun TodoCalendarCard(todo: DatedTodoRow, onToggle: () -> Unit) {
 				Text(
 					if (todo.allDay) todo.due.toLocalDate().format(DateTimeFormatter.ofPattern("EEE, d MMM")) + " · due" else todo.due.format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm")) + " · due",
 					style = MaterialTheme.typography.labelMedium,
-					color = Amber,
+					color = LocalCatppuccinColors.current.yellow,
 				)
 			}
 		}

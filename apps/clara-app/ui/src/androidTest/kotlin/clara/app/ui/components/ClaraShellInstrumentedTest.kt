@@ -32,8 +32,7 @@ import androidx.compose.ui.test.performTextInput
 import clara.app.system.chat.ChatSession
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.ui.design.ClaraTheme
-import clara.app.ui.design.Ink
-import clara.app.ui.design.Paper
+import clara.app.ui.design.ClaraPalette
 import clara.app.ui.navigation.AppDestination
 import clara.app.ui.navigation.NavigationAction
 import clara.app.ui.navigation.NavigationState
@@ -177,9 +176,9 @@ class ClaraShellInstrumentedTest {
 		var lightBackground = Color.Unspecified
 		var darkBackground = Color.Unspecified
 		compose.setContent {
-			ClaraTheme(darkTheme = false) {
+			ClaraTheme(palette = ClaraPalette.LATTE) {
 				lightBackground = MaterialTheme.colorScheme.background
-				ClaraTheme(darkTheme = true) {
+				ClaraTheme(palette = ClaraPalette.MOCHA) {
 					darkBackground = MaterialTheme.colorScheme.background
 					Text("Theme probe")
 				}
@@ -188,8 +187,8 @@ class ClaraShellInstrumentedTest {
 
 		compose.onNodeWithText("Theme probe").assertIsDisplayed()
 		compose.runOnIdle {
-			assertEquals(Paper, lightBackground)
-			assertEquals(Ink, darkBackground)
+			assertEquals(ClaraPalette.LATTE.colors.base, lightBackground)
+			assertEquals(ClaraPalette.MOCHA.colors.base, darkBackground)
 		}
 	}
 
@@ -198,7 +197,7 @@ class ClaraShellInstrumentedTest {
 		compose.setContent {
 			val density = LocalDensity.current
 			CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(density.density, fontScale = 2f)) {
-				ClaraTheme(darkTheme = true) {
+				ClaraTheme(palette = ClaraPalette.MOCHA) {
 					ClaraShell(
 						navigation = NavigationState(destination = AppDestination.CHAT),
 						connection = ConnectionSnapshot(connected = true, route = "TOR"),

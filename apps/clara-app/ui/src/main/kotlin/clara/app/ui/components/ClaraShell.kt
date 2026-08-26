@@ -66,9 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.chat.ChatSession
 import clara.app.system.service.ConnectionSnapshot
-import clara.app.ui.design.Amber
-import clara.app.ui.design.Coral
-import clara.app.ui.design.Moss
+import clara.app.ui.design.LocalCatppuccinColors
 import clara.app.ui.navigation.AppDestination
 import clara.app.ui.navigation.NavigationAction
 import clara.app.ui.navigation.NavigationState
@@ -78,16 +76,28 @@ import kotlinx.serialization.json.JsonPrimitive
 
 data class RoutePresentation(
 	val label: String,
-	val colour: Color,
+	val tone: RouteTone,
 )
+
+enum class RouteTone { CONNECTED, CONNECTING, OFFLINE }
 
 fun routePresentation(connection: ConnectionSnapshot): RoutePresentation =
 	when {
-		connection.connected -> RoutePresentation("Tor connected", Moss)
-		connection.message?.contains("Tor", ignoreCase = true) == true -> RoutePresentation("Starting private route", Amber)
-		connection.message?.contains("connect", ignoreCase = true) == true -> RoutePresentation("Connecting through Tor", Amber)
-		else -> RoutePresentation("Offline", Coral)
+		connection.connected -> RoutePresentation("Tor connected", RouteTone.CONNECTED)
+		connection.message?.contains("Tor", ignoreCase = true) == true -> RoutePresentation("Starting private route", RouteTone.CONNECTING)
+		connection.message?.contains("connect", ignoreCase = true) == true -> RoutePresentation("Connecting through Tor", RouteTone.CONNECTING)
+		else -> RoutePresentation("Offline", RouteTone.OFFLINE)
 	}
+
+@Composable
+private fun RoutePresentation.colour(): Color {
+	val colors = LocalCatppuccinColors.current
+	return when (tone) {
+		RouteTone.CONNECTED -> colors.green
+		RouteTone.CONNECTING -> colors.yellow
+		RouteTone.OFFLINE -> colors.red
+	}
+}
 
 private data class DrawerDestination(
 	val destination: AppDestination,
@@ -322,7 +332,7 @@ private fun ClaraPresence(
 		verticalAlignment = Alignment.CenterVertically,
 		modifier = Modifier.semantics { contentDescription = "Connectivity: ${route.label}. Clara status: $statusText" },
 	) {
-		Box(Modifier.size(8.dp).clip(CircleShape).background(route.colour))
+		Box(Modifier.size(8.dp).clip(CircleShape).background(route.colour()))
 		Text(
 			statusText,
 			style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
@@ -344,7 +354,7 @@ private fun ConnectionLabel(
 		verticalAlignment = Alignment.CenterVertically,
 		modifier = modifier,
 	) {
-		Box(Modifier.size(6.dp).background(route.colour))
+		Box(Modifier.size(6.dp).background(route.colour()))
 		Text(route.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 	}
 }
