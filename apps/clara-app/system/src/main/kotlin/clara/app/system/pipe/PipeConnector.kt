@@ -68,6 +68,10 @@ class PipeConnector(
 	val isOpen: Boolean
 		get() = !closed.get()
 
+	/** Requests whose replies still depend on this socket remaining open. */
+	val inFlightRequestCount: Int
+		get() = pending.size + pendingStreams.size
+
 	/** Push frames (stream.chunk, stream.end, pong, unsolicited rejects). */
 	var onPush: (JsonObject) -> Unit = {}
 

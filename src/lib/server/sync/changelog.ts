@@ -178,14 +178,6 @@ function sessionRows(userDb: SyncStores["userDb"]): Record<string, unknown>[] {
 		.all() as Record<string, unknown>[]
 }
 
-async function addPrioritySessionState(
-	entities: Record<string, unknown>,
-	cursors: SyncCursors,
-	userDb: SyncStores["userDb"],
-): Promise<void> {
-	entities.sessions = await stateDelta(sessionRows(userDb), cursors.sessions)
-}
-
 async function stateDelta(
 	rows: Record<string, unknown>[],
 	clientVersion: unknown,
@@ -196,6 +188,72 @@ async function stateDelta(
 		return { kind: "state", version }
 	}
 	return { kind: "state", version, snapshot: sorted }
+}
+
+async function collectStateRows(
+	stores: SyncStores,
+	devicePubkey?: string,
+): Promise<Record<string, Record<string, unknown>[]>> {
+	const { userDb, appDb, todoDb, eventDb } = stores
+	const sessions = sessionRows(userDb)
+	const assets = userDb.db
+		.prepare(
+			`SELECT id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at FROM assets`,
+		)
+		.all() as Record<string, unknown>[]
+	const todosRaw = todoDb.db
+		.prepare(
+			`SELECT t.*, (SELECT COALESCE(json_group_array(d.depends_on_id), '[]') FROM todo_dependencies d WHERE d.todo_id = t.id) AS dependency_ids
+			 FROM todo_items t ORDER BY t.sort_order, t.id`,
+		)
+		.all() as Record<string, unknown>[]
+	const events = eventDb.db.prepare(`SELECT * FROM event_items ORDER BY id`).all() as Record<string, unknown>[]
+	const identityRows = (
+		appDb.db
+			.prepare(
+				`SELECT i.key, i.version, i.content, i.updated_at FROM identity i
+				 JOIN (SELECT key, MAX(version) AS max_version FROM identity GROUP BY key) m
+				 ON i.key = m.key AND i.version = m.max_version ORDER BY i.key`,
+			)
+			.all() as Record<string, unknown>[]
+	).map((row) => ({ id: row.key, ...row }))
+	const status = readClaraStatus()
+	const notifications = devicePubkey
+		? pendingMobileNotifications(devicePubkey, Date.now(), userDb).map((row) => ({
+				id: row.id,
+				kind: row.kind,
+				title: row.title,
+				body: row.body,
+				destination: row.destination,
+				entity_id: row.entity_id,
+				silent: row.silent === 1,
+				created_at: row.created_at,
+				expires_at: row.expires_at,
+			}))
+		: []
+
+	return {
+		sessions,
+		todos: todosRaw.map(mapTodo),
+		events: events.map(mapEvent),
+		identity: identityRows,
+		settings: [redactedSettings(await loadSettings())],
+		status: [{ id: "status", text: status.text, updated_at: status.updatedAt }],
+		notifications,
+		assets,
+	}
+}
+
+async function addStateEntities(
+	entities: Record<string, unknown>,
+	cursors: SyncCursors,
+	stores: SyncStores,
+	devicePubkey?: string,
+): Promise<void> {
+	const rowsByEntity = await collectStateRows(stores, devicePubkey)
+	for (const entity of Object.keys(rowsByEntity)) {
+		entities[entity] = await stateDelta(rowsByEntity[entity], cursors[entity])
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -229,7 +287,7 @@ export async function computeUserSync(
 	stores: SyncStores = defaultStores(),
 	devicePubkey?: string,
 ): Promise<SyncResult> {
-	const { userDb, appDb, todoDb, eventDb } = stores
+	const { userDb } = stores
 	const entities: Record<string, unknown> = {}
 
 	// --- Log class ---------------------------------------------------------
@@ -256,7 +314,7 @@ export async function computeUserSync(
 			// runs gets nothing this response; cursor unchanged.
 			const runsCursor = logCursor(cursors.runs)
 			entities.runs = { kind: "log", added: [], deleted: [], cursor: { id: runsCursor.id, del: runsCursor.del } }
-			await addPrioritySessionState(entities, cursors, userDb)
+			await addStateEntities(entities, cursors, stores, devicePubkey)
 			const batchSha256 = await canonicalSha256HexLoose(entities)
 			return { entities, batchSha256, truncated: true }
 		}
@@ -292,7 +350,7 @@ export async function computeUserSync(
 		if (updatesTruncated) {
 			const runsCursor = logCursor(cursors.runs)
 			entities.runs = { kind: "log", added: [], deleted: [], cursor: { id: runsCursor.id, del: runsCursor.del } }
-			await addPrioritySessionState(entities, cursors, userDb)
+			await addStateEntities(entities, cursors, stores, devicePubkey)
 			const batchSha256 = await canonicalSha256HexLoose(entities)
 			return { entities, batchSha256, truncated: true }
 		}
@@ -314,69 +372,16 @@ export async function computeUserSync(
 		const { delta, truncated } = logDeltaFromRows(cursor, newIds, byId, mapRun, tombstones, remaining)
 		entities.runs = { kind: "log", ...delta }
 		if (truncated) {
-			await addPrioritySessionState(entities, cursors, userDb)
+			await addStateEntities(entities, cursors, stores, devicePubkey)
 			const batchSha256 = await canonicalSha256HexLoose(entities)
 			return { entities, batchSha256, truncated: true }
 		}
 	}
 
-	// --- State class -------------------------------------------------------
-	const stateRows = async (): Promise<Record<string, Record<string, unknown>[]>> => {
-		const sessions = sessionRows(userDb)
-		const assets = userDb.db
-			.prepare(
-				`SELECT id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at FROM assets`,
-			)
-			.all() as Record<string, unknown>[]
-		const todosRaw = todoDb.db
-			.prepare(
-				`SELECT t.*, (SELECT COALESCE(json_group_array(d.depends_on_id), '[]') FROM todo_dependencies d WHERE d.todo_id = t.id) AS dependency_ids
-					 FROM todo_items t ORDER BY t.sort_order, t.id`,
-			)
-			.all() as Record<string, unknown>[]
-		const events = eventDb.db.prepare(`SELECT * FROM event_items ORDER BY id`).all() as Record<string, unknown>[]
-		const identityRows = (
-			appDb.db
-				.prepare(
-					`SELECT i.key, i.version, i.content, i.updated_at FROM identity i
-					 JOIN (SELECT key, MAX(version) AS max_version FROM identity GROUP BY key) m
-					 ON i.key = m.key AND i.version = m.max_version ORDER BY i.key`,
-				)
-				.all() as Record<string, unknown>[]
-		).map((r) => ({ id: r.key, ...r }))
-		const status = readClaraStatus()
-		const statusRows = [{ id: "status", text: status.text, updated_at: status.updatedAt }]
-		const settingsRows = [redactedSettings(await loadSettings())]
-		const notifications = devicePubkey
-			? pendingMobileNotifications(devicePubkey, Date.now(), userDb).map((row) => ({
-					id: row.id,
-					kind: row.kind,
-					title: row.title,
-					body: row.body,
-					destination: row.destination,
-					entity_id: row.entity_id,
-					silent: row.silent === 1,
-					created_at: row.created_at,
-					expires_at: row.expires_at,
-				}))
-			: []
-
-		return {
-			sessions,
-			todos: todosRaw.map(mapTodo),
-			events: events.map(mapEvent),
-			identity: identityRows,
-			settings: settingsRows,
-			status: statusRows,
-			notifications,
-			assets,
-		}
-	}
-
-	const rowsByEntity = await stateRows()
-	for (const entity of Object.keys(rowsByEntity)) {
-		entities[entity] = await stateDelta(rowsByEntity[entity], cursors[entity])
-	}
+	// State remains current even while a large append-only history is paging.
+	// Otherwise a fresh todo/event can be acknowledged yet remain invisible
+	// until every historical message batch has crossed Tor.
+	await addStateEntities(entities, cursors, stores, devicePubkey)
 
 	const batchSha256 = await canonicalSha256HexLoose(entities)
 	return { entities, batchSha256, truncated: false }

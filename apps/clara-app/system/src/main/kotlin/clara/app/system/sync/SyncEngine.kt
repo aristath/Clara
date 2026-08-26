@@ -107,8 +107,8 @@ class SyncEngine(
 
 	private suspend fun cycleOnce() {
 		val c = connector ?: return
+		drainOutbox(c)
 		pullMirror(c)
-		if (drainOutbox(c)) pullMirror(c)
 	}
 
 	private suspend fun pullMirror(c: PipeConnector) {
@@ -119,6 +119,7 @@ class SyncEngine(
 			sink = sink,
 			request = { cursors -> c.request(c.syncReq(cursors, MIRROR_BATCH_CAP), timeoutMs = 30_000).jsonObject },
 			checkpoint = ::saveState,
+			shouldContinue = { db.pendingOutbox().isEmpty() },
 			onBatchApplied = {
 				lastSyncAt = System.currentTimeMillis()
 				lastError = null
@@ -221,13 +222,14 @@ internal suspend fun pullAndCheckpointSyncBatches(
 	request: suspend (JsonObject) -> JsonObject,
 	checkpoint: (SyncState) -> Unit,
 	onBatchApplied: () -> Unit = {},
+	shouldContinue: () -> Boolean = { true },
 ) {
 	while (true) {
 		val response = request(state.cursors)
 		applySyncResponse(state, response, sink)
 		checkpoint(state)
 		onBatchApplied()
-		if (response["truncated"]?.jsonPrimitive?.booleanOrNull != true) return
+		if (response["truncated"]?.jsonPrimitive?.booleanOrNull != true || !shouldContinue()) return
 	}
 }
 

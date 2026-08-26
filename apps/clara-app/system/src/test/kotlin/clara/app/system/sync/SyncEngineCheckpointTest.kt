@@ -69,6 +69,53 @@ class SyncEngineCheckpointTest {
 			assertEquals(3L, checkpoint.logCursorId("messages"))
 		}
 
+	@Test
+	fun `multi-batch catch-up pauses at a durable checkpoint for priority work`() =
+		runTest {
+			val store =
+				MemoryStore(
+					log =
+						mutableMapOf(
+							"messages" to
+								(1L..3L).associateWith { id ->
+									buildJsonObject {
+										put("id", id)
+										put("content", "message-$id")
+									}
+								}.toMutableMap(),
+						),
+				)
+			var checkpoint = JsonObject(emptyMap())
+			var requests = 0
+
+			pullAndCheckpointSyncBatches(
+				state = SyncState(),
+				sink = NoOpSyncSink,
+				request = { cursors ->
+					requests += 1
+					serverResponse(store, cursors)
+				},
+				checkpoint = { checkpoint = JsonObject(it.cursors.toMap()) },
+				shouldContinue = { false },
+			)
+
+			assertEquals(1, requests)
+			assertEquals(1L, checkpoint.logCursorId("messages"))
+
+			pullAndCheckpointSyncBatches(
+				state = SyncState(checkpoint),
+				sink = NoOpSyncSink,
+				request = { cursors ->
+					requests += 1
+					serverResponse(store, cursors)
+				},
+				checkpoint = { checkpoint = JsonObject(it.cursors.toMap()) },
+			)
+
+			assertEquals(3, requests)
+			assertEquals(3L, checkpoint.logCursorId("messages"))
+		}
+
 	private fun serverResponse(
 		store: MemoryStore,
 		cursors: JsonObject,
