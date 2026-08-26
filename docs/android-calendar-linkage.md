@@ -40,6 +40,22 @@ outbox. Bounded background work and active sessions deliver that outbox to Core
 through the paired onion service. Calendar observers never establish their own
 connection, and there is no LAN or clearnet fallback.
 
+## Dated todos
+
+A date gives a Clara todo a calendar projection; it does not change the todo
+into an event. Core, the web interface, and the Android app render that
+projection alongside events with a stable `todo:<id>` identity. Completion and
+reopening still mutate the original todo, unresolved dependencies still block
+completion, and undated todos remain absent from calendar views.
+
+Dated todos are not copied into Android's calendar provider. This is deliberate:
+an Android event cannot faithfully retain Clara's completion, dependency,
+manual-order, and reminder semantics, and a second mutable provider
+row would create duplicate ownership and reminder problems. Android surfaces
+them through Clara's combined calendar, todo widget, and Clara notifications.
+Core rejects attempts to create a provider-event link for a todo, so this policy
+cannot silently drift into a partial one-way conversion.
+
 ## Capability management
 
 The Phone access screen shows the effective Android grant, selected and writable

@@ -115,7 +115,7 @@ describe("phone calendar registry and links", () => {
 		configurePhoneCalendars(PHONE_A, [calendar("10")], 1_000, db)
 		configurePhoneCalendars(PHONE_B, [calendar("10")], 1_000, db)
 		linkPhoneCalendarEntity(
-			{ devicePubkey: PHONE_A, providerCalendarId: "10", entityType: "todo", entityId: 1 },
+			{ devicePubkey: PHONE_A, providerCalendarId: "10", entityType: "event", entityId: 1 },
 			1_100,
 			db,
 		)
@@ -123,5 +123,17 @@ describe("phone calendar registry and links", () => {
 		expect(listPhoneCalendars(PHONE_A, db)).toEqual([])
 		expect(listPhoneCalendarLinks(PHONE_A, db)).toEqual([])
 		expect(listPhoneCalendars(PHONE_B, db)).toHaveLength(1)
+	})
+
+	it("never converts a Clara todo into an Android provider event", () => {
+		configurePhoneCalendars(PHONE_A, [calendar("10")], 1_000, db)
+		expect(() =>
+			linkPhoneCalendarEntity(
+				{ devicePubkey: PHONE_A, providerCalendarId: "10", entityType: "todo", entityId: 1 },
+				1_100,
+				db,
+			),
+		).toThrow("calendar_todo_provider_projection_disabled")
+		expect(listPhoneCalendarLinks(PHONE_A, db)).toEqual([])
 	})
 })
