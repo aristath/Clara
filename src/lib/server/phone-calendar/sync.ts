@@ -202,6 +202,8 @@ export function completePhoneCalendarWrite(
 		devicePubkey: string
 		linkId: string
 		action: "create" | "update" | "delete"
+		success?: boolean
+		error?: string
 		event?: unknown
 	},
 	now = Date.now(),
@@ -209,6 +211,22 @@ export function completePhoneCalendarWrite(
 	events: EventHandle = getEventHandle(),
 ): boolean {
 	const link = findLink(args.devicePubkey, args.linkId, userDb)
+	if (args.success === false) {
+		updateLink(
+			link.id,
+			{
+				state: "conflict",
+				conflictJson: JSON.stringify({
+					reason: "phone_calendar_write_failed",
+					action: args.action,
+					error: optionalText(args.error, 2_000) ?? "Android calendar provider rejected the change",
+				}),
+			},
+			now,
+			userDb,
+		)
+		return true
+	}
 	if (args.action === "delete") {
 		if (events.getItem(link.entity_id)) throw new Error("calendar_delete_result_stale")
 		return (
@@ -449,6 +467,11 @@ function requiredText(value: unknown, field: string, max: number): string {
 	const result = value.trim()
 	if (result.length > max) throw new Error(`${field}_too_large`)
 	return result
+}
+
+function optionalText(value: unknown, max: number): string | null {
+	if (typeof value !== "string") return null
+	return value.trim().slice(0, max) || null
 }
 
 function requiredId(value: unknown): number {

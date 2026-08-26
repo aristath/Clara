@@ -394,6 +394,8 @@ async function runOp(
 						devicePubkey,
 						linkId: requiredString(payload, "link_id"),
 						action,
+						success: payload.success !== false,
+						error: typeof payload.error === "string" ? payload.error : undefined,
 						event: payload.event,
 					}),
 				},
