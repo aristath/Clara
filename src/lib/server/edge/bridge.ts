@@ -62,6 +62,7 @@ import { applyMobileMcpMutation } from "./mobile-settings"
 import { acknowledgeMobileNotifications } from "$lib/server/notifications/store"
 import { removePhoneNotification, upsertPhoneNotification } from "$lib/server/phone-notifications/store"
 import { completePhoneNotificationCommand } from "$lib/server/phone-notifications/commands"
+import { completePhoneDeviceCommand } from "$lib/server/phone-device/commands"
 
 export interface WriteResult {
 	ok: boolean
@@ -311,6 +312,13 @@ async function runOp(
 			return {
 				ok: true,
 				ref: { completed: completePhoneNotificationCommand(payload, devicePubkey) },
+			}
+		}
+		case "phone.device.command.result": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return {
+				ok: true,
+				ref: { completed: completePhoneDeviceCommand(payload, devicePubkey) },
 			}
 		}
 		case "file.mkdir":

@@ -178,6 +178,22 @@ function buildHandle(db: DatabaseType) {
 		`CREATE INDEX IF NOT EXISTS idx_phone_notification_commands_device_status ON phone_notification_commands(device_pubkey, status, created_at)`,
 	)
 	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_device_commands (
+	    id            TEXT PRIMARY KEY,
+	    device_pubkey TEXT NOT NULL,
+	    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare')),
+	    payload_json  TEXT NOT NULL,
+	    status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'executed', 'denied', 'expired', 'failed')),
+	    created_at    INTEGER NOT NULL,
+	    expires_at    INTEGER NOT NULL,
+	    completed_at  INTEGER,
+	    result_json   TEXT
+	  )
+	`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_phone_device_commands_device_status ON phone_device_commands(device_pubkey, status, created_at)`,
+	)
+	db.exec(`
 	  CREATE TABLE IF NOT EXISTS chat_run_events (
 	    id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	    run_id     TEXT NOT NULL REFERENCES chat_run_records(id) ON DELETE CASCADE,

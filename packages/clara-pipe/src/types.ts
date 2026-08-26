@@ -190,6 +190,7 @@ export const PIPE_WRITE_OPS = [
 	"phone.notification.upsert",
 	"phone.notification.remove",
 	"phone.notification.command.result",
+	"phone.device.command.result",
 	"file.mkdir",
 	"file.create",
 	"file.write",

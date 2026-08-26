@@ -31,6 +31,10 @@ describe("image tools", () => {
 		expect(names).toContain("phone_notification_search")
 		expect(names).toContain("phone_notification_action")
 		expect(names).toContain("phone_notification_command_status")
+		expect(names).toContain("phone_device_list")
+		expect(names).toContain("phone_message_compose")
+		expect(names).toContain("phone_call_prepare")
+		expect(names).toContain("phone_device_command_status")
 	})
 
 	it("exposes read_url as the only built-in URL reader", () => {
