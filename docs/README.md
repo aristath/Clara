@@ -6,6 +6,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 
 - [Architecture](architecture.md) - Runtime boundaries, persistence, and module map
 - [Architecture Reset](architecture-reset.md) - Target architecture for trustworthy personal infrastructure
+- [Android Product Goals](android-goals.md) - Complete native assistant scope and completion contract
 - [Configuration](configuration.md) - Device settings, user preferences, MCP servers, and profile paths
 - [Chat System](chat.md) - Sessions, streaming, tools, context compaction, and memory context
 - [Tools](tools.md) - Built-in tools, MCP tools, and context-only tools
