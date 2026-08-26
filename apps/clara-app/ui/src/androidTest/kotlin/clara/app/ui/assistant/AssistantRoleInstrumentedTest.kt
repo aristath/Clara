@@ -8,11 +8,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.speech.RecognitionService
 import android.service.voice.VoiceInteractionService
+import android.util.Base64
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import clara.app.system.service.DataSyncService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -86,6 +88,14 @@ class AssistantRoleInstrumentedTest {
 				.filter(String::isNotEmpty)
 				.toList()
 		try {
+			DataSyncService.unpair(context)
+			DataSyncService.savePairing(
+				context = context,
+				boxPubkeyB64 = Base64.encodeToString(ByteArray(32) { (it + 1).toByte() }, Base64.NO_WRAP),
+				user = "assistant-test",
+				onion = "b".repeat(56) + ".onion",
+				port = 1,
+			)
 			device.executeShellCommand("cmd role clear-role-holders --user $userId $role")
 			val addResult = device.executeShellCommand("cmd role add-role-holder --user $userId $role ${context.packageName}")
 			assertFalse(addResult, addResult.contains("Exception", ignoreCase = true))
@@ -96,14 +106,44 @@ class AssistantRoleInstrumentedTest {
 			)
 			val configured = device.executeShellCommand("settings get secure voice_interaction_service").trim()
 			assertEquals(component, ComponentName.unflattenFromString(configured))
+			val visibleText = "Visible assistant context ${System.nanoTime()}"
+			instrumentation.context.startActivity(
+				Intent()
+					.setComponent(ComponentName(instrumentation.context.packageName, AssistFixtureActivity::class.java.name))
+					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+					.putExtra(AssistFixtureActivity.EXTRA_TEXT, visibleText),
+			)
+			assertTrue(device.wait(Until.hasObject(By.text(visibleText)), 5_000))
 			device.pressKeyCode(219)
 			assertTrue(
 				"The Android assistant gesture did not display Clara",
 				device.wait(Until.hasObject(By.pkg(context.packageName)), 8_000),
 			)
 			assertTrue(device.hasObject(By.text("Clara")))
+			assertTrue(device.wait(Until.hasObject(By.desc("Expand screen context")), 5_000))
+			device.findObject(By.desc("Expand screen context")).click()
+			val contextVisible = device.wait(Until.hasObject(By.textContains(visibleText)), 5_000)
+			assertTrue(
+				"Android assist text was not delivered to Clara; visible=${device.findObjects(By.pkg(context.packageName)).mapNotNull { it.text }.filter(String::isNotBlank)}",
+				contextVisible,
+			)
+			device.pressBack()
+			val secureText = "FLAG_SECURE secret ${System.nanoTime()}"
+			instrumentation.context.startActivity(
+				Intent()
+					.setComponent(ComponentName(instrumentation.context.packageName, AssistFixtureActivity::class.java.name))
+					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+					.putExtra(AssistFixtureActivity.EXTRA_TEXT, secureText)
+					.putExtra(AssistFixtureActivity.EXTRA_SECURE, true),
+			)
+			assertTrue(device.wait(Until.hasObject(By.pkg(instrumentation.context.packageName)), 5_000))
+			device.pressKeyCode(219)
+			assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)), 8_000))
+			device.findObject(By.desc("Expand screen context"))?.click()
+			assertFalse("FLAG_SECURE content leaked into assistant context", device.hasObject(By.textContains(secureText)))
 			device.pressBack()
 		} finally {
+			DataSyncService.unpair(context)
 			device.executeShellCommand("cmd role clear-role-holders --user $userId $role")
 			previous.forEach { holder -> device.executeShellCommand("cmd role add-role-holder --user $userId $role $holder") }
 		}
