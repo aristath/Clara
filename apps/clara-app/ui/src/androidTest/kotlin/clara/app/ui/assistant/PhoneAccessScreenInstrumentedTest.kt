@@ -5,9 +5,15 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import clara.app.ui.design.ClaraTheme
 import clara.app.system.notifications.NotificationCapturePreferences
 import clara.app.system.notifications.NotificationCaptureMode
+import clara.app.system.notifications.PhoneNotificationPreview
+import clara.app.system.notifications.PhoneNotificationStatus
 import clara.app.system.sync.MirrorDb
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -136,6 +142,70 @@ class PhoneAccessScreenInstrumentedTest {
 	}
 
 	@Test
+	fun notificationPrimerExplainsScopeAndRequiresExplicitEnable() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				NotificationAwarenessPrimer(
+					preview = listOf(PhoneNotificationPreview("Chat", "Alex", "Dinner at seven?")),
+					retentionDays = 30,
+					onEnable = { actions += "enable" },
+					onDismiss = { actions += "cancel" },
+				)
+			}
+		}
+
+		compose.onNodeWithText("Notification awareness").assertIsDisplayed()
+		compose.onNodeWithText("Dinner at seven?").assertIsDisplayed()
+		compose.onNodeWithText("Sensitive messages and calls stay off", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Enable awareness").performClick()
+		compose.runOnIdle { assertEquals(listOf("enable"), actions) }
+	}
+
+	@Test
+	fun notificationManagerShowsEffectiveStatusRetentionAndRecovery() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				NotificationAwarenessDialog(
+					preferences = NotificationCapturePreferences(enabled = true, retentionDays = 30),
+					status = PhoneNotificationStatus(
+						retained = 12,
+						active = 3,
+						pending = 2,
+						failed = 1,
+						lastCollectedAt = 100,
+						lastSyncedAt = 200,
+					),
+					sources = emptyList(),
+					rulesVersion = 0,
+					appMode = { NotificationCaptureMode.DEFAULT },
+					channelMode = { NotificationCaptureMode.DEFAULT },
+					onEnabled = {},
+					onSensitive = {},
+					onOngoing = {},
+					onSystem = {},
+					onRetentionDays = { actions += "retention:$it" },
+					onRetry = { actions += "retry" },
+					onDelete = { actions += "delete" },
+					onAppMode = { _, _ -> },
+					onChannelMode = { _, _ -> },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("12 retained · 3 active").assertIsDisplayed()
+		compose.onNodeWithText("2 queued · 1 failed").assertIsDisplayed()
+		compose.onNodeWithText("30 days").performClick()
+		compose.onNodeWithText("90 days").performClick()
+		compose.onNodeWithText("Retry failed").performClick()
+		compose.onNodeWithText("Delete history").performClick()
+		compose.onNodeWithText("Delete on phone and Clara").performClick()
+		compose.runOnIdle { assertEquals(listOf("retention:90", "retry", "delete"), actions) }
+	}
+
+	@Test
 	fun notificationSourceManagerExposesIndependentAppAndChannelRules() {
 		val actions = mutableListOf<String>()
 		val source =
@@ -152,6 +222,7 @@ class PhoneAccessScreenInstrumentedTest {
 			ClaraTheme {
 				NotificationAwarenessDialog(
 					preferences = NotificationCapturePreferences(enabled = true),
+					status = PhoneNotificationStatus(),
 					sources = listOf(source),
 					rulesVersion = 0,
 					appMode = { NotificationCaptureMode.DEFAULT },
@@ -160,6 +231,9 @@ class PhoneAccessScreenInstrumentedTest {
 					onSensitive = {},
 					onOngoing = {},
 					onSystem = {},
+					onRetentionDays = {},
+					onRetry = {},
+					onDelete = {},
 					onAppMode = { _, mode -> actions += "app:$mode" },
 					onChannelMode = { _, mode -> actions += "channel:$mode" },
 					onDismiss = { actions += "done" },
@@ -167,7 +241,8 @@ class PhoneAccessScreenInstrumentedTest {
 			}
 		}
 
-		compose.onNodeWithText("Example Chat").assertIsDisplayed()
+		compose.onNodeWithText("Example Chat").performScrollTo().assertIsDisplayed()
+		compose.onNode(hasScrollAction()).performScrollToNode(hasText("Mentions"))
 		compose.onNodeWithText("Mentions").assertIsDisplayed()
 		compose.onNodeWithText("Default").performClick()
 		compose.onNodeWithText("Exclude").performClick()

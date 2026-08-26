@@ -6,6 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import clara.app.system.sync.MirrorDb
+import clara.app.system.service.ClaraBackgroundSync
+import clara.app.system.service.DataSyncService
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.UUID
 
 class PhoneNotificationAccess(
 	context: Context,
@@ -23,6 +28,20 @@ class PhoneNotificationAccess(
 
 	fun sources(): List<MirrorDb.PhoneNotificationSource> = MirrorDb(appContext).use(MirrorDb::phoneNotificationSources)
 
+	fun preview(): List<PhoneNotificationPreview> = ClaraNotificationListenerService.preview()
+
+	fun status(): PhoneNotificationStatus {
+		val stats = MirrorDb(appContext).use(MirrorDb::phoneNotificationStats)
+		return PhoneNotificationStatus(
+			retained = stats.retained,
+			active = stats.active,
+			pending = stats.pending,
+			failed = stats.failed,
+			lastCollectedAt = stats.lastCollectedAt,
+			lastSyncedAt = settings.lastSyncedAt(),
+		)
+	}
+
 	fun detailSettingsIntent(): Intent =
 		Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
 			.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component)
@@ -35,6 +54,29 @@ class PhoneNotificationAccess(
 	fun setIncludeOngoing(value: Boolean) = settings.setIncludeOngoing(value)
 
 	fun setIncludeSystem(value: Boolean) = settings.setIncludeSystem(value)
+
+	fun setRetentionDays(days: Int) {
+		val bounded = days.coerceIn(1, PhoneNotificationSettings.MAX_RETENTION_DAYS)
+		settings.setRetentionDays(bounded)
+		MirrorDb(appContext).use { db ->
+			db.prunePhoneNotificationRecords(retentionMs = bounded * DAY_MS)
+		}
+		enqueue("phone.notification.configure", buildJsonObject { put("retentionDays", bounded) })
+	}
+
+	fun retryFailed(): Int {
+		val retried = MirrorDb(appContext).use(MirrorDb::retryFailedPhoneNotificationOutbox)
+		if (retried > 0) wake()
+		return retried
+	}
+
+	fun deleteHistory() {
+		val queued =
+			MirrorDb(appContext).use { db ->
+				db.clearPhoneNotificationHistoryAndEnqueuePurge("phone-${UUID.randomUUID()}")
+			}
+		if (queued) wake()
+	}
 
 	fun appMode(packageName: String): NotificationCaptureMode = settings.appMode(packageName)
 
@@ -53,4 +95,19 @@ class PhoneNotificationAccess(
 		channelId: String,
 		mode: NotificationCaptureMode,
 	) = settings.setChannelMode(packageName, channelId, mode)
+
+	private fun enqueue(op: String, payload: kotlinx.serialization.json.JsonObject) {
+		val key = "phone-${UUID.randomUUID()}"
+		val live = DataSyncService.INSTANCE
+		val queued = live?.enqueueWrite(op, payload, key) ?: MirrorDb(appContext).use { it.enqueueOutbox(op, payload, key) }
+		if (queued) wake()
+	}
+
+	private fun wake() {
+		DataSyncService.INSTANCE?.nudgeWrites() ?: ClaraBackgroundSync.enqueueCatchUp(appContext)
+	}
+
+	private companion object {
+		const val DAY_MS = 24L * 60 * 60 * 1_000
+	}
 }

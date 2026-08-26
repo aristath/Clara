@@ -94,15 +94,29 @@ class PhoneNotificationNormalizerInstrumentedTest {
 		val settings = PhoneNotificationSettings(context)
 		settings.setEnabled(true)
 		settings.setIncludeSensitive(true)
+		settings.setRetentionDays(90)
+		settings.markSynced(12_345)
 		settings.setAppMode("org.example.chat", NotificationCaptureMode.EXCLUDE)
 		settings.setChannelMode("org.example.chat", "mentions", NotificationCaptureMode.INCLUDE)
 
 		val reopened = PhoneNotificationSettings(context)
 		assertTrue(reopened.preferences().enabled)
 		assertTrue(reopened.preferences().includeSensitive)
+		assertEquals(90, reopened.preferences().retentionDays)
+		assertEquals(12_345L, reopened.lastSyncedAt())
 		assertEquals(NotificationCaptureMode.EXCLUDE, reopened.appMode("org.example.chat"))
 		assertEquals(NotificationCaptureMode.INCLUDE, reopened.channelMode("org.example.chat", "mentions"))
 		assertEquals(NotificationCaptureMode.DEFAULT, reopened.channelMode("org.example.chat", "messages"))
+	}
+
+	@Test
+	fun retentionIsBoundedAndDefaultsToThirtyDays() {
+		val settings = PhoneNotificationSettings(context)
+		assertEquals(30, settings.preferences().retentionDays)
+		settings.setRetentionDays(0)
+		assertEquals(1, settings.preferences().retentionDays)
+		settings.setRetentionDays(4_000)
+		assertEquals(3_650, settings.preferences().retentionDays)
 	}
 
 	private fun status(

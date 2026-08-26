@@ -43,7 +43,7 @@ class SyncEngine(
 	var onSynced: () -> Unit = {}
 
 	/** A write was acked; [ref] is the op's ref (e.g. {sessionId, runId} for chat.send). */
-	var onWriteAcked: (idemKey: String, ref: JsonObject?) -> Unit = { _, _ -> }
+	var onWriteAcked: (op: String, idemKey: String, ref: JsonObject?) -> Unit = { _, _, _ -> }
 	var onOutboxChanged: () -> Unit = {}
 	var onChatSessionInvalidated: () -> Unit = {}
 
@@ -201,7 +201,7 @@ class SyncEngine(
 					}
 					db.outboxAcked(item.idemKey)
 					onOutboxChanged()
-					onWriteAcked(item.idemKey, ref)
+					onWriteAcked(item.op, item.idemKey, ref)
 					changed = true
 				} else {
 					val recovery = missingChatSessionRecovery(item, error, "chat-${UUID.randomUUID()}")

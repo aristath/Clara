@@ -114,6 +114,34 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun notificationStatusDeletionAndFailedRetryAreCategoryScoped() {
+		MirrorDb(context).use { db ->
+			db.observePhoneNotificationSource("org.example.chat", "messages", "Chat", "Messages", "msg", 100)
+			db.upsertPhoneNotificationRecord("active", "key-active", "org.example.chat", 90, "{\"text\":\"active\"}", 200)
+			db.upsertPhoneNotificationRecord("removed", "key-removed", "org.example.chat", 91, "{\"text\":\"removed\"}", 250)
+			assertTrue(db.deactivatePhoneNotificationRecord("removed", 300))
+			assertTrue(db.enqueueOutbox("phone.notification.upsert", buildJsonObject { put("id", "active") }, "phone-pending"))
+			assertTrue(db.enqueueOutbox("phone.notification.remove", buildJsonObject { put("id", "removed") }, "phone-failed"))
+			db.outboxError("phone-failed", "rejected", retryable = false)
+			assertTrue(db.enqueueOutbox("todo.create", buildJsonObject { put("title", "Keep") }, "todo-pending"))
+
+			assertEquals(
+				MirrorDb.PhoneNotificationStats(retained = 2, active = 1, pending = 1, failed = 1, lastCollectedAt = 300),
+				db.phoneNotificationStats(),
+			)
+			assertEquals(1, db.retryFailedPhoneNotificationOutbox())
+			assertEquals(2, db.phoneNotificationStats().pending)
+			assertEquals(0, db.phoneNotificationStats().failed)
+
+			db.clearPhoneNotificationHistory()
+			assertEquals(MirrorDb.PhoneNotificationStats(), db.phoneNotificationStats())
+			assertEquals(listOf("todo.create"), db.pendingOutbox(now = Long.MAX_VALUE).map { it.op })
+			assertTrue(db.clearPhoneNotificationHistoryAndEnqueuePurge("purge-history"))
+			assertEquals(listOf("todo.create", "phone.notification.purge"), db.pendingOutbox(now = Long.MAX_VALUE).map { it.op })
+		}
+	}
+
+	@Test
 	fun notificationContentIsKeystoreEncryptedAtRestAndTransparentToTheQueue() {
 		val secret = "private message only Clara should decode"
 		val payload = buildJsonObject { put("text", secret) }

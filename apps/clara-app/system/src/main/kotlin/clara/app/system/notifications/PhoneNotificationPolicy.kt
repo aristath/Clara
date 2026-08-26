@@ -13,6 +13,22 @@ data class NotificationCapturePreferences(
 	val includeSensitive: Boolean = false,
 	val includeOngoing: Boolean = false,
 	val includeSystem: Boolean = false,
+	val retentionDays: Int = 30,
+)
+
+data class PhoneNotificationPreview(
+	val appName: String,
+	val title: String?,
+	val text: String?,
+)
+
+data class PhoneNotificationStatus(
+	val retained: Int = 0,
+	val active: Int = 0,
+	val pending: Int = 0,
+	val failed: Int = 0,
+	val lastCollectedAt: Long? = null,
+	val lastSyncedAt: Long? = null,
 )
 
 data class NotificationCaptureCandidate(
