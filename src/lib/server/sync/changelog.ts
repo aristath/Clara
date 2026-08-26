@@ -27,6 +27,7 @@ import { readClaraStatus } from "$lib/server/status/store"
 import { loadSettings } from "$lib/server/core/settings"
 import type { Settings } from "$lib/types/settings"
 import { pendingMobileNotifications } from "$lib/server/notifications/store"
+import { pendingPhoneNotificationCommands } from "$lib/server/phone-notifications/commands"
 
 export interface SyncResult {
 	entities: Record<string, unknown>
@@ -231,6 +232,7 @@ async function collectStateRows(
 				expires_at: row.expires_at,
 			}))
 		: []
+	const phoneCommands = devicePubkey ? pendingPhoneNotificationCommands(devicePubkey, Date.now(), userDb.db) : []
 
 	return {
 		sessions,
@@ -240,6 +242,7 @@ async function collectStateRows(
 		settings: [redactedSettings(await loadSettings())],
 		status: [{ id: "status", text: status.text, updated_at: status.updatedAt }],
 		notifications,
+		phoneCommands,
 		assets,
 	}
 }

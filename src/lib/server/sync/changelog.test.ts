@@ -15,6 +15,11 @@ import { computeUserSync, redactedSettings } from "$lib/server/sync/changelog"
 import type { SyncStores } from "$lib/server/sync/changelog"
 import type { Settings } from "$lib/types/settings"
 import { acknowledgeMobileNotifications, enqueueMobileNotification } from "$lib/server/notifications/store"
+import { upsertPhoneNotification } from "$lib/server/phone-notifications/store"
+import {
+	completePhoneNotificationCommand,
+	queuePhoneNotificationCommand,
+} from "$lib/server/phone-notifications/commands"
 
 vi.mock("$lib/server/status/store", () => ({
 	readClaraStatus: () => ({ text: "testing", updatedAt: 111 }),
@@ -250,6 +255,45 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		)) as unknown as SyncResponse
 		expect(stateDeltaOf(afterAck, "notifications").snapshot).toEqual([])
 		expect(stateDeltaOf(otherPhone, "notifications").snapshot).toBeUndefined()
+	})
+
+	it("syncs pending phone actions only to the notification's authenticated device", async () => {
+		const deviceA = "phone-a-public-key"
+		const deviceB = "phone-b-public-key"
+		const notificationId = "dbb46462-8d91-4a96-a3c1-33437eb0105f"
+		upsertPhoneNotification(
+			{
+				id: notificationId,
+				lifecycle: "posted",
+				packageName: "org.example.chat",
+				appName: "Example Chat",
+				channelId: "messages",
+				title: "Alex",
+				text: "Are you free?",
+				clearable: true,
+				postedAt: Date.now(),
+				observedAt: Date.now(),
+			},
+			deviceA,
+			userDb.db,
+		)
+		const command = queuePhoneNotificationCommand({ notificationId, action: "dismiss" }, Date.now(), userDb.db)
+
+		const phoneA = (await computeUserSync({}, 500, stores, deviceA)) as unknown as SyncResponse
+		const phoneB = (await computeUserSync({}, 500, stores, deviceB)) as unknown as SyncResponse
+		expect(stateDeltaOf(phoneA, "phoneCommands").snapshot).toEqual([
+			expect.objectContaining({ id: command.id, action: "dismiss", notification_id: notificationId }),
+		])
+		expect(stateDeltaOf(phoneB, "phoneCommands").snapshot).toEqual([])
+
+		expect(
+			completePhoneNotificationCommand({ id: command.id, status: "denied" }, deviceB, Date.now(), userDb.db),
+		).toBe(false)
+		expect(
+			completePhoneNotificationCommand({ id: command.id, status: "denied" }, deviceA, Date.now(), userDb.db),
+		).toBe(true)
+		const after = (await computeUserSync(resCursors(phoneA), 500, stores, deviceA)) as unknown as SyncResponse
+		expect(stateDeltaOf(after, "phoneCommands").snapshot).toEqual([])
 	})
 
 	it("reports in-place message revisions once through the update cursor", async () => {

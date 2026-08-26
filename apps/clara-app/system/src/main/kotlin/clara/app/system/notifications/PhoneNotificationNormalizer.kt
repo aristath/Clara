@@ -86,6 +86,7 @@ object PhoneNotificationNormalizer {
 				put("groupSummary", sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0)
 				put("ongoing", sbn.isOngoing)
 				put("clearable", sbn.isClearable)
+				put("contentIntent", visible?.contentIntent != null)
 				put("visibility", original.visibility)
 				put("redaction", redaction)
 				put("when", original.`when`)
