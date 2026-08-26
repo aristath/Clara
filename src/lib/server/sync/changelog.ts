@@ -29,6 +29,7 @@ import type { Settings } from "$lib/types/settings"
 import { pendingMobileNotifications } from "$lib/server/notifications/store"
 import { pendingPhoneNotificationCommands } from "$lib/server/phone-notifications/commands"
 import { pendingPhoneDeviceCommands } from "$lib/server/phone-device/commands"
+import { listPhoneCalendarLinks, listPhoneCalendars } from "$lib/server/phone-calendar/store"
 
 export interface SyncResult {
 	entities: Record<string, unknown>
@@ -235,6 +236,15 @@ async function collectStateRows(
 		: []
 	const phoneCommands = devicePubkey ? pendingPhoneNotificationCommands(devicePubkey, Date.now(), userDb.db) : []
 	const deviceCommands = devicePubkey ? pendingPhoneDeviceCommands(devicePubkey, Date.now(), userDb.db) : []
+	const deviceCalendars = devicePubkey
+		? listPhoneCalendars(devicePubkey, userDb.db).map(({ device_pubkey: _, ...calendar }) => ({
+				id: calendar.provider_calendar_id,
+				...calendar,
+			}))
+		: []
+	const calendarLinks = devicePubkey
+		? listPhoneCalendarLinks(devicePubkey, userDb.db).map(({ device_pubkey: _, ...link }) => link)
+		: []
 
 	return {
 		sessions,
@@ -246,6 +256,8 @@ async function collectStateRows(
 		notifications,
 		phoneCommands,
 		deviceCommands,
+		deviceCalendars,
+		calendarLinks,
 		assets,
 	}
 }

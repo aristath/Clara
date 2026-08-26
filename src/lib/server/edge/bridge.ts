@@ -69,7 +69,7 @@ import {
 } from "$lib/server/phone-notifications/store"
 import { completePhoneNotificationCommand } from "$lib/server/phone-notifications/commands"
 import { completePhoneDeviceCommand } from "$lib/server/phone-device/commands"
-import { purgePhoneCalendarsForDevice } from "$lib/server/phone-calendar/store"
+import { configurePhoneCalendars, purgePhoneCalendarsForDevice } from "$lib/server/phone-calendar/store"
 
 export interface WriteResult {
 	ok: boolean
@@ -334,6 +334,21 @@ async function runOp(
 			return {
 				ok: true,
 				ref: { completed: completePhoneDeviceCommand(payload, devicePubkey) },
+			}
+		}
+		case "phone.calendar.configure": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const calendars = Array.isArray(payload.calendars) ? payload.calendars.map(jsonObj) : []
+			if (!Array.isArray(payload.calendars) || calendars.some((calendar) => calendar === null)) {
+				return { ok: false, error: "calendar_list_invalid" }
+			}
+			const configured = configurePhoneCalendars(devicePubkey, calendars as Record<string, unknown>[])
+			return {
+				ok: true,
+				ref: {
+					available: configured.filter((calendar) => calendar.available).length,
+					selected: configured.filter((calendar) => calendar.available && calendar.selected).length,
+				},
 			}
 		}
 		case "file.mkdir":
