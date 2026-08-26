@@ -30,6 +30,11 @@ The following scope decisions are settled:
   the trusted reasoning and source-of-truth runtime. The phone supplies approved
   context, presents Clara naturally, performs approved device actions, and
   retains enough durable local state to work reliably while disconnected.
+- **Complement; never replace.** Android integrations extend Clara's existing
+  chat, todos, calendar, memory, files, tools, autonomy, notifications, status,
+  and other Core capabilities. Device providers and Android system roles are
+  additional interfaces, context sources, and action surfaces; they do not
+  displace Clara's data models, tools, web interface, or Core behavior.
 - **Tor only.** Every Clara phone-to-box connection uses the authenticated Clara
   Pipe over the paired v3 onion service. There is no LAN route, IP route,
   discovery route, clearnet fallback, or Firebase Cloud Messaging dependency.
@@ -469,6 +474,9 @@ A feature is complete only when all applicable parts of this contract are met:
   them.
 - Existing Core and web functionality is preserved unless its change is an
   explicit part of the feature.
+- Android integration tests prove that device calendars, providers, roles,
+  listeners, and services complement Clara's existing records and workflows
+  rather than replacing, hiding, or silently migrating them.
 - Consent, revocation, offline behavior, retry, duplicate suppression, process
   death, reboot, upgrade, stale data, conflicts, and partial failure are handled.
 - Unit tests cover parsing, reducers, policies, protocol, persistence, conflict
