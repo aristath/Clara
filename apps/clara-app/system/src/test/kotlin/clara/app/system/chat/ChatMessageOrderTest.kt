@@ -5,6 +5,28 @@ import org.junit.jupiter.api.Test
 
 class ChatMessageOrderTest {
 	@Test
+	fun `replayed stream chunks are deduplicated and restored by event chronology`() {
+		val stream = BufferedChatStream(startedAt = 1_000)
+
+		assertEquals(true, stream.append(2, "third"))
+		assertEquals(true, stream.append(0, "first"))
+		assertEquals(true, stream.append(1, "second"))
+		assertEquals(false, stream.append(1, "duplicate"))
+
+		assertEquals("firstsecondthird", stream.content())
+	}
+
+	@Test
+	fun `legacy stream chunks retain arrival order`() {
+		val stream = BufferedChatStream(startedAt = 1_000)
+
+		stream.append(null, "first")
+		stream.append(null, "second")
+
+		assertEquals("firstsecond", stream.content())
+	}
+
+	@Test
 	fun `append-only message ids own chronology when timestamps go backwards`() {
 		val messages =
 			listOf(

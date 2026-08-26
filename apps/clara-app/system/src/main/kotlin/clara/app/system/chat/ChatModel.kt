@@ -161,14 +161,15 @@ class ChatModel(
 	private val pending = Collections.synchronizedList(mutableListOf<ChatMsg>())
 
 	/** Live stream text bound to the exact Core run and assistant row. */
-	private val streaming = Collections.synchronizedMap(mutableMapOf<ChatStreamKey, BufferedChatStream>())
+	private val streamLock = Any()
+	private val streaming = mutableMapOf<ChatStreamKey, BufferedChatStream>()
 
 	/**
 	 * Finalized stream text by exact run and assistant row. The relay is kept
 	 * until that same mirror row contains the final content, never applied to
 	 * whichever assistant message happens to be newest.
 	 */
-	private val streamFinal = Collections.synchronizedMap(mutableMapOf<ChatStreamKey, ChatStreamPresentation>())
+	private val streamFinal = mutableMapOf<ChatStreamKey, FinalizedChatStream>()
 
 	/** Optimistic replacement shown until the removed mirror rows disappear. */
 	private val historyOverrides = Collections.synchronizedMap(mutableMapOf<String, HistoryOverride>())
@@ -274,26 +275,29 @@ class ChatModel(
 			if (sid == null) {
 				emptyList()
 			} else {
-				synchronized(streamFinal) {
-					streamFinal.entries.filter { it.key.sessionId == sid }.map { it.key to it.value }
+				synchronized(streamLock) {
+					streamFinal.entries.filter { it.key.sessionId == sid }.map { it.key to it.value.presentation }
 				}
 			}
 		for ((key, presentation) in finalized) {
-			if (chatStreamMatchesMirror(out, presentation)) streamFinal.remove(key)
+			if (chatStreamMatchesMirror(out, presentation)) synchronized(streamLock) { streamFinal.remove(key) }
 		}
-		val finalPresentations = finalized.filterNot { (key, _) -> streamFinal[key] == null }.map { it.second }
+		val finalPresentations =
+			synchronized(streamLock) {
+				finalized.filterNot { (key, _) -> streamFinal[key] == null }.map { it.second }
+			}
 		val livePresentations =
 			if (sid == null) {
 				emptyList()
 			} else {
-				synchronized(streaming) {
-					streaming.entries
-						.filter { it.key.sessionId == sid && it.value.text.isNotEmpty() }
+					synchronized(streamLock) {
+						streaming.entries
+							.filter { it.key.sessionId == sid && it.value.content().isNotEmpty() }
 						.map { (key, buffer) ->
 							ChatStreamPresentation(
 								key.runId,
 								key.assistantMessageId,
-								buffer.text.toString(),
+								buffer.content(),
 								buffer.startedAt,
 								live = true,
 							)
@@ -459,24 +463,43 @@ class ChatModel(
 			if (type != "text") return@onStreamChunk
 			val text = chunk.event["text"]?.jsonPrimitive?.content ?: return@onStreamChunk
 			val key = chunk.streamKey()
-			synchronized(streaming) {
-				streaming.getOrPut(key) { BufferedChatStream(StringBuilder(), System.currentTimeMillis()) }.text.append(text)
+			var changed = false
+			synchronized(streamLock) {
+				val finalized = streamFinal[key]
+				if (finalized != null) {
+					changed = finalized.buffer.append(chunk.eventIndex, text)
+					if (changed) {
+						streamFinal[key] =
+							finalized.copy(
+								presentation = finalized.presentation.copy(content = finalized.buffer.content()),
+							)
+					}
+				} else {
+					changed =
+						streaming
+							.getOrPut(key) { BufferedChatStream(System.currentTimeMillis()) }
+							.append(chunk.eventIndex, text)
+				}
 			}
-			notifyChanged()
+			if (changed) notifyChanged()
 		}
 		val removeEnd = DataSyncService.onStreamEnd { end ->
-			synchronized(streaming) {
+			synchronized(streamLock) {
 				val finished = streaming.entries.filter { it.key.belongsTo(end) }.map { it.key to it.value }
 				for ((key, buffer) in finished) {
 					streaming.remove(key)
-					if (buffer.text.isNotEmpty()) {
+					val content = buffer.content()
+					if (content.isNotEmpty()) {
 						streamFinal[key] =
-							ChatStreamPresentation(
-								key.runId,
-								key.assistantMessageId,
-								buffer.text.toString(),
-								System.currentTimeMillis(),
-								live = false,
+							FinalizedChatStream(
+								buffer,
+								ChatStreamPresentation(
+									key.runId,
+									key.assistantMessageId,
+									content,
+									System.currentTimeMillis(),
+									live = false,
+								),
 							)
 					}
 				}
@@ -517,9 +540,33 @@ private data class ChatStreamKey(
 	val assistantMessageId: Long?,
 )
 
-private data class BufferedChatStream(
-	val text: StringBuilder,
+internal class BufferedChatStream(
 	val startedAt: Long,
+) {
+	private val legacyText = StringBuilder()
+	private val indexedText = sortedMapOf<Long, String>()
+
+	/** Insert replayed chunks by their stable Core position and ignore duplicates. */
+	fun append(
+		eventIndex: Long?,
+		text: String,
+	): Boolean {
+		if (eventIndex == null) {
+			legacyText.append(text)
+			return true
+		}
+		if (indexedText.containsKey(eventIndex)) return false
+		indexedText[eventIndex] = text
+		return true
+	}
+
+	fun content(): String =
+		if (indexedText.isEmpty()) legacyText.toString() else indexedText.values.joinToString(separator = "")
+}
+
+private data class FinalizedChatStream(
+	val buffer: BufferedChatStream,
+	val presentation: ChatStreamPresentation,
 )
 
 internal data class ChatStreamPresentation(

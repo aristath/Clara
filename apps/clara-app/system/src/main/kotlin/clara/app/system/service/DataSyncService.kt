@@ -79,6 +79,7 @@ data class ChatStreamChunk(
 	val sessionId: String,
 	val runId: String?,
 	val assistantMessageId: Long?,
+	val eventIndex: Long?,
 	val event: JsonObject,
 )
 
@@ -559,6 +560,7 @@ class DataSyncService : Service() {
 						sessionId = sessionId,
 						runId = (frame["runId"] as? JsonPrimitive)?.content,
 						assistantMessageId = (frame["assistantMessageId"] as? JsonPrimitive)?.longOrNull,
+						eventIndex = (frame["eventIndex"] as? JsonPrimitive)?.longOrNull,
 						event = event,
 					)
 				for (l in streamListeners) runCatching { l(chunk) }

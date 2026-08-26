@@ -310,6 +310,8 @@ export interface StreamChunkFrame extends PipeFrame {
 	runId: string
 	/** Message row that owns this event, including across steer-created row splits. */
 	assistantMessageId: number
+	/** Stable zero-based position in the run stream. Replays reuse the same index. */
+	eventIndex: number
 	event: Record<string, unknown>
 }
 

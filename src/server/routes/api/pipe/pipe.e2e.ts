@@ -761,6 +761,7 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 
 		client!.send({ t: "stream.sub", sessionId: sessionId!, runId })
 		let sawText = false
+		const firstEventIndexes: number[] = []
 		let terminalStatus: string | null = null
 		let done = false
 		while (!done) {
@@ -768,6 +769,8 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 			if (frame.t === "stream.chunk") {
 				expect(frame.runId).toBe(runId)
 				expect(frame.assistantMessageId).toBe(assistantMessageId)
+				expect(frame.eventIndex).toBe(firstEventIndexes.length)
+				firstEventIndexes.push(frame.eventIndex as number)
 				const event = frame.event as { type?: string; text?: string }
 				if (event.type === "text" && event.text?.includes("hello from the pipe")) sawText = true
 			} else if (frame.t === "stream.end") {
@@ -790,6 +793,7 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		// stream.sub race the app always faces).
 		client!.send({ t: "stream.sub", sessionId: sessionId!, runId })
 		let replayedText = false
+		const replayEventIndexes: number[] = []
 		let replayEnd = ""
 		let replayDone = false
 		while (!replayDone) {
@@ -797,6 +801,7 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 			if (frame.t === "stream.chunk") {
 				expect(frame.runId).toBe(runId)
 				expect(frame.assistantMessageId).toBe(assistantMessageId)
+				replayEventIndexes.push(frame.eventIndex as number)
 				const event = frame.event as { type?: string; text?: string }
 				if (event.type === "text" && event.text?.includes("hello from the pipe")) replayedText = true
 			} else if (frame.t === "stream.end") {
@@ -808,6 +813,7 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		}
 		expect(replayedText).toBe(true)
 		expect(replayEnd).toBe("done")
+		expect(replayEventIndexes).toEqual(firstEventIndexes)
 
 		const agentAck = await write("session.agent", { sessionId, agentId: "magi" }, "e2e-pipe-chat-agent-0001")
 		expect(agentAck.ok).toBe(true)
