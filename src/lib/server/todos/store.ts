@@ -239,7 +239,10 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 			metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
 		})
 		validateDependencies(db, id, stored.dependencyIds)
-		if (done) validateCanComplete(stored.dependencyIds)
+		const dependenciesChanged =
+			stored.dependencyIds.length !== current.dependencyIds.length ||
+			stored.dependencyIds.some((dependencyId) => !current.dependencyIds.includes(dependencyId))
+		if (done && (!current.done || dependenciesChanged)) validateCanComplete(stored.dependencyIds)
 		const sortOrder =
 			Object.hasOwn(patch, "sortOrder") && patch.sortOrder != null ? patch.sortOrder : current.sortOrder
 		const completedAt = done ? (current.completedAt ?? now) : null
