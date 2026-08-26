@@ -106,13 +106,13 @@ class AssistantRoleInstrumentedTest {
 			)
 			val configured = device.executeShellCommand("settings get secure voice_interaction_service").trim()
 			assertEquals(component, ComponentName.unflattenFromString(configured))
-			val visibleText = "Visible assistant context ${System.nanoTime()}"
-			instrumentation.context.startActivity(
-				Intent()
-					.setComponent(ComponentName(instrumentation.context.packageName, AssistFixtureActivity::class.java.name))
-					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-					.putExtra(AssistFixtureActivity.EXTRA_TEXT, visibleText),
-			)
+			val fixture = ComponentName(instrumentation.context.packageName, AssistFixtureActivity::class.java.name).flattenToString()
+			val visibleText = "VISIBLE_ASSIST_${System.nanoTime()}"
+			val visibleStart =
+				device.executeShellCommand(
+					"am start -W -n $fixture --es ${AssistFixtureActivity.EXTRA_TEXT} $visibleText --ez ${AssistFixtureActivity.EXTRA_SECURE} false",
+				)
+			assertFalse(visibleStart, visibleStart.contains("Error", ignoreCase = true))
 			assertTrue(device.wait(Until.hasObject(By.text(visibleText)), 5_000))
 			device.pressKeyCode(219)
 			assertTrue(
@@ -128,14 +128,12 @@ class AssistantRoleInstrumentedTest {
 				contextVisible,
 			)
 			device.pressBack()
-			val secureText = "FLAG_SECURE secret ${System.nanoTime()}"
-			instrumentation.context.startActivity(
-				Intent()
-					.setComponent(ComponentName(instrumentation.context.packageName, AssistFixtureActivity::class.java.name))
-					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-					.putExtra(AssistFixtureActivity.EXTRA_TEXT, secureText)
-					.putExtra(AssistFixtureActivity.EXTRA_SECURE, true),
-			)
+			val secureText = "FLAG_SECURE_${System.nanoTime()}"
+			val secureStart =
+				device.executeShellCommand(
+					"am start -W -n $fixture --es ${AssistFixtureActivity.EXTRA_TEXT} $secureText --ez ${AssistFixtureActivity.EXTRA_SECURE} true",
+				)
+			assertFalse(secureStart, secureStart.contains("Error", ignoreCase = true))
 			assertTrue(device.wait(Until.hasObject(By.pkg(instrumentation.context.packageName)), 5_000))
 			device.pressKeyCode(219)
 			assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)), 8_000))
