@@ -276,10 +276,14 @@ class PipeConnector(
 			put("params", params)
 		}
 
-	fun streamSub(sessionId: String): JsonObject =
+	fun streamSub(
+		sessionId: String,
+		runId: String? = null,
+	): JsonObject =
 		buildJsonObject {
 			put("t", "stream.sub")
 			put("sessionId", sessionId)
+			if (runId != null) put("runId", runId)
 		}
 
 	fun fileGet(
