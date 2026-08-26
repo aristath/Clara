@@ -218,22 +218,35 @@ describe("bidirectional phone calendar links", () => {
 	})
 
 	it("tracks Android edits and refuses to silently overwrite a device-only event edited in Clara", () => {
+		const preciseTiming = {
+			dtstart: Date.UTC(2026, 7, 27, 7) + 789,
+			dtend: Date.UTC(2026, 7, 27, 8) + 789,
+		}
 		const link = upsertPhoneCalendarEvent(
-			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
+			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent(preciseTiming) },
 			2_000,
 			db,
 			events,
 		)
-		upsertPhoneCalendarEvent(
-			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent({ location: "Cafe" }) },
+		const updated = upsertPhoneCalendarEvent(
+			{
+				devicePubkey: PHONE,
+				providerCalendarId: "10",
+				event: phoneEvent({ ...preciseTiming, location: "Cafe" }),
+			},
 			3_000,
 			db,
 			events,
 		)
+		expect(updated.state).toBe("active")
 		expect(events.getItem(link.entity_id)?.metadata.location).toBe("Cafe")
 		events.updateItem(link.entity_id, { title: "Changed in Clara" })
 		const conflict = upsertPhoneCalendarEvent(
-			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent({ location: "Home" }) },
+			{
+				devicePubkey: PHONE,
+				providerCalendarId: "10",
+				event: phoneEvent({ ...preciseTiming, location: "Home" }),
+			},
 			4_000,
 			db,
 			events,

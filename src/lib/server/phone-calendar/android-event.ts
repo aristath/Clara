@@ -202,9 +202,20 @@ export function claraEventToPhoneCalendarEvent(
 		reminder === null
 			? source.reminders
 			: [{ minutes: Math.max(0, reminder), method: source.reminders[0]?.method ?? 1 }]
-	const start = event.allDay ? allDayEpoch(event.at) : eventStartEpochMs(event.at)
+	const sourceAt = epochToClaraDate(source.dtstart, source.all_day, source.event_time_zone)
+	const sourceDuration =
+		source.duration ?? millisecondsToDuration(Math.max(0, (source.dtend ?? source.dtstart) - source.dtstart))
+	const timingUnchanged =
+		event.allDay === source.all_day &&
+		canonicalJsonLoose(event.at) === canonicalJsonLoose(sourceAt) &&
+		event.duration === sourceDuration
+	const start = timingUnchanged ? source.dtstart : event.allDay ? allDayEpoch(event.at) : eventStartEpochMs(event.at)
 	const calculatedEnd = eventEndEpochMs(event)
-	const end = event.allDay && calculatedEnd <= start ? start + 24 * 60 * 60 * 1_000 : calculatedEnd
+	const end = timingUnchanged
+		? source.dtend
+		: event.allDay && calculatedEnd <= start
+			? start + 24 * 60 * 60 * 1_000
+			: calculatedEnd
 	const sourceRecurrence = androidRRulesToClara(source.rrule)[0] ?? null
 	const recurrenceUnchanged =
 		event.metadata.recurrenceSetDisabled !== true &&
