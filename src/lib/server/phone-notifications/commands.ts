@@ -15,6 +15,9 @@ export interface PhoneNotificationCommand {
 	input_text: string | null
 	snooze_ms: number | null
 	status: PhoneNotificationCommandStatus
+	requested_by: string
+	confirmation_policy: "always"
+	completed_by: string | null
 	created_at: number
 	expires_at: number
 	completed_at: number | null
@@ -78,6 +81,7 @@ export function queuePhoneNotificationCommand(
 		inputText?: string
 		snoozeMs?: number
 		devicePubkey?: string
+		requestedBy?: string
 	},
 	now = Date.now(),
 	db: DatabaseType = getSessionsHandle().db,
@@ -89,6 +93,9 @@ export function queuePhoneNotificationCommand(
 	}
 	const actionIdValue = args.actionId?.trim() ?? null
 	const inputTextValue = args.inputText?.trim() ?? null
+	const requestedByValue = args.requestedBy?.trim() ?? ""
+	const requestedBy = requestedByValue === "" ? "clara" : requestedByValue
+	if (requestedBy.length > 200) throw new Error("notification_requested_by_invalid")
 	const actionId = actionIdValue === "" ? null : actionIdValue
 	const inputText = inputTextValue === "" ? null : inputTextValue
 	if (inputText && inputText.length > MAX_INPUT) throw new Error("notification_input_too_large")
@@ -143,6 +150,9 @@ export function queuePhoneNotificationCommand(
 		input_text: inputText,
 		snooze_ms: snoozeMs,
 		status: "pending_confirmation",
+		requested_by: requestedBy,
+		confirmation_policy: "always",
+		completed_by: null,
 		created_at: now,
 		expires_at: now + COMMAND_TTL_MS,
 		completed_at: null,
@@ -151,8 +161,8 @@ export function queuePhoneNotificationCommand(
 	db.prepare(
 		`INSERT INTO phone_notification_commands
 		 (id, record_key, device_pubkey, notification_id, action_type, action_id, input_text, snooze_ms,
-		  status, created_at, expires_at, completed_at, result_json)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`,
+		  status, requested_by, confirmation_policy, completed_by, created_at, expires_at, completed_at, result_json)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, NULL)`,
 	).run(
 		command.id,
 		command.record_key,
@@ -163,6 +173,8 @@ export function queuePhoneNotificationCommand(
 		command.input_text,
 		command.snooze_ms,
 		command.status,
+		command.requested_by,
+		command.confirmation_policy,
 		command.created_at,
 		command.expires_at,
 	)
@@ -203,6 +215,8 @@ export function pendingPhoneNotificationCommands(
 			snooze_ms: command.snooze_ms,
 			app_name: command.app_name,
 			package_name: command.package_name,
+			requested_by: command.requested_by,
+			confirmation_policy: command.confirmation_policy,
 			title: typeof payload.title === "string" ? payload.title : null,
 			action_title: command.action_id ? (actionMetadata(payload, command.action_id)?.title ?? null) : null,
 			created_at: command.created_at,
@@ -240,7 +254,7 @@ export function completePhoneNotificationCommand(
 		db
 			.prepare(
 				`UPDATE phone_notification_commands
-			 SET status = ?, completed_at = ?, result_json = ?
+				 SET status = ?, completed_at = ?, completed_by = 'android_device', result_json = ?
 			 WHERE id = ? AND device_pubkey = ? AND status = 'pending_confirmation'`,
 			)
 			.run(terminalStatus, now, encoded, id, devicePubkey).changes === 1
@@ -254,8 +268,8 @@ export function phoneNotificationCommandStatus(
 	if (!UUID.test(id)) throw new Error("notification_command_id_invalid")
 	const command = db
 		.prepare(
-			`SELECT id, notification_id, action_type, action_id, status, created_at, expires_at,
-			        completed_at, result_json
+			`SELECT id, notification_id, action_type, action_id, status, requested_by, confirmation_policy,
+			        completed_by, created_at, expires_at, completed_at, result_json
 			 FROM phone_notification_commands WHERE id = ?`,
 		)
 		.get(id) as (PhoneNotificationCommand & { result_json: string | null }) | undefined
@@ -267,6 +281,9 @@ export function phoneNotificationCommandStatus(
 		action: command.action_type,
 		action_id: command.action_id,
 		status: command.status,
+		requested_by: command.requested_by,
+		confirmation_policy: command.confirmation_policy,
+		completed_by: command.completed_by,
 		created_at: command.created_at,
 		expires_at: command.expires_at,
 		completed_at: command.completed_at,

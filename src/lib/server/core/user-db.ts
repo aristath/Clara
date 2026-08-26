@@ -175,12 +175,27 @@ function buildHandle(db: DatabaseType) {
 	    input_text      TEXT,
 	    snooze_ms       INTEGER,
 	    status          TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'executed', 'denied', 'expired', 'failed')),
+	    requested_by    TEXT NOT NULL DEFAULT 'clara',
+	    confirmation_policy TEXT NOT NULL DEFAULT 'always',
+	    completed_by    TEXT,
 	    created_at      INTEGER NOT NULL,
 	    expires_at      INTEGER NOT NULL,
 	    completed_at    INTEGER,
 	    result_json     TEXT
 	  )
 	`)
+	const phoneNotificationCommandCols = db.prepare(`PRAGMA table_info(phone_notification_commands)`).all() as {
+		name: string
+	}[]
+	if (!phoneNotificationCommandCols.some((col) => col.name === "requested_by")) {
+		db.exec(`ALTER TABLE phone_notification_commands ADD COLUMN requested_by TEXT NOT NULL DEFAULT 'clara'`)
+	}
+	if (!phoneNotificationCommandCols.some((col) => col.name === "confirmation_policy")) {
+		db.exec(`ALTER TABLE phone_notification_commands ADD COLUMN confirmation_policy TEXT NOT NULL DEFAULT 'always'`)
+	}
+	if (!phoneNotificationCommandCols.some((col) => col.name === "completed_by")) {
+		db.exec(`ALTER TABLE phone_notification_commands ADD COLUMN completed_by TEXT`)
+	}
 	db.exec(
 		`CREATE INDEX IF NOT EXISTS idx_phone_notification_commands_device_status ON phone_notification_commands(device_pubkey, status, created_at)`,
 	)

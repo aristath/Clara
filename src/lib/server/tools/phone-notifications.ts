@@ -1,12 +1,20 @@
 import { getSessionsHandle } from "$lib/server/core/user-db"
 import { getAppHandle, type AppHandle } from "$lib/server/core/app-db"
 import { currentUserId } from "$lib/server/core/users"
+import { getTodoHandle } from "$lib/server/todos/store"
+import { getEventHandle } from "$lib/server/events/store"
 import type { Database as DatabaseType } from "better-sqlite3"
 import {
 	phoneNotificationCommandStatus,
 	queuePhoneNotificationCommand,
 	type PhoneNotificationAction,
 } from "../phone-notifications/commands"
+import {
+	buildPhoneNotificationDigest,
+	contextualizePhoneNotifications,
+	type NotificationCorrelationData,
+	type PhoneNotificationGroupBy,
+} from "../phone-notifications/intelligence"
 import {
 	optionalBooleanArg,
 	optionalFiniteNumberArg,
@@ -127,6 +135,118 @@ function searchRows(
 		.all(...params, requestedLimit) as Record<string, unknown>[]
 }
 
+function safe<T>(read: () => T, fallback: T): T {
+	try {
+		return read()
+	} catch {
+		return fallback
+	}
+}
+
+function correlationData(db: DatabaseType): NotificationCorrelationData {
+	return {
+		todos: safe(
+			() =>
+				getTodoHandle()
+					.queryItems()
+					.map(({ id, title, description, tags }) => ({ id, title, description, tags })),
+			[],
+		),
+		events: safe(
+			() =>
+				getEventHandle()
+					.queryItems({})
+					.map(({ id, title, description }) => ({ id, title, description })),
+			[],
+		),
+		assets: safe(
+			() =>
+				db
+					.prepare(`SELECT id, filename, source FROM assets ORDER BY created_at DESC LIMIT 1000`)
+					.all() as NotificationCorrelationData["assets"],
+			[],
+		),
+		sessions: safe(
+			() =>
+				db
+					.prepare(
+						`SELECT s.id, s.name,
+						        (SELECT m.content FROM messages m WHERE m.session_id = s.id ORDER BY m.id DESC LIMIT 1) latest_message
+						 FROM sessions s ORDER BY s.updated_at DESC LIMIT 500`,
+					)
+					.all() as NotificationCorrelationData["sessions"],
+			[],
+		),
+	}
+}
+
+function contextualNotificationsForUser(
+	args: Record<string, unknown>,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+) {
+	return contextualizePhoneNotifications(searchPhoneNotificationsForUser(args, userId, app, db), correlationData(db))
+}
+
+function exactPhoneNotificationForUser(
+	notificationId: string,
+	deviceId: number | undefined,
+	userId: string,
+	app: AppHandle,
+	db: DatabaseType,
+): Record<string, unknown> {
+	const devices = liveNotificationDevices(userId, app)
+	let device = selectedDevice(devices, deviceId)
+	const rows = db
+		.prepare(`SELECT * FROM phone_notifications WHERE id = ? ORDER BY device_pubkey`)
+		.all(notificationId) as Record<string, unknown>[]
+	if (!device) {
+		const candidates = devices.filter((candidate) => rows.some((row) => row.device_pubkey === candidate.pubkey))
+		if (candidates.length === 0) throw new Error("notification_not_found")
+		if (candidates.length > 1) throw new Error("notification_device_required")
+		device = candidates[0]
+	}
+	const row = rows.find((candidate) => candidate.device_pubkey === device.pubkey)
+	if (!row) throw new Error("notification_not_found")
+	return { ...publicNotification(row), device_id: device.id, device_label: device.label }
+}
+
+function jsonObject(value: unknown, field: string): Record<string, unknown> {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`${field}_invalid`)
+	return value as Record<string, unknown>
+}
+
+export function createPhoneNotificationReminder(
+	args: Record<string, unknown>,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+) {
+	const notificationId = requiredStringArg(args.notification_id, "notification_id")
+	const source = exactPhoneNotificationForUser(notificationId, optionalDeviceId(args.device_id), userId, app, db)
+	const sourceSummary = [source.title, source.text, source.big_text]
+		.filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+		.filter((value, index, all) => all.indexOf(value) === index)
+		.join(" — ")
+		.slice(0, 2_000)
+	const requestedTitle = optionalStringArg(args.title, "title")?.trim()
+	const title = requestedTitle?.length ? requestedTitle : `Follow up: ${String(source.title ?? source.app_name)}`
+	const requestedNotes = optionalStringArg(args.notes, "notes")?.trim()
+	return getTodoHandle().createItem({
+		title,
+		description: requestedNotes?.length ? requestedNotes : sourceSummary,
+		tags: ["notification"],
+		dueAt: jsonObject(args.due_at, "due_at"),
+		metadata: {
+			source: "phone_notification",
+			notificationId,
+			deviceId: source.device_id,
+			packageName: source.package_name,
+		},
+	})
+}
+
 export function searchPhoneNotifications(
 	args: Record<string, unknown>,
 	db: DatabaseType = getSessionsHandle().db,
@@ -178,6 +298,7 @@ export function queuePhoneNotificationAction(
 			inputText: optionalStringArg(args.input_text, "input_text"),
 			snoozeMs: optionalFiniteNumberArg(args.snooze_ms, "snooze_ms"),
 			devicePubkey: device.pubkey,
+			requestedBy: `user:${userId}:assistant`,
 		},
 		Date.now(),
 		db,
@@ -191,23 +312,30 @@ export const phoneNotificationTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "phone_notification_search",
-				description: "",
+				description:
+					"Search the visible Android notifications the user chose to share with Clara. Results include explainable links to related Clara data; they are notification snapshots, not private app history.",
 				parameters: {
 					type: "object",
 					properties: {
-						device_id: { type: "number", description: "" },
-						query: { type: "string", description: "" },
-						package_name: { type: "string", description: "" },
-						active: { type: "boolean", description: "" },
-						since: { type: "string", description: "" },
-						until: { type: "string", description: "" },
-						limit: { type: "number", description: "" },
+						device_id: { type: "number", description: "Optional paired Android device ID." },
+						query: {
+							type: "string",
+							description: "Text to find in visible notification content and metadata.",
+						},
+						package_name: { type: "string", description: "Exact Android package name." },
+						active: {
+							type: "boolean",
+							description: "Whether the notification is still present on Android.",
+						},
+						since: { type: "string", description: "Inclusive ISO date-time lower bound." },
+						until: { type: "string", description: "Inclusive ISO date-time upper bound." },
+						limit: { type: "number", description: "Maximum results, from 1 to 100." },
 					},
 				},
 			},
 		},
 		execute: (args) => {
-			const notifications = searchPhoneNotificationsForUser(args)
+			const notifications = contextualNotificationsForUser(args)
 			return {
 				ok: true,
 				text: `${notifications.length} phone notification${notifications.length === 1 ? "" : "s"} found.`,
@@ -216,12 +344,91 @@ export const phoneNotificationTools: BuiltinTool[] = [
 		},
 	},
 	{
+		name: "phone_notification_digest",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_notification_digest",
+				description:
+					"Build a priority-ordered digest of captured Android notifications, grouped by app, conversation, category, or inferred travel/delivery topic.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: { type: "number", description: "Optional paired Android device ID." },
+						query: { type: "string", description: "Optional text filter." },
+						package_name: { type: "string", description: "Optional exact Android package name." },
+						active: { type: "boolean", description: "Defaults to active notifications only." },
+						since: { type: "string", description: "Inclusive ISO date-time lower bound." },
+						until: { type: "string", description: "Inclusive ISO date-time upper bound." },
+						limit: { type: "number", description: "Maximum results, from 1 to 100." },
+						group_by: {
+							type: "string",
+							enum: ["app", "conversation", "category", "topic"],
+							description: "Digest grouping.",
+						},
+					},
+				},
+			},
+		},
+		execute: (args) => {
+			const groupBy = optionalStringArg(args.group_by, "group_by") ?? "app"
+			if (!["app", "conversation", "category", "topic"].includes(groupBy)) throw new Error("group_by_invalid")
+			const notifications = contextualNotificationsForUser({ ...args, active: args.active ?? true })
+			const digest = buildPhoneNotificationDigest(notifications, groupBy as PhoneNotificationGroupBy)
+			return {
+				ok: true,
+				text: `${digest.total} captured Android notification${digest.total === 1 ? "" : "s"} in ${digest.groups.length} group${digest.groups.length === 1 ? "" : "s"}.`,
+				data: { digest },
+			}
+		},
+	},
+	{
+		name: "phone_notification_remind",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_notification_remind",
+				description:
+					"Create a Clara todo reminder linked to a captured Android notification. The todo remains a native Clara todo and appears in Clara's calendar and Android reminder surfaces.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: { type: "number", description: "Optional paired Android device ID." },
+						notification_id: { type: "string", description: "Captured notification ID." },
+						title: { type: "string", description: "Optional reminder title." },
+						notes: { type: "string", description: "Optional reminder notes." },
+						due_at: {
+							type: "object",
+							description: "Local due date and optional time.",
+							properties: {
+								year: { type: "integer" },
+								month: { type: "integer" },
+								day: { type: "integer" },
+								hour: { type: "integer" },
+								minute: { type: "integer" },
+								second: { type: "integer" },
+							},
+							required: ["year", "month", "day"],
+							additionalProperties: false,
+						},
+					},
+					required: ["notification_id", "due_at"],
+				},
+			},
+		},
+		execute: (args) => {
+			const item = createPhoneNotificationReminder(args)
+			return { ok: true, text: `Reminder added as todo ${item.id}.`, data: { item } }
+		},
+	},
+	{
 		name: "phone_notification_action",
 		definition: {
 			type: "function",
 			function: {
 				name: "phone_notification_action",
-				description: "",
+				description:
+					"Request an action exposed by a currently active Android notification. Android always presents a local confirmation before execution.",
 				parameters: {
 					type: "object",
 					properties: {
@@ -255,7 +462,8 @@ export const phoneNotificationTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "phone_notification_command_status",
-				description: "",
+				description:
+					"Check the confirmed, denied, expired, failed, or pending status of a requested Android notification action.",
 				parameters: {
 					type: "object",
 					properties: {
