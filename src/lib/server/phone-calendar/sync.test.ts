@@ -242,6 +242,33 @@ describe("bidirectional phone calendar links", () => {
 		})
 	})
 
+	it("makes provider write failures visible and durable", () => {
+		const event = events.createItem({ title: "Clara", at: { year: 2026, month: 8, day: 27 }, allDay: true })
+		const link = linkClaraEventToPhoneCalendar(
+			{ devicePubkey: PHONE, providerCalendarId: "10", eventId: event.id },
+			2_000,
+			db,
+			events,
+		)
+		expect(
+			completePhoneCalendarWrite(
+				{
+					devicePubkey: PHONE,
+					linkId: link.id,
+					action: "create",
+					success: false,
+					error: "Provider account is read-only",
+				},
+				3_000,
+				db,
+				events,
+			),
+		).toBe(true)
+		const failed = phoneCalendarLinksForSync(PHONE, db, events)[0]
+		expect(failed.state).toBe("conflict")
+		expect(failed.conflict_json).toContain("Provider account is read-only")
+	})
+
 	it("propagates safe device deletion but conflicts with unsynchronized Clara edits", () => {
 		const imported = upsertPhoneCalendarEvent(
 			{ devicePubkey: PHONE, providerCalendarId: "10", event: phoneEvent() },
