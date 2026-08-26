@@ -145,8 +145,11 @@ object ClaraBackgroundSync {
 					try {
 						authenticate(conn, identity, pairing.user)
 						val engine = SyncEngine(scope, db).apply {
-							onWriteAcked = { op, _, _ ->
+							onWriteAcked = { op, idemKey, _ ->
 								if (op.startsWith("phone.notification.")) PhoneNotificationSettings(context).markSynced()
+								if (op == "phone.calendar.configure") {
+									PhoneCalendarAccess(context).markConfigurationAcknowledged(idemKey, db)
+								}
 							}
 							onSynced = {
 								ClaraNotifications.reconcile(context, db)

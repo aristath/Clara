@@ -11,6 +11,52 @@ import kotlin.test.assertTrue
 
 class PhoneCalendarAccessTest {
 	@Test
+	fun `acknowledged configuration does not enqueue again`() {
+		val decision =
+			calendarConfigurationDeliveryDecision(
+				fingerprint = "current",
+				acknowledgedFingerprint = "current",
+				pendingFingerprints = mapOf("old" to "previous"),
+				outboxContains = { false },
+			)
+
+		assertEquals(CalendarConfigurationDelivery.ACKNOWLEDGED, decision.delivery)
+		assertEquals(emptySet(), decision.staleIdemKeys)
+	}
+
+	@Test
+	fun `configuration already present in the durable outbox remains pending`() {
+		val decision =
+			calendarConfigurationDeliveryDecision(
+				fingerprint = "current",
+				acknowledgedFingerprint = null,
+				pendingFingerprints = mapOf("calendar-write" to "current"),
+				outboxContains = { it == "calendar-write" },
+			)
+
+		assertEquals(CalendarConfigurationDelivery.PENDING, decision.delivery)
+		assertEquals(emptySet(), decision.staleIdemKeys)
+	}
+
+	@Test
+	fun `discarded or crash-lost configuration is eligible to enqueue again`() {
+		val decision =
+			calendarConfigurationDeliveryDecision(
+				fingerprint = "current",
+				acknowledgedFingerprint = "previous",
+				pendingFingerprints =
+					mapOf(
+						"discarded" to "current",
+						"unrelated" to "other",
+					),
+				outboxContains = { false },
+			)
+
+		assertEquals(CalendarConfigurationDelivery.NEEDS_ENQUEUE, decision.delivery)
+		assertEquals(setOf("discarded"), decision.staleIdemKeys)
+	}
+
+	@Test
 	fun `provider identity and metadata are preserved without title matching`() {
 		val calendar = calendarFromProviderRow(row(id = "42", name = "Work"), writePermissionGranted = true)
 

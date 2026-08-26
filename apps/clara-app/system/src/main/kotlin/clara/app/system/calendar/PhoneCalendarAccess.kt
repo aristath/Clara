@@ -47,6 +47,42 @@ enum class CalendarConfigurationResult {
 	PROVIDER_UNAVAILABLE,
 }
 
+internal enum class CalendarConfigurationDelivery {
+	ACKNOWLEDGED,
+	PENDING,
+	NEEDS_ENQUEUE,
+}
+
+internal data class CalendarConfigurationDeliveryDecision(
+	val delivery: CalendarConfigurationDelivery,
+	val staleIdemKeys: Set<String> = emptySet(),
+)
+
+/**
+ * Decide whether an exact calendar configuration is already durable. Pending
+ * preference entries are only credible while their matching outbox rows still
+ * exist; a missing row means a discarded write or a crash between settlement
+ * steps and must never suppress recovery forever.
+ */
+internal fun calendarConfigurationDeliveryDecision(
+	fingerprint: String,
+	acknowledgedFingerprint: String?,
+	pendingFingerprints: Map<String, String>,
+	outboxContains: (String) -> Boolean,
+): CalendarConfigurationDeliveryDecision {
+	if (acknowledgedFingerprint == fingerprint) {
+		return CalendarConfigurationDeliveryDecision(CalendarConfigurationDelivery.ACKNOWLEDGED)
+	}
+	val matching = pendingFingerprints.filterValues { it == fingerprint }.keys
+	if (matching.any(outboxContains)) {
+		return CalendarConfigurationDeliveryDecision(CalendarConfigurationDelivery.PENDING)
+	}
+	return CalendarConfigurationDeliveryDecision(
+		CalendarConfigurationDelivery.NEEDS_ENQUEUE,
+		staleIdemKeys = matching,
+	)
+}
+
 internal data class CalendarProviderRow(
 	val providerCalendarId: String,
 	val accountName: String?,
@@ -220,18 +256,79 @@ class PhoneCalendarAccess(
 		db: MirrorDb? = null,
 	): CalendarConfigurationResult {
 		val fingerprint = payload.toString().sha256()
-		if (preferences.getString(KEY_LAST_FINGERPRINT, null) == fingerprint) return CalendarConfigurationResult.UNCHANGED
-		val key = "phone-calendar-${UUID.randomUUID()}"
 		val live = DataSyncService.INSTANCE.takeIf { db == null }
-		val queued =
-			live?.enqueueWrite(OP_CONFIGURE, payload, key)
-				?: db?.enqueueOutbox(OP_CONFIGURE, payload, key)
-				?: MirrorDb(appContext).use { it.enqueueOutbox(OP_CONFIGURE, payload, key) }
-		if (!queued) return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
-		preferences.edit { putString(KEY_LAST_FINGERPRINT, fingerprint) }
-		if (db == null) live?.nudgeWrites() ?: ClaraBackgroundSync.enqueueCatchUp(appContext)
+		val target = db ?: live?.db
+		if (target != null) return enqueueConfiguration(payload, fingerprint, target, live, scheduleCatchUp = false)
+		return MirrorDb(appContext).use { local ->
+			enqueueConfiguration(payload, fingerprint, local, live = null, scheduleCatchUp = true)
+		}
+	}
+
+	private fun enqueueConfiguration(
+		payload: JsonObject,
+		fingerprint: String,
+		db: MirrorDb,
+		live: DataSyncService?,
+		scheduleCatchUp: Boolean,
+	): CalendarConfigurationResult {
+		val pending = pendingConfigurationFingerprints()
+		val decision =
+			calendarConfigurationDeliveryDecision(
+				fingerprint,
+				preferences.getString(KEY_ACKNOWLEDGED_FINGERPRINT, null),
+				pending,
+			) { db.outboxItem(it) != null }
+		if (decision.delivery != CalendarConfigurationDelivery.NEEDS_ENQUEUE) {
+			return CalendarConfigurationResult.UNCHANGED
+		}
+		if (decision.staleIdemKeys.isNotEmpty()) {
+			preferences.edit(commit = true) {
+				for (idemKey in decision.staleIdemKeys) remove(pendingPreferenceKey(idemKey))
+			}
+		}
+
+		val key = "phone-calendar-${UUID.randomUUID()}"
+		val pendingStored =
+			preferences
+				.edit()
+				.putString(pendingPreferenceKey(key), fingerprint)
+				.remove(KEY_LEGACY_LAST_FINGERPRINT)
+				.commit()
+		if (!pendingStored) {
+			return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
+		}
+		val queued = live?.enqueueWrite(OP_CONFIGURE, payload, key) ?: db.enqueueOutbox(OP_CONFIGURE, payload, key)
+		if (!queued) {
+			preferences.edit(commit = true) { remove(pendingPreferenceKey(key)) }
+			return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
+		}
+		if (scheduleCatchUp) ClaraBackgroundSync.enqueueCatchUp(appContext)
 		return CalendarConfigurationResult.QUEUED
 	}
+
+	/** Mark only the exact Core-acknowledged outbox write as durable. */
+	fun markConfigurationAcknowledged(
+		idemKey: String,
+		db: MirrorDb,
+	) {
+		if (!idemKey.startsWith(IDEM_PREFIX)) return
+		val preferenceKey = pendingPreferenceKey(idemKey)
+		val fingerprint =
+			preferences.getString(preferenceKey, null)
+				?: db.outboxItem(idemKey)?.takeIf { it.op == OP_CONFIGURE }?.payload?.sha256()
+				?: return
+		preferences.edit(commit = true) {
+			putString(KEY_ACKNOWLEDGED_FINGERPRINT, fingerprint)
+			remove(preferenceKey)
+			remove(KEY_LEGACY_LAST_FINGERPRINT)
+		}
+	}
+
+	private fun pendingConfigurationFingerprints(): Map<String, String> =
+		preferences.all.entries.mapNotNull { (key, value) ->
+			if (!key.startsWith(KEY_PENDING_PREFIX) || value !is String) return@mapNotNull null
+			key.removePrefix(KEY_PENDING_PREFIX) to value
+		}.toMap()
 
 	private fun selectedProviderIds(): Set<String> = preferences.getStringSet(KEY_SELECTED_IDS, emptySet()).orEmpty().toSet()
 
@@ -244,7 +341,10 @@ class PhoneCalendarAccess(
 		const val PREFERENCES = "phone_calendar_access"
 		const val KEY_CONSENTED = "consented"
 		const val KEY_SELECTED_IDS = "selected_provider_ids"
-		const val KEY_LAST_FINGERPRINT = "last_configuration_fingerprint"
+		const val KEY_ACKNOWLEDGED_FINGERPRINT = "acknowledged_configuration_fingerprint_v2"
+		const val KEY_PENDING_PREFIX = "pending_configuration_fingerprint_v2:"
+		const val KEY_LEGACY_LAST_FINGERPRINT = "last_configuration_fingerprint"
+		const val IDEM_PREFIX = "phone-calendar-"
 		const val OP_CONFIGURE = "phone.calendar.configure"
 		val PROJECTION =
 			arrayOf(
@@ -259,6 +359,8 @@ class PhoneCalendarAccess(
 				CalendarContract.Calendars.CALENDAR_TIME_ZONE,
 			)
 	}
+
+	private fun pendingPreferenceKey(idemKey: String): String = "$KEY_PENDING_PREFIX$idemKey"
 }
 
 private fun String?.clean(): String? = this?.trim()?.takeIf(String::isNotEmpty)

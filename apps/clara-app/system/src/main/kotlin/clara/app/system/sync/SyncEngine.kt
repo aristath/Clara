@@ -201,9 +201,12 @@ class SyncEngine(
 							db.retargetChatWrites(staleSession, replacementSession, item.idemKey) { "chat-${UUID.randomUUID()}" }
 						}
 					}
+					// Persist operation-specific acknowledgement state while the exact
+					// outbox payload is still available for crash recovery. Callback
+					// failures must not strand a Core-accepted mutation locally.
+					runCatching { onWriteAcked(item.op, item.idemKey, ref) }
 					db.outboxAcked(item.idemKey)
 					onOutboxChanged()
-					onWriteAcked(item.op, item.idemKey, ref)
 					changed = true
 				} else {
 					val recovery = missingChatSessionRecovery(item, error, "chat-${UUID.randomUUID()}")
