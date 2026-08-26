@@ -89,7 +89,19 @@ class ChatMessageOrderTest {
 				ChatMsg("stream", "assistant", "answer", 5_000, orderId = 20, live = true),
 			)
 
-		assertEquals(listOf("18", "pending", "stream"), messages.sortedWith(CHAT_MESSAGE_ORDER).map(ChatMsg::id))
+		assertEquals(listOf("18", "pending", "stream"), orderChatMessages(messages).map(ChatMsg::id))
+	}
+
+	@Test
+	fun `unacknowledged user send remains before its streamed assistant reply`() {
+		val messages =
+			listOf(
+				ChatMsg("18", "assistant", "older reply", 1_000),
+				ChatMsg("pending", "user", "question", 2_000, pending = true, orderId = null),
+				ChatMsg("stream", "assistant", "thinking and tools", 2_001, orderId = 20, live = true),
+			)
+
+		assertEquals(listOf("18", "pending", "stream"), orderChatMessages(messages).map(ChatMsg::id))
 	}
 
 	@Test

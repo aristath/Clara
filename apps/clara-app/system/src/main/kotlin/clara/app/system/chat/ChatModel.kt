@@ -234,7 +234,7 @@ class ChatModel(
 			} catch (_: Exception) {
 			}
 		}
-		out.sortWith(CHAT_MESSAGE_ORDER)
+		out.replaceWithOrderedMessages()
 		val override = sid?.let(historyOverrides::get)
 		if (override != null) {
 			val failed = db.failedOutbox().any { it.idemKey == override.idemKey }
@@ -270,7 +270,7 @@ class ChatModel(
 			pending += kept
 		}
 		out += kept
-		out.sortWith(CHAT_MESSAGE_ORDER)
+		out.replaceWithOrderedMessages()
 		val finalized =
 			if (sid == null) {
 				emptyList()
@@ -649,7 +649,7 @@ internal fun mergeChatStreams(
 				)
 		}
 	}
-	return merged.sortedWith(CHAT_MESSAGE_ORDER)
+	return orderChatMessages(merged)
 }
 
 internal fun chatStreamMatchesMirror(
@@ -729,15 +729,22 @@ internal object DisplayContent {
 		return try {
 			val o = json.parseToJsonElement(trimmed).jsonObject
 			val parts = o["parts"] as? JsonArray ?: return DisplayContentResult(content, emptyList())
-			val hasOrderedToolTraces =
-				parts.any { part ->
-					val objectValue = part as? JsonObject
-					objectValue?.get("type")?.jsonPrimitive?.content == "text" &&
-						objectValue["text"]?.jsonPrimitive?.content?.contains(TOOL_TRACE_START) == true
+			val structuredTools =
+				parts.mapIndexedNotNull { index, part ->
+					structuredTool(part as? JsonObject ?: return@mapIndexedNotNull null)?.let { index to it }
 				}
+			val consumedTools = mutableSetOf<Int>()
+			fun canonicalTool(trace: ChatPart.Tool): ChatPart.Tool {
+				val match =
+					structuredTools.firstOrNull { (index, tool) ->
+						index !in consumedTools && tool.name == trace.name && tool.result == trace.result
+					} ?: return trace
+				consumedTools += match.first
+				return match.second
+			}
 			val sb = StringBuilder()
 			val rich = ArrayList<ChatPart>()
-			for (p in parts) {
+			for ((partIndex, p) in parts.withIndex()) {
 				val po = p as? JsonObject ?: continue
 				when (po["type"]?.jsonPrimitive?.content) {
 					"text" -> {
@@ -747,24 +754,10 @@ internal object DisplayContent {
 							if (sb.isNotEmpty()) sb.append('\n')
 							sb.append(rendered.text)
 						}
-						rich += rendered.parts
+						rich += rendered.parts.map { part -> if (part is ChatPart.Tool) canonicalTool(part) else part }
 					}
 
-					"tool_call" -> if (!hasOrderedToolTraces) {
-						val name = po["name"]?.jsonPrimitive?.content ?: "tool"
-						rich += ChatPart.Tool(name, toolDetail(po["args"]), result = false, error = false)
-					}
-
-					"tool_result" -> if (!hasOrderedToolTraces) {
-						val name = po["name"]?.jsonPrimitive?.content ?: "tool"
-						rich +=
-							ChatPart.Tool(
-								name,
-								toolDetail(po["result"]),
-								result = true,
-								error = po["isError"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
-							)
-					}
+					"tool_call", "tool_result" -> if (partIndex !in consumedTools) structuredTool(po)?.let(rich::add)
 
 					"image" -> {
 						val assetId = po["assetId"]?.jsonPrimitive?.content ?: continue
@@ -879,6 +872,27 @@ internal object DisplayContent {
 			else -> element.toString()
 		}
 
+	private fun structuredTool(value: JsonObject): ChatPart.Tool? =
+		when (value["type"]?.jsonPrimitive?.content) {
+			"tool_call" ->
+				ChatPart.Tool(
+					value["name"]?.jsonPrimitive?.content ?: "tool",
+					toolDetail(value["args"]),
+					result = false,
+					error = false,
+				)
+
+			"tool_result" ->
+				ChatPart.Tool(
+					value["name"]?.jsonPrimitive?.content ?: "tool",
+					toolDetail(value["result"]),
+					result = true,
+					error = value["isError"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
+				)
+
+			else -> null
+		}
+
 	private fun parseToolTrace(body: String): ChatPart.Tool? {
 		val trimmed = body.trim()
 		val headerEnd = trimmed.indexOf('\n').let { if (it < 0) trimmed.length else it }
@@ -915,6 +929,32 @@ internal val CHAT_MESSAGE_ORDER: Comparator<ChatMsg> =
 	compareBy<ChatMsg> { it.orderId ?: Long.MAX_VALUE }
 		.thenBy { it.createdAt }
 		.thenBy { it.id }
+
+/**
+ * Core message ids are the transcript clock. A just-sent optimistic row is the
+ * one exception: it has no Core id until chat.ack arrives, while the reply can
+ * already be streaming with its assistant id. Insert those provisional rows
+ * by their local send time without weakening canonical id order for persisted
+ * history.
+ */
+internal fun orderChatMessages(messages: List<ChatMsg>): List<ChatMsg> {
+	val canonical = messages.filter { it.orderId != null }.sortedWith(CHAT_MESSAGE_ORDER).toMutableList()
+	val provisional =
+		messages
+			.filter { it.orderId == null }
+			.sortedWith(compareBy<ChatMsg> { it.createdAt }.thenBy { it.id })
+	for (message in provisional) {
+		val index = canonical.indexOfFirst { candidate -> candidate.createdAt > message.createdAt }
+		if (index < 0) canonical += message else canonical.add(index, message)
+	}
+	return canonical
+}
+
+private fun MutableList<ChatMsg>.replaceWithOrderedMessages() {
+	val ordered = orderChatMessages(this)
+	clear()
+	addAll(ordered)
+}
 
 fun encodedChatContent(
 	text: String,
