@@ -20,7 +20,6 @@ data class TodoWidgetItem(
 
 internal fun todoWidgetItems(
 	rows: List<JsonObject>,
-	now: LocalDateTime = LocalDateTime.now(),
 ): List<TodoWidgetItem> =
 	rows.mapNotNull { row ->
 		if (row.bool("done") == true) return@mapNotNull null
@@ -46,21 +45,7 @@ internal fun todoWidgetItems(
 			allDay = dueParts != null && dueParts.int("hour") == null,
 			sortOrder = row.string("sort_order", "sortOrder")?.toDoubleOrNull() ?: id.toDouble(),
 		)
-	}.sortedWith(
-		compareBy<TodoWidgetItem> { it.due == null }
-			.thenBy { it.due }
-			.thenBy { priorityRank(it.priority) }
-			.thenBy { it.sortOrder }
-			.thenBy { it.id },
-	)
-
-private fun priorityRank(priority: String): Int =
-	when (priority) {
-		"urgent" -> 0
-		"high" -> 1
-		"normal" -> 2
-		else -> 3
-	}
+	}.sortedWith(compareBy<TodoWidgetItem> { it.sortOrder }.thenBy { it.id })
 
 internal fun widgetDueLabel(
 	item: TodoWidgetItem,

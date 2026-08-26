@@ -58,53 +58,26 @@
 		android:layout_height="1dp"
 		android:background="@color/widget_rule" />
 
-	<TextView
-		android:id="@+id/widget_empty"
+	<FrameLayout
 		android:layout_width="match_parent"
 		android:layout_height="0dp"
-		android:layout_weight="1"
-		android:gravity="center"
-		android:text="Nothing is asking for you"
-		android:textColor="@color/widget_muted"
-		android:textSize="14sp" />
+		android:layout_weight="1">
 
-	<LinearLayout
-		android:id="@+id/todo_row_1"
-		style="@style/TodoWidgetRow">
-		<ImageView android:id="@+id/todo_check_1" style="@style/TodoWidgetCheck" />
-		<LinearLayout style="@style/TodoWidgetTextStack">
-			<TextView android:id="@+id/todo_title_1" style="@style/TodoWidgetTitle" />
-			<TextView android:id="@+id/todo_due_1" style="@style/TodoWidgetDue" />
-		</LinearLayout>
-	</LinearLayout>
+		<ListView
+			android:id="@+id/todo_list"
+			android:layout_width="match_parent"
+			android:layout_height="match_parent"
+			android:divider="@android:color/transparent"
+			android:dividerHeight="0dp"
+			android:scrollbars="none" />
 
-	<LinearLayout
-		android:id="@+id/todo_row_2"
-		style="@style/TodoWidgetRow">
-		<ImageView android:id="@+id/todo_check_2" style="@style/TodoWidgetCheck" />
-		<LinearLayout style="@style/TodoWidgetTextStack">
-			<TextView android:id="@+id/todo_title_2" style="@style/TodoWidgetTitle" />
-			<TextView android:id="@+id/todo_due_2" style="@style/TodoWidgetDue" />
-		</LinearLayout>
-	</LinearLayout>
-
-	<LinearLayout
-		android:id="@+id/todo_row_3"
-		style="@style/TodoWidgetRow">
-		<ImageView android:id="@+id/todo_check_3" style="@style/TodoWidgetCheck" />
-		<LinearLayout style="@style/TodoWidgetTextStack">
-			<TextView android:id="@+id/todo_title_3" style="@style/TodoWidgetTitle" />
-			<TextView android:id="@+id/todo_due_3" style="@style/TodoWidgetDue" />
-		</LinearLayout>
-	</LinearLayout>
-
-	<LinearLayout
-		android:id="@+id/todo_row_4"
-		style="@style/TodoWidgetRow">
-		<ImageView android:id="@+id/todo_check_4" style="@style/TodoWidgetCheck" />
-		<LinearLayout style="@style/TodoWidgetTextStack">
-			<TextView android:id="@+id/todo_title_4" style="@style/TodoWidgetTitle" />
-			<TextView android:id="@+id/todo_due_4" style="@style/TodoWidgetDue" />
-		</LinearLayout>
-	</LinearLayout>
+		<TextView
+			android:id="@+id/widget_empty"
+			android:layout_width="match_parent"
+			android:layout_height="match_parent"
+			android:gravity="center"
+			android:text="Nothing is asking for you"
+			android:textColor="@color/widget_muted"
+			android:textSize="14sp" />
+	</FrameLayout>
 </LinearLayout>
