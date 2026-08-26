@@ -106,8 +106,9 @@ configuration changes and process recreation.
 - Mirror updates are transactional and checksum-verified. Mutations use stable
   idempotency keys until acknowledged. Conflict and retry states are visible.
 - Background work follows Android lifecycle limits: foreground live sync only
-  while the user is actively using it or explicitly requests it; push/wake and
-  scheduled work perform bounded catch-up.
+  while the user is actively using it or explicitly requests it. Otherwise,
+  WorkManager performs bounded Tor catch-up on Android's 15-minute minimum
+  periodic cadence, plus a short one-time catch-up after the app leaves.
 - Leaving the app stops the non-sticky live service and queues network-constrained
   catch-up. Unique WorkManager jobs retry with backoff, run at most four minutes,
   and use the same pinned onion endpoint without starting a background foreground
@@ -115,6 +116,15 @@ configuration changes and process recreation.
 - A user may explicitly keep the realtime Pipe connected after leaving Clara.
   Android notification consent is required, the service becomes sticky only for
   that opt-in, and its persistent notification never exposes route details.
+- Finished replies and proactive notices wait in Core's durable per-device queue
+  until this installation syncs and acknowledges them. Inline replies enter the
+  same crash-safe outbox as messages sent inside the app.
+- Todo and calendar notifications are opt-in per item. Android schedules them
+  locally, restores alarms and snoozes after reboot or app replacement, and
+  offers Snooze plus Done for todos without keeping Tor connected.
+- Pairing rejection alerts immediately. Transient Tor failures stay quiet unless
+  scheduled checks have failed for roughly an hour, and terminal queued-change
+  alerts open the existing retry/discard controls. Recovery clears stale alerts.
 - Every database schema has forward migrations and recovery tests. App upgrades
   must preserve pairing, mirror data, drafts, downloads, and queued work.
 
