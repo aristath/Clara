@@ -48,8 +48,17 @@ if [[ ! "$REMOTE_STARTED_AT" =~ ^[0-9]+$ ]]; then
 	echo "Could not read Clara's clock." >&2
 	exit 2
 fi
+COMMAND_JOB=""
+COMMAND_LOG=""
 
 cleanup() {
+	if [[ -n "$COMMAND_JOB" ]]; then
+		kill "$COMMAND_JOB" >/dev/null 2>&1 || true
+		wait "$COMMAND_JOB" >/dev/null 2>&1 || true
+	fi
+	if [[ -n "$COMMAND_LOG" ]]; then
+		rm -f -- "$COMMAND_LOG"
+	fi
 	"$ADB" -s "$ANDROID_SERIAL" shell am force-stop clara.app >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" shell pm clear clara.app >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke.test >/dev/null 2>&1 || true
@@ -87,6 +96,12 @@ if [[ "$PAIRING_PAYLOAD" == *"host="* ]]; then
 fi
 PAIRING_PAYLOAD_BASE64="$(printf '%s' "$PAIRING_PAYLOAD" | base64 -w0)"
 
+COMMAND_LOG="$(mktemp)"
+ssh "$CLARA_SSH_TARGET" \
+	"/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath --env CLARA_SMOKE_DEVICE_LABEL='$DEVICE_MODEL' --env CLARA_SMOKE_USER='$CLARA_USER_ID' --env CLARA_SMOKE_STARTED_AT='$REMOTE_STARTED_AT' -w /var/home/aristath/clara clara /usr/bin/node apps/clara-app/scripts/queue-release-smoke-command.mjs" \
+	>"$COMMAND_LOG" 2>&1 &
+COMMAND_JOB="$!"
+
 OUTPUT="$(
 	"$ADB" -s "$ANDROID_SERIAL" shell am instrument -w \
 		-e class "$TEST_CLASS" \
@@ -100,5 +115,12 @@ if [[ "$OUTPUT" != *"OK (1 test)"* ]]; then
 	echo "Signed release acceptance failed." >&2
 	exit 1
 fi
+if ! wait "$COMMAND_JOB"; then
+	cat "$COMMAND_LOG" >&2
+	echo "Signed release command round-trip failed." >&2
+	exit 1
+fi
+COMMAND_JOB=""
+cat "$COMMAND_LOG"
 
 echo "Signed optimized release acceptance passed on $ANDROID_SERIAL through Tor"

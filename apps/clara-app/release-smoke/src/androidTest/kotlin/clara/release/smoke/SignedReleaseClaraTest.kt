@@ -49,6 +49,24 @@ class SignedReleaseClaraTest {
 		for ((destination, marker) in DESTINATIONS) {
 			openAndRequire(device, destination, marker)
 		}
+		confirmCallHandoff(device)
+	}
+
+	private fun confirmCallHandoff(device: UiDevice) {
+		device.openNotification()
+		assertTrue(
+			"Core call handoff did not reach the signed app",
+			device.wait(Until.hasObject(By.text("Prepare call")), HANDOFF_TIMEOUT_MS),
+		)
+		val continueAction =
+			requireNotNull(device.wait(Until.findObject(By.text("Continue")), SCREEN_TIMEOUT_MS)) {
+				"Call handoff did not expose explicit confirmation"
+			}
+		clickAction(device, continueAction)
+		assertTrue(
+			"Confirmed handoff did not open Android's dialer",
+			device.wait(Until.hasObject(By.pkg("com.google.android.dialer")), SCREEN_TIMEOUT_MS),
+		)
 	}
 
 	private fun dismissNotificationPrimer(device: UiDevice) {
@@ -166,6 +184,7 @@ class SignedReleaseClaraTest {
 		const val PRIMER_TIMEOUT_MS = 30_000L
 		const val SHORT_TIMEOUT_MS = 250L
 		const val DRAWER_STABILITY_MS = 150L
+		const val HANDOFF_TIMEOUT_MS = 60_000L
 		val DESTINATIONS =
 			listOf(
 				"Profile" to "Account",
