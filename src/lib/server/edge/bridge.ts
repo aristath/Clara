@@ -60,6 +60,7 @@ import { displayText, normalizeContent } from "$lib/types/chat"
 import { enqueueSteer } from "$lib/server/chat/run-state"
 import { applyMobileMcpMutation } from "./mobile-settings"
 import { acknowledgeMobileNotifications } from "$lib/server/notifications/store"
+import { removePhoneNotification, upsertPhoneNotification } from "$lib/server/phone-notifications/store"
 
 export interface WriteResult {
 	ok: boolean
@@ -294,6 +295,15 @@ async function runOp(
 				: []
 			if (ids.length === 0 || ids.length > 200) return { ok: false, error: "notification_ids_required" }
 			return { ok: true, ref: { acknowledged: acknowledgeMobileNotifications(devicePubkey, ids) } }
+		}
+		case "phone.notification.upsert": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const row = upsertPhoneNotification(payload, devicePubkey)
+			return { ok: true, ref: { id: row.id, active: row.active === 1, updatedAt: row.updated_at } }
+		}
+		case "phone.notification.remove": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: { id: payload.id, removed: removePhoneNotification(payload, devicePubkey) } }
 		}
 		case "file.mkdir":
 			return routeWrite(fileAction, userId, { body: { action: "mkdir", path: payload.path } })
