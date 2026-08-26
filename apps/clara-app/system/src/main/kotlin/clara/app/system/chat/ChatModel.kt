@@ -458,14 +458,13 @@ class ChatModel(
 				return@onStreamChunk
 			}
 			val type = chunk.event["type"]?.jsonPrimitive?.content
-			if (type != "text") return@onStreamChunk
-			val text = chunk.event["text"]?.jsonPrimitive?.content ?: return@onStreamChunk
+			if (type !in setOf("text", "tool_call", "tool_result")) return@onStreamChunk
 			val key = chunk.streamKey()
 			var changed = false
 			synchronized(streamLock) {
 				val finalized = streamFinal[key]
 				if (finalized != null) {
-					changed = finalized.buffer.append(chunk.eventIndex, text)
+					changed = finalized.buffer.append(chunk.eventIndex, chunk.event)
 					if (changed) {
 						streamFinal[key] =
 							finalized.copy(
@@ -476,7 +475,7 @@ class ChatModel(
 					changed =
 						streaming
 							.getOrPut(key) { BufferedChatStream(System.currentTimeMillis()) }
-							.append(chunk.eventIndex, text)
+							.append(chunk.eventIndex, chunk.event)
 				}
 			}
 			if (changed) notifyChanged()
@@ -541,25 +540,60 @@ private data class ChatStreamKey(
 internal class BufferedChatStream(
 	val startedAt: Long,
 ) {
-	private val legacyText = StringBuilder()
-	private val indexedText = sortedMapOf<Long, String>()
+	private val legacyEvents = mutableListOf<JsonObject>()
+	private val indexedEvents = sortedMapOf<Long, JsonObject>()
 
 	/** Insert replayed chunks by their stable Core position and ignore duplicates. */
 	fun append(
 		eventIndex: Long?,
-		text: String,
+		event: JsonObject,
 	): Boolean {
 		if (eventIndex == null) {
-			legacyText.append(text)
+			legacyEvents += event
 			return true
 		}
-		if (indexedText.containsKey(eventIndex)) return false
-		indexedText[eventIndex] = text
+		if (indexedEvents.containsKey(eventIndex)) return false
+		indexedEvents[eventIndex] = event
 		return true
 	}
 
-	fun content(): String =
-		if (indexedText.isEmpty()) legacyText.toString() else indexedText.values.joinToString(separator = "")
+	fun append(
+		eventIndex: Long?,
+		text: String,
+	): Boolean =
+		append(eventIndex, buildJsonObject { put("type", "text"); put("text", text) })
+
+	fun content(): String {
+		val events = if (indexedEvents.isEmpty()) legacyEvents else indexedEvents.values
+		if (events.all { it["type"]?.jsonPrimitive?.content == "text" }) {
+			return events.joinToString(separator = "") { it["text"]?.jsonPrimitive?.content.orEmpty() }
+		}
+		val parts = ArrayList<JsonObject>()
+		for (event in events) {
+			when (event["type"]?.jsonPrimitive?.content) {
+				"text" -> {
+					val text = event["text"]?.jsonPrimitive?.content.orEmpty()
+					if (text.isEmpty()) continue
+					val previous = parts.lastOrNull()
+					if (previous?.get("type")?.jsonPrimitive?.content == "text") {
+						parts[parts.lastIndex] =
+							buildJsonObject {
+								put("type", "text")
+								put("text", previous["text"]?.jsonPrimitive?.content.orEmpty() + text)
+							}
+					} else {
+						parts += buildJsonObject { put("type", "text"); put("text", text) }
+					}
+				}
+
+				"tool_call", "tool_result" -> parts += event
+			}
+		}
+		return buildJsonObject {
+			put("version", 2)
+			put("parts", buildJsonArray { parts.forEach(::add) })
+		}.toString()
+	}
 }
 
 private data class FinalizedChatStream(

@@ -10,7 +10,7 @@ import {
 	emitRunCompact,
 	emitRunError,
 	emitRunSteer,
-	emitRunText,
+	emitRunToolPart,
 	finishRun,
 	persistAssistant,
 	splitAssistantMessage,
@@ -214,10 +214,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				toolContext,
 				toolPermissionScope,
 				mcpHandles,
-				onPart: (part) => run.toolParts.push(part),
-				onTrace: (chunk) => {
-					emitRunText(run, chunk)
-					fullAssistantContent += chunk
+				onPart: (part) => {
+					emitRunToolPart(run, part)
 					if (run.sessionId) persistAssistant(run, fullAssistantContent)
 				},
 			})

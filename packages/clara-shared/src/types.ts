@@ -398,6 +398,8 @@ export interface ChatContextUsage {
 
 export type ChatStreamEvent =
 	| { type: "text"; text: string }
+	| ToolCallPart
+	| ToolResultPart
 	| { type: "context"; usage: ChatContextUsage }
 	| { type: "compact"; payload: string }
 	| { type: "error"; error: string }

@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 	emitRunError: vi.fn(),
 	emitRunSteer: vi.fn(),
 	emitRunText: vi.fn(),
+	emitRunToolPart: vi.fn(),
 	finishRun: vi.fn(),
 	persistAssistant: vi.fn(),
 	drainSteeringQueue: vi.fn(),
@@ -66,6 +67,7 @@ vi.mock("./run-state", () => ({
 	emitRunError: mocks.emitRunError,
 	emitRunSteer: mocks.emitRunSteer,
 	emitRunText: mocks.emitRunText,
+	emitRunToolPart: mocks.emitRunToolPart,
 	finishRun: mocks.finishRun,
 	persistAssistant: mocks.persistAssistant,
 	drainSteeringQueue: mocks.drainSteeringQueue,
@@ -85,6 +87,7 @@ function fakeRun(): ChatRun {
 		rootAssistantMessageId: 0,
 		abort: new AbortController(),
 		streamEvents: [],
+		messageEventStart: 0,
 		listeners: new Set(),
 		status: "running",
 		createdAt: 1000,
@@ -184,7 +187,7 @@ describe("chat execution", () => {
 		expect(activityTypes.indexOf("chat.user.message")).toBeLessThan(activityTypes.indexOf("chat.started"))
 	})
 
-	it("streams detailed tool traces instead of a name-only marker", async () => {
+	it("streams structured tool blocks in exact execution order", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
 		const toolCall = {
@@ -218,17 +221,15 @@ describe("chat execution", () => {
 			messages: [{ role: "user", content: "hello" }],
 		})
 
-		const chunks = mocks.emitRunText.mock.calls.map((call) => call[1] as string).join("")
-		expect(chunks).toContain("Tool call: `run_shell`")
-		expect(chunks).toContain("Tool result: `run_shell`")
-		expect(chunks).not.toContain("[calling tools:")
 		expect(mocks.executeToolCalls).toHaveBeenCalledWith(
 			expect.objectContaining({
 				onPart: expect.any(Function) as unknown,
-				onTrace: expect.any(Function) as unknown,
 			}),
 		)
-		expect(run.toolParts.map((part) => part.type)).toEqual(["tool_call", "tool_result"])
+		expect(mocks.emitRunToolPart.mock.calls.map((call) => (call[1] as { type: string }).type)).toEqual([
+			"tool_call",
+			"tool_result",
+		])
 	})
 
 	it("adds a pre-turn tool-intent notice when the user request matches configured phrases", async () => {
