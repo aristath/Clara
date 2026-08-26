@@ -1137,6 +1137,18 @@ class MirrorDb(
 			readOutboxItem(it)
 		}
 
+	fun hasUnresolvedPhoneCalendarEventChanges(): Boolean =
+		readableDatabase.query(
+			"outbox",
+			arrayOf("id"),
+			"op IN ('phone.calendar.event.upsert', 'phone.calendar.event.remove')",
+			null,
+			null,
+			null,
+			null,
+			"1",
+		).use { it.moveToFirst() }
+
 	fun outboxAcked(idemKey: String) {
 		writableDatabase.delete("outbox", "idem_key = ?", arrayOf(idemKey))
 	}

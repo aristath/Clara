@@ -195,6 +195,17 @@ class PhoneCalendarEvents(
 	private val resolver = appContext.contentResolver
 	private val access = PhoneCalendarAccess(appContext)
 
+	/**
+	 * Device changes always reach Core before Core-owned writes are applied.
+	 * This prevents an offline/concurrent phone edit from being overwritten by
+	 * a stale mirror snapshot.
+	 */
+	fun reconcileSelectedCalendars(): PhoneCalendarSyncReport {
+		val scanned = scanSelectedCalendars()
+		if (scanned.errors.isNotEmpty() || db.hasUnresolvedPhoneCalendarEventChanges()) return scanned
+		return scanned + applyPendingLinks()
+	}
+
 	fun scanSelectedCalendars(): PhoneCalendarSyncReport {
 		val state = access.state()
 		if (!state.consented || !state.readGranted || state.error != null) return PhoneCalendarSyncReport()
@@ -210,7 +221,7 @@ class PhoneCalendarEvents(
 
 	fun applyPendingLinks(): PhoneCalendarSyncReport {
 		val state = access.state()
-		if (!state.consented || !state.writeGranted || state.error != null) return PhoneCalendarSyncReport()
+		if (!state.consented || !state.readGranted || !state.writeGranted || state.error != null) return PhoneCalendarSyncReport()
 		val links = db.rows("calendarLinks").values.mapNotNull { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
 		db.prunePhoneCalendarLinkWrites(links.filter { it.string("state") in setOf("pending_create", "pending_update", "pending_delete") }.mapNotNull { it.string("id") }.toSet())
 		var report = PhoneCalendarSyncReport()
