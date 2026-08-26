@@ -111,4 +111,46 @@ class EventDraftTest {
 
 		assertEquals(true, todos.single().blocked)
 	}
+
+	@Test
+	fun `calendar linkage rows retain ownership blocking and conflict fields`() {
+		val links =
+			calendarLinkRows(
+				listOf(
+					buildJsonObject {
+						put("id", "link-1")
+						put("entity_type", "event")
+						put("entity_id", 7)
+						put("provider_calendar_id", "42")
+						put("ownership", "linked")
+						put("state", "conflict")
+						put("blocked_reason", "calendar_read_only")
+						put("conflict_json", """{"reason":"concurrent_edit","fields":["title","dtstart"]}""")
+					},
+				),
+			)
+
+		assertEquals("linked", links.getValue(7).ownership)
+		assertEquals("calendar_read_only", links.getValue(7).blockedReason)
+		assertEquals("concurrent_edit", links.getValue(7).conflictReason)
+		assertEquals(listOf("title", "dtstart"), links.getValue(7).conflictFields)
+	}
+
+	@Test
+	fun `device calendars expose only explicitly usable link targets`() {
+		val calendars =
+			deviceCalendarRows(
+				listOf(
+					buildJsonObject {
+						put("id", "10")
+						put("display_name", "Work")
+						put("selected", true)
+						put("available", true)
+						put("writable", true)
+					},
+				),
+			)
+
+		assertEquals(DeviceCalendarRow("10", "Work", selected = true, available = true, writable = true), calendars.single())
+	}
 }
