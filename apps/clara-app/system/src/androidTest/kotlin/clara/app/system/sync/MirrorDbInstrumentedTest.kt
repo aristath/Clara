@@ -205,6 +205,7 @@ class MirrorDbInstrumentedTest {
 			db.replaceRows("events", mapOf("events:1" to payload.toString()))
 			db.replaceRows("calendarLinks", mapOf("calendarLinks:1" to payload.toString()))
 			assertTrue(db.enqueueOutbox("phone.calendar.event.upsert", payload, "calendar-upsert-secret"))
+			assertTrue(db.hasUnresolvedPhoneCalendarEventChanges())
 			db.markPhoneCalendarEventSeen("10", "42", "etag-a", generation = 100, now = 101)
 			db.markPhoneCalendarEventSeen("10", "43", "etag-b", generation = 99, now = 101)
 
@@ -227,6 +228,8 @@ class MirrorDbInstrumentedTest {
 			assertEquals(mapOf("42" to "etag-a", "43" to "etag-b"), db.phoneCalendarEventEtags("10"))
 			assertEquals(listOf("43"), db.stalePhoneCalendarEvents("10", generation = 100))
 			assertTrue(db.removePhoneCalendarEventCache("10", "43"))
+			db.outboxAcked("calendar-upsert-secret")
+			assertFalse(db.hasUnresolvedPhoneCalendarEventChanges())
 		}
 
 		MirrorDb(context).use { reopened ->

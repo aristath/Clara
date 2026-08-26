@@ -166,12 +166,18 @@ class PhoneCalendarAccess(
 	 * An empty descriptor list marks prior calendars unavailable on Core.
 	 */
 	fun reconcile(): CalendarConfigurationResult {
+		return reconcileUsing(db = null)
+	}
+
+	internal fun reconcile(db: MirrorDb): CalendarConfigurationResult = reconcileUsing(db)
+
+	private fun reconcileUsing(db: MirrorDb?): CalendarConfigurationResult {
 		if (!consented()) return CalendarConfigurationResult.UNCHANGED
-		if (!hasReadPermission()) return enqueueConfiguration(calendarConfigurationPayload(emptyList(), emptySet()))
+		if (!hasReadPermission()) return enqueueConfiguration(calendarConfigurationPayload(emptyList(), emptySet()), db)
 		val calendars = runCatching { queryCalendars(hasWritePermission()) }.getOrElse {
 			return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
 		}
-		return enqueueConfiguration(calendarConfigurationPayload(calendars, selectedProviderIds()))
+		return enqueueConfiguration(calendarConfigurationPayload(calendars, selectedProviderIds()), db)
 	}
 
 	private fun queryCalendars(writePermissionGranted: Boolean): List<DeviceCalendar> {
@@ -209,17 +215,21 @@ class PhoneCalendarAccess(
 
 	private fun Cursor.nullableInt(name: String): Int? = column(name).let { if (isNull(it)) null else getInt(it) }
 
-	private fun enqueueConfiguration(payload: JsonObject): CalendarConfigurationResult {
+	private fun enqueueConfiguration(
+		payload: JsonObject,
+		db: MirrorDb? = null,
+	): CalendarConfigurationResult {
 		val fingerprint = payload.toString().sha256()
 		if (preferences.getString(KEY_LAST_FINGERPRINT, null) == fingerprint) return CalendarConfigurationResult.UNCHANGED
 		val key = "phone-calendar-${UUID.randomUUID()}"
-		val live = DataSyncService.INSTANCE
-		val queued = live?.enqueueWrite(OP_CONFIGURE, payload, key) ?: MirrorDb(appContext).use {
-			it.enqueueOutbox(OP_CONFIGURE, payload, key)
-		}
+		val live = DataSyncService.INSTANCE.takeIf { db == null }
+		val queued =
+			live?.enqueueWrite(OP_CONFIGURE, payload, key)
+				?: db?.enqueueOutbox(OP_CONFIGURE, payload, key)
+				?: MirrorDb(appContext).use { it.enqueueOutbox(OP_CONFIGURE, payload, key) }
 		if (!queued) return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
 		preferences.edit { putString(KEY_LAST_FINGERPRINT, fingerprint) }
-		live?.nudgeWrites() ?: ClaraBackgroundSync.enqueueCatchUp(appContext)
+		if (db == null) live?.nudgeWrites() ?: ClaraBackgroundSync.enqueueCatchUp(appContext)
 		return CalendarConfigurationResult.QUEUED
 	}
 

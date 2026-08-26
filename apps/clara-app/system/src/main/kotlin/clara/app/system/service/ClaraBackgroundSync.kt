@@ -13,6 +13,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import clara.app.system.calendar.PhoneCalendarAccess
+import clara.app.system.calendar.PhoneCalendarEvents
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.PhoneNotificationCommands
@@ -123,8 +125,11 @@ object ClaraBackgroundSync {
 	): BackgroundSyncOutcome {
 		val identity = DeviceIdentity(context)
 		val db = MirrorDb(context)
+		val calendarEvents = PhoneCalendarEvents(context, db)
 		val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 		return try {
+			PhoneCalendarAccess(context).reconcile(db)
+			val initialCalendarScan = calendarEvents.scanSelectedCalendars()
 			tryTorRoute(
 				endpoint = pairing.endpoint,
 				acquireTorSocks = { TorRuntime.awaitSocksPort(context, TOR_BOOTSTRAP_TIMEOUT_MS) },
@@ -139,7 +144,7 @@ object ClaraBackgroundSync {
 						)
 					try {
 						authenticate(conn, identity, pairing.user)
-						SyncEngine(scope, db).apply {
+						val engine = SyncEngine(scope, db).apply {
 							onWriteAcked = { op, _, _ ->
 								if (op.startsWith("phone.notification.")) PhoneNotificationSettings(context).markSynced()
 							}
@@ -149,7 +154,19 @@ object ClaraBackgroundSync {
 								PhoneDeviceCommands.reconcile(context, db)
 								ReminderScheduler.reconcile(context, db)
 							}
-						}.catchUpOnce(conn)
+						}
+						engine.catchUpOnce(conn)
+						val calendarReport = calendarEvents.reconcileSelectedCalendars()
+						val calendarErrors = initialCalendarScan.errors + calendarReport.errors
+						if (calendarErrors.isNotEmpty()) error(calendarErrors.joinToString())
+						if (
+							calendarReport.appliedWrites > 0 ||
+							calendarReport.failedWrites > 0 ||
+							calendarReport.queuedUpserts > 0 ||
+							calendarReport.queuedRemovals > 0
+						) {
+							engine.catchUpOnce(conn)
+						}
 					} finally {
 						conn.close()
 					}

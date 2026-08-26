@@ -9,8 +9,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
+import android.database.ContentObserver
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.provider.CalendarContract
 import android.util.Log
+import clara.app.system.calendar.CalendarConfigurationResult
+import clara.app.system.calendar.PhoneCalendarAccess
+import clara.app.system.calendar.PhoneCalendarEvents
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PipeFileTransfer
 import clara.app.system.files.PendingUpload
@@ -43,6 +50,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonElement
@@ -131,6 +140,9 @@ class DataSyncService : Service() {
 	private var torAlive: Boolean = false
 
 	private var torPoll: Job? = null
+	private val calendarMutex = Mutex()
+	private var calendarJob: Job? = null
+	private var calendarObserver: ContentObserver? = null
 
 	override fun onBind(intent: Intent?): IBinder? = null
 
@@ -159,6 +171,8 @@ class DataSyncService : Service() {
 				}
 			}
 		INSTANCE = this
+		registerCalendarObservers()
+		scheduleCalendarReconciliation(delayMs = 0)
 	}
 
 	override fun onStartCommand(
@@ -179,6 +193,9 @@ class DataSyncService : Service() {
 	override fun onDestroy() {
 		dialing?.cancel()
 		torPoll?.cancel()
+		calendarJob?.cancel()
+		calendarObserver?.let { contentResolver.unregisterContentObserver(it) }
+		calendarObserver = null
 		activeConn?.close()
 		engine.stop()
 		scope.cancel()
@@ -199,6 +216,7 @@ class DataSyncService : Service() {
 			publishDataRevision()
 			ClaraDataNotifications.notifyChanged(this)
 			notifyObservers()
+			scheduleCalendarReconciliation(delayMs = 0)
 		}
 		engine.onOutboxChanged = {
 			publishDataRevision()
@@ -223,6 +241,57 @@ class DataSyncService : Service() {
 				}
 			}
 		}
+	}
+
+	private fun registerCalendarObservers() {
+		if (calendarObserver != null) return
+		val observer =
+			object : ContentObserver(Handler(Looper.getMainLooper())) {
+				override fun onChange(
+					selfChange: Boolean,
+					uri: android.net.Uri?,
+				) {
+					scheduleCalendarReconciliation(CALENDAR_OBSERVER_DEBOUNCE_MS)
+				}
+			}
+		calendarObserver = observer
+		for (
+			uri in
+				listOf(
+					CalendarContract.Calendars.CONTENT_URI,
+					CalendarContract.Events.CONTENT_URI,
+					CalendarContract.Attendees.CONTENT_URI,
+					CalendarContract.Reminders.CONTENT_URI,
+					CalendarContract.ExtendedProperties.CONTENT_URI,
+				)
+		) {
+			runCatching { contentResolver.registerContentObserver(uri, true, observer) }
+				.onFailure { Log.w(TAG, "Could not observe Android calendar provider", it) }
+		}
+	}
+
+	private fun scheduleCalendarReconciliation(delayMs: Long) {
+		calendarJob?.cancel()
+		calendarJob =
+			scope.launch {
+				delay(delayMs)
+				calendarMutex.withLock {
+					val configuration = PhoneCalendarAccess(this@DataSyncService).reconcile()
+					val report = PhoneCalendarEvents(this@DataSyncService, db).reconcileSelectedCalendars()
+					if (report.errors.isNotEmpty()) {
+						Log.w(TAG, "Android calendar reconciliation failed: ${report.errors.joinToString()}")
+					}
+					if (
+						configuration == CalendarConfigurationResult.QUEUED ||
+						report.queuedUpserts > 0 ||
+						report.queuedRemovals > 0 ||
+						report.appliedWrites > 0 ||
+						report.failedWrites > 0
+					) {
+						engine.nudge()
+					}
+				}
+			}
 	}
 
 	private fun invalidateChatSession() {
@@ -599,6 +668,7 @@ class DataSyncService : Service() {
 		private const val CHAT_ACTIVE_SESSION_KEY = "active_session"
 		private const val RETRY_MS = 5_000L
 		private const val HEARTBEAT_TICKS = 50
+		private const val CALENDAR_OBSERVER_DEBOUNCE_MS = 500L
 
 		@Volatile
 		var INSTANCE: DataSyncService? = null

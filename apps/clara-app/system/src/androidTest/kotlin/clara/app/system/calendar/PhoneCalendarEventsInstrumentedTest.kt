@@ -87,6 +87,27 @@ class PhoneCalendarEventsInstrumentedTest {
 	}
 
 	@Test
+	fun unresolvedDeviceChangesBlockStaleCoreWritesUntilThePhoneChangeReachesCore() {
+		val eventId = createProviderEvent("Changed on phone")
+		MirrorDb(context).use { db ->
+			val events = PhoneCalendarEvents(context, db)
+			assertEquals(PhoneCalendarSyncReport(observed = 1, queuedUpserts = 1), events.scanSelectedCalendars())
+			val providerEventId = eventId.toString()
+			db.replaceRows(
+				"calendarLinks",
+				mapOf(
+					"calendarLinks:stale-link" to
+						link("stale-link", "pending_update", providerEventId, desiredEvent(providerEventId, "Stale Core title")).toString(),
+				),
+			)
+
+			assertEquals(PhoneCalendarSyncReport(observed = 1), events.reconcileSelectedCalendars())
+			assertEquals("Changed on phone", providerEventTitle(providerEventId))
+			assertTrue(db.pendingOutbox().none { it.op == "phone.calendar.write.result" })
+		}
+	}
+
+	@Test
 	fun linkedCreatesUpdatesAndDeletesAreAtomicIdempotentAndReportedDurably() {
 		MirrorDb(context).use { db ->
 			val events = PhoneCalendarEvents(context, db)
