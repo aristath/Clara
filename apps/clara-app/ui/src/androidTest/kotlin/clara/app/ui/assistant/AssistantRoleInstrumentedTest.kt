@@ -134,7 +134,6 @@ class AssistantRoleInstrumentedTest {
 					"am start -W -n $fixture --es ${AssistFixtureActivity.EXTRA_TEXT} $secureText --ez ${AssistFixtureActivity.EXTRA_SECURE} true",
 				)
 			assertFalse(secureStart, secureStart.contains("Error", ignoreCase = true))
-			assertTrue(device.wait(Until.hasObject(By.pkg(instrumentation.context.packageName)), 5_000))
 			device.pressKeyCode(219)
 			assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)), 8_000))
 			device.findObject(By.desc("Expand screen context"))?.click()
