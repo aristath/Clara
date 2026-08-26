@@ -59,6 +59,7 @@ import { getEventHandle } from "$lib/server/events/store"
 import { displayText, normalizeContent } from "$lib/types/chat"
 import { enqueueSteer } from "$lib/server/chat/run-state"
 import { applyMobileMcpMutation } from "./mobile-settings"
+import { acknowledgeMobileNotifications } from "$lib/server/notifications/store"
 
 export interface WriteResult {
 	ok: boolean
@@ -174,6 +175,7 @@ export async function dispatchPipeWrite(
 	op: PipeWriteOp,
 	payload: Record<string, unknown>,
 	idemKey: string,
+	devicePubkey?: string,
 ): Promise<WriteResult> {
 	if (!validIdemKey(idemKey)) {
 		return { ok: false, error: "invalid_idem_key" }
@@ -185,15 +187,20 @@ export async function dispatchPipeWrite(
 			if (replayed && typeof replayed === "object") return replayed
 			return { ok: false, error: "idempotency_replay_corrupt", retryable: true }
 		}
-		const result = await dispatchOp(userId, op, payload)
+		const result = await dispatchOp(userId, op, payload, devicePubkey)
 		recordWriteAck(idemKey, result)
 		return result
 	})
 }
 
-async function dispatchOp(userId: string, op: PipeWriteOp, payload: Record<string, unknown>): Promise<WriteResult> {
+async function dispatchOp(
+	userId: string,
+	op: PipeWriteOp,
+	payload: Record<string, unknown>,
+	devicePubkey?: string,
+): Promise<WriteResult> {
 	try {
-		return await runOp(userId, op, payload)
+		return await runOp(userId, op, payload, devicePubkey)
 	} catch (err) {
 		const message = isHttpError(err) ? errorMessage(err.body) : err instanceof Error ? err.message : String(err)
 		return {
@@ -208,7 +215,12 @@ async function dispatchOp(userId: string, op: PipeWriteOp, payload: Record<strin
 	}
 }
 
-async function runOp(userId: string, op: PipeWriteOp, payload: Record<string, unknown>): Promise<WriteResult> {
+async function runOp(
+	userId: string,
+	op: PipeWriteOp,
+	payload: Record<string, unknown>,
+	devicePubkey?: string,
+): Promise<WriteResult> {
 	switch (op) {
 		case "chat.send":
 			return chatSend(payload)
@@ -275,6 +287,14 @@ async function runOp(userId: string, op: PipeWriteOp, payload: Record<string, un
 			return settingsUpdate(userId, payload)
 		case "status.update":
 			return routeWrite(updateStatus, userId, { body: payload })
+		case "notification.ack": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const ids = Array.isArray(payload.ids)
+				? payload.ids.filter((id): id is number => Number.isSafeInteger(id))
+				: []
+			if (ids.length === 0 || ids.length > 200) return { ok: false, error: "notification_ids_required" }
+			return { ok: true, ref: { acknowledged: acknowledgeMobileNotifications(devicePubkey, ids) } }
+		}
 		case "file.mkdir":
 			return routeWrite(fileAction, userId, { body: { action: "mkdir", path: payload.path } })
 		case "file.create":

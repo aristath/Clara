@@ -26,6 +26,7 @@ import type { EventHandle } from "$lib/server/events/store"
 import { readClaraStatus } from "$lib/server/status/store"
 import { loadSettings } from "$lib/server/core/settings"
 import type { Settings } from "$lib/types/settings"
+import { pendingMobileNotifications } from "$lib/server/notifications/store"
 
 export interface SyncResult {
 	entities: Record<string, unknown>
@@ -226,6 +227,7 @@ export async function computeUserSync(
 	cursors: SyncCursors,
 	batchCap: number = DEFAULT_BATCH_CAP,
 	stores: SyncStores = defaultStores(),
+	devicePubkey?: string,
 ): Promise<SyncResult> {
 	const { userDb, appDb, todoDb, eventDb } = stores
 	const entities: Record<string, unknown> = {}
@@ -345,6 +347,19 @@ export async function computeUserSync(
 		const status = readClaraStatus()
 		const statusRows = [{ id: "status", text: status.text, updated_at: status.updatedAt }]
 		const settingsRows = [redactedSettings(await loadSettings())]
+		const notifications = devicePubkey
+			? pendingMobileNotifications(devicePubkey, Date.now(), userDb).map((row) => ({
+					id: row.id,
+					kind: row.kind,
+					title: row.title,
+					body: row.body,
+					destination: row.destination,
+					entity_id: row.entity_id,
+					silent: row.silent === 1,
+					created_at: row.created_at,
+					expires_at: row.expires_at,
+				}))
+			: []
 
 		return {
 			sessions,
@@ -353,6 +368,7 @@ export async function computeUserSync(
 			identity: identityRows,
 			settings: settingsRows,
 			status: statusRows,
+			notifications,
 			assets,
 		}
 	}
