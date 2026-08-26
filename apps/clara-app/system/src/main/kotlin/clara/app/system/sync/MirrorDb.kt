@@ -66,6 +66,7 @@ class MirrorDb(
 			)""",
 		)
 		createV2Tables(db)
+		createV4Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -82,6 +83,7 @@ class MirrorDb(
 		if (oldVersion < 3) {
 			db.execSQL("ALTER TABLE sync_state ADD COLUMN cursor_upd INTEGER NOT NULL DEFAULT 0")
 		}
+		if (oldVersion < 4) createV4Tables(db)
 	}
 
 	private fun createV2Tables(db: SQLiteDatabase) {
@@ -102,6 +104,16 @@ class MirrorDb(
 			)""",
 		)
 		db.execSQL("CREATE INDEX IF NOT EXISTS idx_outbox_due ON outbox(status, next_attempt_at, id)")
+	}
+
+	private fun createV4Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS notification_delivery (
+				notification_id INTEGER PRIMARY KEY,
+				posted_at INTEGER NOT NULL,
+				ack_queued INTEGER NOT NULL DEFAULT 0
+			)""",
+		)
 	}
 
 	// --- mirror rows ---------------------------------------------------------
@@ -180,6 +192,33 @@ class MirrorDb(
 			while (it.moveToNext()) out[it.getString(0)] = it.getString(1)
 		}
 		return out
+	}
+
+	fun wasNotificationPosted(id: Long): Boolean =
+		readableDatabase
+			.query(
+				"notification_delivery",
+				arrayOf("notification_id"),
+				"notification_id = ?",
+				arrayOf(id.toString()),
+				null,
+				null,
+				null,
+			)
+			.use { it.moveToFirst() }
+
+	fun markNotificationPosted(id: Long, postedAt: Long = System.currentTimeMillis()) {
+		val values =
+			ContentValues().apply {
+				put("notification_id", id)
+				put("posted_at", postedAt)
+			}
+		writableDatabase.insertWithOnConflict("notification_delivery", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+	}
+
+	fun markNotificationAckQueued(id: Long) {
+		val values = ContentValues().apply { put("ack_queued", 1) }
+		writableDatabase.update("notification_delivery", values, "notification_id = ?", arrayOf(id.toString()))
 	}
 
 	// --- sync state ----------------------------------------------------------
@@ -498,7 +537,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 3
+		const val VERSION = 4
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 	}
