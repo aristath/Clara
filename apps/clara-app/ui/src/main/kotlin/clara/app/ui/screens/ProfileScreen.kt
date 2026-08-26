@@ -9,13 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -35,6 +30,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.QuietCard
+import clara.app.ui.components.QuietTab
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
 import clara.app.ui.model.long
@@ -193,22 +189,20 @@ fun ProfileScreen(repository: ClaraRepository) {
 	val profileError = draft.validationError()
 	val versions = if (versionTarget == "soul") soulVersions else userVersions
 	LazyColumn(
-		modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-		verticalArrangement = Arrangement.spacedBy(12.dp),
+		modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+		verticalArrangement = Arrangement.spacedBy(4.dp),
 	) {
 		item {
 			Row(
-				Modifier.fillMaxWidth().padding(top = 12.dp),
+				Modifier.fillMaxWidth(),
 				verticalAlignment = Alignment.CenterVertically,
 			) {
-				Column(Modifier.weight(1f)) {
-					Text("You and Clara", style = MaterialTheme.typography.headlineSmall)
-					Text(
-						profile?.id ?: "Paired profile",
-						style = MaterialTheme.typography.labelSmall,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-					)
-				}
+				Text(
+					profile?.id ?: "Paired profile",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					modifier = Modifier.weight(1f),
+				)
 				TextButton(onClick = { reload += 1 }, enabled = !loading) { Text(if (loading) "Reading…" else "Refresh") }
 			}
 		}
@@ -218,7 +212,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 		item {
 			QuietCard {
 				Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-					Text("Account", style = MaterialTheme.typography.titleLarge)
+					Text("Account", style = MaterialTheme.typography.titleMedium)
 					Text(
 						if (profile?.pinConfigured == true) "A personal PIN is configured" else "The default PIN is still in use",
 						style = MaterialTheme.typography.bodyMedium,
@@ -228,6 +222,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 						value = label,
 						onValueChange = { label = it; accountMessage = null },
 						label = { Text("Display name") },
+						singleLine = true,
 						modifier = Modifier.fillMaxWidth().testTag("profile-label"),
 					)
 					OutlinedTextField(
@@ -236,6 +231,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 						label = { Text("New PIN (optional)") },
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
 						visualTransformation = PasswordVisualTransformation(),
+						singleLine = true,
 						modifier = Modifier.fillMaxWidth().testTag("profile-pin"),
 					)
 					OutlinedTextField(
@@ -244,6 +240,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 						label = { Text("Confirm new PIN") },
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
 						visualTransformation = PasswordVisualTransformation(),
+						singleLine = true,
 						modifier = Modifier.fillMaxWidth().testTag("profile-pin-confirmation"),
 					)
 					(profileError ?: accountMessage)?.let { message ->
@@ -253,31 +250,33 @@ fun ProfileScreen(repository: ClaraRepository) {
 							color = if (profileError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
 						)
 					}
-					Button(
-						onClick = {
-							val payload =
-								buildJsonObject {
-									put("label", label.trim())
-									if (pin.isNotEmpty()) put("pin", pin)
-								}
-							accountMessage =
-							if (repository.mutate("profile.update", payload).isSuccess) {
-								label = label.trim()
-								savedLabel = label
-								profile = profile?.copy(label = label, pinConfigured = profile?.pinConfigured == true || pin.isNotEmpty())
-								pin = ""
-								pinConfirmation = ""
-								persistDrafts()
-									"Saved for sync"
-								} else {
-									"Could not queue the profile update"
-								}
-						},
-						enabled = profileError == null && label.isNotBlank(),
-						modifier = Modifier.fillMaxWidth(),
-					) {
-						Icon(Icons.Outlined.Save, contentDescription = null)
-						Text("Save account", modifier = Modifier.padding(start = 8.dp))
+					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+						Button(
+							onClick = {
+								val payload =
+									buildJsonObject {
+										put("label", label.trim())
+										if (pin.isNotEmpty()) put("pin", pin)
+									}
+								accountMessage =
+									if (repository.mutate("profile.update", payload).isSuccess) {
+										label = label.trim()
+										savedLabel = label
+										profile =
+											profile?.copy(
+												label = label,
+												pinConfigured = profile?.pinConfigured == true || pin.isNotEmpty(),
+											)
+										pin = ""
+										pinConfirmation = ""
+										persistDrafts()
+										"Saved for sync"
+									} else {
+										"Could not queue the profile update"
+									}
+							},
+							enabled = profileError == null && label.isNotBlank(),
+						) { Text("Save account") }
 					}
 				}
 			}
@@ -285,7 +284,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 		item {
 			QuietCard {
 				Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-					Text("Identity", style = MaterialTheme.typography.titleLarge)
+					Text("Identity", style = MaterialTheme.typography.titleMedium)
 					Text(
 						"These documents shape how Clara behaves and how Clara understands you.",
 						style = MaterialTheme.typography.bodyMedium,
@@ -306,38 +305,38 @@ fun ProfileScreen(repository: ClaraRepository) {
 						modifier = Modifier.fillMaxWidth().testTag("profile-user"),
 					)
 					identityMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-					Button(
-						onClick = {
-							identityMessage =
-								if (
-									repository
-										.mutate("identity.update", buildJsonObject { put("soul", soul); put("user", user) })
-										.isSuccess
-								) {
-									savedSoul = soul
-									savedUser = user
-									persistDrafts()
-									"Saved for sync"
-								} else {
-									"Could not queue the identity update"
-								}
-						},
-						modifier = Modifier.fillMaxWidth(),
-					) { Text("Save identity") }
+					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+						Button(
+							onClick = {
+								identityMessage =
+									if (
+										repository
+											.mutate("identity.update", buildJsonObject { put("soul", soul); put("user", user) })
+											.isSuccess
+									) {
+										savedSoul = soul
+										savedUser = user
+										persistDrafts()
+										"Saved for sync"
+									} else {
+										"Could not queue the identity update"
+									}
+							},
+						) { Text("Save identity") }
+					}
 				}
 			}
 		}
 		item {
 			HorizontalDivider()
 			Row(
-				Modifier.fillMaxWidth().padding(top = 4.dp),
+				Modifier.fillMaxWidth(),
 				verticalAlignment = Alignment.CenterVertically,
-				horizontalArrangement = Arrangement.spacedBy(8.dp),
+				horizontalArrangement = Arrangement.spacedBy(4.dp),
 			) {
-				Icon(Icons.Outlined.History, contentDescription = null)
-				Text("Version history", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-				FilterChip(versionTarget == "soul", { versionTarget = "soul" }, label = { Text("Clara") })
-				FilterChip(versionTarget == "user", { versionTarget = "user" }, label = { Text("You") })
+				Text("Version history", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+				QuietTab(versionTarget == "soul", "Clara") { versionTarget = "soul" }
+				QuietTab(versionTarget == "user", "You") { versionTarget = "user" }
 			}
 		}
 		if (versions.isEmpty()) {

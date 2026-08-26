@@ -159,19 +159,12 @@ fun DiagnosticsScreen(
 	}
 
 	LazyColumn(
-		modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-		verticalArrangement = Arrangement.spacedBy(10.dp),
+		modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+		verticalArrangement = Arrangement.spacedBy(4.dp),
 	) {
 		item {
-			Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-				Column(Modifier.weight(1f)) {
-					Text("Clara's runtime", style = MaterialTheme.typography.headlineSmall)
-					Text(
-						if (connection.connected) "Live over ${connection.route ?: "a verified route"}" else "Showing the most recent available state",
-						style = MaterialTheme.typography.bodyMedium,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-					)
-				}
+			Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+				Text("Runtime", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
 				TextButton(onClick = { refresh += 1 }, enabled = !loading) { Text(if (loading) "Reading…" else "Refresh") }
 			}
 		}
@@ -224,10 +217,11 @@ fun DiagnosticsScreen(
 								Text(snapshot.coreVersion, style = MaterialTheme.typography.titleMedium)
 							}
 						}
-						OutlinedButton(
-							onClick = { shareReport(buildDiagnosticReport(appVersion, connection, snapshot)) },
-							modifier = Modifier.fillMaxWidth(),
-						) { Text("Share redacted report") }
+						Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+							OutlinedButton(onClick = { shareReport(buildDiagnosticReport(appVersion, connection, snapshot)) }) {
+								Text("Share redacted report")
+							}
+						}
 					}
 				}
 			}
@@ -261,22 +255,23 @@ fun DiagnosticsScreen(
 								Text("${snapshot.embeddings}/${snapshot.messages} messages", color = MaterialTheme.colorScheme.onSurfaceVariant)
 							}
 						}
-						Button(
-							onClick = {
-								notice =
-									if (repository.mutate("chatEmbeddings.index", buildJsonObject { put("limit", 1000) }).isSuccess) {
-										"Chat indexing queued"
-									} else {
-										"Could not queue chat indexing"
-									}
-							},
-							modifier = Modifier.fillMaxWidth(),
-						) { Text("Index missing chat memory") }
+						Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+							Button(
+								onClick = {
+									notice =
+										if (repository.mutate("chatEmbeddings.index", buildJsonObject { put("limit", 1000) }).isSuccess) {
+											"Chat indexing queued"
+										} else {
+											"Could not queue chat indexing"
+										}
+								},
+							) { Text("Index missing chat memory") }
+						}
 					}
 				}
 			}
 		}
-		item { Text("Recent activity", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp)) }
+		item { Text("Recent activity", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
 		if (activity.isEmpty()) {
 			item { Text("No recent activity is available.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
 		} else {

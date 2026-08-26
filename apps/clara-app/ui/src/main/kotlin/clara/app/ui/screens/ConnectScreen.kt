@@ -15,15 +15,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,6 +119,7 @@ fun ConnectScreen(
 	var disconnect by remember { mutableStateOf(false) }
 	var notice by remember { mutableStateOf<String?>(null) }
 	var keepLive by remember { mutableStateOf(DataSyncService.keepLiveInBackground(context)) }
+	var showRevoked by rememberSaveable { mutableStateOf(false) }
 
 	fun applyBackgroundPreference(enabled: Boolean) {
 		keepLive = enabled
@@ -165,24 +165,19 @@ fun ConnectScreen(
 		error = listOf(statusResult, devicesResult).firstOrNull { it.isFailure }?.exceptionOrNull()?.message
 		loading = false
 	}
+	val activeDevices = devices.filterNot(PairedDevice::revoked)
+	val revokedDevices = devices.filter(PairedDevice::revoked)
 
 	LazyColumn(
-		modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-		verticalArrangement = Arrangement.spacedBy(10.dp),
+		modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+		verticalArrangement = Arrangement.spacedBy(4.dp),
 	) {
 		item {
 			Row(
-				Modifier.fillMaxWidth().padding(top = 12.dp),
+				Modifier.fillMaxWidth(),
 				verticalAlignment = Alignment.CenterVertically,
 			) {
-				Column(Modifier.weight(1f)) {
-					Text("Private connection", style = MaterialTheme.typography.headlineSmall)
-					Text(
-						"The app reaches Clara only through its Tor onion service and verifies the box identity.",
-						style = MaterialTheme.typography.bodyMedium,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-					)
-				}
+				Text("Tor connection", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
 				TextButton(onClick = { refresh += 1 }, enabled = !loading) { Text(if (loading) "Reading…" else "Refresh") }
 			}
 		}
@@ -202,43 +197,39 @@ fun ConnectScreen(
 			}
 		}
 		item {
-			Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-				Icon(Icons.Outlined.Devices, contentDescription = null)
-				Text("Paired devices", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp).weight(1f))
-				Text("${devices.size}", style = MaterialTheme.typography.labelMedium)
+			Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+				Text("Paired devices", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+				Text("${activeDevices.size}", style = MaterialTheme.typography.labelMedium)
 			}
 		}
-		if (devices.isEmpty()) {
-			item { Text("No device records are available while offline.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+		if (activeDevices.isEmpty()) {
+			item { Text("No active paired devices.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
 		} else {
-			items(devices, key = { it.id }) { device ->
-				QuietCard {
-					Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-						Icon(Icons.Outlined.PhoneAndroid, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-						Column(Modifier.weight(1f)) {
-							Text(
-								device.label,
-								style = MaterialTheme.typography.titleMedium,
-								textDecoration = if (device.revoked) TextDecoration.LineThrough else TextDecoration.None,
-							)
-							Text(deviceDetail(device), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-						}
-						IconButton(onClick = { revoke = device }, enabled = !device.revoked) {
-							Icon(Icons.Outlined.DeleteOutline, contentDescription = "Revoke ${device.label}", tint = MaterialTheme.colorScheme.error)
-						}
-					}
+			items(activeDevices, key = { it.id }) { device ->
+				DeviceRow(device, onRevoke = { revoke = device })
+			}
+		}
+		if (activeDevices.isNotEmpty()) {
+			item {
+				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+					TextButton(onClick = { revokeAll = true }) { Text("Revoke every device", color = MaterialTheme.colorScheme.error) }
 				}
 			}
 		}
-		if (devices.any { !it.revoked }) {
+		if (revokedDevices.isNotEmpty()) {
 			item {
-				OutlinedButton(onClick = { revokeAll = true }, modifier = Modifier.fillMaxWidth()) { Text("Revoke every device") }
+				TextButton(onClick = { showRevoked = !showRevoked }) {
+					Text(if (showRevoked) "Hide revoked (${revokedDevices.size})" else "Revoked (${revokedDevices.size})")
+				}
+			}
+			if (showRevoked) {
+				items(revokedDevices, key = { "revoked:${it.id}" }) { device -> DeviceRow(device) }
 			}
 		}
 		item {
 			QuietCard {
 				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-					Text("This phone", style = MaterialTheme.typography.titleLarge)
+					Text("This phone", style = MaterialTheme.typography.titleMedium)
 					Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 						Column(Modifier.weight(1f)) {
 							Text("Stay connected after leaving Clara", style = MaterialTheme.typography.titleMedium)
@@ -259,14 +250,11 @@ fun ConnectScreen(
 						style = MaterialTheme.typography.bodyMedium,
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
-					Button(onClick = onRepair, modifier = Modifier.fillMaxWidth()) { Text("Re-pair this phone") }
-					Text(
-						"Disconnecting erases this phone's identity, offline mirror, drafts, cache, and queued changes. The box keeps its own data.",
-						style = MaterialTheme.typography.bodyMedium,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-					)
-					OutlinedButton(onClick = { disconnect = true }, modifier = Modifier.fillMaxWidth()) {
-						Text("Disconnect and erase this app", color = MaterialTheme.colorScheme.error)
+					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+						TextButton(onClick = { disconnect = true }) {
+							Text("Disconnect this phone", color = MaterialTheme.colorScheme.error)
+						}
+						Button(onClick = onRepair) { Text("Re-pair") }
 					}
 				}
 			}
@@ -319,6 +307,31 @@ fun ConnectScreen(
 			},
 			dismissButton = { TextButton(onClick = { disconnect = false }) { Text("Cancel") } },
 		)
+	}
+}
+
+@Composable
+private fun DeviceRow(device: PairedDevice, onRevoke: (() -> Unit)? = null) {
+	Column(Modifier.fillMaxWidth()) {
+		Row(
+			modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Column(Modifier.weight(1f)) {
+				Text(
+					device.label,
+					style = MaterialTheme.typography.bodyLarge,
+					textDecoration = if (device.revoked) TextDecoration.LineThrough else TextDecoration.None,
+				)
+				Text(deviceDetail(device), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			}
+			onRevoke?.let { revoke ->
+				IconButton(onClick = revoke) {
+					Icon(Icons.Outlined.DeleteOutline, contentDescription = "Revoke ${device.label}", tint = MaterialTheme.colorScheme.error)
+				}
+			}
+		}
+		HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 	}
 }
 

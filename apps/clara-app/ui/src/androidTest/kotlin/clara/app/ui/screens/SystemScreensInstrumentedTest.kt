@@ -97,6 +97,41 @@ class SystemScreensInstrumentedTest {
 	}
 
 	@Test
+	fun connectKeepsRevokedDevicesCollapsedUntilRequested() {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"connect.devices" to
+						buildJsonObject {
+							put(
+								"devices",
+								buildJsonArray {
+									add(
+										buildJsonObject {
+											put("id", 8)
+											put("label", "Old phone")
+											put("user", "user-1")
+											put("pubkey", "old-key")
+											put("createdAt", 1)
+											put("revoked", true)
+										},
+									)
+								},
+							)
+						},
+				),
+			)
+		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source)) {} } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Revoked (1)").fetchSemanticsNodes().isNotEmpty() }
+		assertTrue(compose.onAllNodesWithText("Old phone").fetchSemanticsNodes().isEmpty())
+		compose.onNodeWithText("Revoked (1)").performClick()
+		compose.onNodeWithText("Old phone").assertIsDisplayed()
+		compose.onNodeWithText("Hide revoked (1)").performClick()
+		assertTrue(compose.onAllNodesWithText("Old phone").fetchSemanticsNodes().isEmpty())
+	}
+
+	@Test
 	fun connectCanRepairWithoutErasingThePhone() {
 		val source = FakeSystemSource(diagnosticsValues())
 		var repair = false
@@ -107,7 +142,7 @@ class SystemScreensInstrumentedTest {
 			}
 		}
 
-		compose.onNodeWithText("Re-pair this phone").performScrollTo().performClick()
+		compose.onNodeWithText("Re-pair").performScrollTo().performClick()
 		compose.runOnIdle {
 			assertTrue(repair)
 			assertFalse(unpaired)
@@ -437,8 +472,7 @@ class SystemScreensInstrumentedTest {
 
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithText("http://router/v1").performTextReplacement("http://router/v2")
-		compose.onNodeWithTag("settings-list").performScrollToIndex(3)
-		compose.onNodeWithText("Save runtime settings").performClick()
+		compose.onNodeWithText("Save runtime settings").performScrollTo().performClick()
 		compose.runOnIdle {
 			assertEquals("settings.update", source.enqueued.single().first)
 			assertEquals("device", source.enqueued.single().second["scope"]?.toString()?.trim('"'))
@@ -447,10 +481,9 @@ class SystemScreensInstrumentedTest {
 			assertFalse(patch.containsKey("llmApiKey"))
 		}
 
-		compose.onNodeWithTag("settings-list").performScrollToIndex(1)
+		compose.onNodeWithTag("settings-list").performScrollToIndex(0)
 		compose.onNodeWithText("Context").performClick()
-		compose.onNodeWithTag("settings-list").performScrollToIndex(3)
-		compose.onNodeWithTag("Context size (tokens)").performSemanticsAction(SemanticsActions.SetText) { action ->
+		compose.onNodeWithTag("Context size (tokens)").performScrollTo().performSemanticsAction(SemanticsActions.SetText) { action ->
 			action(AnnotatedString("65536"))
 		}
 		compose.onNodeWithTag("Context size (tokens)").assertTextContains("65536")
@@ -462,10 +495,9 @@ class SystemScreensInstrumentedTest {
 		}
 		compose.onNodeWithText("Context settings queued for Clara").assertIsDisplayed()
 
-		compose.onNodeWithTag("settings-list").performScrollToIndex(1)
+		compose.onNodeWithTag("settings-list").performScrollToIndex(0)
 		compose.onNodeWithText("Automation").performClick()
-		compose.onNodeWithTag("settings-list").performScrollToIndex(3)
-		compose.onNodeWithTag("Reflection interval (ms)").performSemanticsAction(SemanticsActions.SetText) { action ->
+		compose.onNodeWithTag("Reflection interval (ms)").performScrollTo().performSemanticsAction(SemanticsActions.SetText) { action ->
 			action(AnnotatedString("120000"))
 		}
 		compose.onNodeWithText("Save automation settings").performScrollTo().performClick()
@@ -475,8 +507,7 @@ class SystemScreensInstrumentedTest {
 			val generic = ((patch["autonomy"] as JsonObject)["generic"] as JsonObject)
 			assertEquals("120000", generic["intervalMs"]?.toString())
 		}
-		compose.onNodeWithTag("settings-list").performScrollToIndex(2)
-		compose.onNodeWithText("Automation settings queued for Clara").assertIsDisplayed()
+		compose.onNodeWithText("Automation settings queued for Clara").performScrollTo().assertIsDisplayed()
 	}
 
 	@Test
@@ -484,10 +515,9 @@ class SystemScreensInstrumentedTest {
 		val source = FakeSystemSource(mapOf("settings.get" to settingsSnapshot()))
 		compose.setContent { ClaraTheme { SettingsScreen(ClaraRepository(source)) } }
 
-		compose.waitUntil(5_000) { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Model and services").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithText("Memory").performScrollTo().performClick()
-		compose.onNodeWithTag("settings-list").performScrollToIndex(3)
-		compose.onNodeWithTag("Memory collection").performSemanticsAction(SemanticsActions.SetText) { action ->
+		compose.onNodeWithTag("Memory collection").performScrollTo().performSemanticsAction(SemanticsActions.SetText) { action ->
 			action(AnnotatedString("clara_phone_memories"))
 		}
 		compose.onNodeWithText("Save memory backend").performScrollTo().performClick()
@@ -499,8 +529,7 @@ class SystemScreensInstrumentedTest {
 			assertFalse(mem0.containsKey("embeddingApiKey"))
 			assertFalse(mem0.containsKey("llmApiKey"))
 		}
-		compose.onNodeWithTag("settings-list").performScrollToIndex(2)
-		compose.onNodeWithText("Memory backend settings queued for Clara").assertIsDisplayed()
+		compose.onNodeWithText("Memory backend settings queued for Clara").performScrollTo().assertIsDisplayed()
 	}
 
 	@Test
@@ -517,7 +546,7 @@ class SystemScreensInstrumentedTest {
 		val source = FakeSystemSource(mapOf("settings.get" to settingsSnapshot(), "tools.list" to catalog))
 		compose.setContent { ClaraTheme { SettingsScreen(ClaraRepository(source)) } }
 
-		compose.waitUntil(5_000) { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Model and services").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithTag("settings-sections").performScrollToIndex(4)
 		compose.onNodeWithText("Tools").performClick()
 		compose.onNodeWithTag("permission:chat:shell:deny").performScrollTo().performClick()
@@ -528,8 +557,7 @@ class SystemScreensInstrumentedTest {
 			val chat = profiles["chat"] as JsonObject
 			assertEquals("deny", (chat["tools"] as JsonObject)["shell"]?.toString()?.trim('"'))
 		}
-		compose.onNodeWithTag("settings-list").performScrollToIndex(2)
-		compose.onNodeWithText("Tool permissions queued for Clara").assertIsDisplayed()
+		compose.onNodeWithText("Tool permissions queued for Clara").performScrollTo().assertIsDisplayed()
 	}
 
 	@Test
@@ -543,7 +571,7 @@ class SystemScreensInstrumentedTest {
 		val source = FakeSystemSource(mapOf("settings.get" to settingsSnapshot(servers)))
 		compose.setContent { ClaraTheme { SettingsScreen(ClaraRepository(source)) } }
 
-		compose.waitUntil(5_000) { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Model and services").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithTag("settings-sections").performScrollToIndex(5)
 		compose.onNodeWithText("Servers").performClick()
 		compose.onNodeWithText("private").performClick()
@@ -561,8 +589,7 @@ class SystemScreensInstrumentedTest {
 			assertEquals("Bearer replacement", (server["headers"] as JsonObject)["Authorization"]?.toString()?.trim('"'))
 			assertFalse(server.toString().contains("AuthorizationConfigured"))
 		}
-		compose.onNodeWithTag("settings-list").performScrollToIndex(2)
-		compose.onNodeWithText("Server update queued for Clara").assertIsDisplayed()
+		compose.onNodeWithText("Server update queued for Clara").performScrollTo().assertIsDisplayed()
 	}
 }
 

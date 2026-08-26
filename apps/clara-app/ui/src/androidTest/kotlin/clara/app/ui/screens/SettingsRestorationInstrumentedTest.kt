@@ -46,8 +46,9 @@ class SettingsRestorationInstrumentedTest {
 		onNodeWithText("http://router/v1").performTextReplacement("http://router/v2")
 		onNodeWithText("LLM API key").performTextInput("runtime-secret")
 		onNodeWithText("Context").performClick()
-		onNodeWithTag("settings-list").performScrollToIndex(3)
-		onNodeWithTag("Context size (tokens)").performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("65536")) }
+		onNodeWithTag("Context size (tokens)").performScrollTo().performSemanticsAction(SemanticsActions.SetText) {
+			it(AnnotatedString("65536"))
+		}
 		waitUntil(timeoutMillis = 5_000) {
 			val stored = source.loadDraft("settings:basic").orEmpty()
 			stored.contains("http://router/v2") && stored.contains("65536")
@@ -57,11 +58,10 @@ class SettingsRestorationInstrumentedTest {
 		restoration.emulateSaveAndRestore()
 
 		onNodeWithTag("Context size (tokens)").assertTextContains("65536")
+		onNodeWithTag("settings-list").performScrollToIndex(0)
 		onNodeWithText("Runtime").performClick()
-		onNodeWithTag("settings-list").performScrollToIndex(2)
-		onNodeWithText("http://router/v2").assertExists()
-		onNodeWithTag("settings-list").performScrollToIndex(3)
-		onNodeWithText("Save runtime settings").performClick()
+		onNodeWithText("http://router/v2").performScrollTo().assertExists()
+		onNodeWithText("Save runtime settings").performScrollTo().performClick()
 		val patch = source.enqueued.single().second["patch"]!!.jsonObject
 		assertEquals("runtime-secret", patch["llmApiKey"]?.toString()?.trim('"'))
 		waitUntil(timeoutMillis = 5_000) { source.loadSensitiveDraft("settings:runtime-secret") == null }

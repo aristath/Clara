@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.QuietCard
+import clara.app.ui.components.QuietTab
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 
@@ -79,6 +80,7 @@ fun SettingsScreen(repository: ClaraRepository) {
 	var toolCatalog by remember { mutableStateOf<List<ToolCatalogEntry>>(emptyList()) }
 	var mcpServers by remember { mutableStateOf<List<McpServerSettings>>(emptyList()) }
 	var apiKeyConfigured by remember { mutableStateOf(false) }
+	val listState = rememberLazyListState()
 
 	fun persistSettingsDrafts() {
 		val runtimeDraft = runtime?.copy(llmApiKey = "")?.takeIf { it != savedRuntime }
@@ -144,38 +146,27 @@ fun SettingsScreen(repository: ClaraRepository) {
 		persistSettingsDrafts()
 	}
 
+	LaunchedEffect(notice, error) {
+		if (notice != null || error != null) listState.animateScrollToItem(0)
+	}
+
 	LazyColumn(
-		modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).testTag("settings-list"),
-		verticalArrangement = Arrangement.spacedBy(12.dp),
+		state = listState,
+		modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("settings-list"),
+		verticalArrangement = Arrangement.spacedBy(4.dp),
 	) {
 		item {
-			Row(
-				Modifier.fillMaxWidth().padding(top = 12.dp),
-				verticalAlignment = Alignment.CenterVertically,
-			) {
-				Column(Modifier.weight(1f)) {
-					Text("Settings", style = MaterialTheme.typography.headlineSmall)
-					Text(
-						"Clara's runtime and working context",
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-					)
+			Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+				LazyRow(
+					modifier = Modifier.weight(1f).testTag("settings-sections"),
+					horizontalArrangement = Arrangement.spacedBy(4.dp),
+				) {
+					items(SettingsSection.entries, key = { it.name }) { choice ->
+						QuietTab(selected = section == choice, label = choice.label) { section = choice }
+					}
 				}
 				IconButton(onClick = { refresh += 1 }, enabled = !loading) {
 					Icon(Icons.Outlined.Refresh, contentDescription = "Refresh settings")
-				}
-			}
-		}
-		item {
-			LazyRow(
-				modifier = Modifier.testTag("settings-sections"),
-				horizontalArrangement = Arrangement.spacedBy(8.dp),
-			) {
-				items(SettingsSection.entries, key = { it.name }) { choice ->
-					FilterChip(
-						selected = section == choice,
-						onClick = { section = choice },
-						label = { Text(choice.label) },
-					)
 				}
 			}
 		}
@@ -333,7 +324,7 @@ private fun ToolPermissionsSettingsCard(
 	}
 	QuietCard {
 		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-			Text("Tool permissions", style = MaterialTheme.typography.titleLarge)
+			Text("Tool permissions", style = MaterialTheme.typography.titleMedium)
 			Text(
 				"Choose what Clara may use in conversation and during self-directed work.",
 				style = MaterialTheme.typography.bodySmall,
@@ -388,10 +379,7 @@ private fun ToolPermissionsSettingsCard(
 					}
 				}
 			}
-			Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
-				Icon(Icons.Outlined.Save, contentDescription = null)
-				Text("Save tool permissions")
-			}
+			SettingsSaveButton("Save tool permissions", onSave)
 		}
 	}
 }
@@ -414,7 +402,7 @@ private fun MemoryStoreSettingsCard(
 ) {
 	QuietCard {
 		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-			Text("Long-term memory backend", style = MaterialTheme.typography.titleLarge)
+			Text("Long-term memory backend", style = MaterialTheme.typography.titleMedium)
 			Text(
 				"Where Clara stores embeddings and how confidently similar memories are merged.",
 				style = MaterialTheme.typography.bodySmall,
@@ -435,7 +423,7 @@ private fun MemoryStoreSettingsCard(
 				minLines = 5,
 			)
 
-			Text("Embeddings", style = MaterialTheme.typography.titleLarge)
+			Text("Embeddings", style = MaterialTheme.typography.titleMedium)
 			SettingTextField("Embedder provider", draft.embedderProvider) { onChange(draft.copy(embedderProvider = it)) }
 			SettingTextField("Embedding model", draft.embeddingModel) { onChange(draft.copy(embeddingModel = it)) }
 			SettingTextField("Embedding base URL", draft.embeddingBaseUrl) { onChange(draft.copy(embeddingBaseUrl = it)) }
@@ -447,7 +435,7 @@ private fun MemoryStoreSettingsCard(
 			)
 			NumberField("Embedding dimensions", draft.embeddingDims) { onChange(draft.copy(embeddingDims = it)) }
 
-			Text("Memory reasoning", style = MaterialTheme.typography.titleLarge)
+			Text("Memory reasoning", style = MaterialTheme.typography.titleMedium)
 			SettingTextField("Memory LLM provider", draft.llmProvider) { onChange(draft.copy(llmProvider = it)) }
 			SettingTextField("Memory LLM model", draft.llmModel) { onChange(draft.copy(llmModel = it)) }
 			SettingTextField("Memory LLM base URL", draft.llmBaseUrl) { onChange(draft.copy(llmBaseUrl = it)) }
@@ -466,10 +454,7 @@ private fun MemoryStoreSettingsCard(
 			DecimalField("Duplicate threshold", draft.duplicateThreshold) {
 				onChange(draft.copy(duplicateThreshold = it))
 			}
-			Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
-				Icon(Icons.Outlined.Save, contentDescription = null)
-				Text("Save memory backend")
-			}
+			SettingsSaveButton("Save memory backend", onSave)
 		}
 	}
 }
@@ -482,7 +467,7 @@ private fun AutomationSettingsCard(
 ) {
 	QuietCard {
 		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-			Text("Clara's own reflection", style = MaterialTheme.typography.titleLarge)
+			Text("Clara's own reflection", style = MaterialTheme.typography.titleMedium)
 			Text(
 				"Quiet background turns where Clara can connect ideas without interrupting you.",
 				style = MaterialTheme.typography.bodySmall,
@@ -498,7 +483,7 @@ private fun AutomationSettingsCard(
 				onChange(draft.copy(genericMinIdleMs = it))
 			}
 
-			Text("Follow-up for you", style = MaterialTheme.typography.titleLarge)
+			Text("Follow-up for you", style = MaterialTheme.typography.titleMedium)
 			Text(
 				"User-relevant follow-up turns after a shorter idle period.",
 				style = MaterialTheme.typography.bodySmall,
@@ -514,7 +499,7 @@ private fun AutomationSettingsCard(
 				onChange(draft.copy(userMinIdleMs = it))
 			}
 
-			Text("Tool intent", style = MaterialTheme.typography.titleLarge)
+			Text("Tool intent", style = MaterialTheme.typography.titleMedium)
 			SettingSwitch(
 				"Intent guard",
 				"Keep promised tool actions aligned with what Clara actually runs",
@@ -536,10 +521,7 @@ private fun AutomationSettingsCard(
 				supportingText = { Text("One phrase per line") },
 				minLines = 4,
 			)
-			Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
-				Icon(Icons.Outlined.Save, contentDescription = null)
-				Text("Save automation settings")
-			}
+			SettingsSaveButton("Save automation settings", onSave)
 		}
 	}
 }
@@ -553,7 +535,7 @@ private fun RuntimeSettingsCard(
 ) {
 	QuietCard {
 		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-			Text("Model and services", style = MaterialTheme.typography.titleLarge)
+			Text("Model and services", style = MaterialTheme.typography.titleMedium)
 			Text(
 				"These addresses are resolved by Clara on the box, not by this phone.",
 				style = MaterialTheme.typography.bodySmall,
@@ -606,10 +588,7 @@ private fun RuntimeSettingsCard(
 				onChange(draft.copy(pipeEnabled = it))
 			}
 			NumberField("Pipe port", draft.pipePort) { onChange(draft.copy(pipePort = it)) }
-			Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
-				Icon(Icons.Outlined.Save, contentDescription = null)
-				Text("Save runtime settings")
-			}
+			SettingsSaveButton("Save runtime settings", onSave)
 		}
 	}
 }
@@ -622,7 +601,7 @@ private fun ContextSettingsCard(
 ) {
 	QuietCard {
 		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-			Text("Working context", style = MaterialTheme.typography.titleLarge)
+			Text("Working context", style = MaterialTheme.typography.titleMedium)
 			Text(
 				"Control how much conversation and long-term memory Clara brings into each turn.",
 				style = MaterialTheme.typography.bodySmall,
@@ -643,11 +622,15 @@ private fun ContextSettingsCard(
 			DecimalField("Minimum relevance", draft.memoryMinScore) { onChange(draft.copy(memoryMinScore = it)) }
 			NumberField("Maximum memory characters", draft.memoryMaxChars) { onChange(draft.copy(memoryMaxChars = it)) }
 			NumberField("Memory timeout (ms)", draft.memoryTimeoutMs) { onChange(draft.copy(memoryTimeoutMs = it)) }
-			Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
-				Icon(Icons.Outlined.Save, contentDescription = null)
-				Text("Save context settings")
-			}
+			SettingsSaveButton("Save context settings", onSave)
 		}
+	}
+}
+
+@Composable
+private fun SettingsSaveButton(label: String, onClick: () -> Unit) {
+	Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+		Button(onClick = onClick) { Text(label) }
 	}
 }
 
