@@ -70,12 +70,15 @@ fun invocationFromIntent(
 		intent.getCharSequenceExtra(if (kind == AndroidInvocationKind.PROCESS_TEXT) Intent.EXTRA_PROCESS_TEXT else Intent.EXTRA_TEXT)
 			?.toString()
 			?.let(::add)
-		clipText(intent.clipData).forEach(::add)
+		clipText(intent.clipData, MAX_TEXT_ITEMS_TO_INSPECT).forEach(::add)
 	}
 	val streams = buildList {
 		intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.toString()?.let(::add)
-		intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.mapTo(this) { it.toString() }
-		clipUris(intent.clipData).mapTo(this) { it.toString() }
+		intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+			?.asSequence()
+			?.take(MAX_STREAMS_TO_INSPECT)
+			?.mapTo(this) { it.toString() }
+		clipUris(intent.clipData, MAX_STREAMS_TO_INSPECT).mapTo(this) { it.toString() }
 	}
 	return normalizeInvocation(
 		RawAndroidInvocation(
@@ -95,6 +98,7 @@ internal fun normalizeInvocation(raw: RawAndroidInvocation): AndroidInvocation {
 	val cleanText =
 		raw.text
 			.asSequence()
+			.take(MAX_TEXT_ITEMS_TO_INSPECT)
 			.map(::cleanExternalText)
 			.filter(String::isNotEmpty)
 			.distinct()
@@ -102,16 +106,18 @@ internal fun normalizeInvocation(raw: RawAndroidInvocation): AndroidInvocation {
 			.take(MAX_EXTERNAL_TEXT_CHARS)
 	val subject = raw.subject?.let(::cleanExternalText)?.takeIf(String::isNotEmpty)?.take(MAX_SUBJECT_CHARS)
 	val combined = listOfNotNull(subject, cleanText.takeIf(String::isNotEmpty)).distinct().joinToString("\n\n")
+	val inspectedStreams = raw.streams.take(MAX_STREAMS_TO_INSPECT)
 	val validStreams =
-		raw.streams
+		inspectedStreams
 			.asSequence()
 			.map(String::trim)
 			.filter { it.startsWith("content://") }
 			.distinct()
 			.take(MAX_SHARED_STREAMS)
 			.toList()
-	val uniqueSuppliedStreams = raw.streams.map(String::trim).filter(String::isNotEmpty).distinct()
-	val rejected = (uniqueSuppliedStreams.size - validStreams.size).coerceAtLeast(0)
+	val uniqueSuppliedStreams = inspectedStreams.map(String::trim).filter(String::isNotEmpty).distinct()
+	val rejected =
+		(uniqueSuppliedStreams.size - validStreams.size + (raw.streams.size - inspectedStreams.size)).coerceAtLeast(0)
 	val context =
 		combined.takeIf(String::isNotEmpty)?.let { text ->
 			ChatPart.ExternalContext(
@@ -128,7 +134,7 @@ internal fun normalizeInvocation(raw: RawAndroidInvocation): AndroidInvocation {
 		destination = navigation.destination,
 		externalContexts = listOfNotNull(context),
 		streams = validStreams,
-		mimeType = raw.mimeType?.trim()?.lowercase()?.takeIf(MIME_TYPE::matches),
+		mimeType = raw.mimeType?.take(MAX_MIME_TYPE_CHARS)?.trim()?.lowercase()?.takeIf(MIME_TYPE::matches),
 		createNewChat = navigation.createNewChat,
 		focusComposer = navigation.focusComposer,
 		createTodo = navigation.createTodo,
@@ -157,6 +163,8 @@ private fun invocationNavigation(kind: AndroidInvocationKind): InvocationNavigat
 
 private fun cleanExternalText(value: String): String =
 	value
+		.take(MAX_EXTERNAL_TEXT_INPUT_CHARS)
+		.replace(Regex("[\\u0000-\\u0008\\u000E-\\u001F\\u007F]"), "")
 		.replace(Regex("[\\t\\x0B\\f\\r ]+"), " ")
 		.replace(Regex("\\n{3,}"), "\n\n")
 		.trim()
@@ -167,16 +175,26 @@ private fun sharedTextUri(text: String): String? {
 	return uri.toString().takeIf { uri.scheme in setOf("http", "https", "geo") }
 }
 
-private fun clipText(clip: ClipData?): List<String> =
+private fun clipText(
+	clip: ClipData?,
+	limit: Int,
+): List<String> =
 	if (clip == null) emptyList()
-	else (0 until clip.itemCount).mapNotNull { index -> clip.getItemAt(index).text?.toString() }
+	else (0 until minOf(clip.itemCount, limit)).mapNotNull { index -> clip.getItemAt(index).text?.toString() }
 
-private fun clipUris(clip: ClipData?): List<Uri> =
+private fun clipUris(
+	clip: ClipData?,
+	limit: Int,
+): List<Uri> =
 	if (clip == null) emptyList()
-	else (0 until clip.itemCount).mapNotNull { index -> clip.getItemAt(index).uri }
+	else (0 until minOf(clip.itemCount, limit)).mapNotNull { index -> clip.getItemAt(index).uri }
 
 private const val MAX_EXTERNAL_TEXT_CHARS = 24_000
+private const val MAX_EXTERNAL_TEXT_INPUT_CHARS = MAX_EXTERNAL_TEXT_CHARS * 2
 private const val MAX_SUBJECT_CHARS = 240
 private const val MAX_SHARED_STREAMS = 16
+private const val MAX_TEXT_ITEMS_TO_INSPECT = 64
+private const val MAX_STREAMS_TO_INSPECT = 64
+private const val MAX_MIME_TYPE_CHARS = 256
 private val SAFE_PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+$")
 private val MIME_TYPE = Regex("^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*(?:;[a-z0-9=._ -]+)?$")

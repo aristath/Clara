@@ -3,6 +3,7 @@ package clara.app.ui.invocation
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutManager
 import android.service.quicksettings.TileService
@@ -83,5 +84,24 @@ class SystemEntryPointsInstrumentedTest {
 			QuickSettingsTileRequest.ALREADY_ADDED,
 			quickSettingsTileRequest(StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED),
 		)
+	}
+
+	@Test
+	fun androidOffersClaraForEveryPromisedShareAndSelectedTextType() {
+		val packageManager = context.packageManager
+		for (mimeType in listOf("text/plain", "text/uri-list", "image/png", "audio/ogg", "application/pdf", "text/vcard")) {
+			val matches =
+				packageManager.queryIntentActivities(
+					Intent(Intent.ACTION_SEND).setType(mimeType).setPackage(context.packageName),
+					PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+				)
+			assertTrue("Clara is not offered for $mimeType", matches.any { it.activityInfo.name == MainActivity::class.java.name })
+		}
+		val textActions =
+			packageManager.queryIntentActivities(
+				Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").setPackage(context.packageName),
+				PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+			)
+		assertTrue(textActions.any { it.activityInfo.name == "clara.app.ui.AskClara" })
 	}
 }
