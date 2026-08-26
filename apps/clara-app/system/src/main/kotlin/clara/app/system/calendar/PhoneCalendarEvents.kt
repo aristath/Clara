@@ -242,7 +242,7 @@ class PhoneCalendarEvents(
 						}
 					},
 				)
-			val key = "calendar-result-${sha256Hex("$linkId:$action:$identity")}" 
+			val key = "calendar-result-" + sha256Hex("$linkId:$action:$identity")
 			val queued =
 				db.enqueueOutbox("phone.calendar.write.result", resultPayload, key) ||
 					db.outboxItem(key) != null
@@ -273,7 +273,7 @@ class PhoneCalendarEvents(
 				)
 			val etag = phoneCalendarEventEtag(payload)
 			if (cached[event.providerEventId] != etag) {
-				val key = "calendar-upsert-${sha256Hex("$providerCalendarId:${event.providerEventId}:$etag")}" 
+				val key = "calendar-upsert-" + sha256Hex("$providerCalendarId:${event.providerEventId}:$etag")
 				val body = buildJsonObject { put("provider_calendar_id", providerCalendarId); put("event", payload) }
 				if (!(db.enqueueOutbox("phone.calendar.event.upsert", body, key) || db.outboxItem(key) != null)) {
 					error("Could not queue Android calendar event ${event.providerEventId}")
@@ -284,7 +284,7 @@ class PhoneCalendarEvents(
 		}
 		var queuedRemovals = 0
 		for (providerEventId in db.stalePhoneCalendarEvents(providerCalendarId, generation)) {
-			val key = "calendar-remove-${sha256Hex("$providerCalendarId:$providerEventId")}" 
+			val key = "calendar-remove-" + sha256Hex("$providerCalendarId:$providerEventId")
 			val body = buildJsonObject { put("provider_calendar_id", providerCalendarId); put("provider_event_id", providerEventId) }
 			if (!(db.enqueueOutbox("phone.calendar.event.remove", body, key) || db.outboxItem(key) != null)) {
 				error("Could not queue removed Android calendar event $providerEventId")
