@@ -59,6 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
+import clara.app.system.calendar.expandCalendarOccurrences
+import clara.app.system.calendar.localDateTime
 import clara.app.system.notifications.ReminderScheduler
 import clara.app.ui.components.QuietTab
 import clara.app.ui.design.LocalCatppuccinColors
@@ -81,6 +83,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
@@ -101,6 +104,9 @@ data class EventRow(
 	val reminderMinutesBefore: Int? = null,
 	val metadata: JsonObject = JsonObject(emptyMap()),
 	val calendarLink: CalendarLinkRow? = null,
+	val occurrenceKey: String = "event:$id",
+	val recurrenceRule: JsonObject? = null,
+	val isSeries: Boolean = recurrenceRule != null,
 )
 
 data class CalendarLinkRow(
@@ -140,6 +146,8 @@ data class EventDraft(
 	val start: String = "",
 	val end: String = "",
 	val recurrence: String = "none",
+	val originalRecurrence: JsonObject? = null,
+	val originalCustomRecurrence: Boolean = false,
 	val location: String = "",
 	val timeZone: String = ZoneId.systemDefault().id,
 	val reminderMinutesBefore: Int? = null,
@@ -157,6 +165,10 @@ data class EventDraft(
 	fun payload(id: Int? = null): JsonObject {
 		val startAt = checkNotNull(parseEventDate(start, allDay))
 		val endAt = checkNotNull(parseEventDate(end, allDay))
+		val outputMetadata = metadata.filterKeys { it !in setOf("location", "reminderMinutesBefore", "recurrenceSetDisabled") }.toMutableMap()
+		if (location.isNotBlank()) outputMetadata["location"] = JsonPrimitive(location.trim())
+		if (reminderMinutesBefore != null) outputMetadata["reminderMinutesBefore"] = JsonPrimitive(reminderMinutesBefore)
+		if (originalCustomRecurrence && recurrence == "none") outputMetadata["recurrenceSetDisabled"] = JsonPrimitive(true)
 		return buildJsonObject {
 			if (id != null) put("id", id)
 			put("title", title.trim())
@@ -173,20 +185,11 @@ data class EventDraft(
 				put("timeZone", timeZone)
 			}
 			put("duration", eventDuration(startAt, endAt, allDay))
-			put(
-				"metadata",
-				JsonObject(
-					metadata
-						.filterKeys { it !in setOf("location", "reminderMinutesBefore") }
-						.plus(if (location.isNotBlank()) mapOf("location" to kotlinx.serialization.json.JsonPrimitive(location.trim())) else emptyMap())
-						.plus(
-							reminderMinutesBefore?.let { mapOf("reminderMinutesBefore" to kotlinx.serialization.json.JsonPrimitive(it)) }
-								?: emptyMap(),
-						),
-				),
-			)
-			if (recurrence == "none") {
+			put("metadata", JsonObject(outputMetadata))
+			if (recurrence == "none" || recurrence == "custom") {
 				put("recurrence", JsonNull)
+			} else if (originalRecurrence?.string("frequency") == recurrence) {
+				put("recurrence", originalRecurrence)
 			} else {
 				putJsonObject("recurrence") {
 					put("@type", "RecurrenceRule")
@@ -267,7 +270,7 @@ private fun eventRows(
 ): List<EventRow> =
 	rows.mapNotNull { row ->
 		val at = row.objectValue("at") ?: return@mapNotNull null
-	val date =
+		val date =
 			runCatching {
 				LocalDateTime.of(
 					at.int("year") ?: return@mapNotNull null,
@@ -278,7 +281,14 @@ private fun eventRows(
 				)
 			}.getOrNull() ?: return@mapNotNull null
 		val recurrence = row.objectValue("recurrence")?.string("frequency")
+		val recurrenceRule = row.objectValue("recurrence")
 		val metadata = row.objectValue("metadata") ?: JsonObject(emptyMap())
+		val recurrenceSet =
+			metadata.objectValue("recurrenceSet").takeUnless { metadata.bool("recurrenceSetDisabled") == true }
+		val isSeries =
+			recurrenceRule != null ||
+				recurrenceSet?.arrayValue("rules")?.isNotEmpty() == true ||
+				recurrenceSet?.arrayValue("additionalDates")?.isNotEmpty() == true
 		EventRow(
 			id = row.int("id") ?: return@mapNotNull null,
 			title = row.string("title") ?: "Untitled",
@@ -287,6 +297,8 @@ private fun eventRows(
 			start = date,
 			duration = row.string("duration") ?: "PT0S",
 			recurrence = recurrence,
+			recurrenceRule = recurrenceRule,
+			isSeries = isSeries,
 			location = metadata.string("location").orEmpty(),
 			timeZone = at.string("timeZone") ?: ZoneId.systemDefault().id,
 			reminderMinutesBefore = metadata.int("reminderMinutesBefore"),
@@ -294,6 +306,33 @@ private fun eventRows(
 			calendarLink = links[row.int("id")],
 		)
 	}.sortedBy { it.start }
+
+internal data class EventOccurrenceRows(
+	val events: List<EventRow>,
+	val truncated: Boolean,
+)
+
+internal fun eventOccurrenceRows(
+	rows: List<JsonObject>,
+	links: Map<Int, CalendarLinkRow>,
+	fromEpochMs: Long,
+	toEpochMsExclusive: Long,
+): EventOccurrenceRows {
+	val items = eventRows(rows, links).associateBy(EventRow::id)
+	val expansion = expandCalendarOccurrences(rows, fromEpochMs, toEpochMsExclusive)
+	return EventOccurrenceRows(
+		events =
+			expansion.occurrences.mapNotNull { occurrence ->
+				items[occurrence.itemId]?.let { item ->
+					item.copy(
+						start = occurrence.localDateTime(item.timeZone, item.allDay),
+						occurrenceKey = "event:${occurrence.key}",
+					)
+				}
+			},
+		truncated = expansion.truncated,
+	)
+}
 
 internal fun datedTodoRows(rows: List<JsonObject>): List<DatedTodoRow> {
 	val doneById = rows.mapNotNull { row -> row.int("id")?.let { it to (row.bool("done") == true) } }.toMap()
@@ -340,11 +379,12 @@ fun CalendarScreen(
 	val rawDeviceCalendars by deviceCalendarFlow.collectAsState(initial = repository.rows("deviceCalendars"))
 	val calendarLinks = remember(rawCalendarLinks) { calendarLinkRows(rawCalendarLinks) }
 	val deviceCalendars = remember(rawDeviceCalendars) { deviceCalendarRows(rawDeviceCalendars) }
-	val events = remember(rawEvents, calendarLinks) { eventRows(rawEvents, calendarLinks) }
+	val eventItems = remember(rawEvents, calendarLinks) { eventRows(rawEvents, calendarLinks) }
 	val todos = remember(rawTodos) { datedTodoRows(rawTodos) }
 	var modeName by rememberSaveable { mutableStateOf(CalendarMode.AGENDA.name) }
 	var monthValue by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
 	var selectedDateValue by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+	var agendaYears by rememberSaveable { mutableStateOf(1) }
 	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_EVENT_EDITOR_KEY).orEmpty()) }
 	var initialTargetHandled by rememberSaveable(initialEventId) { mutableStateOf(false) }
 	var deleting by remember { mutableStateOf<EventRow?>(null) }
@@ -354,7 +394,19 @@ fun CalendarScreen(
 	val mode = runCatching { CalendarMode.valueOf(modeName) }.getOrDefault(CalendarMode.AGENDA)
 	val month = runCatching { YearMonth.parse(monthValue) }.getOrDefault(YearMonth.now())
 	val selectedDate = runCatching { LocalDate.parse(selectedDateValue) }.getOrDefault(LocalDate.now())
-	val editing = editorTarget.toIntOrNull()?.let { id -> events.firstOrNull { it.id == id } }
+	val occurrenceRange =
+		remember(mode, month, agendaYears) {
+			val from = if (mode == CalendarMode.MONTH) month.atDay(1).minusDays(2) else LocalDate.now().minusDays(2)
+			val to = if (mode == CalendarMode.MONTH) month.plusMonths(1).atDay(1).plusDays(2) else LocalDate.now().plusYears(agendaYears.toLong()).plusDays(2)
+			from.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() to
+				to.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+		}
+	val occurrenceRows =
+		remember(rawEvents, calendarLinks, occurrenceRange) {
+			eventOccurrenceRows(rawEvents, calendarLinks, occurrenceRange.first, occurrenceRange.second)
+		}
+	val events = occurrenceRows.events
+	val editing = editorTarget.toIntOrNull()?.let { id -> eventItems.firstOrNull { it.id == id } }
 	val creating = editorTarget == NEW_EVENT_TARGET
 	fun openEditor(target: String) {
 		editorTarget = target
@@ -371,8 +423,8 @@ fun CalendarScreen(
 			openEditor(event.id.toString())
 		}
 	}
-	LaunchedEffect(initialEventId, events) {
-		if (!initialTargetHandled && initialEventId != null && events.any { it.id == initialEventId }) {
+	LaunchedEffect(initialEventId, eventItems) {
+		if (!initialTargetHandled && initialEventId != null && eventItems.any { it.id == initialEventId }) {
 			initialTargetHandled = true
 			openEditor(initialEventId.toString())
 		}
@@ -401,6 +453,7 @@ fun CalendarScreen(
 						{ selectedDateValue = it.toString() },
 						::openEvent,
 						{ todo -> repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
+						occurrenceRows.truncated,
 					)
 				CalendarMode.AGENDA ->
 					AgendaView(
@@ -409,6 +462,8 @@ fun CalendarScreen(
 						onEdit = ::openEvent,
 						onDelete = { deleting = it },
 						onToggleTodo = { todo -> repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
+						onShowLater = { agendaYears += 1 },
+						truncated = occurrenceRows.truncated,
 					)
 			}
 		}
@@ -423,8 +478,11 @@ fun CalendarScreen(
 		val draftKey = eventDraftKey(event?.id)
 		val initial =
 			remember(draftKey) {
-				parseStoredEventDraft(repository.loadDraft(draftKey))
-					?: event?.let {
+				val restored = parseStoredEventDraft(repository.loadDraft(draftKey))
+				if (restored != null) {
+					upgradeStoredEventDraft(restored, event)
+				} else {
+					event?.let {
 						EventDraft(
 							title = it.title,
 							description = it.description,
@@ -436,17 +494,21 @@ fun CalendarScreen(
 								} else {
 									eventEnd(it).format(eventDateTime)
 								},
-							recurrence = it.recurrence ?: "none",
+							recurrence = it.recurrence ?: if (it.isSeries) "custom" else "none",
+							originalRecurrence = it.recurrenceRule,
+							originalCustomRecurrence = it.isSeries && it.recurrenceRule == null,
 							location = it.location,
 							timeZone = it.timeZone,
 							reminderMinutesBefore = it.reminderMinutesBefore,
 							metadata = it.metadata,
 						)
 					} ?: EventDraft(start = now.format(eventDateTime), end = now.plusHours(1).format(eventDateTime))
+				}
 			}
 		EventEditor(
 			initial = initial,
 			isNew = creating,
+			isSeries = event?.isSeries == true,
 			onDraft = { repository.saveDraft(draftKey, storedEventDraft(it)) },
 			onDismiss = {
 				repository.saveDraft(draftKey, null)
@@ -716,6 +778,7 @@ private fun MonthView(
 	onSelect: (LocalDate) -> Unit,
 	onEdit: (EventRow) -> Unit,
 	onToggleTodo: (DatedTodoRow) -> Unit,
+	truncated: Boolean,
 ) {
 	Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
 		Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -763,6 +826,7 @@ private fun MonthView(
 				item.todo?.let { todo -> TodoCalendarCard(todo, onToggle = { onToggleTodo(todo) }) }
 			}
 		}
+		if (truncated) Text("Some recurring occurrences could not be shown", style = MaterialTheme.typography.labelSmall)
 	}
 }
 
@@ -785,6 +849,8 @@ private fun AgendaView(
 	onEdit: (EventRow) -> Unit,
 	onDelete: (EventRow) -> Unit,
 	onToggleTodo: (DatedTodoRow) -> Unit,
+	onShowLater: () -> Unit,
+	truncated: Boolean,
 ) {
 	val upcoming = calendarAgendaRows(events, todos).filter { it.start.toLocalDate() >= LocalDate.now() }
 	LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
@@ -792,6 +858,10 @@ private fun AgendaView(
 		items(upcoming, key = { it.key }) { item ->
 			item.event?.let { event -> EventCard(event, { onEdit(event) }, { onDelete(event) }) }
 			item.todo?.let { todo -> TodoCalendarCard(todo, onToggle = { onToggleTodo(todo) }) }
+		}
+		if (truncated) item { Text("Some recurring occurrences could not be shown", style = MaterialTheme.typography.labelSmall) }
+		item {
+			TextButton(onClick = onShowLater, modifier = Modifier.fillMaxWidth()) { Text("Show later events") }
 		}
 		item { Spacer(Modifier.padding(bottom = 80.dp)) }
 	}
@@ -805,7 +875,7 @@ internal data class CalendarAgendaRow(
 )
 
 internal fun calendarAgendaRows(events: List<EventRow>, todos: List<DatedTodoRow>): List<CalendarAgendaRow> =
-	(events.map { CalendarAgendaRow("event:${it.id}", it.start, event = it) } +
+	(events.map { CalendarAgendaRow(it.occurrenceKey, it.start, event = it) } +
 		todos.map { CalendarAgendaRow("todo:${it.id}", it.due, todo = it) }).sortedWith(
 		compareBy<CalendarAgendaRow> { it.start }.thenBy { it.key },
 	)
@@ -873,6 +943,7 @@ private fun EventCard(
 				)
 				if (event.location.isNotBlank()) Text(event.location, style = MaterialTheme.typography.bodyMedium)
 				if (event.recurrence != null) Text("Repeats ${event.recurrence}", style = MaterialTheme.typography.labelSmall)
+				else if (event.isSeries) Text("Repeats on custom dates", style = MaterialTheme.typography.labelSmall)
 				event.reminderMinutesBefore?.let { Text(calendarReminderLabel(it, event.allDay), style = MaterialTheme.typography.labelSmall) }
 				if (!event.allDay) Text(event.timeZone, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 				event.calendarLink?.let { link ->
@@ -901,6 +972,7 @@ private fun eventEnd(event: EventRow): LocalDateTime =
 private fun EventEditor(
 	initial: EventDraft,
 	isNew: Boolean,
+	isSeries: Boolean,
 	onDraft: (EventDraft) -> Unit,
 	onDismiss: () -> Unit,
 	onSave: (EventDraft) -> Unit,
@@ -917,7 +989,7 @@ private fun EventEditor(
 	}
 	AlertDialog(
 		onDismissRequest = onDismiss,
-		title = { Text(if (isNew) "New event" else "Edit event") },
+		title = { Text(if (isNew) "New event" else if (isSeries) "Edit series" else "Edit event") },
 		text = {
 			Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
 				linkStatus?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -965,9 +1037,17 @@ private fun EventEditor(
 					verticalArrangement = Arrangement.spacedBy(6.dp),
 					maxItemsInEachRow = 2,
 				) {
-					listOf("none", "daily", "weekly", "monthly").forEach { repeat ->
+					(listOf("none", "daily", "weekly", "monthly", "yearly") + if (draft.recurrence == "custom") listOf("custom") else emptyList()).forEach { repeat ->
 						FilterChip(draft.recurrence == repeat, { draft = draft.copy(recurrence = repeat) }, label = { Text(repeat) })
 					}
+				}
+				draft.originalRecurrence?.let { original ->
+					if (original.keys.any { it !in setOf("@type", "frequency") } && original.string("frequency") == draft.recurrence) {
+						Text("Advanced recurrence details will be preserved", style = MaterialTheme.typography.labelSmall)
+					}
+				}
+				if (draft.originalCustomRecurrence && draft.recurrence == "custom") {
+					Text("Android's custom recurrence dates will be preserved", style = MaterialTheme.typography.labelSmall)
 				}
 				Text("Reminder", style = MaterialTheme.typography.labelMedium)
 				FlowRow(
@@ -1056,6 +1136,8 @@ internal fun storedEventDraft(draft: EventDraft): String =
 		put("start", draft.start)
 		put("end", draft.end)
 		put("recurrence", draft.recurrence)
+		put("originalRecurrence", draft.originalRecurrence ?: JsonNull)
+		put("originalCustomRecurrence", draft.originalCustomRecurrence)
 		put("location", draft.location)
 		put("timeZone", draft.timeZone)
 		if (draft.reminderMinutesBefore != null) put("reminderMinutesBefore", draft.reminderMinutesBefore)
@@ -1073,12 +1155,31 @@ internal fun parseStoredEventDraft(value: String?): EventDraft? =
 			start = row.string("start").orEmpty(),
 			end = row.string("end").orEmpty(),
 			recurrence = row.string("recurrence") ?: "none",
+			originalRecurrence = row.objectValue("originalRecurrence"),
+			originalCustomRecurrence = row.bool("originalCustomRecurrence") ?: false,
 			location = row.string("location").orEmpty(),
 			timeZone = row.string("timeZone") ?: ZoneId.systemDefault().id,
 			reminderMinutesBefore = row.int("reminderMinutesBefore"),
 			metadata = row.objectValue("metadata") ?: JsonObject(emptyMap()),
 		)
 	}.getOrNull()
+
+internal fun upgradeStoredEventDraft(
+	restored: EventDraft,
+	event: EventRow?,
+): EventDraft {
+	val customSeries = event?.isSeries == true && event.recurrenceRule == null
+	return restored.copy(
+		recurrence =
+			if (customSeries && !restored.originalCustomRecurrence && restored.recurrence == "none") {
+				"custom"
+			} else {
+				restored.recurrence
+			},
+		originalRecurrence = restored.originalRecurrence ?: event?.recurrenceRule,
+		originalCustomRecurrence = restored.originalCustomRecurrence || customSeries,
+	)
+}
 
 private fun eventDraftKey(id: Int?): String = "event:${id ?: "new"}"
 

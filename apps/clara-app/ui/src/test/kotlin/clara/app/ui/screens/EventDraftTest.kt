@@ -50,6 +50,72 @@ class EventDraftTest {
 	}
 
 	@Test
+	fun `editing an event preserves its complete recurrence until the user changes it`() {
+		val advanced =
+			buildJsonObject {
+				put("@type", "RecurrenceRule")
+				put("frequency", "weekly")
+				put("count", 8)
+				put("byDay", buildJsonArray { add(buildJsonObject { put("@type", "NDay"); put("day", "mo") }) })
+			}
+		val draft =
+			EventDraft(
+				title = "Standup",
+				start = "2026-08-25 09:00",
+				end = "2026-08-25 09:30",
+				recurrence = "weekly",
+				originalRecurrence = advanced,
+			)
+		assertEquals(advanced, draft.payload()["recurrence"])
+		assertEquals("daily", draft.copy(recurrence = "daily").payload()["recurrence"]!!.jsonObject["frequency"]!!.jsonPrimitive.content)
+		assertEquals(2, draft.copy(recurrence = "daily").payload()["recurrence"]!!.jsonObject.size)
+	}
+
+	@Test
+	fun `custom date series are preserved or explicitly disabled`() {
+		val custom =
+			EventDraft(
+				title = "Imported dates",
+				start = "2026-08-25 09:00",
+				end = "2026-08-25 09:30",
+				recurrence = "custom",
+				originalCustomRecurrence = true,
+			)
+		assertNull(custom.payload()["metadata"]!!.jsonObject["recurrenceSetDisabled"])
+		assertEquals("true", custom.copy(recurrence = "none").payload()["metadata"]!!.jsonObject["recurrenceSetDisabled"].toString())
+	}
+
+	@Test
+	fun `older drafts preserve a custom date series when restored after upgrade`() {
+		val restored =
+			EventDraft(
+				title = "Imported dates",
+				start = "2026-08-25 09:00",
+				end = "2026-08-25 09:30",
+				recurrence = "none",
+			)
+		val event =
+			EventRow(
+				id = 7,
+				title = "Imported dates",
+				description = "",
+				allDay = false,
+				start = LocalDateTime.of(2026, 8, 25, 9, 0),
+				duration = "PT30M",
+				recurrence = null,
+				location = "",
+				timeZone = "Europe/Athens",
+				isSeries = true,
+			)
+
+		val upgraded = upgradeStoredEventDraft(restored, event)
+
+		assertEquals("custom", upgraded.recurrence)
+		assertEquals(true, upgraded.originalCustomRecurrence)
+		assertNull(upgraded.payload()["metadata"]!!.jsonObject["recurrenceSetDisabled"])
+	}
+
+	@Test
 	fun `event drafts round trip through durable storage`() {
 		val draft =
 			EventDraft(
@@ -59,6 +125,7 @@ class EventDraftTest {
 				start = "2026-08-25 20:00",
 				end = "2026-08-25 21:30",
 				recurrence = "weekly",
+				originalRecurrence = buildJsonObject { put("@type", "RecurrenceRule"); put("frequency", "weekly"); put("count", 4) },
 				location = "Athens",
 				timeZone = "Europe/Athens",
 				reminderMinutesBefore = 60,
