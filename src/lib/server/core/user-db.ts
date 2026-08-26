@@ -206,12 +206,27 @@ function buildHandle(db: DatabaseType) {
 	    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare')),
 	    payload_json  TEXT NOT NULL,
 	    status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'executed', 'denied', 'expired', 'failed')),
+	    requested_by  TEXT NOT NULL DEFAULT 'clara',
+	    confirmation_policy TEXT NOT NULL DEFAULT 'always',
+	    completed_by  TEXT,
 	    created_at    INTEGER NOT NULL,
 	    expires_at    INTEGER NOT NULL,
 	    completed_at  INTEGER,
 	    result_json   TEXT
 	  )
 	`)
+	const phoneDeviceCommandCols = db.prepare(`PRAGMA table_info(phone_device_commands)`).all() as {
+		name: string
+	}[]
+	if (!phoneDeviceCommandCols.some((col) => col.name === "requested_by")) {
+		db.exec(`ALTER TABLE phone_device_commands ADD COLUMN requested_by TEXT NOT NULL DEFAULT 'clara'`)
+	}
+	if (!phoneDeviceCommandCols.some((col) => col.name === "confirmation_policy")) {
+		db.exec(`ALTER TABLE phone_device_commands ADD COLUMN confirmation_policy TEXT NOT NULL DEFAULT 'always'`)
+	}
+	if (!phoneDeviceCommandCols.some((col) => col.name === "completed_by")) {
+		db.exec(`ALTER TABLE phone_device_commands ADD COLUMN completed_by TEXT`)
+	}
 	db.exec(
 		`CREATE INDEX IF NOT EXISTS idx_phone_device_commands_device_status ON phone_device_commands(device_pubkey, status, created_at)`,
 	)

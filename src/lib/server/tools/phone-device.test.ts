@@ -26,7 +26,13 @@ describe("phone device tools", () => {
 		expect(listAvailablePhoneDevices("ari", app)[0]).not.toHaveProperty("pubkey")
 
 		const command = queuePhoneMessage({ recipient: "+306900000000", body: "On my way" }, "ari", app, userDb.db)
-		expect(command).toMatchObject({ device_id: id, device_label: "Nothing Phone", kind: "message_compose" })
+		expect(command).toMatchObject({
+			device_id: id,
+			device_label: "Nothing Phone",
+			kind: "message_compose",
+			requested_by: "user:ari:assistant",
+			confirmation_policy: "always",
+		})
 	})
 
 	it("requires an explicit device when more than one live phone is paired", () => {
