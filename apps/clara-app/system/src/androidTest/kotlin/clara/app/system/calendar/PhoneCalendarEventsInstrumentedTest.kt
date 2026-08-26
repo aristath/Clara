@@ -89,6 +89,48 @@ class PhoneCalendarEventsInstrumentedTest {
 	}
 
 	@Test
+	fun calendarConfigurationIsSuppressedOnlyAfterDurableQueueingOrCoreAcknowledgement() {
+		MirrorDb(context).use { db ->
+			val access = PhoneCalendarAccess(context)
+			assertEquals(CalendarConfigurationResult.QUEUED, access.configure(setOf(calendarId.toString())))
+			val queued = db.pendingOutbox().single { it.op == "phone.calendar.configure" }
+			assertEquals(CalendarConfigurationResult.UNCHANGED, access.configure(setOf(calendarId.toString())))
+
+			access.markConfigurationAcknowledged(queued.idemKey, db)
+			db.outboxAcked(queued.idemKey)
+
+			assertEquals(CalendarConfigurationResult.UNCHANGED, access.configure(setOf(calendarId.toString())))
+			assertTrue(db.pendingOutbox().none { it.op == "phone.calendar.configure" })
+		}
+	}
+
+	@Test
+	fun discardedCalendarConfigurationCanBeQueuedAgainAndAcknowledgedFromItsOutboxPayload() {
+		MirrorDb(context).use { db ->
+			val access = PhoneCalendarAccess(context)
+			assertEquals(CalendarConfigurationResult.QUEUED, access.configure(setOf(calendarId.toString())))
+			val discarded = db.pendingOutbox().single { it.op == "phone.calendar.configure" }
+			db.outboxError(discarded.idemKey, "rejected", retryable = false)
+			assertTrue(db.discardOutbox(discarded.idemKey))
+
+			assertEquals(CalendarConfigurationResult.QUEUED, access.configure(setOf(calendarId.toString())))
+			val recovered = db.pendingOutbox().single { it.op == "phone.calendar.configure" }
+			assertTrue(recovered.idemKey != discarded.idemKey)
+
+			// Simulate preference loss after the durable insert. The acknowledgement
+			// can recover the fingerprint from the still-present encrypted outbox row.
+			context.getSharedPreferences(CALENDAR_PREFERENCES, Context.MODE_PRIVATE)
+				.edit()
+				.remove("pending_configuration_fingerprint_v2:${recovered.idemKey}")
+				.commit()
+			access.markConfigurationAcknowledged(recovered.idemKey, db)
+			db.outboxAcked(recovered.idemKey)
+
+			assertEquals(CalendarConfigurationResult.UNCHANGED, access.configure(setOf(calendarId.toString())))
+		}
+	}
+
+	@Test
 	fun recurrenceSetsAndDetachedExceptionsAreReadFromTheRealProviderWithoutFieldLoss() {
 		val start = 1_787_814_000_000L
 		val masterId =
