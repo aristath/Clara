@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.provider.Settings
 import android.speech.SpeechRecognizer
+import android.service.voice.VoiceInteractionService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +53,7 @@ import clara.app.system.sync.MirrorDb
 internal data class AssistantAccessState(
 	val roleAvailable: Boolean,
 	val roleHeld: Boolean,
+	val serviceActive: Boolean = roleHeld,
 	val microphoneGranted: Boolean,
 	val onDeviceSpeechAvailable: Boolean = true,
 	val notificationListenerGranted: Boolean = false,
@@ -93,6 +95,11 @@ internal class AndroidAssistantAccess(
 		AssistantAccessState(
 			roleAvailable = roles?.isRoleAvailable(RoleManager.ROLE_ASSISTANT) == true,
 			roleHeld = roles?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true,
+			serviceActive =
+				VoiceInteractionService.isActiveService(
+					appContext,
+					ComponentName(appContext, ClaraVoiceInteractionService::class.java),
+				),
 			microphoneGranted =
 				ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) ==
 					PackageManager.PERMISSION_GRANTED,
@@ -232,7 +239,8 @@ internal fun PhoneAccessPanel(
 			status =
 				when {
 					!state.roleAvailable -> "Not supported by this device"
-					state.roleHeld -> "Clara is the default"
+					state.roleHeld && state.serviceActive -> "Clara is the default"
+					state.roleHeld -> "Selected; Android has not activated Clara"
 					else -> "Another assistant is selected"
 				},
 		) {

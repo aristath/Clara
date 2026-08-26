@@ -50,6 +50,12 @@
 				<data android:mimeType="text/plain" />
 			</intent-filter>
 		</activity-alias>
+		<activity
+			android:name=".assistant.AssistantSettingsActivity"
+			android:excludeFromRecents="true"
+			android:exported="true"
+			android:noHistory="true"
+			android:theme="@android:style/Theme.NoDisplay" />
 		<service
 			android:name=".assistant.ClaraVoiceInteractionService"
 			android:exported="true"
@@ -66,6 +72,18 @@
 			android:name=".assistant.ClaraVoiceInteractionSessionService"
 			android:exported="true"
 			android:permission="android.permission.BIND_VOICE_INTERACTION" />
+		<service
+			android:name=".assistant.ClaraRecognitionService"
+			android:exported="true"
+			android:permission="android.permission.BIND_SPEECH_RECOGNITION_SERVICE"
+			android:process=":assistant_speech">
+			<intent-filter>
+				<action android:name="android.speech.RecognitionService" />
+			</intent-filter>
+			<meta-data
+				android:name="android.speech"
+				android:resource="@xml/recognition_service" />
+		</service>
 		<service
 			android:name=".tile.QuickPromptTileService"
 			android:exported="true"

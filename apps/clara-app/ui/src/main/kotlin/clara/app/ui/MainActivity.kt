@@ -93,6 +93,7 @@ import clara.app.ui.screens.OverviewScreen
 import clara.app.ui.screens.ProfileScreen
 import clara.app.ui.screens.SkillsScreen
 import clara.app.ui.screens.SettingsScreen
+import clara.app.ui.screens.SettingsSection
 import clara.app.ui.screens.TodosScreen
 import clara.app.ui.widget.ClaraActionsWidgetProvider
 import clara.app.ui.widget.TodoWidgetProvider
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
 	private val requestedDestination = mutableStateOf<AppDestination?>(null)
 	private val requestedEntityId = mutableStateOf<String?>(null)
 	private val requestedInvocation = mutableStateOf<AndroidInvocation?>(null)
+	private val requestedSettingsSection = mutableStateOf<SettingsSection?>(null)
 	private val pendingUploadRevision = mutableIntStateOf(0)
 	private val invocationError = mutableStateOf<String?>(null)
 
@@ -144,6 +146,7 @@ class MainActivity : ComponentActivity() {
 						requestedDestination = requestedDestination.value,
 						requestedEntityId = requestedEntityId.value,
 						requestedInvocation = requestedInvocation.value,
+						requestedSettingsSection = requestedSettingsSection.value,
 						pendingUploadRevision = pendingUploadRevision.intValue,
 						invocationError = invocationError.value,
 						onPairingLinkConsumed = { pairingLink.value = null },
@@ -165,6 +168,9 @@ class MainActivity : ComponentActivity() {
 		val invocation = invocationFromIntent(intent, sourcePackage = referrer?.takeIf { it.scheme == "android-app" }?.host)
 		requestedInvocation.value = invocation
 		requestedDestination.value = invocation?.destination ?: destinationFromIntent(intent)
+		requestedSettingsSection.value =
+			intent?.getStringExtra(EXTRA_SETTINGS_SECTION)
+				?.let { name -> SettingsSection.entries.firstOrNull { it.name == name } }
 		invocationError.value =
 			invocation?.rejectedStreamCount?.takeIf { it > 0 }?.let { count ->
 				"$count shared item${if (count == 1) " was" else "s were"} unavailable because Android did not provide readable content."
@@ -206,6 +212,7 @@ class MainActivity : ComponentActivity() {
 	companion object {
 		const val ACTIVITY_REPLACEMENT_GRACE_MS = 1_000L
 		const val EXTRA_DESTINATION = "clara.destination"
+		const val EXTRA_SETTINGS_SECTION = "clara.settings.section"
 		val lifecycleHandler = Handler(Looper.getMainLooper())
 		var pendingBackgroundStop: Runnable? = null
 
@@ -261,6 +268,7 @@ internal fun sanitizeConsumedInvocationIntent(
 		removeExtra(Intent.EXTRA_PROCESS_TEXT_READONLY)
 		removeExtra(Intent.EXTRA_REFERRER)
 		removeExtra(Intent.EXTRA_REFERRER_NAME)
+		removeExtra(MainActivity.EXTRA_SETTINGS_SECTION)
 		putExtra(MainActivity.EXTRA_DESTINATION, destination.name)
 	}
 
@@ -272,6 +280,7 @@ fun ClaraApp(
 	requestedDestination: AppDestination? = null,
 	requestedEntityId: String? = null,
 	requestedInvocation: AndroidInvocation? = null,
+	requestedSettingsSection: SettingsSection? = null,
 	pendingUploadRevision: Int = 0,
 	invocationError: String? = null,
 	onPairingLinkConsumed: () -> Unit = {},
@@ -435,6 +444,7 @@ fun ClaraApp(
 				requestedDestination,
 				requestedEntityId,
 				requestedInvocation,
+				requestedSettingsSection,
 				pendingUploadRevision,
 				invocationError,
 				onRepair = ::requestScanner,
@@ -528,6 +538,7 @@ private fun PairedClaraApp(
 	requestedDestination: AppDestination?,
 	requestedEntityId: String?,
 	requestedInvocation: AndroidInvocation?,
+	requestedSettingsSection: SettingsSection?,
 	pendingUploadRevision: Int,
 	invocationError: String?,
 	onRepair: () -> Unit,
@@ -652,7 +663,13 @@ private fun PairedClaraApp(
 			AppDestination.ARTIFACTS -> ArtifactsScreen(repository)
 			AppDestination.MEMORY -> MemoryScreen(repository)
 			AppDestination.SKILLS -> SkillsScreen(repository)
-			AppDestination.SETTINGS -> SettingsScreen(repository, palette, onPaletteChanged)
+			AppDestination.SETTINGS ->
+				SettingsScreen(
+					repository = repository,
+					palette = palette,
+					onPaletteChanged = onPaletteChanged,
+					initialSection = requestedSettingsSection,
+				)
 		}
 	}
 }

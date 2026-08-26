@@ -4,12 +4,20 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.speech.RecognitionService
 import android.service.voice.VoiceInteractionService
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class AssistantRoleInstrumentedTest {
@@ -28,14 +36,84 @@ class AssistantRoleInstrumentedTest {
 				ComponentName(context, ClaraVoiceInteractionSessionService::class.java),
 				PackageManager.ComponentInfoFlags.of(0),
 			)
+		val recognition =
+			packageManager.getServiceInfo(
+				ComponentName(context, ClaraRecognitionService::class.java),
+				PackageManager.ComponentInfoFlags.of(PackageManager.GET_META_DATA.toLong()),
+			)
+		val settings =
+			packageManager.getActivityInfo(
+				ComponentName(context, AssistantSettingsActivity::class.java),
+				PackageManager.ComponentInfoFlags.of(0),
+			)
 
 		assertEquals(Manifest.permission.BIND_VOICE_INTERACTION, entry.permission)
 		assertEquals("${context.packageName}:assistant_entry", entry.processName)
 		assertEquals(context.packageName, session.processName)
+		assertEquals("android.permission.BIND_SPEECH_RECOGNITION_SERVICE", recognition.permission)
+		assertEquals("${context.packageName}:assistant_speech", recognition.processName)
+		assertTrue(RecognitionService::class.java.isAssignableFrom(ClaraRecognitionService::class.java))
+		assertTrue(settings.exported)
 		entry.loadXmlMetaData(packageManager, VoiceInteractionService.SERVICE_META_DATA).use { parser ->
 			assertNotNull(parser)
+			while (parser.eventType != org.xmlpull.v1.XmlPullParser.START_TAG) parser.next()
+			val namespace = "http://schemas.android.com/apk/res/android"
+			assertEquals(ClaraVoiceInteractionSessionService::class.java.name, parser.getAttributeValue(namespace, "sessionService"))
+			assertEquals(ClaraRecognitionService::class.java.name, parser.getAttributeValue(namespace, "recognitionService"))
+			assertEquals(AssistantSettingsActivity::class.java.name, parser.getAttributeValue(namespace, "settingsActivity"))
 		}
+		val resolvedRecognizers =
+			packageManager.queryIntentServices(
+				Intent(RecognitionService.SERVICE_INTERFACE).setPackage(context.packageName),
+				PackageManager.ResolveInfoFlags.of(PackageManager.GET_META_DATA.toLong()),
+			)
+		assertTrue(resolvedRecognizers.any { it.serviceInfo.name == ClaraRecognitionService::class.java.name })
 		val roles = context.getSystemService(RoleManager::class.java)
 		assertTrue(roles.isRoleAvailable(RoleManager.ROLE_ASSISTANT))
+	}
+
+	@Test
+	fun emulatorCanSelectAndInvokeClaraAsTheRealAndroidAssistant() {
+		val instrumentation = InstrumentationRegistry.getInstrumentation()
+		val device = UiDevice.getInstance(instrumentation)
+		assumeTrue(device.executeShellCommand("getprop ro.kernel.qemu").trim() == "1")
+		val role = RoleManager.ROLE_ASSISTANT
+		val userId = device.executeShellCommand("am get-current-user").trim().toInt()
+		val previous =
+			device.executeShellCommand("cmd role get-role-holders --user $userId $role")
+				.lineSequence()
+				.map(String::trim)
+				.filter(String::isNotEmpty)
+				.toList()
+		try {
+			device.executeShellCommand("cmd role clear-role-holders --user $userId $role")
+			val addResult = device.executeShellCommand("cmd role add-role-holder --user $userId $role ${context.packageName}")
+			assertFalse(addResult, addResult.contains("Exception", ignoreCase = true))
+			val component = ComponentName(context, ClaraVoiceInteractionService::class.java)
+			assertTrue(
+				"Android did not activate Clara's voice-interaction service",
+				device.wait({ VoiceInteractionService.isActiveService(context, component) }, 8_000),
+			)
+			val configured = device.executeShellCommand("settings get secure voice_interaction_service").trim()
+			assertEquals(component, ComponentName.unflattenFromString(configured))
+			device.pressKeyCode(219)
+			assertTrue(
+				"The Android assistant gesture did not display Clara",
+				device.wait(Until.hasObject(By.pkg(context.packageName)), 8_000),
+			)
+			assertTrue(device.hasObject(By.text("Clara")))
+			device.pressBack()
+		} finally {
+			device.executeShellCommand("cmd role clear-role-holders --user $userId $role")
+			previous.forEach { holder -> device.executeShellCommand("cmd role add-role-holder --user $userId $role $holder") }
+		}
+	}
+
+	@Test
+	fun assistantSettingsGearTargetsPhoneAccess() {
+		val intent = assistantSettingsIntent(context)
+		assertEquals(clara.app.ui.MainActivity::class.java.name, intent.component?.className)
+		assertEquals("SETTINGS", intent.getStringExtra(clara.app.ui.MainActivity.EXTRA_DESTINATION))
+		assertEquals("PHONE", intent.getStringExtra(clara.app.ui.MainActivity.EXTRA_SETTINGS_SECTION))
 	}
 }
