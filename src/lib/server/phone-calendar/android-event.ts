@@ -21,6 +21,7 @@ export interface PhoneCalendarReminder {
 export interface PhoneCalendarEvent {
 	schema_version: 1
 	provider_event_id: string
+	sync_id: string | null
 	title: string
 	description: string
 	location: string | null
@@ -96,6 +97,7 @@ export function normalizePhoneCalendarEvent(value: unknown): PhoneCalendarEvent 
 	return {
 		schema_version: 1,
 		provider_event_id: text(row.provider_event_id, "calendar_provider_event_id", MAX_ID),
+		sync_id: nullableText(row.sync_id, "calendar_sync_id", MAX_ID),
 		title: optionalText(row.title, "calendar_event_title", MAX_SHORT),
 		description: optionalText(row.description, "calendar_event_description", MAX_LONG),
 		location: nullableText(row.location, "calendar_event_location", MAX_LONG),
@@ -153,6 +155,7 @@ export function claraEventEtag(event: EventItem): string {
 export function phoneCalendarEventToClaraInput(
 	event: PhoneCalendarEvent,
 	current?: EventItem,
+	sourceNamespace = "android",
 ): {
 	title: string
 	description: string
@@ -179,6 +182,7 @@ export function phoneCalendarEventToClaraInput(
 			...(event.location ? { location: event.location } : {}),
 			...(event.reminders[0] ? { reminderMinutesBefore: event.reminders[0].minutes } : {}),
 			androidCalendar: event,
+			recurrenceSet: phoneCalendarRecurrenceSet(event, sourceNamespace),
 			provenance: { source: "android_calendar", untrusted: true },
 		},
 	}
@@ -201,6 +205,8 @@ export function claraEventToPhoneCalendarEvent(
 	const start = event.allDay ? allDayEpoch(event.at) : eventStartEpochMs(event.at)
 	const calculatedEnd = eventEndEpochMs(event)
 	const end = event.allDay && calculatedEnd <= start ? start + 24 * 60 * 60 * 1_000 : calculatedEnd
+	const sourceRecurrence = androidRRulesToClara(source.rrule)[0] ?? null
+	const recurrenceUnchanged = canonicalJsonLoose(event.recurrence) === canonicalJsonLoose(sourceRecurrence)
 	return normalizePhoneCalendarEvent({
 		...source,
 		provider_event_id: providerEventId,
@@ -213,6 +219,9 @@ export function claraEventToPhoneCalendarEvent(
 		duration: source.duration === null ? null : event.duration,
 		event_time_zone: typeof event.at.timeZone === "string" ? event.at.timeZone : source.event_time_zone,
 		rrule: claraRecurrenceToAndroid(event.recurrence),
+		rdate: recurrenceUnchanged ? source.rdate : null,
+		exrule: recurrenceUnchanged ? source.exrule : null,
+		exdate: recurrenceUnchanged ? source.exdate : null,
 		reminders,
 	})
 }
@@ -368,6 +377,7 @@ function emptyPhoneCalendarEvent(providerEventId: string): PhoneCalendarEvent {
 	return {
 		schema_version: 1,
 		provider_event_id: providerEventId,
+		sync_id: null,
 		title: "",
 		description: "",
 		location: null,
@@ -399,6 +409,71 @@ function emptyPhoneCalendarEvent(providerEventId: string): PhoneCalendarEvent {
 		attendees: [],
 		reminders: [],
 		extended: {},
+	}
+}
+
+function phoneCalendarRecurrenceSet(event: PhoneCalendarEvent, sourceNamespace: string): JsonObject {
+	const eventIdentity = (id: string) => `${sourceNamespace}:event:${id}`
+	const syncIdentity = (id: string) => `${sourceNamespace}:sync:${id}`
+	return {
+		"@type": "RecurrenceSet",
+		sourceIds: [eventIdentity(event.provider_event_id), ...(event.sync_id ? [syncIdentity(event.sync_id)] : [])],
+		rules: androidRRulesToClara(event.rrule),
+		additionalDates: androidRecurrenceDates(event.rdate),
+		exclusionRules: androidRRulesToClara(event.exrule),
+		excludedDates: androidRecurrenceDates(event.exdate),
+		...(event.original_id
+			? { exceptionOf: eventIdentity(event.original_id) }
+			: event.original_sync_id
+				? { exceptionOf: syncIdentity(event.original_sync_id) }
+				: {}),
+		...(event.original_instance_time === null ? {} : { originalStart: event.original_instance_time }),
+		cancelled: event.status === 2,
+	}
+}
+
+function androidRRulesToClara(value: string | null): RecurrenceRule[] {
+	if (!value) return []
+	return value
+		.split("\n")
+		.map((line) => androidRRuleToClara(line.trim()))
+		.filter((rule): rule is RecurrenceRule => rule !== null)
+}
+
+/** Parse CalendarProvider's `timezone;date,date` RDATE/EXDATE storage format. */
+export function androidRecurrenceDates(value: string | null): number[] {
+	if (!value) return []
+	return value
+		.split("\n")
+		.flatMap((line) => {
+			const separator = line.indexOf(";")
+			const timeZone = separator < 0 ? "UTC" : line.slice(0, separator)
+			const dates = separator < 0 ? line : line.slice(separator + 1)
+			return dates.split(",").map((date) => androidRecurrenceDate(date.trim(), timeZone))
+		})
+		.filter((date): date is number => date !== null)
+}
+
+function androidRecurrenceDate(value: string, defaultTimeZone: string): number | null {
+	const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/i.exec(value)
+	if (!match) return null
+	const [, year, month, day, hour, minute, second, utc] = match
+	return runCatchingNumber(() =>
+		eventStartEpochMs({
+			year: Number(year),
+			month: Number(month),
+			day: Number(day),
+			...(hour === undefined ? {} : { hour: Number(hour), minute: Number(minute), second: Number(second) }),
+			timeZone: utc ? "UTC" : defaultTimeZone,
+		}),
+	)
+}
+
+function runCatchingNumber(block: () => number): number | null {
+	try {
+		return block()
+	} catch {
+		return null
 	}
 }
 

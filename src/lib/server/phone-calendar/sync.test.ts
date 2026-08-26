@@ -105,6 +105,47 @@ describe("bidirectional phone calendar links", () => {
 		expect(events.getItem(first.entity_id)).toMatchObject({ title: "Planning", duration: "PT1H" })
 	})
 
+	it("imports detached recurrence exceptions without duplicating their original instances", () => {
+		upsertPhoneCalendarEvent(
+			{
+				devicePubkey: PHONE,
+				providerCalendarId: "10",
+				event: phoneEvent({ rrule: "FREQ=DAILY;COUNT=3" }),
+			},
+			2_000,
+			db,
+			events,
+		)
+		upsertPhoneCalendarEvent(
+			{
+				devicePubkey: PHONE,
+				providerCalendarId: "10",
+				event: phoneEvent({
+					provider_event_id: "43",
+					title: "Moved planning",
+					dtstart: Date.UTC(2026, 7, 30, 9),
+					dtend: Date.UTC(2026, 7, 30, 10),
+					rrule: null,
+					original_id: "42",
+					original_instance_time: Date.UTC(2026, 7, 28, 7),
+				}),
+			},
+			3_000,
+			db,
+			events,
+		)
+
+		const occurrences = events.listOccurrences({
+			from: { year: 2026, month: 8, day: 27 },
+			to: { year: 2026, month: 8, day: 31 },
+		})
+		expect(occurrences.map(({ title, at }) => ({ title, day: at.day, hour: at.hour }))).toEqual([
+			{ title: "Planning", day: 27, hour: 10 },
+			{ title: "Planning", day: 29, hour: 10 },
+			{ title: "Moved planning", day: 30, hour: 12 },
+		])
+	})
+
 	it("tracks a provider event moved between explicitly selected calendars by stable event id", () => {
 		configurePhoneCalendars(
 			PHONE,

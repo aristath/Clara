@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+	androidRecurrenceDates,
 	androidRRuleToClara,
 	claraEventToPhoneCalendarEvent,
 	claraRecurrenceToAndroid,
@@ -77,6 +78,72 @@ describe("Android calendar event conversion", () => {
 		expect(roundTrip.conference_uri).toBe(phone.conference_uri)
 		expect(roundTrip.extended).toEqual(phone.extended)
 		expect(roundTrip.rrule).toBe(phone.rrule)
+		expect(roundTrip.exdate).toBe(phone.exdate)
+	})
+
+	it("clears stale recurrence exceptions when Clara deliberately changes the recurrence rule", () => {
+		const phone = phoneEvent({ rdate: "20260910T070000Z", exrule: "FREQ=MONTHLY", exdate: "20260907T070000Z" })
+		const input = phoneCalendarEventToClaraInput(phone)
+		const changed = claraEventToPhoneCalendarEvent(
+			{
+				id: 1,
+				...input,
+				recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 2 },
+			},
+			phone,
+		)
+		expect(changed.rrule).toBe("FREQ=DAILY;COUNT=2")
+		expect(changed.rdate).toBeNull()
+		expect(changed.exrule).toBeNull()
+		expect(changed.exdate).toBeNull()
+	})
+
+	it("normalizes Android recurrence sets and detached exception identity", () => {
+		const phone = phoneEvent({
+			provider_event_id: "77",
+			sync_id: "server-master",
+			rrule: "FREQ=DAILY;COUNT=3\nFREQ=WEEKLY;BYDAY=FR;COUNT=2",
+			rdate: "Europe/Athens;20260830T100000\n20260831T070000Z",
+			exrule: "FREQ=WEEKLY;BYDAY=WE",
+			exdate: "20260901T070000Z",
+			original_id: "42",
+			original_instance_time: Date.UTC(2026, 7, 29, 7),
+			status: 2,
+		})
+		const input = phoneCalendarEventToClaraInput(phone, undefined, "android:phone-a")
+		expect(input.metadata.recurrenceSet).toEqual({
+			"@type": "RecurrenceSet",
+			sourceIds: ["android:phone-a:event:77", "android:phone-a:sync:server-master"],
+			rules: [
+				{ "@type": "RecurrenceRule", frequency: "daily", count: 3 },
+				{
+					"@type": "RecurrenceRule",
+					frequency: "weekly",
+					byDay: [{ "@type": "NDay", day: "fr" }],
+					count: 2,
+				},
+			],
+			additionalDates: [Date.UTC(2026, 7, 30, 7), Date.UTC(2026, 7, 31, 7)],
+			exclusionRules: [
+				{
+					"@type": "RecurrenceRule",
+					frequency: "weekly",
+					byDay: [{ "@type": "NDay", day: "we" }],
+				},
+			],
+			excludedDates: [Date.UTC(2026, 8, 1, 7)],
+			exceptionOf: "android:phone-a:event:42",
+			originalStart: Date.UTC(2026, 7, 29, 7),
+			cancelled: true,
+		})
+	})
+
+	it("parses CalendarProvider recurrence dates with explicit and UTC zones", () => {
+		expect(androidRecurrenceDates("Europe/Athens;20260328T090000,20260329T090000\n20260330T060000Z")).toEqual([
+			Date.UTC(2026, 2, 28, 7),
+			Date.UTC(2026, 2, 29, 6),
+			Date.UTC(2026, 2, 30, 6),
+		])
 	})
 
 	it("converts the supported recurrence vocabulary in both directions", () => {

@@ -89,6 +89,88 @@ class PhoneCalendarEventsInstrumentedTest {
 	}
 
 	@Test
+	fun recurrenceSetsAndDetachedExceptionsAreReadFromTheRealProviderWithoutFieldLoss() {
+		val start = 1_787_814_000_000L
+		val masterId =
+			context.contentResolver.insert(
+				CalendarContract.Events.CONTENT_URI,
+				ContentValues().apply {
+					put(CalendarContract.Events.CALENDAR_ID, calendarId)
+					put(CalendarContract.Events.TITLE, "Recurring provider event")
+					put(CalendarContract.Events.DTSTART, start)
+					put(CalendarContract.Events.DURATION, "PT1H")
+					put(CalendarContract.Events.EVENT_TIMEZONE, "Europe/Athens")
+					put(CalendarContract.Events.RRULE, "FREQ=DAILY;COUNT=3")
+					put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CONFIRMED)
+				},
+			)?.lastPathSegment?.toLongOrNull() ?: error("Could not create recurring provider event")
+		assertEquals(
+			1,
+			context.contentResolver.update(
+				ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, masterId),
+				ContentValues().apply {
+					put(CalendarContract.Events.RDATE, "UTC;20260831T070000")
+					put(CalendarContract.Events.EXRULE, "FREQ=WEEKLY;BYDAY=SU;COUNT=1")
+					put(CalendarContract.Events.EXDATE, "UTC;20260829T070000")
+				},
+				null,
+				null,
+			),
+		)
+		val originalStart = start + 24 * 60 * 60 * 1_000
+		val movedStart = originalStart + 6 * 60 * 60 * 1_000
+		context.contentResolver.insert(
+			CalendarContract.Events.CONTENT_URI,
+			ContentValues().apply {
+				put(CalendarContract.Events.CALENDAR_ID, calendarId)
+				put(CalendarContract.Events.TITLE, "Moved provider instance")
+				put(CalendarContract.Events.DTSTART, movedStart)
+				put(CalendarContract.Events.DTEND, movedStart + 60 * 60 * 1_000)
+				put(CalendarContract.Events.EVENT_TIMEZONE, "Europe/Athens")
+				put(CalendarContract.Events.ORIGINAL_ID, masterId)
+				put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, originalStart)
+				put(CalendarContract.Events.ORIGINAL_ALL_DAY, 0)
+				put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CONFIRMED)
+			},
+		) ?: error("Could not create recurring provider exception")
+		val cancelledStart = start + 2 * 24 * 60 * 60 * 1_000
+		context.contentResolver.insert(
+			CalendarContract.Events.CONTENT_URI,
+			ContentValues().apply {
+				put(CalendarContract.Events.CALENDAR_ID, calendarId)
+				put(CalendarContract.Events.TITLE, "Cancelled provider instance")
+				put(CalendarContract.Events.DTSTART, cancelledStart)
+				put(CalendarContract.Events.DTEND, cancelledStart + 60 * 60 * 1_000)
+				put(CalendarContract.Events.EVENT_TIMEZONE, "Europe/Athens")
+				put(CalendarContract.Events.ORIGINAL_ID, masterId)
+				put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, cancelledStart)
+				put(CalendarContract.Events.ORIGINAL_ALL_DAY, 0)
+				put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED)
+			},
+		) ?: error("Could not create cancelled provider exception")
+
+		MirrorDb(context).use { db ->
+			val report = PhoneCalendarEvents(context, db).scanSelectedCalendars()
+			assertEquals(PhoneCalendarSyncReport(observed = 3, queuedUpserts = 3), report)
+			val providerEvents =
+				db.pendingOutbox()
+					.filter { it.op == "phone.calendar.event.upsert" }
+					.map { Json.parseToJsonElement(it.payload).jsonObject.getValue("event").jsonObject }
+			val master = providerEvents.single { it.getValue("provider_event_id").jsonPrimitive.content == masterId.toString() }
+			assertEquals("FREQ=DAILY;COUNT=3", master.getValue("rrule").jsonPrimitive.content)
+			assertEquals("UTC;20260831T070000", master.getValue("rdate").jsonPrimitive.content)
+			assertEquals("FREQ=WEEKLY;BYDAY=SU;COUNT=1", master.getValue("exrule").jsonPrimitive.content)
+			assertEquals("UTC;20260829T070000", master.getValue("exdate").jsonPrimitive.content)
+			val exception = providerEvents.single { it.getValue("title").jsonPrimitive.content == "Moved provider instance" }
+			assertEquals(masterId.toString(), exception.getValue("original_id").jsonPrimitive.content)
+			assertEquals(originalStart, exception.getValue("original_instance_time").jsonPrimitive.content.toLong())
+			val cancelled = providerEvents.single { it.getValue("title").jsonPrimitive.content == "Cancelled provider instance" }
+			assertEquals(CalendarContract.Events.STATUS_CANCELED, cancelled.getValue("status").jsonPrimitive.content.toInt())
+			assertEquals(cancelledStart, cancelled.getValue("original_instance_time").jsonPrimitive.content.toLong())
+		}
+	}
+
+	@Test
 	fun unresolvedDeviceChangesBlockStaleCoreWritesUntilThePhoneChangeReachesCore() {
 		val eventId = createProviderEvent("Changed on phone")
 		MirrorDb(context).use { db ->

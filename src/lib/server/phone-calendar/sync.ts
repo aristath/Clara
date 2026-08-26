@@ -39,7 +39,7 @@ export function upsertPhoneCalendarEvent(
 	let calendarMoveConflict = false
 
 	if (!existing) {
-		const created = events.createItem(phoneCalendarEventToClaraInput(incoming))
+		const created = events.createItem(phoneCalendarEventToClaraInput(incoming, undefined, `android:${device}`))
 		try {
 			const link = linkPhoneCalendarEntity(
 				{
@@ -106,7 +106,10 @@ export function upsertPhoneCalendarEvent(
 		if (claraChanged)
 			return conflict(existing, "device_only_changed_in_clara", base, incoming, current, now, userDb)
 		if (androidChanged) {
-			const updated = events.updateItem(current.id, phoneCalendarEventToClaraInput(incoming, current))!
+			const updated = events.updateItem(
+				current.id,
+				phoneCalendarEventToClaraInput(incoming, current, `android:${device}`),
+			)!
 			return synchronized(existing, incoming, incomingEtag, updated, now, userDb)
 		}
 		return synchronized(existing, base, incomingEtag, current, now, userDb)
@@ -114,7 +117,10 @@ export function upsertPhoneCalendarEvent(
 
 	if (!androidChanged && !claraChanged) return synchronized(existing, base, incomingEtag, current, now, userDb)
 	if (androidChanged && !claraChanged) {
-		const updated = events.updateItem(current.id, phoneCalendarEventToClaraInput(incoming, current))!
+		const updated = events.updateItem(
+			current.id,
+			phoneCalendarEventToClaraInput(incoming, current, `android:${device}`),
+		)!
 		return synchronized(existing, incoming, incomingEtag, updated, now, userDb)
 	}
 	if (!androidChanged && claraChanged) {
@@ -135,7 +141,10 @@ export function upsertPhoneCalendarEvent(
 	if (!merge.merged) {
 		return conflict(existing, "concurrent_edit", base, incoming, current, now, userDb, merge.conflictingFields)
 	}
-	const mergedItem = events.updateItem(current.id, phoneCalendarEventToClaraInput(merge.merged, current))!
+	const mergedItem = events.updateItem(
+		current.id,
+		phoneCalendarEventToClaraInput(merge.merged, current, `android:${device}`),
+	)!
 	if (phoneCalendarEventEtag(merge.merged) === incomingEtag) {
 		return synchronized(existing, incoming, incomingEtag, mergedItem, now, userDb)
 	}
@@ -325,7 +334,10 @@ export function resolvePhoneCalendarConflict(
 		link.android_calendar_id && link.provider_calendar_id !== link.android_calendar_id
 			? updateLink(link.id, { providerCalendarId: link.android_calendar_id }, now, userDb)
 			: link
-	const updated = events.updateItem(current.id, phoneCalendarEventToClaraInput(android, current))!
+	const updated = events.updateItem(
+		current.id,
+		phoneCalendarEventToClaraInput(android, current, `android:${link.device_pubkey}`),
+	)!
 	return {
 		link: synchronized(target, android, phoneCalendarEventEtag(android), updated, now, userDb),
 		...(duplicateEventId === undefined ? {} : { duplicateEventId }),

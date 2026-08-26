@@ -57,6 +57,7 @@ internal data class ProviderCalendarEventRow(
 	val customAppPackage: String?,
 	val customAppUri: String?,
 	val eventColor: Int?,
+	val syncId: String? = null,
 )
 
 internal data class ProviderAttendee(
@@ -91,6 +92,7 @@ internal fun phoneCalendarEventPayload(
 		val orderedExtended = extended.sortedWith(compareBy(ProviderExtendedProperty::name, ProviderExtendedProperty::value))
 		put("schema_version", 1)
 		put("provider_event_id", row.providerEventId)
+		putNullable("sync_id", row.syncId)
 		put("title", row.title.orEmpty())
 		put("description", row.description.orEmpty())
 		putNullable("location", row.location)
@@ -631,6 +633,7 @@ class PhoneCalendarEvents(
 			nullableString(CalendarContract.Events.CUSTOM_APP_PACKAGE),
 			nullableString(CalendarContract.Events.CUSTOM_APP_URI),
 			nullableInt(CalendarContract.Events.EVENT_COLOR),
+			nullableString(CalendarContract.Events._SYNC_ID),
 		)
 
 	private fun Cursor.column(name: String) = getColumnIndexOrThrow(name)
@@ -650,7 +653,7 @@ class PhoneCalendarEvents(
 
 		val EVENT_PROJECTION =
 			arrayOf(
-				CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DESCRIPTION,
+				CalendarContract.Events._ID, CalendarContract.Events._SYNC_ID, CalendarContract.Events.TITLE, CalendarContract.Events.DESCRIPTION,
 				CalendarContract.Events.EVENT_LOCATION, CalendarContract.Events.ALL_DAY, CalendarContract.Events.DTSTART,
 				CalendarContract.Events.DTEND, CalendarContract.Events.DURATION, CalendarContract.Events.EVENT_TIMEZONE,
 				CalendarContract.Events.EVENT_END_TIMEZONE, CalendarContract.Events.RRULE, CalendarContract.Events.RDATE,
