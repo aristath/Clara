@@ -432,12 +432,25 @@ export const phoneNotificationTools: BuiltinTool[] = [
 				parameters: {
 					type: "object",
 					properties: {
-						device_id: { type: "number", description: "" },
-						notification_id: { type: "string", description: "" },
-						action: { type: "string", enum: ["open", "dismiss", "snooze", "invoke"], description: "" },
-						action_id: { type: "string", description: "" },
-						input_text: { type: "string", description: "" },
-						snooze_ms: { type: "number", description: "" },
+						device_id: { type: "number", description: "Optional paired Android device ID." },
+						notification_id: { type: "string", description: "Active captured notification ID." },
+						action: {
+							type: "string",
+							enum: ["open", "dismiss", "snooze", "invoke"],
+							description: "Action to request from Android after local confirmation.",
+						},
+						action_id: {
+							type: "string",
+							description: "Exposed notification action ID, required only for invoke.",
+						},
+						input_text: {
+							type: "string",
+							description: "Inline reply text for an invoke action that exposes free-form RemoteInput.",
+						},
+						snooze_ms: {
+							type: "number",
+							description: "Snooze duration in milliseconds, from one minute through seven days.",
+						},
 					},
 					required: ["notification_id", "action"],
 				},
@@ -467,7 +480,10 @@ export const phoneNotificationTools: BuiltinTool[] = [
 				parameters: {
 					type: "object",
 					properties: {
-						command_id: { type: "string", description: "" },
+						command_id: {
+							type: "string",
+							description: "Notification action command ID returned by phone_notification_action.",
+						},
 					},
 					required: ["command_id"],
 				},

@@ -46,6 +46,30 @@ describe("image tools", () => {
 
 		expect(byName.get("read_url")).toBeTruthy()
 	})
+
+	it("fully describes Android communication tools and their arguments", () => {
+		const names = new Set([
+			"phone_device_list",
+			"phone_message_compose",
+			"phone_call_prepare",
+			"phone_device_command_status",
+			"phone_notification_action",
+			"phone_notification_command_status",
+		])
+		const definitions = getBuiltinToolDefinitions().flatMap((tool) =>
+			tool.type === "function" && names.has(tool.function.name) ? [tool.function] : [],
+		)
+
+		expect(definitions).toHaveLength(names.size)
+		for (const definition of definitions) {
+			expect(definition.description?.trim()).toBeTruthy()
+			for (const property of Object.values(definition.parameters?.properties ?? {}) as {
+				description?: string
+			}[]) {
+				expect(property.description?.trim()).toBeTruthy()
+			}
+		}
+	})
 })
 
 describe("contextual tools", () => {

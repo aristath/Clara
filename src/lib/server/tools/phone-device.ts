@@ -108,7 +108,10 @@ export function queuePhoneCall(
 	return publicCommand(command, device)
 }
 
-const deviceIdProperty = { type: "number", description: "" } as const
+const deviceIdProperty = {
+	type: "number",
+	description: "Optional paired Android device ID. Required when more than one active phone is paired.",
+} as const
 
 export const phoneDeviceTools: BuiltinTool[] = [
 	{
@@ -117,7 +120,8 @@ export const phoneDeviceTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "phone_device_list",
-				description: "",
+				description:
+					"List the user's active paired Android phones that can receive locally confirmed messaging and call handoffs.",
 				parameters: { type: "object", properties: {} },
 			},
 		},
@@ -136,13 +140,18 @@ export const phoneDeviceTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "phone_message_compose",
-				description: "",
+				description:
+					"Ask an Android phone to open the user's chosen messaging app with a validated phone number and optional draft. The phone always asks for local confirmation; Clara does not send the message itself or claim SMS history.",
 				parameters: {
 					type: "object",
 					properties: {
 						device_id: deviceIdProperty,
-						recipient: { type: "string", description: "" },
-						body: { type: "string", description: "" },
+						recipient: {
+							type: "string",
+							description:
+								"Optional phone number for the conversation. Contact-name resolution is not implicit.",
+						},
+						body: { type: "string", description: "Optional message draft, up to 4,000 characters." },
 					},
 				},
 			},
@@ -162,12 +171,16 @@ export const phoneDeviceTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "phone_call_prepare",
-				description: "",
+				description:
+					"Ask an Android phone to open the system dialer with a validated phone number. The phone always asks for local confirmation, and the user remains in control of placing the call.",
 				parameters: {
 					type: "object",
 					properties: {
 						device_id: deviceIdProperty,
-						phone_number: { type: "string", description: "" },
+						phone_number: {
+							type: "string",
+							description: "Phone number to prepare in the system dialer; URI schemes are not accepted.",
+						},
 					},
 					required: ["phone_number"],
 				},
@@ -188,10 +201,13 @@ export const phoneDeviceTools: BuiltinTool[] = [
 			type: "function",
 			function: {
 				name: "phone_device_command_status",
-				description: "",
+				description:
+					"Check whether a locally confirmed Android message or call handoff is pending, executed, denied, expired, or failed.",
 				parameters: {
 					type: "object",
-					properties: { command_id: { type: "string", description: "" } },
+					properties: {
+						command_id: { type: "string", description: "Handoff command ID returned by the request tool." },
+					},
 					required: ["command_id"],
 				},
 			},
