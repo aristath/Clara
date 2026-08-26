@@ -47,6 +47,7 @@ class MirrorDb(
 				kind TEXT NOT NULL,           -- 'log' | 'state'
 				cursor_id INTEGER NOT NULL DEFAULT 0,
 				cursor_del INTEGER NOT NULL DEFAULT 0,
+				cursor_upd INTEGER NOT NULL DEFAULT 0,
 				version TEXT
 			)""",
 		)
@@ -77,6 +78,9 @@ class MirrorDb(
 			db.execSQL("ALTER TABLE outbox ADD COLUMN retryable INTEGER NOT NULL DEFAULT 1")
 			db.execSQL("ALTER TABLE outbox ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0")
 			createV2Tables(db)
+		}
+		if (oldVersion < 3) {
+			db.execSQL("ALTER TABLE sync_state ADD COLUMN cursor_upd INTEGER NOT NULL DEFAULT 0")
 		}
 	}
 
@@ -184,7 +188,7 @@ class MirrorDb(
 		val c =
 			readableDatabase.query(
 				"sync_state",
-				arrayOf("kind", "cursor_id", "cursor_del", "version"),
+				arrayOf("kind", "cursor_id", "cursor_del", "cursor_upd", "version"),
 				"entity = ?",
 				arrayOf(entity),
 				null,
@@ -193,7 +197,7 @@ class MirrorDb(
 			)
 		c.use {
 			if (!it.moveToFirst()) return null
-			return SyncState(it.getString(0), it.getLong(1), it.getLong(2), it.getString(3))
+			return SyncState(it.getString(0), it.getLong(1), it.getLong(2), it.getLong(3), it.getString(4))
 		}
 	}
 
@@ -203,6 +207,7 @@ class MirrorDb(
 		cursorId: Long,
 		cursorDel: Long,
 		version: String?,
+		cursorUpd: Long = 0,
 	) {
 		val cv =
 			ContentValues().apply {
@@ -210,6 +215,7 @@ class MirrorDb(
 				put("kind", kind)
 				put("cursor_id", cursorId)
 				put("cursor_del", cursorDel)
+				put("cursor_upd", cursorUpd)
 				put("version", version)
 			}
 		writableDatabase.insertWithOnConflict("sync_state", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
@@ -474,6 +480,7 @@ class MirrorDb(
 		val kind: String,
 		val cursorId: Long,
 		val cursorDel: Long,
+		val cursorUpd: Long,
 		val version: String?,
 	)
 
@@ -491,7 +498,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 2
+		const val VERSION = 3
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 	}

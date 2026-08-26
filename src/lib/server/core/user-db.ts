@@ -114,10 +114,27 @@ function buildHandle(db: DatabaseType) {
 	`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_sync_deletes_entity_seq ON sync_deletes(entity, seq)`)
 	db.exec(`
+	  CREATE TABLE IF NOT EXISTS sync_updates (
+	    seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+	    entity     TEXT NOT NULL,
+	    id         INTEGER NOT NULL,
+	    created_at INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_sync_updates_entity_seq ON sync_updates(entity, seq)`)
+	db.exec(`
 	  CREATE TRIGGER IF NOT EXISTS trg_sync_deletes_messages AFTER DELETE ON messages
 	  BEGIN
 	    INSERT INTO sync_deletes (entity, id, created_at)
 	    VALUES ('messages', old.id, CAST(strftime('%s', 'now') AS INTEGER) * 1000);
+	  END
+	`)
+	db.exec(`
+	  CREATE TRIGGER IF NOT EXISTS trg_sync_updates_messages AFTER UPDATE OF content ON messages
+	  WHEN old.content IS NOT new.content
+	  BEGIN
+	    INSERT INTO sync_updates (entity, id, created_at)
+	    VALUES ('messages', new.id, CAST(strftime('%s', 'now') AS INTEGER) * 1000);
 	  END
 	`)
 	db.exec(`

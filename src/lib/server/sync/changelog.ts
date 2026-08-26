@@ -139,7 +139,7 @@ function mapEvent(row: Record<string, unknown>): Record<string, unknown> {
 interface LogDeltaResult {
 	added: Record<string, unknown>[]
 	deleted: number[]
-	cursor: { id: number; del: number }
+	cursor: { id: number; del: number; upd?: number }
 }
 
 function logDeltaFromRows(
@@ -248,10 +248,46 @@ export async function computeUserSync(
 				.all(cursor.del) as { id: number }[]
 		).map((r) => r.id)
 		const { delta, truncated, used } = logDeltaFromRows(cursor, newIds, byId, mapMessage, tombstones, remaining)
-		entities.messages = { kind: "log", ...delta }
 		remaining -= used
 		if (truncated) {
+			entities.messages = { kind: "log", ...delta, cursor: { ...delta.cursor, upd: cursor.upd ?? 0 } }
 			// runs gets nothing this response; cursor unchanged.
+			const runsCursor = logCursor(cursors.runs)
+			entities.runs = { kind: "log", added: [], deleted: [], cursor: { id: runsCursor.id, del: runsCursor.del } }
+			await addPrioritySessionState(entities, cursors, userDb)
+			const batchSha256 = await canonicalSha256HexLoose(entities)
+			return { entities, batchSha256, truncated: true }
+		}
+
+		// Assistant rows are created before streaming and updated in place as the
+		// response and structured tool parts arrive. Their numeric id therefore
+		// cannot reveal revisions to an already-caught-up phone. The update cursor
+		// reports those revisions as ordinary upserts while retaining the compact
+		// append/delete log for the rest of message history.
+		const updateCursor = cursor.upd ?? 0
+		const updateEvents = userDb.db
+			.prepare(
+				`SELECT u.seq AS update_seq, m.id, m.session_id, m.role, m.content, m.created_at
+				 FROM sync_updates u
+				 LEFT JOIN messages m ON m.id = u.id
+				 WHERE u.entity = 'messages' AND u.seq > ?
+				 ORDER BY u.seq
+				 LIMIT ?`,
+			)
+			.all(updateCursor, remaining + 1) as Record<string, unknown>[]
+		const takenUpdates = updateEvents.slice(0, remaining)
+		const updatesTruncated = takenUpdates.length < updateEvents.length
+		const updatedRows = takenUpdates.filter((row) => typeof row.id === "number").map(mapMessage)
+		const nextUpdateCursor =
+			takenUpdates.length > 0 ? (takenUpdates[takenUpdates.length - 1].update_seq as number) : updateCursor
+		entities.messages = {
+			kind: "log",
+			...delta,
+			added: [...delta.added, ...updatedRows],
+			cursor: { ...delta.cursor, upd: nextUpdateCursor },
+		}
+		remaining -= takenUpdates.length
+		if (updatesTruncated) {
 			const runsCursor = logCursor(cursors.runs)
 			entities.runs = { kind: "log", added: [], deleted: [], cursor: { id: runsCursor.id, del: runsCursor.del } }
 			await addPrioritySessionState(entities, cursors, userDb)

@@ -52,7 +52,7 @@ interface LogDelta {
 	kind: "log"
 	added: Record<string, unknown>[]
 	deleted: number[]
-	cursor: { id: number; del: number }
+	cursor: { id: number; del: number; upd?: number }
 }
 interface StateDelta {
 	kind: "state"

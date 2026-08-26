@@ -140,7 +140,11 @@ export function logCursor(cursor: LogCursor | string | null | undefined): LogCur
 		const id = typeof cursor.id === "number" && Number.isSafeInteger(cursor.id) && cursor.id >= 0 ? cursor.id : 0
 		const del =
 			typeof cursor.del === "number" && Number.isSafeInteger(cursor.del) && cursor.del >= 0 ? cursor.del : 0
-		return { id, del }
+		const upd =
+			typeof cursor.upd === "number" && Number.isSafeInteger(cursor.upd) && cursor.upd >= 0
+				? cursor.upd
+				: undefined
+		return upd === undefined ? { id, del } : { id, del, upd }
 	}
 	return { id: 0, del: 0 }
 }
