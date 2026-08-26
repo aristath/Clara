@@ -387,6 +387,22 @@ class MirrorDb(
 		return out
 	}
 
+	fun outboxItem(idemKey: String): OutboxItem? =
+		readableDatabase.query("outbox", null, "idem_key = ?", arrayOf(idemKey), null, null, null).use {
+			if (!it.moveToFirst()) return@use null
+			OutboxItem(
+				it.getLong(it.getColumnIndexOrThrow("id")),
+				it.getString(it.getColumnIndexOrThrow("op")),
+				it.getString(it.getColumnIndexOrThrow("payload")),
+				it.getString(it.getColumnIndexOrThrow("idem_key")),
+				it.getInt(it.getColumnIndexOrThrow("attempts")),
+				it.getString(it.getColumnIndexOrThrow("last_error")),
+				it.getString(it.getColumnIndexOrThrow("status")),
+				it.getInt(it.getColumnIndexOrThrow("retryable")) != 0,
+				it.getLong(it.getColumnIndexOrThrow("next_attempt_at")),
+			)
+		}
+
 	fun outboxAcked(idemKey: String) {
 		writableDatabase.delete("outbox", "idem_key = ?", arrayOf(idemKey))
 	}

@@ -44,6 +44,7 @@ class SyncEngine(
 
 	/** A write was acked; [ref] is the op's ref (e.g. {sessionId, runId} for chat.send). */
 	var onWriteAcked: (idemKey: String, ref: JsonObject?) -> Unit = { _, _ -> }
+	var onOutboxChanged: () -> Unit = {}
 	var onChatSessionInvalidated: () -> Unit = {}
 
 	private var cycle: Job? = null
@@ -187,6 +188,7 @@ class SyncEngine(
 						}
 					}
 					db.outboxAcked(item.idemKey)
+					onOutboxChanged()
 					onWriteAcked(item.idemKey, ref)
 					changed = true
 				} else {
@@ -196,9 +198,11 @@ class SyncEngine(
 						return true
 					}
 					db.outboxError(item.idemKey, error ?: "write failed", retryable = retryable)
+					onOutboxChanged()
 				}
 			} catch (t: Throwable) {
 				db.outboxError(item.idemKey, t.message ?: "write failed", retryable = true)
+				onOutboxChanged()
 				return changed // pipe may be dead; stop this cycle
 			}
 		}

@@ -75,6 +75,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.chat.ChatController
+import clara.app.system.chat.ChatDelivery
 import clara.app.system.chat.ChatMsg
 import clara.app.system.chat.ChatPart
 import clara.app.system.chat.ChatSession
@@ -166,7 +167,10 @@ fun ChatSurface(
 	var uploadTotal by remember { mutableStateOf(0L) }
 	var uploadJob by remember { mutableStateOf<Job?>(null) }
 	var uploadError by remember { mutableStateOf<String?>(null) }
+	var sendFeedback by remember { mutableStateOf<String?>(null) }
+	var sendFailed by remember { mutableStateOf(false) }
 	var reactions by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
+	val connection by repository.connection.collectAsState()
 
 	fun setImages(images: List<ChatPart.Image>) {
 		draftImages = images
@@ -276,6 +280,7 @@ fun ChatSurface(
 	}
 	val activeSession = sessions.firstOrNull { it.id == active }
 	val selectedSkill = skills.firstOrNull { it.id == selectedSkillId }
+	val lastUserMessageId = messages.lastOrNull { it.role == "user" }?.id
 	val contextUsage = remember(liveRevision, active) { controller.contextUsageTokens() }
 	val activeName = activeSession?.name ?: "New chat"
 	val running =
@@ -352,6 +357,11 @@ fun ChatSurface(
 						imageActions = imageActions,
 						reaction = message.id.toIntOrNull()?.let(reactions::get),
 						editable = !running && message.role == "user" && message.id.toLongOrNull() != null,
+						showDelivery =
+							message.delivery != null &&
+								(message.delivery != ChatDelivery.DELIVERED || message.id == lastUserMessageId),
+						connected = connection.connected,
+						replying = running && message.id == lastUserMessageId,
 						onEdit = {
 							editingMessage = message
 							editText = message.content
@@ -367,6 +377,7 @@ fun ChatSurface(
 								reactions = if (selected == type) reactions - messageId else reactions + (messageId to type)
 							}
 						},
+						onRetryDelivery = { controller.retryDelivery(message.id) },
 					)
 				}
 			}
@@ -416,6 +427,14 @@ fun ChatSurface(
 		uploadError?.let {
 			Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
 		}
+		sendFeedback?.let {
+			Text(
+				it,
+				color = if (sendFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+				style = MaterialTheme.typography.labelMedium,
+				modifier = Modifier.padding(horizontal = 12.dp),
+			)
+		}
 		val hasComposerContent = draft.isNotBlank() || draftImages.isNotEmpty()
 		val stopAction = running && !hasComposerContent
 		Row(
@@ -435,7 +454,7 @@ fun ChatSurface(
 			}
 			OutlinedTextField(
 				value = draft,
-				onValueChange = { draft = it },
+				onValueChange = { draft = it; sendFeedback = null; sendFailed = false },
 				modifier = Modifier.weight(1f),
 				placeholder = { Text(if (running) "Steer Clara…" else "Message Clara…") },
 				minLines = 1,
@@ -444,6 +463,8 @@ fun ChatSurface(
 			FilledIconButton(
 				onClick = {
 					dismissInput()
+					sendFeedback = null
+					sendFailed = false
 					if (stopAction && active != null) {
 						repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) })
 					} else {
@@ -456,6 +477,7 @@ fun ChatSurface(
 								controller.send(text, draftImages, selectedSkillId)
 							}
 						if (queued) {
+							sendFeedback = if (running) "Direction queued" else null
 							draft = ""
 							setImages(emptyList())
 							controller.updateDraft("")
@@ -463,6 +485,9 @@ fun ChatSurface(
 								selectedSkillId = null
 								controller.updateSelectedSkillId(null)
 							}
+						} else {
+							sendFeedback = "Couldn’t queue message. Try again."
+							sendFailed = true
 						}
 					}
 				},
@@ -710,8 +735,12 @@ private fun ChatMessageRow(
 	imageActions: ChatImageUiActions,
 	reaction: String?,
 	editable: Boolean,
+	showDelivery: Boolean,
+	connected: Boolean,
+	replying: Boolean,
 	onEdit: () -> Unit,
 	onReact: (messageId: Int, type: String) -> Unit,
+	onRetryDelivery: () -> Unit,
 ) {
 	val user = message.role == "user"
 	Row(
@@ -751,8 +780,43 @@ private fun ChatMessageRow(
 						ReactionButton(Icons.Outlined.FavoriteBorder, "Heart", reaction == "heart") { onReact(messageId, "heart") }
 					}
 				}
-				if (message.pending) Text("QUEUED", style = MaterialTheme.typography.labelSmall)
+				if (showDelivery) DeliveryStatus(message.delivery, connected, replying, onRetryDelivery)
 			}
+		}
+	}
+}
+
+@Composable
+private fun DeliveryStatus(
+	delivery: ChatDelivery?,
+	connected: Boolean,
+	replying: Boolean,
+	onRetry: () -> Unit,
+) {
+	Row(
+		horizontalArrangement = Arrangement.spacedBy(6.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		when (delivery) {
+			ChatDelivery.SENDING -> {
+				CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.5.dp)
+				Text(
+					if (connected) "Sending…" else "Waiting for connection",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			}
+			ChatDelivery.DELIVERED ->
+				Text(
+					if (replying) "Delivered · Clara is replying…" else "Delivered",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			ChatDelivery.FAILED -> {
+				Text("Couldn’t send", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+				TextButton(onClick = onRetry) { Text("Retry") }
+			}
+			null -> Unit
 		}
 	}
 }
