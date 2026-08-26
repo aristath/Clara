@@ -1,7 +1,9 @@
 package clara.release.smoke
 
+import android.Manifest
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Base64
@@ -39,7 +41,7 @@ class SignedReleaseClaraTest {
 				.setPackage(CLARA_PACKAGE)
 				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
 		)
-		allowNotifications(device)
+		allowNotifications(device, context.packageManager)
 		assertTrue(device.wait(Until.hasObject(By.descContains("Connectivity: $expectedLabel.")), PAIRING_TIMEOUT_MS))
 		openFirstPreviousChat(device)
 
@@ -69,13 +71,32 @@ class SignedReleaseClaraTest {
 		)
 	}
 
-	private fun allowNotifications(device: UiDevice) {
-		val allowNotifications = device.wait(Until.findObject(By.text("Allow notifications")), PRIMER_TIMEOUT_MS) ?: return
+	private fun allowNotifications(
+		device: UiDevice,
+		packageManager: PackageManager,
+	) {
+		val allowNotifications =
+			requireNotNull(device.wait(Until.findObject(By.text("Allow notifications")), PAIRING_TIMEOUT_MS)) {
+				"Clara did not show the notification primer after pairing"
+			}
 		clickAction(device, allowNotifications)
 		val systemAllow = requireNotNull(device.wait(Until.findObject(By.text("Allow")), SCREEN_TIMEOUT_MS)) {
 			"Android did not show the notification permission prompt"
 		}
 		clickAction(device, systemAllow)
+		val permissionDeadline = SystemClock.elapsedRealtime() + SCREEN_TIMEOUT_MS
+		while (
+			packageManager.checkPermission(Manifest.permission.POST_NOTIFICATIONS, CLARA_PACKAGE) != PackageManager.PERMISSION_GRANTED &&
+			SystemClock.elapsedRealtime() < permissionDeadline
+		) {
+			SystemClock.sleep(100)
+		}
+		assertEquals(
+			"Notification permission was not granted to the signed app",
+			PackageManager.PERMISSION_GRANTED,
+			packageManager.checkPermission(Manifest.permission.POST_NOTIFICATIONS, CLARA_PACKAGE),
+		)
+		device.executeShellCommand("touch $READY_MARKER")
 		device.wait(Until.gone(By.text("Stay in the loop")), SCREEN_TIMEOUT_MS)
 	}
 
@@ -180,12 +201,12 @@ class SignedReleaseClaraTest {
 
 	private companion object {
 		const val CLARA_PACKAGE = "clara.app"
+		const val READY_MARKER = "/data/local/tmp/clara-release-smoke-ready"
 		const val ARG_PAIRING_PAYLOAD = "pairingPayloadBase64"
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
 		const val ARG_VERSION_NAME = "expectedVersionName"
 		const val PAIRING_TIMEOUT_MS = 180_000L
 		const val SCREEN_TIMEOUT_MS = 30_000L
-		const val PRIMER_TIMEOUT_MS = 30_000L
 		const val SHORT_TIMEOUT_MS = 250L
 		const val DRAWER_STABILITY_MS = 150L
 		const val HANDOFF_TIMEOUT_MS = 60_000L

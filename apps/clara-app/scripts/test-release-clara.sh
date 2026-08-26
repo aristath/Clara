@@ -50,6 +50,7 @@ if [[ ! "$REMOTE_STARTED_AT" =~ ^[0-9]+$ ]]; then
 fi
 COMMAND_JOB=""
 COMMAND_LOG=""
+READY_MARKER="/data/local/tmp/clara-release-smoke-ready"
 
 cleanup() {
 	if [[ -n "$COMMAND_JOB" ]]; then
@@ -59,6 +60,7 @@ cleanup() {
 	if [[ -n "$COMMAND_LOG" ]]; then
 		rm -f -- "$COMMAND_LOG"
 	fi
+	"$ADB" -s "$ANDROID_SERIAL" shell rm -f -- "$READY_MARKER" >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" shell am force-stop clara.app >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" shell pm clear clara.app >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke.test >/dev/null 2>&1 || true
@@ -97,9 +99,19 @@ fi
 PAIRING_PAYLOAD_BASE64="$(printf '%s' "$PAIRING_PAYLOAD" | base64 -w0)"
 
 COMMAND_LOG="$(mktemp)"
-ssh "$CLARA_SSH_TARGET" \
-	"/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath --env CLARA_SMOKE_DEVICE_LABEL='$DEVICE_MODEL' --env CLARA_SMOKE_USER='$CLARA_USER_ID' --env CLARA_SMOKE_STARTED_AT='$REMOTE_STARTED_AT' -w /var/home/aristath/clara clara /usr/bin/node apps/clara-app/scripts/queue-release-smoke-command.mjs" \
-	>"$COMMAND_LOG" 2>&1 &
+"$ADB" -s "$ANDROID_SERIAL" shell rm -f -- "$READY_MARKER"
+(
+	deadline=$((SECONDS + 240))
+	until "$ADB" -s "$ANDROID_SERIAL" shell test -f "$READY_MARKER"; do
+		if ((SECONDS >= deadline)); then
+			echo "The signed app did not finish notification onboarding in time." >&2
+			exit 1
+		fi
+		sleep 0.25
+	done
+	ssh "$CLARA_SSH_TARGET" \
+		"/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath --env CLARA_SMOKE_DEVICE_LABEL='$DEVICE_MODEL' --env CLARA_SMOKE_USER='$CLARA_USER_ID' --env CLARA_SMOKE_STARTED_AT='$REMOTE_STARTED_AT' -w /var/home/aristath/clara clara /usr/bin/node apps/clara-app/scripts/queue-release-smoke-command.mjs"
+) >"$COMMAND_LOG" 2>&1 &
 COMMAND_JOB="$!"
 
 OUTPUT="$(
