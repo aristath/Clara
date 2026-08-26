@@ -709,6 +709,7 @@ class DataSyncService : Service() {
 		fun unpair(context: Context) {
 			val appContext = context.applicationContext
 			ClaraBackgroundSync.cancel(appContext)
+			BackgroundProblemMonitor.clear(appContext)
 			INSTANCE?.stopForUnpair()
 			appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
 			appContext.getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()

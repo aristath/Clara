@@ -76,6 +76,43 @@ object ClaraNotifications {
 		ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
 			NotificationManagerCompat.from(context).areNotificationsEnabled()
 
+	fun postProblem(
+		context: Context,
+		key: String,
+		title: String,
+		body: String,
+		destination: String = "CONNECT",
+	) {
+		createChannels(context)
+		if (!canPost(context)) return
+		val notificationId = stableLocalNotificationId("problem:$key")
+		val publicVersion =
+			NotificationCompat
+				.Builder(context, CHANNEL_PROBLEMS)
+				.setSmallIcon(R.drawable.ic_stat_clara)
+				.setContentTitle("Clara needs attention")
+				.build()
+		val notification =
+			NotificationCompat
+				.Builder(context, CHANNEL_PROBLEMS)
+				.setSmallIcon(R.drawable.ic_stat_clara)
+				.setContentTitle(title)
+				.setContentText(body)
+				.setStyle(NotificationCompat.BigTextStyle().bigText(body))
+				.setContentIntent(launchIntent(context, destination, null, notificationId.toLong()))
+				.setAutoCancel(true)
+				.setOnlyAlertOnce(true)
+				.setCategory(NotificationCompat.CATEGORY_ERROR)
+				.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+				.setPublicVersion(publicVersion)
+				.build()
+		NotificationManagerCompat.from(context).notify(problemTag(key), notificationId, notification)
+	}
+
+	fun cancelProblem(context: Context, key: String) {
+		NotificationManagerCompat.from(context).cancel(problemTag(key), stableLocalNotificationId("problem:$key"))
+	}
+
 	/** Reconcile durable Core rows after a verified sync. Safe to call repeatedly and after process death. */
 	fun reconcile(
 		context: Context,
@@ -202,5 +239,9 @@ internal fun plainNotificationText(markdown: String): String =
 		.trim()
 
 internal fun stableNotificationId(id: Long): Int = ((id xor (id ushr 32)) and 0x7fff_ffff).toInt().coerceAtLeast(2)
+
+internal fun stableLocalNotificationId(key: String): Int = (key.hashCode() and 0x7fff_ffff).coerceAtLeast(2)
+
+private fun problemTag(key: String): String = "clara:problem:$key"
 
 internal fun notificationTag(item: RemoteNotification): String = "clara:${item.kind}:${item.id}"
