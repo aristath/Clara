@@ -288,6 +288,8 @@ export interface RpcResFrame extends PipeFrame {
 export interface StreamSubFrame extends PipeFrame {
 	t: "stream.sub"
 	sessionId: string
+	/** Exact run returned by chat.send. Omit only for legacy session-based recovery. */
+	runId?: string
 }
 
 /**
@@ -298,12 +300,17 @@ export interface StreamSubFrame extends PipeFrame {
 export interface StreamChunkFrame extends PipeFrame {
 	t: "stream.chunk"
 	sessionId: string
+	runId: string
+	/** Message row that owns this event, including across steer-created row splits. */
+	assistantMessageId: number
 	event: Record<string, unknown>
 }
 
 export interface StreamEndFrame extends PipeFrame {
 	t: "stream.end"
 	sessionId: string
+	runId: string
+	assistantMessageId: number
 	/** Terminal status from the core: "done" | "error" | "interrupted" | "cancelled". */
 	status: string
 }
@@ -311,6 +318,7 @@ export interface StreamEndFrame extends PipeFrame {
 export interface StreamRejectFrame extends PipeFrame {
 	t: "stream.reject"
 	sessionId: string
+	runId?: string
 	reason: string
 }
 

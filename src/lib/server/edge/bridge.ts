@@ -421,7 +421,8 @@ function chatSend(payload: Record<string, unknown>): WriteResult {
 	// user message via POST /api/sessions/:id/messages, then POSTs /api/chat).
 	// executeChatRun only persists assistant content; without this, pipe chat
 	// transcripts are missing every user message.
-	appendChatMessage(sessionId, "user", content)
+	const userMessage = appendChatMessage(sessionId, "user", content)
+	if (!userMessage) return { ok: false, error: "session_not_found" }
 
 	// Capture history before createPersistentChatRun inserts the empty assistant
 	// row that will receive this run's output. Feeding that placeholder back to
@@ -440,7 +441,15 @@ function chatSend(payload: Record<string, unknown>): WriteResult {
 		skillId,
 		temperature: temperature ?? undefined,
 	})
-	return { ok: true, ref: { sessionId, runId: run.id } }
+	return {
+		ok: true,
+		ref: {
+			sessionId,
+			runId: run.id,
+			userMessageId: userMessage.id,
+			assistantMessageId: run.assistantMessageId,
+		},
+	}
 }
 
 function optionalNullableString(value: unknown): string | null | undefined {

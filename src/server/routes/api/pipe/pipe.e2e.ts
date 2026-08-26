@@ -68,6 +68,9 @@ interface SyncRes {
 interface AckRef {
 	id?: number
 	sessionId?: string
+	runId?: string
+	userMessageId?: number
+	assistantMessageId?: number
 }
 interface WriteAck {
 	ok: boolean
@@ -748,18 +751,28 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const ack = await write("chat.send", { content: "hi via pipe" }, "e2e-pipe-chat-0001")
 		expect(ack.ok).toBe(true)
 		const sessionId = ack.ref?.sessionId
+		const runId = ack.ref?.runId
+		const userMessageId = ack.ref?.userMessageId
+		const assistantMessageId = ack.ref?.assistantMessageId
 		expect(sessionId).toBeTypeOf("string")
+		expect(runId).toBeTypeOf("string")
+		expect(userMessageId).toBeTypeOf("number")
+		expect(assistantMessageId).toBeTypeOf("number")
 
-		client!.send({ t: "stream.sub", sessionId: sessionId! })
+		client!.send({ t: "stream.sub", sessionId: sessionId!, runId })
 		let sawText = false
 		let terminalStatus: string | null = null
 		let done = false
 		while (!done) {
 			const frame = await client!.next()
 			if (frame.t === "stream.chunk") {
+				expect(frame.runId).toBe(runId)
+				expect(frame.assistantMessageId).toBe(assistantMessageId)
 				const event = frame.event as { type?: string; text?: string }
 				if (event.type === "text" && event.text?.includes("hello from the pipe")) sawText = true
 			} else if (frame.t === "stream.end") {
+				expect(frame.runId).toBe(runId)
+				expect(frame.assistantMessageId).toBe(assistantMessageId)
 				terminalStatus = String(frame.status)
 				done = true
 			}
@@ -775,16 +788,20 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		// Re-subscribe AFTER completion: the most-recent-run fallback must
 		// replay the buffered events and end again (the chat.send ack →
 		// stream.sub race the app always faces).
-		client!.send({ t: "stream.sub", sessionId: sessionId! })
+		client!.send({ t: "stream.sub", sessionId: sessionId!, runId })
 		let replayedText = false
 		let replayEnd = ""
 		let replayDone = false
 		while (!replayDone) {
 			const frame = await client!.next()
 			if (frame.t === "stream.chunk") {
+				expect(frame.runId).toBe(runId)
+				expect(frame.assistantMessageId).toBe(assistantMessageId)
 				const event = frame.event as { type?: string; text?: string }
 				if (event.type === "text" && event.text?.includes("hello from the pipe")) replayedText = true
 			} else if (frame.t === "stream.end") {
+				expect(frame.runId).toBe(runId)
+				expect(frame.assistantMessageId).toBe(assistantMessageId)
 				replayEnd = String(frame.status)
 				replayDone = true
 			}
@@ -806,6 +823,22 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 			const frame = await client!.next()
 			if (frame.t === "stream.end") break
 		}
+
+		// A delayed subscriber must still receive the requested first run, not
+		// whichever run happened most recently in the same session.
+		client!.send({ t: "stream.sub", sessionId: sessionId!, runId })
+		let exactReplay = ""
+		while (true) {
+			const frame = await client!.next()
+			if (frame.t === "stream.chunk") {
+				expect(frame.runId).toBe(runId)
+				const event = frame.event as { type?: string; text?: string }
+				if (event.type === "text") exactReplay += event.text ?? ""
+			}
+			if (frame.t === "stream.end") break
+		}
+		expect(exactReplay).toContain("hello from the pipe")
+		expect(exactReplay).not.toContain("follow up")
 
 		const secondRequest = llmRequests[requestCount]
 		expect(secondRequest?.temperature).toBe(0.42)

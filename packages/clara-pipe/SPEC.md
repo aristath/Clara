@@ -315,14 +315,18 @@ an interrupted phone can never lose an uncertain write; they must use §7.
 
 ## 8. Streaming
 
-`stream.sub {sessionId}` attaches the app to a session's active run. The box
+`stream.sub {sessionId, runId}` attaches the app to the exact run returned by
+`chat.send`. `runId` may be omitted only for legacy/recovery callers, in which
+case the box selects the active or most recently completed run for the session. The box
 tails the core's structured stream and re-emits it frame-by-frame:
 
-- `stream.chunk {sessionId, event}` — `event` has the same shape the core's
+- `stream.chunk {sessionId, runId, assistantMessageId, event}` — `event` has the same shape the core's
   structured chat stream emits (text deltas, tool calls/results, steer splits,
-  …). Steer split events flow as-is; the app applies its own row-split logic.
-- `stream.end {sessionId, status}` — terminal: `done | error | interrupted | cancelled`.
-- `stream.reject {sessionId, reason}` — no active run / unauthorized.
+  …). `assistantMessageId` identifies the exact row owning that event. Steer
+  split events flow as-is and subsequent chunks carry the new row id.
+- `stream.end {sessionId, runId, assistantMessageId, status}` — terminal:
+  `done | error | interrupted | cancelled`.
+- `stream.reject {sessionId, runId?, reason}` — no matching run / unauthorized.
 - Resubscribing mid-run replays from the run's root anchor (same semantics as
   the web's reconnect replay). Multiple subscribers (web + app) of one run are
   supported.

@@ -697,8 +697,15 @@ function handleStreamSub(conn: ConnectionState, frame: PipeFrame): void {
 		return
 	}
 	const sessionId = typeof frame.sessionId === "string" ? frame.sessionId : null
+	const requestedRunId = typeof frame.runId === "string" ? frame.runId : null
 	if (!sessionId) {
-		sendFrame(conn, { t: "stream.reject", req: frame.seq, sessionId: "", reason: "session_id_required" })
+		sendFrame(conn, {
+			t: "stream.reject",
+			req: frame.seq,
+			sessionId: "",
+			runId: requestedRunId ?? undefined,
+			reason: "session_id_required",
+		})
 		return
 	}
 	const userId = conn.deviceUser
@@ -708,6 +715,10 @@ function handleStreamSub(conn: ConnectionState, frame: PipeFrame): void {
 	// replay must cover it. Falls back to a reject if even the recent run was
 	// cleaned up (the app then falls back to sync).
 	const run = runWithUserContext(userId, () => {
+		if (requestedRunId) {
+			const exact = getChatRun(requestedRunId, null)
+			return exact?.sessionId === sessionId ? exact : null
+		}
 		const active = getChatRun(null, sessionId)
 		if (active) return active
 		const last = getSessionsHandle()
@@ -716,7 +727,13 @@ function handleStreamSub(conn: ConnectionState, frame: PipeFrame): void {
 		return last ? (getChatRun(last.id, null) ?? null) : null
 	})
 	if (!run) {
-		sendFrame(conn, { t: "stream.reject", req: frame.seq, sessionId, reason: "no_active_run" })
+		sendFrame(conn, {
+			t: "stream.reject",
+			req: frame.seq,
+			sessionId,
+			runId: requestedRunId ?? undefined,
+			reason: requestedRunId ? "run_not_found" : "no_active_run",
+		})
 		return
 	}
 
@@ -726,7 +743,7 @@ function handleStreamSub(conn: ConnectionState, frame: PipeFrame): void {
 	const response = runWithUserContext(userId, () => streamChatRun(run, true))
 	const reader = response.body?.getReader()
 	if (!reader) {
-		sendFrame(conn, { t: "stream.reject", req: frame.seq, sessionId, reason: "stream_unavailable" })
+		sendFrame(conn, { t: "stream.reject", req: frame.seq, sessionId, runId: run.id, reason: "stream_unavailable" })
 		return
 	}
 	cancelActiveStream(conn)
@@ -751,6 +768,7 @@ async function relayStream(
 ): Promise<void> {
 	const decoder = new TextDecoder()
 	let buffer = ""
+	let assistantMessageId = run.rootAssistantMessageId
 	try {
 		for (;;) {
 			const { done, value } = await reader.read()
@@ -762,7 +780,8 @@ async function relayStream(
 				buffer = buffer.slice(nl + 1)
 				const event = parseChatStreamLine(line)
 				if (event && !conn.closing) {
-					sendFrame(conn, { t: "stream.chunk", sessionId, event })
+					sendFrame(conn, { t: "stream.chunk", sessionId, runId: run.id, assistantMessageId, event })
+					if (event.type === "steer") assistantMessageId = event.assistantMessageId
 				}
 			}
 			if (conn.closing || conn.streamGeneration !== generation) {
@@ -775,7 +794,13 @@ async function relayStream(
 	} finally {
 		if (conn.activeStream === reader) conn.activeStream = null
 		if (!conn.closing && conn.streamGeneration === generation) {
-			sendFrame(conn, { t: "stream.end", sessionId, status: run.status === "running" ? "done" : run.status })
+			sendFrame(conn, {
+				t: "stream.end",
+				sessionId,
+				runId: run.id,
+				assistantMessageId,
+				status: run.status === "running" ? "done" : run.status,
+			})
 		}
 	}
 }
