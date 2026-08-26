@@ -131,8 +131,9 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		todoDb.db.prepare(`INSERT INTO todo_dependencies (todo_id, depends_on_id, created_at) VALUES (2, 1, 1)`).run()
 		eventDb.db
 			.prepare(
-				`INSERT INTO event_items (id, title, description, all_day, metadata, at, duration, recurrence)
-				 VALUES (1, 'Dentist', '', 0, '{}', ?, '30min', null)`,
+				`INSERT INTO event_items
+				 (id, title, description, all_day, metadata, at, duration, recurrence, created_at, updated_at)
+				 VALUES (1, 'Dentist', '', 0, '{}', ?, '30min', null, 1, 1)`,
 			)
 			.run(JSON.stringify({ start: "2026-08-21T10:00", end: "2026-08-21T10:30", tz: "Europe/Athens" }))
 		appDb.db.prepare(`INSERT INTO identity (key, version, content, updated_at) VALUES ('clara', 1, 'v1', 1)`).run()
@@ -386,8 +387,9 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		for (let i = 0; i < 6; i++) seedMessage("s-state-priority", `history-${i}`)
 		eventDb.db
 			.prepare(
-				`INSERT INTO event_items (id, title, description, all_day, metadata, at, duration, recurrence)
-				 VALUES (77, 'Fresh phone event', '', 1, '{}', ?, 'PT0S', null)`,
+				`INSERT INTO event_items
+				 (id, title, description, all_day, metadata, at, duration, recurrence, created_at, updated_at)
+				 VALUES (77, 'Fresh phone event', '', 1, '{}', ?, 'PT0S', null, 1, 1)`,
 			)
 			.run(JSON.stringify({ year: 2026, month: 8, day: 27, timeZone: "UTC" }))
 
