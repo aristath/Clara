@@ -82,6 +82,13 @@ import {
 	resolvePhoneCalendarConflict,
 	upsertPhoneCalendarEvent,
 } from "$lib/server/phone-calendar/sync"
+import {
+	beginPhoneContactScan,
+	configurePhoneContacts,
+	finishPhoneContactScan,
+	purgePhoneContactsForDevice,
+	upsertPhoneContactBatch,
+} from "$lib/server/phone-contacts/store"
 
 export interface WriteResult {
 	ok: boolean
@@ -469,6 +476,35 @@ async function runOp(
 				},
 			}
 		}
+		case "phone.contact.configure": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const preferences = configurePhoneContacts(payload, devicePubkey)
+			return {
+				ok: true,
+				ref: {
+					enabled: preferences.enabled,
+					mode: preferences.collection_mode,
+					fields: preferences.fields,
+				},
+			}
+		}
+		case "phone.contact.scan.begin": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: beginPhoneContactScan(payload, devicePubkey) }
+		}
+		case "phone.contact.batch": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: upsertPhoneContactBatch(payload, devicePubkey) }
+		}
+		case "phone.contact.scan.finish": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: finishPhoneContactScan(payload, devicePubkey) }
+		}
+		case "phone.contact.purge": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			if (payload.scope !== "all") return { ok: false, error: "contact_purge_scope_invalid" }
+			return { ok: true, ref: purgePhoneContactsForDevice(devicePubkey) }
+		}
 		case "file.mkdir":
 			return routeWrite(fileAction, userId, { body: { action: "mkdir", path: payload.path } })
 		case "file.create":
@@ -809,6 +845,7 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	if (!store.revokeDevice(id)) return { ok: false, error: "device_revoke_failed" }
 	purgePhoneNotificationsForDevice(device.pubkey)
 	purgePhoneCalendarData({ scope: "all" }, device.pubkey)
+	purgePhoneContactsForDevice(device.pubkey)
 	return { ok: true, ref: { id } }
 }
 
@@ -819,6 +856,7 @@ function deviceRevokeAll(userId: string): WriteResult {
 		if (device.user === userId && !device.revoked && store.revokeDevice(device.id)) {
 			purgePhoneNotificationsForDevice(device.pubkey)
 			purgePhoneCalendarData({ scope: "all" }, device.pubkey)
+			purgePhoneContactsForDevice(device.pubkey)
 			revoked += 1
 		}
 	}
