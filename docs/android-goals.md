@@ -121,6 +121,15 @@ The following scope decisions are settled:
 - Create, edit, complete, reopen, delete, search, and archive todo items.
 - Support descriptions, dates and times, recurrence, reminders, tags,
   dependencies, and durable manual ordering.
+- Edit tags as ordered tokens: typing searches existing tags, an unmatched value
+  can be created, and tags can be removed or promoted without rewriting a
+  comma-separated field.
+- Treat the first tag as the main tag. Preserve that order through drafts and
+  Core mutations; selecting another tag promotes it to the main position.
+- Tint a todo's quiet list row from its main tag using a stable color from the
+  active Catppuccin flavor. Secondary tags remain editor metadata, and every
+  generated row foreground must meet at least WCAG AA text contrast against its
+  actual tinted background.
 - Reorder directly with responsive drag and drop; do not use move-arrow chrome.
 - Present the quiet list row as checkbox, title, edit, and delete. Additional
   information belongs in the editor or appears only when needed.
