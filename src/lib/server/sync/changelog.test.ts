@@ -403,6 +403,29 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		expect(logDeltaOf(replay, "messages").added).toEqual([])
 	})
 
+	it("does not replay historical updates for rows delivered by the append snapshot", async () => {
+		const isolatedUserDb = createSessionsDb(join(dir, "fresh-message-updates.sqlite"))
+		const isolatedStores = { ...stores, userDb: isolatedUserDb }
+		try {
+			isolatedUserDb.stmts.insertSession.run("s-fresh-updates", "Fresh updates", 1, 1, null)
+			const inserted = isolatedUserDb.stmts.insertMessage.run("s-fresh-updates", "assistant", "", 1)
+			for (let revision = 1; revision <= 600; revision++) {
+				isolatedUserDb.stmts.updateMessageContent.run(`revision-${revision}`, inserted.lastInsertRowid)
+			}
+
+			const first = (await computeUserSync({}, 1, isolatedStores)) as unknown as SyncResponse
+			const messages = logDeltaOf(first, "messages")
+			expect(first.truncated).toBe(false)
+			expect(messages.added).toEqual([expect.objectContaining({ content: "revision-600" })])
+			expect(messages.cursor.upd).toBe(600)
+
+			const replay = (await computeUserSync(resCursors(first), 1, isolatedStores)) as unknown as SyncResponse
+			expect(logDeltaOf(replay, "messages").added).toEqual([])
+		} finally {
+			isolatedUserDb.db.close()
+		}
+	})
+
 	it("session delete cascades to tombstones exactly once", async () => {
 		seedSession("s-del")
 		seedMessage("s-del", "a")
