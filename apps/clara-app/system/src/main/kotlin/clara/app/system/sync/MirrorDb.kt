@@ -90,6 +90,7 @@ class MirrorDb(
 		createV12Tables(db)
 		createV13Tables(db)
 		createV14Tables(db)
+		createV15Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -117,6 +118,7 @@ class MirrorDb(
 		if (oldVersion < 12) createV12Tables(db)
 		if (oldVersion < 13) createV13Tables(db)
 		if (oldVersion < 14) createV14Tables(db)
+		if (oldVersion < 15) createV15Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -367,6 +369,33 @@ class MirrorDb(
 				payload TEXT NOT NULL,
 				updated_at INTEGER NOT NULL
 			)""",
+		)
+	}
+
+	private fun createV15Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_accessibility_runs (
+				command_id TEXT PRIMARY KEY,
+				fingerprint TEXT NOT NULL,
+				status TEXT NOT NULL CHECK(status IN ('ready', 'running', 'stopped', 'failed', 'completed')),
+				step_index INTEGER NOT NULL DEFAULT 0 CHECK(step_index >= 0),
+				confirmed_at INTEGER,
+				updated_at INTEGER NOT NULL
+			)""",
+		)
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_accessibility_audit (
+				event_id TEXT PRIMARY KEY,
+				command_id TEXT NOT NULL,
+				step_id TEXT,
+				event_type TEXT NOT NULL,
+				package_name TEXT,
+				occurred_at INTEGER NOT NULL,
+				payload TEXT NOT NULL
+			)""",
+		)
+		db.execSQL(
+			"CREATE INDEX IF NOT EXISTS idx_phone_accessibility_audit_command ON phone_accessibility_audit(command_id, occurred_at, event_id)",
 		)
 	}
 
@@ -1483,6 +1512,222 @@ class MirrorDb(
 		writableDatabase.delete("phone_device_command_delivery", "command_id = ?", arrayOf(commandId))
 	}
 
+	fun preparePhoneAccessibilityRun(
+		commandId: String,
+		fingerprint: String,
+		confirmedAt: Long?,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(commandId.isNotBlank() && fingerprint.isNotBlank() && now > 0)
+		if (confirmedAt != null) require(confirmedAt in 1..now)
+		val values =
+			ContentValues().apply {
+				put("command_id", commandId)
+				put("fingerprint", fingerprint)
+				put("status", "ready")
+				put("step_index", 0)
+				if (confirmedAt == null) putNull("confirmed_at") else put("confirmed_at", confirmedAt)
+				put("updated_at", now)
+			}
+		return writableDatabase.insertWithOnConflict(
+			"phone_accessibility_runs",
+			null,
+			values,
+			SQLiteDatabase.CONFLICT_IGNORE,
+		) != -1L
+	}
+
+	fun claimPhoneAccessibilityRun(
+		commandId: String,
+		fingerprint: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean =
+		writableDatabase.update(
+			"phone_accessibility_runs",
+			ContentValues().apply {
+				put("status", "running")
+				put("updated_at", now)
+			},
+			"command_id = ? AND fingerprint = ? AND status = 'ready'",
+			arrayOf(commandId, fingerprint),
+		) == 1
+
+	fun advancePhoneAccessibilityRun(
+		commandId: String,
+		expectedStepIndex: Int,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(expectedStepIndex >= 0)
+		return writableDatabase.update(
+			"phone_accessibility_runs",
+			ContentValues().apply {
+				put("step_index", expectedStepIndex + 1)
+				put("updated_at", now)
+			},
+			"command_id = ? AND status = 'running' AND step_index = ?",
+			arrayOf(commandId, expectedStepIndex.toString()),
+		) == 1
+	}
+
+	fun finishPhoneAccessibilityRun(
+		commandId: String,
+		status: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(status in PHONE_ACCESSIBILITY_TERMINAL_STATUSES)
+		return writableDatabase.update(
+			"phone_accessibility_runs",
+			ContentValues().apply {
+				put("status", status)
+				put("updated_at", now)
+			},
+			"command_id = ? AND status IN ('ready', 'running')",
+			arrayOf(commandId),
+		) == 1
+	}
+
+	fun phoneAccessibilityRun(commandId: String): PhoneAccessibilityRun? =
+		readableDatabase.query(
+			"phone_accessibility_runs",
+			null,
+			"command_id = ?",
+			arrayOf(commandId),
+			null,
+			null,
+			null,
+		).use { cursor -> if (cursor.moveToFirst()) cursor.phoneAccessibilityRun() else null }
+
+	fun unfinishedPhoneAccessibilityRuns(): List<PhoneAccessibilityRun> {
+		val result = mutableListOf<PhoneAccessibilityRun>()
+		readableDatabase.query(
+			"phone_accessibility_runs",
+			null,
+			"status IN ('ready', 'running')",
+			null,
+			null,
+			null,
+			"updated_at, command_id",
+		).use { cursor -> while (cursor.moveToNext()) result += cursor.phoneAccessibilityRun() }
+		return result
+	}
+
+	fun appendPhoneAccessibilityAudit(event: PhoneAccessibilityAuditEvent): Boolean {
+		require(
+			event.eventId.isNotBlank() && event.commandId.isNotBlank() && event.eventType in PHONE_ACCESSIBILITY_EVENT_TYPES &&
+				event.occurredAt > 0,
+		)
+		val wirePayload =
+			buildJsonObject {
+				put("event_id", event.eventId)
+				put("command_id", event.commandId)
+				event.stepId?.let { put("step_id", it) }
+				put("event_type", event.eventType)
+				event.packageName?.let { put("package_name", it) }
+				put("occurred_at", event.occurredAt)
+				put("detail", event.detail)
+			}
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			val inserted =
+				database.insertWithOnConflict(
+					"phone_accessibility_audit",
+					null,
+					ContentValues().apply {
+						put("event_id", event.eventId)
+						put("command_id", event.commandId)
+						if (event.stepId == null) putNull("step_id") else put("step_id", event.stepId)
+						put("event_type", event.eventType)
+						if (event.packageName == null) putNull("package_name") else put("package_name", event.packageName)
+						put("occurred_at", event.occurredAt)
+						put("payload", sensitivePayloads.encode(phoneAccessibilityAuditScope(event.eventId), wirePayload.toString()))
+					},
+					SQLiteDatabase.CONFLICT_IGNORE,
+				) != -1L
+			if (inserted) {
+				check(
+					enqueueOutbox(
+						"phone.accessibility.audit",
+						wirePayload,
+						"phone-accessibility-audit-${event.eventId}",
+					),
+				)
+				database.setTransactionSuccessful()
+			}
+			inserted
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun phoneAccessibilityAudit(commandId: String? = null): List<PhoneAccessibilityAuditEvent> {
+		val result = mutableListOf<PhoneAccessibilityAuditEvent>()
+		readableDatabase.query(
+			"phone_accessibility_audit",
+			null,
+			commandId?.let { "command_id = ?" },
+			commandId?.let { arrayOf(it) },
+			null,
+			null,
+			"occurred_at, event_id",
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val eventId = cursor.getString(cursor.getColumnIndexOrThrow("event_id"))
+				val payload =
+					Json.parseToJsonElement(
+						sensitivePayloads.decode(
+							phoneAccessibilityAuditScope(eventId),
+							cursor.getString(cursor.getColumnIndexOrThrow("payload")),
+						),
+					).jsonObject
+				result +=
+					PhoneAccessibilityAuditEvent(
+						eventId = eventId,
+						commandId = cursor.getString(cursor.getColumnIndexOrThrow("command_id")),
+						stepId = cursor.getStringOrNull("step_id"),
+						eventType = cursor.getString(cursor.getColumnIndexOrThrow("event_type")),
+						packageName = cursor.getStringOrNull("package_name"),
+						occurredAt = cursor.getLong(cursor.getColumnIndexOrThrow("occurred_at")),
+						detail = payload["detail"] as? JsonObject ?: JsonObject(emptyMap()),
+					)
+			}
+		}
+		return result
+	}
+
+	fun clearPhoneAccessibilityData() {
+		val database = writableDatabase
+		database.beginTransaction()
+		try {
+			database.delete("phone_accessibility_runs", null, null)
+			database.delete("phone_accessibility_audit", null, null)
+			database.delete("outbox", "op = 'phone.accessibility.audit'", null)
+			database.setTransactionSuccessful()
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	private fun Cursor.phoneAccessibilityRun(): PhoneAccessibilityRun =
+		PhoneAccessibilityRun(
+			commandId = getString(getColumnIndexOrThrow("command_id")),
+			fingerprint = getString(getColumnIndexOrThrow("fingerprint")),
+			status = getString(getColumnIndexOrThrow("status")),
+			stepIndex = getInt(getColumnIndexOrThrow("step_index")),
+			confirmedAt = getLongOrNull("confirmed_at"),
+			updatedAt = getLong(getColumnIndexOrThrow("updated_at")),
+		)
+
+	private fun Cursor.getStringOrNull(column: String): String? {
+		val index = getColumnIndexOrThrow(column)
+		return if (isNull(index)) null else getString(index)
+	}
+
+	private fun Cursor.getLongOrNull(column: String): Long? {
+		val index = getColumnIndexOrThrow(column)
+		return if (isNull(index)) null else getLong(index)
+	}
+
 	/**
 	 * Retain one context event locally and queue its Pipe write in the same
 	 * transaction. Reusing an ID with different content is a programming error;
@@ -2160,6 +2405,25 @@ class MirrorDb(
 		val updatedAt: Long,
 	)
 
+	data class PhoneAccessibilityRun(
+		val commandId: String,
+		val fingerprint: String,
+		val status: String,
+		val stepIndex: Int,
+		val confirmedAt: Long?,
+		val updatedAt: Long,
+	)
+
+	data class PhoneAccessibilityAuditEvent(
+		val eventId: String,
+		val commandId: String,
+		val stepId: String? = null,
+		val eventType: String,
+		val packageName: String? = null,
+		val occurredAt: Long,
+		val detail: JsonObject = JsonObject(emptyMap()),
+	)
+
 	data class PhoneContextObservationRecord(
 		val id: String,
 		val kind: String,
@@ -2185,7 +2449,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 14
+		const val VERSION = 15
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000
@@ -2229,7 +2493,11 @@ class MirrorDb(
 				"phone.context.place.upsert",
 				"phone.context.place.remove",
 				"phone.context.purge",
+				"phone.accessibility.audit",
 			)
+		private val PHONE_ACCESSIBILITY_TERMINAL_STATUSES = setOf("stopped", "failed", "completed")
+		private val PHONE_ACCESSIBILITY_EVENT_TYPES =
+			setOf("reviewed", "confirmed", "started", "observed", "step_started", "step_succeeded", "blocked", "failed", "stopped", "completed")
 		private val PHONE_CONTEXT_KINDS = setOf("location", "geofence", "activity", "device_state")
 		private val PHONE_CONTEXT_PURGE_SCOPES = setOf("all", "location", "activity", "device_state", "places")
 		private val PHONE_CONTEXT_UUID =
@@ -2251,6 +2519,8 @@ class MirrorDb(
 		private fun phoneContextObservationScope(observationId: String): String = "phone-context-observation:$observationId"
 
 		private fun phoneContextPlaceScope(placeId: String): String = "phone-context-place:$placeId"
+
+		private fun phoneAccessibilityAuditScope(eventId: String): String = "phone-accessibility-audit:$eventId"
 	}
 }
 

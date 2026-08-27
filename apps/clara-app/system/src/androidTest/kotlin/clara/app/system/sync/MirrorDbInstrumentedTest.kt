@@ -292,6 +292,54 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun accessibilityRunsAndAuditAreEncryptedDurableAndReplaySafe() {
+		val commandId = "00000000-0000-4000-8000-000000000021"
+		val request = "Publish the confidential draft"
+		val event =
+			MirrorDb.PhoneAccessibilityAuditEvent(
+				eventId = "00000000-0000-4000-8000-000000000022",
+				commandId = commandId,
+				eventType = "reviewed",
+				packageName = "com.example.editor",
+				occurredAt = 100,
+				detail = buildJsonObject { put("user_request", request) },
+			)
+		MirrorDb(context).use { db ->
+			assertTrue(db.preparePhoneAccessibilityRun(commandId, "sha256:one", confirmedAt = 90, now = 100))
+			assertFalse(db.preparePhoneAccessibilityRun(commandId, "sha256:one", confirmedAt = 90, now = 101))
+			assertFalse(db.claimPhoneAccessibilityRun(commandId, "sha256:changed", now = 102))
+			assertTrue(db.claimPhoneAccessibilityRun(commandId, "sha256:one", now = 102))
+			assertFalse(db.claimPhoneAccessibilityRun(commandId, "sha256:one", now = 103))
+			assertTrue(db.advancePhoneAccessibilityRun(commandId, expectedStepIndex = 0, now = 104))
+			assertFalse(db.advancePhoneAccessibilityRun(commandId, expectedStepIndex = 0, now = 105))
+			assertTrue(db.appendPhoneAccessibilityAudit(event))
+			assertFalse(db.appendPhoneAccessibilityAudit(event))
+			assertTrue(db.finishPhoneAccessibilityRun(commandId, "completed", now = 110))
+			assertFalse(db.finishPhoneAccessibilityRun(commandId, "completed", now = 111))
+
+			val raw =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM phone_accessibility_audit WHERE event_id = ?",
+					arrayOf(event.eventId),
+				).use { cursor -> cursor.moveToFirst(); cursor.getString(0) }
+			assertTrue(SensitivePayloadCodec.isEncoded(raw))
+			assertFalse(raw.contains(request))
+			assertEquals(listOf("phone.accessibility.audit"), db.pendingOutbox(now = Long.MAX_VALUE).map { it.op })
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertEquals("completed", reopened.phoneAccessibilityRun(commandId)?.status)
+			assertEquals(1, reopened.phoneAccessibilityRun(commandId)?.stepIndex)
+			assertEquals(request, reopened.phoneAccessibilityAudit(commandId).single().detail["user_request"]?.jsonPrimitive?.content)
+			assertTrue(reopened.unfinishedPhoneAccessibilityRuns().isEmpty())
+			reopened.clearPhoneAccessibilityData()
+			assertEquals(null, reopened.phoneAccessibilityRun(commandId))
+			assertTrue(reopened.phoneAccessibilityAudit().isEmpty())
+			assertTrue(reopened.pendingOutbox(now = Long.MAX_VALUE).isEmpty())
+		}
+	}
+
+	@Test
 	fun contextPreferencesAndPlacesAreEncryptedInTheMirror() {
 		val place = "{\"id\":\"01234567-89ab-4def-8abc-0123456789ab\",\"name\":\"Home\",\"latitude\":37.9}"
 		MirrorDb(context).use { db ->
@@ -656,6 +704,8 @@ class MirrorDbInstrumentedTest {
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_device_command_delivery'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_context_observation_cache'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_context_place_pending'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_accessibility_runs'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_accessibility_audit'", null).use { it.moveToFirst() })
 		}
 	}
 }
