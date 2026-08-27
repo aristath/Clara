@@ -6,10 +6,17 @@ import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Bundle
 import android.provider.AlarmClock
@@ -36,7 +43,9 @@ import clara.app.system.health.PhoneHealthCatalog
 import clara.app.system.health.parsePhoneHealthWrite
 import clara.app.system.notifications.NotificationActionReceiver
 import clara.app.system.notifications.ClaraNotifications
+import clara.app.system.notifications.ClaraNotificationListenerService
 import clara.app.system.notifications.stableLocalNotificationId
+import clara.app.system.notifications.PhoneNotificationAccess
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
@@ -45,6 +54,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -53,6 +63,7 @@ import kotlinx.serialization.json.put
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.MonthDay
+import kotlin.math.roundToInt
 
 data class PhoneContactLabeledValue(
 	val value: String,
@@ -95,6 +106,13 @@ data class PhoneDeviceCommand(
 	val alarmDays: List<Int> = emptyList(),
 	val timerSeconds: Int? = null,
 	val timerMessage: String? = null,
+	val flashlightEnabled: Boolean? = null,
+	val volumeStream: String? = null,
+	val volumeAction: String? = null,
+	val volumeLevelPercent: Int? = null,
+	val mediaAction: String? = null,
+	val mediaPackageName: String? = null,
+	val dndMode: String? = null,
 	val healthWrite: PhoneHealthWriteRequest? = null,
 	val accessibilityWorkflow: AccessibilityWorkflow?,
 	val requestedBy: String,
@@ -330,24 +348,30 @@ object PhoneDeviceCommands {
 						command.contactId?.let { contactId ->
 							db.phoneContactProviderReference(contactId)?.let(Uri::parse)
 						}
-					val destination = destinationIntent(command, contactUri)
-					context.startActivity(
-						if (command.kind == "navigation_prepare") {
-							Intent.createChooser(destination, "Choose maps app").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+					val resultMessage =
+						if (command.kind in DIRECT_DEVICE_ACTIONS) {
+							executeDirectDeviceAction(context, command)
 						} else {
-							destination
-						},
-					)
+							val destination = destinationIntent(command, contactUri)
+							context.startActivity(
+								if (command.kind == "navigation_prepare") {
+									Intent.createChooser(destination, "Choose maps app").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+								} else {
+									destination
+								},
+							)
+							when (command.kind) {
+								"message_compose" -> "Messaging app opened"
+								"call_prepare" -> "Dialer opened"
+								"navigation_prepare" -> "Mapping app opened"
+								"alarm_set" -> "Alarm set in the clock app"
+								"timer_start" -> "Timer started in the clock app"
+								else -> "Android Contacts editor opened; saving remains under user control"
+							}
+						}
 					PhoneDeviceCommandResult(
 						"executed",
-						when (command.kind) {
-							"message_compose" -> "Messaging app opened"
-							"call_prepare" -> "Dialer opened"
-							"navigation_prepare" -> "Mapping app opened"
-							"alarm_set" -> "Alarm set in the clock app"
-							"timer_start" -> "Timer started in the clock app"
-							else -> "Android Contacts editor opened; saving remains under user control"
-						},
+						resultMessage,
 					)
 				}.getOrElse { PhoneDeviceCommandResult("failed", it.message ?: "No compatible Android app is available.") }
 			report(appContext, db, commandId, result)
@@ -432,6 +456,10 @@ object PhoneDeviceCommands {
 				"navigation_prepare" -> if (command.navigationMode == "navigate") "Navigate" else "Show on map"
 				"alarm_set" -> "Set alarm"
 				"timer_start" -> "Start timer"
+				"flashlight_set" -> "Change flashlight"
+				"volume_adjust" -> "Change volume"
+				"media_control" -> "Control media"
+				"dnd_set" -> "Change Do Not Disturb"
 				"health_write" -> "Review health record"
 				"accessibility_workflow" -> "Review device control"
 				else -> error("Unsupported phone device command")
@@ -443,6 +471,10 @@ object PhoneDeviceCommands {
 				"navigation_prepare" -> command.navigationLabel ?: command.navigationQuery ?: "Pinned location"
 				"alarm_set" -> alarmSummary(command)
 				"timer_start" -> timerSummary(command)
+				"flashlight_set" -> if (command.flashlightEnabled == true) "Turn on" else "Turn off"
+				"volume_adjust" -> volumeSummary(command)
+				"media_control" -> mediaSummary(command)
+				"dnd_set" -> doNotDisturbLabel(checkNotNull(command.dndMode))
 				"health_write" -> command.healthWrite?.let { PhoneHealthCatalog.require(it.recordType).label } ?: "Health Connect record"
 				"accessibility_workflow" -> command.accessibilityWorkflow?.userRequest ?: "Device control workflow"
 				else -> command.contactDraft?.displayName ?: "Android contact"
@@ -454,6 +486,10 @@ object PhoneDeviceCommands {
 				"navigation_prepare" -> navigationSummary(command)
 				"alarm_set" -> command.alarmMessage ?: "Create this alarm in the phone's clock app."
 				"timer_start" -> command.timerMessage ?: "Start this countdown in the phone's clock app."
+				"flashlight_set" -> "Set the phone flashlight to this exact state."
+				"volume_adjust" -> "Apply this change to the ${command.volumeStream} audio stream."
+				"media_control" -> command.mediaPackageName?.let { "Send this action only to an active session from $it." } ?: "Send this action to Android's highest-priority active media session."
+				"dnd_set" -> "Change Clara's Android Do Not Disturb rule to this exact mode."
 				"health_write" -> "Review exactly what Clara will add to Health Connect. Strong biometric confirmation is required."
 				"accessibility_workflow" -> command.accessibilityWorkflow?.let { "${it.steps.size} reviewed steps in ${it.allowedPackages.size} app(s)" } ?: target
 				else -> contactDraftSummary(checkNotNull(command.contactDraft))
@@ -465,6 +501,7 @@ object PhoneDeviceCommands {
 				command.kind.startsWith("contact_") -> "Android Contacts"
 				command.kind == "navigation_prepare" -> "Mapping app"
 				command.kind == "alarm_set" || command.kind == "timer_start" -> "Clock app"
+				command.kind in DIRECT_DEVICE_ACTIONS -> "Android system"
 				command.kind == "message_compose" -> "Messaging app"
 				else -> "System dialer"
 			}
@@ -772,6 +809,204 @@ fun destinationIntent(
 		else -> error("Unsupported phone device command")
 	}
 
+internal fun executeDirectDeviceAction(
+	context: Context,
+	command: PhoneDeviceCommand,
+): String =
+	when (command.kind) {
+		"flashlight_set" -> setFlashlight(context, checkNotNull(command.flashlightEnabled))
+		"volume_adjust" -> adjustVolume(context, command)
+		"media_control" -> controlMedia(context, command)
+		"dnd_set" -> setDoNotDisturb(context, checkNotNull(command.dndMode))
+		else -> error("Unsupported direct device action")
+	}
+
+private fun setFlashlight(
+	context: Context,
+	enabled: Boolean,
+): String {
+	val manager = context.getSystemService(CameraManager::class.java)
+	val flashCameras =
+		manager.cameraIdList.mapNotNull { id ->
+			val characteristics = manager.getCameraCharacteristics(id)
+			if (characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true) {
+				id to characteristics.get(CameraCharacteristics.LENS_FACING)
+			} else {
+				null
+			}
+		}
+	val cameraId = selectFlashCamera(flashCameras) ?: error("This phone does not expose a flashlight.")
+	manager.setTorchMode(cameraId, enabled)
+	return "Flashlight turned ${if (enabled) "on" else "off"}"
+}
+
+internal fun selectFlashCamera(cameras: List<Pair<String, Int?>>): String? =
+	cameras.firstOrNull { it.second == CameraCharacteristics.LENS_FACING_BACK }?.first ?: cameras.firstOrNull()?.first
+
+private fun adjustVolume(
+	context: Context,
+	command: PhoneDeviceCommand,
+): String {
+	val manager = context.getSystemService(AudioManager::class.java)
+	check(!manager.isVolumeFixed) { "Android reports fixed volume on this device." }
+	val streamName = checkNotNull(command.volumeStream)
+	val stream = volumeStreamType(streamName)
+	val action = checkNotNull(command.volumeAction)
+	try {
+		when (action) {
+			"set" -> {
+				val minimum = manager.getStreamMinVolume(stream)
+				val maximum = manager.getStreamMaxVolume(stream)
+				manager.setStreamVolume(
+					stream,
+					volumeIndex(minimum, maximum, checkNotNull(command.volumeLevelPercent)),
+					AudioManager.FLAG_SHOW_UI,
+				)
+			}
+			"raise" -> manager.adjustStreamVolume(stream, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+			"lower" -> manager.adjustStreamVolume(stream, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+			"mute" -> manager.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
+			"unmute" -> manager.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI)
+			else -> error("Unsupported volume action")
+		}
+	} catch (error: SecurityException) {
+		throw IllegalStateException(
+			"Android blocked this volume change. Grant Do Not Disturb access if it changes the ringer mode.",
+			error,
+		)
+	}
+	val minimum = manager.getStreamMinVolume(stream)
+	val maximum = manager.getStreamMaxVolume(stream)
+	val percent = volumePercent(minimum, maximum, manager.getStreamVolume(stream))
+	return "${streamName.replaceFirstChar(Char::uppercase)} volume is $percent%${if (manager.isStreamMute(stream)) " (muted)" else ""}"
+}
+
+internal fun volumeStreamType(stream: String): Int =
+	when (stream) {
+		"media" -> AudioManager.STREAM_MUSIC
+		"ring" -> AudioManager.STREAM_RING
+		"notification" -> AudioManager.STREAM_NOTIFICATION
+		"alarm" -> AudioManager.STREAM_ALARM
+		else -> error("Unsupported volume stream")
+	}
+
+internal fun volumeIndex(
+	minimum: Int,
+	maximum: Int,
+	percent: Int,
+): Int {
+	require(maximum >= minimum && percent in 0..100)
+	return minimum + ((maximum - minimum) * (percent / 100.0)).roundToInt()
+}
+
+internal fun volumePercent(
+	minimum: Int,
+	maximum: Int,
+	value: Int,
+): Int {
+	require(maximum >= minimum)
+	if (maximum == minimum) return 100
+	return (((value.coerceIn(minimum, maximum) - minimum) * 100.0) / (maximum - minimum)).roundToInt()
+}
+
+private fun controlMedia(
+	context: Context,
+	command: PhoneDeviceCommand,
+): String {
+	check(PhoneNotificationAccess(context).listenerGranted()) {
+		"Notification access is required to control active media sessions."
+	}
+	val manager = context.getSystemService(MediaSessionManager::class.java)
+	val listener = ComponentName(context, ClaraNotificationListenerService::class.java)
+	val sessions = manager.getActiveSessions(listener)
+	val controller =
+		(
+			command.mediaPackageName?.let { packageName -> sessions.firstOrNull { it.packageName == packageName } }
+				?: if (command.mediaPackageName == null) sessions.firstOrNull() else null
+		)
+			?: error(
+				command.mediaPackageName?.let { "No active media session belongs to $it." }
+					?: "No active media session is available.",
+			)
+	val requested = checkNotNull(command.mediaAction)
+	val action =
+		if (requested == "toggle") {
+			if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) "pause" else "play"
+		} else {
+			requested
+		}
+	val requiredAction = mediaPlaybackAction(action)
+	check(controller.playbackState?.actions?.and(requiredAction) != 0L) {
+		"${controller.packageName} does not currently support ${mediaActionLabel(action).lowercase()}."
+	}
+	dispatchMediaControl(controller, action)
+	return "${mediaActionLabel(action)} sent to ${controller.packageName}"
+}
+
+internal fun mediaPlaybackAction(action: String): Long =
+	when (action) {
+		"play" -> PlaybackState.ACTION_PLAY
+		"pause" -> PlaybackState.ACTION_PAUSE
+		"next" -> PlaybackState.ACTION_SKIP_TO_NEXT
+		"previous" -> PlaybackState.ACTION_SKIP_TO_PREVIOUS
+		"stop" -> PlaybackState.ACTION_STOP
+		else -> error("Unsupported media action")
+	}
+
+private fun dispatchMediaControl(
+	controller: MediaController,
+	action: String,
+) {
+	when (action) {
+		"play" -> controller.transportControls.play()
+		"pause" -> controller.transportControls.pause()
+		"next" -> controller.transportControls.skipToNext()
+		"previous" -> controller.transportControls.skipToPrevious()
+		"stop" -> controller.transportControls.stop()
+		else -> error("Unsupported media action")
+	}
+}
+
+private fun setDoNotDisturb(
+	context: Context,
+	mode: String,
+): String {
+	val manager = context.getSystemService(NotificationManager::class.java)
+	check(manager.isNotificationPolicyAccessGranted) {
+		"Do Not Disturb access is off. Enable it in Clara's Phone access settings."
+	}
+	manager.setInterruptionFilter(doNotDisturbFilter(mode))
+	return "Clara's Do Not Disturb rule is ${doNotDisturbLabel(mode).lowercase()}"
+}
+
+internal fun doNotDisturbFilter(mode: String): Int =
+	when (mode) {
+		"off" -> NotificationManager.INTERRUPTION_FILTER_ALL
+		"priority" -> NotificationManager.INTERRUPTION_FILTER_PRIORITY
+		"alarms_only" -> NotificationManager.INTERRUPTION_FILTER_ALARMS
+		"total_silence" -> NotificationManager.INTERRUPTION_FILTER_NONE
+		else -> error("Unsupported Do Not Disturb mode")
+	}
+
+private fun mediaActionLabel(action: String): String =
+	when (action) {
+		"play" -> "Play"
+		"pause" -> "Pause"
+		"next" -> "Next track"
+		"previous" -> "Previous track"
+		"stop" -> "Stop"
+		else -> error("Unsupported media action")
+	}
+
+private fun doNotDisturbLabel(mode: String): String =
+	when (mode) {
+		"off" -> "Off"
+		"priority" -> "Priority only"
+		"alarms_only" -> "Alarms only"
+		"total_silence" -> "Total silence"
+		else -> error("Unsupported Do Not Disturb mode")
+	}
+
 internal fun navigationUri(command: PhoneDeviceCommand): Uri {
 	require(command.kind == "navigation_prepare")
 	val latitude = command.navigationLatitude
@@ -820,6 +1055,24 @@ private fun timerSummary(command: PhoneDeviceCommand): String {
 		if (minutes > 0) add("$minutes min")
 		if (seconds > 0) add("$seconds sec")
 	}.joinToString(" ")
+}
+
+private fun volumeSummary(command: PhoneDeviceCommand): String {
+	val stream = checkNotNull(command.volumeStream).replaceFirstChar(Char::uppercase)
+	return when (checkNotNull(command.volumeAction)) {
+		"set" -> "$stream · ${checkNotNull(command.volumeLevelPercent)}%"
+		"raise" -> "$stream · raise one step"
+		"lower" -> "$stream · lower one step"
+		"mute" -> "$stream · mute"
+		"unmute" -> "$stream · unmute"
+		else -> error("Unsupported volume action")
+	}
+}
+
+private fun mediaSummary(command: PhoneDeviceCommand): String {
+	val action = checkNotNull(command.mediaAction)
+	val label = if (action == "toggle") "Play or pause" else mediaActionLabel(action)
+	return command.mediaPackageName?.let { "$label · $it" } ?: "$label · active session"
 }
 
 private fun contactEditorIntent(
@@ -941,6 +1194,15 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val alarmDays = if (kind == "alarm_set") row.alarmDays() else emptyList()
 			val timerSeconds = if (kind == "timer_start") row.integer("seconds", 1, 86_400) else null
 			val timerMessage = if (kind == "timer_start") row.boundedString("message", MAX_CLOCK_MESSAGE) else null
+			val flashlightEnabled = if (kind == "flashlight_set") row.boolean("enabled") else null
+			val volumeStream = if (kind == "volume_adjust") row.string("stream")?.takeIf { it in VOLUME_STREAMS } else null
+			val volumeAction = if (kind == "volume_adjust") row.string("action")?.takeIf { it in VOLUME_ACTIONS } else null
+			val volumeLevelPercent = if (kind == "volume_adjust") row.integer("level_percent", 0, 100) else null
+			val mediaAction = if (kind == "media_control") row.string("action")?.takeIf { it in MEDIA_ACTIONS } else null
+			val mediaPackageName =
+				if (kind == "media_control") row.boundedString("package_name", 255)?.takeIf(ANDROID_PACKAGE::matches)
+				else null
+			val dndMode = if (kind == "dnd_set") row.string("mode")?.takeIf { it in DND_MODES } else null
 			val healthWrite = if (kind == "health_write") parsePhoneHealthWrite(row) else null
 			val accessibilityWorkflow = if (kind == "accessibility_workflow") parseAccessibilityWorkflow(row) else null
 			when (kind) {
@@ -963,6 +1225,17 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 					}
 				"alarm_set" -> if (alarmHour == null || alarmMinutes == null) return@runCatching null
 				"timer_start" -> if (timerSeconds == null) return@runCatching null
+				"flashlight_set" -> if (flashlightEnabled == null) return@runCatching null
+				"volume_adjust" -> {
+					if (volumeStream == null || volumeAction == null) return@runCatching null
+					if (volumeAction == "set" && volumeLevelPercent == null) return@runCatching null
+					if (volumeAction != "set" && "level_percent" in row) return@runCatching null
+				}
+				"media_control" -> {
+					if (mediaAction == null) return@runCatching null
+					if ("package_name" in row && mediaPackageName == null) return@runCatching null
+				}
+				"dnd_set" -> if (dndMode == null) return@runCatching null
 				"health_write" -> if (healthWrite == null || confirmationPolicy != "biometric") return@runCatching null
 				"accessibility_workflow" -> {
 					if (accessibilityWorkflow == null || confirmationPolicy == "preauthorized") return@runCatching null
@@ -991,6 +1264,13 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				alarmDays = alarmDays,
 				timerSeconds = timerSeconds,
 				timerMessage = timerMessage,
+				flashlightEnabled = flashlightEnabled,
+				volumeStream = volumeStream,
+				volumeAction = volumeAction,
+				volumeLevelPercent = volumeLevelPercent,
+				mediaAction = mediaAction,
+				mediaPackageName = mediaPackageName,
+				dndMode = dndMode,
 				healthWrite = healthWrite,
 				accessibilityWorkflow = accessibilityWorkflow,
 				requestedBy = requestedBy,
@@ -1109,6 +1389,11 @@ private fun JsonObject.integer(
 	return (this[key] as? JsonPrimitive)?.intOrNull?.takeIf { it in min..max } ?: error("$key is invalid")
 }
 
+private fun JsonObject.boolean(key: String): Boolean? {
+	if (key !in this) return null
+	return (this[key] as? JsonPrimitive)?.booleanOrNull ?: error("$key is invalid")
+}
+
 private fun JsonObject.alarmDays(): List<Int> {
 	if ("days" !in this) return emptyList()
 	val values = this["days"] as? JsonArray ?: error("days are invalid")
@@ -1127,9 +1412,15 @@ private fun JsonObject.requestedBy(): String? =
 
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 private val KINDS =
-	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "health_write", "accessibility_workflow")
+	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control", "dnd_set", "health_write", "accessibility_workflow")
 private val CONFIRMATION_POLICIES = setOf("always", "biometric", "preauthorized")
+private val DIRECT_DEVICE_ACTIONS = setOf("flashlight_set", "volume_adjust", "media_control", "dnd_set")
+private val VOLUME_STREAMS = setOf("media", "ring", "notification", "alarm")
+private val VOLUME_ACTIONS = setOf("set", "raise", "lower", "mute", "unmute")
+private val MEDIA_ACTIONS = setOf("play", "pause", "toggle", "next", "previous", "stop")
+private val DND_MODES = setOf("off", "priority", "alarms_only", "total_silence")
 private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+private val ANDROID_PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+$")
 private val URI_SCHEME = Regex("^[a-z][a-z0-9+.-]*:|://", RegexOption.IGNORE_CASE)
 private const val MAX_PHONE = 128
 private const val MAX_EMAIL = 320

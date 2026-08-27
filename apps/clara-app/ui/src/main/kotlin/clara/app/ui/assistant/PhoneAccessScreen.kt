@@ -1,6 +1,7 @@
 package clara.app.ui.assistant
 
 import android.Manifest
+import android.app.NotificationManager
 import android.app.StatusBarManager
 import android.app.role.RoleManager
 import android.content.ComponentName
@@ -86,6 +87,7 @@ internal data class AssistantAccessState(
 	val microphoneGranted: Boolean,
 	val onDeviceSpeechAvailable: Boolean = true,
 	val notificationListenerGranted: Boolean = false,
+	val notificationPolicyGranted: Boolean = false,
 	val notificationCapture: NotificationCapturePreferences = NotificationCapturePreferences(),
 	val notificationSources: List<MirrorDb.PhoneNotificationSource> = emptyList(),
 	val notificationStatus: PhoneNotificationStatus = PhoneNotificationStatus(),
@@ -151,6 +153,7 @@ internal class AndroidAssistantAccess(
 	private val appContext = context.applicationContext
 	private val roles = appContext.getSystemService(RoleManager::class.java)
 	private val notifications = PhoneNotificationAccess(appContext)
+	private val notificationManager = appContext.getSystemService(NotificationManager::class.java)
 	private val calendars = PhoneCalendarAccess(appContext)
 	private val contacts = PhoneContactAccess(appContext)
 	private val deviceControl = AccessibilityPolicyStore(appContext)
@@ -170,6 +173,7 @@ internal class AndroidAssistantAccess(
 					PackageManager.PERMISSION_GRANTED,
 			onDeviceSpeechAvailable = SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext),
 			notificationListenerGranted = notifications.listenerGranted(),
+			notificationPolicyGranted = notificationManager.isNotificationPolicyAccessGranted,
 			notificationCapture = notifications.capturePreferences(),
 			notificationSources = notifications.sources(),
 			notificationStatus = notifications.status(),
@@ -188,6 +192,11 @@ internal class AndroidAssistantAccess(
 	fun assistantSettingsIntent(): Intent = Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
 
 	fun notificationSettingsIntent(): Intent = notifications.detailSettingsIntent()
+
+	fun notificationPolicySettingsIntent(): Intent =
+		Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).takeIf {
+			it.resolveActivity(appContext.packageManager) != null
+		} ?: Intent(Settings.ACTION_SETTINGS)
 
 	fun applicationSettingsIntent(): Intent =
 		Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${appContext.packageName}"))
@@ -294,6 +303,7 @@ fun PhoneAccessPanel() {
 	var tileRequest by remember { mutableStateOf<QuickSettingsTileRequest?>(null) }
 	var showNotificationSettings by remember { mutableStateOf(false) }
 	var notificationPrimerAction by remember { mutableStateOf<NotificationPrimerAction?>(null) }
+	var showDeviceActionsPrimer by remember { mutableStateOf(false) }
 	var showCalendarPrimer by remember { mutableStateOf(false) }
 	var showCalendarPicker by remember { mutableStateOf(false) }
 	var confirmCalendarDisable by remember { mutableStateOf(false) }
@@ -397,6 +407,7 @@ fun PhoneAccessPanel() {
 		onManageDeviceControl = {
 			if (!state.accessibilityAccess.consented) showDeviceControlPrimer = true else showDeviceControlSettings = true
 		},
+		onManageDeviceActions = { showDeviceActionsPrimer = true },
 		calendarFeedback = calendarFeedback,
 		contactFeedback = contactFeedback,
 		deviceControlFeedback = deviceControlFeedback,
@@ -405,6 +416,17 @@ fun PhoneAccessPanel() {
 		phoneContext = { PhoneContextAccessControl() },
 		phoneHealth = { PhoneHealthAccessControl() },
 	)
+	if (showDeviceActionsPrimer) {
+		DeviceActionsPrimer(
+			dndGranted = state.notificationPolicyGranted,
+			notificationListenerGranted = state.notificationListenerGranted,
+			onOpenDndAccess = {
+				showDeviceActionsPrimer = false
+				context.startActivity(access.notificationPolicySettingsIntent())
+			},
+			onDismiss = { showDeviceActionsPrimer = false },
+		)
+	}
 	if (showDeviceControlPrimer) {
 		DeviceControlPrimer(
 			onContinue = {
@@ -725,6 +747,47 @@ internal fun NotificationAwarenessPrimer(
 }
 
 @Composable
+internal fun DeviceActionsPrimer(
+	dndGranted: Boolean,
+	notificationListenerGranted: Boolean,
+	onOpenDndAccess: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Device actions") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+				Text("Clara can request alarms, timers, flashlight, volume, media controls, and Do Not Disturb through Android's public system APIs.")
+				Text(
+					"Every request shows its exact effect on this phone and waits for your local confirmation. There is no silent device-control mode.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				Text(
+					if (notificationListenerGranted) {
+						"Media-session access is available through your existing Notification awareness grant."
+					} else {
+						"Media controls remain unavailable until you enable Notification awareness."
+					},
+				)
+				Text(
+					if (dndGranted) {
+						"Do Not Disturb access is on. On current Android versions, Clara changes only its own DND rule."
+					} else {
+						"Do Not Disturb is optional and currently off. Android requires a separate special-access grant."
+					},
+				)
+			}
+		},
+		confirmButton = {
+			TextButton(onClick = onOpenDndAccess) { Text(if (dndGranted) "Manage DND access" else "Enable DND access") }
+		},
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+	)
+}
+
+@Composable
 internal fun PhoneAccessPanel(
 	state: AssistantAccessState,
 	onRequestAssistant: () -> Unit,
@@ -736,6 +799,7 @@ internal fun PhoneAccessPanel(
 	onManageCalendars: () -> Unit = {},
 	onManageContacts: () -> Unit = {},
 	onManageDeviceControl: () -> Unit = {},
+	onManageDeviceActions: () -> Unit = {},
 	calendarFeedback: String? = null,
 	contactFeedback: String? = null,
 	deviceControlFeedback: String? = null,
@@ -794,6 +858,17 @@ internal fun PhoneAccessPanel(
 		}
 		deviceControlFeedback?.let {
 			Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
+		AccessRow(
+			title = "Device actions",
+			status =
+				if (state.notificationPolicyGranted) {
+					"Flashlight, volume, media, and Do Not Disturb available"
+				} else {
+					"Flashlight, volume, and media available · Do Not Disturb access off"
+				},
+		) {
+			OutlinedButton(onClick = onManageDeviceActions) { Text("Details") }
 		}
 		AccessRow(
 			title = "Quick prompt tile",

@@ -174,6 +174,50 @@ class PhoneAccessScreenInstrumentedTest {
 	}
 
 	@Test
+	fun deviceActionsExplainPerRequestConfirmationAndSpecialAccess() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				DeviceActionsPrimer(
+					dndGranted = false,
+					notificationListenerGranted = false,
+					onOpenDndAccess = { actions += "dnd" },
+					onDismiss = { actions += "done" },
+				)
+			}
+		}
+
+		compose.onNodeWithText("Every request shows its exact effect", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Media controls remain unavailable", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Do Not Disturb is optional", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Enable DND access").performClick()
+		compose.runOnIdle { assertEquals(listOf("dnd"), actions) }
+	}
+
+	@Test
+	fun phoneAccessReportsEffectiveDirectActionAccess() {
+		compose.setContent {
+			ClaraTheme {
+				PhoneAccessPanel(
+					state =
+						AssistantAccessState(
+							roleAvailable = false,
+							roleHeld = false,
+							microphoneGranted = true,
+							notificationPolicyGranted = true,
+						),
+					onRequestAssistant = {},
+					onRequestMicrophone = {},
+					onOpenAssistantSettings = {},
+					onAddQuickSettingsTile = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Flashlight, volume, media, and Do Not Disturb available").assertIsDisplayed()
+	}
+
+	@Test
 	fun calendarLinkageRequiresAPlainLanguagePrimerBeforeAndroidPermission() {
 		val actions = mutableListOf<String>()
 		compose.setContent {

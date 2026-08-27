@@ -57,6 +57,8 @@ class MainActivitySecurityInstrumentedTest {
 			).isEmpty(),
 		)
 		assertTrue("Clock handoffs require Android's normal SET_ALARM permission", "com.android.alarm.permission.SET_ALARM" in requested)
+		assertTrue("Direct audio control requires Android's normal audio-settings permission", "android.permission.MODIFY_AUDIO_SETTINGS" in requested)
+		assertTrue("Do Not Disturb remains behind Android's special policy access", "android.permission.ACCESS_NOTIFICATION_POLICY" in requested)
 	}
 
 	@Test

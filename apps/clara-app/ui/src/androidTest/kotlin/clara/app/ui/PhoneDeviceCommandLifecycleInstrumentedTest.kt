@@ -5,7 +5,12 @@ import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.AlarmClock
 import android.provider.ContactsContract
 import androidx.test.core.app.ApplicationProvider
@@ -37,6 +42,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class PhoneDeviceCommandLifecycleInstrumentedTest {
@@ -139,6 +147,135 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		timer.notification.actions.first().actionIntent.send()
 		waitForResult(ALARM_ID, "denied")
 		waitForResult(TIMER_ID, "denied")
+	}
+
+	@Test
+	fun directDeviceActionsExposeExactLocalReviewAndRemainInertWhenDenied() {
+		val manager = target.getSystemService(NotificationManager::class.java)
+		MirrorDb(target).use { db ->
+			db.replaceRows(
+				"deviceCommands",
+				mapOf(
+					"deviceCommands:$FLASHLIGHT_ID" to flashlightRow(FLASHLIGHT_ID).toString(),
+					"deviceCommands:$VOLUME_ID" to volumeRow(VOLUME_ID).toString(),
+					"deviceCommands:$MEDIA_ID" to mediaRow(MEDIA_ID).toString(),
+					"deviceCommands:$DND_ID" to dndRow(DND_ID).toString(),
+				),
+			)
+			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 4)
+		}
+		val flashlight = manager.activeNotifications.single { it.tag == "clara:device-command:$FLASHLIGHT_ID" }
+		val volume = manager.activeNotifications.single { it.tag == "clara:device-command:$VOLUME_ID" }
+		val media = manager.activeNotifications.single { it.tag == "clara:device-command:$MEDIA_ID" }
+		val dnd = manager.activeNotifications.single { it.tag == "clara:device-command:$DND_ID" }
+		assertEquals("Change flashlight", flashlight.notification.extras.getString("android.title"))
+		assertEquals("Turn on", flashlight.notification.extras.getString("android.text"))
+		assertEquals("Change volume", volume.notification.extras.getString("android.title"))
+		assertEquals("Media · 35%", volume.notification.extras.getString("android.text"))
+		assertEquals("Control media", media.notification.extras.getString("android.title"))
+		assertEquals("Pause · com.example.player", media.notification.extras.getString("android.text"))
+		assertEquals("Change Do Not Disturb", dnd.notification.extras.getString("android.title"))
+		assertEquals("Alarms only", dnd.notification.extras.getString("android.text"))
+		for (notification in listOf(flashlight, volume, media, dnd)) notification.notification.actions.first().actionIntent.send()
+		waitForResult(FLASHLIGHT_ID, "denied")
+		waitForResult(VOLUME_ID, "denied")
+		waitForResult(MEDIA_ID, "denied")
+		waitForResult(DND_ID, "denied")
+	}
+
+	@Test
+	fun confirmedVolumeActionChangesOnlyTheRequestedAndroidStream() {
+		val audio = target.getSystemService(AudioManager::class.java)
+		val stream = AudioManager.STREAM_MUSIC
+		val original = audio.getStreamVolume(stream)
+		val minimum = audio.getStreamMinVolume(stream)
+		val maximum = audio.getStreamMaxVolume(stream)
+		val expected = minimum + ((maximum - minimum) * 0.35).roundToInt()
+		try {
+			MirrorDb(target).use { db ->
+				db.replaceRows("deviceCommands", mapOf("deviceCommands:$VOLUME_ID" to volumeRow(VOLUME_ID).toString()))
+				PhoneDeviceCommands.reconcile(target, db)
+			}
+			assertEquals(original, audio.getStreamVolume(stream))
+			PhoneDeviceCommands.approve(target, VOLUME_ID)
+			waitForResult(VOLUME_ID, "executed")
+			assertEquals(expected, audio.getStreamVolume(stream))
+		} finally {
+			audio.setStreamVolume(stream, original, 0)
+		}
+	}
+
+	@Test
+	fun DoNotDisturbFailsClosedWithoutAndroidPolicyAccess() {
+		shell("cmd notification disallow_dnd ${target.packageName}")
+		MirrorDb(target).use { db ->
+			db.replaceRows("deviceCommands", mapOf("deviceCommands:$DND_ID" to dndRow(DND_ID).toString()))
+			PhoneDeviceCommands.reconcile(target, db)
+		}
+		PhoneDeviceCommands.approve(target, DND_ID)
+		waitForResult(DND_ID, "failed")
+		assertTrue(resultMessage(DND_ID)?.contains("Do Not Disturb access is off") == true)
+	}
+
+	@Test
+	fun confirmedDoNotDisturbActionUsesAndroidsGrantedPolicyContract() {
+		val manager = target.getSystemService(NotificationManager::class.java)
+		shell("cmd notification allow_dnd ${target.packageName}")
+		try {
+			assertTrue(manager.isNotificationPolicyAccessGranted)
+			manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+			MirrorDb(target).use { db ->
+				db.replaceRows("deviceCommands", mapOf("deviceCommands:$DND_ID" to dndRow(DND_ID).toString()))
+				PhoneDeviceCommands.reconcile(target, db)
+			}
+			PhoneDeviceCommands.approve(target, DND_ID)
+			waitForResult(DND_ID, "executed")
+			assertEquals(NotificationManager.INTERRUPTION_FILTER_ALARMS, manager.currentInterruptionFilter)
+		} finally {
+			if (manager.isNotificationPolicyAccessGranted) {
+				manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+			}
+			shell("cmd notification disallow_dnd ${target.packageName}")
+		}
+	}
+
+	@Test
+	fun confirmedMediaActionTargetsOnlyTheNamedActiveSession() {
+		val listener = "${target.packageName}/clara.app.system.notifications.ClaraNotificationListenerService"
+		val paused = CountDownLatch(1)
+		val session = MediaSession(target, "Clara device-command acceptance")
+		session.setCallback(
+			object : MediaSession.Callback() {
+				override fun onPause() {
+					paused.countDown()
+				}
+			},
+			Handler(Looper.getMainLooper()),
+		)
+		session.setPlaybackState(
+			PlaybackState.Builder()
+				.setState(PlaybackState.STATE_PLAYING, 0, 1f)
+				.setActions(PlaybackState.ACTION_PAUSE)
+				.build(),
+		)
+		session.isActive = true
+		shell("cmd notification allow_listener $listener")
+		try {
+			MirrorDb(target).use { db ->
+				db.replaceRows(
+					"deviceCommands",
+					mapOf("deviceCommands:$MEDIA_ID" to mediaRow(MEDIA_ID, target.packageName).toString()),
+				)
+				PhoneDeviceCommands.reconcile(target, db)
+			}
+			PhoneDeviceCommands.approve(target, MEDIA_ID)
+			assertTrue("The exact active session did not receive pause", paused.await(3, TimeUnit.SECONDS))
+			waitForResult(MEDIA_ID, "executed")
+			assertTrue(resultMessage(MEDIA_ID)?.contains(target.packageName) == true)
+		} finally {
+			session.release()
+			shell("cmd notification disallow_listener $listener")
+		}
 	}
 
 	@Test
@@ -454,6 +591,52 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			put("expires_at", System.currentTimeMillis() + 60_000)
 		}
 
+	private fun flashlightRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "flashlight_set")
+			put("enabled", true)
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
+	private fun volumeRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "volume_adjust")
+			put("stream", "media")
+			put("action", "set")
+			put("level_percent", 35)
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
+	private fun mediaRow(
+		id: String,
+		packageName: String = "com.example.player",
+	) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "media_control")
+			put("action", "pause")
+			put("package_name", packageName)
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
+	private fun dndRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "dnd_set")
+			put("mode", "alarms_only")
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
 	private fun locationRow(id: String) =
 		buildJsonObject {
 			put("id", id)
@@ -501,6 +684,15 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			}
 		}
 
+	private fun resultMessage(commandId: String): String? =
+		MirrorDb(target).use { db ->
+			db.pendingOutbox(limit = 200).firstNotNullOfOrNull { row ->
+				if (row.op != "phone.device.command.result") return@firstNotNullOfOrNull null
+				val payload = row.payloadObject()
+				if (payload["id"]?.jsonPrimitive?.content == commandId) payload["message"]?.jsonPrimitive?.content else null
+			}
+		}
+
 	private fun contactCount(): Int =
 		target.contentResolver
 			.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts._ID), null, null, null)
@@ -535,5 +727,9 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		const val NAVIGATION_ID = "9fd2f986-0c4d-4fb5-82ea-40e4a6ae9674"
 		const val ALARM_ID = "00000000-0000-4000-8000-000000000041"
 		const val TIMER_ID = "00000000-0000-4000-8000-000000000042"
+		const val FLASHLIGHT_ID = "00000000-0000-4000-8000-000000000051"
+		const val VOLUME_ID = "00000000-0000-4000-8000-000000000052"
+		const val MEDIA_ID = "00000000-0000-4000-8000-000000000053"
+		const val DND_ID = "00000000-0000-4000-8000-000000000054"
 	}
 }

@@ -1,5 +1,9 @@
 package clara.app.system.device
 
+import android.app.NotificationManager
+import android.hardware.camera2.CameraCharacteristics
+import android.media.AudioManager
+import android.media.session.PlaybackState
 import clara.app.system.accessibility.AccessibilityAction
 import clara.app.system.accessibility.AccessibilityRisk
 import clara.app.system.accessibility.AccessibilityStep
@@ -158,6 +162,70 @@ class PhoneDeviceCommandsTest {
 			)
 
 		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())
+	}
+
+	@Test
+	fun `parses exact flashlight volume media and Do Not Disturb actions`() {
+		val commands =
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"00000000-0000-4000-8000-000000000041","kind":"flashlight_set","enabled":true,"confirmation_policy":"always","created_at":10,"expires_at":100}""",
+					"""{"id":"00000000-0000-4000-8000-000000000042","kind":"volume_adjust","stream":"media","action":"set","level_percent":35,"confirmation_policy":"always","created_at":20,"expires_at":200}""",
+					"""{"id":"00000000-0000-4000-8000-000000000043","kind":"media_control","action":"pause","package_name":"com.example.player","confirmation_policy":"always","created_at":30,"expires_at":300}""",
+					"""{"id":"00000000-0000-4000-8000-000000000044","kind":"dnd_set","mode":"alarms_only","confirmation_policy":"always","created_at":40,"expires_at":400}""",
+				),
+			)
+
+		assertEquals(listOf("flashlight_set", "volume_adjust", "media_control", "dnd_set"), commands.map(PhoneDeviceCommand::kind))
+		assertEquals(true, commands[0].flashlightEnabled)
+		assertEquals("media", commands[1].volumeStream)
+		assertEquals("set", commands[1].volumeAction)
+		assertEquals(35, commands[1].volumeLevelPercent)
+		assertEquals("pause", commands[2].mediaAction)
+		assertEquals("com.example.player", commands[2].mediaPackageName)
+		assertEquals("alarms_only", commands[3].dndMode)
+		assertTrue(commands.all { it.confirmationPolicy == "always" })
+	}
+
+	@Test
+	fun `rejects malformed direct device actions and preauthorization`() {
+		val rows =
+			listOf(
+				"""{"id":"00000000-0000-4000-8000-000000000045","kind":"flashlight_set","enabled":"yes","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000046","kind":"flashlight_set","enabled":true,"confirmation_policy":"preauthorized","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000047","kind":"volume_adjust","stream":"system","action":"set","level_percent":50,"expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000048","kind":"volume_adjust","stream":"media","action":"set","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000049","kind":"volume_adjust","stream":"media","action":"raise","level_percent":20,"expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000050","kind":"media_control","action":"seek","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000051","kind":"media_control","action":"play","package_name":"https://evil.test","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000052","kind":"dnd_set","mode":"forever","expires_at":100}""",
+			)
+
+		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())
+	}
+
+	@Test
+	fun `maps bounded direct actions to Android contracts`() {
+		assertEquals(
+			"back",
+			selectFlashCamera(
+				listOf(
+					"front" to CameraCharacteristics.LENS_FACING_FRONT,
+					"back" to CameraCharacteristics.LENS_FACING_BACK,
+				),
+			),
+		)
+		assertEquals(null, selectFlashCamera(emptyList()))
+		assertEquals(AudioManager.STREAM_MUSIC, volumeStreamType("media"))
+		assertEquals(AudioManager.STREAM_ALARM, volumeStreamType("alarm"))
+		assertEquals(0, volumeIndex(0, 15, 0))
+		assertEquals(8, volumeIndex(0, 15, 50))
+		assertEquals(15, volumeIndex(0, 15, 100))
+		assertEquals(53, volumePercent(0, 15, 8))
+		assertEquals(PlaybackState.ACTION_PLAY, mediaPlaybackAction("play"))
+		assertEquals(PlaybackState.ACTION_SKIP_TO_PREVIOUS, mediaPlaybackAction("previous"))
+		assertEquals(NotificationManager.INTERRUPTION_FILTER_ALL, doNotDisturbFilter("off"))
+		assertEquals(NotificationManager.INTERRUPTION_FILTER_NONE, doNotDisturbFilter("total_silence"))
 	}
 
 	@Test
