@@ -5,21 +5,21 @@ import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-const label = requiredEnv("CLARA_SMOKE_DEVICE_LABEL", /^[a-zA-Z0-9_.-]+$/)
+const label = requiredEnv("CLARA_SMOKE_DEVICE_LABEL", /^[^\r\n]{1,200}$/)
 const user = requiredEnv("CLARA_SMOKE_USER", /^[a-zA-Z0-9_-]+$/)
 const startedAt = Number(requiredEnv("CLARA_SMOKE_STARTED_AT", /^[0-9]+$/))
 const claraDir = join(homedir(), ".clara")
 const appDb = new Database(join(claraDir, "app.sqlite"), { readonly: true })
 const deviceQuery = appDb.prepare(
 	`SELECT pubkey FROM paired_devices
-	 WHERE label = ? AND user = ? AND created_at >= ? AND revoked = 0
-	 ORDER BY created_at DESC LIMIT 1`,
+	 WHERE label = ? AND user = ? AND (created_at >= ? OR last_seen >= ?) AND revoked = 0
+	 ORDER BY MAX(created_at, COALESCE(last_seen, 0)) DESC LIMIT 1`,
 )
 
 let pubkey = null
 const pairingDeadline = Date.now() + 120_000
 while (Date.now() < pairingDeadline) {
-	pubkey = deviceQuery.get(label, user, startedAt)?.pubkey ?? null
+	pubkey = deviceQuery.get(label, user, startedAt, startedAt)?.pubkey ?? null
 	if (typeof pubkey === "string" && pubkey.length > 0) break
 	await delay(250)
 }

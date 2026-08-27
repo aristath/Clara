@@ -88,15 +88,17 @@ class SignedReleaseClaraTest {
 		device: UiDevice,
 		packageManager: PackageManager,
 	) {
-		val allowNotifications =
-			requireNotNull(device.wait(Until.findObject(By.text("Allow notifications")), PAIRING_TIMEOUT_MS)) {
-				"Clara did not show the notification primer after pairing"
+		if (packageManager.checkPermission(Manifest.permission.POST_NOTIFICATIONS, CLARA_PACKAGE) != PackageManager.PERMISSION_GRANTED) {
+			val allowNotifications =
+				requireNotNull(device.wait(Until.findObject(By.text("Allow notifications")), PAIRING_TIMEOUT_MS)) {
+					"Clara did not show the notification primer after pairing"
+				}
+			clickAction(device, allowNotifications)
+			val systemAllow = requireNotNull(device.wait(Until.findObject(By.text("Allow")), SCREEN_TIMEOUT_MS)) {
+				"Android did not show the notification permission prompt"
 			}
-		clickAction(device, allowNotifications)
-		val systemAllow = requireNotNull(device.wait(Until.findObject(By.text("Allow")), SCREEN_TIMEOUT_MS)) {
-			"Android did not show the notification permission prompt"
+			clickAction(device, systemAllow)
 		}
-		clickAction(device, systemAllow)
 		val permissionDeadline = SystemClock.elapsedRealtime() + SCREEN_TIMEOUT_MS
 		while (
 			packageManager.checkPermission(Manifest.permission.POST_NOTIFICATIONS, CLARA_PACKAGE) != PackageManager.PERMISSION_GRANTED &&
