@@ -2,8 +2,20 @@ import { randomUUID } from "node:crypto"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { getSessionsHandle } from "$lib/server/core/user-db"
 
-export type PhoneDeviceCommandKind = "message_compose" | "call_prepare" | "contact_create" | "contact_edit"
-export type PhoneDeviceCommandStatus = "pending_confirmation" | "executed" | "denied" | "expired" | "failed"
+export type PhoneDeviceCommandKind =
+	| "message_compose"
+	| "call_prepare"
+	| "contact_create"
+	| "contact_edit"
+	| "location_current"
+	| "navigation_prepare"
+export type PhoneDeviceCommandStatus =
+	| "pending_confirmation"
+	| "pending_execution"
+	| "executed"
+	| "denied"
+	| "expired"
+	| "failed"
 
 export interface PhoneContactLabeledValue {
 	value: string
@@ -31,6 +43,15 @@ export type PhoneDeviceCommandRequest =
 	| { kind: "call_prepare"; phoneNumber: string }
 	| { kind: "contact_create"; draft: PhoneContactDraft }
 	| { kind: "contact_edit"; contactId: string; draft: PhoneContactDraft }
+	| { kind: "location_current"; precision: "approximate" | "precise" }
+	| {
+			kind: "navigation_prepare"
+			query?: string
+			latitude?: number
+			longitude?: number
+			label?: string
+			mode: "show" | "navigate"
+	  }
 
 export interface PhoneDeviceCommand {
 	id: string
@@ -39,7 +60,7 @@ export interface PhoneDeviceCommand {
 	payload_json: string
 	status: PhoneDeviceCommandStatus
 	requested_by: string
-	confirmation_policy: "always"
+	confirmation_policy: "always" | "preauthorized"
 	completed_by: string | null
 	created_at: number
 	expires_at: number
@@ -58,6 +79,7 @@ const MAX_CONTACT_NOTES = 4_000
 const MAX_MESSAGE_BODY = 4_000
 const MAX_RESULT_MESSAGE = 1_000
 const MAX_REQUESTED_BY = 200
+const MAX_NAVIGATION_QUERY = 500
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const PHONE = /^[0-9+*#(). \t-]+$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -178,7 +200,41 @@ function normalizedPayload(request: PhoneDeviceCommandRequest): Record<string, u
 		if (!CONTACT_ID.test(contactId)) throw new Error("phone_contact_id_invalid")
 		return { contact_id: contactId, ...contactDraft(request.draft) }
 	}
+	if (request.kind === "location_current") {
+		if (request.precision !== "approximate" && request.precision !== "precise") {
+			throw new Error("location_precision_invalid")
+		}
+		return { precision: request.precision }
+	}
+	if (request.kind === "navigation_prepare") {
+		if (request.mode !== "show" && request.mode !== "navigate") throw new Error("navigation_mode_invalid")
+		const query = bounded(request.query, MAX_NAVIGATION_QUERY, "navigation_query_invalid")
+		if (query && (/^[a-z][a-z0-9+.-]*:/i.test(query) || query.includes("://"))) {
+			throw new Error("navigation_query_invalid")
+		}
+		const latitude = request.latitude
+		const longitude = request.longitude
+		if ((latitude === undefined) !== (longitude === undefined)) throw new Error("navigation_location_invalid")
+		if (latitude !== undefined && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
+			throw new Error("navigation_location_invalid")
+		}
+		if (longitude !== undefined && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
+			throw new Error("navigation_location_invalid")
+		}
+		if (!query && latitude === undefined) throw new Error("navigation_destination_required")
+		const label = bounded(request.label, MAX_CONTACT_NAME, "navigation_label_invalid")
+		return {
+			mode: request.mode,
+			...(query ? { query } : {}),
+			...(latitude !== undefined ? { latitude, longitude } : {}),
+			...(label ? { label } : {}),
+		}
+	}
 	throw new Error("phone_device_command_kind_invalid")
+}
+
+function pendingStatusSql(): string {
+	return "('pending_confirmation', 'pending_execution')"
 }
 
 function expireCommand(id: string, devicePubkey: string, now: number, db: DatabaseType): boolean {
@@ -186,7 +242,7 @@ function expireCommand(id: string, devicePubkey: string, now: number, db: Databa
 		db
 			.prepare(
 				`UPDATE phone_device_commands SET status = 'expired', completed_at = ?, result_json = NULL
-				 WHERE id = ? AND device_pubkey = ? AND status = 'pending_confirmation' AND expires_at <= ?`,
+				 WHERE id = ? AND device_pubkey = ? AND status IN ${pendingStatusSql()} AND expires_at <= ?`,
 			)
 			.run(now, id, devicePubkey, now).changes === 1
 	)
@@ -208,20 +264,21 @@ export function queuePhoneDeviceCommand(
 		.prepare(
 			`SELECT * FROM phone_device_commands
 			 WHERE device_pubkey = ? AND kind = ? AND payload_json = ?
-			   AND status = 'pending_confirmation' AND expires_at > ?
+			   AND status IN ${pendingStatusSql()} AND expires_at > ?
 			 ORDER BY created_at DESC LIMIT 1`,
 		)
 		.get(target, request.kind, payloadJson, now) as PhoneDeviceCommand | undefined
 	if (existing) return existing
 
+	const preauthorized = request.kind === "location_current"
 	const command: PhoneDeviceCommand = {
 		id: randomUUID(),
 		device_pubkey: target,
 		kind: request.kind,
 		payload_json: payloadJson,
-		status: "pending_confirmation",
+		status: preauthorized ? "pending_execution" : "pending_confirmation",
 		requested_by: requester,
-		confirmation_policy: "always",
+		confirmation_policy: preauthorized ? "preauthorized" : "always",
 		completed_by: null,
 		created_at: now,
 		expires_at: now + COMMAND_TTL_MS,
@@ -254,12 +311,12 @@ export function pendingPhoneDeviceCommands(
 ): Record<string, unknown>[] {
 	db.prepare(
 		`UPDATE phone_device_commands SET status = 'expired', completed_at = ?, result_json = NULL
-		 WHERE device_pubkey = ? AND status = 'pending_confirmation' AND expires_at <= ?`,
+		 WHERE device_pubkey = ? AND status IN ${pendingStatusSql()} AND expires_at <= ?`,
 	).run(now, devicePubkey, now)
 	const rows = db
 		.prepare(
 			`SELECT * FROM phone_device_commands
-			 WHERE device_pubkey = ? AND status = 'pending_confirmation' AND expires_at > ?
+			 WHERE device_pubkey = ? AND status IN ${pendingStatusSql()} AND expires_at > ?
 			 ORDER BY created_at, id`,
 		)
 		.all(devicePubkey, now) as PhoneDeviceCommand[]
@@ -286,14 +343,31 @@ export function completePhoneDeviceCommand(
 		throw new Error("phone_device_command_status_invalid")
 	}
 	if (expireCommand(payload.id, devicePubkey, now, db)) return true
+	const command = db
+		.prepare(`SELECT kind FROM phone_device_commands WHERE id = ? AND device_pubkey = ?`)
+		.get(payload.id, devicePubkey) as Pick<PhoneDeviceCommand, "kind"> | undefined
+	const observationId = typeof payload.observation_id === "string" ? payload.observation_id.toLowerCase() : ""
+	if (status === "executed" && command?.kind === "location_current") {
+		if (!UUID.test(observationId)) return false
+		const observation = db
+			.prepare(
+				`SELECT 1 FROM phone_context_observations
+				 WHERE device_pubkey = ? AND id = ? AND kind = 'location'`,
+			)
+			.get(devicePubkey, observationId)
+		if (!observation) return false
+	}
 	const message = typeof payload.message === "string" ? payload.message.trim().slice(0, MAX_RESULT_MESSAGE) : ""
-	const resultJson = JSON.stringify({ message: status === "expired" ? null : message || null })
+	const resultJson = JSON.stringify({
+		message: status === "expired" ? null : message || null,
+		...(observationId ? { observation_id: observationId } : {}),
+	})
 	return (
 		db
 			.prepare(
 				`UPDATE phone_device_commands
 				 SET status = ?, completed_at = ?, completed_by = 'android_device', result_json = ?
-				 WHERE id = ? AND device_pubkey = ? AND status = 'pending_confirmation' AND expires_at > ?`,
+				 WHERE id = ? AND device_pubkey = ? AND status IN ${pendingStatusSql()} AND expires_at > ?`,
 			)
 			.run(status, now, resultJson, payload.id, devicePubkey, now).changes === 1
 	)
@@ -307,7 +381,7 @@ export function phoneDeviceCommandStatus(
 	if (!UUID.test(id)) return null
 	db.prepare(
 		`UPDATE phone_device_commands SET status = 'expired', completed_at = ?, result_json = NULL
-		 WHERE id = ? AND status = 'pending_confirmation' AND expires_at <= ?`,
+		 WHERE id = ? AND status IN ${pendingStatusSql()} AND expires_at <= ?`,
 	).run(now, id, now)
 	const row = db.prepare(`SELECT * FROM phone_device_commands WHERE id = ?`).get(id) as PhoneDeviceCommand | undefined
 	if (!row) return null
@@ -325,5 +399,6 @@ export function phoneDeviceCommandStatus(
 		expires_at: row.expires_at,
 		completed_at: row.completed_at,
 		message: typeof result.message === "string" ? result.message : null,
+		observation_id: typeof result.observation_id === "string" ? result.observation_id : null,
 	}
 }

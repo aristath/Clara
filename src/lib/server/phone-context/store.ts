@@ -329,8 +329,9 @@ function normalizeApprovedBluetoothDevices(value: unknown): { id: string; name: 
 
 function normalizeBluetooth(value: unknown, preferences: PhoneContextPreferences): Record<string, unknown>[] {
 	if (value === undefined) return []
-	if (!preferences.bluetoothEnabled) throw new Error("phone_context_bluetooth_not_approved")
 	if (!Array.isArray(value) || value.length > 20) throw new Error("phone_context_bluetooth_invalid")
+	if (value.length === 0) return []
+	if (!preferences.bluetoothEnabled) throw new Error("phone_context_bluetooth_not_approved")
 	const approved = new Map(preferences.approvedBluetoothDevices.map((device) => [device.id, device.name]))
 	return value.map((entry) => {
 		const row = requiredObject(entry, "phone_context_bluetooth_invalid")

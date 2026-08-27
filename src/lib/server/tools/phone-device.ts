@@ -22,7 +22,7 @@ interface CallArgs extends DeviceArgs {
 	phone_number?: unknown
 }
 
-function optionalDeviceId(value: unknown): number | undefined {
+export function optionalPhoneDeviceId(value: unknown): number | undefined {
 	const parsed = optionalFiniteNumberArg(value, "device_id")
 	if (parsed === undefined) return undefined
 	if (!Number.isSafeInteger(parsed) || parsed < 1) throw new Error("phone_device_id_invalid")
@@ -33,7 +33,7 @@ function liveDevices(userId: string, app: AppHandle) {
 	return app.listDevices(userId).filter((device) => !device.revoked)
 }
 
-function resolvePhoneDevice(deviceId: number | undefined, userId: string, app: AppHandle) {
+export function resolvePhoneDevice(deviceId: number | undefined, userId: string, app: AppHandle) {
 	const devices = liveDevices(userId, app)
 	if (deviceId !== undefined) {
 		const selected = devices.find((device) => device.id === deviceId)
@@ -76,7 +76,7 @@ export function queuePhoneMessage(
 	app: AppHandle = getAppHandle(),
 	db: DatabaseType = getSessionsHandle().db,
 ): Record<string, unknown> {
-	const device = resolvePhoneDevice(optionalDeviceId(args.device_id), userId, app)
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const command = queuePhoneDeviceCommand(
 		device.pubkey,
 		{
@@ -97,7 +97,7 @@ export function queuePhoneCall(
 	app: AppHandle = getAppHandle(),
 	db: DatabaseType = getSessionsHandle().db,
 ): Record<string, unknown> {
-	const device = resolvePhoneDevice(optionalDeviceId(args.device_id), userId, app)
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const command = queuePhoneDeviceCommand(
 		device.pubkey,
 		{ kind: "call_prepare", phoneNumber: requiredStringArg(args.phone_number, "phone_number") },

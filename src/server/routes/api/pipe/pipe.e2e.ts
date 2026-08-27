@@ -1040,6 +1040,43 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		expect(stateDeltaOf(state, "contextPlaces").snapshot).toEqual([
 			expect.objectContaining({ id: placeId, name: "Test place" }),
 		])
+
+		const [{ runWithUserContext }, { queuePhoneDeviceCommand }] = await Promise.all([
+			import("$lib/server/core/users"),
+			import("$lib/server/phone-device/commands"),
+		])
+		const locationCommand = runWithUserContext("user-1", () =>
+			queuePhoneDeviceCommand(phonePubkey, { kind: "location_current", precision: "precise" }),
+		)
+		const navigationCommand = runWithUserContext("user-1", () =>
+			queuePhoneDeviceCommand(phonePubkey, {
+				kind: "navigation_prepare",
+				query: "Test place",
+				mode: "navigate",
+			}),
+		)
+		const commands = await sync({})
+		expect(stateDeltaOf(commands, "deviceCommands").snapshot).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					id: locationCommand.id,
+					kind: "location_current",
+					confirmation_policy: "preauthorized",
+				}),
+				expect.objectContaining({
+					id: navigationCommand.id,
+					kind: "navigation_prepare",
+					confirmation_policy: "always",
+				}),
+			]),
+		)
+		expect(
+			await write(
+				"phone.device.command.result",
+				{ id: locationCommand.id, status: "executed", observation_id: observationId },
+				"e2e-phone-location-result-0001",
+			),
+		).toMatchObject({ ok: true, ref: { completed: true } })
 	})
 
 	it("revocation forces re-pairing (G3 lost-device path)", async () => {
