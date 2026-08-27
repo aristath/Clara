@@ -187,6 +187,7 @@ class PrimaryScreensInstrumentedTest {
 			)
 		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
 
+		compose.onAllNodesWithContentDescription("Chat message: Clara").assertCountEquals(2)
 		compose.onNodeWithText("Here is the result").assertIsDisplayed()
 		compose.onNodeWithText("Image · diagram.png").assertIsDisplayed()
 		compose.onAllNodesWithText("\"query\": \"clara\"", substring = true).assertCountEquals(0)
