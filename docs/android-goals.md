@@ -346,6 +346,14 @@ The following scope decisions are settled:
 
 - Open applications, settings pages, links, documents, maps, contacts, compose
   screens, and other supported Android destinations.
+- For Core-requested documents, validate the exact workspace path or immutable
+  asset before queueing; stream only through the authenticated Tor Pipe into
+  private storage; cap, resume, checksum-verify, and atomically publish the
+  download; then show the actual filename, MIME type, and size before a separate
+  local Open action grants the selected Android viewer temporary read-only
+  access. A download alone is not execution, and a changed request, checksum
+  mismatch, missing handler, interruption, expiry, or denial must be reported
+  honestly without retrying an external launch.
 - Execute user-approved notification actions and supported media-session
   controls.
 - Support alarms, timers, flashlight, volume, media playback, and Do Not Disturb
