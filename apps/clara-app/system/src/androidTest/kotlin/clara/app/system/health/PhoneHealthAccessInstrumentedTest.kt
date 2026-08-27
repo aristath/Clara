@@ -231,6 +231,89 @@ class PhoneHealthAccessInstrumentedTest {
 			}
 		}
 
+	@Test
+	fun disableAndRetainedDataDeletionRemainDistinctAndAvailableOffline() =
+		runBlocking {
+			val steps = PhoneHealthCatalog.require("steps")
+			platform.value =
+				PhoneHealthPlatformSnapshot(
+					PhoneHealthAvailability.AVAILABLE,
+					grantedPermissions = setOf(steps.readPermission),
+				)
+			val access = PhoneHealthAccess(context, platform, now = { 1_800_000_000_000 })
+			access.configure(PhoneHealthConfiguration(enabled = true, readTypes = setOf(steps.id), retentionDays = 90))
+			MirrorDb(context).use { db -> db.pendingOutbox().forEach { db.outboxAcked(it.idemKey) } }
+
+			assertEquals(PhoneHealthChangeResult.QUEUED, access.deleteRetainedData(setOf(steps.id)))
+			assertEquals(setOf(steps.id), access.state().desired.readTypes)
+			MirrorDb(context).use { db ->
+				val purge = db.pendingOutbox().single()
+				assertEquals("phone.health.purge", purge.op)
+				assertEquals("types", Json.parseToJsonElement(purge.payload).jsonObject.getValue("scope").jsonPrimitive.content)
+				db.outboxAcked(purge.idemKey)
+			}
+
+			platform.value = PhoneHealthPlatformSnapshot(PhoneHealthAvailability.UNAVAILABLE)
+			assertEquals(PhoneHealthChangeResult.QUEUED, access.disable())
+			assertFalse(access.state().desired.enabled)
+			assertTrue(access.state().desired.readTypes.isEmpty())
+			MirrorDb(context).use { db -> assertEquals("phone.health.configure", db.pendingOutbox().single().op) }
+		}
+
+	@Test
+	fun previewReadsOnlyGrantedTypesAndKeepsFailuresTypeQualified() =
+		runBlocking {
+			val steps = PhoneHealthCatalog.require("steps")
+			val weight = PhoneHealthCatalog.require("weight")
+			val heartRate = PhoneHealthCatalog.require("heart_rate")
+			val requested = mutableListOf<String>()
+			val preview =
+				PhoneHealthPreviewReader(
+					context = context,
+					stateSource = {
+						PhoneHealthAccessState(
+							availability = PhoneHealthAvailability.AVAILABLE,
+							desired = PhoneHealthConfiguration(),
+							effective = PhoneHealthConfiguration(),
+							typeGrants =
+								PhoneHealthCatalog.records.associate { definition ->
+									definition.id to PhoneHealthTypeGrant(read = definition.id != weight.id, write = false)
+								},
+							backgroundReadSupported = true,
+							historyReadSupported = true,
+							backgroundReadGranted = false,
+							historyReadGranted = false,
+							pendingChanges = 0,
+							failedChanges = 0,
+							lastCollectedAt = null,
+							lastSyncedAt = null,
+							error = null,
+						)
+					},
+					source =
+						PhoneHealthPreviewSource { definition, start, end, observedAt ->
+							requested += definition.id
+							assertEquals(30L * 86_400, end.epochSecond - start.epochSecond)
+							if (definition == heartRate) throw SecurityException("revoked")
+							buildJsonObject {
+								put("recordType", definition.id)
+								put("dataOriginPackage", "health.source")
+								put("time", observedAt - 1_000)
+								put("values", buildJsonObject { put("count", 42) })
+							}
+						},
+					now = { 1_800_000_000_000 },
+				)
+
+			val report = preview.preview(setOf(steps.id, weight.id, heartRate.id), 90)
+
+			assertEquals(setOf(steps.id, heartRate.id), requested.toSet())
+			assertEquals(setOf(weight.id), report.unavailableTypes)
+			assertEquals(setOf(heartRate.id), report.errors.keys)
+			assertEquals(listOf(steps.id), report.items.map { it.recordType })
+			assertEquals("health.source", report.items.single().dataOriginPackage)
+		}
+
 	private class MutablePermissionSource : PhoneHealthPermissionSource {
 		var value = PhoneHealthPlatformSnapshot(PhoneHealthAvailability.UNAVAILABLE)
 

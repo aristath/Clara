@@ -79,6 +79,19 @@
 			android:excludeFromRecents="true"
 			android:exported="false" />
 		<activity
+			android:name=".health.HealthPermissionUsageActivity"
+			android:exported="false" />
+		<activity-alias
+			android:name=".HealthPermissionUsage"
+			android:exported="true"
+			android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+			android:targetActivity=".health.HealthPermissionUsageActivity">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+				<category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+			</intent-filter>
+		</activity-alias>
+		<activity
 			android:name=".assistant.VoiceAssistActivity"
 			android:excludeFromRecents="true"
 			android:exported="true"
