@@ -69,6 +69,10 @@ import {
 } from "$lib/server/phone-notifications/store"
 import { completePhoneNotificationCommand } from "$lib/server/phone-notifications/commands"
 import { completePhoneDeviceCommand } from "$lib/server/phone-device/commands"
+import {
+	purgePhoneAccessibilityAudit,
+	upsertPhoneAccessibilityAudit,
+} from "$lib/server/phone-device/accessibility-audit"
 import { configurePhoneCalendars } from "$lib/server/phone-calendar/store"
 import {
 	completePhoneCalendarWrite,
@@ -363,6 +367,15 @@ async function runOp(
 				ok: true,
 				ref: { completed: completePhoneDeviceCommand(payload, devicePubkey) },
 			}
+		}
+		case "phone.accessibility.audit": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const row = upsertPhoneAccessibilityAudit(payload, devicePubkey)
+			return { ok: true, ref: { event_id: row.event_id, command_id: row.command_id } }
+		}
+		case "phone.accessibility.purge": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: purgePhoneAccessibilityAudit(payload, devicePubkey) }
 		}
 		case "phone.calendar.configure": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }

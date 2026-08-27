@@ -72,6 +72,15 @@ export type PhoneAccessibilityStep =
 	  }
 	| {
 			id: string
+			action: "gesture"
+			packageName: string
+			selector: PhoneAccessibilitySelector
+			gesture: "tap" | "swipe_up" | "swipe_down" | "swipe_left" | "swipe_right"
+			durationMs?: number
+			risk?: "ordinary" | "sensitive"
+	  }
+	| {
+			id: string
 			action: "global_action"
 			packageName: string
 			globalAction: "back" | "home" | "recents" | "notifications" | "quick_settings"
@@ -357,6 +366,28 @@ function accessibilityWorkflow(
 				package_name: packageName,
 				...(step.selector ? { selector: accessibilitySelector(step.selector, packageName, false) } : {}),
 				direction: step.direction,
+			}
+		}
+		if (step.action === "gesture") {
+			if (!["tap", "swipe_up", "swipe_down", "swipe_left", "swipe_right"].includes(step.gesture)) {
+				throw new Error("accessibility_gesture_invalid")
+			}
+			const durationMs = step.durationMs ?? 300
+			if (!Number.isSafeInteger(durationMs) || durationMs < 100 || durationMs > 1_000) {
+				throw new Error("accessibility_gesture_duration_invalid")
+			}
+			if (step.risk !== undefined && step.risk !== "ordinary" && step.risk !== "sensitive") {
+				throw new Error("accessibility_risk_invalid")
+			}
+			if (step.risk === "sensitive") sensitive = true
+			return {
+				id,
+				action: step.action,
+				package_name: packageName,
+				selector: accessibilitySelector(step.selector, packageName, true),
+				gesture: step.gesture,
+				duration_ms: durationMs,
+				...(step.risk ? { risk: step.risk } : {}),
 			}
 		}
 		if (step.action === "global_action") {
