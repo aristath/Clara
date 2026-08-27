@@ -5,22 +5,33 @@ import android.content.Intent
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.net.InetSocketAddress
+import java.net.Socket
 
 @RunWith(AndroidJUnit4::class)
 class TorRuntimeInstrumentedTest {
 	private val context = ApplicationProvider.getApplicationContext<Context>()
 
 	@Test
-	fun dataSyncServiceRestartsReuseOneProcessTorRuntime() {
+	fun dataSyncServiceRestartsReuseOneProcessTorRuntime() = runBlocking {
 		TorRuntime.start(context)
 		waitUntil { TorRuntime.serviceIdentityForTest() != null }
 		val identity = TorRuntime.serviceIdentityForTest()
 		val bindAttempts = TorRuntime.bindAttemptsForTest()
 		assertNotNull(identity)
+		val socksPort = TorRuntime.awaitSocksPort(context, 120_000)
+		assertTrue(
+			"Tor runtime published a SOCKS listener that was not accepting connections",
+			Socket().use { socket ->
+				runCatching { socket.connect(InetSocketAddress("127.0.0.1", socksPort), 1_000) }.isSuccess
+			},
+		)
 
 		repeat(2) {
 			context.startForegroundService(Intent(context, DataSyncService::class.java))

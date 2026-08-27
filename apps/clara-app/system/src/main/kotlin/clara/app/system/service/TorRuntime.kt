@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import net.freehaven.tor.control.TorControlConnection
 import org.torproject.jni.TorService
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -48,6 +51,7 @@ internal object TorRuntime {
 	private var binding = false
 	private var bound = false
 	private var service: TorService? = null
+	private var recoveryControl: RecoveryControl? = null
 	private var poll: Job? = null
 	private var receiverRegistered = false
 	private var bindAttempts = 0
@@ -68,7 +72,10 @@ internal object TorRuntime {
 			}
 
 			override fun onServiceDisconnected(name: ComponentName) {
-				synchronized(lock) { service = null }
+				synchronized(lock) {
+					service = null
+					closeRecoveryControlLocked()
+				}
 				poll?.cancel()
 				mutableState.value = TorRuntimeState()
 			}
@@ -78,6 +85,7 @@ internal object TorRuntime {
 				if (context != null) runCatching { context.unbindService(this) }
 				synchronized(lock) {
 					service = null
+					closeRecoveryControlLocked()
 					binding = false
 					bound = false
 				}
@@ -131,6 +139,15 @@ internal object TorRuntime {
 
 	internal fun bindAttemptsForTest(): Int = synchronized(lock) { bindAttempts }
 
+	internal fun socksPortFromInfo(info: String?): Int? =
+		info
+			.orEmpty()
+			.splitToSequence(' ')
+			.map { it.trim().removeSurrounding("\"") }
+			.filterNot { it.startsWith("unix:") }
+			.mapNotNull { it.substringAfterLast(':', missingDelimiterValue = "").toIntOrNull() }
+			.firstOrNull { it in 1..65535 }
+
 	private fun startPolling() {
 		poll?.cancel()
 		poll =
@@ -141,13 +158,69 @@ internal object TorRuntime {
 						mutableState.value = TorRuntimeState()
 						return@launch
 					}
-					val port = runCatching { active.getSocksPort() }.getOrDefault(-1)
-					val phase = runCatching { active.getInfo("status/bootstrap-phase") }.getOrNull()
+					val control = controlConnection(active)
+					val phase = runCatching { control?.getInfo("status/bootstrap-phase") }.getOrNull()
+					val port =
+						runCatching { socksPortFromInfo(control?.getInfo("net/listeners/socks")) }
+							.getOrNull()
+							?: -1
 					val ready = port > 0 && isBootstrapComplete(phase) && socksListenerReady(port)
 					mutableState.value = TorRuntimeState(alive = true, socksPort = port.takeIf { ready })
 					delay(500)
 				}
 			}
+	}
+
+	/**
+	 * tor-android 0.4.9.11 can observe creation of its control socket before
+	 * that socket is accepting connections. Its single connection attempt then
+	 * fails permanently even though Tor itself continues running. Prefer the
+	 * library's controller when it is available; otherwise attach a second
+	 * controller to Tor's app-private Unix socket and keep the same daemon.
+	 */
+	private fun controlConnection(active: TorService): TorControlConnection? {
+		active.torControlConnection?.let { upstream ->
+			synchronized(lock) { closeRecoveryControlLocked() }
+			return upstream
+		}
+		synchronized(lock) { recoveryControl?.let { return it.connection } }
+		val context = synchronized(lock) { appContext } ?: return null
+		val recovered = runCatching { connectRecoveryControl(context) }.getOrNull() ?: return null
+		return synchronized(lock) {
+			if (service !== active) {
+				recovered.close()
+				null
+			} else {
+				recoveryControl?.close()
+				recoveryControl = recovered
+				Log.i(TAG, "Recovered Tor control connection through the app-private Unix socket")
+				recovered.connection
+			}
+		}
+	}
+
+	private fun connectRecoveryControl(context: Context): RecoveryControl {
+		val controlSocket =
+			java.io.File(
+				java.io.File(context.getDir(TorService::class.java.simpleName, Context.MODE_PRIVATE), "data"),
+				"ControlSocket",
+			)
+		val socket = LocalSocket()
+		try {
+			socket.connect(LocalSocketAddress(controlSocket.absolutePath, LocalSocketAddress.Namespace.FILESYSTEM))
+			val connection = TorControlConnection(socket.inputStream, socket.outputStream)
+			connection.launchThread(true)
+			connection.authenticate(byteArrayOf())
+			return RecoveryControl(socket, connection)
+		} catch (failure: Throwable) {
+			runCatching { socket.close() }
+			throw failure
+		}
+	}
+
+	private fun closeRecoveryControlLocked() {
+		recoveryControl?.close()
+		recoveryControl = null
 	}
 
 	private fun registerErrorReceiver(context: Context) {
@@ -178,4 +251,13 @@ internal object TorRuntime {
 		}.isSuccess
 
 	private val TOR_BOOTSTRAP_COMPLETE = Regex("(?:^|\\s)PROGRESS=100(?:\\s|$)")
+
+	private data class RecoveryControl(
+		val socket: LocalSocket,
+		val connection: TorControlConnection,
+	) {
+		fun close() {
+			runCatching { socket.close() }
+		}
+	}
 }

@@ -16,6 +16,16 @@ class ClaraBackgroundSyncTest {
 	}
 
 	@Test
+	fun `Tor runtime parses every valid TCP socks listener representation`() {
+		assertEquals(9050, TorRuntime.socksPortFromInfo("\"127.0.0.1:9050\""))
+		assertEquals(39051, TorRuntime.socksPortFromInfo("\"[::1]:39051\""))
+		assertEquals(9150, TorRuntime.socksPortFromInfo("\"unix:/data/local/tor.sock\" \"127.0.0.1:9150\""))
+		assertEquals(null, TorRuntime.socksPortFromInfo(null))
+		assertEquals(null, TorRuntime.socksPortFromInfo("\"unix:/data/local/tor.sock\""))
+		assertEquals(null, TorRuntime.socksPortFromInfo("\"127.0.0.1:70000\""))
+	}
+
+	@Test
 	fun `bounded catch-up always acquires Tor before dialing the onion`() =
 		runTest {
 			val endpoint = BoxEndpoint("a".repeat(56) + ".onion", 4100)
