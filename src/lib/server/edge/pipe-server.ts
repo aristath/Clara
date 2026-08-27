@@ -249,6 +249,10 @@ async function handleFilePut(conn: ConnectionState, frame: PipeFrame): Promise<v
 				fileSha256: stringField(frame.fileSha256),
 				overwrite: frame.overwrite === true,
 				transcribeAudio: frame.transcribeAudio === true,
+				transcriptionProfile:
+					typeof frame.transcriptionProfile === "string"
+						? (frame.transcriptionProfile as "voice_note" | "meeting")
+						: undefined,
 			}),
 		)
 		sendFrame(conn, { t: "file.put.ack", req: frame.seq, ...ack })

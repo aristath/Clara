@@ -64,6 +64,7 @@ describe("voice-note pipe upload", () => {
 			expect.stringMatching(new RegExp(`${uploadId}\\.part$`)),
 			"audio/mp4",
 			sha256,
+			"voice_note",
 			expect.any(AbortSignal),
 		)
 		expect(readFileSync(join(root, init.path))).toEqual(bytes)
@@ -110,7 +111,50 @@ describe("voice-note pipe upload", () => {
 		expect(readFileSync(join(root, init.path))).toEqual(bytes)
 	})
 
-	it("rejects transcription flags on non-audio and oversized inputs before reserving space", async () => {
+	it("passes the durable meeting profile into long-form transcription", async () => {
+		const { uploads } = await loadUploads()
+		const bytes = Buffer.from("meeting audio")
+		const sha256 = createHash("sha256").update(bytes).digest("hex")
+		const uploadId = "12121212-3434-4567-8abc-121212121212"
+		const transcribeAudio = vi.fn(() =>
+			Promise.resolve({
+				transcript: "Opening remarks.",
+				language: "en",
+				durationMs: 2_000,
+				transcriptionModel: "test",
+				transcriptionStatus: "complete" as const,
+				segments: [{ startMs: 0, endMs: 2_000, text: "Opening remarks." }],
+			}),
+		)
+		await uploads.beginPipeUpload("ari", {
+			uploadId,
+			source: "workspace",
+			path: `Incoming/Android/${uploadId}/Meeting.m4a`,
+			filename: "Meeting.m4a",
+			mimeType: "audio/mp4",
+			sizeBytes: bytes.length,
+			fileSha256: sha256,
+			overwrite: false,
+			transcribeAudio: true,
+			transcriptionProfile: "meeting",
+		})
+
+		await expect(
+			uploads.appendPipeUpload("ari", uploadId, 0, bytes, true, { transcribeAudio }),
+		).resolves.toMatchObject({
+			complete: true,
+			result: { segments: [{ startMs: 0, endMs: 2_000, text: "Opening remarks." }] },
+		})
+		expect(transcribeAudio).toHaveBeenCalledWith(
+			expect.stringMatching(new RegExp(`${uploadId}\\.part$`)),
+			"audio/mp4",
+			sha256,
+			"meeting",
+			expect.any(AbortSignal),
+		)
+	})
+
+	it("validates short and long transcription profiles before reserving space", async () => {
 		const { uploads } = await loadUploads()
 		const base = {
 			uploadId: "99999999-2222-4333-8444-555555555555",
@@ -135,6 +179,37 @@ describe("voice-note pipe upload", () => {
 				sizeBytes: 64 * 1024 * 1024 + 1,
 			}),
 		).rejects.toMatchObject({ reason: "audio_size_invalid" })
+		await expect(
+			uploads.beginPipeUpload("ari", {
+				...base,
+				uploadId: "77777777-2222-4333-8444-555555555555",
+				filename: "meeting.m4a",
+				path: "Incoming/meeting.m4a",
+				mimeType: "audio/mp4",
+				sizeBytes: 64 * 1024 * 1024 + 1,
+				transcriptionProfile: "meeting",
+			}),
+		).resolves.toMatchObject({ nextOffset: 0 })
+		await expect(
+			uploads.beginPipeUpload("ari", {
+				...base,
+				uploadId: "66666666-2222-4333-8444-555555555555",
+				filename: "meeting.m4a",
+				path: "Incoming/meeting-too-large.m4a",
+				mimeType: "audio/mp4",
+				sizeBytes: 256 * 1024 * 1024 + 1,
+				transcriptionProfile: "meeting",
+			}),
+		).rejects.toMatchObject({ reason: "audio_size_invalid" })
+		await expect(
+			uploads.beginPipeUpload("ari", {
+				...base,
+				uploadId: "55555555-2222-4333-8444-555555555555",
+				mimeType: "audio/mp4",
+				transcribeAudio: false,
+				transcriptionProfile: "meeting",
+			}),
+		).rejects.toMatchObject({ reason: "invalid_transcription_profile" })
 	})
 
 	it("aborts transcription immediately and removes staging on explicit cancellation", async () => {
@@ -146,7 +221,13 @@ describe("voice-note pipe upload", () => {
 		let markStarted!: () => void
 		const started = new Promise<void>((resolve) => (markStarted = resolve))
 		const transcribeAudio = vi.fn(
-			(_stagedPath: string, _mimeType: string, _sha256: string, signal?: AbortSignal) =>
+			(
+				_stagedPath: string,
+				_mimeType: string,
+				_sha256: string,
+				_profile: "voice_note" | "meeting",
+				signal?: AbortSignal,
+			) =>
 				new Promise<never>((_resolve, reject) => {
 					markStarted()
 					signal?.addEventListener(

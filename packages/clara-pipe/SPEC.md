@@ -283,6 +283,14 @@ cloud service. An authenticated `file.put.cancel` is handled immediately while
 a final chunk is being transcribed: it aborts inference and then removes the
 incomplete staging record.
 
+`transcriptionProfile` is valid only with `transcribeAudio: true`. It is
+`voice_note` by default (at most 30 minutes and 64 MiB), or `meeting` for
+visible long-form recordings (at most six hours and 256 MiB). Meeting audio is
+processed in bounded local chunks; the final acknowledgement also returns
+ordered `{startMs, endMs, text}` transcript `segments`. The profile is part of
+the upload's idempotent identity, so a retry cannot silently change how the
+verified bytes are interpreted.
+
 - `write.ack`: `{ok: true, ref?}` on success (`ref` = created resource, e.g.
   `{messageId, sessionId}`); `{ok: false, error, retryable?}` on failure.
 - **ops** are enumerated by `PIPE_WRITE_OPS` in `src/types.ts`. Chat,

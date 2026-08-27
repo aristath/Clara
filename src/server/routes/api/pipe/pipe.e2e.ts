@@ -736,6 +736,38 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const invalidAsset = await client!.next()
 		expect(invalidAsset.t).toBe("file.put.reject")
 		expect(invalidAsset.reason).toBe("unsupported_image")
+
+		const meetingUploadId = "71111111-2222-4333-8444-555555555555"
+		const meetingInit = {
+			t: "file.put" as const,
+			uploadId: meetingUploadId,
+			source: "workspace",
+			path: "uploaded/meeting.m4a",
+			filename: "meeting.m4a",
+			mimeType: "audio/mp4",
+			sizeBytes: 1,
+			fileSha256: createHash("sha256")
+				.update(Buffer.from([1]))
+				.digest("hex"),
+			transcribeAudio: true,
+			transcriptionProfile: "meeting",
+		}
+		client!.send(meetingInit)
+		expect((await client!.next()).t).toBe("file.put.ack")
+		client!.send({ ...meetingInit, transcriptionProfile: "voice_note" })
+		const profileConflict = await client!.next()
+		expect(profileConflict.t).toBe("file.put.reject")
+		expect(profileConflict.reason).toBe("upload_id_conflict")
+		client!.send({
+			...meetingInit,
+			uploadId: "81111111-2222-4333-8444-555555555555",
+			transcriptionProfile: "other",
+		})
+		const invalidProfile = await client!.next()
+		expect(invalidProfile.t).toBe("file.put.reject")
+		expect(invalidProfile.reason).toBe("invalid_transcription_profile")
+		client!.send({ t: "file.put.cancel", uploadId: meetingUploadId })
+		expect((await client!.next()).cancelled).toBe(true)
 	})
 
 	it("streams a chat run started through the pipe (chat.send → stream.sub)", async () => {

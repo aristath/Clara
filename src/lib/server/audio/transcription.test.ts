@@ -127,6 +127,141 @@ describe("private audio transcription", () => {
 		expect(run).toHaveBeenCalledTimes(1)
 	})
 
+	it("transcribes a long meeting in bounded ordered chunks and caches timestamped segments", async () => {
+		const { root, relativePath, module, config } = await fixture()
+		const calls: { command: string; args: string[] }[] = []
+		const runtime: import("./transcription").AudioTranscriptionRuntime = {
+			run: (command, args) => {
+				calls.push({ command, args })
+				if (command === config.ffprobePath) {
+					return Promise.resolve({
+						stdout: JSON.stringify({ streams: [{}], format: { duration: "2700" } }),
+						stderr: "",
+					})
+				}
+				if (command === config.ffmpegPath) {
+					writeFileSync(args.at(-1)!, Buffer.alloc(100))
+					return Promise.resolve({ stdout: "", stderr: "" })
+				}
+				const outputBase = args[args.indexOf("-of") + 1]
+				const index = Number(outputBase.slice(-4))
+				writeFileSync(
+					`${outputBase}.json`,
+					JSON.stringify({
+						result: { language: index === 1 ? "el" : "en" },
+						transcription: [{ text: ` Part ${index + 1}. `, offsets: { from: 1_000, to: 899_000 } }],
+					}),
+				)
+				return Promise.resolve({ stdout: "", stderr: "" })
+			},
+		}
+		const audioSha = "7".repeat(64)
+
+		const first = await module.transcribeWorkspaceAudio(relativePath, audioSha, {
+			config,
+			runtime,
+			profile: "meeting",
+		})
+		const second = await module.transcribeWorkspaceAudio(relativePath, audioSha, {
+			config,
+			runtime,
+			profile: "meeting",
+		})
+
+		expect(first).toEqual({
+			transcript: "Part 1. Part 2. Part 3.",
+			language: "en",
+			durationMs: 2_700_000,
+			transcriptionModel: "test-multilingual",
+			transcriptionStatus: "complete",
+			segments: [
+				{ startMs: 1_000, endMs: 899_000, text: "Part 1." },
+				{ startMs: 901_000, endMs: 1_799_000, text: "Part 2." },
+				{ startMs: 1_801_000, endMs: 2_699_000, text: "Part 3." },
+			],
+		})
+		expect(second).toEqual(first)
+		expect(calls).toHaveLength(7)
+		expect(
+			calls.filter(({ command }) => command === config.ffmpegPath).map(({ args }) => args.slice(3, 7)),
+		).toEqual([
+			["-ss", "0.000", "-t", "900.000"],
+			["-ss", "900.000", "-t", "900.000"],
+			["-ss", "1800.000", "-t", "900.000"],
+		])
+		expect(readdirSync(join(root, "edge", "audio-transcripts"))).toEqual([
+			`${audioSha}-${config.modelSha256!.slice(0, 16)}-meeting.json`,
+		])
+	})
+
+	it("keeps the six-hour meeting boundary distinct from voice-note limits", async () => {
+		const { relativePath, module, config } = await fixture()
+		const runtime: import("./transcription").AudioTranscriptionRuntime = {
+			run: () =>
+				Promise.resolve({
+					stdout: JSON.stringify({ streams: [{}], format: { duration: "21601" } }),
+					stderr: "",
+				}),
+		}
+
+		await expect(
+			module.transcribeWorkspaceAudio(relativePath, "8".repeat(64), {
+				config,
+				runtime,
+				profile: "meeting",
+			}),
+		).rejects.toMatchObject({ reason: "audio_too_long" })
+	})
+
+	it("resumes long-form inference from private completed chunks after a failure", async () => {
+		const { root, relativePath, module, config } = await fixture()
+		let failSecondChunk = true
+		const whisperChunks: number[] = []
+		const runtime: import("./transcription").AudioTranscriptionRuntime = {
+			run: (command, args) => {
+				if (command === config.ffprobePath) {
+					return Promise.resolve({
+						stdout: JSON.stringify({ streams: [{}], format: { duration: "1800" } }),
+						stderr: "",
+					})
+				}
+				if (command === config.ffmpegPath) {
+					writeFileSync(args.at(-1)!, Buffer.alloc(100))
+					return Promise.resolve({ stdout: "", stderr: "" })
+				}
+				const outputBase = args[args.indexOf("-of") + 1]
+				const index = Number(outputBase.slice(-4))
+				whisperChunks.push(index)
+				if (index === 1 && failSecondChunk) {
+					failSecondChunk = false
+					return Promise.reject(new module.AudioTranscriptionError("transcription_timeout"))
+				}
+				writeFileSync(
+					`${outputBase}.json`,
+					JSON.stringify({
+						result: { language: "en" },
+						transcription: [{ text: `Chunk ${index}.`, offsets: { from: 0, to: 899_000 } }],
+					}),
+				)
+				return Promise.resolve({ stdout: "", stderr: "" })
+			},
+		}
+		const audioSha = "6".repeat(64)
+		const options = { config, runtime, profile: "meeting" as const }
+
+		await expect(module.transcribeWorkspaceAudio(relativePath, audioSha, options)).rejects.toMatchObject({
+			reason: "transcription_timeout",
+		})
+		const cacheRoot = join(root, "edge", "audio-transcripts")
+		expect(readdirSync(cacheRoot)).toContain(`${audioSha}-${config.modelSha256!.slice(0, 16)}-meeting.json.parts`)
+
+		await expect(module.transcribeWorkspaceAudio(relativePath, audioSha, options)).resolves.toMatchObject({
+			transcript: "Chunk 0. Chunk 1.",
+		})
+		expect(whisperChunks).toEqual([0, 1, 1])
+		expect(readdirSync(cacheRoot)).toEqual([`${audioSha}-${config.modelSha256!.slice(0, 16)}-meeting.json`])
+	})
+
 	it("distinguishes a valid silent recording from a failed transcription", async () => {
 		const { relativePath, module, config } = await fixture()
 		const runtime: import("./transcription").AudioTranscriptionRuntime = {

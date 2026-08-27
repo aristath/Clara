@@ -418,6 +418,8 @@ export interface FilePutFrame extends PipeFrame {
 	overwrite?: boolean
 	/** Request private box-side speech transcription before verified workspace publication. */
 	transcribeAudio?: boolean
+	/** Select bounded short-form or chunked long-form transcription. Defaults to voice_note. */
+	transcriptionProfile?: "voice_note" | "meeting"
 }
 
 export interface FilePutChunkFrame extends PipeFrame {
