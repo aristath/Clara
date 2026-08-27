@@ -1,16 +1,21 @@
 package clara.app.ui.assistant
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import clara.app.ui.design.ClaraTheme
+import clara.app.system.accessibility.AccessibilityAppPolicy
+import clara.app.system.accessibility.AccessibilityPolicyState
 import clara.app.system.calendar.DeviceCalendar
 import clara.app.system.calendar.PhoneCalendarAccessState
 import clara.app.system.contacts.PhoneContactAccessState
@@ -807,6 +812,178 @@ class PhoneAccessScreenInstrumentedTest {
 		compose.runOnIdle { assertEquals(listOf("delete"), actions) }
 	}
 
+	@Test
+	fun deviceControlPrimerExplainsScopeVisibilityAndSecurityBoundaries() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				DeviceControlPrimer(onContinue = { actions += "continue" }, onDismiss = {})
+			}
+		}
+		compose.onNodeWithText("You choose the apps", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("stays visibly active", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Password fields", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Allow restricted settings", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Continue to Android").performClick()
+		compose.runOnIdle { assertEquals(listOf("continue"), actions) }
+	}
+
+	@Test
+	fun deviceControlManagerFiltersAppsAndRequiresProtectedAppConfirmationUpstream() {
+		val actions = mutableListOf<String>()
+		val ordinary = AccessibilityAppPolicy("com.example.notes", "Notes", allowed = true)
+		val protected = AccessibilityAppPolicy("com.example.wallet", "Wallet", allowed = false, protectedReason = "Financial app")
+		compose.setContent {
+			ClaraTheme {
+				DeviceControlDialog(
+					state = accessibilityState(service = true, apps = setOf(ordinary.packageName)),
+					apps = listOf(ordinary, protected),
+					auditEvents = 7,
+					onSetAllowed = { app, allowed -> actions += "${app.label}:$allowed" },
+					onOpenAndroidSettings = { actions += "settings" },
+					onOpenAppSettings = { actions += "app-settings" },
+					onDisable = { actions += "disable" },
+					onDelete = { actions += "delete" },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("7 audit events retained", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Financial app · extra confirmation required").assertIsDisplayed()
+		compose.onNodeWithText("Search apps").performTextInput("wall")
+		compose.onAllNodesWithText("Notes").assertCountEquals(0)
+		compose.onNodeWithText("Wallet").performClick()
+		compose.onNodeWithText("Turn off Clara device control").performScrollTo().performClick()
+		compose.onNodeWithText("Delete device-control history").performScrollTo().performClick()
+		compose.runOnIdle {
+			assertEquals(listOf("Wallet:true", "disable", "delete"), actions)
+		}
+	}
+
+	@Test
+	fun deviceControlManagerExposesBothAndroidRecoveryHandoffsWhenServiceIsOff() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				DeviceControlDialog(
+					state = accessibilityState(service = false, consented = true),
+					apps = emptyList(),
+					auditEvents = 0,
+					onSetAllowed = { _, _ -> },
+					onOpenAndroidSettings = { actions += "accessibility-settings" },
+					onOpenAppSettings = { actions += "app-info" },
+					onDisable = {},
+					onDelete = {},
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Android's accessibility service is off. Clara cannot run workflows until it is enabled.").assertIsDisplayed()
+		compose.onNodeWithText("Allow restricted settings", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Open Android accessibility settings").performClick()
+		compose.onNodeWithText("Open Clara app info").performClick()
+		compose.runOnIdle { assertEquals(listOf("accessibility-settings", "app-info"), actions) }
+	}
+
+	@Test
+	fun deviceControlDisableConfirmationPreservesAuditAndRequiresExplicitAction() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				DeviceControlDisableConfirmation(
+					onConfirm = { actions += "disable" },
+					onDismiss = { actions += "keep" },
+				)
+			}
+		}
+
+		compose.onNodeWithText("Existing audit history remains", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Turn off").performClick()
+		compose.runOnIdle { assertEquals(listOf("disable"), actions) }
+	}
+
+	@Test
+	fun deviceControlHistoryDeletionNamesBothCopiesAndRequiresExplicitAction() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				DeviceControlDeleteConfirmation(
+					auditEvents = 3,
+					onConfirm = { actions += "delete" },
+					onDismiss = { actions += "cancel" },
+				)
+			}
+		}
+
+		compose.onNodeWithText("3 local audit events", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("asks Clara Core to delete its copy", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Delete on phone and Clara").performClick()
+		compose.runOnIdle { assertEquals(listOf("delete"), actions) }
+	}
+
+	@Test
+	fun protectedAppConfirmationNamesTheRiskAndDoesNotWeakenWorkflowReview() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				ProtectedDeviceControlConfirmation(
+					app = AccessibilityAppPolicy("com.example.wallet", "Wallet", false, "Financial app"),
+					onConfirm = { actions += "allow" },
+					onDismiss = {},
+				)
+			}
+		}
+		compose.onNodeWithText("Financial app", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("review for every workflow", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Allow deliberately").performClick()
+		compose.runOnIdle { assertEquals(listOf("allow"), actions) }
+	}
+
+	@Test
+	fun deviceControlStatusDistinguishesAndroidGrantLocalConsentAndScope() {
+		assertEquals("Off", deviceControlStatus(accessibilityState(service = false)))
+		assertEquals(
+			"Android service enabled; Clara control remains off",
+			deviceControlStatus(accessibilityState(service = true)),
+		)
+		assertEquals(
+			"Paused; Android accessibility service is off",
+			deviceControlStatus(accessibilityState(service = false, consented = true)),
+		)
+		assertEquals(
+			"On for 1 app",
+			deviceControlStatus(accessibilityState(service = true, consented = true, apps = setOf("com.example.notes"))),
+		)
+	}
+
+	@Test
+	fun phoneAccessSurfaceExposesTheEffectiveDeviceControlScope() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneAccessPanel(
+					state =
+						AssistantAccessState(
+							roleAvailable = false,
+							roleHeld = false,
+							microphoneGranted = true,
+							accessibilityAccess = accessibilityState(true, true, setOf("com.example.notes")),
+						),
+					onRequestAssistant = {},
+					onRequestMicrophone = {},
+					onOpenAssistantSettings = {},
+					onManageDeviceControl = { actions += "manage" },
+					onAddQuickSettingsTile = {},
+				)
+			}
+		}
+		compose.onNodeWithText("On for 1 app").assertIsDisplayed()
+		compose.onNodeWithText("Manage").performClick()
+		compose.runOnIdle { assertEquals(listOf("manage"), actions) }
+	}
+
 	private fun deviceCalendar(
 		id: String,
 		name: String,
@@ -863,4 +1040,10 @@ class PhoneAccessScreenInstrumentedTest {
 		pausedReasons = emptyList(),
 		error = error,
 	)
+
+	private fun accessibilityState(
+		service: Boolean,
+		consented: Boolean = false,
+		apps: Set<String> = emptySet(),
+	) = AccessibilityPolicyState(consented, service, revision = 1, allowedPackages = apps)
 }

@@ -123,6 +123,7 @@ class ClaraAccessibilityService : AccessibilityService() {
 					},
 				)
 				executeStep(db, commandId, step)
+				ensureActiveAuthority(db, command, authorityFingerprint)
 				if (!db.advancePhoneAccessibilityRun(commandId, index)) error("Workflow execution state changed unexpectedly.")
 				audit(db, commandId, step.id, "step_succeeded", step.packageName, buildJsonObject { put("index", index) })
 			}

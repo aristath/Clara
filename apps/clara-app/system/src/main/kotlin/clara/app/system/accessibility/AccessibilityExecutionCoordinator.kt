@@ -32,8 +32,11 @@ object AccessibilityExecutionCoordinator {
 	): Boolean {
 		val appContext = context.applicationContext
 		return MirrorDb(appContext).use { db ->
-			val command = PhoneDeviceCommands.envelope(db, commandId)?.command ?: return@use false
+			val envelope = PhoneDeviceCommands.envelope(db, commandId) ?: return@use false
+			val command = envelope.command
 			val workflow = command.accessibilityWorkflow ?: return@use false
+			val authorityFingerprint = AccessibilityPolicyStore(appContext).authorityFingerprint(envelope.fingerprint)
+			if (!db.recordPhoneAccessibilityReview(commandId, envelope.fingerprint, authorityFingerprint)) return@use false
 			val detail =
 				buildJsonObject {
 					put("user_request", workflow.userRequest)
@@ -58,6 +61,25 @@ object AccessibilityExecutionCoordinator {
 					)
 				}
 			appendAudit(db, command, "reviewed", detail)
+			true
+		}
+	}
+
+	fun denyReviewed(
+		context: Context,
+		commandId: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		val appContext = context.applicationContext
+		return MirrorDb(appContext).use { db ->
+			val command = PhoneDeviceCommands.envelope(db, commandId)?.command ?: return@use false
+			if (command.accessibilityWorkflow == null || command.expiresAt <= now) return@use false
+			val delivery = db.phoneDeviceCommandDeliveries()[commandId]
+			if (delivery?.status != "awaiting" || !db.claimPhoneDeviceCommand(commandId, now)) return@use false
+			appendAudit(db, command, "blocked", buildJsonObject { put("reason", "The user declined this reviewed workflow.") }, now)
+			PhoneDeviceCommands.dismiss(appContext, commandId)
+			PhoneDeviceCommands.report(appContext, db, commandId, PhoneDeviceCommandResult("denied", "Declined on this phone."))
+			true
 		}
 	}
 
@@ -84,9 +106,12 @@ object AccessibilityExecutionCoordinator {
 			if (workflow.risk == AccessibilityRisk.SENSITIVE && !sensitiveConfirmationIsFresh(now, biometricConfirmedAt, command.expiresAt)) {
 				return AccessibilityStartResult.Blocked("Fresh biometric confirmation is required.")
 			}
+			val fingerprint = policy.authorityFingerprint(envelope.fingerprint)
+			if (db.phoneAccessibilityReviewAuthority(commandId) != fingerprint) {
+				return AccessibilityStartResult.Blocked("This workflow or its app permissions changed after review. Review it again before running.")
+			}
 			val delivery = db.phoneDeviceCommandDeliveries()[commandId]
 			if (delivery?.status != "awaiting") return AccessibilityStartResult.Blocked("This workflow was already handled or is no longer pending.")
-			val fingerprint = policy.authorityFingerprint(envelope.fingerprint)
 			if (!db.preparePhoneAccessibilityRun(commandId, fingerprint, biometricConfirmedAt, now)) {
 				return AccessibilityStartResult.Blocked("This workflow was already started and cannot be replayed.")
 			}

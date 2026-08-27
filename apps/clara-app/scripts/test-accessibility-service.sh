@@ -62,6 +62,14 @@ while (( SECONDS < deadline )); do
 done
 adb shell dumpsys accessibility | grep -Fq "clara.app.system.accessibility.ClaraAccessibilityService"
 
+adb shell am broadcast -n "$APP_RECEIVER" --es op seed | grep -Fq "seeded=true"
+adb shell am broadcast -n "$APP_RECEIVER" --es op mutate | grep -Fq "mutated=true"
+changed="$(adb shell am broadcast -n "$APP_RECEIVER" --es op start | tr -d '\r')"
+grep -Fq "changed after review" <<<"$changed"
+changed_status="$(adb shell am broadcast -n "$APP_RECEIVER" --es op status | tr -d '\r')"
+grep -Fq "status=missing" <<<"$changed_status"
+adb shell am broadcast -n "$APP_RECEIVER" --es op cleanup >/dev/null
+
 seed="$(adb shell am broadcast -n "$APP_RECEIVER" --es op seed | tr -d '\r')"
 grep -Fq "seeded=true" <<<"$seed"
 adb shell am start -W -n clara.release.smoke/.AccessibilityFixtureActivity >/dev/null
@@ -159,4 +167,38 @@ while (( SECONDS < deadline )); do
 done
 grep -Fq "status=stopped,step=1" <<<"$status"
 
-printf 'Accessibility service acceptance passed: exact external control, visible active state, safe screen mismatch, user stop, durable completion, and audit.\n'
+adb shell am broadcast -n "$APP_RECEIVER" --es op cleanup >/dev/null
+adb shell am broadcast -n "$SMOKE_RECEIVER" --es op accessibility_reset >/dev/null
+adb shell am broadcast -n "$APP_RECEIVER" --es op seed >/dev/null
+adb shell am force-stop clara.release.smoke
+adb shell am start -W -n clara.release.smoke/.AccessibilityFixtureActivity >/dev/null
+deadline=$((SECONDS + 10))
+while (( SECONDS < deadline )); do
+	if adb shell dumpsys activity activities | grep -F "topResumedActivity=" | grep -Fq "clara.release.smoke"; then
+		break
+	fi
+	sleep 0.1
+done
+adb shell am broadcast -n "$APP_RECEIVER" --es op start | grep -Fq "started=true"
+deadline=$((SECONDS + 5))
+while (( SECONDS < deadline )); do
+	status="$(adb shell am broadcast -n "$APP_RECEIVER" --es op status | tr -d '\r')"
+	if grep -Fq "status=running,step=1" <<<"$status"; then
+		break
+	fi
+	sleep 0.05
+done
+grep -Fq "status=running,step=1" <<<"$status"
+adb shell am broadcast -n "$APP_RECEIVER" --es op revoke | grep -Fq "revoked=true"
+deadline=$((SECONDS + 10))
+while (( SECONDS < deadline )); do
+	status="$(adb shell am broadcast -n "$APP_RECEIVER" --es op status | tr -d '\r')"
+	if grep -Fq "status=failed,step=1" <<<"$status"; then
+		break
+	fi
+	sleep 0.1
+done
+grep -Fq "status=failed,step=1" <<<"$status"
+grep -Fq "app permissions changed" <<<"$status"
+
+printf 'Accessibility service acceptance passed: immutable review, exact external control, visible active state, safe screen mismatch, user stop, live authority revocation, durable completion, and audit.\n'

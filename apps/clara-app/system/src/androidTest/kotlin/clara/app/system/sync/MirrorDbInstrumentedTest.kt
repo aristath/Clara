@@ -305,6 +305,11 @@ class MirrorDbInstrumentedTest {
 				detail = buildJsonObject { put("user_request", request) },
 			)
 		MirrorDb(context).use { db ->
+			assertTrue(db.recordPhoneAccessibilityReview(commandId, "workflow:one", "authority:one", now = 99))
+			assertTrue(db.recordPhoneAccessibilityReview(commandId, "workflow:one", "authority:two", now = 100))
+			assertEquals("authority:two", db.phoneAccessibilityReviewAuthority(commandId))
+			assertFalse(db.recordPhoneAccessibilityReview(commandId, "workflow:changed", "authority:changed", now = 101))
+			assertEquals("authority:two", db.phoneAccessibilityReviewAuthority(commandId))
 			assertTrue(db.preparePhoneAccessibilityRun(commandId, "sha256:one", confirmedAt = 90, now = 100))
 			assertFalse(db.preparePhoneAccessibilityRun(commandId, "sha256:one", confirmedAt = 90, now = 101))
 			assertFalse(db.claimPhoneAccessibilityRun(commandId, "sha256:changed", now = 102))
@@ -330,12 +335,39 @@ class MirrorDbInstrumentedTest {
 		MirrorDb(context).use { reopened ->
 			assertEquals("completed", reopened.phoneAccessibilityRun(commandId)?.status)
 			assertEquals(1, reopened.phoneAccessibilityRun(commandId)?.stepIndex)
+			assertEquals(1, reopened.phoneAccessibilityAuditCount())
 			assertEquals(request, reopened.phoneAccessibilityAudit(commandId).single().detail["user_request"]?.jsonPrimitive?.content)
 			assertTrue(reopened.unfinishedPhoneAccessibilityRuns().isEmpty())
 			reopened.clearPhoneAccessibilityData()
 			assertEquals(null, reopened.phoneAccessibilityRun(commandId))
+			assertEquals(null, reopened.phoneAccessibilityReviewAuthority(commandId))
 			assertTrue(reopened.phoneAccessibilityAudit().isEmpty())
 			assertTrue(reopened.pendingOutbox(now = Long.MAX_VALUE).isEmpty())
+		}
+	}
+
+	@Test
+	fun accessibilityHistoryDeletionPreservesOtherWritesAndQueuesCorePurge() {
+		val commandId = "00000000-0000-4000-8000-000000000023"
+		MirrorDb(context).use { db ->
+			assertTrue(
+				db.appendPhoneAccessibilityAudit(
+					MirrorDb.PhoneAccessibilityAuditEvent(
+						"00000000-0000-4000-8000-000000000024",
+						commandId,
+						eventType = "blocked",
+						occurredAt = 100,
+						detail = buildJsonObject { put("reason", "Declined") },
+					),
+				),
+			)
+			assertTrue(db.enqueueOutbox("todo.create", buildJsonObject { put("title", "Keep") }, "keep-todo"))
+			assertTrue(db.clearPhoneAccessibilityDataAndEnqueuePurge("purge-accessibility"))
+			assertEquals(0, db.phoneAccessibilityAuditCount())
+			assertEquals(
+				listOf("todo.create", "phone.accessibility.purge"),
+				db.pendingOutbox(now = Long.MAX_VALUE).map { it.op },
+			)
 		}
 	}
 
@@ -706,6 +738,7 @@ class MirrorDbInstrumentedTest {
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_context_place_pending'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_accessibility_runs'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_accessibility_audit'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_accessibility_reviews'", null).use { it.moveToFirst() })
 		}
 	}
 }

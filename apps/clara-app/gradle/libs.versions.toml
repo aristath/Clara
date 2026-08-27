@@ -6,6 +6,7 @@ kotlinxSerialization = "1.7.3"
 kotlinxCoroutines = "1.10.1"
 composeBom = "2025.06.01"
 activityCompose = "1.10.1"
+biometric = "1.1.0"
 coreKtx = "1.16.0"
 lifecycle = "2.9.0"
 cameraX = "1.6.1"
@@ -44,6 +45,7 @@ compose-material-icons-extended = { module = "androidx.compose.material:material
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 bcprov-jdk18on = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bcprovJdk18on" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTest" }
