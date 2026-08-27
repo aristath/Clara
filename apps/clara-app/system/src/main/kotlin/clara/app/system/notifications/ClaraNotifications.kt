@@ -253,7 +253,10 @@ internal fun notificationAckBatches(ids: Collection<Long>): List<NotificationAck
 					.getInstance("SHA-256")
 					.digest(canonical.toByteArray(Charsets.UTF_8))
 					.joinToString("") { "%02x".format(it) }
-			NotificationAckBatch(batch, "notification-ack-batch-$digest")
+			NotificationAckBatch(
+				batch,
+				NOTIFICATION_ACK_IDEM_PREFIX + digest.take(PIPE_IDEMPOTENCY_KEY_MAX_LENGTH - NOTIFICATION_ACK_IDEM_PREFIX.length),
+			)
 		}
 		.toList()
 
@@ -280,3 +283,5 @@ private fun problemTag(key: String): String = "clara:problem:$key"
 internal fun notificationTag(item: RemoteNotification): String = "clara:${item.kind}:${item.id}"
 
 private const val MAX_NOTIFICATION_ACK_IDS = 200
+private const val PIPE_IDEMPOTENCY_KEY_MAX_LENGTH = 64
+private const val NOTIFICATION_ACK_IDEM_PREFIX = "notification-ack-batch-"

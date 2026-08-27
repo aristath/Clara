@@ -56,7 +56,8 @@ class ClaraNotificationsTest {
 		assertEquals((1L..450L).toList(), batches.flatMap(NotificationAckBatch::ids))
 		assertEquals(batches, notificationAckBatches(ids.shuffled()))
 		assertEquals(3, batches.map(NotificationAckBatch::idemKey).distinct().size)
-		assertTrue(batches.all { it.idemKey.matches(Regex("^notification-ack-batch-[0-9a-f]{64}$")) })
+		assertTrue(batches.all { it.idemKey.length == 64 })
+		assertTrue(batches.all { it.idemKey.matches(Regex("^notification-ack-batch-[0-9a-f]{41}$")) })
 	}
 
 	@Test

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
@@ -753,6 +755,29 @@ class MirrorDbInstrumentedTest {
 		MirrorDb(context).use { upgraded ->
 			assertEquals(MirrorDb.SyncState("log", 9_000, 0, null, 7_000), upgraded.getSyncState("messages"))
 			assertEquals(MirrorDb.SyncState("log", 600, 0, null, 0), upgraded.getSyncState("runs"))
+		}
+	}
+
+	@Test
+	fun upgradeRepairsRejectedLegacyNotificationAcknowledgementKeys() {
+		val legacyKey = "notification-ack-batch-${"a".repeat(64)}"
+		val payload = buildJsonObject {
+			put("ids", buildJsonArray { add(JsonPrimitive(42)) })
+		}
+		MirrorDb(context).use { current ->
+			assertTrue(current.enqueueOutbox("notification.ack", payload, legacyKey))
+			current.outboxError(legacyKey, "invalid_idem_key", retryable = false)
+			current.writableDatabase.version = 17
+		}
+
+		MirrorDb(context).use { upgraded ->
+			val repaired = upgraded.pendingOutbox(now = Long.MAX_VALUE).single()
+			assertEquals(64, repaired.idemKey.length)
+			assertEquals(legacyKey.take(64), repaired.idemKey)
+			assertEquals(payload, repaired.payloadObject())
+			assertEquals(0, repaired.attempts)
+			assertTrue(repaired.retryable)
+			assertTrue(upgraded.failedOutbox().isEmpty())
 		}
 	}
 }
