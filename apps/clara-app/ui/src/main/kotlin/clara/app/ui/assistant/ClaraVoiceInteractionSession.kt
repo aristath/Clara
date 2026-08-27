@@ -63,6 +63,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import clara.app.system.chat.ChatDelivery
+import clara.app.system.chat.ChatController
 import clara.app.system.chat.ChatModel
 import clara.app.system.chat.ChatMsg
 import clara.app.system.chat.ChatPart
@@ -91,12 +92,10 @@ internal class ClaraVoiceInteractionSession(
 	private val chat = if (paired) ChatModel(context) else null
 	private val draftStore = AssistantSessionDraftStore(context)
 	private val restoredDraft = draftStore.load()
-	private val detachChat = chat?.attach()
-	private val detachChanges = chat?.onChange { main.post { revision += 1 } }
 	private var revision by mutableIntStateOf(0)
 	private var query by mutableStateOf(restoredDraft.query)
 	private var assistContext by mutableStateOf(restoredDraft.context)
-	private var conversationStarted by mutableStateOf(false)
+	private var conversationStarted by mutableStateOf(restoredDraft.conversationStarted)
 	private var handingOffToApp = false
 	private var discardDraft = false
 	private var listening by mutableStateOf(false)
@@ -109,6 +108,19 @@ internal class ClaraVoiceInteractionSession(
 			onListening = { listening = it },
 			onError = { error = it },
 		)
+
+	init {
+		if (conversationStarted) restoredDraft.sessionId?.let { chat?.setActiveSession(it) }
+	}
+
+	private val detachChat = chat?.attach()
+	private val detachChanges =
+		chat?.onChange {
+			main.post {
+				revision += 1
+				if (conversationStarted && !discardDraft) persistAssistantDraft()
+			}
+		}
 
 	override val lifecycle: Lifecycle get() = lifecycleRegistry
 
@@ -241,7 +253,7 @@ internal class ClaraVoiceInteractionSession(
 			query = ""
 			assistContext = null
 			main.removeCallbacks(persistDraft)
-			draftStore.clear()
+			persistAssistantDraft()
 			error = null
 		} else {
 			error = "Clara couldn’t queue this request. Try again."
@@ -249,6 +261,14 @@ internal class ClaraVoiceInteractionSession(
 	}
 
 	private fun openFullApp() {
+		val currentDraft =
+			AssistantSessionDraft(
+				query = query,
+				context = assistContext.takeUnless { conversationStarted },
+				conversationStarted = conversationStarted,
+				sessionId = chat?.activeSessionId ?: restoredDraft.sessionId,
+			)
+		chat?.let { prepareAssistantHandoff(it, currentDraft) }
 		val intent =
 			Intent(context, MainActivity::class.java)
 				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -276,7 +296,14 @@ internal class ClaraVoiceInteractionSession(
 	}
 
 	private fun persistAssistantDraft() {
-		draftStore.save(AssistantSessionDraft(query = query, context = assistContext.takeUnless { conversationStarted }))
+		draftStore.save(
+			AssistantSessionDraft(
+				query = query,
+				context = assistContext.takeUnless { conversationStarted },
+				conversationStarted = conversationStarted,
+				sessionId = chat?.activeSessionId.takeIf { conversationStarted },
+			),
+		)
 	}
 
 	private fun dismiss() {
@@ -288,6 +315,26 @@ internal class ClaraVoiceInteractionSession(
 
 	private companion object {
 		const val DRAFT_PERSIST_DELAY_MS = 250L
+	}
+}
+
+/** Moves an overlay interaction into the exact full-app chat without dropping unsent state. */
+internal fun prepareAssistantHandoff(
+	chat: ChatController,
+	draft: AssistantSessionDraft,
+) {
+	if (draft.conversationStarted) {
+		draft.sessionId?.let(chat::setActiveSession)
+	} else {
+		chat.newChat()
+	}
+	if (draft.query.isNotEmpty()) chat.updateDraft(draft.query)
+	if (!draft.conversationStarted && draft.context != null) {
+		chat.updateDraftExternalContexts(
+			(chat.draftExternalContexts() + draft.context).distinctBy { context ->
+				listOf(context.source, context.packageName, context.uri, context.text, context.capturedAt.toString())
+			},
+		)
 	}
 }
 
@@ -325,7 +372,7 @@ internal fun AssistantSessionScreen(
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
 				}
-				if (conversationStarted) {
+				if (paired) {
 					IconButton(onClick = onOpenApp) {
 						Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Continue in Clara")
 					}

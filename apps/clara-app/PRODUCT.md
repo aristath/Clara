@@ -134,6 +134,37 @@ configuration changes and process recreation.
 - Every database schema has forward migrations and recovery tests. App upgrades
   must preserve pairing, mirror data, drafts, downloads, and queued work.
 
+## Android assistant presence
+
+Clara is a complete Android assistant-role provider, not an activity pretending
+to be one. Android binds a deliberately lightweight `VoiceInteractionService`
+entry process and creates the actual Compose conversation through its session
+service only when invoked. The configured assist gesture or button opens that
+session. Devices that expose the separate global voice-assist activity contract
+for a headset or dedicated voice key are bridged back into the same selected
+Clara session. Launcher shortcuts, the actions widget, and the Quick Settings
+tile provide deliberate alternatives without keeping Clara connected.
+
+The assistant session supports typed input and Android's on-device speech
+recognizer. It accepts the system-provided `AssistStructure` and `AssistContent`
+as bounded, provenance-labelled, untrusted context. Invisible, transparent,
+password-like, and assist-blocked nodes are discarded; `FLAG_SECURE`, profile
+policy, runtime permission denial, and any content Android withholds remain hard
+boundaries.
+
+An overlay interaction is durable across session-process recreation. Its unsent
+prompt, permitted screen context, started-conversation marker, and exact Core
+session identity are retained for one hour, cleared by explicit dismissal, and
+moved into the full Chat surface when the user continues there. The handoff
+preserves both an unsent first prompt and a follow-up to an active conversation.
+
+Android can send Clara text, URLs, locations, images, audio, documents, and
+contact cards. Text and selected-text actions enter Chat as untrusted external
+context; content URIs are copied immediately into app-private durable staging so
+their temporary Android grant is no longer required. `Ask Clara` is published
+through `PROCESS_TEXT`. New chat, quick prompt, quick todo, agenda, and status
+are available from both launcher shortcuts and the compact actions widget.
+
 ## Contacts and relationship knowledge
 
 Contacts are an explicit phone capability, not a replacement address book.

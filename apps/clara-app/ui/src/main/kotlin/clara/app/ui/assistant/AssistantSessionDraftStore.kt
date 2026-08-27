@@ -14,6 +14,8 @@ import kotlinx.serialization.json.put
 internal data class AssistantSessionDraft(
 	val query: String = "",
 	val context: ChatPart.ExternalContext? = null,
+	val conversationStarted: Boolean = false,
+	val sessionId: String? = null,
 )
 
 /** Cross-process durable draft for an assistant overlay that Android may kill independently. */
@@ -28,7 +30,7 @@ internal class AssistantSessionDraftStore(
 	}
 
 	fun save(draft: AssistantSessionDraft) {
-		if (draft.query.isEmpty() && draft.context == null) {
+		if (draft.query.isEmpty() && draft.context == null && !draft.conversationStarted) {
 			db.deleteDraft(KEY)
 		} else {
 			db.saveDraft(KEY, encodeAssistantSessionDraft(draft))
@@ -49,10 +51,12 @@ internal fun encodeAssistantSessionDraft(
 	savedAt: Long = System.currentTimeMillis(),
 ): String =
 	buildJsonObject {
-		put("version", 1)
+		put("version", 2)
 		put("savedAt", savedAt)
 		put("query", draft.query)
 		draft.context?.let { context -> put("context", encodeExternalContextDraft(listOf(context))) }
+		put("conversationStarted", draft.conversationStarted)
+		draft.sessionId?.let { put("sessionId", it) }
 	}.toString()
 
 internal fun decodeAssistantSessionDraft(
@@ -61,7 +65,8 @@ internal fun decodeAssistantSessionDraft(
 ): AssistantSessionDraft? =
 	runCatching {
 		val row = Json.parseToJsonElement(value ?: return null).jsonObject
-		if (row["version"]?.jsonPrimitive?.content?.toIntOrNull() != 1) return null
+		val version = row["version"]?.jsonPrimitive?.content?.toIntOrNull()
+		if (version !in 1..2) return null
 		val savedAt = row["savedAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: return null
 		if (savedAt > now + MAX_CLOCK_SKEW_MS || now - savedAt > MAX_DRAFT_AGE_MS) return null
 		val query = row["query"]?.jsonPrimitive?.content.orEmpty()
@@ -69,10 +74,21 @@ internal fun decodeAssistantSessionDraft(
 		val encodedContext = row["context"]?.jsonPrimitive?.content
 		val context = encodedContext?.let(::decodeExternalContextDraft)?.singleOrNull()
 		if (encodedContext != null && !context.validAssistantContext()) return null
-		AssistantSessionDraft(query, context)
+		val conversationStarted =
+			if (version == 1) {
+				false
+			} else {
+				row["conversationStarted"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: return null
+			}
+		val rawSessionId = row["sessionId"]?.jsonPrimitive?.content
+		val sessionId = rawSessionId?.takeIf(::validAssistantSessionId)
+		if (rawSessionId != null && sessionId == null) return null
+		if (!conversationStarted && sessionId != null) return null
+		AssistantSessionDraft(query, context, conversationStarted, sessionId)
 	}.getOrNull()
 
 private const val MAX_ASSISTANT_QUERY_CHARS = 64_000
+private const val MAX_ASSISTANT_SESSION_ID_CHARS = 256
 private const val MAX_DRAFT_AGE_MS = 60 * 60 * 1_000L
 private const val MAX_CLOCK_SKEW_MS = 5 * 60 * 1_000L
 
@@ -83,3 +99,6 @@ private fun ChatPart.ExternalContext?.validAssistantContext(): Boolean =
 		(packageName?.length ?: 0) <= 255 &&
 		(uri?.length ?: 0) <= 2_048 &&
 		text.length <= 24_000
+
+private fun validAssistantSessionId(value: String): Boolean =
+	value.length in 1..MAX_ASSISTANT_SESSION_ID_CHARS && value.none(Char::isISOControl)
