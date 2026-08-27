@@ -21,11 +21,11 @@ class AssistantSpeechControllerTest {
 			speechErrorMessage(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS),
 		)
 		assertEquals(
-			"I didn’t catch that. Try again or type your request.",
+			"I didn’t catch that. Tap the microphone to try again.",
 			speechErrorMessage(SpeechRecognizer.ERROR_NO_MATCH),
 		)
 		assertEquals(
-			"Voice input stopped. Try again or type your request.",
+			"Voice input stopped. Tap the microphone to try again or use text.",
 			speechErrorMessage(SpeechRecognizer.ERROR_AUDIO),
 		)
 	}

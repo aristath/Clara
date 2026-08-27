@@ -145,9 +145,18 @@ for a headset or dedicated voice key are bridged back into the same selected
 Clara session. Launcher shortcuts, the actions widget, and the Quick Settings
 tile provide deliberate alternatives without keeping Clara connected.
 
-The assistant session supports typed input and Android's on-device speech
-recognizer. It accepts the system-provided `AssistStructure` and `AssistContent`
-as bounded, provenance-labelled, untrusted context. Invisible, transparent,
+The assistant session supports typed input and an explicit turn-based voice
+conversation. Android's on-device recognizer provides partial and final
+transcripts; the final transcript enters the same durable Tor chat path as typed
+input. Completed prose replies use an installed offline Android voice, excluding
+thinking, tools, and code, before a new discrete listening turn starts. The
+microphone is closed while Clara reasons and speaks, speech can be interrupted,
+and visible preparing, listening, waiting, speaking, and error states keep the
+audio lifecycle legible. There is no network recognizer or network-voice
+fallback.
+
+The session accepts the system-provided `AssistStructure` and `AssistContent` as
+bounded, provenance-labelled, untrusted context. Invisible, transparent,
 password-like, and assist-blocked nodes are discarded; `FLAG_SECURE`, profile
 policy, runtime permission denial, and any content Android withholds remain hard
 boundaries.

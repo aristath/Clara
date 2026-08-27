@@ -98,15 +98,17 @@ internal class ClaraVoiceInteractionSession(
 	private var conversationStarted by mutableStateOf(restoredDraft.conversationStarted)
 	private var handingOffToApp = false
 	private var discardDraft = false
-	private var listening by mutableStateOf(false)
 	private var error by mutableStateOf<String?>(null)
+	private var voiceState by mutableStateOf(AssistantVoiceState())
+	private val voiceKnownAssistantIds = mutableSetOf<String>()
 	private val persistDraft = Runnable(::persistAssistantDraft)
-	private val speech =
-		AssistantSpeechController(
-			context = context,
-			onText = ::updateQuery,
-			onListening = { listening = it },
-			onError = { error = it },
+	private val voice =
+		AssistantVoiceConversation(
+			input = AssistantSpeechController(context),
+			output = AssistantSpeechOutput(context),
+			onTranscript = ::updateQuery,
+			onSubmit = ::submitVoiceTranscript,
+			onState = { voiceState = it },
 		)
 
 	init {
@@ -118,6 +120,7 @@ internal class ClaraVoiceInteractionSession(
 		chat?.onChange {
 			main.post {
 				revision += 1
+				maybeSpeakVoiceResponse()
 				if (conversationStarted && !discardDraft) persistAssistantDraft()
 			}
 		}
@@ -147,11 +150,12 @@ internal class ClaraVoiceInteractionSession(
 						messages = if (ignoredRevision >= 0 && conversationStarted) chat?.messages().orEmpty() else emptyList(),
 						assistContext = assistContext.takeUnless { conversationStarted },
 						query = query,
-						listening = listening,
+						voiceState = voiceState,
 						error = error,
 						conversationStarted = conversationStarted,
 						onQueryChange = ::updateQuery,
-						onToggleListening = { speech.toggle(query) },
+						onVoiceAction = { voice.act(query) },
+						onStopVoice = voice::stop,
 						onSend = ::send,
 						onOpenApp = ::openFullApp,
 						onClose = ::dismiss,
@@ -182,8 +186,7 @@ internal class ClaraVoiceInteractionSession(
 	override fun onHide() {
 		main.removeCallbacks(persistDraft)
 		if (discardDraft) draftStore.clear() else persistAssistantDraft()
-		speech.destroy()
-		listening = false
+		voice.destroy()
 		lifecycleRegistry.currentState = Lifecycle.State.CREATED
 		if (paired && !handingOffToApp && !DataSyncService.keepLiveInBackground(context)) {
 			DataSyncService.stopLive(context)
@@ -218,7 +221,7 @@ internal class ClaraVoiceInteractionSession(
 	override fun onDestroy() {
 		main.removeCallbacks(persistDraft)
 		if (discardDraft) draftStore.clear() else persistAssistantDraft()
-		speech.destroy()
+		voice.destroy()
 		detachChanges?.invoke()
 		detachChat?.invoke()
 		chat?.close()
@@ -236,12 +239,26 @@ internal class ClaraVoiceInteractionSession(
 
 	private fun send() {
 		val prompt = query.trim()
+		if (prompt.isEmpty()) return
+		if (voiceState.enabled) {
+			markVoiceReplyBoundary()
+			voice.waitForAssistant()
+		}
+		if (!sendPrompt(prompt) && voiceState.enabled) voice.submissionFailed()
+	}
+
+	private fun submitVoiceTranscript(prompt: String): Boolean {
+		updateQuery(prompt)
+		markVoiceReplyBoundary()
+		return sendPrompt(prompt)
+	}
+
+	private fun sendPrompt(prompt: String): Boolean {
 		val model = chat
 		if (model == null) {
 			error = "Pair this phone with Clara before sending a request."
-			return
+			return false
 		}
-		if (prompt.isEmpty()) return
 		if (!conversationStarted) model.newChat()
 		val sent =
 			model.send(
@@ -258,6 +275,28 @@ internal class ClaraVoiceInteractionSession(
 		} else {
 			error = "Clara couldn’t queue this request. Try again."
 		}
+		return sent
+	}
+
+	private fun markVoiceReplyBoundary() {
+		voiceKnownAssistantIds.clear()
+		chat?.messages()?.filter { it.role == "assistant" }?.mapTo(voiceKnownAssistantIds, ChatMsg::id)
+	}
+
+	private fun maybeSpeakVoiceResponse() {
+		if (voiceState.phase != AssistantVoicePhase.WAITING) return
+		val response =
+			chat
+				?.messages()
+				?.lastOrNull { message ->
+					message.role == "assistant" &&
+						!message.live &&
+						message.id !in voiceKnownAssistantIds &&
+						assistantVoiceText(message).isNotBlank()
+				}
+				?: return
+		voiceKnownAssistantIds += response.id
+		voice.assistantResponse(assistantVoiceText(response))
 	}
 
 	private fun openFullApp() {
@@ -345,11 +384,12 @@ internal fun AssistantSessionScreen(
 	messages: List<ChatMsg>,
 	assistContext: ChatPart.ExternalContext?,
 	query: String,
-	listening: Boolean,
+	voiceState: AssistantVoiceState,
 	error: String?,
 	conversationStarted: Boolean,
 	onQueryChange: (String) -> Unit,
-	onToggleListening: () -> Unit,
+	onVoiceAction: () -> Unit,
+	onStopVoice: () -> Unit,
 	onSend: () -> Unit,
 	onOpenApp: () -> Unit,
 	onClose: () -> Unit,
@@ -391,6 +431,7 @@ internal fun AssistantSessionScreen(
 					items(messages, key = { it.id }) { message -> AssistantMessage(message) }
 				}
 				error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+				if (voiceState.enabled) VoiceConversationStrip(voiceState, onStopVoice)
 				Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
 					TextField(
 						value = query,
@@ -413,10 +454,13 @@ internal fun AssistantSessionScreen(
 								errorContainerColor = Color.Transparent,
 							),
 					)
-					IconButton(onClick = onToggleListening) {
+					IconButton(
+						onClick = onVoiceAction,
+						enabled = voiceState.phase !in setOf(AssistantVoicePhase.PREPARING, AssistantVoicePhase.WAITING),
+					) {
 						Icon(
-							if (listening) Icons.Outlined.MicOff else Icons.Outlined.Mic,
-							contentDescription = if (listening) "Stop listening" else "Speak to Clara",
+							if (voiceState.phase == AssistantVoicePhase.LISTENING) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+							contentDescription = voiceActionDescription(voiceState.phase),
 						)
 					}
 					FilledIconButton(
@@ -433,6 +477,46 @@ internal fun AssistantSessionScreen(
 			}
 		}
 	}
+}
+
+@Composable
+private fun VoiceConversationStrip(
+	state: AssistantVoiceState,
+	onStop: () -> Unit,
+) {
+	val dotColor = if (state.phase == AssistantVoicePhase.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+	Row(
+		modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(8.dp),
+	) {
+		Canvas(Modifier.size(8.dp)) {
+			drawCircle(dotColor)
+		}
+		Text(
+			state.message.orEmpty(),
+			modifier = Modifier.weight(1f),
+			style = MaterialTheme.typography.labelMedium,
+			color = if (state.phase == AssistantVoicePhase.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		IconButton(onClick = onStop) { Icon(Icons.Outlined.Close, contentDescription = "Stop voice conversation") }
+	}
+}
+
+internal fun voiceActionDescription(phase: AssistantVoicePhase): String =
+	when (phase) {
+		AssistantVoicePhase.OFF -> "Start voice conversation"
+		AssistantVoicePhase.LISTENING -> "Finish speaking"
+		AssistantVoicePhase.SPEAKING -> "Interrupt Clara and speak"
+		AssistantVoicePhase.ERROR -> "Retry voice conversation"
+		AssistantVoicePhase.PREPARING,
+		AssistantVoicePhase.WAITING,
+		-> "Voice conversation busy"
+	}
+
+internal fun assistantVoiceText(message: ChatMsg): String {
+	val textParts = message.parts.filterIsInstance<ChatPart.Text>().map(ChatPart.Text::text).filter(String::isNotBlank)
+	return if (textParts.isNotEmpty()) textParts.joinToString("\n\n") else message.content.takeIf { message.parts.isEmpty() }.orEmpty()
 }
 
 @Composable
