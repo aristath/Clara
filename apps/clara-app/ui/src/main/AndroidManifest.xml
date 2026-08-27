@@ -79,6 +79,10 @@
 			android:excludeFromRecents="true"
 			android:exported="false" />
 		<activity
+			android:name=".clipboard.ClipboardReviewActivity"
+			android:excludeFromRecents="true"
+			android:exported="false" />
+		<activity
 			android:name=".health.HealthPermissionUsageActivity"
 			android:exported="false" />
 		<activity-alias

@@ -124,6 +124,8 @@ data class PhoneDeviceCommand(
 	val emailBcc: List<String> = emptyList(),
 	val emailSubject: String? = null,
 	val emailBody: String? = null,
+	val clipboardText: String? = null,
+	val clipboardSensitive: Boolean? = null,
 	val healthWrite: PhoneHealthWriteRequest? = null,
 	val accessibilityWorkflow: AccessibilityWorkflow?,
 	val requestedBy: String,
@@ -137,6 +139,7 @@ data class PhoneDeviceCommandResult(
 	val message: String? = null,
 	val observationId: String? = null,
 	val healthRecordId: String? = null,
+	val clipboardText: String? = null,
 )
 
 data class PhoneDeviceCommandEnvelope(
@@ -352,7 +355,10 @@ object PhoneDeviceCommands {
 			}
 			val result =
 				runCatching {
-					check(command.kind != "accessibility_workflow" && command.kind != "health_write") {
+					check(
+						command.kind != "accessibility_workflow" && command.kind != "health_write" &&
+							command.kind != "clipboard_read" && command.kind != "clipboard_write",
+					) {
 						"This action requires its dedicated local review."
 					}
 					val contactUri =
@@ -427,6 +433,7 @@ object PhoneDeviceCommands {
 				result.message?.let { put("message", it.take(1_000)) }
 				result.observationId?.let { put("observation_id", it) }
 				result.healthRecordId?.let { put("health_record_id", it) }
+				result.clipboardText?.let { put("clipboard_text", it) }
 			}
 		val idemKey = "device-command-result-$commandId"
 		val live = DataSyncService.INSTANCE
@@ -480,6 +487,8 @@ object PhoneDeviceCommands {
 				"link_open" -> "Open link"
 				"email_compose" -> "Compose email"
 				"contact_open" -> "Open contact"
+				"clipboard_read" -> "Review clipboard"
+				"clipboard_write" -> "Copy to clipboard"
 				"health_write" -> "Review health record"
 				"accessibility_workflow" -> "Review device control"
 				else -> error("Unsupported phone device command")
@@ -500,6 +509,10 @@ object PhoneDeviceCommands {
 				"link_open" -> checkNotNull(command.linkUrl)
 				"email_compose" -> command.emailSubject ?: command.emailTo.firstOrNull() ?: "New email draft"
 				"contact_open" -> "Synchronized Android contact"
+				"clipboard_read" -> "Current text clipboard"
+				"clipboard_write" ->
+					if (command.clipboardSensitive == true) "Sensitive text · ${command.clipboardText?.length ?: 0} characters"
+					else "${command.clipboardText?.length ?: 0} characters"
 				"health_write" -> command.healthWrite?.let { PhoneHealthCatalog.require(it.recordType).label } ?: "Health Connect record"
 				"accessibility_workflow" -> command.accessibilityWorkflow?.userRequest ?: "Device control workflow"
 				else -> command.contactDraft?.displayName ?: "Android contact"
@@ -520,6 +533,10 @@ object PhoneDeviceCommands {
 				"link_open" -> "Open this complete web address in the chosen browser."
 				"email_compose" -> emailSummary(command)
 				"contact_open" -> "Open the exact Android contact previously synchronized with Clara."
+				"clipboard_read" -> "Open Clara to inspect the current text clipboard. Nothing is shared until you confirm inside the app."
+				"clipboard_write" ->
+					if (command.clipboardSensitive == true) "Review this sensitive text inside Clara before copying it."
+					else "Review the exact text inside Clara before copying it."
 				"health_write" -> "Review exactly what Clara will add to Health Connect. Strong biometric confirmation is required."
 				"accessibility_workflow" -> command.accessibilityWorkflow?.let { "${it.steps.size} reviewed steps in ${it.allowedPackages.size} app(s)" } ?: target
 				else -> contactDraftSummary(checkNotNull(command.contactDraft))
@@ -535,6 +552,7 @@ object PhoneDeviceCommands {
 				command.kind == "settings_open" -> "Android Settings"
 				command.kind == "link_open" -> "Web browser"
 				command.kind == "email_compose" -> "Email app"
+				command.kind == "clipboard_read" || command.kind == "clipboard_write" -> "Android clipboard"
 				command.kind in DIRECT_DEVICE_ACTIONS -> "Android system"
 				command.kind == "message_compose" -> "Messaging app"
 				else -> "System dialer"
@@ -639,6 +657,7 @@ object PhoneDeviceCommands {
 			when (command.kind) {
 				"accessibility_workflow" -> Intent().setClassName(context.packageName, "clara.app.ui.accessibility.AccessibilityReviewActivity")
 				"health_write" -> Intent().setClassName(context.packageName, "clara.app.ui.health.HealthWriteReviewActivity")
+				"clipboard_read", "clipboard_write" -> Intent().setClassName(context.packageName, "clara.app.ui.clipboard.ClipboardReviewActivity")
 				else -> Intent(context, DeviceCommandActivity::class.java)
 			}.apply {
 				action = ACTION_APPROVE
@@ -1337,6 +1356,8 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val emailBcc = if (kind == "email_compose") row.emailList("bcc") else emptyList()
 			val emailSubject = if (kind == "email_compose") row.boundedString("subject", MAX_EMAIL_SUBJECT, multiline = true) else null
 			val emailBody = if (kind == "email_compose") row.boundedString("body", MAX_EMAIL_BODY, multiline = true) else null
+			val clipboardText = if (kind == "clipboard_write") row.exactBoundedString("text", MAX_CLIPBOARD_TEXT, multiline = true) else null
+			val clipboardSensitive = if (kind == "clipboard_write") row.boolean("sensitive") else null
 			val healthWrite = if (kind == "health_write") parsePhoneHealthWrite(row) else null
 			val accessibilityWorkflow = if (kind == "accessibility_workflow") parseAccessibilityWorkflow(row) else null
 			when (kind) {
@@ -1385,6 +1406,8 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 					}
 				}
 				"contact_open" -> if (contactId == null) return@runCatching null
+				"clipboard_read" -> if (row.keys.any { it !in COMMAND_ENVELOPE_FIELDS }) return@runCatching null
+				"clipboard_write" -> if (clipboardText == null || clipboardSensitive == null) return@runCatching null
 				"health_write" -> if (healthWrite == null || confirmationPolicy != "biometric") return@runCatching null
 				"accessibility_workflow" -> {
 					if (accessibilityWorkflow == null || confirmationPolicy == "preauthorized") return@runCatching null
@@ -1429,6 +1452,8 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				emailBcc = emailBcc,
 				emailSubject = emailSubject,
 				emailBody = emailBody,
+				clipboardText = clipboardText,
+				clipboardSensitive = clipboardSensitive,
 				healthWrite = healthWrite,
 				accessibilityWorkflow = accessibilityWorkflow,
 				requestedBy = requestedBy,
@@ -1490,6 +1515,18 @@ private fun JsonObject.boundedString(
 	val invalidControl = value.any { it.code == 127 || it.code < 32 && (!multiline || it !in "\n\r\t") }
 	if (value.length > max || invalidControl) error("$key is invalid")
 	return value
+}
+
+private fun JsonObject.exactBoundedString(
+	key: String,
+	max: Int,
+	multiline: Boolean = false,
+): String? {
+	val primitive = this[key] as? JsonPrimitive ?: return null
+	if (!primitive.isString) return null
+	val value = primitive.content
+	val invalidControl = value.any { it.code == 127 || it.code < 32 && (!multiline || it !in "\n\r\t") }
+	return value.takeIf { it.isNotEmpty() && it.length <= max && !invalidControl }
 }
 
 private fun JsonObject.labeledValues(
@@ -1592,7 +1629,7 @@ private fun JsonObject.requestedBy(): String? =
 
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 private val KINDS =
-	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open", "settings_open", "link_open", "email_compose", "contact_open", "health_write", "accessibility_workflow")
+	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open", "settings_open", "link_open", "email_compose", "contact_open", "clipboard_read", "clipboard_write", "health_write", "accessibility_workflow")
 private val CONFIRMATION_POLICIES = setOf("always", "biometric", "preauthorized")
 private val DIRECT_DEVICE_ACTIONS = setOf("flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open")
 private val VOLUME_STREAMS = setOf("media", "ring", "notification", "alarm")
@@ -1618,6 +1655,10 @@ private const val MAX_URL = 2_048
 private const val MAX_EMAIL_RECIPIENTS = 20
 private const val MAX_EMAIL_SUBJECT = 500
 private const val MAX_EMAIL_BODY = 10_000
+private const val MAX_CLIPBOARD_TEXT = 32_768
+
+private val COMMAND_ENVELOPE_FIELDS =
+	setOf("id", "kind", "requested_by", "confirmation_policy", "created_at", "expires_at")
 private const val PROCESSING_LEASE_MS = 5 * 60_000L
 private const val ACCESSIBILITY_PROCESSING_LEASE_MS = 15 * 60_000L
 private val ALARM_DAY_LABELS = mapOf(1 to "Sun", 2 to "Mon", 3 to "Tue", 4 to "Wed", 5 to "Thu", 6 to "Fri", 7 to "Sat")
