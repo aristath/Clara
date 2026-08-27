@@ -38,6 +38,12 @@ enum class PhoneContactCollectionMode(
 	}
 }
 
+internal fun shouldObservePhoneContactProvider(
+	consented: Boolean,
+	enabled: Boolean,
+	readGranted: Boolean,
+): Boolean = consented && enabled && readGranted
+
 internal data class PhoneContactHeader(
 	val providerContactId: Long,
 	val providerReference: String,
@@ -70,6 +76,19 @@ internal data class PhoneContactPayload(
 	val sourceUpdatedAt: Long,
 	val observedAt: Long,
 )
+
+/** Remove cached fields that are no longer approved before publishing a selected-contact snapshot. */
+internal fun scopedPhoneContactPayload(
+	payload: JsonObject,
+	fields: Set<PhoneContactField>,
+): JsonObject {
+	val permitted =
+		buildSet {
+			addAll(REQUIRED_CONTACT_PROPERTIES)
+			for (field in fields) CONTACT_PROPERTY_BY_FIELD[field]?.let(::add)
+		}
+	return JsonObject(payload.filterKeys(permitted::contains))
+}
 
 /** Pure provider-row to protocol conversion, kept independent from ContentResolver for exhaustive tests. */
 internal fun phoneContactPayloads(
@@ -214,6 +233,20 @@ private fun kotlinx.serialization.json.JsonObjectBuilder.putTypeAndLabel(row: Ph
 	row.values[2]?.toIntOrNull()?.takeIf { it >= 0 }?.let { put("type", it) }
 	putClean("label", row.values[3])
 }
+
+private val REQUIRED_CONTACT_PROPERTIES =
+	setOf("id", "schemaVersion", "displayName", "sourceUpdatedAt", "observedAt")
+
+private val CONTACT_PROPERTY_BY_FIELD =
+	mapOf(
+		PhoneContactField.NAMES to "name",
+		PhoneContactField.PHONE_NUMBERS to "phones",
+		PhoneContactField.EMAIL_ADDRESSES to "emails",
+		PhoneContactField.ORGANIZATIONS to "organizations",
+		PhoneContactField.BIRTHDAYS to "birthdays",
+		PhoneContactField.PHOTOS to "photo",
+		PhoneContactField.RELATIONSHIPS to "relationships",
+	)
 
 private fun kotlinx.serialization.json.JsonObjectBuilder.putClean(
 	name: String,

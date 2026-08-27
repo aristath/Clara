@@ -1,5 +1,6 @@
 package clara.app.ui
 
+import android.Manifest
 import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
@@ -35,12 +36,15 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 	@Before
 	fun prepare() {
 		shell("pm grant ${target.packageName} android.permission.POST_NOTIFICATIONS")
-		shell("pm grant ${target.packageName} android.permission.READ_CONTACTS")
+		instrumentation.uiAutomation.adoptShellPermissionIdentity(Manifest.permission.READ_CONTACTS)
 		clearState()
 	}
 
 	@After
-	fun clean() = clearState()
+	fun clean() {
+		clearState()
+		instrumentation.uiAutomation.dropShellPermissionIdentity()
+	}
 
 	@Test
 	fun messageAndCallIntentsContainOnlyValidatedStandardHandoffs() {

@@ -108,6 +108,121 @@ class PhoneContactAccessInstrumentedTest {
 		}
 	}
 
+	@Test
+	fun selectedSnapshotsRemainEnabledAndNarrowTheirScopeAfterBroadPermissionIsRemoved() {
+		val contactUri = createNamedContact("Delegated Ada")
+		val access = PhoneContactAccess(context)
+		assertEquals(
+			PhoneContactSyncResult.QUEUED,
+			access.configure(
+				PhoneContactCollectionMode.SELECTED,
+				setOf(PhoneContactField.NAMES, PhoneContactField.PHONE_NUMBERS),
+			),
+		)
+		assertEquals(PhoneContactSyncResult.QUEUED, access.addSelectedContact(contactUri))
+
+		InstrumentationRegistry.getInstrumentation().uiAutomation.dropShellPermissionIdentity()
+		try {
+			assertEquals(
+				PhoneContactSyncResult.QUEUED,
+				access.configure(
+					PhoneContactCollectionMode.SELECTED,
+					setOf(PhoneContactField.NAMES, PhoneContactField.PHONE_NUMBERS),
+				),
+			)
+			val state = access.state()
+			assertFalse(state.readGranted)
+			assertTrue(state.enabled)
+			assertEquals(PhoneContactCollectionMode.SELECTED, state.mode)
+			assertEquals(setOf(PhoneContactField.NAMES), state.fields)
+			assertEquals(PhoneContactSyncResult.UNCHANGED, access.reconcile())
+			MirrorDb(context).use { db ->
+				val writes = db.pendingOutbox(limit = 20)
+				assertEquals("true", writes.first().payloadObject()["enabled"]?.jsonPrimitive?.content)
+				val contacts = writes.filter { it.op == "phone.contact.batch" }.flatMap { it.payloadObject()["contacts"]!!.jsonArray }
+				assertTrue(contacts.isNotEmpty())
+				assertTrue(contacts.all { "phones" !in it.jsonObject })
+			}
+		} finally {
+			InstrumentationRegistry.getInstrumentation().uiAutomation.adoptShellPermissionIdentity(
+				Manifest.permission.READ_CONTACTS,
+				Manifest.permission.WRITE_CONTACTS,
+			)
+		}
+	}
+
+	@Test
+	fun switchingFromAllContactsToSelectedNeverCarriesTheAddressBookIntoTheSelection() {
+		createNamedContact("All-only Ada")
+		val access = PhoneContactAccess(context)
+		assertEquals(
+			PhoneContactSyncResult.QUEUED,
+			access.configure(PhoneContactCollectionMode.ALL, setOf(PhoneContactField.NAMES)),
+		)
+		assertTrue(access.state().retainedContacts > 0)
+
+		assertEquals(
+			PhoneContactSyncResult.QUEUED,
+			access.configure(PhoneContactCollectionMode.SELECTED, setOf(PhoneContactField.NAMES)),
+		)
+		assertEquals(0, access.state().retainedContacts)
+		MirrorDb(context).use { db ->
+			val writes = db.pendingOutbox(limit = 20)
+			assertEquals(listOf("phone.contact.configure", "phone.contact.scan.begin", "phone.contact.scan.finish"), writes.map { it.op })
+			assertEquals("0", writes.last().payloadObject()["contactCount"]?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
+	fun broadAddressBookRevocationQueuesCoreDisableAndRetainsEncryptedRecoveryData() {
+		createNamedContact("Revoked Ada")
+		val access = PhoneContactAccess(context)
+		assertEquals(
+			PhoneContactSyncResult.QUEUED,
+			access.configure(PhoneContactCollectionMode.ALL, setOf(PhoneContactField.NAMES)),
+		)
+		val retainedBefore = access.state().retainedContacts
+		assertTrue(retainedBefore > 0)
+
+		InstrumentationRegistry.getInstrumentation().uiAutomation.dropShellPermissionIdentity()
+		try {
+			assertEquals(PhoneContactSyncResult.QUEUED, access.reconcile())
+			val state = access.state()
+			assertFalse(state.readGranted)
+			assertTrue(state.enabled)
+			assertEquals(retainedBefore, state.retainedContacts)
+			assertEquals("Android contact access was revoked", state.error)
+			MirrorDb(context).use { db ->
+				val write = db.pendingOutbox().single()
+				assertEquals("phone.contact.configure", write.op)
+				assertEquals("false", write.payloadObject()["enabled"]?.jsonPrimitive?.content)
+				assertEquals(retainedBefore, db.phoneContactCachedRecords().size)
+			}
+		} finally {
+			InstrumentationRegistry.getInstrumentation().uiAutomation.adoptShellPermissionIdentity(
+				Manifest.permission.READ_CONTACTS,
+				Manifest.permission.WRITE_CONTACTS,
+			)
+		}
+	}
+
+	private fun createNamedContact(displayName: String): android.net.Uri {
+		val raw =
+			context.contentResolver.insert(
+				ContactsContract.RawContacts.CONTENT_URI,
+				ContentValues().apply {
+					putNull(ContactsContract.RawContacts.ACCOUNT_NAME)
+					putNull(ContactsContract.RawContacts.ACCOUNT_TYPE)
+				},
+			) ?: error("Could not create test contact")
+		rawContactId = ContentUris.parseId(raw)
+		insertData(ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE) {
+			put(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, displayName)
+		}
+		return ContactsContract.RawContacts.getContactLookupUri(context.contentResolver, raw)
+			?: error("Could not resolve test contact lookup URI")
+	}
+
 	private fun insertData(
 		mimeType: String,
 		values: ContentValues.() -> Unit,

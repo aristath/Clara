@@ -352,7 +352,7 @@ fun PhoneAccessPanel() {
 			onSelected = {
 				showContactPrimer = false
 				pendingContactMode = PhoneContactCollectionMode.SELECTED
-				if (state.contactAccess.readGranted) showContactSettings = true else contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS)
+				showContactSettings = true
 			},
 			onAll = {
 				showContactPrimer = false
@@ -415,6 +415,7 @@ fun PhoneAccessPanel() {
 				showContactSettings = false
 				context.startActivity(access.applicationSettingsIntent())
 			},
+			onRequestReadPermission = { contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS) },
 			onDismiss = { pendingContactMode = null; showContactSettings = false },
 		)
 	}
@@ -708,7 +709,9 @@ internal fun PhoneAccessPanel(
 }
 
 internal fun contactAccessStatus(state: PhoneContactAccessState): String {
-	if (!state.readGranted) return if (state.consented) "Paused; Android contact access was revoked" else "Off; Android contact access not granted"
+	if (state.mode == PhoneContactCollectionMode.ALL && !state.readGranted) {
+		return if (state.consented) "Paused; Android contact access was revoked" else "Off; Android contact access not granted"
+	}
 	state.error?.let { return it }
 	if (!state.enabled) return if (state.consented) "Off; access disabled" else "Off"
 	return when (state.mode) {
@@ -766,10 +769,21 @@ internal fun ContactAccessDialog(
 	onDelete: () -> Unit = {},
 	onRetry: () -> Unit = {},
 	onOpenAndroidSettings: () -> Unit = {},
+	onRequestReadPermission: () -> Unit = {},
 	onDismiss: () -> Unit,
 ) {
 	var mode by remember(initialMode) { mutableStateOf(initialMode) }
-	var fields by remember(state.fields) { mutableStateOf(state.fields.ifEmpty { DEFAULT_CONTACT_FIELDS }) }
+	var fields by remember(state.fields, state.readGranted, initialMode) {
+		mutableStateOf(
+			if (!state.readGranted && initialMode == PhoneContactCollectionMode.SELECTED) {
+				setOf(PhoneContactField.NAMES)
+			} else {
+				state.fields.ifEmpty { DEFAULT_CONTACT_FIELDS }
+			},
+		)
+	}
+	val delegatedPicker = mode == PhoneContactCollectionMode.SELECTED && !state.readGranted
+	val approvedFields = if (delegatedPicker) setOf(PhoneContactField.NAMES) else fields
 	AlertDialog(
 		onDismissRequest = onDismiss,
 		title = { Text("Contacts Clara can use") },
@@ -785,15 +799,26 @@ internal fun ContactAccessDialog(
 						)
 					}
 				}
-				if (!state.readGranted) {
+				if (!state.readGranted && mode == PhoneContactCollectionMode.ALL) {
 					item {
 						Text(
-							"Android contact permission is off. Collection is paused; encrypted recovery data remains on this phone and Clara until you delete it.",
+							"Android contact permission is required for automatic address-book access. Existing encrypted recovery data remains until you delete it.",
 							style = MaterialTheme.typography.bodySmall,
 							color = MaterialTheme.colorScheme.onSurfaceVariant,
 						)
 					}
-					item { TextButton(onClick = onOpenAndroidSettings) { Text("Open Android permissions") } }
+					item { TextButton(onClick = onRequestReadPermission) { Text("Allow contact access") } }
+					item { TextButton(onClick = onOpenAndroidSettings) { Text("Open Android settings") } }
+				}
+				if (delegatedPicker) {
+					item {
+						Text(
+							"Android's picker can share a chosen contact's basic identity without broad address-book permission. Allow contact access only if you want Clara to retain selected phone numbers, email, organization, birthdays, photos, or relationship labels.",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+					item { TextButton(onClick = onRequestReadPermission) { Text("Allow richer selected fields") } }
 				}
 				item { Text("Access", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp)) }
 				items(PhoneContactCollectionMode.entries) { option ->
@@ -815,7 +840,8 @@ internal fun ContactAccessDialog(
 				}
 				item { Text("Fields", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
 				items(PhoneContactField.entries) { field ->
-					SettingSwitch(contactFieldLabel(field), field in fields) { enabled ->
+					val fieldEnabled = !delegatedPicker || field == PhoneContactField.NAMES
+					SettingSwitch(contactFieldLabel(field), field in approvedFields, enabled = fieldEnabled) { enabled ->
 						fields = if (enabled) fields + field else fields - field
 					}
 				}
@@ -835,7 +861,12 @@ internal fun ContactAccessDialog(
 				}
 			}
 		},
-		confirmButton = { TextButton(onClick = { onSave(mode, fields) }, enabled = state.readGranted && !busy) { Text(if (busy) "Working…" else "Save") } },
+		confirmButton = {
+			TextButton(
+				onClick = { onSave(mode, approvedFields) },
+				enabled = (mode == PhoneContactCollectionMode.SELECTED || state.readGranted) && !busy,
+			) { Text(if (busy) "Working…" else "Save") }
+		},
 		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
 	)
 }
@@ -1119,10 +1150,10 @@ internal fun NotificationAwarenessDialog(
 						)
 					}
 				}
-				item { SettingSwitch("Capture notifications", preferences.enabled, onEnabled) }
-				item { SettingSwitch("Sensitive messages and calls", preferences.includeSensitive, onSensitive) }
-				item { SettingSwitch("Ongoing notifications", preferences.includeOngoing, onOngoing) }
-				item { SettingSwitch("Android system sources", preferences.includeSystem, onSystem) }
+				item { SettingSwitch("Capture notifications", preferences.enabled, onChecked = onEnabled) }
+				item { SettingSwitch("Sensitive messages and calls", preferences.includeSensitive, onChecked = onSensitive) }
+				item { SettingSwitch("Ongoing notifications", preferences.includeOngoing, onChecked = onOngoing) }
+				item { SettingSwitch("Android system sources", preferences.includeSystem, onChecked = onSystem) }
 				item {
 					Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
 						Text("Keep history", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -1199,11 +1230,12 @@ private fun Long?.relativeTime(): String =
 private fun SettingSwitch(
 	label: String,
 	checked: Boolean,
+	enabled: Boolean = true,
 	onChecked: (Boolean) -> Unit,
 ) {
 	Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
 		Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-		Switch(checked = checked, onCheckedChange = onChecked)
+		Switch(checked = checked, enabled = enabled, onCheckedChange = onChecked)
 	}
 }
 
