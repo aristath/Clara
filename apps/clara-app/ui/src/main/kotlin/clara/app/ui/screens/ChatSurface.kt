@@ -119,7 +119,15 @@ import clara.app.ui.files.reviewedOcrText
 import clara.app.ui.model.string
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.int
+import clara.app.ui.model.long
 import clara.app.ui.model.objectValue
+import clara.app.ui.meeting.AndroidMeetingRecorder
+import clara.app.ui.meeting.MeetingConsentDialog
+import clara.app.ui.meeting.MeetingRecorder
+import clara.app.ui.meeting.MeetingRecording
+import clara.app.ui.meeting.MeetingRecordingComposerStrip
+import clara.app.ui.meeting.MeetingRecordingState
+import clara.app.ui.meeting.MeetingRecordingStore
 import clara.app.ui.screen.AndroidScreenRecorder
 import clara.app.ui.screen.ScreenRecorder
 import clara.app.ui.screen.ScreenRecording
@@ -173,6 +181,7 @@ fun ChatSurface(
 	providedOcrActions: ChatOcrActions? = null,
 	providedVoiceNoteRecorder: VoiceNoteRecorder? = null,
 	providedVoiceNotePlayer: VoiceNotePlayer? = null,
+	providedMeetingRecorder: MeetingRecorder? = null,
 	providedScreenRecorder: ScreenRecorder? = null,
 	requestAttachments: (((List<Uri>) -> Unit) -> Unit)? = null,
 	requestPhotoCapture: (((AttachmentCandidate?) -> Unit) -> Unit)? = null,
@@ -203,6 +212,9 @@ fun ChatSurface(
 	val voiceNoteRecorder = providedVoiceNoteRecorder ?: defaultVoiceNoteRecorder
 	val voiceNotePlayer = rememberVoiceNotePlayer(providedVoiceNotePlayer)
 	val voiceNoteState by voiceNoteRecorder.state.collectAsState()
+	val defaultMeetingRecorder = remember(context) { AndroidMeetingRecorder(context) }
+	val meetingRecorder = providedMeetingRecorder ?: defaultMeetingRecorder
+	val meetingRecordingState by meetingRecorder.state.collectAsState()
 	val defaultScreenRecorder = remember(context) { AndroidScreenRecorder(context) }
 	val screenRecorder = providedScreenRecorder ?: defaultScreenRecorder
 	val screenRecordingState by screenRecorder.state.collectAsState()
@@ -240,6 +252,9 @@ fun ChatSurface(
 	var sendFeedback by remember { mutableStateOf<String?>(null) }
 	var sendFailed by remember { mutableStateOf(false) }
 	var showAttachmentSources by rememberSaveable { mutableStateOf(false) }
+	var showMeetingConsent by rememberSaveable { mutableStateOf(false) }
+	var meetingTitle by rememberSaveable { mutableStateOf(MeetingRecordingStore.defaultTitle()) }
+	var pendingMicrophoneAction by rememberSaveable { mutableStateOf<String?>(null) }
 	var showQrScanner by rememberSaveable { mutableStateOf(false) }
 	var pendingCameraAction by rememberSaveable { mutableStateOf<String?>(null) }
 	var pendingPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -258,6 +273,7 @@ fun ChatSurface(
 	val connection by repository.connection.collectAsState()
 
 	LaunchedEffect(voiceNoteRecorder) { voiceNoteRecorder.restore() }
+	LaunchedEffect(meetingRecorder) { meetingRecorder.restore() }
 	LaunchedEffect(screenRecorder) { screenRecorder.restore() }
 
 	fun setImages(images: List<ChatPart.Image>) {
@@ -366,6 +382,26 @@ fun ChatSurface(
 				}
 			enqueueStaged(listOf(staged))
 			voiceNoteRecorder.discard()
+		}
+	}
+
+	fun stageMeetingRecording(recording: MeetingRecording, reviewedTitle: String) {
+		scope.launch {
+			val staged =
+				runCatching {
+					withContext(Dispatchers.IO) {
+						val reviewed = meetingRecorder.rename(recording, reviewedTitle)
+						attachmentActions.stageMeetingRecording(
+							meetingRecorder.contentUri(reviewed),
+							reviewed.filename,
+						)
+					}
+				}.getOrElse { error ->
+					uploadError = "Couldn’t prepare the meeting recording: ${error.message ?: "storage unavailable"}"
+					return@launch
+				}
+			enqueueStaged(listOf(staged))
+			meetingRecorder.discard()
 		}
 	}
 
@@ -536,16 +572,26 @@ fun ChatSurface(
 		}
 	val microphonePermissionLauncher =
 		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+			val action = pendingMicrophoneAction
+			pendingMicrophoneAction = null
 			if (granted) {
-				voiceNoteRecorder.start()
+				when (action) {
+					"voice_note" -> voiceNoteRecorder.start()
+					"meeting" -> meetingRecorder.start(meetingTitle)
+				}
 			} else {
-				captureError = "Microphone access is required to record a voice note. You can allow it in Clara’s app settings."
+				captureError = "Microphone access is required to record audio. You can allow it in Clara’s app settings."
 				captureErrorOffersSettings = true
 			}
 		}
 
 	fun requestVoiceNote() {
 		showAttachmentSources = false
+		if (meetingRecordingState !is MeetingRecordingState.Idle) {
+			captureError = "Finish, add, recover, or discard the current meeting recording before recording a voice note."
+			captureErrorOffersSettings = false
+			return
+		}
 		if (screenRecordingState is ScreenRecordingState.Recording || screenRecordingState is ScreenRecordingState.Ready) {
 			captureError = "Finish, add, or discard the current screen recording before recording a voice note."
 			captureErrorOffersSettings = false
@@ -554,12 +600,49 @@ fun ChatSurface(
 		if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
 			voiceNoteRecorder.start()
 		} else {
+			pendingMicrophoneAction = "voice_note"
+			microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+		}
+	}
+
+	fun requestMeetingRecording() {
+		showAttachmentSources = false
+		if (voiceNoteState !is VoiceNoteState.Idle) {
+			captureError = "Finish, add, or discard the current voice note before recording a meeting."
+			captureErrorOffersSettings = false
+			return
+		}
+		if (screenRecordingState !is ScreenRecordingState.Idle) {
+			captureError = "Finish, add, or discard the current screen recording before recording a meeting."
+			captureErrorOffersSettings = false
+			return
+		}
+		if (meetingRecordingState !is MeetingRecordingState.Idle) {
+			captureError = "A meeting recording is already active or waiting for review."
+			captureErrorOffersSettings = false
+			return
+		}
+		meetingTitle = MeetingRecordingStore.defaultTitle()
+		showMeetingConsent = true
+	}
+
+	fun startMeetingRecording() {
+		showMeetingConsent = false
+		if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+			meetingRecorder.start(meetingTitle)
+		} else {
+			pendingMicrophoneAction = "meeting"
 			microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
 		}
 	}
 
 	fun requestScreenRecording() {
 		showAttachmentSources = false
+		if (meetingRecordingState !is MeetingRecordingState.Idle) {
+			captureError = "Finish, add, recover, or discard the current meeting recording before recording the screen."
+			captureErrorOffersSettings = false
+			return
+		}
 		if (voiceNoteState is VoiceNoteState.Recording || voiceNoteState is VoiceNoteState.Ready) {
 			captureError = "Finish, add, or discard the current voice note before recording the screen."
 			captureErrorOffersSettings = false
@@ -977,6 +1060,25 @@ fun ChatSurface(
 				addEnabled = activeUpload == null,
 			)
 		}
+		if (meetingRecordingState !is MeetingRecordingState.Idle || (meetingRecordingState as? MeetingRecordingState.Idle)?.notice != null) {
+			MeetingRecordingComposerStrip(
+				state = meetingRecordingState,
+				player = voiceNotePlayer,
+				onPause = meetingRecorder::pause,
+				onResume = meetingRecorder::resume,
+				onFinish = meetingRecorder::finish,
+				onRetry = meetingRecorder::retryFinalization,
+				onRename = { recording, title ->
+					runCatching { meetingRecorder.rename(recording, title) }
+				},
+				onAdd = ::stageMeetingRecording,
+				onDiscard = {
+					voiceNotePlayer.stop()
+					meetingRecorder.discard()
+				},
+				addEnabled = activeUpload == null,
+			)
+		}
 		if (screenRecordingState !is ScreenRecordingState.Idle || (screenRecordingState as? ScreenRecordingState.Idle)?.notice != null) {
 			ScreenRecordingComposerStrip(
 				state = screenRecordingState,
@@ -1102,12 +1204,21 @@ fun ChatSurface(
 				}
 			},
 			onRecordVoiceNote = ::requestVoiceNote,
+			onRecordMeeting = ::requestMeetingRecording,
 			onRecordScreen = ::requestScreenRecording,
 			onChooseFiles = {
 				showAttachmentSources = false
 				if (requestAttachments != null) requestAttachments(::stageSelectedAttachments)
 				else attachmentPicker.launch(arrayOf("*/*"))
 			},
+		)
+	}
+	if (showMeetingConsent) {
+		MeetingConsentDialog(
+			title = meetingTitle,
+			onTitleChanged = { meetingTitle = it },
+			onStart = ::startMeetingRecording,
+			onDismiss = { showMeetingConsent = false },
 		)
 	}
 	previewRecording?.let { recording ->
@@ -1386,6 +1497,17 @@ internal fun externalContextFromUpload(
 					if (transcript.isNotEmpty()) append("\n\nTranscript:\n$transcript")
 					else if (result.string("transcriptionStatus") == "no_speech") append("\n\nNo speech was detected in the recording.")
 				}
+			} else if (pending.chatContextSource == "android_meeting_recording") {
+				val transcript = result.string("transcript")?.trim().orEmpty()
+				val timestamped = formatMeetingTranscriptSegments(result)
+				buildString {
+					append("Meeting recording available in Clara Files at @/$path")
+					when {
+						timestamped.isNotEmpty() -> append("\n\nTime-indexed transcript:\n$timestamped")
+						transcript.isNotEmpty() -> append("\n\nTranscript:\n$transcript")
+						result.string("transcriptionStatus") == "no_speech" -> append("\n\nNo speech was detected in the meeting.")
+					}
+				}
 			} else if (pending.chatContextSource == "android_screen_recording") {
 				"Screen recording available in Clara Files at @/$path. Android’s secure-content redaction was preserved."
 			} else {
@@ -1395,26 +1517,51 @@ internal fun externalContextFromUpload(
 	)
 }
 
+internal fun formatMeetingTranscriptSegments(result: JsonObject): String =
+	result.arrayValue("segments")
+		?.mapNotNull { value ->
+			val segment = value as? JsonObject ?: return@mapNotNull null
+			val start = segment.long("startMs") ?: return@mapNotNull null
+			val end = segment.long("endMs") ?: return@mapNotNull null
+			val text = segment.string("text")?.trim().orEmpty()
+			if (start < 0L || end < start || text.isBlank()) return@mapNotNull null
+			"[${formatTranscriptTime(start)}–${formatTranscriptTime(end)}] $text"
+		}
+		?.joinToString("\n")
+		.orEmpty()
+
+private fun formatTranscriptTime(milliseconds: Long): String {
+	val seconds = milliseconds.coerceAtLeast(0L) / 1_000L
+	val hours = seconds / 3_600L
+	val minutes = seconds % 3_600L / 60L
+	val remainder = seconds % 60L
+	return if (hours > 0L) "%d:%02d:%02d".format(Locale.ROOT, hours, minutes, remainder)
+	else "%02d:%02d".format(Locale.ROOT, minutes, remainder)
+}
+
 internal fun uploadFailureMessage(
 	pending: PendingUpload,
 	error: Throwable?,
 ): String {
 	val reason = error?.message.orEmpty()
 	if (!pending.transcribeAudio) return error?.message ?: "Attachment upload failed"
+	val meeting = pending.chatContextSource == "android_meeting_recording"
+	val item = if (meeting) "meeting recording" else "voice note"
 	return when (reason) {
-		"transcription_busy" -> "Clara is already transcribing other audio. The voice note remains here; retry shortly."
+		"transcription_busy" -> "Clara is already transcribing other audio. The $item remains here; retry shortly."
 		"transcription_unavailable", "transcription_model_unavailable" ->
-			"Clara’s speech model is unavailable on the box. The voice note remains here; retry after it is restored."
+			"Clara’s speech model is unavailable on the box. The $item remains here; retry after it is restored."
 		"transcription_model_checksum_mismatch" ->
-			"Clara refused an unverified speech model. The voice note remains here; restore the configured model and retry."
-		"transcription_timeout" -> "Transcription took too long. The voice note remains here and can be retried."
-		"audio_too_long" -> "This voice note is longer than the 30-minute transcription limit."
-		"audio_size_invalid" -> "This voice note exceeds Clara’s 64 MB transcription limit."
+			"Clara refused an unverified speech model. The $item remains here; restore the configured model and retry."
+		"transcription_timeout" -> "Transcription took too long. The $item remains here and can be retried."
+		"transcription_cancelled" -> "Transcription stopped. The $item remains here and can be retried."
+		"audio_too_long" -> if (meeting) "This meeting is longer than the six-hour transcription limit." else "This voice note is longer than the 30-minute transcription limit."
+		"audio_size_invalid" -> if (meeting) "This meeting exceeds Clara’s 256 MB transcription limit." else "This voice note exceeds Clara’s 64 MB transcription limit."
 		"transcript_too_large", "transcription_output_too_large" ->
-			"Clara stopped unusually large transcription output. The voice note remains here; retry or discard it."
+			"Clara stopped unusually large transcription output. The $item remains here; retry or discard it."
 		"audio_invalid", "unsupported_audio", "transcription_failed" ->
-			"Clara could not read this voice note. The recording remains here; play it back, then retry or discard it."
-		else -> "Couldn’t upload and transcribe the voice note${if (reason.isBlank()) "." else ": $reason"}"
+			"Clara could not read this $item. The recording remains here; play it back, then retry or discard it."
+		else -> "Couldn’t upload and transcribe the $item${if (reason.isBlank()) "." else ": $reason"}"
 	}
 }
 

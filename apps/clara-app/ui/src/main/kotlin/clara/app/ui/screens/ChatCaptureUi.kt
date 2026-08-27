@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,6 +50,7 @@ internal fun AttachmentSourceSheet(
 	onScanQr: () -> Unit,
 	onReadText: () -> Unit,
 	onRecordVoiceNote: () -> Unit,
+	onRecordMeeting: () -> Unit,
 	onRecordScreen: () -> Unit,
 	onChooseFiles: () -> Unit,
 ) {
@@ -56,7 +59,8 @@ internal fun AttachmentSourceSheet(
 			Modifier
 				.fillMaxWidth()
 				.verticalScroll(rememberScrollState())
-				.padding(bottom = 12.dp),
+				.navigationBarsPadding()
+				.padding(bottom = 8.dp),
 		) {
 			Text(
 				"Add to chat",
@@ -68,6 +72,7 @@ internal fun AttachmentSourceSheet(
 			AttachmentSourceRow(Icons.Outlined.QrCodeScanner, "Scan QR code", onScanQr)
 			AttachmentSourceRow(Icons.AutoMirrored.Outlined.TextSnippet, "Read text from image", onReadText)
 			AttachmentSourceRow(Icons.Outlined.Mic, "Record voice note", onRecordVoiceNote)
+			AttachmentSourceRow(Icons.Outlined.Groups, "Record meeting", onRecordMeeting)
 			AttachmentSourceRow(Icons.AutoMirrored.Outlined.ScreenShare, "Record screen", onRecordScreen)
 			AttachmentSourceRow(Icons.Outlined.FolderOpen, "Choose files", onChooseFiles)
 		}
@@ -81,7 +86,7 @@ private fun AttachmentSourceRow(
 	onClick: () -> Unit,
 ) {
 	Row(
-		Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
+		Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
 		horizontalArrangement = Arrangement.spacedBy(16.dp),
 		verticalAlignment = Alignment.CenterVertically,
 	) {

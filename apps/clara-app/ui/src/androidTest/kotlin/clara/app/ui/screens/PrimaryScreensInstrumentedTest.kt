@@ -196,8 +196,21 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Scan QR code").assertIsDisplayed()
 		compose.onNodeWithText("Read text from image").assertIsDisplayed()
 		compose.onNodeWithText("Record voice note").assertIsDisplayed()
+		compose.onNodeWithText("Record meeting").assertIsDisplayed()
 		compose.onNodeWithText("Record screen").assertIsDisplayed()
 		compose.onNodeWithText("Choose files").performScrollTo().assertIsDisplayed()
+	}
+
+	@Test
+	fun meetingCaptureRequiresNamedExplicitConsentBeforeMicrophoneStart() {
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), FakeChatController()) }
+
+		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.onNodeWithText("Record meeting").performClick()
+
+		compose.onNodeWithText("Record meeting").assertIsDisplayed()
+		compose.onNodeWithText("Clara records microphone audio only.", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Start recording").assertIsDisplayed()
 	}
 
 	@Test

@@ -10,6 +10,9 @@ document, QR, and OCR behavior is defined in
 
 Voice recording, playback, cancellation, box-side transcription, privacy, and
 recovery are specified in [Android voice notes](android-voice-notes.md).
+Long-form checkpointing, visible recording state, review, and time-indexed
+transcription are specified in
+[Android meeting recording](android-meeting-recording.md).
 
 Android's share sheet is a second entry point for the same workflow. Shared
 text, links, one file, or several files open a new Clara chat. `content://`
