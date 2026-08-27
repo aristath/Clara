@@ -1,5 +1,6 @@
 package clara.app.system.notifications
 
+import android.content.Intent
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.test.Test
@@ -100,6 +101,24 @@ class ReminderSchedulerTest {
 	fun `snoozed reminder payload round trips without storing its schedule twice`() {
 		val reminder = ReminderSpec("snooze:todo:7", "todo", 7, "Call bank", "Due now", 1234, "TODOS")
 		assertEquals(reminder.copy(key = "stored", triggerAt = 0), parseStoredReminder(storedReminder(reminder)))
+	}
+
+	@Test
+	fun `reminders restore after reboot upgrade and every wall-clock change`() {
+		for (
+			action in
+				listOf(
+					Intent.ACTION_BOOT_COMPLETED,
+					Intent.ACTION_MY_PACKAGE_REPLACED,
+					Intent.ACTION_TIME_CHANGED,
+					Intent.ACTION_TIMEZONE_CHANGED,
+					Intent.ACTION_DATE_CHANGED,
+				)
+		) {
+			assertEquals(true, shouldRestoreReminders(action), action)
+		}
+		assertEquals(false, shouldRestoreReminders(Intent.ACTION_SCREEN_ON))
+		assertEquals(false, shouldRestoreReminders(null))
 	}
 
 	private fun localMillis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
