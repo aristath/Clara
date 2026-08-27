@@ -70,7 +70,12 @@ describe("Android calendar event conversion", () => {
 	})
 
 	it("round trips attendees reminders recurrence conferencing and provider extension data", () => {
-		const phone = phoneEvent()
+		const phone = phoneEvent({
+			reminders: [
+				{ minutes: 15, method: 1 },
+				{ minutes: 60, method: 2 },
+			],
+		})
 		const input = phoneCalendarEventToClaraInput(phone)
 		const roundTrip = claraEventToPhoneCalendarEvent({ id: 1, ...input }, phone)
 		expect(roundTrip.attendees).toEqual(phone.attendees)
@@ -79,6 +84,36 @@ describe("Android calendar event conversion", () => {
 		expect(roundTrip.extended).toEqual(phone.extended)
 		expect(roundTrip.rrule).toBe(phone.rrule)
 		expect(roundTrip.exdate).toBe(phone.exdate)
+	})
+
+	it("distinguishes preserving changing and explicitly clearing provider reminders", () => {
+		const phone = phoneEvent({
+			reminders: [
+				{ minutes: 15, method: 1 },
+				{ minutes: 60, method: 2 },
+			],
+		})
+		const input = phoneCalendarEventToClaraInput(phone)
+		const unchanged = claraEventToPhoneCalendarEvent({ id: 1, ...input, title: "Renamed" }, phone)
+		expect(unchanged.reminders).toEqual(phone.reminders)
+
+		const changed = claraEventToPhoneCalendarEvent(
+			{ id: 1, ...input, metadata: { ...input.metadata, reminderMinutesBefore: 30 } },
+			phone,
+		)
+		expect(changed.reminders).toEqual([{ minutes: 30, method: 1 }])
+
+		const cleared = claraEventToPhoneCalendarEvent(
+			{
+				id: 1,
+				...input,
+				metadata: { ...input.metadata, reminderMinutesBefore: undefined, calendarRemindersDisabled: true },
+			},
+			phone,
+		)
+		expect(cleared.reminders).toEqual([])
+		const confirmed = phoneCalendarEventToClaraInput(cleared, { id: 1, ...input })
+		expect(confirmed.metadata.calendarRemindersDisabled).toBeUndefined()
 	})
 
 	it("clears stale recurrence exceptions when Clara deliberately changes the recurrence rule", () => {

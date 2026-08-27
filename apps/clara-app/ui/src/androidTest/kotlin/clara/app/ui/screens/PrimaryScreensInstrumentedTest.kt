@@ -561,7 +561,16 @@ class PrimaryScreensInstrumentedTest {
 						"todos" to listOf(datedTodoRow(start.plusHours(2))),
 					),
 			)
-		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+		compose.setContent {
+			ClaraTheme {
+				CalendarScreen(
+					ClaraRepository(source),
+					requestReminderAccess = {},
+					pickDate = { _, _, selected -> selected(start.plusDays(3).toLocalDate()) },
+					pickTime = { _, _, selected -> selected(LocalTime.of(14, 15)) },
+				)
+			}
+		}
 
 		compose.onNodeWithText("Planning").assertIsDisplayed()
 		compose.onNodeWithText("Calendar commitment").assertIsDisplayed()
@@ -572,10 +581,21 @@ class PrimaryScreensInstrumentedTest {
 
 		compose.onNodeWithContentDescription("Add event").performClick()
 		compose.onNodeWithText("Title").performTextInput("Review")
+		compose.onNodeWithContentDescription("Starts date").performScrollTo().performClick()
+		compose.onNodeWithContentDescription("Starts time").performScrollTo().performClick()
+		compose.onNodeWithContentDescription("Ends date").performScrollTo().performClick()
+		compose.onNodeWithContentDescription("Ends time").performScrollTo().performClick()
 		compose.onNodeWithContentDescription("Change time zone from ${java.time.ZoneId.systemDefault().id}").performClick()
 		compose.onNodeWithText("Search cities or regions").performTextInput("UTC")
 		compose.onNodeWithContentDescription("Use time zone UTC").performClick()
-		compose.onNodeWithText("10 min").performScrollTo().performClick()
+		compose.onNodeWithContentDescription("Reminder, Off").performScrollTo().performClick()
+		compose.onNodeWithText("10 min").performClick()
+		compose.onNodeWithContentDescription("Repeat, Does not repeat").performScrollTo().performClick()
+		compose.onNodeWithText("Weekly").performClick()
+		compose.onNodeWithContentDescription("Increase Every").performScrollTo().performClick()
+		compose.onNodeWithContentDescription("Ends, Never").performScrollTo().performClick()
+		compose.onNodeWithText("After a number of occurrences").performClick()
+		compose.onNodeWithContentDescription("Increase Occurrences").performScrollTo().performClick()
 		compose.onNodeWithText("Save").performClick()
 
 		compose.onNodeWithContentDescription("Edit Planning").performClick()
@@ -589,7 +609,12 @@ class PrimaryScreensInstrumentedTest {
 			assertEquals(listOf("todo.update", "event.create", "event.update", "event.delete"), source.enqueued.map { it.first })
 			assertEquals("Review", source.enqueued[1].second["title"]?.toString()?.trim('"'))
 			assertEquals("UTC", source.enqueued[1].second["at"]?.jsonObject?.get("timeZone")?.toString()?.trim('"'))
+			assertEquals("14", source.enqueued[1].second["at"]?.jsonObject?.get("hour")?.toString())
+			assertEquals("15", source.enqueued[1].second["at"]?.jsonObject?.get("minute")?.toString())
 			assertEquals("10", source.enqueued[1].second["metadata"]?.jsonObject?.get("reminderMinutesBefore")?.toString())
+			assertEquals("weekly", source.enqueued[1].second["recurrence"]?.jsonObject?.get("frequency")?.jsonPrimitive?.content)
+			assertEquals("2", source.enqueued[1].second["recurrence"]?.jsonObject?.get("interval")?.toString())
+			assertEquals("3", source.enqueued[1].second["recurrence"]?.jsonObject?.get("count")?.toString())
 			assertEquals(7, source.enqueued.last().second["id"]?.toString()?.toInt())
 		}
 	}
@@ -705,7 +730,7 @@ class PrimaryScreensInstrumentedTest {
 		compose.onAllNodesWithContentDescription("Edit Planning")[1].performClick()
 		compose.onNodeWithText("Edit series").assertIsDisplayed()
 		compose.onNode(hasText("Planning") and hasSetTextAction()).assertIsDisplayed()
-		compose.onNodeWithText("Advanced recurrence details will be preserved").performScrollTo().assertIsDisplayed()
+		compose.onNodeWithContentDescription("Ends, After 3 occurrences").performScrollTo().assertIsDisplayed()
 	}
 
 	@Test
