@@ -45,6 +45,7 @@ describe("image tools", () => {
 		expect(names).toContain("phone_link_open")
 		expect(names).toContain("phone_email_compose")
 		expect(names).toContain("phone_contact_open")
+		expect(names).toContain("phone_document_open")
 		expect(names).toContain("phone_clipboard_read")
 		expect(names).toContain("phone_clipboard_write")
 		expect(names).toContain("phone_accessibility_run")

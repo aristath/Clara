@@ -383,6 +383,44 @@ describe("phone device command queue", () => {
 		])
 	})
 
+	it("normalizes verified workspace and immutable asset document requests", () => {
+		const workspace = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "document_open", source: "workspace", path: "reports/Quarter 3.pdf" },
+			3_005,
+			db,
+		)
+		const asset = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{
+				kind: "document_open",
+				source: "asset",
+				assetId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+				expectedSha256: "AB".repeat(32),
+			},
+			3_006,
+			db,
+		)
+
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 3_007, db)).toEqual([
+			expect.objectContaining({
+				id: workspace.id,
+				kind: "document_open",
+				source: "workspace",
+				path: "reports/Quarter 3.pdf",
+				confirmation_policy: "always",
+			}),
+			expect.objectContaining({
+				id: asset.id,
+				kind: "document_open",
+				source: "asset",
+				asset_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+				expected_sha256: "ab".repeat(32),
+				confirmation_policy: "always",
+			}),
+		])
+	})
+
 	it("rejects ambiguous unsafe or incomplete Android destinations", () => {
 		expect(() =>
 			queuePhoneDeviceCommand(DEVICE_A, { kind: "app_open", packageName: "https://evil.test" }, 3_000, db),
@@ -413,6 +451,38 @@ describe("phone device command queue", () => {
 		expect(() =>
 			queuePhoneDeviceCommand(DEVICE_A, { kind: "contact_open", contactId: "content://contacts/1" }, 3_000, db),
 		).toThrow("phone_contact_id_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "document_open", source: "workspace", path: "../secrets" },
+				3_000,
+				db,
+			),
+		).toThrow("document_path_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "document_open", source: "workspace", path: "/etc/passwd" },
+				3_000,
+				db,
+			),
+		).toThrow("document_path_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "document_open", source: "asset", assetId: "https://evil.test" },
+				3_000,
+				db,
+			),
+		).toThrow("document_asset_id_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "document_open", source: "asset", assetId: "asset-1", expectedSha256: "not-a-hash" },
+				3_000,
+				db,
+			),
+		).toThrow("document_sha256_invalid")
 		expect(db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
 	})
 

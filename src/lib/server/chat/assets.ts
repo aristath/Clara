@@ -105,6 +105,12 @@ export function getAsset(id: string): Asset | null {
 	return row ? assetFromRow(row) : null
 }
 
+/** Immutable transfer identity used to bind a remote download to its stored bytes. */
+export function getAssetWithSha256(id: string): (Asset & { sha256: string }) | null {
+	const row = stmts.getAsset.get(id) as AssetRow | undefined
+	return row ? { ...assetFromRow(row), sha256: row.sha256 } : null
+}
+
 export function listAssets(limit = 100): Asset[] {
 	return (stmts.listAssets.all(limit) as AssetRow[]).map(assetFromRow)
 }

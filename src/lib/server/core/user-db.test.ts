@@ -159,6 +159,16 @@ describe("createSessionsDb", () => {
 					)
 					.run(),
 			).not.toThrow()
+			expect(() =>
+				handle.db
+					.prepare(
+						`INSERT INTO phone_device_commands
+						 (id, device_pubkey, kind, payload_json, status, created_at, expires_at)
+						 VALUES ('document', 'phone', 'document_open', '{"source":"workspace","path":"notes.txt"}',
+						         'pending_confirmation', 15, 16)`,
+					)
+					.run(),
+			).not.toThrow()
 			handle.db.close()
 		} finally {
 			rmSync(dir, { recursive: true, force: true })
