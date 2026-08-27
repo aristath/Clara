@@ -203,7 +203,7 @@ function buildHandle(db: DatabaseType) {
 	  CREATE TABLE IF NOT EXISTS phone_device_commands (
 	    id            TEXT PRIMARY KEY,
 	    device_pubkey TEXT NOT NULL,
-	    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'health_write', 'accessibility_workflow')),
+	    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'health_write', 'accessibility_workflow')),
 	    payload_json  TEXT NOT NULL,
 	    status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed')),
 	    requested_by  TEXT NOT NULL DEFAULT 'clara',
@@ -235,7 +235,9 @@ function buildHandle(db: DatabaseType) {
 		!phoneDeviceCommandSchema.includes("'location_current'") ||
 		!phoneDeviceCommandSchema.includes("'pending_execution'") ||
 		!phoneDeviceCommandSchema.includes("'accessibility_workflow'") ||
-		!phoneDeviceCommandSchema.includes("'health_write'")
+		!phoneDeviceCommandSchema.includes("'health_write'") ||
+		!phoneDeviceCommandSchema.includes("'alarm_set'") ||
+		!phoneDeviceCommandSchema.includes("'timer_start'")
 	) {
 		db.transaction(() => {
 			db.exec(`ALTER TABLE phone_device_commands RENAME TO phone_device_commands_legacy`)
@@ -243,7 +245,7 @@ function buildHandle(db: DatabaseType) {
 				CREATE TABLE phone_device_commands (
 				  id            TEXT PRIMARY KEY,
 				  device_pubkey TEXT NOT NULL,
-				  kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'health_write', 'accessibility_workflow')),
+				  kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'health_write', 'accessibility_workflow')),
 				  payload_json  TEXT NOT NULL,
 				  status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed')),
 				  requested_by  TEXT NOT NULL DEFAULT 'clara',
