@@ -30,6 +30,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,12 +56,20 @@ import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.DeviceCalendar
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarAccessState
+import clara.app.system.contacts.PhoneContactAccess
+import clara.app.system.contacts.PhoneContactAccessState
+import clara.app.system.contacts.PhoneContactCollectionMode
+import clara.app.system.contacts.PhoneContactField
+import clara.app.system.contacts.PhoneContactSyncResult
 import clara.app.system.notifications.NotificationCaptureMode
 import clara.app.system.notifications.NotificationCapturePreferences
 import clara.app.system.notifications.PhoneNotificationAccess
 import clara.app.system.notifications.PhoneNotificationPreview
 import clara.app.system.notifications.PhoneNotificationStatus
 import clara.app.system.sync.MirrorDb
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal data class AssistantAccessState(
 	val roleAvailable: Boolean,
@@ -80,6 +90,17 @@ internal data class AssistantAccessState(
 			selectedProviderIds = emptySet(),
 		),
 	val calendarData: MirrorDb.PhoneCalendarDataSummary = MirrorDb.PhoneCalendarDataSummary(),
+	val contactAccess: PhoneContactAccessState =
+		PhoneContactAccessState(
+			readGranted = false,
+			consented = false,
+			enabled = false,
+			mode = PhoneContactCollectionMode.SELECTED,
+			fields = emptySet(),
+			retainedContacts = 0,
+			pendingChanges = 0,
+			failedChanges = 0,
+		),
 )
 
 private enum class NotificationPrimerAction { GRANT, ENABLE }
@@ -114,6 +135,7 @@ internal class AndroidAssistantAccess(
 	private val roles = appContext.getSystemService(RoleManager::class.java)
 	private val notifications = PhoneNotificationAccess(appContext)
 	private val calendars = PhoneCalendarAccess(appContext)
+	private val contacts = PhoneContactAccess(appContext)
 
 	fun state(): AssistantAccessState =
 		AssistantAccessState(
@@ -134,6 +156,7 @@ internal class AndroidAssistantAccess(
 			notificationStatus = notifications.status(),
 			calendarAccess = calendars.state(),
 			calendarData = calendars.dataSummary(),
+			contactAccess = contacts.state(),
 		)
 
 	fun requestRoleIntent(): Intent? =
@@ -183,6 +206,21 @@ internal class AndroidAssistantAccess(
 
 	fun retryCalendarFailures(): Int = calendars.retryFailedChanges()
 
+	fun configureContacts(
+		mode: PhoneContactCollectionMode,
+		fields: Set<PhoneContactField>,
+	): PhoneContactSyncResult = contacts.configure(mode, fields)
+
+	fun addSelectedContact(uri: Uri): PhoneContactSyncResult = contacts.addSelectedContact(uri)
+
+	fun removeSelectedContact(contactId: String): PhoneContactSyncResult = contacts.removeSelectedContact(contactId)
+
+	fun disableContacts(): PhoneContactSyncResult = contacts.disable()
+
+	fun deleteContactData(): PhoneContactSyncResult = contacts.deleteData()
+
+	fun retryContactFailures(): Int = contacts.retryFailedChanges()
+
 	fun requestQuickPromptTile(onResult: (QuickSettingsTileRequest) -> Unit) {
 		val statusBar = appContext.getSystemService(StatusBarManager::class.java)
 		if (statusBar == null) {
@@ -205,6 +243,7 @@ fun PhoneAccessPanel() {
 	val context = LocalContext.current
 	val lifecycleOwner = LocalLifecycleOwner.current
 	val access = remember(context) { AndroidAssistantAccess(context) }
+	val coroutineScope = rememberCoroutineScope()
 	var state by remember(access) { mutableStateOf(access.state()) }
 	var tileRequest by remember { mutableStateOf<QuickSettingsTileRequest?>(null) }
 	var showNotificationSettings by remember { mutableStateOf(false) }
@@ -214,6 +253,13 @@ fun PhoneAccessPanel() {
 	var confirmCalendarDisable by remember { mutableStateOf(false) }
 	var confirmCalendarDelete by remember { mutableStateOf(false) }
 	var calendarFeedback by remember { mutableStateOf<String?>(null) }
+	var showContactPrimer by remember { mutableStateOf(false) }
+	var showContactSettings by remember { mutableStateOf(false) }
+	var pendingContactMode by remember { mutableStateOf<PhoneContactCollectionMode?>(null) }
+	var confirmContactDisable by remember { mutableStateOf(false) }
+	var confirmContactDelete by remember { mutableStateOf(false) }
+	var contactFeedback by remember { mutableStateOf<String?>(null) }
+	var contactWorking by remember { mutableStateOf(false) }
 	var notificationRulesVersion by remember { mutableIntStateOf(0) }
 	val roleRequest =
 		rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -233,6 +279,31 @@ fun PhoneAccessPanel() {
 				}
 			} else {
 				calendarFeedback = "Calendar access remains off."
+			}
+		}
+	val contactPermissionRequest =
+		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+			state = access.state()
+			if (granted) {
+				showContactSettings = true
+			} else {
+				contactFeedback = "Contact access remains off."
+			}
+		}
+	val contactPicker =
+		rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
+			if (uri == null) {
+				showContactSettings = true
+			} else {
+				contactWorking = true
+				contactFeedback = "Adding contact…"
+				coroutineScope.launch {
+					val result = withContext(Dispatchers.IO) { access.addSelectedContact(uri) }
+					contactFeedback = result.contactActionFeedback("Contact shared with Clara.")
+					state = access.state()
+					contactWorking = false
+					showContactSettings = true
+				}
 			}
 		}
 
@@ -268,10 +339,112 @@ fun PhoneAccessPanel() {
 				showCalendarPicker = true
 			}
 		},
+		onManageContacts = {
+			if (!state.contactAccess.consented) showContactPrimer = true else showContactSettings = true
+		},
 		calendarFeedback = calendarFeedback,
+		contactFeedback = contactFeedback,
 		quickSettingsTileStatus = tileRequest?.message(),
 		onAddQuickSettingsTile = { access.requestQuickPromptTile { tileRequest = it } },
 	)
+	if (showContactPrimer) {
+		ContactAccessPrimer(
+			onSelected = {
+				showContactPrimer = false
+				pendingContactMode = PhoneContactCollectionMode.SELECTED
+				if (state.contactAccess.readGranted) showContactSettings = true else contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS)
+			},
+			onAll = {
+				showContactPrimer = false
+				pendingContactMode = PhoneContactCollectionMode.ALL
+				if (state.contactAccess.readGranted) showContactSettings = true else contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS)
+			},
+			onDismiss = { showContactPrimer = false },
+		)
+	}
+	if (showContactSettings) {
+		ContactAccessDialog(
+			state = state.contactAccess,
+			initialMode = pendingContactMode ?: state.contactAccess.mode,
+			busy = contactWorking,
+			onSave = { mode, fields ->
+				contactWorking = true
+				contactFeedback = "Updating contacts…"
+				coroutineScope.launch {
+					val result = withContext(Dispatchers.IO) { access.configureContacts(mode, fields) }
+					contactFeedback = result.contactActionFeedback("Contact access updated.")
+					pendingContactMode = null
+					state = access.state()
+					contactWorking = false
+					if (mode == PhoneContactCollectionMode.SELECTED && state.contactAccess.selectedContacts.isEmpty()) {
+						showContactSettings = false
+						contactPicker.launch(null)
+					}
+				}
+			},
+			onAdd = { fields ->
+				contactWorking = true
+				contactFeedback = "Saving contact scope…"
+				coroutineScope.launch {
+					withContext(Dispatchers.IO) { access.configureContacts(PhoneContactCollectionMode.SELECTED, fields) }
+					state = access.state()
+					contactWorking = false
+					showContactSettings = false
+					contactPicker.launch(null)
+				}
+			},
+			onRemove = { contactId ->
+				contactWorking = true
+				coroutineScope.launch {
+					val result = withContext(Dispatchers.IO) { access.removeSelectedContact(contactId) }
+					contactFeedback = result.contactActionFeedback("Contact removed from Clara's selection.")
+					state = access.state()
+					contactWorking = false
+				}
+			},
+			onDisable = { showContactSettings = false; confirmContactDisable = true },
+			onDelete = { showContactSettings = false; confirmContactDelete = true },
+			onRetry = {
+				coroutineScope.launch {
+					val retried = withContext(Dispatchers.IO) { access.retryContactFailures() }
+					contactFeedback = if (retried == 1) "Retry queued." else "$retried retries queued."
+					state = access.state()
+				}
+			},
+			onOpenAndroidSettings = {
+				showContactSettings = false
+				context.startActivity(access.applicationSettingsIntent())
+			},
+			onDismiss = { pendingContactMode = null; showContactSettings = false },
+		)
+	}
+	if (confirmContactDisable) {
+		ContactDisableConfirmation(
+			onConfirm = {
+				coroutineScope.launch {
+					val result = withContext(Dispatchers.IO) { access.disableContacts() }
+					contactFeedback = result.contactActionFeedback("Contact access turned off.")
+					state = access.state()
+					confirmContactDisable = false
+				}
+			},
+			onDismiss = { confirmContactDisable = false; showContactSettings = true },
+		)
+	}
+	if (confirmContactDelete) {
+		ContactDeleteConfirmation(
+			retained = state.contactAccess.retainedContacts,
+			onConfirm = {
+				coroutineScope.launch {
+					val result = withContext(Dispatchers.IO) { access.deleteContactData() }
+					contactFeedback = result.contactActionFeedback("Android contact data deletion queued.")
+					state = access.state()
+					confirmContactDelete = false
+				}
+			},
+			onDismiss = { confirmContactDelete = false; showContactSettings = true },
+		)
+	}
 	if (showCalendarPrimer) {
 		CalendarLinkagePrimer(
 			onContinue = {
@@ -437,7 +610,9 @@ internal fun PhoneAccessPanel(
 	onEnableNotificationCapture: () -> Unit = {},
 	onManageNotificationCapture: () -> Unit = {},
 	onManageCalendars: () -> Unit = {},
+	onManageContacts: () -> Unit = {},
 	calendarFeedback: String? = null,
+	contactFeedback: String? = null,
 	quickSettingsTileStatus: String? = null,
 	onAddQuickSettingsTile: () -> Unit,
 ) {
@@ -503,6 +678,17 @@ internal fun PhoneAccessPanel(
 			}
 		}
 		AccessRow(
+			title = "Contacts",
+			status = contactAccessStatus(state.contactAccess),
+		) {
+			OutlinedButton(onClick = onManageContacts) {
+				Text(if (state.contactAccess.consented) "Manage" else "Set up")
+			}
+		}
+		contactFeedback?.let {
+			Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
+		AccessRow(
 			title = "Calendar linkage",
 			status = calendarAccessStatus(state.calendarAccess),
 		) {
@@ -521,6 +707,16 @@ internal fun PhoneAccessPanel(
 	}
 }
 
+internal fun contactAccessStatus(state: PhoneContactAccessState): String {
+	if (!state.readGranted) return if (state.consented) "Paused; Android contact access was revoked" else "Off; Android contact access not granted"
+	state.error?.let { return it }
+	if (!state.enabled) return if (state.consented) "Off; access disabled" else "Off"
+	return when (state.mode) {
+		PhoneContactCollectionMode.ALL -> "All contacts · ${state.retainedContacts} retained"
+		PhoneContactCollectionMode.SELECTED -> "${state.selectedContacts.size} selected"
+	}
+}
+
 internal fun calendarAccessStatus(state: PhoneCalendarAccessState): String {
 	if (!state.readGranted) {
 		return if (state.consented) "Paused; Android calendar access was revoked" else "Off; Android calendar access not granted"
@@ -532,6 +728,167 @@ internal fun calendarAccessStatus(state: PhoneCalendarAccessState): String {
 	val writable = selected.count(DeviceCalendar::writable)
 	return "${selected.size} selected · $writable writable"
 }
+
+@Composable
+internal fun ContactAccessPrimer(
+	onSelected: () -> Unit,
+	onAll: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Share contacts with Clara") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+				Text("Start with contacts you choose, or allow Clara to resolve people across your address book.")
+				Text(
+					"You choose the fields. Provider identifiers stay encrypted on this phone; Clara receives opaque IDs and only the approved content. Disabling retains recovery data. Deletion is separate.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				OutlinedButton(onClick = onAll) { Text("Use all contacts") }
+			}
+		},
+		confirmButton = { TextButton(onClick = onSelected) { Text("Choose contacts") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+@Composable
+internal fun ContactAccessDialog(
+	state: PhoneContactAccessState,
+	initialMode: PhoneContactCollectionMode = state.mode,
+	busy: Boolean = false,
+	onSave: (PhoneContactCollectionMode, Set<PhoneContactField>) -> Unit,
+	onAdd: (Set<PhoneContactField>) -> Unit = {},
+	onRemove: (String) -> Unit = {},
+	onDisable: () -> Unit = {},
+	onDelete: () -> Unit = {},
+	onRetry: () -> Unit = {},
+	onOpenAndroidSettings: () -> Unit = {},
+	onDismiss: () -> Unit,
+) {
+	var mode by remember(initialMode) { mutableStateOf(initialMode) }
+	var fields by remember(state.fields) { mutableStateOf(state.fields.ifEmpty { DEFAULT_CONTACT_FIELDS }) }
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Contacts Clara can use") },
+		text = {
+			LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+				item {
+					Column(Modifier.padding(bottom = 8.dp)) {
+						Text("${state.retainedContacts} retained · ${state.pendingChanges} queued · ${state.failedChanges} failed")
+						Text(
+							"Last collected ${state.lastCollectedAt.relativeTime()} · Last synced ${state.lastSyncedAt.relativeTime()}",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+				}
+				if (!state.readGranted) {
+					item {
+						Text(
+							"Android contact permission is off. Collection is paused; encrypted recovery data remains on this phone and Clara until you delete it.",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+					item { TextButton(onClick = onOpenAndroidSettings) { Text("Open Android permissions") } }
+				}
+				item { Text("Access", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp)) }
+				items(PhoneContactCollectionMode.entries) { option ->
+					val selected = mode == option
+					Row(
+						Modifier.fillMaxWidth().toggleable(selected) { mode = option }.padding(vertical = 4.dp),
+						verticalAlignment = Alignment.CenterVertically,
+					) {
+						RadioButton(selected = selected, onClick = null)
+						Column(Modifier.padding(start = 8.dp)) {
+							Text(if (option == PhoneContactCollectionMode.SELECTED) "Selected contacts" else "All contacts")
+							Text(
+								if (option == PhoneContactCollectionMode.SELECTED) "Only people you choose in Android" else "Keep Clara's people resolution current automatically",
+								style = MaterialTheme.typography.bodySmall,
+								color = MaterialTheme.colorScheme.onSurfaceVariant,
+							)
+						}
+					}
+				}
+				item { Text("Fields", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+				items(PhoneContactField.entries) { field ->
+					SettingSwitch(contactFieldLabel(field), field in fields) { enabled ->
+						fields = if (enabled) fields + field else fields - field
+					}
+				}
+				if (mode == PhoneContactCollectionMode.SELECTED) {
+					item { OutlinedButton(onClick = { onAdd(fields) }, enabled = !busy) { Text("Add contact") } }
+					items(state.selectedContacts, key = { it.contactId }) { contact ->
+						Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+							Text(contact.displayName, modifier = Modifier.weight(1f))
+							TextButton(onClick = { onRemove(contact.contactId) }, enabled = !busy) { Text("Remove") }
+						}
+					}
+				}
+				if (state.failedChanges > 0) item { TextButton(onClick = onRetry) { Text("Retry failed contact changes") } }
+				if (state.enabled) item { TextButton(onClick = onDisable) { Text("Turn off contact access") } }
+				if (state.consented || state.retainedContacts > 0) {
+					item { TextButton(onClick = onDelete) { Text("Delete Android contact data from Clara") } }
+				}
+			}
+		},
+		confirmButton = { TextButton(onClick = { onSave(mode, fields) }, enabled = state.readGranted && !busy) { Text(if (busy) "Working…" else "Save") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+@Composable
+internal fun ContactDisableConfirmation(
+	onConfirm: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Turn off contact access?") },
+		text = { Text("Clara will stop reading Android contacts. Your encrypted selection and person links are retained so access can resume without losing identity. No Android contacts are changed.") },
+		confirmButton = { TextButton(onClick = onConfirm) { Text("Turn off") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Keep on") } },
+	)
+}
+
+@Composable
+internal fun ContactDeleteConfirmation(
+	retained: Int,
+	onConfirm: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Delete Android contact data from Clara?") },
+		text = { Text("$retained retained contact records and their phone-side provider links will be deleted. Clara person knowledge already created through explicit linking remains. Nothing in Android Contacts is deleted.") },
+		confirmButton = { TextButton(onClick = onConfirm) { Text("Delete from Clara") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+private fun contactFieldLabel(field: PhoneContactField): String =
+	when (field) {
+		PhoneContactField.NAMES -> "Names"
+		PhoneContactField.PHONE_NUMBERS -> "Phone numbers"
+		PhoneContactField.EMAIL_ADDRESSES -> "Email addresses"
+		PhoneContactField.ORGANIZATIONS -> "Organizations and job titles"
+		PhoneContactField.BIRTHDAYS -> "Birthdays"
+		PhoneContactField.PHOTOS -> "Contact photos"
+		PhoneContactField.RELATIONSHIPS -> "Relationship labels"
+	}
+
+private val DEFAULT_CONTACT_FIELDS =
+	setOf(
+		PhoneContactField.NAMES,
+		PhoneContactField.PHONE_NUMBERS,
+		PhoneContactField.EMAIL_ADDRESSES,
+		PhoneContactField.ORGANIZATIONS,
+		PhoneContactField.BIRTHDAYS,
+		PhoneContactField.RELATIONSHIPS,
+	)
 
 @Composable
 internal fun CalendarLinkagePrimer(
@@ -700,6 +1057,13 @@ private fun CalendarConfigurationResult.calendarActionFeedback(success: String):
 		CalendarConfigurationResult.UNCHANGED -> success
 		CalendarConfigurationResult.PERMISSION_REQUIRED -> "Android calendar permission is required."
 		CalendarConfigurationResult.PROVIDER_UNAVAILABLE -> "Calendar change could not be queued. Try again."
+	}
+
+private fun PhoneContactSyncResult.contactActionFeedback(success: String): String =
+	when (this) {
+		PhoneContactSyncResult.QUEUED, PhoneContactSyncResult.UNCHANGED -> success
+		PhoneContactSyncResult.PERMISSION_REQUIRED -> "Android contact permission is required."
+		PhoneContactSyncResult.PROVIDER_UNAVAILABLE -> "Contact change could not be completed. Try again."
 	}
 
 private fun calendarDetail(
