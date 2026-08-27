@@ -370,7 +370,7 @@ describe("phone device command queue", () => {
 			expect.objectContaining({
 				id: email.id,
 				kind: "email_compose",
-				to: ["ada@example.com"],
+				to: ["ADA@EXAMPLE.COM"],
 				cc: ["charles@example.com"],
 				subject: "Analytical Engine",
 				body: "Reviewed draft",
