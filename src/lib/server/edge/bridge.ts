@@ -33,7 +33,7 @@ import { POST as fileAction } from "../../../server/routes/api/files/route"
 import { PUT as writeFile } from "../../../server/routes/api/files/content/route"
 import { runWithUserContext } from "$lib/server/core/users"
 import { isHttpError, type Cookies, type RequestEvent, type RequestHandler } from "$lib/server/http-kit"
-import { checkWriteKey, recordWriteAck } from "$lib/server/sync/write-keys"
+import { checkWriteKey, pipeWriteKey, recordWriteAck } from "$lib/server/sync/write-keys"
 import { getSessionsHandle } from "$lib/server/core/user-db"
 import { getAppHandle } from "$lib/server/core/app-db"
 import { loadSettings } from "$lib/server/core/settings"
@@ -203,14 +203,15 @@ export async function dispatchPipeWrite(
 		return { ok: false, error: "invalid_idem_key" }
 	}
 	return runWithUserContext(userId, async () => {
-		const hit = checkWriteKey(idemKey)
+		const writeKey = pipeWriteKey(op, idemKey, devicePubkey)
+		const hit = checkWriteKey(writeKey)
 		if (hit.seen) {
 			const replayed = hit.ack as WriteResult | null
 			if (replayed && typeof replayed === "object") return replayed
 			return { ok: false, error: "idempotency_replay_corrupt", retryable: true }
 		}
 		const result = await dispatchOp(userId, op, payload, devicePubkey)
-		recordWriteAck(idemKey, result)
+		recordWriteAck(writeKey, result)
 		return result
 	})
 }

@@ -1,0 +1,33 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { createSessionsDb } from "$lib/server/core/user-db"
+import { checkWriteKey, pipeWriteKey, recordWriteAck } from "./write-keys"
+
+describe("pipe write idempotency", () => {
+	let handle: ReturnType<typeof createSessionsDb>
+
+	beforeEach(() => {
+		handle = createSessionsDb(":memory:")
+	})
+
+	afterEach(() => {
+		handle.db.close()
+	})
+
+	it("replays notification acknowledgements only within the issuing device", () => {
+		const phoneA = pipeWriteKey("notification.ack", "notification-ack-17", "phone-a")
+		const phoneB = pipeWriteKey("notification.ack", "notification-ack-17", "phone-b")
+
+		expect(checkWriteKey(phoneA, handle)).toEqual({ seen: false })
+		recordWriteAck(phoneA, { ok: true, ref: { acknowledged: 1 } }, handle)
+		expect(checkWriteKey(phoneA, handle)).toEqual({
+			seen: true,
+			ack: { ok: true, ref: { acknowledged: 1 } },
+		})
+		expect(checkWriteKey(phoneB, handle)).toEqual({ seen: false })
+	})
+
+	it("retains the legacy namespace for other operations and unauthenticated writes", () => {
+		expect(pipeWriteKey("chat.send", "chat-request-1234", "phone-a")).toBe("chat-request-1234")
+		expect(pipeWriteKey("notification.ack", "notification-ack-17", undefined)).toBe("notification-ack-17")
+	})
+})
