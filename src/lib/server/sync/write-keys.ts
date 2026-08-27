@@ -9,6 +9,7 @@
 import { getSessionsHandle } from "$lib/server/core/user-db"
 
 const WRITE_KEY_TTL_MS = 24 * 60 * 60 * 1000
+type SessionsHandle = ReturnType<typeof getSessionsHandle>
 
 export interface WriteKeyOutcome {
 	/** True when this idemKey was already accepted — `ack` is the original response. */
@@ -20,8 +21,7 @@ export interface WriteKeyOutcome {
  * Look up an idemKey. When unseen, records it (with the pending ack recorded
  * later via `recordWriteAck`) and returns {seen: false}.
  */
-export function checkWriteKey(idemKey: string): WriteKeyOutcome {
-	const handle = getSessionsHandle()
+export function checkWriteKey(idemKey: string, handle: SessionsHandle = getSessionsHandle()): WriteKeyOutcome {
 	pruneWriteKeys(handle)
 	const row = handle.db.prepare(`SELECT ack_json FROM write_keys WHERE idem_key = ?`).get(idemKey) as
 		| { ack_json: string }
@@ -40,12 +40,22 @@ export function checkWriteKey(idemKey: string): WriteKeyOutcome {
 }
 
 /** Store the ack for a previously-seen key (or the ack once the write completes). */
-export function recordWriteAck(idemKey: string, ack: unknown): void {
-	const handle = getSessionsHandle()
+export function recordWriteAck(idemKey: string, ack: unknown, handle: SessionsHandle = getSessionsHandle()): void {
 	handle.db.prepare(`UPDATE write_keys SET ack_json = ? WHERE idem_key = ?`).run(JSON.stringify(ack), idemKey)
 }
 
-function pruneWriteKeys(handle: ReturnType<typeof getSessionsHandle>): void {
+/**
+ * Notification ids are local to a device mirror, so their deterministic ack
+ * keys must not replay an acknowledgement previously recorded for another
+ * phone. Other operations retain the legacy namespace so a write accepted
+ * before this change can still replay its original acknowledgement.
+ */
+export function pipeWriteKey(op: string, idemKey: string, devicePubkey?: string): string {
+	if (op !== "notification.ack" || !devicePubkey) return idemKey
+	return `device:${devicePubkey}:${idemKey}`
+}
+
+function pruneWriteKeys(handle: SessionsHandle): void {
 	const cutoff = Date.now() - WRITE_KEY_TTL_MS
 	handle.db.prepare(`DELETE FROM write_keys WHERE created_at < ?`).run(cutoff)
 }
