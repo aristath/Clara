@@ -37,6 +37,7 @@ export function calendarEntries(
 			description: event.description,
 			allDay: event.allDay,
 			at: dateParts(event.at),
+			...(occurrence ? { seriesAt: dateParts(event.seriesAt) } : {}),
 			duration: event.duration,
 			metadata: event.metadata,
 			recurrence: event.recurrence,

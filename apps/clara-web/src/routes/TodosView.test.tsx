@@ -4,14 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderUi, type RenderResult } from "@/test/render"
-import {
-	inputToDueAt,
-	recurrencePayload,
-	sortOrderAfterDrop,
-	todoDisplayOrder,
-	todoMatchesSearch,
-	TodosView,
-} from "./TodosView"
+import { inputToDueAt, sortOrderAfterDrop, todoDisplayOrder, todoMatchesSearch, TodosView } from "./TodosView"
+import { recurrencePayload } from "./schedule"
 
 const { list, create, update, remove } = vi.hoisted(() => ({
 	list: vi.fn(),
@@ -127,6 +121,12 @@ describe("todo behavior", () => {
 			interval: 2,
 		}
 		expect(recurrencePayload("weekly", 3, 8, advanced)).toEqual({ ...advanced, interval: 3, count: 8 })
+		expect(recurrencePayload("weekly", 1, null, advanced, "2099-08-27T17:00")).toEqual({
+			"@type": "RecurrenceRule",
+			frequency: "weekly",
+			byDay: advanced.byDay,
+			until: "2099-08-27T17:00",
+		})
 		expect(recurrencePayload("custom", 1, null, advanced)).toBe(advanced)
 		expect(recurrencePayload("none", 1, null, advanced)).toBeNull()
 	})

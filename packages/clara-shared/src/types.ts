@@ -248,6 +248,8 @@ export interface CalendarEntry {
 	description: string
 	allDay: boolean
 	at: EventDateParts
+	/** Original series anchor when `at` is a projected recurring occurrence. */
+	seriesAt?: EventDateParts
 	duration: string
 	metadata: Record<string, unknown>
 	recurrence: Record<string, unknown> | null

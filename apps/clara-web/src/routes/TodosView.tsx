@@ -22,31 +22,20 @@ import { FormEvent, type CSSProperties, useState } from "react"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { Button, Checkbox, IconButton, SegmentedControl, Select, Sheet, Text, Textarea, TextInput } from "../ui"
+import {
+	hasAdvancedRecurrence,
+	RECURRENCE_OPTIONS,
+	recurrenceChoice,
+	recurrencePayload,
+	REMINDER_OPTIONS,
+	type RecurrenceChoice,
+} from "./schedule"
 import "./todos.css"
 
 const TODOS_KEY = ["todos"] as const
 const SORT_ORDER_STEP = 1024
 
 type TodoSection = "open" | "completed" | "archived"
-type RecurrenceChoice = "none" | "daily" | "weekly" | "monthly" | "yearly" | "hourly" | "custom"
-
-const RECURRENCE_OPTIONS = [
-	{ value: "none", label: "Does not repeat" },
-	{ value: "daily", label: "Daily" },
-	{ value: "weekly", label: "Weekly" },
-	{ value: "monthly", label: "Monthly" },
-	{ value: "yearly", label: "Yearly" },
-	{ value: "hourly", label: "Hourly" },
-] as const
-
-const SIMPLE_RECURRENCE_FIELDS = new Set(["@type", "frequency", "interval", "count"])
-const REMINDER_OPTIONS = [
-	{ value: "off", label: "Off" },
-	{ value: "0", label: "At time" },
-	{ value: "10", label: "10 minutes before" },
-	{ value: "60", label: "1 hour before" },
-	{ value: "1440", label: "1 day before" },
-]
 
 function pad(value: number): string {
 	return String(value).padStart(2, "0")
@@ -160,32 +149,6 @@ export function sortOrderAfterDrop(items: TodoItem[], movedId: number, todoById:
 	if (previous === undefined) return next - SORT_ORDER_STEP
 	if (next === undefined) return previous + SORT_ORDER_STEP
 	return previous + (next - previous) / 2
-}
-
-function recurrenceChoice(recurrence: Record<string, unknown> | null): RecurrenceChoice {
-	if (!recurrence) return "none"
-	const frequency = recurrence.frequency
-	if (typeof frequency !== "string" || !RECURRENCE_OPTIONS.some((option) => option.value === frequency))
-		return "custom"
-	return frequency as RecurrenceChoice
-}
-
-export function recurrencePayload(
-	choice: RecurrenceChoice,
-	interval: number,
-	count: number | null,
-	original: Record<string, unknown> | null,
-): Record<string, unknown> | null {
-	if (choice === "none") return null
-	if (choice === "custom") return original
-	const value = original?.frequency === choice ? { ...original } : {}
-	value["@type"] = "RecurrenceRule"
-	value.frequency = choice
-	if (interval === 1) delete value.interval
-	else value.interval = interval
-	if (count === null) delete value.count
-	else value.count = count
-	return value
 }
 
 interface SortableTodoRowProps {
@@ -427,9 +390,7 @@ export function TodosView() {
 		reminderInput === "off" || REMINDER_OPTIONS.some((option) => option.value === reminderInput)
 			? REMINDER_OPTIONS
 			: [...REMINDER_OPTIONS, { value: reminderInput, label: `${reminderInput} minutes before` }]
-	const advancedRecurrence = originalRecurrence
-		? Object.keys(originalRecurrence).some((key) => !SIMPLE_RECURRENCE_FIELDS.has(key))
-		: false
+	const advancedRecurrence = hasAdvancedRecurrence(originalRecurrence)
 
 	function toggleDependency(id: number) {
 		if (editingId !== null && reachesDependency(graph, id, editingId)) return
