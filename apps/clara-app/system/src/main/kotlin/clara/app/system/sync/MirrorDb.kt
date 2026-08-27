@@ -91,6 +91,7 @@ class MirrorDb(
 		createV13Tables(db)
 		createV14Tables(db)
 		createV15Tables(db)
+		createV16Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -119,6 +120,7 @@ class MirrorDb(
 		if (oldVersion < 13) createV13Tables(db)
 		if (oldVersion < 14) createV14Tables(db)
 		if (oldVersion < 15) createV15Tables(db)
+		if (oldVersion < 16) createV16Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -396,6 +398,17 @@ class MirrorDb(
 		)
 		db.execSQL(
 			"CREATE INDEX IF NOT EXISTS idx_phone_accessibility_audit_command ON phone_accessibility_audit(command_id, occurred_at, event_id)",
+		)
+	}
+
+	private fun createV16Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_accessibility_reviews (
+				command_id TEXT PRIMARY KEY,
+				workflow_fingerprint TEXT NOT NULL,
+				authority_fingerprint TEXT NOT NULL,
+				reviewed_at INTEGER NOT NULL
+			)""",
 		)
 	}
 
@@ -1537,6 +1550,62 @@ class MirrorDb(
 		) != -1L
 	}
 
+	fun recordPhoneAccessibilityReview(
+		commandId: String,
+		workflowFingerprint: String,
+		authorityFingerprint: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(commandId.isNotBlank() && workflowFingerprint.isNotBlank() && authorityFingerprint.isNotBlank() && now > 0)
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			val existingWorkflow =
+				database.query(
+					"phone_accessibility_reviews",
+					arrayOf("workflow_fingerprint"),
+					"command_id = ?",
+					arrayOf(commandId),
+					null,
+					null,
+					null,
+				).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+			if (existingWorkflow != null && existingWorkflow != workflowFingerprint) {
+				false
+			} else {
+				val values =
+					ContentValues().apply {
+						put("command_id", commandId)
+						put("workflow_fingerprint", workflowFingerprint)
+						put("authority_fingerprint", authorityFingerprint)
+						put("reviewed_at", now)
+					}
+				val stored =
+					database.insertWithOnConflict(
+						"phone_accessibility_reviews",
+						null,
+						values,
+						SQLiteDatabase.CONFLICT_REPLACE,
+					) != -1L
+				if (stored) database.setTransactionSuccessful()
+				stored
+			}
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun phoneAccessibilityReviewAuthority(commandId: String): String? =
+		readableDatabase.query(
+			"phone_accessibility_reviews",
+			arrayOf("authority_fingerprint"),
+			"command_id = ?",
+			arrayOf(commandId),
+			null,
+			null,
+			null,
+		).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+
 	fun claimPhoneAccessibilityRun(
 		commandId: String,
 		fingerprint: String,
@@ -1616,19 +1685,25 @@ class MirrorDb(
 			event.eventId.isNotBlank() && event.commandId.isNotBlank() && event.eventType in PHONE_ACCESSIBILITY_EVENT_TYPES &&
 				event.occurredAt > 0,
 		)
-		val wirePayload =
-			buildJsonObject {
-				put("event_id", event.eventId)
-				put("command_id", event.commandId)
-				event.stepId?.let { put("step_id", it) }
-				put("event_type", event.eventType)
-				event.packageName?.let { put("package_name", it) }
-				put("occurred_at", event.occurredAt)
-				put("detail", event.detail)
-			}
 		val database = writableDatabase
 		database.beginTransaction()
 		return try {
+			val previousOccurredAt =
+				database.rawQuery(
+					"SELECT MAX(occurred_at) FROM phone_accessibility_audit WHERE command_id = ?",
+					arrayOf(event.commandId),
+				).use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else 0L }
+			val occurredAt = if (previousOccurredAt >= event.occurredAt) previousOccurredAt + 1 else event.occurredAt
+			val wirePayload =
+				buildJsonObject {
+					put("event_id", event.eventId)
+					put("command_id", event.commandId)
+					event.stepId?.let { put("step_id", it) }
+					put("event_type", event.eventType)
+					event.packageName?.let { put("package_name", it) }
+					put("occurred_at", occurredAt)
+					put("detail", event.detail)
+				}
 			val inserted =
 				database.insertWithOnConflict(
 					"phone_accessibility_audit",
@@ -1639,7 +1714,7 @@ class MirrorDb(
 						if (event.stepId == null) putNull("step_id") else put("step_id", event.stepId)
 						put("event_type", event.eventType)
 						if (event.packageName == null) putNull("package_name") else put("package_name", event.packageName)
-						put("occurred_at", event.occurredAt)
+						put("occurred_at", occurredAt)
 						put("payload", sensitivePayloads.encode(phoneAccessibilityAuditScope(event.eventId), wirePayload.toString()))
 					},
 					SQLiteDatabase.CONFLICT_IGNORE,
@@ -1695,14 +1770,41 @@ class MirrorDb(
 		return result
 	}
 
+	fun phoneAccessibilityAuditCount(): Int =
+		readableDatabase.rawQuery("SELECT COUNT(*) FROM phone_accessibility_audit", null).use { cursor ->
+			if (cursor.moveToFirst()) cursor.getInt(0) else 0
+		}
+
 	fun clearPhoneAccessibilityData() {
 		val database = writableDatabase
 		database.beginTransaction()
 		try {
+			database.delete("phone_accessibility_reviews", null, null)
 			database.delete("phone_accessibility_runs", null, null)
 			database.delete("phone_accessibility_audit", null, null)
 			database.delete("outbox", "op = 'phone.accessibility.audit'", null)
 			database.setTransactionSuccessful()
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun clearPhoneAccessibilityDataAndEnqueuePurge(idemKey: String): Boolean {
+		require(idemKey.isNotBlank())
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			database.delete("phone_accessibility_reviews", null, null)
+			database.delete("phone_accessibility_runs", null, null)
+			database.delete("phone_accessibility_audit", null, null)
+			database.delete("outbox", "op IN ('phone.accessibility.audit', 'phone.accessibility.purge')", null)
+			val queued = enqueueOutbox(
+				"phone.accessibility.purge",
+				buildJsonObject { put("scope", "all") },
+				idemKey,
+			)
+			if (queued) database.setTransactionSuccessful()
+			queued
 		} finally {
 			database.endTransaction()
 		}
@@ -2449,7 +2551,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 15
+		const val VERSION = 16
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000

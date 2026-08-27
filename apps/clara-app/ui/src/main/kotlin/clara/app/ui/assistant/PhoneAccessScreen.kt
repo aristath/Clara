@@ -28,8 +28,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -52,6 +54,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import clara.app.ui.R
 import clara.app.ui.tile.QuickPromptTileService
+import clara.app.system.accessibility.AccessibilityAppPolicy
+import clara.app.system.accessibility.AccessibilityPolicyState
+import clara.app.system.accessibility.AccessibilityPolicyStore
+import clara.app.system.accessibility.ClaraAccessibilityService
 import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.DeviceCalendar
 import clara.app.system.calendar.PhoneCalendarAccess
@@ -66,10 +72,12 @@ import clara.app.system.notifications.NotificationCapturePreferences
 import clara.app.system.notifications.PhoneNotificationAccess
 import clara.app.system.notifications.PhoneNotificationPreview
 import clara.app.system.notifications.PhoneNotificationStatus
+import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 internal data class AssistantAccessState(
 	val roleAvailable: Boolean,
@@ -101,6 +109,15 @@ internal data class AssistantAccessState(
 			pendingChanges = 0,
 			failedChanges = 0,
 		),
+	val accessibilityAccess: AccessibilityPolicyState =
+		AccessibilityPolicyState(
+			consented = false,
+			serviceEnabled = false,
+			revision = 0,
+			allowedPackages = emptySet(),
+		),
+	val accessibilityApps: List<AccessibilityAppPolicy> = emptyList(),
+	val accessibilityAuditEvents: Int = 0,
 )
 
 private enum class NotificationPrimerAction { GRANT, ENABLE }
@@ -136,9 +153,11 @@ internal class AndroidAssistantAccess(
 	private val notifications = PhoneNotificationAccess(appContext)
 	private val calendars = PhoneCalendarAccess(appContext)
 	private val contacts = PhoneContactAccess(appContext)
+	private val deviceControl = AccessibilityPolicyStore(appContext)
 
-	fun state(): AssistantAccessState =
-		AssistantAccessState(
+	fun state(): AssistantAccessState {
+		val accessibilityApps = deviceControl.installedApps()
+		return AssistantAccessState(
 			roleAvailable = roles?.isRoleAvailable(RoleManager.ROLE_ASSISTANT) == true,
 			roleHeld = roles?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true,
 			serviceActive =
@@ -157,7 +176,11 @@ internal class AndroidAssistantAccess(
 			calendarAccess = calendars.state(),
 			calendarData = calendars.dataSummary(),
 			contactAccess = contacts.state(),
+			accessibilityAccess = deviceControl.state(),
+			accessibilityApps = accessibilityApps,
+			accessibilityAuditEvents = MirrorDb(appContext).use(MirrorDb::phoneAccessibilityAuditCount),
 		)
+	}
 
 	fun requestRoleIntent(): Intent? =
 		roles?.takeIf { it.isRoleAvailable(RoleManager.ROLE_ASSISTANT) }?.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT)
@@ -221,6 +244,29 @@ internal class AndroidAssistantAccess(
 
 	fun retryContactFailures(): Int = contacts.retryFailedChanges()
 
+	fun acceptDeviceControlPrimer() = deviceControl.acceptPrimer()
+
+	fun deviceControlSettingsIntent(): Intent = AccessibilityPolicyStore.settingsIntent(appContext)
+
+	fun setDeviceControlPackage(
+		packageName: String,
+		allowed: Boolean,
+	) = deviceControl.setPackageAllowed(packageName, allowed)
+
+	fun disableDeviceControl() {
+		ClaraAccessibilityService.stop()
+		deviceControl.disable()
+	}
+
+	fun deleteDeviceControlHistory(): Boolean {
+		val queued =
+			MirrorDb(appContext).use { db ->
+				db.clearPhoneAccessibilityDataAndEnqueuePurge("phone-accessibility-purge-${UUID.randomUUID()}")
+			}
+		if (queued) ClaraBackgroundSync.enqueueCatchUp(appContext)
+		return queued
+	}
+
 	fun requestQuickPromptTile(onResult: (QuickSettingsTileRequest) -> Unit) {
 		val statusBar = appContext.getSystemService(StatusBarManager::class.java)
 		if (statusBar == null) {
@@ -260,6 +306,12 @@ fun PhoneAccessPanel() {
 	var confirmContactDelete by remember { mutableStateOf(false) }
 	var contactFeedback by remember { mutableStateOf<String?>(null) }
 	var contactWorking by remember { mutableStateOf(false) }
+	var showDeviceControlPrimer by remember { mutableStateOf(false) }
+	var showDeviceControlSettings by remember { mutableStateOf(false) }
+	var protectedDeviceControlApp by remember { mutableStateOf<AccessibilityAppPolicy?>(null) }
+	var confirmDeviceControlDisable by remember { mutableStateOf(false) }
+	var confirmDeviceControlDelete by remember { mutableStateOf(false) }
+	var deviceControlFeedback by remember { mutableStateOf<String?>(null) }
 	var notificationRulesVersion by remember { mutableIntStateOf(0) }
 	val roleRequest =
 		rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -342,12 +394,81 @@ fun PhoneAccessPanel() {
 		onManageContacts = {
 			if (!state.contactAccess.consented) showContactPrimer = true else showContactSettings = true
 		},
+		onManageDeviceControl = {
+			if (!state.accessibilityAccess.consented) showDeviceControlPrimer = true else showDeviceControlSettings = true
+		},
 		calendarFeedback = calendarFeedback,
 		contactFeedback = contactFeedback,
+		deviceControlFeedback = deviceControlFeedback,
 		quickSettingsTileStatus = tileRequest?.message(),
 		onAddQuickSettingsTile = { access.requestQuickPromptTile { tileRequest = it } },
 		phoneContext = { PhoneContextAccessControl() },
 	)
+	if (showDeviceControlPrimer) {
+		DeviceControlPrimer(
+			onContinue = {
+				access.acceptDeviceControlPrimer()
+				state = access.state()
+				showDeviceControlPrimer = false
+				showDeviceControlSettings = true
+				context.startActivity(access.deviceControlSettingsIntent())
+			},
+			onDismiss = { showDeviceControlPrimer = false },
+		)
+	}
+	if (showDeviceControlSettings) {
+		DeviceControlDialog(
+			state = state.accessibilityAccess,
+			apps = state.accessibilityApps,
+			auditEvents = state.accessibilityAuditEvents,
+			onSetAllowed = { app, allowed ->
+				if (allowed && app.protectedReason != null) {
+					protectedDeviceControlApp = app
+				} else {
+					access.setDeviceControlPackage(app.packageName, allowed)
+					state = access.state()
+				}
+			},
+			onOpenAndroidSettings = { context.startActivity(access.deviceControlSettingsIntent()) },
+			onOpenAppSettings = { context.startActivity(access.applicationSettingsIntent()) },
+			onDisable = { showDeviceControlSettings = false; confirmDeviceControlDisable = true },
+			onDelete = { showDeviceControlSettings = false; confirmDeviceControlDelete = true },
+			onDismiss = { showDeviceControlSettings = false },
+		)
+	}
+	protectedDeviceControlApp?.let { app ->
+		ProtectedDeviceControlConfirmation(
+			app = app,
+			onConfirm = {
+				access.setDeviceControlPackage(app.packageName, true)
+				state = access.state()
+				protectedDeviceControlApp = null
+			},
+			onDismiss = { protectedDeviceControlApp = null },
+		)
+	}
+	if (confirmDeviceControlDisable) {
+		DeviceControlDisableConfirmation(
+			onConfirm = {
+				access.disableDeviceControl()
+				state = access.state()
+				deviceControlFeedback = "Clara device control is off. Android may still show the service as enabled until you turn it off there."
+				confirmDeviceControlDisable = false
+			},
+			onDismiss = { confirmDeviceControlDisable = false; showDeviceControlSettings = true },
+		)
+	}
+	if (confirmDeviceControlDelete) {
+		DeviceControlDeleteConfirmation(
+			auditEvents = state.accessibilityAuditEvents,
+			onConfirm = {
+				deviceControlFeedback = if (access.deleteDeviceControlHistory()) "Device-control history deletion queued for this phone and Clara." else "Device-control history could not be queued for deletion."
+				state = access.state()
+				confirmDeviceControlDelete = false
+			},
+			onDismiss = { confirmDeviceControlDelete = false; showDeviceControlSettings = true },
+		)
+	}
 	if (showContactPrimer) {
 		ContactAccessPrimer(
 			onSelected = {
@@ -613,8 +734,10 @@ internal fun PhoneAccessPanel(
 	onManageNotificationCapture: () -> Unit = {},
 	onManageCalendars: () -> Unit = {},
 	onManageContacts: () -> Unit = {},
+	onManageDeviceControl: () -> Unit = {},
 	calendarFeedback: String? = null,
 	contactFeedback: String? = null,
+	deviceControlFeedback: String? = null,
 	quickSettingsTileStatus: String? = null,
 	onAddQuickSettingsTile: () -> Unit,
 	phoneContext: @Composable () -> Unit = {},
@@ -658,6 +781,17 @@ internal fun PhoneAccessPanel(
 			if (state.onDeviceSpeechAvailable && !state.microphoneGranted) {
 				OutlinedButton(onClick = onRequestMicrophone) { Text("Allow microphone") }
 			}
+		}
+		AccessRow(
+			title = "Device control",
+			status = deviceControlStatus(state.accessibilityAccess),
+		) {
+			OutlinedButton(onClick = onManageDeviceControl) {
+				Text(if (state.accessibilityAccess.consented) "Manage" else "Set up")
+			}
+		}
+		deviceControlFeedback?.let {
+			Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 		AccessRow(
 			title = "Quick prompt tile",
@@ -711,6 +845,16 @@ internal fun PhoneAccessPanel(
 	}
 }
 
+internal fun deviceControlStatus(state: AccessibilityPolicyState): String =
+	when {
+		!state.consented && state.serviceEnabled -> "Android service enabled; Clara control remains off"
+		!state.consented -> "Off"
+		!state.serviceEnabled -> "Paused; Android accessibility service is off"
+		state.allowedPackages.isEmpty() -> "On; no apps allowed"
+		state.allowedPackages.size == 1 -> "On for 1 app"
+		else -> "On for ${state.allowedPackages.size} apps"
+	}
+
 internal fun contactAccessStatus(state: PhoneContactAccessState): String {
 	if (state.mode == PhoneContactCollectionMode.ALL && !state.readGranted) {
 		return if (state.consented) "Paused; Android contact access was revoked" else "Off; Android contact access not granted"
@@ -733,6 +877,158 @@ internal fun calendarAccessStatus(state: PhoneCalendarAccessState): String {
 	if (selected.isEmpty()) return "No calendars selected"
 	val writable = selected.count(DeviceCalendar::writable)
 	return "${selected.size} selected · $writable writable"
+}
+
+@Composable
+internal fun DeviceControlPrimer(
+	onContinue: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Let Clara operate apps") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+				Text("Device control lets Clara complete a workflow you requested when an app has no suitable public API.")
+				Text(
+					"You choose the apps. Every workflow is reviewed first, stays visibly active, stops if the screen changes, and can be stopped immediately. Password fields and Android security boundaries are never bypassed.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				Text(
+					"For a directly installed APK, Android may first require Clara's App info → Allow restricted settings.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			}
+		},
+		confirmButton = { TextButton(onClick = onContinue) { Text("Continue to Android") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+@Composable
+internal fun DeviceControlDialog(
+	state: AccessibilityPolicyState,
+	apps: List<AccessibilityAppPolicy>,
+	auditEvents: Int,
+	onSetAllowed: (AccessibilityAppPolicy, Boolean) -> Unit,
+	onOpenAndroidSettings: () -> Unit,
+	onOpenAppSettings: () -> Unit,
+	onDisable: () -> Unit,
+	onDelete: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	var query by remember { mutableStateOf("") }
+	val filtered =
+		apps.filter { app ->
+			query.isBlank() || app.label.contains(query, ignoreCase = true) || app.packageName.contains(query, ignoreCase = true)
+		}
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Apps Clara can operate") },
+		text = {
+			LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
+				item {
+					Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+						Text(deviceControlStatus(state), style = MaterialTheme.typography.bodyMedium)
+						Text(
+							"$auditEvents audit event${if (auditEvents == 1) "" else "s"} retained · ${state.allowedPackages.size} app${if (state.allowedPackages.size == 1) "" else "s"} allowed",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+						if (!state.serviceEnabled) {
+							Text("Android's accessibility service is off. Clara cannot run workflows until it is enabled.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+							Text("If Android labels it restricted, use Clara's App info → Allow restricted settings, then return here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+						}
+						TextButton(onClick = onOpenAndroidSettings) { Text("Open Android accessibility settings") }
+						if (!state.serviceEnabled) TextButton(onClick = onOpenAppSettings) { Text("Open Clara app info") }
+					}
+				}
+				item {
+					OutlinedTextField(
+						value = query,
+						onValueChange = { query = it.take(100) },
+						modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+						label = { Text("Search apps") },
+						singleLine = true,
+					)
+				}
+				if (filtered.isEmpty()) {
+					item { Text("No installed apps match.", modifier = Modifier.padding(vertical = 12.dp)) }
+				}
+				items(filtered, key = AccessibilityAppPolicy::packageName) { app ->
+					Row(
+						Modifier.fillMaxWidth().toggleable(app.allowed) { onSetAllowed(app, !app.allowed) }.padding(vertical = 7.dp),
+						verticalAlignment = Alignment.CenterVertically,
+						horizontalArrangement = Arrangement.spacedBy(12.dp),
+					) {
+						Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+							Text(app.label, style = MaterialTheme.typography.bodyLarge)
+							app.protectedReason?.let {
+								Text("$it · extra confirmation required", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+							}
+						}
+						Switch(checked = app.allowed, onCheckedChange = null)
+					}
+					HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+				}
+				item {
+					Column(Modifier.padding(top = 10.dp)) {
+						TextButton(onClick = onDisable) { Text("Turn off Clara device control") }
+						TextButton(onClick = onDelete, enabled = auditEvents > 0) { Text("Delete device-control history") }
+					}
+				}
+			}
+		},
+		confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+	)
+}
+
+@Composable
+internal fun ProtectedDeviceControlConfirmation(
+	app: AccessibilityAppPolicy,
+	onConfirm: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Allow ${app.label}?") },
+		text = {
+			Text("${app.protectedReason ?: "Sensitive app"}. Clara will still require review for every workflow and biometric confirmation for sensitive actions. Android permissions and app authentication remain unchanged.")
+		},
+		confirmButton = { TextButton(onClick = onConfirm) { Text("Allow deliberately") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Keep excluded") } },
+	)
+}
+
+@Composable
+internal fun DeviceControlDisableConfirmation(
+	onConfirm: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Turn off Clara device control?") },
+		text = { Text("Clara will stop operating apps and forget the app allowlist. Existing audit history remains until you delete it. Android may keep the accessibility service enabled until you turn it off in Android settings.") },
+		confirmButton = { TextButton(onClick = onConfirm) { Text("Turn off") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Keep on") } },
+	)
+}
+
+@Composable
+internal fun DeviceControlDeleteConfirmation(
+	auditEvents: Int,
+	onConfirm: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Delete device-control history?") },
+		text = { Text("This deletes $auditEvents local audit event${if (auditEvents == 1) "" else "s"} and asks Clara Core to delete its copy. It does not change any app or Android setting.") },
+		confirmButton = { TextButton(onClick = onConfirm) { Text("Delete on phone and Clara") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
 }
 
 @Composable
