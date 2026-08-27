@@ -1,9 +1,11 @@
 package clara.app.system.chat
 
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.service.DataSyncService
+import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -21,14 +23,24 @@ class ChatModelInstrumentedTest {
 	@Before
 	fun reset() {
 		context = ApplicationProvider.getApplicationContext()
+		stopSyncBeforeDatabaseReset()
 		context.deleteDatabase(MirrorDb.NAME)
 		context.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().clear().commit()
 	}
 
 	@After
 	fun clean() {
+		stopSyncBeforeDatabaseReset()
 		context.deleteDatabase(MirrorDb.NAME)
 		context.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().clear().commit()
+	}
+
+	private fun stopSyncBeforeDatabaseReset() {
+		ClaraBackgroundSync.cancel(context)
+		context.stopService(Intent(context, DataSyncService::class.java))
+		val deadline = System.currentTimeMillis() + 5_000
+		while (DataSyncService.INSTANCE != null && System.currentTimeMillis() < deadline) Thread.sleep(25)
+		check(DataSyncService.INSTANCE == null) { "Live sync service did not stop before the chat fixture reset" }
 	}
 
 	@Test
