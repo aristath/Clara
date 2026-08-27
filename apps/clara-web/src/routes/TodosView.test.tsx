@@ -1,20 +1,30 @@
 // @vitest-environment jsdom
-import type { TodoItem } from "@clara/shared"
+import type { TodoItem, TodoItemInput } from "@clara/shared"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderUi, type RenderResult } from "@/test/render"
-import { TodosView } from "./TodosView"
+import {
+	inputToDueAt,
+	recurrencePayload,
+	sortOrderAfterDrop,
+	todoDisplayOrder,
+	todoMatchesSearch,
+	TodosView,
+} from "./TodosView"
 
-const { list } = vi.hoisted(() => ({ list: vi.fn() }))
-
-vi.mock("@/client", () => ({
-	clara: {
-		todos: { list, create: vi.fn(), update: vi.fn(), remove: vi.fn() },
-	},
+const { list, create, update, remove } = vi.hoisted(() => ({
+	list: vi.fn(),
+	create: vi.fn(),
+	update: vi.fn(),
+	remove: vi.fn(),
 }))
 
-function todo(id: number, title: string, sortOrder: number, dependencyIds: number[] = []): TodoItem {
+vi.mock("@/client", () => ({
+	clara: { todos: { list, create, update, remove } },
+}))
+
+function todo(id: number, title: string, sortOrder: number, patch: Partial<TodoItem> = {}): TodoItem {
 	return {
 		id,
 		title,
@@ -22,7 +32,7 @@ function todo(id: number, title: string, sortOrder: number, dependencyIds: numbe
 		done: false,
 		priority: "normal",
 		tags: [],
-		dependencyIds,
+		dependencyIds: [],
 		dueAt: null,
 		metadata: {},
 		sortOrder,
@@ -34,8 +44,22 @@ function todo(id: number, title: string, sortOrder: number, dependencyIds: numbe
 		recurrenceSeriesId: null,
 		recurrenceParentId: null,
 		recurrenceIndex: 0,
+		...patch,
 	}
 }
+
+const allTodos = [
+	todo(2, "Blocked first", 0, { dependencyIds: [1] }),
+	todo(1, "Prerequisite", 1),
+	todo(3, "Independent", 2, {
+		description: "Private detail",
+		priority: "urgent",
+		tags: ["studio"],
+		dueAt: { year: 2099, month: 8, day: 27 },
+	}),
+	todo(4, "Finished", 3, { done: true, completedAt: 2 }),
+	todo(5, "Stored away", 4, { archivedAt: 3 }),
+]
 
 async function flush() {
 	await act(async () => {
@@ -43,22 +67,91 @@ async function flush() {
 	})
 }
 
+function click(element: Element | null | undefined) {
+	void act(() => element?.dispatchEvent(new MouseEvent("click", { bubbles: true })))
+}
+
+function setInput(input: HTMLInputElement | null, value: string) {
+	if (!input) throw new Error(`Missing input for value ${value}`)
+	// eslint-disable-next-line @typescript-eslint/unbound-method -- native value setter is applied immediately
+	const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set
+	act(() => {
+		nativeSetter?.call(input, value)
+		input.dispatchEvent(new Event("input", { bubbles: true }))
+	})
+}
+
+function option(container: ParentNode, label: string): Element | undefined {
+	return [...container.querySelectorAll("label")].find((node) => node.textContent?.includes(label))
+}
+
+describe("todo behavior", () => {
+	it("groups ready work before blocked work and separates completed and archived items", () => {
+		const byId = new Map(allTodos.map((item) => [item.id, item]))
+		expect(todoDisplayOrder(allTodos, byId, "open").map((item) => item.id)).toEqual([1, 3, 2])
+		expect(todoDisplayOrder(allTodos, byId, "completed").map((item) => item.id)).toEqual([4])
+		expect(todoDisplayOrder(allTodos, byId, "archived").map((item) => item.id)).toEqual([5])
+	})
+
+	it("searches details tags and structured due values without changing the Core data", () => {
+		expect(todoMatchesSearch(allTodos[2], "private")).toBe(true)
+		expect(todoMatchesSearch(allTodos[2], "studio")).toBe(true)
+		expect(todoMatchesSearch(allTodos[2], "2099-08-27")).toBe(true)
+		expect(todoMatchesSearch(allTodos[2], "missing")).toBe(false)
+	})
+
+	it("calculates a durable fractional order inside the moved item's availability group", () => {
+		const byId = new Map(allTodos.map((item) => [item.id, item]))
+		const reordered = [allTodos[2], allTodos[1], allTodos[0]]
+		expect(sortOrderAfterDrop(reordered, 1, byId)).toBe(2 + 1024)
+		expect(sortOrderAfterDrop(reordered, 2, byId)).toBe(0)
+	})
+
+	it("keeps date-only and timed due values distinct and records an IANA zone for timed values", () => {
+		expect(inputToDueAt("2099-08-27", "")).toEqual({ year: 2099, month: 8, day: 27 })
+		expect(inputToDueAt("2099-08-27", "14:05", "Europe/Athens")).toEqual({
+			year: 2099,
+			month: 8,
+			day: 27,
+			hour: 14,
+			minute: 5,
+			timeZone: "Europe/Athens",
+		})
+	})
+
+	it("preserves advanced recurrence fields unless the user explicitly removes recurrence", () => {
+		const advanced = {
+			"@type": "RecurrenceRule",
+			frequency: "weekly",
+			byDay: [{ "@type": "NDay", day: "mo" }],
+			interval: 2,
+		}
+		expect(recurrencePayload("weekly", 3, 8, advanced)).toEqual({ ...advanced, interval: 3, count: 8 })
+		expect(recurrencePayload("custom", 1, null, advanced)).toBe(advanced)
+		expect(recurrencePayload("none", 1, null, advanced)).toBeNull()
+	})
+})
+
 describe("TodosView", () => {
 	let view: RenderResult | null = null
 
 	beforeEach(() => {
-		list.mockResolvedValue({
-			todos: [todo(2, "Blocked first", 0, [1]), todo(1, "Prerequisite", 1), todo(3, "Independent", 2)],
-		})
+		list.mockResolvedValue({ todos: allTodos })
+		create.mockResolvedValue(todo(10, "New item", 10))
+		update.mockImplementation((id: number) =>
+			Promise.resolve(allTodos.find((item) => item.id === id) ?? allTodos[0]),
+		)
+		remove.mockResolvedValue({ ok: true })
 	})
 
 	afterEach(() => {
 		view?.unmount()
 		view = null
+		vi.restoreAllMocks()
 		vi.clearAllMocks()
 	})
 
-	it("puts actionable todos first and disables blocked completion", async () => {
+	async function renderTodos() {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 		view = await renderUi(
 			<QueryClientProvider client={client}>
@@ -66,13 +159,79 @@ describe("TodosView", () => {
 			</QueryClientProvider>,
 		)
 		await flush()
+	}
 
-		const nodes = [...view.container.querySelectorAll<HTMLElement>(".todo-node")]
-		expect(nodes.map((node) => node.querySelector(".todo-node-title")?.textContent)).toEqual([
+	it("loads active and archived data and renders only the quiet four-control row", async () => {
+		await renderTodos()
+		expect(list).toHaveBeenCalledWith({ archived: "all" })
+		const rows = [...view!.container.querySelectorAll<HTMLElement>(".todo-row")]
+		expect(rows.map((row) => row.querySelector(".todo-title > span")?.textContent)).toEqual([
 			"Prerequisite",
 			"Independent",
-			"Blocked firstblocked",
+			"Blocked first",
 		])
-		expect(nodes[2].querySelector('input[type="checkbox"]')).toHaveProperty("disabled", true)
+		expect(rows[1].textContent).not.toContain("Private detail")
+		expect(rows[1].textContent).not.toContain("urgent")
+		expect(rows[1].querySelectorAll("button, input")).toHaveLength(4)
+		expect(rows[2].querySelector('input[type="checkbox"]')).toHaveProperty("disabled", true)
+		expect(rows[2].querySelector('input[type="checkbox"]')?.getAttribute("aria-label")).toBe(
+			"Complete Blocked first. Blocked until Prerequisite",
+		)
+	})
+
+	it("switches between completed and archived lists and searches locally", async () => {
+		await renderTodos()
+		click(option(view!.container, "Completed"))
+		expect(view!.container.querySelector(".todo-title")?.textContent).toContain("Finished")
+
+		click(option(view!.container, "Archived"))
+		expect(view!.container.querySelector(".todo-title")?.textContent).toContain("Stored away")
+
+		click(option(view!.container, "Open"))
+		setInput(view!.container.querySelector('input[aria-label="Search todos"]'), "studio")
+		expect(view!.container.querySelectorAll(".todo-row")).toHaveLength(1)
+		expect(view!.container.querySelector(".todo-title")?.textContent).toContain("Independent")
+		expect(list).toHaveBeenCalledTimes(1)
+	})
+
+	it("creates a timed todo with the browser timezone and preserved Core metadata semantics", async () => {
+		await renderTodos()
+		click([...view!.container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "New"))
+		await flush()
+		const title = document.querySelector<HTMLInputElement>("input[required]")
+		setInput(title, "Call the garage")
+		setInput(document.querySelector<HTMLInputElement>('input[type="date"]'), "2099-08-27")
+		setInput(document.querySelector<HTMLInputElement>('input[type="time"]'), "14:05")
+		click([...document.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Save"))
+		await flush()
+
+		expect(create).toHaveBeenCalledOnce()
+		const created = create.mock.calls[0][0] as TodoItemInput
+		expect(created).toMatchObject({
+			title: "Call the garage",
+			dueAt: { year: 2099, month: 8, day: 27, hour: 14, minute: 5 },
+			recurrence: null,
+			metadata: {},
+		})
+		expect(created.dueAt?.timeZone).toBeTruthy()
+	})
+
+	it("restores archived todos through the same Core update operation", async () => {
+		await renderTodos()
+		click(option(view!.container, "Archived"))
+		click(view!.container.querySelector('button[aria-label="Edit Stored away"]'))
+		await flush()
+		click([...document.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Restore"))
+		await flush()
+		expect(update).toHaveBeenCalledWith(5, { archived: false })
+	})
+
+	it("confirms destructive deletion before removing a todo from Core", async () => {
+		const confirm = vi.spyOn(window, "confirm").mockReturnValue(true)
+		await renderTodos()
+		click(view!.container.querySelector('button[aria-label="Delete Independent"]'))
+		await flush()
+		expect(confirm).toHaveBeenCalledOnce()
+		expect(remove).toHaveBeenCalledWith(3)
 	})
 })
