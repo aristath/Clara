@@ -2,6 +2,7 @@
 
 import Database from "better-sqlite3"
 import { randomUUID } from "node:crypto"
+import { mkdir, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
@@ -9,7 +10,8 @@ const label = requiredEnv("CLARA_SMOKE_DEVICE_LABEL", /^[^\r\n]{1,200}$/)
 const user = requiredEnv("CLARA_SMOKE_USER", /^[a-zA-Z0-9_-]+$/)
 const startedAt = Number(requiredEnv("CLARA_SMOKE_STARTED_AT", /^[0-9]+$/))
 const commandKind = process.env.CLARA_SMOKE_COMMAND?.trim() || "call"
-if (!["call", "timer", "volume", "clipboard"].includes(commandKind)) throw new Error("CLARA_SMOKE_COMMAND is invalid")
+if (!["call", "timer", "volume", "clipboard", "document"].includes(commandKind))
+	throw new Error("CLARA_SMOKE_COMMAND is invalid")
 const claraDir = join(homedir(), ".clara")
 const appDb = new Database(join(claraDir, "app.sqlite"), { readonly: true })
 const deviceQuery = appDb.prepare(
@@ -31,6 +33,10 @@ if (!pubkey) throw new Error("The release-smoke phone did not pair in time")
 const sessions = new Database(join(claraDir, "users", user, ".sessions.sqlite"))
 const id = randomUUID()
 const now = Date.now()
+if (commandKind === "document") {
+	await mkdir(join(claraDir, "release-smoke"), { recursive: true })
+	await writeFile(join(claraDir, "release-smoke", "document.txt"), "Clara Tor document acceptance\nexact bytes\n")
+}
 sessions
 	.prepare(
 		`INSERT INTO phone_device_commands
@@ -46,7 +52,9 @@ sessions
 				? "volume_adjust"
 				: commandKind === "clipboard"
 					? "clipboard_write"
-					: "call_prepare",
+					: commandKind === "document"
+						? "document_open"
+						: "call_prepare",
 		JSON.stringify(
 			commandKind === "timer"
 				? { seconds: 600, message: "Clara Tor acceptance" }
@@ -54,7 +62,9 @@ sessions
 					? { stream: "media", action: "set", level_percent: 35 }
 					: commandKind === "clipboard"
 						? { text: "  Clara Tor clipboard acceptance\nexact  ", sensitive: true }
-						: { phone_number: "+306900000000" },
+						: commandKind === "document"
+							? { source: "workspace", path: "release-smoke/document.txt" }
+							: { phone_number: "+306900000000" },
 		),
 		now,
 		now + 60 * 60_000,
@@ -79,7 +89,9 @@ const expectedMessage =
 		? "Timer started in the clock app"
 		: commandKind === "clipboard"
 			? "Text copied to the Android clipboard."
-			: "Dialer opened"
+			: commandKind === "document"
+				? "Document handed to an Android viewer."
+				: "Dialer opened"
 if (
 	commandKind === "volume"
 		? typeof detail.message !== "string" || !/^Media volume is \d+%(?: \(muted\))?$/.test(detail.message)

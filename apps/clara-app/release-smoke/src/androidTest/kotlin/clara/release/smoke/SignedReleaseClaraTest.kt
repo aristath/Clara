@@ -30,9 +30,12 @@ class SignedReleaseClaraTest {
 		val expectedVersion = requireNotNull(arguments.getString(ARG_VERSION_NAME))
 		val handoffKind = arguments.getString(ARG_HANDOFF_KIND) ?: "call"
 		val expectedClockPackage = arguments.getString(ARG_CLOCK_PACKAGE).orEmpty()
-		require(handoffKind in setOf("call", "timer", "volume", "clipboard"))
+		require(handoffKind in setOf("call", "timer", "volume", "clipboard", "document"))
 		val expectedLabel = "Tor connected"
 		val context = instrumentation.context
+		if (handoffKind == "document") {
+			context.getSharedPreferences(DocumentViewerActivity.PREFERENCES, android.content.Context.MODE_PRIVATE).edit().clear().commit()
+		}
 		val audioManager = context.getSystemService(AudioManager::class.java)
 		val originalMediaVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
 		val packageInfo = context.packageManager.getPackageInfo(CLARA_PACKAGE, 0)
@@ -82,6 +85,7 @@ class SignedReleaseClaraTest {
 				"timer" -> "Start timer"
 				"volume" -> "Change volume"
 				"clipboard" -> "Copy to clipboard"
+				"document" -> "Open document"
 				else -> "Prepare call"
 			}
 		val notificationTitle =
@@ -141,6 +145,41 @@ class SignedReleaseClaraTest {
 				assertTrue(
 					"Clipboard review did not close after copying",
 					device.wait(Until.gone(By.text("Copy this text to Android?")), SCREEN_TIMEOUT_MS),
+				)
+			}
+			"document" -> {
+				assertTrue(
+					"Document review did not open after notification confirmation",
+					device.wait(Until.hasObject(By.text("Download from Clara?")), SCREEN_TIMEOUT_MS),
+				)
+				assertTrue(device.wait(Until.hasObject(By.text("release-smoke/document.txt")), SCREEN_TIMEOUT_MS))
+				clickAction(device, requireNotNull(device.wait(Until.findObject(By.text("Download securely")), SCREEN_TIMEOUT_MS)))
+				assertTrue(
+					"The signed app did not show verified document metadata",
+					device.wait(Until.hasObject(By.text("text/plain · 42 B")), HANDOFF_TIMEOUT_MS),
+				)
+				assertTrue(device.wait(Until.hasObject(By.text("SHA-256 verified")), SCREEN_TIMEOUT_MS))
+				clickAction(device, requireNotNull(device.wait(Until.findObject(By.text("Open")), SCREEN_TIMEOUT_MS)))
+				val preferences =
+					InstrumentationRegistry
+						.getInstrumentation()
+						.context
+						.getSharedPreferences(DocumentViewerActivity.PREFERENCES, android.content.Context.MODE_PRIVATE)
+				val deadline = SystemClock.elapsedRealtime() + SCREEN_TIMEOUT_MS
+				var chooserSelected = false
+				while (preferences.getString(DocumentViewerActivity.RESULT, null) == null && SystemClock.elapsedRealtime() < deadline) {
+					if (!chooserSelected) {
+						device.findObject(By.text("Clara release smoke"))?.let {
+							clickAction(device, it)
+							chooserSelected = true
+						}
+					}
+					SystemClock.sleep(100)
+				}
+				assertEquals(
+					"The external viewer did not receive the exact read-only verified URI",
+					"ok",
+					preferences.getString(DocumentViewerActivity.RESULT, null),
 				)
 			}
 		}

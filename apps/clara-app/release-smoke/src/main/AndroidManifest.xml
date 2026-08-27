@@ -14,5 +14,15 @@
 		<activity
 			android:name=".AccessibilityFixtureActivity"
 			android:exported="true" />
+		<activity
+			android:name=".DocumentViewerActivity"
+			android:exported="true"
+			android:label="Clara release smoke">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW" />
+				<category android:name="android.intent.category.DEFAULT" />
+				<data android:mimeType="text/plain" />
+			</intent-filter>
+		</activity>
 	</application>
 </manifest>
