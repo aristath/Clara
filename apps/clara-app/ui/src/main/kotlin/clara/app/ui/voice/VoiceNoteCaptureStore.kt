@@ -19,14 +19,14 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 data class VoiceNote(
-	val id: String,
-	val file: File,
+	override val id: String,
+	override val file: File,
 	val filename: String,
 	val mimeType: String,
 	val createdAt: Long,
-	val durationMs: Long,
+	override val durationMs: Long,
 	val sizeBytes: Long,
-)
+) : RecordedAudio
 
 internal data class VoiceNoteTarget(
 	val id: String,

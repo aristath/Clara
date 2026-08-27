@@ -81,12 +81,12 @@ class VoiceNoteUiInstrumentedTest {
 		private val mutableState = MutableStateFlow(VoiceNotePlaybackState())
 		override val state: StateFlow<VoiceNotePlaybackState> = mutableState
 
-		override fun toggle(note: VoiceNote) {
+		override fun toggle(audio: RecordedAudio) {
 			mutableState.value =
 				mutableState.value.copy(
-					noteId = note.id,
+					noteId = audio.id,
 					playing = !mutableState.value.playing,
-					durationMs = note.durationMs,
+					durationMs = audio.durationMs,
 				)
 		}
 

@@ -4,6 +4,7 @@ import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadPurpose
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -133,6 +134,63 @@ class SharedUploadContextTest {
 		assertEquals(
 			"Screen recording available in Clara Files at @/Incoming/Android/id/Screen recording.mp4. Android’s secure-content redaction was preserved.",
 			context?.text,
+		)
+	}
+
+	@Test
+	fun `meeting context preserves durable audio and ordered time-indexed transcript`() {
+		val pending =
+			PendingUpload(
+				file = File("meeting"),
+				source = RemoteFileSource.WORKSPACE,
+				purpose = UploadPurpose.CHAT,
+				path = "Incoming/Android/id/Product review.m4a",
+				filename = "Product review.m4a",
+				mimeType = "audio/mp4",
+				chatContextSource = "android_meeting_recording",
+				transcribeAudio = true,
+			)
+		val result =
+			buildJsonObject {
+				put("path", pending.path)
+				put("transcript", "First point. Second point.")
+				put(
+					"segments",
+					buildJsonArray {
+						add(buildJsonObject { put("startMs", 0); put("endMs", 12_000); put("text", "First point.") })
+						add(buildJsonObject { put("startMs", 3_661_000); put("endMs", 3_672_000); put("text", "Second point.") })
+					},
+				)
+			}
+
+		val context = externalContextFromUpload(pending, result)
+
+		assertEquals("android_meeting_recording", context?.source)
+		assertEquals("Product review.m4a", context?.label)
+		assertEquals(
+			"Meeting recording available in Clara Files at @/Incoming/Android/id/Product review.m4a\n\n" +
+				"Time-indexed transcript:\n[00:00–00:12] First point.\n[1:01:01–1:01:12] Second point.",
+			context?.text,
+		)
+	}
+
+	@Test
+	fun `meeting transcription errors use long-form limits and preserve retry`() {
+		val pending =
+			PendingUpload(
+				file = File("meeting"),
+				source = RemoteFileSource.WORKSPACE,
+				chatContextSource = "android_meeting_recording",
+				transcribeAudio = true,
+			)
+
+		assertEquals(
+			"This meeting exceeds Clara’s 256 MB transcription limit.",
+			uploadFailureMessage(pending, IllegalStateException("audio_size_invalid")),
+		)
+		assertEquals(
+			"Transcription took too long. The meeting recording remains here and can be retried.",
+			uploadFailureMessage(pending, IllegalStateException("transcription_timeout")),
 		)
 	}
 

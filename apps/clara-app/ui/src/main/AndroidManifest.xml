@@ -161,6 +161,11 @@
 			android:foregroundServiceType="microphone"
 			android:stopWithTask="false" />
 		<service
+			android:name=".meeting.MeetingRecordingService"
+			android:exported="false"
+			android:foregroundServiceType="microphone"
+			android:stopWithTask="false" />
+		<service
 			android:name=".screen.ScreenRecordingService"
 			android:exported="false"
 			android:foregroundServiceType="mediaProjection"

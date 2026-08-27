@@ -62,7 +62,7 @@ data class VoiceNotePlaybackState(
 interface VoiceNotePlayer : AutoCloseable {
 	val state: StateFlow<VoiceNotePlaybackState>
 
-	fun toggle(note: VoiceNote)
+	fun toggle(audio: RecordedAudio)
 
 	fun seekTo(positionMs: Long)
 
@@ -77,10 +77,10 @@ class AndroidVoiceNotePlayer : VoiceNotePlayer {
 
 	override val state: StateFlow<VoiceNotePlaybackState> = mutableState.asStateFlow()
 
-	override fun toggle(note: VoiceNote) {
+	override fun toggle(audio: RecordedAudio) {
 		val current = mutableState.value
-		if (current.noteId != note.id || player == null) {
-			loadAndPlay(note)
+		if (current.noteId != audio.id || player == null) {
+			loadAndPlay(audio)
 			return
 		}
 		if (current.preparing) return
@@ -114,13 +114,13 @@ class AndroidVoiceNotePlayer : VoiceNotePlayer {
 		mutableState.value = VoiceNotePlaybackState()
 	}
 
-	private fun loadAndPlay(note: VoiceNote) {
+	private fun loadAndPlay(audio: RecordedAudio) {
 		stop()
-		if (!note.file.isFile) {
-			mutableState.value = VoiceNotePlaybackState(noteId = note.id, error = "Voice note is no longer available")
+		if (!audio.file.isFile) {
+			mutableState.value = VoiceNotePlaybackState(noteId = audio.id, error = "Recording is no longer available")
 			return
 		}
-		mutableState.value = VoiceNotePlaybackState(noteId = note.id, preparing = true, durationMs = note.durationMs)
+		mutableState.value = VoiceNotePlaybackState(noteId = audio.id, preparing = true, durationMs = audio.durationMs)
 		try {
 			player =
 				MediaPlayer().apply {
@@ -130,14 +130,14 @@ class AndroidVoiceNotePlayer : VoiceNotePlayer {
 							.setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
 							.build(),
 					)
-					setDataSource(note.file.absolutePath)
+					setDataSource(audio.file.absolutePath)
 					setOnPreparedListener { prepared ->
 						prepared.start()
 						mutableState.value =
 							VoiceNotePlaybackState(
-								noteId = note.id,
+								noteId = audio.id,
 								playing = true,
-								durationMs = prepared.duration.toLong().coerceAtLeast(note.durationMs),
+								durationMs = prepared.duration.toLong().coerceAtLeast(audio.durationMs),
 							)
 						startProgress()
 					}
@@ -151,14 +151,14 @@ class AndroidVoiceNotePlayer : VoiceNotePlayer {
 					}
 					setOnErrorListener { _, _, _ ->
 						progressJob?.cancel()
-						mutableState.value = mutableState.value.copy(preparing = false, playing = false, error = "Could not play this voice note")
+						mutableState.value = mutableState.value.copy(preparing = false, playing = false, error = "Could not play this recording")
 						true
 					}
 					prepareAsync()
 				}
 		} catch (_: Throwable) {
 			stop()
-			mutableState.value = VoiceNotePlaybackState(noteId = note.id, error = "Could not play this voice note")
+			mutableState.value = VoiceNotePlaybackState(noteId = audio.id, error = "Could not play this recording")
 		}
 	}
 
