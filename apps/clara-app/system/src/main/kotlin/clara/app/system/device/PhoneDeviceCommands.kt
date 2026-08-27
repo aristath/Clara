@@ -124,6 +124,9 @@ data class PhoneDeviceCommand(
 	val emailBcc: List<String> = emptyList(),
 	val emailSubject: String? = null,
 	val emailBody: String? = null,
+	val documentSource: String? = null,
+	val documentKey: String? = null,
+	val documentSha256: String? = null,
 	val clipboardText: String? = null,
 	val clipboardSensitive: Boolean? = null,
 	val healthWrite: PhoneHealthWriteRequest? = null,
@@ -357,7 +360,7 @@ object PhoneDeviceCommands {
 				runCatching {
 					check(
 						command.kind != "accessibility_workflow" && command.kind != "health_write" &&
-							command.kind != "clipboard_read" && command.kind != "clipboard_write",
+							command.kind != "document_open" && command.kind != "clipboard_read" && command.kind != "clipboard_write",
 					) {
 						"This action requires its dedicated local review."
 					}
@@ -487,6 +490,7 @@ object PhoneDeviceCommands {
 				"link_open" -> "Open link"
 				"email_compose" -> "Compose email"
 				"contact_open" -> "Open contact"
+				"document_open" -> "Open document"
 				"clipboard_read" -> "Review clipboard"
 				"clipboard_write" -> "Copy to clipboard"
 				"health_write" -> "Review health record"
@@ -509,6 +513,7 @@ object PhoneDeviceCommands {
 				"link_open" -> checkNotNull(command.linkUrl)
 				"email_compose" -> command.emailSubject ?: command.emailTo.firstOrNull() ?: "New email draft"
 				"contact_open" -> "Synchronized Android contact"
+				"document_open" -> command.documentKey?.substringAfterLast('/') ?: "Clara document"
 				"clipboard_read" -> "Current text clipboard"
 				"clipboard_write" ->
 					if (command.clipboardSensitive == true) "Sensitive text · ${command.clipboardText?.length ?: 0} characters"
@@ -533,6 +538,7 @@ object PhoneDeviceCommands {
 				"link_open" -> "Open this complete web address in the chosen browser."
 				"email_compose" -> emailSummary(command)
 				"contact_open" -> "Open the exact Android contact previously synchronized with Clara."
+				"document_open" -> "Download this file privately, verify it, then review its exact name, type, and size before opening it."
 				"clipboard_read" -> "Open Clara to inspect the current text clipboard. Nothing is shared until you confirm inside the app."
 				"clipboard_write" ->
 					if (command.clipboardSensitive == true) "Review this sensitive text inside Clara before copying it."
@@ -552,6 +558,7 @@ object PhoneDeviceCommands {
 				command.kind == "settings_open" -> "Android Settings"
 				command.kind == "link_open" -> "Web browser"
 				command.kind == "email_compose" -> "Email app"
+				command.kind == "document_open" -> "Document viewer"
 				command.kind == "clipboard_read" || command.kind == "clipboard_write" -> "Android clipboard"
 				command.kind in DIRECT_DEVICE_ACTIONS -> "Android system"
 				command.kind == "message_compose" -> "Messaging app"
@@ -657,6 +664,7 @@ object PhoneDeviceCommands {
 			when (command.kind) {
 				"accessibility_workflow" -> Intent().setClassName(context.packageName, "clara.app.ui.accessibility.AccessibilityReviewActivity")
 				"health_write" -> Intent().setClassName(context.packageName, "clara.app.ui.health.HealthWriteReviewActivity")
+				"document_open" -> Intent().setClassName(context.packageName, "clara.app.ui.documents.DocumentOpenActivity")
 				"clipboard_read", "clipboard_write" -> Intent().setClassName(context.packageName, "clara.app.ui.clipboard.ClipboardReviewActivity")
 				else -> Intent(context, DeviceCommandActivity::class.java)
 			}.apply {
@@ -1356,6 +1364,14 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val emailBcc = if (kind == "email_compose") row.emailList("bcc") else emptyList()
 			val emailSubject = if (kind == "email_compose") row.boundedString("subject", MAX_EMAIL_SUBJECT, multiline = true) else null
 			val emailBody = if (kind == "email_compose") row.boundedString("body", MAX_EMAIL_BODY, multiline = true) else null
+			val documentSource = if (kind == "document_open") row.string("source")?.takeIf { it == "workspace" || it == "asset" } else null
+			val documentPath = if (kind == "document_open") row.boundedString("path", MAX_DOCUMENT_PATH) else null
+			val documentAssetId =
+				if (kind == "document_open") row.boundedString("asset_id", MAX_DOCUMENT_ASSET_ID)?.takeIf(DOCUMENT_ASSET_ID::matches)
+				else null
+			val documentSha256 =
+				if (kind == "document_open") row.string("expected_sha256")?.lowercase()?.takeIf(SHA256::matches)
+				else null
 			val clipboardText = if (kind == "clipboard_write") row.exactBoundedString("text", MAX_CLIPBOARD_TEXT, multiline = true) else null
 			val clipboardSensitive = if (kind == "clipboard_write") row.boolean("sensitive") else null
 			val healthWrite = if (kind == "health_write") parsePhoneHealthWrite(row) else null
@@ -1406,6 +1422,19 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 					}
 				}
 				"contact_open" -> if (contactId == null) return@runCatching null
+				"document_open" -> {
+					if (row.keys.any { it !in COMMAND_ENVELOPE_FIELDS && it !in DOCUMENT_FIELDS }) return@runCatching null
+					if ("expected_sha256" in row && documentSha256 == null) return@runCatching null
+					when (documentSource) {
+						"workspace" -> {
+							if (!validDocumentPath(documentPath) || "asset_id" in row) return@runCatching null
+						}
+						"asset" -> {
+							if (documentAssetId == null || documentSha256 == null || "path" in row) return@runCatching null
+						}
+						else -> return@runCatching null
+					}
+				}
 				"clipboard_read" -> if (row.keys.any { it !in COMMAND_ENVELOPE_FIELDS }) return@runCatching null
 				"clipboard_write" -> if (clipboardText == null || clipboardSensitive == null) return@runCatching null
 				"health_write" -> if (healthWrite == null || confirmationPolicy != "biometric") return@runCatching null
@@ -1452,6 +1481,9 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				emailBcc = emailBcc,
 				emailSubject = emailSubject,
 				emailBody = emailBody,
+				documentSource = documentSource,
+				documentKey = if (documentSource == "workspace") documentPath else documentAssetId,
+				documentSha256 = documentSha256,
 				clipboardText = clipboardText,
 				clipboardSensitive = clipboardSensitive,
 				healthWrite = healthWrite,
@@ -1466,6 +1498,13 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 
 private fun validPhone(value: String): Boolean =
 	value.length <= MAX_PHONE && value.any(Char::isDigit) && value.all { it.isDigit() || it in "+*#(). -\t" }
+
+private fun validDocumentPath(value: String?): Boolean =
+	value != null &&
+		!value.startsWith('/') &&
+		'\\' !in value &&
+		value.none { it.code == 127 || it.code < 32 } &&
+		value.split('/').none { it.isEmpty() || it == "." || it == ".." }
 
 private fun JsonObject.contactDraft(): PhoneContactDraft? {
 	val displayName = boundedString("display_name", MAX_CONTACT_NAME)
@@ -1629,7 +1668,7 @@ private fun JsonObject.requestedBy(): String? =
 
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 private val KINDS =
-	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open", "settings_open", "link_open", "email_compose", "contact_open", "clipboard_read", "clipboard_write", "health_write", "accessibility_workflow")
+	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open", "settings_open", "link_open", "email_compose", "contact_open", "document_open", "clipboard_read", "clipboard_write", "health_write", "accessibility_workflow")
 private val CONFIRMATION_POLICIES = setOf("always", "biometric", "preauthorized")
 private val DIRECT_DEVICE_ACTIONS = setOf("flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open")
 private val VOLUME_STREAMS = setOf("media", "ring", "notification", "alarm")
@@ -1656,9 +1695,14 @@ private const val MAX_EMAIL_RECIPIENTS = 20
 private const val MAX_EMAIL_SUBJECT = 500
 private const val MAX_EMAIL_BODY = 10_000
 private const val MAX_CLIPBOARD_TEXT = 32_768
+private const val MAX_DOCUMENT_PATH = 4_096
+private const val MAX_DOCUMENT_ASSET_ID = 256
 
 private val COMMAND_ENVELOPE_FIELDS =
 	setOf("id", "kind", "requested_by", "confirmation_policy", "created_at", "expires_at")
+private val DOCUMENT_FIELDS = setOf("source", "path", "asset_id", "expected_sha256")
+private val DOCUMENT_ASSET_ID = Regex("^[A-Za-z0-9_-]+$")
+private val SHA256 = Regex("^[0-9a-f]{64}$")
 private const val PROCESSING_LEASE_MS = 5 * 60_000L
 private const val ACCESSIBILITY_PROCESSING_LEASE_MS = 15 * 60_000L
 private val ALARM_DAY_LABELS = mapOf(1 to "Sun", 2 to "Mon", 3 to "Tue", 4 to "Wed", 5 to "Thu", 6 to "Fri", 7 to "Sat")
