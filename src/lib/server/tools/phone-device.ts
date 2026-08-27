@@ -56,6 +56,31 @@ interface DoNotDisturbArgs extends DeviceArgs {
 	mode?: unknown
 }
 
+interface AppOpenArgs extends DeviceArgs {
+	package_name?: unknown
+}
+
+interface SettingsOpenArgs extends DeviceArgs {
+	page?: unknown
+	package_name?: unknown
+}
+
+interface LinkOpenArgs extends DeviceArgs {
+	url?: unknown
+}
+
+interface EmailComposeArgs extends DeviceArgs {
+	to?: unknown
+	cc?: unknown
+	bcc?: unknown
+	subject?: unknown
+	body?: unknown
+}
+
+interface ContactOpenArgs extends DeviceArgs {
+	contact_id?: unknown
+}
+
 interface AccessibilityArgs extends DeviceArgs {
 	user_request?: unknown
 	allowed_packages?: unknown
@@ -292,6 +317,125 @@ export function queuePhoneDoNotDisturb(
 	const command = queuePhoneDeviceCommand(
 		device.pubkey,
 		{ kind: "dnd_set", mode: mode as "off" | "priority" | "alarms_only" | "total_silence" },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+function stringArrayArg(value: unknown, name: string): string[] | undefined {
+	if (value === undefined || value === null) return undefined
+	if (!Array.isArray(value)) throw new Error(`${name}_invalid`)
+	return value.map((item) => requiredStringArg(item, name))
+}
+
+export function queuePhoneAppOpen(
+	args: AppOpenArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{ kind: "app_open", packageName: requiredStringArg(args.package_name, "package_name") },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+export function queuePhoneSettingsOpen(
+	args: SettingsOpenArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const page = requiredStringArg(args.page, "page")
+	const allowed = [
+		"general",
+		"wifi",
+		"bluetooth",
+		"location",
+		"display",
+		"sound",
+		"notifications",
+		"battery_saver",
+		"privacy",
+		"accessibility",
+		"default_apps",
+		"app_details",
+		"app_notifications",
+	] as const
+	if (!allowed.includes(page as (typeof allowed)[number])) throw new Error("settings_page_invalid")
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{
+			kind: "settings_open",
+			page: page as (typeof allowed)[number],
+			packageName: optionalStringArg(args.package_name, "package_name"),
+		},
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+export function queuePhoneLinkOpen(
+	args: LinkOpenArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{ kind: "link_open", url: requiredStringArg(args.url, "url") },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+export function queuePhoneEmailCompose(
+	args: EmailComposeArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{
+			kind: "email_compose",
+			to: stringArrayArg(args.to, "to"),
+			cc: stringArrayArg(args.cc, "cc"),
+			bcc: stringArrayArg(args.bcc, "bcc"),
+			subject: optionalStringArg(args.subject, "subject"),
+			body: optionalStringArg(args.body, "body"),
+		},
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+export function queuePhoneContactOpen(
+	args: ContactOpenArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{ kind: "contact_open", contactId: requiredStringArg(args.contact_id, "contact_id") },
 		Date.now(),
 		db,
 		`user:${userId}:assistant`,
@@ -696,6 +840,154 @@ export const phoneDeviceTools: BuiltinTool[] = [
 			ok: true,
 			text: "The Do Not Disturb change is waiting for confirmation on the phone.",
 			data: { command: queuePhoneDoNotDisturb(args) },
+		}),
+	},
+	{
+		name: "phone_app_open",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_app_open",
+				description:
+					"Ask a paired Android phone to open an installed application's front door by exact package name. The phone shows the package and requires local confirmation.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						package_name: {
+							type: "string",
+							description: "Exact Android application package, such as com.example.app.",
+						},
+					},
+					required: ["package_name"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "Opening the application is waiting for confirmation on the phone.",
+			data: { command: queuePhoneAppOpen(args) },
+		}),
+	},
+	{
+		name: "phone_settings_open",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_settings_open",
+				description:
+					"Ask a paired Android phone to open a specific standard system settings page. app_details and app_notifications require an exact package_name; other pages reject one. Local confirmation is always required.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						page: {
+							type: "string",
+							description: "The exact supported Android settings destination.",
+							enum: [
+								"general",
+								"wifi",
+								"bluetooth",
+								"location",
+								"display",
+								"sound",
+								"notifications",
+								"battery_saver",
+								"privacy",
+								"accessibility",
+								"default_apps",
+								"app_details",
+								"app_notifications",
+							],
+						},
+						package_name: {
+							type: "string",
+							description: "Required only for per-application details or notification settings.",
+						},
+					},
+					required: ["page"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "Opening Android settings is waiting for confirmation on the phone.",
+			data: { command: queuePhoneSettingsOpen(args) },
+		}),
+	},
+	{
+		name: "phone_link_open",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_link_open",
+				description:
+					"Ask a paired Android phone to open an explicit HTTP or HTTPS link in the user's chosen browser. Embedded credentials and non-web schemes are rejected, and the complete destination is shown for local confirmation.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						url: { type: "string", description: "Complete HTTP or HTTPS URL, up to 2,048 characters." },
+					},
+					required: ["url"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "Opening the link is waiting for confirmation on the phone.",
+			data: { command: queuePhoneLinkOpen(args) },
+		}),
+	},
+	{
+		name: "phone_email_compose",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_email_compose",
+				description:
+					"Ask a paired Android phone to open its chosen email application with a bounded draft. Clara never sends the message; recipients and draft remain editable and local confirmation is required.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						to: { type: "array", items: { type: "string" }, description: "Primary email recipients." },
+						cc: { type: "array", items: { type: "string" }, description: "Carbon-copy recipients." },
+						bcc: { type: "array", items: { type: "string" }, description: "Blind-carbon-copy recipients." },
+						subject: { type: "string", description: "Optional subject, up to 500 characters." },
+						body: { type: "string", description: "Optional plain-text body, up to 10,000 characters." },
+					},
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "The email draft is waiting for confirmation on the phone.",
+			data: { command: queuePhoneEmailCompose(args) },
+		}),
+	},
+	{
+		name: "phone_contact_open",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_contact_open",
+				description:
+					"Ask a paired Android phone to open one previously synchronized Android contact. Use the stable contact_id returned by phone_contact_search or phone_contact_resolve; local confirmation is required.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						contact_id: { type: "string", description: "Stable Clara phone-contact UUID." },
+					},
+					required: ["contact_id"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "Opening the contact is waiting for confirmation on the phone.",
+			data: { command: queuePhoneContactOpen(args) },
 		}),
 	},
 	{

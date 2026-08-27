@@ -40,6 +40,11 @@ describe("image tools", () => {
 		expect(names).toContain("phone_volume_adjust")
 		expect(names).toContain("phone_media_control")
 		expect(names).toContain("phone_dnd_set")
+		expect(names).toContain("phone_app_open")
+		expect(names).toContain("phone_settings_open")
+		expect(names).toContain("phone_link_open")
+		expect(names).toContain("phone_email_compose")
+		expect(names).toContain("phone_contact_open")
 		expect(names).toContain("phone_accessibility_run")
 		expect(names).toContain("phone_device_command_status")
 		expect(names).toContain("phone_contact_search")
@@ -75,6 +80,11 @@ describe("image tools", () => {
 			"phone_volume_adjust",
 			"phone_media_control",
 			"phone_dnd_set",
+			"phone_app_open",
+			"phone_settings_open",
+			"phone_link_open",
+			"phone_email_compose",
+			"phone_contact_open",
 			"phone_accessibility_run",
 			"phone_device_command_status",
 			"phone_notification_action",
