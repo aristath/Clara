@@ -138,7 +138,28 @@ class LocalUploadStoreTest {
 
 			assertEquals("android_voice_note", pending.chatContextSource)
 			assertTrue(pending.transcribeAudio)
+			assertEquals(AudioTranscriptionProfile.VOICE_NOTE, restored.transcriptionProfile)
 			assertEquals(pending, restored)
+		}
+
+	@Test
+	fun `meeting profile and reviewed filename survive durable staging`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument("recording.m4a", "audio/mp4", 4), byteArrayOf(1, 2, 3, 4))
+			val store = LocalUploadStore(temporary, source)
+
+			val pending =
+				store.stageIncomingWorkspaceUri(
+					"content://clara/meeting",
+					chatContextSource = "android_meeting_recording",
+					transcribeAudio = true,
+					transcriptionProfile = AudioTranscriptionProfile.MEETING,
+					declaredFilename = "Design review.m4a",
+				)
+
+			assertEquals("Design review.m4a", pending.filename)
+			assertTrue(pending.path!!.endsWith("/Design review.m4a"))
+			assertEquals(AudioTranscriptionProfile.MEETING, store.pending().single().transcriptionProfile)
 		}
 
 	@Test

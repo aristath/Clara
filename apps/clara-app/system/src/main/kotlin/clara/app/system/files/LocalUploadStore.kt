@@ -59,7 +59,18 @@ class LocalUploadStore internal constructor(
 		chatContextSource: String? = null,
 		transcribeAudio: Boolean = false,
 		declaredMimeType: String? = null,
-	): PendingUpload = stageIncomingWorkspaceUri(uri.toString(), directory, chatContextSource, transcribeAudio, declaredMimeType)
+		transcriptionProfile: AudioTranscriptionProfile? = null,
+		declaredFilename: String? = null,
+	): PendingUpload =
+		stageIncomingWorkspaceUri(
+			uri.toString(),
+			directory,
+			chatContextSource,
+			transcribeAudio,
+			declaredMimeType,
+			transcriptionProfile,
+			declaredFilename,
+		)
 
 	internal suspend fun stageUri(
 		uri: String,
@@ -90,6 +101,8 @@ class LocalUploadStore internal constructor(
 		chatContextSource: String? = null,
 		transcribeAudio: Boolean = false,
 		declaredMimeType: String? = null,
+		transcriptionProfile: AudioTranscriptionProfile? = null,
+		declaredFilename: String? = null,
 	): PendingUpload {
 		val cleanDirectory = safeWorkspaceDirectory(directory)
 		return stageResolved(
@@ -100,6 +113,8 @@ class LocalUploadStore internal constructor(
 			chatContextSource = chatContextSource,
 			transcribeAudio = transcribeAudio,
 			declaredMimeType = declaredMimeType,
+			transcriptionProfile = transcriptionProfile,
+			declaredFilename = declaredFilename,
 		) { filename, uploadId ->
 			listOf(cleanDirectory, uploadId, filename).filter(String::isNotEmpty).joinToString("/")
 		}
@@ -113,15 +128,20 @@ class LocalUploadStore internal constructor(
 		chatContextSource: String? = null,
 		transcribeAudio: Boolean = false,
 		declaredMimeType: String? = null,
+		transcriptionProfile: AudioTranscriptionProfile? = null,
+		declaredFilename: String? = null,
 		pathForFilename: (filename: String, uploadId: String) -> String?,
 	): PendingUpload =
 		withContext(Dispatchers.IO) {
 			val document = documents.inspect(uri)
-			val filename = safeFilename(document.filename)
+			val filename = safeFilename(declaredFilename ?: document.filename)
 			val uploadId = UUID.randomUUID().toString()
 			val path = pathForFilename(filename, uploadId)
 			val mimeType = safeMimeType(declaredMimeType ?: document.mimeType, filename)
 			if (transcribeAudio && !mimeType.startsWith("audio/")) throw LocalUploadException("invalid_transcription_source")
+			if (!transcribeAudio && transcriptionProfile != null) throw LocalUploadException("invalid_transcription_profile")
+			val resolvedTranscriptionProfile =
+				if (transcribeAudio) transcriptionProfile ?: AudioTranscriptionProfile.VOICE_NOTE else null
 			val limit = limitFor(source)
 			if (document.declaredSize != null && document.declaredSize !in 0..limit) {
 				throw LocalUploadException("file_too_large")
@@ -145,6 +165,7 @@ class LocalUploadStore internal constructor(
 						overwrite = overwrite,
 						chatContextSource = chatContextSource,
 						transcribeAudio = transcribeAudio,
+						transcriptionProfile = resolvedTranscriptionProfile,
 					)
 				writeMetadata(directory, pending)
 				pending
@@ -197,6 +218,9 @@ class LocalUploadStore internal constructor(
 				overwrite = objectValue.boolean("overwrite"),
 				chatContextSource = objectValue.string("chatContextSource"),
 				transcribeAudio = objectValue.boolean("transcribeAudio"),
+				transcriptionProfile =
+					AudioTranscriptionProfile.fromWireName(objectValue.string("transcriptionProfile"))
+						?: if (objectValue.boolean("transcribeAudio")) AudioTranscriptionProfile.VOICE_NOTE else null,
 			)
 		}.getOrNull()
 
@@ -216,6 +240,7 @@ class LocalUploadStore internal constructor(
 			put("overwrite", pending.overwrite)
 			if (pending.chatContextSource != null) put("chatContextSource", pending.chatContextSource)
 			if (pending.transcribeAudio) put("transcribeAudio", true)
+			pending.transcriptionProfile?.let { put("transcriptionProfile", it.wireName) }
 		}
 		FileOutputStream(temporary).use { output ->
 			output.write(value.toString().toByteArray())

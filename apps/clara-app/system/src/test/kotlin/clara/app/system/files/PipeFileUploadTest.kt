@@ -138,10 +138,37 @@ class PipeFileUploadTest {
 					path = "Incoming/Android/voice.m4a",
 					mimeType = "audio/mp4",
 					transcribeAudio = true,
+					transcriptionProfile = AudioTranscriptionProfile.VOICE_NOTE,
 				),
 			)
 
 			assertTrue(initialFrames.single().boolean("transcribeAudio"))
+			assertEquals("voice_note", initialFrames.single().string("transcriptionProfile"))
+		}
+
+	@Test
+	fun `meeting upload sends its immutable long-form transcription profile`() =
+		runTest {
+			val file = temporary.resolve("meeting.m4a").toFile().also { it.writeBytes(byteArrayOf(1, 2, 3)) }
+			val initialFrames = mutableListOf<JsonObject>()
+			val upload =
+				PipeFileUpload { frame ->
+					if (frame.type() == "file.put") initialFrames += frame
+					ack(frame, if (frame.type() == "file.put.chunk") 3 else 0, complete = frame.type() == "file.put.chunk")
+				}
+
+			upload.upload(
+				PendingUpload(
+					file = file,
+					source = RemoteFileSource.WORKSPACE,
+					path = "Incoming/Android/meeting.m4a",
+					mimeType = "audio/mp4",
+					transcribeAudio = true,
+					transcriptionProfile = AudioTranscriptionProfile.MEETING,
+				),
+			)
+
+			assertEquals("meeting", initialFrames.single().string("transcriptionProfile"))
 		}
 
 	@Test

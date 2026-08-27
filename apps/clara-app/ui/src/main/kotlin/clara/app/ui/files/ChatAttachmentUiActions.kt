@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import clara.app.system.files.DownloadedFile
+import clara.app.system.files.AudioTranscriptionProfile
 import clara.app.system.files.LocalUploadStore
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFileSource
@@ -51,6 +52,7 @@ class AndroidChatAttachmentUiActions(
 			chatContextSource = "android_voice_note",
 			transcribeAudio = true,
 			declaredMimeType = "audio/mp4",
+			transcriptionProfile = AudioTranscriptionProfile.VOICE_NOTE,
 		)
 
 	override suspend fun stageScreenRecording(uri: Uri): PendingUpload =
