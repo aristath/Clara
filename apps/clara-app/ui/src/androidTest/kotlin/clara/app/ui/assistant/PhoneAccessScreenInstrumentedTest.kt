@@ -12,6 +12,10 @@ import androidx.compose.ui.test.performScrollToNode
 import clara.app.ui.design.ClaraTheme
 import clara.app.system.calendar.DeviceCalendar
 import clara.app.system.calendar.PhoneCalendarAccessState
+import clara.app.system.contacts.PhoneContactAccessState
+import clara.app.system.contacts.PhoneContactCollectionMode
+import clara.app.system.contacts.PhoneContactField
+import clara.app.system.contacts.PhoneContactSummary
 import clara.app.system.notifications.NotificationCapturePreferences
 import clara.app.system.notifications.NotificationCaptureMode
 import clara.app.system.notifications.PhoneNotificationPreview
@@ -159,6 +163,105 @@ class PhoneAccessScreenInstrumentedTest {
 		compose.onNodeWithText("Existing Clara events remain in Clara", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("Continue").performClick()
 		compose.runOnIdle { assertEquals(listOf("continue"), actions) }
+	}
+
+	@Test
+	fun contactPrimerExplainsScopeAndOffersSelectedOrFullAccess() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				ContactAccessPrimer(
+					onSelected = { actions += "selected" },
+					onAll = { actions += "all" },
+					onDismiss = { actions += "cancel" },
+				)
+			}
+		}
+		compose.onNodeWithText("Provider identifiers stay encrypted", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Use all contacts").performClick()
+		compose.runOnIdle { assertEquals(listOf("all"), actions) }
+	}
+
+	@Test
+	fun contactManagerShowsExactScopeSelectionAndRecoveryActions() {
+		val actions = mutableListOf<String>()
+		var savedMode: PhoneContactCollectionMode? = null
+		var savedFields: Set<PhoneContactField> = emptySet()
+		compose.setContent {
+			ClaraTheme {
+				ContactAccessDialog(
+					state =
+						PhoneContactAccessState(
+							readGranted = true,
+							consented = true,
+							enabled = true,
+							mode = PhoneContactCollectionMode.SELECTED,
+							fields = setOf(PhoneContactField.NAMES),
+							retainedContacts = 1,
+							pendingChanges = 2,
+							failedChanges = 1,
+							selectedContacts = listOf(PhoneContactSummary("contact-1", "Ada Lovelace")),
+						),
+					onSave = { mode, fields -> savedMode = mode; savedFields = fields },
+					onAdd = { actions += "add" },
+					onRemove = { actions += "remove:$it" },
+					onRetry = { actions += "retry" },
+					onDisable = { actions += "disable" },
+					onDelete = { actions += "delete" },
+					onDismiss = {},
+				)
+			}
+		}
+		compose.onNodeWithText("1 retained · 2 queued · 1 failed").assertIsDisplayed()
+		val contactOptions = compose.onNode(hasScrollAction())
+		contactOptions.performScrollToNode(hasText("Contact photos"))
+		compose.onNodeWithText("Contact photos").assertIsDisplayed()
+		contactOptions.performScrollToNode(hasText("Add contact"))
+		compose.onNodeWithText("Add contact").performClick()
+		contactOptions.performScrollToNode(hasText("Remove"))
+		compose.onNodeWithText("Remove").performClick()
+		contactOptions.performScrollToNode(hasText("All contacts"))
+		compose.onNodeWithText("All contacts").performClick()
+		compose.onNodeWithText("Save").performClick()
+		compose.runOnIdle {
+			assertEquals(listOf("add", "remove:contact-1"), actions)
+			assertEquals(PhoneContactCollectionMode.ALL, savedMode)
+			assertEquals(setOf(PhoneContactField.NAMES), savedFields)
+		}
+	}
+
+	@Test
+	fun contactStatusDistinguishesRevocationDisableAndSelectedScope() {
+		assertEquals(
+			"Paused; Android contact access was revoked",
+			contactAccessStatus(contactState(read = false, consented = true, enabled = true)),
+		)
+		assertEquals("Off; access disabled", contactAccessStatus(contactState(read = true, consented = true, enabled = false)))
+		assertEquals(
+			"1 selected",
+			contactAccessStatus(
+				contactState(
+					read = true,
+					consented = true,
+					enabled = true,
+					selected = listOf(PhoneContactSummary("contact-1", "Ada")),
+				),
+			),
+		)
+	}
+
+	@Test
+	fun contactDeletionExplainsWhatSurvivesAndNeverTouchesAndroid() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				ContactDeleteConfirmation(3, onConfirm = { actions += "delete" }, onDismiss = {})
+			}
+		}
+		compose.onNodeWithText("Clara person knowledge", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Nothing in Android Contacts is deleted", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Delete from Clara").performClick()
+		compose.runOnIdle { assertEquals(listOf("delete"), actions) }
 	}
 
 	@Test
@@ -461,5 +564,22 @@ class PhoneAccessScreenInstrumentedTest {
 		isPrimary = id == "10",
 		timeZone = "Europe/Athens",
 		writable = writable,
+	)
+
+	private fun contactState(
+		read: Boolean,
+		consented: Boolean,
+		enabled: Boolean,
+		selected: List<PhoneContactSummary> = emptyList(),
+	) = PhoneContactAccessState(
+		readGranted = read,
+		consented = consented,
+		enabled = enabled,
+		mode = PhoneContactCollectionMode.SELECTED,
+		fields = setOf(PhoneContactField.NAMES),
+		retainedContacts = selected.size,
+		pendingChanges = 0,
+		failedChanges = 0,
+		selectedContacts = selected,
 	)
 }

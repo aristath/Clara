@@ -10,6 +10,14 @@ import androidx.core.content.edit
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+data class PhoneContactSummary(
+	val contactId: String,
+	val displayName: String,
+)
 
 data class PhoneContactAccessState(
 	val readGranted: Boolean,
@@ -20,6 +28,7 @@ data class PhoneContactAccessState(
 	val retainedContacts: Int,
 	val pendingChanges: Int,
 	val failedChanges: Int,
+	val selectedContacts: List<PhoneContactSummary> = emptyList(),
 	val lastCollectedAt: Long? = null,
 	val lastSyncedAt: Long? = null,
 	val error: String? = null,
@@ -44,6 +53,17 @@ class PhoneContactAccess(
 
 	fun state(): PhoneContactAccessState {
 		val summary = withDb(MirrorDb::phoneContactDataSummary)
+		val selectedContacts =
+			if (mode() == PhoneContactCollectionMode.SELECTED) {
+				withDb(MirrorDb::phoneContactCachedRecords).mapNotNull { record ->
+					val name = runCatching {
+						Json.parseToJsonElement(record.payload).jsonObject["displayName"]?.jsonPrimitive?.content
+					}.getOrNull() ?: return@mapNotNull null
+					PhoneContactSummary(record.contactId, name)
+				}.sortedBy { it.displayName.lowercase() }
+			} else {
+				emptyList()
+			}
 		return PhoneContactAccessState(
 			readGranted = hasReadPermission(),
 			consented = preferences.getBoolean(KEY_CONSENTED, false),
@@ -53,6 +73,7 @@ class PhoneContactAccess(
 			retainedContacts = summary.retained,
 			pendingChanges = summary.pendingChanges,
 			failedChanges = summary.failedChanges,
+			selectedContacts = selectedContacts,
 			lastCollectedAt = preferences.longOrNull(KEY_LAST_COLLECTED_AT),
 			lastSyncedAt = preferences.longOrNull(KEY_LAST_SYNCED_AT),
 			error = preferences.getString(KEY_LAST_ERROR, null),
