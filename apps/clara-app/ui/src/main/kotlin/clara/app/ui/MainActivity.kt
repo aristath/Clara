@@ -593,6 +593,9 @@ private fun PairedClaraApp(
 				entityId = if (navigation.destination == AppDestination.CHAT) chat.activeSessionId else null,
 			)
 	}
+	LaunchedEffect(connection.connected) {
+		if (connection.connected) chat.activeSessionId?.let { DataSyncService.INSTANCE?.prioritizeChatSession(it) }
+	}
 
 	DisposableEffect(repository, chat) {
 		val detachChatChanges = chat.onChange { chatRevision += 1 }

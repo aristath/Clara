@@ -286,6 +286,7 @@ export const PIPE_RPC_METHODS = [
 	"health.get",
 	"telegram.status",
 	"sessions.reactions",
+	"sessions.messages",
 	"activity.list",
 ] as const
 

@@ -43,6 +43,7 @@ import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.SyncEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,12 +60,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -153,6 +156,7 @@ class DataSyncService : Service() {
 	private val contactMutex = Mutex()
 	private var contactJob: Job? = null
 	private var contactObserver: ContentObserver? = null
+	private var chatHistoryJob: Job? = null
 
 	override fun onBind(intent: Intent?): IBinder? = null
 
@@ -579,6 +583,54 @@ class DataSyncService : Service() {
 			(response["result"] ?: JsonNull).also { result -> db.cacheRpc(method, params, result) }
 		}
 
+	/** Materialize the selected conversation before the bounded global log reaches it. */
+	fun prioritizeChatSession(sessionId: String) {
+		if (sessionId.isBlank() || sessionId.length > 256) return
+		chatHistoryJob?.cancel()
+		chatHistoryJob =
+			scope.launch {
+				try {
+					var beforeId: Long? = null
+					do {
+						val response =
+							performPipeIo {
+								val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+								conn.request(
+									conn.rpc(
+										"sessions.messages",
+										buildJsonObject {
+											put("sessionId", sessionId)
+											put("limit", SESSION_HISTORY_PAGE_SIZE)
+											beforeId?.let { put("beforeId", it) }
+										},
+									),
+									timeoutMs = 30_000,
+								).jsonObject
+							}
+						if (response["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+							error((response["error"] as? JsonPrimitive)?.content ?: "Session history request failed")
+						}
+						val page = parseSessionMessagePage(response["result"], sessionId) ?: error("Session history response was invalid")
+						if (page.rows.isNotEmpty()) {
+							db.upsertRows("messages", page.rows)
+							publishDataRevision()
+							ClaraDataNotifications.notifyChanged(this@DataSyncService)
+						}
+						val next = page.nextBeforeId
+						if (next != null && (page.rows.isEmpty() || beforeId != null && next >= beforeId)) {
+							error("Session history cursor did not advance")
+						}
+						beforeId = next
+					} while (beforeId != null)
+				} catch (cancelled: CancellationException) {
+					throw cancelled
+				} catch (error: Throwable) {
+					Log.w(TAG, "Could not prioritize selected chat history", error)
+					engine.nudge()
+				}
+			}
+	}
+
 	/** Download into app-private cache; publication occurs only after SHA-256 verification. */
 	suspend fun downloadFile(
 		remote: RemoteFile,
@@ -744,6 +796,7 @@ class DataSyncService : Service() {
 		private const val HEARTBEAT_TICKS = 50
 		private const val CALENDAR_OBSERVER_DEBOUNCE_MS = 500L
 		private const val CONTACT_OBSERVER_DEBOUNCE_MS = 750L
+		private const val SESSION_HISTORY_PAGE_SIZE = 100
 
 		@Volatile
 		var INSTANCE: DataSyncService? = null
@@ -966,6 +1019,43 @@ class DataSyncService : Service() {
 			return BackgroundPairing(key, p.getString(KEY_USER, null), endpoint)
 		}
 	}
+}
+
+internal data class SessionMessagePage(
+	val rows: Map<String, String>,
+	val nextBeforeId: Long?,
+)
+
+internal fun parseSessionMessagePage(
+	result: JsonElement?,
+	expectedSessionId: String,
+): SessionMessagePage? {
+	val page = result as? JsonObject ?: return null
+	if (page["sessionId"]?.jsonPrimitive?.content != expectedSessionId) return null
+	val messages = page["messages"] as? JsonArray ?: return null
+	if (messages.size > 200) return null
+	val rows = LinkedHashMap<String, String>()
+	var previousId = 0L
+	var oldestId: Long? = null
+	for (element in messages) {
+		val row = element as? JsonObject ?: return null
+		val id = row["id"]?.jsonPrimitive?.longOrNull?.takeIf { it > previousId } ?: return null
+		if (oldestId == null) oldestId = id
+		if (row["session_id"]?.jsonPrimitive?.content != expectedSessionId) return null
+		if (row["role"]?.jsonPrimitive?.content !in setOf("user", "assistant")) return null
+		val content = row["content"] as? JsonPrimitive ?: return null
+		if (!content.isString || row["created_at"]?.jsonPrimitive?.longOrNull == null) return null
+		rows["messages:$id"] = row.toString()
+		previousId = id
+	}
+	val next =
+		when (val value = page["nextBeforeId"] ?: return null) {
+			JsonNull -> null
+			is JsonPrimitive -> value.longOrNull?.takeIf { it > 0 } ?: return null
+			else -> return null
+		}
+	if (next != null && (oldestId == null || next != oldestId)) return null
+	return SessionMessagePage(rows, next)
 }
 
 internal fun deliverChatAckBeforeStream(
