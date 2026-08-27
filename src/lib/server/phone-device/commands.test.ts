@@ -366,4 +366,153 @@ describe("phone device command queue", () => {
 		expect(completePhoneDeviceCommand({ id: location.id, status: "executed" }, DEVICE_A, 2_100, db)).toBe(false)
 		expect(phoneDeviceCommandStatus(location.id, db, 2_200)).toMatchObject({ status: "pending_execution" })
 	})
+
+	it("queues a bounded accessibility workflow and elevates sensitive steps to biometric confirmation", () => {
+		const command = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{
+				kind: "accessibility_workflow",
+				userRequest: "Open the notes app and replace the draft title",
+				allowedPackages: ["com.example.notes"],
+				steps: [
+					{ id: "open", action: "launch", packageName: "com.example.notes" },
+					{
+						id: "title",
+						action: "set_text",
+						packageName: "com.example.notes",
+						selector: { viewId: "com.example.notes:id/title", className: "android.widget.EditText" },
+						text: "Reviewed title",
+					},
+					{
+						id: "save",
+						action: "click",
+						packageName: "com.example.notes",
+						selector: { text: "Publish" },
+						risk: "sensitive",
+					},
+				],
+			},
+			2_000,
+			db,
+			"user:user-1:assistant",
+		)
+
+		expect(command).toMatchObject({
+			kind: "accessibility_workflow",
+			status: "pending_confirmation",
+			confirmation_policy: "biometric",
+		})
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_100, db)).toEqual([
+			expect.objectContaining({
+				id: command.id,
+				kind: "accessibility_workflow",
+				user_request: "Open the notes app and replace the draft title",
+				allowed_packages: ["com.example.notes"],
+				risk: "sensitive",
+				confirmation_policy: "biometric",
+				steps: [
+					{ id: "open", action: "launch", package_name: "com.example.notes" },
+					{
+						id: "title",
+						action: "set_text",
+						package_name: "com.example.notes",
+						selector: {
+							view_id: "com.example.notes:id/title",
+							class_name: "android.widget.EditText",
+						},
+						text: "Reviewed title",
+					},
+					{
+						id: "save",
+						action: "click",
+						package_name: "com.example.notes",
+						selector: { text: "Publish" },
+						risk: "sensitive",
+					},
+				],
+			}),
+		])
+	})
+
+	it("rejects ambiguous, cross-package, self-targeting, and unbounded accessibility plans", () => {
+		const workflow = (overrides: Record<string, unknown> = {}) => ({
+			kind: "accessibility_workflow" as const,
+			userRequest: "Tap the requested control",
+			allowedPackages: ["com.example.notes"],
+			steps: [
+				{
+					id: "tap",
+					action: "click" as const,
+					packageName: "com.example.notes",
+					selector: { text: "Open" },
+				},
+			],
+			...overrides,
+		})
+
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, workflow({ allowedPackages: ["clara.app"] }), 2_000, db),
+		).toThrow("accessibility_package_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				workflow({
+					steps: [
+						{
+							id: "tap",
+							action: "click",
+							packageName: "com.other.app",
+							selector: { text: "Open" },
+						},
+					],
+				}),
+				2_000,
+				db,
+			),
+		).toThrow("accessibility_step_package_not_allowed")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				workflow({
+					steps: [
+						{
+							id: "tap",
+							action: "click",
+							packageName: "com.example.notes",
+							selector: { className: "android.widget.Button" },
+						},
+					],
+				}),
+				2_000,
+				db,
+			),
+		).toThrow("accessibility_selector_identity_required")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				workflow({
+					steps: [
+						{
+							id: "tap",
+							action: "click",
+							packageName: "com.example.notes",
+							selector: { viewId: "com.other.app:id/open" },
+						},
+					],
+				}),
+				2_000,
+				db,
+			),
+		).toThrow("accessibility_view_id_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				workflow({
+					steps: Array.from({ length: 33 }, (_, index) => ({ ...workflow().steps[0], id: `s-${index}` })),
+				}),
+				2_000,
+				db,
+			),
+		).toThrow("accessibility_steps_invalid")
+	})
 })

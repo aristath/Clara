@@ -9,6 +9,7 @@ export type PhoneDeviceCommandKind =
 	| "contact_edit"
 	| "location_current"
 	| "navigation_prepare"
+	| "accessibility_workflow"
 export type PhoneDeviceCommandStatus =
 	| "pending_confirmation"
 	| "pending_execution"
@@ -38,6 +39,51 @@ export interface PhoneContactDraft {
 	relationships?: PhoneContactRelationship[]
 }
 
+export interface PhoneAccessibilitySelector {
+	viewId?: string
+	text?: string
+	contentDescription?: string
+	className?: string
+}
+
+export type PhoneAccessibilityStep =
+	| { id: string; action: "launch"; packageName: string }
+	| {
+			id: string
+			action: "click" | "long_click"
+			packageName: string
+			selector: PhoneAccessibilitySelector
+			risk?: "ordinary" | "sensitive"
+	  }
+	| {
+			id: string
+			action: "set_text"
+			packageName: string
+			selector: PhoneAccessibilitySelector
+			text: string
+			risk?: "ordinary" | "sensitive"
+	  }
+	| {
+			id: string
+			action: "scroll"
+			packageName: string
+			selector?: PhoneAccessibilitySelector
+			direction: "up" | "down" | "left" | "right" | "forward" | "backward"
+	  }
+	| {
+			id: string
+			action: "global_action"
+			packageName: string
+			globalAction: "back" | "home" | "recents" | "notifications" | "quick_settings"
+	  }
+	| {
+			id: string
+			action: "wait"
+			packageName: string
+			selector: PhoneAccessibilitySelector
+			timeoutMs?: number
+	  }
+
 export type PhoneDeviceCommandRequest =
 	| { kind: "message_compose"; recipient?: string; body?: string }
 	| { kind: "call_prepare"; phoneNumber: string }
@@ -52,6 +98,13 @@ export type PhoneDeviceCommandRequest =
 			label?: string
 			mode: "show" | "navigate"
 	  }
+	| {
+			kind: "accessibility_workflow"
+			userRequest: string
+			allowedPackages: string[]
+			steps: PhoneAccessibilityStep[]
+			risk?: "ordinary" | "sensitive"
+	  }
 
 export interface PhoneDeviceCommand {
 	id: string
@@ -60,7 +113,7 @@ export interface PhoneDeviceCommand {
 	payload_json: string
 	status: PhoneDeviceCommandStatus
 	requested_by: string
-	confirmation_policy: "always" | "preauthorized"
+	confirmation_policy: "always" | "biometric" | "preauthorized"
 	completed_by: string | null
 	created_at: number
 	expires_at: number
@@ -80,10 +133,19 @@ const MAX_MESSAGE_BODY = 4_000
 const MAX_RESULT_MESSAGE = 1_000
 const MAX_REQUESTED_BY = 200
 const MAX_NAVIGATION_QUERY = 500
+const MAX_ACCESSIBILITY_REQUEST = 1_000
+const MAX_ACCESSIBILITY_PACKAGES = 8
+const MAX_ACCESSIBILITY_STEPS = 32
+const MAX_ACCESSIBILITY_STEP_ID = 64
+const MAX_ACCESSIBILITY_SELECTOR = 500
+const MAX_ACCESSIBILITY_TEXT = 4_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const PHONE = /^[0-9+*#(). \t-]+$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const CONTACT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const ANDROID_PACKAGE = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$/
+const ACCESSIBILITY_STEP_ID = /^[A-Za-z0-9_-]+$/
+const ANDROID_VIEW_ID = /^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+):id\/[A-Za-z0-9_]+$/
 
 function trimmedOptional(value: string | undefined): string | null {
 	const trimmed = value?.trim() ?? ""
@@ -182,6 +244,150 @@ function contactDraft(draft: PhoneContactDraft): Record<string, unknown> {
 	return result
 }
 
+function accessibilityPackage(value: string, error: string): string {
+	const normalized = bounded(value, 255, error)
+	if (!normalized || !ANDROID_PACKAGE.test(normalized) || normalized === "clara.app") throw new Error(error)
+	return normalized
+}
+
+function accessibilitySelector(
+	selector: PhoneAccessibilitySelector | undefined,
+	packageName: string,
+	required: boolean,
+): Record<string, string> | undefined {
+	if (selector === undefined) {
+		if (required) throw new Error("accessibility_selector_required")
+		return undefined
+	}
+	if (!selector || typeof selector !== "object" || Array.isArray(selector)) {
+		throw new Error("accessibility_selector_invalid")
+	}
+	const viewId = bounded(selector.viewId, MAX_ACCESSIBILITY_SELECTOR, "accessibility_selector_invalid")
+	const text = bounded(selector.text, MAX_ACCESSIBILITY_SELECTOR, "accessibility_selector_invalid", true)
+	const contentDescription = bounded(
+		selector.contentDescription,
+		MAX_ACCESSIBILITY_SELECTOR,
+		"accessibility_selector_invalid",
+		true,
+	)
+	const className = bounded(selector.className, MAX_ACCESSIBILITY_SELECTOR, "accessibility_selector_invalid")
+	if (!viewId && !text && !contentDescription) throw new Error("accessibility_selector_identity_required")
+	if (viewId) {
+		const match = ANDROID_VIEW_ID.exec(viewId)
+		if (match?.[1] !== packageName) throw new Error("accessibility_view_id_invalid")
+	}
+	return {
+		...(viewId ? { view_id: viewId } : {}),
+		...(text ? { text } : {}),
+		...(contentDescription ? { content_description: contentDescription } : {}),
+		...(className ? { class_name: className } : {}),
+	}
+}
+
+function accessibilityWorkflow(
+	request: Extract<PhoneDeviceCommandRequest, { kind: "accessibility_workflow" }>,
+): Record<string, unknown> {
+	const userRequest = bounded(request.userRequest, MAX_ACCESSIBILITY_REQUEST, "accessibility_request_invalid", true)
+	if (!userRequest) throw new Error("accessibility_request_invalid")
+	if (
+		!Array.isArray(request.allowedPackages) ||
+		request.allowedPackages.length === 0 ||
+		request.allowedPackages.length > MAX_ACCESSIBILITY_PACKAGES
+	) {
+		throw new Error("accessibility_packages_invalid")
+	}
+	const allowedPackages = request.allowedPackages.map((value) =>
+		accessibilityPackage(value, "accessibility_package_invalid"),
+	)
+	if (new Set(allowedPackages).size !== allowedPackages.length) throw new Error("accessibility_packages_duplicate")
+	const allowed = new Set(allowedPackages)
+	if (!Array.isArray(request.steps) || request.steps.length === 0 || request.steps.length > MAX_ACCESSIBILITY_STEPS) {
+		throw new Error("accessibility_steps_invalid")
+	}
+	const stepIds = new Set<string>()
+	let sensitive = request.risk === "sensitive"
+	if (request.risk !== undefined && request.risk !== "ordinary" && request.risk !== "sensitive") {
+		throw new Error("accessibility_risk_invalid")
+	}
+	const steps = request.steps.map((step) => {
+		if (!step || typeof step !== "object" || Array.isArray(step)) throw new Error("accessibility_step_invalid")
+		const id = bounded(step.id, MAX_ACCESSIBILITY_STEP_ID, "accessibility_step_id_invalid")
+		if (!id || !ACCESSIBILITY_STEP_ID.test(id)) throw new Error("accessibility_step_id_invalid")
+		if (stepIds.has(id)) throw new Error("accessibility_step_id_duplicate")
+		stepIds.add(id)
+		const packageName = accessibilityPackage(step.packageName, "accessibility_step_package_invalid")
+		if (!allowed.has(packageName)) throw new Error("accessibility_step_package_not_allowed")
+		if (step.action === "launch") return { id, action: step.action, package_name: packageName }
+		if (step.action === "click" || step.action === "long_click") {
+			if (step.risk !== undefined && step.risk !== "ordinary" && step.risk !== "sensitive") {
+				throw new Error("accessibility_risk_invalid")
+			}
+			if (step.risk === "sensitive") sensitive = true
+			return {
+				id,
+				action: step.action,
+				package_name: packageName,
+				selector: accessibilitySelector(step.selector, packageName, true),
+				...(step.risk ? { risk: step.risk } : {}),
+			}
+		}
+		if (step.action === "set_text") {
+			if (step.risk !== undefined && step.risk !== "ordinary" && step.risk !== "sensitive") {
+				throw new Error("accessibility_risk_invalid")
+			}
+			if (step.risk === "sensitive") sensitive = true
+			const text = bounded(step.text, MAX_ACCESSIBILITY_TEXT, "accessibility_text_invalid", true)
+			if (!text) throw new Error("accessibility_text_invalid")
+			return {
+				id,
+				action: step.action,
+				package_name: packageName,
+				selector: accessibilitySelector(step.selector, packageName, true),
+				text,
+				...(step.risk ? { risk: step.risk } : {}),
+			}
+		}
+		if (step.action === "scroll") {
+			if (!["up", "down", "left", "right", "forward", "backward"].includes(step.direction)) {
+				throw new Error("accessibility_scroll_direction_invalid")
+			}
+			return {
+				id,
+				action: step.action,
+				package_name: packageName,
+				...(step.selector ? { selector: accessibilitySelector(step.selector, packageName, false) } : {}),
+				direction: step.direction,
+			}
+		}
+		if (step.action === "global_action") {
+			if (!["back", "home", "recents", "notifications", "quick_settings"].includes(step.globalAction)) {
+				throw new Error("accessibility_global_action_invalid")
+			}
+			return { id, action: step.action, package_name: packageName, global_action: step.globalAction }
+		}
+		if (step.action === "wait") {
+			const timeoutMs = step.timeoutMs ?? 5_000
+			if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 250 || timeoutMs > 10_000) {
+				throw new Error("accessibility_wait_timeout_invalid")
+			}
+			return {
+				id,
+				action: step.action,
+				package_name: packageName,
+				selector: accessibilitySelector(step.selector, packageName, true),
+				timeout_ms: timeoutMs,
+			}
+		}
+		throw new Error("accessibility_action_invalid")
+	})
+	return {
+		user_request: userRequest,
+		allowed_packages: allowedPackages,
+		risk: sensitive ? "sensitive" : "ordinary",
+		steps,
+	}
+}
+
 function normalizedPayload(request: PhoneDeviceCommandRequest): Record<string, unknown> {
 	if (request.kind === "message_compose") {
 		const recipient = trimmedOptional(request.recipient)
@@ -230,6 +436,7 @@ function normalizedPayload(request: PhoneDeviceCommandRequest): Record<string, u
 			...(label ? { label } : {}),
 		}
 	}
+	if (request.kind === "accessibility_workflow") return accessibilityWorkflow(request)
 	throw new Error("phone_device_command_kind_invalid")
 }
 
@@ -259,7 +466,8 @@ export function queuePhoneDeviceCommand(
 	if (!target || target.length > MAX_DEVICE_KEY) throw new Error("device_pubkey_invalid")
 	const requester = requestedBy.trim() || "clara"
 	if (requester.length > MAX_REQUESTED_BY) throw new Error("phone_device_requested_by_invalid")
-	const payloadJson = JSON.stringify(normalizedPayload(request))
+	const payload = normalizedPayload(request)
+	const payloadJson = JSON.stringify(payload)
 	const existing = db
 		.prepare(
 			`SELECT * FROM phone_device_commands
@@ -271,6 +479,7 @@ export function queuePhoneDeviceCommand(
 	if (existing) return existing
 
 	const preauthorized = request.kind === "location_current"
+	const biometric = request.kind === "accessibility_workflow" && payload.risk === "sensitive"
 	const command: PhoneDeviceCommand = {
 		id: randomUUID(),
 		device_pubkey: target,
@@ -278,7 +487,7 @@ export function queuePhoneDeviceCommand(
 		payload_json: payloadJson,
 		status: preauthorized ? "pending_execution" : "pending_confirmation",
 		requested_by: requester,
-		confirmation_policy: preauthorized ? "preauthorized" : "always",
+		confirmation_policy: preauthorized ? "preauthorized" : biometric ? "biometric" : "always",
 		completed_by: null,
 		created_at: now,
 		expires_at: now + COMMAND_TTL_MS,

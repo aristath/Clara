@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { AppHandle } from "$lib/server/core/app-db"
 import { createAppDb } from "$lib/server/core/app-db"
 import { createSessionsDb } from "$lib/server/core/user-db"
-import { listAvailablePhoneDevices, queuePhoneCall, queuePhoneMessage } from "./phone-device"
+import {
+	listAvailablePhoneDevices,
+	queuePhoneAccessibilityWorkflow,
+	queuePhoneCall,
+	queuePhoneMessage,
+} from "./phone-device"
 
 describe("phone device tools", () => {
 	let app: AppHandle
@@ -58,5 +63,38 @@ describe("phone device tools", () => {
 		expect(() => queuePhoneMessage({ device_id: revoked, body: "Private" }, "user-1", app, userDb.db)).toThrow(
 			"phone_device_not_found",
 		)
+	})
+
+	it("queues a locally reviewed accessibility workflow without exposing the device key", () => {
+		const id = app.registerDevice("phone-a-public-key", "Nothing Phone", "user-1")!
+		const command = queuePhoneAccessibilityWorkflow(
+			{
+				user_request: "Open notes and publish the reviewed draft",
+				allowed_packages: ["com.example.notes"],
+				risk: "ordinary",
+				steps: [
+					{ id: "open", action: "launch", package_name: "com.example.notes" },
+					{
+						id: "publish",
+						action: "click",
+						package_name: "com.example.notes",
+						selector: { text: "Publish" },
+						risk: "sensitive",
+					},
+				],
+			},
+			"user-1",
+			app,
+			userDb.db,
+		)
+
+		expect(command).toMatchObject({
+			device_id: id,
+			device_label: "Nothing Phone",
+			kind: "accessibility_workflow",
+			status: "pending_confirmation",
+			confirmation_policy: "biometric",
+		})
+		expect(command).not.toHaveProperty("device_pubkey")
 	})
 })

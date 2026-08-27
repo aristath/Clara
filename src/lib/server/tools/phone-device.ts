@@ -5,6 +5,8 @@ import { currentUserId } from "$lib/server/core/users"
 import {
 	phoneDeviceCommandStatus,
 	queuePhoneDeviceCommand,
+	type PhoneAccessibilitySelector,
+	type PhoneAccessibilityStep,
 	type PhoneDeviceCommand,
 } from "$lib/server/phone-device/commands"
 import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
@@ -20,6 +22,13 @@ interface MessageArgs extends DeviceArgs {
 
 interface CallArgs extends DeviceArgs {
 	phone_number?: unknown
+}
+
+interface AccessibilityArgs extends DeviceArgs {
+	user_request?: unknown
+	allowed_packages?: unknown
+	steps?: unknown
+	risk?: unknown
 }
 
 export function optionalPhoneDeviceId(value: unknown): number | undefined {
@@ -101,6 +110,110 @@ export function queuePhoneCall(
 	const command = queuePhoneDeviceCommand(
 		device.pubkey,
 		{ kind: "call_prepare", phoneNumber: requiredStringArg(args.phone_number, "phone_number") },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+function accessibilitySelectorArg(value: unknown): PhoneAccessibilitySelector | undefined {
+	if (value === undefined || value === null) return undefined
+	if (typeof value !== "object" || Array.isArray(value)) throw new Error("accessibility_selector_invalid")
+	const selector = value as Record<string, unknown>
+	return {
+		viewId: optionalStringArg(selector.view_id, "view_id"),
+		text: optionalStringArg(selector.text, "text"),
+		contentDescription: optionalStringArg(selector.content_description, "content_description"),
+		className: optionalStringArg(selector.class_name, "class_name"),
+	}
+}
+
+function accessibilityStepArg(value: unknown): PhoneAccessibilityStep {
+	if (typeof value !== "object" || value === null || Array.isArray(value))
+		throw new Error("accessibility_step_invalid")
+	const step = value as Record<string, unknown>
+	const id = requiredStringArg(step.id, "id")
+	const action = requiredStringArg(step.action, "action")
+	const packageName = requiredStringArg(step.package_name, "package_name")
+	if (action === "launch") return { id, action, packageName }
+	if (action === "click" || action === "long_click") {
+		const risk = optionalStringArg(step.risk, "risk")
+		if (risk !== undefined && risk !== "ordinary" && risk !== "sensitive")
+			throw new Error("accessibility_risk_invalid")
+		return { id, action, packageName, selector: accessibilitySelectorArg(step.selector) ?? {}, risk }
+	}
+	if (action === "set_text") {
+		const risk = optionalStringArg(step.risk, "risk")
+		if (risk !== undefined && risk !== "ordinary" && risk !== "sensitive")
+			throw new Error("accessibility_risk_invalid")
+		return {
+			id,
+			action,
+			packageName,
+			selector: accessibilitySelectorArg(step.selector) ?? {},
+			text: requiredStringArg(step.text, "text"),
+			risk,
+		}
+	}
+	if (action === "scroll") {
+		const direction = requiredStringArg(step.direction, "direction")
+		if (!["up", "down", "left", "right", "forward", "backward"].includes(direction)) {
+			throw new Error("accessibility_scroll_direction_invalid")
+		}
+		return {
+			id,
+			action,
+			packageName,
+			selector: accessibilitySelectorArg(step.selector),
+			direction: direction as Extract<PhoneAccessibilityStep, { action: "scroll" }>["direction"],
+		}
+	}
+	if (action === "global_action") {
+		const globalAction = requiredStringArg(step.global_action, "global_action")
+		if (!["back", "home", "recents", "notifications", "quick_settings"].includes(globalAction)) {
+			throw new Error("accessibility_global_action_invalid")
+		}
+		return {
+			id,
+			action,
+			packageName,
+			globalAction: globalAction as Extract<PhoneAccessibilityStep, { action: "global_action" }>["globalAction"],
+		}
+	}
+	if (action === "wait") {
+		const timeout = optionalFiniteNumberArg(step.timeout_ms, "timeout_ms")
+		return {
+			id,
+			action,
+			packageName,
+			selector: accessibilitySelectorArg(step.selector) ?? {},
+			...(timeout === undefined ? {} : { timeoutMs: timeout }),
+		}
+	}
+	throw new Error("accessibility_action_invalid")
+}
+
+export function queuePhoneAccessibilityWorkflow(
+	args: AccessibilityArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	if (!Array.isArray(args.allowed_packages)) throw new Error("accessibility_packages_invalid")
+	if (!Array.isArray(args.steps)) throw new Error("accessibility_steps_invalid")
+	const risk = optionalStringArg(args.risk, "risk")
+	if (risk !== undefined && risk !== "ordinary" && risk !== "sensitive") throw new Error("accessibility_risk_invalid")
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{
+			kind: "accessibility_workflow",
+			userRequest: requiredStringArg(args.user_request, "user_request"),
+			allowedPackages: args.allowed_packages.map((value) => requiredStringArg(value, "allowed_packages")),
+			steps: args.steps.map(accessibilityStepArg),
+			risk,
+		},
 		Date.now(),
 		db,
 		`user:${userId}:assistant`,
@@ -196,13 +309,126 @@ export const phoneDeviceTools: BuiltinTool[] = [
 		},
 	},
 	{
+		name: "phone_accessibility_run",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_accessibility_run",
+				description:
+					"Ask a paired Android phone to perform a bounded accessibility workflow that the user directly requested. The phone must have device control enabled, every target app must be locally allowed, exact selectors must match uniquely, unexpected screens stop the run, and the phone always presents local review. Mark any send, publish, purchase, transfer, delete, account, security, or legal action sensitive so Android requires biometric confirmation; the phone may independently elevate risk but never downgrade it.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						user_request: {
+							type: "string",
+							description:
+								"The user's direct request, shown verbatim in the phone review and audit trail.",
+						},
+						allowed_packages: {
+							type: "array",
+							description: "One to eight exact Android package names the reviewed workflow may enter.",
+							items: { type: "string" },
+						},
+						risk: {
+							type: "string",
+							enum: ["ordinary", "sensitive"],
+							description: "Sensitive forces biometric confirmation for the complete run.",
+						},
+						steps: {
+							type: "array",
+							description:
+								"One to 32 ordered, bounded steps. Each step uses id, action, and package_name; node actions use an exact selector object with view_id, text, content_description, or class_name.",
+							items: {
+								type: "object",
+								properties: {
+									id: { type: "string", description: "Stable unique step ID." },
+									action: {
+										type: "string",
+										enum: [
+											"launch",
+											"click",
+											"long_click",
+											"set_text",
+											"scroll",
+											"global_action",
+											"wait",
+										],
+										description:
+											"The single bounded Android accessibility operation for this step.",
+									},
+									package_name: {
+										type: "string",
+										description:
+											"The exact foreground package required before this step may execute.",
+									},
+									selector: {
+										type: "object",
+										description:
+											"Exact node identity; class_name may refine but cannot identify a node alone.",
+										properties: {
+											view_id: {
+												type: "string",
+												description: "Fully qualified package:id/name resource ID.",
+											},
+											text: { type: "string", description: "Exact visible node text." },
+											content_description: {
+												type: "string",
+												description: "Exact accessibility description.",
+											},
+											class_name: {
+												type: "string",
+												description: "Optional exact Android node class.",
+											},
+										},
+									},
+									text: { type: "string", description: "Bounded text for set_text." },
+									direction: {
+										type: "string",
+										enum: ["up", "down", "left", "right", "forward", "backward"],
+										description: "Direction for scroll.",
+									},
+									global_action: {
+										type: "string",
+										enum: ["back", "home", "recents", "notifications", "quick_settings"],
+										description: "Supported Android system action for global_action.",
+									},
+									timeout_ms: {
+										type: "number",
+										description: "Wait timeout from 250 to 10000 milliseconds.",
+									},
+									risk: {
+										type: "string",
+										enum: ["ordinary", "sensitive"],
+										description:
+											"Sensitive elevates the complete workflow to biometric confirmation.",
+									},
+								},
+								required: ["id", "action", "package_name"],
+							},
+						},
+					},
+					required: ["user_request", "allowed_packages", "steps"],
+				},
+			},
+		},
+		execute: (args) => {
+			const command = queuePhoneAccessibilityWorkflow(args)
+			return {
+				ok: true,
+				text: "The device-control workflow is waiting for local review on the phone.",
+				data: { command },
+			}
+		},
+	},
+	{
 		name: "phone_device_command_status",
 		definition: {
 			type: "function",
 			function: {
 				name: "phone_device_command_status",
 				description:
-					"Check whether a locally confirmed Android message or call handoff is pending, executed, denied, expired, or failed.",
+					"Check whether a locally reviewed Android handoff or device-control workflow is pending, executed, denied, expired, or failed.",
 				parameters: {
 					type: "object",
 					properties: {
