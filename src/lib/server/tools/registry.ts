@@ -9,6 +9,7 @@ import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
 import { phoneNotificationTools } from "./phone-notifications"
 import { phoneDeviceTools } from "./phone-device"
+import { phoneContactTools } from "./phone-contacts"
 import { scratchpadTools } from "./scratchpad"
 import { shellTools } from "./shell"
 import { statusTools } from "./status"
@@ -31,6 +32,7 @@ const tools: BuiltinTool[] = [
 	...notificationTools,
 	...phoneNotificationTools,
 	...phoneDeviceTools,
+	...phoneContactTools,
 	...memoryTools,
 	...chatTools,
 	...imageTools,
@@ -71,6 +73,10 @@ const toolCategories: Record<string, string> = {
 	phone_message_compose: "Phone",
 	phone_call_prepare: "Phone",
 	phone_device_command_status: "Phone",
+	phone_contact_search: "Phone",
+	phone_contact_resolve: "Phone",
+	phone_contact_duplicate_candidates: "Phone",
+	phone_person_link: "Phone",
 	remember_memory: "Memory",
 	search_memories: "Memory",
 	list_memories: "Memory",

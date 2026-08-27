@@ -345,6 +345,27 @@ function buildHandle(db: DatabaseType) {
 	`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_phone_contacts_device_name ON phone_contacts(device_pubkey, display_name)`)
 	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_people (
+	    id           TEXT PRIMARY KEY,
+	    display_name TEXT NOT NULL,
+	    relationship TEXT,
+	    aliases_json TEXT NOT NULL,
+	    notes        TEXT,
+	    created_at   INTEGER NOT NULL,
+	    updated_at   INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_phone_people_name ON phone_people(display_name COLLATE NOCASE)`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_contact_person_links (
+	    record_key TEXT PRIMARY KEY REFERENCES phone_contacts(record_key) ON DELETE CASCADE,
+	    person_id  TEXT NOT NULL REFERENCES phone_people(id) ON DELETE CASCADE,
+	    linked_by  TEXT NOT NULL,
+	    linked_at  INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_phone_contact_person_links_person ON phone_contact_person_links(person_id)`)
+	db.exec(`
 	  CREATE TABLE IF NOT EXISTS chat_run_events (
 	    id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	    run_id     TEXT NOT NULL REFERENCES chat_run_records(id) ON DELETE CASCADE,
