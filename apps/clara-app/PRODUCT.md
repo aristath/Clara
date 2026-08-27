@@ -165,6 +165,15 @@ their temporary Android grant is no longer required. `Ask Clara` is published
 through `PROCESS_TEXT`. New chat, quick prompt, quick todo, agenda, and status
 are available from both launcher shortcuts and the compact actions widget.
 
+Core can also ask the phone to open a Clara workspace file or immutable asset.
+This is a reviewed two-step action: the first local action downloads over the
+authenticated Tor Pipe into private storage, with a 512 MB cap, resumability,
+SHA-256 verification, and atomic publication; the screen then shows the actual
+filename, MIME type, and size. Only a separate Open action gives the selected
+Android viewer a temporary read-only content URI. Downloading never counts as
+execution, and Android reports denial, expiry, mutation, missing handlers, and
+viewer failures through the durable per-device result queue.
+
 ## Contacts and relationship knowledge
 
 Contacts are an explicit phone capability, not a replacement address book.
