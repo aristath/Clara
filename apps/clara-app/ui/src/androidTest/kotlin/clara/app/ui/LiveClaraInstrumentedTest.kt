@@ -26,16 +26,20 @@ import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.ServiceClaraDataSource
+import clara.app.system.files.AudioTranscriptionProfile
 import clara.app.system.service.BackgroundSyncOutcome
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import clara.app.ui.files.AndroidChatAttachmentUiActions
+import clara.app.ui.meeting.AndroidMeetingRecorder
+import clara.app.ui.meeting.MeetingRecordingState
 import clara.app.ui.screens.externalContextFromUpload
 import clara.app.ui.voice.AndroidVoiceNoteRecorder
 import clara.app.ui.voice.VoiceNoteState
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -223,7 +227,9 @@ class LiveClaraInstrumentedTest {
 		var chatCompleted = false
 		var sharedPath: String? = null
 		var voicePath: String? = null
+		var meetingPath: String? = null
 		val voiceRecorder = AndroidVoiceNoteRecorder(context)
+		val meetingRecorder = AndroidMeetingRecorder(context)
 		try {
 			assertTrue(repository.mutate("todo.create", buildJsonObject { put("title", todoTitle); put("priority", "low") }).isSuccess)
 			val todo = awaitRow(repository, "todos") { it.text("title") == todoTitle }
@@ -317,6 +323,51 @@ class LiveClaraInstrumentedTest {
 			voiceRecorder.discard()
 			compose.waitUntil(timeoutMillis = 5_000) { voiceRecorder.state.value is VoiceNoteState.Idle }
 
+			meetingRecorder.discard()
+			compose.waitUntil(timeoutMillis = 5_000) { meetingRecorder.state.value is MeetingRecordingState.Idle }
+			meetingRecorder.start("Android live meeting $suffix")
+			compose.waitUntil(timeoutMillis = 10_000) { meetingRecorder.state.value is MeetingRecordingState.Recording }
+			SystemClock.sleep(1_200)
+			meetingRecorder.pause()
+			compose.waitUntil(timeoutMillis = 10_000) {
+				(meetingRecorder.state.value as? MeetingRecordingState.Recording)?.paused == true
+			}
+			val checkpointed = meetingRecorder.state.value as MeetingRecordingState.Recording
+			assertTrue("Meeting pause did not durably checkpoint audio", checkpointed.savedThroughMs >= 1_000L)
+			meetingRecorder.resume()
+			compose.waitUntil(timeoutMillis = 10_000) {
+				(meetingRecorder.state.value as? MeetingRecordingState.Recording)?.paused == false
+			}
+			SystemClock.sleep(1_200)
+			meetingRecorder.finish()
+			compose.waitUntil(timeoutMillis = 15_000) { meetingRecorder.state.value is MeetingRecordingState.Ready }
+			val meeting = (meetingRecorder.state.value as MeetingRecordingState.Ready).recording
+			val meetingStaged =
+				runBlocking {
+					sharedActions.stageMeetingRecording(
+						meetingRecorder.contentUri(meeting),
+						meeting.filename,
+					)
+				}
+			assertEquals(AudioTranscriptionProfile.MEETING, meetingStaged.transcriptionProfile)
+			assertEquals("android_meeting_recording", meetingStaged.chatContextSource)
+			meetingPath = meetingStaged.path
+			val meetingUpload = runBlocking { repository.upload(meetingStaged).getOrThrow() }
+			val meetingStatus = meetingUpload.result.text("transcriptionStatus")
+			assertTrue(
+				"Meeting transcription did not complete through Tor: $meetingStatus",
+				meetingStatus == "complete" || meetingStatus == "no_speech",
+			)
+			assertEquals("whisper-small-multilingual", meetingUpload.result.text("transcriptionModel"))
+			assertTrue((meetingUpload.result.text("durationMs")?.toLongOrNull() ?: 0L) >= 2_000L)
+			assertTrue("Meeting transcription omitted ordered segment results", meetingUpload.result["segments"] is JsonArray)
+			val meetingContext = checkNotNull(externalContextFromUpload(meetingStaged, meetingUpload.result))
+			assertEquals("android_meeting_recording", meetingContext.source)
+			assertTrue(meetingContext.text.contains("Meeting recording available in Clara Files"))
+			runBlocking { sharedActions.discardUpload(meetingStaged.uploadId) }
+			meetingRecorder.discard()
+			compose.waitUntil(timeoutMillis = 5_000) { meetingRecorder.state.value is MeetingRecordingState.Idle }
+
 			val renamedSession = "$sessionName renamed"
 			assertTrue(
 				repository
@@ -380,10 +431,12 @@ class LiveClaraInstrumentedTest {
 			chatCompleted = true
 		} finally {
 			voiceRecorder.discard()
+			meetingRecorder.discard()
 			detachChat?.invoke()
 			chat?.close()
 			sharedPath?.let { path -> repository.mutate("file.delete", buildJsonObject { put("path", path) }) }
 			voicePath?.let { path -> repository.mutate("file.delete", buildJsonObject { put("path", path) }) }
+			meetingPath?.let { path -> repository.mutate("file.delete", buildJsonObject { put("path", path) }) }
 			cleanupRow(repository, "todo.delete", "todos", todoId)
 			cleanupRow(repository, "event.delete", "events", eventId)
 			sessionId?.let { id ->
