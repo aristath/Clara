@@ -3,6 +3,12 @@ import type { Database as DatabaseType } from "better-sqlite3"
 import { getAppHandle, type AppHandle } from "$lib/server/core/app-db"
 import { getSessionsHandle } from "$lib/server/core/user-db"
 import { currentUserId } from "$lib/server/core/users"
+import {
+	queuePhoneDeviceCommand,
+	type PhoneContactDraft,
+	type PhoneContactLabeledValue,
+	type PhoneContactRelationship,
+} from "$lib/server/phone-device/commands"
 import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
 interface ContactToolArgs {
@@ -23,6 +29,19 @@ interface LinkArgs {
 	relationship?: unknown
 	aliases?: unknown
 	notes?: unknown
+}
+
+interface ContactMutationArgs {
+	device_id?: unknown
+	contact_id?: unknown
+	display_name?: unknown
+	phones?: unknown
+	emails?: unknown
+	organization?: unknown
+	job_title?: unknown
+	notes?: unknown
+	birthday?: unknown
+	relationships?: unknown
 }
 
 interface ContactRow {
@@ -104,6 +123,113 @@ function selectedDevices(value: unknown, userId: string, app: AppHandle): LiveDe
 	const selected = devices.find((device) => device.id === deviceId)
 	if (!selected) throw new Error("phone_device_not_found")
 	return [selected]
+}
+
+function mutationDevice(value: unknown, userId: string, app: AppHandle): LiveDevice {
+	const devices = selectedDevices(value, userId, app)
+	if (devices.length === 0) throw new Error("phone_device_not_found")
+	if (devices.length > 1) throw new Error("phone_device_required")
+	return devices[0]
+}
+
+function labeledMutationValues(value: unknown, field: "phones" | "emails"): PhoneContactLabeledValue[] | undefined {
+	if (value === undefined) return undefined
+	if (!Array.isArray(value)) throw new Error(`contact_${field}_invalid`)
+	return value.map((item) => {
+		if (typeof item !== "object" || item === null || Array.isArray(item))
+			throw new Error(`contact_${field}_invalid`)
+		const row = item as Record<string, unknown>
+		return {
+			value: requiredStringArg(row.value, `${field}_value`),
+			...(row.label === undefined ? {} : { label: requiredStringArg(row.label, `${field}_label`) }),
+		}
+	})
+}
+
+function relationshipMutationValues(value: unknown): PhoneContactRelationship[] | undefined {
+	if (value === undefined) return undefined
+	if (!Array.isArray(value)) throw new Error("contact_relationships_invalid")
+	return value.map((item) => {
+		if (typeof item !== "object" || item === null || Array.isArray(item)) {
+			throw new Error("contact_relationships_invalid")
+		}
+		const row = item as Record<string, unknown>
+		return {
+			name: requiredStringArg(row.name, "relationship_name"),
+			...(row.label === undefined ? {} : { label: requiredStringArg(row.label, "relationship_label") }),
+		}
+	})
+}
+
+function contactMutationDraft(args: ContactMutationArgs): PhoneContactDraft {
+	return {
+		...(args.display_name === undefined
+			? {}
+			: { displayName: requiredStringArg(args.display_name, "display_name") }),
+		...(args.phones === undefined ? {} : { phones: labeledMutationValues(args.phones, "phones") }),
+		...(args.emails === undefined ? {} : { emails: labeledMutationValues(args.emails, "emails") }),
+		...(args.organization === undefined
+			? {}
+			: { organization: requiredStringArg(args.organization, "organization") }),
+		...(args.job_title === undefined ? {} : { jobTitle: requiredStringArg(args.job_title, "job_title") }),
+		...(args.notes === undefined ? {} : { notes: requiredStringArg(args.notes, "notes") }),
+		...(args.birthday === undefined ? {} : { birthday: requiredStringArg(args.birthday, "birthday") }),
+		...(args.relationships === undefined ? {} : { relationships: relationshipMutationValues(args.relationships) }),
+	}
+}
+
+function publicMutationCommand(
+	command: { id: string; kind: string; status: string; expires_at: number },
+	device: LiveDevice,
+) {
+	return {
+		id: command.id,
+		kind: command.kind,
+		status: command.status,
+		device_id: device.id,
+		device_label: device.label,
+		expires_at: command.expires_at,
+		confirmation_policy: "always",
+	}
+}
+
+export function queuePhoneContactCreate(
+	args: ContactMutationArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = mutationDevice(args.device_id, userId, app)
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{ kind: "contact_create", draft: contactMutationDraft(args) },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicMutationCommand(command, device)
+}
+
+export function queuePhoneContactEdit(
+	args: ContactMutationArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = mutationDevice(args.device_id, userId, app)
+	const contactId = uuid(args.contact_id, "contact_id")
+	const contact = db
+		.prepare(`SELECT 1 FROM phone_contacts WHERE device_pubkey = ? AND contact_id = ?`)
+		.get(device.pubkey, contactId)
+	if (!contact) throw new Error("phone_contact_not_found")
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{ kind: "contact_edit", contactId, draft: contactMutationDraft(args) },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicMutationCommand(command, device)
 }
 
 function personForRecord(recordKey: string, db: DatabaseType): PersonRow | null {
@@ -469,6 +595,53 @@ const deviceProperty = {
 	description: "Optional paired Android device ID. Omit to search every live device owned by this user.",
 } as const
 
+const contactMutationProperties = {
+	display_name: { type: "string", description: "Full contact name to prefill in Android Contacts." },
+	phones: {
+		type: "array",
+		maxItems: 20,
+		items: {
+			type: "object",
+			properties: {
+				value: { type: "string", description: "Phone number without a URI scheme." },
+				label: { type: "string", description: "Optional Android-visible label, such as mobile or work." },
+			},
+			required: ["value"],
+			additionalProperties: false,
+		},
+	},
+	emails: {
+		type: "array",
+		maxItems: 20,
+		items: {
+			type: "object",
+			properties: {
+				value: { type: "string", description: "Email address." },
+				label: { type: "string", description: "Optional Android-visible label, such as personal or work." },
+			},
+			required: ["value"],
+			additionalProperties: false,
+		},
+	},
+	organization: { type: "string", description: "Organization or company." },
+	job_title: { type: "string", description: "Job title." },
+	notes: { type: "string", description: "Contact note, up to 4,000 characters." },
+	birthday: { type: "string", description: "Birthday as YYYY-MM-DD or --MM-DD when the year is unknown." },
+	relationships: {
+		type: "array",
+		maxItems: 20,
+		items: {
+			type: "object",
+			properties: {
+				name: { type: "string", description: "Related person's name." },
+				label: { type: "string", description: "Relationship label, such as spouse or assistant." },
+			},
+			required: ["name"],
+			additionalProperties: false,
+		},
+	},
+} as const
+
 export const phoneContactTools: BuiltinTool[] = [
 	{
 		name: "phone_contact_search",
@@ -558,6 +731,64 @@ export const phoneContactTools: BuiltinTool[] = [
 				data: { candidates },
 			}
 		},
+	},
+	{
+		name: "phone_contact_create",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_contact_create",
+				description:
+					"Prepare a new contact in Android's native Contacts editor. The phone asks for local confirmation, then the user reviews, changes, chooses an account, and explicitly saves or cancels; Clara never writes the contact silently.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: {
+							type: "number",
+							description:
+								"Optional paired Android device ID; required when more than one phone is paired.",
+						},
+						...contactMutationProperties,
+					},
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "The contact draft is waiting for confirmation and review on the phone.",
+			data: { command: queuePhoneContactCreate(args) },
+		}),
+	},
+	{
+		name: "phone_contact_edit",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_contact_edit",
+				description:
+					"Prepare additions or changes to an explicitly identified shared contact in Android's native Contacts editor. The phone asks for local confirmation and Android performs no write until the user reviews and saves.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: {
+							type: "number",
+							description: "Exact paired Android device ID returned with the shared contact.",
+						},
+						contact_id: {
+							type: "string",
+							description: "Opaque contact ID returned by phone_contact_search or phone_contact_resolve.",
+						},
+						...contactMutationProperties,
+					},
+					required: ["device_id", "contact_id"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "The contact changes are waiting for confirmation and review on the phone.",
+			data: { command: queuePhoneContactEdit(args) },
+		}),
 	},
 	{
 		name: "phone_person_link",

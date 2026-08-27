@@ -6,11 +6,13 @@ import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.ContactsContract
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -21,12 +23,36 @@ import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.time.LocalDate
+import java.time.MonthDay
+
+data class PhoneContactLabeledValue(
+	val value: String,
+	val label: String?,
+)
+
+data class PhoneContactRelationship(
+	val name: String,
+	val label: String?,
+)
+
+data class PhoneContactDraft(
+	val displayName: String?,
+	val phones: List<PhoneContactLabeledValue>,
+	val emails: List<PhoneContactLabeledValue>,
+	val organization: String?,
+	val jobTitle: String?,
+	val notes: String?,
+	val birthday: String?,
+	val relationships: List<PhoneContactRelationship>,
+)
 
 data class PhoneDeviceCommand(
 	val id: String,
@@ -34,6 +60,8 @@ data class PhoneDeviceCommand(
 	val recipient: String?,
 	val body: String?,
 	val phoneNumber: String?,
+	val contactId: String?,
+	val contactDraft: PhoneContactDraft?,
 	val requestedBy: String,
 	val confirmationPolicy: String,
 	val createdAt: Long,
@@ -159,10 +187,18 @@ object PhoneDeviceCommands {
 			}
 			val result =
 				runCatching {
-					context.startActivity(destinationIntent(command))
+					val contactUri =
+						command.contactId?.let { contactId ->
+							db.phoneContactProviderReference(contactId)?.let(Uri::parse)
+						}
+					context.startActivity(destinationIntent(command, contactUri))
 					PhoneDeviceCommandResult(
 						"executed",
-						if (command.kind == "message_compose") "Messaging app opened" else "Dialer opened",
+						when (command.kind) {
+							"message_compose" -> "Messaging app opened"
+							"call_prepare" -> "Dialer opened"
+							else -> "Android Contacts editor opened; saving remains under user control"
+						},
 					)
 				}.getOrElse { PhoneDeviceCommandResult("failed", it.message ?: "No compatible Android app is available.") }
 			report(appContext, db, commandId, result)
@@ -210,7 +246,7 @@ object PhoneDeviceCommands {
 	private fun createChannel(context: Context) {
 		context.getSystemService(NotificationManager::class.java).createNotificationChannel(
 			NotificationChannel(CHANNEL, "Confirm phone actions", NotificationManager.IMPORTANCE_HIGH).apply {
-				description = "Message and call handoffs Clara has asked the phone to prepare"
+				description = "Message, call, and contact handoffs Clara has asked the phone to prepare"
 			},
 		)
 	}
@@ -221,10 +257,32 @@ object PhoneDeviceCommands {
 		command: PhoneDeviceCommand,
 		notificationId: Int,
 	) {
-		val isMessage = command.kind == "message_compose"
-		val title = if (isMessage) "Compose message" else "Prepare call"
-		val target = if (isMessage) command.recipient ?: "New conversation" else checkNotNull(command.phoneNumber)
-		val detail = if (isMessage) command.body ?: target else target
+		val title =
+			when (command.kind) {
+				"message_compose" -> "Compose message"
+				"call_prepare" -> "Prepare call"
+				"contact_create" -> "Create contact"
+				"contact_edit" -> "Edit contact"
+				else -> error("Unsupported phone device command")
+			}
+		val target =
+			when (command.kind) {
+				"message_compose" -> command.recipient ?: "New conversation"
+				"call_prepare" -> checkNotNull(command.phoneNumber)
+				else -> command.contactDraft?.displayName ?: "Android contact"
+			}
+		val detail =
+			when (command.kind) {
+				"message_compose" -> command.body ?: target
+				"call_prepare" -> target
+				else -> contactDraftSummary(checkNotNull(command.contactDraft))
+			}
+		val destination =
+			when {
+				command.kind.startsWith("contact_") -> "Android Contacts"
+				command.kind == "message_compose" -> "Messaging app"
+				else -> "System dialer"
+			}
 		val publicVersion =
 			NotificationCompat
 				.Builder(context, CHANNEL)
@@ -238,7 +296,7 @@ object PhoneDeviceCommands {
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle(title)
 				.setContentText(target)
-				.setSubText(if (isMessage) "Messaging app" else "System dialer")
+				.setSubText(destination)
 				.setStyle(NotificationCompat.BigTextStyle().setBigContentTitle(title).bigText(detail))
 				.setOnlyAlertOnce(true)
 				.setAutoCancel(false)
@@ -315,7 +373,10 @@ class DeviceCommandActivity : Activity() {
 	}
 }
 
-fun destinationIntent(command: PhoneDeviceCommand): Intent =
+fun destinationIntent(
+	command: PhoneDeviceCommand,
+	contactUri: Uri? = null,
+): Intent =
 	when (command.kind) {
 		"message_compose" ->
 			Intent(Intent.ACTION_SENDTO).apply {
@@ -327,8 +388,97 @@ fun destinationIntent(command: PhoneDeviceCommand): Intent =
 			Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", checkNotNull(command.phoneNumber), null)).apply {
 				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 			}
+		"contact_create" ->
+			contactEditorIntent(Intent.ACTION_INSERT, null, checkNotNull(command.contactDraft)).apply {
+				type = ContactsContract.Contacts.CONTENT_TYPE
+			}
+		"contact_edit" -> {
+			val target = checkNotNull(contactUri) { "The Android contact is no longer available on this phone." }
+			check(target.scheme == "content" && target.authority == ContactsContract.AUTHORITY) {
+				"The Android contact reference is invalid."
+			}
+			contactEditorIntent(Intent.ACTION_EDIT, target, checkNotNull(command.contactDraft))
+		}
 		else -> error("Unsupported phone device command")
 	}
+
+private fun contactEditorIntent(
+	action: String,
+	uri: Uri?,
+	draft: PhoneContactDraft,
+): Intent =
+	Intent(action, uri).apply {
+		draft.displayName?.let { putExtra(ContactsContract.Intents.Insert.NAME, it) }
+		putExtra(ContactsContract.Intents.Insert.FULL_MODE, true)
+		val rows = contactDataRows(draft)
+		if (rows.isNotEmpty()) putParcelableArrayListExtra(ContactsContract.Intents.Insert.DATA, ArrayList(rows))
+		addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+	}
+
+private fun contactDataRows(draft: PhoneContactDraft): List<ContentValues> = buildList {
+	for (phone in draft.phones) {
+		add(
+			ContentValues().apply {
+				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
+				put(ContactsContract.CommonDataKinds.Phone.NUMBER, phone.value)
+				phone.label?.let {
+					put(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM)
+					put(ContactsContract.CommonDataKinds.Phone.LABEL, it)
+				}
+			},
+		)
+	}
+	for (email in draft.emails) {
+		add(
+			ContentValues().apply {
+				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE)
+				put(ContactsContract.CommonDataKinds.Email.ADDRESS, email.value)
+				email.label?.let {
+					put(ContactsContract.CommonDataKinds.Email.TYPE, ContactsContract.CommonDataKinds.Email.TYPE_CUSTOM)
+					put(ContactsContract.CommonDataKinds.Email.LABEL, it)
+				}
+			},
+		)
+	}
+	if (draft.organization != null || draft.jobTitle != null) {
+		add(
+			ContentValues().apply {
+				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE)
+				draft.organization?.let { put(ContactsContract.CommonDataKinds.Organization.COMPANY, it) }
+				draft.jobTitle?.let { put(ContactsContract.CommonDataKinds.Organization.TITLE, it) }
+			},
+		)
+	}
+	draft.notes?.let { note ->
+		add(
+			ContentValues().apply {
+				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE)
+				put(ContactsContract.CommonDataKinds.Note.NOTE, note)
+			},
+		)
+	}
+	draft.birthday?.let { birthday ->
+		add(
+			ContentValues().apply {
+				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE)
+				put(ContactsContract.CommonDataKinds.Event.START_DATE, birthday)
+				put(ContactsContract.CommonDataKinds.Event.TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY)
+			},
+		)
+	}
+	for (relationship in draft.relationships) {
+		add(
+			ContentValues().apply {
+				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Relation.CONTENT_ITEM_TYPE)
+				put(ContactsContract.CommonDataKinds.Relation.NAME, relationship.name)
+				if (relationship.label != null) {
+					put(ContactsContract.CommonDataKinds.Relation.TYPE, ContactsContract.CommonDataKinds.Relation.TYPE_CUSTOM)
+					put(ContactsContract.CommonDataKinds.Relation.LABEL, relationship.label)
+				}
+			},
+		)
+	}
+}
 
 fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand> =
 	rows.mapNotNull { raw ->
@@ -343,6 +493,10 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val recipient = row.string("recipient")
 			val body = row.string("body", trim = false)?.trim()?.takeIf(String::isNotEmpty)
 			val phoneNumber = row.string("phone_number")
+			val contactId =
+				if (kind == "contact_edit") row.string("contact_id")?.lowercase()?.takeIf(UUID::matches)
+				else null
+			val contactDraft = if (kind.startsWith("contact_")) row.contactDraft() else null
 			when (kind) {
 				"message_compose" -> {
 					if (recipient == null && body == null) return@runCatching null
@@ -350,6 +504,8 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 					if (body != null && body.length > MAX_BODY) return@runCatching null
 				}
 				"call_prepare" -> if (phoneNumber == null || !validPhone(phoneNumber)) return@runCatching null
+				"contact_create" -> if (contactDraft == null) return@runCatching null
+				"contact_edit" -> if (contactId == null || contactDraft == null) return@runCatching null
 			}
 			PhoneDeviceCommand(
 				id = id,
@@ -357,6 +513,8 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				recipient = recipient,
 				body = body,
 				phoneNumber = phoneNumber,
+				contactId = contactId,
+				contactDraft = contactDraft,
 				requestedBy = requestedBy,
 				confirmationPolicy = confirmationPolicy,
 				createdAt = row["created_at"]?.jsonPrimitive?.longOrNull ?: 0,
@@ -367,6 +525,81 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 
 private fun validPhone(value: String): Boolean =
 	value.length <= MAX_PHONE && value.any(Char::isDigit) && value.all { it.isDigit() || it in "+*#(). -\t" }
+
+private fun JsonObject.contactDraft(): PhoneContactDraft? {
+	val displayName = boundedString("display_name", MAX_CONTACT_NAME)
+	val phones = labeledValues("phones", ::validPhone, MAX_PHONE)
+	val emails = labeledValues("emails", { EMAIL.matches(it) }, MAX_EMAIL)
+	val organization = boundedString("organization", MAX_CONTACT_NAME)
+	val jobTitle = boundedString("job_title", MAX_CONTACT_NAME)
+	val notes = boundedString("notes", MAX_CONTACT_NOTES, multiline = true)
+	val birthday = boundedString("birthday", 10)?.takeIf(::validBirthday) ?: if ("birthday" in this) return null else null
+	val relationships = relationshipValues()
+	if (
+		displayName == null && phones.isEmpty() && emails.isEmpty() && organization == null && jobTitle == null &&
+		notes == null && birthday == null && relationships.isEmpty()
+	) return null
+	return PhoneContactDraft(displayName, phones, emails, organization, jobTitle, notes, birthday, relationships)
+}
+
+private fun JsonObject.boundedString(
+	key: String,
+	max: Int,
+	multiline: Boolean = false,
+): String? {
+	if (key !in this) return null
+	val value = string(key) ?: error("$key is invalid")
+	val invalidControl = value.any { it.code == 127 || it.code < 32 && (!multiline || it !in "\n\r\t") }
+	if (value.length > max || invalidControl) error("$key is invalid")
+	return value
+}
+
+private fun JsonObject.labeledValues(
+	key: String,
+	validValue: (String) -> Boolean,
+	maxValue: Int,
+): List<PhoneContactLabeledValue> {
+	if (key !in this) return emptyList()
+	val values = this[key] as? JsonArray ?: error("$key is invalid")
+	if (values.size > MAX_CONTACT_VALUES) error("$key is invalid")
+	return values.map { element ->
+		val row = element as? JsonObject ?: error("$key is invalid")
+		val value = row.boundedString("value", maxValue)?.takeIf(validValue) ?: error("$key is invalid")
+		PhoneContactLabeledValue(value, row.boundedString("label", MAX_CONTACT_LABEL))
+	}
+}
+
+private fun JsonObject.relationshipValues(): List<PhoneContactRelationship> {
+	if ("relationships" !in this) return emptyList()
+	val values = this["relationships"] as? JsonArray ?: error("relationships are invalid")
+	if (values.size > MAX_CONTACT_VALUES) error("relationships are invalid")
+	return values.map { element ->
+		val row = element as? JsonObject ?: error("relationship is invalid")
+		PhoneContactRelationship(
+			name = row.boundedString("name", MAX_CONTACT_NAME) ?: error("relationship is invalid"),
+			label = row.boundedString("label", MAX_CONTACT_LABEL),
+		)
+	}
+}
+
+private fun validBirthday(value: String): Boolean =
+	runCatching {
+		if (value.startsWith("--")) MonthDay.parse(value) else LocalDate.parse(value)
+	}.isSuccess
+
+private fun contactDraftSummary(draft: PhoneContactDraft): String =
+	buildList {
+		draft.displayName?.let { add("Name: $it") }
+		for (phone in draft.phones) add("Phone${phone.label?.let { " ($it)" }.orEmpty()}: ${phone.value}")
+		for (email in draft.emails) add("Email${email.label?.let { " ($it)" }.orEmpty()}: ${email.value}")
+		draft.organization?.let { add("Organization: $it") }
+		draft.jobTitle?.let { add("Job title: $it") }
+		draft.birthday?.let { add("Birthday: $it") }
+		for (relationship in draft.relationships) {
+			add("Relationship${relationship.label?.let { " ($it)" }.orEmpty()}: ${relationship.name}")
+		}
+		draft.notes?.let { add("Notes: $it") }
+	}.joinToString("\n").take(MAX_NOTIFICATION_DETAIL)
 
 private fun JsonObject.string(
 	key: String,
@@ -386,7 +619,14 @@ private fun JsonObject.requestedBy(): String? =
 	}
 
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
-private val KINDS = setOf("message_compose", "call_prepare")
+private val KINDS = setOf("message_compose", "call_prepare", "contact_create", "contact_edit")
+private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 private const val MAX_PHONE = 128
+private const val MAX_EMAIL = 320
+private const val MAX_CONTACT_NAME = 500
+private const val MAX_CONTACT_LABEL = 100
+private const val MAX_CONTACT_VALUES = 20
+private const val MAX_CONTACT_NOTES = 4_000
+private const val MAX_NOTIFICATION_DETAIL = 2_000
 private const val MAX_BODY = 4_000
 private const val MAX_REQUESTED_BY = 200

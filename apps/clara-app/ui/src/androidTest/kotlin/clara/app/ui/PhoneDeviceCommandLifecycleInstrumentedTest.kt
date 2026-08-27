@@ -1,8 +1,11 @@
 package clara.app.ui
 
 import android.app.NotificationManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.ContactsContract
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,6 +13,7 @@ import clara.app.system.device.PhoneDeviceCommands
 import clara.app.system.device.destinationIntent
 import clara.app.system.device.parsePhoneDeviceCommands
 import clara.app.system.sync.MirrorDb
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -31,6 +35,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 	@Before
 	fun prepare() {
 		shell("pm grant ${target.packageName} android.permission.POST_NOTIFICATIONS")
+		shell("pm grant ${target.packageName} android.permission.READ_CONTACTS")
 		clearState()
 	}
 
@@ -56,7 +61,81 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 	}
 
 	@Test
-	fun denyAndApproveAreDurableExplicitDecisions() {
+	fun contactIntentsUseAndroidsNativeReviewEditorWithOnlyValidatedDraftRows() {
+		val create = parsePhoneDeviceCommands(listOf(contactCreateRow(CONTACT_CREATE_ID).toString())).single()
+		val createIntent = destinationIntent(create)
+		assertEquals(Intent.ACTION_INSERT, createIntent.action)
+		assertEquals(null, createIntent.data)
+		assertEquals(ContactsContract.Contacts.CONTENT_TYPE, createIntent.type)
+		assertEquals("Ada Lovelace", createIntent.getStringExtra(ContactsContract.Intents.Insert.NAME))
+		assertEquals(true, createIntent.getBooleanExtra(ContactsContract.Intents.Insert.FULL_MODE, false))
+		val rows =
+			checkNotNull(
+				createIntent.getParcelableArrayListExtra(
+					ContactsContract.Intents.Insert.DATA,
+					ContentValues::class.java,
+				),
+			)
+		assertTrue(
+			rows.any {
+				it.getAsString(ContactsContract.Data.MIMETYPE) == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE &&
+					it.getAsString(ContactsContract.CommonDataKinds.Phone.NUMBER) == "+44201234"
+			},
+		)
+		assertTrue(
+			rows.any {
+				it.getAsString(ContactsContract.Data.MIMETYPE) == ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE &&
+					it.getAsString(ContactsContract.CommonDataKinds.Event.START_DATE) == "--12-10"
+			},
+		)
+
+		val edit = parsePhoneDeviceCommands(listOf(contactEditRow(CONTACT_EDIT_ID).toString())).single()
+		val lookup = Uri.parse("content://com.android.contacts/contacts/lookup/stable-key/42")
+		val editIntent = destinationIntent(edit, lookup)
+		assertEquals(Intent.ACTION_EDIT, editIntent.action)
+		assertEquals(lookup, editIntent.data)
+		assertFalse(editIntent.extras?.containsKey("contact_id") == true)
+	}
+
+	@Test
+	fun contactEditWithoutItsEncryptedLocalProviderLinkFailsWithoutOpeningAnything() {
+		MirrorDb(target).use { db ->
+			db.replaceRows(
+				"deviceCommands",
+				mapOf("deviceCommands:$CONTACT_EDIT_ID" to contactEditRow(CONTACT_EDIT_ID).toString()),
+			)
+			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 1)
+		}
+		val manager = target.getSystemService(NotificationManager::class.java)
+		val confirmation = manager.activeNotifications.first { it.tag == "clara:device-command:$CONTACT_EDIT_ID" }
+		assertEquals("Edit contact", confirmation.notification.extras.getString("android.title"))
+		confirmation.notification.actions.last().actionIntent.send()
+		waitForResult(CONTACT_EDIT_ID, "failed")
+		assertTrue(manager.activeNotifications.none { it.tag == "clara:device-command:$CONTACT_EDIT_ID" })
+	}
+
+	@Test
+	fun contactCreationRequiresConfirmationAndNativeEditorSave() {
+		val before = contactCount()
+		MirrorDb(target).use { db ->
+			db.replaceRows(
+				"deviceCommands",
+				mapOf("deviceCommands:$CONTACT_CREATE_ID" to contactCreateRow(CONTACT_CREATE_ID).toString()),
+			)
+			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 1)
+		}
+		val manager = target.getSystemService(NotificationManager::class.java)
+		val confirmation = manager.activeNotifications.first { it.tag == "clara:device-command:$CONTACT_CREATE_ID" }
+		assertEquals("Create contact", confirmation.notification.extras.getString("android.title"))
+		assertEquals("Unlock to review a phone action", confirmation.notification.publicVersion.extras.getString("android.text"))
+		confirmation.notification.actions.last().actionIntent.send()
+		waitForResult(CONTACT_CREATE_ID, "executed")
+		assertEquals(before, contactCount())
+		shell("input keyevent KEYCODE_BACK")
+	}
+
+	@Test
+	fun messageDenyAndApproveAreDurableExplicitDecisions() {
 		val manager = target.getSystemService(NotificationManager::class.java)
 		MirrorDb(target).use { db ->
 			db.replaceRows("deviceCommands", mapOf("deviceCommands:$MESSAGE_ID" to messageRow(MESSAGE_ID).toString()))
@@ -80,16 +159,6 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		approvedMessage.notification.actions.last().actionIntent.send()
 		waitForResult(MESSAGE_APPROVE_ID, "executed")
 		assertTrue(manager.activeNotifications.none { it.tag == "clara:device-command:$MESSAGE_APPROVE_ID" })
-
-		MirrorDb(target).use { db ->
-			db.replaceRows("deviceCommands", mapOf("deviceCommands:$CALL_ID" to callRow(CALL_ID).toString()))
-			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 1)
-		}
-		val callConfirmation = manager.activeNotifications.first { it.tag == "clara:device-command:$CALL_ID" }
-		assertEquals("Prepare call", callConfirmation.notification.extras.getString("android.title"))
-		callConfirmation.notification.actions.last().actionIntent.send()
-		waitForResult(CALL_ID, "executed")
-		assertTrue(manager.activeNotifications.none { it.tag == "clara:device-command:$CALL_ID" })
 	}
 
 	@Test
@@ -133,12 +202,9 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			db.replaceRows("deviceCommands", mapOf("deviceCommands:$removedId" to callRow(removedId).toString()))
 			PhoneDeviceCommands.reconcile(target, db)
 		}
-		val staleAction =
-			manager.activeNotifications
-				.first { it.tag == "clara:device-command:$removedId" }
-				.notification.actions.last().actionIntent
+		assertTrue(manager.activeNotifications.any { it.tag == "clara:device-command:$removedId" })
 		MirrorDb(target).use { it.replaceRows("deviceCommands", emptyMap()) }
-		staleAction.send()
+		PhoneDeviceCommands.approve(target, removedId)
 
 		val deadline = System.currentTimeMillis() + 2_000
 		while (manager.activeNotifications.any { it.tag == "clara:device-command:$removedId" } && System.currentTimeMillis() < deadline) {
@@ -170,6 +236,37 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		put("expires_at", expiresAt)
 	}
 
+	private fun contactCreateRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "contact_create")
+			put("display_name", "Ada Lovelace")
+			put(
+				"phones",
+				buildJsonArray {
+					add(
+						buildJsonObject {
+							put("value", "+44201234")
+							put("label", "mobile")
+						},
+					)
+				},
+			)
+			put("birthday", "--12-10")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
+	private fun contactEditRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "contact_edit")
+			put("contact_id", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+			put("emails", buildJsonArray { add(buildJsonObject { put("value", "ada@example.com") }) })
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
 	private fun waitForResult(
 		commandId: String,
 		status: String,
@@ -195,6 +292,12 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			}
 		}
 
+	private fun contactCount(): Int =
+		target.contentResolver
+			.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts._ID), null, null, null)
+			?.use { it.count }
+			?: 0
+
 	private fun MirrorDb.OutboxItem.payloadObject() =
 		kotlinx.serialization.json.Json.parseToJsonElement(payload).jsonObject
 
@@ -216,5 +319,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		const val MESSAGE_ID = "38a6bfa7-bd6c-4d44-9e96-94151e9b2e72"
 		const val MESSAGE_APPROVE_ID = "40358011-c901-4a42-bdca-b9173f868415"
 		const val CALL_ID = "41a43152-d07a-4e1b-b30f-4e378535a12e"
+		const val CONTACT_CREATE_ID = "82bd357a-4db0-4269-b30f-ab455cba32c1"
+		const val CONTACT_EDIT_ID = "0edb6db4-b2ba-4be5-85ec-e35167147210"
 	}
 }

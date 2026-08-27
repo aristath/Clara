@@ -4,12 +4,14 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.provider.ContactsContract
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import clara.app.system.security.SensitivePayloadCodec
 import clara.app.system.service.ClaraBackgroundSync
+import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.payloadObject
 import kotlinx.serialization.json.jsonArray
@@ -35,6 +37,11 @@ class PhoneContactAccessInstrumentedTest {
 			Manifest.permission.WRITE_CONTACTS,
 		)
 		context = ApplicationProvider.getApplicationContext()
+		ClaraBackgroundSync.cancel(context)
+		context.stopService(Intent(context, DataSyncService::class.java))
+		val stopDeadline = System.currentTimeMillis() + 5_000
+		while (DataSyncService.INSTANCE != null && System.currentTimeMillis() < stopDeadline) Thread.sleep(25)
+		check(DataSyncService.INSTANCE == null) { "Live sync service did not stop before the contact fixture reset" }
 		context.deleteDatabase(MirrorDb.NAME)
 		SensitivePayloadCodec.clear(context)
 		context.getSharedPreferences("phone_contact_access", Context.MODE_PRIVATE).edit().clear().commit()

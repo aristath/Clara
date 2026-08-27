@@ -91,6 +91,15 @@ describe("createSessionsDb", () => {
 				confirmation_policy: "always",
 				completed_by: null,
 			})
+			expect(() =>
+				handle.db
+					.prepare(
+						`INSERT INTO phone_device_commands
+						 (id, device_pubkey, kind, payload_json, status, created_at, expires_at)
+						 VALUES ('contact', 'phone', 'contact_create', '{}', 'pending_confirmation', 3, 4)`,
+					)
+					.run(),
+			).not.toThrow()
 			handle.db.close()
 		} finally {
 			rmSync(dir, { recursive: true, force: true })

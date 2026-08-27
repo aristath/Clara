@@ -2,12 +2,35 @@ import { randomUUID } from "node:crypto"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { getSessionsHandle } from "$lib/server/core/user-db"
 
-export type PhoneDeviceCommandKind = "message_compose" | "call_prepare"
+export type PhoneDeviceCommandKind = "message_compose" | "call_prepare" | "contact_create" | "contact_edit"
 export type PhoneDeviceCommandStatus = "pending_confirmation" | "executed" | "denied" | "expired" | "failed"
+
+export interface PhoneContactLabeledValue {
+	value: string
+	label?: string
+}
+
+export interface PhoneContactRelationship {
+	name: string
+	label?: string
+}
+
+export interface PhoneContactDraft {
+	displayName?: string
+	phones?: PhoneContactLabeledValue[]
+	emails?: PhoneContactLabeledValue[]
+	organization?: string
+	jobTitle?: string
+	notes?: string
+	birthday?: string
+	relationships?: PhoneContactRelationship[]
+}
 
 export type PhoneDeviceCommandRequest =
 	| { kind: "message_compose"; recipient?: string; body?: string }
 	| { kind: "call_prepare"; phoneNumber: string }
+	| { kind: "contact_create"; draft: PhoneContactDraft }
+	| { kind: "contact_edit"; contactId: string; draft: PhoneContactDraft }
 
 export interface PhoneDeviceCommand {
 	id: string
@@ -27,11 +50,18 @@ export interface PhoneDeviceCommand {
 const COMMAND_TTL_MS = 60 * 60_000
 const MAX_DEVICE_KEY = 1_024
 const MAX_PHONE = 128
+const MAX_EMAIL = 320
+const MAX_CONTACT_NAME = 500
+const MAX_CONTACT_LABEL = 100
+const MAX_CONTACT_VALUES = 20
+const MAX_CONTACT_NOTES = 4_000
 const MAX_MESSAGE_BODY = 4_000
 const MAX_RESULT_MESSAGE = 1_000
 const MAX_REQUESTED_BY = 200
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const PHONE = /^[0-9+*#(). \t-]+$/
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const CONTACT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 function trimmedOptional(value: string | undefined): string | null {
 	const trimmed = value?.trim() ?? ""
@@ -46,6 +76,90 @@ function phone(value: string | undefined, error: string): string {
 	return trimmed
 }
 
+function hasInvalidControl(value: string, multiline: boolean): boolean {
+	for (const character of value) {
+		const code = character.charCodeAt(0)
+		if (code === 0x7f) return true
+		if (code <= 0x1f && (!multiline || (code !== 0x09 && code !== 0x0a && code !== 0x0d))) return true
+	}
+	return false
+}
+
+function bounded(value: string | undefined, max: number, error: string, multiline = false): string | null {
+	const trimmed = trimmedOptional(value)
+	if (!trimmed) return null
+	if (trimmed.length > max || hasInvalidControl(trimmed, multiline)) throw new Error(error)
+	return trimmed
+}
+
+function labeledValues(
+	values: PhoneContactLabeledValue[] | undefined,
+	kind: "phone" | "email",
+): Record<string, string>[] {
+	if (values === undefined) return []
+	if (!Array.isArray(values) || values.length > MAX_CONTACT_VALUES) throw new Error(`contact_${kind}s_invalid`)
+	return values.map((item) => {
+		if (!item || typeof item !== "object") throw new Error(`contact_${kind}_invalid`)
+		const raw = bounded(item.value, kind === "phone" ? MAX_PHONE : MAX_EMAIL, `contact_${kind}_invalid`)
+		if (!raw) throw new Error(`contact_${kind}_invalid`)
+		const value = kind === "phone" ? phone(raw, "contact_phone_invalid") : raw
+		if (kind === "email" && !EMAIL.test(value)) throw new Error("contact_email_invalid")
+		const label = bounded(item.label, MAX_CONTACT_LABEL, `contact_${kind}_label_invalid`)
+		return { value, ...(label ? { label } : {}) }
+	})
+}
+
+function relationships(values: PhoneContactRelationship[] | undefined): Record<string, string>[] {
+	if (values === undefined) return []
+	if (!Array.isArray(values) || values.length > MAX_CONTACT_VALUES) throw new Error("contact_relationships_invalid")
+	return values.map((item) => {
+		if (!item || typeof item !== "object") throw new Error("contact_relationship_invalid")
+		const name = bounded(item.name, MAX_CONTACT_NAME, "contact_relationship_invalid")
+		if (!name) throw new Error("contact_relationship_invalid")
+		const label = bounded(item.label, MAX_CONTACT_LABEL, "contact_relationship_label_invalid")
+		return { name, ...(label ? { label } : {}) }
+	})
+}
+
+function birthday(value: string | undefined): string | null {
+	const normalized = bounded(value, 10, "contact_birthday_invalid")
+	if (!normalized) return null
+	const match = /^(?:(\d{4})-(\d{2})-(\d{2})|--(\d{2})-(\d{2}))$/.exec(normalized)
+	if (!match) throw new Error("contact_birthday_invalid")
+	const year = match[1] ? Number(match[1]) : 2000
+	const month = Number(match[2] ?? match[4])
+	const day = Number(match[3] ?? match[5])
+	const parsed = new Date(Date.UTC(year, month - 1, day))
+	if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) {
+		throw new Error("contact_birthday_invalid")
+	}
+	return normalized
+}
+
+function contactDraft(draft: PhoneContactDraft): Record<string, unknown> {
+	if (!draft || typeof draft !== "object" || Array.isArray(draft)) throw new Error("contact_draft_invalid")
+	const displayName = bounded(draft.displayName, MAX_CONTACT_NAME, "contact_display_name_invalid")
+	const phones = labeledValues(draft.phones, "phone")
+	const emails = labeledValues(draft.emails, "email")
+	const organization = bounded(draft.organization, MAX_CONTACT_NAME, "contact_organization_invalid")
+	const jobTitle = bounded(draft.jobTitle, MAX_CONTACT_NAME, "contact_job_title_invalid")
+	const notes = bounded(draft.notes, MAX_CONTACT_NOTES, "contact_notes_invalid", true)
+	const birthdayValue = birthday(draft.birthday)
+	const relationshipValues = relationships(draft.relationships)
+	const result = {
+		...(displayName ? { display_name: displayName } : {}),
+		...(phones.length > 0 ? { phones } : {}),
+		...(emails.length > 0 ? { emails } : {}),
+		...(organization ? { organization } : {}),
+		...(jobTitle ? { job_title: jobTitle } : {}),
+		...(notes ? { notes } : {}),
+		...(birthdayValue ? { birthday: birthdayValue } : {}),
+		...(relationshipValues.length > 0 ? { relationships: relationshipValues } : {}),
+	}
+	if (Object.keys(result).length === 0) throw new Error("contact_content_required")
+	return result
+}
+
 function normalizedPayload(request: PhoneDeviceCommandRequest): Record<string, unknown> {
 	if (request.kind === "message_compose") {
 		const recipient = trimmedOptional(request.recipient)
@@ -57,6 +171,12 @@ function normalizedPayload(request: PhoneDeviceCommandRequest): Record<string, u
 	}
 	if (request.kind === "call_prepare") {
 		return { phone_number: phone(request.phoneNumber, "phone_number_invalid") }
+	}
+	if (request.kind === "contact_create") return contactDraft(request.draft)
+	if (request.kind === "contact_edit") {
+		const contactId = request.contactId.trim().toLowerCase()
+		if (!CONTACT_ID.test(contactId)) throw new Error("phone_contact_id_invalid")
+		return { contact_id: contactId, ...contactDraft(request.draft) }
 	}
 	throw new Error("phone_device_command_kind_invalid")
 }

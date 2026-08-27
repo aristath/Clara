@@ -60,6 +60,59 @@ describe("phone device command queue", () => {
 		expect(pendingPhoneDeviceCommands(DEVICE_B, 2_002, db)).toEqual([])
 	})
 
+	it("queues complete contact drafts for native review without provider identifiers", () => {
+		const create = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{
+				kind: "contact_create",
+				draft: {
+					displayName: "Ada Lovelace",
+					phones: [{ value: "+44 20 1234", label: "mobile" }],
+					emails: [{ value: "ada@example.com", label: "work" }],
+					organization: "Analytical Engines",
+					jobTitle: "Programmer",
+					notes: "Introduced by Charles",
+					birthday: "--12-10",
+					relationships: [{ name: "Charles Babbage", label: "colleague" }],
+				},
+			},
+			2_000,
+			db,
+		)
+		const edit = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{
+				kind: "contact_edit",
+				contactId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+				draft: { emails: [{ value: "ada@lovelace.example" }] },
+			},
+			2_001,
+			db,
+		)
+
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_002, db)).toEqual([
+			expect.objectContaining({
+				id: create.id,
+				kind: "contact_create",
+				display_name: "Ada Lovelace",
+				phones: [{ value: "+44 20 1234", label: "mobile" }],
+				emails: [{ value: "ada@example.com", label: "work" }],
+				organization: "Analytical Engines",
+				job_title: "Programmer",
+				notes: "Introduced by Charles",
+				birthday: "--12-10",
+				relationships: [{ name: "Charles Babbage", label: "colleague" }],
+			}),
+			expect.objectContaining({
+				id: edit.id,
+				kind: "contact_edit",
+				contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+				emails: [{ value: "ada@lovelace.example" }],
+			}),
+		])
+		expect(create.payload_json).not.toContain("content://")
+	})
+
 	it("validates bounded intent data without accepting arbitrary URIs", () => {
 		expect(() =>
 			queuePhoneDeviceCommand(DEVICE_A, { kind: "message_compose", recipient: "https://evil.test" }, 2_000, db),
@@ -81,6 +134,44 @@ describe("phone device command queue", () => {
 		expect(() => queuePhoneDeviceCommand(DEVICE_A, { kind: "message_compose" }, 2_000, db)).toThrow(
 			"message_content_required",
 		)
+		expect(() => queuePhoneDeviceCommand(DEVICE_A, { kind: "contact_create", draft: {} }, 2_000, db)).toThrow(
+			"contact_content_required",
+		)
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "contact_create", draft: { emails: [{ value: "not an email" }] } },
+				2_000,
+				db,
+			),
+		).toThrow("contact_email_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "contact_create", draft: { birthday: "2025-02-29" } }, 2_000, db),
+		).toThrow("contact_birthday_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "contact_create", draft: { displayName: `Ada${String.fromCharCode(0)}Lovelace` } },
+				2_000,
+				db,
+			),
+		).toThrow("contact_display_name_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "contact_create", draft: { notes: "First line\nSecond line" } },
+				2_000,
+				db,
+			),
+		).not.toThrow()
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "contact_edit", contactId: "content://contacts/1", draft: { displayName: "Ada" } },
+				2_000,
+				db,
+			),
+		).toThrow("phone_contact_id_invalid")
 	})
 
 	it("deduplicates an identical pending handoff but keeps distinct requests", () => {

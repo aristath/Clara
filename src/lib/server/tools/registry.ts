@@ -76,6 +76,8 @@ const toolCategories: Record<string, string> = {
 	phone_contact_search: "Phone",
 	phone_contact_resolve: "Phone",
 	phone_contact_duplicate_candidates: "Phone",
+	phone_contact_create: "Phone",
+	phone_contact_edit: "Phone",
 	phone_person_link: "Phone",
 	remember_memory: "Memory",
 	search_memories: "Memory",
