@@ -26,6 +26,9 @@ class SignedReleaseClaraTest {
 		val arguments = InstrumentationRegistry.getArguments()
 		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
 		val expectedVersion = requireNotNull(arguments.getString(ARG_VERSION_NAME))
+		val handoffKind = arguments.getString(ARG_HANDOFF_KIND) ?: "call"
+		val expectedClockPackage = arguments.getString(ARG_CLOCK_PACKAGE).orEmpty()
+		require(handoffKind == "call" || handoffKind == "timer")
 		val expectedLabel = "Tor connected"
 		val context = instrumentation.context
 		val packageInfo = context.packageManager.getPackageInfo(CLARA_PACKAGE, 0)
@@ -53,26 +56,44 @@ class SignedReleaseClaraTest {
 		for ((destination, marker) in DESTINATIONS) {
 			openAndRequire(device, destination, marker)
 		}
-		confirmCallHandoff(device)
+		confirmHandoff(device, handoffKind, expectedClockPackage)
 	}
 
-	private fun confirmCallHandoff(device: UiDevice) {
+	private fun confirmHandoff(
+		device: UiDevice,
+		kind: String,
+		expectedClockPackage: String,
+	) {
 		device.executeShellCommand("touch $NAVIGATION_DONE_MARKER")
 		device.openNotification()
+		val title = if (kind == "timer") "Start timer" else "Prepare call"
 		val notificationTitle =
-			requireNotNull(device.wait(Until.findObject(By.text("Prepare call")), HANDOFF_TIMEOUT_MS)) {
-				"Core call handoff did not reach the signed app"
+			requireNotNull(device.wait(Until.findObject(By.text(title)), HANDOFF_TIMEOUT_MS)) {
+				"Core $kind handoff did not reach the signed app"
 			}
 		expandNotification(device, notificationTitle)
 		val continueAction =
 			requireNotNull(device.wait(Until.findObject(By.text("Continue")), SCREEN_TIMEOUT_MS)) {
-				"Call handoff did not expose explicit confirmation"
+				"$kind handoff did not expose explicit confirmation"
 			}
 		clickAction(device, continueAction)
-		assertTrue(
-			"Confirmed handoff did not open Android's dialer",
-			device.wait(Until.hasObject(By.pkg("com.google.android.dialer")), SCREEN_TIMEOUT_MS),
-		)
+		if (kind == "call") {
+			assertTrue(
+				"Confirmed handoff did not open Android's dialer",
+				device.wait(Until.hasObject(By.pkg("com.google.android.dialer")), SCREEN_TIMEOUT_MS),
+			)
+		} else {
+			require(expectedClockPackage.matches(Regex("^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+$")))
+			val deadline = SystemClock.elapsedRealtime() + SCREEN_TIMEOUT_MS
+			var scheduled = false
+			while (!scheduled && SystemClock.elapsedRealtime() < deadline) {
+				val alarms = device.executeShellCommand("dumpsys alarm")
+				val notifications = device.executeShellCommand("dumpsys notification --noredact")
+				scheduled = expectedClockPackage in alarms && expectedClockPackage in notifications
+				if (!scheduled) SystemClock.sleep(100)
+			}
+			assertTrue("Confirmed handoff did not start a real Android clock timer", scheduled)
+		}
 	}
 
 	private fun expandNotification(
@@ -242,6 +263,8 @@ class SignedReleaseClaraTest {
 		const val ARG_PAIRING_PAYLOAD = "pairingPayloadBase64"
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
 		const val ARG_VERSION_NAME = "expectedVersionName"
+		const val ARG_HANDOFF_KIND = "handoffKind"
+		const val ARG_CLOCK_PACKAGE = "expectedClockPackage"
 		const val PAIRING_TIMEOUT_MS = 180_000L
 		const val SCREEN_TIMEOUT_MS = 30_000L
 		const val SHORT_TIMEOUT_MS = 250L

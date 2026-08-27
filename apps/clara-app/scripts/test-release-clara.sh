@@ -11,12 +11,17 @@ APP_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 ANDROID_SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 CLARA_SSH_TARGET="${CLARA_SSH_TARGET:-aristath@clara.local}"
 CLARA_USER_ID="${CLARA_USER_ID:-ari}"
+SMOKE_COMMAND="${CLARA_RELEASE_SMOKE_COMMAND:-call}"
 if [[ -z "$ANDROID_SDK_ROOT" ]]; then
 	echo "Set ANDROID_HOME or ANDROID_SDK_ROOT." >&2
 	exit 2
 fi
 if [[ ! "$CLARA_USER_ID" =~ ^[a-zA-Z0-9_-]+$ ]]; then
 	echo "CLARA_USER_ID contains unsupported characters." >&2
+	exit 2
+fi
+if [[ "$SMOKE_COMMAND" != "call" && "$SMOKE_COMMAND" != "timer" ]]; then
+	echo "CLARA_RELEASE_SMOKE_COMMAND must be call or timer." >&2
 	exit 2
 fi
 
@@ -43,6 +48,14 @@ if [[ ! "$DEVICE_MODEL" =~ ^[a-zA-Z0-9_.-]+$ ]]; then
 	echo "Android model contains unsupported characters: $DEVICE_MODEL" >&2
 	exit 2
 fi
+CLOCK_PACKAGE=""
+if [[ "$SMOKE_COMMAND" == "timer" ]]; then
+	CLOCK_PACKAGE="$($ADB -s "$ANDROID_SERIAL" shell cmd package resolve-activity --brief -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 60 | tr -d '\r' | tail -1 | cut -d/ -f1)"
+	if [[ ! "$CLOCK_PACKAGE" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$ ]]; then
+		echo "No safe Android clock handler is available: $CLOCK_PACKAGE" >&2
+		exit 2
+	fi
+fi
 REMOTE_STARTED_AT="$(ssh "$CLARA_SSH_TARGET" 'date +%s%3N')"
 if [[ ! "$REMOTE_STARTED_AT" =~ ^[0-9]+$ ]]; then
 	echo "Could not read Clara's clock." >&2
@@ -66,6 +79,9 @@ cleanup() {
 	"$ADB" -s "$ANDROID_SERIAL" shell pm clear clara.app >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke.test >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke >/dev/null 2>&1 || true
+	if [[ -n "$CLOCK_PACKAGE" ]]; then
+		"$ADB" -s "$ANDROID_SERIAL" shell pm clear "$CLOCK_PACKAGE" >/dev/null 2>&1 || true
+	fi
 	ssh "$CLARA_SSH_TARGET" \
 		"service_token=\$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); device_ids=\$(curl -fsS -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" http://127.0.0.1:3000/api/pipe/devices | jq -r --arg label '$DEVICE_MODEL' --arg user '$CLARA_USER_ID' --argjson started '$REMOTE_STARTED_AT' '.devices[] | select(.label == \$label and .user == \$user and .createdAt >= \$started and (.revoked | not)) | .id'); for device_id in \$device_ids; do curl -fsS -X POST -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" \"http://127.0.0.1:3000/api/pipe/devices/\$device_id/revoke\" >/dev/null; done" \
 		>/dev/null 2>&1 || true
@@ -73,6 +89,9 @@ cleanup() {
 trap cleanup EXIT
 
 cd "$APP_DIR"
+if [[ -n "$CLOCK_PACKAGE" ]]; then
+	"$ADB" -s "$ANDROID_SERIAL" shell pm clear "$CLOCK_PACKAGE" >/dev/null
+fi
 ./scripts/package-release.sh
 VERSION_NAME="$(jq -er '.elements[0].versionName' "$APP_DIR/ui/build/outputs/apk/release/output-metadata.json")"
 RELEASE_APK="$APP_DIR/dist/Clara-$VERSION_NAME.apk"
@@ -111,7 +130,7 @@ COMMAND_LOG="$(mktemp)"
 		sleep 0.25
 	done
 	ssh "$CLARA_SSH_TARGET" \
-		"/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath --env CLARA_SMOKE_DEVICE_LABEL='$DEVICE_MODEL' --env CLARA_SMOKE_USER='$CLARA_USER_ID' --env CLARA_SMOKE_STARTED_AT='$REMOTE_STARTED_AT' -w /var/home/aristath/clara clara /usr/bin/node apps/clara-app/scripts/queue-release-smoke-command.mjs"
+		"/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath --env CLARA_SMOKE_DEVICE_LABEL='$DEVICE_MODEL' --env CLARA_SMOKE_USER='$CLARA_USER_ID' --env CLARA_SMOKE_STARTED_AT='$REMOTE_STARTED_AT' --env CLARA_SMOKE_COMMAND='$SMOKE_COMMAND' -w /var/home/aristath/clara clara /usr/bin/node apps/clara-app/scripts/queue-release-smoke-command.mjs"
 ) >"$COMMAND_LOG" 2>&1 &
 COMMAND_JOB="$!"
 
@@ -121,6 +140,8 @@ OUTPUT="$(
 		-e pairingPayloadBase64 "$PAIRING_PAYLOAD_BASE64" \
 		-e expectedConnectionRoute "TOR" \
 		-e expectedVersionName "$VERSION_NAME" \
+		-e handoffKind "$SMOKE_COMMAND" \
+		-e expectedClockPackage "$CLOCK_PACKAGE" \
 		"$RUNNER" 2>&1
 )"
 printf '%s\n' "$OUTPUT"
