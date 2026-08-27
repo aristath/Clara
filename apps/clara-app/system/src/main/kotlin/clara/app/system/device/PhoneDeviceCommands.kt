@@ -23,6 +23,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import clara.app.system.R
+import clara.app.system.accessibility.AccessibilityRisk
+import clara.app.system.accessibility.AccessibilityWorkflow
+import clara.app.system.accessibility.parseAccessibilityWorkflow
 import clara.app.system.context.PhoneContextAccess
 import clara.app.system.context.PhoneLocationCollector
 import clara.app.system.context.PhoneLocationMode
@@ -80,6 +83,7 @@ data class PhoneDeviceCommand(
 	val navigationLongitude: Double?,
 	val navigationLabel: String?,
 	val navigationMode: String?,
+	val accessibilityWorkflow: AccessibilityWorkflow?,
 	val requestedBy: String,
 	val confirmationPolicy: String,
 	val createdAt: Long,
@@ -792,8 +796,10 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val expiresAt = row["expires_at"]?.jsonPrimitive?.longOrNull ?: return@runCatching null
 			val requestedBy = row.requestedBy() ?: return@runCatching null
 			val confirmationPolicy = row.string("confirmation_policy") ?: "always"
-			if (confirmationPolicy != "always" && confirmationPolicy != "preauthorized") return@runCatching null
-			if (kind != "location_current" && confirmationPolicy != "always") return@runCatching null
+			if (confirmationPolicy !in CONFIRMATION_POLICIES) return@runCatching null
+			if (kind != "location_current" && kind != "accessibility_workflow" && confirmationPolicy != "always") {
+				return@runCatching null
+			}
 			val recipient = row.string("recipient")
 			val body = row.string("body", trim = false)?.trim()?.takeIf(String::isNotEmpty)
 			val phoneNumber = row.string("phone_number")
@@ -816,6 +822,7 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val navigationLongitude = if (kind == "navigation_prepare") row.finite("longitude", -180.0, 180.0) else null
 			val navigationLabel = if (kind == "navigation_prepare") row.boundedString("label", MAX_CONTACT_NAME) else null
 			val navigationMode = if (kind == "navigation_prepare") row.string("mode")?.takeIf { it == "show" || it == "navigate" } else null
+			val accessibilityWorkflow = if (kind == "accessibility_workflow") parseAccessibilityWorkflow(row) else null
 			when (kind) {
 				"message_compose" -> {
 					if (recipient == null && body == null) return@runCatching null
@@ -834,6 +841,12 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 						return@runCatching null
 					}
 				}
+				"accessibility_workflow" -> {
+					if (accessibilityWorkflow == null || confirmationPolicy == "preauthorized") return@runCatching null
+					if (accessibilityWorkflow.risk == AccessibilityRisk.SENSITIVE && confirmationPolicy != "biometric") {
+						return@runCatching null
+					}
+				}
 			}
 			PhoneDeviceCommand(
 				id = id,
@@ -849,6 +862,7 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				navigationLongitude = navigationLongitude,
 				navigationLabel = navigationLabel,
 				navigationMode = navigationMode,
+				accessibilityWorkflow = accessibilityWorkflow,
 				requestedBy = requestedBy,
 				confirmationPolicy = confirmationPolicy,
 				createdAt = row["created_at"]?.jsonPrimitive?.longOrNull ?: 0,
@@ -964,7 +978,9 @@ private fun JsonObject.requestedBy(): String? =
 	}
 
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
-private val KINDS = setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare")
+private val KINDS =
+	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "accessibility_workflow")
+private val CONFIRMATION_POLICIES = setOf("always", "biometric", "preauthorized")
 private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 private val URI_SCHEME = Regex("^[a-z][a-z0-9+.-]*:|://", RegexOption.IGNORE_CASE)
 private const val MAX_PHONE = 128
