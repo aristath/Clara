@@ -270,6 +270,32 @@ class PhoneDeviceCommandsTest {
 	}
 
 	@Test
+	fun `parses exact clipboard reviews and rejects malformed content`() {
+		val exact = "  first line\\nsecond line\\t "
+		val commands =
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"00000000-0000-4000-8000-000000000075","kind":"clipboard_read","confirmation_policy":"always","created_at":10,"expires_at":100}""",
+					"""{"id":"00000000-0000-4000-8000-000000000076","kind":"clipboard_write","text":"$exact","sensitive":true,"confirmation_policy":"always","created_at":20,"expires_at":200}""",
+				),
+			)
+
+		assertEquals(listOf("clipboard_read", "clipboard_write"), commands.map(PhoneDeviceCommand::kind))
+		assertEquals("  first line\nsecond line\t ", commands[1].clipboardText)
+		assertEquals(true, commands[1].clipboardSensitive)
+		assertTrue(
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"00000000-0000-4000-8000-000000000077","kind":"clipboard_read","text":"injected","confirmation_policy":"always","expires_at":100}""",
+					"""{"id":"00000000-0000-4000-8000-000000000078","kind":"clipboard_write","text":"","sensitive":false,"confirmation_policy":"always","expires_at":100}""",
+					"""{"id":"00000000-0000-4000-8000-000000000079","kind":"clipboard_write","text":"ok","confirmation_policy":"always","expires_at":100}""",
+					"""{"id":"00000000-0000-4000-8000-000000000080","kind":"clipboard_write","text":"ok","sensitive":false,"confirmation_policy":"preauthorized","expires_at":100}""",
+				),
+			).isEmpty(),
+		)
+	}
+
+	@Test
 	fun `parses a bounded accessibility workflow without weakening biometric policy`() {
 		val command =
 			parsePhoneDeviceCommands(

@@ -196,6 +196,33 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 	}
 
 	@Test
+	fun clipboardActionsUseDedicatedRedactedReviewNotificationsAndRemainInertWhenDenied() {
+		val manager = target.getSystemService(NotificationManager::class.java)
+		MirrorDb(target).use { db ->
+			db.replaceRows(
+				"deviceCommands",
+				mapOf(
+					"deviceCommands:$CLIPBOARD_READ_ID" to clipboardReadRow(CLIPBOARD_READ_ID).toString(),
+					"deviceCommands:$CLIPBOARD_WRITE_ID" to clipboardWriteRow(CLIPBOARD_WRITE_ID).toString(),
+				),
+			)
+			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 2)
+		}
+		val read = manager.activeNotifications.single { it.tag == "clara:device-command:$CLIPBOARD_READ_ID" }
+		val write = manager.activeNotifications.single { it.tag == "clara:device-command:$CLIPBOARD_WRITE_ID" }
+		assertEquals("Review clipboard", read.notification.extras.getString("android.title"))
+		assertEquals("Current text clipboard", read.notification.extras.getString("android.text"))
+		assertEquals("Copy to clipboard", write.notification.extras.getString("android.title"))
+		assertEquals("Sensitive text · 22 characters", write.notification.extras.getString("android.text"))
+		assertFalse(write.notification.extras.toString().contains("private clipboard text"))
+		assertEquals("Clara needs confirmation", write.notification.publicVersion.extras.getString("android.title"))
+		read.notification.actions.first().actionIntent.send()
+		write.notification.actions.first().actionIntent.send()
+		waitForResult(CLIPBOARD_READ_ID, "denied")
+		waitForResult(CLIPBOARD_WRITE_ID, "denied")
+	}
+
+	@Test
 	fun confirmedApplicationDestinationLaunchesOnlyTheExactInstalledPackage() {
 		MirrorDb(target).use { db ->
 			db.replaceRows("deviceCommands", mapOf("deviceCommands:$APP_ID" to appRow(APP_ID).toString()))
@@ -775,6 +802,26 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			put("expires_at", System.currentTimeMillis() + 60_000)
 		}
 
+	private fun clipboardReadRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "clipboard_read")
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
+	private fun clipboardWriteRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "clipboard_write")
+			put("text", "private clipboard text")
+			put("sensitive", true)
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
 	private fun locationRow(id: String) =
 		buildJsonObject {
 			put("id", id)
@@ -874,5 +921,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		const val LINK_ID = "00000000-0000-4000-8000-000000000063"
 		const val EMAIL_ID = "00000000-0000-4000-8000-000000000064"
 		const val CONTACT_OPEN_ID = "00000000-0000-4000-8000-000000000065"
+		const val CLIPBOARD_READ_ID = "00000000-0000-4000-8000-000000000083"
+		const val CLIPBOARD_WRITE_ID = "00000000-0000-4000-8000-000000000084"
 	}
 }
