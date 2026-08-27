@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -35,6 +37,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SmallFloatingActionButton
@@ -64,6 +67,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
@@ -113,7 +117,7 @@ data class TodoDraft(
 	val title: String = "",
 	val description: String = "",
 	val priority: String = "normal",
-	val tags: String = "",
+	val tags: List<String> = emptyList(),
 	val due: String = "",
 	val dependencyIds: Set<Int> = emptySet(),
 	val reminderMinutesBefore: Int? = null,
@@ -147,7 +151,7 @@ data class TodoDraft(
 			put(
 				"tags",
 				buildJsonArray {
-					tags.split(',').map(String::trim).filter(String::isNotEmpty).distinct().forEach { add(JsonPrimitive(it)) }
+					normalizeTodoTags(tags).forEach { add(JsonPrimitive(it)) }
 				},
 			)
 			put("dependencyIds", buildJsonArray { dependencyIds.sorted().forEach { add(JsonPrimitive(it)) } })
@@ -344,6 +348,7 @@ fun TodosScreen(
 	val flow = remember(repository) { repository.observeRows("todos") }
 	val rawRows by flow.collectAsState(initial = repository.rows("todos"))
 	val all = remember(rawRows) { todoRows(rawRows) }
+	val existingTags = remember(all) { normalizeTodoTags(all.flatMap(TodoRow::tags)) }
 	val todosById = remember(all) { all.associateBy(TodoRow::id) }
 	var section by rememberSaveable { mutableStateOf(TodoSection.OPEN) }
 	var searchVisible by rememberSaveable { mutableStateOf(false) }
@@ -519,7 +524,7 @@ fun TodosScreen(
 							title = it.title,
 							description = it.description,
 							priority = it.priority,
-							tags = it.tags.joinToString(", "),
+							tags = it.tags,
 							due = it.due.orEmpty(),
 							dependencyIds = it.dependencies.toSet(),
 							reminderMinutesBefore = it.reminderMinutesBefore,
@@ -544,6 +549,7 @@ fun TodosScreen(
 		TodoEditor(
 			initial = initial,
 			isNew = creating,
+			existingTags = existingTags,
 			availableDependencies =
 				all.filter { candidate ->
 					candidate.id != todo?.id && (!candidate.archived || candidate.id in todo?.dependencies.orEmpty())
@@ -681,6 +687,7 @@ private fun persistTodoOrder(
 private fun TodoEditor(
 	initial: TodoDraft,
 	isNew: Boolean,
+	existingTags: List<String>,
 	availableDependencies: List<TodoRow>,
 	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
 	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
@@ -784,7 +791,11 @@ private fun TodoEditor(
 					enabled = due?.time != null,
 				)
 				Text("Organization", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-				OutlinedTextField(draft.tags, { draft = draft.copy(tags = it) }, label = { Text("Tags · comma separated") }, modifier = Modifier.fillMaxWidth())
+				TodoTagEditor(
+					tags = draft.tags,
+					existingTags = existingTags,
+					onTagsChanged = { draft = draft.copy(tags = it) },
+				)
 				if (availableDependencies.isNotEmpty()) {
 					TodoDisclosureRow(
 						label = "Blocked until",
@@ -822,6 +833,102 @@ private fun TodoEditor(
 			}
 		},
 	)
+}
+
+@Composable
+private fun TodoTagEditor(
+	tags: List<String>,
+	existingTags: List<String>,
+	onTagsChanged: (List<String>) -> Unit,
+) {
+	var query by rememberSaveable { mutableStateOf("") }
+	var menuDismissed by rememberSaveable { mutableStateOf(false) }
+	val suggestions = remember(existingTags, tags, query) { todoTagSuggestions(existingTags, tags, query) }
+	val trimmedQuery = query.trim()
+	val queryAlreadySelected = tags.any { it.equals(trimmedQuery, ignoreCase = true) }
+	val queryMatchesExisting = existingTags.any { it.equals(trimmedQuery, ignoreCase = true) }
+	val canCreate = trimmedQuery.isNotEmpty() && !queryAlreadySelected && !queryMatchesExisting
+
+	fun commit(value: String) {
+		onTagsChanged(addTodoTag(tags, value, existingTags))
+		query = ""
+		menuDismissed = false
+	}
+
+	if (tags.isNotEmpty()) {
+		FlowRow(
+			horizontalArrangement = Arrangement.spacedBy(6.dp),
+			verticalArrangement = Arrangement.spacedBy(4.dp),
+		) {
+			tags.forEachIndexed { index, tag ->
+				InputChip(
+					selected = index == 0,
+					onClick = { onTagsChanged(promoteTodoTag(tags, tag)) },
+					label = { Text(if (index == 0) "$tag · main" else tag) },
+					trailingIcon = {
+						Icon(
+							Icons.Outlined.Close,
+							contentDescription = "Remove $tag tag",
+							modifier =
+								Modifier
+									.size(18.dp)
+									.clickable { onTagsChanged(tags.filterIndexed { candidateIndex, _ -> candidateIndex != index }) },
+						)
+					},
+					modifier = Modifier.semantics {
+						stateDescription = if (index == 0) "Main tag" else "Tap to make main tag"
+					},
+				)
+			}
+		}
+		Text(
+			"The first tag sets the todo color. Tap another tag to make it main.",
+			style = MaterialTheme.typography.bodySmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+	}
+
+	Box(Modifier.fillMaxWidth()) {
+		OutlinedTextField(
+			value = query,
+			onValueChange = { value ->
+				menuDismissed = false
+				val comma = value.lastIndexOf(',')
+				if (comma < 0) {
+					query = value
+				} else {
+					var updated = tags
+					value.substring(0, comma).split(',').forEach { updated = addTodoTag(updated, it, existingTags) }
+					onTagsChanged(updated)
+					query = value.substring(comma + 1).trimStart()
+				}
+			},
+			label = { Text("Add tag") },
+			placeholder = { Text("Start typing…") },
+			singleLine = true,
+			keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+			keyboardActions = KeyboardActions(onDone = { commit(query) }),
+			modifier = Modifier.fillMaxWidth().testTag("Todo tag input"),
+		)
+		DropdownMenu(
+			expanded = !menuDismissed && (canCreate || suggestions.isNotEmpty()),
+			onDismissRequest = { menuDismissed = true },
+			modifier = Modifier.fillMaxWidth(),
+		) {
+			suggestions.forEach { suggestion ->
+				DropdownMenuItem(
+					text = { Text(suggestion) },
+					onClick = { commit(suggestion) },
+				)
+			}
+			if (canCreate) {
+				DropdownMenuItem(
+					text = { Text("Create “$trimmedQuery”") },
+					onClick = { commit(trimmedQuery) },
+				)
+			}
+		}
+	}
 }
 
 @Composable
@@ -908,7 +1015,7 @@ internal fun storedTodoDraft(draft: TodoDraft): String =
 		put("title", draft.title)
 		put("description", draft.description)
 		put("priority", draft.priority)
-		put("tags", draft.tags)
+		put("tags", buildJsonArray { draft.tags.forEach { add(JsonPrimitive(it)) } })
 		put("due", draft.due)
 		put("dependencyIds", buildJsonArray { draft.dependencyIds.sorted().forEach { add(JsonPrimitive(it)) } })
 		if (draft.reminderMinutesBefore != null) put("reminderMinutesBefore", draft.reminderMinutesBefore)
@@ -929,7 +1036,11 @@ internal fun parseStoredTodoDraft(value: String?): TodoDraft? =
 			title = row.string("title").orEmpty(),
 			description = row.string("description").orEmpty(),
 			priority = row.string("priority") ?: "normal",
-			tags = row.string("tags").orEmpty(),
+			tags =
+				normalizeTodoTags(
+					row.arrayValue("tags")?.mapNotNull { (it as? JsonPrimitive)?.content }
+						?: row.string("tags")?.split(',').orEmpty(),
+				),
 			due = row.string("due").orEmpty(),
 			dependencyIds = row.arrayValue("dependencyIds")?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }?.toSet().orEmpty(),
 			reminderMinutesBefore = row.int("reminderMinutesBefore"),

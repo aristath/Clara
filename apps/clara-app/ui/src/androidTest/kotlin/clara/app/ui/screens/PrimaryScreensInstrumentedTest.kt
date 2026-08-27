@@ -1202,6 +1202,13 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithContentDescription("Add todo").performClick()
 		compose.onNodeWithText("Title").performTextInput("Ship app")
 		compose.onAllNodesWithText("high").assertCountEquals(0)
+		compose.onNodeWithTag("Todo tag input").performScrollTo().performTextInput("rel")
+		compose.onNodeWithText("release").performClick()
+		compose.onNodeWithText("release · main").assertIsDisplayed()
+		compose.onNodeWithTag("Todo tag input").performTextInput("personal")
+		compose.onNodeWithText("Create “personal”").performClick()
+		compose.onNodeWithText("personal").performClick()
+		compose.onNodeWithText("personal · main").assertIsDisplayed()
 		compose.onNodeWithText("Blocked until").performScrollTo().performClick()
 		compose.onNodeWithContentDescription("Depends on Foundation").performScrollTo().performClick()
 		compose.onNodeWithText("Choose date").performScrollTo().performClick()
@@ -1219,6 +1226,7 @@ class PrimaryScreensInstrumentedTest {
 			assertEquals("Ship app", created["title"]?.toString()?.trim('"'))
 			assertTrue("priority" !in created)
 			assertTrue(created["dependencyIds"].toString().contains("1"))
+			assertEquals("[\"personal\",\"release\"]", created["tags"].toString())
 			assertEquals("60", created["metadata"]?.jsonObject?.get("reminderMinutesBefore")?.toString())
 		}
 	}

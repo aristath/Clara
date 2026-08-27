@@ -7,7 +7,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.ZoneId
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 class TodoDraftTest {
@@ -32,7 +34,7 @@ class TodoDraftTest {
 		val payload =
 			TodoDraft(
 				"Call",
-				tags = "admin, calls",
+				tags = listOf("admin", "calls"),
 				due = "2026-08-25 09:30",
 				dependencyIds = setOf(4, 2),
 				reminderMinutesBefore = 60,
@@ -93,7 +95,7 @@ class TodoDraftTest {
 				"Call",
 				"Bring notes",
 				"urgent",
-				"work, phone",
+				listOf("work", "phone"),
 				"2026-08-25 09:30",
 				setOf(4, 2),
 				10,
@@ -105,6 +107,25 @@ class TodoDraftTest {
 
 		assertEquals(draft, parseStoredTodoDraft(storedTodoDraft(draft)))
 		assertNull(parseStoredTodoDraft("{broken"))
+	}
+
+	@Test
+	fun `legacy comma separated tags migrate without changing their order`() {
+		val restored = parseStoredTodoDraft("""{"title":"Call","tags":"work, phone, Work"}""")
+
+		assertEquals(listOf("work", "phone"), restored?.tags)
+		assertEquals(listOf("work", "phone"), restored?.payload()?.get("tags")?.jsonArray?.map { it.jsonPrimitive.content })
+	}
+
+	@Test
+	fun `tag selection preserves canonical spelling and first tag semantics`() {
+		val existing = listOf("Personal", "Work", "Waiting", "phone")
+		val selected = addTodoTag(listOf("Personal"), "work", existing)
+
+		assertEquals(listOf("Personal", "Work"), selected)
+		assertEquals(listOf("Work", "Personal"), promoteTodoTag(selected, "Work"))
+		assertEquals(listOf("Waiting", "Work"), todoTagSuggestions(existing, listOf("Personal"), "w"))
+		assertEquals(selected, addTodoTag(selected, "WORK", existing))
 	}
 
 	@Test
