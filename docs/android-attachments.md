@@ -1,0 +1,32 @@
+# Android attachments and sharing
+
+Clara accepts user-selected images, video, audio, and documents in chat without
+requesting broad access to the phone's media library. The composer opens
+Android's system document picker, which grants Clara access only to the files
+the user selects. Up to 16 distinct files can be selected in one picker action.
+
+Android's share sheet is a second entry point for the same workflow. Shared
+text, links, one file, or several files open a new Clara chat. `content://`
+streams are copied immediately into Clara's durable private staging area so the
+draft survives navigation, process death, a lost Tor circuit, and a compatible
+application upgrade. File-provider grants are not treated as durable storage.
+
+Images are uploaded to Clara's existing asset store and become native image
+parts in the message. Video, audio, and documents are uploaded to a unique
+`@/Incoming/Android/<upload-id>/` path in Clara Files and become clearly labeled
+attachment context. This preserves Clara's existing Files and chat models
+instead of creating a separate Android-only media store.
+
+All file bytes use the authenticated paired Pipe over Tor. There is no LAN,
+clearnet, or Google transport. Uploads are resumable and identified by a stable
+upload ID. The app retains a failed or interrupted staged upload and exposes
+retry and discard controls. Successful staging is removed only after Core has
+acknowledged the upload and the resulting image or file reference has been
+added to the durable chat draft.
+
+Selected and shared content is untrusted input. Filenames are sanitized,
+workspace paths are generated rather than accepted from the sending app, MIME
+types are validated, duplicate stream URIs are removed, and streams are copied
+with size limits. Image assets are limited to 32 MiB; other incoming files are
+limited to 512 MiB. Unreadable, invalid, or oversized selections fail
+individually without discarding the other selected files.

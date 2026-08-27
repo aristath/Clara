@@ -30,7 +30,7 @@ import clara.app.system.service.BackgroundSyncOutcome
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
-import clara.app.ui.files.AndroidChatImageUiActions
+import clara.app.ui.files.AndroidChatAttachmentUiActions
 import clara.app.ui.screens.externalContextFromUpload
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
@@ -260,8 +260,8 @@ class LiveClaraInstrumentedTest {
 					writeText("Android share transport acceptance $suffix")
 				}
 			val sharedUri = FileProvider.getUriForFile(context, "${context.packageName}.files", sharedFile)
-			val sharedActions = AndroidChatImageUiActions(context)
-			val staged = runBlocking { sharedActions.stageShared(sharedUri, "text/plain") }
+			val sharedActions = AndroidChatAttachmentUiActions(context)
+			val staged = runBlocking { sharedActions.stageAttachment(sharedUri, "text/plain") }
 			sharedPath = staged.path
 			val upload = runBlocking { repository.upload(staged).getOrThrow() }
 			val sharedContext = checkNotNull(externalContextFromUpload(staged, upload.result))

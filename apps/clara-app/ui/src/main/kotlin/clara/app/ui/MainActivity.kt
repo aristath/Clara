@@ -76,7 +76,7 @@ import clara.app.ui.components.claraStatusText
 import clara.app.ui.design.ClaraPalette
 import clara.app.ui.design.ClaraPalettePreference
 import clara.app.ui.design.ClaraTheme
-import clara.app.ui.files.AndroidChatImageUiActions
+import clara.app.ui.files.AndroidChatAttachmentUiActions
 import clara.app.ui.invocation.AndroidInvocation
 import clara.app.ui.invocation.invocationFromIntent
 import clara.app.ui.navigation.AppDestination
@@ -192,11 +192,11 @@ class MainActivity : ComponentActivity() {
 			}
 		}
 		if (invocation.streams.isNotEmpty()) {
-			val actions = AndroidChatImageUiActions(applicationContext)
+			val actions = AndroidChatAttachmentUiActions(applicationContext)
 			lifecycleScope.launch {
 				val failures =
 					invocation.streams.count { rawUri ->
-						runCatching { actions.stageShared(Uri.parse(rawUri), invocation.mimeType) }.isFailure
+						runCatching { actions.stageAttachment(Uri.parse(rawUri), invocation.mimeType) }.isFailure
 					}
 				pendingUploadRevision.intValue += 1
 				if (failures > 0) {

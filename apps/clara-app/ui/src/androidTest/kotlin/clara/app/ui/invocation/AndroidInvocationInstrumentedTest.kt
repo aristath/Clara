@@ -16,7 +16,7 @@ import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadPurpose
 import clara.app.system.service.DataSyncService
 import clara.app.ui.MainActivity
-import clara.app.ui.files.AndroidChatImageUiActions
+import clara.app.ui.files.AndroidChatAttachmentUiActions
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -133,18 +133,19 @@ class AndroidInvocationInstrumentedTest {
 		val cases =
 			listOf(
 				Triple("photo.png", "image/png", RemoteFileSource.ASSET),
+				Triple("clip.mp4", "video/mp4", RemoteFileSource.WORKSPACE),
 				Triple("recording.ogg", "audio/ogg", RemoteFileSource.WORKSPACE),
 				Triple("contact.vcf", "text/vcard", RemoteFileSource.WORKSPACE),
 				Triple("notes.odt", "application/vnd.oasis.opendocument.text", RemoteFileSource.WORKSPACE),
 			)
-		val actions = AndroidChatImageUiActions(context)
+		val actions = AndroidChatAttachmentUiActions(context)
 		for ((filename, mimeType, expectedSource) in cases) {
 			val sourceFile = File(context.cacheDir, "clara-downloads/$filename").apply {
 				parentFile!!.mkdirs()
 				writeText("shared:$filename")
 			}
 			val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", sourceFile)
-			val pending = runBlocking { actions.stageShared(uri, mimeType) }
+			val pending = runBlocking { actions.stageAttachment(uri, mimeType) }
 
 			assertEquals(expectedSource, pending.source)
 			assertEquals(UploadPurpose.CHAT, pending.purpose)
