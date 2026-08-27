@@ -37,6 +37,25 @@ interface TimerArgs extends DeviceArgs {
 	message?: unknown
 }
 
+interface FlashlightArgs extends DeviceArgs {
+	enabled?: unknown
+}
+
+interface VolumeArgs extends DeviceArgs {
+	stream?: unknown
+	action?: unknown
+	level_percent?: unknown
+}
+
+interface MediaControlArgs extends DeviceArgs {
+	action?: unknown
+	package_name?: unknown
+}
+
+interface DoNotDisturbArgs extends DeviceArgs {
+	mode?: unknown
+}
+
 interface AccessibilityArgs extends DeviceArgs {
 	user_request?: unknown
 	allowed_packages?: unknown
@@ -184,6 +203,95 @@ export function queuePhoneTimer(
 	const command = queuePhoneDeviceCommand(
 		device.pubkey,
 		{ kind: "timer_start", seconds, message: optionalStringArg(args.message, "message") },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+export function queuePhoneFlashlight(
+	args: FlashlightArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	if (typeof args.enabled !== "boolean") throw new Error("flashlight_state_required")
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{ kind: "flashlight_set", enabled: args.enabled },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+export function queuePhoneVolume(
+	args: VolumeArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const stream = requiredStringArg(args.stream, "stream")
+	const action = requiredStringArg(args.action, "action")
+	const levelPercent = optionalFiniteNumberArg(args.level_percent, "level_percent")
+	if (!["media", "ring", "notification", "alarm"].includes(stream)) throw new Error("volume_stream_invalid")
+	if (!["set", "raise", "lower", "mute", "unmute"].includes(action)) throw new Error("volume_action_invalid")
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{
+			kind: "volume_adjust",
+			stream: stream as "media" | "ring" | "notification" | "alarm",
+			action: action as "set" | "raise" | "lower" | "mute" | "unmute",
+			levelPercent,
+		},
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+export function queuePhoneMediaControl(
+	args: MediaControlArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const action = requiredStringArg(args.action, "action")
+	if (!["play", "pause", "toggle", "next", "previous", "stop"].includes(action)) {
+		throw new Error("media_action_invalid")
+	}
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{
+			kind: "media_control",
+			action: action as "play" | "pause" | "toggle" | "next" | "previous" | "stop",
+			packageName: optionalStringArg(args.package_name, "package_name"),
+		},
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+export function queuePhoneDoNotDisturb(
+	args: DoNotDisturbArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const mode = requiredStringArg(args.mode, "mode")
+	if (!["off", "priority", "alarms_only", "total_silence"].includes(mode)) throw new Error("dnd_mode_invalid")
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{ kind: "dnd_set", mode: mode as "off" | "priority" | "alarms_only" | "total_silence" },
 		Date.now(),
 		db,
 		`user:${userId}:assistant`,
@@ -463,6 +571,131 @@ export const phoneDeviceTools: BuiltinTool[] = [
 			ok: true,
 			text: "The timer is waiting for confirmation on the phone.",
 			data: { command: queuePhoneTimer(args) },
+		}),
+	},
+	{
+		name: "phone_flashlight_set",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_flashlight_set",
+				description:
+					"Ask a paired Android phone to turn its flashlight on or off. The phone shows the exact state and requires local confirmation before changing it.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						enabled: {
+							type: "boolean",
+							description: "True to turn the flashlight on; false to turn it off.",
+						},
+					},
+					required: ["enabled"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "The flashlight change is waiting for confirmation on the phone.",
+			data: { command: queuePhoneFlashlight(args) },
+		}),
+	},
+	{
+		name: "phone_volume_adjust",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_volume_adjust",
+				description:
+					"Ask a paired Android phone to set, raise, lower, mute, or unmute one audio stream. The phone shows the exact request and requires local confirmation.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						stream: {
+							type: "string",
+							enum: ["media", "ring", "notification", "alarm"],
+							description: "The independent Android audio stream to change.",
+						},
+						action: {
+							type: "string",
+							enum: ["set", "raise", "lower", "mute", "unmute"],
+							description: "Set an exact percentage, move one step, mute, or unmute.",
+						},
+						level_percent: {
+							type: "number",
+							description: "Required only for set: a whole percentage from 0 through 100.",
+						},
+					},
+					required: ["stream", "action"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "The volume change is waiting for confirmation on the phone.",
+			data: { command: queuePhoneVolume(args) },
+		}),
+	},
+	{
+		name: "phone_media_control",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_media_control",
+				description:
+					"Ask a paired Android phone to control an active media session. The phone requires notification access and local confirmation; omit package_name to target Android's highest-priority active session.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						action: {
+							type: "string",
+							enum: ["play", "pause", "toggle", "next", "previous", "stop"],
+							description: "The exact media transport action to request.",
+						},
+						package_name: {
+							type: "string",
+							description: "Optional exact Android package owning the intended active media session.",
+						},
+					},
+					required: ["action"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "The media action is waiting for confirmation on the phone.",
+			data: { command: queuePhoneMediaControl(args) },
+		}),
+	},
+	{
+		name: "phone_dnd_set",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_dnd_set",
+				description:
+					"Ask a paired Android phone to change Clara's Do Not Disturb rule. Android notification-policy access and local confirmation are both required.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						mode: {
+							type: "string",
+							enum: ["off", "priority", "alarms_only", "total_silence"],
+							description:
+								"Turn Clara's DND rule off, or allow priority only, alarms only, or no interruptions.",
+						},
+					},
+					required: ["mode"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "The Do Not Disturb change is waiting for confirmation on the phone.",
+			data: { command: queuePhoneDoNotDisturb(args) },
 		}),
 	},
 	{

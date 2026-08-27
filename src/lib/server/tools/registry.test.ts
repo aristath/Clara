@@ -34,6 +34,12 @@ describe("image tools", () => {
 		expect(names).toContain("phone_device_list")
 		expect(names).toContain("phone_message_compose")
 		expect(names).toContain("phone_call_prepare")
+		expect(names).toContain("phone_alarm_set")
+		expect(names).toContain("phone_timer_start")
+		expect(names).toContain("phone_flashlight_set")
+		expect(names).toContain("phone_volume_adjust")
+		expect(names).toContain("phone_media_control")
+		expect(names).toContain("phone_dnd_set")
 		expect(names).toContain("phone_accessibility_run")
 		expect(names).toContain("phone_device_command_status")
 		expect(names).toContain("phone_contact_search")
@@ -63,6 +69,12 @@ describe("image tools", () => {
 			"phone_device_list",
 			"phone_message_compose",
 			"phone_call_prepare",
+			"phone_alarm_set",
+			"phone_timer_start",
+			"phone_flashlight_set",
+			"phone_volume_adjust",
+			"phone_media_control",
+			"phone_dnd_set",
 			"phone_accessibility_run",
 			"phone_device_command_status",
 			"phone_notification_action",

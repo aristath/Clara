@@ -12,6 +12,10 @@ export type PhoneDeviceCommandKind =
 	| "navigation_prepare"
 	| "alarm_set"
 	| "timer_start"
+	| "flashlight_set"
+	| "volume_adjust"
+	| "media_control"
+	| "dnd_set"
 	| "health_write"
 	| "accessibility_workflow"
 export type PhoneDeviceCommandStatus =
@@ -119,6 +123,19 @@ export type PhoneDeviceCommandRequest =
 			days?: number[]
 	  }
 	| { kind: "timer_start"; seconds: number; message?: string }
+	| { kind: "flashlight_set"; enabled: boolean }
+	| {
+			kind: "volume_adjust"
+			stream: "media" | "ring" | "notification" | "alarm"
+			action: "set" | "raise" | "lower" | "mute" | "unmute"
+			levelPercent?: number
+	  }
+	| {
+			kind: "media_control"
+			action: "play" | "pause" | "toggle" | "next" | "previous" | "stop"
+			packageName?: string
+	  }
+	| { kind: "dnd_set"; mode: "off" | "priority" | "alarms_only" | "total_silence" }
 	| { kind: "health_write"; record: PhoneHealthWriteRequest }
 	| {
 			kind: "accessibility_workflow"
@@ -512,6 +529,45 @@ function normalizedPayload(request: PhoneDeviceCommandRequest, now: number): Rec
 		}
 		const message = bounded(request.message, MAX_CLOCK_MESSAGE, "timer_message_invalid")
 		return { seconds: request.seconds, ...(message ? { message } : {}) }
+	}
+	if (request.kind === "flashlight_set") {
+		if (typeof request.enabled !== "boolean") throw new Error("flashlight_state_invalid")
+		return { enabled: request.enabled }
+	}
+	if (request.kind === "volume_adjust") {
+		if (!["media", "ring", "notification", "alarm"].includes(request.stream)) {
+			throw new Error("volume_stream_invalid")
+		}
+		if (!["set", "raise", "lower", "mute", "unmute"].includes(request.action)) {
+			throw new Error("volume_action_invalid")
+		}
+		if (request.action === "set") {
+			if (
+				!Number.isSafeInteger(request.levelPercent) ||
+				request.levelPercent === undefined ||
+				request.levelPercent < 0 ||
+				request.levelPercent > 100
+			) {
+				throw new Error("volume_level_invalid")
+			}
+			return { stream: request.stream, action: request.action, level_percent: request.levelPercent }
+		}
+		if (request.levelPercent !== undefined) throw new Error("volume_level_unexpected")
+		return { stream: request.stream, action: request.action }
+	}
+	if (request.kind === "media_control") {
+		if (!["play", "pause", "toggle", "next", "previous", "stop"].includes(request.action)) {
+			throw new Error("media_action_invalid")
+		}
+		const packageName = bounded(request.packageName, 255, "media_package_invalid")
+		if (packageName && !ANDROID_PACKAGE.test(packageName)) throw new Error("media_package_invalid")
+		return { action: request.action, ...(packageName ? { package_name: packageName } : {}) }
+	}
+	if (request.kind === "dnd_set") {
+		if (!["off", "priority", "alarms_only", "total_silence"].includes(request.mode)) {
+			throw new Error("dnd_mode_invalid")
+		}
+		return { mode: request.mode }
 	}
 	if (request.kind === "health_write") return normalizePhoneHealthWrite(request.record, now)
 	if (request.kind === "accessibility_workflow") return accessibilityWorkflow(request)
