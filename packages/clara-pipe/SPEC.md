@@ -342,6 +342,10 @@ The allowlisted methods are enumerated by `PIPE_RPC_METHODS` in `src/types.ts`.
 RPC methods are side-effect free. Unknown methods, invalid parameters, and
 oversized results return `{ok:false,error}`. Mutations are forbidden here so
 an interrupted phone can never lose an uncertain write; they must use §7.
+`sessions.messages` returns newest-first pages in chronological display order
+for one authenticated user's session. Android uses it to materialize a selected
+conversation immediately while the complete durable message log continues its
+normal bounded catch-up.
 
 ## 8. Streaming
 

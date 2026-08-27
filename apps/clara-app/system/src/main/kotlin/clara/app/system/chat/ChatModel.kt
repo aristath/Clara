@@ -192,6 +192,7 @@ class ChatModel(
 	override fun setActiveSession(id: String?) {
 		activeSessionId = id
 		prefs.edit().putString(KEY_SESSION, id).apply()
+		id?.let { DataSyncService.INSTANCE?.prioritizeChatSession(it) }
 		notifyChanged()
 	}
 

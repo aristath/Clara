@@ -1,11 +1,59 @@
 import { afterEach, describe, expect, it } from "vitest"
+import { createSessionsDb } from "$lib/server/core/user-db"
 import type { Settings } from "$lib/types/settings"
 import { emitActivity, resetActivityForTests } from "$lib/server/observability/activity"
-import { dispatchPipeRpc, mobileSettingsSnapshot } from "./rpc"
+import { dispatchPipeRpc, mobileSettingsSnapshot, sessionMessagePage } from "./rpc"
 
 afterEach(() => resetActivityForTests())
 
 describe("pipe read RPC", () => {
+	it("pages the selected session from newest history first without crossing sessions", () => {
+		const handle = createSessionsDb(":memory:")
+		try {
+			handle.stmts.insertSession.run("selected", "Selected", 1, 1, null)
+			handle.stmts.insertSession.run("other", "Other", 1, 1, null)
+			for (const content of ["one", "two", "three", "four"]) {
+				handle.stmts.insertMessage.run("selected", "user", content, 1)
+			}
+			handle.stmts.insertMessage.run("other", "user", "private-other-session", 1)
+
+			const latest = sessionMessagePage({ sessionId: "selected", limit: 2 }, handle.db)
+			expect(latest).toMatchObject({
+				sessionId: "selected",
+				messages: [{ content: "three" }, { content: "four" }],
+			})
+			expect(latest.nextBeforeId).toEqual(3)
+			const older = sessionMessagePage(
+				{ sessionId: "selected", limit: 2, beforeId: latest.nextBeforeId },
+				handle.db,
+			)
+			expect(older).toMatchObject({
+				messages: [{ content: "one" }, { content: "two" }],
+				nextBeforeId: null,
+			})
+			expect(JSON.stringify([latest, older])).not.toContain("private-other-session")
+		} finally {
+			handle.db.close()
+		}
+	})
+
+	it("rejects missing sessions and unsafe history cursors", () => {
+		const handle = createSessionsDb(":memory:")
+		try {
+			expect(() => sessionMessagePage({ sessionId: "missing" }, handle.db)).toThrow("session_not_found")
+			handle.stmts.insertSession.run("selected", "Selected", 1, 1, null)
+			expect(() => sessionMessagePage({ sessionId: "selected", beforeId: 0 }, handle.db)).toThrow(
+				"before_id_out_of_range",
+			)
+			expect(() => sessionMessagePage({ sessionId: "selected", limit: 201 }, handle.db)).toThrow(
+				"integer_out_of_range",
+			)
+			expect(() => sessionMessagePage({ sessionId: "x".repeat(257) }, handle.db)).toThrow("session_id_too_long")
+		} finally {
+			handle.db.close()
+		}
+	})
+
 	it("returns a bounded tail of activity for the paired user", async () => {
 		emitActivity({ type: "one" })
 		emitActivity({ type: "two" })
