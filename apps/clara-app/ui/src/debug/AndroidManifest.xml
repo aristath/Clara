@@ -10,5 +10,8 @@
 		<activity
 			android:name="clara.app.ui.files.DocumentScannerFixtureActivity"
 			android:exported="false" />
+		<receiver
+			android:name="clara.app.ui.accessibility.AccessibilityDebugReceiver"
+			android:exported="true" />
 	</application>
 </manifest>

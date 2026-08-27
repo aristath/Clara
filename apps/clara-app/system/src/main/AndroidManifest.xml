@@ -38,8 +38,24 @@
 				<action android:name="android.service.notification.NotificationListenerService" />
 			</intent-filter>
 		</service>
+		<service
+			android:name="clara.app.system.accessibility.ClaraAccessibilityService"
+			android:description="@string/accessibility_service_description"
+			android:exported="true"
+			android:label="@string/accessibility_service_label"
+			android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+			<intent-filter>
+				<action android:name="android.accessibilityservice.AccessibilityService" />
+			</intent-filter>
+			<meta-data
+				android:name="android.accessibilityservice"
+				android:resource="@xml/clara_accessibility_service" />
+		</service>
 		<receiver
 			android:name="clara.app.system.notifications.NotificationActionReceiver"
+			android:exported="false" />
+		<receiver
+			android:name="clara.app.system.accessibility.AccessibilityStopReceiver"
 			android:exported="false" />
 		<receiver
 			android:name="clara.app.system.notifications.ReminderReceiver"

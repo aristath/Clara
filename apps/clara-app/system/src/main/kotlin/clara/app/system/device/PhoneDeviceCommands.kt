@@ -45,6 +45,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.MonthDay
 
@@ -96,6 +97,11 @@ data class PhoneDeviceCommandResult(
 	val observationId: String? = null,
 )
 
+data class PhoneDeviceCommandEnvelope(
+	val command: PhoneDeviceCommand,
+	val fingerprint: String,
+)
+
 internal enum class PhoneLocationCommandRoute {
 	FOREGROUND,
 	BACKGROUND,
@@ -145,7 +151,7 @@ object PhoneDeviceCommands {
 					deliveries.remove(id)
 					changed += 1
 				}
-				delivery.status == "processing" && delivery.updatedAt <= now - PROCESSING_LEASE_MS -> {
+				delivery.status == "processing" && delivery.updatedAt <= now - processingLease(byId[id]) -> {
 					report(
 						context,
 						db,
@@ -298,6 +304,7 @@ object PhoneDeviceCommands {
 			}
 			val result =
 				runCatching {
+					check(command.kind != "accessibility_workflow") { "Accessibility workflows require the dedicated local review." }
 					val contactUri =
 						command.contactId?.let { contactId ->
 							db.phoneContactProviderReference(contactId)?.let(Uri::parse)
@@ -329,6 +336,21 @@ object PhoneDeviceCommands {
 		commandId: String,
 	): PhoneDeviceCommand? =
 		parsePhoneDeviceCommands(db.rows("deviceCommands").values).firstOrNull { it.id == commandId }
+
+	fun envelope(
+		db: MirrorDb,
+		commandId: String,
+	): PhoneDeviceCommandEnvelope? {
+		val raw =
+			db.rows("deviceCommands").values.firstOrNull { value ->
+				runCatching {
+					(Json.parseToJsonElement(value) as? JsonObject)?.string("id") == commandId
+				}.getOrDefault(false)
+			} ?: return null
+		val parsed = parsePhoneDeviceCommands(listOf(raw)).singleOrNull() ?: return null
+		val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+		return PhoneDeviceCommandEnvelope(parsed, digest.joinToString("") { "%02x".format(it) })
+	}
 
 	internal fun report(
 		context: Context,
@@ -384,6 +406,7 @@ object PhoneDeviceCommands {
 				"contact_create" -> "Create contact"
 				"contact_edit" -> "Edit contact"
 				"navigation_prepare" -> if (command.navigationMode == "navigate") "Navigate" else "Show on map"
+				"accessibility_workflow" -> "Review device control"
 				else -> error("Unsupported phone device command")
 			}
 		val target =
@@ -391,6 +414,7 @@ object PhoneDeviceCommands {
 				"message_compose" -> command.recipient ?: "New conversation"
 				"call_prepare" -> checkNotNull(command.phoneNumber)
 				"navigation_prepare" -> command.navigationLabel ?: command.navigationQuery ?: "Pinned location"
+				"accessibility_workflow" -> command.accessibilityWorkflow?.userRequest ?: "Device control workflow"
 				else -> command.contactDraft?.displayName ?: "Android contact"
 			}
 		val detail =
@@ -398,10 +422,12 @@ object PhoneDeviceCommands {
 				"message_compose" -> command.body ?: target
 				"call_prepare" -> target
 				"navigation_prepare" -> navigationSummary(command)
+				"accessibility_workflow" -> command.accessibilityWorkflow?.let { "${it.steps.size} reviewed steps in ${it.allowedPackages.size} app(s)" } ?: target
 				else -> contactDraftSummary(checkNotNull(command.contactDraft))
 			}
 		val destination =
 			when {
+				command.kind == "accessibility_workflow" -> "Clara device control"
 				command.kind.startsWith("contact_") -> "Android Contacts"
 				command.kind == "navigation_prepare" -> "Mapping app"
 				command.kind == "message_compose" -> "Messaging app"
@@ -429,7 +455,7 @@ object PhoneDeviceCommands {
 				.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 				.setPublicVersion(publicVersion)
 				.addAction(denyAction(context, command.id))
-				.addAction(approveAction(context, command.id))
+				.addAction(approveAction(context, command))
 				.build()
 		NotificationManagerCompat.from(context).notify(TAG_PREFIX + command.id, notificationId, notification)
 	}
@@ -501,17 +527,21 @@ object PhoneDeviceCommands {
 
 	private fun approveAction(
 		context: Context,
-		commandId: String,
+		command: PhoneDeviceCommand,
 	): NotificationCompat.Action {
 		val intent =
-			Intent(context, DeviceCommandActivity::class.java).apply {
+			(if (command.kind == "accessibility_workflow") {
+				Intent().setClassName(context.packageName, "clara.app.ui.accessibility.AccessibilityReviewActivity")
+			} else {
+				Intent(context, DeviceCommandActivity::class.java)
+			}).apply {
 				action = ACTION_APPROVE
-				putExtra(EXTRA_COMMAND_ID, commandId)
+				putExtra(EXTRA_COMMAND_ID, command.id)
 			}
 		val pending =
 			PendingIntent.getActivity(
 				context,
-				stableLocalNotificationId("device-command:$commandId:true"),
+				stableLocalNotificationId("device-command:${command.id}:true"),
 				intent,
 				PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 			)
@@ -526,6 +556,16 @@ object PhoneDeviceCommands {
 		notificationId: Int,
 	) {
 		NotificationManagerCompat.from(context).cancel(TAG_PREFIX + commandId, notificationId)
+	}
+
+	fun dismiss(
+		context: Context,
+		commandId: String,
+	) {
+		MirrorDb(context.applicationContext).use { db ->
+			val delivery = db.phoneDeviceCommandDeliveries()[commandId] ?: return@use
+			cancel(context.applicationContext, commandId, delivery.notificationId)
+		}
 	}
 
 	internal suspend fun executeLocationCommand(
@@ -994,3 +1034,7 @@ private const val MAX_BODY = 4_000
 private const val MAX_REQUESTED_BY = 200
 private const val MAX_NAVIGATION_QUERY = 500
 private const val PROCESSING_LEASE_MS = 5 * 60_000L
+private const val ACCESSIBILITY_PROCESSING_LEASE_MS = 15 * 60_000L
+
+private fun processingLease(command: PhoneDeviceCommand?): Long =
+	if (command?.kind == "accessibility_workflow") ACCESSIBILITY_PROCESSING_LEASE_MS else PROCESSING_LEASE_MS
