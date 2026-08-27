@@ -8,6 +8,8 @@ import {
 	queuePhoneAlarm,
 	queuePhoneAccessibilityWorkflow,
 	queuePhoneCall,
+	queuePhoneClipboardRead,
+	queuePhoneClipboardWrite,
 	queuePhoneDoNotDisturb,
 	queuePhoneEmailCompose,
 	queuePhoneFlashlight,
@@ -217,6 +219,29 @@ describe("phone device tools", () => {
 		expect(() => queuePhoneContactOpen({ contact_id: "1" }, "ari", app, userDb.db)).toThrow(
 			"phone_contact_id_invalid",
 		)
+		expect(userDb.db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
+	})
+
+	it("queues clipboard read and exact sensitive write reviews", () => {
+		const id = app.registerDevice("phone-a-public-key", "Nothing Phone", "ari")!
+		const exact = "  private token\n"
+		const read = queuePhoneClipboardRead({}, "ari", app, userDb.db)
+		const write = queuePhoneClipboardWrite({ text: exact, sensitive: true }, "ari", app, userDb.db)
+		expect(read).toMatchObject({ device_id: id, kind: "clipboard_read", confirmation_policy: "always" })
+		expect(write).toMatchObject({ device_id: id, kind: "clipboard_write", confirmation_policy: "always" })
+		const rows = userDb.db
+			.prepare(`SELECT kind, payload_json FROM phone_device_commands ORDER BY created_at, rowid`)
+			.all() as { kind: string; payload_json: string }[]
+		expect(rows.map((row) => ({ kind: row.kind, payload: JSON.parse(row.payload_json) as unknown }))).toEqual([
+			{ kind: "clipboard_read", payload: {} },
+			{ kind: "clipboard_write", payload: { text: exact, sensitive: true } },
+		])
+	})
+
+	it("rejects invalid clipboard tool arguments before queueing", () => {
+		app.registerDevice("phone-a-public-key", "Nothing Phone", "ari")!
+		expect(() => queuePhoneClipboardWrite({ text: "" }, "ari", app, userDb.db)).toThrow()
+		expect(() => queuePhoneClipboardWrite({ text: "ok", sensitive: "yes" }, "ari", app, userDb.db)).toThrow()
 		expect(userDb.db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
 	})
 

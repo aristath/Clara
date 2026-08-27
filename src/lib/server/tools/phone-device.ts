@@ -10,7 +10,13 @@ import {
 	type PhoneDeviceCommand,
 } from "$lib/server/phone-device/commands"
 import { phoneAccessibilityAudit } from "$lib/server/phone-device/accessibility-audit"
-import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
+import {
+	optionalBooleanArg,
+	optionalFiniteNumberArg,
+	optionalStringArg,
+	requiredStringArg,
+	type BuiltinTool,
+} from "./types"
 
 interface DeviceArgs {
 	device_id?: unknown
@@ -79,6 +85,11 @@ interface EmailComposeArgs extends DeviceArgs {
 
 interface ContactOpenArgs extends DeviceArgs {
 	contact_id?: unknown
+}
+
+interface ClipboardWriteArgs extends DeviceArgs {
+	text?: unknown
+	sensitive?: unknown
 }
 
 interface AccessibilityArgs extends DeviceArgs {
@@ -436,6 +447,44 @@ export function queuePhoneContactOpen(
 	const command = queuePhoneDeviceCommand(
 		device.pubkey,
 		{ kind: "contact_open", contactId: requiredStringArg(args.contact_id, "contact_id") },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+export function queuePhoneClipboardRead(
+	args: DeviceArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{ kind: "clipboard_read" },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+export function queuePhoneClipboardWrite(
+	args: ClipboardWriteArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{
+			kind: "clipboard_write",
+			text: requiredStringArg(args.text, "text"),
+			sensitive: optionalBooleanArg(args.sensitive, "sensitive"),
+		},
 		Date.now(),
 		db,
 		`user:${userId}:assistant`,
@@ -988,6 +1037,55 @@ export const phoneDeviceTools: BuiltinTool[] = [
 			ok: true,
 			text: "Opening the contact is waiting for confirmation on the phone.",
 			data: { command: queuePhoneContactOpen(args) },
+		}),
+	},
+	{
+		name: "phone_clipboard_read",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_clipboard_read",
+				description:
+					"Ask the user to review the phone's current text clipboard in a visible Clara screen and explicitly share it. Android never reads the clipboard in the background, and no content reaches Core until the user confirms sharing.",
+				parameters: {
+					type: "object",
+					properties: { device_id: deviceIdProperty },
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "Clipboard review is waiting for confirmation on the phone.",
+			data: { command: queuePhoneClipboardRead(args) },
+		}),
+	},
+	{
+		name: "phone_clipboard_write",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_clipboard_write",
+				description:
+					"Ask the user to review exact bounded text and copy it to the Android clipboard. The phone changes the clipboard only after explicit local confirmation and can mark the clip sensitive.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						text: { type: "string", description: "Exact text to copy, up to 32,768 characters." },
+						sensitive: {
+							type: "boolean",
+							description:
+								"Mark passwords, tokens, private identifiers, and other confidential text as sensitive.",
+						},
+					},
+					required: ["text"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "Copying text is waiting for confirmation on the phone.",
+			data: { command: queuePhoneClipboardWrite(args) },
 		}),
 	},
 	{
