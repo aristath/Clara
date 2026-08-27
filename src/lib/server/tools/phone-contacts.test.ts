@@ -11,9 +11,12 @@ import {
 import {
 	linkPhonePerson,
 	potentialPhoneContactDuplicates,
+	queuePhoneContactCreate,
+	queuePhoneContactEdit,
 	resolvePhoneContact,
 	searchPhoneContacts,
 } from "./phone-contacts"
+import { pendingPhoneDeviceCommands } from "$lib/server/phone-device/commands"
 
 const PHONE_A = "phone-a-public-key"
 const PHONE_B = "phone-b-public-key"
@@ -131,6 +134,61 @@ describe("phone contact knowledge tools", () => {
 			userDb.db,
 		)
 		expect(potentialPhoneContactDuplicates({}, "ari", app, userDb.db)).toEqual([])
+	})
+
+	it("queues native contact creation and edits only for an owned explicit phone contact", () => {
+		expect(() => queuePhoneContactCreate({ display_name: "Ada Lovelace" }, "ari", app, userDb.db)).toThrow(
+			"phone_device_required",
+		)
+
+		const create = queuePhoneContactCreate(
+			{
+				device_id: phoneAId,
+				display_name: "Ada Lovelace",
+				phones: [{ value: "+44 20 1234", label: "mobile" }],
+				birthday: "--12-10",
+			},
+			"ari",
+			app,
+			userDb.db,
+		)
+		const edit = queuePhoneContactEdit(
+			{
+				device_id: phoneAId,
+				contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+				emails: [{ value: "alex.new@example.com" }],
+			},
+			"ari",
+			app,
+			userDb.db,
+		)
+
+		expect(create).toMatchObject({ kind: "contact_create", device_id: phoneAId, confirmation_policy: "always" })
+		expect(edit).toMatchObject({ kind: "contact_edit", device_id: phoneAId, confirmation_policy: "always" })
+		const pending = pendingPhoneDeviceCommands(PHONE_A, Date.now(), userDb.db)
+		expect(pending).toHaveLength(2)
+		expect(pending).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ kind: "contact_create", display_name: "Ada Lovelace" }),
+				expect.objectContaining({
+					kind: "contact_edit",
+					contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+					emails: [{ value: "alex.new@example.com" }],
+				}),
+			]),
+		)
+		expect(() =>
+			queuePhoneContactEdit(
+				{
+					device_id: phoneBId,
+					contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+					display_name: "Wrong device",
+				},
+				"ari",
+				app,
+				userDb.db,
+			),
+		).toThrow("phone_contact_not_found")
 	})
 
 	it("never searches another user's or revoked device's contacts", () => {

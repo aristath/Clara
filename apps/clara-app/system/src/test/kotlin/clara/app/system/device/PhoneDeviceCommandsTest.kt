@@ -24,6 +24,24 @@ class PhoneDeviceCommandsTest {
 	}
 
 	@Test
+	fun `parses complete bounded contact drafts without provider references`() {
+		val commands =
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"82bd357a-4db0-4269-b30f-ab455cba32c1","kind":"contact_create","display_name":"Ada Lovelace","phones":[{"value":"+44 20 1234","label":"mobile"}],"emails":[{"value":"ada@example.com","label":"work"}],"organization":"Analytical Engines","job_title":"Programmer","notes":"Introduced by Charles","birthday":"--12-10","relationships":[{"name":"Charles Babbage","label":"colleague"}],"created_at":30,"expires_at":300}""",
+					"""{"id":"0edb6db4-b2ba-4be5-85ec-e35167147210","kind":"contact_edit","contact_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","emails":[{"value":"ada@lovelace.example"}],"created_at":40,"expires_at":400}""",
+				),
+			)
+
+		assertEquals(listOf("contact_create", "contact_edit"), commands.map(PhoneDeviceCommand::kind))
+		assertEquals("Ada Lovelace", commands.first().contactDraft?.displayName)
+		assertEquals("+44 20 1234", commands.first().contactDraft?.phones?.single()?.value)
+		assertEquals("--12-10", commands.first().contactDraft?.birthday)
+		assertEquals("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", commands.last().contactId)
+		assertEquals("ada@lovelace.example", commands.last().contactDraft?.emails?.single()?.value)
+	}
+
+	@Test
 	fun `drops malformed ids kinds schemes and oversized data`() {
 		val rows =
 			listOf(
@@ -35,6 +53,10 @@ class PhoneDeviceCommandsTest {
 				"""{"id":"358d809c-05e0-4e72-9ec8-479dcc90de5d","kind":"message_compose","body":"${"x".repeat(4_001)}","expires_at":100}""",
 				"""{"id":"41a43152-d07a-4e1b-b30f-4e378535a12e","kind":"call_prepare","phone_number":"123","confirmation_policy":"silent","expires_at":100}""",
 				"""{"id":"41a43152-d07a-4e1b-b30f-4e378535a12e","kind":"call_prepare","phone_number":"123","requested_by":42,"expires_at":100}""",
+				"""{"id":"82bd357a-4db0-4269-b30f-ab455cba32c1","kind":"contact_create","expires_at":100}""",
+				"""{"id":"82bd357a-4db0-4269-b30f-ab455cba32c1","kind":"contact_create","emails":[{"value":"not an email"}],"expires_at":100}""",
+				"""{"id":"82bd357a-4db0-4269-b30f-ab455cba32c1","kind":"contact_create","birthday":"2025-02-29","expires_at":100}""",
+				"""{"id":"0edb6db4-b2ba-4be5-85ec-e35167147210","kind":"contact_edit","contact_id":"content://contacts/1","display_name":"Ada","expires_at":100}""",
 			)
 
 		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())

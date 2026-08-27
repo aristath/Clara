@@ -38,6 +38,8 @@ describe("image tools", () => {
 		expect(names).toContain("phone_contact_search")
 		expect(names).toContain("phone_contact_resolve")
 		expect(names).toContain("phone_contact_duplicate_candidates")
+		expect(names).toContain("phone_contact_create")
+		expect(names).toContain("phone_contact_edit")
 		expect(names).toContain("phone_person_link")
 	})
 

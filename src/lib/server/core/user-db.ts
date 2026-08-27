@@ -203,7 +203,7 @@ function buildHandle(db: DatabaseType) {
 	  CREATE TABLE IF NOT EXISTS phone_device_commands (
 	    id            TEXT PRIMARY KEY,
 	    device_pubkey TEXT NOT NULL,
-	    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare')),
+	    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit')),
 	    payload_json  TEXT NOT NULL,
 	    status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'executed', 'denied', 'expired', 'failed')),
 	    requested_by  TEXT NOT NULL DEFAULT 'clara',
@@ -226,6 +226,40 @@ function buildHandle(db: DatabaseType) {
 	}
 	if (!phoneDeviceCommandCols.some((col) => col.name === "completed_by")) {
 		db.exec(`ALTER TABLE phone_device_commands ADD COLUMN completed_by TEXT`)
+	}
+	const phoneDeviceCommandSchema = db
+		.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'phone_device_commands'`)
+		.pluck()
+		.get() as string
+	if (!phoneDeviceCommandSchema.includes("'contact_create'")) {
+		db.transaction(() => {
+			db.exec(`ALTER TABLE phone_device_commands RENAME TO phone_device_commands_legacy`)
+			db.exec(`
+				CREATE TABLE phone_device_commands (
+				  id            TEXT PRIMARY KEY,
+				  device_pubkey TEXT NOT NULL,
+				  kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit')),
+				  payload_json  TEXT NOT NULL,
+				  status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'executed', 'denied', 'expired', 'failed')),
+				  requested_by  TEXT NOT NULL DEFAULT 'clara',
+				  confirmation_policy TEXT NOT NULL DEFAULT 'always',
+				  completed_by  TEXT,
+				  created_at    INTEGER NOT NULL,
+				  expires_at    INTEGER NOT NULL,
+				  completed_at  INTEGER,
+				  result_json   TEXT
+				)
+			`)
+			db.exec(`
+				INSERT INTO phone_device_commands
+				(id, device_pubkey, kind, payload_json, status, requested_by, confirmation_policy, completed_by,
+				 created_at, expires_at, completed_at, result_json)
+				SELECT id, device_pubkey, kind, payload_json, status, requested_by, confirmation_policy, completed_by,
+				       created_at, expires_at, completed_at, result_json
+				FROM phone_device_commands_legacy
+			`)
+			db.exec(`DROP TABLE phone_device_commands_legacy`)
+		})()
 	}
 	db.exec(
 		`CREATE INDEX IF NOT EXISTS idx_phone_device_commands_device_status ON phone_device_commands(device_pubkey, status, created_at)`,
