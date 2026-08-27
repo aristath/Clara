@@ -155,7 +155,14 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		calendar: {
-			list: () => request<{ entries: CalendarEntry[] }>("/api/calendar"),
+			list: (opts?: { query?: string; from?: number; to?: number }) => {
+				const search = new URLSearchParams()
+				if (opts?.query) search.set("q", opts.query)
+				if (opts?.from !== undefined) search.set("from", String(opts.from))
+				if (opts?.to !== undefined) search.set("to", String(opts.to))
+				const query = search.size > 0 ? `?${search.toString()}` : ""
+				return request<{ entries: CalendarEntry[]; truncated: boolean }>(`/api/calendar${query}`)
+			},
 		},
 
 		todos: {

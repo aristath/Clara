@@ -85,6 +85,11 @@ export interface EventOccurrence {
 	recurring: boolean
 }
 
+export interface EventOccurrenceQueryResult {
+	occurrences: EventOccurrence[]
+	truncated: boolean
+}
+
 interface EventItemRow {
 	id: number
 	title: string
@@ -103,6 +108,12 @@ export interface EventHandle {
 	deleteItem(id: number): boolean
 	getItem(id: number): EventItem | null
 	queryItems(input: { query?: string }): EventItem[]
+	queryOccurrences(input: {
+		query?: string
+		from: JsonObject
+		to: JsonObject
+		limit?: number
+	}): EventOccurrenceQueryResult
 	listOccurrences(input: { query?: string; from: JsonObject; to: JsonObject }): EventOccurrence[]
 }
 
@@ -193,6 +204,30 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 	  ORDER BY id ASC
 	`)
 
+	const queryOccurrences = (input: {
+		query?: string
+		from: JsonObject
+		to: JsonObject
+		limit?: number
+	}): EventOccurrenceQueryResult => {
+		const query = typeof input.query === "string" ? input.query.trim() : ""
+		const range = normalizedQueryRange(input.from, input.to)
+		const limit = occurrenceLimit(input.limit)
+		const items = (listItems.all() as EventItemRow[]).map(mapEventItem)
+		const suppressions = recurrenceExceptionSuppressions(items)
+		let truncated = false
+		const occurrences = items
+			.filter((item) => !query || itemMatchesQuery(item, query))
+			.flatMap((item) => {
+				const expanded = expandOccurrences(item, range, suppressedStarts(item, suppressions), limit + 1)
+				truncated ||= expanded.truncated
+				return expanded.occurrences
+			})
+			.sort((a, b) => compareDateObjects(a.at, b.at) || a.itemId - b.itemId)
+		if (occurrences.length > limit) truncated = true
+		return { occurrences: occurrences.slice(0, limit), truncated }
+	}
+
 	return {
 		db,
 		createItem(input) {
@@ -229,15 +264,9 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 				.map(mapEventItem)
 				.filter((item) => !query || itemMatchesQuery(item, query))
 		},
+		queryOccurrences,
 		listOccurrences(input) {
-			const query = typeof input.query === "string" ? input.query.trim() : ""
-			const range = normalizedQueryRange(input.from, input.to)
-			const items = (listItems.all() as EventItemRow[]).map(mapEventItem)
-			const suppressions = recurrenceExceptionSuppressions(items)
-			return items
-				.filter((item) => !query || itemMatchesQuery(item, query))
-				.flatMap((item) => expandOccurrences(item, range, suppressedStarts(item, suppressions)))
-				.sort((a, b) => compareDateObjects(a.at, b.at) || a.itemId - b.itemId)
+			return queryOccurrences(input).occurrences
 		},
 	}
 }
@@ -269,16 +298,20 @@ function expandOccurrences(
 	item: EventItem,
 	range: { fromMs: number; toMs: number },
 	suppressed: ReadonlySet<number> = new Set(),
-): EventOccurrence[] {
+	limit = DEFAULT_OCCURRENCE_LIMIT,
+): EventOccurrenceQueryResult {
 	const extension = recurrenceSetExtension(item)
-	if (extension?.cancelled) return []
+	if (extension?.cancelled) return { occurrences: [], truncated: false }
 	const extensionApplies = recurrenceExtensionApplies(item.recurrence, extension)
 	const rules = recurrenceRules(item.recurrence, extension, extensionApplies)
 	const additionalDates = extensionApplies ? (extension?.additionalDates ?? []) : []
 	if (!rules.length && !additionalDates.length) {
-		return itemOverlapsRange(item, range)
-			? [occurrenceFromItem(item, item.at, extension?.exceptionOf !== undefined)]
-			: []
+		return {
+			occurrences: itemOverlapsRange(item, range)
+				? [occurrenceFromItem(item, item.at, extension?.exceptionOf !== undefined)]
+				: [],
+			truncated: false,
+		}
 	}
 
 	const dtstart = recurrenceStartDate(item.at, range.fromMs)
@@ -294,27 +327,43 @@ function expandOccurrences(
 		set.exrule(recurrenceRuleForItem(rule, dtstart))
 	for (const date of extensionApplies ? (extension?.excludedDates ?? []) : [])
 		set.exdate(new Date(epochToFloatingMs(date, timeZone)))
-	const dates = set.between(searchFrom, searchTo, true)
+	const dates = set.between(searchFrom, searchTo, true, (_date, length) => length < limit + 1)
+	const truncated = dates.length > limit
 
-	return dates
-		.map((date) => {
-			const at = floatingDateToObject(date.getTime(), item.at)
-			return occurrenceFromItem(item, at, true)
-		})
-		.filter((occurrence) => {
-			return runCatchingOccurrence(() => {
-				const atMs = dateObjectToMs(occurrence.at, "at", "start")
-				if (suppressed.has(atMs)) return false
-				return occurrenceOverlapsRange(
-					atMs,
-					occurrence.allDay,
-					occurrence.duration,
-					range,
-					timeZonePart(occurrence.at),
-				)
+	return {
+		occurrences: dates
+			.slice(0, limit)
+			.map((date) => {
+				const at = floatingDateToObject(date.getTime(), item.at)
+				return occurrenceFromItem(item, at, true)
 			})
-		})
+			.filter((occurrence) => {
+				return runCatchingOccurrence(() => {
+					const atMs = dateObjectToMs(occurrence.at, "at", "start")
+					if (suppressed.has(atMs)) return false
+					return occurrenceOverlapsRange(
+						atMs,
+						occurrence.allDay,
+						occurrence.duration,
+						range,
+						timeZonePart(occurrence.at),
+					)
+				})
+			}),
+		truncated,
+	}
 }
+
+function occurrenceLimit(value: number | undefined): number {
+	if (value === undefined) return DEFAULT_OCCURRENCE_LIMIT
+	if (!Number.isSafeInteger(value) || value <= 0 || value > MAX_OCCURRENCE_LIMIT) {
+		throw new Error(`occurrence limit must be between 1 and ${MAX_OCCURRENCE_LIMIT}`)
+	}
+	return value
+}
+
+const DEFAULT_OCCURRENCE_LIMIT = 20_000
+const MAX_OCCURRENCE_LIMIT = 100_000
 
 interface RecurrenceSetExtension {
 	sourceIds: string[]

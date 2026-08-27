@@ -27,6 +27,7 @@ const datedTodo: CalendarEntry = {
 	duration: "PT0S",
 	metadata: {},
 	recurrence: null,
+	recurring: false,
 	done: false,
 	blocked: false,
 	priority: "high",
