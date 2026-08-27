@@ -22,7 +22,20 @@ data class PendingUpload(
 	val overwrite: Boolean = false,
 	val chatContextSource: String? = null,
 	val transcribeAudio: Boolean = false,
+	val transcriptionProfile: AudioTranscriptionProfile? = null,
 )
+
+enum class AudioTranscriptionProfile(
+	val wireName: String,
+) {
+	VOICE_NOTE("voice_note"),
+	MEETING("meeting"),
+	;
+
+	companion object {
+		fun fromWireName(value: String?): AudioTranscriptionProfile? = entries.firstOrNull { it.wireName == value }
+	}
+}
 
 enum class UploadPurpose {
 	ARTIFACT,
@@ -64,6 +77,7 @@ class PipeFileUpload(
 					sha256,
 					pending.overwrite,
 					pending.transcribeAudio,
+					pending.transcriptionProfile,
 				),
 				pending.uploadId,
 			)
@@ -152,6 +166,7 @@ class PipeFileUpload(
 		fileSha256: String,
 		overwrite: Boolean,
 		transcribeAudio: Boolean,
+		transcriptionProfile: AudioTranscriptionProfile?,
 	) = buildJsonObject {
 		put("t", "file.put")
 		put("uploadId", uploadId)
@@ -163,6 +178,7 @@ class PipeFileUpload(
 		put("fileSha256", fileSha256)
 		put("overwrite", overwrite)
 		if (transcribeAudio) put("transcribeAudio", true)
+		if (transcriptionProfile != null) put("transcriptionProfile", transcriptionProfile.wireName)
 	}
 
 	private fun filePutChunkFrame(uploadId: String, offset: Long, data: String, final: Boolean) =
@@ -189,6 +205,9 @@ class PipeFileUpload(
 		}
 		if (pending.transcribeAudio && (pending.source != RemoteFileSource.WORKSPACE || !pending.mimeType.startsWith("audio/"))) {
 			throw FileUploadException("invalid_transcription_source", pending.uploadId)
+		}
+		if (!pending.transcribeAudio && pending.transcriptionProfile != null) {
+			throw FileUploadException("invalid_transcription_profile", pending.uploadId)
 		}
 	}
 
