@@ -91,17 +91,18 @@ class ClipboardReviewActivityInstrumentedTest {
 
 	@Test
 	fun sensitiveWriteCopiesExactTextWithAndroidsSensitiveMarkerOnlyAfterConfirmation() {
-		seedWrite(WRITE_ID, "  secret\nvalue  ", sensitive = true)
+		val exactText = "  secret\nvalue  "
+		seedWrite(WRITE_ID, exactText, sensitive = true)
 		val observedText = AtomicReference<String?>()
 		val observedSensitive = AtomicReference<Boolean?>()
 		val changed = CountDownLatch(1)
 		val listener =
 			ClipboardManager.OnPrimaryClipChangedListener {
-				observedText.set(clipboard.primaryClip?.getItemAt(0)?.text?.toString())
-				observedSensitive.set(
-					clipboard.primaryClipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false),
-				)
-				changed.countDown()
+				val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+				val sensitive = clipboard.primaryClipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false)
+				observedText.set(text)
+				observedSensitive.set(sensitive)
+				if (text == exactText && sensitive == true) changed.countDown()
 			}
 		clipboard.addPrimaryClipChangedListener(listener)
 		try {
@@ -116,7 +117,7 @@ class ClipboardReviewActivityInstrumentedTest {
 			clipboard.removePrimaryClipChangedListener(listener)
 		}
 
-		assertEquals("  secret\nvalue  ", observedText.get())
+		assertEquals(exactText, observedText.get())
 		assertEquals(true, observedSensitive.get())
 		MirrorDb(context).use { db ->
 			val result = db.pendingOutbox().single { it.op == "phone.device.command.result" }
