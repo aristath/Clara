@@ -294,7 +294,7 @@ fun ChatSurface(
 						uploadError = "Clara returned invalid attachment metadata"
 					}
 				} else {
-					uploadError = result.exceptionOrNull()?.message ?: "Image upload failed"
+					uploadError = uploadFailureMessage(pending, result.exceptionOrNull())
 				}
 				activeUpload = null
 				uploadJob = null
@@ -1307,12 +1307,36 @@ internal fun externalContextFromUpload(
 				buildString {
 					append("Voice note audio available in Clara Files at @/$path")
 					if (transcript.isNotEmpty()) append("\n\nTranscript:\n$transcript")
+					else if (result.string("transcriptionStatus") == "no_speech") append("\n\nNo speech was detected in the recording.")
 				}
 			} else {
 				"Shared ${pending.mimeType} file available in Clara Files at @/$path"
 			},
 		capturedAt = capturedAt,
 	)
+}
+
+internal fun uploadFailureMessage(
+	pending: PendingUpload,
+	error: Throwable?,
+): String {
+	val reason = error?.message.orEmpty()
+	if (!pending.transcribeAudio) return error?.message ?: "Attachment upload failed"
+	return when (reason) {
+		"transcription_busy" -> "Clara is already transcribing other audio. The voice note remains here; retry shortly."
+		"transcription_unavailable", "transcription_model_unavailable" ->
+			"Clara’s speech model is unavailable on the box. The voice note remains here; retry after it is restored."
+		"transcription_model_checksum_mismatch" ->
+			"Clara refused an unverified speech model. The voice note remains here; restore the configured model and retry."
+		"transcription_timeout" -> "Transcription took too long. The voice note remains here and can be retried."
+		"audio_too_long" -> "This voice note is longer than the 30-minute transcription limit."
+		"audio_size_invalid" -> "This voice note exceeds Clara’s 64 MB transcription limit."
+		"transcript_too_large", "transcription_output_too_large" ->
+			"Clara stopped unusually large transcription output. The voice note remains here; retry or discard it."
+		"audio_invalid", "unsupported_audio", "transcription_failed" ->
+			"Clara could not read this voice note. The recording remains here; play it back, then retry or discard it."
+		else -> "Couldn’t upload and transcribe the voice note${if (reason.isBlank()) "." else ": $reason"}"
+	}
 }
 
 internal fun parseChatSettings(

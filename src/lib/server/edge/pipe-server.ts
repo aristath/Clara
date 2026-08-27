@@ -29,7 +29,7 @@ import { loginWithPin } from "$lib/server/core/auth"
 import { getChatRun, streamChatRun } from "$lib/server/chat/run-state"
 import { getAsset, getAssetPath } from "$lib/server/chat/assets"
 import { openWorkspaceReadStream } from "$lib/server/files/workspace"
-import { appendPipeUpload, beginPipeUpload, cancelPipeUpload, UploadError } from "./uploads"
+import { abortPipeUpload, appendPipeUpload, beginPipeUpload, cancelPipeUpload, UploadError } from "./uploads"
 
 export interface PipeServer {
 	port: number
@@ -52,6 +52,7 @@ interface ConnectionState {
 	streamGeneration: number
 	activeStream: ReadableStreamDefaultReader<Uint8Array> | null
 	activeFiles: Map<number, ReadStream>
+	activeUploads: Set<string>
 }
 
 function makeConnection(socket: Socket): ConnectionState {
@@ -69,6 +70,7 @@ function makeConnection(socket: Socket): ConnectionState {
 		streamGeneration: 0,
 		activeStream: null,
 		activeFiles: new Map(),
+		activeUploads: new Set(),
 	}
 }
 
@@ -88,6 +90,7 @@ function socketEnd(conn: ConnectionState): void {
 	conn.closing = true
 	cancelActiveStream(conn)
 	cancelActiveFiles(conn)
+	cancelActiveUploads(conn)
 	if (conn.socket.destroyed) return
 	try {
 		conn.socket.end()
@@ -141,7 +144,16 @@ function startPipeServer(port: number): Promise<PipeServer> {
 					// finish before any sync/write frame already waiting behind it.
 					// Stream relays detach after subscription setup, so they never
 					// block control frames such as chat.stop, ping, or bye.
-					conn.inputChain = conn.inputChain.then(() => handleFrame(conn, frame)).catch(() => socketEnd(conn))
+					if (frame.t === "file.put.cancel" && conn.phase === "ready") {
+						// A final voice-note chunk can spend minutes in local transcription.
+						// Process its explicit cancellation out of band so it can abort that
+						// work instead of waiting behind the request it needs to cancel.
+						void handleFilePutCancel(conn, frame).catch(() => socketEnd(conn))
+					} else {
+						conn.inputChain = conn.inputChain
+							.then(() => handleFrame(conn, frame))
+							.catch(() => socketEnd(conn))
+					}
 				}
 			} catch (err) {
 				if (err instanceof PipeFrameError && err.fatal) {
@@ -155,11 +167,13 @@ function startPipeServer(port: number): Promise<PipeServer> {
 			conn.closing = true
 			cancelActiveStream(conn)
 			cancelActiveFiles(conn)
+			cancelActiveUploads(conn)
 		})
 		socket.on("error", () => {
 			conn.closing = true
 			cancelActiveStream(conn)
 			cancelActiveFiles(conn)
+			cancelActiveUploads(conn)
 		})
 	})
 	server.on("tlsClientError", (err, socket) => {
@@ -234,6 +248,7 @@ async function handleFilePut(conn: ConnectionState, frame: PipeFrame): Promise<v
 				sizeBytes: numberField(frame.sizeBytes),
 				fileSha256: stringField(frame.fileSha256),
 				overwrite: frame.overwrite === true,
+				transcribeAudio: frame.transcribeAudio === true,
 			}),
 		)
 		sendFrame(conn, { t: "file.put.ack", req: frame.seq, ...ack })
@@ -244,6 +259,9 @@ async function handleFilePut(conn: ConnectionState, frame: PipeFrame): Promise<v
 
 async function handleFilePutChunk(conn: ConnectionState, frame: PipeFrame): Promise<void> {
 	if (!readyUser(conn, frame)) return
+	const uploadId = stringField(frame.uploadId)
+	const final = frame.final === true
+	if (final) conn.activeUploads.add(uploadId)
 	try {
 		const encoded = stringField(frame.data)
 		if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
@@ -251,18 +269,20 @@ async function handleFilePutChunk(conn: ConnectionState, frame: PipeFrame): Prom
 		}
 		const data = Buffer.from(encoded, "base64")
 		const ack = await runWithUserContext(conn.deviceUser!, () =>
-			appendPipeUpload(
-				conn.deviceUser!,
-				stringField(frame.uploadId),
-				numberField(frame.offset),
-				data,
-				frame.final === true,
-			),
+			appendPipeUpload(conn.deviceUser!, uploadId, numberField(frame.offset), data, final),
 		)
 		sendFrame(conn, { t: "file.put.ack", req: frame.seq, ...ack })
 	} catch (err) {
 		sendUploadReject(conn, frame, err)
+	} finally {
+		if (final) conn.activeUploads.delete(uploadId)
 	}
+}
+
+function cancelActiveUploads(conn: ConnectionState): void {
+	if (!conn.deviceUser) return
+	for (const uploadId of conn.activeUploads) abortPipeUpload(conn.deviceUser, uploadId)
+	conn.activeUploads.clear()
 }
 
 async function handleFilePutCancel(conn: ConnectionState, frame: PipeFrame): Promise<void> {

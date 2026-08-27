@@ -9,15 +9,17 @@ import { errorMessage, modelCapabilitiesFor, recommendedModels } from "@clara/sh
 import { readChatEmbeddingStats } from "$lib/server/chat/search"
 import { appRoot } from "$lib/server/core/app-root"
 import packageMetadata from "../../../../../package.json"
+import { audioTranscriptionStatus } from "$lib/server/audio/transcription"
 
 const execFileAsync = promisify(execFile)
 
 export async function GET() {
 	const settings = expandSettings(await loadSettings())
-	const [health, disk, mcpResult] = await Promise.allSettled([
+	const [health, disk, mcpResult, audioTranscription] = await Promise.allSettled([
 		checkLLMHealth(settings.llmBaseUrl, settings.llmApiKey),
 		readDisk(),
 		getOrCreatePool(settings.mcpServers ?? []),
+		audioTranscriptionStatus(),
 	])
 	const llm =
 		health.status === "fulfilled" ? health.value : { ok: false, models: [], error: errorMessage(health.reason) }
@@ -34,6 +36,10 @@ export async function GET() {
 			memoryContext: settings.memoryContext ?? null,
 		},
 		llm,
+		audioTranscription:
+			audioTranscription.status === "fulfilled"
+				? audioTranscription.value
+				: { ok: false, reason: errorMessage(audioTranscription.reason) },
 		defaultModelCapabilities: modelCapabilitiesFor(model),
 		recommendedModels: recommendedModels(llm.models),
 		memory: {

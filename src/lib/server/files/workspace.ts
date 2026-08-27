@@ -41,6 +41,17 @@ const IMAGE_TYPES: Record<string, string> = {
 	".webp": "image/webp",
 }
 
+const AUDIO_TYPES: Record<string, string> = {
+	".aac": "audio/aac",
+	".flac": "audio/flac",
+	".m4a": "audio/mp4",
+	".mp3": "audio/mpeg",
+	".oga": "audio/ogg",
+	".ogg": "audio/ogg",
+	".opus": "audio/ogg",
+	".wav": "audio/wav",
+}
+
 const PROTECTED_PATHS = [
 	/^\.sessions\.sqlite(?:-.+)?$/,
 	/^edge(?:\/|$)/,
@@ -226,6 +237,21 @@ export async function openWorkspaceReadStream(path: string) {
 	}
 }
 
+/** Validated internal path and metadata for server-side media processors. */
+export async function inspectWorkspaceFile(path: string) {
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), mustExist: true })
+	assertNotProtected(target.relative)
+	const info = await stat(target.absolute)
+	if (!info.isFile()) throw new Error("Path is not a file")
+	return {
+		path: target.relative,
+		absolutePath: target.absolute,
+		filename: basename(target.absolute),
+		sizeBytes: info.size,
+		mimeType: mimeTypeFor(target.absolute),
+	}
+}
+
 /** Atomically publish a verified staging file without buffering it in memory. */
 export async function publishWorkspaceStagedFile(
 	path: string,
@@ -269,6 +295,7 @@ async function fileHasSha256(path: string, expected: string): Promise<boolean> {
 export function mimeTypeFor(path: string): string {
 	const extension = extname(path).toLowerCase()
 	if (IMAGE_TYPES[extension]) return IMAGE_TYPES[extension]
+	if (AUDIO_TYPES[extension]) return AUDIO_TYPES[extension]
 	if (isTextLike(path)) return "text/plain; charset=utf-8"
 	return "application/octet-stream"
 }

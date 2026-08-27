@@ -8,6 +8,9 @@ selects. Up to 16 distinct files can be selected in one picker action. Photo,
 document, QR, and OCR behavior is defined in
 [Android capture](android-capture.md).
 
+Voice recording, playback, cancellation, box-side transcription, privacy, and
+recovery are specified in [Android voice notes](android-voice-notes.md).
+
 Android's share sheet is a second entry point for the same workflow. Shared
 text, links, one file, or several files open a new Clara chat. `content://`
 streams are copied immediately into Clara's durable private staging area so the

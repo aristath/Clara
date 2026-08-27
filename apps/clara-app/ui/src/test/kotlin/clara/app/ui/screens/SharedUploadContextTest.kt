@@ -85,4 +85,50 @@ class SharedUploadContextTest {
 			context.text,
 		)
 	}
+
+	@Test
+	fun `voice-note context reports valid recordings where the model detected no speech`() {
+		val pending =
+			PendingUpload(
+				file = File("voice"),
+				source = RemoteFileSource.WORKSPACE,
+				purpose = UploadPurpose.CHAT,
+				path = "Incoming/Android/id/silence.m4a",
+				filename = "silence.m4a",
+				mimeType = "audio/mp4",
+				chatContextSource = "android_voice_note",
+				transcribeAudio = true,
+			)
+		val context =
+			externalContextFromUpload(
+				pending,
+				buildJsonObject {
+					put("path", pending.path)
+					put("transcriptionStatus", "no_speech")
+				},
+			)
+
+		assertEquals(
+			"Voice note audio available in Clara Files at @/Incoming/Android/id/silence.m4a\n\nNo speech was detected in the recording.",
+			context?.text,
+		)
+	}
+
+	@Test
+	fun `voice-note transcription failures remain actionable and retryable`() {
+		val pending = PendingUpload(file = File("voice"), source = RemoteFileSource.WORKSPACE, transcribeAudio = true)
+
+		assertEquals(
+			"Clara’s speech model is unavailable on the box. The voice note remains here; retry after it is restored.",
+			uploadFailureMessage(pending, IllegalStateException("transcription_unavailable")),
+		)
+		assertEquals(
+			"Transcription took too long. The voice note remains here and can be retried.",
+			uploadFailureMessage(pending, IllegalStateException("transcription_timeout")),
+		)
+		assertEquals(
+			"This voice note exceeds Clara’s 64 MB transcription limit.",
+			uploadFailureMessage(pending, IllegalStateException("audio_size_invalid")),
+		)
+	}
 }

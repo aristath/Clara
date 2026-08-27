@@ -416,6 +416,8 @@ export interface FilePutFrame extends PipeFrame {
 	sizeBytes: number
 	fileSha256: string
 	overwrite?: boolean
+	/** Request private box-side speech transcription before verified workspace publication. */
+	transcribeAudio?: boolean
 }
 
 export interface FilePutChunkFrame extends PipeFrame {
