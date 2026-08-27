@@ -2,6 +2,8 @@ import { json, type RequestHandler } from "$lib/server/http-kit"
 import { getAppHandle } from "$lib/server/core/app-db/index"
 import { runWithUserContext } from "$lib/server/core/users"
 import { purgePhoneNotificationsForDevice } from "$lib/server/phone-notifications/store"
+import { purgePhoneCalendarData } from "$lib/server/phone-calendar/sync"
+import { purgePhoneContactsForDevice } from "$lib/server/phone-contacts/store"
 
 interface DeviceView {
 	id: number
@@ -37,7 +39,11 @@ export const POST: RequestHandler = () => {
 	const devices = app.listDevices().filter((device) => !device.revoked)
 	const count = app.revokeAllDevices()
 	for (const device of devices) {
-		runWithUserContext(device.user, () => purgePhoneNotificationsForDevice(device.pubkey))
+		runWithUserContext(device.user, () => {
+			purgePhoneNotificationsForDevice(device.pubkey)
+			purgePhoneCalendarData({ scope: "all" }, device.pubkey)
+			purgePhoneContactsForDevice(device.pubkey)
+		})
 	}
 	return json({ revoked: count })
 }

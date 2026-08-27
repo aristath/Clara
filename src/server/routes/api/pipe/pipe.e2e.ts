@@ -879,13 +879,80 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		expect(JSON.stringify(messages[0].content)).toContain("edited question")
 	})
 
+	it("publishes a field-scoped contact snapshot atomically over the authenticated pipe", async () => {
+		const configure = await write(
+			"phone.contact.configure",
+			{ enabled: true, mode: "all", fields: ["names", "phone_numbers"] },
+			"e2e-contact-configure-0001",
+		)
+		expect(configure).toMatchObject({
+			ok: true,
+			ref: { enabled: true, mode: "all", fields: ["names", "phone_numbers"] },
+		})
+		const scanId = "11111111-1111-4111-8111-111111111111"
+		expect(await write("phone.contact.scan.begin", { scanId }, "e2e-contact-scan-begin-0001")).toMatchObject({
+			ok: true,
+			ref: { scanId, resumed: false },
+		})
+		const contact = {
+			id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+			schemaVersion: 1,
+			displayName: "Alex Example",
+			name: { given: "Alex", family: "Example" },
+			phones: [{ number: "+30 111 222", normalizedNumber: "30111222", label: "Mobile", isPrimary: true }],
+			sourceUpdatedAt: 1_787_700_000_000,
+			observedAt: 1_787_700_001_000,
+		}
+		const batch = await write(
+			"phone.contact.batch",
+			{ scanId, batchIndex: 0, contacts: [contact] },
+			"e2e-contact-scan-batch-0001",
+		)
+		expect(batch).toMatchObject({ ok: true, ref: { accepted: 1, duplicate: false } })
+		const replay = await write(
+			"phone.contact.batch",
+			{ scanId, batchIndex: 0, contacts: [contact] },
+			"e2e-contact-scan-batch-0001",
+		)
+		expect({ ok: replay.ok, ref: replay.ref }).toEqual({ ok: batch.ok, ref: batch.ref })
+		expect(
+			await write(
+				"phone.contact.scan.finish",
+				{ scanId, batchCount: 1, contactCount: 1 },
+				"e2e-contact-scan-finish-0001",
+			),
+		).toMatchObject({ ok: true, ref: { published: 1, removed: 0 } })
+
+		const rejectedScanId = "22222222-2222-4222-8222-222222222222"
+		expect(
+			await write("phone.contact.scan.begin", { scanId: rejectedScanId }, "e2e-contact-scan-begin-0002"),
+		).toMatchObject({ ok: true })
+		expect(
+			await write(
+				"phone.contact.batch",
+				{
+					scanId: rejectedScanId,
+					batchIndex: 0,
+					contacts: [{ ...contact, emails: [{ address: "alex@example.test" }] }],
+				},
+				"e2e-contact-scan-batch-0002",
+			),
+		).toMatchObject({ ok: false, error: "contact_field_not_approved", retryable: false })
+	})
+
 	it("revocation forces re-pairing (G3 lost-device path)", async () => {
+		const [{ runWithUserContext }, { listPhoneContacts }] = await Promise.all([
+			import("$lib/server/core/users"),
+			import("$lib/server/phone-contacts/store"),
+		])
+		expect(runWithUserContext("ari", () => listPhoneContacts(phonePubkey))).toHaveLength(1)
 		// Find the device and revoke it through the web API.
 		const { devices } = await json<{ devices: { id: number; label: string }[] }>(await api("/api/pipe/devices"))
 		const mine = devices.find((d) => d.label === phoneLabel)
 		expect(mine).toBeDefined()
 		const revoke = await api(`/api/pipe/devices/${mine!.id}/revoke`, { method: "POST", body: "{}" })
 		expect(revoke.ok).toBe(true)
+		expect(runWithUserContext("ari", () => listPhoneContacts(phonePubkey))).toEqual([])
 
 		// New connection: auth WITHOUT pin must be dropped (registry has no live device for this pubkey).
 		const c2 = await openClient()
