@@ -1,0 +1,73 @@
+# Android alarms and timers
+
+Clara can create alarms and start countdown timers in the Android clock app the
+user has chosen. These are phone actions, not Clara calendar events or Clara
+todo reminders: Core keeps its existing calendar and todo models unchanged and
+uses Android's standard clock contract only when the user asks for a device
+alarm or timer.
+
+## User flow
+
+Conversation exposes two Core tools:
+
+- `phone_alarm_set` accepts a phone-local 24-hour time, an optional label, and
+  optional distinct repeat weekdays. With no weekdays it creates a one-time
+  alarm at the next occurrence.
+- `phone_timer_start` accepts a whole duration from 1 second through 24 hours
+  and an optional label.
+
+Core validates and durably queues the request for one owned, non-revoked paired
+phone. The Android app receives it only through the authenticated v3 onion
+Pipe. A private notification shows the exact time or duration, repeat schedule,
+and label. **Cancel** records a durable denial and does nothing to the clock.
+**Continue** is required for every request; there is no silent or preauthorized
+clock-action mode.
+
+After confirmation, Android invokes the selected clock app with
+`AlarmClock.ACTION_SET_ALARM` or `AlarmClock.ACTION_SET_TIMER`. Clara asks the
+clock app to skip its second confirmation screen because the user has already
+confirmed the complete immutable request in Clara. Clara never selects a clock
+package, edits the clock app's private data, or implements a competing alarm
+database.
+
+## Authority and reliability
+
+The app declares Android's normal `com.android.alarm.permission.SET_ALARM`
+permission. It does not request exact-alarm special access for these delegated
+clock actions. The durable device-command record has an expiry, is de-duplicated
+while pending, is bound to the paired device key, and accepts a terminal result
+only from that device. Interrupted confirmations fail closed and are never
+replayed as successful actions.
+
+`phone_device_command_status` reports `pending_confirmation`, `executed`,
+`denied`, `expired`, or `failed`. Executed means the selected clock app accepted
+the standard Android intent. If no compatible clock app exists, Android reports
+a failure to Core. Removing Clara does not delete alarms or timers already
+owned by the clock app.
+
+## Verification
+
+Core tests cover schema migration, tool discovery, device ownership, value
+bounds, canonical repeat-day ordering, de-duplication, expiry, and authenticated
+results. Android unit and instrumented tests cover hostile payload rejection,
+exact notification content, denial, intent action and extras, permission
+declaration, component neutrality, and durable outbox reporting.
+
+The disposable-emulator release gate can exercise a real timer through the
+production Tor Pipe and exact signed, minified APK:
+
+```sh
+cd apps/clara-app
+ANDROID_SERIAL=emulator-5554 \
+CLARA_RELEASE_SMOKE_COMMAND=timer \
+./scripts/test-release-clara.sh
+```
+
+That variant clears only the disposable emulator's selected clock app before
+and after the test, confirms the phone notification through Android UI
+automation, proves the clock app owns a live scheduled timer, verifies Core's
+terminal result, and revokes the temporary paired device.
+
+Android's alarm and timer intent contract is documented in the
+[common intents guide](https://developer.android.com/guide/components/intents-common#Clock)
+and the [`AlarmClock` API reference](https://developer.android.com/reference/android/provider/AlarmClock).
