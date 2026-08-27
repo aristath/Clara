@@ -76,4 +76,21 @@ class AndroidInvocationTest {
 		assertEquals(AppDestination.CONNECT, request(AndroidInvocationKind.STATUS).destination)
 		assertNull(request(AndroidInvocationKind.AGENDA).mimeType)
 	}
+
+	@Test
+	fun `quick todo turns shared text into a bounded title and description`() {
+		val invocation =
+			normalizeInvocation(
+				RawAndroidInvocation(
+					kind = AndroidInvocationKind.QUICK_TODO,
+					text = listOf("Buy oat milk\nTwo cartons\nUnsweetened"),
+					capturedAt = 1,
+				),
+			)
+
+		assertEquals(AppDestination.TODOS, invocation.destination)
+		assertTrue(invocation.createTodo)
+		assertEquals("Buy oat milk", invocation.todoTitle)
+		assertEquals("Two cartons\nUnsweetened", invocation.todoDescription)
+	}
 }

@@ -5,17 +5,25 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.ZoneId
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 
 class TodoDraftTest {
 	@Test
 	fun `todo validation rejects missing title and malformed dates`() {
 		assertEquals("A title is required", TodoDraft().validationError())
-		assertEquals("Use YYYY-MM-DD HH:MM for the due date", TodoDraft(title = "Call", due = "tomorrow").validationError())
+		assertEquals("Choose a valid due date and time", TodoDraft(title = "Call", due = "tomorrow").validationError())
+		assertNull(TodoDraft(title = "Call", due = "2026-08-25").validationError())
 		assertNull(TodoDraft(title = "Call", due = "2026-08-25 09:30").validationError())
 		assertEquals(
-			"Choose a due date before adding a reminder",
+			"Choose a due time before adding a reminder",
 			TodoDraft(title = "Call", reminderMinutesBefore = 10).validationError(),
+		)
+		assertEquals(
+			"Choose a due time before adding a reminder",
+			TodoDraft(title = "Call", due = "2026-08-25", reminderMinutesBefore = 10).validationError(),
 		)
 	}
 
@@ -34,15 +42,83 @@ class TodoDraftTest {
 		assertEquals("[2,4]", payload["dependencyIds"].toString())
 		assertEquals("9", (payload["dueAt"] as kotlinx.serialization.json.JsonObject)["hour"].toString())
 		assertEquals("60", payload["metadata"]!!.jsonObject["reminderMinutesBefore"].toString())
+		assertEquals(ZoneId.systemDefault().id, payload["dueAt"]!!.jsonObject["timeZone"]!!.toString().trim('"'))
+		val preservedZone = TodoDraft(title = "Call", due = "2026-08-25 09:30", dueTimeZone = "Europe/London").payload()
+		assertEquals("Europe/London", preservedZone["dueAt"]!!.jsonObject["timeZone"]!!.toString().trim('"'))
+	}
+
+	@Test
+	fun `date-only todos stay date-only while recurring todos carry their complete rule`() {
+		val dateOnly = TodoDraft(title = "Renew", due = "2026-08-25").payload()
+		assertTrue("hour" !in dateOnly["dueAt"]!!.jsonObject)
+		assertTrue("timeZone" !in dateOnly["dueAt"]!!.jsonObject)
+
+		val recurring =
+			TodoDraft(
+				title = "Renew",
+				due = "2026-08-25 09:30",
+				recurrence = "monthly",
+				recurrenceInterval = 2,
+				recurrenceCount = 6,
+			).payload()
+		val recurrence = recurring["recurrence"]!!.jsonObject
+		assertEquals("monthly", recurrence["frequency"].toString().trim('"'))
+		assertEquals("2", recurrence["interval"].toString())
+		assertEquals("6", recurrence["count"].toString())
+	}
+
+	@Test
+	fun `advanced recurrence remains intact until the user replaces it`() {
+		val advanced =
+			buildJsonObject {
+				put("@type", "RecurrenceRule")
+				put("frequency", "weekly")
+				put("firstDayOfWeek", "mo")
+			}
+		val payload =
+			TodoDraft(
+				title = "Review",
+				due = "2026-08-25 09:30",
+				recurrence = "custom",
+				originalRecurrence = advanced,
+			).payload()
+
+		assertEquals(advanced, payload["recurrence"])
 	}
 
 	@Test
 	fun `todo drafts round trip through durable storage`() {
 		val draft =
-			TodoDraft("Call", "Bring notes", "urgent", "work, phone", "2026-08-25 09:30", setOf(4, 2), 10)
+			TodoDraft(
+				"Call",
+				"Bring notes",
+				"urgent",
+				"work, phone",
+				"2026-08-25 09:30",
+				setOf(4, 2),
+				10,
+				recurrence = "weekly",
+				recurrenceInterval = 2,
+				recurrenceCount = 5,
+				archived = true,
+			)
 
 		assertEquals(draft, parseStoredTodoDraft(storedTodoDraft(draft)))
 		assertNull(parseStoredTodoDraft("{broken"))
+	}
+
+	@Test
+	fun `sections exclude archived todos from active work and search useful fields`() {
+		val active = todo(1, "Book studio", sortOrder = 20.0)
+		val done = todo(2, "Publish notes", sortOrder = 10.0).copy(done = true)
+		val archived = todo(3, "Old studio quote", sortOrder = 1.0).copy(archived = true)
+		val all = listOf(archived, done, active)
+
+		assertEquals(listOf(1), todoDisplayOrder(all, TodoSection.OPEN).map(TodoRow::id))
+		assertEquals(listOf(2), todoDisplayOrder(all, TodoSection.COMPLETED).map(TodoRow::id))
+		assertEquals(listOf(3), todoDisplayOrder(all, TodoSection.ARCHIVED).map(TodoRow::id))
+		assertEquals(listOf(1), todoDisplayOrder(all, TodoSection.OPEN, "studio").map(TodoRow::id))
+		assertTrue(todoDisplayOrder(all, TodoSection.OPEN, "missing").isEmpty())
 	}
 
 	@Test

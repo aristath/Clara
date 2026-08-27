@@ -20,6 +20,7 @@ class TodoWidgetModelTest {
 				row(2, "Tomorrow", """{"year":2026,"month":8,"day":26,"hour":9,"minute":30}""", sortOrder = 3.0),
 				row(1, "Overdue", """{"year":2026,"month":8,"day":24}""", sortOrder = 2.0),
 				row(4, "Done", """{"year":2026,"month":8,"day":25}""", done = true),
+				row(5, "Archived", null, archived = true),
 			)
 
 		val items = todoWidgetItems(rows)
@@ -51,6 +52,7 @@ class TodoWidgetModelTest {
 		dueAt: String?,
 		priority: String = "normal",
 		done: Boolean = false,
+		archived: Boolean = false,
 		sortOrder: Double = id.toDouble(),
 		dependencyIds: List<Int> = emptyList(),
 	) =
@@ -58,6 +60,7 @@ class TodoWidgetModelTest {
 			put("id", id)
 			put("title", title)
 			put("done", done)
+			if (archived) put("archived_at", 1)
 			put("priority", priority)
 			put("sort_order", sortOrder.toString())
 			put("dependency_ids", buildJsonArray { dependencyIds.forEach(::add) })

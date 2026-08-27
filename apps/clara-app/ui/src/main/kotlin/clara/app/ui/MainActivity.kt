@@ -635,6 +635,8 @@ private fun PairedClaraApp(
 					repository,
 					initialTodoId = requestedEntityId?.takeIf { requestedDestination == AppDestination.TODOS }?.toIntOrNull(),
 					initialCreateRequest = requestedInvocation?.takeIf { it.createTodo }?.id,
+					initialCreateTitle = requestedInvocation?.takeIf { it.createTodo }?.todoTitle,
+					initialCreateDescription = requestedInvocation?.takeIf { it.createTodo }?.todoDescription,
 				)
 			AppDestination.OVERVIEW ->
 				OverviewScreen(

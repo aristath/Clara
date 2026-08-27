@@ -1,5 +1,9 @@
 package clara.app.ui.screens
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,12 +22,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +72,7 @@ import clara.app.ui.components.QuietTab
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
 import clara.app.ui.model.int
+import clara.app.ui.model.long
 import clara.app.ui.model.objectValue
 import clara.app.ui.model.string
 import kotlinx.coroutines.delay
@@ -77,7 +86,10 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 data class TodoRow(
@@ -92,6 +104,9 @@ data class TodoRow(
 	val sortOrder: Double,
 	val reminderMinutesBefore: Int?,
 	val metadata: JsonObject,
+	val archived: Boolean = false,
+	val recurrence: JsonObject? = null,
+	val dueTimeZone: String? = null,
 )
 
 data class TodoDraft(
@@ -103,12 +118,24 @@ data class TodoDraft(
 	val dependencyIds: Set<Int> = emptySet(),
 	val reminderMinutesBefore: Int? = null,
 	val metadata: JsonObject = JsonObject(emptyMap()),
+	val recurrence: String = "none",
+	val recurrenceInterval: Int = 1,
+	val recurrenceCount: Int? = null,
+	val originalRecurrence: JsonObject? = null,
+	val archived: Boolean = false,
+	val dueTimeZone: String? = null,
 ) {
 	fun validationError(): String? =
 		when {
 			title.isBlank() -> "A title is required"
-			due.isNotBlank() && parseDateTime(due) == null -> "Use YYYY-MM-DD HH:MM for the due date"
-			reminderMinutesBefore != null && due.isBlank() -> "Choose a due date before adding a reminder"
+			due.isNotBlank() && parseTodoDue(due) == null -> "Choose a valid due date and time"
+			reminderMinutesBefore != null && parseTodoDue(due)?.time == null -> "Choose a due time before adding a reminder"
+			recurrence != "none" && due.isBlank() -> "Choose a due date before making this repeat"
+			recurrence !in recurrenceChoices.map { it.first } && !(recurrence == "custom" && originalRecurrence != null) ->
+				"Choose a supported repeat frequency"
+			recurrence !in setOf("none", "custom") && recurrenceInterval < 1 -> "Repeat interval must be positive"
+			recurrence !in setOf("none", "custom") && recurrenceCount != null && recurrenceCount < 1 ->
+				"Repeat count must be positive"
 			else -> null
 		}
 
@@ -124,16 +151,21 @@ data class TodoDraft(
 				},
 			)
 			put("dependencyIds", buildJsonArray { dependencyIds.sorted().forEach { add(JsonPrimitive(it)) } })
-			parseDateTime(due)?.let { date ->
+			parseTodoDue(due)?.let { dueValue ->
 				putJsonObject("dueAt") {
-					put("year", date.year)
-					put("month", date.monthValue)
-					put("day", date.dayOfMonth)
-					put("hour", date.hour)
-					put("minute", date.minute)
+					put("year", dueValue.date.year)
+					put("month", dueValue.date.monthValue)
+					put("day", dueValue.date.dayOfMonth)
+					dueValue.time?.let { time ->
+						put("hour", time.hour)
+						put("minute", time.minute)
+						put("timeZone", dueTimeZone ?: ZoneId.systemDefault().id)
+					}
 				}
 			}
 			if (due.isBlank()) put("dueAt", kotlinx.serialization.json.JsonNull)
+			put("archived", archived)
+			put("recurrence", recurrencePayload())
 			put(
 				"metadata",
 				JsonObject(
@@ -146,12 +178,41 @@ data class TodoDraft(
 				),
 			)
 		}
+
+	private fun recurrencePayload(): kotlinx.serialization.json.JsonElement {
+		if (recurrence == "none") return kotlinx.serialization.json.JsonNull
+		if (recurrence == "custom") return originalRecurrence ?: kotlinx.serialization.json.JsonNull
+		val values =
+			originalRecurrence
+				?.takeIf { it.string("frequency") == recurrence }
+				?.toMutableMap()
+				?: mutableMapOf()
+		values["@type"] = JsonPrimitive("RecurrenceRule")
+		values["frequency"] = JsonPrimitive(recurrence)
+		if (recurrenceInterval == 1) values.remove("interval") else values["interval"] = JsonPrimitive(recurrenceInterval)
+		if (recurrenceCount == null) values.remove("count") else values["count"] = JsonPrimitive(recurrenceCount)
+		return JsonObject(values)
+	}
 }
 
 private val todoDateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+private val todoDateOnlyFormat = DateTimeFormatter.ISO_LOCAL_DATE
+
+data class TodoDue(val date: LocalDate, val time: LocalTime?)
+
+fun parseTodoDue(value: String): TodoDue? =
+	value.trim().takeIf(String::isNotEmpty)?.let { input ->
+		runCatching {
+			if (' ' in input) {
+				LocalDateTime.parse(input, todoDateFormat).let { TodoDue(it.toLocalDate(), it.toLocalTime()) }
+			} else {
+				TodoDue(LocalDate.parse(input, todoDateOnlyFormat), null)
+			}
+		}.getOrNull()
+	}
 
 fun parseDateTime(value: String): LocalDateTime? =
-	value.trim().takeIf(String::isNotEmpty)?.let { runCatching { LocalDateTime.parse(it, todoDateFormat) }.getOrNull() }
+	parseTodoDue(value)?.let { LocalDateTime.of(it.date, it.time ?: LocalTime.MIDNIGHT) }
 
 private fun todoRows(rows: List<JsonObject>): List<TodoRow> =
 	rows
@@ -159,6 +220,7 @@ private fun todoRows(rows: List<JsonObject>): List<TodoRow> =
 			val id = row.int("id") ?: return@mapNotNull null
 			val due = row.objectValue("due_at", "dueAt")
 			val metadata = row.objectValue("metadata") ?: JsonObject(emptyMap())
+			val recurrence = row.objectValue("recurrence")
 			TodoRow(
 				id = id,
 				title = row.string("title") ?: "Untitled",
@@ -172,11 +234,20 @@ private fun todoRows(rows: List<JsonObject>): List<TodoRow> =
 						val year = it.int("year") ?: return@let null
 						val month = it.int("month") ?: return@let null
 						val day = it.int("day") ?: return@let null
-						LocalDateTime.of(year, month, day, it.int("hour") ?: 0, it.int("minute") ?: 0).format(todoDateFormat)
+						val date = LocalDate.of(year, month, day)
+						val hour = it.int("hour")
+						if (hour == null && it.int("minute") == null) {
+							date.format(todoDateOnlyFormat)
+						} else {
+							LocalDateTime.of(date, LocalTime.of(hour ?: 0, it.int("minute") ?: 0)).format(todoDateFormat)
+						}
 					},
 				sortOrder = row.string("sort_order", "sortOrder")?.toDoubleOrNull() ?: id.toDouble(),
 				reminderMinutesBefore = metadata.int("reminderMinutesBefore"),
 				metadata = metadata,
+				archived = row.long("archived_at", "archivedAt") != null || row.bool("archived") == true,
+				recurrence = recurrence,
+				dueTimeZone = due?.string("timeZone"),
 			)
 		}
 		.sortedWith(compareBy<TodoRow> { it.sortOrder }.thenBy { it.id })
@@ -187,12 +258,41 @@ internal fun isTodoBlocked(todo: TodoRow, todosById: Map<Int, TodoRow>): Boolean
 internal fun todoDisplayOrder(all: List<TodoRow>, completed: Boolean): List<TodoRow> {
 	val todosById = all.associateBy(TodoRow::id)
 	return all
-		.filter { it.done == completed }
+		.filter { !it.archived && it.done == completed }
 		.sortedWith(
 			compareBy<TodoRow> { if (isTodoBlocked(it, todosById)) 1 else 0 }
 				.thenBy(TodoRow::sortOrder)
 				.thenBy(TodoRow::id),
 		)
+}
+
+internal enum class TodoSection { OPEN, COMPLETED, ARCHIVED }
+
+internal fun todoDisplayOrder(all: List<TodoRow>, section: TodoSection, query: String = ""): List<TodoRow> {
+	val todosById = all.associateBy(TodoRow::id)
+	return all
+		.filter {
+			when (section) {
+				TodoSection.OPEN -> !it.archived && !it.done
+				TodoSection.COMPLETED -> !it.archived && it.done
+				TodoSection.ARCHIVED -> it.archived
+			}
+		}
+		.filter { todoMatchesSearch(it, query) }
+		.sortedWith(
+			compareBy<TodoRow> { if (section == TodoSection.OPEN && isTodoBlocked(it, todosById)) 1 else 0 }
+				.thenBy(TodoRow::sortOrder)
+				.thenBy(TodoRow::id),
+		)
+}
+
+internal fun todoMatchesSearch(todo: TodoRow, query: String): Boolean {
+	val needle = query.trim().lowercase()
+	if (needle.isEmpty()) return true
+	return listOf(todo.title, todo.description, todo.tags.joinToString(" "), todo.due.orEmpty())
+		.joinToString(" ")
+		.lowercase()
+		.contains(needle)
 }
 
 internal fun moveTodoWithinAvailability(
@@ -234,19 +334,25 @@ fun TodosScreen(
 	repository: ClaraRepository,
 	initialTodoId: Int? = null,
 	initialCreateRequest: String? = null,
+	initialCreateTitle: String? = null,
+	initialCreateDescription: String? = null,
 	requestReminderAccess: (android.content.Context) -> Unit = ReminderScheduler::requestExactAlarmAccess,
+	pickDate: (Context, LocalDate?, (LocalDate) -> Unit) -> Unit = ::showTodoDatePicker,
+	pickTime: (Context, LocalTime?, (LocalTime) -> Unit) -> Unit = ::showTodoTimePicker,
 ) {
 	val context = LocalContext.current
 	val flow = remember(repository) { repository.observeRows("todos") }
 	val rawRows by flow.collectAsState(initial = repository.rows("todos"))
 	val all = remember(rawRows) { todoRows(rawRows) }
 	val todosById = remember(all) { all.associateBy(TodoRow::id) }
-	var completed by rememberSaveable { mutableStateOf(false) }
+	var section by rememberSaveable { mutableStateOf(TodoSection.OPEN) }
+	var searchVisible by rememberSaveable { mutableStateOf(false) }
+	var searchQuery by rememberSaveable { mutableStateOf("") }
 	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_TODO_EDITOR_KEY).orEmpty()) }
 	var initialTargetHandled by rememberSaveable(initialTodoId) { mutableStateOf(false) }
 	var initialCreateHandled by rememberSaveable(initialCreateRequest) { mutableStateOf(false) }
 	var deleting by remember { mutableStateOf<TodoRow?>(null) }
-	val canonicalVisible = remember(all, completed) { todoDisplayOrder(all, completed) }
+	val canonicalVisible = remember(all, section, searchQuery) { todoDisplayOrder(all, section, searchQuery) }
 	var visible by remember(canonicalVisible) { mutableStateOf(canonicalVisible) }
 	val latestVisible by rememberUpdatedState(visible)
 	var dragStartOrder by remember { mutableStateOf<List<Int>?>(null) }
@@ -268,7 +374,7 @@ fun TodosScreen(
 			}
 		}
 	val editing = editorTarget.toIntOrNull()?.let { id -> all.firstOrNull { it.id == id } }
-	val creating = editorTarget == NEW_TODO_TARGET
+	val creating = editorTarget == NEW_TODO_TARGET || editorTarget.startsWith("$NEW_TODO_TARGET:")
 	fun openEditor(target: String) {
 		editorTarget = target
 		repository.saveDraft(ACTIVE_TODO_EDITOR_KEY, target)
@@ -281,15 +387,15 @@ fun TodosScreen(
 		if (initialTargetHandled) return@LaunchedEffect
 		all.firstOrNull { it.id == initialTodoId }?.let {
 			initialTargetHandled = true
-			completed = it.done
+			section = if (it.archived) TodoSection.ARCHIVED else if (it.done) TodoSection.COMPLETED else TodoSection.OPEN
 			openEditor(it.id.toString())
 		}
 	}
 	LaunchedEffect(initialCreateRequest) {
 		if (!initialCreateHandled && initialCreateRequest != null) {
 			initialCreateHandled = true
-			completed = false
-			openEditor(NEW_TODO_TARGET)
+			section = TodoSection.OPEN
+			openEditor("$NEW_TODO_TARGET:$initialCreateRequest")
 		}
 	}
 
@@ -298,9 +404,24 @@ fun TodosScreen(
 			Row(
 				Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
 				horizontalArrangement = Arrangement.spacedBy(4.dp),
+				verticalAlignment = Alignment.CenterVertically,
 			) {
-				QuietTab(selected = !completed, label = "Open", onClick = { completed = false })
-				QuietTab(selected = completed, label = "Completed", onClick = { completed = true })
+				QuietTab(selected = section == TodoSection.OPEN, label = "Open", onClick = { section = TodoSection.OPEN })
+				QuietTab(selected = section == TodoSection.COMPLETED, label = "Completed", onClick = { section = TodoSection.COMPLETED })
+				QuietTab(selected = section == TodoSection.ARCHIVED, label = "Archived", onClick = { section = TodoSection.ARCHIVED })
+				Spacer(Modifier.weight(1f))
+				IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) searchQuery = "" }) {
+					Icon(if (searchVisible) Icons.Outlined.Close else Icons.Outlined.Search, contentDescription = if (searchVisible) "Close todo search" else "Search todos")
+				}
+			}
+			if (searchVisible) {
+				OutlinedTextField(
+					value = searchQuery,
+					onValueChange = { searchQuery = it },
+					placeholder = { Text("Search todos") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("Todo search"),
+				)
 			}
 			if (visible.isEmpty()) {
 				Box(
@@ -308,7 +429,12 @@ fun TodosScreen(
 					contentAlignment = Alignment.Center,
 				) {
 					Text(
-						if (completed) "Nothing completed yet" else "Nothing is asking for you",
+						when {
+							searchQuery.isNotBlank() -> "No matching todos"
+							section == TodoSection.COMPLETED -> "Nothing completed yet"
+							section == TodoSection.ARCHIVED -> "Nothing archived"
+							else -> "Nothing is asking for you"
+						},
 						style = MaterialTheme.typography.bodyLarge,
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
@@ -347,21 +473,27 @@ fun TodosScreen(
 									onMoveEarlier = { moveBy(-1) },
 									onMoveLater = { moveBy(1) },
 									modifier =
-										Modifier
-											.animateItem()
-											.longPressDraggableHandle(
-												onDragStarted = {
-													dragStartOrder = latestVisible.map(TodoRow::id)
-													haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-												},
-												onDragStopped = {
-													haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-													if (todoOrderChanged(dragStartOrder, latestVisible)) {
-														persistTodoOrder(repository, latestVisible, todo.id, todosById)
-													}
-													dragStartOrder = null
-												},
-											),
+										if (section == TodoSection.OPEN && searchQuery.isBlank()) {
+											Modifier
+												.animateItem()
+												.longPressDraggableHandle(
+													onDragStarted = {
+														dragStartOrder = latestVisible.map(TodoRow::id)
+														haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+													},
+													onDragStopped = {
+														haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+														if (todoOrderChanged(dragStartOrder, latestVisible)) {
+															persistTodoOrder(repository, latestVisible, todo.id, todosById)
+														}
+														dragStartOrder = null
+													},
+												)
+										} else {
+											Modifier.animateItem()
+										},
+									allowReorder = section == TodoSection.OPEN && searchQuery.isBlank(),
+									allowCompletion = section != TodoSection.ARCHIVED,
 								)
 							}
 						}
@@ -378,7 +510,7 @@ fun TodosScreen(
 
 	if (creating || editing != null) {
 		val todo = editing
-		val draftKey = todoDraftKey(todo?.id)
+		val draftKey = todoDraftKey(todo?.id, editorTarget)
 		val initial =
 			remember(draftKey) {
 				parseStoredTodoDraft(repository.loadDraft(draftKey))
@@ -392,13 +524,32 @@ fun TodosScreen(
 							dependencyIds = it.dependencies.toSet(),
 							reminderMinutesBefore = it.reminderMinutesBefore,
 							metadata = it.metadata,
+							recurrence =
+								it.recurrence
+									?.takeIf { rule -> rule.keys.all { key -> key in simpleRecurrenceFields } }
+									?.string("frequency")
+									?.takeIf { frequency -> frequency in recurrenceChoices.map { choice -> choice.first } }
+									?: if (it.recurrence == null) "none" else "custom",
+							recurrenceInterval = it.recurrence?.int("interval") ?: 1,
+							recurrenceCount = it.recurrence?.int("count"),
+							originalRecurrence = it.recurrence,
+							archived = it.archived,
+							dueTimeZone = it.dueTimeZone,
 						)
-					} ?: TodoDraft()
+					} ?: TodoDraft(
+						title = initialCreateTitle.orEmpty(),
+						description = initialCreateDescription.orEmpty(),
+					)
 			}
 		TodoEditor(
 			initial = initial,
 			isNew = creating,
-			availableDependencies = all.filter { it.id != todo?.id },
+			availableDependencies =
+				all.filter { candidate ->
+					candidate.id != todo?.id && (!candidate.archived || candidate.id in todo?.dependencies.orEmpty())
+				},
+			pickDate = { initialDate, onPicked -> pickDate(context, initialDate, onPicked) },
+			pickTime = { initialTime, onPicked -> pickTime(context, initialTime, onPicked) },
 			onDraft = { repository.saveDraft(draftKey, storedTodoDraft(it)) },
 			onDismiss = {
 				repository.saveDraft(draftKey, null)
@@ -411,6 +562,17 @@ fun TodosScreen(
 					closeEditor()
 				}
 			},
+			onArchive =
+				if (todo == null) {
+					null
+				} else {
+					{ archived ->
+						if (repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("archived", archived) }).isSuccess) {
+							repository.saveDraft(draftKey, null)
+							closeEditor()
+						}
+					}
+				},
 		)
 	}
 
@@ -439,6 +601,8 @@ private fun TodoRowItem(
 	onDelete: () -> Unit,
 	onMoveEarlier: () -> Boolean,
 	onMoveLater: () -> Boolean,
+	allowReorder: Boolean,
+	allowCompletion: Boolean,
 	modifier: Modifier = Modifier,
 ) {
 	val blocked = blockedBy.isNotEmpty()
@@ -449,11 +613,13 @@ private fun TodoRowItem(
 				.testTag("Todo item ${todo.id}")
 				.semantics {
 					if (blocked) stateDescription = "Blocked until ${blockedBy.joinToString()}"
-					customActions =
-						listOf(
-							CustomAccessibilityAction("Move earlier", onMoveEarlier),
-							CustomAccessibilityAction("Move later", onMoveLater),
-						)
+					if (allowReorder) {
+						customActions =
+							listOf(
+								CustomAccessibilityAction("Move earlier", onMoveEarlier),
+								CustomAccessibilityAction("Move later", onMoveLater),
+							)
+					}
 				},
 	) {
 		Row(
@@ -463,7 +629,7 @@ private fun TodoRowItem(
 			Checkbox(
 				checked = todo.done,
 				onCheckedChange = { onDone() },
-				enabled = todo.done || !blocked,
+				enabled = allowCompletion && (todo.done || !blocked),
 				modifier = Modifier.semantics { contentDescription = "${if (todo.done) "Reopen" else "Complete"} ${todo.title}" },
 			)
 			Text(
@@ -516,12 +682,17 @@ private fun TodoEditor(
 	initial: TodoDraft,
 	isNew: Boolean,
 	availableDependencies: List<TodoRow>,
+	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
+	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
 	onDraft: (TodoDraft) -> Unit,
 	onDismiss: () -> Unit,
 	onSave: (TodoDraft) -> Unit,
+	onArchive: ((Boolean) -> Unit)?,
 ) {
 	var draft by remember(initial) { mutableStateOf(initial) }
+	var dependenciesExpanded by rememberSaveable(initial.dependencyIds) { mutableStateOf(initial.dependencyIds.isNotEmpty()) }
 	val error = draft.validationError()
+	val due = parseTodoDue(draft.due)
 	LaunchedEffect(draft) {
 		delay(250)
 		onDraft(draft)
@@ -532,7 +703,7 @@ private fun TodoEditor(
 		text = {
 			Column(
 				Modifier.verticalScroll(rememberScrollState()),
-				verticalArrangement = Arrangement.spacedBy(10.dp),
+				verticalArrangement = Arrangement.spacedBy(8.dp),
 			) {
 				OutlinedTextField(draft.title, { draft = draft.copy(title = it) }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
 				OutlinedTextField(
@@ -542,36 +713,99 @@ private fun TodoEditor(
 					minLines = 2,
 					modifier = Modifier.fillMaxWidth(),
 				)
-				OutlinedTextField(draft.due, { draft = draft.copy(due = it) }, label = { Text("Due · YYYY-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth())
-				Text("Reminder", style = MaterialTheme.typography.labelMedium)
+				Text("Schedule", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 				FlowRow(
 					horizontalArrangement = Arrangement.spacedBy(6.dp),
-					verticalArrangement = Arrangement.spacedBy(6.dp),
-					maxItemsInEachRow = 3,
+					verticalArrangement = Arrangement.spacedBy(2.dp),
 				) {
-					reminderChoices.forEach { (minutes, label) ->
-						FilterChip(
-							selected = draft.reminderMinutesBefore == minutes,
-							onClick = { draft = draft.copy(reminderMinutesBefore = minutes) },
-							label = { Text(label) },
+					TextButton(
+						onClick = {
+							pickDate(due?.date) { date -> draft = draft.copy(due = formatTodoDue(date, due?.time)) }
+						},
+					) { Text(due?.date?.format(todoDateOnlyFormat) ?: "Choose date") }
+					if (due != null) {
+						TextButton(
+							onClick = {
+								pickTime(due.time) { time -> draft = draft.copy(due = formatTodoDue(due.date, time)) }
+							},
+						) { Text(due.time?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "Add time") }
+						if (due.time != null) {
+							TextButton(
+								onClick = { draft = draft.copy(due = formatTodoDue(due.date, null), reminderMinutesBefore = null) },
+							) { Text("Date only") }
+						}
+						TextButton(
+							onClick = { draft = draft.copy(due = "", reminderMinutesBefore = null, recurrence = "none") },
+						) { Text("Clear") }
+					}
+				}
+				TodoChoiceRow(
+					label = "Repeat",
+					value = recurrenceChoices.firstOrNull { it.first == draft.recurrence }?.second ?: "Custom schedule",
+					choices = recurrenceChoices + if (draft.recurrence == "custom") listOf("custom" to "Custom schedule") else emptyList(),
+					onSelected = { selected ->
+						draft =
+							draft.copy(
+								recurrence = selected,
+								originalRecurrence =
+									if (draft.recurrence == "custom" && selected != "custom") null else draft.originalRecurrence,
+							)
+					},
+				)
+				if (draft.recurrence != "none" && draft.recurrence != "custom") {
+					TodoNumberRow(
+						label = "Every",
+						value = draft.recurrenceInterval,
+						valueLabel = recurrenceUnit(draft.recurrence, draft.recurrenceInterval),
+						onValue = { draft = draft.copy(recurrenceInterval = it) },
+						maximum = Int.MAX_VALUE,
+					)
+					TodoChoiceRow(
+						label = "Ends",
+						value = if (draft.recurrenceCount == null) "Never" else "After ${draft.recurrenceCount} occurrences",
+						choices = listOf("never" to "Never", "count" to "After a number of occurrences"),
+						onSelected = { draft = draft.copy(recurrenceCount = if (it == "count") draft.recurrenceCount ?: 2 else null) },
+					)
+					draft.recurrenceCount?.let { count ->
+						TodoNumberRow(
+							label = "Occurrences",
+							value = count,
+							valueLabel = count.toString(),
+							onValue = { draft = draft.copy(recurrenceCount = it) },
+							maximum = Int.MAX_VALUE,
 						)
 					}
 				}
+				TodoChoiceRow(
+					label = "Reminder",
+					value = reminderChoices.firstOrNull { it.first == draft.reminderMinutesBefore }?.second ?: "${draft.reminderMinutesBefore} min",
+					choices = reminderChoices.map { (minutes, label) -> (minutes?.toString() ?: "off") to label },
+					onSelected = { value -> draft = draft.copy(reminderMinutesBefore = value.takeUnless { it == "off" }?.toInt()) },
+					enabled = due?.time != null,
+				)
+				Text("Organization", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 				OutlinedTextField(draft.tags, { draft = draft.copy(tags = it) }, label = { Text("Tags · comma separated") }, modifier = Modifier.fillMaxWidth())
 				if (availableDependencies.isNotEmpty()) {
-					Text("Blocked until", style = MaterialTheme.typography.labelMedium)
-					availableDependencies.forEach { dependency ->
-						Row(verticalAlignment = Alignment.CenterVertically) {
-							Checkbox(
-								checked = dependency.id in draft.dependencyIds,
-								onCheckedChange = { checked ->
-									draft = draft.copy(
-										dependencyIds = if (checked) draft.dependencyIds + dependency.id else draft.dependencyIds - dependency.id,
-									)
-								},
-								modifier = Modifier.semantics { contentDescription = "Depends on ${dependency.title}" },
-							)
-							Text(dependency.title)
+					TodoDisclosureRow(
+						label = "Blocked until",
+						value = if (draft.dependencyIds.isEmpty()) "Nothing" else "${draft.dependencyIds.size} selected",
+						expanded = dependenciesExpanded,
+						onClick = { dependenciesExpanded = !dependenciesExpanded },
+					)
+					if (dependenciesExpanded) {
+						availableDependencies.forEach { dependency ->
+							Row(verticalAlignment = Alignment.CenterVertically) {
+								Checkbox(
+									checked = dependency.id in draft.dependencyIds,
+									onCheckedChange = { checked ->
+										draft = draft.copy(
+											dependencyIds = if (checked) draft.dependencyIds + dependency.id else draft.dependencyIds - dependency.id,
+										)
+									},
+									modifier = Modifier.semantics { contentDescription = "Depends on ${dependency.title}" },
+								)
+								Text(dependency.title)
+							}
 						}
 					}
 				}
@@ -579,8 +813,94 @@ private fun TodoEditor(
 			}
 		},
 		confirmButton = { Button(onClick = { onSave(draft) }, enabled = error == null) { Text("Save") } },
-		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+		dismissButton = {
+			Row {
+				onArchive?.let { archive ->
+					TextButton(onClick = { archive(!draft.archived) }) { Text(if (draft.archived) "Restore" else "Archive") }
+				}
+				TextButton(onClick = onDismiss) { Text("Cancel") }
+			}
+		},
 	)
+}
+
+@Composable
+private fun TodoChoiceRow(
+	label: String,
+	value: String,
+	choices: List<Pair<String, String>>,
+	onSelected: (String) -> Unit,
+	enabled: Boolean = true,
+) {
+	var expanded by remember { mutableStateOf(false) }
+	Box {
+		Row(
+			Modifier
+				.fillMaxWidth()
+				.heightIn(min = 48.dp)
+				.alpha(if (enabled) 1f else BLOCKED_ALPHA)
+				.semantics { contentDescription = "$label, $value" }
+				.clickable(enabled = enabled) { expanded = true },
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+			Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+			Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
+		DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+			choices.forEach { (key, choiceLabel) ->
+				DropdownMenuItem(
+					text = { Text(choiceLabel) },
+					onClick = { expanded = false; onSelected(key) },
+				)
+			}
+		}
+	}
+}
+
+@Composable
+private fun TodoNumberRow(
+	label: String,
+	value: Int,
+	valueLabel: String,
+	onValue: (Int) -> Unit,
+	maximum: Int,
+) {
+	Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+		Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+		TextButton(
+			onClick = { onValue((value - 1).coerceAtLeast(1)) },
+			enabled = value > 1,
+			modifier = Modifier.semantics { contentDescription = "Decrease $label" },
+		) { Text("−") }
+		Text(valueLabel, modifier = Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium)
+		TextButton(
+			onClick = { onValue((value + 1).coerceAtMost(maximum)) },
+			enabled = value < maximum,
+			modifier = Modifier.semantics { contentDescription = "Increase $label" },
+		) { Text("+") }
+	}
+}
+
+@Composable
+private fun TodoDisclosureRow(
+	label: String,
+	value: String,
+	expanded: Boolean,
+	onClick: () -> Unit,
+) {
+	Row(
+		Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+		Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+		Icon(
+			Icons.Outlined.KeyboardArrowDown,
+			contentDescription = if (expanded) "Collapse dependencies" else "Expand dependencies",
+			tint = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+	}
 }
 
 internal fun storedTodoDraft(draft: TodoDraft): String =
@@ -593,6 +913,12 @@ internal fun storedTodoDraft(draft: TodoDraft): String =
 		put("dependencyIds", buildJsonArray { draft.dependencyIds.sorted().forEach { add(JsonPrimitive(it)) } })
 		if (draft.reminderMinutesBefore != null) put("reminderMinutesBefore", draft.reminderMinutesBefore)
 		put("metadata", draft.metadata)
+		put("recurrence", draft.recurrence)
+		put("recurrenceInterval", draft.recurrenceInterval)
+		if (draft.recurrenceCount != null) put("recurrenceCount", draft.recurrenceCount)
+		if (draft.originalRecurrence != null) put("originalRecurrence", draft.originalRecurrence)
+		put("archived", draft.archived)
+		if (draft.dueTimeZone != null) put("dueTimeZone", draft.dueTimeZone)
 	}.toString()
 
 internal fun parseStoredTodoDraft(value: String?): TodoDraft? =
@@ -608,10 +934,62 @@ internal fun parseStoredTodoDraft(value: String?): TodoDraft? =
 			dependencyIds = row.arrayValue("dependencyIds")?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }?.toSet().orEmpty(),
 			reminderMinutesBefore = row.int("reminderMinutesBefore"),
 			metadata = row.objectValue("metadata") ?: JsonObject(emptyMap()),
+			recurrence = row.string("recurrence") ?: "none",
+			recurrenceInterval = row.int("recurrenceInterval") ?: 1,
+			recurrenceCount = row.int("recurrenceCount"),
+			originalRecurrence = row.objectValue("originalRecurrence"),
+			archived = row.bool("archived") ?: false,
+			dueTimeZone = row.string("dueTimeZone"),
 		)
 	}.getOrNull()
 
-private fun todoDraftKey(id: Int?): String = "todo:${id ?: "new"}"
+private fun formatTodoDue(date: LocalDate, time: LocalTime?): String =
+	if (time == null) date.format(todoDateOnlyFormat) else LocalDateTime.of(date, time).format(todoDateFormat)
+
+private fun recurrenceUnit(frequency: String, count: Int): String {
+	val singular =
+		when (frequency) {
+			"daily" -> "day"
+			"weekly" -> "week"
+			"monthly" -> "month"
+			"yearly" -> "year"
+			"hourly" -> "hour"
+			else -> "period"
+		}
+	return if (count == 1) singular else "$count ${singular}s"
+}
+
+private fun showTodoDatePicker(
+	context: Context,
+	initial: LocalDate?,
+	onPicked: (LocalDate) -> Unit,
+) {
+	val date = initial ?: LocalDate.now()
+	DatePickerDialog(
+		context,
+		{ _, year, month, day -> onPicked(LocalDate.of(year, month + 1, day)) },
+		date.year,
+		date.monthValue - 1,
+		date.dayOfMonth,
+	).show()
+}
+
+private fun showTodoTimePicker(
+	context: Context,
+	initial: LocalTime?,
+	onPicked: (LocalTime) -> Unit,
+) {
+	val time = initial ?: LocalTime.now().withSecond(0).withNano(0)
+	TimePickerDialog(
+		context,
+		{ _, hour, minute -> onPicked(LocalTime.of(hour, minute)) },
+		time.hour,
+		time.minute,
+		true,
+	).show()
+}
+
+private fun todoDraftKey(id: Int?, createTarget: String = NEW_TODO_TARGET): String = "todo:${id ?: createTarget}"
 
 private const val NEW_TODO_TARGET = "new"
 private const val ACTIVE_TODO_EDITOR_KEY = "todo:active-editor"
@@ -620,3 +998,13 @@ private const val BLOCKED_ALPHA = 0.48f
 private const val TODO_DRAG_LONG_PRESS_MS = 250L
 
 private val reminderChoices = listOf(null to "Off", 0 to "At time", 10 to "10 min", 60 to "1 hour", 1440 to "1 day")
+private val recurrenceChoices =
+	listOf(
+		"none" to "Does not repeat",
+		"daily" to "Daily",
+		"weekly" to "Weekly",
+		"monthly" to "Monthly",
+		"yearly" to "Yearly",
+		"hourly" to "Hourly",
+	)
+private val simpleRecurrenceFields = setOf("@type", "frequency", "interval", "count")

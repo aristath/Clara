@@ -85,6 +85,21 @@ class AndroidInvocationInstrumentedTest {
 	}
 
 	@Test
+	fun sharedTextCanOpenADurablePrefilledTodoDraft() {
+		val intent =
+			Intent(context, QuickTodoShareActivity::class.java)
+				.setAction(Intent.ACTION_SEND)
+				.setType("text/plain")
+				.putExtra(Intent.EXTRA_TEXT, "Buy oat milk\nTwo cartons")
+
+		ActivityScenario.launch<QuickTodoShareActivity>(intent).use {
+			compose.onNodeWithText("New todo").assertIsDisplayed()
+			compose.onNodeWithText("Buy oat milk").assertIsDisplayed()
+			compose.onNodeWithText("Two cartons").assertIsDisplayed()
+		}
+	}
+
+	@Test
 	fun sharedDocumentIsCopiedImmediatelyIntoDurableChatUploadStaging() {
 		val bytes = "%PDF-1.7\nprivate agenda".toByteArray()
 		val sourceFile = File(context.cacheDir, "clara-downloads/invocation.pdf").apply {

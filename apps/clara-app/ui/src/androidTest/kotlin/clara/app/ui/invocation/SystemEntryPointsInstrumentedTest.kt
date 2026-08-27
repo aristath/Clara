@@ -103,5 +103,11 @@ class SystemEntryPointsInstrumentedTest {
 				PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
 			)
 		assertTrue(textActions.any { it.activityInfo.name == "clara.app.ui.AskClara" })
+		val todoShares =
+			packageManager.queryIntentActivities(
+				Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(context.packageName),
+				PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+			)
+		assertTrue(todoShares.any { it.activityInfo.name == QuickTodoShareActivity::class.java.name })
 	}
 }

@@ -148,6 +148,12 @@ class EventDraftTest {
 						put("due_at", """{"year":2026,"month":8,"day":25}""")
 					},
 					buildJsonObject { put("id", 9); put("title", "No date") },
+					buildJsonObject {
+						put("id", 10)
+						put("title", "Archived date")
+						put("archived_at", 1)
+						put("due_at", """{"year":2026,"month":8,"day":25}""")
+					},
 				),
 			)
 		val event =

@@ -67,6 +67,7 @@ import clara.app.ui.design.LocalCatppuccinColors
 import clara.app.ui.model.bool
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.int
+import clara.app.ui.model.long
 import clara.app.ui.model.objectValue
 import clara.app.ui.model.string
 import kotlinx.coroutines.delay
@@ -339,6 +340,7 @@ internal fun eventOccurrenceRows(
 internal fun datedTodoRows(rows: List<JsonObject>): List<DatedTodoRow> {
 	val doneById = rows.mapNotNull { row -> row.int("id")?.let { it to (row.bool("done") == true) } }.toMap()
 	return rows.mapNotNull { row ->
+		if (row.long("archived_at", "archivedAt") != null || row.bool("archived") == true) return@mapNotNull null
 		val due = row.objectValue("due_at", "dueAt") ?: return@mapNotNull null
 		val year = due.int("year") ?: return@mapNotNull null
 		val month = due.int("month") ?: return@mapNotNull null

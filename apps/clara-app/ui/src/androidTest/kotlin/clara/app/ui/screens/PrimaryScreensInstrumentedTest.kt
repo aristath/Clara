@@ -69,7 +69,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.io.File
 
 class PrimaryScreensInstrumentedTest {
@@ -838,7 +840,16 @@ class PrimaryScreensInstrumentedTest {
 	@Test
 	fun todosCreateCompleteReorderEditAndDeleteWithDependencies() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
-		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+		compose.setContent {
+			ClaraTheme {
+				TodosScreen(
+					ClaraRepository(source),
+					requestReminderAccess = {},
+					pickDate = { _, _, selected -> selected(LocalDate.of(2026, 8, 27)) },
+					pickTime = { _, _, selected -> selected(LocalTime.of(9, 0)) },
+				)
+			}
+		}
 
 		compose.onNodeWithText("Open").assertIsSelected()
 		compose.onNodeWithText("Completed").assertIsNotSelected().performClick().assertIsSelected()
@@ -867,9 +878,12 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithContentDescription("Add todo").performClick()
 		compose.onNodeWithText("Title").performTextInput("Ship app")
 		compose.onAllNodesWithText("high").assertCountEquals(0)
+		compose.onNodeWithText("Blocked until").performScrollTo().performClick()
 		compose.onNodeWithContentDescription("Depends on Foundation").performScrollTo().performClick()
-		compose.onNodeWithText("Due · YYYY-MM-DD HH:MM").performScrollTo().performTextInput("2026-08-27 09:00")
-		compose.onNodeWithText("1 hour").performScrollTo().performClick()
+		compose.onNodeWithText("Choose date").performScrollTo().performClick()
+		compose.onNodeWithText("Add time").performScrollTo().performClick()
+		compose.onNodeWithText("Off").performScrollTo().performClick()
+		compose.onNodeWithText("1 hour").performClick()
 		compose.onNodeWithText("Save").performClick()
 
 		compose.runOnIdle {
@@ -882,6 +896,47 @@ class PrimaryScreensInstrumentedTest {
 			assertTrue("priority" !in created)
 			assertTrue(created["dependencyIds"].toString().contains("1"))
 			assertEquals("60", created["metadata"]?.jsonObject?.get("reminderMinutesBefore")?.toString())
+		}
+	}
+
+	@Test
+	fun todosSearchArchiveRestoreAndConfigureRecurrence() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
+		compose.setContent {
+			ClaraTheme {
+				TodosScreen(
+					ClaraRepository(source),
+					requestReminderAccess = {},
+					pickDate = { _, _, selected -> selected(LocalDate.of(2026, 9, 1)) },
+				)
+			}
+		}
+
+		compose.onNodeWithText("Archived").performClick().assertIsSelected()
+		compose.onNodeWithText("Old project").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Search todos").performClick()
+		compose.onNodeWithTag("Todo search").performTextInput("missing")
+		compose.onNodeWithText("No matching todos").assertIsDisplayed()
+		compose.onNodeWithTag("Todo search").performTextReplacement("old")
+		compose.onNodeWithText("Old project").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Edit Old project").performClick()
+		compose.onNodeWithText("Restore").performClick()
+
+		compose.onNodeWithContentDescription("Close todo search").performClick()
+		compose.onNodeWithText("Open").performClick()
+		compose.onNodeWithContentDescription("Edit Foundation").performClick()
+		compose.onNodeWithText("Choose date").performScrollTo().performClick()
+		compose.onNodeWithText("Does not repeat").performScrollTo().performClick()
+		compose.onNodeWithText("Weekly").performClick()
+		compose.onNodeWithText("Save").performClick()
+		compose.onNodeWithContentDescription("Edit Foundation").performClick()
+		compose.onNodeWithText("Archive").performClick()
+
+		compose.runOnIdle {
+			assertEquals(listOf("todo.update", "todo.update", "todo.update"), source.enqueued.map { it.first })
+			assertEquals("false", source.enqueued[0].second["archived"].toString())
+			assertEquals("weekly", source.enqueued[1].second["recurrence"]?.jsonObject?.get("frequency")?.jsonPrimitive?.content)
+			assertEquals("true", source.enqueued[2].second["archived"].toString())
 		}
 	}
 
@@ -1175,5 +1230,10 @@ private fun todoRows(): List<JsonObject> =
 			put("id", 3); put("title", "Independent"); put("description", "Third")
 			put("done", false); put("priority", "urgent"); put("sortOrder", "2")
 			put("tags", buildJsonArray {}); put("dependencyIds", buildJsonArray {})
+		},
+		buildJsonObject {
+			put("id", 4); put("title", "Old project"); put("description", "Archived notes")
+			put("done", false); put("priority", "normal"); put("sortOrder", "4")
+			put("archived_at", 1); put("tags", buildJsonArray {}); put("dependencyIds", buildJsonArray {})
 		},
 	)

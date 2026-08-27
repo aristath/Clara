@@ -28,6 +28,21 @@ class ReminderSchedulerTest {
 	}
 
 	@Test
+	fun `todo reminders honor their stored time zone and ignore archived work`() {
+		val now = localMillis(2026, 8, 26, 10, 0)
+		val rows =
+			listOf(
+				"""{"id":1,"title":"Remote call","done":false,"due_at":{"year":2026,"month":8,"day":26,"hour":12,"minute":0,"timeZone":"UTC"},"metadata":{"reminderMinutesBefore":0}}""",
+				"""{"id":2,"title":"Archived","done":false,"archived_at":1,"due_at":{"year":2026,"month":8,"day":26,"hour":14,"minute":0},"metadata":{"reminderMinutesBefore":0}}""",
+			)
+
+		val reminder = planReminders(rows, emptyList(), now, zone).single()
+
+		assertEquals(LocalDateTime.of(2026, 8, 26, 12, 0).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli(), reminder.triggerAt)
+		assertEquals("todo:1", reminder.key)
+	}
+
+	@Test
 	fun `plans the next recurring calendar occurrence`() {
 		val now = localMillis(2026, 8, 26, 12, 0)
 		val rows =
@@ -78,6 +93,7 @@ class ReminderSchedulerTest {
 		assertEquals(false, todoCanComplete(blocked, 2))
 		assertEquals(true, todoCanComplete(ready, 2))
 		assertEquals(false, todoCanComplete(ready, 99))
+		assertEquals(false, todoCanComplete(listOf("""{"id":2,"done":false,"archived_at":1}"""), 2))
 	}
 
 	@Test

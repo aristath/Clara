@@ -51,6 +51,19 @@
 			</intent-filter>
 		</activity-alias>
 		<activity
+			android:name=".invocation.QuickTodoShareActivity"
+			android:excludeFromRecents="true"
+			android:exported="true"
+			android:label="@string/add_to_clara_todos"
+			android:noHistory="true"
+			android:theme="@android:style/Theme.NoDisplay">
+			<intent-filter>
+				<action android:name="android.intent.action.SEND" />
+				<category android:name="android.intent.category.DEFAULT" />
+				<data android:mimeType="text/plain" />
+			</intent-filter>
+		</activity>
+		<activity
 			android:name=".assistant.AssistantSettingsActivity"
 			android:excludeFromRecents="true"
 			android:exported="true"
