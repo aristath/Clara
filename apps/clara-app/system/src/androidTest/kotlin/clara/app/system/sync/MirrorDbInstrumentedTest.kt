@@ -741,4 +741,18 @@ class MirrorDbInstrumentedTest {
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_accessibility_reviews'", null).use { it.moveToFirst() })
 		}
 	}
+
+	@Test
+	fun upgradeReplaysLogTombstonesWithoutResettingAppendOrUpdateCursors() {
+		MirrorDb(context).use { current ->
+			current.setSyncState("messages", "log", cursorId = 9_000, cursorDel = 8_000, version = null, cursorUpd = 7_000)
+			current.setSyncState("runs", "log", cursorId = 600, cursorDel = 500, version = null)
+			current.writableDatabase.version = 16
+		}
+
+		MirrorDb(context).use { upgraded ->
+			assertEquals(MirrorDb.SyncState("log", 9_000, 0, null, 7_000), upgraded.getSyncState("messages"))
+			assertEquals(MirrorDb.SyncState("log", 600, 0, null, 0), upgraded.getSyncState("runs"))
+		}
+	}
 }

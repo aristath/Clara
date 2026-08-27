@@ -155,21 +155,48 @@ interface LogDeltaResult {
 	cursor: { id: number; del: number; upd?: number }
 }
 
+interface SqlTombstone {
+	seq: number
+	id: number
+}
+
+function sqlDeleteDelta(
+	db: SyncStores["userDb"]["db"],
+	entity: "messages" | "runs",
+	requestedCursor: number,
+): { cursor: number; tombstones: SqlTombstone[] } {
+	// Releases before the sequence-cursor repair accidentally persisted deleted
+	// row ids here. A valid non-zero cursor must name a tombstone sequence for
+	// this entity; otherwise replay all tombstones once. Deletes are idempotent.
+	const cursorIsValid =
+		requestedCursor === 0 ||
+		db.prepare(`SELECT 1 FROM sync_deletes WHERE entity = ? AND seq = ?`).get(entity, requestedCursor) !== undefined
+	const cursor = cursorIsValid ? requestedCursor : 0
+	const tombstones = db
+		.prepare(`SELECT seq, id FROM sync_deletes WHERE entity = ? AND seq > ? ORDER BY seq`)
+		.all(entity, cursor) as SqlTombstone[]
+	return { cursor, tombstones }
+}
+
 function logDeltaFromRows(
 	cursor: { id: number; del: number },
 	newIds: number[],
 	rows: Map<number, Record<string, unknown>>,
 	mapRow: (row: Record<string, unknown>) => Record<string, unknown>,
-	tombstones: number[],
+	tombstones: SqlTombstone[],
 	budget: number,
 ): { delta: LogDeltaResult; truncated: boolean; used: number } {
 	const take = newIds.slice(0, budget)
 	const truncated = take.length < newIds.length
 	const added = take.map((id) => mapRow(rows.get(id)!))
 	const nextId = take.length ? take[take.length - 1] : truncated ? cursor.id : Math.max(cursor.id, ...newIds, 0)
-	const nextDel = tombstones.length ? Math.max(cursor.del, ...tombstones.map((t) => t)) : cursor.del
+	const nextDel = tombstones.length ? Math.max(cursor.del, ...tombstones.map((t) => t.seq)) : cursor.del
 	return {
-		delta: { added, deleted: [...tombstones].sort((a, b) => a - b), cursor: { id: nextId, del: nextDel } },
+		delta: {
+			added,
+			deleted: tombstones.map((t) => t.id).sort((a, b) => a - b),
+			cursor: { id: nextId, del: nextDel },
+		},
 		truncated,
 		used: added.length,
 	}
@@ -328,19 +355,23 @@ export async function computeUserSync(
 
 	// messages
 	{
-		const cursor = logCursor(cursors.messages)
+		const requestedCursor = logCursor(cursors.messages)
+		const deletes = sqlDeleteDelta(userDb.db, "messages", requestedCursor.del)
+		const cursor = { ...requestedCursor, del: deletes.cursor }
 		const rows = userDb.db.prepare(`SELECT * FROM messages WHERE id > ? ORDER BY id`).all(cursor.id) as Record<
 			string,
 			unknown
 		>[]
 		const byId = new Map(rows.map((r) => [r.id as number, r]))
 		const newIds = rows.map((r) => r.id as number)
-		const tombstones = (
-			userDb.db
-				.prepare(`SELECT id FROM sync_deletes WHERE entity = 'messages' AND seq > ? ORDER BY seq`)
-				.all(cursor.del) as { id: number }[]
-		).map((r) => r.id)
-		const { delta, truncated, used } = logDeltaFromRows(cursor, newIds, byId, mapMessage, tombstones, remaining)
+		const { delta, truncated, used } = logDeltaFromRows(
+			cursor,
+			newIds,
+			byId,
+			mapMessage,
+			deletes.tombstones,
+			remaining,
+		)
 		remaining -= used
 		if (truncated) {
 			entities.messages = { kind: "log", ...delta, cursor: { ...delta.cursor, upd: cursor.upd ?? 0 } }
@@ -391,18 +422,15 @@ export async function computeUserSync(
 
 	// runs (hidden rowid is the cursor)
 	{
-		const cursor = logCursor(cursors.runs)
+		const requestedCursor = logCursor(cursors.runs)
+		const deletes = sqlDeleteDelta(userDb.db, "runs", requestedCursor.del)
+		const cursor = { ...requestedCursor, del: deletes.cursor }
 		const rows = userDb.db
 			.prepare(`SELECT rowid, * FROM chat_run_records WHERE rowid > ? ORDER BY rowid`)
 			.all(cursor.id) as Record<string, unknown>[]
 		const byId = new Map(rows.map((r) => [r.rowid as number, r]))
 		const newIds = rows.map((r) => r.rowid as number)
-		const tombstones = (
-			userDb.db
-				.prepare(`SELECT id FROM sync_deletes WHERE entity = 'runs' AND seq > ? ORDER BY seq`)
-				.all(cursor.del) as { id: number }[]
-		).map((r) => r.id)
-		const { delta, truncated } = logDeltaFromRows(cursor, newIds, byId, mapRun, tombstones, remaining)
+		const { delta, truncated } = logDeltaFromRows(cursor, newIds, byId, mapRun, deletes.tombstones, remaining)
 		entities.runs = { kind: "log", ...delta }
 		if (truncated) {
 			await addStateEntities(entities, cursors, stores, devicePubkey)

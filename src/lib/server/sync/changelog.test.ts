@@ -420,6 +420,59 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		expect(logDeltaOf(replay, "messages").deleted).toEqual([])
 	})
 
+	it("advances delete cursors by tombstone sequence rather than deleted row id", async () => {
+		const isolatedUserDb = createSessionsDb(join(dir, "sparse-message-delete.sqlite"))
+		const isolatedStores = { ...stores, userDb: isolatedUserDb }
+		try {
+			isolatedUserDb.stmts.insertSession.run("s-sparse", "Sparse ids", 1, 1, null)
+			isolatedUserDb.db
+				.prepare(`INSERT INTO messages (id, session_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)`)
+				.run(1_000_000, "s-sparse", "user", "first", 1)
+			const before = (await computeUserSync({}, 500, isolatedStores)) as unknown as SyncResponse
+
+			isolatedUserDb.stmts.deleteMessages.run("s-sparse")
+			const firstDelete = (await computeUserSync(
+				resCursors(before),
+				500,
+				isolatedStores,
+			)) as unknown as SyncResponse
+			const firstMessages = logDeltaOf(firstDelete, "messages")
+			const firstSequence = (
+				isolatedUserDb.db.prepare(`SELECT MAX(seq) AS seq FROM sync_deletes`).get() as { seq: number }
+			).seq
+			expect(firstMessages.deleted).toEqual([1_000_000])
+			expect(firstMessages.cursor.del).toBe(firstSequence)
+
+			isolatedUserDb.db
+				.prepare(`INSERT INTO messages (id, session_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)`)
+				.run(2_000_000, "s-sparse", "user", "second", 2)
+			const afterAdd = (await computeUserSync(
+				resCursors(firstDelete),
+				500,
+				isolatedStores,
+			)) as unknown as SyncResponse
+			isolatedUserDb.stmts.deleteMessages.run("s-sparse")
+			const corruptedLegacyCursors = resCursors(afterAdd)
+			corruptedLegacyCursors.messages = { ...logDeltaOf(afterAdd, "messages").cursor, del: 1_000_000 }
+			const recovered = (await computeUserSync(
+				corruptedLegacyCursors,
+				500,
+				isolatedStores,
+			)) as unknown as SyncResponse
+			const recoveredMessages = logDeltaOf(recovered, "messages")
+			expect(recoveredMessages.deleted).toEqual([1_000_000, 2_000_000])
+			expect(recoveredMessages.cursor.del).toBe(firstSequence + 1)
+			const replay = (await computeUserSync(
+				resCursors(recovered),
+				500,
+				isolatedStores,
+			)) as unknown as SyncResponse
+			expect(logDeltaOf(replay, "messages").deleted).toEqual([])
+		} finally {
+			isolatedUserDb.db.close()
+		}
+	})
+
 	it("truncation at batchCap advances the cursor only past reported rows", async () => {
 		// Cursor first, then 6 fresh messages in a fresh session.
 		const cursors = resCursors((await computeUserSync({}, 500, stores)) as unknown as SyncResponse)

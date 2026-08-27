@@ -92,6 +92,7 @@ class MirrorDb(
 		createV14Tables(db)
 		createV15Tables(db)
 		createV16Tables(db)
+		createV17Repairs(db)
 	}
 
 	override fun onUpgrade(
@@ -121,6 +122,7 @@ class MirrorDb(
 		if (oldVersion < 14) createV14Tables(db)
 		if (oldVersion < 15) createV15Tables(db)
 		if (oldVersion < 16) createV16Tables(db)
+		if (oldVersion < 17) createV17Repairs(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -410,6 +412,11 @@ class MirrorDb(
 				reviewed_at INTEGER NOT NULL
 			)""",
 		)
+	}
+
+	/** Replays idempotent tombstones after legacy builds stored row ids as deletion cursors. */
+	private fun createV17Repairs(db: SQLiteDatabase) {
+		db.execSQL("UPDATE sync_state SET cursor_del = 0 WHERE entity IN ('messages', 'runs')")
 	}
 
 	// --- mirror rows ---------------------------------------------------------
@@ -2640,7 +2647,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 16
+		const val VERSION = 17
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000
