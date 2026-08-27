@@ -25,6 +25,18 @@ interface CallArgs extends DeviceArgs {
 	phone_number?: unknown
 }
 
+interface AlarmArgs extends DeviceArgs {
+	hour?: unknown
+	minute?: unknown
+	message?: unknown
+	repeat_days?: unknown
+}
+
+interface TimerArgs extends DeviceArgs {
+	seconds?: unknown
+	message?: unknown
+}
+
 interface AccessibilityArgs extends DeviceArgs {
 	user_request?: unknown
 	allowed_packages?: unknown
@@ -111,6 +123,67 @@ export function queuePhoneCall(
 	const command = queuePhoneDeviceCommand(
 		device.pubkey,
 		{ kind: "call_prepare", phoneNumber: requiredStringArg(args.phone_number, "phone_number") },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+const alarmDays = new Map([
+	["sunday", 1],
+	["monday", 2],
+	["tuesday", 3],
+	["wednesday", 4],
+	["thursday", 5],
+	["friday", 6],
+	["saturday", 7],
+])
+
+export function queuePhoneAlarm(
+	args: AlarmArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const hour = optionalFiniteNumberArg(args.hour, "hour")
+	const minutes = optionalFiniteNumberArg(args.minute, "minute")
+	if (hour === undefined || minutes === undefined) throw new Error("alarm_time_required")
+	if (!Array.isArray(args.repeat_days ?? [])) throw new Error("alarm_days_invalid")
+	const days = (args.repeat_days as unknown[] | undefined)?.map((value) => {
+		const day = alarmDays.get(requiredStringArg(value, "repeat_days").trim().toLowerCase())
+		if (day === undefined) throw new Error("alarm_day_invalid")
+		return day
+	})
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{
+			kind: "alarm_set",
+			hour,
+			minutes,
+			message: optionalStringArg(args.message, "message"),
+			days,
+		},
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
+export function queuePhoneTimer(
+	args: TimerArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const seconds = optionalFiniteNumberArg(args.seconds, "seconds")
+	if (seconds === undefined) throw new Error("timer_seconds_required")
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{ kind: "timer_start", seconds, message: optionalStringArg(args.message, "message") },
 		Date.now(),
 		db,
 		`user:${userId}:assistant`,
@@ -328,6 +401,69 @@ export const phoneDeviceTools: BuiltinTool[] = [
 				data: { command },
 			}
 		},
+	},
+	{
+		name: "phone_alarm_set",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_alarm_set",
+				description:
+					"Ask a paired Android phone to set an alarm in its chosen clock app. The time is interpreted in the phone's local time zone. Android shows Clara's exact request for local confirmation before the clock app is allowed to create it.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						hour: { type: "number", description: "Local 24-hour clock hour from 0 through 23." },
+						minute: { type: "number", description: "Minute from 0 through 59." },
+						message: { type: "string", description: "Optional alarm label, up to 200 characters." },
+						repeat_days: {
+							type: "array",
+							description:
+								"Optional distinct weekdays. Omit for a one-time alarm at the next occurrence.",
+							items: {
+								type: "string",
+								enum: ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"],
+							},
+						},
+					},
+					required: ["hour", "minute"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "The alarm is waiting for confirmation on the phone.",
+			data: { command: queuePhoneAlarm(args) },
+		}),
+	},
+	{
+		name: "phone_timer_start",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_timer_start",
+				description:
+					"Ask a paired Android phone to start a countdown in its chosen clock app. Android shows Clara's exact request for local confirmation before the timer starts.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						seconds: {
+							type: "number",
+							description: "Whole timer length in seconds, from 1 through 86400.",
+						},
+						message: { type: "string", description: "Optional timer label, up to 200 characters." },
+					},
+					required: ["seconds"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "The timer is waiting for confirmation on the phone.",
+			data: { command: queuePhoneTimer(args) },
+		}),
 	},
 	{
 		name: "phone_accessibility_run",

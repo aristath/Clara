@@ -4,9 +4,11 @@ import { createAppDb } from "$lib/server/core/app-db"
 import { createSessionsDb } from "$lib/server/core/user-db"
 import {
 	listAvailablePhoneDevices,
+	queuePhoneAlarm,
 	queuePhoneAccessibilityWorkflow,
 	queuePhoneCall,
 	queuePhoneMessage,
+	queuePhoneTimer,
 } from "./phone-device"
 
 describe("phone device tools", () => {
@@ -63,6 +65,48 @@ describe("phone device tools", () => {
 		expect(() => queuePhoneMessage({ device_id: revoked, body: "Private" }, "user-1", app, userDb.db)).toThrow(
 			"phone_device_not_found",
 		)
+	})
+
+	it("queues locally confirmed clock actions with canonical bounded values", () => {
+		const id = app.registerDevice("phone-a-public-key", "Nothing Phone", "user-1")!
+		const alarm = queuePhoneAlarm(
+			{ hour: 7, minute: 5, message: "Morning medication", repeat_days: ["monday", "wednesday", "friday"] },
+			"user-1",
+			app,
+			userDb.db,
+		)
+		const timer = queuePhoneTimer({ seconds: 600, message: "Pasta" }, "user-1", app, userDb.db)
+
+		expect(alarm).toMatchObject({
+			device_id: id,
+			kind: "alarm_set",
+			status: "pending_confirmation",
+			confirmation_policy: "always",
+		})
+		expect(timer).toMatchObject({ device_id: id, kind: "timer_start", confirmation_policy: "always" })
+		const rows = userDb.db
+			.prepare(`SELECT kind, payload_json FROM phone_device_commands ORDER BY created_at, rowid`)
+			.all() as { kind: string; payload_json: string }[]
+		const decoded = rows.map((row) => ({ kind: row.kind, payload: JSON.parse(row.payload_json) as unknown }))
+		expect(decoded).toEqual([
+			{ kind: "alarm_set", payload: { hour: 7, minutes: 5, message: "Morning medication", days: [2, 4, 6] } },
+			{ kind: "timer_start", payload: { seconds: 600, message: "Pasta" } },
+		])
+	})
+
+	it("rejects ambiguous or unsafe clock requests before queueing", () => {
+		app.registerDevice("phone-a-public-key", "Nothing Phone", "user-1")!
+		expect(() => queuePhoneAlarm({ hour: 24, minute: 0 }, "user-1", app, userDb.db)).toThrow("alarm_hour_invalid")
+		expect(() => queuePhoneAlarm({ hour: 7, minute: 60 }, "user-1", app, userDb.db)).toThrow("alarm_minutes_invalid")
+		expect(() =>
+			queuePhoneAlarm({ hour: 7, minute: 0, repeat_days: ["monday", "monday"] }, "user-1", app, userDb.db),
+		).toThrow("alarm_days_duplicate")
+		expect(() => queuePhoneAlarm({ hour: 7, minute: 0, repeat_days: ["someday"] }, "user-1", app, userDb.db)).toThrow(
+			"alarm_day_invalid",
+		)
+		expect(() => queuePhoneTimer({ seconds: 0 }, "user-1", app, userDb.db)).toThrow("timer_seconds_invalid")
+		expect(() => queuePhoneTimer({ seconds: 86_401 }, "user-1", app, userDb.db)).toThrow("timer_seconds_invalid")
+		expect(userDb.db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
 	})
 
 	it("queues a locally reviewed accessibility workflow without exposing the device key", () => {

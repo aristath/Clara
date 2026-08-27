@@ -76,6 +76,8 @@ const toolCategories: Record<string, string> = {
 	phone_device_list: "Phone",
 	phone_message_compose: "Phone",
 	phone_call_prepare: "Phone",
+	phone_alarm_set: "Phone",
+	phone_timer_start: "Phone",
 	phone_accessibility_run: "Phone",
 	phone_device_command_status: "Phone",
 	phone_contact_search: "Phone",

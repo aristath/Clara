@@ -199,6 +199,53 @@ describe("phone device command queue", () => {
 		expect(different.id).not.toBe(first.id)
 	})
 
+	it("normalizes alarms and timers into locally confirmed durable commands", () => {
+		const alarm = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "alarm_set", hour: 6, minutes: 45, message: "Airport", days: [6, 2, 4] },
+			2_000,
+			db,
+		)
+		const timer = queuePhoneDeviceCommand(DEVICE_A, { kind: "timer_start", seconds: 90, message: "Tea" }, 2_001, db)
+
+		expect(alarm).toMatchObject({ kind: "alarm_set", confirmation_policy: "always" })
+		expect(timer).toMatchObject({ kind: "timer_start", confirmation_policy: "always" })
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_002, db)).toEqual([
+			expect.objectContaining({
+				id: alarm.id,
+				kind: "alarm_set",
+				hour: 6,
+				minutes: 45,
+				message: "Airport",
+				days: [2, 4, 6],
+			}),
+			expect.objectContaining({ id: timer.id, kind: "timer_start", seconds: 90, message: "Tea" }),
+		])
+	})
+
+	it("rejects out-of-range and ambiguous clock commands", () => {
+		expect(() => queuePhoneDeviceCommand(DEVICE_A, { kind: "alarm_set", hour: -1, minutes: 0 }, 2_000, db)).toThrow(
+			"alarm_hour_invalid",
+		)
+		expect(() => queuePhoneDeviceCommand(DEVICE_A, { kind: "alarm_set", hour: 7, minutes: 60 }, 2_000, db)).toThrow(
+			"alarm_minutes_invalid",
+		)
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "alarm_set", hour: 7, minutes: 0, days: [2, 2] }, 2_000, db),
+		).toThrow("alarm_days_duplicate")
+		expect(() => queuePhoneDeviceCommand(DEVICE_A, { kind: "timer_start", seconds: 0 }, 2_000, db)).toThrow(
+			"timer_seconds_invalid",
+		)
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "timer_start", seconds: 60, message: "x".repeat(201) },
+				2_000,
+				db,
+			),
+		).toThrow("timer_message_invalid")
+	})
+
 	it("accepts a terminal result only from the targeted authenticated device", () => {
 		const command = queuePhoneDeviceCommand(
 			DEVICE_A,

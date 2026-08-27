@@ -10,6 +10,8 @@ export type PhoneDeviceCommandKind =
 	| "contact_edit"
 	| "location_current"
 	| "navigation_prepare"
+	| "alarm_set"
+	| "timer_start"
 	| "health_write"
 	| "accessibility_workflow"
 export type PhoneDeviceCommandStatus =
@@ -109,6 +111,14 @@ export type PhoneDeviceCommandRequest =
 			label?: string
 			mode: "show" | "navigate"
 	  }
+	| {
+			kind: "alarm_set"
+			hour: number
+			minutes: number
+			message?: string
+			days?: number[]
+	  }
+	| { kind: "timer_start"; seconds: number; message?: string }
 	| { kind: "health_write"; record: PhoneHealthWriteRequest }
 	| {
 			kind: "accessibility_workflow"
@@ -146,6 +156,7 @@ const MAX_RESULT_MESSAGE = 1_000
 const MAX_HEALTH_RECORD_ID = 256
 const MAX_REQUESTED_BY = 200
 const MAX_NAVIGATION_QUERY = 500
+const MAX_CLOCK_MESSAGE = 200
 const MAX_ACCESSIBILITY_REQUEST = 1_000
 const MAX_ACCESSIBILITY_PACKAGES = 8
 const MAX_ACCESSIBILITY_STEPS = 32
@@ -470,6 +481,37 @@ function normalizedPayload(request: PhoneDeviceCommandRequest, now: number): Rec
 			...(latitude !== undefined ? { latitude, longitude } : {}),
 			...(label ? { label } : {}),
 		}
+	}
+	if (request.kind === "alarm_set") {
+		if (!Number.isSafeInteger(request.hour) || request.hour < 0 || request.hour > 23) {
+			throw new Error("alarm_hour_invalid")
+		}
+		if (!Number.isSafeInteger(request.minutes) || request.minutes < 0 || request.minutes > 59) {
+			throw new Error("alarm_minutes_invalid")
+		}
+		const message = bounded(request.message, MAX_CLOCK_MESSAGE, "alarm_message_invalid")
+		const days = request.days ?? []
+		if (
+			!Array.isArray(days) ||
+			days.length > 7 ||
+			days.some((day) => !Number.isSafeInteger(day) || day < 1 || day > 7)
+		) {
+			throw new Error("alarm_days_invalid")
+		}
+		if (new Set(days).size !== days.length) throw new Error("alarm_days_duplicate")
+		return {
+			hour: request.hour,
+			minutes: request.minutes,
+			...(message ? { message } : {}),
+			...(days.length > 0 ? { days: [...days].sort((left, right) => left - right) } : {}),
+		}
+	}
+	if (request.kind === "timer_start") {
+		if (!Number.isSafeInteger(request.seconds) || request.seconds < 1 || request.seconds > 86_400) {
+			throw new Error("timer_seconds_invalid")
+		}
+		const message = bounded(request.message, MAX_CLOCK_MESSAGE, "timer_message_invalid")
+		return { seconds: request.seconds, ...(message ? { message } : {}) }
 	}
 	if (request.kind === "health_write") return normalizePhoneHealthWrite(request.record, now)
 	if (request.kind === "accessibility_workflow") return accessibilityWorkflow(request)
