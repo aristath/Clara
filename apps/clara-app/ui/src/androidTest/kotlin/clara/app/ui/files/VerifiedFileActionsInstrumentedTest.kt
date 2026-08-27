@@ -43,6 +43,7 @@ class VerifiedFileActionsInstrumentedTest {
 
 		assertEquals(Intent.ACTION_VIEW, open.action)
 		assertEquals("image/png", open.type)
+		assertTrue(open.resolveActivity(context.packageManager) != null)
 		assertTrue(open.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
 		assertEquals(Intent.ACTION_SEND, share.action)
 		assertEquals("image/png", share.type)
