@@ -69,6 +69,13 @@ public final class TestNotificationReceiver extends BroadcastReceiver {
 				.setContentText(text)
 				.build();
 			manager.notify(RESULT_TAG, RESULT_ID, result);
+		} else if ("accessibility_status".equals(operation)) {
+			boolean clicked = context.getSharedPreferences("accessibility-fixture", Context.MODE_PRIVATE)
+				.getBoolean("clicked", false);
+			setResultData("clicked=" + clicked);
+		} else if ("accessibility_reset".equals(operation)) {
+			context.getSharedPreferences("accessibility-fixture", Context.MODE_PRIVATE).edit().clear().commit();
+			setResultData("reset=true");
 		}
 	}
 }

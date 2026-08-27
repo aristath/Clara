@@ -8,11 +8,13 @@ import kotlinx.serialization.json.longOrNull
 
 enum class AccessibilityRisk { ORDINARY, SENSITIVE }
 
-enum class AccessibilityAction { LAUNCH, CLICK, LONG_CLICK, SET_TEXT, SCROLL, GLOBAL_ACTION, WAIT }
+enum class AccessibilityAction { LAUNCH, CLICK, LONG_CLICK, SET_TEXT, SCROLL, GESTURE, GLOBAL_ACTION, WAIT }
 
 enum class AccessibilityScrollDirection { UP, DOWN, LEFT, RIGHT, FORWARD, BACKWARD }
 
 enum class AccessibilityGlobalAction { BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS }
+
+enum class AccessibilityGesture { TAP, SWIPE_UP, SWIPE_DOWN, SWIPE_LEFT, SWIPE_RIGHT }
 
 data class AccessibilitySelector(
 	val viewId: String? = null,
@@ -29,6 +31,8 @@ data class AccessibilityStep(
 	val text: String? = null,
 	val risk: AccessibilityRisk = AccessibilityRisk.ORDINARY,
 	val direction: AccessibilityScrollDirection? = null,
+	val gesture: AccessibilityGesture? = null,
+	val durationMs: Long? = null,
 	val globalAction: AccessibilityGlobalAction? = null,
 	val timeoutMs: Long? = null,
 )
@@ -68,6 +72,7 @@ internal fun parseAccessibilityWorkflow(row: JsonObject): AccessibilityWorkflow?
 					"long_click" -> AccessibilityAction.LONG_CLICK
 					"set_text" -> AccessibilityAction.SET_TEXT
 					"scroll" -> AccessibilityAction.SCROLL
+					"gesture" -> AccessibilityAction.GESTURE
 					"global_action" -> AccessibilityAction.GLOBAL_ACTION
 					"wait" -> AccessibilityAction.WAIT
 					else -> error("action")
@@ -97,6 +102,19 @@ internal fun parseAccessibilityWorkflow(row: JsonObject): AccessibilityWorkflow?
 						selector = selector,
 						direction = step.scrollDirection(),
 					)
+				AccessibilityAction.GESTURE -> {
+					val duration = step["duration_ms"]?.jsonPrimitive?.longOrNull ?: DEFAULT_GESTURE_MS
+					if (duration !in MIN_GESTURE_MS..MAX_GESTURE_MS) error("gesture duration")
+					AccessibilityStep(
+						id,
+						action,
+						packageName,
+						selector = selector ?: error("selector"),
+						risk = risk,
+						gesture = step.gesture(),
+						durationMs = duration,
+					)
+				}
 				AccessibilityAction.GLOBAL_ACTION ->
 					AccessibilityStep(id, action, packageName, globalAction = step.globalAction())
 				AccessibilityAction.WAIT -> {
@@ -150,6 +168,16 @@ private fun JsonObject.globalAction(): AccessibilityGlobalAction =
 		else -> error("global action")
 	}
 
+private fun JsonObject.gesture(): AccessibilityGesture =
+	when (boundedString("gesture", 24)) {
+		"tap" -> AccessibilityGesture.TAP
+		"swipe_up" -> AccessibilityGesture.SWIPE_UP
+		"swipe_down" -> AccessibilityGesture.SWIPE_DOWN
+		"swipe_left" -> AccessibilityGesture.SWIPE_LEFT
+		"swipe_right" -> AccessibilityGesture.SWIPE_RIGHT
+		else -> error("gesture")
+	}
+
 private fun JsonObject.boundedString(
 	key: String,
 	max: Int,
@@ -179,3 +207,6 @@ private const val MAX_TEXT = 4_000
 private const val DEFAULT_WAIT_MS = 5_000L
 private const val MIN_WAIT_MS = 250L
 private const val MAX_WAIT_MS = 10_000L
+private const val DEFAULT_GESTURE_MS = 300L
+private const val MIN_GESTURE_MS = 100L
+private const val MAX_GESTURE_MS = 1_000L

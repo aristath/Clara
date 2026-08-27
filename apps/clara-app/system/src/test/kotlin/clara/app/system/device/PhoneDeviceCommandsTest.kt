@@ -128,7 +128,7 @@ class PhoneDeviceCommandsTest {
 		val command =
 			parsePhoneDeviceCommands(
 				listOf(
-					"""{"id":"00000000-0000-4000-8000-000000000011","kind":"accessibility_workflow","user_request":"Open the draft and publish it","allowed_packages":["com.example.editor"],"steps":[{"id":"open","action":"launch","package_name":"com.example.editor"},{"id":"title","action":"set_text","package_name":"com.example.editor","selector":{"view_id":"com.example.editor:id/title","class_name":"android.widget.EditText"},"text":"Release notes"},{"id":"publish","action":"click","package_name":"com.example.editor","selector":{"text":"Publish","class_name":"android.widget.Button"},"risk":"sensitive"},{"id":"done","action":"wait","package_name":"com.example.editor","selector":{"content_description":"Published"},"timeout_ms":8000}],"risk":"sensitive","confirmation_policy":"biometric","created_at":30,"expires_at":300}""",
+					"""{"id":"00000000-0000-4000-8000-000000000011","kind":"accessibility_workflow","user_request":"Open the draft and publish it","allowed_packages":["com.example.editor"],"steps":[{"id":"open","action":"launch","package_name":"com.example.editor"},{"id":"title","action":"set_text","package_name":"com.example.editor","selector":{"view_id":"com.example.editor:id/title","class_name":"android.widget.EditText"},"text":"Release notes"},{"id":"move","action":"gesture","package_name":"com.example.editor","selector":{"view_id":"com.example.editor:id/canvas"},"gesture":"swipe_left","duration_ms":450},{"id":"publish","action":"click","package_name":"com.example.editor","selector":{"text":"Publish","class_name":"android.widget.Button"},"risk":"sensitive"},{"id":"done","action":"wait","package_name":"com.example.editor","selector":{"content_description":"Published"},"timeout_ms":8000}],"risk":"sensitive","confirmation_policy":"biometric","created_at":30,"expires_at":300}""",
 				),
 			).single()
 
@@ -136,10 +136,11 @@ class PhoneDeviceCommandsTest {
 		assertEquals("Open the draft and publish it", command.accessibilityWorkflow?.userRequest)
 		assertEquals(listOf("com.example.editor"), command.accessibilityWorkflow?.allowedPackages)
 		assertEquals(
-			listOf(AccessibilityAction.LAUNCH, AccessibilityAction.SET_TEXT, AccessibilityAction.CLICK, AccessibilityAction.WAIT),
+			listOf(AccessibilityAction.LAUNCH, AccessibilityAction.SET_TEXT, AccessibilityAction.GESTURE, AccessibilityAction.CLICK, AccessibilityAction.WAIT),
 			command.accessibilityWorkflow?.steps?.map(AccessibilityStep::action),
 		)
 		assertEquals("Release notes", command.accessibilityWorkflow?.steps?.get(1)?.text)
+		assertEquals(450L, command.accessibilityWorkflow?.steps?.get(2)?.durationMs)
 		assertEquals(8_000L, command.accessibilityWorkflow?.steps?.last()?.timeoutMs)
 		assertEquals(AccessibilityRisk.SENSITIVE, command.accessibilityWorkflow?.risk)
 	}

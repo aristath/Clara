@@ -10,5 +10,8 @@
 		<receiver
 			android:name=".TestNotificationReceiver"
 			android:exported="true" />
+		<activity
+			android:name=".AccessibilityFixtureActivity"
+			android:exported="true" />
 	</application>
 </manifest>
