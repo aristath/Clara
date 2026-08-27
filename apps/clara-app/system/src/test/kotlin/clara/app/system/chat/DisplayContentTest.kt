@@ -159,6 +159,30 @@ $detail
 	}
 
 	@Test
+	fun `interleaved structured metadata and traces render once at the trace position`() {
+		val content =
+			"""{"version":2,"parts":[{"type":"text","text":"<think>plan</think>Before"},{"type":"tool_call","id":"call-1","name":"search","args":"query"},{"type":"text","text":"${trace("call", "search", "query")}Between"},{"type":"tool_result","id":"call-1","name":"search","result":"answer"},{"type":"text","text":"${trace("result", "search", "answer")}After"}]}"""
+
+		val parts = DisplayContent.render(content).parts
+
+		assertEquals(
+			listOf("Thinking", "Text:Before", "Call:query", "Text:Between", "Result:answer", "Text:After"),
+			parts.mapNotNull(::partLabel),
+		)
+	}
+
+	@Test
+	fun `repeated tools use matching details when grouped metadata order differs`() {
+		val content =
+			"""{"version":2,"parts":[{"type":"text","text":"${trace("call", "search", "second")}${trace("result", "search", "second answer")}${trace("call", "search", "first")}${trace("result", "search", "first answer")}"},{"type":"tool_call","id":"call-1","name":"search","args":"first"},{"type":"tool_call","id":"call-2","name":"search","args":"second"},{"type":"tool_result","id":"call-1","name":"search","result":"first answer"},{"type":"tool_result","id":"call-2","name":"search","result":"second answer"}]}"""
+
+		assertEquals(
+			listOf("Call:second", "Result:second answer", "Call:first", "Result:first answer"),
+			DisplayContent.render(content).parts.mapNotNull(::partLabel),
+		)
+	}
+
+	@Test
 	fun `legacy tool markers remain collapsed and chronological`() {
 		val rendered =
 			DisplayContent.render(
@@ -177,4 +201,26 @@ $detail
 			rendered.parts,
 		)
 	}
+
+	private fun trace(
+		kind: String,
+		name: String,
+		detail: String,
+	): String =
+		"""<!-- clara-tool-trace:start -->
+Tool $kind: `$name`
+
+```text
+$detail
+```
+<!-- clara-tool-trace:end -->"""
+
+	private fun partLabel(part: ChatPart): String? =
+		when (part) {
+			is ChatPart.Thinking -> "Thinking"
+			is ChatPart.Text -> part.text.takeIf(String::isNotBlank)?.let { "Text:${it.trim()}" }
+			is ChatPart.Tool -> "${if (part.result) "Result" else "Call"}:${part.detail}"
+			is ChatPart.Image -> "Image"
+			is ChatPart.ExternalContext -> "External context"
+		}
 }
