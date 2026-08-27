@@ -9,6 +9,7 @@ import {
 	type PhoneAccessibilityStep,
 	type PhoneDeviceCommand,
 } from "$lib/server/phone-device/commands"
+import { phoneAccessibilityAudit } from "$lib/server/phone-device/accessibility-audit"
 import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
 
 interface DeviceArgs {
@@ -167,6 +168,26 @@ function accessibilityStepArg(value: unknown): PhoneAccessibilityStep {
 			packageName,
 			selector: accessibilitySelectorArg(step.selector),
 			direction: direction as Extract<PhoneAccessibilityStep, { action: "scroll" }>["direction"],
+		}
+	}
+	if (action === "gesture") {
+		const gesture = requiredStringArg(step.gesture, "gesture")
+		if (!["tap", "swipe_up", "swipe_down", "swipe_left", "swipe_right"].includes(gesture)) {
+			throw new Error("accessibility_gesture_invalid")
+		}
+		const duration = optionalFiniteNumberArg(step.duration_ms, "duration_ms")
+		const risk = optionalStringArg(step.risk, "risk")
+		if (risk !== undefined && risk !== "ordinary" && risk !== "sensitive") {
+			throw new Error("accessibility_risk_invalid")
+		}
+		return {
+			id,
+			action,
+			packageName,
+			selector: accessibilitySelectorArg(step.selector) ?? {},
+			gesture: gesture as Extract<PhoneAccessibilityStep, { action: "gesture" }>["gesture"],
+			...(duration === undefined ? {} : { durationMs: duration }),
+			risk,
 		}
 	}
 	if (action === "global_action") {
@@ -351,6 +372,7 @@ export const phoneDeviceTools: BuiltinTool[] = [
 											"long_click",
 											"set_text",
 											"scroll",
+											"gesture",
 											"global_action",
 											"wait",
 										],
@@ -387,6 +409,15 @@ export const phoneDeviceTools: BuiltinTool[] = [
 										type: "string",
 										enum: ["up", "down", "left", "right", "forward", "backward"],
 										description: "Direction for scroll.",
+									},
+									gesture: {
+										type: "string",
+										enum: ["tap", "swipe_up", "swipe_down", "swipe_left", "swipe_right"],
+										description: "Bounded gesture inside the uniquely matched control.",
+									},
+									duration_ms: {
+										type: "number",
+										description: "Gesture duration from 100 to 1000 milliseconds.",
 									},
 									global_action: {
 										type: "string",
@@ -440,6 +471,9 @@ export const phoneDeviceTools: BuiltinTool[] = [
 		},
 		execute: (args) => {
 			const command = phoneDeviceCommandStatus(requiredStringArg(args.command_id, "command_id"))
+			if (command?.kind === "accessibility_workflow") {
+				command.audit = phoneAccessibilityAudit(String(command.id))
+			}
 			return command
 				? { ok: true, text: `Phone handoff is ${String(command.status)}.`, data: { command } }
 				: { ok: false, text: "Phone handoff was not found." }

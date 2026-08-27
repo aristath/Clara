@@ -269,6 +269,21 @@ function buildHandle(db: DatabaseType) {
 		`CREATE INDEX IF NOT EXISTS idx_phone_device_commands_device_status ON phone_device_commands(device_pubkey, status, created_at)`,
 	)
 	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_accessibility_audit (
+	    event_id      TEXT PRIMARY KEY,
+	    device_pubkey TEXT NOT NULL,
+	    command_id    TEXT NOT NULL REFERENCES phone_device_commands(id) ON DELETE CASCADE,
+	    step_id       TEXT,
+	    event_type    TEXT NOT NULL CHECK(event_type IN ('reviewed', 'confirmed', 'started', 'observed', 'step_started', 'step_succeeded', 'blocked', 'failed', 'stopped', 'completed')),
+	    package_name  TEXT,
+	    occurred_at   INTEGER NOT NULL,
+	    detail_json   TEXT NOT NULL
+	  )
+	`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_phone_accessibility_audit_command ON phone_accessibility_audit(command_id, occurred_at, event_id)`,
+	)
+	db.exec(`
 	  CREATE TABLE IF NOT EXISTS phone_calendars (
 	    device_pubkey       TEXT NOT NULL,
 	    provider_calendar_id TEXT NOT NULL,
