@@ -229,6 +229,47 @@ class PhoneDeviceCommandsTest {
 	}
 
 	@Test
+	fun `parses complete confirmed Android destinations`() {
+		val commands =
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"00000000-0000-4000-8000-000000000061","kind":"app_open","package_name":"com.example.notes","confirmation_policy":"always","created_at":10,"expires_at":100}""",
+					"""{"id":"00000000-0000-4000-8000-000000000062","kind":"settings_open","page":"app_notifications","package_name":"com.example.notes","confirmation_policy":"always","created_at":20,"expires_at":200}""",
+					"""{"id":"00000000-0000-4000-8000-000000000063","kind":"link_open","url":"https://example.com/notes?q=android","confirmation_policy":"always","created_at":30,"expires_at":300}""",
+					"""{"id":"00000000-0000-4000-8000-000000000064","kind":"email_compose","to":["ada@example.com"],"cc":["charles@example.com"],"bcc":["private@example.com"],"subject":"Notes","body":"Reviewed draft","confirmation_policy":"always","created_at":40,"expires_at":400}""",
+					"""{"id":"00000000-0000-4000-8000-000000000065","kind":"contact_open","contact_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","confirmation_policy":"always","created_at":50,"expires_at":500}""",
+				),
+			)
+
+		assertEquals(listOf("app_open", "settings_open", "link_open", "email_compose", "contact_open"), commands.map(PhoneDeviceCommand::kind))
+		assertEquals("com.example.notes", commands[0].appPackageName)
+		assertEquals("app_notifications", commands[1].settingsPage)
+		assertEquals("https://example.com/notes?q=android", commands[2].linkUrl)
+		assertEquals(listOf("ada@example.com"), commands[3].emailTo)
+		assertEquals("Notes", commands[3].emailSubject)
+		assertEquals("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", commands[4].contactId)
+		assertTrue(commands.all { it.confirmationPolicy == "always" })
+	}
+
+	@Test
+	fun `rejects unsafe ambiguous or downgraded Android destinations`() {
+		val rows =
+			listOf(
+				"""{"id":"00000000-0000-4000-8000-000000000066","kind":"app_open","package_name":"https://evil.test","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000067","kind":"settings_open","page":"app_details","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000068","kind":"settings_open","page":"wifi","package_name":"com.example.notes","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000069","kind":"link_open","url":"intent://evil/#Intent;end","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000070","kind":"link_open","url":"https://user:secret@example.com","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000071","kind":"email_compose","to":["not-an-email"],"expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000072","kind":"email_compose","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000073","kind":"contact_open","contact_id":"content://contacts/1","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000074","kind":"app_open","package_name":"com.example.notes","confirmation_policy":"preauthorized","expires_at":100}""",
+			)
+
+		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())
+	}
+
+	@Test
 	fun `parses a bounded accessibility workflow without weakening biometric policy`() {
 		val command =
 			parsePhoneDeviceCommands(
