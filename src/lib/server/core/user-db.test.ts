@@ -132,6 +132,22 @@ describe("createSessionsDb", () => {
 					)
 					.run(),
 			).not.toThrow()
+			expect(() =>
+				handle.db
+					.prepare(
+						`INSERT INTO phone_device_commands
+							 (id, device_pubkey, kind, payload_json, status, created_at, expires_at)
+							 VALUES ('flashlight', 'phone', 'flashlight_set', '{"enabled":true}',
+							         'pending_confirmation', 11, 12),
+							        ('volume', 'phone', 'volume_adjust', '{"stream":"media","action":"raise"}',
+							         'pending_confirmation', 11, 12),
+							        ('media', 'phone', 'media_control', '{"action":"pause"}',
+							         'pending_confirmation', 11, 12),
+							        ('dnd', 'phone', 'dnd_set', '{"mode":"off"}',
+							         'pending_confirmation', 11, 12)`,
+					)
+					.run(),
+			).not.toThrow()
 			handle.db.close()
 		} finally {
 			rmSync(dir, { recursive: true, force: true })

@@ -7,8 +7,12 @@ import {
 	queuePhoneAlarm,
 	queuePhoneAccessibilityWorkflow,
 	queuePhoneCall,
+	queuePhoneDoNotDisturb,
+	queuePhoneFlashlight,
+	queuePhoneMediaControl,
 	queuePhoneMessage,
 	queuePhoneTimer,
+	queuePhoneVolume,
 } from "./phone-device"
 
 describe("phone device tools", () => {
@@ -106,6 +110,60 @@ describe("phone device tools", () => {
 		)
 		expect(() => queuePhoneTimer({ seconds: 0 }, "user-1", app, userDb.db)).toThrow("timer_seconds_invalid")
 		expect(() => queuePhoneTimer({ seconds: 86_401 }, "user-1", app, userDb.db)).toThrow("timer_seconds_invalid")
+		expect(userDb.db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
+	})
+
+	it("queues locally confirmed flashlight, volume, media, and Do Not Disturb actions", () => {
+		const id = app.registerDevice("phone-a-public-key", "Nothing Phone", "user-1")!
+		const flashlight = queuePhoneFlashlight({ enabled: true }, "user-1", app, userDb.db)
+		const volume = queuePhoneVolume({ stream: "media", action: "set", level_percent: 35 }, "user-1", app, userDb.db)
+		const media = queuePhoneMediaControl(
+			{ action: "pause", package_name: "com.example.player" },
+			"user-1",
+			app,
+			userDb.db,
+		)
+		const dnd = queuePhoneDoNotDisturb({ mode: "alarms_only" }, "user-1", app, userDb.db)
+
+		for (const command of [flashlight, volume, media, dnd]) {
+			expect(command).toMatchObject({
+				device_id: id,
+				status: "pending_confirmation",
+				confirmation_policy: "always",
+			})
+		}
+		const payloads = userDb.db
+			.prepare(`SELECT kind, payload_json FROM phone_device_commands ORDER BY created_at, rowid`)
+			.all()
+			.map((row) => {
+				const value = row as { kind: string; payload_json: string }
+				return { kind: value.kind, payload: JSON.parse(value.payload_json) as unknown }
+			})
+		expect(payloads).toEqual([
+			{ kind: "flashlight_set", payload: { enabled: true } },
+			{ kind: "volume_adjust", payload: { stream: "media", action: "set", level_percent: 35 } },
+			{ kind: "media_control", payload: { action: "pause", package_name: "com.example.player" } },
+			{ kind: "dnd_set", payload: { mode: "alarms_only" } },
+		])
+	})
+
+	it("rejects ambiguous or unsafe direct device actions before queueing", () => {
+		app.registerDevice("phone-a-public-key", "Nothing Phone", "user-1")!
+		expect(() => queuePhoneFlashlight({}, "user-1", app, userDb.db)).toThrow("flashlight_state_required")
+		expect(() =>
+			queuePhoneVolume({ stream: "system", action: "set", level_percent: 50 }, "user-1", app, userDb.db),
+		).toThrow("volume_stream_invalid")
+		expect(() => queuePhoneVolume({ stream: "media", action: "set" }, "user-1", app, userDb.db)).toThrow(
+			"volume_level_invalid",
+		)
+		expect(() =>
+			queuePhoneVolume({ stream: "media", action: "raise", level_percent: 50 }, "user-1", app, userDb.db),
+		).toThrow("volume_level_unexpected")
+		expect(() => queuePhoneMediaControl({ action: "seek" }, "user-1", app, userDb.db)).toThrow("media_action_invalid")
+		expect(() =>
+			queuePhoneMediaControl({ action: "play", package_name: "https://evil.test" }, "user-1", app, userDb.db),
+		).toThrow("media_package_invalid")
+		expect(() => queuePhoneDoNotDisturb({ mode: "forever" }, "user-1", app, userDb.db)).toThrow("dnd_mode_invalid")
 		expect(userDb.db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
 	})
 

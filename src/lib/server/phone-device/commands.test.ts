@@ -246,6 +246,78 @@ describe("phone device command queue", () => {
 		).toThrow("timer_message_invalid")
 	})
 
+	it("normalizes direct device controls as exact locally confirmed commands", () => {
+		const flashlight = queuePhoneDeviceCommand(DEVICE_A, { kind: "flashlight_set", enabled: false }, 2_000, db)
+		const volume = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "volume_adjust", stream: "alarm", action: "set", levelPercent: 80 },
+			2_001,
+			db,
+		)
+		const media = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "media_control", action: "next", packageName: "com.example.player" },
+			2_002,
+			db,
+		)
+		const dnd = queuePhoneDeviceCommand(DEVICE_A, { kind: "dnd_set", mode: "priority" }, 2_003, db)
+
+		for (const command of [flashlight, volume, media, dnd]) {
+			expect(command).toMatchObject({ status: "pending_confirmation", confirmation_policy: "always" })
+		}
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_004, db)).toEqual([
+			expect.objectContaining({ id: flashlight.id, kind: "flashlight_set", enabled: false }),
+			expect.objectContaining({
+				id: volume.id,
+				kind: "volume_adjust",
+				stream: "alarm",
+				action: "set",
+				level_percent: 80,
+			}),
+			expect.objectContaining({
+				id: media.id,
+				kind: "media_control",
+				action: "next",
+				package_name: "com.example.player",
+			}),
+			expect.objectContaining({ id: dnd.id, kind: "dnd_set", mode: "priority" }),
+		])
+	})
+
+	it("rejects invalid or underspecified direct device controls", () => {
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "flashlight_set", enabled: "yes" as unknown as boolean },
+				2_000,
+				db,
+			),
+		).toThrow("flashlight_state_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "volume_adjust", stream: "media", action: "set" }, 2_000, db),
+		).toThrow("volume_level_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "volume_adjust", stream: "media", action: "raise", levelPercent: 20 },
+				2_000,
+				db,
+			),
+		).toThrow("volume_level_unexpected")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "media_control", action: "play", packageName: "https://evil.test" },
+				2_000,
+				db,
+			),
+		).toThrow("media_package_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "dnd_set", mode: "forever" as "off" }, 2_000, db),
+		).toThrow("dnd_mode_invalid")
+		expect(db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
+	})
+
 	it("accepts a terminal result only from the targeted authenticated device", () => {
 		const command = queuePhoneDeviceCommand(
 			DEVICE_A,
